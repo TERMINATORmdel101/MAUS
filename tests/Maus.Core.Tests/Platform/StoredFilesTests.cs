@@ -217,6 +217,43 @@ public sealed class StoredFilesTests : IDisposable
     }
 
     [Fact]
+    public async Task A_writer_behind_a_stuck_one_gives_up_without_touching_the_file_and_the_stuck_one_still_writes()
+    {
+        // Nom unique : le verrou d'un historique suit le nom du fichier, cet essai ne bloque ainsi aucun autre.
+        var path = PathOf("stuck-" + Guid.NewGuid().ToString("N") + ".json");
+        var first = new BenchmarkEntry("cpu", 100, true, new DateTimeOffset(2026, 10, 1, 0, 0, 0, TimeSpan.Zero));
+        JsonHistoryFile<BenchmarkEntry> History(Action<TimeSpan>? wait = null) =>
+            new(path, System.Text.Json.JsonSerializerOptions.Default, 10, e => e.At, _ => "occupé", wait, gateWait: TimeSpan.FromMilliseconds(50));
+        History().Add(first);
+        using var stuck = new ManualResetEventSlim();
+        using var freed = new ManualResetEventSlim();
+        var holder = Lock(path);
+
+        // La première écriture tient le verrou, coincée devant un fichier illisible jusqu'à ce que l'essai la libère.
+        var blocked = Task.Run(() => History(_ =>
+        {
+            stuck.Set();
+            freed.Wait();
+            holder.Dispose();
+        }).Add(first with { Score = 200, At = first.At.AddDays(1) }));
+        try
+        {
+            Assert.True(stuck.Wait(TimeSpan.FromMinutes(1)));
+
+            // Personne ne passe le verrou : la seconde renonce au lieu d'attendre sans fin, sans rien écrire.
+            Assert.Throws<IOException>(() => History().Add(first with { Score = 300, At = first.At.AddDays(2) }));
+        }
+        finally
+        {
+            freed.Set();
+        }
+
+        await blocked.WaitAsync(TimeSpan.FromMinutes(1));
+        // La première écrit ensuite normalement ; la seconde n'a rien laissé.
+        Assert.Equal([100, 200], History().Load().Select(e => e.Score));
+    }
+
+    [Fact]
     public void Benchmark_history_is_never_rewritten_from_an_unreadable_file()
     {
         var path = PathOf("benchmark-history.json");
