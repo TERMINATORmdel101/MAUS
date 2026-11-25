@@ -79,6 +79,13 @@ public static class FixVerification
                 return new VerifiedOutcome(outcome, EffectCheck.PendingRestart, T("Appliqué : {0}.", Reporting.Labels.Of(change.Effect)));
             }
 
+            // Constat partagé par plusieurs corrections (une par programme détourné, par service, par tâche…) : il reste signalé
+            // tant qu'un seul de ses éléments demeure, même si celui-ci a disparu. Rien ne permet d'y lire « sans effet ».
+            if (change.FindingId is not null)
+            {
+                return new VerifiedOutcome(outcome, EffectCheck.NotChecked, T("Appliqué et relu. Ce constat regroupe plusieurs éléments et reste signalé : le nouvel audit ne dit pas si c'est pour celui-ci ou pour un autre encore présent."));
+            }
+
             var message = windows.IsHomeEdition && policy
                 ? T("Écrit, mais sans effet sur votre édition : Windows Famille ignore cette stratégie. Vous pouvez l'annuler depuis l'Historique.")
                 : T("Écrit, mais Windows n'en tient pas compte pour l'instant (un autre réglage ou une application le remplace peut-être). Vous pouvez l'annuler depuis l'Historique.");

@@ -208,7 +208,7 @@ public sealed class LimitedAuditTests
     });
 
     [Fact]
-    public void The_same_audit_with_rights_rebinds_the_marks_and_asks_the_laptop_question() => UiThread.Run(async () =>
+    public void The_same_audit_with_rights_asks_the_laptop_question_and_never_rewrites_a_mark_of_another_language() => UiThread.Run(async () =>
     {
         using var bench = new TestBench();
         bench.Results.Add(new("M06", "Effets visuels", [TestBench.Finding("M06.a", FindingStatus.Info) with { AcknowledgedFrom = FindingStatus.Improvable }], TimeSpan.Zero));
@@ -219,8 +219,9 @@ public sealed class LimitedAuditTests
 
         await bench.ViewModel.RunAuditAsync();
 
+        // Depuis la 0.8.8, une marque d'une autre langue n'est plus réécrite en silence : l'utilisateur la repose lui-même.
         Assert.Equal(1, bench.LaptopQuestions);
-        Assert.NotEqual(mark, Assert.Single(bench.Store.Load().Acknowledged));
+        Assert.Equal(mark, Assert.Single(bench.Store.Load().Acknowledged));
     });
 
     [Fact]

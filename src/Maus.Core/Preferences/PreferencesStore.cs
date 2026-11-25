@@ -373,16 +373,32 @@ public static class Acknowledgements
         }
 
         var findings = result.Findings.Select(finding =>
-            finding.Status is FindingStatus.Improvable or FindingStatus.Warning or FindingStatus.Problem
-            && preferences.AcknowledgementFor(finding) is { } mark
-                ? finding with
+        {
+            if (finding.Status is not (FindingStatus.Improvable or FindingStatus.Warning or FindingStatus.Problem))
+            {
+                return finding;
+            }
+
+            if (preferences.AcknowledgementFor(finding) is { } mark)
+            {
+                return finding with
                 {
                     Status = FindingStatus.Info,
                     AcknowledgedFrom = finding.Status,
                     Fixable = false,
                     Advice = T("Marqué « voulu » par vous le {0:d}. MAUS le signalera de nouveau si la situation change.", mark.At.ToLocalTime()),
-                }
-                : finding).ToList();
+                };
+            }
+
+            // Marque posée dans une autre langue : la valeur ne peut pas être comparée, le constat reste signalé et le dit.
+            if (preferences.OtherLanguageMarkFor(finding) is { } other)
+            {
+                var note = T("Vous l'aviez marqué « voulu » le {0:d}, quand MAUS était dans une autre langue : MAUS ne peut pas vérifier que la situation est restée la même. Si c'est toujours voulu, marquez-le de nouveau.", other.At.ToLocalTime());
+                return finding with { Advice = finding.Advice is { } advice ? note + " " + advice : note };
+            }
+
+            return finding;
+        }).ToList();
         return result with { Findings = findings };
     }
 }

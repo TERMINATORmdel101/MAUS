@@ -21,7 +21,6 @@ public static partial class WakeReport
     internal const string TasksQuery = "SELECT TaskName, TaskPath, State, Settings FROM MSFT_ScheduledTask";
     private const int Days = 30;
     private const int Shown = 8;
-    private const long DisabledTaskState = 1;
 
     private static CultureInfo Culture => CultureInfo.CurrentCulture;
 
@@ -160,7 +159,7 @@ public static partial class WakeReport
         try
         {
             return cim.Query(TasksQuery, CimScopes.TaskScheduler)
-                .Where(t => t.GetInt64("State") != DisabledTaskState && t.GetRow("Settings")?.GetBool("WakeToRun") == true)
+                .Where(t => Fixes.WindowsScheduledTaskAccessor.IsEnabled(t) && t.GetRow("Settings")?.GetBool("WakeToRun") == true)
                 .Select(t => $"{t.GetString("TaskPath") ?? @"\"}{t.GetString("TaskName")}".TrimStart('\\'))
                 .Order(StringComparer.OrdinalIgnoreCase)
                 .ToList();
