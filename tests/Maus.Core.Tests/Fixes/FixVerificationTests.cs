@@ -47,6 +47,21 @@ public class FixVerificationTests
     }
 
     [Fact]
+    public void Policy_that_only_becomes_information_on_home_is_not_confirmed()
+    {
+        PlannedChange[] changes = [Change("M04.activity-history", @"SOFTWARE\Policies\Microsoft\Windows\System")];
+        var applied = new ApplyResult(null, [new ChangeOutcome("M04.activity-history", "t", ChangeStatus.Applied, "ok", ChangeEffect.Immediate)], null);
+        var after = new[] { new ModuleResult("M04", "t", [Found("M04.activity-history", FindingStatus.Info)], TimeSpan.Zero) };
+
+        var home = FixVerification.CompareWithAudit(changes, applied, after, Home).Single();
+        var pro = FixVerification.CompareWithAudit(changes, applied, after, Pro).Single();
+
+        Assert.Equal(EffectCheck.NotChecked, home.Check);
+        Assert.Contains("n'est pas garanti", home.Message, StringComparison.Ordinal);
+        Assert.Equal(EffectCheck.Confirmed, pro.Check);
+    }
+
+    [Fact]
     public void Failed_verification_audit_leaves_changes_not_checked_instead_of_without_effect()
     {
         var registry = new FakeRegistry();

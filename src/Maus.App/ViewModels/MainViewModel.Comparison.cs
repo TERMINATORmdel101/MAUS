@@ -200,6 +200,7 @@ public sealed partial class MainViewModel
     {
         AuditChangeKind.New => T("Nouveau : {0} · {1}", Labels.Of(change.After!.Value), change.ModuleId),
         AuditChangeKind.Gone => T("Plus signalé (était : {0}) · {1}", Labels.Of(change.Before!.Value), change.ModuleId),
+        AuditChangeKind.NotComparable when change.OtherDevice => T("Ce n'est plus le même appareil à cette place qu'à l'audit précédent : son verdict ({0}) n'est pas comparé à celui d'avant · {1}", Labels.Of(change.After!.Value), change.ModuleId),
         AuditChangeKind.NotComparable when change.After is { } after => T("Seulement dans cet audit ({0}) : c'est peut-être un contrôle ajouté par une nouvelle version de MAUS, pas un changement du PC · {1}", Labels.Of(after), change.ModuleId),
         AuditChangeKind.NotComparable => T("Plus dans cet audit (était : {0}) : le contrôle a peut-être changé avec MAUS, pas forcément votre PC · {1}", Labels.Of(change.Before!.Value), change.ModuleId),
         _ when change.MausVersionChanged => T("{0} → {1} : MAUS a changé de version entre ces audits, ce verdict a pu changer avec lui, pas forcément votre PC · {2}", Labels.Of(change.Before!.Value), Labels.Of(change.After!.Value), change.ModuleId),
