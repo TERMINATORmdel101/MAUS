@@ -2,6 +2,8 @@
 
 Les versions sont testées avec des simulations (faux registre, faux WMI, faux registres de contrôleur mémoire…). Depuis la 0.3.3-alpha, une partie des fonctions est aussi essayée sur le PC Windows du porteur : un seul PC, et pas toutes les fonctions (pour la 0.8.6, voir « Essais sur un vrai PC »).
 
+## 0.8.8 — en préparation
+
 ## 0.8.7.1 — 25/11/2026 — demi-version de corrections, sur GitHub seulement
 
 Une version intermédiaire, publiée seulement sur GitHub : le Microsoft Store et winget restent en 0.8.7 et passeront directement à la 0.8.8. Elle reprend les corrections déjà prêtes de la 0.8.8. Le moteur administrateur garde ses 31 opérations ; il devient plus strict à deux endroits (marque « voulu » après un changement de langue, PC dépanné avec le compte d'un autre administrateur).
