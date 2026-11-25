@@ -148,6 +148,27 @@ public sealed class LimitedAuditTests
         Assert.DoesNotContain(bench.ViewModel.PriorityFindings, f => f.CanFix);
     });
 
+    /// <summary>0.8.8 : une fois les droits ouverts, le bouton « Toutes les fonctionnalités » a disparu ; il ne reste qu'à relancer l'audit.</summary>
+    [Fact]
+    public void Once_the_rights_are_open_a_limited_audit_only_asks_to_run_the_audit_again() => UiThread.Run(async () =>
+    {
+        using var bench = Limited(TestBench.Change("M06.a"));
+        using var onDemand = new OnDemandMausEngine(bench.Engine, _ => Task.FromResult(new ElevatedEngineSession(bench.Engine, () => false)));
+        EngineHost.Current = onDemand;
+        await bench.ViewModel.RunAuditAsync();
+        bench.ViewModel.SelectedTab = MainViewModel.TabFindings;
+        Assert.Contains("Toutes les fonctionnalités", bench.ViewModel.NextStepText, StringComparison.Ordinal);
+        Assert.Contains("Toutes les fonctionnalités", bench.ViewModel.ChangesSummary, StringComparison.Ordinal);
+
+        await onDemand.EnsureElevatedAsync(CancellationToken.None);
+
+        foreach (var text in new[] { bench.ViewModel.NextStepTitle, bench.ViewModel.NextStepText, bench.ViewModel.ChangesSummary })
+        {
+            Assert.DoesNotContain("Toutes les fonctionnalités", text, StringComparison.Ordinal);
+            Assert.Contains("relancez l'audit", text, StringComparison.Ordinal);
+        }
+    });
+
     [Fact]
     public void A_managed_pc_keeps_its_own_reason_in_a_limited_audit() => UiThread.Run(async () =>
     {
@@ -503,6 +524,23 @@ public sealed class LimitedAuditTests
 
         Assert.True(bench.ViewModel.HasBuildNotice);
         return Task.CompletedTask;
+    });
+
+    /// <summary>0.8.8 : la comparaison ne désigne pas la mise à jour de Windows comme cause, et un verdict changé avec MAUS reste gris.</summary>
+    [Fact]
+    public void The_comparison_names_no_culprit_and_greys_a_verdict_changed_with_maus() => UiThread.Run(async () =>
+    {
+        using var bench = new TestBench(new AuditSnapshot(Day, "ancien", 81, [Kept("M06.a", FindingStatus.Ok)], MausVersion: "0.0.1"));
+        bench.Results.Add(new("M06", "Effets visuels", [TestBench.Finding("M06.a")], TimeSpan.Zero));
+
+        await bench.ViewModel.RunAuditAsync();
+
+        Assert.DoesNotContain("mise à jour de Windows a changé", bench.ViewModel.ComparisonTitle, StringComparison.Ordinal);
+        Assert.Contains("Windows est passé du build ancien", bench.ViewModel.ComparisonTitle, StringComparison.Ordinal);
+        Assert.DoesNotContain("1 aggravé", bench.ViewModel.ComparisonTitle, StringComparison.Ordinal);
+        var row = Assert.Single(bench.ViewModel.AuditChanges);
+        Assert.Equal(Maus.App.Appearance.Tone.Grey, row.Tone);
+        Assert.Contains("MAUS a changé de version", row.Detail, StringComparison.Ordinal);
     });
 
     // ----- Que se passe-t-il ? -----

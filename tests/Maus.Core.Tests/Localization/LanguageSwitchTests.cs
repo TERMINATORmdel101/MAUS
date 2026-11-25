@@ -33,6 +33,27 @@ public class LanguageSwitchTests
         }
     }
 
+    /// <summary>
+    /// 0.8.8 : « Annuler » seul est le bouton qui renonce (fenêtres de choix) : « Cancel », « Cancelar ». Défaire une correction s'écrit
+    /// « Annuler cette correction » : « Undo », « Deshacer ».
+    /// </summary>
+    [Theory]
+    [InlineData("en", "Cancel", "Undo this fix")]
+    [InlineData("es", "Cancelar", "Deshacer esta corrección")]
+    public void Cancel_gives_up_and_undo_takes_back_a_fix(string language, string cancel, string undo)
+    {
+        try
+        {
+            Texts.Use(language);
+            Assert.Equal(cancel, Texts.T("Annuler"));
+            Assert.Equal(undo, Texts.T("Annuler cette correction"));
+        }
+        finally
+        {
+            Texts.Use("fr");
+        }
+    }
+
     [Fact]
     public void Zero_is_singular_in_french_only()
     {

@@ -227,7 +227,7 @@ public sealed class FilePreferencesStore(string directory, IDirectoryProtector p
 
         var clean = read with
         {
-            Acknowledged = BoundedMarks(Clean(read.Acknowledged, IsPossible)),
+            Acknowledged = UpgradedMarks(BoundedMarks(Clean(read.Acknowledged, IsPossible))),
             SkippedModules = Clean(read.SkippedModules),
             KeptRefreshRates = Clean(read.KeptRefreshRates, IsPossible),
         };
@@ -238,6 +238,15 @@ public sealed class FilePreferencesStore(string directory, IDirectoryProtector p
     /// La 0.8.5 gardait la valeur d'une marque sans limite, et le moteur refuse tout le fichier au-delà de sa borne : une seule
     /// marque longue bloquerait tous les choix. Bornée ici, elle vaut toujours pour la même valeur. Ce n'est pas un fichier abîmé.
     /// </summary>
+    /// <summary>
+    /// Avant la 0.8.8, l'identifiant d'un appareil en erreur (Module 17) contenait son numéro de série : une marque posée alors
+    /// prend le nouvel identifiant et vaut toujours pour le même appareil. Ce n'est pas un fichier abîmé.
+    /// </summary>
+    private static IReadOnlyList<Acknowledgement> UpgradedMarks(IReadOnlyList<Acknowledgement> marks) =>
+        marks.Any(mark => Modules.M17Devices.DeviceFindingId.Upgrade(mark.FindingId) != mark.FindingId)
+            ? [.. marks.Select(mark => mark with { FindingId = Modules.M17Devices.DeviceFindingId.Upgrade(mark.FindingId) })]
+            : marks;
+
     private static IReadOnlyList<Acknowledgement> BoundedMarks(IReadOnlyList<Acknowledgement> marks) =>
         marks.Any(mark => mark.Current?.Length > Acknowledgement.MaxCurrentLength)
             ? [.. marks.Select(mark => mark with { Current = Acknowledgement.Bounded(mark.Current) })]

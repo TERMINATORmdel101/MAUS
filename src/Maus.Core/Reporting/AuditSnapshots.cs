@@ -74,14 +74,20 @@ public enum AuditChangeKind
 }
 
 /// <summary>Un constat dont l'état a changé entre deux audits.</summary>
-public sealed record AuditChange(AuditChangeKind Kind, string Title, string ModuleId, FindingStatus? Before, FindingStatus? After, string? CurrentBefore = null, string? CurrentAfter = null, string? FindingId = null);
+/// <param name="MausVersionChanged">
+/// Verdict changé (<see cref="AuditChangeKind.Worse"/> ou <see cref="AuditChangeKind.Better"/>) entre deux audits faits par des versions
+/// différentes de MAUS, ou dont l'une n'est pas connue : la règle a pu changer avec MAUS, sans que le PC bouge (0.8.8).
+/// </param>
+public sealed record AuditChange(AuditChangeKind Kind, string Title, string ModuleId, FindingStatus? Before, FindingStatus? After, string? CurrentBefore = null, string? CurrentAfter = null, string? FindingId = null, bool MausVersionChanged = false);
 
 /// <summary>
 /// Ce qui a changé entre deux audits : seulement les changements d'état, car une valeur lue (température, espace libre) bouge
 /// tout le temps. Un module absent de l'un des deux audits (non choisi, en erreur) n'est pas comparé : rien n'y a été lu, ce
 /// n'est ni une amélioration ni une aggravation. Un état indéterminé ne se compare pas non plus. Un constat présent d'un seul
 /// côté n'est dit « nouveau » ou « disparu » que si la même version de MAUS a fait les deux audits, avec le même compte, et que
-/// l'audit qui ne le montre pas lit au moins autant que l'autre : sinon, <see cref="AuditChangeKind.NotComparable"/>.
+/// l'audit qui ne le montre pas lit au moins autant que l'autre : sinon, <see cref="AuditChangeKind.NotComparable"/>. Un verdict
+/// changé entre deux versions de MAUS reste un changement, marqué <see cref="AuditChange.MausVersionChanged"/> : ceux qui l'affichent
+/// ne le comptent ni comme une aggravation ni comme un progrès du PC.
 /// </summary>
 public static class AuditComparison
 {
@@ -114,7 +120,8 @@ public static class AuditComparison
                 if (now.Status != FindingStatus.Unknown && then.Status != FindingStatus.Unknown && now.Status.Rank() != then.Status.Rank()
                     && (NeedsAction(now.Status) || NeedsAction(then.Status)))
                 {
-                    changes.Add(new(now.Status.Rank() > then.Status.Rank() ? AuditChangeKind.Worse : AuditChangeKind.Better, now.Title, now.ModuleId, then.Status, now.Status, then.Current, now.Current, id));
+                    changes.Add(new(now.Status.Rank() > then.Status.Rank() ? AuditChangeKind.Worse : AuditChangeKind.Better, now.Title, now.ModuleId, then.Status, now.Status, then.Current, now.Current, id,
+                        !SameMausVersion(older, newer)));
                 }
             }
             else if (modulesBefore.Contains(now.ModuleId) && NeedsAction(now.Status))

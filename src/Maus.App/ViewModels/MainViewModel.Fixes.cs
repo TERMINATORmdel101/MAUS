@@ -67,6 +67,8 @@ public sealed partial class MainViewModel
 
     public string ChangesSummary => _lastContext is null
         ? T("Lancez d'abord l'audit : les corrections proposées apparaîtront ici.")
+        : RightsOpenedSinceLimitedAudit
+        ? LimitedAuditRightsOpen
         : IsPlainLimitedAudit
         ? T("Cet audit s'est fait sans droits administrateur : MAUS n'a préparé aucune correction. Cliquez sur « Toutes les fonctionnalités », puis relancez l'audit pour les voir.")
         : IsLimitedAudit

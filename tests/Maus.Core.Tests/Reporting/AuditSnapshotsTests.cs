@@ -39,6 +39,18 @@ public sealed class AuditSnapshotsTests : IDisposable
     }
 
     [Fact]
+    public void Compare_marks_a_verdict_changed_between_two_maus_versions()
+    {
+        var older = Audit(findings: [F("a", FindingStatus.Ok), F("b", FindingStatus.Problem)]);
+        var newer = Audit(findings: [F("a", FindingStatus.Warning), F("b", FindingStatus.Ok)]);
+
+        Assert.All(AuditComparison.Compare(older, newer), c => Assert.False(c.MausVersionChanged));
+        Assert.All(AuditComparison.Compare(older, newer with { MausVersion = "2" }), c => Assert.True(c.MausVersionChanged));
+        Assert.All(AuditComparison.Compare(older with { MausVersion = null }, newer), c => Assert.True(c.MausVersionChanged));
+        Assert.Equal(2, AuditComparison.Compare(older, newer with { MausVersion = "2" }).Count);
+    }
+
+    [Fact]
     public void Compare_never_treats_an_unread_module_or_status_as_a_change()
     {
         var older = Audit(findings: [F("a", FindingStatus.Problem, "M01"), F("b", FindingStatus.Ok, "M02"), F("d", FindingStatus.Problem, "M04"), F("keep", FindingStatus.Ok, "M04")]);

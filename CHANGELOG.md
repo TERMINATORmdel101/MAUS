@@ -2,6 +2,19 @@
 
 Les versions sont testées avec des simulations (faux registre, faux WMI, faux registres de contrôleur mémoire…). Depuis la 0.3.3-alpha, une partie des fonctions est aussi essayée sur le PC Windows du porteur : un seul PC, et pas toutes les fonctions (pour la 0.8.6, voir « Essais sur un vrai PC »).
 
+## 0.8.8 — en préparation
+
+### Corrections
+
+- **Test de la clé USB (vraie capacité)** : la confirmation ne promet plus que vos fichiers ne sont pas touchés. MAUS n'ouvre pas vos fichiers, mais une clé contrefaite peut écrire par-dessus ce qu'elle contient déjà quand on remplit sa place libre : MAUS le dit, demande une clé vide ou sauvegardée, et, si la clé contient déjà des fichiers, le dit et pose la question à part.
+- **Test de la clé USB, quand la clé répond par une erreur** : MAUS donne maintenant un verdict avec ce qu'il a mesuré (« la clé a refusé d'écrire au-delà de… », « erreur à la relecture après… »), au lieu de « Test interrompu » ou d'un message technique. Il rappelle qu'une clé retirée pendant le test donne la même erreur.
+- **Fichiers « MAUS-capacite » restés sur une clé** (clé retirée ou PC éteint pendant le test) : le test suivant les retire d'abord, et leur place compte comme libre. Fermer MAUS pendant le test ne laisse plus de fichiers ; si un fichier ne peut pas être retiré, le résultat le dit.
+- **Périphériques en erreur** : l'identifiant du constat ne contient plus le numéro de série d'un appareil USB ni l'adresse d'un appareil Bluetooth, et ne se retrouve donc plus dans « Demander de l'aide », l'export CSV ou le rapport JSON. Un appareil marqué « voulu » avec une version précédente le reste.
+- **Comparaison entre deux audits** : le titre ne dit plus « Ce que la mise à jour de Windows a changé ». Il dit ce qui a changé depuis l'audit précédent et, comme un simple fait, que Windows a changé de build entre-temps : MAUS ne sait pas ce qui a causé chaque changement.
+- **Nouvelle version de MAUS** : un verdict qui change en même temps que la version de MAUS n'est plus compté comme « aggravé » ou « amélioré », ni à l'accueil (ligne grise) ni dans la carte des audits de la semaine (mis à part, avec son nom) : c'est peut-être la règle de MAUS qui a changé, pas le PC.
+- **Bouton « Annuler » des fenêtres de choix** (mise à jour des logiciels, réinstallation d'une sauvegarde de pilote) : en anglais et en espagnol, il dit « Cancel » et « Cancelar » ; « Undo » et « Deshacer » restent pour défaire une correction.
+- **Après « Toutes les fonctionnalités »** : à l'accueil et dans Corrections, MAUS ne demande plus de cliquer sur ce bouton, qui a disparu ; il dit seulement de relancer l'audit pour voir tous les constats et les corrections.
+
 ## 0.8.7 — 24/11/2026 — accueil plus simple, catalogues revérifiés
 
 ### Catalogues revérifiés (24/11/2026)

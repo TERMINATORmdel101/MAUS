@@ -277,7 +277,7 @@ public sealed partial class MainViewModel : ObservableObject
 
             if (IsLimitedAudit)
             {
-                BlockingReason = context.Hardware is { IsManaged: true } or { ManagementUnknown: true } ? context.BlockingReason : T("Les corrections demandent les droits administrateur : cliquez sur « Toutes les fonctionnalités », en haut de la fenêtre, puis relancez l'audit.");
+                BlockingReason = context.Hardware is { IsManaged: true } or { ManagementUnknown: true } ? context.BlockingReason : LimitedBlockingReason;
                 ForgetPlan();
                 ForgetComparison();
                 RefreshDashboard();
