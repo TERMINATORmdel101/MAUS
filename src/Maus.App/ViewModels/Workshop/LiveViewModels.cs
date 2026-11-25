@@ -113,8 +113,11 @@ public sealed class LiveViewModel : ObservableObject
     /// <summary>Température maximale du processeur selon le catalogue des seuils (nom du modèle), si connue.</summary>
     public int? CpuMaxC { get; set; }
 
-    /// <summary>Le processeur se maintient de lui-même à cette limite en pleine charge (Ryzen 7000 et 9000, catalogue des seuils).</summary>
+    /// <summary>En pleine charge, le processeur ralentit pour ne pas dépasser cette limite (Ryzen 7000 et 9000, catalogue des seuils).</summary>
     public bool CpuHeldAtLimit { get; set; }
+
+    /// <summary>AMD le dit conçu pour s'y maintenir sans risque (Ryzen 7000 sans 3D V-Cache, catalogue des seuils).</summary>
+    public bool CpuHeldByDesign { get; set; }
 
     /// <summary>Toutes les mesures du pilote PawnIO, prêtes à afficher (vide sans pilote).</summary>
     public ObservableCollection<ReadingRowViewModel> Readings { get; } = [];

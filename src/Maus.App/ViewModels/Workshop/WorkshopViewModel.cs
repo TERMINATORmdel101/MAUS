@@ -419,7 +419,7 @@ public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
     private CpuTemperatureWatch CpuTemperatureState()
     {
         var installed = _sensors is not null ? IsPawnIoInstalled : PawnIo.State(new WindowsRegistryReader()).Installed;
-        return ThermalWatchdog.Assess(Live.Samples.LastOrDefault(), Live.CpuMaxC, installed, EngineHasRights, Live.CpuHeldAtLimit);
+        return ThermalWatchdog.Assess(Live.Samples.LastOrDefault(), Live.CpuMaxC, installed, EngineHasRights, Live.CpuHeldAtLimit, Live.CpuHeldByDesign);
     }
 
     /// <summary>Mesures montrées pendant un test : processeur (tests processeur, mémoire, cœur par cœur) ou carte graphique (mémoire vidéo).</summary>
@@ -903,7 +903,7 @@ public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
             _sensors ??= await Task.Run(CreateSensors);
             var snapshot = await Task.Run(_sensors.Sample);
             // Le chien de garde d'abord : l'arrêt automatique ne dépend pas de l'affichage.
-            if (_watchdog.Record(snapshot, Live.CpuMaxC, IsPawnIoInstalled, EngineHasRights, Live.CpuHeldAtLimit) is > 0 and var failures)
+            if (_watchdog.Record(snapshot, Live.CpuMaxC, IsPawnIoInstalled, EngineHasRights, Live.CpuHeldAtLimit, Live.CpuHeldByDesign) is > 0 and var failures)
             {
                 Maus.Core.Diagnostics.Breadcrumbs.Add($"mesures en direct rétablies après {failures} échec(s)");
             }

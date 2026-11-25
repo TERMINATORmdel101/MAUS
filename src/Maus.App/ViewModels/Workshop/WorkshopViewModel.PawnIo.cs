@@ -77,6 +77,7 @@ public sealed partial class WorkshopViewModel
 
         Live.CpuMaxC = state.CpuMaxC;
         Live.CpuHeldAtLimit = state.CpuHeldAtLimit;
+        Live.CpuHeldByDesign = state.CpuHeldByDesign;
         IsPawnIoInstalled = state.PawnIoInstalled;
         CanEnableAdvancedSensors = state.PawnIoInstalled && !state.EngineElevated && EngineHost.OnDemand is not null;
         PawnIoStatus = !state.PawnIoInstalled

@@ -138,7 +138,7 @@ public sealed partial class LocalMausEngine
             var combined = _sensors as CombinedSensorSource;
             _cpuLimit ??= new StrongBox<CpuTemperatureLimit?>(context.Hardware.Cpu.Name is { Length: > 0 } name ? SafetyLimits.Load().ForCpu(name) : null);
             return new SensorReading(snapshot, new SensorState(installed, version, Environment.IsPrivilegedProcess, combined?.Failure, combined?.IsStalled ?? false,
-                _cpuLimit.Value?.MaxC, _cpuLimit.Value?.HeldAtLimit ?? false));
+                _cpuLimit.Value?.MaxC, _cpuLimit.Value?.HeldAtLimit ?? false, _cpuLimit.Value?.HeldByDesign ?? false));
         }
     }, cancellationToken);
 

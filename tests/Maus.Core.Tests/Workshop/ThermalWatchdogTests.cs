@@ -42,19 +42,19 @@ public class ThermalWatchdogTests
         Assert.Null(HeldAtLimit(ThermalTarget.Gpu, _ => 100, 3600));
 
     /// <summary>
-    /// Ryzen 7000 et 9000 (Z5-04) : la limite vient du catalogue et le processeur s'y maintient de lui-même, sans jamais la
-    /// dépasser de 5 °C ; avant la 0.8.8, un ventilateur en panne laissait donc tourner un test de plusieurs heures à 95 °C.
+    /// Ryzen 7000 et 9000 (Z5-04) : la limite vient du catalogue et le processeur ralentit pour ne pas la dépasser, sans jamais
+    /// la dépasser de 5 °C ; avant la 0.8.8, un ventilateur en panne laissait donc tourner un test de plusieurs heures à 95 °C.
     /// </summary>
-    private static string? CatalogLimitHeld(bool heldAtLimit, Func<int, double> temperature, int seconds)
+    private static string? CatalogLimitHeld(bool heldAtLimit, Func<int, double> temperature, int seconds, bool byDesign = false)
     {
         var now = TimeSpan.Zero;
         var watchdog = new ThermalWatchdog(() => now);
         var first = Sample(cpuC: temperature(0));
-        watchdog.Begin(ThermalTarget.Cpu, ThermalWatchdog.Assess(first, Limit, pawnIoInstalled: true, cpuHeldAtLimit: heldAtLimit));
+        watchdog.Begin(ThermalTarget.Cpu, ThermalWatchdog.Assess(first, Limit, pawnIoInstalled: true, cpuHeldAtLimit: heldAtLimit, cpuHeldByDesign: byDesign));
         for (var second = 0; second <= seconds; second += 5)
         {
             now = TimeSpan.FromSeconds(second);
-            watchdog.Record(Sample(cpuC: temperature(second)), Limit, pawnIoInstalled: true, cpuHeldAtLimit: heldAtLimit);
+            watchdog.Record(Sample(cpuC: temperature(second)), Limit, pawnIoInstalled: true, cpuHeldAtLimit: heldAtLimit, cpuHeldByDesign: byDesign);
         }
 
         return watchdog.AbortReason();
@@ -66,11 +66,37 @@ public class ThermalWatchdogTests
         Assert.Null(CatalogLimitHeld(heldAtLimit: true, _ => Limit, 595));
         var reason = CatalogLimitHeld(heldAtLimit: true, second => second % 10 == 0 ? Limit : Limit - 2, 600);
         Assert.NotNull(reason);
-        Assert.Contains("conçu pour s'y maintenir", reason, StringComparison.Ordinal);
-        Assert.Contains("AMD", reason, StringComparison.Ordinal);
+        Assert.Contains("reste à sa limite", reason, StringComparison.Ordinal);
+
+        // Sans source qui le dise (X3D, Ryzen 9000), MAUS n'affirme pas qu'AMD a conçu le modèle pour rester à sa limite.
+        Assert.DoesNotContain("AMD", reason, StringComparison.Ordinal);
+        Assert.DoesNotContain("conçu", reason, StringComparison.Ordinal);
 
         // Refroidi entre-temps (plus de 3 °C sous la limite) : la durée repart de zéro.
         Assert.Null(CatalogLimitHeld(heldAtLimit: true, second => second == 300 ? Limit - 10 : Limit, 600));
+    }
+
+    /// <summary>
+    /// Ryzen 7000 sans 3D V-Cache : AMD les dit conçus pour rester à leur limite sans risque. L'arrêt après 10 minutes est gardé
+    /// (décision du porteur du 25/11/2026), et le message dit que ce n'est pas le signe d'une panne.
+    /// </summary>
+    [Fact]
+    public void A_processor_designed_to_hold_its_limit_still_stops_but_says_it_is_not_a_fault()
+    {
+        Assert.Null(CatalogLimitHeld(heldAtLimit: true, _ => Limit, 595, byDesign: true));
+        var reason = CatalogLimitHeld(heldAtLimit: true, _ => Limit, 600, byDesign: true);
+        Assert.NotNull(reason);
+        Assert.Contains("D'après AMD", reason, StringComparison.Ordinal);
+        Assert.Contains("pas le signe d'une panne", reason, StringComparison.Ordinal);
+
+        // L'information seule ne vaut rien sans la limite du catalogue : sans elle, rien n'est inventé.
+        Assert.Equal(CpuTemperatureWatch.Watched, ThermalWatchdog.Assess(Sample(cpuC: 60), Limit, pawnIoInstalled: true, cpuHeldByDesign: true));
+        Assert.Equal(CpuTemperatureWatch.HeldByDesign, ThermalWatchdog.Assess(Sample(cpuC: 60), Limit, pawnIoInstalled: true, cpuHeldAtLimit: true, cpuHeldByDesign: true));
+
+        var caveat = ThermalWatchdog.Caveat(CpuTemperatureWatch.HeldByDesign);
+        Assert.NotNull(caveat);
+        Assert.Contains("même sur un PC bien refroidi", caveat, StringComparison.Ordinal);
+        Assert.Contains("10 minutes", caveat, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -95,6 +121,7 @@ public class ThermalWatchdogTests
         Assert.NotNull(caveat);
         Assert.Contains("ne la dépasse donc pas", caveat, StringComparison.Ordinal);
         Assert.Contains("10 minutes", caveat, StringComparison.Ordinal);
+        Assert.DoesNotContain("AMD", caveat, StringComparison.Ordinal);
     }
 
     [Fact]

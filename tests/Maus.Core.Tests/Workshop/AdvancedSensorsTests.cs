@@ -167,6 +167,33 @@ public class AdvancedSensorsTests
         }
     }
 
+    /// <summary>
+    /// « Conçu par AMD pour rester à sa limite » : seulement les Ryzen 7000 sans 3D V-Cache, avec le guide des testeurs d'AMD
+    /// en source. Aucune source ne le dit des X3D ni des Ryzen 9000 : MAUS ne l'affirme pas pour eux.
+    /// </summary>
+    [Theory]
+    [InlineData("AMD Ryzen 9 7950X 16-Core Processor", true)]
+    [InlineData("AMD Ryzen 5 7600X 6-Core Processor", true)]
+    [InlineData("AMD Ryzen 7 7800X3D 8-Core Processor", false)]
+    [InlineData("AMD Ryzen 9 9900X3D 12-Core Processor", false)]
+    [InlineData("AMD Ryzen 9 9950X 16-Core Processor", false)]
+    public void Only_Ryzen_7000_without_3D_cache_are_said_designed_to_hold_their_limit(string cpu, bool byDesign)
+    {
+        var limit = SafetyLimits.Load().ForCpu(cpu);
+
+        Assert.NotNull(limit);
+        Assert.True(limit.HeldAtLimit);
+        Assert.Equal(byDesign, limit.HeldByDesign);
+        if (byDesign)
+        {
+            Assert.Contains("guide des testeurs d'AMD", limit.Source, StringComparison.Ordinal);
+        }
+        else
+        {
+            Assert.Contains("Aucune", limit.Source, StringComparison.Ordinal);
+        }
+    }
+
     [Fact]
     public void A_limit_that_could_not_be_checked_says_so()
     {

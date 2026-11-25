@@ -20,9 +20,10 @@ public sealed record RestorePointsReading(ProtectionState Protection, IReadOnlyL
 /// <param name="IsStalled">Le pilote ne répond plus depuis quelques secondes.</param>
 /// <param name="CpuMaxC">Limite du processeur d'après le catalogue des seuils (modèles vérifiés), si connue.</param>
 /// <param name="CpuHeldAtLimit">
-/// Le processeur se maintient de lui-même à la limite du catalogue en pleine charge (<see cref="CpuTemperatureLimit.HeldAtLimit"/>).
+/// En pleine charge, le processeur ralentit pour ne pas dépasser la limite du catalogue (<see cref="CpuTemperatureLimit.HeldAtLimit"/>).
 /// </param>
-public sealed record SensorState(bool PawnIoInstalled, string? PawnIoVersion, bool EngineElevated, string? Failure, bool IsStalled, int? CpuMaxC, bool CpuHeldAtLimit = false);
+/// <param name="CpuHeldByDesign">Le fabricant le dit conçu pour s'y maintenir sans risque (<see cref="CpuTemperatureLimit.HeldByDesign"/>).</param>
+public sealed record SensorState(bool PawnIoInstalled, string? PawnIoVersion, bool EngineElevated, string? Failure, bool IsStalled, int? CpuMaxC, bool CpuHeldAtLimit = false, bool CpuHeldByDesign = false);
 
 /// <summary>Une mesure des capteurs et l'état du pilote.</summary>
 public sealed record SensorReading(SensorSnapshot Snapshot, SensorState State);

@@ -26,12 +26,19 @@ public enum CpuTemperatureWatch
     CappedAtLimit,
 
     /// <summary>
-    /// Température lue avec la limite du catalogue, sur un modèle conçu pour monter jusqu'à cette limite en pleine charge et s'y
-    /// maintenir en ralentissant (Ryzen 7000 et 9000, comportement décrit par AMD : <c>heldAtLimit</c> dans hw-safety-limits.json).
-    /// La lecture ne dépasse donc pas la limite et l'arrêt « au-delà de la limite » ne joue presque jamais : comme pour
-    /// <see cref="CappedAtLimit"/>, le test s'arrête s'il y reste trop longtemps (<see cref="ThermalWatchdog.AtLimitTime"/>).
+    /// Température lue avec la limite du catalogue, sur un modèle qui ralentit en pleine charge pour ne pas la dépasser (Ryzen 7000
+    /// et 9000 : <c>heldAtLimit</c> dans hw-safety-limits.json). La lecture ne dépasse donc pas la limite et l'arrêt « au-delà de
+    /// la limite » ne joue presque jamais : comme pour <see cref="CappedAtLimit"/>, le test s'arrête s'il y reste trop longtemps
+    /// (<see cref="ThermalWatchdog.AtLimitTime"/>).
     /// </summary>
     HeldAtLimit,
+
+    /// <summary>
+    /// Comme <see cref="HeldAtLimit"/>, sur un modèle qu'AMD dit conçu pour s'y maintenir sans risque en forte charge (Ryzen 7000
+    /// sans 3D V-Cache : <c>heldByDesign</c>). L'arrêt après <see cref="ThermalWatchdog.AtLimitTime"/> est gardé par prudence
+    /// (décision du porteur du 25/11/2026) ; l'écran dit qu'il peut arriver même avec un bon refroidissement.
+    /// </summary>
+    HeldByDesign,
 
     /// <summary>Aucune mesure encore, pilote PawnIO installé : la température devrait arriver avec les premières mesures.</summary>
     Pending,
@@ -58,8 +65,8 @@ public enum CpuTemperatureWatch
 /// heure, jamais d'après une alarme figée :
 /// <list type="bullet">
 /// <item>alarme « danger » dans la dernière mesure réussie : arrêt ;</item>
-/// <item>processeur dont la lecture s'arrête à sa limite (Intel) ou qui s'y maintient de lui-même (Ryzen 7000 et 9000), resté à
-/// cette limite pendant <see cref="AtLimitTime"/> : arrêt ;</item>
+/// <item>processeur dont la lecture s'arrête à sa limite (Intel) ou qui ralentit pour ne pas la dépasser (Ryzen 7000 et 9000),
+/// resté à cette limite pendant <see cref="AtLimitTime"/> : arrêt ;</item>
 /// <item>aucune mesure réussie depuis <see cref="Grace"/> (mesures en échec ou bloquées) : arrêt par prudence, plus rien ne
 /// surveille la chaleur ;</item>
 /// <item>la température du composant testé était lue avec sa limite, et ne l'est plus depuis <see cref="Grace"/> (pilote
@@ -79,8 +86,8 @@ public sealed class ThermalWatchdog
     /// <summary>
     /// Durée à la limite avant l'arrêt, choisie par MAUS, sans source publiée : assez longue pour qu'un pic de charge n'arrête
     /// rien, assez courte pour qu'un ventilateur en panne ne laisse pas un test de plusieurs heures tourner ainsi. La limite
-    /// d'Intel, comme celle où se maintiennent les Ryzen 7000 et 9000, n'est pas un danger immédiat : le test est arrêté par
-    /// prudence, et il ne prouve plus la stabilité à pleine vitesse.
+    /// d'Intel, comme celle des Ryzen 7000 et 9000, n'est pas un danger immédiat : le test est arrêté par prudence. Sur les
+    /// Ryzen 7000 sans 3D V-Cache, qu'AMD dit conçus pour s'y maintenir sans risque, l'arrêt est gardé par décision du porteur.
     /// </summary>
     public static readonly TimeSpan AtLimitTime = TimeSpan.FromMinutes(10);
 
@@ -113,26 +120,28 @@ public sealed class ThermalWatchdog
     /// </summary>
     /// <param name="engineElevated">Le moteur a les droits administrateur ; <c>false</c> en mode limité, où le pilote installé ne sert pas.</param>
     /// <param name="cpuHeldAtLimit">
-    /// La limite du catalogue est celle où le modèle se maintient de lui-même en pleine charge (<see cref="CpuTemperatureLimit.HeldAtLimit"/>).
+    /// En pleine charge, le modèle ralentit pour ne pas dépasser la limite du catalogue (<see cref="CpuTemperatureLimit.HeldAtLimit"/>).
     /// </param>
-    public static CpuTemperatureWatch Assess(SensorSnapshot? latest, int? cpuMaxC, bool pawnIoInstalled, bool engineElevated = true, bool cpuHeldAtLimit = false) => latest switch
+    /// <param name="cpuHeldByDesign">AMD le dit conçu pour s'y maintenir sans risque (<see cref="CpuTemperatureLimit.HeldByDesign"/>).</param>
+    public static CpuTemperatureWatch Assess(SensorSnapshot? latest, int? cpuMaxC, bool pawnIoInstalled, bool engineElevated = true, bool cpuHeldAtLimit = false, bool cpuHeldByDesign = false) => latest switch
     {
         null or { CpuTemperatureC: null } when pawnIoInstalled && !engineElevated => CpuTemperatureWatch.NoRights,
         null => pawnIoInstalled ? CpuTemperatureWatch.Pending : CpuTemperatureWatch.NoDriver,
         { CpuTemperatureC: null } => pawnIoInstalled ? CpuTemperatureWatch.NoTemperature : CpuTemperatureWatch.NoDriver,
         { CpuTjMaxC: not null } => CpuTemperatureWatch.CappedAtLimit,
         _ when cpuMaxC is null => CpuTemperatureWatch.NoLimit,
+        _ when cpuHeldAtLimit && cpuHeldByDesign => CpuTemperatureWatch.HeldByDesign,
         _ when cpuHeldAtLimit => CpuTemperatureWatch.HeldAtLimit,
         _ => CpuTemperatureWatch.Watched,
     };
 
     /// <summary>La température du processeur est lue : si elle ne l'est plus, le test s'arrête par prudence.</summary>
     private static bool IsRead(CpuTemperatureWatch watch) =>
-        watch is CpuTemperatureWatch.Watched or CpuTemperatureWatch.CappedAtLimit or CpuTemperatureWatch.HeldAtLimit;
+        watch is CpuTemperatureWatch.Watched or CpuTemperatureWatch.CappedAtLimit or CpuTemperatureWatch.HeldAtLimit or CpuTemperatureWatch.HeldByDesign;
 
     /// <summary>La lecture ne dépasse pas la limite : seule la durée passée à la limite peut arrêter le test.</summary>
     private static bool StopsOnTimeAtLimit(CpuTemperatureWatch watch) =>
-        watch is CpuTemperatureWatch.CappedAtLimit or CpuTemperatureWatch.HeldAtLimit;
+        watch is CpuTemperatureWatch.CappedAtLimit or CpuTemperatureWatch.HeldAtLimit or CpuTemperatureWatch.HeldByDesign;
 
     /// <summary>Avertissement : le test ne pourra pas s'arrêter sur la chaleur du processeur, et pourquoi ; <c>null</c> sinon.</summary>
     public static string? Caveat(CpuTemperatureWatch watch) => watch switch
@@ -142,7 +151,8 @@ public sealed class ThermalWatchdog
         CpuTemperatureWatch.NoRights => T("Le pilote PawnIO est installé, mais MAUS est en mode limité : il ne lit pas la température du processeur et ne peut pas arrêter le test sur ce critère. Le processeur se protège lui-même en ralentissant. Pour suivre sa température : bouton « Activer les capteurs avancés » (onglet En direct)."),
         CpuTemperatureWatch.NoLimit => T("MAUS lit la température du processeur, mais ne connaît pas la limite publiée pour ce modèle : il ne peut pas arrêter le test sur ce critère. Le processeur se protège lui-même en ralentissant ; gardez un œil sur la température affichée."),
         CpuTemperatureWatch.CappedAtLimit => T("Sur ce processeur, la température lue s'arrête à sa limite : MAUS voit qu'il l'atteint, pas qu'il la dépasse. Il arrête donc le test si le processeur reste à sa limite pendant {0:0} minutes, une durée choisie par MAUS. Le processeur se protège aussi lui-même en ralentissant, puis en s'éteignant ; gardez un œil sur la température affichée.", AtLimitTime.TotalMinutes),
-        CpuTemperatureWatch.HeldAtLimit => T("Ce processeur est conçu pour monter jusqu'à sa limite de température en pleine charge et s'y maintenir en ralentissant (comportement décrit par AMD) : la température lue ne la dépasse donc pas. MAUS arrête le test si le processeur reste à sa limite pendant {0:0} minutes, une durée choisie par MAUS, car il ne tourne plus alors à pleine vitesse. Le processeur se protège aussi lui-même ; gardez un œil sur la température affichée.", AtLimitTime.TotalMinutes),
+        CpuTemperatureWatch.HeldAtLimit => T("En pleine charge, ce processeur ralentit de lui-même pour ne pas dépasser sa limite de température : la température lue ne la dépasse donc pas. MAUS arrête le test si le processeur reste à sa limite pendant {0:0} minutes, une durée choisie par MAUS, car il ne tourne plus alors à pleine vitesse. Gardez un œil sur la température affichée.", AtLimitTime.TotalMinutes),
+        CpuTemperatureWatch.HeldByDesign => T("D'après AMD, ce processeur est conçu pour monter jusqu'à sa limite de température en forte charge et s'y maintenir sans risque : la température lue ne la dépasse donc pas, même avec un bon refroidissement. MAUS arrête quand même le test s'il reste à sa limite pendant {0:0} minutes, une durée choisie par MAUS par prudence : sur ce modèle, un long test peut donc s'arrêter même sur un PC bien refroidi.", AtLimitTime.TotalMinutes),
         _ => null,
     };
 
@@ -182,14 +192,14 @@ public sealed class ThermalWatchdog
     /// Mesure réussie (après chaque mesure en direct, test en cours ou non). Les alarmes sont recalculées ici, d'après cette
     /// mesure. Rend le nombre d'échecs qui la précédaient (0 d'habitude).
     /// </summary>
-    public int Record(SensorSnapshot snapshot, int? cpuMaxC, bool pawnIoInstalled, bool engineElevated = true, bool cpuHeldAtLimit = false)
+    public int Record(SensorSnapshot snapshot, int? cpuMaxC, bool pawnIoInstalled, bool engineElevated = true, bool cpuHeldAtLimit = false, bool cpuHeldByDesign = false)
     {
         ArgumentNullException.ThrowIfNull(snapshot);
 
         var danger = SensorAlarms.Check(snapshot, cpuMaxC).FirstOrDefault(a => a.Level == AlarmLevel.Danger)?.Message;
-        var cpuWatch = Assess(snapshot, cpuMaxC, pawnIoInstalled, engineElevated, cpuHeldAtLimit);
+        var cpuWatch = Assess(snapshot, cpuMaxC, pawnIoInstalled, engineElevated, cpuHeldAtLimit, cpuHeldByDesign);
         var gpuWatched = snapshot.Gpus.Any(g => g is { TemperatureC: not null, SlowdownTemperatureC: not null });
-        // Même limite que les alarmes : celle du processeur (Intel), sinon celle du catalogue (modèle qui s'y maintient).
+        // Même limite que les alarmes : celle du processeur (Intel), sinon celle du catalogue (modèle qui ralentit pour ne pas la dépasser).
         var atLimit = StopsOnTimeAtLimit(cpuWatch) && snapshot.CpuTemperatureC is { } cpu
             && ThermalRules.CpuLimit(snapshot.CpuTjMaxC, cpuMaxC) is { } max && ThermalRules.CpuAtLimit(cpu, max);
         lock (_gate)
@@ -239,8 +249,8 @@ public sealed class ThermalWatchdog
             var now = _clock();
             if (_atLimitSince is { } since && now - since >= AtLimitTime)
             {
-                return _cpuWatch == CpuTemperatureWatch.HeldAtLimit
-                    ? T("Le processeur reste à sa limite de température depuis {0:0} minutes. Ce modèle est conçu pour s'y maintenir en ralentissant (comportement décrit par AMD) : ce n'est pas un danger en soi, mais il ne tourne plus à pleine vitesse et le test ne prouve plus sa stabilité. Test arrêté par prudence. S'il atteint sa limite dès les premières minutes, vérifiez le refroidissement (ventilateurs, poussière, pâte thermique).", (now - since).TotalMinutes)
+                return _cpuWatch == CpuTemperatureWatch.HeldByDesign
+                    ? T("Le processeur reste à sa limite de température depuis {0:0} minutes. D'après AMD, ce modèle est conçu pour s'y maintenir sans risque, même bien refroidi : ce n'est pas le signe d'une panne. MAUS arrête le test par prudence, selon une règle qu'il s'est fixée. Si la température monte bien plus vite que d'habitude, vérifiez le refroidissement (ventilateurs, poussière, pâte thermique).", (now - since).TotalMinutes)
                     : T("Le processeur reste à sa limite de température depuis {0:0} minutes : il ralentit pour se protéger, et le test ne prouve plus sa stabilité à pleine vitesse. Test arrêté par prudence : vérifiez le refroidissement (ventilateurs, poussière, pâte thermique) avant de recommencer.", (now - since).TotalMinutes);
             }
 

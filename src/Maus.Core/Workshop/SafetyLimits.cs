@@ -8,10 +8,14 @@ public sealed record MemoryVoltageLimit(int Generation, int NominalMv, int Eleva
 
 /// <param name="Verified">Faux quand la fiche du fabricant n'a pas pu être relue : la valeur s'affiche alors comme non vérifiée.</param>
 /// <param name="HeldAtLimit">
-/// Modèle conçu pour monter jusqu'à sa limite en pleine charge et s'y maintenir en ralentissant (d'après la source citée) : sa
-/// température lue ne dépasse pas la limite (<see cref="CpuTemperatureWatch.HeldAtLimit"/>).
+/// En pleine charge, le modèle ralentit pour ne pas dépasser sa limite (d'après la source citée) : sa température lue ne la
+/// dépasse pas (<see cref="CpuTemperatureWatch.HeldAtLimit"/>).
 /// </param>
-public sealed record CpuTemperatureLimit(string Pattern, int MaxC, string Source, bool Verified = true, bool HeldAtLimit = false);
+/// <param name="HeldByDesign">
+/// En plus, le fabricant dit le modèle conçu pour s'y maintenir sans risque en forte charge (Ryzen 7000 sans 3D V-Cache,
+/// <see cref="CpuTemperatureWatch.HeldByDesign"/>) : l'écran le dit, sans rien affirmer de tel pour les autres modèles.
+/// </param>
+public sealed record CpuTemperatureLimit(string Pattern, int MaxC, string Source, bool Verified = true, bool HeldAtLimit = false, bool HeldByDesign = false);
 
 /// <summary>Seuils de sécurité par famille de composant (catalogue <c>hw-safety-limits.json</c>).</summary>
 public sealed record SafetyLimits
