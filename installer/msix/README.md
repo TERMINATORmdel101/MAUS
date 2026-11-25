@@ -129,7 +129,7 @@ Nouveautés des versions précédentes : `CHANGELOG.md`.
 >
 > L'Atelier va plus loin : fiche complète du matériel, températures et fréquences en direct, tests de stabilité du processeur, de la mémoire vive et de la mémoire de la carte graphique, avec arrêt automatique en cas de surchauffe quand la température et sa limite sont lisibles (la température du processeur demande le pilote facultatif PawnIO). Un benchmark visuel mesure la carte graphique (DirectX 11 et 12, lancer de rayons) et le processeur.
 >
-> Aucune donnée collectée, aucune publicité. Gratuit et libre (GPL-3.0). En français, anglais et espagnol.
+> Aucune donnée collectée, aucune publicité. Gratuit et libre (GPL-3.0). En français, anglais, espagnol, allemand et portugais du Brésil.
 >
 > MAUS est conçu et codé avec Claude, une IA d'Anthropic, sous la direction de son auteur. Version alpha : sauvegardez vos données avant d'appliquer des corrections.
 
@@ -143,7 +143,7 @@ Nouveautés des versions précédentes : `CHANGELOG.md`.
 >
 > The Workshop goes further: full hardware details, live temperatures and clocks, stability tests for the processor, the RAM and the graphics card's memory, with automatic stop on overheating when the temperature and its limit can be read (the processor temperature needs the optional PawnIO driver). A visual benchmark measures the graphics card (DirectX 11 and 12, ray tracing) and the processor.
 >
-> No data collected, no ads. Free and open source (GPL-3.0). In English, French and Spanish.
+> No data collected, no ads. Free and open source (GPL-3.0). In English, French, Spanish, German and Brazilian Portuguese.
 >
 > MAUS is designed and coded with Claude, an AI by Anthropic, under the direction of its author. Alpha version: back up your data before applying fixes.
 
@@ -157,7 +157,7 @@ Nouveautés des versions précédentes : `CHANGELOG.md`.
 >
 > El Taller va más allá: ficha completa del hardware, temperaturas y frecuencias en directo, pruebas de estabilidad del procesador, de la memoria RAM y de la memoria de la tarjeta gráfica, con parada automática por sobrecalentamiento cuando la temperatura y su límite se pueden leer (la temperatura del procesador requiere el controlador opcional PawnIO). Un benchmark visual mide la tarjeta gráfica (DirectX 11 y 12, trazado de rayos) y el procesador.
 >
-> Sin recopilación de datos y sin publicidad. Gratuito y libre (GPL-3.0). En español, francés e inglés.
+> Sin recopilación de datos y sin publicidad. Gratuito y libre (GPL-3.0). En español, francés, inglés, alemán y portugués de Brasil.
 >
 > MAUS está diseñado y programado con Claude, una IA de Anthropic, bajo la dirección de su autor. Versión alfa: haga una copia de seguridad de sus datos antes de aplicar correcciones.
 

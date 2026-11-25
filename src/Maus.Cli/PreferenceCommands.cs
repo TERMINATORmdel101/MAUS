@@ -35,15 +35,15 @@ internal static class PreferenceCommands
 
         var preferences = store.Load();
 
-        // L'aide écrit ces mots dans la langue de l'utilisateur : français, anglais et espagnol sont acceptés quelle que soit la langue affichée.
+        // L'aide écrit ces mots dans la langue de l'utilisateur : français, anglais, espagnol, allemand et portugais sont acceptés quelle que soit la langue affichée.
         UserPreferences? updated = (parts[0].ToLowerInvariant(), parts[1].ToLowerInvariant()) switch
         {
             ("gamebar", "auto") => preferences with { GameBarProfile = null },
             ("gamebar", "1" or "2" or "3") => preferences with { GameBarProfile = int.Parse(parts[1], System.Globalization.CultureInfo.InvariantCulture) },
-            ("alimentation" or "power" or "energia" or "energía", "auto") => preferences with { LaptopPower = LaptopPowerChoice.NotChosen },
-            ("alimentation" or "power" or "energia" or "energía", "performance" or "rendimiento") => preferences with { LaptopPower = LaptopPowerChoice.Performance },
-            ("alimentation" or "power" or "energia" or "energía", "partout" or "everywhere" or "siempre") => preferences with { LaptopPower = LaptopPowerChoice.PerformanceEverywhere },
-            ("alimentation" or "power" or "energia" or "energía", "autonomie" or "battery" or "bateria" or "batería") => preferences with { LaptopPower = LaptopPowerChoice.Battery },
+            ("alimentation" or "power" or "energia" or "energía" or "energie", "auto") => preferences with { LaptopPower = LaptopPowerChoice.NotChosen },
+            ("alimentation" or "power" or "energia" or "energía" or "energie", "performance" or "rendimiento" or "leistung" or "desempenho") => preferences with { LaptopPower = LaptopPowerChoice.Performance },
+            ("alimentation" or "power" or "energia" or "energía" or "energie", "partout" or "everywhere" or "siempre" or "überall" or "ueberall" or "sempre") => preferences with { LaptopPower = LaptopPowerChoice.PerformanceEverywhere },
+            ("alimentation" or "power" or "energia" or "energía" or "energie", "autonomie" or "battery" or "bateria" or "batería" or "akku") => preferences with { LaptopPower = LaptopPowerChoice.Battery },
             _ => null,
         };
 

@@ -43,6 +43,8 @@
     <Resource Language="fr-FR" />
     <Resource Language="en-US" />
     <Resource Language="es-ES" />
+    <Resource Language="de-DE" />
+    <Resource Language="pt-BR" />
   </Resources>
 
   <Applications>

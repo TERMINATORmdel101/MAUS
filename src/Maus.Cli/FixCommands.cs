@@ -280,13 +280,13 @@ internal static class FixCommands
         return result.Completed ? 0 : 2;
     }
 
-    private static readonly HashSet<string> YesAnswers = new(["o", "oui", "y", "yes", "s", "si", "sí"], StringComparer.OrdinalIgnoreCase);
+    private static readonly HashSet<string> YesAnswers = new(["o", "oui", "y", "yes", "s", "si", "sí", "j", "ja", "sim"], StringComparer.OrdinalIgnoreCase);
 
     public static bool Confirm(string question)
     {
         Console.Write(question);
         var answer = Console.ReadLine()?.Trim();
-        // Oui en français, anglais ou espagnol, quelle que soit la langue affichée.
+        // Oui en français, anglais, espagnol, allemand ou portugais, quelle que soit la langue affichée.
         return answer is not null && YesAnswers.Contains(answer);
     }
 }

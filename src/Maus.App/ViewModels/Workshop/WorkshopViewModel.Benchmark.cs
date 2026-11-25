@@ -777,7 +777,7 @@ public sealed partial class WorkshopViewModel
 
         foreach (var test in report.Tests)
         {
-            text.AppendLine("  • " + BenchmarkTexts.Name(test.Id) + " : " + BenchmarkTexts.Points(test.Score) + " (" + BenchmarkTexts.Measure(test) + ")");
+            text.AppendLine("  • " + T("{0} : {1}", BenchmarkTexts.Name(test.Id), BenchmarkTexts.Points(test.Score) + " (" + BenchmarkTexts.Measure(test) + ")"));
         }
 
         text.AppendLine(T("Deux fois plus de points = deux fois plus rapide (à résolution égale)."));

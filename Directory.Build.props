@@ -10,7 +10,7 @@
     <PackageLicenseExpression>GPL-3.0-only</PackageLicenseExpression>
     <Version>0.8.7.1</Version>
     <NeutralLanguage>fr-FR</NeutralLanguage>
-    <SatelliteResourceLanguages>fr;en;es</SatelliteResourceLanguages>
+    <SatelliteResourceLanguages>fr;en;es;de;pt-BR</SatelliteResourceLanguages>
     <!-- Permet de compiler depuis Linux (sessions cloud) ; sans effet sous Windows. -->
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <!-- Verrouillage des bibliothèques (0.8.4) : packages.lock.json garde la version exacte et l'empreinte (SHA-512) de

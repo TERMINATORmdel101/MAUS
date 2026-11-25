@@ -25,8 +25,10 @@ public class BiosHelpersTests
 
     [Theory]
     [InlineData(0, "moins d'un mois")]
+    [InlineData(1, "1 mois")]
     [InlineData(5, "5 mois")]
     [InlineData(12, "1 an")]
+    [InlineData(13, "1 an et 1 mois")]
     [InlineData(14, "1 an et 2 mois")]
     [InlineData(36, "3 ans")]
     public void Age_is_written_in_plain_french(int months, string expected) => Assert.Equal(expected, BiosModule.FormatAge(months));

@@ -18,7 +18,7 @@ public class WindowsUpdateModuleTests
     private static readonly WindowsInfo Pro25H2 = new("Windows 11 Pro", "Professional", "25H2", 26200, 9550);
 
     /// <summary>PC à jour : correctif installé il y a 10 jours, Defender actif avec des définitions du jour.</summary>
-    private static FakeCim HealthyCim() => new FakeCim()
+    internal static FakeCim HealthyCim() => new FakeCim()
         .Answer(
             WindowsUpdateModule.QfeQuery,
             new Dictionary<string, object?> { ["HotFixID"] = "KB5124008", ["InstalledOn"] = "9/14/2026" },
@@ -676,7 +676,7 @@ public class WindowsUpdateModuleTests
         var finding = Get(await Detect(cim: cim), "M03.defender-signatures");
 
         Assert.Equal(FindingStatus.Info, finding.Status);
-        Assert.Contains("Passive Mode", finding.Current, StringComparison.Ordinal);
+        Assert.Equal("Defender n'est pas l'antivirus actif (mode : Passive Mode)", finding.Current);
     }
 
     [Fact]

@@ -1,6 +1,11 @@
 using Maus.Core.Localization;
+using Maus.Core.Modules.M03Updates;
 using Maus.Core.Modules.M06Visual;
+using Maus.Core.Modules.M08Bios;
+using Maus.Core.Platform;
 using Maus.Core.Preferences;
+using Maus.Core.Reporting;
+using Maus.Core.Tests.Modules.M03Updates;
 
 namespace Maus.Core.Tests.Localization;
 
@@ -14,6 +19,8 @@ public class LanguageSwitchTests
     [Theory]
     [InlineData("en", "Widgets turned off", "Disabled effects", "Task View button hidden", "Interface and visual effects")]
     [InlineData("es", "Widgets desactivados", "Efectos desactivados", "Botón Vista de tareas oculto", "Interfaz y efectos visuales")]
+    [InlineData("de", "Widgets deaktiviert", "Deaktivierte Effekte", "Schaltfläche „Taskansicht“ ausgeblendet", "Oberfläche und visuelle Effekte")]
+    [InlineData("pt-BR", "Widgets desativados", "Efeitos desativados", "Botão Visão de Tarefas oculto", "Interface e efeitos visuais")]
     public async Task Findings_code_and_catalogs_follow_the_active_language(string language, string widgets, string category, string catalogRule, string moduleTitle)
     {
         try
@@ -40,6 +47,8 @@ public class LanguageSwitchTests
     [Theory]
     [InlineData("en", "Cancel", "Undo this fix")]
     [InlineData("es", "Cancelar", "Deshacer esta corrección")]
+    [InlineData("de", "Abbrechen", "Diese Korrektur rückgängig machen")]
+    [InlineData("pt-BR", "Cancelar", "Desfazer esta correção")]
     public void Cancel_gives_up_and_undo_takes_back_a_fix(string language, string cancel, string undo)
     {
         try
@@ -54,8 +63,9 @@ public class LanguageSwitchTests
         }
     }
 
+    /// <summary>Règles du pluriel d'Unicode CLDR : zéro au singulier en français et en portugais (« pt »), au pluriel en anglais et en allemand.</summary>
     [Fact]
-    public void Zero_is_singular_in_french_only()
+    public void Zero_is_singular_in_french_and_brazilian_portuguese_only()
     {
         try
         {
@@ -66,6 +76,14 @@ public class LanguageSwitchTests
             Texts.Use("en");
             Assert.Equal("0 lines", Texts.Plural(0, "{0} line", "{0} lines"));
             Assert.Equal("1 line", Texts.Plural(1, "{0} line", "{0} lines"));
+
+            Texts.Use("de");
+            Assert.Equal("0 Zeilen", Texts.Plural(0, "{0} Zeile", "{0} Zeilen"));
+            Assert.Equal("1 Zeile", Texts.Plural(1, "{0} Zeile", "{0} Zeilen"));
+
+            Texts.Use("pt-BR");
+            Assert.Equal("0 linha", Texts.Plural(0, "{0} linha", "{0} linhas"));
+            Assert.Equal("2 linhas", Texts.Plural(2, "{0} linha", "{0} linhas"));
         }
         finally
         {
@@ -115,6 +133,113 @@ public class LanguageSwitchTests
             Texts.Use("fr");
             Assert.NotNull(preferences.AcknowledgementFor(finding));
             Assert.Null(preferences.OtherLanguageMarkFor(finding));
+        }
+        finally
+        {
+            Texts.Use("fr");
+        }
+    }
+    /// <summary>
+    /// Familles M·A·U·S (décision du porteur du 25/11/2026, « garder M·A·U·S ») : à côté de sa lettre et sous le logo, chaque nom
+    /// commence par M, A, U ou S dans toutes les langues ; « Updates » reste en anglais, comme sous le logo en français.
+    /// </summary>
+    [Theory]
+    [InlineData("fr", "Maintenance · Audit · Updates · Sécurité")]
+    [InlineData("en", "Maintenance · Audit · Updates · Security")]
+    [InlineData("es", "Mantenimiento · Auditoría · Updates · Seguridad")]
+    [InlineData("de", "Maintenance · Audit · Updates · Sicherheit")]
+    [InlineData("pt-BR", "Manutenção · Auditoria · Updates · Segurança")]
+    public void Family_names_start_with_their_letter_in_every_language(string language, string names)
+    {
+        try
+        {
+            Texts.Use(language);
+            var families = HealthScore.Summaries([]);
+
+            Assert.Equal(names, string.Join(" · ", families.Select(f => f.Name)));
+            Assert.All(families, f => Assert.StartsWith(f.Letter, f.Name, StringComparison.Ordinal));
+            Assert.Equal(names, Texts.T("Maintenance · Audit · Updates · Sécurité"));
+        }
+        finally
+        {
+            Texts.Use("fr");
+        }
+    }
+
+    /// <summary>
+    /// Nombres accordés selon la langue, même quand le code assemble un nombre et un mot déjà traduit : « noch 0 Tage » (zéro au
+    /// pluriel en allemand), « 1 month » (« mois » ne change pas en français). Et plus de morceau resté en français (« mode : »).
+    /// </summary>
+    [Fact]
+    public async Task Counts_follow_the_plural_rule_of_each_language()
+    {
+        var home24H2 = new WindowsInfo("Windows 11 Famille", "Core", "24H2", 26100, 6000);
+        var lastDay = new DateTimeOffset(2026, 10, 13, 12, 0, 0, TimeSpan.FromHours(2));
+        try
+        {
+            Texts.Use("de");
+            Assert.EndsWith("noch 0 Tage", WindowsUpdateModuleTests.Get(await WindowsUpdateModuleTests.Detect(windows: home24H2, now: lastDay), "M03.windows-support").Current, StringComparison.Ordinal);
+            Assert.EndsWith("noch 1 Tag", WindowsUpdateModuleTests.Get(await WindowsUpdateModuleTests.Detect(windows: home24H2, now: lastDay.AddDays(-1)), "M03.windows-support").Current, StringComparison.Ordinal);
+            Assert.Equal("1 Monat", BiosModule.FormatAge(1));
+            Assert.Equal("1 Jahr und 1 Monat", BiosModule.FormatAge(13));
+            Assert.Equal("2 Jahre und 3 Monate", BiosModule.FormatAge(27));
+
+            Texts.Use("en");
+            Assert.EndsWith("in 1 day", WindowsUpdateModuleTests.Get(await WindowsUpdateModuleTests.Detect(windows: home24H2, now: lastDay.AddDays(-1)), "M03.windows-support").Current, StringComparison.Ordinal);
+            Assert.Equal("1 month", BiosModule.FormatAge(1));
+            Assert.Equal("1 year and 1 month", BiosModule.FormatAge(13));
+
+            Texts.Use("pt-BR");
+            Assert.EndsWith("daqui a 0 dia", WindowsUpdateModuleTests.Get(await WindowsUpdateModuleTests.Detect(windows: home24H2, now: lastDay), "M03.windows-support").Current, StringComparison.Ordinal);
+        }
+        finally
+        {
+            Texts.Use("fr");
+        }
+    }
+
+    [Theory]
+    [InlineData("en", "Defender is not the active antivirus (mode: Passive Mode)")]
+    [InlineData("de", "Defender ist nicht das aktive Antivirenprogramm (Modus: Passive Mode)")]
+    [InlineData("pt-BR", "O Defender não é o antivírus ativo (modo: Passive Mode)")]
+    public async Task Defender_mode_is_written_in_the_active_language(string language, string expected)
+    {
+        var cim = WindowsUpdateModuleTests.HealthyCim().Answer(
+            WindowsUpdateModule.DefenderQuery,
+            CimScopes.Defender,
+            new Dictionary<string, object?> { ["AMRunningMode"] = "Passive Mode", ["AntivirusEnabled"] = true, ["AntivirusSignatureAge"] = 30u });
+        try
+        {
+            Texts.Use(language);
+            Assert.Equal(expected, WindowsUpdateModuleTests.Get(await WindowsUpdateModuleTests.Detect(cim: cim), "M03.defender-signatures").Current);
+        }
+        finally
+        {
+            Texts.Use("fr");
+        }
+    }
+
+    /// <summary>Rapport texte de la ligne de commande : l'espace avant « : » n'existe qu'en français.</summary>
+    [Fact]
+    public void Text_report_puts_a_space_before_colons_in_french_only()
+    {
+        Finding[] findings =
+        [
+            new() { Id = "M00.a", Title = "Réglage A", Status = FindingStatus.Problem, Explanation = "…", Current = "1", Expected = "2" },
+            new() { Id = "M00.b", Title = "Réglage B", Status = FindingStatus.Ok, Explanation = "…", Current = "3" },
+        ];
+        try
+        {
+            foreach (var (language, both, single) in new[] { ("fr", "Réglage A : 1 (attendu : 2)", "Réglage B : 3"), ("de", "Réglage A: 1 (erwartet: 2)", "Réglage B: 3"), ("en", "Réglage A: 1 (expected: 2)", "Réglage B: 3") })
+            {
+                Texts.Use(language);
+                var report = AuditReport.Create(TestContext.Create(), [new ModuleResult("M00", "Test", findings, TimeSpan.Zero)]);
+                var text = new StringWriter();
+                TextReport.Write(report, text, useColor: false);
+
+                Assert.Contains(both, text.ToString(), StringComparison.Ordinal);
+                Assert.Contains(single, text.ToString(), StringComparison.Ordinal);
+            }
         }
         finally
         {

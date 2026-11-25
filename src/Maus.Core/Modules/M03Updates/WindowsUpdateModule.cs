@@ -982,7 +982,9 @@ public sealed class WindowsUpdateModule : IAuditModule
         Status = FindingStatus.Info,
         Current = thirdParty is not null
             ? T("antivirus actif : {0}", thirdParty)
-            : T("Defender n'est pas l'antivirus actif{0}", (string.IsNullOrEmpty(mode) ? string.Empty : $" (mode : {mode})")),
+            : string.IsNullOrEmpty(mode)
+                ? T("Defender n'est pas l'antivirus actif")
+                : T("Defender n'est pas l'antivirus actif (mode : {0})", mode),
         Explanation = T("Les définitions de Defender ne sont vérifiées que lorsqu'il est l'antivirus actif. "
             + "Un autre antivirus gère ses propres mises à jour."),
     };
@@ -1066,8 +1068,9 @@ public sealed class WindowsUpdateModule : IAuditModule
         _ => T("il y a {0} jours", days.ToString(CultureInfo.InvariantCulture)),
     };
 
+    /// <summary>Nombre suivi d'un mot déjà traduit, accordé selon la langue (« 0 jour » en français, « 0 Tage » en allemand).</summary>
     private static string Plural(int count, string singular, string plural) =>
-        $"{count.ToString(CultureInfo.InvariantCulture)} {(count > 1 ? plural : singular)}";
+        $"{count.ToString(CultureInfo.InvariantCulture)} {(IsPlural(count) ? plural : singular)}";
 
     /// <summary>Date courte dans la langue de MAUS (13/10/2026 en français, 10/13/2026 en anglais), jamais un format figé.</summary>
     private static string ShortDate(DateOnly date) => date.ToString("d", Culture);

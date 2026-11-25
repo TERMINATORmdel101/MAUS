@@ -813,8 +813,9 @@ public sealed class WindowsHealthModule : IAuditModule
     private static string CountText(int count, bool truncated, string singular, string plural) =>
         truncated ? T("au moins {0} {1}", count, plural) : Plural(count, singular, plural);
 
+    /// <summary>Nombre suivi d'un mot déjà traduit, accordé selon la langue (« 0 jour » en français, « 0 Tage » en allemand).</summary>
     private static string Plural(int count, string singular, string plural) =>
-        $"{count.ToString(CultureInfo.InvariantCulture)} {(count > 1 ? plural : singular)}";
+        $"{count.ToString(CultureInfo.InvariantCulture)} {(IsPlural(count) ? plural : singular)}";
 
     /// <summary>Date courte dans la langue de MAUS (29/09/2026 en français, 9/29/2026 en anglais), jamais un format figé.</summary>
     private static string FormatDate(DateTime date) => date.ToString("d", Culture);

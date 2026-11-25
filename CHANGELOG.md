@@ -40,6 +40,20 @@ Les versions sont testées avec des simulations (faux registre, faux WMI, faux r
 - **Score de santé** : seulement si vous cochez la case (décochée par défaut), et toujours écrit avec ce qu'il veut dire : l'état de Windows et de ses réglages selon l'audit, pas une mesure de vitesse.
 - Une passe arrêtée avant la fin ou faite avec une version précédente du benchmark ne va pas sur l'image : l'aperçu le dit et montre la dernière passe complète. Sans la fiche « Mon PC » déjà lue, la mémoire n'y est pas et l'aperçu dit comment l'ajouter ; MAUS ne lit rien de plus pour l'image.
 
+### Deux langues de plus : allemand et portugais du Brésil
+
+- MAUS parle maintenant **allemand** (« Sie ») et **portugais du Brésil** (« você »), en plus du français, de l'anglais et de l'espagnol : toute l'interface, les constats, les catalogues, la ligne de commande (`--lang de` ou `--lang pt-BR`), le benchmark, l'installateur et le paquet du Microsoft Store. Au premier lancement, MAUS prend la langue de Windows (le portugais du Portugal reçoit celui du Brésil) ; elle se change dans les Paramètres.
+- **Traductions nouvelles, faites avec Claude** (une IA d'Anthropic), à partir du français, avec un glossaire commun et les noms de Windows tels que Microsoft les traduit (certains restent à vérifier sur un Windows allemand ou brésilien). Elles n'ont pas encore été relues par des personnes dont c'est la langue : une erreur, un mot qui sonne faux ou un nom de Windows différent du vôtre peut se signaler sur la page GitHub du projet. « Quoi de neuf » le dit aussi.
+- Les familles M·A·U·S gardent leur lettre dans chaque langue : sur les tuiles de l'accueil, comme sous le logo, la famille U s'appelle maintenant « Updates » (aussi en français, en espagnol et en portugais), et la famille M « Maintenance » en allemand.
+
+### Corrections de textes
+
+- Le mode de Defender (« mode : … ») s'affichait en français dans toutes les langues ; il suit maintenant la langue de MAUS.
+- Nombres : « 1 months » en anglais (âge du BIOS) devient « 1 month » (et « 1 mes », « 1 Monat », « 1 mês »), et l'anglais, l'espagnol et l'allemand mettent zéro au pluriel (« noch 0 Tage » au lieu de « noch 0 Tag » le dernier jour de maintenance d'une version de Windows).
+- L'espace avant « : » n'existe qu'en français : elle disparaît dans les autres langues pour les titres et avertissements de la fenêtre de confirmation des corrections, les comptes rendus après une correction ou une annulation, les textes copiés (fiche du PC, pilotes, benchmark, « Qu'est-ce qui a changé ? »), le rapport texte de la ligne de commande et les noms lus par le lecteur d'écran ; de même pour « ; » dans le message d'une annulation ratée.
+
+**Essais des langues** : les tests automatiques vérifient que chaque texte est traduit dans les quatre langues étrangères, avec les mêmes emplacements de nombres et de noms ; l'allemand et le portugais n'ont pas encore été regardés à l'écran (longueur des boutons, accords).
+
 ### Moteur administrateur
 
 - **Moteur durci à trois endroits**, sans opération nouvelle (il garde ses 31 opérations) : la fenêtre de confirmation du moteur ne prend pas un clic sur « Oui » si une fenêtre d'un autre programme est posée sur la question (la question repasse devant, nomme ce programme et attend de nouveau 2 secondes) ; le canal entre la fenêtre de MAUS et le moteur n'accepte de nouvelle entrée que d'un processus administrateur ; les outils de diagnostic de .NET restent fermés dans les processus administrateur de MAUS (moteur, fenêtre lancée en administrateur, benchmark).

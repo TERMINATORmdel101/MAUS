@@ -14,7 +14,7 @@ internal static class CliHelp
         output.WriteLine(T("  --json                                  rapport en JSON sur la sortie standard (noms, chemins et SID masqués)"));
         output.WriteLine(T("  --html FICHIER                          rapport HTML enregistré dans ce fichier (noms, chemins et SID masqués)"));
         output.WriteLine(T("  --module Mxx                            limite l'audit à ce module ; se répète (liste ci-dessous)"));
-        output.WriteLine(T("  --lang fr|en|es                         langue des textes (par défaut : celle de l'application, sinon de Windows)"));
+        output.WriteLine(T("  --lang fr|en|es|de|pt-BR                langue des textes (par défaut : celle de l'application, sinon de Windows)"));
         output.WriteLine(T("  --summary                               résumé à coller sur un forum pour demander de l'aide (sans données personnelles)"));
         output.WriteLine(T("  --version                               version de MAUS"));
         output.WriteLine();

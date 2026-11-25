@@ -39,7 +39,7 @@ public static class TextReport
                 var values = finding switch
                 {
                     { Current: not null, Expected: not null } => T(" : {0} (attendu : {1})", finding.Current, finding.Expected),
-                    { Current: not null } => $" : {finding.Current}",
+                    { Current: not null } => T(" : {0}", finding.Current),
                     _ => string.Empty,
                 };
                 writer.WriteLine(values);

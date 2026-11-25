@@ -276,7 +276,7 @@ public sealed partial class MainViewModel
                 foreach (var changeId in requests)
                 {
                     var result = await Engine.RevertAsync(session.Session.Id, changeId, force: false, CancellationToken.None);
-                    lines.AddRange(result.Entries.Select(e => $"• [{Labels.Of(e.Status)}] {e.Title} : {e.Message}"));
+                    lines.AddRange(result.Entries.Select(e => $"• [{Labels.Of(e.Status)}] " + T("{0} : {1}", e.Title, e.Message)));
                     if (result.Error is { } error)
                     {
                         lines.Add(T("Arrêt à la séance du {0} : {1}", session.Header, error));
@@ -353,7 +353,7 @@ public sealed partial class MainViewModel
         {
             _reverting = true;
             var result = await Engine.RevertAsync(session.Session.Id, changeId, force: false, CancellationToken.None);
-            var report = result.Entries.Select(e => $"• [{Labels.Of(e.Status)}] {e.Title} : {e.Message}").ToList();
+            var report = result.Entries.Select(e => $"• [{Labels.Of(e.Status)}] " + T("{0} : {1}", e.Title, e.Message)).ToList();
             if (result.Error is null || report.Count > 0)
             {
                 report.Insert(0, T("Annulation :"));

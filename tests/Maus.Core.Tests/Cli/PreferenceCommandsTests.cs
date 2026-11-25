@@ -68,6 +68,13 @@ public sealed class PreferenceCommandsTests
     [InlineData("energia=siempre", null, LaptopPowerChoice.PerformanceEverywhere)]
     [InlineData("energía=batería", null, LaptopPowerChoice.Battery)]
     [InlineData("energia=auto", null, LaptopPowerChoice.NotChosen)]
+    [InlineData("energie=leistung", null, LaptopPowerChoice.Performance)]
+    [InlineData("Energie=Überall", null, LaptopPowerChoice.PerformanceEverywhere)]
+    [InlineData("energie=ueberall", null, LaptopPowerChoice.PerformanceEverywhere)]
+    [InlineData("energie=akku", null, LaptopPowerChoice.Battery)]
+    [InlineData("energia=desempenho", null, LaptopPowerChoice.Performance)]
+    [InlineData("energia=sempre", null, LaptopPowerChoice.PerformanceEverywhere)]
+    [InlineData("energia=bateria", null, LaptopPowerChoice.Battery)]
     public void Known_choices_are_saved(string assignment, int? profile, LaptopPowerChoice power)
     {
         var store = new MemoryPreferencesStore();

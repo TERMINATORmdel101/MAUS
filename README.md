@@ -22,7 +22,7 @@ Ou téléchargez l'installateur dans les [Releases](https://github.com/TERMINATO
 2. **Choisissez vos corrections** : chacune explique son gain réel et son risque. Point de restauration vérifié (option recommandée), et bouton « Annuler » qui remet les valeurs d'origine, sauf si autre chose a modifié une valeur entre-temps.
 3. **Allez plus loin dans l'Atelier** : fiche du matériel, températures en direct, tests du processeur, de la mémoire et de la carte graphique, benchmark visuel.
 
-*In English:* MAUS is a free, open-source Windows 11 utility. It first runs a **read-only audit** (updates, privacy, startup, drivers, hardware health…) and explains every finding in plain language, then lets you choose **reversible fixes** (a verified restore point as a recommended option, original values logged, an undo button). It opens without administrator rights and asks Windows for permission only when an action needs it; from version 0.8.6 the audit also works without them, and a Follow-up page shows what changed over time. No telemetry, no exaggerated performance claims. Available in English, French and Spanish. Alpha version, built with Claude (an AI by Anthropic) under the author's direction. Help: [MAUS help site](https://sites.google.com/view/maus-help/accueil). Available on the [Microsoft Store](https://apps.microsoft.com/detail/9NXNPZX2LFQF).
+*In English:* MAUS is a free, open-source Windows 11 utility. It first runs a **read-only audit** (updates, privacy, startup, drivers, hardware health…) and explains every finding in plain language, then lets you choose **reversible fixes** (a verified restore point as a recommended option, original values logged, an undo button). It opens without administrator rights and asks Windows for permission only when an action needs it; from version 0.8.6 the audit also works without them, and a Follow-up page shows what changed over time. No telemetry, no exaggerated performance claims. Available in English, French, Spanish, German and Brazilian Portuguese. Alpha version, built with Claude (an AI by Anthropic) under the author's direction. Help: [MAUS help site](https://sites.google.com/view/maus-help/accueil). Available on the [Microsoft Store](https://apps.microsoft.com/detail/9NXNPZX2LFQF).
 
 ## Captures d'écran
 
@@ -66,7 +66,7 @@ Ou téléchargez l'installateur dans les [Releases](https://github.com/TERMINATO
 - **Stockage** : ce qui prend de la place sur le disque (sans rien supprimer, les dossiers de Windows sont expliqués) et test de vitesse du disque.
 - **Réparation officielle** des fichiers de Windows (DISM puis SFC) et **mise à jour des logiciels** choisis (winget), dans une fenêtre visible.
 - **Test de connexion**, **rapport HTML** avant/après (il s'imprime depuis le navigateur), et **« Demander de l'aide »** : un résumé de votre PC à coller sur un forum, relu par vous : MAUS en retire le nom d'utilisateur, le nom du PC, l'adresse e-mail, le numéro de série, le domaine Windows et l'identifiant du compte. Un nom complet ou une adresse IP ne sont pas reconnus : c'est à vous de les retirer.
-- **Trois langues** : français, anglais, espagnol.
+- **Cinq langues** : français, anglais, espagnol, allemand et portugais du Brésil (ces deux dernières depuis la 0.8.8 : traductions nouvelles, faites avec Claude ; une erreur peut se signaler dans une [issue](https://github.com/TERMINATORmdel101/MAUS/issues)).
 
 ## Droits administrateur
 

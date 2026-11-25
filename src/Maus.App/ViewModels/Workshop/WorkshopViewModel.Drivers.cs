@@ -216,7 +216,7 @@ public sealed partial class WorkshopViewModel
             foreach (var driver in group)
             {
                 var row = DriverRowViewModel.From(driver);
-                text.Append("  - ").Append(row.Device).Append(" : ").Append(row.Version).Append(" · ").Append(row.Date)
+                text.Append("  - ").Append(T("{0} : {1}", row.Device, row.Version)).Append(" · ").Append(row.Date)
                     .Append(" · ").Append(row.Provider).Append(" · ").AppendLine(row.Package);
             }
         }

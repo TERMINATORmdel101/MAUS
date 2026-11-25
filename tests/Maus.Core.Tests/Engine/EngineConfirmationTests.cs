@@ -176,7 +176,8 @@ public class EngineConfirmationTests
         new BenchmarkLaunch("vulkan", "1080p", "all", true, "fr"),
         new BenchmarkLaunch("d3d12", "8k", "all", true, "fr"),
         new BenchmarkLaunch("d3d12", "1080p", "x", true, "fr"),
-        new BenchmarkLaunch("d3d12", "1080p", "all", true, "de"),
+        new BenchmarkLaunch("d3d12", "1080p", "all", true, "it"),
+        new BenchmarkLaunch("d3d12", "1080p", "all", true, "pt"),
     };
 
     [Theory]

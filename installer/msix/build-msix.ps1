@@ -67,7 +67,7 @@ if (-not $makeappx -or -not $makepri) { throw "makeappx.exe ou makepri.exe intro
 Copy-Item -Recurse (Join-Path $PSScriptRoot 'Images') (Join-Path $staging 'Images')
 Copy-Item (Join-Path $files 'AppxManifest.xml') $staging
 $config = Join-Path $out 'priconfig.xml'
-& $makepri.FullName createconfig /cf $config /dq fr-FR_en-US_es-ES /pv 10.0.0 /o | Out-Null
+& $makepri.FullName createconfig /cf $config /dq fr-FR_en-US_es-ES_de-DE_pt-BR /pv 10.0.0 /o | Out-Null
 if ($LASTEXITCODE -ne 0) { throw "makepri createconfig a échoué (code $LASTEXITCODE)" }
 # Un seul paquet (pas de paquets de ressources par langue ou par échelle) : un seul index, resources.pri.
 [xml]$priConfig = Get-Content $config

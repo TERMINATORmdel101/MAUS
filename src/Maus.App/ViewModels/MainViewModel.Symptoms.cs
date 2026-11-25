@@ -10,7 +10,7 @@ public sealed record SymptomRow(string Title, string Detail, string ActionLabel,
 {
     public override string ToString() => Title;
 
-    public string AccessibleName => Title + " : " + ActionLabel;
+    public string AccessibleName => T("{0} : {1}", Title, ActionLabel);
 }
 
 /// <summary>

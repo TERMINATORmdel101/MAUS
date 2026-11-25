@@ -353,11 +353,13 @@ public static class HealthScore
         {
             var modules = list.Where(r => FamilyOf(r.ModuleId) == family).ToList();
             var findings = modules.SelectMany(r => r.Findings).ToList();
+            // Le nom commence par sa lettre dans chaque langue, comme sous le logo (« Maintenance · Audit · Updates · Sécurité ») :
+            // « Updates » reste en anglais, décision du porteur du 25/11/2026 (« garder M·A·U·S »).
             var (letter, name, description) = family switch
             {
                 ModuleFamily.Maintenance => ("M", T("Maintenance"), T("Démarrage, santé du matériel, périphériques, réseau, alimentation, mémoire")),
                 ModuleFamily.Audit => ("A", T("Audit"), T("Modifications risquées faites par des scripts ou des logiciels")),
-                ModuleFamily.Updates => ("U", T("Mises à jour"), T("Windows Update, logiciels, pilote graphique, BIOS et microcode")),
+                ModuleFamily.Updates => ("U", T("Updates"), T("Windows Update, logiciels, pilote graphique, BIOS et microcode")),
                 _ => ("S", T("Sécurité"), T("Protections du processeur, intégrité de la mémoire, confidentialité, sauvegardes")),
             };
             return new FamilySummary(family, letter, name, description,

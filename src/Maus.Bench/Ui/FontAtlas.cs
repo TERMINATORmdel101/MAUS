@@ -158,8 +158,8 @@ internal sealed class FontAtlas : IDisposable
             set.Add(c);
         }
 
-        // Espace fine insécable : séparateur des milliers en français (« 10 000 »).
-        set.AddRange("  ŒœŸ‘’“”«»…–—•·€™×°±µ²³½¼¾←→↑↓▲▼●○✓".Distinct());
+        // Espace fine insécable : séparateur des milliers en français (« 10 000 ») ; « „ » et « ‚ » : guillemets allemands.
+        set.AddRange("  ŒœŸ‘’‚“”„«»…–—•·€™×°±µ²³½¼¾←→↑↓▲▼●○✓".Distinct());
         return [.. set.Distinct()];
     }
 

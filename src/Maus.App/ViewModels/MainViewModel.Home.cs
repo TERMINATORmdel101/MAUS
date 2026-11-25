@@ -560,5 +560,5 @@ public sealed record JourneyStepRow(int Number, string Label, int CurrentStep)
 
     public string Text => Number.ToString(Culture) + ". " + Label;
 
-    public string AccessibleName => Text + " : " + (IsDone ? T("fait") : IsCurrent ? T("en cours") : T("à venir"));
+    public string AccessibleName => T("{0} : {1}", Text, IsDone ? T("fait") : IsCurrent ? T("en cours") : T("à venir"));
 }

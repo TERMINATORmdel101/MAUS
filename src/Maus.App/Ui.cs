@@ -339,7 +339,7 @@ public static class Ui
 
     public static string GitHubPaste => T("Résumé copié : collez-le (Ctrl+V) dans la page GitHub qui vient de s'ouvrir, sous « Résumé copié par MAUS ».");
 
-    /// <summary>Ce que veut dire le nom, sous le logo (en anglais et en espagnol aussi, les initiales restent M, A, U, S).</summary>
+    /// <summary>Ce que veut dire le nom, sous le logo (dans toutes les langues, les initiales restent M, A, U, S).</summary>
     public static string NameMeaning => T("Maintenance · Audit · Updates · Sécurité");
 
     public static string Continue => T("Continuer");

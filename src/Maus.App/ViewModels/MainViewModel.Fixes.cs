@@ -265,7 +265,7 @@ public sealed partial class MainViewModel
             return;
         }
 
-        var warnings = selected.Where(c => c.Warning is not null).Select(c => $"• {c.Title} : {c.Warning}").ToList();
+        var warnings = selected.Where(c => c.Warning is not null).Select(c => "• " + T("{0} : {1}", c.Title, c.Warning)).ToList();
         var message = new StringBuilder()
             .AppendLine(Plural(selected.Count, T("MAUS va appliquer {0} correction."), T("MAUS va appliquer {0} corrections.")))
             .AppendLine();
@@ -274,7 +274,7 @@ public sealed partial class MainViewModel
         const int Shown = 12;
         foreach (var group in selected.GroupBy(c => c.Effect).OrderBy(g => g.Key))
         {
-            message.AppendLine(group.Key == ChangeEffect.Immediate ? T("Effet immédiat :") : char.ToUpper(Labels.Of(group.Key)[0], Culture) + Labels.Of(group.Key)[1..] + " :");
+            message.AppendLine(group.Key == ChangeEffect.Immediate ? T("Effet immédiat :") : T("{0} :", char.ToUpper(Labels.Of(group.Key)[0], Culture) + Labels.Of(group.Key)[1..]));
             foreach (var change in group.Take(Shown))
             {
                 message.Append("  • ").AppendLine(change.Title);
@@ -625,7 +625,7 @@ public sealed partial class MainViewModel
                     _ => T("Appliqué"),
                 }, check.Message)
                 : (Labels.Of(outcome.Status), outcome.Message);
-            text.AppendLine(CultureInfo.InvariantCulture, $"• [{label}] {outcome.Title} : {detail}");
+            text.Append(CultureInfo.InvariantCulture, $"• [{label}] ").AppendLine(T("{0} : {1}", outcome.Title, detail));
         }
 
         switch (result.RequiredEffect)

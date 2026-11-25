@@ -15,7 +15,7 @@ public sealed record GlanceItem(string Label, string Value, Tone Tone, string Ic
 {
     public override string ToString() => AccessibleName;
 
-    public string AccessibleName => Label + " : " + Value + " · " + State;
+    public string AccessibleName => T("{0} : {1}", Label, Value + " · " + State);
 
     /// <summary>L'état en mot et en pictogramme : la couleur n'est jamais le seul signal.</summary>
     public string State => Labels.Of(Status);

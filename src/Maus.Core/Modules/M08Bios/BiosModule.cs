@@ -746,6 +746,12 @@ public sealed class BiosModule : IAuditModule
             return T("moins d'un mois");
         }
 
+        // « mois » ne change pas au pluriel en français, mais « month », « mes », « Monat », « mês » oui : un texte à part pour 1.
+        if (months == 1)
+        {
+            return T("1 mois");
+        }
+
         if (months < 12)
         {
             return T("{0} mois", months);
@@ -754,7 +760,12 @@ public sealed class BiosModule : IAuditModule
         var years = months / 12;
         var rest = months % 12;
         var yearsText = years == 1 ? T("1 an") : T("{0} ans", years);
-        return rest == 0 ? yearsText : T("{0} et {1} mois", yearsText, rest);
+        return rest switch
+        {
+            0 => yearsText,
+            1 => T("{0} et 1 mois", yearsText),
+            _ => T("{0} et {1} mois", yearsText, rest),
+        };
     }
 
     private static ServicingState ReadServicing(IRegistryReader registry)

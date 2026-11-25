@@ -6,24 +6,26 @@ namespace Maus.Core.Localization;
 
 /// <summary>
 /// Traductions de MAUS. Le français est la langue source : chaque texte est écrit en français dans le code,
-/// et <see cref="T(string)"/> renvoie sa traduction dans la langue choisie (anglais, espagnol), ou le français
-/// si la traduction manque encore. Les traductions sont dans <c>Localization/i18n/&lt;langue&gt;.json</c>.
+/// et <see cref="T(string)"/> renvoie sa traduction dans la langue choisie (anglais, espagnol, allemand, portugais du Brésil),
+/// ou le français si la traduction manque encore. Les traductions sont dans <c>Localization/i18n/&lt;langue&gt;.json</c>.
 /// </summary>
 public static class Texts
 {
-    /// <summary>Langues proposées : code ISO et nom dans sa propre langue.</summary>
+    /// <summary>Langues proposées : code (ISO 639-1, avec la région pour le portugais du Brésil) et nom dans sa propre langue.</summary>
     public static IReadOnlyList<(string Code, string Name)> Languages { get; } =
     [
         ("fr", "Français"),
         ("en", "English"),
         ("es", "Español"),
+        ("de", "Deutsch"),
+        ("pt-BR", "Português (Brasil)"),
     ];
 
     private static readonly JsonSerializerOptions JsonOptions = new() { ReadCommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true };
 
     private static FrozenDictionary<string, string> _current = FrozenDictionary<string, string>.Empty;
 
-    /// <summary>Code de la langue active (« fr », « en » ou « es »).</summary>
+    /// <summary>Code de la langue active (« fr », « en », « es », « de » ou « pt-BR »).</summary>
     public static string Language { get; private set; } = "fr";
 
     /// <summary>Culture utilisée pour les nombres et les dates dans la langue active.</summary>
@@ -48,11 +50,16 @@ public static class Texts
         RegionalCulture = CultureInfo.ReadOnly(culture);
     }
 
-    /// <summary>Langue de Windows si MAUS la parle, sinon l'anglais.</summary>
-    public static string FromWindows() => CultureInfo.InstalledUICulture.TwoLetterISOLanguageName switch
+    /// <summary>Langue de Windows si MAUS la parle, sinon l'anglais (le portugais du Portugal reçoit celui du Brésil, plus proche que l'anglais).</summary>
+    public static string FromWindows() => FromLanguage(CultureInfo.InstalledUICulture.TwoLetterISOLanguageName);
+
+    /// <summary>Langue de MAUS pour un code de langue ISO 639-1 (« pt » : portugais du Brésil ; inconnu : anglais).</summary>
+    internal static string FromLanguage(string twoLetters) => twoLetters switch
     {
         "fr" => "fr",
         "es" => "es",
+        "de" => "de",
+        "pt" => "pt-BR",
         _ => "en",
     };
 
@@ -72,6 +79,8 @@ public static class Texts
         {
             "en" => "en-US",
             "es" => "es-ES",
+            "de" => "de-DE",
+            "pt-BR" => "pt-BR",
             _ => "fr-FR",
         });
     }
@@ -91,11 +100,12 @@ public static class Texts
 
     /// <summary>
     /// Un compte accordé : <paramref name="one"/> ou <paramref name="many"/>, déjà traduits, avec {0} pour le nombre. Zéro est au
-    /// singulier en français, au pluriel en anglais et en espagnol.
+    /// singulier en français et en portugais du Brésil, au pluriel en anglais, en espagnol et en allemand (règles du pluriel
+    /// d'Unicode CLDR : « one » = 0 et 1 pour fr et pt, 1 seul pour en, es et de).
     /// </summary>
     public static string Plural(int count, string one, string many)
     {
-        var text = (Language == "fr" ? count > 1 : count != 1) ? many : one;
+        var text = IsPlural(count) ? many : one;
         try
         {
             return string.Format(Culture, text, count);
@@ -105,6 +115,15 @@ public static class Texts
             return text;
         }
     }
+
+    /// <summary>
+    /// Vrai si <paramref name="count"/> prend le pluriel dans la langue active (même règle que <see cref="Plural"/>) : pour accorder
+    /// un mot déjà traduit placé après le nombre (« 0 jour », « 0 Tage »).
+    /// </summary>
+    public static bool IsPlural(int count) => Language is "fr" or "pt-BR" ? count > 1 : count != 1;
+
+    /// <summary>Sépare les éléments d'une liste dans une phrase : « a ; b » en français (espace avant le point-virgule), « a; b » ailleurs.</summary>
+    public static string ListSeparator => T(" ; ");
 
     /// <summary>Traduction d'un texte facultatif (catalogues JSON) : <c>null</c> reste <c>null</c>.</summary>
     public static string? Optional(string? french) => french is null ? null : T(french);

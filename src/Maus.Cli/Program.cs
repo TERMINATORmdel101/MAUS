@@ -42,7 +42,7 @@ var arguments = CliArguments.Parse(args);
 bool Has(string flag) => arguments.Has(flag);
 string? ValueOf(string flag) => arguments.Value(flag);
 
-// Langue : --lang fr|en|es, sinon celle choisie dans l'application (fichier de l'utilisateur, puis fichier protégé), sinon celle de Windows.
+// Langue : --lang fr|en|es|de|pt-BR, sinon celle choisie dans l'application (fichier de l'utilisateur, puis fichier protégé), sinon celle de Windows.
 var preferencesStore = FilePreferencesStore.CreateDefault();
 Maus.Core.Localization.Texts.UseWithCulture(arguments.Language
     ?? new FilePreferencesStore(FilePreferencesStore.UserDirectory, new UserDirectoryProtector()).Load().Language

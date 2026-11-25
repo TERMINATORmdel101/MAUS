@@ -6,14 +6,24 @@
 //   dotnet run tools/i18n.cs -- merge es fichier.json  ajoute des traductions (clé française -> texte)
 //   dotnet run tools/i18n.cs -- prune en               retire les traductions dont le texte source a disparu
 //
+// Langues : en, es, de, pt-BR (comme Texts.Languages, le français étant la source). Une autre langue est refusée : chaque
+// fichier de i18n/ est embarqué dans MAUS, une faute de frappe (« pt », « de-DE ») ne doit pas en créer un de plus.
+//
 // Remplace l'ancien tools/i18n.py (12/10/2026, demande du porteur : moins de langages) ; même sortie, octet pour octet.
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
+string[] languages = ["en", "es", "de", "pt-BR"];
 if (args.Length < 2 || args[0] is not ("missing" or "merge" or "prune") || (args[0] == "merge" && args.Length < 3))
 {
     Console.Error.WriteLine("Usage : dotnet run tools/i18n.cs -- missing|prune <langue> | merge <langue> <fichier.json>");
+    return 2;
+}
+
+if (!languages.Contains(args[1], StringComparer.Ordinal))
+{
+    Console.Error.WriteLine("Langue inconnue : " + args[1] + ". Langues : " + string.Join(", ", languages) + ".");
     return 2;
 }
 

@@ -47,7 +47,7 @@ public sealed class CliArgumentsTests
     [InlineData("--unack")]
     [InlineData("--set")]
     [InlineData("--lang")]
-    [InlineData("--lang", "de")]
+    [InlineData("--lang", "it")]
     [InlineData("--html", "a.html", "--html", "b.html")]
     [InlineData("--json", "--html", "a.html")]
     [InlineData("--plan", "--apply-recommended")]
@@ -92,6 +92,12 @@ public sealed class CliArgumentsTests
     [InlineData("en-US", "en")]
     [InlineData("Es_es", "es")]
     [InlineData("FR-fr", "fr")]
+    [InlineData("de", "de")]
+    [InlineData("de-AT", "de")]
+    [InlineData("pt-BR", "pt-BR")]
+    [InlineData("PT_br", "pt-BR")]
+    [InlineData("pt", "pt-BR")]
+    [InlineData("pt-PT", "pt-BR")]
     public void The_language_is_read_whatever_its_case_or_region(string asked, string language)
     {
         var parsed = CliArguments.Parse(["--lang", asked]);
@@ -101,7 +107,8 @@ public sealed class CliArgumentsTests
     }
 
     [Theory]
-    [InlineData("de-DE")]
+    [InlineData("it-IT")]
+    [InlineData("BR")]
     [InlineData("-en")]
     [InlineData("")]
     public void An_unknown_language_stays_refused(string asked) =>
@@ -122,10 +129,10 @@ public sealed class CliArgumentsTests
     [Fact]
     public void An_unknown_language_is_not_used()
     {
-        var parsed = CliArguments.Parse(["--lang", "de"]);
+        var parsed = CliArguments.Parse(["--lang", "it"]);
 
         Assert.Null(parsed.Language);
-        Assert.Contains("de", parsed.Error, StringComparison.Ordinal);
+        Assert.Contains("it", parsed.Error, StringComparison.Ordinal);
     }
 
     [Fact]

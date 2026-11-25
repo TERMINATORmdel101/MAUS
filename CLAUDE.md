@@ -48,13 +48,13 @@ Décisions prises :
 | `src/Maus.Core/Engine/Broker` | `IMausEngine` (liste fermée d'opérations), `LocalMausEngine`, `EngineServer` / `RemoteMausEngine` (canal nommé signé, `EngineKey`, `ReplayWindow`), `OnDemandMausEngine` ; description complète : `docs/store-security-design.md` |
 | `src/Maus.Core/Modules/MxxNom/` | Un dossier par module (M01 à M20 ; M16 = Atelier matériel) |
 | `src/Maus.Core/Fixes` | `IFixableModule.Plan`, `PlannedChange` / `SettingWrite`, `FixEngine` (Apply, Verify, Revert), `FixContext`, journal (`FileJournalStore`), `RestorePointCreator`, `FixProfile` |
-| `src/Maus.Core/Localization` | `Texts` : français = langue source ; traductions `i18n/en.json` et `i18n/es.json` (embarquées) |
+| `src/Maus.Core/Localization` | `Texts` : français = langue source ; traductions `i18n/en.json`, `es.json`, `de.json` et `pt-BR.json` (embarquées) |
 | `src/Maus.Core/Preferences` | Choix de l'utilisateur (`preferences.json` protégé sous `%ProgramData%\MAUS\settings`) |
 | `src/Maus.Core/Reporting` | Rapports texte / JSON / HTML (`HtmlReport`), `HealthScore` (score sur 100, familles M·A·U·S) |
 | `src/Maus.Core/Workshop` | Atelier sans pilote noyau embarqué (PawnIO en option) : inventaire, `SafetyLimits` (`Catalog/hw-safety-limits.json`), capteurs, processus (`Catalog/processes.json`), tests, mémoire, benchmark |
 | `src/Maus.Core/Follow` | Page Suivi : compare des relevés gardés, carnet de santé, fiche du matériel, dossier du PC (fichiers du profil, jamais lus par le moteur) |
 | `src/Maus.Bench` | Benchmark visuel Direct3D 11 et 12, lancé par `MAUS.exe --benchmark` |
-| `src/Maus.Cli` | `maus` : audit en ligne de commande (`--module Mxx`, `--json`, `--html`, `--lang fr\|en\|es`), corrections et choix (voir `--help`) |
+| `src/Maus.Cli` | `maus` : audit en ligne de commande (`--module Mxx`, `--json`, `--html`, `--lang fr\|en\|es\|de\|pt-BR`), corrections et choix (voir `--help`) |
 | `src/Maus.App` | Interface WPF (thème Fluent + `Themes/Maus.xaml`), manifeste **`asInvoker`**, **rien au démarrage** : `EngineHost.Configure` installe `OnDemandMausEngine` (`EngineLauncher` lance `MAUS.exe --engine` par `runas` à la première action administrateur ; refus = `EngineDeclinedException`, cette action seulement) et `SplitPreferencesStore` ; lancé en administrateur = `LocalMausEngine` dans le processus. Plantages : `%LOCALAPPDATA%\MAUS\logs`. Textes fixes dans `Ui.cs`. `Host/MausHost.cpp` : lanceur natif du `MAUS.exe` publié (Visual C++ exigé à la publication) |
 | `tests/Maus.Core.Tests` | xUnit avec faux (`Fakes.cs`, `TestContext.Create`) ; `App/XamlConsistencyTests` (garde-fou de l'interface, pas sous Linux) ; `Localization/*` |
 | `assets/logo/` | `maus-logo.jpg` : logo du porteur (hors GPL, ne pas le redessiner). `tools/make-app-images.ps1` en tire les images |
@@ -67,7 +67,7 @@ Règles de code :
 - Données illisibles → `Finding.Unknown` / `Finding.AdminRequired`, **jamais** un faux Problem.
 - Écart → `FindingStatusExtensions.ForDeviation(severity)` : Critical/High = rouge, Medium = orange, Low = bleu (optimisation).
 - Textes utilisateur en français clair ; identifiants `Mxx.nom-en-kebab`.
-- **Trois langues (fr, en, es)** : tout texte affiché s'écrit en français dans `T("…")` (ou `T("… {0}", valeur)` pour un texte à trous, jamais d'interpolation `$"…"` affichée) ; la traduction se fait au moment où le texte est produit. Puis `dotnet run tools/i18n.cs -- missing en` (et `es`) liste ce qui manque ; ajouter les traductions dans `src/Maus.Core/Localization/i18n/*.json` (`merge <langue> fichier.json`, `prune <langue>`). Le test `TranslationCoverageTests` échoue tant qu'un texte manque, ou si les `{0}` diffèrent.
+- **Cinq langues (fr, en, es, de, pt-BR ; allemand et portugais du Brésil depuis la 0.8.8)** : tout texte affiché s'écrit en français dans `T("…")` (ou `T("… {0}", valeur)` pour un texte à trous, jamais d'interpolation `$"…"` affichée) ; la traduction se fait au moment où le texte est produit. Puis `dotnet run tools/i18n.cs -- missing en` (et `es`, `de`, `pt-BR`) liste ce qui manque ; ajouter les traductions dans `src/Maus.Core/Localization/i18n/*.json` (`merge <langue> fichier.json`, `prune <langue>`). Le test `TranslationCoverageTests` échoue tant qu'un texte manque, ou si les `{0}` diffèrent.
   - Un champ `static readonly` qui contient `T(…)` doit être une propriété calculée (`=>`), sinon il resterait dans la langue du premier accès.
   - Catalogues JSON : traduire au moment de l'usage (`T(rule.Title)`, `Optional(rule.Advice)`) et déclarer les champs dans `tools/i18n.cs` (`CatalogTexts`) **et** dans `TranslationCoverageTests.Catalogs`.
   - Ne **jamais** passer par `T` un texte qui sert à reconnaître une sortie de Windows (`bcdedit`, `netsh`… en français ou en anglais), et ne jamais faire dépendre une logique d'un texte affiché.
@@ -126,7 +126,7 @@ Seulement avec l'accord du porteur.
 Non terminé :
 - **Écrans bleus, nommer le pilote probablement en cause** : lire `C:\Windows\Minidump` avec dbgeng, en lecture seule. Point dur : les symboles de Microsoft (réseau). Dire « probable », jamais une certitude.
 - **Vraies tensions VDD / VDDQ DDR5** : lire le PMIC par le SMBus, **en lecture seule**. Rien n'est codé ; d'abord une **source vérifiable** des registres (JEDEC PMIC5100 / PMIC5010, ou code libre).
-- Relecture des traductions anglaises et espagnoles par des locuteurs natifs ; relecture juridique de `TRADEMARKS.md`.
+- Relecture des traductions anglaises, espagnoles, allemandes et portugaises par des locuteurs natifs ; relecture juridique de `TRADEMARKS.md`.
 - Idées à choisir : 1 essai auto de la fenêtre ; 2 données abîmées ; 3 pannes au pire moment ; 4 endurance 24 h ; 5 Stryker.NET ; 8 OpenSSF Scorecard ; 9 SBOM ; 11 Accessibility Insights ; 13 GitHub = bêta, Store = stable.
 
 ## Documents

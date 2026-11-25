@@ -568,15 +568,15 @@ public sealed class ComponentCardViewModel
         var text = new System.Text.StringBuilder();
         foreach (var card in cards)
         {
-            text.Append(CultureInfo.InvariantCulture, $"{card.Title} : {card.Subtitle}").AppendLine();
+            text.Append(T("{0} : {1}", card.Title, card.Subtitle)).AppendLine();
             foreach (var line in card.Lines)
             {
-                text.Append(CultureInfo.InvariantCulture, $"  - {line.Label} : {line.Value}").AppendLine();
+                text.Append("  - ").Append(T("{0} : {1}", line.Label, line.Value)).AppendLine();
             }
 
             if (card.Gauge is { } gauge)
             {
-                text.Append(CultureInfo.InvariantCulture, $"  - {gauge.Caption} : {gauge.Legend}").AppendLine();
+                text.Append("  - ").Append(T("{0} : {1}", gauge.Caption, gauge.Legend)).AppendLine();
             }
 
             text.AppendLine();

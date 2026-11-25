@@ -73,13 +73,16 @@ internal sealed class CliArguments
     /// <summary>Message de refus dans la langue active, ou <c>null</c> si la ligne est correcte.</summary>
     public string? Error => _error?.Invoke();
 
-    /// <summary>Langue demandée, si elle existe (« EN » et « en-US » valent « en ») ; une langue inconnue est un refus (<see cref="Error"/>).</summary>
+    /// <summary>
+    /// Langue demandée, si elle existe (« EN » et « en-US » valent « en » ; « pt », « pt_br » et « pt-PT » valent « pt-BR », seule
+    /// langue portugaise de MAUS) ; une langue inconnue est un refus (<see cref="Error"/>).
+    /// </summary>
     public string? Language
     {
         get
         {
             var asked = Value("--lang")?.Split('-', '_')[0];
-            return Texts.Languages.Select(l => l.Code).FirstOrDefault(code => code.Equals(asked, StringComparison.OrdinalIgnoreCase));
+            return Texts.Languages.Select(l => l.Code).FirstOrDefault(code => code.Split('-')[0].Equals(asked, StringComparison.OrdinalIgnoreCase));
         }
     }
 

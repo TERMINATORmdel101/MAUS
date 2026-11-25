@@ -7,12 +7,12 @@ using Maus.Core.Localization;
 namespace Maus.Core.Tests.Localization;
 
 /// <summary>
-/// Chaque texte passé à <c>T("…")</c> dans le code doit avoir sa traduction anglaise et espagnole,
+/// Chaque texte passé à <c>T("…")</c> dans le code doit avoir sa traduction anglaise, espagnole, allemande et portugaise (Brésil),
 /// avec les mêmes emplacements {0}, {1}…
 /// </summary>
 public partial class TranslationCoverageTests
 {
-    public static TheoryData<string> Languages => ["en", "es"];
+    public static TheoryData<string> Languages => ["en", "es", "de", "pt-BR"];
 
     [Theory]
     [MemberData(nameof(Languages))]
@@ -80,7 +80,28 @@ public partial class TranslationCoverageTests
     public void French_is_the_source_and_needs_no_file()
     {
         Assert.Empty(Texts.Load("fr"));
-        Assert.Equal(["fr", "en", "es"], Texts.Languages.Select(l => l.Code));
+        Assert.Equal(["fr", "en", "es", "de", "pt-BR"], Texts.Languages.Select(l => l.Code));
+    }
+
+    /// <summary>Premier lancement : la langue de Windows si MAUS la parle (portugais du Portugal compris, servi en portugais du Brésil), sinon l'anglais.</summary>
+    [Theory]
+    [InlineData("fr", "fr")]
+    [InlineData("es", "es")]
+    [InlineData("de", "de")]
+    [InlineData("pt", "pt-BR")]
+    [InlineData("it", "en")]
+    [InlineData("en", "en")]
+    public void Windows_language_gives_the_language_of_maus(string windows, string maus) =>
+        Assert.Equal(maus, Texts.FromLanguage(windows));
+
+    /// <summary>Chaque langue autre que le français a son fichier embarqué (« pt-BR.json » compris : le tiret ne change pas son nom).</summary>
+    [Theory]
+    [MemberData(nameof(Languages))]
+    public void Every_language_has_its_embedded_file(string language)
+    {
+        using var stream = typeof(Texts).Assembly.GetManifestResourceStream($"Maus.Core.Localization.i18n.{language}.json");
+
+        Assert.NotNull(stream);
     }
 
     /// <summary>

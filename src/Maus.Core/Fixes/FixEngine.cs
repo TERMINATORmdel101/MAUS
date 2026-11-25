@@ -494,7 +494,7 @@ public sealed class FixEngine
             }
 
             var problem = refusal is not null ? T("retour arrière refusé : ") + refusal : T("retour arrière non vérifié (relu : {0})", SettingValue.Display(reread));
-            entry.Error = (entry.Error is null ? string.Empty : entry.Error + " ; ") + problem;
+            entry.Error = (entry.Error is null ? string.Empty : entry.Error + ListSeparator) + problem;
             entry.State = EntryState.RollbackFailed;
         }
     }

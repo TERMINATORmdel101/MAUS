@@ -108,7 +108,7 @@ public sealed partial class MainViewModel
 
         foreach (var row in WhatChangedRows)
         {
-            text.AppendLine().Append("- ").Append(row.Title).Append(" : ").AppendLine(row.Detail).Append("  ").AppendLine(row.When);
+            text.AppendLine().Append("- ").AppendLine(T("{0} : {1}", row.Title, row.Detail)).Append("  ").AppendLine(row.When);
         }
 
         if (HasWhatChangedNotes)
@@ -116,7 +116,7 @@ public sealed partial class MainViewModel
             text.AppendLine().AppendLine(Ui.WhatChangedNotesTitle);
             foreach (var note in WhatChangedNotes)
             {
-                text.Append("- ").Append(note.Title).Append(" : ").AppendLine(note.Detail);
+                text.Append("- ").AppendLine(T("{0} : {1}", note.Title, note.Detail));
             }
         }
 

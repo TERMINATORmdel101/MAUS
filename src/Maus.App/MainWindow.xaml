@@ -2577,7 +2577,7 @@
     <StackPanel Width="232" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="0,0,0,16">
         <!-- Langue sur toute la largeur (le nom de la langue était coupé à côté des boutons), puis les quatre boutons ronds. -->
         <ComboBox ItemsSource="{Binding LanguageOptions}" SelectedItem="{Binding LanguageChoice}" DisplayMemberPath="Label" Margin="14,0,14,8"
-                  AutomationProperties.Name="Language / Langue / Idioma" ToolTip="Language · Langue · Idioma" />
+                  AutomationProperties.Name="Language / Langue / Idioma / Sprache" ToolTip="Language · Langue · Idioma · Sprache" />
         <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
             <Button Style="{StaticResource IconButton}" Content="&#xE9D9;" Margin="0,0,12,0"
                     Command="{Binding OpenMonitorCommand}" ToolTip="{x:Static app:Ui.MonitorTitle}" AutomationProperties.Name="{x:Static app:Ui.MonitorTitle}" />
