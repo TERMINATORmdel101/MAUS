@@ -132,6 +132,9 @@ public sealed class LimitedAuditTests
     public void A_limited_audit_does_not_pretend_there_is_nothing_to_fix() => UiThread.Run(async () =>
     {
         using var bench = Limited(TestBench.Change("M06.a"));
+        // Fenêtre sans droits, moteur à la demande pas encore lancé, même quand les tests tournent en administrateur (GitHub Actions).
+        using var onDemand = new OnDemandMausEngine(bench.Engine, _ => Task.FromResult(new ElevatedEngineSession(bench.Engine, () => false)));
+        EngineHost.Current = onDemand;
 
         await bench.ViewModel.RunAuditAsync();
         bench.ViewModel.SelectedTab = MainViewModel.TabFindings;
