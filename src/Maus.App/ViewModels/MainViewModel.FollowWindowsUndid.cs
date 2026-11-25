@@ -91,20 +91,13 @@ public sealed partial class MainViewModel
     {
         var canRead = CanReadJournalSilently();
         var build = await Task.Run(ReadWindowsBuild);
-        var sessions = Sessions.Select(s => s.Session).ToList();
         if (_journalRead)
         {
-            MarkComeBack(sessions);
+            MarkComeBack([.. Sessions.Select(s => s.Session)]);
         }
 
-        // Le plan ne vaut que pour un audit complet de cette ouverture : un PC bloqué n'en prépare aucun, cela ne dirait rien.
-        var planKnown = _currentSnapshot is not null && _lastContext is { IsElevated: true, BlockingReason: null, ElevatedAsAnotherUser: false };
-        var report = WindowsUndid.Compare(
-            sessions,
-            WindowsUndid.LastAudit(_snapshots),
-            planKnown ? Changes.Select(c => c.Change.Id).ToHashSet(StringComparer.Ordinal) : null,
-            _accountSid,
-            build);
+        var planKnown = PlanKnown;
+        var report = FixHolds(build);
 
         WindowsUndidRows.Clear();
         foreach (var fix in report.Fixes)
@@ -128,6 +121,17 @@ public sealed partial class MainViewModel
             OnPropertyChanged(name);
         }
     }
+
+    /// <summary>Le plan ne vaut que pour un audit complet de cette ouverture : un PC bloqué n'en prépare aucun, cela ne dirait rien.</summary>
+    private bool PlanKnown => _currentSnapshot is not null && _lastContext is { IsElevated: true, BlockingReason: null, ElevatedAsAnotherUser: false };
+
+    /// <summary>Le journal tel qu'il a été lu, comparé au dernier audit gardé (carte de cette page et carte « MAUS a 3 mois »).</summary>
+    private FixHoldReport FixHolds(string? build) => WindowsUndid.Compare(
+        [.. Sessions.Select(s => s.Session)],
+        WindowsUndid.LastAudit(_snapshots),
+        PlanKnown ? Changes.Select(c => c.Change.Id).ToHashSet(StringComparer.Ordinal) : null,
+        _accountSid,
+        build);
 
     private string SummaryOf(FixHoldReport report, bool canRead)
     {

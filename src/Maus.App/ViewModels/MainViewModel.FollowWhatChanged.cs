@@ -145,6 +145,9 @@ public sealed partial class MainViewModel
         WhatChangedChoice = WhatChangedOptions.FirstOrDefault();
         _loadingWhatChanged = false;
         RefreshWhatChanged();
+
+        // Le bilan de la carte « MAUS a 3 mois » repose sur les mêmes audits gardés.
+        RefreshThreeMonths();
     }
 
     private void RefreshWhatChanged()

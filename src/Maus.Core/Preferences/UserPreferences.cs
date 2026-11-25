@@ -162,6 +162,12 @@ public sealed record UserPreferences
     /// <summary>Dernière fois que la carte « Les audits de la semaine » de la page Suivi a vraiment été vue ; <c>null</c> avant. Sert à l'affichage seulement.</summary>
     public DateTimeOffset? LastFollowVisit { get; init; }
 
+    /// <summary>Carte « MAUS a 3 mois » déjà apparue : sa petite fête ne se rejoue pas. Sert à l'affichage seulement.</summary>
+    public bool ThreeMonthsCardSeen { get; init; }
+
+    /// <summary>Carte « MAUS a 3 mois » fermée par l'utilisateur : elle ne revient pas. Sert à l'affichage seulement.</summary>
+    public bool ThreeMonthsCardClosed { get; init; }
+
     /// <summary>Compteur d'images par seconde affiché au-dessus du jeu pendant la mesure.</summary>
     public bool OverlayEnabled { get; init; } = true;
 

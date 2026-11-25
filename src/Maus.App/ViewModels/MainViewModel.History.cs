@@ -153,6 +153,8 @@ public sealed partial class MainViewModel
         {
             await UpdateWindowsUndidAsync();
         }
+
+        RefreshThreeMonths();
     }
 
     /// <summary>Le journal, seulement s'il se lit sans rien demander ; <c>null</c> : moteur arrêté. MAUS lancé en administrateur n'a pas de moteur à part.</summary>

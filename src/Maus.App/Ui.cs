@@ -159,6 +159,16 @@ public static class Ui
 
     public static string WhatsNewAll => T("Toutes les nouveautés");
 
+    public static string ThreeMonthsTitle => T("MAUS a 3 mois");
+
+    public static string ThreeMonthsThanks => T("Merci de l'utiliser.");
+
+    public static string ThreeMonthsNote => T("Calculé sur ce PC avec ce que MAUS y garde : rien n'est envoyé.");
+
+    public static string ThreeMonthsClose => T("Fermer");
+
+    public static string ThreeMonthsCloseTip => T("La carte ne reviendra pas.");
+
     public static string NoAuditIllustration => T("Aucun audit pour l'instant");
 
     public static string AllGoodIllustration => T("Tout va bien");

@@ -74,6 +74,7 @@ public sealed record ChipViewModel(string Text, Tone Tone)
 /// <summary>Accueil (tableau de bord) et navigation entre les grandes parties de la fenêtre.</summary>
 public sealed partial class MainViewModel
 {
+    public const int TabHome = 0;
     public const int TabFindings = 1;
     public const int TabFixes = 2;
     public const int TabWorkshop = 3;
@@ -95,6 +96,11 @@ public sealed partial class MainViewModel
             if (SetProperty(ref _selectedTab, value))
             {
                 Workshop.IsActive = value == TabWorkshop;
+                if (value == TabHome)
+                {
+                    Maus.Core.Diagnostics.BackgroundTasks.Forget(CelebrateThreeMonthsIfShownAsync(), "carte des 3 mois : première apparition");
+                }
+
                 if (value == TabFindings)
                 {
                     MarkFindingsSeen();

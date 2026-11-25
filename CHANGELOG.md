@@ -4,7 +4,7 @@ Les versions sont testées avec des simulations (faux registre, faux WMI, faux r
 
 ## 0.8.8 — en préparation
 
-**Essais** : ces changements passent les tests automatiques ; ils n'ont pas encore été essayés sur un vrai PC (test du processeur jusqu'à sa limite sur un Ryzen 9000, test de la mémoire, charge combinée avec une carte pleine, fenêtre de confirmation du moteur avec une autre fenêtre par-dessus, fiches mémoire et carte graphique sur des cartes NVIDIA, AMD et Intel, mode technicien activé et désactivé à chaud).
+**Essais** : ces changements passent les tests automatiques ; ils n'ont pas encore été essayés sur un vrai PC (test du processeur jusqu'à sa limite sur un Ryzen 9000, test de la mémoire, charge combinée avec une carte pleine, fenêtre de confirmation du moteur avec une autre fenêtre par-dessus, fiches mémoire et carte graphique sur des cartes NVIDIA, AMD et Intel, mode technicien activé et désactivé à chaud, carte « MAUS a 3 mois » et ses confettis à l'écran).
 
 ### Nouveautés : fiches mémoire et carte graphique
 
@@ -26,6 +26,11 @@ Les versions sont testées avec des simulations (faux registre, faux WMI, faux r
 - **Arrêt sur la chaleur des Ryzen 7000 et 9000** : AMD les a conçus pour monter jusqu'à leur limite de température en pleine charge et s'y maintenir en ralentissant. La température lue ne dépasse donc pas cette limite, et l'arrêt automatique « au-delà de la limite » ne pouvait presque jamais jouer. Comme sur les processeurs Intel, un test s'arrête maintenant si le processeur reste à sa limite pendant 10 minutes (il ne tourne plus alors à pleine vitesse), et la confirmation le dit avant de lancer le test.
 - **Test de la mémoire vive** : chaque motif est d'abord écrit sur toute la mémoire testée, puis relu, et le test se sert de tous les cœurs du processeur. Avant, chaque bloc était relu aussitôt écrit, sur un seul cœur, et la relecture pouvait venir en partie du cache du processeur (surtout avec la 3D V-Cache) plutôt que des barrettes. Le résultat rappelle aussi qu'un profil XMP ou EXPO poussé peut ne montrer d'erreur qu'après des heures, et que le Diagnostic de mémoire Windows teste toute la mémoire au redémarrage.
 - **Charge combinée** : quand la carte graphique refuse le test de sa mémoire (Direct3D occupé, pilote réinitialisé, carte pleine), MAUS dit « mémoire vidéo non testée » et ne donne pas de verdict, au lieu de « Aucune erreur » ou d'« ERREURS » à tort. Il réessaie une fois, puis arrête de relancer ce test. La quantité testée (1 Go) est réduite sur une carte qui a peu de mémoire libre, pour tester la mémoire de la carte et non celle du PC.
+
+### MAUS a 3 mois
+
+- Le premier code de MAUS date du 24 septembre 2026. Du **24 décembre 2026 au 31 janvier 2027**, une carte de l'accueil dit simplement merci et fait le **bilan de ce PC** : depuis quand MAUS y garde des audits et combien, les constats réglés entre deux audits faits par la même version de MAUS (un verdict qui a changé avec une nouvelle version n'est pas compté, comme dans « Qu'est-ce qui a changé ? »), et les corrections de MAUS toujours en place au dernier audit, quand le journal des corrections a été lu. Pas de score, rien sur ce qui reste à faire. Tout est calculé sur le PC avec ce que MAUS y garde déjà : rien n'est lu dans Windows ni envoyé. Sans historique, la carte ne dit que merci. « Fermer » la retire pour de bon.
+- La première fois qu'elle apparaît, quelques confettis tombent doucement sur la carte pendant moins de 2 secondes, sans clignotement ni son, et rien du tout si les animations sont coupées (Paramètres de MAUS ou de Windows).
 
 ### Moteur administrateur
 

@@ -426,6 +426,12 @@ public partial class App : Application
             await Task.Run(() => TrySavePreferences(p => p with { LastSeenVersion = AppVersion.Display }));
         }
 
+        // Du 24/12/2026 au 31/01/2027 : la carte « MAUS a 3 mois », jusqu'à ce que l'utilisateur la ferme.
+        if (Current.MainWindow?.DataContext is ViewModels.MainViewModel thanked)
+        {
+            thanked.ShowThreeMonthsAsync(preferences).Forget("carte des 3 mois");
+        }
+
         if (s_welcomeChoice is { } chosenOnWelcome)
         {
             // Le mode a été choisi sur l'écran d'ouverture : pas de seconde fenêtre.
@@ -653,6 +659,12 @@ public partial class App : Application
         if (rerunAudit && window.DataContext is ViewModels.MainViewModel model && model.RerunAuditForLanguageCommand.CanExecute(null))
         {
             model.RerunAuditForLanguageCommand.Execute(null);
+        }
+
+        // La carte « MAUS a 3 mois » reste dans la nouvelle fenêtre ; sa fête, déjà jouée, ne revient pas.
+        if (window.DataContext is ViewModels.MainViewModel thanked)
+        {
+            thanked.ShowThreeMonthsAsync(LoadPreferences()).Forget("carte des 3 mois");
         }
 
         return true;

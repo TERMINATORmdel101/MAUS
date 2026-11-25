@@ -13,6 +13,7 @@ public static class VersionNotes
             T("Mon PC en dit plus : type de barrette, rangs et vitesses de la mémoire, version du BIOS et limite de puissance de la carte graphique, avec d'où vient chaque valeur."),
             T("En mode technicien : les puces des barrettes, les profils XMP / EXPO, et les limites de puissance d'une carte NVIDIA comparées à la référence publiée par NVIDIA, avec un guide prudent."),
             T("Les outils de passionnés (fiche Mémoire, test cœur par cœur, Curve Optimizer, charge combinée, tous les capteurs) sont rangés dans le mode technicien, à cocher dans les Paramètres."),
+            T("MAUS a 3 mois le 24 décembre : jusqu'au 31 janvier, une carte de l'accueil dit merci et fait le bilan de ce PC, calculé sur place, sans rien envoyer."),
         ],
         "0.8.7.1" =>
         [

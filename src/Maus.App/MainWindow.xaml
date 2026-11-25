@@ -361,6 +361,36 @@
                         </DockPanel>
                     </Border>
 
+                    <!-- MAUS a 3 mois (du 24/12/2026 au 31/01/2027) : un merci et le bilan de ce PC, calculé sur place ; « Fermer » la retire
+                         pour de bon. Les confettis tombent une fois, au-dessus du texte, sans prendre la souris. -->
+                    <Border Style="{StaticResource SoftCard}" Margin="0,16,0,0" Background="{DynamicResource PastelAqua}" BorderBrush="{DynamicResource PastelAquaStroke}"
+                            appearance:Motion.EnterOnLoad="True" Visibility="{Binding ShowThreeMonths, Converter={StaticResource BoolToVisibility}}">
+                        <Grid>
+                            <DockPanel>
+                                <Button DockPanel.Dock="Right" Style="{StaticResource SoftButton}" Content="{x:Static app:Ui.ThreeMonthsClose}" ToolTip="{x:Static app:Ui.ThreeMonthsCloseTip}"
+                                        Command="{Binding CloseThreeMonthsCommand}" Padding="16,5" Margin="16,0,0,0" VerticalAlignment="Top" />
+                                <StackPanel>
+                                    <TextBlock Text="{x:Static app:Ui.ThreeMonthsTitle}" FontSize="{StaticResource FontSizeCardTitle}" FontWeight="SemiBold" Foreground="{DynamicResource PastelAquaInk}" />
+                                    <TextBlock Text="{x:Static app:Ui.ThreeMonthsThanks}" TextWrapping="Wrap" Margin="0,4,0,0" />
+                                    <StackPanel Margin="0,8,0,0" Visibility="{Binding HasThreeMonthsLines, Converter={StaticResource BoolToVisibility}}">
+                                        <ItemsControl Focusable="False" ItemsSource="{Binding ThreeMonthsLines}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <DockPanel Margin="0,0,0,4">
+                                                        <TextBlock DockPanel.Dock="Left" Text="•" Margin="0,0,8,0" Foreground="{DynamicResource PastelAquaInk}" />
+                                                        <TextBlock Text="{Binding}" TextWrapping="Wrap" />
+                                                    </DockPanel>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                        <TextBlock Text="{x:Static app:Ui.ThreeMonthsNote}" Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,2,0,0" />
+                                    </StackPanel>
+                                </StackPanel>
+                            </DockPanel>
+                            <Canvas IsHitTestVisible="False" ClipToBounds="True" appearance:Motion.CelebrateWhen="{Binding ThreeMonthsCelebrate, Mode=OneWay}" />
+                        </Grid>
+                    </Border>
+
                     <Grid Margin="0,16,0,0">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="270" />
