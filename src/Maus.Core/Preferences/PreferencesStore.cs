@@ -239,7 +239,7 @@ public sealed class FilePreferencesStore(string directory, IDirectoryProtector p
     /// marque longue bloquerait tous les choix. Bornée ici, elle vaut toujours pour la même valeur. Ce n'est pas un fichier abîmé.
     /// </summary>
     /// <summary>
-    /// Avant la 0.8.8, l'identifiant d'un appareil en erreur (Module 17) contenait son numéro de série : une marque posée alors
+    /// Avant la 0.8.7.1, l'identifiant d'un appareil en erreur (Module 17) contenait son numéro de série : une marque posée alors
     /// prend le nouvel identifiant et vaut toujours pour le même appareil. Ce n'est pas un fichier abîmé.
     /// </summary>
     private static IReadOnlyList<Acknowledgement> UpgradedMarks(IReadOnlyList<Acknowledgement> marks) =>

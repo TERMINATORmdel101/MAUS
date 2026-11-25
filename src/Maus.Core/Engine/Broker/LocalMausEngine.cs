@@ -222,7 +222,7 @@ public sealed partial class LocalMausEngine : IMausEngine
 
     /// <summary>
     /// Marque déjà accordée pour cette valeur, écrite dans cette langue. Tout le reste demande la confirmation du moteur, y
-    /// compris une marque reprise après un changement de langue (0.8.8) : une marque ne vaut que pour la valeur que l'utilisateur
+    /// compris une marque reprise après un changement de langue (0.8.7.1) : une marque ne vaut que pour la valeur que l'utilisateur
     /// a vue, et un texte d'une autre langue ne permet pas de dire que la situation est la même.
     /// </summary>
     internal static bool IsKnownAcknowledgement(Acknowledgement mark, IEnumerable<Acknowledgement> known) =>

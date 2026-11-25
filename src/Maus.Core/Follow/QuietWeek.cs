@@ -128,7 +128,7 @@ public static class QuietWeek
             notes.Add(T("MAUS a changé de version entre ces audits : ce qu'un nouveau contrôle a pu faire apparaître n'est pas compté."));
         }
 
-        // Verdict aggravé en même temps que MAUS a changé de version : la règle a pu changer avec lui, pas le PC (0.8.8).
+        // Verdict aggravé en même temps que MAUS a changé de version : la règle a pu changer avec lui, pas le PC (0.8.7.1).
         if (withMaus.Count > 0)
         {
             notes.Add(T("Verdict changé en même temps que la version de MAUS, non compté (la règle a pu changer avec MAUS, sans que le PC bouge) : {0}.",

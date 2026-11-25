@@ -297,7 +297,7 @@ public sealed partial class WorkshopViewModel
     }
 
     /// <summary>
-    /// Confirmation du test de la clé (0.8.8) : il ne touche pas aux fichiers présents, mais sur une clé contrefaite, remplir la place libre
+    /// Confirmation du test de la clé (0.8.7.1) : il ne touche pas aux fichiers présents, mais sur une clé contrefaite, remplir la place libre
     /// peut les abîmer. Elle le dit toujours, et, si la clé contient déjà des fichiers, la question porte sur eux.
     /// </summary>
     /// <param name="existing">Fichiers et dossiers déjà sur la clé ; <c>-1</c> si la racine n'a pas pu être lue.</param>
@@ -325,7 +325,7 @@ public sealed partial class WorkshopViewModel
     }
 
     /// <summary>
-    /// Verdict du test de la clé (0.8.8). Une erreur du support compte aussi : sur une clé qui annonce plus qu'elle n'a, c'est souvent ainsi
+    /// Verdict du test de la clé (0.8.7.1). Une erreur du support compte aussi : sur une clé qui annonce plus qu'elle n'a, c'est souvent ainsi
     /// que se montre la fausse capacité. MAUS dit ce qu'il a mesuré, et que l'erreur peut aussi venir d'une clé retirée pendant le test.
     /// </summary>
     internal static (TestOutcome Outcome, string Text) UsbVerdict(CapacityResult result, long bytes)

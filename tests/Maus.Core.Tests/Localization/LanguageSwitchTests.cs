@@ -34,7 +34,7 @@ public class LanguageSwitchTests
     }
 
     /// <summary>
-    /// 0.8.8 : « Annuler » seul est le bouton qui renonce (fenêtres de choix) : « Cancel », « Cancelar ». Défaire une correction s'écrit
+    /// 0.8.7.1 : « Annuler » seul est le bouton qui renonce (fenêtres de choix) : « Cancel », « Cancelar ». Défaire une correction s'écrit
     /// « Annuler cette correction » : « Undo », « Deshacer ».
     /// </summary>
     [Theory]

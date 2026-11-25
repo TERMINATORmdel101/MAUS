@@ -32,7 +32,7 @@ public sealed record ReadinessRow(string Icon, Tone Tone, string Text, string? A
 /// <summary>
 /// Comparaison entre deux audits (0.8.6) : les constats de chaque audit sont gardés dans le profil de l'utilisateur, seuls les
 /// changements d'état sont montrés. Un changement de build de Windows entre les deux est dit comme un fait, jamais comme la cause
-/// (0.8.8). Carte « Avant une mise à jour » et choix des modules.
+/// (0.8.7.1). Carte « Avant une mise à jour » et choix des modules.
 /// </summary>
 public sealed partial class MainViewModel
 {

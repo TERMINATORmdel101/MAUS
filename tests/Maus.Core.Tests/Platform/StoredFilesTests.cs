@@ -104,7 +104,7 @@ public sealed class StoredFilesTests : IDisposable
         Assert.Equal("contenu", read.Text);
     }
 
-    /// <summary>0.8.8 : une marque « voulu » posée sur un appareil USB avec l'ancien identifiant (qui contenait son numéro de série) suit l'appareil.</summary>
+    /// <summary>0.8.7.1 : une marque « voulu » posée sur un appareil USB avec l'ancien identifiant (qui contenait son numéro de série) suit l'appareil.</summary>
     [Fact]
     public void A_wanted_mark_on_a_device_keeps_working_with_the_identifier_without_serial_number()
     {

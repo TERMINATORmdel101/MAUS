@@ -148,7 +148,7 @@ public sealed class LimitedAuditTests
         Assert.DoesNotContain(bench.ViewModel.PriorityFindings, f => f.CanFix);
     });
 
-    /// <summary>0.8.8 : une fois les droits ouverts, le bouton « Toutes les fonctionnalités » a disparu ; il ne reste qu'à relancer l'audit.</summary>
+    /// <summary>0.8.7.1 : une fois les droits ouverts, le bouton « Toutes les fonctionnalités » a disparu ; il ne reste qu'à relancer l'audit.</summary>
     [Fact]
     public void Once_the_rights_are_open_a_limited_audit_only_asks_to_run_the_audit_again() => UiThread.Run(async () =>
     {
@@ -219,7 +219,7 @@ public sealed class LimitedAuditTests
 
         await bench.ViewModel.RunAuditAsync();
 
-        // Depuis la 0.8.8, une marque d'une autre langue n'est plus réécrite en silence : l'utilisateur la repose lui-même.
+        // Depuis la 0.8.7.1, une marque d'une autre langue n'est plus réécrite en silence : l'utilisateur la repose lui-même.
         Assert.Equal(1, bench.LaptopQuestions);
         Assert.Equal(mark, Assert.Single(bench.Store.Load().Acknowledged));
     });
@@ -527,7 +527,7 @@ public sealed class LimitedAuditTests
         return Task.CompletedTask;
     });
 
-    /// <summary>0.8.8 : la comparaison ne désigne pas la mise à jour de Windows comme cause, et un verdict changé avec MAUS reste gris.</summary>
+    /// <summary>0.8.7.1 : la comparaison ne désigne pas la mise à jour de Windows comme cause, et un verdict changé avec MAUS reste gris.</summary>
     [Fact]
     public void The_comparison_names_no_culprit_and_greys_a_verdict_changed_with_maus() => UiThread.Run(async () =>
     {

@@ -39,7 +39,7 @@ public class DevicesModuleTests
     }
 
     /// <summary>
-    /// 0.8.8 : la fin de l'identifiant de Windows est le numéro de série d'un appareil USB, ou l'adresse d'un appareil Bluetooth ;
+    /// 0.8.7.1 : la fin de l'identifiant de Windows est le numéro de série d'un appareil USB, ou l'adresse d'un appareil Bluetooth ;
     /// l'identifiant du constat, repris dans « Demander de l'aide », le CSV et le JSON, ne la contient plus.
     /// </summary>
     [Theory]
@@ -57,7 +57,7 @@ public class DevicesModuleTests
         Assert.DoesNotContain(secret, id, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain(pnpId.Split('\\')[^1], id, StringComparison.OrdinalIgnoreCase);
 
-        // Stable d'un audit à l'autre, et l'identifiant d'avant la 0.8.8 (gardé par une marque « voulu ») mène au même.
+        // Stable d'un audit à l'autre, et l'identifiant d'avant la 0.8.7.1 (gardé par une marque « voulu ») mène au même.
         Assert.Equal(id, DeviceFindingId.Of(pnpId));
         Assert.Equal(id, DeviceFindingId.Upgrade("M17.device." + FindingSlug.Of(pnpId, 60)));
         Assert.Equal(id, DeviceFindingId.Upgrade(id));

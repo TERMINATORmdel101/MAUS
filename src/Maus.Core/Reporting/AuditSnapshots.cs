@@ -11,7 +11,7 @@ namespace Maus.Core.Reporting;
 /// <param name="Item">
 /// Appareil que le constat désigne, tel que le matériel se nomme (<see cref="Finding.MeasuredItem"/> : écran, disque, carte graphique),
 /// quand son identifiant ne dit que sa place (« écran 1 », « disque 0 ») ; <c>null</c> pour un autre constat, ou un résumé écrit avant ce
-/// champ (0.8.8).
+/// champ (0.8.7.1).
 /// </param>
 public sealed record SnapshotFinding(string Id, string ModuleId, string Title, FindingStatus Status, [property: JsonIgnore] string? Current = null, bool Acknowledged = false, bool? Enabled = null, string? Item = null);
 
@@ -81,11 +81,11 @@ public enum AuditChangeKind
 /// <summary>Un constat dont l'état a changé entre deux audits.</summary>
 /// <param name="MausVersionChanged">
 /// Verdict changé (<see cref="AuditChangeKind.Worse"/> ou <see cref="AuditChangeKind.Better"/>) entre deux audits faits par des versions
-/// différentes de MAUS, ou dont l'une n'est pas connue : la règle a pu changer avec MAUS, sans que le PC bouge (0.8.8).
+/// différentes de MAUS, ou dont l'une n'est pas connue : la règle a pu changer avec MAUS, sans que le PC bouge (0.8.7.1).
 /// </param>
 /// <param name="OtherDevice">
 /// <see cref="AuditChangeKind.NotComparable"/> parce qu'un autre appareil occupe la même place d'un audit à l'autre (écran débranché, disques
-/// renumérotés) : le verdict d'un appareil ne se compare pas à celui d'un autre (0.8.8).
+/// renumérotés) : le verdict d'un appareil ne se compare pas à celui d'un autre (0.8.7.1).
 /// </param>
 public sealed record AuditChange(AuditChangeKind Kind, string Title, string ModuleId, FindingStatus? Before, FindingStatus? After, string? CurrentBefore = null, string? CurrentAfter = null, string? FindingId = null, bool MausVersionChanged = false, bool OtherDevice = false);
 

@@ -306,7 +306,7 @@ public class SensitiveSettingsTests
     }
 
     /// <summary>
-    /// Une marque reprise dans une autre langue (0.8.8) : le moteur ne peut pas dire que la situation est la même, il pose la
+    /// Une marque reprise dans une autre langue (0.8.7.1) : le moteur ne peut pas dire que la situation est la même, il pose la
     /// question, même si le texte est celui de son propre audit.
     /// </summary>
     [Fact]

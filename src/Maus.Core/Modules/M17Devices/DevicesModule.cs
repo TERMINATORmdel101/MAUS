@@ -207,7 +207,7 @@ public sealed class DevicesModule : IAuditModule
 }
 
 /// <summary>
-/// Identifiant du constat d'un appareil en erreur (0.8.8) : le bus lu au début de l'identifiant de Windows (« usb », « pci »,
+/// Identifiant du constat d'un appareil en erreur (0.8.7.1) : le bus lu au début de l'identifiant de Windows (« usb », « pci »,
 /// « bthenum »…) et une empreinte courte. Jusqu'à la 0.8.7, il reprenait l'identifiant de Windows entier, dont la fin est le numéro
 /// de série d'un appareil USB ou l'adresse d'un appareil Bluetooth : ils sortaient avec lui dans « Demander de l'aide », le CSV et
 /// le JSON. L'empreinte, de 16 bits seulement, ne permet pas de les retrouver ; elle est calculée sur l'ancien identifiant, ce qui
@@ -233,7 +233,7 @@ internal static class DeviceFindingId
     public static string Of(string pnpIdOrName) => FromLegacy(FindingSlug.Of(pnpIdOrName, 60));
 
     /// <summary>
-    /// Marque « voulu » posée avant la 0.8.8 : l'ancien identifiant (sans point après le préfixe, l'ancien calcul n'en produisant
+    /// Marque « voulu » posée avant la 0.8.7.1 : l'ancien identifiant (sans point après le préfixe, l'ancien calcul n'en produisant
     /// jamais) devient le nouveau. Tout autre identifiant reste tel quel.
     /// </summary>
     public static string Upgrade(string findingId)

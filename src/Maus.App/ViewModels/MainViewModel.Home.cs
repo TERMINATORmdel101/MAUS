@@ -349,7 +349,7 @@ public sealed partial class MainViewModel
     }
 
     /// <summary>
-    /// Audit fait sans droits, et les droits sont ouverts depuis (0.8.8) : le bouton « Toutes les fonctionnalités » a disparu, il ne
+    /// Audit fait sans droits, et les droits sont ouverts depuis (0.8.7.1) : le bouton « Toutes les fonctionnalités » a disparu, il ne
     /// reste qu'à relancer l'audit. Les textes qui demandaient de cliquer dessus le disent à la place.
     /// </summary>
     private bool RightsOpenedSinceLimitedAudit => IsLimitedAudit && EngineHost.IsElevated;

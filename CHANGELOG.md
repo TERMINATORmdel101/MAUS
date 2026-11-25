@@ -2,9 +2,15 @@
 
 Les versions sont testées avec des simulations (faux registre, faux WMI, faux registres de contrôleur mémoire…). Depuis la 0.3.3-alpha, une partie des fonctions est aussi essayée sur le PC Windows du porteur : un seul PC, et pas toutes les fonctions (pour la 0.8.6, voir « Essais sur un vrai PC »).
 
-## 0.8.8 — en préparation
+## 0.8.7.1 — 25/11/2026 — demi-version de corrections, sur GitHub seulement
+
+Une version intermédiaire, publiée seulement sur GitHub : le Microsoft Store et winget restent en 0.8.7 et passeront directement à la 0.8.8. Elle reprend les corrections déjà prêtes de la 0.8.8. Le moteur administrateur garde ses 31 opérations ; il devient plus strict à deux endroits (marque « voulu » après un changement de langue, PC dépanné avec le compte d'un autre administrateur).
+
+**Essais** : toutes ces corrections passent les 3 556 tests automatiques. Elles n'ont pas encore été essayées sur un vrai PC (vraie clé USB, compte standard, PC géré, Windows Famille).
 
 ### Corrections
+
+- **Historiques gardés sur le PC** (carnet de santé, audits, pièces neuves, résultats du benchmark) : sur un PC lent, une écriture n'est plus refusée quand plusieurs passent en même temps.
 
 - **Test de la clé USB (vraie capacité)** : la confirmation ne promet plus que vos fichiers ne sont pas touchés. MAUS n'ouvre pas vos fichiers, mais une clé contrefaite peut écrire par-dessus ce qu'elle contient déjà quand on remplit sa place libre : MAUS le dit, demande une clé vide ou sauvegardée, et, si la clé contient déjà des fichiers, le dit et pose la question à part.
 - **Test de la clé USB, quand la clé répond par une erreur** : MAUS donne maintenant un verdict avec ce qu'il a mesuré (« la clé a refusé d'écrire au-delà de… », « erreur à la relecture après… »), au lieu de « Test interrompu » ou d'un message technique. Il rappelle qu'une clé retirée pendant le test donne la même erreur.
