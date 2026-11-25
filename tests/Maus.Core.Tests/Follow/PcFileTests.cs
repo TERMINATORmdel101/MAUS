@@ -179,4 +179,30 @@ public class PcFileTests
 
         Assert.Contains("Usure des disques : non lu", text, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void Memory_format_and_ranks_and_the_graphics_bios_appear_only_when_read()
+    {
+        var inventory = Inventory() with
+        {
+            Memory =
+            [
+                new MemoryModuleInfo("DIMM_A2", 16L << 30, 6000, 6000, "G.Skill", "F5-6000J3038F16G", 5, null, null, null, "DIMM", 2),
+                new MemoryModuleInfo("DIMM_B2", 16L << 30, null, 4800, null, null, 5, null, null, null),
+            ],
+            Gpus =
+            [
+                new GpuIdentity(new GpuInfo("AMD Radeon RX 7900 XTX", HardwareVendor.Amd, "32.0", null, @"PCI\VEN_1002", false), 24L << 30, null, "113-D7020100-102"),
+                new GpuIdentity(new GpuInfo("Intel UHD", HardwareVendor.Intel, "31.0", null, @"PCI\VEN_8086", true), null, null),
+            ],
+        };
+
+        var text = PcFile.Build(Input(inventory), Privacy()).ToText();
+
+        Assert.Contains("DDR5 · DIMM · 2 rang(s) · G.Skill", text, StringComparison.Ordinal);
+        var second = text.Split(Environment.NewLine).Single(l => l.Contains("DIMM_B2", StringComparison.Ordinal));
+        Assert.EndsWith("· DDR5 · 4800 MT/s", second, StringComparison.Ordinal);
+        Assert.Contains("BIOS de la carte 113-D7020100-102", text, StringComparison.Ordinal);
+        Assert.Contains("Carte graphique : Intel UHD" + Environment.NewLine, text, StringComparison.Ordinal);
+    }
 }

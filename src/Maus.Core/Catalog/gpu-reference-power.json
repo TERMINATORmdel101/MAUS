@@ -1,0 +1,38 @@
+{
+  // Puissance de référence publiée par NVIDIA pour chaque puce (0.8.8, fiche carte graphique, mode technicien) : « Total Graphics
+  // Power (W) » (séries 40 et 50) ou « Graphics Card Power (W) » (séries 20 et 30), lue le 25/11/2026 sur la page officielle
+  // indiquée. NVIDIA précise que ces valeurs sont celles de sa Founders Edition ou de sa carte de référence, et que les cartes des
+  // autres fabricants peuvent différer. MAUS les compare seulement à la limite de puissance maximale lue sur la carte (NVML).
+  // Écartées faute d'une valeur unique pour un même nom : RTX 4060 Ti (« 165 or 160 »), RTX 3080 (350 W en 12 Go, 320 W en
+  // 10 Go), RTX 3050 (130 W en 8 Go, 70 W en 6 Go). Le nom est comparé en entier, sans « NVIDIA » ni « GeForce » : une puce de PC
+  // portable (« Laptop GPU ») n'est jamais confondue avec la carte de bureau.
+  // RTX 2080 Ti : colonne « Reference » de la page produit (250 W ; Founders Edition : 260 W), relevée par le moteur de recherche
+  // le 25/11/2026, le tableau de la page ne s'affichant pas en lecture directe.
+  "checkedOn": "2026-11-25",
+  // Seuil choisi par MAUS (décision du porteur du 25/11/2026), sans source publiée : annoncé comme tel à l'écran.
+  "markedAbovePercent": 50,
+  "cards": [
+    { "model": "RTX 5090", "watts": 575, "source": "https://www.nvidia.com/en-us/geforce/graphics-cards/50-series/rtx-5090/", "checkedOn": "2026-11-25" },
+    { "model": "RTX 5080", "watts": 360, "source": "https://www.nvidia.com/en-us/geforce/graphics-cards/50-series/rtx-5080/", "checkedOn": "2026-11-25" },
+    { "model": "RTX 5070 Ti", "watts": 300, "source": "https://www.nvidia.com/en-us/geforce/graphics-cards/50-series/rtx-5070-family/", "checkedOn": "2026-11-25" },
+    { "model": "RTX 5070", "watts": 250, "source": "https://www.nvidia.com/en-us/geforce/graphics-cards/50-series/rtx-5070-family/", "checkedOn": "2026-11-25" },
+    { "model": "RTX 5060 Ti", "watts": 180, "source": "https://www.nvidia.com/en-us/geforce/graphics-cards/50-series/rtx-5060-family/", "checkedOn": "2026-11-25" },
+    { "model": "RTX 5060", "watts": 145, "source": "https://www.nvidia.com/en-us/geforce/graphics-cards/50-series/rtx-5060-family/", "checkedOn": "2026-11-25" },
+    { "model": "RTX 4090", "watts": 450, "source": "https://www.nvidia.com/en-us/geforce/graphics-cards/40-series/rtx-4090/", "checkedOn": "2026-11-25" },
+    { "model": "RTX 4080 SUPER", "watts": 320, "source": "https://www.nvidia.com/en-us/geforce/graphics-cards/40-series/rtx-4080-family/", "checkedOn": "2026-11-25" },
+    { "model": "RTX 4080", "watts": 320, "source": "https://www.nvidia.com/en-us/geforce/graphics-cards/40-series/rtx-4080-family/", "checkedOn": "2026-11-25" },
+    { "model": "RTX 4070 Ti SUPER", "watts": 285, "source": "https://www.nvidia.com/en-us/geforce/graphics-cards/40-series/rtx-4070-family/", "checkedOn": "2026-11-25" },
+    { "model": "RTX 4070 Ti", "watts": 285, "source": "https://www.nvidia.com/en-us/geforce/graphics-cards/40-series/rtx-4070-family/", "checkedOn": "2026-11-25" },
+    { "model": "RTX 4070 SUPER", "watts": 220, "source": "https://www.nvidia.com/en-us/geforce/graphics-cards/40-series/rtx-4070-family/", "checkedOn": "2026-11-25" },
+    { "model": "RTX 4070", "watts": 200, "source": "https://www.nvidia.com/en-us/geforce/graphics-cards/40-series/rtx-4070-family/", "checkedOn": "2026-11-25" },
+    { "model": "RTX 4060", "watts": 115, "source": "https://www.nvidia.com/en-us/geforce/graphics-cards/40-series/rtx-4060-4060ti/", "checkedOn": "2026-11-25" },
+    { "model": "RTX 3090 Ti", "watts": 450, "source": "https://www.nvidia.com/en-us/geforce/graphics-cards/30-series/rtx-3090-3090ti/", "checkedOn": "2026-11-25" },
+    { "model": "RTX 3090", "watts": 350, "source": "https://www.nvidia.com/en-us/geforce/graphics-cards/30-series/rtx-3090-3090ti/", "checkedOn": "2026-11-25" },
+    { "model": "RTX 3080 Ti", "watts": 350, "source": "https://www.nvidia.com/en-us/geforce/graphics-cards/30-series/rtx-3080-3080ti/", "checkedOn": "2026-11-25" },
+    { "model": "RTX 3070 Ti", "watts": 290, "source": "https://www.nvidia.com/en-us/geforce/graphics-cards/30-series/rtx-3070-3070ti/", "checkedOn": "2026-11-25" },
+    { "model": "RTX 3070", "watts": 220, "source": "https://www.nvidia.com/en-us/geforce/graphics-cards/30-series/rtx-3070-3070ti/", "checkedOn": "2026-11-25" },
+    { "model": "RTX 3060 Ti", "watts": 200, "source": "https://www.nvidia.com/en-us/geforce/graphics-cards/30-series/rtx-3060-3060ti/", "checkedOn": "2026-11-25" },
+    { "model": "RTX 3060", "watts": 170, "source": "https://www.nvidia.com/en-us/geforce/graphics-cards/30-series/rtx-3060-3060ti/", "checkedOn": "2026-11-25" },
+    { "model": "RTX 2080 Ti", "watts": 250, "source": "https://www.nvidia.com/en-us/geforce/graphics-cards/rtx-2080-ti/", "checkedOn": "2026-11-25" }
+  ]
+}

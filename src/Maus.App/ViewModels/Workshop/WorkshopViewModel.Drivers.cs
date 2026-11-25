@@ -165,11 +165,24 @@ public sealed partial class WorkshopViewModel
     /// <summary>Au moins un pilote sans signature reconnue par Windows (bouton « Voir les non signés »).</summary>
     public bool HasUnsignedDrivers => DriverAge.UnsignedCount(_drivers) > 0;
 
-    /// <summary>Filtre la liste sur les pilotes non signés.</summary>
+    /// <summary>Filtre la liste sur les pilotes non signés, et la déplie (un constat des périphériques renvoie à ce bouton).</summary>
     public ICommand ShowUnsignedDriversCommand => _showUnsigned ??= new AsyncCommand(() =>
     {
         DriverFilter = T("non signé");
+        DriversListOpen = true;
     });
+
+    /// <summary>
+    /// Tableau de tous les pilotes, sous un repli « Voir tous les pilotes » (0.8.8, pistes 1 et 14 de simplification) : la page
+    /// répond d'abord à « mon pilote graphique va-t-il bien ? ». Déplié d'office en mode technicien.
+    /// </summary>
+    public bool DriversListOpen
+    {
+        get => _driversListOpen;
+        set => SetProperty(ref _driversListOpen, value);
+    }
+
+    private bool _driversListOpen = Appearance.AppearanceManager.Current.TechnicianMode;
 
     private ICommand? _showUnsigned;
 

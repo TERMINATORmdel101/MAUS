@@ -1,0 +1,237 @@
+using Maus.App.Appearance;
+using Maus.App.ViewModels.Workshop;
+using Maus.Core.Hardware;
+using Maus.Core.Workshop;
+using Maus.Core.Workshop.Memory;
+
+namespace Maus.App.Tests;
+
+/// <summary>
+/// Fiches mémoire et carte graphique de « Mon PC » (0.8.8) et outils de passionnés rangés dans le mode technicien : ce qui est lu
+/// est dit avec sa source, ce qui ne l'est pas est « non lu », et rien n'affirme qu'un BIOS est modifié.
+/// </summary>
+public sealed class HardwareSheetTests
+{
+    private static HardwareInventory Inventory(IReadOnlyList<MemoryModuleInfo>? memory = null, IReadOnlyList<GpuIdentity>? gpus = null) => new(
+        new CpuIdentity("Ryzen 7 d'essai", "AMD", null, 8, 16, 3800, null, null, null, [], false, false, false),
+        new BoardIdentity("Carte", "X670", "AMI", "1.20", new DateTime(2025, 1, 2)),
+        memory ?? [],
+        gpus ?? [],
+        [],
+        []);
+
+    private static IReadOnlyList<ComponentCardViewModel> Cards(HardwareInventory inventory, bool technician, IReadOnlyList<SpdModule>? spd = null) =>
+        ComponentCardViewModel.From(inventory, SafetyLimits.Load(), _ => { }, spd, technician: technician);
+
+    private static Dictionary<string, string> Lines(ComponentCardViewModel card) => card.Lines.ToDictionary(l => l.Label, l => l.Value, StringComparer.Ordinal);
+
+    private static MemoryModuleInfo Module(string? formFactor = "DIMM", int? ranks = 2) =>
+        new("DIMM_A2", 16L << 30, 6000, 4800, "G.Skill", "F5-6000J3038F16G", 5, 1100, 1100, 1350, formFactor, ranks);
+
+    private static GpuIdentity Nvidia(string name = "NVIDIA GeForce RTX 2080 Ti", double? max = 400) => new(
+        new GpuInfo(name, HardwareVendor.Nvidia, "32.0.15.6094", null, @"PCI\VEN_10DE&DEV_1E07", false),
+        11L << 30,
+        new NvidiaGpuState { Name = name, VbiosVersion = "90.02.17.00.04", PowerLimitWatts = 250, DefaultPowerLimitWatts = 250, MaxPowerLimitWatts = max });
+
+    private static GpuIdentity Amd() => new(
+        new GpuInfo("AMD Radeon RX 7900 XTX", HardwareVendor.Amd, "32.0.21001", null, @"PCI\VEN_1002&DEV_744C", false), 24L << 30, null, "113-D7020100-102");
+
+    [Fact]
+    public void The_memory_card_gives_type_ranks_and_speeds_from_the_bios_to_everyone()
+    {
+        var card = Cards(Inventory([Module()]), technician: false).Single(c => c.Letter == "R");
+        var lines = Lines(card);
+
+        Assert.Equal("G.Skill · F5-6000J3038F16G", lines["Marque et référence (selon le BIOS)"]);
+        Assert.Equal("DIMM (selon le BIOS)", lines["Type de barrette"]);
+        Assert.Equal("2 rangs, souvent dit « double face » (selon le BIOS)", lines["Rangs"]);
+        Assert.Equal("annoncée 6000 MT/s · appliquée 4800 MT/s", lines["Vitesse (selon le BIOS)"]);
+        Assert.Contains("DDR5", card.Subtitle, StringComparison.Ordinal);
+
+        // Puces et profils : mode technicien seulement.
+        Assert.DoesNotContain("Fabricant des puces (puce SPD)", lines.Keys);
+        Assert.DoesNotContain("Révision des puces (code SPD)", lines.Keys);
+        Assert.DoesNotContain(card.Lines, l => l.Label.Contains("XMP", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void What_windows_does_not_give_is_said_not_read()
+    {
+        var module = new MemoryModuleInfo("Soudée", 8L << 30, null, null, null, null, null, null, null, null);
+        var lines = Lines(Cards(Inventory([module]), technician: true).Single(c => c.Letter == "R"));
+
+        Assert.Equal("non lu", lines["Marque et référence (selon le BIOS)"]);
+        Assert.Equal("non lu", lines["Type de barrette"]);
+        Assert.Equal("non lu", lines["Rangs"]);
+        Assert.Equal("annoncée non lu · appliquée non lu", lines["Vitesse (selon le BIOS)"]);
+        Assert.Equal("non lu : pilote PawnIO et droits administrateur", lines["Fabricant des puces (puce SPD)"]);
+        Assert.Equal("non lu", lines["Révision des puces (code SPD)"]);
+    }
+
+    [Fact]
+    public void The_technician_mode_adds_the_chips_their_raw_revision_and_the_profiles_from_the_spd()
+    {
+        var xmp = new SpdProfile(ProfileKind.Xmp, 1, "3.0", null, 6000, 0.333, [new MemoryTiming("tCL", TimingGroup.Primary, 30)], 1.35, 1.35, 1.8);
+        var spd = new SpdModule
+        {
+            Slot = 0,
+            MemoryType = "DDR5",
+            ModuleType = "CUDIMM",
+            Ranks = 1,
+            PartNumber = "F5-6000J3038F16G",
+            DramManufacturer = "SK hynix",
+            DramStepping = 0x4D,
+            Profiles = [xmp],
+        };
+
+        var plain = Lines(Cards(Inventory([Module()]), technician: false, [spd]).Single(c => c.Letter == "R"));
+        var technician = Lines(Cards(Inventory([Module()]), technician: true, [spd]).Single(c => c.Letter == "R"));
+
+        // La puce SPD l'emporte sur le BIOS, pour tous ; elle est nommée comme source.
+        Assert.Equal("CUDIMM (puce SPD)", plain["Type de barrette"]);
+        Assert.Equal("1 rang, souvent dit « simple face » (puce SPD)", plain["Rangs"]);
+        Assert.Equal("SK hynix", technician["Fabricant des puces (puce SPD)"]);
+        Assert.Equal("0x4D (code brut, sans nom commercial)", technician["Révision des puces (code SPD)"]);
+        Assert.Contains(technician.Keys, k => k.StartsWith("XMP", StringComparison.Ordinal));
+        Assert.DoesNotContain(technician.Values, v => v.Contains("-die", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public void The_board_card_counts_the_memory_modules()
+    {
+        var lines = Lines(Cards(Inventory([Module(), Module()]), technician: false).Single(c => c.Letter == "C"));
+
+        Assert.StartsWith("2 · ", lines["Barrettes de mémoire"], StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void The_graphics_card_gives_its_bios_and_applied_limit_to_everyone_and_the_rest_in_technician_mode()
+    {
+        var plain = Cards(Inventory(gpus: [Nvidia()]), technician: false).Single(c => c.Letter == "G");
+        var lines = Lines(plain);
+
+        Assert.Equal("90.02.17.00.04", lines["Version du BIOS de la carte"]);
+        Assert.Equal("250 W", lines["Limite de puissance appliquée"]);
+        Assert.DoesNotContain("Limites de puissance (par défaut / appliquée / maximale)", lines.Keys);
+        Assert.DoesNotContain("Puissance de référence (NVIDIA)", lines.Keys);
+        Assert.False(plain.HasGuide);
+
+        var technician = Lines(Cards(Inventory(gpus: [Nvidia(max: 320)]), technician: true).Single(c => c.Letter == "G"));
+
+        Assert.Equal("250 W / 250 W / 320 W", technician["Limites de puissance (par défaut / appliquée / maximale)"]);
+        Assert.StartsWith("250 W, d'après la page officielle de NVIDIA lue le ", technician["Puissance de référence (NVIDIA)"], StringComparison.Ordinal);
+        Assert.Equal("+28 % par rapport à la référence", technician["Limite maximale comparée à la référence"]);
+        Assert.Contains("seuil choisi par MAUS", technician["Seuil"], StringComparison.Ordinal);
+        Assert.StartsWith("https://www.nvidia.com/", technician["Source"], StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Far_above_the_reference_the_sentence_stays_neutral()
+    {
+        var card = Cards(Inventory(gpus: [Nvidia(max: 400)]), technician: true).Single(c => c.Letter == "G");
+        var comparison = Lines(card)["Limite maximale comparée à la référence"];
+
+        Assert.StartsWith("+60 % : nettement au-dessus de la référence.", comparison, StringComparison.Ordinal);
+        Assert.Contains("certaines cartes d'usine haut de gamme comme d'un BIOS modifié", comparison, StringComparison.Ordinal);
+        Assert.Contains("MAUS ne peut pas savoir lequel", comparison, StringComparison.Ordinal);
+        foreach (var line in card.Lines)
+        {
+            Assert.DoesNotContain("est modifié", line.Value, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("overclock", line.Value, StringComparison.OrdinalIgnoreCase);
+        }
+    }
+
+    [Fact]
+    public void A_chip_missing_from_the_catalog_is_only_described()
+    {
+        var lines = Lines(Cards(Inventory(gpus: [Nvidia("NVIDIA GeForce RTX 4070 Laptop GPU", 140)]), technician: true).Single(c => c.Letter == "G"));
+
+        Assert.Equal("puce absente du catalogue de MAUS : pas de comparaison", lines["Puissance de référence (NVIDIA)"]);
+        Assert.DoesNotContain("Limite maximale comparée à la référence", lines.Keys);
+    }
+
+    [Fact]
+    public void Another_brand_gives_the_bios_written_by_its_driver_and_says_the_limits_are_not_read()
+    {
+        var plain = Lines(Cards(Inventory(gpus: [Amd()]), technician: false).Single(c => c.Letter == "G"));
+        var technician = Lines(Cards(Inventory(gpus: [Amd()]), technician: true).Single(c => c.Letter == "G"));
+
+        Assert.Equal("113-D7020100-102 (selon le pilote)", plain["Version du BIOS de la carte"]);
+        Assert.StartsWith("non lue", plain["Limite de puissance appliquée"], StringComparison.Ordinal);
+        Assert.StartsWith("non lues", technician["Limites de puissance (par défaut / appliquée / maximale)"], StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void The_guide_shows_once_in_technician_mode_without_links_tool_names_or_unsourced_figures()
+    {
+        var cards = Cards(Inventory(gpus: [Amd(), Nvidia()]), technician: true).Where(c => c.Letter == "G").ToList();
+        var guide = Assert.Single(cards, c => c.HasGuide).Guide;
+
+        Assert.True(guide.Count >= 6);
+        foreach (var paragraph in guide.Append(Ui.GpuGuideTitle))
+        {
+            Assert.DoesNotContain("overclock", paragraph, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("http", paragraph, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("www.", paragraph, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("%", paragraph, StringComparison.Ordinal);
+            foreach (var tool in new[] { "Afterburner", "nvflash", "amdvbflash", "GPU-Z", "Precision", "FurMark", "OCCT", "MorePowerTool", "Adrenalin", "NVIDIA App" })
+            {
+                Assert.DoesNotContain(tool, paragraph, StringComparison.OrdinalIgnoreCase);
+            }
+        }
+
+        Assert.Contains(guide, p => p.Contains("EDC", StringComparison.Ordinal) && p.Contains("Micron", StringComparison.Ordinal));
+        Assert.Contains(guide, p => p.Contains("chaleur", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Enthusiast_tools_wait_for_the_technician_mode() => UiThread.Run(() =>
+    {
+        var saved = AppearanceManager.Current;
+        try
+        {
+            AppearanceManager.Remember(saved with { TechnicianMode = false });
+            using var bench = new TestBench();
+            var workshop = bench.ViewModel.Workshop;
+
+            // Fiche Mémoire : un lien ou la dernière page gardée y menant ouvre « Mon PC ».
+            workshop.Open(WorkshopViewModel.SectionMemory);
+            Assert.Equal(WorkshopViewModel.SectionPc, workshop.Section);
+            Assert.False(workshop.ShowMemorySection);
+
+            workshop.ShowTestFamily(WorkshopViewModel.FamilyCpu);
+            Assert.True(workshop.ShowCpuTests);
+            Assert.False(workshop.ShowCoreTests);
+            Assert.False(workshop.FineTuningOpen);
+            workshop.ShowTestFamily(WorkshopViewModel.FamilyGpu);
+            Assert.False(workshop.ShowCombinedTest);
+
+            // Tous les pilotes : replié, mais « Voir les pilotes non signés » le déplie (un constat y renvoie).
+            Assert.False(workshop.DriversListOpen);
+            workshop.ShowUnsignedDriversCommand.Execute(null);
+            Assert.True(workshop.DriversListOpen);
+
+            AppearanceManager.Remember(saved with { TechnicianMode = true });
+            workshop.ApplyTechnicianMode();
+            Assert.True(workshop.ShowCombinedTest);
+            workshop.ShowTestFamily(WorkshopViewModel.FamilyCpu);
+            Assert.True(workshop.ShowCoreTests);
+            Assert.True(workshop.FineTuningOpen);
+            workshop.Open(WorkshopViewModel.SectionMemory);
+            Assert.Equal(WorkshopViewModel.SectionMemory, workshop.Section);
+            Assert.True(workshop.ShowMemorySection);
+
+            // Mode coupé pendant que la fiche Mémoire est affichée : retour sur « Mon PC ».
+            AppearanceManager.Remember(saved with { TechnicianMode = false });
+            workshop.ApplyTechnicianMode();
+            Assert.Equal(WorkshopViewModel.SectionPc, workshop.Section);
+            Assert.False(workshop.ShowCoreTests);
+        }
+        finally
+        {
+            AppearanceManager.Remember(saved);
+        }
+
+        return Task.CompletedTask;
+    });
+}

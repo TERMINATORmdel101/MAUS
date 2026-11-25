@@ -89,8 +89,9 @@ public sealed class ComponentCardViewModel
 {
     public override string ToString() => Title;
 
-    public ComponentCardViewModel(string letter, string title, string subtitle, IReadOnlyList<InfoLine> lines, string? searchReference, Action<string> search, GaugeInfo? gauge = null, (string Label, Func<Task> Run)? action = null, BatteryHistoryViewModel? history = null)
+    public ComponentCardViewModel(string letter, string title, string subtitle, IReadOnlyList<InfoLine> lines, string? searchReference, Action<string> search, GaugeInfo? gauge = null, (string Label, Func<Task> Run)? action = null, BatteryHistoryViewModel? history = null, IReadOnlyList<string>? guide = null)
     {
+        Guide = guide ?? [];
         History = history;
         ActionLabel = action?.Label;
         ActionCommand = new AsyncCommand(action?.Run ?? (() => Task.CompletedTask));
@@ -139,11 +140,23 @@ public sealed class ComponentCardViewModel
 
     public string HistoryLabel { get; } = T("Capacité passée de la batterie");
 
+    /// <summary>Guide du mode technicien (carte graphique), un paragraphe par ligne ; vide ailleurs.</summary>
+    public IReadOnlyList<string> Guide { get; }
+
+    public bool HasGuide => Guide.Count > 0;
+
+    /// <summary>Valeur absente : dite telle quelle, jamais devinée (0.8.8).</summary>
+    private static string NotRead => T("non lu");
+
     /// <param name="spd">Puces SPD lues par PawnIO, ou <c>null</c> si elles ne sont pas lisibles (pilote absent, pas d'administrateur).</param>
     /// <param name="details">Windows, écrans, réseau, son et emplacements mémoire, ou <c>null</c> s'ils n'ont pas été lus.</param>
     /// <param name="batteryReport">Ouvre le rapport de batterie de Windows (bouton de la carte « Batterie »).</param>
     /// <param name="batteryHistory">Lit la capacité passée dans le rapport de Windows (bouton de la première carte « Batterie » : l'historique vaut pour tout le PC).</param>
-    public static IReadOnlyList<ComponentCardViewModel> From(HardwareInventory inventory, SafetyLimits limits, Action<string> search, IReadOnlyList<SpdModule>? spd = null, MachineDetails? details = null, DateTime? now = null, Func<Task>? batteryReport = null, Func<Task<BatteryHistoryResult>>? batteryHistory = null)
+    /// <param name="technician">
+    /// Mode technicien (0.8.8) : puces des barrettes et profils XMP / EXPO, limites de puissance de la carte graphique comparées à
+    /// la référence publiée, et le guide sur la limite de puissance.
+    /// </param>
+    public static IReadOnlyList<ComponentCardViewModel> From(HardwareInventory inventory, SafetyLimits limits, Action<string> search, IReadOnlyList<SpdModule>? spd = null, MachineDetails? details = null, DateTime? now = null, Func<Task>? batteryReport = null, Func<Task<BatteryHistoryResult>>? batteryHistory = null, bool technician = false)
     {
         ArgumentNullException.ThrowIfNull(inventory);
         ArgumentNullException.ThrowIfNull(limits);
@@ -158,10 +171,12 @@ public sealed class ComponentCardViewModel
         cards.Add(BoardCard(inventory, details, search));
         for (var index = 0; index < inventory.Memory.Count; index++)
         {
-            cards.Add(MemoryCard(inventory.Memory[index], index, limits, spd, search));
+            cards.Add(MemoryCard(inventory.Memory[index], index, limits, spd, search, technician));
         }
 
-        cards.AddRange(inventory.Gpus.Select(gpu => GpuCard(gpu, search)));
+        // Le guide une seule fois, sur la première carte NVIDIA ou AMD : il vaut pour toutes.
+        var guideCard = technician ? inventory.Gpus.FirstOrDefault(g => g.Info.Vendor is Maus.Core.Hardware.HardwareVendor.Nvidia or Maus.Core.Hardware.HardwareVendor.Amd) : null;
+        cards.AddRange(inventory.Gpus.Select(gpu => GpuCard(gpu, search, technician, ReferenceEquals(gpu, guideCard))));
 
         foreach (var display in details?.Displays ?? [])
         {
@@ -211,11 +226,19 @@ public sealed class ComponentCardViewModel
             new(T("Fabricant du BIOS"), inventory.Board.BiosVendor ?? "—"),
             new(T("Version du BIOS"), inventory.Board.BiosVersion ?? "—"),
             new(T("Date du BIOS"), inventory.Board.BiosDate?.ToString("d", Culture) ?? "—"),
+            new(T("Barrettes de mémoire"), inventory.Memory.Count == 0
+                ? NotRead
+                : T("{0} · {1} au total", inventory.Memory.Count, Gb(inventory.Memory.Sum(m => m.CapacityBytes)))),
             .. SlotLines(details?.Slots, inventory.Memory.Count),
         ], inventory.Board.Product is { } board ? $"{inventory.Board.Manufacturer} {board}" : null, search);
     }
 
-    private static ComponentCardViewModel MemoryCard(MemoryModuleInfo module, int index, SafetyLimits limits, IReadOnlyList<SpdModule>? spd, Action<string> search)
+    /// <summary>
+    /// Barrette de mémoire (0.8.8). Pour tous : marque, référence, type de barrette, rangs, vitesses et tensions, lus par Windows
+    /// sans droits et dits « selon le BIOS » (ou « puce SPD » quand PawnIO l'a lue). En mode technicien : fabricant et révision
+    /// des puces (code brut de la puce SPD, jamais un nom commercial sans source du fabricant) et profils XMP / EXPO.
+    /// </summary>
+    private static ComponentCardViewModel MemoryCard(MemoryModuleInfo module, int index, SafetyLimits limits, IReadOnlyList<SpdModule>? spd, Action<string> search, bool technician)
     {
         var limit = limits.ForMemory(module.Generation);
         var gauge = module.ConfiguredMillivolts is { } mv && limit is not null
@@ -225,32 +248,82 @@ public sealed class ComponentCardViewModel
                 : new GaugeInfo(T("Tension déclarée par le BIOS"), limit.NominalMv - 200, limit.ElevatedAboveMv + 150, limit.ElevatedAboveMv, limit.ElevatedAboveMv + 150, mv,
                     T("{0} · élevée au-delà de {1}", V(mv), V(limit.ElevatedAboveMv)))
             : null;
+        var chip = spd is null ? null : MemoryDetails.MatchModule(spd, module.PartNumber, index);
+        var lines = new List<InfoLine>
+        {
+            new(T("Marque et référence (selon le BIOS)"), string.Join(" · ", new[] { module.Manufacturer, module.PartNumber }.Where(s => s is not null)) is { Length: > 0 } brand ? brand : NotRead),
+            new(T("Type de barrette"), ModuleKind(module, chip)),
+            new(T("Rangs"), RankText(module, chip)),
+            new(T("Vitesse (selon le BIOS)"), T("annoncée {0} · appliquée {1}", Mts(module.RatedSpeedMts), Mts(module.ConfiguredSpeedMts))),
+            new(T("Tension déclarée (min / max)"), module.MinMillivolts is null ? NotRead : $"{V(module.MinMillivolts.Value)} / {(module.MaxMillivolts is { } max ? V(max) : NotRead)}"),
+        };
+        if (technician)
+        {
+            lines.Add(new(T("Fabricant des puces (puce SPD)"), chip?.DramManufacturer ?? (spd is null ? T("non lu : pilote PawnIO et droits administrateur") : NotRead)));
+            lines.Add(new(T("Révision des puces (code SPD)"), chip?.DramStepping is { } stepping ? T("0x{0:X2} (code brut, sans nom commercial)", stepping) : NotRead));
+            lines.AddRange(ProfileLines(spd, module.PartNumber, index));
+        }
+
+        var type = module.Generation is { } generation ? "DDR" + generation.ToString(CultureInfo.InvariantCulture) : T("type non lu");
         return new ComponentCardViewModel("R", T("Mémoire vive · {0}", module.Slot),
-            $"{Gb(module.CapacityBytes)} DDR{module.Generation?.ToString(CultureInfo.InvariantCulture) ?? "?"} · {module.Manufacturer ?? T("fabricant inconnu")}",
-        [
-            new(T("Référence"), module.PartNumber ?? "—"),
-            .. ProfileLines(spd, module.PartNumber, index),
-            new(T("Vitesse nominale / appliquée"), $"{module.RatedSpeedMts?.ToString(CultureInfo.InvariantCulture) ?? "—"} / {module.ConfiguredSpeedMts?.ToString(CultureInfo.InvariantCulture) ?? "—"} MT/s"),
-            new(T("Tension déclarée (min / max)"), module.MinMillivolts is null ? "—" : $"{V(module.MinMillivolts.Value)} / {(module.MaxMillivolts is { } max ? V(max) : "—")}"),
-        ], module.PartNumber, search, gauge);
+            $"{Gb(module.CapacityBytes)} {type} · {module.Manufacturer ?? T("marque non lue")}",
+            lines, module.PartNumber, search, gauge);
     }
 
-    private static ComponentCardViewModel GpuCard(GpuIdentity gpu, Action<string> search)
+    /// <summary>Type de barrette : celui de la puce SPD s'il est lu (UDIMM, CUDIMM, RDIMM…), sinon le format déclaré par le BIOS.</summary>
+    private static string ModuleKind(MemoryModuleInfo module, SpdModule? chip) =>
+        chip is { ModuleType.Length: > 0 } ? T("{0} (puce SPD)", chip.ModuleType)
+        : module.FormFactor is { } form ? T("{0} (selon le BIOS)", form)
+        : NotRead;
+
+    /// <summary>Rangs : ceux de la puce SPD s'ils sont lus, sinon ceux que déclare le BIOS.</summary>
+    private static string RankText(MemoryModuleInfo module, SpdModule? chip) =>
+        chip is { FirstPageOnly: false, Ranks: > 0 } ? T("{0} (puce SPD)", Ranks(chip.Ranks))
+        : module.Ranks is { } ranks ? T("{0} (selon le BIOS)", Ranks(ranks))
+        : NotRead;
+
+    private static string Ranks(int count) => count switch
+    {
+        1 => T("1 rang, souvent dit « simple face »"),
+        2 => T("2 rangs, souvent dit « double face »"),
+        _ => T("{0} rangs", count),
+    };
+
+    private static string Mts(int? speed) => speed is { } value ? value.ToString(CultureInfo.InvariantCulture) + " MT/s" : NotRead;
+
+    private static string Watts(double? watts) => watts is { } value ? value.ToString("0", Culture) + " W" : NotRead;
+
+    /// <summary>
+    /// Carte graphique (0.8.8). Pour tous : mémoire vidéo, pilote, version du BIOS de la carte (NVML, sinon la valeur que le pilote
+    /// inscrit dans le registre) et limite de puissance appliquée (NVIDIA seulement : pas de lecture sûre et sans droits ailleurs).
+    /// En mode technicien : limites par défaut, appliquée et maximale, et la maximale comparée à la puissance de référence publiée
+    /// par NVIDIA (catalogue <c>gpu-reference-power.json</c>). Rien n'est réglé : lecture seule.
+    /// </summary>
+    private static ComponentCardViewModel GpuCard(GpuIdentity gpu, Action<string> search, bool technician, bool guide)
     {
         var nvidia = gpu.Nvidia;
         var lines = new List<InfoLine>
         {
-            new(T("Mémoire vidéo"), gpu.MemoryBytes is { } vram ? Gb(vram) : "—"),
-            new(T("Pilote"), gpu.Info.DriverVersion ?? "—"),
-            new(T("Date du pilote"), gpu.Info.DriverDate?.ToString("d", Culture) ?? "—"),
+            new(T("Mémoire vidéo"), gpu.MemoryBytes is { } vram ? Gb(vram) : NotRead),
+            new(T("Pilote"), gpu.Info.DriverVersion ?? NotRead),
+            new(T("Date du pilote"), gpu.Info.DriverDate?.ToString("d", Culture) ?? NotRead),
+            new(T("Version du BIOS de la carte"), nvidia?.VbiosVersion is { Length: > 0 } vbios ? vbios
+                : gpu.BiosString is { } bios ? T("{0} (selon le pilote)", bios)
+                : NotRead),
+            new(T("Limite de puissance appliquée"), nvidia is null
+                ? T("non lue : MAUS ne sait la lire que sur une carte NVIDIA")
+                : Watts(nvidia.PowerLimitWatts)),
         };
+        if (technician)
+        {
+            lines.AddRange(PowerLines(gpu));
+        }
+
         GaugeInfo? gauge = null;
         if (nvidia is not null)
         {
             lines.Add(new(T("Fréquence max (GPU / mémoire)"), $"{nvidia.MaxGraphicsClockMhz?.ToString(CultureInfo.InvariantCulture) ?? "—"} / {nvidia.MaxMemoryClockMhz?.ToString(CultureInfo.InvariantCulture) ?? "—"} MHz"));
-            lines.Add(new(T("Limite de puissance (appliquée / défaut)"), $"{nvidia.PowerLimitWatts:0} / {nvidia.DefaultPowerLimitWatts:0} W"));
             lines.Add(new(T("Lien PCIe"), $"Gen {nvidia.PcieGeneration}/{nvidia.PcieMaxGeneration} · x{nvidia.PcieWidth}/{nvidia.PcieMaxWidth}"));
-            lines.Add(new(T("BIOS de la carte"), nvidia.VbiosVersion ?? "—"));
             if (nvidia.TemperatureC is { } t && nvidia.SlowdownTemperatureC is { } slow)
             {
                 var shutdown = nvidia.ShutdownTemperatureC ?? slow + 5;
@@ -265,8 +338,67 @@ public sealed class ComponentCardViewModel
             lines.Add(new(T("Le saviez-vous ?"), T("La Radeon VII est la carte graphique préférée du créateur de MAUS. Bon choix !")));
         }
 
-        return new ComponentCardViewModel("G", T("Carte graphique"), gpu.Info.Name, lines, gpu.Info.Name, search, gauge);
+        return new ComponentCardViewModel("G", T("Carte graphique"), gpu.Info.Name, lines, gpu.Info.Name, search, gauge, guide: guide ? PowerGuide : null);
     }
+
+    /// <summary>
+    /// Mode technicien : limites de puissance, puis la maximale comparée à la puissance de référence publiée par NVIDIA. Au-delà du
+    /// seuil choisi par MAUS (+50 %, décision du porteur du 25/11/2026), une phrase neutre : MAUS ne dit jamais que le BIOS est
+    /// modifié, car certaines cartes d'usine haut de gamme dépassent elles aussi ce seuil.
+    /// </summary>
+    internal static IEnumerable<InfoLine> PowerLines(GpuIdentity gpu)
+    {
+        if (gpu.Nvidia is not { } nvidia)
+        {
+            yield return new(T("Limites de puissance (par défaut / appliquée / maximale)"), T("non lues : MAUS ne sait les lire que sur une carte NVIDIA"));
+            yield break;
+        }
+
+        yield return new(T("Limites de puissance (par défaut / appliquée / maximale)"),
+            $"{Watts(nvidia.DefaultPowerLimitWatts)} / {Watts(nvidia.PowerLimitWatts)} / {Watts(nvidia.MaxPowerLimitWatts)}");
+        var name = nvidia.Name is { Length: > 0 } nvml ? nvml : gpu.Info.Name;
+        if ((GpuPowerReference.Find(name) ?? GpuPowerReference.Find(gpu.Info.Name)) is not { } reference)
+        {
+            yield return new(T("Puissance de référence (NVIDIA)"), T("puce absente du catalogue de MAUS : pas de comparaison"));
+            yield break;
+        }
+
+        yield return new(T("Puissance de référence (NVIDIA)"), T("{0} W, d'après la page officielle de NVIDIA lue le {1}", reference.Watts, Date(reference.CheckedOn)));
+        if (GpuPowerReference.Compare(reference.Model, nvidia.MaxPowerLimitWatts) is not { } comparison)
+        {
+            yield return new(T("Limite maximale comparée à la référence"), T("non comparée : limite maximale non lue"));
+            yield break;
+        }
+
+        yield return new(T("Limite maximale comparée à la référence"), comparison.Marked
+            ? T("{0} : nettement au-dessus de la référence. C'est le cas de certaines cartes d'usine haut de gamme comme d'un BIOS modifié ; MAUS ne peut pas savoir lequel.", Percent(comparison.Percent))
+            : T("{0} par rapport à la référence", Percent(comparison.Percent)));
+        yield return new(T("Seuil"), T("au-delà de +{0} %, MAUS le signale par une phrase neutre : seuil choisi par MAUS, pas une norme", comparison.ThresholdPercent));
+        yield return new(T("Source"), reference.Source);
+    }
+
+    private static string Percent(int percent) => (percent > 0 ? "+" : string.Empty) + percent.ToString(Culture) + " %";
+
+    private static string Date(string isoDate) =>
+        DateTime.TryParseExact(isoDate, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date) ? date.ToString("d", Culture) : isoDate;
+
+    /// <summary>
+    /// Guide du mode technicien (décisions du porteur du 25/11/2026) : sans lien ni nom d'outil, sans chiffre sans source. Ce que
+    /// relever la limite apporte et n'apporte pas, les températures d'abord, de petits paliers, les tests, la mémoire vidéo (EDC :
+    /// Micron, guide de conception GDDR6 TN-ED-04, somme de contrôle de 8 bits par lecture ou écriture, toujours envoyée de la
+    /// mémoire au contrôleur), la tension abaissée, et l'usure sans alarmisme.
+    /// </summary>
+    internal static IReadOnlyList<string> PowerGuide =>
+    [
+        T("Pour les personnes averties. MAUS lit la limite de puissance et la version du BIOS de la carte : il ne les modifie jamais, ne lit ni ne réécrit le BIOS, et ne propose aucun outil pour le faire. Un réglage se fait avec l'outil du fabricant de la carte, dans ce que son BIOS permet."),
+        T("Ce que cela apporte : la limite plafonne ce que la carte peut consommer. La relever seule n'apporte souvent rien, car la carte reste bridée par sa température et sa tension. Quand il existe, le gain est en général faible : mesurez-le plutôt que de le supposer."),
+        T("Les températures d'abord : regardez-les en pleine charge (page En direct ou fenêtre de surveillance). Une carte déjà chaude ralentit pour se protéger, et une limite plus haute la fait chauffer davantage. La chaleur est le vrai sujet."),
+        T("Par petits paliers : relevez la limite d'un petit pas à la fois, et testez après chaque pas."),
+        T("Tester : d'abord une charge maximale courte, en surveillant les températures (attention : une charge maximale continue fait chauffer la carte et son alimentation bien plus qu'un jeu ; arrêtez au moindre doute), puis la stabilité sur la durée, avec le benchmark de MAUS ou vos jeux habituels."),
+        T("Mémoire vidéo : la mémoire GDDR6 accompagne chaque transfert d'une somme de contrôle (EDC) qu'elle renvoie à la carte (Micron, guide de conception GDDR6). Poussée trop loin, elle peut donc rester stable en apparence tout en refaisant des transferts, ce qui peut faire baisser les performances sans aucun message d'erreur. Comparez vos scores avant et après, pas seulement l'absence de plantage."),
+        T("Abaisser la tension, à fréquence égale, peut apporter davantage : moins de chaleur, donc une carte qui garde mieux sa fréquence. Même méthode : petits pas, puis tests de stabilité."),
+        T("Usure : sur les cartes récentes, le fabricant fixe la tension maximale, et relever la limite de puissance ne permet pas de la dépasser : peu de marge, mais aussi peu de risque. Aucune durée de vie chiffrée n'est publiée pour une carte réglée ainsi ; la chaleur reste ce qui compte le plus. Avec les années, un réglage stable peut ne plus l'être : refaites un test de stabilité de temps en temps."),
+    ];
 
     /// <summary>AMD Radeon VII (« Radeon VII », « Radeon(TM) VII »), mais pas une Radeon Pro VII ni une autre carte.</summary>
     internal static bool IsRadeonVii(string? name) =>

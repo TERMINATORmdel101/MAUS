@@ -1189,6 +1189,17 @@
                                                                 AutomationProperties.Name="{Binding ActionLabel, Mode=OneWay}"
                                                                 Visibility="{Binding HasAction, Converter={StaticResource BoolToVisibility}}" />
                                                     </WrapPanel>
+                                                    <!-- Guide sur la limite de puissance (mode technicien, 0.8.8) : lecture seule, sans lien ni nom d'outil. -->
+                                                    <Expander DockPanel.Dock="Bottom" Style="{StaticResource QuietExpander}" Header="{x:Static app:Ui.GpuGuideTitle}" Margin="0,10,0,0"
+                                                              Visibility="{Binding HasGuide, Converter={StaticResource BoolToVisibility}}">
+                                                        <ItemsControl Focusable="False" ItemsSource="{Binding Guide, Mode=OneTime}" Margin="0,6,0,0">
+                                                            <ItemsControl.ItemTemplate>
+                                                                <DataTemplate>
+                                                                    <TextBlock Text="{Binding}" FontSize="{StaticResource FontSizeSmall}" TextWrapping="Wrap" Margin="0,0,0,6" />
+                                                                </DataTemplate>
+                                                            </ItemsControl.ItemTemplate>
+                                                        </ItemsControl>
+                                                    </Expander>
                                                     <StackPanel DockPanel.Dock="Bottom" Margin="0,10,0,0" Visibility="{Binding History.HasLines, Converter={StaticResource BoolToVisibility}, FallbackValue=Collapsed}">
                                                         <TextBlock Text="{Binding HistoryLabel, Mode=OneTime}" Style="{StaticResource SectionLabel}" Margin="0,0,0,4" />
                                                         <controls:Sparkline Height="44" Margin="0,0,0,6" Maximum="0" Values="{Binding History.Curve, Mode=OneWay}" Marks="{Binding History.Marks, Mode=OneWay}"
@@ -1301,6 +1312,8 @@
                                             <Button Style="{StaticResource SoftButton}" Margin="0,0,8,4" Content="{x:Static app:Ui.UninstallPawnIo}"
                                                     Command="{Binding Workshop.UninstallPawnIoCommand}" Visibility="{Binding Workshop.IsPawnIoInstalled, Converter={StaticResource BoolToVisibility}}" />
                                         </WrapPanel>
+                                        <!-- Tous les capteurs : mode technicien (0.8.8) ; les mesures principales restent au-dessus pour tous. -->
+                                        <StackPanel Visibility="{Binding Source={x:Static vm:DisplayMode.Current}, Path=IsTechnician, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
                                         <Expander Style="{StaticResource QuietExpander}" Header="{x:Static app:Ui.AllSensors}" Margin="0,10,0,0"
                                                   Visibility="{Binding Workshop.Live.HasReadings, Converter={StaticResource BoolToVisibility}}">
                                             <DataGrid AutomationProperties.Name="{x:Static app:Ui.SectionSensors}" ItemsSource="{Binding Workshop.Live.Readings}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column"
@@ -1312,6 +1325,7 @@
                                                 </DataGrid.Columns>
                                             </DataGrid>
                                         </Expander>
+                                        </StackPanel>
                                     </StackPanel>
                                 </Border>
                             </StackPanel>
@@ -1606,7 +1620,8 @@
                                     </StackPanel>
                                 </Border>
 
-                                <Border appearance:Motion.EnterWhen="{Binding Workshop.ShowCpuTests, Mode=OneWay}" Visibility="{Binding Workshop.ShowCpuTests, Converter={StaticResource BoolToVisibility}}" Style="{StaticResource SoftCard}" Margin="0,0,0,12" Background="{DynamicResource PastelSand}" BorderBrush="{DynamicResource PastelSandStroke}">
+                                <!-- Test cœur par cœur et programme Curve Optimizer : outils de passionnés, en mode technicien (0.8.8). -->
+                                <Border appearance:Motion.EnterWhen="{Binding Workshop.ShowCoreTests, Mode=OneWay}" Visibility="{Binding Workshop.ShowCoreTests, Converter={StaticResource BoolToVisibility}}" Style="{StaticResource SoftCard}" Margin="0,0,0,12" Background="{DynamicResource PastelSand}" BorderBrush="{DynamicResource PastelSandStroke}">
                                     <StackPanel>
                                         <HeaderedContentControl Style="{StaticResource TestCardHeader}" Header="{x:Static app:Ui.CoreTestTitle}" Content="&#xE945;" Tag="{DynamicResource PastelSandStroke}" Foreground="{DynamicResource PastelSandInk}" />
                                         <TextBlock Text="{x:Static app:Ui.CoreTestIntro}" FontSize="{StaticResource FontSizeSmall}" Style="{StaticResource Muted}" />
@@ -1788,7 +1803,8 @@
                                     </StackPanel>
                                 </Border>
 
-                                <Border appearance:Motion.EnterWhen="{Binding Workshop.ShowGpuTests, Mode=OneWay}" Visibility="{Binding Workshop.ShowGpuTests, Converter={StaticResource BoolToVisibility}}" Style="{StaticResource SoftCard}" Margin="0,0,0,12" Background="{DynamicResource PastelSand}" BorderBrush="{DynamicResource PastelSandStroke}">
+                                <!-- Charge combinée : outil de passionnés, en mode technicien (0.8.8). -->
+                                <Border appearance:Motion.EnterWhen="{Binding Workshop.ShowCombinedTest, Mode=OneWay}" Visibility="{Binding Workshop.ShowCombinedTest, Converter={StaticResource BoolToVisibility}}" Style="{StaticResource SoftCard}" Margin="0,0,0,12" Background="{DynamicResource PastelSand}" BorderBrush="{DynamicResource PastelSandStroke}">
                                     <StackPanel>
                                         <HeaderedContentControl Style="{StaticResource TestCardHeader}" Header="{x:Static app:Ui.CombinedTestTitle}" Content="&#xE945;" Tag="{DynamicResource PastelSandStroke}" Foreground="{DynamicResource PastelSandInk}" />
                                         <TextBlock Text="{x:Static app:Ui.CombinedTestIntro}" FontSize="{StaticResource FontSizeSmall}" Style="{StaticResource Muted}" TextWrapping="Wrap" />
@@ -1913,8 +1929,8 @@
                         </DockPanel>
                     </TabItem>
 
-                    <!-- Mémoire : fiche complète (SPD, timings réels, horloges) -->
-                    <TabItem Header="{x:Static app:Ui.SectionMemory}" Style="{StaticResource SubPillTab}" Visibility="{Binding Workshop.ShowPcSections, Converter={StaticResource BoolToVisibility}}">
+                    <!-- Mémoire : fiche complète (SPD, timings réels, horloges), en mode technicien seulement (0.8.8) -->
+                    <TabItem Header="{x:Static app:Ui.SectionMemory}" Style="{StaticResource SubPillTab}" Visibility="{Binding Workshop.ShowMemorySection, Converter={StaticResource BoolToVisibility}}">
                         <ScrollViewer controls:PageScroll.Enabled="True" VerticalScrollBarVisibility="Auto">
                             <StackPanel>
                                 <WrapPanel Margin="0,0,0,8">
@@ -2081,24 +2097,29 @@
 
                                 <Border Style="{StaticResource Divider}" />
 
-                                <!-- Zone 2 : tous les pilotes installés. -->
+                                <!-- Zone 2 : tous les pilotes installés. Le tableau est sous un repli, déplié d'office en mode technicien (0.8.8) ;
+                                     « Voir les pilotes non signés » reste visible, car un constat des périphériques y renvoie. -->
                                 <Border Style="{StaticResource SoftCard}" Background="{DynamicResource PastelBlue}" BorderBrush="{DynamicResource PastelBlueStroke}">
                                     <StackPanel>
                                         <DockPanel Margin="0,0,0,6">
-                                            <TextBox DockPanel.Dock="Right" Width="240" Text="{Binding Workshop.DriverFilter, UpdateSourceTrigger=PropertyChanged}" VerticalAlignment="Center"
-                                                     AutomationProperties.Name="{x:Static app:Ui.DriverFilterLabel}" ToolTip="{x:Static app:Ui.DriverFilterLabel}" />
-                                            <TextBlock DockPanel.Dock="Right" Text="{x:Static app:Ui.FilterLabel}" VerticalAlignment="Center" Margin="0,0,8,0" />
                                             <Border DockPanel.Dock="Left" Style="{StaticResource TestBadge}" Background="{DynamicResource PastelBlueStroke}">
                                                 <TextBlock Text="2" FontWeight="Bold" FontSize="{StaticResource FontSizeCardTitle}" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{DynamicResource PastelBlueInk}" />
                                             </Border>
                                             <TextBlock Text="{x:Static app:Ui.DriversAllTitle}" Style="{StaticResource CardTitle}" Margin="0" VerticalAlignment="Center" Foreground="{DynamicResource PastelBlueInk}" />
                                         </DockPanel>
                                         <TextBlock Text="{Binding Workshop.DriversSummary}" TextWrapping="Wrap" FontWeight="SemiBold" Margin="0,0,0,4" />
+                                        <Button Style="{StaticResource SoftButton}" Content="{x:Static app:Ui.ShowUnsignedDrivers}" Command="{Binding Workshop.ShowUnsignedDriversCommand}" HorizontalAlignment="Left" Margin="0,4,0,4"
+                                                Visibility="{Binding Workshop.HasUnsignedDrivers, Converter={StaticResource BoolToVisibility}}" />
+                                        <Expander Style="{StaticResource QuietExpander}" Header="{x:Static app:Ui.DriversAllShow}" Margin="0,4,0,0" IsExpanded="{Binding Workshop.DriversListOpen}">
+                                        <StackPanel>
+                                        <StackPanel Orientation="Horizontal" Margin="0,8,0,6">
+                                            <TextBlock Text="{x:Static app:Ui.FilterLabel}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                            <TextBox Width="240" Text="{Binding Workshop.DriverFilter, UpdateSourceTrigger=PropertyChanged}" VerticalAlignment="Center"
+                                                     AutomationProperties.Name="{x:Static app:Ui.DriverFilterLabel}" ToolTip="{x:Static app:Ui.DriverFilterLabel}" />
+                                        </StackPanel>
                                         <Expander Style="{StaticResource QuietExpander}" Header="{x:Static app:Ui.DriversDateWhy}" Margin="0,0,0,8">
                                             <TextBlock Text="{x:Static app:Ui.DriversDateNote}" TextWrapping="Wrap" FontSize="{StaticResource FontSizeSmall}" Style="{StaticResource Muted}" />
                                         </Expander>
-                                        <Button Style="{StaticResource SoftButton}" Content="{x:Static app:Ui.ShowUnsignedDrivers}" Command="{Binding Workshop.ShowUnsignedDriversCommand}" HorizontalAlignment="Left" Margin="0,0,0,8"
-                                                Visibility="{Binding Workshop.HasUnsignedDrivers, Converter={StaticResource BoolToVisibility}}" />
                                         <DataGrid AutomationProperties.Name="{x:Static app:Ui.SectionDrivers}" ItemsSource="{Binding Workshop.DriverRows}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column"
                                                   CanUserAddRows="False" CanUserDeleteRows="False" GridLinesVisibility="None" Height="440" BorderThickness="0" controls:WheelChain.PassAtEdge="True"
                                                   Background="{DynamicResource CardBackgroundFillColorDefaultBrush}" RowBackground="Transparent">
@@ -2113,6 +2134,8 @@
                                                 <DataGridTextColumn Header="{x:Static app:Ui.ColumnSignature}" Binding="{Binding Signature, Mode=OneWay}" Width="1.4*" ElementStyle="{StaticResource GridCell}" />
                                             </DataGrid.Columns>
                                         </DataGrid>
+                                        </StackPanel>
+                                        </Expander>
                                     </StackPanel>
                                 </Border>
 

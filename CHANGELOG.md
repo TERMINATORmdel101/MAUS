@@ -4,7 +4,22 @@ Les versions sont testées avec des simulations (faux registre, faux WMI, faux r
 
 ## 0.8.8 — en préparation
 
-**Essais** : ces changements passent les tests automatiques ; ils n'ont pas encore été essayés sur un vrai PC (test du processeur jusqu'à sa limite sur un Ryzen 9000, test de la mémoire, charge combinée avec une carte pleine, fenêtre de confirmation du moteur avec une autre fenêtre par-dessus).
+**Essais** : ces changements passent les tests automatiques ; ils n'ont pas encore été essayés sur un vrai PC (test du processeur jusqu'à sa limite sur un Ryzen 9000, test de la mémoire, charge combinée avec une carte pleine, fenêtre de confirmation du moteur avec une autre fenêtre par-dessus, fiches mémoire et carte graphique sur des cartes NVIDIA, AMD et Intel, mode technicien activé et désactivé à chaud).
+
+### Nouveautés : fiches mémoire et carte graphique
+
+- **Fiche de la mémoire** (Atelier > Mon PC) : pour chaque barrette, la marque et la référence, le type de barrette (DIMM ou SO-DIMM selon le BIOS ; UDIMM, CUDIMM, RDIMM… quand la puce de la barrette a été lue), le nombre de rangs (« simple face » ou « double face »), la vitesse annoncée et la vitesse appliquée. Ces valeurs sont lues sans droits administrateur quand Windows les donne, et la fiche dit d'où elles viennent (« selon le BIOS »). La carte mère indique combien de barrettes sont installées. Ce qui n'est pas lu est écrit « non lu ».
+- **Fiche de la carte graphique** : la version du BIOS de la carte (lue par NVIDIA ou, pour les autres cartes, dans ce que le pilote inscrit dans Windows) et la limite de puissance appliquée (cartes NVIDIA ; pour les autres cartes, MAUS n'a pas de lecture sûre et écrit « non lue »).
+- **En mode technicien** : le fabricant et la révision des puces de chaque barrette (le code brut de la barrette, sans nom commercial, faute de source publiée par les fabricants), les profils XMP / EXPO, et pour une carte NVIDIA les limites de puissance par défaut, appliquée et maximale. La limite maximale est comparée à la puissance de référence publiée par NVIDIA pour la puce (petit catalogue de 22 cartes, des RTX 2080 Ti aux RTX 5090, chaque ligne avec sa page officielle et sa date de lecture). Au-delà de 50 % de plus que la référence, un seuil choisi par MAUS et annoncé comme tel, une phrase neutre le dit : c'est le cas de certaines cartes d'usine haut de gamme comme d'un BIOS modifié, et MAUS ne peut pas savoir lequel. Une carte absente du catalogue n'est comparée à rien.
+- **Guide sur la limite de puissance** (mode technicien) : ce que la relever apporte et n'apporte pas, les températures d'abord, de petits paliers, les tests, la mémoire vidéo qui peut refaire des transferts sans aucun message d'erreur, la tension abaissée, et l'usure, sans alarmisme. MAUS lit seulement : il ne règle rien, ne touche jamais au BIOS de la carte et ne propose aucun outil pour le faire.
+- **Dossier du PC** : il donne aussi le format et les rangs de chaque barrette, et la version du BIOS de la carte graphique, quand ils sont lus.
+
+### Outils de passionnés rangés dans le mode technicien
+
+- La fiche **Mémoire** de l'Atelier (puces des barrettes, timings, horloges), le **test cœur par cœur** et le **programme Curve Optimizer**, la **charge combinée**, la liste **Tous les capteurs** et les **réglages du compteur au-dessus du jeu** (taille, opacité, coin) n'apparaissent plus qu'en mode technicien (Paramètres > Comportement). Rien n'est retiré : il suffit de cocher le mode une fois, et son texte dans les Paramètres dit ce qu'il montre. Le compteur lui-même reste pour tous.
+- Le test cœur par cœur ne s'ouvre plus déplié d'office sur tous les PC AMD.
+- Page **Pilotes** : elle commence par la carte graphique ; le tableau de tous les pilotes passe sous « Voir tous les pilotes », déplié d'office en mode technicien. « Voir les pilotes non signés » reste visible et ouvre la liste.
+- Le **test de latence des pilotes** reste visible pour tous : la ligne « Le son craque ou les jeux saccadent » de l'accueil y mène.
 
 ### Atelier
 

@@ -8,6 +8,12 @@ public static class VersionNotes
     /// <summary>Nouveautés de chaque version, en quelques lignes ; vide si rien n'est prévu pour cette version.</summary>
     public static IReadOnlyList<string> For(string version) => version switch
     {
+        "0.8.8" =>
+        [
+            T("Mon PC en dit plus : type de barrette, rangs et vitesses de la mémoire, version du BIOS et limite de puissance de la carte graphique, avec d'où vient chaque valeur."),
+            T("En mode technicien : les puces des barrettes, les profils XMP / EXPO, et les limites de puissance d'une carte NVIDIA comparées à la référence publiée par NVIDIA, avec un guide prudent."),
+            T("Les outils de passionnés (fiche Mémoire, test cœur par cœur, Curve Optimizer, charge combinée, tous les capteurs) sont rangés dans le mode technicien, à cocher dans les Paramètres."),
+        ],
         "0.8.7.1" =>
         [
             T("Test de la clé USB plus honnête : une clé contrefaite peut écrire par-dessus les fichiers déjà présents, MAUS le dit et demande une clé vide ou sauvegardée."),

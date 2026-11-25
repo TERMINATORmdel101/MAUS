@@ -232,6 +232,7 @@ public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
                 OnPropertyChanged(nameof(Group));
                 OnPropertyChanged(nameof(ShowPcSections));
                 OnPropertyChanged(nameof(ShowLiveSections));
+                OnPropertyChanged(nameof(ShowMemorySection));
                 RefreshActivity();
             }
         }
@@ -248,7 +249,7 @@ public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
         {
             if (value is >= GroupPc and <= GroupTests && value != Group)
             {
-                Section = _lastInGroup[value];
+                Section = Reachable(_lastInGroup[value], _technicianShown);
             }
         }
     }
@@ -697,10 +698,43 @@ public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
             _liveTimer.Interval = interval;
             OnPropertyChanged(nameof(RefreshInterval));
         }
+
+        if (_technicianShown != IsTechnician)
+        {
+            ApplyTechnicianMode();
+        }
     }
 
-    /// <summary>Ouvre l'atelier sur une sous-partie (depuis les actions rapides de l'accueil).</summary>
-    public void Open(int section) => Section = section;
+    /// <summary>Mode technicien tel qu'il est affiché : un autre changement des Paramètres ne refait pas les cartes.</summary>
+    private bool _technicianShown = IsTechnician;
+
+    /// <summary>
+    /// Mode technicien changé à chaud (0.8.8) : la fiche Mémoire, les tests et les détails des cartes de « Mon PC » suivent, sans
+    /// relire le matériel. Couper le mode pendant que la fiche Mémoire est affichée ramène sur « Mon PC ».
+    /// </summary>
+    internal void ApplyTechnicianMode()
+    {
+        _technicianShown = IsTechnician;
+        if (Reachable(Section, _technicianShown) != Section)
+        {
+            Section = SectionPc;
+        }
+
+        _lastInGroup[GroupPc] = Reachable(_lastInGroup[GroupPc], _technicianShown);
+        DriversListOpen = _technicianShown;
+        foreach (var name in new[] { nameof(ShowMemorySection), nameof(ShowCoreTests), nameof(ShowCombinedTest), nameof(FineTuningOpen) })
+        {
+            OnPropertyChanged(name);
+        }
+
+        if (_shownInventory is { } shown)
+        {
+            ShowInventory(shown.Inventory, shown.Limits, shown.Spd);
+        }
+    }
+
+    /// <summary>Ouvre l'atelier sur une sous-partie (depuis les actions rapides de l'accueil, ou la dernière page gardée).</summary>
+    public void Open(int section) => Section = Reachable(section, _technicianShown);
 
     /// <summary>Actualise l'atelier sans attendre (onglet, sous-partie, fenêtre de surveillance, relevé).</summary>
     private void RefreshActivity() => RefreshActivityAsync().Forget("atelier : actualisation", ShowActivityError);
@@ -824,12 +858,29 @@ public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
 
     private void ShowInventory(HardwareInventory inventory, SafetyLimits limits, IReadOnlyList<SpdModule>? spd)
     {
+        // Gardé pour refaire les cartes sans relire le matériel quand le mode technicien change (0.8.8).
+        _shownInventory = (inventory, limits, spd);
         Components.Clear();
-        foreach (var card in ComponentCardViewModel.From(inventory, limits, reference => OpenSearch(WebSearch.ForComponent(reference)), spd, _details, batteryReport: OpenBatteryReportAsync, batteryHistory: ReadBatteryHistoryAsync))
+        foreach (var card in ComponentCardViewModel.From(inventory, limits, reference => OpenSearch(WebSearch.ForComponent(reference)), spd, _details,
+            batteryReport: OpenBatteryReportAsync, batteryHistory: ReadBatteryHistoryAsync, technician: _technicianShown))
         {
             Components.Add(card);
         }
     }
+
+    private (HardwareInventory Inventory, SafetyLimits Limits, IReadOnlyList<SpdModule>? Spd)? _shownInventory;
+
+    /// <summary>Mode technicien choisi dans les Paramètres (lu à chaque fois : il change à chaud).</summary>
+    private static bool IsTechnician => Appearance.AppearanceManager.Current.TechnicianMode;
+
+    /// <summary>
+    /// Sous-partie atteignable : la fiche Mémoire n'existe qu'en mode technicien (0.8.8, outils de passionnés rangés) ; sinon
+    /// « Mon PC » la remplace (dernière page gardée, lien, mode technicien coupé pendant qu'elle est affichée).
+    /// </summary>
+    internal static int Reachable(int section, bool technician) => section == SectionMemory && !technician ? SectionPc : section;
+
+    /// <summary>La pastille « Mémoire » de « Mon PC » : mode technicien seulement (0.8.8).</summary>
+    public bool ShowMemorySection => ShowPcSections && _technicianShown;
 
 
     private async Task SampleLiveAsync()

@@ -24,6 +24,8 @@ public sealed record CpuIdentity(
 public sealed record BoardIdentity(string? Manufacturer, string? Product, string? BiosVendor, string? BiosVersion, DateTime? BiosDate);
 
 /// <summary>Une barrette de RAM, telle que la décrit le SMBIOS (tensions en millivolts).</summary>
+/// <param name="FormFactor">Format déclaré par le BIOS : « DIMM » ou « SO-DIMM » ; <c>null</c> s'il n'est pas lu (0.8.8).</param>
+/// <param name="Ranks">Nombre de rangs déclaré par le BIOS ; <c>null</c> s'il n'est pas lu (0.8.8).</param>
 public sealed record MemoryModuleInfo(
     string Slot,
     long CapacityBytes,
@@ -34,9 +36,12 @@ public sealed record MemoryModuleInfo(
     int? Generation,
     int? ConfiguredMillivolts,
     int? MinMillivolts,
-    int? MaxMillivolts);
+    int? MaxMillivolts,
+    string? FormFactor = null,
+    int? Ranks = null);
 
-public sealed record GpuIdentity(GpuInfo Info, long? MemoryBytes, NvidiaGpuState? Nvidia);
+/// <param name="BiosString">Description du BIOS de la carte inscrite par son pilote (<c>HardwareInformation.BiosString</c>) ; <c>null</c> si absente (0.8.8).</param>
+public sealed record GpuIdentity(GpuInfo Info, long? MemoryBytes, NvidiaGpuState? Nvidia, string? BiosString = null);
 
 /// <param name="ComesAndGoes">Se branche et se débranche (USB, carte SD, disque virtuel) : ce n'est pas une pièce du PC.</param>
 public sealed record DiskIdentity(string Model, string? Bus, string? Media, long? SizeBytes, string? Firmware, int? TemperatureC, int? WearPercent, long? PowerOnHours, bool ComesAndGoes = false);
@@ -64,7 +69,7 @@ public static class HardwareInventoryReader
     internal const string BoardQuery = "SELECT Manufacturer, Product FROM Win32_BaseBoard";
     internal const string BiosQuery = "SELECT Manufacturer, SMBIOSBIOSVersion, ReleaseDate FROM Win32_BIOS";
     internal const string MemoryQuery =
-        "SELECT BankLabel, DeviceLocator, Capacity, Speed, ConfiguredClockSpeed, Manufacturer, PartNumber, SMBIOSMemoryType, ConfiguredVoltage, MinVoltage, MaxVoltage FROM Win32_PhysicalMemory";
+        "SELECT BankLabel, DeviceLocator, Capacity, Speed, ConfiguredClockSpeed, Manufacturer, PartNumber, SMBIOSMemoryType, ConfiguredVoltage, MinVoltage, MaxVoltage, FormFactor, Attributes FROM Win32_PhysicalMemory";
     internal const string DiskQuery = "SELECT DeviceId, FriendlyName, MediaType, BusType, Size, FirmwareVersion FROM MSFT_PhysicalDisk";
     internal const string ReliabilityQuery = "SELECT DeviceId, Temperature, Wear, PowerOnHours FROM MSFT_StorageReliabilityCounter";
     internal const string BatteryStaticQuery = "SELECT InstanceName, DeviceName, ManufactureName, DesignedCapacity FROM BatteryStaticData";
@@ -151,8 +156,27 @@ public static class HardwareInventoryReader
                 generation,
                 Millivolts(row.GetInt64("ConfiguredVoltage")),
                 Millivolts(row.GetInt64("MinVoltage")),
-                Millivolts(row.GetInt64("MaxVoltage")));
+                Millivolts(row.GetInt64("MaxVoltage")),
+                ModuleFormFactor(row.GetInt64("FormFactor")),
+                Ranks(row.GetInt64("Attributes")));
         }).ToList();
+
+    /// <summary>
+    /// Format de la barrette d'après Win32_PhysicalMemory.FormFactor (Microsoft Learn : 8 = DIMM, 12 = SODIMM). Windows ne
+    /// distingue pas UDIMM, RDIMM ou CUDIMM : seule la puce SPD le dit. Toute autre valeur reste non lue.
+    /// </summary>
+    internal static string? ModuleFormFactor(long? value) => value switch
+    {
+        8 => "DIMM",
+        12 => "SO-DIMM",
+        _ => null,
+    };
+
+    /// <summary>
+    /// Rangs d'après Win32_PhysicalMemory.Attributes (Microsoft Learn : « SMBIOS Type 17 Attributes. Represents the RANK ») :
+    /// bits 3 à 0 du champ Attributes de la structure 17 du SMBIOS (DMTF DSP0134), 0 = inconnu.
+    /// </summary>
+    internal static int? Ranks(long? attributes) => attributes is { } value && (value & 0x0F) is > 0 and var ranks ? (int)ranks : null;
 
     internal static IReadOnlyList<GpuIdentity> ReadGpus(AuditContext context, INvmlSource nvml)
     {
@@ -170,8 +194,63 @@ public static class HardwareInventoryReader
                 }
             }
 
-            return new GpuIdentity(gpu, state?.MemoryTotalBytes ?? ReadVideoMemory(context.Registry, gpu.PnpDeviceId), state);
+            return new GpuIdentity(gpu, state?.MemoryTotalBytes ?? ReadVideoMemory(context.Registry, gpu.PnpDeviceId), state, ReadVideoBios(context.Registry, gpu.PnpDeviceId));
         }).ToList();
+    }
+
+    /// <summary>
+    /// Description du BIOS de la carte que son pilote inscrit dans sa clé (<c>HardwareInformation.BiosString</c> : « Null-terminated
+    /// string that contains information about the BIOS », Microsoft Learn, « Registering Hardware Information »). Lisible sans
+    /// droits ; une chaîne vide ou illisible reste non lue.
+    /// </summary>
+    internal static string? ReadVideoBios(IRegistryReader registry, string pnpDeviceId)
+    {
+        try
+        {
+            return DisplayKeyOf(registry, pnpDeviceId) is { } path
+                ? BiosText(registry.GetValue(RegistryHive.LocalMachine, path, "HardwareInformation.BiosString"))
+                : null;
+        }
+        catch (MausAccessDeniedException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>Texte du BIOS : chaîne, liste de chaînes ou octets UTF-16 (forme habituelle de ces valeurs), sans caractère de contrôle.</summary>
+    internal static string? BiosText(object? value)
+    {
+        var text = value switch
+        {
+            string s => s,
+            string[] lines => lines.FirstOrDefault(l => !string.IsNullOrWhiteSpace(l)),
+            byte[] { Length: >= 2 } raw => System.Text.Encoding.Unicode.GetString(raw, 0, raw.Length & ~1),
+            _ => null,
+        };
+        if (text is null)
+        {
+            return null;
+        }
+
+        var end = text.IndexOf('\0', StringComparison.Ordinal);
+        text = (end >= 0 ? text[..end] : text).Trim();
+        return text.Length is > 0 and <= 128 && !text.Any(char.IsControl) ? text : null;
+    }
+
+    /// <summary>Clé de la classe d'affichage dont <c>MatchingDeviceId</c> correspond à la carte, ou <c>null</c>.</summary>
+    private static string? DisplayKeyOf(IRegistryReader registry, string pnpDeviceId)
+    {
+        foreach (var sub in registry.GetSubKeyNames(RegistryHive.LocalMachine, DisplayClassKey).Where(k => k.Length == 4 && k.All(char.IsAsciiDigit)))
+        {
+            var path = $@"{DisplayClassKey}\{sub}";
+            var matching = registry.GetString(RegistryHive.LocalMachine, path, "MatchingDeviceId");
+            if (matching is not null && pnpDeviceId.StartsWith(matching, StringComparison.OrdinalIgnoreCase))
+            {
+                return path;
+            }
+        }
+
+        return null;
     }
 
     private static NvmeHealthLog? ReadNvme(INvmeHealthReader nvme, string? deviceId)
@@ -196,34 +275,27 @@ public static class HardwareInventoryReader
     {
         try
         {
-            foreach (var sub in registry.GetSubKeyNames(RegistryHive.LocalMachine, DisplayClassKey).Where(k => k.Length == 4 && k.All(char.IsAsciiDigit)))
+            if (DisplayKeyOf(registry, pnpDeviceId) is not { } path)
             {
-                var path = $@"{DisplayClassKey}\{sub}";
-                var matching = registry.GetString(RegistryHive.LocalMachine, path, "MatchingDeviceId");
-                if (matching is null || !pnpDeviceId.StartsWith(matching, StringComparison.OrdinalIgnoreCase))
-                {
-                    continue;
-                }
-
-                return registry.GetValue(RegistryHive.LocalMachine, path, "HardwareInformation.qwMemorySize") switch
-                {
-                    long bytes when bytes > 0 => bytes,
-                    int bytes when bytes > 0 => bytes,
-                    _ => registry.GetValue(RegistryHive.LocalMachine, path, "HardwareInformation.MemorySize") switch
-                    {
-                        int bytes when bytes != 0 => (uint)bytes,
-                        byte[] { Length: >= 4 } raw => BitConverter.ToUInt32(raw, 0),
-                        _ => null,
-                    },
-                };
+                return null;
             }
+
+            return registry.GetValue(RegistryHive.LocalMachine, path, "HardwareInformation.qwMemorySize") switch
+            {
+                long bytes when bytes > 0 => bytes,
+                int bytes when bytes > 0 => bytes,
+                _ => registry.GetValue(RegistryHive.LocalMachine, path, "HardwareInformation.MemorySize") switch
+                {
+                    int bytes when bytes != 0 => (uint)bytes,
+                    byte[] { Length: >= 4 } raw => BitConverter.ToUInt32(raw, 0),
+                    _ => null,
+                },
+            };
         }
         catch (MausAccessDeniedException)
         {
             return null;
         }
-
-        return null;
     }
 
     internal static IReadOnlyList<DiskIdentity> ReadDisks(ICimReader cim, INvmeHealthReader? nvme = null)

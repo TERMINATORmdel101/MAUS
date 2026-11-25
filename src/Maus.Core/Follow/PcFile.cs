@@ -137,10 +137,27 @@ public static class PcFile
             : inventory.Memory.Select(module => new HtmlPageLine(T("Mémoire vive · {0}", module.Slot), Module(module))));
         lines.AddRange(inventory.Gpus.Count == 0
             ? [new(T("Carte graphique"), T("non lu"))]
-            : inventory.Gpus.Select(gpu => new HtmlPageLine(T("Carte graphique"), gpu.MemoryBytes is { } vram ? $"{gpu.Info.Name} · {HealthParsers.FormatGigabytes(vram)}" : gpu.Info.Name)));
+            : inventory.Gpus.Select(gpu => new HtmlPageLine(T("Carte graphique"), Graphics(gpu))));
         lines.AddRange((input.Details?.Displays ?? []).Select(display => new HtmlPageLine(T("Écran"),
             display.NativeWidth is { } width && display.NativeHeight is { } height ? $"{display.Name} · {width} × {height}" : display.Name)));
         return new(T("Matériel"), lines);
+    }
+
+    /// <summary>Nom, mémoire vidéo et version du BIOS de la carte (0.8.8), chacun seulement s'il est lu.</summary>
+    private static string Graphics(GpuIdentity gpu)
+    {
+        List<string> parts = [gpu.Info.Name];
+        if (gpu.MemoryBytes is { } vram)
+        {
+            parts.Add(HealthParsers.FormatGigabytes(vram));
+        }
+
+        if ((gpu.Nvidia?.VbiosVersion is { Length: > 0 } vbios ? vbios : gpu.BiosString) is { } bios)
+        {
+            parts.Add(T("BIOS de la carte {0}", bios));
+        }
+
+        return string.Join(" · ", parts);
     }
 
     private static string Module(MemoryModuleInfo module)
@@ -149,6 +166,17 @@ public static class PcFile
         if (module.Generation is { } generation)
         {
             parts.Add(string.Create(CultureInfo.InvariantCulture, $"DDR{generation}"));
+        }
+
+        // Format et rangs déclarés par le BIOS (0.8.8), seulement s'ils sont lus.
+        if (module.FormFactor is { } form)
+        {
+            parts.Add(form);
+        }
+
+        if (module.Ranks is { } ranks)
+        {
+            parts.Add(T("{0} rang(s)", ranks));
         }
 
         if (module.Manufacturer is { } maker)

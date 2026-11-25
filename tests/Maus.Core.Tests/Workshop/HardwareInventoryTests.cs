@@ -85,6 +85,66 @@ public class HardwareInventoryTests
     }
 
     [Fact]
+    public void Memory_modules_give_the_format_and_ranks_declared_by_the_bios()
+    {
+        var cim = new FakeCim().Answer(HardwareInventoryReader.MemoryQuery,
+            new Dictionary<string, object?> { ["DeviceLocator"] = "DIMM_A2", ["Capacity"] = 17179869184L, ["FormFactor"] = (ushort)8, ["Attributes"] = 2u },
+            new Dictionary<string, object?> { ["DeviceLocator"] = "ChannelA", ["Capacity"] = 8589934592L, ["FormFactor"] = (ushort)12, ["Attributes"] = 0x11u },
+            new Dictionary<string, object?> { ["DeviceLocator"] = "Soudée", ["Capacity"] = 8589934592L, ["FormFactor"] = (ushort)0, ["Attributes"] = 0u },
+            new Dictionary<string, object?> { ["DeviceLocator"] = "Ancienne", ["Capacity"] = 4294967296L });
+
+        var memory = HardwareInventoryReader.ReadMemory(cim);
+
+        Assert.Equal(("DIMM", 2), (memory[0].FormFactor, memory[0].Ranks));
+        Assert.Equal(("SO-DIMM", 1), (memory[1].FormFactor, memory[1].Ranks));
+
+        // Valeur inconnue ou absente : non lue, jamais devinée.
+        Assert.Null(memory[2].FormFactor);
+        Assert.Null(memory[2].Ranks);
+        Assert.Null(memory[3].FormFactor);
+        Assert.Null(memory[3].Ranks);
+        Assert.Contains("FormFactor", HardwareInventoryReader.MemoryQuery, StringComparison.Ordinal);
+        Assert.Contains("Attributes", HardwareInventoryReader.MemoryQuery, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void The_graphics_bios_is_read_from_the_matching_display_driver_key()
+    {
+        const string amd = @"PCI\VEN_1002&DEV_73BF&SUBSYS_00000000&REV_C1\6&1&0&00000019";
+        const string intel = @"PCI\VEN_8086&DEV_A780&SUBSYS_00000000";
+        var registry = new FakeRegistry()
+            .Set(RegistryHive.LocalMachine, HardwareInventoryReader.DisplayClassKey + @"\0000", "MatchingDeviceId", @"pci\ven_10de&dev_2786")
+            .Set(RegistryHive.LocalMachine, HardwareInventoryReader.DisplayClassKey + @"\0000", "HardwareInformation.BiosString", "Version 95.4.1A.0.12")
+            .Set(RegistryHive.LocalMachine, HardwareInventoryReader.DisplayClassKey + @"\0001", "MatchingDeviceId", @"pci\ven_1002&dev_73bf")
+            .Set(RegistryHive.LocalMachine, HardwareInventoryReader.DisplayClassKey + @"\0001", "HardwareInformation.BiosString", Encoding.Unicode.GetBytes("113-D4120100-100\0\0"))
+            .Set(RegistryHive.LocalMachine, HardwareInventoryReader.DisplayClassKey + @"\0002", "MatchingDeviceId", @"pci\ven_8086&dev_a780");
+
+        Assert.Equal("113-D4120100-100", HardwareInventoryReader.ReadVideoBios(registry, amd));
+        Assert.Equal("Version 95.4.1A.0.12", HardwareInventoryReader.ReadVideoBios(registry, @"PCI\VEN_10DE&DEV_2786&SUBSYS_1"));
+        Assert.Null(HardwareInventoryReader.ReadVideoBios(registry, intel));
+        Assert.Null(HardwareInventoryReader.ReadVideoBios(registry, @"PCI\VEN_1234&DEV_0001"));
+    }
+
+    [Theory]
+    [InlineData("   ")]
+    [InlineData("ligne\u0007cloche")]
+    public void A_blank_or_odd_bios_text_stays_unread(string text)
+    {
+        Assert.Null(HardwareInventoryReader.BiosText(text));
+        Assert.Null(HardwareInventoryReader.BiosText(new string('x', 129)));
+        Assert.Null(HardwareInventoryReader.BiosText(42));
+        Assert.Equal("ATOMBIOS 1.2", HardwareInventoryReader.BiosText(new[] { string.Empty, "ATOMBIOS 1.2" }));
+    }
+
+    [Fact]
+    public void A_denied_display_key_leaves_the_bios_unread()
+    {
+        var registry = new FakeRegistry().Deny(RegistryHive.LocalMachine, HardwareInventoryReader.DisplayClassKey);
+
+        Assert.Null(HardwareInventoryReader.ReadVideoBios(registry, @"PCI\VEN_1002&DEV_73BF"));
+    }
+
+    [Fact]
     public void Video_memory_is_found_through_the_matching_display_driver_key()
     {
         const string pnp = @"PCI\VEN_1002&DEV_73BF&SUBSYS_00000000&REV_C1\6&1&0&00000019";

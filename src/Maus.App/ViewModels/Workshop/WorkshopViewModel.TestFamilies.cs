@@ -1,7 +1,6 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Windows.Input;
-using Maus.App.Appearance;
 using static Maus.Core.Localization.Texts;
 
 namespace Maus.App.ViewModels.Workshop;
@@ -99,10 +98,20 @@ public sealed partial class WorkshopViewModel
             ? T("1 minute sur tous les cœurs, pour un premier avis.")
             : T("5 minutes sur tous les cœurs : le bon choix dans la plupart des cas.");
 
-    /// <summary>Le test cœur par cœur s'affiche déplié sur un processeur AMD (Curve Optimizer) et en mode technicien.</summary>
-    public bool FineTuningOpen { get; } =
-        AppearanceManager.Current.TechnicianMode
-        || (Environment.GetEnvironmentVariable("PROCESSOR_IDENTIFIER")?.Contains("AuthenticAMD", StringComparison.Ordinal) ?? false);
+    /// <summary>
+    /// Le test cœur par cœur s'affiche déplié en mode technicien seulement (0.8.8) : il n'est plus déplié d'office sur tous les PC
+    /// AMD, et sa carte entière est rangée dans le mode technicien.
+    /// </summary>
+    public bool FineTuningOpen => _technicianShown;
+
+    /// <summary>
+    /// Outils de passionnés de la tuile Processeur (test cœur par cœur et programme Curve Optimizer) : mode technicien seulement
+    /// (0.8.8, piste 1 de simplification). Le test de latence des pilotes reste visible : « Le son craque » de l'accueil y mène.
+    /// </summary>
+    public bool ShowCoreTests => ShowCpuTests && _technicianShown;
+
+    /// <summary>Charge combinée de la tuile Carte graphique : mode technicien seulement (0.8.8).</summary>
+    public bool ShowCombinedTest => ShowGpuTests && _technicianShown;
 
     public ICommand StartCpuLevelCommand => _startCpuLevel ??= new AsyncCommand(RunCpuLevelAsync);
 
@@ -158,6 +167,8 @@ public sealed partial class WorkshopViewModel
         OnPropertyChanged(nameof(ShowNetTests));
         OnPropertyChanged(nameof(ShowDeviceTests));
         OnPropertyChanged(nameof(ShowBatteryTest));
+        OnPropertyChanged(nameof(ShowCoreTests));
+        OnPropertyChanged(nameof(ShowCombinedTest));
     }
 
     private void ChooseCpuLevel(bool chosen, int level)

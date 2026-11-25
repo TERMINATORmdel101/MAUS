@@ -80,7 +80,9 @@
                         <!-- Compteur au-dessus du jeu : affiché pendant la mesure, taille, opacité et coin au choix. -->
                         <Border Style="{StaticResource Divider}" Margin="0,10,0,8" Background="{DynamicResource PastelLilacStroke}" />
                         <CheckBox Content="{x:Static app:Ui.OverlayShow}" IsChecked="{Binding OverlayEnabled}" ToolTip="{x:Static app:Ui.OverlayTip}" />
-                        <Expander Style="{StaticResource QuietExpander}" Header="{x:Static app:Ui.OverlaySettings}" Margin="0,6,0,0">
+                        <!-- Réglages du compteur (taille, opacité, coin) : mode technicien (0.8.8) ; le compteur lui-même reste pour tous. -->
+                        <Expander Style="{StaticResource QuietExpander}" Header="{x:Static app:Ui.OverlaySettings}" Margin="0,6,0,0"
+                                  Visibility="{Binding Source={x:Static vm:DisplayMode.Current}, Path=IsTechnician, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
                         <Grid Margin="0,4,0,0" appearance:WhyDisabled.Explain="True" IsEnabled="{Binding OverlayEnabled, Mode=OneWay}">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto" />
