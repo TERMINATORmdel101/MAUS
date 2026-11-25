@@ -4,7 +4,7 @@ Les versions sont testées avec des simulations (faux registre, faux WMI, faux r
 
 ## 0.8.8 — en préparation
 
-**Essais** : ces changements passent les tests automatiques ; ils n'ont pas encore été essayés sur un vrai PC (test du processeur jusqu'à sa limite sur un Ryzen 9000, test de la mémoire, charge combinée avec une carte pleine, fenêtre de confirmation du moteur avec une autre fenêtre par-dessus, fiches mémoire et carte graphique sur des cartes NVIDIA, AMD et Intel, mode technicien activé et désactivé à chaud, carte « MAUS a 3 mois » et ses confettis à l'écran).
+**Essais** : ces changements passent les tests automatiques ; ils n'ont pas encore été essayés sur un vrai PC (test du processeur jusqu'à sa limite sur un Ryzen 9000, test de la mémoire, charge combinée avec une carte pleine, fenêtre de confirmation du moteur avec une autre fenêtre par-dessus, fiches mémoire et carte graphique sur des cartes NVIDIA, AMD et Intel, mode technicien activé et désactivé à chaud, carte « MAUS a 3 mois » et ses confettis à l'écran, image à partager enregistrée, copiée et collée dans un autre programme).
 
 ### Nouveautés : fiches mémoire et carte graphique
 
@@ -31,6 +31,14 @@ Les versions sont testées avec des simulations (faux registre, faux WMI, faux r
 
 - Le premier code de MAUS date du 24 septembre 2026. Du **24 décembre 2026 au 31 janvier 2027**, une carte de l'accueil dit simplement merci et fait le **bilan de ce PC** : depuis quand MAUS y garde des audits et combien, les constats réglés entre deux audits faits par la même version de MAUS (un verdict qui a changé avec une nouvelle version n'est pas compté, comme dans « Qu'est-ce qui a changé ? »), et les corrections de MAUS toujours en place au dernier audit, quand le journal des corrections a été lu. Pas de score, rien sur ce qui reste à faire. Tout est calculé sur le PC avec ce que MAUS y garde déjà : rien n'est lu dans Windows ni envoyé. Sans historique, la carte ne dit que merci. « Fermer » la retire pour de bon.
 - La première fois qu'elle apparaît, quelques confettis tombent doucement sur la carte pendant moins de 2 secondes, sans clignotement ni son, et rien du tout si les animations sont coupées (Paramètres de MAUS ou de Windows).
+
+### Image à partager
+
+- **« Créer une image à partager »**, sur la fiche du PC (Atelier > Mon PC) et sous le dernier résultat du benchmark : une image de 1200 × 630 pixels (la taille des aperçus de liens) avec le processeur, la carte graphique, la mémoire (capacité, type et vitesse appliquée), la version de Windows, le dernier score complet du benchmark avec sa date, sa résolution et son interface, et « MAUS — gratuit et libre » avec l'adresse de la page du Microsoft Store, en texte. Claire ou sombre comme MAUS, dans sa langue.
+- **Aperçu d'abord** : l'image s'affiche telle qu'elle sera ; « Enregistrer en PNG… » la range où vous voulez, « Copier l'image » la met dans le presse-papiers pour la coller dans Discord, un forum ou un message. MAUS n'envoie rien et ne garde rien.
+- **Rien de privé** : ni nom d'utilisateur, ni nom du PC, ni numéro de série, ni adresse MAC, ni domaine ; les noms des pièces passent aussi par le filtre de confidentialité de « Demander de l'aide ». Pas de classement ni de comparaison avec d'autres PC.
+- **Score de santé** : seulement si vous cochez la case (décochée par défaut), et toujours écrit avec ce qu'il veut dire : l'état de Windows et de ses réglages selon l'audit, pas une mesure de vitesse.
+- Une passe arrêtée avant la fin ou faite avec une version précédente du benchmark ne va pas sur l'image : l'aperçu le dit et montre la dernière passe complète. Sans la fiche « Mon PC » déjà lue, la mémoire n'y est pas et l'aperçu dit comment l'ajouter ; MAUS ne lit rien de plus pour l'image.
 
 ### Moteur administrateur
 

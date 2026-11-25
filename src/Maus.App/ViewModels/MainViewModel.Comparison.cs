@@ -233,6 +233,13 @@ public sealed partial class MainViewModel
 
     public bool HasLastAuditMore => LastAuditMore.Length > 0;
 
+    /// <summary>
+    /// Score de santé proposé (case à cocher) pour l'image à partager : celui du dernier audit gardé qui en a un, avec sa date ; un
+    /// audit sans droits n'en garde pas, son chiffre paraîtrait meilleur que la réalité.
+    /// </summary>
+    internal static ShareCardHealth? HealthForShareCardOf(IReadOnlyList<AuditSnapshot> snapshots) =>
+        snapshots.LastOrDefault(s => s.HasScore) is { } scored ? new ShareCardHealth(scored.Score, scored.At, scored.IsPartial) : null;
+
     /// <summary>Remplit la carte depuis le résumé gardé : aucune lecture de Windows, aucun moteur, aucune autorisation.</summary>
     private void ShowLastAuditCard()
     {

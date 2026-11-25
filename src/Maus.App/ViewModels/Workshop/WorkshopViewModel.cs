@@ -202,7 +202,13 @@ public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
     public bool IsReadingInventory
     {
         get => _isReadingInventory;
-        private set => SetProperty(ref _isReadingInventory, value);
+        private set
+        {
+            if (SetProperty(ref _isReadingInventory, value))
+            {
+                OnPropertyChanged(nameof(IsNotReadingInventory));
+            }
+        }
     }
 
     private bool _isReadingInventory;

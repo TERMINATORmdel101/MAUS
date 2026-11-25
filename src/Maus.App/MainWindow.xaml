@@ -1185,6 +1185,10 @@
                                 <DockPanel Margin="0,0,0,8">
                                     <Button DockPanel.Dock="Right" Content="{x:Static app:Ui.CopySheet}" ToolTip="{x:Static app:Ui.CopySheetTip}"
                                             Command="{Binding Workshop.CopyInventoryCommand}" Padding="12,4" Margin="12,0,0,0" VerticalAlignment="Top" />
+                                    <!-- Image à partager (0.8.8) : aperçu avant d'enregistrer, rien n'est envoyé. -->
+                                    <Button DockPanel.Dock="Right" Content="{x:Static app:Ui.ShareImage}" ToolTip="{x:Static app:Ui.ShareImageTip}"
+                                            Command="{Binding Workshop.CreateShareCardCommand}" Padding="12,4" Margin="12,0,0,0" VerticalAlignment="Top"
+                                            appearance:WhyDisabled.Explain="True" IsEnabled="{Binding Workshop.IsNotReadingInventory, Mode=OneWay}" />
                                     <TextBlock Text="{Binding Workshop.InventoryStatus}" Style="{StaticResource Muted}" TextWrapping="Wrap" VerticalAlignment="Center" />
                                 </DockPanel>
                                 <ProgressBar AutomationProperties.Name="{x:Static app:Ui.ProgressLabel}" IsIndeterminate="True" Height="4" Margin="0,0,0,10" Visibility="{Binding Workshop.IsReadingInventory, Converter={StaticResource BoolToVisibility}}" />
@@ -2365,6 +2369,8 @@
                         <Border Style="{StaticResource Divider}" Margin="0,22,0,16" />
                         <DockPanel Margin="0,0,0,10">
                             <Button DockPanel.Dock="Right" Style="{StaticResource SoftButton}" Content="{x:Static app:Ui.BenchmarkCopy}" Command="{Binding Workshop.CopyBenchmarkCommand}" VerticalAlignment="Center" Padding="14,6" />
+                            <Button DockPanel.Dock="Right" Style="{StaticResource SoftButton}" Content="{x:Static app:Ui.ShareImage}" ToolTip="{x:Static app:Ui.ShareImageTip}"
+                                    Command="{Binding Workshop.CreateShareCardCommand}" VerticalAlignment="Center" Padding="14,6" Margin="0,0,8,0" />
                             <StackPanel>
                                 <TextBlock Text="{x:Static app:Ui.BenchmarkLast}" Style="{StaticResource ZoneTitle}" FontSize="{StaticResource FontSizeCardTitle}" />
                                 <TextBlock Text="{Binding Workshop.BenchmarkWhen, Mode=OneWay}" Style="{StaticResource Muted}" FontSize="{StaticResource FontSizeSmall}" Margin="0,-4,0,0" />

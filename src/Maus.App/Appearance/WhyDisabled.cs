@@ -50,6 +50,7 @@ public static class WhyDisabled
             "IsNotLatencyRunning" => T("La mesure de latence est en cours : attendez la fin."),
             "IsNotRecording" => T("Un enregistrement est en cours : arrêtez-le d'abord."),
             "IsNotReadingMemory" => T("La lecture de la mémoire est en cours : attendez la fin."),
+            "IsNotReadingInventory" => T("La lecture du matériel est en cours : attendez la fin."),
             "IsNotNetTesting" => T("Le test de connexion est en cours : attendez la fin ou arrêtez-le."),
             "HasMemoryReport" => T("Rien à copier pour l'instant : lisez d'abord la mémoire."),
             "CanGoUp" => T("Vous êtes déjà dans le dossier de départ."),

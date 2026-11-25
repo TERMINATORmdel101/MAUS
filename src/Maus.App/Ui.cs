@@ -599,6 +599,10 @@ public static class Ui
 
     public static string CopySheetTip => T("Copie toute la fiche en texte, pour un forum ou un signalement. Le nom d'utilisateur, le nom du PC et les e-mails sont masqués ; MAUS n'envoie rien.");
 
+    public static string ShareImage => T("Créer une image à partager");
+
+    public static string ShareImageTip => T("Une image de votre PC et de son dernier score du benchmark, avec le nom de MAUS, à poster où vous voulez. Vous la voyez avant de l'enregistrer ; ni nom d'utilisateur, ni nom du PC, ni numéro de série. MAUS n'envoie rien.");
+
     public static string FilterLabel => T("Filtrer :");
 
     public static string SearchWith => T("Recherche avec :");
