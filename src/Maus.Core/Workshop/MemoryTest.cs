@@ -1,12 +1,22 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
+using System.Runtime.Intrinsics.X86;
 
 namespace Maus.Core.Workshop;
 
 public sealed record MemoryTestOptions(long Bytes)
 {
+    /// <summary>Fils de calcul ; par défaut, un par processeur logique (jamais plus que de blocs).</summary>
+    public int? Threads { get; init; }
+
     /// <summary>Pour les tests : altère un bloc après écriture (bloc, numéro de motif) pour simuler une barrette défaillante.</summary>
     internal SpanAction? Fault { get; init; }
+
+    /// <summary>Pour les tests : taille d'un bloc (64 Mo d'habitude).</summary>
+    internal long BlockBytes { get; init; } = MemoryTest.ChunkBytes;
+
+    /// <summary>Pour les tests : appelé après chaque bloc traité (motif, bloc, relecture), depuis le fil qui l'a traité.</summary>
+    internal Action<int, int, bool>? Visited { get; init; }
 
     internal delegate void SpanAction(Span<ulong> block, int pattern);
 }
@@ -34,9 +44,19 @@ public sealed record MemoryTestResult(
 /// (adresse, bits baladeurs, pseudo-aléatoire, inverse) sur la quantité choisie. Il ne couvre pas la mémoire déjà utilisée
 /// par Windows : une erreur est un signal fort, l'absence d'erreur n'est pas une preuve absolue.
 /// </summary>
+/// <remarks>
+/// Depuis la 0.8.8, chaque motif est d'abord écrit sur tous les blocs, puis relu sur tous les blocs, dans le même ordre (comme
+/// le test de la mémoire vidéo), sur plusieurs fils à la fois. Chaque bloc n'est donc relu qu'après l'écriture ou la relecture
+/// de tous les autres, soit à peu près toute la quantité testée : au moins 256 Mo, d'habitude plusieurs gigaoctets, quand les
+/// plus gros caches L3 des processeurs de bureau font 128 Mo (Ryzen 9 9950X3D). C'est la barrette qui répond, pas le cache, et
+/// une écriture qui abîme un autre bloc se voit. Avant, chaque bloc de 64 Mo était relu aussitôt écrit, sur un seul fil, et pouvait
+/// encore se trouver en bonne partie dans le cache d'un processeur à 3D V-Cache. En plus, sur x64, l'écriture se fait par des
+/// instructions « non temporelles » (MOVNTI) : la donnée va en mémoire sans passer par le cache, et une ligne déjà dans le cache
+/// en est retirée (Intel, Software Developer's Manual, vol. 1, « Caching of Temporal vs. Non-Temporal Data »).
+/// </remarks>
 public static unsafe class MemoryTest
 {
-    private const long ChunkBytes = 64L * 1024 * 1024;
+    internal const long ChunkBytes = 64L * 1024 * 1024;
 
     /// <summary>Test plus rapide : la moitié de la mémoire libre, au moins 256 Mo (sans plafond : 16, 24, 32, 64 Go…).</summary>
     public static long SuggestedBytes(long availableBytes) => Math.Max(availableBytes / 2, 256L << 20);
@@ -67,9 +87,10 @@ public static unsafe class MemoryTest
         string? abortReason = null;
         try
         {
-            for (var remaining = options.Bytes & ~7L; remaining > 0; remaining -= ChunkBytes)
+            var blockBytes = Math.Max(8, options.BlockBytes & ~7L);
+            for (var remaining = options.Bytes & ~7L; remaining > 0; remaining -= blockBytes)
             {
-                var size = Math.Min(ChunkBytes, remaining);
+                var size = Math.Min(blockBytes, remaining);
                 try
                 {
                     chunks.Add(((nint)NativeMemory.AlignedAlloc((nuint)size, 64), size));
@@ -81,6 +102,14 @@ public static unsafe class MemoryTest
                 }
             }
 
+            // Rang du premier mot de chaque bloc dans la suite des motifs.
+            var firsts = new long[chunks.Count];
+            for (var k = 1; k < chunks.Count; k++)
+            {
+                firsts[k] = firsts[k - 1] + (chunks[k - 1].Bytes / 8);
+            }
+
+            var workers = Math.Clamp(options.Threads ?? Environment.ProcessorCount, 1, Math.Max(1, chunks.Count));
             var patterns = new (string Name, Func<long, ulong, ulong> Value)[]
             {
                 (Localization.Texts.T("motif d'adresse"), (index, seed) => (ulong)index ^ seed),
@@ -89,50 +118,80 @@ public static unsafe class MemoryTest
                 (Localization.Texts.T("motif inversé"), (index, seed) => ~((ulong)index ^ seed)),
             };
             var steps = patterns.Length;
-            var step = 0;
             const ulong seed = 0xA5A5_5A5A_0F0F_F0F0UL;
             for (var p = 0; p < patterns.Length; p++)
             {
                 cancellationToken.ThrowIfCancellationRequested();
+                var pattern = p;
                 var (name, value) = patterns[p];
-                long baseIndex = 0;
-                var chunkIndex = 0;
-                foreach (var (pointer, bytes) in chunks)
+                long handled = 0;
+
+                // Avancement tous les 16 blocs (1 Go) : avec 32 ou 64 Go, un motif dure plus d'une minute.
+                void Advance(string step)
                 {
-                    // Avancement tous les 1 Go : avec 32 ou 64 Go, un motif dure plus d'une minute.
-                    if (++chunkIndex % 16 == 0)
+                    var count = Interlocked.Increment(ref handled);
+                    if (count % 16 == 0)
                     {
-                        progress?.Report(new MemoryTestProgress(100.0 * (step + ((double)chunkIndex / chunks.Count)) / steps, name, errors));
-                    }
-
-                    var span = new Span<ulong>((void*)pointer, (int)(bytes / 8));
-                    for (var i = 0; i < span.Length; i++)
-                    {
-                        span[i] = value(baseIndex + i, seed);
-                    }
-
-                    fault?.Invoke(span, p);
-                    for (var i = 0; i < span.Length; i++)
-                    {
-                        if (span[i] != value(baseIndex + i, seed))
-                        {
-                            errors++;
-                        }
-                    }
-
-                    baseIndex += span.Length;
-                    cancellationToken.ThrowIfCancellationRequested();
-
-                    // Arrêt automatique en cas de surchauffe (alarme « danger » des capteurs), vérifié à chaque bloc de 64 Mo.
-                    if (abortCheck?.Invoke() is { } reason)
-                    {
-                        abortReason = reason;
-                        throw new OperationCanceledException(reason);
+                        progress?.Report(new MemoryTestProgress(100.0 * (pattern + (count / (2.0 * chunks.Count))) / steps, step, Interlocked.Read(ref errors)));
                     }
                 }
 
-                step++;
-                progress?.Report(new MemoryTestProgress(100.0 * step / steps, name, errors));
+                // 1. Le motif sur tous les blocs.
+                var writing = Localization.Texts.T("{0} : écriture", name);
+                abortReason = EachBlock(chunks.Count, workers, k =>
+                {
+                    var cells = (ulong*)chunks[k].Pointer;
+                    var length = chunks[k].Bytes / 8;
+                    var first = firsts[k];
+                    if (Sse2.X64.IsSupported)
+                    {
+                        for (long i = 0; i < length; i++)
+                        {
+                            Sse2.X64.StoreNonTemporal(cells + i, value(first + i, seed));
+                        }
+
+                        // Les écritures non temporelles sont terminées avant que ce bloc soit relu, par ce fil ou un autre.
+                        Sse.StoreFence();
+                    }
+                    else
+                    {
+                        for (long i = 0; i < length; i++)
+                        {
+                            cells[i] = value(first + i, seed);
+                        }
+                    }
+
+                    fault?.Invoke(new Span<ulong>(cells, (int)length), pattern);
+                    options.Visited?.Invoke(pattern, k, false);
+                    Advance(writing);
+                }, abortCheck, cancellationToken);
+                StopIfAsked(abortReason, cancellationToken);
+
+                // 2. La relecture, dans le même ordre : le bloc écrit le premier est relu le premier.
+                var reading = Localization.Texts.T("{0} : relecture", name);
+                abortReason = EachBlock(chunks.Count, workers, k =>
+                {
+                    var span = new ReadOnlySpan<ulong>((void*)chunks[k].Pointer, (int)(chunks[k].Bytes / 8));
+                    var first = firsts[k];
+                    long wrong = 0;
+                    for (var i = 0; i < span.Length; i++)
+                    {
+                        if (span[i] != value(first + i, seed))
+                        {
+                            wrong++;
+                        }
+                    }
+
+                    if (wrong > 0)
+                    {
+                        Interlocked.Add(ref errors, wrong);
+                    }
+
+                    options.Visited?.Invoke(pattern, k, true);
+                    Advance(reading);
+                }, abortCheck, cancellationToken);
+                StopIfAsked(abortReason, cancellationToken);
+                progress?.Report(new MemoryTestProgress(100.0 * (p + 1) / steps, name, Interlocked.Read(ref errors)));
             }
         }
         catch (OperationCanceledException)
@@ -151,6 +210,55 @@ public static unsafe class MemoryTest
         var (bandwidth, latency) = aborted ? (null, null) : Measure(Math.Min(tested, 256L << 20));
         clock.Stop();
         return new MemoryTestResult(tested, errors, bandwidth, latency, clock.Elapsed, aborted, abortReason);
+    }
+
+    /// <summary>
+    /// Traite tous les blocs, de plusieurs fils à la fois ; chaque fil prend le bloc suivant dans l'ordre, le plus ancien d'abord.
+    /// Avant chaque bloc : arrêt demandé, ou alarme de chaleur (<paramref name="abortCheck"/>) ; rend la raison de l'alarme.
+    /// </summary>
+    private static string? EachBlock(int count, int workers, Action<int> body, Func<string?>? abortCheck, CancellationToken cancellationToken)
+    {
+        var next = -1;
+        var stop = 0;
+        string? alarm = null;
+        var tasks = new Task[workers];
+        for (var w = 0; w < workers; w++)
+        {
+            tasks[w] = Task.Factory.StartNew(() =>
+            {
+                while (Volatile.Read(ref stop) == 0 && Interlocked.Increment(ref next) is var k && k < count)
+                {
+                    if (cancellationToken.IsCancellationRequested)
+                    {
+                        Volatile.Write(ref stop, 1);
+                        return;
+                    }
+
+                    // Arrêt automatique en cas de surchauffe (alarme « danger » des capteurs), vérifié avant chaque bloc de 64 Mo.
+                    if (abortCheck?.Invoke() is { } reason)
+                    {
+                        Interlocked.CompareExchange(ref alarm, reason, null);
+                        Volatile.Write(ref stop, 1);
+                        return;
+                    }
+
+                    body(k);
+                }
+            }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+        }
+
+        Task.WaitAll(tasks, CancellationToken.None);
+        return alarm;
+    }
+
+    private static void StopIfAsked(string? alarm, CancellationToken cancellationToken)
+    {
+        if (alarm is not null)
+        {
+            throw new OperationCanceledException(alarm);
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
     }
 
     /// <summary>Débit de copie (Go/s) et latence d'accès aléatoire (ns, parcours de pointeurs dans un grand tableau).</summary>

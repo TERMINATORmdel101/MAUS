@@ -412,7 +412,7 @@ public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
     private CpuTemperatureWatch CpuTemperatureState()
     {
         var installed = _sensors is not null ? IsPawnIoInstalled : PawnIo.State(new WindowsRegistryReader()).Installed;
-        return ThermalWatchdog.Assess(Live.Samples.LastOrDefault(), Live.CpuMaxC, installed, EngineHasRights);
+        return ThermalWatchdog.Assess(Live.Samples.LastOrDefault(), Live.CpuMaxC, installed, EngineHasRights, Live.CpuHeldAtLimit);
     }
 
     /// <summary>Mesures montrées pendant un test : processeur (tests processeur, mémoire, cœur par cœur) ou carte graphique (mémoire vidéo).</summary>
@@ -846,7 +846,7 @@ public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
             _sensors ??= await Task.Run(CreateSensors);
             var snapshot = await Task.Run(_sensors.Sample);
             // Le chien de garde d'abord : l'arrêt automatique ne dépend pas de l'affichage.
-            if (_watchdog.Record(snapshot, Live.CpuMaxC, IsPawnIoInstalled, EngineHasRights) is > 0 and var failures)
+            if (_watchdog.Record(snapshot, Live.CpuMaxC, IsPawnIoInstalled, EngineHasRights, Live.CpuHeldAtLimit) is > 0 and var failures)
             {
                 Maus.Core.Diagnostics.Breadcrumbs.Add($"mesures en direct rétablies après {failures} échec(s)");
             }
@@ -1142,7 +1142,7 @@ public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
                 : !result.Verified
                     ? T("Le test n'a rien vérifié (durée trop courte, ou arrêt dès le début) : pas de verdict.")
                 : result.Stable
-                    ? T("Aucune erreur sur {0:0.0} Go. Débit de copie : {1:0.0} Go/s · latence : {2:0.0} ns. (Un test sous Windows ne couvre pas la mémoire déjà utilisée : une erreur est un signal fort, l'absence d'erreur n'est pas une preuve absolue.)", result.TestedBytes / 1073741824.0, result.CopyGigabytesPerSecond, result.LatencyNanoseconds)
+                    ? T("Aucune erreur sur {0:0.0} Go. Débit de copie : {1:0.0} Go/s · latence : {2:0.0} ns. (Un test sous Windows ne couvre pas la mémoire déjà utilisée, et un réglage poussé, comme un profil XMP ou EXPO, peut ne montrer d'erreur qu'après des heures : une erreur est un signal fort, l'absence d'erreur n'est pas une preuve absolue. Le Diagnostic de mémoire Windows, lancé au redémarrage, teste toute la mémoire.)", result.TestedBytes / 1073741824.0, result.CopyGigabytesPerSecond, result.LatencyNanoseconds)
                     : T("ERREURS : {0} valeur(s) relue(s) différente(s). Revenez au profil mémoire d'origine dans le BIOS (voir Module 10), puis refaites le test ; si les erreurs restent, une barrette est probablement défaillante.", result.Errors);
         }, failure: ex => ex is OutOfMemoryException
             ? T("Windows n'a pas pu réserver cette quantité de mémoire : fermez des applications ou choisissez une quantité plus petite.")

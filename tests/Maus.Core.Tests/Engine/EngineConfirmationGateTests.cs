@@ -161,3 +161,43 @@ public sealed class EngineConfirmationGateTests
     public void Without_a_window_the_engine_answers_no() =>
         Assert.False(new RefusingEngineConfirmation().Confirm("pilote graphique", "Redémarrer la carte ?"));
 }
+
+/// <summary>
+/// Z1a-01 : au clic sur « Oui », une fenêtre visible d'un autre processus posée au-dessus de la question et qui la chevauche
+/// (leurre qui laisse passer les clics) fait refuser ce clic. Une fenêtre qui ne montre rien, ou à côté, ne compte pas.
+/// </summary>
+public sealed class EngineConfirmationCoverTests
+{
+    private const int Engine = 4000;
+    private static readonly WindowAbove Question = new(Engine, false, 700, 300, 1220, 640);
+
+    private static int? Cover(params WindowAbove[] above) => EngineConfirmationCover.CoveringProcess(above, Engine, Question);
+
+    [Fact]
+    public void A_visible_window_of_another_program_over_the_question_is_found()
+    {
+        Assert.Equal(1234, Cover(new WindowAbove(1234, false, 1100, 580, 1180, 620)));
+        Assert.Equal(1234, Cover(new WindowAbove(1234, false, 0, 0, 1920, 1080)));
+    }
+
+    [Fact]
+    public void The_first_covering_window_from_the_question_upward_is_named()
+    {
+        Assert.Equal(22, Cover(new WindowAbove(11, false, 0, 0, 100, 100), new WindowAbove(22, false, 600, 200, 800, 400), new WindowAbove(33, false, 0, 0, 1920, 1080)));
+    }
+
+    [Fact]
+    public void Hidden_neighbouring_or_own_windows_do_not_count()
+    {
+        Assert.Null(Cover());
+        Assert.Null(Cover(new WindowAbove(1234, true, 0, 0, 1920, 1080)));
+        Assert.Null(Cover(new WindowAbove(Engine, false, 0, 0, 1920, 1080)));
+
+        // Bord contre bord : rien ne chevauche.
+        Assert.Null(Cover(new WindowAbove(1234, false, 1220, 300, 1500, 640), new WindowAbove(1234, false, 700, 640, 1220, 900)));
+    }
+
+    [Fact]
+    public void Reading_the_screen_never_throws_for_a_window_that_does_not_exist() =>
+        Assert.Null(EngineConfirmationCover.CoveringProcess(0));
+}

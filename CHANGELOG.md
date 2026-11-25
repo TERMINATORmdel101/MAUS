@@ -4,6 +4,18 @@ Les versions sont testées avec des simulations (faux registre, faux WMI, faux r
 
 ## 0.8.8 — en préparation
 
+**Essais** : ces changements passent les tests automatiques ; ils n'ont pas encore été essayés sur un vrai PC (test du processeur jusqu'à sa limite sur un Ryzen 9000, test de la mémoire, charge combinée avec une carte pleine, fenêtre de confirmation du moteur avec une autre fenêtre par-dessus).
+
+### Atelier
+
+- **Arrêt sur la chaleur des Ryzen 7000 et 9000** : AMD les a conçus pour monter jusqu'à leur limite de température en pleine charge et s'y maintenir en ralentissant. La température lue ne dépasse donc pas cette limite, et l'arrêt automatique « au-delà de la limite » ne pouvait presque jamais jouer. Comme sur les processeurs Intel, un test s'arrête maintenant si le processeur reste à sa limite pendant 10 minutes (il ne tourne plus alors à pleine vitesse), et la confirmation le dit avant de lancer le test.
+- **Test de la mémoire vive** : chaque motif est d'abord écrit sur toute la mémoire testée, puis relu, et le test se sert de tous les cœurs du processeur. Avant, chaque bloc était relu aussitôt écrit, sur un seul cœur, et la relecture pouvait venir en partie du cache du processeur (surtout avec la 3D V-Cache) plutôt que des barrettes. Le résultat rappelle aussi qu'un profil XMP ou EXPO poussé peut ne montrer d'erreur qu'après des heures, et que le Diagnostic de mémoire Windows teste toute la mémoire au redémarrage.
+- **Charge combinée** : quand la carte graphique refuse le test de sa mémoire (Direct3D occupé, pilote réinitialisé, carte pleine), MAUS dit « mémoire vidéo non testée » et ne donne pas de verdict, au lieu de « Aucune erreur » ou d'« ERREURS » à tort. Il réessaie une fois, puis arrête de relancer ce test. La quantité testée (1 Go) est réduite sur une carte qui a peu de mémoire libre, pour tester la mémoire de la carte et non celle du PC.
+
+### Moteur administrateur
+
+- **Moteur durci à trois endroits**, sans opération nouvelle (il garde ses 31 opérations) : la fenêtre de confirmation du moteur ne prend pas un clic sur « Oui » si une fenêtre d'un autre programme est posée sur la question (la question repasse devant, nomme ce programme et attend de nouveau 2 secondes) ; le canal entre la fenêtre de MAUS et le moteur n'accepte de nouvelle entrée que d'un processus administrateur ; les outils de diagnostic de .NET restent fermés dans les processus administrateur de MAUS (moteur, fenêtre lancée en administrateur, benchmark).
+
 ## 0.8.7.1 — 25/11/2026 — demi-version de corrections, sur GitHub seulement
 
 Une version intermédiaire, publiée seulement sur GitHub : le Microsoft Store et winget restent en 0.8.7 et passeront directement à la 0.8.8. Elle reprend les corrections déjà prêtes de la 0.8.8. Le moteur administrateur garde ses 31 opérations ; il devient plus strict à deux endroits (marque « voulu » après un changement de langue, PC dépanné avec le compte d'un autre administrateur).

@@ -4,7 +4,9 @@
 // et .NET lit ces variables avant le premier code de MAUS : DLL de profilage, ramasse-miettes, fichiers de trace. Ce lanceur
 // les retire, puis démarre .NET dans ce même processus, exactement comme le lanceur standard (hostfxr_main_startupinfo). Il
 // protège donc tous les démarrages : fenêtre, moteur après l'autorisation de Windows, benchmark, audit de la semaine.
-// Dans un processus élevé, il remet aussi les variables d'emplacement à leur valeur système (reprises par SystemPaths côté .NET).
+// Dans un processus élevé, il remet aussi les variables d'emplacement à leur valeur système (reprises par SystemPaths côté .NET),
+// et ferme le canal de diagnostic de .NET (DOTNET_EnableDiagnostics=0, Microsoft Learn « Runtime configuration options for
+// debugging and profiling ») : un programme sans droits du même compte ne peut plus lui demander de charger une bibliothèque.
 //
 // Seule publication autonome : hostfxr.dll est à côté de MAUS.exe, jamais cherché ailleurs.
 
@@ -112,12 +114,19 @@ namespace
         MessageBoxW(nullptr, message, L"MAUS", MB_OK | MB_ICONERROR);
         return 1;
     }
+
+    // Processus élevé : ni débogueur, ni profileur, ni canal de diagnostic (dotnet-diagnostic-<pid>) de .NET. Posée après le
+    // retrait des variables DOTNET_ : c'est la seule variable de ce genre que .NET lira.
+    bool DisableDiagnostics()
+    {
+        return SetEnvironmentVariableW(L"DOTNET_EnableDiagnostics", L"0") != 0;
+    }
 }
 
 int wmain(int argc, wchar_t* argv[])
 {
-    // Jamais de démarrage de .NET avec une variable qu'on n'a pas pu retirer.
-    if (!RemoveRuntimeVariables() || (IsElevated() && !ResetSystemVariables()))
+    // Jamais de démarrage de .NET avec une variable qu'on n'a pas pu retirer ou poser.
+    if (!RemoveRuntimeVariables() || (IsElevated() && (!ResetSystemVariables() || !DisableDiagnostics())))
     {
         return Fail(L"MAUS n'a pas pu préparer son démarrage. / MAUS could not prepare its start.");
     }

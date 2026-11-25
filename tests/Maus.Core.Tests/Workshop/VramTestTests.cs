@@ -148,3 +148,84 @@ public class VramTestTests
         Assert.Equal(expected, VramTest.MaximumBytes(dedicated, available));
     }
 }
+
+/// <summary>
+/// Z5-06 : pendant la charge combinée, une mémoire vidéo refusée par la carte n'est ni réussie ni en erreur, et la boucle
+/// s'arrête après deux refus de suite au lieu de tourner à vide pendant 5 minutes.
+/// </summary>
+public class CombinedVramTallyTests
+{
+    private static VramTestResult Complete(long errors = 0) => new("Carte de test", 1L << 30, errors, 10, TimeSpan.FromSeconds(3), false, null, false);
+
+    private static VramTestResult Refused(string reason = "Direct3D refuse") => new("Carte de test", 0, 0, null, TimeSpan.Zero, true, reason, false);
+
+    private static readonly VramTestResult CardFull = new("Carte de test", 0, 0, null, TimeSpan.Zero, false, null, true);
+
+    [Fact]
+    public void A_card_that_refuses_every_round_is_not_tested_and_the_loop_stops_after_two_refusals()
+    {
+        var tally = new CombinedVramTally();
+
+        Assert.True(tally.Add(Refused(), stopping: false));
+        Assert.False(tally.Add(Refused("pilote réinitialisé"), stopping: false));
+
+        Assert.True(tally.GaveUp);
+        Assert.Equal(CombinedVramState.NotTested, tally.State);
+        Assert.Equal("pilote réinitialisé", tally.Failure);
+    }
+
+    [Fact]
+    public void A_full_card_is_not_tested_rather_than_in_error()
+    {
+        var tally = new CombinedVramTally();
+
+        tally.Add(CardFull, stopping: false);
+        tally.Add(CardFull, stopping: false);
+
+        Assert.Equal(CombinedVramState.NotTested, tally.State);
+        Assert.Equal(0, tally.Errors);
+        Assert.Contains("plus de mémoire libre", tally.Failure, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Complete_rounds_without_errors_are_verified_and_a_refusal_afterwards_is_said()
+    {
+        var verified = new CombinedVramTally();
+        Assert.True(verified.Add(Complete(), stopping: false));
+        Assert.True(verified.Add(Complete(), stopping: false));
+        Assert.Equal(CombinedVramState.Verified, verified.State);
+        Assert.Equal(2, verified.CompletedRounds);
+
+        var partial = new CombinedVramTally();
+        partial.Add(Complete(), stopping: false);
+        Assert.True(partial.Add(Refused(), stopping: false));
+        Assert.True(partial.Add(Complete(), stopping: false));
+        Assert.Equal(0, partial.FailuresInARow);
+        Assert.Equal(CombinedVramState.Partial, partial.State);
+        Assert.Equal(1, partial.Failures);
+    }
+
+    [Fact]
+    public void Errors_win_even_in_a_round_that_stopped_afterwards()
+    {
+        var tally = new CombinedVramTally();
+
+        tally.Add(Complete(), stopping: false);
+        tally.Add(new VramTestResult("Carte de test", 1L << 29, 3, null, TimeSpan.FromSeconds(1), true, "pilote réinitialisé", false), stopping: false);
+
+        Assert.Equal(CombinedVramState.Errors, tally.State);
+        Assert.Equal(3, tally.Errors);
+    }
+
+    [Fact]
+    public void A_round_cut_by_the_user_or_the_safety_stop_is_not_a_refusal_of_the_card()
+    {
+        var tally = new CombinedVramTally();
+
+        Assert.False(tally.Add(Refused("arrêté par l'utilisateur"), stopping: true));
+
+        Assert.Equal(0, tally.Failures);
+        Assert.Null(tally.Failure);
+        Assert.False(tally.GaveUp);
+    }
+}

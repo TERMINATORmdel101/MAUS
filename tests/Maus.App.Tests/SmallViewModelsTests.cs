@@ -40,6 +40,39 @@ public sealed class SmallViewModelsTests
     }
 
     [Fact]
+    public void The_combined_load_never_counts_untested_video_memory_as_a_success_or_an_error()
+    {
+        var cpuGood = new Maus.Core.Workshop.CpuTestResult(8, TimeSpan.FromMinutes(5), 1000, 0, false, null);
+        var cpuBad = cpuGood with { Errors = 2 };
+        var refused = new Maus.Core.Workshop.VramTestResult("Carte de test", 0, 0, null, TimeSpan.Zero, true, "Direct3D refuse", false);
+        var complete = new Maus.Core.Workshop.VramTestResult("Carte de test", 1L << 30, 0, 10, TimeSpan.FromSeconds(3), false, null, false);
+
+        var untested = new Maus.Core.Workshop.CombinedVramTally();
+        untested.Add(refused, stopping: false);
+        untested.Add(refused, stopping: false);
+        var verified = new Maus.Core.Workshop.CombinedVramTally();
+        verified.Add(complete, stopping: false);
+        var partial = new Maus.Core.Workshop.CombinedVramTally();
+        partial.Add(complete, stopping: false);
+        partial.Add(refused, stopping: false);
+
+        var (noVerdict, noVerdictText) = WorkshopViewModel.CombinedVerdict(cpuGood, untested);
+        Assert.Equal(TestOutcome.None, noVerdict);
+        Assert.Contains("n'a pas pu être testée (Direct3D refuse)", noVerdictText, StringComparison.Ordinal);
+        Assert.DoesNotContain("Aucune erreur", noVerdictText, StringComparison.Ordinal);
+
+        var (cpuProblem, cpuProblemText) = WorkshopViewModel.CombinedVerdict(cpuBad, untested);
+        Assert.Equal(TestOutcome.Problem, cpuProblem);
+        Assert.Contains("processeur avec erreurs, mémoire vidéo non testée", cpuProblemText, StringComparison.Ordinal);
+
+        Assert.Equal(TestOutcome.Good, WorkshopViewModel.CombinedVerdict(cpuGood, verified).Outcome);
+        var (partly, partlyText) = WorkshopViewModel.CombinedVerdict(cpuGood, partial);
+        Assert.Equal(TestOutcome.None, partly);
+        Assert.Contains("refusé de continuer 1 fois", partlyText, StringComparison.Ordinal);
+        Assert.Equal(TestOutcome.Stopped, WorkshopViewModel.CombinedVerdict(cpuGood with { Aborted = true, AbortReason = "trop chaud" }, verified).Outcome);
+    }
+
+    [Fact]
     public void The_usb_test_gives_a_verdict_when_the_drive_answers_with_an_error()
     {
         const long Planned = 4L << 20;

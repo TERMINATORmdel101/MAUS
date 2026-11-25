@@ -35,7 +35,7 @@ public sealed partial class LocalMausEngine
     private Task<MemoryDetailReport>? _memoryRead;
 
     /// <summary>Limite du processeur d'après le catalogue, lue une fois : ni le processeur ni le catalogue ne changent pendant la vie du moteur.</summary>
-    private StrongBox<int?>? _cpuMax;
+    private StrongBox<CpuTemperatureLimit?>? _cpuLimit;
 
     /// <summary>Attente de la fin d'une mesure de latence à la fermeture : la session se referme dès l'arrêt demandé.</summary>
     private static readonly TimeSpan LatencyStopWait = TimeSpan.FromSeconds(5);
@@ -136,8 +136,9 @@ public sealed partial class LocalMausEngine
                 : new WindowsSensorSource();
             var snapshot = _sensors.Sample();
             var combined = _sensors as CombinedSensorSource;
-            _cpuMax ??= new StrongBox<int?>(context.Hardware.Cpu.Name is { Length: > 0 } name ? SafetyLimits.Load().ForCpu(name)?.MaxC : null);
-            return new SensorReading(snapshot, new SensorState(installed, version, Environment.IsPrivilegedProcess, combined?.Failure, combined?.IsStalled ?? false, _cpuMax.Value));
+            _cpuLimit ??= new StrongBox<CpuTemperatureLimit?>(context.Hardware.Cpu.Name is { Length: > 0 } name ? SafetyLimits.Load().ForCpu(name) : null);
+            return new SensorReading(snapshot, new SensorState(installed, version, Environment.IsPrivilegedProcess, combined?.Failure, combined?.IsStalled ?? false,
+                _cpuLimit.Value?.MaxC, _cpuLimit.Value?.HeldAtLimit ?? false));
         }
     }, cancellationToken);
 

@@ -41,6 +41,7 @@ public sealed partial class EngineServer(IMausEngine engine, string pipeName, in
     private const int MaxIds = 500;
     private const int MaxTextLength = 2000;
     private static readonly SecurityIdentifier Network = new(WellKnownSidType.NetworkSid, null);
+    private static readonly SecurityIdentifier Administrators = new(WellKnownSidType.BuiltinAdministratorsSid, null);
 
     /// <summary>Numéros de séquence déjà servis : une demande rejouée est refusée.</summary>
     private readonly ReplayWindow _replay = new();
@@ -99,7 +100,8 @@ public sealed partial class EngineServer(IMausEngine engine, string pipeName, in
         try
         {
             using var self = WindowsIdentity.GetCurrent();
-            var rules = PipeRules(self.User ?? throw new EngineException(T("Compte de l'utilisateur introuvable.")), SessionUser.Sid());
+            var rules = PipeRules(self.User ?? throw new EngineException(T("Compte de l'utilisateur introuvable.")), SessionUser.Sid(),
+                administratorsCreateInstances: new WindowsPrincipal(self).IsInRole(Administrators));
             var first = true;
             while (!stop.IsCancellationRequested)
             {
@@ -178,11 +180,28 @@ public sealed partial class EngineServer(IMausEngine engine, string pipeName, in
     /// le moteur tourne sous ce compte, et l'interface qui se connecte reste celle de la personne. Son processus et sa clé
     /// sont vérifiés comme pour toute connexion.
     /// </summary>
-    internal static PipeSecurity PipeRules(SecurityIdentifier engineAccount, string? sessionAccount)
+    /// <remarks>
+    /// Créer une instance du canal (0.8.8) : seulement le groupe Administrateurs quand le moteur l'a dans ses droits actifs
+    /// (<paramref name="administratorsCreateInstances"/>, cas normal : moteur lancé par l'autorisation de Windows). Le compte du
+    /// moteur est aussi celui des programmes sans droits de l'utilisateur : lui donner ce droit leur permettait de créer leur propre
+    /// instance du canal et d'y attendre les demandes de l'interface. Dans un programme sans droits, le groupe Administrateurs ne
+    /// sert qu'à refuser (Microsoft Learn, « How User Account Control works ») : il ne donne plus ce droit. Un moteur sans ce
+    /// groupe actif (tests, lancement à la main sans droits) garde l'ancienne règle : il n'a de toute façon rien à protéger.
+    /// </remarks>
+    internal static PipeSecurity PipeRules(SecurityIdentifier engineAccount, string? sessionAccount, bool administratorsCreateInstances = false)
     {
         var security = new PipeSecurity();
         security.AddAccessRule(new PipeAccessRule(Network, PipeAccessRights.FullControl, AccessControlType.Deny));
-        security.AddAccessRule(new PipeAccessRule(engineAccount, PipeAccessRights.ReadWrite | PipeAccessRights.CreateNewInstance, AccessControlType.Allow));
+        if (administratorsCreateInstances)
+        {
+            security.AddAccessRule(new PipeAccessRule(engineAccount, PipeAccessRights.ReadWrite, AccessControlType.Allow));
+            security.AddAccessRule(new PipeAccessRule(Administrators, PipeAccessRights.CreateNewInstance, AccessControlType.Allow));
+        }
+        else
+        {
+            security.AddAccessRule(new PipeAccessRule(engineAccount, PipeAccessRights.ReadWrite | PipeAccessRights.CreateNewInstance, AccessControlType.Allow));
+        }
+
         if (sessionAccount is not null && sessionAccount != engineAccount.Value)
         {
             security.AddAccessRule(new PipeAccessRule(new SecurityIdentifier(sessionAccount), PipeAccessRights.ReadWrite, AccessControlType.Allow));

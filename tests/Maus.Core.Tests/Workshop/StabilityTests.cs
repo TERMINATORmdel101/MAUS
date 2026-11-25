@@ -151,6 +151,47 @@ public class StabilityTests
         Assert.Equal(1, result.Errors);
     }
 
+    /// <summary>
+    /// Z5-05 : chaque motif est écrit sur tous les blocs avant la première relecture, sinon le bloc relu aussitôt écrit pouvait
+    /// encore être dans le cache du processeur, et une écriture qui en abîme un autre passait inaperçue.
+    /// </summary>
+    [Fact]
+    public async Task Every_block_is_written_before_any_block_is_read_back()
+    {
+        var visits = new System.Collections.Concurrent.ConcurrentQueue<(int Pattern, int Block, bool Reading)>();
+        var options = new MemoryTestOptions(8L << 20) { BlockBytes = 1L << 20, Threads = 4, Visited = (p, k, r) => visits.Enqueue((p, k, r)) };
+
+        var result = await MemoryTest.RunAsync(options);
+
+        Assert.True(result.Stable);
+        Assert.Equal(8L << 20, result.TestedBytes);
+        var order = visits.ToList();
+        Assert.Equal(4 * 8 * 2, order.Count);
+        for (var pattern = 0; pattern < 4; pattern++)
+        {
+            var lastWrite = order.FindLastIndex(v => v.Pattern == pattern && !v.Reading);
+            var firstRead = order.FindIndex(v => v.Pattern == pattern && v.Reading);
+            Assert.True(lastWrite < firstRead, $"motif {pattern} : relecture commencée avant la fin de l'écriture");
+            Assert.Equal(Enumerable.Range(0, 8), order.Where(v => v.Pattern == pattern && v.Reading).Select(v => v.Block).Order());
+        }
+    }
+
+    [Fact]
+    public async Task Errors_found_by_several_threads_are_all_counted()
+    {
+        var options = new MemoryTestOptions(8L << 20)
+        {
+            BlockBytes = 1L << 20,
+            Threads = 4,
+            Fault = (block, pattern) => { if (pattern == 1) { block[7] ^= 1UL; block[^1] ^= 1UL << 63; } },
+        };
+
+        var result = await MemoryTest.RunAsync(options);
+
+        Assert.Equal(16, result.Errors);
+        Assert.False(result.Stable);
+    }
+
     [Theory]
     [InlineData(100L << 20, 256L << 20)]
     [InlineData(8L << 30, 4L << 30)]

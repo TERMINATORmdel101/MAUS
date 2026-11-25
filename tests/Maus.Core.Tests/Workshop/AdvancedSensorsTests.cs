@@ -147,6 +147,26 @@ public class AdvancedSensorsTests
         Assert.NotEqual(false, SafetyLimits.Load().ForCpu(cpu)?.Verified);
     }
 
+    [Theory]
+    [InlineData("AMD Ryzen 9 9900X3D 12-Core Processor", true)]
+    [InlineData("AMD Ryzen 7 9800X3D 8-Core Processor", true)]
+    [InlineData("AMD Ryzen 9 7950X 16-Core Processor", true)]
+    [InlineData("AMD Ryzen 7 7800X3D 8-Core Processor", true)]
+    [InlineData("AMD Ryzen 7 5800X3D 8-Core Processor", false)]
+    [InlineData("AMD Ryzen 5 5600X 6-Core Processor", false)]
+    [InlineData("Intel(R) Core(TM) Ultra 9 285K", false)]
+    public void Ryzen_7000_and_9000_are_known_to_hold_their_limit_with_the_source_that_says_so(string cpu, bool held)
+    {
+        var limit = SafetyLimits.Load().ForCpu(cpu);
+
+        Assert.NotNull(limit);
+        Assert.Equal(held, limit.HeldAtLimit);
+        if (held)
+        {
+            Assert.Contains("en pleine charge", limit.Source, StringComparison.Ordinal);
+        }
+    }
+
     [Fact]
     public void A_limit_that_could_not_be_checked_says_so()
     {

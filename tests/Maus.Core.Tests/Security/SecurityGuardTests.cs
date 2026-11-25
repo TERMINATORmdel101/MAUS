@@ -84,6 +84,16 @@ public partial class SecurityGuardTests
     public void The_native_host_removes_the_variables_read_by_dotnet(string prefix) =>
         Assert.Contains("L\"" + prefix + "\"", File.ReadAllText(Path.Combine(SourceFolder(), "Maus.App", "Host", "MausHost.cpp")), StringComparison.Ordinal);
 
+    /// <summary>Z1-01 : dans un processus élevé, le lanceur ferme le canal de diagnostic de .NET, et refuse de démarrer sinon.</summary>
+    [Fact]
+    public void The_native_host_closes_the_dotnet_diagnostic_channel_of_elevated_processes()
+    {
+        var host = File.ReadAllText(Path.Combine(SourceFolder(), "Maus.App", "Host", "MausHost.cpp"));
+
+        Assert.Contains("SetEnvironmentVariableW(L\"DOTNET_EnableDiagnostics\", L\"0\")", host, StringComparison.Ordinal);
+        Assert.Contains("(IsElevated() && (!ResetSystemVariables() || !DisableDiagnostics()))", host, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void A_published_maus_uses_the_native_host()
     {

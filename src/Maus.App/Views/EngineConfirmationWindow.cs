@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Threading;
 using Maus.Core.Engine.Broker;
@@ -17,6 +18,8 @@ namespace Maus.App.Views;
 /// touche, aucun bouton par défaut ; « Non » prend le focus. Échap, la croix et Alt+F4 valent « Non », comme l'absence de
 /// réponse au bout de 2 minutes. « Oui » se choisit d'un clic, ou au clavier (Tab puis Espace ou Entrée) après 2 secondes
 /// sans autre touche. Le thème de la fenêtre principale n'est pas chargé dans le processus du moteur : couleurs du système.
+/// Depuis la 0.8.8, un clic sur « Oui » ne répond pas si une fenêtre visible d'un autre programme est posée sur la question : la
+/// question repasse devant, nomme ce programme, et ses boutons attendent de nouveau 2 secondes.
 /// </summary>
 internal sealed class EngineConfirmationWindow : Window
 {
@@ -25,6 +28,7 @@ internal sealed class EngineConfirmationWindow : Window
     private readonly EngineConfirmationGate _gate;
     private readonly Button _yes;
     private readonly Button _no;
+    private readonly TextBlock _covered;
     private readonly DispatcherTimer _timer;
     private readonly string _yesText = T("Oui");
     private readonly string _noText = T("Non");
@@ -71,8 +75,21 @@ internal sealed class EngineConfirmationWindow : Window
         AutomationProperties.SetHelpText(_yes, T("Au clavier, « Oui » répond à Espace ou à Entrée 2 secondes après la dernière touche pressée."));
         _no = AnswerButton(_noText);
         _no.Margin = new Thickness(10, 0, 0, 0);
+        _covered = new TextBlock { TextWrapping = TextWrapping.Wrap, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 14, 0, 0), Visibility = Visibility.Collapsed };
         _yes.Click += (_, _) =>
         {
+            // Une fenêtre d'un autre programme posée sur la question : ce clic a pu viser un leurre (Z1a-01). Il ne répond pas ; la
+            // question repasse devant, et ses boutons attendent de nouveau 2 secondes.
+            if (_gate.ButtonsEnabled && CoveredBy() is { } other)
+            {
+                _covered.Text = T("Une fenêtre d'un autre programme ({0}) était posée sur cette question : MAUS n'a pas pris ce clic. La question est revenue devant : relisez-la, puis répondez de nouveau.", other);
+                _covered.Visibility = Visibility.Visible;
+                EngineConfirmationCover.BringToTop(new WindowInteropHelper(this).Handle);
+                _gate.Activated();
+                Refresh();
+                return;
+            }
+
             if (_gate.Yes())
             {
                 Close();
@@ -94,8 +111,10 @@ internal sealed class EngineConfirmationWindow : Window
         var layout = new DockPanel { Margin = new Thickness(24, 20, 24, 20) };
         DockPanel.SetDock(heading, Dock.Top);
         DockPanel.SetDock(buttons, Dock.Bottom);
+        DockPanel.SetDock(_covered, Dock.Bottom);
         layout.Children.Add(heading);
         layout.Children.Add(buttons);
+        layout.Children.Add(_covered);
         layout.Children.Add(new ScrollViewer { Content = body, MaxHeight = 420, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false });
         Content = layout;
 
@@ -155,6 +174,29 @@ internal sealed class EngineConfirmationWindow : Window
         }
 
         return gate.Answer == true;
+    }
+
+    /// <summary>
+    /// Nom du programme dont une fenêtre visible est au-dessus de la question et la chevauche (<see cref="EngineConfirmationCover"/>) ;
+    /// <c>null</c> si rien ne la recouvre.
+    /// </summary>
+    private string? CoveredBy()
+    {
+        var handle = new WindowInteropHelper(this).Handle;
+        if (handle == 0 || EngineConfirmationCover.CoveringProcess(handle) is not { } processId)
+        {
+            return null;
+        }
+
+        try
+        {
+            using var process = Process.GetProcessById(processId);
+            return process.ProcessName;
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception)
+        {
+            return T("programme inconnu");
+        }
     }
 
     /// <summary>Aucun « _ » dans le texte : pas de touche d'accès ; ni bouton par défaut ni bouton d'annulation.</summary>

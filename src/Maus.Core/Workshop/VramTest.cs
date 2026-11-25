@@ -223,6 +223,86 @@ public static class VramTest
     }
 }
 
+/// <summary>Mémoire vidéo à la fin de la charge combinée.</summary>
+public enum CombinedVramState
+{
+    /// <summary>Au moins un passage complet, aucune erreur, et la carte a suivi jusqu'au bout.</summary>
+    Verified,
+
+    /// <summary>Des valeurs relues différentes.</summary>
+    Errors,
+
+    /// <summary>Aucun passage complet : la mémoire vidéo n'a pas été testée. Ce n'est ni une réussite ni une erreur.</summary>
+    NotTested,
+
+    /// <summary>Des passages complets sans erreur, mais la carte a aussi refusé de continuer : charge combinée une partie du temps.</summary>
+    Partial,
+}
+
+/// <summary>
+/// Mémoire vidéo pendant la charge combinée (0.8.8) : le test de la mémoire vidéo est relancé tant que le processeur travaille.
+/// Avant, un passage interrompu par la carte (Direct3D qui refuse, pilote réinitialisé) comptait comme réussi, et la boucle le
+/// relançait sans pause pendant 5 minutes ; un passage qui n'avait rien pu réserver (carte pleine) comptait comme une erreur.
+/// Ici, un tel passage n'est ni l'un ni l'autre : il est noté avec sa raison, et après <see cref="MaxFailuresInARow"/> échecs de
+/// suite la boucle s'arrête. Un passage coupé par l'utilisateur ou par l'arrêt de sécurité n'est pas un échec de la carte.
+/// </summary>
+public sealed class CombinedVramTally
+{
+    /// <summary>Échecs de suite avant d'abandonner la mémoire vidéo (choisi par MAUS : une seconde chance après un incident passager).</summary>
+    public const int MaxFailuresInARow = 2;
+
+    /// <summary>Attente avant de réessayer après un échec, le temps qu'un pilote réinitialisé se rétablisse (choisie par MAUS).</summary>
+    public static readonly TimeSpan RetryDelay = TimeSpan.FromSeconds(2);
+
+    /// <summary>Passages allés au bout (tous les motifs sur toute la mémoire réservée).</summary>
+    public int CompletedRounds { get; private set; }
+
+    /// <summary>Valeurs relues différentes, tous passages compris (y compris ceux qui se sont arrêtés ensuite).</summary>
+    public long Errors { get; private set; }
+
+    /// <summary>Passages refusés par la carte, en tout.</summary>
+    public int Failures { get; private set; }
+
+    public int FailuresInARow { get; private set; }
+
+    /// <summary>Raison du dernier refus de la carte.</summary>
+    public string? Failure { get; private set; }
+
+    /// <summary>Trop d'échecs de suite : la mémoire vidéo n'est plus relancée.</summary>
+    public bool GaveUp => FailuresInARow >= MaxFailuresInARow;
+
+    public CombinedVramState State =>
+        Errors > 0 ? CombinedVramState.Errors
+        : CompletedRounds == 0 ? CombinedVramState.NotTested
+        : Failures > 0 ? CombinedVramState.Partial
+        : CombinedVramState.Verified;
+
+    /// <summary>Ajoute un passage ; rend vrai s'il faut en relancer un.</summary>
+    /// <param name="stopping">Arrêt demandé par l'utilisateur ou par la sécurité : le passage coupé n'est pas un échec de la carte.</param>
+    public bool Add(VramTestResult round, bool stopping)
+    {
+        ArgumentNullException.ThrowIfNull(round);
+
+        Errors += round.Errors;
+        if (round.Verified && !round.Aborted)
+        {
+            CompletedRounds++;
+            FailuresInARow = 0;
+            return !stopping;
+        }
+
+        if (stopping)
+        {
+            return false;
+        }
+
+        Failures++;
+        FailuresInARow++;
+        Failure = round.AbortReason ?? (round.CardWasFull ? T("la carte n'a plus de mémoire libre") : T("la carte n'a rien laissé réserver"));
+        return !GaveUp;
+    }
+}
+
 /// <summary>La carte graphique a refusé une opération (pilote réinitialisé, mémoire perdue…) : le test s'arrête.</summary>
 public sealed class GpuMemoryException : Exception
 {

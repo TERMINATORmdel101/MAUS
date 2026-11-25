@@ -12,14 +12,17 @@ public sealed record InventoryReading(HardwareInventory Inventory, MachineDetail
 /// <summary>Pilotes installés et profil matériel (pour relier chaque carte graphique à la page de son fabricant).</summary>
 public sealed record DriversReading(IReadOnlyList<DriverEntry> Drivers, Hardware.HardwareProfile Hardware);
 
+/// <summary>Points de restauration de Windows : protection du lecteur système, points (du plus ancien au plus récent), espace utilisé.</summary>
+public sealed record RestorePointsReading(ProtectionState Protection, IReadOnlyList<RestorePointInfo> Points, long? UsedBytes, long? MaxBytes);
+
 /// <summary>État du pilote PawnIO et des capteurs avancés, vu par le moteur.</summary>
 /// <param name="Failure">Le pilote n'a pas pu s'ouvrir (message), ou <c>null</c>.</param>
 /// <param name="IsStalled">Le pilote ne répond plus depuis quelques secondes.</param>
 /// <param name="CpuMaxC">Limite du processeur d'après le catalogue des seuils (modèles vérifiés), si connue.</param>
-/// <summary>Points de restauration de Windows : protection du lecteur système, points (du plus ancien au plus récent), espace utilisé.</summary>
-public sealed record RestorePointsReading(ProtectionState Protection, IReadOnlyList<RestorePointInfo> Points, long? UsedBytes, long? MaxBytes);
-
-public sealed record SensorState(bool PawnIoInstalled, string? PawnIoVersion, bool EngineElevated, string? Failure, bool IsStalled, int? CpuMaxC);
+/// <param name="CpuHeldAtLimit">
+/// Le processeur se maintient de lui-même à la limite du catalogue en pleine charge (<see cref="CpuTemperatureLimit.HeldAtLimit"/>).
+/// </param>
+public sealed record SensorState(bool PawnIoInstalled, string? PawnIoVersion, bool EngineElevated, string? Failure, bool IsStalled, int? CpuMaxC, bool CpuHeldAtLimit = false);
 
 /// <summary>Une mesure des capteurs et l'état du pilote.</summary>
 public sealed record SensorReading(SensorSnapshot Snapshot, SensorState State);

@@ -7,7 +7,11 @@ namespace Maus.Core.Workshop;
 public sealed record MemoryVoltageLimit(int Generation, int NominalMv, int ElevatedAboveMv, int? DangerAboveMv, string Source);
 
 /// <param name="Verified">Faux quand la fiche du fabricant n'a pas pu être relue : la valeur s'affiche alors comme non vérifiée.</param>
-public sealed record CpuTemperatureLimit(string Pattern, int MaxC, string Source, bool Verified = true);
+/// <param name="HeldAtLimit">
+/// Modèle conçu pour monter jusqu'à sa limite en pleine charge et s'y maintenir en ralentissant (d'après la source citée) : sa
+/// température lue ne dépasse pas la limite (<see cref="CpuTemperatureWatch.HeldAtLimit"/>).
+/// </param>
+public sealed record CpuTemperatureLimit(string Pattern, int MaxC, string Source, bool Verified = true, bool HeldAtLimit = false);
 
 /// <summary>Seuils de sécurité par famille de composant (catalogue <c>hw-safety-limits.json</c>).</summary>
 public sealed record SafetyLimits

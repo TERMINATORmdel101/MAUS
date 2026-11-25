@@ -41,6 +41,75 @@ public class ThermalWatchdogTests
     public void A_graphics_card_test_is_not_stopped_by_the_processor_at_its_limit() =>
         Assert.Null(HeldAtLimit(ThermalTarget.Gpu, _ => 100, 3600));
 
+    /// <summary>
+    /// Ryzen 7000 et 9000 (Z5-04) : la limite vient du catalogue et le processeur s'y maintient de lui-même, sans jamais la
+    /// dépasser de 5 °C ; avant la 0.8.8, un ventilateur en panne laissait donc tourner un test de plusieurs heures à 95 °C.
+    /// </summary>
+    private static string? CatalogLimitHeld(bool heldAtLimit, Func<int, double> temperature, int seconds)
+    {
+        var now = TimeSpan.Zero;
+        var watchdog = new ThermalWatchdog(() => now);
+        var first = Sample(cpuC: temperature(0));
+        watchdog.Begin(ThermalTarget.Cpu, ThermalWatchdog.Assess(first, Limit, pawnIoInstalled: true, cpuHeldAtLimit: heldAtLimit));
+        for (var second = 0; second <= seconds; second += 5)
+        {
+            now = TimeSpan.FromSeconds(second);
+            watchdog.Record(Sample(cpuC: temperature(second)), Limit, pawnIoInstalled: true, cpuHeldAtLimit: heldAtLimit);
+        }
+
+        return watchdog.AbortReason();
+    }
+
+    [Fact]
+    public void A_processor_that_holds_its_catalog_limit_stops_the_test_after_the_chosen_time()
+    {
+        Assert.Null(CatalogLimitHeld(heldAtLimit: true, _ => Limit, 595));
+        var reason = CatalogLimitHeld(heldAtLimit: true, second => second % 10 == 0 ? Limit : Limit - 2, 600);
+        Assert.NotNull(reason);
+        Assert.Contains("conçu pour s'y maintenir", reason, StringComparison.Ordinal);
+        Assert.Contains("AMD", reason, StringComparison.Ordinal);
+
+        // Refroidi entre-temps (plus de 3 °C sous la limite) : la durée repart de zéro.
+        Assert.Null(CatalogLimitHeld(heldAtLimit: true, second => second == 300 ? Limit - 10 : Limit, 600));
+    }
+
+    [Fact]
+    public void A_catalog_limit_without_that_behaviour_keeps_the_danger_rule_only()
+    {
+        // Modèles dont la source ne décrit pas ce maintien (Ryzen 5000, par exemple) : comme avant, seul le dépassement arrête.
+        Assert.Null(CatalogLimitHeld(heldAtLimit: false, _ => Limit, 3600));
+        Assert.Contains("dépasse sa limite", CatalogLimitHeld(heldAtLimit: true, _ => Limit + 6, 10), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void The_confirmation_says_how_a_held_limit_is_watched()
+    {
+        Assert.Equal(CpuTemperatureWatch.HeldAtLimit, ThermalWatchdog.Assess(Sample(cpuC: 60), Limit, pawnIoInstalled: true, cpuHeldAtLimit: true));
+        Assert.Equal(CpuTemperatureWatch.Watched, ThermalWatchdog.Assess(Sample(cpuC: 60), Limit, pawnIoInstalled: true, cpuHeldAtLimit: false));
+
+        // La limite donnée par le processeur (Intel) passe avant celle du catalogue ; sans limite connue, rien n'est inventé.
+        Assert.Equal(CpuTemperatureWatch.CappedAtLimit, ThermalWatchdog.Assess(Sample(cpuC: 60, tjMax: 100), Limit, pawnIoInstalled: true, cpuHeldAtLimit: true));
+        Assert.Equal(CpuTemperatureWatch.NoLimit, ThermalWatchdog.Assess(Sample(cpuC: 60), null, pawnIoInstalled: true, cpuHeldAtLimit: true));
+
+        var caveat = ThermalWatchdog.Caveat(CpuTemperatureWatch.HeldAtLimit);
+        Assert.NotNull(caveat);
+        Assert.Contains("ne la dépasse donc pas", caveat, StringComparison.Ordinal);
+        Assert.Contains("10 minutes", caveat, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_held_limit_that_is_no_longer_read_stops_the_test_as_a_precaution()
+    {
+        var now = TimeSpan.Zero;
+        var watchdog = new ThermalWatchdog(() => now);
+        watchdog.Begin(ThermalTarget.Cpu, CpuTemperatureWatch.HeldAtLimit);
+        watchdog.Record(Sample(cpuC: 80), Limit, pawnIoInstalled: true, cpuHeldAtLimit: true);
+        now = ThermalWatchdog.Grace + TimeSpan.FromSeconds(1);
+        watchdog.Record(Sample(), Limit, pawnIoInstalled: true, cpuHeldAtLimit: true);
+
+        Assert.Contains("n'est plus lue", watchdog.AbortReason(), StringComparison.Ordinal);
+    }
+
     private const int Limit = 95;
 
     private static readonly DateTimeOffset Start = new(2026, 9, 30, 22, 0, 0, TimeSpan.FromHours(2));

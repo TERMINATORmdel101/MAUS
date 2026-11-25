@@ -1,6 +1,8 @@
 // Seuils de sécurité de l'atelier matériel (Module 16). Chaque limite cite sa source publiée (relevé du 25/09/2026, Ryzen 5000 relu le 31/10/2026).
 // Pas de source = pas de limite : MAUS n'en invente aucune. Avec PawnIO, les processeurs Intel donnent eux-mêmes leur limite (TjMax).
 // Exceptions, signalées à l'écran comme telles : la marge gpuIdleHotMarginC, en bas, choisie par MAUS, et les entrées marquées "verified": false.
+// "heldAtLimit": true (0.8.8) : modèle conçu pour monter jusqu'à sa limite en pleine charge et s'y maintenir en ralentissant, d'après
+// la source citée ; sa température lue ne la dépasse donc pas, et l'arrêt des tests suit la règle « resté à la limite » (ThermalWatchdog).
 {
   "memoryVoltage": [
     {
@@ -18,9 +20,9 @@
     }
   ],
   "cpuMaxTemperature": [
-    { "pattern": "Ryzen [79] 7(800|900|950)X3D\\b", "maxC": 89, "source": "AMD : Ryzen 7000X3D, 89 °C (wccftech.com, « Ryzen 7000 X3D CPUs have a 6C lower Tjmax of 89C »)" },
-    { "pattern": "Ryzen [579] 7(600|700|900|950)X?\\b", "maxC": 95, "source": "AMD : Ryzen 7000 de bureau sans 3D V-Cache, 95 °C (wccftech.com, même article)" },
-    { "pattern": "Ryzen [579] 9(600|700|800|900|950)X?(3D)?\\b", "maxC": 95, "source": "AMD : Ryzen 9000 de bureau, 95 °C (amd.com, fiches 9800X3D et 9950X ; TechPowerUp : cible thermique de 95 °C pour Zen 4 et Zen 5)" },
+    { "pattern": "Ryzen [79] 7(800|900|950)X3D\\b", "maxC": 89, "heldAtLimit": true, "source": "AMD : Ryzen 7000X3D, 89 °C (wccftech.com, « Ryzen 7000 X3D CPUs have a 6C lower Tjmax of 89C ») ; comme toute la série Ryzen 7000, ils montent jusqu'à cette limite en pleine charge et s'y maintiennent en ralentissant (AMD, lancement des Ryzen 7000, septembre 2022, repris par Tom's Hardware)" },
+    { "pattern": "Ryzen [579] 7(600|700|900|950)X?\\b", "maxC": 95, "heldAtLimit": true, "source": "AMD : Ryzen 7000 de bureau sans 3D V-Cache, 95 °C (wccftech.com, même article) ; conçus pour monter jusqu'à cette limite en pleine charge et s'y maintenir en ralentissant (AMD, lancement des Ryzen 7000, septembre 2022, repris par Tom's Hardware)" },
+    { "pattern": "Ryzen [579] 9(600|700|800|900|950)X?(3D)?\\b", "maxC": 95, "heldAtLimit": true, "source": "AMD : Ryzen 9000 de bureau, 95 °C (amd.com, fiches 9800X3D et 9950X) ; TechPowerUp : cible thermique de 95 °C pour Zen 4 et Zen 5, limite jusqu'à laquelle ils montent en pleine charge et où ils se maintiennent en ralentissant" },
     { "pattern": "Ryzen 5 5600X\\b", "maxC": 95, "source": "AMD : Ryzen 5 5600X, 95 °C (amd.com)" },
     { "pattern": "Ryzen (7 5800X|7 5800X3D|9 5950X)\\b", "maxC": 90, "source": "AMD, fiches produit : Ryzen 7 5800X, 5800X3D et Ryzen 9 5950X, Max. Operating Temperature (Tjmax) 90 °C (amd.com, relu le 31/10/2026)" },
     { "pattern": "Ryzen 7 5700X\\b", "maxC": 90, "verified": false, "source": "valeur non vérifiée : la fiche AMD de ce modèle n'est plus en ligne (31/10/2026) ; gardée parce qu'elle sert à l'arrêt automatique des tests de charge" },
