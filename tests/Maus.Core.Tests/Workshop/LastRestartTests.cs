@@ -106,6 +106,21 @@ public class LastRestartTests
         Assert.Contains("n'a pas pu être lu :", restart.Text, StringComparison.Ordinal);
     }
 
+    /// <summary>0.8.7.2 : quel que soit le réglage lu, l'essai proposé est « Redémarrer », jamais « Arrêter », sans seuil ni gain promis.</summary>
+    [Theory]
+    [InlineData(FastStartupSetting.Active)]
+    [InlineData(FastStartupSetting.Inactive)]
+    [InlineData(FastStartupSetting.Unknown)]
+    public void The_simple_trial_is_always_restart_never_shut_down(FastStartupSetting setting)
+    {
+        var text = new LastRestart(Started, null, setting).Text;
+
+        Assert.Contains("choisissez « Redémarrer »", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("« Arrêter »", text, StringComparison.Ordinal);
+        Assert.Contains("sans gain promis", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("%", text, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData(1, 1, FastStartupSetting.Active)]
     [InlineData(1, null, FastStartupSetting.Active)]

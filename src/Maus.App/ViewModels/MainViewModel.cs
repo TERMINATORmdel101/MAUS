@@ -14,9 +14,10 @@ using static Maus.Core.Localization.Texts;
 namespace Maus.App.ViewModels;
 
 /// <summary>Ce que MAUS garde sur ce PC après chaque audit : score, mesures, constats. Ailleurs pendant les tests.</summary>
-internal sealed record AuditHistories(Maus.Core.Workshop.BenchmarkHistory Health, Maus.Core.Workshop.BenchmarkHistory Measures, AuditSnapshotStore Snapshots, MissedAlertNote? MissedAlert = null, Maus.Core.Follow.HealthLogStore? HealthLog = null)
+/// <param name="HealthNotes">Notes écrites par l'utilisateur dans le carnet (0.8.7.2).</param>
+internal sealed record AuditHistories(Maus.Core.Workshop.BenchmarkHistory Health, Maus.Core.Workshop.BenchmarkHistory Measures, AuditSnapshotStore Snapshots, MissedAlertNote? MissedAlert = null, Maus.Core.Follow.HealthLogStore? HealthLog = null, Maus.Core.Follow.HealthNoteStore? HealthNotes = null)
 {
-    public static AuditHistories Default => new(Maus.Core.Workshop.BenchmarkHistory.CreateHealth(), Maus.Core.Workshop.BenchmarkHistory.CreateMeasures(), AuditSnapshotStore.CreateDefault(), MissedAlertNote.CreateDefault(), Maus.Core.Follow.HealthLogStore.CreateDefault());
+    public static AuditHistories Default => new(Maus.Core.Workshop.BenchmarkHistory.CreateHealth(), Maus.Core.Workshop.BenchmarkHistory.CreateMeasures(), AuditSnapshotStore.CreateDefault(), MissedAlertNote.CreateDefault(), Maus.Core.Follow.HealthLogStore.CreateDefault(), Maus.Core.Follow.HealthNoteStore.CreateDefault());
 }
 
 /// <summary>Fenêtre principale : audit (ce fichier), corrections, historique et choix de l'utilisateur (fichiers partiels).</summary>

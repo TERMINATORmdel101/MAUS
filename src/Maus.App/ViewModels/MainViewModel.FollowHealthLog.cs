@@ -1,14 +1,25 @@
 using System.Collections.ObjectModel;
+using System.Windows.Input;
 using Maus.Core.Follow;
 using static Maus.Core.Localization.Texts;
 
 namespace Maus.App.ViewModels;
+
+/// <summary>Une note écrite par l'utilisateur, telle que le carnet la montre, avec son bouton « Supprimer ».</summary>
+public sealed record HealthNoteRow(string Line, string DeleteName, ICommand Delete)
+{
+    public override string ToString() => Line;
+}
 
 /// <summary>Carnet de santé du PC (page « Suivi ») : une ligne à chaque audit, relue quand la carte s'affiche. Aucune lecture de Windows ici.</summary>
 public sealed partial class MainViewModel
 {
     private string _healthLogMessage = string.Empty;
     private string _healthLogLastLine = string.Empty;
+    private string _healthNoteDraft = string.Empty;
+    private string _healthNoteMessage = string.Empty;
+    private bool _healthNotesUnread;
+    private ICommand? _addHealthNote;
 
     public ObservableCollection<HealthLogRow> HealthLogRows { get; } = [];
 
@@ -64,7 +75,125 @@ public sealed partial class MainViewModel
             : entries.Count == 0
                 ? T("Le carnet est vide. Il se remplit tout seul à chaque audit : lancez-en un depuis l'accueil. Sans les droits administrateur, MAUS lit peu de chose et la première ligne peut manquer.")
                 : string.Empty;
+        await RefreshHealthNotesAsync();
     }
+
+    // ----- Notes écrites par l'utilisateur (0.8.7.2) -----
+
+    /// <summary>Les notes, de la plus ancienne à la plus récente, chacune à sa date et marquée « noté par vous ».</summary>
+    public ObservableCollection<HealthNoteRow> HealthNotes { get; } = [];
+
+    /// <summary>Texte de la note en cours d'écriture.</summary>
+    public string HealthNoteDraft
+    {
+        get => _healthNoteDraft;
+        set => SetProperty(ref _healthNoteDraft, value ?? string.Empty);
+    }
+
+    /// <summary>Note refusée (vide, carnet plein) ou fichier illisible : ce qu'il en est.</summary>
+    public string HealthNoteMessage
+    {
+        get => _healthNoteMessage;
+        private set
+        {
+            if (SetProperty(ref _healthNoteMessage, value))
+            {
+                OnPropertyChanged(nameof(HasHealthNoteMessage));
+            }
+        }
+    }
+
+    public bool HasHealthNoteMessage => HealthNoteMessage.Length > 0;
+
+    public ICommand AddHealthNoteCommand => _addHealthNote ??= new AsyncCommand(AddHealthNoteAsync);
+
+    /// <summary>Note le texte écrit, daté d'aujourd'hui. MAUS ne vérifie rien de ce qu'il dit.</summary>
+    internal async Task AddHealthNoteAsync()
+    {
+        if (_histories.HealthNotes is not { } store)
+        {
+            return;
+        }
+
+        var text = HealthNoteDraft;
+        try
+        {
+            await Task.Run(() => store.Add(text, DateTimeOffset.Now));
+            HealthNoteDraft = string.Empty;
+            HealthNoteMessage = string.Empty;
+        }
+        catch (HealthNoteRefusedException refused)
+        {
+            HealthNoteMessage = refused.Message;
+            return;
+        }
+        catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException)
+        {
+            HealthNoteMessage = T("La note n'a pas pu être enregistrée : {0}", Maus.Core.Diagnostics.ErrorText.For(ex));
+            return;
+        }
+
+        await RefreshHealthNotesAsync();
+    }
+
+    /// <summary>Supprime une note, après confirmation : elle ne se retrouve pas.</summary>
+    internal async Task DeleteHealthNoteAsync(HealthNote note)
+    {
+        if (_histories.HealthNotes is not { } store)
+        {
+            return;
+        }
+
+        if (!Confirm(T("Supprimer cette note ?"), Maus.Core.Reporting.ConfirmationText.Build(T("La note du {0} sera retirée du carnet : « {1} ».", NoteDay(note), note.Text), undo: T("aucun ; une note supprimée ne se retrouve pas."))))
+        {
+            return;
+        }
+
+        try
+        {
+            await Task.Run(() => store.Remove(note.Id));
+            HealthNoteMessage = string.Empty;
+        }
+        catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException)
+        {
+            HealthNoteMessage = T("La note n'a pas pu être supprimée : {0}", Maus.Core.Diagnostics.ErrorText.For(ex));
+        }
+
+        await RefreshHealthNotesAsync();
+    }
+
+    /// <summary>Relit les notes, hors du fil de la fenêtre. Un fichier illisible est dit tel quel, sans rien afficher à sa place.</summary>
+    private async Task RefreshHealthNotesAsync()
+    {
+        if (_histories.HealthNotes is not { } store)
+        {
+            return;
+        }
+
+        var (read, notes) = await Task.Run(() => (store.TryLoad(out var kept), kept));
+        HealthNotes.Clear();
+        foreach (var note in notes)
+        {
+            HealthNotes.Add(new HealthNoteRow(
+                T("Le {0}, noté par vous : {1}", NoteDay(note), note.Text),
+                T("Supprimer la note du {0}", NoteDay(note)),
+                new AsyncCommand(() => DeleteHealthNoteAsync(note))));
+        }
+
+        if (!read)
+        {
+            HealthNoteMessage = T("Les notes du carnet n'ont pas pu être relues pour l'instant : rien n'est affiché à leur place. Si le fichier est abîmé, la prochaine note repart d'un fichier neuf, et une copie de l'ancien reste à côté.");
+        }
+        else if (_healthNotesUnread)
+        {
+            // Relu depuis : le message d'échec de lecture n'a plus lieu d'être.
+            HealthNoteMessage = string.Empty;
+        }
+
+        _healthNotesUnread = !read;
+    }
+
+    private static string NoteDay(HealthNote note) => note.At.LocalDateTime.ToString("d", Culture);
 
     /// <summary>Après un audit : note ce qu'il a pu lire. Un carnet non écrit ne gêne jamais l'audit.</summary>
     private async Task RecordHealthLogAsync(bool elevated, bool readOnly = false)

@@ -17,7 +17,7 @@ public sealed class LimitedAuditTests
 
     private static readonly string[] NeedAudit = ["Mon PC démarre lentement", "Mon PC se réveille la nuit", "Mon PC est-il bien protégé ?", "Je veux demander de l'aide"];
 
-    private static readonly string[] NeedNoAudit = ["Mon PC est lent", "Mon PC a planté ou s'est éteint tout seul", "Je n'ai plus de place sur le disque", "Internet rame", "Le son craque ou les jeux saccadent"];
+    private static readonly string[] NeedNoAudit = ["Mon PC est lent", "Mon PC a planté ou s'est éteint tout seul", "La barre des tâches ne répond plus", "Je n'ai plus de place sur le disque", "Internet rame", "Le son craque ou les jeux saccadent"];
 
     private static TestBench Limited(params PlannedChange[] plan)
     {
@@ -596,6 +596,61 @@ public sealed class LimitedAuditTests
             Assert.True(model.ShowByModule);
             Assert.Equal(module, model.SelectedModule?.Id);
         }
+    });
+
+    /// <summary>0.8.7.2 : « La barre des tâches ne répond plus ». Le faux Explorateur du banc d'essai : le vrai n'est jamais arrêté.</summary>
+    [Fact]
+    public void A_stuck_taskbar_restarts_explorer_only_after_a_confirmation_that_promises_nothing() => UiThread.Run(async () =>
+    {
+        using var bench = new TestBench { Answer = (_, _) => false };
+        var model = bench.ViewModel;
+        var row = Row(model, "La barre des tâches ne répond plus");
+        Assert.Same(model.RestartStuckExplorerCommand, row.Action);
+        Assert.Contains("fenêtres de dossiers", row.Detail, StringComparison.Ordinal);
+
+        // Refus : rien n'est arrêté.
+        await model.RestartStuckExplorerAsync();
+
+        Assert.Equal(0, bench.Shell.Stops);
+        var (title, message) = Assert.Single(bench.Questions);
+        Assert.Equal("Redémarrer l'Explorateur ?", title);
+        Assert.Contains("fenêtres de dossiers ouvertes seront fermées", message, StringComparison.Ordinal);
+        Assert.Contains("disparaître quelques secondes", message, StringComparison.Ordinal);
+        Assert.Contains("ne prouve pas que le souci est réglé", message, StringComparison.Ordinal);
+
+        // Accord : l'Explorateur de la session est arrêté une fois, sans aucune opération du moteur administrateur.
+        bench.Answer = (_, _) => true;
+        var calls = bench.Fake.Calls.Count;
+        await model.RestartStuckExplorerAsync();
+
+        Assert.Equal(1, bench.Shell.Stops);
+        Assert.Equal(calls, bench.Fake.Calls.Count);
+        Assert.Contains("L'Explorateur a redémarré", model.StatusText, StringComparison.Ordinal);
+        Assert.Contains("ne prouve pas", model.StatusText, StringComparison.Ordinal);
+        Assert.DoesNotContain("corrections", model.StatusText, StringComparison.Ordinal);
+    });
+
+    [Fact]
+    public void A_stuck_taskbar_is_left_alone_when_windows_would_not_restart_explorer() => UiThread.Run(async () =>
+    {
+        using var bench = new TestBench();
+        bench.Shell.AutoRestart = false;
+
+        await bench.ViewModel.RestartStuckExplorerAsync();
+
+        Assert.Equal(0, bench.Shell.Stops);
+        Assert.Contains("AutoRestartShell = 0", bench.ViewModel.StatusText, StringComparison.Ordinal);
+        Assert.DoesNotContain("corrections", bench.ViewModel.StatusText, StringComparison.Ordinal);
+    });
+
+    /// <summary>0.8.7.2 : la ligne « Mon PC est lent » dit que la mesure donne aussi le dernier vrai redémarrage.</summary>
+    [Fact]
+    public void The_slow_pc_line_mentions_the_last_real_restart() => UiThread.Run(() =>
+    {
+        using var bench = new TestBench();
+
+        Assert.Contains("dernier vrai redémarrage", Row(bench.ViewModel, "Mon PC est lent").Detail, StringComparison.Ordinal);
+        return Task.CompletedTask;
     });
 
     [Fact]

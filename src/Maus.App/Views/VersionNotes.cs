@@ -17,6 +17,12 @@ public static class VersionNotes
             T("Nouveau bouton « Créer une image à partager » (Mon PC et Benchmark) : votre PC et votre dernier score en une image, sans rien de privé, à enregistrer ou à copier ; MAUS n'envoie rien."),
             T("MAUS parle aussi allemand et portugais du Brésil : des traductions nouvelles, faites avec Claude. Une erreur ? Signalez-la sur la page GitHub du projet."),
         ],
+        "0.8.7.2" =>
+        [
+            T("« La barre des tâches ne répond plus » dans « Que se passe-t-il ? » : MAUS redémarre l'Explorateur après confirmation, sans demander les droits administrateur."),
+            T("Carnet de santé (page Suivi) : vos propres notes datées, comme « dépoussiéré » ou « pâte thermique changée », marquées « noté par vous » et gardées sur ce PC."),
+            T("Nouvelle carte « Bilan après montage » (page Suivi) : écran resté à 60 Hz, mémoire sans profil XMP ou EXPO et autres réglages déjà relevés par l'audit, réunis en un seul endroit."),
+        ],
         "0.8.7.1" =>
         [
             T("Test de la clé USB plus honnête : une clé contrefaite peut écrire par-dessus les fichiers déjà présents, MAUS le dit et demande une clé vide ou sauvegardée."),

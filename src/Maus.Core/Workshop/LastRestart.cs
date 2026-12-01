@@ -21,6 +21,15 @@ public enum FastStartupSetting
 /// Le dernier vrai redémarrage, dit à côté de « Pourquoi mon PC est lent ? » : un fait daté, sans seuil, sans durée (elle compterait
 /// la veille) et sans lien affirmé avec la lenteur.
 /// </summary>
+/// <remarks>
+/// Pourquoi l'essai proposé est « Redémarrer » et pas « Arrêter », sources Microsoft Learn :
+/// « Distinguishing Fast Startup from Wake-from-Hibernation »
+/// (https://learn.microsoft.com/windows-hardware/drivers/kernel/distinguishing-fast-startup-from-wake-from-hibernation) : avec le
+/// démarrage rapide, l'arrêt ferme la session de l'utilisateur mais met la session du noyau en veille prolongée, et l'allumage suivant
+/// la reprend au lieu de tout redémarrer ; commande <c>shutdown</c>
+/// (https://learn.microsoft.com/windows-server/administration/windows-commands/shutdown) : <c>/r</c> fait un arrêt complet puis
+/// redémarre, <c>/hybrid</c> un arrêt qui prépare le démarrage rapide.
+/// </remarks>
 /// <param name="RestartedAt">Dernier démarrage complet de Windows.</param>
 /// <param name="FastStartedAt">Dernier allumage, si Windows l'a noté comme un démarrage rapide.</param>
 public sealed record LastRestart(DateTime? RestartedAt, DateTime? FastStartedAt, FastStartupSetting Setting)
