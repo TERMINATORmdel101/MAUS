@@ -2,11 +2,11 @@
 
 Les versions sont testées avec des simulations (faux registre, faux WMI, faux registres de contrôleur mémoire…). Depuis la 0.3.3-alpha, une partie des fonctions est aussi essayée sur le PC Windows du porteur : un seul PC, et pas toutes les fonctions (pour la 0.8.6, voir « Essais sur un vrai PC »).
 
-## 0.8.7.2 — 01/12/2026 — petite version de nouveautés, sur GitHub seulement
+## 0.8.7.2 — 01/12/2026 — petite version de nouveautés
 
-Une petite version de nouveautés, publiée sur GitHub seulement : le Microsoft Store et winget restent en 0.8.7. Rien de nouveau n'est mesuré, aucun seuil n'est ajouté, et le moteur administrateur garde ses 31 opérations, sans changement.
+Une petite version de nouveautés, publiée sur GitHub le 01/12/2026, puis envoyée à winget et au Microsoft Store (en ligne après leurs vérifications). Rien de nouveau n'est mesuré, aucun seuil n'est ajouté, et le moteur administrateur garde ses 31 opérations, sans changement.
 
-**Essais** : les 3 591 tests automatiques passent. Rien n'a encore été essayé sur un vrai PC : l'allure des nouvelles cartes à l'écran, et le vrai redémarrage de l'Explorateur depuis la nouvelle ligne.
+**Essais** : les 3 591 tests automatiques passent. Essayé sur le PC du porteur le 01/12/2026, sans droits administrateur : la ligne « La barre des tâches ne répond plus » (l'Explorateur s'arrête, Windows le relance en une seconde, barre des tâches et Bureau revenus), l'ajout et la suppression d'une note du carnet, le bilan après montage avant et après un audit (« Voir le constat » ouvre le bon module), et la date du dernier vrai redémarrage dans « Mon PC est lent » (la même que celle de Windows). Pas encore regardé à l'écran : l'allure des nouvelles cartes.
 
 ### Nouveautés
 
