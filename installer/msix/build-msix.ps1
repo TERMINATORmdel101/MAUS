@@ -15,11 +15,17 @@ param([string]$OutputFolder, [switch]$Overwrite)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 
-# Version de Directory.Build.props, au format du Store (x.y.z.0).
+# Version de Directory.Build.props, au format du Store (x.y.z.0 : le Store réserve la 4e partie, toujours 0). Depuis la
+# 0.8.7.2, la 3e partie vaut z × 100 + w pour une version x.y.z.w : 0.8.7.2 → 0.8.702.0, 0.8.8 → 0.8.800.0. Une demi-version
+# tient ainsi entre deux versions et l'ordre reste croissant (la 0.8.7, envoyée avant ce changement, était 0.8.7.0).
 [xml]$props = Get-Content (Join-Path $root 'Directory.Build.props')
 $version = @($props.Project.PropertyGroup | ForEach-Object { $_.Version } | Where-Object { $_ })[0]
 if (-not $version) { throw "Version introuvable dans Directory.Build.props" }
-$msixVersion = "$version.0"
+$parts = $version.Split('.')
+if ($parts.Count -lt 3 -or $parts.Count -gt 4 -or @($parts | Where-Object { $_ -notmatch '^\d+$' }).Count -gt 0) { throw "Version inattendue : $version (x.y.z ou x.y.z.w)" }
+$sub = if ($parts.Count -eq 4) { [int]$parts[3] } else { 0 }
+if ($sub -gt 99 -or [int]$parts[2] -gt 654) { throw "Version trop grande pour le Store : $version" }
+$msixVersion = "$($parts[0]).$($parts[1]).$([int]$parts[2] * 100 + $sub).0"
 
 $out = if ($OutputFolder) { $OutputFolder } else { Join-Path $root 'artifacts\msix' }
 $files = Join-Path $out 'files'
