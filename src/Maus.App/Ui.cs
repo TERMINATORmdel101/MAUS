@@ -787,6 +787,16 @@ public static class Ui
 
     public static string HealthLogIntro => T("Une ligne datée à chaque audit, comparée uniquement à ce PC lui-même. Aucune prédiction de panne, aucun seuil : MAUS suit les nombres que ses constats vous disent de surveiller.");
 
+    public static string HealthNotesTitle => T("Vos notes");
+
+    public static string HealthNotesIntro => T("Notez ce que MAUS ne voit pas : « dépoussiéré », « pâte thermique changée »… Chaque note est datée du jour où vous l'écrivez et marquée « noté par vous » : MAUS ne vérifie rien. Les notes restent sur ce PC : elles n'entrent dans aucun rapport, ni dans « Demander de l'aide ».");
+
+    public static string HealthNoteInput => T("Nouvelle note");
+
+    public static string HealthNoteAdd => T("Ajouter la note");
+
+    public static string HealthNoteDelete => T("Supprimer");
+
     public static string CoolingTestTitle => T("Refroidissement");
 
     public static string CoolingTestIntro => T("Mesure la montée en température sous charge et le retour au calme, puis compare avec la dernière fois. Peut révéler un ventilateur encrassé ou une pâte thermique fatiguée.");

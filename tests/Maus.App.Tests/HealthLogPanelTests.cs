@@ -87,11 +87,109 @@ public sealed partial class HealthLogPanelTests
         Assert.False(File.Exists(bench.HealthLogPath));
     });
 
+    // ----- Notes écrites par l'utilisateur (0.8.7.2) -----
+
+    [Fact]
+    public void A_note_is_dated_marked_as_yours_and_kept_next_to_the_log() => UiThread.Run(async () =>
+    {
+        using var bench = new TestBench();
+        var model = bench.ViewModel;
+
+        model.HealthNoteDraft = "  dépoussiéré,\npâte thermique changée  ";
+        await model.AddHealthNoteAsync();
+
+        var row = Assert.Single(model.HealthNotes);
+        Assert.Contains(DateTime.Now.ToString("d", Maus.Core.Localization.Texts.Culture), row.Line, StringComparison.Ordinal);
+        Assert.Contains("noté par vous : dépoussiéré, pâte thermique changée", row.Line, StringComparison.Ordinal);
+        Assert.Empty(model.HealthNoteDraft);
+        Assert.False(model.HasHealthNoteMessage);
+        Assert.Equal(Path.GetDirectoryName(bench.HealthLogPath), Path.GetDirectoryName(bench.HealthNotesPath));
+        Assert.Single(new HealthNoteStore(bench.HealthNotesPath).Load());
+
+        // Relue à l'affichage de la carte, même sans aucun audit.
+        await bench.ViewModel.RefreshHealthLogAsync();
+        Assert.Single(model.HealthNotes);
+    });
+
+    [Fact]
+    public void An_empty_note_is_refused_and_nothing_is_written() => UiThread.Run(async () =>
+    {
+        using var bench = new TestBench();
+
+        bench.ViewModel.HealthNoteDraft = " \n ";
+        await bench.ViewModel.AddHealthNoteAsync();
+
+        Assert.Contains("vide", bench.ViewModel.HealthNoteMessage, StringComparison.Ordinal);
+        Assert.Empty(bench.ViewModel.HealthNotes);
+        Assert.False(File.Exists(bench.HealthNotesPath));
+    });
+
+    [Fact]
+    public void A_note_is_deleted_only_after_a_confirmation() => UiThread.Run(async () =>
+    {
+        using var bench = new TestBench { Answer = (_, _) => false };
+        var model = bench.ViewModel;
+        model.HealthNoteDraft = "pâte thermique changée";
+        await model.AddHealthNoteAsync();
+        model.HealthNoteDraft = "dépoussiéré";
+        await model.AddHealthNoteAsync();
+        var note = new HealthNoteStore(bench.HealthNotesPath).Load().Single(n => n.Text == "dépoussiéré");
+
+        await model.DeleteHealthNoteAsync(note);
+
+        Assert.Equal(2, model.HealthNotes.Count);
+        var (title, message) = Assert.Single(bench.Questions);
+        Assert.Equal("Supprimer cette note ?", title);
+        Assert.Contains("« dépoussiéré »", message, StringComparison.Ordinal);
+
+        bench.Answer = (_, _) => true;
+        await model.DeleteHealthNoteAsync(note);
+
+        var left = Assert.Single(model.HealthNotes);
+        Assert.Contains("pâte thermique changée", left.Line, StringComparison.Ordinal);
+        Assert.Single(new HealthNoteStore(bench.HealthNotesPath).Load());
+    });
+
+    [Fact]
+    public void Damaged_notes_are_said_and_nothing_is_shown_in_their_place() => UiThread.Run(async () =>
+    {
+        using var bench = new TestBench();
+        Directory.CreateDirectory(Path.GetDirectoryName(bench.HealthNotesPath)!);
+        await File.WriteAllTextAsync(bench.HealthNotesPath, "{ abîmé");
+
+        await bench.ViewModel.RefreshHealthLogAsync();
+
+        Assert.Empty(bench.ViewModel.HealthNotes);
+        Assert.Contains("n'ont pas pu être relues", bench.ViewModel.HealthNoteMessage, StringComparison.Ordinal);
+
+        // Relu correctement ensuite : le message s'en va.
+        File.Delete(bench.HealthNotesPath);
+        await bench.ViewModel.RefreshHealthLogAsync();
+        Assert.False(bench.ViewModel.HasHealthNoteMessage);
+    });
+
+    [Fact]
+    public void A_note_stays_out_of_the_measured_log() => UiThread.Run(async () =>
+    {
+        using var bench = new TestBench();
+        bench.Results.Add(Disk(3));
+        var model = bench.ViewModel;
+        await model.RunAuditAsync();
+        model.HealthNoteDraft = "note-privee-7Q4";
+        await model.AddHealthNoteAsync();
+        await model.RunAuditAsync();
+
+        Assert.DoesNotContain("note-privee-7Q4", File.ReadAllText(bench.HealthLogPath), StringComparison.Ordinal);
+        Assert.Single(model.HealthNotes);
+        Assert.Equal(2, new HealthLogStore(bench.HealthLogPath).Load().Count);
+    });
+
     [Fact]
     public void Every_binding_of_the_panel_exists()
     {
         var names = typeof(MainViewModel).GetProperties().Select(p => p.Name)
             .Concat(typeof(HealthLogRow).GetProperties().Select(p => p.Name))
+            .Concat(typeof(HealthNoteRow).GetProperties().Select(p => p.Name))
             .ToHashSet(StringComparer.Ordinal);
 
         var bindings = Binding().Matches(File.ReadAllText(PanelFile())).Select(m => m.Groups[1].Value).ToList();

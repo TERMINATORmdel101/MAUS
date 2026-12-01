@@ -86,6 +86,20 @@ public class FakeEngine : DispatchProxy
     }
 }
 
+/// <summary>Explorateur d'essai : aucun processus n'est arrêté ; Windows est censé le relancer tout de suite.</summary>
+internal sealed class FakeShell : IShellProcesses
+{
+    public int Stops { get; private set; }
+
+    public bool AutoRestart { get; set; } = true;
+
+    public bool AutoRestartEnabled() => AutoRestart;
+
+    public int Count() => 1;
+
+    public void StopShell() => Stops++;
+}
+
 /// <summary>Un ViewModel complet, branché sur un moteur d'essai ; ses historiques et ses journaux vont dans un dossier temporaire.</summary>
 internal sealed class TestBench : IDisposable
 {
@@ -116,10 +130,14 @@ internal sealed class TestBench : IDisposable
             new BenchmarkHistory(Path.Combine(_folder, "health.json")),
             new BenchmarkHistory(Path.Combine(_folder, "measures.json")),
             snapshots,
-            HealthLog: new Maus.Core.Follow.HealthLogStore(HealthLogPath)))
+            HealthLog: new Maus.Core.Follow.HealthLogStore(HealthLogPath),
+            HealthNotes: new Maus.Core.Follow.HealthNoteStore(HealthNotesPath)))
         {
             Engine = engine,
             PreferencesStore = Store,
+
+            // Jamais le vrai Explorateur arrêté par un test : un faux, qui revient tout de suite.
+            NewExplorerRestart = () => new ExplorerRestart(Shell, (_, _) => Task.CompletedTask),
             Confirm = (title, message) =>
             {
                 Questions.Add((title, message));
@@ -152,6 +170,12 @@ internal sealed class TestBench : IDisposable
 
     /// <summary>Carnet de santé : il note aussi un audit sans droits, à part des historiques ci-dessous.</summary>
     public string HealthLogPath => Path.Combine(_folder, "carnet", "health-log.json");
+
+    /// <summary>Notes écrites par l'utilisateur dans le carnet.</summary>
+    public string HealthNotesPath => Path.Combine(_folder, "carnet", "health-notes.json");
+
+    /// <summary>Explorateur d'essai : compte ses arrêts, ne touche à rien.</summary>
+    public FakeShell Shell { get; } = new();
 
     /// <summary>Fichiers d'historique écrits : scores, mesures, résumés d'audit.</summary>
     public IEnumerable<string> HistoryFiles => Directory.GetFiles(_folder).Select(Path.GetFileName)!;

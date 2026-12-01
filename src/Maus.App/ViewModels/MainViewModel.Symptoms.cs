@@ -15,17 +15,19 @@ public sealed record SymptomRow(string Title, string Detail, string ActionLabel,
 
 /// <summary>
 /// « Que se passe-t-il ? » (0.8.6) : les réponses qui existent déjà, cherchées par symptôme plutôt que par module. Chaque ligne
-/// dit où elle mène : c'est un chemin vers un outil, pas un diagnostic. Aucune détection nouvelle, aucune opération du moteur.
+/// dit où elle mène : c'est un chemin vers un outil, pas un diagnostic. Aucune détection nouvelle, aucune opération du moteur
+/// (le redémarrage de l'Explorateur, 0.8.7.2, est fait par la fenêtre elle-même, avec sa confirmation).
 /// </summary>
 public sealed partial class MainViewModel
 {
     /// <summary>Recalculée à chaque audit : une ligne qui a besoin de l'audit le dit tant qu'il n'est pas fait, et le propose.</summary>
     public IReadOnlyList<SymptomRow> Symptoms =>
     [
-        new(T("Mon PC est lent"), T("Mesure pendant une minute ce qui occupe votre PC."), T("Mesurer"), SlowPcCommand),
+        new(T("Mon PC est lent"), T("Mesure pendant une minute ce qui occupe votre PC, puis donne la date du dernier vrai redémarrage de Windows."), T("Mesurer"), SlowPcCommand),
         FromAudit(T("Mon PC démarre lentement"), T("Ouvre les constats du démarrage : sa durée et les programmes lancés à l'ouverture de session."), new ParameterCommand(_ => ShowModuleFindings("M12"))),
         FromAudit(T("Mon PC se réveille la nuit"), T("Ouvre les constats de l'alimentation : ce qui peut le réveiller."), new ParameterCommand(_ => ShowModuleFindings("M05"))),
         new(T("Mon PC a planté ou s'est éteint tout seul"), T("Ouvre la page Suivi : la carte « Mon PC a planté » montre les 30 derniers jours sur une seule liste."), T("Voir"), new ParameterCommand(_ => SelectedTab = TabFollow)),
+        new(T("La barre des tâches ne répond plus"), T("Redémarre l'Explorateur de Windows (barre des tâches et Bureau), après confirmation. Les fenêtres de dossiers ouvertes se ferment."), T("Redémarrer l'Explorateur"), RestartStuckExplorerCommand),
         new(T("Je n'ai plus de place sur le disque"), T("Ouvre l'analyse de l'espace disque."), T("Voir"), Open(WorkshopViewModel.SectionStorage)),
         new(T("Internet rame"), T("Ouvre la page Tests sur la tuile Réseau : le test de connexion."), T("Voir"), OpenTests(WorkshopViewModel.FamilyNet)),
         new(T("Le son craque ou les jeux saccadent"), T("Ouvre la page Tests sur la tuile Processeur : le test de latence des pilotes, avec les droits administrateur."), T("Voir"), OpenTests(WorkshopViewModel.FamilyCpu)),

@@ -535,6 +535,7 @@ public sealed partial class MainViewModel
         OnPropertyChanged(nameof(ShowLastAudit));
         OnPropertyChanged(nameof(IsPastScore));
         OnPropertyChanged(nameof(Symptoms));
+        RaiseAfterBuild();
         NotifyJourney();
     }
 }

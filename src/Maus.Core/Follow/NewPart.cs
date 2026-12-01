@@ -306,10 +306,11 @@ public static partial class PartsReader
 }
 
 /// <summary>Un constat existant, tel qu'un audit l'a laissé : <c>Current</c> et <c>Expected</c> manquent pour un audit gardé.</summary>
-public sealed record PartCheck(string Id, string ModuleId, string Title, FindingStatus Status, string? Current = null, string? Expected = null)
+/// <param name="Acknowledged">Marqué « voulu » par l'utilisateur (montré alors comme une information).</param>
+public sealed record PartCheck(string Id, string ModuleId, string Title, FindingStatus Status, string? Current = null, string? Expected = null, bool Acknowledged = false)
 {
     public static IEnumerable<PartCheck> From(IEnumerable<ModuleResult> results) =>
-        results.SelectMany(r => r.Findings.Select(f => new PartCheck(f.Id, r.ModuleId, f.Title, f.Status, f.Current, f.Expected)));
+        results.SelectMany(r => r.Findings.Select(f => new PartCheck(f.Id, r.ModuleId, f.Title, f.Status, f.Current, f.Expected, f.AcknowledgedFrom is not null)));
 
     public static IEnumerable<PartCheck> From(AuditSnapshot snapshot) =>
         snapshot.Findings.Select(f => new PartCheck(f.Id, f.ModuleId, f.Title, f.Status));
@@ -413,9 +414,9 @@ public static class NewPartView
         }
     }
 
-    private static bool NeedsAction(PartCheck check) => check.Status is FindingStatus.Improvable or FindingStatus.Warning or FindingStatus.Problem;
+    internal static bool NeedsAction(PartCheck check) => check.Status is FindingStatus.Improvable or FindingStatus.Warning or FindingStatus.Problem;
 
-    private static string Line(PartCheck check)
+    internal static string Line(PartCheck check)
     {
         if (check.Status == FindingStatus.Unknown)
         {

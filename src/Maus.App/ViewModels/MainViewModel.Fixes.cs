@@ -535,11 +535,44 @@ public sealed partial class MainViewModel
             return;
         }
 
-        var restart = new ExplorerRestart(new WindowsShellProcesses(new WindowsRegistryReader()));
+        var restart = NewExplorerRestart();
         var result = await Task.Run(() => restart.RunAsync());
         FixReport = (FixReport.Length > 0 ? FixReport + Environment.NewLine + Environment.NewLine : string.Empty) + result.Message;
         if (result.Succeeded)
         {
+            NeedsExplorerRestart = false;
+        }
+    }
+
+    /// <summary>
+    /// Le redémarrage de l'Explorateur, fait par la fenêtre elle-même (jamais par le moteur administrateur) : l'Explorateur de la
+    /// session est arrêté, Windows le relance avec les droits de l'utilisateur. Remplaçable pour les tests : un test n'arrête jamais
+    /// le vrai Explorateur.
+    /// </summary>
+    internal Func<ExplorerRestart> NewExplorerRestart { get; init; } = () => new ExplorerRestart(new WindowsShellProcesses(new WindowsRegistryReader()));
+
+    /// <summary>« La barre des tâches ne répond plus » (0.8.7.2), dans « Que se passe-t-il ? ».</summary>
+    public ICommand RestartStuckExplorerCommand => _restartStuckExplorer ??= new AsyncCommand(RestartStuckExplorerAsync);
+
+    private ICommand? _restartStuckExplorer;
+
+    /// <summary>
+    /// Même redémarrage qu'après les corrections, avec sa limite dite avant : la barre qui revient ne prouve pas que le souci est
+    /// réglé. Le résultat s'affiche à l'accueil, où se trouve la ligne.
+    /// </summary>
+    internal async Task RestartStuckExplorerAsync()
+    {
+        if (!Confirm(T("Redémarrer l'Explorateur ?"), Maus.Core.Reporting.ConfirmationText.Build(ExplorerRestart.Warning, risk: ExplorerRestart.NoProof, undo: T("l'Explorateur redémarre de lui-même ; seules les fenêtres de dossiers ouvertes se ferment."), reminder: Maus.Core.Legal.Disclaimer.OperationReminder)))
+        {
+            return;
+        }
+
+        var restart = NewExplorerRestart();
+        var result = await Task.Run(() => restart.RunAsync(ExplorerRestartReason.Unresponsive));
+        StatusText = result.Message;
+        if (result.Succeeded)
+        {
+            // Des corrections de la barre des tâches attendaient ce redémarrage : il vient d'avoir lieu.
             NeedsExplorerRestart = false;
         }
     }

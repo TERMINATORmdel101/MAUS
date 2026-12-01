@@ -2,6 +2,23 @@
 
 Les versions sont testées avec des simulations (faux registre, faux WMI, faux registres de contrôleur mémoire…). Depuis la 0.3.3-alpha, une partie des fonctions est aussi essayée sur le PC Windows du porteur : un seul PC, et pas toutes les fonctions (pour la 0.8.6, voir « Essais sur un vrai PC »).
 
+## 0.8.7.2 — 01/12/2026 — petite version de nouveautés, sur GitHub seulement
+
+Une petite version de nouveautés, publiée sur GitHub seulement : le Microsoft Store et winget restent en 0.8.7. Rien de nouveau n'est mesuré, aucun seuil n'est ajouté, et le moteur administrateur garde ses 31 opérations, sans changement.
+
+**Essais** : les 3 591 tests automatiques passent. Rien n'a encore été essayé sur un vrai PC : l'allure des nouvelles cartes à l'écran, et le vrai redémarrage de l'Explorateur depuis la nouvelle ligne.
+
+### Nouveautés
+
+- **« La barre des tâches ne répond plus »** (accueil simple, liste « Que se passe-t-il ? ») : le bouton « Redémarrer l'Explorateur », qui n'apparaissait qu'après certaines corrections, est maintenant là à tout moment. Avant, MAUS dit que la barre des tâches et le Bureau disparaissent quelques secondes, que les fenêtres de dossiers ouvertes se ferment, et que le retour de la barre des tâches ne prouve pas que le souci est réglé. MAUS arrête l'Explorateur de votre session et laisse Windows le relancer lui-même, comme après un plantage : il ne demande pas les droits administrateur, et ne fait rien si Windows est réglé pour ne pas relancer l'Explorateur. Le Gestionnaire des tâches (Ctrl+Maj+Échap) permet aussi de le faire.
+- **« Mon PC est lent »** : la ligne de « Que se passe-t-il ? » dit maintenant que la mesure d'une minute donne aussi la date du dernier vrai redémarrage de Windows. Cette date est affichée depuis la 0.8.6 ; le code cite désormais les pages de Microsoft qui expliquent pourquoi l'essai proposé est « Redémarrer » et pas « Arrêter » quand le démarrage rapide est actif. Toujours aucun seuil, aucun gain promis, aucun lien affirmé avec la lenteur.
+- **Vos notes dans le carnet de santé** (page Suivi) : vous pouvez noter ce que MAUS ne voit pas (« dépoussiéré », « pâte thermique changée »…). Chaque note est datée du jour où vous l'écrivez, marquée « noté par vous » (MAUS ne vérifie rien) et peut être supprimée, après confirmation. Une note tient sur une ligne de 200 caractères au plus ; le carnet en garde 200 au plus, et au-delà MAUS demande d'en supprimer une plutôt que d'effacer la plus ancienne. Les notes sont gardées dans `health-notes.json`, à côté du carnet, avec les mêmes précautions que les autres historiques. Elles n'entrent dans aucun rapport, ni dans le dossier du PC, ni dans « Demander de l'aide », et ne quittent jamais le PC.
+- **Bilan après montage** (page Suivi, sous « J'ai changé une pièce ») : une carte qui s'ouvre d'un clic et réunit ce que l'audit de la fenêtre a déjà relevé après un montage ou un changement de pièce : écran branché sur la carte mère, écran sous sa plus haute fréquence (souvent resté à 60 Hz), mémoire à sa vitesse standard sans son profil XMP ou EXPO, mémoire en simple canal, carte graphique sur le pilote de base de Windows, lien PCIe réduit, Resizable BAR inactif. Ce qui est à voir vient d'abord ; chaque ligne reprend le verdict de son constat et ouvre les constats de son module. Sans audit, la carte le dit et propose de le lancer. MAUS ne connaît ni la qualité du câble ni le maximum de la carte mère : « rien à signaler » veut dire que l'audit n'a rien relevé, pas que tout est au mieux.
+
+### Correction
+
+- **Redémarrage de l'Explorateur** : si Windows refuse d'arrêter l'Explorateur, MAUS le dit avec la marche à suivre au lieu d'afficher une fenêtre d'erreur.
+
 ## 0.8.7.1 — 25/11/2026 — demi-version de corrections, sur GitHub seulement
 
 Une version intermédiaire, publiée seulement sur GitHub : le Microsoft Store et winget restent en 0.8.7 et passeront directement à la 0.8.8. Elle reprend les corrections déjà prêtes de la 0.8.8. Le moteur administrateur garde ses 31 opérations ; il devient plus strict à deux endroits (marque « voulu » après un changement de langue, PC dépanné avec le compte d'un autre administrateur).
