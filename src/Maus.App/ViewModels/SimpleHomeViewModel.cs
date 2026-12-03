@@ -67,6 +67,7 @@ public sealed class SimpleCheckStep(string label) : ObservableObject
             if (SetProperty(ref _isDone, value))
             {
                 OnPropertyChanged(nameof(Icon));
+                OnPropertyChanged(nameof(StateText));
             }
         }
     }
@@ -79,11 +80,15 @@ public sealed class SimpleCheckStep(string label) : ObservableObject
             if (SetProperty(ref _isCurrent, value))
             {
                 OnPropertyChanged(nameof(Icon));
+                OnPropertyChanged(nameof(StateText));
             }
         }
     }
 
     public string Icon => IsDone ? DoneGlyph : IsCurrent ? CurrentGlyph : WaitingGlyph;
+
+    /// <summary>L'état en mots, pour le lecteur d'écran (le pictogramme ne se lit pas).</summary>
+    public string StateText => IsDone ? T("Fait") : IsCurrent ? T("En cours") : T("À venir");
 }
 
 /// <summary>

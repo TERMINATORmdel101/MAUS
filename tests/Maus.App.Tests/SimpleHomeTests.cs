@@ -16,6 +16,8 @@ public sealed class SimpleHomeTests
 
     private static readonly string[] StepLabels = ["Windows et ses mises à jour", "Le démarrage", "Les disques", "La sécurité", "Le matériel"];
 
+    private static readonly string[] StepStates = ["Fait", "Fait", "En cours", "À venir", "À venir"];
+
     private static readonly bool[] AllChecked = [true, true, true];
 
     private static readonly string[] KeptTitles = ["Optimisation 1", "Optimisation 3"];
@@ -86,6 +88,7 @@ public sealed class SimpleHomeTests
         Assert.True(model.CheckSteps[1].IsDone);
         Assert.True(model.CheckSteps[2].IsCurrent);
         Assert.Equal(3, model.CheckSteps.Select(s => s.Icon).Distinct().Count());
+        Assert.Equal(StepStates, model.CheckSteps.Select(s => s.StateText));
         Assert.Equal(45, model.Progress);
         return Task.CompletedTask;
     });
