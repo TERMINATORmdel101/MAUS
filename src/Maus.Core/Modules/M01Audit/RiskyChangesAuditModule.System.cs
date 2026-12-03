@@ -126,8 +126,9 @@ public sealed partial class RiskyChangesAuditModule
             return ActivationCheck.Neutral(
                 IsSet(server) ? T("canal {0}, serveur {1}", channel, server) : T("canal {0}", channel),
                 expected,
-                T("L'activation de Windows semble passer par un serveur d'activation (KMS) non officiel, ce qui est inhabituel sur une édition Famille ou Pro " +
-                "hors entreprise. ") + explanation);
+                // MAUS ne sait rien du serveur : il décrit le canal, sans le juger (celui d'un employeur ou d'une école est légitime).
+                T("L'activation de Windows semble passer par un serveur d'activation en volume (KMS). C'est l'usage dans une entreprise ou une école, " +
+                "plus rare sur une édition Famille ou Pro personnelle. ") + explanation);
         }
 
         return licensed

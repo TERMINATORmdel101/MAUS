@@ -26,13 +26,27 @@ public sealed partial class RiskyChangesAuditModule
 
     private static Check AutoLogonCheck => new("M01.auto-logon", T("Session ouverte automatiquement"), NetworkCategory, Severity.Medium);
 
-    private static Finding DetectRemoteDesktop(IRegistryReader registry, bool managed)
+    private static Finding DetectRemoteDesktop(IRegistryReader registry, bool managed, bool homeEdition)
     {
         var explanation = T("Le Bureau à distance permet de prendre la main sur ce PC depuis un autre ordinateur. C'est utile si vous vous en servez ; sinon, c'est une porte d'entrée de plus.");
         var expected = T("fermé, sauf si vous vous en servez");
-        if (registry.GetDword(Hklm, TerminalServerKey, "fDenyTSConnections") != 0)
+        var deny = registry.GetDword(Hklm, TerminalServerKey, "fDenyTSConnections");
+        if (deny is null)
+        {
+            // Valeur absente ou d'un autre type : rien ne dit l'état réel, ni « fermé » ni « ouvert ».
+            return RemoteDesktopCheck.Unknown(T("Valeur fDenyTSConnections absente ou illisible : MAUS ne peut pas dire si le Bureau à distance est ouvert."));
+        }
+
+        if (deny != 0)
         {
             return RemoteDesktopCheck.Compliant(T("fermé"), expected, explanation);
+        }
+
+        if (homeEdition)
+        {
+            // Windows Famille ne reçoit pas de connexion Bureau à distance et sa page des Paramètres n'a pas d'interrupteur :
+            // la valeur seule ne dit pas si le PC est joignable, et le conseil habituel n'aurait rien à couper.
+            return RemoteDesktopCheck.Unknown(T("La valeur du registre dit « ouvert », mais Windows Famille ne propose pas le Bureau à distance (pas d'interrupteur dans les Paramètres) : MAUS ne peut pas dire si un autre outil le rend accessible."));
         }
 
         return managed

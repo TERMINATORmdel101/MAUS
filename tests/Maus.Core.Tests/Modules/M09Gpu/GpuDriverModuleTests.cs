@@ -1,6 +1,7 @@
 using Maus.Core.Hardware;
 using Maus.Core.Modules.M09Gpu;
 using Maus.Core.Platform;
+using Maus.Core.Reporting;
 using Microsoft.Win32;
 
 namespace Maus.Core.Tests.Modules.M09Gpu;
@@ -39,6 +40,8 @@ public class GpuDriverModuleTests
         Assert.Equal(FindingStatus.Ok, Get(findings, "M09.hags").Status);
         Assert.Null(Get(findings, "M09.hags").SettingsPage);
         Assert.Equal(FindingStatus.Info, Get(findings, "M09.resizable-bar.nvidia").Status);
+        // Absente de la liste des cartes compatibles connues : MAUS ne l'affirme pas incompatible.
+        Assert.Contains("MAUS ne sait pas", Get(findings, "M09.resizable-bar.nvidia").Current, StringComparison.Ordinal);
         Assert.Equal(FindingStatus.Info, Get(findings, "M09.windows-update-drivers").Status);
         Assert.DoesNotContain(findings, f => f.Status is FindingStatus.Problem or FindingStatus.Warning or FindingStatus.Improvable);
     }
@@ -142,6 +145,8 @@ public class GpuDriverModuleTests
 
         var link = Get(findings, "M09.pcie-link.nvidia");
         Assert.Equal(FindingStatus.Improvable, link.Status);
+        // Bleu à l'écran = gravité faible dans le score (pas 4 points d'un écart moyen).
+        Assert.Equal(Severity.Low, HealthScore.GravityOf(link));
         Assert.StartsWith("x8, Gen1", link.Current, StringComparison.Ordinal);
         Assert.StartsWith("x16", link.Expected, StringComparison.Ordinal);
         Assert.StartsWith("D'abord, regardez la largeur pendant un jeu", link.Advice, StringComparison.Ordinal);

@@ -348,7 +348,8 @@ public sealed partial class GpuDriverModule : Fixes.IFixableModule
         }
         else
         {
-            status = FindingStatus.Improvable;
+            // Mesure prise au repos, à confirmer pendant un jeu : optimisation (bleu), gravité faible, comme la couleur le montre.
+            status = FindingStatusExtensions.ForDeviation(Severity.Low);
             advice = T("D'abord, regardez la largeur pendant un jeu ou un test graphique (GPU-Z, champ « Bus Interface ») : le lien peut se réduire au repos. " +
                        "Si elle reste plus petite : certains processeurs et slots secondaires n'offrent que x8 ou x4, et un SSD M.2 peut partager les lignes (voir le manuel de la carte mère). " +
                        "Sinon, PC éteint et débranché, vérifiez que la carte est bien enfoncée dans le slot principal (le plus proche du processeur).");
@@ -360,7 +361,7 @@ public sealed partial class GpuDriverModule : Fixes.IFixableModule
             Title = title,
             Category = SettingsCategory,
             Status = status,
-            Severity = Severity.Medium,
+            Severity = Severity.Low,
             Current = T("x{0}, {1} au moment de l'audit", width, speed),
             Expected = systemMax is not null
                 ? T("x{0} (maximum annoncé par nvidia-smi)", expected)
@@ -488,13 +489,15 @@ public sealed partial class GpuDriverModule : Fixes.IFixableModule
 
         if (!capable)
         {
+            // La liste du catalogue ne contient que des cartes compatibles connues : une carte absente (plus récente, ou oubliée)
+            // n'est pas pour autant incompatible.
             return new Finding
             {
                 Id = id,
                 Title = title,
                 Category = SettingsCategory,
                 Status = FindingStatus.Info,
-                Current = barMiB is > ResizableBarMinMiB ? T("actif (fenêtre de {0} Mio)", barMiB) : T("non pris en charge par cette carte"),
+                Current = barMiB is > ResizableBarMinMiB ? T("actif (fenêtre de {0} Mio)", barMiB) : T("carte absente de la liste de MAUS : MAUS ne sait pas si elle le prend en charge"),
                 Explanation = explanation,
             };
         }

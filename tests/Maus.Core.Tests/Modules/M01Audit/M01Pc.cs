@@ -71,7 +71,8 @@ internal sealed class M01Pc
             .Set(Hklm, Ifeo + @"\notepad.exe", "MitigationOptions", 0)
             .Set(Hklm, HklmRun, "SecurityHealth", @"C:\Windows\System32\SecurityHealthSystray.exe")
             .Set(Hkcu, HkcuRun, "Steam", "\"C:\\Program Files (x86)\\Steam\\steam.exe\" -silent")
-            .Set(Hkcu, InternetSettings, "ProxyEnable", 0);
+            .Set(Hkcu, InternetSettings, "ProxyEnable", 0)
+            .Set(Hklm, @"SYSTEM\CurrentControlSet\Control\Terminal Server", "fDenyTSConnections", 1);
 
         Cim
             .Answer(RiskyChangesAuditModule.DefenderStatusQuery, CimScopes.Defender, new Dictionary<string, object?>

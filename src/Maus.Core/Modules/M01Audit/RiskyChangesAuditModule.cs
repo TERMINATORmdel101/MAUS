@@ -101,7 +101,7 @@ public sealed partial class RiskyChangesAuditModule : IAuditModule
         // Réseau
         findings.Add(Guard(HostsCheck, () => DetectHosts(context)));
         findings.Add(Guard(ProxyCheck, () => DetectProxy(context.Registry, _proxy.Read(), managed)));
-        findings.Add(Guard(RemoteDesktopCheck, () => DetectRemoteDesktop(context.Registry, managed)));
+        findings.Add(Guard(RemoteDesktopCheck, () => DetectRemoteDesktop(context.Registry, managed, context.Windows.IsHomeEdition)));
         findings.Add(Guard(Smb1Check, () => DetectSmb1(context.Cim)));
         findings.Add(Guard(AutoLogonCheck, () => DetectAutoLogon(context.Registry)));
 

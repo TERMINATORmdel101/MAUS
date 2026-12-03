@@ -50,6 +50,26 @@ public class RiskyChangesAuditModuleTests
     }
 
     [Fact]
+    public async Task Remote_desktop_without_value_or_on_home_edition_is_unknown_not_closed_or_open()
+    {
+        // Valeur absente : ni « fermé » en vert, ni « ouvert ».
+        var missing = new M01Pc();
+        missing.Registry.Set(Hklm, @"SYSTEM\CurrentControlSet\Control\Terminal Server", "fDenyTSConnections", null);
+        Assert.Equal(FindingStatus.Unknown, (await missing.RunAsync("M01.remote-desktop")).Status);
+
+        // Windows Famille : pas d'interrupteur dans les Paramètres, donc pas de conseil qui y renvoie.
+        var home = new M01Pc { Windows = new WindowsInfo("Windows 11 Famille", "Core", "25H2", 26200, 6584) };
+        home.Registry.Set(Hklm, @"SYSTEM\CurrentControlSet\Control\Terminal Server", "fDenyTSConnections", 0);
+        var remote = await home.RunAsync("M01.remote-desktop");
+        Assert.Equal(FindingStatus.Unknown, remote.Status);
+        Assert.Null(remote.SettingsPage);
+        Assert.Contains("Windows Famille", remote.Explanation, StringComparison.Ordinal);
+
+        // Fermé sur Famille : vert, comme ailleurs.
+        Assert.Equal(FindingStatus.Ok, (await new M01Pc { Windows = home.Windows }.RunAsync("M01.remote-desktop")).Status);
+    }
+
+    [Fact]
     public async Task Clean_windows_is_fully_compliant()
     {
         var findings = await new M01Pc().RunAsync();
@@ -611,6 +631,8 @@ public class RiskyChangesAuditModuleTests
         Assert.Equal(expected, finding.Status);
         Assert.NotEqual(FindingStatus.Problem, finding.Status);
         Assert.Contains("ne modifie jamais", finding.Explanation, StringComparison.Ordinal);
+        // MAUS ne sait rien du serveur KMS (employeur, école…) : aucun jugement sur lui.
+        Assert.DoesNotContain("officiel", finding.Explanation, StringComparison.Ordinal);
     }
 
     [Fact]
