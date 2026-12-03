@@ -276,7 +276,8 @@ else if (htmlPath is not null)
 }
 else
 {
-    TextReport.Write(report, Console.Out, useColor: !Console.IsOutputRedirected);
+    // Masqué comme --json, --html et --summary : « maus > rapport.txt » se partage aussi volontiers qu'un copier-coller de la console.
+    TextReport.Write(report, Console.Out, useColor: !Console.IsOutputRedirected, PrivacyFilter.ForCurrentUser());
 }
 
 return reportSaved ? AuditExit.Of(results) : 3;

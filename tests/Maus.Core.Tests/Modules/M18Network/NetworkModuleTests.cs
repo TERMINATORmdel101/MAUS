@@ -61,6 +61,18 @@ public class NetworkModuleTests
     }
 
     [Fact]
+    public async Task An_old_link_standard_can_come_from_the_box_as_well_as_from_the_card()
+    {
+        var wifi = new WifiLink(80, 54, 54, 6, 6);
+
+        var finding = Assert.Single(await Detect(Adapters(Adapter("Wi-Fi", 9, 54_000_000)), wifi));
+
+        Assert.Equal(FindingStatus.Improvable, finding.Status);
+        Assert.Contains("carte Wi-Fi du PC ou de la box", finding.Advice, StringComparison.Ordinal);
+        Assert.DoesNotContain("améliore nettement", finding.Advice, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Good_wifi_6_is_compliant()
     {
         var wifi = new WifiLink(88, 1201, 1201, 10, 36) { FrequencyMhz = 5180 };

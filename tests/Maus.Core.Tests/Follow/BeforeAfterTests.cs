@@ -54,14 +54,18 @@ public sealed class BeforeAfterTests
     }
 
     [Fact]
-    public void Separate_ranges_say_probable_and_name_another_explanation()
+    public void Separate_ranges_say_possible_and_name_another_explanation()
     {
         var shorter = One(Session(Day0, Entry("M12.a")), Boots([40, 41, 42, 43, 44], [30, 31, 32, 33, 34]));
         var longer = One(Session(Day0, Entry("M12.a")), Boots([30, 31, 32, 33, 34], [40, 41, 42, 43, 44]));
 
         Assert.Equal(BeforeAfterVerdict.Shorter, shorter.Verdict);
         Assert.Equal(BeforeAfterVerdict.Longer, longer.Verdict);
-        Assert.Contains("probable", shorter.Conclusion, StringComparison.Ordinal);
+
+        // Cinq démarrages de chaque côté ne suffisent pas pour dire « probable » : une mise à jour de Windows donne le même écart.
+        Assert.Contains("possible, pas certain", shorter.Conclusion, StringComparison.Ordinal);
+        Assert.Contains("possible, pas certain", longer.Conclusion, StringComparison.Ordinal);
+        Assert.DoesNotContain("probable", shorter.Conclusion, StringComparison.Ordinal);
         Assert.Contains("Autre chose peut expliquer", shorter.Caution, StringComparison.Ordinal);
         Assert.DoesNotContain("grâce", shorter.Conclusion, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("mise à jour", longer.Caution, StringComparison.Ordinal);
