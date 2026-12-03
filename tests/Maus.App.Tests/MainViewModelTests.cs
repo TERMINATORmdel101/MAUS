@@ -701,6 +701,91 @@ public sealed class MainViewModelTests
         Assert.DoesNotContain("RevertAsync", bench.Fake.Calls);
     });
 
+    [Fact]
+    public void A_second_undo_during_an_undo_waits_and_the_first_report_stays_true() => UiThread.Run(async () =>
+    {
+        using var bench = new TestBench();
+        var now = DateTimeOffset.Now;
+        bench.Sessions.AddRange([Session("a", now.AddMinutes(-5)), Session("b", now)]);
+        await bench.ViewModel.RunAuditAsync();
+        var first = new TaskCompletionSource<RevertResult>();
+        bench.Fake.Answers["RevertAsync"] = _ => first.Task;
+        bench.Answer = (_, _) => true;
+
+        bench.ViewModel.Sessions[0].RevertCommand.Execute(null);
+        for (var i = 0; i < 200 && !bench.Fake.Calls.Contains("RevertAsync"); i++)
+        {
+            await Task.Delay(10);
+        }
+
+        var audits = bench.Fake.Calls.Count(c => c == "RunAuditAsync");
+        bench.ViewModel.Sessions[1].Changes[0].RevertCommand.Execute(null);
+        await bench.ViewModel.RevertTodayAsync();
+        bench.ViewModel.RunAuditCommand.Execute(null);
+
+        Assert.Single(bench.Fake.Calls, c => c == "RevertAsync");
+        Assert.Single(bench.Questions);
+        Assert.Equal(audits, bench.Fake.Calls.Count(c => c == "RunAuditAsync"));
+        var wait = Maus.Core.Localization.Texts.T("Annulation en cours : attendez qu'elle soit finie avant d'en lancer une autre.");
+        Assert.Equal(1, bench.ViewModel.FixReport.Split(wait).Length - 1);
+
+        first.SetResult(new RevertResult(null, []));
+        for (var i = 0; i < 200 && bench.ViewModel.IsWriting; i++)
+        {
+            await Task.Delay(10);
+        }
+
+        Assert.False(bench.ViewModel.IsWriting);
+        Assert.StartsWith(Maus.Core.Localization.Texts.T("Annulation :"), bench.ViewModel.FixReport, StringComparison.Ordinal);
+        Assert.DoesNotContain(Maus.Core.Localization.Texts.T("L'audit de vérification a échoué : les constats affichés sont encore ceux d'avant l'annulation. Relancez l'audit pour voir l'état actuel."), bench.ViewModel.FixReport, StringComparison.Ordinal);
+    });
+
+    [Fact]
+    public void An_undo_during_an_audit_waits_for_its_end() => UiThread.Run(async () =>
+    {
+        using var bench = new TestBench();
+        bench.Sessions.Add(Session("a", DateTimeOffset.Now));
+        await bench.ViewModel.RunAuditAsync();
+        var audit = new TaskCompletionSource<AuditRun>();
+        bench.Fake.Answers["RunAuditAsync"] = _ => audit.Task;
+        bench.ViewModel.RunAuditCommand.Execute(null);
+        Assert.True(bench.ViewModel.IsRunning);
+
+        bench.ViewModel.Sessions[0].RevertCommand.Execute(null);
+
+        Assert.Empty(bench.Questions);
+        Assert.DoesNotContain("RevertAsync", bench.Fake.Calls);
+        Assert.Contains(Maus.Core.Localization.Texts.T("Audit en cours : attendez qu'il soit fini avant d'annuler."), bench.ViewModel.FixReport, StringComparison.Ordinal);
+
+        audit.SetResult(new AuditRun(bench.Snapshot, [.. bench.Results]));
+        for (var i = 0; i < 200 && bench.ViewModel.IsRunning; i++)
+        {
+            await Task.Delay(10);
+        }
+
+        Assert.False(bench.ViewModel.IsRunning);
+    });
+
+    [Fact]
+    public void Going_back_to_a_kept_refresh_rate_leaves_the_window_thread_free() => UiThread.Run(async () =>
+    {
+        using var bench = new TestBench();
+        var kept = new KeptRefreshRate(@"\\.\DISPLAY9", "Écran d'essai", 2560, 1440, 60, 144, DateTimeOffset.Now);
+        bench.Store.Update(p => p with { KeptRefreshRates = [kept] });
+        await bench.ViewModel.RunAuditAsync();
+        var row = Assert.Single(bench.ViewModel.KeptRefreshRates);
+
+        row.Undo.Execute(null);
+        for (var i = 0; i < 200 && bench.ViewModel.HasKeptRefreshRates; i++)
+        {
+            await Task.Delay(10);
+        }
+
+        Assert.NotEqual(Environment.CurrentManagedThreadId, Assert.Single(bench.RefreshUndoThreads));
+        Assert.False(bench.ViewModel.HasKeptRefreshRates);
+        Assert.Equal("Écran d'essai : fait", bench.ViewModel.KeptRefreshStatus);
+    });
+
     private static List<(string Id, bool Force)> AnswerReverts(TestBench bench, string? failingId = null)
     {
         var reverted = new List<(string Id, bool Force)>();

@@ -156,6 +156,20 @@ public sealed class SmallViewModelsTests
     }
 
     [Fact]
+    public void The_opening_screen_promises_no_more_than_the_fixes_keep() =>
+        Assert.DoesNotContain("toujours annulables", Maus.App.Views.ElevationOfferWindow.FullText, StringComparison.Ordinal);
+
+    [Fact]
+    public void Never_asking_again_says_that_maus_will_open_in_limited_mode() => UiThread.Run(() =>
+    {
+        var box = Maus.App.Views.ElevationOfferWindow.DontAskBox();
+
+        Assert.Contains("mode limité", System.Windows.Automation.AutomationProperties.GetName(box), StringComparison.Ordinal);
+        Assert.Equal(System.Windows.TextWrapping.Wrap, Assert.IsType<System.Windows.Controls.TextBlock>(box.Content).TextWrapping);
+        return Task.CompletedTask;
+    });
+
+    [Fact]
     public void A_reused_pid_is_another_process_and_gets_a_new_row()
     {
         var state = new Maus.App.ViewModels.Workshop.ProcessListState();

@@ -12,7 +12,19 @@ namespace Maus.App.Views;
 /// </summary>
 public sealed class ElevationOfferWindow : MausDialog
 {
-    private readonly CheckBox _dontAsk = new() { Content = T("Ne plus me poser la question (modifiable dans les Paramètres)"), Margin = new Thickness(0, 6, 0, 14) };
+    private readonly CheckBox _dontAsk = DontAskBox();
+
+    /// <summary>
+    /// « Ne plus me poser la question » : la réponse donnée cette fois n'est pas retenue, MAUS s'ouvre ensuite en mode limité
+    /// (la demande d'autorisation de Windows ne vient qu'après un clic). La case le dit, sur plusieurs lignes s'il le faut.
+    /// </summary>
+    internal static CheckBox DontAskBox()
+    {
+        var text = T("Ne plus me poser la question : MAUS s'ouvrira en mode limité (modifiable dans les Paramètres)");
+        var box = new CheckBox { Content = new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap }, Margin = new Thickness(0, 6, 0, 14) };
+        AutomationProperties.SetName(box, text);
+        return box;
+    }
 
     private ElevationOfferWindow()
         : base(T("Comment utiliser MAUS ?"), 560)
@@ -51,7 +63,7 @@ public sealed class ElevationOfferWindow : MausDialog
 
     internal static string FullTitle => T("Toutes les fonctionnalités, avec les droits administrateur");
 
-    internal static string FullText => T("Toute l'application est disponible : audit complet, corrections (toujours annulables), réparation de Windows, capteurs avancés, fiche mémoire… Windows vous demande votre autorisation ; après 15 minutes sans utilisation, les droits se referment seuls et les options redeviennent grises.");
+    internal static string FullText => T("Toute l'application est disponible : audit complet, corrections (annulables, sauf ce qu'elles signalent), réparation de Windows, capteurs avancés, fiche mémoire… Windows vous demande votre autorisation ; après 15 minutes sans utilisation, les droits se referment seuls et les options redeviennent grises.");
 
     /// <summary>Copie venue du Microsoft Store (signée par lui) ou d'ailleurs (pas encore signée).</summary>
     internal static bool IsUnsignedCopy(string? executable) =>

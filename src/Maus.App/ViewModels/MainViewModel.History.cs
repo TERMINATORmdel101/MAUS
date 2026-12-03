@@ -40,20 +40,43 @@ public sealed partial class MainViewModel
         OnPropertyChanged(nameof(HasKeptRefreshRates));
     }
 
+    /// <summary>Retour à l'ancienne fréquence (Windows change le mode de l'écran) ; un essai le remplace, sans toucher au vrai écran.</summary>
+    internal Func<Maus.Core.Preferences.KeptRefreshRate, Maus.Core.Modules.M14Display.RefreshRateUndo.Outcome> UndoRefreshRate { get; init; } =
+        Maus.Core.Modules.M14Display.RefreshRateUndo.Run;
+
+    /// <summary>Un retour de fréquence en cours : un second, sur un autre écran, attend qu'il soit fini.</summary>
+    private bool _undoingRefreshRate;
+
     private async Task UndoRefreshRateAsync(Maus.Core.Preferences.KeptRefreshRate kept)
     {
+        if (_undoingRefreshRate)
+        {
+            KeptRefreshStatus = T("Un retour de fréquence est en cours : attendez qu'il soit fini.");
+            OnPropertyChanged(nameof(KeptRefreshStatus));
+            return;
+        }
+
         if (!Confirm(T("Revenir à {0} Hz ?", kept.FromHz), ConfirmationText.Build(T("MAUS va remettre {0} à {1} Hz au lieu de {2} Hz.", kept.Label, kept.FromHz, kept.ToHz), undo: T("« Essayer la fréquence maximale » reste proposé dans les constats."))))
         {
             return;
         }
 
-        var outcome = Maus.Core.Modules.M14Display.RefreshRateUndo.Run(kept);
-        KeptRefreshStatus = outcome.Message;
-        OnPropertyChanged(nameof(KeptRefreshStatus));
-        if (outcome.Finished)
+        // Le changement de mode peut prendre une ou deux secondes : hors du fil de la fenêtre, qui reste vivante pendant ce temps.
+        _undoingRefreshRate = true;
+        try
         {
-            await Task.Run(() => PreferencesStore.Update(p => p with { KeptRefreshRates = [.. p.KeptRefreshRates.Where(k => k != kept)] }));
-            await LoadKeptRefreshRatesAsync();
+            var outcome = await Task.Run(() => UndoRefreshRate(kept));
+            KeptRefreshStatus = outcome.Message;
+            OnPropertyChanged(nameof(KeptRefreshStatus));
+            if (outcome.Finished)
+            {
+                await Task.Run(() => PreferencesStore.Update(p => p with { KeptRefreshRates = [.. p.KeptRefreshRates.Where(k => k != kept)] }));
+                await LoadKeptRefreshRatesAsync();
+            }
+        }
+        finally
+        {
+            _undoingRefreshRate = false;
         }
     }
 
@@ -251,9 +274,8 @@ public sealed partial class MainViewModel
     /// </summary>
     private async Task RevertManyAsync(bool today)
     {
-        if (IsApplying)
+        if (SaysBusyBeforeRevert())
         {
-            FixReport = T("Corrections en cours : attendez qu'elles soient finies avant d'annuler.");
             return;
         }
 
@@ -322,11 +344,29 @@ public sealed partial class MainViewModel
         await RefreshJournalUnlessEngineStoppedAsync();
     }
 
+    /// <summary>
+    /// Corrections, autre annulation ou audit en cours : une annulation lancée maintenant aurait un audit de vérification
+    /// refusé (un audit tourne déjà), donc un compte rendu « échec » inexact. Le dit sans effacer le compte rendu affiché,
+    /// et renvoie vrai.
+    /// </summary>
+    private bool SaysBusyBeforeRevert()
+    {
+        var busy = IsApplying ? T("Corrections en cours : attendez qu'elles soient finies avant d'annuler.")
+            : _reverting ? T("Annulation en cours : attendez qu'elle soit finie avant d'en lancer une autre.")
+            : IsRunning ? T("Audit en cours : attendez qu'il soit fini avant d'annuler.")
+            : null;
+        if (busy is not null && !FixReport.EndsWith(busy, StringComparison.Ordinal))
+        {
+            AddToFixReport(busy);
+        }
+
+        return busy is not null;
+    }
+
     private async Task RevertAsync(SessionViewModel session, string? changeId)
     {
-        if (IsApplying)
+        if (SaysBusyBeforeRevert())
         {
-            FixReport = T("Corrections en cours : attendez qu'elles soient finies avant d'annuler.");
             return;
         }
 
