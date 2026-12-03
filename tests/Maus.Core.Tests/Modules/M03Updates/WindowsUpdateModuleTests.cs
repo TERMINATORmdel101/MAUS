@@ -94,6 +94,12 @@ public class WindowsUpdateModuleTests
         Assert.Equal("Windows Update (serveurs Microsoft)", Get(findings, "M03.update-source").Current);
         Assert.Equal("désactivée", Get(findings, "M03.latest-updates-toggle").Current);
 
+        // Seuils sans source publiée : dits comme tels dans le texte principal, pas seulement sous « Détails techniques ».
+        foreach (var id in new[] { "M03.windows-support", "M03.last-install", "M03.last-search", "M03.defender-signatures" })
+        {
+            Assert.Contains("seuil choisi par MAUS", Get(findings, id).Expected, StringComparison.Ordinal);
+        }
+
         // Rien à faire : pas de bouton « Ouvrir dans Windows », sauf pour l'option qui ne se règle que dans les Paramètres.
         Assert.Null(Get(findings, "M03.windows-support").SettingsPage);
         Assert.Null(Get(findings, "M03.automatic-updates").SettingsPage);

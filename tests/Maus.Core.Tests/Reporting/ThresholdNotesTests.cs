@@ -30,6 +30,7 @@ public sealed class ThresholdNotesTests
     [InlineData("M09.driver.nvidia-rtx-4070")]
     [InlineData("M11.disk-0-reliability")]
     [InlineData("M18.wifi")]
+    [InlineData("M02.whea-corrected")]
     public void A_threshold_without_source_says_so(string id) =>
         Assert.Contains("choisie par MAUS", ThresholdNotes.For(id), StringComparison.Ordinal);
 

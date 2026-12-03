@@ -42,6 +42,9 @@ public sealed class WindowsHealthModule : IAuditModule
     internal const double MinimumStabilityIndex = 5.0;
     internal const int BlueScreensProblem = 3;
 
+    /// <summary>Erreurs corrigées à partir desquelles le constat passe en orange sans erreur grave ni écran bleu (choisi par MAUS, voir ThresholdNotes).</summary>
+    internal const int WheaCorrectedWarningCount = 2;
+
     /// <summary>Texte de Windows pour ces événements (Get-WinEvent -ListProvider) : « erreur matérielle irrécupérable ».</summary>
     internal static readonly int[] WheaFatalIds = [1, 16, 18, 20, 22, 24, 26, 29, 40, 42, 44, 46, 48];
 
@@ -140,19 +143,30 @@ public sealed class WindowsHealthModule : IAuditModule
         var crashes = CrashSummary.From(kernelPower, wer);
         var instability = wheaFatal.Events.Count > 0 || wheaCorrected.Events.Count > 0 || crashes.BlueScreens > 0;
 
+        // Mêmes nombres que les constats voisins : un arrêt brutal est un Kernel-Power 41 sans code d'arrêt, et un journal
+        // illisible ne donne pas « 0 ».
+        int? blueScreens = kernelPower.Succeeded && wer.Succeeded ? crashes.BlueScreens : null;
+        int? unexpectedShutdowns = kernelPower.Succeeded ? kernelPower.Events.Count(e => !CrashSummary.HasBugcheck(e)) : null;
+
+        // Ni erreur grave ni écran bleu, journaux lus : une erreur corrigée isolée n'est qu'une information.
+        var noSevereCrash = wheaFatal.Succeeded && wheaFatal.Events.Count == 0 && blueScreens == 0;
+
+        // Plantages déjà comptés par un constat voisin : l'indice de fiabilité, qui les résume en partie, ne les recompte pas.
+        var crashesCounted = wheaFatal.Events.Count > 0 || crashes.BlueScreens > 0 || unexpectedShutdowns > 0;
+
         var findings = new List<Finding>
         {
             DetectWheaFatal(wheaFatal),
-            DetectWheaCorrected(wheaCorrected),
+            DetectWheaCorrected(wheaCorrected, noSevereCrash),
             DetectBlueScreens(crashes, kernelPower, wer, volmgr),
             DetectUnexpectedShutdowns(kernelPower),
-            RecentEvents.Detect(context, crashes.BlueScreens, kernelPower.Events.Count, HardwareCategory),
+            RecentEvents.Detect(context, blueScreens, unexpectedShutdowns, HardwareCategory),
             DetectMemoryTest(memory, instability),
             DetectDiskErrors(disk, ntfs),
             DetectDirtyVolume(context),
             DetectPendingReboot(context.Registry),
             DetectFreeSpace(context.Files),
-            DetectReliability(context.Cim, context.Now),
+            DetectReliability(context.Cim, context.Now, crashesCounted),
             DetectWmi(context.Cim),
             DetectComponentStore(context.IsElevated, _imageHealth ?? new DismCommandImageHealthChecker(context.Commands)),
             DetectMinidumps(context.Files),
@@ -190,7 +204,7 @@ public sealed class WindowsHealthModule : IAuditModule
         };
     }
 
-    private static Finding DetectWheaCorrected(SystemLogQuery whea)
+    private static Finding DetectWheaCorrected(SystemLogQuery whea, bool noSevereCrash)
     {
         const string id = "M02.whea-corrected";
         var title = T("Erreurs matérielles corrigées (WHEA)");
@@ -201,12 +215,15 @@ public sealed class WindowsHealthModule : IAuditModule
 
         var events = whea.Events.Where(e => WheaCorrectedIds.Contains(e.Id)).ToList();
         var byId = string.Join(", ", events.GroupBy(e => e.Id).OrderBy(g => g.Key).Select(g => $"ID {g.Key} : {g.Count()}"));
+
+        // Une erreur isolée est sans conséquence (texte ci-dessous) : information tant qu'il n'y a ni erreur grave ni écran bleu.
+        var isolated = events.Count < WheaCorrectedWarningCount && noSevereCrash;
         return new Finding
         {
             Id = id,
             Title = title,
             Category = HardwareCategory,
-            Status = events.Count == 0 ? FindingStatus.Ok : FindingStatusExtensions.ForDeviation(Severity.Medium),
+            Status = events.Count == 0 ? FindingStatus.Ok : isolated ? FindingStatus.Info : FindingStatusExtensions.ForDeviation(Severity.Medium),
             Severity = Severity.Medium,
             Current = events.Count == 0
                 ? DescribeEvents(events, whea.Truncated, T("aucune"), T("erreur"), T("erreurs"))
@@ -216,8 +233,10 @@ public sealed class WindowsHealthModule : IAuditModule
                 + "mais leur répétition annonce souvent une instabilité : overclocking, profil mémoire, température ou composant fatigué."),
             Advice = events.Count == 0
                 ? null
-                : T("{0} en {1} jours. "
-                    + "Ce n'est pas un problème de Windows : vérifiez overclocking, profil XMP/EXPO et températures (Modules 10 et 15).", CountText(events.Count, whea.Truncated, T("erreur matérielle corrigée"), T("erreurs matérielles corrigées")), LookbackDays),
+                : isolated
+                    ? T("Une seule erreur corrigée en {0} jours, sans erreur grave ni écran bleu : rien à faire. Si d'autres suivent, MAUS le signalera au prochain audit.", LookbackDays)
+                    : T("{0} en {1} jours. "
+                        + "Ce n'est pas un problème de Windows : vérifiez overclocking, profil XMP/EXPO et températures (Modules 10 et 15).", CountText(events.Count, whea.Truncated, T("erreur matérielle corrigée"), T("erreurs matérielles corrigées")), LookbackDays),
         };
     }
 
@@ -596,9 +615,9 @@ public sealed class WindowsHealthModule : IAuditModule
             Status = enough ? FindingStatus.Ok : FindingStatusExtensions.ForDeviation(Severity.Medium),
             Severity = Severity.Medium,
             Current = T("{0} libres sur {1} ({2})", FormatGigabytes(drive.FreeBytes), FormatGigabytes(drive.TotalBytes), SystemRoot.TrimEnd('\\')),
-            Expected = T("au moins {0}", FormatGigabytes(MinimumFreeBytes)),
+            Expected = T("au moins {0} (seuil choisi par MAUS)", FormatGigabytes(MinimumFreeBytes)),
             Explanation = T("Les réparations de Windows (DISM, mises à jour, réinstallation sur place) téléchargent et décompressent "
-                + "des fichiers. En dessous de 20 Go libres, elles risquent d'échouer faute de place."),
+                + "des fichiers : avec trop peu de place, elles risquent d'échouer. MAUS demande {0} libres, une marge qu'il a choisie lui-même.", FormatGigabytes(MinimumFreeBytes)),
             Advice = enough
                 ? null
                 : T("Libérez de l'espace : Paramètres > Système > Stockage > Recommandations de nettoyage."),
@@ -606,7 +625,7 @@ public sealed class WindowsHealthModule : IAuditModule
         };
     }
 
-    private static Finding DetectReliability(ICimReader cim, DateTimeOffset now)
+    private static Finding DetectReliability(ICimReader cim, DateTimeOffset now, bool crashesCounted)
     {
         const string id = "M02.reliability-index";
         var title = T("Indice de fiabilité de Windows");
@@ -640,6 +659,9 @@ public sealed class WindowsHealthModule : IAuditModule
         }
 
         var good = index >= MinimumStabilityIndex;
+
+        // Note basse et plantages déjà signalés par un constat voisin : le même sujet ne retire pas deux fois des points.
+        var counted = !good && crashesCounted;
         var current = index.ToString("0.0", Culture) + " / 10";
         if (latest.Time is { } time)
         {
@@ -651,12 +673,15 @@ public sealed class WindowsHealthModule : IAuditModule
             Id = id,
             Title = title,
             Category = GeneralCategory,
-            Status = good ? FindingStatus.Ok : FindingStatusExtensions.ForDeviation(Severity.Medium),
+            Status = good ? FindingStatus.Ok : counted ? FindingStatus.Info : FindingStatusExtensions.ForDeviation(Severity.Medium),
             Severity = Severity.Medium,
             Current = current,
-            Expected = T("au moins {0} / 10", MinimumStabilityIndex.ToString("0", Culture)),
+            Expected = T("au moins {0} / 10 (seuil choisi par MAUS)", MinimumStabilityIndex.ToString("0", Culture)),
             Explanation = T("Windows calcule chaque heure une note de stabilité de 1 à 10 à partir des plantages d'applications, "
-                + "des erreurs de Windows et des échecs d'installation. Une note basse résume une instabilité récente."),
+                + "des erreurs de Windows et des échecs d'installation. Une note basse résume une instabilité récente.")
+                + (counted
+                    ? T(" Des plantages sont déjà signalés par d'autres constats de ce module : cette note, qui les résume en partie, ne compte pas une seconde fois dans le score.")
+                    : string.Empty),
             Advice = good
                 ? null
                 : T("Ouvrez le Moniteur de fiabilité (tapez « fiabilité » dans Démarrer) pour voir les incidents récents, "

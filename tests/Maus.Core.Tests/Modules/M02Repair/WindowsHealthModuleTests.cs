@@ -69,6 +69,27 @@ public class WindowsHealthModuleTests
     }
 
     [Fact]
+    public async Task Recent_events_count_like_the_neighbouring_findings_and_never_show_zero_for_an_unreadable_log()
+    {
+        // Deux écrans bleus notés par Kernel-Power 41 (avec un code d'arrêt) : ce ne sont pas des arrêts brutaux.
+        var logs = new FakeEventLogs()
+            .Add(SystemLog, WindowsHealthModule.KernelPowerProvider, 41, DaysAgo(1), new() { ["BugcheckCode"] = "292" })
+            .Add(SystemLog, WindowsHealthModule.KernelPowerProvider, 41, DaysAgo(6), new() { ["BugcheckCode"] = "80" });
+
+        var findings = await Detect(logs);
+
+        var recent = Get(findings, "M02.recent-events");
+        Assert.Contains("écrans bleus : 2", recent.Current, StringComparison.Ordinal);
+        Assert.Contains("arrêts brutaux : 0", recent.Current, StringComparison.Ordinal);
+        Assert.Equal(FindingStatus.Ok, Get(findings, "M02.unexpected-shutdowns").Status);
+
+        // Kernel-Power illisible seul : « illisibles », pas « 0 ».
+        var unreadable = Get(await DetectWith(new FailingProvider(new FakeEventLogs(), WindowsHealthModule.KernelPowerProvider), HealthyFiles()), "M02.recent-events");
+        Assert.Contains("écrans bleus : illisibles", unreadable.Current, StringComparison.Ordinal);
+        Assert.Contains("arrêts brutaux : illisibles", unreadable.Current, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Healthy_pc_has_no_warning()
     {
         var findings = await Detect();
@@ -120,12 +141,30 @@ public class WindowsHealthModuleTests
     [Fact]
     public async Task Whea_event_2_corrected_error_is_counted()
     {
-        var logs = new FakeEventLogs().Add(SystemLog, WindowsHealthModule.WheaProvider, 2, DaysAgo(1), level: 3);
+        var logs = new FakeEventLogs()
+            .Add(SystemLog, WindowsHealthModule.WheaProvider, 2, DaysAgo(1), level: 3)
+            .Add(SystemLog, WindowsHealthModule.WheaProvider, 2, DaysAgo(2), level: 3);
 
         var corrected = Get(await Detect(logs), "M02.whea-corrected");
 
         Assert.Equal(FindingStatus.Warning, corrected.Status);
-        Assert.Contains("ID 2 : 1", corrected.Current, StringComparison.Ordinal);
+        Assert.Contains("ID 2 : 2", corrected.Current, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Isolated_corrected_error_is_information_unless_a_severe_crash_goes_with_it()
+    {
+        // Une seule erreur corrigée : « sans conséquence », comme le dit le texte, donc pas d'orange ni de points retirés.
+        var single = new FakeEventLogs().Add(SystemLog, WindowsHealthModule.WheaProvider, 19, DaysAgo(1), level: 3);
+        var isolated = Get(await Detect(single), "M02.whea-corrected");
+        Assert.Equal(FindingStatus.Info, isolated.Status);
+        Assert.Contains("rien à faire", isolated.Advice, StringComparison.Ordinal);
+
+        // La même erreur avec un écran bleu : orange, comme avant.
+        var withCrash = new FakeEventLogs()
+            .Add(SystemLog, WindowsHealthModule.WheaProvider, 19, DaysAgo(1), level: 3)
+            .Add(SystemLog, WindowsHealthModule.KernelPowerProvider, 41, DaysAgo(2), new() { ["BugcheckCode"] = "292" });
+        Assert.Equal(FindingStatus.Warning, Get(await Detect(withCrash), "M02.whea-corrected").Status);
     }
 
     [Fact]
@@ -321,7 +360,8 @@ public class WindowsHealthModuleTests
 
         Assert.Equal(FindingStatus.Warning, low.Status);
         Assert.Equal("12,0 Go libres sur 256,0 Go (C:)", low.Current);
-        Assert.Equal("au moins 20,0 Go", low.Expected);
+        Assert.Equal("au moins 20,0 Go (seuil choisi par MAUS)", low.Expected);
+        Assert.Contains("choisie lui-même", low.Explanation, StringComparison.Ordinal);
         Assert.NotNull(low.Advice);
         Assert.Equal("ms-settings:storagerecommendations", low.SettingsPage);
         Assert.Equal(FindingStatus.Unknown, missing.Status);
@@ -339,7 +379,17 @@ public class WindowsHealthModuleTests
 
         Assert.Equal(FindingStatus.Warning, finding.Status);
         Assert.StartsWith("3,2 / 10", finding.Current, StringComparison.Ordinal);
+        Assert.Contains("seuil choisi par MAUS", finding.Expected, StringComparison.Ordinal);
         Assert.Contains("Moniteur de fiabilité", finding.Advice, StringComparison.Ordinal);
+
+        // Plantages déjà signalés par un constat voisin (ici un arrêt brutal) : la note basse n'est plus qu'une information.
+        var logs = new FakeEventLogs().Add(SystemLog, WindowsHealthModule.KernelPowerProvider, 41, DaysAgo(1), new() { ["BugcheckCode"] = "0", ["PowerButtonTimestamp"] = "0" });
+        var findings = await Detect(logs, cim: cim);
+        var counted = Get(findings, "M02.reliability-index");
+        Assert.Equal(FindingStatus.Info, counted.Status);
+        Assert.Contains("ne compte pas une seconde fois", counted.Explanation, StringComparison.Ordinal);
+        Assert.Contains("Moniteur de fiabilité", counted.Advice, StringComparison.Ordinal);
+        Assert.Equal(FindingStatus.Warning, Get(findings, "M02.unexpected-shutdowns").Status);
     }
 
     [Fact]
@@ -500,6 +550,15 @@ public class WindowsHealthModuleTests
         Assert.Equal(6.5, HealthParsers.ToDouble("6.5"));
         Assert.Null(HealthParsers.ToDouble("n/a"));
         Assert.Null(HealthParsers.ToDouble(null));
+    }
+
+    /// <summary>Journal dont une seule source est illisible ; les autres répondent comme <paramref name="inner"/>.</summary>
+    private sealed class FailingProvider(IEventLogReader inner, string failing) : IEventLogReader
+    {
+        public IReadOnlyList<EventRecordInfo> Query(string logName, string? provider, IReadOnlyCollection<int> eventIds, DateTime since, int maxEvents = 200, bool includeMessage = false) =>
+            provider == failing
+                ? throw new DataSourceUnavailableException($"Journal absent : {provider}")
+                : inner.Query(logName, provider, eventIds, since, maxEvents, includeMessage);
     }
 
     private sealed class ThrowingEventLogs : IEventLogReader

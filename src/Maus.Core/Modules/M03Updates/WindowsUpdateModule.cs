@@ -255,7 +255,7 @@ public sealed class WindowsUpdateModule : IAuditModule
             Status = severity == Severity.Info ? FindingStatus.Ok : FindingStatusExtensions.ForDeviation(severity),
             Severity = severity == Severity.Info ? Severity.High : severity,
             Current = current,
-            Expected = T("version maintenue encore au moins {0} jours", WarningDaysBeforeEndOfService),
+            Expected = T("version maintenue encore au moins {0} jours (seuil choisi par MAUS)", WarningDaysBeforeEndOfService),
             Explanation = explanation,
             Advice = advice,
             SettingsPage = advice is null ? null : WindowsUpdatePage,
@@ -845,9 +845,9 @@ public sealed class WindowsUpdateModule : IAuditModule
             Status = stale ? FindingStatusExtensions.ForDeviation(Severity.Medium) : FindingStatus.Ok,
             Severity = Severity.Medium,
             Current = T("{0} installé le {1} ({2})", latest.HotFix ?? T("correctif"), ShortDate(date), Ago(age)),
-            Expected = T("moins de {0} jours", MaxInstallAgeDays),
+            Expected = T("moins de {0} jours (seuil choisi par MAUS)", MaxInstallAgeDays),
             Explanation = T("Microsoft publie un correctif cumulatif de sécurité le deuxième mardi de chaque mois. Si aucun n'a été "
-                + "installé depuis plus de {0} jours, Windows Update est en pause, bloqué ou en panne.", MaxInstallAgeDays),
+                + "installé depuis plus de {0} jours (seuil choisi par MAUS), Windows Update est sans doute en pause, bloqué ou en panne.", MaxInstallAgeDays),
             Advice = stale
                 ? T("Lancez une recherche dans Paramètres > Windows Update. Si l'installation échoue, "
                     + "le constat « Mises à jour qui ont échoué » cite la mise à jour et le code noté par Windows.")
@@ -876,9 +876,9 @@ public sealed class WindowsUpdateModule : IAuditModule
             Status = stale ? FindingStatusExtensions.ForDeviation(Severity.Medium) : FindingStatus.Ok,
             Severity = Severity.Medium,
             Current = T("le {0} ({1})", ShortDate(DateOnly.FromDateTime(lastUtc.ToLocalTime())), Ago(age)),
-            Expected = T("moins de {0} jours", MaxSearchAgeDays),
+            Expected = T("moins de {0} jours (seuil choisi par MAUS)", MaxSearchAgeDays),
             Explanation = T("Windows cherche seul de nouvelles mises à jour environ une fois par jour. Une dernière recherche réussie "
-                + "vieille de plus de deux semaines signale un Windows Update bloqué."),
+                + "vieille de plus de deux semaines (seuil choisi par MAUS) signale sans doute un Windows Update bloqué."),
             Advice = stale
                 ? T("Ouvrez Paramètres > Windows Update et cliquez sur « Rechercher des mises à jour ». En cas d'échec répété, "
                     + "la page d'aide de Windows Update de Microsoft donne la marche à suivre.")
@@ -946,7 +946,7 @@ public sealed class WindowsUpdateModule : IAuditModule
             Status = stale ? FindingStatusExtensions.ForDeviation(Severity.Medium) : FindingStatus.Ok,
             Severity = Severity.Medium,
             Current = current,
-            Expected = T("{0} jours au plus", MaxSignatureAgeDays),
+            Expected = T("{0} jours au plus (seuil choisi par MAUS)", MaxSignatureAgeDays),
             Explanation = T("Defender reçoit de nouvelles définitions de menaces plusieurs fois par jour. "
                 + "Des définitions anciennes laissent passer les logiciels malveillants récents."),
             Advice = stale

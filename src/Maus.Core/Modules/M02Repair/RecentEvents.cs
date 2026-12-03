@@ -20,7 +20,8 @@ internal static class RecentEvents
     private const int Days = 30;
     private const int Shown = 6;
 
-    public static Finding Detect(AuditContext context, int blueScreens, int unexpectedShutdowns, string category)
+    /// <summary><paramref name="blueScreens"/> et <paramref name="unexpectedShutdowns"/> : <c>null</c> quand le journal n'a pas pu être lu.</summary>
+    public static Finding Detect(AuditContext context, int? blueScreens, int? unexpectedShutdowns, string category)
     {
         ArgumentNullException.ThrowIfNull(context);
         var title = T("Ce qui s'est passé ces 30 derniers jours");
@@ -42,8 +43,8 @@ internal static class RecentEvents
         var fixes = ReadFixes(context.Cim, today);
         var summary = new List<string>
         {
-            T("écrans bleus : {0}", blueScreens),
-            T("arrêts brutaux : {0}", unexpectedShutdowns),
+            blueScreens is { } screens ? T("écrans bleus : {0}", screens) : T("écrans bleus : illisibles"),
+            unexpectedShutdowns is { } shutdowns ? T("arrêts brutaux : {0}", shutdowns) : T("arrêts brutaux : illisibles"),
             T("arrêts ou redémarrages demandés : {0}", restarts.Count),
             fixes is null ? T("correctifs : illisibles") : T("correctifs installés : {0}", fixes.Count),
         };
