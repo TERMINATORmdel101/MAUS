@@ -264,7 +264,8 @@ public partial class App : Application
     {
         // Pendant cette fenêtre, fermer celle-ci ne doit pas être pris pour la fermeture de MAUS par Windows.
         ShutdownMode = ShutdownMode.OnExplicitShutdown;
-        var answer = Views.WelcomeWindow.Ask(offerModes: EngineHost.OnDemand is not null && preferences.OfferAllFeatures);
+        // Mode simple (0.8.8) : les avertissements seuls, sans le choix du mode.
+        var answer = Views.WelcomeWindow.Ask(offerModes: OpeningOffer.ShouldOfferModes(preferences, EngineHost.OnDemand is not null));
         if (!answer.Accepted)
         {
             return false;
@@ -438,8 +439,9 @@ public partial class App : Application
             s_welcomeChoice = null;
             await ElevateIfWantedAsync(chosenOnWelcome);
         }
-        else if (EngineHost.OnDemand is not null && preferences.OfferAllFeatures)
+        else if (OpeningOffer.ShouldOfferModes(preferences, EngineHost.OnDemand is not null))
         {
+            // Mode technicien seulement (0.8.8) : en mode simple, l'autorisation n'est demandée qu'au moment de réparer.
             await OfferAllFeaturesAsync();
         }
     }
