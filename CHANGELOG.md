@@ -2,6 +2,21 @@
 
 Les versions sont testées avec des simulations (faux registre, faux WMI, faux registres de contrôleur mémoire…). Depuis la 0.3.3-alpha, une partie des fonctions est aussi essayée sur le PC Windows du porteur : un seul PC, et pas toutes les fonctions (pour la 0.8.6, voir « Essais sur un vrai PC »).
 
+## 0.8.7.3 — 03/12/2026 — petite version d'entretien
+
+Une petite version d'entretien, publiée sur GitHub le 03/12/2026, puis envoyée à winget (en ligne après sa vérification) ; le Microsoft Store passera directement à la 0.8.8. Elle reprend trois corrections déjà prêtes pour la 0.8.8. Rien de nouveau n'est mesuré, aucun seuil n'est ajouté, et le moteur administrateur garde ses 31 opérations.
+
+**Essais** : les 3 593 tests automatiques passent. Pas essayé sur un vrai PC : pour l'utilisateur, seul le rapport texte de la ligne de commande change.
+
+### Correction
+
+- **Rapport texte de la ligne de commande** (`maus`, à l'écran ou redirigé dans un fichier, par exemple `maus > rapport.txt`) : les chemins du profil, le nom du compte et le nom du PC sont masqués, comme avec `--json`, `--html` et `--summary`.
+
+### Entretien
+
+- **Tests** : deux tests du moteur qui échouaient parfois au hasard sur GitHub Actions attendent maintenant ce qu'ils vérifient, au lieu d'un délai fixe.
+- **CodeQL** (l'analyse de sécurité du code sur GitHub) passe en 4.39.5, la mise à jour proposée par Dependabot ; l'empreinte a été vérifiée sur l'étiquette officielle.
+
 ## 0.8.7.2 — 01/12/2026 — petite version de nouveautés
 
 Une petite version de nouveautés, publiée sur GitHub le 01/12/2026, puis envoyée à winget et au Microsoft Store (en ligne après leurs vérifications). Rien de nouveau n'est mesuré, aucun seuil n'est ajouté, et le moteur administrateur garde ses 31 opérations, sans changement.

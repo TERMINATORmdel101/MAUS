@@ -6,7 +6,7 @@
 
 > MAUS est conçu et codé avec Claude, une IA d'Anthropic, sous la direction de son auteur.
 
-**Gratuit · Libre (GPL-3.0) · Aucune donnée collectée · Version alpha 0.8.7.2**
+**Gratuit · Libre (GPL-3.0) · Aucune donnée collectée · Version alpha 0.8.7.3**
 
 **Disponible sur le [Microsoft Store](https://apps.microsoft.com/detail/9NXNPZX2LFQF)** depuis novembre 2026. Ou avec winget :
 
@@ -14,7 +14,7 @@
 winget install TERMINATORmdel101.MAUS
 ```
 
-Ou téléchargez l'installateur dans les [Releases](https://github.com/TERMINATORmdel101/MAUS/releases/latest) (voir [Installer](#installer)) : la 0.8.7.2, une petite version de nouveautés, part aussi sur winget et au Microsoft Store (en ligne après leurs vérifications ; d'ici là, ils proposent la 0.8.7). Windows 11 23H2 ou plus récent. Aide et questions : [site d'aide de MAUS](https://sites.google.com/view/maus-help/accueil).
+Ou téléchargez l'installateur dans les [Releases](https://github.com/TERMINATORmdel101/MAUS/releases/latest) (voir [Installer](#installer)) : la 0.8.7.3, une petite version d'entretien, part aussi sur winget (en ligne après sa vérification) ; le Microsoft Store passera directement à la 0.8.8. Windows 11 23H2 ou plus récent. Aide et questions : [site d'aide de MAUS](https://sites.google.com/view/maus-help/accueil).
 
 ## En bref
 
@@ -79,7 +79,7 @@ Ces droits ne sont donnés qu'à un **moteur** séparé : il n'accepte qu'une li
 
 ## État du projet
 
-Version actuelle : **0.8.7.2** (décembre 2026, sur GitHub, puis winget et le Microsoft Store après leurs vérifications), en **alpha** : à essayer d'abord sur un PC dont les données sont sauvegardées. Elle passe plus de 3 500 tests automatiques, avec registre, WMI et matériel simulés.
+Version actuelle : **0.8.7.3** (décembre 2026, sur GitHub, puis winget après sa vérification ; le Microsoft Store passera directement à la 0.8.8), en **alpha** : à essayer d'abord sur un PC dont les données sont sauvegardées. Elle passe plus de 3 500 tests automatiques, avec registre, WMI et matériel simulés.
 
 **Essayé en vrai sur les PC Windows du porteur du projet** : pendant la préparation de la 0.8.6, l'audit avec et sans droits administrateur, une correction appliquée puis annulée, un point de restauration, la page Suivi, la fenêtre de confirmation du moteur, « Refermer les droits », le benchmark complet en 1440p et en 4K (processeur Intel) ; pour la 0.8.7, l'audit sans droits administrateur sur un PC AMD Ryzen 9 9900X3D avec de la mémoire DDR5, une carte NVIDIA et une puce graphique AMD.
 
@@ -89,6 +89,7 @@ Dernières versions (le détail de toutes les versions est dans [CHANGELOG.md](C
 
 | Version | Nouveautés |
 |---|---|
+| **0.8.7.3** | Petite version d'entretien : le rapport texte de la ligne de commande masque le compte et le nom du PC, comme les autres rapports ; tests et CodeQL à jour |
 | **0.8.7.2** | Petite version de nouveautés : « La barre des tâches ne répond plus » sur l'accueil (redémarrer l'Explorateur, sans droits administrateur), vos propres notes dans le carnet de santé, carte « Bilan après montage » (écran resté à 60 Hz, mémoire sans XMP/EXPO…) |
 | **0.8.7.1** | Demi-version de corrections, sur GitHub seulement : test de la clé USB honnête (une clé contrefaite peut écrire sur les fichiers présents), plus de numéro de série d'appareil USB dans les rapports, MAUS n'affirme plus ce qu'il n'a pas lu (Secure Boot, pilote graphique, réveils, Windows Famille, PC géré, disques), corrections plus justes (autre compte administrateur, tâches planifiées, stratégies de Windows), changement de langue sûr pendant une opération |
 | 0.8.7 | Accueil plus simple (une seule entrée vers les outils, moins de boutons en double), « Internet rame » et « Le son craque » qui ouvrent la bonne tuile, catalogues des pilotes et des versions de Windows revérifiés (26H2 ajoutée), premier essai sur un PC AMD avec de la DDR5 |

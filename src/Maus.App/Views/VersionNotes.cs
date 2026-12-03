@@ -8,6 +8,10 @@ public static class VersionNotes
     /// <summary>Nouveautés de chaque version, en quelques lignes ; vide si rien n'est prévu pour cette version.</summary>
     public static IReadOnlyList<string> For(string version) => version switch
     {
+        "0.8.7.3" =>
+        [
+            T("Petite version d'entretien : le rapport texte de la ligne de commande masque maintenant le compte et le nom du PC, comme les autres rapports."),
+        ],
         "0.8.7.2" =>
         [
             T("« La barre des tâches ne répond plus » dans « Que se passe-t-il ? » : MAUS redémarre l'Explorateur après confirmation, sans demander les droits administrateur."),
