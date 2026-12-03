@@ -6,6 +6,7 @@ namespace Maus.Core.Tests.Modules.M01Audit;
 
 public class RiskyChangesParsersTests
 {
+    private static readonly string[] ExpectedSplits = [@"C:\Program", @"C:\Program Files\Outil\lance.cmd", @"C:\Program Files\Outil\lance.cmd /auto"];
     private static readonly string[] ExpectedHosts = ["vortex.data.microsoft.com", "settings-win.data.microsoft.com", "download.windowsupdate.com", "login.live.com.", "www.msftconnecttest.com"];
     private static readonly string[] HiddenList = ["N/A: Must be an administrator to view exclusions"];
     private static readonly string[] VisiblePaths = [@"D:\Jeux", " "];
@@ -22,6 +23,13 @@ public class RiskyChangesParsersTests
         Assert.True(BcdEditParser.IsYes(elements, "nointegritychecks"));
         Assert.False(BcdEditParser.IsYes(elements, "useplatformclock"));
         Assert.False(BcdEditParser.IsYes(elements, "disabledynamictick"));
+
+        // Oui, non connu, absent, ou valeur dans une langue inconnue (ici le polonais) : jamais lue comme « non ».
+        var polish = BcdEditParser.Parse(M01Pc.BcdCurrent + "useplatformclock        Tak\r\n");
+        Assert.True(BcdEditParser.ReadFlag(elements, "testsigning"));
+        Assert.False(BcdEditParser.ReadFlag(elements, "useplatformclock"));
+        Assert.False(BcdEditParser.ReadFlag(elements, "disabledynamictick"));
+        Assert.Null(BcdEditParser.ReadFlag(polish, "useplatformclock"));
     }
 
     [Theory]
@@ -69,6 +77,18 @@ public class RiskyChangesParsersTests
     [InlineData("\"sans fin", null)]
     public void Startup_command_executable_is_extracted(string command, string? executable) =>
         Assert.Equal(executable, StartupCommandParser.ExtractExecutable(command));
+
+    [Fact]
+    public void Unquoted_path_with_spaces_gives_every_possible_split()
+    {
+        Assert.Equal(ExpectedSplits, StartupCommandParser.UnquotedCandidates(@"C:\Program Files\Outil\lance.cmd /auto"));
+
+        // Guillemets, « .exe » ou aucun espace : rien d'ambigu.
+        Assert.Empty(StartupCommandParser.UnquotedCandidates("\"C:\\Program Files\\Outil\\lance.cmd\" /auto"));
+        Assert.Empty(StartupCommandParser.UnquotedCandidates(@"C:\Program Files\Outil\outil.exe /tray"));
+        Assert.Empty(StartupCommandParser.UnquotedCandidates(@"C:\Outils\lance.cmd"));
+        Assert.Empty(StartupCommandParser.UnquotedCandidates(null));
+    }
 
     [Theory]
     [InlineData(397568L, true)]

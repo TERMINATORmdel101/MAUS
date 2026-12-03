@@ -188,6 +188,7 @@ public sealed partial class RiskyChangesAuditModule
         var unsigned = new List<string>();
         var unverified = new List<string>();
         var orphans = new List<string>();
+        var unrecognized = new List<string>();
         var signedCount = 0;
         var readable = false;
         foreach (var (hive, path) in RunKeys)
@@ -206,7 +207,7 @@ public sealed partial class RiskyChangesAuditModule
             foreach (var name in names.Where(n => n.Length > 0))
             {
                 var command = context.Registry.GetString(hive, path, name);
-                var executable = ResolveStartupExecutable(command);
+                var executable = ResolveStartupExecutable(command, context.Files, out var pathUnrecognized);
                 if (executable is null)
                 {
                     continue;
@@ -223,6 +224,13 @@ public sealed partial class RiskyChangesAuditModule
                 if (Maus.Core.Platform.FinalPath.IsRemote(executable))
                 {
                     unsigned.Add($"{name} ({executable})");
+                    continue;
+                }
+
+                if (pathUnrecognized)
+                {
+                    // Ni « programme qui n'existe plus » ni « sans danger » : MAUS ne sait pas ce que lance cette entrée.
+                    unrecognized.Add($"{name} ({command!.Trim()})");
                     continue;
                 }
 
@@ -257,21 +265,28 @@ public sealed partial class RiskyChangesAuditModule
         var unverifiedNote = unverified.Count > 0 ? T(" ; {0} signature(s) non vérifiée(s) : {1}", unverified.Count, Join(unverified, 3)) : string.Empty;
         var unverifiedExplanation = T("La signature de certains programmes n'a pas pu être vérifiée (certificat expiré, chaîne de certificats incomplète, " +
             "fichier illisible ou format inconnu) : MAUS ne peut dire ni qu'ils sont signés, ni qu'ils ne le sont pas.");
+
+        // Chemins ambigus sans fichier correspondant : ni signés, ni non signés, ni « sans programme ».
+        var unrecognizedNote = unrecognized.Count > 0 ? T(" ; {0} chemin(s) non reconnu(s) : {1}", unrecognized.Count, Join(unrecognized, 3)) : string.Empty;
+        var unrecognizedExplanation = T("Le chemin de certaines entrées n'a ni guillemets ni « .exe » et contient des espaces : aucun fichier ne correspond, " +
+            "et MAUS ne sait pas quel programme elles lancent.");
+        var uncertainNote = unverifiedNote + unrecognizedNote;
+        var uncertainExplanation = string.Join(" ", new[] { unverified.Count > 0 ? unverifiedExplanation : null, unrecognized.Count > 0 ? unrecognizedExplanation : null }.OfType<string>());
         if (unsigned.Count > 0)
         {
             return StartupCheck.Deviation(
-                T("{0} programme(s) non signé(s) : {1}{2}", unsigned.Count, Join(unsigned, 4), orphanNote) + unverifiedNote,
+                T("{0} programme(s) non signé(s) : {1}{2}", unsigned.Count, Join(unsigned, 4), orphanNote) + uncertainNote,
                 expected,
-                unverified.Count > 0 ? explanation + " " + unverifiedExplanation : explanation,
+                uncertainExplanation.Length > 0 ? explanation + " " + uncertainExplanation : explanation,
                 T("Vérifier que vous reconnaissez chaque programme listé ; sinon, le désactiver (voir Module 12) et lancer une analyse antivirus."));
         }
 
         if (orphans.Count > 0)
         {
             return StartupCheck.Deviation(
-                T("{0} entrée(s) sans programme : {1}", orphans.Count, Join(orphans)) + unverifiedNote,
+                T("{0} entrée(s) sans programme : {1}", orphans.Count, Join(orphans)) + uncertainNote,
                 expected,
-                T("Ces entrées lancent un programme qui n'existe plus : elles sont inutiles mais sans danger.") + (unverified.Count > 0 ? " " + unverifiedExplanation : string.Empty),
+                T("Ces entrées lancent un programme qui n'existe plus : elles sont inutiles mais sans danger.") + (uncertainExplanation.Length > 0 ? " " + uncertainExplanation : string.Empty),
                 T("Retirer ces entrées orphelines (voir Module 12)."),
                 Severity.Low);
         }
@@ -280,10 +295,19 @@ public sealed partial class RiskyChangesAuditModule
         if (unverified.Count > 0)
         {
             return StartupCheck.Neutral(
-                T("{0} signé(s), {1} non vérifié(s) : {2}", signedCount, unverified.Count, Join(unverified, 4)),
+                T("{0} signé(s), {1} non vérifié(s) : {2}", signedCount, unverified.Count, Join(unverified, 4)) + unrecognizedNote,
                 expected,
-                unverifiedExplanation + " " + explanation,
+                uncertainExplanation + " " + explanation,
                 T("Vérifier que vous reconnaissez ces programmes : clic droit sur le fichier, Propriétés, onglet « Signatures numériques »."));
+        }
+
+        if (unrecognized.Count > 0)
+        {
+            return StartupCheck.Neutral(
+                T("{0} signé(s), {1} chemin(s) non reconnu(s) : {2}", signedCount, unrecognized.Count, Join(unrecognized, 4)),
+                expected,
+                unrecognizedExplanation + " " + explanation,
+                T("Vérifier que vous reconnaissez ces entrées (voir Module 12) ; sinon, les désactiver et lancer une analyse antivirus."));
         }
 
         return StartupCheck.Compliant(
@@ -292,15 +316,41 @@ public sealed partial class RiskyChangesAuditModule
             explanation);
     }
 
-    /// <summary>Chemin complet de l'exécutable d'une commande Run : variables développées, nom seul cherché dans System32.</summary>
-    private string? ResolveStartupExecutable(string? command)
+    /// <summary>
+    /// Chemin complet de l'exécutable d'une commande Run : variables développées, nom seul cherché dans System32. Chemin ambigu
+    /// (sans guillemets ni « .exe », avec des espaces) : le premier découpage qui désigne un fichier existant ; s'il n'y en a aucun,
+    /// <paramref name="unrecognized"/> est vrai, car MAUS ne sait pas quel programme est lancé.
+    /// </summary>
+    private string? ResolveStartupExecutable(string? command, IFileSystemReader files, out bool unrecognized)
     {
+        unrecognized = false;
         var executable = StartupCommandParser.ExtractExecutable(command);
         if (string.IsNullOrWhiteSpace(executable))
         {
             return null;
         }
 
+        executable = ResolvePath(executable);
+        var candidates = StartupCommandParser.UnquotedCandidates(command);
+        if (candidates.Count == 0 || files.FileExists(executable))
+        {
+            return executable;
+        }
+
+        foreach (var candidate in candidates.Select(ResolvePath))
+        {
+            if (Path.IsPathRooted(candidate) && files.FileExists(candidate))
+            {
+                return candidate;
+            }
+        }
+
+        unrecognized = true;
+        return executable;
+    }
+
+    private string ResolvePath(string executable)
+    {
         executable = Environment.ExpandEnvironmentVariables(executable);
         return Path.IsPathRooted(executable)
             ? executable

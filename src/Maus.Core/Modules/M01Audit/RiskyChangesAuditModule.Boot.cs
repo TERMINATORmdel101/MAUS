@@ -106,7 +106,15 @@ public sealed partial class RiskyChangesAuditModule
                 : TimerCheck.AdminRequired();
         }
 
-        var tweaks = TimerTweaks.Where(t => BcdEditParser.IsYes(bcd, t.Element)).Select(t => t.Label).ToList();
+        var flags = TimerTweaks.Select(t => (t.Label, Value: BcdEditParser.ReadFlag(bcd, t.Element))).ToList();
+        var tweaks = flags.Where(f => f.Value == true).Select(f => f.Label).ToList();
+        var unrecognized = flags.Where(f => f.Value is null).Select(f => f.Label).ToList();
+        if (tweaks.Count == 0 && unrecognized.Count > 0)
+        {
+            // Valeur traduite dans une langue que MAUS ne connaît pas : ni « par défaut » en vert, ni écart.
+            return TimerCheck.Unknown(T("Valeur non reconnue dans la sortie de bcdedit pour : {0}. MAUS ne peut pas dire si ce réglage est actif.", Join(unrecognized)));
+        }
+
         return tweaks.Count == 0
             ? TimerCheck.Compliant(expected, expected, explanation)
             : TimerCheck.Deviation(

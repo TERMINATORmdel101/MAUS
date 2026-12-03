@@ -586,6 +586,29 @@ public class RiskyChangesAuditModuleTests
     }
 
     [Fact]
+    public async Task Unquoted_startup_path_with_spaces_is_resolved_or_said_unrecognized()
+    {
+        // Sans guillemets ni « .exe » : le script existe, il est jugé comme tel (pas « C:\Program », qui n'existe pas).
+        const string script = @"C:\Program Files\Outil\lance.cmd";
+        var found = new M01Pc();
+        found.Registry.Set(Hkcu, M01Pc.HkcuRun, "Sauvegarde", script + " /auto");
+        found.Files.AddFile(script);
+        found.Signatures.Statuses[script] = SignatureStatus.Unsigned;
+        var resolved = await found.RunAsync("M01.unsigned-startup");
+        Assert.Equal(FindingStatus.Warning, resolved.Status);
+        Assert.Contains(script, resolved.Current, StringComparison.Ordinal);
+        Assert.DoesNotContain("sans programme", resolved.Current, StringComparison.Ordinal);
+
+        // Aucun découpage n'existe : ni « programme qui n'existe plus », ni « sans danger », mais « chemin non reconnu ».
+        var missing = new M01Pc();
+        missing.Registry.Set(Hkcu, M01Pc.HkcuRun, "Sauvegarde", script + " /auto");
+        var unknown = await missing.RunAsync("M01.unsigned-startup");
+        Assert.Equal(FindingStatus.Info, unknown.Status);
+        Assert.Contains("1 chemin(s) non reconnu(s) : Sauvegarde", unknown.Current, StringComparison.Ordinal);
+        Assert.DoesNotContain("sans danger", unknown.Explanation, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Startup_program_with_an_unverifiable_signature_is_not_called_signed()
     {
         // Signature au résultat inconnu (par exemple certificat expiré) : ni « tous signés » ni « non signé ».
@@ -737,6 +760,13 @@ public class RiskyChangesAuditModuleTests
         var boot = await nx.RunAsync();
         Assert.Equal(FindingStatus.Problem, boot.Single(f => f.Id == "M01.dep").Status);
         Assert.Contains("nointegritychecks", boot.Single(f => f.Id == "M01.driver-signing").Current, StringComparison.Ordinal);
+
+        // Valeur traduite dans une langue inconnue de MAUS : indéterminé, pas « valeurs par défaut » en vert.
+        var polish = new M01Pc();
+        polish.Commands.Answer("bcdedit.exe /enum {current}", M01Pc.BcdCurrent + "useplatformclock        Tak\r\n");
+        var timer = await polish.RunAsync("M01.boot-timer");
+        Assert.Equal(FindingStatus.Unknown, timer.Status);
+        Assert.Contains("useplatformclock", timer.Explanation, StringComparison.Ordinal);
     }
 
     [Fact]

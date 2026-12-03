@@ -42,8 +42,30 @@ internal static class BcdEditParser
             : new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
     }
 
+    /// <summary>« Non » dans les langues dont la sortie de bcdedit est connue (même liste de langues que <see cref="YesWords"/>).</summary>
+    private static readonly string[] NoWords = ["No", "Non", "Nein", "Não", "Nao", "Off", "False"];
+
     public static bool IsYes(IReadOnlyDictionary<string, string> elements, string name) =>
         elements.TryGetValue(name, out var value) && YesWords.Any(word => value.Equals(word, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>
+    /// Élément absent ou « non » : faux ; « oui » : vrai ; présent avec une valeur qui n'est ni l'un ni l'autre dans les langues
+    /// connues (Windows dans une autre langue, où bcdedit traduit la valeur) : <c>null</c>, à ne jamais lire comme « non ».
+    /// </summary>
+    public static bool? ReadFlag(IReadOnlyDictionary<string, string> elements, string name)
+    {
+        if (!elements.TryGetValue(name, out var value))
+        {
+            return false;
+        }
+
+        if (YesWords.Any(word => value.Equals(word, StringComparison.OrdinalIgnoreCase)))
+        {
+            return true;
+        }
+
+        return NoWords.Any(word => value.Equals(word, StringComparison.OrdinalIgnoreCase)) ? false : null;
+    }
 }
 
 internal enum WinHttpProxyKind
@@ -160,6 +182,34 @@ internal static class StartupCommandParser
 
         var space = text.IndexOf(' ', StringComparison.Ordinal);
         return space > 0 ? text[..space] : text;
+    }
+
+    /// <summary>
+    /// Sans guillemets ni « .exe », un chemin qui contient des espaces est ambigu (« C:\Program Files\Outil\lance.cmd /auto ») :
+    /// chaque découpage possible aux espaces, du plus court au plus long, comme Windows les essaie. Liste vide si la commande
+    /// n'est pas ambiguë.
+    /// </summary>
+    public static IReadOnlyList<string> UnquotedCandidates(string? command)
+    {
+        if (string.IsNullOrWhiteSpace(command))
+        {
+            return [];
+        }
+
+        var text = command.Trim();
+        if (text[0] == '"' || text.Contains(".exe", StringComparison.OrdinalIgnoreCase) || !text.Contains(' ', StringComparison.Ordinal))
+        {
+            return [];
+        }
+
+        var candidates = new List<string>();
+        for (var space = text.IndexOf(' ', StringComparison.Ordinal); space > 0; space = text.IndexOf(' ', space + 1))
+        {
+            candidates.Add(text[..space]);
+        }
+
+        candidates.Add(text);
+        return candidates;
     }
 }
 
