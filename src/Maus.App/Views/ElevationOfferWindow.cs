@@ -63,7 +63,7 @@ public sealed class ElevationOfferWindow : MausDialog
 
     internal static string FullTitle => T("Toutes les fonctionnalités, avec les droits administrateur");
 
-    internal static string FullText => T("Toute l'application est disponible : audit complet, corrections (annulables, sauf ce qu'elles signalent), réparation de Windows, capteurs avancés, fiche mémoire… Windows vous demande votre autorisation ; après 15 minutes sans utilisation, les droits se referment seuls et les options redeviennent grises.");
+    internal static string FullText => T("Toute l'application est disponible : audit complet, corrections (annulables, sauf mention contraire), réparation de Windows, capteurs avancés, fiche mémoire… Windows vous demande votre autorisation ; après 15 minutes sans utilisation, les droits se referment seuls et les options redeviennent grises.");
 
     /// <summary>Copie venue du Microsoft Store (signée par lui) ou d'ailleurs (pas encore signée).</summary>
     internal static bool IsUnsignedCopy(string? executable) =>
