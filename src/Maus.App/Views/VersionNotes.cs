@@ -18,6 +18,10 @@ public static class VersionNotes
             T("MAUS parle aussi allemand et portugais du Brésil : des traductions nouvelles, faites avec Claude. Une erreur ? Signalez-la sur la page GitHub du projet."),
             T("Petites retouches : une note du carnet peut être datée d'un jour passé, le bilan après montage dit pourquoi une ligne n'a pas été lue, et une trentaine de constats disent plus exactement ce que MAUS a lu."),
         ],
+        "0.8.7.3" =>
+        [
+            T("Petite version d'entretien : le rapport texte de la ligne de commande masque maintenant le compte et le nom du PC, comme les autres rapports."),
+        ],
         "0.8.7.2" =>
         [
             T("« La barre des tâches ne répond plus » dans « Que se passe-t-il ? » : MAUS redémarre l'Explorateur après confirmation, sans demander les droits administrateur."),

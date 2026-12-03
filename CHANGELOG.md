@@ -80,6 +80,20 @@ Les versions sont testées avec des simulations (faux registre, faux WMI, faux r
 ### Moteur administrateur
 
 - **Moteur durci à trois endroits**, sans opération nouvelle (il garde ses 31 opérations) : la fenêtre de confirmation du moteur ne prend pas un clic sur « Oui » si une fenêtre d'un autre programme est posée sur la question (la question repasse devant, nomme ce programme et attend de nouveau 2 secondes) ; le canal entre la fenêtre de MAUS et le moteur n'accepte de nouvelle entrée que d'un processus administrateur ; les outils de diagnostic de .NET restent fermés dans les processus administrateur de MAUS (moteur, fenêtre lancée en administrateur, benchmark).
+## 0.8.7.3 — 03/12/2026 — petite version d'entretien
+
+Une petite version d'entretien, publiée sur GitHub le 03/12/2026, puis envoyée à winget (en ligne après sa vérification) ; le Microsoft Store passera directement à la 0.8.8. Elle reprend trois corrections déjà prêtes pour la 0.8.8. Rien de nouveau n'est mesuré, aucun seuil n'est ajouté, et le moteur administrateur garde ses 31 opérations.
+
+**Essais** : les 3 593 tests automatiques passent. Pas essayé sur un vrai PC : pour l'utilisateur, seul le rapport texte de la ligne de commande change.
+
+### Correction
+
+- **Rapport texte de la ligne de commande** (`maus`, à l'écran ou redirigé dans un fichier, par exemple `maus > rapport.txt`) : les chemins du profil, le nom du compte et le nom du PC sont masqués, comme avec `--json`, `--html` et `--summary`.
+
+### Entretien
+
+- **Tests** : deux tests du moteur qui échouaient parfois au hasard sur GitHub Actions attendent maintenant ce qu'ils vérifient, au lieu d'un délai fixe.
+- **CodeQL** (l'analyse de sécurité du code sur GitHub) passe en 4.39.5, la mise à jour proposée par Dependabot ; l'empreinte a été vérifiée sur l'étiquette officielle.
 
 ## 0.8.7.2 — 01/12/2026 — petite version de nouveautés
 
