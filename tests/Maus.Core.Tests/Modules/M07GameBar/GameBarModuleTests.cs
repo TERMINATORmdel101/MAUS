@@ -135,6 +135,18 @@ public class GameBarModuleTests
     }
 
     [Fact]
+    public async Task Missing_game_bar_on_ltsc_without_store_is_only_information()
+    {
+        var ltsc = new WindowsInfo("Windows 11 Enterprise LTSC", "EnterpriseS", "24H2", 26100, 1000);
+
+        var finding = Single(await Detect(DefaultRegistry(), new FakePackages(), windows: ltsc), "M07.gamebar-package");
+
+        Assert.Equal(FindingStatus.Info, finding.Status);
+        Assert.Null(finding.Advice);
+        Assert.Contains("LTSC", finding.Explanation, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Missing_game_bar_without_readable_game_list_is_still_reported()
     {
         var registry = new FakeRegistry().Deny(Hkcu, GameConfigStoreChildren);

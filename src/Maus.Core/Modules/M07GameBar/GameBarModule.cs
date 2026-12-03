@@ -47,7 +47,7 @@ public sealed class GameBarModule : IFixableModule
         var findings = new List<Finding>
         {
             DetectBackgroundRecording(registry),
-            DetectGameBarPackage(registry, packages, x3d),
+            DetectGameBarPackage(registry, packages, x3d, context.Windows.EditionId is "EnterpriseS" or "IoTEnterpriseS"),
             DetectGameMode(registry, x3d),
         };
 
@@ -106,7 +106,7 @@ public sealed class GameBarModule : IFixableModule
     }
 
     /// <summary>Sans la Game Bar, le lien <c>ms-gamingoverlay</c> n'a plus d'application associée et Windows affiche une fenêtre d'erreur.</summary>
-    private static Finding DetectGameBarPackage(IRegistryReader registry, GamingPackages? packages, bool x3d)
+    private static Finding DetectGameBarPackage(IRegistryReader registry, GamingPackages? packages, bool x3d, bool ltsc)
     {
         const string id = "M07.gamebar-package";
         var title = T("Game Bar installée");
@@ -129,6 +129,21 @@ public sealed class GameBarModule : IFixableModule
                 Explanation =
                     T("La Game Bar (Win+G) est la superposition de jeu de Windows. MAUS ne la désinstalle jamais : sans elle, " +
                     "Windows affiche une fenêtre d'erreur quand un jeu ou le raccourci Win+G l'appelle."),
+            };
+        }
+
+        // Éditions LTSC : pas de Microsoft Store (comme dans M01.system-apps), donc pas de réinstallation possible par le Store.
+        if (ltsc)
+        {
+            return new Finding
+            {
+                Id = id,
+                Title = title,
+                Category = Overlay,
+                Status = FindingStatus.Info,
+                Current = T("absente"),
+                Explanation = T("La Game Bar (Microsoft.XboxGamingOverlay) est absente. Les éditions LTSC de Windows n'ont pas de Microsoft Store : " +
+                    "MAUS n'en fait pas un écart et ne propose pas de la réinstaller par le Store."),
             };
         }
 

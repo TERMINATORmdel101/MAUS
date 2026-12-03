@@ -10,6 +10,13 @@ public class ComWindowsUpdateAgentTests
 {
     private static readonly TimeSpan Delay = TimeSpan.FromSeconds(10);
 
+    [Theory]
+    [InlineData(3, 0, true)]
+    [InlineData(3, 2, false)]
+    [InlineData(2, 0, false)]
+    public void Search_succeeded_with_errors_and_nothing_found_is_not_read_as_none(int resultCode, int count, bool incomplete) =>
+        Assert.Equal(incomplete, ComWindowsUpdateAgent.IsIncomplete(resultCode, count));
+
     [Fact]
     public async Task Search_runs_on_its_own_thread_and_returns_its_result()
     {

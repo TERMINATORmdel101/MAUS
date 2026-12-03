@@ -79,7 +79,7 @@ public sealed class PowerModule : Fixes.IFixableModule
         var overlays = ReadOverlays(registry);
         var effectiveMode = await ReadEffectiveModeAsync(cancellationToken).ConfigureAwait(false);
 
-        var planFinding = EvaluatePlan(plan, profile, overlays, HasPlanPolicy(registry));
+        var planFinding = EvaluatePlan(plan, profile, overlays, HasPlanPolicy(registry), !string.IsNullOrWhiteSpace(context.Hardware.Cpu.Name));
         var findings = new List<Finding>
         {
             // Mesure interne pour l'étape Plan : ce que powercfg a listé, absente si powercfg n'a pas répondu.
@@ -146,6 +146,9 @@ public sealed class PowerModule : Fixes.IFixableModule
                 : PowerSchemes.Balanced;
             var toHighPerformance = target == PowerSchemes.HighPerformance;
 
+            // Mode personnalisé actif (peut-être celui du fabricant du PC) : remplacé seulement si l'utilisateur coche la correction.
+            var fromCustom = ReadActivePlan(context.Registry, listed: null)?.Kind == SchemeKind.Other;
+
             // Rien à proposer si la cible est déjà le mode actif : la correction n'aurait aucun effet.
             if (CallPlatform(_platform.GetActiveScheme) != target)
             {
@@ -160,7 +163,7 @@ public sealed class PowerModule : Fixes.IFixableModule
                         ? T("Le processeur reste plus souvent à haute fréquence. Le gain en jeu est souvent faible.")
                         : T("Les modes secteur et batterie redeviennent disponibles dans Paramètres > Système > Alimentation."),
                     Risk = toHighPerformance ? T("La consommation au repos augmente.") : null,
-                    Recommended = !toHighPerformance,
+                    Recommended = !toHighPerformance && !fromCustom,
                     Writes = [new Fixes.SettingWrite(Fixes.SettingKey.ActivePowerScheme, Fixes.SettingValue.Text(target.ToString("D")))],
                 });
             }
@@ -271,7 +274,7 @@ public sealed class PowerModule : Fixes.IFixableModule
     private static bool HasPlanPolicy(IRegistryReader registry) =>
         TryRegistry(() => registry.GetString(RegistryHive.LocalMachine, PowerPolicyKey, "ActivePowerScheme")) is { Length: > 0 };
 
-    private static Finding EvaluatePlan(ActivePlan? plan, PowerProfile profile, OverlayState? overlays, bool imposedByPolicy)
+    private static Finding EvaluatePlan(ActivePlan? plan, PowerProfile profile, OverlayState? overlays, bool imposedByPolicy, bool cpuKnown)
     {
         const string id = "M05.power-plan";
         var title = T("Mode de gestion de l'alimentation");
@@ -299,6 +302,20 @@ public sealed class PowerModule : Fixes.IFixableModule
                 Status = FindingStatus.Info,
                 Current = current,
                 Explanation = T("MAUS n'a pas pu déterminer si ce PC est fixe ou portable : aucune recommandation n'est faite sur le mode de gestion.") + policyNote,
+            };
+        }
+
+        // Processeur non identifié sur un fixe : « Haute performance » serait conseillé à l'aveugle, y compris à un Ryzen X3D à deux CCD.
+        if (profile == PowerProfile.Desktop && !cpuKnown)
+        {
+            return new Finding
+            {
+                Id = id,
+                Title = title,
+                Category = PlanCategory,
+                Status = FindingStatus.Info,
+                Current = current,
+                Explanation = T("Le processeur n'a pas pu être identifié : MAUS ne fait pas de recommandation sur le mode de gestion, car le bon choix en dépend (sur un Ryzen X3D à deux CCD, « Haute performance » est déconseillé).") + policyNote,
             };
         }
 
@@ -334,6 +351,12 @@ public sealed class PowerModule : Fixes.IFixableModule
         if (plan.Kind == SchemeKind.UltimatePerformance)
         {
             explanation += T(" « Performances optimales » est une option experte : gain négligeable par rapport à « Haute performance » (à mesurer, voir Module 11) et consommation au repos plus élevée.");
+        }
+
+        // Mode personnalisé : il peut venir du fabricant du PC ; la correction est proposée sans être pré-cochée (voir Plan).
+        if (plan.Kind == SchemeKind.Other && !compliant)
+        {
+            explanation += T(" Ce mode personnalisé peut venir du fabricant du PC ou d'un logiciel qui s'en sert : MAUS propose d'en changer, sans le pré-cocher.");
         }
 
         return new Finding

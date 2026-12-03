@@ -45,6 +45,25 @@ public class PowerFixTests
     }
 
     [Fact]
+    public async Task Custom_plan_that_may_come_from_the_manufacturer_is_offered_but_not_preselected()
+    {
+        // Copie renommée par le fabricant : MAUS ne sait pas ce qu'elle règle, il propose d'en changer sans pré-cocher.
+        var custom = new Guid("0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0");
+        var registry = new FakeRegistry().Set(RegistryHive.LocalMachine, $@"{PowerModule.SchemesKey}\{custom:D}", "FriendlyName", "Mode du fabricant");
+        var platform = new FakePowerPlatform { ActiveScheme = custom };
+        var audit = TestContext.Create(registry, hardware: Laptop);
+        var module = new PowerModule(platform);
+
+        var findings = await module.DetectAsync(audit, CancellationToken.None);
+        var finding = findings.Single(f => f.Id == "M05.power-plan");
+        Assert.Contains("fabricant du PC", finding.Explanation, StringComparison.Ordinal);
+
+        var scheme = module.Plan(audit, findings).Single(c => c.Id == "M05.power-plan");
+        Assert.False(scheme.Recommended);
+        Assert.Equal(PowerSchemes.Balanced.ToString("D"), scheme.Writes.Single().Value!.Data);
+    }
+
+    [Fact]
     public async Task Desktop_high_performance_is_offered_but_not_preselected()
     {
         var platform = new FakePowerPlatform { ActiveScheme = PowerSchemes.Balanced };

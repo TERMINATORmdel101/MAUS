@@ -65,6 +65,19 @@ public class PowerModuleTests
     }
 
     [Fact]
+    public async Task Desktop_with_an_unidentified_processor_gets_no_plan_recommendation()
+    {
+        // Processeur illisible : ce pourrait être un Ryzen X3D à deux CCD, à qui « Haute performance » est déconseillé.
+        var platform = new FakePowerPlatform { ActiveScheme = PowerSchemes.Balanced };
+
+        var plan = Get(await Run(platform, new HardwareProfile { FormFactor = FormFactor.Desktop }), "M05.power-plan");
+
+        Assert.Equal(FindingStatus.Info, plan.Status);
+        Assert.False(plan.Fixable);
+        Assert.Contains("processeur n'a pas pu être identifié", plan.Explanation, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Desktop_on_balanced_is_improvable_and_shows_the_power_mode()
     {
         var registry = new FakeRegistry()

@@ -18,6 +18,9 @@ internal sealed class ComWindowsUpdateAgent : IWindowsUpdateAgent
     private const int ResultFailed = 4;
     private const int ResultAborted = 5;
 
+    /// <summary>Code <c>OperationResultCode</c> d'une recherche « réussie avec des erreurs » (3) : une partie a pu échouer.</summary>
+    private const int ResultSucceededWithErrors = 3;
+
     public AutomaticUpdatesResults? GetAutomaticUpdatesResults()
     {
         var type = Type.GetTypeFromProgID("Microsoft.Update.AutoUpdate");
@@ -209,6 +212,11 @@ internal sealed class ComWindowsUpdateAgent : IWindowsUpdateAgent
             var updates = new List<PendingUpdate>();
             dynamic collection = result.Updates;
             int count = collection.Count;
+            if (IsIncomplete(resultCode, count))
+            {
+                throw new InvalidOperationException(T("La recherche Windows Update s'est terminée avec des erreurs, sans rien trouver : la liste peut être incomplète (code de résultat {0}).", resultCode));
+            }
+
             for (var i = 0; i < count; i++)
             {
                 object item = collection[i];
@@ -222,6 +230,12 @@ internal sealed class ComWindowsUpdateAgent : IWindowsUpdateAgent
             Release(instance);
         }
     }
+
+    /// <summary>
+    /// Recherche « réussie avec des erreurs » sans aucune mise à jour trouvée : la liste vide peut venir de la partie en échec,
+    /// elle ne vaut pas « aucune ». Avec des mises à jour trouvées, elles sont gardées (rien n'est affirmé à tort).
+    /// </summary>
+    internal static bool IsIncomplete(int resultCode, int updateCount) => resultCode == ResultSucceededWithErrors && updateCount == 0;
 
     private static dynamic SearchWithAbort(dynamic searcher, string criteria, CancellationToken cancellationToken)
     {
