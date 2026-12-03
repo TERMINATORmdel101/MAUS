@@ -22,7 +22,8 @@
                         <DockPanel Margin="0,8,0,0">
                             <Button DockPanel.Dock="Right" Style="{StaticResource SoftButton}" Content="{Binding OpenLabel}" Command="{Binding OpenFinding}"
                                     Padding="10,2" FontSize="{StaticResource FontSizeSmall}" Margin="10,0,0,0" VerticalAlignment="Center"
-                                    AutomationProperties.Name="{Binding OpenName}" />
+                                    AutomationProperties.Name="{Binding OpenName}"
+                                    Visibility="{Binding CanOpen, Converter={StaticResource BoolToVisibility}}" />
                             <TextBlock Text="{Binding Text}" TextWrapping="Wrap" VerticalAlignment="Center" />
                         </DockPanel>
                     </DataTemplate>

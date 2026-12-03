@@ -1,18 +1,21 @@
 using System.Windows.Input;
 using Maus.Core.Follow;
+using Maus.Core.Reporting;
 using static Maus.Core.Localization.Texts;
 
 namespace Maus.App.ViewModels;
 
 /// <summary>Une ligne du bilan après montage, avec le bouton qui ouvre les constats de son module.</summary>
-public sealed record AfterBuildRow(string Text, bool ToCheck, ICommand OpenFinding, string OpenLabel, string OpenName)
+/// <param name="CanOpen">La ligne vient de l'audit de cette fenêtre : son constat peut s'ouvrir. Pour un audit gardé, il faut relancer l'audit.</param>
+public sealed record AfterBuildRow(string Text, bool ToCheck, ICommand OpenFinding, string OpenLabel, string OpenName, bool CanOpen = true)
 {
     public override string ToString() => Text;
 }
 
 /// <summary>
 /// Suivi, « Bilan après montage » (0.8.7.2) : une carte que l'on ouvre soi-même, à côté de « J'ai changé une pièce ». Elle ne lit
-/// rien : elle reprend les constats de l'audit de cette fenêtre (voir <see cref="AfterBuildReview"/>).
+/// rien : elle reprend les constats de l'audit de cette fenêtre, sinon ceux du dernier audit gardé sur ce PC (0.8.8), daté (voir
+/// <see cref="AfterBuildReview"/>).
 /// </summary>
 public sealed partial class MainViewModel
 {
@@ -38,15 +41,38 @@ public sealed partial class MainViewModel
         RaiseAfterBuild();
     });
 
-    /// <summary>Les lignes, recalculées à chaque audit de cette fenêtre ; vide tant que la carte est fermée ou sans audit.</summary>
-    public IReadOnlyList<AfterBuildRow> AfterBuildRows => _showAfterBuild && HasAudit
-        ? [.. AfterBuildReview.Build(PartCheck.From(_results)).Select(line => new AfterBuildRow(
-            line.Text,
-            line.ToCheck,
-            new ParameterCommand(_ => ShowModuleFindings(line.ModuleId)),
-            T("Voir le constat"),
-            T("Voir le constat : {0}", line.Text)))]
-        : [];
+    /// <summary>Le dernier audit gardé sur ce PC, quand aucun audit n'a été lancé dans cette fenêtre.</summary>
+    private AuditSnapshot? AfterBuildKept => HasAudit ? null : _snapshots.LastOrDefault();
+
+    /// <summary>
+    /// Les lignes, recalculées à chaque audit de cette fenêtre ; sans audit dans la fenêtre, celles du dernier audit gardé (sans le bouton,
+    /// le constat ne s'ouvre qu'après un audit) ; vide tant que la carte est fermée.
+    /// </summary>
+    public IReadOnlyList<AfterBuildRow> AfterBuildRows
+    {
+        get
+        {
+            if (!_showAfterBuild)
+            {
+                return [];
+            }
+
+            if (HasAudit)
+            {
+                return [.. AfterBuildReview.Build(PartCheck.From(_results)).Select(line => new AfterBuildRow(
+                    line.Text,
+                    line.ToCheck,
+                    new ParameterCommand(_ => ShowModuleFindings(line.ModuleId)),
+                    T("Voir le constat"),
+                    T("Voir le constat : {0}", line.Text)))];
+            }
+
+            return AfterBuildKept is { } kept
+                ? [.. AfterBuildReview.Build(PartCheck.From(kept)).Select(line => new AfterBuildRow(
+                    line.Text, line.ToCheck, new ParameterCommand(_ => { }), string.Empty, string.Empty, CanOpen: false))]
+                : [];
+        }
+    }
 
     /// <summary>Sans audit, la carte le dit ; avec, elle dit de quel audit viennent ses lignes.</summary>
     public string AfterBuildStatus
@@ -60,6 +86,13 @@ public sealed partial class MainViewModel
 
             if (_lastContext is not { } audit)
             {
+                if (AfterBuildKept is { } kept)
+                {
+                    return AfterBuildRows.Count == 0
+                        ? T("Le dernier audit gardé, celui du {0:g}, ne contient aucun de ces réglages. Lancez l'audit pour voir l'état actuel : il ne modifie rien.", kept.At.LocalDateTime)
+                        : T("D'après le dernier audit gardé, celui du {0:g}. Lancez l'audit pour voir l'état actuel et ouvrir chaque constat : il ne modifie rien.", kept.At.LocalDateTime);
+                }
+
                 return T("L'audit n'a pas encore été lancé dans cette fenêtre : le bilan reprend ses constats. L'audit ne modifie rien.");
             }
 

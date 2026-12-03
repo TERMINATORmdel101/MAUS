@@ -807,9 +807,11 @@ public static class Ui
 
     public static string HealthNotesTitle => T("Vos notes");
 
-    public static string HealthNotesIntro => T("Notez ce que MAUS ne voit pas : « dépoussiéré », « pâte thermique changée »… Chaque note est datée du jour où vous l'écrivez et marquée « noté par vous » : MAUS ne vérifie rien. Les notes restent sur ce PC : elles n'entrent dans aucun rapport, ni dans « Demander de l'aide ».");
+    public static string HealthNotesIntro => T("Notez ce que MAUS ne voit pas : « dépoussiéré », « pâte thermique changée »… Chaque note est datée du jour choisi (aujourd'hui, ou l'un des 30 jours d'avant) et marquée « noté par vous » : MAUS ne vérifie rien. Les notes restent sur ce PC : elles n'entrent dans aucun rapport, ni dans « Demander de l'aide ».");
 
     public static string HealthNoteInput => T("Nouvelle note");
+
+    public static string HealthNoteDayLabel => T("Jour de la note");
 
     public static string HealthNoteAdd => T("Ajouter la note");
 

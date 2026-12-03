@@ -61,6 +61,36 @@ public class AfterBuildTests
     }
 
     [Fact]
+    public void An_unread_finding_gives_the_reason_of_its_module_and_not_a_guess_about_rights()
+    {
+        var unread = Finding("M14.refresh.display-1", FindingStatus.Unknown) with { Explanation = "Fréquence actuelle de l'écran illisible." };
+
+        var line = Assert.Single(Review(("M14", unread)));
+
+        Assert.Equal("Titre de M14.refresh.display-1 : non lu à cet audit. Fréquence actuelle de l'écran illisible.", line.Text);
+        Assert.DoesNotContain("droits", line.Text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void From_a_kept_audit_a_wanted_finding_is_not_to_check_and_an_unread_one_keeps_the_general_wording()
+    {
+        var kept = new Maus.Core.Reporting.AuditSnapshot(DateTimeOffset.Now, "1", 80,
+        [
+            new("M14.refresh.display-1", "M14", "Fréquence de l'écran", FindingStatus.Warning, Acknowledged: true),
+            new("M10.xmp", "M10", "Vitesse de la mémoire", FindingStatus.Improvable),
+            new("M10.dual-channel", "M10", "Double canal", FindingStatus.Unknown),
+        ]);
+
+        var lines = AfterBuildReview.Build(PartCheck.From(kept));
+
+        Assert.Equal(["M10.xmp", "M14.refresh.display-1", "M10.dual-channel"], lines.Select(l => l.FindingId));
+        Assert.Equal([true, false, false], lines.Select(l => l.ToCheck));
+        Assert.Equal("À voir : Vitesse de la mémoire.", lines[0].Text);
+        Assert.Equal("Fréquence de l'écran : marqué « voulu » par vous.", lines[1].Text);
+        Assert.Equal("Double canal : non lu à cet audit (sans droits administrateur ou donnée indisponible).", lines[2].Text);
+    }
+
+    [Fact]
     public void Without_any_of_these_findings_the_review_is_empty()
     {
         Assert.Empty(Review(("M06", Finding("M06.animations", FindingStatus.Improvable))));

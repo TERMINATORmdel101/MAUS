@@ -307,13 +307,17 @@ public static partial class PartsReader
 
 /// <summary>Un constat existant, tel qu'un audit l'a laissé : <c>Current</c> et <c>Expected</c> manquent pour un audit gardé.</summary>
 /// <param name="Acknowledged">Marqué « voulu » par l'utilisateur (montré alors comme une information).</param>
-public sealed record PartCheck(string Id, string ModuleId, string Title, FindingStatus Status, string? Current = null, string? Expected = null, bool Acknowledged = false)
+/// <param name="Reason">Pour un constat non lu, la raison donnée par son module (« Fréquence actuelle de l'écran illisible. ») ; <c>null</c>
+/// sinon, ou pour un audit gardé, qui ne garde pas les explications.</param>
+public sealed record PartCheck(string Id, string ModuleId, string Title, FindingStatus Status, string? Current = null, string? Expected = null, bool Acknowledged = false, string? Reason = null)
 {
     public static IEnumerable<PartCheck> From(IEnumerable<ModuleResult> results) =>
-        results.SelectMany(r => r.Findings.Select(f => new PartCheck(f.Id, r.ModuleId, f.Title, f.Status, f.Current, f.Expected, f.AcknowledgedFrom is not null)));
+        results.SelectMany(r => r.Findings.Select(f => new PartCheck(
+            f.Id, r.ModuleId, f.Title, f.Status, f.Current, f.Expected, f.AcknowledgedFrom is not null, f.Status == FindingStatus.Unknown ? f.Explanation : null)));
 
+    /// <summary>Un audit gardé : l'état seul (ni valeur lue ni explication) ; un constat « voulu » y garde son état d'origine.</summary>
     public static IEnumerable<PartCheck> From(AuditSnapshot snapshot) =>
-        snapshot.Findings.Select(f => new PartCheck(f.Id, f.ModuleId, f.Title, f.Status));
+        snapshot.Findings.Select(f => new PartCheck(f.Id, f.ModuleId, f.Title, f.Status, Acknowledged: f.Acknowledged));
 }
 
 /// <summary>Un changement tel que le panneau le montre.</summary>
@@ -420,7 +424,10 @@ public static class NewPartView
     {
         if (check.Status == FindingStatus.Unknown)
         {
-            return T("{0} : non lu à cet audit (sans droits administrateur ou donnée indisponible).", check.Title);
+            // La raison du module quand on l'a : un écran éteint n'est pas un manque de droits.
+            return check.Reason is { Length: > 0 } reason
+                ? T("{0} : non lu à cet audit. {1}", check.Title, reason)
+                : T("{0} : non lu à cet audit (sans droits administrateur ou donnée indisponible).", check.Title);
         }
 
         if (!NeedsAction(check))

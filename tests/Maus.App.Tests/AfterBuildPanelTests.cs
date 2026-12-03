@@ -72,6 +72,26 @@ public sealed partial class AfterBuildPanelTests
     });
 
     [Fact]
+    public void Without_an_audit_in_the_window_the_last_kept_audit_is_used_dated_and_without_the_open_button() => UiThread.Run(() =>
+    {
+        var at = new DateTimeOffset(2026, 11, 28, 18, 30, 0, TimeSpan.Zero);
+        using var bench = new TestBench(new Maus.Core.Reporting.AuditSnapshot(at, "1", 80, [new("M10.xmp", "M10", "Vitesse de la mémoire", FindingStatus.Improvable)]));
+        var model = bench.ViewModel;
+
+        model.ToggleAfterBuildCommand.Execute(null);
+
+        var row = Assert.Single(model.AfterBuildRows);
+        Assert.Equal("À voir : Vitesse de la mémoire.", row.Text);
+        Assert.True(row.ToCheck);
+        Assert.False(row.CanOpen);
+        Assert.True(model.AfterBuildNeedsAudit);
+        Assert.Contains("dernier audit gardé", model.AfterBuildStatus, StringComparison.Ordinal);
+        Assert.Contains(at.LocalDateTime.ToString("g", Maus.Core.Localization.Texts.Culture), model.AfterBuildStatus, StringComparison.Ordinal);
+        Assert.Empty(bench.Fake.Calls);
+        return Task.CompletedTask;
+    });
+
+    [Fact]
     public void An_audit_without_these_findings_says_so() => UiThread.Run(async () =>
     {
         using var bench = new TestBench();

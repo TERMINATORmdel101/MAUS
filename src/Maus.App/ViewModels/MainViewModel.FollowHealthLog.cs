@@ -11,6 +11,16 @@ public sealed record HealthNoteRow(string Line, string DeleteName, ICommand Dele
     public override string ToString() => Line;
 }
 
+/// <summary>Un jour que l'on peut donner à une note (0.8.8) : aujourd'hui, hier, ou l'un des 29 jours d'avant.</summary>
+/// <param name="DaysAgo">0 pour aujourd'hui.</param>
+public sealed record HealthNoteDayChoice(string Label, DateTime Day, int DaysAgo)
+{
+    /// <summary>Jours proposés : un mois en arrière. Plus ancien, cela s'écrit dans la note (« pâte thermique changée en août »).</summary>
+    public const int Count = 31;
+
+    public override string ToString() => Label;
+}
+
 /// <summary>Carnet de santé du PC (page « Suivi ») : une ligne à chaque audit, relue quand la carte s'affiche. Aucune lecture de Windows ici.</summary>
 public sealed partial class MainViewModel
 {
@@ -20,6 +30,8 @@ public sealed partial class MainViewModel
     private string _healthNoteMessage = string.Empty;
     private bool _healthNotesUnread;
     private ICommand? _addHealthNote;
+    private IReadOnlyList<HealthNoteDayChoice> _healthNoteDays = HealthNoteDaysFrom(DateTime.Today);
+    private HealthNoteDayChoice? _healthNoteDay;
 
     public ObservableCollection<HealthLogRow> HealthLogRows { get; } = [];
 
@@ -107,7 +119,17 @@ public sealed partial class MainViewModel
 
     public ICommand AddHealthNoteCommand => _addHealthNote ??= new AsyncCommand(AddHealthNoteAsync);
 
-    /// <summary>Note le texte écrit, daté d'aujourd'hui. MAUS ne vérifie rien de ce qu'il dit.</summary>
+    /// <summary>Jours que l'on peut donner à une note : aujourd'hui (par défaut) et les 30 jours d'avant.</summary>
+    public IReadOnlyList<HealthNoteDayChoice> HealthNoteDays => _healthNoteDays;
+
+    /// <summary>Jour de la prochaine note ; aujourd'hui tant que l'utilisateur n'en choisit pas un autre, et de nouveau après chaque note.</summary>
+    public HealthNoteDayChoice HealthNoteDay
+    {
+        get => _healthNoteDay ?? _healthNoteDays[0];
+        set => SetProperty(ref _healthNoteDay, value);
+    }
+
+    /// <summary>Note le texte écrit, daté du jour choisi (aujourd'hui par défaut). MAUS ne vérifie rien de ce qu'il dit.</summary>
     internal async Task AddHealthNoteAsync()
     {
         if (_histories.HealthNotes is not { } store)
@@ -116,11 +138,13 @@ public sealed partial class MainViewModel
         }
 
         var text = HealthNoteDraft;
+        var at = HealthNoteMoment(HealthNoteDay, DateTimeOffset.Now);
         try
         {
-            await Task.Run(() => store.Add(text, DateTimeOffset.Now));
+            await Task.Run(() => store.Add(text, at));
             HealthNoteDraft = string.Empty;
             HealthNoteMessage = string.Empty;
+            HealthNoteDay = _healthNoteDays[0];
         }
         catch (HealthNoteRefusedException refused)
         {
@@ -170,6 +194,14 @@ public sealed partial class MainViewModel
             return;
         }
 
+        if (_healthNoteDays[0].Day != DateTime.Today)
+        {
+            _healthNoteDays = HealthNoteDaysFrom(DateTime.Today);
+            _healthNoteDay = null;
+            OnPropertyChanged(nameof(HealthNoteDays));
+            OnPropertyChanged(nameof(HealthNoteDay));
+        }
+
         var (read, notes) = await Task.Run(() => (store.TryLoad(out var kept), kept));
         HealthNotes.Clear();
         foreach (var note in notes)
@@ -194,6 +226,24 @@ public sealed partial class MainViewModel
     }
 
     private static string NoteDay(HealthNote note) => note.At.LocalDateTime.ToString("d", Culture);
+
+    /// <summary>Aujourd'hui et les 30 jours d'avant, avec leur nom (« jeudi 3 décembre 2026 ») dans la langue de MAUS.</summary>
+    internal static IReadOnlyList<HealthNoteDayChoice> HealthNoteDaysFrom(DateTime today) =>
+    [
+        .. Enumerable.Range(0, HealthNoteDayChoice.Count).Select(ago =>
+        {
+            var day = today.Date.AddDays(-ago);
+            var name = day.ToString("D", Culture);
+            return new HealthNoteDayChoice(ago switch { 0 => T("Aujourd'hui, {0}", name), 1 => T("Hier, {0}", name), _ => name }, day, ago);
+        }),
+    ];
+
+    /// <summary>
+    /// Le moment gardé pour la note : maintenant pour aujourd'hui ; midi, heure locale, pour un jour passé (le carnet ne montre que le
+    /// jour, et midi reste dans ce jour même au changement d'heure). La liste a pu être faite la veille : le jour compte, pas son rang.
+    /// </summary>
+    internal static DateTimeOffset HealthNoteMoment(HealthNoteDayChoice choice, DateTimeOffset now) =>
+        choice.Day.Date >= now.LocalDateTime.Date ? now : new DateTimeOffset(DateTime.SpecifyKind(choice.Day.Date.AddHours(12), DateTimeKind.Local));
 
     /// <summary>Après un audit : note ce qu'il a pu lire. Un carnet non écrit ne gêne jamais l'audit.</summary>
     private async Task RecordHealthLogAsync(bool elevated, bool readOnly = false)

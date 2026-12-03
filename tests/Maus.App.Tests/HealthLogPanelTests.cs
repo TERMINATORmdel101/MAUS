@@ -112,6 +112,44 @@ public sealed partial class HealthLogPanelTests
     });
 
     [Fact]
+    public void A_note_can_be_dated_from_an_earlier_day_and_takes_its_place_in_time() => UiThread.Run(async () =>
+    {
+        using var bench = new TestBench();
+        var model = bench.ViewModel;
+        Assert.Equal(HealthNoteDayChoice.Count, model.HealthNoteDays.Count);
+        Assert.Equal(DateTime.Today, model.HealthNoteDay.Day);
+        Assert.StartsWith("Aujourd'hui, ", model.HealthNoteDays[0].Label, StringComparison.Ordinal);
+        Assert.StartsWith("Hier, ", model.HealthNoteDays[1].Label, StringComparison.Ordinal);
+        Assert.Equal(DateTime.Today.AddDays(-30), model.HealthNoteDays[^1].Day);
+
+        model.HealthNoteDraft = "dépoussiéré";
+        await model.AddHealthNoteAsync();
+        model.HealthNoteDay = model.HealthNoteDays[6];
+        model.HealthNoteDraft = "pâte thermique changée";
+        await model.AddHealthNoteAsync();
+
+        // La note du jour choisi passe avant celle d'aujourd'hui ; le choix revient à aujourd'hui.
+        var sixDaysAgo = DateTime.Today.AddDays(-6).ToString("d", Maus.Core.Localization.Texts.Culture);
+        Assert.Equal([$"Le {sixDaysAgo}, noté par vous : pâte thermique changée", $"Le {DateTime.Today.ToString("d", Maus.Core.Localization.Texts.Culture)}, noté par vous : dépoussiéré"],
+            model.HealthNotes.Select(r => r.Line));
+        Assert.Equal(DateTime.Today, model.HealthNoteDay.Day);
+    });
+
+    [Fact]
+    public void A_past_day_is_kept_at_noon_and_today_at_the_moment_of_writing()
+    {
+        var now = new DateTimeOffset(DateTime.SpecifyKind(new DateTime(2026, 12, 3, 9, 15, 0), DateTimeKind.Local));
+        var days = MainViewModel.HealthNoteDaysFrom(now.LocalDateTime.Date);
+
+        Assert.Equal(now, MainViewModel.HealthNoteMoment(days[0], now));
+        Assert.Equal(new DateTime(2026, 12, 2, 12, 0, 0), MainViewModel.HealthNoteMoment(days[1], now).LocalDateTime);
+
+        // Liste faite la veille, note écrite après minuit : « aujourd'hui » de la liste est devenu hier, il reste ce jour-là.
+        var yesterdayList = MainViewModel.HealthNoteDaysFrom(new DateTime(2026, 12, 2));
+        Assert.Equal(new DateTime(2026, 12, 2, 12, 0, 0), MainViewModel.HealthNoteMoment(yesterdayList[0], now).LocalDateTime);
+    }
+
+    [Fact]
     public void An_empty_note_is_refused_and_nothing_is_written() => UiThread.Run(async () =>
     {
         using var bench = new TestBench();

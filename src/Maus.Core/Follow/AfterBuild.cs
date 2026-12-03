@@ -38,11 +38,14 @@ public static class AfterBuildReview
             .. checks
                 .Select(c => (Check: c, Rank: Rank(c.Id)))
                 .Where(x => x.Rank >= 0)
-                .OrderBy(x => NewPartView.NeedsAction(x.Check) ? 0 : 1)
+                .OrderBy(x => ToCheck(x.Check) ? 0 : 1)
                 .ThenBy(x => x.Rank)
-                .Select(x => new AfterBuildLine(x.Check.Id, x.Check.ModuleId, Line(x.Check), NewPartView.NeedsAction(x.Check))),
+                .Select(x => new AfterBuildLine(x.Check.Id, x.Check.ModuleId, Line(x.Check), ToCheck(x.Check))),
         ];
     }
+
+    /// <summary>À voir : un constat qui demande d'agir et que l'utilisateur n'a pas marqué « voulu » (un audit gardé garde l'état d'origine).</summary>
+    private static bool ToCheck(PartCheck check) => !check.Acknowledged && NewPartView.NeedsAction(check);
 
     /// <summary>Place du constat dans la carte ; -1 s'il n'en fait pas partie.</summary>
     private static int Rank(string id)

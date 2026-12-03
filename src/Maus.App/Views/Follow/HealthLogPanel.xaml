@@ -63,6 +63,9 @@
             </ItemsControl>
             <DockPanel Margin="0,8,0,0">
                 <Button DockPanel.Dock="Right" Style="{StaticResource SoftButton}" Content="{x:Static app:Ui.HealthNoteAdd}" Command="{Binding AddHealthNoteCommand}" Margin="8,0,0,0" />
+                <ComboBox DockPanel.Dock="Right" ItemsSource="{Binding HealthNoteDays}" SelectedItem="{Binding HealthNoteDay}" DisplayMemberPath="Label"
+                          MinWidth="210" Margin="8,0,0,0" VerticalAlignment="Center"
+                          AutomationProperties.Name="{x:Static app:Ui.HealthNoteDayLabel}" ToolTip="{x:Static app:Ui.HealthNoteDayLabel}" />
                 <TextBox Text="{Binding HealthNoteDraft, UpdateSourceTrigger=PropertyChanged}" MaxLength="{x:Static follow:HealthNoteStore.LongestNote}"
                          AutomationProperties.Name="{x:Static app:Ui.HealthNoteInput}" VerticalAlignment="Center" />
             </DockPanel>
