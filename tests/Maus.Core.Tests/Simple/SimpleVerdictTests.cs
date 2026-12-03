@@ -108,6 +108,18 @@ public class SimpleVerdictTests
     }
 
     [Fact]
+    public void Two_findings_with_the_same_id_both_count_so_no_problem_is_hidden()
+    {
+        var results = new[] { Module("M08", Found("M08.disk", FindingStatus.Ok), Found("M08.disk", FindingStatus.Problem)) };
+
+        var verdict = SimpleVerdict.From(results, []);
+
+        Assert.Equal(1, verdict.FineCount);
+        Assert.Equal(FindingStatus.Problem, verdict.DoItYourself.Single().Status);
+        Assert.Equal(1, verdict.ToRepairCount);
+    }
+
+    [Fact]
     public void Without_prepared_fixes_the_fixable_mark_is_the_estimate()
     {
         var results = new[] { Module("M05", Found("M05.plan", FindingStatus.Improvable, fixable: true), Found("M05.disk", FindingStatus.Problem)) };

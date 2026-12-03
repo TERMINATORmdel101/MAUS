@@ -52,7 +52,8 @@ public sealed record SimpleLine(
 /// Le constat de l'accueil simple, calculé à partir d'un audit et des corrections proposées : chaque constat jugé va dans une seule
 /// famille (<see cref="SimpleFamily"/>). Un constat est relié à sa correction par l'identifiant (<c>FindingId ?? Id</c> de la
 /// correction), comme partout dans MAUS. Les constats marqués « voulus » ne comptent nulle part. Une simple information n'est pas un
-/// point vérifié ; un constat « indéterminé » (ou un module en panne) est compté à part, jamais comme conforme. Rien n'est appliqué ici.
+/// point vérifié ; un constat « indéterminé » (ou un module en panne) est compté à part, jamais comme conforme. Deux constats de même
+/// identifiant comptent chacun, comme dans le compte d'un module : aucun n'est caché. Rien n'est appliqué ici.
 /// </summary>
 public sealed class SimpleVerdict
 {
@@ -134,8 +135,6 @@ public sealed class SimpleVerdict
         var doItYourself = new List<SimpleLine>();
         var fine = 0;
         var notChecked = 0;
-        var seen = new HashSet<string>(StringComparer.Ordinal);
-
         foreach (var result in results)
         {
             if (result.NotChosen)
@@ -150,7 +149,7 @@ public sealed class SimpleVerdict
 
             foreach (var finding in result.Findings)
             {
-                if (finding.AcknowledgedFrom is not null || !seen.Add(finding.Id))
+                if (finding.AcknowledgedFrom is not null)
                 {
                     continue;
                 }
