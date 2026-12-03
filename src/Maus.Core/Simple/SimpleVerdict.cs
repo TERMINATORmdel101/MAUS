@@ -1,0 +1,217 @@
+using Maus.Core.Fixes;
+using static Maus.Core.Localization.Texts;
+
+namespace Maus.Core.Simple;
+
+/// <summary>Famille d'un constat dans l'accueil simple : une seule par constat.</summary>
+public enum SimpleFamily
+{
+    /// <summary>Ce qui ne va pas (Problème ou À surveiller) et que MAUS sait corriger seul.</summary>
+    Repair,
+
+    /// <summary>Ce qui marche mais peut aller mieux (Optimisation) et que MAUS sait corriger seul.</summary>
+    Optimize,
+
+    /// <summary>Problème, À surveiller ou Optimisation sans correction que MAUS appliquerait seul : l'utilisateur agit lui-même.</summary>
+    DoItYourself,
+
+    /// <summary>Conforme : seulement compté.</summary>
+    Fine,
+}
+
+/// <summary>
+/// Une ligne de l'accueil simple : le titre court du constat et le « pourquoi » (première phrase de son explication).
+/// </summary>
+/// <param name="Finding">Le constat d'origine, pour « Voir tout le détail ».</param>
+/// <param name="ModuleId">Module qui a produit le constat.</param>
+/// <param name="Family">Famille du constat (jamais <see cref="SimpleFamily.Fine"/> : les conformes ne sont que comptés).</param>
+/// <param name="Why">Pourquoi cela compte, en une phrase.</param>
+/// <param name="Changes">
+/// Corrections recommandées (pré-cochées, non avancées) qui répondent à ce constat ; vide pour « À faire vous-même », et vide aussi
+/// quand les corrections ne sont pas encore préparées (audit sans droits).
+/// </param>
+/// <param name="HasOtherFix">
+/// Une correction existe, mais avancée ou non recommandée : MAUS ne l'applique pas seul, elle reste dans l'interface complète.
+/// </param>
+public sealed record SimpleLine(
+    Finding Finding,
+    string ModuleId,
+    SimpleFamily Family,
+    string Why,
+    IReadOnlyList<PlannedChange> Changes,
+    bool HasOtherFix = false)
+{
+    public string FindingId => Finding.Id;
+
+    public string Title => Finding.Title;
+
+    public FindingStatus Status => Finding.Status;
+}
+
+/// <summary>
+/// Le constat de l'accueil simple, calculé à partir d'un audit et des corrections proposées : chaque constat jugé va dans une seule
+/// famille (<see cref="SimpleFamily"/>). Un constat est relié à sa correction par l'identifiant (<c>FindingId ?? Id</c> de la
+/// correction), comme partout dans MAUS. Les constats marqués « voulus » ne comptent nulle part. Une simple information n'est pas un
+/// point vérifié ; un constat « indéterminé » (ou un module en panne) est compté à part, jamais comme conforme. Rien n'est appliqué ici.
+/// </summary>
+public sealed class SimpleVerdict
+{
+    private const int MinimumSentence = 12;
+    private const int MaximumWhy = 240;
+
+    private SimpleVerdict(IReadOnlyList<SimpleLine> repair, IReadOnlyList<SimpleLine> optimize, IReadOnlyList<SimpleLine> doItYourself, int fineCount, int notCheckedCount)
+    {
+        Repair = repair;
+        Optimize = optimize;
+        DoItYourself = doItYourself;
+        FineCount = fineCount;
+        NotCheckedCount = notCheckedCount;
+    }
+
+    /// <summary>À réparer : Problème ou À surveiller, avec une correction automatique (problèmes d'abord, puis par gravité).</summary>
+    public IReadOnlyList<SimpleLine> Repair { get; }
+
+    /// <summary>À optimiser : Optimisation, avec une correction automatique.</summary>
+    public IReadOnlyList<SimpleLine> Optimize { get; }
+
+    /// <summary>À faire vous-même : tout constat à signaler qui n'a pas de correction automatique.</summary>
+    public IReadOnlyList<SimpleLine> DoItYourself { get; }
+
+    /// <summary>Constats conformes.</summary>
+    public int FineCount { get; }
+
+    /// <summary>Constats indéterminés (droits, matériel absent, lecture impossible) et modules en panne : ni problème ni conforme.</summary>
+    public int NotCheckedCount { get; }
+
+    /// <summary>Tout ce qui ne va pas (Problème et À surveiller), que MAUS le corrige seul ou non.</summary>
+    public int ToRepairCount => Repair.Count + DoItYourself.Count(l => IsWrong(l.Status));
+
+    /// <summary>Toutes les optimisations, que MAUS les applique seul ou non.</summary>
+    public int ToOptimizeCount => Optimize.Count + DoItYourself.Count(l => l.Status == FindingStatus.Improvable);
+
+    /// <summary>Corrections recommandées pour la famille « Réparer », sans doublon, dans l'ordre des lignes.</summary>
+    public IReadOnlyList<PlannedChange> RepairChanges => ChangesOf(Repair);
+
+    /// <summary>Corrections recommandées pour la famille « Optimiser », sans doublon, dans l'ordre des lignes.</summary>
+    public IReadOnlyList<PlannedChange> OptimizeChanges => ChangesOf(Optimize);
+
+    /// <summary>
+    /// Titre du constat : le nombre de choses à réparer (y compris celles à faire soi-même), ou « rien à réparer » seulement si
+    /// aucun Problème ni À surveiller n'a été vu.
+    /// </summary>
+    public string Headline => ToRepairCount > 0
+        ? Plural(ToRepairCount, T("{0} chose à réparer"), T("{0} choses à réparer"))
+        : T("Votre PC va bien : rien à réparer.");
+
+    /// <summary>Le nombre de choses à optimiser ; <c>null</c> s'il n'y en a pas.</summary>
+    public string? OptimizeHeadline => ToOptimizeCount > 0 ? T("{0} à optimiser", ToOptimizeCount) : null;
+
+    /// <summary>Le compte des points conformes ; <c>null</c> s'il n'y en a aucun.</summary>
+    public string? FineText => FineCount > 0
+        ? Plural(FineCount, T("Le reste va bien : {0} point vérifié."), T("Le reste va bien : {0} points vérifiés."))
+        : null;
+
+    /// <summary>Le compte des points qui n'ont pas pu être vérifiés ; <c>null</c> s'il n'y en a aucun.</summary>
+    public string? NotCheckedText => NotCheckedCount > 0
+        ? Plural(NotCheckedCount, T("{0} point n'a pas pu être vérifié."), T("{0} points n'ont pas pu être vérifiés."))
+        : null;
+
+    /// <summary>Le renvoi vers « À faire vous-même » ; <c>null</c> s'il n'y a rien à faire soi-même.</summary>
+    public string? DoItYourselfText => DoItYourself.Count > 0 ? T("À faire vous-même : {0}, expliqué pas à pas", DoItYourself.Count) : null;
+
+    /// <summary>
+    /// Range les constats d'un audit. <paramref name="changes"/> : les corrections proposées (étape Plan) ; <c>null</c> si elles ne
+    /// sont pas encore préparées (audit sans droits) : l'indication « corrigeable » du constat (<see cref="Finding.Fixable"/>) sert
+    /// alors d'estimation, et les lignes n'ont pas encore de correction.
+    /// </summary>
+    public static SimpleVerdict From(IReadOnlyList<ModuleResult> results, IReadOnlyList<PlannedChange>? changes)
+    {
+        ArgumentNullException.ThrowIfNull(results);
+
+        var byFinding = changes?.GroupBy(c => c.FindingId ?? c.Id, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.ToList(), StringComparer.Ordinal);
+        var repair = new List<SimpleLine>();
+        var optimize = new List<SimpleLine>();
+        var doItYourself = new List<SimpleLine>();
+        var fine = 0;
+        var notChecked = 0;
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+
+        foreach (var result in results)
+        {
+            if (result.NotChosen)
+            {
+                continue;
+            }
+
+            if (result.Error is not null)
+            {
+                notChecked++;
+            }
+
+            foreach (var finding in result.Findings)
+            {
+                if (finding.AcknowledgedFrom is not null || !seen.Add(finding.Id))
+                {
+                    continue;
+                }
+
+                switch (finding.Status)
+                {
+                    case FindingStatus.Ok:
+                        fine++;
+                        continue;
+                    case FindingStatus.Unknown:
+                        notChecked++;
+                        continue;
+                    case FindingStatus.Info:
+                        continue;
+                }
+
+                List<PlannedChange> all = byFinding?.GetValueOrDefault(finding.Id) ?? [];
+                var recommended = all.Where(FixProfile.Recommended.Selects).ToList();
+                var automatic = byFinding is null ? finding.Fixable : recommended.Count > 0;
+                var family = !automatic ? SimpleFamily.DoItYourself : IsWrong(finding.Status) ? SimpleFamily.Repair : SimpleFamily.Optimize;
+                var line = new SimpleLine(finding, result.ModuleId, family, WhyOf(finding), family == SimpleFamily.DoItYourself ? [] : recommended, HasOtherFix: all.Count > recommended.Count);
+                (family switch
+                {
+                    SimpleFamily.Repair => repair,
+                    SimpleFamily.Optimize => optimize,
+                    _ => doItYourself,
+                }).Add(line);
+            }
+        }
+
+        return new SimpleVerdict(Ordered(repair), Ordered(optimize), Ordered(doItYourself), fine, notChecked);
+    }
+
+    /// <summary>La première phrase de l'explication, bornée ; l'explication entière si elle n'a qu'une phrase.</summary>
+    public static string WhyOf(Finding finding)
+    {
+        ArgumentNullException.ThrowIfNull(finding);
+
+        var text = finding.Explanation.Trim();
+        var end = -1;
+        for (var i = MinimumSentence; i < text.Length - 1; i++)
+        {
+            if (text[i] is '.' or '!' or '?' && char.IsWhiteSpace(text[i + 1]))
+            {
+                end = i;
+                break;
+            }
+        }
+
+        var sentence = end < 0 ? text : text[..(end + 1)];
+        return sentence.Length <= MaximumWhy ? sentence : sentence[..(MaximumWhy - 1)].TrimEnd() + "…";
+    }
+
+    private static bool IsWrong(FindingStatus status) => status is FindingStatus.Problem or FindingStatus.Warning;
+
+    private static List<SimpleLine> Ordered(List<SimpleLine> lines) =>
+        [.. lines.OrderByDescending(l => l.Status.Rank()).ThenByDescending(l => l.Finding.Severity)];
+
+    private static List<PlannedChange> ChangesOf(IEnumerable<SimpleLine> lines)
+    {
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        return [.. lines.SelectMany(l => l.Changes).Where(c => seen.Add(c.Id))];
+    }
+}

@@ -1,0 +1,171 @@
+using Maus.Core.Fixes;
+using Maus.Core.Simple;
+
+namespace Maus.Core.Tests.Simple;
+
+[Collection("LanguageSwitch")]
+public class SimpleVerdictTests
+{
+    private static Finding Found(string id, FindingStatus status, Severity severity = Severity.Medium, bool fixable = false, string? explanation = null) => new()
+    {
+        Id = id,
+        Title = "Titre " + id,
+        Status = status,
+        Severity = severity,
+        Fixable = fixable,
+        Explanation = explanation ?? "Ce réglage ralentit le PC. Détail plus long qui ne sert pas ici.",
+    };
+
+    private static PlannedChange Change(string id, string? findingId = null, bool recommended = true, bool advanced = false) => new()
+    {
+        Id = id,
+        ModuleId = id[..3],
+        FindingId = findingId,
+        Title = "t",
+        Description = "d",
+        Recommended = recommended,
+        Advanced = advanced,
+        Writes = [],
+    };
+
+    private static ModuleResult Module(string id, params Finding[] findings) => new(id, id, findings, TimeSpan.Zero);
+
+    [Fact]
+    public void Each_finding_goes_into_one_family_by_status_and_automatic_fix()
+    {
+        var results = new[]
+        {
+            Module("M01", Found("M01.problem", FindingStatus.Problem), Found("M01.warning", FindingStatus.Warning), Found("M01.ok", FindingStatus.Ok)),
+            Module("M02", Found("M02.better", FindingStatus.Improvable), Found("M02.manual", FindingStatus.Problem), Found("M02.info", FindingStatus.Info), Found("M02.unknown", FindingStatus.Unknown)),
+        };
+        var changes = new[] { Change("M01.problem"), Change("M01.warning"), Change("M02.better") };
+
+        var verdict = SimpleVerdict.From(results, changes);
+
+        Assert.Equal(["M01.problem", "M01.warning"], verdict.Repair.Select(l => l.FindingId));
+        Assert.Equal(["M02.better"], verdict.Optimize.Select(l => l.FindingId));
+        Assert.Equal(["M02.manual"], verdict.DoItYourself.Select(l => l.FindingId));
+        Assert.Empty(verdict.DoItYourself[0].Changes);
+        Assert.Equal(1, verdict.FineCount);
+        Assert.Equal(1, verdict.NotCheckedCount);
+        Assert.All(verdict.Repair, l => Assert.Equal(SimpleFamily.Repair, l.Family));
+        Assert.Equal("M02", verdict.Optimize[0].ModuleId);
+    }
+
+    [Fact]
+    public void A_change_is_linked_to_its_finding_by_finding_id_and_duplicates_are_listed_once()
+    {
+        var results = new[] { Module("M02", Found("M02.services", FindingStatus.Warning), Found("M02.other", FindingStatus.Problem)) };
+        var changes = new[] { Change("M02.services.a", "M02.services"), Change("M02.services.b", "M02.services"), Change("M02.other") };
+
+        var verdict = SimpleVerdict.From(results, changes);
+
+        Assert.Equal(["M02.other", "M02.services"], verdict.Repair.Select(l => l.FindingId));
+        Assert.Equal(["M02.services.a", "M02.services.b"], verdict.Repair[1].Changes.Select(c => c.Id));
+        Assert.Equal(["M02.other", "M02.services.a", "M02.services.b"], verdict.RepairChanges.Select(c => c.Id));
+        Assert.Empty(verdict.OptimizeChanges);
+    }
+
+    [Fact]
+    public void Advanced_or_not_recommended_fixes_are_never_automatic()
+    {
+        var results = new[] { Module("M04", Found("M04.advanced", FindingStatus.Warning), Found("M04.optional", FindingStatus.Improvable), Found("M04.mixed", FindingStatus.Warning)) };
+        var changes = new[]
+        {
+            Change("M04.advanced", recommended: false, advanced: true),
+            Change("M04.optional", recommended: false),
+            Change("M04.mixed.safe", "M04.mixed"),
+            Change("M04.mixed.advanced", "M04.mixed", advanced: true),
+        };
+
+        var verdict = SimpleVerdict.From(results, changes);
+
+        Assert.Equal(["M04.advanced", "M04.optional"], verdict.DoItYourself.Select(l => l.FindingId));
+        Assert.All(verdict.DoItYourself, l => Assert.True(l.HasOtherFix));
+        Assert.Equal(["M04.mixed.safe"], verdict.RepairChanges.Select(c => c.Id));
+        Assert.True(verdict.Repair.Single().HasOtherFix);
+        Assert.Empty(verdict.Optimize);
+    }
+
+    [Fact]
+    public void Wanted_findings_and_modules_not_chosen_count_nowhere_and_a_module_error_is_not_checked()
+    {
+        var wanted = Found("M01.wanted", FindingStatus.Info) with { AcknowledgedFrom = FindingStatus.Problem };
+        var results = new[]
+        {
+            Module("M01", wanted, Found("M01.ok", FindingStatus.Ok)),
+            new ModuleResult("M03", "M03", [Found("M03.problem", FindingStatus.Problem)], TimeSpan.Zero, "pas choisi", NotChosen: true),
+            new ModuleResult("M05", "M05", [], TimeSpan.Zero, "panne"),
+        };
+
+        var verdict = SimpleVerdict.From(results, [Change("M01.wanted")]);
+
+        Assert.Empty(verdict.Repair);
+        Assert.Empty(verdict.DoItYourself);
+        Assert.Equal(1, verdict.FineCount);
+        Assert.Equal(1, verdict.NotCheckedCount);
+        Assert.Equal(0, verdict.ToRepairCount);
+    }
+
+    [Fact]
+    public void Without_prepared_fixes_the_fixable_mark_is_the_estimate()
+    {
+        var results = new[] { Module("M05", Found("M05.plan", FindingStatus.Improvable, fixable: true), Found("M05.disk", FindingStatus.Problem)) };
+
+        var verdict = SimpleVerdict.From(results, null);
+
+        Assert.Equal(["M05.plan"], verdict.Optimize.Select(l => l.FindingId));
+        Assert.Empty(verdict.Optimize[0].Changes);
+        Assert.Equal(["M05.disk"], verdict.DoItYourself.Select(l => l.FindingId));
+    }
+
+    [Fact]
+    public void Problems_come_before_warnings_then_by_severity()
+    {
+        var results = new[]
+        {
+            Module("M01", Found("M01.low", FindingStatus.Warning, Severity.Low), Found("M01.high", FindingStatus.Warning, Severity.High), Found("M01.red", FindingStatus.Problem, Severity.Low)),
+        };
+
+        var verdict = SimpleVerdict.From(results, [Change("M01.low"), Change("M01.high"), Change("M01.red")]);
+
+        Assert.Equal(["M01.red", "M01.high", "M01.low"], verdict.Repair.Select(l => l.FindingId));
+    }
+
+    [Fact]
+    public void Texts_count_with_plural_and_never_say_all_is_well_when_something_is_wrong()
+    {
+        Assert.Equal("fr", Maus.Core.Localization.Texts.Language);
+
+        var clean = SimpleVerdict.From([Module("M01", Found("M01.ok", FindingStatus.Ok))], []);
+        Assert.Equal("Votre PC va bien : rien à réparer.", clean.Headline);
+        Assert.Null(clean.OptimizeHeadline);
+        Assert.Equal("Le reste va bien : 1 point vérifié.", clean.FineText);
+        Assert.Null(clean.NotCheckedText);
+        Assert.Null(clean.DoItYourselfText);
+
+        var manualOnly = SimpleVerdict.From([Module("M08", Found("M08.disk", FindingStatus.Problem), Found("M08.unknown", FindingStatus.Unknown))], []);
+        Assert.Equal("1 chose à réparer", manualOnly.Headline);
+        Assert.Equal("À faire vous-même : 1, expliqué pas à pas", manualOnly.DoItYourselfText);
+        Assert.Equal("1 point n'a pas pu être vérifié.", manualOnly.NotCheckedText);
+        Assert.Null(manualOnly.FineText);
+
+        var busy = SimpleVerdict.From(
+            [Module("M01", Found("M01.a", FindingStatus.Problem), Found("M01.b", FindingStatus.Warning), Found("M01.c", FindingStatus.Improvable), Found("M01.d", FindingStatus.Ok), Found("M01.e", FindingStatus.Ok))],
+            [Change("M01.a"), Change("M01.b"), Change("M01.c")]);
+        Assert.Equal("2 choses à réparer", busy.Headline);
+        Assert.Equal("1 à optimiser", busy.OptimizeHeadline);
+        Assert.Equal("Le reste va bien : 2 points vérifiés.", busy.FineText);
+    }
+
+    [Fact]
+    public void Why_is_the_first_sentence_of_the_explanation()
+    {
+        Assert.Equal("Ce réglage ralentit le PC.", SimpleVerdict.WhyOf(Found("M01.a", FindingStatus.Warning)));
+        Assert.Equal("Une seule phrase sans point final", SimpleVerdict.WhyOf(Found("M01.b", FindingStatus.Warning, explanation: "Une seule phrase sans point final")));
+        Assert.Equal("Version 2.0 du pilote.", SimpleVerdict.WhyOf(Found("M01.c", FindingStatus.Warning, explanation: "Version 2.0 du pilote. Suite. Encore.")));
+        var longWhy = SimpleVerdict.WhyOf(Found("M01.d", FindingStatus.Warning, explanation: new string('a', 400)));
+        Assert.Equal(240, longWhy.Length);
+        Assert.EndsWith("…", longWhy, StringComparison.Ordinal);
+    }
+}
