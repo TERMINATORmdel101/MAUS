@@ -92,6 +92,14 @@ public sealed class OnDemandEngineTests
         }
     }
 
+    private static bool Started(Recorder recorder, string operation)
+    {
+        lock (recorder.Calls)
+        {
+            return recorder.Calls.Contains(operation);
+        }
+    }
+
     private static (IMausEngine Engine, Recorder Recorder) Recorded(IMausEngine? target = null)
     {
         var engine = DispatchProxy.Create<IMausEngine, Recorder>();
@@ -400,8 +408,15 @@ public sealed class OnDemandEngineTests
         var remote = new RemoteMausEngine(name, Environment.ProcessId, key);
 
         // Une demande en cours va jusqu'au bout : refermer attend.
+        // On attend que le moteur ait vraiment commencé l'audit (un délai fixe de 500 ms ne suffisait pas toujours sur GitHub Actions).
         var audit = remote.RunAuditAsync(null, CancellationToken.None);
-        await Task.Delay(TimeSpan.FromMilliseconds(500));
+        var waited = System.Diagnostics.Stopwatch.StartNew();
+        while (!Started(slowCalls, nameof(IMausEngine.RunAuditAsync)) && waited.Elapsed < TimeSpan.FromSeconds(10))
+        {
+            await Task.Delay(20);
+        }
+
+        Assert.True(Started(slowCalls, nameof(IMausEngine.RunAuditAsync)));
         Assert.False(await remote.CloseRightsAsync(CancellationToken.None));
         Assert.NotEmpty((await audit).Results);
 

@@ -504,10 +504,18 @@ public sealed class EngineChannelTests
     {
         var (local, _) = Local(new InMemoryJournalStore());
         using var _1 = local;
-        await using var channel = new Channel(local, unclaimed: TimeSpan.FromMilliseconds(400));
+        // Délai assez long pour qu'une machine chargée se présente à temps (400 ms faisait échouer GitHub Actions au hasard),
+        // puis on attend qu'il soit largement dépassé.
+        var unclaimed = TimeSpan.FromSeconds(2);
+        var clock = Stopwatch.StartNew();
+        await using var channel = new Channel(local, unclaimed: unclaimed);
 
         await channel.Remote.PingAsync(CancellationToken.None);
-        await Task.Delay(1500);
+        var rest = unclaimed + TimeSpan.FromSeconds(1) - clock.Elapsed;
+        if (rest > TimeSpan.Zero)
+        {
+            await Task.Delay(rest);
+        }
 
         Assert.False(channel.Running.IsCompleted);
     }
