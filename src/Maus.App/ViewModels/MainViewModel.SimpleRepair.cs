@@ -167,7 +167,7 @@ public sealed partial class MainViewModel
 
             if (SimpleRepairChoices.Count == 0)
             {
-                SimpleRepairReport = family == SimpleFamily.Repair ? T("Rien à réparer pour l'instant.") : T("Rien à optimiser pour l'instant.");
+                SimpleRepairReport = family == SimpleFamily.Repair ? T("MAUS n'a rien à réparer seul pour l'instant.") : T("MAUS n'a rien à optimiser seul pour l'instant.");
                 return false;
             }
 

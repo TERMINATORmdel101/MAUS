@@ -148,6 +148,20 @@ public sealed class SimpleRepairTests
     });
 
     [Fact]
+    public void A_family_without_automatic_fix_opens_no_sheet_and_says_maus_cannot_do_it_alone() => UiThread.Run(async () =>
+    {
+        using var bench = Bench(new Rights { Open = true });
+        bench.Plan.RemoveAll(c => c.Id == "M06.mieux");
+        await bench.ViewModel.RunAuditAsync();
+
+        Assert.False(await bench.ViewModel.PrepareSimpleRepairAsync(SimpleFamily.Optimize));
+
+        Assert.False(bench.ViewModel.IsSimpleRepairConfirming);
+        Assert.Empty(bench.ViewModel.SimpleRepairChoices);
+        Assert.Equal("MAUS n'a rien à optimiser seul pour l'instant.", bench.ViewModel.SimpleRepairReport);
+    });
+
+    [Fact]
     public void Refused_rights_change_nothing_and_say_so() => UiThread.Run(async () =>
     {
         var rights = new Rights();
