@@ -284,7 +284,7 @@ public sealed class WindowsHealthModule : IAuditModule
             Expected = T("aucun"),
             Explanation = crashes.Recent.Count == 0
                 ? BlueScreenExplanation
-                : BlueScreenExplanation + T(" Derniers écrans bleus : {0}.", string.Join(" ; ", crashes.Recent.Select(DescribeCrash))),
+                : BlueScreenExplanation + T(" Derniers écrans bleus : {0}.", string.Join(ListSeparator, crashes.Recent.Select(DescribeCrash))),
             Advice = string.Join(' ', advice),
         };
     }

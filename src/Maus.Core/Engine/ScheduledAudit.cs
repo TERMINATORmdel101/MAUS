@@ -244,7 +244,7 @@ public static class ScheduledAudit
         ArgumentNullException.ThrowIfNull(problems);
 
         var text = T("L'audit de la semaine a trouvé {0} problème(s) : {1}{2}", problems.Count,
-            string.Join(" ; ", problems.Take(3).Select(p => p.Title)), problems.Count > 3 ? "…" : string.Empty);
+            string.Join(ListSeparator, problems.Take(3).Select(p => p.Title)), problems.Count > 3 ? "…" : string.Empty);
         var failed = results is null ? [] : Reporting.HealthScore.UncheckedModules(results);
         return failed.Count switch
         {

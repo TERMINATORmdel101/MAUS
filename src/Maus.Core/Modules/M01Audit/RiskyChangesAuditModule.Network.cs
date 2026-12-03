@@ -35,7 +35,7 @@ public sealed partial class RiskyChangesAuditModule
 
         var hosts = entries.Select(e => e.HostName).Distinct(StringComparer.OrdinalIgnoreCase);
         return HostsCheck.Deviation(
-            Plural(entries.Count, T("{0} ligne visant Microsoft"), T("{0} lignes visant Microsoft")) + " : " + Join(hosts),
+            T("{0} : {1}", Plural(entries.Count, T("{0} ligne visant Microsoft"), T("{0} lignes visant Microsoft")), Join(hosts)),
             expected,
             explanation,
             T("Retirez seulement les lignes qui visent des domaines de Microsoft, après avoir gardé une copie du fichier ; laissez les autres lignes intactes."));

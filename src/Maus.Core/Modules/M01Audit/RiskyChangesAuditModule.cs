@@ -201,7 +201,7 @@ public sealed partial class RiskyChangesAuditModule : IAuditModule
     private static string Join(IEnumerable<string> items, int max = 5)
     {
         var list = items.ToList();
-        var shown = string.Join(" ; ", list.Take(max));
+        var shown = string.Join(ListSeparator, list.Take(max));
         return list.Count > max ? T("{0} ; et {1} autre(s)", shown, list.Count - max) : shown;
     }
 

@@ -321,7 +321,7 @@ public static class MemoryDetails
                 OnOff(live.Settings.BankGroupSwap), OnOff(live.Settings.BankGroupSwapAlt), live.Settings.RefreshMode));
             foreach (var group in Enum.GetValues<TimingGroup>())
             {
-                Line(GroupName(group) + " : " + Timings(live.Timings.Where(t => t.Group == group)));
+                Line(T("{0} : {1}", GroupName(group), Timings(live.Timings.Where(t => t.Group == group))));
             }
         }
 
@@ -351,7 +351,7 @@ public static class MemoryDetails
                     var timings = channel.Timings.Where(t => t.Group == group).ToList();
                     if (timings.Count > 0)
                     {
-                        Line(GroupName(group) + " : " + Timings(timings));
+                        Line(T("{0} : {1}", GroupName(group), Timings(timings)));
                     }
                 }
             }

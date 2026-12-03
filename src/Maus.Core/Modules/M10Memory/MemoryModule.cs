@@ -324,7 +324,7 @@ public sealed partial class MemoryModule : IAuditModule
             Title = title,
             Category = LayoutCategory,
             Status = FindingStatus.Info,
-            Current = T("kit mixte : {0}", string.Join(" ; ", details)),
+            Current = T("kit mixte : {0}", string.Join(ListSeparator, details)),
             Expected = T("barrettes identiques"),
             Explanation = T("Des barrettes différentes fonctionnent ensemble, mais un kit mixte est plus exposé à l'instabilité avec un profil XMP/EXPO."),
             Advice = T("Si le PC plante avec le profil actif, essayez un profil plus lent. ") + StabilityAdvice,
@@ -391,7 +391,7 @@ public sealed partial class MemoryModule : IAuditModule
             Category = LayoutCategory,
             Status = FindingStatus.Info,
             Current = string.Join(", ", parts),
-            Explanation = T("Informations publiées par le BIOS (Win32_PhysicalMemory)") + (details.Count > 0 ? $" ; {string.Join(" ; ", details)}." : "."),
+            Explanation = T("Informations publiées par le BIOS (Win32_PhysicalMemory)") + (details.Count > 0 ? ListSeparator + string.Join(ListSeparator, details) + "." : "."),
         };
     }
 

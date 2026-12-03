@@ -45,7 +45,7 @@ public static class MeasureHistory
                 var kind = Prefix + finding.Id + ":" + key;
                 if (!existing.Any(e => e.Kind == kind && e.At.LocalDateTime.Date == at.LocalDateTime.Date))
                 {
-                    entries.Add(new BenchmarkEntry(kind, value, true, at, finding.Title + " : " + label));
+                    entries.Add(new BenchmarkEntry(kind, value, true, at, T("{0} : {1}", finding.Title, label)));
                 }
             }
         }

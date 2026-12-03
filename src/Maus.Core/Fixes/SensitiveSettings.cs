@@ -80,7 +80,7 @@ public static class SensitiveSettings
     public static string Question(IEnumerable<JournalEntry> entries)
     {
         ArgumentNullException.ThrowIfNull(entries);
-        var lines = entries.Select(e => "• " + Shown(e.Key.Describe()) + " : " + Shown(SettingValue.Display(e.Before)));
+        var lines = entries.Select(e => "• " + T("{0} : {1}", Shown(e.Key.Describe()), Shown(SettingValue.Display(e.Before))));
         return T("Ces valeurs d'origine seraient remises dans des réglages qui lancent un programme ou protègent Windows. L'une d'elles peut être justement ce que la correction avait retiré :")
             + Environment.NewLine + string.Join(Environment.NewLine, lines) + Environment.NewLine
             + T("Si une valeur ne vous dit rien, répondez Non.");

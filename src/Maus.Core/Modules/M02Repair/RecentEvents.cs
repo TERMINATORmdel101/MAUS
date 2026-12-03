@@ -51,12 +51,12 @@ internal static class RecentEvents
         var details = new List<string>();
         if (restarts.Count > 0)
         {
-            details.Add(T("Derniers arrêts ou redémarrages demandés : {0}.", string.Join(" ; ", restarts.OrderByDescending(e => e.TimeCreated).Take(Shown).Select(Describe))));
+            details.Add(T("Derniers arrêts ou redémarrages demandés : {0}.", string.Join(ListSeparator, restarts.OrderByDescending(e => e.TimeCreated).Take(Shown).Select(Describe))));
         }
 
         if (fixes is { Count: > 0 })
         {
-            details.Add(T("Derniers correctifs : {0}.", string.Join(" ; ", fixes.OrderByDescending(f => f.Date).Take(Shown).Select(f => $"{f.Id} ({f.Date.ToString("d", Culture)})"))));
+            details.Add(T("Derniers correctifs : {0}.", string.Join(ListSeparator, fixes.OrderByDescending(f => f.Date).Take(Shown).Select(f => $"{f.Id} ({f.Date.ToString("d", Culture)})"))));
         }
 
         details.Add(T("Si un souci a commencé à une date précise, comparez-la à cette liste : c'est la première question d'un dépanneur."));

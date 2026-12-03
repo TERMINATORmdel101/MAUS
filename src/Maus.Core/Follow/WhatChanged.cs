@@ -202,7 +202,7 @@ public static partial class WhatChanged
     private static string? Versions(IEnumerable<FollowedItem> sameName)
     {
         var versions = sameName.Select(i => i.Version).OfType<string>().Where(v => v.Length > 0).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
-        return versions.Count == 0 ? null : string.Join(" ; ", versions);
+        return versions.Count == 0 ? null : string.Join(Localization.Texts.ListSeparator, versions);
     }
 
     [GeneratedRegex(@"S-1-5-21-[\d-]+", RegexOptions.CultureInvariant)]

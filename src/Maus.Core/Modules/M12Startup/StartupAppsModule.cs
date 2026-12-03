@@ -634,7 +634,7 @@ public sealed class StartupAppsModule : Fixes.IFixableModule
             Explanation = T("Certains programmes se lancent par le Planificateur de tâches plutôt que par la liste de démarrage : ils n'apparaissent "
                 + "pas dans le Gestionnaire des tâches. Les tâches de Windows (dossier Microsoft) sont exclues ; sans droits administrateur, "
                 + "les tâches d'autres comptes peuvent manquer.")
-                + (found.Count == 0 ? string.Empty : T(" Tâches trouvées : ") + string.Join(" ; ", found) + "."),
+                + (found.Count == 0 ? string.Empty : T(" Tâches trouvées : ") + string.Join(ListSeparator, found) + "."),
             Advice = found.Count == 0 ? null : T("Onglet Corrections : chaque tâche peut être désactivée (jamais celles de Windows), puis réactivée avec « Annuler »."),
             Fixable = found.Count > 0,
             Followed = Follow.WhatChanged.KeptTasks(tasks.Select(t => t.Name)),

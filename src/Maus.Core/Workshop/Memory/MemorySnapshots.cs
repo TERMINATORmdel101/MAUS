@@ -157,7 +157,7 @@ public sealed record MemorySnapshot
         ArgumentNullException.ThrowIfNull(differences);
         return differences.Count == 0
         ? T("Aucune différence : même vitesse, mêmes réglages et mêmes timings.")
-        : string.Join(Environment.NewLine, differences.Select(d => $"{KeyText(d.Key)} : {ValueText(d.Before)} → {ValueText(d.After)}"));
+        : string.Join(Environment.NewLine, differences.Select(d => T("{0} : {1}", KeyText(d.Key), $"{ValueText(d.Before)} → {ValueText(d.After)}")));
     }
 
     /// <summary>Libellé affiché d'une clé. Une fiche d'une version précédente a des clés déjà traduites : elles restent telles quelles.</summary>

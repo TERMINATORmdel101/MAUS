@@ -314,7 +314,7 @@ public sealed class WindowsUpdateModule : IAuditModule
             Category = UpdateCategory,
             Status = severity == Severity.Info ? FindingStatus.Ok : FindingStatusExtensions.ForDeviation(severity),
             Severity = severity == Severity.Info ? Severity.High : severity,
-            Current = details.Count == 0 ? T("aucun service désactivé") : string.Join(" ; ", details),
+            Current = details.Count == 0 ? T("aucun service désactivé") : string.Join(ListSeparator, details),
             Expected = T("aucun service désactivé"),
             Explanation = T("Windows Update s'appuie sur plusieurs services (Windows Update, Orchestrateur, BITS, Medic). "
                 + "Certains outils d'« optimisation » les désactivent : le PC ne reçoit alors plus aucun correctif de sécurité."),
@@ -393,7 +393,7 @@ public sealed class WindowsUpdateModule : IAuditModule
             Category = UpdateCategory,
             Status = reasons.Count == 0 ? FindingStatus.Ok : byOrganisation ? FindingStatus.Info : FindingStatusExtensions.ForDeviation(Severity.Medium),
             Severity = byOrganisation ? Severity.Info : Severity.Medium,
-            Current = reasons.Count == 0 ? T("active") : string.Join(" ; ", reasons),
+            Current = reasons.Count == 0 ? T("active") : string.Join(ListSeparator, reasons),
             Expected = T("active, sans pause"),
             Explanation = T("Windows installe seul les correctifs de sécurité publiés chaque mois. Une pause ou une stratégie qui "
                 + "bloque cette installation laisse le PC exposé aux failles connues."),
@@ -505,7 +505,7 @@ public sealed class WindowsUpdateModule : IAuditModule
             Category = UpdateCategory,
             Status = FindingStatusExtensions.ForDeviation(severity),
             Severity = severity,
-            Current = $"{string.Join(T(" et "), counts)} : {TitleList([.. security, .. other])}"
+            Current = T("{0} : {1}", string.Join(T(" et "), counts), TitleList([.. security, .. other]))
                 + (definitionsNote is null ? string.Empty : T(" ; en plus, {0}", definitionsNote)),
             Expected = T("aucune"),
             Explanation = explanation,
@@ -539,7 +539,7 @@ public sealed class WindowsUpdateModule : IAuditModule
             Category = UpdateCategory,
             Status = FindingStatus.Info,
             Measures = new Dictionary<string, double> { [Reporting.UpdateReadiness.CountMeasure] = optional.Count },
-            Current = optional.Count == 0 ? T("aucune") : $"{Plural(optional.Count, T("facultative"), T("facultatives"))} : {TitleList(optional)}",
+            Current = optional.Count == 0 ? T("aucune") : T("{0} : {1}", Plural(optional.Count, T("facultative"), T("facultatives")), TitleList(optional)),
             Explanation = T("Microsoft publie, en général la quatrième semaine du mois, un aperçu facultatif sans correctifs de sécurité, qui sert le plus souvent à valider plus tôt "
                 + "le contenu du correctif de sécurité du mois suivant : ce correctif reprend ce contenu. Windows Update peut aussi proposer des pilotes facultatifs : voir le constat sur les pilotes juste après. "
                 + "Les correctifs de sécurité ne sont pas concernés par cette information."),
@@ -592,7 +592,7 @@ public sealed class WindowsUpdateModule : IAuditModule
             Title = title,
             Category = UpdateCategory,
             Status = FindingStatus.Info,
-            Current = parts.Count == 0 ? T("aucune") : string.Join(" ; ", parts),
+            Current = parts.Count == 0 ? T("aucune") : string.Join(ListSeparator, parts),
             Explanation = T("Windows Update propose parfois des pilotes pour vos périphériques. Les pilotes facultatifs attendent votre choix dans les mises à jour facultatives : "
                 + "Windows indique lui-même qu'ils servent surtout si un périphérique pose un problème précis. Les autres sont installés automatiquement par Windows Update. "
                 + "Un pilote reste un changement qui peut apporter un problème : si un périphérique fonctionne moins bien après une mise à jour, "
@@ -719,7 +719,7 @@ public sealed class WindowsUpdateModule : IAuditModule
             return;
         }
 
-        var listed = string.Join(" ; ", inFamily.Take(MaxListedTitles).Select(DescribeFailure));
+        var listed = string.Join(ListSeparator, inFamily.Take(MaxListedTitles).Select(DescribeFailure));
         parts.Add(inFamily.Count > MaxListedTitles
             ? T("{0} : {1} (et {2} de plus)", label, listed, (inFamily.Count - MaxListedTitles).ToString(CultureInfo.InvariantCulture))
             : T("{0} : {1}", label, listed));
@@ -1055,7 +1055,7 @@ public sealed class WindowsUpdateModule : IAuditModule
 
     private static string TitleList(List<PendingUpdate> updates)
     {
-        var titles = string.Join(" ; ", updates.Take(MaxListedTitles).Select(u => u.Title));
+        var titles = string.Join(ListSeparator, updates.Take(MaxListedTitles).Select(u => u.Title));
         return updates.Count > MaxListedTitles
             ? T("{0} (et {1} de plus)", titles, (updates.Count - MaxListedTitles).ToString(CultureInfo.InvariantCulture))
             : titles;

@@ -57,11 +57,11 @@ public sealed partial class RiskyChangesAuditModule
         {
             return services.All(s => s.Denied)
                 ? check.AdminRequired()
-                : check.Compliant(string.Join(" ; ", services.Select(s => s.Describe())), expected, explanation);
+                : check.Compliant(string.Join(ListSeparator, services.Select(s => s.Describe())), expected, explanation);
         }
 
         var severity = broken.Select(severityOf).Max();
-        return check.Deviation(string.Join(" ; ", broken.Select(s => s.Describe())), expected, explanation, advice, severity);
+        return check.Deviation(string.Join(ListSeparator, broken.Select(s => s.Describe())), expected, explanation, advice, severity);
     }
 
     private static Finding DetectWsus(IRegistryReader registry, bool managed)

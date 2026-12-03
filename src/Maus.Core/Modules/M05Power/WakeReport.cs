@@ -50,7 +50,7 @@ public static partial class WakeReport
         var latest = wakes.OrderByDescending(e => e.TimeCreated).Take(Shown).Select(DescribeWake).ToList();
         if (latest.Count > 0)
         {
-            parts.Add(T("Derniers réveils : {0}.", string.Join(" ; ", latest)));
+            parts.Add(T("Derniers réveils : {0}.", string.Join(ListSeparator, latest)));
         }
 
         var devices = ReadWakeDevices(context.Cim);

@@ -197,7 +197,7 @@ public sealed class NetworkModule : IAuditModule
             text += T(" Sur votre canal ({0}, {1}) : {2}.", channel, BandLabel(band), same);
         }
 
-        return byChannel.Count == 0 ? text : text + T(" Par canal : {0}.", string.Join(" ; ", byChannel));
+        return byChannel.Count == 0 ? text : text + T(" Par canal : {0}.", string.Join(ListSeparator, byChannel));
     }
 
     private static string Rate(long bitsPerSecond) => bitsPerSecond >= Gigabit

@@ -20,7 +20,7 @@ public static class ErrorText
 
         var human = Explain(exception);
         return Verbose && !IsMaus(exception)
-            ? human + " [" + exception.GetType().Name + " : " + FirstLine(exception.Message) + "]"
+            ? human + " [" + T("{0} : {1}", exception.GetType().Name, FirstLine(exception.Message)) + "]"
             : human;
     }
 
