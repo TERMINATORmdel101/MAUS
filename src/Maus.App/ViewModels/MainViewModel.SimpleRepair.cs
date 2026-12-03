@@ -138,6 +138,9 @@ public sealed partial class MainViewModel
                 return false;
             }
 
+            // Droits tout juste ouverts : l'audit automatique (« auditer dès que les droits sont là ») a pu partir ; on attend sa fin.
+            await WaitForRunningAuditAsync();
+
             // Audit sans droits (ou aucun audit) : il n'a préparé aucune correction, le relancer les prépare.
             if ((_lastContext is null || IsLimitedAudit) && (!await RunAuditAsync() || IsLimitedAudit))
             {
@@ -250,6 +253,15 @@ public sealed partial class MainViewModel
         }
 
         return found;
+    }
+
+    /// <summary>Attend la fin d'un audit déjà en cours (dix minutes au plus) : deux audits à la fois ne se font jamais.</summary>
+    private async Task WaitForRunningAuditAsync()
+    {
+        for (var waited = 0; IsRunning && waited < 3000; waited++)
+        {
+            await Task.Delay(200);
+        }
     }
 
     private void CloseSimpleRepair()
