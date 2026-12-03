@@ -16,6 +16,7 @@ public static class VersionNotes
             T("MAUS a 3 mois le 24 décembre : jusqu'au 31 janvier, une carte de l'accueil dit merci et fait le bilan de ce PC, calculé sur place, sans rien envoyer."),
             T("Nouveau bouton « Créer une image à partager » (Mon PC et Benchmark) : votre PC et votre dernier score en une image, sans rien de privé, à enregistrer ou à copier ; MAUS n'envoie rien."),
             T("MAUS parle aussi allemand et portugais du Brésil : des traductions nouvelles, faites avec Claude. Une erreur ? Signalez-la sur la page GitHub du projet."),
+            T("Petites retouches : une note du carnet peut être datée d'un jour passé, le bilan après montage dit pourquoi une ligne n'a pas été lue, et une trentaine de constats disent plus exactement ce que MAUS a lu."),
         ],
         "0.8.7.2" =>
         [

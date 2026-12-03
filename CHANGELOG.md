@@ -54,6 +54,29 @@ Les versions sont testées avec des simulations (faux registre, faux WMI, faux r
 
 **Essais des langues** : les tests automatiques vérifient que chaque texte est traduit dans les quatre langues étrangères, avec les mêmes emplacements de nombres et de noms ; l'allemand et le portugais n'ont pas encore été regardés à l'écran (longueur des boutons, accords).
 
+### Petites retouches (03/12)
+
+- **Bilan après montage** : une ligne « non lu » donne la raison lue par son module (par exemple « Fréquence actuelle de l'écran illisible. ») au lieu de « sans droits administrateur ou donnée indisponible », aussi dans « J'ai changé une pièce ». Sans audit dans la fenêtre, le bilan reprend le dernier audit gardé, daté ; « Lancer l'audit » donne l'état actuel et permet d'ouvrir chaque constat.
+- **Vos notes du carnet** : une liste propose aujourd'hui (par défaut), hier ou l'un des 29 jours d'avant ; la note se range à sa date.
+- **Écran d'ouverture** : « corrections (annulables, sauf mention contraire) » au lieu de « toujours annulables » ; la case « Ne plus me poser la question » dit que MAUS s'ouvrira ensuite en mode limité.
+- **Historique** : pendant une annulation, un audit ou des corrections, un autre « Annuler » ou « Relancer l'audit » ne part pas (MAUS dit d'attendre) ; « Revenir à N Hz » ne fige plus la fenêtre.
+- **Constats plus justes** :
+  - lien PCIe réduit sur un PC fixe compté comme une optimisation, comme il s'affiche (bleu) ;
+  - seuils choisis par MAUS dits comme tels (espace libre, indice de fiabilité, fin de maintenance, dernier correctif, dernière recherche, définitions Defender) ; indice de fiabilité bas en simple information quand un constat voisin signale déjà les plantages ; une seule erreur matérielle corrigée : information ;
+  - entrée de démarrage sans guillemets (M01) ou commande entre guillemets sans « .exe » (M12) : MAUS cherche le programme comme Windows le lance, au lieu de le dire disparu (M12 ne la pré-coche plus pour la désactiver) ;
+  - bcdedit dans une langue que MAUS ne lit pas, Bureau à distance illisible ou sur Windows Famille : « indéterminé » au lieu d'un vert ;
+  - Resizable BAR d'une carte absente de la liste de MAUS : « MAUS ne sait pas » au lieu de « non pris en charge » ; serveur d'activation KMS décrit sans « non officiel » ;
+  - mode d'alimentation personnalisé (peut-être celui du fabricant) : la correction qui le remplace n'est plus pré-cochée ; processeur non identifié : plus de conseil « Haute performance » ;
+  - recherche Windows Update terminée avec des erreurs et sans résultat : indéterminée, plus « aucune mise à jour » ; Game Bar absente sur une édition LTSC : information ;
+  - Wi-Fi ancien : cela peut venir de la box autant que de la carte ; sécurité du processeur : « non désactivées par le registre » au lieu de « actives », et « quelques pour cent » ; « Avant et après » : un lien « possible », plus « probable ».
+- **Score** : avec les droits aussi, « N contrôles non lus ne comptent pas dans ce score » dans « Pourquoi ce score ? », les rapports et « Demander de l'aide ».
+- **Page Suivi** : deux disques du même modèle portent leur numéro Windows dans le carnet et ne donnent plus de conclusion mêlée ; une pièce n'est dite « plus vue » qu'un jour après la première absence, et la date d'un changement donne l'intervalle connu ; la fiche du matériel n'est plus remplacée par une neuve quand un antivirus la tient un instant.
+- **Rapports** : le rapport texte de la ligne de commande (`maus`) masque le profil, le compte et le nom du PC, comme les autres ; l'export JSON ne contient plus les listes de tâches et de pilotes gardées pour comparer deux audits.
+- **Langues** : 26 « ; » et « : » à la française écrits en dur suivent la langue. Contrepartie : en anglais et en espagnol, un constat marqué « voulu » dont la valeur contient une liste sera signalé une fois de plus.
+- **Fabrication** : CodeQL 4.39.5 ; deux tests du moteur qui échouaient au hasard sur GitHub Actions attendent l'événement au lieu d'un délai fixe.
+
+**Essais** : 3 805 tests automatiques passent (03/12). Rien de ce paragraphe n'a encore été regardé à l'écran ni essayé sur un vrai matériel (deux disques identiques, Windows Famille, LTSC, bcdedit dans une autre langue).
+
 ### Moteur administrateur
 
 - **Moteur durci à trois endroits**, sans opération nouvelle (il garde ses 31 opérations) : la fenêtre de confirmation du moteur ne prend pas un clic sur « Oui » si une fenêtre d'un autre programme est posée sur la question (la question repasse devant, nomme ce programme et attend de nouveau 2 secondes) ; le canal entre la fenêtre de MAUS et le moteur n'accepte de nouvelle entrée que d'un processus administrateur ; les outils de diagnostic de .NET restent fermés dans les processus administrateur de MAUS (moteur, fenêtre lancée en administrateur, benchmark).
