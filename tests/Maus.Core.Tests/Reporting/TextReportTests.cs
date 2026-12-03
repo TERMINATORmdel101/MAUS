@@ -1,0 +1,59 @@
+using Maus.Core.Hardware;
+using Maus.Core.Platform;
+using Maus.Core.Reporting;
+
+namespace Maus.Core.Tests.Reporting;
+
+public class TextReportTests
+{
+    private static AuditReport Report(string current) => new(
+        new DateTimeOffset(2026, 9, 25, 14, 0, 0, TimeSpan.FromHours(2)),
+        "0.2.0",
+        new WindowsInfo("Windows 11 Famille", "Core", "25H2", 26200, 1000),
+        new HardwareProfile
+        {
+            FormFactor = FormFactor.Desktop,
+            Cpu = new CpuInfo("AMD Ryzen 7 5800X", HardwareVendor.Amd, 8, 16),
+        },
+        true,
+        [
+            new ModuleResult("M12", "Applications au démarrage",
+            [
+                new Finding
+                {
+                    Id = "M12.a",
+                    Title = "Outil de Jean",
+                    Status = FindingStatus.Improvable,
+                    Current = current,
+                    Explanation = @"Lancé depuis C:\Users\Jean\AppData\Local\Outil",
+                    Advice = "Désactiver sur BUREAU-42",
+                },
+            ], TimeSpan.FromSeconds(1)),
+        ]);
+
+    [Fact]
+    public void The_text_report_masks_the_user_name_and_the_pc_name_when_asked()
+    {
+        // « maus > rapport.txt » : le fichier part aussi volontiers que le HTML ou le résumé.
+        var report = Report(@"""C:\Users\Jean\AppData\Local\Outil\outil.exe"" /tray");
+        var text = new StringWriter();
+
+        TextReport.Write(report, text, useColor: false, new PrivacyFilter("Jean", "BUREAU-42", @"C:\Users\Jean"));
+
+        var written = text.ToString();
+        Assert.DoesNotContain("Jean", written, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("BUREAU-42", written, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains(@"%USERPROFILE%\AppData\Local\Outil\outil.exe", written, StringComparison.Ordinal);
+        Assert.Contains("[nom-du-pc]", written, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Without_a_filter_the_text_report_is_unchanged()
+    {
+        var text = new StringWriter();
+
+        TextReport.Write(Report(@"C:\Users\Jean\outil.exe"), text, useColor: false);
+
+        Assert.Contains(@"C:\Users\Jean\outil.exe", text.ToString(), StringComparison.Ordinal);
+    }
+}

@@ -5,14 +5,19 @@ namespace Maus.Core.Reporting;
 /// <summary>Rapport lisible en console, avec voyants colorés.</summary>
 public static class TextReport
 {
-    public static void Write(AuditReport report, TextWriter writer, bool useColor)
+    /// <param name="privacy">
+    /// Masque les textes lus sur le PC (chemins du profil, nom du compte, nom du PC…), comme le HTML et le résumé : « maus > rapport.txt »
+    /// donne un fichier qu'on envoie volontiers. <c>null</c> : rien n'est masqué.
+    /// </param>
+    public static void Write(AuditReport report, TextWriter writer, bool useColor, PrivacyFilter? privacy = null)
     {
         ArgumentNullException.ThrowIfNull(report);
         ArgumentNullException.ThrowIfNull(writer);
+        string Shown(string text) => privacy?.Mask(text) ?? text;
 
         writer.WriteLine(T("MAUS {0} — audit en lecture seule, aucune modification", report.MausVersion));
         writer.WriteLine(T("{0} {1} (build {2}), édition {3}", report.Windows.ProductName, report.Windows.DisplayVersion, report.Windows.FullBuild, report.Windows.EditionId));
-        writer.WriteLine($"{Labels.Of(report.Hardware.FormFactor)} · {report.Hardware.Cpu.DisplayName} · {string.Join(", ", report.Hardware.Gpus.Select(g => g.Name))}");
+        writer.WriteLine(Shown($"{Labels.Of(report.Hardware.FormFactor)} · {report.Hardware.Cpu.DisplayName} · {string.Join(", ", report.Hardware.Gpus.Select(g => g.Name))}"));
         if (!report.IsElevated)
         {
             writer.WriteLine(T("Sans droits administrateur : certains contrôles restent indéterminés."));
@@ -26,29 +31,29 @@ public static class TextReport
         foreach (var module in report.Modules)
         {
             writer.WriteLine();
-            WriteColored(writer, useColor, module.WorstStatus, $"[{Symbol(module.WorstStatus)}] {module.ModuleId} — {module.Title}");
+            WriteColored(writer, useColor, module.WorstStatus, Shown($"[{Symbol(module.WorstStatus)}] {module.ModuleId} — {module.Title}"));
             writer.WriteLine($"  ({module.Duration.TotalSeconds:0.0} s)");
             if (module.Error is not null)
             {
-                writer.WriteLine($"    ! {module.Error}");
+                writer.WriteLine($"    ! {Shown(module.Error)}");
             }
 
             foreach (var finding in module.Findings)
             {
-                WriteColored(writer, useColor, finding.Status, $"    {Symbol(finding.Status)} {finding.Title}");
+                WriteColored(writer, useColor, finding.Status, $"    {Symbol(finding.Status)} {Shown(finding.Title)}");
                 var values = finding switch
                 {
                     { Current: not null, Expected: not null } => T(" : {0} (attendu : {1})", finding.Current, finding.Expected),
                     { Current: not null } => $" : {finding.Current}",
                     _ => string.Empty,
                 };
-                writer.WriteLine(values);
+                writer.WriteLine(Shown(values));
                 if (finding.Status is FindingStatus.Improvable or FindingStatus.Warning or FindingStatus.Problem or FindingStatus.Unknown)
                 {
-                    writer.WriteLine($"        {finding.Explanation}");
+                    writer.WriteLine($"        {Shown(finding.Explanation)}");
                     if (finding.Advice is not null)
                     {
-                        writer.WriteLine($"        → {finding.Advice}");
+                        writer.WriteLine($"        → {Shown(finding.Advice)}");
                     }
                 }
 
@@ -57,13 +62,13 @@ public static class TextReport
                 {
                     foreach (var line in callout.Split('\n'))
                     {
-                        writer.WriteLine($"        {line}");
+                        writer.WriteLine($"        {Shown(line)}");
                     }
                 }
 
                 if (finding.SideNote is { Length: > 0 } sideNote)
                 {
-                    writer.WriteLine($"        {sideNote}");
+                    writer.WriteLine($"        {Shown(sideNote)}");
                 }
             }
         }
