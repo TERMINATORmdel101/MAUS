@@ -48,6 +48,15 @@ public class HelpSummaryTests
     }
 
     [Fact]
+    public void Unread_controls_of_an_audit_with_rights_are_said_next_to_the_score()
+    {
+        var text = HelpSummary.Build(Report(F("M11.a", FindingStatus.Unknown), F("M11.b", FindingStatus.Unknown), F("M06.ok", FindingStatus.Ok)), Privacy);
+
+        Assert.Contains("- 2 contrôles non lus ne comptent pas dans ce score.", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("non lu", HelpSummary.Build(Report(F("M06.ok", FindingStatus.Ok)), Privacy), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Personal_names_paths_and_emails_are_masked()
     {
         var text = HelpSummary.Build(Report(

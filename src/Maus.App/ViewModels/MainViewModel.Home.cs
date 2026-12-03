@@ -489,7 +489,7 @@ public sealed partial class MainViewModel
     {
         if (_breakdown is { } breakdown)
         {
-            new Views.ScoreWindow(breakdown, IsLimitedAudit ? HealthScore.LimitedNote(_results) : null) { Owner = System.Windows.Application.Current?.MainWindow }.ShowDialog();
+            new Views.ScoreWindow(breakdown, IsLimitedAudit ? HealthScore.LimitedNote(_results) : HealthScore.UnknownNote(_results)) { Owner = System.Windows.Application.Current?.MainWindow }.ShowDialog();
         }
     });
 

@@ -4955,6 +4955,8 @@
   "{0} constats pour {1} point à traiter : un même sujet signalé plusieurs fois ne compte qu'une fois.": "{0} hallazgos para {1} punto que tratar: un mismo tema señalado varias veces solo cuenta una vez.",
   "{0} constats pour {1} points à traiter : un même sujet signalé plusieurs fois ne compte qu'une fois.": "{0} hallazgos para {1} puntos que tratar: un mismo tema señalado varias veces solo cuenta una vez.",
   "{0} constats réglés entre l'audit du {1:g} et le dernier, celui du {2:g} : ils demandaient une action et n'en demandent plus.": "{0} hallazgos resueltos entre la auditoría del {1:g} y la última, la del {2:g}: requerían una acción y ya no la requieren.",
+  "{0} contrôle non lu ne compte pas dans ce score.": "{0} comprobación sin leer no cuenta en esta puntuación.",
+  "{0} contrôles non lus ne comptent pas dans ce score.": "{0} comprobaciones sin leer no cuentan en esta puntuación.",
   "{0} correction appliquée.": "{0} corrección aplicada.",
   "{0} correction cochée": "{0} corrección marcada",
   "{0} correction cochée, entourée dans la liste. Relisez-la, puis cliquez sur « Appliquer ».": "{0} corrección marcada y resaltada en la lista. Revísela y luego haga clic en «Aplicar».",

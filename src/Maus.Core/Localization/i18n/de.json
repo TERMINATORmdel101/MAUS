@@ -4955,6 +4955,8 @@
   "{0} constats pour {1} point à traiter : un même sujet signalé plusieurs fois ne compte qu'une fois.": "{0} Befunde für {1} zu erledigenden Punkt: Ein mehrfach gemeldetes Thema zählt nur einmal.",
   "{0} constats pour {1} points à traiter : un même sujet signalé plusieurs fois ne compte qu'une fois.": "{0} Befunde für {1} zu erledigende Punkte: Ein mehrfach gemeldetes Thema zählt nur einmal.",
   "{0} constats réglés entre l'audit du {1:g} et le dernier, celui du {2:g} : ils demandaient une action et n'en demandent plus.": "{0} Befunde erledigt zwischen dem Audit vom {1:g} und dem letzten vom {2:g}: Sie erforderten eine Aktion und tun es nicht mehr.",
+  "{0} contrôle non lu ne compte pas dans ce score.": "{0} nicht gelesene Prüfung fließt nicht in diese Punktzahl ein.",
+  "{0} contrôles non lus ne comptent pas dans ce score.": "{0} nicht gelesene Prüfungen fließen nicht in diese Punktzahl ein.",
   "{0} correction appliquée.": "{0} Korrektur angewendet.",
   "{0} correction cochée": "{0} Korrektur ausgewählt",
   "{0} correction cochée, entourée dans la liste. Relisez-la, puis cliquez sur « Appliquer ».": "{0} Korrektur ausgewählt, in der Liste umrandet. Prüfen Sie sie und klicken Sie dann auf „Anwenden“.",

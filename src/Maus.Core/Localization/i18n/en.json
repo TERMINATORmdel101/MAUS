@@ -4955,6 +4955,8 @@
   "{0} constats pour {1} point à traiter : un même sujet signalé plusieurs fois ne compte qu'une fois.": "{0} findings for {1} item to handle: one subject reported several times only counts once.",
   "{0} constats pour {1} points à traiter : un même sujet signalé plusieurs fois ne compte qu'une fois.": "{0} findings for {1} items to handle: one subject reported several times only counts once.",
   "{0} constats réglés entre l'audit du {1:g} et le dernier, celui du {2:g} : ils demandaient une action et n'en demandent plus.": "{0} findings resolved between the audit of {1:g} and the latest one, on {2:g}: they needed action and no longer do.",
+  "{0} contrôle non lu ne compte pas dans ce score.": "{0} unread check is not counted in this score.",
+  "{0} contrôles non lus ne comptent pas dans ce score.": "{0} unread checks are not counted in this score.",
   "{0} correction appliquée.": "{0} fix applied.",
   "{0} correction cochée": "{0} fix ticked",
   "{0} correction cochée, entourée dans la liste. Relisez-la, puis cliquez sur « Appliquer ».": "{0} fix checked and outlined in the list. Review it, then click \"Apply\".",

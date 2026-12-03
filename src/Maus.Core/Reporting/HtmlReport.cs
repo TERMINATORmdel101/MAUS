@@ -114,6 +114,10 @@ public static class HtmlReport
         {
             html.Append(CultureInfo.InvariantCulture, $"<p class=\"err\">{E(HealthScore.LimitedNote(after.Modules))}</p>");
         }
+        else if (HealthScore.UnknownNote(after.Modules) is { } unknown)
+        {
+            html.Append(CultureInfo.InvariantCulture, $"<p class=\"was\">{E(unknown)}</p>");
+        }
 
         AppendScoreDetail(html, breakdown);
         html.Append("</div></div><div class=\"cards\">");

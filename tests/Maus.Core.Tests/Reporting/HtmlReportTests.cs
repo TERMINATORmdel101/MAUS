@@ -118,6 +118,15 @@ public class HtmlReportTests
     }
 
     [Fact]
+    public void Unread_controls_of_an_audit_with_rights_are_said_under_the_score()
+    {
+        var html = HtmlReport.Build(new HtmlReportInput { After = Report(FindingStatus.Unknown, "?") });
+
+        Assert.Contains("<p class=\"was\">1 contrôle non lu ne compte pas dans ce score.</p>", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("non lu ne compte", HtmlReport.Build(new HtmlReportInput { After = Report(FindingStatus.Ok, "0") }), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Report_masks_the_user_name_and_pc_name_in_every_text()
     {
         // Exemple réel : une exclusion Defender trop large recopiée dans « Constaté ».

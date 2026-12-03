@@ -48,6 +48,16 @@ public class TextReportTests
     }
 
     [Fact]
+    public void Unread_controls_are_said_next_to_the_score()
+    {
+        var text = new StringWriter();
+
+        TextReport.Write(Report("x") with { Modules = [new ModuleResult("M11", "Santé", [new Finding { Id = "M11.a", Title = "a", Status = FindingStatus.Unknown, Explanation = "e" }], TimeSpan.Zero)] }, text, useColor: false);
+
+        Assert.Contains("1 contrôle non lu ne compte pas dans ce score.", text.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Without_a_filter_the_text_report_is_unchanged()
     {
         var text = new StringWriter();

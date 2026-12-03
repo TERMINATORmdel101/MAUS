@@ -82,7 +82,10 @@ public sealed record Finding
     /// <summary>Entrée de démarrage : activée ou désactivée, gardée dans le résumé de l'audit ; <c>null</c> pour tout autre constat.</summary>
     public bool? Enabled { get; init; }
 
-    /// <summary>Tâches ou pilotes relevés par ce contrôle, gardés dans le résumé de l'audit pour les comparer au suivant ; <c>null</c> si la liste n'a pas pu être lue.</summary>
+    /// <summary>
+    /// Tâches ou pilotes relevés par ce contrôle, gardés dans le résumé de l'audit pour les comparer au suivant ; <c>null</c> si la liste
+    /// n'a pas pu être lue. Jamais exportés (<see cref="Reporting.AuditReport.ToJson"/> les retire).
+    /// </summary>
     public IReadOnlyList<FollowedItem>? Followed { get; init; }
 
     /// <summary>

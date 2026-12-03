@@ -17,7 +17,7 @@ public sealed record ScoreRow(string Points, string Title, string Detail, Brush 
 /// <summary>« Pourquoi ce score ? » : ce qui a coûté des points, selon quelle gravité, et le barème de MAUS.</summary>
 public partial class ScoreWindow : Window
 {
-    /// <param name="limitedNote">Audit sans droits administrateur : la phrase qui dit que le score est partiel.</param>
+    /// <param name="limitedNote">Audit sans droits administrateur : la phrase qui dit que le score est partiel ; avec droits, celle des contrôles non lus.</param>
     public ScoreWindow(ScoreBreakdown breakdown, string? limitedNote = null)
     {
         ArgumentNullException.ThrowIfNull(breakdown);

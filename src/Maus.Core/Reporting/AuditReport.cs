@@ -26,7 +26,7 @@ public sealed record AuditReport(
     /// <param name="privacy">Masque chaque valeur de texte, jamais les noms de champs ni les états ; <c>null</c> : rien n'est masqué.</param>
     public string ToJson(PrivacyFilter? privacy = null)
     {
-        var exported = WithoutScreenOnlyNotes();
+        var exported = ForExport();
         if (privacy is null)
         {
             return JsonSerializer.Serialize(exported, JsonOptions);
@@ -40,10 +40,14 @@ public sealed record AuditReport(
         return JsonSerializer.Serialize(exported, options);
     }
 
-    /// <summary>Ce qui ne doit rester qu'à l'écran ne sort jamais dans un fichier.</summary>
-    private AuditReport WithoutScreenOnlyNotes() => this with
+    /// <summary>
+    /// Ce qui ne doit rester qu'à l'écran ne sort jamais dans un fichier. Les listes de tâches et de pilotes gardées pour la
+    /// comparaison entre deux audits non plus : personne ne les voit à l'écran, et un nom donné par l'utilisateur (« Imprimante de
+    /// Marie ») échappe au masquage.
+    /// </summary>
+    private AuditReport ForExport() => this with
     {
-        Modules = [.. Modules.Select(m => m with { Findings = [.. m.Findings.Select(f => f with { ScreenOnlyNote = null })] })],
+        Modules = [.. Modules.Select(m => m with { Findings = [.. m.Findings.Select(f => f with { ScreenOnlyNote = null, Followed = null })] })],
     };
 
     private sealed class MaskedText(PrivacyFilter privacy) : JsonConverter<string>

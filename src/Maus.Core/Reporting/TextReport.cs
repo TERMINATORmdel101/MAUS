@@ -28,6 +28,11 @@ public static class TextReport
             writer.WriteLine(partial);
         }
 
+        if (report.IsElevated && HealthScore.UnknownNote(report.Modules) is { } unknown)
+        {
+            writer.WriteLine(unknown);
+        }
+
         foreach (var module in report.Modules)
         {
             writer.WriteLine();
