@@ -102,6 +102,15 @@ public sealed class HardwareHealthModule : IAuditModule
         }
     }
 
+    private static PhysicalDiskInfo Disk(CimRow row, string name) => new(
+        row.GetString("DeviceId") ?? "?",
+        name,
+        row.GetInt64("MediaType") ?? 0,
+        row.GetInt64("BusType") ?? 0,
+        row.GetInt64("HealthStatus"),
+        row.GetInt64("Size"),
+        row.GetInt64("SpindleSpeed"));
+
     private static List<PhysicalDiskInfo>? ReadDisks(ICimReader cim, List<Finding> findings)
     {
         const string id = "M11.disks";
@@ -109,14 +118,9 @@ public sealed class HardwareHealthModule : IAuditModule
         try
         {
             var disks = cim.Query(DiskQuery, CimScopes.Storage)
-                .Select(row => new PhysicalDiskInfo(
-                    row.GetString("DeviceId") ?? "?",
-                    row.GetString("FriendlyName")?.Trim() is { Length: > 0 } name ? name : T("sans nom"),
-                    row.GetInt64("MediaType") ?? 0,
-                    row.GetInt64("BusType") ?? 0,
-                    row.GetInt64("HealthStatus"),
-                    row.GetInt64("Size"),
-                    row.GetInt64("SpindleSpeed")))
+                .Select(row => row.GetString("FriendlyName")?.Trim() is { Length: > 0 } name
+                    ? Disk(row, name)
+                    : Disk(row, T("sans nom")) with { Unnamed = true })
                 .OrderBy(d => d.DeviceId, StringComparer.Ordinal)
                 .ToList();
             if (disks.Count == 0)
@@ -211,7 +215,7 @@ public sealed class HardwareHealthModule : IAuditModule
             Status = status,
             Severity = disk.HealthStatus == 1 ? Severity.Medium : Severity.High,
             Current = $"{label} · {disk.MediaLabel}{bus}{size}",
-            MeasuredItem = disk.Name,
+            MeasuredItem = disk.MeasuredItem,
             Expected = T("sain"),
             Explanation = T("État de santé global que Windows attribue au disque d'après ses propres diagnostics (SMART). "
                 + "Un disque en avertissement ou défaillant peut perdre des données à tout moment."),
@@ -303,7 +307,7 @@ public sealed class HardwareHealthModule : IAuditModule
             Severity = status == FindingStatus.Problem ? Severity.High : Severity.Medium,
             Current = current,
             Measures = ReliabilityMeasures(log.PercentageUsed, log.TemperatureCelsius, (long)Math.Min(log.MediaErrors, long.MaxValue)),
-            MeasuredItem = disk.Name,
+            MeasuredItem = disk.MeasuredItem,
             Expected = T("aucune alerte du disque, réserve au-dessus du seuil du fabricant"),
             Explanation = T("Un SSD NVMe tient lui-même un journal de santé : réserve de cellules de remplacement, usure estimée par le fabricant, heures d'utilisation, erreurs. "
                 + "L'usure estimée peut dépasser 100 % sans que le disque soit en panne : c'est la fin de l'endurance garantie."),
@@ -438,7 +442,7 @@ public sealed class HardwareHealthModule : IAuditModule
             Severity = severity,
             Current = string.Join(" · ", shown),
             Measures = ReliabilityMeasures(wear, temperature, readErrors),
-            MeasuredItem = disk.Name,
+            MeasuredItem = disk.MeasuredItem,
             Expected = wearInNvmeLog
                 ? T("aucune erreur non corrigée")
                 : T("usure < {0} %, aucune erreur non corrigée", WearWarningPercent),

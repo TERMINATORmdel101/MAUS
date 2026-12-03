@@ -14,12 +14,16 @@ public class SecurityTradeoffModuleTests
         var findings = await Run(cim: cim);
 
         Assert.Equal(FindingStatus.Ok, Get(findings, "M13.cpu-mitigations").Status);
-        Assert.Equal("actives (réglage Windows par défaut)", Get(findings, "M13.cpu-mitigations").Current);
+        // Seule l'absence des deux valeurs du registre est lue : rien ne dit l'état réel du processeur.
+        Assert.Equal("non désactivées par le registre (réglage Windows par défaut)", Get(findings, "M13.cpu-mitigations").Current);
+        Assert.DoesNotContain("actives", Get(findings, "M13.cpu-mitigations").Title, StringComparison.Ordinal);
         Assert.Equal(FindingStatus.Ok, Get(findings, "M13.driver-blocklist").Status);
         Assert.Equal("active (réglage Windows par défaut)", Get(findings, "M13.driver-blocklist").Current);
         var hvci = Get(findings, "M13.memory-integrity");
         Assert.Equal(FindingStatus.Ok, hvci.Status);
         Assert.StartsWith("Recommandé : la laisser active.", hvci.Advice, StringComparison.Ordinal);
+        Assert.Contains("quelques pour cent", hvci.Advice, StringComparison.Ordinal);
+        Assert.DoesNotContain("2 à 6", hvci.Advice, StringComparison.Ordinal);
         Assert.Contains("Valorant et FACEIT", hvci.Explanation, StringComparison.Ordinal);
         Assert.Equal(FindingStatus.Ok, Get(findings, "M13.mbec").Status);
         Assert.Equal(FindingStatus.Ok, Get(findings, "M13.vbs").Status);
@@ -59,7 +63,7 @@ public class SecurityTradeoffModuleTests
         var findings = await Run(registry);
 
         Assert.Equal(FindingStatus.Ok, Get(findings, "M13.cpu-mitigations").Status);
-        Assert.StartsWith("actives et renforcées", Get(findings, "M13.cpu-mitigations").Current, StringComparison.Ordinal);
+        Assert.StartsWith("renforcées par le registre", Get(findings, "M13.cpu-mitigations").Current, StringComparison.Ordinal);
     }
 
     [Fact]

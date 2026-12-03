@@ -194,6 +194,10 @@ public static partial class HelpSummary
         {
             Line(T("- Audit sans droits administrateur : certains contrôles sont restés indéterminés."));
         }
+        else if (HealthScore.UnknownNote(report.Modules) is { } unreadNote)
+        {
+            Line("- " + unreadNote);
+        }
 
         if (Value(report, "M02.recent-events", privacy) is { } recent)
         {

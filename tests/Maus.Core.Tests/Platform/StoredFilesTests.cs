@@ -274,6 +274,38 @@ public sealed class StoredFilesTests : IDisposable
     }
 
     [Fact]
+    public void An_entry_made_from_what_is_read_under_the_lock_sees_the_kept_entries_and_can_write_nothing()
+    {
+        var path = PathOf("made-" + Guid.NewGuid().ToString("N") + ".json");
+        var first = new BenchmarkEntry("cpu", 100, true, new DateTimeOffset(2026, 10, 1, 0, 0, 0, TimeSpan.Zero));
+        var history = new JsonHistoryFile<BenchmarkEntry>(path, System.Text.Json.JsonSerializerOptions.Default, 10, e => e.At, _ => "occupé", Wait);
+        history.Add(first);
+        var original = File.ReadAllText(path);
+
+        // Rien à écrire : le fichier ne bouge pas.
+        Assert.Single(history.Add(_ => null));
+        Assert.Equal(original, File.ReadAllText(path));
+
+        // L'entrée est faite d'après ce qui vient d'être relu.
+        var kept = history.Add(entries => entries[^1] with { Score = entries[^1].Score + 1, At = first.At.AddDays(1) });
+        Assert.Equal([100, 101], kept.Select(e => e.Score));
+
+        // Fichier illisible : l'entrée n'est même pas faite, et rien n'est écrit.
+        var made = false;
+        using (Lock(path))
+        {
+            Assert.Throws<IOException>(() => history.Add(_ =>
+            {
+                made = true;
+                return first;
+            }));
+        }
+
+        Assert.False(made);
+        Assert.Equal(2, history.Load().Count);
+    }
+
+    [Fact]
     public void Benchmark_history_is_never_rewritten_from_an_unreadable_file()
     {
         var path = PathOf("benchmark-history.json");

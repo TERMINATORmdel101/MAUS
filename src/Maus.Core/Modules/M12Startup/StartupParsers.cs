@@ -87,10 +87,20 @@ internal static partial class StartupParsers
     /// Même découpage, mais une commande locale sans guillemets est d'abord essayée comme le fait Windows : coupe à chaque espace, en
     /// partant de la plus courte, avec « .exe » ajouté à un nom sans extension (Microsoft Learn, CreateProcess, lpApplicationName) ;
     /// le premier fichier existant l'emporte. Rien n'existe, ou chemin réseau jamais sondé : découpage ordinaire.
+    /// Entre guillemets, un nom sans extension reçoit aussi « .exe » s'il existe : Windows lance <c>outil.exe</c> pour <c>"C:\Outil\outil" /tray</c>.
     /// </summary>
     public static (string Executable, string Arguments) SplitCommand(string? command, Func<string, bool> fileExists)
     {
         var text = command?.Trim() ?? string.Empty;
+        if (text.Length is > 0 and <= MaxCommandLength && text[0] == '"')
+        {
+            var (quoted, rest) = SplitCommand(text);
+            var withExe = quoted + ".exe";
+            return Path.GetExtension(quoted).Length == 0 && !quoted.EndsWith('.') && Path.IsPathFullyQualified(quoted) && !FinalPath.IsRemote(quoted) && fileExists(withExe)
+                ? (withExe, rest)
+                : (quoted, rest);
+        }
+
         if (text.Length is > 0 and <= MaxCommandLength && text[0] != '"' && Path.IsPathFullyQualified(text) && !FinalPath.IsRemote(text))
         {
             var cuts = 0;

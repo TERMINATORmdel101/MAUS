@@ -153,9 +153,10 @@ public sealed class NetworkModule : IAuditModule
             advice.Add(T("Vous êtes en 2,4 GHz : si la box le propose, la bande 5 GHz est plus rapide et moins encombrée à courte distance."));
         }
 
+        // La norme lue est celle de la liaison : une vieille box limite une carte récente autant que l'inverse.
         if (old)
         {
-            advice.Add(T("Norme Wi-Fi ancienne : une carte ou une clé Wi-Fi 6 récente (quelques dizaines d'euros) améliore nettement le débit."));
+            advice.Add(T("Liaison en norme Wi-Fi ancienne : cela peut venir de la carte Wi-Fi du PC ou de la box. Le Wi-Fi 6 n'est utilisé que si les deux le gèrent : vérifiez la box avant d'acheter une carte ou une clé Wi-Fi 6."));
         }
 
         return new Finding

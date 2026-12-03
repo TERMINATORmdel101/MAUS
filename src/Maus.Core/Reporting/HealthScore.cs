@@ -182,6 +182,19 @@ public static class HealthScore
     }
 
     /// <summary>
+    /// Audit avec droits où des contrôles sont restés indéterminés (WMI ou journal illisible…) : ils ne retirent aucun point, et un
+    /// « excellent » ne doit pas le cacher. <c>null</c> s'il n'y en a aucun. L'audit sans droits a sa propre phrase (<see cref="LimitedNote"/>).
+    /// </summary>
+    public static string? UnknownNote(IEnumerable<ModuleResult> results)
+    {
+        ArgumentNullException.ThrowIfNull(results);
+        var count = results.SelectMany(r => r.Findings).Count(f => f.Status == FindingStatus.Unknown);
+        return count == 0
+            ? null
+            : Plural(count, T("{0} contrôle non lu ne compte pas dans ce score."), T("{0} contrôles non lus ne comptent pas dans ce score."));
+    }
+
+    /// <summary>
     /// Détail d'un score partiel pour « Pourquoi ce score ? » : la phrase de <see cref="PartialNote"/>, chaque module non
     /// vérifié avec sa raison, puis ce que cela change ; <c>null</c> quand tous les modules ont été vérifiés.
     /// </summary>

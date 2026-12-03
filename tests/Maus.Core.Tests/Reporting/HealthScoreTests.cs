@@ -26,6 +26,18 @@ public class HealthScoreTests
     }
 
     [Fact]
+    public void Unread_controls_are_named_even_when_the_score_says_excellent()
+    {
+        // WMI ou journal illisible avec les droits : aucun point retiré, « excellent », mais pas sans le dire.
+        var results = new[] { Module("M11", FindingStatus.Ok, FindingStatus.Unknown, FindingStatus.Unknown) };
+
+        Assert.Equal(100, HealthScore.Compute(results));
+        Assert.Equal("2 contrôles non lus ne comptent pas dans ce score.", HealthScore.UnknownNote(results));
+        Assert.Equal("1 contrôle non lu ne compte pas dans ce score.", HealthScore.UnknownNote([Module("M11", FindingStatus.Unknown)]));
+        Assert.Null(HealthScore.UnknownNote([Module("M11", FindingStatus.Ok, FindingStatus.Info)]));
+    }
+
+    [Fact]
     public void Worst_gravity_caps_the_score_so_a_serious_problem_is_never_called_good()
     {
         // Un seul problème important : 100 × e^-0,1 = 90, plafonné à 74 (« à améliorer »).

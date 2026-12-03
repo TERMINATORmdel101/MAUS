@@ -150,8 +150,8 @@ public static class BeforeAfter
             ? T("Autre chose peut expliquer cet écart : une autre séance de corrections du démarrage dans la même période, une mise à jour de Windows, un pilote ou un programme installé.")
             : T("Autre chose peut expliquer cet écart : une mise à jour de Windows, un pilote, un programme installé ou le démarrage rapide.");
         return now.Max() < was.Min()
-            ? new BeforeAfterRow(title, BeforeAfterVerdict.Shorter, beforeLine, afterLine, T("Démarrages plus courts après la séance : les deux séries ne se chevauchent pas. Un lien avec cette correction est probable, pas certain."), caution, note)
-            : new BeforeAfterRow(title, BeforeAfterVerdict.Longer, beforeLine, afterLine, T("Démarrages plus longs après la séance : les deux séries ne se chevauchent pas. Un lien avec cette correction est probable, pas certain."), caution, note);
+            ? new BeforeAfterRow(title, BeforeAfterVerdict.Shorter, beforeLine, afterLine, T("Démarrages plus courts après la séance : les deux séries ne se chevauchent pas. Un lien avec cette correction est possible, pas certain."), caution, note)
+            : new BeforeAfterRow(title, BeforeAfterVerdict.Longer, beforeLine, afterLine, T("Démarrages plus longs après la séance : les deux séries ne se chevauchent pas. Un lien avec cette correction est possible, pas certain."), caution, note);
     }
 
     /// <summary>Tout est remis : après cette date, les démarrages ne disent plus rien de la correction. Date absente : aucun démarrage ne compte après la séance.</summary>

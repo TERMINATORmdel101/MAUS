@@ -137,7 +137,9 @@ public sealed class SecurityTradeoffModule : Fixes.IFixableModule
     private static Finding EvaluateCpuMitigations(IRegistryReader registry)
     {
         const string id = "M13.cpu-mitigations";
-        var title = T("Atténuations Spectre et Meltdown actives");
+
+        // Seules les deux valeurs du registre qui servent à les couper sont lues, pas l'état réel du processeur : « non désactivées », pas « actives ».
+        var title = T("Atténuations Spectre et Meltdown non désactivées");
         var category = T("Atténuations du processeur");
         long? overrideValue;
         long? mask;
@@ -171,10 +173,10 @@ public sealed class SecurityTradeoffModule : Fixes.IFixableModule
             {
                 MitigationState.Disabled => T("désactivées : {0} ({1})", CpuMitigationOverrides.DescribeDisabled(overrideValue!.Value), values),
                 MitigationState.DisabledWithoutMask => T("demande de désactivation incomplète, probablement sans effet ({0})", values),
-                MitigationState.Strengthened => T("actives et renforcées ({0})", values),
-                _ => overrideValue is null ? T("actives (réglage Windows par défaut)") : T("actives ({0})", values),
+                MitigationState.Strengthened => T("renforcées par le registre ({0})", values),
+                _ => overrideValue is null ? T("non désactivées par le registre (réglage Windows par défaut)") : T("non désactivées par le registre ({0})", values),
             },
-            Expected = T("actives (valeurs absentes, ou sans bit de désactivation)"),
+            Expected = T("non désactivées (valeurs absentes, ou sans bit de désactivation)"),
             Explanation = T("Ces protections du processeur empêchent un programme de lire la mémoire du noyau ou d'autres programmes (failles Spectre et Meltdown). Des scripts d'optimisation les coupent pour gagner quelques pour cent : le PC devient alors vulnérable. Windows les active par défaut et MAUS ne propose jamais de les couper."),
             Advice = deviating
                 ? T("Supprimer les valeurs FeatureSettingsOverride et FeatureSettingsOverrideMask sous HKLM\\{0}, puis redémarrer. Elles viennent le plus souvent d'un script d'optimisation (voir aussi le Module 1).", MemoryManagementKey)
@@ -237,7 +239,7 @@ public sealed class SecurityTradeoffModule : Fixes.IFixableModule
         var policyNote = configuration?.IsImposedByPolicy == true ? T(" Ce réglage est imposé par une stratégie (organisation ou script).") : string.Empty;
         if (deviceGuard.IsMemoryIntegrityRunning)
         {
-            var advice = T("Recommandé : la laisser active. La couper peut faire gagner environ 2 à 6 % en jeu sur un processeur récent, au prix d'un PC plus vulnérable. Ce réglage se trouve dans Sécurité Windows : MAUS n'y touche pas.");
+            var advice = T("Recommandé : la laisser active. La couper peut faire gagner quelques pour cent en jeu, au prix d'un PC plus vulnérable. Ce réglage se trouve dans Sécurité Windows : MAUS n'y touche pas.");
             if (hasAntiCheat)
             {
                 advice += T(" {0} : sans elle, vos jeux protégés risquent de refuser de se lancer.", Installed(antiCheats!));

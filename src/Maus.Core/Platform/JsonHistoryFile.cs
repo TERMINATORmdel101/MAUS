@@ -83,7 +83,20 @@ public sealed class JsonHistoryFile<T>(
     /// </summary>
     /// <exception cref="IOException">Fichier momentanément illisible (laissé intact), verrou tenu par une écriture bloquée ou écriture impossible.</exception>
     /// <exception cref="UnauthorizedAccessException">Écriture refusée.</exception>
-    public IReadOnlyList<T> Add(T entry) => Locked(() => AddNow(entry));
+    public IReadOnlyList<T> Add(T entry) => Locked(() => AddNow(_ => entry));
+
+    /// <summary>
+    /// Comme <see cref="Add(T)"/>, mais l'entrée est faite d'après les entrées relues sous le même verrou (aucune si le fichier est
+    /// abîmé) : une lecture ratée juste avant ne peut pas faire écrire une entrée partie de rien par-dessus les vraies. <c>null</c> :
+    /// rien n'est écrit, les entrées gardées sont rendues telles quelles.
+    /// </summary>
+    /// <exception cref="IOException">Fichier momentanément illisible (laissé intact), verrou tenu par une écriture bloquée ou écriture impossible.</exception>
+    /// <exception cref="UnauthorizedAccessException">Écriture refusée.</exception>
+    public IReadOnlyList<T> Add(Func<IReadOnlyList<T>, T?> make)
+    {
+        ArgumentNullException.ThrowIfNull(make);
+        return Locked(() => AddNow(make));
+    }
 
     /// <summary>
     /// Retire les entrées choisies parmi celles qui sont montrées (une entrée que <c>clean</c> cache ne peut pas être choisie, elle
@@ -170,7 +183,7 @@ public sealed class JsonHistoryFile<T>(
         }
     }
 
-    private List<T> AddNow(T entry)
+    private List<T> AddNow(Func<IReadOnlyList<T>, T?> make)
     {
         var read = AtomicFile.ReadText(path, wait: wait);
         if (read.State == StoredFileState.Unavailable)
@@ -179,6 +192,7 @@ public sealed class JsonHistoryFile<T>(
         }
 
         IReadOnlyList<T> existing = [];
+        var damaged = false;
         if (read.State == StoredFileState.Read)
         {
             if (Parse(read.Text!) is { } parsed)
@@ -187,9 +201,19 @@ public sealed class JsonHistoryFile<T>(
             }
             else
             {
-                // Abîmé : une copie reste à côté, l'historique repart de cette entrée.
-                AtomicFile.KeepCopy(path, DateTime.Now);
+                damaged = true;
             }
+        }
+
+        if (make(Shown(existing)) is not { } entry)
+        {
+            return Shown(existing);
+        }
+
+        if (damaged)
+        {
+            // Abîmé : une copie reste à côté, l'historique repart de cette entrée.
+            AtomicFile.KeepCopy(path, DateTime.Now);
         }
 
         var all = existing.Append(entry).OrderBy(orderBy).ToList();
