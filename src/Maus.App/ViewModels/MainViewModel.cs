@@ -47,10 +47,10 @@ public sealed partial class MainViewModel : ObservableObject
         _histories = histories;
         Modules = new ObservableCollection<ModuleViewModel>(_engine.Modules.Select(m => new ModuleViewModel(m, this)));
         SelectedModule = Modules.FirstOrDefault();
-        // Pas d'audit lancé par le bouton pendant les corrections : elles relancent elles-mêmes l'audit de vérification.
+        // Pas d'audit lancé par le bouton pendant les corrections ou une annulation : elles relancent elles-mêmes l'audit de vérification.
         EngineHost.ElevationChanged += OnElevationChanged;
-        RunAuditCommand = new AsyncCommand(() => IsApplying ? Task.CompletedTask : RunAuditAsync());
-        RerunAuditForLanguageCommand = new AsyncCommand(() => IsApplying ? Task.CompletedTask : RunAuditAsync(forLanguage: true));
+        RunAuditCommand = new AsyncCommand(() => IsWriting ? Task.CompletedTask : RunAuditAsync());
+        RerunAuditForLanguageCommand = new AsyncCommand(() => IsWriting ? Task.CompletedTask : RunAuditAsync(forLanguage: true));
         ApplyCommand = new AsyncCommand(ApplyAsync);
         RefreshJournalCommand = new AsyncCommand(() => IsWriting ? Task.CompletedTask : RefreshJournalAsync());
         SaveReportCommand = new AsyncCommand(SaveReportAsync);

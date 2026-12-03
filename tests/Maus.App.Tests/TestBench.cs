@@ -138,6 +138,13 @@ internal sealed class TestBench : IDisposable
 
             // Jamais le vrai Explorateur arrêté par un test : un faux, qui revient tout de suite.
             NewExplorerRestart = () => new ExplorerRestart(Shell, (_, _) => Task.CompletedTask),
+
+            // Jamais le vrai écran changé par un test : le retour de fréquence est seulement noté, avec son fil.
+            UndoRefreshRate = kept =>
+            {
+                RefreshUndoThreads.Add(Environment.CurrentManagedThreadId);
+                return new Maus.Core.Modules.M14Display.RefreshRateUndo.Outcome(true, kept.Label + " : fait");
+            },
             Confirm = (title, message) =>
             {
                 Questions.Add((title, message));
@@ -157,6 +164,9 @@ internal sealed class TestBench : IDisposable
             },
         };
     }
+
+    /// <summary>Fils sur lesquels un retour de fréquence d'écran a été demandé.</summary>
+    public System.Collections.Concurrent.ConcurrentBag<int> RefreshUndoThreads { get; } = [];
 
     /// <summary>Langues demandées par la fenêtre (fenêtre recréée), dans l'ordre.</summary>
     public List<string> LanguageSwitches { get; } = [];

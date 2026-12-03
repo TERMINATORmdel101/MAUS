@@ -18,7 +18,7 @@ public sealed class WelcomeWindow : Window
     public sealed record Answer(bool Accepted, bool? AllFeatures, bool DontAskAgain);
 
     private readonly CheckBox _accept = new() { Margin = new Thickness(0, 10, 0, 0) };
-    private readonly CheckBox _dontAsk = new() { Content = T("Ne plus me poser la question (modifiable dans les Paramètres)"), Margin = new Thickness(0, 6, 0, 14) };
+    private readonly CheckBox _dontAsk = ElevationOfferWindow.DontAskBox();
     private readonly List<Button> _continueButtons = [];
     private bool? _allFeatures;
 
