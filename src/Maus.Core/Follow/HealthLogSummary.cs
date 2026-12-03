@@ -67,21 +67,28 @@ public sealed record HealthLogSummary(IReadOnlyList<HealthLogRow> Rows, IReadOnl
             .GroupBy(x => (x.Disk.Id, x.Disk.Name, x.Disk.Source))
             .OrderBy(g => g.Key.Id, StringComparer.Ordinal)
             .ToList();
+
+        // Deux disques du même modèle lus ensemble : seul le numéro que Windows leur donne les sépare, et il peut s'échanger d'un démarrage à l'autre.
+        var twins = audits
+            .SelectMany(e => (e.Disks ?? []).GroupBy(d => d.Name, StringComparer.Ordinal).Where(g => g.Select(d => d.Id).Distinct(StringComparer.Ordinal).Count() > 1).Select(g => g.Key))
+            .ToHashSet(StringComparer.Ordinal);
         foreach (var group in groups)
         {
             var (id, name, source) = group.Key;
+            var twin = twins.Contains(name);
+            var shown = twin ? T("{0} (disque {1} de Windows)", name, id) : name;
             var inLast = last?.Disks?.FirstOrDefault(d => d.Id == id && d.Name == name && d.Source == source);
             var wear = group.Where(x => x.Disk.WearPercent is not null).Select(x => new Point(x.At, x.Disk.WearPercent!.Value)).ToList();
             if (wear.Count > 0)
             {
-                rows.Add(MeasureRow(T("Usure du disque {0}", name), wear, Percent, Points, inLast?.WearPercent is not null, last));
+                rows.Add(Twin(MeasureRow(T("Usure du disque {0}", shown), wear, Percent, Points, inLast?.WearPercent is not null, last), twin && wear.Count > 1));
             }
 
             var errors = group.Where(x => x.Disk.Errors is not null).Select(x => new Point(x.At, x.Disk.Errors!.Value)).ToList();
             if (errors.Count > 0)
             {
-                var label = source == HealthLog.SourceNvme ? T("Erreurs de données non corrigées du disque {0}", name) : T("Erreurs de lecture non corrigées du disque {0}", name);
-                rows.Add(ErrorsRow(label, errors, inLast?.Errors is not null, last));
+                var label = source == HealthLog.SourceNvme ? T("Erreurs de données non corrigées du disque {0}", shown) : T("Erreurs de lecture non corrigées du disque {0}", shown);
+                rows.Add(Twin(ErrorsRow(label, errors, inLast?.Errors is not null, last), twin && errors.Count > 1));
             }
         }
 
@@ -179,6 +186,11 @@ public sealed record HealthLogSummary(IReadOnlyList<HealthLogRow> Rows, IReadOnl
         Variation(points, gap),
         readAtLast ? null : UnreadText(last, points[^1].At),
         Curve(points));
+
+    /// <summary>Courbe d'un disque qui a un jumeau : elle peut mêler les deux, MAUS n'en conclut rien.</summary>
+    private static HealthLogRow Twin(HealthLogRow row, bool twin) => twin
+        ? row with { Variation = T("Deux disques de ce modèle : Windows peut échanger leurs numéros d'un démarrage à l'autre, et leurs courbes se mélanger. MAUS ne conclut rien de cette variation.") }
+        : row;
 
     /// <summary>Le constat du disque dit « surveillez si ce nombre augmente » : ici on le surveille. Toute erreur compte, il n'y a pas de petite variation.</summary>
     private static HealthLogRow ErrorsRow(string label, List<Point> points, bool readAtLast, HealthLogEntry? last)

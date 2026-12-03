@@ -14,6 +14,15 @@ internal sealed record PhysicalDiskInfo(
     long? SizeBytes,
     long? SpindleSpeed)
 {
+    /// <summary>Windows ne donne pas de nom : <see cref="Name"/> est alors « sans nom », traduit pour l'affichage seulement.</summary>
+    public bool Unnamed { get; init; }
+
+    /// <summary>
+    /// Ce qui désigne le disque dans le carnet de santé et la comparaison des audits (<see cref="Finding.MeasuredItem"/>) : son nom,
+    /// jamais « sans nom » traduit, qui changerait avec la langue de MAUS et ferait recommencer sa courbe.
+    /// </summary>
+    public string? MeasuredItem => Unnamed ? null : Name;
+
     /// <summary>SSD : <c>MediaType</c> 4 (SSD) ou 5 (SCM), bus NVMe, ou vitesse de rotation nulle (« non rotatif »).</summary>
     public bool IsSsd => MediaType is 4 or 5 || BusType == 17 || (MediaType == 0 && SpindleSpeed == 0);
 

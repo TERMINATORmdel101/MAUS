@@ -256,6 +256,34 @@ public sealed class HealthLogTests : IDisposable
         Assert.All(rows, r => Assert.Single(r.Values));
     }
 
+    [Fact]
+    public void Two_disks_of_the_same_model_are_numbered_and_their_curves_conclude_nothing()
+    {
+        // Windows échange leurs numéros d'un démarrage à l'autre : les deux courbes s'échangent aussi.
+        var rows = HealthLogSummary.Build([
+            new HealthLogEntry(Day) { Disks = [new("0", "SSD A", HealthLog.SourceNvme, null, 0), new("1", "SSD A", HealthLog.SourceNvme, null, 12)] },
+            new HealthLogEntry(Day.AddDays(1)) { Disks = [new("0", "SSD A", HealthLog.SourceNvme, null, 12), new("1", "SSD A", HealthLog.SourceNvme, null, 0)] },
+        ]).Rows;
+
+        Assert.Equal(2, rows.Count);
+        Assert.Contains(rows, r => r.Label.Contains("SSD A (disque 0 de Windows)", StringComparison.Ordinal));
+        Assert.Contains(rows, r => r.Label.Contains("SSD A (disque 1 de Windows)", StringComparison.Ordinal));
+        Assert.All(rows, r =>
+        {
+            Assert.Contains("MAUS ne conclut rien", r.Variation, StringComparison.Ordinal);
+            Assert.DoesNotContain("gardez une sauvegarde", r.Variation, StringComparison.Ordinal);
+            Assert.DoesNotContain("remis à zéro", r.Variation, StringComparison.Ordinal);
+        });
+
+        // Un seul disque de ce modèle : rien ne change.
+        var alone = Assert.Single(HealthLogSummary.Build([
+            new HealthLogEntry(Day) { Disks = [new("0", "SSD A", HealthLog.SourceNvme, null, 0), new("1", "HDD B", HealthLog.SourceReliability)] },
+            new HealthLogEntry(Day.AddDays(1)) { Disks = [new("0", "SSD A", HealthLog.SourceNvme, null, 2)] },
+        ]).Rows);
+        Assert.Equal("Erreurs de données non corrigées du disque SSD A", alone.Label);
+        Assert.Contains("2 de plus", alone.Variation, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData(new double[] { 90, 90 }, "Aucun changement")]
     [InlineData(new double[] { 90, 89 }, "Petite variation")] // le plus petit écart que la mesure donne

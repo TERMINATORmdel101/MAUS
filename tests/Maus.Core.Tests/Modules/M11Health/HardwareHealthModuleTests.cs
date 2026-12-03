@@ -85,6 +85,20 @@ public class HardwareHealthModuleTests
     }
 
     [Fact]
+    public async Task A_disk_without_a_name_is_not_followed_under_a_translated_word()
+    {
+        // « sans nom » change avec la langue de MAUS : comme clé du carnet de santé, il ferait recommencer la courbe du disque.
+        var unnamed = Row(("DeviceId", "0"), ("MediaType", (ushort)4), ("BusType", (ushort)11), ("HealthStatus", (ushort)0));
+        var named = Row(("DeviceId", "0"), ("FriendlyName", "SSD"), ("MediaType", (ushort)4), ("BusType", (ushort)11), ("HealthStatus", (ushort)0));
+
+        var health = (await Detect(Context(unnamed, trimOutput: FrenchTrimOn))).Single(f => f.Id == "M11.disk-0-health");
+
+        Assert.Null(health.MeasuredItem);
+        Assert.Contains("sans nom", health.Title + health.Current, StringComparison.Ordinal);
+        Assert.Equal("SSD", (await Detect(Context(named, trimOutput: FrenchTrimOn))).Single(f => f.Id == "M11.disk-0-health").MeasuredItem);
+    }
+
+    [Fact]
     public async Task Low_free_space_is_a_warning()
     {
         var files = new FakeFiles().SetDrive(@"C:\", 10 * Gigabyte, 200 * Gigabyte);
