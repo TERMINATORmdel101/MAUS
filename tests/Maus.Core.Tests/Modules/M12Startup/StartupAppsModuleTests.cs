@@ -450,6 +450,40 @@ public class StartupAppsModuleTests
         Assert.Equal(@"\\nas\outils\app.exe", exe);
     }
 
+    [Theory]
+    [InlineData(@"""C:\Program Files\Outil\outil"" /tray", @"C:\Program Files\Outil\outil.exe", "/tray")]
+    [InlineData(@"""C:\Program Files\Outil\absent"" /tray", @"C:\Program Files\Outil\absent", "/tray")]
+    [InlineData(@"""C:\Program Files\Outil\outil.exe"" /tray", @"C:\Program Files\Outil\outil.exe", "/tray")]
+    public void Quoted_commands_without_extension_get_exe_like_windows_does(string command, string executable, string arguments)
+    {
+        var existing = new[] { @"C:\Program Files\Outil\outil.exe" };
+
+        var (exe, args) = StartupParsers.SplitCommand(command, existing.Contains);
+
+        Assert.Equal(executable, exe);
+        Assert.Equal(arguments, args);
+    }
+
+    [Fact]
+    public void Quoted_network_commands_are_never_probed()
+    {
+        var (exe, _) = StartupParsers.SplitCommand(@"""\\nas\outils\app"" -a", _ => throw new InvalidOperationException("sondé"));
+
+        Assert.Equal(@"\\nas\outils\app", exe);
+    }
+
+    [Fact]
+    public async Task A_quoted_command_without_exe_is_not_taken_for_a_deleted_program()
+    {
+        var registry = new FakeRegistry().Set(RegistryHive.CurrentUser, Run, "Outil", @"""C:\Program Files\Outil\outil"" /tray");
+        var files = new FakeFiles().AddFile(@"C:\Windows\explorer.exe").AddFile(@"C:\Program Files\Outil\outil.exe");
+
+        var entry = (await Detect(registry: registry, files: files)).Single(f => f.Id == "M12.hkcu-run-outil");
+
+        Assert.DoesNotContain("introuvable", entry.Current, StringComparison.Ordinal);
+        Assert.DoesNotContain("n'existe plus", entry.Explanation, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task Missing_program_on_an_absent_drive_is_not_an_orphan()
     {

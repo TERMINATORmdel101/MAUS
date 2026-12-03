@@ -39,7 +39,9 @@ public enum PartChangeKind
 }
 
 /// <summary>Un changement relevé : la date est celle où MAUS l'a vu, pas forcément celle du changement.</summary>
-public sealed record PartChange(PartChangeKind Change, PartKind Kind, string Key, string Name, long? SizeBytes, DateTimeOffset At, int? CountBefore = null, int? CountNow = null);
+/// <param name="ReadBefore">Lecture précédente de ce genre de pièces : le changement a eu lieu entre elle et <paramref name="At"/>.
+/// <c>null</c> : inconnue (fiche d'une version plus ancienne, ou genre non lu à la lecture précédente).</param>
+public sealed record PartChange(PartChangeKind Change, PartKind Kind, string Key, string Name, long? SizeBytes, DateTimeOffset At, int? CountBefore = null, int? CountNow = null, DateTimeOffset? ReadBefore = null);
 
 /// <summary>La fiche du matériel de ce PC.</summary>
 /// <param name="UnreadKinds">Genres de pièces que la dernière lecture n'a pas vus (lecture vide ou sans droits) : rien n'en est conclu.</param>
@@ -53,6 +55,12 @@ public sealed record PartsCard(DateTimeOffset CreatedAt, DateTimeOffset UpdatedA
 
     /// <summary>Une pièce absente ne compte comme telle qu'à la deuxième lecture de suite : un écran éteint revient tout seul.</summary>
     internal const int MissedToConfirm = 2;
+
+    /// <summary>
+    /// Écart minimal entre la première lecture où une pièce manque et celle qui le confirme. Choix de MAUS : deux lectures à quelques
+    /// secondes d'écart (audit puis fiche du PC) ne laissent pas à un écran éteint le temps de revenir.
+    /// </summary>
+    internal static readonly TimeSpan MissedConfirmAfter = TimeSpan.FromDays(1);
 
     /// <summary>Barrettes ou disques identiques : bien au-delà de ce qu'un PC peut avoir.</summary>
     internal const int MaxCount = 1024;
@@ -90,9 +98,11 @@ public sealed record PartsCard(DateTimeOffset CreatedAt, DateTimeOffset UpdatedA
                 continue;
             }
 
+            // Le changement a eu lieu depuis la lecture précédente, si elle a lu ce genre de pièces.
+            DateTimeOffset? readBefore = card is not null && !card.UnreadKinds.Contains(kind) ? card.UpdatedAt : null;
             foreach (var group in now)
             {
-                parts.Add(Seen(kept.Find(p => p.Key == group.Key.Key), group.First(), group.Count(), kept.Count == 0, changes, at));
+                parts.Add(Seen(kept.Find(p => p.Key == group.Key.Key), group.First(), group.Count(), kept.Count == 0, changes, at, readBefore));
             }
 
             parts.AddRange(kept.Where(p => now.TrueForAll(g => g.Key.Key != p.Key)).Select(p => Missed(p, changes, at)));
@@ -108,13 +118,13 @@ public sealed record PartsCard(DateTimeOffset CreatedAt, DateTimeOffset UpdatedA
             unread);
     }
 
-    private static KeptPart Seen(KeptPart? known, HardwarePart part, int count, bool firstOfItsKind, List<PartChange> changes, DateTimeOffset at)
+    private static KeptPart Seen(KeptPart? known, HardwarePart part, int count, bool firstOfItsKind, List<PartChange> changes, DateTimeOffset at, DateTimeOffset? readBefore)
     {
         if (known is null)
         {
             if (!firstOfItsKind)
             {
-                changes.Add(new(PartChangeKind.Added, part.Kind, part.Key, part.Name, part.SizeBytes, at));
+                changes.Add(new(PartChangeKind.Added, part.Kind, part.Key, part.Name, part.SizeBytes, at, ReadBefore: readBefore));
             }
 
             return new KeptPart(part.Kind, part.Key, part.Name, part.SizeBytes, count, at);
@@ -132,7 +142,7 @@ public sealed record PartsCard(DateTimeOffset CreatedAt, DateTimeOffset UpdatedA
             }
             else
             {
-                changes.Add(new(PartChangeKind.CountChanged, part.Kind, part.Key, part.Name, part.SizeBytes, at, known.Count, count));
+                changes.Add(new(PartChangeKind.CountChanged, part.Kind, part.Key, part.Name, part.SizeBytes, at, known.Count, count, readBefore));
             }
         }
 
@@ -141,8 +151,14 @@ public sealed record PartsCard(DateTimeOffset CreatedAt, DateTimeOffset UpdatedA
 
     private static KeptPart Missed(KeptPart part, List<PartChange> changes, DateTimeOffset at)
     {
-        var missing = part with { MissingSince = part.MissingSince ?? at, MissedReadings = Math.Min(part.MissedReadings + 1, MissedToConfirm) };
-        if (part.MissedReadings == MissedToConfirm - 1)
+        // Une lecture trop proche de la première où elle manquait ne confirme rien (horloge reculée comprise).
+        var counts = part.MissingSince is not { } since || at - since >= MissedConfirmAfter;
+        var missing = part with
+        {
+            MissingSince = part.MissingSince ?? at,
+            MissedReadings = counts ? Math.Min(part.MissedReadings + 1, MissedToConfirm) : part.MissedReadings,
+        };
+        if (counts && part.MissedReadings == MissedToConfirm - 1)
         {
             changes.Add(new(PartChangeKind.NoLongerSeen, part.Kind, part.Key, part.Name, part.SizeBytes, missing.MissingSince!.Value));
         }
@@ -187,13 +203,16 @@ public sealed class PartsCardStore(string path, Action<TimeSpan>? wait = null)
 
     /// <summary>
     /// Compare une lecture à la fiche et la garde. Un fichier abîmé est copié à côté et la fiche repart de cette lecture, sans rien annoncer.
+    /// La fiche est relue au moment d'écrire : un fichier tenu un instant (antivirus) n'est jamais remplacé par une fiche neuve.
     /// </summary>
     /// <exception cref="IOException">Fichier momentanément illisible (laissé intact) ou écriture impossible.</exception>
     /// <exception cref="UnauthorizedAccessException">Écriture refusée.</exception>
     public PartsCard? Update(IEnumerable<HardwarePart> reading, DateTimeOffset at)
     {
-        var card = PartsCard.Apply(Load(), reading, at);
-        return card is null ? null : _file.Add(card)[^1];
+        ArgumentNullException.ThrowIfNull(reading);
+        PartsCard? card = null;
+        var kept = _file.Add(cards => card = PartsCard.Apply(cards.Count > 0 ? cards[^1] : null, reading, at));
+        return card is null ? null : kept[^1];
     }
 
     /// <summary>JSON valide, mais vidé ou hors de ce que MAUS écrit : traité comme abîmé plutôt que d'afficher du faux.</summary>
@@ -215,6 +234,7 @@ public sealed class PartsCardStore(string path, Action<TimeSpan>? wait = null)
         change is { Key: not null, Name: not null, SizeBytes: null or >= 0 }
         && Enum.IsDefined(change.Kind) && Enum.IsDefined(change.Change)
         && StoredValues.IsPossibleDate(change.At)
+        && (change.ReadBefore is null || StoredValues.IsPossibleDate(change.ReadBefore.Value))
 
         // Sans ses deux nombres, le changement se lirait « 0 au lieu de 0 ».
         && (change.Change != PartChangeKind.CountChanged || change is { CountBefore: > 0, CountNow: > 0 });
@@ -366,8 +386,18 @@ public static class NewPartView
             ? AddedTitle(change.Kind, name)
             : T("{0} : {1} au lieu de {2}", name, change.CountNow ?? 0, change.CountBefore ?? 0);
         var lines = checks is null ? [] : Select(change.Kind, change.Name, checks).Select(Line).ToList();
-        return new(change.Kind, title, T("Relevé le {0:d} : le changement a probablement eu lieu peu avant.", change.At.ToLocalTime()),
-            Guide(change.Kind), lines, checks is null, ModuleOf(change.Kind));
+        return new(change.Kind, title, When(change), Guide(change.Kind), lines, checks is null, ModuleOf(change.Kind));
+    }
+
+    /// <summary>MAUS ne voit un changement qu'à sa lecture suivante : il ne sait que l'intervalle entre deux lectures, parfois des mois.</summary>
+    private static string When(PartChange change)
+    {
+        if (change.ReadBefore is { } before && before <= change.At)
+        {
+            return T("Relevé le {0:d} : le changement a eu lieu depuis la lecture précédente, le {1:d}.", change.At.ToLocalTime(), before.ToLocalTime());
+        }
+
+        return T("Relevé le {0:d} : le changement a eu lieu avant cette date, MAUS ne sait pas quand.", change.At.ToLocalTime());
     }
 
     private static string Named(PartChange change)

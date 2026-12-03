@@ -88,6 +88,52 @@ public sealed class NewPartTests : IDisposable
     }
 
     [Fact]
+    public void Two_readings_a_few_seconds_apart_do_not_confirm_a_missing_part()
+    {
+        // Écran éteint : audit puis fiche du PC, ou deux clics sur « Relire mon matériel ». Il doit avoir le temps de revenir.
+        var first = PartsCard.Apply(null, [Screen("A"), Screen("B")], Day1);
+        var once = PartsCard.Apply(first, [Screen("A")], Day2);
+        var soon = PartsCard.Apply(once, [Screen("A")], Day2.AddSeconds(5))!;
+
+        Assert.Empty(soon.Changes);
+        Assert.Equal(1, soon.Parts.Single(p => p.Key == "B").MissedReadings);
+
+        // Un jour après la première lecture où il manquait : confirmé, daté de cette première lecture.
+        var later = PartsCard.Apply(soon, [Screen("A")], Day3)!;
+        var change = Assert.Single(later.Changes);
+        Assert.Equal((PartChangeKind.NoLongerSeen, Day2), (change.Change, change.At));
+    }
+
+    [Fact]
+    public void A_new_part_is_dated_between_the_previous_reading_and_the_one_that_saw_it()
+    {
+        // MAUS pas ouvert pendant des mois : « peu avant » serait faux, seul l'intervalle entre les deux lectures est su.
+        var monthsLater = Day1.AddMonths(6);
+        var card = PartsCard.Apply(PartsCard.Apply(null, [Screen("A")], Day1), [Screen("A"), Screen("B")], monthsLater)!;
+
+        var change = Assert.Single(card.Changes);
+        Assert.Equal(Day1, change.ReadBefore);
+        var when = Assert.Single(NewPartView.Build(card, [], null)).When;
+        Assert.Contains(Day1.ToLocalTime().ToString("d", Maus.Core.Localization.Texts.Culture), when, StringComparison.Ordinal);
+        Assert.Contains(monthsLater.ToLocalTime().ToString("d", Maus.Core.Localization.Texts.Culture), when, StringComparison.Ordinal);
+        Assert.DoesNotContain("peu avant", when, StringComparison.Ordinal);
+
+        // Fiche d'une version plus ancienne, sans lecture précédente : MAUS ne prétend rien savoir.
+        var old = card with { Changes = [change with { ReadBefore = null }] };
+        Assert.Contains("ne sait pas quand", Assert.Single(NewPartView.Build(old, [], null)).When, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_new_part_after_a_reading_that_could_not_read_its_kind_has_no_known_start()
+    {
+        var card = PartsCard.Apply(null, [Screen("A"), Disk("D")], Day1);
+        card = PartsCard.Apply(card, [Screen("A")], Day2);
+        card = PartsCard.Apply(card, [Screen("A"), Disk("D"), Disk("E")], Day3)!;
+
+        Assert.Null(Assert.Single(card.Changes).ReadBefore);
+    }
+
+    [Fact]
     public void A_part_that_comes_back_is_neither_new_nor_missing()
     {
         var card = PartsCard.Apply(null, [Screen("A"), Screen("B")], Day1);
@@ -119,9 +165,10 @@ public sealed class NewPartTests : IDisposable
         var card = PartsCard.Apply(null, [Screen("A")], Day1);
         for (var i = 0; i < 100; i++)
         {
-            card = PartsCard.Apply(card, [Screen("A"), Screen($"E{i}")], Day1.AddHours(i + 1));
-            card = PartsCard.Apply(card, [Screen("A")], Day1.AddHours(i + 1).AddMinutes(1));
-            card = PartsCard.Apply(card, [Screen("A")], Day1.AddHours(i + 1).AddMinutes(2));
+            var at = Day1.AddDays(3 * (i + 1));
+            card = PartsCard.Apply(card, [Screen("A"), Screen($"E{i}")], at);
+            card = PartsCard.Apply(card, [Screen("A")], at.AddMinutes(1));
+            card = PartsCard.Apply(card, [Screen("A")], at.AddDays(1).AddMinutes(1));
         }
 
         Assert.True(card!.Parts.Count <= PartsCard.MaxParts);
@@ -283,6 +330,33 @@ public sealed class NewPartTests : IDisposable
         var card = store.Update([Screen("A")], Day1)!;
         Assert.Empty(card.Changes);
         Assert.Single(Directory.GetFiles(_folder), f => f != FilePath);
+    }
+
+    [Fact]
+    public void A_card_held_for_a_moment_is_never_replaced_by_a_fresh_one()
+    {
+        new PartsCardStore(FilePath).Update([Screen("A")], Day1);
+        new PartsCardStore(FilePath).Update([Screen("A"), Screen("B")], Day2);
+
+        // Le fichier est tenu (un antivirus, par exemple) pendant toute une lecture, puis rendu juste après : une fiche neuve,
+        // faite d'une lecture ratée, ne doit jamais prendre la place de la vraie ni effacer le changement déjà relevé.
+        using var held = new FileStream(FilePath, FileMode.Open, FileAccess.Read, FileShare.None);
+        var waits = 0;
+        var store = new PartsCardStore(FilePath, _ =>
+        {
+            if (++waits > AtomicFile.RetryDelays.Count)
+            {
+                held.Dispose();
+            }
+        });
+
+        var refused = Record.Exception(() => store.Update([Screen("A"), Screen("B"), Screen("C")], Day3));
+        held.Dispose();
+
+        Assert.IsType<IOException>(refused);
+        var kept = new PartsCardStore(FilePath).Load()!;
+        Assert.Equal("B", Assert.Single(kept.Changes).Name);
+        Assert.Equal(2, kept.Parts.Count);
     }
 
     [Fact]
