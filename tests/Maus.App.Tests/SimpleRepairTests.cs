@@ -111,6 +111,43 @@ public sealed class SimpleRepairTests
     });
 
     [Fact]
+    public void An_audit_started_alone_by_the_new_rights_is_awaited_not_doubled() => UiThread.Run(async () =>
+    {
+        var rights = new Rights();
+        using var bench = Bench(rights, elevatedAudit: false);
+        await bench.ViewModel.RunAuditAsync();
+        Task<bool>? auto = null;
+        bench.ViewModel.OpenRepairRights = () =>
+        {
+            rights.Open = true;
+            bench.Snapshot = bench.Snapshot with { IsElevated = true };
+
+            // Comme « auditer dès que les droits sont là » : un audit part seul.
+            auto = bench.ViewModel.RunAuditAsync();
+            return Task.FromResult(true);
+        };
+
+        Assert.True(await bench.ViewModel.PrepareSimpleRepairAsync(SimpleFamily.Repair));
+
+        Assert.True(await auto!);
+        Assert.Equal(2, Count(bench, nameof(IMausEngine.RunAuditAsync)));
+        Assert.Equal(["M06.panne", "M06.veille.service"], Ids(bench));
+    });
+
+    [Fact]
+    public void A_wanted_finding_stays_out_of_both_families_whatever_its_status() => UiThread.Run(() =>
+    {
+        var wanted = TestBench.Finding("M06.voulu", FindingStatus.Problem) with { AcknowledgedFrom = FindingStatus.Problem };
+        var info = TestBench.Finding("M06.info", FindingStatus.Info);
+        var unknown = TestBench.Finding("M06.gris", FindingStatus.Unknown);
+        ModuleResult[] results = [new("M06", "Effets visuels", [wanted, info, unknown], TimeSpan.Zero)];
+
+        Assert.Empty(MainViewModel.FamilyFindings(results, SimpleFamily.Repair));
+        Assert.Empty(MainViewModel.FamilyFindings(results, SimpleFamily.Optimize));
+        return Task.CompletedTask;
+    });
+
+    [Fact]
     public void Refused_rights_change_nothing_and_say_so() => UiThread.Run(async () =>
     {
         var rights = new Rights();
