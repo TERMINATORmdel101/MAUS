@@ -1,0 +1,196 @@
+using Maus.App.ViewModels;
+using Maus.Core;
+using Maus.Core.Engine.Broker;
+using Maus.Core.Fixes;
+
+namespace Maus.App.Tests;
+
+/// <summary>« Réparer » en un bouton (lot K) : droits, audit, choix, feuille cochée ; rien n'est appliqué sans confirmation.</summary>
+public sealed class SimpleRepairTests
+{
+    private sealed class Rights
+    {
+        public bool Open { get; set; }
+
+        public int Asked { get; set; }
+    }
+
+    private static TestBench Bench(Rights rights, bool elevatedAudit = true)
+    {
+        var bench = new TestBench();
+        bench.Results.Add(new("M06", "Effets visuels",
+        [
+            TestBench.Finding("M06.panne", FindingStatus.Problem),
+            TestBench.Finding("M06.veille", FindingStatus.Warning),
+            TestBench.Finding("M06.mieux", FindingStatus.Improvable),
+            TestBench.Finding("M06.expert", FindingStatus.Problem),
+            TestBench.Finding("M06.voulu", FindingStatus.Ok) with { AcknowledgedFrom = FindingStatus.Problem },
+            TestBench.Finding("M06.ok", FindingStatus.Ok),
+        ], TimeSpan.Zero));
+        bench.Plan.AddRange(
+        [
+            TestBench.Change("M06.panne"),
+            TestBench.Change("M06.veille.service") with { FindingId = "M06.veille" },
+            TestBench.Change("M06.mieux"),
+            TestBench.Change("M06.expert", advanced: true),
+            TestBench.Change("M06.voulu"),
+            TestBench.Change("M06.libre"),
+        ]);
+        bench.Snapshot = bench.Snapshot with { IsElevated = elevatedAudit };
+        bench.ViewModel.HasRepairRights = () => rights.Open;
+        bench.ViewModel.OpenRepairRights = () =>
+        {
+            rights.Asked++;
+            return Task.FromResult(rights.Open);
+        };
+        return bench;
+    }
+
+    private static List<string> Ids(TestBench bench) => [.. bench.ViewModel.SimpleRepairChoices.Select(c => c.Change.Id)];
+
+    private static int Count(TestBench bench, string call) => bench.Fake.Calls.Count(c => c == call);
+
+    [Fact]
+    public void Repair_proposes_the_recommended_fixes_of_problems_and_warnings_all_checked_and_applies_nothing() => UiThread.Run(async () =>
+    {
+        var rights = new Rights { Open = true };
+        using var bench = Bench(rights);
+        await bench.ViewModel.RunAuditAsync();
+
+        Assert.True(await bench.ViewModel.PrepareSimpleRepairAsync(SimpleFamily.Repair));
+
+        Assert.Equal(["M06.panne", "M06.veille.service"], Ids(bench));
+        Assert.All(bench.ViewModel.SimpleRepairChoices, c => Assert.True(c.IsSelected));
+        Assert.Equal("Titre de M06.veille", bench.ViewModel.SimpleRepairChoices[1].Why);
+        Assert.True(bench.ViewModel.IsSimpleRepairConfirming);
+        Assert.True(bench.ViewModel.CanConfirmSimpleRepair);
+        Assert.Equal("Réparer 2 choses", bench.ViewModel.SimpleRepairTitle);
+        Assert.Equal("Réparer maintenant", bench.ViewModel.SimpleRepairGoLabel);
+        Assert.Equal(0, rights.Asked);
+        Assert.Equal(0, Count(bench, nameof(IMausEngine.ApplyAsync)));
+        Assert.Empty(bench.Questions);
+    });
+
+    [Fact]
+    public void Optimize_proposes_only_the_optimizations() => UiThread.Run(async () =>
+    {
+        using var bench = Bench(new Rights { Open = true });
+        await bench.ViewModel.RunAuditAsync();
+
+        Assert.True(await bench.ViewModel.PrepareSimpleRepairAsync(SimpleFamily.Optimize));
+
+        Assert.Equal(["M06.mieux"], Ids(bench));
+        Assert.Equal("Optimiser 1 chose", bench.ViewModel.SimpleRepairTitle);
+        Assert.Equal("Optimiser maintenant", bench.ViewModel.SimpleRepairGoLabel);
+    });
+
+    [Fact]
+    public void Without_rights_it_opens_them_then_audits_again_before_proposing() => UiThread.Run(async () =>
+    {
+        var rights = new Rights();
+        using var bench = Bench(rights, elevatedAudit: false);
+        await bench.ViewModel.RunAuditAsync();
+        Assert.True(bench.ViewModel.IsLimitedAudit);
+        Assert.Empty(bench.ViewModel.Changes);
+
+        bench.ViewModel.OpenRepairRights = () =>
+        {
+            rights.Asked++;
+            rights.Open = true;
+            bench.Snapshot = bench.Snapshot with { IsElevated = true };
+            return Task.FromResult(true);
+        };
+
+        Assert.True(await bench.ViewModel.PrepareSimpleRepairAsync(SimpleFamily.Repair));
+
+        Assert.Equal(1, rights.Asked);
+        Assert.Equal(2, Count(bench, nameof(IMausEngine.RunAuditAsync)));
+        Assert.False(bench.ViewModel.IsLimitedAudit);
+        Assert.Equal(["M06.panne", "M06.veille.service"], Ids(bench));
+        Assert.Equal(0, Count(bench, nameof(IMausEngine.ApplyAsync)));
+    });
+
+    [Fact]
+    public void Refused_rights_change_nothing_and_say_so() => UiThread.Run(async () =>
+    {
+        var rights = new Rights();
+        using var bench = Bench(rights, elevatedAudit: false);
+        await bench.ViewModel.RunAuditAsync();
+
+        Assert.False(await bench.ViewModel.PrepareSimpleRepairAsync(SimpleFamily.Repair));
+
+        Assert.Equal(1, rights.Asked);
+        Assert.Equal(1, Count(bench, nameof(IMausEngine.RunAuditAsync)));
+        Assert.Empty(bench.ViewModel.SimpleRepairChoices);
+        Assert.False(bench.ViewModel.IsSimpleRepairConfirming);
+        Assert.Contains("rien n'a été changé", bench.ViewModel.SimpleRepairReport, StringComparison.Ordinal);
+        Assert.Equal(0, Count(bench, nameof(IMausEngine.ApplyAsync)));
+    });
+
+    [Fact]
+    public void Confirming_applies_only_the_checked_fixes_through_the_usual_path_with_a_restore_point() => UiThread.Run(async () =>
+    {
+        using var bench = Bench(new Rights { Open = true });
+        List<string>? applied = null;
+        ApplyOptions? options = null;
+        bench.Fake.Answers["ApplyAsync"] = args =>
+        {
+            applied = [.. (IReadOnlyList<string>)args[0]!];
+            options = (ApplyOptions)args[1]!;
+            return new ApplyResult(null, [.. applied.Select(id => new ChangeOutcome(id, id, ChangeStatus.Applied, "fait"))], null);
+        };
+        await bench.ViewModel.RunAuditAsync();
+        bench.ViewModel.Changes.Single(c => c.Change.Id == "M06.mieux").IsSelected = true;
+        bench.ViewModel.CreateRestorePoint = false;
+
+        Assert.True(await bench.ViewModel.PrepareSimpleRepairAsync(SimpleFamily.Repair));
+        bench.ViewModel.SimpleRepairChoices.Single(c => c.Change.Id == "M06.veille.service").IsSelected = false;
+        Assert.Equal("Réparer 1 chose", bench.ViewModel.SimpleRepairTitle);
+        await bench.ViewModel.ApplySimpleRepairAsync();
+
+        Assert.Equal(["M06.panne"], applied);
+        Assert.True(options!.CreateRestorePoint);
+        Assert.Contains(bench.Questions, q => q.Title == "Appliquer les corrections ?");
+        Assert.Equal(1, bench.ViewModel.SimpleRepairDoneCount);
+        Assert.Equal("1 réparation faite.", bench.ViewModel.SimpleRepairReport);
+        Assert.Empty(bench.ViewModel.SimpleRepairChoices);
+        Assert.False(bench.ViewModel.IsSimpleRepairConfirming);
+
+        // Les choix de l'onglet Corrections redeviennent ceux de l'utilisateur.
+        Assert.False(bench.ViewModel.CreateRestorePoint);
+        Assert.True(bench.ViewModel.Changes.Single(c => c.Change.Id == "M06.mieux").IsSelected);
+    });
+
+    [Fact]
+    public void Refusing_the_usual_confirmation_applies_nothing() => UiThread.Run(async () =>
+    {
+        using var bench = Bench(new Rights { Open = true });
+        await bench.ViewModel.RunAuditAsync();
+        Assert.True(await bench.ViewModel.PrepareSimpleRepairAsync(SimpleFamily.Repair));
+        bench.Answer = (_, _) => false;
+        var before = bench.ViewModel.Changes.Select(c => c.IsSelected).ToList();
+
+        await bench.ViewModel.ApplySimpleRepairAsync();
+
+        Assert.Equal(0, Count(bench, nameof(IMausEngine.ApplyAsync)));
+        Assert.Contains(bench.Questions, q => q.Title == "Appliquer les corrections ?");
+        Assert.Equal(0, bench.ViewModel.SimpleRepairDoneCount);
+        Assert.Equal("Rien n'a été changé.", bench.ViewModel.SimpleRepairReport);
+        Assert.Equal(before, bench.ViewModel.Changes.Select(c => c.IsSelected));
+    });
+
+    [Fact]
+    public void Not_now_closes_the_sheet_without_applying() => UiThread.Run(async () =>
+    {
+        using var bench = Bench(new Rights { Open = true });
+        await bench.ViewModel.RunAuditAsync();
+        Assert.True(await bench.ViewModel.PrepareSimpleRepairAsync(SimpleFamily.Repair));
+
+        bench.ViewModel.CancelSimpleRepairCommand.Execute(null);
+
+        Assert.False(bench.ViewModel.IsSimpleRepairConfirming);
+        Assert.Empty(bench.ViewModel.SimpleRepairChoices);
+        Assert.False(bench.ViewModel.CanConfirmSimpleRepair);
+        Assert.Equal(0, Count(bench, nameof(IMausEngine.ApplyAsync)));
+    });
+}
