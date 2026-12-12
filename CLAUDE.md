@@ -87,7 +87,7 @@ dotnet run --project src/Maus.Cli -- --module M06
 dotnet publish src/Maus.App -c Release -o publish/MAUS
 ```
 
-- Dépôt : https://github.com/TERMINATORmdel101/MAUS. `main` = publication (un envoi qui touche `src/`, `installer/` ou `Directory.Build.props` lance le workflow « Installateur », après tous les tests) ; travail sur une branche à part (`claude/youthful-ride-ivazlw`), fusionnée dans `main` à la publication. Le porteur modifie parfois `main` sur GitHub : `git fetch` d'abord.
+- Dépôt : https://github.com/TERMINATORmdel101/MAUS. `main` = publication (un envoi qui touche `src/`, `installer/` ou `Directory.Build.props` lance le workflow « Installateur », après tous les tests) ; travail sur une branche à part (`suite-0.8.8` pour la 0.8.8), fusionnée dans `main` à la publication. Le porteur modifie parfois `main` sur GitHub : `git fetch` d'abord.
 - Identité Git des commits : `TERMINATORmdel101 <213405999+TERMINATORmdel101@users.noreply.github.com>`. Jamais d'adresse personnelle : GitHub refuse le push.
 - Sur le PC Windows : PowerShell 5.1 (pas de `&&`) ; chemins de plus de 260 caractères = erreurs.
 - **Ne jamais lancer MAUS élevé ni une commande qui modifie le PC du porteur sans son accord explicite** ; ne jamais fermer un MAUS qu'il a ouvert. Corrections, PawnIO, tâche planifiée et actions sur les pilotes se testent d'abord dans **Windows Sandbox**. En lecture seule, sans accord particulier : `dotnet build`, `dotnet test`, `maus` (audit), `maus --plan`, `maus --summary`.
@@ -112,10 +112,11 @@ Seulement avec l'accord du porteur.
 5. winget : copier le dossier de la version précédente dans `installer/winget/manifests/t/TERMINATORmdel101/MAUS/`, changer version, date, adresse et SHA-256, `winget validate --manifest`, puis dans le clone `.worktrees\_winget` : branche partie de `upstream/master`, commit « New version: TERMINATORmdel101.MAUS version X.Y.Z », envoi sur le fork, `gh pr create -R microsoft/winget-pkgs`.
 6. Store : voir `installer/msix/README.md` ; garder `docs/store-security-design.md` exact pour la version soumise, et ne pas le déplacer (le Store le cite à ce chemin).
 
-## État (10/11/2026)
+## État (12/12/2026)
 
-- **0.8.5 publiée** (30/10) et winget ; **acceptée sur le Microsoft Store** (en ligne le 10/11/2026, `allowElevation` accordé).
-- **0.8.6 non publiée** (contenu : `CHANGELOG.md` ; ajouts du 2/11 : BitLocker, mises à jour qui échouent, retenue, « Mon PC a planté », dernier redémarrage, batterie passée) ; 3 466 tests, 0 avertissement. Prête à fusionner dans `main` ; envoi et publication seulement sur son accord. Captures de `docs/captures` (encore 0.7.5) à refaire.
+- **Publiées** : 0.8.5 (30/10 ; Microsoft Store le 10/11/2026, `allowElevation` accordé), 0.8.6 (10/11 ; Store le 11/11), 0.8.7 (24/11, GitHub et Store), 0.8.7.1 (25/11, GitHub seulement), 0.8.7.2 (01/12 : GitHub ; winget et Store soumis ensuite), 0.8.7.3 (03/12, GitHub et winget, pas le Store). Chaque version a son étiquette Git.
+- **0.8.8 en préparation**, en local sur la branche `suite-0.8.8`, rien d'envoyé (contenu : `CHANGELOG.md`) : nouvel accueil simple « Tester mon PC », fiches mémoire et carte graphique, mode technicien, allemand et portugais du Brésil. 340 tests de l'application et 3 667 du cœur, 0 avertissement. Envoi et publication seulement sur l'accord du porteur ; il soumet lui-même au Store. Captures de `docs/captures` (encore 0.7.5) à refaire.
+- **Benchmark 2.0** (prévu pour la 0.9.0, après Noël) : branches locales `bench2/*`, pas prêtes, jamais envoyées.
 - Catalogue `m09-gpu-drivers.json` : **à revérifier chaque mois** (un ticket GitHub le rappelle ; `checkedOn` ; passé 45 jours, MAUS ne dit plus « à jour »).
 
 À valider :
