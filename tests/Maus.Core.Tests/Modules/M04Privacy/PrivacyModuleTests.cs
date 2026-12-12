@@ -41,13 +41,23 @@ public class PrivacyModuleTests
             "M04.diagnostic-data", "M04.diagnostic-logs", "M04.feedback-frequency",
             "M04.tailored-experiences", "M04.advertising-id", "M04.settings-suggestions", "M04.language-list",
             "M04.app-launch-tracking", "M04.implicit-text", "M04.implicit-ink", "M04.tips-silent-apps",
-            "M04.start-recommendations", "M04.lockscreen-tips", "M04.web-search", "M04.search-highlights",
-            "M04.activity-history", "M04.delivery-optimization",
+            "M04.start-recommendations", "M04.lockscreen-tips", "M04.search-highlights",
+            "M04.activity-history",
         })
         {
             var finding = Single(findings, id);
             Assert.Equal(FindingStatus.Improvable, finding.Status);
             Assert.True(finding.Fixable, id);
+            Assert.False(string.IsNullOrWhiteSpace(finding.Advice), id);
+        }
+
+        // Lot K7 : correction proposée sans être pré-cochée (stratégie de repli pour la recherche web, mode 1 laissé au choix) :
+        // une optimisation, mais pas « corrigeable » d'emblée.
+        foreach (var id in new[] { "M04.web-search", "M04.delivery-optimization" })
+        {
+            var finding = Single(findings, id);
+            Assert.Equal(FindingStatus.Improvable, finding.Status);
+            Assert.False(finding.Fixable, id);
             Assert.False(string.IsNullOrWhiteSpace(finding.Advice), id);
         }
 
@@ -142,6 +152,9 @@ public class PrivacyModuleTests
         var finding = PrivacyRegistryChecks.DiagnosticData(registry, new WindowsInfo("Windows 11", edition, "25H2", 26200, 1000));
 
         Assert.Equal(expected, finding.Status);
+
+        // Lot K7 : sur Entreprise et Éducation, le niveau 0 est proposé sans être pré-coché : pas « corrigeable » d'emblée.
+        Assert.Equal(expected == FindingStatus.Improvable && edition is not ("Enterprise" or "Education"), finding.Fixable);
     }
 
     [Fact]
@@ -408,23 +421,38 @@ public class PrivacyModuleTests
     }
 
     [Theory]
-    [InlineData(0, FindingStatus.Ok, null)]
-    [InlineData(99, FindingStatus.Ok, null)]
-    [InlineData(1, FindingStatus.Improvable, null)]
-    [InlineData(2, FindingStatus.Improvable, "ms-settings:delivery-optimization")]
-    [InlineData(3, FindingStatus.Improvable, "ms-settings:delivery-optimization")]
-    [InlineData(100, FindingStatus.Improvable, null)]
-    public void Delivery_optimization_mode_is_read_like_Get_DOConfig(byte mode, FindingStatus expected, string? settingsPage)
+    [InlineData(0, FindingStatus.Ok, null, false)]
+    [InlineData(99, FindingStatus.Ok, null, false)]
+    [InlineData(1, FindingStatus.Improvable, null, false)]
+    [InlineData(2, FindingStatus.Improvable, "ms-settings:delivery-optimization", true)]
+    [InlineData(3, FindingStatus.Improvable, "ms-settings:delivery-optimization", true)]
+    [InlineData(100, FindingStatus.Improvable, null, true)]
+    public void Delivery_optimization_mode_is_read_like_Get_DOConfig(byte mode, FindingStatus expected, string? settingsPage, bool fixable)
     {
         var cim = new FakeCim().Answer(DeliveryOptimizationQuery, DeliveryOptimizationScope,
             Row(("DownloadMode", mode), ("DownloadModeProvider", 8)));
 
-        var finding = PrivacySystemChecks.DeliveryOptimization(cim, new FakeRegistry());
+        var finding = PrivacySystemChecks.DeliveryOptimization(cim, new FakeRegistry(), Pro);
 
         Assert.Equal(expected, finding.Status);
         Assert.Equal(settingsPage, finding.SettingsPage);
         Assert.StartsWith(PrivacySystemChecks.DescribeDownloadMode(mode), finding.Current, StringComparison.Ordinal);
         Assert.EndsWith("(choisi dans Paramètres)", finding.Current, StringComparison.Ordinal);
+
+        // Lot K7 : « corrigeable » seulement quand le Plan pré-coche la correction ; le mode 1 reste au choix.
+        Assert.Equal(fixable, finding.Fixable);
+    }
+
+    [Fact]
+    public void Delivery_optimization_is_not_fixable_on_home_where_the_plan_sets_no_policy()
+    {
+        var cim = new FakeCim().Answer(DeliveryOptimizationQuery, DeliveryOptimizationScope,
+            Row(("DownloadMode", (byte)3), ("DownloadModeProvider", 8)));
+
+        var finding = PrivacySystemChecks.DeliveryOptimization(cim, new FakeRegistry(), Home);
+
+        Assert.Equal(FindingStatus.Improvable, finding.Status);
+        Assert.False(finding.Fixable);
     }
 
     [Fact]
@@ -434,11 +462,11 @@ public class PrivacyModuleTests
         var policy = new FakeRegistry().Set(Hklm, DeliveryOptimizationPolicy, "DODownloadMode", 0);
         var local = new FakeRegistry().Set(Hklm, DeliveryOptimizationConfig, "DODownloadMode", 3);
 
-        var byPolicy = PrivacySystemChecks.DeliveryOptimization(cim, policy);
+        var byPolicy = PrivacySystemChecks.DeliveryOptimization(cim, policy, Pro);
         Assert.Equal(FindingStatus.Ok, byPolicy.Status);
         Assert.Contains("stratégie", byPolicy.Current, StringComparison.Ordinal);
-        Assert.Equal(FindingStatus.Improvable, PrivacySystemChecks.DeliveryOptimization(cim, local).Status);
-        Assert.Equal(FindingStatus.Unknown, PrivacySystemChecks.DeliveryOptimization(new FakeCim(), new FakeRegistry()).Status);
+        Assert.Equal(FindingStatus.Improvable, PrivacySystemChecks.DeliveryOptimization(cim, local, Pro).Status);
+        Assert.Equal(FindingStatus.Unknown, PrivacySystemChecks.DeliveryOptimization(new FakeCim(), new FakeRegistry(), Pro).Status);
     }
 
     [Fact]
@@ -446,7 +474,7 @@ public class PrivacyModuleTests
     {
         var cim = new FakeCim().Throw(DeliveryOptimizationQuery, new MausAccessDeniedException("refusé"), DeliveryOptimizationScope);
 
-        var finding = PrivacySystemChecks.DeliveryOptimization(cim, new FakeRegistry());
+        var finding = PrivacySystemChecks.DeliveryOptimization(cim, new FakeRegistry(), Pro);
 
         Assert.Equal(FindingStatus.Unknown, finding.Status);
         Assert.Contains("administrateur", finding.Explanation, StringComparison.Ordinal);

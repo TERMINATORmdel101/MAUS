@@ -120,6 +120,18 @@ public class FixableMatchesPlanTests
     // B3 : la valeur DisableRealtimeMonitoring existe (mais ne vaut pas 1) : le Plan la supprime, pré-cochée.
     [InlineData("m01-temps-reel-coupe-valeur-0-sans-droits", "M01.defender-realtime", true, "pré-cochée")]
     [InlineData("m01-aucun-antivirus-valeur-0-sans-droits", "M01.defender-realtime", true, "pré-cochée")]
+    // B4 : recherche web (stratégie de repli), niveau 0 sur Entreprise, mode 1 ou édition Famille pour l'optimisation de la distribution.
+    [InlineData("m04-pro-neuf-mode1-sans-droits", "M04.web-search", false, "proposée")]
+    [InlineData("m04-pro-neuf-mode1-sans-droits", "M04.delivery-optimization", false, "proposée")]
+    [InlineData("m04-pro-neuf-mode1-sans-droits", "M04.diagnostic-data", true, "pré-cochée")]
+    [InlineData("m04-pro-mode3-sans-droits", "M04.delivery-optimization", true, "pré-cochée")]
+    [InlineData("m04-pro-mode100-sans-droits", "M04.delivery-optimization", true, "pré-cochée")]
+    [InlineData("m04-famille-mode3-sans-droits", "M04.delivery-optimization", false, "aucune")]
+    [InlineData("m04-famille-mode1-sans-droits", "M04.delivery-optimization", false, "aucune")]
+    [InlineData("m04-famille-mode3-sans-droits", "M04.web-search", false, "proposée")]
+    [InlineData("m04-entreprise-mode3-sans-droits", "M04.diagnostic-data", false, "proposée")]
+    [InlineData("m04-entreprise-mode3-sans-droits", "M04.web-search", false, "proposée")]
+    [InlineData("m04-entreprise-mode3-sans-droits", "M04.delivery-optimization", true, "pré-cochée")]
     public async Task Fixable_without_admin_rights_says_whether_the_plan_preselects_a_fix(string scenario, string findingId, bool fixable, string plan)
     {
         var (module, context) = FixableScenarios.All[scenario]();
