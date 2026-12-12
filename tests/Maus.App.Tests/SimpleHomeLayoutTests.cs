@@ -1,5 +1,8 @@
 using System.IO;
+using System.Windows;
+using System.Windows.Controls;
 using Maus.App.Appearance;
+using Maus.App.Controls;
 using Maus.App.ViewModels;
 
 namespace Maus.App.Tests;
@@ -108,6 +111,67 @@ public sealed class SimpleHomeLayoutTests
         // Une seule porte vers chaque réglage : les boutons du bas ne sont pas recopiés en haut, ils se déplacent.
         Assert.Single(System.Text.RegularExpressions.Regex.Matches(xaml, "Command=\"\\{Binding OpenSettingsCommand\\}\""));
     }
+
+    [Theory]
+    [InlineData(1184, 560)]
+    [InlineData(968, 420)]
+    [InlineData(520, 240)]
+    [InlineData(2400, 1500)]
+    public void The_lights_behind_the_cards_never_reach_the_edge(double width, double height)
+    {
+        // La page coupe ce qui dépasse : une lumière qui sortirait du fond laisserait voir un bord net.
+        var size = new Size(width, height);
+        for (var light = 0; light < Aura.Count; light++)
+        {
+            for (var step = 0; step < 100; step++)
+            {
+                var (center, radiusX, radiusY) = Aura.Place(light, size, step / 100.0);
+                Assert.True(center.X - radiusX >= -0.001 && center.X + radiusX <= width + 0.001, $"Lumière {light} hors du fond en largeur (étape {step}).");
+                Assert.True(center.Y - radiusY >= -0.001 && center.Y + radiusY <= height + 0.001, $"Lumière {light} hors du fond en hauteur (étape {step}).");
+            }
+        }
+
+        // Une dérive lente : le fond ne doit jamais attirer l'œil.
+        Assert.True(Aura.Loop >= TimeSpan.FromSeconds(30));
+    }
+
+    [Fact]
+    public void The_shadow_of_a_card_fades_to_nothing()
+    {
+        // Pleine contre la carte, nulle au bout de son étendue : aucun bord d'ombre ne se voit.
+        Assert.True(SoftShadow.Falloff(-SoftShadow.Spread / 2) > 0.99);
+        Assert.True(SoftShadow.Falloff(0) > SoftShadow.Falloff(SoftShadow.Spread / 4));
+        Assert.Equal(0, SoftShadow.Falloff(SoftShadow.Spread / 2));
+    }
+
+    [Fact]
+    public void Breathing_stops_with_its_value_and_with_the_animations() => UiThread.Run(() =>
+    {
+        var enabled = Motion.IsEnabled;
+        try
+        {
+            Motion.IsEnabled = true;
+            var glow = new Border { Opacity = 0.8 };
+            Motion.SetBreathe(glow, true);
+            Assert.True(glow.HasAnimatedProperties);
+
+            // La valeur retombe : la transparence d'origine revient.
+            Motion.SetBreathe(glow, false);
+            Assert.False(glow.HasAnimatedProperties);
+            Assert.Equal(0.8, glow.Opacity);
+
+            // Animations coupées (Paramètres de MAUS ou de Windows) : rien ne respire.
+            Motion.IsEnabled = false;
+            Motion.SetBreathe(glow, true);
+            Assert.False(glow.HasAnimatedProperties);
+        }
+        finally
+        {
+            Motion.IsEnabled = enabled;
+        }
+
+        return Task.CompletedTask;
+    });
 
     private static string MainWindowXaml()
     {

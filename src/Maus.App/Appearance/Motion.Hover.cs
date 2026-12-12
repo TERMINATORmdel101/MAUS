@@ -129,6 +129,25 @@ public static partial class Motion
         element.SetValue(SpinProperty, value);
     }
 
+    /// <summary>
+    /// Respire tant que la valeur est vraie : la transparence va et vient lentement (la lueur du gros bouton qui attend, l'étape
+    /// en cours). Seulement quand l'élément se voit, que MAUS est au premier plan et que les animations sont permises.
+    /// </summary>
+    public static readonly DependencyProperty BreatheProperty = DependencyProperty.RegisterAttached(
+        "Breathe", typeof(bool), typeof(Motion), new PropertyMetadata(false, OnBreatheChanged));
+
+    public static bool GetBreathe(DependencyObject element)
+    {
+        ArgumentNullException.ThrowIfNull(element);
+        return (bool)element.GetValue(BreatheProperty);
+    }
+
+    public static void SetBreathe(DependencyObject element, bool value)
+    {
+        ArgumentNullException.ThrowIfNull(element);
+        element.SetValue(BreatheProperty, value);
+    }
+
     /// <summary>Fond qui change très lentement de teinte, seulement quand il se voit et que la fenêtre est active.</summary>
     public static readonly DependencyProperty AmbientProperty = DependencyProperty.RegisterAttached(
         "Ambient", typeof(bool), typeof(Motion), new PropertyMetadata(false, OnAmbientChanged));
@@ -651,6 +670,105 @@ public static partial class Motion
         var loop = new DoubleAnimation(0, 360, new Duration(TimeSpan.FromSeconds(1.6))) { RepeatBehavior = RepeatBehavior.Forever };
         Timeline.SetDesiredFrameRate(loop, 30);
         turn.BeginAnimation(RotateTransform.AngleProperty, loop);
+    }
+
+    /// <summary>Horloge de la respiration d'un élément, pour la suspendre et la reprendre.</summary>
+    private static readonly DependencyProperty BreathClockProperty = DependencyProperty.RegisterAttached(
+        "BreathClock", typeof(AnimationClock), typeof(Motion));
+
+    /// <summary>Éléments qui respirent, sans les retenir : une étape de test disparaît avec sa liste.</summary>
+    private static readonly List<WeakReference<FrameworkElement>> s_breathing = [];
+
+    private static readonly IEasingFunction Breath = Frozen(new SineEase { EasingMode = EasingMode.EaseInOut });
+
+    private static bool s_breathWatched;
+
+    /// <summary>Part de sa transparence qu'un élément garde au creux de sa respiration.</summary>
+    internal const double BreathLow = 0.45;
+
+    private static void OnBreatheChanged(DependencyObject element, DependencyPropertyChangedEventArgs e)
+    {
+        if (element is not FrameworkElement target)
+        {
+            return;
+        }
+
+        StopBreathing(target);
+        if (!(bool)e.NewValue || !IsEnabled)
+        {
+            return;
+        }
+
+        // De sa transparence actuelle à un peu moins de la moitié, aller et retour, sans à-coup.
+        var breath = new DoubleAnimation(target.Opacity, target.Opacity * BreathLow, new Duration(TimeSpan.FromSeconds(1.4)))
+        {
+            AutoReverse = true,
+            RepeatBehavior = RepeatBehavior.Forever,
+            EasingFunction = Breath,
+        };
+        Timeline.SetDesiredFrameRate(breath, 30);
+        var clock = breath.CreateClock();
+        target.SetValue(BreathClockProperty, clock);
+        target.ApplyAnimationClock(UIElement.OpacityProperty, clock);
+        target.IsVisibleChanged += OnBreathVisible;
+        s_breathing.Add(new WeakReference<FrameworkElement>(target));
+
+        if (!s_breathWatched && Application.Current is { } application)
+        {
+            // MAUS passe à l'arrière-plan ou revient, ou les animations changent : toutes les respirations suivent.
+            s_breathWatched = true;
+            application.Activated += (_, _) => UpdateBreaths();
+            application.Deactivated += (_, _) => UpdateBreaths();
+            AppearanceManager.Changed += (_, _) => UpdateBreaths();
+        }
+
+        UpdateBreath(target);
+    }
+
+    private static void StopBreathing(FrameworkElement target)
+    {
+        target.IsVisibleChanged -= OnBreathVisible;
+        if (target.GetValue(BreathClockProperty) is not null)
+        {
+            target.ApplyAnimationClock(UIElement.OpacityProperty, null);
+            target.ClearValue(BreathClockProperty);
+        }
+    }
+
+    private static void OnBreathVisible(object sender, DependencyPropertyChangedEventArgs e) => UpdateBreath((FrameworkElement)sender);
+
+    private static void UpdateBreaths()
+    {
+        s_breathing.RemoveAll(entry => !entry.TryGetTarget(out var target) || target.GetValue(BreathClockProperty) is null);
+        foreach (var entry in s_breathing.ToArray())
+        {
+            if (entry.TryGetTarget(out var target))
+            {
+                UpdateBreath(target);
+            }
+        }
+    }
+
+    private static void UpdateBreath(FrameworkElement target)
+    {
+        if (target.GetValue(BreathClockProperty) is not AnimationClock clock)
+        {
+            return;
+        }
+
+        if (!IsEnabled)
+        {
+            // Animations coupées en cours de route : l'élément retrouve sa transparence d'origine.
+            StopBreathing(target);
+        }
+        else if (target.IsVisible && Window.GetWindow(target) is { IsActive: true })
+        {
+            clock.Controller?.Resume();
+        }
+        else
+        {
+            clock.Controller?.Pause();
+        }
     }
 
     private static void OnAmbientChanged(DependencyObject element, DependencyPropertyChangedEventArgs e)

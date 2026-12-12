@@ -352,6 +352,7 @@ public sealed class SimpleHomeTests
         Assert.Contains("C'est fait", texts);
         Assert.Contains("2 réparations faites.", texts);
         Assert.True(model.IsDoneGood);
+        Assert.True(model.ShowConfetti);
         Assert.Same(model.RetestCommand, buttons.Single(b => Equals(b.Content, "Refaire le test")).Command);
         Assert.Same(model.UndoCommand, buttons.Single(b => Equals(b.Content, "Annuler ces réparations")).Command);
 
@@ -361,8 +362,9 @@ public sealed class SimpleHomeTests
         Assert.Contains("C'est terminé", texts);
         Assert.DoesNotContain("C'est fait", texts);
 
-        // Jamais de coche verte sur un échec : le dessin de fin passe au point d'exclamation.
+        // Jamais de coche verte ni de confettis sur un échec : le dessin de fin passe au point d'exclamation.
         Assert.False(model.IsDoneGood);
+        Assert.False(model.ShowConfetti);
         Assert.Contains("1 optimisation faite.", texts);
         Assert.Contains("1 optimisation n'a pas pu être faite.", texts);
         Assert.Contains(buttons, b => Equals(b.Content, "Annuler ces optimisations"));

@@ -241,7 +241,7 @@ public sealed class SimpleHomeViewModel : ObservableObject
         {
             if (SetProperty(ref _step, value))
             {
-                Refresh(nameof(IsReady), nameof(IsTesting), nameof(IsResults), nameof(IsConfirm), nameof(IsWorking), nameof(IsDone), nameof(IsDoItYourself), nameof(ShowStop));
+                Refresh(nameof(IsReady), nameof(IsTesting), nameof(IsResults), nameof(IsConfirm), nameof(IsWorking), nameof(IsDone), nameof(IsDoItYourself), nameof(ShowStop), nameof(ShowConfetti));
             }
         }
     }
@@ -455,6 +455,9 @@ public sealed class SimpleHomeViewModel : ObservableObject
     /// <summary>Tout a réussi : la coche verte ; sinon le point d'exclamation (jamais une coche sur un échec).</summary>
     public bool IsDoneGood => _failedCount == 0 && _doneCount > 0;
 
+    /// <summary>Des confettis à l'arrivée sur la fin, seulement si tout a réussi ; la valeur retombe en quittant la fin.</summary>
+    public bool ShowConfetti => IsDone && IsDoneGood;
+
     public string UndoText => _doneFamily == SimpleFamily.Repair ? T("Annuler ces réparations") : T("Annuler ces optimisations");
 
     public bool CanUndo => _canUndo;
@@ -530,7 +533,7 @@ public sealed class SimpleHomeViewModel : ObservableObject
         _doneCount = Math.Max(0, done);
         _failedCount = Math.Max(0, failed);
         _canUndo = canUndo && done > 0;
-        Refresh(nameof(DoneCount), nameof(FailedCount), nameof(DoneTitle), nameof(DoneText), nameof(FailedText), nameof(HasFailed), nameof(IsDoneGood), nameof(UndoText), nameof(CanUndo));
+        Refresh(nameof(DoneCount), nameof(FailedCount), nameof(DoneTitle), nameof(DoneText), nameof(FailedText), nameof(HasFailed), nameof(IsDoneGood), nameof(ShowConfetti), nameof(UndoText), nameof(CanUndo));
         Step = SimpleStep.Done;
     }
 
