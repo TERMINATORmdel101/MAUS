@@ -351,6 +351,7 @@ public sealed class SimpleHomeTests
         var (texts, buttons) = Render(model);
         Assert.Contains("C'est fait", texts);
         Assert.Contains("2 réparations faites.", texts);
+        Assert.True(model.IsDoneGood);
         Assert.Same(model.RetestCommand, buttons.Single(b => Equals(b.Content, "Refaire le test")).Command);
         Assert.Same(model.UndoCommand, buttons.Single(b => Equals(b.Content, "Annuler ces réparations")).Command);
 
@@ -359,6 +360,9 @@ public sealed class SimpleHomeTests
         (texts, buttons) = Render(model);
         Assert.Contains("C'est terminé", texts);
         Assert.DoesNotContain("C'est fait", texts);
+
+        // Jamais de coche verte sur un échec : le dessin de fin passe au point d'exclamation.
+        Assert.False(model.IsDoneGood);
         Assert.Contains("1 optimisation faite.", texts);
         Assert.Contains("1 optimisation n'a pas pu être faite.", texts);
         Assert.Contains(buttons, b => Equals(b.Content, "Annuler ces optimisations"));
@@ -368,6 +372,7 @@ public sealed class SimpleHomeTests
         (texts, buttons) = Render(model);
         Assert.Contains("C'est terminé", texts);
         Assert.Contains("2 réparations n'ont pas pu être faites.", texts);
+        Assert.False(model.IsDoneGood);
         Assert.DoesNotContain(buttons, b => Equals(b.Content, "Annuler ces réparations"));
         return Task.CompletedTask;
     });
@@ -468,9 +473,10 @@ public sealed class SimpleHomeTests
             .Replace("x:Class=\"Maus.App.Views.SimpleHome\"", string.Empty, StringComparison.Ordinal);
         return (FrameworkElement)XamlReader.Parse(
             """
-            <ContentControl xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:sys="clr-namespace:System;assembly=System.Runtime">
+            <ContentControl xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:sys="clr-namespace:System;assembly=System.Runtime" xmlns:views="clr-namespace:Maus.App.Views;assembly=MAUS">
                 <ContentControl.Resources>
                     <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
+                    <views:ScoreToBrushConverter x:Key="ScoreToBrush" />
                     <sys:Double x:Key="FontSizeSmall">12</sys:Double>
                     <sys:Double x:Key="FontSizeSectionTitle">20</sys:Double>
                     <sys:Double x:Key="FontSizeLead">15</sys:Double>

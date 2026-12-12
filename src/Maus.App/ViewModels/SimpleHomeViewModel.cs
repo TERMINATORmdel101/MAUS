@@ -373,6 +373,9 @@ public sealed class SimpleHomeViewModel : ObservableObject
     /// <summary>Le score en nombre, pour le petit anneau (sur 100) ; absent sans score.</summary>
     public double ScoreValue => _scoreValue ?? 0;
 
+    /// <summary>Le score en entier, pour la couleur de l'anneau (vert, or, rouge) ; -1 sans score.</summary>
+    public int ScoreForColor => _scoreValue ?? -1;
+
     public string ScoreNumber => _scoreValue is { } score ? score.ToString(Culture) : string.Empty;
 
     public bool HasScoreRing => _scoreValue is not null;
@@ -449,6 +452,9 @@ public sealed class SimpleHomeViewModel : ObservableObject
 
     public bool HasFailed => FailedCount > 0;
 
+    /// <summary>Tout a réussi : la coche verte ; sinon le point d'exclamation (jamais une coche sur un échec).</summary>
+    public bool IsDoneGood => _failedCount == 0 && _doneCount > 0;
+
     public string UndoText => _doneFamily == SimpleFamily.Repair ? T("Annuler ces réparations") : T("Annuler ces optimisations");
 
     public bool CanUndo => _canUndo;
@@ -500,7 +506,7 @@ public sealed class SimpleHomeViewModel : ObservableObject
             nameof(RepairMoreText), nameof(OptimizeMoreText), nameof(RepairButtonText), nameof(OptimizeButtonText), nameof(HasDoItYourself),
             nameof(DoItYourselfText), nameof(FineText), nameof(HasFineText), nameof(NotCheckedText), nameof(HasNotCheckedText), nameof(ScoreText),
             nameof(HasScore), nameof(Verdict), nameof(VerdictIcon), nameof(ShowFixActions), nameof(IsEstimate), nameof(ShowEstimateNote),
-            nameof(ScoreValue), nameof(ScoreNumber), nameof(HasScoreRing), nameof(IsVerdictWrong));
+            nameof(ScoreValue), nameof(ScoreForColor), nameof(ScoreNumber), nameof(HasScoreRing), nameof(IsVerdictWrong));
         Step = SimpleStep.Results;
     }
 
@@ -524,7 +530,7 @@ public sealed class SimpleHomeViewModel : ObservableObject
         _doneCount = Math.Max(0, done);
         _failedCount = Math.Max(0, failed);
         _canUndo = canUndo && done > 0;
-        Refresh(nameof(DoneCount), nameof(FailedCount), nameof(DoneTitle), nameof(DoneText), nameof(FailedText), nameof(HasFailed), nameof(UndoText), nameof(CanUndo));
+        Refresh(nameof(DoneCount), nameof(FailedCount), nameof(DoneTitle), nameof(DoneText), nameof(FailedText), nameof(HasFailed), nameof(IsDoneGood), nameof(UndoText), nameof(CanUndo));
         Step = SimpleStep.Done;
     }
 
