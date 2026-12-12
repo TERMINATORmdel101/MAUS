@@ -150,6 +150,11 @@ public class FixableMatchesPlanTests
     [InlineData("m05-portable-economie-strategie", "M05.power-plan", false, "aucune")]
     [InlineData("m05-x3d-haute", "M05.power-plan", true, "pré-cochée")]
     [InlineData("m05-hybride-economie", "M05.power-plan", true, "pré-cochée")]
+    // B7 : entrée de démarrage au nom dangereux (caractère de contrôle, plus de 255 caractères) : le Plan l'écarte.
+    [InlineData("m12-demarrage-sans-droits", "M12.hkcu-run-steam", true, "pré-cochée")]
+    [InlineData("m12-demarrage-sans-droits", "M12.hkcu-run-oldtool", true, "pré-cochée")]
+    [InlineData("m12-demarrage-sans-droits", "M12.hkcu-run-steam-2", false, "aucune")]
+    [InlineData("m12-demarrage-sans-droits", "M12.hkcu-run-ssssssssssssssssssssssssssssssssssssssssssssssss", false, "aucune")]
     public async Task Fixable_without_admin_rights_says_whether_the_plan_preselects_a_fix(string scenario, string findingId, bool fixable, string plan)
     {
         var (module, context) = FixableScenarios.All[scenario]();
@@ -158,6 +163,27 @@ public class FixableMatchesPlanTests
 
         Assert.Equal(fixable, findings.Single(f => f.Id == findingId).Fixable);
         Assert.Equal(plan, changes.Count == 0 ? "aucune" : changes.Any(c => c.Recommended && !c.Advanced) ? "pré-cochée" : "proposée");
+    }
+
+    /// <summary>
+    /// But du lot K7, sur chaque scénario : un écart (à améliorer, avertissement, problème) est « corrigeable » si et seulement si
+    /// le Plan pré-coche une correction pour lui, comme l'accueil simple le lit une fois les droits obtenus.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(Scenarios))]
+    public async Task Fixable_matches_a_preselected_fix_for_every_deviation(string scenario)
+    {
+        var (module, context) = FixableScenarios.All[scenario]();
+        var findings = await module.DetectAsync(context, CancellationToken.None);
+        var plan = module.Plan(context, findings);
+
+        var mismatches = findings
+            .Where(f => f.Status is FindingStatus.Improvable or FindingStatus.Warning or FindingStatus.Problem)
+            .Where(f => f.Fixable != plan.Any(c => (c.FindingId ?? c.Id) == f.Id && c.Recommended && !c.Advanced))
+            .Select(f => $"{f.Id} (Fixable={f.Fixable})")
+            .ToList();
+
+        Assert.True(mismatches.Count == 0, $"Scénario {scenario} : « corrigeable » ne dit pas ce que le Plan pré-coche pour {string.Join(", ", mismatches)}");
     }
 
     private static string Hash(string dump) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(dump)));
