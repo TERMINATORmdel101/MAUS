@@ -132,6 +132,24 @@ public class FixableMatchesPlanTests
     [InlineData("m04-entreprise-mode3-sans-droits", "M04.diagnostic-data", false, "proposée")]
     [InlineData("m04-entreprise-mode3-sans-droits", "M04.web-search", false, "proposée")]
     [InlineData("m04-entreprise-mode3-sans-droits", "M04.delivery-optimization", true, "pré-cochée")]
+    // B5 : seul le passage à « Utilisation normale », depuis un mode non personnalisé, est pré-coché ; une stratégie bloque tout.
+    [InlineData("m05-fixe-normal-sans-haute", "M05.power-plan", false, "aucune")]
+    [InlineData("m05-fixe-normal-avec-haute", "M05.power-plan", false, "proposée")]
+    [InlineData("m05-fixe-economie-sans-haute", "M05.power-plan", true, "pré-cochée")]
+    [InlineData("m05-fixe-economie-avec-haute", "M05.power-plan", false, "proposée")]
+    [InlineData("m05-fixe-perso-avec-haute", "M05.power-plan", false, "proposée")]
+    [InlineData("m05-fixe-perso-sans-haute", "M05.power-plan", false, "proposée")]
+    [InlineData("m05-fixe-economie-strategie", "M05.power-plan", false, "aucune")]
+    [InlineData("m05-fixe-normal-avec-haute-strategie", "M05.power-plan", false, "aucune")]
+    [InlineData("m05-fixe-liste-avec-haute", "M05.power-plan", false, "proposée")]
+    [InlineData("m05-fixe-liste-sans-haute-economie", "M05.power-plan", true, "pré-cochée")]
+    [InlineData("m05-fixe-veille-moderne-economie", "M05.power-plan", true, "pré-cochée")]
+    [InlineData("m05-fixe-api-en-panne", "M05.power-plan", true, "pré-cochée")]
+    [InlineData("m05-portable-haute", "M05.power-plan", true, "pré-cochée")]
+    [InlineData("m05-portable-perso", "M05.power-plan", false, "proposée")]
+    [InlineData("m05-portable-economie-strategie", "M05.power-plan", false, "aucune")]
+    [InlineData("m05-x3d-haute", "M05.power-plan", true, "pré-cochée")]
+    [InlineData("m05-hybride-economie", "M05.power-plan", true, "pré-cochée")]
     public async Task Fixable_without_admin_rights_says_whether_the_plan_preselects_a_fix(string scenario, string findingId, bool fixable, string plan)
     {
         var (module, context) = FixableScenarios.All[scenario]();

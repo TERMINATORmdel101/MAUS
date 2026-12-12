@@ -80,6 +80,13 @@ public sealed class PowerModule : Fixes.IFixableModule
         var effectiveMode = await ReadEffectiveModeAsync(cancellationToken).ConfigureAwait(false);
 
         var planFinding = EvaluatePlan(plan, profile, overlays, HasPlanPolicy(registry), !string.IsNullOrWhiteSpace(context.Hardware.Cpu.Name));
+        if (planFinding.Fixable)
+        {
+            // Lot K7 : sans droits, l'accueil simple range le constat d'après Fixable ; il ne dit « corrigeable » que si le Plan
+            // pré-coche sa correction.
+            planFinding = planFinding with { Fixable = PlanPreselectsFix(context.Hardware, isIntelHybrid, capabilities, listed, registry) };
+        }
+
         var findings = new List<Finding>
         {
             // Mesure interne pour l'étape Plan : ce que powercfg a listé, absente si powercfg n'a pas répondu.
@@ -132,7 +139,9 @@ public sealed class PowerModule : Fixes.IFixableModule
         var byId = findings.ToDictionary(f => f.Id, StringComparer.Ordinal);
         var changes = new List<Fixes.PlannedChange>();
 
-        if (byId.TryGetValue("M05.power-plan", out var plan) && plan.Fixable && plan.Status == FindingStatus.Improvable)
+        // Lot K7 : ce verrou lisait plan.Fixable, qui valait exactement « à améliorer et pas de stratégie » pour ce constat. Fixable
+        // ne dit plus que « correction pré-cochée » : la stratégie est relue ici, par la même fonction que l'audit.
+        if (byId.TryGetValue("M05.power-plan", out var plan) && plan.Status == FindingStatus.Improvable && !HasPlanPolicy(context.Registry))
         {
             var capabilities = CallPlatform(_platform.GetCapabilities);
             var hybrid = context.Hardware.Cpu.Vendor == HardwareVendor.Intel && CallPlatform(() => _platform.GetEfficiencyClassCount()) > 1;
@@ -273,6 +282,28 @@ public sealed class PowerModule : Fixes.IFixableModule
 
     private static bool HasPlanPolicy(IRegistryReader registry) =>
         TryRegistry(() => registry.GetString(RegistryHive.LocalMachine, PowerPolicyKey, "ActivePowerScheme")) is { Length: > 0 };
+
+    /// <summary>
+    /// L'étape Plan pré-coche-t-elle sa correction du mode de gestion ? Même calcul que <see cref="Plan"/>, sans rien changer à celle-ci :
+    /// même profil (sans la liste de powercfg), même cible, puis correction pré-cochée seulement si la cible est « Utilisation normale »
+    /// (« Haute performance » est proposé sans être coché), si elle n'est pas déjà active et si le mode actif n'est pas personnalisé.
+    /// </summary>
+    private bool PlanPreselectsFix(HardwareProfile hardware, bool isIntelHybrid, PowerCapabilities? capabilities, IReadOnlyList<ListedScheme>? listed, IRegistryReader registry)
+    {
+        var profile = DetermineProfile(hardware, isIntelHybrid, capabilities, listed: null);
+
+        // Le Plan relit la mesure HighPerformanceListedMeasure, présente seulement quand powercfg a listé les modes.
+        var highPerformanceAvailable = listed is not null
+            ? listed.Any(s => s.Guid == PowerSchemes.HighPerformance)
+            : TryRegistry(() => registry.KeyExists(RegistryHive.LocalMachine, $@"{SchemesKey}\{PowerSchemes.HighPerformance:D}") ? "1" : null) is not null;
+        var target = profile == PowerProfile.Desktop && highPerformanceAvailable
+            ? PowerSchemes.HighPerformance
+            : PowerSchemes.Balanced;
+
+        return target != PowerSchemes.HighPerformance
+            && CallPlatform(_platform.GetActiveScheme) != target
+            && ReadActivePlan(registry, listed: null)?.Kind != SchemeKind.Other;
+    }
 
     private static Finding EvaluatePlan(ActivePlan? plan, PowerProfile profile, OverlayState? overlays, bool imposedByPolicy, bool cpuKnown)
     {
