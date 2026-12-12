@@ -410,7 +410,9 @@ public sealed class StartupAppsModule : Fixes.IFixableModule
             ExplanationHasPcData = true,
             Advice = advice,
             SettingsPage = settingsPage,
-            Fixable = fixable,
+
+            // Lot K7 : le Plan écarte un nom de valeur trop long ou à caractère de contrôle ; MAUS ne le désactive donc pas seul.
+            Fixable = fixable && IsSafeValueName(entry.Name),
             Enabled = enabled,
         };
     }

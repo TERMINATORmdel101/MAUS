@@ -75,9 +75,10 @@ internal static class PrivacySystemChecks
 
     /// <summary>
     /// Mode de l'optimisation de la distribution, lu comme <c>Get-DOConfig</c> (classe WMI <c>MSFT_DeliveryOptimizationConfig</c>),
-    /// avec repli sur la stratégie puis sur la configuration locale.
+    /// avec repli sur la stratégie puis sur la configuration locale. « Corrigeable » comme le Plan : la stratégie n'est posée que sur
+    /// Pro et plus, et le mode 1 (PC du réseau local, un choix valable) n'est pas pré-coché.
     /// </summary>
-    public static Finding DeliveryOptimization(ICimReader cim, IRegistryReader registry)
+    public static Finding DeliveryOptimization(ICimReader cim, IRegistryReader registry, WindowsInfo windows)
     {
         const string id = "M04.delivery-optimization";
         var title = T("Téléchargements des mises à jour sans pair-à-pair");
@@ -106,7 +107,11 @@ internal static class PrivacySystemChecks
                 mode is 1 or 100 ? null : DeliveryOptimizationPage);
 
             // Mesure interne : le plan relit le mode ici, jamais dans le texte affiché.
-            return finding with { Measures = new Dictionary<string, double> { [DownloadModeMeasure] = mode.Value } };
+            return finding with
+            {
+                Measures = new Dictionary<string, double> { [DownloadModeMeasure] = mode.Value },
+                Fixable = finding.Fixable && mode != 1 && !windows.IsHomeEdition,
+            };
         });
     }
 

@@ -70,8 +70,10 @@ internal static class PrivacyRegistryChecks
 
             if (windows.IsEnterpriseOrEducation)
             {
+                // Le niveau 0 coupe aussi les informations d'échec des mises à jour : le Plan le propose sans le pré-cocher, le
+                // constat n'est donc pas « corrigeable » d'emblée (lot K7).
                 return Choice(id, title, Diagnostic, level <= 0, current, T("0 (diagnostic désactivé), possible sur Entreprise et Éducation"), explanation,
-                    T("Sur Entreprise et Éducation, le niveau 0 est honoré : il se règle par la stratégie AllowTelemetry = 0."));
+                    T("Sur Entreprise et Éducation, le niveau 0 est honoré : il se règle par la stratégie AllowTelemetry = 0.")) with { Fixable = false };
             }
 
             if (level <= 0)
@@ -306,7 +308,9 @@ internal static class PrivacyRegistryChecks
                     T("Vérifier l'interrupteur « Recherches sur le web » dans Paramètres > Confidentialité et sécurité > Rechercher."));
             }
 
-            return Choice(id, title, Search, false, T("activés"), T("désactivés"), explanation, advice);
+            // La stratégie DisableSearchBoxSuggestions n'est qu'un repli : le Plan la propose sans la pré-cocher, le constat n'est donc
+            // pas « corrigeable » d'emblée (lot K7). L'interrupteur de Paramètres reste la méthode conseillée.
+            return Choice(id, title, Search, false, T("activés"), T("désactivés"), explanation, advice) with { Fixable = false };
         });
     }
 

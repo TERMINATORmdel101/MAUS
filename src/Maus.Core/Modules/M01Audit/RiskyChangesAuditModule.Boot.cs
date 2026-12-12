@@ -10,11 +10,11 @@ public sealed partial class RiskyChangesAuditModule
     private const string ControlKey = @"SYSTEM\CurrentControlSet\Control";
     private const string SecureBootStateKey = @"SYSTEM\CurrentControlSet\Control\SecureBoot\State";
 
-    private static Check DepCheck => new("M01.dep", T("Prévention de l'exécution des données (DEP)"), BootCategory, Severity.Critical, Fixable: true);
+    private static Check DepCheck => new("M01.dep", T("Prévention de l'exécution des données (DEP)"), BootCategory, Severity.Critical);
 
-    private static Check DriverSigningCheck => new("M01.driver-signing", T("Vérification de la signature des pilotes"), BootCategory, Severity.Critical, Fixable: true);
+    private static Check DriverSigningCheck => new("M01.driver-signing", T("Vérification de la signature des pilotes"), BootCategory, Severity.Critical);
 
-    private static Check TimerCheck => new("M01.boot-timer", T("Réglages d'horloge forcés au démarrage"), BootCategory, Severity.Medium, Fixable: true);
+    private static Check TimerCheck => new("M01.boot-timer", T("Réglages d'horloge forcés au démarrage"), BootCategory, Severity.Medium);
 
     private static Check SecureBootCheck => new("M01.secure-boot", T("Démarrage sécurisé (Secure Boot)"), BootCategory, Severity.Medium);
 

@@ -59,7 +59,7 @@ public sealed class PrivacyModule : IFixableModule
         findings.Add(PrivacySystemChecks.Recall(context.Cim, registry, windows));
 
         cancellationToken.ThrowIfCancellationRequested();
-        findings.Add(PrivacySystemChecks.DeliveryOptimization(context.Cim, registry));
+        findings.Add(PrivacySystemChecks.DeliveryOptimization(context.Cim, registry, windows));
         findings.Add(PrivacyRegistryChecks.ErrorReporting(registry));
 
         return Task.FromResult<IReadOnlyList<Finding>>(findings);

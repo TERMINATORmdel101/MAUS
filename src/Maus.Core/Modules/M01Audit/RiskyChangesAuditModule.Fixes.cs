@@ -253,9 +253,13 @@ public sealed partial class RiskyChangesAuditModule : IFixableModule
 
         public Finding Finding(string id) => _byId[id];
 
-        /// <summary>Le constat existe, s'écarte de la valeur attendue et peut être corrigé.</summary>
+        /// <summary>
+        /// Le constat existe et s'écarte de la valeur attendue. <see cref="Finding.Fixable"/> n'est plus lu (lot K7) : il dit seulement
+        /// si la correction est pré-cochée. Ce verrou n'écartait rien : chaque contrôle appelé ici est déclaré corrigeable, et tous ses
+        /// écarts l'étaient ; une simple information (PC géré, marque « voulu ») ou un constat indéterminé n'est pas un écart.
+        /// </summary>
         public bool Deviates(string id, out Finding finding) =>
-            _byId.TryGetValue(id, out finding!) && finding.Fixable && finding.Status is FindingStatus.Improvable or FindingStatus.Warning or FindingStatus.Problem;
+            _byId.TryGetValue(id, out finding!) && finding.Status is FindingStatus.Improvable or FindingStatus.Warning or FindingStatus.Problem;
 
         public void Add(Finding finding, string title, string description, IEnumerable<SettingWrite> writes, string? id = null, ChangeEffect effect = ChangeEffect.Immediate, string? risk = null, string? warning = null)
         {

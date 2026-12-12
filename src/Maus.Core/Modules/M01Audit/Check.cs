@@ -10,6 +10,8 @@ namespace Maus.Core.Modules.M01Audit;
 /// Description d'un contrôle du catalogue et fabrique de ses constats, pour éviter de répéter identifiant, titre et catégorie.
 /// <c>SettingsPage</c> : page des Paramètres de Windows (« ms-settings: ») où l'utilisateur corrige lui-même un écart,
 /// jointe à chaque écart, et à une simple information seulement si l'appel la demande.
+/// <c>Fixable</c> : le contrôle a une étape Plan (<see cref="RiskyChangesAuditModule.Plan"/>). Le constat n'est alors « corrigeable »
+/// que s'il est Critique, seul cas où la correction est pré-cochée : l'accueil simple, sans droits, le range ainsi comme le Plan.
 /// </summary>
 internal sealed record Check(string Id, string Title, string Category, Severity Severity, bool Fixable = false, string? SettingsPage = null)
 {
@@ -41,7 +43,9 @@ internal sealed record Check(string Id, string Title, string Category, Severity 
             Explanation = explanation,
             Advice = advice,
             SettingsPage = SettingsPage,
-            Fixable = Fixable,
+
+            // L'étape Plan ne pré-coche que les constats Critiques : un écart atténué garde sa correction, non cochée.
+            Fixable = Fixable && effective == Severity.Critical,
         };
     }
 

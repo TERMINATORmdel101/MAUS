@@ -23,7 +23,7 @@ public sealed partial class RiskyChangesAuditModule
 
     private static Check TamperCheck => new("M01.defender-tamper", T("Protection contre les falsifications"), DefenderCategory, Severity.High, SettingsPage: WindowsSecurityPage);
 
-    private static Check ExclusionsCheck => new("M01.defender-exclusions", T("Exclusions de l'antivirus"), DefenderCategory, Severity.Critical, Fixable: true, SettingsPage: WindowsSecurityPage);
+    private static Check ExclusionsCheck => new("M01.defender-exclusions", T("Exclusions de l'antivirus"), DefenderCategory, Severity.Critical, SettingsPage: WindowsSecurityPage);
 
     private static Finding ManagedFinding() => ManagedCheck.Neutral(
         T("joint à un domaine ou inscrit dans une gestion à distance (MDM)"),
@@ -69,26 +69,31 @@ public sealed partial class RiskyChangesAuditModule
                 T("Supprimer la valeur DisableRealtimeMonitoring, puis réactiver la protection dans Sécurité Windows > Protection contre les virus et menaces."));
         }
 
+        // Protection coupée sans la stratégie : l'étape Plan ne sait que supprimer la valeur DisableRealtimeMonitoring, quelle
+        // qu'elle soit. Sans cette valeur, la protection se réactive dans Sécurité Windows : MAUS ne la répare pas seul.
+        var policyValue = Read(registry, RealtimePolicyKey, "DisableRealtimeMonitoring") is not null;
+        Finding Planned(Finding deviation) => deviation with { Fixable = deviation.Fixable && policyValue };
+
         switch (realtime)
         {
             case true:
                 return RealtimeCheck.Compliant(T("active"), expected, explanation);
             case false:
-                return RealtimeCheck.Deviation(
+                return Planned(RealtimeCheck.Deviation(
                     T("désactivée"),
                     expected,
                     explanation,
-                    T("Réactiver la protection en temps réel dans Sécurité Windows > Protection contre les virus et menaces > Gérer les paramètres."));
+                    T("Réactiver la protection en temps réel dans Sécurité Windows > Protection contre les virus et menaces > Gérer les paramètres.")));
         }
 
         // Defender illisible : le Centre de sécurité dit encore si un antivirus, quel qu'il soit, fonctionne.
         if (antivirus is { Count: > 0 } && antivirus.All(product => !product.IsActive))
         {
-            return RealtimeCheck.Deviation(
+            return Planned(RealtimeCheck.Deviation(
                 T("aucun antivirus actif"),
                 T("un antivirus actif"),
                 T("Le Centre de sécurité Windows ne signale aucun antivirus en fonctionnement. ") + explanation,
-                T("Ouvrir Sécurité Windows et réactiver Microsoft Defender, ou réinstaller votre antivirus."));
+                T("Ouvrir Sécurité Windows et réactiver Microsoft Defender, ou réinstaller votre antivirus.")));
         }
 
         return defender.AccessDenied ? RealtimeCheck.AdminRequired() : RealtimeCheck.Unknown(T("État de Microsoft Defender illisible sur ce PC."));

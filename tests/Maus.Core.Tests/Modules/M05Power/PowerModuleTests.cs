@@ -89,7 +89,10 @@ public class PowerModuleTests
         var plan = Get(findings, "M05.power-plan");
         Assert.Equal(FindingStatus.Improvable, plan.Status);
         Assert.Equal(Severity.Low, plan.Severity);
-        Assert.True(plan.Fixable);
+
+        // Lot K7 : sur un fixe, le Plan vise « Haute performance » (proposé sans être coché) ou, faute de ce mode, laisse
+        // « Utilisation normale » déjà active : aucune correction pré-cochée, donc pas « corrigeable » d'emblée.
+        Assert.False(plan.Fixable);
         Assert.Contains("Meilleures performances", plan.Current, StringComparison.Ordinal);
         Assert.NotNull(plan.Advice);
         Assert.Null(plan.SettingsPage); // Le mode de gestion se choisit dans le Panneau de configuration, sans adresse ms-settings.
@@ -161,6 +164,30 @@ public class PowerModuleTests
         Assert.Equal(FindingStatus.Improvable, plan.Status);
         Assert.False(plan.Fixable);
         Assert.Contains("stratégie", plan.Explanation, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Plan_lock_reads_the_policy_like_the_audit(bool policy)
+    {
+        // Lot K7 : le verrou du Plan ne lit plus Fixable, mais la stratégie, comme l'audit. Fixe en « Économie d'énergie » sans
+        // « Haute performance » : la correction vers « Utilisation normale » est pré-cochée, sauf si une stratégie impose le mode.
+        var registry = new FakeRegistry();
+        if (policy)
+        {
+            registry.Set(RegistryHive.LocalMachine, PowerModule.PowerPolicyKey, "ActivePowerScheme", "a1841308-3541-4fab-bc81-f71556f20b4a");
+        }
+
+        var module = new PowerModule(new FakePowerPlatform { ActiveScheme = PowerSchemes.PowerSaver });
+        var audit = TestContext.Create(registry, hardware: Desktop);
+        var findings = await module.DetectAsync(audit, CancellationToken.None);
+        var changes = module.Plan(audit, findings).Where(c => c.Id == "M05.power-plan").ToList();
+
+        Assert.Equal(FindingStatus.Improvable, Get(findings, "M05.power-plan").Status);
+        Assert.Equal(!policy, Get(findings, "M05.power-plan").Fixable);
+        Assert.Equal(policy ? 0 : 1, changes.Count);
+        Assert.All(changes, c => Assert.True(c.Recommended && !c.Advanced));
     }
 
     [Fact]
