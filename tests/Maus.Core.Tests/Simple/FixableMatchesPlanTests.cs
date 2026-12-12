@@ -1,0 +1,79 @@
+using System.Security.Cryptography;
+using System.Text;
+
+namespace Maus.Core.Tests.Simple;
+
+/// <summary>
+/// Lot K7 : sans droits, l'accueil simple range un constat d'après <see cref="Finding.Fixable"/> ; avec droits, d'après les
+/// corrections recommandées du Plan. Le lot change des valeurs de « corrigeable », jamais les corrections : ces tests le vérifient
+/// sur les PC simulés de <see cref="FixableScenarios"/>.
+/// </summary>
+public class FixableMatchesPlanTests
+{
+    /// <summary>
+    /// Empreinte SHA-256 du relevé du plan (<see cref="FixableScenarios.Dump"/>) de chaque scénario, prise sur le code d'avant le lot K7
+    /// (commit c42fccb). Une empreinte qui change veut dire qu'une correction a changé : c'est interdit par ce lot.
+    /// « E3B0C442… » est l'empreinte d'un relevé vide (aucune correction).
+    /// </summary>
+    private static readonly Dictionary<string, string> PlanBeforeK7 = new(StringComparer.Ordinal)
+    {
+        ["m01-propre"] = "E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855",
+        ["m01-debloque"] = "1D077EDD023EFECDC28D02F8518C17B2D064DC05EEE98A11FE9F7654474E90FE",
+        ["m01-debloque-sans-droits"] = "1D077EDD023EFECDC28D02F8518C17B2D064DC05EEE98A11FE9F7654474E90FE",
+        ["m01-ecarts-moyens-sans-droits"] = "E24C6A787AF57C1D7BA1B571517272E66455A2550CE388B6C5F3CB655C8AA8A3",
+        ["m01-rien-a-ecrire"] = "E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855",
+        ["m01-rien-a-ecrire-sans-droits"] = "E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855",
+        ["m01-temps-reel-coupe-valeur-0-sans-droits"] = "3973CADDEE8F610CC820F7962032C125ACBCF55AEC308896512BCE8A2CECE479",
+        ["m01-aucun-antivirus-sans-droits"] = "E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855",
+        ["m01-aucun-antivirus-valeur-0-sans-droits"] = "3973CADDEE8F610CC820F7962032C125ACBCF55AEC308896512BCE8A2CECE479",
+        ["m01-pc-gere"] = "AAD5D240CA3FBE32E1388ECBD5B020989F9908EE1DB70575DBE4CBD4151CA06D",
+        ["m04-pro-neuf-mode1-sans-droits"] = "1772366EC1FB169DCBA6AB6825BB7632B4CD7ACEF2967463E358984C5B1F943F",
+        ["m04-pro-mode3-sans-droits"] = "E69A9C83D1F978F506B4C1455D5DCBB5BA910C92BD857BED9D62A1252BF7B2C2",
+        ["m04-pro-mode100-sans-droits"] = "E69A9C83D1F978F506B4C1455D5DCBB5BA910C92BD857BED9D62A1252BF7B2C2",
+        ["m04-famille-mode3-sans-droits"] = "D4C1914C65E2E0340EA6BA4963D83545D7102AF75329A1EFD3D46C896DFA4472",
+        ["m04-famille-mode1-sans-droits"] = "D4C1914C65E2E0340EA6BA4963D83545D7102AF75329A1EFD3D46C896DFA4472",
+        ["m04-entreprise-mode3-sans-droits"] = "80F10B4FF1385DA11A69B27259C45945DFA22293898D8DF9E8F16B7F02933228",
+        ["m05-fixe-normal-sans-haute"] = "E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855",
+        ["m05-fixe-normal-avec-haute"] = "DB8DB387C988D7EF29EE95F340ACC684499463B59F8AF6A55B99A9B5E0F64802",
+        ["m05-fixe-economie-sans-haute"] = "67F6E0BB03D969AF249F511917C19F9E2FE8A9F6B56AEBDA831CA3EFB45091C1",
+        ["m05-fixe-economie-avec-haute"] = "DB8DB387C988D7EF29EE95F340ACC684499463B59F8AF6A55B99A9B5E0F64802",
+        ["m05-fixe-perso-avec-haute"] = "DB8DB387C988D7EF29EE95F340ACC684499463B59F8AF6A55B99A9B5E0F64802",
+        ["m05-fixe-perso-sans-haute"] = "12CEA182FEF82EE92EFC9709860F6BDE8A145FCD29D0DB4F62517ABCA7E5799B",
+        ["m05-fixe-economie-strategie"] = "E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855",
+        ["m05-fixe-normal-avec-haute-strategie"] = "E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855",
+        ["m05-fixe-liste-avec-haute"] = "DB8DB387C988D7EF29EE95F340ACC684499463B59F8AF6A55B99A9B5E0F64802",
+        ["m05-fixe-liste-sans-haute-economie"] = "67F6E0BB03D969AF249F511917C19F9E2FE8A9F6B56AEBDA831CA3EFB45091C1",
+        ["m05-fixe-veille-moderne-economie"] = "67F6E0BB03D969AF249F511917C19F9E2FE8A9F6B56AEBDA831CA3EFB45091C1",
+        ["m05-fixe-api-en-panne"] = "9D6D07C85507BF7D2386F937FA44F405FF6DBAD5B1095B0F8C1B072189EA3186",
+        ["m05-portable-haute"] = "9D6D07C85507BF7D2386F937FA44F405FF6DBAD5B1095B0F8C1B072189EA3186",
+        ["m05-portable-perso"] = "12CEA182FEF82EE92EFC9709860F6BDE8A145FCD29D0DB4F62517ABCA7E5799B",
+        ["m05-portable-economie-strategie"] = "E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855",
+        ["m05-x3d-haute"] = "67F6E0BB03D969AF249F511917C19F9E2FE8A9F6B56AEBDA831CA3EFB45091C1",
+        ["m05-hybride-economie"] = "67F6E0BB03D969AF249F511917C19F9E2FE8A9F6B56AEBDA831CA3EFB45091C1",
+        ["m05-fixe-processeur-inconnu"] = "E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855",
+        ["m05-forme-inconnue"] = "E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855",
+        ["m12-demarrage-sans-droits"] = "E2DB089BAC3776785C70E061658493A4509092F3E94F212E4CD34EE4B5C58676",
+    };
+
+    public static TheoryData<string> Scenarios => [.. FixableScenarios.All.Keys];
+
+    [Fact]
+    public void Every_scenario_has_its_plan_from_before_k7()
+    {
+        Assert.Equal(PlanBeforeK7.Keys.Order(StringComparer.Ordinal), FixableScenarios.All.Keys.Order(StringComparer.Ordinal));
+    }
+
+    [Theory]
+    [MemberData(nameof(Scenarios))]
+    public async Task Plan_proposes_exactly_the_same_changes_as_before_k7(string scenario)
+    {
+        var (module, context) = FixableScenarios.All[scenario]();
+        var findings = await module.DetectAsync(context, CancellationToken.None);
+
+        var dump = FixableScenarios.Dump(module.Plan(context, findings));
+
+        Assert.True(PlanBeforeK7[scenario] == Hash(dump), $"Le plan du scénario {scenario} a changé :\n{dump}");
+    }
+
+    private static string Hash(string dump) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(dump)));
+}
