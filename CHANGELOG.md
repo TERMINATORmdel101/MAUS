@@ -4,7 +4,16 @@ Les versions sont testées avec des simulations (faux registre, faux WMI, faux r
 
 ## 0.8.8 — en préparation
 
-**Essais** : ces changements passent les tests automatiques ; ils n'ont pas encore été essayés sur un vrai PC (test du processeur jusqu'à sa limite sur un Ryzen 9000, test de la mémoire, charge combinée avec une carte pleine, fenêtre de confirmation du moteur avec une autre fenêtre par-dessus, fiches mémoire et carte graphique sur des cartes NVIDIA, AMD et Intel, mode technicien activé et désactivé à chaud, carte « MAUS a 3 mois » et ses confettis à l'écran, image à partager enregistrée, copiée et collée dans un autre programme).
+**Essais** : ces changements passent les tests automatiques ; ils n'ont pas encore été essayés sur un vrai PC (test du processeur jusqu'à sa limite sur un Ryzen 9000, test de la mémoire, charge combinée avec une carte pleine, fenêtre de confirmation du moteur avec une autre fenêtre par-dessus, fiches mémoire et carte graphique sur des cartes NVIDIA, AMD et Intel, mode technicien activé et désactivé à chaud, carte « MAUS a 3 mois » et ses confettis à l'écran, image à partager enregistrée, copiée et collée dans un autre programme, nouvel accueil simple : test, réparation en un bouton, annulation, animations à l'écran).
+
+### Nouvel accueil simple : « Tester mon PC »
+- **Un seul grand bouton, « Tester mon PC »**. Le test ne change aucun réglage ; l'écran montre ses cinq étapes (Windows et ses mises à jour, le démarrage, les disques, la sécurité, le matériel), avec un bouton « Arrêter » tant que c'est possible.
+- **Un constat en une phrase**, avec le score, puis deux cartes : **« À réparer »** (ce qui ne va pas) et **« À optimiser »** (ça marche, mais ça peut aller un peu mieux), chacune avec un seul bouton. Ce que MAUS ne peut pas faire seul est rangé à part, « à faire vous-même », avec ce qu'il a vu et ce que vous pouvez faire.
+- **Rien n'est modifié sans votre accord** : avant toute réparation, une feuille liste chaque changement, déjà coché, avec la mention « annulable » quand il l'est ; MAUS essaie d'abord de créer un point de restauration de Windows et vous prévient s'il n'y arrive pas. La confirmation habituelle de MAUS suit. À la fin : « Refaire le test » et, quand c'est possible, « Annuler ces réparations ».
+- **Sans les droits administrateur**, la liste est une première estimation, dite comme telle : après l'autorisation de Windows, MAUS refait le test et montre exactement ce qu'il peut faire seul. Cette estimation suit désormais la même règle que la suite : un constat n'est annoncé « réparable par MAUS » que si sa correction est de celles que MAUS coche d'avance.
+- **PC géré par une organisation** (domaine d'entreprise, gestion à distance) : MAUS n'y applique aucune correction. L'accueil simple n'y propose donc ni « Réparer » ni « Optimiser », ne demande aucun droit, et dit pourquoi.
+- **Dessin** : cartes en verre translucide avec une ombre, lumières douces aux couleurs du logo derrière elles, apparitions en cascade, confettis quand tout a réussi. Les animations s'arrêtent quand la fenêtre n'est pas au premier plan ou quand elles sont coupées dans les réglages ; en contraste élevé, ni lumières ni ombres.
+- **« Plus d'outils »** rouvre la barre de gauche et tout le reste de MAUS, inchangé. Le mode technicien garde son accueil complet.
 
 ### Nouveautés : fiches mémoire et carte graphique
 
