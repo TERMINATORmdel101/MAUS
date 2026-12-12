@@ -87,6 +87,8 @@ public sealed partial class MainViewModel
         {
             OnPropertyChanged(name);
         }
+
+        NotifyNavBar();
     }
 
     private void SaveDisplayChoice(Func<UserPreferences, UserPreferences> change) =>

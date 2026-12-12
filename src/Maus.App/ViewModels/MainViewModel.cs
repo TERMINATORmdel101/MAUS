@@ -64,6 +64,7 @@ public sealed partial class MainViewModel : ObservableObject
         LoadMissedAlert();
         MoveScheduleCommand = new AsyncCommand(MoveScheduleAsync);
         HookAppearance();
+        HookSimpleLayout();
         ForgetRestartIfDone();
 
         // Mode limité ou fichier des choix illisible au démarrage : l'utilisateur le sait dès l'ouverture.
@@ -214,6 +215,12 @@ public sealed partial class MainViewModel : ObservableObject
             return false;
         }
 
+        // « Arrêter » (accueil simple) : seulement pour un audit sans droits, lu dans ce processus. Couper un appel au moteur
+        // administrateur au milieu d'une réponse le laisserait dans un état inconnu : cet audit-là va toujours jusqu'au bout.
+        using var stop = new CancellationTokenSource();
+        _auditStop = stop;
+        _auditStopped = false;
+        CanStopAudit = !EngineHost.IsElevated;
         IsRunning = true;
         Completed = 0;
         _findingsSeen = false;
@@ -239,7 +246,7 @@ public sealed partial class MainViewModel : ObservableObject
                 StatusText = T("Audit en cours… {0}/{1}", Completed, ModuleCount);
             });
 
-            var run = await Engine.RunAuditAsync(progress, CancellationToken.None);
+            var run = await Engine.RunAuditAsync(progress, CanStopAudit ? stop.Token : CancellationToken.None);
             var context = run.Snapshot;
             SystemSummary = $"{context.Windows.ProductName} {context.Windows.DisplayVersion} (build {context.Windows.FullBuild}) · " +
                             $"{Labels.Of(context.Hardware.FormFactor)} · {context.Hardware.Cpu.DisplayName}";
@@ -304,6 +311,13 @@ public sealed partial class MainViewModel : ObservableObject
             StatusText = declined.Message;
             ShowLastResults();
         }
+        catch (OperationCanceledException) when (stop.IsCancellationRequested && !fresh)
+        {
+            // Arrêté par la personne : un audit ne fait que lire, rien n'a changé. Les résultats d'avant restent affichés.
+            _auditStopped = true;
+            StatusText = T("Test arrêté : rien n'a été changé.");
+            ShowLastResults();
+        }
         catch (Exception ex)
         {
             Maus.Core.Diagnostics.CrashLog.Write(ex, "audit");
@@ -312,11 +326,36 @@ public sealed partial class MainViewModel : ObservableObject
         }
         finally
         {
+            _auditStop = null;
+            CanStopAudit = false;
             IsRunning = false;
             StopAuditClock();
         }
 
         return fresh;
+    }
+
+    private CancellationTokenSource? _auditStop;
+    private bool _auditStopped;
+    private bool _canStopAudit;
+
+    /// <summary>L'audit en cours peut être arrêté : il se fait sans droits, dans ce processus.</summary>
+    public bool CanStopAudit
+    {
+        get => _canStopAudit;
+        private set => SetProperty(ref _canStopAudit, value);
+    }
+
+    /// <summary>Le dernier audit a été arrêté par la personne avant la fin.</summary>
+    internal bool AuditWasStopped => _auditStopped;
+
+    /// <summary>Arrête l'audit en cours s'il peut l'être ; sinon, ne fait rien (l'audit du moteur va jusqu'au bout).</summary>
+    internal void StopAudit()
+    {
+        if (CanStopAudit)
+        {
+            _auditStop?.Cancel();
+        }
     }
 
     /// <summary>

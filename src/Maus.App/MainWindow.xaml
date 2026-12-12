@@ -236,11 +236,13 @@
             <ControlTemplate TargetType="TabControl">
                 <Grid>
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="232" />
+                        <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="*" />
                     </Grid.ColumnDefinitions>
                     <!-- Barre de navigation, légèrement teintée de la couleur d'accentuation (et de celle de la carte graphique). -->
-                    <Border Background="{DynamicResource SubtleFillColorSecondaryBrush}" BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}" BorderThickness="0,0,1,0">
+                    <!-- Accueil simple (0.8.8) : la barre n'est cachée que sur l'accueil, tant que « Plus d'outils » n'a pas été demandé. -->
+                    <Border Width="232" Background="{DynamicResource SubtleFillColorSecondaryBrush}" BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}" BorderThickness="0,0,1,0"
+                            Visibility="{Binding ShowNavBar, Converter={StaticResource BoolToVisibility}}">
                         <Border Background="{DynamicResource MausSidebarTint}" Padding="14,16">
                             <DockPanel>
                                 <!-- Logo du porteur, recadré sur les lettres (jamais redessiné) : coins arrondis et ombre légère pour qu'il se pose
@@ -275,13 +277,24 @@
                             </DockPanel>
                         </Border>
                     </Border>
-                    <DockPanel Grid.Column="1" Margin="28,22,28,12">
+                    <DockPanel Grid.Column="1">
+                        <!-- Sans la barre, les réglages du bas passent en haut à droite : la page descend pour leur laisser la place. -->
+                        <DockPanel.Style>
+                            <Style TargetType="DockPanel">
+                                <Setter Property="Margin" Value="28,22,28,12" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding ShowTopSettings, Mode=OneWay}" Value="True">
+                                        <Setter Property="Margin" Value="28,64,28,12" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </DockPanel.Style>
                         <TextBlock DockPanel.Dock="Bottom" Text="{Binding About}" FontSize="{StaticResource FontSizeNote}" Opacity="{DynamicResource MutedOpacity}" Margin="0,12,0,0" TextWrapping="Wrap" />
                         <!-- Mode limité (demande du porteur, 29/10/2026) : les options qui ont besoin des droits administrateur sont
                              grisées ; « Toutes les fonctionnalités » lance le moteur, avec la demande d'autorisation de Windows. -->
                         <Border DockPanel.Dock="Top" Margin="0,0,0,14" Padding="14,10" CornerRadius="12" BorderThickness="1" ToolTip="{x:Static app:Ui.TipLimitedMode}"
                                 Background="{DynamicResource PastelSand}" BorderBrush="{DynamicResource PastelSandStroke}"
-                                Visibility="{Binding Source={x:Static vm:ElevationState.Current}, Path=ShowLimitedBanner, Converter={StaticResource BoolToVisibility}}">
+                                Visibility="{Binding ShowLimitedBannerHere, Converter={StaticResource BoolToVisibility}}">
                             <DockPanel>
                                 <Button DockPanel.Dock="Right" Style="{StaticResource PrimaryButton}" Content="{x:Static app:Ui.EnableAllFeatures}" Padding="14,4" ToolTip="{x:Static app:Ui.TipAllFeatures}"
                                         appearance:WhyDisabled.Explain="True" IsEnabled="{Binding Source={x:Static vm:ElevationState.Current}, Path=CanEnable, Mode=OneWay}"
@@ -311,8 +324,8 @@
         <TabItem Style="{StaticResource NavTab}" AutomationProperties.AcceleratorKey="Ctrl+1" AutomationProperties.Name="{x:Static app:Ui.NavHome}" Header="{x:Static app:Ui.NavHome}" Tag="&#xE80F;" Background="{StaticResource MausBlue}">
             <ScrollViewer controls:PageScroll.Enabled="True" appearance:Motion.Ambient="True" VerticalScrollBarVisibility="Auto">
                 <StackPanel>
-                    <TextBlock Text="{Binding Greeting}" Style="{StaticResource PageTitle}" />
-                    <TextBlock Text="{Binding SystemSummary}" Style="{StaticResource Muted}" Margin="0,2,0,0" />
+                    <TextBlock Text="{Binding Greeting}" Style="{StaticResource PageTitle}" Visibility="{Binding IsHomeComplete, Converter={StaticResource BoolToVisibility}}" />
+                    <TextBlock Text="{Binding SystemSummary}" Style="{StaticResource Muted}" Margin="0,2,0,0" Visibility="{Binding IsHomeComplete, Converter={StaticResource BoolToVisibility}}" />
                     <ContentControl Content="{Binding}" ContentTemplate="{StaticResource CrashNotice}" Focusable="False" Margin="0,12,0,0"
                                     Visibility="{Binding Workshop.HasCrashNotice, Converter={StaticResource BoolToVisibility}}" />
 
@@ -391,7 +404,13 @@
                         </Grid>
                     </Border>
 
-                    <Grid Margin="0,16,0,0">
+                    <!-- Accueil simple (0.8.8, « comme un bébé ») : « Tester mon PC », le constat, Réparer ou Optimiser. Les cartes du dessus
+                         (Quoi de neuf, 3 mois, alertes) restent dans les deux modes. -->
+                    <Border Visibility="{Binding IsHomeSimple, Converter={StaticResource BoolToVisibility}}">
+                        <views:SimpleHome DataContext="{Binding SimpleHome}" />
+                    </Border>
+
+                    <Grid Margin="0,16,0,0" Visibility="{Binding IsHomeComplete, Converter={StaticResource BoolToVisibility}}">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="270" />
                             <ColumnDefinition Width="16" />
@@ -727,9 +746,9 @@
                     </WrapPanel>
                     </StackPanel>
                     <!-- Accueil simple : « Que se passe-t-il ? » (0.8.6), chaque ligne ouvre un outil qui existe déjà ; ce n'est pas un diagnostic.
-                         C'est la seule entrée vers les outils de l'accueil simple (0.8.7). Tests, Mon matériel, En direct : Atelier ;
+                         Depuis la 0.8.8, il apparaît sous l'écran simple après « Plus d'outils ». Tests, Mon matériel, En direct : Atelier ;
                          Benchmark : barre de gauche ; rapport : Corrections. -->
-                    <StackPanel Margin="0,14,0,0" Visibility="{Binding IsHomeSimple, Converter={StaticResource BoolToVisibility}}">
+                    <StackPanel Margin="0,14,0,0" Visibility="{Binding ShowSymptoms, Converter={StaticResource BoolToVisibility}}">
                         <TextBlock Text="{x:Static app:Ui.SymptomsTitle}" Style="{StaticResource ZoneTitle}" Margin="0,0,0,4" />
                         <ItemsControl Focusable="False" ItemsSource="{Binding Symptoms}" AutomationProperties.Name="{x:Static app:Ui.SymptomsTitle}">
                             <ItemsControl.ItemTemplate>
@@ -2574,11 +2593,29 @@
     </controls:PageTabControl>
 
     <!-- Bas de la barre de navigation : langue, fenêtre de surveillance, paramètres (posés sur la barre, hors du gabarit). -->
-    <StackPanel Width="232" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="0,0,0,16">
+    <StackPanel>
+        <!-- Accueil simple sans la barre : les mêmes réglages, en haut à droite (une seule porte vers chacun). -->
+        <StackPanel.Style>
+            <Style TargetType="StackPanel">
+                <Setter Property="Width" Value="232" />
+                <Setter Property="HorizontalAlignment" Value="Left" />
+                <Setter Property="VerticalAlignment" Value="Bottom" />
+                <Setter Property="Margin" Value="0,0,0,16" />
+                <Style.Triggers>
+                    <DataTrigger Binding="{Binding ShowTopSettings, Mode=OneWay}" Value="True">
+                        <Setter Property="Width" Value="NaN" />
+                        <Setter Property="HorizontalAlignment" Value="Right" />
+                        <Setter Property="VerticalAlignment" Value="Top" />
+                        <Setter Property="Margin" Value="0,16,28,0" />
+                        <Setter Property="Orientation" Value="Horizontal" />
+                    </DataTrigger>
+                </Style.Triggers>
+            </Style>
+        </StackPanel.Style>
         <!-- Langue sur toute la largeur (le nom de la langue était coupé à côté des boutons), puis les quatre boutons ronds. -->
-        <ComboBox ItemsSource="{Binding LanguageOptions}" SelectedItem="{Binding LanguageChoice}" DisplayMemberPath="Label" Margin="14,0,14,8"
+        <ComboBox ItemsSource="{Binding LanguageOptions}" SelectedItem="{Binding LanguageChoice}" DisplayMemberPath="Label" Margin="14,0,14,8" MinWidth="160" VerticalAlignment="Center"
                   AutomationProperties.Name="Language / Langue / Idioma / Sprache" ToolTip="Language · Langue · Idioma · Sprache" />
-        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
             <Button Style="{StaticResource IconButton}" Content="&#xE9D9;" Margin="0,0,12,0"
                     Command="{Binding OpenMonitorCommand}" ToolTip="{x:Static app:Ui.MonitorTitle}" AutomationProperties.Name="{x:Static app:Ui.MonitorTitle}" />
             <Button Style="{StaticResource IconButton}" Content="&#xE897;" Margin="0,0,12,0"

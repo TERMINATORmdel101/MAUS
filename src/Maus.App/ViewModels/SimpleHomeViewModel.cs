@@ -1,10 +1,11 @@
 using System.Collections.ObjectModel;
 using System.Windows.Input;
+using Maus.Core.Simple;
 using static Maus.Core.Localization.Texts;
 
 namespace Maus.App.ViewModels;
 
-/// <summary>Les six moments de l'écran simple : avant, pendant et après le test, puis la confirmation, le travail et la fin.</summary>
+/// <summary>Les moments de l'écran simple : avant, pendant et après le test, la confirmation, le travail, la fin, et « À faire vous-même ».</summary>
 public enum SimpleStep
 {
     Ready,
@@ -13,19 +14,15 @@ public enum SimpleStep
     Confirm,
     Working,
     Done,
+    DoItYourself,
 }
 
-/// <summary>Les deux familles de l'écran simple : réparer (ce qui ne va pas) et optimiser (ce qui marche mais peut aller mieux).</summary>
-public enum SimpleFamily
-{
-    Repair,
-    Optimize,
-}
-
-/// <summary>Une ligne de l'écran simple : un titre court et le « pourquoi ». <see cref="Tag"/> garde ce que le branchement veut retrouver.</summary>
-public sealed class SimpleLine(string title, string why, bool undoable = false, object? tag = null) : ObservableObject
+/// <summary>Une ligne de l'écran simple : un titre court, le « pourquoi » et, pour « À faire vous-même », la marche à suivre.</summary>
+public sealed class SimpleRow(string title, string why, bool undoable = false, object? tag = null, string? advice = null) : ObservableObject
 {
     private bool _isChecked = true;
+
+    public override string ToString() => Title;
 
     public string Title { get; } = title;
 
@@ -33,10 +30,16 @@ public sealed class SimpleLine(string title, string why, bool undoable = false, 
 
     public bool HasWhy => !string.IsNullOrWhiteSpace(Why);
 
-    /// <summary>Se défait d'un clic : la feuille de confirmation le dit en toutes lettres, pas seulement par une couleur.</summary>
+    /// <summary>Peut être défait ensuite : la feuille de confirmation le dit en toutes lettres, pas seulement par une couleur.</summary>
     public bool Undoable { get; } = undoable;
 
+    /// <summary>Ce que le branchement veut retrouver (la correction proposée, ou la ligne du constat).</summary>
     public object? Tag { get; } = tag;
+
+    /// <summary>Ce que la personne peut faire elle-même (conseil du constat).</summary>
+    public string? Advice { get; } = advice;
+
+    public bool HasAdvice => !string.IsNullOrWhiteSpace(Advice);
 
     /// <summary>Coché d'avance dans la feuille de confirmation ; la personne peut décocher.</summary>
     public bool IsChecked
@@ -44,8 +47,6 @@ public sealed class SimpleLine(string title, string why, bool undoable = false, 
         get => _isChecked;
         set => SetProperty(ref _isChecked, value);
     }
-
-    public SimpleLine Copy() => new(Title, Why, Undoable, Tag);
 }
 
 /// <summary>Une des cinq étapes du test, dite en mots simples, avec son pictogramme (fait, en cours, à venir).</summary>
@@ -56,6 +57,8 @@ public sealed class SimpleCheckStep(string label) : ObservableObject
     private const string WaitingGlyph = "";
     private bool _isDone;
     private bool _isCurrent;
+
+    public override string ToString() => T("{0} : {1}", Label, StateText);
 
     public string Label { get; } = label;
 
@@ -92,41 +95,53 @@ public sealed class SimpleCheckStep(string label) : ObservableObject
 }
 
 /// <summary>
-/// Modèle de l'écran simple (« Tester mon PC », le constat, Réparer ou Optimiser). Il ne lance rien lui-même : le test, l'arrêt,
-/// l'application des corrections, l'annulation et l'ouverture des autres écrans passent par les actions que <c>MainViewModel</c>
-/// branchera (<see cref="StartTest"/>, <see cref="Apply"/>…). Seuls les passages entre le constat et la feuille de confirmation sont
-/// faits ici, et la feuille n'applique rien sans le bouton « Réparer maintenant » ou « Optimiser maintenant ».
+/// Modèle de l'écran simple (« Tester mon PC », le constat, Réparer ou Optimiser). Il ne lance rien lui-même : le test, l'arrêt, la
+/// préparation et l'application des corrections, l'annulation et l'ouverture des autres écrans passent par les actions que
+/// <c>MainViewModel</c> branche (<see cref="StartTest"/>, <see cref="Prepare"/>, <see cref="Apply"/>…). Rien n'est appliqué sans le
+/// bouton « Réparer maintenant » ou « Optimiser maintenant », puis la confirmation habituelle de MAUS.
 /// </summary>
 public sealed class SimpleHomeViewModel : ObservableObject
 {
     /// <summary>Lignes montrées sur une carte avant « … et {0} autres ».</summary>
     public const int PreviewCount = 3;
 
+    private const string WrongGlyph = "";
+    private const string FineGlyph = "";
+
     private SimpleStep _step = SimpleStep.Ready;
     private DateTimeOffset? _lastTest;
     private double _progress;
-    private int _doItYourselfCount;
-    private int _okCount;
-    private int? _score;
+    private string _verdict = string.Empty;
+    private string _verdictIcon = FineGlyph;
+    private string? _fineText;
+    private string? _notCheckedText;
+    private string? _doItYourselfText;
+    private string _scoreText = string.Empty;
     private SimpleFamily _confirmFamily;
+    private SimpleFamily _doneFamily;
     private int _doneCount;
+    private int _failedCount;
     private bool _canUndo;
     private bool _needsPermission = true;
+    private bool _canStop;
+    private string _workingText = string.Empty;
+    private string? _notice;
 
     public SimpleHomeViewModel()
     {
         CheckSteps = new ObservableCollection<SimpleCheckStep>(StepLabels().Select(label => new SimpleCheckStep(label)));
         StartTestCommand = new AsyncCommand(() => Run(StartTest));
         StopTestCommand = new AsyncCommand(() => Run(StopTest));
-        RepairCommand = new AsyncCommand(() => OpenConfirm(SimpleFamily.Repair));
-        OptimizeCommand = new AsyncCommand(() => OpenConfirm(SimpleFamily.Optimize));
+        RepairCommand = new AsyncCommand(() => PrepareAsync(SimpleFamily.Repair));
+        OptimizeCommand = new AsyncCommand(() => PrepareAsync(SimpleFamily.Optimize));
         NotNowCommand = new AsyncCommand(() => Step = SimpleStep.Results);
         ConfirmCommand = new AsyncCommand(ConfirmAsync);
         RetestCommand = new AsyncCommand(() => Run(StartTest));
         UndoCommand = new AsyncCommand(() => Run(Undo));
         SeeDetailsCommand = new AsyncCommand(() => Run(SeeDetails));
         MoreToolsCommand = new AsyncCommand(() => Run(MoreTools));
-        DoItYourselfCommand = new AsyncCommand(() => Run(ShowDoItYourself));
+        DoItYourselfCommand = new AsyncCommand(() => Step = SimpleStep.DoItYourself);
+        BackCommand = new AsyncCommand(() => Step = SimpleStep.Results);
     }
 
     // Textes fixes (XAML : {x:Static vm:SimpleHomeViewModel.Nom}).
@@ -134,17 +149,18 @@ public sealed class SimpleHomeViewModel : ObservableObject
 
     public static string QuestionText => T("On vérifie votre PC ?");
 
-    public static string PromiseText => T("Une minute, sans rien changer.");
+    public static string PromiseText => T("Environ une minute, sans rien changer.");
 
-    public static string PrivacyText => T("Rien n'est envoyé sur Internet.");
+    /// <summary>Pas « rien n'est envoyé » : le test interroge Windows Update et winget (voir PRIVACY). Ce qui reste sur le PC, ce sont les résultats.</summary>
+    public static string PrivacyText => T("Vos résultats restent sur votre PC.");
 
     public static string TestButtonText => T("Tester mon PC");
 
     public static string MoreToolsText => T("Plus d'outils");
 
-    public static string LookingText => T("Je regarde votre PC…");
+    public static string LookingText => T("MAUS regarde votre PC…");
 
-    public static string NothingChangedText => T("Rien n'est modifié pendant le test.");
+    public static string NothingChangedText => T("Le test ne change aucun réglage.");
 
     public static string StopText => T("Arrêter");
 
@@ -158,35 +174,39 @@ public sealed class SimpleHomeViewModel : ObservableObject
 
     public static string SeeDetailsText => T("Voir tout le détail");
 
-    public static string RestorePointText => T("Avant, MAUS crée un point de restauration de Windows. Ce qui est marqué « annulable » se défait d'un clic.");
+    public static string RestorePointText => T("Avant, MAUS essaie de créer un point de restauration de Windows et vous prévient s'il n'y arrive pas. Ce qui est marqué « annulable » peut être défait ensuite.");
 
-    public static string PermissionText => T("Windows va vous demander l'autorisation : c'est normal, MAUS en a besoin pour réparer.");
+    /// <summary>« peut » : droits déjà ouverts, Windows ne demande rien. « modifier Windows » : la même phrase sert pour Optimiser.</summary>
+    public static string PermissionText => T("Windows peut vous demander l'autorisation : c'est normal, MAUS en a besoin pour modifier Windows.");
 
     public static string NotNowText => T("Pas maintenant");
 
     public static string UndoableText => T("annulable");
 
-    public static string DoneTitle => T("C'est fait");
-
     public static string RetestText => T("Refaire le test");
 
-    public static string UndoText => T("Annuler ces réparations");
+    public static string DoItYourselfTitle => T("À faire vous-même");
 
-    // Actions branchées ensuite sur MainViewModel. Sans elles, les boutons ne font rien : jamais de correction appliquée d'ici.
+    public static string DoItYourselfIntro => T("MAUS ne peut pas faire ces points seul. Voici ce qu'il a vu, et ce que vous pouvez faire.");
+
+    public static string BackText => T("Retour");
+
+    // Actions branchées sur MainViewModel. Sans elles, les boutons ne font rien : jamais de correction appliquée d'ici.
     public Func<Task>? StartTest { get; set; }
 
     public Func<Task>? StopTest { get; set; }
 
-    /// <summary>Applique les lignes cochées de la famille, par le chemin existant (point de restauration, confirmations du moteur).</summary>
-    public Func<SimpleFamily, IReadOnlyList<SimpleLine>, Task>? Apply { get; set; }
+    /// <summary>« Réparer » ou « Optimiser » : droits, test avec droits, puis <see cref="OpenConfirm"/> avec les corrections prêtes.</summary>
+    public Func<SimpleFamily, Task>? Prepare { get; set; }
+
+    /// <summary>Applique les lignes cochées de la famille, par le chemin habituel (point de restauration, confirmations du moteur).</summary>
+    public Func<SimpleFamily, IReadOnlyList<SimpleRow>, Task>? Apply { get; set; }
 
     public Func<Task>? Undo { get; set; }
 
     public Func<Task>? SeeDetails { get; set; }
 
     public Func<Task>? MoreTools { get; set; }
-
-    public Func<Task>? ShowDoItYourself { get; set; }
 
     public ICommand StartTestCommand { get; }
 
@@ -210,6 +230,8 @@ public sealed class SimpleHomeViewModel : ObservableObject
 
     public ICommand DoItYourselfCommand { get; }
 
+    public ICommand BackCommand { get; }
+
     public SimpleStep Step
     {
         get => _step;
@@ -217,10 +239,7 @@ public sealed class SimpleHomeViewModel : ObservableObject
         {
             if (SetProperty(ref _step, value))
             {
-                foreach (var name in new[] { nameof(IsReady), nameof(IsTesting), nameof(IsResults), nameof(IsConfirm), nameof(IsWorking), nameof(IsDone) })
-                {
-                    OnPropertyChanged(name);
-                }
+                Refresh(nameof(IsReady), nameof(IsTesting), nameof(IsResults), nameof(IsConfirm), nameof(IsWorking), nameof(IsDone), nameof(IsDoItYourself), nameof(ShowStop));
             }
         }
     }
@@ -237,6 +256,8 @@ public sealed class SimpleHomeViewModel : ObservableObject
 
     public bool IsDone => Step == SimpleStep.Done;
 
+    public bool IsDoItYourself => Step == SimpleStep.DoItYourself;
+
     public DateTimeOffset? LastTest
     {
         get => _lastTest;
@@ -251,6 +272,21 @@ public sealed class SimpleHomeViewModel : ObservableObject
 
     public string LastTestText => LastTest is { } at ? T("Dernier test : {0:g}", at.LocalDateTime) : T("Dernier test : jamais");
 
+    /// <summary>Une phrase à dire en haut de l'écran (droits refusés, rien n'a été changé, test arrêté…) ; <c>null</c> sinon.</summary>
+    public string? Notice
+    {
+        get => _notice;
+        set
+        {
+            if (SetProperty(ref _notice, string.IsNullOrWhiteSpace(value) ? null : value))
+            {
+                OnPropertyChanged(nameof(HasNotice));
+            }
+        }
+    }
+
+    public bool HasNotice => Notice is not null;
+
     // Pendant le test.
     public ObservableCollection<SimpleCheckStep> CheckSteps { get; }
 
@@ -261,14 +297,31 @@ public sealed class SimpleHomeViewModel : ObservableObject
         private set => SetProperty(ref _progress, value);
     }
 
+    /// <summary>Le test en cours peut être arrêté (il se fait sans droits).</summary>
+    public bool CanStop
+    {
+        get => _canStop;
+        set
+        {
+            if (SetProperty(ref _canStop, value))
+            {
+                OnPropertyChanged(nameof(ShowStop));
+            }
+        }
+    }
+
+    public bool ShowStop => IsTesting && CanStop;
+
     // Le constat.
-    public ObservableCollection<SimpleLine> RepairLines { get; } = [];
+    public ObservableCollection<SimpleRow> RepairLines { get; } = [];
 
-    public ObservableCollection<SimpleLine> OptimizeLines { get; } = [];
+    public ObservableCollection<SimpleRow> OptimizeLines { get; } = [];
 
-    public IEnumerable<SimpleLine> RepairPreview => RepairLines.Take(PreviewCount);
+    public ObservableCollection<SimpleRow> DoItYourselfLines { get; } = [];
 
-    public IEnumerable<SimpleLine> OptimizePreview => OptimizeLines.Take(PreviewCount);
+    public IEnumerable<SimpleRow> RepairPreview => RepairLines.Take(PreviewCount);
+
+    public IEnumerable<SimpleRow> OptimizePreview => OptimizeLines.Take(PreviewCount);
 
     public bool HasRepair => RepairLines.Count > 0;
 
@@ -282,46 +335,67 @@ public sealed class SimpleHomeViewModel : ObservableObject
 
     public string OptimizeMoreText => More(OptimizeLines.Count - PreviewCount);
 
-    public string RepairButtonText => T("Réparer ({0})", RepairLines.Count);
+    /// <summary>Avant l'autorisation, le nombre n'est qu'une estimation : il n'est donné qu'une fois la liste exacte connue.</summary>
+    public string RepairButtonText => IsEstimate ? T("Réparer") : T("Réparer ({0})", RepairLines.Count);
 
-    public string OptimizeButtonText => T("Optimiser ({0})", OptimizeLines.Count);
+    public string OptimizeButtonText => IsEstimate ? T("Optimiser") : T("Optimiser ({0})", OptimizeLines.Count);
 
-    public int DoItYourselfCount => _doItYourselfCount;
+    /// <summary>
+    /// Les cartes viennent d'un test sans droits : MAUS les range d'après l'indication « corrigeable » des constats, sans avoir pu
+    /// préparer les corrections. La liste exacte vient après l'autorisation (la feuille de confirmation).
+    /// </summary>
+    public bool IsEstimate { get; private set; }
 
-    public bool HasDoItYourself => DoItYourselfCount > 0;
+    public static string EstimateText => T("Cette liste est une première estimation : après l'autorisation, MAUS refait le test et vous montre exactement ce qu'il peut faire seul.");
 
-    public string DoItYourselfText => T("À faire vous-même : {0}, expliqué pas à pas", DoItYourselfCount);
+    public bool ShowEstimateNote => IsEstimate && ShowFixActions;
 
-    public int OkCount => _okCount;
+    public bool HasDoItYourself => DoItYourselfLines.Count > 0;
 
-    public bool HasOkCount => OkCount > 0;
+    public string? DoItYourselfText => _doItYourselfText;
 
-    public string RestText => Plural(OkCount, T("Le reste va bien : {0} point vérifié."), T("Le reste va bien : {0} points vérifiés."));
+    public string? FineText => _fineText;
+
+    public bool HasFineText => _fineText is not null;
+
+    /// <summary>Ce qui n'a pas pu être vérifié : dit à côté du verdict, pour que « va bien » ne promette pas plus que le test.</summary>
+    public string? NotCheckedText => _notCheckedText;
+
+    public bool HasNotCheckedText => _notCheckedText is not null;
 
     /// <summary>Le score reste, en petit.</summary>
-    public int? Score => _score;
+    public string ScoreText => _scoreText;
 
-    public bool HasScore => Score is not null;
+    public bool HasScore => _scoreText.Length > 0;
 
-    public string ScoreText => Score is { } score ? T("Score : {0} sur 100.", score) : string.Empty;
+    /// <summary>
+    /// Le verdict, calculé par <see cref="SimpleVerdict"/> : « Votre PC va bien » seulement si aucun Problème ni À surveiller n'a été
+    /// vu, même parmi ce qui est à faire soi-même.
+    /// </summary>
+    public string Verdict => _verdict;
 
-    /// <summary>Le verdict en une phrase : « 3 choses à réparer, 5 à optimiser », ou « Votre PC va bien : rien à réparer. ».</summary>
-    public string Verdict
+    /// <summary>Pictogramme du verdict : la couleur n'est jamais le seul signal.</summary>
+    public string VerdictIcon => _verdictIcon;
+
+    /// <summary>Annonce de l'autorisation de Windows, avant le clic sur « Réparer » : c'est là qu'elle viendra.</summary>
+    public bool NeedsPermission
     {
-        get
+        get => _needsPermission;
+        set
         {
-            if (RepairLines.Count == 0)
+            if (SetProperty(ref _needsPermission, value))
             {
-                return T("Votre PC va bien : rien à réparer.");
+                OnPropertyChanged(nameof(ShowUnsignedNote));
             }
-
-            var repair = Plural(RepairLines.Count, T("{0} chose à réparer"), T("{0} choses à réparer"));
-            return OptimizeLines.Count == 0 ? repair : T("{0}, {1}", repair, T("{0} à optimiser", OptimizeLines.Count));
         }
     }
 
-    /// <summary>Pictogramme du verdict : la couleur n'est jamais le seul signal.</summary>
-    public string VerdictIcon => RepairLines.Count == 0 ? "" : "";
+    /// <summary>Copie hors Store, pas encore signée : la fenêtre de Windows affichera « Éditeur : Inconnu ». <c>null</c> sinon.</summary>
+    public string? UnsignedNote { get; init; }
+
+    public bool ShowUnsignedNote => NeedsPermission && UnsignedNote is not null;
+
+    public bool ShowFixActions => HasRepair || HasOptimize;
 
     // La feuille de confirmation.
     public SimpleFamily ConfirmFamily
@@ -330,38 +404,53 @@ public sealed class SimpleHomeViewModel : ObservableObject
         private set => SetProperty(ref _confirmFamily, value);
     }
 
-    public ObservableCollection<SimpleLine> ConfirmLines { get; } = [];
+    public ObservableCollection<SimpleRow> ConfirmLines { get; } = [];
+
+    public int ConfirmCheckedCount => ConfirmLines.Count(l => l.IsChecked);
 
     public string ConfirmTitle => ConfirmFamily == SimpleFamily.Repair
-        ? Plural(ConfirmLines.Count, T("Réparer {0} chose"), T("Réparer {0} choses"))
-        : Plural(ConfirmLines.Count, T("Optimiser {0} chose"), T("Optimiser {0} choses"));
+        ? Plural(ConfirmCheckedCount, T("Réparer {0} chose"), T("Réparer {0} choses"))
+        : Plural(ConfirmCheckedCount, T("Optimiser {0} chose"), T("Optimiser {0} choses"));
 
     public string ConfirmButtonText => ConfirmFamily == SimpleFamily.Repair ? T("Réparer maintenant") : T("Optimiser maintenant");
 
-    /// <summary>L'autorisation de Windows n'est annoncée que si les droits ne sont pas encore ouverts.</summary>
-    public bool NeedsPermission
-    {
-        get => _needsPermission;
-        set => SetProperty(ref _needsPermission, value);
-    }
+    public bool CanConfirm => ConfirmCheckedCount > 0;
 
-    public string WorkingText => ConfirmFamily == SimpleFamily.Repair ? T("Réparation en cours…") : T("Optimisation en cours…");
+    // Le travail.
+    public string WorkingText => _workingText;
 
     // La fin.
     public int DoneCount => _doneCount;
 
-    public string DoneText => Plural(DoneCount, T("{0} réparation faite."), T("{0} réparations faites."));
+    public int FailedCount => _failedCount;
+
+    /// <summary>« C'est fait » seulement si tout a réussi ; sinon « C'est terminé ».</summary>
+    public string DoneTitle => _failedCount > 0 || _doneCount == 0 ? T("C'est terminé") : T("C'est fait");
+
+    public string DoneText => _doneFamily == SimpleFamily.Repair
+        ? Plural(DoneCount, T("{0} réparation faite."), T("{0} réparations faites."))
+        : Plural(DoneCount, T("{0} optimisation faite."), T("{0} optimisations faites."));
+
+    public string FailedText => _doneFamily == SimpleFamily.Repair
+        ? Plural(FailedCount, T("{0} réparation n'a pas pu être faite."), T("{0} réparations n'ont pas pu être faites."))
+        : Plural(FailedCount, T("{0} optimisation n'a pas pu être faite."), T("{0} optimisations n'ont pas pu être faites."));
+
+    public bool HasFailed => FailedCount > 0;
+
+    public string UndoText => _doneFamily == SimpleFamily.Repair ? T("Annuler ces réparations") : T("Annuler ces optimisations");
 
     public bool CanUndo => _canUndo;
 
     /// <summary>Le test commence : les cinq étapes repartent de zéro.</summary>
-    public void BeginTest()
+    public void BeginTest(bool canStop)
     {
+        Notice = null;
+        CanStop = canStop;
         ReportProgress(0, 0);
         Step = SimpleStep.Testing;
     }
 
-    /// <summary>Avancement du test : l'étape en cours (0 à 4) et le pourcentage de l'anneau.</summary>
+    /// <summary>Avancement : l'étape en cours (0 à 4 ; 5 = toutes faites) et le pourcentage de l'anneau.</summary>
     public void ReportProgress(int currentStep, double percent)
     {
         for (var i = 0; i < CheckSteps.Count; i++)
@@ -373,56 +462,109 @@ public sealed class SimpleHomeViewModel : ObservableObject
         Progress = Math.Clamp(percent, 0, 100);
     }
 
-    /// <summary>Le constat, déjà rangé (par <c>SimpleVerdict</c> au branchement).</summary>
-    public void ShowResults(IEnumerable<SimpleLine> repair, IEnumerable<SimpleLine> optimize, int doItYourself, int ok, int? score, DateTimeOffset at)
+    /// <summary>
+    /// Le constat, rangé par <see cref="SimpleVerdict"/>. Avant l'ouverture des droits, les cartes sont une estimation (indication
+    /// « corrigeable » des constats) ; la feuille de confirmation, préparée après le test avec droits, donne la liste exacte.
+    /// </summary>
+    public void ShowResults(SimpleVerdict verdict, string scoreText, DateTimeOffset at, bool estimated)
     {
-        Fill(RepairLines, repair);
-        Fill(OptimizeLines, optimize);
-        _doItYourselfCount = Math.Max(0, doItYourself);
-        _okCount = Math.Max(0, ok);
-        _score = score;
+        ArgumentNullException.ThrowIfNull(verdict);
+
+        IsEstimate = estimated;
+        Fill(RepairLines, verdict.Repair.Select(line => new SimpleRow(line.Title, line.Why, tag: line)));
+        Fill(OptimizeLines, verdict.Optimize.Select(line => new SimpleRow(line.Title, line.Why, tag: line)));
+        Fill(DoItYourselfLines, verdict.DoItYourself.Select(line => new SimpleRow(line.Title, line.Why, tag: line, advice: line.Finding.Advice)));
+        _verdict = verdict.Verdict;
+        _verdictIcon = verdict.HasSomethingWrong ? WrongGlyph : FineGlyph;
+        _fineText = verdict.FineText;
+        _notCheckedText = verdict.NotCheckedText;
+        _doItYourselfText = verdict.DoItYourselfText;
+        _scoreText = scoreText;
         ReportProgress(CheckSteps.Count, 100);
         LastTest = at;
         Refresh(nameof(RepairPreview), nameof(OptimizePreview), nameof(HasRepair), nameof(HasOptimize), nameof(HasRepairMore), nameof(HasOptimizeMore),
-            nameof(RepairMoreText), nameof(OptimizeMoreText), nameof(RepairButtonText), nameof(OptimizeButtonText), nameof(DoItYourselfCount),
-            nameof(HasDoItYourself), nameof(DoItYourselfText), nameof(OkCount), nameof(HasOkCount), nameof(RestText), nameof(Score), nameof(HasScore),
-            nameof(ScoreText), nameof(Verdict), nameof(VerdictIcon));
+            nameof(RepairMoreText), nameof(OptimizeMoreText), nameof(RepairButtonText), nameof(OptimizeButtonText), nameof(HasDoItYourself),
+            nameof(DoItYourselfText), nameof(FineText), nameof(HasFineText), nameof(NotCheckedText), nameof(HasNotCheckedText), nameof(ScoreText),
+            nameof(HasScore), nameof(Verdict), nameof(VerdictIcon), nameof(ShowFixActions), nameof(IsEstimate), nameof(ShowEstimateNote));
         Step = SimpleStep.Results;
     }
 
-    /// <summary>Le travail commence (après « Réparer maintenant ») : l'anneau tourne, rien d'autre à cliquer.</summary>
-    public void BeginWork()
+    /// <summary>Travail en cours (préparation, réparation, annulation) : l'anneau, rien d'autre à cliquer.</summary>
+    public void BeginWork(string text)
     {
+        Notice = null;
+        _workingText = text;
+        OnPropertyChanged(nameof(WorkingText));
         Progress = 0;
         Step = SimpleStep.Working;
     }
 
-    /// <summary>La fin : combien de corrections ont été faites, et si on peut les annuler.</summary>
-    public void ShowDone(int done, bool canUndo)
+    /// <summary>Avancement du travail (l'audit de vérification qui suit les corrections).</summary>
+    public void ReportWork(double percent) => Progress = Math.Clamp(percent, 0, 100);
+
+    /// <summary>La fin : combien de corrections ont été faites, combien ont échoué, et si on peut les annuler.</summary>
+    public void ShowDone(SimpleFamily family, int done, int failed, bool canUndo)
     {
+        _doneFamily = family;
         _doneCount = Math.Max(0, done);
+        _failedCount = Math.Max(0, failed);
         _canUndo = canUndo && done > 0;
-        Refresh(nameof(DoneCount), nameof(DoneText), nameof(CanUndo));
+        Refresh(nameof(DoneCount), nameof(FailedCount), nameof(DoneTitle), nameof(DoneText), nameof(FailedText), nameof(HasFailed), nameof(UndoText), nameof(CanUndo));
         Step = SimpleStep.Done;
     }
 
-    /// <summary>Retour à l'écran d'accueil (test arrêté, par exemple).</summary>
-    public void Reset() => Step = SimpleStep.Ready;
-
-    /// <summary>Ouvre la feuille de confirmation : toutes les lignes de la famille, cochées d'avance. Rien n'est appliqué.</summary>
-    public void OpenConfirm(SimpleFamily family)
+    /// <summary>Retour à l'écran d'accueil (test arrêté, par exemple), avec une phrase éventuelle.</summary>
+    public void Reset(string? notice = null)
     {
-        var source = family == SimpleFamily.Repair ? RepairLines : OptimizeLines;
-        if (source.Count == 0)
+        Step = SimpleStep.Ready;
+        Notice = notice;
+    }
+
+    /// <summary>Retour au constat, avec une phrase éventuelle (droits refusés, rien n'a été changé…).</summary>
+    public void BackToResults(string? notice)
+    {
+        Step = HasResults ? SimpleStep.Results : SimpleStep.Ready;
+        Notice = notice;
+    }
+
+    /// <summary>Un constat a déjà été montré (les cartes sont remplies, même vides).</summary>
+    public bool HasResults => _verdict.Length > 0;
+
+    /// <summary>Ouvre la feuille de confirmation : les corrections prêtes, cochées d'avance. Rien n'est appliqué.</summary>
+    public void OpenConfirm(SimpleFamily family, IEnumerable<SimpleRow> rows)
+    {
+        foreach (var line in ConfirmLines)
+        {
+            line.PropertyChanged -= OnConfirmLineChanged;
+        }
+
+        Fill(ConfirmLines, rows);
+        if (ConfirmLines.Count == 0)
         {
             return;
         }
 
+        foreach (var line in ConfirmLines)
+        {
+            line.PropertyChanged += OnConfirmLineChanged;
+        }
+
         ConfirmFamily = family;
-        Fill(ConfirmLines, source.Select(line => line.Copy()));
-        Refresh(nameof(ConfirmTitle), nameof(ConfirmButtonText), nameof(WorkingText));
+        Refresh(nameof(ConfirmTitle), nameof(ConfirmButtonText), nameof(ConfirmCheckedCount), nameof(CanConfirm));
+        Notice = null;
         Step = SimpleStep.Confirm;
     }
+
+    private void OnConfirmLineChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(SimpleRow.IsChecked))
+        {
+            Refresh(nameof(ConfirmTitle), nameof(ConfirmCheckedCount), nameof(CanConfirm));
+        }
+    }
+
+    private Task PrepareAsync(SimpleFamily family) =>
+        Prepare is null || (family == SimpleFamily.Repair ? RepairLines : OptimizeLines).Count == 0 ? Task.CompletedTask : Prepare(family);
 
     private async Task ConfirmAsync()
     {
@@ -442,7 +584,7 @@ public sealed class SimpleHomeViewModel : ObservableObject
 
     private static Task Run(Func<Task>? action) => action is null ? Task.CompletedTask : action();
 
-    private static void Fill(ObservableCollection<SimpleLine> target, IEnumerable<SimpleLine> lines)
+    private static void Fill(ObservableCollection<SimpleRow> target, IEnumerable<SimpleRow> lines)
     {
         target.Clear();
         foreach (var line in lines)

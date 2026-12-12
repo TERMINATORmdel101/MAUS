@@ -4,19 +4,10 @@ using System.Windows.Input;
 using Maus.Core;
 using Maus.Core.Diagnostics;
 using Maus.Core.Fixes;
+using Maus.Core.Simple;
 using static Maus.Core.Localization.Texts;
 
 namespace Maus.App.ViewModels;
-
-/// <summary>Famille du bouton simple (refonte 0.8.8, lot K).</summary>
-public enum SimpleFamily
-{
-    /// <summary>Ce qui ne va pas : constats « Problème » et « À surveiller ».</summary>
-    Repair,
-
-    /// <summary>Ce qui marche mais peut aller mieux : constats « Optimisation ».</summary>
-    Optimize,
-}
 
 /// <summary>Une correction proposée par le bouton simple : cochée d'avance, l'utilisateur peut la décocher.</summary>
 public sealed class SimpleRepairChoice(PlannedChange change, string why) : ObservableObject
@@ -54,6 +45,7 @@ public sealed partial class MainViewModel
     private bool _isSimpleRepairWorking;
     private string _simpleRepairReport = "";
     private int _simpleRepairDoneCount;
+    private int _simpleRepairFailedCount;
     private ICommand? _prepareRepair;
     private ICommand? _prepareOptimize;
     private ICommand? _confirmSimpleRepair;
@@ -96,6 +88,13 @@ public sealed partial class MainViewModel
     {
         get => _simpleRepairDoneCount;
         private set => SetProperty(ref _simpleRepairDoneCount, value);
+    }
+
+    /// <summary>Corrections qui ont échoué lors de la dernière confirmation : jamais comptées comme faites.</summary>
+    public int SimpleRepairFailedCount
+    {
+        get => _simpleRepairFailedCount;
+        private set => SetProperty(ref _simpleRepairFailedCount, value);
     }
 
     public int SimpleRepairSelectedCount => SimpleRepairChoices.Count(c => c.IsSelected);
@@ -154,12 +153,14 @@ public sealed partial class MainViewModel
                 return false;
             }
 
-            var findings = FamilyFindings(_results, family);
-            foreach (var change in Changes.Select(c => c.Change).Where(c => c.Recommended && !c.Advanced))
+            // Le même tri que l'écran simple (SimpleVerdict) : les corrections recommandées, non avancées, des constats de la famille.
+            var verdict = SimpleVerdict.From(_results, [.. Changes.Select(c => c.Change)]);
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var line in family == SimpleFamily.Repair ? verdict.Repair : verdict.Optimize)
             {
-                if (findings.TryGetValue(change.FindingId ?? change.Id, out var finding))
+                foreach (var change in line.Changes.Where(c => seen.Add(c.Id)))
                 {
-                    var choice = new SimpleRepairChoice(change, finding.Title);
+                    var choice = new SimpleRepairChoice(change, line.Title);
                     choice.PropertyChanged += OnSimpleChoiceSelected;
                     SimpleRepairChoices.Add(choice);
                 }
@@ -210,6 +211,7 @@ public sealed partial class MainViewModel
             if (!ReferenceEquals(_lastApplied, appliedBefore) && _lastApplied is { } applied)
             {
                 SimpleRepairDoneCount = applied.Verified.Count(v => v.Outcome.Status == ChangeStatus.Applied);
+                SimpleRepairFailedCount = applied.Verified.Count(v => v.Outcome.Status == ChangeStatus.Failed);
                 SimpleRepairReport = family == SimpleFamily.Repair
                     ? Plural(SimpleRepairDoneCount, T("{0} réparation faite."), T("{0} réparations faites."))
                     : Plural(SimpleRepairDoneCount, T("{0} optimisation faite."), T("{0} optimisations faites."));
@@ -217,6 +219,7 @@ public sealed partial class MainViewModel
             else
             {
                 SimpleRepairDoneCount = 0;
+                SimpleRepairFailedCount = 0;
                 SimpleRepairReport = FixReport.Length > 0 && FixReport != reportBefore ? FixReport : T("Rien n'a été changé.");
             }
         }
@@ -235,24 +238,6 @@ public sealed partial class MainViewModel
             IsSimpleRepairWorking = false;
             NotifySimpleRepair();
         }
-    }
-
-    /// <summary>Constats de la famille, par identifiant ; les constats « voulus » n'en font pas partie.</summary>
-    internal static Dictionary<string, Finding> FamilyFindings(IEnumerable<ModuleResult> results, SimpleFamily family)
-    {
-        var found = new Dictionary<string, Finding>(StringComparer.Ordinal);
-        foreach (var finding in results.SelectMany(r => r.Findings))
-        {
-            var inFamily = family == SimpleFamily.Repair
-                ? finding.Status is FindingStatus.Problem or FindingStatus.Warning
-                : finding.Status == FindingStatus.Improvable;
-            if (inFamily && finding.AcknowledgedFrom is null)
-            {
-                found.TryAdd(finding.Id, finding);
-            }
-        }
-
-        return found;
     }
 
     /// <summary>Attend la fin d'un audit déjà en cours (dix minutes au plus) : deux audits à la fois ne se font jamais.</summary>

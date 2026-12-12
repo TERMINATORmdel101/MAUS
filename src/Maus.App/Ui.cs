@@ -147,7 +147,7 @@ public static class Ui
 
     public static string HomeLayoutTitle => T("Accueil");
 
-    public static string HomeLayoutNote => T("L'accueil est simple : le score, la prochaine étape, votre PC en un coup d'œil et la liste « Que se passe-t-il ? », qui mène aux outils. Les autres outils restent dans l'Atelier, dans les Corrections et dans la barre de gauche. Le mode technicien (onglet Comportement) montre l'accueil complet.");
+    public static string HomeLayoutNote => T("L'accueil est simple : un bouton « Tester mon PC », puis ce qu'il faut réparer ou optimiser. « Plus d'outils » fait revenir la barre de gauche et les autres outils. Le mode technicien (onglet Comportement) montre l'accueil complet.");
 
     public static string SymptomsTitle => T("Que se passe-t-il ?");
 

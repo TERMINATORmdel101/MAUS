@@ -31,6 +31,16 @@ public class SimpleVerdictTests
     private static ModuleResult Module(string id, params Finding[] findings) => new(id, id, findings, TimeSpan.Zero);
 
     [Fact]
+    public void Before_the_rights_the_refresh_rate_trial_is_not_promised_as_an_automatic_fix()
+    {
+        // « Corrigeable » d'un écran sous sa fréquence maximale sert à l'essai de l'Atelier : le Plan n'a aucune correction à proposer.
+        var verdict = SimpleVerdict.From([Module("M14", Found("M14.refresh.display-1", FindingStatus.Improvable, fixable: true), Found("M14.other", FindingStatus.Improvable, fixable: true))], null);
+
+        Assert.Equal(["M14.other"], verdict.Optimize.Select(l => l.FindingId));
+        Assert.Equal(["M14.refresh.display-1"], verdict.DoItYourself.Select(l => l.FindingId));
+    }
+
+    [Fact]
     public void Each_finding_goes_into_one_family_by_status_and_automatic_fix()
     {
         var results = new[]
@@ -158,7 +168,7 @@ public class SimpleVerdictTests
 
         var manualOnly = SimpleVerdict.From([Module("M08", Found("M08.disk", FindingStatus.Problem), Found("M08.unknown", FindingStatus.Unknown))], []);
         Assert.Equal("1 chose à réparer", manualOnly.Headline);
-        Assert.Equal("À faire vous-même : 1, expliqué pas à pas", manualOnly.DoItYourselfText);
+        Assert.Equal("1 chose à faire vous-même", manualOnly.DoItYourselfText);
         Assert.Equal("1 point n'a pas pu être vérifié.", manualOnly.NotCheckedText);
         Assert.Null(manualOnly.FineText);
 

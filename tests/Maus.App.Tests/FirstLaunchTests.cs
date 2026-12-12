@@ -20,7 +20,7 @@ public sealed class FirstLaunchTests
     public void The_settings_describe_the_window_as_it_is()
     {
         Assert.Contains("Ctrl+7", Ui.ShortcutsHint, StringComparison.Ordinal);
-        Assert.DoesNotContain("Plus d'outils", Ui.HomeLayoutNote, StringComparison.Ordinal);
+        Assert.Contains("Plus d'outils", Ui.HomeLayoutNote, StringComparison.Ordinal);
     }
 
     [Theory]

@@ -2,6 +2,7 @@ using Maus.App.ViewModels;
 using Maus.Core;
 using Maus.Core.Engine.Broker;
 using Maus.Core.Fixes;
+using Maus.Core.Simple;
 
 namespace Maus.App.Tests;
 
@@ -142,8 +143,11 @@ public sealed class SimpleRepairTests
         var unknown = TestBench.Finding("M06.gris", FindingStatus.Unknown);
         ModuleResult[] results = [new("M06", "Effets visuels", [wanted, info, unknown], TimeSpan.Zero)];
 
-        Assert.Empty(MainViewModel.FamilyFindings(results, SimpleFamily.Repair));
-        Assert.Empty(MainViewModel.FamilyFindings(results, SimpleFamily.Optimize));
+        // Le tri vient de SimpleVerdict (le même que l'écran simple) : un constat voulu, une information ou un indéterminé n'entre dans aucune famille.
+        var verdict = SimpleVerdict.From(results, []);
+        Assert.Empty(verdict.Repair);
+        Assert.Empty(verdict.Optimize);
+        Assert.Empty(verdict.DoItYourself);
         return Task.CompletedTask;
     });
 

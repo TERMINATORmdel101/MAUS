@@ -1,4 +1,5 @@
 using Maus.Core.Fixes;
+using Maus.Core.Modules.M14Display;
 using static Maus.Core.Localization.Texts;
 
 namespace Maus.Core.Simple;
@@ -117,8 +118,22 @@ public sealed class SimpleVerdict
         ? Plural(NotCheckedCount, T("{0} point n'a pas pu être vérifié."), T("{0} points n'ont pas pu être vérifiés."))
         : null;
 
-    /// <summary>Le renvoi vers « À faire vous-même » ; <c>null</c> s'il n'y a rien à faire soi-même.</summary>
-    public string? DoItYourselfText => DoItYourself.Count > 0 ? T("À faire vous-même : {0}, expliqué pas à pas", DoItYourself.Count) : null;
+    /// <summary>
+    /// Le renvoi vers « À faire vous-même » ; <c>null</c> s'il n'y a rien à faire soi-même. Pas de promesse « pas à pas » : beaucoup
+    /// de constats n'ont qu'un conseil d'une phrase.
+    /// </summary>
+    public string? DoItYourselfText => DoItYourself.Count > 0
+        ? Plural(DoItYourself.Count, T("{0} chose à faire vous-même"), T("{0} choses à faire vous-même"))
+        : null;
+
+    /// <summary>
+    /// Le titre du constat en une phrase : « 3 choses à réparer, 5 à optimiser » ; sans rien à réparer, <see cref="Headline"/> seul (la
+    /// carte « À optimiser » dit le reste).
+    /// </summary>
+    public string Verdict => OptimizeHeadline is { } optimize && ToRepairCount > 0 ? T("{0}, {1}", Headline, optimize) : Headline;
+
+    /// <summary>Quelque chose ne va pas (Problème ou À surveiller), que MAUS le répare seul ou non.</summary>
+    public bool HasSomethingWrong => ToRepairCount > 0;
 
     /// <summary>
     /// Range les constats d'un audit. <paramref name="changes"/> : les corrections proposées (étape Plan) ; <c>null</c> si elles ne
@@ -168,7 +183,9 @@ public sealed class SimpleVerdict
 
                 List<PlannedChange> all = byFinding?.GetValueOrDefault(finding.Id) ?? [];
                 var recommended = all.Where(FixProfile.Recommended.Selects).ToList();
-                var automatic = byFinding is null ? finding.Fixable : recommended.Count > 0;
+                // Sans droits, « corrigeable » sert d'estimation, sauf pour la fréquence d'écran : là, il ne sert qu'à l'essai de
+                // fréquence de l'Atelier, et le Plan ne propose aucune correction.
+                var automatic = byFinding is null ? finding.Fixable && !RefreshRateTargets.IsRefreshFinding(finding.Id) : recommended.Count > 0;
                 var family = !automatic ? SimpleFamily.DoItYourself : IsWrong(finding.Status) ? SimpleFamily.Repair : SimpleFamily.Optimize;
                 var line = new SimpleLine(finding, result.ModuleId, family, WhyOf(finding), family == SimpleFamily.DoItYourself ? [] : recommended, HasOtherFix: all.Count > recommended.Count);
                 (family switch

@@ -95,6 +95,7 @@ public sealed partial class MainViewModel
         {
             if (SetProperty(ref _selectedTab, value))
             {
+                NotifyNavBar();
                 Workshop.IsActive = value == TabWorkshop;
                 if (value == TabHome)
                 {

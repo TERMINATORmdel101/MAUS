@@ -60,6 +60,7 @@ public static class WhyDisabled
             "CanTerminate" => T("MAUS n'arrête pas ce processus : il est protégé ou appartient à un autre compte."),
             "CanUpdate" => T("winget a coupé le nom de ce logiciel : MAUS ne peut pas le choisir sans risque de se tromper."),
             "CanApply" => T("Cochez au moins une correction. Si une opération est en cours, attendez sa fin."),
+            "CanConfirm" => T("Cochez au moins une correction. Si une opération est en cours, attendez sa fin."),
             "OverlayEnabled" => T("Cochez d'abord « Afficher le compteur au-dessus du jeu »."),
             "CanEnable" => T("La demande d'autorisation est déjà en cours."),
             _ => null,

@@ -484,7 +484,22 @@ public static partial class Motion
     private static void OnTabsLoaded(object sender, RoutedEventArgs e)
     {
         var tabs = (TabControl)sender;
+        if (tabs.Template?.FindName("PART_NavMark", tabs) is FrameworkElement mark)
+        {
+            // Barre cachée puis montrée (accueil simple, « Plus d'outils ») : la marque se replace sur l'entrée choisie.
+            mark.IsVisibleChanged -= OnNavMarkVisibleChanged;
+            mark.IsVisibleChanged += OnNavMarkVisibleChanged;
+        }
+
         tabs.Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () => MoveNavMark(tabs, animated: false));
+    }
+
+    private static void OnNavMarkVisibleChanged(object sender, DependencyPropertyChangedEventArgs e)
+    {
+        if (e.NewValue is true && sender is FrameworkElement { TemplatedParent: TabControl tabs })
+        {
+            tabs.Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () => MoveNavMark(tabs, animated: false));
+        }
     }
 
     private static void OnSelectionChanged(object sender, SelectionChangedEventArgs e)

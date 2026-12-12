@@ -249,6 +249,7 @@ public sealed partial class MainViewModel
         }
 
         _lastAudit = last;
+        ShowLastTestOnSimpleHome();
         var at = last.At.LocalDateTime;
         LastAuditTitle = last.Weekly ? T("Dernier audit : audit de la semaine du {0:g}", at) : T("Dernier audit : le {0:g}", at);
         LastAuditScore = !last.HasScore ? T("Pas de score : cet audit s'est fait sans droits administrateur, certains contrôles n'ont pas été lus.")
