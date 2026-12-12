@@ -241,7 +241,9 @@ public sealed class SimpleRepairTests
 
         Assert.Equal(["M06.panne"], applied);
         Assert.True(options!.CreateRestorePoint);
-        Assert.Contains(bench.Questions, q => q.Title == "Appliquer les corrections ?");
+
+        // La feuille cochée est la seule confirmation : la fenêtre habituelle n'est pas montrée une seconde fois.
+        Assert.DoesNotContain(bench.Questions, q => q.Title == "Appliquer les corrections ?");
         Assert.Equal(1, bench.ViewModel.SimpleRepairDoneCount);
         Assert.Equal("1 réparation faite.", bench.ViewModel.SimpleRepairReport);
         Assert.Empty(bench.ViewModel.SimpleRepairChoices);
@@ -253,21 +255,90 @@ public sealed class SimpleRepairTests
     });
 
     [Fact]
-    public void Refusing_the_usual_confirmation_applies_nothing() => UiThread.Run(async () =>
+    public void Without_an_open_sheet_with_something_checked_nothing_is_applied() => UiThread.Run(async () =>
     {
+        // La feuille cochée est la seule confirmation : sans elle, rien ne part.
         using var bench = Bench(new Rights { Open = true });
         await bench.ViewModel.RunAuditAsync();
-        Assert.True(await bench.ViewModel.PrepareSimpleRepairAsync(SimpleFamily.Repair));
-        bench.Answer = (_, _) => false;
         var before = bench.ViewModel.Changes.Select(c => c.IsSelected).ToList();
 
+        // Aucune feuille ouverte.
         await bench.ViewModel.ApplySimpleRepairAsync();
-
         Assert.Equal(0, Count(bench, nameof(IMausEngine.ApplyAsync)));
-        Assert.Contains(bench.Questions, q => q.Title == "Appliquer les corrections ?");
-        Assert.Equal(0, bench.ViewModel.SimpleRepairDoneCount);
-        Assert.Equal("Rien n'a été changé.", bench.ViewModel.SimpleRepairReport);
+
+        // Feuille ouverte, tout décoché.
+        Assert.True(await bench.ViewModel.PrepareSimpleRepairAsync(SimpleFamily.Repair));
+        foreach (var choice in bench.ViewModel.SimpleRepairChoices)
+        {
+            choice.IsSelected = false;
+        }
+
+        Assert.False(bench.ViewModel.CanConfirmSimpleRepair);
+        await bench.ViewModel.ApplySimpleRepairAsync();
+        Assert.Equal(0, Count(bench, nameof(IMausEngine.ApplyAsync)));
+
+        // Feuille refermée par « Pas maintenant ».
+        bench.ViewModel.CancelSimpleRepairCommand.Execute(null);
+        await bench.ViewModel.ApplySimpleRepairAsync();
+        Assert.Equal(0, Count(bench, nameof(IMausEngine.ApplyAsync)));
         Assert.Equal(before, bench.ViewModel.Changes.Select(c => c.IsSelected));
+    });
+
+    [Fact]
+    public void The_corrections_tab_keeps_its_own_confirmation_and_the_sheet_adds_no_second_one() => UiThread.Run(async () =>
+    {
+        using var bench = Bench(new Rights { Open = true });
+        bench.Fake.Answers["ApplyAsync"] = args =>
+            new ApplyResult(null, [.. ((IReadOnlyList<string>)args[0]!).Select(id => new ChangeOutcome(id, id, ChangeStatus.Applied, "fait"))], null);
+        await bench.ViewModel.RunAuditAsync();
+
+        // Onglet Corrections : sa fenêtre « Appliquer les corrections ? » reste, et la refuser n'applique rien.
+        bench.Answer = (_, _) => false;
+        foreach (var change in bench.ViewModel.Changes)
+        {
+            change.IsSelected = change.Change.Id == "M06.panne";
+        }
+
+        await bench.ViewModel.ApplyAsync();
+        Assert.Equal(0, Count(bench, nameof(IMausEngine.ApplyAsync)));
+        Assert.Equal(1, bench.Questions.Count(q => q.Title == "Appliquer les corrections ?"));
+
+        // Accueil simple : la feuille cochée vient d'être confirmée, aucune fenêtre de plus n'est montrée.
+        Assert.True(await bench.ViewModel.PrepareSimpleRepairAsync(SimpleFamily.Repair));
+        await bench.ViewModel.ApplySimpleRepairAsync();
+        Assert.Equal(1, Count(bench, nameof(IMausEngine.ApplyAsync)));
+        Assert.Equal(1, bench.Questions.Count(q => q.Title == "Appliquer les corrections ?"));
+    });
+
+    [Fact]
+    public void The_sheet_of_the_simple_home_says_the_warning_and_the_effect_of_each_fix() => UiThread.Run(async () =>
+    {
+        // La feuille remplace la fenêtre habituelle : ce que celle-ci disait (« À lire avant de continuer », moment de l'effet) y est.
+        using var bench = Bench(new Rights { Open = true });
+        var index = bench.Plan.FindIndex(c => c.Id == "M06.panne");
+        bench.Plan[index] = TestBench.Change("M06.panne", warning: "L'écran clignote un instant.") with { Effect = ChangeEffect.Restart };
+        bench.Fake.Answers["ApplyAsync"] = args =>
+            new ApplyResult(null, [.. ((IReadOnlyList<string>)args[0]!).Select(id => new ChangeOutcome(id, id, ChangeStatus.Applied, "fait"))], null);
+        await bench.ViewModel.RunAuditAsync();
+        var home = bench.ViewModel.SimpleHome;
+
+        await home.Prepare!(SimpleFamily.Repair);
+
+        Assert.Equal(SimpleStep.Confirm, home.Step);
+        var warned = home.ConfirmLines.Single(l => l.Title == "Corriger M06.panne");
+        Assert.Equal("L'écran clignote un instant.", warned.Warning);
+        Assert.Equal("effet après redémarrage du PC", warned.Effect);
+        Assert.Contains("L'écran clignote un instant.", warned.Help, StringComparison.Ordinal);
+        var plain = home.ConfirmLines.Single(l => l.Title == "Corriger M06.veille.service");
+        Assert.False(plain.HasWarning);
+        Assert.False(plain.HasEffect);
+        Assert.False(home.HasConfirmPolicyNotice);
+
+        // « Réparer maintenant » : les lignes cochées partent, sans seconde fenêtre.
+        await home.Apply!(SimpleFamily.Repair, [.. home.ConfirmLines]);
+        Assert.Equal(1, Count(bench, nameof(IMausEngine.ApplyAsync)));
+        Assert.DoesNotContain(bench.Questions, q => q.Title == "Appliquer les corrections ?");
+        Assert.Equal(SimpleStep.Done, home.Step);
     });
 
     [Fact]

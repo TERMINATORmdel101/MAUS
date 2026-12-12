@@ -18,7 +18,7 @@ public enum SimpleStep
 }
 
 /// <summary>Une ligne de l'écran simple : un titre court, le « pourquoi » et, pour « À faire vous-même », la marche à suivre.</summary>
-public sealed class SimpleRow(string title, string why, bool undoable = false, object? tag = null, string? advice = null) : ObservableObject
+public sealed class SimpleRow(string title, string why, bool undoable = false, object? tag = null, string? advice = null, string? warning = null, string? effect = null) : ObservableObject
 {
     private bool _isChecked = true;
 
@@ -40,6 +40,19 @@ public sealed class SimpleRow(string title, string why, bool undoable = false, o
     public string? Advice { get; } = advice;
 
     public bool HasAdvice => !string.IsNullOrWhiteSpace(Advice);
+
+    /// <summary>Ce qu'il faut lire avant de laisser la ligne cochée (l'avertissement de la correction). La feuille est la seule confirmation.</summary>
+    public string? Warning { get; } = warning;
+
+    public bool HasWarning => !string.IsNullOrWhiteSpace(Warning);
+
+    /// <summary>Quand l'effet sera complet, s'il n'est pas immédiat (après un redémarrage, par exemple).</summary>
+    public string? Effect { get; } = effect;
+
+    public bool HasEffect => !string.IsNullOrWhiteSpace(Effect);
+
+    /// <summary>Tout ce que la ligne dit sous son titre, pour un lecteur d'écran : la raison, l'avertissement, le moment de l'effet.</summary>
+    public string Help => string.Join(" ", new[] { Why, Warning, Effect }.Where(part => !string.IsNullOrWhiteSpace(part)));
 
     /// <summary>Coché d'avance dans la feuille de confirmation ; la personne peut décocher.</summary>
     public bool IsChecked
@@ -421,6 +434,14 @@ public sealed class SimpleHomeViewModel : ObservableObject
 
     public ObservableCollection<SimpleRow> ConfirmLines { get; } = [];
 
+    /// <summary>Le rappel légal des corrections : la feuille est la seule confirmation, elle le porte donc.</summary>
+    public static string ChangeReminderText => Maus.Core.Legal.Disclaimer.ChangeReminder;
+
+    /// <summary>À dire avant d'appliquer quand une correction pose une stratégie de Windows ; <c>null</c> sinon.</summary>
+    public string? ConfirmPolicyNotice { get; private set; }
+
+    public bool HasConfirmPolicyNotice => !string.IsNullOrWhiteSpace(ConfirmPolicyNotice);
+
     public int ConfirmCheckedCount => ConfirmLines.Count(l => l.IsChecked);
 
     public string ConfirmTitle => ConfirmFamily == SimpleFamily.Repair
@@ -554,8 +575,12 @@ public sealed class SimpleHomeViewModel : ObservableObject
     /// <summary>Un constat a déjà été montré (les cartes sont remplies, même vides).</summary>
     public bool HasResults => _verdict.Length > 0;
 
-    /// <summary>Ouvre la feuille de confirmation : les corrections prêtes, cochées d'avance. Rien n'est appliqué.</summary>
-    public void OpenConfirm(SimpleFamily family, IEnumerable<SimpleRow> rows)
+    /// <summary>
+    /// Ouvre la feuille de confirmation : les corrections prêtes, cochées d'avance. Rien n'est appliqué. C'est la seule confirmation
+    /// avant d'appliquer (décision du porteur, 12/12/2026) : elle porte donc les avertissements des corrections, le moment de leur
+    /// effet, l'avis sur les stratégies de Windows (<paramref name="policyNotice"/>) et le rappel légal.
+    /// </summary>
+    public void OpenConfirm(SimpleFamily family, IEnumerable<SimpleRow> rows, string? policyNotice = null)
     {
         foreach (var line in ConfirmLines)
         {
@@ -574,7 +599,8 @@ public sealed class SimpleHomeViewModel : ObservableObject
         }
 
         ConfirmFamily = family;
-        Refresh(nameof(ConfirmTitle), nameof(ConfirmButtonText), nameof(ConfirmCheckedCount), nameof(CanConfirm));
+        ConfirmPolicyNotice = policyNotice;
+        Refresh(nameof(ConfirmTitle), nameof(ConfirmButtonText), nameof(ConfirmCheckedCount), nameof(CanConfirm), nameof(ConfirmPolicyNotice), nameof(HasConfirmPolicyNotice));
         Notice = null;
         Step = SimpleStep.Confirm;
     }

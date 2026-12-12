@@ -34,8 +34,9 @@ public sealed class SimpleRepairChoice(PlannedChange change, string why) : Obser
 /// <summary>
 /// « Réparer » ou « Optimiser » en un bouton : ouvre les droits s'il le faut (moteur à la demande, sans redémarrer MAUS),
 /// relance l'audit s'il s'est fait sans droits, choisit les corrections recommandées qui répondent aux constats de la famille,
-/// puis les présente cochées. Rien n'est appliqué sans <see cref="ConfirmSimpleRepairCommand"/>, et l'application passe par
-/// le chemin habituel (<see cref="ApplyAsync"/>) : sa confirmation, le point de restauration, les questions du moteur, la
+/// puis les présente cochées. Rien n'est appliqué sans <see cref="ConfirmSimpleRepairCommand"/> : la feuille cochée est la seule
+/// confirmation (décision du porteur, 12/12/2026), la fenêtre « Appliquer les corrections ? » n'est pas montrée une seconde fois.
+/// L'application passe par le chemin habituel (<see cref="ApplyAsync"/>) : le point de restauration, les questions du moteur, la
 /// vérification par un nouvel audit et le journal d'annulation restent tous.
 /// </summary>
 public sealed partial class MainViewModel
@@ -214,7 +215,9 @@ public sealed partial class MainViewModel
 
             // Le bouton simple ne renonce jamais seul au point de restauration.
             CreateRestorePoint = true;
-            await ApplyAsync();
+
+            // La feuille cochée vient d'être confirmée (CanConfirmSimpleRepair, plus haut) : pas de seconde fenêtre.
+            await ApplyCoreAsync(confirmedOnSheet: true);
             if (!ReferenceEquals(_lastApplied, appliedBefore) && _lastApplied is { } applied)
             {
                 SimpleRepairDoneCount = applied.Verified.Count(v => v.Outcome.Status == ChangeStatus.Applied);

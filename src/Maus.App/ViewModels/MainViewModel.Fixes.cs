@@ -260,7 +260,15 @@ public sealed partial class MainViewModel
             profile.Name, Plural(chosen.Count, T("{0} correction cochée"), T("{0} corrections cochées")), chosen.Count(c => c.Change.Warning is not null));
     }
 
-    internal async Task ApplyAsync()
+    internal Task ApplyAsync() => ApplyCoreAsync(confirmedOnSheet: false);
+
+    /// <summary>
+    /// Applique les corrections cochées. <paramref name="confirmedOnSheet"/> : la personne vient de confirmer sur la feuille cochée
+    /// de l'accueil simple, qui dit déjà tout ce que dit la fenêtre « Appliquer les corrections ? » ; cette fenêtre n'est alors pas
+    /// montrée une seconde fois (décision du porteur, 12/12/2026). Tout le reste est inchangé : point de restauration, questions du
+    /// moteur, vérification par un nouvel audit, journal d'annulation.
+    /// </summary>
+    private async Task ApplyCoreAsync(bool confirmedOnSheet)
     {
         var selected = Changes.Where(c => c.IsSelected).Select(c => c.Change).ToList();
         if (_lastContext is null || selected.Count == 0 || IsBlocked)
@@ -305,7 +313,7 @@ public sealed partial class MainViewModel
             message.AppendLine().AppendLine(PlannedChange.PolicyNotice);
         }
 
-        if (!Confirm(T("Appliquer les corrections ?"), Maus.Core.Reporting.ConfirmationText.Build(message.ToString(),
+        if (!confirmedOnSheet && !Confirm(T("Appliquer les corrections ?"), Maus.Core.Reporting.ConfirmationText.Build(message.ToString(),
                 undo: T("chaque valeur d'origine est enregistrée ; l'onglet « Historique » annule tout, ou une seule correction."),
                 reminder: Maus.Core.Legal.Disclaimer.ChangeReminder)))
         {

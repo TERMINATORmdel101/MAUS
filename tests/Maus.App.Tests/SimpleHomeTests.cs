@@ -295,6 +295,48 @@ public sealed class SimpleHomeTests
     });
 
     [Fact]
+    public void The_sheet_is_the_only_confirmation_so_it_says_what_must_be_read_before() => UiThread.Run(() =>
+    {
+        var model = WithResults(repair: 2, optimize: 0);
+        model.Prepare = family =>
+        {
+            model.OpenConfirm(
+                family,
+                [
+                    new SimpleRow("Réparation 1", "Parce que", undoable: true, warning: "Attention à ceci.", effect: "effet après redémarrage du PC"),
+                    new SimpleRow("Réparation 2", "Parce que", undoable: true),
+                ],
+                policyNotice: "Avis sur les stratégies.");
+            return Task.CompletedTask;
+        };
+
+        model.RepairCommand.Execute(null);
+        var (texts, _) = Render(model);
+
+        // L'avertissement de la correction, le moment de son effet, l'avis sur les stratégies de Windows et le rappel légal.
+        Assert.Contains("Attention à ceci.", texts);
+        Assert.Contains("effet après redémarrage du PC", texts);
+        Assert.Contains("Avis sur les stratégies.", texts);
+        Assert.Contains(SimpleHomeViewModel.ChangeReminderText, texts);
+        Assert.StartsWith("Rappel : MAUS est fourni sans garantie.", SimpleHomeViewModel.ChangeReminderText, StringComparison.Ordinal);
+
+        // Un lecteur d'écran entend la même chose sous le titre de la ligne.
+        Assert.Equal("Parce que Attention à ceci. effet après redémarrage du PC", model.ConfirmLines[0].Help);
+        Assert.Equal("Parce que", model.ConfirmLines[1].Help);
+
+        // Sans stratégie ni avertissement : le rappel reste, l'avis disparaît.
+        model.NotNowCommand.Execute(null);
+        PrepareWith(model, 2);
+        model.RepairCommand.Execute(null);
+        (texts, _) = Render(model);
+        Assert.False(model.HasConfirmPolicyNotice);
+        Assert.DoesNotContain("Avis sur les stratégies.", texts);
+        Assert.DoesNotContain("Attention à ceci.", texts);
+        Assert.Contains(SimpleHomeViewModel.ChangeReminderText, texts);
+        return Task.CompletedTask;
+    });
+
+    [Fact]
     public void Without_a_connected_action_nothing_is_applied_and_nothing_breaks() => UiThread.Run(() =>
     {
         var model = WithResults(repair: 2, optimize: 0);

@@ -505,10 +505,16 @@
                                                     Visibility="{Binding Undoable, Converter={StaticResource BoolToVisibility}}">
                                                 <TextBlock Text="{x:Static vm:SimpleHomeViewModel.UndoableText}" FontSize="{StaticResource FontSizeSmall}" Foreground="{DynamicResource PastelMintInk}" />
                                             </Border>
-                                            <CheckBox IsChecked="{Binding IsChecked}" AutomationProperties.Name="{Binding Title}" AutomationProperties.HelpText="{Binding Why}" VerticalAlignment="Center">
+                                            <CheckBox IsChecked="{Binding IsChecked}" AutomationProperties.Name="{Binding Title}" AutomationProperties.HelpText="{Binding Help}" VerticalAlignment="Center">
                                                 <StackPanel>
                                                     <TextBlock Text="{Binding Title}" TextWrapping="Wrap" />
                                                     <TextBlock Text="{Binding Why}" Style="{StaticResource Muted}" FontSize="{StaticResource FontSizeSmall}" TextWrapping="Wrap" Visibility="{Binding HasWhy, Converter={StaticResource BoolToVisibility}}" />
+                                                    <!-- La feuille est la seule confirmation : l'avertissement de la correction se lit ici, avec un pictogramme et en toutes lettres. -->
+                                                    <DockPanel Margin="0,4,0,0" Visibility="{Binding HasWarning, Converter={StaticResource BoolToVisibility}}">
+                                                        <TextBlock DockPanel.Dock="Left" Text="&#xE7BA;" Style="{StaticResource SimpleGlyph}" FontSize="13" Foreground="{DynamicResource MausGold}" VerticalAlignment="Top" Margin="0,2,6,0" />
+                                                        <TextBlock Text="{Binding Warning}" FontSize="{StaticResource FontSizeSmall}" TextWrapping="Wrap" />
+                                                    </DockPanel>
+                                                    <TextBlock Text="{Binding Effect}" Style="{StaticResource Muted}" FontSize="{StaticResource FontSizeSmall}" TextWrapping="Wrap" Margin="0,2,0,0" Visibility="{Binding HasEffect, Converter={StaticResource BoolToVisibility}}" />
                                                 </StackPanel>
                                             </CheckBox>
                                         </DockPanel>
@@ -524,6 +530,17 @@
                                 <TextBlock Text="{x:Static vm:SimpleHomeViewModel.RestorePointText}" TextWrapping="Wrap" VerticalAlignment="Center" />
                             </DockPanel>
                         </Border>
+                        <!-- Une correction pose une stratégie de Windows : dit avant d'appliquer, pas découvert après dans Paramètres. -->
+                        <Border Style="{StaticResource SimpleTile}" Padding="12,10" Margin="0,8,0,0" Visibility="{Binding HasConfirmPolicyNotice, Converter={StaticResource BoolToVisibility}}">
+                            <DockPanel>
+                                <Border DockPanel.Dock="Left" Style="{StaticResource SimpleBadge}" Width="30" Height="30" CornerRadius="15" Background="{DynamicResource MausGold}" VerticalAlignment="Top" Margin="0,0,12,0">
+                                    <TextBlock Text="&#xE7BA;" Style="{StaticResource SimpleGlyphOnColor}" FontSize="14" />
+                                </Border>
+                                <TextBlock Text="{Binding ConfirmPolicyNotice}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                            </DockPanel>
+                        </Border>
+                        <!-- Le rappel légal des corrections, qui fermait la fenêtre « Appliquer les corrections ? ». -->
+                        <TextBlock Text="{x:Static vm:SimpleHomeViewModel.ChangeReminderText}" Style="{StaticResource Muted}" FontSize="{StaticResource FontSizeSmall}" TextWrapping="Wrap" Margin="2,12,2,0" />
                         <StackPanel Orientation="Horizontal" Margin="0,18,0,0">
                             <Button Content="{Binding ConfirmButtonText}" Command="{Binding ConfirmCommand}" appearance:WhyDisabled.Explain="True" IsEnabled="{Binding CanConfirm}" FontSize="{StaticResource FontSizeCardTitle}" Padding="26,11" Margin="0,0,8,0">
                                 <Button.Style>

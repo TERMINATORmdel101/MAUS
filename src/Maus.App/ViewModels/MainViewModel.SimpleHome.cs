@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Windows;
 using Maus.App.Views;
+using Maus.Core.Fixes;
 using Maus.Core.Simple;
 using static Maus.Core.Localization.Texts;
 
@@ -246,7 +247,13 @@ public sealed partial class MainViewModel
                 return;
             }
 
-            home.OpenConfirm(family, SimpleRepairChoices.Select(c => new SimpleRow(c.Title, c.Why, undoable: true, tag: c)));
+            // La feuille est la seule confirmation : elle reprend ce que disait la fenêtre habituelle (avertissements, moment de
+            // l'effet, stratégies de Windows ; le rappel légal est écrit sur la feuille).
+            home.OpenConfirm(
+                family,
+                SimpleRepairChoices.Select(c => new SimpleRow(c.Title, c.Why, undoable: true, tag: c, warning: c.Change.Warning,
+                    effect: c.Change.Effect == ChangeEffect.Immediate ? null : Maus.Core.Reporting.Labels.Of(c.Change.Effect))),
+                policyNotice: SimpleRepairChoices.Any(c => c.Change.SetsPolicy) ? PlannedChange.PolicyNotice : null);
         }
         finally
         {
@@ -279,7 +286,7 @@ public sealed partial class MainViewModel
             }
             else
             {
-                // Confirmation habituelle refusée, droits refermés, blocage : rien n'a été changé, on le dit sur le constat.
+                // Droits refermés, blocage, question du moteur refusée : rien n'a été changé, on le dit sur le constat.
                 if (HasAudit)
                 {
                     ShowSimpleResults(home);
