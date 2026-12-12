@@ -131,9 +131,13 @@ public sealed partial class RiskyChangesAuditModule
 
         // Le profil « domaine » ne sert que sur un réseau d'entreprise : coupé seul sur un PC personnel, le risque est limité.
         var onlyDomain = off.Count == 1 && off.Contains(DomainProfile);
-        return onlyDomain && !context.Hardware.IsManaged
+        var deviation = onlyDomain && !context.Hardware.IsManaged
             ? FirewallCheck.Deviation(current, expected, T("Le profil « domaine » ne sert que sur un réseau d'entreprise, mais sa désactivation trahit souvent un script de « nettoyage ». ") + explanation, advice, Severity.Medium)
             : FirewallCheck.Deviation(current, expected, explanation, advice);
+
+        // L'étape Plan ne fait que supprimer les stratégies EnableFirewall = 0 : un profil coupé hors stratégie se réactive dans
+        // Sécurité Windows, MAUS ne le répare pas seul.
+        return deviation with { Fixable = deviation.Fixable && byPolicy };
     }
 
     private static string FirewallProfileLabel(string code) => code switch

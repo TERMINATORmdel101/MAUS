@@ -377,8 +377,12 @@ public class RiskyChangesAuditModuleTests
         pc.HardwareManaged = false;
         var personal = await pc.RunAsync();
         Assert.Equal(FindingStatus.Problem, personal.Single(f => f.Id == "M01.wu-auto-update").Status);
-        Assert.True(personal.Single(f => f.Id == "M01.smartscreen").Fixable);
+        Assert.Equal(FindingStatus.Problem, personal.Single(f => f.Id == "M01.smartscreen").Status);
         Assert.Equal(FindingStatus.Warning, personal.Single(f => f.Id == "M01.firewall").Status);
+
+        // Lot K7 : SmartScreen (Élevé) a une correction, mais non pré-cochée ; seul l'UAC, Critique, est « corrigeable » d'emblée.
+        Assert.False(personal.Single(f => f.Id == "M01.smartscreen").Fixable);
+        Assert.True(personal.Single(f => f.Id == "M01.uac").Fixable);
     }
 
     [Fact]
@@ -444,10 +448,15 @@ public class RiskyChangesAuditModuleTests
         var pc = new M01Pc();
         pc.Registry.Set(Hklm, M01Pc.WuPolicy, "DoNotConnectToWindowsUpdateInternetLocations", 1);
 
-        var finding = await pc.RunAsync("M01.wu-server");
+        var audit = pc.CreateContext();
+        var findings = await pc.Module.DetectAsync(audit, CancellationToken.None);
+        var finding = findings.Single(f => f.Id == "M01.wu-server");
 
         Assert.Equal(FindingStatus.Warning, finding.Status);
-        Assert.True(finding.Fixable);
+
+        // Lot K7 : la correction reste proposée, non pré-cochée (écart Moyen) ; le constat n'est donc pas « corrigeable » d'emblée.
+        Assert.False(finding.Fixable);
+        Assert.False(pc.Module.Plan(audit, findings).Single(c => c.Id == "M01.wu-server").Recommended);
     }
 
     [Fact]

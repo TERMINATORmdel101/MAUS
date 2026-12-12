@@ -134,7 +134,8 @@ public sealed partial class RiskyChangesAuditModule : IAuditModule
     }
 
     /// <summary>
-    /// Évalue une règle du catalogue JSON ; restaurer une stratégie consiste à supprimer sa valeur, d'où « corrigeable ». Sur un PC
+    /// Évalue une règle du catalogue JSON ; restaurer une stratégie consiste à supprimer sa valeur. « Corrigeable » seulement si le
+    /// constat est Critique : l'étape Plan propose la correction dans tous les cas, mais ne la pré-coche qu'alors. Sur un PC
     /// géré, une valeur posée sous la clé des stratégies (<c>SOFTWARE\Policies</c>, où écrivent les stratégies de groupe et la gestion
     /// à distance) relève de l'organisation : simple information, sans correction (<see cref="OrganisationPolicy"/>). Une valeur hors
     /// de cette clé (<c>EnableLUA</c>, que d'autres outils écrivent aussi) reste jugée, par prudence.
@@ -148,7 +149,9 @@ public sealed partial class RiskyChangesAuditModule : IAuditModule
             return finding;
         }
 
-        return managed && IsPolicyKey(rule.Path) ? OrganisationPolicy(finding) : finding with { Fixable = true };
+        return managed && IsPolicyKey(rule.Path)
+            ? OrganisationPolicy(finding)
+            : finding with { Fixable = finding.Severity == Severity.Critical && rule.Fix?.ToWrites(rule) is { Count: > 0 } };
     }
 
     /// <summary>Clé où Windows range les stratégies (de groupe, ou posées par une gestion à distance).</summary>

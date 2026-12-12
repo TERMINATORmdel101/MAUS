@@ -29,7 +29,7 @@ public sealed partial class RiskyChangesAuditModule
 
     private static Check WebViewCheck => new("M01.webview2", T("Composant WebView2 et Microsoft Edge"), ComponentsCategory, Severity.High);
 
-    private static Check PageFileCheck => new("M01.pagefile", T("Fichier d'échange"), ComponentsCategory, Severity.Medium, Fixable: true);
+    private static Check PageFileCheck => new("M01.pagefile", T("Fichier d'échange"), ComponentsCategory, Severity.Medium);
 
     private static Finding DetectCoreServices(IRegistryReader registry, IReadOnlyList<SecurityProduct>? antivirus)
     {

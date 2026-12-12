@@ -34,7 +34,7 @@ public sealed partial class RiskyChangesAuditModule
 
     private static Check TargetVersionCheck => new("M01.wu-target-version", T("Version de Windows figée"), UpdateCategory, Severity.High, Fixable: true);
 
-    private static Check UpdateTasksCheck => new("M01.wu-tasks", T("Tâches de maintenance de Windows Update"), UpdateCategory, Severity.Medium, Fixable: true);
+    private static Check UpdateTasksCheck => new("M01.wu-tasks", T("Tâches de maintenance de Windows Update"), UpdateCategory, Severity.Medium);
 
     private static Finding DetectUpdateServices(IRegistryReader registry)
     {
@@ -61,7 +61,11 @@ public sealed partial class RiskyChangesAuditModule
         }
 
         var severity = broken.Select(severityOf).Max();
-        return check.Deviation(string.Join(ListSeparator, broken.Select(s => s.Describe())), expected, explanation, advice, severity);
+        var deviation = check.Deviation(string.Join(ListSeparator, broken.Select(s => s.Describe())), expected, explanation, advice, severity);
+
+        // L'étape Plan ne fait que réactiver un service désactivé dont elle connaît le démarrage d'origine : un service absent
+        // ne se répare pas seul.
+        return deviation with { Fixable = deviation.Fixable && broken.Any(s => s.IsDisabled && DefaultServiceStart.ContainsKey(s.Name)) };
     }
 
     private static Finding DetectWsus(IRegistryReader registry, bool managed)

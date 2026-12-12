@@ -75,5 +75,60 @@ public class FixableMatchesPlanTests
         Assert.True(PlanBeforeK7[scenario] == Hash(dump), $"Le plan du scénario {scenario} a changé :\n{dump}");
     }
 
+    /// <summary>
+    /// Un cas par écart du rapport K7 : la valeur de « corrigeable » lue sans droits, et ce que le Plan propose pour ce constat
+    /// (« pré-cochée », « proposée » sans être cochée, ou « aucune »). Le plan lui-même est celui d'avant le lot (test ci-dessus).
+    /// </summary>
+    [Theory]
+    // B1 : correction proposée sans être pré-cochée, car le constat n'est pas Critique.
+    [InlineData("m01-ecarts-moyens-sans-droits", "M01.defender-policy", false, "proposée")]
+    [InlineData("m01-ecarts-moyens-sans-droits", "M01.smartscreen", false, "proposée")]
+    [InlineData("m01-ecarts-moyens-sans-droits", "M01.wu-auto-update", false, "proposée")]
+    [InlineData("m01-ecarts-moyens-sans-droits", "M01.uac-prompt", false, "proposée")]
+    [InlineData("m01-ecarts-moyens-sans-droits", "M01.wu-target-version", false, "proposée")]
+    [InlineData("m01-ecarts-moyens-sans-droits", "M01.wu-pause", false, "proposée")]
+    [InlineData("m01-ecarts-moyens-sans-droits", "M01.core-services", false, "proposée")]
+    [InlineData("m01-ecarts-moyens-sans-droits", "M01.ifeo-debugger", false, "proposée")]
+    [InlineData("m01-ecarts-moyens-sans-droits", "M01.defender-realtime", false, "proposée")]
+    [InlineData("m01-ecarts-moyens-sans-droits", "M01.firewall", false, "proposée")]
+    [InlineData("m01-ecarts-moyens-sans-droits", "M01.wu-server", false, "proposée")]
+    [InlineData("m01-ecarts-moyens-sans-droits", "M01.appinit", false, "proposée")]
+    [InlineData("m01-debloque-sans-droits", "M01.uac-prompt", false, "proposée")]
+    [InlineData("m01-debloque-sans-droits", "M01.wu-target-version", false, "proposée")]
+    [InlineData("m01-debloque-sans-droits", "M01.core-services", false, "proposée")]
+    // B1 : les constats Critiques restent « corrigeables », leur correction reste pré-cochée.
+    [InlineData("m01-debloque-sans-droits", "M01.uac", true, "pré-cochée")]
+    [InlineData("m01-debloque-sans-droits", "M01.defender-realtime", true, "pré-cochée")]
+    [InlineData("m01-debloque-sans-droits", "M01.firewall", true, "pré-cochée")]
+    [InlineData("m01-debloque-sans-droits", "M01.wu-server", true, "pré-cochée")]
+    [InlineData("m01-debloque-sans-droits", "M01.wu-services", true, "pré-cochée")]
+    [InlineData("m01-debloque-sans-droits", "M01.winlogon", true, "pré-cochée")]
+    [InlineData("m01-debloque-sans-droits", "M01.appinit", true, "pré-cochée")]
+    // B2 : contrôles sans étape Plan.
+    [InlineData("m01-rien-a-ecrire-sans-droits", "M01.dep", false, "aucune")]
+    [InlineData("m01-rien-a-ecrire-sans-droits", "M01.driver-signing", false, "aucune")]
+    [InlineData("m01-rien-a-ecrire-sans-droits", "M01.pagefile", false, "aucune")]
+    [InlineData("m01-rien-a-ecrire-sans-droits", "M01.hosts", false, "aucune")]
+    [InlineData("m01-rien-a-ecrire-sans-droits", "M01.defender-exclusions", false, "aucune")]
+    [InlineData("m01-rien-a-ecrire-sans-droits", "M01.wu-tasks", false, "aucune")]
+    [InlineData("m01-rien-a-ecrire", "M01.boot-timer", false, "aucune")]
+    // B3 : constat Critique, mais rien à écrire (pas de stratégie à supprimer, service absent).
+    [InlineData("m01-rien-a-ecrire-sans-droits", "M01.defender-realtime", false, "aucune")]
+    [InlineData("m01-rien-a-ecrire-sans-droits", "M01.firewall", false, "aucune")]
+    [InlineData("m01-rien-a-ecrire-sans-droits", "M01.wu-services", false, "aucune")]
+    [InlineData("m01-aucun-antivirus-sans-droits", "M01.defender-realtime", false, "aucune")]
+    // B3 : la valeur DisableRealtimeMonitoring existe (mais ne vaut pas 1) : le Plan la supprime, pré-cochée.
+    [InlineData("m01-temps-reel-coupe-valeur-0-sans-droits", "M01.defender-realtime", true, "pré-cochée")]
+    [InlineData("m01-aucun-antivirus-valeur-0-sans-droits", "M01.defender-realtime", true, "pré-cochée")]
+    public async Task Fixable_without_admin_rights_says_whether_the_plan_preselects_a_fix(string scenario, string findingId, bool fixable, string plan)
+    {
+        var (module, context) = FixableScenarios.All[scenario]();
+        var findings = await module.DetectAsync(context, CancellationToken.None);
+        var changes = module.Plan(context, findings).Where(c => (c.FindingId ?? c.Id) == findingId).ToList();
+
+        Assert.Equal(fixable, findings.Single(f => f.Id == findingId).Fixable);
+        Assert.Equal(plan, changes.Count == 0 ? "aucune" : changes.Any(c => c.Recommended && !c.Advanced) ? "pré-cochée" : "proposée");
+    }
+
     private static string Hash(string dump) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(dump)));
 }
