@@ -151,7 +151,7 @@ public sealed partial class RiskyChangesAuditModule : IAuditModule
 
         return managed && IsPolicyKey(rule.Path)
             ? OrganisationPolicy(finding)
-            : finding with { Fixable = finding.Severity == Severity.Critical && rule.Fix?.ToWrites(rule) is { Count: > 0 } };
+            : finding with { Fixable = finding.Severity == Severity.Critical && rule.Fix is { Advanced: false } fix && fix.ToWrites(rule) is { Count: > 0 } };
     }
 
     /// <summary>Clé où Windows range les stratégies (de groupe, ou posées par une gestion à distance).</summary>
