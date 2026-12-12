@@ -857,7 +857,8 @@ public static class Ui
 
     public static string OfferAllFeaturesIntro => T("Sans droits administrateur, MAUS fonctionne en mode limité : les options qui en ont besoin sont grisées. Le bouton « Toutes les fonctionnalités », en haut de la fenêtre, demande l'autorisation de Windows ; après 15 minutes sans utilisation, les droits se referment seuls.");
 
-    public static string OfferAllFeatures => T("À l'ouverture, me demander : mode limité ou toutes les fonctionnalités");
+    /// <summary>Le choix du mode à l'ouverture n'existe plus qu'en mode technicien (0.8.8, <see cref="OpeningOffer"/>).</summary>
+    public static string OfferAllFeatures => T("En mode technicien, à l'ouverture, me demander : mode limité ou toutes les fonctionnalités");
 
     public static string LimitedModeBanner => T("Mode limité : les options grisées ont besoin des droits administrateur.");
 
