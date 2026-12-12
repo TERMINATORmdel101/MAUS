@@ -1,0 +1,145 @@
+<UserControl x:Class="Maus.App.Views.SimpleHome"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="clr-namespace:Maus.App.ViewModels"
+             xmlns:controls="clr-namespace:Maus.App.Controls">
+    <!-- L'écran simple : un gros bouton, le constat en mots simples, Réparer ou Optimiser. DataContext : SimpleHomeViewModel. -->
+    <Grid MaxWidth="760" Margin="24" HorizontalAlignment="Center">
+
+        <!-- Avant le test. -->
+        <StackPanel x:Name="ReadyPanel" VerticalAlignment="Center" Visibility="{Binding IsReady, Converter={StaticResource BoolToVisibility}}">
+            <TextBlock Text="{x:Static vm:SimpleHomeViewModel.HelloText}" Style="{StaticResource Muted}" HorizontalAlignment="Center" />
+            <TextBlock Text="{x:Static vm:SimpleHomeViewModel.QuestionText}" Style="{StaticResource PageTitle}" HorizontalAlignment="Center" Margin="0,4,0,0" />
+            <TextBlock Text="{x:Static vm:SimpleHomeViewModel.PromiseText}" Style="{StaticResource Muted}" HorizontalAlignment="Center" Margin="0,8,0,0" />
+            <TextBlock Text="{x:Static vm:SimpleHomeViewModel.PrivacyText}" Style="{StaticResource Muted}" HorizontalAlignment="Center" />
+            <Button x:Name="TestButton" Style="{StaticResource PrimaryButton}" Content="{x:Static vm:SimpleHomeViewModel.TestButtonText}" Command="{Binding StartTestCommand}" AutomationProperties.HelpText="{x:Static vm:SimpleHomeViewModel.PromiseText}"
+                    FontSize="{StaticResource FontSizeSectionTitle}" Padding="40,16" Margin="0,24,0,0" HorizontalAlignment="Center" />
+            <TextBlock Text="{Binding LastTestText}" Style="{StaticResource Muted}" FontSize="{StaticResource FontSizeSmall}" HorizontalAlignment="Center" Margin="0,10,0,0" />
+            <Button Style="{StaticResource SoftButton}" Content="{x:Static vm:SimpleHomeViewModel.MoreToolsText}" Command="{Binding MoreToolsCommand}" HorizontalAlignment="Center" Margin="0,32,0,0" />
+        </StackPanel>
+
+        <!-- Pendant le test : l'anneau et les cinq étapes, chacune avec son pictogramme (fait, en cours, à venir). -->
+        <StackPanel x:Name="TestingPanel" VerticalAlignment="Center" Visibility="{Binding IsTesting, Converter={StaticResource BoolToVisibility}}">
+            <TextBlock Text="{x:Static vm:SimpleHomeViewModel.LookingText}" Style="{StaticResource PageTitle}" HorizontalAlignment="Center" />
+            <Grid Width="120" Height="120" Margin="0,16,0,8" HorizontalAlignment="Center">
+                <controls:RingGauge Value="{Binding Progress}" Stroke="{DynamicResource MausAccent}" />
+            </Grid>
+            <ItemsControl Focusable="False" ItemsSource="{Binding CheckSteps}" HorizontalAlignment="Center">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate DataType="{x:Type vm:SimpleCheckStep}">
+                        <StackPanel Orientation="Horizontal" Margin="0,3">
+                            <TextBlock Text="{Binding Icon}" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Width="22" VerticalAlignment="Center" />
+                            <TextBlock Text="{Binding Label}" AutomationProperties.HelpText="{Binding StateText}" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <TextBlock Text="{x:Static vm:SimpleHomeViewModel.NothingChangedText}" Style="{StaticResource Muted}" HorizontalAlignment="Center" Margin="0,16,0,0" />
+            <Button Style="{StaticResource SoftButton}" Content="{x:Static vm:SimpleHomeViewModel.StopText}" Command="{Binding StopTestCommand}" HorizontalAlignment="Center" Margin="0,12,0,0" />
+        </StackPanel>
+
+        <!-- Le constat : le verdict, deux cartes, ce qu'il faut faire soi-même et le détail complet. -->
+        <StackPanel x:Name="ResultsPanel" Visibility="{Binding IsResults, Converter={StaticResource BoolToVisibility}}">
+            <DockPanel>
+                <TextBlock DockPanel.Dock="Right" Text="{Binding ScoreText}" Style="{StaticResource Muted}" FontSize="{StaticResource FontSizeSmall}" VerticalAlignment="Center"
+                           Visibility="{Binding HasScore, Converter={StaticResource BoolToVisibility}}" />
+                <TextBlock Text="{Binding VerdictIcon}" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="{StaticResource FontSizeSectionTitle}" VerticalAlignment="Center" Margin="0,0,10,0" />
+                <TextBlock Text="{Binding Verdict}" Style="{StaticResource PageTitle}" TextWrapping="Wrap" />
+            </DockPanel>
+            <TextBlock Text="{Binding RestText}" Style="{StaticResource Muted}" Margin="0,4,0,12" Visibility="{Binding HasOkCount, Converter={StaticResource BoolToVisibility}}" />
+
+            <Border Style="{StaticResource SoftCard}" Background="{DynamicResource PastelRose}" BorderBrush="{DynamicResource PastelRoseStroke}" Margin="0,0,0,10"
+                    Visibility="{Binding HasRepair, Converter={StaticResource BoolToVisibility}}">
+                <StackPanel>
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="&#xE90F;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Foreground="{DynamicResource PastelRoseInk}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                        <TextBlock Text="{x:Static vm:SimpleHomeViewModel.RepairHeading}" Style="{StaticResource CardTitle}" Foreground="{DynamicResource PastelRoseInk}" />
+                    </StackPanel>
+                    <TextBlock Text="{x:Static vm:SimpleHomeViewModel.RepairSubtitle}" Style="{StaticResource Muted}" Margin="0,0,0,6" />
+                    <ItemsControl Focusable="False" ItemsSource="{Binding RepairPreview}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate DataType="{x:Type vm:SimpleLine}">
+                                <StackPanel Margin="0,3">
+                                    <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                    <TextBlock Text="{Binding Why}" Style="{StaticResource Muted}" TextWrapping="Wrap" Visibility="{Binding HasWhy, Converter={StaticResource BoolToVisibility}}" />
+                                </StackPanel>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <TextBlock Text="{Binding RepairMoreText}" Style="{StaticResource Muted}" Visibility="{Binding HasRepairMore, Converter={StaticResource BoolToVisibility}}" />
+                    <Button Style="{StaticResource PrimaryButton}" Content="{Binding RepairButtonText}" Command="{Binding RepairCommand}" HorizontalAlignment="Left" Margin="0,10,0,0" />
+                </StackPanel>
+            </Border>
+
+            <Border Style="{StaticResource SoftCard}" Background="{DynamicResource PastelBlue}" BorderBrush="{DynamicResource PastelBlueStroke}" Margin="0,0,0,10"
+                    Visibility="{Binding HasOptimize, Converter={StaticResource BoolToVisibility}}">
+                <StackPanel>
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="&#xE945;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Foreground="{DynamicResource PastelBlueInk}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                        <TextBlock Text="{x:Static vm:SimpleHomeViewModel.OptimizeHeading}" Style="{StaticResource CardTitle}" Foreground="{DynamicResource PastelBlueInk}" />
+                    </StackPanel>
+                    <TextBlock Text="{x:Static vm:SimpleHomeViewModel.OptimizeSubtitle}" Style="{StaticResource Muted}" Margin="0,0,0,6" />
+                    <ItemsControl Focusable="False" ItemsSource="{Binding OptimizePreview}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate DataType="{x:Type vm:SimpleLine}">
+                                <StackPanel Margin="0,3">
+                                    <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                    <TextBlock Text="{Binding Why}" Style="{StaticResource Muted}" TextWrapping="Wrap" Visibility="{Binding HasWhy, Converter={StaticResource BoolToVisibility}}" />
+                                </StackPanel>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <TextBlock Text="{Binding OptimizeMoreText}" Style="{StaticResource Muted}" Visibility="{Binding HasOptimizeMore, Converter={StaticResource BoolToVisibility}}" />
+                    <Button Style="{StaticResource SoftButton}" Content="{Binding OptimizeButtonText}" Command="{Binding OptimizeCommand}" HorizontalAlignment="Left" Margin="0,10,0,0" />
+                </StackPanel>
+            </Border>
+
+            <Button Style="{StaticResource SoftButton}" Content="{Binding DoItYourselfText}" Command="{Binding DoItYourselfCommand}" HorizontalAlignment="Left" Margin="0,4,0,0"
+                    Visibility="{Binding HasDoItYourself, Converter={StaticResource BoolToVisibility}}" />
+            <Button Style="{StaticResource SoftButton}" Content="{x:Static vm:SimpleHomeViewModel.SeeDetailsText}" Command="{Binding SeeDetailsCommand}" HorizontalAlignment="Left" Margin="0,8,0,0" />
+        </StackPanel>
+
+        <!-- La feuille de confirmation : tout est coché d'avance, rien n'est appliqué sans « Réparer maintenant ». -->
+        <StackPanel x:Name="ConfirmPanel" Visibility="{Binding IsConfirm, Converter={StaticResource BoolToVisibility}}">
+            <TextBlock Text="{Binding ConfirmTitle}" Style="{StaticResource PageTitle}" />
+            <ItemsControl Focusable="False" ItemsSource="{Binding ConfirmLines}" Margin="0,12,0,0">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate DataType="{x:Type vm:SimpleLine}">
+                        <DockPanel Margin="0,4">
+                            <TextBlock DockPanel.Dock="Right" Text="{x:Static vm:SimpleHomeViewModel.UndoableText}" Style="{StaticResource Muted}" FontSize="{StaticResource FontSizeSmall}" VerticalAlignment="Center" Margin="8,0,0,0"
+                                       Visibility="{Binding Undoable, Converter={StaticResource BoolToVisibility}}" />
+                            <CheckBox IsChecked="{Binding IsChecked}" Content="{Binding Title}" AutomationProperties.HelpText="{Binding Why}" VerticalAlignment="Center" />
+                        </DockPanel>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <TextBlock Text="{x:Static vm:SimpleHomeViewModel.PermissionText}" TextWrapping="Wrap" Margin="0,12,0,0"
+                       Visibility="{Binding NeedsPermission, Converter={StaticResource BoolToVisibility}}" />
+            <TextBlock Text="{x:Static vm:SimpleHomeViewModel.RestorePointText}" Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,8,0,0" />
+            <StackPanel Orientation="Horizontal" Margin="0,16,0,0">
+                <Button Style="{StaticResource PrimaryButton}" Content="{Binding ConfirmButtonText}" Command="{Binding ConfirmCommand}" Margin="0,0,8,0" />
+                <Button Style="{StaticResource SoftButton}" Content="{x:Static vm:SimpleHomeViewModel.NotNowText}" Command="{Binding NotNowCommand}" />
+            </StackPanel>
+        </StackPanel>
+
+        <!-- Le travail : l'anneau, rien d'autre à cliquer. -->
+        <StackPanel x:Name="WorkingPanel" VerticalAlignment="Center" Visibility="{Binding IsWorking, Converter={StaticResource BoolToVisibility}}">
+            <TextBlock Text="{Binding WorkingText}" Style="{StaticResource PageTitle}" HorizontalAlignment="Center" />
+            <Grid Width="120" Height="120" Margin="0,16,0,8" HorizontalAlignment="Center">
+                <controls:RingGauge Value="{Binding Progress}" Stroke="{DynamicResource MausAccent}" />
+            </Grid>
+        </StackPanel>
+
+        <!-- La fin. -->
+        <StackPanel x:Name="DonePanel" VerticalAlignment="Center" Visibility="{Binding IsDone, Converter={StaticResource BoolToVisibility}}">
+            <controls:DoneMark Width="72" Height="72" HorizontalAlignment="Center" />
+            <TextBlock Text="{x:Static vm:SimpleHomeViewModel.DoneTitle}" Style="{StaticResource PageTitle}" HorizontalAlignment="Center" Margin="0,12,0,0" />
+            <TextBlock Text="{Binding DoneText}" HorizontalAlignment="Center" Margin="0,6,0,0" />
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,20,0,0">
+                <Button Style="{StaticResource PrimaryButton}" Content="{x:Static vm:SimpleHomeViewModel.RetestText}" Command="{Binding RetestCommand}" Margin="0,0,8,0" />
+                <Button Style="{StaticResource SoftButton}" Content="{x:Static vm:SimpleHomeViewModel.UndoText}" Command="{Binding UndoCommand}"
+                        Visibility="{Binding CanUndo, Converter={StaticResource BoolToVisibility}}" />
+            </StackPanel>
+        </StackPanel>
+    </Grid>
+</UserControl>
