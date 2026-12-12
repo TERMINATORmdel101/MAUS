@@ -8,6 +8,10 @@
 
 **Gratuit · Libre (GPL-3.0) · Aucune donnée collectée · Version alpha 0.8.7.3**
 
+> **Prochaine version : la 0.8.8, prévue le 16 décembre 2026.** Un nouvel accueil simple : un grand bouton « Tester mon PC », qui ne change aucun réglage, puis « À réparer » et « À optimiser » avec un bouton chacun. Rien n'est modifié sans votre accord. Elle sortira d'abord ici, sur GitHub ; winget et le Microsoft Store suivront après leur vérification.
+>
+> *Next release: 0.8.8, planned for December 16, 2026. A new simple home screen: one big “Test my PC” button that changes no setting, then “To repair” and “To optimize” with one button each. Nothing is changed without your consent. It will be released here on GitHub first; winget and the Microsoft Store will follow after their review.*
+
 **Disponible sur le [Microsoft Store](https://apps.microsoft.com/detail/9NXNPZX2LFQF)** depuis novembre 2026. Ou avec winget :
 
 ```powershell
