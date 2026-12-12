@@ -117,6 +117,8 @@ public sealed class SimpleHomeViewModel : ObservableObject
     private string? _notCheckedText;
     private string? _doItYourselfText;
     private string _scoreText = string.Empty;
+    private int? _scoreValue;
+    private bool _isVerdictWrong;
     private SimpleFamily _confirmFamily;
     private SimpleFamily _doneFamily;
     private int _doneCount;
@@ -368,6 +370,16 @@ public sealed class SimpleHomeViewModel : ObservableObject
 
     public bool HasScore => _scoreText.Length > 0;
 
+    /// <summary>Le score en nombre, pour le petit anneau (sur 100) ; absent sans score.</summary>
+    public double ScoreValue => _scoreValue ?? 0;
+
+    public string ScoreNumber => _scoreValue is { } score ? score.ToString(Culture) : string.Empty;
+
+    public bool HasScoreRing => _scoreValue is not null;
+
+    /// <summary>Quelque chose ne va pas (le rond du verdict est rose, sinon vert ; son pictogramme le dit aussi).</summary>
+    public bool IsVerdictWrong => _isVerdictWrong;
+
     /// <summary>
     /// Le verdict, calculé par <see cref="SimpleVerdict"/> : « Votre PC va bien » seulement si aucun Problème ni À surveiller n'a été
     /// vu, même parmi ce qui est à faire soi-même.
@@ -466,7 +478,7 @@ public sealed class SimpleHomeViewModel : ObservableObject
     /// Le constat, rangé par <see cref="SimpleVerdict"/>. Avant l'ouverture des droits, les cartes sont une estimation (indication
     /// « corrigeable » des constats) ; la feuille de confirmation, préparée après le test avec droits, donne la liste exacte.
     /// </summary>
-    public void ShowResults(SimpleVerdict verdict, string scoreText, DateTimeOffset at, bool estimated)
+    public void ShowResults(SimpleVerdict verdict, string scoreText, DateTimeOffset at, bool estimated, int? score = null)
     {
         ArgumentNullException.ThrowIfNull(verdict);
 
@@ -480,12 +492,15 @@ public sealed class SimpleHomeViewModel : ObservableObject
         _notCheckedText = verdict.NotCheckedText;
         _doItYourselfText = verdict.DoItYourselfText;
         _scoreText = scoreText;
+        _scoreValue = score is { } value ? Math.Clamp(value, 0, 100) : null;
+        _isVerdictWrong = verdict.HasSomethingWrong;
         ReportProgress(CheckSteps.Count, 100);
         LastTest = at;
         Refresh(nameof(RepairPreview), nameof(OptimizePreview), nameof(HasRepair), nameof(HasOptimize), nameof(HasRepairMore), nameof(HasOptimizeMore),
             nameof(RepairMoreText), nameof(OptimizeMoreText), nameof(RepairButtonText), nameof(OptimizeButtonText), nameof(HasDoItYourself),
             nameof(DoItYourselfText), nameof(FineText), nameof(HasFineText), nameof(NotCheckedText), nameof(HasNotCheckedText), nameof(ScoreText),
-            nameof(HasScore), nameof(Verdict), nameof(VerdictIcon), nameof(ShowFixActions), nameof(IsEstimate), nameof(ShowEstimateNote));
+            nameof(HasScore), nameof(Verdict), nameof(VerdictIcon), nameof(ShowFixActions), nameof(IsEstimate), nameof(ShowEstimateNote),
+            nameof(ScoreValue), nameof(ScoreNumber), nameof(HasScoreRing), nameof(IsVerdictWrong));
         Step = SimpleStep.Results;
     }
 

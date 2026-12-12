@@ -194,11 +194,11 @@ public sealed partial class MainViewModel
     private void ShowSimpleResults(SimpleHomeViewModel home)
     {
         var verdict = SimpleVerdict.From(_results, IsLimitedAudit ? null : [.. Changes.Select(c => c.Change)]);
-        var score = !HasScore ? string.Empty
+        var scoreText = !HasScore ? string.Empty
             : IsScorePartial ? T("Score : {0} sur 100 (audit partiel).", Score)
             : T("Score : {0} sur 100.", Score);
         home.NeedsPermission = !ElevationState.Current.IsFull;
-        home.ShowResults(verdict, score, DateTimeOffset.Now, estimated: IsLimitedAudit);
+        home.ShowResults(verdict, scoreText, DateTimeOffset.Now, estimated: IsLimitedAudit, score: HasScore ? Score : null);
     }
 
     private async Task StartSimpleTestAsync()

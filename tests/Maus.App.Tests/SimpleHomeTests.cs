@@ -473,6 +473,9 @@ public sealed class SimpleHomeTests
                     <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
                     <sys:Double x:Key="FontSizeSmall">12</sys:Double>
                     <sys:Double x:Key="FontSizeSectionTitle">20</sys:Double>
+                    <sys:Double x:Key="FontSizeLead">15</sys:Double>
+                    <sys:Double x:Key="FontSizeCardTitle">16</sys:Double>
+                    <Style x:Key="Card" TargetType="Border" />
                     <Style x:Key="SoftCard" TargetType="Border" />
                     <Style x:Key="SoftButton" TargetType="Button" />
                     <Style x:Key="PrimaryButton" TargetType="Button" />
