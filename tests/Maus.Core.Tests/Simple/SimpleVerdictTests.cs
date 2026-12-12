@@ -129,6 +129,27 @@ public class SimpleVerdictTests
         Assert.Equal(1, verdict.ToRepairCount);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Where_maus_applies_no_fix_nothing_is_promised(bool withPlan)
+    {
+        // PC géré par une organisation : avec ou sans corrections préparées, tout ce qui ne va pas est « à faire vous-même ».
+        var results = new[] { Module("M05", Found("M05.plan", FindingStatus.Improvable, fixable: true), Found("M05.disk", FindingStatus.Problem, fixable: true), Found("M05.ok", FindingStatus.Ok)) };
+        IReadOnlyList<PlannedChange>? changes = withPlan ? [Change("M05.plan"), Change("M05.disk")] : null;
+
+        var verdict = SimpleVerdict.From(results, changes, fixesBlocked: true);
+
+        Assert.Empty(verdict.Repair);
+        Assert.Empty(verdict.Optimize);
+        Assert.Equal(["M05.disk", "M05.plan"], verdict.DoItYourself.Select(l => l.FindingId).Order(StringComparer.Ordinal));
+        Assert.All(verdict.DoItYourself, line => Assert.Empty(line.Changes));
+
+        // Le constat lui-même ne change pas : ce qui ne va pas reste dit.
+        Assert.True(verdict.HasSomethingWrong);
+        Assert.Equal(SimpleVerdict.From(results, changes).Verdict, verdict.Verdict);
+    }
+
     [Fact]
     public void Without_prepared_fixes_the_fixable_mark_is_the_estimate()
     {

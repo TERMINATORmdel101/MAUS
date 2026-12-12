@@ -193,12 +193,19 @@ public sealed partial class MainViewModel
     /// <summary>Le constat de l'écran simple, d'après le dernier audit (et ses corrections, s'il s'est fait avec les droits).</summary>
     private void ShowSimpleResults(SimpleHomeViewModel home)
     {
-        var verdict = SimpleVerdict.From(_results, IsLimitedAudit ? null : [.. Changes.Select(c => c.Change)]);
+        // PC géré par une organisation (ou gestion illisible) : le moteur refuse toute correction. L'écran ne promet donc rien, ne
+        // montre ni « Réparer » ni « Optimiser », et dit pourquoi.
+        var blocked = IsFixingBlockedHere;
+        var verdict = SimpleVerdict.From(_results, IsLimitedAudit ? null : [.. Changes.Select(c => c.Change)], fixesBlocked: blocked);
         var scoreText = !HasScore ? string.Empty
             : IsScorePartial ? T("Score : {0} sur 100 (audit partiel).", Score)
             : T("Score : {0} sur 100.", Score);
         home.NeedsPermission = !ElevationState.Current.IsFull;
         home.ShowResults(verdict, scoreText, DateTimeOffset.Now, estimated: IsLimitedAudit, score: HasScore ? Score : null);
+        if (blocked)
+        {
+            home.BackToResults(BlockingReason);
+        }
     }
 
     private async Task StartSimpleTestAsync()

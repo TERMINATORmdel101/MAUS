@@ -2,6 +2,7 @@ using Maus.App.ViewModels;
 using Maus.Core;
 using Maus.Core.Engine.Broker;
 using Maus.Core.Fixes;
+using Maus.Core.Hardware;
 using Maus.Core.Simple;
 
 namespace Maus.App.Tests;
@@ -163,6 +164,41 @@ public sealed class SimpleRepairTests
         Assert.False(bench.ViewModel.IsSimpleRepairConfirming);
         Assert.Empty(bench.ViewModel.SimpleRepairChoices);
         Assert.Equal("MAUS n'a rien à optimiser seul pour l'instant.", bench.ViewModel.SimpleRepairReport);
+    });
+
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(false, false)]
+    public void On_a_pc_where_maus_applies_no_fix_the_simple_home_promises_nothing_and_asks_no_rights(bool managed, bool elevatedAudit) => UiThread.Run(async () =>
+    {
+        // PC géré par une organisation, ou gestion illisible : le moteur refuse toute correction, droits ou non.
+        var rights = new Rights { Open = elevatedAudit };
+        using var bench = Bench(rights, elevatedAudit);
+        bench.Snapshot = bench.Snapshot with
+        {
+            Hardware = new HardwareProfile { FormFactor = FormFactor.Desktop, IsManaged = managed, ManagementUnknown = !managed },
+            BlockingReason = "Aucune correction sur ce PC.",
+        };
+        await bench.ViewModel.RunAuditAsync();
+
+        // Le constat : ni « Réparer » ni « Optimiser », tout est « à faire vous-même », et la raison est dite.
+        var home = bench.ViewModel.SimpleHome;
+        Assert.False(home.HasRepair);
+        Assert.False(home.HasOptimize);
+        Assert.False(home.ShowFixActions);
+        Assert.False(home.ShowEstimateNote);
+        Assert.Equal(4, home.DoItYourselfLines.Count);
+        Assert.Equal("Aucune correction sur ce PC.", home.Notice);
+
+        // Même appelée directement, la réparation ne demande aucun droit et ne refait aucun test.
+        Assert.False(await bench.ViewModel.PrepareSimpleRepairAsync(SimpleFamily.Repair));
+        Assert.Equal(0, rights.Asked);
+        Assert.Equal(1, Count(bench, nameof(IMausEngine.RunAuditAsync)));
+        Assert.Empty(bench.ViewModel.SimpleRepairChoices);
+        Assert.Equal("Aucune correction sur ce PC.", bench.ViewModel.SimpleRepairReport);
+        Assert.Equal(0, Count(bench, nameof(IMausEngine.ApplyAsync)));
     });
 
     [Fact]

@@ -115,7 +115,10 @@ public sealed partial class MainViewModel
     public bool HasOtherAccountNotice => OtherAccountNotice is not null;
 
     /// <summary>Audit sans droits sur un PC qui n'est pas géré par une organisation : le mode limité, qui n'est pas une anomalie.</summary>
-    private bool IsPlainLimitedAudit => IsLimitedAudit && _lastContext?.Hardware is not ({ IsManaged: true } or { ManagementUnknown: true });
+    private bool IsPlainLimitedAudit => IsLimitedAudit && !IsFixingBlockedHere;
+
+    /// <summary>PC géré par une organisation, ou gestion illisible : MAUS n'y applique aucune correction, avec ou sans droits.</summary>
+    private bool IsFixingBlockedHere => _lastContext?.Hardware is { IsManaged: true } or { ManagementUnknown: true };
 
     /// <summary>
     /// Bandeau rouge : un vrai blocage. En mode limité, le résumé en haut de la page dit déjà quoi faire ; les corrections

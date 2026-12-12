@@ -138,9 +138,11 @@ public sealed class SimpleVerdict
     /// <summary>
     /// Range les constats d'un audit. <paramref name="changes"/> : les corrections proposées (étape Plan) ; <c>null</c> si elles ne
     /// sont pas encore préparées (audit sans droits) : l'indication « corrigeable » du constat (<see cref="Finding.Fixable"/>) sert
-    /// alors d'estimation, et les lignes n'ont pas encore de correction.
+    /// alors d'estimation, et les lignes n'ont pas encore de correction. <paramref name="fixesBlocked"/> : MAUS n'applique aucune
+    /// correction sur ce PC, avec ou sans droits (PC géré par une organisation, ou gestion illisible) : rien n'est alors promis, tout
+    /// ce qui ne va pas passe dans « à faire vous-même ».
     /// </summary>
-    public static SimpleVerdict From(IReadOnlyList<ModuleResult> results, IReadOnlyList<PlannedChange>? changes)
+    public static SimpleVerdict From(IReadOnlyList<ModuleResult> results, IReadOnlyList<PlannedChange>? changes, bool fixesBlocked = false)
     {
         ArgumentNullException.ThrowIfNull(results);
 
@@ -185,7 +187,8 @@ public sealed class SimpleVerdict
                 var recommended = all.Where(FixProfile.Recommended.Selects).ToList();
                 // Sans droits, « corrigeable » sert d'estimation, sauf pour la fréquence d'écran : là, il ne sert qu'à l'essai de
                 // fréquence de l'Atelier, et le Plan ne propose aucune correction.
-                var automatic = byFinding is null ? finding.Fixable && !RefreshRateTargets.IsRefreshFinding(finding.Id) : recommended.Count > 0;
+                var automatic = !fixesBlocked
+                    && (byFinding is null ? finding.Fixable && !RefreshRateTargets.IsRefreshFinding(finding.Id) : recommended.Count > 0);
                 var family = !automatic ? SimpleFamily.DoItYourself : IsWrong(finding.Status) ? SimpleFamily.Repair : SimpleFamily.Optimize;
                 var line = new SimpleLine(finding, result.ModuleId, family, WhyOf(finding), family == SimpleFamily.DoItYourself ? [] : recommended, HasOtherFix: all.Count > recommended.Count);
                 (family switch

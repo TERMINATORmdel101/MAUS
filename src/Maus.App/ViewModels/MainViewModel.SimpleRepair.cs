@@ -131,6 +131,13 @@ public sealed partial class MainViewModel
         IsSimpleRepairWorking = true;
         try
         {
+            // PC géré par une organisation (ou gestion illisible) : aucune correction n'y sera appliquée. Ne demander aucun droit.
+            if (IsFixingBlockedHere && BlockingReason is { } forbidden)
+            {
+                SimpleRepairReport = forbidden;
+                return false;
+            }
+
             if (!HasRepairRights() && !await OpenRepairRights())
             {
                 SimpleRepairReport = T("Les droits n'ont pas été ouverts : rien n'a été changé.");
