@@ -18,7 +18,7 @@
 winget install TERMINATORmdel101.MAUS
 ```
 
-Ou téléchargez l'installateur dans les [Releases](https://github.com/TERMINATORmdel101/MAUS/releases/latest) (voir [Installer](#installer)) : la 0.8.8 y est disponible en premier ; winget et le Microsoft Store suivront après leur vérification, et proposent une version précédente d'ici là. Windows 11 23H2 ou plus récent. Aide et questions : [site d'aide de MAUS](https://sites.google.com/view/maus-help/accueil).
+Ou téléchargez l'installateur dans les [Releases](https://github.com/TERMINATORmdel101/MAUS/releases/latest) (voir [Installer](#installer)) : la 0.8.8 y est disponible, ainsi qu'avec winget ; le Microsoft Store suivra après sa vérification, et propose une version précédente d'ici là. Windows 11 23H2 ou plus récent. Aide et questions : [site d'aide de MAUS](https://sites.google.com/view/maus-help/accueil).
 
 ## En bref
 
@@ -91,7 +91,7 @@ Ces droits ne sont donnés qu'à un **moteur** séparé : il n'accepte qu'une li
 
 ## État du projet
 
-Version actuelle : **0.8.8** (16 décembre 2026, sur GitHub ; winget et le Microsoft Store suivront après leur vérification), en **alpha** : à essayer d'abord sur un PC dont les données sont sauvegardées. Elle passe plus de 3 500 tests automatiques, avec registre, WMI et matériel simulés.
+Version actuelle : **0.8.8** (16 décembre 2026, sur GitHub et winget ; le Microsoft Store suivra après sa vérification), en **alpha** : à essayer d'abord sur un PC dont les données sont sauvegardées. Elle passe plus de 3 500 tests automatiques, avec registre, WMI et matériel simulés.
 
 **Essayé en vrai sur les PC Windows du porteur du projet** : pendant la préparation de la 0.8.6, l'audit avec et sans droits administrateur, une correction appliquée puis annulée, un point de restauration, la page Suivi, la fenêtre de confirmation du moteur, « Refermer les droits », le benchmark complet en 1440p et en 4K (processeur Intel) ; pour la 0.8.7, l'audit sans droits administrateur sur un PC AMD Ryzen 9 9900X3D avec de la mémoire DDR5, une carte NVIDIA et une puce graphique AMD.
 
