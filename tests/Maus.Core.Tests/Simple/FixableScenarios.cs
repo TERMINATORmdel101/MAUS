@@ -16,7 +16,7 @@ namespace Maus.Core.Tests.Simple;
 
 /// <summary>
 /// PC simulés du lot K7 (« corrigeable » sans droits contre corrections du Plan) : chaque scénario donne un module corrigeable
-/// et un contexte d'audit. Ils couvrent les écarts relevés dans analyse-claude/refonte-0.8.8/fixable-k7.md (B1 à B5 et B7),
+/// et un contexte d'audit. Ils couvrent les écarts trouvés entre les deux pendant la préparation de la 0.8.8,
 /// avec et sans droits administrateur.
 /// </summary>
 internal static class FixableScenarios
