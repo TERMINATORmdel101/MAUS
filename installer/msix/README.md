@@ -116,7 +116,8 @@ Nouveautés des versions précédentes : `CHANGELOG.md`.
 - **Politique de confidentialité** : https://github.com/TERMINATORmdel101/MAUS/blob/main/PRIVACY
 - **Site web** : https://sites.google.com/view/maus-help/accueil
 - **Contact d'assistance** : https://sites.google.com/view/maus-help/accueil
-- **Captures** : `docs/captures` (accueil, Suivi, Atelier > Tests, Benchmark). La capture de la fenêtre de surveillance est en
+- **Captures** : `docs/captures` (nouvel accueil simple en premier : `accueil.png`, `accueil-test.png`, `accueil-constat.png`,
+  `accueil-reparer.png`, `accueil-fait.png` ; puis Suivi, Atelier > Tests, Benchmark, encore en 0.8.6). La capture de la fenêtre de surveillance est en
   hauteur ; le Store demande des captures d'ordinateur d'au moins 1366 × 768 : la garder pour GitHub seulement.
 - **Classification par âge** : questionnaire du Partner Center (aucun contenu sensible, pas d'achats, pas de discussion
   entre utilisateurs).

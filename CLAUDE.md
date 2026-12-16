@@ -112,14 +112,15 @@ Seulement avec l'accord du porteur.
 5. winget : copier le dossier de la version précédente dans `installer/winget/manifests/t/TERMINATORmdel101/MAUS/`, changer version, date, adresse et SHA-256, `winget validate --manifest`, puis dans le clone `.worktrees\_winget` : branche partie de `upstream/master`, commit « New version: TERMINATORmdel101.MAUS version X.Y.Z », envoi sur le fork, `gh pr create -R microsoft/winget-pkgs`.
 6. Store : voir `installer/msix/README.md` ; garder `docs/store-security-design.md` exact pour la version soumise, et ne pas le déplacer (le Store le cite à ce chemin).
 
-## État (12/12/2026)
+## État (16/12/2026)
 
-- **Publiées** : 0.8.5 (30/10 ; Microsoft Store le 10/11/2026, `allowElevation` accordé), 0.8.6 (10/11 ; Store le 11/11), 0.8.7 (24/11, GitHub et Store), 0.8.7.1 (25/11, GitHub seulement), 0.8.7.2 (01/12 : GitHub ; winget et Store soumis ensuite), 0.8.7.3 (03/12, GitHub et winget, pas le Store). Chaque version a son étiquette Git.
-- **0.8.8 en préparation**, en local sur la branche `suite-0.8.8`, rien d'envoyé (contenu : `CHANGELOG.md`) : nouvel accueil simple « Tester mon PC », fiches mémoire et carte graphique, mode technicien, allemand et portugais du Brésil. 340 tests de l'application et 3 667 du cœur, 0 avertissement. Envoi et publication seulement sur l'accord du porteur ; il soumet lui-même au Store. Captures de `docs/captures` (encore 0.7.5) à refaire.
+- **Publiées** : 0.8.5 (30/10 ; Microsoft Store le 10/11/2026, `allowElevation` accordé), 0.8.6 (10/11 ; Store le 11/11), 0.8.7 (24/11, GitHub et Store), 0.8.7.1 (25/11, GitHub seulement), 0.8.7.2 (01/12 : GitHub ; winget et Store soumis ensuite), 0.8.7.3 (03/12, GitHub et winget, pas le Store), 0.8.8 (16/12, GitHub ; winget et Store à faire). Chaque version a son étiquette Git.
+- **0.8.8** (contenu : `CHANGELOG.md`) : nouvel accueil simple « Tester mon PC », fiches mémoire et carte graphique, mode technicien, allemand et portugais du Brésil. Avant la soumission au Store (faite par le porteur) : mettre `docs/store-security-design.md` et les textes de `installer/msix/README.md` à jour. Dans `docs/captures`, `accueil*.png` montrent la 0.8.8 (constats d'exemple) ; les autres sont encore en 0.8.6.
 - **Benchmark 2.0** (prévu pour la 0.9.0, après Noël) : branches locales `bench2/*`, pas prêtes, jamais envoyées.
 - Catalogue `m09-gpu-drivers.json` : **à revérifier chaque mois** (un ticket GitHub le rappelle ; `checkedOn` ; passé 45 jours, MAUS ne dit plus « à jour »).
 
 À valider :
+- Sur un vrai PC : l'accueil simple de la 0.8.8 de bout en bout (test, réparation, annulation).
 - Windows Sandbox : corrections réelles (`--apply-recommended`, point de restauration, journal, `--revert`) ; actions sur le pilote graphique.
 - Autre matériel : processeurs AMD (fiche mémoire, à comparer avec ZenTimings), DDR5, autres familles Intel (comparer avec CPU-Z puis passer `verifiedOnHardware` à `true`), cartes graphiques AMD et Intel, Wi-Fi, Recall, batterie passée sur un portable.
 - À l'écran : score après un audit, retour au gris après 15 minutes, « Ouvrir MAUS » après l'audit de la semaine.

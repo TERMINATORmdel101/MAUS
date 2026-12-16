@@ -2,7 +2,7 @@
 
 Les versions sont testées avec des simulations (faux registre, faux WMI, faux registres de contrôleur mémoire…). Depuis la 0.3.3-alpha, une partie des fonctions est aussi essayée sur le PC Windows du porteur : un seul PC, et pas toutes les fonctions (pour la 0.8.6, voir « Essais sur un vrai PC »).
 
-## 0.8.8 — en préparation
+## 0.8.8 — 16/12/2026 — le nouvel accueil simple
 
 **Essais** : ces changements passent les tests automatiques ; ils n'ont pas encore été essayés sur un vrai PC (test du processeur jusqu'à sa limite sur un Ryzen 9000, test de la mémoire, charge combinée avec une carte pleine, fenêtre de confirmation du moteur avec une autre fenêtre par-dessus, fiches mémoire et carte graphique sur des cartes NVIDIA, AMD et Intel, mode technicien activé et désactivé à chaud, carte « MAUS a 3 mois » et ses confettis à l'écran, image à partager enregistrée, copiée et collée dans un autre programme, nouvel accueil simple : test, réparation en un bouton, annulation, animations à l'écran).
 
@@ -35,6 +35,11 @@ Les versions sont testées avec des simulations (faux registre, faux WMI, faux r
 - **Arrêt sur la chaleur des Ryzen 7000 et 9000** : en pleine charge, ces processeurs ralentissent pour ne pas dépasser leur limite de température. La température lue ne la dépasse donc pas, et l'arrêt automatique « au-delà de la limite » ne pouvait presque jamais jouer. Comme sur les processeurs Intel, un test s'arrête maintenant par prudence si le processeur reste à sa limite pendant 10 minutes, et la confirmation le dit avant de lancer le test. Sur les Ryzen 7000 sans 3D V-Cache, qu'AMD dit conçus pour rester à cette limite sans risque, cela peut arriver même sur un PC bien refroidi : MAUS le dit, et précise que ce n'est pas le signe d'une panne.
 - **Test de la mémoire vive** : chaque motif est d'abord écrit sur toute la mémoire testée, puis relu, et le test se sert de tous les cœurs du processeur. Avant, chaque bloc était relu aussitôt écrit, sur un seul cœur, et la relecture pouvait venir en partie du cache du processeur (surtout avec la 3D V-Cache) plutôt que des barrettes. Le résultat rappelle aussi qu'un profil XMP ou EXPO poussé peut ne montrer d'erreur qu'après des heures, et que le Diagnostic de mémoire Windows teste toute la mémoire au redémarrage.
 - **Charge combinée** : quand la carte graphique refuse le test de sa mémoire (Direct3D occupé, pilote réinitialisé, carte pleine), MAUS dit « mémoire vidéo non testée » et ne donne pas de verdict, au lieu de « Aucune erreur » ou d'« ERREURS » à tort. Il réessaie une fois, puis arrête de relancer ce test. La quantité testée (1 Go) est réduite sur une carte qui a peu de mémoire libre, pour tester la mémoire de la carte et non celle du PC.
+
+### Catalogue des pilotes graphiques, revérifié le 16/12/2026
+
+- NVIDIA Game Ready 621.47 (01/12), AMD Adrenalin 26.12.1 (version recommandée), Intel Arc 32.0.101.9261 (11/12) et Intel 11e à 14e génération 32.0.101.7095 (04/12). Le pilote de sécurité NVIDIA 582.78 et le pilote Intel 7e à 10e génération 31.0.101.2145 sont toujours les derniers.
+- Radeon RX 400, RX 500 et Vega : le dernier pilote est la 26.12.1. Seule la version commerciale est comparée, car la version Windows de ce pilote est plus petite que celle du précédent.
 
 ### MAUS a 3 mois
 
