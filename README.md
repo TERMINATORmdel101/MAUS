@@ -10,7 +10,7 @@
 
 > **Nouveau, la 0.8.8 (16 décembre 2026) :** un accueil simple. Un grand bouton « Tester mon PC », qui ne change aucun réglage, puis « À réparer » et « À optimiser » avec un bouton chacun. Rien n'est modifié sans votre accord.
 >
-> *New in 0.8.8 (December 16, 2026): a simple home screen. One big “Test my PC” button that changes no setting, then “To repair” and “To optimize” with one button each. Nothing is changed without your consent.*
+> *New in 0.8.8 (December 16, 2026): a simple home screen. One big “Test my PC” button that changes no setting, then “To repair” and “To optimize” with one button each. Nothing is changed without your consent.* ([Screenshot in English](docs/captures/accueil-en.png))
 
 **Disponible sur le [Microsoft Store](https://apps.microsoft.com/detail/9NXNPZX2LFQF)** depuis novembre 2026. Ou avec winget :
 
