@@ -178,7 +178,7 @@ internal static class EngineLauncher
         // MAUS lancé depuis un dossier modifiable sans droits (Téléchargements, Bureau, clé USB…) : un autre programme pourrait
         // y avoir remplacé MAUS.exe, et c'est lui que Windows lancerait avec les droits administrateur. L'utilisateur décide,
         // prévenu (demande du porteur du 29/10/2026 : « une sécurité de plus »).
-        if (!Maus.Core.Engine.ScheduledAudit.IsInProtectedFolder(exe, Maus.Core.Engine.ScheduledAudit.ProtectedRoots()) && !ConfirmUnprotectedLocation(exe))
+        if (!MayAskForRights(exe, Maus.Core.Engine.ScheduledAudit.ProtectedRoots(), ConfirmUnprotectedLocation))
         {
             Breadcrumbs.Add("moteur : droits administrateur non demandés (MAUS hors d'un dossier protégé)");
             throw new EngineDeclinedException(Maus.Core.Localization.Texts.T("Droits administrateur non demandés. Pour les utiliser sans risque, installez MAUS avec son installateur, par winget ou par le Microsoft Store. MAUS reste en mode limité."));
@@ -271,6 +271,13 @@ internal static class EngineLauncher
             return true;
         }
     }
+
+    /// <summary>
+    /// Vrai si la demande d'autorisation de Windows peut être lancée pour ce MAUS.exe : il est dans un dossier réservé aux
+    /// administrateurs, ou bien l'utilisateur, prévenu, l'a accepté. Hors d'un dossier protégé, la question est toujours posée.
+    /// </summary>
+    internal static bool MayAskForRights(string exe, IReadOnlyList<string> protectedRoots, Func<string, bool> confirmUnprotected) =>
+        Maus.Core.Engine.ScheduledAudit.IsInProtectedFolder(exe, protectedRoots) || confirmUnprotected(exe);
 
     /// <summary>L'utilisateur a déjà accepté, pendant cette séance, de donner les droits à un MAUS hors d'un dossier protégé.</summary>
     private static volatile bool s_unprotectedAccepted;
