@@ -101,7 +101,12 @@ public static class SettingAllowlist
         {
             SettingKind.Registry => key.Path is not null && Registry.Any(entry => Matches(entry, key)),
             SettingKind.ScheduledTask => AllowsTask(key),
-            _ => true,
+
+            // Sans emplacement à borner : un réglage de la session ou le mode d'alimentation actif ne désigne que lui-même.
+            SettingKind.SystemParameter or SettingKind.MinimizeAnimation or SettingKind.ActivePowerScheme => true,
+
+            // Un type de réglage ajouté plus tard est refusé tant qu'il n'est pas déclaré ci-dessus.
+            _ => false,
         };
     }
 

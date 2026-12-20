@@ -122,10 +122,43 @@ public class SettingAllowlistTests
         Assert.Equal(allowed, SettingAllowlist.Allows(SettingKey.ScheduledTask(path, name)));
 
     [Fact]
-    public void Other_kinds_of_settings_are_not_filtered_here()
+    public void Kinds_without_a_location_are_declared_and_allowed()
     {
         Assert.True(SettingAllowlist.Allows(SettingKey.ActivePowerScheme));
         Assert.True(SettingAllowlist.Allows(SettingKey.MinimizeAnimation));
         Assert.True(SettingAllowlist.Allows(SettingKey.Spi(0x0026, 0x0025)));
+    }
+
+    /// <summary>
+    /// Un type ajouté à <see cref="SettingKind"/> fait échouer ce test : il faut alors décider de sa règle dans
+    /// <see cref="SettingAllowlist.Allows"/> (et le document de sécurité du Store), puis l'ajouter ici.
+    /// </summary>
+    [Fact]
+    public void Every_kind_of_setting_has_a_declared_rule()
+    {
+        SettingKind[] declared =
+        [
+            SettingKind.Registry,
+            SettingKind.SystemParameter,
+            SettingKind.MinimizeAnimation,
+            SettingKind.ActivePowerScheme,
+            SettingKind.ScheduledTask,
+        ];
+
+        Assert.Equal(declared.Order(), Enum.GetValues<SettingKind>().Order());
+    }
+
+    [Fact]
+    public void A_kind_without_a_declared_rule_is_refused_before_any_write()
+    {
+        var registry = new FakeRegistry();
+        var parameters = new FakeSystemParameters();
+        var accessor = new SettingsAccessor(registry, registry, parameters, parameters);
+        var unknown = new SettingKey { Kind = (SettingKind)int.MaxValue };
+
+        Assert.False(SettingAllowlist.Allows(unknown));
+        Assert.Throws<InvalidOperationException>(() => SettingAllowlist.Require(unknown));
+        Assert.Throws<InvalidOperationException>(() => accessor.Write(unknown, SettingValue.Bool(true)));
+        Assert.Throws<InvalidOperationException>(() => accessor.RemoveContainerIfEmpty(unknown));
     }
 }
