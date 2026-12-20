@@ -7,7 +7,8 @@ namespace Maus.Core.Fixes;
 /// <see cref="SettingsAccessor"/> acceptait toute clé de registre et toute tâche. Elle borne l'emplacement (clé et nom de valeur),
 /// ni l'action ni la valeur : celles-ci viennent du plan et du journal. Cette liste reprend, par préfixe de clé, le
 /// §3.1 du document de sécurité du Store, avec les noms de valeur quand la clé en porte d'autres que MAUS ne doit jamais
-/// toucher (services, Winlogon, IFEO…). Une clé fabriquée depuis une donnée lue sur le PC (M06 « valeurs Windows », M12)
+/// toucher (services, Winlogon, IFEO…), et, après la 0.8.8, sur toutes les clés de stratégies de la machine (HKLM) : seules
+/// les valeurs que le document nomme y sont permises. Une clé fabriquée depuis une donnée lue sur le PC (M06 « valeurs Windows », M12)
 /// ne peut donc pas en sortir, à l'application comme à l'annulation. Une correction qui écrit ailleurs doit s'ajouter ici
 /// et dans le document du Store ; <c>SettingAllowlistTests</c> vérifie les catalogues, et les tests aller-retour le reste.
 /// </summary>
@@ -24,18 +25,27 @@ public static class SettingAllowlist
     /// <summary>Les seuls services dont M01 remet le type de démarrage (§3.1 du document de sécurité).</summary>
     private static readonly string[] FixedServices = ["wuauserv", "UsoSvc", "WaaSMedicSvc", "BITS", "CryptSvc", "TrustedInstaller", "Audiosrv", "WSearch", "WinDefend", "mpssvc"];
 
+    /// <summary>Les valeurs de la pause de Windows Update que M01 supprime (§3.1 du document de sécurité).</summary>
+    private static readonly string[] PauseValues =
+    [
+        "FlightSettingsMaxPauseDays", "PauseUpdatesExpiryTime", "PauseUpdatesStartTime", "PauseFeatureUpdatesStartTime",
+        "PauseFeatureUpdatesEndTime", "PauseQualityUpdatesStartTime", "PauseQualityUpdatesEndTime",
+    ];
+
     /// <summary>Les sous-clés de StartupApproved que le Gestionnaire des tâches et M12 utilisent.</summary>
     private static readonly string[] StartupApprovedKeys = ["Run", "Run32", "StartupFolder"];
 
     private static readonly Entry[] Registry =
     [
         // M01 : défenses de Windows remises en place
-        new(Hklm, @"SOFTWARE\Policies\Microsoft\Windows Defender"),
+        new(Hklm, @"SOFTWARE\Policies\Microsoft\Windows Defender", ["DisableAntiSpyware"]),
+        new(Hklm, @"SOFTWARE\Policies\Microsoft\Windows Defender\Real-Time Protection", ["DisableRealtimeMonitoring"]),
         new(Hklm, @"SOFTWARE\Policies\Microsoft\WindowsFirewall", ["EnableFirewall"], DirectChildrenOnly: true),
         new(Hklm, @"SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System", ["EnableLUA", "ConsentPromptBehaviorAdmin", "PromptOnSecureDesktop"]),
-        new(Hklm, @"SOFTWARE\Policies\Microsoft\Windows\System"),
-        new(Hklm, @"SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate"),
-        new(Hklm, @"SOFTWARE\Microsoft\WindowsUpdate\UX\Settings"),
+        new(Hklm, @"SOFTWARE\Policies\Microsoft\Windows\System", ["EnableSmartScreen", "ShellSmartScreenLevel", "EnableActivityFeed", "PublishUserActivities", "UploadUserActivities"]),
+        new(Hklm, @"SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate", ["WUServer", "WUStatusServer", "DoNotConnectToWindowsUpdateInternetLocations", "TargetReleaseVersion", "TargetReleaseVersionInfo", "ProductVersion", "ExcludeWUDriversInQualityUpdate"]),
+        new(Hklm, @"SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate\AU", ["UseWUServer", "NoAutoUpdate"]),
+        new(Hklm, @"SOFTWARE\Microsoft\WindowsUpdate\UX\Settings", PauseValues),
         new(Hklm, @"SYSTEM\CurrentControlSet\Services", ["Start"], DirectChildrenOnly: true, Children: FixedServices),
         new(Hklm, @"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon", ["Shell", "Userinit"]),
         new(Hkcu, @"Software\Microsoft\Windows NT\CurrentVersion\Winlogon", ["Shell"]),
@@ -49,11 +59,11 @@ public static class SettingAllowlist
         new(Hklm, @"SYSTEM\CurrentControlSet\Control\CI\Config", ["VulnerableDriverBlocklistEnable"]),
 
         // M04 : vie privée
-        new(Hklm, @"SOFTWARE\Policies\Microsoft\Windows\DataCollection"),
-        new(Hklm, @"SOFTWARE\Policies\Microsoft\Windows\AdvertisingInfo"),
-        new(Hklm, @"SOFTWARE\Policies\Microsoft\Windows\Windows Search"),
-        new(Hklm, @"SOFTWARE\Policies\Microsoft\Windows\DeliveryOptimization"),
-        new(Hklm, @"SOFTWARE\Policies\Microsoft\Windows\WindowsAI"),
+        new(Hklm, @"SOFTWARE\Policies\Microsoft\Windows\DataCollection", ["AllowTelemetry", "LimitDiagnosticLogCollection", "LimitDumpCollection", "DoNotShowFeedbackNotifications"]),
+        new(Hklm, @"SOFTWARE\Policies\Microsoft\Windows\AdvertisingInfo", ["DisabledByGroupPolicy"]),
+        new(Hklm, @"SOFTWARE\Policies\Microsoft\Windows\Windows Search", ["EnableDynamicContentInWSB"]),
+        new(Hklm, @"SOFTWARE\Policies\Microsoft\Windows\DeliveryOptimization", ["DODownloadMode"]),
+        new(Hklm, @"SOFTWARE\Policies\Microsoft\Windows\WindowsAI", ["DisableAIDataAnalysis"]),
         new(Hkcu, @"Software\Microsoft\Siuf\Rules"),
         new(Hkcu, @"Software\Microsoft\Windows\CurrentVersion\Privacy"),
         new(Hkcu, @"Software\Policies\Microsoft\Windows\CloudContent"),

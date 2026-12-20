@@ -9,14 +9,17 @@ public class FixVerificationTests
     private static readonly WindowsInfo Home = new("Windows 11 Famille", "Core", "25H2", 26200, 1000);
     private static readonly WindowsInfo Pro = new("Windows 11 Pro", "Professional", "25H2", 26200, 1000);
 
-    private static PlannedChange Change(string id, string path, ChangeEffect effect = ChangeEffect.Immediate) => new()
+    private const string DataCollection = @"SOFTWARE\Policies\Microsoft\Windows\DataCollection";
+
+    /// <param name="name">Pour un changement réellement écrit : une valeur que la liste blanche permet sur cette clé.</param>
+    private static PlannedChange Change(string id, string path, ChangeEffect effect = ChangeEffect.Immediate, string name = "X") => new()
     {
         Id = id,
         ModuleId = "M04",
         Title = id,
         Description = "d",
         Effect = effect,
-        Writes = [new SettingWrite(SettingKey.Registry("HKLM", path, "X"), SettingValue.Dword(0))],
+        Writes = [new SettingWrite(SettingKey.Registry("HKLM", path, name), SettingValue.Dword(0))],
     };
 
     private static Finding Found(string id, FindingStatus status) => new() { Id = id, Title = id, Status = status, Explanation = "e" };
@@ -89,7 +92,7 @@ public class FixVerificationTests
         var audit = TestContext.Create(registry);
         var journal = new InMemoryJournalStore();
         var engine = new FixEngine(TestFixContext.Create(audit, registry, journal: journal));
-        var change = Change("M04.a", @"SOFTWARE\Policies\Microsoft\Windows\DataCollection\Test\A");
+        var change = Change("M04.a", DataCollection, name: "AllowTelemetry");
         var applied = engine.Apply([change], new ApplyOptions { CreateRestorePoint = false });
 
         // Le piège : comparer aux résultats d'AVANT les corrections (audit de vérification en échec) donnerait « sans effet ».
@@ -123,16 +126,16 @@ public class FixVerificationTests
         var audit = TestContext.Create(registry);
         var journal = new InMemoryJournalStore();
         var engine = new FixEngine(TestFixContext.Create(audit, registry, journal: journal));
-        var a = Change("M04.a", @"SOFTWARE\Policies\Microsoft\Windows\DataCollection\Test\A");
-        var b = Change("M04.b", @"SOFTWARE\Policies\Microsoft\Windows\DataCollection\Test\B");
+        var a = Change("M04.a", DataCollection, name: "AllowTelemetry");
+        var b = Change("M04.b", DataCollection, name: "LimitDumpCollection");
         var applied = engine.Apply([a, b], new ApplyOptions { CreateRestorePoint = false });
 
         engine.RecordVerification(applied.Session!.Id, [new VerifiedOutcome(applied.Changes[1], EffectCheck.NoEffect, "sans effet")]);
         var reverted = engine.Revert(applied.Session.Id, changeId: "M04.a");
 
         Assert.True(reverted.Completed);
-        Assert.Null(registry.GetValue(RegistryHive.LocalMachine, @"SOFTWARE\Policies\Microsoft\Windows\DataCollection\Test\A", "X"));
-        Assert.Equal(0, registry.GetDword(RegistryHive.LocalMachine, @"SOFTWARE\Policies\Microsoft\Windows\DataCollection\Test\B", "X"));
+        Assert.Null(registry.GetValue(RegistryHive.LocalMachine, DataCollection, "AllowTelemetry"));
+        Assert.Equal(0, registry.GetDword(RegistryHive.LocalMachine, DataCollection, "LimitDumpCollection"));
         var session = journal.Load(applied.Session.Id)!;
         Assert.True(session.CanRevert);
         Assert.Null(session.RevertedAt);
