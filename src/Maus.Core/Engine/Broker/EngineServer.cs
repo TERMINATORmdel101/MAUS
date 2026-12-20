@@ -17,6 +17,8 @@ namespace Maus.Core.Engine.Broker;
 /// <list type="bullet">
 /// <item>canal nommé au nom aléatoire, réservé au compte du moteur et à la personne devant l'écran (refusé au réseau), première instance obligatoire :
 /// un programme qui aurait créé un canal du même nom avant le moteur le fait échouer, au lieu d'être servi à sa place ;</item>
+/// <item>le processus désigné comme interface est le programme dont le moteur fait partie (même fichier, lu par Windows),
+/// sinon aucun canal n'est ouvert (<see cref="EngineClientIdentity"/>) ;</item>
 /// <item>chaque connexion vient du processus de l'interface (identifiant vérifié par Windows), sinon elle est fermée ;</item>
 /// <item>l'interface présente d'abord la clé dont le moteur a reçu l'empreinte à son lancement ; ensuite chaque demande est
 /// signée avec cette clé et porte un numéro neuf (<see cref="EngineKey"/>, <see cref="ReplayWindow"/>) : une demande
@@ -90,9 +92,27 @@ public sealed partial class EngineServer(IMausEngine engine, string pipeName, in
     /// <summary>1 quand <c>engine.close</c> a été accepté.</summary>
     private int _closing;
 
+    /// <summary>
+    /// Dit ce qu'est le processus désigné comme interface (<see cref="EngineClientIdentity.Check"/>). Remplaçable dans les
+    /// tests, où l'interface désignée est parfois un autre programme pour une autre raison.
+    /// </summary>
+    internal Func<int, ClientCheck> IdentifyClient { get; init; } = EngineClientIdentity.Check;
+
     /// <summary>Sert les demandes jusqu'à la fin de l'interface, l'annulation ou <see cref="IdleTimeout"/> sans demande.</summary>
     public async Task RunAsync(CancellationToken cancellationToken)
     {
+        // Avant tout canal : le moteur ne sert que le programme dont il fait partie. Gardé jusqu'à la fin, ce contrôle
+        // empêche aussi Windows de donner le numéro de l'interface à un autre processus.
+        using var client = IdentifyClient(clientProcessId);
+        if (client.Identity != ClientIdentity.SameProgram)
+        {
+            StoppedForSecurity = true;
+            Breadcrumbs.Add(client.Identity == ClientIdentity.OtherProgram
+                ? "moteur : arrêt par sécurité, le processus désigné comme interface est un autre programme"
+                : "moteur : arrêt par sécurité, le processus désigné comme interface est absent ou illisible");
+            return;
+        }
+
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         _stop = stop;
         var watchers = new[] { WatchClientAsync(stop), WatchIdleAsync(stop) };

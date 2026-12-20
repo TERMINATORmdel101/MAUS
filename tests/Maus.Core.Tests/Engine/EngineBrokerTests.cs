@@ -39,7 +39,11 @@ public sealed class EngineBrokerTests
         var name = "MAUS-essai-" + Guid.NewGuid().ToString("N");
         var key = EngineKey.Create();
         using var stop = new CancellationTokenSource();
-        var server = new EngineServer(engine, name, clientProcessId ?? Environment.ProcessId, key.Fingerprint()).RunAsync(stop.Token);
+        var server = new EngineServer(engine, name, clientProcessId ?? Environment.ProcessId, key.Fingerprint())
+        {
+            // Un autre processus désigné exprès : l'essai porte alors sur la connexion, pas sur l'identité du programme.
+            IdentifyClient = clientProcessId is null ? EngineClientIdentity.Check : _ => new ClientCheck(ClientIdentity.SameProgram),
+        }.RunAsync(stop.Token);
         try
         {
             return await use(new RemoteMausEngine(name, Environment.ProcessId, clientKey ?? key));
@@ -283,8 +287,9 @@ public sealed class EngineBrokerTests
         var name = "MAUS-essai-" + Guid.NewGuid().ToString("N");
         var key = EngineKey.Create();
 
-        // Le moteur attend un autre processus que celui des tests : chaque connexion est refusée.
-        var engine = new EngineServer(local, name, clientProcessId: 4, key.Fingerprint());
+        // Le moteur attend un autre processus que celui des tests : chaque connexion est refusée. L'identité du programme
+        // désigné est tenue pour bonne, pour que l'essai porte sur les connexions.
+        var engine = new EngineServer(local, name, clientProcessId: 4, key.Fingerprint()) { IdentifyClient = _ => new ClientCheck(ClientIdentity.SameProgram) };
         var server = engine.RunAsync(CancellationToken.None);
         for (var attempt = 1; attempt <= EngineServer.MaxRefusals; attempt++)
         {

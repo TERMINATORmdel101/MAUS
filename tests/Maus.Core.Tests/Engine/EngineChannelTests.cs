@@ -468,7 +468,11 @@ public sealed class EngineChannelTests
         var (local, _) = Local(new InMemoryJournalStore());
         using var _1 = local;
         using var interfaceProcess = Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "ping.exe"), "-n 30 127.0.0.1") { UseShellExecute = false, CreateNoWindow = true })!;
-        var server = new EngineServer(local, "MAUS-essai-" + Guid.NewGuid().ToString("N"), interfaceProcess.Id, EngineKey.Create().Fingerprint());
+        var server = new EngineServer(local, "MAUS-essai-" + Guid.NewGuid().ToString("N"), interfaceProcess.Id, EngineKey.Create().Fingerprint())
+        {
+            // L'essai porte sur la fin de l'interface : son programme est tenu pour le bon.
+            IdentifyClient = _ => new ClientCheck(ClientIdentity.SameProgram),
+        };
         var running = server.RunAsync(CancellationToken.None);
         Assert.False(running.IsCompleted);
 
@@ -476,6 +480,42 @@ public sealed class EngineChannelTests
 
         Assert.True(await Finishes(running));
         Assert.False(server.StoppedForSecurity);
+    }
+
+    [Fact]
+    public async Task An_engine_told_to_serve_another_program_opens_no_channel_and_stops_for_security()
+    {
+        var (local, _) = Local(new InMemoryJournalStore());
+        using var _1 = local;
+        using var other = Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "ping.exe"), "-n 30 127.0.0.1") { UseShellExecute = false, CreateNoWindow = true })!;
+        try
+        {
+            var name = "MAUS-essai-" + Guid.NewGuid().ToString("N");
+            var server = new EngineServer(local, name, other.Id, EngineKey.Create().Fingerprint());
+
+            Assert.True(await Finishes(server.RunAsync(CancellationToken.None)));
+
+            Assert.True(server.StoppedForSecurity);
+            await using var visitor = new NamedPipeClientStream(".", name, PipeDirection.InOut, PipeOptions.Asynchronous);
+            await Assert.ThrowsAsync<TimeoutException>(() => visitor.ConnectAsync(300));
+        }
+        finally
+        {
+            other.Kill();
+        }
+    }
+
+    [Fact]
+    public async Task An_engine_whose_designated_interface_cannot_be_read_stops_for_security()
+    {
+        var (local, _) = Local(new InMemoryJournalStore());
+        using var _1 = local;
+
+        // Aucun processus ne porte ce numéro.
+        var server = new EngineServer(local, "MAUS-essai-" + Guid.NewGuid().ToString("N"), 0x7FFFFFFC, EngineKey.Create().Fingerprint());
+
+        Assert.True(await Finishes(server.RunAsync(CancellationToken.None)));
+        Assert.True(server.StoppedForSecurity);
     }
 
     [Fact]
