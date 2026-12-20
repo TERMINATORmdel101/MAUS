@@ -797,6 +797,64 @@ public sealed class EngineChannelTests
         await Assert.ThrowsAsync<InvalidDataException>(() => EngineProtocol.ReadAsync(stream, CancellationToken.None));
     }
 
+    [Theory]
+    [InlineData(1)]
+    [InlineData(EngineProtocol.KeyMessageBytes - 1)]
+    [InlineData(EngineProtocol.KeyMessageBytes + 1)]
+    [InlineData(32 << 20)]
+    public async Task A_key_presentation_of_another_size_is_refused_before_its_content_is_read(int length)
+    {
+        // La longueur annoncée, le type « clé », puis rien : le refus vient de la taille, sans attendre ni réserver la suite.
+        using var stream = new MemoryStream([.. Length(length), 1]);
+
+        await Assert.ThrowsAsync<InvalidDataException>(() => EngineProtocol.ReadAsync(stream, CancellationToken.None));
+        Assert.Equal(5, stream.Position);
+    }
+
+    [Fact]
+    public async Task A_key_presentation_of_the_exact_size_is_read()
+    {
+        var key = EngineKey.Create();
+        using var stream = new MemoryStream();
+        await EngineProtocol.WriteAsync(stream, key.Introduction(), CancellationToken.None);
+        Assert.Equal(4 + EngineProtocol.KeyMessageBytes, stream.Length);
+        stream.Position = 0;
+
+        var read = await EngineProtocol.ReadAsync(stream, keyOnly: true, CancellationToken.None);
+
+        Assert.NotNull(read);
+        Assert.True(EngineKey.Parse(read.Key)!.HasFingerprint(key.Fingerprint()));
+    }
+
+    [Fact]
+    public async Task While_only_a_key_is_expected_a_signed_message_is_refused_without_being_read()
+    {
+        using var stream = new MemoryStream();
+        await EngineProtocol.WriteAsync(stream, EngineKey.Create().SignRequest(new byte[4096]), CancellationToken.None);
+        stream.Position = 0;
+
+        await Assert.ThrowsAsync<InvalidDataException>(() => EngineProtocol.ReadAsync(stream, keyOnly: true, CancellationToken.None));
+        Assert.Equal(5, stream.Position);
+    }
+
+    [Fact]
+    public async Task Before_the_key_the_engine_reads_nothing_but_a_key_and_the_attempt_counts_as_a_refusal()
+    {
+        var (local, _) = Local(new InMemoryJournalStore());
+        using var _1 = local;
+        await using var channel = new Channel(local);
+
+        // Une demande signée avec la bonne clé, mais avant toute présentation : fermée sans réponse, à chaque fois.
+        for (var attempt = 1; attempt <= EngineServer.MaxRefusals; attempt++)
+        {
+            Assert.False(channel.Server.StoppedForSecurity);
+            Assert.Null(await channel.RawAsync(channel.Key.SignRequest(new byte[64])));
+        }
+
+        Assert.True(await Finishes(channel.Running));
+        Assert.True(channel.Server.StoppedForSecurity);
+    }
+
     [Fact]
     public async Task Messages_are_read_whole_even_one_byte_at_a_time()
     {

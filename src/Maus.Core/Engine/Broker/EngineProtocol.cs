@@ -28,6 +28,9 @@ public static partial class EngineProtocol
     /// <summary>Au-delà, le message est refusé : un audit complet tient en quelques centaines de kilo-octets.</summary>
     public const int MaxMessageBytes = 32 << 20;
 
+    /// <summary>Taille exacte d'une présentation de clé : l'octet de type, puis la clé. Toute autre taille est refusée.</summary>
+    public const int KeyMessageBytes = 1 + EngineKey.Size;
+
     private const byte KeyMessage = 1;
     private const byte SignedBody = 2;
 
@@ -68,12 +71,20 @@ public static partial class EngineProtocol
         await stream.FlushAsync(cancellationToken).ConfigureAwait(false);
     }
 
+    /// <inheritdoc cref="ReadAsync(Stream, bool, CancellationToken)"/>
+    public static Task<SignedMessage?> ReadAsync(Stream stream, CancellationToken cancellationToken) =>
+        ReadAsync(stream, keyOnly: false, cancellationToken);
+
     /// <summary>
-    /// Une signature trop courte est rendue telle quelle, comme une clé de mauvaise taille : c'est leur vérification qui les
-    /// refuse, et le refus compte (<see cref="EngineServer.MaxRefusals"/>).
+    /// Le type du message est lu avant sa suite : une présentation de clé doit faire exactement
+    /// <see cref="KeyMessageBytes"/> octets, sinon rien d'autre n'est lu ni réservé en mémoire (après la 0.8.8). Une signature
+    /// trop courte est rendue telle quelle : c'est sa vérification qui la refuse. Dans tous les cas le refus compte
+    /// (<see cref="EngineServer.MaxRefusals"/>).
     /// </summary>
+    /// <param name="keyOnly">Seule une présentation de clé est attendue : tout autre message est refusé sans être lu.</param>
     /// <returns>Le message, ou <c>null</c> si l'autre côté a fermé le canal.</returns>
-    public static async Task<SignedMessage?> ReadAsync(Stream stream, CancellationToken cancellationToken)
+    /// <exception cref="InvalidDataException">Longueur, type ou taille de clé invalide.</exception>
+    public static async Task<SignedMessage?> ReadAsync(Stream stream, bool keyOnly, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(stream);
         var header = new byte[4];
@@ -88,19 +99,32 @@ public static partial class EngineProtocol
             throw new InvalidDataException(T("Longueur de message du moteur invalide."));
         }
 
-        var message = new byte[length];
-        if (!await ReadExactAsync(stream, message, cancellationToken).ConfigureAwait(false))
+        var kind = new byte[1];
+        if (!await ReadExactAsync(stream, kind, cancellationToken).ConfigureAwait(false))
         {
             throw new EndOfStreamException(T("Message du moteur coupé."));
         }
 
-        return message[0] switch
+        var accepted = kind[0] switch
         {
-            KeyMessage => new SignedMessage([], [], message[1..]),
-            SignedBody when length > EngineKey.MacSize => new SignedMessage(message[(1 + EngineKey.MacSize)..], message[1..(1 + EngineKey.MacSize)]),
-            SignedBody => new SignedMessage([], message[1..]),
-            _ => throw new InvalidDataException(T("Longueur de message du moteur invalide.")),
+            KeyMessage => length == KeyMessageBytes,
+            SignedBody => !keyOnly,
+            _ => false,
         };
+        if (!accepted)
+        {
+            throw new InvalidDataException(T("Longueur de message du moteur invalide."));
+        }
+
+        var rest = new byte[length - 1];
+        if (!await ReadExactAsync(stream, rest, cancellationToken).ConfigureAwait(false))
+        {
+            throw new EndOfStreamException(T("Message du moteur coupé."));
+        }
+
+        return kind[0] == KeyMessage ? new SignedMessage([], [], rest)
+            : rest.Length >= EngineKey.MacSize ? new SignedMessage(rest[EngineKey.MacSize..], rest[..EngineKey.MacSize])
+            : new SignedMessage([], rest);
     }
 
     public static JsonElement ToElement<T>(T value) => JsonSerializer.SerializeToElement(value, Json);

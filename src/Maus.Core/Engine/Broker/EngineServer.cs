@@ -297,8 +297,9 @@ public sealed partial class EngineServer(IMausEngine engine, string pipeName, in
                 }
 
                 // La demande arrive tout de suite : une connexion muette est fermée, et elle ne retient pas le moteur.
+                // Tant que l'interface n'a pas présenté sa clé, seule cette présentation est lue (33 octets exactement).
                 using var reading = CreateReadLimit(cancellationToken);
-                if (await EngineProtocol.ReadAsync(pipe, reading.Token).ConfigureAwait(false) is not { } signed)
+                if (await EngineProtocol.ReadAsync(pipe, keyOnly: Volatile.Read(ref _key) is null, reading.Token).ConfigureAwait(false) is not { } signed)
                 {
                     return;
                 }
