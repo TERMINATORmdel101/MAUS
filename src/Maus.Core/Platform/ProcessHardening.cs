@@ -17,77 +17,167 @@ namespace Maus.Core.Platform;
 /// </list>
 /// Appliquées au démarrage, avant toute demande ; elles ne protègent pas de ce qui a été chargé avant (Microsoft Learn :
 /// « mitigation policies should be applied before or during process initialization »). Une protection que Windows refuse
-/// est simplement absente de la liste renvoyée : MAUS continue.
+/// n'arrête pas MAUS, mais elle n'est plus passée sous silence : le <see cref="HardeningReport"/> la nomme, avec le code
+/// d'erreur de Windows, et dit si elle est indispensable au processus qui la demandait (après la 0.8.8).
 /// </summary>
 public static partial class ProcessHardening
 {
+    /// <summary>Code d'erreur retenu quand cette version de Windows n'a pas la fonction.</summary>
+    internal const int FunctionMissing = -1;
+
     // Rangs dans l'énumération PROCESS_MITIGATION_POLICY (winnt.h, Microsoft Learn).
-    private const int ExtensionPointDisablePolicy = 6;
-    private const int ImageLoadPolicy = 10;
-    private const int RedirectionTrustPolicy = 16;
+    internal const int ExtensionPointDisablePolicy = 6;
+    internal const int ImageLoadPolicy = 10;
+    internal const int RedirectionTrustPolicy = 16;
 
     // Bits des structures (winnt.h, Microsoft Learn).
-    private const uint NoRemoteImages = 0x1;
-    private const uint NoLowMandatoryLabelImages = 0x2;
-    private const uint PreferSystem32Images = 0x4;
-    private const uint DisableExtensionPoints = 0x1;
-    private const uint EnforceRedirectionTrust = 0x1;
+    internal const uint NoRemoteImages = 0x1;
+    internal const uint NoLowMandatoryLabelImages = 0x2;
+    internal const uint PreferSystem32Images = 0x4;
+    internal const uint DisableExtensionPoints = 0x1;
+    internal const uint EnforceRedirectionTrust = 0x1;
+
+    /// <summary>Une protection à demander à Windows.</summary>
+    /// <param name="Required">
+    /// Indispensable à ce processus : avec les droits administrateur, les bibliothèques (« images ») et les liens
+    /// (« redirection-guard ») sont les deux pièges classiques pour faire agir un programme administrateur à sa place.
+    /// </param>
+    internal readonly record struct Protection(int Policy, uint Flags, string Name, bool Required);
+
+    internal static readonly Protection[] InterfaceProtections =
+    [
+        new(ImageLoadPolicy, NoRemoteImages | NoLowMandatoryLabelImages, "images", Required: false),
+    ];
+
+    internal static readonly Protection[] ElevatedWindowProtections =
+    [
+        new(ImageLoadPolicy, NoRemoteImages | NoLowMandatoryLabelImages | PreferSystem32Images, "images", Required: true),
+        new(RedirectionTrustPolicy, EnforceRedirectionTrust, "redirection-guard", Required: true),
+    ];
+
+    internal static readonly Protection[] EngineProtections =
+    [
+        new(ImageLoadPolicy, NoRemoteImages | NoLowMandatoryLabelImages | PreferSystem32Images, "images", Required: true),
+        new(ExtensionPointDisablePolicy, DisableExtensionPoints, "extension-points", Required: false),
+        new(RedirectionTrustPolicy, EnforceRedirectionTrust, "redirection-guard", Required: true),
+    ];
 
     /// <summary>Fenêtre de MAUS (sans droits) : bibliothèques venues du réseau ou d'intégrité basse refusées.</summary>
-    /// <returns>Les protections appliquées (noms courts, pour le journal de diagnostic).</returns>
-    public static IReadOnlyList<string> HardenInterface() =>
-        Apply([(ImageLoadPolicy, NoRemoteImages | NoLowMandatoryLabelImages, "images")]);
+    public static HardeningReport HardenInterface() => Apply(InterfaceProtections);
 
     /// <summary>
     /// Fenêtre de MAUS lancée en administrateur : le moteur tourne alors dans ce processus. Liens refusés et bibliothèques de
     /// System32 d'abord, comme le moteur ; les points d'extension restent permis, une fenêtre en a besoin pour la saisie.
     /// </summary>
-    /// <returns>Les protections appliquées (noms courts, pour le journal de diagnostic).</returns>
-    public static IReadOnlyList<string> HardenElevatedWindow() =>
-        Apply(
-        [
-            (ImageLoadPolicy, NoRemoteImages | NoLowMandatoryLabelImages | PreferSystem32Images, "images"),
-            (RedirectionTrustPolicy, EnforceRedirectionTrust, "redirection-guard"),
-        ]);
+    public static HardeningReport HardenElevatedWindow() => Apply(ElevatedWindowProtections);
 
-    /// <summary>Moteur administrateur (et audit planifié) : toutes les protections ci-dessus.</summary>
-    /// <returns>Les protections appliquées (noms courts, pour le journal de diagnostic).</returns>
-    public static IReadOnlyList<string> HardenEngine() =>
-        Apply(
-        [
-            (ImageLoadPolicy, NoRemoteImages | NoLowMandatoryLabelImages | PreferSystem32Images, "images"),
-            (ExtensionPointDisablePolicy, DisableExtensionPoints, "extension-points"),
-            (RedirectionTrustPolicy, EnforceRedirectionTrust, "redirection-guard"),
-        ]);
+    /// <summary>
+    /// Moteur administrateur (et audit planifié) : toutes les protections ci-dessus. La coupure des anciens points
+    /// d'extension est un supplément : ils se règlent dans une partie du registre réservée aux administrateurs.
+    /// </summary>
+    public static HardeningReport HardenEngine() => Apply(EngineProtections);
 
-    private static List<string> Apply(IEnumerable<(int Policy, uint Flags, string Name)> policies)
+    private static HardeningReport Apply(IReadOnlyList<Protection> protections) =>
+        OperatingSystem.IsWindows() ? Apply(protections, Set, Read) : new HardeningReport([], []);
+
+    /// <param name="set">Demande la protection : 0 si Windows l'a mise en place, sinon son code d'erreur.</param>
+    /// <param name="read">Les bits actifs de cette protection dans ce processus ; <c>null</c> si Windows ne les donne pas.</param>
+    internal static HardeningReport Apply(IReadOnlyList<Protection> protections, Func<int, uint, int> set, Func<int, uint?> read)
     {
         var applied = new List<string>();
-        if (!OperatingSystem.IsWindows())
+        var refused = new List<RefusedProtection>();
+        foreach (var protection in protections)
         {
-            return applied;
+            var error = set(protection.Policy, protection.Flags);
+
+            // Windows peut refuser de régler de nouveau une protection déjà en place (réglage du PC) : ce qui compte est qu'elle y soit.
+            if (error == 0 || (read(protection.Policy) is { } active && (active & protection.Flags) == protection.Flags))
+            {
+                applied.Add(protection.Name);
+            }
+            else
+            {
+                refused.Add(new RefusedProtection(protection.Name, error, protection.Required));
+            }
         }
 
-        foreach (var (policy, flags, name) in policies)
+        return new HardeningReport(applied, refused);
+    }
+
+    private static int Set(int policy, uint flags)
+    {
+        try
         {
             var value = flags;
-            try
+            if (SetProcessMitigationPolicy(policy, ref value, sizeof(uint)))
             {
-                if (SetProcessMitigationPolicy(policy, ref value, sizeof(uint)))
-                {
-                    applied.Add(name);
-                }
+                return 0;
             }
-            catch (EntryPointNotFoundException)
-            {
-                // Windows trop ancien pour cette fonction : rien à faire.
-            }
+
+            // Un refus sans code reste un refus.
+            var error = Marshal.GetLastPInvokeError();
+            return error != 0 ? error : FunctionMissing;
+        }
+        catch (EntryPointNotFoundException)
+        {
+            return FunctionMissing;
+        }
+    }
+
+    /// <summary>Les bits actifs d'une protection dans ce processus, lus à Windows ; <c>null</c> s'il ne les donne pas.</summary>
+    internal static uint? Read(int policy)
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return null;
         }
 
-        return applied;
+        try
+        {
+            return GetProcessMitigationPolicy(GetCurrentProcess(), policy, out var value, sizeof(uint)) ? value : null;
+        }
+        catch (EntryPointNotFoundException)
+        {
+            return null;
+        }
     }
 
     [LibraryImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static partial bool SetProcessMitigationPolicy(int policy, ref uint buffer, nuint length);
+
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool GetProcessMitigationPolicy(nint process, int policy, out uint buffer, nuint length);
+
+    [LibraryImport("kernel32.dll")]
+    private static partial nint GetCurrentProcess();
+}
+
+/// <summary>Une protection que Windows n'a pas mise en place.</summary>
+/// <param name="Name">Nom court de la protection.</param>
+/// <param name="Error">Code d'erreur de Windows, ou <see cref="ProcessHardening.FunctionMissing"/> si la fonction manque.</param>
+/// <param name="Required">Indispensable au processus qui la demandait.</param>
+public sealed record RefusedProtection(string Name, int Error, bool Required);
+
+/// <summary>Ce que Windows a répondu aux protections demandées : celles en place, et celles refusées.</summary>
+public sealed record HardeningReport(IReadOnlyList<string> Applied, IReadOnlyList<RefusedProtection> Refused)
+{
+    /// <summary>Une protection indispensable manque.</summary>
+    public bool RequiredMissing => Refused.Any(refused => refused.Required);
+
+    /// <summary>Pour le journal de diagnostic : les protections en place, puis chaque refus avec son code d'erreur.</summary>
+    public string Describe()
+    {
+        var applied = Applied.Count > 0 ? string.Join(", ", Applied) : "aucune";
+        if (Refused.Count == 0)
+        {
+            return applied;
+        }
+
+        var refused = Refused.Select(r =>
+            r.Name + " (" + (r.Required ? "indispensable, " : string.Empty)
+            + (r.Error == ProcessHardening.FunctionMissing ? "fonction absente" : "erreur " + r.Error.ToString(System.Globalization.CultureInfo.InvariantCulture)) + ")");
+        return applied + " ; refusées : " + string.Join(", ", refused);
+    }
 }

@@ -55,7 +55,7 @@ public partial class App : Application
         if (e.Args.Contains(ScheduledAudit.Argument, StringComparer.OrdinalIgnoreCase))
         {
             // Audit planifié : sans droits depuis la 0.8.6, il lit les choix lui-même (le benchmark reçoit sa langue).
-            Breadcrumbs.Add("audit hebdomadaire : protections de Windows (" + string.Join(", ", ProcessHardening.HardenEngine()) + ")");
+            Breadcrumbs.Add("audit hebdomadaire : protections de Windows (" + ProcessHardening.HardenEngine().Describe() + ")");
             if (ProcessElevation.IsElevated())
             {
                 // Tâche d'une version précédente, pas encore recréée.
@@ -80,7 +80,7 @@ public partial class App : Application
             // Benchmark visuel : processus séparé lancé par l'Atelier, avec sa propre fenêtre plein écran (pas de WPF).
             // Lancé par le moteur, il a les droits administrateur : mêmes protections de Windows que le moteur.
             var hardening = ProcessElevation.IsElevated() ? ProcessHardening.HardenEngine() : ProcessHardening.HardenInterface();
-            Breadcrumbs.Add("benchmark : protections de Windows (" + string.Join(", ", hardening) + ")");
+            Breadcrumbs.Add("benchmark : protections de Windows (" + hardening.Describe() + ")");
             if (ProcessElevation.IsElevated())
             {
                 Breadcrumbs.Add(CrashLog.UseProtectedFolder() ? "benchmark : journal de diagnostic protégé" : "benchmark : journal de diagnostic en mémoire seulement");
@@ -105,7 +105,7 @@ public partial class App : Application
         }
 
         // Protections de Windows sur la fenêtre de MAUS (bibliothèques venues du réseau ou d'intégrité basse refusées).
-        Breadcrumbs.Add("fenêtre : protections de Windows (" + string.Join(", ", ProcessElevation.IsElevated() ? ProcessHardening.HardenElevatedWindow() : ProcessHardening.HardenInterface()) + ")");
+        Breadcrumbs.Add("fenêtre : protections de Windows (" + (ProcessElevation.IsElevated() ? ProcessHardening.HardenElevatedWindow() : ProcessHardening.HardenInterface()).Describe() + ")");
         if (ProcessElevation.IsElevated())
         {
             // MAUS lancé « en tant qu'administrateur » : son journal de diagnostic va, comme celui du moteur, dans le dossier protégé,
@@ -191,7 +191,7 @@ public partial class App : Application
         }
 
         // Protections de Windows sur le moteur, avant toute demande (Maus.Core.Platform.ProcessHardening).
-        Breadcrumbs.Add("moteur : protections de Windows (" + string.Join(", ", ProcessHardening.HardenEngine()) + ")");
+        Breadcrumbs.Add("moteur : protections de Windows (" + ProcessHardening.HardenEngine().Describe() + ")");
         // Journal de diagnostic du moteur dans %ProgramData%\MAUS\logs, réservé aux administrateurs (0.8.6) ; jamais dans le profil.
         Breadcrumbs.Add(CrashLog.UseProtectedFolder() ? "moteur : journal de diagnostic protégé" : "moteur : journal de diagnostic en mémoire seulement");
         var engine = new Maus.Core.Engine.Broker.LocalMausEngine
