@@ -4004,6 +4004,7 @@
   "Windows n'a pas gardé la valeur ({0}) : valeurs d'origine remises.": "Windows did not keep the value ({0}): original values restored.",
   "Windows n'a pas gardé la valeur ({0}), et le retour arrière a échoué : la séance garde son bouton « Annuler » pour réessayer.": "Windows did not keep the value ({0}), and the rollback failed: the session keeps its \"Undo\" button so you can try again.",
   "Windows n'a pas indiqué l'état du volume système.": "Windows did not report the system volume state.",
+  "Windows n'a pas mis en place une protection dont le moteur administrateur de MAUS a besoin. Par sécurité, le moteur n'a pas démarré : MAUS reste en mode limité.": "Windows did not put in place a protection that the MAUS administrator engine needs. For safety, the engine did not start: MAUS stays in limited mode.",
   "Windows n'a pas pu changer le mode d'affichage. Rien n'a changé.": "Windows could not change the display mode. Nothing changed.",
   "Windows n'a pas pu faire le rapport de batterie (aucune batterie détectée, ou rapport refusé).": "Windows could not create the battery report (no battery detected, or report refused).",
   "Windows n'a pas pu revenir à {0} Hz tout de suite. Rien n'a été enregistré : l'ancien réglage reviendra au prochain redémarrage, ou choisissez-le dans Paramètres > Système > Écran > Écran avancé.": "Windows could not go back to {0} Hz right away. Nothing was saved: the old setting will come back at the next restart, or choose it in Settings > System > Display > Advanced display.",

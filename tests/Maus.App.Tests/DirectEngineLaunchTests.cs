@@ -1,13 +1,16 @@
 using System.Diagnostics;
 using Maus.Core.Engine;
 using Maus.Core.Engine.Broker;
+using Maus.Core.Platform;
 
 namespace Maus.App.Tests;
 
 /// <summary>
 /// Le vrai MAUS.exe, lancé directement en mode moteur comme le ferait un autre programme, et la décision prise avant la
 /// demande d'autorisation de Windows quand MAUS est dans un dossier que tout le monde peut modifier. Ici le moteur n'a
-/// pas les droits administrateur : seuls ses refus sont essayés, et il n'ouvre jamais de fenêtre.
+/// pas les droits administrateur : seuls ses refus sont essayés, et il n'ouvre jamais de fenêtre. Un moteur qui sort avec
+/// le code 10 est allé jusqu'au contrôle de son interface : Windows lui a donc donné ses protections indispensables sur ce
+/// PC, sinon il serait sorti avant, avec le code 11 (<see cref="ProcessHardening.RefusedExitCode"/>).
 /// </summary>
 public sealed class DirectEngineLaunchTests
 {
@@ -137,5 +140,44 @@ public sealed class DirectEngineLaunchTests
 
         Assert.False(EngineLauncher.MayAskForRights(disguised, roots, _ => { asked++; return false; }));
         Assert.Equal(1, asked);
+    }
+
+    [Fact]
+    public void The_exit_code_of_a_start_refused_for_a_missing_protection_is_none_of_the_others()
+    {
+        int[] codes = [0, 1, 2, 3, EngineServer.SecurityStopExitCode, ProcessHardening.RefusedExitCode];
+
+        Assert.Equal(codes.Length, codes.Distinct().Count());
+    }
+
+    [Fact]
+    public void An_engine_that_did_not_start_for_a_missing_protection_gets_its_own_message()
+    {
+        var refused = EngineLauncher.EarlyExitMessage(ProcessHardening.RefusedExitCode);
+
+        Assert.Equal(
+            "Windows n'a pas mis en place une protection dont le moteur administrateur de MAUS a besoin. Par sécurité, le moteur n'a pas démarré : MAUS reste en mode limité.",
+            refused);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(EngineServer.SecurityStopExitCode)]
+    public void Any_other_early_exit_keeps_the_general_message(int? exitCode) =>
+        Assert.Equal("Le moteur de MAUS s'est arrêté dès son lancement : MAUS reste en mode limité.", EngineLauncher.EarlyExitMessage(exitCode));
+
+    [Fact]
+    public void The_simple_home_says_why_rights_did_not_open_when_maus_knows_it()
+    {
+        Assert.Equal("Les droits n'ont pas été ouverts : rien n'a été changé.", EngineLauncher.RightsNotOpenedReport(null));
+        Assert.Equal("Les droits n'ont pas été ouverts : rien n'a été changé.", EngineLauncher.RightsNotOpenedReport(EngineServer.SecurityStopExitCode));
+
+        var refused = EngineLauncher.RightsNotOpenedReport(ProcessHardening.RefusedExitCode);
+
+        Assert.StartsWith(EngineLauncher.EarlyExitMessage(ProcessHardening.RefusedExitCode), refused, StringComparison.Ordinal);
+        Assert.EndsWith("Rien n'a été changé.", refused, StringComparison.Ordinal);
     }
 }

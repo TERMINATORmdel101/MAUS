@@ -191,7 +191,16 @@ public partial class App : Application
         }
 
         // Protections de Windows sur le moteur, avant toute demande (Maus.Core.Platform.ProcessHardening).
-        Breadcrumbs.Add("moteur : protections de Windows (" + ProcessHardening.HardenEngine().Describe() + ")");
+        var protections = ProcessHardening.HardenEngine();
+        Breadcrumbs.Add("moteur : protections de Windows (" + protections.Describe() + ")");
+        if (protections.RequiredMissing)
+        {
+            // Sans une protection indispensable, pas de moteur administrateur (décision du porteur du 20/12/2026) : rien n'est
+            // ouvert, et le code de sortie dit à la fenêtre pourquoi. Elle prévient l'utilisateur et reste en mode limité.
+            Shutdown(ProcessHardening.RefusedExitCode);
+            return;
+        }
+
         // Journal de diagnostic du moteur dans %ProgramData%\MAUS\logs, réservé aux administrateurs (0.8.6) ; jamais dans le profil.
         Breadcrumbs.Add(CrashLog.UseProtectedFolder() ? "moteur : journal de diagnostic protégé" : "moteur : journal de diagnostic en mémoire seulement");
         var engine = new Maus.Core.Engine.Broker.LocalMausEngine

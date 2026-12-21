@@ -17,11 +17,18 @@ namespace Maus.Core.Platform;
 /// </list>
 /// Appliquées au démarrage, avant toute demande ; elles ne protègent pas de ce qui a été chargé avant (Microsoft Learn :
 /// « mitigation policies should be applied before or during process initialization »). Une protection que Windows refuse
-/// n'arrête pas MAUS, mais elle n'est plus passée sous silence : le <see cref="HardeningReport"/> la nomme, avec le code
-/// d'erreur de Windows, et dit si elle est indispensable au processus qui la demandait (après la 0.8.8).
+/// n'est plus passée sous silence : le <see cref="HardeningReport"/> la nomme, avec le code d'erreur de Windows, et dit si
+/// elle est indispensable au processus qui la demandait (après la 0.8.8). Sans une protection indispensable, le processus
+/// moteur ne démarre pas (<see cref="RefusedExitCode"/>, décision du porteur du 20/12/2026) : MAUS reste en mode limité.
 /// </summary>
 public static partial class ProcessHardening
 {
+    /// <summary>
+    /// Code de sortie du processus moteur qui n'a pas démarré parce qu'une protection indispensable manquait. Différent de
+    /// celui d'une ligne de commande refusée (2) et de l'arrêt par sécurité (10) : la fenêtre sait quoi dire à l'utilisateur.
+    /// </summary>
+    public const int RefusedExitCode = 11;
+
     /// <summary>Code d'erreur retenu quand cette version de Windows n'a pas la fonction.</summary>
     internal const int FunctionMissing = -1;
 

@@ -141,7 +141,7 @@ public sealed partial class MainViewModel
 
             if (!HasRepairRights() && !await OpenRepairRights())
             {
-                SimpleRepairReport = T("Les droits n'ont pas été ouverts : rien n'a été changé.");
+                SimpleRepairReport = EngineLauncher.RightsNotOpenedReport(EngineLauncher.LastEarlyExitCode);
                 return false;
             }
 
