@@ -47,6 +47,27 @@ public sealed record SimpleLine(
     public string Title => Finding.Title;
 
     public FindingStatus Status => Finding.Status;
+
+    /// <summary>
+    /// Une seule correction répond au constat et son titre dit une action. Une règle de catalogue sans titre de correction reprend
+    /// le conseil du constat (« Couper … dans Paramètres > … ») : affiché en titre, il se lirait « à faire vous-même ».
+    /// </summary>
+    private bool HasActionTitle => Changes.Count == 1 && !string.Equals(Changes[0].Title, Finding.Advice, StringComparison.Ordinal);
+
+    /// <summary>
+    /// Le titre affiché dans les cartes « À réparer » et « À optimiser » : ce que MAUS va faire (le titre de la correction, « Couper… »)
+    /// quand une seule correction répond au constat, sinon le titre du constat. Les titres des constats disent le but visé
+    /// (« … désactivé ») : seuls sous « À optimiser », ils se lisent comme l'état actuel, donc à l'envers.
+    /// </summary>
+    public string Heading => HasActionTitle ? Changes[0].Title : Finding.Title;
+
+    /// <summary>
+    /// L'état constaté et l'état visé, quand le titre affiché reste celui du constat (avant l'autorisation, aucune correction n'est
+    /// préparée) et que le constat donne les deux. Même phrase que dans l'interface complète. Sinon <c>null</c>.
+    /// </summary>
+    public string? State => !HasActionTitle && Finding is { Current: not null, Expected: not null }
+        ? T("Constaté : {0}   ·   Attendu : {1}", Finding.Current, Finding.Expected)
+        : null;
 }
 
 /// <summary>

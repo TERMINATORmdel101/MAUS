@@ -513,8 +513,8 @@ public sealed class SimpleHomeViewModel : ObservableObject
         ArgumentNullException.ThrowIfNull(verdict);
 
         IsEstimate = estimated;
-        Fill(RepairLines, verdict.Repair.Select(line => new SimpleRow(line.Title, line.Why, tag: line)));
-        Fill(OptimizeLines, verdict.Optimize.Select(line => new SimpleRow(line.Title, line.Why, tag: line)));
+        Fill(RepairLines, verdict.Repair.Select(line => new SimpleRow(line.Heading, CardWhy(line), tag: line)));
+        Fill(OptimizeLines, verdict.Optimize.Select(line => new SimpleRow(line.Heading, CardWhy(line), tag: line)));
         Fill(DoItYourselfLines, verdict.DoItYourself.Select(line => new SimpleRow(line.Title, line.Why, tag: line, advice: line.Finding.Advice)));
         _verdict = verdict.Verdict;
         _verdictIcon = verdict.HasSomethingWrong ? WrongGlyph : FineGlyph;
@@ -533,6 +533,9 @@ public sealed class SimpleHomeViewModel : ObservableObject
             nameof(ScoreValue), nameof(ScoreForColor), nameof(ScoreNumber), nameof(HasScoreRing), nameof(IsVerdictWrong));
         Step = SimpleStep.Results;
     }
+
+    /// <summary>Sous le titre d'une ligne de carte : l'état constaté et l'état visé quand ils lèvent un doute, puis la raison.</summary>
+    private static string CardWhy(SimpleLine line) => line.State is null ? line.Why : line.State + Environment.NewLine + line.Why;
 
     /// <summary>Travail en cours (préparation, réparation, annulation) : l'anneau, rien d'autre à cliquer.</summary>
     public void BeginWork(string text)

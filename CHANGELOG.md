@@ -2,6 +2,26 @@
 
 Les versions sont testées avec des simulations (faux registre, faux WMI, faux registres de contrôleur mémoire…). Depuis la 0.3.3-alpha, une partie des fonctions est aussi essayée sur le PC Windows du porteur ; pour la 0.8.7, l'audit sans droits administrateur a aussi tourné sur un second PC. Deux PC seulement, et pas toutes les fonctions (pour la 0.8.6 et la 0.8.7, voir « Essais sur un vrai PC » ; pour les versions suivantes, leurs paragraphes « Essais »).
 
+## 0.8.8.1 — 21/12/2026 — petite version de correction : des lignes de l'accueil se lisaient à l'envers
+
+Une petite version de correction, publiée sur GitHub le 21/12/2026 ; le Microsoft Store reste à la 0.8.8 et passera directement à la version suivante. Elle ne change aucune vérification, aucune correction, aucun seuil : seulement ce qui est écrit à l'écran et dans les documents.
+
+**Essais** : les 4 009 tests automatiques passent (341 pour l'application, 3 668 pour le cœur). La carte de l'accueil a été regardée en image, hors écran. Pas essayé sur un vrai PC.
+
+### Correction
+
+- **Accueil simple, cartes « À réparer » et « À optimiser »** : le titre d'un constat dit le but visé, par exemple « Identifiant de publicité désactivé ». Posé seul sous « À optimiser », il pouvait se lire à l'envers, comme si MAUS conseillait d'activer la publicité personnalisée, alors qu'il propose de la couper. Chaque ligne dit maintenant ce que MAUS va faire (« Couper l'identifiant de publicité ») dès que la correction est préparée. Avant l'autorisation, quand MAUS ne connaît pas encore ses corrections, la ligne garde son titre et ajoute l'état constaté et l'état attendu (« Constaté : activé · Attendu : désactivé »), comme dans l'interface complète. Merci à la personne qui l'a signalé.
+
+- **Trois autres textes qui pouvaient se lire de travers**, trouvés en relisant tous les titres des réparations et des optimisations :
+  - une règle de réglage non respectée dont la valeur n'existe pas dans le registre affichait « Constaté : absente », qui se comprenait « déjà retiré » ; elle affiche « Constaté : réglage de Windows par défaut » ;
+  - le constat « Atténuations Spectre et Meltdown non désactivées » (double négation) s'appelle « Atténuations Spectre et Meltdown » ;
+  - la correction « Télécharger les mises à jour depuis Microsoft uniquement (sans pair-à-pair) » s'appelle « Ne plus échanger les mises à jour avec d'autres PC (pair-à-pair) » : MAUS ne télécharge rien.
+- Une correction de catalogue qui n'a pas de titre d'action garde, sur l'accueil, le titre du constat avec son état, au lieu d'un long conseil « Couper … dans Paramètres ».
+
+### Textes
+
+- La phrase de présentation dit maintenant que l'auteur de MAUS est technicien de maintenance en informatique : README, « À propos », pied du rapport et textes prévus pour le Store, dans les cinq langues.
+
 ## 0.8.8 — 16/12/2026 — le nouvel accueil simple
 
 **Essais** : ces changements passent les tests automatiques ; ils n'ont pas encore été essayés sur un vrai PC (test du processeur jusqu'à sa limite sur un Ryzen 9000, test de la mémoire, charge combinée avec une carte pleine, fenêtre de confirmation du moteur avec une autre fenêtre par-dessus, fiches mémoire et carte graphique sur des cartes NVIDIA, AMD et Intel, mode technicien activé et désactivé à chaud, carte « MAUS a 3 mois » et ses confettis à l'écran, image à partager enregistrée, copiée et collée dans un autre programme, nouvel accueil simple : test, réparation en un bouton, annulation, animations à l'écran).

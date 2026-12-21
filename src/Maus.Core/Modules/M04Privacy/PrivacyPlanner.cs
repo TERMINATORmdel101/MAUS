@@ -169,7 +169,7 @@ internal static class PrivacyPlanner
         if (plan.Deviates("M04.delivery-optimization") && plan.Policies)
         {
             var sharesOnLanOnly = plan.Finding("M04.delivery-optimization").Measures?.GetValueOrDefault(PrivacySystemChecks.DownloadModeMeasure) == 1;
-            plan.Add("M04.delivery-optimization", T("Télécharger les mises à jour depuis Microsoft uniquement (sans pair-à-pair)"),
+            plan.Add("M04.delivery-optimization", T("Ne plus échanger les mises à jour avec d'autres PC (pair-à-pair)"),
                 T("Votre connexion ne sert plus à envoyer des morceaux de mises à jour à d'autres PC."), Downloads,
                 [Hklm(DeliveryOptimizationPolicy, "DODownloadMode", 0)],
                 c => c with

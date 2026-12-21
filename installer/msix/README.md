@@ -145,7 +145,7 @@ Nouveautés des versions précédentes : `CHANGELOG.md`.
 >
 > Aucune donnée collectée, aucune publicité. Gratuit et libre (GPL-3.0). En français, anglais, espagnol, allemand et portugais du Brésil.
 >
-> MAUS est conçu et codé avec Claude, une IA d'Anthropic, sous la direction de son auteur. Version alpha : sauvegardez vos données avant d'appliquer des corrections.
+> MAUS est conçu et codé avec Claude, une IA d'Anthropic, sous la direction de son auteur, technicien de maintenance en informatique. Version alpha : sauvegardez vos données avant d'appliquer des corrections.
 
 ### Description (English)
 
@@ -159,7 +159,7 @@ Nouveautés des versions précédentes : `CHANGELOG.md`.
 >
 > No data collected, no ads. Free and open source (GPL-3.0). In English, French, Spanish, German and Brazilian Portuguese.
 >
-> MAUS is designed and coded with Claude, an AI by Anthropic, under the direction of its author. Alpha version: back up your data before applying fixes.
+> MAUS is designed and coded with Claude, an AI by Anthropic, under the direction of its author, an IT maintenance technician. Alpha version: back up your data before applying fixes.
 
 ### Description (español)
 

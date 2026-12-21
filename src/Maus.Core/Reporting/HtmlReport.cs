@@ -200,7 +200,7 @@ public static class HtmlReport
         }
 
         html.Append("</section>")
-            .Append(CultureInfo.InvariantCulture, $"<footer>MAUS {E(after.MausVersion)} · {E(T("Logiciel libre (GPL-3.0) conçu et codé avec Claude, une IA d'Anthropic, sous la direction de son auteur."))} ")
+            .Append(CultureInfo.InvariantCulture, $"<footer>MAUS {E(after.MausVersion)} · {E(T("Logiciel libre (GPL-3.0) conçu et codé avec Claude, une IA d'Anthropic, sous la direction de son auteur, technicien de maintenance en informatique."))} ")
             .Append(E(T("Ce rapport ne contient ni nom d'utilisateur, ni nom de PC, ni numéro de série.")))
             .Append("</footer></main></body></html>");
         return html.ToString();

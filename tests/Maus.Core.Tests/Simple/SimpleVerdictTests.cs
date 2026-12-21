@@ -31,6 +31,42 @@ public class SimpleVerdictTests
     private static ModuleResult Module(string id, params Finding[] findings) => new(id, id, findings, TimeSpan.Zero);
 
     [Fact]
+    public void A_card_line_says_what_MAUS_will_do_or_else_the_state_found_and_the_state_aimed_at()
+    {
+        // Le titre d'un constat dit le but (« Identifiant de publicité désactivé ») : seul sous « À optimiser », il se lit à l'envers.
+        var finding = Found("M04.advertising-id", FindingStatus.Improvable, fixable: true) with { Title = "Identifiant de publicité désactivé", Current = "activé", Expected = "désactivé" };
+        var cut = Change("M04.advertising-id") with { Title = "Couper l'identifiant de publicité" };
+
+        // Avant l'autorisation, aucune correction n'est préparée : le titre du constat reste, avec l'état constaté et l'état visé.
+        var before = Assert.Single(SimpleVerdict.From([Module("M04", finding)], null).Optimize);
+        Assert.Equal("Identifiant de publicité désactivé", before.Heading);
+        Assert.NotNull(before.State);
+        Assert.True(before.State.IndexOf("activé", StringComparison.Ordinal) < before.State.LastIndexOf("désactivé", StringComparison.Ordinal));
+
+        // Avec la correction préparée : la ligne dit l'action, et l'état n'a plus à lever de doute.
+        var after = Assert.Single(SimpleVerdict.From([Module("M04", finding)], [cut]).Optimize);
+        Assert.Equal("Couper l'identifiant de publicité", after.Heading);
+        Assert.Null(after.State);
+        Assert.Equal("Identifiant de publicité désactivé", after.Title);
+
+        // Deux corrections pour un constat : aucune ne résume la ligne, le titre du constat reste, avec l'état.
+        var both = Assert.Single(SimpleVerdict.From([Module("M04", finding)], [cut, Change("M04.other", findingId: "M04.advertising-id")]).Optimize);
+        Assert.Equal("Identifiant de publicité désactivé", both.Heading);
+        Assert.NotNull(both.State);
+
+        // Une règle de catalogue sans titre de correction reprend le conseil du constat : ce n'est pas une action, le titre du constat reste.
+        var advised = finding with { Advice = "Couper « … » dans Paramètres > Confidentialité." };
+        var asAdvice = Assert.Single(SimpleVerdict.From([Module("M04", advised)], [cut with { Title = advised.Advice! }]).Optimize);
+        Assert.Equal("Identifiant de publicité désactivé", asAdvice.Heading);
+        Assert.NotNull(asAdvice.State);
+
+        // Un constat sans état constaté ni visé : pas de ligne d'état inventée.
+        var bare = Assert.Single(SimpleVerdict.From([Module("M01", Found("M01.a", FindingStatus.Improvable, fixable: true))], null).Optimize);
+        Assert.Equal("Titre M01.a", bare.Heading);
+        Assert.Null(bare.State);
+    }
+
+    [Fact]
     public void Before_the_rights_the_refresh_rate_trial_is_not_promised_as_an_automatic_fix()
     {
         // « Corrigeable » d'un écran sous sa fréquence maximale sert à l'essai de l'Atelier : le Plan n'a aucune correction à proposer.

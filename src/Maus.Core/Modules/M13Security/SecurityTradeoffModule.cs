@@ -139,7 +139,7 @@ public sealed class SecurityTradeoffModule : Fixes.IFixableModule
         const string id = "M13.cpu-mitigations";
 
         // Seules les deux valeurs du registre qui servent à les couper sont lues, pas l'état réel du processeur : « non désactivées », pas « actives ».
-        var title = T("Atténuations Spectre et Meltdown non désactivées");
+        var title = T("Atténuations Spectre et Meltdown");
         var category = T("Atténuations du processeur");
         long? overrideValue;
         long? mask;

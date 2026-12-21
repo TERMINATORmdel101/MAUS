@@ -115,7 +115,7 @@ Seulement avec l'accord du porteur.
 
 ## État (16/12/2026)
 
-- **Publiées** : 0.8.5 (30/10 ; Store le 10/11, `allowElevation` accordé), 0.8.6 (10/11 ; Store le 11/11), 0.8.7 à 0.8.7.3 (canaux : `CHANGELOG.md`), 0.8.8 (16/12, GitHub et winget ; Store le 19/12). Chaque version a son étiquette Git.
+- **Publiées** : 0.8.5 (30/10 ; Store le 10/11, `allowElevation` accordé), 0.8.6 (10/11 ; Store le 11/11), 0.8.7 à 0.8.7.3 (canaux : `CHANGELOG.md`), 0.8.8 (16/12, GitHub et winget ; Store le 19/12), 0.8.8.1 (21/12, GitHub seulement : textes de l'accueil qui se lisaient à l'envers). Chaque version a son étiquette Git.
 - **Benchmark 2.0** (prévu pour la 0.9.0, après Noël) : branches locales `bench2/*`, pas prêtes, jamais envoyées.
 - Catalogue `m09-gpu-drivers.json` : **à revérifier chaque mois** (un ticket GitHub le rappelle ; `checkedOn` ; passé 45 jours, MAUS ne dit plus « à jour »).
 
