@@ -7,7 +7,7 @@ labels: ["bug"]
 
 <!--
 Merci de prendre le temps de signaler un problème !
-Dans MAUS : Accueil > « Demander de l'aide » > « Signaler sur GitHub » copie un résumé de votre PC,
+Dans MAUS, après un test de votre PC : Accueil > « Plus d'outils » > « Que se passe-t-il ? » > « Je veux demander de l'aide » (en mode technicien : la carte « Demander de l'aide » de l'accueil), puis « Signaler sur GitHub » : MAUS copie un résumé de votre PC,
 relu par vous, sans nom d'utilisateur, nom du PC, adresse e-mail ni numéro de série.
 Collez-le ci-dessous (Ctrl+V), puis décrivez ce qui s'est passé.
 -->
