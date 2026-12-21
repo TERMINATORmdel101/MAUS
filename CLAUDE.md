@@ -49,13 +49,13 @@ Décisions prises :
 | `src/Maus.Core/Modules/MxxNom/` | Un dossier par module (M01 à M20 ; M16 = Atelier matériel) |
 | `src/Maus.Core/Fixes` | `IFixableModule.Plan`, `PlannedChange` / `SettingWrite`, `FixEngine` (Apply, Verify, Revert), `FixContext`, journal (`FileJournalStore`), `RestorePointCreator`, `FixProfile` |
 | `src/Maus.Core/Localization` | `Texts` : français = langue source ; traductions `i18n/en.json`, `es.json`, `de.json` et `pt-BR.json` (embarquées) |
-| `src/Maus.Core/Preferences` | Choix de l'utilisateur, en deux fichiers `preferences.json` : l'affichage (langue, thème, `LastSeenVersion`…) dans `%LOCALAPPDATA%\MAUS\settings`, écrit sans droits ; ce qui guide l'audit et les corrections (constats « voulus », profil Game Bar, alimentation du portable…) dans `%ProgramData%\MAUS\settings`, protégé, lu et écrit par le moteur (`SplitPreferencesStore`) |
+| `src/Maus.Core/Preferences` | Deux `preferences.json` : affichage (langue, thème, `LastSeenVersion`…) dans `%LOCALAPPDATA%\MAUS\settings`, sans droits ; choix qui guident l'audit et les corrections dans `%ProgramData%\MAUS\settings`, protégé, lu et écrit par le moteur (`SplitPreferencesStore`) |
 | `src/Maus.Core/Reporting` | Rapports texte / JSON / HTML (`HtmlReport`), `HealthScore` (score sur 100, familles M·A·U·S) |
 | `src/Maus.Core/Workshop` | Atelier sans pilote noyau embarqué (PawnIO en option) : inventaire, `SafetyLimits` (`Catalog/hw-safety-limits.json`), capteurs, processus (`Catalog/processes.json`), tests, mémoire, benchmark |
 | `src/Maus.Core/Follow` | Page Suivi : compare des relevés gardés, carnet de santé, fiche du matériel, dossier du PC (fichiers du profil, jamais lus par le moteur) |
 | `src/Maus.Bench` | Benchmark visuel Direct3D 11 et 12, lancé par `MAUS.exe --benchmark` |
 | `src/Maus.Cli` | `maus` : audit en ligne de commande (`--module Mxx`, `--json`, `--html`, `--lang fr\|en\|es\|de\|pt-BR`), corrections et choix (voir `--help`) |
-| `src/Maus.App` | Interface WPF (thème Fluent + `Themes/Maus.xaml`), manifeste **`asInvoker`**, **rien au démarrage** : `EngineHost.Configure` installe `OnDemandMausEngine` (`EngineLauncher` lance `MAUS.exe --engine` par `runas` à la première action administrateur ; refus = `EngineDeclinedException`, cette action seulement) et `SplitPreferencesStore` ; lancé en administrateur = `LocalMausEngine` dans le processus. Plantages : `%LOCALAPPDATA%\MAUS\logs` ; processus élevé (moteur, MAUS lancé en administrateur) : `%ProgramData%\MAUS\logs`, ou rien sur le disque si ce dossier ne peut pas être protégé. Textes fixes dans `Ui.cs`. `Host/MausHost.cpp` : lanceur natif du `MAUS.exe` des paquets (publication autonome, `-r win-x64 --self-contained true`, faite par les scripts de `installer/` ; Visual C++ exigé pour elle seulement) |
+| `src/Maus.App` | Interface WPF (thème Fluent + `Themes/Maus.xaml`), manifeste **`asInvoker`**, **rien au démarrage** : `EngineHost.Configure` installe `OnDemandMausEngine` (`EngineLauncher` lance `MAUS.exe --engine` par `runas` à la première action administrateur ; refus = `EngineDeclinedException`, cette action seulement) et `SplitPreferencesStore` ; lancé en administrateur = `LocalMausEngine` dans le processus. Plantages : `%LOCALAPPDATA%\MAUS\logs` ; processus élevé (moteur, MAUS lancé en administrateur) : `%ProgramData%\MAUS\logs`, ou rien sur le disque si ce dossier ne peut pas être protégé. Textes fixes dans `Ui.cs`. `Host/MausHost.cpp` : lanceur natif du `MAUS.exe` des paquets (voir `installer/` ; prérequis : `README.md`) |
 | `tests/Maus.Core.Tests` | xUnit avec faux (`Fakes.cs`, `TestContext.Create`) ; `App/XamlConsistencyTests` (garde-fou de l'interface, qui ne se lance pas sous Linux : il lit le XAML et le C# comme du texte) ; `Localization/*` |
 | `tests/Maus.App.Tests` | xUnit pour l'interface (WPF, Windows seulement) : ViewModels et fenêtres sur un vrai fil WPF (`TestBench.cs` : `UiThread.Run`, `FakeEngine`), jamais de `new App()` |
 | `assets/logo/` | `maus-logo.jpg` : logo du porteur (hors GPL, ne pas le redessiner). `tools/make-app-images.ps1` en tire les images |
@@ -68,7 +68,7 @@ Règles de code :
 - Données illisibles → `Finding.Unknown` / `Finding.AdminRequired`, **jamais** un faux Problem.
 - Écart → `FindingStatusExtensions.ForDeviation(severity)` : Critical/High = rouge, Medium = orange, Low = bleu (optimisation).
 - Textes utilisateur en français clair ; identifiants `Mxx.nom-en-kebab`.
-- **Cinq langues (fr, en, es, de, pt-BR ; allemand et portugais du Brésil depuis la 0.8.8)** : tout texte affiché s'écrit en français dans `T("…")` (ou `T("… {0}", valeur)` pour un texte à trous, jamais d'interpolation `$"…"` affichée) ; la traduction se fait au moment où le texte est produit. Puis `dotnet run tools/i18n.cs -- missing en` (et `es`, `de`, `pt-BR`) liste ce qui manque ; ajouter les traductions dans `src/Maus.Core/Localization/i18n/*.json` (`merge <langue> fichier.json`, `prune <langue>`). Le test `TranslationCoverageTests` échoue tant qu'un texte manque, ou si les `{0}` diffèrent.
+- **Cinq langues (fr, en, es, de, pt-BR)** : tout texte affiché s'écrit en français dans `T("…")` (ou `T("… {0}", valeur)` pour un texte à trous, jamais d'interpolation `$"…"` affichée) ; la traduction se fait au moment où le texte est produit. Puis `dotnet run tools/i18n.cs -- missing en` (et `es`, `de`, `pt-BR`) liste ce qui manque ; ajouter les traductions dans `src/Maus.Core/Localization/i18n/*.json` (`merge <langue> fichier.json`, `prune <langue>`). Le test `TranslationCoverageTests` échoue tant qu'un texte manque, ou si les `{0}` diffèrent.
   - Un champ `static readonly` qui contient `T(…)` doit être une propriété calculée (`=>`), sinon il resterait dans la langue du premier accès.
   - Catalogues JSON : traduire au moment de l'usage (`T(rule.Title)`, `Optional(rule.Advice)`) et déclarer les champs dans `tools/i18n.cs` (`CatalogTexts`) **et** dans `TranslationCoverageTests.Catalogs`.
   - Ne **jamais** passer par `T` un texte qui sert à reconnaître une sortie de Windows (`bcdedit`, `netsh`… en français ou en anglais), et ne jamais faire dépendre une logique d'un texte affiché.
@@ -77,7 +77,7 @@ Règles de code :
 - Style : espaces de noms `file-scoped`, accolades toujours, **0 avertissement** (analyseurs `latest-recommended`).
 - **Sécurité** : lancement de programme, `UseShellExecute = true`, `cmd.exe`, mémoire réservée à la main, copie de mémoire brute, code `unsafe` et `string.Format` ne sont permis que dans les fichiers listés par `SecurityGuardTests` (relu avant tout ajout) ; tout programme lancé a System32 pour dossier de travail. Pages des Paramètres : `SettingsPages.IsValid`. Processus élevé : jamais winget, rien lu ni écrit dans le profil (benchmark : `BenchmarkOutput`).
 - Nouveau module : classe `public sealed` avec constructeur sans paramètre (découverte automatique), `Order = N*10`.
-- Changement de scène ou de référence du benchmark : augmenter `BenchmarkScoring.CurrentEdition` (écrite dans chaque résultat ; `EditionOf` ne déduit plus de la version que l'édition des résultats d'avant l'édition 4).
+- Changement de scène ou de référence du benchmark : augmenter `BenchmarkScoring.CurrentEdition`.
 
 ## Commandes
 
@@ -88,7 +88,7 @@ dotnet run --project src/Maus.Cli -- --module M06
 dotnet publish src/Maus.App -c Release -o publish/MAUS   # copie d'essai, sans le lanceur natif
 ```
 
-- Dépôt : https://github.com/TERMINATORmdel101/MAUS. `main` = publication (un envoi qui touche `src/`, `installer/`, `third-party/`, `Directory.Build.props`, `nuget.config`, `LICENSE`, `THIRD-PARTY-NOTICES.md`, `PRIVACY` ou le fichier du workflow lance le workflow « Installateur », après tous les tests) ; travail sur une branche à part (`suite-0.8.8` pour la 0.8.8), fusionnée dans `main` à la publication. Le porteur modifie parfois `main` sur GitHub : `git fetch` d'abord.
+- Dépôt : https://github.com/TERMINATORmdel101/MAUS. `main` = publication (un envoi sur les chemins `paths` de `.github/workflows/build-installer.yml` lance le workflow « Installateur », après tous les tests) ; travail sur une branche à part, fusionnée dans `main` à la publication. Le porteur modifie parfois `main` sur GitHub : `git fetch` d'abord.
 - Identité Git des commits : `TERMINATORmdel101 <213405999+TERMINATORmdel101@users.noreply.github.com>`. Jamais d'adresse personnelle : GitHub refuse le push.
 - Sur le PC Windows : PowerShell 5.1 (pas de `&&`) ; chemins de plus de 260 caractères = erreurs.
 - **Ne jamais lancer MAUS élevé ni une commande qui modifie le PC du porteur sans son accord explicite** ; ne jamais fermer un MAUS qu'il a ouvert. Corrections, PawnIO, tâche planifiée et actions sur les pilotes se testent d'abord dans **Windows Sandbox**. En lecture seule, sans accord particulier : `dotnet build`, `dotnet test`, `maus` (audit), `maus --plan`, `maus --summary`.
@@ -115,8 +115,7 @@ Seulement avec l'accord du porteur.
 
 ## État (16/12/2026)
 
-- **Publiées** : 0.8.5 (30/10 ; Microsoft Store le 10/11/2026, `allowElevation` accordé), 0.8.6 (10/11 ; Store le 11/11), 0.8.7 (24/11, GitHub et Store), 0.8.7.1 (25/11, GitHub seulement), 0.8.7.2 (01/12 : GitHub puis winget ; pas envoyée au Store), 0.8.7.3 (03/12, GitHub et winget, pas le Store), 0.8.8 (16/12, GitHub et winget ; Microsoft Store le 19/12). Chaque version a son étiquette Git.
-- **0.8.8** (contenu : `CHANGELOG.md`) : nouvel accueil simple « Tester mon PC », fiches mémoire et carte graphique, mode technicien, allemand et portugais du Brésil. `docs/store-security-design.md` et les textes de `installer/msix/README.md` sont à jour pour la soumission au Store (faite par le porteur). Dans `docs/captures`, `accueil*.png` montrent la 0.8.8 (constats d'exemple) ; les autres sont encore en 0.8.6.
+- **Publiées** : 0.8.5 (30/10 ; Store le 10/11, `allowElevation` accordé), 0.8.6 (10/11 ; Store le 11/11), 0.8.7 à 0.8.7.3 (canaux : `CHANGELOG.md`), 0.8.8 (16/12, GitHub et winget ; Store le 19/12). Chaque version a son étiquette Git.
 - **Benchmark 2.0** (prévu pour la 0.9.0, après Noël) : branches locales `bench2/*`, pas prêtes, jamais envoyées.
 - Catalogue `m09-gpu-drivers.json` : **à revérifier chaque mois** (un ticket GitHub le rappelle ; `checkedOn` ; passé 45 jours, MAUS ne dit plus « à jour »).
 
@@ -140,7 +139,7 @@ Non terminé :
 ## Pièges encore utiles
 
 Windows et outils :
-- Une publication incrémentale peut ignorer `-p:ApplicationManifest` : vérifier `asInvoker` dans l'exe d'une copie d'essai.
+- Copie d'essai : vérifier `asInvoker` dans son exe.
 - **Git Bash** : un heredoc Python casse les `\` et les longs scripts → écrire le script avec l'outil d'écriture, chaînes brutes `r"…"`. `perl -pi` abîme les chaînes C# contenant `\` suivi d'un chiffre. `export MSYS_NO_PATHCONV=1` si un argument contient « / ».
 - **PowerShell 5.1** lit un `.ps1` UTF-8 sans BOM comme de l'ANSI : pas d'accents dans les motifs de recherche.
 
