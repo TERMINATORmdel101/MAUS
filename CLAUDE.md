@@ -115,7 +115,7 @@ Seulement avec l'accord du porteur.
 
 ## État (16/12/2026)
 
-- **Publiées** : 0.8.5 (30/10 ; Microsoft Store le 10/11/2026, `allowElevation` accordé), 0.8.6 (10/11 ; Store le 11/11), 0.8.7 (24/11, GitHub et Store), 0.8.7.1 (25/11, GitHub seulement), 0.8.7.2 (01/12 : GitHub ; winget et Store soumis ensuite), 0.8.7.3 (03/12, GitHub et winget, pas le Store), 0.8.8 (16/12, GitHub et winget ; Microsoft Store le 19/12). Chaque version a son étiquette Git.
+- **Publiées** : 0.8.5 (30/10 ; Microsoft Store le 10/11/2026, `allowElevation` accordé), 0.8.6 (10/11 ; Store le 11/11), 0.8.7 (24/11, GitHub et Store), 0.8.7.1 (25/11, GitHub seulement), 0.8.7.2 (01/12 : GitHub puis winget ; pas envoyée au Store), 0.8.7.3 (03/12, GitHub et winget, pas le Store), 0.8.8 (16/12, GitHub et winget ; Microsoft Store le 19/12). Chaque version a son étiquette Git.
 - **0.8.8** (contenu : `CHANGELOG.md`) : nouvel accueil simple « Tester mon PC », fiches mémoire et carte graphique, mode technicien, allemand et portugais du Brésil. `docs/store-security-design.md` et les textes de `installer/msix/README.md` sont à jour pour la soumission au Store (faite par le porteur). Dans `docs/captures`, `accueil*.png` montrent la 0.8.8 (constats d'exemple) ; les autres sont encore en 0.8.6.
 - **Benchmark 2.0** (prévu pour la 0.9.0, après Noël) : branches locales `bench2/*`, pas prêtes, jamais envoyées.
 - Catalogue `m09-gpu-drivers.json` : **à revérifier chaque mois** (un ticket GitHub le rappelle ; `checkedOn` ; passé 45 jours, MAUS ne dit plus « à jour »).
