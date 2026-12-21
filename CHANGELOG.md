@@ -228,10 +228,7 @@ Ce qui donne une raison de revenir, sans inventer de problème. Tout reste sur l
 
 ### Audit et constats
 
-- BitLocker : le constat dit si le disque est chiffré, en entier ou en partie, et qu'une clé de récupération existe, sans jamais la lire. Avant une mise à jour du BIOS, un encadré rappelle de noter sa clé et de suspendre la protection.
-- Mises à jour : MAUS dit laquelle échoue, combien de fois et avec quel code, si Microsoft en retient une, et conseille d'attendre pour une mise à jour ou un pilote facultatifs sans problème à régler.
 - « Mon PC a planté » distingue écran bleu, bouton, arrêt non expliqué, mise à jour et arrêt demandé, avec le programme et le motif notés par Windows. « Pourquoi mon PC est lent » donne le dernier vrai redémarrage.
-- Batterie : la capacité passée s'affiche en français, depuis le début réel des données de Windows (non essayé sur un vrai portable).
 - Plusieurs phrases corrigées parce qu'elles affirmaient plus que ce que Windows permet de savoir, et davantage d'erreurs matérielles sont comptées.
 - **Constats plus clairs** : « Pourquoi ça compte » d'abord, en langage courant ; valeurs lues, identifiant et détails sous « Détails techniques ». Recherche et filtres (rouges seulement, ce que MAUS peut corriger, par famille). Chaque état a un pictogramme et un mot, jamais la couleur seule.
 - **Comparer deux audits** : MAUS garde le résumé des 12 derniers audits sur ce PC et montre ce qui s'est aggravé ou amélioré ; après une mise à jour de Windows, il le signale à l'ouverture et affiche ce que la mise à jour a changé. Passer de Conforme à Info n'est plus compté comme une aggravation, ni un réglage marqué « voulu » comme une amélioration.

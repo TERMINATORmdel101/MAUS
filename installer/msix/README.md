@@ -34,7 +34,7 @@ Les outils `makeappx` et `makepri` viennent du paquet NuGet officiel `Microsoft.
 Le script ne fabrique le paquet que si tout compile sans avertissement et si tous les tests passent, avec exactement les
 bibliothèques des `packages.lock.json`. Il refuse d'écraser un paquet de la même version (`-Overwrite` pour passer outre).
 
-**À partir de la 0.8.6, fabriquer le paquet à soumettre sur GitHub**, onglet Actions, « Paquet du Store » (lancé aussi à
+**Fabriquer le paquet à soumettre sur GitHub**, onglet Actions, « Paquet du Store » (lancé aussi à
 chaque version publiée) : même script, à partir du code public, avec une attestation de provenance vérifiable par
 `gh attestation verify MAUS-<version>.msix -R TERMINATORmdel101/MAUS`.
 
@@ -117,22 +117,6 @@ Le Store passe de la 0.8.7 à la 0.8.8 : les textes reprennent aussi ce que les 
 > Dois idiomas a mais: alemão e português do Brasil (traduções novas, feitas com o Claude; você pode relatar erros na página do projeto no GitHub).
 >
 > Também: Meu PC mostra mais sobre a memória e a placa de vídeo; uma imagem do seu PC para compartilhar, sem nada privado; suas próprias notas na caderneta de saúde; uma revisão após a montagem; testes mais precisos do processador, da memória RAM e de pendrives. As ferramentas para entusiastas ficam agora no modo técnico. De 24 de dezembro a 31 de janeiro, um cartão no Início agradece pelos 3 meses do MAUS. O mecanismo de administrador mantém as suas 31 operações.
-
-#### 0.8.7 (pour mémoire)
-
-> **Français** — Accueil plus simple : une seule entrée vers les outils (« Que se passe-t-il ? ») et moins de boutons en double. « Internet rame » et « Le son craque » ouvrent le bon test. Catalogues revérifiés le 24/11/2026 : derniers pilotes NVIDIA, AMD et Intel, et Windows 11 26H2 avec ses dates de fin de maintenance. Le moteur administrateur et ses 31 opérations ne changent pas.
->
-> **English** — Simpler home page: one way into the tools ("What's going on?") and fewer duplicate buttons. "The Internet is slow" and "Sound crackles" open the right test. Catalogs rechecked on 24 November 2026: latest NVIDIA, AMD and Intel drivers, and Windows 11 26H2 with its end-of-servicing dates. The administrator engine and its 31 operations are unchanged.
->
-> **Español** — Inicio más sencillo: una sola entrada a las herramientas («¿Qué pasa?») y menos botones repetidos. «Internet va lento» y «El sonido cruje» abren la prueba correcta. Catálogos revisados el 24/11/2026: últimos controladores de NVIDIA, AMD e Intel, y Windows 11 26H2 con sus fechas de fin de mantenimiento. El motor de administrador y sus 31 operaciones no cambian.
-
-#### 0.8.6 (pour mémoire)
-
-> **Français** — Nouvelle page Suivi : ce que Windows a défait, ce qui a changé entre deux audits, carnet de santé, plantages des 30 derniers jours, avant et après une séance, dossier du PC à imprimer. L'audit marche aussi sans autorisation administrateur. Il dit si BitLocker chiffre le disque (MAUS ne lit jamais la clé), avec un encadré avant une mise à jour du BIOS, quelle mise à jour échoue, et si Microsoft retient une nouvelle version. « Mon PC a planté » distingue les causes notées par Windows, et le dernier vrai redémarrage est indiqué. Plus de sécurité : le moteur refuse toute clé de registre hors de sa liste, et l'audit de la semaine tourne sans droits ni réseau. Document de sécurité : https://github.com/TERMINATORmdel101/MAUS/blob/main/docs/store-security-design.md
->
-> **English** — New Follow-up page: what Windows undid, what changed between two audits, health log, crashes of the last 30 days, before and after a session, a PC file to print. The audit also works without administrator permission. It says whether BitLocker encrypts the disk (MAUS never reads the key), with a box before a BIOS update, which update fails, and whether Microsoft is holding back a new version. "My PC crashed" separates the causes noted by Windows, and the last real restart is shown. More security: the engine refuses any registry key outside its list, and the weekly audit runs without rights or network. Security design: https://github.com/TERMINATORmdel101/MAUS/blob/main/docs/store-security-design.md
->
-> **Español** — Nueva página Seguimiento: lo que Windows ha deshecho, lo que ha cambiado entre dos auditorías, registro de salud, bloqueos de los últimos 30 días, antes y después de una sesión, expediente del PC para imprimir. La auditoría también funciona sin autorización de administrador. Indica si BitLocker cifra el disco (MAUS nunca lee la clave), con un recuadro antes de una actualización de la BIOS, qué actualización falla y si Microsoft retiene una nueva versión. «Mi PC se ha bloqueado» distingue las causas anotadas por Windows, y se indica el último reinicio real. Más seguridad: el motor rechaza cualquier clave del registro fuera de su lista, y la auditoría semanal funciona sin derechos ni red. Documento de seguridad: https://github.com/TERMINATORmdel101/MAUS/blob/main/docs/store-security-design.md
 
 Nouveautés des versions précédentes : `CHANGELOG.md`.
 
