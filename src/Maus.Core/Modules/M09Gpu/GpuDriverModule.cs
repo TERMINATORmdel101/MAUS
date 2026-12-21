@@ -112,7 +112,7 @@ public sealed partial class GpuDriverModule : Fixes.IFixableModule
     private static Finding DetectBasicDriver(IReadOnlyList<GpuDevice> gpus, GpuDriverCatalog catalog)
     {
         const string id = "M09.basic-display-driver";
-        var title = T("Pilote du fabricant installé");
+        var title = T("Pilote du fabricant");
         var basic = gpus.FirstOrDefault(g => g.IsBasicDriver);
         if (basic is null)
         {
@@ -160,7 +160,7 @@ public sealed partial class GpuDriverModule : Fixes.IFixableModule
         var comparison = versions.Installed is not null && versions.Latest is not null ? versions.Installed.CompareTo(versions.Latest) : (int?)null;
 
         // « À jour » n'est écrit qu'après une vraie comparaison avec la dernière version connue ; sinon, un titre neutre.
-        var title = comparison is null ? T("Pilote : {0}", gpu.Name) : T("Pilote à jour : {0}", gpu.Name);
+        var title = comparison is null ? T("Pilote : {0}", gpu.Name) : T("Version du pilote : {0}", gpu.Name);
         if (versions.InstalledLabel is null && date is null)
         {
             return Finding.Unknown(id, title, T("Version et date du pilote illisibles dans WMI."), DriverCategory);

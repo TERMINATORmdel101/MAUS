@@ -17,9 +17,9 @@ public sealed partial class MemoryModule : IAuditModule
     private static string SpeedCategory => T("Vitesse (XMP / EXPO)");
     private static string LayoutCategory => T("Barrettes et canaux");
     private const string SpeedId = "M10.xmp";
-    private static string SpeedTitle => T("Mémoire à sa vitesse annoncée (XMP / EXPO)");
+    private static string SpeedTitle => T("Vitesse de la mémoire (XMP / EXPO)");
     private const string ChannelId = "M10.dual-channel";
-    private static string ChannelTitle => T("Mémoire en double canal (dual channel)");
+    private static string ChannelTitle => T("Canaux de la mémoire (dual channel)");
 
     private static string StabilityAdvice => T("En cas de plantages ou d'écrans bleus : BIOS récent (Module 8), test de la mémoire avec MemTest86, TestMem5 ou OCCT, puis profil plus lent.");
 
@@ -162,7 +162,7 @@ public sealed partial class MemoryModule : IAuditModule
         return new Finding
         {
             Id = SpeedId,
-            Title = T("XMP / EXPO probablement désactivé"),
+            Title = SpeedTitle,
             Category = SpeedCategory,
             Status = FindingStatusExtensions.ForDeviation(Severity.Low),
             Severity = Severity.Low,
@@ -289,7 +289,7 @@ public sealed partial class MemoryModule : IAuditModule
         }
 
         const string id = "M10.mixed-kit";
-        var title = T("Barrettes identiques");
+        var title = T("Références des barrettes");
         var parts = dimms.Select(d => d.PartNumber).OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         var capacities = dimms.Select(d => d.CapacityBytes).OfType<long>().Distinct().ToList();
         var mixed = parts.Count > 1 || capacities.Count > 1;

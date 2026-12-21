@@ -23,25 +23,25 @@ public sealed class VisualEffectsModule : IFixableModule
     /// <summary>Effets pilotés par SystemParametersInfo : code GET, libellé Windows, valeur attendue.</summary>
     private static (string Id, uint Action, string Title, bool Expected, string Explanation)[] SpiEffects =>
     [
-        ("M06.keep.drag", SpiGet.DragFullWindows, T("Contenu des fenêtres pendant leur déplacement (à conserver)"), true,
+        ("M06.keep.drag", SpiGet.DragFullWindows, T("Contenu des fenêtres pendant leur déplacement"), true,
             T("Voir le contenu d'une fenêtre qu'on déplace est plus confortable ; cet effet fait partie des 4 conservés.")),
-        ("M06.keep.fonts", SpiGet.FontSmoothing, T("Lissage des polices d'écran (à conserver)"), true,
+        ("M06.keep.fonts", SpiGet.FontSmoothing, T("Lissage des polices d'écran"), true,
             T("Sans lissage, le texte devient crénelé et fatigant à lire ; cet effet fait partie des 4 conservés.")),
-        ("M06.client-animation", SpiGet.ClientAreaAnimation, T("Animations dans les fenêtres désactivées"), false,
+        ("M06.client-animation", SpiGet.ClientAreaAnimation, T("Animations dans les fenêtres"), false,
             T("Couvre « Animer les contrôles et éléments » et l'interrupteur « Effets d'animation » des Paramètres.")),
-        ("M06.menu-animation", SpiGet.MenuAnimation, T("Fondu ou glissement des menus désactivé"), false,
+        ("M06.menu-animation", SpiGet.MenuAnimation, T("Fondu ou glissement des menus"), false,
             T("Les menus s'ouvrent instantanément sans cette animation.")),
-        ("M06.tooltip-animation", SpiGet.TooltipAnimation, T("Fondu des infobulles désactivé"), false,
+        ("M06.tooltip-animation", SpiGet.TooltipAnimation, T("Fondu des infobulles"), false,
             T("Les infobulles apparaissent instantanément sans cette animation.")),
-        ("M06.selection-fade", SpiGet.SelectionFade, T("Disparition progressive des éléments de menu désactivée"), false,
+        ("M06.selection-fade", SpiGet.SelectionFade, T("Disparition progressive des éléments de menu"), false,
             T("Effet décoratif après un clic dans un menu.")),
-        ("M06.cursor-shadow", SpiGet.CursorShadow, T("Ombre sous le pointeur désactivée"), false,
+        ("M06.cursor-shadow", SpiGet.CursorShadow, T("Ombre sous le pointeur"), false,
             T("Effet décoratif sous le pointeur de la souris.")),
-        ("M06.window-shadow", SpiGet.DropShadow, T("Ombre sous les fenêtres désactivée"), false,
+        ("M06.window-shadow", SpiGet.DropShadow, T("Ombre sous les fenêtres"), false,
             T("Effet décoratif autour des fenêtres.")),
-        ("M06.combobox-animation", SpiGet.ComboBoxAnimation, T("Animation des listes déroulantes désactivée"), false,
+        ("M06.combobox-animation", SpiGet.ComboBoxAnimation, T("Animation des listes déroulantes"), false,
             T("Les listes s'ouvrent instantanément sans cette animation.")),
-        ("M06.smooth-scrolling", SpiGet.ListBoxSmoothScrolling, T("Défilement doux des listes désactivé"), false,
+        ("M06.smooth-scrolling", SpiGet.ListBoxSmoothScrolling, T("Défilement doux des listes"), false,
             T("Le défilement doux ralentit la navigation dans les longues listes.")),
     ];
 
@@ -200,7 +200,7 @@ public sealed class VisualEffectsModule : IFixableModule
     /// </summary>
     private static Finding DetectWidgets(IRegistryReader registry, IPackageInventory packages, WindowsInfo windows)
     {
-        var title = T("Widgets désactivés");
+        var title = T("Widgets");
         try
         {
             var policy = registry.GetDword(RegistryHive.LocalMachine, @"SOFTWARE\Policies\Microsoft\Dsh", "AllowNewsAndInterests");
@@ -244,7 +244,7 @@ public sealed class VisualEffectsModule : IFixableModule
     private static Finding DetectMinimizeAnimation(ISystemParametersReader parameters)
     {
         const string id = "M06.minimize-animation";
-        var title = T("Animation de réduction et d'agrandissement désactivée");
+        var title = T("Animation de réduction et d'agrandissement");
         var current = parameters.GetMinimizeAnimation();
         return current is null
             ? Finding.Unknown(id, title, T("Lecture du paramètre système impossible."), Category)

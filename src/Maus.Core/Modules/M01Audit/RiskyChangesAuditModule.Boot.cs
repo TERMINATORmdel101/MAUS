@@ -14,7 +14,7 @@ public sealed partial class RiskyChangesAuditModule
 
     private static Check DriverSigningCheck => new("M01.driver-signing", T("Vérification de la signature des pilotes"), BootCategory, Severity.Critical);
 
-    private static Check TimerCheck => new("M01.boot-timer", T("Réglages d'horloge forcés au démarrage"), BootCategory, Severity.Medium);
+    private static Check TimerCheck => new("M01.boot-timer", T("Réglages d'horloge au démarrage"), BootCategory, Severity.Medium);
 
     private static Check SecureBootCheck => new("M01.secure-boot", T("Démarrage sécurisé (Secure Boot)"), BootCategory, Severity.Medium);
 

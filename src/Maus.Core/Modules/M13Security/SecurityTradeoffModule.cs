@@ -188,7 +188,7 @@ public sealed class SecurityTradeoffModule : Fixes.IFixableModule
     private static Finding EvaluateDriverBlocklist(IRegistryReader registry)
     {
         const string id = "M13.driver-blocklist";
-        var title = T("Liste de blocage des pilotes vulnérables active");
+        var title = T("Liste de blocage des pilotes vulnérables");
         var category = T("Pilotes");
         long? value;
         try

@@ -542,7 +542,7 @@ public sealed class PowerModule : Fixes.IFixableModule
     private static Finding EvaluateFastStartup(IRegistryReader registry, PowerCapabilities? capabilities)
     {
         const string id = "M05.fast-startup";
-        var title = T("Démarrage rapide désactivé");
+        var title = T("Démarrage rapide de Windows");
         int? hiberboot;
         int? hibernateEnabled;
         try
@@ -584,7 +584,7 @@ public sealed class PowerModule : Fixes.IFixableModule
     private static Finding EvaluateX3DOptimizer(ICimReader cim)
     {
         const string id = "M05.x3d-optimizer";
-        var title = T("Service AMD 3D V-Cache Performance Optimizer actif");
+        var title = T("Service AMD 3D V-Cache Performance Optimizer");
         IReadOnlyList<CimRow> rows;
         try
         {

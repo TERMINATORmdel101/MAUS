@@ -10,9 +10,10 @@ Une petite version de correction, publiée sur GitHub le 21/12/2026 ; le Microso
 
 ### Correction
 
-- **Accueil simple, cartes « À réparer » et « À optimiser »** : le titre d'un constat dit le but visé, par exemple « Identifiant de publicité désactivé ». Posé seul sous « À optimiser », il pouvait se lire à l'envers, comme si MAUS conseillait d'activer la publicité personnalisée, alors qu'il propose de la couper. Chaque ligne dit maintenant ce que MAUS va faire (« Couper l'identifiant de publicité ») dès que la correction est préparée. Avant l'autorisation, quand MAUS ne connaît pas encore ses corrections, la ligne garde son titre et ajoute l'état constaté et l'état attendu (« Constaté : activé · Attendu : désactivé »), comme dans l'interface complète. Merci à la personne qui l'a signalé.
-
-- **Trois autres textes qui pouvaient se lire de travers**, trouvés en relisant tous les titres des réparations et des optimisations :
+- **Des constats qui pouvaient se lire à l'envers.** Le titre d'un constat disait le but visé, par exemple « Identifiant de publicité désactivé ». Posé seul sous « À optimiser », il se lisait comme l'état actuel, comme si MAUS conseillait d'activer la publicité personnalisée, alors qu'il propose de la couper. Merci à la personne qui l'a signalé. Deux changements :
+  - **76 titres de constats portent maintenant un nom neutre**, dans les cinq langues : « Identifiant de publicité », « Mode Jeu », « Démarrage rapide de Windows », « Liste de blocage des pilotes vulnérables »… L'état est dit par la ligne « Constaté : … · Attendu : … », comme avant dans l'interface complète et les rapports. Aucun identifiant, aucune vérification ne change.
+  - **Sur l'accueil simple**, chaque ligne de « À réparer » et « À optimiser » dit ce que MAUS va faire (« Couper l'identifiant de publicité ») dès que la correction est préparée. Avant l'autorisation, quand MAUS ne connaît pas encore ses corrections, la ligne donne le nom du constat, puis l'état constaté et l'état attendu (« Constaté : activé · Attendu : désactivé »).
+- **Trois autres textes qui pouvaient se lire de travers**, trouvés en faisant relire tous les textes des réparations et des optimisations, dans les cinq langues :
   - une règle de réglage non respectée dont la valeur n'existe pas dans le registre affichait « Constaté : absente », qui se comprenait « déjà retiré » ; elle affiche « Constaté : réglage de Windows par défaut » ;
   - le constat « Atténuations Spectre et Meltdown non désactivées » (double négation) s'appelle « Atténuations Spectre et Meltdown » ;
   - la correction « Télécharger les mises à jour depuis Microsoft uniquement (sans pair-à-pair) » s'appelle « Ne plus échanger les mises à jour avec d'autres PC (pair-à-pair) » : MAUS ne télécharge rien.

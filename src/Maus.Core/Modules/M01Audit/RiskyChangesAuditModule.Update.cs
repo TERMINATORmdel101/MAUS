@@ -28,11 +28,11 @@ public sealed partial class RiskyChangesAuditModule
 
     private static Check UpdateServicesCheck => new("M01.wu-services", T("Services de Windows Update"), UpdateCategory, Severity.Critical, Fixable: true);
 
-    private static Check WsusCheck => new("M01.wu-server", T("Serveur de mises à jour imposé"), UpdateCategory, Severity.Critical, Fixable: true);
+    private static Check WsusCheck => new("M01.wu-server", T("Serveur de mises à jour"), UpdateCategory, Severity.Critical, Fixable: true);
 
     private static Check PauseCheck => new("M01.wu-pause", T("Pause des mises à jour"), UpdateCategory, Severity.High, Fixable: true, SettingsPage: WindowsUpdatePage);
 
-    private static Check TargetVersionCheck => new("M01.wu-target-version", T("Version de Windows figée"), UpdateCategory, Severity.High, Fixable: true);
+    private static Check TargetVersionCheck => new("M01.wu-target-version", T("Blocage de la version de Windows"), UpdateCategory, Severity.High, Fixable: true);
 
     private static Check UpdateTasksCheck => new("M01.wu-tasks", T("Tâches de maintenance de Windows Update"), UpdateCategory, Severity.Medium);
 

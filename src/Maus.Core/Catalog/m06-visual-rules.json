@@ -4,7 +4,7 @@
 [
   {
     "id": "M06.taskview",
-    "title": "Bouton Vue des tâches masqué",
+    "title": "Bouton Vue des tâches",
     "category": "Barre des tâches",
     "hive": "HKCU",
     "path": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
@@ -19,7 +19,7 @@
   },
   {
     "id": "M06.transparency",
-    "title": "Effets de transparence désactivés",
+    "title": "Effets de transparence",
     "category": "Effets",
     "hive": "HKCU",
     "path": "Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",
@@ -34,7 +34,7 @@
   },
   {
     "id": "M06.visualfx-mode",
-    "title": "Effets visuels en mode personnalisé",
+    "title": "Mode des effets visuels",
     "category": "Effets",
     "hive": "HKCU",
     "path": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\VisualEffects",
@@ -49,7 +49,7 @@
   },
   {
     "id": "M06.keep.thumbnails",
-    "title": "Miniatures au lieu d'icônes (à conserver)",
+    "title": "Miniatures au lieu d'icônes",
     "category": "Effets conservés",
     "hive": "HKCU",
     "path": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
@@ -65,7 +65,7 @@
   },
   {
     "id": "M06.keep.selection",
-    "title": "Rectangle de sélection translucide (à conserver)",
+    "title": "Rectangle de sélection translucide",
     "category": "Effets conservés",
     "hive": "HKCU",
     "path": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
@@ -81,7 +81,7 @@
   },
   {
     "id": "M06.taskbar-animations",
-    "title": "Animations de la barre des tâches désactivées",
+    "title": "Animations de la barre des tâches",
     "category": "Effets désactivés",
     "hive": "HKCU",
     "path": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
@@ -96,7 +96,7 @@
   },
   {
     "id": "M06.icon-shadow",
-    "title": "Ombre sous le nom des icônes désactivée",
+    "title": "Ombre sous le nom des icônes",
     "category": "Effets désactivés",
     "hive": "HKCU",
     "path": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
@@ -111,7 +111,7 @@
   },
   {
     "id": "M06.peek",
-    "title": "Aperçu du Bureau (Peek) désactivé",
+    "title": "Aperçu du Bureau (Peek)",
     "category": "Effets désactivés",
     "hive": "HKCU",
     "path": "Software\\Microsoft\\Windows\\DWM",
@@ -126,7 +126,7 @@
   },
   {
     "id": "M06.thumbnail-cache",
-    "title": "Miniatures de la barre des tâches non conservées",
+    "title": "Conservation des miniatures de la barre des tâches",
     "category": "Effets désactivés",
     "hive": "HKCU",
     "path": "Software\\Microsoft\\Windows\\DWM",

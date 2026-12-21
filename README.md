@@ -101,7 +101,7 @@ Dernières versions (le détail de toutes les versions est dans [CHANGELOG.md](C
 
 | Version | Nouveautés |
 |---|---|
-| **0.8.8.1** | Petite correction : sur l'accueil, les lignes de « À réparer » et « À optimiser » disent ce que MAUS va faire (« Couper l'identifiant de publicité »), au lieu d'un titre seul qui pouvait se lire à l'envers |
+| **0.8.8.1** | Petite correction : les constats portent un nom neutre (« Identifiant de publicité » au lieu de « Identifiant de publicité désactivé », qui pouvait se lire à l'envers) ; sur l'accueil, les lignes de « À réparer » et « À optimiser » disent ce que MAUS va faire (« Couper l'identifiant de publicité ») |
 | **0.8.8** | Nouvel accueil simple « Tester mon PC » ; fiches de la mémoire et de la carte graphique plus complètes ; outils de passionnés rangés dans le mode technicien ; image de votre PC à partager ; allemand et portugais du Brésil ; tests du processeur et de la mémoire plus justes ; catalogue des pilotes revérifié le 16/12/2026 |
 | **0.8.7.3** | Petite version d'entretien : le rapport texte de la ligne de commande masque le compte et le nom du PC, comme les autres rapports ; tests et CodeQL à jour |
 | **0.8.7.2** | Petite version de nouveautés : « La barre des tâches ne répond plus » sur l'accueil (redémarrer l'Explorateur, sans droits administrateur), vos propres notes dans le carnet de santé, carte « Bilan après montage » (écran resté à 60 Hz, mémoire sans XMP/EXPO…) |

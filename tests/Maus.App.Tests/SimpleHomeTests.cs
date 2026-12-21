@@ -43,13 +43,13 @@ public sealed class SimpleHomeTests
     [Fact]
     public void A_goal_title_under_To_optimize_comes_with_the_state_found_and_the_state_aimed_at()
     {
-        // « Identifiant de publicité désactivé » sous « À optimiser », sans rien d'autre, se lit « il est désactivé, MAUS veut le rallumer ».
-        var finding = TestBench.Finding("M04.advertising-id") with { Title = "Identifiant de publicité désactivé", Current = "activé", Expected = "désactivé" };
+        // « Identifiant de publicité » sous « À optimiser », sans rien d'autre, ne dit pas si MAUS veut le couper ou le rallumer.
+        var finding = TestBench.Finding("M04.advertising-id") with { Title = "Identifiant de publicité", Current = "activé", Expected = "désactivé" };
         var plain = TestBench.Finding("M04.plain") with { Title = "Sans état", Current = null, Expected = null };
         var model = new SimpleHomeViewModel();
         model.ShowResults(SimpleVerdict.From([new ModuleResult("M04", "Vie privée", [finding, plain], TimeSpan.Zero)], null), string.Empty, Day, estimated: true);
 
-        var row = model.OptimizeLines.Single(r => r.Title == "Identifiant de publicité désactivé");
+        var row = model.OptimizeLines.Single(r => r.Title == "Identifiant de publicité");
         var lines = row.Why.Split(Environment.NewLine);
         Assert.Equal(2, lines.Length);
         Assert.Contains("activé", lines[0], StringComparison.Ordinal);

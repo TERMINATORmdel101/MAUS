@@ -10,7 +10,7 @@ public static class VersionNotes
     {
         "0.8.8.1" =>
         [
-            T("Petite version de correction : sur l'accueil, les lignes de « À réparer » et « À optimiser » disent maintenant ce que MAUS va faire, ou l'état constaté et l'état attendu. Avant, « Identifiant de publicité désactivé » pouvait se lire à l'envers : MAUS propose bien de le couper, pas de l'activer."),
+            T("Petite version de correction : les constats portent maintenant un nom neutre (« Identifiant de publicité » au lieu de « Identifiant de publicité désactivé », qui pouvait se lire à l'envers), et sur l'accueil chaque ligne de « À réparer » et « À optimiser » dit ce que MAUS va faire, ou l'état constaté et l'état attendu. MAUS propose bien de couper la publicité personnalisée, pas de l'activer."),
         ],
         "0.8.8" =>
         [
