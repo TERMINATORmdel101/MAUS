@@ -49,14 +49,15 @@ Décisions prises :
 | `src/Maus.Core/Modules/MxxNom/` | Un dossier par module (M01 à M20 ; M16 = Atelier matériel) |
 | `src/Maus.Core/Fixes` | `IFixableModule.Plan`, `PlannedChange` / `SettingWrite`, `FixEngine` (Apply, Verify, Revert), `FixContext`, journal (`FileJournalStore`), `RestorePointCreator`, `FixProfile` |
 | `src/Maus.Core/Localization` | `Texts` : français = langue source ; traductions `i18n/en.json`, `es.json`, `de.json` et `pt-BR.json` (embarquées) |
-| `src/Maus.Core/Preferences` | Choix de l'utilisateur (`preferences.json` protégé sous `%ProgramData%\MAUS\settings`) |
+| `src/Maus.Core/Preferences` | Choix de l'utilisateur, en deux fichiers `preferences.json` : l'affichage (langue, thème, `LastSeenVersion`…) dans `%LOCALAPPDATA%\MAUS\settings`, écrit sans droits ; ce qui guide l'audit et les corrections (constats « voulus », profil Game Bar, alimentation du portable…) dans `%ProgramData%\MAUS\settings`, protégé, lu et écrit par le moteur (`SplitPreferencesStore`) |
 | `src/Maus.Core/Reporting` | Rapports texte / JSON / HTML (`HtmlReport`), `HealthScore` (score sur 100, familles M·A·U·S) |
 | `src/Maus.Core/Workshop` | Atelier sans pilote noyau embarqué (PawnIO en option) : inventaire, `SafetyLimits` (`Catalog/hw-safety-limits.json`), capteurs, processus (`Catalog/processes.json`), tests, mémoire, benchmark |
 | `src/Maus.Core/Follow` | Page Suivi : compare des relevés gardés, carnet de santé, fiche du matériel, dossier du PC (fichiers du profil, jamais lus par le moteur) |
 | `src/Maus.Bench` | Benchmark visuel Direct3D 11 et 12, lancé par `MAUS.exe --benchmark` |
 | `src/Maus.Cli` | `maus` : audit en ligne de commande (`--module Mxx`, `--json`, `--html`, `--lang fr\|en\|es\|de\|pt-BR`), corrections et choix (voir `--help`) |
-| `src/Maus.App` | Interface WPF (thème Fluent + `Themes/Maus.xaml`), manifeste **`asInvoker`**, **rien au démarrage** : `EngineHost.Configure` installe `OnDemandMausEngine` (`EngineLauncher` lance `MAUS.exe --engine` par `runas` à la première action administrateur ; refus = `EngineDeclinedException`, cette action seulement) et `SplitPreferencesStore` ; lancé en administrateur = `LocalMausEngine` dans le processus. Plantages : `%LOCALAPPDATA%\MAUS\logs`. Textes fixes dans `Ui.cs`. `Host/MausHost.cpp` : lanceur natif du `MAUS.exe` publié (Visual C++ exigé à la publication) |
-| `tests/Maus.Core.Tests` | xUnit avec faux (`Fakes.cs`, `TestContext.Create`) ; `App/XamlConsistencyTests` (garde-fou de l'interface, pas sous Linux) ; `Localization/*` |
+| `src/Maus.App` | Interface WPF (thème Fluent + `Themes/Maus.xaml`), manifeste **`asInvoker`**, **rien au démarrage** : `EngineHost.Configure` installe `OnDemandMausEngine` (`EngineLauncher` lance `MAUS.exe --engine` par `runas` à la première action administrateur ; refus = `EngineDeclinedException`, cette action seulement) et `SplitPreferencesStore` ; lancé en administrateur = `LocalMausEngine` dans le processus. Plantages : `%LOCALAPPDATA%\MAUS\logs` ; processus élevé (moteur, MAUS lancé en administrateur) : `%ProgramData%\MAUS\logs`, ou rien sur le disque si ce dossier ne peut pas être protégé. Textes fixes dans `Ui.cs`. `Host/MausHost.cpp` : lanceur natif du `MAUS.exe` des paquets (publication autonome, `-r win-x64 --self-contained true`, faite par les scripts de `installer/` ; Visual C++ exigé pour elle seulement) |
+| `tests/Maus.Core.Tests` | xUnit avec faux (`Fakes.cs`, `TestContext.Create`) ; `App/XamlConsistencyTests` (garde-fou de l'interface, qui ne se lance pas sous Linux : il lit le XAML et le C# comme du texte) ; `Localization/*` |
+| `tests/Maus.App.Tests` | xUnit pour l'interface (WPF, Windows seulement) : ViewModels et fenêtres sur un vrai fil WPF (`TestBench.cs` : `UiThread.Run`, `FakeEngine`), jamais de `new App()` |
 | `assets/logo/` | `maus-logo.jpg` : logo du porteur (hors GPL, ne pas le redessiner). `tools/make-app-images.ps1` en tire les images |
 
 Règles de code :
@@ -76,7 +77,7 @@ Règles de code :
 - Style : espaces de noms `file-scoped`, accolades toujours, **0 avertissement** (analyseurs `latest-recommended`).
 - **Sécurité** : lancement de programme, `UseShellExecute = true`, `cmd.exe`, mémoire réservée à la main, copie de mémoire brute, code `unsafe` et `string.Format` ne sont permis que dans les fichiers listés par `SecurityGuardTests` (relu avant tout ajout) ; tout programme lancé a System32 pour dossier de travail. Pages des Paramètres : `SettingsPages.IsValid`. Processus élevé : jamais winget, rien lu ni écrit dans le profil (benchmark : `BenchmarkOutput`).
 - Nouveau module : classe `public sealed` avec constructeur sans paramètre (découverte automatique), `Order = N*10`.
-- Changement de scène ou de référence du benchmark : compléter `BenchmarkScoring.EditionOf`.
+- Changement de scène ou de référence du benchmark : augmenter `BenchmarkScoring.CurrentEdition` (écrite dans chaque résultat ; `EditionOf` ne déduit plus de la version que l'édition des résultats d'avant l'édition 4).
 
 ## Commandes
 
@@ -84,10 +85,10 @@ Règles de code :
 dotnet build Maus.slnx --disable-build-servers
 dotnet test Maus.slnx
 dotnet run --project src/Maus.Cli -- --module M06
-dotnet publish src/Maus.App -c Release -o publish/MAUS
+dotnet publish src/Maus.App -c Release -o publish/MAUS   # copie d'essai, sans le lanceur natif
 ```
 
-- Dépôt : https://github.com/TERMINATORmdel101/MAUS. `main` = publication (un envoi qui touche `src/`, `installer/` ou `Directory.Build.props` lance le workflow « Installateur », après tous les tests) ; travail sur une branche à part (`suite-0.8.8` pour la 0.8.8), fusionnée dans `main` à la publication. Le porteur modifie parfois `main` sur GitHub : `git fetch` d'abord.
+- Dépôt : https://github.com/TERMINATORmdel101/MAUS. `main` = publication (un envoi qui touche `src/`, `installer/`, `third-party/`, `Directory.Build.props`, `nuget.config`, `LICENSE`, `THIRD-PARTY-NOTICES.md`, `PRIVACY` ou le fichier du workflow lance le workflow « Installateur », après tous les tests) ; travail sur une branche à part (`suite-0.8.8` pour la 0.8.8), fusionnée dans `main` à la publication. Le porteur modifie parfois `main` sur GitHub : `git fetch` d'abord.
 - Identité Git des commits : `TERMINATORmdel101 <213405999+TERMINATORmdel101@users.noreply.github.com>`. Jamais d'adresse personnelle : GitHub refuse le push.
 - Sur le PC Windows : PowerShell 5.1 (pas de `&&`) ; chemins de plus de 260 caractères = erreurs.
 - **Ne jamais lancer MAUS élevé ni une commande qui modifie le PC du porteur sans son accord explicite** ; ne jamais fermer un MAUS qu'il a ouvert. Corrections, PawnIO, tâche planifiée et actions sur les pilotes se testent d'abord dans **Windows Sandbox**. En lecture seule, sans accord particulier : `dotnet build`, `dotnet test`, `maus` (audit), `maus --plan`, `maus --summary`.
@@ -106,7 +107,7 @@ SDK : `apt-get install -y dotnet-sdk-10.0`. WPF et API Windows n'y fonctionnent 
 Seulement avec l'accord du porteur.
 
 1. Numéro : `Directory.Build.props`, `AppVersionTests`, `CHANGELOG.md`, `README.md`, « Quoi de neuf » (`Views/VersionNotes.cs`), textes du Store (`installer/msix/README.md`).
-2. Fusion dans `main`. Attendre que le workflow « Installateur » réussisse (à la main si l'envoi ne touche ni `src/` ni `installer/`). Test fragile sur GitHub : `CurveOptimizerProgramTests.Silent_core_in_phase_1…` (relancer).
+2. Fusion dans `main`. Attendre que le workflow « Installateur » réussisse (à la main si l'envoi ne touche aucun des chemins qui le lancent, voir « Commandes »). Test fragile sur GitHub : `CurveOptimizerProgramTests.Silent_core_in_phase_1…` (relancer).
 3. `gh pr edit` échoue, passer par `gh api`. `gh release create` demande une confirmation du porteur dans la conversation.
 4. Télécharger l'installateur du workflow (`gh run download`), vérifier SHA-256 et provenance (`gh attestation verify … -R TERMINATORmdel101/MAUS`), notes en anglais (mention « non signé » exigée), `gh release create X.Y.Z` (version « Latest », sans `--prerelease`, décision du porteur depuis la 0.8.5), puis retélécharger depuis la page publique et comparer le SHA-256.
 5. winget : partir des fiches en ligne de la dernière version (`git show upstream/master:manifests/t/TERMINATORmdel101/MAUS/<version>/…` dans le clone ; `installer/winget` est resté à la 0.8.5), changer version, date, adresse et SHA-256, `winget validate --manifest`, puis dans le clone `.worktrees\_winget` : branche partie de `upstream/master`, commit « New version: TERMINATORmdel101.MAUS version X.Y.Z », envoi sur le fork, `gh pr create -R microsoft/winget-pkgs`.
