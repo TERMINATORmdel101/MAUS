@@ -1,7 +1,7 @@
 ---
-name: Signaler un problème
-about: Un plantage, un résultat faux, un texte incompréhensible… Collez ici le résumé copié par MAUS.
-title: "[Problème] "
+name: Signaler un problème / Report a problem
+about: Un plantage, un résultat faux, un texte incompréhensible… Collez ici le résumé copié par MAUS. / A crash, a wrong result, an unclear text… Paste here the summary copied by MAUS.
+title: "[Problème / Problem] "
 labels: ["bug"]
 ---
 
@@ -9,17 +9,24 @@ labels: ["bug"]
 Merci de prendre le temps de signaler un problème !
 Dans MAUS, après un test de votre PC : Accueil > « Plus d'outils » > « Que se passe-t-il ? » > « Je veux demander de l'aide » (en mode technicien : la carte « Demander de l'aide » de l'accueil), puis « Signaler sur GitHub » : MAUS copie un résumé de votre PC,
 relu par vous, sans nom d'utilisateur, nom du PC, adresse e-mail ni numéro de série.
-Collez-le ci-dessous (Ctrl+V), puis décrivez ce qui s'est passé.
+Collez-le ci-dessous (Ctrl+V), puis décrivez ce qui s'est passé, en français ou en anglais.
+Ce ticket sera public : retirez ce que MAUS ne reconnaît pas, par exemple un nom complet ou une adresse IP.
+
+Thank you for taking the time to report a problem!
+In MAUS, after a test of your PC: Home > "More tools" > "What's going on?" > "I want to ask for help" (in technician mode: the "Ask for help" card on the home page), then "Report on GitHub": MAUS copies a summary of your PC,
+checked by you, without user name, PC name, e-mail address or serial number.
+Paste it below (Ctrl+V), then describe what happened, in French or in English.
+This ticket will be public: remove what MAUS does not recognize, for example a full name or an IP address.
 -->
 
-## Ce qui s'est passé
+## Ce qui s'est passé / What happened
 
-<!-- Ce que vous avez fait, ce que vous attendiez, ce qui est arrivé à la place. -->
+<!-- Ce que vous avez fait, ce que vous attendiez, ce qui est arrivé à la place. / What you did, what you expected, what happened instead. -->
 
-## Résumé copié par MAUS
+## Résumé copié par MAUS / Summary copied by MAUS
 
-<!-- Collez ici (Ctrl+V). Relisez-le : rien n'est envoyé sans vous. -->
+<!-- Collez ici (Ctrl+V). Relisez-le : rien n'est envoyé sans vous. Si MAUS ne s'ouvre pas, écrivez plutôt la version de MAUS et celle de Windows. / Paste here (Ctrl+V). Check it first: nothing is sent without you. If MAUS does not open, write the MAUS and Windows versions instead. -->
 
-## Captures d'écran (facultatif)
+## Captures d'écran (facultatif) / Screenshots (optional)
 
-<!-- Glissez-déposez une image si elle aide à comprendre. -->
+<!-- Glissez-déposez une image si elle aide à comprendre. / Drag and drop an image if it helps to understand. -->

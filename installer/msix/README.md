@@ -29,31 +29,39 @@ Résultat : `artifacts\msix\MAUS-<version>.msix`, non signé (le Store le signe 
 Numéro du paquet : le Store veut x.y.z.0. Depuis la 0.8.7.2, la 3e partie vaut z × 100 + w pour une version x.y.z.w
 (0.8.7.2 → 0.8.702.0, 0.8.8 → 0.8.800.0) ; MAUS affiche toujours son propre numéro (« 0.8.7.2 »).
 Les outils `makeappx` et `makepri` viennent du paquet NuGet officiel `Microsoft.Windows.SDK.BuildTools`
-(`msix-tools.csproj`) ; ils ne sont pas livrés avec MAUS.
+(`msix-tools.csproj`) ; ils ne sont pas livrés avec MAUS. Il faut aussi le SDK .NET 10 et Visual C++ (voir « Compiler » dans le `README.md` du dépôt) : sans Visual C++, la fabrication échoue.
 
 Le script ne fabrique le paquet que si tout compile sans avertissement et si tous les tests passent, avec exactement les
 bibliothèques des `packages.lock.json`. Il refuse d'écraser un paquet de la même version (`-Overwrite` pour passer outre).
 
-**Fabriquer le paquet à soumettre sur GitHub**, onglet Actions, « Paquet du Store » (lancé aussi à
+**Fabriquer sur GitHub le paquet à soumettre au Store** : onglet Actions, « Paquet du Store » (lancé aussi à
 chaque version publiée) : même script, à partir du code public, avec une attestation de provenance vérifiable par
 `gh attestation verify MAUS-<version>.msix -R TERMINATORmdel101/MAUS`.
 
-Images de la fiche du Store (zone 1:1, affiche 9:16) : `make-listing-images.ps1 -Out publish\store-<version>`.
+Images de la fiche du Store (carré 1:1 de 2160 × 2160, affiche 2:3 de 1440 × 2160) : `make-listing-images.ps1 -Out publish\store-<version>`.
 
 Différences avec l'installateur classique :
 - le dossier de MAUS change à chaque mise à jour (le numéro de version en fait partie) : entre la mise à jour et la
-  prochaine ouverture de MAUS, la tâche de l'audit de la semaine ne trouve plus l'ancien dossier. À l'ouverture, MAUS le
+  remise en place de la tâche (un clic, voir ci-dessous), l'audit de la semaine ne se fait plus, car la tâche cherche encore l'ancien dossier. À l'ouverture, MAUS le
   voit (`ScheduledAudit.IsOlderStoreFolder`) et le dit dans une carte de l'accueil, avec un bouton « Remettre en place ».
-  Seul ce bouton recrée la tâche, après la question de MAUS ; le lire ne change rien, et Windows demande son autorisation à ce clic si le moteur est arrêté ;
+  Seul ce bouton recrée la tâche, après une question de MAUS ; la lecture faite à l'ouverture ne change rien, et Windows demande son autorisation à ce clic si le moteur est arrêté ;
 - la désinstallation par Windows ne retire pas la tâche de l'audit de la semaine (l'installateur classique, lui, la retire) :
-  la retirer avant (Vos choix > « Désactivé ») ; une tâche oubliée échoue sans rien faire ;
+  la retirer avant (page Corrections, « Autres outils et réglages » > « Vos choix » : « Audit automatique » sur « Désactivé » ; il faut avoir fait un audit et ouvert les droits administrateur) ; une tâche oubliée échoue sans rien faire ;
 - le paquet n'exécute rien à la désinstallation : restent aussi `%ProgramData%\MAUS` (`journal`, `pilotes`, `logs`,
   `settings`, `tasks`, et `benchmark` si le benchmark a déjà été lancé par le moteur : ce dossier reste vide en temps normal), `%LOCALAPPDATA%\MAUS`, le dossier `\MAUS` du Planificateur et le pilote PawnIO s'il a été
-  installé. À reprendre sur la fiche du Store.
+  installé. À reprendre sur la fiche du Store au prochain envoi : paragraphe « Avant de désinstaller MAUS » des descriptions ci-dessous.
 
 ## Textes à coller dans la soumission (en anglais)
 
+Ces textes ont été écrits pour la 0.8.8, en ligne sur le Store depuis le 19/12/2026 ; la 0.8.8.1 n'y a pas été envoyée. Avant la prochaine soumission : récrire « New in this submission » (il dit encore que le Store a la 0.8.7) et les « Nouveautés » (0.8.8.1 comprise, 1 500 caractères au plus par langue), revoir les numéros de version, et figer le lien vers le document de sécurité sur le commit soumis.
+
 ### Restricted capabilities notes (« Notes sur les fonctionnalités restreintes »)
+
+Le texte long d'`allowElevation` ci-dessous sert de référence : son champ, dans le Partner Center, coupe vers 500 caractères (constaté en octobre 2026). Si ce champ est redemandé (en général, il ne l'est pas pour une mise à jour sans nouvelle capacité), y coller ce résumé, avec la version et le commit soumis :
+
+```text
+UPDATE TO MAUS X.Y.Z. Detailed report answering your ten points one by one: https://github.com/TERMINATORmdel101/MAUS/blob/COMMIT/docs/store-security-design.md Why: MAUS opens without admin rights. A separate engine (closed list of 31 operations) is elevated only after a user click and accepted UAC, to read admin-only data and run the fixes, repairs and driver actions the user confirms.
+```
 
 > **runFullTrust** — MAUS is a WPF desktop application (.NET 10) that runs as a full-trust packaged desktop app.
 >
@@ -64,6 +72,8 @@ Différences avec l'installateur classique :
 > **unvirtualizedResources** (RegistryWriteVirtualization and FileSystemWriteVirtualization disabled) — many fixes are user settings stored under HKEY_CURRENT_USER (visual effects, privacy options, Game Bar, startup apps). With write virtualization, these changes would only go to a private copy and would not change Windows' actual settings, so the fixes would silently have no effect. Changes are logged with their original values and can be undone from the app.
 
 ### Notes for certification (« Notes pour la certification »)
+
+Texte de référence, d'environ 3 300 caractères. Microsoft demande des notes courtes : celles préparées pour la 0.8.8 en faisaient 1 700, avec les mêmes étapes et le lien du document de sécurité.
 
 > Please see the restricted capabilities notes above for runFullTrust, allowElevation and unvirtualizedResources.
 >
@@ -86,7 +96,7 @@ Différences avec l'installateur classique :
 
 ### Nouveautés de la version (« Nouveautés de cette version », 0.8.8)
 
-Le Store passe de la 0.8.7 à la 0.8.8 : les textes reprennent aussi ce que les 0.8.7.1 à 0.8.7.3 avaient apporté.
+Le Store est passé directement de la 0.8.7 à la 0.8.8, le 19/12/2026 : ces textes reprennent donc aussi ce que les 0.8.7.1 à 0.8.7.3 avaient apporté.
 
 > **Français** — Nouvel accueil simple : un seul grand bouton, « Tester mon PC ». Le test ne change aucun réglage. MAUS dit ensuite en clair ce qui est à réparer, ce qu'on peut optimiser et ce qui reste à faire vous-même. Avant toute réparation, une liste montre chaque changement : vous décochez ce que vous ne voulez pas. MAUS essaie d'abord de créer un point de restauration et vous prévient s'il n'y arrive pas. Les corrections sont annulables, sauf mention contraire. « Plus d'outils » rouvre tout le reste.
 >
@@ -124,14 +134,15 @@ Nouveautés des versions précédentes : `CHANGELOG.md`.
 
 - **Catégorie** : Utilitaires et outils (Utilities & tools).
 - **Prix** : gratuit. **Marchés** : tous.
-- **Politique de confidentialité** : https://github.com/TERMINATORmdel101/MAUS/blob/main/PRIVACY
+- **Politique de confidentialité** : https://github.com/TERMINATORmdel101/MAUS/blob/main/PRIVACY (donner l'adresse, pas une copie du texte : celle de la fiche en ligne date du 31/10/2026 et reste à remplacer)
 - **Site web** : https://sites.google.com/view/maus-help/accueil
-- **Contact d'assistance** : https://sites.google.com/view/maus-help/accueil
-- **Captures** : `docs/captures` (nouvel accueil simple en premier : `accueil.png`, `accueil-test.png`, `accueil-constat.png`,
-  `accueil-reparer.png`, `accueil-fait.png` ; puis Suivi, Atelier > Tests, Benchmark, encore en 0.8.6). La capture de la fenêtre de surveillance est en
+- **Contact d'assistance** : l'adresse e-mail de support, la même que sur le site d'aide
+- **Captures** : sept par langue, en 1920 × 1080, dans la langue de la fiche. D'abord les cinq écrans de l'accueil simple (en français, dans `docs/captures` : `accueil.png`, `accueil-test.png`, `accueil-constat.png`,
+  `accueil-reparer.png`, `accueil-fait.png`), puis Atelier > Tests et Benchmark, toujours dans la version soumise. À refaire au prochain envoi, dans les cinq langues : le constat (ses noms ont changé avec la 0.8.8.1) et la liste à cocher (chaque ligne y dit d'abord ce que MAUS va faire, puis le nom du constat). La capture de la fenêtre de surveillance est en
   hauteur ; le Store demande des captures d'ordinateur d'au moins 1366 × 768 : la garder pour GitHub seulement.
 - **Classification par âge** : questionnaire du Partner Center (aucun contenu sensible, pas d'achats, pas de discussion
   entre utilisateurs).
+- **Fonctionnalités du produit** : dix lignes par langue, déjà dans le Partner Center ; les relire à chaque soumission.
 
 ### Description (français)
 
@@ -144,6 +155,8 @@ Nouveautés des versions précédentes : `CHANGELOG.md`.
 > L'Atelier va plus loin : fiche complète du matériel, températures et fréquences en direct, tests de stabilité du processeur, de la mémoire vive et de la mémoire de la carte graphique, avec arrêt automatique en cas de surchauffe quand la température et sa limite sont lisibles (la température du processeur demande le pilote facultatif PawnIO). Un benchmark visuel mesure la carte graphique (DirectX 11 et 12, lancer de rayons) et le processeur.
 >
 > Aucune donnée collectée, aucune publicité. Gratuit et libre (GPL-3.0). En français, anglais, espagnol, allemand et portugais du Brésil.
+>
+> Avant de désinstaller MAUS, annulez vos corrections (« Plus d'outils » > Historique) si vous voulez retrouver vos réglages d'origine, et désactivez l'audit de la semaine si vous l'avez activé (page Corrections, « Vos choix »). La désinstallation ne le fait pas à votre place ; elle laisse aussi les dossiers MAUS de %ProgramData% et de %LOCALAPPDATA%, et le pilote PawnIO si vous l'avez installé.
 >
 > MAUS est conçu et codé avec Claude, une IA d'Anthropic, sous la direction de son auteur, technicien de maintenance en informatique. Version alpha : sauvegardez vos données avant d'appliquer des corrections.
 
@@ -159,6 +172,8 @@ Nouveautés des versions précédentes : `CHANGELOG.md`.
 >
 > No data collected, no ads. Free and open source (GPL-3.0). In English, French, Spanish, German and Brazilian Portuguese.
 >
+> Before uninstalling MAUS, undo your fixes ("More tools" > History) if you want your original settings back, and turn off the weekly audit if you turned it on (Fixes page, "Your choices"). Uninstalling does not do it for you; it also leaves the MAUS folders in %ProgramData% and %LOCALAPPDATA%, and the PawnIO driver if you installed it.
+>
 > MAUS is designed and coded with Claude, an AI by Anthropic, under the direction of its author, an IT maintenance technician. Alpha version: back up your data before applying fixes.
 
 ### Description (español)
@@ -173,5 +188,39 @@ Nouveautés des versions précédentes : `CHANGELOG.md`.
 >
 > Sin recopilación de datos y sin publicidad. Gratuito y libre (GPL-3.0). En español, francés, inglés, alemán y portugués de Brasil.
 >
-> MAUS está diseñado y programado con Claude, una IA de Anthropic, bajo la dirección de su autor. Versión alfa: haga una copia de seguridad de sus datos antes de aplicar correcciones.
+> Antes de desinstalar MAUS, deshaga sus correcciones («Más herramientas» > Historial) si quiere recuperar sus ajustes originales, y desactive la auditoría semanal si la activó (página Correcciones, «Sus preferencias»). La desinstalación no lo hace por usted; también deja las carpetas MAUS de %ProgramData% y %LOCALAPPDATA%, y el controlador PawnIO si lo instaló.
+>
+> MAUS está diseñado y programado con Claude, una IA de Anthropic, bajo la dirección de su autor, técnico de mantenimiento informático. Versión alfa: haga una copia de seguridad de sus datos antes de aplicar correcciones.
+
+### Description (Deutsch)
+
+> MAUS (Maintenance · Audit · Updates · Sicherheit) prüft Ihren Windows-11-PC, ohne etwas zu verändern, und schlägt Ihnen dann Korrekturen vor, die Sie selbst auswählen. Zum Start genügt ein Button: „PC testen“.
+>
+> Jeder Befund wird in verständlicher Sprache erklärt. Jede Korrektur sagt, was sie ändert, mit dem erwarteten Nutzen und den bekannten Risiken. Bevor Ihre Korrekturen angewendet werden, erstellt MAUS einen geprüften Wiederherstellungspunkt (empfohlene Option, die Sie auf der Seite „Korrekturen“ abwählen können; schlägt er fehl, fragt MAUS, ob fortgefahren werden soll) und speichert die ursprünglichen Werte: Im Verlauf lassen sich die Korrekturen rückgängig machen und diese Werte wiederherstellen, sofern nicht etwas anderes einen Wert inzwischen geändert hat.
+>
+> Die Seite „Nachverfolgung“ speichert auf Ihrem PC, was Sie brauchen, um Veränderungen im Lauf der Zeit zu sehen: was Windows von Ihren Korrekturen rückgängig gemacht hat, was sich zwischen zwei Audits unterscheidet, ein Gesundheitsprotokoll (Datenträger, Akku, Systemstart) und die letzten Abstürze. Das Audit funktioniert auch ohne Administratorrechte (unvollständige Punktzahl).
+>
+> Die Werkstatt geht noch weiter: vollständiger Hardware-Steckbrief, Temperaturen und Taktraten live, Stabilitätstests für Prozessor, Arbeitsspeicher und Grafikspeicher, mit automatischem Abbruch bei Überhitzung, wenn die Temperatur und ihr Grenzwert gelesen werden können (die Prozessortemperatur erfordert den optionalen PawnIO-Treiber). Ein visueller Benchmark misst die Grafikkarte (DirectX 11 und 12, Raytracing) und den Prozessor.
+>
+> Keine Datenerfassung, keine Werbung. Kostenlos und quelloffen (GPL-3.0). Auf Deutsch, Englisch, Französisch, Spanisch und brasilianischem Portugiesisch. Die deutsche Übersetzung ist neu und wurde mit Claude erstellt: Fehler können Sie auf der GitHub-Seite des Projekts melden.
+>
+> Bevor Sie MAUS deinstallieren, machen Sie Ihre Korrekturen rückgängig („Weitere Werkzeuge“ > Verlauf), wenn Sie Ihre ursprünglichen Einstellungen zurückhaben möchten, und schalten Sie das wöchentliche Audit aus, falls Sie es eingeschaltet haben (Seite „Korrekturen“, „Ihre Auswahl“). Die Deinstallation erledigt das nicht für Sie; sie lässt auch die MAUS-Ordner in %ProgramData% und %LOCALAPPDATA% zurück sowie den Treiber PawnIO, falls Sie ihn installiert haben.
+>
+> MAUS wird mit Claude, einer KI von Anthropic, unter der Leitung seines Autors, eines IT-Wartungstechnikers, entworfen und programmiert. Alpha-Version: Sichern Sie Ihre Daten, bevor Sie Korrekturen anwenden.
+
+### Description (português do Brasil)
+
+> O MAUS (Manutenção · Auditoria · Updates · Segurança) verifica o seu PC com Windows 11 sem alterar nada e depois sugere correções que você mesmo escolhe. Para começar, um único botão: “Testar meu PC”.
+>
+> Cada constatação é explicada em linguagem simples. Cada correção diz o que muda, com o ganho esperado e os riscos conhecidos. Antes de aplicar as suas correções, o MAUS cria um ponto de restauração verificado (opção recomendada, que você pode desmarcar na página Correções; se ele falhar, o MAUS pergunta se deve continuar) e anota os valores originais: no Histórico, você pode desfazer as correções e restaurar esses valores, a menos que outra coisa tenha alterado um valor nesse meio-tempo.
+>
+> A página Acompanhamento guarda no seu PC o que você precisa para ver o que muda com o tempo: o que o Windows desfez das suas correções, o que difere entre duas auditorias, uma caderneta de saúde (discos, bateria, inicialização) e os travamentos recentes. A auditoria também funciona sem permissões de administrador (pontuação parcial).
+>
+> A Oficina vai mais longe: ficha completa do hardware, temperaturas e frequências ao vivo, testes de estabilidade do processador, da memória RAM e da memória de vídeo, com parada automática em caso de superaquecimento quando a temperatura e o seu limite podem ser lidos (a temperatura do processador exige o driver opcional PawnIO). Um benchmark visual mede a placa de vídeo (DirectX 11 e 12, ray tracing) e o processador.
+>
+> Nenhum dado coletado, nenhuma publicidade. Gratuito e de código aberto (GPL-3.0). Em português do Brasil, inglês, francês, espanhol e alemão. A tradução em português é nova e foi feita com o Claude: você pode relatar erros na página do projeto no GitHub.
+>
+> Antes de desinstalar o MAUS, desfaça as suas correções (“Mais ferramentas” > Histórico) se quiser recuperar as suas configurações originais, e desative a auditoria semanal se você a ativou (página Correções, “Suas escolhas”). A desinstalação não faz isso por você; ela também deixa as pastas do MAUS em %ProgramData% e %LOCALAPPDATA%, e o driver PawnIO, se você o instalou.
+>
+> O MAUS é projetado e programado com o Claude, uma IA da Anthropic, sob a direção do seu autor, técnico de manutenção em informática. Versão alfa: faça backup dos seus dados antes de aplicar correções.
 
