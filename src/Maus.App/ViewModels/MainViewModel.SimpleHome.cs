@@ -54,6 +54,11 @@ public sealed partial class MainViewModel
     internal void ShowMoreTools()
     {
         _moreTools = true;
+        if (_simpleHome is { } home)
+        {
+            home.MoreToolsShown = true;
+        }
+
         NotifyNavBar();
     }
 
@@ -105,6 +110,7 @@ public sealed partial class MainViewModel
             },
         };
         home.NeedsPermission = !ElevationState.Current.IsFull;
+        home.MoreToolsShown = _moreTools;
         home.LastTest = _lastAudit?.At;
         PropertyChanged += OnMainChangedForSimpleHome;
 

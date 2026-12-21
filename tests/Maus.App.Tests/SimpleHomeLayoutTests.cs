@@ -37,6 +37,7 @@ public sealed class SimpleHomeLayoutTests
             var changed = new List<string?>();
             model.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
             model.SimpleHome.MoreToolsCommand.Execute(null);
+            Assert.True(model.SimpleHome.MoreToolsShown);
             Assert.True(model.ShowNavBar);
             Assert.False(model.ShowTopSettings);
             Assert.True(model.ShowSymptoms);

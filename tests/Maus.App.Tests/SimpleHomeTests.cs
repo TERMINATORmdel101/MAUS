@@ -59,6 +59,47 @@ public sealed class SimpleHomeTests
     }
 
     [Fact]
+    public void After_a_first_test_the_way_to_the_other_tools_is_an_invitation() => UiThread.Run(() =>
+    {
+        // Jamais testé : le petit bouton seulement, rien ne détourne de « Tester mon PC ».
+        var model = new SimpleHomeViewModel();
+        Assert.False(model.ShowGoFurther);
+        var (texts, buttons) = Render(model);
+        Assert.DoesNotContain("Envie d'aller plus loin ?", texts);
+        Assert.Same(model.MoreToolsCommand, buttons.Single(b => Equals(b.Content, "Plus d'outils")).Command);
+
+        // PC déjà testé une fois : l'invitation, et un seul bouton « Plus d'outils », le sien.
+        model.LastTest = Day;
+        (texts, buttons) = Render(model);
+        Assert.Contains("Envie d'aller plus loin ?", texts);
+        Assert.Contains("Le reste de MAUS est juste là : corrections une par une, tests du matériel, benchmark, suivi de votre PC.", texts);
+        Assert.Same(model.MoreToolsCommand, buttons.Single(b => Equals(b.Content, "Plus d'outils")).Command);
+
+        // Il reste à réparer : pas d'invitation, le petit bouton reste.
+        model.ShowResults(Verdict(2, 1), "Score : 72 sur 100.", Day, estimated: false);
+        (texts, buttons) = Render(model);
+        Assert.DoesNotContain("Envie d'aller plus loin ?", texts);
+        Assert.Single(buttons, b => Equals(b.Content, "Plus d'outils"));
+
+        // MAUS n'a plus rien à faire seul, puis la fin d'une réparation : l'invitation.
+        model.ShowResults(Verdict(0, 0), "Score : 96 sur 100.", Day, estimated: false);
+        (texts, buttons) = Render(model);
+        Assert.Contains("Envie d'aller plus loin ?", texts);
+        Assert.Single(buttons, b => Equals(b.Content, "Plus d'outils"));
+        model.ShowDone(SimpleFamily.Repair, 3, 0, canUndo: true);
+        (texts, buttons) = Render(model);
+        Assert.Contains("Envie d'aller plus loin ?", texts);
+        Assert.Same(model.MoreToolsCommand, buttons.Single(b => Equals(b.Content, "Plus d'outils")).Command);
+
+        // La barre est revenue : il n'y a plus rien à proposer.
+        model.MoreToolsShown = true;
+        Assert.False(model.ShowGoFurther);
+        (texts, _) = Render(model);
+        Assert.DoesNotContain("Envie d'aller plus loin ?", texts);
+        return Task.CompletedTask;
+    });
+
+    [Fact]
     public void Before_the_test_one_big_button_starts_it() => UiThread.Run(() =>
     {
         var model = new SimpleHomeViewModel();

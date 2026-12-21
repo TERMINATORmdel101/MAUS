@@ -123,6 +123,7 @@ public sealed class SimpleHomeViewModel : ObservableObject
 
     private SimpleStep _step = SimpleStep.Ready;
     private DateTimeOffset? _lastTest;
+    private bool _moreToolsShown;
     private double _progress;
     private string _verdict = string.Empty;
     private string _verdictIcon = FineGlyph;
@@ -172,6 +173,11 @@ public sealed class SimpleHomeViewModel : ObservableObject
     public static string TestButtonText => T("Tester mon PC");
 
     public static string MoreToolsText => T("Plus d'outils");
+
+    /// <summary>Après un premier test : l'invitation à ouvrir le reste de MAUS, à la place du petit bouton « Plus d'outils ».</summary>
+    public static string GoFurtherTitle => T("Envie d'aller plus loin ?");
+
+    public static string GoFurtherText => T("Le reste de MAUS est juste là : corrections une par une, tests du matériel, benchmark, suivi de votre PC.");
 
     public static string LookingText => T("MAUS regarde votre PC…");
 
@@ -254,7 +260,8 @@ public sealed class SimpleHomeViewModel : ObservableObject
         {
             if (SetProperty(ref _step, value))
             {
-                Refresh(nameof(IsReady), nameof(IsTesting), nameof(IsResults), nameof(IsConfirm), nameof(IsWorking), nameof(IsDone), nameof(IsDoItYourself), nameof(ShowStop), nameof(ShowConfetti));
+                Refresh(nameof(IsReady), nameof(IsTesting), nameof(IsResults), nameof(IsConfirm), nameof(IsWorking), nameof(IsDone), nameof(IsDoItYourself), nameof(ShowStop), nameof(ShowConfetti),
+                    nameof(ShowGoFurther), nameof(ShowSmallMoreTools));
             }
         }
     }
@@ -280,10 +287,32 @@ public sealed class SimpleHomeViewModel : ObservableObject
         {
             if (SetProperty(ref _lastTest, value))
             {
-                OnPropertyChanged(nameof(LastTestText));
+                Refresh(nameof(LastTestText), nameof(ShowGoFurther), nameof(ShowSmallMoreTools));
             }
         }
     }
+
+    /// <summary>La barre de gauche est déjà revenue (« Plus d'outils » a été cliqué) : il n'y a plus rien à proposer.</summary>
+    public bool MoreToolsShown
+    {
+        get => _moreToolsShown;
+        set
+        {
+            if (SetProperty(ref _moreToolsShown, value))
+            {
+                Refresh(nameof(ShowGoFurther), nameof(ShowSmallMoreTools));
+            }
+        }
+    }
+
+    /// <summary>
+    /// L'invitation « Envie d'aller plus loin ? » : dès qu'un premier test a été fait (accueil d'un PC déjà testé, constat où MAUS
+    /// n'a plus rien à faire seul, fin d'une réparation). Tant qu'il reste à réparer ou à optimiser, rien ne détourne de ces boutons.
+    /// </summary>
+    public bool ShowGoFurther => !MoreToolsShown && ((IsReady && LastTest is not null) || (IsResults && !ShowFixActions) || IsDone);
+
+    /// <summary>Le petit bouton « Plus d'outils » de l'accueil et du constat : là où l'invitation n'est pas montrée.</summary>
+    public bool ShowSmallMoreTools => !ShowGoFurther;
 
     public string LastTestText => LastTest is { } at ? T("Dernier test : {0:g}", at.LocalDateTime) : T("Dernier test : jamais");
 
@@ -529,7 +558,7 @@ public sealed class SimpleHomeViewModel : ObservableObject
         Refresh(nameof(RepairPreview), nameof(OptimizePreview), nameof(HasRepair), nameof(HasOptimize), nameof(HasRepairMore), nameof(HasOptimizeMore),
             nameof(RepairMoreText), nameof(OptimizeMoreText), nameof(RepairButtonText), nameof(OptimizeButtonText), nameof(HasDoItYourself),
             nameof(DoItYourselfText), nameof(FineText), nameof(HasFineText), nameof(NotCheckedText), nameof(HasNotCheckedText), nameof(ScoreText),
-            nameof(HasScore), nameof(Verdict), nameof(VerdictIcon), nameof(ShowFixActions), nameof(IsEstimate), nameof(ShowEstimateNote),
+            nameof(HasScore), nameof(Verdict), nameof(VerdictIcon), nameof(ShowFixActions), nameof(ShowGoFurther), nameof(ShowSmallMoreTools), nameof(IsEstimate), nameof(ShowEstimateNote),
             nameof(ScoreValue), nameof(ScoreForColor), nameof(ScoreNumber), nameof(HasScoreRing), nameof(IsVerdictWrong));
         Step = SimpleStep.Results;
     }

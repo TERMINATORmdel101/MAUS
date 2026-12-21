@@ -195,7 +195,8 @@
                         </UniformGrid>
                     </StackPanel>
                 </ContentControl>
-                <Button Style="{StaticResource SoftButton}" Content="{x:Static vm:SimpleHomeViewModel.MoreToolsText}" Command="{Binding MoreToolsCommand}" HorizontalAlignment="Center" Margin="0,22,0,0" />
+                <Button Style="{StaticResource SoftButton}" Content="{x:Static vm:SimpleHomeViewModel.MoreToolsText}" Command="{Binding MoreToolsCommand}" HorizontalAlignment="Center" Margin="0,22,0,0"
+                        Visibility="{Binding ShowSmallMoreTools, Converter={StaticResource BoolToVisibility}}" />
             </StackPanel>
 
             <!-- Pendant le test : l'anneau qui tourne autour de l'avancement, et les cinq étapes en ligne, chacune dans un rond
@@ -418,7 +419,8 @@
                 <WrapPanel HorizontalAlignment="Center" Margin="0,22,0,0">
                     <Button Style="{StaticResource SoftButton}" Content="{x:Static vm:SimpleHomeViewModel.SeeDetailsText}" Command="{Binding SeeDetailsCommand}" Margin="4" />
                     <Button Style="{StaticResource SoftButton}" Content="{x:Static vm:SimpleHomeViewModel.RetestText}" Command="{Binding RetestCommand}" Margin="4" />
-                    <Button Style="{StaticResource SoftButton}" Content="{x:Static vm:SimpleHomeViewModel.MoreToolsText}" Command="{Binding MoreToolsCommand}" Margin="4" />
+                    <Button Style="{StaticResource SoftButton}" Content="{x:Static vm:SimpleHomeViewModel.MoreToolsText}" Command="{Binding MoreToolsCommand}" Margin="4"
+                            Visibility="{Binding ShowSmallMoreTools, Converter={StaticResource BoolToVisibility}}" />
                 </WrapPanel>
             </StackPanel>
 
@@ -594,6 +596,23 @@
                     <Canvas IsHitTestVisible="False" ClipToBounds="True" appearance:Motion.CelebrateWhen="{Binding ShowConfetti, Mode=OneWay}" />
                 </Grid>
             </StackPanel>
+
+            <!-- Après un premier test (PC déjà testé, constat où MAUS n'a plus rien à faire seul, fin d'une réparation) : l'invitation
+                 à ouvrir le reste de MAUS. Elle remplace le petit bouton « Plus d'outils », qui passait inaperçu à ce moment-là. -->
+            <ContentControl x:Name="GoFurtherBand" Style="{StaticResource SimpleGlass}" Background="{DynamicResource MausBlue}" Padding="18,14" Margin="0,16,0,0"
+                            Visibility="{Binding ShowGoFurther, Converter={StaticResource BoolToVisibility}}">
+                <DockPanel appearance:Motion.EnterWhen="{Binding ShowGoFurther, Mode=OneWay}">
+                    <Border DockPanel.Dock="Left" Style="{StaticResource SimpleBadge}" Background="{DynamicResource MausBlue}" Margin="0,0,14,0">
+                        <TextBlock Text="&#xECA5;" Style="{StaticResource SimpleGlyphOnColor}" />
+                    </Border>
+                    <Button DockPanel.Dock="Right" Style="{StaticResource SimpleHeroButton}" Background="{DynamicResource MausBlue}" FontSize="15" Padding="20,9,16,10" VerticalAlignment="Center" Margin="16,0,6,0"
+                            Content="{x:Static vm:SimpleHomeViewModel.MoreToolsText}" Command="{Binding MoreToolsCommand}" />
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock Text="{x:Static vm:SimpleHomeViewModel.GoFurtherTitle}" FontSize="{StaticResource FontSizeCardTitle}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                        <TextBlock Text="{x:Static vm:SimpleHomeViewModel.GoFurtherText}" Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,2,0,0" />
+                    </StackPanel>
+                </DockPanel>
+            </ContentControl>
         </StackPanel>
     </Grid>
 </UserControl>
