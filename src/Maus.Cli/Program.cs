@@ -30,7 +30,7 @@ if (Environment.IsPrivilegedProcess)
     SystemPaths.ResetEnvironment();
 }
 
-_ = ProcessElevation.IsElevated() ? ProcessHardening.HardenEngine() : ProcessHardening.HardenInterface();
+var windowsProtections = ProcessElevation.IsElevated() ? ProcessHardening.HardenEngine() : ProcessHardening.HardenInterface();
 
 // Benchmark visuel (essais) : même code que MAUS.exe --benchmark, sans l'interface WPF.
 if (args.Length > 0 && args[0].Equals("--benchmark", StringComparison.OrdinalIgnoreCase))
@@ -77,6 +77,14 @@ if (arguments.Error is { } refused)
 {
     Console.Error.WriteLine(refused);
     return 1;
+}
+
+// En administrateur, cet outil écrit lui-même les corrections : sans une protection indispensable de Windows, il ne fait
+// rien, comme le moteur de la fenêtre (décision du porteur du 21/12/2026). Sans droits, aucune protection n'est indispensable.
+if (windowsProtections.RequiredMissing)
+{
+    Console.Error.WriteLine(ProcessHardening.RefusedText + " " + T("Par sécurité, rien n'a été exécuté."));
+    return ProcessHardening.RefusedExitCode;
 }
 
 if (Has("--prefs"))

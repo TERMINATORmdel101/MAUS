@@ -20,14 +20,24 @@ namespace Maus.Core.Platform;
 /// n'est plus passée sous silence : le <see cref="HardeningReport"/> la nomme, avec le code d'erreur de Windows, et dit si
 /// elle est indispensable au processus qui la demandait (après la 0.8.8). Sans une protection indispensable, le processus
 /// moteur ne démarre pas (<see cref="RefusedExitCode"/>, décision du porteur du 20/12/2026) : MAUS reste en mode limité.
+/// La même règle vaut pour un MAUS lancé lui-même avec les droits administrateur, fenêtre ou ligne de commande : il le dit
+/// et s'arrête (décision du 21/12/2026). Un processus sans droits n'a aucune protection indispensable.
 /// </summary>
 public static partial class ProcessHardening
 {
     /// <summary>
-    /// Code de sortie du processus moteur qui n'a pas démarré parce qu'une protection indispensable manquait. Différent de
+    /// Code de sortie d'un MAUS qui n'a pas travaillé avec les droits administrateur parce qu'une protection indispensable
+    /// manquait : processus moteur, fenêtre lancée « en tant qu'administrateur », outil en ligne de commande. Différent de
     /// celui d'une ligne de commande refusée (2) et de l'arrêt par sécurité (10) : la fenêtre sait quoi dire à l'utilisateur.
     /// </summary>
     public const int RefusedExitCode = 11;
+
+    /// <summary>
+    /// Ce que MAUS dit quand, lancé avec les droits administrateur, il ne travaille pas parce qu'une protection indispensable
+    /// manque. La fenêtre et la ligne de commande ajoutent chacune ce qu'elles font ensuite.
+    /// </summary>
+    public static string RefusedText =>
+        Maus.Core.Localization.Texts.T("Windows n'a pas mis en place une protection dont MAUS a besoin pour travailler avec les droits administrateur.");
 
     /// <summary>Code d'erreur retenu quand cette version de Windows n'a pas la fonction.</summary>
     internal const int FunctionMissing = -1;

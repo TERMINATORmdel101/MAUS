@@ -123,7 +123,7 @@ public sealed class AuditOutputTests : IDisposable
             Assert.Contains($"  {module.Id}  {module.Title}", text, StringComparison.Ordinal);
         }
 
-        foreach (var code in new[] { "0", "1", "2", "3", "4", "130" })
+        foreach (var code in new[] { "0", "1", "2", "3", "4", "11", "130" })
         {
             Assert.Contains($"  {code}  ", text, StringComparison.Ordinal);
         }

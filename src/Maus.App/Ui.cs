@@ -875,6 +875,9 @@ public static class Ui
     public static string EngineSecurityStop => T("Un programme a essayé de commander le moteur administrateur de MAUS. Par sécurité, le moteur s'est arrêté : ses droits administrateur sont refermés et rien n'a été exécuté pour ce programme.") + Environment.NewLine + Environment.NewLine
         + T("Faites une analyse avec Sécurité Windows (Protection contre les virus et menaces). MAUS reste utilisable en mode limité.");
 
+    public static string ElevatedWindowRefused => Maus.Core.Platform.ProcessHardening.RefusedText + Environment.NewLine + Environment.NewLine
+        + T("Par sécurité, MAUS se ferme : ouvrez-le normalement (sans « Exécuter en tant qu'administrateur »), il fonctionnera en mode limité.");
+
     public static string OpenMonitor => T("Ouvrir la fenêtre de surveillance");
 
     public static string MonitorWindowTitle => T("Surveillance — MAUS");

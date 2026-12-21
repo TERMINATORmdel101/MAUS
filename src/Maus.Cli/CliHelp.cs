@@ -48,6 +48,7 @@ internal static class CliHelp
         output.WriteLine(T("  2    audit ou résumé : au moins un problème rouge ; corrections : au moins une a échoué"));
         output.WriteLine(T("  3    droits administrateur manquants, action bloquée, ou rapport HTML ou choix non enregistré"));
         output.WriteLine(T("  4    audit ou résumé : un module n'a pas pu être vérifié, le résultat est partiel"));
+        output.WriteLine(T("  11   avec les droits administrateur : une protection de Windows indispensable manque, rien n'a été exécuté"));
         output.WriteLine(T("  130  audit arrêté par Ctrl+C"));
     }
 }

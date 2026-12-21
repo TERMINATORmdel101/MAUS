@@ -126,4 +126,25 @@ public class ProcessHardeningTests
         Assert.Equal("aucune ; refusées : images (fonction absente)", report.Describe());
         Assert.False(report.RequiredMissing);
     }
+
+    /// <summary>
+    /// La règle « sans protection indispensable, pas de travail avec les droits administrateur » ne peut jamais fermer un MAUS
+    /// sans droits : il n'a aucune protection indispensable. Une fenêtre lancée en administrateur n'a que des indispensables.
+    /// </summary>
+    [Fact]
+    public void Only_a_process_with_administrator_rights_has_required_protections()
+    {
+        Assert.DoesNotContain(ProcessHardening.InterfaceProtections, protection => protection.Required);
+        Assert.All(ProcessHardening.ElevatedWindowProtections, protection => Assert.True(protection.Required));
+        Assert.Contains(ProcessHardening.EngineProtections, protection => protection.Required);
+    }
+
+    [Fact]
+    public void A_report_without_a_required_refusal_never_stops_maus()
+    {
+        var onlyOptional = ProcessHardening.Apply(ProcessHardening.InterfaceProtections, (_, _) => 5, _ => 0u);
+
+        Assert.NotEmpty(onlyOptional.Refused);
+        Assert.False(onlyOptional.RequiredMissing);
+    }
 }

@@ -180,4 +180,15 @@ public sealed class DirectEngineLaunchTests
         Assert.StartsWith(EngineLauncher.EarlyExitMessage(ProcessHardening.RefusedExitCode), refused, StringComparison.Ordinal);
         Assert.EndsWith("Rien n'a été changé.", refused, StringComparison.Ordinal);
     }
+
+    /// <summary>MAUS lancé « en tant qu'administrateur » sans une protection indispensable : il dit pourquoi il se ferme, et comment l'ouvrir.</summary>
+    [Fact]
+    public void A_window_started_as_administrator_without_a_required_protection_says_how_to_open_maus()
+    {
+        var text = Ui.ElevatedWindowRefused;
+
+        Assert.StartsWith("Windows n'a pas mis en place une protection dont MAUS a besoin pour travailler avec les droits administrateur.", text, StringComparison.Ordinal);
+        Assert.Contains("ouvrez-le normalement (sans « Exécuter en tant qu'administrateur »)", text, StringComparison.Ordinal);
+        Assert.EndsWith("il fonctionnera en mode limité.", text, StringComparison.Ordinal);
+    }
 }

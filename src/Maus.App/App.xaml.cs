@@ -105,7 +105,20 @@ public partial class App : Application
         }
 
         // Protections de Windows sur la fenêtre de MAUS (bibliothèques venues du réseau ou d'intégrité basse refusées).
-        Breadcrumbs.Add("fenêtre : protections de Windows (" + (ProcessElevation.IsElevated() ? ProcessHardening.HardenElevatedWindow() : ProcessHardening.HardenInterface()).Describe() + ")");
+        var windowProtections = ProcessElevation.IsElevated() ? ProcessHardening.HardenElevatedWindow() : ProcessHardening.HardenInterface();
+        Breadcrumbs.Add("fenêtre : protections de Windows (" + windowProtections.Describe() + ")");
+        if (windowProtections.RequiredMissing)
+        {
+            // MAUS lancé « en tant qu'administrateur » : le moteur vit dans ce processus. Sans une protection indispensable, même
+            // règle que pour le processus moteur (décision du porteur du 21/12/2026) : MAUS le dit et se ferme. Ouvert
+            // normalement, il fonctionne en mode limité ; une fenêtre sans droits n'a aucune protection indispensable.
+            UseLanguage(null);
+            ShutdownMode = ShutdownMode.OnExplicitShutdown;
+            Views.QuestionWindow.Inform("MAUS", Ui.ElevatedWindowRefused, Views.QuestionTone.Warning);
+            Shutdown(ProcessHardening.RefusedExitCode);
+            return;
+        }
+
         if (ProcessElevation.IsElevated())
         {
             // MAUS lancé « en tant qu'administrateur » : son journal de diagnostic va, comme celui du moteur, dans le dossier protégé,
