@@ -226,8 +226,10 @@ public static class IntelMemoryController
     /// <summary>
     /// Lit les timings et horloges du contrôleur ; <c>null</c> si aucun canal n'est garni. <paramref name="windowsSpeedMts"/> :
     /// vitesse appliquée que le BIOS déclare à Windows (SMBIOS), pour contrôler l'horloge lue (voir <see cref="CheckClock"/>).
+    /// <paramref name="fallbackMemoryType"/> : type donné par les barrettes ou par Windows, qui ne sert que si aucun registre ne le donne et
+    /// si cette génération le prend en charge.
     /// </summary>
-    public static IntelMemoryReport? Read(ImcFamily family, int cpuFamily, int cpuModel, IMchbarReader mchbar, IMsrReader? msr, int? windowsSpeedMts = null)
+    public static IntelMemoryReport? Read(ImcFamily family, int cpuFamily, int cpuModel, IMchbarReader mchbar, IMsrReader? msr, int? windowsSpeedMts = null, string? fallbackMemoryType = null)
     {
         ArgumentNullException.ThrowIfNull(family);
 
@@ -256,7 +258,7 @@ public static class IntelMemoryController
             .Select(c => ReadClock(c, Raw))
             .OfType<ImcClockValue>()
             .ToList();
-        var firstType = MemoryTypeOf(family, present[0], ForThisCpu, Raw);
+        var firstType = MemoryTypeOf(family, present[0], ForThisCpu, Raw, fallbackMemoryType);
         var (dclk, check) = CheckClock(clocks.FirstOrDefault(c => c.Key == "DCLK")?.Mhz, firstType, windowsSpeedMts);
         if (check == ImcClockCheck.Halved)
         {
@@ -272,7 +274,7 @@ public static class IntelMemoryController
                 .Select(s => Decode(s, s.PerChannel ? baseOffset : 0, Raw) is { } value ? new ImcSettingValue(s.Key, value) : null)
                 .OfType<ImcSettingValue>()
                 .ToList();
-            var type = settings.FirstOrDefault(s => s.Key == "MemoryType")?.Value ?? (family.MemoryTypes.Count == 1 ? family.MemoryTypes[0] : null);
+            var type = settings.FirstOrDefault(s => s.Key == "MemoryType")?.Value ?? TypeWithoutRegister(family, fallbackMemoryType);
             var timings = family.Fields
                 .Where(f => f.MemoryTypes.Count == 0 || type is null || f.MemoryTypes.Contains(type, StringComparer.OrdinalIgnoreCase))
                 .Select(f =>
@@ -395,13 +397,17 @@ public static class IntelMemoryController
         && family.Fields.FirstOrDefault(f => f.Key == second) is { } b
         && Hex(a.Offset) == Hex(b.Offset) && a.Bits == b.Bits && a.Size == b.Size;
 
-    /// <summary>Type de mémoire d'un canal : registre de la génération, ou type unique de la famille.</summary>
-    private static string? MemoryTypeOf(ImcFamily family, ImcChannelDefinition channel, Func<IReadOnlyList<string>, bool> forThisCpu, Func<int, int, ulong> raw)
+    /// <summary>Type de mémoire d'un canal : registre de la génération, ou à défaut <see cref="TypeWithoutRegister"/>.</summary>
+    private static string? MemoryTypeOf(ImcFamily family, ImcChannelDefinition channel, Func<IReadOnlyList<string>, bool> forThisCpu, Func<int, int, ulong> raw, string? fallback)
     {
         var setting = family.Settings.FirstOrDefault(s => s.Key == "MemoryType" && forThisCpu(s.CpuModels));
         var value = setting is null ? null : Decode(setting, setting.PerChannel ? Hex(channel.Base) : 0, raw);
-        return value ?? (family.MemoryTypes.Count == 1 ? family.MemoryTypes[0] : null);
+        return value ?? TypeWithoutRegister(family, fallback);
     }
+
+    /// <summary>Type unique de la famille, ou celui des barrettes ou de Windows s'il en fait partie ; sinon inconnu.</summary>
+    private static string? TypeWithoutRegister(ImcFamily family, string? fallback) =>
+        family.MemoryTypes.Count == 1 ? family.MemoryTypes[0] : family.MemoryTypes.FirstOrDefault(t => t == fallback);
 
     /// <summary>Extrait les bits « haut:bas » d'une valeur lue.</summary>
     public static ulong Extract(ulong raw, string bits)

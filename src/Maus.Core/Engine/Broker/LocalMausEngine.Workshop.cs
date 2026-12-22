@@ -215,7 +215,7 @@ public sealed partial class LocalMausEngine
             _memoryRead = Task.Run(
                 () =>
                 {
-                    // Vitesse que le BIOS déclare à Windows : contrôle de l'horloge lue dans le contrôleur Intel.
+                    // Vitesse que le BIOS déclare à Windows : contrôle de l'horloge lue dans le contrôleur mémoire.
                     var slots = WindowsMemoryConfiguration.Read(new WmiCimReader());
                     var windows = slots.Select(s => s.ConfiguredMts).OfType<int>().DefaultIfEmpty().Max();
                     return PawnIoMemoryDetails.Read(cpu, WindowsMemoryConfiguration.MemoryTypeOf(slots), step => Breadcrumbs.Add("mémoire : " + step), windows > 0 ? windows : null);

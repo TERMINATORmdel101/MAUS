@@ -66,7 +66,7 @@ public class MemoryExtrasTests
         {
             // Telle qu'elle est relue du disque : sans règles de lecture.
             var text = System.Text.Json.JsonSerializer.Serialize(snapshot with { Values = [.. snapshot.Values, new MemoryValue("tTRCPAGE", "312")] })
-                .Replace("\"ReadingRules\":1,", string.Empty, StringComparison.Ordinal);
+                .Replace("\"ReadingRules\":2,", string.Empty, StringComparison.Ordinal);
             Assert.DoesNotContain("ReadingRules", text, StringComparison.Ordinal);
             return System.Text.Json.JsonSerializer.Deserialize<MemorySnapshot>(text)!;
         }
@@ -97,6 +97,43 @@ public class MemoryExtrasTests
         var now = Ryzen(9, Monday.AddHours(1));
         Assert.Contains("version précédente de MAUS", MemorySnapshot.Describe(Ryzen(41, Monday) with { ReadingRules = 0 }, now), StringComparison.Ordinal);
         Assert.DoesNotContain("version précédente", MemorySnapshot.Describe(Ryzen(41, Monday), now), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(1, false, 0, false, true)] // la fiche actuelle est au premier palier : c'est l'autre qui ne l'est pas
+    [InlineData(0, false, 1, false, true)]
+    [InlineData(0, true, 0, false, true)]
+    [InlineData(0, false, 0, true, true)]
+    [InlineData(0, false, 0, false, false)]
+    [InlineData(1, false, 1, false, false)] // même palier : l'écart ne vient pas de là
+    public void Snapshots_of_two_speed_levels_say_a_difference_may_not_be_a_setting(int before, bool beforeMixed, int after, bool afterMixed, bool said)
+    {
+        static MemorySnapshot Ryzen(int cas, int level, bool mixed)
+        {
+            var saved = MemorySnapshot.From(new MemoryDetailReport([], new LiveMemoryTimings(true, [0], 3000, 6000,
+                [new MemoryTiming("tCL", TimingGroup.Primary, cas)],
+                new ControllerSettings(false, false, true, null, null, "normal"), false, "DDR5", level, mixed), null, []), Slots, null, Monday);
+
+            // Telle qu'elle est relue du disque.
+            return System.Text.Json.JsonSerializer.Deserialize<MemorySnapshot>(System.Text.Json.JsonSerializer.Serialize(saved))!;
+        }
+
+        const string Note = "un écart peut venir de là, sans aucun réglage modifié";
+        var text = MemorySnapshot.Describe(Ryzen(40, before, beforeMixed), Ryzen(30, after, afterMixed));
+        Assert.StartsWith("tCL : 40 → 30", text, StringComparison.Ordinal);
+        Assert.Equal(said, text.Contains(Note, StringComparison.Ordinal));
+
+        // Le palier n'est pas un réglage : seul, il n'est pas un écart.
+        Assert.Empty(MemorySnapshot.Compare(Ryzen(30, before, beforeMixed), Ryzen(30, after, afterMixed)));
+        Assert.StartsWith("Aucune différence", MemorySnapshot.Describe(Ryzen(30, before, beforeMixed), Ryzen(30, after, afterMixed)), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_snapshot_saved_without_its_speed_level_is_still_read()
+    {
+        var old = System.Text.Json.JsonSerializer.Deserialize<MemorySnapshot>("{\"At\":\"2026-09-28T20:00:00+02:00\",\"ReadingRules\":1}")!;
+
+        Assert.Equal((1, 0, false), (old.ReadingRules, old.SpeedLevel, old.SpeedLevelMixed));
     }
 
     [Fact]

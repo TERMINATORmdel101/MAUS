@@ -1,4 +1,3 @@
-using LibreHardwareMonitor.PawnIo;
 using Maus.Core.Workshop.Memory.PawnIo;
 using RAMSPDToolkit.I2CSMBus;
 using RAMSPDToolkit.SPD;
@@ -235,14 +234,20 @@ public sealed class PawnIoSpdSource : ISpdSource
     }
 }
 
-/// <summary>Registres SMN des processeurs AMD par le module PawnIO « AMDFamily17 », sous le verrou PCI commun aux outils.</summary>
-public sealed class PawnIoSmnReader : ISmnReader, IDisposable
+/// <summary>Appels à un module PawnIO : un échec lève une erreur qui en dit la cause, jamais un zéro qui passerait pour une valeur lue.</summary>
+internal interface IPawnIoCalls : IDisposable
+{
+    long[] Execute(string function, long[] input, int outputLength);
+}
+
+/// <summary>Module PawnIO pour processeur AMD, livré dans LibreHardwareMonitorLib : chaque appel passe sous le verrou PCI commun aux outils.</summary>
+internal sealed class AmdPawnIoModule(string resourceName) : IPawnIoCalls
 {
     private const string PciMutexName = @"Global\Access_PCI";
-    private readonly AmdFamily17 _module = new();
+    private readonly PawnIoModule _module = PawnIoModule.Load(PawnIoModule.LibraryModule(resourceName));
     private readonly Mutex? _pci = PawnIoSpdSource.OpenMutex(PciMutexName);
 
-    public uint Read(uint address)
+    public long[] Execute(string function, long[] input, int outputLength)
     {
         var locked = PawnIoSpdSource.TryAcquire(_pci, TimeSpan.FromSeconds(5));
         if (_pci is not null && !locked)
@@ -253,7 +258,7 @@ public sealed class PawnIoSmnReader : ISmnReader, IDisposable
 
         try
         {
-            return _module.ReadSmn(address);
+            return _module.Execute(function, input, outputLength);
         }
         finally
         {
@@ -266,33 +271,84 @@ public sealed class PawnIoSmnReader : ISmnReader, IDisposable
 
     public void Dispose()
     {
-        _module.Close();
+        _module.Dispose();
         _pci?.Dispose();
     }
 }
 
-/// <summary>Table PM du SMU AMD par le module PawnIO « RyzenSMU ».</summary>
+/// <summary>Registres SMN des processeurs AMD par le module PawnIO « AMDFamily17 ». Seule sa lecture d'un registre est appelée.</summary>
+public sealed class PawnIoSmnReader : ISmnReader, IDisposable
+{
+    private readonly IPawnIoCalls _module;
+
+    public PawnIoSmnReader()
+        : this(new AmdPawnIoModule("AMDFamily17.bin"))
+    {
+    }
+
+    internal PawnIoSmnReader(IPawnIoCalls module) => _module = module;
+
+    public uint Read(uint address) => (uint)_module.Execute("ioctl_read_smn", [address], 1)[0];
+
+    public void Dispose() => _module.Dispose();
+}
+
+/// <summary>Table PM du SMU AMD par le module PawnIO « RyzenSMU » : sa version, son rafraîchissement et sa lecture, rien d'autre.</summary>
 public sealed class PawnIoPmTableReader : IPmTableReader, IDisposable
 {
-    private readonly RyzenSmu _smu = new();
+    /// <summary>Le module ne lit jamais plus d'une page de la table (PawnIO.Modules 0.2.11, RyzenSMU.p, ioctl_read_pm_table).</summary>
+    internal const int MaxTableBytes = 4096;
+
+    /// <summary>
+    /// Le processeur peut refuser une demande quand il est occupé, pour donner la version de la table comme pour la rafraîchir (PawnIO.Modules
+    /// 0.2.11, RyzenSMU.p, send_command : STATUS_DEVICE_BUSY) : la même demande est refaite, avec une courte pause. ZenStates-Core
+    /// (PowerTable.cs, relevé le 22/12/2026) essaie le rafraîchissement jusqu'à cinq fois, avec la même pause.
+    /// </summary>
+    internal const int Attempts = 3;
+
+    private const int RetryPauseMs = 20;
+
+    private readonly IPawnIoCalls _module;
+
+    public PawnIoPmTableReader()
+        : this(new AmdPawnIoModule("RyzenSMU.bin"))
+    {
+    }
+
+    internal PawnIoPmTableReader(IPawnIoCalls module) => _module = module;
 
     public uint? Version()
     {
-        _smu.ResolvePmTable(out var version, out _);
+        var version = (uint)Ask("ioctl_resolve_pm_table", 2)[0];
         return version == 0 ? null : version;
     }
 
     public byte[] Read(int size)
     {
-        _smu.UpdatePmTable();
+        Ask("ioctl_update_pm_table", 0);
         Thread.Sleep(50);
-        var words = _smu.ReadPmTable((size + 7) / 8);
+        var words = _module.Execute("ioctl_read_pm_table", [], (Math.Min(size, MaxTableBytes) + 7) / 8);
         var bytes = new byte[words.Length * 8];
         Buffer.BlockCopy(words, 0, bytes, 0, bytes.Length);
         return bytes;
     }
 
-    public void Dispose() => _smu.Close();
+    private long[] Ask(string function, int outputLength)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                return _module.Execute(function, [], outputLength);
+            }
+            catch (PawnIoException) when (attempt < Attempts)
+            {
+                Thread.Sleep(RetryPauseMs * attempt);
+            }
+        }
+    }
+
+    public void Dispose() => _module.Dispose();
 }
 
 /// <summary>
@@ -303,7 +359,7 @@ public static class PawnIoMemoryDetails
 {
     /// <summary>Lit la fiche mémoire. <paramref name="log"/> reçoit chaque étape (traces de diagnostic, utiles si une lecture bloque).</summary>
     /// <param name="windowsMemoryType">Type de mémoire déclaré par le BIOS à Windows, si connu : il sert quand aucune puce SPD n'est lue.</param>
-    /// <param name="windowsSpeedMts">Vitesse appliquée que le BIOS déclare à Windows, pour contrôler l'horloge du contrôleur Intel.</param>
+    /// <param name="windowsSpeedMts">Vitesse appliquée que le BIOS déclare à Windows, pour contrôler l'horloge lue dans le contrôleur.</param>
     public static MemoryDetailReport Read(CpuIdInfo? cpu, string? windowsMemoryType, Action<string>? log = null, int? windowsSpeedMts = null)
     {
         log ??= _ => { };
@@ -327,9 +383,53 @@ public static class PawnIoMemoryDetails
             return MemoryDetails.Read(spd, null, null, windowsMemoryType);
         }
 
-        using var smn = Logged(log, "module AMDFamily17", () => new PawnIoSmnReader());
-        using var pm = Logged(log, "module RyzenSMU", () => new PawnIoPmTableReader());
-        return MemoryDetails.Read(spd, smn, pm, windowsMemoryType);
+        return ReadAmd(
+            spd,
+            () => Logged(log, "module AMDFamily17", () => new PawnIoSmnReader()),
+            () => Logged(log, "module RyzenSMU", () => new PawnIoPmTableReader()),
+            windowsMemoryType,
+            windowsSpeedMts);
+    }
+
+    /// <summary>
+    /// Processeur AMD : chaque module s'ouvre à part. Un module refusé donne sa cause dans la partie qu'il devait lire, sans faire
+    /// perdre l'autre partie ni les barrettes.
+    /// </summary>
+    internal static MemoryDetailReport ReadAmd(ISpdSource spd, Func<ISmnReader> openSmn, Func<IPmTableReader> openPm, string? windowsMemoryType, int? windowsSpeedMts)
+    {
+        var smn = OpenOr(openSmn, reason => new RefusedModule(reason));
+        var pm = OpenOr(openPm, reason => new RefusedModule(reason));
+        try
+        {
+            return MemoryDetails.Read(spd, smn, pm, windowsMemoryType, windowsSpeedMts: windowsSpeedMts);
+        }
+        finally
+        {
+            (pm as IDisposable)?.Dispose();
+            (smn as IDisposable)?.Dispose();
+        }
+    }
+
+    private static T OpenOr<T>(Func<T> open, Func<string, T> refused)
+    {
+        try
+        {
+            return open();
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            return refused(ex.Message);
+        }
+    }
+
+    /// <summary>Module que le pilote n'a pas voulu ouvrir : toute lecture redonne la cause du refus.</summary>
+    private sealed class RefusedModule(string reason) : ISmnReader, IPmTableReader
+    {
+        public uint Read(uint address) => throw new PawnIoException(reason);
+
+        public uint? Version() => throw new PawnIoException(reason);
+
+        public byte[] Read(int size) => throw new PawnIoException(reason);
     }
 
     private static T Logged<T>(Action<string> log, string step, Func<T> open)

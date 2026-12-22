@@ -23,6 +23,9 @@ public interface IPmTableReader
 public sealed record ControllerSettings(bool GearDownMode, bool Command2T, bool PowerDown, bool? BankGroupSwap, bool? BankGroupSwapAlt, string RefreshMode);
 
 /// <summary>Timings réellement appliqués par le contrôleur mémoire (ceux choisis par le BIOS), lus dans ses registres.</summary>
+/// <param name="MemoryType">Type de mémoire, s'il est connu (la LPDDR4 se lit comme la DDR4, mais ne porte pas son nom).</param>
+/// <param name="SpeedLevel">Palier de vitesse lu, en DDR5 : 0 est le premier.</param>
+/// <param name="SpeedLevelMixed">Le palier a changé pendant la lecture, qui a été refaite une fois, ou n'est pas le même sur tous les canaux.</param>
 public sealed record LiveMemoryTimings(
     bool Ddr5,
     IReadOnlyList<int> Channels,
@@ -30,7 +33,30 @@ public sealed record LiveMemoryTimings(
     int SpeedMts,
     IReadOnlyList<MemoryTiming> Timings,
     ControllerSettings Settings,
-    bool ChannelsDiffer);
+    bool ChannelsDiffer,
+    string? MemoryType = null,
+    int SpeedLevel = 0,
+    bool SpeedLevelMixed = false)
+{
+    /// <summary>Nom affiché du type de mémoire.</summary>
+    public string TypeName => MemoryType ?? (Ddr5 ? "DDR5" : "DDR4");
+}
+
+/// <summary>Ce qu'a donné la lecture des timings : des valeurs, ou la raison de leur absence.</summary>
+public enum LiveTimingsOutcome
+{
+    /// <summary>Timings lus.</summary>
+    Read,
+
+    /// <summary>Aucun canal reconnu.</summary>
+    NoChannel,
+
+    /// <summary>Canal reconnu, mais son horloge ou son tCL n'est pas une valeur possible.</summary>
+    ImpossibleValue,
+}
+
+/// <summary>Lecture des timings. <paramref name="Live"/> n'est rempli que si <paramref name="Outcome"/> vaut <see cref="LiveTimingsOutcome.Read"/>.</summary>
+public sealed record LiveTimingsReading(LiveTimingsOutcome Outcome, LiveMemoryTimings? Live);
 
 /// <summary>Horloges et tensions du processeur liées à la mémoire, lues dans la table PM.</summary>
 /// <param name="ToCheck">Disposition propre à cette version, mais que sa source publiée dit elle-même non vérifiée.</param>
@@ -45,16 +71,45 @@ public sealed record MemoryClocks(double? FclkMhz, double? UclkMhz, double? Mclk
     public bool UclkAboveMclk => UclkMhz is { } u && MclkMhz is { } m && m > 0 && u > m * 1.05;
 }
 
+/// <summary>Ce qu'a donné la table PM : des horloges, ou la raison de leur absence.</summary>
+public enum PmTableOutcome
+{
+    /// <summary>Horloges lues.</summary>
+    Read,
+
+    /// <summary>Le processeur n'a pas donné la version de sa table.</summary>
+    NoVersion,
+
+    /// <summary>Version lue, mais MAUS n'en connaît pas la disposition.</summary>
+    UnknownVersion,
+
+    /// <summary>Version connue, mais aucune horloge valable dans la table.</summary>
+    NoClock,
+}
+
+/// <summary>Lecture de la table PM. <paramref name="Clocks"/> n'est rempli que si <paramref name="Outcome"/> vaut <see cref="PmTableOutcome.Read"/>.</summary>
+public sealed record PmTableReading(PmTableOutcome Outcome, uint? Version, MemoryClocks? Clocks);
+
 /// <summary>
 /// Contrôleur mémoire des processeurs AMD Ryzen (Zen 2 à Zen 5) : canaux actifs, timings primaires, secondaires et tertiaires,
 /// réglages (GDM, 1T/2T, Power Down, BGS), horloges FCLK / UCLK / MCLK. Carte des registres UMC et des tables PM reprise de
 /// ZenStates-Core (GPL-3.0, https://github.com/irusanov/ZenStates-Core), faits matériels vérifiés par ses utilisateurs ;
 /// MAUS les relit ; la seule écriture est la commande SMU qui rafraîchit la table PM avant sa lecture
-/// (<c>PawnIoMemorySources.UpdatePmTable</c>). Intel : voir <see cref="IntelMemoryController"/>.
+/// (<see cref="PawnIoPmTableReader"/>). Intel : voir <see cref="IntelMemoryController"/>.
 /// </summary>
 public static class ZenMemoryController
 {
     private const int MaxChannels = 12;
+
+    // En DDR5, le contrôleur garde un jeu de réglages par palier de vitesse de la mémoire : les registres 0x50200 à 0x502DF, répétés tous
+    // les 0x100 pour les paliers 1 à 3. Le palier en cours est au registre 0x50D6C, bits 2 à 0 ; les processeurs avec graphique intégré en
+    // changent avec la charge. Une seule source : ZenStates-Core, Ddr5Timings.cs (MapRegisterAddress, ReadCurrentMemPstate), relevé le
+    // 22/12/2026.
+    private const uint SpeedLevelRegister = 0x50D6C;
+    private const uint LevelRegistersStart = 0x50200;
+    private const uint LevelRegistersEnd = 0x502E0;
+    private const uint LevelRegistersStride = 0x100;
+    private const uint MaxSpeedLevel = 3;
 
     /// <param name="Ddr5High">Bit de poids fort en DDR5, s'il diffère de la DDR4.</param>
     /// <param name="Ddr4Only">Le champ n'existe pas en DDR5.</param>
@@ -137,24 +192,54 @@ public static class ZenMemoryController
         return channels;
     }
 
-    /// <summary>Timings du premier canal actif ; <c>null</c> si aucun canal n'est lisible (pilote absent, processeur non géré).</summary>
-    public static LiveMemoryTimings? ReadTimings(ISmnReader smn, bool ddr5)
+    /// <summary>Palier de vitesse en cours d'un canal en DDR5. Un palier hors liste ou dont l'horloge est nulle n'est pas suivi : 0, le premier.</summary>
+    private static uint SpeedLevelOf(ISmnReader smn, uint offset)
+    {
+        var level = Bits(smn.Read(offset | SpeedLevelRegister), 2, 0);
+        return level is >= 1 and <= MaxSpeedLevel && Bits(smn.Read(offset | (LevelRegistersStart + (level * LevelRegistersStride))), 15, 0) != 0
+            ? level
+            : 0;
+    }
+
+    /// <summary>
+    /// Timings du premier canal actif, au palier de vitesse en cours, ou la raison de leur absence. Si le palier change pendant la lecture,
+    /// elle est refaite une fois.
+    /// </summary>
+    public static LiveTimingsReading ReadTimings(ISmnReader smn, bool ddr5)
     {
         ArgumentNullException.ThrowIfNull(smn);
 
         var channels = Channels(smn);
         if (channels.Count == 0)
         {
-            return null;
+            return new LiveTimingsReading(LiveTimingsOutcome.NoChannel, null);
         }
 
-        var (_, offset, usedRanks) = channels[0];
-        uint Reg(uint register) => smn.Read(offset | register);
+        uint[] Levels() => [.. channels.Select(c => ddr5 ? SpeedLevelOf(smn, c.Offset) : 0)];
+        var levels = Levels();
+        var live = ReadTimings(smn, ddr5, channels, levels);
+        var after = Levels();
+        if (!after.SequenceEqual(levels))
+        {
+            live = ReadTimings(smn, ddr5, channels, after) is { } again ? again with { SpeedLevelMixed = true } : null;
+        }
+
+        return new LiveTimingsReading(live is null ? LiveTimingsOutcome.ImpossibleValue : LiveTimingsOutcome.Read, live);
+    }
+
+    /// <summary>Timings aux paliers demandés ; <c>null</c> si l'horloge ou le tCL n'est pas une valeur possible.</summary>
+    private static LiveMemoryTimings? ReadTimings(ISmnReader smn, bool ddr5, IReadOnlyList<(int Index, uint Offset, IReadOnlyList<bool> Ranks)> channels, uint[] levels)
+    {
+        var usedRanks = channels[0].Ranks;
+        uint At(int channel, uint register) => smn.Read(channels[channel].Offset
+            | (register is >= LevelRegistersStart and < LevelRegistersEnd ? register + (levels[channel] * LevelRegistersStride) : register));
+        uint Reg(uint register) => At(0, register);
         var ratioRegister = Reg(0x50200);
         // Rapport × BCLK (100 MHz supposés) : DDR5 en centièmes, DDR4 en tiers.
         var mclk = ddr5 ? (double)Bits(ratioRegister, 15, 0) : Bits(ratioRegister, 6, 0) / 3.0 * 100;
 
-        if (mclk is < 400 or > 6000)
+        // Une latence CAS nulle n'existe pas : rien n'est affiché plutôt qu'un zéro.
+        if (mclk is < 400 or > 6000 || Bits(Reg(0x50204), 5, 0) == 0)
         {
             return null;
         }
@@ -244,8 +329,9 @@ public static class ZenMemoryController
             RefreshMode: refreshMode);
 
         // Canaux réglés différemment : rare, signalé plutôt que caché.
-        var differ = channels.Skip(1).Any(c => smn.Read(c.Offset | 0x50204) != smn.Read(offset | 0x50204) || smn.Read(c.Offset | 0x50208) != smn.Read(offset | 0x50208));
-        return new LiveMemoryTimings(ddr5, channels.Select(c => c.Index).ToList(), mclk, (int)Math.Round(mclk * 2), timings, settings, differ);
+        var differ = Enumerable.Range(1, channels.Count - 1).Any(c => At(c, 0x50204) != Reg(0x50204) || At(c, 0x50208) != Reg(0x50208));
+        return new LiveMemoryTimings(ddr5, channels.Select(c => c.Index).ToList(), mclk, (int)Math.Round(mclk * 2), timings, settings, differ,
+            SpeedLevel: (int)levels[0], SpeedLevelMixed: levels.Any(l => l != levels[0]));
     }
 
     internal readonly record struct PmLayout(uint Version, int Size, int Fclk, int Uclk, int Mclk, int Soc, int Vddp, int VddgIod, int VddgCcd, bool ToCheck = false);
@@ -328,6 +414,9 @@ public static class ZenMemoryController
         new(0x000620, 0x994, 0x11C, 0x12C, 0x13C, 0xD8, 0x434, -1, -1),
     ];
 
+    /// <summary>Fin du dernier champ utile de toutes les dispositions connues, en octets.</summary>
+    internal static int LastLayoutByte => Layouts.Max(l => new[] { l.Fclk, l.Uclk, l.Mclk, l.Soc, l.Vddp, l.VddgIod, l.VddgCcd }.Max()) + sizeof(float);
+
     /// <summary>Disposition de la table PM pour cette version : exacte, sinon celle de la famille (marquée « générique »).</summary>
     internal static (PmLayout Layout, bool Generic)? LayoutFor(uint version)
     {
@@ -350,14 +439,19 @@ public static class ZenMemoryController
         return generic is { } g && Layouts.FirstOrDefault(l => l.Version == g) is { Size: > 0 } layout ? (layout, true) : null;
     }
 
-    /// <summary>FCLK, UCLK, MCLK et tensions SoC / VDDP / VDDG ; <c>null</c> si la version de table est inconnue ou illisible.</summary>
-    public static MemoryClocks? ReadClocks(IPmTableReader pm)
+    /// <summary>FCLK, UCLK, MCLK et tensions SoC / VDDP / VDDG, ou la raison de leur absence.</summary>
+    public static PmTableReading ReadClocks(IPmTableReader pm)
     {
         ArgumentNullException.ThrowIfNull(pm);
 
-        if (pm.Version() is not { } version || LayoutFor(version) is not { } found)
+        if (pm.Version() is not ({ } version and not 0))
         {
-            return null;
+            return new PmTableReading(PmTableOutcome.NoVersion, null, null);
+        }
+
+        if (LayoutFor(version) is not { } found)
+        {
+            return new PmTableReading(PmTableOutcome.UnknownVersion, version, null);
         }
 
         var (layout, generic) = found;
@@ -384,7 +478,9 @@ public static class ZenMemoryController
             version,
             generic,
             layout.ToCheck);
-        return clocks.FclkMhz is null && clocks.MclkMhz is null ? null : clocks;
+        return clocks.FclkMhz is null && clocks.MclkMhz is null
+            ? new PmTableReading(PmTableOutcome.NoClock, version, null)
+            : new PmTableReading(PmTableOutcome.Read, version, clocks);
     }
 
     internal static uint Bits(uint value, int high, int low) => (value >> low) & (uint)((1L << (high - low + 1)) - 1);

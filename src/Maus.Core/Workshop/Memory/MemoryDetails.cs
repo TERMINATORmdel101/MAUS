@@ -31,9 +31,10 @@ public static class MemoryDetails
     /// Lit tout ce qui est lisible ; chaque partie qui échoue devient une note, jamais une erreur bloquante.
     /// <paramref name="smn"/> et <paramref name="pm"/> sont <c>null</c> hors processeur AMD Ryzen,
     /// <paramref name="intel"/> est <c>null</c> hors processeur Intel. <paramref name="windowsMemoryType"/> : type déclaré par
-    /// le BIOS à Windows (« DDR5 »…), qui sert quand aucune puce SPD n'est lue.
+    /// le BIOS à Windows (« DDR5 »…), qui sert quand aucune puce SPD n'est lue. <paramref name="windowsSpeedMts"/> : vitesse appliquée
+    /// déclarée à Windows, pour contrôler celle lue sur un Ryzen (pour Intel, elle est dans <paramref name="intel"/>).
     /// </summary>
-    public static MemoryDetailReport Read(ISpdSource spd, ISmnReader? smn, IPmTableReader? pm, string? windowsMemoryType, IntelControllerAccess? intel = null)
+    public static MemoryDetailReport Read(ISpdSource spd, ISmnReader? smn, IPmTableReader? pm, string? windowsMemoryType, IntelControllerAccess? intel = null, int? windowsSpeedMts = null)
     {
         ArgumentNullException.ThrowIfNull(spd);
 
@@ -76,13 +77,12 @@ public static class MemoryDetails
         }
 
         var memoryType = modules.Count > 0 ? modules[0].MemoryType : windowsMemoryType;
-        var ddr5 = memoryType == "DDR5";
         LiveMemoryTimings? live = null;
         MemoryClocks? clocks = null;
         IntelMemoryReport? intelReport = null;
         if (intel is not null)
         {
-            intelReport = ReadIntel(intel, notes);
+            intelReport = ReadIntel(intel, memoryType, notes);
         }
         else if (smn is null)
         {
@@ -92,18 +92,44 @@ public static class MemoryDetails
         {
             notes.Add(T("Timings réels non affichés : la disposition des registres n'est pas établie pour la mémoire LPDDR5, et MAUS ne la devine pas."));
         }
+        else if (memoryType is null)
+        {
+            notes.Add(T("Timings réels non affichés : ni les barrettes ni Windows ne donnent le type de mémoire, et MAUS ne le devine pas."));
+        }
+        else if (memoryType is not ("DDR4" or "LPDDR4" or "DDR5"))
+        {
+            notes.Add(T("Timings réels non affichés : Windows annonce de la mémoire {0}, que MAUS ne sait pas lire sur ce processeur.", memoryType));
+        }
         else
         {
             try
             {
-                live = ZenMemoryController.ReadTimings(smn, ddr5);
-                if (live is null)
+                // La LPDDR4 se lit comme la DDR4 (ZenStates-Core, Hardware/DRAM/MemoryConfig.cs) ; seul son nom change.
+                var reading = ZenMemoryController.ReadTimings(smn, memoryType == "DDR5");
+                live = reading.Live is { } read ? read with { MemoryType = memoryType } : null;
+                if (reading.Outcome == LiveTimingsOutcome.ImpossibleValue)
+                {
+                    notes.Add(T("Timings réels non affichés : le contrôleur mémoire a rendu une valeur impossible (vitesse ou tCL). Relancez la lecture."));
+                }
+                else if (live is null)
                 {
                     notes.Add(T("Timings réels illisibles : MAUS ne reconnaît pas le contrôleur mémoire de ce processeur."));
                 }
                 else
                 {
                     notes.Add(T("Timings réels AMD : lecture écrite d'après les outils publiés, jamais encore comparée sur un vrai processeur Ryzen. Comparez avec ZenTimings et signalez tout écart, même s'il n'y en a pas : « Copier et signaler »."));
+                    if (live.SpeedLevelMixed)
+                    {
+                        notes.Add(T("La mémoire a changé de palier de vitesse pendant la lecture, ou n'a pas le même sur tous ses canaux : cette fiche montre un seul palier (n° {0}). Deux fiches peuvent donc différer sans aucun réglage modifié.", live.SpeedLevel));
+                    }
+                    else if (live.SpeedLevel != 0)
+                    {
+                        notes.Add(T("La mémoire de ce processeur change de vitesse selon la charge : cette fiche montre le palier en cours (n° {0}). Deux fiches peuvent donc différer sans aucun réglage modifié.", live.SpeedLevel));
+                    }
+                    else if (windowsSpeedMts is { } windows and > 0 && !SpeedMatches(live, windows, windowsMemoryType))
+                    {
+                        notes.Add(T("Vitesse lue dans le contrôleur ({0} MT/s) différente de celle déclarée par Windows ({1} MT/s) : comparez avec ZenTimings.", live.SpeedMts, windows));
+                    }
                 }
             }
             catch (Exception ex) when (ex is not OutOfMemoryException)
@@ -116,10 +142,19 @@ public static class MemoryDetails
         {
             try
             {
-                clocks = ZenMemoryController.ReadClocks(pm);
-                if (clocks is null)
+                var table = ZenMemoryController.ReadClocks(pm);
+                clocks = table.Clocks;
+                if (table.Outcome == PmTableOutcome.NoVersion)
                 {
-                    notes.Add(T("FCLK et UCLK : version de la table d'énergie du processeur inconnue de MAUS."));
+                    notes.Add(T("FCLK et UCLK non lus : le processeur n'a pas donné la version de sa table d'énergie."));
+                }
+                else if (table.Outcome == PmTableOutcome.UnknownVersion)
+                {
+                    notes.Add(T("FCLK et UCLK : version 0x{0:X6} de la table d'énergie inconnue de MAUS. Signalez-la avec la fiche copiée.", table.Version));
+                }
+                else if (clocks is null)
+                {
+                    notes.Add(T("FCLK et UCLK non lus : la table d'énergie (version 0x{0:X6}) n'a rendu aucune horloge valable. Relancez la lecture.", table.Version));
                 }
                 else if (clocks.GenericLayout)
                 {
@@ -144,8 +179,22 @@ public static class MemoryDetails
         return new MemoryDetailReport(modules, live, clocks, notes, intelReport);
     }
 
-    /// <summary>Contrôleur mémoire Intel : carte des registres de la génération, puis lecture seule par PawnIO.</summary>
-    private static IntelMemoryReport? ReadIntel(IntelControllerAccess intel, List<string> notes)
+    /// <summary>
+    /// Vitesse lue sur un Ryzen à 2 % près de celle de Windows (tolérance choisie par MAUS : l'horloge de base varie un peu). MAUS a déjà
+    /// converti celle de Windows en MT/s, sauf en LPDDR4 ou si le BIOS ne donne pas le type de mémoire (<paramref name="windowsType"/>
+    /// inconnu) : un vieux BIOS y déclare la moitié, qui est alors acceptée aussi.
+    /// </summary>
+    private static bool SpeedMatches(LiveMemoryTimings live, int windows, string? windowsType)
+    {
+        bool Near(int speed) => Math.Abs(live.SpeedMts - speed) <= speed * 0.02;
+        return Near(windows) || ((live.MemoryType == "LPDDR4" || windowsType is null) && Near(windows * 2));
+    }
+
+    /// <summary>
+    /// Contrôleur mémoire Intel : carte des registres de la génération, puis lecture seule par PawnIO. <paramref name="memoryType"/> :
+    /// type donné par les barrettes ou par Windows, pour les contrôleurs qui ne le disent pas.
+    /// </summary>
+    private static IntelMemoryReport? ReadIntel(IntelControllerAccess intel, string? memoryType, List<string> notes)
     {
         var family = IntelMemoryController.FamilyFor(intel.CpuFamily, intel.CpuModel);
         if (family is null)
@@ -168,7 +217,7 @@ public static class MemoryDetails
                 notes.Add(T("Plage de fréquence du ring illisible : {0}", ex.Message));
             }
 
-            var report = IntelMemoryController.Read(family, intel.CpuFamily, intel.CpuModel, mchbar, msr, intel.WindowsSpeedMts);
+            var report = IntelMemoryController.Read(family, intel.CpuFamily, intel.CpuModel, mchbar, msr, intel.WindowsSpeedMts, memoryType);
             if (report is null)
             {
                 notes.Add(T("Timings réels illisibles : le contrôleur mémoire ne signale aucun canal garni."));
@@ -319,7 +368,7 @@ public static class MemoryDetails
         if (report.Live is { } live)
         {
             Line();
-            Line(T("Timings réels ({0}, {1} MT/s, canaux {2}) :", live.Ddr5 ? "DDR5" : "DDR4", live.SpeedMts, string.Join(", ", live.Channels.Select(c => (char)('A' + c)))));
+            Line(T("Timings réels ({0}, {1} MT/s, canaux {2}) :", live.TypeName, live.SpeedMts, string.Join(", ", live.Channels.Select(c => (char)('A' + c)))));
             Line(live.Settings is { BankGroupSwap: { } bgs, BankGroupSwapAlt: { } bgsAlt }
                 ? T("Réglages : GDM {0} · commande {1} · Power Down {2} · BGS {3} · BGS Alt {4} · rafraîchissement {5}",
                     OnOff(live.Settings.GearDownMode), live.Settings.Command2T ? "2T" : "1T", OnOff(live.Settings.PowerDown),

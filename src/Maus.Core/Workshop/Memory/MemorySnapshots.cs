@@ -32,14 +32,20 @@ public sealed record MemorySnapshot
     /// <summary>
     /// À augmenter quand la lecture d'une valeur change. 1 : décembre 2026, sur les Ryzen (<see cref="ZenMemoryController"/>) :
     /// registres propres à la DDR5, tRFC et tRFCsb du premier rang utilisé en DDR5, canaux reconnus par tous leurs rangs, largeurs de sept
-    /// délais en DDR4, positions de huit tables d'horloges.
+    /// délais en DDR4, positions de huit tables d'horloges. 2 : décembre 2026, sur les Ryzen en DDR5, réglages du palier de vitesse en cours.
     /// </summary>
-    private const int CurrentReadingRules = 1;
+    private const int CurrentReadingRules = 2;
 
     public required DateTimeOffset At { get; init; }
 
     /// <summary>Règles de lecture de cette fiche ; 0 pour les fiches enregistrées avant que MAUS ne les note.</summary>
     public int ReadingRules { get; init; }
+
+    /// <summary>Palier de vitesse lu (voir <see cref="LiveMemoryTimings"/>) ; 0 pour les fiches enregistrées avant que MAUS ne le note.</summary>
+    public int SpeedLevel { get; init; }
+
+    /// <summary>Le palier a changé pendant la lecture, ou n'était pas le même sur tous les canaux.</summary>
+    public bool SpeedLevelMixed { get; init; }
 
     /// <summary>Résumé sur une ligne (« DDR4-3467 · 16-19-19-39 · 2N »).</summary>
     public string Summary { get; init; } = string.Empty;
@@ -87,7 +93,7 @@ public sealed record MemorySnapshot
         }
         else if (report.Live is { } live)
         {
-            type = live.Ddr5 ? "DDR5" : "DDR4";
+            type = live.TypeName;
             dclk = live.MclkMhz;
             Add(ZenClockKey, Mhz(live.MclkMhz));
             if (report.Clocks is { } clocks)
@@ -138,7 +144,15 @@ public sealed record MemorySnapshot
             summary.Add(commandRate);
         }
 
-        return new MemorySnapshot { At = at, ReadingRules = CurrentReadingRules, Summary = string.Join(" · ", summary), Values = values };
+        return new MemorySnapshot
+        {
+            At = at,
+            ReadingRules = CurrentReadingRules,
+            SpeedLevel = report.Live?.SpeedLevel ?? 0,
+            SpeedLevelMixed = report.Live?.SpeedLevelMixed ?? false,
+            Summary = string.Join(" · ", summary),
+            Values = values,
+        };
     }
 
     /// <summary>Valeurs qui diffèrent entre <paramref name="before"/> et <paramref name="after"/>, dans l'ordre de la fiche la plus récente.</summary>
@@ -170,14 +184,30 @@ public sealed record MemorySnapshot
         return differences;
     }
 
-    /// <summary>Écarts entre deux fiches ; sur un Ryzen, une fiche lue avec d'autres règles est signalée.</summary>
+    /// <summary>
+    /// Écarts entre deux fiches. Une phrase s'ajoute quand un écart peut exister sans réglage modifié : fiche d'un Ryzen lue avec d'autres
+    /// règles, ou fiches qui ne montrent pas forcément le même palier de vitesse.
+    /// </summary>
     public static string Describe(MemorySnapshot before, MemorySnapshot after)
     {
         var differences = Compare(before, after);
         var text = Describe(differences);
-        return differences.Count > 0 && before.ReadingRules != after.ReadingRules && before.Values.Any(v => v.Key == ZenClockKey)
-            ? text + Environment.NewLine + T("L'ancienne fiche vient d'une version précédente de MAUS, qui ne lisait pas toutes ces valeurs de la même façon : un écart peut venir de là, sans changement sur le PC.")
-            : text;
+        if (differences.Count == 0)
+        {
+            return text;
+        }
+
+        if (before.ReadingRules != after.ReadingRules && before.Values.Any(v => v.Key == ZenClockKey))
+        {
+            text += Environment.NewLine + T("L'ancienne fiche vient d'une version précédente de MAUS, qui ne lisait pas toutes ces valeurs de la même façon : un écart peut venir de là, sans changement sur le PC.");
+        }
+
+        if (before.SpeedLevel != after.SpeedLevel || before.SpeedLevelMixed || after.SpeedLevelMixed)
+        {
+            text += Environment.NewLine + T("La mémoire de ce processeur change de vitesse selon la charge, et ces deux fiches ne montrent pas forcément le même palier : un écart peut venir de là, sans aucun réglage modifié.");
+        }
+
+        return text;
     }
 
     /// <summary>Texte des écarts, une ligne par valeur : « tCL : 16 → 15 ».</summary>

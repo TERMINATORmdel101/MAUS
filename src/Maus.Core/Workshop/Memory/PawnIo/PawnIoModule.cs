@@ -11,7 +11,7 @@ public sealed class PawnIoException(string message) : Exception(message);
 
 /// <summary>
 /// Client minimal du pilote PawnIO : charge un module officiel embarqué dans MAUS (PawnIO.Modules 0.2.11, LGPL-2.1)
-/// et appelle ses fonctions. Côté Intel, MAUS n'appelle que des fonctions de lecture : IntelMCHBAR ne sait que lire ;
+/// ou dans LibreHardwareMonitorLib, et appelle ses fonctions. Côté Intel, MAUS n'appelle que des fonctions de lecture : IntelMCHBAR ne sait que lire ;
 /// IntelMSR sait aussi écrire quelques MSR de puissance, fonction que MAUS n'appelle jamais. Côté AMD, la table PM se lit
 /// après une commande SMU qui la rafraîchit (une écriture dans la boîte aux lettres du SMU, documentée dans
 /// <c>docs/store-security-design.md</c> §3.3), et la lecture d'une puce SPD DDR4/DDR5 passe par une sélection de page, qui
@@ -36,14 +36,21 @@ public sealed partial class PawnIoModule : IDisposable
 
     /// <summary>Charge le module embarqué <paramref name="resourceName"/> (par exemple « IntelMCHBAR.bin »).</summary>
     /// <exception cref="PawnIoException">Pilote absent, droits insuffisants ou module refusé par le pilote (processeur non pris en charge).</exception>
-    public static PawnIoModule Load(string resourceName)
+    public static PawnIoModule Load(string resourceName) =>
+        Load(ReadResource(typeof(PawnIoModule).Assembly, $"Maus.Core.PawnIo.{resourceName}", resourceName));
+
+    /// <summary>Contenu du module <paramref name="resourceName"/> livré dans LibreHardwareMonitorLib (par exemple « RyzenSMU.bin »).</summary>
+    /// <exception cref="PawnIoException">Module absent de cette version de la bibliothèque.</exception>
+    internal static byte[] LibraryModule(string resourceName) =>
+        ReadResource(typeof(LibreHardwareMonitor.Hardware.Computer).Assembly, $"LibreHardwareMonitor.Resources.PawnIo.{resourceName}", resourceName);
+
+    private static byte[] ReadResource(System.Reflection.Assembly assembly, string name, string resourceName)
     {
-        var name = $"Maus.Core.PawnIo.{resourceName}";
-        using var stream = typeof(PawnIoModule).Assembly.GetManifestResourceStream(name)
+        using var stream = assembly.GetManifestResourceStream(name)
             ?? throw new PawnIoException(T("Module PawnIO absent de MAUS : {0}", resourceName));
         using var memory = new MemoryStream();
         stream.CopyTo(memory);
-        return Load(memory.ToArray());
+        return memory.ToArray();
     }
 
     public static unsafe PawnIoModule Load(byte[] binary)

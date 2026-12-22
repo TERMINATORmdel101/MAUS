@@ -543,6 +543,49 @@ public class IntelMemoryControllerTests
         }
     }
 
+    /// <summary>Core Ultra 200S (modèle 0xC6) en DDR5-5600, gear 2 : ce contrôleur ne dit pas le type de mémoire.</summary>
+    private static MemoryDetailReport CoreUltra(string? windowsType, int? windowsSpeed)
+    {
+        var registers = new Dictionary<int, ulong>
+        {
+            [0xD80C] = 0x20,
+            [0x1D80C] = 0xFFFF_FFFF,
+            [0x1D810] = 0xFFFF_FFFF,
+            [0x13D10] = 84,
+            [0xE000] = 40 | (90UL << 45),
+            [0xE138] = 40UL << 22,
+            [0xE070] = 40 << 16,
+        };
+        return MemoryDetails.Read(new NoSpd(), null, null, windowsType, new IntelControllerAccess(6, 0xC6, () => new FakeMchbar(registers), () => null, windowsSpeed));
+    }
+
+    [Theory]
+    [InlineData("DDR5", 5600, ImcClockCheck.Confirmed)]
+    [InlineData("DDR5", 6400, ImcClockCheck.Unconfirmed)]
+    [InlineData(null, 5600, ImcClockCheck.NotChecked)]
+    [InlineData("DDR4", 5600, ImcClockCheck.NotChecked)] // type que cette génération n'accepte pas : pas repris
+    public void The_type_seen_by_windows_lets_the_clock_of_a_core_ultra_be_checked(string? type, int windows, ImcClockCheck expected)
+    {
+        var report = CoreUltra(type, windows);
+
+        Assert.Equal(expected, report.Intel!.ClockCheck);
+        Assert.Equal(type == "DDR5" ? "DDR5" : null, report.Intel.MemoryType);
+        Assert.Equal(expected == ImcClockCheck.Unconfirmed, report.Notes.Any(n => n.StartsWith("Horloge mémoire lue dans le contrôleur", StringComparison.Ordinal)));
+
+        // Le type ne change que le contrôle : mêmes timings et même horloge.
+        var unknown = CoreUltra(null, windows).Intel!;
+        Assert.Equal(unknown.Timings, report.Intel.Timings);
+        Assert.Equal(unknown.DclkMhz, report.Intel.DclkMhz);
+    }
+
+    [Fact]
+    public void The_type_given_by_the_controller_wins_over_the_one_seen_by_windows()
+    {
+        var report = MemoryDetails.Read(new NoSpd(), null, null, "DDR3", new IntelControllerAccess(6, CoffeeLake, () => new FakeMchbar(CoffeeLakeRegisters()), () => null));
+
+        Assert.Equal("DDR4", report.Intel!.MemoryType);
+    }
+
     [Fact]
     public void Memory_details_show_intel_timings_and_flag_only_unverified_maps()
     {

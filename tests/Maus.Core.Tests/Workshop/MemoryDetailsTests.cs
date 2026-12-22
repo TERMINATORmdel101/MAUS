@@ -1,6 +1,9 @@
 using System.Buffers.Binary;
 using System.Text;
+using System.Text.Json;
+using Maus.Core.Engine.Broker;
 using Maus.Core.Workshop.Memory;
+using Maus.Core.Workshop.Memory.PawnIo;
 
 namespace Maus.Core.Tests.Workshop;
 
@@ -309,7 +312,7 @@ public class MemoryDetailsTests
     [Fact]
     public void Zen_controller_gives_primary_secondary_tertiary_timings_and_settings()
     {
-        var live = ZenMemoryController.ReadTimings(new FakeSmn(), ddr5: true)!;
+        var live = ZenMemoryController.ReadTimings(new FakeSmn(), ddr5: true).Live!;
 
         Assert.Equal([0, 1], live.Channels);
         Assert.Equal(6000, live.SpeedMts);
@@ -333,7 +336,7 @@ public class MemoryDetailsTests
         var smn = new FakeSmn();
         smn.Registers[0x50224] = 0x12 << 8;
 
-        var ddr5 = ZenMemoryController.ReadTimings(smn, ddr5: true)!;
+        var ddr5 = ZenMemoryController.ReadTimings(smn, ddr5: true).Live!;
         Assert.Null(ddr5.Settings.BankGroupSwap);
         Assert.Null(ddr5.Settings.BankGroupSwapAlt);
         Assert.DoesNotContain(ddr5.Timings, t => t.Key == "tTRCPAGE");
@@ -344,7 +347,7 @@ public class MemoryDetailsTests
 
         // En DDR4 (rapport en tiers de 100 MHz), rien ne change.
         smn.Registers[0x50200] = 54;
-        var ddr4 = ZenMemoryController.ReadTimings(smn, ddr5: false)!;
+        var ddr4 = ZenMemoryController.ReadTimings(smn, ddr5: false).Live!;
         Assert.False(ddr4.Settings.BankGroupSwap);
         Assert.False(ddr4.Settings.BankGroupSwapAlt);
         Assert.Contains(ddr4.Timings, t => t.Key == "tTRCPAGE");
@@ -367,10 +370,10 @@ public class MemoryDetailsTests
         smn.Registers[register] = uint.MaxValue;
         int Widest(int high) => (1 << (high - low + 1)) - 1;
 
-        Assert.Equal(Widest(ddr5High), ZenMemoryController.ReadTimings(smn, ddr5: true)!.Timings.Single(t => t.Key == key).Clocks);
+        Assert.Equal(Widest(ddr5High), ZenMemoryController.ReadTimings(smn, ddr5: true).Live!.Timings.Single(t => t.Key == key).Clocks);
 
         smn.Registers[0x50200] = 54;
-        Assert.Equal(Widest(ddr4High), ZenMemoryController.ReadTimings(smn, ddr5: false)!.Timings.Single(t => t.Key == key).Clocks);
+        Assert.Equal(Widest(ddr4High), ZenMemoryController.ReadTimings(smn, ddr5: false).Live!.Timings.Single(t => t.Key == key).Clocks);
     }
 
     [Theory]
@@ -387,7 +390,7 @@ public class MemoryDetailsTests
         smn.Registers[0x502C0] = 420;
         smn.Registers[0x502C8] = 300;
 
-        var timings = ZenMemoryController.ReadTimings(smn, ddr5: true)!.Timings;
+        var timings = ZenMemoryController.ReadTimings(smn, ddr5: true).Live!.Timings;
         int? T(string key) => timings.Single(t => t.Key == key).Clocks;
         Assert.Equal((rfc, rfc2, rfcsb), (T("tRFC"), T("tRFC2"), T("tRFCsb")));
     }
@@ -434,12 +437,12 @@ public class MemoryDetailsTests
         smn.Registers[0x50264] = 700;
         smn.Registers[0x50268] = 600;
         smn.Registers[0x5026C] = 500;
-        Assert.Equal(ddr5Rfc, ZenMemoryController.ReadTimings(smn, ddr5: true)!.Timings.Single(t => t.Key == "tRFC").Clocks);
+        Assert.Equal(ddr5Rfc, ZenMemoryController.ReadTimings(smn, ddr5: true).Live!.Timings.Single(t => t.Key == "tRFC").Clocks);
 
         smn.Registers[0x50200] = 54;
         smn.Registers[0x50260] = 630;
         smn.Registers[0x50264] = 560;
-        Assert.Equal(ddr4Rfc, ZenMemoryController.ReadTimings(smn, ddr5: false)!.Timings.Single(t => t.Key == "tRFC").Clocks);
+        Assert.Equal(ddr4Rfc, ZenMemoryController.ReadTimings(smn, ddr5: false).Live!.Timings.Single(t => t.Key == "tRFC").Clocks);
     }
 
     [Fact]
@@ -450,7 +453,7 @@ public class MemoryDetailsTests
         smn.Registers[0x50268] = 700 | (400 << 16);
         smn.Registers[0x502C4] = 300;
 
-        var timings = ZenMemoryController.ReadTimings(smn, ddr5: true)!.Timings;
+        var timings = ZenMemoryController.ReadTimings(smn, ddr5: true).Live!.Timings;
         Assert.Equal(700, timings.Single(t => t.Key == "tRFC").Clocks);
         Assert.Equal(300, timings.Single(t => t.Key == "tRFCsb").Clocks);
     }
@@ -468,7 +471,7 @@ public class MemoryDetailsTests
         smn.Registers[0x50260] = 560 | (416 << 11) | (256 << 22);
         smn.Registers[0x50264] = 630 | (468 << 11) | (288 << 22);
 
-        var timings = ZenMemoryController.ReadTimings(smn, ddr5: false)!.Timings;
+        var timings = ZenMemoryController.ReadTimings(smn, ddr5: false).Live!.Timings;
         int? T(string key) => timings.Single(t => t.Key == key).Clocks;
         Assert.Equal((rfc, rfc2, rfc4), (T("tRFC"), T("tRFC2"), T("tRFC4")));
     }
@@ -483,7 +486,7 @@ public class MemoryDetailsTests
         smn.Registers[0x50260] = first;
         smn.Registers[0x50264] = 630 | (468 << 11) | (288 << 22);
 
-        Assert.Equal(rfc, ZenMemoryController.ReadTimings(smn, ddr5: false)!.Timings.Single(t => t.Key == "tRFC").Clocks);
+        Assert.Equal(rfc, ZenMemoryController.ReadTimings(smn, ddr5: false).Live!.Timings.Single(t => t.Key == "tRFC").Clocks);
     }
 
     [Theory]
@@ -501,7 +504,7 @@ public class MemoryDetailsTests
         smn.Registers[0x50200] = 54;
         smn.Registers[0x5012C] = code << 16;
 
-        Assert.Equal(expected, ZenMemoryController.ReadTimings(smn, ddr5: false)!.Settings.RefreshMode);
+        Assert.Equal(expected, ZenMemoryController.ReadTimings(smn, ddr5: false).Live!.Settings.RefreshMode);
     }
 
     [Theory]
@@ -515,7 +518,7 @@ public class MemoryDetailsTests
         var smn = new FakeSmn();
         smn.Registers[0x5012C] = register;
 
-        Assert.Equal(expected, ZenMemoryController.ReadTimings(smn, ddr5: true)!.Settings.RefreshMode);
+        Assert.Equal(expected, ZenMemoryController.ReadTimings(smn, ddr5: true).Live!.Settings.RefreshMode);
     }
 
     [Theory]
@@ -537,7 +540,7 @@ public class MemoryDetailsTests
     [Fact]
     public void Without_driver_no_channel_is_found()
     {
-        Assert.Null(ZenMemoryController.ReadTimings(new FakePmLessSmn(), ddr5: true));
+        Assert.Equal(new LiveTimingsReading(LiveTimingsOutcome.NoChannel, null), ZenMemoryController.ReadTimings(new FakePmLessSmn(), ddr5: true));
     }
 
     private sealed class FakePmLessSmn : ISmnReader
@@ -548,30 +551,315 @@ public class MemoryDetailsTests
     [Fact]
     public void Pm_table_gives_fclk_uclk_mclk_and_voltages()
     {
-        var clocks = ZenMemoryController.ReadClocks(new FakePm(0x540104, new() { [0x118] = 2000, [0x128] = 3000, [0x138] = 3000, [0xD0] = 1.25f, [0x430] = 1.05f }))!;
+        var clocks = ZenMemoryController.ReadClocks(new FakePm(0x540104, new() { [0x118] = 2000, [0x128] = 3000, [0x138] = 3000, [0xD0] = 1.25f, [0x430] = 1.05f })).Clocks!;
 
         Assert.Equal((2000.0, 3000.0, 3000.0), (clocks.FclkMhz!.Value, clocks.UclkMhz!.Value, clocks.MclkMhz!.Value));
         Assert.Equal("1:1", clocks.UclkMode);
         Assert.Equal(1.25, clocks.SocVolts);
         Assert.False(clocks.GenericLayout);
 
-        var generic = ZenMemoryController.ReadClocks(new FakePm(0x540999, new() { [0x118] = 2100, [0x128] = 1600, [0x138] = 3200 }))!;
+        var generic = ZenMemoryController.ReadClocks(new FakePm(0x540999, new() { [0x118] = 2100, [0x128] = 1600, [0x138] = 3200 })).Clocks!;
         Assert.True(generic.GenericLayout);
         Assert.Equal("1:2", generic.UclkMode);
 
-        Assert.Null(ZenMemoryController.ReadClocks(new FakePm(0x999999, [])));
+    }
+
+    [Theory]
+    [InlineData(0x999999u, PmTableOutcome.UnknownVersion, "FCLK et UCLK : version 0x999999 de la table d'énergie inconnue de MAUS")]
+    [InlineData(0x540104u, PmTableOutcome.NoClock, "FCLK et UCLK non lus : la table d'énergie (version 0x540104) n'a rendu aucune horloge valable")]
+    [InlineData(0u, PmTableOutcome.NoVersion, "FCLK et UCLK non lus : le processeur n'a pas donné la version")]
+    public void Clocks_that_are_not_read_say_why(uint version, PmTableOutcome outcome, string note)
+    {
+        var pm = new FakePm(version, []);
+
+        var reading = ZenMemoryController.ReadClocks(pm);
+        Assert.Equal((outcome, null), (reading.Outcome, reading.Clocks));
+
+        var report = MemoryDetails.Read(new FakeSpd(), null, pm, windowsMemoryType: null);
+        Assert.Null(report.Clocks);
+        Assert.StartsWith(note, Assert.Single(report.Notes, n => n.StartsWith("FCLK et UCLK", StringComparison.Ordinal)), StringComparison.Ordinal);
+        Assert.Contains(note, MemoryDetails.ToText(report), StringComparison.Ordinal);
+    }
+
+    /// <summary>Module PawnIO simulé : note ses appels ; une réponse absente est un refus du pilote.</summary>
+    private sealed class FakeCalls : IPawnIoCalls
+    {
+        public List<string> Calls { get; } = [];
+
+        public Dictionary<string, Func<int, long[]>> Answers { get; } = [];
+
+        public long[] Execute(string function, long[] input, int outputLength)
+        {
+            Calls.Add(function);
+            return Answers.TryGetValue(function, out var answer) ? answer(outputLength) : throw new PawnIoException(function + " refusé");
+        }
+
+        public void Dispose()
+        {
+        }
+    }
+
+    [Fact]
+    public void The_amd_modules_are_in_the_library_maus_ships()
+    {
+        Assert.NotEmpty(PawnIoModule.LibraryModule("AMDFamily17.bin"));
+        Assert.NotEmpty(PawnIoModule.LibraryModule("RyzenSMU.bin"));
+        Assert.Throws<PawnIoException>(() => PawnIoModule.LibraryModule("Absent.bin"));
+    }
+
+    [Fact]
+    public void The_power_table_is_asked_for_one_page_at_most()
+    {
+        var calls = new FakeCalls();
+        var asked = 0;
+        calls.Answers["ioctl_update_pm_table"] = _ => [];
+        calls.Answers["ioctl_read_pm_table"] = length => new long[asked = length];
+        using var pm = new PawnIoPmTableReader(calls);
+
+        Assert.Equal(4096, pm.Read(0x1BB0).Length);
+        Assert.Equal(512, asked);
+        Assert.Equal(0x518, pm.Read(0x514).Length);
+        Assert.True(ZenMemoryController.LastLayoutByte <= PawnIoPmTableReader.MaxTableBytes);
+    }
+
+    [Theory]
+    [InlineData("ioctl_update_pm_table", 1, true)]
+    [InlineData("ioctl_update_pm_table", 2, true)]
+    [InlineData("ioctl_update_pm_table", 3, false)]
+    [InlineData("ioctl_resolve_pm_table", 1, true)]
+    [InlineData("ioctl_resolve_pm_table", 2, true)]
+    [InlineData("ioctl_resolve_pm_table", 3, false)]
+    public void A_busy_processor_is_asked_again_twice_then_gives_the_reason(string busy, int refusals, bool read)
+    {
+        var calls = new FakeCalls();
+        var left = refusals;
+        long[] Answer(string function, long[] answer) => function == busy && left-- > 0 ? throw new PawnIoException("processeur occupé") : answer;
+        calls.Answers["ioctl_resolve_pm_table"] = _ => Answer("ioctl_resolve_pm_table", [0x540104, 0]);
+        calls.Answers["ioctl_update_pm_table"] = _ => Answer("ioctl_update_pm_table", []);
+        calls.Answers["ioctl_read_pm_table"] = length =>
+        {
+            var bytes = new byte[length * 8];
+            BinaryPrimitives.WriteSingleLittleEndian(bytes.AsSpan(0x118), 2000);
+            var words = new long[length];
+            Buffer.BlockCopy(bytes, 0, words, 0, bytes.Length);
+            return words;
+        };
+        using var pm = new PawnIoPmTableReader(calls);
+
+        var report = MemoryDetails.Read(new FakeSpd(), null, pm, windowsMemoryType: null);
+
+        Assert.Equal(read ? 2000.0 : null, report.Clocks?.FclkMhz);
+        Assert.Equal(!read, report.Notes.Contains("FCLK et UCLK illisibles : processeur occupé"));
+        Assert.Equal(read ? refusals + 1 : 3, calls.Calls.Count(c => c == busy));
+        Assert.Equal(read, calls.Calls.Contains("ioctl_read_pm_table"));
+    }
+
+    [Fact]
+    public void A_refused_read_gives_its_reason_and_never_a_zero()
+    {
+        using var smn = new PawnIoSmnReader(new FakeCalls());
+        using var pm = new PawnIoPmTableReader(new FakeCalls());
+
+        var report = MemoryDetails.Read(new FakeSpd(new SpdImage(0, Ddr5Kit())), smn, pm, windowsMemoryType: null);
+
+        Assert.Single(report.Modules);
+        Assert.Null(report.Live);
+        Assert.Null(report.Clocks);
+        Assert.Equal(["Timings réels illisibles : ioctl_read_smn refusé", "FCLK et UCLK illisibles : ioctl_resolve_pm_table refusé"], report.Notes);
+    }
+
+    [Fact]
+    public void A_module_the_driver_refuses_only_costs_its_own_part()
+    {
+        static T Refused<T>() => throw new PawnIoException("Module PawnIO refusé");
+        var spd = new FakeSpd(new SpdImage(0, Ddr5Kit()));
+
+        var withoutClocks = PawnIoMemoryDetails.ReadAmd(spd, () => new FakeSmn(), Refused<IPmTableReader>, null, null);
+        Assert.Single(withoutClocks.Modules);
+        Assert.NotNull(withoutClocks.Live);
+        Assert.Contains("FCLK et UCLK illisibles : Module PawnIO refusé", withoutClocks.Notes);
+
+        var withoutTimings = PawnIoMemoryDetails.ReadAmd(spd, Refused<ISmnReader>, () => new FakePm(0x540104, new() { [0x118] = 2000 }), null, null);
+        Assert.Single(withoutTimings.Modules);
+        Assert.NotNull(withoutTimings.Clocks);
+        Assert.Contains("Timings réels illisibles : Module PawnIO refusé", withoutTimings.Notes);
+    }
+
+    [Theory]
+    [InlineData("DDR5", 0x50204u, 0u)] // tCL nul
+    [InlineData("DDR5", 0x50200u, 0u)] // horloge nulle
+    [InlineData("DDR5", 0x50200u, 7000u)] // horloge trop haute
+    [InlineData("DDR4", 0x50204u, 0u)]
+    [InlineData("DDR4", 0x50200u, 0u)]
+    public void An_impossible_value_is_not_shown_and_the_controller_is_not_called_unknown(string type, uint register, uint value)
+    {
+        var smn = new FakeSmn();
+        smn.Registers[0x50200] = type == "DDR5" ? 3000u : 54u;
+        smn.Registers[register] = value;
+
+        Assert.Equal(new LiveTimingsReading(LiveTimingsOutcome.ImpossibleValue, null), ZenMemoryController.ReadTimings(smn, type == "DDR5"));
+
+        var report = MemoryDetails.Read(new FakeSpd(), smn, null, windowsMemoryType: type);
+        Assert.Null(report.Live);
+        Assert.Equal("Timings réels non affichés : le contrôleur mémoire a rendu une valeur impossible (vitesse ou tCL). Relancez la lecture.",
+            Assert.Single(report.Notes, n => n.StartsWith("Timings réels", StringComparison.Ordinal)));
+    }
+
+    /// <summary>Deux paliers : 6000 MT/s et tCL 30 au premier, 4800 MT/s et tCL 40 au deuxième, sur les deux canaux.</summary>
+    private static FakeSmn TwoSpeedLevels(uint level)
+    {
+        var smn = new FakeSmn();
+        foreach (var channel in new uint[] { 0, 0x100000 })
+        {
+            smn.Registers[channel | 0x50D6C] = level;
+            smn.Registers[channel | 0x50300] = 2400;
+            smn.Registers[channel | 0x50304] = 40 | (77 << 8) | (39 << 16) | (39 << 24);
+            smn.Registers[channel | 0x50308] = 116 | (39 << 16);
+        }
+
+        smn.Registers[0x50360] = 708 | (384 << 16);
+        return smn;
+    }
+
+    [Theory]
+    [InlineData(0u, 6000, 30, 884, 0)]
+    [InlineData(1u, 4800, 40, 708, 1)]
+    [InlineData(2u, 6000, 30, 884, 0)] // palier sans horloge : le premier
+    [InlineData(4u, 6000, 30, 884, 0)] // palier hors liste
+    [InlineData(0xFFFFFFF9u, 4800, 40, 708, 1)] // seuls les bits 2 à 0 comptent
+    public void Ddr5_timings_come_from_the_speed_level_in_use(uint register, int speed, int cas, int rfc, int level)
+    {
+        var smn = TwoSpeedLevels(register);
+        var live = ZenMemoryController.ReadTimings(smn, ddr5: true).Live!;
+
+        Assert.Equal((speed, cas, rfc), (live.SpeedMts, live.Timings.Single(t => t.Key == "tCL").Clocks!.Value, live.Timings.Single(t => t.Key == "tRFC").Clocks!.Value));
+        Assert.Equal((level, false, false), (live.SpeedLevel, live.SpeedLevelMixed, live.ChannelsDiffer));
+        Assert.True(live.Settings.PowerDown); // 0x5012C n'est pas répété par palier
+
+        // La vitesse de Windows n'est comparée qu'au premier palier, et la note ne parle jamais d'erreur.
+        var notes = MemoryDetails.Read(new FakeSpd(), smn, null, windowsMemoryType: "DDR5", windowsSpeedMts: 6000).Notes;
+        Assert.Equal(level != 0, notes.Any(n => n.Contains("sans aucun réglage modifié", StringComparison.Ordinal)));
+        Assert.DoesNotContain(notes, n => n.StartsWith("Vitesse lue dans le contrôleur", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Each_channel_is_compared_at_its_own_speed_level_and_ddr4_has_none()
+    {
+        var smn = TwoSpeedLevels(1);
+        smn.Registers[0x150304] = 42;
+        Assert.True(ZenMemoryController.ReadTimings(smn, ddr5: true).Live!.ChannelsDiffer);
+
+        smn.Registers[0x150D6C] = 0;
+        Assert.True(ZenMemoryController.ReadTimings(smn, ddr5: true).Live!.SpeedLevelMixed);
+
+        smn.Registers[0x50200] = 54;
+        var ddr4 = ZenMemoryController.ReadTimings(smn, ddr5: false).Live!;
+        Assert.Equal((3600, 0, false), (ddr4.SpeedMts, ddr4.SpeedLevel, ddr4.SpeedLevelMixed));
+        Assert.Equal(30, ddr4.Timings.Single(t => t.Key == "tCL").Clocks);
+    }
+
+    /// <summary>Le palier passe de 0 à 1 à la première lecture de l'horloge du palier 0.</summary>
+    private sealed class SwitchingSmn(FakeSmn inner) : ISmnReader
+    {
+        public uint Read(uint address)
+        {
+            var value = inner.Read(address);
+            if (address == 0x50200)
+            {
+                inner.Registers[0x50D6C] = inner.Registers[0x150D6C] = 1;
+            }
+
+            return value;
+        }
+    }
+
+    [Fact]
+    public void A_speed_level_that_changes_during_the_read_is_read_again_and_said()
+    {
+        var live = ZenMemoryController.ReadTimings(new SwitchingSmn(TwoSpeedLevels(0)), ddr5: true).Live!;
+        Assert.Equal((4800, 1, true), (live.SpeedMts, live.SpeedLevel, live.SpeedLevelMixed));
+        Assert.Equal(40, live.Timings.Single(t => t.Key == "tCL").Clocks);
+
+        var notes = MemoryDetails.Read(new FakeSpd(), new SwitchingSmn(TwoSpeedLevels(0)), null, windowsMemoryType: "DDR5").Notes;
+        Assert.Contains("n° 1", Assert.Single(notes, n => n.StartsWith("La mémoire a changé de palier", StringComparison.Ordinal)), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("DDR5", 3000u, 6000, false)]
+    [InlineData("DDR5", 3000u, 5940, false)] // 1 %
+    [InlineData("DDR5", 3000u, 3000, true)] // le double
+    [InlineData("DDR5", 3000u, null, false)] // Windows ne dit rien
+    [InlineData("DDR4", 28u, 1866, false)] // vraie DDR4-1866
+    [InlineData("DDR4", 28u, 3200, true)]
+    [InlineData("LPDDR4", 64u, 4266, false)]
+    [InlineData("LPDDR4", 64u, 2133, false)] // BIOS en MHz, que Windows ne convertit pas pour la LPDDR4
+    [InlineData("LPDDR4", 64u, 3200, true)]
+    public void Ryzen_speed_is_compared_with_windows_and_kept_as_read(string type, uint ratio, int? windows, bool noted)
+    {
+        var smn = new FakeSmn();
+        smn.Registers[0x50200] = ratio;
+
+        var report = MemoryDetails.Read(new FakeSpd(), smn, null, type, windowsSpeedMts: windows);
+
+        Assert.Equal(noted, report.Notes.Any(n => n.StartsWith("Vitesse lue dans le contrôleur", StringComparison.Ordinal)));
+        Assert.Equal(ZenMemoryController.ReadTimings(smn, type == "DDR5").Live!.SpeedMts, report.Live!.SpeedMts);
+    }
+
+    [Theory]
+    [InlineData(null, 1600, false)] // type absent : la vitesse du BIOS n'a pas été convertie, elle peut être en MHz
+    [InlineData(null, 3200, false)]
+    [InlineData(null, 2400, true)]
+    [InlineData("DDR4", 1600, true)] // type connu : déjà en MT/s, la moitié est un vrai écart
+    public void Half_the_speed_is_accepted_when_windows_does_not_give_the_memory_type(string? windowsType, int windows, bool noted)
+    {
+        var smn = new FakeSmn();
+        smn.Registers[0x50200] = 48;
+
+        var report = MemoryDetails.Read(new FakeSpd(new SpdImage(0, Ddr4Kit())), smn, null, windowsType, windowsSpeedMts: windows);
+
+        Assert.Equal(("DDR4", 3200), (report.Live!.TypeName, report.Live.SpeedMts));
+        Assert.Equal(noted, report.Notes.Any(n => n.StartsWith("Vitesse lue dans le contrôleur", StringComparison.Ordinal)));
+    }
+
+    [Theory]
+    [InlineData(null, "ni les barrettes ni Windows ne donnent le type de mémoire")]
+    [InlineData("DDR3", "Windows annonce de la mémoire DDR3")]
+    public void Timings_of_a_memory_type_maus_cannot_tell_are_not_read(string? type, string reason)
+    {
+        var report = MemoryDetails.Read(new FakeSpd(), new FakeSmn(), null, windowsMemoryType: type);
+
+        Assert.Null(report.Live);
+        Assert.Contains(reason, Assert.Single(report.Notes, n => n.StartsWith("Timings réels", StringComparison.Ordinal)), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("DDR4", 54u)]
+    [InlineData("LPDDR4", 54u)]
+    [InlineData("DDR5", 3000u)]
+    public void The_memory_keeps_its_own_name_up_to_the_window(string type, uint ratio)
+    {
+        var smn = new FakeSmn();
+        smn.Registers[0x50200] = ratio;
+        var report = MemoryDetails.Read(new FakeSpd(), smn, null, windowsMemoryType: type);
+
+        // Du moteur à la fenêtre : la fiche passe par le format du canal.
+        var received = JsonSerializer.Deserialize<MemoryDetailReport>(JsonSerializer.Serialize(report, EngineProtocol.Json), EngineProtocol.Json)!;
+        Assert.Equal((type, type), (received.Live!.MemoryType, received.Live.TypeName));
+        Assert.Equal((report.Live!.SpeedLevel, report.Live.SpeedLevelMixed, report.Live.SpeedMts), (received.Live.SpeedLevel, received.Live.SpeedLevelMixed, received.Live.SpeedMts));
+        Assert.Contains($"Timings réels ({type}, ", MemoryDetails.ToText(received), StringComparison.Ordinal);
+        Assert.StartsWith(type + "-", MemorySnapshot.From(received, [], null, DateTimeOffset.UnixEpoch).Summary, StringComparison.Ordinal);
     }
 
     [Fact]
     public void Raven_ridge_apus_have_their_own_table_and_renoir_conflicts_fall_back_to_generic()
     {
-        var raven = ZenMemoryController.ReadClocks(new FakePm(0x1E0004, new() { [0x298] = 1467, [0x29C] = 1467, [0x2A0] = 1467, [0x104] = 1.05f }))!;
+        var raven = ZenMemoryController.ReadClocks(new FakePm(0x1E0004, new() { [0x298] = 1467, [0x29C] = 1467, [0x2A0] = 1467, [0x104] = 1.05f })).Clocks!;
         Assert.False(raven.GenericLayout);
         Assert.Equal(1467.0, raven.MclkMhz);
         Assert.Equal(1.05, raven.SocVolts);
 
         // Renoir 0x370000 à 0x370002 : sources en désaccord, lu avec la disposition générique et signalé « à vérifier ».
-        Assert.True(ZenMemoryController.ReadClocks(new FakePm(0x370002, new() { [0x5E8] = 1600, [0x5EC] = 1600, [0x5F0] = 1600 }))!.GenericLayout);
+        Assert.True(ZenMemoryController.ReadClocks(new FakePm(0x370002, new() { [0x5E8] = 1600, [0x5EC] = 1600, [0x5F0] = 1600 })).Clocks!.GenericLayout);
         Assert.True(ZenMemoryController.LayoutFor(0x1E0005)!.Value.Generic);
     }
 
@@ -588,7 +876,7 @@ public class MemoryDetailsTests
     {
         var pm = new FakePm(version, new() { [fclk] = 2000, [fclk + 0x10] = 3000, [fclk + 0x20] = 3000 });
 
-        var clocks = ZenMemoryController.ReadClocks(pm)!;
+        var clocks = ZenMemoryController.ReadClocks(pm).Clocks!;
         Assert.Equal((2000.0, 3000.0, 3000.0), (clocks.FclkMhz!.Value, clocks.UclkMhz!.Value, clocks.MclkMhz!.Value));
         Assert.True(clocks.ToCheck);
         Assert.Contains(MemoryDetails.Read(new FakeSpd(), null, pm, windowsMemoryType: null).Notes,
@@ -598,10 +886,10 @@ public class MemoryDetailsTests
     [Fact]
     public void Uclk_above_mclk_is_flagged_as_a_misread_table()
     {
-        var swapped = ZenMemoryController.ReadClocks(new FakePm(0x540104, new() { [0x118] = 2000, [0x128] = 3000, [0x138] = 1500 }))!;
+        var swapped = ZenMemoryController.ReadClocks(new FakePm(0x540104, new() { [0x118] = 2000, [0x128] = 3000, [0x138] = 1500 })).Clocks!;
         Assert.True(swapped.UclkAboveMclk);
         Assert.Null(swapped.UclkMode);
-        Assert.False(ZenMemoryController.ReadClocks(new FakePm(0x540104, new() { [0x118] = 2000, [0x128] = 1500, [0x138] = 3000 }))!.UclkAboveMclk);
+        Assert.False(ZenMemoryController.ReadClocks(new FakePm(0x540104, new() { [0x118] = 2000, [0x128] = 1500, [0x138] = 3000 })).Clocks!.UclkAboveMclk);
 
         var report = MemoryDetails.Read(new FakeSpd(), null, new FakePm(0x540104, new() { [0x118] = 2000, [0x128] = 3000, [0x138] = 1500 }), windowsMemoryType: null);
         Assert.Contains(report.Notes, n => n.StartsWith("UCLK plus haute que MCLK", StringComparison.Ordinal));
