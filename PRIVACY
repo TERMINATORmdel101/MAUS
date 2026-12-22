@@ -85,7 +85,8 @@ search (Microsoft) and software update list (winget). These two searches can run
 when MAUS repeats the audit, in full or in part, after something you do: a fix, an undo,
 a change of language, a saved choice (a finding marked "intentional", for example), a
 point read again with "Done, check it", or administrator rights granted, if you turned
-on that option in Settings. The optional weekly audit skips both and uses no network.
+on that option in Settings or clicked "Repair", "Optimize" or "Check these points too".
+The optional weekly audit skips both and uses no network.
 Also: Windows repair (DISM can use Windows Update), software upgrades and the optional
 PawnIO driver through winget, connection test (pings to your router, Cloudflare 1.1.1.1
 and Google 8.8.8.8), Wi-Fi walk (your router only), web searches (the name of a program
@@ -195,7 +196,8 @@ lancez : recherche Windows Update (Microsoft) et liste des logiciels à mettre �
 ou en partie, à la suite d'une de vos actions : correction, annulation, changement de
 langue, choix enregistré (un constat marqué « voulu », par exemple), point relu avec
 « C'est fait, vérifiez » ou droits administrateur accordés, si vous avez activé cette
-option dans les Paramètres. L'audit de la semaine facultatif s'en passe et n'utilise pas
+option dans les Paramètres ou cliqué sur « Réparer », « Optimiser » ou « Vérifier aussi
+ces points ». L'audit de la semaine facultatif s'en passe et n'utilise pas
 le réseau. Également : réparation de Windows (DISM peut utiliser Windows Update), mises
 à jour de logiciels et pilote PawnIO facultatif par winget, test de connexion (ping de
 votre box, de Cloudflare 1.1.1.1 et de Google 8.8.8.8), balade Wi-Fi (votre box

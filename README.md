@@ -51,7 +51,8 @@ Available in English, French, Spanish, German and Brazilian Portuguese; the tran
 - the simple home screen from start to finish, most of what is new in 0.8.8 and most of the corrections in 0.8.9;
 - the Windows repair (DISM, then SFC), a complete software update through winget, actions on the graphics driver, installing or removing PawnIO, undoing fixes after reinstalling MAUS;
 - the benchmark with administrator rights, or complete in 1080p and 720p;
-- battery wear history on a real laptop, memory details and the Curve Optimizer test on AMD, dedicated AMD and Intel graphics cards.
+- battery wear history on a real laptop, memory details and the Curve Optimizer test on AMD, dedicated AMD and Intel graphics cards;
+- the information about an internal disk that File Explorer does not show (never initialized, offline or without a drive letter).
 
 <details>
 <summary><b>“Unknown publisher” warning, update, uninstall</b></summary>
@@ -106,7 +107,7 @@ The rest of this page is in French, except the [code signing policy](#code-signi
 ## Ce que fait MAUS
 
 - **Audit** de 20 domaines de Windows 11 (modifications risquées, réparation, mises à jour, confidentialité, alimentation, effets visuels, Game Bar, BIOS, carte graphique, mémoire, santé du matériel, démarrage, sécurité, écran, overclocking, atelier, périphériques, réseau, sauvegardes, logiciels à mettre à jour), résumé par un **score de santé**. Il dit aussi si le disque est chiffré par BitLocker (avec les droits administrateur), avec un encadré avant une mise à jour du BIOS (MAUS ne lit jamais la clé et ne suspend rien lui-même), quelle mise à jour échoue et avec quel code, et si Microsoft retient une nouvelle version de Windows.
-- **Corrections annulables, sauf mention contraire**, choisies ligne par ligne ou par profil, avec point de restauration vérifié et bouton **Annuler** (séance entière ou une seule correction).
+- **Corrections annulables, sauf mention contraire**, choisies ligne par ligne ou par profil, avec point de restauration vérifié et, dans l'Historique, les boutons « Annuler cette séance » et « Annuler cette correction ».
 - **Page Suivi** : ce que Windows a défait de vos corrections, ce qui a changé entre deux audits, carnet de santé du PC, plantages des 30 derniers jours, démarrages avant et après une séance, pièce changée, bilan après montage, audits de la semaine et dossier du PC à imprimer pour une revente ou une réparation.
 - **Atelier matériel** : fiche d'identité du PC (mémoire et carte graphique comprises), jauges de sécurité (températures, tensions), mesures en direct, gestionnaire des tâches qui explique les processus courants et signale les autres, « Pourquoi mon PC est lent ? » (une minute de mesures, ce que le dernier test a vu, et une seule action par quoi commencer), capacité passée de la batterie, tests du processeur (dont, en mode technicien, un programme complet pour valider un Curve Optimizer ou un undervolt), de la mémoire vive et de la mémoire vidéo. Un test s'arrête de lui-même si la carte graphique atteint son seuil de ralentissement (NVIDIA seulement), si le processeur dépasse sa limite de 5 °C ou plus, ou s'il reste 10 minutes à cette limite (Intel et la plupart des Ryzen de bureau depuis la série 2000). La température du processeur demande le pilote PawnIO : sans elle, ou sans limite connue, pas d'arrêt sur ce critère, et MAUS le dit avant le test.
 - **Mémoire en détail** (avec le pilote libre PawnIO, installé seulement si vous le voulez) : en mode technicien, puce SPD de chaque barrette (profils JEDEC, XMP, EXPO), timings réels sur Ryzen et Intel Core, FCLK / UCLK / MCLK sur Ryzen (timings comparés à CPU-Z sur un seul processeur, un Core i7-8700K) ; pour tous, vraie température, tension et consommation du processeur.
@@ -254,7 +255,7 @@ L'application graphique (`src/Maus.App`) s'ouvre sans droits administrateur et l
 | `docs` | Document de conception de la sécurité du moteur, guides pour modifier MAUS (`docs/guides`), entretien (`docs/entretien.md`), captures d'écran |
 | `assets` | Logo |
 | `licenses` | Textes de la LGPL-2.1 (modules PawnIO) et de l'Apache-2.0 (HidSharp) |
-| `.github` | Fabrication de l'installateur (puis essai sur une machine neuve : installer, ouvrir, désinstaller) et du paquet du Store, tests, analyse CodeQL, rappel mensuel des catalogues, Dependabot, modèles de tickets |
+| `.github` | Fabrication de l'installateur (puis essai sur une machine neuve : installer, ouvrir, désinstaller) et du paquet du Store, tests, analyse CodeQL, rappel mensuel de l'entretien (catalogues, .NET, outils), Dependabot, modèles de tickets |
 | `third-party` | PresentMon (outil d'Intel, licence MIT, qui mesure les images par seconde) et sa licence, livrés avec MAUS |
 
 ## Contribuer
