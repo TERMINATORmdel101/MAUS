@@ -146,6 +146,13 @@ public sealed class JournalSession
     /// <summary>« Annuler » a quelque chose à faire pour ce compte (voir <see cref="CanRevert"/> et <see cref="IsInAnotherProfile"/>).</summary>
     public bool CanRevertAs(string? currentSid) => Entries.Any(e => e.State.IsOutstanding() && !IsInAnotherProfile(e, currentSid));
 
+    /// <summary>
+    /// Dit d'un réglage du profil d'un autre compte (Historique et annulation). Depuis ce compte-là, l'annulation n'est pas promise :
+    /// Windows peut encore donner les droits administrateur sous un compte différent.
+    /// </summary>
+    public static string InAnotherProfileNotice =>
+        T("Séance faite par un autre compte : ce réglage est dans son profil, et MAUS ne peut pas le remettre d'ici. Vous pouvez essayer depuis ce compte, sans garantie que cela suffise.");
+
     /// <summary>Dit avant d'annuler la séance d'un autre compte.</summary>
     public static string AnotherAccountNotice =>
         T("Cette séance a été faite par un autre compte de ce PC. Seuls les réglages communs à tout le PC seront remis : ceux de son profil ne peuvent être annulés que depuis ce compte.");

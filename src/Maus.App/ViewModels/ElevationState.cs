@@ -109,12 +109,24 @@ public sealed class ElevationState : ObservableObject
     /// <summary>Lance le moteur administrateur (demande d'autorisation de Windows) ; un refus laisse MAUS en mode limité.</summary>
     public ICommand EnableAllCommand { get; }
 
+    /// <summary>
+    /// Le bandeau dit-il que les droits se sont refermés seuls ? Oui après un arrêt normal du moteur (code 0) que personne n'a demandé,
+    /// et jusqu'à ce que les droits se rouvrent. Un autre code (arrêt par sécurité, panne) ou un code inconnu ne le fait pas dire.
+    /// </summary>
+    /// <param name="before">Le bandeau le disait déjà.</param>
+    /// <param name="wasFull">Les droits étaient ouverts.</param>
+    /// <param name="isFull">Les droits sont ouverts maintenant.</param>
+    /// <param name="closeAsked">L'utilisateur vient de demander de les refermer.</param>
+    /// <param name="exitCode">Dernier code de sortie du moteur.</param>
+    internal static bool ClosedAlone(bool before, bool wasFull, bool isFull, bool closeAsked, int? exitCode) =>
+        !isFull && (before || (wasFull && !closeAsked && exitCode == 0));
+
     private void Refresh() => OnInterface(() =>
     {
         var wasFull = _full;
         _full = EngineHost.IsElevated;
         _stage = ElevationStage.None;
-        _closedAlone = _full ? false : _closedAlone || (wasFull && !_closeAsked && EngineHost.LastEngineExitCode == 0);
+        _closedAlone = ClosedAlone(_closedAlone, wasFull, _full, _closeAsked, EngineHost.LastEngineExitCode);
         _closeAsked = false;
         FullText = FullBannerText();
         OnPropertyChanged(nameof(IsFull));

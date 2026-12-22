@@ -36,7 +36,7 @@ internal static class FixCommands
         var known = findings.Select(f => f.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
         if (anotherAccount)
         {
-            output.WriteLine(T("Réglages de votre profil mis de côté : MAUS a été ouvert avec un autre compte administrateur que le vôtre."));
+            output.WriteLine(T("Réglages de votre profil mis de côté : Windows a donné les droits administrateur à MAUS sous un autre compte que le vôtre."));
         }
 
         foreach (var id in wanted.Except(plan.Select(c => c.Id), StringComparer.OrdinalIgnoreCase))

@@ -14,6 +14,13 @@ Déjà écrit, pas encore publié.
 - **Le grand rond n'est rouge que si un point est un vrai problème.** Il est doré quand il n'y a que des points à surveiller.
 - La page Constats donne les mêmes nombres que l'accueil : « À traiter d'abord (6 points à voir, 2 à optimiser) ».
 
+### Droits administrateur et annulation
+
+- **MAUS dit pourquoi il ne touche pas à votre profil** quand Windows lui donne les droits administrateur sous un autre compte que le vôtre (mot de passe d'un autre administrateur, ou « Protection de l'administrateur » de Windows 11). Il ne laisse plus croire que le rouvrir suffira.
+- Si un réglage de votre profil ne peut pas être annulé pour cette raison, MAUS dit la valeur d'avant, le nom du réglage et comment revenir en arrière dans Paramètres.
+- Fenêtre de confirmation du moteur administrateur : Page précédente et Page suivante font défiler une question longue, et la fenêtre dit que, sans réponse au bout de 2 minutes, la réponse est Non.
+- **Après trois « Non » en dix minutes dans cette fenêtre, MAUS n'y pose plus de question pendant dix minutes** : l'action n'est pas faite, l'écran dit pourquoi et combien de minutes il reste.
+
 ## 0.8.9 — 25/12/2026 — la version corrigée : plusieurs centaines de corrections, dans toutes les pages
 
 Pas de grande nouveauté : MAUS a été relu en entier par Claude (une IA d'Anthropic), page par page et contrôle par contrôle, et ce qui était faux, flou ou coupé a été corrigé. Trois idées reviennent partout : MAUS n'affirme que ce qu'il a lu, il dit ce qui s'est passé quand quelque chose échoue, et le même problème n'est compté qu'une fois. Si vous venez de la 0.8.8, les corrections de la 0.8.8.1 sont comprises. Le moteur administrateur garde ses 31 opérations.

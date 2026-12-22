@@ -20,6 +20,8 @@ namespace Maus.App.Views;
 /// sans autre touche. Le thème de la fenêtre principale n'est pas chargé dans le processus du moteur : couleurs du système.
 /// Depuis la 0.8.8, un clic sur « Oui » ne répond pas si une fenêtre visible d'un autre programme est posée sur la question : la
 /// question repasse devant, nomme ce programme, et ses boutons attendent de nouveau 2 secondes.
+/// Page précédente et Page suivante font défiler une question longue ; le focus reste sur les boutons, et ces touches comptent
+/// comme les autres pour le délai de « Oui » au clavier.
 /// </summary>
 internal sealed class EngineConfirmationWindow : Window
 {
@@ -65,7 +67,8 @@ internal sealed class EngineConfirmationWindow : Window
         var notice = new TextBlock
         {
             Text = T("Cette confirmation vient du moteur administrateur de MAUS. Les programmes sans droits administrateur ne peuvent pas cliquer dans cette fenêtre. Si vous n'avez rien demandé, répondez Non.")
-                + Environment.NewLine + T("Les boutons répondent au bout de 2 secondes : un clic ou une frappe destinés à une autre fenêtre ne répondent pas à votre place."),
+                + Environment.NewLine + T("Les boutons répondent au bout de 2 secondes : un clic ou une frappe destinés à une autre fenêtre ne répondent pas à votre place.")
+                + Environment.NewLine + T("Sans réponse au bout de {0} minutes, la réponse est Non.", (int)EngineConfirmationGate.AnswerLimit.TotalMinutes),
             TextWrapping = TextWrapping.Wrap,
             FontSize = 13,
             Margin = new Thickness(0, 14, 0, 0),
@@ -233,6 +236,19 @@ internal sealed class EngineConfirmationWindow : Window
             }
 
             return;
+        }
+
+        if (key is Key.PageUp or Key.PageDown)
+        {
+            e.Handled = true;
+            if (key == Key.PageUp)
+            {
+                _text.PageUp();
+            }
+            else
+            {
+                _text.PageDown();
+            }
         }
 
         // Espace ou Entrée sur « Oui » : seulement après une pause du clavier (Tab, puis 2 secondes sans autre touche).

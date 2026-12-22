@@ -112,6 +112,56 @@ public sealed class EngineConfirmationGate
         (int)Math.Ceiling(Math.Max(0, (from + ArmingDelay - _clock()).TotalSeconds));
 }
 
+/// <summary>
+/// Pause des questions du moteur, toutes confondues : après <see cref="MaxRefusals"/> « Non » en <see cref="Period"/> (absence de
+/// réponse comprise), plus aucune question pendant <see cref="Period"/>, et ce qu'elles protègent reste refusé. Personne ne finit par
+/// répondre « Oui » pour faire cesser une question qui revient. Un « Oui » remet le compte à zéro.
+/// </summary>
+public sealed class EngineQuestionPause
+{
+    /// <summary>« Non » qui déclenchent la pause.</summary>
+    public const int MaxRefusals = 3;
+
+    private readonly Func<TimeSpan> _clock;
+    private readonly List<TimeSpan> _refusals = [];
+    private TimeSpan? _since;
+
+    /// <param name="clock">Temps écoulé, toujours croissant (un chronomètre).</param>
+    public EngineQuestionPause(Func<TimeSpan> clock)
+    {
+        ArgumentNullException.ThrowIfNull(clock);
+        _clock = clock;
+    }
+
+    /// <summary>Temps pendant lequel les « Non » se comptent ensemble, et durée de la pause.</summary>
+    public static TimeSpan Period { get; } = TimeSpan.FromMinutes(10);
+
+    /// <summary>Aucune question ne se pose : la réponse est « Non » d'avance.</summary>
+    public bool IsActive => Remaining is not null;
+
+    /// <summary>Temps qui reste avant la fin de la pause ; <c>null</c> : pas de pause.</summary>
+    public TimeSpan? Remaining => _since is { } since && Period - (_clock() - since) is var left && left > TimeSpan.Zero ? left : null;
+
+    /// <summary>Note la réponse à une question qui vient d'être posée.</summary>
+    public void Answered(bool yes)
+    {
+        if (yes)
+        {
+            _refusals.Clear();
+            return;
+        }
+
+        var now = _clock();
+        _refusals.RemoveAll(at => now - at >= Period);
+        _refusals.Add(now);
+        if (_refusals.Count >= MaxRefusals)
+        {
+            _refusals.Clear();
+            _since = now;
+        }
+    }
+}
+
 /// <summary>Côté interface : autorise le moteur à passer au premier plan pour afficher sa confirmation.</summary>
 public static partial class EngineForeground
 {

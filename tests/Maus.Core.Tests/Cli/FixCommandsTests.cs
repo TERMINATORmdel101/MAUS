@@ -79,7 +79,7 @@ public sealed class FixCommandsTests
         var output = new StringWriter();
         FixCommands.PrintNotProposed(["m06.taskview", "M06.widgets", "M12.hkcu-run-exemple"], plan, shown, anotherAccount: true, output);
         Assert.Equal(
-            ["Réglages de votre profil mis de côté : MAUS a été ouvert avec un autre compte administrateur que le vôtre.",
+            ["Réglages de votre profil mis de côté : Windows a donné les droits administrateur à MAUS sous un autre compte que le vôtre.",
              "Mis de côté : m06.taskview (réglage du profil).",
              "Non proposé : M12.hkcu-run-exemple. Si c'est un réglage de votre profil, MAUS ne peut pas le voir depuis un autre compte administrateur."],
             output.ToString().Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries));

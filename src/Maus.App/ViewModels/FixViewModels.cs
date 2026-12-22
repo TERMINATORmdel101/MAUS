@@ -275,7 +275,7 @@ public sealed class SessionChangeViewModel
 
     /// <summary>Note gardée par le journal, sauf une attente finie depuis (redémarrage du PC ou de l'Explorateur, ouverture de session).</summary>
     public string? Note => WaitsForItsAccount
-        ? T("Séance faite par un autre compte : ce réglage est dans son profil. Ouvrez MAUS depuis ce compte pour l'annuler.")
+        ? JournalSession.InAnotherProfileNotice
         : _entries.Select(e => FixVerification.NoteOf(e, _session.CreatedAt, _lastBoot, _sessionOpened)).FirstOrDefault(n => n is not null);
 
     public bool HasNote => Note is not null;

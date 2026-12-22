@@ -160,6 +160,60 @@ public sealed class EngineConfirmationGateTests
     [Fact]
     public void Without_a_window_the_engine_answers_no() =>
         Assert.False(new RefusingEngineConfirmation().Confirm("pilote graphique", "Redémarrer la carte ?"));
+
+    [Fact]
+    public void Three_refusals_within_ten_minutes_pause_the_questions_for_ten_minutes()
+    {
+        var pause = new EngineQuestionPause(() => _now);
+        pause.Answered(false);
+        Wait(60);
+        pause.Answered(false);
+        Assert.False(pause.IsActive);
+        Wait(60);
+        pause.Answered(false);
+        Assert.True(pause.IsActive);
+        Assert.Equal(EngineQuestionPause.Period, pause.Remaining);
+
+        Wait(599);
+        Assert.True(pause.IsActive);
+        Assert.Equal(TimeSpan.FromSeconds(1), pause.Remaining);
+        Wait(1);
+        Assert.False(pause.IsActive);
+        Assert.Null(pause.Remaining);
+
+        // Le compte repart de zéro : une réponse de plus ne suffit pas.
+        pause.Answered(false);
+        pause.Answered(false);
+        Assert.False(pause.IsActive);
+        pause.Answered(false);
+        Assert.True(pause.IsActive);
+    }
+
+    [Fact]
+    public void Refusals_spread_over_more_than_ten_minutes_do_not_pause_the_questions()
+    {
+        var pause = new EngineQuestionPause(() => _now);
+        for (var i = 0; i < 10; i++)
+        {
+            pause.Answered(false);
+            Assert.False(pause.IsActive);
+            Wait(301);
+        }
+    }
+
+    [Fact]
+    public void A_yes_starts_the_count_again()
+    {
+        var pause = new EngineQuestionPause(() => _now);
+        pause.Answered(false);
+        pause.Answered(false);
+        pause.Answered(true);
+        pause.Answered(false);
+        pause.Answered(false);
+        Assert.False(pause.IsActive);
+        pause.Answered(false);
+        Assert.True(pause.IsActive);
+    }
 }
 
 /// <summary>

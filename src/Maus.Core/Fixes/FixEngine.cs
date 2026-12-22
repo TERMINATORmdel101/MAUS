@@ -47,7 +47,8 @@ public sealed class FixEngine
 
     /// <summary>
     /// MAUS tourne sous un autre compte que celui de la session (compte standard élevé avec le mot de passe d'un administrateur,
-    /// ou « Exécuter en tant qu'autre utilisateur ») : un constat dont la correction écrirait le profil (HKCU, paramètres système
+    /// « Exécuter en tant qu'autre utilisateur », ou Protection de l'administrateur de Windows 11, qui élève sous un compte à part :
+    /// https://learn.microsoft.com/windows/security/application-security/application-control/administrator-protection/) : un constat dont la correction écrirait le profil (HKCU, paramètres système
     /// de l'utilisateur), ou qui dit lire le profil (<see cref="Finding.ReadInProfile"/>), a été lu dans le profil de ce compte-là, pas dans
     /// celui de la personne devant l'écran. Il n'est ni jugé ni corrigé : gris, avec la raison (les écritures de profil seraient de toute
     /// façon sautées, voir <see cref="FixContext.ElevatedAsAnotherUser"/>). Ce qu'il dit de tout le PC reste (<see cref="Finding.WithoutProfile"/>).
@@ -66,7 +67,14 @@ public sealed class FixEngine
     }
 
     /// <summary>Ce que la personne doit savoir quand MAUS tourne sous un autre compte que le sien (fenêtre et ligne de commande).</summary>
-    public static string AnotherAccountNotice => T("MAUS a été ouvert avec un autre compte administrateur que le vôtre (par exemple en tapant son mot de passe). Depuis ce compte, MAUS voit le profil de cet autre compte, pas le vôtre : les réglages de profil à corriger (effets visuels, confidentialité, Game Bar, programmes de la session) sont marqués « Indéterminé » et ne sont pas proposés. Les autres corrections (sécurité, mises à jour, alimentation…) restent possibles. Pour votre profil, réglez ces points vous-même dans Paramètres ; si votre compte est administrateur, fermez MAUS et rouvrez-le normalement.");
+    public static string AnotherAccountNotice => T("Windows a donné les droits administrateur à MAUS sous un autre compte administrateur que le vôtre : c'est le cas avec le mot de passe d'un autre administrateur, ou quand la « Protection de l'administrateur » de Windows 11 est active. Avec ces droits, MAUS voit le profil de cet autre compte, pas le vôtre : les réglages de profil à corriger (effets visuels, confidentialité, Game Bar, programmes de la session) sont marqués « Indéterminé » et ne sont pas proposés. Les autres corrections (sécurité, mises à jour, alimentation…) restent possibles. Pour votre profil, réglez ces points vous-même dans Paramètres.")
+        + " " + ReopenNormally;
+
+    /// <summary>
+    /// Seul cas où rouvrir MAUS peut servir : ouvert sans droits, il lit le profil de la personne. Avec la Protection de l'administrateur,
+    /// les droits viennent toujours d'un autre compte : rien n'est donc promis.
+    /// </summary>
+    private static string ReopenNormally => T("Si vous avez ouvert MAUS avec « Exécuter en tant qu'administrateur », vous pouvez aussi le rouvrir normalement, sans garantie que cela suffise.");
 
     /// <summary>Constat mis à part par <see cref="SetAsideProfileOfAnotherAccount"/> : lu dans le profil d'un autre compte.</summary>
     public static bool IsSetAside(Finding finding)
@@ -75,7 +83,7 @@ public sealed class FixEngine
         return finding.Status == FindingStatus.Unknown && string.Equals(finding.Explanation, SetAsideExplanation, StringComparison.Ordinal);
     }
 
-    private static string SetAsideExplanation => T("Lu dans le profil du compte administrateur qui a ouvert MAUS, pas dans le vôtre : MAUS ne le juge pas et ne le corrige pas ici.");
+    private static string SetAsideExplanation => T("Lu dans le profil du compte sous lequel Windows a donné les droits administrateur à MAUS, pas dans le vôtre : MAUS ne le juge pas et ne le corrige pas ici.");
 
     private static Finding ReadInAnotherProfile(Finding finding) => finding with
     {
@@ -88,7 +96,7 @@ public sealed class FixEngine
         Explanation = SetAsideExplanation,
         Reason = null,
         ExplanationHasPcData = false,
-        Advice = T("Pour votre propre profil, vérifiez ce réglage dans Paramètres. Si votre compte est administrateur, fermez MAUS et rouvrez-le normalement depuis votre session."),
+        Advice = T("Pour votre propre profil, vérifiez ce réglage dans Paramètres.") + " " + ReopenNormally,
     };
 
     /// <summary>Raison qui interdit toute correction sur ce PC, ou <c>null</c>.</summary>
@@ -228,6 +236,9 @@ public sealed class FixEngine
         _context.Journal.Save(session);
     }
 
+    /// <summary>« Non » à la question posée avant de remettre une valeur sensible.</summary>
+    internal static string SensitiveUndoRefused => T("Vous avez répondu Non dans la fenêtre de confirmation : aucune valeur n'a été remise.");
+
     /// <summary>
     /// Remet les valeurs d'origine d'une séance entière, ou d'une seule de ses corrections (<paramref name="changeId"/>).
     /// </summary>
@@ -273,7 +284,7 @@ public sealed class FixEngine
             var sensitive = targets.Where(e => SensitiveSettings.IsSensitive(e) && WouldRestore(session, e, force)).ToList();
             if (sensitive.Count > 0 && !confirmSensitive(sensitive))
             {
-                return new RevertResult(session, [], T("Vous avez répondu Non dans la fenêtre de confirmation : aucune valeur n'a été remise."));
+                return new RevertResult(session, [], SensitiveUndoRefused);
             }
         }
 
@@ -323,7 +334,7 @@ public sealed class FixEngine
         if (change.IsUserScoped && _context.ElevatedAsAnotherUser)
         {
             return Outcome(ChangeStatus.Skipped,
-                T("MAUS a été ouvert avec un autre compte administrateur : ce réglage irait dans le profil de ce compte, pas dans le vôtre. Réglez-le vous-même dans Paramètres ; si votre compte est administrateur, rouvrez MAUS normalement depuis votre session."), notAllowed: true);
+                T("Windows a donné les droits administrateur à MAUS sous un autre compte que le vôtre : ce réglage irait dans le profil de ce compte, pas dans le vôtre. Changez-le vous-même dans Paramètres, s'il s'y trouve."), notAllowed: true);
         }
 
         if (change.Writes.Any(w => written.Contains(w.Key.Identity)))
@@ -438,15 +449,16 @@ public sealed class FixEngine
         RevertOutcome Outcome(RevertStatus status, string message) =>
             new(entry.ChangeId, entry.ChangeTitle, entry.Key.Describe(), status, message, entry.Effect, entry.AppliedAt ?? session.CreatedAt);
 
-        if (entry.Key.IsUserScoped && _context.ElevatedAsAnotherUser)
-        {
-            return Outcome(RevertStatus.WrongAccount, T("MAUS a été lancé avec un autre compte administrateur : relancez-le depuis votre propre session pour annuler ce réglage."));
-        }
-
         // Le journal est commun au PC : ici, HKCU serait le profil de ce compte, pas celui de la séance. Même --force ne passe pas.
         if (session.IsInAnotherProfile(entry, _context.UserSid))
         {
-            return Outcome(RevertStatus.WrongAccount, T("Séance faite par un autre compte : ce réglage est dans son profil. Ouvrez MAUS depuis ce compte pour l'annuler."));
+            return Outcome(RevertStatus.WrongAccount, JournalSession.InAnotherProfileNotice);
+        }
+
+        // Rouvrir MAUS peut redonner le même compte (Protection de l'administrateur) : la marche à suivre est à la main.
+        if (entry.Key.IsUserScoped && _context.ElevatedAsAnotherUser)
+        {
+            return Outcome(RevertStatus.WrongAccount, ByHand(entry));
         }
 
         var current = TryRead(entry.Key, out var readable);
@@ -501,6 +513,20 @@ public sealed class FixEngine
         entry.State = EntryState.Reverted;
         entry.RevertedAt = Now;
         return Outcome(RevertStatus.Reverted, T("Valeur d'origine remise ({0}).", SettingValue.Display(entry.Before)));
+    }
+
+    /// <summary>
+    /// Comment défaire à la main une correction du profil que MAUS ne peut pas défaire. La valeur d'avant est rappelée avec son nom, mais
+    /// pas comme une position à remettre : selon le réglage, 0 peut vouloir dire « activé », et une valeur absente ne se choisit pas.
+    /// </summary>
+    private static string ByHand(JournalEntry entry)
+    {
+        var name = SensitiveSettings.Shown(entry.Key.Describe());
+        var before = entry.Before is null
+            ? T("Avant la correction, aucune valeur n'était enregistrée ({0}) : Windows suivait son réglage par défaut.", name)
+            : T("Avant la correction, la valeur enregistrée était {0} ({1}) : elle ne dit pas toujours si l'interrupteur de Paramètres était activé.", SensitiveSettings.Shown(SettingValue.Display(entry.Before)), name);
+        return T("Windows a donné les droits administrateur à MAUS sous un autre compte que le vôtre : MAUS ne peut pas remettre ce réglage dans votre profil.")
+            + " " + before + " " + T("Pour revenir en arrière, faites dans Paramètres le contraire de cette correction, si ce réglage s'y trouve.");
     }
 
     /// <summary>Heure réelle de l'opération (horloge du contexte), sinon celle de l'audit (tests).</summary>

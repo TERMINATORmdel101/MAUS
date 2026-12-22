@@ -828,6 +828,78 @@ public class FixEngineTests
         Assert.True(result.Session!.CanRevert);
     }
 
+    /// <summary>
+    /// Droits donnés sous un autre compte : avec la Protection de l'administrateur, rouvrir MAUS redonne la même chose. Aucun texte ne
+    /// l'annonce comme une solution, et l'annulation dit comment défaire la correction à la main.
+    /// </summary>
+    [Fact]
+    public void Under_another_account_no_text_promises_that_reopening_maus_is_enough()
+    {
+        const string Reopen = "Si vous avez ouvert MAUS avec « Exécuter en tant qu'administrateur », vous pouvez aussi le rouvrir normalement, sans garantie que cela suffise.";
+        var registry = new FakeRegistry().Set(RegistryHive.CurrentUser, Advanced, "ShowTaskViewButton", 1);
+        var audit = TestContext.Create(registry, hardware: new HardwareProfile { FormFactor = FormFactor.Desktop });
+        var journal = new InMemoryJournalStore();
+        var change = Change("M06.taskview", new SettingWrite(TaskView, SettingValue.Dword(0)));
+        var applied = new FixEngine(TestFixContext.Create(audit, registry, journal: journal, userSid: Alice)).Apply([change], new ApplyOptions());
+        var another = new FixEngine(TestFixContext.Create(audit, registry, journal: journal, elevatedAsAnotherUser: true, userSid: Alice));
+
+        var skipped = another.Apply([change], new ApplyOptions()).Changes.Single().Message;
+        var undo = another.Revert(applied.Session!.Id).Entries.Single();
+        var finding = new Finding { Id = "M06.taskview", Title = "t", Status = FindingStatus.Improvable, Current = "affiché", Explanation = "e" };
+        var aside = FixEngine.SetAsideProfileOfAnotherAccount([new ModuleResult("M06", "Module", [finding], TimeSpan.Zero)], [change]).Single().Findings.Single();
+
+        Assert.True(FixEngine.IsSetAside(aside));
+        Assert.Contains("Protection de l'administrateur", FixEngine.AnotherAccountNotice, StringComparison.Ordinal);
+        Assert.Contains("sans garantie", JournalSession.InAnotherProfileNotice, StringComparison.Ordinal);
+        foreach (var text in new[] { FixEngine.AnotherAccountNotice, aside.Explanation, aside.Advice!, skipped, undo.Message, JournalSession.InAnotherProfileNotice })
+        {
+            Assert.DoesNotContain("ouvrez MAUS", text, StringComparison.OrdinalIgnoreCase);
+            var rest = text.Replace(Reopen, string.Empty, StringComparison.Ordinal);
+            Assert.DoesNotContain("rouvr", rest, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("relanc", rest, StringComparison.OrdinalIgnoreCase);
+        }
+
+        Assert.Equal(RevertStatus.WrongAccount, undo.Status);
+        Assert.Contains($"la valeur enregistrée était 1 ({TaskView.Describe()})", undo.Message, StringComparison.Ordinal);
+        Assert.Contains("faites dans Paramètres le contraire de cette correction", undo.Message, StringComparison.Ordinal);
+        Assert.Equal(0, registry.GetDword(RegistryHive.CurrentUser, Advanced, "ShowTaskViewButton"));
+        Assert.True(journal.Load(applied.Session.Id)!.CanRevert);
+    }
+
+    /// <summary>Rien n'était enregistré avant la correction : il n'y a pas de valeur à remettre, et le texte ne le demande pas.</summary>
+    [Fact]
+    public void A_value_that_did_not_exist_is_never_shown_as_one_to_put_back()
+    {
+        var registry = new FakeRegistry();
+        var audit = TestContext.Create(registry, hardware: new HardwareProfile { FormFactor = FormFactor.Desktop });
+        var journal = new InMemoryJournalStore();
+        var applied = new FixEngine(TestFixContext.Create(audit, registry, journal: journal, userSid: Alice))
+            .Apply([Change("M06.taskview", new SettingWrite(TaskView, SettingValue.Dword(0)))], new ApplyOptions());
+
+        var undo = new FixEngine(TestFixContext.Create(audit, registry, journal: journal, elevatedAsAnotherUser: true, userSid: Alice)).Revert(applied.Session!.Id).Entries.Single();
+
+        Assert.Equal(RevertStatus.WrongAccount, undo.Status);
+        Assert.Contains($"aucune valeur n'était enregistrée ({TaskView.Describe()}) : Windows suivait son réglage par défaut.", undo.Message, StringComparison.Ordinal);
+        Assert.Contains("faites dans Paramètres le contraire de cette correction", undo.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain(SettingValue.Display(null), undo.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>La séance d'une autre personne garde sa propre raison : ce n'est pas dans le profil de qui est devant l'écran que la valeur irait.</summary>
+    [Fact]
+    public void A_session_of_someone_else_is_told_as_such_under_another_account_too()
+    {
+        var registry = new FakeRegistry().Set(RegistryHive.CurrentUser, Advanced, "ShowTaskViewButton", 1);
+        var audit = TestContext.Create(registry, hardware: new HardwareProfile { FormFactor = FormFactor.Desktop });
+        var journal = new InMemoryJournalStore();
+        var applied = new FixEngine(TestFixContext.Create(audit, registry, journal: journal, userSid: Alice))
+            .Apply([Change("M06.taskview", new SettingWrite(TaskView, SettingValue.Dword(0)))], new ApplyOptions());
+
+        var undo = new FixEngine(TestFixContext.Create(audit, registry, journal: journal, elevatedAsAnotherUser: true, userSid: Bob)).Revert(applied.Session!.Id).Entries.Single();
+
+        Assert.Equal(RevertStatus.WrongAccount, undo.Status);
+        Assert.Equal(JournalSession.InAnotherProfileNotice, undo.Message);
+    }
+
     private const string Alice = "S-1-5-21-1-1001";
     private const string Bob = "S-1-5-21-1-1002";
 

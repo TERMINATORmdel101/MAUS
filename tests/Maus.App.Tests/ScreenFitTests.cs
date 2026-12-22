@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Threading;
 using Maus.App.Appearance;
@@ -159,6 +160,63 @@ public sealed class ScreenFitTests
 
         Assert.True(before > 0);
         Assert.Equal(before, content.DesiredSize.Height);
+        return Task.CompletedTask;
+    });
+
+    /// <summary>Une question longue se lit au clavier : le texte défile, et ces touches comptent pour le délai de « Oui » comme toutes les autres.</summary>
+    [Fact]
+    public void Page_keys_scroll_a_long_question_and_answer_nothing() => UiThread.Run(async () =>
+    {
+        var now = TimeSpan.FromSeconds(100);
+        var gate = new Maus.Core.Engine.Broker.EngineConfirmationGate(() => now);
+        var window = new Views.EngineConfirmationWindow("Essai", string.Join(' ', Enumerable.Repeat("Une phrase de la question.", 400)), gate);
+        var content = (FrameworkElement)window.Content;
+        var text = ((DockPanel)content).Children.OfType<ScrollViewer>().Single();
+
+        // Le contenu est chargé dans une page cachée : la question elle-même ne s'affiche jamais.
+        window.Content = null;
+        (content.Width, content.Height) = (520, 400);
+        using var source = new HwndSource(new HwndSourceParameters("essai") { WindowStyle = 0, ParentWindow = MessageOnly }) { RootVisual = content };
+        await Dispatcher.Yield(DispatcherPriority.Background);
+        Assert.True(text.ScrollableHeight > 0);
+
+        async Task Press(Key key)
+        {
+            var pressed = new KeyEventArgs(Keyboard.PrimaryDevice, source, 0, key) { RoutedEvent = Keyboard.PreviewKeyDownEvent };
+            window.RaiseEvent(pressed);
+            await Dispatcher.Yield(DispatcherPriority.Background);
+            Assert.True(pressed.Handled);
+        }
+
+        // Les touches arrivent bien après l'ouverture : seul leur propre instant peut retarder « Oui ».
+        now += TimeSpan.FromSeconds(30);
+        await Press(Key.PageDown);
+        var after = text.VerticalOffset;
+        Assert.True(after > 0);
+        await Press(Key.PageDown);
+        Assert.True(text.VerticalOffset > after);
+        await Press(Key.PageUp);
+        Assert.Equal(after, text.VerticalOffset);
+
+        // Boutons actifs depuis longtemps, mais une seconde seulement depuis la touche.
+        Assert.Null(gate.Answer);
+        Assert.False(text.Focusable);
+        now -= TimeSpan.FromSeconds(10);
+        gate.Activated();
+        now += TimeSpan.FromSeconds(11);
+        Assert.True(gate.ButtonsEnabled);
+        Assert.False(gate.AcceptsKeyboardYes);
+        now += TimeSpan.FromSeconds(1);
+        Assert.True(gate.AcceptsKeyboardYes);
+    });
+
+    [Fact]
+    public void The_question_of_the_engine_says_that_silence_means_no() => UiThread.Run(() =>
+    {
+        var window = new Views.EngineConfirmationWindow("Essai", "Une question.", new Maus.Core.Engine.Broker.EngineConfirmationGate(() => TimeSpan.Zero));
+        var body = (StackPanel)((DockPanel)window.Content).Children.OfType<ScrollViewer>().Single().Content;
+
+        Assert.Contains(body.Children.OfType<TextBlock>(), t => t.Text.EndsWith("Sans réponse au bout de 2 minutes, la réponse est Non.", StringComparison.Ordinal));
         return Task.CompletedTask;
     });
 

@@ -3376,6 +3376,18 @@ public sealed class SmallViewModelsTests
     public void An_idle_stop_is_explained_in_the_limited_banner() =>
         Assert.Contains("15 minutes", Maus.App.ViewModels.ElevationState.WithClosedNote("Mode limité."), StringComparison.Ordinal);
 
+    [Theory]
+    [InlineData(false, true, false, false, 0, true)] // arrêt normal que personne n'a demandé
+    [InlineData(false, true, false, true, 0, false)] // « Refermer les droits »
+    [InlineData(false, true, false, false, 3, false)] // autre arrêt : sa propre explication, ou aucune
+    [InlineData(false, true, false, false, null, false)] // code inconnu
+    [InlineData(false, false, false, false, 0, false)] // les droits n'étaient pas ouverts
+    [InlineData(true, false, false, false, 0, true)] // déjà dit : la phrase reste
+    [InlineData(true, false, true, false, 0, false)] // droits rouverts
+    [InlineData(false, true, true, false, 0, false)]
+    public void The_banner_says_the_rights_closed_alone_only_when_they_did(bool before, bool wasFull, bool isFull, bool closeAsked, int? exitCode, bool expected) =>
+        Assert.Equal(expected, Maus.App.ViewModels.ElevationState.ClosedAlone(before, wasFull, isFull, closeAsked, exitCode));
+
     [Fact]
     public void A_copy_outside_the_store_warns_about_the_unknown_publisher()
     {

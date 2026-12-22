@@ -184,10 +184,10 @@ public sealed partial class LocalMausEngine
             return refused;
         }
 
-        if (!Confirmed(T("fermer un programme"), T("Fermer le programme {0} (processus {1}) ? Ce qui n'est pas enregistré dans ce programme sera perdu.", found.Name, pid)
-                + (string.IsNullOrEmpty(found.Path) ? string.Empty : Environment.NewLine + T("Emplacement : {0}", found.Path)), cancellationToken))
+        if (Refusal(T("fermer un programme"), T("Fermer le programme {0} (processus {1}) ? Ce qui n'est pas enregistré dans ce programme sera perdu.", found.Name, pid)
+                + (string.IsNullOrEmpty(found.Path) ? string.Empty : Environment.NewLine + T("Emplacement : {0}", found.Path)), T("Fermeture annulée : le programme continue."), cancellationToken) is { } notClosed)
         {
-            return T("Fermeture annulée : le programme continue.");
+            return notClosed;
         }
 
         try
@@ -399,9 +399,9 @@ public sealed partial class LocalMausEngine
                         GraphicsDriverAction.Backup => T("Sauvegarder le pilote de {0} dans le dossier protégé de MAUS ?", gpu.Device),
                         _ => throw new EngineException(T("Tâche refusée.")),
                     };
-                    if (!Confirmed(T("pilote graphique"), question, cancellationToken))
+                    if (Refusal(T("pilote graphique"), question, T("Action annulée : rien n'a changé."), cancellationToken) is { } refusal)
                     {
-                        return new ToolOutcome(false, T("Action annulée : rien n'a changé."));
+                        return new ToolOutcome(false, refusal);
                     }
 
                     if (action == GraphicsDriverAction.Reinstall)
@@ -447,9 +447,10 @@ public sealed partial class LocalMausEngine
                         return new ToolOutcome(false, T("Choisissez un dossier de sauvegarde créé par MAUS (il contient un fichier .inf)."));
                     }
 
-                    if (!Confirmed(T("pilote graphique"), T("Réinstaller le pilote sauvegardé par MAUS dans {0} ? L'écran peut devenir noir quelques secondes.", name), cancellationToken))
+                    if (Refusal(T("pilote graphique"), T("Réinstaller le pilote sauvegardé par MAUS dans {0} ? L'écran peut devenir noir quelques secondes.", name),
+                            T("Action annulée : rien n'a changé."), cancellationToken) is { } refusal)
                     {
-                        return new ToolOutcome(false, T("Action annulée : rien n'a changé."));
+                        return new ToolOutcome(false, refusal);
                     }
 
                     return new ToolOutcome(true, await GraphicsDriverActions.RestoreAsync(full, Pnputil, Line).ConfigureAwait(false));

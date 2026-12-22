@@ -334,6 +334,78 @@ public class EngineConfirmationTests
         Assert.Single(yes.Asked);
     }
 
+    /// <summary>Trois « Non » en dix minutes, quelle que soit la question : la fenêtre ne revient plus avant dix minutes, et l'écran le dit.</summary>
+    [Fact]
+    public async Task After_three_refusals_nothing_more_is_asked_for_ten_minutes_and_the_screen_says_so()
+    {
+        static string Paused(int minutes) =>
+            $"MAUS a demandé 3 fois une confirmation sans recevoir de « Oui ». Par sécurité, il n'en demande plus pour le moment : cette action n'a pas été faite. Vous pourrez recommencer dans {minutes} min.";
+        var now = TimeSpan.FromHours(1);
+        var store = new MemoryPreferencesStore();
+        var no = new Answer(false);
+        using var engine = new LocalMausEngine(new AuditEngine([]), () => TestContext.Create(), preferences: store, journal: new InMemoryJournalStore())
+        {
+            Confirmation = no,
+            QuestionPause = new EngineQuestionPause(() => now),
+        };
+
+        // Trois questions différentes comptent ensemble, et chacune garde sa propre réponse.
+        Assert.Equal("Marquage « voulu » annulé : rien n'a changé.", (await engine.SavePreferencesAsync(WithWanted("M01.defender"), CancellationToken.None)).NotSaved);
+        Assert.Equal("Choix de notification annulé : rien n'a changé.",
+            (await engine.SavePreferencesAsync(UserPreferences.Default with { WeeklyNotification = WeeklyNotification.Never }, CancellationToken.None)).NotSaved);
+        Assert.Equal("Choix des modules annulé : rien n'a changé.",
+            (await engine.SavePreferencesAsync(UserPreferences.Default with { SkippedModules = ["M06"] }, CancellationToken.None)).NotSaved);
+        Assert.Equal(3, no.Asked.Count);
+
+        // Le temps qui reste, arrondi à la minute au-dessus ; une demande refusée ne relance pas la pause.
+        Assert.Equal(Paused(10), (await engine.SavePreferencesAsync(WithWanted("M01.autre"), CancellationToken.None)).NotSaved);
+        now += TimeSpan.FromSeconds(451);
+        Assert.Equal(Paused(3), (await engine.SavePreferencesAsync(WithWanted("M01.autre"), CancellationToken.None)).NotSaved);
+        now += TimeSpan.FromSeconds(89);
+        Assert.Equal(Paused(1), (await engine.SavePreferencesAsync(WithWanted("M01.autre"), CancellationToken.None)).NotSaved);
+        Assert.Equal(3, no.Asked.Count);
+        Assert.Empty(store.Load().Acknowledged);
+
+        // Un choix qui ne demande rien s'enregistre toujours.
+        Assert.Null((await engine.SavePreferencesAsync(store.Load() with { Language = "en" }, CancellationToken.None)).NotSaved);
+
+        now += TimeSpan.FromMinutes(1);
+        Assert.Equal("Marquage « voulu » annulé : rien n'a changé.", (await engine.SavePreferencesAsync(WithWanted("M01.defender"), CancellationToken.None)).NotSaved);
+        Assert.Equal(4, no.Asked.Count);
+    }
+
+    private sealed class SlowNo : IEngineConfirmation
+    {
+        private int _open;
+
+        public int Asked { get; private set; }
+
+        public int MostAtOnce { get; private set; }
+
+        public bool Confirm(string title, string message)
+        {
+            MostAtOnce = Math.Max(MostAtOnce, Interlocked.Increment(ref _open));
+            Asked++;
+            Thread.Sleep(30);
+            Interlocked.Decrement(ref _open);
+            return false;
+        }
+    }
+
+    [Fact]
+    public async Task Questions_sent_together_are_asked_one_at_a_time_and_stop_after_three_refusals()
+    {
+        var no = new SlowNo();
+        var store = new MemoryPreferencesStore();
+        using var engine = Engine(no, store);
+
+        await Task.WhenAll(Enumerable.Range(0, 6).Select(i => engine.SavePreferencesAsync(WithWanted("M01.essai" + i), CancellationToken.None)));
+
+        Assert.Equal(1, no.MostAtOnce);
+        Assert.Equal(EngineQuestionPause.MaxRefusals, no.Asked);
+        Assert.Empty(store.Load().Acknowledged);
+    }
+
     [Fact]
     public async Task Unknown_settings_received_over_the_channel_never_reach_the_protected_file()
     {

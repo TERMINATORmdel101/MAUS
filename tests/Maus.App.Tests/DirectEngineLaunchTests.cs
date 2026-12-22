@@ -170,6 +170,56 @@ public sealed class DirectEngineLaunchTests
     public void Any_other_early_exit_keeps_the_general_message(int? exitCode) =>
         Assert.Equal("Le moteur de MAUS s'est arrêté dès son lancement : MAUS reste en mode limité.", EngineLauncher.EarlyExitMessage(exitCode));
 
+    private static Task<string> FirstAnswer(Func<CancellationToken, Task<string>> ask, Func<bool> hasExited, int? exitCode = null, CancellationToken cancellationToken = default) =>
+        EngineLauncher.AnswerUntilExitAsync(ask, hasExited, () => exitCode, TimeSpan.FromMilliseconds(10), cancellationToken).WaitAsync(TimeSpan.FromSeconds(30), CancellationToken.None);
+
+    private static async Task<string> NeverAnswers(CancellationToken cancellationToken)
+    {
+        await Task.Delay(Timeout.Infinite, cancellationToken);
+        return "jamais";
+    }
+
+    [Fact]
+    public async Task The_first_answer_of_the_engine_is_waited_for_as_long_as_it_runs()
+    {
+        var looks = 0;
+        var answer = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        Assert.Equal("prêt", await FirstAnswer(_ => answer.Task, () =>
+        {
+            if (++looks == 5)
+            {
+                answer.SetResult("prêt");
+            }
+
+            return false;
+        }));
+    }
+
+    [Fact]
+    public async Task An_engine_that_stops_before_its_first_answer_is_not_waited_for()
+    {
+        var refused = await Assert.ThrowsAsync<EngineException>(() => FirstAnswer(NeverAnswers, () => true, ProcessHardening.RefusedExitCode));
+
+        Assert.Equal(EngineLauncher.EarlyExitMessage(ProcessHardening.RefusedExitCode), refused.Message);
+    }
+
+    [Fact]
+    public async Task An_answer_already_there_counts_even_if_the_engine_has_just_stopped() =>
+        Assert.Equal("prêt", await FirstAnswer(_ => Task.FromResult("prêt"), () => true, 0));
+
+    [Fact]
+    public async Task An_error_of_a_running_engine_and_an_abandoned_request_keep_their_own_reason()
+    {
+        var error = await Assert.ThrowsAsync<EngineException>(() => FirstAnswer(_ => Task.FromException<string>(new EngineException("sa raison")), () => false));
+        Assert.Equal("sa raison", error.Message);
+
+        using var request = new CancellationTokenSource();
+        var waiting = FirstAnswer(NeverAnswers, () => request.IsCancellationRequested, 0, request.Token);
+        await request.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => waiting);
+    }
+
     [Fact]
     public void The_simple_home_says_why_rights_did_not_open_when_maus_knows_it()
     {

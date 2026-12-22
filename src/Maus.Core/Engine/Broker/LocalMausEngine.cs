@@ -53,20 +53,41 @@ public sealed partial class LocalMausEngine : IMausEngine
     /// </summary>
     public IEngineConfirmation? Confirmation { get; init; }
 
-    /// <summary>Vrai si aucune confirmation n'est demandée ici, ou si l'utilisateur répond « Oui » dans celle du moteur.</summary>
-    private bool Confirmed(string title, string message) => Confirmation?.Confirm(title, message) ?? true;
+    /// <summary>Après plusieurs « Non », ces questions s'arrêtent un moment (les tests lui donnent leur horloge).</summary>
+    internal EngineQuestionPause QuestionPause { get; init; } = new(() => TimeSpan.FromMilliseconds(Environment.TickCount64));
 
-    /// <summary>Comme l'autre, et un « Oui » n'agit plus si la demande a été abandonnée pendant la question.</summary>
+    /// <summary>
+    /// <c>null</c> si aucune confirmation n'est demandée ici, ou si l'utilisateur répond « Oui » dans celle du moteur ; sinon, ce que
+    /// l'écran doit dire : <paramref name="afterNo"/>, ou que les questions sont en pause (<see cref="EngineQuestionPause"/>). Une seule
+    /// question à la fois : celles qui attendaient leur tour suivent la pause elles aussi. Un « Oui » n'agit plus si la demande a été
+    /// abandonnée pendant la question.
+    /// </summary>
     /// <exception cref="OperationCanceledException">L'interface a abandonné la demande.</exception>
-    private bool Confirmed(string title, string message, CancellationToken cancellationToken)
+    private string? Refusal(string title, string message, string afterNo, CancellationToken cancellationToken)
     {
-        var yes = Confirmed(title, message);
-        if (yes)
+        if (Confirmation is { } confirmation)
         {
-            cancellationToken.ThrowIfCancellationRequested();
+            lock (QuestionPause)
+            {
+                if (QuestionPause.Remaining is { } left)
+                {
+                    return T("MAUS a demandé {0} fois une confirmation sans recevoir de « Oui ». Par sécurité, il n'en demande plus pour le moment : cette action n'a pas été faite. Vous pourrez recommencer dans {1} min.",
+                        EngineQuestionPause.MaxRefusals, (int)Math.Ceiling(left.TotalMinutes));
+                }
+
+                // Abandonnée pendant qu'elle attendait son tour : elle ne se pose plus.
+                cancellationToken.ThrowIfCancellationRequested();
+                var yes = confirmation.Confirm(title, message);
+                QuestionPause.Answered(yes);
+                if (!yes)
+                {
+                    return afterNo;
+                }
+            }
         }
 
-        return yes;
+        cancellationToken.ThrowIfCancellationRequested();
+        return null;
     }
 
     public async Task<AuditRun> RunAuditAsync(IProgress<ModuleResult>? progress, CancellationToken cancellationToken)
@@ -177,9 +198,10 @@ public sealed partial class LocalMausEngine : IMausEngine
 
                 // Questions écrites par le moteur d'après son propre plan, jamais d'après un texte reçu de l'interface.
                 var questions = selected.Where(c => c.EngineQuestion is not null).Select(c => c.EngineQuestion!).ToList();
-                if (questions.Count > 0 && !Confirmed(T("logiciel de sécurité au démarrage"), string.Join(Environment.NewLine, questions), stop))
+                if (questions.Count > 0 && Refusal(T("logiciel de sécurité au démarrage"), string.Join(Environment.NewLine, questions),
+                        T("Réponse Non dans la fenêtre du moteur : aucune correction n'a été appliquée."), stop) is { } refusal)
                 {
-                    return ApplyResult.Block(T("Réponse Non dans la fenêtre du moteur : aucune correction n'a été appliquée."));
+                    return ApplyResult.Block(refusal);
                 }
 
                 var fixes = new FixEngine(_createFixContext(context));
@@ -215,8 +237,10 @@ public sealed partial class LocalMausEngine : IMausEngine
         {
             // Une valeur sensible n'est remise qu'après un « Oui » dans la fenêtre du moteur, qui la montre telle qu'elle est journalisée.
             // Aucun jeton pour l'annulation elle-même : arrêtée au milieu, elle laisserait une correction à moitié défaite.
-            return await ToTheEndAsync(() => new FixEngine(_createFixContext(_context ?? _createContext())).Revert(
-                sessionId, force, changeId, sensitive => Confirmed(T("annulation sensible"), SensitiveSettings.Question(sensitive), cancellationToken)), cancellationToken).ConfigureAwait(false);
+            string? refusal = null;
+            var result = await ToTheEndAsync(() => new FixEngine(_createFixContext(_context ?? _createContext())).Revert(
+                sessionId, force, changeId, sensitive => (refusal = Refusal(T("annulation sensible"), SensitiveSettings.Question(sensitive), FixEngine.SensitiveUndoRefused, cancellationToken)) is null), cancellationToken).ConfigureAwait(false);
+            return refusal is null ? result : result with { Error = refusal };
         }
         finally
         {
@@ -250,25 +274,28 @@ public sealed partial class LocalMausEngine : IMausEngine
                 var current = _preferences.Load();
                 var added = preferences.Acknowledged.Where(a => !IsKnownAcknowledgement(a, current.Acknowledged))
                     .Select(a => a.FindingId).Distinct(StringComparer.Ordinal).ToList();
-                if (added.Count > 0 && !Confirmed(T("constat « voulu »"),
-                        T("Marquer comme « voulu » : {0} ? MAUS ne le signalera plus, ni dans l'audit ni dans celui de la semaine, tant que la situation ne change pas.", FindingNames(added)), cancellationToken))
+                if (added.Count > 0 && Refusal(T("constat « voulu »"),
+                        T("Marquer comme « voulu » : {0} ? MAUS ne le signalera plus, ni dans l'audit ni dans celui de la semaine, tant que la situation ne change pas.", FindingNames(added)),
+                        T("Marquage « voulu » annulé : rien n'a changé."), cancellationToken) is { } markRefused)
                 {
-                    return State(current) with { NotSaved = T("Marquage « voulu » annulé : rien n'a changé.") };
+                    return State(current) with { NotSaved = markRefused };
                 }
 
                 // « Jamais » cache tout d'un coup, même un problème rouge : confirmation du moteur comme pour un constat « voulu ».
                 if (preferences.WeeklyNotification == WeeklyNotification.Never && current.WeeklyNotification != WeeklyNotification.Never
-                    && !Confirmed(T("audit de la semaine"), T("Ne plus rien signaler après l'audit de la semaine, même un problème rouge ?"), cancellationToken))
+                    && Refusal(T("audit de la semaine"), T("Ne plus rien signaler après l'audit de la semaine, même un problème rouge ?"),
+                        T("Choix de notification annulé : rien n'a changé."), cancellationToken) is { } silenceRefused)
                 {
-                    return State(current) with { NotSaved = T("Choix de notification annulé : rien n'a changé.") };
+                    return State(current) with { NotSaved = silenceRefused };
                 }
 
                 // Module décoché : l'audit ne le vérifiera plus, confirmation du moteur comme pour un constat « voulu ».
                 var skipped = preferences.SkippedModules.Except(current.SkippedModules, StringComparer.Ordinal).ToList();
-                if (skipped.Count > 0 && !Confirmed(T("module non audité"),
-                        T("Ne plus auditer : {0} ? Ces modules ne seront plus vérifiés et le score sera partiel, jusqu'à ce que vous les recochiez. L'audit de la semaine reste complet.", ModuleNames(skipped)), cancellationToken))
+                if (skipped.Count > 0 && Refusal(T("module non audité"),
+                        T("Ne plus auditer : {0} ? Ces modules ne seront plus vérifiés et le score sera partiel, jusqu'à ce que vous les recochiez. L'audit de la semaine reste complet.", ModuleNames(skipped)),
+                        T("Choix des modules annulé : rien n'a changé."), cancellationToken) is { } modulesRefused)
                 {
-                    return State(current) with { NotSaved = T("Choix des modules annulé : rien n'a changé.") };
+                    return State(current) with { NotSaved = modulesRefused };
                 }
 
                 // Réglages inconnus de cette version : seuls ceux du fichier protégé comptent, jamais ceux reçus par le canal.

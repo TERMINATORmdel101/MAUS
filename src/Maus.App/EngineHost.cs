@@ -229,7 +229,7 @@ internal static class EngineLauncher
         var remote = new RemoteMausEngine(pipe, engine.Id, key);
         try
         {
-            var ping = await PingUntilExitAsync(remote, engine, cancellationToken).ConfigureAwait(false);
+            var ping = await AnswerUntilExitAsync(remote.FirstPingAsync, () => HasExited(engine), () => ExitCodeOf(engine), TimeSpan.FromMilliseconds(250), cancellationToken).ConfigureAwait(false);
             if (!ping.IsElevatedEngine(engine.Id))
             {
                 throw new EngineException(Maus.Core.Localization.Texts.T("Le moteur de MAUS n'a pas répondu comme prévu (autre processus, ou sans droits administrateur) : MAUS reste en mode limité."));
@@ -250,13 +250,19 @@ internal static class EngineLauncher
     }, cancellationToken);
 
     /// <summary>Attend la première réponse du moteur, sans attendre jusqu'au bout du délai un moteur déjà arrêté.</summary>
-    private static async Task<EnginePing> PingUntilExitAsync(RemoteMausEngine remote, Process engine, CancellationToken cancellationToken)
+    /// <param name="ask">Demande la première réponse au moteur.</param>
+    /// <param name="hasExited">Le moteur s'est arrêté.</param>
+    /// <param name="exitCode">Son code de sortie, ou <c>null</c> si Windows ne le donne pas.</param>
+    /// <param name="every">Temps entre deux regards sur le moteur.</param>
+    /// <param name="cancellationToken">Demande abandonnée.</param>
+    /// <exception cref="EngineException">Le moteur s'est arrêté avant de répondre (<see cref="EarlyExitMessage"/>).</exception>
+    internal static async Task<T> AnswerUntilExitAsync<T>(Func<CancellationToken, Task<T>> ask, Func<bool> hasExited, Func<int?> exitCode, TimeSpan every, CancellationToken cancellationToken)
     {
         using var waiting = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        var ping = remote.FirstPingAsync(waiting.Token);
-        while (await Task.WhenAny(ping, Task.Delay(250, CancellationToken.None)).ConfigureAwait(false) != ping)
+        var ping = ask(waiting.Token);
+        while (await Task.WhenAny(ping, Task.Delay(every, CancellationToken.None)).ConfigureAwait(false) != ping)
         {
-            if (HasExited(engine))
+            if (hasExited())
             {
                 await waiting.CancelAsync().ConfigureAwait(false);
                 break;
@@ -267,9 +273,9 @@ internal static class EngineLauncher
         {
             return await ping.ConfigureAwait(false);
         }
-        catch (Exception ex) when (ex is OperationCanceledException or EngineException && !cancellationToken.IsCancellationRequested && HasExited(engine))
+        catch (Exception ex) when (ex is OperationCanceledException or EngineException && !cancellationToken.IsCancellationRequested && hasExited())
         {
-            var code = ExitCodeOf(engine);
+            var code = exitCode();
             Breadcrumbs.Add("moteur arrêté avant d'avoir répondu (code " + (code?.ToString(CultureInfo.InvariantCulture) ?? "?") + ")");
             throw new EngineException(EarlyExitMessage(code), ex);
         }

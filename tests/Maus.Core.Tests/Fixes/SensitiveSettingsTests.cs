@@ -214,6 +214,26 @@ public class SensitiveSettingsTests
     }
 
     [Fact]
+    public async Task During_the_pause_of_the_questions_a_sensitive_value_stays_and_the_reason_is_given()
+    {
+        var no = new Answer(false);
+        var (engine, registry, _) = Local(no);
+        using var _1 = engine;
+
+        for (var i = 0; i < 3; i++)
+        {
+            Assert.Equal("Vous avez répondu Non dans la fenêtre de confirmation : aucune valeur n'a été remise.", (await engine.RevertAsync(SessionId, null, false, CancellationToken.None)).Error);
+        }
+
+        var result = await engine.RevertAsync(SessionId, null, false, CancellationToken.None);
+
+        Assert.StartsWith("MAUS a demandé 3 fois une confirmation", result.Error, StringComparison.Ordinal);
+        Assert.Empty(result.Entries);
+        Assert.Equal(3, no.Asked.Count);
+        Assert.Equal(Corrected, registry.GetValue(RegistryHive.LocalMachine, Winlogon, "Shell"));
+    }
+
+    [Fact]
     public async Task A_sensitive_value_is_restored_after_yes()
     {
         var yes = new Answer(true);
