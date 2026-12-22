@@ -9,6 +9,16 @@ namespace Maus.Core.Workshop;
 /// </summary>
 public sealed class WindowsSensorSource : ISensorSource
 {
+    /// <summary>
+    /// Charge du processeur : le temps occupé, comme la liste des processus. « % Processor Utility » compte le travail fait, Turbo compris,
+    /// et peut dépasser 100 % : un cœur libre un quart du temps y paraîtrait saturé.
+    /// https://learn.microsoft.com/en-us/troubleshoot/windows-client/performance/cpu-usage-exceeds-100
+    /// </summary>
+    internal const string CpuCounter = @"\Processor Information(_Total)\% Processor Time";
+    internal const string CoresCounter = @"\Processor Information(*)\% Processor Time";
+    internal const string PerformanceCounter = @"\Processor Information(_Total)\% Processor Performance";
+    internal const string FrequencyCounter = @"\Processor Information(_Total)\Processor Frequency";
+
     private readonly PdhQuery _pdh = new();
     private readonly nint _cpu;
     private readonly nint _cores;
@@ -29,10 +39,10 @@ public sealed class WindowsSensorSource : ISensorSource
     {
         _ownNvml = nvml is null ? new LiveNvmlSource() : null;
         _nvml = nvml ?? _ownNvml!;
-        _cpu = _pdh.Add(@"\Processor Information(_Total)\% Processor Utility");
-        _cores = _pdh.Add(@"\Processor Information(*)\% Processor Utility");
-        _performance = _pdh.Add(@"\Processor Information(_Total)\% Processor Performance");
-        _frequency = _pdh.Add(@"\Processor Information(_Total)\Processor Frequency");
+        _cpu = _pdh.Add(CpuCounter);
+        _cores = _pdh.Add(CoresCounter);
+        _performance = _pdh.Add(PerformanceCounter);
+        _frequency = _pdh.Add(FrequencyCounter);
         _diskIdle = _pdh.Add(@"\PhysicalDisk(*)\% Idle Time");
         _diskRead = _pdh.Add(@"\PhysicalDisk(_Total)\Disk Read Bytes/sec");
         _diskWrite = _pdh.Add(@"\PhysicalDisk(_Total)\Disk Write Bytes/sec");

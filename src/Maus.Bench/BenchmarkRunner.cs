@@ -116,6 +116,7 @@ internal sealed class BenchmarkRunner : IDisposable
         }
         catch (DeviceLostException ex)
         {
+            Maus.Core.Diagnostics.CrashLog.Write(ex, "benchmark : carte perdue");
             error = ex.Message;
             DeviceWasLost = true;
         }
@@ -127,6 +128,7 @@ internal sealed class BenchmarkRunner : IDisposable
         catch (SharpGen.Runtime.SharpGenException ex) when (DeviceLost.IsLoss(ex))
         {
             // Plantage du pilote signalé par un appel ordinaire : les résultats déjà mesurés sont gardés.
+            Maus.Core.Diagnostics.CrashLog.Write(ex, "benchmark : carte perdue");
             error = DeviceLost.From(ex).Message;
             DeviceWasLost = true;
         }
@@ -816,6 +818,9 @@ internal sealed class BenchmarkRunner : IDisposable
     /// <summary>Bilan à l'écran jusqu'à Entrée.</summary>
     private void ShowResults(BenchmarkReport report)
     {
+        // Tout est mesuré et enregistré, et le bilan attend sans limite : le PC peut de nouveau dormir.
+        BenchmarkProgram.AllowSleep();
+
         // Après Échap, le bilan partiel doit s'afficher : la demande d'arrêt a déjà servi.
         _window.ResetClose();
         var (strongest, weakest) = BenchmarkScoring.Extremes(report.Tests);

@@ -531,7 +531,8 @@ public sealed class EngineChannelTests
     {
         var (local, _) = Local(new InMemoryJournalStore());
         using var _1 = local;
-        await using var channel = new Channel(local, unclaimed: TimeSpan.FromMilliseconds(400));
+        // Deux secondes : une machine chargée doit avoir le temps de se connecter avant l'arrêt.
+        await using var channel = new Channel(local, unclaimed: TimeSpan.FromSeconds(2));
         await using var silent = await channel.ConnectAsync();
 
         Assert.True(await Finishes(channel.Running));
@@ -573,7 +574,8 @@ public sealed class EngineChannelTests
     {
         var (local, _) = Local(new InMemoryJournalStore());
         using var _1 = local;
-        await using var channel = new Channel(local, idle: TimeSpan.FromMilliseconds(400));
+        // Deux secondes : une machine chargée doit avoir le temps du premier échange avant l'arrêt.
+        await using var channel = new Channel(local, idle: TimeSpan.FromSeconds(2));
         await channel.Remote.PingAsync(CancellationToken.None);
 
         await using var silent = await channel.ConnectAsync();

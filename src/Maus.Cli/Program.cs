@@ -35,6 +35,12 @@ var windowsProtections = ProcessElevation.IsElevated() ? ProcessHardening.Harden
 // Benchmark visuel (essais) : même code que MAUS.exe --benchmark, sans l'interface WPF.
 if (args.Length > 0 && args[0].Equals("--benchmark", StringComparison.OrdinalIgnoreCase))
 {
+    if (ProcessElevation.IsElevated())
+    {
+        // Comme MAUS.exe : avec les droits administrateur, le journal de diagnostic ne va jamais dans le profil.
+        _ = Maus.Core.Diagnostics.CrashLog.UseProtectedFolder();
+    }
+
     return Maus.Bench.BenchmarkProgram.Run(args[1..]);
 }
 

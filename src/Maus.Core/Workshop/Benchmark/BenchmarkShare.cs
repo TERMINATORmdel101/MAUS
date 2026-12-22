@@ -246,7 +246,7 @@ public static class BenchmarkComparison
         if (BenchmarkScoring.EditionOf(mine) != BenchmarkScoring.EditionOf(theirs))
         {
             notes.Add(string.Equals(mine.Version, theirs.Version, StringComparison.Ordinal)
-                ? Localization.Texts.T("Éditions du benchmark différentes ({0} contre {1}) : la mesure a changé entre-temps, les points ne se comparent pas.", BenchmarkScoring.EditionOf(mine), BenchmarkScoring.EditionOf(theirs))
+                ? Localization.Texts.T("Versions du benchmark différentes ({0} contre {1}) : la mesure a changé entre-temps, les points ne se comparent pas.", BenchmarkScoring.EditionOf(mine), BenchmarkScoring.EditionOf(theirs))
                 : Localization.Texts.T("Versions du benchmark différentes (MAUS {0} contre {1}) : les scènes ou l'étalonnage ont changé entre-temps, les points ne se comparent pas.", mine.Version, theirs.Version));
         }
 

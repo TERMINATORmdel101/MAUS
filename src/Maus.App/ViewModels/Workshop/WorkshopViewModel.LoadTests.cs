@@ -323,9 +323,16 @@ public sealed partial class WorkshopViewModel
             return;
         }
 
+        // Liste pas encore lue, ou lecture sans réponse : relue ici, comme pour le test de la mémoire vidéo.
+        if (VramAdapter is null)
+        {
+            await WithPreparingAsync(LoadGpuAdaptersAsync);
+        }
+
         if (VramAdapter?.Value is not { } adapter)
         {
-            CombinedStatus = T("Aucune carte graphique testable sur ce PC.");
+            // « Aucune carte » seulement si la liste a été lue ; sinon la raison que la lecture vient d'écrire.
+            CombinedStatus = _noDedicatedGpu ? T("Aucune carte graphique testable sur ce PC.") : VramStatus;
             return;
         }
 
@@ -557,7 +564,7 @@ public sealed partial class WorkshopViewModel
             _ when whole => (TestOutcome.Good, T("Capacité vérifiée : les {0} testés se relisent correctement.", FormatSize(bytes))),
             { ReadFailed: true } => (TestOutcome.Problem, T("ATTENTION : la clé a répondu par une erreur à la relecture, après {0} relus correctement sur {1} écrits. Si elle n'a pas été retirée pendant le test, elle est abîmée, ou annonce plus qu'elle ne contient.", FormatSize(result.GoodBytes), FormatSize(result.TestedBytes))),
             { WriteFailed: true } when result.GoodBytes == result.TestedBytes => (TestOutcome.Problem, T("ATTENTION : la clé a refusé d'écrire au-delà de {0}, alors qu'elle annonçait {1} de libre ; ce qui a été écrit se relit correctement. Si elle n'a pas été retirée pendant le test, elle annonce peut-être plus qu'elle ne contient : relancez le test pour confirmer.", FormatSize(result.TestedBytes), FormatSize(bytes))),
-            _ => (TestOutcome.Problem, T("ATTENTION : seuls {0} sur {1} se relisent correctement. Ce support est abîmé, ou annonce plus qu'il ne contient.", FormatSize(result.GoodBytes), FormatSize(bytes))),
+            _ => (TestOutcome.Problem, T("ATTENTION : la relecture a trouvé une donnée fausse après {0} relus correctement, sur {1} écrits ; MAUS s'est arrêté là et n'a pas relu la suite. Ce support est abîmé, ou annonce plus qu'il ne contient.", FormatSize(result.GoodBytes), FormatSize(result.TestedBytes))),
         };
         return result.LeftFiles > 0
             ? (outcome, text + " " + T("{0} fichier(s) MAUS-capacite sont restés sur la clé : supprimez-les, ou relancez ce test, qui les retire d'abord.", result.LeftFiles))

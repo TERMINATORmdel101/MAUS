@@ -29,8 +29,10 @@ public sealed record SensorSnapshot
 {
     public required DateTimeOffset At { get; init; }
 
+    /// <summary>Part du temps où le processeur est occupé, moyenne de tous les cœurs.</summary>
     public double? CpuPercent { get; init; }
 
+    /// <summary>Part du temps où chaque cœur est occupé.</summary>
     public IReadOnlyList<double> CorePercents { get; init; } = [];
 
     /// <summary>Fréquence réelle moyenne (fréquence nominale × % de performance), comme le Gestionnaire des tâches.</summary>

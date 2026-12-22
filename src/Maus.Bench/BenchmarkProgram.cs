@@ -32,7 +32,7 @@ public static partial class BenchmarkProgram
     {
         _ = SetProcessDpiAwarenessContext(-4);
 
-        // Une passe dure une douzaine de minutes sans clavier ni souris : l'écran et le PC restent éveillés, jusqu'à la fin de ce processus.
+        // Une passe dure une douzaine de minutes sans clavier ni souris : l'écran et le PC restent éveillés, jusqu'au bilan (AllowSleep).
         _ = SetThreadExecutionState(0x80000003);
         if (!BenchOptions.TryParse(args, out var options, out var invalid))
         {
@@ -65,17 +65,21 @@ public static partial class BenchmarkProgram
         }
         catch (DeviceLostException ex)
         {
+            Maus.Core.Diagnostics.CrashLog.Write(ex, "démarrage du benchmark");
             Console.Error.WriteLine(ex.Message);
             return 3;
         }
         catch (SharpGen.Runtime.SharpGenException ex) when (DeviceLost.IsLoss(ex))
         {
+            Maus.Core.Diagnostics.CrashLog.Write(ex, "démarrage du benchmark");
             Console.Error.WriteLine(DeviceLost.From(ex).Message);
             return 3;
         }
         catch (Exception ex) when (ex is SharpGen.Runtime.SharpGenException or InvalidOperationException or IOException or UnauthorizedAccessException)
         {
             // Autre refus de Direct3D ou de Windows : un code de sortie à part, que l'Atelier explique, au lieu d'un plantage muet.
+            // MAUS.exe n'a pas de console : la raison va aussi dans le journal.
+            Maus.Core.Diagnostics.CrashLog.Write(ex, "démarrage du benchmark");
             Console.Error.WriteLine(ex.Message);
             return 4;
         }
@@ -211,6 +215,9 @@ public static partial class BenchmarkProgram
         cmd.SetConstants(0, frame);
         post.Run(cmd, state.Grade, state.Temporal, scene.HasOverlay ? target => scene.RenderOverlay(context, target) : null, snapshot);
     }
+
+    /// <summary>Mesures finies : l'écran et la veille suivent de nouveau les réglages de Windows. À appeler sur le fil de <see cref="Run"/>.</summary>
+    internal static void AllowSleep() => _ = SetThreadExecutionState(0x80000000);
 
     [LibraryImport("kernel32.dll")]
     private static partial uint SetThreadExecutionState(uint flags);

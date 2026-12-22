@@ -108,6 +108,22 @@ public class StabilityTests
     }
 
     [Fact]
+    public async Task A_calculation_that_throws_counts_as_an_error_and_the_test_goes_on()
+    {
+        var options = new CpuTestOptions(TimeSpan.FromMilliseconds(400), Threads: 2)
+        {
+            Fault = (thread, round, value) => thread == 1 && round == 2 ? throw new InvalidOperationException("essai") : value,
+        };
+
+        var result = await CpuTest.RunAsync(options);
+
+        Assert.Equal(1, result.Errors);
+        Assert.True(result.Verified);
+        Assert.False(result.Stable);
+        Assert.False(result.Aborted);
+    }
+
+    [Fact]
     public async Task Safety_alarm_stops_the_test_with_its_reason()
     {
         var result = await CpuTest.RunAsync(new CpuTestOptions(TimeSpan.FromSeconds(30), Threads: 1), abortCheck: () => "trop chaud");

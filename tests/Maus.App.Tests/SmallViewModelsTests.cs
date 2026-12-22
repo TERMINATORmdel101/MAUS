@@ -631,6 +631,7 @@ public sealed class SmallViewModelsTests
         using var workshop = new WorkshopViewModel((_, _) => true, bench.Store)
         {
             Checkpoint = new MemoryCheckpoint(),
+            GpuProvider = new FakeCards(), // jamais la vraie carte
             ReadDrives = () =>
             {
                 Interlocked.Increment(ref reads);
@@ -674,6 +675,31 @@ public sealed class SmallViewModelsTests
         Assert.Contains("MAUS n'a pu mesurer que", end, StringComparison.Ordinal);
         Assert.All(workshop.ProcessList.Causes, c => Assert.Contains(c.Title, end, StringComparison.Ordinal));
         Assert.DoesNotContain("Seuils de ce diagnostic", end, StringComparison.Ordinal);
+    });
+
+    /// <summary>À deux mesures par seconde, une minute compte 120 mesures : le début pèse autant que la fin.</summary>
+    [Fact]
+    public void A_diagnosis_judges_the_whole_minute_even_with_two_readings_per_second() => UiThread.Run(async () =>
+    {
+        using var bench = new TestBench();
+        double load = 0;
+        bench.Fake.Answers["SampleSensorsAsync"] = _ => Reading(load);
+        using var workshop = new WorkshopViewModel((_, _) => true, bench.Store) { DiagnosisStep = TimeSpan.FromMilliseconds(100) };
+
+        var diagnosis = Call(workshop, "DiagnoseAsync");
+        await Until(() => workshop.DiagnosisStatus.StartsWith("Mesure en cours", StringComparison.Ordinal));
+        for (var i = 0; i < 120; i++)
+        {
+            load = i < 30 ? 100 : 65;
+            await Call(workshop, "SampleLiveAsync");
+        }
+
+        Assert.False(diagnosis.IsCompleted);
+        await diagnosis;
+
+        // 74 % en moyenne sur la minute ; 65 % sur les 90 dernières mesures, celles que garde l'historique affiché.
+        Assert.Equal(90, workshop.Live.Samples.Count);
+        Assert.Contains(workshop.ProcessList.Causes, c => c.Title.StartsWith("Le processeur est très occupé", StringComparison.Ordinal));
     });
 
     /// <summary>Une lecture ratée de la liste des processus n'arrête pas les suivantes tant que le diagnostic dure.</summary>
@@ -1049,6 +1075,7 @@ public sealed class SmallViewModelsTests
         using var workshop = new WorkshopViewModel((_, _) => true, bench.Store)
         {
             Checkpoint = new MemoryCheckpoint(),
+            GpuProvider = new FakeCards(), // jamais la vraie carte
             ReadHardwareErrors = _ =>
             {
                 reads++;
@@ -1112,6 +1139,7 @@ public sealed class SmallViewModelsTests
             Checkpoint = new MemoryCheckpoint(),
             ScoreHistory = new Maus.Core.Workshop.BenchmarkHistory(Path.Combine(bench.Folder, "scores.json")),
             ReadDrives = () => [], // jamais les vrais disques
+            GpuProvider = new FakeCards(), // jamais la vraie carte
             ReadHardwareErrors = _ => hardware,
             RunCpuLoad = (options, _, _, _) => Task.FromResult(new Maus.Core.Workshop.CpuTestResult(1, options.Duration, 100, errors, false, null)),
             RunMemoryLoad = (options, _, _, _) => Task.FromResult(new Maus.Core.Workshop.MemoryTestResult(options.Bytes, 0, 10, 80, TimeSpan.FromSeconds(1), stop)),
@@ -1156,7 +1184,8 @@ public sealed class SmallViewModelsTests
         Assert.StartsWith("Dont erreurs de la mémoire vive : 2.", workshop.FullCheckLines[^1], StringComparison.Ordinal);
         Assert.Contains("XMP", workshop.FullCheckLines[^1], StringComparison.Ordinal);
 
-        // Aucun disque n'a répondu : la ligne du test dit pourquoi il n'a pas eu lieu.
+        // Aucune carte à tester, aucun disque qui réponde : la ligne de chaque test dit pourquoi il n'a pas eu lieu.
+        Assert.Contains(workshop.FullCheckLines, l => l.StartsWith("Mémoire vidéo : Aucune carte graphique avec de la mémoire dédiée", StringComparison.Ordinal));
         Assert.Contains(workshop.FullCheckLines, l => l.StartsWith("Disque : Aucun disque n'a répondu", StringComparison.Ordinal));
     });
 
@@ -1217,6 +1246,94 @@ public sealed class SmallViewModelsTests
         Assert.Equal(absent, workshop.Drive?.Value);
         Assert.StartsWith("Le test n'a pas pu se dérouler", workshop.DiskStatus, StringComparison.Ordinal);
         Assert.Equal(0, questions);
+        Assert.True(workshop.IsIdle);
+    });
+
+    /// <summary>Cartes graphiques d'essai : la vraie carte n'est ni lue ni ouverte.</summary>
+    private sealed class FakeCards(Func<IReadOnlyList<Maus.Core.Workshop.GpuAdapterInfo>>? read = null) : Maus.Core.Workshop.IGpuMemoryProvider
+    {
+        public IReadOnlyList<Maus.Core.Workshop.GpuAdapterInfo> Adapters() => read?.Invoke() ?? [];
+
+        public Maus.Core.Workshop.IGpuMemory Open(Maus.Core.Workshop.GpuAdapterInfo adapter) => throw new Maus.Core.Workshop.GpuMemoryException("carte d'essai");
+    }
+
+    [Fact]
+    public void The_video_memory_test_reads_the_cards_again_and_says_when_none_answers() => UiThread.Run(async () =>
+    {
+        using var bench = new TestBench();
+        var questions = 0;
+        var reads = 0;
+        using var release = new ManualResetEventSlim(initialState: true);
+        Func<IReadOnlyList<Maus.Core.Workshop.GpuAdapterInfo>> answer = () => throw new InvalidOperationException("essai");
+        using var workshop = new WorkshopViewModel((_, _) =>
+        {
+            questions++;
+            return false;
+        }, bench.Store)
+        {
+            GpuProvider = new FakeCards(() =>
+            {
+                Interlocked.Increment(ref reads);
+                release.Wait(TimeSpan.FromSeconds(5));
+                return answer();
+            }),
+        };
+
+        await Call(workshop, "RunVramTestAsync");
+        Assert.StartsWith("Direct3D ne répond pas", workshop.VramStatus, StringComparison.Ordinal);
+        Assert.Equal(0, questions);
+        Assert.True(workshop.IsIdle);
+
+        answer = () => [new(0, "Puce intégrée d'essai", 128L << 20)];
+        await Call(workshop, "RunVramTestAsync");
+        Assert.StartsWith("Aucune carte graphique avec de la mémoire dédiée", workshop.VramStatus, StringComparison.Ordinal);
+        Assert.Equal(0, questions);
+
+        // La page lit déjà la liste : le test attend cette lecture, puis pose sa question.
+        answer = () => [new(0, "Carte d'essai", 4L << 30)];
+        reads = 0;
+        release.Reset();
+        var page = Call(workshop, "LoadGpuAdaptersAsync");
+        var test = Call(workshop, "RunVramTestAsync");
+        Assert.False(workshop.IsIdle);
+        release.Set();
+        await Task.WhenAll(page, test);
+        Assert.Equal(1, reads);
+        Assert.Equal(1, questions);
+        Assert.Equal("Carte d'essai", workshop.VramAdapter?.Value.Name);
+        Assert.True(workshop.IsIdle);
+    });
+
+    /// <summary>Charge combinée : la liste des cartes est relue au clic, et « aucune carte » n'est écrit que si elle a été lue.</summary>
+    [Fact]
+    public void The_combined_load_reads_the_cards_again_and_says_when_none_answers() => UiThread.Run(async () =>
+    {
+        using var bench = new TestBench();
+        bench.Fake.Answers["SampleSensorsAsync"] = _ => Reading();
+        var questions = 0;
+        Func<IReadOnlyList<Maus.Core.Workshop.GpuAdapterInfo>> answer = () => throw new InvalidOperationException("essai");
+        using var workshop = new WorkshopViewModel((_, _) =>
+        {
+            questions++;
+            return false; // jamais la vraie charge
+        }, bench.Store)
+        { Checkpoint = new MemoryCheckpoint(), GpuProvider = new FakeCards(() => answer()) };
+
+        await Call(workshop, "RunCombinedTestAsync");
+        Assert.StartsWith("Direct3D ne répond pas", workshop.CombinedStatus, StringComparison.Ordinal);
+        Assert.Equal(workshop.VramStatus, workshop.CombinedStatus);
+        Assert.Equal(0, questions);
+        Assert.True(workshop.IsIdle);
+
+        answer = () => [new(0, "Puce intégrée d'essai", 128L << 20)];
+        await Call(workshop, "RunCombinedTestAsync");
+        Assert.Equal("Aucune carte graphique testable sur ce PC.", workshop.CombinedStatus);
+        Assert.Equal(0, questions);
+
+        answer = () => [new(0, "Carte d'essai", 4L << 30)];
+        await Call(workshop, "RunCombinedTestAsync");
+        Assert.Equal("Carte d'essai", workshop.VramAdapter?.Value.Name);
+        Assert.Equal(1, questions);
         Assert.True(workshop.IsIdle);
     });
 
@@ -1418,6 +1535,7 @@ public sealed class SmallViewModelsTests
             Checkpoint = new MemoryCheckpoint(),
             ScoreHistory = new Maus.Core.Workshop.BenchmarkHistory(Path.Combine(bench.Folder, "scores.json")),
             ReadHardwareErrors = _ => new(0, 0),
+            GpuProvider = new FakeCards(), // jamais la vraie carte
             ReadDrives = () =>
             {
                 if (Volatile.Read(ref slow))
@@ -1510,6 +1628,7 @@ public sealed class SmallViewModelsTests
             Checkpoint = new MemoryCheckpoint(),
             ScoreHistory = history,
             ReadDrives = () => [], // jamais les vrais disques
+            GpuProvider = new FakeCards(), // jamais la vraie carte
             ReadHardwareErrors = _ => hardware,
             RunCpuLoad = (options, _, _, _) => Task.FromResult(new Maus.Core.Workshop.CpuTestResult(1, options.Duration, 6000, 0, false, null)),
         };
@@ -2017,6 +2136,19 @@ public sealed class SmallViewModelsTests
         Assert.Contains("2 fichier(s) MAUS-capacite", unreadable.Text, StringComparison.Ordinal);
         Assert.Equal(TestOutcome.Good, good.Outcome);
         Assert.Equal(TestOutcome.Stopped, stopped.Outcome);
+    }
+
+    /// <summary>La relecture s'arrête à la première différence : la suite n'a pas été relue, et la phrase le dit.</summary>
+    [Fact]
+    public void The_usb_test_only_reports_what_it_has_read_back()
+    {
+        var (outcome, text) = WorkshopViewModel.UsbVerdict(new(2L << 30, 0, false) { WriteFailed = true }, 4L << 30, 4L << 30);
+
+        Assert.Equal(TestOutcome.Problem, outcome);
+        Assert.Contains("une donnée fausse après 0 ", text, StringComparison.Ordinal);
+        Assert.Contains("sur 2 Go écrits", text, StringComparison.Ordinal);
+        Assert.Contains("n'a pas relu la suite", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("seuls", text, StringComparison.Ordinal);
     }
 
     [Fact]

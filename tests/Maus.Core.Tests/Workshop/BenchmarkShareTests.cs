@@ -46,7 +46,7 @@ public sealed class BenchmarkShareTests
         Assert.Equal(4, BenchmarkScoring.EditionOf(BenchmarkShareCode.Decode(BenchmarkShareCode.Encode(measured))!));
         Assert.Equal(3, BenchmarkScoring.EditionOf(BenchmarkShareCode.Decode(BenchmarkShareCode.Encode(before))!));
         Assert.False(BenchmarkComparison.Comparable(measured, before));
-        Assert.Contains(BenchmarkComparison.Differences(measured, before), n => n.Contains("Éditions du benchmark", StringComparison.Ordinal));
+        Assert.Contains(BenchmarkComparison.Differences(measured, before), n => n.StartsWith("Versions du benchmark différentes (4 contre 3)", StringComparison.Ordinal));
 
         var relu = System.Text.Json.JsonSerializer.Deserialize<BenchmarkReport>(BenchmarkHistoryStore.Serialize(measured), BenchmarkHistoryStore.Json)!;
         Assert.Equal(4, BenchmarkScoring.EditionOf(relu));

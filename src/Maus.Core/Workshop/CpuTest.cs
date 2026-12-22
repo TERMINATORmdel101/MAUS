@@ -60,14 +60,22 @@ public static class CpuTest
             long local = 0;
             while (!stop.IsCancellationRequested && clock.Elapsed < options.Duration)
             {
-                var result = round();
-                if (fault is not null)
+                try
                 {
-                    result = fault(thread, local, result);
-                }
+                    var result = round();
+                    if (fault is not null)
+                    {
+                        result = fault(thread, local, result);
+                    }
 
-                if (result != reference)
+                    if (result != reference)
+                    {
+                        Interlocked.Increment(ref errors);
+                    }
+                }
+                catch (Exception ex) when (ex is not OutOfMemoryException)
                 {
+                    // Une valeur faussée peut servir d'indice de tableau : ce calcul a réussi au départ, l'exception compte comme une erreur.
                     Interlocked.Increment(ref errors);
                 }
 

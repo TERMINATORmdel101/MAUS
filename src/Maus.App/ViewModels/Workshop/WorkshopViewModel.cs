@@ -65,11 +65,20 @@ public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
     private double _ramProgress;
     private string _ramStatus = string.Empty;
     private readonly IGpuMemoryProvider _gpuProvider = new D3D11GpuMemoryProvider();
+
+    /// <summary>Mémoire des cartes graphiques ; remplaçable pour les tests.</summary>
+    internal IGpuMemoryProvider GpuProvider
+    {
+        get => _gpuProvider;
+        init => _gpuProvider = value;
+    }
+
     private readonly ICoreTopology _topology = new WindowsCoreTopology();
     private double _coreProgress;
     private string _coreStatus = string.Empty;
     private string? _crashNotice;
     private bool _gpuAdaptersLoaded;
+    private Task? _gpuAdaptersReading;
 
     /// <summary>Lecture réussie, et aucune carte à mémoire dédiée : le test de la mémoire vidéo est sans objet sur ce PC.</summary>
     private bool _noDedicatedGpu;
@@ -1019,6 +1028,11 @@ public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
             // L'état du pilote avant l'affichage : la tuile de la température dit ce qui manque dès la première mesure.
             CheckAdvancedSensors();
             Live.Add(snapshot);
+            if (IsDiagnosing)
+            {
+                _diagnosisSamples.Add(snapshot with { Readings = [] });
+            }
+
             if (IsTesting && _watchdog.Notice() is { } notice)
             {
                 Live.Alarms.Add(notice);
@@ -1106,6 +1120,9 @@ public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
 
     /// <summary>Mesures ratées depuis le début du diagnostic.</summary>
     private int _missedInDiagnosis;
+
+    /// <summary>Mesures du diagnostic en cours : l'historique affiché en garde 90, moins d'une minute à deux mesures par seconde.</summary>
+    private readonly List<SensorSnapshot> _diagnosisSamples = [];
 
     /// <summary>Un pas du diagnostic (il y en a 60) ; remplaçable pour les tests.</summary>
     internal TimeSpan DiagnosisStep { get; init; } = TimeSpan.FromSeconds(1);
@@ -1198,8 +1215,8 @@ public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
                 await Task.Delay(DiagnosisStep);
             }
 
-            // Les mesures de cette minute seulement : l'historique garde aussi celles d'il y a peut-être des heures.
-            var (samples, ended, missed) = (Live.Samples.Where(s => s.At >= started).ToList(), DateTimeOffset.Now, _missedInDiagnosis);
+            // Les mesures de cette minute seulement : la première a pu être prise avant le début du compte à rebours.
+            var (samples, ended, missed) = (_diagnosisSamples.Where(s => s.At >= started).ToList(), DateTimeOffset.Now, _missedInDiagnosis);
             var causes = SlownessDiagnosis.Analyze(samples, _processesReadAt >= asked ? _lastProcesses : [], _catalog, Live.CpuMaxC, endedAt: ended);
             foreach (var cause in causes)
             {
@@ -1240,6 +1257,7 @@ public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
         finally
         {
             IsDiagnosing = false;
+            _diagnosisSamples.Clear();
             await RefreshActivityAsync();
         }
 
@@ -1583,9 +1601,14 @@ public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
             ? " " + T("Revenez aux réglages d'origine du BIOS si vous les avez changés (overclocking, tension), vérifiez le refroidissement, puis refaites le test.")
             : string.Empty;
 
-    private async Task LoadGpuAdaptersAsync()
+    /// <summary>Lit la liste des cartes graphiques ; une lecture déjà en route est attendue, pas doublée.</summary>
+    private Task LoadGpuAdaptersAsync() =>
+        _gpuAdaptersReading is { IsCompleted: false } reading ? reading : _gpuAdaptersReading = ReadGpuAdaptersAsync();
+
+    private async Task ReadGpuAdaptersAsync()
     {
         _gpuAdaptersLoaded = true;
+        _noDedicatedGpu = false;
         try
         {
             var adapters = await Task.Run(_gpuProvider.Adapters);
@@ -1620,8 +1643,20 @@ public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
 
     private async Task RunVramTestAsync()
     {
-        if (Busy || VramAdapter is not { Value: var adapter })
+        if (Busy)
         {
+            return;
+        }
+
+        // Liste pas encore lue (carte lente à répondre, bilan parti tout de suite) : relue ici, comme pour les disques.
+        if (VramAdapter is null)
+        {
+            await WithPreparingAsync(LoadGpuAdaptersAsync);
+        }
+
+        if (VramAdapter is not { Value: var adapter })
+        {
+            // La lecture vient d'écrire la raison : aucune carte à mémoire dédiée, ou Direct3D qui ne répond pas.
             return;
         }
 

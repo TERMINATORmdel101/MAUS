@@ -67,6 +67,24 @@ public class SensorTests
         Assert.False(WindowsSensorSource.NeedsGpuEngineCounter([]));
     }
 
+    /// <summary>Un nom que Windows ne connaît pas laisserait un tiret à la place de la mesure, sans autre signe. Aucune valeur n'est lue.</summary>
+    [Theory]
+    [InlineData(WindowsSensorSource.CpuCounter)]
+    [InlineData(WindowsSensorSource.CoresCounter)]
+    [InlineData(WindowsSensorSource.PerformanceCounter)]
+    [InlineData(WindowsSensorSource.FrequencyCounter)]
+    public void Windows_knows_every_processor_counter_by_its_english_name(string counter)
+    {
+        using var pdh = new PdhQuery();
+
+        Assert.NotEqual(0, pdh.Add(counter));
+        Assert.Equal(0, pdh.Add(counter + "x"));
+    }
+
+    [Fact]
+    public void The_processor_load_counts_the_busy_time_and_not_the_work_done() =>
+        Assert.All([WindowsSensorSource.CpuCounter, WindowsSensorSource.CoresCounter], c => Assert.EndsWith(@"\% Processor Time", c, StringComparison.Ordinal));
+
     [Theory]
     [InlineData(1, true)]
     [InlineData(9, true)]
