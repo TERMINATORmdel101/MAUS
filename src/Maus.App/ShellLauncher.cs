@@ -32,6 +32,12 @@ public static class ShellLauncher
         }
     }
 
+    /// <summary>La Corbeille, dans l'Explorateur : MAUS ne la vide pas, la personne le fait elle-même.</summary>
+    public static void OpenRecycleBin() => Start("shell:RecycleBinFolder");
+
+    /// <summary>Le dossier Téléchargements de la personne, où qu'il soit, dans l'Explorateur.</summary>
+    public static void OpenDownloads() => Start("shell:Downloads");
+
     public static void OpenFolder(string path)
     {
         if (Directory.Exists(path))

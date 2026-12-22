@@ -88,6 +88,7 @@ Déjà écrit, pas encore publié.
 - Mémoire presque pleine : MAUS sépare les programmes réglés pour se lancer avec Windows, ceux qui sont installés à côté d'eux, et ceux que vous avez sans doute ouverts.
 - MAUS le dit aussi : couper les réglages de vie privée ne rend pas le PC plus rapide.
 - **À côté d'un numéro de mise à jour (KB…), un bouton « Lire la page de Microsoft »** l'ouvre dans votre navigateur. Dans le Suivi, la carte « Mon PC a planté » ouvre aussi les problèmes connus de votre version de Windows. MAUS ne lit pas ces pages : il ne sait pas si votre problème y figure.
+- **« Je n'ai plus de place : par où commencer ? »**, dans l'Atelier, onglet Stockage : cinq endroits, du plus simple au plus délicat (Corbeille, Téléchargements, fichiers temporaires et ancienne version de Windows, vos plus gros fichiers, programmes installés). Chaque ligne dit d'abord ce que vous perdriez, puis la taille, et son bouton ouvre l'endroit où vous décidez. MAUS ne supprime rien et ne promet aucun total. « Je n'ai plus de place sur le disque », dans « Un souci précis ? », y mène.
 
 ### Lire et entendre MAUS
 

@@ -907,7 +907,14 @@ public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
         // Ni entre deux étapes du bilan complet : un disque endormi le ferait attendre.
         if (IsActive && Section is SectionStorage or SectionTests && _drivesStale && !TestOrBenchmark && !_seriesConfirmed && !IsScanning)
         {
+            var storage = Section == SectionStorage;
             await ReadDrivesAsync();
+
+            // La Corbeille vient après les lecteurs : un disque lent à répondre ne doit pas retarder leur liste, ni les tests qui s'en servent.
+            if (storage && IsActive && Section == SectionStorage)
+            {
+                await ReadRecycleBinAsync();
+            }
         }
 
         await RefreshTimersAsync();

@@ -99,6 +99,7 @@ public sealed partial class WorkshopViewModel
             if (SetProperty(ref _isScanning, value))
             {
                 OnPropertyChanged(nameof(IsNotScanning));
+                OnPropertyChanged(nameof(SpaceLines));
             }
         }
     }
@@ -260,6 +261,8 @@ public sealed partial class WorkshopViewModel
         SpaceEntries.Clear();
         LargestFiles.Clear();
         OnPropertyChanged(nameof(HasLargestFiles));
+        _lastReport = null;
+        OnPropertyChanged(nameof(SpaceLines));
         _current = null;
         OnPropertyChanged(nameof(CurrentPath));
         OnPropertyChanged(nameof(CanGoUp));
@@ -279,6 +282,8 @@ public sealed partial class WorkshopViewModel
             }
 
             OnPropertyChanged(nameof(HasLargestFiles));
+            _lastReport = report;
+            OnPropertyChanged(nameof(SpaceLines));
 
             Show(report.Root);
 
@@ -359,6 +364,8 @@ public sealed partial class WorkshopViewModel
     /// <summary>Changement de langue : la dernière analyse, au même dossier ; ses lignes sont refaites dans la nouvelle langue, sauf la phrase du haut.</summary>
     private void KeepScanOf(WorkshopViewModel replaced)
     {
+        _recycleBin = replaced._recycleBin;
+        _recycleBinRead = replaced._recycleBinRead;
         if (replaced._current is not { } node)
         {
             return;
@@ -376,6 +383,7 @@ public sealed partial class WorkshopViewModel
         }
 
         OnPropertyChanged(nameof(HasLargestFiles));
+        _lastReport = replaced._lastReport;
         ScanStatus = replaced.ScanStatus;
         Show(node);
     }

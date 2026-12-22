@@ -2095,11 +2095,49 @@
                                 <Button DockPanel.Dock="Right" Style="{StaticResource SoftButton}" Padding="12,4" Content="{x:Static app:Ui.OpenInExplorer}" Command="{Binding Workshop.OpenCurrentFolderCommand}" />
                                 <TextBlock Text="{Binding Workshop.CurrentPath}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="12,0" TextTrimming="CharacterEllipsis" />
                             </DockPanel>
-                            <Border DockPanel.Dock="Right" Width="330" Margin="12,0,0,0" Style="{StaticResource Card}"
+                            <!-- À droite : « Je n'ai plus de place », cinq endroits fixes du plus simple au plus délicat (chaque bouton ouvre un endroit, aucun ne supprime), puis les plus gros fichiers. Les deux cartes défilent ensemble : aucune ne dépend de la hauteur de l'autre. -->
+                            <ScrollViewer DockPanel.Dock="Right" Width="372" Margin="12,0,0,0" controls:PageScroll.Enabled="True" VerticalScrollBarVisibility="Auto">
+                            <StackPanel>
+                            <Border Style="{StaticResource Card}" Margin="0,0,0,8">
+                                <StackPanel>
+                                    <TextBlock Text="{x:Static app:Ui.SpacePlanTitle}" Style="{StaticResource CardTitle}" TextWrapping="Wrap" />
+                                    <TextBlock Text="{x:Static app:Ui.SpacePlanIntro}" Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,2,0,6" />
+                                        <ItemsControl Focusable="False" ItemsSource="{Binding Workshop.SpaceLines, Mode=OneWay}" AutomationProperties.Name="{x:Static app:Ui.SpacePlanTitle}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate DataType="{x:Type ws:SpaceLineViewModel}">
+                                                    <StackPanel Margin="0,0,0,10">
+                                                        <TextBlock Text="{Binding Title, Mode=OneWay}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                                        <TextBlock Text="{Binding Loss, Mode=OneWay}" TextWrapping="Wrap" />
+                                                        <TextBlock Text="{Binding Size, Mode=OneWay}" Style="{StaticResource Muted}" TextWrapping="Wrap" />
+                                                        <ItemsControl Focusable="False" ItemsSource="{Binding Files, Mode=OneWay}" Margin="0,2,0,0"
+                                                                      Visibility="{Binding HasFiles, Converter={StaticResource BoolToVisibility}}">
+                                                            <ItemsControl.ItemTemplate>
+                                                                <DataTemplate DataType="{x:Type ws:SpaceEntryViewModel}">
+                                                                    <DockPanel Margin="0,2">
+                                                                        <Button DockPanel.Dock="Right" Style="{StaticResource SoftButton}" Content="{x:Static app:Ui.ShowEntry}" Command="{Binding ShowCommand}" Padding="8,1" FontSize="{StaticResource FontSizeNote}" VerticalAlignment="Top" />
+                                                                        <StackPanel Margin="0,0,8,0">
+                                                                            <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                                                                            <TextBlock Text="{Binding Size}" FontSize="{StaticResource FontSizeSmall}" Style="{StaticResource Muted}" />
+                                                                            <TextBlock Text="{Binding Hint}" FontSize="{StaticResource FontSizeNote}" Style="{StaticResource Muted}" TextWrapping="Wrap"
+                                                                                       Visibility="{Binding HasHint, Converter={StaticResource BoolToVisibility}}" />
+                                                                        </StackPanel>
+                                                                    </DockPanel>
+                                                                </DataTemplate>
+                                                            </ItemsControl.ItemTemplate>
+                                                        </ItemsControl>
+                                                        <Button Style="{StaticResource SoftButton}" Content="{Binding Button, Mode=OneWay}" Command="{Binding Command, Mode=OneWay}"
+                                                                AutomationProperties.Name="{Binding AccessibleName, Mode=OneWay}" Padding="12,3" Margin="0,4,0,0" HorizontalAlignment="Left"
+                                                                Visibility="{Binding HasButton, Converter={StaticResource BoolToVisibility}}" />
+                                                    </StackPanel>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                </StackPanel>
+                            </Border>
+                            <Border Style="{StaticResource Card}"
                                     Visibility="{Binding Workshop.HasLargestFiles, Converter={StaticResource BoolToVisibility}}">
                                 <DockPanel>
                                     <TextBlock DockPanel.Dock="Top" Text="{x:Static app:Ui.LargestTitle}" Style="{StaticResource CardTitle}" />
-                                    <ScrollViewer controls:PageScroll.Enabled="True" VerticalScrollBarVisibility="Auto">
                                         <ItemsControl Focusable="False" ItemsSource="{Binding Workshop.LargestFiles}">
                                             <ItemsControl.ItemTemplate>
                                                 <DataTemplate DataType="{x:Type ws:SpaceEntryViewModel}">
@@ -2115,9 +2153,10 @@
                                                 </DataTemplate>
                                             </ItemsControl.ItemTemplate>
                                         </ItemsControl>
-                                    </ScrollViewer>
                                 </DockPanel>
                             </Border>
+                            </StackPanel>
+                            </ScrollViewer>
                             <ItemsControl Focusable="False" ItemsSource="{Binding Workshop.SpaceEntries}" VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling"
                                           VirtualizingPanel.ScrollUnit="Pixel" ScrollViewer.CanContentScroll="True">
                                     <ItemsControl.Template>

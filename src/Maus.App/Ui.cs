@@ -757,6 +757,10 @@ public static class Ui
 
     public static string StorageSense => T("Libérer de la place avec Windows");
 
+    public static string SpacePlanTitle => T("Je n'ai plus de place : par où commencer ?");
+
+    public static string SpacePlanIntro => T("Du plus simple au plus délicat. MAUS ne supprime rien ici : chaque bouton ouvre l'endroit où vous décidez vous-même. Les tailles ne s'additionnent pas : elles peuvent se recouper, et elles ne disent pas combien de place vous gagnerez.");
+
     public static string LargestTitle => T("Les plus gros fichiers");
 
     public static string OpenEntry => T("Ouvrir");

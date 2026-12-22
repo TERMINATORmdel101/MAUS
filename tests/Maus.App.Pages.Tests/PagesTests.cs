@@ -140,6 +140,7 @@ public sealed class PagesTests(HiddenMaus maus) : IClassFixture<HiddenMaus>
 
         AssertRows(window, "Workshop.SpaceEntries", 4);
         AssertRows(window, "Workshop.LargestFiles", 1);
+        AssertRows(window, "Workshop.SpaceLines", 5);
         Assert.Equal(2, workshop.SpaceEntries.Count(e => e.HasHint));
         await FinishAsync();
     });
