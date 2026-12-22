@@ -107,6 +107,19 @@ public class HelpSummaryTests
     }
 
     [Fact]
+    public void A_subject_seen_by_two_modules_has_one_line_the_most_serious()
+    {
+        var text = HelpSummary.Build(Report(
+            F("M01.secure-boot", FindingStatus.Warning),
+            F("M08.secure-boot", FindingStatus.Problem, severity: Severity.High),
+            F("M02.warn", FindingStatus.Warning)), Privacy);
+
+        Assert.Contains("(M08.secure-boot)", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("(M01.secure-boot)", text, StringComparison.Ordinal);
+        Assert.Contains("(M02.warn)", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Long_lists_are_cut_and_wanted_changes_are_listed_apart()
     {
         var findings = Enumerable.Range(1, HelpSummary.MaxDetailed + 5)

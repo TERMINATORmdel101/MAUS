@@ -816,13 +816,12 @@ public class BiosModuleTests
         var privacy = new PrivacyFilter(null, null, null);
         var text = new StringWriter();
 
-        TextReport.Write(report, text, useColor: false);
+        TextReport.Write(report, text, useColor: false, privacy);
 
         Assert.DoesNotContain(KeyIdShown, text.ToString(), StringComparison.OrdinalIgnoreCase);
-        Assert.DoesNotContain(KeyIdShown, report.ToJson(), StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain(KeyIdShown, report.ToJson(privacy), StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain(KeyIdShown, FindingsCsv.Build(report, privacy, System.Globalization.CultureInfo.InvariantCulture), StringComparison.OrdinalIgnoreCase);
-        Assert.DoesNotContain(KeyIdShown, HtmlReport.Build(new HtmlReportInput { After = report }), StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain(KeyIdShown, HtmlReport.Build(new HtmlReportInput { After = report, Privacy = privacy }), StringComparison.OrdinalIgnoreCase);
 
         // Le moteur la transmet bien à l'interface : le masquage ne vaut que pour les fichiers.
         var bitlocker = Single(findings, "M08.bitlocker");
@@ -838,7 +837,7 @@ public class BiosModuleTests
         var report = AuditReport.Create(Context(MsiDesktop), [module]);
         var privacy = new PrivacyFilter(null, null, null);
         var text = new StringWriter();
-        TextReport.Write(report, text, useColor: false);
+        TextReport.Write(report, text, useColor: false, privacy);
         var html = HtmlReport.Build(new HtmlReportInput { After = report, Privacy = privacy });
         var csv = FindingsCsv.Build(report, privacy, System.Globalization.CultureInfo.InvariantCulture);
 

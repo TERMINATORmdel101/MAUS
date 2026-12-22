@@ -127,6 +127,9 @@ public sealed partial class WorkshopViewModel
     /// <summary>Une ligne par test du bilan complet.</summary>
     public ObservableCollection<string> FullCheckLines { get; } = [];
 
+    /// <summary>Fin ou arrêt du bilan qui a donné <see cref="FullCheckLines"/> : le contrôle technique la dit, l'audit peut être plus récent.</summary>
+    public DateTimeOffset? FullCheckAt { get; internal set; }
+
     /// <summary>Avancement du test en cours, quel qu'il soit.</summary>
     public double ActiveProgress
     {
@@ -443,6 +446,7 @@ public sealed partial class WorkshopViewModel
         SetSeriesConfirmed(true);
         _seriesStopped = false;
         FullCheckLines.Clear();
+        FullCheckAt = null;
         ShowCheckHint(string.Empty);
         var outcomes = new List<TestOutcome?>();
         var started = DateTimeOffset.Now;
@@ -493,6 +497,7 @@ public sealed partial class WorkshopViewModel
         }
         finally
         {
+            FullCheckAt = DateTimeOffset.Now;
             SetSeriesConfirmed(false);
             SetSeriesRunning(false);
             (CpuDuration, RamSize, VramSize, DiskSize) = (cpu, ram, vram, disk);

@@ -48,7 +48,8 @@ public static class ScoreTrends
 
         var findings = results.SelectMany(r => r.Findings).ToList();
         return new BenchmarkEntry(HealthKind, breakdown.Score, true, at,
-            string.Join('/', findings.Count(f => f.Status == FindingStatus.Problem), findings.Count(f => f.Status == FindingStatus.Warning), findings.Count(f => f.Status == FindingStatus.Improvable)));
+            string.Join('/', findings.Count(f => f.Status == FindingStatus.Problem), findings.Count(f => f.Status == FindingStatus.Warning), findings.Count(f => f.Status == FindingStatus.Improvable)),
+            Unread: findings.Count(f => f.Status == FindingStatus.Unknown), MausVersion: AppVersion.Display);
     }
 
     /// <summary>Vrai pour un score de l'audit de la semaine, quel que soit son barème (chaque barème a sa courbe).</summary>
@@ -156,8 +157,26 @@ public static class ScoreTrends
     }
 
     /// <summary>
+    /// Scores de santé à comparer au dernier de la série, lui compris : ceux de la même version de MAUS (elle peut ajouter un contrôle)
+    /// avec autant de contrôles non lus (ils ne coûtent aucun point). S'il n'y a que lui, une phrase neutre dit pourquoi.
+    /// </summary>
+    private static (List<BenchmarkEntry> Scores, string? WhyNone) ComparableHealth(IReadOnlyList<BenchmarkEntry> series)
+    {
+        var last = series[^1];
+        var sameVersion = series.Where(e => e.MausVersion == last.MausVersion).ToList();
+        if (sameVersion.Count < 2)
+        {
+            return (sameVersion, T("MAUS a changé de version : la comparaison repart de cet audit."));
+        }
+
+        var comparable = sameVersion.Where(e => e.Unread == last.Unread).ToList();
+        return (comparable, comparable.Count < 2 ? T("Pas de comparaison : le nombre de contrôles non lus a changé.") : null);
+    }
+
+    /// <summary>
     /// Tendance du score de santé en une phrase simple, en points (et non en pourcentage) : « Score stable depuis le
-    /// 05/10/2026 », « En hausse de 6 points depuis le … », « En baisse de 4 points depuis le … ».
+    /// 05/10/2026 », « En hausse de 6 points depuis le … », « En baisse de 4 points depuis le … ». Le dernier score ne se compare
+    /// qu'à ceux de <see cref="ComparableHealth"/> ; les autres restent sur la courbe.
     /// </summary>
     public static string DescribeHealth(IReadOnlyList<BenchmarkEntry> series)
     {
@@ -168,17 +187,23 @@ public static class ScoreTrends
             return T("Pas encore de résultat.");
         }
 
-        var first = series[0];
         var last = series[^1];
         if (series.Count < 2)
         {
-            return T("Premier score enregistré le {0:d}.", first.At.LocalDateTime);
+            return T("Premier score enregistré le {0:d}.", last.At.LocalDateTime);
         }
 
+        var (comparable, whyNone) = ComparableHealth(series);
+        if (whyNone is not null)
+        {
+            return whyNone;
+        }
+
+        var first = comparable[0];
         var points = (int)Math.Round(last.Score - first.Score);
         return points switch
         {
-            0 => T("Score stable depuis le {0:d} ({1} audits).", first.At.LocalDateTime, series.Count),
+            0 => T("Score stable depuis le {0:d} ({1} audits).", first.At.LocalDateTime, comparable.Count),
             1 => T("En hausse d'1 point depuis le {0:d}.", first.At.LocalDateTime),
             > 1 => T("En hausse de {0} points depuis le {1:d}.", points, first.At.LocalDateTime),
             -1 => T("En baisse d'1 point depuis le {0:d}.", first.At.LocalDateTime),
@@ -247,6 +272,15 @@ public static class ScoreTrends
         if (series.Count < 2)
         {
             return text;
+        }
+
+        if (IsHealth(last.Kind))
+        {
+            (series, var whyNone) = ComparableHealth(series);
+            if (whyNone is not null)
+            {
+                return text + ". " + whyNone;
+            }
         }
 
         // Le plus ancien test fait dans les mêmes conditions que le dernier : les autres restent sur la courbe, sans être comparés.

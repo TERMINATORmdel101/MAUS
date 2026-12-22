@@ -304,7 +304,7 @@ public class LanguageSwitchTests
                 Texts.Use(language);
                 var report = AuditReport.Create(TestContext.Create(), [new ModuleResult("M00", "Test", findings, TimeSpan.Zero)]);
                 var text = new StringWriter();
-                TextReport.Write(report, text, useColor: false);
+                TextReport.Write(report, text, useColor: false, new PrivacyFilter(null, null, null));
 
                 Assert.Contains(both, text.ToString(), StringComparison.Ordinal);
                 Assert.Contains(single, text.ToString(), StringComparison.Ordinal);

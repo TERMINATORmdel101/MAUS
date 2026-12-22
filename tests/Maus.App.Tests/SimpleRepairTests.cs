@@ -1230,6 +1230,70 @@ public sealed class SimpleRepairTests
         Assert.Contains("<td>Corriger M06.panne</td>", await File.ReadAllTextAsync(bench.ReportPath), StringComparison.Ordinal);
     });
 
+    /// <summary>Le document remis après une visite réunit les tests et les corrections ; sans audit de vérification, il ne compare rien.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void The_technical_check_also_tells_the_fixes_made(bool readAgain) => OnSimpleHome(async () =>
+    {
+        using var bench = Bench(new Rights { Open = true });
+        Answer(bench, id => Done(id));
+        if (!readAgain)
+        {
+            var apply = bench.Fake.Answers["ApplyAsync"];
+            bench.Fake.Answers["ApplyAsync"] = args =>
+            {
+                bench.Fake.Answers["RunAuditAsync"] = _ => new InvalidOperationException("audit en échec");
+                return apply(args);
+            };
+        }
+
+        await FixAsync(bench, SimpleFamily.Repair);
+        var workshop = bench.ViewModel.Workshop;
+        workshop.FullCheckLines.Add("Processeur : ligne d'essai");
+        workshop.FullCheckAt = new DateTimeOffset(2026, 9, 25, 9, 30, 0, TimeSpan.Zero);
+        var html = await SaveCheckAsync(bench);
+        Assert.Contains("<h1>Contrôle technique du PC</h1>", html, StringComparison.Ordinal);
+        Assert.Contains("ligne d&#39;essai", html, StringComparison.Ordinal);
+        Assert.Contains("Tests faits le ", html, StringComparison.Ordinal);
+        Assert.Contains("<td>Corriger M06.panne</td>", html, StringComparison.Ordinal);
+        Assert.Contains("Comment tout annuler", html, StringComparison.Ordinal);
+        Assert.Equal(readAgain, html.Contains("Ce qui a changé", StringComparison.Ordinal));
+        Assert.Equal(!readAgain, html.Contains("Le score et les constats de ce document", StringComparison.Ordinal));
+    });
+
+    /// <summary>Un audit sans droits après les corrections ne les efface pas du contrôle technique ; il ne se compare pas à l'audit d'avant.</summary>
+    [Fact]
+    public void The_technical_check_keeps_the_fixes_after_an_audit_without_rights() => OnSimpleHome(async () =>
+    {
+        using var bench = Bench(new Rights { Open = true });
+        Answer(bench, id => Done(id));
+        await FixAsync(bench, SimpleFamily.Repair);
+        await FixAsync(bench, SimpleFamily.Optimize);
+        bench.Snapshot = bench.Snapshot with { IsElevated = false };
+        await bench.ViewModel.RunAuditAsync();
+        Assert.True(bench.ViewModel.IsLimitedAudit);
+        bench.ViewModel.Workshop.FullCheckLines.Add("Processeur : ligne d'essai");
+
+        var html = await SaveCheckAsync(bench);
+
+        Assert.Contains("<td>Corriger M06.panne</td>", html, StringComparison.Ordinal);
+        Assert.Contains("<td>Corriger M06.mieux</td>", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("Ce qui a changé", html, StringComparison.Ordinal);
+    });
+
+    private static async Task<string> SaveCheckAsync(TestBench bench)
+    {
+        bench.CheckReportPath = Path.Combine(bench.Folder, "controle.html");
+        bench.ViewModel.SaveCheckReportCommand.Execute(null);
+        for (var wait = 0; wait < 200 && !bench.ViewModel.SaveCheckReportCommand.CanExecute(null); wait++)
+        {
+            await Task.Delay(10);
+        }
+
+        return await File.ReadAllTextAsync(bench.CheckReportPath);
+    }
+
     /// <summary>L'audit d'après les corrections a échoué : le rapport reste possible, dit que rien n'a été relu et ne compare rien.</summary>
     [Fact]
     public void After_a_failed_verification_the_report_says_so_until_the_next_audit() => OnSimpleHome(async () =>

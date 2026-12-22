@@ -6,6 +6,9 @@ namespace Maus.Core.Tests.Reporting;
 
 public class TextReportTests
 {
+    /// <summary>Filtre qui ne connaît ni compte ni PC : seules les règles générales s'appliquent.</summary>
+    private static readonly PrivacyFilter NoNames = new(null, null, null);
+
     private static AuditReport Report(string current) => new(
         new DateTimeOffset(2026, 9, 25, 14, 0, 0, TimeSpan.FromHours(2)),
         "0.2.0",
@@ -52,9 +55,12 @@ public class TextReportTests
     {
         var text = new StringWriter();
 
-        TextReport.Write(Report("x") with { Modules = [new ModuleResult("M11", "Santé", [new Finding { Id = "M11.a", Title = "a", Status = FindingStatus.Unknown, Explanation = "e" }], TimeSpan.Zero)] }, text, useColor: false);
+        TextReport.Write(Report("x") with { Modules = [new ModuleResult("M11", "Santé", [new Finding { Id = "M11.a", Title = "a", Status = FindingStatus.Unknown, Explanation = "e" }], TimeSpan.Zero)] }, text, useColor: false, NoNames);
 
-        Assert.Contains("1 contrôle non lu ne compte pas dans ce score.", text.ToString(), StringComparison.Ordinal);
+        // Le score d'abord, puis ce qui n'y compte pas.
+        var written = text.ToString();
+        var score = written.IndexOf("Score de santé MAUS : 100/100 (excellent)", StringComparison.Ordinal);
+        Assert.True(score >= 0 && score < written.IndexOf("1 contrôle non lu ne compte pas dans ce score.", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -63,20 +69,11 @@ public class TextReportTests
         var text = new StringWriter();
         var wanted = new Finding { Id = "M11.a", Title = "a", Status = FindingStatus.Info, AcknowledgedFrom = FindingStatus.Problem, Explanation = "e" };
 
-        TextReport.Write(Report("x") with { Modules = [new ModuleResult("M11", "Santé", [wanted], TimeSpan.Zero)] }, text, useColor: false);
+        TextReport.Write(Report("x") with { Modules = [new ModuleResult("M11", "Santé", [wanted], TimeSpan.Zero)] }, text, useColor: false, NoNames);
 
         Assert.Contains("Voulu (était : Problème)", text.ToString(), StringComparison.Ordinal);
-        // Ce rapport ne donne pas de score : aucune phrase ne renvoie à « ce score ».
-        Assert.DoesNotContain("score", text.ToString(), StringComparison.OrdinalIgnoreCase);
-    }
-
-    [Fact]
-    public void Without_a_filter_the_text_report_is_unchanged()
-    {
-        var text = new StringWriter();
-
-        TextReport.Write(Report(@"C:\Users\Jean\outil.exe"), text, useColor: false);
-
-        Assert.Contains(@"C:\Users\Jean\outil.exe", text.ToString(), StringComparison.Ordinal);
+        // Rien à dire de plus : le score est là, sans phrase sur un contrôle non lu.
+        Assert.Contains("Score de santé MAUS : 100/100 (excellent)", text.ToString(), StringComparison.Ordinal);
+        Assert.DoesNotContain("dans ce score", text.ToString(), StringComparison.Ordinal);
     }
 }

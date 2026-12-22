@@ -9,7 +9,9 @@ namespace Maus.Core.Workshop;
 /// <param name="OnBattery">Test fait sur batterie ; <c>null</c> : sans objet, inconnu, ou alimentation changée pendant le test.</param>
 /// <param name="Item">Pièce mesurée, telle que le matériel se nomme ; <c>null</c> : sans objet, inconnue, ou mesure notée avant que MAUS ne la garde.</param>
 /// <param name="TestBytes">Taille choisie du test de vitesse du disque ; <c>null</c> : sans objet, ou noté avant que MAUS ne la garde.</param>
-public sealed record BenchmarkEntry(string Kind, double Score, bool Stable, DateTimeOffset At, string? Detail = null, TimeSpan? Duration = null, bool? OnBattery = null, string? Item = null, long? TestBytes = null);
+/// <param name="Unread">Score de santé : nombre de contrôles restés indéterminés, qui ne coûtent aucun point ; <c>null</c> : sans objet, ou noté avant que MAUS ne le garde.</param>
+/// <param name="MausVersion">Score de santé : version de MAUS qui l'a noté ; <c>null</c> : sans objet, ou noté avant que MAUS ne la garde.</param>
+public sealed record BenchmarkEntry(string Kind, double Score, bool Stable, DateTimeOffset At, string? Detail = null, TimeSpan? Duration = null, bool? OnBattery = null, string? Item = null, long? TestBytes = null, int? Unread = null, string? MausVersion = null);
 
 /// <summary>
 /// Historique local des tests, pour comparer un passage aux précédents sur le même PC (après un réglage, par exemple).

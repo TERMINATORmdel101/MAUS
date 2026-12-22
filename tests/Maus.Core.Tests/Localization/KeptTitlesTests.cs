@@ -213,7 +213,7 @@ public sealed class KeptTitlesTests : IDisposable
             var timeline = Maus.Core.Follow.CrashTimelineReader.Read(new FakeEventLogs(), new FakeCim(), new Maus.Core.Follow.CrashTimelineJournal([session]), Day.AddDays(1));
             Assert.EndsWith(shown, Assert.Single(timeline.Lines).What, StringComparison.Ordinal);
             var report = new AuditReport(Day, "0.0", new Maus.Core.Platform.WindowsInfo("Windows 11", "Core", "25H2", 26200, 1000), new Maus.Core.Hardware.HardwareProfile(), true, []);
-            var html = HtmlReport.Build(new HtmlReportInput { After = report, Session = session });
+            var html = HtmlReport.Build(new HtmlReportInput { After = report, Session = session, Privacy = new PrivacyFilter(null, null, null) });
             Assert.Contains("<td>" + Texts.T("Couper l'historique des activités") + "</td>", System.Net.WebUtility.HtmlDecode(html), StringComparison.Ordinal);
         }
     }

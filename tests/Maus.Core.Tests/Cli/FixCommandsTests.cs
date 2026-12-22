@@ -23,6 +23,9 @@ public sealed class FixCommandsTests
     private const string Advanced = @"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced";
     private const string ValueName = "ShowTaskViewButton";
 
+    /// <summary>Filtre qui ne connaît ni compte ni PC : seules les règles générales s'appliquent.</summary>
+    private static readonly PrivacyFilter NoNames = new(null, null, null);
+
     private static PlannedChange Change() => new()
     {
         Id = "M06.taskview",
@@ -136,7 +139,7 @@ public sealed class FixCommandsTests
     {
         var output = new StringWriter();
 
-        FixCommands.PrintPlan([Change() with { Recommended = true, Warning = "Lisez ceci", Risk = "Risque connu", Effect = ChangeEffect.Restart }], output);
+        FixCommands.PrintPlan([Change() with { Recommended = true, Warning = "Lisez ceci", Risk = "Risque connu", Effect = ChangeEffect.Restart }], output, NoNames);
 
         var text = output.ToString();
         Assert.Contains("M06.taskview", text, StringComparison.Ordinal);
@@ -151,7 +154,7 @@ public sealed class FixCommandsTests
     {
         var output = new StringWriter();
 
-        FixCommands.PrintPlan([Change() with { Description = "Première ligne" + Environment.NewLine + "Seconde ligne" }], output);
+        FixCommands.PrintPlan([Change() with { Description = "Première ligne" + Environment.NewLine + "Seconde ligne" }], output, NoNames);
 
         Assert.Contains($"      Première ligne{Environment.NewLine}      Seconde ligne{Environment.NewLine}", output.ToString(), StringComparison.Ordinal);
     }
@@ -202,7 +205,8 @@ public sealed class FixCommandsTests
                 Change() with { Id = "M12.canary", Title = "Discord", Writes = [new SettingWrite(SettingKey.Registry("HKCU", Path, "DiscordCanary"), null)] },
                 Change() with { Id = "M12.seul", Title = "Steam", Writes = [new SettingWrite(SettingKey.Registry("HKCU", Path, "Steam"), null)] },
             ],
-            output);
+            output,
+            NoNames);
 
         var text = output.ToString();
         Assert.Contains("Discord (Discord)", text, StringComparison.Ordinal);
@@ -215,7 +219,7 @@ public sealed class FixCommandsTests
     {
         var output = new StringWriter();
 
-        FixCommands.PrintPlan([Change() with { Id = "M06.a" }, Change() with { Id = "M06.b" }], output);
+        FixCommands.PrintPlan([Change() with { Id = "M06.a" }, Change() with { Id = "M06.b" }], output, NoNames);
 
         Assert.Contains($"{Change().Title} (M06.a)", output.ToString(), StringComparison.Ordinal);
         Assert.Contains($"{Change().Title} (M06.b)", output.ToString(), StringComparison.Ordinal);
@@ -226,7 +230,7 @@ public sealed class FixCommandsTests
     {
         var output = new StringWriter();
 
-        FixCommands.PrintPlan([Change() with { Recommended = true, Advanced = true }], output);
+        FixCommands.PrintPlan([Change() with { Recommended = true, Advanced = true }], output, NoNames);
 
         Assert.Contains("[avancé]", output.ToString(), StringComparison.Ordinal);
     }
@@ -236,7 +240,7 @@ public sealed class FixCommandsTests
     {
         var output = new StringWriter();
 
-        FixCommands.PrintPlan([], output);
+        FixCommands.PrintPlan([], output, NoNames);
 
         Assert.Contains("Aucune correction", output.ToString(), StringComparison.Ordinal);
     }

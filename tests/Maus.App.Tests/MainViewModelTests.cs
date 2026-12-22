@@ -78,11 +78,31 @@ public sealed class MainViewModelTests
         Assert.Contains("ligne d&#39;essai", html, StringComparison.Ordinal);
         Assert.DoesNotContain("Rapport enregistré", html, StringComparison.Ordinal);
 
+        // Aucune correction faite : ni partie vide, ni comparaison.
+        Assert.DoesNotContain("<h2>Corrections", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("Ce qui a changé", html, StringComparison.Ordinal);
+
         // L'utilisateur renonce : le message du document d'avant ne reste pas.
         bench.CheckReportPath = null;
         bench.ViewModel.SaveCheckReportCommand.Execute(null);
         Assert.Equal(3, bench.CheckReportQuestions.Count);
         Assert.False(workshop.HasCheckHint);
+    });
+
+    /// <summary>La fenêtre d'enregistrement revient au dernier dossier choisi : aucun dossier de départ n'est imposé, « Documents » n'est que le premier.</summary>
+    [Fact]
+    public void Every_document_is_saved_from_the_last_folder_used() => UiThread.Run(() =>
+    {
+        var report = DocumentDialog.Create("rapport.html", ".html", "Page web (*.html)|*.html");
+        var table = DocumentDialog.Create("tableau.csv", ".csv", "Tableau CSV (*.csv)|*.csv");
+
+        Assert.Empty(report.InitialDirectory);
+        Assert.Equal(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), report.DefaultDirectory);
+        Assert.NotNull(report.ClientGuid);
+        Assert.Equal(report.ClientGuid, table.ClientGuid);
+        Assert.Equal("rapport.html", report.FileName);
+        Assert.Equal(".csv", "." + table.DefaultExt.TrimStart('.'));
+        return Task.CompletedTask;
     });
 
     [Fact]

@@ -1626,8 +1626,10 @@ public sealed class SmallViewModelsTests
             RunMemoryLoad = (options, _, _, _) => Task.FromResult(new Maus.Core.Workshop.MemoryTestResult(options.Bytes, 0, 10, 80, TimeSpan.FromSeconds(1), stop)),
         };
 
-        // Rien trouvé avant l'arrêt : ni réussite ni problème, et le journal a été lu.
+        // Rien trouvé avant l'arrêt : ni réussite ni problème, et le journal a été lu. L'heure du bilan est notée, même arrêté.
+        Assert.Null(workshop.FullCheckAt);
         await Call(workshop, "RunFullCheckAsync");
+        Assert.NotNull(workshop.FullCheckAt);
         Assert.True(workshop.OutcomeNeutral);
         Assert.Equal("Test interrompu.", workshop.OutcomeText);
         Assert.Equal(3, workshop.FullCheckLines.Count);
@@ -1699,6 +1701,7 @@ public sealed class SmallViewModelsTests
         Assert.False(idleWhileReading);
         Assert.True(workshop.IsIdle);
         Assert.Empty(workshop.FullCheckLines);
+        Assert.Null(workshop.FullCheckAt);
     });
 
     /// <summary>Test du disque lancé avant que les disques aient répondu : ils sont relus au clic, et s'il n'y en a aucun, l'écran le dit.</summary>

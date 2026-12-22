@@ -100,7 +100,10 @@ public sealed partial class MainViewModel : ObservableObject
     /// <summary>Le moteur (audit, corrections, journal) ; remplaçable pour les tests.</summary>
     public IMausEngine Engine { get; init; } = EngineHost.Current;
 
-    /// <summary>Contrôle technique du PC : le dernier audit et les résultats du bilan complet, sur une page où le nom du compte et celui du PC sont masqués.</summary>
+    /// <summary>
+    /// Contrôle technique du PC : le dernier audit, les résultats du bilan complet et les corrections faites depuis l'ouverture de MAUS, sur
+    /// une page où le nom du compte et celui du PC sont masqués.
+    /// </summary>
     private async Task SaveCheckReportAsync()
     {
         if (_lastContext is not { } context || Workshop.FullCheckLines.Count == 0)
@@ -119,11 +122,11 @@ public sealed partial class MainViewModel : ObservableObject
 
         try
         {
-            var html = HtmlReport.Build(new HtmlReportInput { After = CurrentReport(context), NotReadAgain = _notReadAgain, TestLines = [.. Workshop.FullCheckLines], Privacy = PrivacyFilter.ForCurrentUser() });
+            var html = HtmlReport.Build(await ReportInputAsync(context, everySession: true) with { TestLines = [.. Workshop.FullCheckLines], TestsAt = Workshop.FullCheckAt });
             await File.WriteAllTextAsync(path, html, new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
             Workshop.ShowCheckHint(T("Rapport enregistré : {0} (ouvrez-le avec votre navigateur).", path));
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or EngineException)
         {
             Workshop.ShowCheckHint(T("Le rapport n'a pas pu être enregistré : {0}", Maus.Core.Diagnostics.ErrorText.For(ex)));
         }
@@ -136,17 +139,7 @@ public sealed partial class MainViewModel : ObservableObject
     /// <summary>Choix de l'emplacement du contrôle technique : une page web, seul format de ce document.</summary>
     public Func<string, string?> PickCheckReportPath { get; init; } = suggested => AskReportPath(suggested, T("Page web") + " (*.html)|*.html");
 
-    private static string? AskReportPath(string suggested, string filter)
-    {
-        var dialog = new Microsoft.Win32.SaveFileDialog
-        {
-            FileName = suggested,
-            DefaultExt = ".html",
-            Filter = filter,
-            InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
-        };
-        return dialog.ShowDialog() == true ? dialog.FileName : null;
-    }
+    private static string? AskReportPath(string suggested, string filter) => DocumentDialog.Ask(suggested, ".html", filter);
 
     /// <summary>Question du premier lancement sur un portable ; <c>null</c> = « plus tard ».</summary>
     public Func<LaptopPowerChoice?> AskLaptopChoice { get; init; } = () =>
@@ -584,7 +577,6 @@ public sealed partial class MainViewModel : ObservableObject
 
         try
         {
-            var after = CurrentReport(_lastContext);
             var extension = Path.GetExtension(path);
             if (extension.Equals(".json", StringComparison.OrdinalIgnoreCase) || extension.Equals(".csv", StringComparison.OrdinalIgnoreCase))
             {
@@ -592,34 +584,13 @@ public sealed partial class MainViewModel : ObservableObject
                 var isCsv = extension.Equals(".csv", StringComparison.OrdinalIgnoreCase);
 
                 // CSV avec marque UTF-8 : sans elle, Excel affiche mal les accents.
-                var findings = after with { Notice = _notReadAgain ? AuditReport.NotReadAgainNote : null };
+                var findings = CurrentReport(_lastContext) with { Notice = _notReadAgain ? AuditReport.NotReadAgainNote : null };
                 await File.WriteAllTextAsync(path, isCsv ? FindingsCsv.Build(findings, privacy, RegionalCulture) : findings.ToJson(privacy), new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: isCsv));
                 Say(T("Constats enregistrés : {0}", path) + (findings.Notice is { } notice ? Environment.NewLine + notice : string.Empty));
                 return;
             }
 
-            // Test sans droits refait après les corrections : il ne se compare pas à l'audit d'avant, le rapport ne montre que lui.
-            IReadOnlyList<AppliedSession> applied = _lastApplied is null && IsLimitedAudit ? [] : _appliedHere;
-            var sessions = new List<ReportedSession>();
-            foreach (var part in applied)
-            {
-                if (part.Session is { } session && (session.Entries.Count > 0 || part.Verified.Count > 0))
-                {
-                    sessions.Add(new(await CurrentStateOfAsync(session), part.Verified));
-                }
-            }
-
-            var input = new HtmlReportInput
-            {
-                // Vérification faite sans droits : elle non plus ne se compare pas à l'audit d'avant.
-                Before = applied.Count > 0 && !IsLimitedAudit ? applied[0].Before : null,
-                After = after,
-                NotReadAgain = _notReadAgain,
-                EarlierSessions = [.. sessions.SkipLast(1)],
-                Session = sessions.LastOrDefault()?.Session,
-                Outcomes = sessions.LastOrDefault()?.Outcomes ?? [],
-            };
-            var html = HtmlReport.Build(input with { Privacy = PrivacyFilter.ForCurrentUser() });
+            var html = HtmlReport.Build(await ReportInputAsync(_lastContext));
             await File.WriteAllTextAsync(path, html, new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
             Say(T("Rapport enregistré : {0} (ouvrez-le avec votre navigateur).", path));
         }
@@ -627,6 +598,41 @@ public sealed partial class MainViewModel : ObservableObject
         {
             Say(T("Le rapport n'a pas pu être enregistré : {0}", Maus.Core.Diagnostics.ErrorText.For(ex)));
         }
+    }
+
+    /// <summary>
+    /// Le dernier audit et les corrections faites depuis l'ouverture de MAUS, comparés à l'audit d'avant la première : la même matière pour
+    /// le rapport et pour le contrôle technique.
+    /// </summary>
+    /// <param name="everySession">
+    /// Le contrôle technique annonce les corrections faites depuis l'ouverture : il les donne aussi après un audit sans droits, sans rien comparer.
+    /// </param>
+    private async Task<HtmlReportInput> ReportInputAsync(EngineSnapshot context, bool everySession = false)
+    {
+        var after = CurrentReport(context);
+
+        // Test sans droits refait après les corrections : il ne se compare pas à l'audit d'avant, le rapport ne montre que lui.
+        IReadOnlyList<AppliedSession> applied = !everySession && _lastApplied is null && IsLimitedAudit ? [] : _appliedHere;
+        var sessions = new List<ReportedSession>();
+        foreach (var part in applied)
+        {
+            if (part.Session is { } session && (session.Entries.Count > 0 || part.Verified.Count > 0))
+            {
+                sessions.Add(new(await CurrentStateOfAsync(session), part.Verified));
+            }
+        }
+
+        return new HtmlReportInput
+        {
+            // Un audit fait sans droits ne se compare pas à l'audit d'avant.
+            Before = applied.Count > 0 && !IsLimitedAudit ? applied[0].Before : null,
+            After = after,
+            NotReadAgain = _notReadAgain,
+            EarlierSessions = [.. sessions.SkipLast(1)],
+            Session = sessions.LastOrDefault()?.Session,
+            Outcomes = sessions.LastOrDefault()?.Outcomes ?? [],
+            Privacy = PrivacyFilter.ForCurrentUser(),
+        };
     }
 
     /// <summary>

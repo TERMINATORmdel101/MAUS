@@ -7,8 +7,8 @@ namespace Maus.Core.Reporting;
 
 /// <summary>
 /// Masque ce qui identifie la personne ou le PC dans un texte partagé : dossier du profil, adresses e-mail, identifiant de compte (SID),
-/// domaine Windows, nom d'utilisateur, nom du PC, adresses MAC et numéros de série annoncés comme tels. Un nom complet ou une adresse IP
-/// ne sont pas reconnus (<see cref="HelpSummary.AnonymizationNote"/> le dit à l'utilisateur).
+/// domaine Windows, nom d'utilisateur, nom du PC, adresses MAC et numéros de série annoncés comme tels. Un nom complet, un nom donné à un
+/// appareil ou à un partage réseau et une adresse IP ne sont pas reconnus (<see cref="HelpSummary.AnonymizationNote"/> le dit à l'utilisateur).
 /// </summary>
 public sealed partial class PrivacyFilter
 {
@@ -38,7 +38,11 @@ public sealed partial class PrivacyFilter
 
         // Le PC avant le compte : son nom contient souvent celui du compte (« PC-ALEX »).
         AddWord(machineName, T("[nom-du-pc]"), T("nom du PC"));
-        AddWord(userName, T("[utilisateur]"), T("nom d'utilisateur"));
+        if (!IsCommonName(userName))
+        {
+            AddWord(userName, T("[utilisateur]"), T("nom d'utilisateur"));
+        }
+
         if (!string.Equals(domainName, machineName, StringComparison.OrdinalIgnoreCase))
         {
             AddWord(domainName, T("[domaine]"), T("domaine Windows"));
@@ -46,8 +50,9 @@ public sealed partial class PrivacyFilter
         _rules.Add((MacPattern(), T("[adresse-mac]"), T("adresse MAC")));
         _rules.Add((SerialPattern(), T("[numéro-de-série]"), T("numéro de série")));
 
-        // Le dossier de tout autre compte du PC : son nom n'est connu d'aucune des règles ci-dessus.
-        _rules.Add((new Regex(@"[A-Za-z]:[\\/]Users[\\/][^\\/:*?""<>|;]+", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant),
+        // Le dossier de tout autre compte du PC : son nom n'est connu d'aucune des règles ci-dessus. Les dossiers de Windows qui ne sont
+        // à personne restent, seulement quand le nom est entier (fin de ligne ou séparateur d'une liste) : « Public Durand » serait un compte.
+        _rules.Add((new Regex(@"[A-Za-z]:[\\/]Users[\\/](?!(?:Public|Default|All Users)\s*(?:[\\/:*?""<>|;,)\r\n]|$))[^\\/:*?""<>|;]+", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant),
             @"%SystemDrive%\Users\" + T("[compte]"), T("dossier d'un autre compte")));
     }
 
@@ -92,7 +97,29 @@ public sealed partial class PrivacyFilter
             ? Regex.Escape(name)
             : $@"(?<!\p{{L}}){Regex.Escape(name)}(?!\p{{L}})";
         _rules.Add((new Regex(pattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant), replacement, label));
+
+        // Les codes des constats portent un nom lu sur le PC en minuscules, espaces et accents remplacés par un ou plusieurs tirets :
+        // « Prénom Nom » y devient « pr-nom-nom ». Dans un code seulement : cette forme perd les lettres accentuées, et peut être un mot
+        // courant ou une année dans le reste du texte (« Ümit » donne « mit », « avec » en allemand).
+        var coded = Modules.M12Startup.StartupParsers.Slug(name);
+        if (coded.Length >= 3 && !string.Equals(coded, name, StringComparison.OrdinalIgnoreCase))
+        {
+            _rules.Add((new Regex($@"{InsideACode}(?<![\p{{L}}\p{{N}}]){Regex.Escape(coded).Replace("-", "-+", StringComparison.Ordinal)}(?![\p{{L}}\p{{N}}])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant), replacement, label));
+        }
     }
+
+    /// <summary>Ce qui précède est le début d'un code de constat ou de correction (<c>M12.run-</c>), dont une partie a pu déjà être masquée.</summary>
+    private const string InsideACode = @"(?<=(?<![\p{L}\p{N}])M\d{2}\.(?:[a-z0-9._-]|\[[^\[\]]*\])*)";
+
+    /// <summary>
+    /// Noms de compte qui ne désignent personne et sont aussi des mots courants : les effacer partout abîmerait les phrases de MAUS et les
+    /// noms des pièces (« X570 GAMING »). Ils restent masqués dans un dossier de compte et dans <c>DOMAINE\compte</c>.
+    /// </summary>
+    private static readonly string[] CommonNames =
+        ["utilisateur", "user", "usuario", "usuário", "benutzer", "admin", "administrateur", "administrator", "administrador", "gaming", "pc", "test", "client"];
+
+    private static bool IsCommonName(string? userName) =>
+        userName is not null && CommonNames.Contains(userName.Trim(), StringComparer.OrdinalIgnoreCase);
 
     /// <summary><c>DOMAINE\compte</c>, quelle que soit la longueur du nom. Un élément d'un chemin (<c>D:\Jeux\compte</c>) n'en est pas un.</summary>
     private void AddDomainQualifiedAccount(string? userName)
@@ -104,10 +131,18 @@ public sealed partial class PrivacyFilter
         }
     }
 
-    /// <summary>Compte de une ou deux lettres : trop court pour un mot du texte, il reste reconnu comme élément d'un chemin.</summary>
+    /// <summary>
+    /// Compte de une ou deux lettres : trop court pour un mot du texte, il reste reconnu comme élément d'un chemin. Un nom banal
+    /// (<see cref="CommonNames"/>) ne l'est que dans le dossier des comptes, réseau compris : « utilisateur/administrateur » est une phrase.
+    /// </summary>
     private void AddAccountInPaths(string? userName)
     {
-        if (!string.IsNullOrWhiteSpace(userName) && userName.Trim().Length < 3)
+        if (IsCommonName(userName))
+        {
+            _rules.Add((new Regex($@"(?<=[\\/]Users[\\/]){Regex.Escape(userName!.Trim())}(?!\p{{L}})", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant),
+                T("[utilisateur]"), T("nom d'utilisateur")));
+        }
+        else if (!string.IsNullOrWhiteSpace(userName) && userName.Trim().Length < 3)
         {
             _rules.Add((new Regex($@"(?<=[\\/]){Regex.Escape(userName.Trim())}(?![\p{{L}}\p{{N}}.])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant),
                 T("[utilisateur]"), T("nom d'utilisateur")));
@@ -119,8 +154,8 @@ public sealed partial class PrivacyFilter
     [GeneratedRegex(@"[\w.+-]+@[\w-]+(\.[\w-]+)+", RegexOptions.CultureInvariant)]
     private static partial Regex EmailPattern();
 
-    /// <summary>Compte local ou de domaine (S-1-5-21), compte Microsoft (S-1-11-96), compte Entra (S-1-12-1) ; souvent collé à un nom de tâche.</summary>
-    [GeneratedRegex(@"S-1-(?:5-21|11-96|12-1)(?:-\d+)+", RegexOptions.CultureInvariant)]
+    /// <summary>Compte local ou de domaine (S-1-5-21), compte Microsoft (S-1-11-96), compte Entra (S-1-12-1) ; souvent collé à un nom de tâche, en minuscules dans les codes.</summary>
+    [GeneratedRegex(@"S-1-(?:5-21|11-96|12-1)(?:-\d+)+", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex SidPattern();
 
     /// <summary>Six octets séparés par « : » ou « - » (pas douze chiffres collés : trop de références de pièces y ressemblent).</summary>
@@ -161,7 +196,7 @@ public static partial class HelpSummary
         }
 
         Line(T("- Windows : {0} {1} (build {2})", report.Windows.ProductName, report.Windows.DisplayVersion, report.Windows.FullBuild));
-        Line(T("- PC : {0}", Machine(report)));
+        Line(T("- PC : {0}", Machine(report, privacy)));
         if (Value(report, "M08.bios-age", privacy) is { } bios)
         {
             Line(T("- BIOS : {0}", bios));
@@ -217,8 +252,8 @@ public static partial class HelpSummary
             Line(T("- Ces 30 derniers jours : {0}", recent));
         }
 
-        var important = findings
-            .Where(f => f.Status is FindingStatus.Problem or FindingStatus.Warning)
+        // Un sujet signalé par deux modules n'a qu'une ligne, comme dans « À traiter » du rapport.
+        var important = HealthScore.OncePerSubject(findings.Where(f => f.Status is FindingStatus.Problem or FindingStatus.Warning))
             .OrderByDescending(f => f.Status)
             .ThenByDescending(f => f.Severity)
             .ToList();
@@ -276,14 +311,14 @@ public static partial class HelpSummary
         var done = privacy.Removed.Count == 0
             ? T("Anonymisation : aucun nom d'utilisateur, nom de PC ni adresse e-mail n'a été trouvé dans ce résumé.")
             : T("Anonymisation : MAUS a retiré de ce résumé : {0}.", string.Join(", ", privacy.Removed));
-        return done + " " + T("MAUS ne repère pas un nom complet ni une adresse IP, et ne les masque donc pas : relisez le texte avant de le partager.");
+        return done + " " + T("MAUS ne repère ni un nom complet, ni un nom donné à un appareil ou à un partage réseau, ni une adresse IP, et ne les masque donc pas : relisez le texte avant de le partager.");
     }
 
-    private static string Machine(AuditReport report)
+    private static string Machine(AuditReport report, PrivacyFilter privacy)
     {
         var hardware = report.Hardware;
         var kind = Labels.Of(hardware.FormFactor);
-        if (Value(report, "M08.board") is { } board)
+        if (Value(report, "M08.board", privacy) is { } board)
         {
             return $"{kind} · {board}";
         }
@@ -313,10 +348,10 @@ public static partial class HelpSummary
         return line.Append(CultureInfo.InvariantCulture, $" ({finding.Id})").ToString();
     }
 
-    private static string? Value(AuditReport report, string findingId, PrivacyFilter? privacy = null) =>
+    private static string? Value(AuditReport report, string findingId, PrivacyFilter privacy) =>
         report.Modules.SelectMany(m => m.Findings).FirstOrDefault(f => f.Id == findingId && f.Status != FindingStatus.Unknown) is { Current: { } full } finding
             && (finding.ShortCurrent ?? full) is var current
-            ? Shorten(privacy?.Mask(current) ?? current)
+            ? Shorten(privacy.Mask(current))
             : null;
 
     private static string OneLine(string value) =>

@@ -48,17 +48,7 @@ public sealed partial class MainViewModel
     public ICommand PrintPcFileCommand => _printPcFile ??= new AsyncCommand(PrintPcFile);
 
     /// <summary>Choix de l'emplacement de la page (nom proposé) ; <c>null</c> si l'utilisateur renonce. Remplaçable pour les tests.</summary>
-    internal Func<string, string?> PickPcFilePath { get; set; } = suggested =>
-    {
-        var dialog = new Microsoft.Win32.SaveFileDialog
-        {
-            FileName = suggested,
-            DefaultExt = ".html",
-            Filter = T("Page web") + " (*.html)|*.html",
-            InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
-        };
-        return dialog.ShowDialog() == true ? dialog.FileName : null;
-    };
+    internal Func<string, string?> PickPcFilePath { get; set; } = suggested => DocumentDialog.Ask(suggested, ".html", T("Page web") + " (*.html)|*.html");
 
     /// <summary>Impression du texte relu ; <c>false</c> si l'utilisateur renonce. Remplaçable pour les tests.</summary>
     internal Func<string, bool> PrintPcFileText { get; set; } = Views.ReportPrinter.Print;

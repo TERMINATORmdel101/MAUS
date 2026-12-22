@@ -30,21 +30,17 @@ public sealed record AuditReport(
     /// <summary>À dire en tête d'un document quand rien n'a été relu depuis les dernières écritures (audit de vérification en échec, ou jamais lancé).</summary>
     public static string NotReadAgainNote => T("L'état du PC après les dernières corrections ou annulations n'a pas pu être relu : l'audit de vérification a échoué ou n'a pas eu lieu. Le score et les constats de ce document sont ceux de l'audit d'avant. Relancez l'audit dans MAUS pour voir l'état actuel.");
 
-    /// <param name="privacy">Masque chaque valeur de texte, jamais les noms de champs ni les états ; <c>null</c> : rien n'est masqué.</param>
-    public string ToJson(PrivacyFilter? privacy = null)
+    /// <param name="privacy">Masque chaque valeur de texte, jamais les noms de champs ni les états.</param>
+    public string ToJson(PrivacyFilter privacy)
     {
-        var exported = ForExport();
-        if (privacy is null)
-        {
-            return JsonSerializer.Serialize(exported, JsonOptions);
-        }
+        ArgumentNullException.ThrowIfNull(privacy);
 
         // Export demandé à la main, avec le filtre de cet export : rien à réutiliser d'une fois sur l'autre.
 #pragma warning disable CA1869
         var options = new JsonSerializerOptions(JsonOptions);
 #pragma warning restore CA1869
         options.Converters.Add(new MaskedText(privacy));
-        return JsonSerializer.Serialize(exported, options);
+        return JsonSerializer.Serialize(ForExport(), options);
     }
 
     /// <summary>

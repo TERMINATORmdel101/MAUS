@@ -30,11 +30,14 @@ public sealed record HtmlReportInput
     /// <summary>Résultats des tests : le rapport devient le « contrôle technique » du PC.</summary>
     public IReadOnlyList<string> TestLines { get; init; } = [];
 
+    /// <summary>Fin de ces tests : l'audit du même document peut dater d'une autre heure ; <c>null</c> si elle n'est pas connue.</summary>
+    public DateTimeOffset? TestsAt { get; init; }
+
     /// <summary>
     /// Masque nom d'utilisateur, dossier du profil, nom du PC et e-mails dans tous les textes du rapport (exclusions Defender,
-    /// chemins…). L'application et <c>maus --html</c> passent <see cref="PrivacyFilter.ForCurrentUser"/> ; sans filtre, rien n'est masqué.
+    /// chemins…). L'application et <c>maus --html</c> passent <see cref="PrivacyFilter.ForCurrentUser"/>.
     /// </summary>
-    public PrivacyFilter? Privacy { get; init; }
+    public required PrivacyFilter Privacy { get; init; }
 
     /// <summary>Rapport écrit par l'outil en ligne de commande : lui seul dit la commande qui annule, l'outil n'est pas livré avec MAUS.</summary>
     public bool FromCommandLine { get; init; }
@@ -97,7 +100,13 @@ public static class HtmlReport
     private static string BuildCore(HtmlReportInput input)
     {
         input = input.NotReadAgain ? input with { Before = null } : input;
-        var after = input.TestLines.Count > 0 ? WithoutTestsNotice(input.After) : input.After;
+        if (input.TestLines.Count > 0)
+        {
+            // Des deux côtés : retiré d'un seul, ce constat passerait pour un changement du PC.
+            input = input with { After = WithoutTestsNotice(input.After), Before = input.Before is { } earlierAudit ? WithoutTestsNotice(earlierAudit) : null };
+        }
+
+        var after = input.After;
         var html = new StringBuilder();
         var title = input.TestLines.Count > 0 ? T("Contrôle technique du PC") : input.Before is null ? T("Rapport d'audit MAUS") : T("Rapport avant/après MAUS");
         html.Append(CultureInfo.InvariantCulture, $"<!DOCTYPE html><html lang=\"{Language}\"><head><meta charset=\"utf-8\">")
@@ -170,7 +179,13 @@ public static class HtmlReport
 
         if (input.TestLines.Count > 0)
         {
-            html.Append(CultureInfo.InvariantCulture, $"<section><h2>{E(T("Résultats des tests"))}</h2><ul>");
+            html.Append(CultureInfo.InvariantCulture, $"<section><h2>{E(T("Résultats des tests"))}</h2>");
+            if (input.TestsAt is { } testsAt)
+            {
+                html.Append(CultureInfo.InvariantCulture, $"<p class=\"was\">{E(T("Tests faits le {0:g}.", testsAt.LocalDateTime))}</p>");
+            }
+
+            html.Append("<ul>");
             foreach (var line in input.TestLines)
             {
                 html.Append(CultureInfo.InvariantCulture, $"<li>{E(line)}</li>");
@@ -491,7 +506,7 @@ public static class HtmlReport
 
     /// <summary>Échappe seulement ce qui compte en HTML ; les accents restent lisibles (page en UTF-8).</summary>
     /// <remarks>Le masquage se fait sur le texte brut, avant l'échappement : il ne peut jamais toucher une balise.</remarks>
-    private static string E(string text) => (t_privacy is { } privacy ? privacy.Mask(text) : text)
+    private static string E(string text) => t_privacy!.Mask(text)
         .Replace("&", "&amp;", StringComparison.Ordinal)
         .Replace("<", "&lt;", StringComparison.Ordinal)
         .Replace(">", "&gt;", StringComparison.Ordinal)

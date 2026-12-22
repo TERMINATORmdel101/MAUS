@@ -18,6 +18,7 @@ public class ScoreTrendsTests
                 new Finding { Id = "a", Title = "a", Status = FindingStatus.Problem, Severity = Severity.High, Explanation = "e" },
                 new Finding { Id = "b", Title = "b", Status = FindingStatus.Improvable, Severity = Severity.Low, Explanation = "e" },
                 new Finding { Id = "c", Title = "c", Status = FindingStatus.Ok, Explanation = "e" },
+                new Finding { Id = "d", Title = "d", Status = FindingStatus.Unknown, Explanation = "e" },
             ], TimeSpan.Zero),
         ];
 
@@ -28,6 +29,8 @@ public class ScoreTrendsTests
         // Un problème important plafonne le score à 74 (HealthScore.HighCap).
         Assert.Equal(74, entry.Score);
         Assert.Equal("1/0/1", entry.Detail);
+        Assert.Equal(1, entry.Unread);
+        Assert.Equal(AppVersion.Display, entry.MausVersion);
     }
 
     [Fact]
@@ -155,6 +158,67 @@ public class ScoreTrendsTests
         Assert.Equal($"Score stable depuis le {date} (2 audits).", ScoreTrends.DescribeHealth([At(80, 0), At(80, 1)]));
         Assert.Equal($"En hausse de 6 points depuis le {date}.", ScoreTrends.DescribeHealth([At(80, 0), At(84, 1), At(86, 2)]));
         Assert.Equal($"En baisse d'1 point depuis le {date}.", ScoreTrends.DescribeHealth([At(80, 0), At(79, 1)]));
+    }
+
+    /// <summary>Un contrôle non lu ne coûte aucun point, et une version de MAUS peut ajouter un contrôle : la tendance ne parle que du PC.</summary>
+    [Fact]
+    public void The_trend_compares_only_audits_of_the_same_version_with_as_many_unread_controls()
+    {
+        BenchmarkEntry At(double score, int day, int? unread, string? version) => new(ScoreTrends.HealthKind, score, true, Day.AddDays(day), Unread: unread, MausVersion: version);
+        string Date(int day) => Day.AddDays(day).LocalDateTime.ToString("d", System.Globalization.CultureInfo.GetCultureInfo("fr-FR"));
+        const string NewVersion = "MAUS a changé de version : la comparaison repart de cet audit.";
+        const string OtherUnread = "Pas de comparaison : le nombre de contrôles non lus a changé.";
+
+        Assert.Equal($"En hausse de 6 points depuis le {Date(0)}.", ScoreTrends.DescribeHealth([At(80, 0, 2, "1"), At(86, 1, 2, "1")]));
+        Assert.Equal(OtherUnread, ScoreTrends.DescribeHealth([At(80, 0, 0, "1"), At(84, 1, 1, "1")]));
+        Assert.Equal(NewVersion, ScoreTrends.DescribeHealth([At(80, 0, 0, "1"), At(76, 1, 0, "2")]));
+
+        // Un score noté avant que MAUS ne garde sa version compte comme une autre version.
+        Assert.Equal(NewVersion, ScoreTrends.DescribeHealth([At(80, 0, null, null), At(76, 1, 0, "2")]));
+        Assert.Equal($"En baisse de 4 points depuis le {Date(0)}.", ScoreTrends.DescribeHealth([At(80, 0, null, null), At(76, 1, null, null)]));
+
+        // Série mélangée : la plus ancienne entrée comparable sert de départ, les autres ne comptent pas.
+        Assert.Equal($"En hausse de 2 points depuis le {Date(2)}.", ScoreTrends.DescribeHealth([At(60, 0, null, null), At(70, 1, 1, "2"), At(80, 2, 0, "2"), At(90, 3, 1, "2"), At(82, 4, 0, "2")]));
+        Assert.Equal($"Score stable depuis le {Date(1)} (2 audits).", ScoreTrends.DescribeHealth([At(60, 0, 0, "1"), At(80, 1, 0, "2"), At(90, 2, 3, "2"), At(80, 3, 0, "2")]));
+
+        // La courbe, elle, garde tous les scores.
+        Assert.Equal([80.0, 76.0], ScoreTrends.Series([At(80, 0, 0, "1"), At(76, 1, 4, "2")], ScoreTrends.HealthKind).Select(e => e.Score));
+    }
+
+    /// <summary>La courbe de l'audit de la semaine suit la même règle que celle de l'accueil.</summary>
+    [Fact]
+    public void The_weekly_curve_compares_only_audits_of_the_same_version_with_as_many_unread_controls()
+    {
+        BenchmarkEntry At(double score, int week, int? unread, string? version) => new(ScoreTrends.WeeklyHealthKind, score, true, Day.AddDays(7 * week), Unread: unread, MausVersion: version);
+
+        Assert.EndsWith(". MAUS a changé de version : la comparaison repart de cet audit.", ScoreTrends.Describe([At(85, 0, 0, "1"), At(81, 1, 0, "2")]), StringComparison.Ordinal);
+        Assert.EndsWith(". Pas de comparaison : le nombre de contrôles non lus a changé.", ScoreTrends.Describe([At(85, 0, 0, "1"), At(89, 1, 1, "1")]), StringComparison.Ordinal);
+
+        var text = ScoreTrends.Describe([At(60, 0, null, null), At(70, 1, 1, "2"), At(80, 2, 0, "2"), At(90, 3, 1, "2"), At(82, 4, 0, "2")]);
+        Assert.Contains("80 → 82", text, StringComparison.Ordinal);
+        Assert.EndsWith("(+2 points)", text, StringComparison.Ordinal);
+    }
+
+    /// <summary>Un historique écrit avant ces deux nombres se lit sans erreur, et ce qui est noté maintenant se relit entier.</summary>
+    [Fact]
+    public void An_older_score_history_is_still_read()
+    {
+        var folder = Directory.CreateTempSubdirectory("maus-trends-").FullName;
+        try
+        {
+            var path = Path.Combine(folder, "health-history.json");
+            File.WriteAllText(path, $$"""[{"Kind":"{{ScoreTrends.HealthKind}}","Score":80,"Stable":true,"At":"2026-09-20T12:00:00+00:00","Detail":"0/1/2","Duration":null,"OnBattery":null}]""");
+            var history = new BenchmarkHistory(path);
+            history.Add(new BenchmarkEntry(ScoreTrends.HealthKind, 85, true, Day.AddDays(1), "0/1/1", Unread: 3, MausVersion: "2"));
+
+            var read = history.Load();
+
+            Assert.Equal([(80.0, null, null), (85.0, (int?)3, "2")], read.Select(e => (e.Score, e.Unread, e.MausVersion)));
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
     }
 
     /// <summary>Le barème a changé : le même PC ne doit pas paraître « en hausse » ni « en baisse » à cause d'une version de MAUS.</summary>

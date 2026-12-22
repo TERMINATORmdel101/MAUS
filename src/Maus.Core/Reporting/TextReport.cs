@@ -7,13 +7,14 @@ public static class TextReport
 {
     /// <param name="privacy">
     /// Masque les textes lus sur le PC (chemins du profil, nom du compte, nom du PC…), comme le HTML et le résumé : « maus > rapport.txt »
-    /// donne un fichier qu'on envoie volontiers. <c>null</c> : rien n'est masqué.
+    /// donne un fichier qu'on envoie volontiers.
     /// </param>
-    public static void Write(AuditReport report, TextWriter writer, bool useColor, PrivacyFilter? privacy = null)
+    public static void Write(AuditReport report, TextWriter writer, bool useColor, PrivacyFilter privacy)
     {
         ArgumentNullException.ThrowIfNull(report);
         ArgumentNullException.ThrowIfNull(writer);
-        string Shown(string text) => privacy?.Mask(text) ?? text;
+        ArgumentNullException.ThrowIfNull(privacy);
+        string Shown(string text) => privacy.Mask(text);
 
         writer.WriteLine(T("MAUS {0} — audit en lecture seule, aucune modification", report.MausVersion));
         writer.WriteLine(T("{0} {1} (build {2})", report.Windows.ProductName, report.Windows.DisplayVersion, report.Windows.FullBuild));
@@ -23,9 +24,12 @@ public static class TextReport
             writer.WriteLine(T("Sans droits administrateur : certains contrôles restent indéterminés."));
         }
 
-        if (HealthScore.PartialNote(HealthScore.Explain(report.Modules)) is { } partial)
+        // Le score d'abord : les deux phrases qui suivent parlent de lui.
+        var breakdown = HealthScore.Explain(report.Modules);
+        writer.WriteLine(T("- Score de santé MAUS : {0}/100 ({1})", breakdown.Score, HealthScore.Describe(breakdown.Score)));
+        if (HealthScore.PartialNote(breakdown) is { } partial)
         {
-            writer.WriteLine(partial);
+            writer.WriteLine(Shown(partial));
         }
 
         if (report.IsElevated && HealthScore.UnknownNote(report.Modules) is { } unknown)

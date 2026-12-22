@@ -271,6 +271,7 @@ if (fixMode)
                 After = AuditReport.Create(afterContext, after),
                 Session = fixContext.Journal.Load(session.Id) ?? session,
                 Outcomes = verified,
+                Privacy = PrivacyFilter.ForCurrentUser(),
             }, Console.Out, Console.Error);
         }
     }
@@ -296,7 +297,7 @@ if (json)
 }
 else if (htmlPath is not null)
 {
-    reportSaved = HtmlReportFile.Write(htmlPath, new HtmlReportInput { After = report }, Console.Out, Console.Error);
+    reportSaved = HtmlReportFile.Write(htmlPath, new HtmlReportInput { After = report, Privacy = PrivacyFilter.ForCurrentUser() }, Console.Out, Console.Error);
 }
 else
 {

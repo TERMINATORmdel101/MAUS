@@ -96,7 +96,7 @@ public sealed class AuditOutputTests : IDisposable
             Entries = { new JournalEntry { ChangeId = "a", ModuleId = "M06", ChangeTitle = "A", Key = SettingKey.Registry("HKCU", @"Software\X", "a"), State = EntryState.Applied } },
         };
 
-        Assert.True(HtmlReportFile.Write(path, new HtmlReportInput { After = report, Session = session }, new StringWriter(), new StringWriter()));
+        Assert.True(HtmlReportFile.Write(path, new HtmlReportInput { After = report, Session = session, Privacy = PrivacyFilter.ForCurrentUser() }, new StringWriter(), new StringWriter()));
 
         Assert.Contains("maus --revert s1", File.ReadAllText(path), StringComparison.Ordinal);
     }

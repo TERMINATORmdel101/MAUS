@@ -870,7 +870,7 @@ public static class Ui
 
     public static string SaveCheck => T("Enregistrer le contrôle technique");
 
-    public static string TipSaveCheck => T("Une page qui réunit le dernier audit et les résultats des tests, pratique pour acheter ou vendre un PC. Noms du compte et du PC masqués ; un nom donné à un appareil peut rester : relisez avant d'envoyer.");
+    public static string TipSaveCheck => T("Une page qui réunit le dernier audit, les résultats des tests et les corrections faites depuis l'ouverture de MAUS, pratique pour acheter ou vendre un PC. Noms du compte et du PC masqués ; un nom donné à un appareil peut rester : relisez avant d'envoyer.");
 
     public static string TipNeedsAudit => T("Disponible après le premier audit. Lancez-le depuis l'accueil.");
 

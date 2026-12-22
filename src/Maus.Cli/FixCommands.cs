@@ -49,8 +49,8 @@ internal static class FixCommands
         }
     }
 
-    /// <param name="privacy">Masque les textes affichés, jamais l'identifiant : <c>--apply</c> l'attend tel quel. <c>null</c> : rien n'est masqué.</param>
-    public static void PrintPlan(IReadOnlyList<PlannedChange> plan, TextWriter output, PrivacyFilter? privacy = null)
+    /// <param name="privacy">Masque les textes affichés, jamais l'identifiant : <c>--apply</c> l'attend tel quel.</param>
+    public static void PrintPlan(IReadOnlyList<PlannedChange> plan, TextWriter output, PrivacyFilter privacy)
     {
         if (plan.Count == 0)
         {
@@ -58,7 +58,7 @@ internal static class FixCommands
             return;
         }
 
-        string Shown(string text) => privacy?.Mask(text) ?? text;
+        string Shown(string text) => privacy.Mask(text);
 
         var titles = DistinctTitles(plan);
         foreach (var group in plan.GroupBy(c => c.ModuleId))
