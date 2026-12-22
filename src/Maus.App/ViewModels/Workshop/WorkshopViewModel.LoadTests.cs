@@ -107,7 +107,12 @@ public sealed partial class WorkshopViewModel
             return;
         }
 
-        await SampleBeforeTestAsync();
+        if (!await CanReadCpuTemperatureAsync())
+        {
+            CoolingStatus = _coolingRefusal = NoCoolingMeasure();
+            return;
+        }
+
         if (!_confirm(T("Lancer le test de refroidissement ?"), Maus.Core.Reporting.ConfirmationText.Build(
             T("30 secondes au repos, 5 minutes de charge sur tous les cœurs, puis jusqu'à 2 minutes de retour au calme : ne lancez rien d'autre pendant ce temps."),
             T("Le PC chauffera et ses ventilateurs accéléreront. Le test s'arrête tout seul si une température devient trop haute.") + TemperatureCaveat())))
@@ -126,7 +131,8 @@ public sealed partial class WorkshopViewModel
             await Collect(idle, TimeSpan.FromSeconds(30), cancellation.Token);
             if (idle.Count == 0)
             {
-                CoolingStatus = T("MAUS ne lit pas la température du processeur sur ce PC : ce test ne peut rien mesurer. Les capteurs avancés (PawnIO) peuvent la donner.");
+                Report(TestOutcome.Incomplete);
+                CoolingStatus = _coolingRefusal = NoCoolingMeasure();
                 return;
             }
 
@@ -143,7 +149,7 @@ public sealed partial class WorkshopViewModel
             errors = result.Errors;
             if (result.Aborted)
             {
-                Report(TestOutcome.Stopped);
+                Report(TestOutcome.Stopped, errorsFound: errors > 0);
                 CoolingStatus = T("Test interrompu : {0}", result.AbortReason) + ErrorsBeforeStop(errors);
                 return;
             }
@@ -165,7 +171,9 @@ public sealed partial class WorkshopViewModel
 
             if (CoolingResult.From(idle, load, after) is not { } cooling)
             {
-                CoolingStatus = T("MAUS n'a pas pu lire la température pendant la charge : pas de résultat.");
+                Report(errors > 0 ? TestOutcome.Problem : TestOutcome.Incomplete);
+                CoolingStatus = (errors > 0 ? T("INSTABLE : {0} erreur(s) de calcul. Revenez aux réglages d'origine du BIOS (surcadençage, tension) et vérifiez le refroidissement.", errors) + " " : string.Empty)
+                    + T("MAUS n'a pas pu lire la température pendant la charge : pas de résultat.");
                 return;
             }
 
@@ -193,7 +201,7 @@ public sealed partial class WorkshopViewModel
         }
         catch (OperationCanceledException)
         {
-            Report(TestOutcome.Stopped);
+            Report(TestOutcome.Stopped, errorsFound: errors > 0);
             CoolingStatus = T("Test interrompu.") + ErrorsBeforeStop(errors);
         }
         finally
@@ -201,6 +209,42 @@ public sealed partial class WorkshopViewModel
             await StopTestAsync();
         }
     }
+
+    /// <summary>
+    /// Température du processeur lisible, demandée avant la question et l'attente au repos. Avec PawnIO, la première valeur n'arrive
+    /// qu'après quelques mesures : MAUS l'attend un court moment (<see cref="CoolingWait"/>). Le résultat du test précédent reste affiché
+    /// tant qu'un nouveau test n'a pas commencé.
+    /// </summary>
+    private async Task<bool> CanReadCpuTemperatureAsync()
+    {
+        // Un ancien refus n'est pas un résultat : la température est peut-être lue maintenant.
+        var shown = CoolingStatus == _coolingRefusal ? string.Empty : CoolingStatus;
+        await WithPreparingAsync(async () =>
+        {
+            // Compté après la première mesure, qui ouvre les capteurs et peut être lente.
+            await SampleLiveAsync();
+            var end = DateTimeOffset.Now + CoolingWait;
+            while (CpuDegrees() is null && DateTimeOffset.Now < end && CpuTemperatureState() is CpuTemperatureWatch.Pending or CpuTemperatureWatch.NoTemperature)
+            {
+                CoolingStatus = T("Lecture de la température du processeur…");
+                await Task.Delay(TimeSpan.FromSeconds(1));
+                await SampleLiveAsync();
+            }
+        });
+        CoolingStatus = shown;
+        return CpuDegrees() is not null;
+    }
+
+    /// <summary>Attente la plus longue de la température, après la première mesure ; remplaçable pour les tests.</summary>
+    internal TimeSpan CoolingWait { get; init; } = ThermalWatchdog.Grace;
+
+    /// <summary>Dernier refus affiché faute de température.</summary>
+    private string? _coolingRefusal;
+
+    /// <summary>Pourquoi le test de refroidissement ne peut rien mesurer : pilote absent, ou installé mais muet en ce moment.</summary>
+    private string NoCoolingMeasure() => CpuTemperatureState() == CpuTemperatureWatch.NoDriver
+        ? T("MAUS ne lit pas la température du processeur sur ce PC : ce test ne peut rien mesurer. Les capteurs avancés (PawnIO) peuvent la donner.")
+        : T("MAUS ne lit pas la température du processeur en ce moment : ce test ne peut rien mesurer. Regardez l'état des capteurs avancés dans l'onglet En direct, puis recommencez.");
 
     /// <summary>
     /// Verdict du refroidissement : une erreur de calcul est un problème. Un processeur monté à sa limite de température ne vaut ni
@@ -295,8 +339,9 @@ public sealed partial class WorkshopViewModel
                 }
             }
 
-            var (outcome, text) = CombinedVerdict(await cpu, memory);
-            Report(outcome);
+            var result = await cpu;
+            var (outcome, text) = CombinedVerdict(result, memory);
+            Report(outcome, errorsFound: result.Errors + memory.Errors > 0);
             CombinedStatus = text;
         });
     }
@@ -329,8 +374,8 @@ public sealed partial class WorkshopViewModel
 
         return memory.State switch
         {
-            CombinedVramState.NotTested => (TestOutcome.None, T("Processeur sans erreur, mais la mémoire vidéo n'a pas pu être testée ({0}) : la charge n'a pas été combinée, donc pas de verdict. Fermez les jeux et applications 3D, puis relancez le test.", failure)),
-            CombinedVramState.Partial => (TestOutcome.None, T("Processeur et mémoire vidéo sans erreur, mais la carte graphique a refusé de continuer {0} fois ({1}) : la charge n'a été combinée qu'une partie du temps, donc pas de verdict complet. Si l'écran est devenu noir un instant, le pilote a été réinitialisé, ce qui peut venir d'une instabilité sous charge : relancez le test, et si cela se répète, revenez aux réglages d'origine.", memory.Failures, failure)),
+            CombinedVramState.NotTested => (TestOutcome.Incomplete, T("Processeur sans erreur, mais la mémoire vidéo n'a pas pu être testée ({0}) : la charge n'a pas été combinée, donc pas de verdict. Fermez les jeux et applications 3D, puis relancez le test.", failure)),
+            CombinedVramState.Partial => (TestOutcome.Incomplete, T("Processeur et mémoire vidéo sans erreur, mais la carte graphique a refusé de continuer {0} fois ({1}) : la charge n'a été combinée qu'une partie du temps, donc pas de verdict complet. Si l'écran est devenu noir un instant, le pilote a été réinitialisé, ce qui peut venir d'une instabilité sous charge : relancez le test, et si cela se répète, revenez aux réglages d'origine.", memory.Failures, failure)),
             _ => (TestOutcome.Good, T("Aucune erreur en 5 minutes de charge combinée.")),
         };
     }
@@ -395,6 +440,7 @@ public sealed partial class WorkshopViewModel
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             UsbStatus = T("Le test n'a pas pu se dérouler : {0}", Maus.Core.Diagnostics.ErrorText.For(ex));
+            ReportFailure(UsbStatus);
         }
         finally
         {

@@ -706,9 +706,12 @@ public sealed class HardwareHealthModule : IAuditModule
         };
     }
 
+    /// <summary>Constat qui renvoie vers les tests de l'Atelier : le contrôle technique, qui en donne les résultats, ne le reprend pas.</summary>
+    internal const string TestsNoticeId = "M11.benchmark";
+
     private static Finding BenchmarkNotice() => new()
     {
-        Id = "M11.benchmark",
+        Id = TestsNoticeId,
         Title = T("Tests actifs : dans l'Atelier"),
         Category = BenchmarkCategory,
         Status = FindingStatus.Info,

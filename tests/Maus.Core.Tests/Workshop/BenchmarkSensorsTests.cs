@@ -112,6 +112,12 @@ public sealed class BenchmarkSensorsTests
     [Theory]
     [InlineData("NVIDIA GeForce RTX 2080 Ti", "NVIDIA GeForce RTX 2080 Ti", true)]
     [InlineData("NVIDIA GeForce RTX 2080 Ti", "GeForce RTX 2080 Ti", true)]
+    [InlineData("AMD Radeon(TM) Graphics ", "AMD Radeon(TM) Graphics", true)]
+    [InlineData("AMD Radeon Graphics", "AMD Radeon(TM) Graphics", true)]
+    [InlineData("Intel(R) Arc(TM) A770 Graphics", "Intel Arc A770 Graphics", true)]
+    [InlineData("NVIDIA GeForce RTX 3080", "NVIDIA GeForce RTX 3080 Ti", false)]
+    [InlineData("GeForce RTX 3080 Ti", "NVIDIA GeForce RTX 3080", false)]
+    [InlineData("AMD Radeon RX 7800", "AMD Radeon RX 7800 XT", false)]
     [InlineData("AMD Radeon RX 7800 XT", "NVIDIA GeForce RTX 2080 Ti", false)]
     [InlineData("", "NVIDIA GeForce RTX 2080 Ti", false)]
     public void The_benchmark_card_is_recognised_by_name(string a, string b, bool same) =>

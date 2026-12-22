@@ -121,19 +121,20 @@ public sealed partial class WorkshopViewModel
                     ? T("Phase 1/2 · cœur par cœur · {0} ({1}/{2}) · {3:0} % · reste {4} · {5} cœur(s) en erreur", name(p.Core ?? 0), p.Position + 1, p.CoreCount, p.Percent, remaining, p.FailedCores)
                     : T("Phase 2/2 · transitoires (tous les cœurs) · rafale {0} · {1:0} % · reste {2} · {3} cœur(s) en erreur en phase 1 · {4} erreur(s) de calcul en phase 2", p.Bursts + 1, p.Percent, remaining, p.FailedCores, p.TransientErrors);
             });
-            var logs = new Maus.Core.Platform.WindowsEventLogReader();
             var options = new CurveProgramOptions(total / 2, total / 2, CoreMode.Value);
-            var pciExpress = 0;
+            WheaCount? hardwareErrors = null;
             var result = await CurveOptimizerProgram.RunAsync(_topology, Checkpoint, options, progress, _watchdog.AbortReason,
-                since => ReadWhea(logs, since, out pciExpress), cancellation.Token);
+                since => (hardwareErrors = ReadHardwareErrors(since))?.Processor, cancellation.Token);
             CurveProgress = result.Aborted ? CurveProgress : 100;
 
-            Report(CurveVerdict(result, pciExpress));
-            ShowCurveResult(result, pciExpress, name);
+            Report(CurveVerdict(result, hardwareErrors?.PciExpress ?? 0),
+                errorsFound: result.Cores.Any(c => !c.Stable) || !result.TransientsStable || HasErrors(hardwareErrors));
+            ShowCurveResult(result, hardwareErrors, name);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             CurveStatus = T("Le test n'a pas pu se dérouler : {0}", Maus.Core.Diagnostics.ErrorText.For(ex));
+            ReportFailure(CurveStatus);
         }
         finally
         {
@@ -206,7 +207,7 @@ public sealed partial class WorkshopViewModel
     }
 
     /// <summary>Pastilles par cœur et conseils du bilan.</summary>
-    private void ShowCurveResult(CurveProgramResult result, int pciExpress, Func<int, string> name)
+    private void ShowCurveResult(CurveProgramResult result, WheaCount? hardwareErrors, Func<int, string> name)
     {
         AddCoreChips(result.Cores, name);
         if (result.Bursts > 0)
@@ -215,12 +216,11 @@ public sealed partial class WorkshopViewModel
                 result.TransientFroze ? T("Transitoires · gel")
                     : result.TransientErrors > 0 ? T("Transitoires · {0} erreur(s)", result.TransientErrors)
                     : T("Transitoires · {0} rafales, stable", result.Bursts),
-                result.TransientsStable ? Controls.Palette.Green : Controls.Palette.Red));
+                result.TransientsStable ? Appearance.Tone.Mint : Appearance.Tone.Rose));
         }
 
         var failing = result.Cores.Where(c => !c.Stable).Select(c => name(c.Core)).ToList();
-        var whea = result.WheaEvents is > 0 ? " " + T("{0} erreur(s) matérielle(s) WHEA pendant le test : même sans plantage, le processeur est à la limite.", result.WheaEvents) : string.Empty;
-        whea += PciExpressNote(pciExpress);
+        var whea = HardwareErrorsNote(hardwareErrors);
         var advice = new List<string>();
         if (failing.Count > 0)
         {
@@ -236,14 +236,14 @@ public sealed partial class WorkshopViewModel
             ? T("Programme interrompu : {0}", result.AbortReason) + " " + string.Join(" ", advice) + whea
             : advice.Count > 0
                 ? string.Join(" ", advice) + whea + " " + T("Puis refaites le programme.")
-                : result.WheaEvents is > 0
+                : ProcessorErrors(result.WheaEvents, hardwareErrors) > 0
                     ? T("Aucune erreur de calcul, mais le processeur a signalé des erreurs matérielles.") + whea + " " + T("Remontez légèrement le Curve Optimizer ou l'undervolt, puis refaites le programme.")
                     : result.Untested.Count > 0 || result.Bursts == 0
                         ? T("Aucune erreur sur ce qui a été testé, mais le programme n'a pas tout couvert ({0} cœur(s) non testé(s), {1} rafale(s)) : il était trop court. Allongez-le avant de conclure.", result.Untested.Count, result.Bursts) + whea
                     : result.WheaEvents is null
                         ? T("Aucune erreur de calcul ni gel : {0} cœur(s) en phase 1, {1} rafales en phase 2.", result.Cores.Count, result.Bursts)
                           + " " + T("Le journal des erreurs matérielles (WHEA) n'a pas pu être lu : regardez-le dans l'Observateur d'événements avant de conclure.")
-                    : pciExpress > 0
+                    : HasErrors(hardwareErrors)
                         ? T("Aucune erreur de calcul ni gel : {0} cœur(s) en phase 1, {1} rafales en phase 2.", result.Cores.Count, result.Bursts) + whea
                     : T("Programme complet réussi : {0} cœur(s) stables en phase 1, {1} rafales sans erreur en phase 2.", result.Cores.Count, result.Bursts)
                       + " " + T("Aucune erreur matérielle WHEA.")

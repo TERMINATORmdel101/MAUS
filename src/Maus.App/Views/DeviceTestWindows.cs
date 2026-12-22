@@ -74,7 +74,8 @@ public sealed class ScreenTestWindow : Window
 
 /// <summary>
 /// Test du clavier et de la souris. Seulement dans cette fenêtre, au premier plan, et rien n'est enregistré : les touches s'affichent,
-/// puis tout disparaît à la fermeture. Le rythme de la souris vient de Raw Input, limité à la souris et à cette fenêtre.
+/// puis tout disparaît à la fermeture. Fn est le plus souvent gérée par le clavier lui-même, et Windows garde ses raccourcis (Ctrl + Alt
+/// + Suppr) : ils n'arrivent pas à la fenêtre, et le texte le dit. Le rythme de la souris vient de Raw Input, limité à la souris et à cette fenêtre.
 /// </summary>
 public sealed class InputTestWindow : Window
 {
@@ -99,7 +100,7 @@ public sealed class InputTestWindow : Window
         SetResourceReference(BackgroundProperty, "ApplicationBackgroundBrush");
         SetResourceReference(ForegroundProperty, "TextFillColorPrimaryBrush");
         var panel = new StackPanel { Margin = new Thickness(20) };
-        panel.Children.Add(new TextBlock { Text = T("Appuyez sur chaque touche : elle s'affiche si elle répond. Bougez la souris vite, cliquez, tournez la molette. Rien n'est enregistré."), TextWrapping = TextWrapping.Wrap });
+        panel.Children.Add(new TextBlock { Text = T("Appuyez sur chaque touche : elle s'affiche si elle répond. En général, la touche Fn et les raccourcis réservés à Windows (Ctrl + Alt + Suppr, par exemple) ne s'affichent pas ici, même s'ils fonctionnent. Bougez la souris vite, cliquez, tournez la molette. Rien n'est enregistré."), TextWrapping = TextWrapping.Wrap });
         panel.Children.Add(_keys);
         panel.Children.Add(_mouse);
         Content = new ScrollViewer { Content = panel, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };

@@ -46,12 +46,18 @@ public static class WindowsMemoryConfiguration
     /// Nom de l'emplacement. Certaines cartes répètent « DIMM 1 » sur chaque canal : le nom du banc (« P0 CHANNEL A ») est alors
     /// ajouté, pour que chaque barrette garde le sien.
     /// </summary>
-    private static string SlotName(CimRow row, HashSet<string> repeated)
+    internal static string SlotName(CimRow row, HashSet<string> repeated)
     {
         var locator = Clean(row.GetString("DeviceLocator"));
         var bank = Clean(row.GetString("BankLabel"));
         return locator is not null && bank is not null && repeated.Contains(locator) ? $"{bank} / {locator}" : locator ?? bank ?? "?";
     }
+
+    /// <summary>Noms d'emplacement que la carte mère donne à plusieurs barrettes.</summary>
+    internal static HashSet<string> RepeatedSlots(IEnumerable<CimRow> rows) =>
+        rows.Select(row => Clean(row.GetString("DeviceLocator"))).OfType<string>()
+            .GroupBy(locator => locator, StringComparer.OrdinalIgnoreCase).Where(g => g.Count() > 1).Select(g => g.Key)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>Type de mémoire que déclare le BIOS, s'il est connu : celui de la première barrette qui en donne un.</summary>
     public static string? MemoryTypeOf(IReadOnlyList<MemorySlotConfiguration> slots)
@@ -63,9 +69,7 @@ public static class WindowsMemoryConfiguration
     public static IReadOnlyList<MemorySlotConfiguration> Parse(IEnumerable<CimRow> rows)
     {
         var all = rows.ToList();
-        var repeated = all.Select(row => Clean(row.GetString("DeviceLocator"))).OfType<string>()
-            .GroupBy(locator => locator, StringComparer.OrdinalIgnoreCase).Where(g => g.Count() > 1).Select(g => g.Key)
-            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var repeated = RepeatedSlots(all);
         return all.Select(row => new MemorySlotConfiguration(
             SlotName(row, repeated),
             Clean(row.GetString("PartNumber")),

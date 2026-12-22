@@ -213,6 +213,8 @@ public class WindowsHealthModuleTests
     public void Whea_lists_do_not_overlap_and_the_real_log_accepts_each_of_them()
     {
         Assert.Empty(WindowsHealthModule.WheaFatalIds.Intersect(WindowsHealthModule.WheaCorrectedIds));
+        Assert.Empty(WindowsHealthModule.WheaPciIds.Intersect(WindowsHealthModule.WheaMemoryIds));
+        Assert.Empty(WindowsHealthModule.WheaMemoryIds.Except([.. WindowsHealthModule.WheaFatalIds, .. WindowsHealthModule.WheaCorrectedIds]));
 
         // Le vrai journal refuse une requête de plus de 21 identifiants : une liste trop longue se lirait « illisible ».
         Assert.NotNull(WindowsHealthModule.QueryWhea(new Maus.Core.Platform.WindowsEventLogReader(), DateTime.Now.AddDays(-1), 1));

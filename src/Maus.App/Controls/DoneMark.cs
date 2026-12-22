@@ -3,11 +3,17 @@ using System.Windows.Media;
 
 namespace Maus.App.Controls;
 
-/// <summary>Fin d'un test : une coche verte qui se dessine, ou un point d'exclamation orange si quelque chose cloche.</summary>
+/// <summary>
+/// Fin d'un test : une coche verte qui se dessine, un point d'exclamation orange si quelque chose cloche, ou un trait gris si le test
+/// ne permet pas de conclure. La forme suffit à les distinguer, sans la couleur.
+/// </summary>
 public sealed class DoneMark : FrameworkElement
 {
     public static readonly DependencyProperty GoodProperty = DependencyProperty.Register(
         nameof(Good), typeof(bool), typeof(DoneMark), new FrameworkPropertyMetadata(true, FrameworkPropertyMetadataOptions.AffectsRender));
+
+    public static readonly DependencyProperty NeutralProperty = DependencyProperty.Register(
+        nameof(Neutral), typeof(bool), typeof(DoneMark), new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.AffectsRender));
 
     /// <summary>Part déjà dessinée, de 0 à 1.</summary>
     private static readonly DependencyProperty DrawnProperty = DependencyProperty.Register(
@@ -29,6 +35,13 @@ public sealed class DoneMark : FrameworkElement
         set => SetValue(GoodProperty, value);
     }
 
+    /// <summary>Ni réussite ni problème ; sans effet si <see cref="Good"/> est vrai.</summary>
+    public bool Neutral
+    {
+        get => (bool)GetValue(NeutralProperty);
+        set => SetValue(NeutralProperty, value);
+    }
+
     protected override void OnRender(DrawingContext drawingContext)
     {
         ArgumentNullException.ThrowIfNull(drawingContext);
@@ -40,7 +53,7 @@ public sealed class DoneMark : FrameworkElement
         }
 
         var drawn = (double)GetValue(DrawnProperty);
-        var pen = new Pen(Good ? Palette.Green : Attention, size / 11) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
+        var pen = new Pen(Good ? Palette.Green : Neutral ? Palette.Grey : Attention, size / 11) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
         Point At(double x, double y) => new(x * size, y * size);
 
         drawingContext.PushOpacity(Math.Min(1, drawn * 1.6));
@@ -55,6 +68,11 @@ public sealed class DoneMark : FrameworkElement
             {
                 drawingContext.DrawLine(pen, b, b + ((c - b) * ((drawn - 0.36) / 0.64)));
             }
+        }
+        else if (Neutral)
+        {
+            var (left, right) = (At(0.3, 0.5), At(0.7, 0.5));
+            drawingContext.DrawLine(pen, left, left + ((right - left) * drawn));
         }
         else
         {

@@ -63,6 +63,9 @@ public sealed partial class WindowsHealthModule : IAuditModule
     /// </summary>
     internal static readonly int[] WheaPciIds = [16, 17, 24, 25, 26, 27, 40, 41, 42, 43, 44, 45];
 
+    /// <summary>Erreurs, graves ou corrigées, dont Windows écrit le composant « mémoire » (même source que les listes ci-dessus).</summary>
+    internal static readonly int[] WheaMemoryIds = [22, 23, 46, 47, 48, 49];
+
     internal static readonly int[] DiskIds = [7, 51, 153];
 
     /// <summary>

@@ -100,7 +100,7 @@
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
-                            <controls:Sparkline x:Name="DetailTrend" Height="64" Maximum="0" Margin="0,2,0,10" Stroke="{StaticResource MausAccent}" />
+                            <controls:Sparkline x:Name="DetailTrend" Height="64" Maximum="0" Margin="0,2,0,10" Stroke="{DynamicResource MausAccent}" />
                             <TextBlock x:Name="DetailNote" Style="{StaticResource Muted}" FontSize="{StaticResource FontSizeSmall}" TextWrapping="Wrap" />
                         </StackPanel>
                     </ScrollViewer>

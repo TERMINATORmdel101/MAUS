@@ -66,7 +66,10 @@ public class ScoreTrendsTests
     [InlineData("measure:disk:wear", 0, 5, "(+5 points)")]
     [InlineData("measure:battery:health", 90, 88, "(-2 points)")]
     [InlineData("measure:cpu:temperature", 70, 76, "(+6 °C)")]
-    public void A_measure_changes_by_points_or_degrees_never_by_percent(string kind, double before, double after, string expected)
+    [InlineData(ScoreTrends.WeeklyHealthKind, 50, 60, "(+10 points)")]
+    [InlineData(ScoreTrends.HealthKind, 80, 79, "(-1 point)")]
+    [InlineData(ScoreTrends.LegacyHealthKind, 80, 80, "(0 point)")]
+    public void A_measure_or_a_health_score_changes_by_points_or_degrees_never_by_percent(string kind, double before, double after, string expected)
     {
         var text = ScoreTrends.Describe([new(kind, before, true, Day), new(kind, after, true, Day.AddDays(30))]);
 

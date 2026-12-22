@@ -471,9 +471,7 @@ internal sealed class WindowsBenchmarkSensors : IBenchmarkSensorReader
     {
         try
         {
-            var cards = _nvml.Read();
-            return cards?.FirstOrDefault(g => string.Equals(g.Name.Replace("NVIDIA ", string.Empty, StringComparison.OrdinalIgnoreCase).Trim(), _gpuName.Replace("NVIDIA ", string.Empty, StringComparison.OrdinalIgnoreCase).Trim(), StringComparison.OrdinalIgnoreCase))
-                ?? cards?.FirstOrDefault(g => SameGpu(g.Name, _gpuName));
+            return _nvml.Read()?.FirstOrDefault(g => SameGpu(g.Name, _gpuName));
         }
         catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException)
         {
@@ -481,15 +479,11 @@ internal sealed class WindowsBenchmarkSensors : IBenchmarkSensorReader
         }
     }
 
-    /// <summary>Même carte : noms égaux sans la marque (DirectX, NVML et le registre ne l'écrivent pas toujours).</summary>
-    internal static bool SameGpu(string a, string b)
-    {
-        static string Clean(string name) => name.Replace("NVIDIA ", string.Empty, StringComparison.OrdinalIgnoreCase).Trim();
-        var x = Clean(a);
-        var y = Clean(b);
-        return x.Length > 0 && y.Length > 0
-            && (x.Contains(y, StringComparison.OrdinalIgnoreCase) || y.Contains(x, StringComparison.OrdinalIgnoreCase));
-    }
+    /// <summary>
+    /// Même carte : noms entiers égaux sans la marque ni « (TM) » (DirectX, NVML et le registre ne les écrivent pas toujours), avec la
+    /// règle de l'image à partager. « RTX 3080 » et « RTX 3080 Ti » sont deux cartes : sans nom égal, la mesure reste non lue.
+    /// </summary>
+    internal static bool SameGpu(string a, string b) => Reporting.ShareCard.SamePart(a, b);
 
     /// <summary>Aucune mesure de base : seules celles du pilote PawnIO sont ajoutées par <see cref="CombinedSensorSource"/>.</summary>
     private sealed class NoSensors : ISensorSource

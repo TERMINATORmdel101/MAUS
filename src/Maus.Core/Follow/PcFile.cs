@@ -134,7 +134,7 @@ public static class PcFile
         ];
         lines.AddRange(inventory.Memory.Count == 0
             ? [new(T("Mémoire vive"), T("non lu"))]
-            : inventory.Memory.Select(module => new HtmlPageLine(T("Mémoire vive · {0}", module.Slot), Module(module))));
+            : inventory.Memory.Select(module => new HtmlPageLine(T("Mémoire vive · {0}", module.SlotText), Module(module))));
         lines.AddRange(inventory.Gpus.Count == 0
             ? [new(T("Carte graphique"), T("non lu"))]
             : inventory.Gpus.Select(gpu => new HtmlPageLine(T("Carte graphique"), Graphics(gpu))));

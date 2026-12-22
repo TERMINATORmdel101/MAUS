@@ -80,7 +80,7 @@ public static class HtmlReport
 
     private static string BuildCore(HtmlReportInput input)
     {
-        var after = input.After;
+        var after = input.TestLines.Count > 0 ? WithoutTestsNotice(input.After) : input.After;
         var html = new StringBuilder();
         var title = input.TestLines.Count > 0 ? T("Contrôle technique du PC") : input.Before is null ? T("Rapport d'audit MAUS") : T("Rapport avant/après MAUS");
         html.Append(CultureInfo.InvariantCulture, $"<!DOCTYPE html><html lang=\"{Language}\"><head><meta charset=\"utf-8\">")
@@ -206,6 +206,12 @@ public static class HtmlReport
             .Append("</footer></main></body></html>");
         return html.ToString();
     }
+
+    /// <summary>Le document donne les résultats des tests : le constat « tests non lancés » de l'audit n'y a plus sa place.</summary>
+    private static AuditReport WithoutTestsNotice(AuditReport report) => report with
+    {
+        Modules = [.. report.Modules.Select(m => m with { Findings = [.. m.Findings.Where(f => f.Id != Modules.M11Health.HardwareHealthModule.TestsNoticeId)] })],
+    };
 
     /// <summary>
     /// « À traiter » : les rouges, puis les orange, avec valeur et conseil. Un sujet signalé par deux modules n'y est qu'une fois ;

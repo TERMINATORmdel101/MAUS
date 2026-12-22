@@ -268,7 +268,7 @@ public sealed class ComponentCardViewModel
             lines.AddRange(ProfileLines(chip, spdRead));
         }
 
-        return new ComponentCardViewModel(MemoryLetter, T("Mémoire vive · {0}", module.Slot),
+        return new ComponentCardViewModel(MemoryLetter, T("Mémoire vive · {0}", module.SlotText),
             $"{Gb(module.CapacityBytes)} {module.TypeText ?? T("type non lu")} · {module.Manufacturer ?? T("marque non lue")}",
             lines, module.PartNumber, search, gauge);
     }

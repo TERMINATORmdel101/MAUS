@@ -193,6 +193,9 @@ public static partial class ShareCard
     /// </summary>
     private static string? PartName(string? name) => Clean(name) is { } clean && Maker().Replace(clean, "") is { Length: > 0 } part ? part : null;
 
+    /// <summary>Même pièce : noms entiers égaux une fois nettoyés (<see cref="PartName"/>) ; un nom vide ne désigne aucune pièce.</summary>
+    internal static bool SamePart(string? a, string? b) => PartName(a) is { } part && part.Equals(PartName(b), StringComparison.OrdinalIgnoreCase);
+
     private static double MainPoints(BenchmarkReport run) => run.OverallScore > 0 ? run.OverallScore : Math.Max(run.GpuScore, run.CpuScore);
 
     private static IEnumerable<string> BenchmarkNotes(IReadOnlyList<BenchmarkReport> runs, BenchmarkReport? shown)

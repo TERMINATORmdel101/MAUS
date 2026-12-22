@@ -30,6 +30,10 @@ public sealed record BoardIdentity(string? Manufacturer, string? Product, string
 /// Type déclaré par le BIOS (« DDR5 », « LPDDR5 »…) ; <c>null</c> s'il n'est pas lu. Il sert à l'affichage : <paramref name="Generation"/>
 /// reste vide pour une LPDDR, à qui les seuils de tension des barrettes DDR ne s'appliquent pas.
 /// </param>
+/// <param name="SlotLabel">
+/// Nom de l'emplacement à afficher, avec son banc (« P0 CHANNEL A / DIMM 1 ») quand la carte mère nomme plusieurs emplacements pareil ;
+/// <c>null</c> sinon. <paramref name="Slot"/> garde le nom seul, écrit dans le « Constaté » du module 16.
+/// </param>
 public sealed record MemoryModuleInfo(
     string Slot,
     long CapacityBytes,
@@ -43,8 +47,12 @@ public sealed record MemoryModuleInfo(
     int? MaxMillivolts,
     string? FormFactor = null,
     int? Ranks = null,
-    string? Type = null)
+    string? Type = null,
+    string? SlotLabel = null)
 {
+    /// <summary>Emplacement à afficher : <see cref="SlotLabel"/> s'il existe, sinon <see cref="Slot"/>.</summary>
+    public string SlotText => SlotLabel ?? Slot;
+
     /// <summary>Type à afficher : celui du BIOS, sinon la génération que donne la référence ; <c>null</c> si aucun n'est lu.</summary>
     public string? TypeText => Type ?? (Generation is { } generation ? string.Create(System.Globalization.CultureInfo.InvariantCulture, $"DDR{generation}") : null);
 }
@@ -149,8 +157,11 @@ public static class HardwareInventoryReader
             bios?.GetDay("ReleaseDate"));
     }
 
-    internal static IReadOnlyList<MemoryModuleInfo> ReadMemory(ICimReader cim) =>
-        cim.QueryOrEmpty(MemoryQuery).Select(row =>
+    internal static IReadOnlyList<MemoryModuleInfo> ReadMemory(ICimReader cim)
+    {
+        var rows = cim.QueryOrEmpty(MemoryQuery);
+        var repeated = Memory.WindowsMemoryConfiguration.RepeatedSlots(rows);
+        return rows.Select(row =>
         {
             var part = Clean(row.GetString("PartNumber"));
             var decoded = MemoryPartDecoder.Decode(part);
@@ -170,8 +181,10 @@ public static class HardwareInventoryReader
                 Millivolts(row.GetInt64("MaxVoltage")),
                 ModuleFormFactor(row.GetInt64("FormFactor")),
                 Ranks(row.GetInt64("Attributes")),
-                Modules.M10Memory.MemorySpeeds.TypeName(row.GetInt64("SMBIOSMemoryType")));
+                Modules.M10Memory.MemorySpeeds.TypeName(row.GetInt64("SMBIOSMemoryType")),
+                Memory.WindowsMemoryConfiguration.SlotName(row, repeated) is var label && label != slot ? label : null);
         }).ToList();
+    }
 
     /// <summary>
     /// Format de la barrette d'après Win32_PhysicalMemory.FormFactor (Microsoft Learn : 8 = DIMM, 12 = SODIMM). Windows ne
@@ -192,18 +205,30 @@ public static class HardwareInventoryReader
 
     internal static IReadOnlyList<GpuIdentity> ReadGpus(AuditContext context, INvmlSource nvml)
     {
-        var nvidia = Safe(nvml.Read) ?? [];
-        var usedNvidia = new HashSet<NvidiaGpuState>();
+        var left = (Safe(nvml.Read) ?? []).ToList();
+        NvidiaGpuState? Take(Func<NvidiaGpuState, bool> match)
+        {
+            var found = left.FirstOrDefault(match);
+            if (found is not null)
+            {
+                left.Remove(found);
+            }
+
+            return found;
+        }
+
+        // Le nom entier d'abord : « RTX 3080 Ti » contient « RTX 3080 ». Une mesure qui porte le nom entier d'une autre carte lui est gardée.
+        bool HasItsCard(NvidiaGpuState state) =>
+            context.Hardware.Gpus.Any(g => g.Vendor == HardwareVendor.Nvidia && Reporting.ShareCard.SamePart(state.Name, g.Name));
+
         return context.Hardware.Gpus.Select(gpu =>
         {
             NvidiaGpuState? state = null;
             if (gpu.Vendor == HardwareVendor.Nvidia)
             {
-                state = nvidia.FirstOrDefault(n => !usedNvidia.Contains(n) && NamesMatch(n.Name, gpu.Name)) ?? nvidia.FirstOrDefault(n => !usedNvidia.Contains(n));
-                if (state is not null)
-                {
-                    usedNvidia.Add(state);
-                }
+                state = Take(n => Reporting.ShareCard.SamePart(n.Name, gpu.Name))
+                    ?? Take(n => !HasItsCard(n) && NamesMatch(n.Name, gpu.Name))
+                    ?? Take(n => !HasItsCard(n));
             }
 
             return new GpuIdentity(gpu, state?.MemoryTotalBytes ?? ReadVideoMemory(context.Registry, gpu.PnpDeviceId), state, ReadVideoBios(context.Registry, gpu.PnpDeviceId));

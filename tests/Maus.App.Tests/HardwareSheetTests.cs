@@ -58,6 +58,14 @@ public sealed class HardwareSheetTests
     }
 
     [Fact]
+    public void Two_modules_in_slots_of_the_same_name_have_their_own_title()
+    {
+        var cards = Cards(Inventory([Module() with { Slot = "DIMM 1", SlotLabel = "P0 CHANNEL A / DIMM 1" }, Module() with { Slot = "DIMM 1", SlotLabel = "P0 CHANNEL B / DIMM 1" }, Module()]), technician: false);
+
+        Assert.Equal(["Mémoire vive · P0 CHANNEL A / DIMM 1", "Mémoire vive · P0 CHANNEL B / DIMM 1", "Mémoire vive · DIMM_A2"], cards.Where(c => c.Letter == "R").Select(c => c.Title));
+    }
+
+    [Fact]
     public void What_windows_does_not_give_is_said_not_read()
     {
         var module = new MemoryModuleInfo("Soudée", 8L << 30, null, null, null, null, null, null, null, null);

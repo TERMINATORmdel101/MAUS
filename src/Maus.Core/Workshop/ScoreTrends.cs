@@ -106,11 +106,13 @@ public static class ScoreTrends
         _ => "cpu-multi",
     };
 
+    /// <summary>Score de santé, quel que soit son barème : une note sur 100.</summary>
+    private static bool IsHealth(string kind) => kind is HealthKind or PreviousHealthKind or OlderHealthKind or LegacyHealthKind || IsWeeklyHealth(kind);
+
     public static string Unit(string kind) => kind switch
     {
         _ when MeasureHistory.IsMeasure(kind) => MeasureHistory.Unit(kind),
-        HealthKind or PreviousHealthKind or OlderHealthKind or LegacyHealthKind => "/100",
-        _ when IsWeeklyHealth(kind) => "/100",
+        _ when IsHealth(kind) => "/100",
         "ram" or "vram" => T("Go/s"),
         "disk-read" => T("Mo/s"),
         _ when kind.StartsWith(VramKindPrefix, StringComparison.Ordinal) => T("Go/s"),
@@ -124,8 +126,7 @@ public static class ScoreTrends
         ArgumentNullException.ThrowIfNull(kind);
         return kind switch
         {
-            HealthKind or PreviousHealthKind or OlderHealthKind or LegacyHealthKind => Platform.StoredValues.IsWithin(score, 0, 100),
-            _ when IsWeeklyHealth(kind) => Platform.StoredValues.IsWithin(score, 0, 100),
+            _ when IsHealth(kind) => Platform.StoredValues.IsWithin(score, 0, 100),
             _ when MeasureHistory.IsMeasure(kind) => Platform.StoredValues.IsWithin(score, -100, 1000),
             _ => Platform.StoredValues.IsWithin(score, 0, 1e12),
         };
@@ -135,7 +136,6 @@ public static class ScoreTrends
     public static IReadOnlyList<BenchmarkEntry> Series(IEnumerable<BenchmarkEntry> entries, string kind) =>
         entries.Where(e => e.Kind == kind && e.Stable).OrderBy(e => e.At).TakeLast(50).ToList();
 
-    /// <summary>« 85 /100 le 25/09/2026 · 72 → 85 depuis le 20/09/2026 (+18 %) », ou le seul score connu.</summary>
     /// <summary>
     /// Tendance du score de santé en une phrase simple, en points (et non en pourcentage) : « Score stable depuis le
     /// 05/10/2026 », « En hausse de 6 points depuis le … », « En baisse de 4 points depuis le … ».
@@ -204,6 +204,10 @@ public static class ScoreTrends
     /// <summary>Scores du test du processeur, quelle que soit la charge (<see cref="CpuKind"/>).</summary>
     private const string CpuKindPrefix = "cpu-";
 
+    /// <summary>
+    /// « 32 Go/s le 25/09/2026 · 30 → 32 depuis le 20/09/2026 (+7 %) », ou le seul score connu. Une note sur 100 et une mesure en
+    /// pourcentage ou en degrés évoluent en points ou en degrés : « 85 /100 le 25/09/2026 · 72 → 85 depuis le 20/09/2026 (+13 points) ».
+    /// </summary>
     public static string Describe(IReadOnlyList<BenchmarkEntry> series)
     {
         ArgumentNullException.ThrowIfNull(series);
@@ -229,9 +233,9 @@ public static class ScoreTrends
             return text + ". " + BenchmarkHistory.NotComparedNote(last);
         }
 
-        if (MeasureHistory.IsMeasure(last.Kind))
+        if (IsHealth(last.Kind) || MeasureHistory.IsMeasure(last.Kind))
         {
-            // Un écart entre deux pourcentages ou deux températures se dit en points ou en degrés : 2 % puis 3 % d'usure, c'est un point.
+            // Un écart entre deux notes, deux pourcentages ou deux températures se dit en points ou en degrés : 2 % puis 3 % d'usure, c'est un point.
             var gap = Math.Round(last.Score - first.Score, 1);
             return text + T(" · {0:0.#} → {1:0.#} depuis le {2:d} ({3})", first.Score, last.Score, first.At.LocalDateTime,
                 unit == "°C" ? Follow.HealthLogSummary.Degrees(gap) : Follow.HealthLogSummary.Points(gap));

@@ -85,6 +85,23 @@ public class HardwareInventoryTests
     }
 
     [Fact]
+    public void Modules_with_the_same_slot_name_are_told_apart_by_their_bank()
+    {
+        var cim = new FakeCim().Answer(HardwareInventoryReader.MemoryQuery,
+            new Dictionary<string, object?> { ["DeviceLocator"] = "DIMM 1", ["BankLabel"] = "P0 CHANNEL A", ["Capacity"] = 17179869184L },
+            new Dictionary<string, object?> { ["DeviceLocator"] = "DIMM 1", ["BankLabel"] = "P0 CHANNEL B", ["Capacity"] = 17179869184L },
+            new Dictionary<string, object?> { ["DeviceLocator"] = "DIMM 2", ["BankLabel"] = "P0 CHANNEL B", ["Capacity"] = 17179869184L },
+            new Dictionary<string, object?> { ["BankLabel"] = "BANK 3", ["Capacity"] = 17179869184L });
+
+        var memory = HardwareInventoryReader.ReadMemory(cim);
+
+        Assert.Equal(["P0 CHANNEL A / DIMM 1", "P0 CHANNEL B / DIMM 1", "DIMM 2", "BANK 3"], memory.Select(m => m.SlotText));
+
+        // Le nom seul ne change pas : il est écrit dans le « Constaté » de M16.memory-voltage.
+        Assert.Equal(["DIMM 1", "DIMM 1", "DIMM 2", "BANK 3"], memory.Select(m => m.Slot));
+    }
+
+    [Fact]
     public void Memory_modules_give_the_format_and_ranks_declared_by_the_bios()
     {
         var cim = new FakeCim().Answer(HardwareInventoryReader.MemoryQuery,
@@ -230,6 +247,31 @@ public class HardwareInventoryTests
 
         Assert.Same(state, gpus.Single().Nvidia);
         Assert.Equal(12L << 30, gpus.Single().MemoryBytes);
+    }
+
+    /// <summary>Deux cartes dont un nom contient l'autre : chacune garde ses mesures, quel que soit l'ordre de Windows et du pilote.</summary>
+    [Fact]
+    public void Nvidia_details_follow_the_whole_name_of_the_card()
+    {
+        var ti = new NvidiaGpuState { Name = "NVIDIA GeForce RTX 3080 Ti", MemoryTotalBytes = 12L << 30 };
+        var plain = new NvidiaGpuState { Name = "NVIDIA GeForce RTX 3080", MemoryTotalBytes = 10L << 30 };
+        static GpuInfo Card(string name) => new(name, HardwareVendor.Nvidia, "32.0.16.1714", null, @"PCI\VEN_10DE", false);
+        static long?[] Read(GpuInfo[] cards, params NvidiaGpuState[] states) =>
+            HardwareInventoryReader.ReadGpus(TestContext.Create(hardware: new HardwareProfile { FormFactor = FormFactor.Desktop, Gpus = cards }), new FakeNvml(states)).Select(g => g.Nvidia?.MemoryTotalBytes >> 30).ToArray();
+
+        GpuInfo[] both = [Card("NVIDIA GeForce RTX 3080 Ti"), Card("NVIDIA GeForce RTX 3080")];
+        Assert.Equal<long?>([12, 10], Read(both, plain, ti));
+        Assert.Equal<long?>([12, 10], Read(both, ti, plain));
+
+        // Le pilote ne décrit qu'une des deux : ses mesures ne passent pas à l'autre.
+        Assert.Equal<long?>([null, 10], Read(both, plain));
+
+        // Nom écrit autrement par Windows : les anciens rapprochements restent.
+        Assert.Equal<long?>([10], Read([Card("NVIDIA GeForce RTX 3080 (essai)")], plain));
+        Assert.Equal<long?>([10], Read([Card("Carte d'essai")], plain));
+
+        // Deux cartes identiques : une mesure chacune.
+        Assert.Equal<long?>([10, 10], Read([Card("NVIDIA GeForce RTX 3080"), Card("NVIDIA GeForce RTX 3080")], plain, plain));
     }
 
     [Fact]

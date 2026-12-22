@@ -105,6 +105,22 @@ public class HtmlReportTests
         Assert.DoesNotContain("Corrections faites", html, StringComparison.Ordinal);
     }
 
+    /// <summary>Le contrôle technique donne les résultats des tests : il ne dit pas en même temps qu'ils n'ont pas été lancés.</summary>
+    [Fact]
+    public void The_technical_check_does_not_say_that_no_test_was_run()
+    {
+        var notice = new Finding { Id = Maus.Core.Modules.M11Health.HardwareHealthModule.TestsNoticeId, Title = "Tests actifs : dans l'Atelier", Status = FindingStatus.Info, Current = "non lancé (audit seul)", Explanation = "e" };
+        var disk = new Finding { Id = "M11.trim", Title = "TRIM", Status = FindingStatus.Ok, Explanation = "e" };
+        var report = Report(FindingStatus.Ok, "0") with { Modules = [new("M11", "Santé du matériel", [disk, notice], TimeSpan.FromSeconds(1))] };
+
+        Assert.Contains("non lancé (audit seul)", HtmlReport.Build(new HtmlReportInput { After = report }), StringComparison.Ordinal);
+
+        var check = HtmlReport.Build(new HtmlReportInput { After = report, TestLines = ["Processeur : stable"] });
+        Assert.Contains("Processeur : stable", check, StringComparison.Ordinal);
+        Assert.Contains("TRIM", check, StringComparison.Ordinal);
+        Assert.DoesNotContain("non lancé", check, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Partial_score_is_announced_next_to_the_score()
     {

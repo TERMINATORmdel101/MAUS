@@ -346,6 +346,31 @@ public partial class XamlConsistencyTests
     }
 
     [Fact]
+    public void A_core_chip_takes_its_background_and_its_text_from_the_same_tone()
+    {
+        var chip = Element("MainWindow.xaml", e => e.Name.LocalName == "DataTemplate" && Attribute(e, "DataType") == "{x:Type ws:CoreChipViewModel}").Elements().Single();
+
+        Assert.Equal("{Binding Tone, Converter={StaticResource Pastel}}", Attribute(chip, "Background"));
+        Assert.Equal("{Binding Tone, Converter={StaticResource Pastel}, ConverterParameter=Ink}", Attribute(chip.Elements().Single(), "Foreground"));
+    }
+
+    [Fact]
+    public void A_colour_that_follows_the_theme_is_never_read_once_for_all()
+    {
+        // Ces ressources sont remplacées quand le thème ou la couleur change : « StaticResource » garderait celle du chargement.
+        var offenders = XamlFiles()
+            .SelectMany(f => StaticResource().Matches(File.ReadAllText(f)).Select(m => (File: Path.GetFileName(f), Key: m.Groups[1].Value)))
+            .Where(x => ThemedColour().IsMatch(x.Key))
+            .ToList();
+
+        Assert.True(offenders.Count == 0, "Couleurs du thème lues une seule fois : " + string.Join(", ", offenders));
+    }
+
+    /// <summary>Clés réécrites par AppearanceManager et Pastel.Apply (« Pastel » seul est le convertisseur, qui ne change pas).</summary>
+    [GeneratedRegex(@"^(MausAccent\w*|MausSidebarTint|MausDisabledText|OnAccentText|Pastel\w+)$")]
+    private static partial Regex ThemedColour();
+
+    [Fact]
     public void Copying_from_the_benchmark_answers_next_to_the_button()
     {
         var overlay = Document("BenchmarkOverlay.xaml");

@@ -38,6 +38,7 @@ public sealed partial class WorkshopViewModel
     private string _activeStatus = string.Empty;
     private string _outcomeText = string.Empty;
     private TestOutcome _outcome;
+    private bool _outcomeHasErrors;
     private ICommand? _startCpuLevel;
     private ICommand? _startFullCheck;
 
@@ -141,6 +142,9 @@ public sealed partial class WorkshopViewModel
 
     public bool OutcomeGood => _outcome == TestOutcome.Good;
 
+    /// <summary>Test incomplet, ou arrêté avant d'avoir trouvé une erreur : ni réussite ni problème, et un dessin à part.</summary>
+    public bool OutcomeNeutral => _outcome == TestOutcome.Incomplete || (_outcome == TestOutcome.Stopped && !_outcomeHasErrors);
+
     public string OutcomeText
     {
         get => _outcomeText;
@@ -240,11 +244,26 @@ public sealed partial class WorkshopViewModel
             + (hardwareErrors is null ? " " + T("Le journal des erreurs matérielles (WHEA) n'a pas pu être lu.") : string.Empty));
     }
 
-    private void Report(TestOutcome outcome)
+    /// <param name="errorsFound">Le test avait déjà trouvé une erreur : l'arrêter ne l'efface pas.</param>
+    private void Report(TestOutcome outcome, bool errorsFound = false)
     {
         _outcome = outcome;
+        _outcomeHasErrors = errorsFound;
         OnPropertyChanged(nameof(HasOutcome));
         OnPropertyChanged(nameof(OutcomeGood));
+        OnPropertyChanged(nameof(OutcomeNeutral));
+    }
+
+    /// <summary>Test arrêté par une erreur de MAUS ou de Windows : incomplet, et la raison se lit aussi en haut de la page. Un problème déjà trouvé reste.</summary>
+    private void ReportFailure(string text)
+    {
+        if (_outcome is TestOutcome.None or TestOutcome.Good)
+        {
+            Report(TestOutcome.Incomplete);
+        }
+
+        ActiveStatus = text;
+        OutcomeText = text;
     }
 
     /// <summary>Le panneau du test en cours et la coche suivent le test qui avance, quel qu'il soit.</summary>
@@ -324,8 +343,7 @@ public sealed partial class WorkshopViewModel
 
         _seriesStopped = false;
         Report(TestOutcome.None);
-        await RunCpuTestAsync(confirmed: cores is not null);
-        if (_outcome == TestOutcome.Good && !_seriesStopped)
+        if (await RunCpuTestAsync(confirmed: cores is not null) && !_seriesStopped)
         {
             await RunCoreTestAsync(CoreDurations[0], confirmed: cores is not null);
         }
@@ -386,23 +404,24 @@ public sealed partial class WorkshopViewModel
                 outcomes.Add(run == RunVramTestAsync && _noDedicatedGpu ? null : _outcome);
                 if (_seriesStopped || _outcome == TestOutcome.Stopped)
                 {
+                    // Arrêter le bilan n'efface ni l'erreur d'un test d'avant, ni celles que Windows a notées pendant la série.
+                    var noted = await Task.Run(() => ReadHardwareErrors(started));
+                    AddHardwareLines(noted);
+                    var foundBefore = outcomes.Take(outcomes.Count - 1).Contains(TestOutcome.Problem);
+                    if (foundBefore || HasErrors(noted))
+                    {
+                        Report(TestOutcome.Stopped, errorsFound: true);
+                        OutcomeText = status()
+                            + (foundBefore ? " " + T("Avant cet arrêt, un test du bilan a trouvé un problème : il est écrit plus bas, sur la ligne de ce test.") : string.Empty)
+                            + HardwareErrorsNote(noted);
+                    }
+
                     return;
                 }
             }
 
-            var hardwareErrors = await Task.Run(() => Maus.Core.Workshop.WheaEvents.ReadSince(new Maus.Core.Platform.WindowsEventLogReader(), started));
-            FullCheckLines.Add(hardwareErrors switch
-            {
-                null => T("Erreurs matérielles (WHEA) pendant le bilan : journal illisible."),
-                { Processor: > 0 } => T("Erreurs matérielles (WHEA) pendant le bilan : {0}. Le PC n'est pas stable dans ces conditions.", hardwareErrors.Processor),
-                { PciExpress: > 0 } => T("Erreurs matérielles (WHEA) pendant le bilan : aucune du processeur ni de la mémoire vive."),
-                _ => T("Erreurs matérielles (WHEA) pendant le bilan : aucune."),
-            });
-            if (hardwareErrors is { PciExpress: > 0 })
-            {
-                FullCheckLines.Add(T("Erreurs sur la liaison PCI Express pendant le bilan : {0}. Une carte, un SSD ou un câble est à vérifier.", hardwareErrors.PciExpress));
-            }
-
+            var hardwareErrors = await Task.Run(() => ReadHardwareErrors(started));
+            AddHardwareLines(hardwareErrors);
             var (outcome, text) = SeriesVerdict(outcomes, hardwareErrors);
             Report(outcome);
             OutcomeText = text;
@@ -414,6 +433,28 @@ public sealed partial class WorkshopViewModel
 
             // Lecteurs laissés de côté pendant la série.
             RefreshActivity();
+        }
+    }
+
+    /// <summary>Lignes du bilan pour le journal matériel de Windows : la mémoire vive et la liaison PCI Express ont chacune la leur, avec quoi vérifier.</summary>
+    /// <param name="count"><c>null</c> si le journal n'a pas pu être lu.</param>
+    private void AddHardwareLines(Maus.Core.Workshop.WheaCount? count)
+    {
+        FullCheckLines.Add(count switch
+        {
+            null => T("Erreurs matérielles (WHEA) pendant le bilan : journal illisible."),
+            { Processor: > 0 } => T("Erreurs matérielles (WHEA) pendant le bilan : {0}. Le PC n'est pas stable dans ces conditions.", count.Processor),
+            { PciExpress: > 0 } => T("Erreurs matérielles (WHEA) pendant le bilan : aucune du processeur ni de la mémoire vive."),
+            _ => T("Erreurs matérielles (WHEA) pendant le bilan : aucune."),
+        });
+        if (count is { Memory: > 0 })
+        {
+            FullCheckLines.Add(T("Dont erreurs de la mémoire vive : {0}. Si un profil XMP ou EXPO est activé, revenez au profil mémoire d'origine dans le BIOS, puis refaites le bilan ; si les erreurs reviennent, une barrette est peut-être défaillante.", count.Memory));
+        }
+
+        if (count is { PciExpress: > 0 })
+        {
+            FullCheckLines.Add(T("Erreurs sur la liaison PCI Express pendant le bilan : {0}. Une carte, un SSD ou un câble est à vérifier.", count.PciExpress));
         }
     }
 }

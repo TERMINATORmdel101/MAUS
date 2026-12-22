@@ -248,7 +248,8 @@ public class MonitorTests
             .Add("System", "Microsoft-Windows-WHEA-Logger", 47, since.AddMinutes(3), level: 3)
             .Add("System", "Microsoft-Windows-WHEA-Logger", 16, since.AddMinutes(4));
 
-        Assert.Equal(new WheaCount(2, 2), WheaEvents.ReadSince(logs, since));
+        // 47 : Windows nomme la mémoire ; l'erreur reste comptée hors PCI Express, avec sa part donnée à part.
+        Assert.Equal(new WheaCount(2, 2, Memory: 1), WheaEvents.ReadSince(logs, since));
         Assert.Null(WheaEvents.ReadSince(new FakeEventLogs().Deny("System"), since));
     }
 }

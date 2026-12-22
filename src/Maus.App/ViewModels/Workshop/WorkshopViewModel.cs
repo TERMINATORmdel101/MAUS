@@ -595,8 +595,14 @@ public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
     /// <summary>Calcul du test du processeur ; remplaçable pour les tests, qui ne chargent jamais le vrai processeur.</summary>
     internal Func<CpuTestOptions, IProgress<CpuTestProgress>?, Func<string?>?, CancellationToken, Task<CpuTestResult>> RunCpuLoad { get; init; } = CpuTest.RunAsync;
 
+    /// <summary>Calcul du test de la mémoire vive ; remplaçable pour les tests.</summary>
+    internal Func<MemoryTestOptions, IProgress<MemoryTestProgress>?, Func<string?>?, CancellationToken, Task<MemoryTestResult>> RunMemoryLoad { get; init; } = MemoryTest.RunAsync;
+
     /// <summary>Calcul du test cœur par cœur ; remplaçable pour les tests.</summary>
     internal Func<ICoreTopology, ICoreTestCheckpoint?, CoreCycleOptions, IProgress<CoreCycleProgress>?, Func<string?>?, Func<DateTimeOffset, int?>?, CancellationToken, Task<CoreCycleResult>> RunCoreCycle { get; init; } = CoreCycleTest.RunAsync;
+
+    /// <summary>Erreurs matérielles notées par Windows depuis un instant, <c>null</c> si le journal est illisible ; remplaçable pour les tests.</summary>
+    internal Func<DateTimeOffset, WheaCount?> ReadHardwareErrors { get; init; } = since => WheaEvents.ReadSince(new WindowsEventLogReader(), since);
 
     /// <summary>Scores des tests, gardés d'une fois sur l'autre ; remplaçable pour les tests, qui n'écrivent jamais dans le vrai historique.</summary>
     internal BenchmarkHistory ScoreHistory { get; init; } = BenchmarkHistory.CreateDefault();
@@ -1213,14 +1219,15 @@ public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
         }
     }
 
-    private Task RunCpuTestAsync() => RunCpuTestAsync(confirmed: false);
+    private Task<bool> RunCpuTestAsync() => RunCpuTestAsync(confirmed: false);
 
     /// <param name="confirmed">Déjà annoncé et accepté avec le reste du test long : la question n'est pas reposée.</param>
-    private async Task RunCpuTestAsync(bool confirmed)
+    /// <returns><c>true</c> si le test est allé au bout sans trouver d'erreur, même si le journal matériel n'a pas pu être lu.</returns>
+    private async Task<bool> RunCpuTestAsync(bool confirmed)
     {
         if (Busy)
         {
-            return;
+            return false;
         }
 
         await SampleBeforeTestAsync();
@@ -1228,13 +1235,15 @@ public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
         var mode = CpuMode.Value;
         if (!confirmed && !Ask(T("Lancer le test du processeur ?"), Maus.Core.Reporting.ConfirmationText.Build(CpuTestNotice() + HeavyWarning(CpuMode) + TemperatureCaveat(), reminder: Maus.Core.Legal.Disclaimer.TestReminder)))
         {
-            return;
+            return false;
         }
 
+        var clean = false;
         await RunGuardedTestAsync(TestTrace.Cpu, status => CpuStatus = status, async cancellationToken =>
         {
             CpuStatus = T("Test en cours…");
             var onBattery = ReadBattery().OnBattery;
+            var started = DateTimeOffset.Now;
             var progress = new Progress<CpuTestProgress>(p =>
             {
                 CpuProgress = Math.Min(100, 100 * p.Elapsed.TotalSeconds / duration.TotalSeconds);
@@ -1242,10 +1251,13 @@ public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
             });
             var result = await RunCpuLoad(new CpuTestOptions(duration, Environment.ProcessorCount, mode), progress, _watchdog.AbortReason, cancellationToken);
             CpuProgress = result.Aborted ? CpuProgress : 100;
+
+            // Lu avant de garder le score : celui d'un test avec une erreur matérielle ne sert ni à la courbe ni aux comparaisons.
+            var noted = await Task.Run(() => ReadHardwareErrors(started));
             var previous = ScoreHistory.Load();
             // Un score par type de charge : ils ne se comparent pas entre eux. Durée et alimentation comptent aussi ; chargeur branché
             // ou débranché pendant le test : l'alimentation reste inconnue.
-            var entry = new BenchmarkEntry(ScoreTrends.CpuKind(mode), result.Score, result.Stable, DateTimeOffset.Now,
+            var entry = new BenchmarkEntry(ScoreTrends.CpuKind(mode), result.Score, result.Stable && noted is not { Processor: > 0 }, DateTimeOffset.Now,
                 Duration: duration, OnBattery: ReadBattery().OnBattery == onBattery ? onBattery : null);
             if (!result.Aborted && result.Verified)
             {
@@ -1255,16 +1267,57 @@ public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
             var comparison = BenchmarkHistory.CompareToPrevious(previous, entry) is { } delta
                 ? " " + T("({0:+0.0;-0.0;0} % par rapport à vos mesures précédentes)", delta)
                 : previous.Any(e => e.Kind == entry.Kind && e.Stable) ? " " + BenchmarkHistory.NotComparedNote(entry) : string.Empty;
-            Report(result.Aborted ? TestOutcome.Stopped : !result.Verified ? TestOutcome.None : result.Stable ? TestOutcome.Good : TestOutcome.Problem);
-            CpuStatus = result.Aborted
-                ? T("Test interrompu : {0}", result.AbortReason) + ErrorsBeforeStop(result.Errors)
-                : !result.Verified
-                    ? T("Le test n'a rien vérifié (durée trop courte, ou arrêt dès le début) : pas de verdict.")
-                : result.Stable
-                    ? T("Stable : aucune erreur de calcul en {0:0} s. Score : {1:0.0} tours par seconde.", result.Duration.TotalSeconds, result.Score) + comparison
-                      + " " + T("Instructions : {0}", CpuStress.Instructions(result.Mode)) + "."
-                    : T("INSTABLE : {0} erreur(s) de calcul. Revenez aux réglages d'origine du BIOS (surcadençage, tension) et vérifiez le refroidissement.", result.Errors);
+
+            // « Tout tester » annonce ces erreurs une seule fois, à la fin ou à son arrêt, pour tous ses tests.
+            var hardwareErrors = _seriesConfirmed ? new WheaCount(0, 0) : noted;
+            var (outcome, text) = CpuVerdict(result, hardwareErrors, comparison);
+            Report(outcome, errorsFound: result.Errors > 0 || HasErrors(hardwareErrors));
+            CpuStatus = text;
+            clean = result.Stable && !HasErrors(hardwareErrors);
         }, crashLabel: "atelier : test du processeur");
+        return clean;
+    }
+
+    /// <summary>
+    /// Verdict du test du processeur, avec les règles du test cœur par cœur (<see cref="CoreCycleVerdict"/>) : une erreur matérielle notée
+    /// par Windows pendant le test est un problème, celle de la liaison PCI Express se dit à part ; journal illisible : ni réussite ni problème.
+    /// </summary>
+    /// <param name="hardwareErrors"><c>null</c> si le journal n'a pas pu être lu.</param>
+    /// <param name="comparison">Écart avec les mesures précédentes, précédé d'une espace ; vide s'il n'y en a pas.</param>
+    internal static (TestOutcome Outcome, string Text) CpuVerdict(CpuTestResult result, WheaCount? hardwareErrors, string comparison = "")
+    {
+        ArgumentNullException.ThrowIfNull(result);
+
+        var note = HardwareErrorsNote(hardwareErrors);
+        if (result.Aborted)
+        {
+            return (TestOutcome.Stopped, T("Test interrompu : {0}", result.AbortReason) + ErrorsBeforeStop(result.Errors) + note);
+        }
+
+        if (!result.Verified)
+        {
+            return (HasErrors(hardwareErrors) ? TestOutcome.Problem : TestOutcome.Incomplete, T("Le test n'a rien vérifié (durée trop courte, ou arrêt dès le début) : pas de verdict.") + note);
+        }
+
+        if (!result.Stable)
+        {
+            return (TestOutcome.Problem, T("INSTABLE : {0} erreur(s) de calcul. Revenez aux réglages d'origine du BIOS (surcadençage, tension) et vérifiez le refroidissement.", result.Errors) + note);
+        }
+
+        var instructions = " " + T("Instructions : {0}", CpuStress.Instructions(result.Mode)) + ".";
+        if (hardwareErrors is not null && !HasErrors(hardwareErrors))
+        {
+            return (TestOutcome.Good, T("Stable : aucune erreur de calcul en {0:0} s. Score : {1:0.0} tours par seconde.", result.Duration.TotalSeconds, result.Score) + comparison + instructions);
+        }
+
+        var advice = hardwareErrors is null
+            ? " " + T("Le journal des erreurs matérielles (WHEA) n'a pas pu être lu : regardez-le dans l'Observateur d'événements avant de conclure.")
+            : ProcessorErrors(hardwareErrors.Processor, hardwareErrors) > 0
+                ? " " + T("Revenez aux réglages d'origine du BIOS si vous les avez changés (surcadençage, tension), vérifiez le refroidissement, puis refaites le test.")
+                : string.Empty;
+        return (hardwareErrors is null ? TestOutcome.Incomplete : TestOutcome.Problem,
+            T("Aucune erreur de calcul en {0:0} s.", result.Duration.TotalSeconds) + note + advice
+                + " " + T("Score : {0:0.0} tours par seconde.", result.Score) + comparison + instructions);
     }
 
     /// <summary>Ce que fait le test du processeur : le même texte, seul ou dans la confirmation du test long.</summary>
@@ -1311,7 +1364,7 @@ public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
                 RamProgress = p.Percent;
                 RamStatus = T("{0} · {1:0} % · {2} erreur(s)", p.Step, p.Percent, p.Errors);
             });
-            var result = await MemoryTest.RunAsync(new MemoryTestOptions(bytes), progress, _watchdog.AbortReason, cancellationToken);
+            var result = await RunMemoryLoad(new MemoryTestOptions(bytes), progress, _watchdog.AbortReason, cancellationToken);
             RamProgress = result.Aborted ? RamProgress : 100;
             if (!result.Aborted && result.Verified)
             {
@@ -1319,7 +1372,7 @@ public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
                     result.LatencyNanoseconds?.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)));
             }
 
-            Report(result.Aborted ? TestOutcome.Stopped : !result.Verified ? TestOutcome.None : result.Stable ? TestOutcome.Good : TestOutcome.Problem);
+            Report(result.Aborted ? TestOutcome.Stopped : !result.Verified ? TestOutcome.Incomplete : result.Stable ? TestOutcome.Good : TestOutcome.Problem, errorsFound: result.Errors > 0);
             RamStatus = result.Aborted
                 ? (result.AbortReason is { } reason ? T("Test interrompu : {0}", reason) : T("Test interrompu.")) + ErrorsBeforeStop(result.Errors)
                 : !result.Verified
@@ -1414,45 +1467,44 @@ public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
                 CoreProgress = p.Percent;
                 CoreStatus = T("{0} ({1}/{2}) · {3} · {4:0} % · {5} cœur(s) en erreur", name(p.Core), p.Position + 1, p.CoreCount, p.Phase, p.Percent, p.FailedCores);
             });
-            var logs = new Maus.Core.Platform.WindowsEventLogReader();
-            var pciExpress = 0;
-            var result = await RunCoreCycle(_topology, Checkpoint, plan, progress, _watchdog.AbortReason, since => ReadWhea(logs, since, out pciExpress), cancellationToken);
+            WheaCount? hardwareErrors = null;
+            var result = await RunCoreCycle(_topology, Checkpoint, plan, progress, _watchdog.AbortReason, since => (hardwareErrors = ReadHardwareErrors(since))?.Processor, cancellationToken);
             CoreProgress = result.Aborted ? CoreProgress : 100;
             AddCoreChips(result.Cores, name);
             var failing = result.Cores.Where(c => !c.Stable).Select(c => name(c.Core)).ToList();
-            var whea = result.WheaEvents is > 0 ? " " + T("{0} erreur(s) matérielle(s) WHEA pendant le test : même sans plantage, le processeur est à la limite.", result.WheaEvents) : string.Empty;
-            whea += PciExpressNote(pciExpress);
+            var whea = HardwareErrorsNote(hardwareErrors);
             var pinning = result.Cores.Any(c => !c.Pinned) ? " " + T("Windows a refusé de fixer le test sur certains cœurs : le résultat par cœur est moins fiable.") : string.Empty;
-            Report(CoreCycleVerdict(result, pciExpress));
+            Report(CoreCycleVerdict(result, hardwareErrors?.PciExpress ?? 0), errorsFound: failing.Count > 0 || HasErrors(hardwareErrors));
             CoreStatus = result.Aborted
                 ? T("Test interrompu : {0}", result.AbortReason) + whea
                 : failing.Count > 0
                     ? T("Cœur(s) instable(s) : {0}. Remontez le Curve Optimizer de ce(s) cœur(s) de 2 ou 3 points (par exemple de −15 à −12) ou réduisez l'undervolt, puis refaites le test. Si rien ne change, revenez aux réglages d'origine du BIOS.", string.Join(", ", failing)) + whea + pinning
-                    : result.WheaEvents is > 0
+                    : ProcessorErrors(result.WheaEvents, hardwareErrors) > 0
                         ? T("Aucune erreur de calcul, mais le processeur a signalé des erreurs matérielles.") + whea + " " + T("Remontez légèrement le Curve Optimizer ou l'undervolt, puis refaites le test.")
                         : result.Untested.Count > 0
                             ? T("Aucune erreur sur les cœurs testés, mais {0} cœur(s) n'ont pas été testés ({1}) : le test était trop court pour faire le tour. Allongez-le avant de conclure.", result.Untested.Count, string.Join(", ", result.Untested.Select(name))) + whea + pinning
                             : result.WheaEvents is null
                                 ? T("Aucune erreur de calcul ni gel sur {0} cœur(s).", result.Cores.Count) + " " + T("Le journal des erreurs matérielles (WHEA) n'a pas pu être lu : regardez-le dans l'Observateur d'événements avant de conclure.") + pinning
-                                : (pciExpress > 0
+                                : (HasErrors(hardwareErrors)
                                     ? T("Aucune erreur de calcul ni gel sur {0} cœur(s).", result.Cores.Count) + whea
                                     : T("Tous les cœurs ont tenu : {0} cœur(s), aucune erreur de calcul, aucun gel, aucune erreur matérielle WHEA.", result.Cores.Count)) + pinning + " "
                                     + T("Pour valider un réglage, laissez tourner au moins 20 minutes (idéalement une nuit), puis utilisez le PC normalement quelques jours : certains gels n'arrivent qu'au repos.");
         });
     }
 
-    /// <summary>Erreurs WHEA depuis le début d'un test : le nombre rendu exclut la liaison PCI Express, donnée à part.</summary>
-    private static int? ReadWhea(Maus.Core.Platform.WindowsEventLogReader logs, DateTimeOffset since, out int pciExpress)
-    {
-        var count = WheaEvents.ReadSince(logs, since);
-        pciExpress = count?.PciExpress ?? 0;
-        return count?.Processor;
-    }
+    private static bool HasErrors(WheaCount? count) => count is { Processor: > 0 } or { PciExpress: > 0 };
 
-    /// <summary>Erreurs de la liaison PCI Express pendant un test, dites à part du verdict sur le processeur ; vide s'il n'y en a pas.</summary>
-    private static string PciExpressNote(int count) => count == 0
-        ? string.Empty
-        : " " + T("{0} erreur(s) matérielle(s) sur la liaison PCI Express pendant le test : une carte, un SSD ou un câble peut être en cause.", count);
+    /// <summary>Erreurs matérielles qui mettent en cause le processeur : celles que Windows attribue à la mémoire vive n'en sont pas.</summary>
+    private static int ProcessorErrors(int? events, WheaCount? count) => (events ?? 0) - (count?.Memory ?? 0);
+
+    /// <summary>Erreurs matérielles notées par Windows pendant un test, chaque origine avec ce qu'il faut vérifier ; vide s'il n'y en a pas.</summary>
+    internal static string HardwareErrorsNote(WheaCount? count)
+    {
+        var processor = ProcessorErrors(count?.Processor, count);
+        return (processor > 0 ? " " + T("{0} erreur(s) matérielle(s) WHEA pendant le test : même sans plantage, le processeur est à la limite.", processor) : string.Empty)
+            + (count is { Memory: > 0 } ? " " + T("{0} erreur(s) de la mémoire vive notée(s) par Windows pendant le test : c'est la mémoire qui est à vérifier. Si un profil XMP ou EXPO est activé, revenez au profil mémoire d'origine dans le BIOS, puis refaites le test ; si les erreurs reviennent, une barrette est peut-être défaillante.", count.Memory) : string.Empty)
+            + (count is { PciExpress: > 0 } ? " " + T("{0} erreur(s) matérielle(s) sur la liaison PCI Express pendant le test : une carte, un SSD ou un câble peut être en cause.", count.PciExpress) : string.Empty);
+    }
 
     private async Task LoadGpuAdaptersAsync()
     {
@@ -1485,7 +1537,7 @@ public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
 
         return result.Refused ? (result.Errors > 0 ? TestOutcome.Problem : TestOutcome.Incomplete)
             : result.Aborted ? TestOutcome.Stopped
-            : !result.Verified ? TestOutcome.None
+            : !result.Verified ? TestOutcome.Incomplete
             : result.Stable ? TestOutcome.Good : TestOutcome.Problem;
     }
 
@@ -1523,7 +1575,7 @@ public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
                 SaveScore(new BenchmarkEntry(ScoreTrends.VramKind(adapter.Name), result.ReadbackGigabytesPerSecond ?? 0, result.Stable, DateTimeOffset.Now, adapter.Name));
             }
 
-            Report(VramOutcome(result));
+            Report(VramOutcome(result), errorsFound: result.Errors > 0);
             VramStatus = result.Aborted
                 ? T("Test interrompu : {0}", result.AbortReason) + ErrorsBeforeStop(result.Errors)
                 : !result.Verified
@@ -1537,8 +1589,8 @@ public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>
-    /// Déroulé commun d'un test, après sa confirmation : démarrage (chien de garde compris), erreur affichée à la place du verdict,
-    /// et fin du test quoi qu'il arrive. <paramref name="failure"/> donne un message propre à ce test, <c>null</c> pour le message commun.
+    /// Déroulé commun d'un test, après sa confirmation : démarrage (chien de garde compris), erreur affichée à la place du verdict
+    /// (dans la carte du test et en haut de la page), et fin du test quoi qu'il arrive. <paramref name="failure"/> donne un message propre à ce test, <c>null</c> pour le message commun.
     /// <paramref name="test"/> : voir <see cref="StartTestAsync"/>.
     /// </summary>
     private async Task RunGuardedTestAsync(string? test, Action<string> status, Func<CancellationToken, Task> body, string? crashLabel = null, Func<Exception, string?>? failure = null, bool graphics = false)
@@ -1556,7 +1608,9 @@ public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
                 Maus.Core.Diagnostics.CrashLog.Write(ex, crashLabel);
             }
 
-            status(failure?.Invoke(ex) ?? T("Le test n'a pas pu se dérouler : {0}", Maus.Core.Diagnostics.ErrorText.For(ex)));
+            var text = failure?.Invoke(ex) ?? T("Le test n'a pas pu se dérouler : {0}", Maus.Core.Diagnostics.ErrorText.For(ex));
+            status(text);
+            ReportFailure(text);
         }
         finally
         {
@@ -1608,7 +1662,7 @@ public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
                 verdict.Froze ? T("{0} · figé", name(verdict.Core))
                     : verdict.Errors > 0 ? T("{0} · {1} erreur(s)", name(verdict.Core), verdict.Errors)
                     : verdict.Rounds > 0 ? T("{0} · stable", name(verdict.Core)) : name(verdict.Core),
-                verdict.Froze || verdict.Errors > 0 ? Controls.Palette.Red : verdict.Rounds > 0 ? Controls.Palette.Green : Controls.Palette.Grey));
+                verdict.Froze || verdict.Errors > 0 ? Appearance.Tone.Rose : verdict.Rounds > 0 ? Appearance.Tone.Mint : Appearance.Tone.Grey));
         }
     }
 
