@@ -214,4 +214,72 @@ public class FrameTimesTests
         Assert.Contains(FrameAdvice.Explain(cpuBound, 60), l => l.Contains("la moyenne atteint sa fréquence", StringComparison.Ordinal) && l.EndsWith("ne rendent pas le jeu plus réactif.", StringComparison.Ordinal));
         Assert.DoesNotContain(FrameAdvice.Explain(cpuBound, 144), l => l.Contains("génération d'images", StringComparison.Ordinal));
     }
+
+    private static FrameSummary Frames(double fps, double? gpuBusy, double vsync) => new("jeu.exe", 3000, fps, 20, 25, gpuBusy, vsync);
+
+    /// <summary>« Plafonné » : seulement si la V-Sync est demandée et que la moyenne est proche de la fréquence de l'écran.</summary>
+    [Theory]
+    [InlineData(59.9, 60, 0.5, 1, FrameLimit.Display)]
+    [InlineData(59.9, 60, 0.98, 1, FrameLimit.Display)]
+    [InlineData(59.9, 60, 0.98, 0, FrameLimit.Graphics)]
+    [InlineData(70, 144, 0.98, 1, FrameLimit.Graphics)]
+    [InlineData(90, 144, 0.5, 1, FrameLimit.NotGraphics)]
+    [InlineData(144, 60, 0.5, 1, FrameLimit.Unknown)] // peut-être affiché sur un autre écran, plus rapide
+    [InlineData(144, 60, 0.98, 1, FrameLimit.Unknown)]
+    [InlineData(62, 60, 0.5, 1, FrameLimit.Unknown)] // juste au-dessus de la marge
+    [InlineData(144, 60, 0.5, 0, FrameLimit.NotGraphics)] // sans V-Sync, dépasser la fréquence est courant
+    [InlineData(144, 60, 0.98, 0, FrameLimit.Graphics)]
+    [InlineData(72, 144, 0.5, 1, FrameLimit.Unknown)] // la moitié : la V-Sync peut y être pour quelque chose
+    [InlineData(48, 144, 0.5, 1, FrameLimit.Unknown)] // le tiers
+    [InlineData(72, 144, 0.5, 0, FrameLimit.NotGraphics)]
+    [InlineData(90, 144, 0.9, 0, FrameLimit.Unknown)]
+    [InlineData(59.9, 60, null, 0, FrameLimit.Unknown)]
+    [InlineData(60, null, 0.5, 1, FrameLimit.NotGraphics)]
+    public void The_limit_is_the_screen_only_when_the_average_is_near_its_rate(double fps, int? hz, double? gpuBusy, double vsync, FrameLimit expected) =>
+        Assert.Equal(expected, FrameAdvice.Limit(Frames(fps, gpuBusy, vsync), hz));
+
+    /// <summary>Les phrases d'un même bilan ne se contredisent pas.</summary>
+    [Fact]
+    public void The_advice_gives_a_single_opinion()
+    {
+        static string Advice(double fps, int? hz, double? gpuBusy, double vsync) => string.Join(Environment.NewLine, FrameAdvice.Explain(Frames(fps, gpuBusy, vsync), hz));
+
+        var capped = Advice(59.9, 60, 0.98, 1);
+        Assert.Contains("la moyenne atteint sa fréquence", capped, StringComparison.Ordinal);
+        Assert.Contains("plafonné volontairement", capped, StringComparison.Ordinal);
+        Assert.Contains("a travaillé 98 %", capped, StringComparison.Ordinal);
+        Assert.DoesNotContain("C'est elle qui limite", capped, StringComparison.Ordinal);
+
+        var slow = Advice(70, 100, 0.98, 1);
+        Assert.Contains("reste sous sa fréquence", slow, StringComparison.Ordinal);
+        Assert.Contains("ce n'est pas elle seule qui limite", slow, StringComparison.Ordinal);
+        Assert.Contains("C'est elle qui limite", slow, StringComparison.Ordinal);
+        Assert.DoesNotContain("plafonné", slow, StringComparison.Ordinal);
+
+        var half = Advice(72, 144, 0.5, 1);
+        Assert.Contains("la moitié ou du tiers", half, StringComparison.Ordinal);
+        Assert.DoesNotContain("plafonné", half, StringComparison.Ordinal);
+        Assert.DoesNotContain("Elle attend souvent", half, StringComparison.Ordinal);
+
+        // Au-dessus de la fréquence de l'écran principal : les mesures, sans désigner la carte graphique ni le reste.
+        foreach (var busy in new[] { 0.5, 0.9, 0.98 })
+        {
+            var elsewhere = Advice(144, 60, busy, 1);
+            Assert.Contains("l'écran principal (60 Hz)", elsewhere, StringComparison.Ordinal);
+            Assert.Contains("MAUS ne peut pas dire si c'est la V-Sync qui limite", elsewhere, StringComparison.Ordinal);
+            Assert.Contains($"a travaillé {busy * 100:0} %", elsewhere, StringComparison.Ordinal);
+            Assert.DoesNotContain("la moyenne atteint sa fréquence", elsewhere, StringComparison.Ordinal);
+            Assert.DoesNotContain("pas elle seule", elsewhere, StringComparison.Ordinal);
+            Assert.DoesNotContain("Elle attend souvent", elsewhere, StringComparison.Ordinal);
+            Assert.DoesNotContain("C'est elle qui limite", elsewhere, StringComparison.Ordinal);
+            Assert.DoesNotContain("Entre les deux", elsewhere, StringComparison.Ordinal);
+        }
+
+        // En dessous, la phrase ne vaut que pour l'écran principal, et le dit.
+        Assert.Contains("si le jeu s'affiche sur cet écran", Advice(60, 144, 0.5, 1), StringComparison.Ordinal);
+
+        Assert.Contains("MAUS ne peut pas dire si c'est elle qui limite", Advice(60, null, 0.5, 1), StringComparison.Ordinal);
+        Assert.DoesNotContain("V-Sync", Advice(90, 144, 0.98, 0), StringComparison.Ordinal);
+        Assert.Contains("3 % près", FrameAdvice.ThresholdNote, StringComparison.Ordinal);
+    }
 }

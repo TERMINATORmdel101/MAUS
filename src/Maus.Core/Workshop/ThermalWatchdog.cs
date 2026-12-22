@@ -159,6 +159,16 @@ public sealed class ThermalWatchdog
     };
 
     /// <summary>
+    /// Avertissement d'un test qui charge aussi la carte graphique : sans température lue avec son seuil (cartes que NVML ne lit pas),
+    /// aucune alarme n'est inventée (<see cref="SensorAlarms.Check"/>), donc pas d'arrêt sur ce critère ; <c>null</c> si une carte donne les deux.
+    /// </summary>
+    public static string? GraphicsCaveat(SensorSnapshot? latest) =>
+        latest?.Gpus.Any(IsWatched) == true ? null
+            : T("MAUS ne lit pas de seuil de température pour la carte graphique de ce PC : il ne peut pas arrêter le test sur ce critère. Elle se protège elle-même en baissant ses fréquences.");
+
+    private static bool IsWatched(GpuSensor card) => card is { TemperatureC: not null, SlowdownTemperatureC: not null };
+
+    /// <summary>
     /// Début d'un test, avant sa première mesure. <paramref name="cpuAtStart"/> : ce que l'utilisateur a lu à la confirmation
     /// (<see cref="Assess"/>). Température lue au départ : elle doit le rester, le délai de grâce court dès maintenant.
     /// </summary>
@@ -206,7 +216,7 @@ public sealed class ThermalWatchdog
 
         var danger = SensorAlarms.Check(snapshot, cpuMaxC).FirstOrDefault(a => a.Level == AlarmLevel.Danger)?.Message;
         var cpuWatch = Assess(snapshot, cpuMaxC, pawnIoInstalled, engineElevated, cpuHeldAtLimit, cpuHeldByDesign);
-        var gpuWatched = snapshot.Gpus.Any(g => g is { TemperatureC: not null, SlowdownTemperatureC: not null });
+        var gpuWatched = snapshot.Gpus.Any(IsWatched);
         // Même limite que les alarmes : celle du processeur (Intel), sinon celle du catalogue (modèle qui ralentit pour ne pas la dépasser).
         var atLimit = StopsOnTimeAtLimit(cpuWatch) && snapshot.CpuTemperatureC is { } cpu
             && ThermalRules.CpuLimit(snapshot.CpuTjMaxC, cpuMaxC) is { } max && ThermalRules.CpuAtLimit(cpu, max);
@@ -276,9 +286,10 @@ public sealed class ThermalWatchdog
 
             if (_lastWatchedAt is { } seen && now - seen > Grace)
             {
-                return _target == ThermalTarget.Cpu
-                    ? T("La température du processeur n'est plus lue depuis {0:0} s : le test s'est arrêté par prudence, car sans elle sa protection contre la surchauffe ne peut plus jouer. Le pilote PawnIO ne répond peut-être plus (un autre logiciel de surveillance du matériel l'occupe parfois) : fermez les autres logiciels de surveillance, puis relancez le test.", (now - seen).TotalSeconds)
-                    : GraphicsLost(now - seen);
+                return _target == ThermalTarget.Gpu ? GraphicsLost(now - seen)
+                    : _cpuWatch == CpuTemperatureWatch.NoRights
+                    ? T("La température du processeur n'est plus lue depuis {0:0} s, car le moteur administrateur de MAUS s'est arrêté : le test s'est arrêté par prudence. Cliquez sur « Toutes les fonctionnalités », puis relancez le test.", (now - seen).TotalSeconds)
+                    : T("La température du processeur n'est plus lue depuis {0:0} s : le test s'est arrêté par prudence, car sans elle sa protection contre la surchauffe ne peut plus jouer. Le pilote PawnIO ne répond peut-être plus (un autre logiciel de surveillance du matériel l'occupe parfois) : fermez les autres logiciels de surveillance, puis relancez le test.", (now - seen).TotalSeconds);
             }
 
             return _lastGraphicsAt is { } card && now - card > Grace ? GraphicsLost(now - card) : null;

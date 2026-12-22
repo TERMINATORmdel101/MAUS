@@ -33,6 +33,9 @@ public sealed partial class WorkshopViewModel
 
     private int _testFamily;
     private bool _seriesConfirmed;
+
+    /// <summary>Le bilan complet ou les deux parties du test long tournent, entre deux étapes compris. Ne change ni les questions ni les annonces.</summary>
+    private bool _seriesRunning;
     private bool _seriesStopped;
     private double _activeProgress;
     private string _activeStatus = string.Empty;
@@ -244,6 +247,21 @@ public sealed partial class WorkshopViewModel
         OnPropertyChanged(nameof(IsIdle));
     }
 
+    /// <summary>Un test est en cours, ou une série de tests, même entre deux étapes : ce que suivent le relevé automatique et la fermeture.</summary>
+    public bool IsTestRunning => IsTesting || _seriesRunning;
+
+    private void SetSeriesRunning(bool value)
+    {
+        if (_seriesRunning != value)
+        {
+            _seriesRunning = value;
+            if (!IsTesting)
+            {
+                OnPropertyChanged(nameof(IsTestRunning));
+            }
+        }
+    }
+
     /// <summary>
     /// Conclusion du bilan : un test sans verdict (<see cref="TestOutcome.None"/> ou <see cref="TestOutcome.Incomplete"/>) ou un
     /// journal illisible le rend incomplet, jamais réussi. <c>null</c> dans <paramref name="outcomes"/> : test sans objet sur ce PC.
@@ -371,9 +389,18 @@ public sealed partial class WorkshopViewModel
 
         _seriesStopped = false;
         Report(TestOutcome.None);
-        if (await RunCpuTestAsync(confirmed: cores is not null) && !_seriesStopped)
+        try
         {
-            await RunCoreTestAsync(CoreDurations[0], confirmed: cores is not null);
+            // Cœurs illisibles : la première partie pose encore sa question, et reste seule.
+            SetSeriesRunning(cores is not null);
+            if (await RunCpuTestAsync(confirmed: cores is not null) && !_seriesStopped)
+            {
+                await RunCoreTestAsync(CoreDurations[0], confirmed: cores is not null);
+            }
+        }
+        finally
+        {
+            SetSeriesRunning(false);
         }
     }
 
@@ -407,7 +434,7 @@ public sealed partial class WorkshopViewModel
         });
         if (!_confirm(T("Lancer le bilan complet du PC ?"), Maus.Core.Reporting.ConfirmationText.Build(
             T("MAUS va enchaîner quatre tests : le processeur (1 minute, tous les cœurs à 100 %), la mémoire vive, la mémoire vidéo et la vitesse du disque (1 Go écrit puis supprimé)."),
-            T("Le PC chauffera et ses ventilateurs accéléreront. Le bilan s'arrête tout seul si une température devient trop haute, et le bouton d'arrêt reste à portée de main.") + HeavyWarning(CpuMode) + TemperatureCaveat())))
+            T("Le PC chauffera et ses ventilateurs accéléreront. Le bilan s'arrête tout seul si une température devient trop haute, et le bouton d'arrêt reste à portée de main.") + HeavyWarning(CpuMode) + TemperatureCaveat() + GraphicsCaveat())))
         {
             return;
         }
@@ -421,6 +448,7 @@ public sealed partial class WorkshopViewModel
         var started = DateTimeOffset.Now;
         try
         {
+            SetSeriesRunning(true);
             CpuDuration = CpuDurations[0];
             RamSize = RamSizes[1];
             VramSize = VramSizes[1];
@@ -466,6 +494,7 @@ public sealed partial class WorkshopViewModel
         finally
         {
             SetSeriesConfirmed(false);
+            SetSeriesRunning(false);
             (CpuDuration, RamSize, VramSize, DiskSize) = (cpu, ram, vram, disk);
 
             // Une seule phrase pour toute la série, même arrêtée.

@@ -40,7 +40,7 @@ public sealed class SessionRecording(DateTimeOffset start)
     public DateTimeOffset Start { get; } = start;
 
     /// <summary>Les seuils de ce bilan ne viennent pas d'une norme : l'écran le dit.</summary>
-    public static string ThresholdNote => T("Seuils de ce bilan : processeur à moins de 3 °C de sa limite ou carte graphique à son seuil de ralentissement pendant 10 % du temps ; cœur à 95 % avec une carte graphique sous 85 % pendant 30 % du temps ; carte graphique à 95 % pendant 50 % du temps ; mémoire au-dessus de 90 %. Ils sont choisis par MAUS, sans source publiée.");
+    public static string ThresholdNote => T("Seuils de ce bilan : processeur à moins de 3 °C de sa limite ou carte graphique à son seuil de ralentissement pendant 10 % du temps ; cœur à 95 % avec une carte graphique sous 85 % pendant 30 % du temps ; carte graphique à 95 % pendant 50 % du temps ; mémoire remplie à 90 % pendant 10 % du temps. Ils sont choisis par MAUS, sans source publiée.");
 
     public int Count => _samples.Count;
 
@@ -49,7 +49,11 @@ public sealed class SessionRecording(DateTimeOffset start)
     public TimeSpan Elapsed => _samples.Count == 0 ? TimeSpan.Zero : _samples[^1].At - Start;
 
     /// <param name="cpuMaxC">Limite de température du processeur selon son fabricant, si connue.</param>
-    public SessionSummary Summarize(int? cpuMaxC)
+    /// <param name="frames">
+    /// Ce que les images mesurées disent de la limite (<see cref="FrameAdvice.Limit"/>) : plus direct que les charges, il écarte
+    /// l'avis contraire tiré d'elles. Sans image mesurée, <see cref="FrameLimit.Unknown"/> : les charges parlent seules.
+    /// </param>
+    public SessionSummary Summarize(int? cpuMaxC, FrameLimit frames = FrameLimit.Unknown)
     {
         var findings = new List<string>();
         var n = _samples.Count;
@@ -78,28 +82,36 @@ public sealed class SessionRecording(DateTimeOffset start)
         {
             var cpuBound = busy.Count(s => s.CorePercents.Max() >= 95 && s.MainGpu()!.UtilizationPercent < 85) * 100.0 / busy.Count;
             var gpuBound = busy.Count(s => s.MainGpu()!.UtilizationPercent >= 95) * 100.0 / busy.Count;
-            if (cpuBound >= 30)
+            if (cpuBound >= 30 && frames is FrameLimit.Unknown or FrameLimit.NotGraphics)
             {
                 findings.Add(T("Limité par le processeur {0:0} % du temps : au moins un cœur était saturé pendant que la carte graphique attendait. Baisser la résolution n'aidera pas ; les réglages qui chargent le processeur (distance d'affichage, foule, physique) si. Une mémoire plus rapide aide un peu (quelques pour cent).", cpuBound));
             }
-            else if (gpuBound >= 50)
+            else if (gpuBound >= 50 && frames is FrameLimit.Unknown or FrameLimit.Graphics)
             {
                 findings.Add(T("Limité par la carte graphique {0:0} % du temps : c'est le cas normal en jeu. Pour plus d'images par seconde, baissez la résolution ou les réglages graphiques, ou activez DLSS / FSR / XeSS.", gpuBound));
             }
         }
 
         var memory = _samples.Select(s => s.MemoryPercent).ToList();
-        if (memory.Any(m => m >= 90))
+        var memoryShare = Share(memory.Select(m => m is { } v ? v >= 90 : (bool?)null));
+        if (memoryShare >= 10)
         {
-            findings.Add(T("La mémoire vive a dépassé 90 % : Windows a dû utiliser le disque, ce qui provoque des saccades. Fermez les applications en arrière-plan (navigateur…) ou ajoutez de la mémoire."));
+            findings.Add(T("La mémoire vive était remplie à 90 % ou plus pendant {0:0} % du temps : Windows peut alors devoir utiliser le disque, ce qui provoque des saccades. Fermez les applications en arrière-plan (navigateur…) ou ajoutez de la mémoire.", memoryShare));
+        }
+        else if (memoryShare > 0)
+        {
+            findings.Add(T("La mémoire vive est montée jusqu'à {0:0} %, mais moins de 10 % du temps : cela ne suffit pas pour dire qu'elle a manqué.", memory.Max()));
         }
 
         if (findings.Count == 0 && n > 0)
         {
             // Sans assez de mesures où les deux charges (cœurs et carte graphique) sont lues, le goulot d'étranglement n'a pas été cherché : le dire.
             var noTemperature = _samples.All(s => s.CpuTemperatureC is null && s.MainGpu()?.TemperatureC is null);
+            // Les images ont déjà dit ce qui limitait : ici, la chaleur et la mémoire seulement.
             findings.Add((noTemperature, limitSought) switch
             {
+                (true, _) when frames != FrameLimit.Unknown => T("Aucun signe de mémoire pleine pendant cette session (température non lue)."),
+                (false, _) when frames != FrameLimit.Unknown => T("Aucun signe de surchauffe ni de mémoire pleine pendant cette session."),
                 (true, true) => T("Aucun signe de mémoire pleine ni de goulot d'étranglement marqué pendant cette session (température non lue)."),
                 (false, true) => T("Aucun signe de surchauffe, de mémoire pleine ni de goulot d'étranglement marqué pendant cette session."),
                 (true, false) => T("Aucun signe de mémoire pleine pendant cette session (température non lue). La charge du processeur ou de la carte graphique n'a pas été lue assez longtemps : MAUS ne peut pas dire ce qui a limité les performances."),
@@ -135,14 +147,14 @@ public sealed class SessionRecording(DateTimeOffset start)
         var csv = new StringBuilder();
         csv.AppendLine(string.Join(separator, new[]
         {
-            T("Heure"), T("Processeur %"), T("Cœur le plus chargé %"), T("Processeur MHz"), T("Processeur °C"), T("Processeur W"),
+            T("Date et heure"), T("Processeur %"), T("Cœur le plus chargé %"), T("Processeur MHz"), T("Processeur °C"), T("Processeur W"),
             T("Carte graphique %"), T("Carte graphique °C"), T("Carte graphique MHz"), T("Carte graphique W"), T("Mémoire %"),
         }.Select(Reporting.CsvText.Cell)));
         foreach (var s in _samples)
         {
             var gpu = s.MainGpu();
             csv.AppendLine(string.Join(separator,
-                s.At.LocalDateTime.ToString("HH:mm:ss", CultureInfo.InvariantCulture),
+                s.At.LocalDateTime.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture),
                 F(s.CpuPercent), F(s.CorePercents.Count > 0 ? s.CorePercents.Max() : null), F(s.CpuMhz), F(s.CpuTemperatureC), F(s.CpuPowerWatts),
                 F(gpu?.UtilizationPercent), F(gpu?.TemperatureC), F(gpu?.GraphicsClockMhz), F(gpu?.PowerWatts), F(s.MemoryPercent)));
         }

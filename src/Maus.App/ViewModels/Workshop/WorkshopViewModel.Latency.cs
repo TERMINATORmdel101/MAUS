@@ -57,10 +57,10 @@ public sealed partial class WorkshopViewModel
             return;
         }
 
-        if (!IsIdle || IsBenchmarkRunning)
+        if (!IsIdle)
         {
             // Chacun fausserait l'autre : la charge d'un test retarde les pilotes, et l'écoute du noyau prend du temps au test.
-            LatencyStatus = T("Un test est en cours : arrêtez-le d'abord.");
+            LatencyStatus = T("Un test ou un benchmark est en cours : attendez la fin ou arrêtez-le.");
             return;
         }
 

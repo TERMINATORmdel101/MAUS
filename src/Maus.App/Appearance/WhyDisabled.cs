@@ -49,7 +49,7 @@ public static class WhyDisabled
         {
             "IsFull" => T("Demande les droits administrateur : cliquez sur « Toutes les fonctionnalités », en haut de la fenêtre principale."),
             "HasAudit" => Ui.TipNeedsAudit,
-            "IsIdle" => T("Un test est en cours : attendez la fin ou arrêtez-le."),
+            "IsIdle" => T("Un test ou un benchmark est en cours : attendez la fin ou arrêtez-le."),
             "IsNotBenchmarkRunning" => T("Le benchmark est en cours : attendez la fin."),
             "IsNotScanning" => T("L'analyse du disque est en cours : attendez la fin ou arrêtez-la."),
             "IsNotLatencyRunning" => T("La mesure de latence est en cours : attendez la fin."),

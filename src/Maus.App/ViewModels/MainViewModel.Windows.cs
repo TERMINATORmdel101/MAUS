@@ -133,7 +133,7 @@ public sealed partial class MainViewModel
         }
 
         // Pas la balade Wi-Fi : elle n'a pas de bilan.
-        if (Workshop.IsTesting || Workshop.IsRecording || _monitorWindow is { IsRecordingByHand: true }
+        if (Workshop.IsTestRunning || Workshop.IsRecording || _monitorWindow is { IsRecordingByHand: true }
             || Workshop.IsBatteryMeasuring || Workshop.IsNetTesting || Workshop.IsScanning || Workshop.IsDiagnosing)
         {
             yield return T("Un test, une analyse ou un relevé de mesures est en cours. Si vous fermez MAUS, ce travail s'arrêtera et vous n'aurez pas son bilan. Fermer quand même ?");

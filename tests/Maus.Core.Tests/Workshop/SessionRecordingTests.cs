@@ -59,6 +59,40 @@ public class SessionRecordingTests
         Assert.Equal(94, summary.CpuTemperature.Max);
     }
 
+    /// <summary>L'avis tiré des images l'emporte : celui tiré des charges reste seulement s'il ne le contredit pas.</summary>
+    [Theory]
+    [InlineData(FrameLimit.Unknown, true, true)]
+    [InlineData(FrameLimit.Display, false, false)]
+    [InlineData(FrameLimit.Graphics, false, true)]
+    [InlineData(FrameLimit.NotGraphics, true, false)]
+    public void The_measured_frames_leave_a_single_opinion_about_the_limit(FrameLimit frames, bool processor, bool graphics)
+    {
+        var byCores = string.Join(' ', Record(60, i => Sample(i, 30, 97, 50)).Summarize(95, frames).Findings);
+        Assert.Equal(processor, byCores.Contains("Limité par le processeur", StringComparison.Ordinal));
+
+        var byCard = string.Join(' ', Record(60, i => Sample(i, 30, 50, 99)).Summarize(95, frames).Findings);
+        Assert.Equal(graphics, byCard.Contains("Limité par la carte graphique", StringComparison.Ordinal));
+
+        // Un avis retiré ne laisse pas une phrase qui dirait l'inverse des images.
+        if (!processor)
+        {
+            Assert.Equal("Aucun signe de surchauffe ni de mémoire pleine pendant cette session.", byCores);
+        }
+    }
+
+    /// <summary>La mémoire n'est dite pleine que si elle l'est restée assez longtemps ; un pic court est donné pour ce qu'il est.</summary>
+    [Fact]
+    public void A_short_memory_peak_is_not_called_a_shortage()
+    {
+        var peak = Assert.Single(Record(600, i => Sample(i, 30, 50, 40, memoryUsed: i == 300 ? 15 : 8)).Summarize(95).Findings);
+        Assert.Contains("montée jusqu'à 94 %", peak, StringComparison.Ordinal);
+        Assert.DoesNotContain("disque", peak, StringComparison.Ordinal);
+
+        var full = Assert.Single(Record(600, i => Sample(i, 30, 50, 40, memoryUsed: i <= 120 ? 15 : 8)).Summarize(95).Findings);
+        Assert.Contains("pendant 20 % du temps", full, StringComparison.Ordinal);
+        Assert.Contains("Windows peut alors devoir utiliser le disque", full, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Quiet_session_says_so_and_missing_sensors_are_ignored()
     {
@@ -130,8 +164,30 @@ public class SessionRecordingTests
         var lines = csv.Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries);
 
         Assert.Equal(3, lines.Length);
-        Assert.StartsWith("\"Heure\";", lines[0], StringComparison.Ordinal);
-        var time = Start.AddSeconds(1).LocalDateTime.ToString("HH:mm:ss", CultureInfo.InvariantCulture);
+        Assert.StartsWith("\"Date et heure\";", lines[0], StringComparison.Ordinal);
+        var time = Start.AddSeconds(1).LocalDateTime.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
         Assert.StartsWith(time + ";12,5;50;4800;70;;99;70;2700;200;50", lines[1], StringComparison.Ordinal);
+    }
+
+    /// <summary>Une partie ou une nuit de test passe minuit : les lignes restent dans l'ordre une fois triées.</summary>
+    [Fact]
+    public void Exported_times_stay_in_order_after_midnight()
+    {
+        DateTimeOffset before = new DateTime(2026, 9, 25, 23, 59, 59, DateTimeKind.Local);
+        var after = before.AddSeconds(1);
+        var session = new SessionRecording(before);
+        session.Add(Sample(0, 10, 10, 10) with { At = before });
+        session.Add(Sample(0, 10, 10, 10) with { At = after });
+        var monitor = new MonitorRecording(before);
+        monitor.Add(before, []);
+        monitor.Add(after, []);
+
+        foreach (var csv in new[] { session.ToCsv(CultureInfo.GetCultureInfo("fr-FR")), monitor.ToCsv(CultureInfo.GetCultureInfo("fr-FR")) })
+        {
+            var lines = csv.Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries);
+            Assert.StartsWith("\"Date et heure\"", lines[0], StringComparison.Ordinal);
+            Assert.StartsWith("2026-09-25 23:59:59", lines[1], StringComparison.Ordinal);
+            Assert.StartsWith("2026-09-26 00:00:00", lines[2], StringComparison.Ordinal);
+        }
     }
 }

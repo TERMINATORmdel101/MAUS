@@ -141,7 +141,7 @@ public sealed partial class WorkshopViewModel
             }
 
             CoolingStatus = T("Charge en cours : 5 minutes…");
-            var progress = new Progress<CpuTestProgress>(p => CpuProgress = Math.Min(100, 100 * p.Elapsed.TotalSeconds / CoolingLoad.TotalSeconds));
+            var progress = new Progress<CpuTestProgress>(p => ActiveProgress = Math.Min(100, 100 * p.Elapsed.TotalSeconds / CoolingLoad.TotalSeconds));
             // Toujours la charge « Automatique » : deux tests ne se comparent qu'à la même charge.
             var running = RunCpuLoad(new CpuTestOptions(CoolingLoad, Environment.ProcessorCount, CpuStressMode.Automatic), progress, _watchdog.AbortReason, cancellation.Token);
             while (!running.IsCompleted)
@@ -338,11 +338,11 @@ public sealed partial class WorkshopViewModel
 
         // 1 Go, plafonné comme le test de la mémoire vidéo : sur une carte presque pleine ou à petite mémoire, Windows placerait
         // le reste en mémoire partagée, et ce ne serait plus la mémoire de la carte qui serait testée.
-        var bytes = Math.Min(VramSizes[2].Value, VramTest.MaximumBytes(adapter.DedicatedBytes, _gpuProvider.AvailableBytes(adapter)));
+        var bytes = Math.Min(VramSizes[2].Value, VramTest.MaximumBytes(adapter.DedicatedBytes, AvailableVideoMemory(adapter)));
         await SampleBeforeTestAsync();
         if (!_confirm(T("Lancer la charge combinée ?"), Maus.Core.Reporting.ConfirmationText.Build(
             T("Pendant 5 minutes, tous les cœurs du processeur travaillent à 100 % pendant que MAUS écrit et relit {0:0.0} Go de mémoire vidéo.", bytes / 1073741824.0),
-            T("Le PC chauffera et ses ventilateurs accéléreront. Le test s'arrête tout seul si une température devient trop haute.") + HeavyWarning(CpuMode) + TemperatureCaveat())))
+            T("Le PC chauffera et ses ventilateurs accéléreront. Le test s'arrête tout seul si une température devient trop haute.") + HeavyWarning(CpuMode) + TemperatureCaveat() + GraphicsCaveat())))
         {
             return;
         }
@@ -351,7 +351,7 @@ public sealed partial class WorkshopViewModel
         {
             CombinedStatus = T("Charge combinée en cours : 5 minutes…");
             var started = DateTimeOffset.Now;
-            var progress = new Progress<CpuTestProgress>(p => CpuProgress = Math.Min(100, 100 * p.Elapsed.TotalSeconds / CoolingLoad.TotalSeconds));
+            var progress = new Progress<CpuTestProgress>(p => ActiveProgress = Math.Min(100, 100 * p.Elapsed.TotalSeconds / CoolingLoad.TotalSeconds));
             var cpu = RunCpuLoad(new CpuTestOptions(CoolingLoad, Environment.ProcessorCount, CpuMode.Value), progress, _watchdog.AbortReason, cancellationToken);
             var memory = new CombinedVramTally();
             while (!cpu.IsCompleted)

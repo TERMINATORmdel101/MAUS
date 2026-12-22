@@ -267,6 +267,39 @@ public class ThermalWatchdogTests
         Assert.Contains("PawnIO", reason, StringComparison.Ordinal);
     }
 
+    /// <summary>Moteur administrateur arrêté pendant le test : même arrêt, au même moment, et le conseil dit la vraie raison.</summary>
+    [Fact]
+    public void An_engine_that_stops_during_the_test_is_named_instead_of_the_driver()
+    {
+        var clock = new FakeClock();
+        var watchdog = new ThermalWatchdog(clock.Now);
+        watchdog.Begin(ThermalTarget.Cpu, CpuTemperatureWatch.Watched);
+        watchdog.Record(Sample(cpuC: 80), Limit, pawnIoInstalled: true);
+        for (var second = 1; second <= 15; second++)
+        {
+            clock.Advance(1);
+            watchdog.Record(Sample(), Limit, pawnIoInstalled: true, engineElevated: false);
+            Assert.Null(watchdog.AbortReason());
+        }
+
+        clock.Advance(1);
+        watchdog.Record(Sample(), Limit, pawnIoInstalled: true, engineElevated: false);
+        var reason = watchdog.AbortReason();
+        Assert.StartsWith("La température du processeur n'est plus lue depuis 16 s, car le moteur administrateur", reason, StringComparison.Ordinal);
+        Assert.Contains("« Toutes les fonctionnalités »", reason, StringComparison.Ordinal);
+        Assert.DoesNotContain("PawnIO", reason, StringComparison.Ordinal);
+    }
+
+    /// <summary>Sans température lue avec son seuil, la confirmation dit que la chaleur de la carte graphique n'arrêtera pas le test.</summary>
+    [Fact]
+    public void A_graphics_card_without_a_threshold_is_said_before_the_test()
+    {
+        Assert.Null(ThermalWatchdog.GraphicsCaveat(Sample(gpuC: 60, gpuSlowdown: 90)));
+        Assert.Contains("ne peut pas arrêter le test sur ce critère", ThermalWatchdog.GraphicsCaveat(Sample(gpuC: 60)), StringComparison.Ordinal);
+        Assert.NotNull(ThermalWatchdog.GraphicsCaveat(Sample()));
+        Assert.NotNull(ThermalWatchdog.GraphicsCaveat(null));
+    }
+
     [Fact]
     public void Temperature_read_before_the_test_must_keep_arriving()
     {

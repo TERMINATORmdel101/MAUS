@@ -187,7 +187,7 @@ public static class SensorAlarms
         if (snapshot.MemoryPercent is >= 95)
         {
             alarms.Add(new("memory-full", AlarmLevel.Attention,
-                Localization.Texts.T("La mémoire vive est presque pleine ({0:0} %) : Windows utilise le disque et ralentit.", snapshot.MemoryPercent)));
+                Localization.Texts.T("La mémoire vive est presque pleine ({0:0} %) : Windows peut alors devoir utiliser le disque, et ralentir.", snapshot.MemoryPercent)));
         }
 
         return alarms;

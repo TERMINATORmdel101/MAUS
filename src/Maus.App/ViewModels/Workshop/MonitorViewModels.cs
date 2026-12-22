@@ -137,7 +137,7 @@ public sealed partial class MonitorViewModel : ObservableObject, IDisposable
 
     private readonly WorkshopViewModel _workshop;
     private readonly MonitorTracker _tracker = new();
-    private readonly IEventLogReader _logs = new WindowsEventLogReader();
+    private readonly IEventLogReader _logs;
     private readonly DispatcherTimer _errorTimer = new() { Interval = ErrorPeriod };
     private readonly Dictionary<(string Key, string Name, MonitorKind Kind), MonitorRowViewModel> _rows = [];
     private DateTime _since = DateTime.Now;
@@ -157,9 +157,11 @@ public sealed partial class MonitorViewModel : ObservableObject, IDisposable
     private string _recordingStatus = T("Le relevé garde toutes les mesures jusqu'à son arrêt, puis donne un bilan. Il démarre tout seul pendant un test de stabilité.");
     private string _recordingSummary = string.Empty;
 
-    public MonitorViewModel(WorkshopViewModel workshop)
+    /// <param name="logs">Journaux de Windows ; remplaçables pour les tests.</param>
+    public MonitorViewModel(WorkshopViewModel workshop, IEventLogReader? logs = null)
     {
         _workshop = workshop;
+        _logs = logs ?? new WindowsEventLogReader();
         _tail = new ErrorWatchTail(_logs, _since);
         _workshop.Sampled += OnSampled;
         _workshop.SampleFailed += OnSampleFailed;
@@ -243,6 +245,13 @@ public sealed partial class MonitorViewModel : ObservableObject, IDisposable
     {
         _workshop.IsMonitorOpen = true;
         _errorTimer.Start();
+
+        // Fenêtre ouverte pendant un test : le relevé part maintenant, sans attendre le test suivant.
+        if (_workshop.IsTestRunning && _recording is null)
+        {
+            StartRecording(automatic: true);
+        }
+
         await ReadErrorsAsync();
     }
 
@@ -293,19 +302,22 @@ public sealed partial class MonitorViewModel : ObservableObject, IDisposable
 
     public bool HasRecordingSummary => RecordingSummary.Length > 0;
 
-    /// <summary>Un test de stabilité démarre ou s'arrête dans l'atelier : le relevé suit, s'il n'a pas été lancé à la main.</summary>
+    /// <summary>
+    /// Un test de stabilité démarre ou s'arrête dans l'atelier : le relevé suit, s'il n'a pas été lancé à la main. Un seul relevé pour
+    /// tout le bilan complet ou tout le test long.
+    /// </summary>
     private void OnWorkshopChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
-        if (e.PropertyName != nameof(WorkshopViewModel.IsTesting))
+        if (e.PropertyName != nameof(WorkshopViewModel.IsTestRunning))
         {
             return;
         }
 
-        if (_workshop.IsTesting && _recording is null)
+        if (_workshop.IsTestRunning && _recording is null)
         {
             StartRecording(automatic: true);
         }
-        else if (!_workshop.IsTesting && _autoRecording)
+        else if (!_workshop.IsTestRunning && _autoRecording)
         {
             StopRecordingAsync().Forget("surveillance : fin du relevé", ex => RecordingStatus = T("Le bilan du relevé n'a pas pu être établi : {0}", Maus.Core.Diagnostics.ErrorText.For(ex)));
         }
@@ -333,8 +345,14 @@ public sealed partial class MonitorViewModel : ObservableObject, IDisposable
         _lastRecording = recording;
         OnPropertyChanged(nameof(IsRecording));
         OnPropertyChanged(nameof(IsNotRecording));
-        var errors = await Task.Run(() => ErrorWatch.Read(_logs, recording.Start.LocalDateTime));
-        RecordingSummary = await Task.Run(() => recording.Summary(errors.Hardware, errors.PciExpress, errors.Windows, errors.Incomplete, errors.Memory));
+        var errors = await Task.Run(new ErrorWatchTail(_logs, recording.Start.LocalDateTime).Poll);
+        var summary = await Task.Run(() => recording.Summary(errors.Hardware, errors.PciExpress, errors.Windows, errors.Incomplete, errors.Memory));
+        if (!ReferenceEquals(_lastRecording, recording) || _recording is not null)
+        {
+            return; // Un autre relevé a commencé pendant la lecture : l'écran parle de lui.
+        }
+
+        RecordingSummary = summary;
         RecordingStatus = T("Relevé terminé à {0:T}.", DateTime.Now);
     }
 

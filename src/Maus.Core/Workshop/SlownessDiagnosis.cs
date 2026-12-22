@@ -84,7 +84,7 @@ public static class SlownessDiagnosis
                 { Count: > 1 } => T(" Le plus gourmand : {0} ({1:0.0} Go en {2} processus).", topMemory.Name, topMemory.PrivateBytes / 1073741824.0, topMemory.Count),
                 _ => T(" Le plus gourmand : {0} ({1:0.0} Go).", topMemory.Name, topMemory.PrivateBytes / 1073741824.0),
             };
-            causes.Add(new(T("La mémoire vive est presque pleine ({0:0} %)", memory), T("Windows doit écrire sur le disque ce qui ne tient plus en mémoire, ce qui ralentit tout.") + who, "M10", memory.Value));
+            causes.Add(new(T("La mémoire vive est presque pleine ({0:0} %)", memory), T("Windows peut alors devoir écrire sur le disque ce qui ne tient plus en mémoire, ce qui ralentit tout.") + who, "M10", memory.Value));
         }
 
         if (disk is >= DiskBusyPercent)

@@ -54,7 +54,7 @@ public sealed partial class MainViewModel
     /// La balade Wi-Fi n'en fait pas partie : elle n'a pas de bilan.
     /// </summary>
     internal bool IsBusyForLanguageChange =>
-        IsRunning || IsWriting || _simpleBusy || Workshop.IsTesting || Workshop.IsRecording || _monitorWindow is { IsRecordingByHand: true }
+        IsRunning || IsWriting || _simpleBusy || Workshop.IsTestRunning || Workshop.IsRecording || _monitorWindow is { IsRecordingByHand: true }
         || Workshop.IsBatteryMeasuring || Workshop.IsNetTesting || Workshop.IsScanning || Workshop.IsDiagnosing || Workshop.IsBenchmarkRunning
         || Views.ToolWindow.IsRunning || IsCreatingRestorePoint || Workshop.IsCreatingRestorePoint;
 

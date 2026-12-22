@@ -165,7 +165,7 @@ public sealed partial class WorkshopViewModel
         if (_frameCapture)
         {
             _frameCapture = false;
-            _finishingFrames = FinishFramesAsync();
+            _finishingFrames = FinishFramesAsync(recording);
             _finishingFrames.Forget("relevé : images par seconde");
         }
 
@@ -178,6 +178,14 @@ public sealed partial class WorkshopViewModel
         }
 
         var summary = recording.Summarize(Live.CpuMaxC);
+        SessionSummary = SessionText(summary);
+        SessionStatus = T("Session terminée : {0:hh\\:mm\\:ss}, {1} mesures.", summary.Duration, summary.Samples)
+            + (_missedSamples > 0 ? " " + T("Mesures ratées, absentes du bilan : {0}.", _missedSamples) : string.Empty);
+    }
+
+    /// <summary>Le bilan des mesures, sans les images : une ligne par grandeur, puis ce qu'elles disent.</summary>
+    private static string SessionText(SessionSummary summary)
+    {
         string Stat(string label, SessionStat stat, string unit) => stat.Max is null
             ? string.Empty
             : T("{0} : moyenne {1:0} {3}, maximum {2:0} {3}", label, stat.Average, stat.Max, unit) + Environment.NewLine;
@@ -198,13 +206,14 @@ public sealed partial class WorkshopViewModel
         }
 
         text.AppendLine().Append(SessionRecording.ThresholdNote);
-        SessionSummary = text.ToString().TrimEnd();
-        SessionStatus = T("Session terminée : {0:hh\\:mm\\:ss}, {1} mesures.", summary.Duration, summary.Samples)
-            + (_missedSamples > 0 ? " " + T("Mesures ratées, absentes du bilan : {0}.", _missedSamples) : string.Empty);
+        return text.ToString().TrimEnd();
     }
 
-    /// <summary>Arrête PresentMon hors du fil de l'interface (quelques secondes), puis ajoute son bilan en tête du relevé.</summary>
-    private async Task FinishFramesAsync()
+    /// <summary>
+    /// Arrête PresentMon hors du fil de l'interface (quelques secondes), puis ajoute son bilan en tête du relevé. Les images disent mieux
+    /// que les charges ce qui a limité la partie : le reste du bilan est refait avec leur avis, pour n'en donner qu'un seul.
+    /// </summary>
+    private async Task FinishFramesAsync(SessionRecording recording)
     {
         var exited = (await EngineHost.Current.ReadFramesAsync(RecordingSession, null, null, FrameTimeLog.MinimumFrames, CancellationToken.None)).Exited;
         var frames = await EngineHost.Current.StopFramesAsync(RecordingSession, CancellationToken.None);
@@ -213,8 +222,9 @@ public sealed partial class WorkshopViewModel
             ? exited
                 ? T("Images par seconde : PresentMon s'est arrêté pendant le relevé, le compte des images n'est pas allé au bout.")
                 : T("Images par seconde : pas assez d'images d'un même jeu pendant le relevé (au moins {0}).", FrameTimeLog.MinimumFrames)
-            : string.Join(Environment.NewLine, [T("Images par seconde : {0}", frames.Describe()), .. FrameAdvice.Explain(frames, refresh).Select(l => "• " + l)]);
-        SessionSummary = SessionSummary.Length == 0 ? line : line + Environment.NewLine + Environment.NewLine + SessionSummary;
+            : string.Join(Environment.NewLine, [T("Images par seconde : {0}", frames.Describe()), .. FrameAdvice.Explain(frames, refresh).Select(l => "• " + l), FrameAdvice.ThresholdNote]);
+        var measures = SessionSummary.Length == 0 || frames is null ? SessionSummary : SessionText(recording.Summarize(Live.CpuMaxC, FrameAdvice.Limit(frames, refresh)));
+        SessionSummary = measures.Length == 0 ? line : line + Environment.NewLine + Environment.NewLine + measures;
     }
 
     /// <summary>

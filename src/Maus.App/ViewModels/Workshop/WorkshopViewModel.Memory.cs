@@ -236,21 +236,27 @@ public sealed partial class WorkshopViewModel
             return;
         }
 
-        Maus.Core.Diagnostics.Breadcrumbs.Add("Mémoire : tension mesurée par la carte mère");
-        _dramVoltage = await ReadDramVoltageAsync();
-        Maus.Core.Diagnostics.Breadcrumbs.Add("Mémoire : tension lue");
-        ShowMemoryConfiguration();
+        await ReadMemoryWithDriverAsync();
+    }
 
-        if (_pendingMemoryRead is { IsCompleted: false })
-        {
-            MemoryStatus = T("La lecture précédente est toujours bloquée. Fermez toutes les fenêtres de MAUS et les logiciels de surveillance, puis relancez MAUS.");
-            return;
-        }
-
+    /// <summary>La partie qui passe par le pilote : la tension d'abord, puis les barrettes. L'écran dit que MAUS lit dès le début, car la tension peut se faire attendre.</summary>
+    private async Task ReadMemoryWithDriverAsync()
+    {
         IsReadingMemory = true;
         MemoryStatus = T("Lecture en cours (jusqu'à une vingtaine de secondes avec 4 barrettes)…");
         try
         {
+            Maus.Core.Diagnostics.Breadcrumbs.Add("Mémoire : tension mesurée par la carte mère");
+            _dramVoltage = await ReadDramVoltageAsync();
+            Maus.Core.Diagnostics.Breadcrumbs.Add("Mémoire : tension lue");
+            ShowMemoryConfiguration();
+
+            if (_pendingMemoryRead is { IsCompleted: false })
+            {
+                MemoryStatus = T("La lecture précédente est toujours bloquée. Fermez toutes les fenêtres de MAUS et les logiciels de surveillance, puis relancez MAUS.");
+                return;
+            }
+
             // Lecture faite par le moteur (pilote PawnIO, lecture seule) ; une lecture bloquée y est gardée et signalée.
             var reading = EngineHost.Current.ReadMemoryDetailsAsync(CancellationToken.None);
             _pendingMemoryRead = reading;

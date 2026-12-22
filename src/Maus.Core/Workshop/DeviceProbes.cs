@@ -141,11 +141,16 @@ public static partial class BatteryProbe
         ? new State(false, false, null)
         : new State(true, acLineStatus switch { 0 => true, 1 => false, _ => null }, percent <= 100 ? percent : null);
 
-    /// <summary>Temps restant si la décharge continue au même rythme ; <c>null</c> si la batterie n'a pas assez baissé pour le dire.</summary>
-    public static TimeSpan? Remaining(int startPercent, int endPercent, TimeSpan elapsed)
+    /// <summary>
+    /// Temps restant si la décharge continue au même rythme ; <c>null</c> si la batterie n'a pas assez baissé pour le dire. Windows donne
+    /// la charge au pour cent près : une baisse lue de 4 vaut entre 3 et 5. D'où deux bornes ; pas de borne haute pour une baisse de 1,
+    /// qui peut être presque nulle.
+    /// </summary>
+    public static (TimeSpan Least, TimeSpan? Most)? Remaining(int startPercent, int endPercent, TimeSpan elapsed)
     {
         var drop = startPercent - endPercent;
-        return drop <= 0 || endPercent < 0 ? null : elapsed * (endPercent / (double)drop);
+        return drop <= 0 || endPercent < 0 ? null
+            : (elapsed * (endPercent / (drop + 1.0)), drop == 1 ? null : elapsed * (endPercent / (drop - 1.0)));
     }
 
     [StructLayout(LayoutKind.Sequential)]

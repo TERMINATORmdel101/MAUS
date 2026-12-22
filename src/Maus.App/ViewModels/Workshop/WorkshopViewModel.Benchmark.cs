@@ -173,6 +173,7 @@ public sealed partial class WorkshopViewModel
             if (SetProperty(ref _isBenchmarkRunning, value))
             {
                 OnPropertyChanged(nameof(IsNotBenchmarkRunning));
+                OnPropertyChanged(nameof(IsIdle));
             }
         }
     }
@@ -644,6 +645,9 @@ public sealed partial class WorkshopViewModel
         {
             IsBenchmarkRunning = false;
             RefreshBenchmark();
+
+            // Cartes graphiques et lecteurs de la page Tests, laissés de côté pendant le benchmark.
+            RefreshActivity();
         }
 
         SayEnd(end);

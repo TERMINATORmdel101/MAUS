@@ -97,31 +97,31 @@ public sealed class MonitorTracker
             }
         }
 
-        foreach (var gpu in snapshot.Gpus)
+        foreach (var (gpu, card) in NamedCards(snapshot.Gpus))
         {
             if (gpu.TemperatureC is { } temperature)
             {
-                yield return (gpu.Name, T("Température"), MonitorKind.Temperature, temperature, false);
+                yield return (card, T("Température"), MonitorKind.Temperature, temperature, false);
             }
 
             if (gpu.PowerWatts is { } watts)
             {
-                yield return (gpu.Name, T("Consommation"), MonitorKind.Power, watts, false);
+                yield return (card, T("Consommation"), MonitorKind.Power, watts, false);
             }
 
             if (gpu.GraphicsClockMhz is { } clock)
             {
-                yield return (gpu.Name, T("Fréquence graphique"), MonitorKind.Clock, clock, false);
+                yield return (card, T("Fréquence graphique"), MonitorKind.Clock, clock, false);
             }
 
             if (gpu.UtilizationPercent is { } utilization)
             {
-                yield return (gpu.Name, T("Charge"), MonitorKind.Load, utilization, false);
+                yield return (card, T("Charge"), MonitorKind.Load, utilization, false);
             }
 
             if (gpu.FanRpm is { } rpm)
             {
-                yield return (gpu.Name, T("Ventilateur"), MonitorKind.Fan, rpm, false);
+                yield return (card, T("Ventilateur"), MonitorKind.Fan, rpm, false);
             }
         }
 
@@ -139,6 +139,14 @@ public sealed class MonitorTracker
             }
         }
     }
+
+    /// <summary>
+    /// Chaque carte graphique et son nom à afficher. Deux cartes identiques restent deux cartes : la seconde porte son rang, « (2) »,
+    /// avec la règle du diagnostic de lenteur (<see cref="SlownessDiagnosis"/>).
+    /// </summary>
+    private static IEnumerable<(GpuSensor Card, string Name)> NamedCards(IReadOnlyList<GpuSensor> cards) => cards
+        .GroupBy(g => g.Name, StringComparer.Ordinal)
+        .SelectMany(same => same.Select((g, rank) => (g, rank == 0 ? g.Name : $"{g.Name} ({rank + 1})")));
 
     private static MonitorKind? Kind(ReadingKind kind) => kind switch
     {
@@ -159,61 +167,15 @@ public sealed record WatchedEvent(DateTime Time, string Log, string Provider, in
 public sealed record ErrorWatchResult(int Hardware, int PciExpress, int Windows, IReadOnlyList<WatchedEvent> Events, bool Incomplete, int Memory);
 
 /// <summary>
-/// Erreurs matérielles signalées par le processeur et le chipset (WHEA-Logger, dont les erreurs PCI Express) et erreurs de
-/// Windows (journaux Système et Application, niveaux Critique et Erreur), depuis un instant donné. Lecture seule.
+/// Ce que la surveillance compte : erreurs matérielles signalées par le processeur et le chipset (WHEA-Logger, dont les erreurs
+/// PCI Express) et erreurs de Windows (journaux Système et Application, niveaux Critique et Erreur). Lues par <see cref="ErrorWatchTail"/>.
 /// </summary>
 public static class ErrorWatch
 {
+    /// <summary>Lignes gardées dans la liste affichée ; les compteurs, eux, n'ont pas de plafond (<see cref="ErrorWatchTail"/>).</summary>
     public const int MaxEvents = 200;
 
     private static readonly int[] ErrorLevels = [1, 2];
-
-    public static ErrorWatchResult Read(IEventLogReader logs, DateTime since)
-    {
-        ArgumentNullException.ThrowIfNull(logs);
-
-        var events = new List<WatchedEvent>();
-        var incomplete = false;
-
-        try
-        {
-            foreach (var e in WindowsHealthModule.QueryWhea(logs, since, MaxEvents, includeMessage: true))
-            {
-                events.Add(new WatchedEvent(e.TimeCreated, "System", e.Provider, e.Id, e.Message, Hardware: true, IsPciExpress(e)));
-            }
-        }
-        catch (Exception ex) when (ex is MausAccessDeniedException or DataSourceUnavailableException or System.Diagnostics.Eventing.Reader.EventLogException)
-        {
-            incomplete = true;
-        }
-
-        foreach (var log in new[] { "System", "Application" })
-        {
-            try
-            {
-                foreach (var e in logs.QueryLevels(log, ErrorLevels, since, MaxEvents, includeMessage: true))
-                {
-                    if (!string.Equals(e.Provider, WindowsHealthModule.WheaProvider, StringComparison.OrdinalIgnoreCase))
-                    {
-                        events.Add(new WatchedEvent(e.TimeCreated, log, e.Provider, e.Id, e.Message, Hardware: false, PciExpress: false));
-                    }
-                }
-            }
-            catch (Exception ex) when (ex is MausAccessDeniedException or DataSourceUnavailableException or System.Diagnostics.Eventing.Reader.EventLogException)
-            {
-                incomplete = true;
-            }
-        }
-
-        events.Sort((a, b) => b.Time.CompareTo(a.Time));
-        return new ErrorWatchResult(
-            events.Count(e => e.Hardware),
-            events.Count(e => e.PciExpress),
-            events.Count(e => !e.Hardware),
-            events,
-            incomplete,
-            events.Count(IsMemory));
-    }
 
     /// <summary>Erreur matérielle que Windows attribue à la mémoire vive, reconnue à son numéro.</summary>
     internal static bool IsMemory(WatchedEvent e) => e.Hardware && WindowsHealthModule.WheaMemoryIds.Contains(e.Id);
@@ -236,8 +198,8 @@ public static class ErrorWatch
 }
 
 /// <summary>
-/// Relevé continu de la fenêtre de surveillance : chaque <see cref="Poll"/> ne lit que ce que les journaux ont reçu depuis le
-/// précédent, et additionne. Les compteurs n'ont donc plus de plafond ; seule la liste affichée reste bornée.
+/// Relevé continu de la fenêtre de surveillance, et bilan d'un enregistrement (une seule lecture) : chaque <see cref="Poll"/> ne lit
+/// que ce que les journaux ont reçu depuis le précédent, et additionne. Les compteurs n'ont donc plus de plafond ; seule la liste affichée reste bornée.
 /// </summary>
 public sealed class ErrorWatchTail(IEventLogReader logs, DateTime since)
 {

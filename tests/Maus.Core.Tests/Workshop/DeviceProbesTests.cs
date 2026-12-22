@@ -46,13 +46,15 @@ public class DeviceProbesTests
     }
 
     [Theory]
-    [InlineData(80, 76, 10, 190)]
-    [InlineData(80, 80, 10, null)]
-    public void Battery_time_left_follows_the_drop(int start, int end, int minutes, int? expected)
+    [InlineData(80, 76, 10, 152, 253)] // baisse lue de 4, vraie entre 3 et 5
+    [InlineData(80, 79, 10, 395, null)] // baisse lue de 1 : presque nulle peut-être, donc pas de maximum
+    [InlineData(80, 80, 10, null, null)]
+    public void Battery_time_left_follows_the_drop(int start, int end, int minutes, int? least, int? most)
     {
         var left = BatteryProbe.Remaining(start, end, TimeSpan.FromMinutes(minutes));
 
-        Assert.Equal(expected, left is { } value ? (int)value.TotalMinutes : null);
+        Assert.Equal(least, left is { } low ? (int)low.Least.TotalMinutes : null);
+        Assert.Equal(most, left?.Most is { } high ? (int)high.TotalMinutes : null);
     }
 
     [Fact]

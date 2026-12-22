@@ -487,6 +487,13 @@ public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
         ThermalWatchdog.Caveat(CpuTemperatureState()) is { } caveat ? Environment.NewLine + Environment.NewLine + caveat : string.Empty;
 
     /// <summary>
+    /// Même mise en garde pour la carte graphique, dans les tests qui la font travailler aussi. Vide si une carte donne sa température et
+    /// son seuil, ou s'il n'y a pas de carte à tester.
+    /// </summary>
+    private string GraphicsCaveat() =>
+        !_noDedicatedGpu && ThermalWatchdog.GraphicsCaveat(Live.Samples.LastOrDefault()) is { } caveat ? Environment.NewLine + Environment.NewLine + caveat : string.Empty;
+
+    /// <summary>
     /// État de l'arrêt automatique sur la chaleur du processeur : d'après la dernière mesure si les capteurs ont déjà tourné,
     /// sinon d'après la présence du pilote (lue dans le registre : <see cref="IsPawnIoInstalled"/> n'est connu qu'une fois les
     /// capteurs ouverts).
@@ -522,12 +529,16 @@ public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
             if (SetProperty(ref _isTesting, value))
             {
                 OnPropertyChanged(nameof(IsIdle));
+                if (!_seriesRunning)
+                {
+                    OnPropertyChanged(nameof(IsTestRunning));
+                }
             }
         }
     }
 
-    /// <summary>Aucun test en cours ni en préparation, aucun bilan complet entre deux étapes : les boutons « Démarrer » sont actifs.</summary>
-    public bool IsIdle => !IsTesting && !_preparing && !_seriesConfirmed;
+    /// <summary>Aucun test en cours ni en préparation, aucun benchmark, aucun bilan complet entre deux étapes : les boutons « Démarrer » sont actifs.</summary>
+    public bool IsIdle => !Busy && !_seriesConfirmed;
 
     /// <summary>Un test prépare son lancement (lecture des cœurs, des programmes actifs, confirmation) : aucun autre ne part.</summary>
     private bool _preparing;
@@ -890,7 +901,8 @@ public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
             await LoadDriversAsync();
         }
 
-        if (IsActive && Section == SectionTests && !_gpuAdaptersLoaded)
+        // Jamais pendant un test : après une lecture ratée, la relire ici retarderait les mesures qui le protègent.
+        if (IsActive && Section == SectionTests && !_gpuAdaptersLoaded && !Busy && !_seriesConfirmed)
         {
             await LoadGpuAdaptersAsync();
         }
@@ -1473,9 +1485,9 @@ public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
 
             // Lu avant de garder le score, comme pour le processeur.
             var noted = await Task.Run(() => ReadHardwareErrors(started));
-            if (!result.Aborted && result.Verified)
+            if (!result.Aborted && result.Verified && result.CopyGigabytesPerSecond is { } speed)
             {
-                SaveScore(new BenchmarkEntry("ram", result.CopyGigabytesPerSecond ?? 0, result.Stable && noted is not { Processor: > 0 }, DateTimeOffset.Now,
+                SaveScore(new BenchmarkEntry("ram", speed, result.Stable && noted is not { Processor: > 0 }, DateTimeOffset.Now,
                     result.LatencyNanoseconds?.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)));
             }
 
@@ -1520,7 +1532,11 @@ public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
         }
 
         return (hardwareErrors is null ? TestOutcome.Incomplete : TestOutcome.Good,
-            T("Aucune erreur sur {0:0.0} Go. Débit de copie : {1:0.0} Go/s · latence : {2:0.0} ns. (Un test sous Windows ne couvre pas la mémoire déjà utilisée, et un réglage poussé, comme un profil XMP ou EXPO, peut ne montrer d'erreur qu'après des heures : une erreur est un signal fort, l'absence d'erreur n'est pas une preuve absolue. Le Diagnostic de mémoire Windows, lancé au redémarrage, teste toute la mémoire.)", result.TestedBytes / 1073741824.0, result.CopyGigabytesPerSecond, result.LatencyNanoseconds)
+            T("Aucune erreur sur {0:0.0} Go.", result.TestedBytes / 1073741824.0)
+                + " " + (result is { CopyGigabytesPerSecond: { } copy, LatencyNanoseconds: { } latency }
+                    ? T("Débit de copie : {0:0.0} Go/s · latence : {1:0.0} ns. Copie par un seul cœur, comptée une fois : à comparer seulement à vos mesures précédentes.", copy, latency)
+                    : T("Le débit de copie et la latence n'ont pas pu être mesurés."))
+                + " " + T("(Un test sous Windows ne couvre pas la mémoire déjà utilisée, et un réglage poussé, comme un profil XMP ou EXPO, peut ne montrer d'erreur qu'après des heures : une erreur est un signal fort, l'absence d'erreur n'est pas une preuve absolue. Le Diagnostic de mémoire Windows, lancé au redémarrage, teste toute la mémoire.)")
                 + (hardwareErrors is null ? HardwareErrorsAdvice(null) : string.Empty));
     }
 
@@ -1689,7 +1705,23 @@ public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
         }
         catch (Exception ex)
         {
+            // Un échec passager (pilote graphique qui redémarre) : la liste sera relue au prochain passage sur la page.
+            _gpuAdaptersLoaded = false;
             VramStatus = T("Direct3D ne répond pas sur ce PC : {0}", Maus.Core.Diagnostics.ErrorText.For(ex));
+        }
+    }
+
+    /// <summary>Mémoire vidéo encore libre ; <c>null</c> si elle n'est pas connue, ou si Direct3D ne répond pas : le test le dira lui-même.</summary>
+    private long? AvailableVideoMemory(GpuAdapterInfo adapter)
+    {
+        try
+        {
+            return _gpuProvider.AvailableBytes(adapter);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            Maus.Core.Diagnostics.Breadcrumbs.Add("mémoire vidéo libre illisible (" + ex.GetType().Name + ")");
+            return null;
         }
     }
 
@@ -1723,7 +1755,7 @@ public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
             return;
         }
 
-        var maximum = VramTest.MaximumBytes(adapter.DedicatedBytes, _gpuProvider.AvailableBytes(adapter));
+        var maximum = VramTest.MaximumBytes(adapter.DedicatedBytes, AvailableVideoMemory(adapter));
         var bytes = VramSize.Value switch
         {
             0 => maximum,

@@ -65,6 +65,26 @@ public class MonitorTests
         Assert.Contains(rows, r => r is { Component: "ASUS PRIME Z370-A", Name: "CPU Fan", Kind: MonitorKind.Fan, Value: 1200 });
     }
 
+    /// <summary>Deux cartes identiques : une ligne, des extrêmes et une colonne pour chacune.</summary>
+    [Fact]
+    public void Two_identical_graphics_cards_keep_their_own_rows()
+    {
+        const string Name = "NVIDIA GeForce RTX 3070";
+        SensorSnapshot Pair(double first, double second) => Basic(4300, 20) with
+        {
+            Gpus = [new GpuSensor(Name, 30, first, null, null, null, null, null, null, null), new GpuSensor(Name, 30, second, null, null, null, null, null, null, null)],
+        };
+        var tracker = new MonitorTracker();
+        var recording = new MonitorRecording(Now);
+        recording.Add(Now, tracker.Update(Pair(50, 90)));
+        var rows = tracker.Update(Pair(52, 88)).Where(r => r is { Name: "Température", Kind: MonitorKind.Temperature }).ToList();
+        recording.Add(Now.AddSeconds(1), rows);
+
+        Assert.Equal([(Name, 52.0, 50.0, 52.0), (Name + " (2)", 88.0, 88.0, 90.0)], rows.Select(r => (r.Component, r.Value, r.Min, r.Max)));
+        Assert.Equal(2, rows.Select(r => r.Key).Distinct().Count());
+        Assert.Equal([(Name, 52.0), (Name + " (2)", 90.0)], recording.Stats().Where(s => s.Kind == MonitorKind.Temperature && s.Name == "Température").Select(s => (s.Component, s.Max)));
+    }
+
     private static SensorSnapshot WithDriver() => Basic(4300, 30) with
     {
         Readings = [new HardwareReading("Intel Core i7-8700K", ReadingGroup.Cpu, "CPU Package", ReadingKind.Temperature, 64)],
@@ -150,7 +170,7 @@ public class MonitorTests
             .Add("Application", "Application Error", 1000, since.AddMinutes(5), level: 2)
             .Add("Application", "Some App", 1, since.AddMinutes(6), level: 3);
 
-        var result = ErrorWatch.Read(logs, since);
+        var result = new ErrorWatchTail(logs, since).Poll();
 
         Assert.Equal(3, result.Hardware);
         Assert.Equal(1, result.PciExpress);
@@ -169,9 +189,9 @@ public class MonitorTests
             .Add("System", "Microsoft-Windows-WHEA-Logger", 19, since.AddMinutes(2), level: 3)
             .Add("Application", "Some App", 47, since.AddMinutes(3), level: 2);
 
-        Assert.Equal((2, 1), (ErrorWatch.Read(logs, since).Hardware, ErrorWatch.Read(logs, since).Memory));
         var tail = new ErrorWatchTail(logs, since);
-        Assert.Equal(1, tail.Poll().Memory);
+        var first = tail.Poll();
+        Assert.Equal((2, 1), (first.Hardware, first.Memory));
         logs.Add("System", "Microsoft-Windows-WHEA-Logger", 46, since.AddMinutes(4), level: 2);
         Assert.Equal(2, tail.Poll().Memory);
     }
@@ -220,31 +240,23 @@ public class MonitorTests
     }
 
     [Fact]
-    public void Tail_says_when_a_log_cannot_be_read()
-    {
-        var result = new ErrorWatchTail(new FakeEventLogs().Deny("Application"), DateTime.Now.AddMinutes(-1)).Poll();
-
-        Assert.True(result.Incomplete);
-    }
-
-    [Fact]
     public void Unreadable_log_is_reported_as_incomplete()
     {
-        var result = ErrorWatch.Read(new FakeEventLogs().Deny("Application"), DateTime.Now.AddMinutes(-1));
+        var result = new ErrorWatchTail(new FakeEventLogs().Deny("Application"), DateTime.Now.AddMinutes(-1)).Poll();
 
         Assert.True(result.Incomplete);
         Assert.Equal(0, result.Windows);
     }
 
     [Fact]
-    public void Fatal_and_corrected_whea_errors_are_both_read_despite_the_query_limit()
+    public void Fatal_and_corrected_whea_errors_are_both_read()
     {
         var since = new DateTime(2026, 5, 1, 12, 0, 0);
         var logs = new FakeEventLogs()
             .Add("System", "Microsoft-Windows-WHEA-Logger", 2, since.AddMinutes(1), level: 3, message: "corrigée")
             .Add("System", "Microsoft-Windows-WHEA-Logger", 1, since.AddMinutes(2), message: "irrécupérable");
 
-        var result = ErrorWatch.Read(logs, since);
+        var result = new ErrorWatchTail(logs, since).Poll();
 
         Assert.False(result.Incomplete);
         Assert.Equal(2, result.Hardware);

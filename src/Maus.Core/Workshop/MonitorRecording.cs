@@ -169,10 +169,10 @@ public sealed class MonitorRecording(DateTimeOffset start)
         };
 
         var csv = new StringBuilder();
-        csv.AppendLine(string.Join(separator, new[] { Reporting.CsvText.Cell(T("Heure")) }.Concat(_columns.Select(c => Reporting.CsvText.Cell($"{_components[c.Key]} · {c.Name} ({Unit(c.Kind)})")))));
+        csv.AppendLine(string.Join(separator, new[] { Reporting.CsvText.Cell(T("Date et heure")) }.Concat(_columns.Select(c => Reporting.CsvText.Cell($"{_components[c.Key]} · {c.Name} ({Unit(c.Kind)})")))));
         foreach (var (at, values) in _samples)
         {
-            csv.Append(at.LocalDateTime.ToString("HH:mm:ss", CultureInfo.InvariantCulture));
+            csv.Append(at.LocalDateTime.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture));
             for (var column = 0; column < _columns.Count; column++)
             {
                 csv.Append(separator);

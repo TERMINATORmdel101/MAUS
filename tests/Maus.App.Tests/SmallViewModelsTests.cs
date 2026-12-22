@@ -1018,9 +1018,9 @@ public sealed class SmallViewModelsTests
             await During(busy, async () =>
             {
                 await Call(workshop, "ScanAsync");
-                Assert.StartsWith("Un test est en cours", workshop.ScanStatus, StringComparison.Ordinal);
+                Assert.Equal("Un test ou un benchmark est en cours : attendez la fin ou arrêtez-le.", workshop.ScanStatus);
                 await Call(workshop, "RunLatencyAsync");
-                Assert.Equal("Un test est en cours : arrêtez-le d'abord.", workshop.LatencyStatus);
+                Assert.Equal("Un test ou un benchmark est en cours : attendez la fin ou arrêtez-le.", workshop.LatencyStatus);
             });
         }
 
@@ -1178,9 +1178,10 @@ public sealed class SmallViewModelsTests
                 reads++;
                 return hardware;
             },
-            RunCpuLoad = (options, _, _, _) =>
+            RunCpuLoad = (options, progress, _, _) =>
             {
                 loadStarted = DateTimeOffset.Now;
+                progress!.Report(new(options.Duration, 10, 0));
                 return Task.FromResult(new Maus.Core.Workshop.CpuTestResult(1, options.Duration, 100, 0, aborted, aborted ? "essai" : null));
             },
         };
@@ -1205,6 +1206,10 @@ public sealed class SmallViewModelsTests
         await Call(workshop, "RunCoolingTestAsync");
         Assert.Equal("MAUS n'a pas pu lire la température pendant la charge : pas de résultat.", workshop.CoolingStatus);
         Assert.True(workshop.OutcomeNeutral);
+
+        // L'avancée se voit dans l'anneau du haut, pas dans la barre du test du processeur, qui n'a pas eu lieu.
+        await Until(() => workshop.ActiveProgress == 100);
+        Assert.Equal(0, workshop.CpuProgress);
     });
 
     [Fact]
@@ -1449,6 +1454,30 @@ public sealed class SmallViewModelsTests
         Assert.False(workshop.OutcomeNeutral);
     });
 
+    /// <summary>La charge combinée avance dans l'anneau du haut, jamais dans la barre du test du processeur, qui n'a pas eu lieu.</summary>
+    [Fact]
+    public void The_combined_load_leaves_the_bar_of_the_processor_test_alone() => UiThread.Run(async () =>
+    {
+        using var bench = new TestBench();
+        bench.Fake.Answers["SampleSensorsAsync"] = _ => Reading();
+        using var workshop = new WorkshopViewModel((_, _) => true, bench.Store)
+        {
+            Checkpoint = new MemoryCheckpoint(),
+            GpuProvider = new FakeCards(), // jamais la vraie carte
+            ReadHardwareErrors = _ => new(0, 0),
+            RunCpuLoad = (options, progress, _, _) =>
+            {
+                progress!.Report(new(options.Duration / 2, 10, 0));
+                return Task.FromResult(new Maus.Core.Workshop.CpuTestResult(1, options.Duration, 100, 0, false, null));
+            },
+        };
+        workshop.VramAdapter = new("Carte d'essai", new(99, "Carte d'essai", 4L << 30));
+
+        await Call(workshop, "RunCombinedTestAsync");
+        await Until(() => workshop.ActiveProgress == 50);
+        Assert.Equal(0, workshop.CpuProgress);
+    });
+
     [Fact]
     public void The_full_check_is_only_good_when_every_test_gave_a_good_result()
     {
@@ -1606,12 +1635,130 @@ public sealed class SmallViewModelsTests
     });
 
     /// <summary>Cartes graphiques d'essai : la vraie carte n'est ni lue ni ouverte.</summary>
-    private sealed class FakeCards(Func<IReadOnlyList<Maus.Core.Workshop.GpuAdapterInfo>>? read = null) : Maus.Core.Workshop.IGpuMemoryProvider
+    private sealed class FakeCards(Func<IReadOnlyList<Maus.Core.Workshop.GpuAdapterInfo>>? read = null, Func<long?>? available = null) : Maus.Core.Workshop.IGpuMemoryProvider
     {
+        public long? AvailableBytes(Maus.Core.Workshop.GpuAdapterInfo adapter) => available?.Invoke();
+
         public IReadOnlyList<Maus.Core.Workshop.GpuAdapterInfo> Adapters() => read?.Invoke() ?? [];
 
         public Maus.Core.Workshop.IGpuMemory Open(Maus.Core.Workshop.GpuAdapterInfo adapter) => throw new Maus.Core.Workshop.GpuMemoryException("carte d'essai");
     }
+
+    /// <summary>Lecture des cartes ratée une fois : la liste revient au passage suivant sur la page, jamais pendant un test.</summary>
+    [Fact]
+    public void A_failed_card_list_is_read_again_at_the_next_visit() => UiThread.Run(async () =>
+    {
+        using var bench = new TestBench();
+        bench.Fake.Answers["SampleSensorsAsync"] = _ => Reading();
+        var reads = 0;
+        using var workshop = new WorkshopViewModel((_, _) => true, bench.Store)
+        {
+            Checkpoint = new MemoryCheckpoint(),
+            ReadDrives = () => [], // jamais les vrais disques
+            GpuProvider = new FakeCards(() => Interlocked.Increment(ref reads) == 1 ? throw new InvalidOperationException("essai") : [new(0, "Carte d'essai", 4L << 30)]),
+        };
+        workshop.Section = WorkshopViewModel.SectionTests;
+        workshop.IsActive = true;
+        await Until(() => workshop.VramStatus.StartsWith("Direct3D ne répond pas", StringComparison.Ordinal));
+        Assert.Equal(1, reads);
+
+        // Un test tourne : la lecture attend sa fin, rien ne retarde ses mesures.
+        using var cancellation = new CancellationTokenSource();
+        await Call(workshop, "StartTestAsync", cancellation, Maus.Core.Workshop.TestTrace.Cpu, false);
+        Assert.Equal(1, reads);
+        await Call(workshop, "StopTestAsync");
+        await Until(() => workshop.VramAdapter is not null);
+        Assert.Equal(2, reads);
+        Assert.Empty(workshop.VramStatus);
+
+        await Call(workshop, "RefreshActivityAsync");
+        Assert.Equal(2, reads);
+    });
+
+    /// <summary>Page Tests ouverte pendant un benchmark : ses listes attendent la fin, puis se remplissent seules.</summary>
+    [Fact]
+    public void The_lists_of_the_tests_page_are_read_when_a_benchmark_ends() => UiThread.Run(async () =>
+    {
+        using var bench = new TestBench();
+        var cards = 0;
+        var drives = 0;
+        WorkshopViewModel? shown = null;
+        (int Cards, int Drives) during = (-1, -1);
+        bench.Fake.Answers["RunBenchmarkAsync"] = _ =>
+        {
+            shown!.Section = WorkshopViewModel.SectionTests;
+            shown.IsActive = true;
+            during = (cards, drives);
+            return new Maus.Core.Engine.Broker.EngineException("essai.");
+        };
+        using var workshop = new WorkshopViewModel((_, _) => true, bench.Store)
+        {
+            Checkpoint = new MemoryCheckpoint(),
+            ReadDrives = () =>
+            {
+                Interlocked.Increment(ref drives);
+                return [];
+            },
+            GpuProvider = new FakeCards(() =>
+            {
+                Interlocked.Increment(ref cards);
+                return [new(0, "Carte d'essai", 4L << 30)];
+            }),
+        };
+        shown = workshop;
+
+        await Call(workshop, "RunBenchmarkAsync");
+        Assert.Equal((0, 0), during);
+        Assert.True(workshop.IsIdle);
+        await Until(() => workshop.VramAdapter is not null && Volatile.Read(ref drives) > 0);
+        Assert.Equal(1, cards);
+    });
+
+    /// <summary>Mémoire vidéo libre illisible : le test se prépare sans elle, comme quand elle n'est pas connue.</summary>
+    [Fact]
+    public void An_unreadable_free_video_memory_does_not_stop_the_test() => UiThread.Run(async () =>
+    {
+        using var bench = new TestBench();
+        bench.Fake.Answers["SampleSensorsAsync"] = _ => Reading();
+        var questions = 0;
+        using var workshop = new WorkshopViewModel((_, _) =>
+        {
+            questions++;
+            return false;
+        }, bench.Store)
+        { GpuProvider = new FakeCards(available: () => throw new InvalidOperationException("essai")) };
+        workshop.VramAdapter = new("Carte d'essai", new(99, "Carte d'essai", 4L << 30));
+
+        await Call(workshop, "RunVramTestAsync");
+        await Call(workshop, "RunCombinedTestAsync");
+        Assert.Equal(2, questions);
+    });
+
+    /// <summary>La charge combinée et le bilan complet disent quand la chaleur de la carte graphique ne peut pas les arrêter.</summary>
+    [Theory]
+    [InlineData(null, true)]
+    [InlineData(90, false)]
+    public void The_confirmations_say_when_the_card_gives_no_threshold(int? threshold, bool said) => UiThread.Run(async () =>
+    {
+        using var bench = new TestBench();
+        bench.Fake.Answers["SampleSensorsAsync"] = _ => Reading() is var reading
+            ? reading with { Snapshot = reading.Snapshot with { Gpus = [new("Carte d'essai", 10, 50, null, null, null, null, null, null, threshold)] } }
+            : null!;
+        var questions = new List<string>();
+        using var workshop = new WorkshopViewModel((_, text) =>
+        {
+            questions.Add(text);
+            return false;
+        }, bench.Store)
+        { GpuProvider = new FakeCards(), ReadDrives = () => [] };
+        workshop.VramAdapter = new("Carte d'essai", new(99, "Carte d'essai", 4L << 30));
+
+        await Call(workshop, "RunCombinedTestAsync");
+        await Call(workshop, "RunFullCheckAsync");
+        Assert.Equal(2, questions.Count);
+        Assert.All(questions, q => Assert.Equal(said, q.Contains("seuil de température pour la carte graphique", StringComparison.Ordinal)));
+        Assert.All(questions, q => Assert.Contains("s'arrête tout seul si une température devient trop haute", q, StringComparison.Ordinal));
+    });
 
     [Fact]
     public void The_video_memory_test_reads_the_cards_again_and_says_when_none_answers() => UiThread.Run(async () =>
@@ -1724,7 +1871,7 @@ public sealed class SmallViewModelsTests
         using var cancellation = new CancellationTokenSource();
         await Call(workshop, "StartTestAsync", cancellation, Maus.Core.Workshop.TestTrace.Disk, false);
         await Call(workshop, "ScanAsync");
-        Assert.StartsWith("Un test est en cours", workshop.ScanStatus, StringComparison.Ordinal);
+        Assert.StartsWith("Un test ou un benchmark est en cours", workshop.ScanStatus, StringComparison.Ordinal);
         Assert.DoesNotContain("ScanSpaceAsync", bench.Fake.Calls);
         await Call(workshop, "StopTestAsync");
 
@@ -1736,7 +1883,7 @@ public sealed class SmallViewModelsTests
             Set(true);
             Assert.False(workshop.IsTesting);
             await Call(workshop, "ScanAsync");
-            Assert.StartsWith("Un test est en cours", workshop.ScanStatus, StringComparison.Ordinal);
+            Assert.StartsWith("Un test ou un benchmark est en cours", workshop.ScanStatus, StringComparison.Ordinal);
             Assert.DoesNotContain("ScanSpaceAsync", bench.Fake.Calls);
             Set(false);
         }
@@ -1830,6 +1977,37 @@ public sealed class SmallViewModelsTests
         Assert.Contains("le processeur est à la limite", processorText, StringComparison.Ordinal);
         Assert.Contains("réglages d'origine du BIOS", processorText, StringComparison.Ordinal);
     }
+
+    /// <summary>Débit non mesuré : le verdict reste, le texte le dit, et aucun score de 0 n'entre dans l'historique.</summary>
+    [Fact]
+    public void A_memory_test_without_a_speed_keeps_its_verdict_and_no_score() => UiThread.Run(async () =>
+    {
+        using var bench = new TestBench();
+        bench.Fake.Answers["SampleSensorsAsync"] = _ => Reading() is var reading
+            ? reading with { Snapshot = reading.Snapshot with { MemoryTotalBytes = 16L << 30, MemoryUsedBytes = 4L << 30 } }
+            : null!;
+        var history = new Maus.Core.Workshop.BenchmarkHistory(Path.Combine(bench.Folder, "scores.json"));
+        double? speed = null;
+        using var workshop = new WorkshopViewModel((_, _) => true, bench.Store)
+        {
+            Checkpoint = new MemoryCheckpoint(),
+            ScoreHistory = history,
+            ReadHardwareErrors = _ => new(0, 0),
+            RunMemoryLoad = (options, _, _, _) => Task.FromResult(new Maus.Core.Workshop.MemoryTestResult(options.Bytes, 0, speed, speed * 8, TimeSpan.FromSeconds(1), false)),
+        };
+
+        await Call(workshop, "RunRamTestAsync");
+        Assert.True(workshop.OutcomeGood);
+        Assert.Contains("n'ont pas pu être mesurés", workshop.RamStatus, StringComparison.Ordinal);
+        Assert.DoesNotContain("Débit de copie", workshop.RamStatus, StringComparison.Ordinal);
+        Assert.Empty(history.Load());
+
+        // Mesuré : le texte dit aussi comment, pour ne pas le comparer au chiffre d'un autre outil.
+        speed = 10;
+        await Call(workshop, "RunRamTestAsync");
+        Assert.Contains("un seul cœur, comptée une fois", workshop.RamStatus, StringComparison.Ordinal);
+        Assert.Equal(10, Assert.Single(history.Load()).Score);
+    });
 
     /// <summary>Test cœur par cœur arrêté : un cœur déjà trouvé instable, en erreur ou figé, est nommé.</summary>
     [Theory]
@@ -1970,6 +2148,16 @@ public sealed class SmallViewModelsTests
         Assert.False(workshop.IsBatteryMeasuring);
         Assert.StartsWith(expected, Assert.Single(said), StringComparison.Ordinal);
     });
+
+    /// <summary>L'autonomie est une fourchette en heures entières : la charge n'est connue qu'au pour cent près.</summary>
+    [Theory]
+    [InlineData(80, 76, "entre 2 et 5 h, au même rythme.")]
+    [InlineData(80, 79, "plus de 6 h, au même rythme. La baisse est trop faible pour être plus précis.")]
+    [InlineData(20, 10, "moins de 1 h, au même rythme.")]
+    [InlineData(6, 5, "La batterie n'a pas assez baissé en 10 minutes pour estimer l'autonomie.")]
+    [InlineData(80, 80, "La batterie n'a pas assez baissé en 10 minutes pour estimer l'autonomie.")]
+    public void The_battery_life_is_given_as_a_range(int first, int last, string expected) =>
+        Assert.EndsWith(expected, WorkshopViewModel.BatteryText(first, last, TimeSpan.FromMinutes(10)), StringComparison.Ordinal);
 
     /// <summary>Un test pendant lequel Windows a noté une erreur du processeur ou de la mémoire ne sert pas de référence aux suivants.</summary>
     [Fact]
@@ -2195,6 +2383,42 @@ public sealed class SmallViewModelsTests
         workshop.StopSessionCommand.Execute(null);
     });
 
+    /// <summary>Bilan d'une partie dont les images ont été mesurées : une seule réponse à « qu'est-ce qui limite ».</summary>
+    [Theory]
+    [InlineData(0.98, 100, 60, "C'est elle qui limite", "Limité par le processeur")]
+    [InlineData(0.5, 50, 99, "Elle attend souvent", "Limité par la carte graphique")]
+    public void A_session_summary_never_gives_two_opposite_limits(double gpuBusy, double core, double card, string kept, string removed) => UiThread.Run(async () =>
+    {
+        using var bench = new TestBench();
+        bench.Fake.Answers["SampleSensorsAsync"] = _ => new TaskCompletionSource<Maus.Core.Engine.Broker.SensorReading>().Task;
+        bench.Fake.Answers["ReadFramesAsync"] = _ => new Maus.Core.Engine.Broker.FrameReading(null, false);
+        var frames = new TaskCompletionSource<Maus.Core.Workshop.FrameSummary?>();
+        bench.Fake.Answers["StopFramesAsync"] = _ => frames.Task;
+        using var workshop = new WorkshopViewModel((_, _) => true, bench.Store);
+        const System.Reflection.BindingFlags Hidden = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+
+        workshop.StartSessionCommand.Execute(null);
+        await Until(() => workshop.IsRecording);
+        typeof(WorkshopViewModel).GetField("_frameCapture", Hidden)!.SetValue(workshop, true);
+        var recording = (Maus.Core.Workshop.SessionRecording)typeof(WorkshopViewModel).GetField("_recording", Hidden)!.GetValue(workshop)!;
+        for (var i = 0; i < 60; i++)
+        {
+            recording.Add(new() { At = DateTimeOffset.Now, CpuPercent = 30, CorePercents = [core], Gpus = [new("Carte d'essai", card, 60, null, null, null, null, null, null, null)] });
+        }
+
+        workshop.StopSessionCommand.Execute(null);
+        await Until(() => workshop.HasSessionSummary);
+
+        // En attendant les images, l'avis tiré des charges est le seul : il reste.
+        Assert.Contains(removed, workshop.SessionSummary, StringComparison.Ordinal);
+        frames.SetResult(new("jeu.exe", 5000, 90, 20, 25, gpuBusy, 0));
+        await Until(() => workshop.SessionSummary.Contains("jeu.exe", StringComparison.Ordinal));
+        Assert.Contains(kept, workshop.SessionSummary, StringComparison.Ordinal);
+        Assert.DoesNotContain(removed, workshop.SessionSummary, StringComparison.Ordinal);
+        Assert.Contains("Seuils de ce bilan", workshop.SessionSummary, StringComparison.Ordinal);
+        Assert.Contains("Bornes de ce conseil", workshop.SessionSummary, StringComparison.Ordinal);
+    });
+
     /// <summary>« Jamais une température figée présentée comme actuelle » : la fenêtre de surveillance le dit et efface ses valeurs.</summary>
     [Fact]
     public void The_monitor_clears_its_values_when_a_reading_fails() => UiThread.Run(async () =>
@@ -2236,6 +2460,146 @@ public sealed class SmallViewModelsTests
 
         monitor.StartRecordingCommand.Execute(null);
         Assert.True(monitor.IsRecordingByHand);
+    });
+
+    /// <summary>Journaux d'essai : les vrais ne sont pas lus.</summary>
+    private sealed class FakeLogs(int correctedErrors = 0, Action? reading = null) : IEventLogReader
+    {
+        public IReadOnlyList<EventRecordInfo> Query(string logName, string? provider, IReadOnlyCollection<int> eventIds, DateTime since, int maxEvents = 200, bool includeMessage = false) => [];
+
+        public IReadOnlyList<EventRecordInfo> ReadNew(EventLogCursor cursor, EventSelector selector)
+        {
+            reading?.Invoke();
+            return cursor.LogName != "System" ? []
+                : [.. Enumerable.Range(0, correctedErrors).Select(_ => new EventRecordInfo(17, "Microsoft-Windows-WHEA-Logger", DateTime.Now, new Dictionary<string, string>()))];
+        }
+    }
+
+    /// <summary>Le bilan complet et le test long ont chacun un seul relevé, du premier test au dernier ; le bilan compte toutes les erreurs.</summary>
+    [Theory]
+    [InlineData("RunFullCheckAsync")]
+    [InlineData("RunCpuLevelAsync")]
+    public void A_series_of_tests_has_a_single_recording(string series) => UiThread.Run(async () =>
+    {
+        using var bench = new TestBench();
+        bench.Fake.Answers["SampleSensorsAsync"] = _ => Reading() is var reading
+            ? reading with { Snapshot = reading.Snapshot with { MemoryTotalBytes = 16L << 30, MemoryUsedBytes = 4L << 30 } }
+            : null!;
+        using var workshop = new WorkshopViewModel((_, _) => true, bench.Store)
+        {
+            Checkpoint = new MemoryCheckpoint(),
+            ScoreHistory = new Maus.Core.Workshop.BenchmarkHistory(Path.Combine(bench.Folder, "scores.json")),
+            ReadDrives = () => [], // jamais les vrais disques
+            GpuProvider = new FakeCards(), // jamais la vraie carte
+            ReadHardwareErrors = _ => new(0, 0),
+            RunCpuLoad = (options, _, _, _) => Task.FromResult(new Maus.Core.Workshop.CpuTestResult(1, options.Duration, 100, 0, false, null)),
+            RunMemoryLoad = (options, _, _, _) => Task.FromResult(new Maus.Core.Workshop.MemoryTestResult(options.Bytes, 0, 10, 80, TimeSpan.FromSeconds(1), false)),
+            RunCoreCycle = (_, _, _, _, _, _, _) =>
+                Task.FromResult(new Maus.Core.Workshop.CoreCycleResult([new(0, 10, 0, false, true)], TimeSpan.FromMinutes(5), false, null, 0)),
+        };
+        workshop.CpuLong = true;
+        using var monitor = new MonitorViewModel(workshop, new FakeLogs(correctedErrors: 250));
+        var tests = 0;
+        List<bool> recordings = [];
+        workshop.PropertyChanged += (_, e) => tests += e.PropertyName == nameof(workshop.IsTesting) && workshop.IsTesting ? 1 : 0;
+        monitor.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(monitor.IsRecording))
+            {
+                recordings.Add(monitor.IsRecording);
+            }
+        };
+
+        await Call(workshop, series);
+        Assert.Equal(2, tests);
+        await Until(() => monitor.HasRecordingSummary);
+        Assert.Equal([true, false], recordings);
+        Assert.False(workshop.IsTestRunning);
+        Assert.StartsWith("Relevé terminé", monitor.RecordingStatus, StringComparison.Ordinal);
+        Assert.Contains("250 erreur(s) matérielle(s)", monitor.RecordingSummary, StringComparison.Ordinal);
+    });
+
+    /// <summary>Fenêtre ouverte pendant un test : le relevé part tout de suite, et s'arrête avec le test.</summary>
+    [Fact]
+    public void A_monitor_opened_during_a_test_starts_its_recording() => UiThread.Run(async () =>
+    {
+        using var bench = new TestBench();
+        bench.Fake.Answers["SampleSensorsAsync"] = _ => Reading();
+        using var workshop = new WorkshopViewModel((_, _) => true, bench.Store) { Checkpoint = new MemoryCheckpoint() };
+        using var cancellation = new CancellationTokenSource();
+        await Call(workshop, "StartTestAsync", cancellation, Maus.Core.Workshop.TestTrace.Ram, false);
+        using var monitor = new MonitorViewModel(workshop, new FakeLogs());
+        Assert.False(monitor.IsRecording);
+
+        await monitor.StartAsync();
+        Assert.True(monitor.IsRecording);
+        Assert.False(monitor.IsRecordingByHand);
+
+        await Call(workshop, "StopTestAsync");
+        await Until(() => monitor.HasRecordingSummary);
+        Assert.False(monitor.IsRecording);
+    });
+
+    /// <summary>Un relevé commence pendant que le bilan du précédent se prépare : l'écran parle du nouveau, sans bilan d'un autre.</summary>
+    [Fact]
+    public void A_late_summary_never_replaces_the_next_recording() => UiThread.Run(async () =>
+    {
+        using var bench = new TestBench();
+        using var release = new ManualResetEventSlim();
+        using var workshop = new WorkshopViewModel((_, _) => true, bench.Store) { Checkpoint = new MemoryCheckpoint() };
+        workshop.Stop(); // aucune mesure pendant ce test
+        using var monitor = new MonitorViewModel(workshop, new FakeLogs(reading: () => release.Wait(TimeSpan.FromSeconds(5))));
+
+        monitor.StartRecordingCommand.Execute(null);
+        var stopping = (Task)typeof(MonitorViewModel).GetMethod("StopRecordingAsync", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.Invoke(monitor, null)!;
+        Assert.False(monitor.IsRecording);
+        typeof(MonitorViewModel).GetMethod("StartRecording", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.Invoke(monitor, [false]);
+        release.Set();
+        await stopping;
+
+        Assert.True(monitor.IsRecording);
+        Assert.False(monitor.HasRecordingSummary);
+        Assert.Equal("Relevé en cours…", monitor.RecordingStatus);
+    });
+
+    /// <summary>Benchmark en cours : les boutons « Démarrer » sont éteints, et le disent.</summary>
+    [Fact]
+    public void A_running_benchmark_turns_the_start_buttons_off() => UiThread.Run(() =>
+    {
+        using var bench = new TestBench();
+        using var workshop = new WorkshopViewModel((_, _) => true, bench.Store);
+        var said = 0;
+        workshop.PropertyChanged += (_, e) => said += e.PropertyName == nameof(workshop.IsIdle) ? 1 : 0;
+        void Running(bool value) => typeof(WorkshopViewModel).GetProperty(nameof(workshop.IsBenchmarkRunning))!.SetValue(workshop, value);
+
+        Assert.True(workshop.IsIdle);
+        Running(true);
+        Assert.False(workshop.IsIdle);
+        Running(false);
+        Assert.True(workshop.IsIdle);
+        Assert.Equal(2, said);
+        Assert.Contains("un benchmark", Maus.App.Appearance.WhyDisabled.Reason(nameof(workshop.IsIdle)), StringComparison.Ordinal);
+        return Task.CompletedTask;
+    });
+
+    /// <summary>« Lire la mémoire » : l'écran dit que MAUS lit dès le début, même si la tension de la carte mère se fait attendre.</summary>
+    [Fact]
+    public void Reading_the_memory_is_said_before_the_voltage_arrives() => UiThread.Run(async () =>
+    {
+        using var bench = new TestBench();
+        var board = new TaskCompletionSource<Maus.Core.Engine.Broker.SensorReading>();
+        bench.Fake.Answers["SampleSensorsAsync"] = _ => board.Task;
+        bench.Fake.Answers["ReadMemoryDetailsAsync"] = _ => new TimeoutException("essai");
+        using var workshop = new WorkshopViewModel((_, _) => true, bench.Store);
+
+        var reading = Call(workshop, "ReadMemoryWithDriverAsync");
+        Assert.True(workshop.IsReadingMemory);
+        Assert.StartsWith("Lecture en cours", workshop.MemoryStatus, StringComparison.Ordinal);
+
+        board.SetException(new TimeoutException("essai"));
+        await reading;
+        Assert.False(workshop.IsReadingMemory);
+        Assert.StartsWith("La lecture a échoué", workshop.MemoryStatus, StringComparison.Ordinal);
     });
 
     [Fact]

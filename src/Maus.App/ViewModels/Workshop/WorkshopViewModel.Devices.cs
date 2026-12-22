@@ -192,9 +192,7 @@ public sealed partial class WorkshopViewModel
             }
 
             var last = ReadBattery().Percent ?? first;
-            BatteryStatus = BatteryProbe.Remaining(first, last, BatteryClock() - began) is { } left
-                ? T("{0} % → {1} % en 10 minutes. Autonomie restante estimée : {2:0.0} h, au même rythme.", first, last, left.TotalHours)
-                : T("La batterie n'a pas assez baissé en 10 minutes pour estimer l'autonomie.");
+            BatteryStatus = BatteryText(first, last, BatteryClock() - began);
         }
         catch (OperationCanceledException)
         {
@@ -205,6 +203,26 @@ public sealed partial class WorkshopViewModel
             SetBatteryStop(null);
             SayEnd(BatteryStatus);
         }
+    }
+
+    /// <summary>Autonomie en heures entières : la charge n'est connue qu'au pour cent près, un chiffre plus fin serait faux.</summary>
+    internal static string BatteryText(int first, int last, TimeSpan elapsed)
+    {
+        if (BatteryProbe.Remaining(first, last, elapsed) is not var (least, most) || (most is null && least < TimeSpan.FromHours(1)))
+        {
+            return T("La batterie n'a pas assez baissé en 10 minutes pour estimer l'autonomie.");
+        }
+
+        var from = (int)least.TotalHours;
+        if (most is not { } longest)
+        {
+            return T("{0} % → {1} % en 10 minutes. Autonomie restante estimée : plus de {2} h, au même rythme. La baisse est trop faible pour être plus précis.", first, last, from);
+        }
+
+        var to = Math.Max(1, (int)Math.Ceiling(longest.TotalHours));
+        return from == 0
+            ? T("{0} % → {1} % en 10 minutes. Autonomie restante estimée : moins de {2} h, au même rythme.", first, last, to)
+            : T("{0} % → {1} % en 10 minutes. Autonomie restante estimée : entre {2} et {3} h, au même rythme.", first, last, from, to);
     }
 
     /// <summary>Une pause de 5 secondes qui en a duré plus de 60 : le PC dormait, l'autonomie calculée serait fausse.</summary>

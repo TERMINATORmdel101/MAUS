@@ -18,6 +18,9 @@ public sealed record MemoryTestOptions(long Bytes)
     /// <summary>Pour les tests : appelé après chaque bloc traité (motif, bloc, relecture), depuis le fil qui l'a traité.</summary>
     internal Action<int, int, bool>? Visited { get; init; }
 
+    /// <summary>Pour les tests : appelé entre les deux réservations de la mesure de débit, pour simuler un PC presque plein.</summary>
+    internal Action? Reserving { get; init; }
+
     internal delegate void SpanAction(Span<ulong> block, int pattern);
 }
 
@@ -207,7 +210,7 @@ public static unsafe class MemoryTest
         }
 
         var tested = chunks.Sum(c => c.Bytes);
-        var (bandwidth, latency) = aborted ? (null, null) : Measure(Math.Min(tested, 256L << 20));
+        var (bandwidth, latency) = aborted ? (null, null) : Measure(Math.Min(tested, 256L << 20), options.Reserving);
         clock.Stop();
         return new MemoryTestResult(tested, errors, bandwidth, latency, clock.Elapsed, aborted, abortReason);
     }
@@ -261,18 +264,24 @@ public static unsafe class MemoryTest
         cancellationToken.ThrowIfCancellationRequested();
     }
 
-    /// <summary>Débit de copie (Go/s) et latence d'accès aléatoire (ns, parcours de pointeurs dans un grand tableau).</summary>
-    private static (double? Bandwidth, double? Latency) Measure(long bytes)
+    /// <summary>
+    /// Débit de copie (Go/s) et latence d'accès aléatoire (ns, parcours de pointeurs dans un grand tableau). Rien si Windows n'a plus
+    /// de place pour cette mesure : le verdict des motifs, lui, reste.
+    /// </summary>
+    private static (double? Bandwidth, double? Latency) Measure(long bytes, Action? reserving)
     {
         if (bytes < 16L << 20)
         {
             return (null, null);
         }
 
-        var source = NativeMemory.AlignedAlloc((nuint)bytes, 64);
-        var target = NativeMemory.AlignedAlloc((nuint)bytes, 64);
+        void* source = null;
+        void* target = null;
         try
         {
+            source = NativeMemory.AlignedAlloc((nuint)bytes, 64);
+            reserving?.Invoke();
+            target = NativeMemory.AlignedAlloc((nuint)bytes, 64);
             NativeMemory.Fill(source, (nuint)bytes, 0x5A);
             Buffer.MemoryCopy(source, target, bytes, bytes);
             var clock = Stopwatch.StartNew();
@@ -305,8 +314,13 @@ public static unsafe class MemoryTest
             var latency = clock.Elapsed.TotalNanoseconds / hops + (position < 0 ? 1 : 0);
             return (Math.Round(bandwidth, 1), Math.Round(latency, 1));
         }
+        catch (OutOfMemoryException)
+        {
+            return (null, null);
+        }
         finally
         {
+            // Sans effet sur une réservation qui n'a pas eu lieu (null).
             NativeMemory.AlignedFree(source);
             NativeMemory.AlignedFree(target);
         }

@@ -157,6 +157,24 @@ public class StabilityTests
         Assert.Null(result.CopyGigabytesPerSecond);
     }
 
+    /// <summary>Plus de place pour mesurer le débit après la vérification : le verdict reste, sans débit.</summary>
+    [Fact]
+    public async Task The_verdict_stays_when_the_speed_cannot_be_measured()
+    {
+        var options = new MemoryTestOptions(32L << 20)
+        {
+            Fault = (block, pattern) => { if (pattern == 2) { block[1000] ^= 1UL << 7; } },
+            BlockBytes = 32L << 20,
+            Reserving = () => throw new InsufficientMemoryException("essai"),
+        };
+
+        var result = await MemoryTest.RunAsync(options);
+
+        Assert.Equal((1L, 32L << 20, false), (result.Errors, result.TestedBytes, result.Aborted));
+        Assert.Null(result.CopyGigabytesPerSecond);
+        Assert.Null(result.LatencyNanoseconds);
+    }
+
     [Fact]
     public async Task Flipped_bit_is_found_with_its_offset()
     {
