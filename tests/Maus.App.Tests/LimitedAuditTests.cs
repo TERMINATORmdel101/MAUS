@@ -768,6 +768,12 @@ public sealed class LimitedAuditTests
         Assert.Contains("Style=\"{StaticResource NavTab}\" AutomationProperties.AcceleratorKey=\"Ctrl+6\" AutomationProperties.Name=\"{x:Static app:Ui.NavBenchmark}\"", xaml, StringComparison.Ordinal);
         Assert.Contains("<TabItem Header=\"{x:Static app:Ui.LiveTitle}\"", xaml, StringComparison.Ordinal);
         Assert.Contains("Content=\"{x:Static app:Ui.SaveReport}\" Margin=\"0,0,8,6\" Command=\"{Binding SaveReportCommand}\"", xaml, StringComparison.Ordinal);
+
+        // Page Pilotes : la réponse des outils s'affiche aussi à côté d'eux, en bas de la page.
+        const string status = "{Binding Workshop.DriversStatus}";
+        var tools = xaml.IndexOf("Ui.DriversToolsTitle}", StringComparison.Ordinal);
+        Assert.InRange(xaml.IndexOf(status, StringComparison.Ordinal), 0, tools);
+        Assert.True(xaml.LastIndexOf(status, StringComparison.Ordinal) > tools);
     }
 
     [Fact]

@@ -12,6 +12,9 @@ public enum TestOutcome
     Good,
     Problem,
     Stopped,
+
+    /// <summary>Le test n'a pas pu aller au bout : ni réussite ni problème, mais cela se voit.</summary>
+    Incomplete,
 }
 
 /// <summary>
@@ -157,7 +160,8 @@ public sealed partial class WorkshopViewModel
         _testFamily = family;
         if (family == FamilyDisk)
         {
-            LoadRemovableDrives();
+            _drivesStale = true;
+            RefreshActivity();
         }
 
         OnPropertyChanged(nameof(ShowCpuTests));
@@ -206,6 +210,36 @@ public sealed partial class WorkshopViewModel
     /// <summary>Confirmation d'un test : le bilan complet l'a déjà demandée pour toute sa série.</summary>
     private bool Ask(string title, string text) => _seriesConfirmed || _confirm(title, text);
 
+    /// <summary>Le bilan tient toute sa série : entre deux étapes, aucun bouton « Démarrer » ne lance un test sans sa question.</summary>
+    private void SetSeriesConfirmed(bool value)
+    {
+        _seriesConfirmed = value;
+        OnPropertyChanged(nameof(IsIdle));
+    }
+
+    /// <summary>
+    /// Conclusion du bilan : un test sans verdict (<see cref="TestOutcome.None"/> ou <see cref="TestOutcome.Incomplete"/>) ou un
+    /// journal illisible le rend incomplet, jamais réussi. <c>null</c> dans <paramref name="outcomes"/> : test sans objet sur ce PC.
+    /// </summary>
+    internal static (TestOutcome Outcome, string Text) SeriesVerdict(IReadOnlyCollection<TestOutcome?> outcomes, Maus.Core.Workshop.WheaCount? hardwareErrors)
+    {
+        ArgumentNullException.ThrowIfNull(outcomes);
+
+        var missing = outcomes.Count(o => o is not (null or TestOutcome.Good or TestOutcome.Problem));
+        var outcome = outcomes.Contains(TestOutcome.Problem) || hardwareErrors is { Processor: > 0 } or { PciExpress: > 0 } ? TestOutcome.Problem
+            : missing > 0 || hardwareErrors is null ? TestOutcome.Incomplete
+            : TestOutcome.Good;
+        var text = outcome switch
+        {
+            TestOutcome.Problem => T("Bilan terminé : au moins un test a trouvé un problème."),
+            TestOutcome.Incomplete => T("Bilan incomplet : aucun problème trouvé dans ce que MAUS a pu vérifier."),
+            _ => T("Bilan terminé : aucun problème trouvé."),
+        };
+        return (outcome, text
+            + (missing > 0 ? " " + T("{0} test(s) sans résultat : la raison est écrite plus bas, sur la ligne du test.", missing) : string.Empty)
+            + (hardwareErrors is null ? " " + T("Le journal des erreurs matérielles (WHEA) n'a pas pu être lu.") : string.Empty));
+    }
+
     private void Report(TestOutcome outcome)
     {
         _outcome = outcome;
@@ -230,6 +264,9 @@ public sealed partial class WorkshopViewModel
             case nameof(CoreProgress):
                 ActiveProgress = CoreProgress;
                 break;
+            case nameof(CurveProgress):
+                ActiveProgress = CurveProgress;
+                break;
             case nameof(DiskProgress):
                 ActiveProgress = DiskProgress;
                 break;
@@ -245,6 +282,9 @@ public sealed partial class WorkshopViewModel
             case nameof(CoreStatus):
                 ActiveStatus = CoreStatus;
                 break;
+            case nameof(CurveStatus):
+                ActiveStatus = CurveStatus;
+                break;
             case nameof(DiskStatus):
                 ActiveStatus = DiskStatus;
                 break;
@@ -258,13 +298,48 @@ public sealed partial class WorkshopViewModel
     /// <summary>Le niveau long ajoute le test cœur par cœur, si le processeur a tenu.</summary>
     private async Task RunCpuLevelAsync()
     {
-        var chain = CpuLong;
-        await RunCpuTestAsync();
-        if (chain && _outcome == TestOutcome.Good)
+        if (!CpuLong)
         {
-            CoreDuration = CoreDurations[0];
-            await RunCoreTestAsync();
+            await RunCpuTestAsync();
+            return;
         }
+
+        if (Busy)
+        {
+            return;
+        }
+
+        // Les cœurs, et une mesure fraîche, avant la question : elle annonce les deux parties, et la seconde n'attend plus de clic.
+        // Cœurs illisibles : la première partie pose sa propre question, et la seconde dira pourquoi elle ne se lance pas.
+        IReadOnlyList<Maus.Core.Workshop.CpuCore>? cores = null;
+        await WithPreparingAsync(async () =>
+        {
+            cores = await ReadCoresAsync(_ => { });
+            await SampleLiveAsync();
+        });
+        if (cores is not null && !_confirm(T("Lancer le test long du processeur ?"), LongTestConfirmation(cores.Count)))
+        {
+            return;
+        }
+
+        _seriesStopped = false;
+        Report(TestOutcome.None);
+        await RunCpuTestAsync(confirmed: cores is not null);
+        if (_outcome == TestOutcome.Good && !_seriesStopped)
+        {
+            await RunCoreTestAsync(CoreDurations[0], confirmed: cores is not null);
+        }
+    }
+
+    /// <summary>Une seule question pour les deux parties du test long : elle reprend en entier les avertissements de chacune.</summary>
+    private string LongTestConfirmation(int cores)
+    {
+        var gap = Environment.NewLine + Environment.NewLine;
+        return Maus.Core.Reporting.ConfirmationText.Build(
+            T("Ce test a deux parties, qui s'enchaînent sans autre question. La seconde ne commence que si la première n'a trouvé aucune erreur.")
+                + gap + CpuTestNotice() + gap + CoreTestNotice(cores, CoreDurations[0])
+                + HeavyWarning(CpuMode) + (CoreMode.Value == CpuMode.Value ? string.Empty : HeavyWarning(CoreMode)) + TemperatureCaveat(),
+            reminder: Maus.Core.Legal.Disclaimer.TestReminder);
     }
 
     private async Task RunFullCheckAsync()
@@ -283,10 +358,11 @@ public sealed partial class WorkshopViewModel
         }
 
         var (cpu, ram, vram, disk) = (CpuDuration, RamSize, VramSize, DiskSize);
-        var problem = false;
-        _seriesConfirmed = true;
+        SetSeriesConfirmed(true);
         _seriesStopped = false;
         FullCheckLines.Clear();
+        ShowCheckHint(string.Empty);
+        var outcomes = new List<TestOutcome?>();
         var started = DateTimeOffset.Now;
         try
         {
@@ -303,9 +379,11 @@ public sealed partial class WorkshopViewModel
             ];
             foreach (var (name, run, status) in steps)
             {
+                // Un test qui sort sans rien dire ne doit pas garder le verdict du test d'avant.
+                Report(TestOutcome.None);
                 await run();
                 FullCheckLines.Add(T("{0} : {1}", name, status()));
-                problem |= _outcome == TestOutcome.Problem;
+                outcomes.Add(run == RunVramTestAsync && _noDedicatedGpu ? null : _outcome);
                 if (_seriesStopped || _outcome == TestOutcome.Stopped)
                 {
                     return;
@@ -325,14 +403,17 @@ public sealed partial class WorkshopViewModel
                 FullCheckLines.Add(T("Erreurs sur la liaison PCI Express pendant le bilan : {0}. Une carte, un SSD ou un câble est à vérifier.", hardwareErrors.PciExpress));
             }
 
-            problem |= hardwareErrors is { Processor: > 0 } or { PciExpress: > 0 };
-            Report(problem ? TestOutcome.Problem : TestOutcome.Good);
-            OutcomeText = problem ? T("Bilan terminé : au moins un test a trouvé un problème.") : T("Bilan terminé : aucun problème trouvé.");
+            var (outcome, text) = SeriesVerdict(outcomes, hardwareErrors);
+            Report(outcome);
+            OutcomeText = text;
         }
         finally
         {
-            _seriesConfirmed = false;
+            SetSeriesConfirmed(false);
             (CpuDuration, RamSize, VramSize, DiskSize) = (cpu, ram, vram, disk);
+
+            // Lecteurs laissés de côté pendant la série.
+            RefreshActivity();
         }
     }
 }

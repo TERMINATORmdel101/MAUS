@@ -77,7 +77,6 @@ public sealed partial class WorkshopViewModel
 
     private async Task CurveProgramAsync()
     {
-        CrashNotice = null;
         if (await ReadCoresAsync(status => CurveStatus = status) is not { } cores)
         {
             return;
@@ -94,7 +93,6 @@ public sealed partial class WorkshopViewModel
         }
 
         using var cancellation = new CancellationTokenSource();
-        await StartTestAsync(cancellation);
         using var process = Process.GetCurrentProcess();
         var previousPriority = process.PriorityClass;
         CoreChips.Clear();
@@ -103,6 +101,7 @@ public sealed partial class WorkshopViewModel
 
         try
         {
+            await StartTestAsync(cancellation, test: null);
             try
             {
                 // Priorité haute : les programmes ordinaires cèdent la place ; « temps réel » est exclu (voir l'avertissement).
@@ -125,10 +124,11 @@ public sealed partial class WorkshopViewModel
             var logs = new Maus.Core.Platform.WindowsEventLogReader();
             var options = new CurveProgramOptions(total / 2, total / 2, CoreMode.Value);
             var pciExpress = 0;
-            var result = await CurveOptimizerProgram.RunAsync(_topology, _checkpoint, options, progress, _watchdog.AbortReason,
+            var result = await CurveOptimizerProgram.RunAsync(_topology, Checkpoint, options, progress, _watchdog.AbortReason,
                 since => ReadWhea(logs, since, out pciExpress), cancellation.Token);
-            CurveProgress = 100;
+            CurveProgress = result.Aborted ? CurveProgress : 100;
 
+            Report(CurveVerdict(result, pciExpress));
             ShowCurveResult(result, pciExpress, name);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -181,6 +181,30 @@ public sealed partial class WorkshopViewModel
         };
     }
 
+    /// <summary>
+    /// Verdict du programme complet : la coche verte demande que tout ait été vérifié (<see cref="CurveProgramResult.Stable"/>). Journal
+    /// matériel illisible ou cœurs non testés : ni réussite ni problème. Une erreur de la liaison PCI Express ne vient pas des cœurs,
+    /// mais elle est à vérifier : pas de coche verte à côté.
+    /// </summary>
+    internal static TestOutcome CurveVerdict(CurveProgramResult result, int pciExpress = 0)
+    {
+        ArgumentNullException.ThrowIfNull(result);
+
+        return result.Aborted ? TestOutcome.Stopped
+            : result.Cores.Any(c => !c.Stable) || !result.TransientsStable || result.WheaEvents is > 0 || pciExpress > 0 ? TestOutcome.Problem
+            : result.Stable ? TestOutcome.Good : TestOutcome.Incomplete;
+    }
+
+    /// <summary>Même règle pour le test cœur par cœur (<see cref="CoreCycleResult.Stable"/>).</summary>
+    internal static TestOutcome CoreCycleVerdict(CoreCycleResult result, int pciExpress = 0)
+    {
+        ArgumentNullException.ThrowIfNull(result);
+
+        return result.Aborted ? TestOutcome.Stopped
+            : result.Cores.Any(c => !c.Stable) || result.WheaEvents is > 0 || pciExpress > 0 ? TestOutcome.Problem
+            : result.Stable ? TestOutcome.Good : TestOutcome.Incomplete;
+    }
+
     /// <summary>Pastilles par cœur et conseils du bilan.</summary>
     private void ShowCurveResult(CurveProgramResult result, int pciExpress, Func<int, string> name)
     {
@@ -216,10 +240,13 @@ public sealed partial class WorkshopViewModel
                     ? T("Aucune erreur de calcul, mais le processeur a signalé des erreurs matérielles.") + whea + " " + T("Remontez légèrement le Curve Optimizer ou l'undervolt, puis refaites le programme.")
                     : result.Untested.Count > 0 || result.Bursts == 0
                         ? T("Aucune erreur sur ce qui a été testé, mais le programme n'a pas tout couvert ({0} cœur(s) non testé(s), {1} rafale(s)) : il était trop court. Allongez-le avant de conclure.", result.Untested.Count, result.Bursts) + whea
+                    : result.WheaEvents is null
+                        ? T("Aucune erreur de calcul ni gel : {0} cœur(s) en phase 1, {1} rafales en phase 2.", result.Cores.Count, result.Bursts)
+                          + " " + T("Le journal des erreurs matérielles (WHEA) n'a pas pu être lu : regardez-le dans l'Observateur d'événements avant de conclure.")
+                    : pciExpress > 0
+                        ? T("Aucune erreur de calcul ni gel : {0} cœur(s) en phase 1, {1} rafales en phase 2.", result.Cores.Count, result.Bursts) + whea
                     : T("Programme complet réussi : {0} cœur(s) stables en phase 1, {1} rafales sans erreur en phase 2.", result.Cores.Count, result.Bursts)
-                      + (result.WheaEvents is null
-                          ? " " + T("Le journal des erreurs matérielles (WHEA) n'a pas pu être lu : regardez-le dans l'Observateur d'événements avant de conclure.")
-                          : pciExpress > 0 ? whea : " " + T("Aucune erreur matérielle WHEA."))
+                      + " " + T("Aucune erreur matérielle WHEA.")
                       + " " + T("Utilisez ensuite le PC normalement quelques jours : certains gels n'arrivent qu'au repos.");
 
         if (result.Cores.Any(c => !c.Pinned))

@@ -22,8 +22,10 @@ public sealed partial class WorkshopViewModel
     private ICommand? _playLeft;
     private ICommand? _playRight;
     private ICommand? _playBoth;
-    private ICommand? _toggleBattery;
-    private ICommand? _toggleWifiWalk;
+    private ICommand? _startBattery;
+    private ICommand? _stopBattery;
+    private ICommand? _startWifiWalk;
+    private ICommand? _stopWifiWalk;
     private SoundPlayer? _player;
     private CancellationTokenSource? _batteryStop;
     private CancellationTokenSource? _wifiStop;
@@ -42,9 +44,31 @@ public sealed partial class WorkshopViewModel
 
     public ICommand PlayBothCommand => _playBoth ??= new AsyncCommand(() => Play(true, true, T("Le son vient-il des deux côtés ?")));
 
-    public ICommand ToggleBatteryCommand => _toggleBattery ??= new AsyncCommand(ToggleBatteryAsync);
+    // Une commande reste occupée tant que son action dure : l'arrêt a donc la sienne.
+    public ICommand StartBatteryCommand => _startBattery ??= new AsyncCommand(MeasureBatteryAsync);
 
-    public ICommand ToggleWifiWalkCommand => _toggleWifiWalk ??= new AsyncCommand(ToggleWifiWalkAsync);
+    public ICommand StopBatteryCommand => _stopBattery ??= new AsyncCommand(() => _batteryStop?.Cancel());
+
+    public ICommand StartWifiWalkCommand => _startWifiWalk ??= new AsyncCommand(WalkWifiAsync);
+
+    public ICommand StopWifiWalkCommand => _stopWifiWalk ??= new AsyncCommand(() => _wifiStop?.Cancel());
+
+    public bool IsBatteryMeasuring => _batteryStop is not null;
+
+    public bool IsNotBatteryMeasuring => !IsBatteryMeasuring;
+
+    public bool IsWifiWalking => _wifiStop is not null;
+
+    public bool IsNotWifiWalking => !IsWifiWalking;
+
+    /// <summary>Lecture de la batterie ; remplaçable pour les tests.</summary>
+    internal Func<BatteryProbe.State> ReadBattery { get; init; } = BatteryProbe.Read;
+
+    /// <summary>Lecture du signal Wi-Fi ; remplaçable pour les tests.</summary>
+    internal IWifiSource WifiSignal { get; init; } = new WindowsWifiSource();
+
+    /// <summary>Adresse de la box ; remplaçable pour les tests.</summary>
+    internal Func<IPAddress?> ReadGateway { get; init; } = ConnectionTest.DefaultGateway;
 
     private bool HasBattery { get; } = BatteryProbe.Read().HasBattery;
 
@@ -83,23 +107,31 @@ public sealed partial class WorkshopViewModel
         DeviceStatus = question;
     }
 
-    private async Task ToggleBatteryAsync()
+    private void SetBatteryStop(CancellationTokenSource? stop)
     {
-        if (_batteryStop is { } running)
-        {
-            await running.CancelAsync();
-            return;
-        }
+        _batteryStop = stop;
+        OnPropertyChanged(nameof(IsBatteryMeasuring));
+        OnPropertyChanged(nameof(IsNotBatteryMeasuring));
+    }
 
-        var start = BatteryProbe.Read();
-        if (!start.OnBattery || start.Percent is not { } first)
+    private void SetWifiStop(CancellationTokenSource? stop)
+    {
+        _wifiStop = stop;
+        OnPropertyChanged(nameof(IsWifiWalking));
+        OnPropertyChanged(nameof(IsNotWifiWalking));
+    }
+
+    private async Task MeasureBatteryAsync()
+    {
+        var start = ReadBattery();
+        if (start.OnBattery != true || start.Percent is not { } first)
         {
             BatteryStatus = T("Débranchez le chargeur, puis relancez la mesure.");
             return;
         }
 
         using var stop = new CancellationTokenSource();
-        _batteryStop = stop;
+        SetBatteryStop(stop);
         var began = DateTimeOffset.Now;
         try
         {
@@ -107,14 +139,14 @@ public sealed partial class WorkshopViewModel
             {
                 BatteryStatus = T("Mesure en cours : {0:0} s sur {1:0} s. Utilisez le PC normalement.", (DateTimeOffset.Now - began).TotalSeconds, BatteryDuration.TotalSeconds);
                 await Task.Delay(TimeSpan.FromSeconds(5), stop.Token);
-                if (!BatteryProbe.Read().OnBattery)
+                if (ReadBattery().OnBattery != true)
                 {
                     BatteryStatus = T("Le chargeur a été rebranché : mesure arrêtée.");
                     return;
                 }
             }
 
-            var last = BatteryProbe.Read().Percent ?? first;
+            var last = ReadBattery().Percent ?? first;
             BatteryStatus = BatteryProbe.Remaining(first, last, DateTimeOffset.Now - began) is { } left
                 ? T("{0} % → {1} % en 10 minutes. Autonomie restante estimée : {2:0.0} h, au même rythme.", first, last, left.TotalHours)
                 : T("La batterie n'a pas assez baissé en 10 minutes pour estimer l'autonomie.");
@@ -125,29 +157,22 @@ public sealed partial class WorkshopViewModel
         }
         finally
         {
-            _batteryStop = null;
+            SetBatteryStop(null);
         }
     }
 
-    private async Task ToggleWifiWalkAsync()
+    private async Task WalkWifiAsync()
     {
-        if (_wifiStop is { } running)
-        {
-            await running.CancelAsync();
-            return;
-        }
-
         using var stop = new CancellationTokenSource();
-        _wifiStop = stop;
-        var source = new WindowsWifiSource();
+        SetWifiStop(stop);
         var pinger = new SystemPinger();
         var series = new List<double>();
         try
         {
-            var gateway = await Task.Run(ConnectionTest.DefaultGateway, stop.Token);
+            var gateway = await Task.Run(ReadGateway, stop.Token);
             while (true)
             {
-                var reading = await Task.Run(source.Read, stop.Token);
+                var reading = await Task.Run(WifiSignal.Read, stop.Token);
                 if (reading.Link is not { } link)
                 {
                     WifiWalkStatus = reading.LocationDenied
@@ -176,7 +201,7 @@ public sealed partial class WorkshopViewModel
         }
         finally
         {
-            _wifiStop = null;
+            SetWifiStop(null);
         }
     }
 }

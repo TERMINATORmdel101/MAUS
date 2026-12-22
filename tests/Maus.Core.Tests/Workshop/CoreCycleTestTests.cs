@@ -41,6 +41,27 @@ public class CoreCycleTestTests
     private static readonly CoreCycleOptions Quick = new(TimeSpan.FromMilliseconds(250));
 
     [Fact]
+    public void The_trace_keeps_the_name_of_the_test_and_an_older_trace_still_reads()
+    {
+        var folder = Directory.CreateTempSubdirectory("maus-trace").FullName;
+        try
+        {
+            var path = Path.Combine(folder, "core-test.json");
+            var file = new FileCoreTestCheckpoint(path);
+            file.Save(new CoreTestCheckpoint(DateTimeOffset.UnixEpoch, -1, 0, 0, Test: TestTrace.Ram));
+            Assert.Equal(TestTrace.Ram, file.Load()?.Test);
+
+            File.WriteAllText(path, """{"StartedAt":"2026-11-01T12:00:00+00:00","Core":3,"Position":0,"CoreCount":8,"Phase":1}""");
+            Assert.Equal(3, file.Load()?.Core);
+            Assert.Null(file.Load()?.Test);
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task Every_core_is_tested_alone_and_the_trace_is_cleared()
     {
         var topology = new FakeTopology(3);

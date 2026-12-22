@@ -240,6 +240,25 @@ public sealed class BenchmarkHistoryTests : IDisposable
     }
 
     [Fact]
+    public void Scores_are_only_compared_with_the_same_duration_and_power()
+    {
+        var history = new BenchmarkHistory(_path);
+        var start = new DateTimeOffset(2026, 9, 1, 0, 0, 0, TimeSpan.Zero);
+        BenchmarkEntry Run(double score, int minutes, bool? battery, int day) =>
+            new("cpu-multi", score, true, start.AddDays(day), Duration: TimeSpan.FromMinutes(minutes), OnBattery: battery);
+        history.Add(new BenchmarkEntry("cpu-multi", 200, true, start));
+        history.Add(Run(100, 1, false, 1));
+
+        Assert.Equal(Run(100, 1, false, 1), history.Load()[1]);
+        Assert.Null(BenchmarkHistory.CompareToPrevious(history.Load(), Run(78, 5, false, 2)));
+        Assert.Null(BenchmarkHistory.CompareToPrevious(history.Load(), Run(78, 1, true, 2)));
+        Assert.Equal(-22, BenchmarkHistory.CompareToPrevious(history.Load(), Run(78, 1, false, 2)));
+
+        // Chargeur débranché pendant le test : alimentation inconnue, jamais comparée, même à une autre inconnue.
+        Assert.Null(BenchmarkHistory.CompareToPrevious([Run(100, 1, null, 1)], Run(78, 1, null, 2)));
+    }
+
+    [Fact]
     public async Task Memory_test_stopped_before_the_start_is_interrupted_not_an_exception()
     {
         using var stop = new CancellationTokenSource();

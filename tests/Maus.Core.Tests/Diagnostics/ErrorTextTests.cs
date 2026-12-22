@@ -23,6 +23,14 @@ public class ErrorTextTests
         Assert.Contains("annulé", ErrorText.For(new Win32Exception(1223)), StringComparison.Ordinal);
 
     [Fact]
+    public void Several_errors_at_once_are_explained_by_the_first_one()
+    {
+        ErrorText.Verbose = false;
+
+        Assert.Equal(ErrorText.For(new IOException("a")), ErrorText.For(new AggregateException(new IOException("a"), new IOException("b"))));
+    }
+
+    [Fact]
     public void Maus_own_exceptions_keep_their_message()
     {
         ErrorText.Verbose = true;

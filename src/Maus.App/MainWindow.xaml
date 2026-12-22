@@ -48,14 +48,14 @@
                            Visibility="{Binding Workshop.Live.HasSensorAlarms, Converter={StaticResource BoolToVisibility}}" />
             </StackPanel>
         </DataTemplate>
-        <!-- Bandeau « le PC a gelé au dernier test » : accueil et page de l'Atelier. La marge et la visibilité sont sur le ContentControl. -->
+        <!-- Bandeau « le dernier test s'est arrêté brutalement » : accueil et page de l'Atelier. La marge et la visibilité sont sur le ContentControl. -->
         <DataTemplate x:Key="CrashNotice">
             <Border Style="{StaticResource Banner}" BorderBrush="{StaticResource MausRed}" Margin="0">
                 <DockPanel>
                     <Button DockPanel.Dock="Right" Content="{x:Static app:Ui.Understood}" Padding="12,4" Margin="12,0,0,0" VerticalAlignment="Center"
                             Command="{Binding Workshop.DismissCrashCommand}" />
                     <StackPanel>
-                        <TextBlock Text="{x:Static app:Ui.CrashTitle}" FontWeight="SemiBold" />
+                        <TextBlock Text="{Binding Workshop.CrashTitle}" FontWeight="SemiBold" />
                         <TextBlock Text="{Binding Workshop.CrashNotice}" TextWrapping="Wrap" />
                     </StackPanel>
                 </DockPanel>
@@ -1391,7 +1391,7 @@
 
                     <!-- Processus : gestionnaire des tâches expliqué -->
                     <TabItem Header="{x:Static app:Ui.SectionProcesses}" Style="{StaticResource SubPillTab}" Visibility="{Binding Workshop.ShowLiveSections, Converter={StaticResource BoolToVisibility}}">
-                        <DockPanel>
+                        <DockPanel x:Name="ProcessPage">
                             <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,10">
                                 <TextBlock Text="{x:Static app:Ui.FilterLabel}" VerticalAlignment="Center" Margin="0,0,8,0" />
                                 <TextBox AutomationProperties.Name="{x:Static app:Ui.FilterLabel}" Width="200" Margin="0,0,16,0" VerticalAlignment="Center"
@@ -1401,28 +1401,34 @@
                                           ItemsSource="{Binding Workshop.SearchEngines}" SelectedItem="{Binding Workshop.SearchEngineChoice}" DisplayMemberPath="Label" />
                                 <Button Style="{StaticResource PrimaryButton}" Padding="14,6" Content="{x:Static app:Ui.SlowPcTitle}" Command="{Binding Workshop.DiagnoseCommand}" />
                             </WrapPanel>
-                            <TextBlock DockPanel.Dock="Top" Text="{Binding Workshop.DiagnosisStatus}" TextWrapping="Wrap" Margin="0,0,0,8" />
-                            <ItemsControl Focusable="False" DockPanel.Dock="Top" ItemsSource="{Binding Workshop.ProcessList.Causes}">
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate DataType="{x:Type ws:CauseViewModel}">
-                                        <Border Style="{StaticResource Banner}" BorderBrush="{StaticResource MausBlue}" Margin="0,0,0,6">
-                                            <StackPanel>
-                                                <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap" />
-                                                <TextBlock Text="{Binding Explanation}" TextWrapping="Wrap" Margin="0,2,0,0" />
-                                                <Button Style="{StaticResource SoftButton}" Content="{Binding Module}" Command="{Binding OpenModule}" HorizontalAlignment="Left" Padding="10,2" FontSize="{StaticResource FontSizeSmall}" Margin="0,6,0,0"
-                                                        Visibility="{Binding HasModule, Converter={StaticResource BoolToVisibility}}" />
-                                            </StackPanel>
-                                        </Border>
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
-                            <TextBlock DockPanel.Dock="Top" Text="{Binding Workshop.LastRestartText}" Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,0,0,8"
-                                       Visibility="{Binding Workshop.HasLastRestart, Mode=OneWay, Converter={StaticResource BoolToVisibility}}" />
-                            <!-- La suite du diagnostic : corriger, ou tester le matériel (0.8.6). -->
-                            <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,8" Visibility="{Binding Workshop.HasCauses, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
-                                <Button Style="{StaticResource SoftButton}" Visibility="{Binding HasProposedChanges, Converter={StaticResource BoolToVisibility}}" Content="{Binding FixNowLabel}" Command="{Binding GoToCommand}" CommandParameter="2" Margin="0,0,8,0" />
-                                <Button Style="{StaticResource SoftButton}" Content="{x:Static app:Ui.TestPcTitle}" Command="{Binding GoToCommand}" CommandParameter="33" />
-                            </WrapPanel>
+                            <!-- La réponse du diagnostic : jamais plus de la moitié de la page, elle défile au-delà ; la liste garde le reste. -->
+                            <ScrollViewer DockPanel.Dock="Top" controls:PageScroll.Enabled="True" VerticalScrollBarVisibility="Auto"
+                                          MaxHeight="{Binding ActualHeight, ElementName=ProcessPage, Converter={StaticResource Half}}">
+                                <StackPanel>
+                                    <TextBlock Text="{Binding Workshop.DiagnosisStatus}" TextWrapping="Wrap" Margin="0,0,0,8" />
+                                    <ItemsControl Focusable="False" ItemsSource="{Binding Workshop.ProcessList.Causes}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate DataType="{x:Type ws:CauseViewModel}">
+                                                <Border Style="{StaticResource Banner}" BorderBrush="{StaticResource MausBlue}" Margin="0,0,0,6">
+                                                    <StackPanel>
+                                                        <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                                        <TextBlock Text="{Binding Explanation}" TextWrapping="Wrap" Margin="0,2,0,0" />
+                                                        <Button Style="{StaticResource SoftButton}" Content="{Binding Module}" Command="{Binding OpenModule}" HorizontalAlignment="Left" Padding="10,2" FontSize="{StaticResource FontSizeSmall}" Margin="0,6,0,0"
+                                                                Visibility="{Binding HasModule, Converter={StaticResource BoolToVisibility}}" />
+                                                    </StackPanel>
+                                                </Border>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                    <TextBlock Text="{Binding Workshop.LastRestartText}" Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,0,0,8"
+                                               Visibility="{Binding Workshop.HasLastRestart, Mode=OneWay, Converter={StaticResource BoolToVisibility}}" />
+                                    <!-- La suite du diagnostic : corriger, ou tester le matériel (0.8.6). -->
+                                    <WrapPanel Margin="0,0,0,8" Visibility="{Binding Workshop.HasCauses, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
+                                        <Button Style="{StaticResource SoftButton}" Visibility="{Binding HasProposedChanges, Converter={StaticResource BoolToVisibility}}" Content="{Binding FixNowLabel}" Command="{Binding GoToCommand}" CommandParameter="2" Margin="0,0,8,0" />
+                                        <Button Style="{StaticResource SoftButton}" Content="{x:Static app:Ui.TestPcTitle}" Command="{Binding GoToCommand}" CommandParameter="33" />
+                                    </WrapPanel>
+                                </StackPanel>
+                            </ScrollViewer>
 
                             <TextBlock DockPanel.Dock="Top" Text="{x:Static app:Ui.PickProcess}" Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,0,0,8"
                                        Visibility="{Binding Workshop.NoSelectedProcess, Converter={StaticResource BoolToVisibility}}" />
@@ -1460,7 +1466,7 @@
 
                             <TextBlock DockPanel.Dock="Bottom" Text="{Binding Workshop.ProcessListNote}" FontSize="{StaticResource FontSizeSmall}" Style="{StaticResource Muted}" Margin="0,6,0,0" TextWrapping="Wrap"
                                        Visibility="{Binding Workshop.HasProcessListNote, Converter={StaticResource BoolToVisibility}}" />
-                            <DataGrid AutomationProperties.Name="{x:Static app:Ui.SectionProcesses}" ItemsSource="{Binding Workshop.ProcessList.Rows}" SelectedItem="{Binding Workshop.SelectedProcess}"
+                            <DataGrid AutomationProperties.Name="{x:Static app:Ui.SectionProcesses}" ItemsSource="{Binding Workshop.ProcessList.Rows}" SelectedItem="{Binding Workshop.SelectedProcess}" MinHeight="90"
                                       AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column" GridLinesVisibility="None"
                                       SelectionMode="Single" CanUserAddRows="False" CanUserDeleteRows="False" BorderThickness="0"
                                       Background="Transparent" RowBackground="Transparent">
@@ -1554,6 +1560,8 @@
                                             </StackPanel>
                                         </DockPanel>
                                         <Button Style="{StaticResource SoftButton}" HorizontalAlignment="Left" Margin="0,8,0,0" Content="{x:Static app:Ui.SaveCheck}" ToolTip="{x:Static app:Ui.TipSaveCheck}" Command="{Binding SaveCheckReportCommand}" />
+                                        <TextBlock Text="{Binding Workshop.CheckHint}" FontSize="{StaticResource FontSizeSmall}" TextWrapping="Wrap" Margin="0,6,0,0"
+                                                   Visibility="{Binding Workshop.HasCheckHint, Converter={StaticResource BoolToVisibility}}" />
                                         <ItemsControl Focusable="False" ItemsSource="{Binding Workshop.FullCheckLines}" Margin="0,6,0,0">
                                             <ItemsControl.ItemTemplate>
                                                 <DataTemplate>
@@ -1571,7 +1579,7 @@
                                         <StackPanel>
                                             <TextBlock Style="{StaticResource CardIcon}" FontSize="20" Margin="0,0,0,6" Text="&#xE9D9;" Foreground="{DynamicResource PastelBlueInk}" />
                                             <TextBlock Text="{x:Static app:Ui.TileCpu}" FontWeight="SemiBold" TextWrapping="Wrap" />
-                                            <TextBlock Text="{Binding Workshop.CpuStatus}" FontSize="{StaticResource FontSizeNote}" Style="{StaticResource Muted}" TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Text="{Binding Workshop.CpuStatus}" FontSize="{StaticResource FontSizeNote}" Style="{StaticResource Muted}" TextWrapping="NoWrap" MaxHeight="16" TextTrimming="CharacterEllipsis" />
                                         </StackPanel>
                                     </RadioButton>
                                     <RadioButton Style="{StaticResource TestTile}" IsChecked="{Binding Workshop.ShowRamTests}" ToolTip="{x:Static app:Ui.TipTileRam}" AutomationProperties.Name="{x:Static app:Ui.TileRam}"
@@ -1579,7 +1587,7 @@
                                         <StackPanel>
                                             <TextBlock Style="{StaticResource CardIcon}" FontSize="20" Margin="0,0,0,6" Text="&#xE964;" Foreground="{DynamicResource PastelMintInk}" />
                                             <TextBlock Text="{x:Static app:Ui.TileRam}" FontWeight="SemiBold" TextWrapping="Wrap" />
-                                            <TextBlock Text="{Binding Workshop.RamStatus}" FontSize="{StaticResource FontSizeNote}" Style="{StaticResource Muted}" TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Text="{Binding Workshop.RamStatus}" FontSize="{StaticResource FontSizeNote}" Style="{StaticResource Muted}" TextWrapping="NoWrap" MaxHeight="16" TextTrimming="CharacterEllipsis" />
                                         </StackPanel>
                                     </RadioButton>
                                     <RadioButton Style="{StaticResource TestTile}" IsChecked="{Binding Workshop.ShowGpuTests}" ToolTip="{x:Static app:Ui.TipTileGpu}" AutomationProperties.Name="{x:Static app:Ui.TileGpu}"
@@ -1587,7 +1595,7 @@
                                         <StackPanel>
                                             <TextBlock Style="{StaticResource CardIcon}" FontSize="20" Margin="0,0,0,6" Text="&#xE7F4;" Foreground="{DynamicResource PastelRoseInk}" />
                                             <TextBlock Text="{x:Static app:Ui.TileGpu}" FontWeight="SemiBold" TextWrapping="Wrap" />
-                                            <TextBlock Text="{Binding Workshop.VramStatus}" FontSize="{StaticResource FontSizeNote}" Style="{StaticResource Muted}" TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Text="{Binding Workshop.VramStatus}" FontSize="{StaticResource FontSizeNote}" Style="{StaticResource Muted}" TextWrapping="NoWrap" MaxHeight="16" TextTrimming="CharacterEllipsis" />
                                         </StackPanel>
                                     </RadioButton>
                                     <RadioButton Style="{StaticResource TestTile}" IsChecked="{Binding Workshop.ShowDiskTests}" ToolTip="{x:Static app:Ui.TipTileDisk}" AutomationProperties.Name="{x:Static app:Ui.TileDisk}"
@@ -1595,7 +1603,7 @@
                                         <StackPanel>
                                             <TextBlock Style="{StaticResource CardIcon}" FontSize="20" Margin="0,0,0,6" Text="&#xEDA2;" Foreground="{DynamicResource PastelAquaInk}" />
                                             <TextBlock Text="{x:Static app:Ui.TileDisk}" FontWeight="SemiBold" TextWrapping="Wrap" />
-                                            <TextBlock Text="{Binding Workshop.DiskStatus}" FontSize="{StaticResource FontSizeNote}" Style="{StaticResource Muted}" TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Text="{Binding Workshop.DiskStatus}" FontSize="{StaticResource FontSizeNote}" Style="{StaticResource Muted}" TextWrapping="NoWrap" MaxHeight="16" TextTrimming="CharacterEllipsis" />
                                         </StackPanel>
                                     </RadioButton>
                                     <RadioButton Style="{StaticResource TestTile}" IsChecked="{Binding Workshop.ShowNetTests}" ToolTip="{x:Static app:Ui.TipTileNet}" AutomationProperties.Name="{x:Static app:Ui.TileNet}"
@@ -1603,7 +1611,7 @@
                                         <StackPanel>
                                             <TextBlock Style="{StaticResource CardIcon}" FontSize="20" Margin="0,0,0,6" Text="&#xE701;" Foreground="{DynamicResource PastelLilacInk}" />
                                             <TextBlock Text="{x:Static app:Ui.TileNet}" FontWeight="SemiBold" TextWrapping="Wrap" />
-                                            <TextBlock Text="{Binding Workshop.NetStatus}" FontSize="{StaticResource FontSizeNote}" Style="{StaticResource Muted}" TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Text="{Binding Workshop.NetStatus}" FontSize="{StaticResource FontSizeNote}" Style="{StaticResource Muted}" TextWrapping="NoWrap" MaxHeight="16" TextTrimming="CharacterEllipsis" />
                                         </StackPanel>
                                     </RadioButton>
                                     <RadioButton Style="{StaticResource TestTile}" IsChecked="{Binding Workshop.ShowDeviceTests}" ToolTip="{x:Static app:Ui.TipTileDevices}" AutomationProperties.Name="{x:Static app:Ui.TileDevices}"
@@ -1611,7 +1619,7 @@
                                         <StackPanel>
                                             <TextBlock Style="{StaticResource CardIcon}" FontSize="20" Margin="0,0,0,6" Text="&#xE7F8;" Foreground="{DynamicResource PastelSandInk}" />
                                             <TextBlock Text="{x:Static app:Ui.TileDevices}" FontWeight="SemiBold" TextWrapping="Wrap" />
-                                            <TextBlock Text="{Binding Workshop.DeviceStatus}" FontSize="{StaticResource FontSizeNote}" Style="{StaticResource Muted}" TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Text="{Binding Workshop.DeviceStatus}" FontSize="{StaticResource FontSizeNote}" Style="{StaticResource Muted}" TextWrapping="NoWrap" MaxHeight="16" TextTrimming="CharacterEllipsis" />
                                         </StackPanel>
                                     </RadioButton>
                                 </UniformGrid>
@@ -1823,7 +1831,12 @@
                                     <StackPanel>
                                         <HeaderedContentControl Style="{StaticResource TestCardHeader}" Header="{x:Static app:Ui.BatteryTestTitle}" Content="&#xE83F;" Tag="{DynamicResource PastelAquaStroke}" Foreground="{DynamicResource PastelAquaInk}" />
                                         <TextBlock Text="{x:Static app:Ui.BatteryTestIntro}" FontSize="{StaticResource FontSizeSmall}" Style="{StaticResource Muted}" TextWrapping="Wrap" />
-                                        <WrapPanel><Button Style="{StaticResource PrimaryButton}" Padding="16,6" Margin="0,10,8,0" Content="{x:Static app:Ui.StartOrStop}" Command="{Binding Workshop.ToggleBatteryCommand}" /></WrapPanel>
+                                        <WrapPanel>
+                                            <Button Style="{StaticResource PrimaryButton}" Padding="16,6" Margin="0,10,8,0" Content="{x:Static app:Ui.Start}"
+                                                    Command="{Binding Workshop.StartBatteryCommand}" Visibility="{Binding Workshop.IsNotBatteryMeasuring, Converter={StaticResource BoolToVisibility}}" />
+                                            <Button Style="{StaticResource DangerButton}" Padding="16,6" Margin="0,10,8,0" Content="{x:Static app:Ui.Stop}"
+                                                    Command="{Binding Workshop.StopBatteryCommand}" Visibility="{Binding Workshop.IsBatteryMeasuring, Converter={StaticResource BoolToVisibility}}" />
+                                        </WrapPanel>
                                         <TextBlock Text="{Binding Workshop.BatteryStatus}" TextWrapping="Wrap" Margin="0,8,0,0" />
                                     </StackPanel>
                                 </Border>
@@ -1832,7 +1845,12 @@
                                     <StackPanel>
                                         <HeaderedContentControl Style="{StaticResource TestCardHeader}" Header="{x:Static app:Ui.WifiWalkTitle}" Content="&#xE701;" Tag="{DynamicResource PastelRoseStroke}" Foreground="{DynamicResource PastelRoseInk}" />
                                         <TextBlock Text="{x:Static app:Ui.WifiWalkIntro}" FontSize="{StaticResource FontSizeSmall}" Style="{StaticResource Muted}" TextWrapping="Wrap" />
-                                        <WrapPanel><Button Style="{StaticResource PrimaryButton}" Padding="16,6" Margin="0,10,8,0" Content="{x:Static app:Ui.StartOrStop}" Command="{Binding Workshop.ToggleWifiWalkCommand}" /></WrapPanel>
+                                        <WrapPanel>
+                                            <Button Style="{StaticResource PrimaryButton}" Padding="16,6" Margin="0,10,8,0" Content="{x:Static app:Ui.Start}"
+                                                    Command="{Binding Workshop.StartWifiWalkCommand}" Visibility="{Binding Workshop.IsNotWifiWalking, Converter={StaticResource BoolToVisibility}}" />
+                                            <Button Style="{StaticResource DangerButton}" Padding="16,6" Margin="0,10,8,0" Content="{x:Static app:Ui.Stop}"
+                                                    Command="{Binding Workshop.StopWifiWalkCommand}" Visibility="{Binding Workshop.IsWifiWalking, Converter={StaticResource BoolToVisibility}}" />
+                                        </WrapPanel>
                                         <controls:Sparkline Height="50" Margin="0,8,0,0" Values="{Binding Workshop.WifiSeries, Mode=OneWay}" Maximum="100" Stroke="{StaticResource MausBlue}" />
                                         <TextBlock Text="{Binding Workshop.WifiWalkStatus}" TextWrapping="Wrap" Margin="0,6,0,0" />
                                     </StackPanel>
@@ -2234,6 +2252,8 @@
                                                 <Button Style="{StaticResource SoftButton}" Margin="0,0,8,6" Content="{x:Static app:Ui.DriverUpdates}" ToolTip="{x:Static app:Ui.DriverUpdatesTip}" Command="{Binding Workshop.OpenDriverUpdatesCommand}" />
                                             </WrapPanel>
                                         </Grid>
+                                        <!-- La même réponse qu'en haut de la page, à côté des boutons qui l'écrivent. -->
+                                        <TextBlock Text="{Binding Workshop.DriversStatus}" TextWrapping="Wrap" FontSize="{StaticResource FontSizeSmall}" Style="{StaticResource Muted}" Margin="0,4,0,0" />
                                     </StackPanel>
                                 </Border>
                             </StackPanel>

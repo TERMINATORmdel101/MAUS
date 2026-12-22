@@ -165,6 +165,28 @@ public static class ScoreTrends
             : text;
     }
 
+    /// <summary>Durée et alimentation d'un test, quand elles sont notées : « 5 min · sur batterie » ; vide sinon.</summary>
+    public static string Conditions(BenchmarkEntry entry)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+
+        var parts = new List<string>();
+        if (entry.Duration is { } duration)
+        {
+            parts.Add(T("{0:0.#} min", duration.TotalMinutes));
+        }
+
+        if (entry.OnBattery == true)
+        {
+            parts.Add(T("sur batterie"));
+        }
+
+        return string.Join(" · ", parts);
+    }
+
+    /// <summary>Scores du test du processeur, quelle que soit la charge (<see cref="CpuKind"/>).</summary>
+    private const string CpuKindPrefix = "cpu-";
+
     public static string Describe(IReadOnlyList<BenchmarkEntry> series)
     {
         ArgumentNullException.ThrowIfNull(series);
@@ -182,7 +204,22 @@ public static class ScoreTrends
             return text;
         }
 
-        var first = series[0];
+        // Le plus ancien test fait dans les mêmes conditions que le dernier : les autres restent sur la courbe, sans être comparés.
+        // Un score du processeur noté sans sa durée ne se compare à aucun autre : un test de 5 minutes chauffe plus qu'un test d'une minute.
+        var unknownDuration = last.Duration is null && last.Kind.StartsWith(CpuKindPrefix, StringComparison.Ordinal);
+        if (unknownDuration || series.Take(series.Count - 1).FirstOrDefault(e => BenchmarkHistory.AreComparable(e, last)) is not { } first)
+        {
+            return text + ". " + BenchmarkHistory.NotComparedNote(last);
+        }
+
+        if (MeasureHistory.IsMeasure(last.Kind))
+        {
+            // Un écart entre deux pourcentages ou deux températures se dit en points ou en degrés : 2 % puis 3 % d'usure, c'est un point.
+            var gap = Math.Round(last.Score - first.Score, 1);
+            return text + T(" · {0:0.#} → {1:0.#} depuis le {2:d} ({3})", first.Score, last.Score, first.At.LocalDateTime,
+                unit == "°C" ? Follow.HealthLogSummary.Degrees(gap) : Follow.HealthLogSummary.Points(gap));
+        }
+
         var change = first.Score > 0 ? (last.Score / first.Score - 1) * 100 : 0;
         return text + T(" · {0:0.#} → {1:0.#} depuis le {2:d} ({3:+0;-0;0} %)", first.Score, last.Score, first.At.LocalDateTime, change);
     }

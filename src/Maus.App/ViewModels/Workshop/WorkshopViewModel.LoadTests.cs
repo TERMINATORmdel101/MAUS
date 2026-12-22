@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.Globalization;
 using System.IO;
 using System.Windows.Input;
+using Maus.Core.Follow;
 using Maus.Core.Workshop;
 using static Maus.Core.Localization.Texts;
 
@@ -75,19 +76,27 @@ public sealed partial class WorkshopViewModel
         set => SetProperty(ref _removableDrive, value);
     }
 
-    private void LoadRemovableDrives()
+    /// <summary>
+    /// Message du bouton « Enregistrer le contrôle technique », dans la carte du bilan. Jamais dans <see cref="FullCheckLines"/> :
+    /// le rapport recopie ces lignes comme des résultats de tests.
+    /// </summary>
+    public string CheckHint
     {
-        RemovableDrives.Clear();
-        foreach (var drive in DriveInfo.GetDrives().Where(d => d.IsReady && d.DriveType == DriveType.Removable))
+        get => _checkHint;
+        private set
         {
-            RemovableDrives.Add(new(T("{0} · {1} libres sur {2}", drive.Name.TrimEnd('\\'), FormatSize(drive.AvailableFreeSpace), FormatSize(drive.TotalSize)), drive.Name));
+            if (SetProperty(ref _checkHint, value))
+            {
+                OnPropertyChanged(nameof(HasCheckHint));
+            }
         }
-
-        RemovableDrive = RemovableDrives.FirstOrDefault();
     }
 
-    /// <summary>Message du bouton « Enregistrer le contrôle technique », dans la carte du bilan.</summary>
-    public void ShowCheckHint(string text) => FullCheckLines.Add(text);
+    private string _checkHint = string.Empty;
+
+    public bool HasCheckHint => CheckHint.Length > 0;
+
+    public void ShowCheckHint(string text) => CheckHint = text;
 
     private double? CpuDegrees() => Live.Samples.LastOrDefault()?.CpuTemperatureC;
 
@@ -101,17 +110,18 @@ public sealed partial class WorkshopViewModel
         await SampleBeforeTestAsync();
         if (!_confirm(T("Lancer le test de refroidissement ?"), Maus.Core.Reporting.ConfirmationText.Build(
             T("30 secondes au repos, 5 minutes de charge sur tous les cœurs, puis jusqu'à 2 minutes de retour au calme : ne lancez rien d'autre pendant ce temps."),
-            T("Le PC chauffera et ses ventilateurs accéléreront. Le test s'arrête tout seul si une température devient trop haute.") + HeavyWarning(CpuMode) + TemperatureCaveat())))
+            T("Le PC chauffera et ses ventilateurs accéléreront. Le test s'arrête tout seul si une température devient trop haute.") + TemperatureCaveat())))
         {
             return;
         }
 
         using var cancellation = new CancellationTokenSource();
-        await StartTestAsync(cancellation);
         var (idle, load) = (new List<double>(), new List<double>());
         var after = new List<(double Seconds, double C)>();
+        var errors = 0;
         try
         {
+            await StartTestAsync(cancellation, TestTrace.Cooling);
             CoolingStatus = T("Mesure au repos…");
             await Collect(idle, TimeSpan.FromSeconds(30), cancellation.Token);
             if (idle.Count == 0)
@@ -122,17 +132,19 @@ public sealed partial class WorkshopViewModel
 
             CoolingStatus = T("Charge en cours : 5 minutes…");
             var progress = new Progress<CpuTestProgress>(p => CpuProgress = Math.Min(100, 100 * p.Elapsed.TotalSeconds / CoolingLoad.TotalSeconds));
-            var running = CpuTest.RunAsync(new CpuTestOptions(CoolingLoad, Environment.ProcessorCount, CpuMode.Value), progress, _watchdog.AbortReason, cancellation.Token);
+            // Toujours la charge « Automatique » : deux tests ne se comparent qu'à la même charge.
+            var running = CpuTest.RunAsync(new CpuTestOptions(CoolingLoad, Environment.ProcessorCount, CpuStressMode.Automatic), progress, _watchdog.AbortReason, cancellation.Token);
             while (!running.IsCompleted)
             {
                 await Collect(load, TimeSpan.FromSeconds(2), CancellationToken.None);
             }
 
             var result = await running;
+            errors = result.Errors;
             if (result.Aborted)
             {
                 Report(TestOutcome.Stopped);
-                CoolingStatus = T("Test interrompu : {0}", result.AbortReason);
+                CoolingStatus = T("Test interrompu : {0}", result.AbortReason) + ErrorsBeforeStop(errors);
                 return;
             }
 
@@ -158,14 +170,15 @@ public sealed partial class WorkshopViewModel
             }
 
             // Le carnet de santé garde chaque test, daté ; il reprend l'ancien chiffre sans date de cooling.txt.
-            var log = Maus.Core.Follow.HealthLogStore.CreateDefault();
+            var log = HealthLogStore.CreateDefault();
+            var limit = ThermalRules.CpuLimit(Live.Samples.LastOrDefault()?.CpuTjMaxC, Live.CpuMaxC);
             var finished = DateTimeOffset.Now;
             var previous = await Task.Run(log.LastCooling);
             var kept = await Task.Run(() =>
             {
                 try
                 {
-                    log.AddCooling(cooling, finished);
+                    log.AddCooling(cooling, finished, limit);
                     return true;
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -173,21 +186,55 @@ public sealed partial class WorkshopViewModel
                     return false;
                 }
             });
-            Report(TestOutcome.Good);
-            CoolingStatus = T("Au repos {0:0} °C, pic à {1:0} °C : +{2:0} °C.", cooling.IdleC, cooling.PeakC, cooling.RiseC)
-                + " " + (cooling.BackInSeconds is { } back ? T("Revenu au calme en {0:0} s.", back) : T("Pas revenu au calme en 2 minutes."))
-                + (previous?.Cooling is { } last ? " " + T("La dernière fois, le {0:d} : +{1:0} °C.", previous.At.LocalDateTime, last.RiseC) : " " + T("Refaites ce test plus tard : c'est la comparaison qui parle."))
+            var (outcome, text) = CoolingVerdict(cooling, result, limit, previous);
+            Report(outcome);
+            CoolingStatus = text
                 + (kept ? string.Empty : " " + T("Ce résultat n'a pas pu être noté dans le carnet de santé."));
         }
         catch (OperationCanceledException)
         {
             Report(TestOutcome.Stopped);
-            CoolingStatus = T("Test interrompu.");
+            CoolingStatus = T("Test interrompu.") + ErrorsBeforeStop(errors);
         }
         finally
         {
             await StopTestAsync();
         }
+    }
+
+    /// <summary>
+    /// Verdict du refroidissement : une erreur de calcul est un problème. Un processeur monté à sa limite de température ne vaut ni
+    /// réussite ni problème : c'est normal en pleine charge sur certains modèles, et l'écart mesuré est alors plafonné.
+    /// </summary>
+    /// <param name="limitC">Limite de température du processeur, si elle est connue.</param>
+    /// <param name="previous">Dernier test noté avant celui-ci.</param>
+    internal static (TestOutcome Outcome, string Text) CoolingVerdict(CoolingResult cooling, CpuTestResult cpu, int? limitC, HealthLogEntry? previous)
+    {
+        ArgumentNullException.ThrowIfNull(cooling);
+        ArgumentNullException.ThrowIfNull(cpu);
+
+        if (!cpu.Verified)
+        {
+            return (TestOutcome.Incomplete, T("Le test n'a rien vérifié (durée trop courte, ou arrêt dès le début) : pas de verdict."));
+        }
+
+        var measured = T("Au repos {0:0} °C, pic à {1:0} °C : +{2:0} °C.", cooling.IdleC, cooling.PeakC, cooling.RiseC)
+            + " " + (cooling.BackInSeconds is { } back ? T("Revenu au calme en {0:0} s.", back) : T("Pas revenu au calme en 2 minutes."));
+        if (cpu.Errors > 0)
+        {
+            return (TestOutcome.Problem, T("INSTABLE : {0} erreur(s) de calcul. Revenez aux réglages d'origine du BIOS (surcadençage, tension) et vérifiez le refroidissement.", cpu.Errors) + " " + measured);
+        }
+
+        if (cooling.AtLimit(limitC) == true)
+        {
+            return (TestOutcome.Incomplete, measured + " " + T("Le processeur est monté à sa limite de température ({0:0} °C sur {1} °C) : il ralentit alors de lui-même pour se protéger. C'est normal en pleine charge pour certains modèles récents ; sinon, vérifiez le ventilateur et la poussière. À cette limite, l'écart ne dit plus si le refroidissement est bon : MAUS ne donne pas de verdict et ne compare pas ce test aux autres.", cooling.PeakC, limitC));
+        }
+
+        var again = T("Refaites ce test plus tard : c'est la comparaison qui parle.");
+        var comparison = previous is not { Cooling: { } last } ? again
+            : last.JudgedWith(limitC).IsComparable ? T("La dernière fois, le {0:d} : +{1:0} °C.", previous.At.LocalDateTime, last.RiseC) + " " + T("La température de la pièce compte aussi.")
+            : T("Le test du {0:d} ne se compare pas à celui-ci : il avait atteint la limite de température, ou MAUS ne notait pas encore ce détail.", previous.At.LocalDateTime) + " " + again;
+        return (TestOutcome.Good, measured + " " + comparison + (limitC is null ? " " + HealthLogSummary.UnknownLimitNote : string.Empty));
     }
 
     private async Task Collect(List<double> into, TimeSpan during, CancellationToken cancellationToken)
@@ -227,7 +274,7 @@ public sealed partial class WorkshopViewModel
             return;
         }
 
-        await RunGuardedTestAsync(status => CombinedStatus = status, async cancellationToken =>
+        await RunGuardedTestAsync(TestTrace.Combined, status => CombinedStatus = status, async cancellationToken =>
         {
             CombinedStatus = T("Charge combinée en cours : 5 minutes…");
             var progress = new Progress<CpuTestProgress>(p => CpuProgress = Math.Min(100, 100 * p.Elapsed.TotalSeconds / CoolingLoad.TotalSeconds));
@@ -266,7 +313,7 @@ public sealed partial class WorkshopViewModel
         var failure = memory.Failure ?? "?";
         if (cpu.Aborted)
         {
-            return (TestOutcome.Stopped, T("Test interrompu : {0}", cpu.AbortReason));
+            return (TestOutcome.Stopped, T("Test interrompu : {0}", cpu.AbortReason) + ErrorsBeforeStop(cpu.Errors + memory.Errors));
         }
 
         if (!cpu.Stable || memory.State == CombinedVramState.Errors)
@@ -295,20 +342,37 @@ public sealed partial class WorkshopViewModel
             return;
         }
 
+        // Occupé dès le clic : la lecture des lecteurs et la confirmation prennent du temps, aucun autre test ne doit partir.
+        await WithPreparingAsync(UsbTestAsync);
+    }
+
+    private async Task UsbTestAsync()
+    {
+        // Relu au clic : la clé a pu être branchée, ou retirée, depuis l'ouverture de la tuile.
+        var chosen = RemovableDrive?.Value;
+        await ReadDrivesAsync();
         if (RemovableDrive?.Value is not { } root)
         {
-            UsbStatus = T("Branchez une clé USB, puis rouvrez cette tuile.");
+            UsbStatus = T("Branchez une clé USB, puis recommencez.");
             return;
         }
 
-        var bytes = RealCapacityTest.Testable(root);
+        var (space, existing, leftovers) = await Task.Run(() => (RealCapacityTest.Space(root), RealCapacityTest.ExistingEntries(root), RealCapacityTest.Leftovers(root).Count));
+        if ((chosen is not null && chosen != root) || space is not { } volume)
+        {
+            // La clé choisie n'est plus là : jamais une autre à sa place sans un nouveau clic.
+            UsbStatus = T("Ce support ne répond plus : vérifiez qu'il est toujours branché, puis recommencez.");
+            return;
+        }
+
+        var bytes = volume.Testable;
         if (bytes <= 0)
         {
             UsbStatus = T("Pas assez de place libre sur ce support.");
             return;
         }
 
-        var (title, question) = UsbConfirmation(root, bytes, RealCapacityTest.ExistingEntries(root), RealCapacityTest.Leftovers(root).Count);
+        var (title, question) = UsbConfirmation(root, bytes, volume.Total, existing, leftovers);
         if (!_confirm(title, question))
         {
             return;
@@ -317,14 +381,14 @@ public sealed partial class WorkshopViewModel
         using var cancellation = new CancellationTokenSource();
         try
         {
-            await StartTestAsync(cancellation);
+            await StartTestAsync(cancellation, TestTrace.Usb);
             var progress = new Progress<CapacityProgress>(p =>
             {
                 UsbProgress = p.Writing ? 50.0 * p.Bytes / p.Total : 50 + (50.0 * p.Bytes / Math.Max(1, p.Total));
                 UsbStatus = p.Writing ? T("Écriture : {0} sur {1}", FormatSize(p.Bytes), FormatSize(p.Total)) : T("Relecture : {0} sur {1}", FormatSize(p.Bytes), FormatSize(p.Total));
             });
             var result = await RealCapacityTest.RunAsync(root, bytes, progress, cancellation.Token);
-            var (outcome, text) = UsbVerdict(result, bytes);
+            var (outcome, text) = UsbVerdict(result, bytes, volume.Total);
             Report(outcome);
             UsbStatus = text;
         }
@@ -342,11 +406,17 @@ public sealed partial class WorkshopViewModel
     /// Confirmation du test de la clé (0.8.7.1) : il ne touche pas aux fichiers présents, mais sur une clé contrefaite, remplir la place libre
     /// peut les abîmer. Elle le dit toujours, et, si la clé contient déjà des fichiers, la question porte sur eux.
     /// </summary>
+    /// <param name="total">Taille annoncée par le volume : si la place libre en est loin, la question dit que le test ne la prouvera pas.</param>
     /// <param name="existing">Fichiers et dossiers déjà sur la clé ; <c>-1</c> si la racine n'a pas pu être lue.</param>
     /// <param name="leftovers">Fichiers laissés par un test interrompu, retirés au début du test.</param>
-    internal static (string Title, string Text) UsbConfirmation(string root, long bytes, int existing, int leftovers)
+    internal static (string Title, string Text) UsbConfirmation(string root, long bytes, long total, int existing, int leftovers)
     {
         var what = T("MAUS va écrire {0} sur {1}, tout relire, puis retirer ses fichiers. Cela peut durer longtemps sur une clé lente.", FormatSize(bytes), root);
+        if (!CoversTheVolume(bytes, total))
+        {
+            what += " " + T("Ce volume annonce {0} : même sans erreur, ce test ne prouvera pas cette capacité. Pour la vérifier, videz d'abord la clé.", FormatSize(total));
+        }
+
         if (leftovers > 0)
         {
             what += " " + T("Les fichiers MAUS-capacite laissés par un test interrompu seront retirés d'abord.");
@@ -367,16 +437,26 @@ public sealed partial class WorkshopViewModel
     }
 
     /// <summary>
+    /// Part du volume à tester pour conclure sur la capacité annoncée. Choisie par MAUS, sans source publiée : le système de
+    /// fichiers prend un peu de place, même sur une clé vide.
+    /// </summary>
+    private const double WholeVolumeShare = 0.9;
+
+    private static bool CoversTheVolume(long bytes, long total) => bytes >= total * WholeVolumeShare;
+
+    /// <summary>
     /// Verdict du test de la clé (0.8.7.1). Une erreur du support compte aussi : sur une clé qui annonce plus qu'elle n'a, c'est souvent ainsi
     /// que se montre la fausse capacité. MAUS dit ce qu'il a mesuré, et que l'erreur peut aussi venir d'une clé retirée pendant le test.
+    /// Une partie seulement du volume, relue sans erreur, ne prouve pas la capacité annoncée.
     /// </summary>
-    internal static (TestOutcome Outcome, string Text) UsbVerdict(CapacityResult result, long bytes)
+    internal static (TestOutcome Outcome, string Text) UsbVerdict(CapacityResult result, long bytes, long total)
     {
         ArgumentNullException.ThrowIfNull(result);
         var whole = result.GoodBytes == result.TestedBytes && result.TestedBytes == bytes && !result.ReadFailed;
         var (outcome, text) = result switch
         {
             { Aborted: true } => (TestOutcome.Stopped, T("Test interrompu : {0} relus correctement.", FormatSize(result.GoodBytes))),
+            _ when whole && !CoversTheVolume(bytes, total) => (TestOutcome.Incomplete, T("{0} testés sur {1}, sans erreur : cela ne prouve pas la capacité annoncée. Videz la clé et recommencez. MAUS conclut à partir de {2:0} % du volume, un seuil qu'il a choisi.", FormatSize(bytes), FormatSize(total), WholeVolumeShare * 100)),
             _ when whole => (TestOutcome.Good, T("Capacité vérifiée : les {0} testés se relisent correctement.", FormatSize(bytes))),
             { ReadFailed: true } => (TestOutcome.Problem, T("ATTENTION : la clé a répondu par une erreur à la relecture, après {0} relus correctement sur {1} écrits. Si elle n'a pas été retirée pendant le test, elle est abîmée, ou annonce plus qu'elle ne contient.", FormatSize(result.GoodBytes), FormatSize(result.TestedBytes))),
             { WriteFailed: true } when result.GoodBytes == result.TestedBytes => (TestOutcome.Problem, T("ATTENTION : la clé a refusé d'écrire au-delà de {0}, alors qu'elle annonçait {1} de libre ; ce qui a été écrit se relit correctement. Si elle n'a pas été retirée pendant le test, elle annonce peut-être plus qu'elle ne contient : relancez le test pour confirmer.", FormatSize(result.TestedBytes), FormatSize(bytes))),

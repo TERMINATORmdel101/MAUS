@@ -46,7 +46,7 @@ public sealed partial class WorkshopViewModel
     {
         _scoreEntries =
         [
-            .. BenchmarkHistory.CreateDefault().Load(),
+            .. ScoreHistory.Load(),
             .. BenchmarkHistory.CreateHealth().Load().Where(e => e.Kind == ScoreTrends.WeeklyHealthKind),
             .. BenchmarkHistory.CreateMeasures().Load(),
         ];
@@ -79,7 +79,9 @@ public sealed partial class WorkshopViewModel
         ScoreTrend = ScoreTrends.Describe(series);
         foreach (var entry in series.AsEnumerable().Reverse().Take(10))
         {
-            ScoreLines.Add(T("{0:g} · {1:0.#} {2}{3}", entry.At.LocalDateTime, entry.Score, ScoreTrends.Unit(entry.Kind), !MeasureHistory.IsMeasure(entry.Kind) && entry.Detail is { Length: > 0 } detail ? " · " + detail : string.Empty));
+            var detail = !MeasureHistory.IsMeasure(entry.Kind) && entry.Detail is { Length: > 0 } text ? " · " + text : string.Empty;
+            var conditions = ScoreTrends.Conditions(entry) is { Length: > 0 } known ? " · " + known : string.Empty;
+            ScoreLines.Add(T("{0:g} · {1:0.#} {2}{3}", entry.At.LocalDateTime, entry.Score, ScoreTrends.Unit(entry.Kind), detail + conditions));
         }
     }
 }

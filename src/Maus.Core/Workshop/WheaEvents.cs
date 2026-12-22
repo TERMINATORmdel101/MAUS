@@ -12,9 +12,6 @@ public sealed record WheaCount(int Processor, int PciExpress);
 /// <summary>Erreurs matérielles signalées par le processeur (WHEA) depuis un instant donné : un signe d'instabilité même sans plantage.</summary>
 public static class WheaEvents
 {
-    /// <summary>Nombre d'erreurs WHEA (corrigées ou non) hors liaison PCI Express ; <c>null</c> si le journal est illisible.</summary>
-    public static int? CountSince(IEventLogReader logs, DateTimeOffset since) => ReadSince(logs, since)?.Processor;
-
     /// <summary>Erreurs WHEA (corrigées ou non) dans le journal Système ; <c>null</c> si le journal est illisible.</summary>
     public static WheaCount? ReadSince(IEventLogReader logs, DateTimeOffset since)
     {

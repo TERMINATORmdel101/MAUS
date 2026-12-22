@@ -12,8 +12,8 @@ public sealed record MemoryVoltageLimit(int Generation, int NominalMv, int Eleva
 /// dépasse pas (<see cref="CpuTemperatureWatch.HeldAtLimit"/>).
 /// </param>
 /// <param name="HeldByDesign">
-/// En plus, le fabricant dit le modèle conçu pour s'y maintenir sans risque en forte charge (Ryzen 7000 sans 3D V-Cache,
-/// <see cref="CpuTemperatureWatch.HeldByDesign"/>) : l'écran le dit, sans rien affirmer de tel pour les autres modèles.
+/// En plus, le fabricant dit le modèle conçu pour monter jusqu'à cette limite en forte charge (Ryzen 7000 sans 3D V-Cache et
+/// certains Ryzen 5000, <see cref="CpuTemperatureWatch.HeldByDesign"/>) : l'écran le dit, sans rien affirmer de tel pour les autres modèles.
 /// </param>
 public sealed record CpuTemperatureLimit(string Pattern, int MaxC, string Source, bool Verified = true, bool HeldAtLimit = false, bool HeldByDesign = false);
 

@@ -24,10 +24,16 @@
         </Border>
         <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
             <Button Style="{StaticResource SoftButton}" Content="{x:Static app:Ui.Cancel}" Margin="0,0,8,0" IsCancel="True" />
-            <Button Style="{StaticResource PrimaryButton}" Content="{x:Static app:Ui.SoftwareUpdateSelected}" Padding="16,6" IsDefault="True" Click="OnValidate" />
+            <Button Style="{StaticResource PrimaryButton}" Content="{Binding UpdateLabel}" Padding="16,6" IsDefault="True" Click="OnValidate"
+                    appearance:WhyDisabled.Explain="True" IsEnabled="{Binding HasCheckedSoftware, Mode=OneWay}" />
         </StackPanel>
         <Border Style="{StaticResource SoftCard}" Padding="10,8">
-        <ListBox x:Name="Choices" ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="{x:Static app:Ui.SoftwareTitle}" BorderThickness="0" Background="Transparent" HorizontalContentAlignment="Stretch">
+        <DockPanel>
+        <WrapPanel DockPanel.Dock="Top" Margin="4,0,0,6">
+            <Button Style="{StaticResource SoftButton}" Content="{x:Static app:Ui.CheckAll}" Padding="10,3" Margin="0,0,8,0" Click="OnCheckAll" />
+            <Button Style="{StaticResource SoftButton}" Content="{x:Static app:Ui.UncheckAll}" Padding="10,3" Click="OnUncheckAll" />
+        </WrapPanel>
+        <ListBox ItemsSource="{Binding Choices}" ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="{x:Static app:Ui.SoftwareTitle}" BorderThickness="0" Background="Transparent" HorizontalContentAlignment="Stretch">
             <ListBox.ItemTemplate>
                 <DataTemplate DataType="{x:Type views:SoftwareChoice}">
                     <CheckBox IsChecked="{Binding IsChecked}" appearance:WhyDisabled.Explain="True" IsEnabled="{Binding CanUpdate}" Margin="0,4">
@@ -39,6 +45,7 @@
                 </DataTemplate>
             </ListBox.ItemTemplate>
         </ListBox>
+        </DockPanel>
         </Border>
     </DockPanel>
 </Window>

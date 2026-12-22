@@ -384,7 +384,7 @@ public static class Ui
 
     public static string SlowPcDetail => T("Une minute de mesures, puis les causes principales et la façon de les corriger.");
 
-    public static string TestPcTitle => T("Tester mon PC");
+    public static string TestPcTitle => T("Tester le matériel");
 
     public static string TestPcDetail => T("Stabilité du processeur, de la mémoire vive et de la mémoire vidéo, avec arrêt automatique en cas de surchauffe quand la température et sa limite sont lisibles.");
 
@@ -422,9 +422,11 @@ public static class Ui
 
     public static string SoftwareTitle => T("Logiciels à mettre à jour");
 
-    public static string SoftwareIntro => T("Cochez les logiciels à mettre à jour, puis fermez-les (navigateur, lecteur PDF…). winget télécharge chaque mise à jour depuis la source de l'éditeur et l'installe dans une fenêtre visible, où vous acceptez vous-même leurs conditions. Les mises à jour corrigent surtout des failles et des bugs : elles n'accélèrent pas le PC.");
+    public static string SoftwareIntro => T("Décochez les logiciels que vous ne voulez pas mettre à jour, puis fermez les autres (navigateur, lecteur PDF…). winget télécharge chaque mise à jour depuis la source de l'éditeur et l'installe dans une fenêtre visible, où vous acceptez vous-même leurs conditions. Les mises à jour corrigent surtout des failles et des bugs : elles n'accélèrent pas le PC.");
 
-    public static string SoftwareUpdateSelected => T("Mettre à jour la sélection");
+    public static string CheckAll => T("Tout cocher");
+
+    public static string UncheckAll => T("Tout décocher");
 
     /// <summary>« Annuler » au sens de renoncer (« Cancel ») : défaire une correction s'écrit « Annuler cette correction », « Annuler cette séance »…</summary>
     public static string Cancel => T("Annuler");
@@ -774,8 +776,6 @@ public static class Ui
     public static string TipTileDevices => T("Vérifie l'écran, le clavier, la souris et les haut-parleurs.");
 
     public static string OpenTest => T("Ouvrir le test");
-
-    public static string StartOrStop => T("Lancer ou arrêter");
 
     public static string ScreenTestTitle => T("Écran : pixels morts et dégradés");
 

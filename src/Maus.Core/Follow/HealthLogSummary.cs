@@ -161,22 +161,53 @@ public sealed record HealthLogSummary(IReadOnlyList<HealthLogRow> Rows, IReadOnl
         }
 
         var latest = coolings[^1];
-        var points = coolings.Select(e => new Point(e.At, e.Cooling!.RiseC)).ToList();
         var measure = latest.Cooling!;
+        var comparable = measure.IsComparable ? coolings.Where(e => e.Cooling!.IsComparable).ToList() : [latest];
+        var points = comparable.Select(e => new Point(e.At, e.Cooling!.RiseC)).ToList();
         var current = measure switch
         {
             { IdleC: { } idle, PeakC: { } peak } => T("Actuel : {0} °C au-dessus du repos ({1} °C, pic à {2} °C), le {3}", Number(measure.RiseC), Number(idle), Number(peak), Day(latest.At)),
             { DatedByFile: true } => T("Actuel : {0} °C au-dessus du repos, le {1} (date du fichier, ancien test)", Number(measure.RiseC), Day(latest.At)),
             _ => T("Actuel : {0} °C au-dessus du repos, le {1}", Number(measure.RiseC), Day(latest.At)),
         };
-        var first = coolings.Count < 2 ? null : FirstCooling(coolings[0]);
-        var variation = Variation(points, Degrees) + " " + T("La température de la pièce compte aussi.");
-        rows.Add(new HealthLogRow(T("Chauffe au test de refroidissement"), current, first, null, variation, null, Curve(points)));
+        var first = points.Count < 2 ? null : T("Première valeur : {0} °C, le {1}", Number(points[0].Value), Day(points[0].At));
+        rows.Add(new HealthLogRow(T("Chauffe au test de refroidissement"), current, first, null, CoolingVariation(measure, comparable, coolings.Count), null, Curve(points)));
     }
 
-    private static string FirstCooling(HealthLogEntry entry) => entry.Cooling!.DatedByFile
-        ? T("Première valeur : {0} °C, le {1} (date du fichier, ancien test)", Number(entry.Cooling.RiseC), Day(entry.At))
-        : T("Première valeur : {0} °C, le {1}", Number(entry.Cooling.RiseC), Day(entry.At));
+    /// <summary>Seuls les tests comparables entre eux donnent une variation (<see cref="HealthLogCooling.IsComparable"/>) ; les autres sont dits.</summary>
+    private static string CoolingVariation(HealthLogCooling latest, List<HealthLogEntry> compared, int tests)
+    {
+        if (latest.AtLimit == true)
+        {
+            return T("Ce test a atteint la limite de température du processeur : l'écart ne dit plus si le refroidissement change. MAUS ne le compare pas aux autres.");
+        }
+
+        var parts = new List<string>();
+        if (compared.Count > 1 || tests == 1)
+        {
+            parts.Add(Variation([.. compared.Select(e => new Point(e.At, e.Cooling!.RiseC))], Degrees));
+            parts.Add(T("La température de la pièce compte aussi."));
+        }
+
+        if (compared.Count > 1 && latest.AtLimit is null)
+        {
+            parts.Add(UnknownLimitNote);
+        }
+        else if (compared.Count > 1 && compared.Exists(e => e.Cooling!.AtLimit is null))
+        {
+            parts.Add(T("Pour au moins un des tests comparés, MAUS ne connaissait pas encore la limite de température du processeur : si ce test l'a atteinte, la comparaison ne dit pas si le refroidissement change."));
+        }
+
+        if (compared.Count < tests)
+        {
+            parts.Add(T("MAUS ne compare pas les tests qui ont atteint la limite de température, ni ceux d'une version de MAUS qui ne notait pas encore ce détail."));
+        }
+
+        return string.Join(" ", parts);
+    }
+
+    /// <summary>Sans la limite du processeur, MAUS ne sait pas si l'écart mesuré a été plafonné.</summary>
+    public static string UnknownLimitNote => T("MAUS ne connaît pas la limite de température de ce processeur : s'il l'a atteinte pendant le test, l'écart ne dit pas si le refroidissement est bon.");
 
     private static HealthLogRow MeasureRow(string label, List<Point> points, Func<double, string> value, Func<double, string> gap, bool readAtLast, HealthLogEntry? last) => new(
         label,
@@ -315,9 +346,9 @@ public sealed record HealthLogSummary(IReadOnlyList<HealthLogRow> Rows, IReadOnl
 
     private static string Percent(double value) => T("{0} %", Number(value));
 
-    private static string Points(double change) => Math.Abs(change) <= 1 ? T("{0} point", Signed(change)) : T("{0} points", Signed(change));
+    internal static string Points(double change) => Math.Abs(change) <= 1 ? T("{0} point", Signed(change)) : T("{0} points", Signed(change));
 
-    private static string Degrees(double change) => T("{0} °C", Signed(change));
+    internal static string Degrees(double change) => T("{0} °C", Signed(change));
 
     private static string Signed(double change) => (change > 0 ? "+" : string.Empty) + Number(change);
 

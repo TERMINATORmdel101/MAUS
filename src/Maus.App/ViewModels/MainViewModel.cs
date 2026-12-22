@@ -94,7 +94,9 @@ public sealed partial class MainViewModel : ObservableObject
             return;
         }
 
-        if (PickReportPath(T("MAUS-controle-technique") + $"-{DateTime.Now:yyyy-MM-dd-HHmm}.html") is not { } path)
+        // Le message d'un clic précédent ne doit pas passer pour le résultat de celui-ci si l'utilisateur renonce.
+        Workshop.ShowCheckHint(string.Empty);
+        if (PickCheckReportPath(T("MAUS-controle-technique") + $"-{DateTime.Now:yyyy-MM-dd-HHmm}.html") is not { } path)
         {
             return;
         }
@@ -113,16 +115,22 @@ public sealed partial class MainViewModel : ObservableObject
 
     /// <summary>Choix de l'emplacement du rapport HTML (nom proposé) ; <c>null</c> si l'utilisateur renonce.</summary>
     public Func<string, string?> PickReportPath { get; init; } = suggested =>
+        AskReportPath(suggested, T("Page web") + " (*.html)|*.html|" + T("Données JSON") + " (*.json)|*.json|" + T("Tableau CSV") + " (*.csv)|*.csv");
+
+    /// <summary>Choix de l'emplacement du contrôle technique : une page web, seul format de ce document.</summary>
+    public Func<string, string?> PickCheckReportPath { get; init; } = suggested => AskReportPath(suggested, T("Page web") + " (*.html)|*.html");
+
+    private static string? AskReportPath(string suggested, string filter)
     {
         var dialog = new Microsoft.Win32.SaveFileDialog
         {
             FileName = suggested,
             DefaultExt = ".html",
-            Filter = T("Page web") + " (*.html)|*.html|" + T("Données JSON") + " (*.json)|*.json|" + T("Tableau CSV") + " (*.csv)|*.csv",
+            Filter = filter,
             InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
         };
         return dialog.ShowDialog() == true ? dialog.FileName : null;
-    };
+    }
 
     /// <summary>Question du premier lancement sur un portable ; <c>null</c> = « plus tard ».</summary>
     public Func<LaptopPowerChoice?> AskLaptopChoice { get; init; } = () =>

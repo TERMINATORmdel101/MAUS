@@ -65,11 +65,13 @@ public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
     private string _ramStatus = string.Empty;
     private readonly IGpuMemoryProvider _gpuProvider = new D3D11GpuMemoryProvider();
     private readonly ICoreTopology _topology = new WindowsCoreTopology();
-    private readonly FileCoreTestCheckpoint _checkpoint = FileCoreTestCheckpoint.CreateDefault();
     private double _coreProgress;
     private string _coreStatus = string.Empty;
     private string? _crashNotice;
     private bool _gpuAdaptersLoaded;
+
+    /// <summary>Lecture réussie, et aucune carte à mémoire dédiée : le test de la mémoire vidéo est sans objet sur ce PC.</summary>
+    private bool _noDedicatedGpu;
     private TestOption<GpuAdapterInfo>? _vramAdapter;
     private double _vramProgress;
     private string _vramStatus = string.Empty;
@@ -80,7 +82,12 @@ public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
         _preferences = preferences;
         _liveTimer.Interval = Appearance.AppearanceManager.Current.RefreshInterval;
         Appearance.AppearanceManager.Changed += OnAppearanceChanged;
-        _liveTimer.Tick += async (_, _) => await SampleLiveAsync();
+        _liveTimer.Tick += async (_, _) =>
+        {
+            // À chaque battement, même si les mesures échouent ou tardent : un relevé s'arrête à la durée choisie.
+            FinishSessionOnTime();
+            await SampleLiveAsync();
+        };
         _processTimer.Tick += async (_, _) => await SampleProcessesAsync();
         SearchEngines =
         [
@@ -125,7 +132,9 @@ public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
             new(T("4 heures (idéal pour une nuit)"), TimeSpan.FromHours(4)),
         ];
         _coreDuration = CoreDurations[1];
-        _crashNotice = DescribeCrash(_checkpoint.Load(), DateTimeOffset.Now - TimeSpan.FromMilliseconds(Environment.TickCount64));
+        var (trace, bootedAt) = (Checkpoint.Load(), DateTimeOffset.Now - TimeSpan.FromMilliseconds(Environment.TickCount64));
+        _crashNotice = DescribeCrash(trace, bootedAt);
+        CrashTitle = CrashTitleOf(trace, bootedAt);
         PropertyChanged += OnTestValueChanged;
         EngineHost.ElevationChanged += OnElevationChanged;
 
@@ -139,7 +148,17 @@ public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
         StartCoreTestCommand = new AsyncCommand(RunCoreTestAsync);
         ScanCommand = new AsyncCommand(ScanAsync);
         UpCommand = new AsyncCommand(GoUp);
-        OpenCurrentFolderCommand = new AsyncCommand(() => { if (_current is { } node) { ShellLauncher.OpenFolder(node.Path); } });
+        OpenCurrentFolderCommand = new AsyncCommand(() =>
+        {
+            if (_current is { } node)
+            {
+                ShellLauncher.OpenFolder(node.Path);
+            }
+            else if (!IsScanning)
+            {
+                ScanStatus = T("Aucun dossier à ouvrir pour l'instant : lancez d'abord une analyse.");
+            }
+        });
         StorageSettingsCommand = new AsyncCommand(() => ShellLauncher.OpenSettings("ms-settings:storagesense"));
         StopScanCommand = new AsyncCommand(() => _stopScan?.Invoke());
         StartDiskTestCommand = new AsyncCommand(RunDiskTestAsync);
@@ -154,7 +173,7 @@ public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
             // Pendant un test, la trace est celle du test en cours : elle sert encore.
             if (!Busy)
             {
-                _checkpoint.Clear();
+                Checkpoint.Clear();
             }
 
             CrashNotice = null;
@@ -178,6 +197,11 @@ public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
     {
         if (Components.Count == 0)
         {
+            if (!IsReadingInventory)
+            {
+                InventoryStatus = T("Rien à copier pour l'instant : la fiche n'a pas été lue.");
+            }
+
             return;
         }
 
@@ -221,6 +245,7 @@ public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
         {
             if (SetProperty(ref _isActive, value))
             {
+                _drivesStale = true;
                 RefreshActivity();
             }
         }
@@ -235,6 +260,7 @@ public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
             if (SetProperty(ref _section, value))
             {
                 _lastInGroup[Group] = value;
+                _drivesStale = true;
                 OnPropertyChanged(nameof(Group));
                 OnPropertyChanged(nameof(ShowPcSections));
                 OnPropertyChanged(nameof(ShowLiveSections));
@@ -451,8 +477,8 @@ public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
         }
     }
 
-    /// <summary>Aucun test en cours ni en préparation : les boutons « Démarrer » sont actifs.</summary>
-    public bool IsIdle => !IsTesting && !_preparing;
+    /// <summary>Aucun test en cours ni en préparation, aucun bilan complet entre deux étapes : les boutons « Démarrer » sont actifs.</summary>
+    public bool IsIdle => !IsTesting && !_preparing && !_seriesConfirmed;
 
     /// <summary>Un test prépare son lancement (lecture des cœurs, des programmes actifs, confirmation) : aucun autre ne part.</summary>
     private bool _preparing;
@@ -563,7 +589,22 @@ public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
     /// <summary>Bilan par cœur (pastilles vertes ou rouges).</summary>
     public ObservableCollection<CoreChipViewModel> CoreChips { get; } = [];
 
-    /// <summary>Le dernier test cœur par cœur s'est interrompu brutalement (gel ou redémarrage) : explication, sinon <c>null</c>.</summary>
+    /// <summary>Trace du test en cours, lue au lancement suivant ; remplaçable pour les tests.</summary>
+    internal ICoreTestCheckpoint Checkpoint { get; init; } = FileCoreTestCheckpoint.CreateDefault();
+
+    /// <summary>Calcul du test du processeur ; remplaçable pour les tests, qui ne chargent jamais le vrai processeur.</summary>
+    internal Func<CpuTestOptions, IProgress<CpuTestProgress>?, Func<string?>?, CancellationToken, Task<CpuTestResult>> RunCpuLoad { get; init; } = CpuTest.RunAsync;
+
+    /// <summary>Calcul du test cœur par cœur ; remplaçable pour les tests.</summary>
+    internal Func<ICoreTopology, ICoreTestCheckpoint?, CoreCycleOptions, IProgress<CoreCycleProgress>?, Func<string?>?, Func<DateTimeOffset, int?>?, CancellationToken, Task<CoreCycleResult>> RunCoreCycle { get; init; } = CoreCycleTest.RunAsync;
+
+    /// <summary>Scores des tests, gardés d'une fois sur l'autre ; remplaçable pour les tests, qui n'écrivent jamais dans le vrai historique.</summary>
+    internal BenchmarkHistory ScoreHistory { get; init; } = BenchmarkHistory.CreateDefault();
+
+    /// <summary>Titre du bandeau : le PC a gelé, ou MAUS seul s'est fermé.</summary>
+    public string CrashTitle { get; }
+
+    /// <summary>Le dernier test s'est interrompu brutalement (gel, redémarrage, ou MAUS fermé) : explication, sinon <c>null</c>.</summary>
     public string? CrashNotice
     {
         get => _crashNotice;
@@ -646,12 +687,14 @@ public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
         {
             // MAUS fermé pendant un test : arrêt voulu, pas un gel. La trace est effacée tout de suite, car la fermeture
             // n'attend pas la fin du test et laisserait croire au prochain lancement que le PC a planté.
-            _checkpoint.Clear();
+            Checkpoint.Clear();
         }
 
         _stopTest?.Invoke();
         StopFrameCapture();
         _stopNet?.Invoke();
+        _wifiStop?.Cancel();
+        _batteryStop?.Cancel();
         _stopScan?.Invoke();
         _liveTimer.Stop();
         _processTimer.Stop();
@@ -679,6 +722,9 @@ public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
 
     /// <summary>Nouvel échantillon des mesures en direct (pour la fenêtre de surveillance : aucune mesure en double).</summary>
     public event EventHandler<SensorSnapshot>? Sampled;
+
+    /// <summary>Une mesure en direct a échoué ; l'argument dit pourquoi, prêt à afficher.</summary>
+    public event EventHandler<string>? SampleFailed;
 
     /// <summary>La fenêtre de surveillance est ouverte : les mesures continuent, quel que soit l'onglet affiché.</summary>
     public bool IsMonitorOpen
@@ -799,9 +845,11 @@ public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
             LoadScoreHistory();
         }
 
-        if (IsActive && Section is SectionStorage or SectionTests && Drives.Count == 0)
+        // À chaque entrée : un disque a pu être branché depuis. Jamais pendant un test ou une analyse.
+        // Ni entre deux étapes du bilan complet : un disque endormi le ferait attendre.
+        if (IsActive && Section is SectionStorage or SectionTests && _drivesStale && !Busy && !_seriesConfirmed && !IsScanning)
         {
-            LoadDrives();
+            await ReadDrivesAsync();
         }
 
         var live = (IsActive && Section == SectionLive) || IsTesting || IsDiagnosing || IsRecording || IsMonitorOpen;
@@ -961,22 +1009,31 @@ public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
         catch (Exception ex)
         {
             // Une mesure impossible ne doit jamais faire tomber la fenêtre. Premier échec d'une série noté (pas un par seconde).
-            if (_watchdog.RecordFailure(Maus.Core.Diagnostics.ErrorText.For(ex)) == 1)
+            var error = Maus.Core.Diagnostics.ErrorText.For(ex);
+            if (_watchdog.RecordFailure(error) == 1)
             {
                 Maus.Core.Diagnostics.Breadcrumbs.Add("mesure en direct en échec (" + ex.GetType().Name + ")");
             }
 
             Live.Alarms.Clear();
-            if (IsTesting || _monitorOpen)
+            _missedInDiagnosis++;
+            OnMissedSample();
+            SampleFailed?.Invoke(this, error);
+            if (IsTesting)
             {
                 // Pendant un test, les mesures continuent : l'arrêt automatique en dépend. Si elles ne reviennent pas, le chien
                 // de garde arrête le test par prudence.
-                Live.Alarms.Add(T("Une mesure en direct a échoué : {0}. MAUS réessaie à chaque mesure ; si les mesures ne reviennent pas d'ici {1:0} s, le test s'arrêtera par prudence.", Maus.Core.Diagnostics.ErrorText.For(ex), ThermalWatchdog.Grace.TotalSeconds));
+                Live.Alarms.Add(T("Une mesure en direct a échoué : {0}. MAUS réessaie à chaque mesure ; si les mesures ne reviennent pas d'ici {1:0} s, le test s'arrêtera par prudence.", error, ThermalWatchdog.Grace.TotalSeconds));
+            }
+            else if (_monitorOpen || IsRecording || IsDiagnosing)
+            {
+                // Un relevé, un diagnostic ou la fenêtre de surveillance attendent la suite : une mesure ratée n'arrête pas les autres.
+                Live.Alarms.Add(T("Une mesure en direct a échoué : {0}. MAUS réessaie à chaque mesure.", error));
             }
             else
             {
                 _liveTimer.Stop();
-                Live.Alarms.Add(T("Les mesures en direct se sont arrêtées : {0}", Maus.Core.Diagnostics.ErrorText.For(ex)));
+                Live.Alarms.Add(T("Les mesures en direct se sont arrêtées : {0}", error));
             }
         }
         finally
@@ -1000,11 +1057,17 @@ public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
 
             var monitor = _processes;
             _lastProcesses = await Task.Run(monitor.Sample);
+            _processesReadAt = DateTimeOffset.Now;
             ShowProcesses();
         }
         catch (Exception ex)
         {
-            _processTimer.Stop();
+            // Pendant un diagnostic, la prochaine lecture peut réussir : elle sert à nommer le plus gourmand.
+            if (!IsDiagnosing)
+            {
+                _processTimer.Stop();
+            }
+
             DiagnosisStatus = T("La liste des processus n'a pas pu être lue : {0}", Maus.Core.Diagnostics.ErrorText.For(ex));
         }
         finally
@@ -1012,6 +1075,15 @@ public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
             _processSampling = false;
         }
     }
+
+    /// <summary>Date de la dernière liste des processus lue : le diagnostic ne nomme personne d'après une liste d'avant lui.</summary>
+    private DateTimeOffset _processesReadAt;
+
+    /// <summary>Mesures ratées depuis le début du diagnostic.</summary>
+    private int _missedInDiagnosis;
+
+    /// <summary>Un pas du diagnostic (il y en a 60) ; remplaçable pour les tests.</summary>
+    internal TimeSpan DiagnosisStep { get; init; } = TimeSpan.FromSeconds(1);
 
     private const int MaxProcessRows = 200;
 
@@ -1085,6 +1157,8 @@ public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
         }
 
         IsDiagnosing = true;
+        var asked = DateTimeOffset.Now;
+        _missedInDiagnosis = 0;
         ProcessList.Causes.Clear();
         LastRestartText = string.Empty;
         OnPropertyChanged(nameof(HasCauses));
@@ -1095,11 +1169,12 @@ public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
             for (var second = 60; second > 0; second--)
             {
                 DiagnosisStatus = T("Mesure en cours : encore {0} s. Utilisez votre PC normalement pendant ce temps.", second);
-                await Task.Delay(1000);
+                await Task.Delay(DiagnosisStep);
             }
 
             // Les mesures de cette minute seulement : l'historique garde aussi celles d'il y a peut-être des heures.
-            var causes = SlownessDiagnosis.Analyze(Live.Samples.Where(s => s.At >= started).ToList(), _lastProcesses, _catalog, Live.CpuMaxC);
+            var (samples, ended, missed) = (Live.Samples.Where(s => s.At >= started).ToList(), DateTimeOffset.Now, _missedInDiagnosis);
+            var causes = SlownessDiagnosis.Analyze(samples, _processesReadAt >= asked ? _lastProcesses : [], _catalog, Live.CpuMaxC, endedAt: ended);
             foreach (var cause in causes)
             {
                 var moduleId = cause.ModuleId;
@@ -1122,7 +1197,10 @@ public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
                 LastRestartText = T("La date du dernier vrai redémarrage de Windows n'a pas pu être lue.");
             }
 
-            DiagnosisStatus = T("Diagnostic terminé : voici les causes principales, de la plus importante à la moins importante.") + " " + SlownessDiagnosis.ThresholdNote;
+            DiagnosisStatus = T("Diagnostic terminé : voici les causes principales, de la plus importante à la moins importante.")
+                + (SlownessDiagnosis.IncompleteNote(samples, ended) is { } incomplete ? " " + incomplete : string.Empty)
+                + (missed > 0 ? " " + T("Mesures ratées, absentes du bilan : {0}.", missed) : string.Empty)
+                + " " + SlownessDiagnosis.ThresholdNote;
         }
         catch (Exception ex)
         {
@@ -1135,7 +1213,10 @@ public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
         }
     }
 
-    private async Task RunCpuTestAsync()
+    private Task RunCpuTestAsync() => RunCpuTestAsync(confirmed: false);
+
+    /// <param name="confirmed">Déjà annoncé et accepté avec le reste du test long : la question n'est pas reposée.</param>
+    private async Task RunCpuTestAsync(bool confirmed)
     {
         if (Busy)
         {
@@ -1145,34 +1226,35 @@ public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
         await SampleBeforeTestAsync();
         var duration = CpuDuration.Value;
         var mode = CpuMode.Value;
-        var heavyWarning = HeavyWarning(CpuMode) + TemperatureCaveat();
-        if (!Ask(T("Lancer le test du processeur ?"), Maus.Core.Reporting.ConfirmationText.Build(T("Tous les cœurs vont travailler à 100 % pendant {0} : le PC chauffera et ses ventilateurs accéléreront. Le test s'arrête tout seul si une température dangereuse est atteinte, et à tout moment avec « Arrêter le test ».", CpuDuration.Label) + heavyWarning, reminder: Maus.Core.Legal.Disclaimer.TestReminder)))
+        if (!confirmed && !Ask(T("Lancer le test du processeur ?"), Maus.Core.Reporting.ConfirmationText.Build(CpuTestNotice() + HeavyWarning(CpuMode) + TemperatureCaveat(), reminder: Maus.Core.Legal.Disclaimer.TestReminder)))
         {
             return;
         }
 
-        await RunGuardedTestAsync(status => CpuStatus = status, async cancellationToken =>
+        await RunGuardedTestAsync(TestTrace.Cpu, status => CpuStatus = status, async cancellationToken =>
         {
             CpuStatus = T("Test en cours…");
+            var onBattery = ReadBattery().OnBattery;
             var progress = new Progress<CpuTestProgress>(p =>
             {
                 CpuProgress = Math.Min(100, 100 * p.Elapsed.TotalSeconds / duration.TotalSeconds);
                 CpuStatus = T("{0:0} s · {1} tours vérifiés · {2} erreur(s)", p.Elapsed.TotalSeconds, p.Rounds, p.Errors);
             });
-            var result = await CpuTest.RunAsync(new CpuTestOptions(duration, Environment.ProcessorCount, mode), progress, _watchdog.AbortReason, cancellationToken);
+            var result = await RunCpuLoad(new CpuTestOptions(duration, Environment.ProcessorCount, mode), progress, _watchdog.AbortReason, cancellationToken);
             CpuProgress = result.Aborted ? CpuProgress : 100;
-            var history = BenchmarkHistory.CreateDefault();
-            var previous = history.Load();
-            // Un score par type de charge : ils ne se comparent pas entre eux.
-            var entry = new BenchmarkEntry(ScoreTrends.CpuKind(mode), result.Score, result.Stable, DateTimeOffset.Now);
+            var previous = ScoreHistory.Load();
+            // Un score par type de charge : ils ne se comparent pas entre eux. Durée et alimentation comptent aussi ; chargeur branché
+            // ou débranché pendant le test : l'alimentation reste inconnue.
+            var entry = new BenchmarkEntry(ScoreTrends.CpuKind(mode), result.Score, result.Stable, DateTimeOffset.Now,
+                Duration: duration, OnBattery: ReadBattery().OnBattery == onBattery ? onBattery : null);
             if (!result.Aborted && result.Verified)
             {
-                SaveScore(history, entry);
+                SaveScore(entry);
             }
 
             var comparison = BenchmarkHistory.CompareToPrevious(previous, entry) is { } delta
                 ? " " + T("({0:+0.0;-0.0;0} % par rapport à vos mesures précédentes)", delta)
-                : string.Empty;
+                : previous.Any(e => e.Kind == entry.Kind && e.Stable) ? " " + BenchmarkHistory.NotComparedNote(entry) : string.Empty;
             Report(result.Aborted ? TestOutcome.Stopped : !result.Verified ? TestOutcome.None : result.Stable ? TestOutcome.Good : TestOutcome.Problem);
             CpuStatus = result.Aborted
                 ? T("Test interrompu : {0}", result.AbortReason) + ErrorsBeforeStop(result.Errors)
@@ -1184,6 +1266,14 @@ public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
                     : T("INSTABLE : {0} erreur(s) de calcul. Revenez aux réglages d'origine du BIOS (surcadençage, tension) et vérifiez le refroidissement.", result.Errors);
         }, crashLabel: "atelier : test du processeur");
     }
+
+    /// <summary>Ce que fait le test du processeur : le même texte, seul ou dans la confirmation du test long.</summary>
+    private string CpuTestNotice() =>
+        T("Tous les cœurs vont travailler à 100 % pendant {0} : le PC chauffera et ses ventilateurs accéléreront. Le test s'arrête tout seul si une température dangereuse est atteinte, et à tout moment avec « Arrêter le test ».", CpuDuration.Label);
+
+    /// <summary>Ce que fait le test cœur par cœur, avec le risque de gel : le même texte, seul ou dans la confirmation du test long.</summary>
+    private static string CoreTestNotice(int cores, TestOption<TimeSpan> duration) =>
+        T("MAUS va faire travailler les {0} cœurs un par un, à leur fréquence maximale, avec des à-coups et des pauses, pendant {1}. Si le PC gèle ou redémarre, c'est que le réglage du cœur testé est trop bas : MAUS vous dira lequel au prochain lancement. Enregistrez votre travail avant de commencer.", cores, duration.Label);
 
     private async Task RunRamTestAsync()
     {
@@ -1213,7 +1303,7 @@ public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
             return;
         }
 
-        await RunGuardedTestAsync(status => RamStatus = status, async cancellationToken =>
+        await RunGuardedTestAsync(TestTrace.Ram, status => RamStatus = status, async cancellationToken =>
         {
             RamStatus = T("Test en cours…");
             var progress = new Progress<MemoryTestProgress>(p =>
@@ -1225,7 +1315,7 @@ public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
             RamProgress = result.Aborted ? RamProgress : 100;
             if (!result.Aborted && result.Verified)
             {
-                SaveScore(BenchmarkHistory.CreateDefault(), new BenchmarkEntry("ram", result.CopyGigabytesPerSecond ?? 0, result.Stable, DateTimeOffset.Now,
+                SaveScore(new BenchmarkEntry("ram", result.CopyGigabytesPerSecond ?? 0, result.Stable, DateTimeOffset.Now,
                     result.LatencyNanoseconds?.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)));
             }
 
@@ -1250,12 +1340,45 @@ public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
     {
         null => null,
         _ when trace.StartedAt > bootedAt => T("Le dernier test, lancé le {0:g}, ne s'est pas terminé : MAUS s'est fermé pendant le test, sans que le PC redémarre. Cela ne dit rien de vos réglages.", trace.StartedAt.ToLocalTime()),
+        { Test: { } test } => CrashedTest(test) is (var name, var advice)
+            ? T("Le dernier test ({0}), lancé le {1:g}, s'est arrêté brutalement : le PC a gelé ou redémarré.", name, trace.StartedAt.ToLocalTime()) + " " + advice
+                + " " + T("Si le courant a été coupé, ou si vous avez éteint le PC vous-même, refaites simplement le test.")
+            : null,
         { Phase: 2 } => T("Le dernier programme complet, lancé le {0:g}, s'est arrêté brutalement pendant la phase des transitoires (tous les cœurs chargés puis arrêtés en même temps) : le PC a gelé ou redémarré. Le réglage global est trop bas pour les brusques variations de charge : remontez l'ensemble du Curve Optimizer de 2 ou 3 points (ou réduisez l'undervolt), puis refaites le programme.", trace.StartedAt.ToLocalTime()),
         { Phase: 1 } => T("Le dernier programme complet, lancé le {0:g}, s'est arrêté brutalement pendant la phase cœur par cœur, sur le cœur {1} : le PC a gelé ou redémarré. Le réglage de ce cœur (Curve Optimizer ou undervolt) est probablement trop bas : remontez-le de 2 ou 3 points (par exemple de −15 à −12), puis refaites le programme.", trace.StartedAt.ToLocalTime(), trace.Core),
         _ => T("Le dernier test cœur par cœur, lancé le {0:g}, s'est arrêté brutalement pendant le cœur {1} : le PC a gelé ou redémarré. Le réglage de ce cœur (Curve Optimizer ou undervolt) est probablement trop bas : remontez-le de 2 ou 3 points (par exemple de −15 à −12), puis refaites le test.", trace.StartedAt.ToLocalTime(), trace.Core),
     };
 
-    private async Task RunCoreTestAsync()
+    /// <summary>Titre du bandeau : le PC n'a gelé que s'il a redémarré depuis le début du test, comme dans <see cref="DescribeCrash"/>.</summary>
+    internal static string CrashTitleOf(CoreTestCheckpoint? trace, DateTimeOffset bootedAt) =>
+        trace?.StartedAt > bootedAt ? T("MAUS s'est fermé pendant le dernier test") : Ui.CrashTitle;
+
+    /// <summary>
+    /// Nom affiché du test et conseil propre à ce qu'il charge : le Curve Optimizer ne concerne que les tests de cœurs.
+    /// <c>null</c> si la trace nomme un test inconnu : aucune explication plutôt qu'une fausse.
+    /// </summary>
+    private static (string Name, string Advice)? CrashedTest(string test)
+    {
+        var cpu = T("Le processeur n'a peut-être pas tenu la charge : revenez aux réglages d'origine du BIOS si vous les avez changés (surcadençage, tension), et vérifiez le refroidissement et l'alimentation.");
+        var disk = T("MAUS ne peut pas dire ce qui est en cause. Lancez un audit pour voir l'état de vos disques, et gardez une sauvegarde à jour de vos fichiers.");
+        return test switch
+        {
+            TestTrace.Cpu => (T("Processeur"), cpu),
+            TestTrace.Cooling => (T("Refroidissement"), cpu),
+            TestTrace.Ram => (T("Mémoire vive"), T("La mémoire vive est peut-être en cause : si un profil XMP ou EXPO est activé, revenez au profil mémoire d'origine dans le BIOS, puis refaites le test.")),
+            TestTrace.Vram => (T("Mémoire vidéo"), T("La carte graphique, son pilote ou l'alimentation sont peut-être en cause : revenez aux fréquences d'origine de la carte si vous les avez changées, vérifiez sa température, puis refaites le test.")),
+            TestTrace.Combined => (T("Charge combinée"), T("Le processeur, la carte graphique ou l'alimentation n'ont peut-être pas tenu la charge : revenez aux réglages d'origine si vous les avez changés, et vérifiez le refroidissement.")),
+            TestTrace.Disk => (T("Disque"), disk),
+            TestTrace.Usb => (T("Clé USB : vraie capacité"), disk),
+            _ => null,
+        };
+    }
+
+    private Task RunCoreTestAsync() => RunCoreTestAsync(CoreDuration, confirmed: false);
+
+    /// <param name="duration">Durée du test ; celle choisie par l'utilisateur ne change pas.</param>
+    /// <param name="confirmed">Déjà annoncé et accepté avec le reste du test long : la question n'est pas reposée.</param>
+    private async Task RunCoreTestAsync(TestOption<TimeSpan> duration, bool confirmed)
     {
         if (Busy)
         {
@@ -1263,12 +1386,11 @@ public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
         }
 
         // Occupé dès le clic : la lecture des cœurs et la confirmation prennent du temps, aucun autre test ne doit partir.
-        await WithPreparingAsync(CoreTestAsync);
+        await WithPreparingAsync(() => CoreTestAsync(duration, confirmed));
     }
 
-    private async Task CoreTestAsync()
+    private async Task CoreTestAsync(TestOption<TimeSpan> duration, bool confirmed)
     {
-        CrashNotice = null;
         if (await ReadCoresAsync(status => CoreStatus = status) is not { } cores)
         {
             return;
@@ -1276,13 +1398,13 @@ public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
 
         // Mesure fraîche : ce que la confirmation dit de l'arrêt sur la chaleur en dépend.
         await SampleLiveAsync();
-        var plan = CoreCycleTest.Plan(CoreDuration.Value, cores.Count) with { Load = CoreMode.Value };
-        if (!_confirm(T("Lancer le test cœur par cœur ?"), Maus.Core.Reporting.ConfirmationText.Build(T("MAUS va faire travailler les {0} cœurs un par un, à leur fréquence maximale, avec des à-coups et des pauses, pendant {1}. Si le PC gèle ou redémarre, c'est que le réglage du cœur testé est trop bas : MAUS vous dira lequel au prochain lancement. Enregistrez votre travail avant de commencer.", cores.Count, CoreDuration.Label) + HeavyWarning(CoreMode) + TemperatureCaveat(), reminder: Maus.Core.Legal.Disclaimer.TestReminder)))
+        var plan = CoreCycleTest.Plan(duration.Value, cores.Count) with { Load = CoreMode.Value };
+        if (!confirmed && !_confirm(T("Lancer le test cœur par cœur ?"), Maus.Core.Reporting.ConfirmationText.Build(CoreTestNotice(cores.Count, duration) + HeavyWarning(CoreMode) + TemperatureCaveat(), reminder: Maus.Core.Legal.Disclaimer.TestReminder)))
         {
             return;
         }
 
-        await RunGuardedTestAsync(status => CoreStatus = status, async cancellationToken =>
+        await RunGuardedTestAsync(null, status => CoreStatus = status, async cancellationToken =>
         {
             CoreChips.Clear();
             var name = CoreNamer(cores);
@@ -1294,14 +1416,14 @@ public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
             });
             var logs = new Maus.Core.Platform.WindowsEventLogReader();
             var pciExpress = 0;
-            var result = await CoreCycleTest.RunAsync(_topology, _checkpoint, plan, progress, _watchdog.AbortReason, since => ReadWhea(logs, since, out pciExpress), cancellationToken);
+            var result = await RunCoreCycle(_topology, Checkpoint, plan, progress, _watchdog.AbortReason, since => ReadWhea(logs, since, out pciExpress), cancellationToken);
             CoreProgress = result.Aborted ? CoreProgress : 100;
             AddCoreChips(result.Cores, name);
             var failing = result.Cores.Where(c => !c.Stable).Select(c => name(c.Core)).ToList();
             var whea = result.WheaEvents is > 0 ? " " + T("{0} erreur(s) matérielle(s) WHEA pendant le test : même sans plantage, le processeur est à la limite.", result.WheaEvents) : string.Empty;
             whea += PciExpressNote(pciExpress);
             var pinning = result.Cores.Any(c => !c.Pinned) ? " " + T("Windows a refusé de fixer le test sur certains cœurs : le résultat par cœur est moins fiable.") : string.Empty;
-            Report(result.Aborted ? TestOutcome.Stopped : failing.Count > 0 || result.WheaEvents is > 0 ? TestOutcome.Problem : TestOutcome.Good);
+            Report(CoreCycleVerdict(result, pciExpress));
             CoreStatus = result.Aborted
                 ? T("Test interrompu : {0}", result.AbortReason) + whea
                 : failing.Count > 0
@@ -1345,7 +1467,8 @@ public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
             }
 
             VramAdapter = VramAdapters.FirstOrDefault();
-            VramStatus = VramAdapters.Count == 0
+            _noDedicatedGpu = VramAdapters.Count == 0;
+            VramStatus = _noDedicatedGpu
                 ? T("Aucune carte graphique avec de la mémoire dédiée : une puce graphique intégrée utilise la mémoire vive, déjà couverte par le test de la RAM.")
                 : string.Empty;
         }
@@ -1353,6 +1476,17 @@ public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
         {
             VramStatus = T("Direct3D ne répond pas sur ce PC : {0}", Maus.Core.Diagnostics.ErrorText.For(ex));
         }
+    }
+
+    /// <summary>Un refus de la carte n'est pas un arrêt voulu : le test est incomplet, et le bilan passe au test suivant.</summary>
+    internal static TestOutcome VramOutcome(VramTestResult result)
+    {
+        ArgumentNullException.ThrowIfNull(result);
+
+        return result.Refused ? (result.Errors > 0 ? TestOutcome.Problem : TestOutcome.Incomplete)
+            : result.Aborted ? TestOutcome.Stopped
+            : !result.Verified ? TestOutcome.None
+            : result.Stable ? TestOutcome.Good : TestOutcome.Problem;
     }
 
     private async Task RunVramTestAsync()
@@ -1374,7 +1508,7 @@ public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
             return;
         }
 
-        await RunGuardedTestAsync(status => VramStatus = status, async cancellationToken =>
+        await RunGuardedTestAsync(TestTrace.Vram, status => VramStatus = status, async cancellationToken =>
         {
             VramStatus = T("Test en cours…");
             var progress = new Progress<VramTestProgress>(p =>
@@ -1386,10 +1520,10 @@ public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
             VramProgress = result.Aborted ? VramProgress : 100;
             if (!result.Aborted && result.Verified)
             {
-                SaveScore(BenchmarkHistory.CreateDefault(), new BenchmarkEntry(ScoreTrends.VramKind(adapter.Name), result.ReadbackGigabytesPerSecond ?? 0, result.Stable, DateTimeOffset.Now, adapter.Name));
+                SaveScore(new BenchmarkEntry(ScoreTrends.VramKind(adapter.Name), result.ReadbackGigabytesPerSecond ?? 0, result.Stable, DateTimeOffset.Now, adapter.Name));
             }
 
-            Report(result.Aborted ? TestOutcome.Stopped : !result.Verified ? TestOutcome.None : result.Stable ? TestOutcome.Good : TestOutcome.Problem);
+            Report(VramOutcome(result));
             VramStatus = result.Aborted
                 ? T("Test interrompu : {0}", result.AbortReason) + ErrorsBeforeStop(result.Errors)
                 : !result.Verified
@@ -1405,13 +1539,14 @@ public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
     /// <summary>
     /// Déroulé commun d'un test, après sa confirmation : démarrage (chien de garde compris), erreur affichée à la place du verdict,
     /// et fin du test quoi qu'il arrive. <paramref name="failure"/> donne un message propre à ce test, <c>null</c> pour le message commun.
+    /// <paramref name="test"/> : voir <see cref="StartTestAsync"/>.
     /// </summary>
-    private async Task RunGuardedTestAsync(Action<string> status, Func<CancellationToken, Task> body, string? crashLabel = null, Func<Exception, string?>? failure = null, bool graphics = false)
+    private async Task RunGuardedTestAsync(string? test, Action<string> status, Func<CancellationToken, Task> body, string? crashLabel = null, Func<Exception, string?>? failure = null, bool graphics = false)
     {
         using var cancellation = new CancellationTokenSource();
         try
         {
-            await StartTestAsync(cancellation, graphics);
+            await StartTestAsync(cancellation, test, graphics);
             await body(cancellation.Token);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -1477,10 +1612,22 @@ public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
         }
     }
 
-    private async Task StartTestAsync(CancellationTokenSource cancellation, bool graphics = false)
+    /// <summary>Début d'un test : le panneau du test en cours repart de zéro, et la trace dit ce qui tourne si le PC gèle.</summary>
+    /// <param name="test">Nom du test dans la trace (<see cref="TestTrace"/>) ; <c>null</c> pour les tests de cœurs, qui écrivent la leur à chaque cœur.</param>
+    private async Task StartTestAsync(CancellationTokenSource cancellation, string? test, bool graphics = false)
     {
         _stopTest = cancellation.Cancel;
         Report(TestOutcome.None);
+        ActiveProgress = 0;
+        ActiveStatus = T("Test en cours…");
+
+        // La trace d'avant va être remplacée : son bandeau ne dit plus rien du dernier test.
+        CrashNotice = null;
+        if (test is not null)
+        {
+            Checkpoint.Save(new CoreTestCheckpoint(DateTimeOffset.Now, -1, 0, 0, Test: test));
+        }
+
         // Pas de mise en veille programmée pendant un test (appelé et levé sur le fil de l'interface).
         KeepAwake.Begin();
         _graphicsTest = graphics;
@@ -1495,6 +1642,8 @@ public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
     private async Task StopTestAsync()
     {
         _watchdog.End();
+        // Fin du test, même interrompu ou en échec : seule une vraie coupure laisse la trace.
+        Checkpoint.Clear();
         IsTesting = false;
         _stopTest = null;
         KeepAwake.End();
@@ -1506,11 +1655,11 @@ public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
     /// Enregistre le score d'un test. Un historique inaccessible (disque plein, fichier verrouillé) ne doit jamais remplacer le
     /// verdict du test qui vient de finir par « le test n'a pas pu se dérouler ».
     /// </summary>
-    private static void SaveScore(BenchmarkHistory history, BenchmarkEntry entry)
+    private void SaveScore(BenchmarkEntry entry)
     {
         try
         {
-            history.Add(entry);
+            ScoreHistory.Add(entry);
         }
         catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
         {

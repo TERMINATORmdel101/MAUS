@@ -18,6 +18,7 @@ public sealed partial class WorkshopViewModel
     private const string RecordingSession = "MAUS_Releve";
     private SessionRecording? _lastRecording;
     private TimeSpan? _recordLimit;
+    private int _missedSamples;
 
     /// <summary>
     /// Plafond de « jusqu'à l'arrêt », choisi par MAUS et annoncé dans la liste : le moteur garde en mémoire chaque image de tous
@@ -87,6 +88,7 @@ public sealed partial class WorkshopViewModel
     {
         _recording = new SessionRecording(DateTimeOffset.Now);
         _recordLimit = SessionDuration.Value ?? LongestSession;
+        _missedSamples = 0;
         SessionSummary = string.Empty;
         // Images par seconde : seulement avec toutes les fonctionnalités (PresentMon passe par le moteur). En mode limité, le
         // relevé se fait sans elles, sans demande d'autorisation.
@@ -112,7 +114,7 @@ public sealed partial class WorkshopViewModel
 
     public ICommand ExportSessionCommand => _exportSession ??= new AsyncCommand(ExportSessionAsync);
 
-    /// <summary>Appelé à chaque mesure : ajoute l'échantillon et arrête l'enregistrement à la durée choisie.</summary>
+    /// <summary>Appelé à chaque mesure : ajoute l'échantillon.</summary>
     private void OnRecordedSample(SensorSnapshot snapshot)
     {
         if (_recording is not { } recording)
@@ -120,9 +122,27 @@ public sealed partial class WorkshopViewModel
             return;
         }
 
-        recording.Add(snapshot with { Readings = [] });
+        recording.Add(snapshot with { Readings = [], Disks = [] });
         SessionStatus = T("Enregistrement en cours : {0:hh\\:mm\\:ss}, {1} mesures.", recording.Elapsed, recording.Count);
-        if (_recordLimit is { } limit && recording.Elapsed >= limit)
+    }
+
+    /// <summary>Une mesure a échoué pendant l'enregistrement : il continue, et l'écran le dit.</summary>
+    private void OnMissedSample()
+    {
+        if (_recording is not { } recording)
+        {
+            return;
+        }
+
+        _missedSamples++;
+        SessionStatus = T("Enregistrement en cours : {0:hh\\:mm\\:ss}, {1} mesures.", DateTimeOffset.Now - recording.Start, recording.Count)
+            + " " + T("La dernière mesure a échoué ; MAUS réessaie.");
+    }
+
+    /// <summary>Arrête l'enregistrement à la durée choisie, que les mesures reviennent ou non.</summary>
+    private void FinishSessionOnTime()
+    {
+        if (_recording is { } recording && _recordLimit is { } limit && DateTimeOffset.Now - recording.Start >= limit)
         {
             FinishSession();
         }
@@ -146,7 +166,9 @@ public sealed partial class WorkshopViewModel
 
         if (recording.Count < 5)
         {
-            SessionStatus = T("Enregistrement trop court pour un bilan.");
+            SessionStatus = _missedSamples > 0
+                ? T("Pas assez de mesures pour un bilan : des mesures ont échoué pendant l'enregistrement.")
+                : T("Enregistrement trop court pour un bilan.");
             return;
         }
 
@@ -172,7 +194,8 @@ public sealed partial class WorkshopViewModel
 
         text.AppendLine().Append(SessionRecording.ThresholdNote);
         SessionSummary = text.ToString().TrimEnd();
-        SessionStatus = T("Session terminée : {0:hh\\:mm\\:ss}, {1} mesures.", summary.Duration, summary.Samples);
+        SessionStatus = T("Session terminée : {0:hh\\:mm\\:ss}, {1} mesures.", summary.Duration, summary.Samples)
+            + (_missedSamples > 0 ? " " + T("Mesures ratées, absentes du bilan : {0}.", _missedSamples) : string.Empty);
     }
 
     /// <summary>Arrête PresentMon hors du fil de l'interface (quelques secondes), puis ajoute son bilan en tête du relevé.</summary>

@@ -36,8 +36,8 @@ public sealed class MonitorRowViewModel(string name, MonitorKind kind) : Observa
 
     public MonitorKind Kind { get; } = kind;
 
-    /// <summary>Infobulle du nom : ce que veut dire un ventilateur à 0 ; rien pour les autres mesures.</summary>
-    public string? Hint { get; } = kind == MonitorKind.Fan ? T("0 tr/min : ventilateur arrêté, ou rien de branché sur cette prise. « — » : aucune vitesse donnée.") : null;
+    /// <summary>Infobulle du nom : le nom entier (coupé s'il est long), et ce que veut dire un ventilateur à 0.</summary>
+    public string Tip { get; } = kind == MonitorKind.Fan ? name + Environment.NewLine + T("0 tr/min : ventilateur arrêté, ou rien de branché sur cette prise. « — » : aucune vitesse donnée.") : name;
 
     public string Value
     {
@@ -162,6 +162,7 @@ public sealed partial class MonitorViewModel : ObservableObject, IDisposable
         _workshop = workshop;
         _tail = new ErrorWatchTail(_logs, _since);
         _workshop.Sampled += OnSampled;
+        _workshop.SampleFailed += OnSampleFailed;
         _workshop.PropertyChanged += OnWorkshopChanged;
         StartRecordingCommand = new AsyncCommand(() =>
         {
@@ -251,6 +252,7 @@ public sealed partial class MonitorViewModel : ObservableObject, IDisposable
         StopFpsWithoutWaiting();
         _errorTimer.Stop();
         _workshop.Sampled -= OnSampled;
+        _workshop.SampleFailed -= OnSampleFailed;
         _workshop.PropertyChanged -= OnWorkshopChanged;
         _workshop.IsMonitorOpen = false;
     }
@@ -407,6 +409,17 @@ public sealed partial class MonitorViewModel : ObservableObject, IDisposable
         }
 
         UpdateStatus(snapshot);
+    }
+
+    /// <summary>Mesure ratée : les valeurs actuelles s'effacent (elles ne le sont plus), et la ligne d'état dit pourquoi.</summary>
+    private void OnSampleFailed(object? sender, string error)
+    {
+        foreach (var row in _rows.Values)
+        {
+            row.Clear();
+        }
+
+        Status = T("Une mesure en direct a échoué : {0}. MAUS réessaie à chaque mesure.", error);
     }
 
     private void UpdateStatus(SensorSnapshot? snapshot = null)

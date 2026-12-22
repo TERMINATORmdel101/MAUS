@@ -121,6 +121,25 @@ public partial class XamlConsistencyTests
     }
 
     [Fact]
+    public void A_shortened_muted_text_stays_on_one_line()
+    {
+        // Le style Muted passe à la ligne : sans NoWrap, TextTrimming ne coupe rien et une tuile grandit avec son texte.
+        var offenders = XamlFiles()
+            .SelectMany(f => TextBlockElement().Matches(File.ReadAllText(f)).Select(m => (File: Path.GetFileName(f), Tag: m.Value)))
+            .Where(t => t.Tag.Contains("{StaticResource Muted}", StringComparison.Ordinal) && t.Tag.Contains("TextTrimming=", StringComparison.Ordinal)
+                && !t.Tag.Contains("TextWrapping=\"NoWrap\"", StringComparison.Ordinal))
+            .Select(t => $"{t.File} : {t.Tag}")
+            .ToList();
+        Assert.True(offenders.Count == 0, "Texte raccourci qui passe à la ligne : " + string.Join(" | ", offenders));
+
+        // Les états des tests contiennent parfois de vrais retours à la ligne, que NoWrap garde : la tuile a aussi une hauteur limite.
+        var tiles = TextBlockElement().Matches(File.ReadAllText(Path.Combine(AppFolder(), "MainWindow.xaml"))).Select(m => m.Value)
+            .Where(t => t.Contains("FontSizeNote}", StringComparison.Ordinal) && Regex.IsMatch(t, @"\{Binding Workshop\.\w+Status\}")).ToList();
+        Assert.Equal(6, tiles.Count);
+        Assert.All(tiles, t => Assert.Contains("MaxHeight=", t, StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void Two_way_bindings_target_settable_properties()
     {
         // Le plantage de la V0.1 : une liaison bidirectionnelle (par défaut sur IsChecked, SelectedItem, Text d'une TextBox…)
@@ -256,6 +275,9 @@ public partial class XamlConsistencyTests
 
     [GeneratedRegex(@"<(Border|DockPanel|StackPanel|Grid|WrapPanel|UniformGrid)(?![.\w])[^>]*AutomationProperties\.Name", RegexOptions.Singleline)]
     private static partial Regex NamedPanel();
+
+    [GeneratedRegex(@"<TextBlock(?![.\w])[^>]*>", RegexOptions.Singleline)]
+    private static partial Regex TextBlockElement();
 
     [GeneratedRegex(@"\{DynamicResource\s+([\w.]+)\s*\}")]
     private static partial Regex DynamicResourceKey();

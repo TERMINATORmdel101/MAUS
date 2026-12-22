@@ -232,7 +232,7 @@ public class MonitorTests
 
         Assert.False(result.Incomplete);
         Assert.Equal(2, result.Hardware);
-        Assert.Equal(2, WheaEvents.CountSince(logs, since));
+        Assert.Equal(new WheaCount(2, 0), WheaEvents.ReadSince(logs, since));
     }
 
     [Fact]
@@ -242,7 +242,6 @@ public class MonitorTests
         var logs = new FakeEventLogs()
             .Add("System", "Microsoft-Windows-WHEA-Logger", 17, since.AddMinutes(1), new() { ["ErrorSource"] = "4", ["PortType"] = "4" }, level: 3);
 
-        Assert.Equal(0, WheaEvents.CountSince(logs, since));
         Assert.Equal(new WheaCount(0, 1), WheaEvents.ReadSince(logs, since));
 
         logs.Add("System", "Microsoft-Windows-WHEA-Logger", 19, since.AddMinutes(2), level: 3)

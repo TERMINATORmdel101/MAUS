@@ -80,8 +80,9 @@ public sealed class LiveMeasuresTests
         Assert.Contains(processor.Rows, r => r is { Name: "CPU Package", Value: "64 °C" });
         var fan = Assert.Single(monitor.Groups[2].Rows);
         Assert.Equal("0 tr/min", fan.Value);
-        Assert.NotNull(fan.Hint);
-        Assert.Null(processor.Rows[0].Hint);
+        Assert.StartsWith("CPU Fan", fan.Tip, StringComparison.Ordinal);
+        Assert.Contains("0 tr/min : ventilateur arrêté", fan.Tip, StringComparison.Ordinal);
+        Assert.Equal(processor.Rows[0].Name, processor.Rows[0].Tip);
         return Task.CompletedTask;
     });
 

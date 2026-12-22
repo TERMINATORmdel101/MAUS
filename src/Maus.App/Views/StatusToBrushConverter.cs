@@ -19,6 +19,16 @@ public sealed class PositiveToVisibilityConverter : IValueConverter
         throw new NotSupportedException();
 }
 
+/// <summary>Moitié d'une hauteur : un bloc qui grandit laisse toujours l'autre moitié de la page au reste.</summary>
+public sealed class HalfConverter : IValueConverter
+{
+    public object Convert(object value, Type targetType, object parameter, CultureInfo culture) =>
+        value is double and > 0 and var height ? height / 2 : double.PositiveInfinity;
+
+    public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) =>
+        throw new NotSupportedException();
+}
+
 public sealed class StatusToBrushConverter : IValueConverter
 {
     public object Convert(object value, Type targetType, object parameter, CultureInfo culture) => value switch

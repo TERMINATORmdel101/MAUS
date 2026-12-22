@@ -157,10 +157,41 @@ public sealed class HealthLogTests : IDisposable
         Assert.True(seen.Cooling.DatedByFile);
         Assert.Equal(new DateTimeOffset(date), seen.At);
 
-        store.AddCooling(new CoolingResult(40, 85, 50), Day);
+        store.AddCooling(new CoolingResult(40, 85, 50), Day, limitC: 95);
 
         Assert.Equal([41.5, 45], store.Load().Select(e => e.Cooling!.RiseC));
         Assert.False(store.LastCooling()!.Cooling!.DatedByFile);
+
+        // L'ancien chiffre ne dit ni la charge ni si la limite a été atteinte : il ne se compare pas.
+        Assert.Equal([false, true], store.Load().Select(e => e.Cooling!.IsComparable));
+    }
+
+    [Theory]
+    [InlineData(95, true)]
+    [InlineData(100, false)]
+    [InlineData(null, null)]
+    public void A_cooling_test_keeps_its_load_and_whether_the_limit_was_reached(int? limit, bool? expected)
+    {
+        var store = new HealthLogStore(LogPath);
+
+        store.AddCooling(new CoolingResult(40, 93, 50), Day, limit);
+
+        var cooling = store.LastCooling()!.Cooling!;
+        Assert.Equal(HealthLogCooling.AutomaticLoad, cooling.Load);
+        Assert.Equal(expected, cooling.AtLimit);
+        Assert.Equal(expected != true, cooling.IsComparable);
+        Assert.DoesNotContain("IsComparable", File.ReadAllText(LogPath), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void An_unknown_cooling_load_in_the_file_is_not_compared()
+    {
+        File.WriteAllText(LogPath, """[{"At":"2026-06-01T12:00:00+00:00","Cooling":{"RiseC":45,"Load":"autre chose"}}]""");
+
+        var cooling = new HealthLogStore(LogPath).LastCooling()!.Cooling!;
+
+        Assert.Null(cooling.Load);
+        Assert.False(cooling.IsComparable);
     }
 
     [Theory]
@@ -343,15 +374,51 @@ public sealed class HealthLogTests : IDisposable
     {
         var entries = new[]
         {
-            new HealthLogEntry(Day) { Cooling = new(41.5, DatedByFile: true) },
-            new HealthLogEntry(Day.AddDays(30)) { Cooling = new(45, 40, 85, 50) },
+            new HealthLogEntry(Day) { Cooling = new(41.5, 40, 81.5, 50, Load: HealthLogCooling.AutomaticLoad, AtLimit: false) },
+            new HealthLogEntry(Day.AddDays(30)) { Cooling = new(45, 40, 85, 50, Load: HealthLogCooling.AutomaticLoad, AtLimit: false) },
         };
 
         var row = Assert.Single(HealthLogSummary.Build(entries).Rows);
 
         Assert.Contains("pic à 85", row.Current, StringComparison.Ordinal);
-        Assert.Contains("date du fichier", row.First, StringComparison.Ordinal);
+        Assert.Contains("41,5 °C", row.First, StringComparison.Ordinal);
         Assert.Contains("+3,5 °C", row.Variation, StringComparison.Ordinal);
         Assert.True(row.HasCurve);
+    }
+
+    [Fact]
+    public void A_cooling_test_at_the_limit_or_without_its_details_is_shown_but_not_compared()
+    {
+        HealthLogEntry Test(int day, double rise, string? load, bool? limit) => new(Day.AddDays(day)) { Cooling = new(rise, 95 - rise, 95, 50, Load: load, AtLimit: limit) };
+        const string Auto = HealthLogCooling.AutomaticLoad;
+
+        // À la limite : le pic ne monte plus, un écart plus petit ne dit pas que le PC refroidit mieux.
+        var limited = Assert.Single(HealthLogSummary.Build([Test(0, 55, Auto, false), Test(30, 45, Auto, true)]).Rows);
+        Assert.Contains("ne le compare pas", limited.Variation, StringComparison.Ordinal);
+        Assert.DoesNotContain("-10", limited.Variation, StringComparison.Ordinal);
+        Assert.Null(limited.First);
+        Assert.False(limited.HasCurve);
+
+        // Les tests écartés sont dits, les autres se comparent entre eux.
+        var mixed = Assert.Single(HealthLogSummary.Build([Test(0, 55, null, null), Test(1, 30, Auto, false), Test(2, 45, Auto, true), Test(3, 36, Auto, false)]).Rows);
+        Assert.Equal([30d, 36], mixed.Values);
+        Assert.Contains("30 °C", mixed.First, StringComparison.Ordinal);
+        Assert.Contains("+6 °C", mixed.Variation, StringComparison.Ordinal);
+        Assert.Contains("ne compare pas les tests", mixed.Variation, StringComparison.Ordinal);
+
+        // Limite inconnue : la comparaison reste, avec sa réserve.
+        var unknown = Assert.Single(HealthLogSummary.Build([Test(0, 30, Auto, null), Test(1, 36, Auto, null)]).Rows);
+        Assert.Contains("+6 °C", unknown.Variation, StringComparison.Ordinal);
+        Assert.Contains(HealthLogSummary.UnknownLimitNote, unknown.Variation, StringComparison.Ordinal);
+
+        // Limite connue depuis : la réserve porte sur le test d'avant.
+        var since = Assert.Single(HealthLogSummary.Build([Test(0, 30, Auto, null), Test(1, 36, Auto, false)]).Rows);
+        Assert.Contains("+6 °C", since.Variation, StringComparison.Ordinal);
+        Assert.Contains("ne connaissait pas encore la limite", since.Variation, StringComparison.Ordinal);
+
+        // Seuls d'anciens tests : rien n'est conclu.
+        var old = Assert.Single(HealthLogSummary.Build([Test(0, 30, null, null), Test(1, 36, null, null)]).Rows);
+        Assert.StartsWith("MAUS ne compare pas les tests", old.Variation, StringComparison.Ordinal);
+        Assert.Null(old.First);
     }
 }

@@ -81,11 +81,11 @@ public sealed class InputTestWindow : Window
     private const int WmInput = 0x00FF;
 
     private readonly WrapPanel _keys = new() { Margin = new Thickness(0, 8, 0, 16) };
-    private readonly HashSet<Key> _seen = [];
+    private readonly HashSet<(int ScanCode, Key Key)> _seen = [];
     private readonly TextBlock _mouse = new() { TextWrapping = TextWrapping.Wrap };
     private readonly MouseRate _rate = new();
     private readonly ClickBounce _bounce = new();
-    private readonly int[] _buttons = new int[3];
+    private readonly int[] _buttons = new int[5];
     private int _wheel;
     private int _shownRate = -1;
 
@@ -111,6 +111,7 @@ public sealed class InputTestWindow : Window
         };
         Closed += (_, _) => RawMouse.Stop();
         PreviewKeyDown += OnKey;
+        PreviewKeyUp += OnKeyUp;
         PreviewMouseDown += OnButton;
         PreviewMouseWheel += (_, _) =>
         {
@@ -122,13 +123,50 @@ public sealed class InputTestWindow : Window
 
     private void OnKey(object sender, KeyEventArgs e)
     {
-        if (e.Key == Key.System)
+        var key = ShownKey(e.Key, e.SystemKey);
+        if (e.Key == Key.System && key == Key.F4)
         {
+            // Alt + F4 ferme la fenêtre, comme partout.
             return;
         }
 
+        // Traitée ici : sinon, après Alt ou F10, Windows attend un menu et garde la touche suivante pour lui.
         e.Handled = true;
-        if (_seen.Add(e.Key))
+        ShowKey(key);
+    }
+
+    private void OnKeyUp(object sender, KeyEventArgs e)
+    {
+        var key = ShownKey(e.Key, e.SystemKey);
+        e.Handled = e.Key == Key.System;
+        if (key == Key.Snapshot)
+        {
+            // Pour Impr. écran, Windows n'envoie en général que le relâchement.
+            ShowKey(key);
+        }
+    }
+
+    /// <summary>Alt et F10 arrivent comme touches « système » : la vraie touche est à côté.</summary>
+    internal static Key ShownKey(Key key, Key systemKey) => key == Key.System ? systemKey : key;
+
+    /// <summary>Nom de la touche selon Windows, sinon celui de WPF.</summary>
+    internal static string KeyName(Key key, int scanCode) => KeyNames.Read(scanCode) ?? key.ToString();
+
+    /// <summary>Compteur d'un bouton : gauche, droit, milieu, puis les deux boutons de côté.</summary>
+    internal static int CounterOf(MouseButton button) => button switch
+    {
+        MouseButton.Left => 0,
+        MouseButton.Right => 1,
+        MouseButton.Middle => 2,
+        MouseButton.XButton1 => 3,
+        _ => 4,
+    };
+
+    private void ShowKey(Key key)
+    {
+        // Une touche se reconnaît à son code : les deux touches Entrée portent le même nom dans WPF.
+        var scanCode = KeyNames.ScanCode(ComponentDispatcher.CurrentKeyboardMessage.lParam);
+        if (_seen.Add((scanCode, scanCode == 0 ? key : Key.None)))
         {
             _keys.Children.Add(new Border
             {
@@ -136,7 +174,7 @@ public sealed class InputTestWindow : Window
                 Padding = new Thickness(8, 2, 8, 2),
                 CornerRadius = new CornerRadius(6),
                 Background = (Brush)FindResource("MausAccentStrong"),
-                Child = new TextBlock { Text = e.Key.ToString(), Foreground = Brushes.White },
+                Child = new TextBlock { Text = KeyName(key, scanCode), Foreground = Brushes.White },
             });
         }
     }
@@ -146,17 +184,9 @@ public sealed class InputTestWindow : Window
         if (e.ChangedButton == MouseButton.Left)
         {
             _bounce.Add(Environment.TickCount64);
-            _buttons[0]++;
-        }
-        else if (e.ChangedButton == MouseButton.Right)
-        {
-            _buttons[1]++;
-        }
-        else if (e.ChangedButton == MouseButton.Middle)
-        {
-            _buttons[2]++;
         }
 
+        _buttons[CounterOf(e.ChangedButton)]++;
         ShowMouse();
     }
 
@@ -177,6 +207,6 @@ public sealed class InputTestWindow : Window
 
     private void ShowMouse() => _mouse.Text =
         T("Souris : {0} mesures par seconde au mieux.", Math.Max(0, _rate.Best)) + "\n"
-        + T("Clics : gauche {0}, droit {1}, milieu {2}. Molette : {3}.", _buttons[0], _buttons[1], _buttons[2], _wheel) + "\n"
+        + T("Clics : gauche {0}, droit {1}, milieu {2}, boutons de côté {3} et {4}. Molette : {5}.", _buttons[0], _buttons[1], _buttons[2], _buttons[3], _buttons[4], _wheel) + "\n"
         + T("Doubles clics involontaires : {0} (deux clics en moins de {1} ms, seuil choisi par MAUS).", _bounce.Count, ClickBounce.LimitMilliseconds);
 }

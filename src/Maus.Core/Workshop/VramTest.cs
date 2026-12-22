@@ -50,6 +50,9 @@ public sealed record VramTestResult(
     string? AbortReason,
     bool CardWasFull)
 {
+    /// <summary>La carte a refusé de continuer (Direct3D, pilote réinitialisé) : ni l'utilisateur ni la sécurité n'ont arrêté le test.</summary>
+    public bool Refused { get; init; }
+
     /// <summary>Au moins un octet écrit puis relu : sans cela, il n'y a pas de verdict.</summary>
     public bool Verified => TestedBytes > 0;
 
@@ -99,6 +102,7 @@ public static class VramTest
         long errors = 0;
         string? abortReason = null;
         var cardFull = false;
+        var refused = false;
         double? readback = null;
         IGpuMemory? memory = null;
         try
@@ -185,6 +189,7 @@ public static class VramTest
         catch (GpuMemoryException ex)
         {
             abortReason = ex.Message;
+            refused = true;
         }
         finally
         {
@@ -197,7 +202,7 @@ public static class VramTest
         }
 
         clock.Stop();
-        return new VramTestResult(adapter.Name, blocks.Sum(b => (long)b.Bytes), errors, abortReason is null ? readback : null, clock.Elapsed, abortReason is not null, abortReason, cardFull);
+        return new VramTestResult(adapter.Name, blocks.Sum(b => (long)b.Bytes), errors, abortReason is null ? readback : null, clock.Elapsed, abortReason is not null, abortReason, cardFull) { Refused = refused };
     }
 
     private static void Check(Func<string?>? danger, CancellationToken cancellationToken, ref string? abortReason)

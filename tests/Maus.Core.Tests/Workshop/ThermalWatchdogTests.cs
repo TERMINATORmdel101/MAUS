@@ -42,7 +42,7 @@ public class ThermalWatchdogTests
         Assert.Null(HeldAtLimit(ThermalTarget.Gpu, _ => 100, 3600));
 
     /// <summary>
-    /// Ryzen 7000 et 9000 (Z5-04) : la limite vient du catalogue et le processeur ralentit pour ne pas la dépasser, sans jamais
+    /// Ryzen (Z5-04) : la limite vient du catalogue et le processeur ralentit pour ne pas la dépasser, sans jamais
     /// la dépasser de 5 °C ; avant la 0.8.8, un ventilateur en panne laissait donc tourner un test de plusieurs heures à 95 °C.
     /// </summary>
     private static string? CatalogLimitHeld(bool heldAtLimit, Func<int, double> temperature, int seconds, bool byDesign = false)
@@ -77,8 +77,8 @@ public class ThermalWatchdogTests
     }
 
     /// <summary>
-    /// Ryzen 7000 sans 3D V-Cache : AMD les dit conçus pour rester à leur limite sans risque. L'arrêt après 10 minutes est gardé
-    /// (décision du porteur du 25/11/2026), et le message dit que ce n'est pas le signe d'une panne.
+    /// Modèles qu'AMD dit conçus pour monter jusqu'à leur limite en forte charge. L'arrêt après 10 minutes est gardé
+    /// (décision du porteur du 25/11/2026), et le message dit que ce n'est pas forcément le signe d'une panne.
     /// </summary>
     [Fact]
     public void A_processor_designed_to_hold_its_limit_still_stops_but_says_it_is_not_a_fault()
@@ -87,22 +87,46 @@ public class ThermalWatchdogTests
         var reason = CatalogLimitHeld(heldAtLimit: true, _ => Limit, 600, byDesign: true);
         Assert.NotNull(reason);
         Assert.Contains("D'après AMD", reason, StringComparison.Ordinal);
-        Assert.Contains("pas le signe d'une panne", reason, StringComparison.Ordinal);
+        Assert.Contains("pas forcément le signe d'une panne", reason, StringComparison.Ordinal);
 
         // L'information seule ne vaut rien sans la limite du catalogue : sans elle, rien n'est inventé.
         Assert.Equal(CpuTemperatureWatch.Watched, ThermalWatchdog.Assess(Sample(cpuC: 60), Limit, pawnIoInstalled: true, cpuHeldByDesign: true));
         Assert.Equal(CpuTemperatureWatch.HeldByDesign, ThermalWatchdog.Assess(Sample(cpuC: 60), Limit, pawnIoInstalled: true, cpuHeldAtLimit: true, cpuHeldByDesign: true));
 
         var caveat = ThermalWatchdog.Caveat(CpuTemperatureWatch.HeldByDesign);
+        Assert.Contains("il peut donc l'atteindre même avec un bon refroidissement", caveat, StringComparison.Ordinal);
         Assert.NotNull(caveat);
         Assert.Contains("même sur un PC bien refroidi", caveat, StringComparison.Ordinal);
         Assert.Contains("10 minutes", caveat, StringComparison.Ordinal);
     }
 
+    /// <summary>Limite et règle lues au catalogue, comme dans l'application : un processeur mal refroidi finit par arrêter le test.</summary>
+    [Theory]
+    [InlineData("AMD Ryzen 9 5950X 16-Core Processor", 90)]
+    [InlineData("AMD Ryzen 5 5600X 6-Core Processor", 95)]
+    [InlineData("AMD Ryzen 7 5800X3D 8-Core Processor", 90)]
+    public void A_Ryzen_5000_held_at_its_catalog_limit_stops_the_test(string cpu, int degrees)
+    {
+        var limit = SafetyLimits.Load().ForCpu(cpu);
+        Assert.NotNull(limit);
+        var now = TimeSpan.Zero;
+        var watchdog = new ThermalWatchdog(() => now);
+        var watch = ThermalWatchdog.Assess(Sample(cpuC: 60), limit.MaxC, pawnIoInstalled: true, cpuHeldAtLimit: limit.HeldAtLimit, cpuHeldByDesign: limit.HeldByDesign);
+        watchdog.Begin(ThermalTarget.Cpu, watch);
+        for (var second = 0; second <= 600; second += 5)
+        {
+            now = TimeSpan.FromSeconds(second);
+            watchdog.Record(Sample(cpuC: degrees), limit.MaxC, pawnIoInstalled: true, cpuHeldAtLimit: limit.HeldAtLimit, cpuHeldByDesign: limit.HeldByDesign);
+            Assert.Equal(second == 600, watchdog.AbortReason() is not null);
+        }
+
+        Assert.NotNull(ThermalWatchdog.Caveat(watch));
+    }
+
     [Fact]
     public void A_catalog_limit_without_that_behaviour_keeps_the_danger_rule_only()
     {
-        // Modèles dont la source ne décrit pas ce maintien (Ryzen 5000, par exemple) : comme avant, seul le dépassement arrête.
+        // Limite dont la source ne décrit pas ce maintien : seul le dépassement arrête.
         Assert.Null(CatalogLimitHeld(heldAtLimit: false, _ => Limit, 3600));
         Assert.Contains("dépasse sa limite", CatalogLimitHeld(heldAtLimit: true, _ => Limit + 6, 10), StringComparison.Ordinal);
     }

@@ -152,10 +152,12 @@ public class AdvancedSensorsTests
     [InlineData("AMD Ryzen 7 9800X3D 8-Core Processor", true)]
     [InlineData("AMD Ryzen 9 7950X 16-Core Processor", true)]
     [InlineData("AMD Ryzen 7 7800X3D 8-Core Processor", true)]
-    [InlineData("AMD Ryzen 7 5800X3D 8-Core Processor", false)]
-    [InlineData("AMD Ryzen 5 5600X 6-Core Processor", false)]
+    [InlineData("AMD Ryzen 7 5800X3D 8-Core Processor", true)]
+    [InlineData("AMD Ryzen 7 5800X 8-Core Processor", true)]
+    [InlineData("AMD Ryzen 9 5950X 16-Core Processor", true)]
+    [InlineData("AMD Ryzen 5 5600X 6-Core Processor", true)]
     [InlineData("Intel(R) Core(TM) Ultra 9 285K", false)]
-    public void Ryzen_7000_and_9000_are_known_to_hold_their_limit_with_the_source_that_says_so(string cpu, bool held)
+    public void Ryzen_models_are_known_to_hold_their_limit_with_the_source_that_says_so(string cpu, bool held)
     {
         var limit = SafetyLimits.Load().ForCpu(cpu);
 
@@ -167,17 +169,26 @@ public class AdvancedSensorsTests
         }
     }
 
+    /// <summary>Un Ryzen ralentit à sa limite : une limite sans cette règle ne pourrait ni arrêter un test ni prévenir.</summary>
+    [Fact]
+    public void Every_Ryzen_limit_of_the_catalog_carries_the_held_at_limit_rule() =>
+        Assert.All(SafetyLimits.Load().CpuMaxTemperature.Where(l => l.Pattern.Contains("Ryzen", StringComparison.Ordinal)), l => Assert.True(l.HeldAtLimit, l.Pattern));
+
     /// <summary>
-    /// « Conçu par AMD pour rester à sa limite » : seulement les Ryzen 7000 sans 3D V-Cache, avec le guide des testeurs d'AMD
-    /// en source. Aucune source ne le dit des X3D ni des Ryzen 9000 : MAUS ne l'affirme pas pour eux.
+    /// « Conçu par AMD pour monter jusqu'à sa limite » : les Ryzen 7000 sans 3D V-Cache (guide des testeurs d'AMD) et les Ryzen 5000
+    /// nommés par Robert Hallock, d'AMD. Aucune source ne le dit des X3D ni des Ryzen 9000 : MAUS ne l'affirme pas pour eux.
     /// </summary>
     [Theory]
+    [InlineData("AMD Ryzen 5 5600X 6-Core Processor", true)]
+    [InlineData("AMD Ryzen 7 5800X 8-Core Processor", true)]
+    [InlineData("AMD Ryzen 9 5950X 16-Core Processor", true)]
+    [InlineData("AMD Ryzen 7 5800X3D 8-Core Processor", false)]
     [InlineData("AMD Ryzen 9 7950X 16-Core Processor", true)]
     [InlineData("AMD Ryzen 5 7600X 6-Core Processor", true)]
     [InlineData("AMD Ryzen 7 7800X3D 8-Core Processor", false)]
     [InlineData("AMD Ryzen 9 9900X3D 12-Core Processor", false)]
     [InlineData("AMD Ryzen 9 9950X 16-Core Processor", false)]
-    public void Only_Ryzen_7000_without_3D_cache_are_said_designed_to_hold_their_limit(string cpu, bool byDesign)
+    public void Only_models_named_by_AMD_are_said_designed_to_reach_their_limit(string cpu, bool byDesign)
     {
         var limit = SafetyLimits.Load().ForCpu(cpu);
 
@@ -186,7 +197,7 @@ public class AdvancedSensorsTests
         Assert.Equal(byDesign, limit.HeldByDesign);
         if (byDesign)
         {
-            Assert.Contains("guide des testeurs d'AMD", limit.Source, StringComparison.Ordinal);
+            Assert.Matches("guide des testeurs d'AMD|Robert Hallock, AMD", limit.Source);
         }
         else
         {

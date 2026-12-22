@@ -103,22 +103,43 @@ public static partial class RawMouse
     private static partial bool RegisterRawInputDevices([In] RawInputDevice[] devices, uint count, uint size);
 }
 
+/// <summary>Nom d'une touche donné par Windows, dans la disposition active du clavier : « ENTREE », « F10 », « MAJ DROITE ».</summary>
+public static partial class KeyNames
+{
+    /// <summary>
+    /// Code de la touche dans le paramètre d'un message du clavier : bits 16 à 23, et bit 24 pour les touches étendues (Entrée du pavé
+    /// numérique, Alt et Ctrl de droite). Source : Microsoft Learn, GetKeyNameTextW. 0 si le message n'en porte pas.
+    /// </summary>
+    public static int ScanCode(nint messageParameter) => (int)(messageParameter >> 16) & 0x1FF;
+
+    /// <summary><c>null</c> si Windows ne nomme pas cette touche.</summary>
+    public static string? Read(int scanCode)
+    {
+        var name = new char[64];
+        var length = scanCode == 0 ? 0 : GetKeyNameTextW(scanCode << 16, name, name.Length);
+        return length > 0 && new string(name, 0, length).Trim() is { Length: > 0 } text ? text : null;
+    }
+
+    [LibraryImport("user32.dll", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
+    private static partial int GetKeyNameTextW(int messageParameter, [Out] char[] name, int size);
+}
+
 /// <summary>État de la batterie d'après Windows, et autonomie estimée d'après une mesure de décharge.</summary>
 public static partial class BatteryProbe
 {
     private const byte NoBattery = 128;
 
-    public sealed record State(bool HasBattery, bool OnBattery, int? Percent);
+    /// <param name="OnBattery"><c>null</c> : Windows ne dit pas si le PC est sur secteur ou sur batterie.</param>
+    public sealed record State(bool HasBattery, bool? OnBattery, int? Percent);
 
-    public static State Read()
-    {
-        if (!GetSystemPowerStatus(out var status) || status.BatteryFlag == NoBattery)
-        {
-            return new State(false, false, null);
-        }
+    public static State Read() => GetSystemPowerStatus(out var status)
+        ? From(status.AcLineStatus, status.BatteryFlag, status.BatteryLifePercent)
+        : new State(false, null, null);
 
-        return new State(true, status.AcLineStatus == 0, status.BatteryLifePercent <= 100 ? status.BatteryLifePercent : null);
-    }
+    /// <summary>Valeurs de Windows : secteur 0 (non), 1 (oui) ou 255 (inconnu). Source : Microsoft Learn, SYSTEM_POWER_STATUS.</summary>
+    internal static State From(byte acLineStatus, byte batteryFlag, byte percent) => batteryFlag == NoBattery
+        ? new State(false, false, null)
+        : new State(true, acLineStatus switch { 0 => true, 1 => false, _ => null }, percent <= 100 ? percent : null);
 
     /// <summary>Temps restant si la décharge continue au même rythme ; <c>null</c> si la batterie n'a pas assez baissé pour le dire.</summary>
     public static TimeSpan? Remaining(int startPercent, int endPercent, TimeSpan elapsed)

@@ -5,7 +5,7 @@ namespace Maus.Core.Tests.Workshop;
 public class VramTestTests
 {
     /// <summary>Carte simulée : mémoire en RAM, capacité limitée, bit éventuellement collé à 1 dans un bloc.</summary>
-    private sealed class FakeGpu(long capacity, int? faultyBlock = null) : IGpuMemoryProvider, IGpuMemory
+    private sealed class FakeGpu(long capacity, int? faultyBlock = null, bool refuses = false) : IGpuMemoryProvider, IGpuMemory
     {
         private long _used;
         private int _blocks;
@@ -18,6 +18,11 @@ public class VramTestTests
 
         public IGpuBlock? TryAllocate(int bytes)
         {
+            if (refuses)
+            {
+                throw new GpuMemoryException("la carte refuse");
+            }
+
             if (_used + bytes > capacity)
             {
                 return null;
@@ -101,6 +106,18 @@ public class VramTestTests
         Assert.True(result.CardWasFull);
         Assert.Equal(VramTest.BlockBytes, result.TestedBytes);
         Assert.True(result.Stable);
+    }
+
+    [Fact]
+    public async Task A_card_that_refuses_is_not_confused_with_a_wanted_stop()
+    {
+        var refused = await VramTest.RunAsync(new FakeGpu(8L << 20, refuses: true), Adapter, new VramTestOptions(2L << 20));
+        var hot = await VramTest.RunAsync(new FakeGpu(8L << 20), Adapter, new VramTestOptions(2L << 20), danger: () => "trop chaud");
+
+        Assert.True(refused.Refused);
+        Assert.True(refused.Aborted);
+        Assert.Equal("la carte refuse", refused.AbortReason);
+        Assert.False(hot.Refused);
     }
 
     [Fact]

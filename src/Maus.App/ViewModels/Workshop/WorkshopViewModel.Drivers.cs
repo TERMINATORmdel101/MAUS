@@ -206,6 +206,9 @@ public sealed partial class WorkshopViewModel
     {
         if (_drivers.Count == 0)
         {
+            DriversStatus = IsReadingDrivers
+                ? T("Rien à copier pour l'instant : la liste des pilotes n'est pas encore lue.")
+                : T("Rien à copier : la liste des pilotes n'a pas pu être lue. Essayez « Actualiser la liste ».");
             return;
         }
 

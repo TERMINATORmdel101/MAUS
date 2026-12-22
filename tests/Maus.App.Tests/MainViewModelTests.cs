@@ -43,6 +43,47 @@ public sealed class MainViewModelTests
     });
 
     [Fact]
+    public void The_technical_check_only_holds_test_results() => UiThread.Run(async () =>
+    {
+        using var bench = Audited(TestBench.Change("M06.a"));
+        bench.CheckReportPath = Path.Combine(bench.Folder, "controle.html");
+        Assert.True(await bench.ViewModel.RunAuditAsync());
+        var workshop = bench.ViewModel.Workshop;
+
+        // Audit fait, aucun test : autant de clics que l'on veut, jamais de document vide.
+        bench.ViewModel.SaveCheckReportCommand.Execute(null);
+        bench.ViewModel.SaveCheckReportCommand.Execute(null);
+        Assert.Empty(workshop.FullCheckLines);
+        Assert.True(workshop.HasCheckHint);
+        Assert.Contains("Tout tester", workshop.CheckHint, StringComparison.Ordinal);
+        Assert.Empty(bench.CheckReportQuestions);
+
+        // Deux enregistrements de suite : le message du premier n'est pas un résultat du second.
+        workshop.FullCheckLines.Add("Processeur : ligne d'essai");
+        for (var i = 0; i < 2; i++)
+        {
+            bench.ViewModel.SaveCheckReportCommand.Execute(null);
+            for (var wait = 0; wait < 200 && !bench.ViewModel.SaveCheckReportCommand.CanExecute(null); wait++)
+            {
+                await Task.Delay(10);
+            }
+        }
+
+        Assert.Equal(2, bench.CheckReportQuestions.Count);
+        Assert.Contains("Rapport enregistré", workshop.CheckHint, StringComparison.Ordinal);
+        Assert.Single(workshop.FullCheckLines);
+        var html = await File.ReadAllTextAsync(bench.CheckReportPath);
+        Assert.Contains("ligne d&#39;essai", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("Rapport enregistré", html, StringComparison.Ordinal);
+
+        // L'utilisateur renonce : le message du document d'avant ne reste pas.
+        bench.CheckReportPath = null;
+        bench.ViewModel.SaveCheckReportCommand.Execute(null);
+        Assert.Equal(3, bench.CheckReportQuestions.Count);
+        Assert.False(workshop.HasCheckHint);
+    });
+
+    [Fact]
     public void The_recommended_fixes_come_first_and_nothing_chosen_stays_hidden() => UiThread.Run(async () =>
     {
         using var bench = Audited(TestBench.Change("M06.a"), TestBench.Change("M06.b", recommended: false));
@@ -1522,6 +1563,25 @@ public sealed class MainViewModelTests
 
         Assert.Equal([other.Value], bench.LanguageSwitches);
         Assert.Equal(other.Value, bench.Store.Load().Language);
+    });
+
+    [Fact]
+    public void The_language_waits_for_the_end_of_a_session_recording() => UiThread.Run(async () =>
+    {
+        using var bench = new TestBench();
+        bench.Fake.Answers["SampleSensorsAsync"] = _ => new TaskCompletionSource<SensorReading>().Task;
+        Assert.False(bench.ViewModel.IsBusyForLanguageChange);
+
+        bench.ViewModel.Workshop.StartSessionCommand.Execute(null);
+        for (var i = 0; i < 200 && !bench.ViewModel.Workshop.IsRecording; i++)
+        {
+            await Task.Delay(10);
+        }
+
+        Assert.True(bench.ViewModel.IsBusyForLanguageChange);
+
+        bench.ViewModel.Workshop.StopSessionCommand.Execute(null);
+        Assert.False(bench.ViewModel.IsBusyForLanguageChange);
     });
 
     [Fact]

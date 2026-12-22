@@ -139,6 +139,18 @@ public class DeviceProbesTests
     }
 
     [Fact]
+    public void The_space_of_an_absent_drive_is_unreadable_and_never_an_exception()
+    {
+        var absent = Enumerable.Range('D', 'Z' - 'D' + 1).Select(c => (char)c + @":\").First(root => !DriveInfo.GetDrives().Any(d => d.Name == root));
+
+        Assert.Null(RealCapacityTest.Space(absent));
+
+        var here = RealCapacityTest.Space(Path.GetPathRoot(Path.GetTempPath())!);
+        Assert.NotNull(here);
+        Assert.True(here.Value.Testable < here.Value.Total);
+    }
+
+    [Fact]
     public async Task Real_capacity_reports_a_drive_that_writes_nothing_as_an_error() =>
         await Assert.ThrowsAsync<IOException>(() => Run(new FakeDrive(writable: 0), 2L << 20));
 
@@ -207,5 +219,16 @@ public class DeviceProbesTests
         Assert.Equal(44, cooling.RiseC);
         Assert.Equal(40, cooling.BackInSeconds);
         Assert.Null(CoolingResult.From([], [70], []));
+    }
+
+    /// <summary>Valeurs de SYSTEM_POWER_STATUS (Microsoft Learn) : 255 = inconnu, jamais « secteur ».</summary>
+    [Theory]
+    [InlineData(0, 1, true, true)]
+    [InlineData(1, 8, true, false)]
+    [InlineData(255, 1, true, null)]
+    [InlineData(1, 128, false, false)]
+    public void An_unknown_power_source_stays_unknown(byte line, byte battery, bool hasBattery, bool? onBattery)
+    {
+        Assert.Equal(new BatteryProbe.State(hasBattery, onBattery, hasBattery ? 80 : null), BatteryProbe.From(line, battery, 80));
     }
 }

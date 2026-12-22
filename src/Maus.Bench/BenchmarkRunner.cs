@@ -82,7 +82,7 @@ internal sealed class BenchmarkRunner : IDisposable
         var minutes = ((scenes.Sum(s => s.Duration + WarmupSeconds + 2) + cpuTests.Sum(t => t.Duration + 2)) * _options.DurationScale) + 10;
         string? error = null;
         var completed = false;
-        _startedOnBattery = Maus.Core.Workshop.BatteryProbe.Read().OnBattery;
+        _startedOnBattery = Maus.Core.Workshop.BatteryProbe.Read().OnBattery == true;
         try
         {
             if (!Intro(Math.Max(1, (int)Math.Round(minutes / 60)), scenes.Count > 0, cpuTests.Count > 0))
@@ -250,7 +250,7 @@ internal sealed class BenchmarkRunner : IDisposable
             Cpu = _cpuName,
             GpuDriver = _device.DriverVersion,
             WindowsBuild = _windowsBuild,
-            OnBattery = _startedOnBattery || Maus.Core.Workshop.BatteryProbe.Read().OnBattery ? true : null,
+            OnBattery = _startedOnBattery || Maus.Core.Workshop.BatteryProbe.Read().OnBattery == true ? true : null,
             Threads = Environment.ProcessorCount,
             RenderResolution = string.Create(CultureInfo.InvariantCulture, $"{_options.RenderSize.Width}×{_options.RenderSize.Height}"),
             DisplayResolution = string.Create(CultureInfo.InvariantCulture, $"{_device.OutputWidth}×{_device.OutputHeight}"),

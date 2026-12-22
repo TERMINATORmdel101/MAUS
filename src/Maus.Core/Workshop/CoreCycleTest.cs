@@ -17,11 +17,25 @@ public interface ICoreTopology
 }
 
 /// <summary>
-/// Trace écrite avant chaque cœur : si le PC gèle ou redémarre, elle dit au lancement suivant quel cœur était testé.
+/// Trace écrite au début de chaque test de l'atelier, puis avant chaque cœur : si le PC gèle ou redémarre, elle dit au lancement
+/// suivant quel test tournait, et sur quel cœur.
 /// <paramref name="Phase"/> : 0 = test cœur par cœur, 1 = programme complet phase cœur par cœur, 2 = programme complet phase
-/// de transitoires (tous les cœurs à la fois, <paramref name="Core"/> vaut alors −1).
+/// de transitoires (tous les cœurs à la fois, <paramref name="Core"/> vaut alors −1). <paramref name="Test"/> : nom du test
+/// (<see cref="TestTrace"/>) ; absent pour les deux tests de cœurs, que la phase et le cœur désignent déjà.
 /// </summary>
-public sealed record CoreTestCheckpoint(DateTimeOffset StartedAt, int Core, int Position, int CoreCount, int Phase = 0);
+public sealed record CoreTestCheckpoint(DateTimeOffset StartedAt, int Core, int Position, int CoreCount, int Phase = 0, string? Test = null);
+
+/// <summary>Noms des tests dans la trace : écrits dans le fichier, jamais affichés, donc jamais traduits.</summary>
+public static class TestTrace
+{
+    public const string Cpu = "cpu";
+    public const string Ram = "ram";
+    public const string Vram = "vram";
+    public const string Cooling = "cooling";
+    public const string Combined = "combined";
+    public const string Disk = "disk";
+    public const string Usb = "usb";
+}
 
 public interface ICoreTestCheckpoint
 {

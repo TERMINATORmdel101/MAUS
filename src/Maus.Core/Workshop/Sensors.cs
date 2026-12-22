@@ -15,6 +15,15 @@ public sealed record GpuSensor(
     long? MemoryUsedBytes,
     int? SlowdownTemperatureC);
 
+/// <summary>Activité d'un disque physique, au nom que lui donne Windows : numéro, puis lettres (« 0 C: », « 1 D: E: », « 2 »).</summary>
+public sealed record DiskActivity(string Name, double ActivePercent)
+{
+    /// <summary>Nom affiché : ses lettres, sinon son numéro.</summary>
+    public string Label() => Name.IndexOf(' ', StringComparison.Ordinal) is > 0 and var space
+        ? Name[(space + 1)..].Trim()
+        : Localization.Texts.T("n° {0}", Name);
+}
+
 /// <summary>Toutes les mesures d'un échantillon (une par seconde dans l'atelier).</summary>
 public sealed record SensorSnapshot
 {
@@ -31,7 +40,11 @@ public sealed record SensorSnapshot
 
     public long? MemoryTotalBytes { get; init; }
 
+    /// <summary>Activité du disque le plus occupé ; <c>null</c> si aucun n'est lisible.</summary>
     public double? DiskActivePercent { get; init; }
+
+    /// <summary>Activité de chaque disque : une moyenne entre eux cacherait un disque saturé à côté d'un disque au repos.</summary>
+    public IReadOnlyList<DiskActivity> Disks { get; init; } = [];
 
     public double? DiskReadBytesPerSecond { get; init; }
 

@@ -33,7 +33,7 @@ public sealed class WindowsSensorSource : ISensorSource
         _cores = _pdh.Add(@"\Processor Information(*)\% Processor Utility");
         _performance = _pdh.Add(@"\Processor Information(_Total)\% Processor Performance");
         _frequency = _pdh.Add(@"\Processor Information(_Total)\Processor Frequency");
-        _diskIdle = _pdh.Add(@"\PhysicalDisk(_Total)\% Idle Time");
+        _diskIdle = _pdh.Add(@"\PhysicalDisk(*)\% Idle Time");
         _diskRead = _pdh.Add(@"\PhysicalDisk(_Total)\Disk Read Bytes/sec");
         _diskWrite = _pdh.Add(@"\PhysicalDisk(_Total)\Disk Write Bytes/sec");
         _network = _pdh.Add(@"\Network Interface(*)\Bytes Total/sec");
@@ -75,7 +75,7 @@ public sealed class WindowsSensorSource : ISensorSource
 
         var performance = PdhQuery.Value(_performance);
         var nominal = PdhQuery.Value(_frequency);
-        var idle = PdhQuery.Value(_diskIdle);
+        var disks = Activity(PdhQuery.Array(_diskIdle));
         var snapshot = new SensorSnapshot
         {
             At = DateTimeOffset.Now,
@@ -84,7 +84,8 @@ public sealed class WindowsSensorSource : ISensorSource
             CpuMhz = performance is { } p && nominal is { } n ? n * p / 100 : null,
             MemoryUsedBytes = memory?.Used,
             MemoryTotalBytes = memory?.Total,
-            DiskActivePercent = idle is { } i ? Clamp(100 - i) : null,
+            DiskActivePercent = disks.Count == 0 ? null : disks.Max(d => d.ActivePercent),
+            Disks = disks,
             DiskReadBytesPerSecond = PdhQuery.Value(_diskRead),
             DiskWriteBytesPerSecond = PdhQuery.Value(_diskWrite),
             NetworkBytesPerSecond = PdhQuery.Array(_network).Sum(n => n.Value),
@@ -140,6 +141,15 @@ public sealed class WindowsSensorSource : ISensorSource
             return [];
         }
     }
+
+    /// <summary>
+    /// Activité de chaque disque physique d'après son temps de repos. « _Total » est écarté : c'est la moyenne de tous les disques
+    /// (relevé sur Windows 11 : sa valeur est exactement la moyenne des autres).
+    /// </summary>
+    internal static IReadOnlyList<DiskActivity> Activity(IEnumerable<(string Name, double Value)> idle) =>
+        [.. idle.Where(d => !d.Name.Contains("_Total", StringComparison.Ordinal))
+            .OrderBy(d => d.Name, StringComparer.Ordinal)
+            .Select(d => new DiskActivity(d.Name, Math.Clamp(100 - d.Value, 0, 100)))];
 
     private static double? Clamp(double? value) => value is { } v ? Math.Clamp(v, 0, 100) : null;
 

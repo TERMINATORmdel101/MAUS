@@ -261,6 +261,70 @@ public class ProcessTests
         Assert.Equal(0, SlownessDiagnosis.Analyze(samples, [], ProcessCatalog.Default).Single().Weight);
     }
 
+    private static List<SensorSnapshot> Minute(double c, double d) =>
+        [.. Enumerable.Range(0, 60).Select(i => new SensorSnapshot
+        {
+            At = DateTimeOffset.UnixEpoch.AddSeconds(i),
+            CpuPercent = 5,
+            DiskActivePercent = Math.Max(c, d),
+            Disks = [new("0 C:", c), new("1 D:", d)],
+        })];
+
+    [Fact]
+    public void A_saturated_disk_is_named_even_beside_an_idle_one()
+    {
+        var cause = SlownessDiagnosis.Analyze(Minute(100, 0), [], ProcessCatalog.Default).Single();
+
+        Assert.Equal("Le disque C: est saturé (100 % d'activité)", cause.Title);
+        Assert.Equal("M11", cause.ModuleId);
+    }
+
+    [Fact]
+    public void Two_half_busy_disks_are_not_a_saturated_disk()
+    {
+        Assert.Equal(0, SlownessDiagnosis.Analyze(Minute(50, 50), [], ProcessCatalog.Default).Single().Weight);
+
+        // L'un puis l'autre, une seconde sur deux : chacun n'est occupé que la moitié du temps.
+        var turns = Minute(100, 0).Zip(Minute(0, 100), (a, b) => a.At.Second % 2 == 0 ? a : b).ToList();
+        Assert.Equal(0, SlownessDiagnosis.Analyze(turns, [], ProcessCatalog.Default).Single().Weight);
+    }
+
+    [Fact]
+    public void Each_physical_disk_is_read_apart_from_the_average_of_all()
+    {
+        var disks = WindowsSensorSource.Activity([("1 D: E:", 100), ("0 C:", 0), ("2", 130), ("_Total", 50)]);
+
+        Assert.Equal([new("0 C:", 100), new("1 D: E:", 0), new("2", 0)], disks);
+        Assert.Equal(["C:", "D: E:", "n° 2"], disks.Select(d => d.Label()));
+    }
+
+    [Fact]
+    public void Without_any_measure_the_diagnosis_never_says_that_all_is_well()
+    {
+        var cause = SlownessDiagnosis.Analyze([], [], ProcessCatalog.Default).Single();
+
+        Assert.Equal("Processeur ou disque illisibles", cause.Title);
+    }
+
+    [Fact]
+    public void A_minute_measured_in_part_only_never_says_that_all_is_well()
+    {
+        var minute = Minute(5, 5);
+        var end = DateTimeOffset.UnixEpoch.AddSeconds(60);
+        string Title(IEnumerable<SensorSnapshot> samples) => SlownessDiagnosis.Analyze([.. samples], [], ProcessCatalog.Default, endedAt: end).Single().Title;
+
+        Assert.Equal("Aucune surcharge pendant la mesure", Title(minute));
+        // Une mesure ratée de temps en temps, ou l'intervalle le plus lent : la minute reste couverte.
+        Assert.Equal("Aucune surcharge pendant la mesure", Title(minute.Where((_, i) => i % 5 == 4)));
+
+        Assert.Equal("Mesure trop incomplète pour conclure", Title(minute.Take(3)));
+        Assert.Contains("12 s", SlownessDiagnosis.IncompleteNote([.. minute.Take(3)], end), StringComparison.Ordinal);
+        Assert.Null(SlownessDiagnosis.IncompleteNote(minute, end));
+
+        // Une cause vue reste dite.
+        Assert.Contains("saturé", Title(Minute(100, 0).Take(3)), StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Calm_pc_gets_a_reassuring_answer()
     {

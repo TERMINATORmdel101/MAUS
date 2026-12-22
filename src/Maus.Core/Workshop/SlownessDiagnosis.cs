@@ -16,6 +16,12 @@ public static class SlownessDiagnosis
     private const int DiskBusyPercent = 80;
     private const int GpuBusyPercent = 90;
 
+    /// <summary>Temps couvert au plus par une mesure : deux fois l'intervalle le plus lent proposé dans les paramètres (5 s).</summary>
+    private static readonly TimeSpan MeasureReach = TimeSpan.FromSeconds(10);
+
+    /// <summary>Part de la minute à avoir mesurée pour dire « aucune surcharge ». Choisie par MAUS, sans source publiée.</summary>
+    private static readonly TimeSpan EnoughToConclude = TimeSpan.FromSeconds(45);
+
     /// <summary>Ces seuils n'ont pas de source publiée : la phrase est affichée avec le résultat (principe 7).</summary>
     public static string ThresholdNote => T("Seuils de ce diagnostic : processeur {0} %, mémoire {1} %, disque {2} %, carte graphique {3} %. Ils sont choisis par MAUS, sans source publiée.",
         CpuBusyPercent, MemoryFullPercent, DiskBusyPercent, GpuBusyPercent);
@@ -25,7 +31,8 @@ public static class SlownessDiagnosis
     /// <param name="catalog">Explication des processus connus.</param>
     /// <param name="cpuMaxC">Température maximale du processeur selon son fabricant (catalogue des seuils), si connue.</param>
     /// <param name="folders">Dossiers de Windows ; par défaut ceux de ce PC.</param>
-    public static IReadOnlyList<SlownessCause> Analyze(IReadOnlyCollection<SensorSnapshot> samples, IReadOnlyList<ProcessSample> processes, ProcessCatalog catalog, int? cpuMaxC = null, SystemFolders? folders = null)
+    /// <param name="endedAt">Fin de la minute : dit si elle a été assez mesurée pour conclure (<see cref="IncompleteNote"/>). <c>null</c> : non jugé.</param>
+    public static IReadOnlyList<SlownessCause> Analyze(IReadOnlyCollection<SensorSnapshot> samples, IReadOnlyList<ProcessSample> processes, ProcessCatalog catalog, int? cpuMaxC = null, SystemFolders? folders = null, DateTimeOffset? endedAt = null)
     {
         ArgumentNullException.ThrowIfNull(catalog);
         ArgumentNullException.ThrowIfNull(samples);
@@ -33,12 +40,18 @@ public static class SlownessDiagnosis
         var causes = new List<SlownessCause>();
         if (samples.Count == 0)
         {
-            return causes;
+            return [Unreadable()];
         }
 
         var cpu = Average(samples, s => s.CpuPercent);
         var memory = Average(samples, s => s.MemoryPercent);
-        var disk = Average(samples, s => s.DiskActivePercent);
+        // La moyenne de la minute pour chaque disque, puis le plus chargé : le maximum à chaque seconde ferait passer deux disques à
+        // moitié occupés pour un disque saturé. Un disque absent d'une mesure y compte comme au repos.
+        var perDisk = samples.Where(s => s.Disks.Count > 0).ToList();
+        var disks = perDisk.SelectMany(s => s.Disks).GroupBy(d => d.Name, StringComparer.Ordinal)
+            .Select(g => new DiskActivity(g.Key, g.Sum(d => d.ActivePercent) / perDisk.Count)).ToList();
+        var busiest = disks.MaxBy(d => d.ActivePercent);
+        var disk = busiest?.ActivePercent ?? Average(samples, s => s.DiskActivePercent);
         var gpu = samples.SelectMany(s => s.Gpus).Select(g => g.UtilizationPercent).OfType<double>().DefaultIfEmpty(0).Average();
 
         var topCpu = processes.Where(p => p.Pid != 0).OrderByDescending(p => p.CpuPercent).FirstOrDefault();
@@ -60,7 +73,9 @@ public static class SlownessDiagnosis
             var who = processes.OrderByDescending(p => p.IoBytesPerSecond).FirstOrDefault() is { IoBytesPerSecond: > 1_000_000 } top
                 ? T(" Le plus gros lecteur-écrivain (disque, réseau, cache) : {0} ({1:0.0} Mo/s).", top.Name, top.IoBytesPerSecond / 1_048_576)
                 : string.Empty;
-            causes.Add(new(T("Le disque est saturé ({0:0} % d'activité)", disk), T("Un disque occupé en permanence fait attendre tous les programmes ; c'est très sensible sur un disque dur.") + who, "M11", disk.Value));
+            causes.Add(busiest is not null && disks.Count > 1
+                ? new(T("Le disque {0} est saturé ({1:0} % d'activité)", busiest.Label(), disk), T("Un disque occupé en permanence fait attendre les programmes qui s'en servent ; c'est très sensible sur un disque dur.") + who, "M11", disk.Value)
+                : new(T("Le disque est saturé ({0:0} % d'activité)", disk), T("Un disque occupé en permanence fait attendre tous les programmes ; c'est très sensible sur un disque dur.") + who, "M11", disk.Value));
         }
 
         // La limite du processeur ou de son fabricant, jamais la zone ACPI : approximative, et aucun seuil publié ne vaut pour toutes
@@ -79,9 +94,13 @@ public static class SlownessDiagnosis
 
         if (causes.Count == 0 && (cpu is null || disk is null))
         {
-            causes.Add(new(T("Processeur ou disque illisibles"),
-                T("Pendant cette minute, MAUS n'a pas pu lire le processeur ou le disque : il ne peut pas dire s'ils étaient surchargés."),
-                "M12", 0));
+            causes.Add(Unreadable());
+        }
+
+        if (causes.Count == 0 && endedAt is { } end && IncompleteNote(samples, end) is { } incomplete)
+        {
+            causes.Add(new(T("Mesure trop incomplète pour conclure"),
+                incomplete + " " + T("Il ne peut pas dire si le processeur, la mémoire ou le disque étaient surchargés le reste du temps. Relancez le diagnostic."), "M12", 0));
         }
 
         if (causes.Count == 0)
@@ -93,6 +112,28 @@ public static class SlownessDiagnosis
 
         return causes.OrderByDescending(c => c.Weight).Take(3).ToList();
     }
+
+    /// <summary>Dit que la minute n'a été mesurée qu'en partie ; <c>null</c> si elle l'a été assez pour conclure.</summary>
+    public static string? IncompleteNote(IReadOnlyCollection<SensorSnapshot> samples, DateTimeOffset endedAt)
+    {
+        ArgumentNullException.ThrowIfNull(samples);
+
+        // Chaque mesure vaut jusqu'à la suivante, dans la limite de MeasureReach : un moteur muet ne compte pas comme un PC au repos.
+        var times = samples.Select(s => s.At).Order().Append(endedAt).ToList();
+        var measured = TimeSpan.Zero;
+        for (var i = 1; i < times.Count; i++)
+        {
+            var gap = times[i] - times[i - 1];
+            measured += gap < MeasureReach ? gap : MeasureReach;
+        }
+
+        return measured >= EnoughToConclude ? null
+            : T("MAUS n'a pu mesurer que {0:0} s de cette minute.", Math.Max(0, measured.TotalSeconds));
+    }
+
+    private static SlownessCause Unreadable() => new(T("Processeur ou disque illisibles"),
+        T("Pendant cette minute, MAUS n'a pas pu lire le processeur ou le disque : il ne peut pas dire s'ils étaient surchargés."),
+        "M12", 0);
 
     private static double? Average(IReadOnlyCollection<SensorSnapshot> samples, Func<SensorSnapshot, double?> selector)
     {

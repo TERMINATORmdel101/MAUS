@@ -21,7 +21,24 @@ public sealed record DatedBootTime(DateTimeOffset At, double Seconds);
 
 /// <summary>Résultat d'un test de refroidissement.</summary>
 /// <param name="DatedByFile">Ancien chiffre de <c>cooling.txt</c>, sans date : celle du fichier le remplace.</param>
-public sealed record HealthLogCooling(double RiseC, double? IdleC = null, double? PeakC = null, double? BackInSeconds = null, bool DatedByFile = false);
+/// <param name="Load">Charge du test ; absente des tests notés avant que MAUS ne la garde.</param>
+/// <param name="AtLimit">Le pic a atteint la limite de température du processeur ; <c>null</c> si MAUS ne la connaissait pas.</param>
+public sealed record HealthLogCooling(double RiseC, double? IdleC = null, double? PeakC = null, double? BackInSeconds = null, bool DatedByFile = false, string? Load = null, bool? AtLimit = null)
+{
+    /// <summary>Charge « Automatique », la seule de ce test.</summary>
+    public const string AutomaticLoad = "automatic";
+
+    /// <summary>
+    /// Deux tests ne se comparent qu'à la même charge, et sous la limite : à sa limite, le processeur ralentit, son pic ne monte
+    /// plus, et l'écart avec le repos diminue même si le refroidissement se dégrade.
+    /// </summary>
+    [JsonIgnore]
+    public bool IsComparable => Load == AutomaticLoad && AtLimit != true;
+
+    /// <summary>Test noté quand MAUS ne connaissait pas la limite du processeur : son pic, lui, est noté, et se juge dès qu'elle est connue.</summary>
+    public HealthLogCooling JudgedWith(int? limitC) =>
+        AtLimit is null && PeakC is { } peak && limitC is { } limit ? this with { AtLimit = ThermalRules.CpuAtLimit(peak, limit) } : this;
+}
 
 /// <summary>Une ligne du carnet : un audit, ou un test de refroidissement.</summary>
 public sealed record HealthLogEntry(DateTimeOffset At)
@@ -269,7 +286,8 @@ public sealed class HealthLogStore(string path, string? oldCoolingPath = null, A
     /// <summary>Note un test de refroidissement, après l'ancien chiffre de <c>cooling.txt</c> s'il n'est pas encore dans le carnet.</summary>
     /// <exception cref="IOException">Fichier momentanément illisible (laissé intact) ou écriture impossible.</exception>
     /// <exception cref="UnauthorizedAccessException">Écriture refusée.</exception>
-    public void AddCooling(CoolingResult result, DateTimeOffset at)
+    /// <param name="limitC">Limite de température du processeur, si elle est connue.</param>
+    public void AddCooling(CoolingResult result, DateTimeOffset at, int? limitC = null)
     {
         ArgumentNullException.ThrowIfNull(result);
         if (_file.TryLoad(out var kept) && !kept.Any(e => e.Cooling is not null) && OldCooling() is { } old)
@@ -277,7 +295,10 @@ public sealed class HealthLogStore(string path, string? oldCoolingPath = null, A
             _file.Add(old);
         }
 
-        _file.Add(new HealthLogEntry(at) { Cooling = new HealthLogCooling(result.RiseC, result.IdleC, result.PeakC, result.BackInSeconds) });
+        _file.Add(new HealthLogEntry(at)
+        {
+            Cooling = new HealthLogCooling(result.RiseC, result.IdleC, result.PeakC, result.BackInSeconds, Load: HealthLogCooling.AutomaticLoad, AtLimit: result.AtLimit(limitC)),
+        });
     }
 
     /// <summary>Bornes : les derniers audits et les derniers tests, plus la ligne où chaque courbe commence (la « première valeur »).</summary>
@@ -339,7 +360,11 @@ public sealed class HealthLogStore(string path, string? oldCoolingPath = null, A
             Disks = disks,
             Batteries = batteries,
             Boots = boots,
-            Cooling = entry.Cooling is null ? null : entry.Cooling with { BackInSeconds = StoredValues.Within(entry.Cooling.BackInSeconds, 0, HighestSeconds) },
+            Cooling = entry.Cooling is null ? null : entry.Cooling with
+            {
+                BackInSeconds = StoredValues.Within(entry.Cooling.BackInSeconds, 0, HighestSeconds),
+                Load = entry.Cooling.Load == HealthLogCooling.AutomaticLoad ? HealthLogCooling.AutomaticLoad : null,
+            },
         };
     }
 

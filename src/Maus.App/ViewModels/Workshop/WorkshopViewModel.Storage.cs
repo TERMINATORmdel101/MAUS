@@ -149,21 +149,85 @@ public sealed partial class WorkshopViewModel
         _ => T("{0} octets", bytes),
     };
 
-    private void LoadDrives()
+    /// <summary>
+    /// Un lecteur de Windows. Son type se lit sans l'interroger ; sa place, elle, attend sa réponse, qui peut tarder sur un lecteur
+    /// réseau absent. <c>null</c> : lecteur pas prêt.
+    /// </summary>
+    internal sealed record DriveProbe(string Root, DriveType Type, Func<(long Free, long Total)?> ReadSpace);
+
+    /// <summary>Lecteurs de ce PC ; remplaçable pour les tests.</summary>
+    internal Func<IReadOnlyList<DriveProbe>> ReadDrives { get; init; } = () =>
+        [.. DriveInfo.GetDrives().Select(d => new DriveProbe(d.Name, d.DriveType, () => d.IsReady ? (d.AvailableFreeSpace, d.TotalSize) : null))];
+
+    /// <summary>Les listes de lecteurs sont à relire : page ou tuile rouverte depuis la dernière lecture.</summary>
+    private bool _drivesStale = true;
+
+    /// <summary>
+    /// Relit les disques et les clés, hors du fil de la fenêtre, en gardant le lecteur choisi. Un test ou une analyse parti entre-temps
+    /// garde sa liste : elle sera relue après.
+    /// </summary>
+    private async Task ReadDrivesAsync()
     {
+        _drivesStale = false;
         try
         {
-            foreach (var drive in DriveInfo.GetDrives().Where(d => d.DriveType == DriveType.Fixed && d.IsReady))
+            var (disks, keys) = await Task.Run(() =>
             {
-                Drives.Add(new(T("{0} · {1} libres sur {2}", drive.Name.TrimEnd('\\'), FormatSize(drive.AvailableFreeSpace), FormatSize(drive.TotalSize)), drive.RootDirectory.FullName));
+                var drives = ReadDrives();
+                return (DriveOptions(drives, DriveType.Fixed), DriveOptions(drives, DriveType.Removable));
+            });
+            _drivesStale |= IsTesting || IsScanning;
+            if (!IsTesting)
+            {
+                RemovableDrive = Refill(RemovableDrives, keys, RemovableDrive);
+            }
+
+            if (!IsTesting && !IsScanning)
+            {
+                Drive = Refill(Drives, disks, Drive);
             }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             ScanStatus = T("La liste des lecteurs n'a pas pu être lue : {0}", Maus.Core.Diagnostics.ErrorText.For(ex));
         }
+    }
 
-        Drive = Drives.FirstOrDefault();
+    /// <summary>Le type d'abord : un lecteur d'un autre type n'est jamais interrogé. Un lecteur qui répond par une erreur n'est pas proposé.</summary>
+    private static List<TestOption<string>> DriveOptions(IReadOnlyList<DriveProbe> drives, DriveType type)
+    {
+        var options = new List<TestOption<string>>();
+        foreach (var drive in drives.Where(d => d.Type == type))
+        {
+            try
+            {
+                if (drive.ReadSpace() is { } space)
+                {
+                    options.Add(new(T("{0} · {1} libres sur {2}", drive.Root.TrimEnd('\\'), FormatSize(space.Free), FormatSize(space.Total)), drive.Root));
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                Maus.Core.Diagnostics.Breadcrumbs.Add("lecteur sans réponse (" + ex.GetType().Name + ")");
+            }
+        }
+
+        return options;
+    }
+
+    /// <summary>Remplit la liste et rend le lecteur à choisir : le même qu'avant, d'après sa lettre (son libellé contient la place libre).</summary>
+    private static TestOption<string>? Refill(ObservableCollection<TestOption<string>> list, List<TestOption<string>> options, TestOption<string>? chosen)
+    {
+        if (!list.SequenceEqual(options))
+        {
+            list.Clear();
+            foreach (var option in options)
+            {
+                list.Add(option);
+            }
+        }
+
+        return options.Find(o => o.Value == chosen?.Value) ?? options.FirstOrDefault();
     }
 
     private async Task ScanAsync()
@@ -285,7 +349,7 @@ public sealed partial class WorkshopViewModel
             return;
         }
 
-        await RunGuardedTestAsync(status => DiskStatus = status, async cancellationToken =>
+        await RunGuardedTestAsync(TestTrace.Disk, status => DiskStatus = status, async cancellationToken =>
         {
             DiskStatus = T("Test en cours…");
             var progress = new Progress<DiskSpeedProgress>(p =>
@@ -294,7 +358,7 @@ public sealed partial class WorkshopViewModel
                 DiskStatus = T("{0} · {1:0} %", p.Step, p.Percent);
             });
             var result = await DiskSpeedTest.RunAsync(folder, DiskSize.Value, progress, cancellationToken);
-            DiskProgress = 100;
+            DiskProgress = result.Aborted ? DiskProgress : 100;
             if (result.Aborted)
             {
                 Report(TestOutcome.Stopped);
@@ -303,7 +367,7 @@ public sealed partial class WorkshopViewModel
             }
 
             Report(TestOutcome.Good);
-            SaveScore(BenchmarkHistory.CreateDefault(), new BenchmarkEntry(ScoreTrends.DiskKind(root), result.ReadMegabytesPerSecond ?? 0, true, DateTimeOffset.Now, root));
+            SaveScore(new BenchmarkEntry(ScoreTrends.DiskKind(root), result.ReadMegabytesPerSecond ?? 0, true, DateTimeOffset.Now, root));
             DiskStatus = T("Écriture : {0:N0} Mo/s · lecture : {1:N0} Mo/s · accès aléatoires : {2:N0} par seconde ({3:0.00} ms chacun).", result.WriteMegabytesPerSecond, result.ReadMegabytesPerSecond, result.RandomReadsPerSecond, result.RandomLatencyMilliseconds)
                 + " " + T("Repères : disque dur 100 à 250 Mo/s et environ 100 accès par seconde ; SSD SATA 450 à 550 Mo/s ; SSD NVMe 2 000 à 7 000 Mo/s et plus, avec des milliers d'accès par seconde. Mesure simple : les chiffres des fabricants, obtenus avec beaucoup de demandes en parallèle, sont plus élevés. Ces repères sont choisis par MAUS, sans source publiée.");
         });

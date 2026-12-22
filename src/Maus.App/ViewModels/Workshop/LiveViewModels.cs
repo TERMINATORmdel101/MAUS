@@ -113,10 +113,10 @@ public sealed class LiveViewModel : ObservableObject
     /// <summary>Température maximale du processeur selon le catalogue des seuils (nom du modèle), si connue.</summary>
     public int? CpuMaxC { get; set; }
 
-    /// <summary>En pleine charge, le processeur ralentit pour ne pas dépasser cette limite (Ryzen 7000 et 9000, catalogue des seuils).</summary>
+    /// <summary>En pleine charge, le processeur ralentit pour ne pas dépasser cette limite (Ryzen 5000, 7000 et 9000, catalogue des seuils).</summary>
     public bool CpuHeldAtLimit { get; set; }
 
-    /// <summary>AMD le dit conçu pour s'y maintenir sans risque (Ryzen 7000 sans 3D V-Cache, catalogue des seuils).</summary>
+    /// <summary>AMD le dit conçu pour monter jusqu'à cette limite en forte charge (Ryzen 7000 sans 3D V-Cache et certains Ryzen 5000, catalogue des seuils).</summary>
     public bool CpuHeldByDesign { get; set; }
 
     /// <summary>Toutes les mesures du pilote PawnIO, prêtes à afficher (vide sans pilote).</summary>
@@ -196,7 +196,9 @@ public sealed class LiveViewModel : ObservableObject
             temperature is { } value && gpu?.SlowdownTemperatureC is { } slow
                 ? new GaugeInfo(T("Température"), 20, slow + 10, slow - 10, slow, value, T("ralentit à {0} °C", slow) + " · " + Ui.GaugeOrangeZone)
                 : null);
-        Disk.Update(Percent(snapshot.DiskActivePercent), T("lecture {0} · écriture {1}", Rate(snapshot.DiskReadBytesPerSecond), Rate(snapshot.DiskWriteBytesPerSecond)), _history.Series(s => s.DiskActivePercent));
+        // Plusieurs disques : la charge est celle du plus occupé, nommé ; les débits restent ceux de tous les disques.
+        var busiest = snapshot.Disks.Count > 1 ? T("le plus occupé : {0}", snapshot.Disks.MaxBy(d => d.ActivePercent)!.Label()) + " · " : string.Empty;
+        Disk.Update(Percent(snapshot.DiskActivePercent), busiest + T("lecture {0} · écriture {1}", Rate(snapshot.DiskReadBytesPerSecond), Rate(snapshot.DiskWriteBytesPerSecond)), _history.Series(s => s.DiskActivePercent));
         Network.Update(Rate(snapshot.NetworkBytesPerSecond), string.Empty, _history.Series(s => s.NetworkBytesPerSecond));
 
         ShowReadings(snapshot.Readings);

@@ -42,9 +42,22 @@ public static class RealCapacityTest
     /// <summary>Dossiers que Windows crée lui-même à la racine d'un support : ce ne sont pas des fichiers de l'utilisateur.</summary>
     private static readonly string[] SystemEntries = ["System Volume Information", "$RECYCLE.BIN"];
 
-    /// <summary>Place à tester : la place libre, plus celle des fichiers laissés par un test interrompu, qui seront retirés au début du test.</summary>
-    public static long Testable(string root) =>
-        Math.Max(0, new DriveInfo(root).AvailableFreeSpace + Leftovers(root).Sum(SizeOf) - Margin) / BlockBytes * BlockBytes;
+    /// <summary>
+    /// Place à tester (la place libre, plus celle des fichiers laissés par un test interrompu, qui seront retirés au début du test) et
+    /// taille annoncée par le volume ; <c>null</c> si le support ne répond pas (retiré, par exemple).
+    /// </summary>
+    public static (long Testable, long Total)? Space(string root)
+    {
+        try
+        {
+            var drive = new DriveInfo(root);
+            return (Math.Max(0, drive.AvailableFreeSpace + Leftovers(root).Sum(SizeOf) - Margin) / BlockBytes * BlockBytes, drive.TotalSize);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
 
     /// <summary>Fichiers « MAUS-capacite » laissés par un test interrompu (clé retirée, PC éteint pendant le test).</summary>
     public static IReadOnlyList<string> Leftovers(string folder)
@@ -94,7 +107,7 @@ public static class RealCapacityTest
 
     private static CapacityResult Run(string folder, long bytes, IProgress<CapacityProgress>? progress, Func<string, Stream> open, CancellationToken cancellationToken)
     {
-        // Restes d'un test interrompu : ils prennent la place à tester (Testable la compte déjà comme libre).
+        // Restes d'un test interrompu : ils prennent la place à tester (Space la compte déjà comme libre).
         Remove(Leftovers(folder));
 
         // Le cache de Windows étant contourné, le tampon doit commencer sur une frontière de secteur.
@@ -232,6 +245,9 @@ public sealed record CoolingResult(double IdleC, double PeakC, double? BackInSec
     public const double CalmMarginC = 5;
 
     public double RiseC => PeakC - IdleC;
+
+    /// <summary>Le pic est à la limite du processeur, où il ralentit de lui-même ; <c>null</c> si cette limite est inconnue.</summary>
+    public bool? AtLimit(int? limitC) => limitC is { } limit ? ThermalRules.CpuAtLimit(PeakC, limit) : null;
 
     public static CoolingResult? From(IReadOnlyList<double> idle, IReadOnlyList<double> load, IReadOnlyList<(double Seconds, double C)> after)
     {

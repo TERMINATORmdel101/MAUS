@@ -150,6 +150,12 @@ internal sealed class TestBench : IDisposable
                 Questions.Add((title, message));
                 return Answer(title, message);
             },
+            // Jamais la vraie boîte d'enregistrement : elle attendrait un clic. Sans dossier prévu, l'utilisateur renonce.
+            PickCheckReportPath = suggested =>
+            {
+                CheckReportQuestions.Add(suggested);
+                return CheckReportPath;
+            },
             AskLaptopChoice = () =>
             {
                 LaptopQuestions++;
@@ -173,6 +179,15 @@ internal sealed class TestBench : IDisposable
 
     /// <summary>La fenêtre n'a pas été remplacée (sa fermeture a été refusée).</summary>
     public bool RefuseWindowChange { get; set; }
+
+    /// <summary>Noms proposés pour le contrôle technique, un par demande d'emplacement.</summary>
+    public List<string> CheckReportQuestions { get; } = [];
+
+    /// <summary>Emplacement choisi pour le contrôle technique ; <c>null</c> = l'utilisateur renonce.</summary>
+    public string? CheckReportPath { get; set; }
+
+    /// <summary>Dossier temporaire de ce test.</summary>
+    public string Folder => _folder;
 
     public IMausEngine Engine { get; }
 

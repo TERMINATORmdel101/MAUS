@@ -23,7 +23,7 @@ public sealed record RestorePointsReading(ProtectionState Protection, IReadOnlyL
 /// <param name="CpuHeldAtLimit">
 /// En pleine charge, le processeur ralentit pour ne pas dépasser la limite du catalogue (<see cref="CpuTemperatureLimit.HeldAtLimit"/>).
 /// </param>
-/// <param name="CpuHeldByDesign">Le fabricant le dit conçu pour s'y maintenir sans risque (<see cref="CpuTemperatureLimit.HeldByDesign"/>).</param>
+/// <param name="CpuHeldByDesign">Le fabricant le dit conçu pour monter jusqu'à cette limite en forte charge (<see cref="CpuTemperatureLimit.HeldByDesign"/>).</param>
 public sealed record SensorState(bool PawnIoInstalled, string? PawnIoVersion, bool EngineElevated, string? Failure, bool IsStalled, int? CpuMaxC, bool CpuHeldAtLimit = false, bool CpuHeldByDesign = false);
 
 /// <summary>Une mesure des capteurs et l'état du pilote.</summary>

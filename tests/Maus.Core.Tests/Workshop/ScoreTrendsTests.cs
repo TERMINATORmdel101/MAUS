@@ -61,6 +61,41 @@ public class ScoreTrendsTests
         Assert.Equal("Pas encore de résultat.", ScoreTrends.Describe([]));
     }
 
+    [Theory]
+    [InlineData("measure:disk:wear", 2, 3, "(+1 point)")]
+    [InlineData("measure:disk:wear", 0, 5, "(+5 points)")]
+    [InlineData("measure:battery:health", 90, 88, "(-2 points)")]
+    [InlineData("measure:cpu:temperature", 70, 76, "(+6 °C)")]
+    public void A_measure_changes_by_points_or_degrees_never_by_percent(string kind, double before, double after, string expected)
+    {
+        var text = ScoreTrends.Describe([new(kind, before, true, Day), new(kind, after, true, Day.AddDays(30))]);
+
+        Assert.EndsWith(expected, text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void The_change_of_a_score_ignores_tests_made_in_other_conditions()
+    {
+        BenchmarkEntry Run(double score, int minutes, int day, bool battery = false) =>
+            new("cpu-multi", score, true, Day.AddDays(day), Duration: TimeSpan.FromMinutes(minutes), OnBattery: battery);
+
+        Assert.Contains("80 → 88", ScoreTrends.Describe([Run(100, 1, 0), Run(80, 5, 1), Run(88, 5, 2)]), StringComparison.Ordinal);
+
+        var alone = ScoreTrends.Describe([Run(100, 1, 0), Run(80, 5, 1)]);
+        Assert.DoesNotContain("→", alone, StringComparison.Ordinal);
+        Assert.Contains("Pas de comparaison", alone, StringComparison.Ordinal);
+
+        // Scores du processeur notés sans leur durée : jamais comparés, même entre eux.
+        var unknown = ScoreTrends.Describe([new("cpu-multi", 100, true, Day), new("cpu-multi", 78, true, Day.AddDays(1))]);
+        Assert.DoesNotContain("→", unknown, StringComparison.Ordinal);
+        Assert.Contains("vos tests précédents", unknown, StringComparison.Ordinal);
+
+        // Alimentation changée pendant le dernier test : la raison donnée est celle-là.
+        Assert.Contains("a changé pendant ce test", ScoreTrends.Describe([Run(80, 5, 0), Run(80, 5, 1) with { OnBattery = null }]), StringComparison.Ordinal);
+        Assert.Equal("5 min · sur batterie", ScoreTrends.Conditions(Run(80, 5, 1, battery: true)));
+        Assert.Equal(string.Empty, ScoreTrends.Conditions(new("ram", 30, true, Day)));
+    }
+
     [Fact]
     public void Health_history_is_kept_apart_from_tests()
     {

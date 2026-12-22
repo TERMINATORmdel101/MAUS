@@ -30,7 +30,8 @@ public static class ErrorText
 
     private static string Explain(Exception exception) => exception switch
     {
-        AggregateException { InnerExceptions.Count: 1 } single => Explain(single.InnerExceptions[0]),
+        // Plusieurs fils en échec ensemble (test de vitesse du disque) : la première erreur dit ce qui ne va pas.
+        AggregateException { InnerExceptions.Count: > 0 } grouped => Explain(grouped.InnerExceptions[0]),
         _ when IsMaus(exception) => exception.Message,
         OperationCanceledException => T("Opération interrompue : rien n'a été fait."),
         Win32Exception { NativeErrorCode: 1223 } => T("Vous avez annulé la demande d'autorisation de Windows : rien n'a été fait."),
