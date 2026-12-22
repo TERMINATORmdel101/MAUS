@@ -116,7 +116,7 @@ public static class BeforeAfter
                 BeforeAfterVerdict.NotMeasurable,
                 null,
                 null,
-                count == 1 ? T("Cette correction ne se mesure pas ainsi.") : T("Ces corrections ne se mesurent pas ainsi."),
+                count == 1 ? T("MAUS ne compare pas le temps de démarrage pour cette correction.") : T("MAUS ne compare pas le temps de démarrage pour ces corrections."),
                 null,
                 null);
         }

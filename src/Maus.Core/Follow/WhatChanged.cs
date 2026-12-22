@@ -164,6 +164,19 @@ public static partial class WhatChanged
             ? StartupAppsModule.EntrySourceIds.FirstOrDefault(source => findingId.StartsWith($"{StartupModule}.{source}-", StringComparison.Ordinal))
             : null;
 
+    /// <summary>Entrée de démarrage : son titre porte le nom d'un programme, pas un texte de MAUS.</summary>
+    internal static bool IsStartupEntry(string findingId) => SourceOf(findingId) is not null;
+
+    /// <summary>
+    /// Où une entrée de démarrage est inscrite (« registre de l'utilisateur (Run) »), pour départager deux lignes du même nom : son
+    /// changement, ou celui de son verdict. <c>null</c> pour tout autre changement.
+    /// </summary>
+    public static string? StartupSource(PcChange change)
+    {
+        ArgumentNullException.ThrowIfNull(change);
+        return change.FindingId is { } id && SourceOf(id) is { } source ? StartupAppsModule.SourceLabelOf(source) : null;
+    }
+
     private static View? StartupView(AuditSnapshot snapshot)
     {
         if (!snapshot.Findings.Any(f => f.ModuleId == StartupModule))
@@ -234,7 +247,11 @@ public static partial class WhatChanged
         public WhatChangedReport Report() => new(
             older,
             newer,
-            [.. _changes.OrderByDescending(c => c.FirstAfter).ThenBy(c => c.Family).ThenBy(c => c.Name, StringComparer.CurrentCulture)],
+            [
+                // Les constats gardent l'ordre de la comparaison (ce qui s'aggrave d'abord, puis le plus grave) ; le reste va par nom.
+                .. _changes.OrderByDescending(c => c.FirstAfter).ThenBy(c => c.Family)
+                    .ThenBy(c => c.Family == ChangeFamily.Finding ? string.Empty : c.Name, StringComparer.CurrentCulture),
+            ],
             _notes);
 
         public void CompareWindows()

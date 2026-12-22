@@ -71,7 +71,7 @@ public static class AfterBuildReview
         }
 
         return check.Current is { Length: > 0 } current
-            ? T("{0} : marqué « voulu » par vous ({1}).", check.Title, current)
+            ? T("{0} : {1}. Marqué « voulu » par vous.", check.Title, current)
             : T("{0} : marqué « voulu » par vous.", check.Title);
     }
 }

@@ -1720,8 +1720,87 @@ public sealed class SmallViewModelsTests
     {
         var view = View(TestBench.Finding("M11.x"));
 
-        Assert.Equal(TestBench.Shown("Constaté : valeur lue   ·   Attendu : valeur attendue"), view.Values);
+        Assert.Equal(("valeur lue", "valeur attendue"), (view.Found, view.Expected));
+        Assert.True(view.HasExpected);
+        Assert.False(view.IsFoundCut);
+        Assert.Equal(TestBench.Shown("Constaté : valeur lue\nAttendu : valeur attendue"), view.Values);
         Assert.Contains("M11.x", view.Identity, StringComparison.Ordinal);
+
+        var alone = View(TestBench.Finding("M11.x") with { Expected = null });
+        Assert.False(alone.HasExpected);
+        Assert.Equal(TestBench.Shown("Constaté : valeur lue"), alone.Values);
+        Assert.False(View(TestBench.Finding("M11.x") with { Current = null }).HasValues);
+    }
+
+    /// <summary>Une longue liste ne remplit pas la carte : son début sous le titre, le texte entier sous « Détails techniques ».</summary>
+    [Fact]
+    public void A_long_value_is_cut_under_the_title_and_whole_in_the_details()
+    {
+        var list = string.Join(", ", Enumerable.Range(1, 60).Select(i => "Logiciel" + i));
+        var view = View(TestBench.Finding("M20.x") with { Current = list });
+
+        Assert.True(view.IsFoundCut);
+        Assert.InRange(view.Found.Length, 200, 300);
+        Assert.EndsWith("…", view.Found, StringComparison.Ordinal);
+        Assert.StartsWith(view.Found[..^1] + ",", list, StringComparison.Ordinal);
+        Assert.Contains(list, view.Values, StringComparison.Ordinal);
+
+        // Un texte sans espace se coupe aussi, sans séparer les deux moitiés d'un signe.
+        var path = View(TestBench.Finding("M20.x") with { Current = new string('a', 298) + "\U0001F600" + new string('b', 40) });
+        Assert.Equal(new string('a', 298) + "…", path.Found);
+    }
+
+    /// <summary>La pastille d'une correction dit le nom du module ; son code ne reste que dans l'infobulle et les titres de groupe.</summary>
+    [Fact]
+    public void A_change_names_its_module_without_its_code()
+    {
+        var row = new ChangeViewModel(TestBench.Change("M06.a"));
+
+        Assert.StartsWith("Interface et effets visuels  ·  Recommandé", row.Badges, StringComparison.Ordinal);
+        Assert.DoesNotContain("M06", row.Badges, StringComparison.Ordinal);
+    }
+
+    /// <summary>Texte d'accueil des points de restauration : droits ouverts, il ne renvoie pas à un bouton qui n'est plus à l'écran.</summary>
+    [Fact]
+    public void The_restore_points_card_only_asks_for_rights_that_are_missing() => UiThread.Run(() =>
+    {
+        Assert.Contains("« Toutes les fonctionnalités »", MainViewModel.RestorePointsIntro(full: false), StringComparison.Ordinal);
+        Assert.DoesNotContain("Toutes les fonctionnalités", MainViewModel.RestorePointsIntro(full: true), StringComparison.Ordinal);
+        Assert.EndsWith("« Afficher les points » les liste.", MainViewModel.RestorePointsIntro(full: true), StringComparison.Ordinal);
+
+        using var bench = new TestBench();
+        Assert.Equal(TestBench.Shown(MainViewModel.RestorePointsIntro(ElevationState.Current.IsFull)), bench.ViewModel.RestorePointsText);
+        return Task.CompletedTask;
+    });
+
+    /// <summary>L'en-tête compte ce que le dernier plan propose de nouveau comme les lignes le disent : des corrections, pas des valeurs.</summary>
+    [Fact]
+    public void A_session_counts_apart_the_fixes_that_are_no_longer_in_place()
+    {
+        string Summary(params string[] comeBack) => new SessionViewModel(
+            SessionWith(Maus.Core.Fixes.EntryState.Applied, Maus.Core.Fixes.EntryState.Applied, Maus.Core.Fixes.EntryState.Applied, Maus.Core.Fixes.EntryState.Reverted),
+            (_, _) => Task.CompletedTask,
+            comeBack: comeBack.ToHashSet(StringComparer.Ordinal)).Summary;
+
+        Assert.StartsWith("3 valeurs en place, 1 restaurée ·", Summary(), StringComparison.Ordinal);
+        Assert.StartsWith("1 correction n'est plus en place, 2 autres valeurs en place, 1 restaurée ·", Summary("M06.0"), StringComparison.Ordinal);
+        Assert.StartsWith("3 corrections ne sont plus en place, 0 autre valeur en place, 1 restaurée ·", Summary("M06.0", "M06.1", "M06.2"), StringComparison.Ordinal);
+
+        // Une valeur déjà annulée n'est pas comptée deux fois.
+        Assert.StartsWith("3 valeurs en place, 1 restaurée ·", Summary("M06.3"), StringComparison.Ordinal);
+
+        // Une correction de trois valeurs compte pour une : l'audit ne dit pas lesquelles sont revenues.
+        var three = SessionWith(Maus.Core.Fixes.EntryState.Applied, Maus.Core.Fixes.EntryState.Applied, Maus.Core.Fixes.EntryState.Applied);
+        var one = new SessionViewModel(
+            new Maus.Core.Fixes.JournalSession
+            {
+                Id = "s",
+                CreatedAt = three.CreatedAt,
+                Entries = [.. three.Entries.Select(e => new Maus.Core.Fixes.JournalEntry { ChangeId = "M06.0", ModuleId = "M06", ChangeTitle = "Correction", Key = e.Key, State = e.State })],
+            },
+            (_, _) => Task.CompletedTask,
+            comeBack: new HashSet<string>(StringComparer.Ordinal) { "M06.0" });
+        Assert.StartsWith("1 correction n'est plus en place, 0 autre valeur en place, 0 restaurée ·", one.Summary, StringComparison.Ordinal);
     }
 
     [Fact]

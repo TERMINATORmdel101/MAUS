@@ -5,14 +5,17 @@ using Maus.Core;
 using Maus.Core.Diagnostics;
 using Maus.Core.Follow;
 using Maus.Core.Platform;
+using Maus.Core.Reporting;
 using static Maus.Core.Localization.Texts;
 
 namespace Maus.App.ViewModels;
 
-/// <summary>Une correction encore appliquée, dans la carte « Windows a-t-il défait mes réglages ? ».</summary>
+/// <summary>Une correction que le journal ne dit pas annulée, dans la carte « Windows a-t-il défait mes réglages ? ».</summary>
 public sealed record WindowsUndidRow(Tone Tone, string State, string Title, string Detail)
 {
     public override string ToString() => Title;
+
+    public string Detail { get; } = ShownText.WithSignsKept(Detail)!;
 }
 
 /// <summary>
@@ -23,7 +26,7 @@ public sealed partial class MainViewModel
 {
     private bool _windowsUndidShown;
 
-    /// <summary>Corrections plus en place ou non contrôlées : toujours visibles.</summary>
+    /// <summary>Corrections qui ne sont plus en place ou non contrôlées : toujours visibles.</summary>
     public ObservableCollection<WindowsUndidRow> WindowsUndidRows { get; } = [];
 
     /// <summary>Corrections en place, comptées dans le résumé : leur liste est repliée.</summary>
@@ -60,7 +63,7 @@ public sealed partial class MainViewModel
 
     private ICommand? _windowsUndidRecheck;
 
-    /// <summary>Recoche ce qui a été remis et ouvre les corrections : rien n'est écrit, la décision reste à l'utilisateur.</summary>
+    /// <summary>Recoche ce qui n'est plus en place et ouvre les corrections : rien n'est écrit, la décision reste à l'utilisateur.</summary>
     public ICommand WindowsUndidRecheckCommand => _windowsUndidRecheck ??= new AsyncCommand(() =>
     {
         RecheckComeBackCommand.Execute(null);
@@ -113,11 +116,11 @@ public sealed partial class MainViewModel
         }
 
         WindowsUndidNeedsRights = !canRead;
-        WindowsUndidNotice = failure ?? _journalNotice ?? _journalListing?.SetAsideNotice ?? string.Empty;
-        WindowsUndidBuildNote = BuildNoteOf(report);
+        WindowsUndidNotice = ShownText.WithSignsKept(failure ?? _journalNotice ?? _journalListing?.SetAsideNotice) ?? string.Empty;
+        WindowsUndidBuildNote = ShownText.WithSignsKept(BuildNoteOf(report))!;
         HasWindowsUndidBuildChange = report.BuildChanged;
-        WindowsUndidSummary = SummaryOf(report, canRead);
-        WindowsUndidNextStep = NextStepOf(report, canRead, planKnown);
+        WindowsUndidSummary = ShownText.WithSignsKept(SummaryOf(report, canRead))!;
+        WindowsUndidNextStep = ShownText.WithSignsKept(NextStepOf(report, canRead, planKnown))!;
         foreach (var name in new[]
         {
             nameof(HasWindowsUndidInPlaceRows), nameof(WindowsUndidNeedsRights), nameof(WindowsUndidCanAudit), nameof(WindowsUndidNotice), nameof(HasWindowsUndidNotice),
@@ -163,7 +166,17 @@ public sealed partial class MainViewModel
                 : T("Aucune correction encore appliquée dans les séances que MAUS peut lire : cette carte n'a rien à contrôler.");
         }
 
-        return T("{0} : {1} en place, {2} plus en place, {3}.", Plural(report.Fixes.Count, T("Sur {0} correction encore appliquée"), T("Sur {0} corrections encore appliquées")), report.Count(FixHoldState.InPlace), report.Count(FixHoldState.NotInPlace), Plural(report.Count(FixHoldState.NotChecked), T("{0} non contrôlée"), T("{0} non contrôlées")));
+        // Seuls les comptes qui existent : « 0 n'est plus en place » se lirait de travers. Ce qui n'est pas contrôlé est toujours dit.
+        string? Part(FixHoldState state, string one, string many) => report.Count(state) is > 0 and var count ? Plural(count, one, many) : null;
+        return T(
+            "{0} : {1}.",
+            Plural(report.Fixes.Count, T("Sur {0} correction que vous n'avez pas annulée"), T("Sur {0} corrections que vous n'avez pas annulées")),
+            string.Join(", ", new[]
+            {
+                Part(FixHoldState.NotInPlace, T("{0} n'est plus en place"), T("{0} ne sont plus en place")),
+                Part(FixHoldState.InPlace, T("{0} est toujours en place"), T("{0} sont toujours en place")),
+                Part(FixHoldState.NotChecked, T("{0} non contrôlée"), T("{0} non contrôlées")),
+            }.OfType<string>()));
     }
 
     private static string BuildNoteOf(FixHoldReport report)
@@ -181,7 +194,7 @@ public sealed partial class MainViewModel
 
         return report.BuildChanged
             ? T("Windows a changé de version depuis le dernier audit du {0:g} (build {1} → {2}). Les états ci-dessous datent d'avant ce changement : relancez l'audit pour savoir si vos corrections tiennent encore.", when, report.AuditBuild!, report.CurrentBuild!)
-            : T("Dernier audit : le {0:g}, avec la même version de Windows (build {1}).", when, report.CurrentBuild!);
+            : T("Dernier audit : le {0:g}. Windows n'a pas changé de version depuis (build {1}).", when, report.CurrentBuild!);
     }
 
     private string NextStepOf(FixHoldReport report, bool canRead, bool planKnown)
@@ -195,7 +208,7 @@ public sealed partial class MainViewModel
 
         if (HasComeBackChanges)
         {
-            return T("Rien n'est réappliqué tout seul : ce bouton coche de nouveau ces corrections et ouvre la page Corrections, à vous de décider. Une valeur remise l'a peut-être été exprès.");
+            return T("Rien n'est réappliqué tout seul : ce bouton coche de nouveau ces corrections et ouvre la page Corrections, à vous de décider. Si vous aviez changé un de ces réglages exprès, décochez-le.");
         }
 
         return report.Count(FixHoldState.NotInPlace) > 0 && !planKnown
@@ -210,7 +223,7 @@ public sealed partial class MainViewModel
         return fix.State switch
         {
             FixHoldState.InPlace => new(Tone.Mint, T("En place"), fix.Title, T("Appliquée le {0}. En place au dernier contrôle, le {1:g}.", applied, when)),
-            FixHoldState.NotInPlace => new(Tone.Sand, T("Plus en place"), fix.Title, WithNote(T("Appliquée le {0}. Le dernier contrôle, le {1:g}, ne la voit plus en place : elle a pu être annulée par Windows, une mise à jour, un autre programme ou vous-même, ou ne pas avoir pris effet. MAUS ne peut pas savoir lequel.", applied, when), fix.EffectNote)),
+            FixHoldState.NotInPlace => new(Tone.Sand, T("N'est plus en place"), fix.Title, WithNote(T("Appliquée le {0}. Le dernier contrôle, le {1:g}, ne la voit plus en place : elle a pu être annulée par Windows, une mise à jour, un autre programme ou vous-même, ou ne pas avoir pris effet. MAUS ne peut pas savoir lequel.", applied, when), fix.EffectNote)),
             _ => new(Tone.Grey, T("Non contrôlée"), fix.Title, NotCheckedText(fix.Reason, applied, when)),
         };
     }

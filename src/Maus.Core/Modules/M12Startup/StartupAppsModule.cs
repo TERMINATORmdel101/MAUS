@@ -51,6 +51,15 @@ public sealed class StartupAppsModule : Fixes.IFixableModule
     /// <summary>Sources des entrées de démarrage : l'identifiant d'une entrée commence par « M12.&lt;source&gt;- » (« M12.hkcu-run-… »).</summary>
     internal static IReadOnlyList<string> EntrySourceIds { get; } = [.. RegistrySources.Select(s => s.Id), "user-folder", "common-folder", "store"];
 
+    /// <summary>Le nom affiché d'une source d'entrées de démarrage ; <c>null</c> si elle n'est pas connue.</summary>
+    internal static string? SourceLabelOf(string sourceId) => Array.Find(RegistrySources, s => s.Id == sourceId)?.Label ?? sourceId switch
+    {
+        "user-folder" => T("dossier Démarrage de l'utilisateur"),
+        "common-folder" => T("dossier Démarrage commun"),
+        "store" => T("tâche de démarrage d'une application du Store"),
+        _ => null,
+    };
+
     private readonly IStartupEnvironment _environment;
 
     public StartupAppsModule()

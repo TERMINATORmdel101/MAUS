@@ -148,14 +148,30 @@ public sealed class FindingViewModel
 
     public ICommand OpenSettingsPageCommand { get; }
 
-    public string Values => ShownText.WithSignsKept(finding switch
-    {
-        { Current: not null, Expected: not null } => T("Constaté : {0}   ·   Attendu : {1}", finding.Current, finding.Expected),
-        { Current: not null } => T("Constaté : {0}", finding.Current),
-        _ => string.Empty,
-    })!;
+    /// <summary>Longueur du « Constaté » montré sous le titre : trois ou quatre lignes au plus dans une petite fenêtre.</summary>
+    private const int MaximumFound = 300;
+
+    /// <summary>« Constaté » et « Attendu » en entier : sous « Détails techniques », quand le titre n'en montre que le début.</summary>
+    public string Values => ShownText.WithSignsKept(Labels.FoundAndExpected(finding))!;
 
     public bool HasValues => finding.Current is not null;
+
+    /// <summary>Ce qui a été vu, sous le titre ; une longue liste s'arrête sur « … » et se lit en entier dans <see cref="Values"/>.</summary>
+    public string Found => ShownText.WithSignsKept(IsFoundCut ? Beginning(finding.Current!) : finding.Current) ?? string.Empty;
+
+    public bool IsFoundCut => finding.Current is { Length: > MaximumFound };
+
+    public string Expected => ShownText.WithSignsKept(finding.Expected) ?? string.Empty;
+
+    public bool HasExpected => HasValues && finding.Expected is not null;
+
+    private static string Beginning(string text)
+    {
+        // Entre deux mots ; un texte sans espace (un chemin) se coupe sans séparer les deux moitiés d'un même signe.
+        var space = text.LastIndexOf(' ', MaximumFound - 1);
+        var end = space > MaximumFound / 2 ? space : char.IsHighSurrogate(text[MaximumFound - 2]) ? MaximumFound - 2 : MaximumFound - 1;
+        return text[..end].TrimEnd(' ', ',', ';') + "…";
+    }
 
     /// <summary>Problème ou point à surveiller : l'explication est précédée de « Pourquoi ça compte ».</summary>
     public bool ShowWhy => finding.Status is FindingStatus.Problem or FindingStatus.Warning;

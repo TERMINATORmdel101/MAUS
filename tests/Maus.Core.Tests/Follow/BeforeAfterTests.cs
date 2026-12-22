@@ -104,7 +104,7 @@ public sealed class BeforeAfterTests
         var row = One(Session(Day0, Entry("M06.a", "M06")), Boots([40, 41, 42, 43, 44], [30, 31, 32, 33, 34]));
 
         Assert.Equal(BeforeAfterVerdict.NotMeasurable, row.Verdict);
-        Assert.Equal("Cette correction ne se mesure pas ainsi.", row.Conclusion);
+        Assert.Equal("MAUS ne compare pas le temps de démarrage pour cette correction.", row.Conclusion);
         Assert.False(row.HasFigures);
         Assert.Null(row.Caution);
     }

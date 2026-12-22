@@ -46,6 +46,26 @@ public sealed class WhatChangedTests : IDisposable
         Assert.Empty(report.NotComparable);
     }
 
+    /// <summary>Une protection devenue un problème ne se perd pas au milieu d'une liste rangée par nom.</summary>
+    [Fact]
+    public void Findings_that_got_worse_come_first_whatever_their_name()
+    {
+        SnapshotFinding Named(string id, string title, FindingStatus status) => new(id, "M01", title, status);
+        var older = Audit(0, Named("M01.a", "Affichage", FindingStatus.Problem), Named("M01.b", "Bureau", FindingStatus.Ok), Named("M01.z", "Zone protégée", FindingStatus.Ok));
+        var newer = Audit(1, Named("M01.a", "Affichage", FindingStatus.Ok), Named("M01.b", "Bureau", FindingStatus.Improvable), Named("M01.z", "Zone protégée", FindingStatus.Problem));
+
+        Assert.Equal(["Zone protégée", "Bureau", "Affichage"], Compare(older, newer).Changes.Select(c => c.Name));
+    }
+
+    [Fact]
+    public void Every_startup_source_has_a_name_to_show()
+    {
+        Assert.All(Maus.Core.Modules.M12Startup.StartupAppsModule.EntrySourceIds, id => Assert.False(string.IsNullOrWhiteSpace(Maus.Core.Modules.M12Startup.StartupAppsModule.SourceLabelOf(id))));
+
+        var change = Assert.Single(Compare(Audit(0, Summary), Audit(1, Summary, F("M12.store-app"))).Changes);
+        Assert.Equal("tâche de démarrage d'une application du Store", WhatChanged.StartupSource(change));
+    }
+
     [Fact]
     public void Other_startup_findings_are_not_programs()
     {

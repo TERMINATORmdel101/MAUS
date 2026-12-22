@@ -73,7 +73,7 @@ public sealed class ChangeViewModel(PlannedChange change, string? group = null) 
     public bool HasComeBack => AppliedOn is not null;
 
     public string ComeBackNote => AppliedOn is { } date
-        ? T("Déjà appliquée le {0} : le réglage a été remis depuis (Windows, une mise à jour, un autre programme), ou la correction n'a pas pris.", date.ToLocalTime().ToString("d", Culture))
+        ? ShownText.WithSignsKept(T("Déjà appliquée le {0}, mais elle n'est plus en place : l'ancien réglage est revenu (Windows, une mise à jour, un autre programme), ou la correction n'a pas eu d'effet.", date.ToLocalTime().ToString("d", Culture)))!
         : string.Empty;
 
     public string? Gain => Change.Gain is null ? null : T("Gain : {0}", ShownText.For(Change.Gain));
@@ -95,9 +95,10 @@ public sealed class ChangeViewModel(PlannedChange change, string? group = null) 
             ? Maus.App.Appearance.Tone.Sand
             : Change.Recommended ? Maus.App.Appearance.Tone.Mint : Maus.App.Appearance.Tone.Blue;
 
+    /// <summary>Module (son nom, sans son code), choix conseillé et effet.</summary>
     public string Badges => string.Join("  ·  ", new[]
     {
-        Change.ModuleId,
+        ModuleNames.Plain(Change.ModuleId),
         Change.Advanced ? T("Avancé") : Change.Recommended ? T("Recommandé") : T("Au choix"),
         Change.Effect == ChangeEffect.Immediate ? null : Labels.Of(Change.Effect),
     }.Where(b => b is not null));
@@ -113,6 +114,7 @@ public sealed class SessionViewModel
     public override string ToString() => Header;
 
     private readonly string? _accountSid;
+    private readonly HashSet<string> _notInPlace;
 
     /// <param name="session">Séance du journal.</param>
     /// <param name="revert">Annulation de la séance, ou d'une correction.</param>
@@ -126,10 +128,17 @@ public sealed class SessionViewModel
 
         Session = session;
         _accountSid = accountSid;
+
+        // Un réglage du profil d'un autre compte n'a pas été lu par l'audit de celui-ci : rien ne dit qu'il n'est plus en place.
+        _notInPlace = session.Entries
+            .GroupBy(e => e.ChangeId, StringComparer.Ordinal)
+            .Where(g => comeBack?.Contains(g.Key) == true && g.Any(e => e.State is EntryState.Applied) && !g.Any(e => session.IsInAnotherProfile(e, accountSid)))
+            .Select(g => g.Key)
+            .ToHashSet(StringComparer.Ordinal);
         RevertCommand = new AsyncCommand(() => revert(this, null));
         Changes = session.Entries
             .GroupBy(e => e.ChangeId)
-            .Select(g => new SessionChangeViewModel(g.ToList(), () => revert(this, g.Key), session, accountSid, comeBack?.Contains(g.Key) == true, lastBoot, sessionOpened))
+            .Select(g => new SessionChangeViewModel(g.ToList(), () => revert(this, g.Key), session, accountSid, _notInPlace.Contains(g.Key), lastBoot, sessionOpened))
             .ToList();
     }
 
@@ -154,14 +163,18 @@ public sealed class SessionViewModel
     {
         get
         {
-            var applied = Session.Entries.Count(e => e.State is EntryState.Applied);
+            // L'audit dit qu'une correction n'est plus en place, pas combien de ses valeurs sont revenues : elle se compte entière, à part.
+            var applied = Session.Entries.Count(e => e.State is EntryState.Applied && !_notInPlace.Contains(e.ChangeId));
+            var inPlace = _notInPlace.Count == 0
+                ? Plural(applied, T("{0} valeur en place"), T("{0} valeurs en place"))
+                : Plural(_notInPlace.Count, T("{0} correction n'est plus en place"), T("{0} corrections ne sont plus en place")) + ", " + Plural(applied, T("{0} autre valeur en place"), T("{0} autres valeurs en place"));
             var reverted = Session.Entries.Count(e => e.State is EntryState.Reverted);
             var interrupted = Session.Entries.Count(e => e.State is EntryState.Pending);
             var changedSince = Session.Entries.Count(e => e.State is EntryState.RevertSkipped);
             var point = Session.RestorePoint is { } rp
                 ? T("point de restauration n° {0}", rp.SequenceNumber)
                 : T("sans point de restauration");
-            return Plural(applied, T("{0} valeur en place"), T("{0} valeurs en place")) + ", " + Plural(reverted, T("{0} restaurée"), T("{0} restaurées"))
+            return inPlace + ", " + Plural(reverted, T("{0} restaurée"), T("{0} restaurées"))
                 + (interrupted == 0 ? string.Empty : ", " + T("{0} à vérifier", interrupted))
                 + (changedSince == 0 ? string.Empty : ", " + Plural(changedSince, T("{0} modifiée depuis"), T("{0} modifiées depuis")))
                 + " · " + point;
@@ -203,13 +216,13 @@ public sealed class SessionChangeViewModel
 
     public string State => _entries.Select(e => e.State).Distinct().ToList() switch
     {
-        [EntryState.Applied] when _comeBack => T("remise depuis"),
+        [EntryState.Applied] when _comeBack => T("n'est plus en place"),
         [EntryState.Applied] => T("en place"),
         [EntryState.Reverted] => T("annulée"),
         [EntryState.RevertSkipped] => T("modifiée depuis"),
         [EntryState.Failed] => T("échec, origine remise"),
-        [EntryState.Pending] => T("interrompue : peut-être appliquée, « Annuler » vérifie"),
-        _ when _entries.Any(e => e.State == EntryState.RollbackFailed) => T("retour arrière raté : peut-être encore en place, « Annuler » réessaie"),
+        [EntryState.Pending] => ShownText.WithSignsKept(T("interrompue : peut-être appliquée, « Annuler » vérifie"))!,
+        _ when _entries.Any(e => e.State == EntryState.RollbackFailed) => ShownText.WithSignsKept(T("retour arrière raté : peut-être encore en place, « Annuler » réessaie"))!,
         _ => T("en partie annulée"),
     };
 

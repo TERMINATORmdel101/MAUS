@@ -72,7 +72,7 @@ public sealed partial class MainViewModel
 
     public string ApplyLabel => SelectedCount == 0 ? T("Aucune correction cochée") : T("Appliquer la sélection ({0})", SelectedCount);
 
-    public string ChangesSummary => _lastContext is null
+    public string ChangesSummary => ShownText.WithSignsKept(_lastContext is null
         ? T("Lancez d'abord l'audit : les corrections proposées apparaîtront ici.")
         : RightsOpenedSinceLimitedAudit
         ? LimitedAuditRightsOpen
@@ -84,7 +84,7 @@ public sealed partial class MainViewModel
             ? T("Aucune correction à proposer : tout ce que MAUS sait corriger est déjà en ordre (ou marqué « voulu »).")
             : Changes.Count == 1
                 ? T("1 correction proposée. Cochez-la si vous la voulez : rien n'est modifié sans votre accord.")
-                : T("{0} corrections proposées. Cochez celles que vous voulez, ou choisissez un profil. Rien n'est modifié sans votre accord.", Changes.Count);
+                : T("{0} corrections proposées. Cochez celles que vous voulez, ou choisissez un profil. Rien n'est modifié sans votre accord.", Changes.Count))!;
 
     public string? BlockingReason
     {

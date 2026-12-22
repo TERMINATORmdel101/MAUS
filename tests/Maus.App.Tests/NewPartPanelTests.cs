@@ -40,6 +40,7 @@ public sealed class NewPartPanelTests : IDisposable
         await vm.LoadNewPartAsync();
 
         Assert.Contains("Pas encore de fiche", vm.NewPartStatus, StringComparison.Ordinal);
+        Assert.Contains("«\u00A0Mon PC\u00A0»", vm.NewPartStatus, StringComparison.Ordinal);
         Assert.Empty(vm.NewPartChanges);
         Assert.False(vm.NewPartNeedsAudit);
         Assert.False(vm.HasNewPartUnread);

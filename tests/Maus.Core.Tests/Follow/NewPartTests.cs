@@ -186,7 +186,7 @@ public sealed class NewPartTests : IDisposable
 
         Assert.Equal("Pilote : GT 710 : 456.71, du 30/09/2020. Pour information : le détail est dans les constats de l'audit.", NewPartView.Line(driver));
         Assert.Equal("Pilote : GT 710 : pour information, le détail est dans les constats de l'audit.", NewPartView.Line(driver with { Current = null }));
-        Assert.Contains("rien à signaler", NewPartView.Line(driver with { Status = FindingStatus.Ok }), StringComparison.Ordinal);
+        Assert.EndsWith("456.71, du 30/09/2020. Rien à signaler.", NewPartView.Line(driver with { Status = FindingStatus.Ok }), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -221,6 +221,64 @@ public sealed class NewPartTests : IDisposable
         Assert.False(after.NeedsAudit);
         Assert.Contains("60 Hz", Assert.Single(after.Checks), StringComparison.Ordinal);
         Assert.Contains("165 Hz", after.Checks[0], StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_screen_the_audit_did_not_name_never_shows_the_result_of_another_one()
+    {
+        var checks = new List<PartCheck> { new("M14.refresh.display-1", "M14", "Fréquence d'actualisation : ZX27", FindingStatus.Improvable, "60 Hz") };
+
+        Assert.Empty(NewPartView.Select(PartKind.Screen, "QW32", checks));
+    }
+
+    [Fact]
+    public void A_screen_whose_name_begins_another_one_only_shows_its_own_result()
+    {
+        var checks = new List<PartCheck>
+        {
+            new("M14.refresh.display-1", "M14", "Fréquence d'actualisation : ZX27+", FindingStatus.Improvable, "60 Hz"),
+            new("M14.refresh.display-2", "M14", "Fréquence d'actualisation : zx27 ", FindingStatus.Ok, "144 Hz"),
+        };
+
+        Assert.Equal("M14.refresh.display-2", Assert.Single(NewPartView.Select(PartKind.Screen, "ZX27", checks)).Id);
+        Assert.Equal("M14.refresh.display-1", Assert.Single(NewPartView.Select(PartKind.Screen, "ZX27+", checks)).Id);
+        Assert.Empty(NewPartView.Select(PartKind.Screen, string.Empty, checks));
+    }
+
+    [Fact]
+    public void A_part_added_then_gone_keeps_its_date_without_advice_or_button()
+    {
+        var checks = new List<PartCheck> { new("M14.refresh.display-1", "M14", "Fréquence d'actualisation : ZX27", FindingStatus.Improvable, "60 Hz") };
+        var card = PartsCard.Apply(PartsCard.Apply(null, [Screen("QW32")], Day1), [Screen("QW32"), Screen("ZX27")], Day2);
+        card = PartsCard.Apply(card, [Screen("QW32")], Day2.AddDays(5));
+
+        // Une seule lecture sans lui ne prouve rien : il est peut-être éteint.
+        Assert.NotEmpty(NewPartView.Build(card, checks, Day2.AddDays(5)).Single(c => c.Title.StartsWith("Nouvel écran", StringComparison.Ordinal)).Guide);
+
+        card = PartsCard.Apply(card, [Screen("QW32")], Day2.AddDays(10));
+        var changes = NewPartView.Build(card, checks, Day2.AddDays(10));
+
+        Assert.Contains(changes, c => c.Title == "Écran qui n'est plus détecté : ZX27" && c.When.StartsWith("N'est plus détecté depuis", StringComparison.Ordinal));
+        var added = changes.Single(c => c.Title == "Nouvel écran : ZX27");
+        Assert.StartsWith("Relevé le", added.When, StringComparison.Ordinal);
+        Assert.Empty(added.Guide);
+        Assert.Empty(added.Checks);
+        Assert.False(added.NeedsAudit);
+        Assert.Null(added.ModuleId);
+    }
+
+    [Fact]
+    public void A_memory_module_no_longer_seen_is_not_said_to_be_switched_off()
+    {
+        HardwarePart Stick(string key) => new(PartKind.Memory, key, key, 8L << 30);
+        var card = PartsCard.Apply(null, [Stick("A"), Stick("B")], Day1);
+        card = PartsCard.Apply(PartsCard.Apply(card, [Stick("A")], Day2), [Stick("A")], Day2.AddDays(5));
+
+        var gone = Assert.Single(NewPartView.Build(card, [], null));
+
+        Assert.Equal("Mémoire qui n'est plus détectée : B (8 Go)", gone.Title);
+        Assert.StartsWith("MAUS ne détecte plus cette pièce depuis", gone.When, StringComparison.Ordinal);
+        Assert.DoesNotContain("éteint", gone.When, StringComparison.Ordinal);
     }
 
     [Fact]

@@ -146,6 +146,11 @@ public static class FixVerification
             notes[Applied("effet complet après redémarrage de l'Explorateur")] = ChangeEffect.ExplorerRestart;
         }
 
+        // Textes anglais des versions jusqu'à la 0.8.8.1 : les journaux d'alors les gardent.
+        notes["Applied: effect after restarting the PC."] = ChangeEffect.Restart;
+        notes["Applied: effect at the next sign-in."] = ChangeEffect.SignOut;
+        notes["Applied: full effect after restarting Explorer."] = ChangeEffect.ExplorerRestart;
+
         return notes;
     });
 }

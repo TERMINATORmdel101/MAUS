@@ -61,7 +61,7 @@ public sealed partial class AfterBuildPanelTests
         var first = model.AfterBuildRows[0];
         Assert.True(first.ToCheck);
         Assert.StartsWith("À voir : Titre de M10.xmp", first.Text, StringComparison.Ordinal);
-        Assert.Contains("rien à signaler (144 Hz)", model.AfterBuildRows[1].Text, StringComparison.Ordinal);
+        Assert.Contains(": 144 Hz. Rien à signaler.", model.AfterBuildRows[1].Text, StringComparison.Ordinal);
         Assert.Equal(first.Text, first.ToString());
 
         first.OpenFinding.Execute(null);

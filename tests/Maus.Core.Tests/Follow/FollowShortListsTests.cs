@@ -101,7 +101,7 @@ public sealed class FollowShortListsTests
         var row = Assert.Single(HealthLogSummary.Build([Line(count) with { Boots = boots }]).Rows);
 
         Assert.Equal(hasRange, row.HasRange);
-        Assert.Equal(count >= 4, row.Variation.Contains("Ces derniers temps", StringComparison.Ordinal));
+        Assert.Equal(count >= 4, row.Variation.Contains("ces derniers temps", StringComparison.OrdinalIgnoreCase));
         Assert.DoesNotContain("NaN", row.Variation + row.Range, StringComparison.Ordinal);
     }
 

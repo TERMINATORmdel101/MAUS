@@ -20,10 +20,12 @@ public partial class ModuleNamesTests
         {
             Assert.Equal(module.Title, ModuleNames.Of(int.Parse(module.Id.AsSpan(1), System.Globalization.CultureInfo.InvariantCulture)));
             Assert.Equal($"« {module.Title} »", ModuleNames.Quoted(module.Id));
+            Assert.Equal(module.Title, ModuleNames.Plain(module.Id));
         });
         Assert.Null(ModuleNames.Of(0));
         Assert.Null(ModuleNames.Of(modules.Count + 1));
         Assert.Equal("MAUS", ModuleNames.Quoted("MAUS"));
+        Assert.Equal("MAUS", ModuleNames.Plain("MAUS"));
     }
 
     [Theory]

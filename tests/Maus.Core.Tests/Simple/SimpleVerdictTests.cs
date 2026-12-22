@@ -40,8 +40,7 @@ public class SimpleVerdictTests
         // Avant l'autorisation, aucune correction n'est préparée : le titre du constat reste, avec l'état constaté et l'état visé.
         var before = Assert.Single(SimpleVerdict.From([Module("M04", finding)], null).Optimize);
         Assert.Equal("Identifiant de publicité", before.Heading);
-        Assert.NotNull(before.State);
-        Assert.True(before.State.IndexOf("activé", StringComparison.Ordinal) < before.State.LastIndexOf("désactivé", StringComparison.Ordinal));
+        Assert.Equal("Constaté : activé\nAttendu : désactivé", before.State);
 
         // Avec la correction préparée : la ligne dit l'action, et l'état n'a plus à lever de doute.
         var after = Assert.Single(SimpleVerdict.From([Module("M04", finding)], [cut]).Optimize);

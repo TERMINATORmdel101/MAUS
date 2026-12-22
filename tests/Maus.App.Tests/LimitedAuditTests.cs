@@ -274,7 +274,7 @@ public sealed class LimitedAuditTests
         await bench.ViewModel.RunAuditAsync();
 
         Assert.Contains("n'est pas gardé", bench.ViewModel.WhatChangedEmpty, StringComparison.Ordinal);
-        Assert.Contains("Toutes les fonctionnalités", bench.ViewModel.WhatChangedEmpty, StringComparison.Ordinal);
+        Assert.Contains("«\u00A0Toutes les fonctionnalités\u00A0»", bench.ViewModel.WhatChangedEmpty, StringComparison.Ordinal);
     });
 
     [Fact]

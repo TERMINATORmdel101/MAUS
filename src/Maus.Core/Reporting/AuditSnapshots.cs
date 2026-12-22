@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Maus.Core.Localization;
 using Maus.Core.Platform;
 using static Maus.Core.Localization.Texts;
 
@@ -13,7 +14,11 @@ namespace Maus.Core.Reporting;
 /// quand son identifiant ne dit que sa place (« écran 1 », « disque 0 ») ; <c>null</c> pour un autre constat, ou un résumé écrit avant ce
 /// champ (0.8.7.1).
 /// </param>
-public sealed record SnapshotFinding(string Id, string ModuleId, string Title, FindingStatus Status, [property: JsonIgnore] string? Current = null, bool Acknowledged = false, bool? Enabled = null, string? Item = null);
+/// <param name="French">
+/// Titre français, la langue source de MAUS, d'un audit fait dans une autre langue : il se traduit dans n'importe laquelle. <c>null</c> : audit
+/// en français, titre qui n'est pas un texte de MAUS (un programme au démarrage), ou résumé écrit avant ce champ.
+/// </param>
+public sealed record SnapshotFinding(string Id, string ModuleId, string Title, FindingStatus Status, [property: JsonIgnore] string? Current = null, bool Acknowledged = false, bool? Enabled = null, string? Item = null, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? French = null);
 
 /// <summary>Résumé d'un audit gardé sur ce PC, pour le comparer aux suivants et le retrouver à l'ouverture (0.8.6).</summary>
 /// <param name="Score">Score sur 100, ou <see cref="NoScore"/> pour un audit de la semaine sans droits.</param>
@@ -22,7 +27,8 @@ public sealed record SnapshotFinding(string Id, string ModuleId, string Title, F
 /// <param name="Tasks">Tâches tierces lancées à l'ouverture de session (voir <see cref="Follow.WhatChanged.KeptTasks"/>). <c>null</c> : non lues, ou résumé écrit avant ce champ.</param>
 /// <param name="Drivers">Pilotes hors Microsoft (voir <see cref="Follow.WhatChanged.KeptDrivers"/>). <c>null</c> : non lus, ou résumé écrit avant ce champ. Si ce que ces deux listes gardent change un jour, changer le nom du champ : l'ancienne liste ne se comparerait plus à la nouvelle.</param>
 /// <param name="OtherAccount">Fait avec un autre compte administrateur : le registre et les dossiers « de l'utilisateur » lus sont les siens, une absence n'y prouve rien.</param>
-public sealed record AuditSnapshot(DateTimeOffset At, string Build, int Score, IReadOnlyList<SnapshotFinding> Findings, bool IsPartial = false, bool Weekly = false, string? MausVersion = null, IReadOnlyList<FollowedItem>? Tasks = null, IReadOnlyList<FollowedItem>? Drivers = null, bool OtherAccount = false)
+/// <param name="Language">Langue des titres dans le fichier ; <c>null</c> : résumé écrit avant ce champ. Relus, ils sont dans la langue d'aujourd'hui.</param>
+public sealed record AuditSnapshot(DateTimeOffset At, string Build, int Score, IReadOnlyList<SnapshotFinding> Findings, bool IsPartial = false, bool Weekly = false, string? MausVersion = null, IReadOnlyList<FollowedItem>? Tasks = null, IReadOnlyList<FollowedItem>? Drivers = null, bool OtherAccount = false, string? Language = null)
 {
     /// <summary>Pas de score gardé : des contrôles n'ont pas été lus, le chiffre paraîtrait meilleur que la réalité.</summary>
     public const int NoScore = -1;
@@ -42,12 +48,16 @@ public sealed record AuditSnapshot(DateTimeOffset At, string Build, int Score, I
     {
         ArgumentNullException.ThrowIfNull(results);
         return new(at, build, HealthScore.Compute(results),
-            [.. results.SelectMany(r => r.Findings.Select(f => new SnapshotFinding(f.Id, r.ModuleId, f.Title, f.AcknowledgedFrom ?? f.Status, f.Current, f.AcknowledgedFrom is not null, f.Enabled, f.MeasuredItem)))],
+            [.. results.SelectMany(r => r.Findings.Select(f => new SnapshotFinding(f.Id, r.ModuleId, f.Title, f.AcknowledgedFrom ?? f.Status, f.Current, f.AcknowledgedFrom is not null, f.Enabled, f.MeasuredItem, FrenchTitle(f))))],
             HealthScore.Explain([.. results]).IsPartial,
             MausVersion: AppVersion.Display,
             Tasks: Followed(results, Follow.WhatChanged.TasksFindingId),
-            Drivers: Followed(results, Follow.WhatChanged.DriversFindingId));
+            Drivers: Followed(results, Follow.WhatChanged.DriversFindingId),
+            Language: Texts.Language);
     }
+
+    private static string? FrenchTitle(Finding finding) =>
+        Texts.Language == "fr" || Follow.WhatChanged.IsStartupEntry(finding.Id) ? null : KeptTitles.FrenchOf(finding.Title, Texts.Language);
 
     private static IReadOnlyList<FollowedItem>? Followed(IReadOnlyCollection<ModuleResult> results, string findingId) =>
         results.SelectMany(r => r.Findings).FirstOrDefault(f => f.Id == findingId)?.Followed;
@@ -244,15 +254,36 @@ public sealed class AuditSnapshotStore(string path, Action<TimeSpan>? wait = nul
     /// « le dernier audit » pour toujours. Un score impossible n'est pas un score, et seul un audit de la semaine peut ne pas en avoir ;
     /// un titre vidé reprend l'identifiant du constat.
     /// </summary>
-    private static AuditSnapshot? Clean(AuditSnapshot snapshot) => !StoredValues.IsPastDate(snapshot.At) || (!snapshot.Weekly && snapshot.Score is < 0 or > 100) ? null : snapshot with
+    private static AuditSnapshot? Clean(AuditSnapshot snapshot) => !StoredValues.IsPastDate(snapshot.At) || (!snapshot.Weekly && snapshot.Score is < 0 or > 100) ? null : InTodaysLanguage(snapshot with
     {
         Build = StoredValues.Text(snapshot.Build, LongestText),
         Score = snapshot.Score is >= 0 and <= 100 ? snapshot.Score : AuditSnapshot.NoScore,
-        Findings = [.. snapshot.Findings.Take(MostFindings).Select(f => f with { Title = StoredValues.Text(f.Title ?? f.Id, LongestText), Item = f.Item is null ? null : StoredValues.Text(f.Item, LongestText) })],
+        Findings = [.. snapshot.Findings.Take(MostFindings).Select(f => f with { Title = StoredValues.Text(f.Title ?? f.Id, LongestText), Item = f.Item is null ? null : StoredValues.Text(f.Item, LongestText), French = f.French is null ? null : StoredValues.Text(f.French, LongestText) })],
         MausVersion = snapshot.MausVersion is null ? null : StoredValues.Text(snapshot.MausVersion, LongestText),
         Tasks = CleanItems(snapshot.Tasks),
         Drivers = CleanItems(snapshot.Drivers),
-    };
+    });
+
+    /// <summary>
+    /// Titres d'un audit fait dans une autre langue, montrés dans celle d'aujourd'hui ; le fichier n'est pas récrit pour autant. Un titre
+    /// que MAUS ne retrouve pas reste tel qu'il a été écrit.
+    /// </summary>
+    private static AuditSnapshot InTodaysLanguage(AuditSnapshot snapshot)
+    {
+        var written = snapshot.Language is { } code && Languages.Any(l => l.Code == code)
+            ? code
+            : KeptTitles.LanguageOf([.. snapshot.Findings.Where(f => !Follow.WhatChanged.IsStartupEntry(f.Id)).Select(f => f.Title)]);
+        return written is null || written == Language ? snapshot : snapshot with
+        {
+            Language = Language,
+            Findings =
+            [
+                .. snapshot.Findings.Select(f => !Follow.WhatChanged.IsStartupEntry(f.Id) && (f.French ?? KeptTitles.FrenchOf(f.Title, written)) is { } french
+                    ? f with { Title = KeptTitles.Translate(french) }
+                    : f),
+            ],
+        };
+    }
 
     /// <summary>Une liste plus longue que ce que MAUS garde vaut « non lue », comme à l'écriture : tronquée, elle ferait croire à des disparitions.</summary>
     private static List<FollowedItem>? CleanItems(IReadOnlyList<FollowedItem>? items) =>

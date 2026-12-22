@@ -509,8 +509,8 @@
                             <Setter TargetName="Bd" Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
                         </Trigger>
                         <Trigger Property="IsSelected" Value="True">
+                            <!-- Une seule marque d'accentuation : celle qui glisse d'une entrée à l'autre (PART_NavMark, MainWindow.xaml). -->
                             <Setter TargetName="Bd" Property="Background" Value="{DynamicResource CardBackgroundFillColorDefaultBrush}" />
-                            <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource MausAccent}" />
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>

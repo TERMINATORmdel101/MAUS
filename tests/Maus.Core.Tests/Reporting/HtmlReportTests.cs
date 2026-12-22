@@ -272,6 +272,16 @@ public class HtmlReportTests
     }
 
     [Fact]
+    public void The_value_found_and_the_expected_one_each_have_their_line()
+    {
+        var found = new Finding { Id = "M12.x", Title = "Titre", Status = FindingStatus.Warning, Current = "2 tâches <a>", Expected = "aucune tâche", Explanation = "e" };
+        string Html(Finding finding) => HtmlReport.Build(new HtmlReportInput { After = Report(FindingStatus.Ok, "0") with { Modules = [new ModuleResult("M12", "Démarrage", [finding], TimeSpan.Zero)] } });
+
+        Assert.Contains("<div class=\"val\">Constaté : 2 tâches &lt;a&gt;<br>Attendu : aucune tâche</div>", Html(found), StringComparison.Ordinal);
+        Assert.Contains("<div class=\"val\">Constaté : 2 tâches &lt;a&gt;</div>", Html(found with { Expected = null }), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void What_needs_attention_comes_first_red_then_orange_once_per_subject()
     {
         static Finding Found(string id, FindingStatus status) => new()

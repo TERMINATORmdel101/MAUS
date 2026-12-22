@@ -14,16 +14,22 @@ namespace Maus.App.ViewModels;
 /// </summary>
 public sealed partial class MainViewModel
 {
-    private string _restorePoints = T("Les points de restauration de Windows permettent de remettre les réglages et les programmes du système comme à une date passée, sans toucher à vos documents. « Afficher les points » les liste (Windows demande l'autorisation administrateur).");
+    /// <summary>Liste ou compte rendu ; <c>null</c> tant que rien n'a été demandé.</summary>
+    private string? _restorePoints;
     private ICommand? _showRestorePoints;
     private ICommand? _createManualRestorePoint;
     private ICommand? _openSystemRestore;
 
     public string RestorePointsText
     {
-        get => _restorePoints;
+        get => Maus.Core.Reporting.ShownText.WithSignsKept(_restorePoints ?? RestorePointsIntro(ElevationState.Current.IsFull))!;
         private set => SetProperty(ref _restorePoints, value);
     }
+
+    /// <summary>Texte de la carte avant toute demande. Droits ouverts, « Toutes les fonctionnalités » n'est plus à l'écran : il n'en est pas question.</summary>
+    internal static string RestorePointsIntro(bool full) => full
+        ? T("Les points de restauration de Windows permettent de remettre les réglages et les programmes du système comme à une date passée, sans toucher à vos documents. « Afficher les points » les liste.")
+        : T("Les points de restauration de Windows permettent de remettre les réglages et les programmes du système comme à une date passée, sans toucher à vos documents. « Afficher les points » les liste : ce bouton demande d'abord « Toutes les fonctionnalités », en haut de la fenêtre.");
 
     public ICommand ShowRestorePointsCommand => _showRestorePoints ??= new AsyncCommand(ShowRestorePointsAsync);
 

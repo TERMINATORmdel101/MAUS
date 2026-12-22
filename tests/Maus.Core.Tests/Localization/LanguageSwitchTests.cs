@@ -1,3 +1,5 @@
+using Maus.Core.Fixes;
+using Maus.Core.Hardware;
 using Maus.Core.Localization;
 using Maus.Core.Modules.M03Updates;
 using Maus.Core.Modules.M06Visual;
@@ -6,6 +8,7 @@ using Maus.Core.Platform;
 using Maus.Core.Preferences;
 using Maus.Core.Reporting;
 using Maus.Core.Tests.Modules.M03Updates;
+using Microsoft.Win32;
 
 namespace Maus.Core.Tests.Localization;
 
@@ -33,6 +36,40 @@ public class LanguageSwitchTests
             Assert.Equal(category, findings.Single(f => f.Id == "M06.menu-animation").Category);
             Assert.Equal(catalogRule, findings.Single(f => f.Id == "M06.taskview").Title);
             Assert.Equal(moduleTitle, module.Title);
+        }
+        finally
+        {
+            Texts.Use("fr");
+        }
+    }
+
+    /// <summary>La ligne de commande met l'effet d'une correction dans une phrase : elle se lit aussi en anglais.</summary>
+    [Theory]
+    [InlineData(ChangeEffect.Restart, "For some fixes, the change takes effect after restarting the PC.")]
+    [InlineData(ChangeEffect.SignOut, "For some fixes, the change takes effect at the next sign-in.")]
+    [InlineData(ChangeEffect.ExplorerRestart, "For some fixes, the change takes full effect after restarting Explorer.")]
+    public void A_delayed_effect_reads_as_a_sentence_in_english(ChangeEffect effect, string expected)
+    {
+        const string Advanced = @"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced";
+        try
+        {
+            Texts.Use("en");
+            var registry = new FakeRegistry().Set(RegistryHive.CurrentUser, Advanced, "ShowTaskViewButton", 1);
+            var audit = TestContext.Create(registry, elevated: true, hardware: new HardwareProfile { FormFactor = FormFactor.Desktop });
+            var change = new PlannedChange
+            {
+                Id = "M06.taskview",
+                ModuleId = "M06",
+                Title = "Titre",
+                Description = "Explication",
+                Effect = effect,
+                Writes = [new SettingWrite(SettingKey.Registry("HKCU", Advanced, "ShowTaskViewButton"), SettingValue.Dword(0))],
+            };
+            var output = new StringWriter();
+
+            Maus.Cli.FixCommands.Apply(TestFixContext.Create(audit, registry), [change], new ApplyOptions { CreateRestorePoint = false }, assumeYes: true, output);
+
+            Assert.Contains(expected, output.ToString(), StringComparison.Ordinal);
         }
         finally
         {

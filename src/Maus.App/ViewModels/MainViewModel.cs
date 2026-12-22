@@ -43,6 +43,8 @@ public sealed partial class MainViewModel : ObservableObject
     private bool _notReadAgain;
     /// <summary>L'heure à laquelle cet audit s'est terminé.</summary>
     private DateTimeOffset _auditAt;
+    /// <summary>La fin de l'audit dont vient le plan affiché : il ne dit rien d'une correction écrite après.</summary>
+    private DateTimeOffset? _planAuditAt;
     private bool _laptopQuestionAsked;
     /// <summary>Le fichier des choix n'a pas été lu normalement à l'ouverture : à dire aussi sur l'accueil simple.</summary>
     private readonly string? _openingNotice;
@@ -354,6 +356,7 @@ public sealed partial class MainViewModel : ObservableObject
                 ? FixEngine.AnotherAccountNotice
                 : null;
             await ReplanAsync();
+            _planAuditAt = _auditAt;
             RefreshDashboard();
             await RecordHealthAsync();
             await RecordSnapshotAsync(context.Windows.FullBuild, context.ElevatedAsAnotherUser);

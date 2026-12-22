@@ -359,6 +359,16 @@ public sealed class HealthLogTests : IDisposable
 
         Assert.Contains("hors de l'écart", row.Variation, StringComparison.Ordinal);
         Assert.Contains("sans en connaître la cause", row.Variation, StringComparison.Ordinal);
+        Assert.StartsWith("Démarrages plus longs qu'au début", row.Variation, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_boot_time_under_its_early_range_is_said_to_be_shorter()
+    {
+        var row = Assert.Single(HealthLogSummary.Build([Boots(Day, 60, 62, 64, 30, 31, 32)]).Rows);
+
+        Assert.StartsWith("Démarrages plus courts qu'au début", row.Variation, StringComparison.Ordinal);
+        Assert.Contains("hors de l'écart", row.Variation, StringComparison.Ordinal);
     }
 
     [Fact]

@@ -370,7 +370,7 @@ public sealed class SimpleHomeTests
 
         var title = texts.IndexOf("Santé du disque Essai");
         Assert.InRange(title, 0, texts.IndexOf("À optimiser (1)") - 1);
-        Assert.Equal(TestBench.Shown("Constaté : défaillant   ·   Attendu : sain"), texts[title + 1]);
+        Assert.Equal(TestBench.Shown("Constaté : défaillant\nAttendu : sain"), texts[title + 1]);
         Assert.Equal(TestBench.Shown("Sauvegardez immédiatement vos données : Windows considère ce disque comme défaillant. Prévoyez son remplacement."), texts[title + 2]);
         Assert.DoesNotContain("À surveiller seulement", texts);
 

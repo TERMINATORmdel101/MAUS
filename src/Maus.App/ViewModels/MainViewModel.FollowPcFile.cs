@@ -29,7 +29,7 @@ public sealed partial class MainViewModel
 
     public static string PcFileTitle => T("Le dossier du PC");
 
-    public static string PcFileIntro => T("Une page à imprimer ou à enregistrer pour une revente, une réparation ou une garantie. Le fichier va où vous le choisissez.");
+    public static string PcFileIntro => T("Une page à imprimer ou à enregistrer pour une revente, une réparation ou une garantie. Vous choisissez où enregistrer le fichier.");
 
     public static string PcFileIncludes => T("Sera inclus, tel que lu : le matériel, la santé des disques, la batterie, la version de Windows, la date et le dernier score s'il existe. Jamais inclus : nom d'utilisateur, nom du PC, numéro de série, adresse MAC, e-mail. Vous relisez la page avant de l'enregistrer.");
 

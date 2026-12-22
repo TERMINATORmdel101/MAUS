@@ -1780,10 +1780,62 @@ public sealed class MainViewModelTests
         Assert.True(back.HasComeBack);
         Assert.False(other.HasComeBack);
         Assert.True(bench.ViewModel.HasComeBackChanges);
-        Assert.Equal("remise depuis", bench.ViewModel.Sessions.Single().Changes.Single().State);
+        var session = bench.ViewModel.Sessions.Single();
+        Assert.Equal("n'est plus en place", session.Changes.Single().State);
+        Assert.StartsWith("1 correction n'est plus en place, 0 autre valeur en place, 0 restaurée", session.Summary, StringComparison.Ordinal);
+        Assert.Contains("n'est plus en place", back.ComeBackNote, StringComparison.Ordinal);
         back.IsSelected = false;
         bench.ViewModel.RecheckComeBackCommand.Execute(null);
         Assert.True(back.IsSelected);
+    });
+
+    /// <summary>L'audit de vérification a échoué : le plan affiché date d'avant ces corrections, il ne dit rien d'elles.</summary>
+    [Fact]
+    public void A_fix_the_audit_has_not_read_again_is_never_said_to_be_gone() => UiThread.Run(async () =>
+    {
+        using var bench = Audited(TestBench.Change("M06.a"));
+        await bench.ViewModel.RunAuditAsync();
+        bench.Fake.Answers["ApplyAsync"] = _ =>
+        {
+            var session = Session("maintenant", DateTimeOffset.Now);
+            bench.Sessions.Add(session);
+            bench.Fake.Answers["RunAuditAsync"] = _ => new InvalidOperationException("audit en échec");
+            return new ApplyResult(session, [new("M06.a", "Corriger M06.a", ChangeStatus.Applied, "fait")], null);
+        };
+
+        await bench.ViewModel.ApplyAsync();
+
+        Assert.Contains("L'audit de vérification a échoué", bench.ViewModel.FixReport, StringComparison.Ordinal);
+        var done = bench.ViewModel.Sessions.Single();
+        Assert.StartsWith("1 valeur en place, 0 restaurée ·", done.Summary, StringComparison.Ordinal);
+        Assert.Equal("en place", done.Changes.Single().State);
+        Assert.False(bench.ViewModel.Changes.Single().HasComeBack);
+        Assert.False(bench.ViewModel.HasComeBackChanges);
+    });
+
+    /// <summary>Le journal est commun au PC : ce qu'un autre compte a réglé dans son profil n'est pas lu d'ici, et n'a jamais été fait pour celui-ci.</summary>
+    [Fact]
+    public void A_profile_fix_of_another_account_is_never_said_to_be_gone() => UiThread.Run(async () =>
+    {
+        using var bench = Audited(TestBench.Change("M06.a"));
+        var yesterday = DateTimeOffset.Now.AddDays(-1);
+        bench.Sessions.Add(new JournalSession { Id = "other", CreatedAt = yesterday, UserSid = "S-1-5-21-1-9999", Entries = Session("other", yesterday).Entries });
+
+        await bench.ViewModel.RunAuditAsync();
+
+        var theirs = bench.ViewModel.Sessions.Single();
+        Assert.True(theirs.IsFromAnotherAccount);
+        Assert.StartsWith("1 valeur en place, 0 restaurée ·", theirs.Summary, StringComparison.Ordinal);
+        Assert.Equal("en place", theirs.Changes.Single().State);
+        Assert.False(bench.ViewModel.HasComeBackChanges);
+
+        // La même correction faite aussi par ce compte : seule la sienne se dit « plus en place ».
+        bench.Sessions.Add(Session("mine", yesterday));
+        await bench.ViewModel.RunAuditAsync();
+
+        Assert.True(bench.ViewModel.Changes.Single().HasComeBack);
+        Assert.Equal("n'est plus en place", bench.ViewModel.Sessions.Single(s => s.Session.Id == "mine").Changes.Single().State);
+        Assert.Equal("en place", bench.ViewModel.Sessions.Single(s => s.Session.Id == "other").Changes.Single().State);
     });
 
     [Fact]

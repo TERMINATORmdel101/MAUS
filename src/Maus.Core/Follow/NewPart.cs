@@ -370,21 +370,33 @@ public static class NewPartView
     public static IReadOnlyList<PartChangeView> Build(PartsCard? card, IReadOnlyList<PartCheck> checks, DateTimeOffset? checksAt) =>
         card is null
             ? []
-            : [.. card.Changes.OrderByDescending(c => c.At).Select(c => Describe(c, checksAt is { } at && at >= c.At ? checks : null))];
+            : [.. card.Changes.OrderByDescending(c => c.At).Select(c => Describe(c, checksAt is { } at && at >= c.At ? checks : null, IsGone(card, c)))];
 
-    private static PartChangeView Describe(PartChange change, IReadOnlyList<PartCheck>? checks)
+    /// <summary>La pièce du changement n'est plus vue depuis, absence confirmée : la vérifier n'aurait plus d'objet.</summary>
+    private static bool IsGone(PartsCard card, PartChange change) =>
+        card.Parts.Any(p => p.Kind == change.Kind && p.Key == change.Key && p.MissedReadings >= PartsCard.MissedToConfirm);
+
+    private static PartChangeView Describe(PartChange change, IReadOnlyList<PartCheck>? checks, bool gone)
     {
         var name = Named(change);
         if (change.Change == PartChangeKind.NoLongerSeen)
         {
+            // Seul un écran s'éteint ou se débranche sans que rien n'ait changé dans le PC.
             return new(change.Kind, NoLongerSeenTitle(change.Kind, name),
-                T("Plus vu depuis le {0:d}. Débranché, éteint ou retiré : MAUS ne sait pas lequel, et ce n'est pas un problème en soi.", change.At.ToLocalTime()),
+                change.Kind == PartKind.Screen
+                    ? T("N'est plus détecté depuis le {0:d}. Débranché, éteint ou retiré : MAUS ne sait pas lequel, et ce n'est pas un problème en soi.", change.At.ToLocalTime())
+                    : T("MAUS ne détecte plus cette pièce depuis le {0:d}. Retirée, remplacée ou non reconnue par Windows : MAUS ne sait pas lequel.", change.At.ToLocalTime()),
                 string.Empty, [], false, null);
         }
 
         var title = change.Change == PartChangeKind.Added
             ? AddedTitle(change.Kind, name)
             : T("{0} : {1} au lieu de {2}", name, change.CountNow ?? 0, change.CountBefore ?? 0);
+        if (gone)
+        {
+            return new(change.Kind, title, When(change), string.Empty, [], false, null);
+        }
+
         var lines = checks is null ? [] : Select(change.Kind, change.Name, checks).Select(Line).ToList();
         return new(change.Kind, title, When(change), Guide(change.Kind), lines, checks is null, ModuleOf(change.Kind));
     }
@@ -416,10 +428,10 @@ public static class NewPartView
 
     private static string NoLongerSeenTitle(PartKind kind, string name) => kind switch
     {
-        PartKind.Screen => T("Écran plus vu : {0}", name),
-        PartKind.Memory => T("Mémoire plus vue : {0}", name),
-        PartKind.Graphics => T("Carte graphique plus vue : {0}", name),
-        _ => T("Disque plus vu : {0}", name),
+        PartKind.Screen => T("Écran qui n'est plus détecté : {0}", name),
+        PartKind.Memory => T("Mémoire qui n'est plus détectée : {0}", name),
+        PartKind.Graphics => T("Carte graphique qui n'est plus détectée : {0}", name),
+        _ => T("Disque qui n'est plus détecté : {0}", name),
     };
 
     private static string Guide(PartKind kind) => kind switch
@@ -437,8 +449,9 @@ public static class NewPartView
         switch (kind)
         {
             case PartKind.Screen:
-                var refresh = checks.Where(c => c.Id.StartsWith("M14.refresh.", StringComparison.Ordinal)).ToList();
-                return refresh.Exists(Named) ? refresh.Where(Named) : refresh;
+                // Le titre entier : le nom d'un écran peut être le début de celui d'un autre.
+                var title = T("Fréquence d'actualisation : {0}", name).Trim();
+                return checks.Where(c => name.Length > 0 && c.Id.StartsWith("M14.refresh.", StringComparison.Ordinal) && string.Equals(c.Title.Trim(), title, StringComparison.OrdinalIgnoreCase));
             case PartKind.Memory:
                 return checks.Where(c => c.Id is "M10.xmp" or "M10.dual-channel" or "M10.mixed-kit");
             case PartKind.Graphics:
@@ -469,13 +482,14 @@ public static class NewPartView
                 : T("{0} : pour information, le détail est dans les constats de l'audit.", check.Title);
         }
 
+        // La valeur lue contient souvent ses propres parenthèses : elle n'est jamais mise entre parenthèses.
         if (!NeedsAction(check))
         {
-            return check.Current is { Length: > 0 } read ? T("{0} : rien à signaler ({1}).", check.Title, read) : T("{0} : rien à signaler.", check.Title);
+            return check.Current is { Length: > 0 } read ? T("{0} : {1}. Rien à signaler.", check.Title, read) : T("{0} : rien à signaler.", check.Title);
         }
 
         return check.Current is { Length: > 0 } current
-            ? check.Expected is { Length: > 0 } expected ? T("À voir : {0} ({1} ; attendu : {2}).", check.Title, current, expected) : T("À voir : {0} ({1}).", check.Title, current)
+            ? check.Expected is { Length: > 0 } expected ? T("À voir : {0}. Constaté : {1}. Attendu : {2}.", check.Title, current, expected) : T("À voir : {0}. Constaté : {1}.", check.Title, current)
             : T("À voir : {0}.", check.Title);
     }
 }

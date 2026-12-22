@@ -108,6 +108,49 @@ public sealed class WhatChangedPanelTests
         Assert.Empty(bench.ViewModel.WhatChangedRows);
         Assert.Contains("Aucun changement relevé", bench.ViewModel.WhatChangedSummary, StringComparison.Ordinal);
         Assert.Contains("pas que rien n'a bougé du tout", bench.ViewModel.WhatChangedSummary, StringComparison.Ordinal);
+
+        // Aucune ligne à l'écran : pas de bouton pour en copier la liste.
+        Assert.False(bench.ViewModel.HasWhatChangedList);
+        return Task.CompletedTask;
+    });
+
+    [Fact]
+    public void Two_startup_entries_of_the_same_name_say_where_each_one_is_registered() => UiThread.Run(() =>
+    {
+        SnapshotFinding Named(string id, string title) => new(id, "M12", title, FindingStatus.Info, Enabled: true);
+        using var bench = new TestBench(
+            Audit(0, Kept("M12.summary"), Named("M12.hkcu-run-chat", "Chat"), Named("M12.hklm-run-chat", "Chat"), Named("M12.user-folder-notes", "Notes")),
+            Audit(1, Kept("M12.summary")));
+        var model = bench.ViewModel;
+
+        Assert.Equal(
+            [
+                "N'est plus dans les programmes au démarrage · registre de l'utilisateur (Run)",
+                "N'est plus dans les programmes au démarrage · registre de la machine (Run)",
+            ],
+            model.WhatChangedRows.Where(r => r.Title == "Chat").Select(r => r.Detail).Order(StringComparer.Ordinal));
+        Assert.Equal("N'est plus dans les programmes au démarrage", model.WhatChangedRows.Single(r => r.Title == "Notes").Detail);
+        Assert.True(model.HasWhatChangedList);
+        return Task.CompletedTask;
+    });
+
+    /// <summary>Réactivée, une entrée peut aussi changer de verdict : ces lignes-là disent aussi où elle est inscrite.</summary>
+    [Fact]
+    public void Verdicts_of_two_startup_entries_of_the_same_name_say_where_each_one_is_registered() => UiThread.Run(() =>
+    {
+        static SnapshotFinding Named(string id, string title, bool on) => new(id, "M12", title, on ? FindingStatus.Improvable : FindingStatus.Ok, Enabled: on);
+        static SnapshotFinding[] Entries(bool on) => [Kept("M12.summary"), Named("M12.hkcu-run-chat", "Chat", on), Named("M12.hklm-run-chat", "Chat", on), Named("M12.hkcu-run-notes", "Notes", on)];
+        using var bench = new TestBench(Audit(0, Entries(on: false)), Audit(1, Entries(on: true)));
+        var rows = bench.ViewModel.WhatChangedRows;
+
+        var chat = rows.Where(r => r.Title == "Chat").Select(r => r.Detail).ToList();
+        Assert.Equal(4, chat.Distinct(StringComparer.Ordinal).Count());
+        Assert.Equal(2, chat.Count(d => d.StartsWith("Constat", StringComparison.Ordinal)));
+        Assert.All(chat, d => Assert.Contains(" · registre de ", d, StringComparison.Ordinal));
+
+        // Inscrit à un seul endroit : ses deux lignes n'ont rien à départager.
+        Assert.Equal(2, rows.Count(r => r.Title == "Notes"));
+        Assert.All(rows.Where(r => r.Title == "Notes"), r => Assert.DoesNotContain("registre", r.Detail, StringComparison.Ordinal));
         return Task.CompletedTask;
     });
 
@@ -123,6 +166,7 @@ public sealed class WhatChangedPanelTests
         Assert.True(model.HasWhatChangedVersionNote);
         Assert.Contains("0.8.5", model.WhatChangedVersionNote, StringComparison.Ordinal);
         var note = Assert.Single(model.WhatChangedNotes);
+        Assert.True(model.HasWhatChangedList);
         Assert.Equal("Titre de M05.added", note.Title);
         Assert.Contains("contrôle ajouté", note.Detail, StringComparison.Ordinal);
         Assert.DoesNotContain("version de MAUS", note.Detail, StringComparison.Ordinal);

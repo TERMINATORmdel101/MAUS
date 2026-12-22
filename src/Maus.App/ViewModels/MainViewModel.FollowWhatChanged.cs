@@ -55,6 +55,9 @@ public sealed partial class MainViewModel
 
     public bool HasWhatChangedNotes => WhatChangedNotes.Count > 0;
 
+    /// <summary>Il y a de quoi copier : un changement, ou une chose que MAUS n'a pas pu comparer.</summary>
+    public bool HasWhatChangedList => WhatChangedRows.Count > 0 || HasWhatChangedNotes;
+
     /// <summary>Moins de deux audits gardés : ce qu'il faut faire pour remplir la carte.</summary>
     public string WhatChangedEmpty
     {
@@ -67,13 +70,13 @@ public sealed partial class MainViewModel
 
             // Sans droits, un audit lancé à la main n'est pas gardé : répéter « refaites un audit » ne remplirait jamais la carte.
             var withoutRights = IsLimitedAudit || !CanReadJournalSilently();
-            return _snapshots.Count switch
+            return ShownText.WithSignsKept(_snapshots.Count switch
             {
                 0 when withoutRights => T("Aucun audit gardé sur ce PC pour l'instant. Lancez un audit avec « Toutes les fonctionnalités » (un audit sans droits administrateur n'est pas gardé) : MAUS en garde un résumé ici. Dès le deuxième, cette carte montrera ce qui a changé."),
                 0 => T("Aucun audit gardé sur ce PC pour l'instant. Lancez un audit depuis l'accueil : MAUS en garde un résumé ici. Dès le deuxième, cette carte montrera ce qui a changé."),
                 _ when withoutRights => T("Un seul audit gardé, celui du {0:g}. Lancez un audit avec « Toutes les fonctionnalités » (un audit sans droits administrateur n'est pas gardé) : cette carte montrera ce qui a changé.", _snapshots[^1].At.LocalDateTime),
                 _ => T("Un seul audit gardé, celui du {0:g}. Refaites un audit plus tard : cette carte montrera ce qui a changé entre les deux.", _snapshots[^1].At.LocalDateTime),
-            };
+            })!;
         }
     }
 
@@ -162,9 +165,12 @@ public sealed partial class MainViewModel
 
             // La note de tête dit déjà que MAUS a changé de version : pas besoin de le redire à chaque ligne.
             var versionSaid = !report.SameMausVersion;
+            // Un programme inscrit à un seul endroit peut avoir deux lignes (réactivé, verdict changé) : ce sont les endroits qui se comptent.
+            var sameName = report.Changes.Where(c => WhatChanged.StartupSource(c) is not null).GroupBy(c => c.Name, StringComparer.OrdinalIgnoreCase)
+                .Where(g => g.DistinctBy(c => c.FindingId, StringComparer.Ordinal).Count() > 1).Select(g => g.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
             foreach (var change in report.Changes)
             {
-                WhatChangedRows.Add(RowOf(change, versionSaid));
+                WhatChangedRows.Add(RowOf(change, versionSaid, sameName.Contains(change.Name)));
             }
 
             foreach (var note in report.NotComparable)
@@ -187,7 +193,7 @@ public sealed partial class MainViewModel
 
         foreach (var name in new[]
         {
-            nameof(HasWhatChanged), nameof(HasWhatChangedNotes), nameof(WhatChangedEmpty), nameof(ShowWhatChangedEmpty), nameof(WhatChangedSummary),
+            nameof(HasWhatChanged), nameof(HasWhatChangedNotes), nameof(HasWhatChangedList), nameof(WhatChangedEmpty), nameof(ShowWhatChangedEmpty), nameof(WhatChangedSummary),
             nameof(WhatChangedVersionNote), nameof(HasWhatChangedVersionNote), nameof(WhatChangedLinkHint), nameof(HasWhatChangedLinkHint),
         })
         {
@@ -211,20 +217,14 @@ public sealed partial class MainViewModel
         return snapshot.IsPartial ? T("Audit partiel du {0:g}", at) : T("Audit du {0:g}", at);
     }
 
-    private WhatChangedRow RowOf(PcChange change, bool versionSaid)
+    /// <param name="sameName">Un programme de ce nom, inscrit à plusieurs endroits, a plusieurs lignes : celle d'une entrée de démarrage dit lequel.</param>
+    private WhatChangedRow RowOf(PcChange change, bool versionSaid, bool sameName)
     {
         var hasFinding = change.FindingId is { } id && _results.Exists(r => r.Findings.Any(f => f.Id == id));
         return new(
             IconOf(change.Family),
-            change.Family switch
-            {
-                ChangeFamily.Windows => T("Version de Windows"),
-
-                // Le résumé garde le titre dans la langue de son audit : retraduit s'il est connu, jamais pour un nom de programme ou de pilote.
-                ChangeFamily.Finding => T(change.Name),
-                _ => change.Name,
-            },
-            DetailOf(change, versionSaid),
+            change.Family == ChangeFamily.Windows ? T("Version de Windows") : change.Name,
+            sameName && WhatChanged.StartupSource(change) is { } source ? DetailOf(change, versionSaid) + " · " + source : DetailOf(change, versionSaid),
             T("Entre l'audit du {0:g} et celui du {1:g}", change.LastBefore.LocalDateTime, change.FirstAfter.LocalDateTime),
             hasFinding ? T("Voir le constat") : null,
             hasFinding ? new ParameterCommand(_ => OpenFollowedFinding(change.FindingId!)) : null);
@@ -264,7 +264,7 @@ public sealed partial class MainViewModel
         ChangeType.Changed => T("Pilote : version {0} → {1}", change.Before, change.After),
         ChangeType.Appeared when change.After is { } version => T("Nouveau pilote (version {0})", version),
         ChangeType.Appeared => T("Nouveau pilote"),
-        _ => T("Pilote plus listé : appareil débranché, pilote retiré ou remplacé par celui de Windows, MAUS ne sait pas lequel"),
+        _ => T("Ce pilote n'est plus dans la liste : appareil débranché, pilote retiré ou remplacé par celui de Windows, MAUS ne sait pas lequel"),
     };
 
     private static string FindingDetail(PcChange change, bool versionSaid)
@@ -304,10 +304,10 @@ public sealed partial class MainViewModel
                 ? T("Absent de l'audit du {0:g}, qui lit moins que l'autre : MAUS ne peut pas dire que cela a disparu.", at)
                 : T("Absent de l'audit du {0:g}, qui lit moins que l'autre : MAUS ne peut pas dire que c'est nouveau.", at)),
             NotComparableReason.MausVersionChanged when versionSaid => new(note.Name ?? string.Empty, note.Side == ChangeType.Gone
-                ? T("Plus dans l'audit du {0:g} : le contrôle a peut-être changé, pas forcément votre PC.", at)
+                ? T("N'est plus dans l'audit du {0:g} : le contrôle a peut-être changé, pas forcément votre PC.", at)
                 : T("Seulement dans l'audit du {0:g} : c'est peut-être un contrôle ajouté, pas un changement du PC.", at)),
             NotComparableReason.MausVersionChanged => new(note.Name ?? string.Empty, note.Side == ChangeType.Gone
-                ? T("Plus dans l'audit du {0:g}, fait par une autre version de MAUS : le contrôle a peut-être changé, pas forcément votre PC.", at)
+                ? T("N'est plus dans l'audit du {0:g}, fait par une autre version de MAUS : le contrôle a peut-être changé, pas forcément votre PC.", at)
                 : T("Seulement dans l'audit du {0:g}, fait par une autre version de MAUS : c'est peut-être un contrôle ajouté, pas un changement du PC.", at)),
             NotComparableReason.OtherAccount => new(note.Name ?? string.Empty, T("L'audit du {0:g} a été fait avec un autre compte administrateur : ce qui est propre à l'utilisateur n'est pas comparé.", at)),
             NotComparableReason.OtherDevice => new(note.Name ?? string.Empty, T("À l'audit du {0:g}, un autre appareil (écran, disque ou carte graphique) occupe cette place : MAUS ne compare pas son verdict à celui de l'appareil d'avant.", at)),

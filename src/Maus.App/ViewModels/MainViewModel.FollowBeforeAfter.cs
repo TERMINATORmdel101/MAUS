@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using Maus.Core.Engine.Broker;
 using Maus.Core.Fixes;
 using Maus.Core.Follow;
+using Maus.Core.Reporting;
 using static Maus.Core.Localization.Texts;
 
 namespace Maus.App.ViewModels;
@@ -85,8 +86,8 @@ public sealed partial class MainViewModel
             BeforeAfterRows.Add(row);
         }
 
-        BeforeAfterMessage = message;
-        BeforeAfterNote = note;
+        BeforeAfterMessage = ShownText.WithSignsKept(message)!;
+        BeforeAfterNote = ShownText.WithSignsKept(note)!;
     }
 
     /// <summary>

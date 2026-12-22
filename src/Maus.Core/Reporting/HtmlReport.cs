@@ -267,7 +267,7 @@ public static class HtmlReport
     {
         if (finding.Current is not null)
         {
-            html.Append(CultureInfo.InvariantCulture, $"<div class=\"val\">{E(finding.Expected is null ? T("Constaté : {0}", finding.Current) : T("Constaté : {0}   ·   Attendu : {1}", finding.Current, finding.Expected))}</div>");
+            html.Append(CultureInfo.InvariantCulture, $"<div class=\"val\">{E(Labels.FoundAndExpected(finding)).Replace("\n", "<br>", StringComparison.Ordinal)}</div>");
         }
     }
 

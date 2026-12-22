@@ -70,7 +70,7 @@ public sealed partial class MainViewModel
                     return T("La fiche du matériel n'a pas pu être relue pour l'instant : MAUS réessaie au prochain affichage de cette carte.");
                 }
 
-                return T("Pas encore de fiche. Elle se crée au prochain audit, à la lecture de « Mon PC » dans l'Atelier, ou avec le bouton ci-dessous. La première fois, rien n'est annoncé comme changé : MAUS ne sait pas encore ce qu'il y avait avant.");
+                return ShownText.WithSignsKept(T("Pas encore de fiche. Elle se crée au prochain audit, à la lecture de « Mon PC » dans l'Atelier, ou avec le bouton ci-dessous. La première fois, rien n'est annoncé comme changé : MAUS ne sait pas encore ce qu'il y avait avant."))!;
             }
 
             return card.Changes.Count == 0

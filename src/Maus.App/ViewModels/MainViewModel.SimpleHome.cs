@@ -91,6 +91,7 @@ public sealed partial class MainViewModel
     private void OnElevationStateChanged(object? sender, PropertyChangedEventArgs e)
     {
         OnPropertyChanged(nameof(ShowLimitedBannerHere));
+        OnPropertyChanged(nameof(RestorePointsText));
         if (_simpleHome is { } home)
         {
             home.NeedsPermission = !ElevationState.Current.IsFull;

@@ -274,6 +274,59 @@ public partial class XamlConsistencyTests
     }
 
     [Fact]
+    public void A_finding_says_what_was_found_before_why_it_matters()
+    {
+        // Les titres sont neutres : sans ces deux lignes, une carte fermée ne dirait pas ce qui ne va pas.
+        var card = Element("MainWindow.xaml", e => e.Name.LocalName == "DataTemplate" && Attribute(e, "Key") == "FindingCard");
+        var order = card.Descendants().Select(e => Attribute(e, "Text") ?? Attribute(e, "Glossary.Text")).OfType<string>().ToList();
+        string[] first = ["{Binding Title}", "{x:Static app:Ui.FoundLabel}", "{Binding Found}", "{x:Static app:Ui.ExpectedLabel}", "{Binding Expected}", "{x:Static app:Ui.WhyItMatters}", "{Binding Explanation}"];
+
+        Assert.Equal(first, order.Where(first.Contains));
+        foreach (var binding in new[] { "{Binding Found}", "{Binding Expected}" })
+        {
+            Assert.DoesNotContain(card.Descendants().Single(e => Attribute(e, "Text") == binding).Ancestors(), e => e.Name.LocalName == "Expander");
+        }
+
+        // Trop long pour la carte, le texte entier reste sous « Détails techniques ».
+        var whole = card.Descendants().Single(e => Attribute(e, "Text") == "{Binding Values}");
+        Assert.Contains(whole.Ancestors(), e => e.Name.LocalName == "Expander");
+        Assert.StartsWith("{Binding IsFoundCut,", Attribute(whole, "Visibility"), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void On_the_fixes_page_only_the_warnings_and_the_apply_button_stay_in_place()
+    {
+        // À 960 × 600, un titre et des profils fixes ne laissaient pas une correction entière à la liste.
+        var page = Element("MainWindow.xaml", e => e.Name.LocalName == "TabItem" && Attribute(e, "Header") == "{x:Static app:Ui.TabFixes}");
+        bool Scrolls(string attribute, string binding) => page.Descendants().Single(e => Attribute(e, attribute) == binding).Ancestors().Any(e => e.Name.LocalName == "ScrollViewer");
+
+        Assert.True(Scrolls("Text", "{Binding ChangesSummary}"));
+        Assert.True(Scrolls("ItemsSource", "{Binding Profiles}"));
+        Assert.True(Scrolls("ItemsSource", "{Binding ImportantChanges}"));
+        Assert.False(Scrolls("Text", "{Binding BlockingReason}"));
+        Assert.False(Scrolls("Text", "{Binding OtherAccountNotice, Mode=OneWay}"));
+        Assert.False(Scrolls("Command", "{Binding ApplyCommand}"));
+        Assert.False(Scrolls("IsChecked", "{Binding CreateRestorePoint}"));
+    }
+
+    [Fact]
+    public void The_chosen_entry_of_the_menu_carries_a_single_accent_mark()
+    {
+        var mark = Element("MainWindow.xaml", e => Attribute(e, "Name") == "PART_NavMark");
+        Assert.Equal("{DynamicResource MausAccent}", Attribute(mark, "Background"));
+
+        // Cachée d'avance, elle ne se placerait pas quand la barre apparaît (Motion.OnNavMarkVisibleChanged).
+        Assert.Null(Attribute(mark, "Visibility"));
+
+        // Dans une fenêtre basse, le menu défile : la marque reste en face de son entrée si elle défile avec elle.
+        var scrolled = Assert.Single(mark.Ancestors(), e => e.Name.LocalName == "ScrollViewer");
+        Assert.Contains(scrolled.Descendants(), e => Attribute(e, "IsItemsHost") == "True");
+
+        var entry = Document("Maus.xaml").Descendants().Single(e => e.Name.LocalName == "Style" && Attribute(e, "Key") == "NavTab");
+        Assert.DoesNotContain(entry.Descendants(), e => Attribute(e, "Property") == "BorderBrush" && Attribute(e, "Value") == "{DynamicResource MausAccent}");
+    }
+
+    [Fact]
     public void Each_choice_of_the_fixes_page_has_its_label_beside_its_list()
     {
         // Une étiquette centrée dans sa ligne reste en face de la liste si la ligne ne contient qu'elles deux : les notes ont la leur.
@@ -287,6 +340,9 @@ public partial class XamlConsistencyTests
             var label = Assert.Single(cells[Attribute(list, "Grid.Row") ?? "0"], e => e != list);
             Assert.Equal(Attribute(list, "AutomationProperties.Name"), Attribute(label, "Text"));
         }
+
+        // Le deux-points de ses voisines : le même texte sans lui sert de titre dans les Paramètres.
+        Assert.Contains(lists, list => Attribute(list, "AutomationProperties.Name") == "{x:Static app:Ui.WeeklyNotificationField}");
 
         var rows = grid.Elements().Single(e => e.Name.LocalName == "Grid.RowDefinitions").Elements().Count();
         Assert.Equal(rows, cells.Count);

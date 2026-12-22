@@ -285,9 +285,14 @@ public sealed record HealthLogSummary(IReadOnlyList<HealthLogRow> Rows, IReadOnl
         var before = boots.Take(middle).Select(b => b.Seconds).ToList();
         var after = boots.Skip(middle).Select(b => b.Seconds).ToList();
         var (was, now, low, high) = (Median(before), Median(after), before.Min(), before.Max());
-        return now >= low && now <= high
+        if (now < low)
+        {
+            return T("Démarrages plus courts qu'au début : en général {0} s ces derniers temps, contre {1} s, hors de l'écart du début ({2} à {3} s). MAUS constate ce changement, sans en connaître la cause.", Number(now), Number(was), Number(low), Number(high));
+        }
+
+        return now <= high
             ? T("Ces derniers temps, en général {0} s, contre {1} s au début : cela reste dans l'écart du début ({2} à {3} s). C'est probablement la variation ordinaire d'un jour à l'autre.", Number(now), Number(was), Number(low), Number(high))
-            : T("Ces derniers temps, en général {0} s, contre {1} s au début : hors de l'écart du début ({2} à {3} s). MAUS constate ce changement, sans en connaître la cause.", Number(now), Number(was), Number(low), Number(high));
+            : T("Démarrages plus longs qu'au début : en général {0} s ces derniers temps, contre {1} s, hors de l'écart du début ({2} à {3} s). MAUS constate ce changement, sans en connaître la cause.", Number(now), Number(was), Number(low), Number(high));
     }
 
     /// <summary>

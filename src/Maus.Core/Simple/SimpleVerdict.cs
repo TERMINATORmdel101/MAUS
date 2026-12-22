@@ -65,10 +65,10 @@ public sealed record SimpleLine(
 
     /// <summary>
     /// L'état constaté et l'état visé, quand le titre affiché reste celui du constat (avant l'autorisation, aucune correction n'est
-    /// préparée) et que le constat donne les deux. Même phrase que dans l'interface complète. Sinon <c>null</c>.
+    /// préparée) et que le constat donne les deux, une valeur par ligne (<see cref="Labels.FoundAndExpected"/>). Sinon <c>null</c>.
     /// </summary>
     public string? State => !HasActionTitle && Finding is { Current: not null, Expected: not null }
-        ? T("Constaté : {0}   ·   Attendu : {1}", Finding.Current, Finding.Expected)
+        ? Labels.FoundAndExpected(Finding)
         : null;
 }
 

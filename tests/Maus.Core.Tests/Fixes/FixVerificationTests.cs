@@ -111,6 +111,7 @@ public class FixVerificationTests
     /// <summary>Les textes déjà écrits dans des journaux, dans les cinq langues : les changer demande de garder ceux-ci reconnus.</summary>
     [Theory]
     [InlineData("Appliqué : effet après redémarrage du PC.", "Appliqué : effet à la prochaine ouverture de session.", "Appliqué : effet complet après redémarrage de l'Explorateur.")]
+    [InlineData("Applied: takes effect after restarting the PC.", "Applied: takes effect at the next sign-in.", "Applied: takes full effect after restarting Explorer.")]
     [InlineData("Applied: effect after restarting the PC.", "Applied: effect at the next sign-in.", "Applied: full effect after restarting Explorer.")]
     [InlineData("Aplicado: efecto tras reiniciar el PC.", "Aplicado: efecto en el próximo inicio de sesión.", "Aplicado: efecto completo tras reiniciar el Explorador.")]
     [InlineData("Angewendet: wirksam nach Neustart des PCs.", "Angewendet: wirksam ab der nächsten Anmeldung.", "Angewendet: voll wirksam nach Neustart des Explorers.")]

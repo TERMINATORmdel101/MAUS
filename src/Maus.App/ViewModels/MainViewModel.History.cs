@@ -92,7 +92,7 @@ public sealed partial class MainViewModel
                     : T("Le journal se lit avec les droits administrateur : cliquez sur « Toutes les fonctionnalités », en haut de la fenêtre, puis sur « Actualiser ».")
                 : Sessions.Count == 0 && _journalNotice is null
                 ? T("Aucune séance dans le journal des corrections.")
-                : T("Chaque séance, ou chaque correction, peut être annulée : MAUS remet les valeurs d'origine enregistrées avant d'écrire. Une valeur que vous (ou Windows) avez changée depuis est laissée telle quelle.");
+                : T("Vous pouvez annuler une séance entière ou une seule correction, sauf mention contraire : MAUS remet les valeurs d'origine enregistrées avant d'écrire. Une valeur que vous (ou Windows) avez changée depuis est laissée telle quelle.");
             return ShownText.WithSignsKept(string.Join("\n", new[] { summary, _journalNotice, _journalListing?.SetAsideNotice, _journalRead ? ChangedSinceNote(today: false) : null }.Where(t => t is not null)))!;
         }
     }
@@ -286,18 +286,20 @@ public sealed partial class MainViewModel
 
     /// <summary>
     /// Corrections écrites un jour et que le plan propose de nouveau : « en place » serait faux, et les cartes le disent.
-    /// Renvoie leurs identifiants.
+    /// Renvoie leurs identifiants. Comme dans la page Suivi (<see cref="Maus.Core.Follow.WindowsUndid"/>), une correction écrite après
+    /// l'audit de ce plan n'a pas été relue, et celle du profil d'un autre compte ne se lit pas d'ici : rien n'en est dit.
     /// </summary>
     private HashSet<string> MarkComeBack(IReadOnlyList<JournalSession> sessions)
     {
         var applied = sessions
-            .SelectMany(s => s.Entries.Where(e => e.State == EntryState.Applied).Select(e => (e.ChangeId, s.CreatedAt)))
+            .SelectMany(s => s.Entries.GroupBy(e => e.ChangeId, StringComparer.Ordinal).Where(g => !g.Any(e => s.IsInAnotherProfile(e, _accountSid)))
+                .SelectMany(g => g.Where(e => e.State == EntryState.Applied).Select(e => (e.ChangeId, At: e.AppliedAt ?? s.CreatedAt))))
             .GroupBy(x => x.ChangeId, StringComparer.Ordinal)
-            .ToDictionary(g => g.Key, g => g.Max(x => x.CreatedAt), StringComparer.Ordinal);
+            .ToDictionary(g => g.Key, g => g.Max(x => x.At), StringComparer.Ordinal);
         var comeBack = new HashSet<string>(StringComparer.Ordinal);
         foreach (var change in Changes)
         {
-            change.AppliedOn = applied.TryGetValue(change.Change.Id, out var date) ? date : null;
+            change.AppliedOn = applied.TryGetValue(change.Change.Id, out var date) && date <= _planAuditAt ? date : null;
             if (change.AppliedOn is not null)
             {
                 comeBack.Add(change.Change.Id);
@@ -311,7 +313,7 @@ public sealed partial class MainViewModel
 
     public bool HasComeBackChanges => Changes.Any(c => c.HasComeBack);
 
-    public string RecheckComeBackLabel => T("Re-cocher ce qui a été remis ({0})", Changes.Count(c => c.HasComeBack));
+    public string RecheckComeBackLabel => T("Recocher les corrections qui ne sont plus en place ({0})", Changes.Count(c => c.HasComeBack));
 
     private ICommand? _recheckComeBack;
 

@@ -36,14 +36,22 @@ public static partial class ModuleNames
         _ => null,
     };
 
+    /// <summary>Nom d'après l'identifiant (« M08 »), ou l'identifiant tel quel s'il n'est pas connu.</summary>
+    public static string Plain(string moduleId)
+    {
+        ArgumentNullException.ThrowIfNull(moduleId);
+        return Known(moduleId) ?? moduleId;
+    }
+
     /// <summary>Nom entre guillemets d'après l'identifiant (« M08 »), ou l'identifiant tel quel s'il n'est pas connu.</summary>
     public static string Quoted(string moduleId)
     {
         ArgumentNullException.ThrowIfNull(moduleId);
-        return moduleId is ['M', _, ..] && int.TryParse(moduleId.AsSpan(1), NumberStyles.None, CultureInfo.InvariantCulture, out var number) && Of(number) is { } name
-            ? T("« {0} »", name)
-            : moduleId;
+        return Known(moduleId) is { } name ? T("« {0} »", name) : moduleId;
     }
+
+    private static string? Known(string moduleId) =>
+        moduleId is ['M', _, ..] && int.TryParse(moduleId.AsSpan(1), NumberStyles.None, CultureInfo.InvariantCulture, out var number) ? Of(number) : null;
 
     /// <summary>
     /// Le texte, chaque numéro de module remplacé par son nom : « (Module 9) », « les Modules 10 et 15 ». Dans une énumération, la

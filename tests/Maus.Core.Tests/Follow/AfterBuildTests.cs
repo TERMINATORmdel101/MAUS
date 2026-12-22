@@ -33,8 +33,8 @@ public class AfterBuildTests
         Assert.Equal(["M14.refresh.display-1", "M09.resizable-bar.gpu-0", "M10.xmp"], lines.Select(l => l.FindingId));
         Assert.Equal([true, true, false], lines.Select(l => l.ToCheck));
         Assert.Equal(["M14", "M09", "M10"], lines.Select(l => l.ModuleId));
-        Assert.Equal("À voir : Titre de M14.refresh.display-1 (60 Hz ; attendu : 144 Hz (maximum en 2560×1440)).", lines[0].Text);
-        Assert.Equal("Titre de M10.xmp : rien à signaler (6000 MT/s).", lines[2].Text);
+        Assert.Equal("À voir : Titre de M14.refresh.display-1. Constaté : 60 Hz. Attendu : 144 Hz (maximum en 2560×1440).", lines[0].Text);
+        Assert.Equal("Titre de M10.xmp : 6000 MT/s. Rien à signaler.", lines[2].Text);
     }
 
     [Fact]
@@ -57,7 +57,7 @@ public class AfterBuildTests
 
         Assert.All(lines, l => Assert.False(l.ToCheck));
         Assert.Contains(lines, l => l.Text.Contains("non lu à cet audit", StringComparison.Ordinal));
-        Assert.Contains(lines, l => l.Text == "Titre de M14.refresh.display-1 : marqué « voulu » par vous (60 Hz).");
+        Assert.Contains(lines, l => l.Text == "Titre de M14.refresh.display-1 : 60 Hz. Marqué « voulu » par vous.");
     }
 
     [Fact]

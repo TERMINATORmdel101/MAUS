@@ -238,6 +238,10 @@ public static class Ui
 
     public static string TechnicalDetails => T("Détails techniques");
 
+    public static string FoundLabel => T("Constaté :");
+
+    public static string ExpectedLabel => T("Attendu :");
+
     public static string TabHistory => T("Historique");
 
     public static string WhatChangedTitle => T("Qu'est-ce qui a changé ?");
@@ -246,7 +250,7 @@ public static class Ui
 
     public static string WhatChangedCompareLabel => T("Comparer le dernier audit avec :");
 
-    public static string WhatChangedNotesTitle => T("Non comparable : MAUS préfère ne pas conclure");
+    public static string WhatChangedNotesTitle => T("Ce que MAUS n'a pas pu comparer");
 
     public static string WhatChangedCopyLabel => T("Copier cette liste");
 
@@ -302,6 +306,9 @@ public static class Ui
     public static string AboutPrivacyTitle => T("Confidentialité");
 
     public static string WeeklyNotificationLabel => T("Prévenir après l'audit");
+
+    /// <summary>La même étiquette à côté de sa liste, avec le deux-points de ses voisines (page Corrections).</summary>
+    public static string WeeklyNotificationField => T("Prévenir après l'audit :");
 
     public static string AuditWhenElevatedOption => T("Lancer l'audit dès que les droits administrateur sont accordés");
 
@@ -831,7 +838,7 @@ public static class Ui
 
     public static string HealthLogTitle => T("Carnet de santé du PC");
 
-    public static string HealthLogIntro => T("Une ligne datée à chaque audit, comparée uniquement à ce PC lui-même. Aucune prédiction de panne, aucun seuil : MAUS suit les nombres que ses constats vous disent de surveiller.");
+    public static string HealthLogIntro => T("À chaque audit, MAUS note quelques mesures de ce PC (usure et erreurs des disques, temps de démarrage…) et les compare à celles d'avant. Il ne prédit aucune panne et ne juge pas ces valeurs : c'est le rôle des constats de l'audit.");
 
     public static string HealthNotesTitle => T("Vos notes");
 

@@ -22,6 +22,21 @@ public static class Labels
         return finding.AcknowledgedFrom is { } was ? T("Voulu (était : {0})", Of(was)) : Of(finding.Status);
     }
 
+    /// <summary>
+    /// Ce qui a été vu, puis ce qui est attendu, une valeur par ligne : la comparaison se lit même quand le constat est long. Vide sans
+    /// valeur lue. La même phrase à l'écran, sur l'accueil simple et dans le rapport.
+    /// </summary>
+    public static string FoundAndExpected(Finding finding)
+    {
+        ArgumentNullException.ThrowIfNull(finding);
+        return finding switch
+        {
+            { Current: null } => string.Empty,
+            { Expected: null } => T("Constaté : {0}", finding.Current),
+            _ => T("Constaté : {0}", finding.Current) + "\n" + T("Attendu : {0}", finding.Expected),
+        };
+    }
+
     /// <summary>État d'une écriture du journal, en quelques mots.</summary>
     public static string Of(Fixes.EntryState state) => state switch
     {

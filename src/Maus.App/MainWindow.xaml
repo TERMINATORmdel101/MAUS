@@ -91,11 +91,10 @@
                                         <DockPanel>
                                             <CheckBox DockPanel.Dock="Left" IsChecked="{Binding IsSelected}" AutomationProperties.Name="{Binding Title, Mode=OneWay}" VerticalAlignment="Top" Margin="0,1,10,0" />
                                             <StackPanel>
-                                                <DockPanel>
-                                                    <TextBlock DockPanel.Dock="Right" Text="{Binding Badges}" FontSize="{StaticResource FontSizeSmall}" FontWeight="SemiBold" Margin="12,1,0,0"
-                                                               Foreground="{Binding Tone, Converter={StaticResource Pastel}, ConverterParameter=Ink}" />
-                                                    <TextBlock Text="{Binding Title}" ToolTip="{Binding Group}" FontWeight="SemiBold" FontSize="{StaticResource FontSizeBody}" TextWrapping="Wrap" />
-                                                </DockPanel>
+                                                <!-- Au-dessus du titre : un nom de module à côté ne lui laisserait plus de place. -->
+                                                <TextBlock Text="{Binding Badges}" FontSize="{StaticResource FontSizeSmall}" FontWeight="SemiBold" Margin="0,1,0,2" TextWrapping="Wrap"
+                                                           Foreground="{Binding Tone, Converter={StaticResource Pastel}, ConverterParameter=Ink}" />
+                                                <TextBlock Text="{Binding Title}" ToolTip="{Binding Group}" FontWeight="SemiBold" FontSize="{StaticResource FontSizeBody}" TextWrapping="Wrap" />
                                                 <TextBlock Text="{Binding Description}" Margin="0,4,0,0" TextWrapping="Wrap" />
                                                 <TextBlock Text="{Binding Risk}" Margin="0,4,0,0" FontStyle="Italic" FontSize="{StaticResource FontSizeSmall}" TextWrapping="Wrap"
                                                            Visibility="{Binding HasRisk, Converter={StaticResource BoolToVisibility}}" />
@@ -141,7 +140,24 @@
                         </Border>
                         <TextBlock Text="{Binding Title}" FontWeight="SemiBold" FontSize="{StaticResource FontSizeLead}" TextWrapping="Wrap" />
                     </DockPanel>
-                    <!-- D'abord pourquoi ça compte, en langage courant ; le reste (valeurs, identifiant) sous « Détails techniques ». -->
+                    <!-- D'abord ce qui a été vu (les titres sont neutres), puis pourquoi ça compte ; l'identifiant et la source du seuil
+                         sous « Détails techniques », avec le « Constaté » entier quand il est trop long pour tenir ici. -->
+                    <Grid Margin="0,4,0,0" Visibility="{Binding HasValues, Converter={StaticResource BoolToVisibility}}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+                        <TextBlock Text="{x:Static app:Ui.FoundLabel}" Style="{StaticResource Muted}" Margin="0,0,8,0" />
+                        <TextBlock Grid.Column="1" Text="{Binding Found}" TextWrapping="Wrap" />
+                        <TextBlock Grid.Row="1" Text="{x:Static app:Ui.ExpectedLabel}" Style="{StaticResource Muted}" Margin="0,0,8,0"
+                                   Visibility="{Binding HasExpected, Converter={StaticResource BoolToVisibility}}" />
+                        <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding Expected}" TextWrapping="Wrap"
+                                   Visibility="{Binding HasExpected, Converter={StaticResource BoolToVisibility}}" />
+                    </Grid>
                     <TextBlock Text="{x:Static app:Ui.WhyItMatters}" FontSize="{StaticResource FontSizeNote}" FontWeight="SemiBold" Margin="0,8,0,0"
                                Foreground="{Binding Status, Converter={StaticResource Pastel}, ConverterParameter=Ink}"
                                Visibility="{Binding ShowWhy, Converter={StaticResource BoolToVisibility}}" />
@@ -173,7 +189,7 @@
                             <DataTemplate DataType="{x:Type vm:FindingViewModel}">
                                 <StackPanel>
                                     <TextBlock Text="{Binding Values}" FontSize="{StaticResource FontSizeSmall}" Opacity="{DynamicResource MutedOpacity}" TextWrapping="Wrap"
-                                               Visibility="{Binding HasValues, Converter={StaticResource BoolToVisibility}}" />
+                                               Visibility="{Binding IsFoundCut, Converter={StaticResource BoolToVisibility}}" />
                                     <TextBlock Text="{Binding AlsoIn}" FontSize="{StaticResource FontSizeSmall}" FontStyle="Italic" Margin="0,2,0,0" TextWrapping="Wrap"
                                                Foreground="{Binding Status, Converter={StaticResource Pastel}, ConverterParameter=Ink}"
                                                Visibility="{Binding HasAlsoIn, Converter={StaticResource BoolToVisibility}}" />
@@ -267,14 +283,16 @@
                                 <!-- Place réservée aux réglages du bas (langue, surveillance, paramètres), posés hors du gabarit
                                      pour rester accessibles aux lecteurs d'écran : voir la fin de la fenêtre. -->
                                 <Border DockPanel.Dock="Bottom" Height="84" />
-                                <Grid>
-                                    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                            <StackPanel IsItemsHost="True" />
-                        </ScrollViewer>
-                                    <!-- Marque de la partie choisie : elle glisse d'une entrée à l'autre. -->
-                                    <Border x:Name="PART_NavMark" HorizontalAlignment="Left" VerticalAlignment="Top" Width="3" Height="20" CornerRadius="1.5" Margin="-6,0,0,0"
-                                            Background="{DynamicResource MausAccent}" IsHitTestVisible="False" Visibility="Hidden" />
-                                </Grid>
+                                <!-- La marque défile avec les entrées (fenêtre basse). Elle est à leur gauche : la zone qui défile commence 6 points
+                                     plus tôt, sinon elle la couperait. -->
+                                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Margin="-6,0,0,0">
+                                    <Grid>
+                                        <StackPanel IsItemsHost="True" Margin="6,0,0,0" />
+                                        <!-- Marque de la partie choisie : elle glisse d'une entrée à l'autre. -->
+                                        <Border x:Name="PART_NavMark" HorizontalAlignment="Left" VerticalAlignment="Top" Width="3" Height="20" CornerRadius="1.5"
+                                                Background="{DynamicResource MausAccent}" IsHitTestVisible="False" />
+                                    </Grid>
+                                </ScrollViewer>
                             </DockPanel>
                         </Border>
                     </Border>
@@ -1006,9 +1024,9 @@
         <!-- Onglet 2 : corrections proposées -->
         <TabItem Style="{StaticResource NavTab}" AutomationProperties.AcceleratorKey="Ctrl+3" AutomationProperties.Name="{x:Static app:Ui.TabFixes}" Header="{x:Static app:Ui.TabFixes}" Tag="&#xE90F;" Background="{StaticResource MausGreen}">
             <DockPanel>
-                <!-- Haut : ce qui est proposé et les profils en un clic. -->
+                <!-- Haut, toujours visible : les avertissements. Le compte et les profils défilent avec la liste, qui garde sa place dans
+                     une petite fenêtre. -->
                 <StackPanel DockPanel.Dock="Top">
-                    <TextBlock Text="{Binding ChangesSummary}" Style="{StaticResource ZoneTitle}" />
                     <Border Style="{StaticResource SoftCard}" Padding="14,10" Margin="0,0,0,10" BorderThickness="5,1,1,1"
                             Background="{DynamicResource PastelRose}" BorderBrush="{StaticResource MausRed}"
                             Visibility="{Binding ShowBlockingBanner, Converter={StaticResource BoolToVisibility}}">
@@ -1020,17 +1038,6 @@
                             Visibility="{Binding HasOtherAccountNotice, Converter={StaticResource BoolToVisibility}}">
                         <TextBlock Text="{Binding OtherAccountNotice, Mode=OneWay}" TextWrapping="Wrap" />
                     </Border>
-                    <WrapPanel Margin="0,0,0,4" Visibility="{Binding HasProposedChanges, Converter={StaticResource BoolToVisibility}}">
-                        <TextBlock Text="{x:Static app:Ui.OneClickProfiles}" VerticalAlignment="Center" Margin="0,0,10,6" />
-                        <ItemsControl Focusable="False" ItemsSource="{Binding Profiles}" ItemsPanel="{StaticResource WrapItems}">
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate DataType="{x:Type vm:ProfileViewModel}">
-                                    <Button Style="{StaticResource SoftButton}" Content="{Binding Name}" ToolTip="{Binding Description}" Command="{Binding Command}"
-                                            Margin="0,0,8,6" Background="{DynamicResource PastelBlue}" BorderBrush="{DynamicResource PastelBlueStroke}" />
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                    </WrapPanel>
                 </StackPanel>
 
                 <!-- Bas, toujours visible : les réponses de la page ; appliquer la sélection seulement quand il y a de quoi cocher. -->
@@ -1073,7 +1080,7 @@
                     </StackPanel>
                 </Border>
 
-                <!-- Centre : la liste des corrections, rangées par module sous des titres repliables, puis, séparés par une barre,
+                <!-- Centre : ce qui est proposé, les profils en un clic, la liste des corrections, rangées par module sous des titres repliables, puis, séparés par une barre,
                      les outils, vos choix et l'honnêteté sur les gains. -->
                 <ScrollViewer controls:PageScroll.Enabled="True" VerticalScrollBarVisibility="Auto">
                     <StackPanel>
@@ -1084,6 +1091,18 @@
                                 </CollectionViewSource.GroupDescriptions>
                             </CollectionViewSource>
                         </StackPanel.Resources>
+                        <TextBlock Text="{Binding ChangesSummary}" Style="{StaticResource ZoneTitle}" />
+                        <WrapPanel Margin="0,0,0,4" Visibility="{Binding HasProposedChanges, Converter={StaticResource BoolToVisibility}}">
+                            <TextBlock Text="{x:Static app:Ui.OneClickProfiles}" VerticalAlignment="Center" Margin="0,0,10,6" />
+                            <ItemsControl Focusable="False" ItemsSource="{Binding Profiles}" ItemsPanel="{StaticResource WrapItems}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate DataType="{x:Type vm:ProfileViewModel}">
+                                        <Button Style="{StaticResource SoftButton}" Content="{Binding Name}" ToolTip="{Binding Description}" Command="{Binding Command}"
+                                                Margin="0,0,8,6" Background="{DynamicResource PastelBlue}" BorderBrush="{DynamicResource PastelBlueStroke}" />
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </WrapPanel>
                         <Border Style="{StaticResource Banner}" BorderBrush="{StaticResource MausGold}"
                                 Visibility="{Binding HasRestartPending, Converter={StaticResource BoolToVisibility}}">
                             <TextBlock Text="{Binding RestartPendingNote}" TextWrapping="Wrap" />
@@ -1164,8 +1183,8 @@
                                           ToolTip="{x:Static app:Ui.WeeklyAuditTip}" />
                                 <TextBlock Grid.Row="5" Grid.Column="1" Text="{Binding ScheduleNotice}" FontSize="{StaticResource FontSizeSmall}" Foreground="{DynamicResource PastelSandInk}" TextWrapping="Wrap" MaxWidth="520" HorizontalAlignment="Left" Margin="0,6,0,0"
                                            Visibility="{Binding HasScheduleNotice, Converter={StaticResource BoolToVisibility}}" />
-                                <TextBlock Grid.Row="4" Text="{x:Static app:Ui.WeeklyNotificationLabel}" VerticalAlignment="Center" Margin="0,6,12,0" />
-                                <ComboBox AutomationProperties.Name="{x:Static app:Ui.WeeklyNotificationLabel}" Grid.Row="4" Grid.Column="1" Margin="0,6,0,0" MaxWidth="520" HorizontalAlignment="Left"
+                                <TextBlock Grid.Row="4" Text="{x:Static app:Ui.WeeklyNotificationField}" VerticalAlignment="Center" Margin="0,6,12,0" />
+                                <ComboBox AutomationProperties.Name="{x:Static app:Ui.WeeklyNotificationField}" Grid.Row="4" Grid.Column="1" Margin="0,6,0,0" MaxWidth="520" HorizontalAlignment="Left"
                                           ItemsSource="{Binding WeeklyNotificationOptions}" SelectedItem="{Binding WeeklyNotificationChoice}" DisplayMemberPath="Label" />
                             </Grid>
                         </StackPanel>
@@ -2336,16 +2355,21 @@
                 <TextBlock Text="{x:Static app:Ui.TabHistory}" Style="{StaticResource PageTitle}" Margin="0,0,0,10" />
                 <Border Style="{StaticResource SoftCard}" Margin="0,0,0,14" Background="{DynamicResource PastelLilac}" BorderBrush="{DynamicResource PastelLilacStroke}">
                     <DockPanel>
-                        <Button DockPanel.Dock="Right" Style="{StaticResource SoftButton}" Content="{Binding RevertTodayLabel}" Margin="12,0,0,0" VerticalAlignment="Center"
-                                Command="{Binding RevertTodayCommand}" ToolTip="{x:Static app:Ui.RevertTodayTip}" appearance:WhyDisabled.Explain="True" IsEnabled="{Binding Source={x:Static vm:ElevationState.Current}, Path=IsFull, Mode=OneWay}"
-                                Visibility="{Binding HasRevertibleToday, Converter={StaticResource BoolToVisibility}}" />
-                        <Button DockPanel.Dock="Right" Style="{StaticResource SoftButton}" Content="{Binding RevertEverythingLabel}" Margin="12,0,0,0" VerticalAlignment="Center"
-                                Command="{Binding RevertEverythingCommand}" ToolTip="{x:Static app:Ui.RevertEverythingTip}" appearance:WhyDisabled.Explain="True" IsEnabled="{Binding Source={x:Static vm:ElevationState.Current}, Path=IsFull, Mode=OneWay}"
-                                Visibility="{Binding HasRevertibleEarlier, Converter={StaticResource BoolToVisibility}}" />
-                        <Button DockPanel.Dock="Right" Style="{StaticResource SoftButton}" Content="{x:Static app:Ui.Refresh}" Margin="12,0,0,0" VerticalAlignment="Center"
-                                Command="{Binding RefreshJournalCommand}" appearance:WhyDisabled.Explain="True" IsEnabled="{Binding Source={x:Static vm:ElevationState.Current}, Path=IsFull, Mode=OneWay}" Background="{DynamicResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{DynamicResource PastelLilacStroke}" />
                         <TextBlock DockPanel.Dock="Left" Style="{StaticResource CardIcon}" Text="&#xE81C;" Margin="0,0,14,0" VerticalAlignment="Center" Foreground="{DynamicResource PastelLilacInk}" />
-                        <TextBlock Text="{Binding JournalSummary}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                        <!-- Les boutons sous le texte : à côté, trois boutons ne lui laissaient qu'une colonne étroite. -->
+                        <StackPanel>
+                            <TextBlock Text="{Binding JournalSummary}" TextWrapping="Wrap" />
+                            <WrapPanel Margin="0,10,0,0">
+                                <Button Style="{StaticResource SoftButton}" Content="{x:Static app:Ui.Refresh}" Margin="0,0,8,4"
+                                        Command="{Binding RefreshJournalCommand}" appearance:WhyDisabled.Explain="True" IsEnabled="{Binding Source={x:Static vm:ElevationState.Current}, Path=IsFull, Mode=OneWay}" Background="{DynamicResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{DynamicResource PastelLilacStroke}" />
+                                <Button Style="{StaticResource SoftButton}" Content="{Binding RevertEverythingLabel}" Margin="0,0,8,4"
+                                        Command="{Binding RevertEverythingCommand}" ToolTip="{x:Static app:Ui.RevertEverythingTip}" appearance:WhyDisabled.Explain="True" IsEnabled="{Binding Source={x:Static vm:ElevationState.Current}, Path=IsFull, Mode=OneWay}"
+                                        Visibility="{Binding HasRevertibleEarlier, Converter={StaticResource BoolToVisibility}}" />
+                                <Button Style="{StaticResource SoftButton}" Content="{Binding RevertTodayLabel}" Margin="0,0,8,4"
+                                        Command="{Binding RevertTodayCommand}" ToolTip="{x:Static app:Ui.RevertTodayTip}" appearance:WhyDisabled.Explain="True" IsEnabled="{Binding Source={x:Static vm:ElevationState.Current}, Path=IsFull, Mode=OneWay}"
+                                        Visibility="{Binding HasRevertibleToday, Converter={StaticResource BoolToVisibility}}" />
+                            </WrapPanel>
+                        </StackPanel>
                     </DockPanel>
                 </Border>
                 <!-- Fréquences d'écran gardées après un essai (0.8.6) : hors du journal, mais annulables ici. -->

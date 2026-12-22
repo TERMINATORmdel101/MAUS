@@ -151,6 +151,7 @@ public sealed partial class WindowsUndidPanelTests
         Assert.Contains("26200.900", bench.ViewModel.WindowsUndidBuildNote, StringComparison.Ordinal);
         Assert.Contains(Build, bench.ViewModel.WindowsUndidBuildNote, StringComparison.Ordinal);
         Assert.Equal("En place", Assert.Single(bench.ViewModel.WindowsUndidInPlaceRows).State);
+        Assert.Equal("Sur 1 correction que vous n'avez pas annulée\u00A0: 1 est toujours en place.", bench.ViewModel.WindowsUndidSummary);
     });
 
     [Fact]
@@ -162,6 +163,7 @@ public sealed partial class WindowsUndidPanelTests
 
         Assert.False(bench.ViewModel.HasWindowsUndidBuildChange);
         Assert.True(bench.ViewModel.HasWindowsUndidPlainBuildNote);
+        Assert.Contains($"Windows n'a pas changé de version depuis (build {Build})", bench.ViewModel.WindowsUndidBuildNote, StringComparison.Ordinal);
     });
 
     [Fact]
@@ -191,12 +193,14 @@ public sealed partial class WindowsUndidPanelTests
         Assert.True(await bench.ViewModel.RunAuditAsync());
 
         var row = Assert.Single(bench.ViewModel.WindowsUndidRows);
-        Assert.Equal("Plus en place", row.State);
+        Assert.Equal("N'est plus en place", row.State);
         Assert.Contains("Windows, une mise à jour, un autre programme ou vous-même", row.Detail, StringComparison.Ordinal);
         Assert.Equal("En place", Assert.Single(bench.ViewModel.WindowsUndidInPlaceRows).State);
-        Assert.Contains("1 en place, 1 plus en place, 0 non contrôlée", bench.ViewModel.WindowsUndidSummary, StringComparison.Ordinal);
+        Assert.Equal("Sur 2 corrections que vous n'avez pas annulées\u00A0: 1 n'est plus en place, 1 est toujours en place.", bench.ViewModel.WindowsUndidSummary);
         Assert.True(bench.ViewModel.HasComeBackChanges);
         Assert.Contains("Rien n'est réappliqué", bench.ViewModel.WindowsUndidNextStep, StringComparison.Ordinal);
+        Assert.Contains("décochez-le", bench.ViewModel.WindowsUndidNextStep, StringComparison.Ordinal);
+        Assert.Equal("Recocher les corrections qui ne sont plus en place (1)", bench.ViewModel.RecheckComeBackLabel);
 
         var change = bench.ViewModel.Changes.Single();
         Assert.False(change.IsSelected);
@@ -237,7 +241,7 @@ public sealed partial class WindowsUndidPanelTests
         await bench.ViewModel.ShowWindowsUndidAsync();
 
         var row = Assert.Single(bench.ViewModel.WindowsUndidRows);
-        Assert.Equal("Plus en place", row.State);
+        Assert.Equal("N'est plus en place", row.State);
         Assert.False(bench.ViewModel.HasComeBackChanges);
         Assert.Contains("Relancez l'audit", bench.ViewModel.WindowsUndidNextStep, StringComparison.Ordinal);
     });
@@ -252,13 +256,13 @@ public sealed partial class WindowsUndidPanelTests
         await bench.ViewModel.ShowWindowsUndidAsync();
 
         // La 21e n'a pas été relue par l'audit : non contrôlée, elle reste visible avec les trois qui ne sont plus en place.
-        Assert.Equal(3, bench.ViewModel.WindowsUndidRows.Count(r => r.State == "Plus en place"));
+        Assert.Equal(3, bench.ViewModel.WindowsUndidRows.Count(r => r.State == "N'est plus en place"));
         Assert.Equal(1, bench.ViewModel.WindowsUndidRows.Count(r => r.State == "Non contrôlée"));
         Assert.Equal(4, bench.ViewModel.WindowsUndidRows.Count);
         Assert.Equal(17, bench.ViewModel.WindowsUndidInPlaceRows.Count);
         Assert.All(bench.ViewModel.WindowsUndidInPlaceRows, r => Assert.Equal("En place", r.State));
         Assert.True(bench.ViewModel.HasWindowsUndidInPlaceRows);
-        Assert.Contains("17 en place, 3 plus en place", bench.ViewModel.WindowsUndidSummary, StringComparison.Ordinal);
+        Assert.Equal("Sur 21 corrections que vous n'avez pas annulées\u00A0: 3 ne sont plus en place, 17 sont toujours en place, 1 non contrôlée.", bench.ViewModel.WindowsUndidSummary);
 
         var folded = System.Xml.Linq.XDocument.Load(PanelPath()).Descendants().Single(e => e.Name.LocalName == "Expander").Descendants()
             .Select(e => e.Attribute("ItemsSource")?.Value).OfType<string>();
