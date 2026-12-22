@@ -139,6 +139,70 @@ public class PrivacyFixTests
         }
     }
 
+    /// <summary>La correction de la recherche web relit la valeur qu'elle vient d'écrire : ce n'est jamais dit « confirmé », et elle n'est pas proposée deux fois.</summary>
+    [Theory]
+    [InlineData("Professional", "Windows 11 Pro")]
+    [InlineData("Core", "Windows 11 Famille")]
+    public async Task The_web_search_fix_is_never_said_confirmed(string edition, string name)
+    {
+        var registry = WindowsDefaults();
+        var audit = TestContext.Create(registry, windows: new WindowsInfo(name, edition, "25H2", 26200, 1000));
+        var module = new PrivacyModule();
+        var plan = module.Plan(audit, await module.DetectAsync(audit, CancellationToken.None));
+        var engine = new Maus.Core.Fixes.FixEngine(TestFixContext.Create(audit, registry));
+
+        var applied = engine.Apply(plan, new Maus.Core.Fixes.ApplyOptions { CreateRestorePoint = false });
+        var after = await module.DetectAsync(audit, CancellationToken.None);
+        var verified = Maus.Core.Fixes.FixVerification.CompareWithAudit(plan, applied, [new ModuleResult("M04", "t", after, TimeSpan.Zero)], audit.Windows);
+
+        var webSearch = verified.Single(v => v.Outcome.ChangeId == "M04.web-search");
+        Assert.Equal(Maus.Core.Fixes.EffectCheck.NotChecked, webSearch.Check);
+        Assert.StartsWith("Écrit ; Microsoft ne garantit pas l'effet et MAUS ne peut pas le relire.", webSearch.Message, StringComparison.Ordinal);
+        Assert.Equal(Maus.Core.Fixes.EffectCheck.Confirmed, verified.Single(v => v.Outcome.ChangeId == "M04.start-recommendations").Check);
+        Assert.DoesNotContain(module.Plan(audit, after), c => c.Id == "M04.web-search");
+    }
+
+    /// <summary>Contrôle intelligent des applications actif (1) ou en évaluation (2) : la limite reste proposée, sans être cochée d'avance.</summary>
+    [Theory]
+    [InlineData(null, true)]
+    [InlineData(0, true)]
+    [InlineData(1, false)]
+    [InlineData(2, false)]
+    public async Task Diagnostic_data_is_not_preselected_while_smart_app_control_is_in_use(int? state, bool preselected)
+    {
+        var registry = WindowsDefaults();
+        if (state is { } value)
+        {
+            registry.Set(RegistryHive.LocalMachine, PrivacyKeys.SmartAppControlKey, PrivacyKeys.SmartAppControlValue, value);
+        }
+
+        var audit = TestContext.Create(registry);
+        var module = new PrivacyModule();
+        var findings = await module.DetectAsync(audit, CancellationToken.None);
+
+        var finding = findings.Single(f => f.Id == "M04.diagnostic-data");
+        var change = module.Plan(audit, findings).Single(c => c.Id == "M04.diagnostic-data");
+        Assert.Equal((FindingStatus.Improvable, preselected), (finding.Status, finding.Fixable));
+        Assert.Equal(preselected, change.Recommended);
+        Assert.StartsWith("Désactiver « Envoyer des données", finding.Advice, StringComparison.Ordinal);
+        Assert.Contains("le Contrôle intelligent des applications de Windows peut rester éteint", finding.Advice, StringComparison.Ordinal);
+        Assert.Contains("le Contrôle intelligent des applications de Windows peut rester éteint", change.Risk, StringComparison.Ordinal);
+        Assert.Equal(!preselected, finding.Advice!.Contains("Diagnostics et commentaires. MAUS peut faire ce changement pour vous. D'après Microsoft", StringComparison.Ordinal));
+        Assert.EndsWith("peut demander de réinitialiser le PC.", finding.Advice, StringComparison.Ordinal);
+    }
+
+    /// <summary>Valeur illisible : le constat et sa correction restent ceux d'un PC où elle est absente.</summary>
+    [Fact]
+    public async Task An_unreadable_smart_app_control_state_changes_nothing()
+    {
+        var registry = WindowsDefaults().Deny(RegistryHive.LocalMachine, PrivacyKeys.SmartAppControlKey);
+        var audit = TestContext.Create(registry);
+
+        var finding = (await new PrivacyModule().DetectAsync(audit, CancellationToken.None)).Single(f => f.Id == "M04.diagnostic-data");
+
+        Assert.Equal((FindingStatus.Improvable, true), (finding.Status, finding.Fixable));
+    }
+
     [Fact]
     public async Task Level_zero_is_offered_but_not_preselected_on_enterprise()
     {
@@ -146,11 +210,13 @@ public class PrivacyFixTests
         var audit = TestContext.Create(registry, windows: new WindowsInfo("Windows 11 Entreprise", "Enterprise", "25H2", 26200, 1000));
         var module = new PrivacyModule();
 
-        var plan = module.Plan(audit, await module.DetectAsync(audit, CancellationToken.None));
-        var diagnostic = plan.Single(c => c.Id == "M04.diagnostic-data");
+        var findings = await module.DetectAsync(audit, CancellationToken.None);
+        var diagnostic = module.Plan(audit, findings).Single(c => c.Id == "M04.diagnostic-data");
 
+        // L'offre suit le changement dont elle parle, avant la note sur le Contrôle intelligent des applications.
+        Assert.Contains("pas une obligation. MAUS peut faire ce changement pour vous. D'après Microsoft", findings.Single(f => f.Id == "M04.diagnostic-data").Advice, StringComparison.Ordinal);
         Assert.Equal("0", diagnostic.Writes.Single().Value!.Data);
         Assert.False(diagnostic.Recommended);
-        Assert.NotNull(diagnostic.Risk);
+        Assert.Contains("Contrôle intelligent des applications", diagnostic.Risk, StringComparison.Ordinal);
     }
 }

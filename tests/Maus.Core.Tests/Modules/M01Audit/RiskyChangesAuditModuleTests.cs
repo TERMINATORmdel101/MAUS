@@ -356,6 +356,99 @@ public class RiskyChangesAuditModuleTests
         }
     }
 
+    /// <summary>Seule la valeur 1 demande de couper Defender ; la retirer efface la valeur, et une marque « voulu » posée avant tient toujours.</summary>
+    [Fact]
+    public async Task Defender_policy_is_a_gap_only_when_it_asks_to_turn_defender_off()
+    {
+        const string key = M01Pc.Policies + @"\Windows Defender";
+        var pc = new M01Pc();
+        Assert.Equal(FindingStatus.Ok, (await pc.RunAsync("M01.defender-policy")).Status);
+
+        pc.Registry.Set(Hklm, key, "DisableAntiSpyware", 0);
+        var on = await pc.RunAsync("M01.defender-policy");
+        Assert.Equal((FindingStatus.Ok, "présente, laisse Defender allumé"), (on.Status, on.Current));
+        Assert.Contains("laisser Defender allumé", on.Explanation, StringComparison.Ordinal);
+
+        pc.Registry.Set(Hklm, key, "DisableAntiSpyware", 1);
+        var off = await pc.RunAsync("M01.defender-policy");
+        Assert.Equal((FindingStatus.Problem, Severity.High, "présente"), (off.Status, off.Severity, off.Current));
+        Assert.Equal("Cette stratégie peut servir à couper Microsoft Defender.", Maus.Core.Simple.SimpleVerdict.WhyOf(off));
+
+        // Marques des versions précédentes : avec la valeur lue, puis avec le seul texte affiché, ou la valeur brute.
+        var preferences = Maus.Core.Preferences.UserPreferences.Default;
+        Assert.NotNull(preferences.Acknowledge(off, DateTimeOffset.UnixEpoch).AcknowledgementFor(off));
+        foreach (var text in new[] { "présente", "1" })
+        {
+            var marked = preferences with { Acknowledged = [new(off.Id, text, DateTimeOffset.UnixEpoch, "fr")] };
+            Assert.NotNull(marked.AcknowledgementFor(off));
+        }
+
+        var context = pc.CreateContext();
+        var change = pc.Module.Plan(context, await pc.Module.DetectAsync(context, CancellationToken.None)).Single(c => c.Id == "M01.defender-policy");
+        Assert.Equal((@"HKLM\SOFTWARE\Policies\Microsoft\Windows Defender\DisableAntiSpyware", null), (change.Writes.Single().Key.Describe(), change.Writes.Single().Value));
+        await Maus.Core.Tests.Fixes.RoundTrip.AssertAsync(pc.Module, context, pc.Registry);
+    }
+
+    private static readonly string[] WholeDrive = [@"C:\"];
+
+    /// <summary>
+    /// Antivirus d'une autre marque : les exclusions de Defender ne sont plus jugées, mais une liste trop large reste montrée, avec le
+    /// même texte « Constaté ». Defender actif en temps réel, seul, ou à côté d'un antivirus coupé : le constat est celui de toujours.
+    /// </summary>
+    [Theory]
+    [InlineData(266240u, false, FindingStatus.Info)]
+    [InlineData(266240u, true, FindingStatus.Problem)]
+    [InlineData(262144u, false, FindingStatus.Problem)]
+    [InlineData(null, true, FindingStatus.Problem)]
+    public async Task Broad_exclusions_are_never_hidden_and_become_information_behind_another_antivirus(uint? otherState, bool realtime, FindingStatus expected)
+    {
+        var pc = PcWithAntivirus(otherState, realtime);
+        pc.Cim.Answer(RiskyChangesAuditModule.DefenderPreferenceQuery, CimScopes.Defender, new Dictionary<string, object?> { ["ExclusionPath"] = WholeDrive });
+
+        var finding = await pc.RunAsync("M01.defender-exclusions");
+
+        Assert.Equal((expected, @"1 exclusion(s) trop large(s) : C:\"), (finding.Status, finding.Current));
+        Assert.Equal(expected == FindingStatus.Info, finding.Advice!.StartsWith("Elles ne servent pas tant que ESET Security protège ce PC", StringComparison.Ordinal));
+
+        // Le conseil dit où les retirer, et le bouton y mène, dans les deux cas.
+        Assert.Contains("Gérer les paramètres > Exclusions", finding.Advice, StringComparison.Ordinal);
+        Assert.Equal(expected == FindingStatus.Info, finding.Advice.Contains("activez l'analyse périodique", StringComparison.Ordinal));
+        Assert.Equal(RiskyChangesAuditModule.WindowsSecurityPage, finding.SettingsPage);
+    }
+
+    /// <summary>Réglages de Defender absents ou masqués : « sans objet » derrière un autre antivirus, « non lu » sinon.</summary>
+    [Theory]
+    [InlineData(266240u, false, FindingStatus.Info)]
+    [InlineData(266240u, true, FindingStatus.Unknown)]
+    [InlineData(262144u, false, FindingStatus.Unknown)]
+    [InlineData(null, true, FindingStatus.Unknown)]
+    public async Task Unreadable_exclusions_do_not_matter_behind_another_antivirus(uint? otherState, bool realtime, FindingStatus expected)
+    {
+        var pc = PcWithAntivirus(otherState, realtime);
+        foreach (var hidden in new[] { false, true })
+        {
+            pc.Cim.Answer(RiskyChangesAuditModule.DefenderPreferenceQuery, CimScopes.Defender,
+                hidden ? [new Dictionary<string, object?> { ["ExclusionPath"] = HiddenExclusions }] : Array.Empty<Dictionary<string, object?>>());
+
+            var finding = await pc.RunAsync("M01.defender-exclusions");
+
+            Assert.Equal(expected, finding.Status);
+            Assert.Equal(expected == FindingStatus.Info ? "sans objet (ESET Security protège ce PC)" : null, finding.Current);
+        }
+    }
+
+    private static readonly string[] HiddenExclusions = ["N/A: Must be an administrator to view exclusions"];
+
+    private static M01Pc PcWithAntivirus(uint? otherState, bool realtime)
+    {
+        var pc = new M01Pc();
+        var defender = M01Pc.Product("Windows Defender", realtime ? 397568u : 393472u);
+        pc.Cim
+            .Answer(M01Pc.AntivirusQuery, CimScopes.SecurityCenter2, otherState is { } state ? [defender, M01Pc.Product("ESET Security", state)] : [defender])
+            .Answer(RiskyChangesAuditModule.DefenderStatusQuery, CimScopes.Defender, new Dictionary<string, object?> { ["RealTimeProtectionEnabled"] = realtime, ["IsTamperProtected"] = true });
+        return pc;
+    }
+
     [Fact]
     public async Task Third_party_antivirus_makes_a_passive_defender_normal()
     {
@@ -582,6 +675,7 @@ public class RiskyChangesAuditModuleTests
 
         Assert.Equal(FindingStatus.Improvable, finding.Status);
         Assert.Contains("24H2", finding.Current, StringComparison.Ordinal);
+        Assert.Contains("60 jours après, si le PC est compatible", finding.Explanation, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -642,6 +736,67 @@ public class RiskyChangesAuditModuleTests
 
         Assert.Equal(FindingStatus.Warning, finding.Status);
         Assert.Equal(Severity.Medium, finding.Severity);
+    }
+
+    /// <summary>
+    /// Protection administrateur choisie (2) : l'ancien réglage ne décide plus après un redémarrage. L'écart devient une information, sans
+    /// correction et sans vert. Mode classique (1), UAC coupé ou réglages par défaut : rien ne change.
+    /// </summary>
+    [Theory]
+    [InlineData(2, 1, 0, 1, FindingStatus.Info)]
+    [InlineData(2, 1, 5, 0, FindingStatus.Info)]
+    [InlineData(2, null, 0, 1, FindingStatus.Info)]
+    [InlineData(2, 0, 0, 1, FindingStatus.Problem)]
+    [InlineData(1, 1, 0, 1, FindingStatus.Problem)]
+    [InlineData(null, 1, 0, 1, FindingStatus.Problem)]
+    [InlineData(2, 1, 5, 1, FindingStatus.Ok)]
+    public async Task Administrator_protection_turns_an_old_uac_setting_into_information(int? mode, int? lua, int consent, int desktop, FindingStatus expected)
+    {
+        var pc = new M01Pc { Windows = new WindowsInfo("Windows 11 Pro", "Professional", "25H2", 26200, 9278) };
+        pc.Registry
+            .Set(Hklm, M01Pc.UacKey, "ConsentPromptBehaviorAdmin", consent)
+            .Set(Hklm, M01Pc.UacKey, "PromptOnSecureDesktop", desktop)
+            .Set(Hklm, M01Pc.UacKey, "TypeOfAdminApprovalMode", mode)
+            .Set(Hklm, M01Pc.UacKey, "EnableLUA", lua);
+
+        var context = pc.CreateContext();
+        var findings = await pc.Module.DetectAsync(context, CancellationToken.None);
+        var finding = findings.Single(f => f.Id == "M01.uac-prompt");
+
+        Assert.Equal(expected, finding.Status);
+        Assert.Equal(expected == FindingStatus.Info, finding.Current == "Protection administrateur choisie");
+        Assert.Equal(expected == FindingStatus.Problem, pc.Module.Plan(context, findings).Any(c => c.Id == "M01.uac-prompt"));
+        if (expected == FindingStatus.Info)
+        {
+            Assert.Contains("ne prend effet qu'après un redémarrage", finding.Explanation, StringComparison.Ordinal);
+        }
+    }
+
+    /// <summary>
+    /// Une version de Windows qui n'a pas la Protection administrateur ne tient pas compte de ce choix : l'écart et sa correction restent.
+    /// </summary>
+    [Theory]
+    [InlineData(22631, 9999, false)]
+    [InlineData(26100, 9277, false)]
+    [InlineData(26100, 9278, true)]
+    [InlineData(26200, 9277, false)]
+    [InlineData(26200, 9278, true)]
+    [InlineData(26300, 9457, true)]
+    [InlineData(28000, 3085, false)]
+    [InlineData(28000, 3086, true)]
+    [InlineData(28100, 1, true)]
+    public async Task Administrator_protection_only_counts_on_a_windows_version_that_has_it(int build, int revision, bool available)
+    {
+        var pc = new M01Pc { Windows = new WindowsInfo("Windows 11 Pro", "Professional", "essai", build, revision) };
+        pc.Registry
+            .Set(Hklm, M01Pc.UacKey, "ConsentPromptBehaviorAdmin", 0)
+            .Set(Hklm, M01Pc.UacKey, "TypeOfAdminApprovalMode", 2);
+
+        var context = pc.CreateContext();
+        var findings = await pc.Module.DetectAsync(context, CancellationToken.None);
+
+        Assert.Equal(available ? FindingStatus.Info : FindingStatus.Problem, findings.Single(f => f.Id == "M01.uac-prompt").Status);
+        Assert.Equal(!available, pc.Module.Plan(context, findings).Any(c => c.Id == "M01.uac-prompt"));
     }
 
     /// <summary>UAC coupé : la carte de la demande ne dit pas qu'elle s'affiche encore, et l'écart n'est signalé qu'une fois.</summary>

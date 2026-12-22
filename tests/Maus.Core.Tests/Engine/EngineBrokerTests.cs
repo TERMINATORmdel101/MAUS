@@ -353,6 +353,7 @@ public sealed class EngineBrokerTests
         var registry = new FakeRegistry()
             .Set(machine, PrivacyKeys.DataCollectionPolicy, "DoNotShowFeedbackNotifications", 1)
             .Set(machine, PrivacyKeys.AdvertisingPolicy, "DisabledByGroupPolicy", 1)
+            .Set(machine, PrivacyKeys.ExplorerPolicy, "HideRecommendedSection", 1)
             .Set(machine, PrivacyKeys.ExplorerPolicy, "DisableSearchBoxSuggestions", 1)
             .Set(machine, PrivacyKeys.SearchPolicy, "EnableDynamicContentInWSB", 0)
             .Set(machine, @"SOFTWARE\Policies\Microsoft\Dsh", "AllowNewsAndInterests", 0);
@@ -361,11 +362,15 @@ public sealed class EngineBrokerTests
         var own = await FindingsAsync(audit, registry, another: false, new PrivacyModule(), new VisualEffectsModule());
         var other = await FindingsAsync(audit, registry, another: true, new PrivacyModule(), new VisualEffectsModule());
 
-        foreach (var id in new[] { "M04.feedback-frequency", "M04.advertising-id", "M04.web-search", "M04.search-highlights" })
+        foreach (var id in new[] { "M04.feedback-frequency", "M04.advertising-id", "M04.start-recommendations", "M04.search-highlights" })
         {
             Assert.Equal(FindingStatus.Ok, own[id].Status);
             Assert.Equal((own[id].Status, own[id].Current), (other[id].Status, other[id].Current));
         }
+
+        // Stratégie dont l'effet n'est pas garanti : la même information pour tous les comptes.
+        Assert.Equal(FindingStatus.Info, own["M04.web-search"].Status);
+        Assert.Equal((own["M04.web-search"].Status, own["M04.web-search"].Current), (other["M04.web-search"].Status, other["M04.web-search"].Current));
 
         // Le paquet manque dans le seul compte lu : la stratégie, elle, coupe les Widgets pour tous.
         Assert.Equal((FindingStatus.Ok, "non installés"), (own["M06.widgets"].Status, own["M06.widgets"].Current));

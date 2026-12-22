@@ -56,6 +56,12 @@ public sealed record PlannedChange
 
     public ChangeEffect Effect { get; init; } = ChangeEffect.Immediate;
 
+    /// <summary>
+    /// Phrase à montrer après la correction quand aucune lecture ne peut dire si elle a eu l'effet voulu : relire la valeur écrite n'est
+    /// alors pas une confirmation (<see cref="FixVerification"/>). <c>null</c> pour une correction ordinaire.
+    /// </summary>
+    public string? UnreadableEffect { get; init; }
+
     /// <summary>Case pré-cochée dans l'interface (valeur recommandée). L'utilisateur garde toujours le dernier mot.</summary>
     public bool Recommended { get; init; } = true;
 

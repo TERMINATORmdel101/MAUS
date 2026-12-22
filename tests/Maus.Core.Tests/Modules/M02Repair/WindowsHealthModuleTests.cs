@@ -89,6 +89,61 @@ public class WindowsHealthModuleTests
         Assert.Contains("arrêts brutaux : illisibles", unreadable.Current, StringComparison.Ordinal);
     }
 
+    private static readonly string[] FromSystemLog =
+        ["M02.whea-fatal", "M02.whea-corrected", "M02.bluescreens", "M02.unexpected-shutdowns", "M02.recent-events", "M02.memory-test", "M02.disk-errors", "M02.storage-resets"];
+
+    private const string ShortLog = "Windows n'a de traces dans son journal Système que depuis le ";
+
+    /// <summary>
+    /// Journal plus court que la période demandée : l'explication le dit, et « rien trouvé » n'est plus en vert sous 7 jours. « Constaté »
+    /// ne bouge jamais. Date inconnue : rien ne change.
+    /// </summary>
+    [Theory]
+    [InlineData(null, 0, false)]
+    [InlineData(120.0, 0, false)]
+    [InlineData(45.0, 1, false)]
+    [InlineData(8.0, 8, false)]
+    [InlineData(3.0, 8, true)]
+    public async Task A_system_log_shorter_than_the_period_is_said_and_never_green_under_a_week(double? ageInDays, int explained, bool information)
+    {
+        var usual = await Detect(new FakeEventLogs());
+
+        var findings = await Detect(new FakeEventLogs { Oldest = ageInDays is { } age ? DaysAgo(age) : null });
+
+        Assert.Equal(explained, findings.Count(f => f.Explanation!.Contains(ShortLog, StringComparison.Ordinal)));
+        Assert.Equal(explained > 0, Get(findings, "M02.memory-test").Explanation!.Contains(ShortLog, StringComparison.Ordinal));
+        foreach (var id in FromSystemLog)
+        {
+            var before = Get(usual, id);
+            var after = Get(findings, id);
+            Assert.Equal(before.Current, after.Current);
+            Assert.Equal(information && before.Status == FindingStatus.Ok ? FindingStatus.Info : before.Status, after.Status);
+        }
+
+        // Ce qui ne vient pas du journal ne bouge pas.
+        Assert.Equal(FindingStatus.Ok, Get(findings, "M02.volume-dirty").Status);
+    }
+
+    /// <summary>Un événement trouvé garde sa gravité, un test de mémoire trouvé vaut quel que soit l'âge du journal, un journal refusé reste « non lu ».</summary>
+    [Fact]
+    public async Task A_short_system_log_never_softens_what_was_found()
+    {
+        var logs = new FakeEventLogs { Oldest = DaysAgo(3) }
+            .Add(SystemLog, WindowsHealthModule.DiskProvider, 7, DaysAgo(1))
+            .Add(SystemLog, WindowsHealthModule.MemoryDiagnosticsProvider, 1201, DaysAgo(2));
+
+        var findings = await Detect(logs);
+
+        Assert.Equal(FindingStatus.Warning, Get(findings, "M02.disk-errors").Status);
+        Assert.Contains(ShortLog, Get(findings, "M02.disk-errors").Explanation, StringComparison.Ordinal);
+        Assert.Equal(FindingStatus.Ok, Get(findings, "M02.memory-test").Status);
+        Assert.DoesNotContain(ShortLog, Get(findings, "M02.memory-test").Explanation, StringComparison.Ordinal);
+
+        var denied = await Detect(new FakeEventLogs { Oldest = DaysAgo(3) }.Deny(SystemLog));
+        Assert.All(FromSystemLog, id => Assert.Equal(FindingStatus.Unknown, Get(denied, id).Status));
+        Assert.DoesNotContain(denied, f => f.Explanation!.Contains(ShortLog, StringComparison.Ordinal));
+    }
+
     [Fact]
     public async Task Healthy_pc_has_no_warning()
     {

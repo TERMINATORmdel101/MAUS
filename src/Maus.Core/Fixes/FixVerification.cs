@@ -5,7 +5,7 @@ namespace Maus.Core.Fixes;
 /// <summary>Effet réel d'une correction, vu par un nouvel audit (l'écriture relue ne suffit pas : une stratégie peut être ignorée).</summary>
 public enum EffectCheck
 {
-    /// <summary>Le constat n'a pas pu être relu (module en erreur, constat absent).</summary>
+    /// <summary>Le constat n'a pas pu être relu (module en erreur, constat absent), ou il ne dit rien de l'effet (<see cref="PlannedChange.UnreadableEffect"/>).</summary>
     NotChecked,
 
     /// <summary>Le nouvel audit confirme la correction.</summary>
@@ -70,6 +70,12 @@ public static class FixVerification
                 }
 
                 return new VerifiedOutcome(outcome, EffectCheck.NotChecked, T("Appliqué ; l'effet n'a pas pu être relu par le nouvel audit."));
+            }
+
+            // Le constat ne fait que relire la valeur écrite : il ne confirme pas l'effet, quelle que soit l'édition de Windows.
+            if (change.UnreadableEffect is { } unreadable && finding.Status is FindingStatus.Ok or FindingStatus.Info)
+            {
+                return new VerifiedOutcome(outcome, EffectCheck.NotChecked, unreadable);
             }
 
             var policy = change.Writes.Any(w => (w.Key.Path ?? string.Empty).Contains(@"\Policies\", StringComparison.OrdinalIgnoreCase));

@@ -180,6 +180,7 @@ public sealed partial class WindowsHealthModule : IAuditModule
         var memory = SystemLogQuery.Run(logs, MemoryDiagnosticsProvider, MemoryResultIds, now.AddDays(-MemoryTestLookbackDays));
         cancellationToken.ThrowIfCancellationRequested();
 
+        var coverage = SystemLogCoverage.Read(logs, now);
         var crashes = CrashSummary.From(kernelPower, wer);
 
         // Mêmes nombres que les constats voisins : un arrêt brutal est un Kernel-Power 41 sans code d'arrêt, et un journal
@@ -198,14 +199,16 @@ public sealed partial class WindowsHealthModule : IAuditModule
 
         var findings = new List<Finding>
         {
-            DetectWheaFatal(wheaFatal),
-            DetectWheaCorrected(wheaCorrected, noSevereCrash),
-            DetectBlueScreens(crashes, kernelPower, wer, volmgr),
-            DetectUnexpectedShutdowns(kernelPower),
-            RecentEvents.Detect(context, blueScreens, unexpectedShutdowns, HardwareCategory),
-            DetectMemoryTest(memory, instability),
-            DetectDiskErrors(disk, diskFailure, ntfs, context.Cim),
-            DetectStorageResets(ahci, nvme),
+            coverage.Qualify(DetectWheaFatal(wheaFatal), LookbackDays),
+            coverage.Qualify(DetectWheaCorrected(wheaCorrected, noSevereCrash), LookbackDays),
+            coverage.Qualify(DetectBlueScreens(crashes, kernelPower, wer, volmgr), LookbackDays),
+            coverage.Qualify(DetectUnexpectedShutdowns(kernelPower), LookbackDays),
+            coverage.Qualify(RecentEvents.Detect(context, blueScreens, unexpectedShutdowns, HardwareCategory), LookbackDays),
+
+            // Un test trouvé vaut quel que soit l'âge du journal ; « aucun test depuis 90 jours », non.
+            memory.Events.Count > 0 ? DetectMemoryTest(memory, instability) : coverage.Qualify(DetectMemoryTest(memory, instability), MemoryTestLookbackDays),
+            coverage.Qualify(DetectDiskErrors(disk, diskFailure, ntfs, context.Cim), LookbackDays),
+            coverage.Qualify(DetectStorageResets(ahci, nvme), LookbackDays),
             DetectDirtyVolume(context),
             DetectPendingReboot(context.Registry),
             DetectFreeSpace(context.Files),
@@ -822,8 +825,7 @@ public sealed partial class WindowsHealthModule : IAuditModule
             return Finding.Unknown(
                 id,
                 title,
-                T("Aucun indice de fiabilité calculé depuis {0} jours : PC récemment installé, "
-                    + "ou tâche planifiée RacTask désactivée.", ReliabilityLookbackDays),
+                T("Aucun indice de fiabilité calculé depuis {0} jours : Windows est peut-être installé depuis peu.", ReliabilityLookbackDays),
                 GeneralCategory);
         }
 
@@ -945,7 +947,7 @@ public sealed partial class WindowsHealthModule : IAuditModule
                     + "(DISM /RestoreHealth puis SFC /scannow, 10 à 30 minutes, connexion Internet conseillée). Vos fichiers et réglages ne sont pas touchés.") + AdviceTexts.FromSimpleHome,
                 _ => T("DISM ne peut pas réparer cette copie : une réinstallation sur place de Windows (elle garde fichiers, "
                     + "applications et réglages) est la solution. Paramètres > Système > Récupération propose de réinstaller la version "
-                    + "actuelle de Windows par Windows Update (« Fix problems using Windows Update », Windows 11 22H2 et plus récent, "
+                    + "actuelle de Windows par Windows Update (« Résoudre les problèmes à l'aide de Windows Update », bouton « Réinstaller maintenant », Windows 11 22H2 et plus récent, "
                     + "mise à jour de février 2024 installée) ; sinon, l'Assistant d'installation de Windows 11 sur le site de Microsoft. "
                     + "Sauvegardez d'abord vos fichiers."),
             },

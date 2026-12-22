@@ -17,8 +17,11 @@ internal static class PrivacyRegistryChecks
     private const RegistryHive Hklm = RegistryHive.LocalMachine;
     private const RegistryHive Hkcu = RegistryHive.CurrentUser;
 
-    /// <summary>Premier build où <c>HideRecommendedPersonalizedSites</c> existe (22H2, 22621.1928).</summary>
-    private const int HideRecommendedSitesMinBuild = 22621;
+    /// <summary>
+    /// Premier build des stratégies <c>HideRecommendedSection</c> (toute la section) et <c>HideRecommendedPersonalizedSites</c> (les seuls
+    /// sites web) : 22H2, pour le PC comme pour l'utilisateur, Pro et plus (Policy CSP Start, Microsoft Learn).
+    /// </summary>
+    private const int HideRecommendedMinBuild = 22621;
 
     /// <summary>
     /// Premier build où l'historique des activités n'est qu'une information : 24H2, première version sortie après janvier 2024. D'après
@@ -43,6 +46,38 @@ internal static class PrivacyRegistryChecks
     internal static string DiagnosticDataExplanation => T("Windows envoie à Microsoft des données de diagnostic sur l'état du PC. Le niveau « Requises » se limite à ce qui " +
         "garde Windows sûr et à jour ; « Facultatives » y ajoute des informations sur votre usage (sites visités, applications, " +
         "saisie). Limiter cet envoi ne rend presque pas le PC plus rapide : l'intérêt est surtout la confidentialité.");
+
+    /// <summary>
+    /// Ce que couper les données facultatives change pour une protection de Windows, dans le conseil comme dans le risque de la correction.
+    /// Source : « Smart App Control Frequently Asked Questions » (support.microsoft.com). La page range ces données coupées parmi les raisons
+    /// qui laissent la protection éteinte, et demande alors de réinitialiser le PC ; elle ajoute que des mises à jour récentes permettent
+    /// de l'activer sans réinstaller. Rien de plus n'est affirmé ici.
+    /// </summary>
+    internal static string SmartAppControlNote =>
+        T("D'après Microsoft, le Contrôle intelligent des applications de Windows peut rester éteint quand ces données sont coupées ; l'activer ensuite peut demander de réinitialiser le PC.");
+
+    /// <summary>
+    /// Ajoute cette note au conseil des données de diagnostic, s'il y en a un. À appeler en dernier : « MAUS peut faire ce changement » doit
+    /// suivre le changement dont il parle, pas la note.
+    /// </summary>
+    public static Finding WithSmartAppControlNote(Finding finding) =>
+        finding is { Advice: { } advice, Status: not FindingStatus.Unknown } ? finding with { Advice = advice + " " + SmartAppControlNote } : finding;
+
+    /// <summary>
+    /// Contrôle intelligent des applications actif (1) ou en évaluation (2) : la limite des données de diagnostic n'est alors pas cochée
+    /// d'avance. Valeur absente ou refusée : rien ne change, le conseil le dit de toute façon.
+    /// </summary>
+    private static bool SmartAppControlInUse(IRegistryReader registry)
+    {
+        try
+        {
+            return registry.GetDword(Hklm, SmartAppControlKey, SmartAppControlValue) is 1 or 2;
+        }
+        catch (MausAccessDeniedException)
+        {
+            return false;
+        }
+    }
 
     /// <summary>
     /// Niveau des données de diagnostic : la stratégie prime sur l'état choisi dans Paramètres, sauf sur Famille où son effet n'est
@@ -93,9 +128,12 @@ internal static class PrivacyRegistryChecks
                     "La collecte est donc déjà au minimum possible."));
             }
 
-            return Choice(id, title, Diagnostic, level == 1, current, T("1 (Requises), le minimum sur Famille et Pro"), DiagnosticDataExplanation,
+            var finding = Choice(id, title, Diagnostic, level == 1, current, T("1 (Requises), le minimum sur Famille et Pro"), DiagnosticDataExplanation,
                 T("Désactiver « Envoyer des données de diagnostic facultatives » dans Paramètres > Confidentialité et sécurité > Diagnostics et commentaires."),
                 FeedbackPage);
+
+            // La correction reste proposée, sans être cochée d'avance : le constat n'est donc pas « corrigeable » d'emblée (lot K7).
+            return finding.Fixable && SmartAppControlInUse(registry) ? finding with { Fixable = false } : finding;
         });
     }
 
@@ -269,8 +307,13 @@ internal static class PrivacyRegistryChecks
         return Guard(id, title, Tips, () =>
         {
             var iris = registry.GetDword(Hkcu, ExplorerAdvanced, "Start_IrisRecommendations");
-            var policy = registry.GetDword(Hkcu, ExplorerPolicy, "HideRecommendedPersonalizedSites");
-            var byPolicy = !windows.IsHomeEdition && windows.Build >= HideRecommendedSitesMinBuild && policy == 1;
+            var policiesHonored = !windows.IsHomeEdition && windows.Build >= HideRecommendedMinBuild;
+            bool Set(RegistryHive hive, string name) => policiesHonored && registry.GetDword(hive, ExplorerPolicy, name) == 1;
+            var hiddenForPc = Set(Hklm, "HideRecommendedSection");
+            var byPolicy = hiddenForPc || Set(Hkcu, "HideRecommendedSection");
+
+            // Cette stratégie ne retire que les sites web : l'interrupteur de Paramètres décide toujours du reste.
+            var sitesHidden = Set(Hklm, "HideRecommendedPersonalizedSites") || Set(Hkcu, "HideRecommendedPersonalizedSites");
             if (!byPolicy && IsUndocumented(iris))
             {
                 return Undocumented(id, title, Tips, iris!.Value, T("désactivées"));
@@ -278,15 +321,18 @@ internal static class PrivacyRegistryChecks
 
             var current = byPolicy ? T("masquées (imposé par stratégie)") : DescribeToggle(iris, T("désactivées"), T("activées"));
             return Choice(id, title, Tips, byPolicy || iris == 0, current, T("désactivées"),
-                T("Le menu Démarrer peut recommander des astuces, des raccourcis, de nouvelles applications et des sites web."),
+                T("Le menu Démarrer peut recommander des astuces, des raccourcis, de nouvelles applications et des sites web.")
+                    + (sitesHidden && !byPolicy ? " " + T("Les sites web sont déjà retirés par une stratégie.") : string.Empty),
                 T("Couper « Afficher les recommandations d'astuces, de raccourcis, de nouvelles applications et plus » dans Paramètres > Personnalisation > Démarrer."),
-                StartPage) with { ReadInProfile = true };
+                StartPage) with { ReadInProfile = !hiddenForPc };
         });
     }
 
     /// <summary>
     /// Résultats web dans Rechercher. L'interrupteur de KB5120998 n'a pas de valeur de registre documentée :
-    /// on s'appuie sur les stratégies connues, et <c>BingSearchEnabled</c> n'est qu'un indice.
+    /// on s'appuie sur les stratégies connues, et <c>BingSearchEnabled</c> n'est qu'un indice. <c>DisableSearchBoxSuggestions</c> aussi :
+    /// Microsoft la décrit pour l'historique de recherche de l'Explorateur, et pour l'utilisateur seulement (Policy CSP
+    /// ADMX_WindowsExplorer). Seule <c>ConnectedSearchUseWeb</c>, sur Entreprise et Éducation, vaut une réponse sûre.
     /// Pas de bouton « Ouvrir dans Windows » : Microsoft Learn ne dit pas quelle adresse ms-settings ouvre la nouvelle page
     /// « Confidentialité et sécurité > Rechercher » (ms-settings:search ou ms-settings:search-permissions).
     /// </summary>
@@ -304,11 +350,20 @@ internal static class PrivacyRegistryChecks
                 "Les couper garde la recherche sur le PC : elle est plus rapide et plus discrète.");
             var advice = T("Couper « Recherches sur le web » dans Paramètres > Confidentialité et sécurité > Rechercher.");
 
-            if (suggestionsOffInProfile || suggestionsOff || connectedOff)
+            if (connectedOff)
             {
-                return Choice(id, title, Search, true, T("désactivés (imposé par stratégie)"), T("désactivés"), explanation, advice) with
+                return Choice(id, title, Search, true, T("désactivés (imposé par stratégie)"), T("désactivés"), explanation, advice);
+            }
+
+            if (suggestionsOffInProfile || suggestionsOff)
+            {
+                // Information, jamais un vert : c'est aussi la valeur qu'écrit la correction, et la relire ne prouve pas son effet.
+                return Info(id, title, Search, T("probablement désactivés (DisableSearchBoxSuggestions = 1)"), T("désactivés"),
+                    explanation + " " + T("La stratégie DisableSearchBoxSuggestions est posée. Microsoft la décrit seulement pour l'historique de recherche de l'Explorateur de fichiers : son effet sur les résultats web n'est pas garanti, et MAUS ne peut pas le relire."),
+                    T("Vérifier l'interrupteur « Recherches sur le web » dans Paramètres > Confidentialité et sécurité > Rechercher.")
+                        + " " + T("S'il n'existe pas sur votre PC, tapez un mot dans la recherche de Windows pour voir si des résultats du web s'affichent.")) with
                 {
-                    ReadInProfile = !suggestionsOff && !connectedOff,
+                    ReadInProfile = !suggestionsOff,
                 };
             }
 
@@ -322,7 +377,8 @@ internal static class PrivacyRegistryChecks
             // La stratégie DisableSearchBoxSuggestions n'est qu'un repli : le Plan la propose sans la pré-cocher, le constat n'est donc
             // pas « corrigeable » d'emblée (lot K7). L'interrupteur de Paramètres reste la méthode conseillée.
             return Choice(id, title, Search, false, T("activés"), T("désactivés"),
-                explanation + T(" L'interrupteur « Recherches sur le web » arrive peu à peu avec la mise à jour KB5120998.") + AdviceTexts.InRegistry("DisableSearchBoxSuggestions"),
+                explanation + T(" L'interrupteur « Recherches sur le web » arrive peu à peu avec la mise à jour KB5120998.")
+                    + " " + T("MAUS ne sait pas encore lire cet interrupteur : si vous l'avez déjà coupé, ne tenez pas compte de ce constat.") + AdviceTexts.InRegistry("DisableSearchBoxSuggestions"),
                 advice) with { Fixable = false, ReadInProfile = true };
         });
     }

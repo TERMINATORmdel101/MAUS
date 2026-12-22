@@ -51,6 +51,41 @@ public class BackupModuleTests
         Assert.Equal("ms-settings:about", finding.SettingsPage);
     }
 
+    /// <summary>
+    /// L'autre restauration de Windows 11 est citée que la protection soit activée ou non, sans jamais dire si elle est active. Ni l'état
+    /// ni « Constaté » n'en dépendent.
+    /// </summary>
+    [Theory]
+    [InlineData(true, FindingStatus.Ok, "activée sur C: · 1 point, du 20/09/2026")]
+    [InlineData(false, FindingStatus.Warning, "désactivée sur C:")]
+    public async Task The_other_windows_restore_is_described_without_guessing_its_state(bool on, FindingStatus status, string current)
+    {
+        var registry = on ? ProtectionOn() : new FakeRegistry().Set(RegistryHive.LocalMachine, SppClients, RestoreClient, Array.Empty<string>());
+
+        var finding = await Get("M19.restore-points", registry, Points("20260920100000.000000-000"));
+
+        Assert.Equal((status, current), (finding.Status, finding.Current));
+        Assert.Contains("un moment des trois derniers jours", finding.Explanation, StringComparison.Ordinal);
+        Assert.Contains("la clé BitLocker", finding.Explanation, StringComparison.Ordinal);
+        Assert.Contains("MAUS ne lit pas si cette restauration est active.", finding.Explanation, StringComparison.Ordinal);
+        Assert.DoesNotContain("impossible", finding.Explanation, StringComparison.Ordinal);
+    }
+
+    /// <summary>Lecture refusée : sans droits, le constat dit qu'il faut les droits administrateur ; avec les droits, qu'elle a échoué.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Refused_protection_state_asks_for_administrator_rights_only_without_them(bool elevated)
+    {
+        var context = TestContext.Create(registry: ProtectionOn().Deny(RegistryHive.LocalMachine, SppClients), elevated: elevated);
+
+        var finding = (await new BackupModule().DetectAsync(context, CancellationToken.None)).Single(f => f.Id == "M19.restore-points");
+
+        Assert.Equal(FindingStatus.Unknown, finding.Status);
+        Assert.Equal(!elevated, finding.Explanation == Finding.AdminRequired(finding.Id, finding.Title).Explanation);
+        Assert.Equal(elevated, finding.Explanation!.Contains("n'a pas pu être lu", StringComparison.Ordinal));
+    }
+
     [Fact]
     public async Task Documents_in_onedrive_are_not_green_and_both_retention_periods_are_given()
     {

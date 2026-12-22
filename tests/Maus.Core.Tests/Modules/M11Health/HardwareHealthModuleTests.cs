@@ -449,6 +449,24 @@ public class HardwareHealthModuleTests
         Assert.Equal(FindingStatus.Info, Status(laptop, "M11.firmware-throttling"));
     }
 
+    /// <summary>Même règle que le Module 2 : « aucune alerte en 30 jours » n'est pas un vert quand le journal n'a que quelques jours.</summary>
+    [Theory]
+    [InlineData(null, FindingStatus.Ok, false)]
+    [InlineData(45, FindingStatus.Ok, false)]
+    [InlineData(10, FindingStatus.Ok, true)]
+    [InlineData(3, FindingStatus.Info, true)]
+    public async Task Throttling_is_not_said_absent_beyond_what_the_system_log_covers(int? ageInDays, FindingStatus expected, bool said)
+    {
+        var events = new FakeEventLogs();
+        var context = Context(NvmeDisk(), trimOutput: FrenchTrimOn, events: events);
+        events.Oldest = ageInDays is { } age ? context.Now.LocalDateTime.AddDays(-age) : null;
+
+        var finding = (await Detect(context)).Single(f => f.Id == "M11.firmware-throttling");
+
+        Assert.Equal((expected, "aucune alerte de bridage notée par Windows en 30 jours"), (finding.Status, finding.Current));
+        Assert.Equal(said, finding.Explanation!.Contains("Windows n'a de traces dans son journal Système que depuis le ", StringComparison.Ordinal));
+    }
+
     /// <summary>Chaque limite est écrite une fois par processeur logique, comme le fait Windows.</summary>
     private static FakeEventLogs Throttling(int processors, int times)
     {

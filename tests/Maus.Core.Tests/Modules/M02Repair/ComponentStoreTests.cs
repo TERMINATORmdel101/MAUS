@@ -39,6 +39,9 @@ public class ComponentStoreTests
 
         // Seule la réinstallation sur place passe par les Paramètres (Récupération) ; sinon, l'onglet Corrections de MAUS.
         Assert.Equal(health == ImageHealth.NotRepairable ? "ms-settings:recovery" : null, finding.SettingsPage);
+
+        // Les mots de Windows en français, ceux que la personne voit à l'écran.
+        Assert.Equal(health == ImageHealth.NotRepairable, finding.Advice.Contains("« Résoudre les problèmes à l'aide de Windows Update », bouton « Réinstaller maintenant »", StringComparison.Ordinal));
     }
 
     [Fact]

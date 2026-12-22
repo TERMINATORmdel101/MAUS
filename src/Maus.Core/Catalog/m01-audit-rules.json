@@ -4,6 +4,9 @@
 // « fix » : correction réversible (V0.2) ; pré-cochée seulement si le constat est Critique.
 // « advice » d'une valeur sous SOFTWARE\Policies : la suite de « Retirer ce réglage : … », que RiskyChangesAuditModule.Catalog place devant.
 [
+  // DisableAntiSpyware : 1 coupe Microsoft Defender, 0 (valeur par défaut) le laisse allumé, même avec un autre antivirus.
+  // Source : https://learn.microsoft.com/windows-hardware/customize/desktop/unattend/security-malware-windows-defender-disableantispyware
+  // Seule la valeur 1 est donc un écart. Son libellé « présente » porte des marques « voulu » : ne pas le changer.
   {
     "id": "M01.defender-policy",
     "title": "Stratégie de désactivation de Defender",
@@ -11,13 +14,14 @@
     "hive": "HKLM",
     "path": "SOFTWARE\\Policies\\Microsoft\\Windows Defender",
     "name": "DisableAntiSpyware",
-    "expect": "Absent",
+    "expect": "NotEqualTo",
+    "value": "1",
     "expectedLabel": "aucun réglage imposé",
-    "labels": { "0": "présente", "1": "présente" },
+    "labels": { "0": "présente, laisse Defender allumé", "1": "présente" },
     "severity": "High",
-    "explanation": "Cette stratégie servait à couper l'antivirus Microsoft Defender. Windows l'ignore sur les PC personnels depuis 2021, mais sa présence trahit le passage d'un script de « nettoyage » qui a pu toucher à d'autres réglages de sécurité.",
+    "explanation": "Cette stratégie peut servir à couper Microsoft Defender. Windows ignore cette demande sur les PC personnels depuis 2021, mais elle trahit souvent le passage d'un script de « nettoyage » qui a pu toucher à d'autres réglages de sécurité. Avec la valeur 0, la stratégie demande au contraire de laisser Defender allumé.",
     "advice": "Une fois ce réglage retiré, refaites le test : il dira si autre chose touche Microsoft Defender.",
-    "fix": { "title": "Rétablir Microsoft Defender : retirer la stratégie faite pour le couper", "gain": "Ce réglage imposé ne vise plus Microsoft Defender, qui se règle dans Sécurité Windows." }
+    "fix": { "title": "Rétablir Microsoft Defender : retirer la stratégie faite pour le couper", "gain": "Ce réglage imposé ne vise plus Microsoft Defender, qui se règle dans Sécurité Windows.", "delete": true }
   },
   {
     "id": "M01.uac",

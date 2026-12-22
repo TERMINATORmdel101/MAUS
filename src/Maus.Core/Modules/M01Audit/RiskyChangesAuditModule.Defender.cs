@@ -214,33 +214,55 @@ public sealed partial class RiskyChangesAuditModule
         return defender.AccessDenied ? TamperCheck.AdminRequired() : TamperCheck.Unknown(T("État de Microsoft Defender illisible sur ce PC."));
     }
 
-    private static Finding DetectExclusions(AuditContext context)
+    /// <summary>
+    /// Un autre antivirus protège le PC et Defender n'est pas en temps réel (même condition que <see cref="DetectRealtimeProtection"/>) :
+    /// ses exclusions ne servent pas en ce moment. Des exclusions larges réellement lues restent pourtant affichées, en information :
+    /// d'après Microsoft (« Microsoft Defender Antivirus compatibility with other security products »), Defender peut reprendre seul si
+    /// l'autre antivirus expire ou est désinstallé.
+    /// </summary>
+    private static Finding DetectExclusions(AuditContext context, CimQueryResult defender, IReadOnlyList<SecurityProduct>? antivirus)
     {
         var explanation = T("Une exclusion demande à l'antivirus de ne pas analyser un dossier, un type de fichier ou un programme. " +
             "Exclure un disque entier, un dossier système, les fichiers .exe ou PowerShell ouvre une porte que les logiciels malveillants savent utiliser.");
         var expected = T("aucune exclusion large");
+        var otherAntivirus = defender.First?.GetBool("RealTimeProtectionEnabled") == true ? null : SecurityProduct.ActiveThirdParty(antivirus)?.Name;
         var preferences = CimQueryResult.Run(context.Cim, DefenderPreferenceQuery, CimScopes.Defender);
-        if (preferences.AccessDenied)
-        {
-            return ExclusionsCheck.AdminRequired();
-        }
-
-        if (preferences.First is not { } row)
-        {
-            return ExclusionsCheck.Unknown(T("Réglages de Microsoft Defender illisibles sur ce PC."));
-        }
-
-        var exclusions = DefenderExclusion.ReadAll(row);
+        var exclusions = preferences.First is { } row ? DefenderExclusion.ReadAll(row) : null;
         if (exclusions is null)
         {
-            return ExclusionsCheck.AdminRequired();
+            if (otherAntivirus is not null)
+            {
+                return ExclusionsCheck.Neutral(
+                    T("sans objet ({0} protège ce PC)", otherAntivirus),
+                    expected,
+                    T("Microsoft Defender est en retrait : ses exclusions ne servent pas en ce moment, et MAUS ne lit pas celles de {0}.", otherAntivirus),
+                    T("Si cet antivirus expire ou si vous le désinstallez, relancez un audit : MAUS relira alors les exclusions de Microsoft Defender."));
+            }
+
+            return preferences.AccessDenied || preferences.First is not null
+                ? ExclusionsCheck.AdminRequired()
+                : ExclusionsCheck.Unknown(T("Réglages de Microsoft Defender illisibles sur ce PC."));
         }
 
         var broad = exclusions.Where(DefenderExclusionClassifier.IsBroad).ToList();
         if (broad.Count > 0)
         {
+            var current = T("{0} exclusion(s) trop large(s) : {1}", broad.Count, Join(broad.Select(e => e.ToString())));
+            if (otherAntivirus is not null)
+            {
+                // Derrière un autre antivirus, les réglages de Defender ne s'affichent qu'une fois l'analyse périodique activée (Microsoft
+                // Learn, « Use limited periodic scanning in Microsoft Defender Antivirus »).
+                return ExclusionsCheck.Neutral(
+                    current,
+                    expected,
+                    explanation,
+                    T("Elles ne servent pas tant que {0} protège ce PC, mais Defender reprend seul si cet antivirus expire ou est désinstallé : retirez-les si vous ne les reconnaissez pas.", otherAntivirus)
+                        + T(" Pour cela, ouvrez Sécurité Windows > Protection contre les virus et menaces. Sous le nom de votre antivirus, ouvrez les options de Microsoft Defender et activez l'analyse périodique : ses réglages s'affichent. Allez alors dans Gérer les paramètres > Exclusions. Vous pourrez ensuite couper l'analyse périodique."),
+                    WindowsSecurityPage);
+            }
+
             return ExclusionsCheck.Deviation(
-                T("{0} exclusion(s) trop large(s) : {1}", broad.Count, Join(broad.Select(e => e.ToString()))),
+                current,
                 expected,
                 explanation,
                 T("Retirer ces exclusions dans Sécurité Windows > Protection contre les virus et menaces > Gérer les paramètres > Exclusions. " +

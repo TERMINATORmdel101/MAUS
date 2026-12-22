@@ -29,11 +29,12 @@ public sealed class PrivacyModule : IFixableModule
         // Sur Famille, les clés Policies ne sont pas garanties : seul l'état effectif est pris en compte.
         var policiesHonored = !windows.IsHomeEdition;
 
+        // Correction proposée sans être cochée d'avance (Entreprise et Éducation, Contrôle intelligent des applications en service) :
+        // le conseil dit alors que MAUS peut faire ce changement, avant la note sur cette protection.
+        var diagnosticData = PrivacyRegistryChecks.DiagnosticData(registry, windows);
         var findings = new List<Finding>
         {
-            windows.IsEnterpriseOrEducation
-                ? PrivacyRegistryChecks.DiagnosticData(registry, windows).OfferFix(context)
-                : PrivacyRegistryChecks.DiagnosticData(registry, windows),
+            PrivacyRegistryChecks.WithSmartAppControlNote(diagnosticData.Fixable ? diagnosticData : diagnosticData.OfferFix(context)),
             PrivacySystemChecks.DiagTrack(context.Cim),
             PrivacyRegistryChecks.DiagnosticLogs(registry, windows).OfferFix(context),
         };

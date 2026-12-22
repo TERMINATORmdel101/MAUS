@@ -58,6 +58,14 @@ public sealed class BackupModule : IAuditModule
         return Task.FromResult(findings);
     }
 
+    /// <summary>
+    /// La restauration « à un moment donné » de Windows 11. Source : « Point-in-time restore for Windows » (Microsoft Learn, page du
+    /// 18/11/2026) : tout le système, fichiers personnels compris, points gardés 72 heures au plus, place partagée avec la Restauration
+    /// du système, clé BitLocker demandée si le disque est chiffré. Aucune source documentée ne dit où lire si elle est active : MAUS ne
+    /// le devine pas.
+    /// </summary>
+    private static string PointInTimeNote => T("Les versions récentes de Windows 11 peuvent aussi remettre tout le PC à un moment des trois derniers jours : voir Paramètres > Système > Récupération. Cela remet aussi vos documents dans leur état d'alors, et demande la clé BitLocker si le disque est chiffré. Ce n'est pas une sauvegarde. MAUS ne lit pas si cette restauration est active.");
+
     private static Finding DetectRestorePoints(AuditContext context)
     {
         const string id = "M19.restore-points";
@@ -108,7 +116,9 @@ public sealed class BackupModule : IAuditModule
                 Severity = Severity.Low,
                 Current = T("activée sur C: · {0}", points),
                 Expected = T("activée, avec un point récent"),
-                Explanation = T("Un point de restauration permet de revenir à l'état d'avant une mise à jour, un pilote ou un réglage qui pose problème, sans toucher à vos documents. Windows en crée lors des mises à jour importantes, et MAUS avant chacune de ses corrections."),
+                Explanation = T("Un point de restauration permet de revenir à l'état d'avant une mise à jour, un pilote ou un réglage qui pose problème, sans toucher à vos documents. Windows en crée lors des mises à jour importantes, et MAUS avant chacune de ses corrections.")
+                    + " " + PointInTimeNote
+                    + " " + T("Les deux restaurations partagent la même place sur le disque : quand elle manque, les points les plus anciens partent d'abord, ceux de MAUS compris."),
                 Advice = noRecentPoint
                     ? T("Aucun point récent : vous pouvez en créer un maintenant (Paramètres > Système > Informations système > Protection du système > Créer).")
                     : null,
@@ -123,7 +133,8 @@ public sealed class BackupModule : IAuditModule
                 Severity = Severity.Medium,
                 Current = T("désactivée sur C:"),
                 Expected = T("activée"),
-                Explanation = T("Sans protection du système, impossible de revenir en arrière après une mise à jour, un pilote ou un réglage qui pose problème. Certains outils d'« optimisation » la coupent pour gagner un peu de place sur le disque."),
+                Explanation = T("Sans protection du système, Windows ne crée aucun point de restauration : il devient plus difficile de revenir en arrière après une mise à jour, un pilote ou un réglage qui pose problème. Certains outils d'« optimisation » la coupent pour gagner un peu de place sur le disque.")
+                    + " " + PointInTimeNote,
                 Advice = T("Activez-la : Paramètres > Système > Informations système > Protection du système > Configurer > Activer, avec 3 à 5 % du disque.")
                     + Fixes.AdviceTexts.OfferText(
                         context,
@@ -131,6 +142,9 @@ public sealed class BackupModule : IAuditModule
                         withoutRights: T(" MAUS peut aussi l'activer, avec votre accord, avant sa première correction, une fois l'audit relancé avec les droits administrateur.")),
                 SettingsPage = AboutPage,
             },
+
+            // Windows réserve cette lecture aux administrateurs : sans droits, relancer l'audit suffit.
+            ProtectionState.Unknown when !context.IsElevated => Finding.AdminRequired(id, title, Category),
             _ => Finding.Unknown(id, title, T("L'état de la protection du système n'a pas pu être lu."), Category),
         };
     }

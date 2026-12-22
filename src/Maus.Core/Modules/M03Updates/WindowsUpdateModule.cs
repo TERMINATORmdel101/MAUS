@@ -67,6 +67,13 @@ public sealed class WindowsUpdateModule : IAuditModule
     internal const int LoopFailureCount = 3;
 
     /// <summary>
+    /// 0x800F081F : des fichiers dont Windows a besoin manquent. Remède publié par Microsoft (support.microsoft.com, KB5135566, et état de
+    /// santé de Windows 11 26H2, page du 18/12/2026) : Windows Update répare de lui-même, sinon Paramètres > Système > Récupération
+    /// réinstalle la version actuelle en gardant applications, fichiers et réglages.
+    /// </summary>
+    internal const int MissingFilesCode = unchecked((int)0x800F081F);
+
+    /// <summary>
     /// Choix de MAUS, sans source publiée : un échec plus ancien n'est plus cité. Une mise à jour remplacée par une plus récente
     /// n'est pas forcément retentée : elle resterait alors « sans réussite » pour toujours.
     /// </summary>
@@ -654,7 +661,8 @@ public sealed class WindowsUpdateModule : IAuditModule
     }
 
     /// <summary>
-    /// Ce que Windows a noté, sans rien lancer. MAUS cite le code et jamais sa cause : la cause se cherche avec les outils de Microsoft.
+    /// Ce que Windows a noté, sans rien lancer. MAUS cite le code sans en deviner la cause : elle se cherche avec les outils de Microsoft.
+    /// Un seul code est expliqué, 0x800F081F, parce que Microsoft en publie le remède (<see cref="MissingFilesCode"/>).
     /// Pilotes et applications du Store restent de simples informations, pour ne pas crier à la panne de Windows. Les définitions de
     /// Microsoft Defender ne comptent jamais dans le seuil : la suivante remplace celle qui a échoué. Une mise à jour de Windows sans
     /// réussite notée n'est « à améliorer » que si Windows la propose encore (<paramref name="pending"/>, lu par le même audit) ; sans
@@ -670,7 +678,7 @@ public sealed class WindowsUpdateModule : IAuditModule
         }
 
         var explanation = T("MAUS lit l'historique de Windows Update, sans rien lancer : quelle mise à jour a échoué, combien de fois, avec quel code, et si elle a réussi ensuite. "
-            + "Un échec peut se régler seul à l'essai suivant. MAUS cite le code sans l'expliquer. Les pilotes et les applications du Store sont comptés à part : "
+            + "Un échec peut se régler seul à l'essai suivant. MAUS cite le code, sans toujours pouvoir l'expliquer. Les pilotes et les applications du Store sont comptés à part : "
             + "leur échec n'est pas un échec de Windows. Ce tri se fait d'après ce que note l'historique ; ce qui n'est pas reconnu reste avec Windows.");
         if (history.Count == 0)
         {
@@ -734,6 +742,18 @@ public sealed class WindowsUpdateModule : IAuditModule
             advice = T("Pour en chercher la cause : utilitaire de résolution des problèmes de Microsoft, dans Paramètres > Système > Résolution des problèmes > "
                 + "Autres utilitaires de résolution des problèmes > Windows Update. Pour le passage à une nouvelle version de Windows, SetupDiag, l'outil de Microsoft, lit les journaux "
                 + "de l'installation (à lancer en administrateur) : https://learn.microsoft.com/windows/deployment/upgrade/setupdiag");
+            if (stillWanted.Any(f => f.LastCode == MissingFilesCode))
+            {
+                // Le geste d'abord : l'accueil simple ne montre que le début du conseil.
+                advice = T("Relancez d'abord la recherche dans Windows Update : le code 0x800F081F dit que des fichiers manquent à Windows, et Windows Update peut réparer cela seul. "
+                    + "Si l'échec revient, Paramètres > Système > Récupération permet de réinstaller la version actuelle de Windows en gardant applications, fichiers et réglages ; sauvegardez d'abord vos fichiers.")
+                    + " " + advice;
+            }
+            else if (looping)
+            {
+                advice += ". " + T("Si l'échec revient encore après un redémarrage et une nouvelle tentative : Paramètres > Système > Récupération peut réinstaller la version actuelle de Windows par Windows Update "
+                    + "(« Résoudre les problèmes à l'aide de Windows Update », Windows 11 22H2 et plus récent) en gardant fichiers, applications et réglages. Sauvegardez d'abord vos fichiers.");
+            }
         }
         else if (unresolved.Count > 0 && unresolved.All(f => f.Family != UpdateFamily.Windows))
         {

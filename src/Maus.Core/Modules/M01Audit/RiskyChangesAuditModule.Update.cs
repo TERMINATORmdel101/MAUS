@@ -183,8 +183,11 @@ public sealed partial class RiskyChangesAuditModule
     private static Finding DetectTargetVersion(AuditContext context)
     {
         var registry = context.Registry;
+
+        // Mise à jour d'office 60 jours après la fin de prise en charge : https://learn.microsoft.com/windows/deployment/update/waas-wufb-group-policy
+        // « Si le PC est compatible » est une prudence de MAUS, pas une phrase de la page.
         var explanation = T("Cette stratégie bloque Windows sur une version précise et empêche les mises à jour de fonctionnalités. " +
-            "Quand cette version n'est plus prise en charge par Microsoft, le PC ne reçoit plus aucun correctif de sécurité.");
+            "Quand cette version n'est plus prise en charge, les correctifs de sécurité s'arrêtent ; d'après Microsoft, Windows passe ensuite de lui-même à une version plus récente, 60 jours après, si le PC est compatible.");
         var expected = T("non figée");
         var names = AdviceTexts.InRegistry("TargetReleaseVersion", "TargetReleaseVersionInfo", "ProductVersion");
         var enabled = registry.GetDword(Hklm, WuPolicyKey, "TargetReleaseVersion") == 1;

@@ -119,10 +119,9 @@ public sealed record CrashTimeline(IReadOnlyList<CrashTimelineLine> Lines, IRead
                 return T("Windows ne garde qu'un nombre limité d'événements, et la date de début de son journal Système n'a pas pu être lue.");
             }
 
-            var date = start.ToString("d", Culture);
             return CoversAllDays(start)
-                ? T("Le journal Système de Windows remonte au {0} : les {1} jours sont couverts.", date, Days)
-                : T("Windows n'a de traces dans son journal Système que depuis le {0} : rien ne peut en être dit pour les jours d'avant.", date);
+                ? T("Le journal Système de Windows remonte au {0} : les {1} jours sont couverts.", start.ToString("d", Culture), Days)
+                : SystemLogCoverage.MissingDays(start);
         }
     }
 
@@ -282,19 +281,7 @@ public static partial class CrashTimelineReader
             .OrderByDescending(l => l.When)
             .ThenByDescending(l => l.IsCrash)
             .ToList();
-        return new CrashTimeline(lines, sections, local, LogStart(logs));
-    }
-
-    private static DateTime? LogStart(IEventLogReader logs)
-    {
-        try
-        {
-            return logs.OldestEvent(SystemLogQuery.LogName);
-        }
-        catch (Exception ex) when (ex is MausAccessDeniedException or DataSourceUnavailableException)
-        {
-            return null;
-        }
+        return new CrashTimeline(lines, sections, local, SystemLogCoverage.Start(logs));
     }
 
     /// <summary>

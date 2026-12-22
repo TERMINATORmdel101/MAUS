@@ -120,7 +120,8 @@ public class PrivacyModuleTests
     {
         var findings = await Detect(TunedRegistry(), TunedCim(), new FakePackages().Add("Microsoft.MicrosoftOfficeHub"));
 
-        Assert.All(findings, f => Assert.True(f.Status == (f.Id == "M04.activity-history" ? FindingStatus.Info : FindingStatus.Ok), $"{f.Id} : {f.Status} ({f.Current})"));
+        // La stratégie de recherche posée ici ne prouve pas son effet : une information, jamais un vert.
+        Assert.All(findings, f => Assert.True(f.Status == (f.Id is "M04.activity-history" or "M04.web-search" ? FindingStatus.Info : FindingStatus.Ok), $"{f.Id} : {f.Status} ({f.Current})"));
         Assert.All(findings, f => Assert.False(f.Fixable, f.Id));
         Assert.All(findings, f => Assert.Null(f.SettingsPage));
     }
@@ -357,28 +358,70 @@ public class PrivacyModuleTests
     [Fact]
     public void Start_recommendations_policy_counts_on_pro_only()
     {
-        var registry = new FakeRegistry().Set(Hkcu, ExplorerPolicy, "HideRecommendedPersonalizedSites", 1);
+        foreach (var hive in new[] { Hklm, Hkcu })
+        {
+            var registry = new FakeRegistry().Set(hive, ExplorerPolicy, "HideRecommendedSection", 1).Set(Hkcu, ExplorerAdvanced, "Start_IrisRecommendations", 1);
 
-        Assert.Equal(FindingStatus.Ok, PrivacyRegistryChecks.StartRecommendations(registry, Pro).Status);
-        Assert.Equal(FindingStatus.Improvable, PrivacyRegistryChecks.StartRecommendations(registry, Home).Status);
+            var pro = PrivacyRegistryChecks.StartRecommendations(registry, Pro);
+            Assert.Equal((FindingStatus.Ok, "masquées (imposé par stratégie)"), (pro.Status, pro.Current));
+            Assert.Equal(hive == Hkcu, pro.ReadInProfile);
+            Assert.Equal(FindingStatus.Improvable, PrivacyRegistryChecks.StartRecommendations(registry, Home).Status);
+        }
+    }
+
+    /// <summary>La stratégie des sites web ne retire qu'eux : l'interrupteur de Paramètres décide toujours du reste.</summary>
+    [Theory]
+    [InlineData(null, FindingStatus.Improvable)]
+    [InlineData(1, FindingStatus.Improvable)]
+    [InlineData(0, FindingStatus.Ok)]
+    public void Hidden_web_sites_alone_do_not_hide_the_other_start_recommendations(int? iris, FindingStatus expected)
+    {
+        foreach (var hive in new[] { Hklm, Hkcu })
+        {
+            var registry = new FakeRegistry().Set(hive, ExplorerPolicy, "HideRecommendedPersonalizedSites", 1);
+            if (iris is { } value)
+            {
+                registry.Set(Hkcu, ExplorerAdvanced, "Start_IrisRecommendations", value);
+            }
+
+            var finding = PrivacyRegistryChecks.StartRecommendations(registry, Pro);
+
+            Assert.Equal(expected, finding.Status);
+            Assert.True(finding.ReadInProfile);
+            Assert.EndsWith("Les sites web sont déjà retirés par une stratégie.", finding.Explanation, StringComparison.Ordinal);
+            Assert.DoesNotContain("stratégie", PrivacyRegistryChecks.StartRecommendations(registry, Home).Explanation, StringComparison.Ordinal);
+        }
     }
 
     [Fact]
     public void Web_search_uses_policies_and_treats_bing_value_as_a_hint()
     {
-        Assert.Equal(FindingStatus.Improvable, PrivacyRegistryChecks.WebSearch(new FakeRegistry(), Pro).Status);
+        // Sans valeur lisible, le constat dit lui-même ce qu'il ne sait pas lire.
+        var unknown = PrivacyRegistryChecks.WebSearch(new FakeRegistry(), Pro);
+        Assert.Equal((FindingStatus.Improvable, "activés"), (unknown.Status, unknown.Current));
+        Assert.Contains("MAUS ne sait pas encore lire cet interrupteur : si vous l'avez déjà coupé, ne tenez pas compte de ce constat.", unknown.Explanation, StringComparison.Ordinal);
 
         var bingOnly = new FakeRegistry().Set(Hkcu, SearchUser, "BingSearchEnabled", 0);
         var hint = PrivacyRegistryChecks.WebSearch(bingOnly, Pro);
         Assert.Equal(FindingStatus.Info, hint.Status);
         Assert.Contains("BingSearchEnabled", hint.Current, StringComparison.Ordinal);
 
-        var machinePolicy = new FakeRegistry().Set(Hklm, ExplorerPolicy, "DisableSearchBoxSuggestions", 1);
-        Assert.Equal(FindingStatus.Ok, PrivacyRegistryChecks.WebSearch(machinePolicy, Home).Status);
+        foreach (var hive in new[] { Hklm, Hkcu })
+        {
+            foreach (var windows in new[] { Home, Pro, Enterprise })
+            {
+                var policy = PrivacyRegistryChecks.WebSearch(new FakeRegistry().Set(hive, ExplorerPolicy, "DisableSearchBoxSuggestions", 1), windows);
+                Assert.Equal((FindingStatus.Info, "probablement désactivés (DisableSearchBoxSuggestions = 1)"), (policy.Status, policy.Current));
+                Assert.Contains("n'est pas garanti", policy.Explanation, StringComparison.Ordinal);
+                Assert.Contains("Vérifier l'interrupteur", policy.Advice, StringComparison.Ordinal);
+                Assert.Equal(hive == Hkcu, policy.ReadInProfile);
+            }
+        }
 
         var connected = new FakeRegistry().Set(Hklm, SearchPolicy, "ConnectedSearchUseWeb", 0);
         Assert.Equal(FindingStatus.Improvable, PrivacyRegistryChecks.WebSearch(connected, Pro).Status);
         Assert.Equal(FindingStatus.Ok, PrivacyRegistryChecks.WebSearch(connected, Enterprise).Status);
+        Assert.Equal(FindingStatus.Ok, PrivacyRegistryChecks.WebSearch(connected.Set(Hkcu, ExplorerPolicy, "DisableSearchBoxSuggestions", 1), Enterprise).Status);
     }
 
     [Fact]

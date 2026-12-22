@@ -85,6 +85,30 @@ public class FixVerificationTests
         Assert.Equal(EffectCheck.Confirmed, pro.Check);
     }
 
+    /// <summary>Effet qu'aucune lecture ne prouve : ni l'édition ni un constat vert ne le font dire « confirmé ». Les autres corrections ne changent pas.</summary>
+    [Fact]
+    public void An_effect_that_cannot_be_read_back_is_never_confirmed()
+    {
+        var plain = Change("M04.a", @"Software\Policies\Microsoft\Windows\Explorer", ChangeEffect.ExplorerRestart);
+        var unreadable = plain with { UnreadableEffect = "à voir vous-même" };
+        var applied = new ApplyResult(null, [new ChangeOutcome("M04.a", "t", ChangeStatus.Applied, "ok", ChangeEffect.ExplorerRestart)], null);
+        VerifiedOutcome Verify(PlannedChange change, FindingStatus status, WindowsInfo windows) =>
+            FixVerification.CompareWithAudit([change], applied, [new ModuleResult("M04", "t", [Found("M04.a", status)], TimeSpan.Zero)], windows).Single();
+
+        foreach (var windows in new[] { Home, Pro })
+        {
+            foreach (var status in new[] { FindingStatus.Ok, FindingStatus.Info })
+            {
+                var verified = Verify(unreadable, status, windows);
+                Assert.Equal((EffectCheck.NotChecked, "à voir vous-même"), (verified.Check, verified.Message));
+            }
+
+            Assert.Equal(EffectCheck.PendingRestart, Verify(unreadable, FindingStatus.Improvable, windows).Check);
+        }
+
+        Assert.Equal(EffectCheck.Confirmed, Verify(plain, FindingStatus.Info, Pro).Check);
+    }
+
     [Fact]
     public void Failed_verification_audit_leaves_changes_not_checked_instead_of_without_effect()
     {

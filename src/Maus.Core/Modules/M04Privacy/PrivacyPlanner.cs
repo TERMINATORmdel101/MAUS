@@ -54,14 +54,17 @@ internal static class PrivacyPlanner
                     ? c with
                     {
                         Recommended = false,
-                        Risk = T("Au niveau 0, les informations d'échec des mises à jour ne partent plus vers Microsoft (voir Module 3)."),
+                        Risk = T("Au niveau 0, les informations d'échec des mises à jour ne partent plus vers Microsoft (voir Module 3).") + " " + PrivacyRegistryChecks.SmartAppControlNote,
                     }
                     : c with
                     {
+                        // Le constat n'est pas « corrigeable » d'emblée quand le Contrôle intelligent des applications est en service.
+                        Recommended = plan.Fixable("M04.diagnostic-data"),
+
                         // Policy CSP System/AllowTelemetry (Microsoft Learn) : la valeur 1 désactive l'interrupteur des données
                         // facultatives dans Paramètres ; « Get started with the Windows Insider Program » (Microsoft Learn) : le
                         // programme peut demander de l'activer.
-                        Risk = T("Dans Paramètres, l'interrupteur « Envoyer des données de diagnostic facultatives » sera grisé. Le programme Windows Insider peut demander de l'activer : pour y entrer, annulez d'abord cette correction (source : Microsoft Learn)."),
+                        Risk = T("Dans Paramètres, l'interrupteur « Envoyer des données de diagnostic facultatives » sera grisé. Le programme Windows Insider peut demander de l'activer : pour y entrer, annulez d'abord cette correction (source : Microsoft Learn).") + " " + PrivacyRegistryChecks.SmartAppControlNote,
                     });
         }
 
@@ -152,6 +155,7 @@ internal static class PrivacyPlanner
                     Recommended = false,
                     Effect = ChangeEffect.ExplorerRestart,
                     Risk = T("L'Explorateur de fichiers ne propose plus l'historique de vos recherches."),
+                    UnreadableEffect = T("Écrit ; Microsoft ne garantit pas l'effet et MAUS ne peut pas le relire. Essayez une recherche après le redémarrage de l'Explorateur pour voir."),
                 });
         }
 

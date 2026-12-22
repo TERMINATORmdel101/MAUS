@@ -17,6 +17,11 @@ internal static class PrivacyKeys
     public const string DataCollectionPolicy = @"SOFTWARE\Policies\Microsoft\Windows\DataCollection";
     public const string DataCollectionState = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\DataCollection";
 
+    // Contrôle intelligent des applications (HKLM) : 0 éteint, 1 actif, 2 en évaluation (« Test your app with Smart App Control »,
+    // Microsoft Learn). Lu seulement, jamais écrit.
+    public const string SmartAppControlKey = @"SYSTEM\CurrentControlSet\Control\CI\Policy";
+    public const string SmartAppControlValue = "VerifiedAndReputablePolicyState";
+
     // Expériences personnalisées : stratégie utilisateur (Pro et plus) et interrupteur de Paramètres.
     public const string CloudContentPolicy = @"Software\Policies\Microsoft\Windows\CloudContent";
     public const string PrivacyUser = @"Software\Microsoft\Windows\CurrentVersion\Privacy";

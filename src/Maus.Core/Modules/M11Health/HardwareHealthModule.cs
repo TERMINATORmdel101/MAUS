@@ -726,7 +726,7 @@ public sealed class HardwareHealthModule : IAuditModule
         string Describe(int count, bool atLeast) => atLeast
             ? T("au moins {0} alerte(s) en 30 jours, la dernière le {1}", count, events.Max(e => e.TimeCreated).ToString("d", Culture))
             : T("{0} alerte(s) en 30 jours, la dernière le {1}", count, events.Max(e => e.TimeCreated).ToString("d", Culture));
-        return new Finding
+        var finding = new Finding
         {
             Id = id,
             Title = title,
@@ -749,6 +749,9 @@ public sealed class HardwareHealthModule : IAuditModule
                 ? T("Vérifiez la ventilation (poussière, pâte thermique), puis le plan d'alimentation (Module 5) et la version du BIOS (Module 8).")
                 : null,
         };
+
+        // Journal vidé ou Windows installé depuis peu : même règle que le Module 2.
+        return M02Repair.SystemLogCoverage.Read(context.EventLogs, context.Now.LocalDateTime).Qualify(finding, FirmwareThrottlingDays);
     }
 
     /// <summary>Constat qui renvoie vers les tests de l'Atelier : le contrôle technique, qui en donne les résultats, ne le reprend pas.</summary>

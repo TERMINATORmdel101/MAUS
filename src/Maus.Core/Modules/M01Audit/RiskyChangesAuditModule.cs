@@ -93,12 +93,12 @@ public sealed partial class RiskyChangesAuditModule : IAuditModule
             findings.Add(parts);
         }
 
-        findings.Add(Guard(ExclusionsCheck, () => DetectExclusions(context)));
+        findings.Add(Guard(ExclusionsCheck, () => DetectExclusions(context, defender, antivirus)));
 
         // Défenses
         findings.Add(Catalog("M01.smartscreen", context));
         findings.Add(Catalog("M01.uac", context));
-        findings.Add(Guard(UacPromptCheck, () => DetectUacPrompt(context.Registry)).OfferFix(context));
+        findings.Add(Guard(UacPromptCheck, () => DetectUacPrompt(context.Registry, context.Windows)).OfferFix(context));
         findings.Add(Guard(FirewallCheck, () => DetectFirewall(context, firewalls)));
 
         // Windows Update

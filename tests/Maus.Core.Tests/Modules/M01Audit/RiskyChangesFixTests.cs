@@ -140,8 +140,11 @@ public class RiskyChangesFixTests
 
         var plan = await PlanAsync(pc);
 
+        // À 0, la stratégie demande de laisser Defender allumé : il n'y a rien à retirer.
         var realtime = plan.Single(c => c.Id == "M01.defender-realtime");
-        Assert.All([realtime, plan.Single(c => c.Id == "M01.defender-policy")], c =>
+        var policy = plan.Where(c => c.Id == "M01.defender-policy").ToList();
+        Assert.Equal(value, policy.Count);
+        Assert.All([realtime, .. policy], c =>
         {
             Assert.EndsWith("se règle dans Sécurité Windows.", c.Gain, StringComparison.Ordinal);
             Assert.DoesNotContain("coupe", c.Gain, StringComparison.Ordinal);

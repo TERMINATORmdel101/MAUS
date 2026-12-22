@@ -1086,6 +1086,44 @@ public class WindowsUpdateModuleTests
         Assert.Null(justBelow.Expected);
     }
 
+    private const string MissingFilesAdvice = "Relancez d'abord la recherche dans Windows Update : le code 0x800F081F";
+    private const string ReinstallAdvice = "Si l'échec revient encore après un redémarrage et une nouvelle tentative : Paramètres > Système > Récupération";
+
+    /// <summary>
+    /// La réinstallation qui garde fichiers et réglages n'est citée que pour un échec répété, ou pour le code dont Microsoft publie le
+    /// remède ; jamais les deux phrases ensemble, et jamais pour un échec isolé. « Constaté », l'état et le bouton n'en dépendent pas.
+    /// </summary>
+    [Theory]
+    [InlineData(WindowsUpdateModule.MissingFilesCode, 1, true, false)]
+    [InlineData(WindowsUpdateModule.MissingFilesCode, WindowsUpdateModule.LoopFailureCount, true, false)]
+    [InlineData(Blocked, 1, false, false)]
+    [InlineData(Blocked, WindowsUpdateModule.LoopFailureCount, false, true)]
+    public async Task Reinstalling_windows_is_only_suggested_when_it_makes_sense(int code, int failures, bool missingFiles, bool reinstall)
+    {
+        const string title = "Correctif (KB5000009)";
+
+        var finding = await Failed(StillPending(title), [.. Enumerable.Range(1, failures).Select(day => Line(title, day, code: code))]);
+
+        Assert.Equal(missingFiles, finding.Advice!.StartsWith(MissingFilesAdvice, StringComparison.Ordinal));
+        Assert.Equal(reinstall, finding.Advice.Contains(ReinstallAdvice, StringComparison.Ordinal));
+        Assert.Equal(missingFiles || reinstall, finding.Advice.Contains("auvegardez d'abord vos fichiers", StringComparison.Ordinal));
+        Assert.Contains("SetupDiag", finding.Advice, StringComparison.Ordinal);
+        Assert.DoesNotContain("KB", finding.Advice, StringComparison.Ordinal);
+        Assert.Equal(WindowsUpdateModule.WindowsUpdatePage, finding.SettingsPage);
+        Assert.Equal(failures >= WindowsUpdateModule.LoopFailureCount ? FindingStatus.Improvable : FindingStatus.Info, finding.Status);
+    }
+
+    /// <summary>Le même code suivi d'une réussite, ou noté pour un pilote : rien à réinstaller.</summary>
+    [Fact]
+    public async Task The_missing_files_code_says_nothing_once_solved_or_for_a_driver()
+    {
+        var solved = await Failed(Line("Correctif (KB5000009)", 1, code: WindowsUpdateModule.MissingFilesCode), Line("Correctif (KB5000009)", 2, result: 2));
+        var driver = await Failed([.. Enumerable.Range(1, 3).Select(day => Line("INTEL - System - 10.1.16.7", day, code: WindowsUpdateModule.MissingFilesCode, client: DriverClient))]);
+
+        Assert.Null(solved.Advice);
+        Assert.DoesNotContain("Récupération", driver.Advice, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task A_later_success_is_shown_and_ends_the_loop()
     {
