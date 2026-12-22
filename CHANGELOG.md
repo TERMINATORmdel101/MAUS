@@ -49,6 +49,9 @@ Déjà écrit, pas encore publié.
 - Une durée de pause allongée par un outil, sans pause de plus de six mois en cours, est signalée en orange et non plus en rouge. Si votre pause ne dépasse pas cinq semaines, MAUS conseille seulement de remettre la durée prévue par Windows.
 - Si la date de fin d'une pause est illisible, « Installation automatique des mises à jour » dit « Indéterminé » et non plus « Conforme ».
 - **« Dernier correctif Windows installé » parle du correctif de sécurité du mois** : une mise à jour de .NET plus récente ne suffit plus à garder la ligne « Conforme ». Si MAUS ne reconnaît pas ce correctif avec certitude, il garde la date la plus récente et précise qu'elle peut être celle d'une autre mise à jour. Votre marque « C'est voulu » sur cette ligne tient maintenant d'un jour à l'autre.
+- **Portable avec un utilitaire du constructeur** (Armoury Crate, Lenovo Vantage…), déjà en « Haute performance » ou en « Économie d'énergie » : le retour à « Utilisation normale » est proposé, mais n'est plus coché d'avance.
+- « La batterie se vide vite » n'apparaît plus sur un PC fixe dont la « batterie » est un onduleur USB, ni quand Windows ne sait pas dire s'il y a une batterie. La mesure d'autonomie ne s'arrête plus à tort dans ce dernier cas.
+- Après l'ajout d'un disque, la carte « Nouvelle pièce » dit pourquoi l'Explorateur ne le montre peut-être pas encore.
 
 ### Atelier
 

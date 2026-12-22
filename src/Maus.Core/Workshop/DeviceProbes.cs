@@ -128,6 +128,7 @@ public static partial class KeyNames
 public static partial class BatteryProbe
 {
     private const byte NoBattery = 128;
+    private const byte UnknownBattery = 255;
 
     /// <param name="OnBattery"><c>null</c> : Windows ne dit pas si le PC est sur secteur ou sur batterie.</param>
     public sealed record State(bool HasBattery, bool? OnBattery, int? Percent);
@@ -136,10 +137,23 @@ public static partial class BatteryProbe
         ? From(status.AcLineStatus, status.BatteryFlag, status.BatteryLifePercent)
         : new State(false, null, null);
 
-    /// <summary>Valeurs de Windows : secteur 0 (non), 1 (oui) ou 255 (inconnu). Source : Microsoft Learn, SYSTEM_POWER_STATUS.</summary>
+    /// <summary>
+    /// Valeurs de Windows : secteur 0 (non), 1 (oui) ou 255 (inconnu) ; état de la batterie 128 (aucune) ou 255 (inconnu : rien n'est dit
+    /// d'elle). Source : Microsoft Learn, SYSTEM_POWER_STATUS.
+    /// </summary>
     internal static State From(byte acLineStatus, byte batteryFlag, byte percent) => batteryFlag == NoBattery
         ? new State(false, false, null)
-        : new State(true, acLineStatus switch { 0 => true, 1 => false, _ => null }, percent <= 100 ? percent : null);
+        : batteryFlag == UnknownBattery ? new State(false, OnBatteryFrom(acLineStatus), null)
+        : new State(true, OnBatteryFrom(acLineStatus), percent <= 100 ? percent : null);
+
+    /// <summary>
+    /// Windows dit-il que sa « batterie » est un onduleur (capacités d'alimentation : onduleur présent, ou batteries de courte durée) ?
+    /// Même lecture que le Module 5. Lecture seule ; <c>false</c> si Windows ne répond pas.
+    /// </summary>
+    public static bool LooksLikeUps() => new Maus.Core.Modules.M05Power.Win32PowerPlatform().GetCapabilities() is { UpsPresent: true } or { BatteriesAreShortTerm: true };
+
+    /// <summary>Le secteur est un autre champ de Windows que la batterie : il reste lu même quand l'état de la batterie est inconnu.</summary>
+    private static bool? OnBatteryFrom(byte acLineStatus) => acLineStatus switch { 0 => true, 1 => false, _ => null };
 
     /// <summary>
     /// Temps restant si la décharge continue au même rythme ; <c>null</c> si la batterie n'a pas assez baissé pour le dire. Windows donne

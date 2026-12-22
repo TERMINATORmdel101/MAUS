@@ -84,6 +84,27 @@ public class PowerFixTests
         }
     }
 
+    [Theory]
+    [InlineData("high", Maus.Core.Preferences.LaptopPowerChoice.NotChosen, false)]
+    [InlineData("high", Maus.Core.Preferences.LaptopPowerChoice.Battery, true)]
+    [InlineData("saver", Maus.Core.Preferences.LaptopPowerChoice.NotChosen, false)]
+    [InlineData("saver", Maus.Core.Preferences.LaptopPowerChoice.Battery, true)]
+    public async Task Laptop_in_a_set_mode_with_a_manufacturer_utility_is_not_preselected_unless_the_person_chose(string mode, Maus.Core.Preferences.LaptopPowerChoice choice, bool preselected)
+    {
+        // MAUS écrit ne pas écraser les réglages de ces utilitaires : sans choix de la personne, le passage à « Utilisation normale » est proposé, pas coché.
+        var platform = new FakePowerPlatform { ActiveScheme = mode == "high" ? PowerSchemes.HighPerformance : PowerSchemes.PowerSaver };
+        var audit = TestContext.Create(hardware: Laptop, packages: new FakePackages().Add("B9ECED6F.ArmouryCrate"))
+            .WithPreferences(Maus.Core.Preferences.UserPreferences.Default with { LaptopPower = choice });
+        var module = new PowerModule(platform);
+
+        var findings = await module.DetectAsync(audit, CancellationToken.None);
+        var scheme = module.Plan(audit, findings).Single(c => c.Id == "M05.power-plan");
+
+        Assert.Equal(preselected, scheme.Recommended);
+        Assert.Equal(PowerSchemes.Balanced.ToString("D"), scheme.Writes.Single().Value!.Data);
+        Assert.Equal(preselected, findings.Single(f => f.Id == "M05.power-plan").Fixable);
+    }
+
     [Fact]
     public async Task Desktop_high_performance_is_offered_but_not_preselected()
     {

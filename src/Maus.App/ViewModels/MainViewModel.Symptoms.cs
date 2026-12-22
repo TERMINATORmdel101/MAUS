@@ -29,6 +29,19 @@ public sealed partial class MainViewModel
     /// <summary>Lue une seule fois : la liste est recalculée souvent.</summary>
     private bool HasBattery => _hasBattery ??= ReadHasBattery();
 
+    private bool? _batteryLooksLikeUps;
+
+    /// <summary>Windows dit-il que cette « batterie » est un onduleur ? Remplaçable pour les tests.</summary>
+    internal Func<bool> ReadBatteryLooksLikeUps { get; set; } = BatteryProbe.LooksLikeUps;
+
+    /// <summary>
+    /// Sur un PC fixe, la « batterie » est probablement un onduleur branché en USB. Une fois l'audit fait, il le dit (type de PC) ; avant,
+    /// les capacités d'alimentation de Windows, que le Module 5 lit aussi, le disent. Lues une seule fois.
+    /// </summary>
+    private bool BatteryIsProbablyUps => _lastContext is { } audit
+        ? audit.Hardware.FormFactor == Maus.Core.Hardware.FormFactor.Desktop
+        : _batteryLooksLikeUps ??= ReadBatteryLooksLikeUps();
+
     /// <summary>Recalculée à chaque audit : une ligne qui a besoin de l'audit le dit tant qu'il n'est pas fait, et le propose.</summary>
     public IReadOnlyList<SymptomRow> Symptoms =>
     [
@@ -48,8 +61,11 @@ public sealed partial class MainViewModel
         FromAudit(T("Je veux demander de l'aide"), T("Prépare un résumé du dernier audit, à relire avant de le copier."), HelpSummaryCommand),
     ];
 
-    /// <summary>Sans batterie, pas de ligne : elle ne mènerait à rien.</summary>
-    private IEnumerable<SymptomRow> BatterySymptom() => HasBattery
+    /// <summary>
+    /// Sans batterie, pas de ligne : elle ne mènerait à rien. Même chose si la « batterie » est probablement un onduleur d'un PC fixe,
+    /// comme le dit le Module 5.
+    /// </summary>
+    private IEnumerable<SymptomRow> BatterySymptom() => HasBattery && !BatteryIsProbablyUps
         ? [FromAudit(T("La batterie se vide vite"), T("Ouvre les constats du matériel : la capacité qui reste à la batterie, si Windows la donne. Pour mesurer l'autonomie : Atelier, onglet Tests, tuile Écran et périphériques."), new ParameterCommand(_ => ShowModuleFindings("M16")))]
         : [];
 

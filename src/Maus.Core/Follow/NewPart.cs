@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using Maus.Core.Hardware;
+using Maus.Core.Modules.M11Health;
 using Maus.Core.Modules.M14Display;
 using Maus.Core.Platform;
 using Maus.Core.Reporting;
@@ -466,6 +467,11 @@ public static class NewPartView
 
         // Deux disques du même nom : leur numéro suit le nom, entre parenthèses (PhysicalDiskInfo.TitleName).
         bool TitledDisk(PartCheck c, params string[] titles) => Titled(c, titles) || (name.Length > 0 && titles.Any(title => c.Title.StartsWith(title.Trim() + " (", StringComparison.OrdinalIgnoreCase)));
+
+        // Les disques que l'Explorateur ne montre pas : le constat les nomme tous ; il ne vaut pour ce disque que s'il le nomme. Sans valeur
+        // lue (audit gardé, disque non lu), il reste : la ligne dit alors seulement qu'il y a une information à voir.
+        bool SetupNaming(PartCheck c) => c.Id == DiskSetup.FindingId
+            && (c.Status != FindingStatus.Info || c.Current is not { Length: > 0 } read || read.Contains(name, StringComparison.OrdinalIgnoreCase));
         switch (kind)
         {
             case PartKind.Screen:
@@ -476,7 +482,7 @@ public static class NewPartView
                 return checks.Where(c => (c.Id.StartsWith("M09.driver.", StringComparison.Ordinal) && Titled(c, T("Pilote : {0}", name), T("Version du pilote : {0}", name))) || (c.Id == "M09.basic-display-driver" && NeedsAction(c)));
             default:
                 return checks.Where(c => (c.Id.StartsWith("M11.disk-", StringComparison.Ordinal) && TitledDisk(c, T("Santé du disque {0}", name), T("Journal de santé NVMe : {0}", name),
-                    T("Erreurs et température du disque {0}", name), T("Usure, erreurs et température du disque {0}", name))) || c.Id == "M11.trim");
+                    T("Erreurs et température du disque {0}", name), T("Usure, erreurs et température du disque {0}", name))) || c.Id == "M11.trim" || SetupNaming(c));
         }
     }
 
@@ -493,8 +499,9 @@ public static class NewPartView
         }
 
         // Pilote graphique en information : MAUS n'a pas pu conclure (dernière version inconnue, liste trop ancienne…) ou en connaît une
-        // plus récente. Ce n'est pas « rien à signaler ».
-        if (check.Status == FindingStatus.Info && check.Id.StartsWith("M09.driver.", StringComparison.Ordinal))
+        // plus récente. Ce n'est pas « rien à signaler ». Même chose pour un disque que l'Explorateur ne montre pas : c'est une information,
+        // pas un écart, mais elle dit pourquoi le disque neuf n'apparaît pas.
+        if (check.Status == FindingStatus.Info && (check.Id.StartsWith("M09.driver.", StringComparison.Ordinal) || check.Id == DiskSetup.FindingId))
         {
             return check.Current is { Length: > 0 } version
                 ? T("{0} : {1}. Pour information : le détail est dans les constats de l'audit.", check.Title, version)

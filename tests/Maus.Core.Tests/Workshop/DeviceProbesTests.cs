@@ -233,4 +233,14 @@ public class DeviceProbesTests
     {
         Assert.Equal(new BatteryProbe.State(hasBattery, onBattery, hasBattery ? 80 : null), BatteryProbe.From(line, battery, 80));
     }
+
+    /// <summary>État de la batterie 255 = inconnu (Microsoft Learn) : ce n'est pas une batterie présente et rien n'est dit de la charge ; le secteur, autre champ de Windows, reste lu.</summary>
+    [Theory]
+    [InlineData(1, false)]
+    [InlineData(0, true)]
+    [InlineData(255, null)]
+    public void An_unknown_battery_state_is_not_a_battery_but_keeps_the_power_source(byte line, bool? onBattery)
+    {
+        Assert.Equal(new BatteryProbe.State(false, onBattery, null), BatteryProbe.From(line, 255, 80));
+    }
 }

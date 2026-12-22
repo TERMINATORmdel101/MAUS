@@ -1054,6 +1054,7 @@ public sealed class LimitedAuditTests
         using var bench = new TestBench();
         var model = bench.ViewModel;
         model.ReadHasBattery = () => true;
+        model.ReadBatteryLooksLikeUps = () => false;
         Assert.Equal(NeedAudit.Length + NeedNoAudit.Length, model.Symptoms.Count);
 
         foreach (var title in NeedAudit)
@@ -1079,6 +1080,7 @@ public sealed class LimitedAuditTests
     {
         using var bench = new TestBench();
         bench.Results.Add(new("M12", "Démarrage", [TestBench.Finding("M12.boot-time")], TimeSpan.Zero));
+        bench.Snapshot = bench.Snapshot with { Hardware = new HardwareProfile { FormFactor = FormFactor.Laptop } };
         var model = bench.ViewModel;
         model.ReadHasBattery = () => true;
         await model.RunAuditAsync();
@@ -1116,6 +1118,41 @@ public sealed class LimitedAuditTests
 
         Assert.DoesNotContain(bench.ViewModel.Symptoms, s => s.Title.Contains("batterie", StringComparison.Ordinal));
         Assert.DoesNotContain(bench.ViewModel.Symptoms, s => s.Title.Contains("batterie", StringComparison.Ordinal));
+        Assert.Equal(1, reads);
+        return Task.CompletedTask;
+    });
+
+    /// <summary>Sur un PC fixe, la « batterie » est probablement un onduleur branché en USB : l'audit l'a reconnu, la ligne disparaît.</summary>
+    [Fact]
+    public void On_a_desktop_the_battery_line_goes_once_the_audit_says_so() => UiThread.Run(async () =>
+    {
+        using var bench = new TestBench();
+        var model = bench.ViewModel;
+        model.ReadHasBattery = () => true;
+        model.ReadBatteryLooksLikeUps = () => false;
+        Assert.Contains(model.Symptoms, s => s.Title == "La batterie se vide vite");
+
+        await model.RunAuditAsync();
+
+        Assert.DoesNotContain(model.Symptoms, s => s.Title == "La batterie se vide vite");
+    });
+
+    /// <summary>Avant tout audit, si Windows dit que la « batterie » est un onduleur, la ligne n'est pas montrée ; Windows n'est interrogé qu'une fois.</summary>
+    [Fact]
+    public void A_battery_that_windows_calls_a_ups_has_no_line_even_before_an_audit() => UiThread.Run(() =>
+    {
+        using var bench = new TestBench();
+        var model = bench.ViewModel;
+        var reads = 0;
+        model.ReadHasBattery = () => true;
+        model.ReadBatteryLooksLikeUps = () =>
+        {
+            reads++;
+            return true;
+        };
+
+        Assert.DoesNotContain(model.Symptoms, s => s.Title == "La batterie se vide vite");
+        Assert.DoesNotContain(model.Symptoms, s => s.Title == "La batterie se vide vite");
         Assert.Equal(1, reads);
         return Task.CompletedTask;
     });

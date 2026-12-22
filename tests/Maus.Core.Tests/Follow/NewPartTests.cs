@@ -311,6 +311,41 @@ public sealed class NewPartTests : IDisposable
         Assert.Equal(["M11.disk-0-health", "M11.disk-0-nvme", "M11.disk-0-reliability", "M11.trim"], Shown(PartKind.Disk, "SSD 990 PRO"));
     }
 
+    /// <summary>Un disque neuf absent de l'Explorateur : la carte reprend le constat qui dit pourquoi, en information et non en « rien à signaler ».</summary>
+    [Fact]
+    public void A_new_disk_shows_why_the_explorer_may_not_list_it()
+    {
+        var setup = new PartCheck("M11.disk-setup", "M11", "Disques que l'Explorateur ne montre pas", FindingStatus.Info,
+            "Disque neuf (1 000 Go, disque 1 dans Gestion des disques) : non initialisé, ou contenu que Windows ne reconnaît pas");
+        var checks = new List<PartCheck> { setup, new("M10.xmp", "M10", "Profil XMP", FindingStatus.Ok) };
+
+        Assert.Equal(["M11.disk-setup"], NewPartView.Select(PartKind.Disk, "Disque neuf", checks).Select(c => c.Id));
+        Assert.DoesNotContain(NewPartView.Select(PartKind.Memory, "Barrette", checks), c => c.Id == "M11.disk-setup");
+        Assert.Equal(
+            "Disques que l'Explorateur ne montre pas : Disque neuf (1 000 Go, disque 1 dans Gestion des disques) : non initialisé, ou contenu que Windows ne reconnaît pas. Pour information : le détail est dans les constats de l'audit.",
+            NewPartView.Line(setup));
+        Assert.StartsWith("Disques que l'Explorateur ne montre pas : non lu à cet audit", NewPartView.Line(setup with { Status = FindingStatus.Unknown }), StringComparison.Ordinal);
+    }
+
+    /// <summary>Le constat des disques absents de l'Explorateur les nomme tous : un autre disque neuf ne montre la ligne que si elle le nomme.</summary>
+    [Fact]
+    public void A_new_disk_shows_the_explorer_line_only_when_it_names_that_disk()
+    {
+        var setup = new PartCheck("M11.disk-setup", "M11", "Disques que l'Explorateur ne montre pas", FindingStatus.Info,
+            "Ancien système (500 Go, disque 2 dans Gestion des disques) : aucune lettre de lecteur");
+
+        Assert.Empty(NewPartView.Select(PartKind.Disk, "Disque neuf", [setup]));
+        Assert.Single(NewPartView.Select(PartKind.Disk, "ANCIEN SYSTÈME", [setup]));
+
+        // Les deux disques nommés : la ligne vaut pour chacun.
+        var both = setup with { Current = setup.Current + " · Disque neuf (1 000 Go, disque 1 dans Gestion des disques) : non initialisé, ou contenu que Windows ne reconnaît pas" };
+        Assert.Single(NewPartView.Select(PartKind.Disk, "Disque neuf", [both]));
+
+        // Valeur non gardée (audit gardé) ou disque non lu : la ligne reste, sans qu'on sache lequel elle nomme.
+        Assert.Single(NewPartView.Select(PartKind.Disk, "Disque neuf", [setup with { Current = null }]));
+        Assert.Single(NewPartView.Select(PartKind.Disk, "Disque neuf", [setup with { Status = FindingStatus.Unknown }]));
+    }
+
     /// <summary>Deux disques du même nom : leur numéro suit le nom dans le titre, et la pièce montre les deux.</summary>
     [Fact]
     public void Disks_told_apart_by_their_number_are_still_recognised_by_their_name()

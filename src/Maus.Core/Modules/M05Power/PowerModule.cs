@@ -99,15 +99,15 @@ public sealed class PowerModule : Fixes.IFixableModule
         var overlays = ReadOverlays(registry);
         var effectiveMode = await ReadEffectiveModeAsync(cancellationToken).ConfigureAwait(false);
 
+        var oemUtilities = OemPowerUtilities.Detect(context);
         var planFinding = EvaluatePlan(plan, profile, laptopChoice, noAdviceOnAc, overlays, HasPlanPolicy(registry), !string.IsNullOrWhiteSpace(context.Hardware.Cpu.Name), HighPerformanceAvailable(registry, listed), highPerformanceMissing, powerPage, AdviceTexts.FixesThisPc(context));
         if (planFinding.Fixable && !planFinding.IsChoice)
         {
             // Lot K7 : sans droits, l'accueil simple range le constat d'après Fixable ; il ne dit « corrigeable » que si le Plan
             // pré-coche sa correction. Laissé au choix, il n'est pas sur l'accueil, et sa correction est toujours proposée.
-            planFinding = planFinding with { Fixable = PlanPreselectsFix(context.Hardware, isIntelHybrid, capabilities, listed, registry) };
+            planFinding = planFinding with { Fixable = PlanPreselectsFix(context.Hardware, isIntelHybrid, capabilities, listed, registry, context.Preferences.LaptopPower, oemUtilities.Count > 0) };
         }
 
-        var oemUtilities = OemPowerUtilities.Detect(context);
         var findings = new List<Finding>
         {
             // Mesure interne pour l'étape Plan : ce que powercfg a listé, absente si powercfg n'a pas répondu.
@@ -196,7 +196,7 @@ public sealed class PowerModule : Fixes.IFixableModule
                         ? T("Le processeur reste plus souvent à haute fréquence.")
                         : T("Le mode d'alimentation redevient réglable dans {0}.", PowerSettingsPath(context.Hardware)),
                     Risk = toHighPerformance || activeKind == SchemeKind.PowerSaver ? FasterModeNote : null,
-                    Recommended = !toHighPerformance && !fromCustom,
+                    Recommended = !toHighPerformance && !fromCustom && !KeepsOemSettings(profile, context.Preferences.LaptopPower, activeKind, () => OemPowerUtilities.Detect(context).Count > 0),
                     Writes = [new Fixes.SettingWrite(Fixes.SettingKey.ActivePowerScheme, Fixes.SettingValue.Text(target.ToString("D")))],
                 };
 
@@ -341,7 +341,7 @@ public sealed class PowerModule : Fixes.IFixableModule
     /// même profil (sans la liste de powercfg), même cible, puis correction pré-cochée seulement si la cible est « Utilisation normale »
     /// (« Haute performance » est proposé sans être coché), si elle n'est pas déjà active et si le mode actif n'est pas personnalisé.
     /// </summary>
-    private bool PlanPreselectsFix(HardwareProfile hardware, bool isIntelHybrid, PowerCapabilities? capabilities, IReadOnlyList<ListedScheme>? listed, IRegistryReader registry)
+    private bool PlanPreselectsFix(HardwareProfile hardware, bool isIntelHybrid, PowerCapabilities? capabilities, IReadOnlyList<ListedScheme>? listed, IRegistryReader registry, LaptopPowerChoice laptopChoice, bool hasOemUtility)
     {
         var profile = DetermineProfile(hardware, isIntelHybrid, capabilities, listed: null);
 
@@ -352,8 +352,21 @@ public sealed class PowerModule : Fixes.IFixableModule
 
         return target != PowerSchemes.HighPerformance
             && CallPlatform(_platform.GetActiveScheme) != target
-            && ReadActivePlan(registry, listed: null)?.Kind != SchemeKind.Other;
+            && ReadActivePlan(registry, listed: null)?.Kind is var activeKind
+            && activeKind != SchemeKind.Other
+            && !KeepsOemSettings(profile, laptopChoice, activeKind, () => hasOemUtility);
     }
+
+    /// <summary>
+    /// Portable sans choix de la personne, déjà en « Haute performance », « Performances optimales » ou « Économie d'énergie » avec un
+    /// utilitaire du constructeur : MAUS écrit ne pas écraser les réglages de ces utilitaires, le passage à « Utilisation normale » est
+    /// proposé sans être pré-coché.
+    /// </summary>
+    private static bool KeepsOemSettings(PowerProfile profile, LaptopPowerChoice choice, SchemeKind? activeKind, Func<bool> hasOemUtility) =>
+        profile == PowerProfile.Laptop
+        && choice == LaptopPowerChoice.NotChosen
+        && activeKind is SchemeKind.HighPerformance or SchemeKind.UltimatePerformance or SchemeKind.PowerSaver
+        && hasOemUtility();
 
     private static Finding EvaluatePlan(ActivePlan? plan, PowerProfile profile, LaptopPowerChoice laptopChoice, bool noAdviceOnAc, OverlayState? overlays, bool imposedByPolicy, bool cpuKnown, bool? highPerformanceAvailable, bool highPerformanceMissing, string powerPage, bool fixesThisPc)
     {
