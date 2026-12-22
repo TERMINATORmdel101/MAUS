@@ -1352,6 +1352,39 @@ public class WindowsUpdateModuleTests
         }
     }
 
+    /// <summary>Une retenue est notée : la carte de prise en charge dit d'attendre, comme celle de la retenue.</summary>
+    [Theory]
+    [InlineData("23H2", 22631)]
+    [InlineData("24H2", 26100)]
+    public async Task A_held_version_is_not_advised_by_hand_in_the_support_card(string version, int build)
+    {
+        var windows = new WindowsInfo("Windows 11 Famille", "Core", version, build, 9711);
+        async Task<Finding> Support(FakeRegistry registry) => Get(await Detect(registry: registry, windows: windows), "M03.windows-support");
+
+        var plain = await Support(HealthyRegistry());
+        var held = await Support(Hold("0"));
+
+        Assert.Contains("dès qu'elle est proposée dans Paramètres > Windows Update", held.Advice, StringComparison.Ordinal);
+        foreach (var banned in WaysAround.Append("KB5121794"))
+        {
+            Assert.DoesNotContain(banned, held.Advice, StringComparison.OrdinalIgnoreCase);
+        }
+
+        Assert.Equal(plain.Status, held.Status);
+        Assert.Equal(plain.Current, held.Current);
+
+        // Aucune retenue, ou information refusée : le conseil habituel.
+        Assert.Equal(plain.Advice, (await Support(Hold("2"))).Advice);
+        Assert.Equal(plain.Advice, (await Support(HealthyRegistry().Deny(RegistryHive.LocalMachine, WindowsUpdateModule.HoldStatusKey))).Advice);
+
+        // Un report imposé s'ajoute toujours.
+        var delayed = await Support(Hold("0")
+            .Set(RegistryHive.LocalMachine, WindowsUpdateModule.PolicyKey, "DeferFeatureUpdates", 1)
+            .Set(RegistryHive.LocalMachine, WindowsUpdateModule.PolicyKey, "DeferFeatureUpdatesPeriodInDays", 365));
+        Assert.StartsWith(held.Advice!, delayed.Advice, StringComparison.Ordinal);
+        Assert.Contains("365 jours", delayed.Advice, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task No_hold_is_what_windows_says_as_read_on_a_real_pc()
     {

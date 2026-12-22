@@ -363,6 +363,7 @@ public partial class XamlConsistencyTests
         var rows = grid.Elements().Single(e => e.Name.LocalName == "Grid.RowDefinitions").Elements().Count();
         Assert.Equal(rows, cells.Count);
         Assert.Single(grid.Elements(), e => Attribute(e, "Text") == "{x:Static app:Ui.LaptopPowerNote}");
+        Assert.Single(grid.Elements(), e => Attribute(e, "Text") == "{x:Static app:Ui.GameBarProfileNote}");
     }
 
     [Fact]

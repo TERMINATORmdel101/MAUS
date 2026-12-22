@@ -83,7 +83,8 @@ internal static class PrivacySystemChecks
     /// avec repli sur la stratégie puis sur la configuration locale. « Corrigeable » comme le Plan : la stratégie n'est posée que sur
     /// Pro et plus, et le mode 1 (PC du réseau local, un choix valable) n'est pas pré-coché.
     /// </summary>
-    public static Finding DeliveryOptimization(ICimReader cim, IRegistryReader registry, WindowsInfo windows)
+    /// <param name="personalPc">PC lu comme non géré par une organisation : aucun service informatique à qui s'adresser.</param>
+    public static Finding DeliveryOptimization(ICimReader cim, IRegistryReader registry, WindowsInfo windows, bool personalPc = false)
     {
         const string id = "M04.delivery-optimization";
         var title = T("Partage des mises à jour avec d'autres PC (pair-à-pair)");
@@ -101,7 +102,7 @@ internal static class PrivacySystemChecks
             var finding = Choice(id, title, Downloads, mode is 0 or 99, current, T("0 : téléchargement depuis Microsoft uniquement (HTTP)"),
                 T("L'optimisation de la distribution peut télécharger des morceaux de mises à jour depuis d'autres PC et envoyer les vôtres en retour. " +
                 "Si le partage est ouvert aux PC d'Internet, votre connexion sert aussi à des PC inconnus."),
-                imposed ? ImposedDownloadModeAdvice(mode.Value) : mode switch
+                imposed ? ImposedDownloadModeAdvice(mode.Value, personalPc && windows.IsHomeEdition) : mode switch
                 {
                     1 => T("Ce PC partage les mises à jour avec ceux de votre réseau local : gardez ce réglage si vous avez plusieurs PC à la maison. Sinon, coupez « Autoriser les téléchargements à partir d'autres PC » dans Paramètres > Windows Update > Options avancées > Optimisation de la distribution."),
                     100 => ObsoleteDownloadModeAdvice,
@@ -121,12 +122,15 @@ internal static class PrivacySystemChecks
     }
 
     /// <summary>Conseil pour un mode imposé (stratégie ou gestion à distance) : il ne renvoie pas vers un interrupteur que la personne ne peut pas changer.</summary>
-    private static string ImposedDownloadModeAdvice(long mode) => mode switch
+    private static string ImposedDownloadModeAdvice(long mode, bool personalHome) => mode switch
     {
         1 => T("Ce PC partage les mises à jour avec ceux de votre réseau local : gardez ce réglage si vous avez plusieurs PC à la maison."),
         100 => ObsoleteDownloadModeAdvice,
         _ => T("Recommandé : des mises à jour téléchargées depuis Microsoft, ou partagées seulement avec les PC de votre réseau local."),
-    } + T(" Ce réglage est imposé à Windows : il ne se change pas dans Paramètres. Sur un PC géré par une entreprise ou une école, voyez avec son service informatique.");
+    } + (personalHome
+        // Windows Famille : MAUS n'y pose pas cette stratégie, et Windows n'y fournit pas l'Éditeur de stratégie de groupe.
+        ? T(" Ce réglage est imposé à Windows : il ne se change pas dans Paramètres, et MAUS ne le corrige pas sur Windows Famille. Un logiciel ou un script de réglage a pu le poser : si vous savez lequel, retirez ce réglage avec lui. Sinon, un technicien peut vous aider.")
+        : T(" Ce réglage est imposé à Windows : il ne se change pas dans Paramètres. Sur un PC géré par une entreprise ou une école, voyez avec son service informatique."));
 
     private static string ObsoleteDownloadModeAdvice => T("Ce réglage ancien (« contournement ») est obsolète. Recommandé : des mises à jour téléchargées depuis Microsoft uniquement, sans échange avec d'autres PC.");
 

@@ -162,7 +162,9 @@ public sealed class GameBarModule : IFixableModule
         var games = CountRecognizedGames(registry);
         if (games > 0)
         {
-            explanation += T(" Windows reconnaît {0} jeu(x) sur ce PC.", games.Value.ToString(CultureInfo.InvariantCulture));
+            explanation += games == 1
+                ? T(" Windows reconnaît 1 jeu sur ce PC.")
+                : T(" Windows reconnaît {0} jeux sur ce PC.", games.Value.ToString(CultureInfo.InvariantCulture));
         }
 
         if (x3d)
@@ -263,6 +265,9 @@ public sealed class GameBarModule : IFixableModule
         });
     }
 
+    /// <summary>Ce que veut dire « Ryzen X3D à deux CCD » : dans le constat du profil et sous la liste où la personne le choisit.</summary>
+    public static string X3DProfileNote => T("Le profil avec la Game Bar complète est conseillé sur un Ryzen X3D à deux CCD : un processeur AMD à deux groupes de cœurs, dont un seul a le V-Cache (plus de mémoire rapide). La Game Bar et le Mode Jeu placent vos jeux sur ce groupe.");
+
     private static Finding DescribeProfile(AuditContext context, GamingProfile? profile, GamingPackages? packages, bool chosenByUser)
     {
         const string id = "M07.profile";
@@ -276,7 +281,7 @@ public sealed class GameBarModule : IFixableModule
         {
             GamingProfile.X3D => (
                 T("Profil 3 : Ryzen X3D à deux CCD"),
-                T("Game Bar installée, activée et à jour, avec le Mode Jeu ; seul l'enregistrement en arrière-plan est coupé.")),
+                T("Game Bar installée, activée et à jour, avec le Mode Jeu ; seul l'enregistrement en arrière-plan est coupé.") + " " + X3DProfileNote),
             GamingProfile.XboxApp => (
                 T("Profil 2 : j'utilise l'app Xbox ou le Game Pass"),
                 T("Profil Game Pass détecté : la superposition peut rester, seul l'enregistrement en arrière-plan est coupé. " +

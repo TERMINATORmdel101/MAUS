@@ -215,6 +215,8 @@ public static class Ui
 
     public static string GameBarProfile => T("Profil Game Bar :");
 
+    public static string GameBarProfileNote => Maus.Core.Modules.M07GameBar.GameBarModule.X3DProfileNote;
+
     public static string LaptopPower => T("Alimentation du portable :");
 
     public static string LaptopPowerNote => T("Avec la performance, le PC peut consommer un peu plus, et vous ne remarquerez peut-être aucune différence.");

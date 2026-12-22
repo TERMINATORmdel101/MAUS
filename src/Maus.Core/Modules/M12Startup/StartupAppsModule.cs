@@ -137,8 +137,9 @@ public sealed class StartupAppsModule : Fixes.IFixableModule
                 Description = orphan
                     ? T("Le programme que cette entrée devait lancer n'existe plus sur le disque : elle ne lance plus rien, et la désactiver ne vous fait rien perdre.")
                     : T("Le programme ne se lance plus tout seul à l'ouverture de session, comme avec « Désactiver » dans le Gestionnaire des tâches. Rien n'est désinstallé : vous pouvez toujours l'ouvrir vous-même.") +
-                      // Un service cloud reconnu ne se désactive pas ici : à cet endroit, l'entrée n'en porte que le nom.
-                      (match is { Family.Advice: not StartupAdvice.KeepIfUsed } known ? T(" Vous perdez : {0}.", T(known.Family.Loses)) : string.Empty),
+                      // Un service cloud ou un pilote reconnu ne se désactive pas ici : à cet endroit, l'entrée n'en porte que le nom.
+                      // Un logiciel de sécurité garde sa mise en garde, même mal reconnu.
+                      (match is { Family.Advice: not (StartupAdvice.KeepIfUsed or StartupAdvice.Keep) } known ? T(" Vous perdez : {0}.", T(known.Family.Loses)) : string.Empty),
                 Category = finding.Category,
                 Gain = orphan
                     ? T("Liste de démarrage plus claire, sans gain de vitesse.")

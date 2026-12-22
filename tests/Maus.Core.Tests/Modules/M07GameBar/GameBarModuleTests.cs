@@ -130,8 +130,18 @@ public class GameBarModuleTests
         Assert.False(finding.Fixable);
         Assert.Null(finding.SettingsPage); // Réinstallation par le Microsoft Store : aucune page des Paramètres.
         Assert.Contains("ms-gamingoverlay", finding.Explanation, StringComparison.Ordinal);
-        Assert.Contains("2 jeu(x)", finding.Explanation, StringComparison.Ordinal);
+        Assert.Contains("Windows reconnaît 2 jeux sur ce PC.", finding.Explanation, StringComparison.Ordinal);
         Assert.Contains(GameBarStoreId, finding.Advice, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_single_recognized_game_is_written_in_the_singular()
+    {
+        var registry = DefaultRegistry().Set(Hkcu, GameConfigStoreChildren + @"\0a1b", "Type", 1);
+
+        var finding = Single(await Detect(registry, new FakePackages()), "M07.gamebar-package");
+
+        Assert.Contains("Windows reconnaît 1 jeu sur ce PC.", finding.Explanation, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -154,7 +164,7 @@ public class GameBarModuleTests
         var finding = Single(await Detect(registry, new FakePackages(), X3DDesktop), "M07.gamebar-package");
 
         Assert.Equal(FindingStatus.Warning, finding.Status);
-        Assert.DoesNotContain("jeu(x)", finding.Explanation, StringComparison.Ordinal);
+        Assert.DoesNotContain("Windows reconnaît", finding.Explanation, StringComparison.Ordinal);
         Assert.Contains("V-Cache", finding.Explanation, StringComparison.Ordinal);
     }
 
@@ -187,6 +197,7 @@ public class GameBarModuleTests
         Assert.Contains("Recommandé", recommendation.Advice, StringComparison.Ordinal);
 
         Assert.StartsWith("Profil 3", Single(findings, "M07.profile").Current, StringComparison.Ordinal);
+        Assert.Contains("deux groupes de cœurs", Single(findings, "M07.profile").Explanation, StringComparison.Ordinal);
         Assert.Equal(FindingStatus.Info, Single(findings, "M07.captures").Status);
         Assert.Equal("inchangé (la Game Bar reste complète)", Single(findings, "M07.captures").Expected);
         Assert.Equal(FindingStatus.Info, Single(findings, "M07.controller-button").Status);

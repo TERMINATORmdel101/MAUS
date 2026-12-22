@@ -119,9 +119,10 @@ public sealed partial class RiskyChangesAuditModule : IFixableModule
     {
         if (plan.Deviates("M01.defender-realtime", out var realtime) && Read(registry, RealtimePolicyKey, "DisableRealtimeMonitoring") is not null)
         {
-            // La valeur peut être là sans rien couper (0) : le titre ne dit « coupe » que pour 1, et le gain vaut dans les deux cas.
+            // La valeur peut être là sans rien couper (0, ou 1 alors que Defender se dit actif : constat Moyen) : le titre ne dit « coupe » que
+            // si l'audit a vu la protection coupée par elle, et le gain vaut dans tous les cas.
             plan.Add(realtime,
-                registry.GetDword(Hklm, RealtimePolicyKey, "DisableRealtimeMonitoring") == 1
+                realtime.Severity == Severity.Critical && registry.GetDword(Hklm, RealtimePolicyKey, "DisableRealtimeMonitoring") == 1
                     ? T("Supprimer la stratégie qui coupe la protection en temps réel")
                     : T("Supprimer la stratégie qui règle la protection en temps réel"),
                 T("Rend la main à Sécurité Windows. Si la protection reste coupée ensuite, réactivez-la dans Sécurité Windows > Protection contre les virus et menaces."),
@@ -132,7 +133,7 @@ public sealed partial class RiskyChangesAuditModule : IFixableModule
 
         if (plan.Deviates("M01.uac-prompt", out var uacPrompt))
         {
-            plan.Add(uacPrompt, T("Remettre la demande de confirmation de l'UAC par défaut"),
+            plan.Add(uacPrompt, T("Remettre la demande d'autorisation de Windows (UAC) par défaut"),
                 T("Windows assombrit de nouveau l'écran et vous demande votre accord avant qu'un programme modifie le PC."),
                 T("La demande s'affiche à l'écart des autres programmes."),
                 // Un réglage plus strict que le niveau par défaut reste en place : seule une confirmation coupée est remise.

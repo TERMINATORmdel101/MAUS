@@ -377,7 +377,7 @@ public sealed class PowerModule : Fixes.IFixableModule
                 Category = PlanCategory,
                 Status = FindingStatus.Info,
                 Current = current,
-                Explanation = T("Le processeur n'a pas pu être identifié : MAUS ne fait pas de recommandation sur le mode de gestion, car le bon choix en dépend (sur un Ryzen X3D à deux CCD, « Haute performance » est déconseillé).") + policyNote,
+                Explanation = T("Le processeur n'a pas pu être identifié : MAUS ne fait pas de recommandation sur le mode de gestion, car le bon choix en dépend (sur certains processeurs AMD à deux groupes de cœurs, « Haute performance » est déconseillé).") + policyNote,
             };
         }
 
@@ -457,6 +457,10 @@ public sealed class PowerModule : Fixes.IFixableModule
                 : T(" Ce mode personnalisé peut venir du fabricant du PC ou d'un logiciel qui s'en sert.");
         }
 
+        // Stratégie qui impose le mode de gestion : l'écart d'« Utilisation normale » ne vient que du mode d'alimentation, qui se choisit à part.
+        // Windows le propose dès que ce mode de gestion est actif (Microsoft Learn, « Customize the Windows performance power slider »,
+        // « Slider availability », lu le 22/12/2026) ; la page ne parle pas des stratégies, d'où « si Windows vous le propose ».
+        var onlyPowerMode = plan.Kind == SchemeKind.Balanced;
         var finding = new Finding
         {
             Id = id,
@@ -467,7 +471,11 @@ public sealed class PowerModule : Fixes.IFixableModule
             Current = current,
             Expected = expected,
             Explanation = explanation + policyNote,
-            Advice = compliant ? null : advice,
+            Advice = compliant ? null
+                : imposedByPolicy && onlyPowerMode ? T("Une stratégie impose ce mode de gestion : il ne se change pas dans les Options d'alimentation. Le mode d'alimentation se choisit à part : prenez « Meilleures performances » dans {0}, si Windows vous le propose.", powerPage)
+                : imposedByPolicy ? T("Une stratégie impose ce mode : il ne se change pas dans les Options d'alimentation. Si vous voulez en changer, retirez cette stratégie avec l'outil qui l'a posée ou, sur Windows Pro et plus, dans l'Éditeur de stratégie de groupe (tapez « gpedit.msc » dans le menu Démarrer).")
+                    + T(" Sur un PC géré par une entreprise ou une école, voyez plutôt avec son service informatique.")
+                : advice,
             Fixable = !compliant && !imposedByPolicy,
         };
 
@@ -479,7 +487,10 @@ public sealed class PowerModule : Fixes.IFixableModule
             PowerProfile.Desktop when highPerformanceAvailable == true || plan.Kind is SchemeKind.HighPerformance or SchemeKind.UltimatePerformance => true,
             _ => plan.Kind == SchemeKind.PowerSaver,
         };
-        return aboutFasterMode ? WithFasterModeNote(finding) : finding;
+
+        // Conseil qui ne parle que de la stratégie : aucun mode plus rapide n'y est cité.
+        var onlyAboutPolicy = imposedByPolicy && !compliant && !onlyPowerMode;
+        return aboutFasterMode && !onlyAboutPolicy ? WithFasterModeNote(finding) : finding;
     }
 
     /// <summary>Ajoute <see cref="FasterModeNote"/> au conseil, ou à l'explication s'il n'y a rien à conseiller : une seule fois par constat.</summary>

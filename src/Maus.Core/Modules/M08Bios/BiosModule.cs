@@ -110,7 +110,7 @@ public sealed class BiosModule : IAuditModule
         findings.Add(secureBootFinding);
 
         cancellationToken.ThrowIfCancellationRequested();
-        var bitLocker = BitLockerState.Read(context.Cim);
+        var bitLocker = BitLockerState.Read(context.Cim, context.IsElevated);
         findings.Add(DetectBitLocker(bitLocker));
         findings.Add(DetectBoard(board, boardRow, target));
         findings.Add(DescribeUpdateMethod(context, target));

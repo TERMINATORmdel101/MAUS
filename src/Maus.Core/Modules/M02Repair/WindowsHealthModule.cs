@@ -170,7 +170,6 @@ public sealed partial class WindowsHealthModule : IAuditModule
         cancellationToken.ThrowIfCancellationRequested();
 
         var crashes = CrashSummary.From(kernelPower, wer);
-        var instability = wheaFatal.Events.Count > 0 || wheaCorrected.Events.Count > 0 || crashes.BlueScreens > 0;
 
         // Mêmes nombres que les constats voisins : un arrêt brutal est un Kernel-Power 41 sans code d'arrêt, et un journal
         // illisible ne donne pas « 0 ».
@@ -179,6 +178,9 @@ public sealed partial class WindowsHealthModule : IAuditModule
 
         // Ni erreur grave ni écran bleu, journaux lus : une erreur corrigée isolée n'est qu'une information.
         var noSevereCrash = wheaFatal.Succeeded && wheaFatal.Events.Count == 0 && blueScreens == 0;
+
+        // Même limite que DetectWheaCorrected : une erreur corrigée isolée, dite « rien à faire », ne demande pas de test de la mémoire.
+        var instability = wheaFatal.Events.Count > 0 || crashes.BlueScreens > 0 || wheaCorrected.Events.Count >= (noSevereCrash ? WheaCorrectedWarningCount : 1);
 
         // Plantages déjà comptés par un constat voisin : l'indice de fiabilité, qui les résume en partie, ne les recompte pas.
         var crashesCounted = wheaFatal.Events.Count > 0 || crashes.BlueScreens > 0 || unexpectedShutdowns > 0;
@@ -601,7 +603,8 @@ public sealed partial class WindowsHealthModule : IAuditModule
             Expected = T("aucune"),
             Explanation = T("Quand un disque ne répond pas à temps, Windows réinitialise sa liaison et le note (événement 129). Le PC peut se figer pendant ce temps. "
                 + "Windows note le contrôleur, pas le disque : MAUS ne peut donc pas dire lequel est en cause. "
-                + "D'après Microsoft, la cause peut être un stockage surchargé ou un problème de matériel."),
+                + "D'après Microsoft, la cause peut être un stockage surchargé ou un problème de matériel.")
+                + " " + T("MAUS ne lit que les pilotes de disque de Windows (storahci et stornvme). Si votre PC utilise celui d'un fabricant, comme Intel RST, ces événements sont notés sous un autre nom et MAUS ne les voit pas."),
             Advice = total == 0
                 ? null
                 : total < StorageResetWarningCount

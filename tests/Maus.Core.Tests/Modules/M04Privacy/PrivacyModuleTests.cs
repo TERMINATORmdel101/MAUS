@@ -505,6 +505,31 @@ public class PrivacyModuleTests
         }
     }
 
+    /// <summary>PC personnel sous Windows Famille : aucun service informatique à qui s'adresser, et aucune correction de MAUS.</summary>
+    [Theory]
+    [InlineData(1)]
+    [InlineData(3)]
+    [InlineData(100)]
+    public void An_imposed_mode_on_a_personal_home_pc_says_what_can_be_done(byte mode)
+    {
+        var cim = new FakeCim().Answer(DeliveryOptimizationQuery, DeliveryOptimizationScope,
+            Row(("DownloadMode", mode), ("DownloadModeProvider", 5)));
+        Finding Read(WindowsInfo windows, bool personalPc) => PrivacySystemChecks.DeliveryOptimization(cim, new FakeRegistry(), windows, personalPc);
+
+        var home = Read(Home, personalPc: true);
+        Assert.False(home.Fixable);
+        Assert.Null(home.SettingsPage);
+        Assert.Contains("MAUS ne le corrige pas sur Windows Famille", home.Advice, StringComparison.Ordinal);
+        Assert.Contains("Un logiciel ou un script de réglage a pu le poser", home.Advice, StringComparison.Ordinal);
+        Assert.DoesNotContain("service informatique", home.Advice, StringComparison.Ordinal);
+
+        // PC géré, gestion non lue, ou Windows Pro : le conseil ne change pas.
+        foreach (var other in new[] { Read(Home, personalPc: false), Read(Pro, personalPc: true) })
+        {
+            Assert.Contains("voyez avec son service informatique", other.Advice, StringComparison.Ordinal);
+        }
+    }
+
     [Fact]
     public void Delivery_optimization_is_not_fixable_on_home_where_the_plan_sets_no_policy()
     {

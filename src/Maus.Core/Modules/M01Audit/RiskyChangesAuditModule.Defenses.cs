@@ -50,14 +50,25 @@ public sealed partial class RiskyChangesAuditModule
                 advice);
         }
 
+        // UAC coupé : aucune demande ne s'affiche, quels que soient ces deux réglages. L'explication est celle de M01.uac.
+        var rule = Rules.Value.Single(r => r.Id == "M01.uac");
+        var uacOff = registry.GetDword(Hklm, UacKey, "EnableLUA") == 0 ? T(rule.Explanation) : null;
         if (secureDesktop == 0)
         {
             return UacPromptCheck.Deviation(
                 current,
                 expected,
-                T("La fenêtre de confirmation s'affiche sans assombrir l'écran : un programme malveillant déjà présent pourrait la valider à votre place. ") + explanation + names,
+                (uacOff is null
+                    ? T("La fenêtre de confirmation s'affiche sans assombrir l'écran : un programme malveillant déjà présent pourrait la valider à votre place. ")
+                    : uacOff + " ") + explanation + names,
                 advice,
                 Severity.Medium);
+        }
+
+        // Ces deux réglages sont bons : l'écart est déjà signalé par M01.uac.
+        if (uacOff is not null)
+        {
+            return UacPromptCheck.Neutral(ConsentLabel(0), expected, uacOff);
         }
 
         return UacPromptCheck.Compliant(current, expected, explanation);

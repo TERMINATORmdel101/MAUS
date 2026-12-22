@@ -244,7 +244,7 @@ public sealed partial class MemoryModule : IAuditModule
                 T("Mémoire LPDDR soudée : sa répartition entre canaux est fixée par le fabricant du PC."));
         }
 
-        var singleChannelCpu = hardware.Cpu.Vendor == HardwareVendor.Intel && SingleChannelIntelCpu().IsMatch(hardware.Cpu.Name);
+        var singleChannelCpu = HasSingleChannel(hardware.Cpu);
         Finding SingleChannelByDesign(string current) => Channel(FindingStatus.Info, Severity.Info, current, null,
             T("Le processeur de ce PC ne gère qu'un seul canal de mémoire, d'après la fiche d'Intel : le simple canal est normal. Il n'y a rien à régler."));
         if (dimms.Count == 1 && singleChannelCpu)
@@ -475,6 +475,9 @@ public sealed partial class MemoryModule : IAuditModule
         var gigabytes = bytes / (1024d * 1024 * 1024);
         return gigabytes >= 1 ? T("{0:0.#} Go", gigabytes) : T("{0:0.##} Go", gigabytes);
     }
+
+    /// <summary>Processeur Intel à un seul canal de mémoire, d'après sa fiche ; sert aussi au débit théorique du Module 11.</summary>
+    internal static bool HasSingleChannel(CpuInfo cpu) => cpu.Vendor == HardwareVendor.Intel && SingleChannelIntelCpu().IsMatch(cpu.Name);
 
     /// <summary>
     /// Processeurs Intel à un seul canal de mémoire : « Max # of Memory Channels : 1 » sur la fiche de chacun (N95, N97, N100, N150,

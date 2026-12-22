@@ -18,6 +18,8 @@ public class SecurityFixTests
 
         Assert.Equal(["M13.cpu-mitigations", "M13.driver-blocklist"], plan.Select(c => c.Id).Order());
         Assert.All(plan, c => Assert.Equal(Maus.Core.Fixes.ChangeEffect.Restart, c.Effect));
+        Assert.All(plan, c => Assert.False(string.IsNullOrWhiteSpace(c.Gain), c.Id));
+        Assert.All(plan, c => Assert.DoesNotContain("atténuation", c.Title, StringComparison.OrdinalIgnoreCase));
         Assert.All(plan.Single(c => c.Id == "M13.cpu-mitigations").Writes, w => Assert.Null(w.Value));
     }
 

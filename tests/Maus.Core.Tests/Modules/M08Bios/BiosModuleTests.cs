@@ -455,6 +455,27 @@ public class BiosModuleTests
     }
 
     [Fact]
+    public async Task Bitlocker_is_not_asked_without_rights_and_says_the_same()
+    {
+        // Windows réserve cette lecture aux administrateurs : le constat est celui d'un refus, sans l'attendre.
+        FakeCim Refusing() => BaseCim(new DateTime(2026, 5, 1))
+            .Throw(BiosModule.BitLockerQuery, new MausAccessDeniedException("refusé"), CimScopes.BitLocker);
+        var asked = Refusing();
+        var notAsked = Refusing();
+
+        var refused = Single(await Detect(Context(MsiDesktop, cim: asked)), "M08.bitlocker");
+        var limited = Single(await Detect(Context(MsiDesktop, cim: notAsked, elevated: false)), "M08.bitlocker");
+
+        Assert.Contains(BiosModule.BitLockerQuery, asked.Received);
+        Assert.DoesNotContain(notAsked.Received, q => q.Contains("Win32_EncryptableVolume", StringComparison.Ordinal));
+        Assert.Empty(notAsked.InvokedMethods);
+        Assert.Equal(FindingStatus.Unknown, limited.Status);
+        Assert.Contains("administrateur", limited.Explanation, StringComparison.Ordinal);
+        Assert.Contains("n'a pas pu lire l'état de BitLocker", limited.Callout);
+        Assert.Equivalent(refused, limited, strict: true);
+    }
+
+    [Fact]
     public async Task Bitlocker_encrypted_disk_with_an_unknown_protection_state_does_not_say_inactive()
     {
         var bitlocker = Single(await Detect(Context(MsiDesktop, cim: Volume(2, 1))), "M08.bitlocker");

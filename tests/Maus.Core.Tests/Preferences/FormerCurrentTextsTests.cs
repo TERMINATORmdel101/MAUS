@@ -311,6 +311,42 @@ public sealed class FormerCurrentTextsTests
         Assert.Null(Marked(finding.Id, start + "Git", language).AcknowledgementFor(finding));
     });
 
+    /// <summary>Le compte des programmes non signés s'écrivait « programme(s) non signé(s) » : la marque vaut toujours pour les mêmes programmes, et pour eux seuls.</summary>
+    [Theory]
+    [InlineData("fr", "1 programme(s) non signé(s) : ", "1 programme non signé : ")]
+    [InlineData("en", "1 unsigned program(s): ", "1 unsigned program: ")]
+    [InlineData("es", "1 programa(s) sin firmar: ", "1 programa sin firmar: ")]
+    [InlineData("de", "Nicht signierte Programme (1): ", "1 nicht signiertes Programm: ")]
+    [InlineData("pt-BR", "1 programa(s) não assinado(s): ", "1 programa não assinado: ")]
+    public Task A_mark_on_the_former_count_of_unsigned_programs_still_holds(string language, string former, string now) => InLanguageAsync(language, async () =>
+    {
+        const string Steam = @"C:\Program Files (x86)\Steam\steam.exe";
+        const string Tool = @"C:\Outils\outil.exe";
+        var pc = new Modules.M01Audit.M01Pc();
+        pc.Signatures.Statuses[Steam] = SignatureStatus.Unsigned;
+        pc.Signatures.Statuses[Tool] = SignatureStatus.Unsigned;
+        var marked = Marked("M01.unsigned-startup", former + $"Steam ({Steam})", language);
+
+        var same = await pc.RunAsync("M01.unsigned-startup");
+        Assert.Equal(now + $"Steam ({Steam})", same.Current);
+        Assert.NotNull(marked.AcknowledgementFor(same));
+        var renewed = UserPreferences.Default.Acknowledge(same, DateTimeOffset.UnixEpoch);
+
+        pc.Files.AddFile(Tool);
+        pc.Registry.Set(RegistryHive.CurrentUser, Modules.M01Audit.M01Pc.HkcuRun, "Outil", Tool);
+        var more = await pc.RunAsync("M01.unsigned-startup");
+        Assert.Null(marked.AcknowledgementFor(more));
+        Assert.Null(renewed.AcknowledgementFor(more));
+        Assert.DoesNotContain("(s)", more.Current, StringComparison.Ordinal);
+
+        // Une marque posée depuis garde les entrées, pas leur texte : elle vaut dans toutes les langues.
+        await InLanguageAsync(language == "de" ? "en" : "de", async () =>
+        {
+            pc.Registry.Set(RegistryHive.CurrentUser, Modules.M01Audit.M01Pc.HkcuRun, "Outil", null);
+            Assert.NotNull(renewed.AcknowledgementFor(await pc.RunAsync("M01.unsigned-startup")));
+        });
+    });
+
     /// <summary>« version Windows » nommait le numéro que Windows donne au pilote : même pilote, même date (ou la veille), la marque vaut toujours.</summary>
     [Theory]
     [InlineData("fr", "535.98 (version Windows {0}), du 01/06/2023", "535.98 (numéro du pilote dans Windows : {0}), du 01/06/2023")]

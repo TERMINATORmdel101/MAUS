@@ -382,6 +382,18 @@ public class OverclockingModuleTests
         Assert.Equal(expected, OverclockingParsers.PcModel(manufacturer, model));
     }
 
+    [Theory]
+    [InlineData("Intel(R) Arc(TM) B390 GPU", true)]
+    [InlineData("Intel(R) Arc(TM) B580 Graphics", false)]
+    public async Task Integrated_arc_graphics_have_nothing_to_tune(string name, bool integrated)
+    {
+        var arc = new GpuInfo(name, HardwareVendor.Intel, "32.0.101.8000", null, @"PCI\VEN_8086", GpuClassifier.IsLikelyIntegrated(HardwareVendor.Intel, name));
+
+        var gpu = (await Detect(Pc("Intel(R) Core(TM) Ultra X7 358H", HardwareVendor.Intel, gpus: [arc]))).Single(f => f.Id == "M15.gpu-0");
+
+        Assert.Equal(integrated, gpu.Title == "Graphiques intégrés au processeur : rien à régler");
+    }
+
     // --- Outils de test ---
 
     private static async Task<IReadOnlyList<Finding>> Detect(HardwareProfile hardware, FakeRegistry? registry = null)

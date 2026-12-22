@@ -644,6 +644,65 @@ public class RiskyChangesAuditModuleTests
         Assert.Equal(Severity.Medium, finding.Severity);
     }
 
+    /// <summary>UAC coupé : la carte de la demande ne dit pas qu'elle s'affiche encore, et l'écart n'est signalé qu'une fois.</summary>
+    [Fact]
+    public async Task Uac_prompt_is_never_said_shown_while_uac_is_off()
+    {
+        var pc = new M01Pc();
+        pc.Registry.Set(Hklm, M01Pc.UacKey, "EnableLUA", 0);
+        var context = pc.CreateContext();
+
+        var findings = await pc.Module.DetectAsync(context, CancellationToken.None);
+        var uac = findings.Single(f => f.Id == "M01.uac");
+        var prompt = findings.Single(f => f.Id == "M01.uac-prompt");
+        Assert.Equal(FindingStatus.Problem, uac.Status);
+        Assert.Equal(FindingStatus.Info, prompt.Status);
+        Assert.Equal("élévation sans aucune demande", prompt.Current);
+        Assert.StartsWith(prompt.Explanation, uac.Explanation, StringComparison.Ordinal);
+
+        var (plan, _) = await Maus.Core.Tests.Fixes.RoundTrip.AssertAsync(pc.Module, context, pc.Registry);
+        Assert.Equal("M01.uac", Assert.Single(plan).Id);
+        pc.Registry.Set(Hklm, M01Pc.UacKey, "EnableLUA", 1);
+        Assert.Equal(FindingStatus.Ok, (await pc.RunAsync("M01.uac-prompt")).Status);
+
+        // Demande coupée elle aussi : elle reste un écart à part entière.
+        pc.Registry.Set(Hklm, M01Pc.UacKey, "EnableLUA", 0).Set(Hklm, M01Pc.UacKey, "ConsentPromptBehaviorAdmin", 0);
+        Assert.Equal(FindingStatus.Problem, (await pc.RunAsync("M01.uac-prompt")).Status);
+
+        // Bureau sécurisé coupé lui aussi : l'écart et son texte « Constaté » restent, l'explication ne parle plus d'une fenêtre qui s'affiche.
+        pc.Registry.Set(Hklm, M01Pc.UacKey, "ConsentPromptBehaviorAdmin", 5).Set(Hklm, M01Pc.UacKey, "PromptOnSecureDesktop", 0);
+        var desktopOff = await pc.RunAsync("M01.uac-prompt");
+        Assert.Equal(FindingStatus.Warning, desktopOff.Status);
+        Assert.Equal("confirmation pour les programmes (défaut) ; bureau sécurisé : non", desktopOff.Current);
+        Assert.StartsWith(prompt.Explanation!, desktopOff.Explanation, StringComparison.Ordinal);
+        Assert.DoesNotContain("s'affiche sans assombrir", desktopOff.Explanation, StringComparison.Ordinal);
+
+        pc.Registry.Set(Hklm, M01Pc.UacKey, "EnableLUA", 1);
+        Assert.StartsWith("La fenêtre de confirmation s'affiche sans assombrir l'écran", (await pc.RunAsync("M01.uac-prompt")).Explanation, StringComparison.Ordinal);
+    }
+
+    /// <summary>Les applications sont celles du compte qui fait tourner MAUS : le constat ne juge pas la personne sur un autre compte.</summary>
+    [Theory]
+    [InlineData(true, FindingStatus.Ok)]
+    [InlineData(false, FindingStatus.Warning)]
+    public async Task System_apps_of_another_account_are_not_judged(bool store, FindingStatus status)
+    {
+        var pc = new M01Pc();
+        if (!store)
+        {
+            pc.Packages.Packages.RemoveAll(p => p.Name == "Microsoft.WindowsStore");
+        }
+
+        var finding = await pc.RunAsync("M01.system-apps");
+        Assert.Equal(status, finding.Status);
+        Assert.True(finding.ReadInProfile);
+
+        var result = new ModuleResult("M01", "t", [finding], TimeSpan.Zero);
+        var aside = Assert.Single(Assert.Single(Maus.Core.Fixes.FixEngine.SetAsideProfileOfAnotherAccount([result], [])).Findings);
+        Assert.Equal(FindingStatus.Unknown, aside.Status);
+        Assert.Null(aside.Current);
+    }
+
     [Fact]
     public async Task Service_start_types_only_flag_disabled_or_missing_services()
     {
@@ -773,6 +832,111 @@ public class RiskyChangesAuditModuleTests
         Assert.Contains($"Vendeur.lnk ({target})", finding.Current, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData(@"\outil.vbs", null)]
+    [InlineData(@"\outil.hta", null)]
+    [InlineData(@"\Outil.lnk", @"C:\Outils\outil.js")]
+    public async Task Scripts_of_the_startup_folders_are_checked_like_programs(string name, string? target)
+    {
+        var file = M12Startup.FakeStartupEnvironment.UserFolder + name;
+        var script = target ?? file;
+        async Task<Finding> Run(SignatureStatus status)
+        {
+            var pc = new M01Pc();
+            pc.Files.AddFile(file).AddFile(script);
+            pc.Signatures.Statuses[script] = status;
+            if (target is not null)
+            {
+                pc.Startup.Shortcuts[file] = target;
+            }
+
+            return await pc.RunAsync("M01.unsigned-startup");
+        }
+
+        var unsigned = await Run(SignatureStatus.Unsigned);
+        Assert.Equal(FindingStatus.Warning, unsigned.Status);
+        Assert.Equal($"1 programme non signé : {name[1..]} ({script})", unsigned.Current);
+
+        // Signature que Windows ne sait pas juger pour ce format : ni « tous signés », ni « non signé ».
+        var unknown = await Run(SignatureStatus.Unknown);
+        Assert.Equal(FindingStatus.Info, unknown.Status);
+        Assert.Equal($"2 signé(s), 1 non vérifié(s) : {name[1..]} ({script})", unknown.Current);
+    }
+
+    [Fact]
+    public async Task A_startup_command_without_a_folder_is_looked_for_in_the_windows_folder_and_never_called_missing()
+    {
+        const string tool = @"C:\Windows\outil.exe";
+        async Task<Finding> Run(string command, bool present)
+        {
+            var pc = new M01Pc();
+            pc.Registry.Set(Hkcu, M01Pc.HkcuRun, "Outil", command);
+            pc.Signatures.Statuses[tool] = SignatureStatus.Unsigned;
+            if (present)
+            {
+                pc.Files.AddFile(tool);
+            }
+
+            return await pc.RunAsync("M01.unsigned-startup");
+        }
+
+        foreach (var command in new[] { "outil.exe", "outil", "outil.exe /x", "outil /x" })
+        {
+            var found = await Run(command, present: true);
+            Assert.Equal(FindingStatus.Warning, found.Status);
+            Assert.Equal($"1 programme non signé : Outil ({tool})", found.Current);
+
+            var missing = await Run(command, present: false);
+            Assert.Equal(FindingStatus.Info, missing.Status);
+            Assert.Equal($"2 signé(s), 1 chemin(s) non reconnu(s) : Outil ({command})", missing.Current);
+            Assert.DoesNotContain("sans danger", missing.Explanation, StringComparison.Ordinal);
+            Assert.DoesNotContain("n'existe plus", missing.Explanation, StringComparison.Ordinal);
+        }
+    }
+
+    [Theory]
+    [InlineData(@"\\nas\outils\app.exe /x", @"\\nas\outils\app.exe")]
+    [InlineData(@"\\nas\outils\app.cmd", @"\\nas\outils\app.cmd")]
+    [InlineData(@"\\nas\mes outils\app.cmd /x", @"\\nas\mes outils\app.cmd")]
+    [InlineData(@"\\nas\v1.2 outils\app.cmd /x", @"\\nas\v1.2 outils\app.cmd")]
+    [InlineData(@"\\nas\mes outils\app.py /x", @"\\nas\mes outils\app.py")]
+    public async Task A_startup_program_on_a_network_share_is_reported_without_any_disk_access(string command, string shown)
+    {
+        var pc = new M01Pc();
+        pc.Registry.Set(Hkcu, M01Pc.HkcuRun, "Outil", command);
+        var files = new WatchedFiles(pc.Files);
+
+        var finding = (await pc.Module.DetectAsync(pc.CreateContext() with { Files = files }, CancellationToken.None)).Single(f => f.Id == "M01.unsigned-startup");
+
+        Assert.Equal($"1 programme non signé : Outil ({shown})", finding.Current);
+        Assert.DoesNotContain(files.Asked, path => path.StartsWith(@"\\", StringComparison.Ordinal));
+    }
+
+    private sealed class WatchedFiles(FakeFiles files) : IFileSystemReader
+    {
+        public List<string> Asked { get; } = [];
+
+        public bool FileExists(string path) => files.FileExists(Seen(path));
+
+        public bool? IsFilePresent(string path) => files.IsFilePresent(Seen(path));
+
+        public bool DirectoryExists(string path) => files.DirectoryExists(Seen(path));
+
+        public string ReadAllText(string path) => files.ReadAllText(Seen(path));
+
+        public IReadOnlyList<string> EnumerateFiles(string directory, string searchPattern = "*") => files.EnumerateFiles(Seen(directory), searchPattern);
+
+        public (string? Company, string? Product, string? Version) GetVersionInfo(string path) => files.GetVersionInfo(Seen(path));
+
+        public (long FreeBytes, long TotalBytes)? GetDriveSpace(string root) => files.GetDriveSpace(Seen(root));
+
+        private string Seen(string path)
+        {
+            Asked.Add(path);
+            return path;
+        }
+    }
+
     [Fact]
     public async Task Documents_of_the_startup_folders_are_not_programs()
     {
@@ -781,6 +945,7 @@ public class RiskyChangesAuditModuleTests
         pc.Files
             .AddFile(M12Startup.FakeStartupEnvironment.UserFolder + @"\desktop.ini")
             .AddFile(M12Startup.FakeStartupEnvironment.CommonFolder + @"\README.txt")
+            .AddFile(M12Startup.FakeStartupEnvironment.CommonFolder + @"\outil.ps1")
             .AddFile(shortcut);
         pc.Startup.Shortcuts[shortcut] = @"C:\Documents\consigne.pdf";
 
@@ -881,7 +1046,7 @@ public class RiskyChangesAuditModuleTests
         }
 
         var before = await pc.RunAsync("M01.unsigned-startup");
-        Assert.StartsWith("4 programme(s) non signé(s) : ", before.Current, StringComparison.Ordinal);
+        Assert.StartsWith("4 programmes non signés : ", before.Current, StringComparison.Ordinal);
         Assert.Null(before.FormerCurrent);
         var marked = Maus.Core.Preferences.UserPreferences.Default.Acknowledge(before, DateTimeOffset.UnixEpoch);
 
@@ -891,7 +1056,7 @@ public class RiskyChangesAuditModuleTests
             .Set(Hklm, approved + @"\StartupFolder", "copie.cmd", off);
         var partly = await pc.RunAsync("M01.unsigned-startup");
         Assert.Equal(FindingStatus.Warning, partly.Status);
-        Assert.StartsWith($"1 programme(s) non signé(s) : Steam ({steam}) ; 3 entrée(s) désactivée(s), non comptée(s) : ", partly.Current, StringComparison.Ordinal);
+        Assert.StartsWith($"1 programme non signé : Steam ({steam}) ; 3 entrée(s) désactivée(s), non comptée(s) : ", partly.Current, StringComparison.Ordinal);
         Assert.Contains($"Outil ({tool})", partly.Current, StringComparison.Ordinal);
         Assert.NotNull(marked.AcknowledgementFor(partly));
 
@@ -900,12 +1065,137 @@ public class RiskyChangesAuditModuleTests
         Assert.Null(marked.AcknowledgementFor(await pc.RunAsync("M01.unsigned-startup")));
         pc.Registry.Set(Hkcu, approved + @"\Run", "Autre", off);
 
+        // Une entrée citée comme désactivée le jour de la marque se relance : elle est de nouveau signalée.
+        var partlyMarked = Maus.Core.Preferences.UserPreferences.Default.Acknowledge(partly, DateTimeOffset.UnixEpoch);
+        pc.Registry.Set(Hkcu, M01Pc.HkcuRun, "Autre", null).Set(Hkcu, approved + @"\Run", "Autre", null).Set(Hkcu, approved + @"\Run", "Outil", null);
+        Assert.Null(partlyMarked.AcknowledgementFor(await pc.RunAsync("M01.unsigned-startup")));
+        pc.Registry.Set(Hkcu, M01Pc.HkcuRun, "Autre", tool).Set(Hkcu, approved + @"\Run", "Autre", off).Set(Hkcu, approved + @"\Run", "Outil", off);
+
         // Plus rien d'actif à signaler : conforme, et les entrées désactivées restent citées.
         pc.Registry.Set(Hkcu, approved + @"\Run", "Steam", off);
         var none = await pc.RunAsync("M01.unsigned-startup");
         Assert.Equal(FindingStatus.Ok, none.Status);
         Assert.Contains("5 entrée(s) désactivée(s), non comptée(s) : ", none.Current, StringComparison.Ordinal);
         Assert.Contains("ne se lancent plus", none.Explanation, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// Une marque « voulu » posée avec la 0.8.8.1 tient tant qu'aucun autre programme non signé ne se lance, même quand le constat cite une
+    /// entrée de plus ou dit mieux ce que MAUS sait d'une entrée.
+    /// </summary>
+    [Theory]
+    [InlineData("raccourci illisible", null, true)]
+    [InlineData("raccourci sans programme", null, true)]
+    [InlineData("raccourci désactivé", null, true)]
+    [InlineData("raccourci actif", null, false)]
+    [InlineData("script actif", null, false)]
+    [InlineData("script actif, signature inconnue", null, false)]
+    [InlineData("script désactivé, signature inconnue", null, true)]
+    [InlineData("raccourci vers un script, signature inconnue", null, false)]
+    [InlineData("raccourci vers un script d'un disque débranché", null, true)]
+    [InlineData("nom seul introuvable", "Outil", true)]
+    [InlineData("nom seul signé", "Outil", true)]
+    [InlineData("nom seul non signé", "Outil", false)]
+    [InlineData("nom seul non signé et désactivé", "Outil", true)]
+    [InlineData("disque débranché", "Outil", true)]
+    public async Task A_mark_of_the_previous_version_holds_until_another_unsigned_program_starts(string situation, string? orphan, bool holds)
+    {
+        const string steam = @"C:\Program Files (x86)\Steam\steam.exe";
+        const string shortcut = M12Startup.FakeStartupEnvironment.UserFolder + @"\Appli.lnk";
+        const string target = @"C:\Outils\appli.exe";
+        const string tool = @"C:\Windows\outil.exe";
+        const string approved = @"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved";
+        byte[] off = [0x03, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+        var pc = new M01Pc();
+        foreach (var file in new[] { steam, target, tool, M12Startup.FakeStartupEnvironment.UserFolder + @"\outil.vbs" })
+        {
+            pc.Signatures.Statuses[file] = SignatureStatus.Unsigned;
+        }
+
+        if (situation.Contains("script", StringComparison.Ordinal))
+        {
+            // Windows ne sait pas juger la signature de ce format : le script se lance quand même.
+            var script = M12Startup.FakeStartupEnvironment.UserFolder + (situation == "script actif" ? @"\outil.vbs" : @"\outil.hta");
+            if (situation.StartsWith("raccourci", StringComparison.Ordinal))
+            {
+                script = situation.EndsWith("débranché", StringComparison.Ordinal) ? @"X:\outil.hta" : @"C:\Outils\outil.hta";
+                pc.Files.AddFile(shortcut);
+                pc.Startup.Shortcuts[shortcut] = script;
+            }
+
+            if (!situation.EndsWith("débranché", StringComparison.Ordinal))
+            {
+                pc.Files.AddFile(script);
+            }
+
+            if (situation.EndsWith("signature inconnue", StringComparison.Ordinal))
+            {
+                pc.Signatures.Statuses[script] = SignatureStatus.Unknown;
+            }
+
+            if (situation.StartsWith("script désactivé", StringComparison.Ordinal))
+            {
+                pc.Registry.Set(Hkcu, approved + @"\StartupFolder", "outil.hta", off);
+            }
+        }
+        else if (situation.StartsWith("raccourci", StringComparison.Ordinal))
+        {
+            pc.Files.AddFile(shortcut);
+            if (situation != "raccourci illisible")
+            {
+                pc.Startup.Shortcuts[shortcut] = target;
+            }
+
+            if (situation is "raccourci désactivé" or "raccourci actif")
+            {
+                pc.Files.AddFile(target);
+            }
+
+            if (situation == "raccourci désactivé")
+            {
+                pc.Registry.Set(Hkcu, approved + @"\StartupFolder", "Appli.lnk", off);
+            }
+        }
+        else
+        {
+            pc.Registry.Set(Hkcu, M01Pc.HkcuRun, "Outil", situation == "disque débranché" ? @"X:\outil.exe" : "outil.exe");
+            if (situation != "nom seul introuvable")
+            {
+                pc.Files.AddFile(tool);
+            }
+
+            if (situation == "nom seul signé")
+            {
+                pc.Signatures.Statuses[tool] = SignatureStatus.Signed;
+            }
+
+            if (situation.EndsWith("désactivé", StringComparison.Ordinal))
+            {
+                pc.Registry.Set(Hkcu, approved + @"\Run", "Outil", off);
+            }
+        }
+
+        var former = $"1 programme(s) non signé(s) : Steam ({steam})" + (orphan is null ? string.Empty : $" ; 1 entrée(s) sans programme : {orphan}");
+        var marked = Maus.Core.Preferences.UserPreferences.Default with
+        {
+            Acknowledged = [new Maus.Core.Preferences.Acknowledgement("M01.unsigned-startup", former, DateTimeOffset.UnixEpoch, "fr")],
+        };
+
+        Assert.Equal(holds, marked.AcknowledgementFor(await pc.RunAsync("M01.unsigned-startup")) is not null);
+    }
+
+    [Fact]
+    public async Task A_mark_on_the_startup_programs_falls_when_an_entry_is_added()
+    {
+        const string shortcut = M12Startup.FakeStartupEnvironment.UserFolder + @"\Appli.lnk";
+        var pc = new M01Pc();
+        pc.Signatures.Statuses[@"C:\Program Files (x86)\Steam\steam.exe"] = SignatureStatus.Unsigned;
+        var marked = Maus.Core.Preferences.UserPreferences.Default.Acknowledge(await pc.RunAsync("M01.unsigned-startup"), DateTimeOffset.UnixEpoch);
+        Assert.NotNull(marked.AcknowledgementFor(await pc.RunAsync("M01.unsigned-startup")));
+
+        pc.Files.AddFile(shortcut);
+
+        Assert.Null(marked.AcknowledgementFor(await pc.RunAsync("M01.unsigned-startup")));
     }
 
     [Fact]
@@ -936,7 +1226,7 @@ public class RiskyChangesAuditModuleTests
         pc.Signatures.Statuses[@"C:\Program Files (x86)\Steam\steam.exe"] = SignatureStatus.Unsigned;
         var unsigned = await pc.RunAsync("M01.unsigned-startup");
         Assert.Equal(FindingStatus.Warning, unsigned.Status);
-        Assert.Equal(@"1 programme(s) non signé(s) : Steam (C:\Program Files (x86)\Steam\steam.exe)", unsigned.Current);
+        Assert.Equal(@"1 programme non signé : Steam (C:\Program Files (x86)\Steam\steam.exe)", unsigned.Current);
         Assert.Contains("registre de la machine (Run)", unsigned.Explanation, StringComparison.Ordinal);
     }
 

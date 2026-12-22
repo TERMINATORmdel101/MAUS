@@ -149,6 +149,31 @@ public class RiskyChangesFixTests
         Assert.Equal(value == 1, realtime.Title.Contains("coupe", StringComparison.Ordinal));
     }
 
+    /// <summary>La stratégie demande de couper la protection, mais Defender la dit active : le titre suit ce que l'audit a lu.</summary>
+    [Theory]
+    [InlineData(true, "Supprimer la stratégie qui règle la protection en temps réel")]
+    [InlineData(false, "Supprimer la stratégie qui coupe la protection en temps réel")]
+    [InlineData(null, "Supprimer la stratégie qui coupe la protection en temps réel")]
+    public async Task The_realtime_fix_says_cut_only_when_the_protection_is_cut(bool? active, string title)
+    {
+        var pc = new M01Pc();
+        pc.Registry.Set(Hklm, @"SOFTWARE\Policies\Microsoft\Windows Defender\Real-Time Protection", "DisableRealtimeMonitoring", 1);
+        pc.Cim.Answer(Maus.Core.Modules.M01Audit.RiskyChangesAuditModule.DefenderStatusQuery, Maus.Core.Platform.CimScopes.Defender,
+            new Dictionary<string, object?> { ["RealTimeProtectionEnabled"] = active, ["IsTamperProtected"] = true });
+
+        Assert.Equal(title, (await PlanAsync(pc)).Single(c => c.Id == "M01.defender-realtime").Title);
+    }
+
+    /// <summary>Les deux corrections de l'UAC emploient le même mot.</summary>
+    [Fact]
+    public async Task Both_uac_fixes_speak_of_the_same_prompt()
+    {
+        var plan = await PlanAsync(Debloated());
+
+        Assert.All([plan.Single(c => c.Id == "M01.uac"), plan.Single(c => c.Id == "M01.uac-prompt")],
+            c => Assert.Contains("demande d'autorisation de Windows (UAC)", c.Title, StringComparison.Ordinal));
+    }
+
     /// <summary>Un programme que l'écran de connexion peut ouvrir a son propre avertissement, sans l'exemple du Gestionnaire des tâches.</summary>
     [Theory]
     [InlineData("sethc.exe", true, "sethc.exe (touches rémanentes) est")]

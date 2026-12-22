@@ -220,12 +220,12 @@ public sealed class EngineBrokerTests
 
         var own = await RunAsync(another: false);
         Assert.Contains("profil.exe", own["M01.winlogon"].Current, StringComparison.Ordinal);
-        Assert.StartsWith("2 programme(s) non signé(s)", own["M01.unsigned-startup"].Current, StringComparison.Ordinal);
+        Assert.StartsWith("2 programmes non signés", own["M01.unsigned-startup"].Current, StringComparison.Ordinal);
 
         var other = await RunAsync(another: true);
         Assert.Equal(FindingStatus.Problem, other["M01.winlogon"].Status);
         Assert.Equal("Shell = explorer.exe, commun.exe", other["M01.winlogon"].Current);
-        Assert.StartsWith("1 programme(s) non signé(s) : Commun", other["M01.unsigned-startup"].Current, StringComparison.Ordinal);
+        Assert.StartsWith("1 programme non signé : Commun", other["M01.unsigned-startup"].Current, StringComparison.Ordinal);
         Assert.DoesNotContain("Profil", other["M01.unsigned-startup"].Current, StringComparison.Ordinal);
         Assert.Equal(FindingStatus.Info, other["M19.personal-files"].Status);
         Assert.Contains("Macrium Reflect", other["M19.personal-files"].Current, StringComparison.Ordinal);

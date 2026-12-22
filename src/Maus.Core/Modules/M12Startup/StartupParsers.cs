@@ -557,6 +557,6 @@ internal static partial class StartupParsers
     [GeneratedRegex(@"([""'])(?:[a-z]:)?\\(?:(?:(?!\1)[^""|<>*?:])*\\)?(?:Temp|Tmp)\\(?:(?!\1)[^""|<>*?:]){1,260}\.(?:exe|com|bat|cmd|scr|dll|vbs|vbe|js|jse|ps1|hta|wsf)(?=\1)", RegexOptions.IgnoreCase)]
     private static partial Regex QuotedTempProgram();
 
-    [GeneratedRegex(@"(?:^|\s)[-/](?:w(?:i[a-z]*)?\s+(?:h|1)|e(?:c|n[a-z]*)?\s)", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"(?:^|\s)[-/](?:w(?:i|in[a-z]*)?\s+(?:h|1)|e(?:c|n|nc|nco|ncod|ncode|ncoded[a-z]*)?\s)", RegexOptions.IgnoreCase)]
     private static partial Regex HiddenPowerShell();
 }

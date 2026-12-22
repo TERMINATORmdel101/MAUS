@@ -65,7 +65,7 @@ public sealed class PrivacyModule : IFixableModule
             T(" MAUS peut aussi le faire pour vous. Attention : cela supprime les instantanés déjà enregistrés ; une confirmation est demandée.")));
 
         cancellationToken.ThrowIfCancellationRequested();
-        findings.Add(PrivacySystemChecks.DeliveryOptimization(context.Cim, registry, windows));
+        findings.Add(PrivacySystemChecks.DeliveryOptimization(context.Cim, registry, windows, Fixes.AdviceTexts.FixesThisPc(context)));
         findings.Add(PrivacyRegistryChecks.ErrorReporting(registry));
 
         return Task.FromResult<IReadOnlyList<Finding>>(findings);

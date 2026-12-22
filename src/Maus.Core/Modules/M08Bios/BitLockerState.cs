@@ -12,6 +12,8 @@ namespace Maus.Core.Modules.M08Bios;
 /// <remarks>
 /// Avancement : https://learn.microsoft.com/windows/win32/secprov/getconversionstatus-win32-encryptablevolume
 /// Protecteurs : https://learn.microsoft.com/windows/win32/secprov/getkeyprotectors-win32-encryptablevolume
+/// Droits : https://learn.microsoft.com/windows/win32/secprov/win32-encryptablevolume, « Security Considerations » (lu le 22/12/2026) : l'accès
+/// dépend de la sécurité de l'espace de noms, et il faut être administrateur.
 /// </remarks>
 internal sealed partial record BitLockerState(
     bool Denied,
@@ -52,12 +54,20 @@ internal sealed partial record BitLockerState(
 
     internal static string ValidDrive(string? letter) => letter is not null && DriveLetter().IsMatch(letter) ? letter.ToUpperInvariant() : "C:";
 
+    /// <summary>État non lu, faute de droits administrateur.</summary>
+    private static BitLockerState Refused => new(true, false, false, null, null, null, null, false, SystemDrive);
+
     /// <summary>Le disque est chiffré, en tout ou en partie, d'après ce que Windows a dit.</summary>
     private bool HoldsEncryptedData => Conversion is 1 or 2 or 3 or 4 or 5 || (Conversion is null && IsActive);
 
-    public static BitLockerState Read(ICimReader cim)
+    /// <param name="elevated">Faux : la question n'est pas posée. Windows la refuse toujours sans droits administrateur, et parfois au bout de plusieurs secondes.</param>
+    public static BitLockerState Read(ICimReader cim, bool elevated)
     {
         ArgumentNullException.ThrowIfNull(cim);
+        if (!elevated)
+        {
+            return Refused;
+        }
 
         IReadOnlyList<CimRow> rows;
         try
@@ -66,7 +76,7 @@ internal sealed partial record BitLockerState(
         }
         catch (MausAccessDeniedException)
         {
-            return new BitLockerState(true, false, false, null, null, null, null, false, SystemDrive);
+            return Refused;
         }
         catch (DataSourceUnavailableException ex) when (ex.IsAbsent)
         {

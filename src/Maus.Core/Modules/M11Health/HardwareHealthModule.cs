@@ -85,7 +85,7 @@ public sealed class HardwareHealthModule : IAuditModule
 
         findings.Add(await DetectTrimAsync(context.Commands, disks, cancellationToken).ConfigureAwait(false));
         findings.Add(DetectFreeSpace(context.Files, systemLetter));
-        findings.Add(DetectMemoryBandwidth(context.Cim));
+        findings.Add(DetectMemoryBandwidth(context.Cim, context.Hardware.Cpu));
         findings.Add(DetectFirmwareThrottling(context));
         findings.Add(BenchmarkNotice());
 
@@ -451,9 +451,16 @@ public sealed class HardwareHealthModule : IAuditModule
             }
         }
 
+        string? readErrorsText = null;
         if (readErrors is not null)
         {
-            shown.Add(readErrors == 0 ? T("aucune erreur de lecture non corrigée") : T("{0} erreur(s) de lecture non corrigée(s)", readErrors));
+            readErrorsText = readErrors switch
+            {
+                0 => T("aucune erreur de lecture non corrigée"),
+                1 => T("1 erreur de lecture non corrigée"),
+                _ => T("{0} erreurs de lecture non corrigées", readErrors),
+            };
+            shown.Add(readErrorsText);
             if (readErrors > 0)
             {
                 problems.Add(readErrors == 1
@@ -489,6 +496,11 @@ public sealed class HardwareHealthModule : IAuditModule
         {
             formerCurrent = string.Join(" · ", shown);
             shown.Add(T("erreurs de lecture : non lues"));
+        }
+        else if (readErrors > 0)
+        {
+            // L'ancien texte s'écrivait « erreur(s) » : une marque « voulu » posée alors vaut toujours.
+            formerCurrent = string.Join(" · ", shown.Select(s => s == readErrorsText ? T("{0} erreur(s) de lecture non corrigée(s)", readErrors) : s));
         }
 
         var severity = problems.Count > 0 ? Severity.High : warnings.Count > 0 ? Severity.Medium : Severity.High;
@@ -613,7 +625,7 @@ public sealed class HardwareHealthModule : IAuditModule
     }
 
     /// <summary>Débit théorique = canaux × vitesse configurée (MT/s) × 8 octets, par exemple 55,5 Go/s pour 2 × 3 467 MT/s.</summary>
-    private static Finding DetectMemoryBandwidth(ICimReader cim)
+    private static Finding DetectMemoryBandwidth(ICimReader cim, Maus.Core.Hardware.CpuInfo cpu)
     {
         const string id = "M11.ram-bandwidth";
         var title = T("Débit mémoire théorique");
@@ -642,8 +654,28 @@ public sealed class HardwareHealthModule : IAuditModule
         }
 
         var mts = speeds.Min();
+        if (modules.Any(m => Maus.Core.Modules.M10Memory.MemorySpeeds.IsLowPower(m.GetInt64("SMBIOSMemoryType"))))
+        {
+            // Un canal LPDDR n'a pas la largeur de 64 bits d'une barrette : le calcul ci-dessous donnerait un plafond trop haut.
+            return new Finding
+            {
+                Id = id,
+                Title = title,
+                Category = MemoryCategory,
+                Status = FindingStatus.Info,
+                Current = T("non calculé (mémoire soudée, {0} MT/s)", mts),
+                Explanation = T("Mémoire LPDDR soudée : ses canaux sont plus étroits que ceux des barrettes et MAUS ne connaît pas leur largeur sur ce PC. Il ne calcule donc pas de débit théorique."),
+            };
+        }
+
         var (channels, estimated) = HealthParsers.CountMemoryChannels(
             modules.Select(m => (m.GetString("DeviceLocator"), m.GetString("BankLabel"))).ToList());
+        if (Maus.Core.Modules.M10Memory.MemoryModule.HasSingleChannel(cpu))
+        {
+            // Le BIOS peut nommer deux canaux alors que le processeur n'en a qu'un, comme dans le Module 10.
+            (channels, estimated) = (1, false);
+        }
+
         var gigabytesPerSecond = channels * mts * 8 / 1000d;
         var capacity = modules.Sum(m => m.GetInt64("Capacity") ?? 0);
         var type = modules.Select(m => Maus.Core.Modules.M10Memory.MemorySpeeds.TypeName(m.GetInt64("SMBIOSMemoryType"))).FirstOrDefault(t => t is not null);

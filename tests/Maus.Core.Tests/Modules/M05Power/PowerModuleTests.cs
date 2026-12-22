@@ -250,6 +250,34 @@ public class PowerModuleTests
         Assert.Equal(FindingStatus.Improvable, plan.Status);
         Assert.False(plan.Fixable);
         Assert.Contains("stratégie", plan.Explanation, StringComparison.Ordinal);
+
+        // « Utilisation normale » est déjà actif : seul le mode d'alimentation reste à choisir, sans toucher à la stratégie.
+        Assert.Contains("prenez « Meilleures performances » dans Paramètres > Système > Marche/Arrêt", plan.Advice, StringComparison.Ordinal);
+        Assert.Contains("ne se change pas dans les Options d'alimentation", plan.Advice, StringComparison.Ordinal);
+        Assert.DoesNotContain("gpedit", plan.Advice, StringComparison.Ordinal);
+        Assert.EndsWith(FasterModeNote, plan.Advice, StringComparison.Ordinal);
+
+        // Ce choix fait, plus rien n'est à améliorer.
+        registry.Set(RegistryHive.LocalMachine, PowerModule.SchemesKey, "ActiveOverlayAcPowerScheme", PowerSchemes.OverlayBestPerformance.ToString("D"));
+        Assert.Equal(FindingStatus.Ok, Get(await Run(platform, registry: registry), "M05.power-plan").Status);
+    }
+
+    [Fact]
+    public async Task Other_plan_imposed_by_policy_only_gets_advice_about_the_policy()
+    {
+        var registry = new FakeRegistry()
+            .Set(RegistryHive.LocalMachine, $@"{PowerModule.SchemesKey}\{PowerSchemes.HighPerformance:D}", "FriendlyName", "Haute performance")
+            .Set(RegistryHive.LocalMachine, PowerModule.PowerPolicyKey, "ActivePowerScheme", PowerSchemes.PowerSaver.ToString("D"));
+
+        var plan = Get(await Run(new FakePowerPlatform { ActiveScheme = PowerSchemes.PowerSaver }, registry: registry), "M05.power-plan");
+
+        // Le conseil dit la même chose que l'explication : ce mode ne se choisit pas dans les Options d'alimentation.
+        Assert.Equal(FindingStatus.Improvable, plan.Status);
+        Assert.False(plan.Fixable);
+        Assert.StartsWith("Une stratégie impose ce mode : il ne se change pas dans les Options d'alimentation.", plan.Advice, StringComparison.Ordinal);
+        Assert.DoesNotContain("choisir", plan.Advice, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain(FasterModeNote, plan.Advice, StringComparison.Ordinal);
+        Assert.EndsWith("service informatique.", plan.Advice, StringComparison.Ordinal);
     }
 
     [Theory]

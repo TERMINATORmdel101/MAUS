@@ -226,7 +226,13 @@ public sealed class WindowsUpdateModule : IAuditModule
             var status = daysLeft < 0
                 ? T("Windows 11 {0} ne reçoit plus de correctifs de sécurité depuis le {1}.", release.Version, ShortDate(end))
                 : T("Windows 11 {0} ne recevra plus de correctifs de sécurité après le {1}.", release.Version, ShortDate(end));
-            if (release.EnablementPackage is { } package && channel is ServicingChannel.HomePro or ServicingChannel.EnterpriseEducation)
+            if (RegistryReaderExtensions.OrNull(() => ReadSafeguardHold(registry))?.Held == true)
+            {
+                // Retenue notée : ni package annoncé comme disponible, ni installation à la main (voir DetectSafeguardHold).
+                advised = catalog.Releases.Where(r => !r.NewDevicesOnly && r.Build > release.Build).MaxBy(r => r.Build);
+                advice = T("{0} Installez la version suivante de Windows 11 dès qu'elle est proposée dans Paramètres > Windows Update.", status);
+            }
+            else if (release.EnablementPackage is { } package && channel is ServicingChannel.HomePro or ServicingChannel.EnterpriseEducation)
             {
                 advised = catalog.Releases.FirstOrDefault(r => r.Version == release.EnablementTarget);
                 advice = T("{0} Passez à {1} par le package d'activation {2} : un seul redémarrage, "
@@ -780,6 +786,23 @@ public sealed class WindowsUpdateModule : IAuditModule
         return T("{0} : {1}, dernier le {2}, code {3}, {4}", failure.Title, count, lastDate, UpdateParsers.FormatCode(failure.LastCode), outcome);
     }
 
+    /// <summary>Ce que Windows note d'une retenue de Microsoft ; un refus d'accès remonte à l'appelant.</summary>
+    private static SafeguardHold ReadSafeguardHold(IRegistryReader registry)
+    {
+        var indicators = registry.GetSubKeyNames(RegistryHive.LocalMachine, HoldIndicatorsKey)
+            .Select(name =>
+            {
+                var key = $@"{HoldIndicatorsKey}\{name}";
+                return new SafeguardIndicators(
+                    name,
+                    registry.GetString(RegistryHive.LocalMachine, key, "GStatus"),
+                    UpdateParsers.RegistryTexts(registry.GetValue(RegistryHive.LocalMachine, key, "GatedBlockId")),
+                    UpdateParsers.RegistryTexts(registry.GetValue(RegistryHive.LocalMachine, key, "GatedBlockReason")));
+            })
+            .ToList();
+        return UpdateParsers.ReadHold(registry.GetString(RegistryHive.LocalMachine, HoldStatusKey, "GStatus"), indicators);
+    }
+
     /// <summary>
     /// Retenue de Microsoft (« safeguard hold », https://learn.microsoft.com/windows/deployment/update/safeguard-holds), simple information :
     /// il suffit d'attendre. MAUS ne propose jamais de la contourner, et il écrit ce que Windows note, car Microsoft prévient qu'une retenue peut être périmée sur un PC.
@@ -790,18 +813,7 @@ public sealed class WindowsUpdateModule : IAuditModule
         var title = T("Retenue d'une nouvelle version de Windows par Microsoft");
         return Finding.Guard(id, title, UpdateCategory, () =>
         {
-            var indicators = registry.GetSubKeyNames(RegistryHive.LocalMachine, HoldIndicatorsKey)
-                .Select(name =>
-                {
-                    var key = $@"{HoldIndicatorsKey}\{name}";
-                    return new SafeguardIndicators(
-                        name,
-                        registry.GetString(RegistryHive.LocalMachine, key, "GStatus"),
-                        UpdateParsers.RegistryTexts(registry.GetValue(RegistryHive.LocalMachine, key, "GatedBlockId")),
-                        UpdateParsers.RegistryTexts(registry.GetValue(RegistryHive.LocalMachine, key, "GatedBlockReason")));
-                })
-                .ToList();
-            var hold = UpdateParsers.ReadHold(registry.GetString(RegistryHive.LocalMachine, HoldStatusKey, "GStatus"), indicators);
+            var hold = ReadSafeguardHold(registry);
             var explanation = T("Quand un problème connu pourrait toucher ce PC, Microsoft peut retenir la proposition d'une nouvelle version de Windows, le temps de le corriger. Ce n'est pas une panne.");
             if (hold.Held != true)
             {

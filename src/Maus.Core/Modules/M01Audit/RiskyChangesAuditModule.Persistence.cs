@@ -35,8 +35,11 @@ public sealed partial class RiskyChangesAuditModule
         (Hkcu, @"Software\Microsoft\Windows\CurrentVersion\RunOnce", null, T("exécution unique de l'utilisateur (RunOnce)")),
     ];
 
-    /// <summary>Dossiers Démarrage : seuls les programmes que Windows lance directement et les fichiers de commandes sont vérifiés, pas un document posé là.</summary>
-    private static readonly string[] StartupFolderPrograms = [".exe", ".com", ".scr", ".bat", ".cmd"];
+    /// <summary>Dossiers Démarrage : les programmes que Windows lance directement, les fichiers de commandes et les scripts sont vérifiés, pas un document posé là.</summary>
+    private static readonly string[] StartupFolderPrograms = [".exe", ".com", ".scr", ".bat", ".cmd", ".vbs", ".vbe", ".js", ".jse", ".wsf", ".hta"];
+
+    /// <summary>Programmes au sens strict : tout autre format de <see cref="StartupFolderPrograms"/> est un fichier de commandes ou un script.</summary>
+    private static readonly string[] BinaryPrograms = [".exe", ".com", ".scr"];
 
     private static Check IfeoCheck => new("M01.ifeo-debugger", T("Programmes détournés par un « débogueur » (IFEO)"), PersistenceCategory, Severity.High, Fixable: true);
 
@@ -212,7 +215,17 @@ public sealed partial class RiskyChangesAuditModule
     }
 
     /// <summary>Une entrée de démarrage examinée : ce que MAUS en sait, son texte affiché, si la personne l'a désactivée, et si ce compte est seul à la lancer.</summary>
-    private sealed record StartupItem(StartupVerdict Verdict, string Text, bool Disabled, bool InProfile);
+    private sealed record StartupItem(StartupVerdict Verdict, string Text, bool Disabled, bool InProfile)
+    {
+        /// <summary>L'entrée telle que la garde une marque « voulu » : la même dans toutes les langues.</summary>
+        public string Key { get; init; } = Text;
+
+        /// <summary>La même entrée dans le texte des marques plus anciennes (<see cref="Finding.FormerCurrent"/>) ; <c>null</c> si elles ne la citent jamais (dossiers Démarrage).</summary>
+        public StartupItem? Former { get; init; }
+
+        /// <summary>Script présent dans un dossier Démarrage, dont Windows ne sait pas juger la signature : il se lance, une marque plus ancienne ne le connaît pas.</summary>
+        public bool UnverifiedScript { get; init; }
+    }
 
     private Finding DetectUnsignedStartup(AuditContext context)
     {
@@ -236,13 +249,33 @@ public sealed partial class RiskyChangesAuditModule
             foreach (var name in names.Where(n => n.Length > 0))
             {
                 var command = context.Registry.GetString(hive, path, name);
-                var executable = ResolveStartupExecutable(command, context.Files, out var pathUnrecognized);
+                var executable = ResolveStartupExecutable(command, context.Files, out var pathUnrecognized, out var formerVerdict);
                 if (executable is null)
                 {
                     continue;
                 }
 
-                Examine(name, command!.Trim(), executable, StartupCommandParser.HasArguments(command), pathUnrecognized, IsDisabled(hive, approvedKey, name), hive == Hkcu);
+                var hasArguments = StartupCommandParser.HasArguments(command);
+                var item = Examine(name, command!.Trim(), executable, hasArguments, pathUnrecognized, IsDisabled(hive, approvedKey, name), hive == Hkcu);
+                if (IsInterpreterWithContent(executable, hasArguments))
+                {
+                    formerVerdict = null;
+                }
+                else if (item.Verdict == StartupVerdict.Unverified && !context.Files.FileExists(executable))
+                {
+                    // Même entrée qu'une marque plus ancienne cite « sans programme » : le fichier n'a pas pu être cherché.
+                    formerVerdict = StartupVerdict.Orphan;
+                }
+
+                items.Add(item with
+                {
+                    Former = formerVerdict switch
+                    {
+                        StartupVerdict.Orphan => item with { Verdict = StartupVerdict.Orphan, Text = name },
+                        StartupVerdict.Unrecognized => item with { Verdict = StartupVerdict.Unrecognized, Text = $"{name} ({command!.Trim()})" },
+                        _ => item,
+                    },
+                });
             }
         }
 
@@ -288,7 +321,15 @@ public sealed partial class RiskyChangesAuditModule
                 else if (StartupFolderPrograms.Contains(Path.GetExtension(target), StringComparer.OrdinalIgnoreCase))
                 {
                     var arguments = shortcut?.Arguments ?? string.Empty;
-                    Examine(name, $"{target} {arguments}".Trim(), target, arguments.Length > 0, pathUnrecognized: false, IsDisabled(hive, "StartupFolder", name), hive == Hkcu);
+                    var item = Examine(name, $"{target} {arguments}".Trim(), target, arguments.Length > 0, pathUnrecognized: false, IsDisabled(hive, "StartupFolder", name), hive == Hkcu);
+
+                    // Le verdict d'abord : un chemin réseau est déjà « non signé », aucun fichier n'y est donc cherché.
+                    items.Add(item with
+                    {
+                        UnverifiedScript = item.Verdict == StartupVerdict.Unverified
+                            && !BinaryPrograms.Contains(Path.GetExtension(target), StringComparer.OrdinalIgnoreCase)
+                            && context.Files.IsFilePresent(target) == true,
+                    });
                 }
             }
         }
@@ -297,47 +338,45 @@ public sealed partial class RiskyChangesAuditModule
         bool IsDisabled(RegistryHive hive, string? approvedKey, string name) =>
             approvedKey is not null && !StartupParsers.ParseApproval(StartupAppsModule.ReadApproval(context.Registry, hive, approvedKey, name)).Enabled;
 
-        void Examine(string name, string command, string executable, bool hasArguments, bool pathUnrecognized, bool disabled, bool inProfile)
-        {
-            void Add(StartupVerdict verdict, string text) => items.Add(new StartupItem(verdict, text, disabled, inProfile));
+        // Un interpréteur signé qui lance un contenu externe ne passe pas pour « signé » : la ligne entière est à examiner.
+        static bool IsInterpreterWithContent(string executable, bool hasArguments) =>
+            hasArguments && DefenderExclusionClassifier.IsBroadProcess(Path.GetFileName(executable));
 
-            // Un interpréteur signé qui lance un contenu externe ne passe pas pour « signé » : la ligne entière est à examiner.
-            if (hasArguments && DefenderExclusionClassifier.IsBroadProcess(Path.GetFileName(executable)))
+        StartupItem Examine(string name, string command, string executable, bool hasArguments, bool pathUnrecognized, bool disabled, bool inProfile)
+        {
+            StartupItem Item(StartupVerdict verdict, string text) => new(verdict, text, disabled, inProfile);
+
+            if (IsInterpreterWithContent(executable, hasArguments))
             {
-                Add(StartupVerdict.Unsigned, T("{0} (lancé par un interpréteur : {1})", name, command));
-                return;
+                return Item(StartupVerdict.Unsigned, T("{0} (lancé par un interpréteur : {1})", name, command)) with { Key = $"{name} ({command})" };
             }
 
             // Programme lancé depuis un partage réseau : signalé sans y toucher, l'audit n'ouvre aucune connexion pour le vérifier.
             if (FinalPath.IsRemote(executable))
             {
-                Add(StartupVerdict.Unsigned, $"{name} ({executable})");
-                return;
+                return Item(StartupVerdict.Unsigned, $"{name} ({executable})");
             }
 
             if (pathUnrecognized)
             {
                 // Ni « programme qui n'existe plus » ni « sans danger » : MAUS ne sait pas ce que lance cette entrée.
-                Add(StartupVerdict.Unrecognized, $"{name} ({command})");
-                return;
+                return Item(StartupVerdict.Unrecognized, $"{name} ({command})");
             }
 
             // Sans programme seulement si le fichier est lu absent sur un lecteur présent : lecture refusée ou disque débranché ne prouvent rien.
             var present = context.Files.IsFilePresent(executable);
             if (present == false && Path.GetPathRoot(executable) is { Length: > 0 } root && context.Files.DirectoryExists(root))
             {
-                Add(StartupVerdict.Orphan, name);
-                return;
+                return Item(StartupVerdict.Orphan, name);
             }
 
             if (present != true)
             {
-                Add(StartupVerdict.Unverified, $"{name} ({executable})");
-                return;
+                return Item(StartupVerdict.Unverified, $"{name} ({executable})");
             }
 
             // Signature au résultat inconnu (certificat expiré, chaîne incomplète, fichier illisible…) : ni signé ni non signé.
-            Add(
+            return Item(
                 _signatures.Verify(executable) switch
                 {
                     SignatureStatus.Signed => StartupVerdict.Signed,
@@ -361,12 +400,21 @@ public sealed partial class RiskyChangesAuditModule
             var missing = unread.Where(u => withProfile || !u.InProfile).ToList();
             List<string> labels = [.. missing.Select(u => u.Label)];
             var cause = missing.Select(u => u.Cause).FirstOrDefault(c => c is not null);
-            var finding = JudgeStartup(seen, labels, cause, context.IsElevated);
 
-            // Une entrée désactivée comptait autrefois comme les autres : une marque « voulu » posée sur ce texte tient toujours.
-            return seen.Any(i => i.Disabled)
-                ? finding with { FormerCurrent = JudgeStartup([.. seen.Select(i => i with { Disabled = false })], labels, cause, context.IsElevated).Current }
-                : finding;
+            // Une marque « voulu » plus ancienne cite les entrées des clés Run, désactivées comprises : elle tient tant qu'aucun programme non signé
+            // et aucun script à la signature inconnue qu'elle ne cite pas ne se lance.
+            var newToReport = seen.Any(i => !i.Disabled && (i.UnverifiedScript || (i.Verdict == StartupVerdict.Unsigned && i.Former?.Verdict != StartupVerdict.Unsigned)));
+            var former = JudgeStartup([.. seen.Select(i => i.Former).OfType<StartupItem>().Select(i => i with { Disabled = false })], [], null, context.IsElevated);
+            var toReport = seen.Where(i => i.Verdict != StartupVerdict.Signed).ToList();
+            return JudgeStartup(seen, labels, cause, context.IsElevated) with
+            {
+                // Une marque posée depuis garde les entrées citées et le nombre de celles qui se lancent : elle tient quand l'une d'elles est
+                // désactivée, et tombe quand une autre s'ajoute ou qu'une entrée désactivée se relance.
+                State = new WantedState(
+                    string.Join('|', toReport.Select(i => $"{i.Verdict}:{i.Key}").Order(StringComparer.Ordinal)),
+                    toReport.Count(i => !i.Disabled)),
+                FormerCurrent = newToReport ? null : former.FormerCurrent ?? former.Current,
+            };
         }
     }
 
@@ -400,19 +448,23 @@ public sealed partial class RiskyChangesAuditModule
         var unverifiedExplanation = T("La signature de certains programmes n'a pas pu être vérifiée (certificat expiré, chaîne de certificats incomplète, " +
             "fichier illisible, disque débranché ou format inconnu) : MAUS ne peut dire ni qu'ils sont signés, ni qu'ils ne le sont pas.");
 
-        // Chemins ambigus sans fichier correspondant : ni signés, ni non signés, ni « sans programme ».
+        // Noms seuls introuvables et chemins ambigus sans fichier correspondant : ni signés, ni non signés, ni « sans programme ».
         var unrecognizedNote = unrecognized.Count > 0 ? T(" ; {0} chemin(s) non reconnu(s) : {1}", unrecognized.Count, Join(unrecognized, 3)) : string.Empty;
-        var unrecognizedExplanation = T("Le chemin de certaines entrées n'a ni guillemets ni « .exe » et contient des espaces : aucun fichier ne correspond, " +
-            "et MAUS ne sait pas quel programme elles lancent.");
+        var unrecognizedExplanation = T("MAUS n'a pas trouvé le fichier de certaines entrées (nom seul, sans dossier, ou chemin avec des espaces et sans guillemets) : " +
+            "il ne sait pas quel programme elles lancent.");
         var uncertainNote = unverifiedNote + unrecognizedNote;
         var uncertainExplanation = string.Join(" ", new[] { unverified.Count > 0 ? unverifiedExplanation : null, unrecognized.Count > 0 ? unrecognizedExplanation : null }.OfType<string>());
         if (unsigned.Count > 0)
         {
             return StartupCheck.Deviation(
-                T("{0} programme(s) non signé(s) : {1}{2}", unsigned.Count, Join(unsigned, 4), orphanNote) + uncertainNote + disabledNote,
+                T("{0} : {1}", Plural(unsigned.Count, T("{0} programme non signé"), T("{0} programmes non signés")), Join(unsigned, 4)) + orphanNote + uncertainNote + disabledNote,
                 expected,
                 (uncertainExplanation.Length > 0 ? explanation + " " + uncertainExplanation : explanation) + closing,
-                T("Vérifier que vous reconnaissez chaque programme listé ; sinon, le désactiver (voir Module 12) et lancer une analyse antivirus."));
+                T("Vérifier que vous reconnaissez chaque programme listé ; sinon, le désactiver (voir Module 12) et lancer une analyse antivirus.")) with
+            {
+                // Texte jusqu'à la 0.8.8.1 : les marques « voulu » posées dessus valent toujours.
+                FormerCurrent = T("{0} programme(s) non signé(s) : {1}{2}", unsigned.Count, Join(unsigned, 4), orphanNote) + uncertainNote + disabledNote,
+            };
         }
 
         if (orphans.Count > 0)
@@ -460,30 +512,49 @@ public sealed partial class RiskyChangesAuditModule
     }
 
     /// <summary>
-    /// Chemin complet de l'exécutable d'une commande Run : variables développées, nom seul cherché dans System32. Chemin ambigu
-    /// (sans guillemets ni « .exe », avec des espaces) : le premier découpage qui désigne un fichier existant ; s'il n'y en a aucun,
-    /// <paramref name="unrecognized"/> est vrai, car MAUS ne sait pas quel programme est lancé.
+    /// Chemin complet de l'exécutable d'une commande Run : variables développées, nom seul cherché dans System32 puis dans le dossier Windows. Chemin
+    /// ambigu (sans guillemets ni « .exe », avec des espaces) : le premier découpage qui désigne un fichier existant. Nom seul introuvable, ou
+    /// aucun découpage : <paramref name="unrecognized"/> est vrai, car MAUS ne sait pas quel programme est lancé.
     /// </summary>
-    private string? ResolveStartupExecutable(string? command, IFileSystemReader files, out bool unrecognized)
+    /// <param name="former">Verdict de l'entrée dans une marque « voulu » plus ancienne, quand il est différent (nom seul absent de System32) ; <c>null</c> sinon.</param>
+    private string? ResolveStartupExecutable(string? command, IFileSystemReader files, out bool unrecognized, out StartupVerdict? former)
     {
         unrecognized = false;
+        former = null;
         var executable = StartupCommandParser.ExtractExecutable(command);
         if (string.IsNullOrWhiteSpace(executable))
         {
             return null;
         }
 
-        executable = ResolvePath(executable);
         var candidates = StartupCommandParser.UnquotedCandidates(command);
-        if (candidates.Count == 0 || files.FileExists(executable))
+        var given = Environment.ExpandEnvironmentVariables(executable);
+        if (FinalPath.IsRemote(given))
         {
+            // Partage réseau : aucun fichier n'y est cherché. Chemin ambigu : le premier découpage qui finit par une extension
+            // de programme ou de script (« \\nas\v1.2 outils » n'en est pas un), sinon par une extension quelconque.
+            List<string> expanded = [.. candidates.Select(Environment.ExpandEnvironmentVariables)];
+            return expanded.Find(path => StartupFolderPrograms.Contains(Path.GetExtension(path), StringComparer.OrdinalIgnoreCase))
+                ?? expanded.Find(Path.HasExtension)
+                ?? given;
+        }
+
+        var withoutFolder = !Path.IsPathRooted(given);
+        bool OutsideSystem32(string path) => withoutFolder && !path.StartsWith(_windowsDirectory + @"\System32\", StringComparison.OrdinalIgnoreCase);
+        executable = ResolvePath(executable, files);
+        if (candidates.Count == 0)
+        {
+            // Un nom seul peut être trouvé par le PATH : introuvable ici ne prouve pas que le programme n'existe plus.
+            unrecognized = withoutFolder && !files.FileExists(executable);
+            former = unrecognized || OutsideSystem32(executable) ? StartupVerdict.Orphan : null;
             return executable;
         }
 
-        foreach (var candidate in candidates.Select(ResolvePath))
+        foreach (var candidate in candidates.Select(c => ResolvePath(c, files)).Prepend(executable))
         {
-            if (Path.IsPathRooted(candidate) && files.FileExists(candidate))
+            if (files.FileExists(candidate))
             {
+                former = OutsideSystem32(candidate) ? StartupVerdict.Unrecognized : null;
                 return candidate;
             }
         }
@@ -492,11 +563,17 @@ public sealed partial class RiskyChangesAuditModule
         return executable;
     }
 
-    private string ResolvePath(string executable)
+    private string ResolvePath(string executable, IFileSystemReader files)
     {
         executable = Environment.ExpandEnvironmentVariables(executable);
-        return Path.IsPathRooted(executable)
-            ? executable
-            : Path.Combine(_windowsDirectory, "System32", executable.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? executable : executable + ".exe");
+        if (Path.IsPathRooted(executable))
+        {
+            return executable;
+        }
+
+        var name = executable.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? executable : executable + ".exe";
+        var inSystem = Path.Combine(_windowsDirectory, "System32", name);
+        var inWindows = Path.Combine(_windowsDirectory, name);
+        return !files.FileExists(inSystem) && files.FileExists(inWindows) ? inWindows : inSystem;
     }
 }

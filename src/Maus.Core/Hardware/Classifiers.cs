@@ -71,7 +71,8 @@ public static class GpuClassifier
     }
 
     /// <summary>
-    /// Estimation par le nom : iGPU Intel (sauf Arc A et B dédiées), « Radeon Graphics » sans numéro de modèle chez AMD
+    /// Estimation par le nom : iGPU Intel (sauf Arc A et B dédiées ; les Arc B370 et B390 sont les puces intégrées de Panther Lake, table
+    /// devices_base.inl d'intel/compute-runtime, identifiants B080 à B083, lue le 22/12/2026), « Radeon Graphics » sans numéro de modèle chez AMD
     /// (la Radeon VII et la Radeon Pro VII sont des cartes dédiées). « Radeon RX Vega » tout court est le nom des Vega 56 et 64, et
     /// « Radeon HD 7900 Series » celui des HD 7900 (liste amdgpu.ids du projet Mesa, 687F et 6798 à 679B ; mêmes noms sous Windows dans la
     /// base de pilotes de Treexy, lues le 22/12/2026). Les puces intégrées portent un numéro après « Vega » (« Vega 8 Graphics »).
@@ -92,7 +93,7 @@ public static class GpuClassifier
         return vendor switch
         {
             HardwareVendor.Nvidia => false,
-            HardwareVendor.Intel => !Regex.IsMatch(text, @"Arc(\(TM\))?\s+(Pro\s+)?[AB]\d{2,3}", RegexOptions.IgnoreCase),
+            HardwareVendor.Intel => !Regex.IsMatch(text, @"Arc(\(TM\))?\s+(Pro\s+)?(A|B(?!3[79]0\b))\d{2,3}", RegexOptions.IgnoreCase),
             HardwareVendor.Amd => !Regex.IsMatch(text, @"\b(RX|R[579]|Pro\s+WX?)\s*\d|\b(RX|Pro\s+WX)\s+Series\b|\bRX\s+Graphics\b|\bR[579]\s+(M\d|Fury\b)|\bRX\s+Vega(\s+(56|64)\b|\s*\(|\s*$)|\bVega\s+(M\s+G[HL]|Frontier)\b" +
                 @"|\bHD\s*(7[789]|8[5-9])\d0(?![DG])|\bFirePro\s+([WS]\d|V\s*\()" +
                 @"|\bRadeon\s*(\(TM\)|™)?\s+((Pro\s+)?VII|5[345]0X?|500\s+Series|6550S|7[78]00M|E(8860|9\d{3})|Pro\s+(\d{3,4}[MX]?|Vega\s+(16|20|48|56|64X?)|V\d{3,4}\w*|Duo|SSG|Series))\b", RegexOptions.IgnoreCase),

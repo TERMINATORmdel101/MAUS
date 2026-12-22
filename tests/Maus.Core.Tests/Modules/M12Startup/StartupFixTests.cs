@@ -89,6 +89,23 @@ public class StartupFixTests
     }
 
     [Fact]
+    public async Task A_driver_name_outside_the_protected_folders_says_nothing_of_what_is_lost()
+    {
+        // Le constat dit « non répertorié » : la correction de la même entrée ne parle pas du pilote dont elle porte le nom.
+        const string exe = @"D:\Audio\RtkAudUService64.exe";
+        var audit = TestContext.Create(
+            new FakeRegistry().Set(RegistryHive.CurrentUser, Run, "RtkAudUService", $"\"{exe}\""),
+            files: new FakeFiles().AddFile(exe).SetVersionInfo(exe, "Realtek Semiconductor"));
+        var module = new StartupAppsModule(new FakeStartupEnvironment());
+
+        var findings = await module.DetectAsync(audit, CancellationToken.None);
+        var change = Assert.Single(module.Plan(audit, findings));
+
+        Assert.Contains("non répertorié", findings.Single(f => f.Id == change.Id).Title, StringComparison.Ordinal);
+        Assert.DoesNotContain("Vous perdez", change.Description, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task The_question_for_a_security_task_says_when_its_program_is_gone()
     {
         const string exe = @"C:\Program Files\Avast Software\Avast\AvastUI.exe";

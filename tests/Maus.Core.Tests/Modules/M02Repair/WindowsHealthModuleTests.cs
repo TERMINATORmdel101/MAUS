@@ -168,6 +168,45 @@ public class WindowsHealthModuleTests
     }
 
     [Fact]
+    public async Task The_memory_test_is_advised_with_the_same_limit_as_the_corrected_errors()
+    {
+        FakeEventLogs Corrected(int count)
+        {
+            var logs = new FakeEventLogs();
+            for (var i = 0; i < count; i++)
+            {
+                logs.Add(SystemLog, WindowsHealthModule.WheaProvider, 19, DaysAgo(1 + i), level: 3);
+            }
+
+            return logs;
+        }
+
+        // Une erreur isolée, dite « rien à faire » : l'autre carte ne demande rien non plus.
+        var one = await Detect(Corrected(1));
+        Assert.Contains("rien à faire", Get(one, "M02.whea-corrected").Advice, StringComparison.Ordinal);
+        Assert.Null(Get(one, "M02.memory-test").Advice);
+
+        Assert.NotNull(Get(await Detect(Corrected(2)), "M02.memory-test").Advice);
+
+        // Écrans bleus illisibles : l'erreur seule est signalée, le test aussi.
+        var unread = await DetectWith(new WithoutKernelPower(Corrected(1)), HealthyFiles());
+        Assert.Equal(FindingStatus.Warning, Get(unread, "M02.whea-corrected").Status);
+        Assert.NotNull(Get(unread, "M02.memory-test").Advice);
+    }
+
+    /// <summary>Journal dont seules les lignes de Kernel-Power sont refusées.</summary>
+    private sealed class WithoutKernelPower(FakeEventLogs logs) : IEventLogReader
+    {
+        public IReadOnlyList<EventRecordInfo> Query(string logName, string? provider, IReadOnlyCollection<int> eventIds, DateTime since, int maxEvents = 200, bool includeMessage = false) =>
+            provider == WindowsHealthModule.KernelPowerProvider
+                ? throw new MausAccessDeniedException("refusé")
+                : logs.Query(logName, provider, eventIds, since, maxEvents, includeMessage);
+
+        public IReadOnlyList<EventRecordInfo> QueryLevels(string logName, IReadOnlyCollection<int> levels, DateTime since, int maxEvents = 200, bool includeMessage = false) =>
+            logs.QueryLevels(logName, levels, since, maxEvents, includeMessage);
+    }
+
+    [Fact]
     public async Task Corrected_errors_of_the_pci_express_link_do_not_blame_overclocking()
     {
         var pci = new FakeEventLogs()
@@ -426,6 +465,7 @@ public class WindowsHealthModuleTests
         var repeated = Get(findings, "M02.storage-resets");
 
         Assert.Equal(FindingStatus.Ok, none.Status);
+        Assert.Contains("ne lit que les pilotes de disque de Windows", none.Explanation, StringComparison.Ordinal);
         Assert.Equal(FindingStatus.Info, single.Status);
         Assert.Contains("rien à faire", single.Advice, StringComparison.Ordinal);
         Assert.Equal(FindingStatus.Warning, repeated.Status);

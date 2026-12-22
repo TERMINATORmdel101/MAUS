@@ -73,13 +73,16 @@ public sealed partial class RiskyChangesAuditModule
             .Where(app => !packages.Any(p => p.Name.Equals(app.Name, StringComparison.OrdinalIgnoreCase)))
             .Select(app => app.Label)
             .ToList();
-        return missing.Count == 0
+
+        // Applications du compte qui fait tourner MAUS : mises à part s'il n'est pas celui de la personne (FixEngine).
+        return (missing.Count == 0
             ? AppsCheck.Compliant(expected, expected, explanation)
             : AppsCheck.Deviation(
                 T("absente(s) : {0}", Join(missing)),
                 expected,
                 explanation,
-                T("Réinstaller les applications manquantes depuis le Microsoft Store ; si le Store lui-même manque, la commande « wsreset -i » peut le réinstaller."));
+                T("Réinstaller les applications manquantes depuis le Microsoft Store ; si le Store lui-même manque, la commande « wsreset -i » peut le réinstaller.")))
+            with { ReadInProfile = true };
     }
 
     private static Finding DetectWebView(IRegistryReader registry)

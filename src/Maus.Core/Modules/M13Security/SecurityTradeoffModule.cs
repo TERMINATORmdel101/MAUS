@@ -103,7 +103,7 @@ public sealed class SecurityTradeoffModule : Fixes.IFixableModule
                     {
                         Id = finding.Id,
                         ModuleId = Id,
-                        Title = T("Réactiver les atténuations Spectre et Meltdown"),
+                        Title = T("Réactiver les protections contre les failles Spectre et Meltdown"),
                         Description = T("Windows reprend ses protections par défaut contre ces failles."),
                         Category = finding.Category,
                         Gain = T("Le PC redevient protégé contre la lecture de la mémoire du noyau par un programme malveillant."),
@@ -124,6 +124,7 @@ public sealed class SecurityTradeoffModule : Fixes.IFixableModule
                         Title = T("Réactiver la liste de blocage des pilotes vulnérables"),
                         Description = T("Windows refuse de nouveau de charger les pilotes connus pour leurs failles."),
                         Category = finding.Category,
+                        Gain = T("Moins de risques qu'un programme malveillant se serve d'un pilote de cette liste. Aucun gain de vitesse."),
                         Risk = T("Un ancien outil qui dépend d'un pilote vulnérable (certains utilitaires de ventilation ou d'overclocking) peut ne plus démarrer."),
                         Effect = Fixes.ChangeEffect.Restart,
                         Writes = [new Fixes.SettingWrite(Fixes.SettingKey.Registry("HKLM", CodeIntegrityConfigKey, "VulnerableDriverBlocklistEnable"), Fixes.SettingValue.Dword(1))],

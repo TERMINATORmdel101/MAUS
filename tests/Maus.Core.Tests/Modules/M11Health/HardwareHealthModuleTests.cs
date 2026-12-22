@@ -54,6 +54,43 @@ public class HardwareHealthModuleTests
         Assert.Contains("DDR4", memory.Explanation, StringComparison.Ordinal);
     }
 
+    /// <summary>Un canal LPDDR est plus étroit qu'une barrette : aucun débit n'est calculé.</summary>
+    [Fact]
+    public async Task Soldered_memory_gets_no_theoretical_bandwidth()
+    {
+        var chips = Enumerable.Range(0, 8).Select(i => Row(
+            ("Capacity", 4_294_967_296UL), ("ConfiguredClockSpeed", 6400u), ("Speed", 6400u),
+            ("DeviceLocator", $"Controller{i / 4}-Channel{(char)('A' + (i % 4))}-DIMM0"), ("BankLabel", $"BANK {i}"), ("SMBIOSMemoryType", 35u))).ToArray();
+
+        var memory = await Bandwidth("Intel(R) Core(TM) Ultra 7 155H", chips);
+
+        Assert.Equal(FindingStatus.Info, memory.Status);
+        Assert.Equal("non calculé (mémoire soudée, 6400 MT/s)", memory.Current);
+        Assert.DoesNotContain("Go/s", memory.Current + memory.Explanation, StringComparison.Ordinal);
+    }
+
+    /// <summary>Même réponse que le Module 10 : le nombre de canaux du processeur l'emporte sur les noms donnés par le BIOS.</summary>
+    [Theory]
+    [InlineData("Intel(R) N100", "25,6 Go/s", "1 canal(aux) ×")]
+    [InlineData("Intel(R) Core(TM) i7-8700K CPU @ 3.70GHz", "51,2 Go/s", "2 canal(aux) ×")]
+    public async Task Memory_bandwidth_follows_the_channels_of_the_processor(string cpu, string expected, string channels)
+    {
+        static Dictionary<string, object?> Dimm(string slot) =>
+            Row(("Capacity", 8_589_934_592UL), ("ConfiguredClockSpeed", 3200u), ("Speed", 3200u), ("DeviceLocator", slot), ("SMBIOSMemoryType", 26u));
+
+        var memory = await Bandwidth(cpu, Dimm("DIMM_A1"), Dimm("DIMM_B1"));
+
+        Assert.Equal(expected, memory.Current);
+        Assert.Contains(channels, memory.Explanation, StringComparison.Ordinal);
+    }
+
+    private static async Task<Finding> Bandwidth(string cpu, params Dictionary<string, object?>[] modules)
+    {
+        var hardware = new HardwareProfile { FormFactor = FormFactor.Desktop, Cpu = new CpuInfo(cpu, HardwareVendor.Intel, 4, 4) };
+        var context = TestContext.Create(cim: BaseCim(NvmeDisk()).Answer(HardwareHealthModule.MemoryQuery, modules), commands: Trim(FrenchTrimOn), files: Drive(), hardware: hardware);
+        return (await Detect(context)).Single(f => f.Id == "M11.ram-bandwidth");
+    }
+
     [Fact]
     public async Task Windows_on_hard_drive_is_a_warning()
     {
@@ -651,6 +688,16 @@ public class HardwareHealthModuleTests
         var finding = (await Detect(Context(NvmeDisk(), trimOutput: FrenchTrimOn, reliability: row))).Single(f => f.Id == "M11.disk-0-reliability");
 
         Assert.Contains(expected, finding.Advice, StringComparison.OrdinalIgnoreCase);
+
+        // « Constaté » s'accorde aussi, et une marque posée sur l'ancien texte vaut toujours.
+        Assert.Contains(errors == 1 ? "1 erreur de lecture non corrigée ·" : "3 erreurs de lecture non corrigées ·", finding.Current, StringComparison.Ordinal);
+        Assert.DoesNotContain("(s)", finding.Current, StringComparison.Ordinal);
+        Maus.Core.Preferences.UserPreferences Former(ulong count) => Maus.Core.Preferences.UserPreferences.Default with
+        {
+            Acknowledged = [new(finding.Id, $"usure 3 % · 38 °C · {count} erreur(s) de lecture non corrigée(s) · 12000 h de fonctionnement", DateTimeOffset.UnixEpoch, "fr")],
+        };
+        Assert.NotNull(Former(errors).AcknowledgementFor(finding));
+        Assert.Null(Former(errors + 1).AcknowledgementFor(finding));
     }
 
     private static Maus.Core.Preferences.UserPreferences Marked(Finding finding)
