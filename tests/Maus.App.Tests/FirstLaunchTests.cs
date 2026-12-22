@@ -97,6 +97,23 @@ public sealed class FirstLaunchTests
         return Task.CompletedTask;
     });
 
+    [Theory]
+    [InlineData(380, 0, 190)]
+    [InlineData(379, 50, 379)]
+    public void Two_cards_go_one_below_the_other_when_a_column_is_too_narrow_to_read(double width, double secondTop, double cardWidth) => UiThread.Run(() =>
+    {
+        var rows = new RowsGrid { Columns = 2, MinItemWidth = 190 };
+        rows.Children.Add(new System.Windows.Controls.Border { MinHeight = 50 });
+        rows.Children.Add(new System.Windows.Controls.Border { MinHeight = 30 });
+
+        rows.Measure(new System.Windows.Size(width, double.PositiveInfinity));
+        rows.Arrange(new System.Windows.Rect(0, 0, width, rows.DesiredSize.Height));
+
+        Assert.Equal(secondTop, rows.Children[1].TranslatePoint(default, rows).Y);
+        Assert.Equal(cardWidth, rows.Children[1].RenderSize.Width);
+        return Task.CompletedTask;
+    });
+
     [Fact]
     public void A_hidden_tile_leaves_no_hole() => UiThread.Run(() =>
     {

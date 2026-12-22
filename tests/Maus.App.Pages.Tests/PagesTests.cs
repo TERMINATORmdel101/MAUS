@@ -107,6 +107,7 @@ public sealed partial class PagesTests(HiddenMaus maus) : IClassFixture<HiddenMa
 
             Assert.NotEmpty(workshop.BenchmarkCompareRows);
             AssertRows(window, "Workshop.BenchmarkCompareRows", workshop.BenchmarkCompareRows.Count);
+            await AssertEnlargedTextStaysWholeAsync(window, "Benchmark");
 
             Find<Button>((DependencyObject)window.Content).Single(b => Equals(b.Tag, "gpu")).RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
             await ShowAsync(window, "détail de la carte graphique");
@@ -142,6 +143,7 @@ public sealed partial class PagesTests(HiddenMaus maus) : IClassFixture<HiddenMa
         AssertRows(window, "Workshop.LargestFiles", 1);
         AssertRows(window, "Workshop.SpaceLines", 5);
         Assert.Equal(2, workshop.SpaceEntries.Count(e => e.HasHint));
+        await AssertEnlargedTextStaysWholeAsync(window, "Stockage");
         await FinishAsync();
     });
 
@@ -809,6 +811,7 @@ public sealed partial class PagesTests(HiddenMaus maus) : IClassFixture<HiddenMa
             Assert.All(tiles.Chunk(2), row => Assert.Equal(row.Max(t => t.DesiredSize.Height), row[0].RenderSize.Height, 1.0));
         }
 
+        await AssertEnlargedTextStaysWholeAsync(window, "accueil complet");
         await FinishAsync();
     });
 
@@ -1652,6 +1655,14 @@ public sealed partial class PagesTests(HiddenMaus maus) : IClassFixture<HiddenMa
                 Assert.True(VisualTreeHelper.GetParent(page) is not null && page.ActualHeight > 0, what + " : page vide");
             }
         }
+    }
+
+    /// <summary>Texte agrandi à 150 % : une fenêtre de 1240 points n'en a plus que 827. Les cases passent à la ligne, aucun mot n'est coupé.</summary>
+    private async Task AssertEnlargedTextStaysWholeAsync(Window window, string what)
+    {
+        await ShowAsync(window, what + ", texte agrandi", new Size(827, 900));
+        var cut = PageChecks.Of((FrameworkElement)window.Content).Where(r => r.Kind is PageChecks.Cut or PageChecks.BrokenWord).Select(r => $"[{r.Kind}] {r.Detail}").ToList();
+        Assert.True(cut.Count == 0, what + ", texte agrandi :\n" + string.Join('\n', cut));
     }
 
     /// <summary>Aucune erreur, même notée sans être montrée, et Windows n'a créé aucune fenêtre : tout est resté dans la mémoire de ce processus.</summary>

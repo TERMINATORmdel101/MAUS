@@ -103,6 +103,7 @@ Déjà écrit, pas encore publié.
 - **Des lignes plus courtes** : les cartes des Constats et des Corrections ne dépassent plus une largeur facile à lire. Les plus petits textes grandissent un peu (de 11 à 12). Le risque, la note « peut revenir » et le conseil ne sont plus en italique.
 - **Ctrl avec « + » ou « - »** change la taille de l'affichage, comme Ctrl + molette. « Taille de l'affichage » propose aussi 150 %.
 - **Lecteur d'écran** : la touche H du Narrateur va de titre en titre ; les boutons qui se répètent (« Corriger », « C'est voulu », « Annuler »…) disent de quoi ils parlent ; « Détails techniques » est annoncé « développé » ou « réduit ».
+- - **Affichage à 150 %** : l'accueil complet, la page Stockage, la liste des modules et le classement du benchmark passent à la ligne au lieu de couper les mots.
 
 ### Écrire à l'auteur
 

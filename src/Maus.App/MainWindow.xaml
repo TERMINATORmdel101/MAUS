@@ -28,7 +28,7 @@
             <WrapPanel />
         </ItemsPanelTemplate>
         <ItemsPanelTemplate x:Key="TwoColumns">
-            <controls:RowsGrid Columns="2" />
+            <controls:RowsGrid Columns="2" MinItemWidth="260" />
         </ItemsPanelTemplate>
         <ItemsPanelTemplate x:Key="ThreeColumns">
             <UniformGrid Columns="3" />
@@ -74,12 +74,12 @@
             <Border Style="{StaticResource Chip}" Padding="8,2" Margin="0,0,6,4"
                     Background="{Binding Tone, Converter={StaticResource Pastel}}"
                     BorderBrush="{Binding Tone, Converter={StaticResource Pastel}, ConverterParameter=Stroke}" BorderThickness="1">
-                <StackPanel Orientation="Horizontal">
-                    <TextBlock Text="{Binding Icon}" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="{StaticResource FontSizeNote}" Margin="0,0,6,0" VerticalAlignment="Center"
+                <DockPanel>
+                    <TextBlock DockPanel.Dock="Left" Text="{Binding Icon}" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="{StaticResource FontSizeNote}" Margin="0,0,6,0" VerticalAlignment="Center"
                                Foreground="{Binding Tone, Converter={StaticResource Pastel}, ConverterParameter=Ink}" />
-                    <TextBlock Text="{Binding Text}" FontSize="{StaticResource FontSizeSmall}" FontWeight="SemiBold" VerticalAlignment="Center"
+                    <TextBlock Text="{Binding Text}" FontSize="{StaticResource FontSizeSmall}" FontWeight="SemiBold" VerticalAlignment="Center" TextWrapping="Wrap"
                                Foreground="{Binding Tone, Converter={StaticResource Pastel}, ConverterParameter=Ink}" />
-                </StackPanel>
+                </DockPanel>
             </Border>
             </controls:AccessibleGroup>
             </DataTemplate>
@@ -598,8 +598,10 @@
                                     <ItemsControl Focusable="False" ItemsSource="{Binding JourneySteps}" Margin="0,0,0,10" AutomationProperties.Name="{x:Static app:Ui.JourneyTitle}"
                                                   Visibility="{Binding ShowJourney, Converter={StaticResource BoolToVisibility}}" ItemTemplate="{StaticResource StepChip}" ItemsPanel="{StaticResource WrapItems}" />
                                     <WrapPanel>
-                                        <Button Style="{StaticResource PrimaryButton}" Content="{Binding FixNowLabel}" Command="{Binding GoToCommand}" CommandParameter="2" Margin="0,0,10,6"
-                                                Visibility="{Binding ShowFixNowButton, Converter={StaticResource BoolToVisibility}}" />
+                                        <Button Style="{StaticResource PrimaryButton}" Command="{Binding GoToCommand}" CommandParameter="2" Margin="0,0,10,6"
+                                                Visibility="{Binding ShowFixNowButton, Converter={StaticResource BoolToVisibility}}">
+                                            <TextBlock Text="{Binding FixNowLabel}" TextWrapping="Wrap" />
+                                        </Button>
                                         <Button Style="{StaticResource PrimaryButton}" Content="{Binding HomeAuditLabel}" Command="{Binding RunAuditCommand}" Margin="0,0,10,6"
                                                 Visibility="{Binding IsFirstAudit, Converter={StaticResource BoolToVisibility}}" />
                                         <Button Style="{StaticResource PrimaryButton}" Content="{x:Static app:Ui.SeeFindings}" Command="{Binding GoToCommand}" CommandParameter="1" Margin="0,0,10,6"
@@ -668,7 +670,7 @@
                                           Visibility="{Binding IsHomeComplete, Converter={StaticResource BoolToVisibility}}">
                                 <ItemsControl.ItemsPanel>
                                     <ItemsPanelTemplate>
-                                        <controls:RowsGrid Columns="2" />
+                                        <controls:RowsGrid Columns="2" MinItemWidth="190" />
                                     </ItemsPanelTemplate>
                                 </ItemsControl.ItemsPanel>
                                 <ItemsControl.ItemTemplate>
@@ -715,7 +717,7 @@
                                     <ItemsControl Focusable="False" ItemsSource="{Binding Glance}">
                                         <ItemsControl.ItemsPanel>
                                             <ItemsPanelTemplate>
-                                                <controls:RowsGrid Columns="2" />
+                                                <controls:RowsGrid Columns="2" MinItemWidth="150" />
                                             </ItemsPanelTemplate>
                                         </ItemsControl.ItemsPanel>
                                         <ItemsControl.ItemTemplate>
@@ -763,7 +765,7 @@
                          outils (0.8.7) : la liste « Que se passe-t-il ? » plus bas, qui refaisait déjà « Pourquoi mon PC est lent ? ». -->
                     <StackPanel Visibility="{Binding IsHomeComplete, Converter={StaticResource BoolToVisibility}}">
                     <TextBlock Text="{x:Static app:Ui.HomeTools}" Style="{StaticResource ZoneTitle}" Margin="0,22,0,4" />
-                    <UniformGrid Columns="4" Margin="-6,0,-6,0">
+                    <controls:FittingGrid MinItemWidth="190" Margin="-6,0,-6,0">
                         <Button Style="{StaticResource ActionCard}" Margin="6" Command="{Binding SlowPcCommand}"
                                 Background="{DynamicResource PastelSand}" BorderBrush="{DynamicResource PastelSandStroke}" AutomationProperties.Name="{x:Static app:Ui.SlowPcTitle}" AutomationProperties.HelpText="{x:Static app:Ui.SlowPcDetail}">
                             <StackPanel>
@@ -796,7 +798,7 @@
                                 <TextBlock Text="{x:Static app:Ui.HelpDetail}" FontSize="{StaticResource FontSizeSmall}" Style="{StaticResource Muted}" />
                             </StackPanel>
                         </Button>
-                    </UniformGrid>
+                    </controls:FittingGrid>
                     <WrapPanel Margin="0,8,0,0">
                         <Button Style="{StaticResource SoftButton}" Margin="0,0,8,6" Command="{Binding GoToCommand}" CommandParameter="5" ToolTip="{x:Static app:Ui.BenchmarkSubtitle}"
                                 Background="{DynamicResource PastelRose}" BorderBrush="{DynamicResource PastelRoseStroke}" AutomationProperties.Name="{x:Static app:Ui.NavBenchmark}">
@@ -2112,7 +2114,13 @@
                                 <TextBlock Text="{Binding Workshop.CurrentPath}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="12,0" TextTrimming="CharacterEllipsis" />
                             </DockPanel>
                             <!-- À droite : « Je n'ai plus de place », cinq endroits fixes du plus simple au plus délicat (chaque bouton ouvre un endroit, aucun ne supprime), puis les plus gros fichiers. Les deux cartes défilent ensemble : aucune ne dépend de la hauteur de l'autre. -->
-                            <ScrollViewer DockPanel.Dock="Right" Width="372" Margin="12,0,0,0" controls:PageScroll.Enabled="True" VerticalScrollBarVisibility="Auto">
+                            <Grid>
+                            <!-- 384 points à droite dans une fenêtre ordinaire ; moitié-moitié quand la place manque (texte agrandi, fenêtre étroite). -->
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="*" MaxWidth="384" />
+                            </Grid.ColumnDefinitions>
+                            <ScrollViewer Grid.Column="1" Margin="12,0,0,0" controls:PageScroll.Enabled="True" VerticalScrollBarVisibility="Auto">
                             <StackPanel>
                             <Border Style="{StaticResource Card}" Margin="0,0,0,8">
                                 <StackPanel>
@@ -2217,6 +2225,7 @@
                                         </DataTemplate>
                                     </ItemsControl.ItemTemplate>
                                 </ItemsControl>
+                            </Grid>
                         </DockPanel>
                     </TabItem>
 
@@ -2826,10 +2835,13 @@
                                                 <Button DockPanel.Dock="Right" Style="{StaticResource SoftButton}" Background="{DynamicResource CardBackgroundFillColorDefaultBrush}" Content="{x:Static app:Ui.BenchmarkRankingCompare}" Padding="10,2" FontSize="{StaticResource FontSizeSmall}" Margin="8,0,0,0"
                                                         Command="{Binding Compare, Mode=OneWay}" Visibility="{Binding CanCompare, Mode=OneWay, Converter={StaticResource BoolToVisibility}}" AutomationProperties.Name="{Binding CompareName, Mode=OneWay}" />
                                                 <TextBlock DockPanel.Dock="Left" Width="30" Text="{Binding Rank, Mode=OneWay}" FontWeight="SemiBold" VerticalAlignment="Center" />
-                                                <TextBlock DockPanel.Dock="Left" Width="150" Text="{Binding When, Mode=OneWay}" Style="{StaticResource Muted}" VerticalAlignment="Center" />
-                                                <TextBlock DockPanel.Dock="Left" Width="80" Text="{Binding Points, Mode=OneWay}" FontWeight="SemiBold" VerticalAlignment="Center" />
-                                                <TextBlock DockPanel.Dock="Left" Width="130" Text="{Binding Gap, Mode=OneWay}" VerticalAlignment="Center" />
-                                                <TextBlock Text="{Binding Settings, Mode=OneWay}" Style="{StaticResource Muted}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                                                <!-- Sur une ligne quand elle suffit ; sinon la suite passe dessous, sans couper un mot. -->
+                                                <WrapPanel VerticalAlignment="Center">
+                                                    <TextBlock Width="150" Text="{Binding When, Mode=OneWay}" Style="{StaticResource Muted}" />
+                                                    <TextBlock Width="80" Text="{Binding Points, Mode=OneWay}" FontWeight="SemiBold" />
+                                                    <TextBlock Width="130" Text="{Binding Gap, Mode=OneWay}" />
+                                                    <TextBlock Text="{Binding Settings, Mode=OneWay}" Style="{StaticResource Muted}" TextWrapping="Wrap" />
+                                                </WrapPanel>
                                             </DockPanel>
                                         </DataTemplate>
                                     </ItemsControl.ItemTemplate>
