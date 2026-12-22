@@ -31,6 +31,9 @@ public enum CrashTimelineKind
 /// <param name="HasTime">Faux quand la source ne donne que le jour (correctifs lus par WMI).</param>
 public sealed record CrashTimelineLine(DateTime When, bool HasTime, CrashTimelineKind Kind, string What)
 {
+    /// <summary>Numéro du correctif lu par WMI (« KB5127694 »), quand le titre de Windows Update le nomme déjà, parfois sans ce « KB ».</summary>
+    public string? HotFix { get; init; }
+
     public bool IsCrash => Kind is CrashTimelineKind.BlueScreen or CrashTimelineKind.PowerButton or CrashTimelineKind.UnexpectedShutdown;
 
     public string WhenText => When.ToString(HasTime ? "g" : "d", Culture);
@@ -253,10 +256,11 @@ public static partial class CrashTimelineReader
         var routine = titles.Count(t => IsRoutine(t.Title));
         var updates = titles.Where(t => !IsRoutine(t.Title)).ToList();
         var driverLines = Installed(updates.Where(t => IsDriver(t.Title)), CrashTimelineKind.Driver);
-        var updateLines = Installed(updates.Where(t => !IsDriver(t.Title)), CrashTimelineKind.Update);
 
-        // Un correctif déjà nommé par Windows Update ne fait pas une seconde ligne, moins précise.
+        // Un correctif déjà nommé par Windows Update ne fait pas une seconde ligne, moins précise : la première garde son numéro.
         var fixes = RecentEvents.ReadFixes(cim, DateOnly.FromDateTime(local));
+        var updateLines = Installed(updates.Where(t => !IsDriver(t.Title)), CrashTimelineKind.Update)
+            .ConvertAll(line => line with { HotFix = fixes?.Find(fix => Names(line.What, fix.Id)).Id });
         var fixLines = (fixes ?? [])
             .Where(fix => !titles.Exists(t => Names(t.Title, fix.Id)))
             .Select(fix => new CrashTimelineLine(fix.Date.ToDateTime(TimeOnly.MinValue), false, CrashTimelineKind.Update, T("Correctif de Windows installé : {0}", fix.Id)))

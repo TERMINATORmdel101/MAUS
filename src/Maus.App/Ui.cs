@@ -25,6 +25,11 @@ public static class Ui
 
     public static string OpenWebPage => T("Ouvrir la page web");
 
+    public static string ReadMicrosoftPage => T("Lire la page de Microsoft");
+
+    /// <summary>Sous les boutons « Lire la page de Microsoft » : ce que MAUS ne sait pas.</summary>
+    public static string MicrosoftPagesNote => T("Les pages de Microsoft s'ouvrent dans votre navigateur. MAUS ne les lit pas : il ne sait pas si votre problème y figure. Certaines sont en anglais, et une mise à jour peut ne pas avoir de page.");
+
     public static string SeeSource => T("Voir la source");
 
     public static string FpsTitle => T("Images par seconde");
@@ -409,6 +414,12 @@ public static class Ui
     ];
 
     public static string SlowPcTitle => T("Pourquoi mon PC est lent ?");
+
+    public static string SlowPcFirstStep => T("Par quoi commencer");
+
+    public static string SlowPcOrder => Maus.Core.Reporting.ShownText.For(Maus.Core.Simple.SlowPcAnswer.OrderNote)!;
+
+    public static string SlowPcPrivacy => T("Couper les réglages de vie privée ne rend pas le PC plus rapide.");
 
     public static string SlowPcDetail => T("Une minute de mesures, puis les causes principales et la façon de les corriger.");
 

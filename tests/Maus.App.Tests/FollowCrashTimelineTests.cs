@@ -275,6 +275,7 @@ public sealed class FollowCrashTimelineTests
         var xaml = File.ReadAllText(FollowFile("CrashTimelinePanel.xaml"))
             .Replace("x:Class=\"Maus.App.Views.Follow.CrashTimelinePanel\"", string.Empty, StringComparison.Ordinal)
             .Replace("clr-namespace:Maus.App.ViewModels", "clr-namespace:Maus.App.ViewModels;assembly=" + typeof(MainViewModel).Assembly.GetName().Name, StringComparison.Ordinal)
+            .Replace("clr-namespace:Maus.App\"", "clr-namespace:Maus.App;assembly=" + typeof(MainViewModel).Assembly.GetName().Name + "\"", StringComparison.Ordinal)
             .Replace(
                 "<Border Style=\"{StaticResource SoftCard}\"",
                 """
@@ -322,6 +323,51 @@ public sealed class FollowCrashTimelineTests
             }
         }
     }
+
+    /// <summary>Une mise à jour avec son numéro KB a son bouton ; un pilote, un plantage ou un titre sans numéro n'en a pas.</summary>
+    [Fact]
+    public void An_update_offers_the_page_of_microsoft_and_the_known_issues_of_this_version() => UiThread.Run(async () =>
+    {
+        using var bench = new TestBench();
+        var model = bench.ViewModel;
+        model.ReadWindowsBuild = () => "26200.10248";
+        CrashTimelineLine Line(CrashTimelineKind kind, string what) => new(DateTime.Now, true, kind, what);
+        model.CrashTimelineSource = _ => new(
+            [
+                Line(CrashTimelineKind.Update, "Correctif de sécurité (KB5135566)"),
+                Line(CrashTimelineKind.Update, "Mise à jour sans numéro"),
+                Line(CrashTimelineKind.Update, "Mise à jour – 5127694 Ko") with { HotFix = "KB5127694" },
+                Line(CrashTimelineKind.Update, "Mise à jour – 5127695 Ko"),
+                Line(CrashTimelineKind.Driver, "Pilote (KB5127648)"),
+                Line(CrashTimelineKind.BlueScreen, "Code d'arrêt 0"),
+            ],
+            [new("Mises à jour installées", CrashTimelineState.Found, 2)],
+            DateTime.Now);
+
+        await model.ReadCrashTimelineAsync();
+
+        Assert.True(model.HasCrashTimelineUpdates);
+        Assert.Equal([true, false, true, false, false, false], model.CrashTimelineRows.Select(r => r.HasPage));
+        Assert.Equal("https://support.microsoft.com/help/5127694", model.CrashTimelineRows[2].PageAddress!.AbsoluteUri);
+        Assert.Equal("https://support.microsoft.com/help/5135566", model.CrashTimelineRows[0].PageAddress!.AbsoluteUri);
+        Assert.Equal("Lire la page de Microsoft (KB5135566)", model.CrashTimelineRows[0].PageLabel);
+        Assert.EndsWith("status-windows-11-25h2", model.KnownIssuesPage!.AbsoluteUri, StringComparison.Ordinal);
+        var window = Render(model);
+        try
+        {
+            Assert.Contains(Ui.MicrosoftPagesNote, Texts(window));
+            Assert.Contains(CrashTimelineUi.KnownIssuesLabel, Texts(window));
+        }
+        finally
+        {
+            window.Close();
+        }
+
+        // Sans mise à jour dans la liste, rien à lire là-dessus.
+        model.CrashTimelineSource = _ => Timeline();
+        await model.ReadCrashTimelineAsync();
+        Assert.False(model.HasCrashTimelineUpdates);
+    });
 
     [Fact]
     public void The_panel_renders_with_every_binding_found() => UiThread.Run(async () =>

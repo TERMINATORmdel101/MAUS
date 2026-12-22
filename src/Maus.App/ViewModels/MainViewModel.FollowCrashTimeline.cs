@@ -3,6 +3,7 @@ using System.Windows.Input;
 using Maus.Core.Diagnostics;
 using Maus.Core.Engine.Broker;
 using Maus.Core.Follow;
+using Maus.Core.Modules.M03Updates;
 using Maus.Core.Platform;
 using Maus.Core.Reporting;
 using static Maus.Core.Localization.Texts;
@@ -12,6 +13,17 @@ namespace Maus.App.ViewModels;
 /// <summary>Une ligne affichée de « Mon PC a planté ».</summary>
 public sealed record CrashTimelineRow(string When, string Kind, string What, bool IsCrash)
 {
+    /// <summary>La page de Microsoft sur cette mise à jour ; <c>null</c> sans numéro KB.</summary>
+    public UpdatePageLink? Page { get; init; }
+
+    public bool HasPage => Page is not null;
+
+    public string PageLabel => Page?.Label ?? string.Empty;
+
+    public Uri? PageAddress => Page?.Address;
+
+    public ICommand? OpenPageCommand => Page?.OpenCommand;
+
     public override string ToString() => What;
 }
 
@@ -31,6 +43,10 @@ public static class CrashTimelineUi
     public static string TimeNote => CrashTimeline.CrashTimeNote;
 
     public static string RequestNote => CrashTimeline.RequestNote;
+
+    public static string KnownIssuesFirst => T("Si votre problème y figure, lisez ce que Microsoft conseille avant de changer un réglage du BIOS ou une pièce.");
+
+    public static string KnownIssuesLabel => T("Lire les problèmes connus de Windows");
 }
 
 /// <summary>
@@ -44,11 +60,13 @@ public sealed partial class MainViewModel
 
     private CrashTimeline? _crashTimeline;
     private bool _crashTimelineShowAll;
+    private Uri? _knownIssuesPage;
     private string _crashTimelineStatus = string.Empty;
     private ICommand? _readCrashTimeline;
     private ICommand? _copyCrashTimeline;
     private ICommand? _showAllCrashTimeline;
     private ICommand? _crashTimelineFindings;
+    private ICommand? _openKnownIssues;
 
     /// <summary>La lecture elle-même ; remplaçable pour les tests.</summary>
     internal Func<CrashTimelineJournal, CrashTimeline> CrashTimelineSource { get; set; } =
@@ -73,10 +91,27 @@ public sealed partial class MainViewModel
 
     public bool HasCrashTimelineLines => _crashTimeline is { Lines.Count: > 0 };
 
+    /// <summary>Une mise à jour de Windows est dans la liste : les pages de Microsoft sont proposées.</summary>
+    public bool HasCrashTimelineUpdates => _crashTimeline is { } timeline && timeline.Lines.Any(l => l.Kind == CrashTimelineKind.Update);
+
+    /// <summary>Problèmes connus publiés par Microsoft pour la version de Windows de ce PC.</summary>
+    public Uri? KnownIssuesPage => _knownIssuesPage;
+
+    public ICommand OpenKnownIssuesCommand => _openKnownIssues ??= new AsyncCommand(() =>
+    {
+        if (_knownIssuesPage is { } page)
+        {
+            ShellLauncher.OpenUrl(page);
+        }
+    });
+
     public IReadOnlyList<string> CrashTimelineSections => _crashTimeline?.Sections.Select(s => s.Text).ToList() ?? [];
 
     public IReadOnlyList<CrashTimelineRow> CrashTimelineRows => (_crashTimeline?.FirstLines(_crashTimelineShowAll ? int.MaxValue : CrashTimelineShown) ?? [])
-        .Select(l => new CrashTimelineRow(l.WhenText, l.KindText, ShownText.For(l.What)!, l.IsCrash))
+        .Select(l => new CrashTimelineRow(l.WhenText, l.KindText, ShownText.For(l.What)!, l.IsCrash)
+        {
+            Page = l.Kind == CrashTimelineKind.Update && UpdatePages.In(l.What + " " + l.HotFix) is [var page, ..] ? new UpdatePageLink(page) : null,
+        })
         .ToList();
 
     public bool CanShowAllCrashTimeline => !_crashTimelineShowAll && _crashTimeline is { } timeline && timeline.Lines.Count > CrashTimelineShown;
@@ -112,6 +147,7 @@ public sealed partial class MainViewModel
             var journal = await ReadCrashTimelineJournalAsync();
             var source = CrashTimelineSource;
             _crashTimeline = await Task.Run(() => source(journal));
+            _knownIssuesPage = UpdatePages.KnownIssues(await Task.Run(ReadWindowsBuild));
             _crashTimelineShowAll = false;
             CrashTimelineStatus = _crashTimeline.Summary;
         }
@@ -126,6 +162,8 @@ public sealed partial class MainViewModel
         OnPropertyChanged(nameof(CrashTimelineReadLabel));
         OnPropertyChanged(nameof(HasCrashTimeline));
         OnPropertyChanged(nameof(HasCrashTimelineLines));
+        OnPropertyChanged(nameof(HasCrashTimelineUpdates));
+        OnPropertyChanged(nameof(KnownIssuesPage));
         OnPropertyChanged(nameof(CrashTimelineSections));
         OnPropertyChanged(nameof(CrashTimelineRows));
         OnPropertyChanged(nameof(CanShowAllCrashTimeline));

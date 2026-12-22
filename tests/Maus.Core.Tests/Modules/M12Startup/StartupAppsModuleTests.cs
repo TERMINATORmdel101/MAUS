@@ -54,6 +54,40 @@ public class StartupAppsModuleTests
         Assert.Equal(FindingStatus.Improvable, findings[0].Status);
     }
 
+    /// <summary>« Pourquoi mon PC est lent ? » : ce qui se lance à chaque ouverture de session, et dont on peut se passer.</summary>
+    [Fact]
+    public async Task The_programs_started_with_Windows_are_listed_for_the_slowness_answer()
+    {
+        const string orphan = @"C:\Program Files\Parti\parti.exe";
+        var registry = new FakeRegistry()
+            .Set(RegistryHive.CurrentUser, Run, "Steam", $"\"{SteamExe}\" -silent")
+            .Set(RegistryHive.CurrentUser, Run, "Discord", $"\"{DiscordExe}\" --processStart Discord.exe")
+            .Set(RegistryHive.CurrentUser, $@"{Approved}\Run", "Discord", DisabledValue(0x03, DisabledOn))
+            .Set(RegistryHive.CurrentUser, Run, "Parti", $"\"{orphan}\"")
+            .Set(RegistryHive.CurrentUser, RunOnce, "Suite", @"C:\Suite\suite.exe")
+            .Set(RegistryHive.CurrentUser, $@"{StartupAppsModule.StoreTasksPath}\Editeur.Appli_abc\Demarrage", "State", 2);
+        var files = new FakeFiles().AddFile(SteamExe).SetVersionInfo(SteamExe, "Valve Corporation", "Steam").AddFile(DiscordExe);
+        var module = new StartupAppsModule(new FakeStartupEnvironment());
+
+        var programs = module.ReadPrograms(registry, files, new FakePackages());
+
+        Assert.Equal([SteamExe, orphan], programs.Paths.OrderByDescending(p => p.Contains("Steam", StringComparison.Ordinal)));
+        Assert.Equal(["Editeur.Appli"], programs.Packages);
+        Assert.True(programs.Complete);
+
+        // Une entrée dont le programme est parti ne ralentit rien ; une entrée « voulue » n'est pas reprise.
+        var findings = await Detect(registry: registry, files: files);
+        var steam = findings.Single(f => f.Id == "M12.hkcu-run-steam");
+        Assert.Equal(FindingStatus.Improvable, findings.Single(f => f.Id == "M12.hkcu-run-parti").Status);
+        Assert.Equal([steam], findings.Where(StartupAppsModule.LaunchesSomethingOptional));
+        Assert.False(StartupAppsModule.LaunchesSomethingOptional(steam with { Status = FindingStatus.Info, AcknowledgedFrom = FindingStatus.Improvable }));
+
+        // Même décompte que le résumé, sauf l'entrée du programme parti, qui n'est pas à couper pour aller plus vite.
+        var summary = findings.Single(f => f.Id == StartupAppsModule.SummaryId).Current!;
+        Assert.Contains(", dont 2 à désactiver", summary, StringComparison.Ordinal);
+        Assert.Equal(summary.Replace(", dont 2 à", ", dont 1 à", StringComparison.Ordinal), StartupAppsModule.CountLaunches(findings));
+    }
+
     [Fact]
     public async Task Entry_disabled_in_startup_approved_is_compliant_and_shows_the_date()
     {

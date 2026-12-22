@@ -99,7 +99,7 @@ public sealed class SimpleHomeTests
         model.LastTest = Day;
         (texts, buttons) = Render(model);
         Assert.Contains("Envie d'aller plus loin ?", texts);
-        Assert.Contains("Le reste de MAUS est juste là : corrections une par une, tests du matériel, benchmark, suivi de votre PC.", texts);
+        Assert.Contains("Le reste de MAUS est juste là : réponses à un souci précis, corrections une par une, tests du matériel, benchmark, suivi de votre PC.", texts);
         Assert.Same(model.MoreToolsCommand, buttons.Single(b => Equals(b.Content, "Plus d'outils")).Command);
 
         // Il reste à réparer : pas d'invitation, le petit bouton reste.
@@ -136,6 +136,32 @@ public sealed class SimpleHomeTests
         Assert.All(
             [model.UndoLaterText, new SimpleHomeViewModel().UndoLaterText, SimpleHomeViewModel.RestorePointText, SimpleHomeViewModel.DoItYourselfWhere, SimpleHomeViewModel.ChangeReminderText],
             text => Assert.Equal(TestBench.Shown(text), text));
+        return Task.CompletedTask;
+    });
+
+    /// <summary>« Un souci précis ? » : sur l'accueil d'un PC déjà testé, sur le constat et à la fin, même une fois la barre revenue.</summary>
+    [Fact]
+    public void A_precise_problem_has_its_button_once_the_PC_was_tested() => UiThread.Run(() =>
+    {
+        var model = new SimpleHomeViewModel();
+        void AssertButton(bool shown)
+        {
+            var found = Render(model).Buttons.Where(b => Equals(b.Content, "Un souci précis ?")).ToList();
+            Assert.Equal(shown ? 1 : 0, found.Count);
+            Assert.All(found, b => Assert.Same(model.SymptomsCommand, b.Command));
+        }
+
+        AssertButton(shown: false);
+        model.LastTest = Day;
+        AssertButton(shown: true);
+        model.BeginTest(canStop: true);
+        AssertButton(shown: false);
+        model.ShowResults(Verdict(2, 1), "Score : 72 sur 100.", Day, estimated: false);
+        AssertButton(shown: true);
+        model.ShowDone(SimpleFamily.Repair, 3, 0, canUndo: true);
+        AssertButton(shown: true);
+        model.MoreToolsShown = true;
+        AssertButton(shown: true);
         return Task.CompletedTask;
     });
 
@@ -560,6 +586,21 @@ public sealed class SimpleHomeTests
         Assert.Equal("https://www.example.com/aide/page", model.DoItYourselfLines[0].Link!.AbsoluteUri);
         Assert.Equal("https://learn.microsoft.com/cle", model.DoItYourselfLines[0].CalloutLink!.AbsoluteUri);
         Assert.DoesNotContain(buttons, b => Equals(b.Content, "Voir la correction"));
+        return Task.CompletedTask;
+    });
+
+    [Fact]
+    public void Do_it_yourself_offers_the_page_of_microsoft_for_a_kb_number() => UiThread.Run(() =>
+    {
+        var finding = TestBench.Finding("M03.failed-updates", fixable: false) with { Current = "Mise à jour (KB5127648) : 3 échecs" };
+        var model = new SimpleHomeViewModel();
+        model.ShowResults(SimpleVerdict.From([new ModuleResult("M03", "Mises à jour", [finding], TimeSpan.Zero)], []), string.Empty, Day, estimated: false);
+
+        model.DoItYourselfCommand.Execute(null);
+        var (texts, buttons) = Render(model);
+
+        Assert.Single(buttons, b => Equals(b.Content, "Lire la page de Microsoft (KB5127648)"));
+        Assert.Contains(Ui.MicrosoftPagesNote, texts);
         return Task.CompletedTask;
     });
 

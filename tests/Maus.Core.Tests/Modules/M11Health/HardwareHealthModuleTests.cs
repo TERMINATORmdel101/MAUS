@@ -166,10 +166,12 @@ public class HardwareHealthModuleTests
             var health = findings.Single(f => f.Id == $"M11.disk-{i}-health");
             Assert.Equal($"Santé du disque Modele A (disque {marks[i]})", health.Title);
             Assert.Equal("Modele A", health.MeasuredItem);
+            Assert.Equal($"Modele A (disque {marks[i]})", health.MeasuredLabel);
             Assert.EndsWith($" Modele A (disque {marks[i]})", findings.Single(f => f.Id == $"M11.disk-{i}-reliability").Title, StringComparison.Ordinal);
         }
 
         Assert.Equal("Santé du disque Modele B", findings.Single(f => f.Id == "M11.disk-4-health").Title);
+        Assert.Null(findings.Single(f => f.Id == "M11.disk-4-health").MeasuredLabel);
     }
 
     [Fact]
@@ -182,6 +184,7 @@ public class HardwareHealthModuleTests
         var health = (await Detect(Context(unnamed, trimOutput: FrenchTrimOn))).Single(f => f.Id == "M11.disk-0-health");
 
         Assert.Null(health.MeasuredItem);
+        Assert.Equal("sans nom", health.MeasuredLabel);
         Assert.Contains("sans nom", health.Title + health.Current, StringComparison.Ordinal);
         Assert.Equal("SSD", (await Detect(Context(named, trimOutput: FrenchTrimOn))).Single(f => f.Id == "M11.disk-0-health").MeasuredItem);
     }

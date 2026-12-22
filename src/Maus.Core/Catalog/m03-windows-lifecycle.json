@@ -17,14 +17,18 @@
 //   https://support.microsoft.com/help/5121794 (il faut KB5124010 ou plus récent ; un seul redémarrage)
 //   https://support.microsoft.com/help/5124010 (révisions 26100.9550 et 26200.9550, comme la page release-information ;
 //   la page du package écrit 26100.9546, mais aucune révision publique n'existe entre les deux)
+// knownIssues : problèmes connus publiés par Microsoft, page générale puis page de chaque version, ouvertes le 22/12/2026. Celles de
+// 22H2 et 21H2 n'existent plus (Microsoft renvoie vers la page générale) : le champ y est absent.
 {
   "reviewed": "2026-12-22",
   "source": "https://learn.microsoft.com/en-us/windows/release-health/windows11-release-information",
   "windows10EndOfSupport": "2025-10-14",
+  "knownIssues": "https://learn.microsoft.com/windows/release-health/",
   "releases": [
     {
       "build": 28000,
       "version": "26H1",
+      "knownIssues": "https://learn.microsoft.com/windows/release-health/status-windows-11-26h1",
       "homePro": "2028-03-14",
       "enterpriseEducation": "2029-03-13",
       "newDevicesOnly": true
@@ -32,6 +36,7 @@
     {
       "build": 26300,
       "version": "26H2",
+      "knownIssues": "https://learn.microsoft.com/windows/release-health/status-windows-11-26h2",
       "released": "2026-09-29",
       "homePro": "2028-10-10",
       "enterpriseEducation": "2029-10-09"
@@ -39,6 +44,7 @@
     {
       "build": 26200,
       "version": "25H2",
+      "knownIssues": "https://learn.microsoft.com/windows/release-health/status-windows-11-25h2",
       "homePro": "2027-10-12",
       "enterpriseEducation": "2028-10-10",
       "enablementPackage": "KB5121794",
@@ -48,6 +54,7 @@
     {
       "build": 26100,
       "version": "24H2",
+      "knownIssues": "https://learn.microsoft.com/windows/release-health/status-windows-11-24h2",
       "homePro": "2026-10-13",
       "enterpriseEducation": "2027-10-12",
       "ltsc": "2029-10-09",
@@ -59,6 +66,7 @@
     {
       "build": 22631,
       "version": "23H2",
+      "knownIssues": "https://learn.microsoft.com/windows/release-health/status-windows-11-23h2",
       "homePro": "2025-11-11",
       "enterpriseEducation": "2026-11-10"
     },

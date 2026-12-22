@@ -51,6 +51,7 @@ public sealed class FindingViewModel
         this.finding = finding;
         ModuleId = moduleId;
         Module = module;
+        UpdatePages = UpdatePageLink.For(finding);
         CanFix = actions.CanFix(finding);
         FixCommand = new AsyncCommand(() =>
         {
@@ -216,6 +217,11 @@ public sealed class FindingViewModel
             ShellLauncher.OpenUrl(link);
         }
     });
+
+    /// <summary>Un bouton « Lire la page de Microsoft » par numéro KB cité dans un constat sur les mises à jour.</summary>
+    public IReadOnlyList<UpdatePageLink> UpdatePages { get; }
+
+    public bool HasUpdatePages => UpdatePages.Count > 0;
 
     public bool HasAdvice => finding.Advice is not null;
 

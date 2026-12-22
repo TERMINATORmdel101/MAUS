@@ -5,6 +5,7 @@ using Maus.Core.Diagnostics;
 using Maus.Core.Platform;
 using Maus.Core.Preferences;
 using Maus.Core.Reporting;
+using Maus.Core.Simple;
 using Maus.Core.Workshop;
 using Maus.Core.Workshop.Memory;
 using static Maus.Core.Localization.Texts;
@@ -1269,7 +1270,12 @@ public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
         string?[] end;
         ProcessList.Causes.Clear();
         LastRestartText = string.Empty;
+        FirstStep = null;
         OnPropertyChanged(nameof(HasCauses));
+        ShowTestSeen(TestSeen?.Invoke());
+
+        // Une lecture d'appoint, déjà à l'écran pendant la minute.
+        var restart = ReadLastRestartAsync();
         try
         {
             await RefreshActivityAsync();
@@ -1283,27 +1289,22 @@ public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
             // Les mesures de cette minute seulement : la première a pu être prise avant le début du compte à rebours.
             var (samples, ended, missed) = (_diagnosisSamples.Where(s => s.At >= started).ToList(), DateTimeOffset.Now, _missedInDiagnosis);
             var causes = SlownessDiagnosis.Analyze(samples, _processesReadAt >= asked ? _lastProcesses : [], _catalog, Live.CpuMaxC, endedAt: ended);
+            var share = causes.Any(c => c.Kind == SlownessKind.Memory) && _processesReadAt >= asked ? await ReadMemoryShareAsync(_lastProcesses) : null;
             foreach (var cause in causes)
             {
-                var moduleId = cause.ModuleId;
-                ProcessList.Causes.Add(new CauseViewModel(cause.Title, ShownText.For(cause.Explanation)!, moduleId is null ? string.Empty : T("Voir les constats du module {0}", ModuleNames.Quoted(moduleId)),
-                    moduleId is null ? null : new AsyncCommand(() =>
-                    {
-                        OpenModuleFindings?.Invoke(moduleId);
-                    })));
+                var part = cause.Kind == SlownessKind.Memory ? share : null;
+                var startup = part is { WithWindows.Count: > 0 } or { Beside.Count: > 0 };
+                ProcessList.Causes.Add(new CauseViewModel(cause.Title, ShownText.For(cause.Explanation)!, SeeFindingsOf(cause.ModuleId), OpenFindingsOf(cause.ModuleId))
+                {
+                    Programs = ShownText.WithSignsKept(string.Join(Environment.NewLine, part?.Lines ?? []))!,
+                    Startup = startup ? SeeFindingsOf(StartupModuleId) : string.Empty,
+                    OpenStartup = startup ? OpenFindingsOf(StartupModuleId) : null,
+                });
             }
 
+            FirstStep = SlowPcAnswer.FirstStep(_testSeen, causes);
             OnPropertyChanged(nameof(HasCauses));
-
-            // Lecture d'appoint : son échec ne retire pas les causes déjà affichées.
-            try
-            {
-                LastRestartText = await Task.Run(() => LastRestart.Read(new WindowsEventLogReader(), new WmiCimReader(), new WindowsRegistryReader()).Text);
-            }
-            catch (Exception ex) when (ex is not OutOfMemoryException)
-            {
-                LastRestartText = T("La date du dernier vrai redémarrage de Windows n'a pas pu être lue.");
-            }
+            await restart;
 
             var ending = T("Diagnostic terminé : voici les causes principales, de la plus importante à la moins importante.")
                 + (SlownessDiagnosis.IncompleteNote(samples, ended) is { } incomplete ? " " + incomplete : string.Empty)
@@ -1312,7 +1313,7 @@ public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
             DiagnosisStatus = ending + " " + SlownessDiagnosis.ThresholdNote;
 
             // Pour le lecteur d'écran, le nom de chaque cause : les explications et les seuils se lisent sur la page.
-            end = [ending, .. causes.Select(c => c.Title)];
+            end = [ending, FirstStep is null ? null : Ui.SlowPcFirstStep + ". " + FirstStepText, .. causes.Select(c => c.Title)];
         }
         catch (Exception ex)
         {

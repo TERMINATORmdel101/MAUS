@@ -177,6 +177,10 @@ public sealed record Finding
     [System.Text.Json.Serialization.JsonIgnore]
     public Finding? WithoutProfile { get; init; }
 
+    /// <summary>Ce constat ne porte que sur ce qui vaut pour tout le PC : ce qu'il lit dans un profil a été mis à part.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool ProfileSetAside { get; init; }
+
     /// <summary>Verdict d'origine d'un constat marqué « voulu » par l'utilisateur (affiché alors comme une information).</summary>
     public FindingStatus? AcknowledgedFrom { get; init; }
 
@@ -198,6 +202,12 @@ public sealed record Finding
     /// comparent pas deux appareils différents (<see cref="Reporting.AuditComparison"/>).
     /// </summary>
     public string? MeasuredItem { get; init; }
+
+    /// <summary>
+    /// Nom à écrire quand <see cref="MeasuredItem"/> ne suffit pas à dire de quel appareil on parle (deux disques du même modèle, disque
+    /// sans nom) ; <c>null</c> : il suffit. Déjà dans le titre du constat : jamais exporté à part.
+    /// </summary>
+    public string? MeasuredLabel { get; init; }
 
     /// <summary>
     /// Cet écart, laissé au choix de la personne (<see cref="IsChoice"/>). Ce qui a été constaté ne change pas : une marque « voulu » posée

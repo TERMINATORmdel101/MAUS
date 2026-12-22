@@ -19,6 +19,9 @@ internal sealed class WindowsLifecycleCatalog
 
     public DateOnly Windows10EndOfSupport { get; init; }
 
+    /// <summary>Page de Microsoft d'où partent les problèmes connus de toutes les versions.</summary>
+    public Uri? KnownIssues { get; init; }
+
     public IReadOnlyList<WindowsRelease> Releases { get; init; } = [];
 
     public static WindowsLifecycleCatalog LoadEmbedded() => EmbeddedCatalog.Load<WindowsLifecycleCatalog>(FileName);
@@ -75,6 +78,9 @@ internal sealed class WindowsRelease
     public DateOnly? Ltsc { get; init; }
 
     public DateOnly? IotLtsc { get; init; }
+
+    /// <summary>Page de Microsoft sur les problèmes connus de cette version ; <c>null</c> si elle n'en a plus.</summary>
+    public Uri? KnownIssues { get; init; }
 
     /// <summary>Version livrée seulement sur des PC neufs (26H1) : jamais proposée en mise à jour d'un PC existant.</summary>
     public bool NewDevicesOnly { get; init; }

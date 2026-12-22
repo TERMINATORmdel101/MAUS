@@ -164,6 +164,11 @@ public sealed partial class MainViewModel
                 ShowMoreTools();
                 return Task.CompletedTask;
             },
+            Symptoms = () =>
+            {
+                ShowSymptomList();
+                return Task.CompletedTask;
+            },
         };
         home.NeedsPermission = !ElevationState.Current.IsFull;
         home.MoreToolsShown = _moreTools;
@@ -468,6 +473,9 @@ public sealed partial class MainViewModel
             home.BackToResults(BlockingReason);
         }
     }
+
+    /// <summary>Ce que le dernier test de cette fenêtre a vu, pour « Pourquoi mon PC est lent ? » ; <c>null</c> sans test.</summary>
+    private SlowPcAnswer? SeenByLastTest() => SlowPcAnswer.From(_results, HasAudit ? _auditAt : null);
 
     /// <summary>La carte des problèmes de l'audit de la semaine : seulement s'il est le dernier audit gardé et qu'aucun test n'a été fait depuis.</summary>
     private void ShowWeeklyProblems(SimpleHomeViewModel home, DateTimeOffset? lastTest)

@@ -160,6 +160,78 @@ public sealed class PagesTests(HiddenMaus maus) : IClassFixture<HiddenMaus>
     });
 
     /// <summary>
+    /// « Pourquoi mon PC est lent ? » dans une fenêtre de la taille d'origine : pendant la minute de mesure, ce que le test a vu se lit
+    /// sans défiler ; ensuite, l'action à faire en premier est en tête.
+    /// </summary>
+    [Fact]
+    public Task The_slowness_answer_is_readable_without_scrolling() => maus.RunAsync(async () =>
+    {
+        HiddenMaus.UseMode(technician: false);
+        var (window, model) = HiddenMaus.Open();
+        var workshop = model.Workshop;
+        var size = new Size(1240 - 16, 820 - 39);
+        static Finding Seen(string id, FindingStatus status, string current) =>
+            TestBench.Finding(id, status) with { Severity = Severity.Critical, Current = current, MeasuredItem = "SSD Exemple 1 To", Enabled = id.StartsWith("M12.hkcu", StringComparison.Ordinal) ? true : null };
+        ModuleResult[] results =
+        [
+            new("M11", "Santé", [
+                Seen("M11.disk-0-health", FindingStatus.Problem, "défaillant"),
+                Seen("M11.free-space", FindingStatus.Warning, "12,0 Go libres sur 237,0 Go (5 %)"),
+                Seen("M11.system-disk", FindingStatus.Warning, "disque dur (Exemple)")], TimeSpan.Zero),
+            new("M12", "Démarrage", [
+                Seen("M12.boot-time", FindingStatus.Info, "45,2 s, le 20/12/2026"),
+                Seen("M12.summary", FindingStatus.Info, "5 lancements actifs sur 9, dont 3 à désactiver sans problème"),
+                Seen("M12.hkcu-run-essai", FindingStatus.Improvable, "activé")], TimeSpan.Zero),
+        ];
+        void Set(string property, object? value) => typeof(WorkshopViewModel).GetProperty(property, BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)!.SetValue(workshop, value);
+        model.GoToCommand.Execute(30 + WorkshopViewModel.SectionProcesses);
+
+        var seen = SlowPcAnswer.From(results, DateTimeOffset.Now)!;
+        workshop.ShowTestSeen(seen);
+        Set("DiagnosisStatus", "Mesure en cours : encore 42 s. Utilisez votre PC normalement pendant ce temps.");
+        Set("LastRestartText", new Maus.Core.Workshop.LastRestart(new DateTime(2026, 12, 1, 8, 0, 0), new DateTime(2026, 12, 22, 8, 0, 0), Maus.Core.Workshop.FastStartupSetting.Active).Text);
+        await ShowAsync(window, "Processus pendant la mesure", size);
+        TextBlock Text(string text) => Find<TextBlock>((DependencyObject)window.Content).Single(t => t.Text == text);
+        var recall = Text(workshop.TestSeenText);
+        var page = Ancestor<ScrollViewer>(recall);
+        Assert.True(page.ScrollableHeight <= 0.5, $"Il faut défiler de {page.ScrollableHeight:0} pour tout lire.");
+
+        workshop.ProcessList.Causes.Add(new CauseViewModel("La mémoire vive est presque pleine (92 %)", "Windows peut alors devoir écrire sur le disque ce qui ne tient plus en mémoire, ce qui ralentit tout. Le plus gourmand : chrome.exe (3,1 Go en 24 processus).", "Voir les constats du module « Mémoire »", new AsyncCommand(() => { }))
+        {
+            Programs = "Réglés pour se lancer avec Windows : Discord.exe (0,6 Go en 6 processus), steam.exe (0,4 Go)." + Environment.NewLine + "Installés avec un programme du démarrage : steamwebhelper.exe (0,5 Go en 7 processus). MAUS ne sait pas s'ils se sont lancés avec lui ou si vous les avez ouverts." + Environment.NewLine + "Les autres, sans doute ouverts par vous : chrome.exe (3,1 Go en 24 processus), jeu.exe (2,8 Go).",
+            Startup = "Voir les constats du module « Applications au démarrage »",
+            OpenStartup = new AsyncCommand(() => { }),
+        });
+        Set("FirstStep", SlowPcAnswer.FirstStep(seen, []));
+        Set("DiagnosisStatus", "Diagnostic terminé : voici les causes principales, de la plus importante à la moins importante. " + Maus.Core.Workshop.SlownessDiagnosis.ThresholdNote);
+        await ShowAsync(window, "Processus après la mesure", size);
+        var step = Text(workshop.FirstStepText);
+        Assert.InRange(step.TranslatePoint(new Point(0, step.ActualHeight), page).Y, 0, page.ViewportHeight);
+        Assert.True(workshop.HasFirstStepModule);
+        await FinishAsync();
+    });
+
+    /// <summary>« Un souci précis ? » : la liste des symptômes arrive en haut de la page, et son titre a le clavier.</summary>
+    [Fact]
+    public Task A_precise_problem_brings_the_list_of_symptoms_to_the_top() => maus.RunAsync(async () =>
+    {
+        HiddenMaus.UseMode(technician: false);
+        var (window, model) = HiddenMaus.Open();
+        model.SimpleHome.LastTest = DateTimeOffset.Now;
+        var size = new Size(1240 - 16, 820 - 39);
+        await ShowAsync(window, "accueil d'un PC déjà testé", size);
+
+        model.SimpleHome.SymptomsCommand.Execute(null);
+        await ShowAsync(window, "accueil après « Un souci précis ? »", size);
+
+        var title = Find<TextBlock>((DependencyObject)window.Content).Single(t => t.Text == Ui.SymptomsTitle);
+        var page = Ancestor<ScrollViewer>(title);
+        Assert.InRange(title.TranslatePoint(default, page).Y, -1, page.ViewportHeight / 2);
+        Assert.Same(title, FocusManager.GetFocusedElement(window));
+        await FinishAsync();
+    });
+
+    /// <summary>
     /// Tests : les lignes du bilan complet, les pastilles des cœurs et les résultats précédents. Ces derniers sont écrits dans le profil
     /// emprunté et relus par la page elle-même.
     /// </summary>

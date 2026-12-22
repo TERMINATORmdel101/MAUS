@@ -66,6 +66,11 @@ public sealed class SimpleRow(string title, string why, bool undoable = false, o
 
     public ICommand OpenLinkCommand => new AsyncCommand(() => OpenLink(Link));
 
+    /// <summary>Un bouton « Lire la page de Microsoft » par numéro KB, comme sur la carte du constat.</summary>
+    public IReadOnlyList<UpdatePageLink> UpdatePages => UpdatePageLink.For(Finding);
+
+    public bool HasUpdatePages => UpdatePages.Count > 0;
+
     public bool HasSettingsPage => Finding?.SettingsPage is not null;
 
     /// <summary>Ouvre la page des Paramètres de Windows du constat : aucun réglage n'est écrit.</summary>
@@ -232,6 +237,7 @@ public sealed class SimpleHomeViewModel : ObservableObject
         RestartExplorerCommand = new AsyncCommand(() => Run(RestartExplorer));
         SeeDetailsCommand = new AsyncCommand(() => Run(SeeDetails));
         MoreToolsCommand = new AsyncCommand(() => Run(MoreTools));
+        SymptomsCommand = new AsyncCommand(() => Run(Symptoms));
         DoItYourselfCommand = new AsyncCommand(() => Step = SimpleStep.DoItYourself);
         BackCommand = new AsyncCommand(() => Step = SimpleStep.Results);
     }
@@ -250,10 +256,13 @@ public sealed class SimpleHomeViewModel : ObservableObject
 
     public static string MoreToolsText => T("Plus d'outils");
 
+    /// <summary>Le chemin vers « Que se passe-t-il ? », la liste des symptômes, qui se trouve plus bas que l'écran.</summary>
+    public static string SymptomsText => T("Un souci précis ?");
+
     /// <summary>Après un premier test : l'invitation à ouvrir le reste de MAUS, à la place du petit bouton « Plus d'outils ».</summary>
     public static string GoFurtherTitle => T("Envie d'aller plus loin ?");
 
-    public static string GoFurtherText => T("Le reste de MAUS est juste là : corrections une par une, tests du matériel, benchmark, suivi de votre PC.");
+    public static string GoFurtherText => T("Le reste de MAUS est juste là : réponses à un souci précis, corrections une par une, tests du matériel, benchmark, suivi de votre PC.");
 
     public static string LookingText => T("MAUS regarde votre PC…");
 
@@ -352,6 +361,9 @@ public sealed class SimpleHomeViewModel : ObservableObject
 
     public Func<Task>? MoreTools { get; set; }
 
+    /// <summary>« Un souci précis ? » : « Plus d'outils », et la page va à la liste des symptômes.</summary>
+    public Func<Task>? Symptoms { get; set; }
+
     public ICommand StartTestCommand { get; }
 
     public ICommand StopTestCommand { get; }
@@ -382,6 +394,8 @@ public sealed class SimpleHomeViewModel : ObservableObject
 
     public ICommand MoreToolsCommand { get; }
 
+    public ICommand SymptomsCommand { get; }
+
     public ICommand DoItYourselfCommand { get; }
 
     public ICommand BackCommand { get; }
@@ -394,7 +408,7 @@ public sealed class SimpleHomeViewModel : ObservableObject
             if (SetProperty(ref _step, value))
             {
                 EndStepNotice();
-                Refresh(nameof(IsReady), nameof(IsTesting), nameof(IsResults), nameof(IsConfirm), nameof(IsWorking), nameof(IsDone), nameof(IsDoItYourself), nameof(ShowStop), nameof(ShowConfetti),
+                Refresh(nameof(IsReady), nameof(ShowSymptomsOnReady), nameof(IsTesting), nameof(IsResults), nameof(IsConfirm), nameof(IsWorking), nameof(IsDone), nameof(IsDoItYourself), nameof(ShowStop), nameof(ShowConfetti),
                     nameof(ShowGoFurther), nameof(ShowSmallMoreTools), nameof(ShowWeeklyProblems));
             }
         }
@@ -440,10 +454,13 @@ public sealed class SimpleHomeViewModel : ObservableObject
         {
             if (SetProperty(ref _lastTest, value))
             {
-                Refresh(nameof(LastTestText), nameof(ShowGoFurther), nameof(ShowSmallMoreTools));
+                Refresh(nameof(LastTestText), nameof(ShowSymptomsOnReady), nameof(ShowGoFurther), nameof(ShowSmallMoreTools));
             }
         }
     }
+
+    /// <summary>PC déjà testé : « Un souci précis ? » se montre aussi sur l'accueil. Avant, rien ne détourne de « Tester mon PC ».</summary>
+    public bool ShowSymptomsOnReady => IsReady && LastTest is not null;
 
     /// <summary>La barre de gauche est déjà revenue (« Plus d'outils » a été cliqué) : il n'y a plus rien à proposer.</summary>
     public bool MoreToolsShown

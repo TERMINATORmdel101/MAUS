@@ -60,7 +60,8 @@ public sealed class FixEngine
 
         var profile = plan.Where(c => c.IsUserScoped).Select(c => c.FindingId ?? c.Id).ToHashSet(StringComparer.Ordinal);
         return results.Select(r => r.Findings.Any(FromProfile)
-            ? r with { Findings = [.. r.Findings.Select(f => FromProfile(f) ? f.WithoutProfile ?? ReadInAnotherProfile(f) : f)] }
+            ? r with { Findings = [.. r.Findings.Select(f => !FromProfile(f) ? f
+                : f.WithoutProfile is { } forWholePc ? forWholePc with { ProfileSetAside = true } : ReadInAnotherProfile(f))] }
             : r).ToList();
 
         bool FromProfile(Finding finding) => finding.ReadInProfile || profile.Contains(finding.Id);

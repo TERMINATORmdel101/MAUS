@@ -115,6 +115,18 @@ public sealed record CauseViewModel(string Title, string Explanation, string Mod
     public override string ToString() => Title;
 
     public bool HasModule => OpenModule is not null;
+
+    /// <summary>Mémoire presque pleine : ce qui se lance avec Windows, puis le reste, une ligne chacun. Vide sinon.</summary>
+    public string Programs { get; init; } = string.Empty;
+
+    public bool HasPrograms => Programs.Length > 0;
+
+    /// <summary>Le bouton vers les constats du démarrage, où se trouve la correction.</summary>
+    public string Startup { get; init; } = string.Empty;
+
+    public System.Windows.Input.ICommand? OpenStartup { get; init; }
+
+    public bool HasStartup => OpenStartup is not null;
 }
 
 /// <summary>Données de l'onglet « Processus ».</summary>

@@ -47,11 +47,11 @@ public sealed record AuditReport(
     /// Ce qui ne doit rester qu'à l'écran ne sort jamais dans un fichier. Les listes de tâches et de pilotes gardées pour la
     /// comparaison entre deux audits non plus : personne ne les voit à l'écran, et un nom donné par l'utilisateur (« Imprimante de
     /// Marie ») échappe au masquage. Ce qui sert seulement à comparer une marque « voulu » n'y a pas sa place non plus, ni la
-    /// valeur courte du résumé, déjà dans la valeur constatée.
+    /// valeur courte du résumé, déjà dans la valeur constatée, ni le nom complet d'un appareil, déjà dans le titre.
     /// </summary>
     private AuditReport ForExport() => this with
     {
-        Modules = [.. Modules.Select(m => m with { Findings = [.. m.Findings.Select(f => f with { ScreenOnlyNote = null, Followed = null, FormerCurrent = null, ShortCurrent = null, State = null })] })],
+        Modules = [.. Modules.Select(m => m with { Findings = [.. m.Findings.Select(f => f with { ScreenOnlyNote = null, Followed = null, FormerCurrent = null, ShortCurrent = null, State = null, MeasuredLabel = null })] })],
     };
 
     private sealed class MaskedText(PrivacyFilter privacy) : JsonConverter<string>

@@ -88,8 +88,9 @@ upgrades and the optional PawnIO driver through winget, connection test (pings t
 router, Cloudflare 1.1.1.1 and Google 8.8.8.8), Wi-Fi walk (your router only), web
 searches (the name of a program or a part, sent to the search engine of your choice), and
 links that open in your browser (MAUS help site, GitHub, Microsoft help pages, vendor
-sites, YouTube). Some of these links carry a hardware model in their address; nothing is
-sent unless you open the link.
+sites, YouTube). Some of these links carry a hardware model, the number of a Windows
+update or your version of Windows in their address; nothing is sent unless you open
+the link.
 
 ---
 
@@ -194,5 +195,6 @@ winget, test de connexion (ping de votre box, de Cloudflare 1.1.1.1 et de Google
 balade Wi-Fi (votre box seulement), recherches web (le nom d'un programme ou d'une pièce,
 envoyé au moteur de recherche de votre choix) et liens ouverts dans votre navigateur (site
 d'aide de MAUS, GitHub, pages d'aide de Microsoft, sites des fabricants, YouTube).
-Certains de ces liens contiennent un modèle de matériel dans leur adresse ; rien n'est
-envoyé tant que vous n'ouvrez pas le lien.
+Certains de ces liens contiennent un modèle de matériel, le numéro d'une mise à jour de
+Windows ou votre version de Windows dans leur adresse ; rien n'est envoyé tant que vous
+n'ouvrez pas le lien.

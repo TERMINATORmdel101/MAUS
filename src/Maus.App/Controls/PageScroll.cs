@@ -1,5 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Threading;
 
 namespace Maus.App.Controls;
 
@@ -26,6 +28,42 @@ public static class PageScroll
     public static int GetTopOnChange(DependencyObject element) => (int)element.GetValue(TopOnChangeProperty);
 
     public static void SetTopOnChange(DependencyObject element, int value) => element.SetValue(TopOnChangeProperty, value);
+
+    /// <summary>
+    /// Chaque nouvelle valeur amène cet élément en haut de sa page et lui donne le clavier. Une fois la page remise en place : l'élément
+    /// pouvait être caché, donc sans position.
+    /// </summary>
+    public static readonly DependencyProperty ShowOnChangeProperty = DependencyProperty.RegisterAttached(
+        "ShowOnChange", typeof(int), typeof(PageScroll), new PropertyMetadata(0, OnShowRequested));
+
+    public static int GetShowOnChange(DependencyObject element) => (int)element.GetValue(ShowOnChangeProperty);
+
+    public static void SetShowOnChange(DependencyObject element, int value) => element.SetValue(ShowOnChangeProperty, value);
+
+    private static void OnShowRequested(DependencyObject element, DependencyPropertyChangedEventArgs e)
+    {
+        if (e.NewValue is > 0 && element is FrameworkElement target)
+        {
+            target.Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () => Show(target));
+        }
+    }
+
+    private static void Show(FrameworkElement target)
+    {
+        DependencyObject? parent = target;
+        while (parent is not (null or ScrollViewer))
+        {
+            parent = VisualTreeHelper.GetParent(parent);
+        }
+
+        if (parent is ScrollViewer page)
+        {
+            page.ScrollToVerticalOffset(page.VerticalOffset + target.TranslatePoint(default, page).Y);
+            page.UpdateLayout();
+        }
+
+        target.Focus();
+    }
 
     private static void OnEnabledChanged(DependencyObject element, DependencyPropertyChangedEventArgs e)
     {

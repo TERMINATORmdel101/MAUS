@@ -389,6 +389,7 @@ public class CrashTimelineTests
         var lines = Read(logs, cim).Lines;
 
         Assert.Equal(2, lines.Count);
+        Assert.Equal("KB5127694", lines[0].HotFix);
         var hotfix = lines[1];
         Assert.False(hotfix.HasTime);
         Assert.Contains("KB5121794", hotfix.What, StringComparison.Ordinal);

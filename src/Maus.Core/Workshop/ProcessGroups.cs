@@ -40,5 +40,5 @@ public static class ProcessGroups
             .Select(g => new ProcessGroup(g.First().Name, [.. g]))];
     }
 
-    private static bool IsSharedHost(string name) => SharedHosts.Contains(name) || SharedHosts.Contains(name + ".exe");
+    internal static bool IsSharedHost(string name) => SharedHosts.Contains(name) || SharedHosts.Contains(name + ".exe");
 }

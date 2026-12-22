@@ -28,6 +28,11 @@ public sealed class HardwareHealthModule : IAuditModule
     internal const int WearWarningPercent = 80;
 
     internal const double FreeSpaceWarningRatio = 0.15;
+
+    /// <summary>Constats que « Pourquoi mon PC est lent ? » reprend (<see cref="Simple.SlowPcAnswer"/>).</summary>
+    internal const string SystemDiskId = "M11.system-disk";
+    internal const string FreeSpaceId = "M11.free-space";
+
     /// <summary>Lecture la plus lente au-delà de laquelle MAUS en dit un mot : une information seulement. Valeur donnée par Microsoft pour
     /// <c>ReadLatencyMax</c> : au-delà, cela « peut indiquer un problème » du disque ou de son contrôleur (lu le 22/12/2026,
     /// https://learn.microsoft.com/en-us/windows-hardware/drivers/storage/msft-storagereliabilitycounter).</summary>
@@ -203,7 +208,7 @@ public sealed class HardwareHealthModule : IAuditModule
     /// <summary>Le disque qui porte la lettre du dossier Windows : sur un disque dur, tout le système ralentit.</summary>
     private static Finding DetectSystemDisk(ICimReader cim, IReadOnlyList<PhysicalDiskInfo> disks, char systemLetter)
     {
-        const string id = "M11.system-disk";
+        const string id = SystemDiskId;
         var title = T("Type du disque de Windows");
         PhysicalDiskInfo? disk;
         try
@@ -280,6 +285,7 @@ public sealed class HardwareHealthModule : IAuditModule
             FormerCurrent = current.Replace(T("SSD NVMe"), "SSD NVMe", StringComparison.Ordinal).Replace(T("SSD SATA"), "SSD SATA", StringComparison.Ordinal)
                 .Replace(T("carte SD"), "carte SD", StringComparison.Ordinal),
             MeasuredItem = disk.MeasuredItem,
+            MeasuredLabel = disk.MeasuredLabel,
             Expected = T("sain"),
             Explanation = T("État de santé global que Windows attribue au disque d'après ses propres diagnostics (SMART). "
                 + "Un disque en avertissement ou défaillant peut perdre des données à tout moment.")
@@ -407,6 +413,7 @@ public sealed class HardwareHealthModule : IAuditModule
             State = DiskState(disk, [.. codes, "errors " + log.MediaErrors.ToString(CultureInfo.InvariantCulture)]) with { Value = temperatureOnly ? 1 : 0 },
             Measures = ReliabilityMeasures(log.PercentageUsed, log.TemperatureCelsius, (long)Math.Min(log.MediaErrors, long.MaxValue)),
             MeasuredItem = disk.MeasuredItem,
+            MeasuredLabel = disk.MeasuredLabel,
             Expected = T("aucune alerte du disque, aucune erreur de données non corrigée, réserve au-dessus du seuil du fabricant"),
             Explanation = T("Un SSD NVMe tient lui-même un journal de santé : réserve de cellules de remplacement, usure estimée par le fabricant, heures d'utilisation, erreurs. "
                 + "L'usure estimée peut dépasser 100 % sans que le disque soit en panne : c'est la fin de l'endurance garantie."),
@@ -574,6 +581,7 @@ public sealed class HardwareHealthModule : IAuditModule
                 with { Value = wear >= WearWarningPercent ? wear.Value : 0, Gap = WantedGap.TenPointsMore },
             Measures = ReliabilityMeasures(wear, temperature, readErrors),
             MeasuredItem = disk.MeasuredItem,
+            MeasuredLabel = disk.MeasuredLabel,
             Expected = wearInNvmeLog
                 ? T("aucune erreur non corrigée")
                 : T("usure < {0} %, aucune erreur non corrigée", WearWarningPercent),
@@ -633,7 +641,7 @@ public sealed class HardwareHealthModule : IAuditModule
 
     private static Finding DetectFreeSpace(IFileSystemReader files, char systemLetter)
     {
-        const string id = "M11.free-space";
+        const string id = FreeSpaceId;
         var title = T("Espace libre sur le disque système");
         (long FreeBytes, long TotalBytes)? space;
         try

@@ -260,6 +260,7 @@ public class ProcessTests
         Assert.Contains("processeur", causes[0].Title, StringComparison.Ordinal);
         Assert.Contains("chrome.exe", causes[0].Explanation, StringComparison.Ordinal);
         Assert.Equal("M10", causes[1].ModuleId);
+        Assert.Equal([SlownessKind.Cpu, SlownessKind.Memory], causes.Select(c => c.Kind));
     }
 
     [Theory]

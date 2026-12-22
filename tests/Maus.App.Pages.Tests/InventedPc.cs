@@ -102,7 +102,7 @@ internal static class InventedPc
     public static CrashTimeline Crashes { get; } = new(
         [
             new(new DateTime(2026, 1, 4, 12, 0, 0), true, CrashTimelineKind.BlueScreen, "Code d'arrêt d'essai"),
-            new(new DateTime(2026, 1, 3), false, CrashTimelineKind.Update, "Correctif d'essai"),
+            new(new DateTime(2026, 1, 3), false, CrashTimelineKind.Update, "Correctif d'essai (KB5000001)"),
         ],
         [new("Écrans bleus", CrashTimelineState.Found, 1), new("Corrections de MAUS", CrashTimelineState.NotRead)],
         new DateTime(2026, 1, 5));

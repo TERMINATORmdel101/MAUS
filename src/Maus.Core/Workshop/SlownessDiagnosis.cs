@@ -3,7 +3,21 @@ using static Maus.Core.Localization.Texts;
 namespace Maus.Core.Workshop;
 
 /// <summary>Une cause probable de lenteur, avec le module de MAUS qui aide à la corriger.</summary>
-public sealed record SlownessCause(string Title, string Explanation, string? ModuleId, double Weight);
+public sealed record SlownessCause(string Title, string Explanation, string? ModuleId, double Weight)
+{
+    /// <summary>Ce qui était surchargé pendant la minute ; <c>null</c> : rien, ou une mesure qui ne permet pas de conclure.</summary>
+    public SlownessKind? Kind { get; init; }
+}
+
+/// <summary>Ce qu'une mesure a trouvé surchargé. L'ordre est celui de « Par quoi commencer » (<see cref="Simple.SlowPcAnswer"/>).</summary>
+public enum SlownessKind
+{
+    Memory,
+    Disk,
+    Cpu,
+    Heat,
+    Gpu,
+}
 
 /// <summary>
 /// « Pourquoi mon PC est lent ? » : à partir d'environ une minute de mesures, les causes principales, classées.
@@ -72,7 +86,7 @@ public static class SlownessDiagnosis
                     : T(" Le plus gourmand : {0} ({1:0} %) — {2}", topCpu.Name, topCpu.CpuPercent, what);
             }
 
-            causes.Add(new(T("Le processeur est très occupé ({0:0} % en moyenne)", cpu), T("Un ou plusieurs programmes utilisent le processeur en continu.") + who, "M12", cpu.Value));
+            causes.Add(new(T("Le processeur est très occupé ({0:0} % en moyenne)", cpu), T("Un ou plusieurs programmes utilisent le processeur en continu.") + who, "M12", cpu.Value) { Kind = SlownessKind.Cpu });
         }
 
         var topMemory = programs.MaxBy(g => g.PrivateBytes);
@@ -84,7 +98,7 @@ public static class SlownessDiagnosis
                 { Count: > 1 } => T(" Le plus gourmand : {0} ({1:0.0} Go en {2} processus).", topMemory.Name, topMemory.PrivateBytes / 1073741824.0, topMemory.Count),
                 _ => T(" Le plus gourmand : {0} ({1:0.0} Go).", topMemory.Name, topMemory.PrivateBytes / 1073741824.0),
             };
-            causes.Add(new(T("La mémoire vive est presque pleine ({0:0} %)", memory), T("Windows peut alors devoir écrire sur le disque ce qui ne tient plus en mémoire, ce qui ralentit tout.") + who, "M10", memory.Value));
+            causes.Add(new(T("La mémoire vive est presque pleine ({0:0} %)", memory), T("Windows peut alors devoir écrire sur le disque ce qui ne tient plus en mémoire, ce qui ralentit tout.") + who, "M10", memory.Value) { Kind = SlownessKind.Memory });
         }
 
         if (disk is >= DiskBusyPercent)
@@ -95,9 +109,9 @@ public static class SlownessDiagnosis
                 { IoBytesPerSecond: > 1_000_000 } top => T(" Celui qui lit et écrit le plus (disque, réseau, cache) : {0} ({1:0.0} Mo/s).", top.Name, top.IoBytesPerSecond / 1_048_576),
                 _ => string.Empty,
             };
-            causes.Add(busiest is not null && disks.Count > 1
-                ? new(T("Le disque {0} est saturé ({1:0} % d'activité)", busiest.Label(), disk), T("Un disque occupé en permanence fait attendre les programmes qui s'en servent ; c'est très sensible sur un disque dur.") + who, "M11", disk.Value)
-                : new(T("Le disque est saturé ({0:0} % d'activité)", disk), T("Un disque occupé en permanence fait attendre tous les programmes ; c'est très sensible sur un disque dur.") + who, "M11", disk.Value));
+            causes.Add((busiest is not null && disks.Count > 1
+                ? new SlownessCause(T("Le disque {0} est saturé ({1:0} % d'activité)", busiest.Label(), disk), T("Un disque occupé en permanence fait attendre les programmes qui s'en servent ; c'est très sensible sur un disque dur.") + who, "M11", disk.Value)
+                : new SlownessCause(T("Le disque est saturé ({0:0} % d'activité)", disk), T("Un disque occupé en permanence fait attendre tous les programmes ; c'est très sensible sur un disque dur.") + who, "M11", disk.Value)) with { Kind = SlownessKind.Disk });
         }
 
         // La limite du processeur ou de son fabricant, jamais la zone ACPI : approximative, et aucun seuil publié ne vaut pour toutes
@@ -106,7 +120,7 @@ public static class SlownessDiagnosis
         if (hottest is { CpuTemperatureC: { } hot } && ThermalRules.CpuLimit(hottest.CpuTjMaxC, cpuMaxC) is { } limit && hot >= limit)
         {
             causes.Add(new(T("Le processeur atteint sa limite de température ({0:0} °C sur {1} °C)", hot, limit),
-                T("À sa limite, le processeur baisse sa fréquence pour se protéger : tout ralentit. Certains modèles récents y montent volontairement en pleine charge ; au repos, vérifiez le refroidissement."), "M11", 90));
+                T("À sa limite, le processeur baisse sa fréquence pour se protéger : tout ralentit. Certains modèles récents y montent volontairement en pleine charge ; au repos, vérifiez le refroidissement."), "M11", 90) { Kind = SlownessKind.Heat });
         }
 
         if (gpu is >= GpuBusyPercent)
@@ -114,7 +128,7 @@ public static class SlownessDiagnosis
             var title = cards.Count > 1
                 ? T("La carte graphique {0} est à pleine charge ({1:0} %)", busiestCard.Name, gpu)
                 : T("La carte graphique est à pleine charge ({0:0} %)", gpu);
-            causes.Add(new(title, T("Normal pendant un jeu ; sinon, un programme utilise la carte graphique en arrière-plan."), "M09", gpu.Value));
+            causes.Add(new(title, T("Normal pendant un jeu ; sinon, un programme utilise la carte graphique en arrière-plan."), "M09", gpu.Value) { Kind = SlownessKind.Gpu });
         }
 
         if (causes.Count == 0 && (cpu is null || disk is null))

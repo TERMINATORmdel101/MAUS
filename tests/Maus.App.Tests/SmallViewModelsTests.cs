@@ -858,6 +858,60 @@ public sealed class SmallViewModelsTests
         Assert.DoesNotContain("Seuils de ce diagnostic", end, StringComparison.Ordinal);
     });
 
+    /// <summary>Pendant la minute, ce que le dernier test a vu se lit déjà ; l'action à faire en premier vient avec les causes.</summary>
+    [Fact]
+    public void A_diagnosis_recalls_the_last_test_while_it_measures_then_gives_one_action() => UiThread.Run(async () =>
+    {
+        using var bench = new TestBench();
+        const long gigabyte = 1L << 30;
+        bench.Fake.Answers["SampleSensorsAsync"] = _ => Reading() is var reading
+            ? reading with { Snapshot = reading.Snapshot with { MemoryUsedBytes = 95 * gigabyte, MemoryTotalBytes = 100 * gigabyte } } : null;
+        Maus.Core.Workshop.RawProcess Program(int pid, string path) =>
+            new(pid, Path.GetFileName(path), path, TimeSpan.FromSeconds(1), 2 * gigabyte, 2 * gigabyte, 0, Maus.Core.Workshop.ProcessRules.CurrentSessionId, new DateTime(2026, 1, 3));
+        bench.Fake.Answers["ReadProcessesAsync"] = _ => new Maus.Core.Engine.Broker.ProcessReading([Program(21, @"D:\Essai\auto.exe"), Program(22, @"D:\Autre\ouvert.exe")], new Dictionary<int, double>());
+        var space = TestBench.Finding("M11.free-space", FindingStatus.Warning);
+        var seen = Maus.Core.Simple.SlowPcAnswer.From([new ModuleResult("M11", "Santé", [space], TimeSpan.Zero)], DateTimeOffset.Now);
+        List<string> said = [];
+        List<string> opened = [];
+        using var workshop = new WorkshopViewModel((_, _) => true, bench.Store)
+        {
+            DiagnosisStep = TimeSpan.FromMilliseconds(30),
+            TestEnded = said.Add,
+            TestSeen = () => seen,
+            OpenModuleFindings = opened.Add,
+            ReadStartupPrograms = () => new([@"D:\Essai\auto.exe"], [], Complete: true),
+        };
+        Assert.False(workshop.HasTestSeen);
+
+        var diagnosis = Call(workshop, "DiagnoseAsync");
+        await Until(() => workshop.DiagnosisStatus.StartsWith("Mesure en cours", StringComparison.Ordinal));
+        Assert.Contains("valeur lue", workshop.TestSeenText, StringComparison.Ordinal);
+        Assert.StartsWith("Ce que le test a vu (test du ", workshop.TestSeenTitle, StringComparison.Ordinal);
+        Assert.False(workshop.HasFirstStep);
+        await diagnosis;
+
+        // La mémoire, mesurée, passe avant la place libre ; rien d'autre à ouvrir : la liste est sur cette page.
+        Assert.Contains("la mémoire vive est presque pleine", workshop.FirstStepText, StringComparison.Ordinal);
+        Assert.False(workshop.HasFirstStepModule);
+        Assert.Contains(workshop.FirstStepText, Assert.Single(said), StringComparison.Ordinal);
+        var memory = Assert.Single(workshop.ProcessList.Causes);
+        var parts = memory.Programs.Split(Environment.NewLine);
+        Assert.Contains("auto.exe", parts[0], StringComparison.Ordinal);
+        Assert.Contains("ouvert.exe", parts[1], StringComparison.Ordinal);
+        memory.OpenStartup!.Execute(null);
+        Assert.Equal(["M12"], opened);
+
+        // Liste du démarrage illisible : la cause reste, sans ce détail. Sans surcharge, l'action vient du test. Sans test, l'écran le dit.
+        bench.Fake.Answers["SampleSensorsAsync"] = _ => Reading();
+        await Call(workshop, "DiagnoseAsync");
+        Assert.StartsWith("Libérez de la place", workshop.FirstStepText, StringComparison.Ordinal);
+        workshop.OpenFirstStepCommand!.Execute(null);
+        Assert.Equal(["M12", "M11"], opened);
+        workshop.ShowTestSeen(null);
+        Assert.StartsWith("Pas encore de test", workshop.TestSeenText, StringComparison.Ordinal);
+        Assert.False(workshop.HasTestSeenTitle);
+    });
+
     /// <summary>Une première lecture en échec finit le diagnostic : la page le dit, et le bouton peut resservir.</summary>
     [Fact]
     public void A_diagnosis_whose_first_reading_fails_ends_and_says_so() => UiThread.Run(async () =>
@@ -3707,6 +3761,20 @@ public sealed class SmallViewModelsTests
         Assert.True(view.HasLink);
         Assert.Equal("https://learn.microsoft.com/fr-fr/windows/page-tres-longue", view.Link!.ToString());
         Assert.DoesNotContain("page-tres-longue", view.Advice, StringComparison.Ordinal);
+    }
+
+    /// <summary>Un numéro KB cité par un constat sur les mises à jour : un bouton par numéro, avec ce numéro dans son nom.</summary>
+    [Fact]
+    public void A_kb_number_in_an_update_finding_offers_the_page_of_microsoft()
+    {
+        var view = View(TestBench.Finding("M03.failed-updates") with { Current = "Mise à jour (KB5127648) : 3 échecs, Autre (KB5135566) : 1 échec" });
+
+        Assert.True(view.HasUpdatePages);
+        Assert.Equal(["Lire la page de Microsoft (KB5127648)", "Lire la page de Microsoft (KB5135566)"], view.UpdatePages.Select(p => p.Label));
+        Assert.Equal("https://support.microsoft.com/help/5127648", view.UpdatePages[0].Address.AbsoluteUri);
+        Assert.False(View(TestBench.Finding("M03.failed-updates") with { Current = "aucun échec" }).HasUpdatePages);
+        Assert.False(View(TestBench.Finding("M17.x") with { Current = "Appareil KB5127648" }).HasUpdatePages);
+        Assert.Contains("ne sait pas si votre problème y figure", Ui.MicrosoftPagesNote, StringComparison.Ordinal);
     }
 
     [Fact]

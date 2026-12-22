@@ -66,7 +66,7 @@ public sealed partial class CatalogFilesTests
         ["m03-windows-lifecycle.json"] =
         [
             "reviewed", "source", "windows10EndOfSupport", "releases[].version", "releases[].homePro", "releases[].enterpriseEducation", "releases[].released",
-            "releases[].enablementPackage", "releases[].enablementTarget", "releases[].ltsc", "releases[].iotLtsc",
+            "releases[].enablementPackage", "releases[].enablementTarget", "releases[].ltsc", "releases[].iotLtsc", "knownIssues", "releases[].knownIssues",
         ],
         ["m04-privacy-rules.json"] = RuleTechnicalFields,
         ["m06-visual-rules.json"] = RuleTechnicalFields,

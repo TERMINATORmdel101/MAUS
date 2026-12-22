@@ -67,6 +67,16 @@ Déjà écrit, pas encore publié.
 - Vos marques « voulu » déjà posées sur ces réglages restent valables ; leur bouton s'appelle maintenant « Retirer la marque ».
 - **Votre score peut monter sans que votre PC ait changé.** MAUS le dit, et ne l'annonce pas comme une hausse. Un profil de jeu choisi dans MAUS n'est plus présenté comme un changement du PC entre deux audits.
 
+### Un souci précis
+
+- **« Un souci précis ? »** : ce bouton, sur le constat, à la fin d'une réparation et sur l'accueil d'un PC déjà testé, mène tout droit à la liste « Que se passe-t-il ? » (PC lent, démarrage long, plantage…).
+- **La liste répond à quatre plaintes de plus** : une mise à jour de Windows qui ne s'installe pas, le son, le Bluetooth ou un appareil qui ne marche plus, un PC qui chauffe ou souffle fort, une batterie qui se vide vite (cette ligne n'apparaît que si le PC a une batterie).
+- **« Mon PC est lent » dit par quoi commencer** : une seule action en tête, dans un ordre choisi par MAUS et annoncé comme tel.
+- Pendant la minute de mesure, MAUS rappelle ce que le dernier test a vu et qui peut expliquer un PC lent : état des disques, place libre, disque dur, démarrage. Il donne l'heure du test et dit ce qui n'a pas été lu. Avec deux disques du même modèle, il dit lequel est en cause.
+- Mémoire presque pleine : MAUS sépare les programmes réglés pour se lancer avec Windows, ceux qui sont installés à côté d'eux, et ceux que vous avez sans doute ouverts.
+- MAUS le dit aussi : couper les réglages de vie privée ne rend pas le PC plus rapide.
+- **À côté d'un numéro de mise à jour (KB…), un bouton « Lire la page de Microsoft »** l'ouvre dans votre navigateur. Dans le Suivi, la carte « Mon PC a planté » ouvre aussi les problèmes connus de votre version de Windows. MAUS ne lit pas ces pages : il ne sait pas si votre problème y figure.
+
 ## 0.8.9 — 25/12/2026 — la version corrigée : plusieurs centaines de corrections, dans toutes les pages
 
 Pas de grande nouveauté : MAUS a été relu en entier par Claude (une IA d'Anthropic), page par page et contrôle par contrôle, et ce qui était faux, flou ou coupé a été corrigé. Trois idées reviennent partout : MAUS n'affirme que ce qu'il a lu, il dit ce qui s'est passé quand quelque chose échoue, et le même problème n'est compté qu'une fois. Si vous venez de la 0.8.8, les corrections de la 0.8.8.1 sont comprises. Le moteur administrateur garde ses 31 opérations.

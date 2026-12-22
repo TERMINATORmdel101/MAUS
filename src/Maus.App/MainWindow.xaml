@@ -164,6 +164,22 @@
                     <TextBlock controls:Glossary.Text="{Binding Explanation}" Margin="0,4,0,0" TextWrapping="Wrap" />
                     <TextBlock controls:Glossary.Text="{Binding Advice}" Margin="0,4,0,0" FontStyle="Italic" TextWrapping="Wrap"
                                Visibility="{Binding HasAdvice, Converter={StaticResource BoolToVisibility}}" />
+                    <!-- Numéro KB : la page de Microsoft sur cette mise à jour, ouverte dans le navigateur. -->
+                    <StackPanel Margin="0,6,0,0" Visibility="{Binding HasUpdatePages, Converter={StaticResource BoolToVisibility}}">
+                        <ItemsControl Focusable="False" ItemsSource="{Binding UpdatePages}">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <WrapPanel />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate DataType="{x:Type vm:UpdatePageLink}">
+                                    <Button Style="{StaticResource SoftButton}" Content="{Binding Label}" ToolTip="{Binding Address, Mode=OneWay}" Command="{Binding OpenCommand}" Padding="12,3" FontSize="{StaticResource FontSizeSmall}" Margin="0,0,6,4" />
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <TextBlock Text="{x:Static app:Ui.MicrosoftPagesNote}" FontSize="{StaticResource FontSizeSmall}" Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,4,0,0" />
+                    </StackPanel>
                     <TextBlock Text="{Binding ScreenOnlyNote}" Margin="0,4,0,0" TextWrapping="Wrap"
                                Visibility="{Binding HasScreenOnlyNote, Converter={StaticResource BoolToVisibility}}" />
                     <Border Margin="0,6,0,0" Padding="10,6" CornerRadius="6" BorderThickness="1"
@@ -801,7 +817,9 @@
                          Depuis la 0.8.8, il apparaît sous l'écran simple après « Plus d'outils ». Tests, Mon matériel, En direct : Atelier ;
                          Benchmark : barre de gauche ; rapport : Corrections. -->
                     <StackPanel Margin="0,14,0,0" Visibility="{Binding ShowSymptoms, Converter={StaticResource BoolToVisibility}}">
-                        <TextBlock Text="{x:Static app:Ui.SymptomsTitle}" Style="{StaticResource ZoneTitle}" Margin="0,0,0,4" />
+                        <!-- « Un souci précis ? » amène ce titre en haut de la page et lui donne le clavier ; la touche Tab n'y revient pas. -->
+                        <TextBlock Text="{x:Static app:Ui.SymptomsTitle}" Style="{StaticResource ZoneTitle}" HorizontalAlignment="Left" Margin="0,0,0,4" controls:PageScroll.ShowOnChange="{Binding SymptomRequests, Mode=OneWay}"
+                                   Focusable="True" KeyboardNavigation.IsTabStop="False" FocusVisualStyle="{DynamicResource MausFocusVisual}" />
                         <ItemsControl Focusable="False" ItemsSource="{Binding Symptoms}" AutomationProperties.Name="{x:Static app:Ui.SymptomsTitle}">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate DataType="{x:Type vm:SymptomRow}">
@@ -1488,6 +1506,16 @@
                                           MaxHeight="{Binding ActualHeight, ElementName=ProcessPage, Converter={StaticResource Half}}">
                                 <StackPanel>
                                     <TextBlock Text="{Binding Workshop.DiagnosisStatus}" Style="{StaticResource StatusLine}" Margin="0,0,0,8" />
+                                    <!-- Une seule action en tête, après la minute de mesure. -->
+                                    <Border Style="{StaticResource Banner}" BorderBrush="{StaticResource MausGreen}" Margin="0,0,0,6" Visibility="{Binding Workshop.HasFirstStep, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
+                                        <StackPanel>
+                                            <TextBlock Text="{x:Static app:Ui.SlowPcFirstStep}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                            <TextBlock Text="{Binding Workshop.FirstStepText, Mode=OneWay}" TextWrapping="Wrap" Margin="0,2,0,0" />
+                                            <TextBlock Text="{x:Static app:Ui.SlowPcOrder}" Style="{StaticResource Muted}" FontSize="{StaticResource FontSizeSmall}" TextWrapping="Wrap" Margin="0,2,0,0" />
+                                            <Button Style="{StaticResource SoftButton}" Content="{Binding Workshop.FirstStepModule, Mode=OneWay}" Command="{Binding Workshop.OpenFirstStepCommand, Mode=OneWay}" HorizontalAlignment="Left" Padding="10,2" FontSize="{StaticResource FontSizeSmall}" Margin="0,6,0,0"
+                                                    Visibility="{Binding Workshop.HasFirstStepModule, Mode=OneWay, Converter={StaticResource BoolToVisibility}}" />
+                                        </StackPanel>
+                                    </Border>
                                     <ItemsControl Focusable="False" ItemsSource="{Binding Workshop.ProcessList.Causes}">
                                         <ItemsControl.ItemTemplate>
                                             <DataTemplate DataType="{x:Type ws:CauseViewModel}">
@@ -1495,15 +1523,27 @@
                                                     <StackPanel>
                                                         <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap" />
                                                         <TextBlock Text="{Binding Explanation}" TextWrapping="Wrap" Margin="0,2,0,0" />
-                                                        <Button Style="{StaticResource SoftButton}" Content="{Binding Module}" Command="{Binding OpenModule}" HorizontalAlignment="Left" Padding="10,2" FontSize="{StaticResource FontSizeSmall}" Margin="0,6,0,0"
-                                                                Visibility="{Binding HasModule, Converter={StaticResource BoolToVisibility}}" />
+                                                        <TextBlock Text="{Binding Programs}" TextWrapping="Wrap" Margin="0,2,0,0" Visibility="{Binding HasPrograms, Converter={StaticResource BoolToVisibility}}" />
+                                                        <WrapPanel>
+                                                            <Button Style="{StaticResource SoftButton}" Content="{Binding Module}" Command="{Binding OpenModule}" Padding="10,2" FontSize="{StaticResource FontSizeSmall}" Margin="0,6,8,0"
+                                                                    Visibility="{Binding HasModule, Converter={StaticResource BoolToVisibility}}" />
+                                                            <Button Style="{StaticResource SoftButton}" Content="{Binding Startup}" Command="{Binding OpenStartup}" Padding="10,2" FontSize="{StaticResource FontSizeSmall}" Margin="0,6,0,0"
+                                                                    Visibility="{Binding HasStartup, Converter={StaticResource BoolToVisibility}}" />
+                                                        </WrapPanel>
                                                     </StackPanel>
                                                 </Border>
                                             </DataTemplate>
                                         </ItemsControl.ItemTemplate>
                                     </ItemsControl>
+                                    <!-- Ce que le dernier test a vu : à lire pendant la minute de mesure, puis sous les causes. -->
+                                    <StackPanel Margin="0,0,0,8" Visibility="{Binding Workshop.HasTestSeen, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
+                                        <TextBlock Text="{Binding Workshop.TestSeenTitle, Mode=OneWay}" FontWeight="SemiBold" TextWrapping="Wrap" Visibility="{Binding Workshop.HasTestSeenTitle, Mode=OneWay, Converter={StaticResource BoolToVisibility}}" />
+                                        <TextBlock Text="{Binding Workshop.TestSeenText, Mode=OneWay}" TextWrapping="Wrap" Margin="0,2,0,0" />
+                                    </StackPanel>
                                     <TextBlock Text="{Binding Workshop.LastRestartText}" Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,0,0,8"
                                                Visibility="{Binding Workshop.HasLastRestart, Mode=OneWay, Converter={StaticResource BoolToVisibility}}" />
+                                    <TextBlock Text="{x:Static app:Ui.SlowPcPrivacy}" Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,0,0,8"
+                                               Visibility="{Binding Workshop.HasCauses, Mode=OneWay, Converter={StaticResource BoolToVisibility}}" />
                                     <!-- La suite du diagnostic : corriger, ou tester le matériel (0.8.6). -->
                                     <WrapPanel Margin="0,0,0,8" Visibility="{Binding Workshop.HasCauses, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
                                         <Button Style="{StaticResource SoftButton}" Visibility="{Binding HasProposedChanges, Converter={StaticResource BoolToVisibility}}" Content="{Binding FixNowLabel}" Command="{Binding GoToCommand}" CommandParameter="2" Margin="0,0,8,0" />

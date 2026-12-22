@@ -36,7 +36,7 @@ Publier plus vite, avec l'accord de l'auteur : un défaut grave, une faille, ou 
    - Intel : les adresses `downloadUrl` du catalogue.
    - Change la version, sa date et le commentaire des sources. `checkedOn` seulement si **toutes** les branches ont été lues.
    - Aucun essai à toucher. Une carte change de branche chez son fabricant : adapte aussi `GpuParsersTests`.
-2. **Windows** : https://learn.microsoft.com/en-us/windows/release-health/windows11-release-information. Compare avec `m03-windows-lifecycle.json`, change `reviewed`. Les dates et la dernière build sont aussi dans `WindowsUpdateModuleTests` : change les deux ensemble.
+2. **Windows** : https://learn.microsoft.com/en-us/windows/release-health/windows11-release-information. Compare avec `m03-windows-lifecycle.json`, change `reviewed`. Les dates et la dernière build sont aussi dans `WindowsUpdateModuleTests` : change les deux ensemble. Ouvre aussi les pages `knownIssues` du catalogue : si Microsoft renvoie vers la page générale, retire ce champ de la version concernée.
 3. **.NET** : https://raw.githubusercontent.com/dotnet/core/main/release-notes/releases-index.json, bloc `"channel-version": "10.0"`. Lis les notes de la version, et trie comme ci-dessus. MAUS se fabrique toujours sur GitHub, qui prend le dernier .NET 10.
 4. **Fonctions retirées de Windows** : https://learn.microsoft.com/en-us/windows/whats-new/deprecated-features. MAUS en conseille-t-il encore une ?
 5. **Signalements** : les tickets ouverts par les utilisateurs, et l'onglet « Security ».
@@ -119,7 +119,7 @@ Attends la fiche du fabricant. Cinq endroits :
 ## Une nouvelle version de Windows 11 (chaque automne)
 
 1. Attends la sortie officielle.
-2. Ajoute-la en tête de `m03-windows-lifecycle.json` : numéro de build, version, date de sortie (`released`), deux dates de fin. Recopie les dates : ce sont d'habitude des deuxièmes mardis. Une version livrée seulement sur des PC neufs, comme la 26H1, porte aussi `"newDevicesOnly": true` : sinon, MAUS la conseille à tous.
+2. Ajoute-la en tête de `m03-windows-lifecycle.json` : numéro de build, version, date de sortie (`released`), deux dates de fin, et sa page de problèmes connus (`knownIssues`), de la forme `https://learn.microsoft.com/windows/release-health/status-windows-11-26h2`, avec le nom de la version en minuscules. Ouvre cette page avant de l'écrire. Sans ce champ, l'essai `The_newest_versions_of_the_catalog_have_their_page` échoue. Recopie les dates : ce sont d'habitude des deuxièmes mardis. Une version livrée seulement sur des PC neufs, comme la 26H1, porte aussi `"newDevicesOnly": true` : sinon, MAUS la conseille à tous.
 3. Relis `enablementPackage`, `enablementTarget` et `enablementMinimumUbr` des **anciennes** versions (la 24H2 et la 25H2 au 22/12/2026) :
    - Microsoft publie un paquet d'activation vers la nouvelle version : change les trois champs des versions qu'il accepte, retire-les des autres.
    - Aucun paquet vers la nouvelle version : retire ces trois champs partout. Sinon, MAUS continue de conseiller l'ancienne version.

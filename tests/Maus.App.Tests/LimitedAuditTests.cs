@@ -17,9 +17,9 @@ public sealed class LimitedAuditTests
 {
     private static readonly DateTimeOffset Day = DateTimeOffset.Now.AddDays(-3);
 
-    private static readonly string[] NeedAudit = ["Mon PC démarre lentement", "Mon PC se réveille la nuit", "Mon PC est-il bien protégé ?", "Je veux demander de l'aide"];
+    private static readonly string[] NeedAudit = ["Mon PC démarre lentement", "Mon PC se réveille la nuit", "La batterie se vide vite", "Une mise à jour de Windows ne s'installe pas", "Le son, le Bluetooth ou un appareil ne marche plus", "Mon PC est-il bien protégé ?", "Je veux demander de l'aide"];
 
-    private static readonly string[] NeedNoAudit = ["Mon PC est lent", "Mon PC a planté ou s'est éteint tout seul", "La barre des tâches ne répond plus", "Je n'ai plus de place sur le disque", "Internet rame", "Le son craque ou les jeux saccadent"];
+    private static readonly string[] NeedNoAudit = ["Mon PC est lent", "Mon PC chauffe ou souffle fort", "Mon PC a planté ou s'est éteint tout seul", "La barre des tâches ne répond plus", "Je n'ai plus de place sur le disque", "Internet rame", "Le son craque ou les jeux saccadent"];
 
     private static TestBench Limited(params PlannedChange[] plan)
     {
@@ -1053,6 +1053,8 @@ public sealed class LimitedAuditTests
     {
         using var bench = new TestBench();
         var model = bench.ViewModel;
+        model.ReadHasBattery = () => true;
+        Assert.Equal(NeedAudit.Length + NeedNoAudit.Length, model.Symptoms.Count);
 
         foreach (var title in NeedAudit)
         {
@@ -1078,9 +1080,14 @@ public sealed class LimitedAuditTests
         using var bench = new TestBench();
         bench.Results.Add(new("M12", "Démarrage", [TestBench.Finding("M12.boot-time")], TimeSpan.Zero));
         var model = bench.ViewModel;
+        model.ReadHasBattery = () => true;
         await model.RunAuditAsync();
 
-        foreach (var (title, module) in new[] { ("Mon PC démarre lentement", "M12"), ("Mon PC se réveille la nuit", "M05") })
+        foreach (var (title, module) in new[]
+        {
+            ("Mon PC démarre lentement", "M12"), ("Mon PC se réveille la nuit", "M05"), ("La batterie se vide vite", "M16"),
+            ("Une mise à jour de Windows ne s'installe pas", "M03"), ("Le son, le Bluetooth ou un appareil ne marche plus", "M17"),
+        })
         {
             model.SelectedTab = 0;
             model.ShowByModule = false;
@@ -1093,6 +1100,46 @@ public sealed class LimitedAuditTests
             Assert.True(model.ShowByModule);
             Assert.Equal(module, model.SelectedModule?.Id);
         }
+    });
+
+    /// <summary>Un PC sans batterie n'a pas de ligne sur elle ; Windows n'est interrogé qu'une fois, même si la liste est relue.</summary>
+    [Fact]
+    public void Without_a_battery_no_line_speaks_of_it() => UiThread.Run(() =>
+    {
+        using var bench = new TestBench();
+        var reads = 0;
+        bench.ViewModel.ReadHasBattery = () =>
+        {
+            reads++;
+            return false;
+        };
+
+        Assert.DoesNotContain(bench.ViewModel.Symptoms, s => s.Title.Contains("batterie", StringComparison.Ordinal));
+        Assert.DoesNotContain(bench.ViewModel.Symptoms, s => s.Title.Contains("batterie", StringComparison.Ordinal));
+        Assert.Equal(1, reads);
+        return Task.CompletedTask;
+    });
+
+    /// <summary>« Mon PC chauffe » : le bon onglet et la bonne tuile, et la charge est annoncée ; le test ne part pas de là.</summary>
+    [Fact]
+    public void A_hot_pc_opens_the_tests_on_the_processor_tile_and_starts_nothing() => UiThread.Run(() =>
+    {
+        using var bench = new TestBench();
+        var model = bench.ViewModel;
+        var workshop = model.Workshop;
+        workshop.Stop();
+        workshop.ShowRamTests = true;
+        var row = Row(model, "Mon PC chauffe ou souffle fort");
+        Assert.Contains("« Refroidissement »", row.Detail, StringComparison.Ordinal);
+        Assert.Contains("fait travailler le processeur", row.Detail, StringComparison.Ordinal);
+
+        row.Action.Execute(null);
+
+        Assert.Equal(MainViewModel.TabWorkshop, model.SelectedTab);
+        Assert.Equal(Maus.App.ViewModels.Workshop.WorkshopViewModel.SectionTests, workshop.Section);
+        Assert.True(workshop.ShowCpuTests);
+        Assert.Empty(bench.Questions);
+        return Task.CompletedTask;
     });
 
     /// <summary>0.8.7.2 : « La barre des tâches ne répond plus ». Le faux Explorateur du banc d'essai : le vrai n'est jamais arrêté.</summary>

@@ -12,6 +12,35 @@ namespace Maus.App.Tests;
 public sealed class SimpleHomeLayoutTests
 {
     [Fact]
+    public void A_precise_problem_opens_the_other_tools_and_asks_for_the_list_each_time() => UiThread.Run(() =>
+    {
+        var saved = AppearanceManager.Current;
+        try
+        {
+            AppearanceManager.Remember(saved with { TechnicianMode = false });
+            using var bench = new TestBench();
+            var model = bench.ViewModel;
+            model.SelectedTab = MainViewModel.TabHome;
+
+            model.SimpleHome.SymptomsCommand.Execute(null);
+            Assert.True(model.ShowNavBar);
+            Assert.True(model.ShowSymptoms);
+            Assert.True(model.SimpleHome.MoreToolsShown);
+            Assert.Equal(1, model.SymptomRequests);
+
+            // La liste est déjà là : la page y retourne.
+            model.SimpleHome.SymptomsCommand.Execute(null);
+            Assert.Equal(2, model.SymptomRequests);
+        }
+        finally
+        {
+            AppearanceManager.Remember(saved);
+        }
+
+        return Task.CompletedTask;
+    });
+
+    [Fact]
     public void On_the_simple_home_the_bar_hides_and_every_way_out_brings_it_back() => UiThread.Run(() =>
     {
         var saved = AppearanceManager.Current;

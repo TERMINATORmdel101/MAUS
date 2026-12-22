@@ -34,6 +34,10 @@ public sealed class StartupAppsModule : Fixes.IFixableModule
     /// <summary>Tâches à vérifier : un constat à part, pour que la liste suivie des tâches d'ouverture de session ne change pas.</summary>
     internal const string SuspiciousTasksId = "M12.suspicious-tasks";
 
+    /// <summary>Constats que « Pourquoi mon PC est lent ? » reprend (<see cref="Simple.SlowPcAnswer"/>).</summary>
+    internal const string SummaryId = "M12.summary";
+    internal const string BootTimeId = "M12.boot-time";
+
     private static string SummaryCategory => T("Vue d'ensemble");
     private static string UnknownCategory => T("Inconnu");
     private static string SuspiciousCategory => T("Suspect");
@@ -92,7 +96,7 @@ public sealed class StartupAppsModule : Fixes.IFixableModule
         ArgumentNullException.ThrowIfNull(context);
 
         var findings = new List<Finding>();
-        var entries = CollectEntries(context, findings);
+        var entries = CollectEntries(context.Registry, context.Files, context.Packages, findings);
         cancellationToken.ThrowIfCancellationRequested();
 
         var windowsDirectory = _environment.Expand("%SystemRoot%").TrimEnd('\\');
@@ -118,7 +122,7 @@ public sealed class StartupAppsModule : Fixes.IFixableModule
         ArgumentNullException.ThrowIfNull(context);
 
         var byId = findings.ToDictionary(f => f.Id, StringComparer.Ordinal);
-        var entries = CollectEntries(context, []);
+        var entries = CollectEntries(context.Registry, context.Files, context.Packages, []);
         var windowsDirectory = _environment.Expand("%SystemRoot%").TrimEnd('\\');
         var used = new HashSet<string>(StringComparer.Ordinal);
         var disabled = new byte[12];
@@ -272,17 +276,60 @@ public sealed class StartupAppsModule : Fixes.IFixableModule
         return names.Any(name => IsSecuritySoftware(Catalog.Value.Match(string.Empty, name, null)));
     }
 
-    private List<StartupEntry> CollectEntries(AuditContext context, List<Finding> findings)
+    /// <summary>
+    /// Cette entrée lance un programme dont on peut se passer : ni « à garder », ni un programme effacé, qui ne se lance plus.
+    /// L'identifiant commence par la source ; voir <see cref="Verdict"/> pour la page des Paramètres d'une entrée orpheline.
+    /// </summary>
+    internal static bool LaunchesSomethingOptional(Finding entry) =>
+        entry is { Enabled: true, Status: FindingStatus.Improvable, AcknowledgedFrom: null }
+        && (entry.SettingsPage is null || entry.Id.StartsWith("M12.store-", StringComparison.Ordinal));
+
+    /// <summary>
+    /// Le décompte du résumé, refait d'après les constats : un programme marqué « voulu » ou effacé n'est plus dit « à désactiver ». Les
+    /// entrées lues dans le profil d'un autre compte n'y sont pas.
+    /// </summary>
+    internal static string CountLaunches(IEnumerable<Finding> findings)
+    {
+        var entries = findings.Where(f => f.Enabled is not null && f.Status != FindingStatus.Unknown).ToList();
+        var once = RegistrySources.Where(s => s is { ApprovedKey: null, ByPolicy: false }).Select(s => $"M12.{s.Id}-").ToList();
+        return CountText(
+            entries.Count(f => f.Enabled == true && !once.Exists(source => f.Id.StartsWith(source, StringComparison.Ordinal))),
+            entries.Count,
+            entries.Count(LaunchesSomethingOptional),
+            entries.Count(f => f.Status == FindingStatus.Warning));
+    }
+
+    private static string CountText(int active, int total, int optional, int suspicious)
+    {
+        var text = T("{0} sur {1}, dont {2} à désactiver sans problème", Plural(active, T("{0} lancement actif"), T("{0} lancements actifs")), total, optional);
+        return suspicious > 0 ? text + Plural(suspicious, T(" et {0} suspect"), T(" et {0} suspects")) : text;
+    }
+
+    /// <summary>
+    /// Programmes réglés pour se lancer à chaque ouverture de session, lus maintenant et sans rien modifier. Les tâches planifiées et
+    /// les services n'en font pas partie.
+    /// </summary>
+    public Workshop.StartupPrograms ReadPrograms(IRegistryReader registry, IFileSystemReader files, IPackageInventory packages)
+    {
+        var unread = new List<Finding>();
+        var active = CollectEntries(registry, files, packages, unread).Where(e => e.Approval.Enabled && !e.RunOnce).ToList();
+        return new(
+            [.. active.Select(e => e.Executable).OfType<string>().Where(IsLocalPath)],
+            [.. active.Select(e => e.PackageName).OfType<string>()],
+            Complete: unread.Count == 0 && !active.Exists(e => e.UnreadableShortcut || e.ProgramUncertain));
+    }
+
+    private List<StartupEntry> CollectEntries(IRegistryReader registry, IFileSystemReader files, IPackageInventory packages, List<Finding> findings)
     {
         var entries = new List<StartupEntry>();
         foreach (var source in RegistrySources)
         {
-            ReadRegistrySource(context.Registry, context.Files, source, entries, findings);
+            ReadRegistrySource(registry, files, source, entries, findings);
         }
 
-        ReadFolderSource(context, "user-folder", T("dossier Démarrage de l'utilisateur"), _environment.UserStartupFolder, RegistryHive.CurrentUser, entries, findings);
-        ReadFolderSource(context, "common-folder", T("dossier Démarrage commun"), _environment.CommonStartupFolder, RegistryHive.LocalMachine, entries, findings);
-        ReadStoreTasks(context, entries, findings);
+        ReadFolderSource(registry, files, "user-folder", T("dossier Démarrage de l'utilisateur"), _environment.UserStartupFolder, RegistryHive.CurrentUser, entries, findings);
+        ReadFolderSource(registry, files, "common-folder", T("dossier Démarrage commun"), _environment.CommonStartupFolder, RegistryHive.LocalMachine, entries, findings);
+        ReadStoreTasks(registry, packages, entries, findings);
         return entries;
     }
 
@@ -342,7 +389,7 @@ public sealed class StartupAppsModule : Fixes.IFixableModule
     internal static byte[]? ReadApproval(IRegistryReader registry, RegistryHive hive, string approvedKey, string name) =>
         RegistryReaderExtensions.OrNull(() => registry.GetBinary(hive, $@"{ApprovedPath}\{approvedKey}", name));
 
-    private void ReadFolderSource(AuditContext context, string id, string label, string? folder, RegistryHive approvalHive, List<StartupEntry> entries, List<Finding> findings)
+    private void ReadFolderSource(IRegistryReader registry, IFileSystemReader reader, string id, string label, string? folder, RegistryHive approvalHive, List<StartupEntry> entries, List<Finding> findings)
     {
         if (string.IsNullOrEmpty(folder))
         {
@@ -360,7 +407,7 @@ public sealed class StartupAppsModule : Fixes.IFixableModule
         IReadOnlyList<string> files;
         try
         {
-            files = context.Files.EnumerateFiles(folder);
+            files = reader.EnumerateFiles(folder);
         }
         catch (Exception ex) when (ex is MausAccessDeniedException or IOException)
         {
@@ -380,7 +427,7 @@ public sealed class StartupAppsModule : Fixes.IFixableModule
             var shortcut = isShortcut ? _environment.ResolveShortcut(file) : null;
             var target = isShortcut ? shortcut?.Target : file;
             var arguments = shortcut?.Arguments ?? string.Empty;
-            var approval = StartupParsers.ParseApproval(ReadApproval(context.Registry, approvalHive, "StartupFolder", fileName));
+            var approval = StartupParsers.ParseApproval(ReadApproval(registry, approvalHive, "StartupFolder", fileName));
             var command = isShortcut ? $"{file} → {target ?? T("cible non lisible")}{(arguments.Length > 0 ? " " + arguments : string.Empty)}" : file;
             entries.Add(new StartupEntry(id, label, fileName, Path.GetFileNameWithoutExtension(fileName), command, target, arguments, approval, false, null, null)
             {
@@ -393,12 +440,12 @@ public sealed class StartupAppsModule : Fixes.IFixableModule
     }
 
     /// <summary>Tâches StartupTask des applications du Store : état 2 (activé) ou 4 (activé par stratégie), sinon désactivé.</summary>
-    private static void ReadStoreTasks(AuditContext context, List<StartupEntry> entries, List<Finding> findings)
+    private static void ReadStoreTasks(IRegistryReader registry, IPackageInventory inventory, List<StartupEntry> entries, List<Finding> findings)
     {
         IReadOnlyList<InstalledPackage> packages;
         try
         {
-            packages = context.Packages.GetUserPackages();
+            packages = inventory.GetUserPackages();
         }
         catch (Exception ex) when (ex is MausAccessDeniedException or DataSourceUnavailableException or COMException or UnauthorizedAccessException)
         {
@@ -407,12 +454,12 @@ public sealed class StartupAppsModule : Fixes.IFixableModule
 
         try
         {
-            foreach (var familyName in context.Registry.GetSubKeyNames(RegistryHive.CurrentUser, StoreTasksPath))
+            foreach (var familyName in registry.GetSubKeyNames(RegistryHive.CurrentUser, StoreTasksPath))
             {
                 var familyPath = $@"{StoreTasksPath}\{familyName}";
-                foreach (var taskId in context.Registry.GetSubKeyNames(RegistryHive.CurrentUser, familyPath))
+                foreach (var taskId in registry.GetSubKeyNames(RegistryHive.CurrentUser, familyPath))
                 {
-                    var state = context.Registry.GetDword(RegistryHive.CurrentUser, $@"{familyPath}\{taskId}", "State");
+                    var state = registry.GetDword(RegistryHive.CurrentUser, $@"{familyPath}\{taskId}", "State");
                     if (state is null)
                     {
                         continue;
@@ -647,19 +694,13 @@ public sealed class StartupAppsModule : Fixes.IFixableModule
         var active = entries.Count(e => e.Approval.Enabled && !e.RunOnce);
         var improvable = entryFindings.Count(f => f.Status == FindingStatus.Improvable);
         var suspicious = entryFindings.Count(f => f.Status == FindingStatus.Warning);
-        var current = T("{0} sur {1}, dont {2} à désactiver sans problème", Plural(active, T("{0} lancement actif"), T("{0} lancements actifs")), entries.Count, improvable);
-        if (suspicious > 0)
-        {
-            current += Plural(suspicious, T(" et {0} suspect"), T(" et {0} suspects"));
-        }
-
         return new Finding
         {
-            Id = "M12.summary",
+            Id = SummaryId,
             Title = T("Programmes lancés à l'ouverture de session"),
             Category = SummaryCategory,
             Status = FindingStatus.Info,
-            Current = current,
+            Current = CountText(active, entries.Count, improvable, suspicious),
             Explanation = T("Chaque application lancée au démarrage retarde l'ouverture de session, occupe de la mémoire et parfois le processeur "
                 + "en arrière-plan. Au-delà des réglages Windows, c'est ici que se gagne la performance au quotidien, surtout avec 8 Go de "
                 + "mémoire ou un disque dur. Désactiver une entrée ne désinstalle rien : l'application se lance toujours quand vous l'ouvrez. "
@@ -695,7 +736,7 @@ public sealed class StartupAppsModule : Fixes.IFixableModule
     /// <summary>Événement 100 (durée du démarrage) et 101 (application qui ralentit le démarrage) du journal Diagnostics-Performance.</summary>
     private static Finding DetectBootTime(AuditContext context)
     {
-        const string id = "M12.boot-time";
+        const string id = BootTimeId;
         var title = T("Durée du dernier démarrage mesurée par Windows");
         IReadOnlyList<EventRecordInfo> events;
         try

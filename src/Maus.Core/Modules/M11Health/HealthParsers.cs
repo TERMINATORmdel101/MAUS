@@ -29,6 +29,9 @@ internal sealed record PhysicalDiskInfo(
     /// </summary>
     public string? MeasuredItem => Unnamed ? null : Name;
 
+    /// <summary>Voir <see cref="Finding.MeasuredLabel"/>.</summary>
+    public string? MeasuredLabel => TitleName == MeasuredItem ? null : TitleName;
+
     /// <summary>SSD : <c>MediaType</c> 4 (SSD) ou 5 (SCM), bus NVMe, ou vitesse de rotation nulle (« non rotatif »).</summary>
     public bool IsSsd => MediaType is 4 or 5 || BusType == 17 || (MediaType == 0 && SpindleSpeed == 0);
 
