@@ -262,9 +262,10 @@ internal sealed class TestBench : IDisposable
                 return SoftwareList();
             },
             PickSoftwareUpdates = updates => PickSoftware(updates),
-            AskLaptopChoice = () =>
+            AskLaptopChoice = withoutAdvice =>
             {
                 LaptopQuestions++;
+                LaptopQuestionWithoutAdvice = withoutAdvice;
                 return null;
             },
 
@@ -284,7 +285,7 @@ internal sealed class TestBench : IDisposable
             Engine = Engine,
             PreferencesStore = preferences ?? Store,
             Confirm = Ask,
-            AskLaptopChoice = () => laptopChoice,
+            AskLaptopChoice = _ => laptopChoice,
             SwitchLanguage = (code, _) => (switchLanguage ?? NoteLanguage)(code),
         };
 
@@ -337,6 +338,9 @@ internal sealed class TestBench : IDisposable
     public IMausEngine Engine { get; }
 
     public int LaptopQuestions { get; private set; }
+
+    /// <summary>La dernière question du portable a été posée sans rien recommander sur secteur.</summary>
+    public bool LaptopQuestionWithoutAdvice { get; private set; }
 
     /// <summary>Carnet de santé : il note aussi un audit sans droits, à part des historiques ci-dessous.</summary>
     public string HealthLogPath => Path.Combine(_folder, "carnet", "health-log.json");

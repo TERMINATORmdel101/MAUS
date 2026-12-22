@@ -544,6 +544,20 @@ public sealed class PowerModule : Fixes.IFixableModule
         var onlyAboutPolicy = imposedByPolicy && !compliant && !onlyPowerMode;
         finding = aboutFasterMode && !onlyAboutPolicy ? WithFasterModeNote(finding) : finding;
 
+        // Fixe sans « Haute performance » : « Utilisation normale » y est le bon mode de gestion, mais le mode d'alimentation le plus économe
+        // n'est pas dit conforme. Une information, sans correction : MAUS n'écrit pas ce mode d'alimentation sur un fixe.
+        if (profile == PowerProfile.Desktop && compliant && onlyPowerMode && overlays?.Ac.Guid == PowerSchemes.OverlayBestEfficiency)
+        {
+            return WithFasterModeNote(finding with
+            {
+                Status = FindingStatus.Info,
+                Severity = Severity.Info,
+                Expected = null,
+                Explanation = T("Le mode d'alimentation « Meilleure efficacité énergétique » économise l'énergie et rend ce PC un peu moins réactif.") + " " + finding.Explanation,
+                Advice = T("Si vous voulez un PC plus réactif, choisir le mode « Équilibré » dans {0}.", powerPage),
+            });
+        }
+
         // Fixe ordinaire en « Utilisation normale » : un bon choix, pas un défaut ; un mode plus rapide reste proposé (décision du porteur du
         // 22/12/2026). « Économie d'énergie », le mode d'alimentation le plus économe et un mode personnalisé restent un écart.
         return profile == PowerProfile.Desktop && !compliant && onlyPowerMode && !economyMode ? finding.AsChoice(finding.Advice) : finding;
@@ -752,7 +766,9 @@ public sealed class PowerModule : Fixes.IFixableModule
 
             // Une marque « voulu » posée avant que MAUS lise la stratégie tient toujours.
             FormerCurrent = required && hiberboot is null ? T("activé (réglage Windows par défaut)") : null,
-            Expected = T("désactivé"),
+
+            // Activé mais sans effet : rien n'est à changer, donc rien n'est « attendu ».
+            Expected = enabled ? null : T("désactivé"),
             Explanation = T("Actif, le démarrage rapide recharge à chaque allumage le noyau et les pilotes figés dans le fichier hiberfil.sys : ils ne repartent pas de zéro, et la mesure du temps de démarrage est faussée. Il n'agit que si la veille prolongée est disponible.")
                 + (required && !effective ? T(" Une stratégie de ce PC demande le démarrage rapide.") : string.Empty),
             // Le conseil cite lui-même la stratégie : l'accueil simple ne montre que lui et la première phrase de l'explication.

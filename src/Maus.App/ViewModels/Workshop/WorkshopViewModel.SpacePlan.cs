@@ -96,11 +96,25 @@ public sealed partial class WorkshopViewModel
         }),
     };
 
-    /// <summary>La Corbeille est relue, après la liste des lecteurs, à chaque entrée dans la page Stockage.</summary>
+    /// <summary>
+    /// La Corbeille est relue, après la liste des lecteurs, à chaque entrée dans la page Stockage. Contenu inchangé : la liste n'est pas
+    /// refaite, le clavier et le lecteur d'écran gardent leur place.
+    /// </summary>
     private async Task ReadRecycleBinAsync()
     {
-        _recycleBin = await Task.Run(ReadRecycleBin);
-        _recycleBinRead = true;
+        var content = await Task.Run(ReadRecycleBin);
+        if (_recycleBinRead && content == _recycleBin)
+        {
+            return;
+        }
+
+        (_recycleBin, _recycleBinRead) = (content, true);
         OnPropertyChanged(nameof(SpaceLines));
     }
+
+    /// <summary>MAUS revient devant : la Corbeille a pu être vidée depuis, avec le bouton de cette page. Rien pendant un test ou une analyse.</summary>
+    internal Task RefreshRecycleBinAsync() =>
+        !_stopped && _recycleBinRead && IsShown && Section == SectionStorage && !IsScanning && !TestOrBenchmark && !_seriesConfirmed
+            ? ReadRecycleBinAsync()
+            : Task.CompletedTask;
 }

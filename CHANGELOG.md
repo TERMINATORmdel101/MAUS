@@ -19,7 +19,7 @@ Déjà écrit, pas encore publié.
 - **Le lendemain d'une réparation, l'accueil rappelle « Dernières corrections »** avec leur date, et « Voir l'Historique » ouvre la page où elles s'annulent. La ligne disparaît quand il n'y a plus rien à annuler.
 - **L'écran de fin nomme ce que MAUS a changé** : « Ce que MAUS a changé (3) », avec le même compte que « 3 réparations faites ». La liste est repliée au-delà de cinq lignes.
 - **Après un écran bleu ou un arrêt brutal, MAUS le dit à son ouverture suivante** : une carte donne la date, ce que cela peut être (une piste, pas une preuve), la première chose à faire et un bouton vers le bon outil. « J'ai compris » la retire jusqu'au prochain plantage. Elle ne change ni le score ni le nombre de points à voir, et MAUS ne tourne pas en arrière-plan pour cela.
-- **Le bloc rouge a ses boutons** : chaque ligne de « À faire vous-même en priorité » mène tout droit à la correction, à la page de Windows ou à la page web citée. Un point à lire avant d'agir (BitLocker avant une mise à jour du BIOS) mène d'abord à son avertissement.
+- **Le bloc rouge a ses boutons** : chaque ligne de « À faire vous-même en priorité » mène tout droit, quand il y en a une, à la correction, à la page de Windows ou à la page web citée. Un point à lire avant d'agir (BitLocker avant une mise à jour du BIOS) mène d'abord à son avertissement.
 - **« C'est fait, vérifiez »**, sur chaque point de « À faire vous-même » que vous pouvez régler : MAUS relit ce seul point, sans rien changer, et répond en une phrase. « C'est réglé » n'est dit que si MAUS lit un état conforme ; sinon il dit ce qu'il voit encore, ou pourquoi il n'a pas pu relire. Après un test sans droits, la relecture se fait sans droits. Un point qui compte des événements du passé, comme un ancien écran bleu, n'a pas ce bouton.
 
 ### Droits administrateur et annulation
@@ -91,7 +91,7 @@ Déjà écrit, pas encore publié.
 - Mémoire presque pleine : MAUS sépare les programmes réglés pour se lancer avec Windows, ceux qui sont installés à côté d'eux, et ceux que vous avez sans doute ouverts.
 - MAUS le dit aussi : couper les réglages de vie privée ne rend pas le PC plus rapide.
 - **À côté d'un numéro de mise à jour (KB…), un bouton « Lire la page de Microsoft »** l'ouvre dans votre navigateur. Dans le Suivi, la carte « Mon PC a planté » ouvre aussi les problèmes connus de votre version de Windows. MAUS ne lit pas ces pages : il ne sait pas si votre problème y figure.
-- **« Je n'ai plus de place : par où commencer ? »**, dans l'Atelier, onglet Stockage : cinq endroits, du plus simple au plus délicat (Corbeille, Téléchargements, fichiers temporaires et ancienne version de Windows, vos plus gros fichiers, programmes installés). Chaque ligne dit d'abord ce que vous perdriez, puis la taille, et son bouton ouvre l'endroit où vous décidez. MAUS ne supprime rien et ne promet aucun total. « Je n'ai plus de place sur le disque », dans « Un souci précis ? », y mène.
+- **« Je n'ai plus de place : par où commencer ? »**, dans l'Atelier, onglet Stockage : cinq endroits, du plus simple au plus délicat (Corbeille, Téléchargements, fichiers temporaires et ancienne version de Windows, vos plus gros fichiers, programmes installés). Chaque ligne dit d'abord ce que vous perdriez, puis la taille quand MAUS peut la lire ; un bouton ouvre l'endroit où vous décidez, ou lance l'analyse pour vos plus gros fichiers. MAUS ne supprime rien et ne promet aucun total. « Je n'ai plus de place sur le disque », dans « Un souci précis ? », y mène.
 
 ### Lire et entendre MAUS
 

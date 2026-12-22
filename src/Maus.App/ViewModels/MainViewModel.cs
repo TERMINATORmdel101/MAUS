@@ -150,10 +150,10 @@ public sealed partial class MainViewModel : ObservableObject
 
     private static string? AskReportPath(string suggested, string filter) => DocumentDialog.Ask(suggested, ".html", filter);
 
-    /// <summary>Question du premier lancement sur un portable ; <c>null</c> = « plus tard ».</summary>
-    public Func<LaptopPowerChoice?> AskLaptopChoice { get; init; } = () =>
+    /// <summary>Question du premier lancement sur un portable (<c>true</c> : rien n'est recommandé sur secteur) ; <c>null</c> = « plus tard ».</summary>
+    public Func<bool, LaptopPowerChoice?> AskLaptopChoice { get; init; } = noAdviceOnAc =>
     {
-        var window = new LaptopChoiceWindow { Owner = Application.Current?.MainWindow };
+        var window = new LaptopChoiceWindow(noAdviceOnAc) { Owner = Application.Current?.MainWindow };
         return window.ShowDialog() == true ? window.Choice : null;
     };
 

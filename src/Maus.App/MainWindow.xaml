@@ -2193,23 +2193,24 @@
                                                 <DockPanel>
                                                     <TextBlock DockPanel.Dock="Left" Style="{StaticResource NavIcon}" Foreground="{StaticResource MausGold}" FontSize="{StaticResource FontSizeSectionTitle}"
                                                                Text="{Binding Icon}" Margin="0,0,10,0" />
-                                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                                                        <Button Style="{StaticResource SoftButton}" Content="{x:Static app:Ui.OpenEntry}" AutomationProperties.Name="{Binding OpenName, Mode=OneWay}" Command="{Binding OpenCommand}" Padding="10,2" Margin="6,0,0,0"
-                                                                Visibility="{Binding CanOpen, Converter={StaticResource BoolToVisibility}}" />
-                                                        <Button Style="{StaticResource SoftButton}" Content="{x:Static app:Ui.ShowEntry}" AutomationProperties.Name="{Binding ShowName, Mode=OneWay}" Command="{Binding ShowCommand}" Padding="10,2" Margin="6,0,0,0" />
-                                                    </StackPanel>
-                                                    <StackPanel DockPanel.Dock="Right" Width="150" Margin="10,0,0,0" VerticalAlignment="Center">
-                                                        <TextBlock>
-                                                            <Run Text="{Binding Size, Mode=OneWay}" FontWeight="SemiBold" />
-                                                            <Run Text="  " />
-                                                            <Run Text="{Binding Percent, Mode=OneWay}" />
-                                                        </TextBlock>
-                                                        <ProgressBar AutomationProperties.Name="{Binding Name}" Height="5" Maximum="1" Value="{Binding Share, Mode=OneWay}" />
-                                                    </StackPanel>
+                                                    <!-- Le nom garde toute la largeur : la taille et les boutons passent dessous, puis à la ligne s'il le faut (texte agrandi, fenêtre étroite). -->
                                                     <StackPanel VerticalAlignment="Center">
                                                         <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
                                                         <TextBlock Text="{Binding Hint}" FontSize="{StaticResource FontSizeNote}" Style="{StaticResource Muted}" TextWrapping="Wrap"
                                                                    Visibility="{Binding HasHint, Converter={StaticResource BoolToVisibility}}" />
+                                                        <WrapPanel Margin="0,2,0,0">
+                                                            <StackPanel Width="150" Margin="0,2,10,2" VerticalAlignment="Center">
+                                                                <TextBlock>
+                                                                    <Run Text="{Binding Size, Mode=OneWay}" FontWeight="SemiBold" />
+                                                                    <Run Text="  " />
+                                                                    <Run Text="{Binding Percent, Mode=OneWay}" />
+                                                                </TextBlock>
+                                                                <ProgressBar AutomationProperties.Name="{Binding Name}" Height="5" Maximum="1" Value="{Binding Share, Mode=OneWay}" />
+                                                            </StackPanel>
+                                                            <Button Style="{StaticResource SoftButton}" Content="{x:Static app:Ui.OpenEntry}" AutomationProperties.Name="{Binding OpenName, Mode=OneWay}" Command="{Binding OpenCommand}" Padding="10,2" Margin="0,2,6,2"
+                                                                    Visibility="{Binding CanOpen, Converter={StaticResource BoolToVisibility}}" />
+                                                            <Button Style="{StaticResource SoftButton}" Content="{x:Static app:Ui.ShowEntry}" AutomationProperties.Name="{Binding ShowName, Mode=OneWay}" Command="{Binding ShowCommand}" Padding="10,2" Margin="0,2,6,2" />
+                                                        </WrapPanel>
                                                     </StackPanel>
                                                 </DockPanel>
                                             </Border>

@@ -137,6 +137,11 @@ public static partial class BatteryProbe
         ? From(status.AcLineStatus, status.BatteryFlag, status.BatteryLifePercent)
         : new State(false, null, null);
 
+    /// <summary>Une batterie est-elle là ? <c>null</c> si Windows ne le sait pas ou ne répond pas : ce n'est pas « aucune ».</summary>
+    public static bool? Detected() => GetSystemPowerStatus(out var status) ? DetectedFrom(status.BatteryFlag) : null;
+
+    internal static bool? DetectedFrom(byte batteryFlag) => batteryFlag == UnknownBattery ? null : batteryFlag != NoBattery;
+
     /// <summary>
     /// Valeurs de Windows : secteur 0 (non), 1 (oui) ou 255 (inconnu) ; état de la batterie 128 (aucune) ou 255 (inconnu : rien n'est dit
     /// d'elle). Source : Microsoft Learn, SYSTEM_POWER_STATUS.

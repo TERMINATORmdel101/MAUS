@@ -116,6 +116,21 @@ public class PcFileTests
         Assert.DoesNotContain("sain", text, StringComparison.OrdinalIgnoreCase);
     }
 
+    /// <summary>Windows ne sait pas s'il y a une batterie : « non lu », ni « aucune », ni la faute des droits.</summary>
+    [Theory]
+    [InlineData(null, "Batterie : non lu")]
+    [InlineData(false, "Batterie : aucune annoncée par Windows")]
+    public void An_unknown_battery_is_not_called_missing(bool? detected, string expected)
+    {
+        var disk = new DiskIdentity("Disque d'essai", "SATA", "SSD", null, null, null, null, null);
+
+        var text = PcFile.Build(new PcFileInput { At = At, Inventory = Inventory([disk]), BatteryDetected = detected }, Privacy()).ToText();
+
+        Assert.Contains(expected, text, StringComparison.Ordinal);
+        Assert.DoesNotContain("Batterie : non lu sans droits", text, StringComparison.Ordinal);
+        Assert.Equal(detected == false, text.Contains("aucune annoncée", StringComparison.Ordinal));
+    }
+
     [Fact]
     public void With_rights_what_was_not_read_does_not_blame_the_rights()
     {

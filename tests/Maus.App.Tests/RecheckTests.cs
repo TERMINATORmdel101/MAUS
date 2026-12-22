@@ -312,6 +312,81 @@ public sealed class RecheckTests
         Assert.Contains("Les droits administrateur du test sont refermés", home.Notice, StringComparison.Ordinal);
     });
 
+    /// <summary>Rouverts depuis le test, sans nouveau test : MAUS ne dit pas « refermés » à une personne qui vient de les ouvrir, et ne relance rien.</summary>
+    [Fact]
+    public void Rights_opened_again_without_a_new_test_are_not_called_closed() => OnSimpleHome(async () =>
+    {
+        using var bench = Bench(elevated: true, ByHand());
+        using var onDemand = new OnDemandMausEngine(bench.Engine, _ => Task.FromResult(new ElevatedEngineSession(bench.Engine, () => false)));
+        EngineHost.Current = onDemand;
+        await bench.ViewModel.RunAuditAsync();
+        await onDemand.EnsureElevatedAsync(CancellationToken.None);
+        bench.Fake.Calls.Clear();
+        SetRead(bench, ByHand() with { Status = FindingStatus.Ok });
+
+        var home = await ClickAsync(bench);
+
+        Assert.DoesNotContain("RunModuleAsync", Asked(bench));
+        Assert.Contains("ont été rouverts depuis le test", home.Notice, StringComparison.Ordinal);
+        Assert.DoesNotContain("refermés", home.Notice, StringComparison.Ordinal);
+    });
+
+    /// <summary>
+    /// L'avis du journal (une correction restée à moitié) garde sa place : la réponse s'écrit à sa suite, et la suivante prend la place de la
+    /// précédente. L'avis réglé s'en va, la réponse reste.
+    /// </summary>
+    [Fact]
+    public void The_answer_comes_after_the_journal_warning_and_replaces_only_the_former_answer() => OnSimpleHome(async () =>
+    {
+        using var bench = Bench(elevated: true, ByHand());
+        bench.Sessions.Add(new()
+        {
+            Id = "coupée",
+            CreatedAt = DateTimeOffset.Now.AddDays(-1),
+            Entries = [new JournalEntry { ChangeId = "M06.autre", ModuleId = "M06", ChangeTitle = "Une correction", Key = SettingKey.Registry("HKLM", @"SOFTWARE\Essai", "Valeur"), State = EntryState.Pending }],
+        });
+        await bench.ViewModel.RunAuditAsync();
+        var warning = bench.ViewModel.JournalAlert;
+        Assert.NotNull(warning);
+        SetRead(bench, ByHand());
+
+        var home = await ClickAsync(bench);
+        var same = TestBench.Shown("MAUS voit encore la même chose pour « À la main » : valeur lue");
+        Assert.Equal(warning + Environment.NewLine + same, home.Notice);
+
+        SetRead(bench, ByHand() with { Current = "autre valeur" });
+        await ClickAsync(bench);
+        Assert.StartsWith(warning + Environment.NewLine, home.Notice, StringComparison.Ordinal);
+        Assert.EndsWith("autre valeur", home.Notice, StringComparison.Ordinal);
+        Assert.DoesNotContain(same, home.Notice, StringComparison.Ordinal);
+
+        bench.Sessions[0].Entries[0].State = EntryState.Failed;
+        bench.ViewModel.RefreshJournalCommand.Execute(null);
+        for (var i = 0; i < 200 && bench.ViewModel.JournalAlert is not null; i++)
+        {
+            await Task.Delay(10);
+        }
+
+        Assert.StartsWith(TestBench.Shown("MAUS voit encore un écart"), home.Notice, StringComparison.Ordinal);
+    });
+
+    /// <summary>Le point relu est ensuite marqué « voulu » : il quitte la liste, et le bandeau ne parle plus de lui.</summary>
+    [Fact]
+    public void A_point_marked_as_wanted_takes_its_answer_away() => OnSimpleHome(async () =>
+    {
+        using var bench = Bench(elevated: true, ByHand());
+        await bench.ViewModel.RunAuditAsync();
+        SetRead(bench, ByHand());
+        var home = await ClickAsync(bench);
+        Assert.StartsWith(TestBench.Shown("MAUS voit encore la même chose"), home.Notice, StringComparison.Ordinal);
+
+        SetRead(bench, ByHand() with { Status = FindingStatus.Info, AcknowledgedFrom = FindingStatus.Problem });
+        await ((IFindingActions)bench.ViewModel).AcknowledgeAsync("M06", ByHand(), true);
+
+        Assert.Empty(home.DoItYourselfLines);
+        Assert.Null(home.Notice);
+    });
+
     /// <summary>Un nouveau test démarré pendant la relecture parle à sa place : la réponse d'avant ne vient pas la couvrir.</summary>
     [Fact]
     public void A_new_test_started_during_the_reading_speaks_instead() => OnSimpleHome(async () =>

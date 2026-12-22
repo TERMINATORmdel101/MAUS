@@ -601,6 +601,29 @@ public sealed class PagesTests(HiddenMaus maus) : IClassFixture<HiddenMaus>
         await FinishAsync();
     });
 
+    /// <summary>La question du portable sans rien à recommander : aucune réponse cochée ni dite « recommandée », et « Valider » attend un choix.</summary>
+    [Fact]
+    public Task The_laptop_question_without_advice_lets_the_person_choose() => maus.RunAsync(async () =>
+    {
+        foreach (var withoutAdvice in new[] { false, true })
+        {
+            var window = new LaptopChoiceWindow(withoutAdvice);
+            await ShowAsync(window, nameof(LaptopChoiceWindow));
+            var answers = new[] { "Performance", "Everywhere", "Battery" }.Select(name => (RadioButton)window.FindName(name)).ToList();
+            var validate = (Button)window.FindName("Validate");
+
+            Assert.Equal(!withoutAdvice, answers.Any(a => a.IsChecked == true));
+            Assert.Equal(!withoutAdvice, validate.IsEnabled);
+            Assert.Equal(!withoutAdvice, Find<TextBlock>((FrameworkElement)window.Content).Any(t => t.Text.Contains("recommandé", StringComparison.Ordinal)));
+            Assert.Equal(!withoutAdvice, AutomationProperties.GetName(answers[0]).Contains("recommandé", StringComparison.Ordinal));
+
+            answers[2].SetCurrentValue(ToggleButton.IsCheckedProperty, true);
+            Assert.True(validate.IsEnabled);
+        }
+
+        await FinishAsync();
+    });
+
     /// <summary>
     /// « Ouvrir MAUS » de l'alerte : la demande d'accueil existe déjà quand l'alerte se ferme, car la fenêtre de MAUS revient devant à ce
     /// moment-là. « Plus tard » ne demande rien.

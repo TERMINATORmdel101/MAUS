@@ -388,7 +388,7 @@ public sealed class LimitedAuditTests
                 Engine = onDemand,
                 PreferencesStore = bench.Store,
                 Confirm = (_, _) => false,
-                AskLaptopChoice = () => null,
+                AskLaptopChoice = _ => null,
             };
 
             Assert.True(await viewModel.RunAuditAsync());
@@ -883,6 +883,27 @@ public sealed class LimitedAuditTests
         Assert.Contains("audit de la semaine", model.LastAuditTitle, StringComparison.Ordinal);
         Assert.Equal("Titre de M01.neuf", Assert.Single(model.LastAuditRows).Title);
         Assert.DoesNotContain("dernier audit", model.ScoreWord, StringComparison.Ordinal);
+    });
+
+    /// <summary>
+    /// MAUS resté ouvert sur « À faire vous-même » ou sur l'écran de fin : ce que l'alerte de la semaine annonce s'y lit aussi. Jamais au
+    /// milieu d'un travail ou d'une question.
+    /// </summary>
+    [Theory]
+    [InlineData(SimpleStep.Ready, true)]
+    [InlineData(SimpleStep.Results, true)]
+    [InlineData(SimpleStep.DoItYourself, true)]
+    [InlineData(SimpleStep.Done, true)]
+    [InlineData(SimpleStep.Testing, false)]
+    [InlineData(SimpleStep.Confirm, false)]
+    [InlineData(SimpleStep.Working, false)]
+    public void The_weekly_card_is_shown_wherever_nothing_is_in_progress(SimpleStep step, bool shown) => UiThread.Run(() =>
+    {
+        using var bench = new TestBench(new AuditSnapshot(Day, "1", AuditSnapshot.NoScore, [Kept("M01.rouge", FindingStatus.Problem)], Weekly: true));
+        var home = bench.ViewModel.SimpleHome;
+        home.Step = step;
+        Assert.Equal(shown, home.ShowWeeklyProblems);
+        return Task.CompletedTask;
     });
 
     /// <summary>

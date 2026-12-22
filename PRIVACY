@@ -80,19 +80,21 @@ location for this: MAUS does not use it to locate you, and you can refuse.
 Network:
 this program will not transfer any information to other networked systems unless
 specifically requested by the user or the person installing or operating it. Network
-access happens only for actions you start. During an audit you run: Windows Update search
-(Microsoft) and software update list (winget). These two searches can run again when MAUS
-repeats the audit, in full or in part, after something you do: a fix, an undo, a change of
-language, a saved choice (a finding marked "intentional", for example) or administrator
-rights granted, if you turned on that option in Settings. The optional weekly audit skips
-both and uses no network. Also: Windows repair (DISM can use Windows Update), software
-upgrades and the optional PawnIO driver through winget, connection test (pings to your
-router, Cloudflare 1.1.1.1 and Google 8.8.8.8), Wi-Fi walk (your router only), web
-searches (the name of a program or a part, sent to the search engine of your choice), and
-links that open in your browser (MAUS help site, GitHub, Microsoft help pages, vendor
-sites, YouTube). Some of these links carry a hardware model, the number of a Windows
-update or your version of Windows in their address; nothing is sent unless you open
-the link.
+access happens only for actions you start. During an audit you run: Windows Update
+search (Microsoft) and software update list (winget). These two searches can run again
+when MAUS repeats the audit, in full or in part, after something you do: a fix, an undo,
+a change of language, a saved choice (a finding marked "intentional", for example), a
+point read again with "Done, check it", or administrator rights granted, if you turned
+on that option in Settings. The optional weekly audit skips both and uses no network.
+Also: Windows repair (DISM can use Windows Update), software upgrades and the optional
+PawnIO driver through winget, connection test (pings to your router, Cloudflare 1.1.1.1
+and Google 8.8.8.8), Wi-Fi walk (your router only), web searches (the name of a program
+or a part, sent to the search engine of your choice), and links that open in your
+browser (MAUS help site, GitHub, Microsoft help pages, vendor sites, YouTube). Some of
+these links carry a hardware model, the number of a Windows update or your version of
+Windows in their address; nothing is sent unless you open the link. In the Store
+version, the button to review MAUS opens the Microsoft Store app; MAUS itself sends
+nothing.
 
 ---
 
@@ -186,19 +188,21 @@ votre position : MAUS ne s'en sert pas pour vous localiser, et vous pouvez refus
 
 Réseau :
 ce programme ne transmet aucune information à d'autres systèmes en réseau, sauf à la
-demande expresse de l'utilisateur ou de la personne qui l'installe ou l'utilise. Le réseau
-n'est utilisé que pour des actions que vous lancez. Pendant un audit que vous lancez :
-recherche Windows Update (Microsoft) et liste des logiciels à mettre à jour (winget). Ces
-deux recherches peuvent se refaire quand MAUS relance l'audit, en entier ou en partie, à
-la suite d'une de vos actions : correction, annulation, changement de langue, choix
-enregistré (un constat marqué « voulu », par exemple) ou droits administrateur accordés,
-si vous avez activé cette option dans les Paramètres. L'audit de la semaine facultatif
-s'en passe et n'utilise pas le réseau. Également : réparation de Windows (DISM peut
-utiliser Windows Update), mises à jour de logiciels et pilote PawnIO facultatif par
-winget, test de connexion (ping de votre box, de Cloudflare 1.1.1.1 et de Google 8.8.8.8),
-balade Wi-Fi (votre box seulement), recherches web (le nom d'un programme ou d'une pièce,
-envoyé au moteur de recherche de votre choix) et liens ouverts dans votre navigateur (site
-d'aide de MAUS, GitHub, pages d'aide de Microsoft, sites des fabricants, YouTube).
-Certains de ces liens contiennent un modèle de matériel, le numéro d'une mise à jour de
-Windows ou votre version de Windows dans leur adresse ; rien n'est envoyé tant que vous
-n'ouvrez pas le lien.
+demande expresse de l'utilisateur ou de la personne qui l'installe ou l'utilise. Le
+réseau n'est utilisé que pour des actions que vous lancez. Pendant un audit que vous
+lancez : recherche Windows Update (Microsoft) et liste des logiciels à mettre à jour
+(winget). Ces deux recherches peuvent se refaire quand MAUS relance l'audit, en entier
+ou en partie, à la suite d'une de vos actions : correction, annulation, changement de
+langue, choix enregistré (un constat marqué « voulu », par exemple), point relu avec
+« C'est fait, vérifiez » ou droits administrateur accordés, si vous avez activé cette
+option dans les Paramètres. L'audit de la semaine facultatif s'en passe et n'utilise pas
+le réseau. Également : réparation de Windows (DISM peut utiliser Windows Update), mises
+à jour de logiciels et pilote PawnIO facultatif par winget, test de connexion (ping de
+votre box, de Cloudflare 1.1.1.1 et de Google 8.8.8.8), balade Wi-Fi (votre box
+seulement), recherches web (le nom d'un programme ou d'une pièce, envoyé au moteur de
+recherche de votre choix) et liens ouverts dans votre navigateur (site d'aide de MAUS,
+GitHub, pages d'aide de Microsoft, sites des fabricants, YouTube). Certains de ces liens
+contiennent un modèle de matériel, le numéro d'une mise à jour de Windows ou votre
+version de Windows dans leur adresse ; rien n'est envoyé tant que vous n'ouvrez pas le
+lien. Dans la version du Store, « Donner un avis sur le Store » ouvre l'application
+Microsoft Store ; MAUS n'envoie rien lui-même.

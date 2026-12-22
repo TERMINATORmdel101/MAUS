@@ -29,13 +29,20 @@ public sealed partial class MainViewModel
         new(T("Profil 3 : Game Bar complète (recommandé sur Ryzen X3D à deux groupes de cœurs)"), 3),
     ];
 
-    public IReadOnlyList<ChoiceOption<LaptopPowerChoice>> LaptopOptions { get; } =
+    /// <summary>Les réponses possibles pour un portable ; refaites quand l'audit reconnaît un processeur pour lequel MAUS ne conseille rien sur secteur.</summary>
+    public IReadOnlyList<ChoiceOption<LaptopPowerChoice>> LaptopOptions { get; private set; } = LaptopOptionsFor(noAdviceOnAc: false);
+
+    /// <param name="noAdviceOnAc">Ryzen X3D à deux groupes de cœurs : le Module 5 dit ne rien recommander sur secteur, la liste non plus.</param>
+    private static IReadOnlyList<ChoiceOption<LaptopPowerChoice>> LaptopOptionsFor(bool noAdviceOnAc) =>
     [
-        new(T("Pas encore choisi (proposition : performance sur secteur, Équilibré sur batterie)"), LaptopPowerChoice.NotChosen),
-        new(T("Performance sur secteur, Équilibré sur batterie (recommandé)"), LaptopPowerChoice.Performance),
+        new(noAdviceOnAc ? T("Pas encore choisi") : T("Pas encore choisi (proposition : performance sur secteur, Équilibré sur batterie)"), LaptopPowerChoice.NotChosen),
+        new(noAdviceOnAc ? T("Performance sur secteur, Équilibré sur batterie") : T("Performance sur secteur, Équilibré sur batterie (recommandé)"), LaptopPowerChoice.Performance),
         new(T("Performance partout (autonomie réduite)"), LaptopPowerChoice.PerformanceEverywhere),
         new(T("Autonomie (Équilibré sur secteur, Meilleure efficacité énergétique sur batterie)"), LaptopPowerChoice.Battery),
     ];
+
+    /// <summary>Le Module 5 ne recommande aucun mode sur secteur à ce processeur (deux groupes de cœurs, dont un avec 3D V-Cache).</summary>
+    private static bool HasNoAdviceOnAc(Maus.Core.Engine.Broker.EngineSnapshot context) => context.Hardware.Cpu.IsAsymmetricDualCcdX3D;
 
     /// <summary>Langues proposées, chacune écrite dans sa propre langue.</summary>
     public IReadOnlyList<ChoiceOption<string>> LanguageOptions { get; } =
@@ -272,6 +279,15 @@ public sealed partial class MainViewModel
         {
             IsLaptop = context.Hardware.IsLaptop;
             GameBarChoice = GameBarOptions.FirstOrDefault(o => o.Value == context.Preferences.GameBarProfile) ?? GameBarOptions[0];
+
+            // Seulement si elle change : une liste refaite à chaque audit se refermerait sous la souris.
+            var options = LaptopOptionsFor(HasNoAdviceOnAc(context));
+            if (!options.SequenceEqual(LaptopOptions))
+            {
+                LaptopOptions = options;
+                OnPropertyChanged(nameof(LaptopOptions));
+            }
+
             LaptopChoice = LaptopOptions.FirstOrDefault(o => o.Value == context.Preferences.LaptopPower) ?? LaptopOptions[0];
             ShowSkippedModules(context.Preferences.SkippedModules);
             ShowWeeklyNotification(context.Preferences.WeeklyNotification);
@@ -361,7 +377,7 @@ public sealed partial class MainViewModel
         }
 
         _laptopQuestionAsked = true;
-        if (AskLaptopChoice() is { } choice)
+        if (AskLaptopChoice(HasNoAdviceOnAc(context)) is { } choice)
         {
             // Non enregistré : la liste reprend « Pas encore choisi », et la question revient à la prochaine ouverture de MAUS.
             ShowLaptopChoice(choice);
@@ -452,6 +468,13 @@ public sealed partial class MainViewModel
             _lastContext = _lastContext with { Preferences = updated };
             await RefreshModulesAsync(moduleIds);
             RefreshSimpleResults();
+
+            // Après un test sans droits, le point est encore dans la liste : la réponse aussi.
+            if (!IsLimitedAudit && moduleIds.Length > 0)
+            {
+                ForgetRecheckAnswer();
+            }
+
             StatusText = IsLimitedAudit || moduleIds.Length == 0 ? T("Choix enregistré : il compte à partir du prochain audit.") : T("Choix enregistré : les constats et les corrections sont mis à jour.");
         }
 

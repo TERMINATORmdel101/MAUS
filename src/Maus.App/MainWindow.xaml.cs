@@ -44,7 +44,14 @@ public partial class MainWindow : Window
         SourceInitialized += (_, _) => RestorePlacement();
 
         // « Ouvrir MAUS » de l'alerte de la semaine ramène cette fenêtre si elle est déjà ouverte : elle montre alors ce que l'alerte annonce.
-        Activated += (_, _) => (DataContext as ViewModels.MainViewModel)?.RefreshWeeklyAuditAsync().Forget("accueil : audit de la semaine");
+        Activated += (_, _) =>
+        {
+            if (DataContext is ViewModels.MainViewModel model)
+            {
+                model.RefreshWeeklyAuditAsync().Forget("accueil : audit de la semaine");
+                model.Workshop.RefreshRecycleBinAsync().Forget("atelier : Corbeille");
+            }
+        };
         Loaded += (_, _) =>
         {
             // D'abord : MAUS peut s'ouvrir déjà réduit, et la dernière page rouverte ne mesure alors rien.

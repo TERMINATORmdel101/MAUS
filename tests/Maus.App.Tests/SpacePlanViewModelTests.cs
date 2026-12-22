@@ -65,6 +65,48 @@ public sealed class SpacePlanViewModelTests
         Assert.All(workshop.SpaceLines, l => Assert.False(string.IsNullOrWhiteSpace(l.ButtonName)));
     });
 
+    /// <summary>
+    /// Vidée avec le bouton de la page, puis retour dans MAUS : la ligne suit. Rien n'a changé : la liste n'est pas refaite, le clavier garde
+    /// sa place. Sur une autre page, la Corbeille n'est pas relue.
+    /// </summary>
+    [Fact]
+    public void Coming_back_to_maus_reads_the_recycle_bin_again() => UiThread.Run(async () =>
+    {
+        using var bench = new TestBench();
+        var content = new RecycleBinContent(2L << 30, 40);
+        var reads = 0;
+        using var workshop = new WorkshopViewModel((_, _) => true, bench.Store)
+        {
+            ReadDrives = () => [],
+            ReadRecycleBin = () =>
+            {
+                Interlocked.Increment(ref reads);
+                return content;
+            },
+            ProfileFolder = Profile,
+        };
+        await workshop.RefreshRecycleBinAsync();
+        Assert.Equal(0, reads); // la page n'a pas encore été ouverte
+
+        workshop.Section = WorkshopViewModel.SectionStorage;
+        workshop.IsActive = true;
+        await Until(() => Plain(workshop.SpaceLines[0].Size) == "Taille : 2 Go.");
+        var remade = 0;
+        workshop.PropertyChanged += (_, e) => remade += e.PropertyName == nameof(WorkshopViewModel.SpaceLines) ? 1 : 0;
+
+        await workshop.RefreshRecycleBinAsync();
+        Assert.Equal((2, 0), (reads, remade));
+
+        content = new RecycleBinContent(0, 0);
+        await workshop.RefreshRecycleBinAsync();
+        Assert.Equal((3, 1), (reads, remade));
+        Assert.DoesNotContain("2 Go", Plain(workshop.SpaceLines[0].Size), StringComparison.Ordinal);
+
+        workshop.Section = WorkshopViewModel.SectionPc;
+        await workshop.RefreshRecycleBinAsync();
+        Assert.Equal(3, reads);
+    });
+
     /// <summary>Une Corbeille lente ne retarde ni la liste des lecteurs, ni les tests qui s'en servent : elle est lue après, et seulement sur la page Stockage.</summary>
     [Fact]
     public void The_recycle_bin_is_read_after_the_drives_and_only_on_the_storage_page() => UiThread.Run(async () =>

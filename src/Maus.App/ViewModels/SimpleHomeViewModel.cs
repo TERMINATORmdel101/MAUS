@@ -589,8 +589,11 @@ public sealed class SimpleHomeViewModel : ObservableObject
 
     public bool HasWeeklyProblems => WeeklyProblems.Count > 0;
 
-    /// <summary>Sur l'accueil, et au-dessus d'un constat plus ancien que cet audit (MAUS resté ouvert) ; jamais pendant un travail ou une question.</summary>
-    public bool ShowWeeklyProblems => HasWeeklyProblems && (IsReady || IsResults);
+    /// <summary>
+    /// Sur l'accueil, et au-dessus de ce qui est plus ancien que cet audit (MAUS resté ouvert sur un constat, « À faire vous-même » ou l'écran
+    /// de fin) ; jamais pendant un travail ou une question.
+    /// </summary>
+    public bool ShowWeeklyProblems => HasWeeklyProblems && (IsReady || IsResults || IsDone || IsDoItYourself);
 
     public IEnumerable<string> WeeklyProblemsPreview => WeeklyProblems.Take(PreviewCount);
 

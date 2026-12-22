@@ -14,7 +14,7 @@
     <DockPanel Margin="24">
         <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,8,0,0">
             <Button Style="{StaticResource SoftButton}" Content="{x:Static app:Ui.Later}" Margin="0,0,8,0" IsCancel="True" />
-            <Button Style="{StaticResource PrimaryButton}" Content="{x:Static app:Ui.Validate}" Padding="16,6" IsDefault="True" Click="OnValidate" />
+            <Button x:Name="Validate" Style="{StaticResource PrimaryButton}" Content="{x:Static app:Ui.Validate}" Padding="16,6" IsDefault="True" Click="OnValidate" />
         </StackPanel>
         <ScrollViewer VerticalScrollBarVisibility="Auto">
             <StackPanel>
@@ -25,7 +25,7 @@
                 <Border Style="{StaticResource SoftCard}" Background="{DynamicResource PastelBlue}" BorderBrush="{DynamicResource PastelBlueStroke}" Padding="14,12" Margin="0,0,0,10">
                     <RadioButton x:Name="Performance" AutomationProperties.Name="{x:Static app:Ui.LaptopPerformance}" GroupName="Choice" IsChecked="True">
                         <StackPanel>
-                            <TextBlock Text="{x:Static app:Ui.LaptopPerformance}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                            <TextBlock x:Name="PerformanceTitle" Text="{x:Static app:Ui.LaptopPerformance}" FontWeight="SemiBold" TextWrapping="Wrap" />
                             <TextBlock Text="{x:Static app:Ui.LaptopPerformanceDetail}" Opacity="{DynamicResource MutedOpacity}" TextWrapping="Wrap" />
                         </StackPanel>
                     </RadioButton>

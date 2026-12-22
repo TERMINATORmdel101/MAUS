@@ -23,8 +23,8 @@ public sealed record PcFileInput
     /// <summary>La lecture s'est faite avec les droits d'administrateur.</summary>
     public bool ReadWithRights { get; init; }
 
-    /// <summary>Windows annonce une batterie (état d'alimentation, lisible sans droits).</summary>
-    public bool BatteryDetected { get; init; }
+    /// <summary>Windows annonce une batterie (état d'alimentation, lisible sans droits) ; <c>null</c> : il ne le sait pas, ce n'est pas « aucune ».</summary>
+    public bool? BatteryDetected { get; init; } = false;
 
     /// <summary>Audits gardés sur ce PC, et celui de cette ouverture s'il y en a un (ajouté en dernier).</summary>
     public IReadOnlyList<AuditSnapshot> Audits { get; init; } = [];
@@ -243,9 +243,12 @@ public static class PcFile
                 Rights(input));
         }
 
-        return input.BatteryDetected
-            ? new(T("Batterie"), [new(T("Capacité restante"), NotRead(input))], T("Windows annonce une batterie, mais sa capacité n'a pas pu être lue."))
-            : new(T("Batterie"), [new(T("Batterie"), T("aucune annoncée par Windows"))]);
+        return input.BatteryDetected switch
+        {
+            true => new(T("Batterie"), [new(T("Capacité restante"), NotRead(input))], T("Windows annonce une batterie, mais sa capacité n'a pas pu être lue.")),
+            false => new(T("Batterie"), [new(T("Batterie"), T("aucune annoncée par Windows"))]),
+            _ => new(T("Batterie"), [new(T("Batterie"), T("non lu"))]),
+        };
     }
 
     private static IEnumerable<HtmlPageLine> BatteryLines(BatteryIdentity battery, PcFileInput input)

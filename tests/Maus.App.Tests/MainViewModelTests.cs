@@ -3425,6 +3425,30 @@ public sealed class MainViewModelTests
         Assert.Equal(LaptopPowerChoice.Battery, choices.Load().LaptopPower);
     });
 
+    /// <summary>Ryzen X3D à deux groupes de cœurs : le Module 5 ne recommande aucun mode sur secteur ; ni la question, ni la liste ne disent le contraire.</summary>
+    [Theory]
+    [InlineData("AMD Ryzen 9 9955HX3D 16-Core Processor", true)]
+    [InlineData("AMD Ryzen 7 9800X3D 8-Core Processor", false)]
+    [InlineData("Processeur d'essai", false)]
+    public void The_laptop_choice_recommends_only_what_the_audit_recommends(string cpu, bool withoutAdvice) => WithoutReminder(async () =>
+    {
+        using var bench = new TestBench();
+        bench.Snapshot = bench.Snapshot with
+        {
+            IsElevated = true,
+            Hardware = new Maus.Core.Hardware.HardwareProfile { FormFactor = Maus.Core.Hardware.FormFactor.Laptop, Cpu = Maus.Core.Hardware.CpuInfo.Unknown with { Name = cpu } },
+        };
+        var model = bench.ViewModel;
+
+        Assert.True(await model.RunAuditAsync());
+
+        Assert.Equal((1, withoutAdvice), (bench.LaptopQuestions, bench.LaptopQuestionWithoutAdvice));
+        Assert.Equal(4, model.LaptopOptions.Count);
+        Assert.Equal(!withoutAdvice, model.LaptopOptions.Any(o => o.Label.Contains("recommandé", StringComparison.Ordinal) || o.Label.Contains("proposition", StringComparison.Ordinal)));
+        Assert.Contains(model.LaptopChoice, model.LaptopOptions);
+        Assert.Equal(LaptopPowerChoice.NotChosen, model.LaptopChoice.Value);
+    });
+
     /// <summary>Une erreur imprévue sur la réponse du portable, à l'enregistrement ou juste après : l'audit reste dit terminé, et la liste montre ce qui est gardé.</summary>
     [Theory]
     [InlineData(false, false)]

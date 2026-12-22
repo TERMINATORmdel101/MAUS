@@ -286,6 +286,9 @@ public static class Ui
 
     public static string LaptopPerformance => T("Performance sur secteur, Équilibré sur batterie (recommandé)");
 
+    /// <summary>Le même choix sur un processeur pour lequel le Module 5 ne recommande aucun mode sur secteur.</summary>
+    public static string LaptopPerformanceUnadvised => T("Performance sur secteur, Équilibré sur batterie");
+
     /// <summary>La même phrase que dans les constats du Module 5, sous chaque choix qui rend le portable plus rapide.</summary>
     public static string LaptopFasterNote => Maus.Core.Modules.M05Power.PowerModule.FasterModeNote;
 

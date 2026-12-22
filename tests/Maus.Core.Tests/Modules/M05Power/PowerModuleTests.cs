@@ -124,6 +124,27 @@ public class PowerModuleTests
         }
     }
 
+    /// <summary>
+    /// Fixe sans « Haute performance » : « Utilisation normale » y est le bon mode de gestion, mais pas avec le mode d'alimentation le plus
+    /// économe, qui est dit en information. MAUS n'écrit pas ce mode sur un fixe : il ne propose aucune correction.
+    /// </summary>
+    [Theory]
+    [InlineData("961cc777-2547-4f9d-8174-7d86181b8a7a", FindingStatus.Info)]
+    [InlineData("00000000-0000-0000-0000-000000000000", FindingStatus.Ok)]
+    [InlineData("3af9b8d9-7c97-431d-ad78-34a8bfea439f", FindingStatus.Ok)]
+    public async Task Desktop_without_high_performance_is_not_called_conforming_in_the_most_economical_mode(string mode, FindingStatus expected)
+    {
+        var registry = new FakeRegistry().Set(RegistryHive.LocalMachine, PowerModule.SchemesKey, "ActiveOverlayAcPowerScheme", mode);
+
+        var plan = Get(await Run(new FakePowerPlatform { ActiveScheme = PowerSchemes.Balanced }, registry: registry, commands: new FakeCommands().Answer("powercfg /list", EnglishBalancedOnlyList)), "M05.power-plan");
+
+        Assert.Equal((expected, false, false), (plan.Status, plan.IsChoice, plan.Fixable));
+        var economical = expected == FindingStatus.Info;
+        Assert.Equal(economical ? null : "Utilisation normale", plan.Expected);
+        Assert.Equal(economical, plan.Explanation.StartsWith("Le mode d'alimentation « Meilleure efficacité énergétique » économise l'énergie", StringComparison.Ordinal));
+        Assert.Equal(economical, plan.Advice?.StartsWith("Si vous voulez un PC plus réactif, choisir le mode « Équilibré »", StringComparison.Ordinal) == true);
+    }
+
     /// <summary>Windows nomme sa page d'alimentation autrement sur un PC sans batterie.</summary>
     [Theory]
     [InlineData(FormFactor.Desktop, false, "Paramètres > Système > Marche/Arrêt")]
@@ -893,7 +914,9 @@ public class PowerModuleTests
         var fastStartup = Get(findings, "M05.fast-startup");
         Assert.Equal((current, fixable), (fastStartup.Current, fastStartup.Fixable));
         Assert.Equal((deviates ? FindingStatus.Info : FindingStatus.Ok, deviates), (fastStartup.Status, fastStartup.IsChoice));
-        Assert.Equal(!deviates ? "désactivé" : fixable ? "au choix de l'utilisateur" : null, fastStartup.Expected);
+
+        // « Activé, mais sans effet » est conforme : rien d'« attendu » ne vient le contredire.
+        Assert.Equal(current == "désactivé" ? "désactivé" : fixable ? "au choix de l'utilisateur" : null, fastStartup.Expected);
 
         // La stratégie est citée une fois : dans le conseil, que l'accueil simple montre seul, ou dans l'explication s'il n'y a pas de conseil.
         const string cited = "Une stratégie de ce PC demande le démarrage rapide";

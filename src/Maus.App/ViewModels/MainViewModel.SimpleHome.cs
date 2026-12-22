@@ -274,11 +274,14 @@ public sealed partial class MainViewModel
     /// <summary>La phrase qui accompagne l'avis du journal dans ce bandeau (pourquoi rien n'est proposé, ce qu'il reste à faire).</summary>
     private string? _homeStanding;
 
-    /// <summary>L'avis du journal, puis <paramref name="standing"/>, puis le choix refusé : aucun ne cache les autres.</summary>
-    private void ShowBanner(SimpleHomeViewModel home, string? standing)
+    /// <summary>La réponse de « C'est fait, vérifiez », en dernier dans ce bandeau ; <c>null</c> s'il n'en montre pas.</summary>
+    private string? _homeAnswer;
+
+    /// <summary>L'avis du journal, puis <paramref name="standing"/>, le choix refusé et <paramref name="answer"/> : aucun ne cache les autres.</summary>
+    private void ShowBanner(SimpleHomeViewModel home, string? standing, string? answer = null)
     {
-        _homeStanding = standing;
-        var parts = new[] { JournalAlert, standing, _refusedChoice }.OfType<string>().ToList();
+        (_homeStanding, _homeAnswer) = (standing, answer);
+        var parts = new[] { JournalAlert, standing, _refusedChoice, answer }.OfType<string>().ToList();
         _homeBanner = parts.Count == 0 ? null : string.Join(Environment.NewLine, parts);
         home.Notice = _homeBanner;
     }
@@ -297,7 +300,7 @@ public sealed partial class MainViewModel
         }
         else if (shown == _homeBanner)
         {
-            ShowBanner(home, _homeStanding);
+            ShowBanner(home, _homeStanding, _homeAnswer);
         }
         else if (shown == BlockingReason)
         {
@@ -320,7 +323,8 @@ public sealed partial class MainViewModel
     {
         if (_refusedChoice is not null)
         {
-            ShowBanner(home, home.LastingNotice == _homeBanner ? _homeStanding : home.LastingNotice);
+            var kept = home.LastingNotice == _homeBanner;
+            ShowBanner(home, kept ? _homeStanding : home.LastingNotice, kept ? _homeAnswer : null);
         }
     }
 
@@ -359,6 +363,18 @@ public sealed partial class MainViewModel
 
         _refusedChoice = null;
         if (_simpleHome is { LastingNotice: { } shown } home && shown == _homeBanner)
+        {
+            ShowBanner(home, _homeStanding, _homeAnswer);
+        }
+    }
+
+    /// <summary>
+    /// Un choix vient de changer les constats : la réponse de « C'est fait, vérifiez » peut parler d'un point qui n'est plus dans la liste.
+    /// Elle part ; l'avis du journal et ce qu'il reste à faire restent.
+    /// </summary>
+    private void ForgetRecheckAnswer()
+    {
+        if (_homeAnswer is not null && _simpleHome is { } home && home.LastingNotice == _homeBanner)
         {
             ShowBanner(home, _homeStanding);
         }
@@ -421,7 +437,7 @@ public sealed partial class MainViewModel
                     // Fait : le bandeau ne le demande plus.
                     if (_homeStanding is not null && _homeStanding == EffectText(ChangeEffect.ExplorerRestart) && home.LastingNotice == _homeBanner)
                     {
-                        ShowBanner(home, null);
+                        ShowBanner(home, null, _homeAnswer);
                     }
                 }
 
@@ -659,7 +675,11 @@ public sealed partial class MainViewModel
         var rightsClosed = withoutRights ? _auditReadWithRights : EngineHost.OnDemand is { WillAuditBeforeFixing: true };
         if (rightsClosed)
         {
-            SayRecheck(home, new RecheckAnswer(RecheckKind.NotRead, Reason: T("Les droits administrateur du test sont refermés : MAUS ne peut pas relire ce point sans les redemander. Refaites le test.")), line.Finding, restartPending: false);
+            // Rouverts depuis : le nouveau moteur n'a pas fait de test, et MAUS n'en lance pas un sans qu'on le demande.
+            var why = EngineHost.OnDemand is { IsElevatedRunning: true }
+                ? T("Les droits administrateur ont été rouverts depuis le test : MAUS doit refaire un test avant de pouvoir relire ce point. Refaites le test.")
+                : T("Les droits administrateur du test sont refermés : MAUS ne peut pas relire ce point sans les redemander. Refaites le test.");
+            SayRecheck(home, new RecheckAnswer(RecheckKind.NotRead, Reason: why), line.Finding, restartPending: false);
             return;
         }
 
@@ -724,12 +744,23 @@ public sealed partial class MainViewModel
     /// <summary>Un nouveau test, des corrections ou un travail de l'accueil ont commencé, ou fini, depuis le test relu : ils parlent à leur tour.</summary>
     private bool SomethingElseStarted(DateTimeOffset testedAt) => _auditAt != testedAt || IsRunning || IsWriting || _simpleBusy;
 
-    /// <summary>La réponse de « C'est fait, vérifiez », en haut de l'écran ; la même phrase redite est de nouveau lue.</summary>
+    /// <summary>
+    /// La réponse de « C'est fait, vérifiez », en haut de l'écran, à la suite de l'avis du journal et du rappel de redémarrage ; elle prend la
+    /// place de la réponse d'avant, et la même phrase redite est de nouveau lue.
+    /// </summary>
     private void SayRecheck(SimpleHomeViewModel home, RecheckAnswer answer, Finding before, bool restartPending)
     {
+        var text = ShownText.WithSignsKept(FindingRecheck.Sentence(answer, before, restartPending))!;
         home.EndStepNotice();
+        StatusText = text;
+        if (!IsSimpleHomeShown)
+        {
+            return;
+        }
+
+        var standing = home.LastingNotice == _homeBanner ? _homeStanding : null;
         home.Notice = null;
-        Say(ShownText.WithSignsKept(FindingRecheck.Sentence(answer, before, restartPending))!);
+        ShowBanner(home, standing, text);
     }
 
     /// <summary>« Réparer maintenant » : seules les lignes restées cochées partent, par le chemin habituel.</summary>
@@ -760,6 +791,9 @@ public sealed partial class MainViewModel
             if (_simpleRepairApplied is { } applied && SimpleRepairDoneCount + SimpleRepairFailedCount + applied.NoEffect > 0)
             {
                 _homeSession = applied.Session;
+
+                // L'audit de vérification vient de relire le PC : l'écran de fin ne garde pas la carte d'un audit de la semaine plus ancien.
+                ShowWeeklyProblems(home, _auditAt);
                 home.ShowDone(family, SimpleRepairDoneCount, SimpleRepairFailedCount, CanUndoFromHome, applied.LeftOut, applied.NoEffect, applied.Audited, PendingEffect(applied.Effect), DetailsOf(applied), ChangedOf(applied));
                 ShowJournalAlert(home);
             }
