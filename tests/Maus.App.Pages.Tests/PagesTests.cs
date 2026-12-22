@@ -602,25 +602,25 @@ public sealed class PagesTests(HiddenMaus maus) : IClassFixture<HiddenMaus>
     });
 
     /// <summary>La question du portable sans rien à recommander : aucune réponse cochée ni dite « recommandée », et « Valider » attend un choix.</summary>
-    [Fact]
-    public Task The_laptop_question_without_advice_lets_the_person_choose() => maus.RunAsync(async () =>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public Task The_laptop_question_without_advice_lets_the_person_choose(bool withoutAdvice) => maus.RunAsync(async () =>
     {
-        foreach (var withoutAdvice in new[] { false, true })
-        {
-            var window = new LaptopChoiceWindow(withoutAdvice);
-            await ShowAsync(window, nameof(LaptopChoiceWindow));
-            var answers = new[] { "Performance", "Everywhere", "Battery" }.Select(name => (RadioButton)window.FindName(name)).ToList();
-            var validate = (Button)window.FindName("Validate");
+        var window = new LaptopChoiceWindow(withoutAdvice);
+        await ShowAsync(window, nameof(LaptopChoiceWindow));
+        var content = (FrameworkElement)window.Content;
+        var answers = Find<RadioButton>(content).ToList();
+        var validate = (Button)window.FindName("Validate");
 
-            Assert.Equal(!withoutAdvice, answers.Any(a => a.IsChecked == true));
-            Assert.Equal(!withoutAdvice, validate.IsEnabled);
-            Assert.Equal(!withoutAdvice, Find<TextBlock>((FrameworkElement)window.Content).Any(t => t.Text.Contains("recommandé", StringComparison.Ordinal)));
-            Assert.Equal(!withoutAdvice, AutomationProperties.GetName(answers[0]).Contains("recommandé", StringComparison.Ordinal));
+        Assert.Equal(3, answers.Count);
+        Assert.Equal(!withoutAdvice, answers.Any(a => a.IsChecked == true));
+        Assert.Equal(!withoutAdvice, validate.IsEnabled);
+        Assert.Equal(!withoutAdvice, Find<TextBlock>(content).Any(t => t.Text.Contains("recommandé", StringComparison.Ordinal)));
+        Assert.Equal(!withoutAdvice, answers.Any(a => AutomationProperties.GetName(a).Contains("recommandé", StringComparison.Ordinal)));
 
-            answers[2].SetCurrentValue(ToggleButton.IsCheckedProperty, true);
-            Assert.True(validate.IsEnabled);
-        }
-
+        answers[2].SetCurrentValue(ToggleButton.IsCheckedProperty, true);
+        Assert.True(validate.IsEnabled);
         await FinishAsync();
     });
 
