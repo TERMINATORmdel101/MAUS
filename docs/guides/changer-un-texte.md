@@ -1,0 +1,73 @@
+# Changer un texte affiché
+
+Pour l'IA (ou la personne) qui reprend MAUS. Deux exemples réels : un titre retouché, puis un texte « Constaté » changé.
+**Le texte français écrit dans le code est la clé de ses quatre traductions.** Une lettre changée, et les quatre sont perdues, sauf avec la commande `rename`.
+
+## Trouver le texte
+
+1. Cherche un bout de phrase sans accent ni guillemet : `git grep -n "temps forts de la recherche" -- src tests`
+2. Il est dans une de ces trois places :
+   - le code C#, dans `T("…")` ; les textes fixes des fenêtres sont dans `src/Maus.App/Ui.cs` ;
+   - un catalogue, `src/Maus.Core/Catalog/*.json` ;
+   - les fichiers `src/Maus.Core/Localization/i18n/*.json` : ce sont les traductions. Ne les ouvre pas en entier (près d'un Mo) et ne les modifie pas à la main : l'outil `tools/i18n.cs` s'en charge.
+3. Regarde qui d'autre s'en sert : un essai le recopie souvent, un bouton est souvent cité dans une autre phrase.
+
+## De quel texte s'agit-il ?
+
+- Le constat le montre à « Constaté » (`Finding.Current`) : va à « Changer un texte Constaté ».
+- C'est un texte ordinaire (titre, explication, bouton) : suis « Changer un texte ordinaire ».
+- Il est nouveau : écris-le dans `T("…")`, puis traduis-le ([traduire.md](traduire.md)).
+
+## Changer un texte ordinaire
+
+Exemple : `M04.search-highlights`, dans `src/Maus.Core/Modules/M04Privacy/PrivacyPlanner.cs`. « points forts » est devenu « temps forts », le mot que Windows affiche. Le sens est le même : les traductions restent bonnes.
+
+1. Change le texte dans le code, et dans les essais qui le recopient.
+2. Écris un fichier JSON hors du dépôt, en UTF-8 : `{"Couper les points forts de la recherche": "Couper les temps forts de la recherche"}`
+3. Lance `dotnet run tools/i18n.cs -- rename fichier.json`, **avant** tout `prune`.
+4. Relis les quatre traductions affichées : elles doivent rester justes.
+5. Lance `dotnet test tests/Maus.Core.Tests --filter "FullyQualifiedName~Localization"`
+6. Lance `dotnet test tests/Maus.Core.Tests --filter "FullyQualifiedName~PcImaginaireTests"`. S'il tombe, il montre la ligne d'avant et celle d'après : est-ce bien ce que tu voulais ? Oui : lance la commande du message, puis relis chaque ligne changée.
+7. Lance tout : `powershell -NoProfile -ExecutionPolicy Bypass -File tools/verifier.ps1`
+
+**Le sens change ?** Pas de `rename`. Change le code, puis pour chaque langue (`en`, `es`, `de`, `pt-BR`) :
+`dotnet run tools/i18n.cs -- missing en` (ce qui manque), `-- merge en fichier.json` (ajoute), `-- prune en` (retire l'ancien et l'affiche : lis ce qu'il retire).
+
+`rename` refuse, sans rien écrire : un texte qui n'est pas dans le code, des `{0}` différents, deux anciens textes pour un nouveau, un texte sans traduction ou déjà traduit. Corrige le fichier JSON et relance.
+
+## Changer un texte « Constaté »
+
+Quand une personne clique « C'est voulu », MAUS garde ce texte mot pour mot. S'il change, ou si une traduction change, sa marque saute et l'écart revient.
+
+Exemple : une valeur absente s'écrivait « absente ». Elle s'écrit « réglage de Windows par défaut ».
+
+1. Le texte est fixe : ajoute la paire exacte ancien → nouveau, **dans chaque langue changée**, dans `src/Maus.Core/Preferences/FormerCurrentTexts.cs`. L'exemple y a cinq lignes. N'enlève aucune paire ancienne.
+2. Le texte se calcule (une date, une liste) : remplis `FormerCurrent` dans le constat, avec le texte tel que l'ancienne version l'écrivait. Modèle : `M05.fast-startup`, dans `src/Maus.Core/Modules/M05Power/PowerModule.cs`.
+3. Ajoute un essai dans `tests/Maus.Core.Tests/Preferences/FormerCurrentTextsTests.cs`, sur le modèle de `A_mark_on_a_missing_value_still_holds_and_gets_no_correction` : la marque tient dans la même situation, et saute dans une autre.
+4. Ajoute le nouveau texte à la liste publiée. L'essai `Every_text_read_today_is_in_the_published_list` échoue et donne la commande (la même que l'étape 7 de [ajouter-une-regle.md](ajouter-une-regle.md)). N'enlève aucune ligne de `constates-publies.tsv`.
+5. Limite : cette liste ne connaît que les textes qu'un PC simulé affiche. Pour un cas rare, l'étape 3 est ta seule garde.
+
+## Ajouter une phrase à une ligne de l'écran
+
+Ce qui se voit doit aussi s'entendre avec un lecteur d'écran. Exemple : une ligne de la feuille « Réparer / Optimiser ».
+
+1. Les données : `SimpleRow`, dans `src/Maus.App/ViewModels/SimpleHomeViewModel.cs`. `Why`, `Risk`, `Warning` et `Effect` sont affichés l'un sous l'autre.
+2. Le remplissage : `new SimpleRow(…)`, dans `src/Maus.App/ViewModels/MainViewModel.SimpleHome.cs`.
+3. L'écran : `src/Maus.App/Views/SimpleHome.xaml`, un `TextBlock` par phrase, caché quand elle est vide, avec `TextWrapping="Wrap"`.
+4. Le lecteur d'écran : la propriété `Help` de `SimpleRow`. Une phrase ajoutée à l'écran s'ajoute aussi là, au même rang.
+5. Les essais : `tests/Maus.App.Tests/SimpleHomeTests.cs` (il compare `Help` en entier) et `SimpleRepairTests.cs`.
+6. Ne raccourcis jamais un risque ni un avertissement pour faire de la place.
+
+## Pièges
+
+- `T(condition ? "a" : "b")`, `T($"…")`, `T(@"…")` et `T("…" + valeur)` sont refusés. Écris `condition ? T("a") : T("b")` ou `T("… {0}", valeur)`. Deux morceaux fixes, `T("a " + "b")`, sont permis.
+- Dans une méthode générique `<T>`, écris `Texts.T(…)`.
+- Un champ `static readonly` qui contient `T(…)` garde la première langue : fais-en une propriété (`=>`).
+- Un pourcentage : `T("{0} %", valeur)`, jamais un « % » collé à la main.
+- Un pluriel : `Texts.Plural`. « 0 » est au singulier en français et en portugais, au pluriel ailleurs.
+- L'adresse d'une page Paramètres ne s'affiche pas : dis le nom de la page, l'adresse va dans `SettingsPage`.
+- À l'écran, un texte passe par `ShownText.For`, ou `ShownText.WithSignsKept` s'il contient un nom lu sur le PC. Ce qui est gardé, comparé ou écrit dans un fichier reste l'original.
+- Ne décide jamais rien d'après un texte affiché : il change avec la langue. Compare un identifiant.
+- Un bouton renommé : corrige aussi chaque phrase qui le cite, dans les cinq langues. `TranslationQualityTests` le vérifie pour les traductions.
+- L'outil s'arrête sur NU1903 : cette alerte vient du SDK de .NET. En PowerShell, `$env:NuGetAudit='false'` pour cette commande seulement, puis `$env:NuGetAudit=$null`.
+- Un texte neutre envers Microsoft, sans jargon, qui ne promet ni gain chiffré ni « tout est annulable ».

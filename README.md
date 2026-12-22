@@ -250,7 +250,7 @@ L'application graphique (`src/Maus.App`) s'ouvre sans droits administrateur et l
 | `tests` | Tests automatiques avec registre, WMI et matériel simulés |
 | `installer` | Installateur (Inno Setup), paquet du Microsoft Store (MSIX) ; les fiches winget sont dans [microsoft/winget-pkgs](https://github.com/microsoft/winget-pkgs/tree/master/manifests/t/TERMINATORmdel101/MAUS) |
 | `tools` | Vérification complète avant d'enregistrer (`verifier.ps1`), outil des traductions, images de l'application |
-| `docs` | Captures d'écran et document de conception de la sécurité du moteur |
+| `docs` | Document de conception de la sécurité du moteur, guides pour modifier MAUS (`docs/guides`), entretien (`docs/entretien.md`), captures d'écran |
 | `assets` | Logo |
 | `licenses` | Textes de la LGPL-2.1 (modules PawnIO) et de l'Apache-2.0 (HidSharp) |
 | `.github` | Fabrication de l'installateur et du paquet du Store, tests, analyse CodeQL, rappel mensuel des catalogues, Dependabot, modèles de tickets |
