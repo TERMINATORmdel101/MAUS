@@ -527,6 +527,62 @@ public sealed class FakeCommands : ICommandRunner
     }
 }
 
+/// <summary>
+/// Windows refuse toutes les lectures. Le registre et les fichiers répondent comme les vrais lecteurs (accès refusé, présence inconnue) ;
+/// WMI, les journaux et la liste des applications lèvent l'erreur donnée : accès refusé, ou source qui ne répond pas ; une commande est
+/// introuvable, seule erreur de <see cref="ReadOnlyCommandRunner"/>.
+/// </summary>
+public sealed class RefusingWindows(Func<Exception> failure)
+    : IRegistryReader, ICimReader, ICommandRunner, ISystemParametersReader, IEventLogReader, IPackageInventory, IFileSystemReader
+{
+    private static MausAccessDeniedException Denied() => new("refusé");
+
+    public object? GetValue(RegistryHive hive, string path, string name, RegistryView view = RegistryView.Registry64) => throw Denied();
+
+    public bool KeyExists(RegistryHive hive, string path, RegistryView view = RegistryView.Registry64) => throw Denied();
+
+    public IReadOnlyList<string> GetValueNames(RegistryHive hive, string path, RegistryView view = RegistryView.Registry64) => throw Denied();
+
+    public IReadOnlyList<string> GetSubKeyNames(RegistryHive hive, string path, RegistryView view = RegistryView.Registry64) => throw Denied();
+
+    public IReadOnlyList<CimRow> Query(string wql, string scope = CimScopes.Default) => throw failure();
+
+    public CimRow? InvokeMethod(string wql, string method, IReadOnlyDictionary<string, object?>? parameters = null, string scope = CimScopes.Default) => throw failure();
+
+    public Task<CommandResult> RunAsync(string executable, IReadOnlyList<string> arguments, TimeSpan timeout, CancellationToken cancellationToken) =>
+        throw new DataSourceUnavailableException("commande introuvable");
+
+    public bool? GetBool(uint action) => null;
+
+    public bool? GetMinimizeAnimation() => null;
+
+    public IReadOnlyList<EventRecordInfo> Query(string logName, string? provider, IReadOnlyCollection<int> eventIds, DateTime since, int maxEvents = 200, bool includeMessage = false) => throw failure();
+
+    public IReadOnlyList<EventRecordInfo> QueryLevels(string logName, IReadOnlyCollection<int> levels, DateTime since, int maxEvents = 200, bool includeMessage = false) => throw failure();
+
+    public IReadOnlyList<EventRecordInfo> ReadNew(EventLogCursor cursor, EventSelector selector) => throw failure();
+
+    public DateTime? OldestEvent(string logName) => null;
+
+    public IReadOnlyList<InstalledPackage> GetUserPackages() => throw failure();
+
+    public bool FileExists(string path) => false;
+
+    public bool? IsFilePresent(string path) => null;
+
+    public bool CanReadContent(string path) => false;
+
+    public bool DirectoryExists(string path) => false;
+
+    public string ReadAllText(string path) => throw Denied();
+
+    public IReadOnlyList<string> EnumerateFiles(string directory, string searchPattern = "*") => throw Denied();
+
+    public (string? Company, string? Product, string? Version) GetVersionInfo(string path) => (null, null, null);
+
+    public (long FreeBytes, long TotalBytes)? GetDriveSpace(string root) => null;
+}
+
 /// <summary>Journaux simulés : événements ajoutés par journal, filtrés comme le vrai lecteur.</summary>
 public sealed class FakeEventLogs : IEventLogReader
 {

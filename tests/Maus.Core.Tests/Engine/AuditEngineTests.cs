@@ -75,4 +75,17 @@ public class AuditEngineTests
         Assert.Equal(modules.Count, modules.Select(m => m.Id).Distinct().Count());
         Assert.All(modules, m => Assert.Matches(@"^M(0[1-9]|1[0-9]|20)$", m.Id));
     }
+
+    /// <summary>L'audit découvre un module tout seul ; la famille du score, elle, s'écrit à la main.</summary>
+    [Fact]
+    public void Every_built_in_module_has_its_family_in_the_score()
+    {
+        var modules = AuditEngine.CreateWithBuiltInModules().Modules.Select(m => m.Id).Order(StringComparer.Ordinal).ToList();
+        var families = Maus.Core.Reporting.HealthScore.Families.Keys.Order(StringComparer.Ordinal).ToList();
+
+        Assert.True(
+            modules.SequenceEqual(families),
+            "HealthScore.Families (src/Maus.Core/Reporting/HealthScore.cs) ne nomme pas exactement les modules de l'audit : un module absent serait compté dans « Maintenance ». "
+            + $"L'y ajouter ou l'en retirer. Audit : {string.Join(", ", modules)}. Familles : {string.Join(", ", families)}.");
+    }
 }

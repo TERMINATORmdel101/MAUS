@@ -182,9 +182,9 @@ public sealed partial class RiskyChangesAuditModule
                     }
                 }
             }
-            catch (MausAccessDeniedException)
+            catch (MausAccessDeniedException) when (relative.Length > 0)
             {
-                // Clé protégée : ignorée, le contrôle reste indicatif.
+                // Sous-clé protégée : ignorée, le contrôle reste indicatif. La racine refusée, elle, donne « indéterminé ».
             }
         }
 

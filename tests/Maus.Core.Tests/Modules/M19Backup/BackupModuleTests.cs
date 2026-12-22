@@ -130,6 +130,37 @@ public class BackupModuleTests
         Assert.Contains("dernière copie", finding.Advice, StringComparison.Ordinal);
     }
 
+    private static FakeRegistry ProgramsRefused() => ProtectionOn()
+        .Deny(RegistryHive.LocalMachine, InstalledPrograms.UninstallPath)
+        .Deny(RegistryHive.LocalMachine, InstalledPrograms.Wow64UninstallPath)
+        .Deny(RegistryHive.CurrentUser, InstalledPrograms.UninstallPath);
+
+    /// <summary>Seule la liste des programmes installés est refusée : « indéterminé », ni « aucune sauvegarde » ni « tout va bien ».</summary>
+    [Fact]
+    public async Task Refused_list_of_programs_is_undetermined()
+    {
+        var finding = await Get("M19.personal-files", ProgramsRefused());
+
+        Assert.Equal(FindingStatus.Unknown, finding.Status);
+        Assert.Null(finding.Current);
+        Assert.Contains("la liste des programmes installés", finding.Explanation, StringComparison.Ordinal);
+        Assert.True(finding.ReadInProfile);
+    }
+
+    /// <summary>Une autre sauvegarde trouvée se dit toujours, même sans la liste des programmes.</summary>
+    [Fact]
+    public async Task Refused_list_of_programs_does_not_hide_another_backup()
+    {
+        var registry = ProgramsRefused()
+            .Set(RegistryHive.CurrentUser, BackupModule.ShellFolders, "Personal", @"C:\Users\Alex\OneDrive\Documents")
+            .Set(RegistryHive.CurrentUser, BackupModule.OneDriveAccounts + @"\Personal", "UserEmail", "a@exemple.fr");
+
+        var finding = await Get("M19.personal-files", registry);
+
+        Assert.Equal(FindingStatus.Info, finding.Status);
+        Assert.Contains("OneDrive (Documents)", finding.Current, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData("Veeam Agent for Microsoft Windows", "Veeam Agent")]
     [InlineData("Macrium Reflect Free Edition", "Macrium Reflect")]

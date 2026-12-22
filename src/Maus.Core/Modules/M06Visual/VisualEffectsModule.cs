@@ -52,7 +52,7 @@ public sealed class VisualEffectsModule : IFixableModule
     ];
 
     /// <summary>Code SPI_SET* de chaque effet ; la valeur passe par uiParam pour le glisser des fenêtres et le lissage des polices.</summary>
-    private static readonly Dictionary<uint, (uint Set, bool UiParam)> SpiSetters = new()
+    internal static readonly Dictionary<uint, (uint Set, bool UiParam)> SpiSetters = new()
     {
         [SpiGet.DragFullWindows] = (SpiSet.DragFullWindows, true),
         [SpiGet.FontSmoothing] = (SpiSet.FontSmoothing, true),

@@ -2630,6 +2630,7 @@
   "MAUS lui-même.": "MAUS itself.",
   "MAUS n'a pas lu le fichier de vos choix, parce que son dossier n'est pas sûr : {0}": "MAUS did not read your saved choices, because the folder holding them is not safe: {0}",
   "MAUS n'a pas pu déterminer si ce PC est fixe ou portable : aucune recommandation n'est faite sur le mode de gestion.": "MAUS could not determine whether this PC is a desktop or a laptop: no recommendation is made on the power plan.",
+  "MAUS n'a pas pu lire la liste des programmes installés : il ne peut pas dire si un logiciel de sauvegarde est présent.": "MAUS could not read the list of installed programs: it cannot tell whether backup software is present.",
   "MAUS n'a pas pu lire la température pendant la charge : pas de résultat.": "MAUS could not read the temperature during the load: no result.",
   "MAUS n'a pas pu lire le contenu de la clé {0} : elle contient peut-être des fichiers. Si cette clé est contrefaite, ils peuvent être abîmés par le test.": "MAUS could not read the contents of the stick {0}: it may hold files. If this stick is fake, the test can damage them.",
   "MAUS n'a pas pu lire si ce PC est géré par une entreprise ou une école : par prudence, il n'y corrige rien. S'il est géré, voyez avec son service informatique. Sinon, redémarrez le PC, puis relancez l'audit.": "MAUS could not read whether this PC is managed by a company or a school: to be safe, it fixes nothing here. If it is managed, check with its IT department. If not, restart the PC, then run the audit again.",

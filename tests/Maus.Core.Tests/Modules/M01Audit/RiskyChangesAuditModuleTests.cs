@@ -537,7 +537,6 @@ public class RiskyChangesAuditModuleTests
     public async Task Managed_pc_is_announced_first_and_organisation_settings_become_information()
     {
         var pc = new M01Pc { HardwareManaged = true };
-        pc.Cim.Answer(M01Pc.DomainQuery, new Dictionary<string, object?> { ["PartOfDomain"] = true });
         pc.Registry
             .Set(Hklm, M01Pc.WuPolicy + @"\AU", "UseWUServer", 1)
             .Set(Hklm, M01Pc.WuPolicy, "WUServer", "https://wsus.entreprise.local:8531")

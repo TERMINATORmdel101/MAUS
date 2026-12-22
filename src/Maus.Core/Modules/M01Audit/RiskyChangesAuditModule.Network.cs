@@ -32,7 +32,9 @@ public sealed partial class RiskyChangesAuditModule
             "l'activation, le Microsoft Store ou le test de connexion à Internet.");
         var expected = T("aucune ligne visant Microsoft");
         var path = Path.Combine(_windowsDirectory, @"System32\drivers\etc\hosts");
-        if (!context.Files.FileExists(path))
+
+        // Présence impossible à lire : la lecture qui suit est refusée à son tour, et le constat est « indéterminé ».
+        if (context.Files.IsFilePresent(path) == false)
         {
             return HostsCheck.Compliant(T("fichier absent (Windows fonctionne sans)"), expected, explanation);
         }

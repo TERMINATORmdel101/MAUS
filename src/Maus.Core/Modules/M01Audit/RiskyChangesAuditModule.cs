@@ -233,11 +233,13 @@ public sealed partial class RiskyChangesAuditModule : IAuditModule
 
     private static List<SecurityProduct>? ReadSecurityProducts(ICimReader cim, string className)
     {
-        var result = CimQueryResult.Run(cim, $"SELECT displayName, productState FROM {className}", CimScopes.SecurityCenter2);
+        var result = CimQueryResult.Run(cim, SecurityProductQuery(className), CimScopes.SecurityCenter2);
         return result.Rows?
             .Select(row => new SecurityProduct(row.GetString("displayName") ?? T("Produit inconnu"), row.GetInt64("productState") ?? 0))
             .ToList();
     }
+
+    internal static string SecurityProductQuery(string className) => $"SELECT displayName, productState FROM {className}";
 
     private static string Join(IEnumerable<string> items, int max = 5)
     {

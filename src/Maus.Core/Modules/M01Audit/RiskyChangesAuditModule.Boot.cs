@@ -28,12 +28,14 @@ public sealed partial class RiskyChangesAuditModule
         ("disabledynamictick", T("tick dynamique désactivé (disabledynamictick)")),
     ];
 
+    internal const string DepQuery = "SELECT DataExecutionPrevention_SupportPolicy FROM Win32_OperatingSystem";
+
     private static Finding DetectDep(ICimReader cim, IReadOnlyDictionary<string, string>? bcd)
     {
         var explanation = T("La DEP empêche d'exécuter du code placé dans des zones de mémoire réservées aux données : c'est une barrière de base contre l'exploitation des failles. " +
             "La couper n'apporte aucun gain de performance.");
         var expected = T("OptIn (défaut) ou plus strict");
-        var policy = FirstRow(cim.Query("SELECT DataExecutionPrevention_SupportPolicy FROM Win32_OperatingSystem"))?.GetInt64("DataExecutionPrevention_SupportPolicy");
+        var policy = FirstRow(cim.Query(DepQuery))?.GetInt64("DataExecutionPrevention_SupportPolicy");
         string? nx = null;
         _ = bcd?.TryGetValue("nx", out nx);
         var alwaysOff = policy == 0 || string.Equals(nx, "AlwaysOff", StringComparison.OrdinalIgnoreCase);

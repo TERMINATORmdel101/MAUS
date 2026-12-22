@@ -282,7 +282,7 @@ public static class HealthScore
         };
     }
 
-    private static readonly Dictionary<string, ModuleFamily> Families = new(StringComparer.Ordinal)
+    internal static readonly Dictionary<string, ModuleFamily> Families = new(StringComparer.Ordinal)
     {
         ["M01"] = ModuleFamily.Audit,
         ["M02"] = ModuleFamily.Maintenance,

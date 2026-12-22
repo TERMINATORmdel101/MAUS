@@ -34,12 +34,11 @@ internal sealed class M01Pc
     public const string WebView2 = @"SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}";
     public const string Edge = @"SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{56EB18F8-B008-4CBD-B6D2-8C97FE7E9062}";
     public const string Policies = @"SOFTWARE\Policies\Microsoft";
-    public const string AntivirusQuery = "SELECT displayName, productState FROM AntiVirusProduct";
-    public const string FirewallProductQuery = "SELECT displayName, productState FROM FirewallProduct";
-    public const string ComputerSystemQuery = "SELECT AutomaticManagedPagefile FROM Win32_ComputerSystem";
-    public const string PageFileQuery = "SELECT Name, InitialSize, MaximumSize FROM Win32_PageFileSetting";
-    public const string DepQuery = "SELECT DataExecutionPrevention_SupportPolicy FROM Win32_OperatingSystem";
-    public const string DomainQuery = "SELECT PartOfDomain FROM Win32_ComputerSystem";
+    public static readonly string AntivirusQuery = RiskyChangesAuditModule.SecurityProductQuery("AntiVirusProduct");
+    public static readonly string FirewallProductQuery = RiskyChangesAuditModule.SecurityProductQuery("FirewallProduct");
+    public const string ComputerSystemQuery = RiskyChangesAuditModule.AutomaticPageFileQuery;
+    public const string PageFileQuery = RiskyChangesAuditModule.PageFileQuery;
+    public const string DepQuery = RiskyChangesAuditModule.DepQuery;
 
     public const string ReAgentEnabledFr =
         "\r\nInformations de configuration de l'environnement de récupération Windows (Windows RE) et de réinitialisation du système :\r\n\r\n" +

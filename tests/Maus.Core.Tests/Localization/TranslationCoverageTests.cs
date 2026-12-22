@@ -204,7 +204,7 @@ public partial class TranslationCoverageTests
     private static readonly string[] RuleFields =
         ["[].title", "[].explanation", "[].advice", "[].category", "[].expectedLabel", "[].labels.0", "[].labels.1", "[].fix.title", "[].fix.gain", "[].fix.risk", "[].fix.warning"];
 
-    private static readonly Dictionary<string, string[]> Catalogs = new(StringComparer.Ordinal)
+    internal static readonly Dictionary<string, string[]> Catalogs = new(StringComparer.Ordinal)
     {
         ["processes.json"] = ["[].category", "[].what"],
         ["m01-audit-rules.json"] = RuleFields,

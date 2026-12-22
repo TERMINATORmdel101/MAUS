@@ -8,7 +8,7 @@ namespace Maus.Core.Tests.Modules.M09Gpu;
 
 public class GpuDriverModuleTests
 {
-    private const string VideoControllerQuery = "SELECT Name, PNPDeviceID, DriverVersion, DriverDate, InfFilename FROM Win32_VideoController";
+    private const string VideoControllerQuery = HardwareProfileBuilder.VideoControllerQuery;
     private const string NvidiaQuery = "nvidia-smi --query-gpu=pci.bus_id,driver_version,name --format=csv,noheader";
     private const string NvidiaMemory = "nvidia-smi -q -d MEMORY";
     private const string NvidiaPcie = "nvidia-smi --query-gpu=pci.bus_id,pcie.link.width.current,pcie.link.width.max --format=csv,noheader";

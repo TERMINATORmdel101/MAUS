@@ -84,10 +84,13 @@ public sealed class SimpleHomeLayoutTests
     [Fact]
     public void The_five_steps_follow_the_modules_that_ran()
     {
-        // Les vingt modules, rangés une seule fois chacun.
-        var all = MainViewModel.SimpleStepModules.SelectMany(step => step).ToList();
-        Assert.Equal(20, all.Count);
-        Assert.Equal(all.Count, all.Distinct().Count());
+        // Tous les modules de l'audit, rangés une seule fois chacun : les étapes ne peuvent pas être dites finies avant eux.
+        var all = MainViewModel.SimpleStepModules.SelectMany(step => step).Order(StringComparer.Ordinal).ToList();
+        var audited = Maus.Core.Engine.AuditEngine.CreateWithBuiltInModules().Modules.Select(m => m.Id).Order(StringComparer.Ordinal).ToList();
+        Assert.True(
+            audited.SequenceEqual(all),
+            "Les cinq étapes de l'accueil simple ne contiennent pas exactement les modules de l'audit, une fois chacun : compléter SimpleStepModules dans "
+            + $"src/Maus.App/ViewModels/MainViewModel.SimpleHome.cs. Audit : {string.Join(", ", audited)}. Étapes : {string.Join(", ", all)}.");
 
         (string, bool)[] none = [];
         var (steps, waits, percent) = MainViewModel.SimpleProgress(none, 0, 0);

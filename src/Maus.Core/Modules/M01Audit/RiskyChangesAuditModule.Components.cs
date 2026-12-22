@@ -133,19 +133,22 @@ public sealed partial class RiskyChangesAuditModule
 
     internal const int TinyPageFileMegabytes = 1024;
 
+    internal const string AutomaticPageFileQuery = "SELECT AutomaticManagedPagefile FROM Win32_ComputerSystem";
+    internal const string PageFileQuery = "SELECT Name, InitialSize, MaximumSize FROM Win32_PageFileSetting";
+
     private static Finding DetectPageFile(ICimReader cim)
     {
         var explanation = T("Le fichier d'échange sert de réserve quand la mémoire vive est pleine. Sans lui, les applications gourmandes (jeux, navigateurs) " +
             "peuvent se fermer brutalement, et Windows ne peut pas enregistrer de rapport après un écran bleu.");
         var expected = T("géré automatiquement par Windows");
         var advice = T("Rétablir « Gestion automatique du fichier d'échange pour les lecteurs » (Paramètres système avancés > Performances > Mémoire virtuelle), puis redémarrer.");
-        var automatic = FirstRow(cim.Query("SELECT AutomaticManagedPagefile FROM Win32_ComputerSystem"))?.GetBool("AutomaticManagedPagefile");
+        var automatic = FirstRow(cim.Query(AutomaticPageFileQuery))?.GetBool("AutomaticManagedPagefile");
         if (automatic == true)
         {
             return PageFileCheck.Compliant(expected, expected, explanation);
         }
 
-        var settings = cim.Query("SELECT Name, InitialSize, MaximumSize FROM Win32_PageFileSetting");
+        var settings = cim.Query(PageFileQuery);
         if (settings.Count == 0)
         {
             return automatic is null

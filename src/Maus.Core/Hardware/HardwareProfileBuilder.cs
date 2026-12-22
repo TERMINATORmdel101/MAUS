@@ -6,12 +6,15 @@ namespace Maus.Core.Hardware;
 
 public static class HardwareProfileBuilder
 {
+    internal const string ComputerSystemQuery = "SELECT Manufacturer, Model, PCSystemTypeEx, PartOfDomain FROM Win32_ComputerSystem";
+    internal const string VideoControllerQuery = "SELECT Name, PNPDeviceID, DriverVersion, DriverDate, InfFilename FROM Win32_VideoController";
+
     public static HardwareProfile Build(ICimReader cim, IRegistryReader registry)
     {
         ArgumentNullException.ThrowIfNull(cim);
         ArgumentNullException.ThrowIfNull(registry);
 
-        var system = TryFirst(cim, "SELECT Manufacturer, Model, PCSystemTypeEx, PartOfDomain FROM Win32_ComputerSystem");
+        var system = TryFirst(cim, ComputerSystemQuery);
         var enclosure = TryFirst(cim, "SELECT ChassisTypes FROM Win32_SystemEnclosure");
         var board = TryFirst(cim, "SELECT Manufacturer, Product FROM Win32_BaseBoard");
         var hasBattery = cim.QueryOrEmpty("SELECT DeviceID FROM Win32_Battery").Count > 0;
@@ -52,8 +55,6 @@ public static class HardwareProfileBuilder
             (int)(cpu.GetInt64("NumberOfCores") ?? 0),
             (int)(cpu.GetInt64("NumberOfLogicalProcessors") ?? 0));
     }
-
-    internal const string VideoControllerQuery = "SELECT Name, PNPDeviceID, DriverVersion, DriverDate, InfFilename FROM Win32_VideoController";
 
     internal static List<GpuInfo> ReadGpus(ICimReader cim) =>
         cim.QueryOrEmpty(VideoControllerQuery)

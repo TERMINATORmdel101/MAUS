@@ -69,6 +69,65 @@ public class SensitiveSettingsTests
     public void An_ordinary_setting_is_not_sensitive(string hive, string path, string name) =>
         Assert.False(SensitiveSettings.IsSensitive(SettingKey.Registry(hive, path, name)));
 
+    /// <summary>
+    /// Clés de la machine (HKLM) que MAUS peut remettre sans question, exprès : leur valeur d'origine ne lance aucun programme et
+    /// n'affaiblit aucune protection de Windows. « x » : nom libre.
+    /// </summary>
+    private static readonly (string Path, string[] Names)[] OrdinaryOnPurpose =
+    [
+        (@"SOFTWARE\Policies\Microsoft\Windows\System", ["EnableActivityFeed", "PublishUserActivities", "UploadUserActivities"]),
+        (@"SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate", ["TargetReleaseVersion", "TargetReleaseVersionInfo", "ProductVersion", "ExcludeWUDriversInQualityUpdate"]),
+        (@"SOFTWARE\Microsoft\WindowsUpdate\UX\Settings",
+        [
+            "FlightSettingsMaxPauseDays", "PauseUpdatesExpiryTime", "PauseUpdatesStartTime", "PauseFeatureUpdatesStartTime",
+            "PauseFeatureUpdatesEndTime", "PauseQualityUpdatesStartTime", "PauseQualityUpdatesEndTime",
+        ]),
+        (@"SYSTEM\CurrentControlSet\Services\Audiosrv", ["Start"]),
+        (@"SYSTEM\CurrentControlSet\Services\WSearch", ["Start"]),
+        (@"SOFTWARE\Policies\Microsoft\Windows\DataCollection", ["AllowTelemetry", "LimitDiagnosticLogCollection", "LimitDumpCollection", "DoNotShowFeedbackNotifications"]),
+        (@"SOFTWARE\Policies\Microsoft\Windows\AdvertisingInfo", ["DisabledByGroupPolicy"]),
+        (@"SOFTWARE\Policies\Microsoft\Windows\Windows Search", ["EnableDynamicContentInWSB"]),
+        (@"SOFTWARE\Policies\Microsoft\Windows\DeliveryOptimization", ["DODownloadMode"]),
+        (@"SOFTWARE\Policies\Microsoft\Windows\WindowsAI", ["DisableAIDataAnalysis"]),
+        (@"SYSTEM\CurrentControlSet\Control\Session Manager\Power", ["HiberbootEnabled"]),
+        (@"SOFTWARE\Policies\Microsoft\Dsh", ["AllowNewsAndInterests"]),
+        (@"SOFTWARE\Policies\Microsoft\Windows\GameDVR", ["AllowGameDVR"]),
+        (@"SYSTEM\CurrentControlSet\Control\GraphicsDrivers", ["HwSchMode"]),
+        (@"SOFTWARE\Microsoft\Windows\CurrentVersion\DriverSearching", ["SearchOrderConfig"]),
+        (@"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run", ["x"]),
+        (@"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run32", ["x"]),
+        (@"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\StartupFolder", ["x"]),
+        (@"SOFTWARE\Microsoft\Windows NT\CurrentVersion\SystemRestore", ["SystemRestorePointCreationFrequency"]),
+    ];
+
+    /// <summary>Toute clé que MAUS peut écrire pour tout le PC, ou dans le Winlogon du profil, a sa réponse : question avant de la remettre, ou ordinaire.</summary>
+    [Fact]
+    public void Every_machine_key_maus_can_write_is_either_sensitive_or_ordinary_on_purpose()
+    {
+        var ordinary = OrdinaryOnPurpose.SelectMany(o => o.Names.Select(name => o.Path + "|" + name)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var keys = SettingAllowlist.Examples()
+            .Where(k => k.Hive == "HKLM" || k.Path!.EndsWith(@"\Winlogon", StringComparison.OrdinalIgnoreCase))
+            .ToList();
+        Assert.True(keys.Count >= 60, $"Seulement {keys.Count} clés lues dans SettingAllowlist : ce test ne vérifie plus rien.");
+
+        var unanswered = keys.Where(k => !SensitiveSettings.IsSensitive(k) && !ordinary.Contains(k.Path + "|" + k.Name)).Select(k => k.Describe()).ToList();
+        Assert.True(
+            unanswered.Count == 0,
+            "Nouvelle clé dans src/Maus.Core/Fixes/SettingAllowlist.cs : dire si remettre sa valeur d'origine peut affaiblir Windows ou lancer un programme. "
+            + "Si oui, l'ajouter à src/Maus.Core/Fixes/SensitiveSettings.cs (IsSensitive) : MAUS posera la question avant de la remettre. Si non, l'ajouter à OrdinaryOnPurpose dans ce fichier. "
+            + "En cas de doute, demander à l'auteur. Clés sans réponse :\n" + string.Join("\n", unanswered));
+
+        var both = keys.Where(k => SensitiveSettings.IsSensitive(k) && ordinary.Contains(k.Path + "|" + k.Name)).Select(k => k.Describe()).ToList();
+        Assert.True(
+            both.Count == 0,
+            "Clé à la fois sensible (SensitiveSettings.cs) et « ordinaire » (OrdinaryOnPurpose, dans ce fichier) : la retirer de OrdinaryOnPurpose. "
+            + "Ne jamais la retirer de SensitiveSettings.cs sans demander à l'auteur :\n" + string.Join("\n", both));
+
+        var known = keys.Select(k => k.Path + "|" + k.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var unused = ordinary.Where(o => !known.Contains(o)).ToList();
+        Assert.True(unused.Count == 0, "Lignes de OrdinaryOnPurpose que MAUS n'écrit plus (absentes de SettingAllowlist.cs), à retirer de ce fichier :\n" + string.Join("\n", unused));
+    }
+
     [Fact]
     public void Removing_a_value_that_maus_added_puts_nothing_back()
     {

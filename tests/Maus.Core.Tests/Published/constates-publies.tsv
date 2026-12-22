@@ -1,0 +1,603 @@
+# Textes « Constaté » (Finding.Current) que des versions publiées de MAUS ont affichés sur les PC simulés de FixableScenarios.
+# Une ligne : identifiant, langue, texte, PC simulés où il est lu (séparés par des virgules) ; tabulation entre les colonnes.
+# Une marque « voulu » d'un utilisateur s'appuie sur ce texte : une ligne publiée ne se retire ni ne se corrige jamais.
+# Lignes ajoutées par la commande de PublishedList.cs ; vérifiées par PublishedCurrentTextsTests.cs.
+M01.appinit	de	Liste vorhanden, aber inaktiv: C:\ProgramData\x\old.dll	m01-ecarts-moyens-sans-droits
+M01.appinit	de	geladen: C:\ProgramData\x\evil.dll	m01-debloque,m01-debloque-sans-droits,m01-pc-gere
+M01.appinit	en	list present but inactive: C:\ProgramData\x\old.dll	m01-ecarts-moyens-sans-droits
+M01.appinit	en	loaded: C:\ProgramData\x\evil.dll	m01-debloque,m01-debloque-sans-droits,m01-pc-gere
+M01.appinit	es	cargadas: C:\ProgramData\x\evil.dll	m01-debloque,m01-debloque-sans-droits,m01-pc-gere
+M01.appinit	es	lista presente pero inactiva: C:\ProgramData\x\old.dll	m01-ecarts-moyens-sans-droits
+M01.appinit	fr	chargées : C:\ProgramData\x\evil.dll	m01-debloque,m01-debloque-sans-droits,m01-pc-gere
+M01.appinit	fr	liste présente mais inactive : C:\ProgramData\x\old.dll	m01-ecarts-moyens-sans-droits
+M01.appinit	pt-BR	carregadas: C:\ProgramData\x\evil.dll	m01-debloque,m01-debloque-sans-droits,m01-pc-gere
+M01.appinit	pt-BR	lista presente, mas inativa: C:\ProgramData\x\old.dll	m01-ecarts-moyens-sans-droits
+M01.boot-timer	de	HPET-Zeitgeber erzwungen (useplatformclock)	m01-rien-a-ecrire
+M01.boot-timer	en	HPET clock forced (useplatformclock)	m01-rien-a-ecrire
+M01.boot-timer	es	reloj HPET forzado (useplatformclock)	m01-rien-a-ecrire
+M01.boot-timer	fr	horloge HPET forcée (useplatformclock)	m01-rien-a-ecrire
+M01.boot-timer	pt-BR	relógio HPET forçado (useplatformclock)	m01-rien-a-ecrire
+M01.core-services	de	CryptSvc: deaktiviert; TrustedInstaller: deaktiviert; Audiosrv: deaktiviert; WSearch: deaktiviert; WinDefend: deaktiviert; mpssvc: deaktiviert	m01-debloque,m01-debloque-sans-droits,m01-pc-gere
+M01.core-services	de	UCPD: deaktiviert	m01-rien-a-ecrire,m01-rien-a-ecrire-sans-droits
+M01.core-services	de	WSearch: deaktiviert	m01-ecarts-moyens-sans-droits
+M01.core-services	en	CryptSvc: off; TrustedInstaller: off; Audiosrv: off; WSearch: off; WinDefend: off; mpssvc: off	m01-debloque,m01-debloque-sans-droits,m01-pc-gere
+M01.core-services	en	UCPD: off	m01-rien-a-ecrire,m01-rien-a-ecrire-sans-droits
+M01.core-services	en	WSearch: off	m01-ecarts-moyens-sans-droits
+M01.core-services	es	CryptSvc: desactivado; TrustedInstaller: desactivado; Audiosrv: desactivado; WSearch: desactivado; WinDefend: desactivado; mpssvc: desactivado	m01-debloque,m01-debloque-sans-droits,m01-pc-gere
+M01.core-services	es	UCPD: desactivado	m01-rien-a-ecrire,m01-rien-a-ecrire-sans-droits
+M01.core-services	es	WSearch: desactivado	m01-ecarts-moyens-sans-droits
+M01.core-services	fr	CryptSvc : désactivé ; TrustedInstaller : désactivé ; Audiosrv : désactivé ; WSearch : désactivé ; WinDefend : désactivé ; mpssvc : désactivé	m01-debloque,m01-debloque-sans-droits,m01-pc-gere
+M01.core-services	fr	UCPD : désactivé	m01-rien-a-ecrire,m01-rien-a-ecrire-sans-droits
+M01.core-services	fr	WSearch : désactivé	m01-ecarts-moyens-sans-droits
+M01.core-services	pt-BR	CryptSvc: desativado; TrustedInstaller: desativado; Audiosrv: desativado; WSearch: desativado; WinDefend: desativado; mpssvc: desativado	m01-debloque,m01-debloque-sans-droits,m01-pc-gere
+M01.core-services	pt-BR	UCPD: desativado	m01-rien-a-ecrire,m01-rien-a-ecrire-sans-droits
+M01.core-services	pt-BR	WSearch: desativado	m01-ecarts-moyens-sans-droits
+M01.defender-exclusions	de	Zu weit gefasste Ausschlüsse (1): C:\	m01-rien-a-ecrire,m01-rien-a-ecrire-sans-droits
+M01.defender-exclusions	en	1 overly broad exclusion(s): C:\	m01-rien-a-ecrire,m01-rien-a-ecrire-sans-droits
+M01.defender-exclusions	es	1 exclusión(es) demasiado amplia(s): C:\	m01-rien-a-ecrire,m01-rien-a-ecrire-sans-droits
+M01.defender-exclusions	fr	1 exclusion(s) trop large(s) : C:\	m01-rien-a-ecrire,m01-rien-a-ecrire-sans-droits
+M01.defender-exclusions	pt-BR	1 exclusão(ões) ampla(s) demais: C:\	m01-rien-a-ecrire,m01-rien-a-ecrire-sans-droits
+M01.defender-policy	de	1	m01-debloque,m01-debloque-sans-droits,m01-ecarts-moyens-sans-droits
+M01.defender-policy	de	vorhanden	m01-debloque,m01-debloque-sans-droits,m01-ecarts-moyens-sans-droits
+M01.defender-policy	en	1	m01-debloque,m01-debloque-sans-droits,m01-ecarts-moyens-sans-droits
+M01.defender-policy	en	present	m01-debloque,m01-debloque-sans-droits,m01-ecarts-moyens-sans-droits
+M01.defender-policy	es	1	m01-debloque,m01-debloque-sans-droits,m01-ecarts-moyens-sans-droits
+M01.defender-policy	es	presente	m01-debloque,m01-debloque-sans-droits,m01-ecarts-moyens-sans-droits
+M01.defender-policy	fr	1	m01-debloque,m01-debloque-sans-droits,m01-ecarts-moyens-sans-droits
+M01.defender-policy	fr	présente	m01-debloque,m01-debloque-sans-droits,m01-ecarts-moyens-sans-droits
+M01.defender-policy	pt-BR	1	m01-debloque,m01-debloque-sans-droits,m01-ecarts-moyens-sans-droits
+M01.defender-policy	pt-BR	presente	m01-debloque,m01-debloque-sans-droits,m01-ecarts-moyens-sans-droits
+M01.defender-realtime	de	Richtlinie vorhanden, aber Schutz laut Defender aktiv	m01-ecarts-moyens-sans-droits
+M01.defender-realtime	de	aktiv, aber eine für Windows erzwungene Einstellung verlangt, ihn zu deaktivieren	m01-ecarts-moyens-sans-droits
+M01.defender-realtime	de	deaktiviert	m01-rien-a-ecrire,m01-rien-a-ecrire-sans-droits,m01-temps-reel-coupe-valeur-0-sans-droits
+M01.defender-realtime	de	durch eine Richtlinie deaktiviert (DisableRealtimeMonitoring = 1)	m01-debloque,m01-debloque-sans-droits,m01-pc-gere
+M01.defender-realtime	de	durch eine für Windows erzwungene Einstellung deaktiviert	m01-debloque,m01-debloque-sans-droits,m01-pc-gere
+M01.defender-realtime	de	kein aktives Virenschutzprogramm	m01-aucun-antivirus-sans-droits,m01-aucun-antivirus-valeur-0-sans-droits
+M01.defender-realtime	en	active, but a setting imposed on Windows asks for it to be turned off	m01-ecarts-moyens-sans-droits
+M01.defender-realtime	en	no active antivirus	m01-aucun-antivirus-sans-droits,m01-aucun-antivirus-valeur-0-sans-droits
+M01.defender-realtime	en	off	m01-rien-a-ecrire,m01-rien-a-ecrire-sans-droits,m01-temps-reel-coupe-valeur-0-sans-droits
+M01.defender-realtime	en	policy present, but protection active according to Defender	m01-ecarts-moyens-sans-droits
+M01.defender-realtime	en	turned off by a policy (DisableRealtimeMonitoring = 1)	m01-debloque,m01-debloque-sans-droits,m01-pc-gere
+M01.defender-realtime	en	turned off by a setting imposed on Windows	m01-debloque,m01-debloque-sans-droits,m01-pc-gere
+M01.defender-realtime	es	activa, pero un ajuste impuesto a Windows pide desactivarla	m01-ecarts-moyens-sans-droits
+M01.defender-realtime	es	desactivada	m01-rien-a-ecrire,m01-rien-a-ecrire-sans-droits,m01-temps-reel-coupe-valeur-0-sans-droits
+M01.defender-realtime	es	desactivada por un ajuste impuesto a Windows	m01-debloque,m01-debloque-sans-droits,m01-pc-gere
+M01.defender-realtime	es	desactivada por una directiva (DisableRealtimeMonitoring = 1)	m01-debloque,m01-debloque-sans-droits,m01-pc-gere
+M01.defender-realtime	es	directiva presente, pero protección activa según Defender	m01-ecarts-moyens-sans-droits
+M01.defender-realtime	es	ningún antivirus activo	m01-aucun-antivirus-sans-droits,m01-aucun-antivirus-valeur-0-sans-droits
+M01.defender-realtime	fr	active, mais un réglage imposé à Windows demande de la couper	m01-ecarts-moyens-sans-droits
+M01.defender-realtime	fr	aucun antivirus actif	m01-aucun-antivirus-sans-droits,m01-aucun-antivirus-valeur-0-sans-droits
+M01.defender-realtime	fr	coupée par un réglage imposé à Windows	m01-debloque,m01-debloque-sans-droits,m01-pc-gere
+M01.defender-realtime	fr	coupée par une stratégie (DisableRealtimeMonitoring = 1)	m01-debloque,m01-debloque-sans-droits,m01-pc-gere
+M01.defender-realtime	fr	désactivée	m01-rien-a-ecrire,m01-rien-a-ecrire-sans-droits,m01-temps-reel-coupe-valeur-0-sans-droits
+M01.defender-realtime	fr	stratégie présente, mais protection active d'après Defender	m01-ecarts-moyens-sans-droits
+M01.defender-realtime	pt-BR	ativa, mas uma configuração imposta ao Windows pede para desativá-la	m01-ecarts-moyens-sans-droits
+M01.defender-realtime	pt-BR	desativada	m01-rien-a-ecrire,m01-rien-a-ecrire-sans-droits,m01-temps-reel-coupe-valeur-0-sans-droits
+M01.defender-realtime	pt-BR	desativada por uma configuração imposta ao Windows	m01-debloque,m01-debloque-sans-droits,m01-pc-gere
+M01.defender-realtime	pt-BR	desativada por uma política (DisableRealtimeMonitoring = 1)	m01-debloque,m01-debloque-sans-droits,m01-pc-gere
+M01.defender-realtime	pt-BR	nenhum antivírus ativo	m01-aucun-antivirus-sans-droits,m01-aucun-antivirus-valeur-0-sans-droits
+M01.defender-realtime	pt-BR	política presente, mas proteção ativa segundo o Defender	m01-ecarts-moyens-sans-droits
+M01.defender-tamper	de	deaktiviert	m01-debloque,m01-debloque-sans-droits,m01-pc-gere
+M01.defender-tamper	en	off	m01-debloque,m01-debloque-sans-droits,m01-pc-gere
+M01.defender-tamper	es	desactivada	m01-debloque,m01-debloque-sans-droits,m01-pc-gere
+M01.defender-tamper	fr	désactivée	m01-debloque,m01-debloque-sans-droits,m01-pc-gere
+M01.defender-tamper	pt-BR	desativada	m01-debloque,m01-debloque-sans-droits,m01-pc-gere
+M01.dep	de	immer deaktiviert (AlwaysOff)	m01-rien-a-ecrire,m01-rien-a-ecrire-sans-droits
+M01.dep	en	always off (AlwaysOff)	m01-rien-a-ecrire,m01-rien-a-ecrire-sans-droits
+M01.dep	es	siempre desactivada (AlwaysOff)	m01-rien-a-ecrire,m01-rien-a-ecrire-sans-droits
+M01.dep	fr	toujours désactivée (AlwaysOff)	m01-rien-a-ecrire,m01-rien-a-ecrire-sans-droits
+M01.dep	pt-BR	sempre desativada (AlwaysOff)	m01-rien-a-ecrire,m01-rien-a-ecrire-sans-droits
+M01.driver-signing	de	Testmodus (testsigning)	m01-rien-a-ecrire,m01-rien-a-ecrire-sans-droits
+M01.driver-signing	en	test mode (testsigning)	m01-rien-a-ecrire,m01-rien-a-ecrire-sans-droits
+M01.driver-signing	es	modo de prueba (testsigning)	m01-rien-a-ecrire,m01-rien-a-ecrire-sans-droits
+M01.driver-signing	fr	mode test (testsigning)	m01-rien-a-ecrire,m01-rien-a-ecrire-sans-droits
+M01.driver-signing	pt-BR	modo de teste (testsigning)	m01-rien-a-ecrire,m01-rien-a-ecrire-sans-droits
+M01.firewall	de	deaktiviert für: Firmennetzwerk (Domäne) (für Windows erzwungene Einstellung)	m01-ecarts-moyens-sans-droits
+M01.firewall	de	deaktiviert für: öffentliches Netzwerk (Café, Hotel)	m01-rien-a-ecrire,m01-rien-a-ecrire-sans-droits
+M01.firewall	de	deaktiviert für: öffentliches Netzwerk (Café, Hotel) (für Windows erzwungene Einstellung)	m01-debloque,m01-debloque-sans-droits
+M01.firewall	de	deaktiviert in Profil(en): Domäne (durch eine Richtlinie)	m01-ecarts-moyens-sans-droits
+M01.firewall	de	deaktiviert in Profil(en): öffentlich	m01-rien-a-ecrire,m01-rien-a-ecrire-sans-droits
+M01.firewall	de	deaktiviert in Profil(en): öffentlich (durch eine Richtlinie)	m01-debloque,m01-debloque-sans-droits
+M01.firewall	en	off for profile(s): domain (by a policy)	m01-ecarts-moyens-sans-droits
+M01.firewall	en	off for profile(s): public	m01-rien-a-ecrire,m01-rien-a-ecrire-sans-droits
+M01.firewall	en	off for profile(s): public (by a policy)	m01-debloque,m01-debloque-sans-droits
+M01.firewall	en	off for: company network (domain) (setting imposed on Windows)	m01-ecarts-moyens-sans-droits
+M01.firewall	en	off for: public network (café, hotel)	m01-rien-a-ecrire,m01-rien-a-ecrire-sans-droits
+M01.firewall	en	off for: public network (café, hotel) (setting imposed on Windows)	m01-debloque,m01-debloque-sans-droits
+M01.firewall	es	desactivado en el/los perfil(es): dominio (por una directiva)	m01-ecarts-moyens-sans-droits
+M01.firewall	es	desactivado en el/los perfil(es): público	m01-rien-a-ecrire,m01-rien-a-ecrire-sans-droits
+M01.firewall	es	desactivado en el/los perfil(es): público (por una directiva)	m01-debloque,m01-debloque-sans-droits
+M01.firewall	es	desactivado para: red de empresa (dominio) (ajuste impuesto a Windows)	m01-ecarts-moyens-sans-droits
+M01.firewall	es	desactivado para: red pública (cafetería, hotel)	m01-rien-a-ecrire,m01-rien-a-ecrire-sans-droits
+M01.firewall	es	desactivado para: red pública (cafetería, hotel) (ajuste impuesto a Windows)	m01-debloque,m01-debloque-sans-droits
+M01.firewall	fr	coupé pour : réseau d'entreprise (domaine) (réglage imposé à Windows)	m01-ecarts-moyens-sans-droits
+M01.firewall	fr	coupé pour : réseau public (café, hôtel)	m01-rien-a-ecrire,m01-rien-a-ecrire-sans-droits
+M01.firewall	fr	coupé pour : réseau public (café, hôtel) (réglage imposé à Windows)	m01-debloque,m01-debloque-sans-droits
+M01.firewall	fr	coupé sur le(s) profil(s) : domaine (par une stratégie)	m01-ecarts-moyens-sans-droits
+M01.firewall	fr	coupé sur le(s) profil(s) : public	m01-rien-a-ecrire,m01-rien-a-ecrire-sans-droits
+M01.firewall	fr	coupé sur le(s) profil(s) : public (par une stratégie)	m01-debloque,m01-debloque-sans-droits
+M01.firewall	pt-BR	desativado no(s) perfil(is): domínio (por uma política)	m01-ecarts-moyens-sans-droits
+M01.firewall	pt-BR	desativado no(s) perfil(is): público	m01-rien-a-ecrire,m01-rien-a-ecrire-sans-droits
+M01.firewall	pt-BR	desativado no(s) perfil(is): público (por uma política)	m01-debloque,m01-debloque-sans-droits
+M01.firewall	pt-BR	desativado para: rede corporativa (domínio) (configuração imposta ao Windows)	m01-ecarts-moyens-sans-droits
+M01.firewall	pt-BR	desativado para: rede pública (cafeteria, hotel)	m01-rien-a-ecrire,m01-rien-a-ecrire-sans-droits
+M01.firewall	pt-BR	desativado para: rede pública (cafeteria, hotel) (configuração imposta ao Windows)	m01-debloque,m01-debloque-sans-droits
+M01.hosts	de	1 Zeile, die Microsoft betrifft: update.microsoft.com	m01-rien-a-ecrire,m01-rien-a-ecrire-sans-droits
+M01.hosts	en	1 line targeting Microsoft: update.microsoft.com	m01-rien-a-ecrire,m01-rien-a-ecrire-sans-droits
+M01.hosts	es	1 línea dirigida a Microsoft: update.microsoft.com	m01-rien-a-ecrire,m01-rien-a-ecrire-sans-droits
+M01.hosts	fr	1 ligne visant Microsoft : update.microsoft.com	m01-rien-a-ecrire,m01-rien-a-ecrire-sans-droits
+M01.hosts	pt-BR	1 linha visando a Microsoft: update.microsoft.com	m01-rien-a-ecrire,m01-rien-a-ecrire-sans-droits
+M01.ifeo-debugger	de	zu prüfen: sethc.exe → C:\x\cmd.exe; taskmgr.exe → C:\Tools\procexp.exe	m01-debloque,m01-debloque-sans-droits,m01-pc-gere
+M01.ifeo-debugger	de	zu prüfen: taskmgr.exe → C:\Tools\procexp.exe	m01-ecarts-moyens-sans-droits
+M01.ifeo-debugger	en	to examine: sethc.exe → C:\x\cmd.exe; taskmgr.exe → C:\Tools\procexp.exe	m01-debloque,m01-debloque-sans-droits,m01-pc-gere
+M01.ifeo-debugger	en	to examine: taskmgr.exe → C:\Tools\procexp.exe	m01-ecarts-moyens-sans-droits
+M01.ifeo-debugger	es	por examinar: sethc.exe → C:\x\cmd.exe; taskmgr.exe → C:\Tools\procexp.exe	m01-debloque,m01-debloque-sans-droits,m01-pc-gere
+M01.ifeo-debugger	es	por examinar: taskmgr.exe → C:\Tools\procexp.exe	m01-ecarts-moyens-sans-droits
+M01.ifeo-debugger	fr	à examiner : sethc.exe → C:\x\cmd.exe ; taskmgr.exe → C:\Tools\procexp.exe	m01-debloque,m01-debloque-sans-droits,m01-pc-gere
+M01.ifeo-debugger	fr	à examiner : taskmgr.exe → C:\Tools\procexp.exe	m01-ecarts-moyens-sans-droits
+M01.ifeo-debugger	pt-BR	a examinar: sethc.exe → C:\x\cmd.exe; taskmgr.exe → C:\Tools\procexp.exe	m01-debloque,m01-debloque-sans-droits,m01-pc-gere
+M01.ifeo-debugger	pt-BR	a examinar: taskmgr.exe → C:\Tools\procexp.exe	m01-ecarts-moyens-sans-droits
+M01.pagefile	de	sehr klein: C:\pagefile.sys (16 bis 256 MB)	m01-rien-a-ecrire,m01-rien-a-ecrire-sans-droits
+M01.pagefile	en	very small: C:\pagefile.sys (16 to 256 MB)	m01-rien-a-ecrire,m01-rien-a-ecrire-sans-droits
+M01.pagefile	es	muy pequeño: C:\pagefile.sys (16 a 256 MB)	m01-rien-a-ecrire,m01-rien-a-ecrire-sans-droits
+M01.pagefile	fr	très petit : C:\pagefile.sys (16 à 256 Mo)	m01-rien-a-ecrire,m01-rien-a-ecrire-sans-droits
+M01.pagefile	pt-BR	muito pequeno: C:\pagefile.sys (16 a 256 MB)	m01-rien-a-ecrire,m01-rien-a-ecrire-sans-droits
+M01.secure-boot	de	deaktiviert	m01-debloque,m01-debloque-sans-droits,m01-pc-gere
+M01.secure-boot	en	off	m01-debloque,m01-debloque-sans-droits,m01-pc-gere
+M01.secure-boot	es	desactivado	m01-debloque,m01-debloque-sans-droits,m01-pc-gere
+M01.secure-boot	fr	désactivé	m01-debloque,m01-debloque-sans-droits,m01-pc-gere
+M01.secure-boot	pt-BR	desativado	m01-debloque,m01-debloque-sans-droits,m01-pc-gere
+M01.smartscreen	de	0	m01-debloque,m01-debloque-sans-droits,m01-ecarts-moyens-sans-droits
+M01.smartscreen	de	SmartScreen deaktiviert	m01-debloque,m01-debloque-sans-droits,m01-ecarts-moyens-sans-droits
+M01.smartscreen	en	0	m01-debloque,m01-debloque-sans-droits,m01-ecarts-moyens-sans-droits
+M01.smartscreen	en	SmartScreen off	m01-debloque,m01-debloque-sans-droits,m01-ecarts-moyens-sans-droits
+M01.smartscreen	es	0	m01-debloque,m01-debloque-sans-droits,m01-ecarts-moyens-sans-droits
+M01.smartscreen	es	SmartScreen desactivado	m01-debloque,m01-debloque-sans-droits,m01-ecarts-moyens-sans-droits
+M01.smartscreen	fr	0	m01-debloque,m01-debloque-sans-droits,m01-ecarts-moyens-sans-droits
+M01.smartscreen	fr	SmartScreen coupé	m01-debloque,m01-debloque-sans-droits,m01-ecarts-moyens-sans-droits
+M01.smartscreen	pt-BR	0	m01-debloque,m01-debloque-sans-droits,m01-ecarts-moyens-sans-droits
+M01.smartscreen	pt-BR	SmartScreen desativado	m01-debloque,m01-debloque-sans-droits,m01-ecarts-moyens-sans-droits
+M01.uac	de	0	m01-debloque,m01-debloque-sans-droits,m01-pc-gere
+M01.uac	de	deaktiviert	m01-debloque,m01-debloque-sans-droits,m01-pc-gere
+M01.uac	en	0	m01-debloque,m01-debloque-sans-droits,m01-pc-gere
+M01.uac	en	off	m01-debloque,m01-debloque-sans-droits,m01-pc-gere
+M01.uac	es	0	m01-debloque,m01-debloque-sans-droits,m01-pc-gere
+M01.uac	es	desactivado	m01-debloque,m01-debloque-sans-droits,m01-pc-gere
+M01.uac	fr	0	m01-debloque,m01-debloque-sans-droits,m01-pc-gere
+M01.uac	fr	désactivé	m01-debloque,m01-debloque-sans-droits,m01-pc-gere
+M01.uac	pt-BR	0	m01-debloque,m01-debloque-sans-droits,m01-pc-gere
+M01.uac	pt-BR	desativado	m01-debloque,m01-debloque-sans-droits,m01-pc-gere
+M01.uac-prompt	de	Bestätigung für Programme (Standard); sicherer Desktop: nein	m01-ecarts-moyens-sans-droits
+M01.uac-prompt	de	Rechteerhöhung ohne jede Nachfrage; sicherer Desktop: ja	m01-debloque,m01-debloque-sans-droits,m01-pc-gere
+M01.uac-prompt	en	confirmation for programs (default); secure desktop: no	m01-ecarts-moyens-sans-droits
+M01.uac-prompt	en	elevation without any prompt; secure desktop: yes	m01-debloque,m01-debloque-sans-droits,m01-pc-gere
+M01.uac-prompt	es	confirmación para los programas (predeterminado); escritorio seguro: no	m01-ecarts-moyens-sans-droits
+M01.uac-prompt	es	elevación sin ninguna solicitud; escritorio seguro: sí	m01-debloque,m01-debloque-sans-droits,m01-pc-gere
+M01.uac-prompt	fr	confirmation pour les programmes (défaut) ; bureau sécurisé : non	m01-ecarts-moyens-sans-droits
+M01.uac-prompt	fr	élévation sans aucune demande ; bureau sécurisé : oui	m01-debloque,m01-debloque-sans-droits,m01-pc-gere
+M01.uac-prompt	pt-BR	confirmação para programas (padrão); área de trabalho segura: não	m01-ecarts-moyens-sans-droits
+M01.uac-prompt	pt-BR	elevação sem nenhuma solicitação; área de trabalho segura: sim	m01-debloque,m01-debloque-sans-droits,m01-pc-gere
+M01.winlogon	de	Shell = explorer.exe, C:\ProgramData\x\evil.exe; Benutzer-Shell = C:\ProgramData\x\evil.exe; Userinit = C:\Windows\system32\userinit.exe,C:\ProgramData\x\evil.exe,	m01-debloque,m01-debloque-sans-droits,m01-pc-gere
+M01.winlogon	en	Shell = explorer.exe, C:\ProgramData\x\evil.exe; User Shell = C:\ProgramData\x\evil.exe; Userinit = C:\Windows\system32\userinit.exe,C:\ProgramData\x\evil.exe,	m01-debloque,m01-debloque-sans-droits,m01-pc-gere
+M01.winlogon	es	Shell = explorer.exe, C:\ProgramData\x\evil.exe; Shell del usuario = C:\ProgramData\x\evil.exe; Userinit = C:\Windows\system32\userinit.exe,C:\ProgramData\x\evil.exe,	m01-debloque,m01-debloque-sans-droits,m01-pc-gere
+M01.winlogon	fr	Shell = explorer.exe, C:\ProgramData\x\evil.exe ; Shell de l'utilisateur = C:\ProgramData\x\evil.exe ; Userinit = C:\Windows\system32\userinit.exe,C:\ProgramData\x\evil.exe,	m01-debloque,m01-debloque-sans-droits,m01-pc-gere
+M01.winlogon	pt-BR	Shell = explorer.exe, C:\ProgramData\x\evil.exe; Shell do usuário = C:\ProgramData\x\evil.exe; Userinit = C:\Windows\system32\userinit.exe,C:\ProgramData\x\evil.exe,	m01-debloque,m01-debloque-sans-droits,m01-pc-gere
+M01.wu-auto-update	de	1	m01-debloque,m01-debloque-sans-droits,m01-ecarts-moyens-sans-droits
+M01.wu-auto-update	de	automatische Updates blockiert	m01-debloque,m01-debloque-sans-droits,m01-ecarts-moyens-sans-droits
+M01.wu-auto-update	en	1	m01-debloque,m01-debloque-sans-droits,m01-ecarts-moyens-sans-droits
+M01.wu-auto-update	en	automatic updates blocked	m01-debloque,m01-debloque-sans-droits,m01-ecarts-moyens-sans-droits
+M01.wu-auto-update	es	1	m01-debloque,m01-debloque-sans-droits,m01-ecarts-moyens-sans-droits
+M01.wu-auto-update	es	actualizaciones automáticas bloqueadas	m01-debloque,m01-debloque-sans-droits,m01-ecarts-moyens-sans-droits
+M01.wu-auto-update	fr	1	m01-debloque,m01-debloque-sans-droits,m01-ecarts-moyens-sans-droits
+M01.wu-auto-update	fr	mises à jour automatiques bloquées	m01-debloque,m01-debloque-sans-droits,m01-ecarts-moyens-sans-droits
+M01.wu-auto-update	pt-BR	1	m01-debloque,m01-debloque-sans-droits,m01-ecarts-moyens-sans-droits
+M01.wu-auto-update	pt-BR	atualizações automáticas bloqueadas	m01-debloque,m01-debloque-sans-droits,m01-ecarts-moyens-sans-droits
+M01.wu-pause	de	angehalten bis zum 01.01.2046	m01-debloque,m01-debloque-sans-droits,m01-pc-gere
+M01.wu-pause	de	maximale Pausendauer auf 3650 Tage erhöht	m01-ecarts-moyens-sans-droits
+M01.wu-pause	en	maximum pause duration raised to 3650 days	m01-ecarts-moyens-sans-droits
+M01.wu-pause	en	paused until 1/1/2046	m01-debloque,m01-debloque-sans-droits,m01-pc-gere
+M01.wu-pause	es	duración máxima de la pausa ampliada a 3650 días	m01-ecarts-moyens-sans-droits
+M01.wu-pause	es	en pausa hasta el 1/1/2046	m01-debloque,m01-debloque-sans-droits,m01-pc-gere
+M01.wu-pause	fr	durée maximale de pause portée à 3650 jours	m01-ecarts-moyens-sans-droits
+M01.wu-pause	fr	en pause jusqu'au 01/01/2046	m01-debloque,m01-debloque-sans-droits,m01-pc-gere
+M01.wu-pause	pt-BR	duração máxima da pausa aumentada para 3650 dias	m01-ecarts-moyens-sans-droits
+M01.wu-pause	pt-BR	em pausa até 01/01/2046	m01-debloque,m01-debloque-sans-droits,m01-pc-gere
+M01.wu-server	de	verbliebene Werte: WUServer = http://wsus.example	m01-ecarts-moyens-sans-droits
+M01.wu-server	de	vorgegebener Server: http://127.0.0.1:8530	m01-debloque,m01-debloque-sans-droits
+M01.wu-server	en	enforced server: http://127.0.0.1:8530	m01-debloque,m01-debloque-sans-droits
+M01.wu-server	en	leftover values: WUServer = http://wsus.example	m01-ecarts-moyens-sans-droits
+M01.wu-server	es	servidor impuesto: http://127.0.0.1:8530	m01-debloque,m01-debloque-sans-droits
+M01.wu-server	es	valores residuales: WUServer = http://wsus.example	m01-ecarts-moyens-sans-droits
+M01.wu-server	fr	serveur imposé : http://127.0.0.1:8530	m01-debloque,m01-debloque-sans-droits
+M01.wu-server	fr	valeurs résiduelles : WUServer = http://wsus.example	m01-ecarts-moyens-sans-droits
+M01.wu-server	pt-BR	servidor imposto: http://127.0.0.1:8530	m01-debloque,m01-debloque-sans-droits
+M01.wu-server	pt-BR	valores residuais: WUServer = http://wsus.example	m01-ecarts-moyens-sans-droits
+M01.wu-services	de	BITS: fehlt	m01-rien-a-ecrire,m01-rien-a-ecrire-sans-droits
+M01.wu-services	de	wuauserv: deaktiviert; UsoSvc: deaktiviert; WaaSMedicSvc: deaktiviert; BITS: deaktiviert	m01-debloque,m01-debloque-sans-droits,m01-pc-gere
+M01.wu-services	en	BITS: missing	m01-rien-a-ecrire,m01-rien-a-ecrire-sans-droits
+M01.wu-services	en	wuauserv: off; UsoSvc: off; WaaSMedicSvc: off; BITS: off	m01-debloque,m01-debloque-sans-droits,m01-pc-gere
+M01.wu-services	es	BITS: ausente	m01-rien-a-ecrire,m01-rien-a-ecrire-sans-droits
+M01.wu-services	es	wuauserv: desactivado; UsoSvc: desactivado; WaaSMedicSvc: desactivado; BITS: desactivado	m01-debloque,m01-debloque-sans-droits,m01-pc-gere
+M01.wu-services	fr	BITS : absent	m01-rien-a-ecrire,m01-rien-a-ecrire-sans-droits
+M01.wu-services	fr	wuauserv : désactivé ; UsoSvc : désactivé ; WaaSMedicSvc : désactivé ; BITS : désactivé	m01-debloque,m01-debloque-sans-droits,m01-pc-gere
+M01.wu-services	pt-BR	BITS: ausente	m01-rien-a-ecrire,m01-rien-a-ecrire-sans-droits
+M01.wu-services	pt-BR	wuauserv: desativado; UsoSvc: desativado; WaaSMedicSvc: desativado; BITS: desativado	m01-debloque,m01-debloque-sans-droits,m01-pc-gere
+M01.wu-target-version	de	festgeschrieben auf 23H2	m01-debloque,m01-debloque-sans-droits
+M01.wu-target-version	de	inaktive Werte: 23H2	m01-ecarts-moyens-sans-droits
+M01.wu-target-version	en	frozen on 23H2	m01-debloque,m01-debloque-sans-droits
+M01.wu-target-version	en	inactive values: 23H2	m01-ecarts-moyens-sans-droits
+M01.wu-target-version	es	fijada en 23H2	m01-debloque,m01-debloque-sans-droits
+M01.wu-target-version	es	valores inactivos: 23H2	m01-ecarts-moyens-sans-droits
+M01.wu-target-version	fr	figée sur 23H2	m01-debloque,m01-debloque-sans-droits
+M01.wu-target-version	fr	valeurs inactives : 23H2	m01-ecarts-moyens-sans-droits
+M01.wu-target-version	pt-BR	fixada em 23H2	m01-debloque,m01-debloque-sans-droits
+M01.wu-target-version	pt-BR	valores inativos: 23H2	m01-ecarts-moyens-sans-droits
+M01.wu-tasks	de	2 Aufgabe(n), alle deaktiviert	m01-rien-a-ecrire,m01-rien-a-ecrire-sans-droits
+M01.wu-tasks	en	2 task(s), all disabled	m01-rien-a-ecrire,m01-rien-a-ecrire-sans-droits
+M01.wu-tasks	es	2 tarea(s), todas desactivadas	m01-rien-a-ecrire,m01-rien-a-ecrire-sans-droits
+M01.wu-tasks	fr	2 tâche(s), toutes désactivées	m01-rien-a-ecrire,m01-rien-a-ecrire-sans-droits
+M01.wu-tasks	pt-BR	2 tarefa(s), todas desativadas	m01-rien-a-ecrire,m01-rien-a-ecrire-sans-droits
+M04.advertising-id	de	aktiviert	m04-entreprise-mode3-sans-droits,m04-famille-mode1-sans-droits,m04-famille-mode3-sans-droits,m04-pro-mode100-sans-droits,m04-pro-mode3-sans-droits,m04-pro-neuf-mode1-sans-droits
+M04.advertising-id	en	on	m04-entreprise-mode3-sans-droits,m04-famille-mode1-sans-droits,m04-famille-mode3-sans-droits,m04-pro-mode100-sans-droits,m04-pro-mode3-sans-droits,m04-pro-neuf-mode1-sans-droits
+M04.advertising-id	es	activado	m04-entreprise-mode3-sans-droits,m04-famille-mode1-sans-droits,m04-famille-mode3-sans-droits,m04-pro-mode100-sans-droits,m04-pro-mode3-sans-droits,m04-pro-neuf-mode1-sans-droits
+M04.advertising-id	fr	activé	m04-entreprise-mode3-sans-droits,m04-famille-mode1-sans-droits,m04-famille-mode3-sans-droits,m04-pro-mode100-sans-droits,m04-pro-mode3-sans-droits,m04-pro-neuf-mode1-sans-droits
+M04.advertising-id	pt-BR	ativado	m04-entreprise-mode3-sans-droits,m04-famille-mode1-sans-droits,m04-famille-mode3-sans-droits,m04-pro-mode100-sans-droits,m04-pro-mode3-sans-droits,m04-pro-neuf-mode1-sans-droits
+M04.app-launch-tracking	de	Windows-Standardeinstellung	m04-entreprise-mode3-sans-droits,m04-famille-mode1-sans-droits,m04-famille-mode3-sans-droits,m04-pro-mode100-sans-droits,m04-pro-mode3-sans-droits,m04-pro-neuf-mode1-sans-droits
+M04.app-launch-tracking	en	Windows default setting	m04-entreprise-mode3-sans-droits,m04-famille-mode1-sans-droits,m04-famille-mode3-sans-droits,m04-pro-mode100-sans-droits,m04-pro-mode3-sans-droits,m04-pro-neuf-mode1-sans-droits
+M04.app-launch-tracking	es	ajuste predeterminado de Windows	m04-entreprise-mode3-sans-droits,m04-famille-mode1-sans-droits,m04-famille-mode3-sans-droits,m04-pro-mode100-sans-droits,m04-pro-mode3-sans-droits,m04-pro-neuf-mode1-sans-droits
+M04.app-launch-tracking	fr	réglage de Windows par défaut	m04-entreprise-mode3-sans-droits,m04-famille-mode1-sans-droits,m04-famille-mode3-sans-droits,m04-pro-mode100-sans-droits,m04-pro-mode3-sans-droits,m04-pro-neuf-mode1-sans-droits
+M04.app-launch-tracking	pt-BR	configuração padrão do Windows	m04-entreprise-mode3-sans-droits,m04-famille-mode1-sans-droits,m04-famille-mode3-sans-droits,m04-pro-mode100-sans-droits,m04-pro-mode3-sans-droits,m04-pro-neuf-mode1-sans-droits
+M04.delivery-optimization	de	100: Umgehung (veraltet) (Standardeinstellung)	m04-pro-mode100-sans-droits
+M04.delivery-optimization	de	1: PCs im lokalen Netzwerk (Standardeinstellung)	m04-famille-mode1-sans-droits,m04-pro-neuf-mode1-sans-droits
+M04.delivery-optimization	de	3: PCs im lokalen Netzwerk und im Internet (Standardeinstellung)	m04-entreprise-mode3-sans-droits,m04-famille-mode3-sans-droits,m04-pro-mode3-sans-droits
+M04.delivery-optimization	en	100: bypass (deprecated) (default setting)	m04-pro-mode100-sans-droits
+M04.delivery-optimization	en	1: PCs on the local network (default setting)	m04-famille-mode1-sans-droits,m04-pro-neuf-mode1-sans-droits
+M04.delivery-optimization	en	3: PCs on the local network and the Internet (default setting)	m04-entreprise-mode3-sans-droits,m04-famille-mode3-sans-droits,m04-pro-mode3-sans-droits
+M04.delivery-optimization	es	100: omisión (obsoleto) (ajuste predeterminado)	m04-pro-mode100-sans-droits
+M04.delivery-optimization	es	1: PC de la red local (ajuste predeterminado)	m04-famille-mode1-sans-droits,m04-pro-neuf-mode1-sans-droits
+M04.delivery-optimization	es	3: PC de la red local y de Internet (ajuste predeterminado)	m04-entreprise-mode3-sans-droits,m04-famille-mode3-sans-droits,m04-pro-mode3-sans-droits
+M04.delivery-optimization	fr	1 : PC du réseau local (réglage par défaut)	m04-famille-mode1-sans-droits,m04-pro-neuf-mode1-sans-droits
+M04.delivery-optimization	fr	100 : contournement (obsolète) (réglage par défaut)	m04-pro-mode100-sans-droits
+M04.delivery-optimization	fr	3 : PC du réseau local et d'Internet (réglage par défaut)	m04-entreprise-mode3-sans-droits,m04-famille-mode3-sans-droits,m04-pro-mode3-sans-droits
+M04.delivery-optimization	pt-BR	100: desvio (obsoleto) (configuração padrão)	m04-pro-mode100-sans-droits
+M04.delivery-optimization	pt-BR	1: PCs da rede local (configuração padrão)	m04-famille-mode1-sans-droits,m04-pro-neuf-mode1-sans-droits
+M04.delivery-optimization	pt-BR	3: PCs da rede local e da internet (configuração padrão)	m04-entreprise-mode3-sans-droits,m04-famille-mode3-sans-droits,m04-pro-mode3-sans-droits
+M04.diagnostic-data	de	3 (Optional)	m04-entreprise-mode3-sans-droits,m04-famille-mode1-sans-droits,m04-famille-mode3-sans-droits,m04-pro-mode100-sans-droits,m04-pro-mode3-sans-droits,m04-pro-neuf-mode1-sans-droits
+M04.diagnostic-data	en	3 (Optional)	m04-entreprise-mode3-sans-droits,m04-famille-mode1-sans-droits,m04-famille-mode3-sans-droits,m04-pro-mode100-sans-droits,m04-pro-mode3-sans-droits,m04-pro-neuf-mode1-sans-droits
+M04.diagnostic-data	es	3 (Opcionales)	m04-entreprise-mode3-sans-droits,m04-famille-mode1-sans-droits,m04-famille-mode3-sans-droits,m04-pro-mode100-sans-droits,m04-pro-mode3-sans-droits,m04-pro-neuf-mode1-sans-droits
+M04.diagnostic-data	fr	3 (Facultatives)	m04-entreprise-mode3-sans-droits,m04-famille-mode1-sans-droits,m04-famille-mode3-sans-droits,m04-pro-mode100-sans-droits,m04-pro-mode3-sans-droits,m04-pro-neuf-mode1-sans-droits
+M04.diagnostic-data	pt-BR	3 (Opcionais)	m04-entreprise-mode3-sans-droits,m04-famille-mode1-sans-droits,m04-famille-mode3-sans-droits,m04-pro-mode100-sans-droits,m04-pro-mode3-sans-droits,m04-pro-neuf-mode1-sans-droits
+M04.diagnostic-logs	de	Protokolle: nicht konfiguriert; Speicherabbilder: nicht konfiguriert	m04-entreprise-mode3-sans-droits,m04-pro-mode100-sans-droits,m04-pro-mode3-sans-droits,m04-pro-neuf-mode1-sans-droits
+M04.diagnostic-logs	en	logs: not configured; memory dumps: not configured	m04-entreprise-mode3-sans-droits,m04-pro-mode100-sans-droits,m04-pro-mode3-sans-droits,m04-pro-neuf-mode1-sans-droits
+M04.diagnostic-logs	es	registros: no configurado; volcados de memoria: no configurado	m04-entreprise-mode3-sans-droits,m04-pro-mode100-sans-droits,m04-pro-mode3-sans-droits,m04-pro-neuf-mode1-sans-droits
+M04.diagnostic-logs	fr	journaux : non configuré ; vidages mémoire : non configuré	m04-entreprise-mode3-sans-droits,m04-pro-mode100-sans-droits,m04-pro-mode3-sans-droits,m04-pro-neuf-mode1-sans-droits
+M04.diagnostic-logs	pt-BR	logs: não configurado; despejos de memória: não configurado	m04-entreprise-mode3-sans-droits,m04-pro-mode100-sans-droits,m04-pro-mode3-sans-droits,m04-pro-neuf-mode1-sans-droits
+M04.feedback-frequency	de	automatisch (Standard)	m04-entreprise-mode3-sans-droits,m04-famille-mode1-sans-droits,m04-famille-mode3-sans-droits,m04-pro-mode100-sans-droits,m04-pro-mode3-sans-droits,m04-pro-neuf-mode1-sans-droits
+M04.feedback-frequency	en	automatic (default)	m04-entreprise-mode3-sans-droits,m04-famille-mode1-sans-droits,m04-famille-mode3-sans-droits,m04-pro-mode100-sans-droits,m04-pro-mode3-sans-droits,m04-pro-neuf-mode1-sans-droits
+M04.feedback-frequency	es	automático (predeterminado)	m04-entreprise-mode3-sans-droits,m04-famille-mode1-sans-droits,m04-famille-mode3-sans-droits,m04-pro-mode100-sans-droits,m04-pro-mode3-sans-droits,m04-pro-neuf-mode1-sans-droits
+M04.feedback-frequency	fr	automatique (par défaut)	m04-entreprise-mode3-sans-droits,m04-famille-mode1-sans-droits,m04-famille-mode3-sans-droits,m04-pro-mode100-sans-droits,m04-pro-mode3-sans-droits,m04-pro-neuf-mode1-sans-droits
+M04.feedback-frequency	pt-BR	automático (padrão)	m04-entreprise-mode3-sans-droits,m04-famille-mode1-sans-droits,m04-famille-mode3-sans-droits,m04-pro-mode100-sans-droits,m04-pro-mode3-sans-droits,m04-pro-neuf-mode1-sans-droits
+M04.implicit-ink	de	0	m04-entreprise-mode3-sans-droits,m04-famille-mode1-sans-droits,m04-famille-mode3-sans-droits,m04-pro-mode100-sans-droits,m04-pro-mode3-sans-droits,m04-pro-neuf-mode1-sans-droits
+M04.implicit-ink	de	nicht eingeschränkt	m04-entreprise-mode3-sans-droits,m04-famille-mode1-sans-droits,m04-famille-mode3-sans-droits,m04-pro-mode100-sans-droits,m04-pro-mode3-sans-droits,m04-pro-neuf-mode1-sans-droits
+M04.implicit-ink	en	0	m04-entreprise-mode3-sans-droits,m04-famille-mode1-sans-droits,m04-famille-mode3-sans-droits,m04-pro-mode100-sans-droits,m04-pro-mode3-sans-droits,m04-pro-neuf-mode1-sans-droits
+M04.implicit-ink	en	not limited	m04-entreprise-mode3-sans-droits,m04-famille-mode1-sans-droits,m04-famille-mode3-sans-droits,m04-pro-mode100-sans-droits,m04-pro-mode3-sans-droits,m04-pro-neuf-mode1-sans-droits
+M04.implicit-ink	es	0	m04-entreprise-mode3-sans-droits,m04-famille-mode1-sans-droits,m04-famille-mode3-sans-droits,m04-pro-mode100-sans-droits,m04-pro-mode3-sans-droits,m04-pro-neuf-mode1-sans-droits
+M04.implicit-ink	es	no limitada	m04-entreprise-mode3-sans-droits,m04-famille-mode1-sans-droits,m04-famille-mode3-sans-droits,m04-pro-mode100-sans-droits,m04-pro-mode3-sans-droits,m04-pro-neuf-mode1-sans-droits
+M04.implicit-ink	fr	0	m04-entreprise-mode3-sans-droits,m04-famille-mode1-sans-droits,m04-famille-mode3-sans-droits,m04-pro-mode100-sans-droits,m04-pro-mode3-sans-droits,m04-pro-neuf-mode1-sans-droits
+M04.implicit-ink	fr	non limitée	m04-entreprise-mode3-sans-droits,m04-famille-mode1-sans-droits,m04-famille-mode3-sans-droits,m04-pro-mode100-sans-droits,m04-pro-mode3-sans-droits,m04-pro-neuf-mode1-sans-droits
+M04.implicit-ink	pt-BR	0	m04-entreprise-mode3-sans-droits,m04-famille-mode1-sans-droits,m04-famille-mode3-sans-droits,m04-pro-mode100-sans-droits,m04-pro-mode3-sans-droits,m04-pro-neuf-mode1-sans-droits
+M04.implicit-ink	pt-BR	não limitada	m04-entreprise-mode3-sans-droits,m04-famille-mode1-sans-droits,m04-famille-mode3-sans-droits,m04-pro-mode100-sans-droits,m04-pro-mode3-sans-droits,m04-pro-neuf-mode1-sans-droits
+M04.implicit-text	de	0	m04-entreprise-mode3-sans-droits,m04-famille-mode1-sans-droits,m04-famille-mode3-sans-droits,m04-pro-mode100-sans-droits,m04-pro-mode3-sans-droits,m04-pro-neuf-mode1-sans-droits
+M04.implicit-text	de	nicht eingeschränkt	m04-entreprise-mode3-sans-droits,m04-famille-mode1-sans-droits,m04-famille-mode3-sans-droits,m04-pro-mode100-sans-droits,m04-pro-mode3-sans-droits,m04-pro-neuf-mode1-sans-droits
+M04.implicit-text	en	0	m04-entreprise-mode3-sans-droits,m04-famille-mode1-sans-droits,m04-famille-mode3-sans-droits,m04-pro-mode100-sans-droits,m04-pro-mode3-sans-droits,m04-pro-neuf-mode1-sans-droits
+M04.implicit-text	en	not limited	m04-entreprise-mode3-sans-droits,m04-famille-mode1-sans-droits,m04-famille-mode3-sans-droits,m04-pro-mode100-sans-droits,m04-pro-mode3-sans-droits,m04-pro-neuf-mode1-sans-droits
+M04.implicit-text	es	0	m04-entreprise-mode3-sans-droits,m04-famille-mode1-sans-droits,m04-famille-mode3-sans-droits,m04-pro-mode100-sans-droits,m04-pro-mode3-sans-droits,m04-pro-neuf-mode1-sans-droits
+M04.implicit-text	es	no limitada	m04-entreprise-mode3-sans-droits,m04-famille-mode1-sans-droits,m04-famille-mode3-sans-droits,m04-pro-mode100-sans-droits,m04-pro-mode3-sans-droits,m04-pro-neuf-mode1-sans-droits
+M04.implicit-text	fr	0	m04-entreprise-mode3-sans-droits,m04-famille-mode1-sans-droits,m04-famille-mode3-sans-droits,m04-pro-mode100-sans-droits,m04-pro-mode3-sans-droits,m04-pro-neuf-mode1-sans-droits
+M04.implicit-text	fr	non limitée	m04-entreprise-mode3-sans-droits,m04-famille-mode1-sans-droits,m04-famille-mode3-sans-droits,m04-pro-mode100-sans-droits,m04-pro-mode3-sans-droits,m04-pro-neuf-mode1-sans-droits
+M04.implicit-text	pt-BR	0	m04-entreprise-mode3-sans-droits,m04-famille-mode1-sans-droits,m04-famille-mode3-sans-droits,m04-pro-mode100-sans-droits,m04-pro-mode3-sans-droits,m04-pro-neuf-mode1-sans-droits
+M04.implicit-text	pt-BR	não limitada	m04-entreprise-mode3-sans-droits,m04-famille-mode1-sans-droits,m04-famille-mode3-sans-droits,m04-pro-mode100-sans-droits,m04-pro-mode3-sans-droits,m04-pro-neuf-mode1-sans-droits
+M04.language-list	de	Windows-Standardeinstellung	m04-entreprise-mode3-sans-droits,m04-famille-mode1-sans-droits,m04-famille-mode3-sans-droits,m04-pro-mode100-sans-droits,m04-pro-mode3-sans-droits,m04-pro-neuf-mode1-sans-droits
+M04.language-list	en	Windows default setting	m04-entreprise-mode3-sans-droits,m04-famille-mode1-sans-droits,m04-famille-mode3-sans-droits,m04-pro-mode100-sans-droits,m04-pro-mode3-sans-droits,m04-pro-neuf-mode1-sans-droits
+M04.language-list	es	ajuste predeterminado de Windows	m04-entreprise-mode3-sans-droits,m04-famille-mode1-sans-droits,m04-famille-mode3-sans-droits,m04-pro-mode100-sans-droits,m04-pro-mode3-sans-droits,m04-pro-neuf-mode1-sans-droits
+M04.language-list	fr	réglage de Windows par défaut	m04-entreprise-mode3-sans-droits,m04-famille-mode1-sans-droits,m04-famille-mode3-sans-droits,m04-pro-mode100-sans-droits,m04-pro-mode3-sans-droits,m04-pro-neuf-mode1-sans-droits
+M04.language-list	pt-BR	configuração padrão do Windows	m04-entreprise-mode3-sans-droits,m04-famille-mode1-sans-droits,m04-famille-mode3-sans-droits,m04-pro-mode100-sans-droits,m04-pro-mode3-sans-droits,m04-pro-neuf-mode1-sans-droits
+M04.lockscreen-tips	de	aktiv (2 von 2)	m04-entreprise-mode3-sans-droits,m04-famille-mode1-sans-droits,m04-famille-mode3-sans-droits,m04-pro-mode100-sans-droits,m04-pro-mode3-sans-droits,m04-pro-neuf-mode1-sans-droits
+M04.lockscreen-tips	en	active (2 of 2)	m04-entreprise-mode3-sans-droits,m04-famille-mode1-sans-droits,m04-famille-mode3-sans-droits,m04-pro-mode100-sans-droits,m04-pro-mode3-sans-droits,m04-pro-neuf-mode1-sans-droits
+M04.lockscreen-tips	es	activadas (2 de 2)	m04-entreprise-mode3-sans-droits,m04-famille-mode1-sans-droits,m04-famille-mode3-sans-droits,m04-pro-mode100-sans-droits,m04-pro-mode3-sans-droits,m04-pro-neuf-mode1-sans-droits
+M04.lockscreen-tips	fr	actives (2 sur 2)	m04-entreprise-mode3-sans-droits,m04-famille-mode1-sans-droits,m04-famille-mode3-sans-droits,m04-pro-mode100-sans-droits,m04-pro-mode3-sans-droits,m04-pro-neuf-mode1-sans-droits
+M04.lockscreen-tips	pt-BR	ativas (2 de 2)	m04-entreprise-mode3-sans-droits,m04-famille-mode1-sans-droits,m04-famille-mode3-sans-droits,m04-pro-mode100-sans-droits,m04-pro-mode3-sans-droits,m04-pro-neuf-mode1-sans-droits
+M04.search-highlights	de	aktiviert (Standard)	m04-entreprise-mode3-sans-droits,m04-famille-mode1-sans-droits,m04-famille-mode3-sans-droits,m04-pro-mode100-sans-droits,m04-pro-mode3-sans-droits,m04-pro-neuf-mode1-sans-droits
+M04.search-highlights	en	on (default)	m04-entreprise-mode3-sans-droits,m04-famille-mode1-sans-droits,m04-famille-mode3-sans-droits,m04-pro-mode100-sans-droits,m04-pro-mode3-sans-droits,m04-pro-neuf-mode1-sans-droits
+M04.search-highlights	es	activados (por defecto)	m04-entreprise-mode3-sans-droits,m04-famille-mode1-sans-droits,m04-famille-mode3-sans-droits,m04-pro-mode100-sans-droits,m04-pro-mode3-sans-droits,m04-pro-neuf-mode1-sans-droits
+M04.search-highlights	fr	activés (par défaut)	m04-entreprise-mode3-sans-droits,m04-famille-mode1-sans-droits,m04-famille-mode3-sans-droits,m04-pro-mode100-sans-droits,m04-pro-mode3-sans-droits,m04-pro-neuf-mode1-sans-droits
+M04.search-highlights	pt-BR	ativados (padrão)	m04-entreprise-mode3-sans-droits,m04-famille-mode1-sans-droits,m04-famille-mode3-sans-droits,m04-pro-mode100-sans-droits,m04-pro-mode3-sans-droits,m04-pro-neuf-mode1-sans-droits
+M04.settings-suggestions	de	aktiv (3 von 3)	m04-entreprise-mode3-sans-droits,m04-famille-mode1-sans-droits,m04-famille-mode3-sans-droits,m04-pro-mode100-sans-droits,m04-pro-mode3-sans-droits,m04-pro-neuf-mode1-sans-droits
+M04.settings-suggestions	en	active (3 of 3)	m04-entreprise-mode3-sans-droits,m04-famille-mode1-sans-droits,m04-famille-mode3-sans-droits,m04-pro-mode100-sans-droits,m04-pro-mode3-sans-droits,m04-pro-neuf-mode1-sans-droits
+M04.settings-suggestions	es	activadas (3 de 3)	m04-entreprise-mode3-sans-droits,m04-famille-mode1-sans-droits,m04-famille-mode3-sans-droits,m04-pro-mode100-sans-droits,m04-pro-mode3-sans-droits,m04-pro-neuf-mode1-sans-droits
+M04.settings-suggestions	fr	actives (3 sur 3)	m04-entreprise-mode3-sans-droits,m04-famille-mode1-sans-droits,m04-famille-mode3-sans-droits,m04-pro-mode100-sans-droits,m04-pro-mode3-sans-droits,m04-pro-neuf-mode1-sans-droits
+M04.settings-suggestions	pt-BR	ativas (3 de 3)	m04-entreprise-mode3-sans-droits,m04-famille-mode1-sans-droits,m04-famille-mode3-sans-droits,m04-pro-mode100-sans-droits,m04-pro-mode3-sans-droits,m04-pro-neuf-mode1-sans-droits
+M04.start-recommendations	de	aktiviert (Standard)	m04-entreprise-mode3-sans-droits,m04-famille-mode1-sans-droits,m04-famille-mode3-sans-droits,m04-pro-mode100-sans-droits,m04-pro-mode3-sans-droits,m04-pro-neuf-mode1-sans-droits
+M04.start-recommendations	en	on (default)	m04-entreprise-mode3-sans-droits,m04-famille-mode1-sans-droits,m04-famille-mode3-sans-droits,m04-pro-mode100-sans-droits,m04-pro-mode3-sans-droits,m04-pro-neuf-mode1-sans-droits
+M04.start-recommendations	es	activadas (por defecto)	m04-entreprise-mode3-sans-droits,m04-famille-mode1-sans-droits,m04-famille-mode3-sans-droits,m04-pro-mode100-sans-droits,m04-pro-mode3-sans-droits,m04-pro-neuf-mode1-sans-droits
+M04.start-recommendations	fr	activées (par défaut)	m04-entreprise-mode3-sans-droits,m04-famille-mode1-sans-droits,m04-famille-mode3-sans-droits,m04-pro-mode100-sans-droits,m04-pro-mode3-sans-droits,m04-pro-neuf-mode1-sans-droits
+M04.start-recommendations	pt-BR	ativadas (padrão)	m04-entreprise-mode3-sans-droits,m04-famille-mode1-sans-droits,m04-famille-mode3-sans-droits,m04-pro-mode100-sans-droits,m04-pro-mode3-sans-droits,m04-pro-neuf-mode1-sans-droits
+M04.tailored-experiences	de	aktiviert	m04-entreprise-mode3-sans-droits,m04-famille-mode1-sans-droits,m04-famille-mode3-sans-droits,m04-pro-mode100-sans-droits,m04-pro-mode3-sans-droits,m04-pro-neuf-mode1-sans-droits
+M04.tailored-experiences	en	on	m04-entreprise-mode3-sans-droits,m04-famille-mode1-sans-droits,m04-famille-mode3-sans-droits,m04-pro-mode100-sans-droits,m04-pro-mode3-sans-droits,m04-pro-neuf-mode1-sans-droits
+M04.tailored-experiences	es	activadas	m04-entreprise-mode3-sans-droits,m04-famille-mode1-sans-droits,m04-famille-mode3-sans-droits,m04-pro-mode100-sans-droits,m04-pro-mode3-sans-droits,m04-pro-neuf-mode1-sans-droits
+M04.tailored-experiences	fr	activées	m04-entreprise-mode3-sans-droits,m04-famille-mode1-sans-droits,m04-famille-mode3-sans-droits,m04-pro-mode100-sans-droits,m04-pro-mode3-sans-droits,m04-pro-neuf-mode1-sans-droits
+M04.tailored-experiences	pt-BR	ativadas	m04-entreprise-mode3-sans-droits,m04-famille-mode1-sans-droits,m04-famille-mode3-sans-droits,m04-pro-mode100-sans-droits,m04-pro-mode3-sans-droits,m04-pro-neuf-mode1-sans-droits
+M04.tips-silent-apps	de	aktiv (3 von 3)	m04-entreprise-mode3-sans-droits,m04-famille-mode1-sans-droits,m04-famille-mode3-sans-droits,m04-pro-mode100-sans-droits,m04-pro-mode3-sans-droits,m04-pro-neuf-mode1-sans-droits
+M04.tips-silent-apps	en	active (3 of 3)	m04-entreprise-mode3-sans-droits,m04-famille-mode1-sans-droits,m04-famille-mode3-sans-droits,m04-pro-mode100-sans-droits,m04-pro-mode3-sans-droits,m04-pro-neuf-mode1-sans-droits
+M04.tips-silent-apps	es	activadas (3 de 3)	m04-entreprise-mode3-sans-droits,m04-famille-mode1-sans-droits,m04-famille-mode3-sans-droits,m04-pro-mode100-sans-droits,m04-pro-mode3-sans-droits,m04-pro-neuf-mode1-sans-droits
+M04.tips-silent-apps	fr	actives (3 sur 3)	m04-entreprise-mode3-sans-droits,m04-famille-mode1-sans-droits,m04-famille-mode3-sans-droits,m04-pro-mode100-sans-droits,m04-pro-mode3-sans-droits,m04-pro-neuf-mode1-sans-droits
+M04.tips-silent-apps	pt-BR	ativas (3 de 3)	m04-entreprise-mode3-sans-droits,m04-famille-mode1-sans-droits,m04-famille-mode3-sans-droits,m04-pro-mode100-sans-droits,m04-pro-mode3-sans-droits,m04-pro-neuf-mode1-sans-droits
+M04.web-search	de	aktiviert	m04-entreprise-mode3-sans-droits,m04-famille-mode1-sans-droits,m04-famille-mode3-sans-droits,m04-pro-mode100-sans-droits,m04-pro-mode3-sans-droits,m04-pro-neuf-mode1-sans-droits
+M04.web-search	en	on	m04-entreprise-mode3-sans-droits,m04-famille-mode1-sans-droits,m04-famille-mode3-sans-droits,m04-pro-mode100-sans-droits,m04-pro-mode3-sans-droits,m04-pro-neuf-mode1-sans-droits
+M04.web-search	es	activados	m04-entreprise-mode3-sans-droits,m04-famille-mode1-sans-droits,m04-famille-mode3-sans-droits,m04-pro-mode100-sans-droits,m04-pro-mode3-sans-droits,m04-pro-neuf-mode1-sans-droits
+M04.web-search	fr	activés	m04-entreprise-mode3-sans-droits,m04-famille-mode1-sans-droits,m04-famille-mode3-sans-droits,m04-pro-mode100-sans-droits,m04-pro-mode3-sans-droits,m04-pro-neuf-mode1-sans-droits
+M04.web-search	pt-BR	ativados	m04-entreprise-mode3-sans-droits,m04-famille-mode1-sans-droits,m04-famille-mode3-sans-droits,m04-pro-mode100-sans-droits,m04-pro-mode3-sans-droits,m04-pro-neuf-mode1-sans-droits
+M05.fast-startup	de	aktiviert	m05-portable-haute
+M05.fast-startup	de	aktiviert (Ruhezustand nicht geprüft)	m05-fixe-api-en-panne
+M05.fast-startup	en	on	m05-portable-haute
+M05.fast-startup	en	on (hibernation not checked)	m05-fixe-api-en-panne
+M05.fast-startup	es	activado	m05-portable-haute
+M05.fast-startup	es	activado (hibernación no comprobada)	m05-fixe-api-en-panne
+M05.fast-startup	fr	activé	m05-portable-haute
+M05.fast-startup	fr	activé (veille prolongée non vérifiée)	m05-fixe-api-en-panne
+M05.fast-startup	pt-BR	ativado	m05-portable-haute
+M05.fast-startup	pt-BR	ativado (hibernação não verificada)	m05-fixe-api-en-panne
+M05.power-plan	de	Ausbalanciert (Modus Ausbalanciert)	m05-fixe-normal-avec-haute,m05-fixe-normal-avec-haute-strategie
+M05.power-plan	de	Energiesparmodus	m05-fixe-api-en-panne,m05-fixe-economie-avec-haute,m05-fixe-economie-sans-haute,m05-fixe-economie-strategie,m05-fixe-liste-sans-haute-economie,m05-fixe-veille-moderne-economie,m05-hybride-economie,m05-portable-economie-strategie
+M05.power-plan	de	Höchstleistung	m05-portable-haute,m05-x3d-haute
+M05.power-plan	de	Utilisation normale (Modus Ausbalanciert)	m05-fixe-liste-avec-haute
+M05.power-plan	de	benutzerdefinierter Energiesparplan (0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0)	m05-fixe-perso-avec-haute,m05-fixe-perso-sans-haute,m05-portable-perso
+M05.power-plan	en	Balanced (Balanced mode)	m05-fixe-normal-avec-haute,m05-fixe-normal-avec-haute-strategie
+M05.power-plan	en	High performance	m05-portable-haute,m05-x3d-haute
+M05.power-plan	en	Power saver	m05-fixe-api-en-panne,m05-fixe-economie-avec-haute,m05-fixe-economie-sans-haute,m05-fixe-economie-strategie,m05-fixe-liste-sans-haute-economie,m05-fixe-veille-moderne-economie,m05-hybride-economie,m05-portable-economie-strategie
+M05.power-plan	en	Utilisation normale (Balanced mode)	m05-fixe-liste-avec-haute
+M05.power-plan	en	custom plan (0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0)	m05-fixe-perso-avec-haute,m05-fixe-perso-sans-haute,m05-portable-perso
+M05.power-plan	es	Alto rendimiento	m05-portable-haute,m05-x3d-haute
+M05.power-plan	es	Economizador de energía	m05-fixe-api-en-panne,m05-fixe-economie-avec-haute,m05-fixe-economie-sans-haute,m05-fixe-economie-strategie,m05-fixe-liste-sans-haute-economie,m05-fixe-veille-moderne-economie,m05-hybride-economie,m05-portable-economie-strategie
+M05.power-plan	es	Equilibrado (modo Equilibrado)	m05-fixe-normal-avec-haute,m05-fixe-normal-avec-haute-strategie
+M05.power-plan	es	Utilisation normale (modo Equilibrado)	m05-fixe-liste-avec-haute
+M05.power-plan	es	plan personalizado (0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0)	m05-fixe-perso-avec-haute,m05-fixe-perso-sans-haute,m05-portable-perso
+M05.power-plan	fr	Haute performance	m05-portable-haute,m05-x3d-haute
+M05.power-plan	fr	Utilisation normale (mode Équilibré)	m05-fixe-liste-avec-haute,m05-fixe-normal-avec-haute,m05-fixe-normal-avec-haute-strategie
+M05.power-plan	fr	mode personnalisé (0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0)	m05-fixe-perso-avec-haute,m05-fixe-perso-sans-haute,m05-portable-perso
+M05.power-plan	fr	Économie d'énergie	m05-fixe-api-en-panne,m05-fixe-economie-avec-haute,m05-fixe-economie-sans-haute,m05-fixe-economie-strategie,m05-fixe-liste-sans-haute-economie,m05-fixe-veille-moderne-economie,m05-hybride-economie,m05-portable-economie-strategie
+M05.power-plan	pt-BR	Alto desempenho	m05-portable-haute,m05-x3d-haute
+M05.power-plan	pt-BR	Economia de energia	m05-fixe-api-en-panne,m05-fixe-economie-avec-haute,m05-fixe-economie-sans-haute,m05-fixe-economie-strategie,m05-fixe-liste-sans-haute-economie,m05-fixe-veille-moderne-economie,m05-hybride-economie,m05-portable-economie-strategie
+M05.power-plan	pt-BR	Equilibrado (modo Equilibrado)	m05-fixe-normal-avec-haute,m05-fixe-normal-avec-haute-strategie
+M05.power-plan	pt-BR	Utilisation normale (modo Equilibrado)	m05-fixe-liste-avec-haute
+M05.power-plan	pt-BR	plano personalizado (0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0)	m05-fixe-perso-avec-haute,m05-fixe-perso-sans-haute,m05-portable-perso
+M05.x3d-optimizer	de	nicht vorhanden	m05-x3d-haute
+M05.x3d-optimizer	en	missing	m05-x3d-haute
+M05.x3d-optimizer	es	ausente	m05-x3d-haute
+M05.x3d-optimizer	fr	absent	m05-x3d-haute
+M05.x3d-optimizer	pt-BR	ausente	m05-x3d-haute
+M06.client-animation	de	aktiviert	m06-famille-sans-droits,m06-neuf-sans-droits,m06-tout-affiche,m06-tout-affiche-sans-droits
+M06.client-animation	en	on	m06-famille-sans-droits,m06-neuf-sans-droits,m06-tout-affiche,m06-tout-affiche-sans-droits
+M06.client-animation	es	activado	m06-famille-sans-droits,m06-neuf-sans-droits,m06-tout-affiche,m06-tout-affiche-sans-droits
+M06.client-animation	fr	activé	m06-famille-sans-droits,m06-neuf-sans-droits,m06-tout-affiche,m06-tout-affiche-sans-droits
+M06.client-animation	pt-BR	ativado	m06-famille-sans-droits,m06-neuf-sans-droits,m06-tout-affiche,m06-tout-affiche-sans-droits
+M06.combobox-animation	de	aktiviert	m06-famille-sans-droits,m06-neuf-sans-droits,m06-tout-affiche,m06-tout-affiche-sans-droits
+M06.combobox-animation	en	on	m06-famille-sans-droits,m06-neuf-sans-droits,m06-tout-affiche,m06-tout-affiche-sans-droits
+M06.combobox-animation	es	activado	m06-famille-sans-droits,m06-neuf-sans-droits,m06-tout-affiche,m06-tout-affiche-sans-droits
+M06.combobox-animation	fr	activé	m06-famille-sans-droits,m06-neuf-sans-droits,m06-tout-affiche,m06-tout-affiche-sans-droits
+M06.combobox-animation	pt-BR	ativado	m06-famille-sans-droits,m06-neuf-sans-droits,m06-tout-affiche,m06-tout-affiche-sans-droits
+M06.cursor-shadow	de	aktiviert	m06-famille-sans-droits,m06-neuf-sans-droits,m06-tout-affiche,m06-tout-affiche-sans-droits
+M06.cursor-shadow	en	on	m06-famille-sans-droits,m06-neuf-sans-droits,m06-tout-affiche,m06-tout-affiche-sans-droits
+M06.cursor-shadow	es	activado	m06-famille-sans-droits,m06-neuf-sans-droits,m06-tout-affiche,m06-tout-affiche-sans-droits
+M06.cursor-shadow	fr	activé	m06-famille-sans-droits,m06-neuf-sans-droits,m06-tout-affiche,m06-tout-affiche-sans-droits
+M06.cursor-shadow	pt-BR	ativado	m06-famille-sans-droits,m06-neuf-sans-droits,m06-tout-affiche,m06-tout-affiche-sans-droits
+M06.icon-shadow	de	1	m06-famille-sans-droits,m06-tout-affiche,m06-tout-affiche-sans-droits
+M06.icon-shadow	de	Windows-Standardeinstellung	m06-neuf-sans-droits
+M06.icon-shadow	de	aktiviert	m06-famille-sans-droits,m06-tout-affiche,m06-tout-affiche-sans-droits
+M06.icon-shadow	en	1	m06-famille-sans-droits,m06-tout-affiche,m06-tout-affiche-sans-droits
+M06.icon-shadow	en	Windows default setting	m06-neuf-sans-droits
+M06.icon-shadow	en	on	m06-famille-sans-droits,m06-tout-affiche,m06-tout-affiche-sans-droits
+M06.icon-shadow	es	1	m06-famille-sans-droits,m06-tout-affiche,m06-tout-affiche-sans-droits
+M06.icon-shadow	es	activada	m06-famille-sans-droits,m06-tout-affiche,m06-tout-affiche-sans-droits
+M06.icon-shadow	es	ajuste predeterminado de Windows	m06-neuf-sans-droits
+M06.icon-shadow	fr	1	m06-famille-sans-droits,m06-tout-affiche,m06-tout-affiche-sans-droits
+M06.icon-shadow	fr	activée	m06-famille-sans-droits,m06-tout-affiche,m06-tout-affiche-sans-droits
+M06.icon-shadow	fr	réglage de Windows par défaut	m06-neuf-sans-droits
+M06.icon-shadow	pt-BR	1	m06-famille-sans-droits,m06-tout-affiche,m06-tout-affiche-sans-droits
+M06.icon-shadow	pt-BR	ativada	m06-famille-sans-droits,m06-tout-affiche,m06-tout-affiche-sans-droits
+M06.icon-shadow	pt-BR	configuração padrão do Windows	m06-neuf-sans-droits
+M06.keep.drag	de	deaktiviert	m06-effets-conserves-coupes-sans-droits
+M06.keep.drag	en	off	m06-effets-conserves-coupes-sans-droits
+M06.keep.drag	es	desactivado	m06-effets-conserves-coupes-sans-droits
+M06.keep.drag	fr	désactivé	m06-effets-conserves-coupes-sans-droits
+M06.keep.drag	pt-BR	desativado	m06-effets-conserves-coupes-sans-droits
+M06.keep.fonts	de	deaktiviert	m06-effets-conserves-coupes-sans-droits
+M06.keep.fonts	en	off	m06-effets-conserves-coupes-sans-droits
+M06.keep.fonts	es	desactivado	m06-effets-conserves-coupes-sans-droits
+M06.keep.fonts	fr	désactivé	m06-effets-conserves-coupes-sans-droits
+M06.keep.fonts	pt-BR	desativado	m06-effets-conserves-coupes-sans-droits
+M06.keep.selection	de	0	m06-effets-conserves-coupes-sans-droits
+M06.keep.selection	de	deaktiviert	m06-effets-conserves-coupes-sans-droits
+M06.keep.selection	en	0	m06-effets-conserves-coupes-sans-droits
+M06.keep.selection	en	off	m06-effets-conserves-coupes-sans-droits
+M06.keep.selection	es	0	m06-effets-conserves-coupes-sans-droits
+M06.keep.selection	es	desactivado	m06-effets-conserves-coupes-sans-droits
+M06.keep.selection	fr	0	m06-effets-conserves-coupes-sans-droits
+M06.keep.selection	fr	désactivé	m06-effets-conserves-coupes-sans-droits
+M06.keep.selection	pt-BR	0	m06-effets-conserves-coupes-sans-droits
+M06.keep.selection	pt-BR	desativado	m06-effets-conserves-coupes-sans-droits
+M06.keep.thumbnails	de	1	m06-effets-conserves-coupes-sans-droits
+M06.keep.thumbnails	de	nur Symbole	m06-effets-conserves-coupes-sans-droits
+M06.keep.thumbnails	en	1	m06-effets-conserves-coupes-sans-droits
+M06.keep.thumbnails	en	icons only	m06-effets-conserves-coupes-sans-droits
+M06.keep.thumbnails	es	1	m06-effets-conserves-coupes-sans-droits
+M06.keep.thumbnails	es	solo iconos	m06-effets-conserves-coupes-sans-droits
+M06.keep.thumbnails	fr	1	m06-effets-conserves-coupes-sans-droits
+M06.keep.thumbnails	fr	icônes seulement	m06-effets-conserves-coupes-sans-droits
+M06.keep.thumbnails	pt-BR	1	m06-effets-conserves-coupes-sans-droits
+M06.keep.thumbnails	pt-BR	somente ícones	m06-effets-conserves-coupes-sans-droits
+M06.menu-animation	de	aktiviert	m06-famille-sans-droits,m06-neuf-sans-droits,m06-tout-affiche,m06-tout-affiche-sans-droits
+M06.menu-animation	en	on	m06-famille-sans-droits,m06-neuf-sans-droits,m06-tout-affiche,m06-tout-affiche-sans-droits
+M06.menu-animation	es	activado	m06-famille-sans-droits,m06-neuf-sans-droits,m06-tout-affiche,m06-tout-affiche-sans-droits
+M06.menu-animation	fr	activé	m06-famille-sans-droits,m06-neuf-sans-droits,m06-tout-affiche,m06-tout-affiche-sans-droits
+M06.menu-animation	pt-BR	ativado	m06-famille-sans-droits,m06-neuf-sans-droits,m06-tout-affiche,m06-tout-affiche-sans-droits
+M06.minimize-animation	de	aktiviert	m06-famille-sans-droits,m06-neuf-sans-droits,m06-tout-affiche,m06-tout-affiche-sans-droits
+M06.minimize-animation	en	on	m06-famille-sans-droits,m06-neuf-sans-droits,m06-tout-affiche,m06-tout-affiche-sans-droits
+M06.minimize-animation	es	activado	m06-famille-sans-droits,m06-neuf-sans-droits,m06-tout-affiche,m06-tout-affiche-sans-droits
+M06.minimize-animation	fr	activé	m06-famille-sans-droits,m06-neuf-sans-droits,m06-tout-affiche,m06-tout-affiche-sans-droits
+M06.minimize-animation	pt-BR	ativado	m06-famille-sans-droits,m06-neuf-sans-droits,m06-tout-affiche,m06-tout-affiche-sans-droits
+M06.peek	de	1	m06-famille-sans-droits,m06-tout-affiche,m06-tout-affiche-sans-droits
+M06.peek	de	Windows-Standardeinstellung	m06-neuf-sans-droits
+M06.peek	de	aktiviert	m06-famille-sans-droits,m06-tout-affiche,m06-tout-affiche-sans-droits
+M06.peek	en	1	m06-famille-sans-droits,m06-tout-affiche,m06-tout-affiche-sans-droits
+M06.peek	en	Windows default setting	m06-neuf-sans-droits
+M06.peek	en	on	m06-famille-sans-droits,m06-tout-affiche,m06-tout-affiche-sans-droits
+M06.peek	es	1	m06-famille-sans-droits,m06-tout-affiche,m06-tout-affiche-sans-droits
+M06.peek	es	activado	m06-famille-sans-droits,m06-tout-affiche,m06-tout-affiche-sans-droits
+M06.peek	es	ajuste predeterminado de Windows	m06-neuf-sans-droits
+M06.peek	fr	1	m06-famille-sans-droits,m06-tout-affiche,m06-tout-affiche-sans-droits
+M06.peek	fr	activé	m06-famille-sans-droits,m06-tout-affiche,m06-tout-affiche-sans-droits
+M06.peek	fr	réglage de Windows par défaut	m06-neuf-sans-droits
+M06.peek	pt-BR	1	m06-famille-sans-droits,m06-tout-affiche,m06-tout-affiche-sans-droits
+M06.peek	pt-BR	ativado	m06-famille-sans-droits,m06-tout-affiche,m06-tout-affiche-sans-droits
+M06.peek	pt-BR	configuração padrão do Windows	m06-neuf-sans-droits
+M06.selection-fade	de	aktiviert	m06-famille-sans-droits,m06-neuf-sans-droits,m06-tout-affiche,m06-tout-affiche-sans-droits
+M06.selection-fade	en	on	m06-famille-sans-droits,m06-neuf-sans-droits,m06-tout-affiche,m06-tout-affiche-sans-droits
+M06.selection-fade	es	activado	m06-famille-sans-droits,m06-neuf-sans-droits,m06-tout-affiche,m06-tout-affiche-sans-droits
+M06.selection-fade	fr	activé	m06-famille-sans-droits,m06-neuf-sans-droits,m06-tout-affiche,m06-tout-affiche-sans-droits
+M06.selection-fade	pt-BR	ativado	m06-famille-sans-droits,m06-neuf-sans-droits,m06-tout-affiche,m06-tout-affiche-sans-droits
+M06.smooth-scrolling	de	aktiviert	m06-famille-sans-droits,m06-neuf-sans-droits,m06-tout-affiche,m06-tout-affiche-sans-droits
+M06.smooth-scrolling	en	on	m06-famille-sans-droits,m06-neuf-sans-droits,m06-tout-affiche,m06-tout-affiche-sans-droits
+M06.smooth-scrolling	es	activado	m06-famille-sans-droits,m06-neuf-sans-droits,m06-tout-affiche,m06-tout-affiche-sans-droits
+M06.smooth-scrolling	fr	activé	m06-famille-sans-droits,m06-neuf-sans-droits,m06-tout-affiche,m06-tout-affiche-sans-droits
+M06.smooth-scrolling	pt-BR	ativado	m06-famille-sans-droits,m06-neuf-sans-droits,m06-tout-affiche,m06-tout-affiche-sans-droits
+M06.taskbar-animations	de	1	m06-famille-sans-droits,m06-tout-affiche,m06-tout-affiche-sans-droits
+M06.taskbar-animations	de	Windows-Standardeinstellung	m06-neuf-sans-droits
+M06.taskbar-animations	de	aktiviert	m06-famille-sans-droits,m06-tout-affiche,m06-tout-affiche-sans-droits
+M06.taskbar-animations	en	1	m06-famille-sans-droits,m06-tout-affiche,m06-tout-affiche-sans-droits
+M06.taskbar-animations	en	Windows default setting	m06-neuf-sans-droits
+M06.taskbar-animations	en	on	m06-famille-sans-droits,m06-tout-affiche,m06-tout-affiche-sans-droits
+M06.taskbar-animations	es	1	m06-famille-sans-droits,m06-tout-affiche,m06-tout-affiche-sans-droits
+M06.taskbar-animations	es	activadas	m06-famille-sans-droits,m06-tout-affiche,m06-tout-affiche-sans-droits
+M06.taskbar-animations	es	ajuste predeterminado de Windows	m06-neuf-sans-droits
+M06.taskbar-animations	fr	1	m06-famille-sans-droits,m06-tout-affiche,m06-tout-affiche-sans-droits
+M06.taskbar-animations	fr	activées	m06-famille-sans-droits,m06-tout-affiche,m06-tout-affiche-sans-droits
+M06.taskbar-animations	fr	réglage de Windows par défaut	m06-neuf-sans-droits
+M06.taskbar-animations	pt-BR	1	m06-famille-sans-droits,m06-tout-affiche,m06-tout-affiche-sans-droits
+M06.taskbar-animations	pt-BR	ativadas	m06-famille-sans-droits,m06-tout-affiche,m06-tout-affiche-sans-droits
+M06.taskbar-animations	pt-BR	configuração padrão do Windows	m06-neuf-sans-droits
+M06.taskview	de	1	m06-famille-sans-droits,m06-tout-affiche,m06-tout-affiche-sans-droits
+M06.taskview	de	Windows-Standardeinstellung	m06-neuf-sans-droits
+M06.taskview	de	eingeblendet	m06-famille-sans-droits,m06-tout-affiche,m06-tout-affiche-sans-droits
+M06.taskview	en	1	m06-famille-sans-droits,m06-tout-affiche,m06-tout-affiche-sans-droits
+M06.taskview	en	Windows default setting	m06-neuf-sans-droits
+M06.taskview	en	shown	m06-famille-sans-droits,m06-tout-affiche,m06-tout-affiche-sans-droits
+M06.taskview	es	1	m06-famille-sans-droits,m06-tout-affiche,m06-tout-affiche-sans-droits
+M06.taskview	es	ajuste predeterminado de Windows	m06-neuf-sans-droits
+M06.taskview	es	visible	m06-famille-sans-droits,m06-tout-affiche,m06-tout-affiche-sans-droits
+M06.taskview	fr	1	m06-famille-sans-droits,m06-tout-affiche,m06-tout-affiche-sans-droits
+M06.taskview	fr	affiché	m06-famille-sans-droits,m06-tout-affiche,m06-tout-affiche-sans-droits
+M06.taskview	fr	réglage de Windows par défaut	m06-neuf-sans-droits
+M06.taskview	pt-BR	1	m06-famille-sans-droits,m06-tout-affiche,m06-tout-affiche-sans-droits
+M06.taskview	pt-BR	configuração padrão do Windows	m06-neuf-sans-droits
+M06.taskview	pt-BR	exibido	m06-famille-sans-droits,m06-tout-affiche,m06-tout-affiche-sans-droits
+M06.thumbnail-cache	de	1	m06-famille-sans-droits,m06-tout-affiche,m06-tout-affiche-sans-droits
+M06.thumbnail-cache	de	Miniaturansichten gespeichert	m06-famille-sans-droits,m06-tout-affiche,m06-tout-affiche-sans-droits
+M06.thumbnail-cache	en	1	m06-famille-sans-droits,m06-tout-affiche,m06-tout-affiche-sans-droits
+M06.thumbnail-cache	en	thumbnails saved	m06-famille-sans-droits,m06-tout-affiche,m06-tout-affiche-sans-droits
+M06.thumbnail-cache	es	1	m06-famille-sans-droits,m06-tout-affiche,m06-tout-affiche-sans-droits
+M06.thumbnail-cache	es	miniaturas conservadas	m06-famille-sans-droits,m06-tout-affiche,m06-tout-affiche-sans-droits
+M06.thumbnail-cache	fr	1	m06-famille-sans-droits,m06-tout-affiche,m06-tout-affiche-sans-droits
+M06.thumbnail-cache	fr	miniatures conservées	m06-famille-sans-droits,m06-tout-affiche,m06-tout-affiche-sans-droits
+M06.thumbnail-cache	pt-BR	1	m06-famille-sans-droits,m06-tout-affiche,m06-tout-affiche-sans-droits
+M06.thumbnail-cache	pt-BR	miniaturas salvas	m06-famille-sans-droits,m06-tout-affiche,m06-tout-affiche-sans-droits
+M06.tooltip-animation	de	aktiviert	m06-famille-sans-droits,m06-neuf-sans-droits,m06-tout-affiche,m06-tout-affiche-sans-droits
+M06.tooltip-animation	en	on	m06-famille-sans-droits,m06-neuf-sans-droits,m06-tout-affiche,m06-tout-affiche-sans-droits
+M06.tooltip-animation	es	activado	m06-famille-sans-droits,m06-neuf-sans-droits,m06-tout-affiche,m06-tout-affiche-sans-droits
+M06.tooltip-animation	fr	activé	m06-famille-sans-droits,m06-neuf-sans-droits,m06-tout-affiche,m06-tout-affiche-sans-droits
+M06.tooltip-animation	pt-BR	ativado	m06-famille-sans-droits,m06-neuf-sans-droits,m06-tout-affiche,m06-tout-affiche-sans-droits
+M06.transparency	de	1	m06-famille-sans-droits,m06-tout-affiche,m06-tout-affiche-sans-droits
+M06.transparency	de	Windows-Standardeinstellung	m06-neuf-sans-droits
+M06.transparency	de	aktiviert	m06-famille-sans-droits,m06-tout-affiche,m06-tout-affiche-sans-droits
+M06.transparency	en	1	m06-famille-sans-droits,m06-tout-affiche,m06-tout-affiche-sans-droits
+M06.transparency	en	Windows default setting	m06-neuf-sans-droits
+M06.transparency	en	on	m06-famille-sans-droits,m06-tout-affiche,m06-tout-affiche-sans-droits
+M06.transparency	es	1	m06-famille-sans-droits,m06-tout-affiche,m06-tout-affiche-sans-droits
+M06.transparency	es	activados	m06-famille-sans-droits,m06-tout-affiche,m06-tout-affiche-sans-droits
+M06.transparency	es	ajuste predeterminado de Windows	m06-neuf-sans-droits
+M06.transparency	fr	1	m06-famille-sans-droits,m06-tout-affiche,m06-tout-affiche-sans-droits
+M06.transparency	fr	activés	m06-famille-sans-droits,m06-tout-affiche,m06-tout-affiche-sans-droits
+M06.transparency	fr	réglage de Windows par défaut	m06-neuf-sans-droits
+M06.transparency	pt-BR	1	m06-famille-sans-droits,m06-tout-affiche,m06-tout-affiche-sans-droits
+M06.transparency	pt-BR	ativados	m06-famille-sans-droits,m06-tout-affiche,m06-tout-affiche-sans-droits
+M06.transparency	pt-BR	configuração padrão do Windows	m06-neuf-sans-droits
+M06.widgets	de	aktiv	m06-famille-sans-droits,m06-neuf-sans-droits,m06-tout-affiche,m06-tout-affiche-sans-droits
+M06.widgets	en	on	m06-famille-sans-droits,m06-neuf-sans-droits,m06-tout-affiche,m06-tout-affiche-sans-droits
+M06.widgets	es	activos	m06-famille-sans-droits,m06-neuf-sans-droits,m06-tout-affiche,m06-tout-affiche-sans-droits
+M06.widgets	fr	actifs	m06-famille-sans-droits,m06-neuf-sans-droits,m06-tout-affiche,m06-tout-affiche-sans-droits
+M06.widgets	pt-BR	ativos	m06-famille-sans-droits,m06-neuf-sans-droits,m06-tout-affiche,m06-tout-affiche-sans-droits
+M06.window-shadow	de	aktiviert	m06-famille-sans-droits,m06-neuf-sans-droits,m06-tout-affiche,m06-tout-affiche-sans-droits
+M06.window-shadow	en	on	m06-famille-sans-droits,m06-neuf-sans-droits,m06-tout-affiche,m06-tout-affiche-sans-droits
+M06.window-shadow	es	activado	m06-famille-sans-droits,m06-neuf-sans-droits,m06-tout-affiche,m06-tout-affiche-sans-droits
+M06.window-shadow	fr	activé	m06-famille-sans-droits,m06-neuf-sans-droits,m06-tout-affiche,m06-tout-affiche-sans-droits
+M06.window-shadow	pt-BR	ativado	m06-famille-sans-droits,m06-neuf-sans-droits,m06-tout-affiche,m06-tout-affiche-sans-droits
+M07.background-recording	de	aktiviert	m07-sans-xbox-ecarts,m07-sans-xbox-ecarts-sans-droits,m07-x3d-ecarts,m07-x3d-ecarts-sans-droits,m07-xbox-ecarts,m07-xbox-ecarts-sans-droits
+M07.background-recording	en	on	m07-sans-xbox-ecarts,m07-sans-xbox-ecarts-sans-droits,m07-x3d-ecarts,m07-x3d-ecarts-sans-droits,m07-xbox-ecarts,m07-xbox-ecarts-sans-droits
+M07.background-recording	es	activado	m07-sans-xbox-ecarts,m07-sans-xbox-ecarts-sans-droits,m07-x3d-ecarts,m07-x3d-ecarts-sans-droits,m07-xbox-ecarts,m07-xbox-ecarts-sans-droits
+M07.background-recording	fr	activé	m07-sans-xbox-ecarts,m07-sans-xbox-ecarts-sans-droits,m07-x3d-ecarts,m07-x3d-ecarts-sans-droits,m07-xbox-ecarts,m07-xbox-ecarts-sans-droits
+M07.background-recording	pt-BR	ativado	m07-sans-xbox-ecarts,m07-sans-xbox-ecarts-sans-droits,m07-x3d-ecarts,m07-x3d-ecarts-sans-droits,m07-xbox-ecarts,m07-xbox-ecarts-sans-droits
+M07.captures	de	aktiviert	m07-sans-xbox-ecarts,m07-sans-xbox-ecarts-sans-droits
+M07.captures	en	on	m07-sans-xbox-ecarts,m07-sans-xbox-ecarts-sans-droits
+M07.captures	es	activadas	m07-sans-xbox-ecarts,m07-sans-xbox-ecarts-sans-droits
+M07.captures	fr	activées	m07-sans-xbox-ecarts,m07-sans-xbox-ecarts-sans-droits
+M07.captures	pt-BR	ativadas	m07-sans-xbox-ecarts,m07-sans-xbox-ecarts-sans-droits
+M07.controller-button	de	aktiviert	m07-sans-xbox-ecarts,m07-sans-xbox-ecarts-sans-droits
+M07.controller-button	en	on	m07-sans-xbox-ecarts,m07-sans-xbox-ecarts-sans-droits
+M07.controller-button	es	activada	m07-sans-xbox-ecarts,m07-sans-xbox-ecarts-sans-droits
+M07.controller-button	fr	activée	m07-sans-xbox-ecarts,m07-sans-xbox-ecarts-sans-droits
+M07.controller-button	pt-BR	ativada	m07-sans-xbox-ecarts,m07-sans-xbox-ecarts-sans-droits
+M07.game-mode	de	deaktiviert	m07-sans-xbox-ecarts,m07-sans-xbox-ecarts-sans-droits,m07-x3d-ecarts,m07-x3d-ecarts-sans-droits,m07-xbox-ecarts,m07-xbox-ecarts-sans-droits
+M07.game-mode	en	off	m07-sans-xbox-ecarts,m07-sans-xbox-ecarts-sans-droits,m07-x3d-ecarts,m07-x3d-ecarts-sans-droits,m07-xbox-ecarts,m07-xbox-ecarts-sans-droits
+M07.game-mode	es	desactivado	m07-sans-xbox-ecarts,m07-sans-xbox-ecarts-sans-droits,m07-x3d-ecarts,m07-x3d-ecarts-sans-droits,m07-xbox-ecarts,m07-xbox-ecarts-sans-droits
+M07.game-mode	fr	désactivé	m07-sans-xbox-ecarts,m07-sans-xbox-ecarts-sans-droits,m07-x3d-ecarts,m07-x3d-ecarts-sans-droits,m07-xbox-ecarts,m07-xbox-ecarts-sans-droits
+M07.game-mode	pt-BR	desativado	m07-sans-xbox-ecarts,m07-sans-xbox-ecarts-sans-droits,m07-x3d-ecarts,m07-x3d-ecarts-sans-droits,m07-xbox-ecarts,m07-xbox-ecarts-sans-droits
+M07.gamedvr-policy	de	Aufzeichnung verboten (0)	m07-x3d-ecarts,m07-x3d-ecarts-sans-droits,m07-xbox-ecarts,m07-xbox-ecarts-sans-droits
+M07.gamedvr-policy	en	recording forbidden (0)	m07-x3d-ecarts,m07-x3d-ecarts-sans-droits,m07-xbox-ecarts,m07-xbox-ecarts-sans-droits
+M07.gamedvr-policy	es	grabación prohibida (0)	m07-x3d-ecarts,m07-x3d-ecarts-sans-droits,m07-xbox-ecarts,m07-xbox-ecarts-sans-droits
+M07.gamedvr-policy	fr	enregistrement interdit (0)	m07-x3d-ecarts,m07-x3d-ecarts-sans-droits,m07-xbox-ecarts,m07-xbox-ecarts-sans-droits
+M07.gamedvr-policy	pt-BR	gravação proibida (0)	m07-x3d-ecarts,m07-x3d-ecarts-sans-droits,m07-xbox-ecarts,m07-xbox-ecarts-sans-droits
+M09.hags	de	deaktiviert	m09-hags-coupee,m09-hags-coupee-famille,m09-hags-coupee-famille-sans-droits,m09-hags-coupee-sans-droits
+M09.hags	en	off	m09-hags-coupee,m09-hags-coupee-famille,m09-hags-coupee-famille-sans-droits,m09-hags-coupee-sans-droits
+M09.hags	es	desactivada	m09-hags-coupee,m09-hags-coupee-famille,m09-hags-coupee-famille-sans-droits,m09-hags-coupee-sans-droits
+M09.hags	fr	désactivée	m09-hags-coupee,m09-hags-coupee-famille,m09-hags-coupee-famille-sans-droits,m09-hags-coupee-sans-droits
+M09.hags	pt-BR	desativada	m09-hags-coupee,m09-hags-coupee-famille,m09-hags-coupee-famille-sans-droits,m09-hags-coupee-sans-droits
+M12.hkcu-run-oldtool	de	aktiviert · Programm nicht gefunden	m12-demarrage-sans-droits
+M12.hkcu-run-oldtool	en	on · program not found	m12-demarrage-sans-droits
+M12.hkcu-run-oldtool	es	activado · programa no encontrado	m12-demarrage-sans-droits
+M12.hkcu-run-oldtool	fr	activé · programme introuvable	m12-demarrage-sans-droits
+M12.hkcu-run-oldtool	pt-BR	ativado · programa não encontrado	m12-demarrage-sans-droits
+M12.hkcu-run-ssssssssssssssssssssssssssssssssssssssssssssssss	de	aktiviert · Valve Corporation	m12-demarrage-sans-droits
+M12.hkcu-run-ssssssssssssssssssssssssssssssssssssssssssssssss	en	on · Valve Corporation	m12-demarrage-sans-droits
+M12.hkcu-run-ssssssssssssssssssssssssssssssssssssssssssssssss	es	activado · Valve Corporation	m12-demarrage-sans-droits
+M12.hkcu-run-ssssssssssssssssssssssssssssssssssssssssssssssss	fr	activé · Valve Corporation	m12-demarrage-sans-droits
+M12.hkcu-run-ssssssssssssssssssssssssssssssssssssssssssssssss	pt-BR	ativado · Valve Corporation	m12-demarrage-sans-droits
+M12.hkcu-run-steam	de	aktiviert · Valve Corporation	m12-demarrage-sans-droits
+M12.hkcu-run-steam	en	on · Valve Corporation	m12-demarrage-sans-droits
+M12.hkcu-run-steam	es	activado · Valve Corporation	m12-demarrage-sans-droits
+M12.hkcu-run-steam	fr	activé · Valve Corporation	m12-demarrage-sans-droits
+M12.hkcu-run-steam	pt-BR	ativado · Valve Corporation	m12-demarrage-sans-droits
+M12.hkcu-run-steam-2	de	aktiviert · Valve Corporation	m12-demarrage-sans-droits
+M12.hkcu-run-steam-2	en	on · Valve Corporation	m12-demarrage-sans-droits
+M12.hkcu-run-steam-2	es	activado · Valve Corporation	m12-demarrage-sans-droits
+M12.hkcu-run-steam-2	fr	activé · Valve Corporation	m12-demarrage-sans-droits
+M12.hkcu-run-steam-2	pt-BR	ativado · Valve Corporation	m12-demarrage-sans-droits
+M13.cpu-mitigations	de	deaktiviert: Spectre Variante 2 und Meltdown (FeatureSettingsOverride = 3, FeatureSettingsOverrideMask = 3)	m13-protections-coupees,m13-protections-coupees-sans-droits
+M13.cpu-mitigations	en	disabled: Spectre variant 2 and Meltdown (FeatureSettingsOverride = 3, FeatureSettingsOverrideMask = 3)	m13-protections-coupees,m13-protections-coupees-sans-droits
+M13.cpu-mitigations	es	desactivadas: Spectre variante 2 y Meltdown (FeatureSettingsOverride = 3, FeatureSettingsOverrideMask = 3)	m13-protections-coupees,m13-protections-coupees-sans-droits
+M13.cpu-mitigations	fr	désactivées : Spectre variante 2 et Meltdown (FeatureSettingsOverride = 3, FeatureSettingsOverrideMask = 3)	m13-protections-coupees,m13-protections-coupees-sans-droits
+M13.cpu-mitigations	pt-BR	desativadas: Spectre variante 2 e Meltdown (FeatureSettingsOverride = 3, FeatureSettingsOverrideMask = 3)	m13-protections-coupees,m13-protections-coupees-sans-droits
+M13.driver-blocklist	de	deaktiviert (VulnerableDriverBlocklistEnable = 0)	m13-liste-des-pilotes-coupee-sans-droits,m13-protections-coupees,m13-protections-coupees-sans-droits
+M13.driver-blocklist	en	disabled (VulnerableDriverBlocklistEnable = 0)	m13-liste-des-pilotes-coupee-sans-droits,m13-protections-coupees,m13-protections-coupees-sans-droits
+M13.driver-blocklist	es	desactivada (VulnerableDriverBlocklistEnable = 0)	m13-liste-des-pilotes-coupee-sans-droits,m13-protections-coupees,m13-protections-coupees-sans-droits
+M13.driver-blocklist	fr	désactivée (VulnerableDriverBlocklistEnable = 0)	m13-liste-des-pilotes-coupee-sans-droits,m13-protections-coupees,m13-protections-coupees-sans-droits
+M13.driver-blocklist	pt-BR	desativada (VulnerableDriverBlocklistEnable = 0)	m13-liste-des-pilotes-coupee-sans-droits,m13-protections-coupees,m13-protections-coupees-sans-droits

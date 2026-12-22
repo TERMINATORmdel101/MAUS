@@ -17,7 +17,7 @@ public static class SettingAllowlist
     /// <param name="Names">Noms de valeur permis, sur cette clé exactement ; <c>null</c> = tous les noms de la clé et de ses sous-clés.</param>
     /// <param name="DirectChildrenOnly">Seulement les sous-clés immédiates (une par service, par profil de pare-feu, par programme, par entrée de démarrage), jamais la clé elle-même.</param>
     /// <param name="Children">Avec <paramref name="DirectChildrenOnly"/> : les seules sous-clés permises ; <c>null</c> = toutes.</param>
-    private sealed record Entry(string Hive, string Path, string[]? Names = null, bool DirectChildrenOnly = false, string[]? Children = null);
+    internal sealed record Entry(string Hive, string Path, string[]? Names = null, bool DirectChildrenOnly = false, string[]? Children = null);
 
     private const string Hklm = "HKLM";
     private const string Hkcu = "HKCU";
@@ -35,7 +35,7 @@ public static class SettingAllowlist
     /// <summary>Les sous-clés de StartupApproved que le Gestionnaire des tâches et M12 utilisent.</summary>
     private static readonly string[] StartupApprovedKeys = ["Run", "Run32", "StartupFolder"];
 
-    private static readonly Entry[] Registry =
+    internal static readonly Entry[] Registry =
     [
         // M01 : défenses de Windows remises en place
         new(Hklm, @"SOFTWARE\Policies\Microsoft\Windows Defender", ["DisableAntiSpyware"]),
@@ -102,6 +102,16 @@ public static class SettingAllowlist
         // Point de restauration : fréquence minimale levée le temps de l'appel, puis remise
         new(Hklm, @"SOFTWARE\Microsoft\Windows NT\CurrentVersion\SystemRestore", ["SystemRestorePointCreationFrequency"]),
     ];
+
+    /// <summary>
+    /// Une clé d'exemple par combinaison permise (entrée, sous-clé, nom), pour les tests qui comparent cette liste à une autre ;
+    /// « x » là où la sous-clé ou le nom est libre.
+    /// </summary>
+    internal static IEnumerable<SettingKey> Examples() =>
+        from entry in Registry
+        from child in entry.DirectChildrenOnly ? entry.Children ?? ["x"] : [string.Empty]
+        from name in entry.Names ?? ["x"]
+        select SettingKey.Registry(entry.Hive, child.Length == 0 ? entry.Path : entry.Path + @"\" + child, name);
 
     /// <summary>Vrai si MAUS accepte d'écrire (ou de supprimer) ce réglage.</summary>
     public static bool Allows(SettingKey key)

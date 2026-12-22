@@ -79,14 +79,14 @@ public class HardwareProfileBuilderTests
     }
 
     private static FakeCim NotInDomain() => new FakeCim().Answer(
-        "SELECT Manufacturer, Model, PCSystemTypeEx, PartOfDomain FROM Win32_ComputerSystem",
+        HardwareProfileBuilder.ComputerSystemQuery,
         new Dictionary<string, object?> { ["PartOfDomain"] = false, ["PCSystemTypeEx"] = 1L });
 
     [Fact]
     public void Domain_member_is_managed()
     {
         var cim = new FakeCim().Answer(
-            "SELECT Manufacturer, Model, PCSystemTypeEx, PartOfDomain FROM Win32_ComputerSystem",
+            HardwareProfileBuilder.ComputerSystemQuery,
             new Dictionary<string, object?> { ["PartOfDomain"] = true, ["PCSystemTypeEx"] = 1L });
 
         Assert.True(HardwareProfileBuilder.Build(cim, new FakeRegistry()).IsManaged);

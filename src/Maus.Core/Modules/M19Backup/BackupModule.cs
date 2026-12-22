@@ -54,7 +54,7 @@ public sealed class BackupModule : IAuditModule
     {
         ArgumentNullException.ThrowIfNull(context);
 
-        IReadOnlyList<Finding> findings = [DetectRestorePoints(context), DetectPersonalFiles(context)];
+        IReadOnlyList<Finding> findings = [DetectRestorePoints(context), Finding.Guard(PersonalFilesId, PersonalFilesTitle, Category, () => DetectPersonalFiles(context))];
         return Task.FromResult(findings);
     }
 
@@ -149,6 +149,10 @@ public sealed class BackupModule : IAuditModule
         };
     }
 
+    private const string PersonalFilesId = "M19.personal-files";
+
+    private static string PersonalFilesTitle => T("Sauvegarde automatique de vos fichiers");
+
     private static Finding DetectPersonalFiles(AuditContext context)
     {
         var registry = context.Registry;
@@ -163,8 +167,14 @@ public sealed class BackupModule : IAuditModule
         var fileHistory = context.Files.FileExists(Path.Combine(localAppData, "Microsoft", "Windows", "FileHistory", "Configuration", "Config1.xml"));
 
         // Un logiciel installé pour tout le PC se voit de tous les comptes : le constat limité à lui garde ce sens dans un autre profil.
-        var forAllUsers = InstalledBackupSoftware(registry, forAllUsers: true);
-        return DescribePersonalFiles(inOneDrive, fileHistory, InstalledBackupSoftware(registry, forAllUsers: false)) with
+        var forAllUsers = InstalledBackupSoftware(registry, forAllUsers: true, out _);
+        var software = InstalledBackupSoftware(registry, forAllUsers: false, out var readable);
+        if (!readable && inOneDrive.Count == 0 && !fileHistory)
+        {
+            return Finding.Unknown(PersonalFilesId, PersonalFilesTitle, T("MAUS n'a pas pu lire la liste des programmes installés : il ne peut pas dire si un logiciel de sauvegarde est présent."), Category) with { ReadInProfile = true };
+        }
+
+        return DescribePersonalFiles(inOneDrive, fileHistory, software) with
         {
             ReadInProfile = true,
             WithoutProfile = forAllUsers.Count > 0 ? DescribePersonalFiles([], false, forAllUsers) : null,
@@ -197,8 +207,8 @@ public sealed class BackupModule : IAuditModule
         var detected = found.Count > 0;
         return new Finding
         {
-            Id = "M19.personal-files",
-            Title = T("Sauvegarde automatique de vos fichiers"),
+            Id = PersonalFilesId,
+            Title = PersonalFilesTitle,
             Category = Category,
             Status = detected ? FindingStatus.Info : FindingStatusExtensions.ForDeviation(Severity.Medium),
             Severity = Severity.Medium,
@@ -216,11 +226,11 @@ public sealed class BackupModule : IAuditModule
 
     /// <summary>
     /// Noms des logiciels de sauvegarde installés, sans leur version : la valeur constatée reste la même après une mise à jour.
-    /// Liste des programmes illisible : aucun.
+    /// Liste des programmes illisible : aucun, et <paramref name="readable"/> est faux.
     /// </summary>
-    private static List<string> InstalledBackupSoftware(IRegistryReader registry, bool forAllUsers)
+    private static List<string> InstalledBackupSoftware(IRegistryReader registry, bool forAllUsers, out bool readable)
     {
-        var installed = InstalledPrograms.Read(registry, out _, forAllUsers).Select(p => p.Name.Trim()).ToList();
+        var installed = InstalledPrograms.Read(registry, out readable, forAllUsers).Select(p => p.Name.Trim()).ToList();
         return [.. BackupSoftware.Where(s => installed.Exists(name => IsProduct(name, s.Name))).Select(s => s.Label)];
     }
 

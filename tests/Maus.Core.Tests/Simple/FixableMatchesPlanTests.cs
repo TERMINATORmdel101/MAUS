@@ -17,6 +17,7 @@ public class FixableMatchesPlanTests
     /// Module 4 : empreintes reprises quand l'historique des activités est devenu une information à partir de la 24H2 ; la seule différence
     /// est cette correction, absente des six relevés.
     /// Module 1 : trois empreintes reprises quand Winlogon a donné deux corrections, tout le PC et profil ; les écritures sont les mêmes.
+    /// Modules 6, 7, 9 et 13 : empreintes prises à l'ajout de ces scénarios, pour la 0.8.9 (et non sur le code d'avant le lot K7).
     /// « E3B0C442… » est l'empreinte d'un relevé vide (aucune correction).
     /// </summary>
     private static readonly Dictionary<string, string> PlanBeforeK7 = new(StringComparer.Ordinal)
@@ -56,6 +57,30 @@ public class FixableMatchesPlanTests
         ["m05-hybride-economie"] = "67F6E0BB03D969AF249F511917C19F9E2FE8A9F6B56AEBDA831CA3EFB45091C1",
         ["m05-fixe-processeur-inconnu"] = "E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855",
         ["m05-forme-inconnue"] = "E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855",
+        ["m06-regle"] = "E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855",
+        ["m06-tout-affiche"] = "0B3BC5208F2B193929772D338FC4342DDD7BBA89E8DD79D94807A0CB12945FCA",
+        ["m06-tout-affiche-sans-droits"] = "0B3BC5208F2B193929772D338FC4342DDD7BBA89E8DD79D94807A0CB12945FCA",
+        ["m06-neuf-sans-droits"] = "26E0E36396FE26AE8967172F71D0E42656497179B1797A31574DD1F1A4371DD5",
+        ["m06-famille-sans-droits"] = "EFB0A26BBF155390F62356F302F9C28BF163F886645B8567355ADC08FCCA2D3C",
+        ["m06-effets-conserves-coupes-sans-droits"] = "D30D103136061C37FCA3AD47B163269F54EEED00CCFCA98824DA6A9575AA0305",
+        ["m07-sans-xbox-regle"] = "649490F2317271F4C235423D85E924DCD9B4CBFDDCEB5BA375F44BA0EC402D89",
+        ["m07-sans-xbox-ecarts"] = "2414DE5A93D4C6DF9E96FF18BA5815B5356505D44D6619C7B0C22E08E650BEB7",
+        ["m07-sans-xbox-ecarts-sans-droits"] = "2414DE5A93D4C6DF9E96FF18BA5815B5356505D44D6619C7B0C22E08E650BEB7",
+        ["m07-xbox-regle"] = "E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855",
+        ["m07-xbox-ecarts"] = "4CAF3FBEA3B43EFFF4073F1781D196E58A6C0635E373706EE47FA3762A775ACA",
+        ["m07-xbox-ecarts-sans-droits"] = "4CAF3FBEA3B43EFFF4073F1781D196E58A6C0635E373706EE47FA3762A775ACA",
+        ["m07-x3d-regle"] = "E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855",
+        ["m07-x3d-ecarts"] = "4CAF3FBEA3B43EFFF4073F1781D196E58A6C0635E373706EE47FA3762A775ACA",
+        ["m07-x3d-ecarts-sans-droits"] = "4CAF3FBEA3B43EFFF4073F1781D196E58A6C0635E373706EE47FA3762A775ACA",
+        ["m09-hags-active"] = "7656D0CB46109D50EFB3F2239782395F470BBAD68B9AD070667C39F3AD7438C4",
+        ["m09-hags-coupee"] = "29486FFFCC57C709E37F67C5FC1407B2A0F2A26EFA9F9D2C7C3B916C587A96E9",
+        ["m09-hags-coupee-sans-droits"] = "29486FFFCC57C709E37F67C5FC1407B2A0F2A26EFA9F9D2C7C3B916C587A96E9",
+        ["m09-hags-coupee-famille"] = "80E200B2C4C85C7ED99C71993B541227FBD36AB0F6BCC1A43E1050A76DAB11A6",
+        ["m09-hags-coupee-famille-sans-droits"] = "80E200B2C4C85C7ED99C71993B541227FBD36AB0F6BCC1A43E1050A76DAB11A6",
+        ["m13-propre"] = "E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855",
+        ["m13-protections-coupees"] = "6459614750D1D8848141AE5148400CBCC5AA39C74BFB6A8068488C7D356DD301",
+        ["m13-protections-coupees-sans-droits"] = "6459614750D1D8848141AE5148400CBCC5AA39C74BFB6A8068488C7D356DD301",
+        ["m13-liste-des-pilotes-coupee-sans-droits"] = "D041AA0860547257A576440F08F945CEF6AADED57AE2BEACC4C828FB4B87B29E",
         ["m12-demarrage-sans-droits"] = "E2DB089BAC3776785C70E061658493A4509092F3E94F212E4CD34EE4B5C58676",
     };
 
@@ -65,6 +90,20 @@ public class FixableMatchesPlanTests
     public void Every_scenario_has_its_plan_from_before_k7()
     {
         Assert.Equal(PlanBeforeK7.Keys.Order(StringComparer.Ordinal), FixableScenarios.All.Keys.Order(StringComparer.Ordinal));
+    }
+
+    /// <summary>Un module qui corrige sans scénario pourrait annoncer une correction que « Réparer » ne ferait pas.</summary>
+    [Fact]
+    public void Every_module_that_fixes_has_at_least_one_scenario()
+    {
+        var covered = FixableScenarios.All.Values.Select(create => create().Module.Id).ToHashSet(StringComparer.Ordinal);
+        var missing = Maus.Core.Engine.AuditEngine.CreateWithBuiltInModules().Modules
+            .OfType<Maus.Core.Fixes.IFixableModule>().Select(m => m.Id).Where(id => !covered.Contains(id)).ToList();
+
+        Assert.True(
+            missing.Count == 0,
+            $"Modules corrigeables sans PC simulé : {string.Join(", ", missing)}. Ajouter dans tests/Maus.Core.Tests/Simple/FixableScenarios.cs (All) au moins un PC sain, un PC avec tous les écarts "
+            + "et le même sans droits administrateur, puis l'empreinte de leur plan dans PlanBeforeK7.");
     }
 
     [Theory]
