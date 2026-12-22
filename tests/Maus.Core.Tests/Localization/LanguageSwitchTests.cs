@@ -17,10 +17,10 @@ public sealed class LanguageSwitch;
 public class LanguageSwitchTests
 {
     [Theory]
-    [InlineData("en", "Widgets turned off", "Disabled effects", "Task View button hidden", "Interface and visual effects")]
-    [InlineData("es", "Widgets desactivados", "Efectos desactivados", "Botón Vista de tareas oculto", "Interfaz y efectos visuales")]
-    [InlineData("de", "Widgets deaktiviert", "Deaktivierte Effekte", "Schaltfläche „Taskansicht“ ausgeblendet", "Oberfläche und visuelle Effekte")]
-    [InlineData("pt-BR", "Widgets desativados", "Efeitos desativados", "Botão Visão de Tarefas oculto", "Interface e efeitos visuais")]
+    [InlineData("en", "Widgets", "Disabled effects", "Task view button", "Interface and visual effects")]
+    [InlineData("es", "Widgets", "Efectos desactivados", "Botón Vista de tareas", "Interfaz y efectos visuales")]
+    [InlineData("de", "Widgets", "Deaktivierte Effekte", "Schaltfläche „Taskansicht“", "Oberfläche und visuelle Effekte")]
+    [InlineData("pt-BR", "Widgets", "Efeitos desativados", "Botão Visão de Tarefas", "Interface e efeitos visuais")]
     public async Task Findings_code_and_catalogs_follow_the_active_language(string language, string widgets, string category, string catalogRule, string moduleTitle)
     {
         try
@@ -99,7 +99,7 @@ public class LanguageSwitchTests
 
         var findings = await new VisualEffectsModule().DetectAsync(TestContext.Create(), CancellationToken.None);
 
-        Assert.Equal("Widgets désactivés", findings.Single(f => f.Id == "M06.widgets").Title);
+        Assert.Equal("Widgets", findings.Single(f => f.Id == "M06.widgets").Title);
     }
 
     /// <summary>

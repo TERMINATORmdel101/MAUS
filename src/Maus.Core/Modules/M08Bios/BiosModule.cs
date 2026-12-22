@@ -125,7 +125,7 @@ public sealed class BiosModule : IAuditModule
     private static Finding DetectBiosAge(CimQuery bios, BiosTarget target, AuditContext context)
     {
         const string id = "M08.bios-age";
-        var title = T("BIOS de moins de 12 mois");
+        var title = T("Âge du BIOS");
         if (bios.Rows.Count == 0)
         {
             return bios.Denied
@@ -180,7 +180,7 @@ public sealed class BiosModule : IAuditModule
     private static Finding? DetectMicrocode(AuditContext context, BiosTarget target)
     {
         var concerned = context.Hardware.Cpu.IsIntelRaptorLakeDesktop;
-        var title = T("Microcode Intel 0x12F ou plus récent");
+        var title = T("Microcode Intel (correction 0x12F)");
         uint? revision;
         uint? previous;
         bool ownSeries;
@@ -269,7 +269,7 @@ public sealed class BiosModule : IAuditModule
     private static (Finding Finding, bool? Enabled) DetectSecureBoot(IRegistryReader registry)
     {
         const string id = "M08.secure-boot";
-        var title = T("Secure Boot actif");
+        var title = T("Secure Boot");
         var explanation = T("Secure Boot vérifie la signature de tout ce qui démarre avant Windows. Les certificats 2023 ne servent que s'il est actif.");
         int? value;
         try
@@ -324,7 +324,7 @@ public sealed class BiosModule : IAuditModule
     private static Finding DetectCertificateStatus(ServicingState servicing, bool? secureBootEnabled, BiosTarget target)
     {
         const string id = "M08.ca2023-status";
-        var title = T("Certificats Secure Boot 2023 déployés");
+        var title = T("Certificats Secure Boot 2023");
         var explanation = T("Les certificats Microsoft de 2011 qui valident le démarrage ont expiré en juin 2026 (KEK CA et UEFI CA) ; " +
             "le Windows Production PCA 2011 a expiré le 19 octobre 2026. Windows installe les certificats 2023 dans le firmware ; " +
             "certains PC exigent d'abord un BIOS récent du fabricant.");
@@ -386,7 +386,7 @@ public sealed class BiosModule : IAuditModule
     private static Finding DetectFirmwareError(ServicingState servicing, bool? secureBootEnabled, BiosTarget target)
     {
         const string id = "M08.ca2023-error";
-        var title = T("Aucune erreur du firmware pendant la mise à jour des certificats");
+        var title = T("Erreurs du firmware pendant la mise à jour des certificats");
         var explanation = T("Windows note ici le code d'erreur renvoyé par le firmware quand il refuse d'enregistrer les certificats 2023.");
         if (servicing.Denied)
         {
@@ -426,7 +426,7 @@ public sealed class BiosModule : IAuditModule
     private static Finding DetectServicingEvents(AuditContext context, bool? secureBootEnabled, BiosTarget target)
     {
         const string id = "M08.secure-boot-events";
-        var title = T("Journal Système : mise à jour Secure Boot appliquée");
+        var title = T("Journal Système : mise à jour Secure Boot");
         var explanation = T("Windows journalise l'installation des certificats dans le firmware : 1808 quand elle réussit ; 1801 quand les certificats " +
             "attendent d'être appliqués (ce n'est pas une erreur) ; 1795 ou 1796 quand l'écriture échoue ; 1802 quand elle est bloquée par un problème " +
             "connu du firmware ; 1803 quand la clé KEK de l'appareil manque.");
@@ -536,7 +536,7 @@ public sealed class BiosModule : IAuditModule
         }
 
         const string id = "M08.dbdefault";
-        var title = T("Clés Secure Boot par défaut du firmware à jour");
+        var title = T("Clés Secure Boot par défaut du firmware");
         var explanation = T("Windows démarre avec le gestionnaire de démarrage signé 2023. Si les clés Secure Boot par défaut du firmware ignorent " +
             "« Windows UEFI CA 2023 », les restaurer dans le BIOS (ou laisser une mise à jour du BIOS le faire) empêcherait le PC de démarrer.");
         if (!context.IsElevated)
@@ -584,7 +584,7 @@ public sealed class BiosModule : IAuditModule
     private static Finding DetectBootManager(ServicingState servicing)
     {
         const string id = "M08.boot-manager-2023";
-        var title = T("Gestionnaire de démarrage signé 2023");
+        var title = T("Certificat du gestionnaire de démarrage");
         if (servicing.Denied)
         {
             return Finding.AdminRequired(id, title, CertificatesCategory);

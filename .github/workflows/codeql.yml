@@ -1,5 +1,5 @@
 # Analyse de sécurité du code C# par CodeQL, l'analyseur de GitHub (gratuit pour un dépôt public) : injections de commandes,
-# chemins et données non vérifiés, usages dangereux de l'API .NET. Les alertes s'affichent dans l'onglet « Security » du
+# chemins et données non vérifiés, usages dangereux de l'API .NET. Les alertes s'affichent dans l'onglet « Security and quality » du
 # dépôt (Code scanning). Demande du porteur du 27/10/2026 (directives de sécurité, analyseur statique).
 name: CodeQL
 
@@ -20,7 +20,7 @@ concurrency:
 
 jobs:
   analyse:
-    # Image fixe, et non « windows-latest » : GitHub peut changer celle-ci sans prévenir (équivalent aujourd'hui).
+    # Image fixe, et non « windows-latest », que GitHub fait passer d'une version à l'autre (équivalent au 21/12/2026).
     runs-on: windows-2025
     timeout-minutes: 45
     permissions:

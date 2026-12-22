@@ -187,8 +187,8 @@ public sealed class NewPartTests : IDisposable
             new("M14.refresh.display-1", "M14", "Fréquence d'actualisation : ZX27", FindingStatus.Improvable, "60 Hz", "165 Hz (maximum en 2560×1440)"),
             new("M14.refresh.display-2", "M14", "Fréquence d'actualisation : QW32", FindingStatus.Ok, "144 Hz"),
             new("M14.hdr.display-1", "M14", "HDR : ZX27", FindingStatus.Warning),
-            new("M10.xmp", "M10", "XMP / EXPO probablement désactivé", FindingStatus.Improvable, "4800 MT/s"),
-            new("M09.driver.0", "M09", "Pilote à jour : RTX", FindingStatus.Ok, "560"),
+            new("M10.xmp", "M10", "Vitesse de la mémoire (XMP / EXPO)", FindingStatus.Improvable, "4800 MT/s"),
+            new("M09.driver.0", "M09", "Version du pilote : RTX", FindingStatus.Ok, "560"),
             new("M09.basic-display-driver", "M09", "Pilote de base", FindingStatus.Ok),
             new("M11.disk-1-health", "M11", "Santé du disque SN850", FindingStatus.Unknown),
             new("M11.disk-2-health", "M11", "Santé du disque QVO", FindingStatus.Ok),
@@ -362,12 +362,12 @@ public sealed class NewPartTests : IDisposable
     [Fact]
     public void An_old_kept_audit_only_gives_titles_and_states()
     {
-        var snapshot = new AuditSnapshot(Day2, "26300", 80, [new SnapshotFinding("M10.xmp", "M10", "XMP / EXPO probablement désactivé", FindingStatus.Improvable)]);
+        var snapshot = new AuditSnapshot(Day2, "26300", 80, [new SnapshotFinding("M10.xmp", "M10", "Vitesse de la mémoire (XMP / EXPO)", FindingStatus.Improvable)]);
         var card = PartsCard.Apply(PartsCard.Apply(null, [new HardwarePart(PartKind.Memory, "J", "J")], Day1), [new HardwarePart(PartKind.Memory, "J", "J"), new HardwarePart(PartKind.Memory, "K", "K")], Day2);
 
         var view = Assert.Single(NewPartView.Build(card, PartCheck.From(snapshot).ToList(), snapshot.At));
 
-        Assert.Equal("À voir : XMP / EXPO probablement désactivé.", Assert.Single(view.Checks));
+        Assert.Equal("À voir : Vitesse de la mémoire (XMP / EXPO).", Assert.Single(view.Checks));
     }
 
     private sealed class Displays(IReadOnlyList<DisplayPath>? paths) : IDisplayConfigReader

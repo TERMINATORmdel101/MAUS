@@ -57,7 +57,7 @@ internal static class PrivacySystemChecks
     public static Finding CeipTasksState(ICimReader cim)
     {
         const string id = "M04.ceip-tasks";
-        var title = T("Tâches du programme d'amélioration (CEIP) désactivées");
+        var title = T("Tâches du programme d'amélioration (CEIP)");
         return Guard(id, title, Diagnostic, () =>
         {
             var tasks = cim.Query(CeipTasksQuery, TaskSchedulerScope)
@@ -81,7 +81,7 @@ internal static class PrivacySystemChecks
     public static Finding DeliveryOptimization(ICimReader cim, IRegistryReader registry, WindowsInfo windows)
     {
         const string id = "M04.delivery-optimization";
-        var title = T("Téléchargements des mises à jour sans pair-à-pair");
+        var title = T("Partage des mises à jour avec d'autres PC (pair-à-pair)");
         return Guard(id, title, Downloads, () =>
         {
             var (mode, source, denied) = ReadDeliveryOptimizationMode(cim, registry);

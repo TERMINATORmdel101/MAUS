@@ -4,7 +4,7 @@
 [
   {
     "id": "M04.language-list",
-    "title": "Liste des langues non transmise aux sites web",
+    "title": "Accès des sites web à la liste des langues",
     "category": "Recommandations et offres",
     "hive": "HKCU",
     "path": "Control Panel\\International\\User Profile",
@@ -19,7 +19,7 @@
   },
   {
     "id": "M04.app-launch-tracking",
-    "title": "Suivi des lancements d'applications désactivé",
+    "title": "Suivi des lancements d'applications",
     "category": "Recommandations et offres",
     "hive": "HKCU",
     "path": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
@@ -34,7 +34,7 @@
   },
   {
     "id": "M04.online-speech",
-    "title": "Reconnaissance vocale en ligne désactivée",
+    "title": "Reconnaissance vocale en ligne",
     "category": "Voix et saisie",
     "hive": "HKCU",
     "path": "Software\\Microsoft\\Speech_OneCore\\Settings\\OnlineSpeechPrivacy",
@@ -50,7 +50,7 @@
   },
   {
     "id": "M04.implicit-text",
-    "title": "Collecte de ce que vous tapez désactivée",
+    "title": "Collecte de ce que vous tapez",
     "category": "Voix et saisie",
     "hive": "HKCU",
     "path": "Software\\Microsoft\\InputPersonalization",
@@ -65,7 +65,7 @@
   },
   {
     "id": "M04.implicit-ink",
-    "title": "Collecte de l'écriture manuscrite désactivée",
+    "title": "Collecte de l'écriture manuscrite",
     "category": "Voix et saisie",
     "hive": "HKCU",
     "path": "Software\\Microsoft\\InputPersonalization",

@@ -39,7 +39,7 @@ internal static class PrivacyRegistryChecks
     public static Finding DiagnosticData(IRegistryReader registry, WindowsInfo windows)
     {
         const string id = "M04.diagnostic-data";
-        var title = T("Données de diagnostic au minimum de l'édition");
+        var title = T("Données de diagnostic envoyées à Microsoft");
         return Guard(id, title, Diagnostic, () =>
         {
             var policy = registry.GetDword(Hklm, DataCollectionPolicy, "AllowTelemetry");
@@ -102,7 +102,7 @@ internal static class PrivacyRegistryChecks
     public static Finding DiagnosticLogs(IRegistryReader registry, WindowsInfo windows)
     {
         const string id = "M04.diagnostic-logs";
-        var title = T("Journaux et vidages mémoire facultatifs limités");
+        var title = T("Journaux et vidages mémoire facultatifs");
         return Guard(id, title, Diagnostic, () =>
         {
             var logs = registry.GetDword(Hklm, DataCollectionPolicy, "LimitDiagnosticLogCollection");
@@ -127,7 +127,7 @@ internal static class PrivacyRegistryChecks
     public static Finding FeedbackFrequency(IRegistryReader registry, bool policiesHonored)
     {
         const string id = "M04.feedback-frequency";
-        var title = T("Demandes de commentaires désactivées");
+        var title = T("Demandes de commentaires");
         return Guard(id, title, Diagnostic, () =>
         {
             var policy = registry.GetDword(Hklm, DataCollectionPolicy, "DoNotShowFeedbackNotifications");
@@ -152,7 +152,7 @@ internal static class PrivacyRegistryChecks
     public static Finding ErrorReporting(IRegistryReader registry)
     {
         const string id = "M04.error-reporting";
-        var title = T("Rapports d'erreurs Windows conservés");
+        var title = T("Rapports d'erreurs Windows");
         return Guard(id, title, Diagnostic, () =>
         {
             var disabled = registry.GetDword(Hklm, ErrorReportingPolicy, "Disabled") == 1
@@ -179,7 +179,7 @@ internal static class PrivacyRegistryChecks
     public static Finding TailoredExperiences(IRegistryReader registry, bool policiesHonored)
     {
         const string id = "M04.tailored-experiences";
-        var title = T("Expériences personnalisées désactivées");
+        var title = T("Expériences personnalisées");
         return Guard(id, title, Offers, () =>
         {
             var policy = registry.GetDword(Hkcu, CloudContentPolicy, "DisableTailoredExperiencesWithDiagnosticData");
@@ -203,7 +203,7 @@ internal static class PrivacyRegistryChecks
     public static Finding AdvertisingId(IRegistryReader registry, bool policiesHonored)
     {
         const string id = "M04.advertising-id";
-        var title = T("Identifiant de publicité désactivé");
+        var title = T("Identifiant de publicité");
         return Guard(id, title, Offers, () =>
         {
             var policy = registry.GetDword(Hklm, AdvertisingPolicy, "DisabledByGroupPolicy");
@@ -226,7 +226,7 @@ internal static class PrivacyRegistryChecks
     public static Finding SettingsSuggestions(IRegistryReader registry) => ContentDeliveryGroup(
         registry,
         "M04.settings-suggestions",
-        T("Contenu suggéré dans Paramètres désactivé"),
+        T("Contenu suggéré dans Paramètres"),
         Offers,
         SettingsSuggestionValues,
         T("L'application Paramètres peut afficher des suggestions et des offres de Microsoft (applications, services, abonnements)."),
@@ -236,7 +236,7 @@ internal static class PrivacyRegistryChecks
     public static Finding TipsAndSilentApps(IRegistryReader registry) => ContentDeliveryGroup(
         registry,
         "M04.tips-silent-apps",
-        T("Astuces et installations silencieuses d'applications désactivées"),
+        T("Astuces et installations silencieuses d'applications"),
         Tips,
         TipsAndSilentAppsValues,
         T("Windows affiche des astuces et des suggestions, et peut installer sans vous le demander des applications mises en avant par Microsoft (jeux, réseaux sociaux)."),
@@ -246,7 +246,7 @@ internal static class PrivacyRegistryChecks
     public static Finding LockScreenTips(IRegistryReader registry) => ContentDeliveryGroup(
         registry,
         "M04.lockscreen-tips",
-        T("Astuces sur l'écran de verrouillage désactivées"),
+        T("Astuces sur l'écran de verrouillage"),
         Tips,
         LockScreenTipsValues,
         T("L'écran de verrouillage peut afficher des anecdotes et des astuces, qui servent aussi à promouvoir des produits Microsoft."),
@@ -256,7 +256,7 @@ internal static class PrivacyRegistryChecks
     public static Finding StartRecommendations(IRegistryReader registry, WindowsInfo windows)
     {
         const string id = "M04.start-recommendations";
-        var title = T("Recommandations du menu Démarrer désactivées");
+        var title = T("Recommandations du menu Démarrer");
         return Guard(id, title, Tips, () =>
         {
             var iris = registry.GetDword(Hkcu, ExplorerAdvanced, "Start_IrisRecommendations");
@@ -284,7 +284,7 @@ internal static class PrivacyRegistryChecks
     public static Finding WebSearch(IRegistryReader registry, WindowsInfo windows)
     {
         const string id = "M04.web-search";
-        var title = T("Résultats web dans Rechercher désactivés");
+        var title = T("Résultats web dans Rechercher");
         return Guard(id, title, Search, () =>
         {
             var suggestionsOff = registry.GetDword(Hkcu, ExplorerPolicy, "DisableSearchBoxSuggestions") == 1
@@ -317,7 +317,7 @@ internal static class PrivacyRegistryChecks
     public static Finding SearchHighlights(IRegistryReader registry, bool policiesHonored)
     {
         const string id = "M04.search-highlights";
-        var title = T("Points forts de la recherche désactivés");
+        var title = T("Points forts de la recherche");
         return Guard(id, title, Search, () =>
         {
             var policy = registry.GetDword(Hklm, SearchPolicy, "EnableDynamicContentInWSB");
@@ -339,7 +339,7 @@ internal static class PrivacyRegistryChecks
     public static Finding ActivityHistory(IRegistryReader registry, WindowsInfo windows)
     {
         const string id = "M04.activity-history";
-        var title = T("Historique des activités désactivé");
+        var title = T("Historique des activités");
         return Guard(id, title, Search, () =>
         {
             var values = ActivityHistoryValues.Select(name => (Name: name, Value: registry.GetDword(Hklm, SystemPolicy, name))).ToList();

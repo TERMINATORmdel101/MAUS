@@ -279,7 +279,7 @@ public static class Ui
 
     public static string AboutVersion => T("Version {0}", Maus.Core.AppVersion.Full);
 
-    public static string AboutMadeBy => T("Conçu et codé avec Claude, une IA d'Anthropic, sous la direction de son auteur. MAUS audite d'abord sans rien modifier ; chaque correction est expliquée, réversible sauf ce qu'elle signale et ne s'applique qu'avec votre accord.");
+    public static string AboutMadeBy => T("Conçu et codé avec Claude, une IA d'Anthropic, sous la direction de son auteur, technicien de maintenance en informatique. MAUS audite d'abord sans rien modifier ; chaque correction est expliquée, réversible sauf ce qu'elle signale et ne s'applique qu'avec votre accord.");
 
     public static string AboutLicenseTitle => T("Licence");
 

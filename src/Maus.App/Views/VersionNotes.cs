@@ -8,6 +8,10 @@ public static class VersionNotes
     /// <summary>Nouveautés de chaque version, en quelques lignes ; vide si rien n'est prévu pour cette version.</summary>
     public static IReadOnlyList<string> For(string version) => version switch
     {
+        "0.8.8.1" =>
+        [
+            T("Petite version de correction : les constats portent maintenant un nom neutre (« Identifiant de publicité » au lieu de « Identifiant de publicité désactivé », qui pouvait se lire à l'envers), et sur l'accueil chaque ligne de « À réparer » et « À optimiser » dit ce que MAUS va faire, ou l'état constaté et l'état attendu. MAUS propose bien de couper la publicité personnalisée, pas de l'activer."),
+        ],
         "0.8.8" =>
         [
             T("Nouvel accueil simple : un grand bouton « Tester mon PC », qui ne change aucun réglage, puis « À réparer » et « À optimiser » avec un bouton chacun. Rien n'est modifié sans votre accord, et « Plus d'outils » rouvre tout le reste."),

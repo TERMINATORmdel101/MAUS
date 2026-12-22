@@ -486,7 +486,7 @@ public sealed class WindowsHealthModule : IAuditModule
     private Finding DetectDirtyVolume(AuditContext context)
     {
         const string id = "M02.volume-dirty";
-        var title = T("Volume système marqué « à vérifier »");
+        var title = T("État du volume système");
         var driveLetter = SystemRoot.TrimEnd('\\');
         bool? dirty;
         try

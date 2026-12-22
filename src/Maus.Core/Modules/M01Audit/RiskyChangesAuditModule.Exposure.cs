@@ -20,11 +20,11 @@ public sealed partial class RiskyChangesAuditModule
 
     internal const string Smb1Query = "SELECT InstallState FROM Win32_OptionalFeature WHERE Name = 'SMB1Protocol'";
 
-    private static Check RemoteDesktopCheck => new("M01.remote-desktop", T("Bureau à distance ouvert"), NetworkCategory, Severity.Medium, SettingsPage: RemoteDesktopPage);
+    private static Check RemoteDesktopCheck => new("M01.remote-desktop", T("Bureau à distance"), NetworkCategory, Severity.Medium, SettingsPage: RemoteDesktopPage);
 
     private static Check Smb1Check => new("M01.smb1", T("Ancien protocole de partage SMB 1"), NetworkCategory, Severity.Medium);
 
-    private static Check AutoLogonCheck => new("M01.auto-logon", T("Session ouverte automatiquement"), NetworkCategory, Severity.Medium);
+    private static Check AutoLogonCheck => new("M01.auto-logon", T("Ouverture de session automatique"), NetworkCategory, Severity.Medium);
 
     private static Finding DetectRemoteDesktop(IRegistryReader registry, bool managed, bool homeEdition)
     {

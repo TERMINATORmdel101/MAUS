@@ -103,7 +103,7 @@ public sealed class DisplayModule : IAuditModule
         }
 
         var id = $"M14.adapter.{screen.Slug}";
-        var title = T("Écran branché sur la carte graphique : {0}", screen.Label);
+        var title = T("Branchement de l'écran : {0}", screen.Label);
         var gpu = FindGpu(hardware, screen.Path);
         if (gpu is null)
         {
@@ -239,7 +239,7 @@ public sealed class DisplayModule : IAuditModule
         return new Finding
         {
             Id = $"M14.color-encoding.{screen.Slug}",
-            Title = T("Couleurs transmises sans compression : {0}", screen.Label),
+            Title = T("Format des couleurs transmises : {0}", screen.Label),
             Category = screen.Category,
             Status = subsampled ? FindingStatusExtensions.ForDeviation(Severity.Medium) : FindingStatus.Ok,
             Severity = Severity.Medium,
@@ -350,7 +350,7 @@ public sealed class DisplayModule : IAuditModule
         }
 
         var resolutionId = $"M14.resolution.{screen.Slug}";
-        var resolutionTitle = T("Résolution native : {0}", screen.Label);
+        var resolutionTitle = T("Résolution : {0}", screen.Label);
         if (ModesInconsistent(path))
         {
             return Finding.Unknown(resolutionId, resolutionTitle, InconsistentModes(path), screen.Category) with { Advice = InconsistentAdvice, SettingsPage = DisplayPage };

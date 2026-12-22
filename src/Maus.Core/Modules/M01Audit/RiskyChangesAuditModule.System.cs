@@ -39,7 +39,7 @@ public sealed partial class RiskyChangesAuditModule
         @"Windows\OneDrive", @"Windows\DataCollection", @"Windows\GameDVR", @"Windows\AdvertisingInfo", @"Windows\Windows Search",
     ];
 
-    private static Check ModifiedImageCheck => new("M01.modified-image", T("Image de Windows modifiée"), SystemCategory, Severity.High);
+    private static Check ModifiedImageCheck => new("M01.modified-image", T("Origine de l'image de Windows"), SystemCategory, Severity.High);
 
     private static Check ActivationCheck => new("M01.activation", T("Activation de Windows"), SystemCategory, Severity.Medium);
 

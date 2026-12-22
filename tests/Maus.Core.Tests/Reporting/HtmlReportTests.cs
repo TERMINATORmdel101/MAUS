@@ -23,7 +23,7 @@ public class HtmlReportTests
         [
             new ModuleResult("M06", "Interface et effets visuels",
             [
-                new Finding { Id = "M06.taskview", Title = "Bouton Vue des tâches masqué", Status = taskView, Current = current, Expected = "masqué (0)", Explanation = "Explication <script>alert(1)</script>" },
+                new Finding { Id = "M06.taskview", Title = "Bouton Vue des tâches", Status = taskView, Current = current, Expected = "masqué (0)", Explanation = "Explication <script>alert(1)</script>" },
                 new Finding { Id = "M06.peek", Title = "Peek", Status = FindingStatus.Ok, Explanation = "e" },
             ], TimeSpan.FromSeconds(1)),
         ]);

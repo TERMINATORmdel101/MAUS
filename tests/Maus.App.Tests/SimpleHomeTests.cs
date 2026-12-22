@@ -40,6 +40,26 @@ public sealed class SimpleHomeTests
         return SimpleVerdict.From([new ModuleResult("M06", "Effets visuels", findings, TimeSpan.Zero)], null);
     }
 
+    [Fact]
+    public void A_goal_title_under_To_optimize_comes_with_the_state_found_and_the_state_aimed_at()
+    {
+        // « Identifiant de publicité » sous « À optimiser », sans rien d'autre, ne dit pas si MAUS veut le couper ou le rallumer.
+        var finding = TestBench.Finding("M04.advertising-id") with { Title = "Identifiant de publicité", Current = "activé", Expected = "désactivé" };
+        var plain = TestBench.Finding("M04.plain") with { Title = "Sans état", Current = null, Expected = null };
+        var model = new SimpleHomeViewModel();
+        model.ShowResults(SimpleVerdict.From([new ModuleResult("M04", "Vie privée", [finding, plain], TimeSpan.Zero)], null), string.Empty, Day, estimated: true);
+
+        var row = model.OptimizeLines.Single(r => r.Title == "Identifiant de publicité");
+        var lines = row.Why.Split(Environment.NewLine);
+        Assert.Equal(2, lines.Length);
+        Assert.Contains("activé", lines[0], StringComparison.Ordinal);
+        Assert.EndsWith("désactivé", lines[0], StringComparison.Ordinal);
+        Assert.Equal(SimpleVerdict.WhyOf(finding), lines[1]);
+
+        // Un constat qui ne donne pas les deux états garde sa seule raison.
+        Assert.Equal(SimpleVerdict.WhyOf(plain), model.OptimizeLines.Single(r => r.Title == "Sans état").Why);
+    }
+
     private static SimpleHomeViewModel WithResults(int repair, int optimize, int doItYourself = 2, int ok = 40, bool estimated = false, string? unsigned = null)
     {
         var model = new SimpleHomeViewModel { UnsignedNote = unsigned };

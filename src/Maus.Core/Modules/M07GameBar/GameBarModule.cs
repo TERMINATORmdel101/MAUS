@@ -74,7 +74,7 @@ public sealed class GameBarModule : IFixableModule
     private static Finding DetectBackgroundRecording(IRegistryReader registry)
     {
         const string id = "M07.background-recording";
-        var title = T("Enregistrement en arrière-plan désactivé");
+        var title = T("Enregistrement en arrière-plan");
         return Guard(id, title, Recording, () =>
         {
             var value = registry.GetDword(Hkcu, GameDvrUser, "HistoricalCaptureEnabled");
@@ -109,7 +109,7 @@ public sealed class GameBarModule : IFixableModule
     private static Finding DetectGameBarPackage(IRegistryReader registry, GamingPackages? packages, bool x3d, bool ltsc)
     {
         const string id = "M07.gamebar-package";
-        var title = T("Game Bar installée");
+        var title = T("Application Game Bar");
         if (packages is null)
         {
             return Finding.Unknown(id, title, T("L'inventaire des applications n'a pas pu être lu."), Overlay);
@@ -181,7 +181,7 @@ public sealed class GameBarModule : IFixableModule
     private static Finding DetectGameMode(IRegistryReader registry, bool x3d)
     {
         const string id = "M07.game-mode";
-        var title = T("Mode Jeu activé");
+        var title = T("Mode Jeu");
         return Guard(id, title, GameMode, () =>
         {
             var value = registry.GetDword(Hkcu, GameBarUser, "AutoGameModeEnabled");

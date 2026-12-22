@@ -53,7 +53,7 @@ public class MemoryModuleTests
 
         var speed = Single(findings, "M10.xmp");
         Assert.Equal(FindingStatus.Improvable, speed.Status);
-        Assert.Equal("XMP / EXPO probablement désactivé", speed.Title);
+        Assert.Equal("Vitesse de la mémoire (XMP / EXPO)", speed.Title);
         Assert.Contains("vendue pour 6000 MT/s mais fonctionne à 4800 MT/s", speed.Explanation);
         Assert.Contains("EXPO", speed.Advice);
         Assert.Contains("écran noir", speed.Advice);

@@ -147,7 +147,7 @@ public sealed class HardwareHealthModule : IAuditModule
     private static Finding DetectSystemDisk(ICimReader cim, IReadOnlyList<PhysicalDiskInfo> disks, char systemLetter)
     {
         const string id = "M11.system-disk";
-        var title = T("Windows installé sur un SSD");
+        var title = T("Type du disque de Windows");
         PhysicalDiskInfo? disk;
         try
         {
@@ -462,7 +462,7 @@ public sealed class HardwareHealthModule : IAuditModule
     private static async Task<Finding> DetectTrimAsync(ICommandRunner commands, IReadOnlyList<PhysicalDiskInfo>? disks, CancellationToken cancellationToken)
     {
         const string id = "M11.trim";
-        var title = T("TRIM activé pour les SSD");
+        var title = T("TRIM pour les SSD");
         CommandResult result;
         try
         {

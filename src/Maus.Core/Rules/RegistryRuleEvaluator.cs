@@ -31,7 +31,9 @@ public static class RegistryRuleEvaluator
             Category = Optional(rule.Category),
             Status = compliant ? FindingStatus.Ok : FindingStatusExtensions.ForDeviation(rule.Severity),
             Severity = rule.Severity,
-            Current = current ?? T("absente"),
+            // Valeur absente et règle non respectée : c'est le réglage par défaut de Windows qui s'applique. « absente », lu après
+            // « Constaté : », se comprenait « déjà retiré », donc à l'envers.
+            Current = current ?? (compliant ? T("absente") : T("réglage de Windows par défaut")),
             Expected = T(rule.ExpectedLabel),
             Explanation = T(rule.Explanation),
             Advice = compliant ? null : Optional(rule.Advice),

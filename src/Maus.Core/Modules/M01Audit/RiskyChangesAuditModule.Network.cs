@@ -12,9 +12,9 @@ public sealed partial class RiskyChangesAuditModule
     /// <summary>Page « Proxy » des Paramètres (Microsoft Learn, « Launch Windows Settings ») : proxy de l'utilisateur et script de configuration.</summary>
     internal const string ProxyPage = "ms-settings:network-proxy";
 
-    private static Check HostsCheck => new("M01.hosts", T("Fichier hosts bloquant Microsoft"), NetworkCategory, Severity.High);
+    private static Check HostsCheck => new("M01.hosts", T("Fichier hosts"), NetworkCategory, Severity.High);
 
-    private static Check ProxyCheck => new("M01.proxy", T("Proxy imposé"), NetworkCategory, Severity.High, SettingsPage: ProxyPage);
+    private static Check ProxyCheck => new("M01.proxy", T("Proxy"), NetworkCategory, Severity.High, SettingsPage: ProxyPage);
 
     private Finding DetectHosts(AuditContext context)
     {

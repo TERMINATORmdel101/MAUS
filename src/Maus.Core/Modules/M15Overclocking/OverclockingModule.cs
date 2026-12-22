@@ -331,7 +331,7 @@ public sealed class OverclockingModule : IAuditModule
     private static Finding DetectTuningTools(List<InstalledTool> tools, bool readable)
     {
         const string id = "M15.tuning-tools";
-        var title = T("Outils de réglage officiels installés");
+        var title = T("Outils de réglage officiels");
         if (!readable)
         {
             return Finding.AdminRequired(id, title, ToolsCategory);
