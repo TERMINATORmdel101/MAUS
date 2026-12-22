@@ -37,7 +37,7 @@ Déjà écrit, pas encore publié.
 - Deux résultats ne peuvent pas être repris : celui de « Pourquoi mon PC est lent ? » et le bilan d'un relevé dans la fenêtre de surveillance. MAUS demande avant de les effacer ; si vous répondez Non, la langue ne change pas.
 - Quand un relevé vient de s'arrêter, MAUS attend que son bilan soit complet avant de changer de langue.
 - L'alerte de l'audit de la semaine restée sans réponse ne disparaît plus si vous changez de langue avant d'avoir fait un audit.
-- - Le changement de langue attend aussi la fin de « C'est fait, vérifiez » et de la recherche des mises à jour de logiciels, pour que leur réponse ne se perde pas.
+- Le changement de langue attend aussi la fin de « C'est fait, vérifiez » et de la recherche des mises à jour de logiciels, pour que leur réponse ne se perde pas.
 
 ### Audit et constats
 
@@ -60,8 +60,8 @@ Déjà écrit, pas encore publié.
 - « Pourquoi mon PC est lent ? » le dit quand une partie des programmes lancés avec Windows n'a pas pu être lue.
 - L'Historique ne dit plus « Windows n'en tient pas compte » d'une correction en place que le dernier audit trouve conforme.
 - **Un « voulu » posé ou retiré pendant un audit n'est plus oublié à la fin de cet audit.** MAUS le dit tout de suite, garde sa réponse affichée, puis relit ce seul point. Si l'audit est parti sans les droits administrateur, il dit que le choix compte à partir du prochain. Même chose pour le profil Game Bar et le choix du portable.
-- - Marquer « voulu » un point pendant que MAUS le corrige ne fait plus dire « Confirmé » à une correction qui n'a pas pris.
-- - Si le moteur administrateur s'arrête juste après un « voulu », MAUS le dit dans la page, sans fenêtre d'erreur. Le choix reste enregistré.
+- Marquer « voulu » un point pendant que MAUS le corrige ne fait plus dire « Confirmé » à une correction qui n'a pas pris.
+- Si le moteur administrateur s'arrête juste après un « voulu », MAUS le dit dans la page, sans fenêtre d'erreur. Le choix reste enregistré.
 - **Aides pour voir, lire et écrire** : au démarrage, MAUS reconnaît des lecteurs d'écran, des loupes, des logiciels de dictée et d'aide à l'écriture (NVDA, JAWS, ZoomText, Fusion, SuperNova, Dragon, Read&Write, ClaroRead, Antidote, Grammarly). Il dit ce que l'on perd en les coupant et ne les coche pas d'avance, sauf si le programme n'existe plus.
 
 ### Atelier
