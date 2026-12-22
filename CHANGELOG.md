@@ -62,6 +62,7 @@ Déjà écrit, pas encore publié.
 - - **Un « voulu » posé ou retiré pendant un audit n'est plus oublié à la fin de cet audit.** MAUS le dit tout de suite, garde sa réponse affichée, puis relit ce seul point. Si l'audit est parti sans les droits administrateur, il dit que le choix compte à partir du prochain. Même chose pour le profil Game Bar et le choix du portable.
 - - Marquer « voulu » un point pendant que MAUS le corrige ne fait plus dire « Confirmé » à une correction qui n'a pas pris.
 - - Si le moteur administrateur s'arrête juste après un « voulu », MAUS le dit dans la page, sans fenêtre d'erreur. Le choix reste enregistré.
+- - **Aides pour voir, lire et écrire** : au démarrage, MAUS reconnaît des lecteurs d'écran, des loupes, des logiciels de dictée et d'aide à l'écriture (NVDA, JAWS, ZoomText, Fusion, SuperNova, Dragon, Read&Write, ClaroRead, Antidote, Grammarly). Il dit ce que l'on perd en les coupant et ne les coche pas d'avance, sauf si le programme n'existe plus.
 
 ### Atelier
 

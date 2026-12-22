@@ -10,6 +10,15 @@
 // mise à jour (« BraveSoftware Update », github.com/brave/omaha, omaha/main.scons), pas du navigateur : il reste non répertorié.
 // Avira et McAfee : seulement les noms de l'antivirus. Leurs autres outils (McAfee Security Scan Plus, simple outil de diagnostic d'après
 // techdows.com…) ne sont pas une protection à « toujours garder ».
+// Aides pour voir, lire et écrire, pages lues le 22/12/2026 : NVDA, « nvda.exe » (source/installer.py) et la valeur Run « nvda » de ses anciennes
+// versions (source/config/__init__.py, branche release-2019.3), github.com/nvaccess/nvda ; JAWS, ZoomText et Fusion, valeurs Run « JAWS »,
+// « ZoomText » et « ZoomTextFusion », fichiers « jfw.exe » et « Zt.exe », sastltd.zohodesk.eu, articles « jaws-auto-startup » et
+// « zoomtext-auto-start-up-registry-changes » ; SuperNova, quatre fichiers selon l'édition, guide « SuperNova Enterprise and Professional »
+// v24 (steller-technology.de) ; Dragon, « natspeak.exe », file.net ; Read&Write, « ReadAndWrite.exe.config », lancé à l'ouverture de Windows, et ClaroRead,
+// « ClaroRead.exe », support.texthelp.com ; Antidote, « AgentAntidote.exe » (version 9) et « AgentConnectix.exe »
+// (Connectix 11), éditeur Druide, freefixer.com, AgentAntidote.exe-252881 et AgentConnectix.exe-312270 ; Grammarly, « Grammarly.Desktop.exe » dans la clé Run,
+// support.grammarly.com, « How to deploy Grammarly for Windows ». Dragon n'est pas cherché par son nom : d'autres logiciels le portent.
+// Une aide lancée par les réglages d'accessibilité de Windows, comme NVDA aujourd'hui (source/easeOfAccess.py), n'est pas lue par ce module.
 {
   "families": [
     {
@@ -117,6 +126,14 @@
       "recommendation": "À garder si vous voulez que ce soit prêt dès l'ouverture de session, par exemple un VPN qui doit toujours être actif."
     },
     {
+      "id": "aids",
+      "label": "Aides pour voir, lire et écrire",
+      "item": "aide pour voir, lire ou écrire",
+      "advice": "DependsOnUse",
+      "loses": "la lecture de l'écran, son agrandissement, la dictée ou l'aide à l'écriture tant que le programme n'est pas ouvert",
+      "recommendation": "À garder si quelqu'un s'en sert sur ce PC. S'il ne se lance plus avec Windows, cette personne devra l'ouvrir elle-même, sans son aide."
+    },
+    {
       "id": "security",
       "label": "Sécurité",
       "item": "sécurité",
@@ -207,6 +224,16 @@
     { "name": "Proton VPN", "family": "privacy", "names": [ "ProtonVPN", "Proton VPN" ], "executables": [ "ProtonVPN.exe" ] },
     { "name": "ExpressVPN", "family": "privacy", "names": [ "ExpressVPN" ], "executables": [ "ExpressVPN.exe" ] },
     { "name": "Surfshark", "family": "privacy", "names": [ "Surfshark" ], "executables": [ "Surfshark.exe" ] },
-    { "name": "Mullvad VPN", "family": "privacy", "names": [ "Mullvad" ], "executables": [ "Mullvad VPN.exe" ] }
+    { "name": "Mullvad VPN", "family": "privacy", "names": [ "Mullvad" ], "executables": [ "Mullvad VPN.exe" ] },
+    { "name": "NVDA", "family": "aids", "exactNames": [ "nvda" ], "executables": [ "nvda.exe" ] },
+    { "name": "JAWS", "family": "aids", "exactNames": [ "JAWS" ], "executables": [ "jfw.exe" ] },
+    { "name": "Fusion", "family": "aids", "exactNames": [ "ZoomTextFusion" ] },
+    { "name": "ZoomText", "family": "aids", "exactNames": [ "ZoomText" ], "executables": [ "Zt.exe" ] },
+    { "name": "SuperNova", "family": "aids", "executables": [ "Snova.exe", "Hal.exe", "Lunar.exe", "Lunpls.exe" ] },
+    { "name": "Dragon", "family": "aids", "executables": [ "natspeak.exe" ] },
+    { "name": "Read&Write", "family": "aids", "executables": [ "ReadAndWrite.exe" ] },
+    { "name": "ClaroRead", "family": "aids", "executables": [ "ClaroRead.exe" ] },
+    { "name": "Antidote", "family": "aids", "executables": [ "AgentAntidote.exe", "AgentConnectix.exe" ] },
+    { "name": "Grammarly", "family": "aids", "executables": [ "Grammarly.Desktop.exe" ] }
   ]
 }

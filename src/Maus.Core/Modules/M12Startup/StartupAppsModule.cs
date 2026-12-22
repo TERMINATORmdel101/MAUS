@@ -135,7 +135,7 @@ public sealed class StartupAppsModule : Fixes.IFixableModule
         var changes = new List<Fixes.PlannedChange>();
         foreach (var entry in entries)
         {
-            var described = Describe(context.Files, entry, windowsDirectory, used, context.Hardware.IsManaged);
+            var described = Describe(context.Files, entry, windowsDirectory, used, context.Hardware.IsManaged, out var recognized);
             if (entry.ApprovalKey is null || !entry.Approval.Enabled || entry.RunOnce || !IsSafeValueName(entry.Name)
                 || !byId.TryGetValue(described.Id, out var finding) || !finding.Fixable || finding.Status == FindingStatus.Ok)
             {
@@ -146,6 +146,9 @@ public sealed class StartupAppsModule : Fixes.IFixableModule
             var absent = IsOrphan(context.Files, entry.Executable, windowsDirectory);
             var orphan = absent && !entry.ProgramUncertain;
             match = match is { } named && IsAnotherProgram(named, entry, absent) ? null : match;
+
+            // Une aide que le constat dit « non répertoriée » : la correction ne dit pas ce que ce programme ferait perdre.
+            match = match is { } aid && IsAid(aid.Family) && recognized is null ? null : match;
             changes.Add(new Fixes.PlannedChange
             {
                 Id = finding.Id,
@@ -260,6 +263,9 @@ public sealed class StartupAppsModule : Fixes.IFixableModule
 
     /// <summary>Gestionnaires de mots de passe et VPN : on les ouvre quand on en a besoin, MAUS ne demande donc pas de les réactiver.</summary>
     private static bool IsPrivacySoftware(StartupFamily family) => family.Id.Equals("privacy", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Aide pour voir, lire et écrire : lecteur d'écran, loupe, dictée, correcteur.</summary>
+    private static bool IsAid(StartupFamily family) => family.Id.Equals("aids", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     /// Même question quand seul le programme est connu, et pas le nom de l'entrée ou de la tâche. Programme trouvé sur le disque : c'est lui
@@ -486,7 +492,11 @@ public sealed class StartupAppsModule : Fixes.IFixableModule
         }
     }
 
-    private static Finding Describe(IFileSystemReader files, StartupEntry entry, string windowsDirectory, HashSet<string> usedIds, bool isManaged)
+    private static Finding Describe(IFileSystemReader files, StartupEntry entry, string windowsDirectory, HashSet<string> usedIds, bool isManaged) =>
+        Describe(files, entry, windowsDirectory, usedIds, isManaged, out _);
+
+    /// <param name="recognized">Famille du logiciel reconnu, celle que dit le constat ; <c>null</c> pour « non répertorié ».</param>
+    private static Finding Describe(IFileSystemReader files, StartupEntry entry, string windowsDirectory, HashSet<string> usedIds, bool isManaged, out StartupFamily? recognized)
     {
         var executable = string.IsNullOrWhiteSpace(entry.Executable) ? null : entry.Executable;
         var fileName = executable is null ? null : StartupParsers.FileNameOf(executable);
@@ -504,11 +514,11 @@ public sealed class StartupAppsModule : Fixes.IFixableModule
             match = null;
         }
 
-        // Service cloud (« à garder si utilisé »), gestionnaire de mots de passe ou VPN : il s'installe aussi dans le profil, son dossier ne
-        // dit rien ; un fichier absent ou lu sans éditeur n'est pas reconnu. Si Windows a refusé la lecture, MAUS n'en sait rien : le nom
-        // reste, sans case pour couper un service cloud.
+        // Service cloud (« à garder si utilisé »), gestionnaire de mots de passe, VPN ou aide pour voir, lire et écrire : il s'installe aussi
+        // dans le profil, son dossier ne dit rien ; un fichier absent ou lu sans éditeur n'est pas reconnu. Si Windows a refusé la lecture,
+        // MAUS n'en sait rien : le nom reste, sans case pour couper un service cloud.
         var unread = isLocalPath && found is null;
-        if (match is { } personal && (personal.Family.Advice == StartupAdvice.KeepIfUsed || IsPrivacySoftware(personal.Family)) && entry.PackageName is null && string.IsNullOrWhiteSpace(company) && !unread)
+        if (match is { } personal && (personal.Family.Advice == StartupAdvice.KeepIfUsed || IsPrivacySoftware(personal.Family) || IsAid(personal.Family)) && entry.PackageName is null && string.IsNullOrWhiteSpace(company) && !unread)
         {
             match = null;
         }
@@ -519,6 +529,7 @@ public sealed class StartupAppsModule : Fixes.IFixableModule
             match = null;
         }
 
+        recognized = match?.Family;
         var suspicion = executable is null ? null : StartupParsers.SuspicionReason(executable, entry.Arguments, company);
 
         var orphan = absent && !entry.ProgramUncertain;

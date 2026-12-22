@@ -974,6 +974,49 @@ public class StartupAppsModuleTests
         Assert.Equal((FindingStatus.Ok, null), (disabled.Status, disabled.Advice));
     }
 
+    /// <summary>Lecteurs d'écran, loupes, dictée : la perte est dite, rien n'est coché d'avance, et un nom sans éditeur n'est pas reconnu.</summary>
+    [Theory]
+    [InlineData("nvda", @"C:\Program Files\NVDA\nvda.exe", "NV Access", "NVDA")]
+    [InlineData("JAWS", @"C:\Program Files\Freedom Scientific\JAWS\2025\jfw.exe", "Freedom Scientific", "JAWS")]
+    [InlineData("ZoomText", @"C:\Program Files\Freedom Scientific\ZoomText\2025\Zt.exe", "Freedom Scientific", "ZoomText")]
+    [InlineData("ZoomTextFusion", @"C:\Program Files\Freedom Scientific\ZoomText\2025\Zt.exe", "Freedom Scientific", "Fusion")]
+    [InlineData("Lancement", @"C:\Program Files (x86)\Dolphin\SnovaSuite\Snova.exe", "Dolphin Computer Access", "SuperNova")]
+    [InlineData("Lancement", @"C:\Program Files (x86)\Nuance\NaturallySpeaking15\Program\natspeak.exe", "Nuance Communications", "Dragon")]
+    [InlineData("Lancement", @"C:\Program Files (x86)\Texthelp\Read And Write 12\ReadAndWrite.exe", "Texthelp", "Read&Write")]
+    [InlineData("Lancement", @"C:\Program Files (x86)\Druide\Antidote 9\Application\Bin64\AgentAntidote.exe", "Druide informatique inc.", "Antidote")]
+    [InlineData("Lancement", @"C:\Program Files\Druide\Connectix 11\Application\Bin64\AgentConnectix.exe", "Druide informatique inc.", "Antidote")]
+    [InlineData("Lancement", @"C:\Users\Bob\AppData\Local\Grammarly\DesktopIntegrations\Grammarly.Desktop.exe", "Grammarly", "Grammarly")]
+    [InlineData("nvda", @"C:\Users\Bob\AppData\Local\x\nvda.exe", null, null)]
+    public async Task An_aid_to_see_read_or_write_says_what_is_lost_and_is_never_preselected(string name, string exe, string? company, string? known)
+    {
+        var registry = new FakeRegistry().Set(RegistryHive.CurrentUser, Run, name, $"\"{exe}\"");
+        var files = new FakeFiles().AddFile(exe).SetVersionInfo(exe, company);
+        var context = TestContext.Create(registry: registry, files: files, elevated: false);
+        var module = new StartupAppsModule(new FakeStartupEnvironment());
+        var id = "M12.hkcu-run-" + name.ToLowerInvariant();
+
+        var findings = await module.DetectAsync(context, CancellationToken.None);
+        var entry = findings.Single(f => f.Id == id);
+        var change = module.Plan(context, findings).Single(c => c.Id == id);
+
+        Assert.Equal(FindingStatus.Info, entry.Status);
+        Assert.False(change.Recommended);
+        if (known is null)
+        {
+            // La correction dit la même chose que le constat : ce programme n'est pas reconnu.
+            Assert.Equal(name + " (non répertorié)", entry.Title);
+            Assert.DoesNotContain("perdez", entry.Explanation, StringComparison.Ordinal);
+            Assert.DoesNotContain("Vous perdez", change.Description, StringComparison.Ordinal);
+            return;
+        }
+
+        Assert.Equal(known + " (aide pour voir, lire ou écrire)", entry.Title);
+        Assert.Equal("Aides pour voir, lire et écrire", entry.Category);
+        Assert.Contains("vous perdez : la lecture de l'écran", entry.Explanation, StringComparison.Ordinal);
+        Assert.Contains("À garder si quelqu'un s'en sert", entry.Advice, StringComparison.Ordinal);
+        Assert.Contains("Vous perdez : la lecture de l'écran", change.Description, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task A_disabled_antivirus_is_still_asked_to_be_turned_on_again()
     {
@@ -1232,7 +1275,7 @@ public class StartupAppsModuleTests
     {
         var catalog = StartupCatalog.LoadEmbedded();
 
-        Assert.Equal(14, catalog.Families.Count);
+        Assert.Equal(15, catalog.Families.Count);
         Assert.All(catalog.Apps, app => Assert.Contains(catalog.Families, f => f.Id == app.Family));
         Assert.All(catalog.Families, f => Assert.False(string.IsNullOrWhiteSpace(f.Loses)));
 
