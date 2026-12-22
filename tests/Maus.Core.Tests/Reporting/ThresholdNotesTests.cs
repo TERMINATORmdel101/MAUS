@@ -53,6 +53,11 @@ public sealed class ThresholdNotesTests
         Assert.Contains("Microsoft Learn", ThresholdNotes.For("M01.wu-pause"), StringComparison.Ordinal);
         Assert.Contains("35 jours", ThresholdNotes.For("M01.wu-pause"), StringComparison.Ordinal);
 
+        // Cinq semaines viennent de Microsoft, six mois de MAUS : la note le dit, la même dans les deux modules. Un PC géré a sa propre
+        // règle, et la note se lit aussi sur lui : la phrase des six mois dit donc qu'elle ne vaut pas pour lui.
+        Assert.EndsWith("Seuil : sur un PC qui n'est pas géré par une organisation, une pause de plus de 183 jours (six mois) est signalée en rouge. Valeur choisie par MAUS, sans source publiée.", ThresholdNotes.For("M01.wu-pause"), StringComparison.Ordinal);
+        Assert.Equal(ThresholdNotes.For("M01.wu-pause"), ThresholdNotes.For("M03.automatic-updates"));
+
         // Usure choisie par MAUS, temps de réponse donné par Microsoft : chacun dit d'où il vient.
         var reliability = ThresholdNotes.For("M11.disk-0-reliability")!;
         Assert.StartsWith("Seuil : usure à partir de 80 %", reliability, StringComparison.Ordinal);

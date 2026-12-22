@@ -20,7 +20,13 @@ public sealed partial class RiskyChangesAuditModule
     /// <summary>Durée de pause maximale proposée par Paramètres > Windows Update.</summary>
     internal const int MaxPauseDays = 35;
 
+    /// <summary>Six mois : au-delà, une pause est signalée en rouge. Seuil choisi par MAUS, sans source publiée.</summary>
+    internal const int VeryLongPauseDays = 183;
+
     private static readonly string[] PauseEndValues = ["PauseUpdatesExpiryTime", "PauseQualityUpdatesEndTime"];
+
+    /// <summary>Le début qui va avec chaque fin de <see cref="PauseEndValues"/>, dans le même ordre.</summary>
+    private static readonly string[] PauseStartValues = ["PauseUpdatesStartTime", "PauseQualityUpdatesStartTime"];
 
     private static readonly string[] UpdateServices =["wuauserv", "UsoSvc", "WaaSMedicSvc", "BITS"];
 
@@ -164,15 +170,59 @@ public sealed partial class RiskyChangesAuditModule
     internal static string NoRealServerNote => T("Sur ce PC, l'adresse du serveur de mises à jour est vide, ou c'est celle du PC lui-même. Un serveur choisi par l'organisation serait normal sur un PC géré, " +
         "mais certains scripts font ce réglage pour bloquer toutes les mises à jour, y compris celles de sécurité.");
 
-    /// <summary>Pause plus longue que ce que Paramètres permet, avec un jour de marge.</summary>
+    /// <summary>PC géré : fin de pause plus lointaine que ce que Paramètres permet, avec un jour de marge.</summary>
     private static bool IsLongPause(DateTimeOffset until, DateTimeOffset now) => until > now.AddDays(MaxPauseDays + 1);
 
     /// <summary>
-    /// Ce module signale cette pause en cours : elle est longue, ou la durée permise a été allongée. Une courte pause n'est chez lui qu'une
-    /// information, alors que le Module 3 la signale.
+    /// PC géré : ce module signale cette pause en cours, car elle est longue ou la durée permise a été allongée. Une courte pause n'est chez
+    /// lui qu'une information, alors que le Module 3 la signale.
     /// </summary>
     internal static bool ReportsPause(IRegistryReader registry, DateTimeOffset until, DateTimeOffset now) =>
         IsLongPause(until, now) || registry.GetDword(Hklm, WuUxSettingsKey, "FlightSettingsMaxPauseDays") > MaxPauseDays;
+
+    /// <summary>Une pause en cours : sa fin, et sa durée en jours entiers, du début à la fin.</summary>
+    internal sealed record UpdatePause(DateTimeOffset Until, int Days)
+    {
+        /// <summary>Cinq semaines au plus : information. Jusqu'à six mois : orange. Au-delà : rouge. Vaut pour les Modules 1 et 3, hors PC géré.</summary>
+        public Severity Severity => Days > VeryLongPauseDays ? Severity.High : Days > MaxPauseDays ? Severity.Medium : Severity.Info;
+    }
+
+    /// <summary>La pause en cours, ou <c>null</c>. Un début absent, illisible ou à venir ne compte pas : la durée part alors de maintenant.</summary>
+    internal static UpdatePause? ReadPause(IRegistryReader registry, DateTimeOffset now)
+    {
+        var running = PauseStartValues.Zip(PauseEndValues, (start, end) => (Start: Read(start), End: Read(end))).Where(p => p.End > now).ToList();
+        if (running.Count == 0)
+        {
+            return null;
+        }
+
+        var until = running.Max(p => p.End!.Value);
+        var since = running.Min(p => p.Start is { } start && start < now ? start : now);
+        return new UpdatePause(until, (int)(until - since).TotalDays);
+
+        DateTimeOffset? Read(string name) => M03Updates.UpdateParsers.ParseIsoDate(registry.GetString(Hklm, WuUxSettingsKey, name));
+    }
+
+    /// <summary>La première date de fin de pause quand aucune ne se lit ; <c>null</c> sinon.</summary>
+    internal static string? UnreadablePauseEnd(IRegistryReader registry) =>
+        ReadPauseEnds(registry) is { Count: > 0 } ends && LatestPauseEnd(ends) is null ? ends[0] : null;
+
+    /// <summary>Pourquoi cette pause est signalée, la même phrase dans les Modules 1 et 3 ; vide pour une pause de cinq semaines au plus.</summary>
+    internal static string PauseReason(Severity severity) => severity switch
+    {
+        Severity.High => T("Cette pause dépasse six mois, et ce n'est vraiment pas prudent : les correctifs de sécurité de Windows n'arrivent plus.") + " ",
+        Severity.Medium => T("Ce n'est pas grave en soi, mais cette pause dépasse 5 semaines : les correctifs de sécurité publiés chaque mois attendent qu'elle se termine.") + " ",
+        _ => string.Empty,
+    };
+
+    /// <summary>Le conseil pour une pause de plus de six mois, le même dans les Modules 1 et 3.</summary>
+    internal static string VeryLongPauseAdvice => T("Reprenez les mises à jour maintenant, dans Paramètres > Windows Update, sans attendre la fin de la pause.");
+
+    /// <summary>Ce que MAUS dit d'une pause de cinq semaines au plus, dans les Modules 1 et 3.</summary>
+    internal static string ShortPauseNote => T("Les mises à jour ont été suspendues depuis Paramètres : Windows les reprendra seul à la date indiquée.");
+
+    /// <inheritdoc cref="ShortPauseNote"/>
+    internal static string ShortPauseAdvice => T("Pensez à reprendre les mises à jour plus tôt si un correctif de sécurité important est annoncé.");
 
     private static Finding DetectUpdatePause(AuditContext context)
     {
@@ -185,11 +235,26 @@ public sealed partial class RiskyChangesAuditModule
 
         var expiries = ReadPauseEnds(context.Registry);
 
+        // Un PC géré garde sa règle : rouge dès que la pause ou la durée permise dépasse 5 semaines.
+        var managed = context.Hardware.IsManaged;
+        var pause = ReadPause(context.Registry, context.Now);
+        var severity = pause is null ? Severity.Info
+            : !managed ? pause.Severity
+            : IsLongPause(pause.Until, context.Now) ? Severity.High : Severity.Info;
+        if (!managed)
+        {
+            explanation = PauseReason(severity) + explanation;
+            advice = severity == Severity.High ? VeryLongPauseAdvice : advice;
+        }
+
         if (maxDays > MaxPauseDays)
         {
-            // Sans date de fin à venir, rien n'est en pause : il n'y a rien à reprendre, comme le dit aussi la correction.
-            var limit = LatestPauseEnd(expiries) > context.Now ? advice : T("Remettre la durée de pause prévue par Windows : 5 semaines au plus.");
-            return PauseCheck.Deviation(T("durée maximale de pause portée à {0} jours", maxDays), expected, explanation + names, limit);
+            // Sans date de fin à venir, rien n'est en pause : il n'y a rien à reprendre, comme le dit aussi la correction. Une pause de cinq
+            // semaines au plus n'est pas à reprendre non plus : seule la durée permise est à remettre.
+            // Seule une pause de plus de six mois est rouge : une durée permise plus longue, à elle seule, ne retient aucun correctif.
+            var limit = pause is not null && (managed || severity > Severity.Info) ? advice : T("Remettre la durée de pause prévue par Windows : 5 semaines au plus.");
+            return PauseCheck.Deviation(T("durée maximale de pause portée à {0} jours", maxDays), expected, explanation + names, limit,
+                managed || severity == Severity.High ? Severity.High : Severity.Medium);
         }
 
         if (expiries.Count == 0)
@@ -197,28 +262,28 @@ public sealed partial class RiskyChangesAuditModule
             return PauseCheck.Compliant(T("aucune pause"), expected, explanation);
         }
 
-        if (LatestPauseEnd(expiries) is not { } until)
+        if (UnreadablePauseEnd(context.Registry) is { } unreadable)
         {
-            return PauseCheck.Unknown(T("Date de fin de pause illisible : {0}", expiries[0]));
+            return PauseCheck.Unknown(T("Date de fin de pause illisible : {0}", unreadable));
         }
 
-        if (until <= context.Now)
+        if (pause is null)
         {
             return PauseCheck.Compliant(T("aucune pause en cours"), expected, explanation);
         }
 
         // Date courte dans la langue de MAUS (04/10/2026 en français, 10/4/2026 en anglais) : jamais un format figé.
-        var date = until.ToOffset(context.Now.Offset).ToString("d", Culture);
-        if (IsLongPause(until, context.Now))
+        var date = pause.Until.ToOffset(context.Now.Offset).ToString("d", Culture);
+        if (severity > Severity.Info)
         {
-            return PauseCheck.Deviation(T("en pause jusqu'au {0}", date), expected, explanation + AdviceTexts.InRegistry(PauseEndValues), advice);
+            return PauseCheck.Deviation(T("en pause jusqu'au {0}", date), expected, explanation + AdviceTexts.InRegistry(PauseEndValues), advice, severity);
         }
 
         return PauseCheck.Neutral(
             T("en pause jusqu'au {0}", date),
             expected,
-            T("Les mises à jour ont été suspendues depuis Paramètres : Windows les reprendra seul à la date indiquée."),
-            T("Pensez à reprendre les mises à jour plus tôt si un correctif de sécurité important est annoncé."),
+            ShortPauseNote,
+            ShortPauseAdvice,
             PauseCheck.SettingsPage);
     }
 

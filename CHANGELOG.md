@@ -43,6 +43,10 @@ Déjà écrit, pas encore publié.
 - **Mises à jour** : quand vous avez marqué « voulu » le blocage des mises à jour automatiques, la carte Windows Update n'annonce plus que MAUS peut le retirer.
 - **Machine virtuelle chiffrée par BitLocker** : MAUS explique comment garder sa clé et suspendre BitLocker avant de changer un réglage de démarrage.
 - **Textes plus clairs** : ce que vous perdez en désactivant un programme au démarrage, les tâches planifiées, les événements des 30 derniers jours. Quand MAUS n'a pas vérifié ou mesuré quelque chose, il le dit simplement.
+- **Pause de Windows Update : MAUS juge maintenant sa durée.** Cinq semaines au plus, le maximum que propose Windows : simple information, sans point retiré. Au-delà : conseil calme de reprendre les mises à jour, en orange. Plus de six mois (seuil choisi par MAUS) : en rouge, avec le conseil de les reprendre maintenant. Un PC géré par une organisation garde sa règle d'avant.
+- Une durée de pause allongée par un outil, sans pause de plus de six mois en cours, est signalée en orange et non plus en rouge. Si votre pause ne dépasse pas cinq semaines, MAUS conseille seulement de remettre la durée prévue par Windows.
+- Si la date de fin d'une pause est illisible, « Installation automatique des mises à jour » dit « Indéterminé » et non plus « Conforme ».
+- **« Dernier correctif Windows installé » parle du correctif de sécurité du mois** : une mise à jour de .NET plus récente ne suffit plus à garder la ligne « Conforme ». Si MAUS ne reconnaît pas ce correctif avec certitude, il garde la date la plus récente et précise qu'elle peut être celle d'une autre mise à jour. Votre marque « C'est voulu » sur cette ligne tient maintenant d'un jour à l'autre.
 
 ### Atelier
 

@@ -324,6 +324,10 @@ internal sealed class PcImaginaire
 
     private void WindowsState()
     {
+        const string cumulative = WindowsUpdateModule.PackagesKey + @"\Package_for_RollupFix~0123456789abcdef~amd64~~26100.9550.1.1";
+        Registry
+            .Set(Hklm, cumulative, "CurrentState", WindowsUpdateModule.PackageInstalled)
+            .Set(Hklm, cumulative, "InstallLocation", @"C:\Windows\SoftwareDistribution\Download\0a1b\metadata\Windows11.0-KB5124008-x64\");
         Cim
             .Answer(WindowsHealthModule.WmiProbeQuery, Row(("Caption", "Microsoft Windows 11 Professionnel")))
             .Answer(WindowsHealthModule.VolumeQuery("C:"), Row(("DriveLetter", "C:"), ("DirtyBitSet", false)))

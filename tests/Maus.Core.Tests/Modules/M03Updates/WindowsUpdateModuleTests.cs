@@ -621,19 +621,48 @@ public class WindowsUpdateModuleTests
         Assert.Equal(FindingStatus.Unknown, finding.Status);
     }
 
-    [Fact]
-    public async Task Paused_updates_are_a_warning()
+    /// <summary>La règle entière (information, orange, rouge) est comparée à celle du Module 1 dans <c>RiskyChangesAuditModuleTests</c>.</summary>
+    [Theory]
+    [InlineData("2026-10-08T09:30:00Z", FindingStatus.Info, "en pause jusqu'au 08/10/2026")]
+    [InlineData("2026-12-08T09:30:00Z", FindingStatus.Warning, "en pause jusqu'au 08/12/2026")]
+    [InlineData("2027-12-08T09:30:00Z", FindingStatus.Problem, "en pause jusqu'au 08/12/2027")]
+    public async Task A_pause_is_judged_by_its_length(string until, FindingStatus status, string current)
     {
         var registry = HealthyRegistry()
-            .Set(RegistryHive.LocalMachine, WindowsUpdateModule.UxSettingsKey, "PauseUpdatesExpiryTime", "2026-10-08T09:30:00Z")
+            .Set(RegistryHive.LocalMachine, WindowsUpdateModule.UxSettingsKey, "PauseUpdatesExpiryTime", until)
             .Set(RegistryHive.LocalMachine, WindowsUpdateModule.UxSettingsKey, "PauseQualityUpdatesEndTime", "2026-09-01T00:00:00Z");
 
         var finding = Get(await Detect(registry: registry), "M03.automatic-updates");
 
-        Assert.Equal(FindingStatus.Warning, finding.Status);
-        Assert.Contains("en pause jusqu'au 08/10/2026", finding.Current, StringComparison.Ordinal);
-        Assert.Contains("Reprendre les mises à jour", finding.Advice, StringComparison.Ordinal);
+        Assert.Equal((status, current), (finding.Status, finding.Current));
+        Assert.Contains("les mises à jour", finding.Advice, StringComparison.Ordinal);
         Assert.Equal("ms-settings:windowsupdate", finding.SettingsPage);
+    }
+
+    [Fact]
+    public async Task An_unreadable_pause_end_is_unknown_as_in_module_1()
+    {
+        var registry = HealthyRegistry().Set(RegistryHive.LocalMachine, WindowsUpdateModule.UxSettingsKey, "PauseUpdatesExpiryTime", "pas une date");
+
+        Assert.Equal(FindingStatus.Unknown, Get(await Detect(registry: registry), "M03.automatic-updates").Status);
+
+        // Un blocage lu, lui, reste signalé.
+        registry.Set(RegistryHive.LocalMachine, WindowsUpdateModule.AuPolicyKey, "AUOptions", 2);
+        Assert.Equal(FindingStatus.Warning, Get(await Detect(registry: registry), "M03.automatic-updates").Status);
+    }
+
+    /// <summary>Une courte pause ne prend jamais la première place dans le conseil : celui de la stratégie, la vraie cause, passe seul.</summary>
+    [Fact]
+    public async Task Beside_a_policy_a_short_pause_gives_no_advice()
+    {
+        var registry = HealthyRegistry()
+            .Set(RegistryHive.LocalMachine, WindowsUpdateModule.AuPolicyKey, "AUOptions", 2)
+            .Set(RegistryHive.LocalMachine, WindowsUpdateModule.UxSettingsKey, "PauseUpdatesExpiryTime", "2026-10-08T09:30:00Z");
+
+        var finding = Get(await Detect(registry: registry), "M03.automatic-updates");
+
+        Assert.Equal(FindingStatus.Warning, finding.Status);
+        Assert.StartsWith("Un réglage imposé à Windows bloque l'installation automatique.", finding.Advice, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -736,16 +765,38 @@ public class WindowsUpdateModuleTests
 
         var finding = Get(await Detect(registry: paused.Set(RegistryHive.LocalMachine, key, name, value)), "M03.automatic-updates");
 
-        Assert.Equal(FindingStatus.Warning, finding.Status);
+        // Avec le Module 1, la stratégie est orange ; la pause de plus de six mois, comptée par le Module 1, n'est rouge que si les deux ne font qu'une ligne.
+        Assert.Equal(expected ? FindingStatus.Warning : FindingStatus.Problem, finding.Status);
         Assert.Equal(expected, finding.HasOwnCause);
     }
 
-    /// <summary>Le Module 1 ne signale qu'une longue pause : une courte garde sa ligne ici, à côté de la stratégie qu'il corrige.</summary>
+    /// <summary>Audit sans le Module 1 : personne d'autre ne signale la pause de plus de six mois, elle est donc rouge ici, même à côté d'une stratégie.</summary>
     [Theory]
-    [InlineData("2026-10-08T09:30:00Z", null, true)]
-    [InlineData("2026-10-08T09:30:00Z", 7300, false)]
-    [InlineData("2030-01-01T00:00:00Z", null, false)]
-    public async Task A_short_pause_that_module_1_does_not_report_is_a_cause_of_its_own(string until, int? longest, bool expected)
+    [InlineData("2030-01-01T00:00:00Z", false, "M02", FindingStatus.Warning)]
+    [InlineData("2030-01-01T00:00:00Z", false, "M01", FindingStatus.Problem)]
+    [InlineData("2026-12-08T09:30:00Z", false, "M01", FindingStatus.Warning)]
+    [InlineData("2030-01-01T00:00:00Z", true, "M01", FindingStatus.Warning)]
+    public async Task Without_module_1_a_very_long_pause_is_red_here_even_beside_a_policy(string until, bool managed, string skipped, FindingStatus status)
+    {
+        var registry = HealthyRegistry()
+            .Set(RegistryHive.LocalMachine, WindowsUpdateModule.UxSettingsKey, "PauseUpdatesExpiryTime", until)
+            .Set(RegistryHive.LocalMachine, WindowsUpdateModule.AuPolicyKey, "AUOptions", 2);
+        var context = TestContext.Create(registry, HealthyCim(), windows: Pro25H2, now: Now, hardware: new HardwareProfile { FormFactor = FormFactor.Desktop, IsManaged = managed }, elevated: false);
+
+        // Le choix « Modules de l'audit » : le même que le moteur suit pour ne pas lancer un module.
+        var chosen = context with { Preferences = Maus.Core.Preferences.UserPreferences.Default with { SkippedModules = [skipped] } };
+        var findings = await new WindowsUpdateModule(HealthyAgent(), TimeSpan.FromSeconds(5)).DetectAsync(chosen, CancellationToken.None);
+
+        Assert.Equal(status, Get(findings, "M03.automatic-updates").Status);
+    }
+
+    /// <summary>PC géré : le Module 1 ne signale qu'une longue pause, une courte garde sa ligne ici. Ailleurs, une courte pause n'est qu'une information.</summary>
+    [Theory]
+    [InlineData(true, "2026-10-08T09:30:00Z", null, true)]
+    [InlineData(true, "2026-10-08T09:30:00Z", 7300, false)]
+    [InlineData(true, "2030-01-01T00:00:00Z", null, false)]
+    [InlineData(false, "2026-10-08T09:30:00Z", null, false)]
+    public async Task A_short_pause_is_a_cause_of_its_own_only_on_a_managed_pc(bool managed, string until, int? longest, bool expected)
     {
         var registry = HealthyRegistry()
             .Set(RegistryHive.LocalMachine, WindowsUpdateModule.AuPolicyKey, "NoAutoUpdate", 1)
@@ -755,7 +806,7 @@ public class WindowsUpdateModuleTests
             registry.Set(RegistryHive.LocalMachine, WindowsUpdateModule.UxSettingsKey, "FlightSettingsMaxPauseDays", days);
         }
 
-        var finding = Get(await Detect(registry: registry), "M03.automatic-updates");
+        var finding = Get(await Detect(registry: registry, hardware: new HardwareProfile { FormFactor = FormFactor.Desktop, IsManaged = managed }), "M03.automatic-updates");
 
         Assert.Equal(FindingStatus.Warning, finding.Status);
         Assert.Equal(expected, finding.HasOwnCause);
@@ -764,9 +815,9 @@ public class WindowsUpdateModuleTests
     /// <summary>MAUS retire NoAutoUpdate par le Module 1 : les deux constats donnent le même conseil. L'éditeur de stratégie n'est cité que pour ce que MAUS ne retire pas.</summary>
     [Theory]
     [InlineData(null, false, false)]
-    [InlineData("2026-10-08T09:30:00Z", false, false)]
-    [InlineData("2026-10-08T09:30:00Z", true, false)]
-    [InlineData("2026-10-08T09:30:00Z", false, true)]
+    [InlineData("2026-12-08T09:30:00Z", false, false)]
+    [InlineData("2026-12-08T09:30:00Z", true, false)]
+    [InlineData("2026-12-08T09:30:00Z", false, true)]
     [InlineData(null, false, true)]
     public async Task The_blocked_installation_gets_the_same_advice_as_in_module_1(string? pausedUntil, bool managementUnknown, bool accessBlocked)
     {
@@ -1027,6 +1078,81 @@ public class WindowsUpdateModuleTests
         Assert.Contains("KB5060000 installé le 01/07/2026 (il y a 85 jours)", finding.Current, StringComparison.Ordinal);
         Assert.Contains("Mises à jour qui ont échoué", finding.Advice, StringComparison.Ordinal);
         Assert.Equal("ms-settings:windowsupdate", finding.SettingsPage);
+    }
+
+    /// <summary>
+    /// La liste de Windows mélange tout : le correctif jugé est le cumulatif en service, reconnu par la révision de Windows (9550) et retrouvé
+    /// dans cette liste sous le même numéro. Au moindre doute, la date la plus récente, et le texte le dit.
+    /// </summary>
+    [Theory]
+    [InlineData("26100.9550.1.1", 112, "KB5120000", FindingStatus.Warning, "KB5120000 installé le 09/06/2026 (il y a 107 jours)")]
+    [InlineData("26100.9550.1.1", 112, "KB5130000", FindingStatus.Ok, "KB5130000 installé le 08/09/2026 (il y a 16 jours)")]
+    [InlineData("26100.9550.1.1", 112, "KB5999999", FindingStatus.Ok, "KB5130000 installé le 08/09/2026 (il y a 16 jours)")]
+    [InlineData("26100.9550.1.1", 112, "sans numéro", FindingStatus.Ok, "KB5130000 installé le 08/09/2026 (il y a 16 jours)")]
+    [InlineData("26100.9550.1.1", 80, "KB5120000", FindingStatus.Ok, "KB5130000 installé le 08/09/2026 (il y a 16 jours)")]
+    [InlineData("26100.9711.1.1", 112, "KB5120000", FindingStatus.Ok, "KB5130000 installé le 08/09/2026 (il y a 16 jours)")]
+    [InlineData("illisible", 112, "KB5120000", FindingStatus.Ok, "KB5130000 installé le 08/09/2026 (il y a 16 jours)")]
+    public async Task The_last_install_is_the_cumulative_update_in_service(string version, int state, string kb, FindingStatus status, string current)
+    {
+        var cim = HealthyCim().Answer(
+            WindowsUpdateModule.QfeQuery,
+            new Dictionary<string, object?> { ["HotFixID"] = "KB5130000", ["InstalledOn"] = "9/8/2026" },
+            new Dictionary<string, object?> { ["HotFixID"] = "KB5120000", ["InstalledOn"] = "6/9/2026" });
+        var package = WindowsUpdateModule.PackagesKey + @"\Package_for_RollupFix~0123456789abcdef~amd64~~" + version;
+        var registry = HealthyRegistry()
+            .Set(RegistryHive.LocalMachine, package, "CurrentState", state)
+            .Set(RegistryHive.LocalMachine, package, "InstallLocation", $@"\\?\C:\Windows\SoftwareDistribution\Download\0a1b\metadata\Windows11.0-{kb}-x64\");
+
+        // Windows garde aussi les cumulatifs remplacés : ils ne comptent jamais.
+        var replaced = WindowsUpdateModule.PackagesKey + @"\Package_for_RollupFix~0123456789abcdef~amd64~~26100.9445.1.7";
+        registry
+            .Set(RegistryHive.LocalMachine, replaced, "CurrentState", 80)
+            .Set(RegistryHive.LocalMachine, replaced, "InstallLocation", @"\\?\C:\Windows\SoftwareDistribution\Download\0a1c\metadata\Windows11.0-KB5130000-x64\");
+
+        var finding = Get(await Detect(registry: registry, cim: cim), "M03.last-install");
+
+        Assert.Equal((status, current), (finding.Status, finding.Current));
+
+        // Une marque posée quand la date la plus récente faisait foi tient toujours.
+        Assert.Equal(status == FindingStatus.Warning ? "KB5130000 installé le 08/09/2026 (il y a 16 jours)" : null, finding.FormerCurrent);
+        var recognised = state == 112 && version == "26100.9550.1.1" && kb is "KB5120000" or "KB5130000";
+        Assert.Equal(!recognised, finding.Explanation.EndsWith("Cette date peut être celle d'une autre mise à jour, comme .NET.", StringComparison.Ordinal));
+    }
+
+    /// <summary>L'âge du correctif change tous les jours : une marque « voulu » suit le correctif et sa date, et s'arrête quand cet âge a doublé.</summary>
+    [Fact]
+    public async Task A_mark_on_the_last_install_holds_as_days_go_by_and_ends_with_another_update_or_a_doubled_age()
+    {
+        // Installé 50 jours avant le 24/09/2026.
+        async Task<Finding> LastInstall(int daysLater, string kb = "KB5124008") => Get(
+            await Detect(
+                cim: HealthyCim().Answer(WindowsUpdateModule.QfeQuery, new Dictionary<string, object?> { ["HotFixID"] = kb, ["InstalledOn"] = "8/5/2026" }),
+                now: Now.AddDays(daysLater)),
+            "M03.last-install");
+        var marked = await LastInstall(0);
+        Assert.Equal((FindingStatus.Warning, "KB5124008 installé le 05/08/2026 (il y a 50 jours)"), (marked.Status, marked.Current));
+        var preferences = UserPreferences.Default.Acknowledge(marked, DateTimeOffset.UnixEpoch);
+
+        var nextDay = await LastInstall(1);
+        Assert.NotEqual(marked.Current, nextDay.Current);
+        Assert.NotNull(preferences.AcknowledgementFor(nextDay));
+        Assert.NotNull(preferences.AcknowledgementFor(await LastInstall(49)));
+        Assert.Null(preferences.AcknowledgementFor(await LastInstall(50)));
+        Assert.Null(preferences.AcknowledgementFor(await LastInstall(1, "KB5130000")));
+
+        // Marque d'une version précédente, sans situation : elle vaut toujours sur le même texte.
+        var old = UserPreferences.Default with { Acknowledged = [new("M03.last-install", marked.Current, DateTimeOffset.UnixEpoch, "fr")] };
+        Assert.NotNull(old.AcknowledgementFor(marked));
+    }
+
+    [Fact]
+    public async Task Unreadable_packages_keep_the_most_recent_date()
+    {
+        var registry = HealthyRegistry().Deny(RegistryHive.LocalMachine, WindowsUpdateModule.PackagesKey);
+
+        var finding = Get(await Detect(registry: registry), "M03.last-install");
+
+        Assert.Equal((FindingStatus.Ok, "KB5124008 installé le 14/09/2026 (il y a 10 jours)"), (finding.Status, finding.Current));
     }
 
     [Fact]

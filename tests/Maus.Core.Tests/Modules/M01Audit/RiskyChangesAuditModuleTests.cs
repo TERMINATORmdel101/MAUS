@@ -677,7 +677,7 @@ public class RiskyChangesAuditModuleTests
     [InlineData("2027-06-01T10:00:00Z", null, FindingStatus.Problem)]
     [InlineData("2026-01-01T10:00:00Z", null, FindingStatus.Ok)]
     [InlineData("pas une date", null, FindingStatus.Unknown)]
-    [InlineData(null, 7300, FindingStatus.Problem)]
+    [InlineData(null, 7300, FindingStatus.Warning)]
     [InlineData(null, 35, FindingStatus.Ok)]
     public async Task Update_pause_is_judged_against_the_five_week_limit(string? expiry, int? maxDays, FindingStatus status)
     {
@@ -702,7 +702,100 @@ public class RiskyChangesAuditModuleTests
         }
 
         // Pause en cours ou allongée : « Reprendre les mises à jour » se trouve dans Paramètres > Windows Update.
-        Assert.Equal(status is FindingStatus.Info or FindingStatus.Problem ? "ms-settings:windowsupdate" : null, finding.SettingsPage);
+        Assert.Equal(status is FindingStatus.Info or FindingStatus.Problem or FindingStatus.Warning ? "ms-settings:windowsupdate" : null, finding.SettingsPage);
+    }
+
+    /// <summary>
+    /// Cinq semaines au plus : information. Jusqu'à six mois : orange. Au-delà : rouge. La durée va du début à la fin de la pause, ou part de
+    /// maintenant (24/09/2026 à 10 h UTC) si le début manque, ne se lit pas ou n'est pas encore arrivé. Une durée permise plus longue ne rend jamais rouge.
+    /// </summary>
+    [Theory]
+    [InlineData("2026-09-20T10:00:00Z", "2026-10-25T10:00:00Z", null, FindingStatus.Info)]
+    [InlineData("2026-09-20T10:00:00Z", "2026-10-25T11:00:00Z", null, FindingStatus.Info)]
+    [InlineData("2026-09-20T10:00:00Z", "2026-10-26T10:00:00Z", null, FindingStatus.Warning)]
+    [InlineData("2026-09-20T10:00:00Z", "2027-03-22T10:00:00Z", null, FindingStatus.Warning)]
+    [InlineData("2026-09-20T10:00:00Z", "2027-03-23T10:00:00Z", null, FindingStatus.Problem)]
+    [InlineData("2026-01-10T10:00:00Z", "2026-09-30T10:00:00Z", null, FindingStatus.Problem)]
+    [InlineData(null, "2026-10-29T10:00:00Z", null, FindingStatus.Info)]
+    [InlineData(null, "2026-10-30T10:00:00Z", null, FindingStatus.Warning)]
+    [InlineData("pas une date", "2027-03-26T10:00:00Z", null, FindingStatus.Warning)]
+    [InlineData("pas une date", "2027-03-27T10:00:00Z", null, FindingStatus.Problem)]
+    [InlineData("2026-12-01T10:00:00Z", "2027-05-01T10:00:00Z", null, FindingStatus.Problem)]
+    [InlineData("2026-09-20T10:00:00Z", "2099-12-31T00:00:00Z", null, FindingStatus.Problem)]
+    [InlineData(null, "3000-01-01T00:00:00Z", null, FindingStatus.Problem)]
+    [InlineData("2026-09-20T10:00:00Z", "2026-11-20T10:00:00Z", 7300, FindingStatus.Warning)]
+    [InlineData("2026-09-20T10:00:00Z", "2099-12-31T00:00:00Z", 7300, FindingStatus.Problem)]
+    public async Task The_length_of_a_pause_decides_how_firmly_maus_speaks(string? start, string end, int? maxDays, FindingStatus status)
+    {
+        var pc = new M01Pc();
+        pc.Registry.Set(Hklm, M01Pc.UxSettings, "PauseQualityUpdatesEndTime", end);
+        if (start is not null)
+        {
+            pc.Registry.Set(Hklm, M01Pc.UxSettings, "PauseQualityUpdatesStartTime", start);
+        }
+
+        if (maxDays is { } days)
+        {
+            pc.Registry.Set(Hklm, M01Pc.UxSettings, "FlightSettingsMaxPauseDays", days);
+        }
+
+        var context = pc.CreateContext();
+        var findings = await pc.Module.DetectAsync(context, CancellationToken.None);
+        var pause = findings.Single(f => f.Id == "M01.wu-pause");
+
+        Assert.Equal(status, pause.Status);
+        Assert.StartsWith(maxDays is null ? "en pause jusqu'au " : "durée maximale de pause portée à 7300 jours", pause.Current, StringComparison.Ordinal);
+        Assert.Equal(status == FindingStatus.Problem, pause.Explanation.StartsWith("Cette pause dépasse six mois, et ce n'est vraiment pas prudent", StringComparison.Ordinal));
+        Assert.Equal(status == FindingStatus.Problem, pause.Advice!.StartsWith("Reprenez les mises à jour maintenant", StringComparison.Ordinal));
+        Assert.Equal(status == FindingStatus.Warning, pause.Explanation.StartsWith("Ce n'est pas grave en soi, mais cette pause dépasse 5 semaines", StringComparison.Ordinal));
+
+        // La correction existe dès que la pause est signalée, jamais cochée d'avance.
+        var change = pc.Module.Plan(context, findings).SingleOrDefault(c => c.Id == "M01.wu-pause");
+        Assert.Equal(status == FindingStatus.Info, change is null);
+        Assert.NotEqual(true, change?.Recommended);
+
+        // Le Module 3 lit les mêmes valeurs : même couleur, même raison, et le sujet ne compte qu'une fois.
+        var automatic = (await M03Updates.WindowsUpdateModuleTests.Detect(registry: pc.Registry, now: pc.Now)).Single(f => f.Id == "M03.automatic-updates");
+        Assert.Equal((pause.Status, pause.Severity), (automatic.Status, automatic.Severity));
+        Assert.Equal(pause.SettingsPage, automatic.SettingsPage);
+        if (status == FindingStatus.Info)
+        {
+            Assert.Equal((pause.Explanation, pause.Advice), (automatic.Explanation, automatic.Advice));
+        }
+        else
+        {
+            Assert.Equal(Maus.Core.Simple.SimpleVerdict.WhyOf(pause), Maus.Core.Simple.SimpleVerdict.WhyOf(automatic));
+        }
+
+        var score = Maus.Core.Reporting.HealthScore.Compute([new("M01", "Audit", [pause], TimeSpan.Zero), new("M03", "Mises à jour", [automatic], TimeSpan.Zero)]);
+        Assert.Equal(Maus.Core.Reporting.HealthScore.Compute([new("M01", "Audit", [pause], TimeSpan.Zero)]), score);
+        Assert.Equal(status == FindingStatus.Info, score == 100);
+    }
+
+    /// <summary>PC géré : rouge dès que la pause ou la durée permise dépasse cinq semaines, avec les mêmes mots qu'avant.</summary>
+    [Theory]
+    [InlineData("2026-10-20T10:00:00Z", null, FindingStatus.Info)]
+    [InlineData("2026-11-20T10:00:00Z", null, FindingStatus.Problem)]
+    [InlineData("2099-12-31T00:00:00Z", null, FindingStatus.Problem)]
+    [InlineData(null, 7300, FindingStatus.Problem)]
+    public async Task On_a_managed_pc_the_pause_keeps_its_own_rule(string? end, int? maxDays, FindingStatus status)
+    {
+        var pc = new M01Pc { HardwareManaged = true };
+        if (end is not null)
+        {
+            pc.Registry.Set(Hklm, M01Pc.UxSettings, "PauseUpdatesStartTime", "2026-01-10T10:00:00Z").Set(Hklm, M01Pc.UxSettings, "PauseUpdatesExpiryTime", end);
+        }
+
+        if (maxDays is { } days)
+        {
+            pc.Registry.Set(Hklm, M01Pc.UxSettings, "FlightSettingsMaxPauseDays", days);
+        }
+
+        var finding = await pc.RunAsync("M01.wu-pause");
+
+        Assert.Equal(status, finding.Status);
+        Assert.DoesNotContain("Cette pause", finding.Explanation, StringComparison.Ordinal);
+        Assert.DoesNotContain("maintenant", finding.Advice, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -728,15 +821,20 @@ public class RiskyChangesAuditModuleTests
         Assert.StartsWith("Retirer ce serveur imposé", (await pc.RunAsync("M01.wu-server")).Advice, StringComparison.Ordinal);
     }
 
-    /// <summary>Durée de pause allongée : « Reprendre les mises à jour » seulement si une pause est en cours, comme dans la correction.</summary>
+    /// <summary>
+    /// Durée de pause allongée : « Reprendre les mises à jour » seulement si une pause de plus de cinq semaines est en cours. Pour une pause plus
+    /// courte (ici dix jours), le Module 3 dit que Windows reprendra seul : le conseil ne parle alors que de la durée permise. Un PC géré garde sa règle.
+    /// </summary>
     [Theory]
-    [InlineData(null, false)]
-    [InlineData("2026-01-01T10:00:00Z", false)]
-    [InlineData("pas une date", false)]
-    [InlineData("2026-10-04T10:00:00Z", true)]
-    public async Task The_pause_advice_speaks_of_resuming_only_during_a_pause(string? expiry, bool paused)
+    [InlineData(null, false, false)]
+    [InlineData("2026-01-01T10:00:00Z", false, false)]
+    [InlineData("pas une date", false, false)]
+    [InlineData("2026-10-04T10:00:00Z", false, false)]
+    [InlineData("2026-12-04T10:00:00Z", false, true)]
+    [InlineData("2026-10-04T10:00:00Z", true, true)]
+    public async Task With_a_longer_limit_the_advice_speaks_of_resuming_only_a_long_pause(string? expiry, bool managed, bool resume)
     {
-        var pc = new M01Pc();
+        var pc = new M01Pc { HardwareManaged = managed };
         pc.Registry.Set(Hklm, M01Pc.UxSettings, "FlightSettingsMaxPauseDays", 7300);
         if (expiry is not null)
         {
@@ -745,8 +843,8 @@ public class RiskyChangesAuditModuleTests
 
         var finding = await pc.RunAsync("M01.wu-pause");
 
-        Assert.Equal((FindingStatus.Problem, "durée maximale de pause portée à 7300 jours"), (finding.Status, finding.Current));
-        Assert.StartsWith(paused ? "Reprendre les mises à jour" : "Remettre la durée de pause prévue par Windows", finding.Advice, StringComparison.Ordinal);
+        Assert.Equal((managed ? FindingStatus.Problem : FindingStatus.Warning, "durée maximale de pause portée à 7300 jours"), (finding.Status, finding.Current));
+        Assert.StartsWith(resume ? "Reprendre les mises à jour" : "Remettre la durée de pause prévue par Windows", finding.Advice, StringComparison.Ordinal);
     }
 
     [Fact]

@@ -291,6 +291,9 @@ internal static partial class UpdateParsers
         return hint is null ? T("code d'erreur {0}", code) : $"{hint} (code {code})";
     }
 
+    /// <summary>Le premier numéro KB d'un texte, ou <c>null</c>.</summary>
+    public static string? KbOf(string? text) => KbNumber().Match(text ?? string.Empty) is { Success: true } kb ? kb.Value : null;
+
     /// <summary>« 2026-10 Correctif de sécurité (KB5127648) ».</summary>
     [GeneratedRegex(@"\bKB\d{5,}", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex KbNumber();

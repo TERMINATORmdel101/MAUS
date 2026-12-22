@@ -23,7 +23,7 @@ public static class ThresholdNotes
 {
     private static readonly (string Key, Func<string> Note)[] Notes =
     [
-        ("M01.wu-pause", () => Sourced(T("pause de {0} jours au maximum", RiskyChangesAuditModule.MaxPauseDays), T("Microsoft Learn, « Configure Windows Update client policies »"))),
+        ("M01.wu-pause", UpdatePause),
         ("M01.pagefile", () => Chosen(T("moins de {0} Mo au total = très petit", RiskyChangesAuditModule.TinyPageFileMegabytes))),
         ("M02.reliability-index", () => Chosen(T("indice de stabilité de Windows sous {0:0.0} sur 10", WindowsHealthModule.MinimumStabilityIndex))),
         ("M02.bluescreens", () => Chosen(T("{0} écrans bleus ou plus = problème", WindowsHealthModule.BlueScreensProblem))),
@@ -33,6 +33,7 @@ public static class ThresholdNotes
         ("M02.storage-resets", () => Chosen(T("{0} réinitialisations ou plus en {1} jours", WindowsHealthModule.StorageResetWarningCount, WindowsHealthModule.LookbackDays))),
         ("M02.disk-space", () => Chosen(T("moins de {0} Go libres", WindowsHealthModule.MinimumFreeBytes / (1024 * 1024 * 1024)))),
         ("M03.windows-support", () => Chosen(T("fin de support dans moins de {0} jours", WindowsUpdateModule.WarningDaysBeforeEndOfService))),
+        ("M03.automatic-updates", UpdatePause),
         ("M03.last-install", () => Chosen(T("aucun correctif depuis {0} jours", WindowsUpdateModule.MaxInstallAgeDays))),
         ("M03.last-search", () => Chosen(T("aucune recherche depuis {0} jours", WindowsUpdateModule.MaxSearchAgeDays))),
         ("M03.failed-updates", () => Chosen(T("{0} échecs ou plus d'une même mise à jour de Windows sans réussite ensuite, encore proposée par Windows (si la liste n'est pas lue : aucune autre mise à jour de Windows installée depuis) ; définitions de Microsoft Defender jamais comptées ; échecs des {1} derniers jours", WindowsUpdateModule.LoopFailureCount, WindowsUpdateModule.RecentFailureDays))),
@@ -77,6 +78,10 @@ public static class ThresholdNotes
             ? string.Equals(key, id, StringComparison.Ordinal)
             : id.StartsWith(key[..star], StringComparison.Ordinal) && id.EndsWith(key[(star + 1)..], StringComparison.Ordinal);
     }
+
+    private static string UpdatePause() =>
+        Sourced(T("pause de {0} jours au maximum", RiskyChangesAuditModule.MaxPauseDays), T("Microsoft Learn, « Configure Windows Update client policies »"))
+        + " " + Chosen(T("sur un PC qui n'est pas géré par une organisation, une pause de plus de {0} jours (six mois) est signalée en rouge", RiskyChangesAuditModule.VeryLongPauseDays));
 
     private static string Chosen(string threshold) => T("Seuil : {0}. Valeur choisie par MAUS, sans source publiée.", threshold);
 

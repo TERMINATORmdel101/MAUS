@@ -51,6 +51,11 @@ public sealed class WindowsUpdateModule : IAuditModule
     internal const string PolicyKey = @"SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate";
     internal const string AuPolicyKey = @"SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate\AU";
     internal const string ServicesKey = @"SYSTEM\CurrentControlSet\Services";
+    internal const string PackagesKey = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\Packages";
+    internal const string CumulativePackagePrefix = "Package_for_RollupFix~";
+
+    /// <summary>« CurrentState » du paquet en service ; les cumulatifs remplacés portent un autre nombre.</summary>
+    internal const int PackageInstalled = 112;
 
     internal const int WarningDaysBeforeEndOfService = 60;
 
@@ -105,9 +110,6 @@ public sealed class WindowsUpdateModule : IAuditModule
     private static string VersionCategory => T("Version de Windows");
     private const string UpdateCategory = "Windows Update";
     private const string DefenderCategory = "Defender";
-
-    /// <summary>Fins de pause (ISO 8601) écrites par Paramètres > Windows Update ; la pause des mises à jour de fonctionnalité ne bloque pas les correctifs.</summary>
-    private static readonly string[] PauseValueNames = ["PauseUpdatesExpiryTime", "PauseQualityUpdatesEndTime"];
 
     private static readonly TimeSpan DefaultSearchTimeout = TimeSpan.FromSeconds(150);
 
@@ -171,7 +173,7 @@ public sealed class WindowsUpdateModule : IAuditModule
         // (liste des correctifs : 0,6 à 0,8 s mesurés sur le PC du porteur), au lieu d'allonger la fin de l'audit.
         var searching = SearchAsync(!context.Offline, cancellationToken);
         var readingHistory = ReadHistoryAsync(cancellationToken);
-        var lastInstall = DetectLastInstall(context.Cim, today);
+        var lastInstall = DetectLastInstall(context.Cim, context.Registry, context.Windows.Ubr, today);
         var defender = DetectDefenderSignatures(context.Cim);
         var latestToggle = DetectLatestUpdatesToggle(context.Registry);
         var source = DetectUpdateSource(context.Registry, context.Hardware.IsManaged);
@@ -456,7 +458,7 @@ public sealed class WindowsUpdateModule : IAuditModule
         const string id = "M03.automatic-updates";
         var title = T("Installation automatique des mises à jour");
         var reasons = new List<string>();
-        var paused = false;
+        RiskyChangesAuditModule.UpdatePause? pause = null;
         var byPolicy = false;
         var noAutoUpdate = false;
 
@@ -499,19 +501,16 @@ public sealed class WindowsUpdateModule : IAuditModule
             }
 
             otherPolicy = hasOwnCause;
-            var pausedUntil = PauseValueNames
-                .Select(name => UpdateParsers.ParseIsoDate(registry.GetString(RegistryHive.LocalMachine, UxSettingsKey, name)))
-                .OfType<DateTimeOffset>()
-                .Where(date => date > now)
-                .DefaultIfEmpty()
-                .Max();
-            if (pausedUntil != default)
+            pause = RiskyChangesAuditModule.ReadPause(registry, now);
+            if (pause is not null)
             {
-                paused = true;
-
-                // Une courte pause n'est signalée qu'ici : elle garde sa ligne à côté de NoAutoUpdate, que corrige le Module 1.
-                hasOwnCause |= !RiskyChangesAuditModule.ReportsPause(registry, pausedUntil, now);
-                reasons.Add(T("en pause jusqu'au {0}", ShortDate(DateOnly.FromDateTime(pausedUntil.LocalDateTime))));
+                // PC géré : une courte pause n'est signalée qu'ici, elle garde sa ligne à côté de NoAutoUpdate. Ailleurs, les deux modules la jugent pareil.
+                hasOwnCause |= isManaged && !RiskyChangesAuditModule.ReportsPause(registry, pause.Until, now);
+                reasons.Add(T("en pause jusqu'au {0}", ShortDate(DateOnly.FromDateTime(pause.Until.LocalDateTime))));
+            }
+            else if (reasons.Count == 0 && RiskyChangesAuditModule.UnreadablePauseEnd(registry) is { } unreadable)
+            {
+                return Finding.Unknown(id, title, T("Date de fin de pause illisible : {0}", unreadable), UpdateCategory);
             }
         }
         catch (MausAccessDeniedException)
@@ -519,8 +518,14 @@ public sealed class WindowsUpdateModule : IAuditModule
             return Finding.AdminRequired(id, title, UpdateCategory);
         }
 
+        // PC géré : une pause est signalée en orange, quelle que soit sa durée.
+        var pauseSeverity = pause is null ? Severity.Info : isManaged ? Severity.Medium : pause.Severity;
         var advice = new List<string>();
-        if (paused)
+        if (pauseSeverity == Severity.High)
+        {
+            advice.Add(RiskyChangesAuditModule.VeryLongPauseAdvice);
+        }
+        else if (pauseSeverity == Severity.Medium)
         {
             advice.Add(T("Reprenez les mises à jour : Paramètres > Windows Update > Reprendre les mises à jour. "
                 + "Une courte pause pour attendre les premiers retours sur une mise à jour est un choix qui se défend ; une longue pause laisse ouvertes les failles corrigées entre-temps."));
@@ -547,25 +552,41 @@ public sealed class WindowsUpdateModule : IAuditModule
                 : T("Un réglage imposé à Windows bloque l'installation automatique. Si vous ne l'avez pas voulu, retirez-le avec l'outil qui l'a posé ou, sur Windows Pro et plus, dans l'Éditeur de stratégie de groupe (tapez « gpedit.msc » dans le menu Démarrer)."));
         }
 
+        // Une pause de 5 semaines au plus, sans autre blocage : une simple information, comme dans le Module 1.
+        var onlyShortPause = pause is not null && pauseSeverity == Severity.Info && !byPolicy;
+        if (onlyShortPause)
+        {
+            advice.Add(RiskyChangesAuditModule.ShortPauseAdvice);
+        }
+
         // PC géré, installation réglée par une stratégie seulement (sans pause) : un choix du service informatique, dit sans couleur.
         // Une pause, elle, se pose depuis Paramètres et reste signalée.
-        var byOrganisation = isManaged && byPolicy && !paused;
+        var byOrganisation = isManaged && byPolicy && pause is null;
+
+        // Avec une stratégie qui ne se lit qu'ici, ce constat garde sa ligne et compte à part : la gravité de la pause, elle, compte dans le Module 1,
+        // sauf si cet audit se fait sans lui.
+        var pauseCountsHere = !hasOwnCause || context.Preferences.SkippedModules.Contains("M01", StringComparer.Ordinal);
+        var severity = byOrganisation || onlyShortPause ? Severity.Info
+            : pauseSeverity == Severity.High && pauseCountsHere ? Severity.High : Severity.Medium;
         return new Finding
         {
             Id = id,
             Title = title,
             Category = UpdateCategory,
-            Status = reasons.Count == 0 ? FindingStatus.Ok : byOrganisation ? FindingStatus.Info : FindingStatusExtensions.ForDeviation(Severity.Medium),
-            Severity = byOrganisation ? Severity.Info : Severity.Medium,
+            Status = reasons.Count == 0 ? FindingStatus.Ok : FindingStatusExtensions.ForDeviation(severity),
+            Severity = severity,
             Current = reasons.Count == 0 ? T("active") : string.Join(ListSeparator, reasons),
-            Expected = T("active, sans pause"),
-            Explanation = T("Windows installe seul les correctifs de sécurité publiés chaque mois. Une pause ou une stratégie qui "
-                + "bloque cette installation laisse le PC exposé aux failles connues."),
+            Expected = isManaged ? T("active, sans pause") : T("active, sans pause de plus de 5 semaines"),
+            Explanation = onlyShortPause
+                ? RiskyChangesAuditModule.ShortPauseNote
+                : (isManaged ? string.Empty : RiskyChangesAuditModule.PauseReason(pauseSeverity))
+                    + T("Windows installe seul les correctifs de sécurité publiés chaque mois. Une pause ou une stratégie qui "
+                        + "bloque cette installation laisse le PC exposé aux failles connues."),
             Advice = advice.Count == 0 ? null : string.Join(' ', advice),
             HasOwnCause = hasOwnCause,
 
             // Seule la pause se lève dans les Paramètres ; une stratégie se retire ailleurs (Module 1, gpedit.msc, outil qui l'a posée).
-            SettingsPage = paused ? WindowsUpdatePage : null,
+            SettingsPage = pause is not null ? WindowsUpdatePage : null,
         };
     }
 
@@ -986,7 +1007,33 @@ public sealed class WindowsUpdateModule : IAuditModule
         });
     }
 
-    private static Finding DetectLastInstall(ICimReader cim, DateOnly today)
+    /// <summary>
+    /// Numéros KB du correctif cumulatif en service : le paquet dont le deuxième nombre de version est la révision de Windows, à l'état installé.
+    /// Microsoft ne documente pas cette clé (contenu lu sur un Windows 11 26H2, révision 26300.10253, en décembre 2026) : elle ne sert qu'à choisir une ligne de la
+    /// liste de Windows, qui doit porter le même numéro. Liste vide au moindre doute.
+    /// </summary>
+    private static List<string> InstalledCumulativeUpdates(IRegistryReader registry, int revision)
+    {
+        try
+        {
+            return
+            [
+                .. registry.GetSubKeyNames(RegistryHive.LocalMachine, PackagesKey)
+                    .Where(name => name.StartsWith(CumulativePackagePrefix, StringComparison.OrdinalIgnoreCase)
+                        && Version.TryParse(name[(name.LastIndexOf('~') + 1)..], out var version) && version.Minor == revision)
+                    .Select(name => PackagesKey + "\\" + name)
+                    .Where(path => registry.GetDword(RegistryHive.LocalMachine, path, "CurrentState") == PackageInstalled)
+                    .Select(path => UpdateParsers.KbOf(registry.GetString(RegistryHive.LocalMachine, path, "InstallLocation")))
+                    .OfType<string>(),
+            ];
+        }
+        catch (MausAccessDeniedException)
+        {
+            return [];
+        }
+    }
+
+    private static Finding DetectLastInstall(ICimReader cim, IRegistryReader registry, int revision, DateOnly today)
     {
         const string id = "M03.last-install";
         var title = T("Dernier correctif Windows installé");
@@ -1015,10 +1062,14 @@ public sealed class WindowsUpdateModule : IAuditModule
             return Finding.Unknown(id, title, T("Windows n'indique aucune date d'installation de correctif."), UpdateCategory);
         }
 
-        var latest = dated.MaxBy(entry => entry.Date);
+        // La liste mélange tout (.NET, pile de maintenance…) : la date la plus récente ne vaut que si le correctif cumulatif n'est pas reconnu.
+        var newest = dated.MaxBy(entry => entry.Date);
+        var cumulative = InstalledCumulativeUpdates(registry, revision);
+        var known = dated.Where(entry => cumulative.Contains(entry.HotFix ?? string.Empty, StringComparer.OrdinalIgnoreCase)).ToList();
+        var latest = known.Count == 0 ? newest : known.MaxBy(entry => entry.Date);
         var date = latest.Date!.Value;
 
-        var age = Math.Max(0, today.DayNumber - date.DayNumber);
+        var age = AgeOf(date);
         var stale = age > MaxInstallAgeDays;
         return new Finding
         {
@@ -1027,16 +1078,26 @@ public sealed class WindowsUpdateModule : IAuditModule
             Category = UpdateCategory,
             Status = stale ? FindingStatusExtensions.ForDeviation(Severity.Medium) : FindingStatus.Ok,
             Severity = Severity.Medium,
-            Current = T("{0} installé le {1} ({2})", latest.HotFix ?? T("correctif"), ShortDate(date), Ago(age)),
+            Current = Describe(latest),
+            FormerCurrent = latest == newest ? null : Describe(newest),
+
+            // L'âge change tous les jours : la marque suit le correctif et sa date. Elle ne tient plus quand l'âge a doublé depuis la marque.
+            State = new WantedState((latest.HotFix ?? string.Empty) + "|" + date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), age, WantedGap.Doubled),
             Expected = T("moins de {0} jours (seuil choisi par MAUS)", MaxInstallAgeDays),
             Explanation = T("Microsoft publie un correctif cumulatif de sécurité le deuxième mardi de chaque mois. Si aucun n'a été "
-                + "installé depuis plus de {0} jours (seuil choisi par MAUS), Windows Update est sans doute en pause, bloqué ou en panne.", MaxInstallAgeDays),
+                + "installé depuis plus de {0} jours (seuil choisi par MAUS), Windows Update est sans doute en pause, bloqué ou en panne.", MaxInstallAgeDays)
+                + (known.Count == 0 ? " " + T("Cette date peut être celle d'une autre mise à jour, comme .NET.") : string.Empty),
             Advice = stale
                 ? T("Lancez une recherche dans Paramètres > Windows Update. Si l'installation échoue, "
                     + "le constat « Mises à jour qui ont échoué » cite la mise à jour et le code noté par Windows.")
                 : null,
             SettingsPage = stale ? WindowsUpdatePage : null,
         };
+
+        int AgeOf(DateOnly day) => Math.Max(0, today.DayNumber - day.DayNumber);
+
+        string Describe((string? HotFix, DateOnly? Date) entry) =>
+            T("{0} installé le {1} ({2})", entry.HotFix ?? T("correctif"), ShortDate(entry.Date!.Value), Ago(AgeOf(entry.Date.Value)));
     }
 
     private static Finding DetectLastSearch(AutomaticUpdatesResults? results, DateTimeOffset now)
