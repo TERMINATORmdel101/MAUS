@@ -132,6 +132,42 @@ public sealed class NewPartPanelTests : IDisposable
         Assert.Equal(MainViewModel.TabFindings, vm.SelectedTab);
     });
 
+    /// <summary>« Qu'est-ce qui a changé ? » montre la pièce que cette carte annonce, et ne dit plus que rien n'a bougé.</summary>
+    [Fact]
+    public void What_changed_also_shows_a_new_part_between_its_two_audits() => UiThread.Run(async () =>
+    {
+        var vm = NewViewModel();
+        _bench.Results.Add(new ModuleResult("M06", "Effets visuels", [TestBench.Finding("M06.a")], TimeSpan.Zero));
+        IReadOnlyList<HardwarePart> others = [new(PartKind.Memory, "M", "M"), new(PartKind.Graphics, "G", "G"), new(PartKind.Disk, "D", "D")];
+        _reading = [Screen("A"), .. others];
+        await vm.RunAuditAsync();
+        await vm.RunAuditAsync();
+        Assert.Contains("Aucun changement relevé", vm.WhatChangedSummary, StringComparison.Ordinal);
+        Assert.DoesNotContain("ne sont pas comparées", vm.WhatChangedSummary, StringComparison.Ordinal);
+        Assert.DoesNotContain("Non lu", vm.WhatChangedSummary, StringComparison.Ordinal);
+
+        _reading = [Screen("A"), Screen("B"), .. others];
+        await vm.RunAuditAsync();
+
+        var row = Assert.Single(vm.WhatChangedRows);
+        Assert.Equal(Assert.Single(vm.NewPartChanges).Title, row.Title);
+        Assert.Contains("Relevé le", row.When, StringComparison.Ordinal);
+        Assert.False(row.HasDetail);
+        Assert.Contains("1 changement relevé", vm.WhatChangedSummary, StringComparison.Ordinal);
+        Assert.Contains("- " + row.Title + Environment.NewLine, vm.WhatChangedText(), StringComparison.Ordinal);
+
+        // Relevé avant les deux audits comparés : il n'est pas de cette période.
+        await vm.RunAuditAsync();
+        vm.WhatChangedChoice = vm.WhatChangedOptions[0];
+        Assert.Empty(vm.WhatChangedRows);
+
+        // À l'ouverture, la fiche n'est pas encore lue : la carte le dit, puis se complète.
+        var reopened = NewViewModel();
+        Assert.Contains("ne sont pas comparées", reopened.WhatChangedSummary, StringComparison.Ordinal);
+        await reopened.LoadNewPartAsync();
+        Assert.DoesNotContain("ne sont pas comparées", reopened.WhatChangedSummary, StringComparison.Ordinal);
+    });
+
     [Fact]
     public void A_graphics_card_leads_to_the_benchmark() => UiThread.Run(async () =>
     {

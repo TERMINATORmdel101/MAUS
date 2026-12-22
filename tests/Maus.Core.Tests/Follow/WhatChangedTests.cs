@@ -29,6 +29,58 @@ public sealed class WhatChangedTests : IDisposable
 
     private static WhatChangedReport Compare(AuditSnapshot older, AuditSnapshot newer) => WhatChanged.Compare([older, newer], older, newer);
 
+    /// <summary>
+    /// Les deux audits comparés d'office. Un audit par lettre, dans l'ordre : « M » à la main, « W » de la semaine sans droits, « R » de la
+    /// semaine avec droits, « P » partiel à la main, « A » à la main avec un autre compte ; « + » : le suivant est du même jour.
+    /// </summary>
+    [Theory]
+    [InlineData("MMW", 0, 1)] // l'audit de la semaine ne prend pas la place de deux audits à la main
+    [InlineData("MW", 0, 1)] // un seul audit à la main : la carte n'est jamais vide
+    [InlineData("WM", 0, 1)]
+    [InlineData("MWM", 0, 2)] // un audit sans droits au milieu lit moins
+    [InlineData("MRM", 0, 2)]
+    [InlineData("MM+M", 0, 2)] // une minute avant : l'audit d'un autre jour répond mieux
+    [InlineData("M+M", 0, 1)] // rien que ce jour-là : le précédent
+    [InlineData("MPM", 0, 2)]
+    [InlineData("PM", 0, 1)]
+    [InlineData("MAM", 0, 2)]
+    [InlineData("AM", 0, 1)]
+    [InlineData("WWW", 1, 2)]
+    public void The_pair_compared_by_default(string audits, int older, int newer)
+    {
+        ArgumentNullException.ThrowIfNull(audits);
+        var kept = new List<AuditSnapshot>();
+        var at = new DateTimeOffset(new DateTime(2026, 10, 1, 9, 0, 0, DateTimeKind.Local));
+        foreach (var letter in audits)
+        {
+            if (letter == '+')
+            {
+                at = at.AddDays(-1).AddMinutes(1);
+                continue;
+            }
+
+            kept.Add(new(at, "1", letter == 'W' ? AuditSnapshot.NoScore : 70, [], IsPartial: letter == 'P', Weekly: letter is 'W' or 'R', OtherAccount: letter == 'A'));
+            at = at.AddDays(1);
+        }
+
+        var pair = WhatChanged.PairToCompare(kept)!.Value;
+
+        Assert.Equal((older, newer), (kept.IndexOf(pair.Older), kept.IndexOf(pair.Newer)));
+    }
+
+    [Fact]
+    public void A_pair_needs_two_audits_and_keeps_the_newer_one_already_chosen()
+    {
+        static AuditSnapshot At(int day, bool weekly = false) => new(new DateTimeOffset(2026, 10, day, 9, 0, 0, TimeSpan.Zero), "1", weekly ? AuditSnapshot.NoScore : 70, [], Weekly: weekly);
+        Assert.Null(WhatChanged.PairToCompare([]));
+        Assert.Null(WhatChanged.PairToCompare([At(1)]));
+
+        var kept = new[] { At(1), At(3), At(5, weekly: true) };
+        var pair = WhatChanged.PairToCompare(kept, kept[2])!.Value;
+        Assert.Same(kept[1], pair.Older);
+        Assert.Same(kept[2], pair.Newer);
+    }
+
     [Fact]
     public void A_new_startup_program_is_shown_with_the_two_dates_that_frame_it()
     {

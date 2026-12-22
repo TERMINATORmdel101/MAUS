@@ -150,6 +150,7 @@ public sealed partial class WindowsUndidPanelTests
         Assert.False(bench.ViewModel.HasWindowsUndidPlainBuildNote);
         Assert.Contains("26200.900", bench.ViewModel.WindowsUndidBuildNote, StringComparison.Ordinal);
         Assert.Contains(Build, bench.ViewModel.WindowsUndidBuildNote, StringComparison.Ordinal);
+        Assert.Contains("dernier audit lancé à la main", bench.ViewModel.WindowsUndidBuildNote, StringComparison.Ordinal);
         Assert.Equal("En place", Assert.Single(bench.ViewModel.WindowsUndidInPlaceRows).State);
         Assert.Equal("Sur 1 correction que vous n'avez pas annulée\u00A0: 1 est toujours en place.", bench.ViewModel.WindowsUndidSummary);
     });
@@ -163,6 +164,7 @@ public sealed partial class WindowsUndidPanelTests
 
         Assert.False(bench.ViewModel.HasWindowsUndidBuildChange);
         Assert.True(bench.ViewModel.HasWindowsUndidPlainBuildNote);
+        Assert.StartsWith("Dernier audit lancé à la main", bench.ViewModel.WindowsUndidBuildNote, StringComparison.Ordinal);
         Assert.Contains($"Windows n'a pas changé de version depuis (build {Build})", bench.ViewModel.WindowsUndidBuildNote, StringComparison.Ordinal);
     });
 

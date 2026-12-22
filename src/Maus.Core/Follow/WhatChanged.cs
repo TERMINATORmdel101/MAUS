@@ -78,6 +78,9 @@ public sealed record PcChange(ChangeFamily Family, ChangeType Type, string Name,
 
     /// <summary>Verdict changé alors qu'un seul des deux audits a été fait avec un autre compte administrateur : il peut venir de là.</summary>
     public bool OtherAccount { get; init; }
+
+    /// <summary>Constat marqué « voulu » dans l'audit le plus récent.</summary>
+    public bool Acknowledged { get; init; }
 }
 
 /// <summary>Ce que MAUS ne peut pas comparer : une réponse à part entière, pas une erreur.</summary>
@@ -139,6 +142,34 @@ public static partial class WhatChanged
             .OrderBy(d => d.Name, StringComparer.Ordinal)
             .ToList();
         return kept.Count > MaxKept ? null : kept;
+    }
+
+    /// <summary>
+    /// Les deux audits que la carte compare d'elle-même ; <c>null</c> s'il n'y en a pas deux. Le plus récent : le dernier audit lancé à la
+    /// main, s'il en existe un autre avant lui (un audit de la semaine lit moins), sinon le dernier gardé. Celui d'en face, par ordre de
+    /// préférence : il lit au moins autant, avec le même compte ; il est d'un autre jour ; il n'est pas partiel ; il est le plus récent.
+    /// À défaut, celui qui précède.
+    /// </summary>
+    /// <param name="kept">Tous les audits gardés.</param>
+    /// <param name="newer">Le plus récent des deux, s'il est déjà choisi.</param>
+    public static (AuditSnapshot Older, AuditSnapshot Newer)? PairToCompare(IReadOnlyList<AuditSnapshot> kept, AuditSnapshot? newer = null)
+    {
+        ArgumentNullException.ThrowIfNull(kept);
+        var ordered = kept.OrderBy(s => s.At).ToList();
+        var byHand = ordered.FindLast(s => !s.Weekly);
+        if ((newer ?? (ordered.Exists(s => !s.Weekly && s.At < byHand!.At) ? byHand : ordered.LastOrDefault())) is not { } to)
+        {
+            return null;
+        }
+
+        var before = ordered.FindAll(s => s.At < to.At);
+        var from = before
+            .Where(s => s.ReadingLevel >= to.ReadingLevel && s.OtherAccount == to.OtherAccount)
+            .OrderBy(s => s.At.LocalDateTime.Date != to.At.LocalDateTime.Date)
+            .ThenBy(s => !s.IsPartial)
+            .ThenBy(s => s.At)
+            .LastOrDefault() ?? before.LastOrDefault();
+        return from is null ? null : (from, to);
     }
 
     /// <param name="kept">Tous les audits gardés : ceux qui sont entre les deux resserrent la date de chaque changement.</param>
@@ -408,6 +439,7 @@ public static partial class WhatChanged
                     MausVersionChanged = !_sameMaus,
                     ReadingChanged = verdict && older.ReadingLevel != newer.ReadingLevel,
                     OtherAccount = verdict && !_sameAccount,
+                    Acknowledged = change.Acknowledged,
                 });
             }
         }

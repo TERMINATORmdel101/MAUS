@@ -252,8 +252,6 @@ public static class Ui
 
     public static string WhatChangedIntro => T("Quand « ça marchait hier » : ce qui a bougé entre deux audits gardés sur ce PC. MAUS montre ce qui a changé et quand, pas ce qui cause votre souci : une chose apparue au même moment n'en est pas forcément l'origine.");
 
-    public static string WhatChangedCompareLabel => T("Comparer le dernier audit avec :");
-
     public static string WhatChangedNotesTitle => T("Ce que MAUS n'a pas pu comparer");
 
     public static string WhatChangedCopyLabel => T("Copier cette liste");

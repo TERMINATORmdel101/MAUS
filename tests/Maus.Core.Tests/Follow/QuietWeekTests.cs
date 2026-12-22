@@ -249,10 +249,25 @@ public class QuietWeekTests
     {
         var kept = Enumerable.Range(1, AuditSnapshotStore.KeepWeekly).Select(w => Weekly(w * 7, Finding("a"))).ToArray();
 
-        var summary = QuietWeek.Build(kept, Now.AddDays(-90), On, Now);
+        var summary = QuietWeek.Build(kept, Now.AddDays(-(AuditSnapshotStore.KeepWeekly * 7) - 1), On, Now);
 
         Assert.Contains($"Au moins {AuditSnapshotStore.KeepWeekly} audits", summary.Headline, StringComparison.Ordinal);
         Assert.Contains(summary.Notes, n => n.Contains("le plus ancien gardé", StringComparison.Ordinal));
+    }
+
+    /// <summary>Quatre audits gardés, tous après la visite : un fichier d'une version qui n'en gardait que quatre ne dit pas s'il y en a eu d'autres.</summary>
+    [Theory]
+    [InlineData(3, "3 audits depuis")]
+    [InlineData(4, "Au moins 4 audits")]
+    [InlineData(5, "Au moins 5 audits")]
+    public void Four_kept_audits_after_a_long_absence_are_a_minimum(int audits, string expected)
+    {
+        var kept = Enumerable.Range(1, audits).Select(w => Weekly(w * 7, Finding("a"))).ToArray();
+
+        Assert.StartsWith(expected, QuietWeek.Build(kept, Now.AddDays(-90), On, Now).Headline, StringComparison.Ordinal);
+
+        // Un audit gardé d'avant la visite : le compte est exact.
+        Assert.StartsWith($"{audits} audits depuis", QuietWeek.Build([Weekly(95, Finding("a")), .. kept], Now.AddDays(-90), On, Now).Headline, StringComparison.Ordinal);
     }
 
     [Fact]

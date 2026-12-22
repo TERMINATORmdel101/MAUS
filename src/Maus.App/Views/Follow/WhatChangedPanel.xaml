@@ -11,9 +11,13 @@
             <TextBlock Text="{Binding WhatChangedEmpty}" TextWrapping="Wrap"
                        Visibility="{Binding ShowWhatChangedEmpty, Converter={StaticResource BoolToVisibility}}" />
             <StackPanel Visibility="{Binding HasWhatChanged, Converter={StaticResource BoolToVisibility}}">
-                <TextBlock Text="{x:Static app:Ui.WhatChangedCompareLabel}" FontWeight="SemiBold" Margin="0,0,0,4" />
-                <ComboBox AutomationProperties.Name="{x:Static app:Ui.WhatChangedCompareLabel}" ToolTip="{x:Static app:Ui.WhatChangedCompareLabel}" MinWidth="260" HorizontalAlignment="Left" Margin="0,0,0,8"
+                <TextBlock Text="{Binding WhatChangedCompareLabel}" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,0,0,4" />
+                <ComboBox AutomationProperties.Name="{Binding WhatChangedCompareLabel}" ToolTip="{Binding WhatChangedCompareLabel}" MinWidth="260" HorizontalAlignment="Left" Margin="0,0,0,8"
                           ItemsSource="{Binding WhatChangedOptions}" SelectedItem="{Binding WhatChangedChoice}" DisplayMemberPath="Label" />
+                <StackPanel Margin="0,0,0,8" Visibility="{Binding HasWhatChangedWeekly, Converter={StaticResource BoolToVisibility}}">
+                    <TextBlock Text="{Binding WhatChangedWeeklyNote}" Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,0,0,4" />
+                    <Button Style="{StaticResource SoftButton}" Content="{Binding WhatChangedWeeklyLabel}" Command="{Binding WhatChangedWeeklyCommand}" HorizontalAlignment="Left" />
+                </StackPanel>
                 <TextBlock Text="{Binding WhatChangedSummary}" TextWrapping="Wrap" Margin="0,0,0,4" />
                 <TextBlock Text="{Binding WhatChangedVersionNote}" Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,0,0,4"
                            Visibility="{Binding HasWhatChangedVersionNote, Converter={StaticResource BoolToVisibility}}" />
@@ -26,7 +30,7 @@
                                         Visibility="{Binding HasOpen, Converter={StaticResource BoolToVisibility}}" />
                                 <StackPanel>
                                     <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap" />
-                                    <TextBlock Text="{Binding Detail}" TextWrapping="Wrap" />
+                                    <TextBlock Text="{Binding Detail}" TextWrapping="Wrap" Visibility="{Binding HasDetail, Converter={StaticResource BoolToVisibility}}" />
                                     <TextBlock Text="{Binding When}" FontSize="{StaticResource FontSizeSmall}" Style="{StaticResource Muted}" TextWrapping="Wrap" />
                                 </StackPanel>
                             </DockPanel>

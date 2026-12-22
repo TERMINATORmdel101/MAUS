@@ -101,7 +101,7 @@ public sealed class FollowShortListsTests
         var row = Assert.Single(HealthLogSummary.Build([Line(count) with { Boots = boots }]).Rows);
 
         Assert.Equal(hasRange, row.HasRange);
-        Assert.Equal(count >= 4, row.Variation.Contains("ces derniers temps", StringComparison.OrdinalIgnoreCase));
+        Assert.Equal(count >= 4, row.Variation.StartsWith("Pas d'écart net", StringComparison.Ordinal));
         Assert.DoesNotContain("NaN", row.Variation + row.Range, StringComparison.Ordinal);
     }
 
@@ -112,7 +112,7 @@ public sealed class FollowShortListsTests
 
         var row = Assert.Single(HealthLogSummary.Build([Line(4) with { Boots = boots }]).Rows);
 
-        Assert.Contains("reste dans l'écart", row.Variation, StringComparison.Ordinal);
+        Assert.StartsWith("Pas d'écart net", row.Variation, StringComparison.Ordinal);
     }
 
     [Fact]

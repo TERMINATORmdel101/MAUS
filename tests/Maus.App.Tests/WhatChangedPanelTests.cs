@@ -174,7 +174,7 @@ public sealed class WhatChangedPanelTests
     });
 
     [Fact]
-    public void The_version_warning_is_said_once_at_the_top_of_the_card() => UiThread.Run(() =>
+    public void A_verdict_changed_with_another_maus_version_says_so_on_its_line() => UiThread.Run(() =>
     {
         using var bench = new TestBench(
             Audit(0, Kept("M12.summary"), Kept("M05.a", FindingStatus.Ok, "M05")) with { MausVersion = "0.8.5" },
@@ -183,8 +183,149 @@ public sealed class WhatChangedPanelTests
 
         Assert.True(model.HasWhatChangedVersionNote);
         var row = Assert.Single(model.WhatChangedRows);
-        Assert.DoesNotContain("version", row.Detail, StringComparison.Ordinal);
+        Assert.EndsWith("MAUS a changé de version entre ces audits : ce verdict a pu changer avec lui.", row.Detail, StringComparison.Ordinal);
         return Task.CompletedTask;
+    });
+
+    private static AuditSnapshot Week(int day, params SnapshotFinding[] findings) => Audit(day, findings) with { Weekly = true, Score = AuditSnapshot.NoScore, Tasks = null };
+
+    [Fact]
+    public void A_later_weekly_audit_leaves_two_manual_audits_compared_and_a_button_compares_it() => UiThread.Run(() =>
+    {
+        using var bench = new TestBench(Audit(0, Kept("M12.summary")), Audit(5, Kept("M12.summary"), Kept("M12.hkcu-run-a")), Week(6, Kept("M12.summary"), Kept("M12.hkcu-run-a")));
+        var model = bench.ViewModel;
+
+        Assert.Contains(Date(5), model.WhatChangedCompareLabel, StringComparison.Ordinal);
+        Assert.Equal("Titre de M12.hkcu-run-a", Assert.Single(model.WhatChangedRows).Title);
+        Assert.True(model.HasWhatChangedWeekly);
+        Assert.Contains(Date(6), model.WhatChangedWeeklyNote, StringComparison.Ordinal);
+        var label = model.WhatChangedWeeklyLabel;
+
+        model.WhatChangedWeeklyCommand.Execute(null);
+
+        Assert.Contains(Date(6), model.WhatChangedCompareLabel, StringComparison.Ordinal);
+        Assert.Contains(Date(5), model.WhatChangedSummary, StringComparison.Ordinal);
+        Assert.Equal(2, model.WhatChangedOptions.Count);
+        Assert.NotEqual(label, model.WhatChangedWeeklyLabel);
+
+        model.WhatChangedWeeklyCommand.Execute(null);
+
+        Assert.Contains(Date(5), model.WhatChangedCompareLabel, StringComparison.Ordinal);
+        Assert.Single(model.WhatChangedRows);
+        return Task.CompletedTask;
+    });
+
+    [Fact]
+    public void Without_two_manual_audits_the_weekly_one_is_compared_and_no_button_is_shown() => UiThread.Run(() =>
+    {
+        using var bench = new TestBench(Audit(0, Kept("M12.summary")), Week(6, Kept("M12.summary")));
+
+        Assert.True(bench.ViewModel.HasWhatChanged);
+        Assert.False(bench.ViewModel.HasWhatChangedWeekly);
+        Assert.Contains(Date(6), bench.ViewModel.WhatChangedCompareLabel, StringComparison.Ordinal);
+        return Task.CompletedTask;
+    });
+
+    [Fact]
+    public void The_audit_chosen_by_the_person_stays_after_a_new_audit() => UiThread.Run(async () =>
+    {
+        using var bench = new TestBench(Audit(0, Kept("M06.a", module: "M06")), Audit(1, Kept("M06.a", module: "M06")), Audit(2, Kept("M06.a", module: "M06")));
+        bench.Results.Add(new("M06", "Effets visuels", [TestBench.Finding("M06.a", FindingStatus.Ok)], TimeSpan.Zero));
+        var model = bench.ViewModel;
+        Assert.Equal(Day.AddDays(1), model.WhatChangedChoice!.Value.At);
+        await model.RunAuditAsync();
+        Assert.Equal(Day.AddDays(2), model.WhatChangedChoice!.Value.At);
+
+        model.WhatChangedChoice = model.WhatChangedOptions.Single(o => o.Value.At == Day);
+        await model.RunAuditAsync();
+
+        Assert.Equal(4, model.WhatChangedOptions.Count);
+        Assert.Equal(Day, model.WhatChangedChoice!.Value.At);
+    });
+
+    [Fact]
+    public void A_wanted_finding_is_shown_as_such_in_both_comparisons() => UiThread.Run(async () =>
+    {
+        using var bench = new TestBench(Audit(0, Kept("M06.a", module: "M06"), Kept("M06.b", module: "M06")));
+        bench.Results.Add(new("M06", "Effets visuels", [TestBench.Finding("M06.a", FindingStatus.Info) with { AcknowledgedFrom = FindingStatus.Problem }, TestBench.Finding("M06.b", FindingStatus.Problem)], TimeSpan.Zero));
+        var model = bench.ViewModel;
+
+        await model.RunAuditAsync();
+
+        Assert.EndsWith("Marqué « voulu » par vous.", model.WhatChangedRows.Single(r => r.Title == "Titre de M06.a").Detail, StringComparison.Ordinal);
+        Assert.DoesNotContain("voulu", model.WhatChangedRows.Single(r => r.Title == "Titre de M06.b").Detail, StringComparison.Ordinal);
+        var wanted = model.AuditChanges.Single(r => r.Title == "Titre de M06.a");
+        Assert.Equal(Maus.App.Appearance.Tone.Grey, wanted.Tone);
+        Assert.EndsWith("Marqué « voulu » par vous.", wanted.Detail, StringComparison.Ordinal);
+        Assert.EndsWith("1 aggravé, 0 amélioré, 1 à ne pas comparer", model.ComparisonTitle, StringComparison.Ordinal);
+
+        // Un module se nomme, il ne se donne pas par son numéro.
+        Assert.All(model.AuditChanges, r => Assert.Contains("· Interface et effets visuels", r.Detail, StringComparison.Ordinal));
+    });
+
+    [Fact]
+    public void A_mark_set_or_removed_after_the_audit_updates_both_comparisons() => UiThread.Run(async () =>
+    {
+        using var bench = new TestBench(Audit(0, Kept("M06.a", module: "M06")), Audit(1, Kept("M06.a", module: "M06")));
+        var finding = TestBench.Finding("M06.a", FindingStatus.Problem);
+        bench.Results.Add(new("M06", "Effets visuels", [finding], TimeSpan.Zero));
+        var model = bench.ViewModel;
+        await model.RunAuditAsync();
+        model.ComparisonChoice = model.ComparisonOptions.Single(o => o.Value.At == Day);
+        model.WhatChangedChoice = model.WhatChangedOptions.Single(o => o.Value.At == Day);
+        model.IsComparisonOpen = true;
+        Check(wanted: false);
+
+        var marked = finding with { Status = FindingStatus.Info, AcknowledgedFrom = FindingStatus.Problem };
+        bench.Results[0] = new("M06", "Effets visuels", [marked], TimeSpan.Zero);
+        await ((Maus.App.ViewModels.IFindingActions)model).AcknowledgeAsync("M06", finding, true);
+        Check(wanted: true);
+
+        bench.Results[0] = new("M06", "Effets visuels", [finding], TimeSpan.Zero);
+        await ((Maus.App.ViewModels.IFindingActions)model).AcknowledgeAsync("M06", marked, false);
+        Check(wanted: false);
+
+        void Check(bool wanted)
+        {
+            var row = Assert.Single(model.AuditChanges);
+            Assert.Equal(wanted ? Maus.App.Appearance.Tone.Grey : Maus.App.Appearance.Tone.Rose, row.Tone);
+            Assert.Equal(wanted, row.Detail.EndsWith("Marqué « voulu » par vous.", StringComparison.Ordinal));
+            Assert.Equal(wanted, Assert.Single(model.WhatChangedRows).Detail.EndsWith("Marqué « voulu » par vous.", StringComparison.Ordinal));
+            Assert.EndsWith(wanted ? "0 aggravé, 0 amélioré, 1 à ne pas comparer" : "1 aggravé, 0 amélioré", model.ComparisonTitle, StringComparison.Ordinal);
+
+            // Les audits choisis et le volet ouvert restent ; le résumé gardé reste celui de l'audit.
+            Assert.Equal(Day, model.ComparisonChoice!.Value.At);
+            Assert.Equal(Day, model.WhatChangedChoice!.Value.At);
+            Assert.True(model.IsComparisonOpen);
+            Assert.False(Assert.Single(bench.KeptSnapshots[^1].Findings).Acknowledged);
+        }
+    });
+
+    [Fact]
+    public void Modules_not_read_are_named_not_numbered() => UiThread.Run(() =>
+    {
+        using var bench = new TestBench(Audit(0, Kept("M12.summary"), Kept("M05.a", module: "M05"), Kept("M08.a", module: "M08")), Audit(1, Kept("M12.summary")));
+
+        Assert.Contains(bench.ViewModel.WhatChangedNotes, n => n.Title.Contains("Alimentation", StringComparison.Ordinal) && n.Title.Contains("BIOS", StringComparison.Ordinal));
+        Assert.All(bench.ViewModel.WhatChangedNotes, n => Assert.DoesNotMatch(@"\bM\d\d\b", n.Title));
+        return Task.CompletedTask;
+    });
+
+    /// <summary>Le fichier des mesures occupé par un autre programme n'empêche pas de garder l'audit.</summary>
+    [Fact]
+    public void An_audit_is_kept_even_when_its_measures_cannot_be_written() => UiThread.Run(async () =>
+    {
+        using var bench = new TestBench(Audit(0, Kept("M11.disk-0-nvme", module: "M11")));
+        bench.Results.Add(new("M11", "Santé du matériel", [TestBench.Finding("M11.disk-0-nvme") with { Measures = new Dictionary<string, double> { [Maus.Core.Workshop.MeasureHistory.Wear] = 3 } }], TimeSpan.Zero));
+        var measures = Path.Combine(bench.Folder, "measures.json");
+        await File.WriteAllTextAsync(measures, "[]");
+        using (new FileStream(measures, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            await bench.ViewModel.RunAuditAsync();
+        }
+
+        Assert.Equal("[]", await File.ReadAllTextAsync(measures));
+        Assert.Equal(2, bench.KeptSnapshots.Count);
     });
 
     [Fact]

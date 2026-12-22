@@ -34,16 +34,34 @@ public sealed class BeforeAfterTests
     private static BeforeAfterRow One(JournalSession session, IEnumerable<DatedBootTime> boots) => Assert.Single(BeforeAfter.Build([session], boots).Rows);
 
     [Fact]
-    public void Overlapping_ranges_say_no_visible_effect_without_softening()
+    public void Overlapping_ranges_with_a_close_usual_time_say_no_clear_gap()
     {
         var row = One(Session(Day0, Entry("M12.a")), Boots([30, 32, 34, 36, 38], [29, 30, 31, 32, 33]));
 
         Assert.Equal(BeforeAfterVerdict.NoVisibleEffect, row.Verdict);
-        Assert.StartsWith("Aucun effet visible sur le temps de démarrage", row.Conclusion, StringComparison.Ordinal);
+        Assert.StartsWith("Pas d'écart net sur le temps de démarrage", row.Conclusion, StringComparison.Ordinal);
         Assert.Contains("34 s en général, de 30 à 38 s, sur 5 démarrages", row.Before, StringComparison.Ordinal);
         Assert.Contains("31 s en général, de 29 à 33 s, sur 5 démarrages", row.After, StringComparison.Ordinal);
         Assert.Null(row.Caution);
     }
+
+    /// <summary>Un seul démarrage hors du commun suffit à faire se toucher les séries : l'écart est dit, sans rien en conclure.</summary>
+    [Fact]
+    public void Overlapping_ranges_with_a_far_usual_time_show_the_gap_and_conclude_nothing()
+    {
+        var row = One(Session(Day0, Entry("M12.a")), Boots([60, 59, 61, 45, 60, 62], [30, 29, 31, 30, 47, 30]));
+
+        Assert.Equal(BeforeAfterVerdict.Unclear, row.Verdict);
+        Assert.Equal("Le temps habituel est passé de 60 s à 30 s, mais des démarrages se recouvrent. Un tel écart arrive aussi sans correction : MAUS n'en conclut rien.", row.Conclusion);
+        Assert.True(row.HasFigures);
+        Assert.Contains("Autre chose peut expliquer", row.Caution, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(new double[] { 28, 29, 30, 31, 32 }, new double[] { 20, 29, 30, 31, 50 })] // même temps habituel
+    [InlineData(new double[] { 39, 40, 40, 40, 41 }, new double[] { 37, 38, 38, 38, 39 })] // 5 % seulement
+    public void A_usual_time_that_hardly_moves_is_no_clear_gap(double[] before, double[] after) =>
+        Assert.Equal(BeforeAfterVerdict.NoVisibleEffect, One(Session(Day0, Entry("M12.a")), Boots(before, after)).Verdict);
 
     [Fact]
     public void Ranges_that_touch_count_as_overlapping()
@@ -101,12 +119,21 @@ public sealed class BeforeAfterTests
     [Fact]
     public void A_correction_that_cannot_touch_the_boot_gets_no_figure()
     {
-        var row = One(Session(Day0, Entry("M06.a", "M06")), Boots([40, 41, 42, 43, 44], [30, 31, 32, 33, 34]));
+        var summary = BeforeAfter.Build([Session(Day0, Entry("M06.a", "M06"))], Boots([40, 41, 42, 43, 44], [30, 31, 32, 33, 34]));
 
-        Assert.Equal(BeforeAfterVerdict.NotMeasurable, row.Verdict);
-        Assert.Equal("MAUS ne compare pas le temps de démarrage pour cette correction.", row.Conclusion);
-        Assert.False(row.HasFigures);
-        Assert.Null(row.Caution);
+        Assert.Empty(summary.Rows);
+        Assert.Equal((0, 1), (summary.Older, summary.Unrelated));
+    }
+
+    [Fact]
+    public void A_measurable_session_stays_shown_behind_ten_others()
+    {
+        var others = Enumerable.Range(1, 10).Select(i => Session(Day0.AddDays(i), Entry("M06." + i, "M06")));
+
+        var summary = BeforeAfter.Build([Session(Day0, Entry("M12.a")), .. others], []);
+
+        Assert.Contains("M12.a", Assert.Single(summary.Rows).Title, StringComparison.Ordinal);
+        Assert.Equal((0, 10), (summary.Older, summary.Unrelated));
     }
 
     [Fact]
@@ -192,12 +219,12 @@ public sealed class BeforeAfterTests
     [Fact]
     public void The_most_recent_sessions_come_first_and_the_others_are_counted()
     {
-        var sessions = Enumerable.Range(0, 12).Select(i => Session(Day0.AddDays(i), Entry("M06." + i, "M06"))).ToList();
+        var sessions = Enumerable.Range(0, 12).Select(i => Session(Day0.AddDays(i), Entry("M12." + i))).ToList();
 
         var summary = BeforeAfter.Build(sessions, []);
 
         Assert.Equal(10, summary.Rows.Count);
         Assert.Equal(2, summary.Older);
-        Assert.Contains("M06.11", summary.Rows[0].Title, StringComparison.Ordinal);
+        Assert.Contains("M12.11", summary.Rows[0].Title, StringComparison.Ordinal);
     }
 }

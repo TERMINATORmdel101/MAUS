@@ -216,5 +216,8 @@ public sealed partial class MainViewModel
         OnPropertyChanged(nameof(HasNewPartList));
         OnPropertyChanged(nameof(NewPartUnread));
         OnPropertyChanged(nameof(HasNewPartUnread));
+
+        // « Qu'est-ce qui a changé ? » montre aussi les pièces de cette fiche.
+        RefreshWhatChanged();
     }
 }

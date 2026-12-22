@@ -191,7 +191,7 @@ public sealed class KeptTitlesTests : IDisposable
         static Maus.Core.Fixes.JournalEntry Applied(string id, string title) => new()
         {
             ChangeId = id,
-            ModuleId = "M04",
+            ModuleId = "M12", // la carte « Avant / après » ne montre que ce qui peut toucher au démarrage
             ChangeTitle = title,
             Key = Maus.Core.Fixes.SettingKey.Registry("HKLM", @"Software\Essai", id),
             State = Maus.Core.Fixes.EntryState.Applied,

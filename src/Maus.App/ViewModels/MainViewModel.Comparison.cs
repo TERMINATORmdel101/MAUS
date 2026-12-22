@@ -230,6 +230,7 @@ public sealed partial class MainViewModel
             }
 
             NotifyJourney();
+            RefreshShownFollowCards();
             if (_simpleHome is { } home)
             {
                 ShowWeeklyProblems(home, HasAudit ? _auditAt : LastTestStarted());
@@ -256,12 +257,21 @@ public sealed partial class MainViewModel
                 {
                     history.Add(entry);
                 }
+            }
+            catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException)
+            {
+                // Sans ces mesures, l'audit se garde quand même.
+                Breadcrumbs.Add("mesures de l'audit non gardées (" + ex.GetType().Name + ")");
+            }
 
+            try
+            {
                 return _histories.Snapshots.Add(snapshot);
             }
             catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException)
             {
                 // Rien de grave : la comparaison se fera sur ce qui est déjà gardé, sans gêner l'audit.
+                Breadcrumbs.Add("résumé de l'audit non gardé (" + ex.GetType().Name + ")");
                 return null;
             }
         });
@@ -330,6 +340,31 @@ public sealed partial class MainViewModel
         }
     }
 
+    /// <summary>
+    /// Une marque « voulu » posée ou retirée après l'audit : les deux comparaisons la suivent tout de suite. En mémoire seulement : le
+    /// résumé gardé reste celui de l'audit.
+    /// </summary>
+    private void RefreshComparedMarks()
+    {
+        if (_currentSnapshot is not { } current)
+        {
+            return;
+        }
+
+        var marked = current.WithMarksOf(_results);
+        if (marked.Findings.SequenceEqual(current.Findings))
+        {
+            return;
+        }
+
+        _currentSnapshot = marked;
+        _snapshots = [.. _snapshots.Select(s => !s.Weekly && s.At == current.At ? s.WithMarksOf(_results) : s)];
+        RefreshComparison();
+
+        // Les listes et l'audit d'en face désignent les résumés d'avant : ils sont repris, et le choix de la personne reste.
+        RefreshWhatChangedChoices();
+    }
+
     private void RefreshComparison()
     {
         AuditChanges.Clear();
@@ -337,10 +372,12 @@ public sealed partial class MainViewModel
         {
             foreach (var change in AuditComparison.Compare(older, current))
             {
-                // Verdict changé en même temps que MAUS : en gris, ni aggravé ni amélioré (la règle a pu changer avec MAUS).
+                // Verdict changé en même temps que MAUS : en gris, ni aggravé ni amélioré (la règle a pu changer avec MAUS). En gris aussi, un
+                // changement que la personne a marqué « voulu » : il reste visible, sans être compté comme aggravé.
                 var bad = change.Kind is AuditChangeKind.Worse or AuditChangeKind.New;
-                AuditChanges.Add(change.Kind == AuditChangeKind.NotComparable || change.MausVersionChanged
-                    ? new AuditChangeRow("\uE9CE", Tone.Grey, change.Title, Describe(change))
+                var wanted = bad && change.Acknowledged;
+                AuditChanges.Add(change.Kind == AuditChangeKind.NotComparable || change.MausVersionChanged || wanted
+                    ? new AuditChangeRow("\uE9CE", Tone.Grey, change.Title, wanted ? Describe(change) + ". " + T("Marqué « voulu » par vous.") : Describe(change))
                     : new AuditChangeRow(bad ? "\uE74B" : "\uE74A", bad ? Tone.Rose : Tone.Mint, change.Title, Describe(change)));
             }
 
@@ -364,13 +401,13 @@ public sealed partial class MainViewModel
 
     private static string Describe(AuditChange change) => change.Kind switch
     {
-        AuditChangeKind.New => T("Nouveau : {0} · {1}", Labels.Of(change.After!.Value), change.ModuleId),
-        AuditChangeKind.Gone => T("N'est plus signalé (était : {0}) · {1}", Labels.Of(change.Before!.Value), change.ModuleId),
-        AuditChangeKind.NotComparable when change.OtherDevice => T("Ce n'est plus le même appareil à cette place qu'à l'audit précédent : son verdict ({0}) n'est pas comparé à celui d'avant · {1}", Labels.Of(change.After!.Value), change.ModuleId),
-        AuditChangeKind.NotComparable when change.After is { } after => T("Seulement dans cet audit ({0}) : c'est peut-être un contrôle ajouté par une nouvelle version de MAUS, pas un changement du PC · {1}", Labels.Of(after), change.ModuleId),
-        AuditChangeKind.NotComparable => T("N'est plus dans cet audit (était : {0}) : le contrôle a peut-être changé avec MAUS, pas forcément votre PC · {1}", Labels.Of(change.Before!.Value), change.ModuleId),
-        _ when change.MausVersionChanged => T("{0} → {1} : MAUS a changé de version entre ces audits, ce verdict a pu changer avec lui, pas forcément votre PC · {2}", Labels.Of(change.Before!.Value), Labels.Of(change.After!.Value), change.ModuleId),
-        _ => T("{0} → {1} · {2}", Labels.Of(change.Before!.Value), Labels.Of(change.After!.Value), change.ModuleId),
+        AuditChangeKind.New => T("Nouveau : {0} · {1}", Labels.Of(change.After!.Value), ModuleNames.Plain(change.ModuleId)),
+        AuditChangeKind.Gone => T("N'est plus signalé (était : {0}) · {1}", Labels.Of(change.Before!.Value), ModuleNames.Plain(change.ModuleId)),
+        AuditChangeKind.NotComparable when change.OtherDevice => T("Ce n'est plus le même appareil à cette place qu'à l'audit précédent : son verdict ({0}) n'est pas comparé à celui d'avant · {1}", Labels.Of(change.After!.Value), ModuleNames.Plain(change.ModuleId)),
+        AuditChangeKind.NotComparable when change.After is { } after => T("Seulement dans cet audit ({0}) : c'est peut-être un contrôle ajouté par une nouvelle version de MAUS, pas un changement du PC · {1}", Labels.Of(after), ModuleNames.Plain(change.ModuleId)),
+        AuditChangeKind.NotComparable => T("N'est plus dans cet audit (était : {0}) : le contrôle a peut-être changé avec MAUS, pas forcément votre PC · {1}", Labels.Of(change.Before!.Value), ModuleNames.Plain(change.ModuleId)),
+        _ when change.MausVersionChanged => T("{0} → {1} : MAUS a changé de version entre ces audits, ce verdict a pu changer avec lui, pas forcément votre PC · {2}", Labels.Of(change.Before!.Value), Labels.Of(change.After!.Value), ModuleNames.Plain(change.ModuleId)),
+        _ => T("{0} → {1} · {2}", Labels.Of(change.Before!.Value), Labels.Of(change.After!.Value), ModuleNames.Plain(change.ModuleId)),
     };
 
     // ----- Dernier audit, retrouvé à l'ouverture -----

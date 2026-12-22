@@ -193,12 +193,12 @@ public sealed partial class MainViewModel
         var when = at.LocalDateTime;
         if (!report.KnowsBothBuilds)
         {
-            return T("Dernier audit : le {0:g}. La version de Windows n'a pas pu être comparée.", when);
+            return T("Dernier audit lancé à la main : le {0:g}. La version de Windows n'a pas pu être comparée.", when);
         }
 
         return report.BuildChanged
-            ? T("Windows a changé de version depuis le dernier audit du {0:g} (build {1} → {2}). Les états ci-dessous datent d'avant ce changement : relancez l'audit pour savoir si vos corrections tiennent encore.", when, report.AuditBuild!, report.CurrentBuild!)
-            : T("Dernier audit : le {0:g}. Windows n'a pas changé de version depuis (build {1}).", when, report.CurrentBuild!);
+            ? T("Windows a changé de version depuis le dernier audit lancé à la main, celui du {0:g} (build {1} → {2}). Les états ci-dessous datent d'avant ce changement : relancez l'audit pour savoir si vos corrections tiennent encore.", when, report.AuditBuild!, report.CurrentBuild!)
+            : T("Dernier audit lancé à la main : le {0:g}. Windows n'a pas changé de version depuis (build {1}).", when, report.CurrentBuild!);
     }
 
     private string NextStepOf(FixHoldReport report, bool canRead, bool planKnown)

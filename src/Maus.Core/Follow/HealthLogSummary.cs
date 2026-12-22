@@ -62,22 +62,24 @@ public sealed record HealthLogSummary(IReadOnlyList<HealthLogRow> Rows, IReadOnl
 
     private static void AddDisks(List<HealthLogEntry> audits, HealthLogEntry? last, List<HealthLogRow> rows, List<string> notes, List<string> unread)
     {
-        var groups = audits
-            .SelectMany(e => (e.Disks ?? []).Select(d => (e.At, Disk: d)))
-            .GroupBy(x => (x.Disk.Id, x.Disk.Name, x.Disk.Source))
-            .OrderBy(g => g.Key.Id, StringComparer.Ordinal)
-            .ToList();
-
         // Deux disques du même modèle lus ensemble : seul le numéro que Windows leur donne les sépare, et il peut s'échanger d'un démarrage à l'autre.
         var twins = audits
             .SelectMany(e => (e.Disks ?? []).GroupBy(d => d.Name, StringComparer.Ordinal).Where(g => g.Select(d => d.Id).Distinct(StringComparer.Ordinal).Count() > 1).Select(g => g.Key))
             .ToHashSet(StringComparer.Ordinal);
+
+        // Seul de son modèle, un disque se suit par son nom : Windows a pu lui donner un autre numéro, quand un disque a été ajouté ou retiré.
+        // Limite : remplacé par un disque du même modèle, il continue la même courbe, car le carnet ne garde aucun numéro de série.
+        var groups = audits
+            .SelectMany(e => (e.Disks ?? []).Select(d => (e.At, Disk: d)))
+            .GroupBy(x => (Id: twins.Contains(x.Disk.Name) ? x.Disk.Id : null, x.Disk.Name, x.Disk.Source))
+            .OrderBy(g => g.Last().Disk.Id, StringComparer.Ordinal)
+            .ToList();
         foreach (var group in groups)
         {
             var (id, name, source) = group.Key;
-            var twin = twins.Contains(name);
-            var shown = twin ? T("{0} (disque {1} de Windows)", name, id) : name;
-            var inLast = last?.Disks?.FirstOrDefault(d => d.Id == id && d.Name == name && d.Source == source);
+            var twin = id is not null;
+            var shown = twin ? T("{0} (disque {1} de Windows)", name, id!) : name;
+            var inLast = last?.Disks?.FirstOrDefault(d => (!twin || d.Id == id) && d.Name == name && d.Source == source);
             var wear = group.Where(x => x.Disk.WearPercent is not null).Select(x => new Point(x.At, x.Disk.WearPercent!.Value)).ToList();
             if (wear.Count > 0)
             {
@@ -227,7 +229,16 @@ public sealed record HealthLogSummary(IReadOnlyList<HealthLogRow> Rows, IReadOnl
     private static HealthLogRow ErrorsRow(string label, List<Point> points, bool readAtLast, HealthLogEntry? last)
     {
         var (first, latest) = (points[0], points[^1]);
-        var gap = latest.Value - first.Value;
+
+        // Compteur reparti de plus bas (disque remplacé par un neuf du même modèle, par exemple) : une hausse se compte depuis ce nouveau départ.
+        var restart = points.Count - 1;
+        while (restart > 0 && points[restart].Value >= points[restart - 1].Value)
+        {
+            restart--;
+        }
+
+        var start = latest.Value > points[restart].Value ? points[restart] : first;
+        var gap = latest.Value - start.Value;
         string variation;
         if (points.Count < 2)
         {
@@ -235,11 +246,11 @@ public sealed record HealthLogSummary(IReadOnlyList<HealthLogRow> Rows, IReadOnl
         }
         else if (gap > 0)
         {
-            variation = T("{0} de plus depuis le {1}. Ce nombre a augmenté : gardez une sauvegarde à jour.", Number(gap), Day(first.At));
+            variation = T("{0} de plus depuis le {1}. Ce nombre a augmenté : gardez une sauvegarde à jour.", Number(gap), Day(start.At));
         }
         else if (gap < 0)
         {
-            variation = T("{0} de moins depuis le {1} : compteur remis à zéro, probablement.", Number(-gap), Day(first.At));
+            variation = T("{0} de moins depuis le {1} : compteur remis à zéro, probablement.", Number(-gap), Day(start.At));
         }
         else
         {
@@ -257,8 +268,8 @@ public sealed record HealthLogSummary(IReadOnlyList<HealthLogRow> Rows, IReadOnl
     }
 
     /// <summary>
-    /// Le temps de démarrage varie d'un jour à l'autre : la médiane et la plage plutôt qu'un chiffre seul. La première moitié des
-    /// démarrages sert de référence : c'est ce PC qui dit ce qui est ordinaire pour lui, pas un seuil.
+    /// Le temps de démarrage varie d'un jour à l'autre : la médiane et la plage plutôt qu'un chiffre seul. Les premiers démarrages du
+    /// carnet servent de référence : ce PC n'est comparé qu'à lui-même (<see cref="BootComparison"/>).
     /// </summary>
     private static HealthLogRow BootRow(IReadOnlyList<DatedBootTime> boots, HealthLogEntry? last)
     {
@@ -281,18 +292,22 @@ public sealed record HealthLogSummary(IReadOnlyList<HealthLogRow> Rows, IReadOnl
             return Plural(boots.Count, T("{0} démarrage mesuré : c'est encore peu pour comparer, cette durée varie d'un jour à l'autre."), T("{0} démarrages mesurés : c'est encore peu pour comparer, cette durée varie d'un jour à l'autre."));
         }
 
-        var middle = boots.Count / 2;
-        var before = boots.Take(middle).Select(b => b.Seconds).ToList();
-        var after = boots.Skip(middle).Select(b => b.Seconds).ToList();
-        var (was, now, low, high) = (Median(before), Median(after), before.Min(), before.Max());
-        if (now < low)
+        // Les premiers et les derniers démarrages, sans mélange : la moitié de tout le carnet finirait par vouloir dire une année entière.
+        var before = boots.Take(Math.Min(boots.Count / 2, BootsInRange)).ToList();
+        var after = boots.TakeLast(Math.Min(boots.Count - (boots.Count / 2), BootsInRange)).ToList();
+        var compared = BootComparison.Compare([.. before.Select(b => b.Seconds)], [.. after.Select(b => b.Seconds)]);
+        object[] figures =
+        [
+            Number(compared.After), Day(after[0].At), Day(after[^1].At),
+            Number(compared.Before), Day(before[0].At), Day(before[^1].At),
+            Number(compared.Low), Number(compared.High), BootComparison.SmallestPercent,
+        ];
+        return compared.Gap switch
         {
-            return T("Démarrages plus courts qu'au début : en général {0} s ces derniers temps, contre {1} s, hors de l'écart du début ({2} à {3} s). MAUS constate ce changement, sans en connaître la cause.", Number(now), Number(was), Number(low), Number(high));
-        }
-
-        return now <= high
-            ? T("Ces derniers temps, en général {0} s, contre {1} s au début : cela reste dans l'écart du début ({2} à {3} s). C'est probablement la variation ordinaire d'un jour à l'autre.", Number(now), Number(was), Number(low), Number(high))
-            : T("Démarrages plus longs qu'au début : en général {0} s ces derniers temps, contre {1} s, hors de l'écart du début ({2} à {3} s). MAUS constate ce changement, sans en connaître la cause.", Number(now), Number(was), Number(low), Number(high));
+            BootGap.Shorter => T("Démarrages plus courts qu'au début : en général {0} s du {1} au {2}, contre {3} s du {4} au {5}. C'est hors de l'écart du début ({6} à {7} s pour la plupart) et au moins {8} % de moins : ces repères sont un choix de MAUS, pas une norme. MAUS constate ce changement, sans en connaître la cause.", figures),
+            BootGap.Longer => T("Démarrages plus longs qu'au début : en général {0} s du {1} au {2}, contre {3} s du {4} au {5}. C'est hors de l'écart du début ({6} à {7} s pour la plupart) et au moins {8} % de plus : ces repères sont un choix de MAUS, pas une norme. MAUS constate ce changement, sans en connaître la cause.", figures),
+            _ => T("Pas d'écart net : en général {0} s du {1} au {2}, contre {3} s du {4} au {5}. MAUS n'annonce un changement que si le temps habituel sort de l'écart du début ({6} à {7} s pour la plupart) et bouge d'au moins {8} % : ces repères sont un choix de MAUS, pas une norme.", figures),
+        };
     }
 
     /// <summary>

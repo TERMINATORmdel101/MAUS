@@ -1,3 +1,4 @@
+using Maus.Core.Diagnostics;
 using Maus.Core.Engine.Broker;
 using Maus.Core.Follow;
 using Maus.Core.Preferences;
@@ -112,6 +113,24 @@ public sealed partial class MainViewModel
         foreach (var name in new[] { nameof(QuietWeekHeadline), nameof(QuietWeekPoints), nameof(QuietWeekNotes), nameof(CanOpenQuietWeekSetting), nameof(QuietWeekSettingNote), nameof(HasQuietWeekSettingNote) })
         {
             OnPropertyChanged(name);
+        }
+    }
+
+    /// <summary>
+    /// Un audit vient d'être gardé : ce que la page « Suivi » montrait déjà se met à jour. Page affichée, « Avant et après » et « Les audits
+    /// de la semaine » se relisent, sans demander d'autorisation ; ce n'est pas une visite de plus. Ailleurs, elles se relisent en s'affichant.
+    /// </summary>
+    private void RefreshShownFollowCards()
+    {
+        foreach (var name in new[] { nameof(CanOpenQuietWeekSetting), nameof(QuietWeekSettingNote), nameof(HasQuietWeekSettingNote) })
+        {
+            OnPropertyChanged(name);
+        }
+
+        if (SelectedTab == TabFollow)
+        {
+            RefreshBeforeAfterAsync().Forget("avant et après : lecture");
+            ShowQuietWeekAsync().Forget("suivi : audits de la semaine");
         }
     }
 

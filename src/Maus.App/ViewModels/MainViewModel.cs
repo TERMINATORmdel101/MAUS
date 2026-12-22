@@ -409,6 +409,7 @@ public sealed partial class MainViewModel : ObservableObject
             _notReadAgain = !fresh && (_notReadAgain || _onlyVerifying);
             IsRunning = false;
             StopAuditClock();
+            RefreshShownFollowCards();
 
             // Un choix refusé pendant cet audit : l'accueil simple le dit dans son bandeau ; ailleurs, la phrase d'état ne montrait
             // que l'avancement.
@@ -563,6 +564,7 @@ public sealed partial class MainViewModel : ObservableObject
         }
 
         OnPropertyChanged(nameof(SelectedModule));
+        RefreshComparedMarks();
         await ReplanAsync();
         RefreshDashboard();
     }

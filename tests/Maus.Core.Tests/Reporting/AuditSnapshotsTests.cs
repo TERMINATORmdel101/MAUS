@@ -94,6 +94,19 @@ public sealed class AuditSnapshotsTests : IDisposable
         Assert.Equal(AuditChangeKind.Worse, Assert.Single(AuditComparison.Compare(oldSummary, newer)).Kind);
     }
 
+    /// <summary>Un changement porte la marque « voulu » de l'audit le plus récent, et d'elle seule.</summary>
+    [Fact]
+    public void A_change_says_whether_the_newer_audit_marks_it_as_wanted()
+    {
+        static SnapshotFinding Marked(string id, FindingStatus status, bool wanted) => new(id, "M01", id, status, Acknowledged: wanted);
+        var older = new AuditSnapshot(Day, "1", 70, [Marked("a", FindingStatus.Ok, false), Marked("b", FindingStatus.Ok, true)], MausVersion: "1");
+        var newer = new AuditSnapshot(Day.AddDays(1), "1", 70, [Marked("a", FindingStatus.Problem, true), Marked("b", FindingStatus.Problem, false), Marked("c", FindingStatus.Warning, true)], MausVersion: "1");
+
+        var wanted = AuditComparison.Compare(older, newer).Where(c => c.Acknowledged).Select(c => c.FindingId);
+
+        Assert.Equal(["a", "c"], wanted.Order(StringComparer.Ordinal));
+    }
+
     [Fact]
     public void The_device_of_a_finding_is_kept_in_the_summary()
     {
@@ -171,14 +184,15 @@ public sealed class AuditSnapshotsTests : IDisposable
             store.Add(new AuditSnapshot(Day.AddDays(i), "1", i, []));
         }
 
-        for (var i = 0; i < 6; i++)
+        for (var i = 0; i < AuditSnapshotStore.KeepWeekly + 2; i++)
         {
             store.Add(new AuditSnapshot(Day.AddDays(20 + i), "1", AuditSnapshot.NoScore, [], Weekly: true));
         }
 
         var kept = store.Load();
         Assert.Equal(12, kept.Count(s => !s.Weekly));
-        Assert.Equal(4, kept.Count(s => s.Weekly));
+        Assert.Equal(AuditSnapshotStore.KeepWeekly, kept.Count(s => s.Weekly));
+        Assert.Equal(13, AuditSnapshotStore.KeepWeekly); // un trimestre : ce qui est apparu pendant une longue absence reste daté
         Assert.True(kept[^1].Weekly);
         Assert.False(kept[^1].HasScore);
     }

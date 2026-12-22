@@ -6,14 +6,14 @@ namespace Maus.Core.Follow;
 /// <summary>Ce que la comparaison permet de dire d'une séance.</summary>
 public enum BeforeAfterVerdict
 {
-    /// <summary>Aucune correction de la séance ne peut toucher au démarrage : aucun chiffre.</summary>
-    NotMeasurable,
-
     /// <summary>Trop peu de démarrages d'un côté ou de l'autre : aucun chiffre.</summary>
     NotEnough,
 
-    /// <summary>Les deux plages se recouvrent.</summary>
+    /// <summary>Les deux plages se recouvrent, et le temps habituel n'a pas nettement bougé.</summary>
     NoVisibleEffect,
+
+    /// <summary>Le temps habituel a nettement bougé, mais les deux plages se recouvrent : MAUS n'en conclut rien.</summary>
+    Unclear,
 
     /// <summary>Plages séparées, démarrages plus courts après la séance.</summary>
     Shorter,
@@ -25,7 +25,7 @@ public enum BeforeAfterVerdict
 /// <summary>Une séance de corrections et ce que les démarrages mesurés en disent.</summary>
 /// <param name="Before">Médiane et plage avant la séance ; vide sans comparaison.</param>
 /// <param name="After">Médiane et plage après la séance ; vide sans comparaison.</param>
-/// <param name="Caution">Plages séparées : ce qui d'autre peut expliquer l'écart.</param>
+/// <param name="Caution">Écart visible : ce qui d'autre peut l'expliquer.</param>
 /// <param name="Note">Séance annulée, ou corrections de la séance que cette mesure ne concerne pas.</param>
 public sealed record BeforeAfterRow(string Title, BeforeAfterVerdict Verdict, string? Before, string? After, string Conclusion, string? Caution, string? Note)
 {
@@ -38,12 +38,15 @@ public sealed record BeforeAfterRow(string Title, BeforeAfterVerdict Verdict, st
     public bool HasNote => Note is not null;
 }
 
-/// <summary>Les séances montrées, et le nombre de séances plus anciennes qui ne le sont pas.</summary>
-public sealed record BeforeAfterSummary(IReadOnlyList<BeforeAfterRow> Rows, int Older);
+/// <summary>Les séances montrées, et le nombre de celles qui ne le sont pas.</summary>
+/// <param name="Older">Séances plus anciennes, dont une correction peut toucher au démarrage.</param>
+/// <param name="Unrelated">Séances dont aucune correction ne peut toucher au démarrage : aucun chiffre ne parlerait d'elles.</param>
+public sealed record BeforeAfterSummary(IReadOnlyList<BeforeAfterRow> Rows, int Older, int Unrelated);
 
 /// <summary>
 /// Avant et après, en vrai : les démarrages mesurés par Windows (carnet de santé) de part et d'autre d'une séance du journal.
-/// La séance n'est jamais présentée comme la cause : si les plages se recouvrent, rien ne se voit, et cela se dit tel quel.
+/// La séance n'est jamais présentée comme la cause : si les plages se recouvrent, MAUS n'en conclut rien,
+/// même quand le temps habituel a nettement bougé.
 /// </summary>
 public static class BeforeAfter
 {
@@ -97,8 +100,8 @@ public static class BeforeAfter
             .ToList();
         var measured = written.Where(s => s.Entries.Exists(e => WasWritten(e) && CanTouchBoot(e))).ToList();
         var ordered = boots.OrderBy(b => b.At).ToList();
-        var rows = written.Take(SessionsShown).Select(s => Row(s, ordered, measured)).ToList();
-        return new BeforeAfterSummary(rows, written.Count - rows.Count);
+        var rows = measured.Take(SessionsShown).Select(s => Row(s, ordered, measured)).ToList();
+        return new BeforeAfterSummary(rows, measured.Count - rows.Count, written.Count - measured.Count);
     }
 
     /// <summary>Une écriture ratée ou interrompue n'a rien changé de sûr : elle ne compte pas comme une correction faite.</summary>
@@ -108,19 +111,6 @@ public static class BeforeAfter
     {
         var applied = session.Entries.Where(WasWritten).ToList();
         var touching = applied.Where(CanTouchBoot).ToList();
-        if (touching.Count == 0)
-        {
-            var count = applied.DistinctBy(e => e.ChangeId).Count();
-            return new BeforeAfterRow(
-                Title(session, applied),
-                BeforeAfterVerdict.NotMeasurable,
-                null,
-                null,
-                count == 1 ? T("MAUS ne compare pas le temps de démarrage pour cette correction.") : T("MAUS ne compare pas le temps de démarrage pour ces corrections."),
-                null,
-                null);
-        }
-
         var putBack = touching.TrueForAll(e => e.State == EntryState.Reverted);
         DateTimeOffset? end = putBack ? PutBackAt(session, touching) : null;
         var before = boots.Where(b => b.At < session.CreatedAt).TakeLast(BootsPerSide).ToList();
@@ -140,15 +130,24 @@ public static class BeforeAfter
         var now = after.Select(b => b.Seconds).ToList();
         var beforeLine = T("Avant : {0} s en général, de {1} à {2} s, sur {3} démarrages", Number(HealthLogSummary.Median(was)), Number(was.Min()), Number(was.Max()), was.Count);
         var afterLine = T("Après : {0} s en général, de {1} à {2} s, sur {3} démarrages", Number(HealthLogSummary.Median(now)), Number(now.Min()), Number(now.Max()), now.Count);
-        if (was.Max() >= now.Min() && now.Max() >= was.Min())
+        var compared = BootComparison.Compare(was, now);
+        var overlap = was.Max() >= now.Min() && now.Max() >= was.Min();
+        if (overlap && compared.Gap == BootGap.None)
         {
-            return new BeforeAfterRow(title, BeforeAfterVerdict.NoVisibleEffect, beforeLine, afterLine, T("Aucun effet visible sur le temps de démarrage : les deux séries se chevauchent."), null, note);
+            return new BeforeAfterRow(title, BeforeAfterVerdict.NoVisibleEffect, beforeLine, afterLine, T("Pas d'écart net sur le temps de démarrage : les deux séries se chevauchent."), null, note);
         }
 
         var (from, to) = (before[0].At, after[^1].At);
         var caution = measured.Exists(s => !ReferenceEquals(s, session) && s.CreatedAt >= from && s.CreatedAt <= to)
             ? T("Autre chose peut expliquer cet écart : une autre séance de corrections du démarrage dans la même période, une mise à jour de Windows, un pilote ou un programme installé.")
             : T("Autre chose peut expliquer cet écart : une mise à jour de Windows, un pilote, un programme installé ou le démarrage rapide.");
+        if (overlap)
+        {
+            // Des semaines ordinaires donnent souvent un tel écart, sans aucune correction : il est montré, jamais attribué à la séance.
+            return new BeforeAfterRow(title, BeforeAfterVerdict.Unclear, beforeLine, afterLine,
+                T("Le temps habituel est passé de {0} s à {1} s, mais des démarrages se recouvrent. Un tel écart arrive aussi sans correction : MAUS n'en conclut rien.", Number(compared.Before), Number(compared.After)), caution, note);
+        }
+
         return now.Max() < was.Min()
             ? new BeforeAfterRow(title, BeforeAfterVerdict.Shorter, beforeLine, afterLine, T("Démarrages plus courts après la séance : les deux séries ne se chevauchent pas. Un lien avec cette correction est possible, pas certain."), caution, note)
             : new BeforeAfterRow(title, BeforeAfterVerdict.Longer, beforeLine, afterLine, T("Démarrages plus longs après la séance : les deux séries ne se chevauchent pas. Un lien avec cette correction est possible, pas certain."), caution, note);

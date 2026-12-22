@@ -29,7 +29,8 @@ public sealed record HardwarePart(PartKind Kind, string Key, string Name, long? 
 /// <param name="Count">Nombre de pièces identiques (deux barrettes du même modèle).</param>
 /// <param name="MissingSince">Absente d'une lecture qui a pourtant vu d'autres pièces du même genre, depuis cette date.</param>
 /// <param name="MissedReadings">Lectures successives où elle manquait.</param>
-public sealed record KeptPart(PartKind Kind, string Key, string Name, long? SizeBytes, int Count, DateTimeOffset FirstSeen, DateTimeOffset? MissingSince = null, int MissedReadings = 0);
+/// <param name="LowerSince">Écrans identiques : moins nombreux que <paramref name="Count"/> depuis cette date, sans confirmation pour l'instant.</param>
+public sealed record KeptPart(PartKind Kind, string Key, string Name, long? SizeBytes, int Count, DateTimeOffset FirstSeen, DateTimeOffset? MissingSince = null, int MissedReadings = 0, DateTimeOffset? LowerSince = null);
 
 public enum PartChangeKind
 {
@@ -132,9 +133,23 @@ public sealed record PartsCard(DateTimeOffset CreatedAt, DateTimeOffset UpdatedA
 
         // Revenue : elle était éteinte ou débranchée, ce n'est plus un changement.
         changes.RemoveAll(c => c.Change == PartChangeKind.NoLongerSeen && c.Kind == part.Kind && c.Key == part.Key);
+        var seen = known with { Name = part.Name, SizeBytes = part.SizeBytes, MissingSince = null, MissedReadings = 0, LowerSince = null };
+
+        // Un de deux écrans identiques est peut-être seulement éteint : comme pour un écran seul, une lecture ne suffit pas. Une barrette
+        // ou un disque en moins est annoncé tout de suite : il ne s'éteint pas tout seul, cela peut être une panne.
+        if (part.Kind == PartKind.Screen && count < known.Count)
+        {
+            if (known.LowerSince is not { } since || at - since < MissedConfirmAfter)
+            {
+                return seen with { LowerSince = known.LowerSince ?? at };
+            }
+
+            (at, readBefore) = (since, null);
+        }
+
         if (known.Count != count)
         {
-            // Retour au nombre d'avant (un des deux écrans identiques était éteint) : l'annonce précédente tombe.
+            // Retour au nombre d'avant : l'annonce précédente tombe.
             var undone = changes.FindLastIndex(c => c.Change == PartChangeKind.CountChanged && c.Kind == part.Kind && c.Key == part.Key);
             if (undone >= 0 && changes[undone].CountBefore == count)
             {
@@ -146,7 +161,7 @@ public sealed record PartsCard(DateTimeOffset CreatedAt, DateTimeOffset UpdatedA
             }
         }
 
-        return known with { Name = part.Name, SizeBytes = part.SizeBytes, Count = count, MissingSince = null, MissedReadings = 0 };
+        return seen with { Count = count };
     }
 
     private static KeptPart Missed(KeptPart part, List<PartChange> changes, DateTimeOffset at)
@@ -228,7 +243,8 @@ public sealed class PartsCardStore(string path, Action<TimeSpan>? wait = null)
         part is { Key: not null, Name: not null, Count: > 0 and <= PartsCard.MaxCount, MissedReadings: >= 0 and <= PartsCard.MissedToConfirm, SizeBytes: null or >= 0 }
         && Enum.IsDefined(part.Kind)
         && StoredValues.IsPossibleDate(part.FirstSeen)
-        && (part.MissingSince is null || StoredValues.IsPossibleDate(part.MissingSince.Value));
+        && (part.MissingSince is null || StoredValues.IsPossibleDate(part.MissingSince.Value))
+        && (part.LowerSince is null || StoredValues.IsPossibleDate(part.LowerSince.Value));
 
     private static bool IsWhole(PartChange? change) =>
         change is { Key: not null, Name: not null, SizeBytes: null or >= 0 }

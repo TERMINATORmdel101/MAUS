@@ -288,6 +288,21 @@ public sealed class HealthLogTests : IDisposable
     }
 
     [Fact]
+    public void A_disk_that_changes_its_windows_number_keeps_one_curve()
+    {
+        // Un disque ajouté a pris le numéro 0 : l'ancien porte maintenant le 1.
+        var rows = HealthLogSummary.Build([
+            new HealthLogEntry(Day) { Elevated = true, Disks = [new("0", "SSD A", HealthLog.SourceNvme, 10)] },
+            new HealthLogEntry(Day.AddDays(30)) { Elevated = true, Disks = [new("0", "SSD B", HealthLog.SourceNvme, 1), new("1", "SSD A", HealthLog.SourceNvme, 14)] },
+        ]).Rows;
+
+        Assert.Equal(["Usure du disque SSD B", "Usure du disque SSD A"], rows.Select(r => r.Label));
+        Assert.Equal([10d, 14], rows[1].Values);
+        Assert.Contains("10 %", rows[1].First, StringComparison.Ordinal);
+        Assert.All(rows, r => Assert.Null(r.Unread));
+    }
+
+    [Fact]
     public void Two_disks_of_the_same_model_are_numbered_and_their_curves_conclude_nothing()
     {
         // Windows échange leurs numéros d'un démarrage à l'autre : les deux courbes s'échangent aussi.
@@ -343,6 +358,22 @@ public sealed class HealthLogTests : IDisposable
         Assert.Equal([0d, 0, 2], row.Values);
     }
 
+    /// <summary>Compteur reparti de zéro, puis en hausse : la hausse se compte depuis ce nouveau départ.</summary>
+    [Theory]
+    [InlineData(new double[] { 40, 0, 8 }, "8 de plus depuis le {0}. Ce nombre a augmenté : gardez une sauvegarde à jour.", 1)]
+    [InlineData(new double[] { 5, 0, 8 }, "8 de plus depuis le {0}. Ce nombre a augmenté : gardez une sauvegarde à jour.", 1)]
+    [InlineData(new double[] { 40, 0, 0 }, "40 de moins depuis le {0} : compteur remis à zéro, probablement.", 0)]
+    [InlineData(new double[] { 0, 5, 3 }, "3 de plus depuis le {0}. Ce nombre a augmenté : gardez une sauvegarde à jour.", 0)]
+    public void Errors_that_rise_after_a_reset_are_counted_from_the_reset(double[] values, string expected, int since)
+    {
+        ArgumentNullException.ThrowIfNull(expected);
+        var entries = values.Select((v, i) => new HealthLogEntry(Day.AddDays(i)) { Disks = [new("0", "SSD A", HealthLog.SourceNvme, null, v)] }).ToList();
+
+        var variation = Assert.Single(HealthLogSummary.Build(entries).Rows).Variation;
+
+        Assert.Equal(expected.Replace("{0}", Day.AddDays(since).LocalDateTime.ToString("d", Maus.Core.Localization.Texts.Culture), StringComparison.Ordinal), variation);
+    }
+
     [Fact]
     public void Errors_back_to_their_first_count_do_not_hide_what_happened_in_between()
     {
@@ -360,7 +391,8 @@ public sealed class HealthLogTests : IDisposable
 
         Assert.Contains("En général 41", row.Range, StringComparison.Ordinal);
         Assert.Contains("de 30 à 50", row.Range, StringComparison.Ordinal);
-        Assert.Contains("probablement", row.Variation, StringComparison.Ordinal);
+        Assert.StartsWith("Pas d'écart net", row.Variation, StringComparison.Ordinal);
+        Assert.Contains("un choix de MAUS, pas une norme", row.Variation, StringComparison.Ordinal);
         Assert.Equal(6, row.Values.Count);
     }
 
@@ -381,6 +413,22 @@ public sealed class HealthLogTests : IDisposable
 
         Assert.StartsWith("Démarrages plus courts qu'au début", row.Variation, StringComparison.Ordinal);
         Assert.Contains("hors de l'écart", row.Variation, StringComparison.Ordinal);
+    }
+
+    /// <summary>Un démarrage hors du commun au début ne cache pas un vrai changement, et la phrase dit de quels jours elle parle.</summary>
+    [Fact]
+    public void The_last_boots_are_compared_with_the_first_ones_and_both_periods_are_dated()
+    {
+        var usual = Enumerable.Range(0, 100).Select(i => i == 10 ? 80d : 33 + (i % 5));
+        var slower = Enumerable.Range(0, 40).Select(i => 53d + (i % 5));
+
+        var row = Assert.Single(HealthLogSummary.Build([Boots(Day, [.. usual, .. slower])]).Rows);
+
+        Assert.StartsWith("Démarrages plus longs qu'au début : en général 55 s", row.Variation, StringComparison.Ordinal);
+        foreach (var day in new[] { 0, 29, 110, 139 })
+        {
+            Assert.Contains(Day.AddDays(day).LocalDateTime.ToString("d", Maus.Core.Localization.Texts.Culture), row.Variation, StringComparison.Ordinal);
+        }
     }
 
     [Fact]

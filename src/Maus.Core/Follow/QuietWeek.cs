@@ -65,6 +65,12 @@ public sealed record QuietWeekSummary(QuietWeekState State, string Headline, int
 /// </summary>
 public static class QuietWeek
 {
+    /// <summary>
+    /// Audits de la semaine que MAUS gardait au plus jusqu'à la 0.8.8.1. Un fichier écrit par elle peut en contenir quatre sans dire s'il y
+    /// en a eu d'autres avant : dès ce nombre, le compte est donné comme un minimum quand rien de gardé ne précède la dernière visite.
+    /// </summary>
+    private const int FormerKeepWeekly = 4;
+
     /// <param name="kept">Résumés gardés, audits lancés à la main compris (ignorés ici).</param>
     /// <param name="lastVisit">Dernière fois que cette carte a été vue ; <c>null</c> à la première visite. Une date à venir ou impossible est ignorée.</param>
     /// <param name="schedule">État de la tâche ; <c>null</c> s'il n'a pas pu être lu.</param>
@@ -132,7 +138,7 @@ public static class QuietWeek
             chain.Insert(0, older);
         }
 
-        var count = CountText(recent.Count, since is not null, since is not null && recent.Count == weekly.Count && weekly.Count >= AuditSnapshotStore.KeepWeekly);
+        var count = CountText(recent.Count, since is not null, since is not null && recent.Count == weekly.Count && weekly.Count >= FormerKeepWeekly);
         if (chain.Count < 2)
         {
             return new(QuietWeekState.NotComparable, $"{count}, {T("pas encore de point de comparaison.")}", recent.Count, [], notes);

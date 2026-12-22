@@ -16,7 +16,7 @@ public sealed partial class BeforeAfterPanelTests
 {
     private static readonly DateTimeOffset Session = new(2026, 9, 1, 12, 0, 0, TimeSpan.Zero);
 
-    private static JournalSession StartupSession() => new()
+    private static JournalSession StartupSession(string module = "M12") => new()
     {
         Id = "20260901-120000-abcdef",
         CreatedAt = Session,
@@ -25,7 +25,7 @@ public sealed partial class BeforeAfterPanelTests
             new JournalEntry
             {
                 ChangeId = "M12.a",
-                ModuleId = "M12",
+                ModuleId = module,
                 ChangeTitle = "Couper A",
                 Key = SettingKey.Registry("HKCU", @"Software\X", "A"),
                 State = EntryState.Applied,
@@ -69,6 +69,74 @@ public sealed partial class BeforeAfterPanelTests
         Assert.Empty(bench.ViewModel.BeforeAfterRows);
         Assert.Contains("rien à comparer", bench.ViewModel.BeforeAfterMessage, StringComparison.Ordinal);
     });
+
+    [Fact]
+    public void Sessions_that_cannot_touch_the_boot_are_counted_and_the_card_never_says_there_is_no_fix() => UiThread.Run(async () =>
+    {
+        using var bench = new TestBench();
+        bench.Sessions.Add(StartupSession("M06"));
+
+        await bench.ViewModel.RefreshBeforeAfterAsync();
+
+        Assert.Empty(bench.ViewModel.BeforeAfterRows);
+        Assert.Contains("Aucune séance à comparer", bench.ViewModel.BeforeAfterMessage, StringComparison.Ordinal);
+        Assert.Contains("1 séance n'est pas montrée", bench.ViewModel.BeforeAfterNote, StringComparison.Ordinal);
+    });
+
+    /// <summary>Ouverte pendant une écriture, la carte le dit, puis se relit toute seule à la fin.</summary>
+    [Fact]
+    public void Opened_during_a_writing_it_says_so_then_reads_again_at_the_end() => UiThread.Run(async () =>
+    {
+        using var bench = new TestBench();
+        bench.Sessions.Add(StartupSession());
+        WriteBoots(bench.HealthLogPath, [30, 32, 34, 36, 38], [29, 30, 31, 32, 33]);
+        var model = bench.ViewModel;
+        SetApplying(model, true);
+
+        await model.RefreshBeforeAfterAsync();
+        await model.RefreshBeforeAfterAsync();
+        Assert.Contains("en cours", model.BeforeAfterMessage, StringComparison.Ordinal);
+        Assert.Empty(model.BeforeAfterRows);
+        Assert.DoesNotContain("BrowseJournalAsync", bench.Fake.Calls);
+
+        SetApplying(model, false);
+        await UntilAsync(() => model.BeforeAfterRows.Count == 1);
+        Assert.False(model.HasBeforeAfterMessage);
+        Assert.Single(bench.Fake.Calls, c => c == "BrowseJournalAsync");
+    });
+
+    [Fact]
+    public void An_audit_started_from_the_page_refreshes_the_two_cards() => UiThread.Run(async () =>
+    {
+        using var bench = new TestBench();
+        bench.Results.Add(new ModuleResult("M06", "M06", [TestBench.Finding("M06.a")], TimeSpan.Zero));
+        bench.Sessions.Add(StartupSession());
+        var model = bench.ViewModel;
+        await model.ShowQuietWeekAsync();
+        Assert.False(model.CanOpenQuietWeekSetting);
+        var changed = new List<string?>();
+        model.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+        model.SelectedTab = MainViewModel.TabFollow;
+
+        await model.RunAuditAsync();
+
+        Assert.True(model.CanOpenQuietWeekSetting);
+        Assert.Contains(nameof(MainViewModel.CanOpenQuietWeekSetting), changed);
+        await UntilAsync(() => model.BeforeAfterRows.Count == 1 && changed.Contains(nameof(MainViewModel.QuietWeekHeadline)));
+        Assert.Null(bench.Store.Load().LastFollowVisit);
+    });
+
+    private static void SetApplying(MainViewModel model, bool value) => typeof(MainViewModel).GetProperty(nameof(MainViewModel.IsApplying))!.SetValue(model, value);
+
+    private static async Task UntilAsync(Func<bool> done)
+    {
+        for (var i = 0; i < 200 && !done(); i++)
+        {
+            await Task.Delay(25);
+        }
+
+        Assert.True(done());
+    }
 
     [Fact]
     public void A_damaged_log_shows_no_figure() => UiThread.Run(async () =>

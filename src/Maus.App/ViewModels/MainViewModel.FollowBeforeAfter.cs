@@ -1,4 +1,6 @@
 using System.Collections.ObjectModel;
+using System.ComponentModel;
+using Maus.Core.Diagnostics;
 using Maus.Core.Engine.Broker;
 using Maus.Core.Fixes;
 using Maus.Core.Follow;
@@ -12,6 +14,9 @@ public sealed partial class MainViewModel
 {
     private string _beforeAfterMessage = string.Empty;
     private string _beforeAfterNote = string.Empty;
+
+    /// <summary>Une écriture était en cours à la dernière lecture : la carte attend sa fin.</summary>
+    private bool _beforeAfterWaits;
 
     public ObservableCollection<BeforeAfterRow> BeforeAfterRows { get; } = [];
 
@@ -48,8 +53,21 @@ public sealed partial class MainViewModel
     /// <summary>Relit le journal, si cela ne demande rien, et le carnet. Sans l'un ou l'autre, aucun chiffre : la carte dit pourquoi.</summary>
     public async Task RefreshBeforeAfterAsync()
     {
-        if (_histories.HealthLog is not { } store || IsWriting)
+        if (_histories.HealthLog is not { } store)
         {
+            return;
+        }
+
+        if (IsWriting)
+        {
+            // Le journal change en ce moment : les lignes déjà montrées restent, et la carte se relit à la fin.
+            BeforeAfterMessage = T("Corrections ou annulation en cours : cette carte se relit toute seule à la fin.");
+            if (!_beforeAfterWaits)
+            {
+                _beforeAfterWaits = true;
+                PropertyChanged += OnWritingEnded;
+            }
+
             return;
         }
 
@@ -69,13 +87,27 @@ public sealed partial class MainViewModel
 
         var summary = BeforeAfter.Build(sessions, HealthLog.BootTimes(entries));
         var older = summary.Older > 0 ? Plural(summary.Older, T("{0} séance plus ancienne n'est pas affichée : elle reste dans l'Historique."), T("{0} séances plus anciennes ne sont pas affichées : elles restent dans l'Historique.")) : null;
+        var unrelated = summary.Unrelated > 0 ? Plural(summary.Unrelated, T("{0} séance n'est pas montrée : MAUS ne compare pas le temps de démarrage pour ses corrections."), T("{0} séances ne sont pas montrées : MAUS ne compare pas le temps de démarrage pour leurs corrections.")) : null;
 
         // Une seule fois sur la carte, même si plusieurs séances manquent de démarrages.
         var howToFill = summary.Rows.Any(r => r.Verdict == BeforeAfterVerdict.NotEnough) ? T("Le carnet de santé note les démarrages à chaque audit avec « Toutes les fonctionnalités ».") : null;
         ShowBeforeAfter(
             summary.Rows,
-            summary.Rows.Count == 0 ? T("Aucune correction appliquée pour l'instant : il n'y a rien à comparer. Après une séance de corrections, cette carte montre les démarrages d'avant et d'après.") : string.Empty,
-            string.Join(Environment.NewLine, new[] { howToFill, notice, older }.OfType<string>()));
+            summary.Rows.Count > 0 ? string.Empty
+                : summary.Unrelated > 0 ? T("Aucune séance à comparer pour l'instant : cette carte ne montre que les corrections qui peuvent toucher au temps de démarrage.")
+                : T("Aucune correction appliquée pour l'instant : il n'y a rien à comparer. Après une séance de corrections, cette carte montre les démarrages d'avant et d'après."),
+            string.Join(Environment.NewLine, new[] { howToFill, notice, older, unrelated }.OfType<string>()));
+    }
+
+    /// <summary>La fin de corrections comme celle d'une annulation rend « Appliquer la sélection » cliquable : c'est elle qui se remarque ici.</summary>
+    private void OnWritingEnded(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(CanApply) && !IsWriting)
+        {
+            PropertyChanged -= OnWritingEnded;
+            _beforeAfterWaits = false;
+            RefreshBeforeAfterAsync().Forget("avant et après : lecture");
+        }
     }
 
     private void ShowBeforeAfter(IReadOnlyList<BeforeAfterRow> rows, string message, string note)

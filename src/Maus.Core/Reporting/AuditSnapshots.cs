@@ -56,6 +56,18 @@ public sealed record AuditSnapshot(DateTimeOffset At, string Build, int Score, I
             Language: Texts.Language);
     }
 
+    /// <summary>
+    /// Le même audit avec les marques « voulu » de ces résultats, relus après un choix : l'état et la valeur constatés à l'audit ne
+    /// changent pas. Un constat absent de ces résultats garde sa marque.
+    /// </summary>
+    public AuditSnapshot WithMarksOf(IEnumerable<ModuleResult> results)
+    {
+        ArgumentNullException.ThrowIfNull(results);
+        var marks = results.SelectMany(r => r.Findings.Select(f => (Key: (r.ModuleId, f.Id), Wanted: f.AcknowledgedFrom is not null)))
+            .DistinctBy(m => m.Key).ToDictionary(m => m.Key, m => m.Wanted);
+        return this with { Findings = [.. Findings.Select(f => marks.TryGetValue((f.ModuleId, f.Id), out var wanted) ? f with { Acknowledged = wanted } : f)] };
+    }
+
     private static string? FrenchTitle(Finding finding) =>
         Texts.Language == "fr" || Follow.WhatChanged.IsStartupEntry(finding.Id) ? null : KeptTitles.FrenchOf(finding.Title, Texts.Language);
 
@@ -98,7 +110,8 @@ public enum AuditChangeKind
 /// <see cref="AuditChangeKind.NotComparable"/> parce qu'un autre appareil occupe la même place d'un audit à l'autre (écran débranché, disques
 /// renumérotés) : le verdict d'un appareil ne se compare pas à celui d'un autre (0.8.7.1).
 /// </param>
-public sealed record AuditChange(AuditChangeKind Kind, string Title, string ModuleId, FindingStatus? Before, FindingStatus? After, string? CurrentBefore = null, string? CurrentAfter = null, string? FindingId = null, bool MausVersionChanged = false, bool OtherDevice = false);
+/// <param name="Acknowledged">Marqué « voulu » dans l'audit le plus récent : le changement est montré, sans être compté comme une aggravation.</param>
+public sealed record AuditChange(AuditChangeKind Kind, string Title, string ModuleId, FindingStatus? Before, FindingStatus? After, string? CurrentBefore = null, string? CurrentAfter = null, string? FindingId = null, bool MausVersionChanged = false, bool OtherDevice = false, bool Acknowledged = false);
 
 /// <summary>
 /// Ce qui a changé entre deux audits : seulement les changements d'état, car une valeur lue (température, espace libre) bouge
@@ -155,12 +168,12 @@ public static class AuditComparison
                     && (NeedsAction(now.Status) || NeedsAction(then.Status)))
                 {
                     changes.Add(new(now.Status.Rank() > then.Status.Rank() ? AuditChangeKind.Worse : AuditChangeKind.Better, now.Title, now.ModuleId, then.Status, now.Status, then.Current, now.Current, id,
-                        !SameMausVersion(older, newer)));
+                        !SameMausVersion(older, newer), Acknowledged: now.Acknowledged));
                 }
             }
             else if (modulesBefore.Contains(now.ModuleId) && NeedsAction(now.Status))
             {
-                changes.Add(new(canSayNew ? AuditChangeKind.New : AuditChangeKind.NotComparable, now.Title, now.ModuleId, null, now.Status, null, now.Current, id));
+                changes.Add(new(canSayNew ? AuditChangeKind.New : AuditChangeKind.NotComparable, now.Title, now.ModuleId, null, now.Status, null, now.Current, id, Acknowledged: now.Acknowledged));
             }
         }
 
@@ -193,8 +206,8 @@ public sealed class AuditSnapshotStore(string path, Action<TimeSpan>? wait = nul
     /// <summary>Mois plus anciens dont le dernier audit est gardé, en plus : de quoi comparer avec « il y a un mois », même après plusieurs audits le même jour.</summary>
     private const int KeepMonths = 12;
 
-    /// <summary>Audits de la semaine gardés, en plus : ils ne doivent pas pousser dehors les audits à comparer.</summary>
-    public const int KeepWeekly = 4;
+    /// <summary>Audits de la semaine gardés, en plus : ils ne doivent pas pousser dehors les audits à comparer. Treize : un trimestre, pour dater ce qui est apparu pendant une longue absence.</summary>
+    public const int KeepWeekly = 13;
 
     private static readonly JsonSerializerOptions Options = new() { Converters = { new JsonStringEnumConverter() } };
 

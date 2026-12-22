@@ -148,15 +148,58 @@ public sealed class NewPartTests : IDisposable
     }
 
     [Fact]
-    public void A_count_change_is_announced_and_going_back_cancels_it()
+    public void A_twin_screen_switched_off_is_announced_at_the_second_reading_and_going_back_cancels_it()
     {
+        // Le second écran est peut-être seulement éteint : rien d'annoncé, et la fiche garde ses deux écrans.
         var card = PartsCard.Apply(null, [Screen("A"), Screen("A")], Day1);
         card = PartsCard.Apply(card, [Screen("A")], Day2)!;
+        card = PartsCard.Apply(card, [Screen("A")], Day2.AddMinutes(5))!;
+        Assert.Empty(card.Changes);
+        var kept = Assert.Single(card.Parts);
+        Assert.Equal(2, kept.Count);
+        Assert.Equal(Day2, kept.LowerSince);
+        Assert.Null(kept.MissingSince);
 
+        // Rallumé : tout est oublié.
+        var back = PartsCard.Apply(card, [Screen("A"), Screen("A")], Day3)!;
+        Assert.Empty(back.Changes);
+        Assert.Null(Assert.Single(back.Parts).LowerSince);
+
+        // Encore éteint un jour après : annoncé, à la date de la première lecture où il manquait.
+        card = PartsCard.Apply(card, [Screen("A")], Day3)!;
         var change = Assert.Single(card.Changes);
-        Assert.Equal((PartChangeKind.CountChanged, 2, 1), (change.Change, change.CountBefore!.Value, change.CountNow!.Value));
+        Assert.Equal((PartChangeKind.CountChanged, 2, 1, Day2), (change.Change, change.CountBefore!.Value, change.CountNow!.Value, change.At));
+        Assert.Null(change.ReadBefore);
+        Assert.Equal(1, Assert.Single(card.Parts).Count);
+        Assert.Null(card.Parts[0].LowerSince);
 
-        Assert.Empty(PartsCard.Apply(card, [Screen("A"), Screen("A")], Day3)!.Changes);
+        Assert.Empty(PartsCard.Apply(card, [Screen("A"), Screen("A")], Day3.AddDays(1))!.Changes);
+    }
+
+    [Fact]
+    public void One_more_screen_and_one_fewer_memory_stick_are_announced_at_once()
+    {
+        var more = Assert.Single(PartsCard.Apply(PartsCard.Apply(null, [Screen("A")], Day1), [Screen("A"), Screen("A")], Day2)!.Changes);
+        Assert.Equal((1, 2), (more.CountBefore!.Value, more.CountNow!.Value));
+
+        // Une barrette ne s'éteint pas toute seule : en moins, elle est peut-être en panne.
+        var stick = new HardwarePart(PartKind.Memory, "M", "M", 8L << 30);
+        var fewer = Assert.Single(PartsCard.Apply(PartsCard.Apply(null, [stick, stick], Day1), [stick], Day2)!.Changes);
+        Assert.Equal((2, 1, Day2), (fewer.CountBefore!.Value, fewer.CountNow!.Value, fewer.At));
+    }
+
+    [Fact]
+    public void The_waiting_date_of_a_twin_screen_is_kept_and_an_older_file_still_reads()
+    {
+        var store = new PartsCardStore(FilePath);
+        store.Update([Screen("A"), Screen("A")], Day1);
+        store.Update([Screen("A")], Day2);
+        Assert.Equal(Day2, Assert.Single(store.Load()!.Parts).LowerSince);
+
+        var older = System.Text.RegularExpressions.Regex.Replace(File.ReadAllText(FilePath), ",\\s*\"LowerSince\":\\s*\"[^\"]*\"", string.Empty);
+        Assert.DoesNotContain("LowerSince", older, StringComparison.Ordinal);
+        File.WriteAllText(FilePath, older);
+        Assert.Equal(2, Assert.Single(store.Load()!.Parts).Count);
     }
 
     [Fact]

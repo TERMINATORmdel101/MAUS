@@ -15,6 +15,9 @@ public sealed record WhatChangedRow(string Icon, string Title, string Detail, st
     public override string ToString() => Title;
 
     public bool HasOpen => Open is not null;
+
+    /// <summary>Le titre d'un changement de pièce dit déjà tout.</summary>
+    public bool HasDetail => Detail.Length > 0;
 }
 
 /// <summary>Une chose que MAUS ne peut pas comparer, et pourquoi.</summary>
@@ -24,14 +27,26 @@ public sealed record WhatChangedNote(string Title, string Detail)
 }
 
 /// <summary>
-/// « Qu'est-ce qui a changé ? » (page Suivi) : entre le dernier audit gardé et un précédent, au choix. Tout vient des résumés
-/// déjà en mémoire : aucune lecture de Windows, aucun moteur, aucune autorisation, rien de lancé à l'ouverture de la page.
+/// « Qu'est-ce qui a changé ? » (page Suivi) : entre un audit gardé et un précédent, au choix (<see cref="WhatChanged.PairToCompare"/> choisit
+/// d'office). Tout vient des résumés et de la fiche du matériel déjà en mémoire : aucune lecture de Windows, aucun moteur, aucune
+/// autorisation, rien de lancé à l'ouverture de la page.
 /// </summary>
 public sealed partial class MainViewModel
 {
     private ChoiceOption<AuditSnapshot>? _whatChangedChoice;
     private bool _loadingWhatChanged;
     private ParameterCommand? _whatChangedCopy;
+    private ParameterCommand? _whatChangedWeeklyCommand;
+
+    /// <summary>Le plus récent des deux audits comparés.</summary>
+    private AuditSnapshot? _whatChangedNewer;
+
+    /// <summary>L'audit de la semaine fait après lui, s'il y en a un : comparé seulement si la personne le demande.</summary>
+    private AuditSnapshot? _whatChangedWeekly;
+    private bool _whatChangedWeeklyAsked;
+
+    /// <summary>Date de l'audit que la personne a choisi elle-même dans la liste : repris tant qu'il y est.</summary>
+    private DateTimeOffset? _whatChangedChosenAt;
 
     public ObservableCollection<ChoiceOption<AuditSnapshot>> WhatChangedOptions { get; } = [];
 
@@ -46,10 +61,28 @@ public sealed partial class MainViewModel
         {
             if (SetProperty(ref _whatChangedChoice, value) && !_loadingWhatChanged)
             {
+                _whatChangedChosenAt = value?.Value.At ?? _whatChangedChosenAt;
                 RefreshWhatChanged();
             }
         }
     }
+
+    public string WhatChangedCompareLabel => _whatChangedNewer is { } newer ? T("Comparer l'audit du {0:g} avec :", newer.At.LocalDateTime) : string.Empty;
+
+    /// <summary>Un audit de la semaine plus récent que l'audit comparé d'office : il est annoncé, et un bouton le compare.</summary>
+    public bool HasWhatChangedWeekly => _whatChangedWeekly is not null;
+
+    public string WhatChangedWeeklyNote => _whatChangedWeekly is { } weekly
+        ? T("Un audit de la semaine est plus récent que votre dernier audit lancé à la main : celui du {0:g}. Il lit moins de choses.", weekly.At.LocalDateTime)
+        : string.Empty;
+
+    public string WhatChangedWeeklyLabel => _whatChangedWeeklyAsked ? T("Revenir à l'audit lancé à la main") : T("Comparer avec l'audit de la semaine");
+
+    public ICommand WhatChangedWeeklyCommand => _whatChangedWeeklyCommand ??= new ParameterCommand(_ =>
+    {
+        _whatChangedWeeklyAsked = !_whatChangedWeeklyAsked;
+        RefreshWhatChangedChoices();
+    });
 
     public bool HasWhatChanged => WhatChangedOptions.Count > 0;
 
@@ -111,7 +144,7 @@ public sealed partial class MainViewModel
 
         foreach (var row in WhatChangedRows)
         {
-            text.AppendLine().Append("- ").AppendLine(T("{0} : {1}", row.Title, row.Detail)).Append("  ").AppendLine(row.When);
+            text.AppendLine().Append("- ").AppendLine(row.HasDetail ? T("{0} : {1}", row.Title, row.Detail) : row.Title).Append("  ").AppendLine(row.When);
         }
 
         if (HasWhatChangedNotes)
@@ -132,20 +165,30 @@ public sealed partial class MainViewModel
         OnPropertyChanged(nameof(WhatChangedStatus));
     }
 
-    /// <summary>Audits gardés relus ou nouvel audit : le dernier reste la référence, le précédent est choisi d'office.</summary>
+    /// <summary>Audits gardés relus, nouvel audit ou bouton de l'audit de la semaine : le choix de la personne reste, sinon MAUS choisit.</summary>
     private void RefreshWhatChangedChoices()
     {
+        var pair = WhatChanged.PairToCompare(_snapshots);
+        _whatChangedWeekly = pair is { } found ? _snapshots.LastOrDefault(s => s.Weekly && s.At > found.Newer.At) : null;
+        _whatChangedWeeklyAsked &= _whatChangedWeekly is not null;
+        if (_whatChangedWeeklyAsked)
+        {
+            pair = WhatChanged.PairToCompare(_snapshots, _whatChangedWeekly);
+        }
+
+        _whatChangedNewer = pair?.Newer;
         _loadingWhatChanged = true;
         WhatChangedOptions.Clear();
-        if (_snapshots.LastOrDefault() is { } newest)
+        if (_whatChangedNewer is { } newer)
         {
-            foreach (var older in _snapshots.Where(s => s.At < newest.At).OrderByDescending(s => s.At))
+            foreach (var older in _snapshots.Where(s => s.At < newer.At).OrderByDescending(s => s.At))
             {
                 WhatChangedOptions.Add(new(AuditLabel(older), older));
             }
         }
 
-        WhatChangedChoice = WhatChangedOptions.FirstOrDefault();
+        WhatChangedChoice = WhatChangedOptions.FirstOrDefault(o => o.Value.At == _whatChangedChosenAt)
+            ?? WhatChangedOptions.FirstOrDefault(o => ReferenceEquals(o.Value, pair?.Older));
         _loadingWhatChanged = false;
         RefreshWhatChanged();
 
@@ -159,18 +202,25 @@ public sealed partial class MainViewModel
         WhatChangedNotes.Clear();
         WhatChangedSummary = string.Empty;
         WhatChangedVersionNote = string.Empty;
-        if (WhatChangedChoice?.Value is { } older && _snapshots.LastOrDefault() is { } newest)
+        if (WhatChangedChoice?.Value is { } older && _whatChangedNewer is { } newest)
         {
             var report = WhatChanged.Compare(_snapshots, older, newest);
 
-            // La note de tête dit déjà que MAUS a changé de version : pas besoin de le redire à chaque ligne.
+            // La note de tête parle déjà des contrôles ajoutés par une autre version : pas besoin de le redire sous chacun. Un verdict changé,
+            // elle n'en dit rien : sa ligne garde sa réserve.
             var versionSaid = !report.SameMausVersion;
             // Un programme inscrit à un seul endroit peut avoir deux lignes (réactivé, verdict changé) : ce sont les endroits qui se comptent.
             var sameName = report.Changes.Where(c => WhatChanged.StartupSource(c) is not null).GroupBy(c => c.Name, StringComparer.OrdinalIgnoreCase)
                 .Where(g => g.DistinctBy(c => c.FindingId, StringComparer.Ordinal).Count() > 1).Select(g => g.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
             foreach (var change in report.Changes)
             {
-                WhatChangedRows.Add(RowOf(change, versionSaid, sameName.Contains(change.Name)));
+                WhatChangedRows.Add(RowOf(change, sameName.Contains(change.Name)));
+            }
+
+            var parts = PartChangesBetween(older, newest);
+            foreach (var part in parts)
+            {
+                WhatChangedRows.Add(new("\uE950", part.Title, string.Empty, part.When, null, null));
             }
 
             foreach (var note in report.NotComparable)
@@ -180,9 +230,19 @@ public sealed partial class MainViewModel
 
             var from = older.At.LocalDateTime;
             var to = newest.At.LocalDateTime;
-            WhatChangedSummary = report.Changes.Count == 0
+            var count = report.Changes.Count + parts.Count;
+            WhatChangedSummary = count == 0
                 ? T("Aucun changement relevé entre l'audit du {0:g} et celui du {1:g}. Cela veut dire que rien n'a bougé dans ce que MAUS garde, pas que rien n'a bougé du tout.", from, to)
-                : T("Entre l'audit du {0:g} et celui du {1:g} : {2}.", from, to, Plural(report.Changes.Count, T("{0} changement relevé"), T("{0} changements relevés")));
+                : T("Entre l'audit du {0:g} et celui du {1:g} : {2}.", from, to, Plural(count, T("{0} changement relevé"), T("{0} changements relevés")));
+            if (!PartsReadFor(older, newest))
+            {
+                WhatChangedSummary += " " + T("Les pièces du PC (écran, mémoire, carte graphique, disque) ne sont pas comparées : MAUS n'a pas de fiche du matériel lue à ces deux dates.");
+            }
+            else if (HasNewPartUnread)
+            {
+                WhatChangedSummary += " " + NewPartUnread;
+            }
+
             if (!report.SameMausVersion)
             {
                 WhatChangedVersionNote = older.MausVersion is { } before && newest.MausVersion is { } after
@@ -195,11 +255,24 @@ public sealed partial class MainViewModel
         {
             nameof(HasWhatChanged), nameof(HasWhatChangedNotes), nameof(HasWhatChangedList), nameof(WhatChangedEmpty), nameof(ShowWhatChangedEmpty), nameof(WhatChangedSummary),
             nameof(WhatChangedVersionNote), nameof(HasWhatChangedVersionNote), nameof(WhatChangedLinkHint), nameof(HasWhatChangedLinkHint),
+            nameof(WhatChangedCompareLabel), nameof(HasWhatChangedWeekly), nameof(WhatChangedWeeklyNote), nameof(WhatChangedWeeklyLabel),
         })
         {
             OnPropertyChanged(name);
         }
     }
+
+    /// <summary>
+    /// Les changements de pièces relevés entre ces deux audits, dits comme sur la carte « J'ai changé une pièce ». Limite : une pièce qui
+    /// n'est plus détectée porte la date de la première lecture où elle manquait ; confirmée plus tard, elle reste comptée à cette date.
+    /// </summary>
+    private IReadOnlyList<PartChangeView> PartChangesBetween(AuditSnapshot older, AuditSnapshot newer) => _newPartCard is { } card
+        ? NewPartView.Build(card with { Changes = [.. card.Changes.Where(c => c.At > older.At && c.At <= newer.At)] }, [], null)
+        : [];
+
+    /// <summary>La fiche existait à l'audit d'avant et a été relue depuis : sans cela, l'absence de changement n'y prouve rien.</summary>
+    private bool PartsReadFor(AuditSnapshot older, AuditSnapshot newer) => _newPartCard is { } card
+        && ((card.CreatedAt <= older.At && card.UpdatedAt > older.At) || PartChangesBetween(older, newer).Count > 0);
 
     private static string AuditLabel(AuditSnapshot snapshot)
     {
@@ -218,13 +291,13 @@ public sealed partial class MainViewModel
     }
 
     /// <param name="sameName">Un programme de ce nom, inscrit à plusieurs endroits, a plusieurs lignes : celle d'une entrée de démarrage dit lequel.</param>
-    private WhatChangedRow RowOf(PcChange change, bool versionSaid, bool sameName)
+    private WhatChangedRow RowOf(PcChange change, bool sameName)
     {
         var hasFinding = change.FindingId is { } id && _results.Exists(r => r.Findings.Any(f => f.Id == id));
         return new(
             IconOf(change.Family),
             change.Family == ChangeFamily.Windows ? T("Version de Windows") : change.Name,
-            sameName && WhatChanged.StartupSource(change) is { } source ? DetailOf(change, versionSaid) + " · " + source : DetailOf(change, versionSaid),
+            sameName && WhatChanged.StartupSource(change) is { } source ? DetailOf(change) + " · " + source : DetailOf(change),
             T("Entre l'audit du {0:g} et celui du {1:g}", change.LastBefore.LocalDateTime, change.FirstAfter.LocalDateTime),
             hasFinding ? T("Voir le constat") : null,
             hasFinding ? new ParameterCommand(_ => OpenFollowedFinding(change.FindingId!)) : null);
@@ -239,7 +312,7 @@ public sealed partial class MainViewModel
         _ => "",
     };
 
-    private static string DetailOf(PcChange change, bool versionSaid) => change.Family switch
+    private static string DetailOf(PcChange change) => change.Family switch
     {
         ChangeFamily.Windows => T("Build {0} → {1}", change.Before, change.After),
         ChangeFamily.Startup => StartupDetail(change),
@@ -247,7 +320,7 @@ public sealed partial class MainViewModel
             ? T("Nouvelle tâche planifiée lancée à l'ouverture de session")
             : T("N'est plus lancée à l'ouverture de session (tâche retirée ou désactivée)"),
         ChangeFamily.Driver => DriverDetail(change),
-        _ => FindingDetail(change, versionSaid),
+        _ => FindingDetail(change),
     };
 
     private static string StartupDetail(PcChange change) => change.Type switch
@@ -267,7 +340,7 @@ public sealed partial class MainViewModel
         _ => T("Ce pilote n'est plus dans la liste : appareil débranché, pilote retiré ou remplacé par celui de Windows, MAUS ne sait pas lequel"),
     };
 
-    private static string FindingDetail(PcChange change, bool versionSaid)
+    private static string FindingDetail(PcChange change)
     {
         var detail = change.Type switch
         {
@@ -275,7 +348,12 @@ public sealed partial class MainViewModel
             ChangeType.Gone => T("Constat disparu (était : {0})", Labels.Of(change.StatusBefore!.Value)),
             _ => T("Constat : {0} → {1}", Labels.Of(change.StatusBefore!.Value), Labels.Of(change.StatusAfter!.Value)),
         };
-        if (change.MausVersionChanged && !versionSaid)
+        if (change.Acknowledged)
+        {
+            detail += ". " + T("Marqué « voulu » par vous.");
+        }
+
+        if (change.MausVersionChanged)
         {
             detail += ". " + T("MAUS a changé de version entre ces audits : ce verdict a pu changer avec lui.");
         }
@@ -293,7 +371,7 @@ public sealed partial class MainViewModel
         var at = note.At.LocalDateTime;
         return note.Reason switch
         {
-            NotComparableReason.ModuleNotRead => new(T("Modules non lus : {0}", note.Name), T("L'audit du {0:g} ne les a pas lus : rien n'y est comparé.", at)),
+            NotComparableReason.ModuleNotRead => new(T("Modules non lus : {0}", string.Join(ListSeparator, (note.Name ?? string.Empty).Split(", ").Select(ModuleNames.Plain))), T("L'audit du {0:g} ne les a pas lus : rien n'y est comparé.", at)),
             NotComparableReason.SourceNotRead => new(note.Name ?? string.Empty, note.WithoutRights
                 ? T("Non lu sans droits administrateur à l'audit du {0:g} : ses programmes ne sont pas comparés.", at)
                 : T("Non lu à l'audit du {0:g} : ses programmes ne sont pas comparés.", at)),
