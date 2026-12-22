@@ -21,11 +21,11 @@ public sealed partial class ShaderLibrary
     private readonly bool _useCache;
     private readonly Dictionary<string, ShaderCode> _compiled = new(StringComparer.Ordinal);
 
-    /// <param name="cacheFolder">Dossier du cache (par défaut %LOCALAPPDATA%\MAUSench-shaders).</param>
+    /// <param name="cacheFolder">Dossier du cache (par défaut %LOCALAPPDATA%\MAUS\bench-shaders).</param>
     /// <param name="useCache">Par défaut : seulement sans droits administrateur.</param>
     public ShaderLibrary(string? cacheFolder = null, bool? useCache = null)
     {
-        _cacheFolder = cacheFolder ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MAUS", "bench-shaders");
+        _cacheFolder = cacheFolder ?? Path.Combine(Maus.Core.Platform.UserData.Folder, "bench-shaders");
         _useCache = useCache ?? !Maus.Core.Platform.ProcessElevation.IsElevated();
     }
 

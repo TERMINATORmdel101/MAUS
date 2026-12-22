@@ -219,7 +219,7 @@ public sealed class MemorySnapshotStore(string directory)
     private static readonly JsonSerializerOptions Json = new() { WriteIndented = true };
 
     public static MemorySnapshotStore CreateDefault() =>
-        new(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MAUS", "memoire"));
+        new(Path.Combine(Platform.UserData.Folder, "memoire"));
 
     public void Save(MemorySnapshot snapshot)
     {

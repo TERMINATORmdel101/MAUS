@@ -92,7 +92,7 @@ public sealed unsafe partial class WindowsCoreTopology : ICoreTopology
 public sealed class FileCoreTestCheckpoint(string path) : ICoreTestCheckpoint
 {
     public static FileCoreTestCheckpoint CreateDefault() =>
-        new(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MAUS", "core-test.json"));
+        new(Path.Combine(Platform.UserData.Folder, "core-test.json"));
 
     public CoreTestCheckpoint? Load()
     {

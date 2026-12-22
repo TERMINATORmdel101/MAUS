@@ -240,7 +240,7 @@ public sealed class BenchmarkHistoryStore(string path, Action<TimeSpan>? wait = 
         clean: Clean);
 
     public static BenchmarkHistoryStore CreateDefault() =>
-        new(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MAUS", "benchmark-history.json"));
+        new(Path.Combine(UserData.Folder, "benchmark-history.json"));
 
     public string FilePath { get; } = path;
 

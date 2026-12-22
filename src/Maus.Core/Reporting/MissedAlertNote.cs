@@ -10,7 +10,7 @@ namespace Maus.Core.Reporting;
 public sealed class MissedAlertNote(string path)
 {
     public static MissedAlertNote CreateDefault() =>
-        new(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MAUS", "settings", "alerte-sans-reponse.txt"));
+        new(Path.Combine(Platform.UserData.Folder, "settings", "alerte-sans-reponse.txt"));
 
     public void Write(DateTimeOffset at, int problems)
     {

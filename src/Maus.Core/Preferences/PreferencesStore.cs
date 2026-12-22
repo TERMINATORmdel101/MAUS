@@ -92,7 +92,7 @@ public sealed class FilePreferencesStore(string directory, IDirectoryProtector p
 
     /// <summary>Dossier des choix d'affichage de l'utilisateur, écrits sans droits administrateur.</summary>
     public static string UserDirectory =>
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MAUS", "settings");
+        Path.Combine(UserData.Folder, "settings");
 
     /// <summary>
     /// Le magasin de toute l'application : l'état « fichier illisible, choix gardés en mémoire » vaut ainsi pour toute la

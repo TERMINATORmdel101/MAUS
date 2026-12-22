@@ -237,11 +237,8 @@ public sealed class HealthLogStore(string path, string? oldCoolingPath = null, A
         kept: Kept,
         clean: Clean);
 
-    public static HealthLogStore CreateDefault()
-    {
-        var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MAUS");
-        return new(Path.Combine(folder, "health-log.json"), Path.Combine(folder, "cooling.txt"));
-    }
+    public static HealthLogStore CreateDefault() =>
+        new(Path.Combine(UserData.Folder, "health-log.json"), Path.Combine(UserData.Folder, "cooling.txt"));
 
     /// <summary>Faux si le carnet n'a pas pu être relu (illisible ou abîmé) ; un carnet absent rend vrai et rien.</summary>
     public bool TryLoad(out IReadOnlyList<HealthLogEntry> entries)

@@ -188,7 +188,7 @@ public sealed class PartsCardStore(string path, Action<TimeSpan>? wait = null)
         clean: Clean);
 
     public static PartsCardStore CreateDefault() =>
-        new(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MAUS", "hardware-card.json"));
+        new(Path.Combine(UserData.Folder, "hardware-card.json"));
 
     /// <summary>La fiche ; <c>null</c> si le fichier est absent, abîmé ou momentanément illisible.</summary>
     public PartsCard? Load() => TryLoad(out var card) ? card : null;

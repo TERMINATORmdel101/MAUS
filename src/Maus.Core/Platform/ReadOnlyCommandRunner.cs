@@ -46,11 +46,11 @@ public sealed class ReadOnlyCommandRunner : ICommandRunner
 
     /// <summary>Seul emplacement admis pour le rapport de batterie de Windows : <c>%LOCALAPPDATA%\MAUS\rapports</c>.</summary>
     public static string BatteryReportPath =>
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MAUS", "rapports", "rapport-batterie.html");
+        Path.Combine(UserData.Folder, "rapports", "rapport-batterie.html");
 
     /// <summary>Seul emplacement admis pour le rapport XML de batterie, lu puis supprimé par MAUS : <c>%LOCALAPPDATA%\MAUS\rapports</c>.</summary>
     public static string BatteryHistoryPath =>
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MAUS", "rapports", "rapport-batterie.xml");
+        Path.Combine(UserData.Folder, "rapports", "rapport-batterie.xml");
 
     public static bool IsAllowed(string executable, IReadOnlyList<string> arguments)
     {

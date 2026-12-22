@@ -14,6 +14,7 @@ using Maus.Core;
 using Maus.Core.Diagnostics;
 using Maus.Core.Engine.Broker;
 using Maus.Core.Follow;
+using Maus.Core.Platform;
 using Maus.Core.Preferences;
 
 namespace Maus.App.Pages.Tests;
@@ -34,6 +35,7 @@ public sealed partial class HiddenMaus : IDisposable
     {
         // Avant tout appel à MAUS : si Windows ne suit pas, le test s'arrête ici et rien de MAUS n'est construit.
         BorrowProfile(_profile);
+        UserData.UseFolder(DataFolder);
         var thread = new Thread(Live) { IsBackground = true };
         thread.SetApartmentState(ApartmentState.STA);
         thread.Start();

@@ -22,6 +22,11 @@
     <Compile Include="..\Maus.App.Tests\TestBench.cs" Link="TestBench.cs" />
   </ItemGroup>
 
+  <!-- Aucun test n'écrit dans le suivi du PC qui les lance. -->
+  <ItemGroup>
+    <Compile Include="..\UserDataOfTests.cs" Link="UserDataOfTests.cs" />
+  </ItemGroup>
+
   <ItemGroup>
     <Using Include="System.IO" />
     <Using Include="Xunit" />

@@ -37,7 +37,7 @@ public sealed class WeeklyAttempts(string path, Action<TimeSpan>? wait = null)
         });
 
     public static WeeklyAttempts CreateDefault() =>
-        new(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MAUS", "weekly-attempts.json"));
+        new(Path.Combine(UserData.Folder, "weekly-attempts.json"));
 
     /// <summary>Du plus ancien au plus récent ; vide si le fichier est absent ou illisible.</summary>
     public IReadOnlyList<WeeklyAttempt> Load() => _file.Load();

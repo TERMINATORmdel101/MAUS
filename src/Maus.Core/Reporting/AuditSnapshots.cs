@@ -208,7 +208,7 @@ public sealed class AuditSnapshotStore(string path, Action<TimeSpan>? wait = nul
         Clean);
 
     public static AuditSnapshotStore CreateDefault() =>
-        new(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MAUS", "audit-snapshots.json"));
+        new(Path.Combine(UserData.Folder, "audit-snapshots.json"));
 
     /// <summary>Date de la dernière écriture du fichier, pour ne le relire que s'il a changé ; <c>null</c> si elle ne se lit pas.</summary>
     public DateTime? WrittenAt()

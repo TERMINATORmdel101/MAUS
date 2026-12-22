@@ -28,15 +28,15 @@ public sealed class BenchmarkHistory(string path, Action<TimeSpan>? wait = null,
         clean: Clean);
 
     public static BenchmarkHistory CreateDefault() =>
-        new(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MAUS", "benchmarks.json"));
+        new(Path.Combine(UserData.Folder, "benchmarks.json"));
 
     /// <summary>Historique du score de santé, à part pour ne pas évincer les tests (un audit par jour suffit à le remplir).</summary>
     public static BenchmarkHistory CreateHealth() =>
-        new(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MAUS", "health-history.json"));
+        new(Path.Combine(UserData.Folder, "health-history.json"));
 
     /// <summary>Mesures gardées dans le temps (disques, batterie, températures), à part : elles sont plus nombreuses.</summary>
     public static BenchmarkHistory CreateMeasures() =>
-        new(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MAUS", "measures-history.json"), maxEntries: 2000);
+        new(Path.Combine(UserData.Folder, "measures-history.json"), maxEntries: 2000);
 
     /// <summary>Passages enregistrés, pour l'affichage ; vide si l'historique est absent ou illisible.</summary>
     public IReadOnlyList<BenchmarkEntry> Load() => _file.Load();

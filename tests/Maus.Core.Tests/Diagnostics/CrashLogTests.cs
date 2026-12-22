@@ -1,5 +1,6 @@
 using Maus.Core.Diagnostics;
 using Maus.Core.Fixes;
+using Maus.Core.Platform;
 
 namespace Maus.Core.Tests.Diagnostics;
 
@@ -114,7 +115,7 @@ public sealed class CrashLogTests : IDisposable
 
     [Fact]
     public void A_process_without_rights_keeps_its_log_in_the_user_profile() =>
-        Assert.Equal(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MAUS", "logs"), CrashLog.UserFolder);
+        Assert.Equal(Path.Combine(UserData.Folder, "logs"), CrashLog.UserFolder);
 
     [Fact]
     public void An_unwritable_folder_gives_no_path_and_no_error()

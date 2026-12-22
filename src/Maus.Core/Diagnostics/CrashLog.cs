@@ -22,7 +22,7 @@ public static class CrashLog
 
     /// <summary>Dossier des journaux d'un processus sans droits : dans le profil de l'utilisateur.</summary>
     public static string UserFolder =>
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MAUS", "logs");
+        Path.Combine(Platform.UserData.Folder, "logs");
 
     /// <summary>Tests de l'interface : le journal va dans un dossier temporaire, jamais avec ceux du PC qui lance les tests.</summary>
     internal static void UseFolder(string folder)

@@ -55,6 +55,9 @@ public partial class SecurityGuardTests
         "Maus.App/ViewModels/MainViewModel.Home.cs", "Maus.App/ViewModels/ModuleViewModel.cs", "Maus.Core/Localization/Texts.cs",
     ];
 
+    /// <summary>Le dossier de la personne ne se demande qu'à <see cref="UserData"/> ; M19 y cherche l'Historique des fichiers de Windows.</summary>
+    private static readonly string[] ProfileReaders = ["Maus.Core/Modules/M19Backup/BackupModule.cs", "Maus.Core/Platform/UserData.cs"];
+
     [Theory]
     [InlineData("/k title MAUS", "/d /k title MAUS")]
     [InlineData("/s /k \"title MAUS\"", "/d /s /k \"title MAUS\"")]
@@ -210,6 +213,18 @@ public partial class SecurityGuardTests
     public void Format_templates_are_only_formatted_where_they_are_written_in_the_code() =>
         OnlyIn(FormatCall(), FormatCallers, "string.Format");
 
+    /// <summary>Une adresse écrite ailleurs échapperait aux tests, qui écriraient de nouveau dans le suivi du PC qui les lance.</summary>
+    [Fact]
+    public void Only_one_place_says_where_the_data_of_the_person_are() =>
+        OnlyIn(LocalProfile(), ProfileReaders, "Dossier de la personne");
+
+    [Fact]
+    public void Tests_never_use_the_data_of_the_person()
+    {
+        Assert.Equal(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MAUS"), UserData.DefaultFolder);
+        Assert.NotEqual(UserData.DefaultFolder, UserData.Folder);
+    }
+
     /// <summary>
     /// Apparence (0.8.4) : aucun XAML, thème ou « skin » lu depuis le disque ou téléchargé (XamlReader peut exécuter du code
     /// d'un fichier), aucune image ni ressource prise sur Internet ou à côté de l'exécutable (pack://siteoforigin).
@@ -285,6 +300,9 @@ public partial class SecurityGuardTests
 
     [GeneratedRegex(@"\b[Ss]tring\.Format\(")]
     private static partial Regex FormatCall();
+
+    [GeneratedRegex(@"SpecialFolder\.(LocalApplicationData|ApplicationData)\b")]
+    private static partial Regex LocalProfile();
 
     [GeneratedRegex(@"XamlReader\.(Load|Parse)|XamlServices\.(Load|Parse)")]
     private static partial Regex XamlLoader();

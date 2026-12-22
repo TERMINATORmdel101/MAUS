@@ -41,7 +41,7 @@ public sealed class HealthNoteStore(string path, Action<TimeSpan>? wait = null)
         clean: Clean);
 
     public static HealthNoteStore CreateDefault() =>
-        new(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MAUS", "health-notes.json"));
+        new(Path.Combine(UserData.Folder, "health-notes.json"));
 
     /// <summary>Faux si le fichier existe mais n'a pas pu être relu (illisible ou abîmé) ; un fichier absent rend vrai et rien.</summary>
     public bool TryLoad(out IReadOnlyList<HealthNote> notes) => _file.TryLoad(out notes);
