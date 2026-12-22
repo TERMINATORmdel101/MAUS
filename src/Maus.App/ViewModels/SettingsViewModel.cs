@@ -185,6 +185,7 @@ public sealed class SettingsViewModel : ObservableObject
             new(T("Normal (100 %)"), 1),
             new(T("Grand (115 %)"), 1.15),
             new(T("Très grand (130 %)"), 1.3),
+            new(T("Maximum (150 %)"), 1.5),
         ];
         if (!choices.Exists(c => IsSameZoom(c.Value, current)))
         {

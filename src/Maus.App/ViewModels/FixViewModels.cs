@@ -16,6 +16,9 @@ public sealed class MythViewModel(Maus.Core.Reporting.OptimizationMyth myth)
 
     public string Source => myth.Source.Host;
 
+    /// <summary>Le nom du bouton pour un lecteur d'écran : sans l'idée reçue, il se répète à l'identique sous chacune.</summary>
+    public string SeeSourceName => T("{0} : {1}", Ui.SeeSource, Claim);
+
     public ICommand OpenSourceCommand { get; } = new AsyncCommand(() =>
     {
         ShellLauncher.OpenUrl(myth.Source);
@@ -169,6 +172,9 @@ public sealed class SessionViewModel
 
     public ICommand RevertCommand { get; }
 
+    /// <summary>Le nom du bouton « Annuler cette séance » pour un lecteur d'écran : avec la date de la séance, car il y en a une par séance.</summary>
+    public string RevertName => T("{0} : {1}", Ui.RevertSession, When);
+
     public IReadOnlyList<SessionChangeViewModel> Changes { get; }
 
     /// <summary>Faite par un autre compte du PC : « Tout annuler » la laisse de côté, et l'écran le dit.</summary>
@@ -254,6 +260,9 @@ public sealed class SessionChangeViewModel
     public ICommand RevertCommand { get; }
 
     public string Title { get; }
+
+    /// <summary>Le nom du bouton « Annuler cette correction » pour un lecteur d'écran : la correction, puis la date de sa séance (la même correction peut avoir été faite plusieurs fois).</summary>
+    public string RevertName => T("{0} : {1}", Ui.Revert, Title + "  ·  " + _session.CreatedAt.ToLocalTime().ToString("f", Culture));
 
     public bool CanRevert => _entries.Any(e => e.State.IsOutstanding() && !_session.IsInAnotherProfile(e, _accountSid));
 

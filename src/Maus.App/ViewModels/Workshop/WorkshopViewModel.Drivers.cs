@@ -113,6 +113,17 @@ public sealed class GraphicsDriverCardViewModel
 
     public bool HasDownloadPage { get; }
 
+    /// <summary>Le nom des boutons de la carte pour un lecteur d'écran : le texte du bouton, puis la carte graphique visée.</summary>
+    public string RestartName => T("{0} : {1}", Ui.RestartDriver, Title);
+
+    public string ReinstallName => T("{0} : {1}", Ui.ReinstallDevice, Title);
+
+    public string BackupName => T("{0} : {1}", Ui.BackupDriver, Title);
+
+    public string RemoveName => T("{0} : {1}", Ui.RemoveDriver, Title);
+
+    public string DownloadName => T("{0} : {1}", Ui.DriverPage, Title);
+
     public string PackageNote => CanBackupOrRemove
         ? T("Pilote du fabricant ({0}) : il peut être sauvegardé, puis supprimé.", Driver.InfName ?? "?")
         : T("Pilote fourni par Windows ({0}) : MAUS ne propose ni de le sauvegarder ni de le supprimer.", Driver.InfName ?? "?");

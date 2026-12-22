@@ -533,7 +533,7 @@
                         <DataTemplate DataType="{x:Type vm:SimpleRow}">
                             <ContentControl Style="{StaticResource SimpleGlass}" Padding="18,16" Margin="0,14,0,0">
                                 <StackPanel>
-                                    <TextBlock Text="{Binding Title}" FontWeight="SemiBold" FontSize="{StaticResource FontSizeCardTitle}" TextWrapping="Wrap" />
+                                    <TextBlock Text="{Binding Title}" AutomationProperties.HeadingLevel="Level2" FontWeight="SemiBold" FontSize="{StaticResource FontSizeCardTitle}" TextWrapping="Wrap" />
                                     <TextBlock Text="{Binding Why}" Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,2,0,0" Visibility="{Binding HasWhy, Converter={StaticResource BoolToVisibility}}" />
                                     <!-- Encadré à lire avant d'agir (BitLocker avant une mise à jour du BIOS) : au-dessus du conseil, jamais replié. -->
                                     <Border Style="{StaticResource SimpleTile}" Padding="12,10" Margin="0,10,0,0" Visibility="{Binding HasCallout, Converter={StaticResource BoolToVisibility}}">
@@ -543,7 +543,7 @@
                                             </Border>
                                             <StackPanel>
                                                 <TextBlock Text="{Binding Callout}" TextWrapping="Wrap" />
-                                                <Button Style="{StaticResource SoftButton}" Content="{x:Static app:Ui.OpenWebPage}" ToolTip="{Binding CalloutLink, Mode=OneWay}" Command="{Binding OpenCalloutLinkCommand}" HorizontalAlignment="Left" Margin="0,8,0,0"
+                                                <Button Style="{StaticResource SoftButton}" Content="{x:Static app:Ui.OpenWebPage}" AutomationProperties.Name="{Binding OpenCalloutLinkName, Mode=OneWay}" ToolTip="{Binding CalloutLink, Mode=OneWay}" Command="{Binding OpenCalloutLinkCommand}" HorizontalAlignment="Left" Margin="0,8,0,0"
                                                         Visibility="{Binding HasCalloutLink, Converter={StaticResource BoolToVisibility}}" />
                                             </StackPanel>
                                         </DockPanel>
@@ -551,7 +551,7 @@
                                     <!-- Une correction existe, non cochée d'avance : dit avant le conseil, qui décrit comment faire à la main. -->
                                     <Border Style="{StaticResource SimpleTile}" Padding="12,10" Margin="0,10,0,0" Visibility="{Binding HasFix, Converter={StaticResource BoolToVisibility}}">
                                         <DockPanel>
-                                            <Button DockPanel.Dock="Right" Style="{StaticResource SoftButton}" Content="{x:Static vm:SimpleHomeViewModel.SeeFixText}" ToolTip="{x:Static app:Ui.FixThisTip}" Command="{Binding SeeFixCommand}" VerticalAlignment="Center" Margin="12,0,0,0" />
+                                            <Button DockPanel.Dock="Right" Style="{StaticResource SoftButton}" Content="{x:Static vm:SimpleHomeViewModel.SeeFixText}" AutomationProperties.Name="{Binding SeeFixName, Mode=OneWay}" ToolTip="{x:Static app:Ui.FixThisTip}" Command="{Binding SeeFixCommand}" VerticalAlignment="Center" Margin="12,0,0,0" />
                                             <TextBlock Text="{x:Static vm:SimpleHomeViewModel.FixExistsText}" TextWrapping="Wrap" VerticalAlignment="Center" />
                                         </DockPanel>
                                     </Border>
@@ -565,9 +565,9 @@
                                         </DockPanel>
                                     </Border>
                                     <WrapPanel Margin="0,6,0,0">
-                                        <Button Style="{StaticResource SoftButton}" Content="{x:Static app:Ui.OpenInWindows}" Command="{Binding OpenSettingsPageCommand}" Margin="0,4,8,0"
+                                        <Button Style="{StaticResource SoftButton}" Content="{x:Static app:Ui.OpenInWindows}" AutomationProperties.Name="{Binding OpenSettingsPageName, Mode=OneWay}" Command="{Binding OpenSettingsPageCommand}" Margin="0,4,8,0"
                                                 Visibility="{Binding HasSettingsPage, Converter={StaticResource BoolToVisibility}}" />
-                                        <Button Style="{StaticResource SoftButton}" Content="{x:Static app:Ui.OpenWebPage}" ToolTip="{Binding Link, Mode=OneWay}" Command="{Binding OpenLinkCommand}" Margin="0,4,8,0"
+                                        <Button Style="{StaticResource SoftButton}" Content="{x:Static app:Ui.OpenWebPage}" AutomationProperties.Name="{Binding OpenLinkName, Mode=OneWay}" ToolTip="{Binding Link, Mode=OneWay}" Command="{Binding OpenLinkCommand}" Margin="0,4,8,0"
                                                 Visibility="{Binding HasLink, Converter={StaticResource BoolToVisibility}}" />
                                     </WrapPanel>
                                     <StackPanel Margin="0,6,0,0" Visibility="{Binding HasUpdatePages, Converter={StaticResource BoolToVisibility}}">

@@ -122,6 +122,63 @@ public sealed class SmallViewModelsTests
         Assert.False(rows[1].HasNote);
     }
 
+    private sealed class NoFindingActions : IFindingActions
+    {
+        public Task AcknowledgeAsync(string moduleId, Finding finding, bool acknowledge) => Task.CompletedTask;
+
+        public void SetModuleAudited(string moduleId, bool audited)
+        {
+        }
+
+        public bool CanFix(Finding finding) => true;
+
+        public void Fix(Finding finding)
+        {
+        }
+    }
+
+    /// <summary>Vingt cartes donnent vingt fois « C'est voulu » : chaque bouton répété dit à un lecteur d'écran de quel constat il s'agit.</summary>
+    [Fact]
+    public void The_buttons_of_a_finding_say_which_finding_they_are_about()
+    {
+        var card = new FindingViewModel(TestBench.Finding("M06.essai"), "M06", new NoFindingActions());
+
+        Assert.Equal("Corriger : Titre de M06.essai", card.FixName);
+        Assert.Equal("C'est voulu : Titre de M06.essai", card.AcknowledgeName);
+        Assert.Equal("Signaler de nouveau : Titre de M06.essai", card.UnacknowledgeName);
+        Assert.Equal("Ouvrir la page web : Titre de M06.essai", card.OpenLinkName);
+        Assert.Equal("Ouvrir dans Windows : Titre de M06.essai", card.OpenSettingsPageName);
+        Assert.Equal("Essayer la fréquence maximale : Titre de M06.essai", card.TryRefreshName);
+    }
+
+    /// <summary>Dans l'Historique, « Annuler » se répète pour chaque correction : le nom dit laquelle, et de quelle séance.</summary>
+    [Fact]
+    public void The_undo_buttons_of_the_history_say_what_they_undo()
+    {
+        var session = SessionWith(Maus.Core.Fixes.EntryState.Applied, Maus.Core.Fixes.EntryState.Applied);
+        var row = new SessionViewModel(session, (_, _) => Task.CompletedTask);
+
+        Assert.Equal("Annuler cette séance : " + row.When, row.RevertName);
+        Assert.Equal(2, row.Changes.Select(c => c.RevertName).Distinct(StringComparer.Ordinal).Count());
+        Assert.All(row.Changes, c =>
+        {
+            Assert.StartsWith("Annuler cette correction : " + c.Title, c.RevertName, StringComparison.Ordinal);
+            Assert.Contains(row.When, c.RevertName, StringComparison.Ordinal);
+        });
+
+        var kept = new KeptRefreshRow("Écran : 60 → 144 Hz", "Revenir à 60 Hz", new AsyncCommand(() => { }));
+        Assert.Equal("Revenir à 60 Hz : Écran : 60 → 144 Hz", kept.UndoName);
+    }
+
+    [Fact]
+    public void The_buttons_of_a_line_of_the_space_analysis_say_which_folder_they_are_about()
+    {
+        var line = new SpaceEntryViewModel("Vidéos", @"C:\Essai\Vidéos", 1024, 4096, true, null, null);
+
+        Assert.Equal("Ouvrir : Vidéos", line.OpenName);
+        Assert.Equal("Emplacement : Vidéos", line.ShowName);
+    }
+
     /// <summary>« Annulée » dès qu'il ne reste plus rien à rendre : une valeur jamais écrite ne fait pas d'une correction une annulation partielle.</summary>
     [Theory]
     [InlineData("annulée", Maus.Core.Fixes.EntryState.Reverted, Maus.Core.Fixes.EntryState.Failed)]
@@ -3866,6 +3923,27 @@ public sealed class SmallViewModelsTests
 
             Assert.Equal(1.05, settings.Zoom.Value);
             Assert.Contains("105 %", settings.Zoom.Label, StringComparison.Ordinal);
+            Assert.Equal(6, settings.ZoomOptions.Count);
+        }
+        finally
+        {
+            Maus.App.Appearance.AppearanceManager.SetZoom(1);
+        }
+
+        return Task.CompletedTask;
+    });
+
+    [Fact]
+    public void The_largest_size_the_window_accepts_is_in_the_list_not_a_custom_one() => UiThread.Run(() =>
+    {
+        using var bench = new TestBench();
+        Maus.App.Appearance.AppearanceManager.SetZoom(1.5);
+        try
+        {
+            var settings = new SettingsViewModel(bench.Store);
+
+            Assert.Equal(1.5, settings.Zoom.Value);
+            Assert.Contains("150 %", settings.Zoom.Label, StringComparison.Ordinal);
             Assert.Equal(5, settings.ZoomOptions.Count);
         }
         finally

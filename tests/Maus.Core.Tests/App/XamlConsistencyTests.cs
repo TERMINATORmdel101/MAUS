@@ -169,6 +169,134 @@ public partial class XamlConsistencyTests
     }
 
     [Fact]
+    public void No_text_of_the_window_is_in_italic()
+    {
+        // L'italique gêne la lecture, surtout avec une dyslexie : le conseil se distingue par sa flèche, le risque par sa place.
+        var offenders = XamlFiles().Where(f => ItalicAttribute().IsMatch(File.ReadAllText(f))).Select(Path.GetFileName)
+            .Concat(CSharpFiles().Where(f => File.ReadAllText(f).Contains("FontStyles.Italic", StringComparison.Ordinal)).Select(Path.GetFileName))
+            .ToList();
+
+        Assert.True(offenders.Count == 0, "Texte en italique : " + string.Join(", ", offenders));
+    }
+
+    [Fact]
+    public void No_size_of_the_text_scale_is_under_twelve()
+    {
+        // Microsoft donne 12 comme plus petite taille d'un texte normal : la note et le petit texte ne descendent pas dessous.
+        var sizes = FontSizeKey().Matches(File.ReadAllText(Path.Combine(AppFolder(), "Themes", "Maus.xaml")))
+            .ToDictionary(m => m.Groups[1].Value, m => double.Parse(m.Groups[2].Value, System.Globalization.CultureInfo.InvariantCulture), StringComparer.Ordinal);
+
+        Assert.True(sizes.Count >= 8, $"{sizes.Count} tailles trouvées seulement : le motif de cet essai ne reconnaît plus l'échelle.");
+        Assert.All(sizes, size => Assert.True(size.Value >= 12, $"{size.Key} vaut {size.Value}, sous 12."));
+    }
+
+    [Fact]
+    public void Finding_and_change_cards_keep_their_lines_short()
+    {
+        // Sans largeur maximale, une ligne de texte compte 130 signes ou plus : l'œil perd la ligne au retour. Le texte tient sur environ
+        // 680 points. La carte n'est jamais alignée à gauche à la largeur de son texte (elle serait plus étroite qu'une voisine au texte
+        // court) : elle remplit une colonne bornée, collée à gauche. La mesure est dans PagesTests ; ici, la forme du modèle.
+        var width = double.Parse(ReadingCardWidth().Match(File.ReadAllText(Path.Combine(AppFolder(), "Themes", "Maus.xaml"))).Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
+        Assert.InRange(width, 640, 780);
+
+        var roots = CardRoot().Matches(MainWindowPages.Text()).Select(m => (Name: m.Groups[1].Value, Tag: m.Value)).ToList();
+        Assert.Equal(["ChangeCard", "FindingCard"], roots.Select(r => r.Name).Order(StringComparer.Ordinal));
+        Assert.All(roots, r =>
+        {
+            Assert.Contains("<Grid", r.Tag, StringComparison.Ordinal);
+            Assert.DoesNotContain("HorizontalAlignment=\"Left\"", r.Tag, StringComparison.Ordinal);
+            Assert.DoesNotContain("MaxWidth=", r.Tag, StringComparison.Ordinal);
+            var template = Regex.Match(MainWindowPages.Text(), $@"<DataTemplate x:Key=""{r.Name}"".*?<ColumnDefinition[^>]*>", RegexOptions.Singleline).Value;
+            Assert.Contains("<ColumnDefinition Width=\"*\" MaxWidth=\"{StaticResource ReadingCardWidth}\" />", template, StringComparison.Ordinal);
+            Assert.True(template.Length < 900, $"{r.Name} : la colonne bornée doit être la première chose du modèle.");
+        });
+    }
+
+    [Theory]
+    [InlineData("PageTitle", "Level1")]
+    [InlineData("ZoneTitle", "Level2")]
+    [InlineData("CardTitle", "Level3")]
+    public void The_titles_of_the_window_are_declared_as_headings(string style, string level)
+    {
+        // Au Narrateur, la touche H saute de titre en titre : sans cette déclaration, une page de trente constats se lit ligne par ligne.
+        var body = Regex.Match(File.ReadAllText(Path.Combine(AppFolder(), "Themes", "Maus.xaml")), $@"<Style x:Key=""{style}""[^>]*>(.*?)</Style>", RegexOptions.Singleline).Groups[1].Value;
+
+        Assert.Contains($"<Setter Property=\"AutomationProperties.HeadingLevel\" Value=\"{level}\" />", body, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void The_title_of_a_finding_and_of_a_fix_is_a_heading()
+    {
+        var window = MainWindowPages.Text();
+        foreach (var card in new[] { "FindingCard", "ChangeCard" })
+        {
+            var template = Regex.Match(window, $@"<DataTemplate x:Key=""{card}"".*?(?:</Window\.Resources>|</DataTemplate>)", RegexOptions.Singleline).Value;
+            var titles = TitleText().Matches(template).Select(m => m.Value).ToList();
+
+            Assert.True(titles.Count == 1, $"{card} : {titles.Count} titres trouvés, un seul est attendu.");
+            Assert.Contains("AutomationProperties.HeadingLevel=\"Level3\"", titles[0], StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public void The_repeated_buttons_say_what_they_are_about()
+    {
+        // Un bouton qui se répète à chaque carte, à chaque correction ou à chaque ligne porte un nom qui dit de quoi il s'agit : sans
+        // lui, un lecteur d'écran lit vingt fois « C'est voulu ». La liste est précise, un bouton qui n'y est pas garde son texte.
+        var window = MainWindowPages.Text();
+        var finding = Regex.Match(window, @"<DataTemplate x:Key=""FindingCard"".*?</Window\.Resources>", RegexOptions.Singleline).Value;
+        Assert.NotEmpty(finding);
+        var simple = File.ReadAllText(Path.Combine(AppFolder(), "Views", "SimpleHome.xaml"));
+        (string Where, string Content, string Name, int Count)[] repeated =
+        [
+            (finding, "Content=\"{Binding FixLabel, Mode=OneWay}\"", "FixName", 1),
+            (finding, "Content=\"{x:Static app:Ui.TryMaxRefresh}\"", "TryRefreshName", 1),
+            (finding, "ToolTip=\"{Binding Link, Mode=OneWay}\"", "OpenLinkName", 1),
+            (finding, "ToolTip=\"{Binding CalloutLink, Mode=OneWay}\"", "OpenCalloutLinkName", 1),
+            (finding, "ToolTip=\"{Binding SideNoteLink, Mode=OneWay}\"", "OpenSideNoteLinkName", 1),
+            (finding, "Content=\"{x:Static app:Ui.OpenInWindows}\"", "OpenSettingsPageName", 1),
+            (finding, "Content=\"{x:Static app:Ui.Wanted}\"", "AcknowledgeName", 1),
+            (finding, "Content=\"{Binding UnacknowledgeLabel, Mode=OneWay}\"", "UnacknowledgeName", 1),
+            (window, "Content=\"{Binding UndoLabel}\"", "UndoName", 1),
+            (window, "Content=\"{x:Static app:Ui.RevertSession}\"", "RevertName", 1),
+            (window, "Content=\"{x:Static app:Ui.Revert}\"", "RevertName", 1),
+            (window, "Content=\"{x:Static app:Ui.ShowEntry}\"", "ShowName", 2),
+            (window, "Content=\"{x:Static app:Ui.OpenEntry}\"", "OpenName", 1),
+            (window, "Content=\"{x:Static app:Ui.SeeSource}\"", "SeeSourceName", 1),
+            (window, "Content=\"{x:Static app:Ui.RestartDriver}\"", "RestartName", 1),
+            (window, "Content=\"{x:Static app:Ui.ReinstallDevice}\"", "ReinstallName", 1),
+            (window, "Content=\"{x:Static app:Ui.BackupDriver}\"", "BackupName", 1),
+            (window, "Content=\"{x:Static app:Ui.RemoveDriver}\"", "RemoveName", 1),
+            (window, "Content=\"{x:Static app:Ui.DriverPage}\"", "DownloadName", 1),
+            // « À faire vous-même » de l'accueil simple : les mêmes boutons, pour les mêmes constats.
+            (simple, "ToolTip=\"{Binding Link, Mode=OneWay}\"", "OpenLinkName", 1),
+            (simple, "ToolTip=\"{Binding CalloutLink, Mode=OneWay}\"", "OpenCalloutLinkName", 1),
+            (simple, "Content=\"{x:Static app:Ui.OpenInWindows}\"", "OpenSettingsPageName", 1),
+            (simple, "Content=\"{x:Static vm:SimpleHomeViewModel.SeeFixText}\"", "SeeFixName", 1),
+        ];
+
+        foreach (var (where, content, name, count) in repeated)
+        {
+            var buttons = ButtonTag().Matches(where).Select(m => m.Value).Where(tag => tag.Contains(content, StringComparison.Ordinal)).ToList();
+            Assert.True(buttons.Count == count, $"{content} : {buttons.Count} boutons trouvés, {count} attendus.");
+            Assert.All(buttons, tag => Assert.Contains($"AutomationProperties.Name=\"{{Binding {name}, Mode=OneWay}}\"", tag, StringComparison.Ordinal));
+        }
+    }
+
+    [Fact]
+    public void The_title_of_a_line_to_do_yourself_is_a_heading()
+    {
+        // Même défaut que sur la carte d'un constat : sans titre déclaré, la touche H du Narrateur ne s'arrête pas à chaque point à faire.
+        var simple = File.ReadAllText(Path.Combine(AppFolder(), "Views", "SimpleHome.xaml"));
+        var template = Regex.Match(simple, @"<DataTemplate DataType=""\{x:Type vm:SimpleRow\}"">\s*<ContentControl Style=""\{StaticResource SimpleGlass\}"" Padding=""18,16"".*?</DataTemplate>", RegexOptions.Singleline).Value;
+        Assert.NotEmpty(template);
+        var titles = TitleText().Matches(template).Select(m => m.Value).ToList();
+
+        Assert.True(titles.Count == 1, $"{titles.Count} titres trouvés, un seul est attendu.");
+        Assert.Contains("AutomationProperties.HeadingLevel=\"Level2\"", titles[0], StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Two_way_bindings_target_settable_properties()
     {
         // Le plantage de la V0.1 : une liaison bidirectionnelle (par défaut sur IsChecked, SelectedItem, Text d'une TextBox…)
@@ -709,6 +837,24 @@ public partial class XamlConsistencyTests
 
     [GeneratedRegex(@"<(Border|DockPanel|StackPanel|Grid|WrapPanel|UniformGrid)(?![.\w])[^>]*AutomationProperties\.Name", RegexOptions.Singleline)]
     private static partial Regex NamedPanel();
+
+    [GeneratedRegex(@"FontStyle\s*=\s*""Italic""|Property=""FontStyle""\s+Value=""Italic""")]
+    private static partial Regex ItalicAttribute();
+
+    [GeneratedRegex(@"x:Key=""(FontSize\w+)"">(\d+(?:\.\d+)?)</sys:Double>")]
+    private static partial Regex FontSizeKey();
+
+    [GeneratedRegex(@"x:Key=""ReadingCardWidth"">(\d+(?:\.\d+)?)</sys:Double>")]
+    private static partial Regex ReadingCardWidth();
+
+    [GeneratedRegex(@"<DataTemplate x:Key=""(ChangeCard|FindingCard)""[^>]*>\s*<(?:Grid|Border)\b[^>]*>", RegexOptions.Singleline)]
+    private static partial Regex CardRoot();
+
+    [GeneratedRegex(@"<TextBlock Text=""\{Binding Title\}""[^>]*>", RegexOptions.Singleline)]
+    private static partial Regex TitleText();
+
+    [GeneratedRegex(@"<Button(?![.\w])[^>]*>", RegexOptions.Singleline)]
+    private static partial Regex ButtonTag();
 
     [GeneratedRegex(@"<TextBlock(?![.\w])[^>]*>", RegexOptions.Singleline)]
     private static partial Regex TextBlockElement();

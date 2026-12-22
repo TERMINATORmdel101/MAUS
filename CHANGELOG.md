@@ -89,6 +89,12 @@ Déjà écrit, pas encore publié.
 - MAUS le dit aussi : couper les réglages de vie privée ne rend pas le PC plus rapide.
 - **À côté d'un numéro de mise à jour (KB…), un bouton « Lire la page de Microsoft »** l'ouvre dans votre navigateur. Dans le Suivi, la carte « Mon PC a planté » ouvre aussi les problèmes connus de votre version de Windows. MAUS ne lit pas ces pages : il ne sait pas si votre problème y figure.
 
+### Lire et entendre MAUS
+
+- **Des lignes plus courtes** : les cartes des Constats et des Corrections ne dépassent plus une largeur facile à lire. Les plus petits textes grandissent un peu (de 11 à 12). Le risque, la note « peut revenir » et le conseil ne sont plus en italique.
+- **Ctrl avec « + » ou « - »** change la taille de l'affichage, comme Ctrl + molette. « Taille de l'affichage » propose aussi 150 %.
+- **Lecteur d'écran** : la touche H du Narrateur va de titre en titre ; les boutons qui se répètent (« Corriger », « C'est voulu », « Annuler »…) disent de quoi ils parlent ; « Détails techniques » est annoncé « développé » ou « réduit ».
+
 ## 0.8.9 — 25/12/2026 — la version corrigée : plusieurs centaines de corrections, dans toutes les pages
 
 Pas de grande nouveauté : MAUS a été relu en entier par Claude (une IA d'Anthropic), page par page et contrôle par contrôle, et ce qui était faux, flou ou coupé a été corrigé. Trois idées reviennent partout : MAUS n'affirme que ce qu'il a lu, il dit ce qui s'est passé quand quelque chose échoue, et le même problème n'est compté qu'une fois. Si vous venez de la 0.8.8, les corrections de la 0.8.8.1 sont comprises. Le moteur administrateur garde ses 31 opérations.

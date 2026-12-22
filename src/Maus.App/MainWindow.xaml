@@ -85,6 +85,10 @@
             </DataTemplate>
         <DataTemplate x:Key="ChangeCard" DataType="{x:Type vm:ChangeViewModel}">
                                     <Grid Margin="0,0,0,8" appearance:Motion.EnterOnLoad="True">
+                                    <!-- Une colonne bornée : la carte reste étirée (même largeur pour toutes, quel que soit son texte) sans dépasser la largeur de lecture. -->
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" MaxWidth="{StaticResource ReadingCardWidth}" />
+                                    </Grid.ColumnDefinitions>
                                     <Border Style="{StaticResource SoftCard}" Padding="14,10"
                                             Background="{Binding Tone, Converter={StaticResource Pastel}}"
                                             BorderBrush="{Binding Tone, Converter={StaticResource Pastel}, ConverterParameter=Stroke}">
@@ -94,14 +98,14 @@
                                                 <!-- Au-dessus du titre : un nom de module à côté ne lui laisserait plus de place. -->
                                                 <TextBlock Text="{Binding Badges}" FontSize="{StaticResource FontSizeSmall}" FontWeight="SemiBold" Margin="0,1,0,2" TextWrapping="Wrap"
                                                            Foreground="{Binding Tone, Converter={StaticResource Pastel}, ConverterParameter=Ink}" />
-                                                <TextBlock Text="{Binding Title}" ToolTip="{Binding Group}" FontWeight="SemiBold" FontSize="{StaticResource FontSizeBody}" TextWrapping="Wrap" />
+                                                <TextBlock Text="{Binding Title}" ToolTip="{Binding Group}" AutomationProperties.HeadingLevel="Level3" FontWeight="SemiBold" FontSize="{StaticResource FontSizeBody}" TextWrapping="Wrap" />
                                                 <TextBlock Text="{Binding Description}" Margin="0,4,0,0" TextWrapping="Wrap" />
-                                                <TextBlock Text="{Binding Risk}" Margin="0,4,0,0" FontStyle="Italic" FontSize="{StaticResource FontSizeSmall}" TextWrapping="Wrap"
+                                                <TextBlock Text="{Binding Risk}" Margin="0,4,0,0" TextWrapping="Wrap"
                                                            Visibility="{Binding HasRisk, Converter={StaticResource BoolToVisibility}}" />
                                                 <TextBlock Text="{Binding Warning}" Margin="0,4,0,0" FontWeight="SemiBold" TextWrapping="Wrap"
                                                            Foreground="{DynamicResource PastelRoseInk}"
                                                            Visibility="{Binding HasWarning, Converter={StaticResource BoolToVisibility}}" />
-                                                <TextBlock Text="{Binding ComeBackNote}" Margin="0,4,0,0" FontStyle="Italic" TextWrapping="Wrap"
+                                                <TextBlock Text="{Binding ComeBackNote}" Margin="0,4,0,0" TextWrapping="Wrap"
                                                            Visibility="{Binding HasComeBack, Converter={StaticResource BoolToVisibility}}" />
                                                 <Expander Style="{StaticResource QuietExpander}" Header="{x:Static app:Ui.MoreDetails}" Margin="0,6,0,0"
                                                           IsExpanded="{Binding Source={x:Static vm:DisplayMode.Current}, Path=IsTechnician, Mode=OneWay}">
@@ -121,6 +125,11 @@
                                     </Grid>
                                 </DataTemplate>
         <DataTemplate x:Key="FindingCard" DataType="{x:Type vm:FindingViewModel}">
+            <Grid>
+            <!-- Une colonne bornée : la carte reste étirée (même largeur pour toutes, quel que soit son texte) sans dépasser la largeur de lecture. -->
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" MaxWidth="{StaticResource ReadingCardWidth}" />
+            </Grid.ColumnDefinitions>
             <Border appearance:Motion.Lively="True" appearance:Motion.EnterOnLoad="True" appearance:Motion.HoverLift="True" Margin="0,0,0,10" Padding="16,12" CornerRadius="12" BorderThickness="5,1,1,1"
                     Background="{Binding Status, Converter={StaticResource Pastel}}"
                     BorderBrush="{Binding Status, Converter={StaticResource StatusToBrush}}">
@@ -138,7 +147,7 @@
                                            Foreground="{Binding Status, Converter={StaticResource Pastel}, ConverterParameter=Ink}" />
                             </StackPanel>
                         </Border>
-                        <TextBlock Text="{Binding Title}" FontWeight="SemiBold" FontSize="{StaticResource FontSizeLead}" TextWrapping="Wrap" />
+                        <TextBlock Text="{Binding Title}" AutomationProperties.HeadingLevel="Level3" FontWeight="SemiBold" FontSize="{StaticResource FontSizeLead}" TextWrapping="Wrap" />
                     </DockPanel>
                     <!-- D'abord ce qui a été vu (les titres sont neutres), puis pourquoi ça compte ; l'identifiant et la source du seuil
                          sous « Détails techniques », avec le « Constaté » entier quand il est trop long pour tenir ici. -->
@@ -162,7 +171,7 @@
                                Foreground="{Binding Status, Converter={StaticResource Pastel}, ConverterParameter=Ink}"
                                Visibility="{Binding ShowWhy, Converter={StaticResource BoolToVisibility}}" />
                     <TextBlock controls:Glossary.Text="{Binding Explanation}" Margin="0,4,0,0" TextWrapping="Wrap" />
-                    <TextBlock controls:Glossary.Text="{Binding Advice}" Margin="0,4,0,0" FontStyle="Italic" TextWrapping="Wrap"
+                    <TextBlock controls:Glossary.Text="{Binding Advice}" Margin="0,4,0,0" TextWrapping="Wrap"
                                Visibility="{Binding HasAdvice, Converter={StaticResource BoolToVisibility}}" />
                     <!-- Numéro KB : la page de Microsoft sur cette mise à jour, ouverte dans le navigateur. -->
                     <StackPanel Margin="0,6,0,0" Visibility="{Binding HasUpdatePages, Converter={StaticResource BoolToVisibility}}">
@@ -189,14 +198,14 @@
                         <StackPanel>
                             <TextBlock controls:Glossary.Text="{Binding Callout}" TextWrapping="Wrap" />
                             <Button Style="{StaticResource SoftButton}" Content="{x:Static app:Ui.OpenWebPage}" Padding="12,3" FontSize="{StaticResource FontSizeSmall}" Margin="0,6,0,0" HorizontalAlignment="Left"
-                                    ToolTip="{Binding CalloutLink, Mode=OneWay}" Command="{Binding OpenCalloutLinkCommand}"
+                                    AutomationProperties.Name="{Binding OpenCalloutLinkName, Mode=OneWay}" ToolTip="{Binding CalloutLink, Mode=OneWay}" Command="{Binding OpenCalloutLinkCommand}"
                                     Visibility="{Binding HasCalloutLink, Converter={StaticResource BoolToVisibility}}" />
                         </StackPanel>
                     </Border>
                     <StackPanel Margin="0,6,0,0" Visibility="{Binding HasSideNote, Converter={StaticResource BoolToVisibility}}">
                         <TextBlock Text="{Binding SideNote}" FontSize="{StaticResource FontSizeSmall}" TextWrapping="Wrap" />
                         <Button Style="{StaticResource SoftButton}" Content="{x:Static app:Ui.OpenWebPage}" Padding="12,3" FontSize="{StaticResource FontSizeSmall}" Margin="0,6,0,0" HorizontalAlignment="Left"
-                                ToolTip="{Binding SideNoteLink, Mode=OneWay}" Command="{Binding OpenSideNoteLinkCommand}"
+                                AutomationProperties.Name="{Binding OpenSideNoteLinkName, Mode=OneWay}" ToolTip="{Binding SideNoteLink, Mode=OneWay}" Command="{Binding OpenSideNoteLinkCommand}"
                                 Visibility="{Binding HasSideNoteLink, Converter={StaticResource BoolToVisibility}}" />
                     </StackPanel>
                     <Expander Style="{StaticResource QuietExpander}" Header="{x:Static app:Ui.TechnicalDetails}" Margin="0,6,0,0" Content="{Binding}"
@@ -206,7 +215,7 @@
                                 <StackPanel>
                                     <TextBlock Text="{Binding Values}" FontSize="{StaticResource FontSizeSmall}" Opacity="{DynamicResource MutedOpacity}" TextWrapping="Wrap"
                                                Visibility="{Binding IsFoundCut, Converter={StaticResource BoolToVisibility}}" />
-                                    <TextBlock Text="{Binding AlsoIn}" FontSize="{StaticResource FontSizeSmall}" FontStyle="Italic" Margin="0,2,0,0" TextWrapping="Wrap"
+                                    <TextBlock Text="{Binding AlsoIn}" FontSize="{StaticResource FontSizeSmall}" Margin="0,2,0,0" TextWrapping="Wrap"
                                                Foreground="{Binding Status, Converter={StaticResource Pastel}, ConverterParameter=Ink}"
                                                Visibility="{Binding HasAlsoIn, Converter={StaticResource BoolToVisibility}}" />
                                     <TextBlock Text="{Binding Identity}" FontSize="{StaticResource FontSizeSmall}" Opacity="{DynamicResource MutedOpacity}" Margin="0,2,0,0" TextWrapping="Wrap" />
@@ -218,27 +227,28 @@
                     </Expander>
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,8,0,0">
                         <Button Style="{StaticResource PrimaryButton}" Content="{Binding FixLabel, Mode=OneWay}" Padding="14,4" FontSize="{StaticResource FontSizeSmall}" Margin="0,0,6,0"
-                                ToolTip="{x:Static app:Ui.FixThisTip}" Command="{Binding FixCommand}"
+                                AutomationProperties.Name="{Binding FixName, Mode=OneWay}" ToolTip="{x:Static app:Ui.FixThisTip}" Command="{Binding FixCommand}"
                                 Visibility="{Binding CanFix, Converter={StaticResource BoolToVisibility}}" />
                         <Button Style="{StaticResource PrimaryButton}" Content="{x:Static app:Ui.TryMaxRefresh}" Padding="14,4" FontSize="{StaticResource FontSizeSmall}" Margin="0,0,6,0"
-                                ToolTip="{x:Static app:Ui.TryMaxRefreshTip}" Command="{Binding TryRefreshCommand}"
+                                AutomationProperties.Name="{Binding TryRefreshName, Mode=OneWay}" ToolTip="{x:Static app:Ui.TryMaxRefreshTip}" Command="{Binding TryRefreshCommand}"
                                 Visibility="{Binding CanTryRefresh, Converter={StaticResource BoolToVisibility}}" />
                         <Button Style="{StaticResource SoftButton}" Content="{x:Static app:Ui.OpenWebPage}" Padding="12,3" FontSize="{StaticResource FontSizeSmall}" Margin="0,0,6,0"
-                                ToolTip="{Binding Link, Mode=OneWay}" Command="{Binding OpenLinkCommand}"
+                                AutomationProperties.Name="{Binding OpenLinkName, Mode=OneWay}" ToolTip="{Binding Link, Mode=OneWay}" Command="{Binding OpenLinkCommand}"
                                 Visibility="{Binding HasLink, Converter={StaticResource BoolToVisibility}}" />
-                        <Button Style="{StaticResource SoftButton}" Content="{x:Static app:Ui.OpenInWindows}" Padding="12,3" FontSize="{StaticResource FontSizeSmall}" Margin="0,0,6,0"
+                        <Button Style="{StaticResource SoftButton}" Content="{x:Static app:Ui.OpenInWindows}" AutomationProperties.Name="{Binding OpenSettingsPageName, Mode=OneWay}" Padding="12,3" FontSize="{StaticResource FontSizeSmall}" Margin="0,0,6,0"
                                 Command="{Binding OpenSettingsPageCommand}"
                                 Visibility="{Binding HasSettingsPage, Converter={StaticResource BoolToVisibility}}" />
                         <Button Style="{StaticResource SoftButton}" Content="{x:Static app:Ui.Wanted}" Padding="12,3" FontSize="{StaticResource FontSizeSmall}"
-                                ToolTip="{x:Static app:Ui.WantedTip}"
+                                AutomationProperties.Name="{Binding AcknowledgeName, Mode=OneWay}" ToolTip="{x:Static app:Ui.WantedTip}"
                                 Command="{Binding AcknowledgeCommand}" appearance:WhyDisabled.Explain="True" IsEnabled="{Binding Source={x:Static vm:ElevationState.Current}, Path=IsFull, Mode=OneWay}"
                                 Visibility="{Binding CanAcknowledge, Converter={StaticResource BoolToVisibility}}" />
-                        <Button Style="{StaticResource SoftButton}" Content="{Binding UnacknowledgeLabel, Mode=OneWay}" Padding="12,3" FontSize="{StaticResource FontSizeSmall}"
+                        <Button Style="{StaticResource SoftButton}" Content="{Binding UnacknowledgeLabel, Mode=OneWay}" AutomationProperties.Name="{Binding UnacknowledgeName, Mode=OneWay}" Padding="12,3" FontSize="{StaticResource FontSizeSmall}"
                                 Command="{Binding UnacknowledgeCommand}" appearance:WhyDisabled.Explain="True" IsEnabled="{Binding Source={x:Static vm:ElevationState.Current}, Path=IsFull, Mode=OneWay}"
                                 Visibility="{Binding IsAcknowledged, Converter={StaticResource BoolToVisibility}}" />
                     </StackPanel>
                 </StackPanel>
             </Border>
+            </Grid>
         </DataTemplate>
     </Window.Resources>
     <Window.DataContext>
@@ -1233,7 +1243,7 @@
                                     <DataTemplate DataType="{x:Type vm:MythViewModel}">
                                         <Border Style="{StaticResource SoftCard}" Margin="0,0,0,8" Padding="14,10" Background="{DynamicResource PastelLilac}" BorderBrush="{DynamicResource PastelLilacStroke}">
                                             <DockPanel>
-                                                <Button DockPanel.Dock="Right" Style="{StaticResource SoftButton}" Content="{x:Static app:Ui.SeeSource}" ToolTip="{Binding Source}"
+                                                <Button DockPanel.Dock="Right" Style="{StaticResource SoftButton}" Content="{x:Static app:Ui.SeeSource}" AutomationProperties.Name="{Binding SeeSourceName, Mode=OneWay}" ToolTip="{Binding Source}"
                                                         Command="{Binding OpenSourceCommand}" VerticalAlignment="Top" Margin="12,0,0,0" FontSize="{StaticResource FontSizeSmall}" Padding="12,3"
                                                         Background="{DynamicResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{DynamicResource PastelLilacStroke}" />
                                                 <StackPanel>
@@ -1709,7 +1719,7 @@
                                         <StackPanel>
                                             <TextBlock Style="{StaticResource CardIcon}" FontSize="20" Margin="0,0,0,6" Text="&#xE9D9;" Foreground="{DynamicResource PastelBlueInk}" />
                                             <TextBlock Text="{x:Static app:Ui.TileCpu}" FontWeight="SemiBold" TextWrapping="Wrap" />
-                                            <TextBlock Text="{Binding Workshop.CpuStatus}" FontSize="{StaticResource FontSizeNote}" Style="{StaticResource Muted}" TextWrapping="NoWrap" MaxHeight="16" TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Text="{Binding Workshop.CpuStatus}" FontSize="{StaticResource FontSizeNote}" Style="{StaticResource Muted}" TextWrapping="NoWrap" MaxHeight="18" TextTrimming="CharacterEllipsis" />
                                         </StackPanel>
                                     </RadioButton>
                                     <RadioButton Style="{StaticResource TestTile}" IsChecked="{Binding Workshop.ShowRamTests}" ToolTip="{x:Static app:Ui.TipTileRam}" AutomationProperties.Name="{x:Static app:Ui.TileRam}"
@@ -1717,7 +1727,7 @@
                                         <StackPanel>
                                             <TextBlock Style="{StaticResource CardIcon}" FontSize="20" Margin="0,0,0,6" Text="&#xE964;" Foreground="{DynamicResource PastelMintInk}" />
                                             <TextBlock Text="{x:Static app:Ui.TileRam}" FontWeight="SemiBold" TextWrapping="Wrap" />
-                                            <TextBlock Text="{Binding Workshop.RamStatus}" FontSize="{StaticResource FontSizeNote}" Style="{StaticResource Muted}" TextWrapping="NoWrap" MaxHeight="16" TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Text="{Binding Workshop.RamStatus}" FontSize="{StaticResource FontSizeNote}" Style="{StaticResource Muted}" TextWrapping="NoWrap" MaxHeight="18" TextTrimming="CharacterEllipsis" />
                                         </StackPanel>
                                     </RadioButton>
                                     <RadioButton Style="{StaticResource TestTile}" IsChecked="{Binding Workshop.ShowGpuTests}" ToolTip="{x:Static app:Ui.TipTileGpu}" AutomationProperties.Name="{x:Static app:Ui.TileGpu}"
@@ -1725,7 +1735,7 @@
                                         <StackPanel>
                                             <TextBlock Style="{StaticResource CardIcon}" FontSize="20" Margin="0,0,0,6" Text="&#xE7F4;" Foreground="{DynamicResource PastelRoseInk}" />
                                             <TextBlock Text="{x:Static app:Ui.TileGpu}" FontWeight="SemiBold" TextWrapping="Wrap" />
-                                            <TextBlock Text="{Binding Workshop.VramStatus}" FontSize="{StaticResource FontSizeNote}" Style="{StaticResource Muted}" TextWrapping="NoWrap" MaxHeight="16" TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Text="{Binding Workshop.VramStatus}" FontSize="{StaticResource FontSizeNote}" Style="{StaticResource Muted}" TextWrapping="NoWrap" MaxHeight="18" TextTrimming="CharacterEllipsis" />
                                         </StackPanel>
                                     </RadioButton>
                                     <RadioButton Style="{StaticResource TestTile}" IsChecked="{Binding Workshop.ShowDiskTests}" ToolTip="{x:Static app:Ui.TipTileDisk}" AutomationProperties.Name="{x:Static app:Ui.TileDisk}"
@@ -1733,7 +1743,7 @@
                                         <StackPanel>
                                             <TextBlock Style="{StaticResource CardIcon}" FontSize="20" Margin="0,0,0,6" Text="&#xEDA2;" Foreground="{DynamicResource PastelAquaInk}" />
                                             <TextBlock Text="{x:Static app:Ui.TileDisk}" FontWeight="SemiBold" TextWrapping="Wrap" />
-                                            <TextBlock Text="{Binding Workshop.DiskStatus}" FontSize="{StaticResource FontSizeNote}" Style="{StaticResource Muted}" TextWrapping="NoWrap" MaxHeight="16" TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Text="{Binding Workshop.DiskStatus}" FontSize="{StaticResource FontSizeNote}" Style="{StaticResource Muted}" TextWrapping="NoWrap" MaxHeight="18" TextTrimming="CharacterEllipsis" />
                                         </StackPanel>
                                     </RadioButton>
                                     <RadioButton Style="{StaticResource TestTile}" IsChecked="{Binding Workshop.ShowNetTests}" ToolTip="{x:Static app:Ui.TipTileNet}" AutomationProperties.Name="{x:Static app:Ui.TileNet}"
@@ -1741,7 +1751,7 @@
                                         <StackPanel>
                                             <TextBlock Style="{StaticResource CardIcon}" FontSize="20" Margin="0,0,0,6" Text="&#xE701;" Foreground="{DynamicResource PastelLilacInk}" />
                                             <TextBlock Text="{x:Static app:Ui.TileNet}" FontWeight="SemiBold" TextWrapping="Wrap" />
-                                            <TextBlock Text="{Binding Workshop.NetStatus}" FontSize="{StaticResource FontSizeNote}" Style="{StaticResource Muted}" TextWrapping="NoWrap" MaxHeight="16" TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Text="{Binding Workshop.NetStatus}" FontSize="{StaticResource FontSizeNote}" Style="{StaticResource Muted}" TextWrapping="NoWrap" MaxHeight="18" TextTrimming="CharacterEllipsis" />
                                         </StackPanel>
                                     </RadioButton>
                                     <RadioButton Style="{StaticResource TestTile}" IsChecked="{Binding Workshop.ShowDeviceTests}" ToolTip="{x:Static app:Ui.TipTileDevices}" AutomationProperties.Name="{x:Static app:Ui.TileDevices}"
@@ -1749,7 +1759,7 @@
                                         <StackPanel>
                                             <TextBlock Style="{StaticResource CardIcon}" FontSize="20" Margin="0,0,0,6" Text="&#xE7F8;" Foreground="{DynamicResource PastelSandInk}" />
                                             <TextBlock Text="{x:Static app:Ui.TileDevices}" FontWeight="SemiBold" TextWrapping="Wrap" />
-                                            <TextBlock Text="{Binding Workshop.DeviceStatus}" FontSize="{StaticResource FontSizeNote}" Style="{StaticResource Muted}" TextWrapping="NoWrap" MaxHeight="16" TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Text="{Binding Workshop.DeviceStatus}" FontSize="{StaticResource FontSizeNote}" Style="{StaticResource Muted}" TextWrapping="NoWrap" MaxHeight="18" TextTrimming="CharacterEllipsis" />
                                         </StackPanel>
                                     </RadioButton>
                                 </controls:FittingGrid>
@@ -2094,7 +2104,7 @@
                                             <ItemsControl.ItemTemplate>
                                                 <DataTemplate DataType="{x:Type ws:SpaceEntryViewModel}">
                                                     <DockPanel Margin="0,4">
-                                                        <Button DockPanel.Dock="Right" Style="{StaticResource SoftButton}" Content="{x:Static app:Ui.ShowEntry}" Command="{Binding ShowCommand}" Padding="8,1" FontSize="{StaticResource FontSizeNote}" VerticalAlignment="Top" />
+                                                        <Button DockPanel.Dock="Right" Style="{StaticResource SoftButton}" Content="{x:Static app:Ui.ShowEntry}" AutomationProperties.Name="{Binding ShowName, Mode=OneWay}" Command="{Binding ShowCommand}" Padding="8,1" FontSize="{StaticResource FontSizeNote}" VerticalAlignment="Top" />
                                                         <StackPanel Margin="0,0,8,0">
                                                             <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
                                                             <TextBlock Text="{Binding Size}" FontSize="{StaticResource FontSizeSmall}" Style="{StaticResource Muted}" />
@@ -2129,9 +2139,9 @@
                                                     <TextBlock DockPanel.Dock="Left" Style="{StaticResource NavIcon}" Foreground="{StaticResource MausGold}" FontSize="{StaticResource FontSizeSectionTitle}"
                                                                Text="{Binding Icon}" Margin="0,0,10,0" />
                                                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                                                        <Button Style="{StaticResource SoftButton}" Content="{x:Static app:Ui.OpenEntry}" Command="{Binding OpenCommand}" Padding="10,2" Margin="6,0,0,0"
+                                                        <Button Style="{StaticResource SoftButton}" Content="{x:Static app:Ui.OpenEntry}" AutomationProperties.Name="{Binding OpenName, Mode=OneWay}" Command="{Binding OpenCommand}" Padding="10,2" Margin="6,0,0,0"
                                                                 Visibility="{Binding CanOpen, Converter={StaticResource BoolToVisibility}}" />
-                                                        <Button Style="{StaticResource SoftButton}" Content="{x:Static app:Ui.ShowEntry}" Command="{Binding ShowCommand}" Padding="10,2" Margin="6,0,0,0" />
+                                                        <Button Style="{StaticResource SoftButton}" Content="{x:Static app:Ui.ShowEntry}" AutomationProperties.Name="{Binding ShowName, Mode=OneWay}" Command="{Binding ShowCommand}" Padding="10,2" Margin="6,0,0,0" />
                                                     </StackPanel>
                                                     <StackPanel DockPanel.Dock="Right" Width="150" Margin="10,0,0,0" VerticalAlignment="Center">
                                                         <TextBlock>
@@ -2300,18 +2310,18 @@
                                                                        Visibility="{Binding Source={x:Static vm:DisplayMode.Current}, Path=IsTechnician, Mode=OneWay, Converter={StaticResource BoolToVisibility}}" />
                                                             <WrapPanel Margin="0,8,0,0">
                                                                 <WrapPanel appearance:WhyDisabled.Explain="True" IsEnabled="{Binding Source={x:Static vm:ElevationState.Current}, Path=IsFull, Mode=OneWay}">
-                                                                <Button Style="{StaticResource PrimaryButton}" Padding="14,6" Margin="0,0,8,4" Content="{x:Static app:Ui.RestartDriver}"
+                                                                <Button Style="{StaticResource PrimaryButton}" Padding="14,6" Margin="0,0,8,4" Content="{x:Static app:Ui.RestartDriver}" AutomationProperties.Name="{Binding RestartName, Mode=OneWay}"
                                                                         ToolTip="{x:Static app:Ui.RestartDriverTip}" Command="{Binding RestartCommand}" />
                                                                 <WrapPanel Visibility="{Binding Source={x:Static vm:DisplayMode.Current}, Path=IsTechnician, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
-                                                                <Button Style="{StaticResource SoftButton}" Margin="0,0,8,4" Content="{x:Static app:Ui.ReinstallDevice}" ToolTip="{x:Static app:Ui.ReinstallDeviceTip}" Command="{Binding ReinstallCommand}"
+                                                                <Button Style="{StaticResource SoftButton}" Margin="0,0,8,4" Content="{x:Static app:Ui.ReinstallDevice}" AutomationProperties.Name="{Binding ReinstallName, Mode=OneWay}" ToolTip="{x:Static app:Ui.ReinstallDeviceTip}" Command="{Binding ReinstallCommand}"
                                                                         appearance:WhyDisabled.Explain="True" IsEnabled="{Binding CanReinstall, Mode=OneWay}" ToolTipService.ShowOnDisabled="True" />
-                                                                <Button Style="{StaticResource SoftButton}" Margin="0,0,8,4" Content="{x:Static app:Ui.BackupDriver}" Command="{Binding BackupCommand}"
+                                                                <Button Style="{StaticResource SoftButton}" Margin="0,0,8,4" Content="{x:Static app:Ui.BackupDriver}" AutomationProperties.Name="{Binding BackupName, Mode=OneWay}" Command="{Binding BackupCommand}"
                                                                         appearance:WhyDisabled.Explain="True" IsEnabled="{Binding CanBackupOrRemove, Mode=OneWay}" />
-                                                                <Button Style="{StaticResource DangerButton}" Padding="14,6" Margin="0,0,8,4" Content="{x:Static app:Ui.RemoveDriver}"
+                                                                <Button Style="{StaticResource DangerButton}" Padding="14,6" Margin="0,0,8,4" Content="{x:Static app:Ui.RemoveDriver}" AutomationProperties.Name="{Binding RemoveName, Mode=OneWay}"
                                                                         ToolTip="{x:Static app:Ui.RemoveDriverTip}" Command="{Binding RemoveCommand}" appearance:WhyDisabled.Explain="True" IsEnabled="{Binding CanBackupOrRemove, Mode=OneWay}" />
                                                                 </WrapPanel>
                                                                 </WrapPanel>
-                                                                <Button Style="{StaticResource SoftButton}" Margin="0,0,8,4" Content="{x:Static app:Ui.DriverPage}" Command="{Binding DownloadCommand}"
+                                                                <Button Style="{StaticResource SoftButton}" Margin="0,0,8,4" Content="{x:Static app:Ui.DriverPage}" AutomationProperties.Name="{Binding DownloadName, Mode=OneWay}" Command="{Binding DownloadCommand}"
                                                                         Visibility="{Binding HasDownloadPage, Converter={StaticResource BoolToVisibility}}" />
                                                             </WrapPanel>
                                                         </StackPanel>
@@ -2454,7 +2464,7 @@
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate DataType="{x:Type vm:KeptRefreshRow}">
                                     <DockPanel Margin="0,4">
-                                        <Button DockPanel.Dock="Right" Style="{StaticResource SoftButton}" Content="{Binding UndoLabel}" Command="{Binding Undo}" Margin="10,0,0,0" Padding="10,3" VerticalAlignment="Center" />
+                                        <Button DockPanel.Dock="Right" Style="{StaticResource SoftButton}" Content="{Binding UndoLabel}" AutomationProperties.Name="{Binding UndoName, Mode=OneWay}" Command="{Binding Undo}" Margin="10,0,0,0" Padding="10,3" VerticalAlignment="Center" />
                                         <TextBlock Text="{Binding Text}" TextWrapping="Wrap" VerticalAlignment="Center" />
                                     </DockPanel>
                                 </DataTemplate>
@@ -2491,7 +2501,7 @@
                                     <StackPanel>
                                         <DockPanel>
                                             <Border DockPanel.Dock="Right" appearance:WhyDisabled.Explain="True" IsEnabled="{Binding Source={x:Static vm:ElevationState.Current}, Path=IsFull, Mode=OneWay}">
-                                                <Button Style="{StaticResource SoftButton}" Content="{x:Static app:Ui.RevertSession}"
+                                                <Button Style="{StaticResource SoftButton}" Content="{x:Static app:Ui.RevertSession}" AutomationProperties.Name="{Binding RevertName, Mode=OneWay}"
                                                         Background="{DynamicResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{DynamicResource PastelBlueStroke}"
                                                         Command="{Binding RevertCommand}" appearance:WhyDisabled.Explain="True" IsEnabled="{Binding CanRevert, Mode=OneWay}" />
                                             </Border>
@@ -2504,7 +2514,7 @@
                                                     <DataTemplate DataType="{x:Type vm:SessionChangeViewModel}">
                                                         <DockPanel Margin="0,0,0,8">
                                                             <Border DockPanel.Dock="Right" VerticalAlignment="Top" appearance:WhyDisabled.Explain="True" IsEnabled="{Binding Source={x:Static vm:ElevationState.Current}, Path=IsFull, Mode=OneWay}">
-                                                                <Button Style="{StaticResource SoftButton}" Content="{x:Static app:Ui.Revert}" Padding="10,2" FontSize="{StaticResource FontSizeSmall}"
+                                                                <Button Style="{StaticResource SoftButton}" Content="{x:Static app:Ui.Revert}" AutomationProperties.Name="{Binding RevertName, Mode=OneWay}" Padding="10,2" FontSize="{StaticResource FontSizeSmall}"
                                                                         Background="{DynamicResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{DynamicResource PastelBlueStroke}"
                                                                         Command="{Binding RevertCommand}" appearance:WhyDisabled.Explain="True" IsEnabled="{Binding CanRevert, Mode=OneWay}" />
                                                             </Border>

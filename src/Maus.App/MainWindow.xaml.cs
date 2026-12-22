@@ -10,7 +10,7 @@ namespace Maus.App;
 
 public partial class MainWindow : Window
 {
-    private const double ZoomStep = 0.05;
+    private const double ZoomStep = ZoomKeys.Step;
 
     private readonly ScaleTransform _zoom = new(1, 1);
 
@@ -80,7 +80,7 @@ public partial class MainWindow : Window
         }
     }
 
-    /// <summary>Ctrl + 0 : taille normale.</summary>
+    /// <summary>Ctrl + 0 : taille normale. Ctrl avec « + » ou « - » : un cran de plus ou de moins (voir <see cref="ZoomKeys"/>).</summary>
     protected override void OnPreviewKeyDown(KeyEventArgs e)
     {
         ArgumentNullException.ThrowIfNull(e);
@@ -89,6 +89,11 @@ public partial class MainWindow : Window
         if (Keyboard.Modifiers == ModifierKeys.Control && e.Key is Key.D0 or Key.NumPad0)
         {
             SetZoom(1);
+            e.Handled = true;
+        }
+        else if (ZoomKeys.StepFor(e.Key, Keyboard.Modifiers) is var step and not 0)
+        {
+            SetZoom(AppearanceManager.Current.UiZoomUsed + step);
             e.Handled = true;
         }
     }

@@ -25,7 +25,7 @@
 
     <!-- Une seule échelle de tailles de texte (0.8.6) : note, petit, courant, intertitre de carte, titre de carte, titre de
          zone, titre de page, valeur mesurée. Toute taille de l'interface renvoie à l'une d'elles. -->
-    <sys:Double x:Key="FontSizeNote">11</sys:Double>
+    <sys:Double x:Key="FontSizeNote">12</sys:Double>
     <sys:Double x:Key="FontSizeSmall">12</sys:Double>
     <sys:Double x:Key="FontSizeBody">14</sys:Double>
     <sys:Double x:Key="FontSizeLead">15</sys:Double>
@@ -33,6 +33,10 @@
     <sys:Double x:Key="FontSizeSectionTitle">20</sys:Double>
     <sys:Double x:Key="FontSizePageTitle">24</sys:Double>
     <sys:Double x:Key="FontSizeMetric">26</sys:Double>
+
+    <!-- Largeur d'une carte de constat ou de correction : le texte y tient sur environ 680 points, soit une centaine de signes par ligne.
+         Au-delà, l'œil perd la ligne au retour. Le texte ne descend pas sous 12 : FontSizeNote est la plus petite taille. -->
+    <sys:Double x:Key="ReadingCardWidth">720</sys:Double>
 
     <!-- Texte posé sur la couleur d'accentuation (boutons principaux, icônes de navigation) : blanc, ou la couleur de
          sélection de Windows en contraste élevé (AppearanceManager). -->
@@ -61,7 +65,9 @@
         </Style.Triggers>
     </Style>
 
+    <!-- Les titres se déclarent comme tels (niveau 1 la page, 2 la zone, 3 la carte et le constat) : au Narrateur, la touche H saute de titre en titre. -->
     <Style x:Key="PageTitle" TargetType="TextBlock" BasedOn="{StaticResource MausText}">
+        <Setter Property="AutomationProperties.HeadingLevel" Value="Level1" />
         <Setter Property="FontSize" Value="{StaticResource FontSizePageTitle}" />
         <Setter Property="FontWeight" Value="SemiBold" />
         <Setter Property="TextWrapping" Value="Wrap" />
@@ -239,11 +245,13 @@
             <Setter.Value>
                 <ControlTemplate TargetType="Expander">
                     <StackPanel>
-                        <ToggleButton IsChecked="{Binding IsExpanded, RelativeSource={RelativeSource TemplatedParent}}" Cursor="Hand"
+                        <!-- « HeaderSite » : le nom que WPF cherche pour relier ce bouton à l'Expander, donc à son état développé ou réduit. -->
+                        <ToggleButton x:Name="HeaderSite" IsChecked="{Binding IsExpanded, RelativeSource={RelativeSource TemplatedParent}}" Cursor="Hand"
                                       AutomationProperties.Name="{TemplateBinding Header}" HorizontalAlignment="Left" Focusable="True">
                             <ToggleButton.Template>
                                 <ControlTemplate TargetType="ToggleButton">
-                                    <Border Background="Transparent" Padding="0,2">
+                                    <!-- Au moins 24 de haut : la cible d'un clic ou d'un doigt ne doit pas être plus basse. -->
+                                    <Border Background="Transparent" Padding="0,5" MinHeight="24">
                                         <StackPanel Orientation="Horizontal">
                                             <TextBlock x:Name="Arrow" Text="&#xE76C;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="10" VerticalAlignment="Center" Margin="0,0,6,0"
                                                        appearance:Motion.TurnWhen="{Binding IsChecked, RelativeSource={RelativeSource TemplatedParent}, Mode=OneWay}"
@@ -365,6 +373,7 @@
 
     <!-- Titre d'une zone de page, avec une encre de couleur (Foreground = PastelXInk). -->
     <Style x:Key="ZoneTitle" TargetType="TextBlock" BasedOn="{StaticResource MausText}">
+        <Setter Property="AutomationProperties.HeadingLevel" Value="Level2" />
         <Setter Property="FontSize" Value="{StaticResource FontSizeLead}" />
         <Setter Property="FontWeight" Value="SemiBold" />
         <Setter Property="Margin" Value="0,0,0,8" />
@@ -528,6 +537,7 @@
     </Style>
 
     <Style x:Key="CardTitle" TargetType="TextBlock" BasedOn="{StaticResource MausText}">
+        <Setter Property="AutomationProperties.HeadingLevel" Value="Level3" />
         <Setter Property="FontSize" Value="{StaticResource FontSizeCardTitle}" />
         <Setter Property="FontWeight" Value="SemiBold" />
         <Setter Property="TextWrapping" Value="Wrap" />

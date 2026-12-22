@@ -13,6 +13,7 @@ using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Threading;
 using Maus.App.Appearance;
+using Maus.App.Controls;
 using Maus.App.Tests;
 using Maus.App.ViewModels;
 using Maus.App.ViewModels.Workshop;
@@ -663,7 +664,7 @@ public sealed class PagesTests(HiddenMaus maus) : IClassFixture<HiddenMaus>
 
                 // Réduit au besoin, mais toujours lisible : jamais sous 10.
                 Assert.InRange(word.FontSize * word.TransformToVisual(ring).TransformBounds(new Rect(0, 0, 1, 1)).Height, 10, 14);
-                Assert.InRange(caption.FontSize * caption.TransformToVisual(ring).TransformBounds(new Rect(0, 0, 1, 1)).Height, 10, 11);
+                Assert.InRange(caption.FontSize * caption.TransformToVisual(ring).TransformBounds(new Rect(0, 0, 1, 1)).Height, 10, 12);
             }
         }
 
@@ -1057,6 +1058,123 @@ public sealed class PagesTests(HiddenMaus maus) : IClassFixture<HiddenMaus>
         await UntilAsync(() => !model.IsBusyForLanguageChange, "le bilan du relevé");
         Assert.Contains("fenêtre de surveillance", Assert.Single(model.LostWithLanguage()), StringComparison.Ordinal);
         monitor.Dispose();
+        await FinishAsync();
+    });
+
+    /// <summary>
+    /// Ce que lit un lecteur d'écran, sans l'écouter : les titres sont déclarés (touche H du Narrateur), les boutons répétés d'une
+    /// carte disent de quel constat ils parlent, et « Détails techniques » est relié à son état développé ou réduit.
+    /// </summary>
+    [Fact]
+    public Task The_cards_are_read_by_headings_and_their_buttons_name_their_finding() => maus.RunAsync(async () =>
+    {
+        HiddenMaus.UseMode(technician: false);
+        var (window, model) = HiddenMaus.Open();
+        foreach (var (key, level) in new[] { ("PageTitle", AutomationHeadingLevel.Level1), ("ZoneTitle", AutomationHeadingLevel.Level2), ("CardTitle", AutomationHeadingLevel.Level3) })
+        {
+            var title = new TextBlock { Style = (Style)Application.Current.FindResource(key), Text = "Titre d'essai" };
+            Assert.Equal(level, UIElementAutomationPeer.CreatePeerForElement(title).GetHeadingLevel());
+        }
+
+        var card = new FindingViewModel(TestBench.Finding("M06.essai"), "M06", model);
+        var presenter = new ContentPresenter { Content = card, ContentTemplate = (DataTemplate)window.FindResource("FindingCard") };
+        presenter.Measure(new Size(900, 3000));
+        presenter.Arrange(new Rect(presenter.DesiredSize));
+        presenter.UpdateLayout();
+        var heading = Find<TextBlock>(presenter).Single(t => BindingOperations.GetBinding(t, TextBlock.TextProperty)?.Path.Path == nameof(FindingViewModel.Title));
+        Assert.Equal(AutomationHeadingLevel.Level3, UIElementAutomationPeer.CreatePeerForElement(heading).GetHeadingLevel());
+        var buttons = Find<Button>(presenter).ToList();
+        Assert.True(buttons.Count >= 3, "La carte d'un constat a au moins trois boutons.");
+        Assert.All(buttons, b => Assert.Contains(card.Title, UIElementAutomationPeer.CreatePeerForElement(b).GetName(), StringComparison.Ordinal));
+
+        var details = new Expander { Style = (Style)Application.Current.FindResource("QuietExpander"), Header = Ui.TechnicalDetails, Content = new TextBlock { Text = "Contenu" } };
+        details.Measure(new Size(600, 600));
+        details.Arrange(new Rect(details.DesiredSize));
+        details.UpdateLayout();
+        var site = Assert.IsType<ToggleButton>(details.Template.FindName("HeaderSite", details));
+        Assert.True(site.ActualHeight >= 24, $"La zone à cliquer de « Détails techniques » fait {site.ActualHeight} de haut : moins de 24.");
+        var provider = (System.Windows.Automation.Provider.IExpandCollapseProvider)UIElementAutomationPeer.CreatePeerForElement(details).GetPattern(PatternInterface.ExpandCollapse)!;
+        Assert.Equal(ExpandCollapseState.Collapsed, provider.ExpandCollapseState);
+        details.IsExpanded = true;
+        Assert.Equal(ExpandCollapseState.Expanded, provider.ExpandCollapseState);
+        await FinishAsync();
+    });
+
+    /// <summary>
+    /// Mesuré, pas lu dans le texte du modèle : dans une fenêtre large, une carte au texte court et une au texte long ont la même largeur,
+    /// 720 points au plus ; dans une fenêtre étroite, elles prennent la place disponible. Le conseil ne montre qu'une flèche.
+    /// </summary>
+    [Fact]
+    public Task The_cards_share_one_width_and_the_advice_has_one_arrow() => maus.RunAsync(async () =>
+    {
+        HiddenMaus.UseMode(technician: false);
+        var (window, model) = HiddenMaus.Open();
+        var maxWidth = (double)window.FindResource("ReadingCardWidth");
+        var longText = string.Join(" ", Enumerable.Repeat("Un texte assez long pour passer à la ligne plusieurs fois.", 20));
+        var findings = new[]
+        {
+            new FindingViewModel(TestBench.Finding("M06.court") with { Explanation = "Court." }, "M06", model),
+            new FindingViewModel(TestBench.Finding("M06.long") with { Explanation = longText, Advice = "Ouvrez les Paramètres de Windows." }, "M06", model),
+        };
+        var changes = new[]
+        {
+            new ChangeViewModel(TestBench.Change("M06.a") with { Description = "Court." }),
+            new ChangeViewModel(TestBench.Change("M06.b") with { Description = longText }),
+        };
+
+        double[] CardWidths(double available)
+        {
+            var widths = new List<double>();
+            foreach (var (key, items) in new[] { ("FindingCard", findings.Cast<object>().ToArray()), ("ChangeCard", changes.Cast<object>().ToArray()) })
+            {
+                var panel = new StackPanel();
+                foreach (var item in items)
+                {
+                    panel.Children.Add(new ContentPresenter { Content = item, ContentTemplate = (DataTemplate)window.FindResource(key) });
+                }
+
+                panel.Measure(new Size(available, 6000));
+                panel.Arrange(new Rect(0, 0, available, 6000));
+                panel.UpdateLayout();
+                widths.AddRange(panel.Children.OfType<ContentPresenter>().Select(p => Find<Border>(p).First().ActualWidth));
+            }
+
+            return [.. widths];
+        }
+
+        Assert.All(CardWidths(1600), width => Assert.Equal(maxWidth, width, 1));
+        Assert.All(CardWidths(500), width => Assert.Equal(500, width, 1));
+
+        var advice = new ContentPresenter { Content = findings[1], ContentTemplate = (DataTemplate)window.FindResource("FindingCard") };
+        advice.Measure(new Size(900, 3000));
+        advice.Arrange(new Rect(advice.DesiredSize));
+        advice.UpdateLayout();
+        var shown = Find<TextBlock>(advice).Select(t => Glossary.GetText(t)).Single(t => t is not null && t.Contains("Ouvrez", StringComparison.Ordinal))!;
+        Assert.StartsWith("→ Ouvrez", shown, StringComparison.Ordinal);
+        Assert.Equal(1, shown.Count(c => c == '→'));
+        await FinishAsync();
+    });
+
+    /// <summary>Deux boutons vers deux pages d'une même carte ne portent pas le même nom ; la page « À faire vous-même » nomme aussi les siens.</summary>
+    [Fact]
+    public Task The_buttons_to_two_web_pages_of_one_card_have_different_names() => maus.RunAsync(async () =>
+    {
+        HiddenMaus.UseMode(technician: false);
+        var (_, model) = HiddenMaus.Open();
+        var finding = TestBench.Finding("M08.essai") with
+        {
+            Advice = "Suivez les étapes : https://support.microsoft.com/kb/5016061",
+            Callout = "À faire d'abord : https://support.microsoft.com/fr-fr/windows/essai-de-aide",
+        };
+        var card = new FindingViewModel(finding, "M08", model);
+        Assert.NotEqual(card.OpenLinkName, card.OpenCalloutLinkName);
+        Assert.All(new[] { card.OpenLinkName, card.OpenCalloutLinkName }, name => Assert.Contains(card.Title, name, StringComparison.Ordinal));
+        Assert.Contains("support.microsoft.com/fr-fr/windows/essai-de-aide", card.OpenCalloutLinkName, StringComparison.Ordinal);
+
+        var row = new SimpleRow(finding.Title, "Pourquoi", advice: finding.Advice) { Finding = finding, SeeFixCommand = new AsyncCommand(() => Task.CompletedTask) };
+        Assert.All(new[] { row.OpenLinkName, row.OpenCalloutLinkName, row.OpenSettingsPageName, row.SeeFixName }, name => Assert.Contains(row.Title, name, StringComparison.Ordinal));
+        Assert.NotEqual(row.OpenLinkName, row.OpenCalloutLinkName);
+        Assert.Equal(4, new[] { row.OpenLinkName, row.OpenCalloutLinkName, row.OpenSettingsPageName, row.SeeFixName }.Distinct(StringComparer.Ordinal).Count());
         await FinishAsync();
     });
 

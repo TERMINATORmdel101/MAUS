@@ -140,6 +140,32 @@ public sealed class FindingViewModel
     /// <summary>Le nom du bouton qui retire la marque « voulu » : un réglage laissé au choix n'est pas « signalé », avec ou sans marque.</summary>
     public string UnacknowledgeLabel => finding.IsChoice ? T("Retirer la marque") : Ui.ReportAgain;
 
+    /// <summary>
+    /// Le nom des boutons de la carte pour un lecteur d'écran : le texte du bouton, puis le constat. Sans lui, vingt cartes donnent
+    /// vingt fois « C'est voulu », sans dire de quoi.
+    /// </summary>
+    public string FixName => Named(FixLabel);
+
+    public string TryRefreshName => Named(Ui.TryMaxRefresh);
+
+    public string OpenLinkName => Named(Ui.OpenWebPage);
+
+    /// <summary>Une carte peut mener à deux pages (l'aide sur la clé, puis les étapes de Microsoft) : l'adresse les distingue à l'oreille.</summary>
+    public string OpenCalloutLinkName => NamedLink(OpenLinkName, CalloutLink);
+
+    public string OpenSideNoteLinkName => NamedLink(OpenLinkName, SideNoteLink);
+
+    public string OpenSettingsPageName => Named(Ui.OpenInWindows);
+
+    public string AcknowledgeName => Named(Ui.Wanted);
+
+    public string UnacknowledgeName => Named(UnacknowledgeLabel);
+
+    private string Named(string label) => T("{0} : {1}", label, Title);
+
+    /// <summary>Le nom d'un bouton qui ouvre une page web, suivi du site et du chemin de la page (sans « https:// »).</summary>
+    internal static string NamedLink(string name, Uri? link) => link is null ? name : T("{0} : {1}", name, link.Host + link.AbsolutePath.TrimEnd('/'));
+
     public ICommand FixCommand { get; }
 
     public ICommand AcknowledgeCommand { get; }

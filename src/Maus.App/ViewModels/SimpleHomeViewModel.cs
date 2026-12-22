@@ -66,6 +66,18 @@ public sealed class SimpleRow(string title, string why, bool undoable = false, o
 
     public ICommand OpenLinkCommand => new AsyncCommand(() => OpenLink(Link));
 
+    /// <summary>
+    /// Le nom des boutons de la ligne pour un lecteur d'écran : le texte du bouton, puis le constat (comme sur sa carte). Sans lui,
+    /// chaque ligne de « À faire vous-même » répète « Ouvrir dans Windows, bouton ».
+    /// </summary>
+    public string OpenLinkName => T("{0} : {1}", Ui.OpenWebPage, Title);
+
+    public string OpenCalloutLinkName => FindingViewModel.NamedLink(OpenLinkName, CalloutLink);
+
+    public string OpenSettingsPageName => T("{0} : {1}", Ui.OpenInWindows, Title);
+
+    public string SeeFixName => T("{0} : {1}", SimpleHomeViewModel.SeeFixText, Title);
+
     /// <summary>Un bouton « Lire la page de Microsoft » par numéro KB, comme sur la carte du constat.</summary>
     public IReadOnlyList<UpdatePageLink> UpdatePages => UpdatePageLink.For(Finding);
 

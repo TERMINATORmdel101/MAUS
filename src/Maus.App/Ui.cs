@@ -982,7 +982,7 @@ public static class Ui
 
     public static string ZoomLabel => T("Taille de l'affichage");
 
-    public static string ZoomNote => T("Recommandé : Normal. Vaut pour la fenêtre principale ; Ctrl + molette change la taille, Ctrl + 0 revient à 100 %.");
+    public static string ZoomNote => T("Recommandé : Normal. Vaut pour la fenêtre principale ; Ctrl + molette, ou Ctrl avec + et - du pavé numérique, change la taille ; Ctrl + 0 revient à 100 %.");
 
     public static string WhyItMatters => T("Pourquoi ça compte");
 

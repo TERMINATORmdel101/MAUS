@@ -57,6 +57,11 @@ public sealed class SpaceEntryViewModel
     public ICommand OpenCommand { get; }
 
     public ICommand ShowCommand { get; }
+
+    /// <summary>Le nom des boutons de la ligne pour un lecteur d'écran : le texte du bouton, puis le nom du dossier ou du fichier.</summary>
+    public string ShowName => T("{0} : {1}", Ui.ShowEntry, Name);
+
+    public string OpenName => T("{0} : {1}", Ui.OpenEntry, Name);
 }
 
 /// <summary>Atelier, onglet Stockage : « Qu'est-ce qui prend de la place ? » et test de vitesse du disque.</summary>

@@ -11,6 +11,9 @@ namespace Maus.App.ViewModels;
 public sealed record KeptRefreshRow(string Text, string UndoLabel, ICommand Undo)
 {
     public override string ToString() => Text;
+
+    /// <summary>Le nom du bouton pour un lecteur d'écran : le texte du bouton, puis la fréquence concernée.</summary>
+    public string UndoName => T("{0} : {1}", UndoLabel, Text);
 }
 
 /// <summary>Onglet Historique : séances du journal, annulation d'une séance ou d'une seule correction.</summary>

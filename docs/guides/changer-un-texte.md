@@ -58,6 +58,11 @@ Ce qui se voit doit aussi s'entendre avec un lecteur d'écran. Exemple : une lig
 5. Les essais : `tests/Maus.App.Tests/SimpleHomeTests.cs` (il compare `Help` en entier) et `SimpleRepairTests.cs`.
 6. Ne raccourcis jamais un risque ni un avertissement pour faire de la place.
 
+## Ajouter un bouton ou un titre
+
+- Un bouton qui se répète (une carte, une ligne, une correction de l'Historique) porte un nom pour le lecteur d'écran : le texte du bouton, puis ce dont il parle, `T("{0} : {1}", libellé, titre)`. Exemples : `FixName` et `AcknowledgeName` dans `FindingViewModel`, `RevertName` dans `SessionViewModel`. Ajoute ce nom à la liste de l'essai `The_repeated_buttons_say_what_they_are_about` (`XamlConsistencyTests`).
+- Un titre de page, de zone ou de carte prend le style `PageTitle`, `ZoneTitle` ou `CardTitle` (niveaux 1, 2 et 3). Un titre écrit à la main reçoit `AutomationProperties.HeadingLevel`.
+
 ## Pièges
 
 - `T(condition ? "a" : "b")`, `T($"…")`, `T(@"…")` et `T("…" + valeur)` sont refusés. Écris `condition ? T("a") : T("b")` ou `T("… {0}", valeur)`. Deux morceaux fixes, `T("a " + "b")`, sont permis.
