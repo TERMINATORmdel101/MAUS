@@ -140,6 +140,9 @@ internal sealed class M01Pc
 
     public bool HardwareManaged { get; set; }
 
+    /// <summary>1 = BIOS hérité, 2 = UEFI, <c>null</c> = illisible.</summary>
+    public int? StartupMode { get; set; } = 2;
+
     /// <summary>La gestion du PC (domaine, inscription) n'a pas pu être lue.</summary>
     public bool ManagementUnknown { get; set; }
 
@@ -171,7 +174,7 @@ internal sealed class M01Pc
 
     internal FakeStartupEnvironment Startup { get; } = new();
 
-    public RiskyChangesAuditModule Module => new(Signatures, WindowsDirectory, Proxy, Startup);
+    public RiskyChangesAuditModule Module => new(Signatures, WindowsDirectory, Proxy, Startup, new M08Bios.FakeStartupMode(StartupMode));
 
     public async Task<IReadOnlyList<Finding>> RunAsync() => await Module.DetectAsync(CreateContext(), CancellationToken.None);
 

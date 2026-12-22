@@ -33,8 +33,11 @@ public sealed record CpuInfo(
     /// <summary>Ryzen X3D à deux CCD dont un seul porte le V-Cache (placement des jeux par la Game Bar, voir Modules 5 et 7).</summary>
     public bool IsAsymmetricDualCcdX3D => CpuClassifier.IsAsymmetricDualCcdX3D(Name);
 
-    /// <summary>Core i5, i7 ou i9 de bureau de 13e ou 14e génération (microcode 0x12F requis, voir Module 8).</summary>
+    /// <summary>Core i7, i9, ou i5 en K ou KF, de bureau de 13e ou 14e génération (microcode 0x12F requis, voir Module 8).</summary>
     public bool IsIntelRaptorLakeDesktop => CpuClassifier.IsIntelRaptorLakeDesktop(Name);
+
+    /// <summary>Core i5 sans K de bureau de 13e ou 14e génération : non touché par cette instabilité, d'après Intel.</summary>
+    public bool IsIntelRaptorLakeI5NonK => CpuClassifier.IsIntelRaptorLakeI5NonK(Name);
 }
 
 public sealed record GpuInfo(

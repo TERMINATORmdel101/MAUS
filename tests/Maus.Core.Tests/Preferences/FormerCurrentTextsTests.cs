@@ -81,7 +81,7 @@ public sealed class FormerCurrentTextsTests
     public Task English_marks_on_disabled_still_hold() => InLanguageAsync("en", async () =>
     {
         var secureBoot = new FakeRegistry().Set(RegistryHive.LocalMachine, BiosModule.SecureBootStateKey, "UEFISecureBootEnabled", 0);
-        Assert.Equal(FindingStatus.Warning, (await AuditAsync(new BiosModule(new NoFirmware()), secureBoot, "M08.secure-boot", "disabled", "en")).Finding.AcknowledgedFrom);
+        Assert.Equal(FindingStatus.Warning, (await AuditAsync(new BiosModule(new NoFirmware(), Modules.M08Bios.FakeStartupMode.Uefi), secureBoot, "M08.secure-boot", "disabled", "en")).Finding.AcknowledgedFrom);
 
         var gameMode = new FakeRegistry().Set(RegistryHive.CurrentUser, GameBarKey, "AutoGameModeEnabled", 0);
         Assert.NotNull((await AuditAsync(new GameBarModule(), gameMode, "M07.game-mode", "disabled", "en")).Finding.AcknowledgedFrom);

@@ -4,7 +4,9 @@ using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
 using Maus.Core.Fixes;
 using Maus.Core.Hardware;
+using Maus.Core.Modules.M08Bios;
 using Maus.Core.Platform;
+using Maus.Core.Workshop;
 using Microsoft.Win32;
 using static Maus.Core.Localization.Texts;
 
@@ -39,6 +41,7 @@ public sealed partial class GpuDriverModule : Fixes.IFixableModule
 
     private readonly IGpuSchedulingReader _scheduling;
     private readonly GpuDriverCatalog _catalog;
+    private readonly IFirmwareTypeSource _startupMode;
 
     public GpuDriverModule()
         : this(new D3dkmtGpuSchedulingReader())
@@ -47,10 +50,12 @@ public sealed partial class GpuDriverModule : Fixes.IFixableModule
 
     /// <param name="scheduling">Lecture de HAGS.</param>
     /// <param name="catalog">Liste des pilotes ; par défaut, celle livrée avec MAUS.</param>
-    internal GpuDriverModule(IGpuSchedulingReader scheduling, GpuDriverCatalog? catalog = null)
+    /// <param name="startupMode">Mode de démarrage ; par défaut, celui de Windows.</param>
+    internal GpuDriverModule(IGpuSchedulingReader scheduling, GpuDriverCatalog? catalog = null, IFirmwareTypeSource? startupMode = null)
     {
         _scheduling = scheduling;
         _catalog = catalog ?? GpuDriverCatalog.Default;
+        _startupMode = startupMode ?? new Win32FirmwareTypeSource();
     }
 
     public string Id => "M09";
@@ -87,7 +92,8 @@ public sealed partial class GpuDriverModule : Fixes.IFixableModule
             findings.AddRange(withDriver.Select(gpu => DetectDriverVersion(context, catalog, gpu, gpus, smi)));
             findings.AddRange(withDriver.Where(g => !g.IsIntegrated).Select(gpu => DetectPcieLink(gpu, withDriver, smi, context.Hardware.IsLaptop)));
             findings.Add(DetectHags(context.Registry, catalog, withDriver));
-            findings.AddRange(withDriver.Where(g => !g.IsIntegrated).Select(gpu => DetectResizableBar(context, catalog, gpu, gpus, smi)));
+            var startupMode = _startupMode.Read();
+            findings.AddRange(withDriver.Where(g => !g.IsIntegrated).Select(gpu => DetectResizableBar(context, catalog, gpu, gpus, smi, startupMode)));
         }
 
         findings.Add(DetectWindowsUpdateDrivers(context));
@@ -486,7 +492,7 @@ public sealed partial class GpuDriverModule : Fixes.IFixableModule
     /// <summary>Taille classique de la fenêtre mémoire sans Resizable BAR ; au-delà, MAUS le déduit actif (annoncé par ThresholdNotes).</summary>
     internal const int ResizableBarMinMiB = 256;
 
-    private static Finding DetectResizableBar(AuditContext context, GpuDriverCatalog catalog, GpuDevice gpu, IReadOnlyList<GpuDevice> all, NvidiaSmiData smi)
+    private static Finding DetectResizableBar(AuditContext context, GpuDriverCatalog catalog, GpuDevice gpu, IReadOnlyList<GpuDevice> all, NvidiaSmiData smi, int? startupMode)
     {
         var id = $"M09.resizable-bar.{gpu.Slug}";
         var title = $"Resizable BAR : {gpu.Name}";
@@ -525,22 +531,34 @@ public sealed partial class GpuDriverModule : Fixes.IFixableModule
         var active = barMiB > ResizableBarMinMiB;
         var vram = ReadVramMiB(context.Registry, gpu);
         var laptop = context.Hardware.IsLaptop;
+
+        // Mode BIOS hérité : couper le CSM empêcherait ce Windows de démarrer (voir StartupMode ; ASUS dit de même pour Resizable BAR,
+        // https://www.asus.com/jp/support/FAQ/1046107/). Le constat informe, sans réglage à faire.
+        var legacy = startupMode == StartupMode.Legacy;
+
+        // Conditions en plus du BIOS : page de NVIDIA lue le 22/12/2026, sans citer de génération de processeur (sa liste date de 2021).
+        // https://www.nvidia.com/en-gb/geforce/news/geforce-rtx-30-series-resizable-bar-support.md
         return new Finding
         {
             Id = id,
             Title = title,
             Category = SettingsCategory,
-            Status = active ? FindingStatus.Ok : laptop ? FindingStatus.Info : FindingStatusExtensions.ForDeviation(Severity.Low),
+            Status = active ? FindingStatus.Ok : laptop || legacy ? FindingStatus.Info : FindingStatusExtensions.ForDeviation(Severity.Low),
             Severity = Severity.Low,
             Current = active ? T("actif (fenêtre de {0} Mio)", barMiB) : T("inactif (fenêtre de {0} Mio)", barMiB),
             Expected = vram is null ? T("actif") : T("actif (fenêtre proche de la mémoire de la carte, {0} Mio)", vram),
             Explanation = explanation,
             Advice = active
                 ? null
+                : legacy
+                    ? T("Resizable BAR demande le mode UEFI, et Windows a démarré ici en mode BIOS hérité (CSM).") + " " + StartupMode.LegacyAdvice
                 : laptop
                     ? T("Sur un portable, ce réglage dépend du fabricant : s'il n'apparaît pas dans le BIOS, il n'y a rien à régler.")
-                    : T("Il s'active dans le BIOS : « Above 4G Decoding » et « Re-Size BAR Support » activés, CSM désactivé (démarrage UEFI). " +
-                      "Ces réglages sont guidés, jamais appliqués par MAUS : voir le Module 8."),
+                    : StartupMode.BeforeChanging(startupMode) + " " + T("Resizable BAR s'active dans le BIOS : « Above 4G Decoding » et « Re-Size BAR Support » activés, CSM désactivé (démarrage UEFI). " +
+                      "Ces réglages sont guidés, jamais appliqués par MAUS : voir le Module 8.") +
+                      " " + T("Il faut aussi un processeur et une carte mère compatibles, et certaines GeForce RTX 30 demandent une mise à jour du logiciel interne de la carte par son fabricant : " +
+                      "si les réglages sont déjà faits et que cette ligne ne change pas, il n'y a rien d'autre à régler dans le BIOS.") +
+                      " " + StartupMode.IfItNoLongerStarts,
         };
     }
 

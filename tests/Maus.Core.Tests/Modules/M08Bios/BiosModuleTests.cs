@@ -133,6 +133,38 @@ public class BiosModuleTests
         Assert.Equal(FindingStatus.Problem, Single(findings, "M08.intel-microcode").Status);
     }
 
+    /// <summary>Core i5 sans K : non touchés d'après Intel, quel que soit le modèle que Windows annonce. Ni rouge, ni doute.</summary>
+    [Theory]
+    [InlineData("13th Gen Intel(R) Core(TM) i5-13400F", 183)]
+    [InlineData("13th Gen Intel(R) Core(TM) i5-13400F", 191)]
+    [InlineData("14th Gen Intel(R) Core(TM) i5-14500", 183)]
+    public async Task Raptor_lake_i5_without_k_reads_an_information(string name, int model)
+    {
+        var registry = Registry().Set(RegistryHive.LocalMachine, BiosModule.CpuKey, "Identifier", $"Intel64 Family 6 Model {model} Stepping 1");
+        var hardware = MsiDesktop with { Cpu = new CpuInfo(name, HardwareVendor.Intel, 10, 16) };
+
+        var findings = await Detect(Context(hardware, registry: registry, microcode: [0x1D, 0x01, 0x00, 0x00]));
+
+        Assert.DoesNotContain(findings, f => f.Id == "M08.intel-microcode");
+        var microcode = Single(findings, "M08.microcode");
+        Assert.Equal((FindingStatus.Info, "0x11D"), (microcode.Status, microcode.Current));
+        Assert.Contains("les Core i5 sans K", microcode.Explanation, StringComparison.Ordinal);
+        Assert.DoesNotContain("MAUS ne peut pas dire", microcode.Explanation, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("14th Gen Intel(R) Core(TM) i5-14600KF")]
+    [InlineData("13th Gen Intel(R) Core(TM) i7-13700")]
+    [InlineData("14th Gen Intel(R) Core(TM) i9-14900T")]
+    public async Task Raptor_lake_concerned_by_intel_stays_a_problem(string name)
+    {
+        var hardware = MsiDesktop with { Cpu = new CpuInfo(name, HardwareVendor.Intel, 16, 24) };
+
+        var findings = await Detect(Context(hardware, microcode: [0x1D, 0x01, 0x00, 0x00]));
+
+        Assert.Equal(FindingStatus.Problem, Single(findings, "M08.intel-microcode").Status);
+    }
+
     [Fact]
     public async Task Raptor_lake_with_windows_loaded_microcode_but_old_bios_is_improvable()
     {
@@ -215,6 +247,196 @@ public class BiosModuleTests
     }
 
     [Fact]
+    public async Task Missing_device_key_ends_with_what_remains_to_be_done()
+    {
+        var events = new FakeEventLogs().Add("System", BiosModule.TpmWmiProvider, 1803, new DateTime(2026, 9, 10));
+
+        var findings = await Detect(Context(MsiDesktop, registry: Registry(status: "InProgress", capable: 1), events: events));
+
+        Assert.EndsWith(NothingElse, Single(findings, "M08.secure-boot-events").Advice, StringComparison.Ordinal);
+    }
+
+    private const string NothingElse = "Si le fabricant ne propose rien, vous ne pouvez rien faire de plus. Ne désactivez pas Secure Boot.";
+
+    /// <summary>Windows attend un geste de la personne (1032 : BitLocker ; 1800 : redémarrage) : une information, sans conseil de BIOS.</summary>
+    [Theory]
+    [InlineData(1032, "BitLocker", "https://support.microsoft.com/help/5016061")]
+    [InlineData(1800, "redémarrage nécessaire", "Redémarrez, puis relancez l'audit.")]
+    public async Task Waiting_events_say_what_windows_waits_for(int eventId, string what, string advice)
+    {
+        // Le PC a démarré avant tous ces événements.
+        async Task<Finding> Journal(FakeEventLogs events) => Single(await WithBoot(events, new DateTime(2026, 9, 1)), "M08.secure-boot-events");
+
+        // Seul, après une réussite ou un échec, ou suivi d'une simple attente (1801) : c'est lui qui dit quoi faire.
+        foreach (var events in new[] { Events((eventId, 10)), Events((1808, 5), (eventId, 10)), Events((1796, 5), (eventId, 10)), Events((eventId, 10), (1801, 12)) })
+        {
+            var waiting = await Journal(events);
+            Assert.Equal(FindingStatus.Info, waiting.Status);
+            Assert.Contains($"événement {eventId} (", waiting.Current, StringComparison.Ordinal);
+            Assert.Contains(what, waiting.Current, StringComparison.Ordinal);
+            Assert.Contains(advice, waiting.Advice, StringComparison.Ordinal);
+            Assert.DoesNotContain("BIOS", waiting.Advice, StringComparison.Ordinal);
+            Assert.DoesNotContain("manage-bde", waiting.Advice, StringComparison.OrdinalIgnoreCase);
+            Assert.False(waiting.Fixable);
+        }
+
+        // Suivi d'une réussite : oublié. Suivi d'un échec : l'échec d'abord.
+        Assert.Equal(FindingStatus.Ok, (await Journal(Events((eventId, 10), (1808, 12)))).Status);
+        Assert.Contains("événement 1796", (await Journal(Events((eventId, 10), (1796, 12)))).Current, StringComparison.Ordinal);
+    }
+
+    private static FakeEventLogs Events(params (int Id, int Day)[] events) =>
+        events.Aggregate(new FakeEventLogs(), (logs, e) => logs.Add("System", BiosModule.TpmWmiProvider, e.Id, new DateTime(2026, 9, e.Day)));
+
+    /// <summary>Certificats en cours, avec ces événements et cette date du dernier démarrage de Windows (<c>null</c> : non lue).</summary>
+    private static Task<IReadOnlyList<Finding>> WithBoot(FakeEventLogs events, DateTime? boot)
+    {
+        var cim = BaseCim(new DateTime(2024, 6, 7));
+        if (boot is not null)
+        {
+            cim.Answer(Maus.Core.Workshop.LastRestart.BootQuery, new Dictionary<string, object?> { ["LastBootUpTime"] = boot });
+        }
+
+        return Detect(Context(MsiDesktop, registry: Registry(status: "InProgress", capable: 1), cim: cim, events: events));
+    }
+
+    /// <summary>Un redémarrage lève l'attente de 1800 : la ligne passe à la suite, sans redemander un redémarrage déjà fait.</summary>
+    [Fact]
+    public async Task Restart_wait_ends_with_the_restart()
+    {
+        var restarted = new DateTime(2026, 9, 11);
+        async Task<Finding> Journal(DateTime? boot, params (int Id, int Day)[] events) => Single(await WithBoot(Events(events), boot), "M08.secure-boot-events");
+
+        var pending = await Journal(restarted, (1800, 10), (1801, 12));
+        Assert.StartsWith("événement 1801", pending.Current, StringComparison.Ordinal);
+        Assert.Equal(BiosModule.WindowsUpdatePage, pending.SettingsPage);
+
+        Assert.StartsWith("événement 1032", (await Journal(restarted, (1032, 9), (1800, 10))).Current, StringComparison.Ordinal);
+        Assert.StartsWith("événement 1796", (await Journal(restarted, (1796, 9), (1800, 10))).Current, StringComparison.Ordinal);
+        Assert.StartsWith("événement 1800", (await Journal(restarted, (1800, 10), (1800, 12))).Current, StringComparison.Ordinal);
+
+        // Aucun autre événement : le journal n'est pas vide, et le redémarrage est fait.
+        var alone = await Journal(restarted, (1800, 10));
+        Assert.Equal(FindingStatus.Info, alone.Status);
+        Assert.StartsWith("événement 1800", alone.Current, StringComparison.Ordinal);
+        Assert.StartsWith("Ce PC a redémarré depuis cet événement", alone.Advice, StringComparison.Ordinal);
+        Assert.Equal(BiosModule.WindowsUpdatePage, alone.SettingsPage);
+
+        // Date de démarrage non lue : MAUS n'affirme rien, et un échec déjà noté reste devant.
+        Assert.Contains("Si vous n'avez pas redémarré depuis le 10/09/2026", (await Journal(null, (1800, 10))).Advice, StringComparison.Ordinal);
+        Assert.StartsWith("événement 1796", (await Journal(null, (1796, 9), (1800, 10))).Current, StringComparison.Ordinal);
+    }
+
+    /// <summary>À l'écran, le bouton du conseil ouvre sa première adresse : la marche à suivre. L'aide sur la clé a son propre bouton, dans l'encadré.</summary>
+    [Fact]
+    public async Task Bitlocker_wait_opens_the_steps_and_the_key_help_separately()
+    {
+        var registry = Registry(status: "InProgress", capable: 1, error: 0x80070015).Set(RegistryHive.LocalMachine, BiosModule.ServicingKey, "UEFICA2023ErrorEvent", 1032);
+        var findings = await Detect(Context(MsiDesktop, registry: registry, events: Events((1032, 10))));
+
+        foreach (var id in new[] { "M08.ca2023-status", "M08.ca2023-error", "M08.secure-boot-events" })
+        {
+            var finding = Single(findings, id);
+            Assert.Equal(BiosModule.SecureBootEventsUrl, LinkText.FirstLink(finding.Advice)?.OriginalString);
+            Assert.Equal(BitLockerState.RecoveryKeyHelpUrl, LinkText.FirstLink(finding.Callout)?.OriginalString);
+        }
+    }
+
+    [Fact]
+    public async Task Bitlocker_wait_newer_than_a_failure_replaces_the_bios_advice()
+    {
+        var findings = await WithBoot(Events((1796, 5), (1032, 10)), boot: null);
+
+        Assert.StartsWith("événement 1032", Single(findings, "M08.secure-boot-events").Current, StringComparison.Ordinal);
+        Assert.DoesNotContain("BIOS", Single(findings, "M08.ca2023-status").Advice, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Bitlocker_wait_replaces_the_bios_advice_of_the_certificates()
+    {
+        // D'après le journal.
+        var events = new FakeEventLogs().Add("System", BiosModule.TpmWmiProvider, 1032, new DateTime(2026, 9, 10));
+        var fromLog = Single(await Detect(Context(MsiDesktop, registry: Registry(status: "InProgress", capable: 1), events: events)), "M08.ca2023-status");
+        Assert.Equal(FindingStatus.Warning, fromLog.Status);
+        Assert.Contains(BiosModule.SecureBootEventsUrl, fromLog.Advice, StringComparison.Ordinal);
+        Assert.DoesNotContain("BIOS", fromLog.Advice, StringComparison.Ordinal);
+
+        // D'après l'événement que Windows associe au code d'erreur.
+        var registry = Registry(status: "InProgress", capable: 1, error: 0x80070015).Set(RegistryHive.LocalMachine, BiosModule.ServicingKey, "UEFICA2023ErrorEvent", 1032);
+        var fromRegistry = await Detect(Context(MsiDesktop, registry: registry, events: new FakeEventLogs()));
+        foreach (var id in new[] { "M08.ca2023-status", "M08.ca2023-error" })
+        {
+            Assert.Equal(fromLog.Advice, Single(fromRegistry, id).Advice);
+        }
+
+        // Un autre événement garde le conseil du BIOS.
+        registry.Set(RegistryHive.LocalMachine, BiosModule.ServicingKey, "UEFICA2023ErrorEvent", 1796);
+        Assert.Contains("dernier BIOS", Single(await Detect(Context(MsiDesktop, registry: registry, events: new FakeEventLogs())), "M08.ca2023-error").Advice, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("fr")]
+    [InlineData("en")]
+    [InlineData("es")]
+    [InlineData("de")]
+    [InlineData("pt-BR")]
+    public async Task Unfinished_certificates_first_say_that_the_pc_still_starts(string language)
+    {
+        const string effect = "Votre PC continue de démarrer et de recevoir ses mises à jour ; sans les certificats de 2023, il ne reçoit plus les nouvelles protections du démarrage.";
+        if (language != "fr")
+        {
+            // Phrase entière sur l'accueil simple, qui s'arrête à 240 caractères.
+            var translated = Maus.Core.Localization.Texts.Load(language)[effect];
+            Assert.Equal(translated, Maus.Core.Simple.SimpleVerdict.FirstSentence(translated));
+            return;
+        }
+
+        foreach (var status in new[] { "NotStarted", "InProgress" })
+        {
+            var finding = Single(await Detect(Context(MsiDesktop, registry: Registry(status: status, capable: 0))), "M08.ca2023-status");
+            Assert.Equal(FindingStatus.Warning, finding.Status);
+            Assert.Equal(effect, Maus.Core.Simple.SimpleVerdict.WhyOf(finding));
+            Assert.StartsWith(effect + " Les certificats Microsoft de 2011", finding.Explanation, StringComparison.Ordinal);
+            Assert.EndsWith(NothingElse, finding.Advice, StringComparison.Ordinal);
+        }
+
+        var updated = Single(await Detect(Context(MsiDesktop)), "M08.ca2023-status");
+        Assert.Null(updated.Reason);
+        Assert.DoesNotContain(effect, updated.Explanation, StringComparison.Ordinal);
+        var off = Single(await Detect(Context(MsiDesktop, registry: Registry(secureBoot: 0, status: "NotStarted"))), "M08.ca2023-status");
+        Assert.DoesNotContain(effect, off.Explanation, StringComparison.Ordinal);
+    }
+
+    /// <summary>Avis de Microsoft sur le modèle de PC : seuls les débuts connus changent le conseil ; l'état « Constaté » reste le même.</summary>
+    [Theory]
+    [InlineData("Temporarily Paused", FindingStatus.Info, "il reprendra seul")]
+    [InlineData(" temporarily paused ", FindingStatus.Info, "il reprendra seul")]
+    [InlineData("Not Supported – Known Limitation", FindingStatus.Warning, "Demandez au fabricant")]
+    [InlineData("Under Observation - More Data Needed", FindingStatus.Warning, "pas encore assez de données")]
+    [InlineData("No Data Observed - Action Required", FindingStatus.Warning, "dernier BIOS")]
+    [InlineData("High Confidence", FindingStatus.Warning, "dernier BIOS")]
+    [InlineData("Something Else", FindingStatus.Warning, "dernier BIOS")]
+    [InlineData(null, FindingStatus.Warning, "dernier BIOS")]
+    public async Task Certificate_advice_follows_what_microsoft_says_of_the_model(string? confidence, FindingStatus status, string advice)
+    {
+        var registry = Registry(status: "InProgress", capable: 1);
+        if (confidence is not null)
+        {
+            registry.Set(RegistryHive.LocalMachine, BiosModule.ServicingKey, "ConfidenceLevel", confidence);
+        }
+
+        var finding = Single(await Detect(Context(MsiDesktop, registry: registry, events: new FakeEventLogs())), "M08.ca2023-status");
+
+        Assert.Equal((status, "en cours (InProgress)"), (finding.Status, finding.Current));
+        Assert.Contains(advice, finding.Advice, StringComparison.Ordinal);
+        Assert.Equal(advice == "dernier BIOS", finding.Advice!.Contains("BIOS", StringComparison.Ordinal));
+
+        // Certificats déjà en place : cet avis ne change rien.
+        registry.Set(RegistryHive.LocalMachine, BiosModule.ServicingKey, "UEFICA2023Status", "Updated");
+        Assert.Equal(FindingStatus.Ok, Single(await Detect(Context(MsiDesktop, registry: registry)), "M08.ca2023-status").Status);
+    }
+
+    [Fact]
     public async Task Failure_older_than_the_last_success_is_forgotten()
     {
         var events = new FakeEventLogs()
@@ -257,6 +479,55 @@ public class BiosModuleTests
 
         Assert.Equal(FindingStatus.Unknown, Single(findings, "M08.secure-boot").Status);
         Assert.Equal(FindingStatus.Info, Single(findings, "M08.ca2023-status").Status);
+    }
+
+    /// <summary>Mode BIOS hérité : ni conseil de couper le CSM, ni conseil d'activer Secure Boot ; une ancienne marque « voulu » tient toujours.</summary>
+    [Theory]
+    [InlineData(0, "désactivé")]
+    [InlineData(null, "non renseigné")]
+    public async Task Secure_boot_does_not_apply_to_a_pc_started_in_legacy_mode(int? value, string former)
+    {
+        var secureBoot = Single(await Detect(Context(MsiDesktop, registry: Registry(secureBoot: value), cim: Volume(1, 1)), startupMode: 1), "M08.secure-boot");
+
+        Assert.Equal((FindingStatus.Info, "sans objet : PC démarré en mode BIOS hérité (CSM)"), (secureBoot.Status, secureBoot.Current));
+        Assert.Contains("fonctionne et reste corrigé", secureBoot.Explanation, StringComparison.Ordinal);
+        Assert.Contains("la prochaine version annuelle de Windows 11 demandera le mode UEFI", secureBoot.Explanation, StringComparison.Ordinal);
+        Assert.StartsWith("Ne désactivez pas le CSM seul", secureBoot.Advice, StringComparison.Ordinal);
+        Assert.DoesNotContain("se réactive", secureBoot.Advice, StringComparison.Ordinal);
+        Assert.Null(secureBoot.Callout);
+        Assert.NotNull((Maus.Core.Preferences.UserPreferences.Default with { Acknowledged = [new("M08.secure-boot", former, DateTimeOffset.UnixEpoch, "fr")] }).AcknowledgementFor(secureBoot));
+    }
+
+    [Theory]
+    [InlineData(2)]
+    [InlineData(null)]
+    public async Task Secure_boot_off_is_guided_with_the_key_first_and_the_way_back(int? mode)
+    {
+        var secureBoot = Single(await Detect(Context(MsiDesktop, registry: Registry(secureBoot: 0), cim: Volume(1, 1)), mode), "M08.secure-boot");
+
+        Assert.Equal((FindingStatus.Warning, "désactivé"), (secureBoot.Status, secureBoot.Current));
+        Assert.Contains("Notez d'abord votre clé de récupération BitLocker", secureBoot.Advice, StringComparison.Ordinal);
+        Assert.Contains("CSM désactivé", secureBoot.Advice, StringComparison.Ordinal);
+        Assert.EndsWith("remettez le réglage d'avant dans le BIOS.", secureBoot.Advice, StringComparison.Ordinal);
+        Assert.Equal(mode is null, secureBoot.Advice!.StartsWith("Vérifiez dans Informations système", StringComparison.Ordinal));
+        Assert.StartsWith("À faire avant de changer ce réglage du BIOS.", secureBoot.Callout, StringComparison.Ordinal);
+        Assert.DoesNotContain("mettre à jour le BIOS", secureBoot.Callout, StringComparison.Ordinal);
+        Assert.Contains("la suspension de BitLocker peut être absente", secureBoot.Callout, StringComparison.Ordinal);
+        Assert.DoesNotContain("allégé, ce réglage", secureBoot.Callout, StringComparison.Ordinal);
+
+        var clear = Single(await Detect(Context(MsiDesktop, registry: Registry(secureBoot: 0), cim: Volume(0, 0, 0)), mode), "M08.secure-boot");
+        Assert.Null(clear.Callout);
+    }
+
+    [Theory]
+    [InlineData(2, false)]
+    [InlineData(null, true)]
+    public async Task Secure_boot_not_published_only_mentions_legacy_mode_when_it_is_possible(int? mode, bool legacyIsPossible)
+    {
+        var secureBoot = Single(await Detect(Context(MsiDesktop, registry: Registry(secureBoot: null)), mode), "M08.secure-boot");
+
+        Assert.Equal((FindingStatus.Unknown, "non renseigné"), (secureBoot.Status, secureBoot.Current));
+        Assert.Equal(legacyIsPossible, secureBoot.Explanation.Contains("BIOS hérité", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -618,8 +889,8 @@ public class BiosModuleTests
         Assert.Contains("https://pcsupport.lenovo.com/", Single(findings, "M08.board").Advice);
     }
 
-    private static Task<IReadOnlyList<Finding>> Detect(AuditContext context) =>
-        new BiosModule(new FakeFirmware(Encoding.ASCII.GetBytes("Windows UEFI CA 2023"))).DetectAsync(context, CancellationToken.None);
+    private static Task<IReadOnlyList<Finding>> Detect(AuditContext context, int? startupMode = 2) =>
+        new BiosModule(new FakeFirmware(Encoding.ASCII.GetBytes("Windows UEFI CA 2023")), new FakeStartupMode(startupMode)).DetectAsync(context, CancellationToken.None);
 
     private static Finding Single(IReadOnlyList<Finding> findings, string id) => findings.Single(f => f.Id == id);
 

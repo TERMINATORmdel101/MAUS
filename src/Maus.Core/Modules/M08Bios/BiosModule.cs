@@ -2,6 +2,7 @@ using System.Diagnostics.Eventing.Reader;
 using System.Text;
 using Maus.Core.Hardware;
 using Maus.Core.Platform;
+using Maus.Core.Workshop;
 using Microsoft.Win32;
 using static Maus.Core.Localization.Texts;
 
@@ -17,6 +18,7 @@ public sealed class BiosModule : IAuditModule
     internal const string BoardQuery = "SELECT Manufacturer, Product, Version FROM Win32_BaseBoard";
     internal const string BitLockerQuery = "SELECT DeviceID, DriveLetter, ProtectionStatus, VolumeType FROM Win32_EncryptableVolume";
     private const string BitLockerId = "M08.bitlocker";
+    private const string SecureBootId = "M08.secure-boot";
     internal const string CpuKey = @"HARDWARE\DESCRIPTION\System\CentralProcessor\0";
     internal const string SecureBootStateKey = @"SYSTEM\CurrentControlSet\Control\SecureBoot\State";
     internal const string ServicingKey = @"SYSTEM\CurrentControlSet\Control\SecureBoot\Servicing";
@@ -39,6 +41,18 @@ public sealed class BiosModule : IAuditModule
     /// <summary>Échecs de la mise à jour (voir <see cref="SecureBootUpdated"/>) : 1795, 1796, 1802, 1803.</summary>
     internal static readonly int[] SecureBootFailures = [1795, 1796, 1802, 1803];
 
+    /// <summary>
+    /// Windows n'a pas appliqué une mise à jour de Secure Boot, car elle ferait passer BitLocker en récupération : ni un échec du
+    /// microprogramme, ni une affaire de BIOS (KB5016061, <see cref="SecureBootEventsUrl"/>, lue le 22/12/2026).
+    /// </summary>
+    internal const int SecureBootBitLocker = 1032;
+
+    /// <summary>Un redémarrage est nécessaire avant d'appliquer une mise à jour de Secure Boot (même page que <see cref="SecureBootBitLocker"/>).</summary>
+    internal const int SecureBootRestart = 1800;
+
+    /// <summary>Événements de Secure Boot expliqués par Microsoft ; pour 1032, la suspension de BitLocker pendant deux redémarrages.</summary>
+    internal const string SecureBootEventsUrl = "https://support.microsoft.com/help/5016061";
+
     /// <summary>Page Windows Update des Paramètres (Microsoft Learn, « Launch Windows Settings »).</summary>
     internal const string WindowsUpdatePage = "ms-settings:windowsupdate";
 
@@ -58,15 +72,19 @@ public sealed class BiosModule : IAuditModule
         "limitent leur garantie dans ce cas.");
 
     private readonly IFirmwareVariableReader _firmware;
+    private readonly IFirmwareTypeSource _startupMode;
 
     public BiosModule()
         : this(new WindowsFirmwareVariableReader())
     {
     }
 
-    internal BiosModule(IFirmwareVariableReader firmware)
+    /// <param name="firmware">Lecture des variables du microprogramme.</param>
+    /// <param name="startupMode">Mode de démarrage ; par défaut, celui de Windows.</param>
+    internal BiosModule(IFirmwareVariableReader firmware, IFirmwareTypeSource? startupMode = null)
     {
         _firmware = firmware;
+        _startupMode = startupMode ?? new Win32FirmwareTypeSource();
     }
 
     public string Id => "M08";
@@ -96,21 +114,26 @@ public sealed class BiosModule : IAuditModule
         }
 
         cancellationToken.ThrowIfCancellationRequested();
-        var (secureBootFinding, secureBootEnabled) = DetectSecureBoot(context.Registry);
+        var (secureBootFinding, secureBootEnabled) = DetectSecureBoot(context.Registry, _startupMode.Read());
         var servicing = ReadServicing(context.Registry);
-        findings.Add(DetectCertificateStatus(servicing, secureBootEnabled, target));
+        var (servicingEvents, waitsForBitLocker) = DetectServicingEvents(context, secureBootEnabled, target);
+        findings.Add(DetectCertificateStatus(servicing, secureBootEnabled, waitsForBitLocker || servicing.StoppedByBitLocker, target));
         findings.Add(DetectFirmwareError(servicing, secureBootEnabled, target));
-        findings.Add(DetectServicingEvents(context, secureBootEnabled, target));
+        findings.Add(servicingEvents);
         if (DetectDefaultKeys(context, servicing, target) is { } defaultKeys)
         {
             findings.Add(defaultKeys);
         }
 
         findings.Add(DetectBootManager(servicing));
-        findings.Add(secureBootFinding);
 
         cancellationToken.ThrowIfCancellationRequested();
         var bitLocker = BitLockerState.Read(context.Cim, context.IsElevated);
+
+        // Secure Boot à réactiver : même encadré que pour une mise à jour du BIOS, avec une introduction qui parle de ce réglage.
+        findings.Add(secureBootEnabled == false && secureBootFinding.Status != FindingStatus.Info
+            ? secureBootFinding with { Callout = bitLocker.BiosSettingCallout }
+            : secureBootFinding);
         findings.Add(DetectBitLocker(bitLocker));
         findings.Add(DetectBoard(board, boardRow, target));
         findings.Add(DescribeUpdateMethod(context, target));
@@ -187,6 +210,7 @@ public sealed class BiosModule : IAuditModule
     private static Finding? DetectMicrocode(AuditContext context, BiosTarget target)
     {
         var concerned = context.Hardware.Cpu.IsIntelRaptorLakeDesktop;
+        var spared = context.Hardware.Cpu.IsIntelRaptorLakeI5NonK;
         var title = T("Microcode Intel (correction 0x12F)");
         uint? revision;
         uint? previous;
@@ -211,17 +235,24 @@ public sealed class BiosModule : IAuditModule
                 Category = UpdateCategory,
                 Status = FindingStatus.Info,
                 Current = MicrocodeRevision.Format(revision.Value),
-                Explanation = ownSeries
+                Explanation = spared
+                    ? T("Le microcode corrige le fonctionnement interne du processeur ; il est fourni par le BIOS et parfois par Windows. " +
+                        "Intel a publié en 2024 que les Core i5 sans K de bureau de 13e et 14e génération ne sont pas touchés par l'instabilité signalée sur les Core i7, i9 et i5 en K ou KF. " +
+                        "Un BIOS à jour reste une bonne chose.")
+                    : ownSeries
                     ? T("Ce modèle de processeur suit sa propre numérotation du microcode : le repère 0x12F de l'alerte Intel ne s'y compare pas, et MAUS ne peut pas dire si la correction d'Intel est présente. Gardez le BIOS à jour et les réglages « Intel Default Settings ».")
                     : T("Le microcode corrige le fonctionnement interne du processeur ; il est fourni par le BIOS et parfois par Windows. " +
-                        "Votre processeur n'est pas concerné par l'alerte Intel 0x12F (Core i5, i7 et i9 de bureau de 13e et 14e génération)."),
+                        "Votre processeur n'est pas concerné par l'alerte Intel 0x12F (Core i7, i9 et i5 en K ou KF de bureau de 13e et 14e génération)."),
             };
         }
 
         const string id = "M08.intel-microcode";
-        var explanation = T("Les Core i5, i7 et i9 de bureau de 13e et 14e génération peuvent se dégrader avec le temps (instabilité croissante). " +
+
+        // Garantie prolongée : le tableau d'Intel ne contient ni i5 sans K, ni modèle T.
+        // https://www.intel.com/content/www/us/en/support/articles/000024255/processors.html
+        var explanation = T("Les Core i7, i9 et i5 en K ou KF de bureau de 13e et 14e génération peuvent se dégrader avec le temps (instabilité croissante). " +
             "Intel demande un BIOS avec le microcode 0x12F ou ultérieur, recommande les réglages « Intel Default Settings » " +
-            "et prolonge la garantie de ces processeurs de deux ans.");
+            "et prolonge de deux ans la garantie des modèles qu'il liste.");
         if (revision is null)
         {
             return Finding.Unknown(id, title, T("Révision du microcode illisible dans le registre (Update Revision)."), UpdateCategory);
@@ -273,9 +304,9 @@ public sealed class BiosModule : IAuditModule
         };
     }
 
-    private static (Finding Finding, bool? Enabled) DetectSecureBoot(IRegistryReader registry)
+    private static (Finding Finding, bool? Enabled) DetectSecureBoot(IRegistryReader registry, int? startupMode)
     {
-        const string id = "M08.secure-boot";
+        const string id = SecureBootId;
         var title = T("Secure Boot");
         var explanation = T("Secure Boot vérifie la signature de tout ce qui démarre avant Windows. Les certificats 2023 ne servent que s'il est actif.");
         int? value;
@@ -290,6 +321,18 @@ public sealed class BiosModule : IAuditModule
 
         var finding = value switch
         {
+            // Secure Boot n'existe pas en mode hérité : rien à activer, et changer le mode seul empêcherait ce Windows de démarrer.
+            not 1 when startupMode == StartupMode.Legacy => new Finding
+            {
+                Id = id,
+                Title = title,
+                Category = CertificatesCategory,
+                Status = FindingStatus.Info,
+                Current = StartupMode.LegacyCurrent,
+                FormerCurrent = value == 0 ? T("désactivé") : T("non renseigné"),
+                Explanation = explanation + " " + StartupMode.LegacyExplanation,
+                Advice = StartupMode.LegacyAdvice,
+            },
             1 => new Finding
             {
                 Id = id,
@@ -310,8 +353,10 @@ public sealed class BiosModule : IAuditModule
                 Current = T("désactivé"),
                 Expected = T("activé"),
                 Explanation = explanation + T(" Certains jeux en ligne (anti-triche) l'exigent aussi."),
-                Advice = T("Secure Boot se réactive dans le BIOS (menu Boot ou Security ; le mode UEFI doit être actif et le CSM désactivé). " +
-                    "Si un autre système (Linux par exemple) démarre sur ce PC, vérifiez d'abord qu'il est compatible avec Secure Boot."),
+                Advice = StartupMode.BeforeChanging(startupMode) + " " +
+                    T("Secure Boot se réactive dans le BIOS (menu Boot ou Security ; le mode UEFI doit être actif et le CSM désactivé). " +
+                    "Si un autre système (Linux par exemple) démarre sur ce PC, vérifiez d'abord qu'il est compatible avec Secure Boot.") +
+                    " " + StartupMode.IfItNoLongerStarts,
             },
             _ => new Finding
             {
@@ -321,14 +366,31 @@ public sealed class BiosModule : IAuditModule
                 Status = FindingStatus.Unknown,
                 Current = T("non renseigné"),
                 Expected = T("actif"),
-                Explanation = T("Windows ne publie pas l'état de Secure Boot (valeur UEFISecureBootEnabled absente) : " +
+                Explanation = startupMode == StartupMode.Uefi
+                    ? T("Windows ne publie pas l'état de Secure Boot (valeur UEFISecureBootEnabled absente), alors que ce PC a démarré en mode UEFI : MAUS ne peut pas dire s'il est actif.")
+                    : T("Windows ne publie pas l'état de Secure Boot (valeur UEFISecureBootEnabled absente) : " +
                     "PC démarré en mode BIOS hérité (CSM) ou firmware sans Secure Boot."),
             },
         };
         return (finding, value switch { 1 => true, 0 => false, _ => null });
     }
 
-    private static Finding DetectCertificateStatus(ServicingState servicing, bool? secureBootEnabled, BiosTarget target)
+    /// <summary>
+    /// Windows attend à cause de BitLocker (événement 1032) : la marche de Microsoft, en information. MAUS ne suspend rien. Une seule
+    /// adresse : à l'écran, le bouton du conseil ouvre la première. L'aide sur la clé est dans <see cref="BitLockerWaitCallout"/>.
+    /// </summary>
+    private static string BitLockerWaitAdvice => T("Windows n'a pas appliqué une mise à jour de Secure Boot : avec le réglage BitLocker actuel, le PC demanderait sa clé de récupération. " +
+        "Retrouvez et notez d'abord cette clé. Suivez ensuite la marche de Microsoft pour l'événement 1032 : {0}. Elle suspend BitLocker le temps de deux redémarrages ; vérifiez ensuite que la protection a repris.",
+        SecureBootEventsUrl);
+
+    /// <summary>Encadré de <see cref="BitLockerWaitAdvice"/>, avec son propre bouton vers l'aide sur la clé.</summary>
+    private static string BitLockerWaitCallout =>
+        T("À faire d'abord : retrouvez et notez votre clé de récupération BitLocker. Page de Microsoft pour la retrouver : {0}", BitLockerState.RecoveryKeyHelpUrl);
+
+    /// <summary>Fin des conseils qui renvoient au fabricant : sans sa clé, il n'existe pas de méthode à la main (https://support.microsoft.com/kb/5085046).</summary>
+    private static string NothingElseToDo => T("Si le fabricant ne propose rien, vous ne pouvez rien faire de plus. Ne désactivez pas Secure Boot.");
+
+    private static Finding DetectCertificateStatus(ServicingState servicing, bool? secureBootEnabled, bool waitsForBitLocker, BiosTarget target)
     {
         const string id = "M08.ca2023-status";
         var title = T("Certificats Secure Boot 2023");
@@ -374,7 +436,9 @@ public sealed class BiosModule : IAuditModule
             return NotApplicable(id, title, current, explanation);
         }
 
-        return new Finding
+        // Ce que cela change pour la personne, d'après Microsoft (https://support.microsoft.com/help/5062710, lue le 22/12/2026).
+        var effect = T("Votre PC continue de démarrer et de recevoir ses mises à jour ; sans les certificats de 2023, il ne reçoit plus les nouvelles protections du démarrage.");
+        var finding = new Finding
         {
             Id = id,
             Title = title,
@@ -383,11 +447,47 @@ public sealed class BiosModule : IAuditModule
             Severity = Severity.Medium,
             Current = current,
             Expected = T("à jour (Updated)"),
-            Explanation = explanation,
+            Explanation = effect + " " + explanation,
+            Reason = effect,
             Advice = T("Installez toutes les mises à jour de Windows Update, puis redémarrez deux fois. Si l'état ne progresse pas, " +
-                "installez le dernier BIOS du fabricant. {0} L'état est aussi visible dans Sécurité Windows > Sécurité des appareils.", PageAdvice(target)),
+                "installez le dernier BIOS du fabricant. {0} L'état est aussi visible dans Sécurité Windows > Sécurité des appareils.", PageAdvice(target)) + " " + NothingElseToDo,
             SettingsPage = WindowsUpdatePage,
         };
+
+        // En pause : Microsoft écrit « No action is needed », la mise à jour reprendra seule (https://support.microsoft.com/help/5087130).
+        if (servicing.ConfidenceIs("Temporarily Paused"))
+        {
+            return finding with
+            {
+                Status = FindingStatus.Info,
+                Severity = Severity.Info,
+                Advice = T("Microsoft a mis ce déploiement en pause pour ce modèle de PC à cause d'un problème connu ; il reprendra seul. Vous n'avez rien à faire."),
+                SettingsPage = null,
+            };
+        }
+
+        if (servicing.ConfidenceIs("Not Supported"))
+        {
+            return finding with
+            {
+                Advice = T("D'après Microsoft, Windows ne peut pas installer lui-même ces certificats sur ce modèle de PC, à cause d'une limite de son matériel ou de son micrologiciel. " +
+                    "Demandez au fabricant s'il propose une solution. {0}", PageAdvice(target)) + " " + NothingElseToDo,
+                SettingsPage = null,
+            };
+        }
+
+        if (waitsForBitLocker)
+        {
+            return finding with { Advice = BitLockerWaitAdvice, Callout = BitLockerWaitCallout, SettingsPage = null };
+        }
+
+        return servicing.ConfidenceIs("Under Observation")
+            ? finding with
+            {
+                Advice = T("Microsoft n'a pas encore assez de données sur ce modèle de PC pour y installer ces certificats automatiquement. " +
+                    "Installez les mises à jour de Windows Update, puis relancez l'audit plus tard."),
+            }
+            : finding;
     }
 
     private static Finding DetectFirmwareError(ServicingState servicing, bool? secureBootEnabled, BiosTarget target)
@@ -426,38 +526,51 @@ public sealed class BiosModule : IAuditModule
             Current = $"code 0x{servicing.Error.Value:X8}",
             Expected = T("aucune"),
             Explanation = explanation,
-            Advice = T("Consultez le journal Système (source TPM-WMI, événements 1795, 1796 et 1802), puis installez le dernier BIOS du fabricant. ") + PageAdvice(target),
+            Advice = servicing.StoppedByBitLocker
+                ? BitLockerWaitAdvice
+                : T("Consultez le journal Système (source TPM-WMI, événements 1795, 1796 et 1802), puis installez le dernier BIOS du fabricant. ") + PageAdvice(target),
+            Callout = servicing.StoppedByBitLocker ? BitLockerWaitCallout : null,
         };
     }
 
-    private static Finding DetectServicingEvents(AuditContext context, bool? secureBootEnabled, BiosTarget target)
+    private static (Finding Finding, bool WaitsForBitLocker) DetectServicingEvents(AuditContext context, bool? secureBootEnabled, BiosTarget target)
     {
         const string id = "M08.secure-boot-events";
         var title = T("Journal Système : mise à jour Secure Boot");
         var explanation = T("Windows journalise l'installation des certificats dans le firmware : 1808 quand elle réussit ; 1801 quand les certificats " +
             "attendent d'être appliqués (ce n'est pas une erreur) ; 1795 ou 1796 quand l'écriture échoue ; 1802 quand elle est bloquée par un problème " +
-            "connu du firmware ; 1803 quand la clé KEK de l'appareil manque.");
+            "connu du firmware ; 1803 quand la clé KEK de l'appareil manque.") +
+            " " + T("Il note aussi 1800 quand il attend un redémarrage, et 1032 quand il attend parce que BitLocker demanderait sa clé de récupération.");
         var expected = T("événement 1808, sans échec plus récent (1795, 1796, 1802 ou 1803)");
         IReadOnlyList<EventRecordInfo> events;
         try
         {
-            events = context.EventLogs.Query("System", TpmWmiProvider, [SecureBootPending, .. SecureBootFailures, SecureBootUpdated], context.Now.AddDays(-EventWindowDays).LocalDateTime);
+            events = context.EventLogs.Query("System", TpmWmiProvider, [SecureBootPending, .. SecureBootFailures, SecureBootUpdated, SecureBootBitLocker, SecureBootRestart], context.Now.AddDays(-EventWindowDays).LocalDateTime);
         }
         catch (MausAccessDeniedException)
         {
-            return Finding.AdminRequired(id, title, CertificatesCategory);
+            return (Finding.AdminRequired(id, title, CertificatesCategory), false);
         }
         catch (Exception ex) when (ex is DataSourceUnavailableException or EventLogException)
         {
-            return Finding.Unknown(id, title, T("Journal Système illisible."), CertificatesCategory);
+            return (Finding.Unknown(id, title, T("Journal Système illisible."), CertificatesCategory), false);
         }
 
         var lastSuccess = events.Where(e => e.Id == SecureBootUpdated).OrderByDescending(e => e.TimeCreated).FirstOrDefault();
         bool SinceSuccess(EventRecordInfo e) => lastSuccess is null || e.TimeCreated > lastSuccess.TimeCreated;
 
-        // Un échec (1795, 1796, 1802, 1803) plus récent que la dernière réussite : le firmware est en cause, le conseil du BIOS vaut.
+        // 1032 ou 1800 : Windows attend un geste de la personne. Un redémarrage lève l'attente de 1800 (KB5016061) : passé ce redémarrage, il ne compte plus.
+        var lastRestartNote = events.Where(e => e.Id == SecureBootRestart && SinceSuccess(e)).OrderByDescending(e => e.TimeCreated).FirstOrDefault();
+        var boot = lastRestartNote is null ? null : LastRestart.BootTime(context.Cim);
+        var waits = events
+            .Where(e => SinceSuccess(e) && (e.Id == SecureBootBitLocker || (e.Id == SecureBootRestart && (boot is null || e.TimeCreated > boot))))
+            .OrderByDescending(e => e.TimeCreated)
+            .ToList();
+
+        // Un échec (1795, 1796, 1802, 1803) plus récent que la dernière réussite : le firmware est en cause, le conseil du BIOS vaut. Une
+        // attente plus récente que lui passe devant, sauf un 1800 dont MAUS ne sait pas s'il tient encore (date de démarrage non lue).
         var lastFailure = events.Where(e => SecureBootFailures.Contains(e.Id) && SinceSuccess(e)).OrderByDescending(e => e.TimeCreated).FirstOrDefault();
-        if (lastFailure is not null)
+        if (lastFailure is not null && !waits.Any(w => w.TimeCreated > lastFailure.TimeCreated && (w.Id == SecureBootBitLocker || boot is not null)))
         {
             var severity = secureBootEnabled == true ? Severity.Medium : Severity.Info;
             var (what, advice) = lastFailure.Id switch
@@ -471,7 +584,7 @@ public sealed class BiosModule : IAuditModule
                 _ => (T("erreur renvoyée par le firmware"),
                     T("Installez le dernier BIOS du fabricant, puis laissez Windows Update terminer le déploiement. ")),
             };
-            return new Finding
+            return (new Finding
             {
                 Id = id,
                 Title = title,
@@ -481,15 +594,40 @@ public sealed class BiosModule : IAuditModule
                 Current = T("événement {0} ({1}) le {2}", lastFailure.Id, what, FormatDate(lastFailure.TimeCreated)),
                 Expected = expected,
                 Explanation = explanation,
-                Advice = advice + PageAdvice(target),
-            };
+                Advice = advice + PageAdvice(target) + (lastFailure.Id == 1803 ? " " + NothingElseToDo : string.Empty),
+            }, false);
+        }
+
+        // L'attente la plus récente dit ce qui manque aujourd'hui.
+        if (waits is [var lastWait, ..])
+        {
+            var bitLocker = lastWait.Id == SecureBootBitLocker;
+            var date = FormatDate(lastWait.TimeCreated);
+            return (new Finding
+            {
+                Id = id,
+                Title = title,
+                Category = CertificatesCategory,
+                Status = FindingStatus.Info,
+                Current = bitLocker
+                    ? T("événement 1032 (mise à jour non appliquée : BitLocker demanderait sa clé) le {0}", date)
+                    : T("événement 1800 (redémarrage nécessaire) le {0}", date),
+                Expected = expected,
+                Explanation = explanation,
+                Advice = bitLocker
+                    ? BitLockerWaitAdvice
+                    : boot is null
+                    ? T("Windows attendait un redémarrage pour continuer la mise à jour de Secure Boot. Si vous n'avez pas redémarré depuis le {0}, redémarrez, puis relancez l'audit.", date)
+                    : T("Windows attend un redémarrage pour continuer la mise à jour de Secure Boot. Redémarrez, puis relancez l'audit."),
+                Callout = bitLocker ? BitLockerWaitCallout : null,
+            }, bitLocker);
         }
 
         // 1801 seul : les certificats attendent d'être appliqués. Ce n'est pas une erreur du firmware : pas de conseil de BIOS.
         var lastPending = events.Where(e => e.Id == SecureBootPending && SinceSuccess(e)).OrderByDescending(e => e.TimeCreated).FirstOrDefault();
         if (lastPending is not null)
         {
-            return new Finding
+            return (new Finding
             {
                 Id = id,
                 Title = title,
@@ -501,12 +639,12 @@ public sealed class BiosModule : IAuditModule
                 Advice = T("Ce n'est pas une erreur : Windows signale que les nouveaux certificats attendent d'être appliqués au firmware. " +
                     "Installez les mises à jour de Windows Update, redémarrez, puis relancez l'audit."),
                 SettingsPage = WindowsUpdatePage,
-            };
+            }, false);
         }
 
         if (lastSuccess is not null)
         {
-            return new Finding
+            return (new Finding
             {
                 Id = id,
                 Title = title,
@@ -516,10 +654,27 @@ public sealed class BiosModule : IAuditModule
                 Current = T("événement 1808 (mise à jour appliquée) le {0}", FormatDate(lastSuccess.TimeCreated)),
                 Expected = expected,
                 Explanation = explanation,
-            };
+            }, false);
         }
 
-        return new Finding
+        // 1800 seul, et le PC a redémarré depuis : rien d'autre à dire que la suite normale.
+        if (lastRestartNote is not null)
+        {
+            return (new Finding
+            {
+                Id = id,
+                Title = title,
+                Category = CertificatesCategory,
+                Status = FindingStatus.Info,
+                Current = T("événement 1800 (redémarrage nécessaire) le {0}", FormatDate(lastRestartNote.TimeCreated)),
+                Expected = expected,
+                Explanation = explanation,
+                Advice = T("Ce PC a redémarré depuis cet événement : Windows peut continuer la mise à jour de Secure Boot. Installez les mises à jour de Windows Update, puis relancez l'audit plus tard."),
+                SettingsPage = WindowsUpdatePage,
+            }, false);
+        }
+
+        return (new Finding
         {
             Id = id,
             Title = title,
@@ -528,7 +683,7 @@ public sealed class BiosModule : IAuditModule
             Current = T("aucun événement de mise à jour Secure Boot depuis {0} jours", EventWindowDays),
             Expected = T("événement 1808"),
             Explanation = explanation,
-        };
+        }, false);
     }
 
     /// <summary>
@@ -783,11 +938,13 @@ public sealed class BiosModule : IAuditModule
                 registry.GetString(RegistryHive.LocalMachine, ServicingKey, "UEFICA2023Status")?.Trim(),
                 registry.GetDword(RegistryHive.LocalMachine, ServicingKey, "WindowsUEFICA2023Capable"),
                 registry.GetDword(RegistryHive.LocalMachine, ServicingKey, "UEFICA2023Error"),
+                registry.GetDword(RegistryHive.LocalMachine, ServicingKey, "UEFICA2023ErrorEvent"),
+                registry.GetString(RegistryHive.LocalMachine, ServicingKey, "ConfidenceLevel")?.Trim(),
                 Denied: false);
         }
         catch (MausAccessDeniedException)
         {
-            return new ServicingState(null, null, null, Denied: true);
+            return new ServicingState(null, null, null, null, null, Denied: true);
         }
     }
 
@@ -809,5 +966,16 @@ public sealed class BiosModule : IAuditModule
 
     private sealed record CimQuery(IReadOnlyList<CimRow> Rows, bool Denied, bool Unavailable);
 
-    private sealed record ServicingState(string? Status, int? Capable, int? Error, bool Denied);
+    /// <param name="ErrorEvent">Événement qui explique <paramref name="Error"/> (valeur UEFICA2023ErrorEvent, KB5068202, lue le 22/12/2026).</param>
+    /// <param name="Confidence">
+    /// Avis de Microsoft sur ce modèle de PC (valeur ConfidenceLevel, même page), jamais affiché. Ses textes et leur sens : champ
+    /// BucketConfidenceLevel de KB5016061. Seule valeur vue sur un vrai PC : « High Confidence ». Un texte inconnu de MAUS ne change rien.
+    /// </param>
+    private sealed record ServicingState(string? Status, int? Capable, int? Error, int? ErrorEvent, string? Confidence, bool Denied)
+    {
+        public bool StoppedByBitLocker => Error is not (null or 0) && ErrorEvent == SecureBootBitLocker;
+
+        /// <summary>Compare le début seulement : le tiret qui précède la suite (« Known Limitation », « More Data Needed ») n'est pas toujours le même.</summary>
+        public bool ConfidenceIs(string start) => Confidence?.StartsWith(start, StringComparison.OrdinalIgnoreCase) == true;
+    }
 }

@@ -318,6 +318,39 @@ public class GpuDriverModuleTests
         Assert.Contains("Above 4G Decoding", bar.Advice, StringComparison.Ordinal);
     }
 
+    /// <summary>Le conseil de couper le CSM ne vaut que si Windows a démarré en UEFI ; sinon ce Windows ne démarrerait plus.</summary>
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(null)]
+    public async Task Resizable_bar_advice_follows_the_startup_mode(int? mode)
+    {
+        var cim = new FakeCim().Answer(VideoControllerQuery, Controller("NVIDIA GeForce RTX 4070", Rtx4070, "32.0.16.2101", Recent, "oem157.inf"));
+        AnswerProperties(cim, Rtx4070, width: 16, maxWidth: 16, bus: 1);
+        var commands = new FakeCommands()
+            .Answer(NvidiaQuery, "00000000:01:00.0, 621.01, NVIDIA GeForce RTX 4070")
+            .Answer(NvidiaMemory, MemoryOutput("00000000:01:00.0", 256));
+
+        var bar = Get(await Detect(TestContext.Create(cim: cim, commands: commands), new FakeScheduling(), mode), "M09.resizable-bar.nvidia");
+
+        Assert.Equal("inactif (fenêtre de 256 Mio)", bar.Current);
+        if (mode == 1)
+        {
+            Assert.Equal(FindingStatus.Info, bar.Status);
+            Assert.DoesNotContain("CSM désactivé", bar.Advice, StringComparison.Ordinal);
+            Assert.DoesNotContain("Above 4G", bar.Advice, StringComparison.Ordinal);
+            Assert.Contains("Ne désactivez pas le CSM seul", bar.Advice, StringComparison.Ordinal);
+            return;
+        }
+
+        Assert.Equal(FindingStatus.Improvable, bar.Status);
+        Assert.Contains("CSM désactivé", bar.Advice, StringComparison.Ordinal);
+        Assert.Contains("Notez d'abord votre clé de récupération BitLocker", bar.Advice, StringComparison.Ordinal);
+        Assert.Contains("un processeur et une carte mère compatibles", bar.Advice, StringComparison.Ordinal);
+        Assert.EndsWith("remettez le réglage d'avant dans le BIOS.", bar.Advice, StringComparison.Ordinal);
+        Assert.Equal(mode is null, bar.Advice!.StartsWith("Vérifiez dans Informations système", StringComparison.Ordinal));
+    }
+
     [Fact]
     public async Task Rtx_40_with_large_bar1_has_resizable_bar_active()
     {
@@ -593,8 +626,8 @@ public class GpuDriverModuleTests
         Assert.Equal(ids.Count, ids.Distinct().Count());
     }
 
-    private static Task<IReadOnlyList<Finding>> Detect(AuditContext context, IGpuSchedulingReader scheduling) =>
-        new GpuDriverModule(scheduling, Frozen).DetectAsync(WithGpus(context), CancellationToken.None);
+    private static Task<IReadOnlyList<Finding>> Detect(AuditContext context, IGpuSchedulingReader scheduling, int? startupMode = 2) =>
+        new GpuDriverModule(scheduling, Frozen, new M08Bios.FakeStartupMode(startupMode)).DetectAsync(WithGpus(context), CancellationToken.None);
 
     /// <summary>Le profil matériel lit les cartes une fois, par la même requête : les cartes simulées y passent de la même façon.</summary>
     private static AuditContext WithGpus(AuditContext context)

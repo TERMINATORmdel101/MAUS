@@ -1737,6 +1737,45 @@ public class RiskyChangesAuditModuleTests
         Assert.Equal(FindingStatus.Unknown, (await pc.RunAsync("M01.system-apps")).Status);
     }
 
+    /// <summary>En mode BIOS hérité, activer Secure Boot n'est pas possible tel quel : une information, sans conseil de réglage.</summary>
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(null)]
+    public async Task Secure_boot_advice_follows_the_startup_mode(int? mode)
+    {
+        foreach (int? value in new int?[] { 0, null })
+        {
+            var pc = new M01Pc { StartupMode = mode };
+            pc.Registry.Set(Hklm, @"SYSTEM\CurrentControlSet\Control\SecureBoot\State", "UEFISecureBootEnabled", value);
+            var finding = await pc.RunAsync("M01.secure-boot");
+
+            if (mode == 1)
+            {
+                Assert.Equal(FindingStatus.Info, finding.Status);
+                Assert.Equal("sans objet : PC démarré en mode BIOS hérité (CSM)", finding.Current);
+                Assert.Equal(value == 0 ? "désactivé" : null, finding.FormerCurrent);
+                Assert.Contains("reste corrigé", finding.Explanation, StringComparison.Ordinal);
+                Assert.StartsWith("Ne désactivez pas le CSM", finding.Advice, StringComparison.Ordinal);
+                Assert.DoesNotContain("Activer « Secure Boot »", finding.Advice, StringComparison.Ordinal);
+            }
+            else if (value == 0)
+            {
+                Assert.Equal((FindingStatus.Warning, "désactivé"), (finding.Status, finding.Current));
+                Assert.Contains("Notez d'abord votre clé de récupération BitLocker", finding.Advice, StringComparison.Ordinal);
+                Assert.Contains("Activer « Secure Boot »", finding.Advice, StringComparison.Ordinal);
+                Assert.Contains("remettez le réglage d'avant", finding.Advice, StringComparison.Ordinal);
+                Assert.Equal(mode is null, finding.Advice!.Contains("Informations système", StringComparison.Ordinal));
+                Assert.Contains("demande un PC capable de l'utiliser", finding.Explanation, StringComparison.Ordinal);
+            }
+            else
+            {
+                Assert.Equal(FindingStatus.Unknown, finding.Status);
+                Assert.Equal(mode is null, finding.Explanation.Contains("BIOS hérité", StringComparison.Ordinal));
+            }
+        }
+    }
+
     [Fact]
     public async Task Boot_configuration_failures_and_legacy_boot()
     {

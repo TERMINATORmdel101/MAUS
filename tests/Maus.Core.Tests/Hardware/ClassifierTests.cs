@@ -21,13 +21,39 @@ public class ClassifierTests
     [Theory]
     [InlineData("13th Gen Intel(R) Core(TM) i9-13900K", true)]
     [InlineData("14th Gen Intel(R) Core(TM) i7-14700KF", true)]
-    [InlineData("13th Gen Intel(R) Core(TM) i5-13400F", true)]
+    [InlineData("14th Gen Intel(R) Core(TM) i5-14600KF", true)]
+    [InlineData("13th Gen Intel(R) Core(TM) i5-13600K", true)]
+    [InlineData("13th Gen Intel(R) Core(TM) i7-13700", true)]
+    [InlineData("14th Gen Intel(R) Core(TM) i7-14700F", true)]
+    [InlineData("13th Gen Intel(R) Core(TM) i9-13900KS", true)]
+    [InlineData("14th Gen Intel(R) Core(TM) i9-14900T", true)]
+    [InlineData("13th Gen Intel(R) Core(TM) i5-13400F", false)]
+    [InlineData("13th Gen Intel(R) Core(TM) i5-13600", false)]
+    [InlineData("14th Gen Intel(R) Core(TM) i5-14500", false)]
     [InlineData("14th Gen Intel(R) Core(TM) i9-14900HX", false)]
     [InlineData("13th Gen Intel(R) Core(TM) i7-1355U", false)]
     [InlineData("12th Gen Intel(R) Core(TM) i9-12900K", false)]
     [InlineData("Intel(R) Core(TM) i7-8700K CPU @ 3.70GHz", false)]
     public void Detects_raptor_lake_desktop(string name, bool expected) =>
         Assert.Equal(expected, CpuClassifier.IsIntelRaptorLakeDesktop(name));
+
+    /// <summary>Core i5 sans K de bureau : à part des autres, et jamais dans les deux groupes.</summary>
+    [Theory]
+    [InlineData("13th Gen Intel(R) Core(TM) i5-13400F", true)]
+    [InlineData("13th Gen Intel(R) Core(TM) i5-13600", true)]
+    [InlineData("14th Gen Intel(R) Core(TM) i5-14500T", true)]
+    [InlineData("14th Gen Intel(R) Core(TM) i5-14600KF", false)]
+    [InlineData("13th Gen Intel(R) Core(TM) i5-13500H", false)]
+    [InlineData("14th Gen Intel(R) Core(TM) i5-14450HX", false)]
+    [InlineData("13th Gen Intel(R) Core(TM) i5-1335U", false)]
+    [InlineData("12th Gen Intel(R) Core(TM) i5-12400F", false)]
+    [InlineData("13th Gen Intel(R) Core(TM) i7-13700", false)]
+    [InlineData(null, false)]
+    public void Detects_raptor_lake_i5_without_k(string? name, bool expected)
+    {
+        Assert.Equal(expected, CpuClassifier.IsIntelRaptorLakeI5NonK(name));
+        Assert.False(expected && CpuClassifier.IsIntelRaptorLakeDesktop(name));
+    }
 
     [Theory]
     [InlineData(@"PCI\VEN_10DE&DEV_1E07", "NVIDIA GeForce RTX 2080 Ti", HardwareVendor.Nvidia, false)]

@@ -404,7 +404,7 @@ public class SimpleVerdictTests
         Assert.Equal("Sie laufen am 19.\u00A0Oktober 2026 ab.", SimpleVerdict.FirstSentence("Sie laufen am 19.\u00A0Oktober 2026 ab. Danach folgt mehr."));
 
         var german = Maus.Core.Localization.Texts.Load("de");
-        string[] starts = ["Les certificats Microsoft de 2011 ", "Les Core i5, i7 et i9 de bureau de 13e et 14e génération peuvent se dégrader "];
+        string[] starts = ["Les certificats Microsoft de 2011 ", "Les Core i7, i9 et i5 en K ou KF de bureau de 13e et 14e génération peuvent se dégrader "];
         Assert.All(starts, start =>
         {
             var text = german.Single(t => t.Key.StartsWith(start, StringComparison.Ordinal)).Value;

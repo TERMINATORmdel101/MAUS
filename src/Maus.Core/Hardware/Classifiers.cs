@@ -25,15 +25,28 @@ public static partial class CpuClassifier
     public static bool IsAsymmetricDualCcdX3D(string? name) =>
         name is not null && AsymmetricDualCcdX3DPattern().IsMatch(name);
 
-    /// <summary>Core i5, i7 ou i9 13xxx ou 14xxx de bureau (suffixes K, KF, KS, F, T ou aucun). Les puces mobiles (H, HX, U, P) sont exclues.</summary>
+    /// <summary>
+    /// Core i7 ou i9 13xxx ou 14xxx de bureau (suffixes K, KF, KS, F, T ou aucun), et Core i5 en K ou KF : ceux de l'alerte d'Intel sur
+    /// l'instabilité. Les puces mobiles (H, HX, U, P) sont exclues.
+    /// </summary>
     public static bool IsIntelRaptorLakeDesktop(string? name) =>
         name is not null && RaptorLakeDesktopPattern().IsMatch(name);
+
+    /// <summary>
+    /// Core i5 13xxx ou 14xxx de bureau sans K (suffixes F, T ou aucun) : Intel range « Intel Core 13th and 14th Gen i5 (non-K) &amp; i3
+    /// desktop processors » parmi les processeurs non touchés (communauté Intel, message 1627440 du 30/08/2024, lu le 22/12/2026).
+    /// </summary>
+    public static bool IsIntelRaptorLakeI5NonK(string? name) =>
+        name is not null && RaptorLakeI5NonKPattern().IsMatch(name);
 
     [GeneratedRegex(@"\b(7900X3D|7950X3D|9900X3D|9950X3D|7945HX3D|9955HX3D)\b", RegexOptions.IgnoreCase)]
     private static partial Regex AsymmetricDualCcdX3DPattern();
 
-    [GeneratedRegex(@"\bi[579]-1[34]\d{3}(K|KF|KS|F|T)?\b(?![A-Z])", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"\b(i[79]-1[34]\d{3}(K|KF|KS|F|T)?|i5-1[34]\d{3}KF?)\b(?![A-Z])", RegexOptions.IgnoreCase)]
     private static partial Regex RaptorLakeDesktopPattern();
+
+    [GeneratedRegex(@"\bi5-1[34]\d{3}[FT]?\b(?![A-Z])", RegexOptions.IgnoreCase)]
+    private static partial Regex RaptorLakeI5NonKPattern();
 }
 
 public static class GpuClassifier

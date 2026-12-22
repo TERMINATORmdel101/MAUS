@@ -82,6 +82,17 @@ public class OverclockingModuleTests
         Assert.DoesNotContain(findings, f => f.Status == FindingStatus.Problem);
     }
 
+    /// <summary>Un Core i5 sans K n'est pas concerné par l'instabilité signalée par Intel : il lit la fiche des processeurs verrouillés.</summary>
+    [Fact]
+    public async Task Raptor_lake_i5_without_k_is_a_locked_processor()
+    {
+        var findings = await Detect(Pc("13th Gen Intel(R) Core(TM) i5-13400F", HardwareVendor.Intel, gpus: [Rtx2080Ti]), new FakeRegistry());
+
+        var cpu = findings.Single(f => f.Id == "M15.cpu");
+        Assert.Equal("i5-13400F, coefficient verrouillé", cpu.Current);
+        Assert.DoesNotContain("s'abîmer", cpu.Explanation, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData("AMD Ryzen 5 3600 6-Core Processor", "pbo")]
     [InlineData("AMD Ryzen Threadripper 3970X 32-Core Processor", "pbo")]

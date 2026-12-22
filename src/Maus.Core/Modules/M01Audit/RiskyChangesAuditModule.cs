@@ -6,6 +6,7 @@ using Maus.Core.Hardware;
 using Maus.Core.Modules.M12Startup;
 using Maus.Core.Platform;
 using Maus.Core.Rules;
+using Maus.Core.Workshop;
 using Microsoft.Win32;
 using static Maus.Core.Localization.Texts;
 
@@ -31,16 +32,18 @@ public sealed partial class RiskyChangesAuditModule : IAuditModule
     private readonly string _windowsDirectory;
     private readonly IWinHttpProxyReader _proxy;
     private readonly IStartupEnvironment _startup;
+    private readonly IFirmwareTypeSource _startupMode;
 
     public RiskyChangesAuditModule()
         : this(new WinTrustSignatureVerifier(), Environment.GetFolderPath(Environment.SpecialFolder.Windows))
     {
     }
 
-    internal RiskyChangesAuditModule(ISignatureVerifier signatures, string windowsDirectory, IWinHttpProxyReader? proxy = null, IStartupEnvironment? startup = null)
+    internal RiskyChangesAuditModule(ISignatureVerifier signatures, string windowsDirectory, IWinHttpProxyReader? proxy = null, IStartupEnvironment? startup = null, IFirmwareTypeSource? startupMode = null)
     {
         _proxy = proxy ?? new WinHttpProxyReader();
         _startup = startup ?? new WindowsStartupEnvironment();
+        _startupMode = startupMode ?? new Win32FirmwareTypeSource();
         _signatures = signatures;
         _windowsDirectory = windowsDirectory.TrimEnd('\\');
     }
@@ -131,7 +134,7 @@ public sealed partial class RiskyChangesAuditModule : IAuditModule
         findings.Add(Guard(DepCheck, () => DetectDep(context.Cim, bcd)));
         findings.Add(Guard(DriverSigningCheck, () => DetectDriverSigning(context.Registry, bcd)));
         findings.Add(Guard(TimerCheck, () => DetectTimerTweaks(bcd, context.IsElevated)));
-        findings.Add(Guard(SecureBootCheck, () => DetectSecureBoot(context.Registry)));
+        findings.Add(Guard(SecureBootCheck, () => DetectSecureBoot(context.Registry, _startupMode.Read())));
 
         cancellationToken.ThrowIfCancellationRequested();
 

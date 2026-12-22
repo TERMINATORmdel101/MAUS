@@ -139,7 +139,7 @@ public sealed class OverclockingModule : IAuditModule
             Status = FindingStatus.Info,
             Current = T("{0} (Core de bureau de 13e ou 14e génération)", model),
             Expected = T("réglages Intel par défaut, dernier microcode d'Intel"),
-            Explanation = T("Les Core i5, i7 et i9 de bureau de 13e et 14e génération peuvent s'abîmer à cause de tensions trop élevées, avec des "
+            Explanation = T("Les Core i7, i9 et i5 en K ou KF de bureau de 13e et 14e génération peuvent s'abîmer à cause de tensions trop élevées, avec des "
                 + "plantages de plus en plus fréquents. Intel a corrigé ce défaut par des mises à jour du microcode (0x12F et suivantes) livrées "
                 + "avec le BIOS. Sur ces processeurs : ni overclocking, ni undervolting agressif."),
             Advice = advice,
