@@ -1,10 +1,23 @@
+using Maus.App.Tests;
+using Maus.App.ViewModels.Workshop;
+using Maus.Core.Engine;
 using Maus.Core.Engine.Broker;
+using Maus.Core.Fixes;
 using Maus.Core.Follow;
 using Maus.Core.Hardware;
+using Maus.Core.Localization;
+using Maus.Core.Modules.M04Privacy;
+using Maus.Core.Modules.M06Visual;
+using Maus.Core.Modules.M07GameBar;
+using Maus.Core.Modules.M10Memory;
+using Maus.Core.Modules.M13Security;
+using Maus.Core.Modules.M15Overclocking;
 using Maus.Core.Platform;
+using Maus.Core.Tests;
 using Maus.Core.Workshop;
 using Maus.Core.Workshop.Benchmark;
 using Maus.Core.Workshop.Memory;
+using Microsoft.Win32;
 
 namespace Maus.App.Pages.Tests;
 
@@ -99,12 +112,12 @@ internal static class InventedPc
     }
 
     /// <summary>Une ligne de plantage et une qui n'en est pas une, une source lue et une qui ne l'est pas.</summary>
-    public static CrashTimeline Crashes { get; } = new(
+    public static CrashTimeline Crashes => new(
         [
             new(new DateTime(2026, 1, 4, 12, 0, 0), true, CrashTimelineKind.BlueScreen, "Code d'arrêt d'essai"),
             new(new DateTime(2026, 1, 3), false, CrashTimelineKind.Update, "Correctif d'essai (KB5000001)"),
         ],
-        [new("Écrans bleus", CrashTimelineState.Found, 1), new("Corrections de MAUS", CrashTimelineState.NotRead)],
+        [new(Texts.T("Écrans bleus, bouton et arrêts non expliqués"), CrashTimelineState.Found, 1), new(Texts.T("Corrections de MAUS"), CrashTimelineState.NotRead)],
         new DateTime(2026, 1, 5));
 
     public static SensorReading Sensors() => new(
@@ -120,9 +133,70 @@ internal static class InventedPc
             DiskActivePercent = 1,
             NetworkBytesPerSecond = 1000,
             Gpus = [new GpuSensor(Graphics, 5, 50, 1000, 30, 20, 40, 1500, 1L << 30, 90)],
-            Readings = [new HardwareReading("Processeur d'essai", ReadingGroup.Cpu, "Température", ReadingKind.Temperature, 50)],
+            Readings = [new HardwareReading("Processeur d'essai", ReadingGroup.Cpu, Texts.T("Température"), ReadingKind.Temperature, 50)],
         },
         new SensorState(PawnIoInstalled: true, "1.0", EngineElevated: true, Failure: null, IsStalled: false, CpuMaxC: 100));
+
+    /// <summary>Version de Windows de ce PC : celle de <see cref="TestBench.Snapshot"/>.</summary>
+    public const string WindowsBuild = "26200.1000";
+
+    public static DateTimeOffset LastTest { get; } = new(new DateTime(2026, 1, 5, 12, 0, 0, DateTimeKind.Local));
+
+    /// <summary>Le seul lecteur du PC inventé.</summary>
+    public static Func<IReadOnlyList<WorkshopViewModel.DriveProbe>> Drives { get; } = () => [new(@"X:\", DriveType.Fixed, () => (400L << 30, 930L << 30))];
+
+    /// <summary>
+    /// Un audit de ce PC par les vrais modules qui ne lisent que l'<see cref="AuditContext"/> : les images montrent les phrases de MAUS,
+    /// dans la langue choisie, sans qu'aucun texte ne soit recopié ici. Deux protections coupées et des réglages d'origine de Windows : de
+    /// quoi remplir « À réparer » et « À optimiser ».
+    /// </summary>
+    public static async Task AuditAsync(TestBench bench)
+    {
+        const RegistryHive machine = RegistryHive.LocalMachine;
+        const RegistryHive user = RegistryHive.CurrentUser;
+        var registry = new FakeRegistry()
+            .Set(machine, SecurityTradeoffModule.MemoryManagementKey, "FeatureSettingsOverride", 3)
+            .Set(machine, SecurityTradeoffModule.MemoryManagementKey, "FeatureSettingsOverrideMask", 3)
+            .Set(machine, SecurityTradeoffModule.CodeIntegrityConfigKey, "VulnerableDriverBlocklistEnable", 0)
+            .Set(machine, PrivacyKeys.DataCollectionState, "AllowTelemetry", 3)
+            .Set(user, PrivacyKeys.AdvertisingUser, "Enabled", 1)
+            .Set(user, PrivacyKeys.PrivacyUser, "TailoredExperiencesWithDiagnosticDataEnabled", 1)
+            .Set(user, GameBarKeys.GameBarUser, "AutoGameModeEnabled", 0);
+        var cim = new FakeCim().Answer(MemoryModule.MemoryQuery, new Dictionary<string, object?>
+        {
+            ["DeviceLocator"] = "DIMM_A2", ["Capacity"] = 16UL << 30, ["Speed"] = 6000u, ["ConfiguredClockSpeed"] = 4800u, ["Manufacturer"] = "Marque d'essai", ["PartNumber"] = "ESSAI-1", ["SMBIOSMemoryType"] = 34u,
+        }).Answer(SecurityTradeoffModule.DeviceGuardQuery, CimScopes.DeviceGuard, new Dictionary<string, object?>
+        {
+            ["VirtualizationBasedSecurityStatus"] = 2u, ["SecurityServicesRunning"] = new uint[] { 2 }, ["SecurityServicesConfigured"] = new uint[] { 2 }, ["AvailableSecurityProperties"] = new uint[] { 1, 2, 3, 5, 7 },
+        }).Answer(PrivacyKeys.DeliveryOptimizationQuery, PrivacyKeys.DeliveryOptimizationScope, new Dictionary<string, object?> { ["DownloadMode"] = (byte)0, ["DownloadModeProvider"] = 1 });
+        var effects = new FakeSystemParameters { MinimizeAnimation = true };
+        foreach (var effect in new[]
+        {
+            SpiGet.DragFullWindows, SpiGet.FontSmoothing, SpiGet.ComboBoxAnimation, SpiGet.ListBoxSmoothScrolling, SpiGet.MenuAnimation, SpiGet.SelectionFade,
+            SpiGet.TooltipAnimation, SpiGet.CursorShadow, SpiGet.DropShadow, SpiGet.ClientAreaAnimation,
+        })
+        {
+            effects.Values[effect] = true;
+        }
+
+        var hardware = new HardwareProfile { FormFactor = FormFactor.Desktop, Cpu = new CpuInfo("Processeur d'essai", HardwareVendor.Intel, 8, 16), Gpus = [Inventory.Inventory.Gpus[0].Info] };
+        var context = TestContext.Create(registry, cim, parameters: effects, hardware: hardware, windows: bench.Snapshot.Windows, now: DateTimeOffset.Now);
+        var engine = new AuditEngine([new PrivacyModule(), new VisualEffectsModule(), new GameBarModule(), new MemoryModule(), new SecurityTradeoffModule(), new OverclockingModule()]);
+
+        bench.Snapshot = bench.Snapshot with { Hardware = hardware };
+        bench.Results.Clear();
+        bench.Results.AddRange(await engine.RunAsync(context));
+        bench.Plan.Clear();
+        bench.Plan.AddRange(FixEngine.Plan(engine, bench.Results, context));
+    }
+
+    /// <summary>La carte graphique à choisir dans les Tests ; sa mémoire n'est jamais ouverte.</summary>
+    public sealed class GraphicsMemory : IGpuMemoryProvider
+    {
+        public IReadOnlyList<GpuAdapterInfo> Adapters() => [new(0, Graphics, 8L << 30)];
+
+        public IGpuMemory Open(GpuAdapterInfo adapter) => throw new NotSupportedException("Aucun test ne tourne ici.");
+    }
 
     private static BenchmarkReport Run(int day, double points)
     {

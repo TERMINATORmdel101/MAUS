@@ -22,6 +22,11 @@
     <Compile Include="..\Maus.App.Tests\TestBench.cs" Link="TestBench.cs" />
   </ItemGroup>
 
+  <!-- Les faux lecteurs des tests de Maus.Core : les images montrent les phrases des vrais modules, sur un PC inventé. -->
+  <ItemGroup>
+    <Compile Include="..\Maus.Core.Tests\Fakes.cs" Link="Fakes.cs" />
+  </ItemGroup>
+
   <!-- Aucun test n'écrit dans le suivi du PC qui les lance. -->
   <ItemGroup>
     <Compile Include="..\UserDataOfTests.cs" Link="UserDataOfTests.cs" />

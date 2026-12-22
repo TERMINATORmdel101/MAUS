@@ -42,7 +42,7 @@ namespace Maus.App.Pages.Tests;
 /// aucun test, aucun benchmark et aucune analyse ne tourne. Les lecteurs et les cartes graphiques à choisir (Tests, Stockage)
 /// restent ceux de ce PC, lus sans rien modifier et pas jugés.
 /// </summary>
-public sealed class PagesTests(HiddenMaus maus) : IClassFixture<HiddenMaus>
+public sealed partial class PagesTests(HiddenMaus maus) : IClassFixture<HiddenMaus>
 {
     [Theory]
     [InlineData(false)]
