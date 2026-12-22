@@ -110,11 +110,12 @@ public static class BenchmarkScoring
     /// étalonnage à vitesse réelle), 3 = versions d'essai de la 0.8.6 (références du processeur remesurées). À compléter à chaque changement de scène ou de référence.
     /// Depuis l'édition 4 (image finale à la résolution de calcul, couleur du test vectoriel sur tous les cœurs), l'édition est
     /// écrite dans le résultat (<see cref="BenchmarkReport.Edition"/>) : elle a changé sans changer de numéro de version.
+    /// Édition 5 : la suite aux trois scènes neuves (<see cref="BenchmarkSuite.New"/>).
     /// </summary>
     private static readonly (Version From, int Edition)[] Editions = [(new(0, 8, 6), 3), (new(0, 7, 5), 2), (new(0, 7, 1), 1)];
 
-    /// <summary>Édition des passes mesurées par ce benchmark.</summary>
-    public const int CurrentEdition = 4;
+    /// <summary>Édition des passes mesurées par ce benchmark : celle de la suite en service.</summary>
+    public static int CurrentEdition => BenchmarkSuite.Current.Edition;
 
     /// <summary>Première édition aux références du processeur remesurées : avant, il comptait environ 4 fois trop de points.</summary>
     public const int CpuRecalibratedEdition = 3;
@@ -314,6 +315,36 @@ public sealed class BenchmarkHistoryStore(string path, Action<TimeSpan>? wait = 
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             // Une image qui ne s'efface pas (ouverte ailleurs) le sera à la prochaine passe.
+        }
+    }
+
+    /// <summary>
+    /// Efface les shaders compilés que les versions jusqu'à la 0.8.9 gardaient à côté de l'historique (bench-shaders, un seul niveau) : ils
+    /// sont maintenant livrés dans MAUS. Seulement les *.cso et *.cso.tmp, puis le dossier s'il est vide.
+    /// </summary>
+    public void RemoveCompiledShaders()
+    {
+        var folder = Path.Combine(Path.GetDirectoryName(FilePath)!, "bench-shaders");
+        try
+        {
+            if (!Directory.Exists(folder))
+            {
+                return;
+            }
+
+            foreach (var file in Directory.GetFiles(folder, "*.cso").Concat(Directory.GetFiles(folder, "*.cso.tmp")))
+            {
+                File.Delete(file);
+            }
+
+            if (!Directory.EnumerateFileSystemEntries(folder).Any())
+            {
+                Directory.Delete(folder);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Un fichier ouvert ailleurs s'effacera à la prochaine passe.
         }
     }
 

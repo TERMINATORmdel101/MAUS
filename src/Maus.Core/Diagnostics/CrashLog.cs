@@ -103,7 +103,8 @@ public static class CrashLog
             return path;
         }
         // InvalidOperationException : Windows n'a pas donné le domaine du compte (Environment.UserDomainName) ; rien ne s'écrit sans masque.
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException or ArgumentException or InvalidOperationException)
+        // OutOfMemoryException : la mémoire manque encore pour préparer le texte ; l'appelant doit pouvoir finir son travail sans journal.
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException or ArgumentException or InvalidOperationException or OutOfMemoryException)
         {
             return null;
         }

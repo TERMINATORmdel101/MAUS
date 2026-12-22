@@ -1,0 +1,906 @@
+// Benchmark MAUS, ville : ciel de nuit, brume éclairée, halos des lampes dans l'air humide (module VilleAtmosphere).
+// Un seul shader pour l'image (passe 7) et pour l'image dans le sol (passe 3 bis). Dans le sol, la caméra est symétrique, sous le sol
+// (CameraPos.y < 0) : la brume n'y compte que le trajet du sol à l'objet ; la passe 7 ajoute ensuite celui de la caméra au sol, une
+// seule fois. Sortie prémultipliée : lumière diffusée par la brume, et part de la scène qu'elle cache.
+// Lumière volumique (passe 7, hors mode léger) : MarchPS en demi-résolution (VilleAtmosphere.MarchScale), éclairée par le tampon des
+// lumières (t9 à t13, lecture seule), SettlePS (historique), ComposePS (pose en pleine résolution). ResolvePS reste pour l'image dans le
+// sol et le mode léger.
+#include "ville_common.hlsli"
+#include "ville_lights.hlsli"
+
+// Module0 : xyz = dérive de la brume (intégrale du vent), w = nombre de lampes.
+// Module1 : x = extinction au sol (par mètre), y = part de la grille, z = part des lampes, w = force du grain lointain.
+// Module2 (lumière volumique) : x = première lampe de la ruelle dans Lamps, y = part des sources du tampon, z = part de l'historique,
+// w = part des faces lumineuses et des vitrines devant celle des lampadaires.
+// Module3 (lumière volumique) : xy = taille de l'image de la marche, z = diffusion par la pluie (par mètre), w = part des faces
+// lumineuses et des vitrines dans la lumière de la pluie.
+
+struct AirLamp
+{
+    float4 PositionKind;    // xyz = source, w = 0 lampadaire (cône vers le bas), ±1 lampe de mur tournée vers ±z
+    float4 ColorRange;      // rgb = couleur × intensité, w = portée dans l'air
+};
+
+// Panache de vapeur (VilleAtmosphere.AirPlume, même ordre), posé sur une bouche réelle : plaque d'égout, avaloir, climatiseur, fenêtre
+// de cuisine. Wind, Low et High sont refaits à chaque image d'après le temps seul.
+struct Plume
+{
+    float4 Source;   // xyz = bouche, w = rayon à la bouche (m)
+    float4 Push;     // xyz = vitesse de sortie (m/s), w = temps d'amortissement de ce jet (s)
+    float4 Look;     // x = densité à la bouche (par m), y = vitesse de montée (m/s), z = hauteur de dissipation (m), w = tirage
+    float4 Spread;   // x = élargissement par mètre de montée, y = part du vent à la bouche, z = âge le plus grand (s), w = force des bouffées
+    float4 Wind;     // xy = vent dans le plan du sol (x, z), m/s
+    float4 Low;      // boîte où le panache peut être : coin bas
+    float4 High;     // coin haut
+};
+
+StructuredBuffer<AirLamp> Lamps : register(t0);
+Texture2D<float4> AirGrid : register(t1);
+Texture2D<float4> NoiseTile : register(t2);
+Texture2D<float4> MarchImage : register(t3);
+Texture2D<float4> History : register(t4);
+StructuredBuffer<Plume> Plumes : register(t5);
+
+// Grille de lumière dans l'air : mêmes valeurs que VilleAtmosphere.Grid* en C#.
+static const float GridXMin = -8.0;
+static const float GridXStep = 1.0;
+static const float GridXCount = 41.0;
+static const float GridYStep = 1.5;
+static const float GridYCount = 15.0;
+static const float GridZMin = -60.0;
+static const float GridZStep = 2.0;
+static const float GridZCount = 291.0;
+static const float GridHeight = 630.0;   // GridYCount * (GridXCount + 1)
+
+// Façades, ruelle et rues transversales (VilleLayout, VilleAlley).
+static const float FacadeX = 8.0;
+static const float AlleyZMin = 119.1;
+static const float AlleyZMax = 123.45;
+
+// Distance donnée au ciel, et hauteur des nuages bas, éclairés par-dessous.
+static const float SkyDistance = 700.0;
+static const float CloudBase = 300.0;
+
+// Lumière de la ville renvoyée par les nuages bas, plus claire près des toits (échelle de PLAN.md : 0,01 à 0,05). Sous la pluie, le
+// plafond de nuages prend la lumière des rues : brun-mauve sombre, jamais noir d'encre, pour que les arêtes des toits se lisent en
+// sombre dessus. Les nuages y font des masses plus claires et des trouées.
+static const float3 SkyHorizon = float3(0.050, 0.044, 0.050);
+static const float3 SkyZenith = float3(0.021, 0.019, 0.025);
+static const float3 CityGlow = float3(0.048, 0.026, 0.030);
+
+// Lumière diffuse de l'air, plus sombre que le ciel peint (SkyHorizon) : un ciel plus clair ne doit pas rendre la brume laiteuse.
+static const float3 AirSky = float3(0.033, 0.035, 0.044);
+
+// Brume vivante, en part de la brume de fond au sol : nappes basses au ras du sol, écharpes à mi-hauteur, surplus dans la ruelle
+// (réglé à 0). Réglées sur capture.
+static const float MistClumpFloor = 0.05;
+static const float MistClumpRange = 0.9;
+static const float MistSheetForce = 5.0;
+static const float MistScarfForce = 1.6;
+static const float MistAlleyExtra = 0.0;
+
+// Densité de la brume selon la hauteur : elle s'allège en montant, et une nappe basse monte du sol mouillé.
+float MistProfile(float y)
+{
+    float h = max(y, 0.0);
+    return exp(-h / 32.0) * (1.0 + 0.5 * exp(-h / 1.4));
+}
+
+// Bruit de valeur en 3D, lu dans une tuile de 256 × 256 au lieu de huit tirages : r = une couche, g = la couche du dessus, déjà décalée
+// de (37, 17) (VilleAtmosphere.CreateNoiseTile). Une seule lecture filtrée par octave.
+float TileNoise(float3 q)
+{
+    float3 cell = floor(q);
+    float3 f = frac(q);
+    f = f * f * (3.0 - 2.0 * f);
+    float2 uv = (cell.xz + float2(37.0, 17.0) * cell.y + f.xz + 0.5) / 256.0;
+    float2 layers = NoiseTile.SampleLevel(LinearWrap, uv, 0.0).rg;
+    return lerp(layers.x, layers.y, f.y);
+}
+
+// Amas de brume : deux octaves de bruit, emportées par le vent. Jamais un voile lisse : des trouées presque claires entre des amas
+// plus épais. Faibles : les nappes et les écharpes portent l'essentiel de la brume proche.
+float MistClumps(float3 p)
+{
+    float3 q = (p + Module0.xyz) * float3(1.0 / 21.0, 1.0 / 7.0, 1.0 / 26.0);
+    float n = TileNoise(q) * 0.64 + TileNoise(q * 2.63 + float3(17.3, 5.1, 9.7)) * 0.36;
+    return MistClumpFloor + MistClumpRange * smoothstep(0.26, 0.84, n);
+}
+
+// Nappes basses : la brume couchée au ras de la chaussée et du trottoir, en plaques inégales, longues dans le sens du vent, qui
+// traînent moins vite que lui (frottement du sol) et changent lentement de forme. Leur épaisseur varie d'une plaque à l'autre.
+float MistSheets(float3 p)
+{
+    float h = max(p.y, 0.0);
+    if (h > 3.0)
+    {
+        return 0.0;
+    }
+
+    float3 q = (p + Module0.xyz * 0.55) * float3(1.0 / 9.0, 1.0 / 2.5, 1.0 / 5.5) + float3(0.0, Time * 0.035, 0.0);
+    float n = TileNoise(q) * 0.62 + TileNoise(q * 2.9 + float3(3.1, 7.7, 1.3)) * 0.38;
+    float top = 0.2 + 1.1 * n;
+    return MistSheetForce * smoothstep(0.5, 0.74, n) * exp(-h / top) * smoothstep(3.0, 2.0, h);
+}
+
+// Écharpes : de minces bandes de brume, longues dans le sens du vent, qui passent à mi-hauteur dans les cônes des lampadaires et devant
+// les enseignes. Elles ondulent en hauteur (torsion lente) et vont un peu plus vite que la brume de fond. Elles s'effacent sous les
+// têtes des lampadaires : un halo plus fort autour de la lampe referait un cône trop fort.
+float MistScarves(float3 p)
+{
+    if (p.y < 0.6 || p.y > 7.5)
+    {
+        return 0.0;
+    }
+
+    float3 q = (p + Module0.xyz * 1.2) * float3(1.0 / 15.0, 1.0 / 1.7, 1.0 / 6.0) + float3(0.0, Time * 0.02, 0.0);
+    q.y += 0.7 * TileNoise(q * float3(0.4, 0.25, 0.4) + float3(11.3, 2.9, 6.1));
+    float n = TileNoise(q) * 0.7 + TileNoise(q * 2.4 + float3(9.2, 3.3, 5.8)) * 0.3;
+    float envelope = smoothstep(0.6, 2.2, p.y) * (1.0 - smoothstep(4.0, 7.5, p.y));
+    return MistScarfForce * smoothstep(0.53, 0.77, n) * envelope;
+}
+
+// Plus de brume dans la ruelle, que le vent de la rue ne balaie pas.
+float MistPlace(float3 p)
+{
+    float alley = saturate((p.x - FacadeX) / 2.0) * step(AlleyZMin - 0.5, p.z) * step(p.z, AlleyZMax + 0.5);
+    return 1.0 + MistAlleyExtra * alley;
+}
+
+float MistDensity(float3 p)
+{
+    return Module1.x * MistPlace(p) * (MistProfile(p.y) * MistClumps(p) + MistSheets(p) + MistScarves(p));
+}
+
+// Lumière diffuse que reçoit la brume : le ciel au-dessus de la rue, moins au fond du canyon que sur les toits.
+float3 AmbientAir(float y)
+{
+    return AirSky * lerp(0.2, 0.5, saturate(y / 24.0));
+}
+
+// Lumière des vitrines, enseignes et lumières de la ruelle (grille faite au chargement), interpolée dans les trois directions.
+float3 GridLight(float3 p)
+{
+    float gx = clamp((p.x - GridXMin) / GridXStep, 0.0, GridXCount - 1.0);
+    float gy = clamp(p.y / GridYStep, 0.0, GridYCount - 1.0);
+    float slice = min(floor(gy), GridYCount - 2.0);
+    float u = ((p.z - GridZMin) / GridZStep + 0.5) / GridZCount;
+    float v = (slice * (GridXCount + 1.0) + gx + 0.5) / GridHeight;
+    float3 low = AirGrid.SampleLevel(LinearClamp, float2(u, v), 0.0).rgb;
+    float3 high = AirGrid.SampleLevel(LinearClamp, float2(u, v + (GridXCount + 1.0) / GridHeight), 0.0).rgb;
+    float inside = saturate(1.0 - abs(p.z - clamp(p.z, GridZMin, GridZMin + GridZStep * (GridZCount - 1.0))) / 20.0);
+    return lerp(low, high, gy - slice) * inside;
+}
+
+// Diffusion par les gouttelettes : pic vers l'avant (Henyey-Greenstein, g = 0,85) et une petite part égale dans toutes les directions.
+// Le halo se serre autour de la lampe vue de face ; vu de côté, le cône reste sombre entre deux mâts.
+float Phase(float cosAngle)
+{
+    const float g = 0.85;
+    float d = max(1.0 + g * g - 2.0 * g * cosAngle, 1e-4);
+    float hg = (1.0 - g * g) / (4.0 * PI * d * sqrt(d));
+    return lerp(1.0 / (4.0 * PI), hg, 0.82);
+}
+
+// Ciel couvert, éclairé par-dessous : nuages bas qui défilent avec le vent, trouées plus sombres, horizon plus clair.
+float3 NightSky(float3 origin, float3 direction)
+{
+    float up = saturate(direction.y);
+    float3 sky = lerp(SkyHorizon, SkyZenith, pow(up, 0.5)) + CityGlow * exp(-up * 7.0);
+    if (direction.y > 0.015)
+    {
+        float travel = (CloudBase - origin.y) / direction.y;
+        float2 at = origin.xz + direction.xz * travel + Module0.xz * 4.0;
+        float3 q = float3(at / 230.0, Time * 0.006);
+        float clouds = 0.5 + 1.6 * Fbm(q, Light ? 3 : 5);
+        float fine = GradientNoise(float3(at / 55.0, Time * 0.02 + 3.0));
+        float body = saturate(clouds + fine * 0.25);
+
+        // Les nuages lointains se fondent : le contraste baisse vers l'horizon.
+        float contrast = saturate(direction.y * 3.0);
+        sky *= lerp(1.0, 0.3 + 1.6 * body * body, contrast);
+    }
+
+    return sky;
+}
+
+// Coupe [ta, tb] à la tranche où la lumière d'une lampe se trouve : la rue pour un lampadaire, la ruelle pour une lampe de mur.
+void ClipToRoom(float kind, float3 origin, float3 direction, inout float ta, inout float tb)
+{
+    float xMin = kind == 0.0 ? -FacadeX - 0.3 : FacadeX - 0.5;
+    float xMax = kind == 0.0 ? FacadeX + 0.3 : 40.0;
+    if (abs(direction.x) > 1e-5)
+    {
+        float t0 = (xMin - origin.x) / direction.x;
+        float t1 = (xMax - origin.x) / direction.x;
+        ta = max(ta, min(t0, t1));
+        tb = min(tb, max(t0, t1));
+    }
+    else if (origin.x < xMin || origin.x > xMax)
+    {
+        tb = ta;
+    }
+
+    if (kind != 0.0)
+    {
+        if (abs(direction.z) > 1e-5)
+        {
+            float t0 = (AlleyZMin - origin.z) / direction.z;
+            float t1 = (AlleyZMax - origin.z) / direction.z;
+            ta = max(ta, min(t0, t1));
+            tb = min(tb, max(t0, t1));
+        }
+        else if (origin.z < AlleyZMin || origin.z > AlleyZMax)
+        {
+            tb = ta;
+        }
+    }
+}
+
+// Lumière des lampes diffusée le long du segment [0, span] : échantillons répartis en angle autour de chaque lampe (méthode
+// « équiangulaire », Kulla et Fajardo 2012), qui suivent le pic de la lumière tout près de la source : halo sans bruit de ligne.
+// shaped : la brume avec ses amas, nappes et écharpes (lumière volumique, lampes de la ruelle) ; sinon son seul profil en hauteur.
+float3 LampScatter(uint first, float3 origin, float3 direction, float span, float sigma, float jitter, float3 camera, bool shaped)
+{
+    uint count = (uint)Module0.w;
+    float3 sum = 0.0.xxx;
+    [loop]
+    for (uint i = first; i < count; i++)
+    {
+        AirLamp lamp = Lamps[i];
+        float3 c = lamp.PositionKind.xyz;
+        float kind = lamp.PositionKind.w;
+
+        // Même décision pour tous les pixels : une lampe loin de la caméra coûte moins, au-delà de 130 m rien. Moins d'échantillons
+        // au loin : l'anticrénelage fond leur décalage d'une image à l'autre.
+        float far = distance(c, camera);
+        if (far > 130.0)
+        {
+            continue;
+        }
+
+        // Rayon trop loin de la lampe : rien à calculer.
+        float reach = lamp.ColorRange.w;
+        float along = dot(c - origin, direction);
+        float h = max(distance(origin + direction * along, c), 0.02);
+        if (h > reach)
+        {
+            continue;
+        }
+
+        float ta = 0.0;
+        float tb = span;
+        ClipToRoom(kind, origin, direction, ta, tb);
+        if (tb <= ta)
+        {
+            continue;
+        }
+
+        uint samples = Light || CameraPos.y < 0.0 ? (far < 30.0 ? 2u : 1u) : (far < 25.0 ? 3u : (far < 70.0 ? 2u : 1u));
+
+        // Loin du rayon, la lampe ne compte plus : fondu sur le dernier tiers de sa portée, sans bord visible.
+        float nearRay = saturate((reach - h) / (reach * 0.35));
+
+        float angleA = atan2(ta - along, h);
+        float angleB = atan2(tb - along, h);
+        float weight = (angleB - angleA) / (h * samples);
+        float3 light = 0.0.xxx;
+        for (uint k = 0; k < samples; k++)
+        {
+            float angle = lerp(angleA, angleB, (k + frac(jitter + k * 0.618034)) / samples);
+            float t = along + h * tan(angle);
+            float3 p = origin + direction * t;
+            float3 toPoint = p - c;
+            float d = max(length(toPoint), 1e-3);
+            float3 l = toPoint / d;
+            float shape;
+            if (kind == 0.0)
+            {
+                // Cône du lampadaire, vers le bas ; un peu de lueur autour de la tête.
+                float down = saturate((-l.y - 0.2) / 0.5);
+                shape = 0.05 + 0.95 * down * down * (3.0 - 2.0 * down);
+            }
+            else
+            {
+                shape = saturate(l.z * kind + 0.35);
+            }
+
+            float density = sigma * (shaped ? MistDensity(p) / Module1.x : MistProfile(p.y));
+            light += shape * Phase(dot(l, -direction)) * density * exp(-density * (t + d));
+        }
+
+        float fade = saturate((130.0 - far) / 25.0) * nearRay;
+        sum += lamp.ColorRange.rgb * light * weight * fade;
+    }
+
+    return sum * Module1.z;
+}
+
+float4 ResolvePS(FullscreenOut input) : SV_Target
+{
+    float depth = SceneDepth.Load(int3(input.Position.xy, 0));
+    float3 direction = ViewRayDirection(input.UV);
+
+    // Dans le sol : le rayon part de la caméra symétrique, sous le sol ; on ne garde que ce qui est au-dessus, du sol à l'objet.
+    bool mirror = CameraPos.y < 0.0;
+    float start = 0.0;
+    if (mirror)
+    {
+        if (direction.y <= 1e-4)
+        {
+            return 0.0.xxxx;
+        }
+
+        start = -CameraPos.y / direction.y;
+    }
+
+    bool sky = depth >= 1.0;
+    float end = sky ? SkyDistance : distance(WorldFromDepth(input.UV, depth), CameraPos);
+    float span = max(end - start, 0.0);
+    float3 origin = CameraPos + direction * start;
+    float3 camera = float3(CameraPos.x, abs(CameraPos.y), CameraPos.z);
+
+    // Marche le long du rayon, pas serrés près de la caméra et plus longs au loin, décalés à chaque image (l'anticrénelage les fond).
+    float jitter = InterleavedNoise(input.Position.xy);
+    uint steps = Light ? 6u : (mirror ? 7u : 10u);
+    float transmittance = 1.0;
+    float3 scatter = 0.0.xxx;
+    float previous = 0.0;
+    [loop]
+    for (uint i = 0; i < steps; i++)
+    {
+        float edge = (i + 1.0) / steps;
+        float stepEnd = span * edge * edge;
+        float at = (i + jitter) / steps;
+        float3 p = origin + direction * (span * at * at);
+        // Au loin, la brume s'épaissit plus vite que la physique ne le voudrait : elle mange le fond et ses motifs répétés.
+        // Seulement dans la couche basse, celle de la rue : le ciel garde ses nuages.
+        float sigma = MistDensity(p) * (1.0 + 1.0 * smoothstep(60.0, 260.0, start + span * at * at) * exp(-max(p.y, 0.0) / 30.0));
+        float3 light = AmbientAir(p.y) + GridLight(p) * Module1.y;
+        float keep = exp(-sigma * (stepEnd - previous));
+        scatter += transmittance * light * (1.0 - keep);
+        transmittance *= keep;
+        previous = stepEnd;
+    }
+
+    // Les lampes, avec l'extinction moyenne du trajet.
+    float meanSigma = span > 0.01 ? -log(max(transmittance, 1e-4)) / span : Module1.x;
+    scatter += LampScatter(0u, origin, direction, span, Module1.x * clamp(meanSigma / max(Module1.x * MistProfile(origin.y), 1e-5), 0.4, 1.8), jitter, camera, false);
+
+    // Grain lointain : la brume se défait en grains d'environ deux pixels, attachés au monde (ou au ciel), qui cassent les motifs répétés
+    // du fond sans scintiller : deux tailles voisines mêlées selon la distance, pour que le grain garde sa taille à l'écran.
+    float reachAll = sky ? SkyDistance : end;
+    float grainForce = sky ? 0.0 : Module1.w * smoothstep(30.0, 170.0, reachAll);
+    if (grainForce > 0.0)
+    {
+        float meters = reachAll * 2.0 / (Proj[1][1] * Resolution.y);
+        float level = log2(max(meters * 2.2, 1e-3));
+        float whole = floor(level);
+        float3 anchor = CameraPos + direction * end;
+        float fine = ValueNoise(anchor / exp2(whole));
+        float coarse = ValueNoise(anchor / exp2(whole + 1.0) + float3(7.1, 3.3, 1.9));
+        float grain = lerp(fine, coarse, level - whole) - 0.5;
+        float k = 1.0 + grainForce * grain * 1.05;
+        scatter *= k;
+        transmittance = saturate(1.0 - (1.0 - transmittance) * k);
+    }
+
+    if (sky)
+    {
+        return float4(scatter + NightSky(origin, direction) * transmittance, 1.0);
+    }
+
+    return float4(scatter, 1.0 - transmittance);
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Lumière volumique (passe 7, hors mode léger).
+// ---------------------------------------------------------------------------------------------------------------
+
+// Au-delà, la marche ne compte plus que la lumière diffuse de l'air : les sources lointaines sont mangées par la brume et le grain.
+static const float VolumeNear = 48.0;
+
+// Part de la brume dans les cônes des lampadaires et des lampes de mur, lue avec sa forme (nappes, écharpes) : cette brume est plus
+// épaisse par endroits qu'une brume lisse, et ce facteur ramène ces halos à la force qu'ils auraient dans une brume lisse.
+static const float LampShaped = 0.6;
+static const float VolumeFar = 260.0;
+
+// Ombre fixe d'un lampadaire en un point de l'air : une lecture filtrée par la carte (la marche, décalée à chaque image, fait la
+// pénombre). Hors de la case de sa vue (au-dessus de la vasque, ou trop sur le côté) : éclairé.
+float AirShadow(uint view, float3 p)
+{
+    // Six lignes par vue (ShadowRowsPerView) : matrice, puis la case de la vue dans l'atlas (coin, côté, plan proche).
+    float4 tile = ShadowRows[view * ShadowRowsPerView + 4];
+    float4 c = ShadowProject(view, p);
+    if (c.w <= tile.w)
+    {
+        return 1.0;
+    }
+
+    float3 uvz = c.xyz / c.w;
+    float2 local = (uvz.xy - tile.xy) / tile.z;
+    if (any(local <= 0.0) || any(local >= 1.0) || uvz.z >= 1.0)
+    {
+        return 1.0;
+    }
+
+    float2 lo = tile.xy + tile.z * 0.002;
+    float2 hi = tile.xy + tile.z * 0.998;
+    return ShadowAtlas.SampleCmpLevelZero(ShadowCompare, clamp(uvz.xy, lo, hi), uvz.z - 0.00004);
+}
+
+// Diffusion pour la lumière volumique : moitié pic vers l'avant (gouttelettes, g = 0,85), moitié lobe large (g = 0,25, gouttes de
+// pluie vues de côté) : le cône d'un lampadaire se lit aussi de profil, pas seulement face à la lampe.
+float HenyeyGreenstein(float cosAngle, float g)
+{
+    float d = max(1.0 + g * g - 2.0 * g * cosAngle, 1e-4);
+    return (1.0 - g * g) / (4.0 * PI * d * sqrt(d));
+}
+
+float VolumePhase(float cosAngle)
+{
+    return 0.4 * HenyeyGreenstein(cosAngle, 0.25) + 0.6 * HenyeyGreenstein(cosAngle, 0.85);
+}
+
+// Diffusion par les gouttes de pluie, vue en moyenne sur un pas : lobe avant large (lumière réfractée) et une part renvoyée dans toutes
+// les directions (reflets sur les gouttes). C'est elle qui dessine le cône sous un lampadaire vu de côté, là où la brume, qui renvoie
+// surtout vers l'avant, ne fait qu'un halo autour de la vasque.
+float RainPhase(float cosAngle)
+{
+    return 0.7 * HenyeyGreenstein(cosAngle, 0.6) + 0.3 / (4.0 * PI);
+}
+
+// Pluie dans l'air, à la distance t de la caméra : sous les toits et dans la rue seulement ; elle s'éclaircit en haut des façades, où la
+// lumière des lampes n'arrive plus. Près de l'objectif, les gouttes se voient une à une (module de la pluie) : elles ne font plus de voile,
+// et ne sont pas comptées deux fois.
+float RainSigma(float3 p, float t)
+{
+    float street = saturate((FacadeX + 0.5 - abs(p.x)) / 1.0);
+    return Module3.z * street * saturate((26.0 - p.y) / 10.0) * step(0.0, p.y) * smoothstep(4.0, 16.0, t);
+}
+
+// Densité de la brume d'un point, avec l'épaississement lointain de la couche basse (comme ResolvePS).
+float AirSigma(float3 p, float t)
+{
+    return MistDensity(p) * (1.0 + smoothstep(60.0, 260.0, t) * exp(-max(p.y, 0.0) / 30.0));
+}
+
+// Lumière des sources du tampon diffusée vers la caméra sur le pas [t0, t1] du rayon, par unité d'extinction. Chaque source de la zone
+// du point p : sa forme, sa porte, son clignotement, son ombre et la loi de diffusion lus en p (décalé à chaque image) ; sa décroissance
+// en 1 / (d² + r0²) intégrée exactement sur tout le pas (atan) : le pic tout près d'une enseigne ou d'une vasque ne fait pas de bruit.
+float3 BufferScatter(float3 origin, float3 direction, float t0, float t1, float3 p, float sigma, float rain, uint most)
+{
+    if (LightInfo.x < 0.5)
+    {
+        return 0.0.xxx;
+    }
+
+    uint2 cell = LightCellAt(p);
+    uint count = min(cell.y, most);
+    float3 sum = 0.0.xxx;
+    [loop]
+    for (uint i = 0; i < count; i++)
+    {
+        VilleLight light = Lights[CellLights[cell.x + i]];
+        float3 l;
+        float3 reach = LightReach(light, p, l);
+        if (dot(reach, reach) <= 1e-12)
+        {
+            continue;
+        }
+
+        float3 c = light.PositionRadius.xyz;
+        float r0 = light.Kind.z;
+        float3 toLight = c - p;
+        float d2 = dot(toLight, toLight);
+
+        // Distance de la source au rayon, adoucie par son rayon, et intégrale de la décroissance sur le pas.
+        float3 fromOrigin = c - origin;
+        float along = dot(fromOrigin, direction);
+        float h = sqrt(max(dot(fromOrigin, fromOrigin) - along * along, 0.0) + r0 * r0);
+        float falloff = (atan((t1 - along) / h) - atan((t0 - along) / h)) / h;
+
+        // Les faces lumineuses et les vitrines comptent moins que les lampadaires : nombreuses et larges, elles voileraient toute la rue
+        // au lieu d'y mettre des halos. Brume et pluie, chacune avec sa loi de diffusion.
+        float cosAngle = dot(l, direction);
+        float lamp = light.Kind.x < 0.5 ? 1.0 : 0.0;
+        float shade = lamp > 0.5 ? (light.Kind.y >= 0.0 ? AirShadow((uint)light.Kind.y, p) : 1.0) : 1.0;
+        float media = sigma * VolumePhase(cosAngle) * lerp(Module2.w, 1.0, lamp) + rain * RainPhase(cosAngle) * lerp(Module3.w, 1.0, lamp);
+        sum += reach * ((d2 + r0 * r0) * falloff * shade * media * exp(-sigma * sqrt(d2)));
+    }
+
+    return sum * Module2.y;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Vapeur et fumée (lumière volumique seulement) : quelques panaches, chacun sur une bouche réelle (VilleAtmosphere.Plumes).
+// ---------------------------------------------------------------------------------------------------------------
+
+static const uint PlumeMost = 8;
+
+// Part de la lumière des sources dans la vapeur, des faces lumineuses et des vitrines devant celle des lampadaires, et de la lumière
+// diffuse de l'air. Réglées sur capture : la vapeur prend la teinte des lumières voisines sans tourner au blanc.
+static const float SteamLightScale = 1.0;
+static const float SteamPanelScale = 0.3;
+static const float SteamAmbient = 4.0;
+
+// Part du vent de la rue que la vapeur prend à 8 m au-dessus de sa bouche : le fond du canyon est abrité.
+static const float PlumeWindTop = 0.4;
+
+// Plus petit intervalle entre deux lectures de la densité d'un panache le long d'un rayon (mètres), et nombre de lectures au plus.
+static const float SteamStep = 0.22;
+static const float SteamReads = 20.0;
+
+// Densité d'un panache en p. La vapeur monte à vitesse constante : la hauteur au-dessus de la bouche donne l'âge de la vapeur qui s'y
+// trouve, donc son instant de sortie. Le centre du panache à cette hauteur suit le jet de la bouche (amorti), le vent (faible au ras de
+// la bouche, plein vers 8 m) et un lacet qui dépend de l'instant de sortie : il monte avec la vapeur, et s'ouvre en vieillissant. La
+// matière est un bruit attaché à la vapeur (écart au centre rapporté au rayon, instant de sortie) : elle monte, s'étire et se défait
+// avec elle. Des bouffées font varier le débit. Tout ne dépend que du temps de la scène.
+float PlumeDensity(Plume plume, float3 p)
+{
+    float dy = p.y - plume.Source.y;
+    float h = max(dy, 0.0);
+    float age = h / plume.Look.y;
+    float life = plume.Spread.z;
+    if (age >= life)
+    {
+        return 0.0;
+    }
+
+    float seed = plume.Look.w;
+    float born = Time - age;
+    float tau = max(plume.Push.w, 1e-3);
+    float3 jet = plume.Push.xyz * (tau * (1.0 - exp(-age / tau)));
+    float2 drift = plume.Wind.xy * (lerp(plume.Spread.y, PlumeWindTop, saturate(h / 8.0)) * age);
+    float2 sway = float2(sin(born * 1.31 + seed * 5.1) + 0.6 * sin(born * 2.73 + seed * 2.3),
+                         sin(born * 1.07 + seed * 3.7) + 0.6 * sin(born * 3.11 + seed * 1.3)) * (0.1 * age);
+    float3 center = plume.Source.xyz + jet + float3(drift.x + sway.x, h, drift.y + sway.y);
+    float radius = plume.Source.w + plume.Spread.x * h + 0.08 * age;
+    float3 off = p - center;
+    off.y = min(dy, 0.0);
+    float r2 = dot(off, off) / (radius * radius);
+    if (r2 >= 2.25)
+    {
+        return 0.0;
+    }
+
+    // Bord déchiré : l'écart au centre est lu à travers un bruit lent, la vapeur déborde ici et se creuse là (jamais un disque ni une
+    // colonne). Trois octaves, contraste fort : des volutes et des trous, pas un voile égal.
+    float3 q = float3(off.x / radius * 3.0 + seed * 31.0, born * 2.8 + seed * 7.0, off.z / radius * 3.0);
+    float edge = TileNoise(q * float3(0.35, 0.4, 0.35) + float3(2.9, 8.3, 4.4));
+    float n = TileNoise(q) * 0.5 + TileNoise(q * float3(2.3, 2.1, 2.3) + float3(5.3, 1.7, seed * 19.0)) * 0.3
+            + TileNoise(q * float3(5.1, 4.7, 5.1) + float3(1.9, 6.2, 3.7)) * 0.2;
+    float puff = lerp(1.0, 0.3 + 1.4 * TileNoise(float3(seed * 13.0, born * 0.8, 3.1)), plume.Spread.w);
+    float body = exp(-r2 * (0.8 + 2.2 * edge)) * smoothstep(0.4, 0.66, n) * (1.0 - smoothstep(1.6, 2.25, r2));
+    float thin = plume.Source.w * plume.Source.w / (radius * radius);
+    float fade = exp(-h / plume.Look.z) * saturate((life - age) / (0.3 * life));
+    return plume.Look.x * thin * fade * body * puff;
+}
+
+// Diffusion par la vapeur : plus dense que la brume, elle renvoie la lumière plus également (diffusions multiples), avec un pic avant.
+float SteamPhase(float cosAngle)
+{
+    return 0.55 * HenyeyGreenstein(cosAngle, 0.6) + 0.45 / (4.0 * PI);
+}
+
+// Lumière reçue par la vapeur en p, par unité d'extinction : lumière diffuse de l'air, sources de la zone (tampon des lumières, avec
+// l'ombre fixe des lampadaires), et lumières de la ruelle près d'elle. Éteinte par la brume entre la source et p.
+float3 SteamLight(float3 p, float3 direction, float sigma, uint most)
+{
+    float3 sum = AmbientAir(p.y) * SteamAmbient;
+    if (LightInfo.x < 0.5)
+    {
+        return sum;
+    }
+
+    uint2 cell = LightCellAt(p);
+    uint count = min(cell.y, most);
+    float3 lit = 0.0.xxx;
+    [loop]
+    for (uint i = 0; i < count; i++)
+    {
+        VilleLight light = Lights[CellLights[cell.x + i]];
+        float3 l;
+        float3 reach = LightReach(light, p, l);
+        if (dot(reach, reach) <= 1e-12)
+        {
+            continue;
+        }
+
+        float lamp = light.Kind.x < 0.5 ? 1.0 : 0.0;
+        float shade = lamp > 0.5 && light.Kind.y >= 0.0 ? AirShadow((uint)light.Kind.y, p) : 1.0;
+        float d = distance(light.PositionRadius.xyz, p);
+        lit += reach * (SteamPhase(dot(l, direction)) * shade * lerp(SteamPanelScale, 1.0, lamp) * exp(-sigma * d));
+    }
+
+    if (NearAlley(p))
+    {
+        [loop]
+        for (uint j = AlleyLightFirst(); j < (uint)LightInfo.x; j++)
+        {
+            float3 l;
+            float3 reach = AlleyLightReach(Lights[j], p, l);
+            lit += reach * SteamPhase(dot(l, direction));
+        }
+    }
+
+    return sum + lit * SteamLightScale;
+}
+
+// Panaches que le rayon traverse, dans l'ordre de la distance : boîte de chacun coupée à [0, span]. Rangés par une suite fixe
+// d'échanges (indices connus à la compilation) : ceux que le rayon manque (entrée à 1e9) vont à la fin.
+uint PlumeSpans(float3 origin, float3 direction, float span, out float3 spans[PlumeMost])
+{
+    uint count;
+    uint stride;
+    Plumes.GetDimensions(count, stride);
+    float3 inverse = 1.0 / (abs(direction) > 1e-6 ? direction : (direction >= 0.0 ? 1e-6 : -1e-6));
+    uint hits = 0;
+    [unroll]
+    for (uint k = 0; k < PlumeMost; k++)
+    {
+        spans[k] = float3(1e9, 1e9, k);
+        if (k < count)
+        {
+            float3 t0 = (Plumes[k].Low.xyz - origin) * inverse;
+            float3 t1 = (Plumes[k].High.xyz - origin) * inverse;
+            float3 near = min(t0, t1);
+            float3 far = max(t0, t1);
+            float enter = max(max(max(near.x, near.y), near.z), 0.0);
+            float leave = min(min(min(far.x, far.y), far.z), span);
+            if (leave > enter)
+            {
+                spans[k] = float3(enter, leave, k);
+                hits++;
+            }
+        }
+    }
+
+    [unroll]
+    for (uint sweep = 1; sweep < PlumeMost; sweep++)
+    {
+        [unroll]
+        for (uint j = PlumeMost - 1; j >= sweep; j--)
+        {
+            float3 a = spans[j - 1];
+            float3 b = spans[j];
+            bool swap = b.x < a.x;
+            spans[j - 1] = swap ? b : a;
+            spans[j] = swap ? a : b;
+        }
+    }
+
+    return hits;
+}
+
+// La vapeur d'un panache sur [a, b] du rayon, ajoutée devant ce qui reste de la marche : densité lue en lectures serrées (décalées à
+// chaque image), lumière lue une fois au centre de la vapeur traversée.
+void SteamBlock(uint index, float3 origin, float3 direction, float a, float b, float jitter, float sigma, uint most, inout float3 scatter, inout float transmittance)
+{
+    Plume plume = Plumes[index];
+    uint reads = (uint)clamp(ceil((b - a) / SteamStep), 2.0, SteamReads);
+    float dt = (b - a) / reads;
+    float depth = 0.0;
+    float3 weighted = 0.0.xxx;
+    [loop]
+    for (uint j = 0; j < reads; j++)
+    {
+        float3 p = origin + direction * (a + dt * (j + frac(jitter + j * 0.618034)));
+        float rho = PlumeDensity(plume, p);
+        depth += rho * dt;
+        weighted += p * rho;
+    }
+
+    if (depth < 1e-4)
+    {
+        return;
+    }
+
+    float3 centre = weighted * (dt / depth);
+    float keep = exp(-depth);
+    scatter += transmittance * SteamLight(centre, direction, sigma, most) * (1.0 - keep);
+    transmittance *= keep;
+}
+
+// Un tronçon de la marche, de a à b, en steps pas dont les bords suivent ((i / steps) ^ power) : serrés près de la caméra. Les panaches
+// dont l'entrée tombe dans un pas y passent, avant la brume de ce pas (next : le prochain panache de la liste rangée).
+void MarchSegment(float3 origin, float3 direction, float a, float b, uint steps, float power, uint most, float jitter, float3 spans[PlumeMost], uint hits, inout uint next, inout float3 scatter, inout float transmittance)
+{
+    if (b <= a)
+    {
+        return;
+    }
+
+    float previous = a;
+    [loop]
+    for (uint i = 0; i < steps; i++)
+    {
+        float stepEnd = a + (b - a) * pow((i + 1.0) / steps, power);
+        float t = a + (b - a) * pow((i + jitter) / steps, power);
+        float3 p = origin + direction * t;
+        float sigma = AirSigma(p, t);
+        [loop]
+        while (next < hits && spans[next].x < stepEnd)
+        {
+            SteamBlock((uint)spans[next].z, origin, direction, spans[next].x, spans[next].y, jitter, sigma, most, scatter, transmittance);
+            next++;
+        }
+
+        float keep = exp(-sigma * (stepEnd - previous));
+        float3 light = AmbientAir(p.y) + GridLight(p) * Module1.y;
+        if (most > 0u)
+        {
+            // Les sources, déjà multipliées par la diffusion de la brume et de la pluie : à la transmission du milieu du pas. La pluie
+            // n'éteint presque rien : ses gouttes renvoient vers l'avant l'essentiel de ce qu'elles arrêtent.
+            light += BufferScatter(origin, direction, previous, stepEnd, p, sigma, RainSigma(p, t), most) / max(1.0 - keep, 1e-6) * sqrt(keep);
+        }
+
+        scatter += transmittance * light * (1.0 - keep);
+        transmittance *= keep;
+        previous = stepEnd;
+    }
+}
+
+// Rayon d'un pixel de l'image de la marche : celui qui passe par son centre, posé sur l'image entière (même choix dans les trois passes).
+// Ainsi l'historique se relit à l'endroit exact où la marche l'a écrit, sans flou qui s'accumule d'une image à l'autre.
+float2 MarchUV(int2 marchPixel)
+{
+    return (marchPixel + 0.5) / Module3.xy;
+}
+
+// Pixel de l'image entière sous ce point : sa profondeur est celle du rayon.
+int2 FullPixelAt(float2 uv)
+{
+    return min(int2(uv * Resolution), int2(Resolution) - 1);
+}
+
+float4 MarchPS(FullscreenOut input) : SV_Target
+{
+    float2 uv = MarchUV(int2(input.Position.xy));
+    float depth = SceneDepth.Load(int3(FullPixelAt(uv), 0));
+    float3 direction = ViewRayDirection(uv);
+    bool sky = depth >= 1.0;
+    float span = sky ? SkyDistance : distance(WorldFromDepth(uv, depth), CameraPos);
+    float3 origin = CameraPos;
+
+    // Décalage de la marche : change à chaque image, l'historique le fond.
+    float jitter = InterleavedNoise(input.Position.xy);
+    float transmittance = 1.0;
+    float3 scatter = 0.0.xxx;
+    float3 spans[PlumeMost];
+    uint hits = PlumeSpans(origin, direction, span, spans);
+    uint next = 0;
+    MarchSegment(origin, direction, 0.0, min(span, VolumeNear), 28u, 1.35, 12u, jitter, spans, hits, next, scatter, transmittance);
+    MarchSegment(origin, direction, VolumeNear, min(span, VolumeFar), 12u, 1.6, 5u, jitter, spans, hits, next, scatter, transmittance);
+    MarchSegment(origin, direction, VolumeFar, span, 4u, 1.0, 0u, jitter, spans, 0u, next, scatter, transmittance);
+
+    // Lampes de mur de la ruelle, que la marche ne lit pas dans le tampon : une à une, dans la brume avec sa forme lue à chaque échantillon. Pas de mise à
+    // l'échelle par l'extinction moyenne du rayon : elle compterait deux fois la brume plus épaisse (la ruelle devenait laiteuse),
+    // et la vapeur traversée en plus.
+    scatter += LampScatter((uint)Module2.x, origin, direction, span, Module1.x * LampShaped, jitter, CameraPos, true);
+    return float4(scatter, transmittance);
+}
+
+// Historique : le point vu par ce pixel, reprojeté dans l'image précédente ; borné par la moyenne et l'écart type du voisinage de la
+// marche, pour qu'un objet découvert ne traîne pas la brume d'un autre.
+float4 SettlePS(FullscreenOut input) : SV_Target
+{
+    int2 pixel = int2(input.Position.xy);
+    int2 size = int2(Module3.xy);
+    float4 current = MarchImage.Load(int3(pixel, 0));
+    float4 m1 = 0.0;
+    float4 m2 = 0.0;
+    [unroll]
+    for (int y = -1; y <= 1; y++)
+    {
+        [unroll]
+        for (int x = -1; x <= 1; x++)
+        {
+            float4 v = MarchImage.Load(int3(clamp(pixel + int2(x, y), 0, size - 1), 0));
+            m1 += v;
+            m2 += v * v;
+        }
+    }
+
+    m1 /= 9.0;
+    float4 deviation = sqrt(max(m2 / 9.0 - m1 * m1, 0.0));
+    if (Module2.z <= 0.0)
+    {
+        return current;
+    }
+
+    float2 uv = MarchUV(pixel);
+    float depth = SceneDepth.Load(int3(FullPixelAt(uv), 0));
+    float3 world = depth >= 1.0 ? CameraPos + ViewRayDirection(uv) * SkyDistance : WorldFromDepth(uv, depth);
+    float4 clip = mul(float4(world, 1.0), PrevViewProjNoJitter);
+    float2 before = clip.xy / clip.w * float2(0.5, -0.5) + 0.5;
+    if (clip.w <= 0.0 || any(before <= 0.0) || any(before >= 1.0))
+    {
+        return current;
+    }
+
+    // L'image de la marche couvre l'image entière : même place dans les deux.
+    float4 history = History.SampleLevel(LinearClamp, before, 0.0);
+    float4 lo = min(m1 - deviation * 1.25, current);
+    float4 hi = max(m1 + deviation * 1.25, current);
+    return lerp(current, clamp(history, lo, hi), Module2.z);
+}
+
+// Distance de la caméra au point vu par un pixel de l'image entière (le ciel, très loin).
+float SeenDistance(int2 pixel)
+{
+    float depth = SceneDepth.Load(int3(pixel, 0));
+    return depth >= 1.0 ? 1e5 : distance(WorldFromDepth((pixel + 0.5) * InvResolution, depth), CameraPos);
+}
+
+// Pose en pleine résolution : les neuf pixels voisins de l'image de la marche, pondérés par l'écart à ce pixel (compté en pixels de la
+// marche, pour garder la même douceur à toute taille) et par l'écart de distance : un poteau fin garde sa brume à lui, pas celle du
+// fond. Puis ciel et grain, comme ResolvePS.
+float4 ComposePS(FullscreenOut input) : SV_Target
+{
+    int2 pixel = int2(input.Position.xy);
+    int2 size = int2(Module3.xy);
+    float depth = SceneDepth.Load(int3(pixel, 0));
+    float3 direction = ViewRayDirection(input.UV);
+    bool sky = depth >= 1.0;
+    float end = sky ? SkyDistance : distance(WorldFromDepth(input.UV, depth), CameraPos);
+    float seen = sky ? 1e5 : end;
+
+    float2 scale = Module3.xy * InvResolution;
+    int2 base = min(int2((pixel + 0.5) * scale), size - 1);
+    float spread = 1.2 * scale.y * scale.y;
+    float4 sum = 0.0;
+    float total = 0.0;
+    float4 nearest = 0.0;
+    float closest = 1e9;
+    [unroll]
+    for (int y = -1; y <= 1; y++)
+    {
+        [unroll]
+        for (int x = -1; x <= 1; x++)
+        {
+            int2 h = clamp(base + int2(x, y), 0, size - 1);
+            float2 at = MarchUV(h);
+            float other = SeenDistance(FullPixelAt(at));
+            float4 v = History.Load(int3(h, 0));
+            float2 offset = at * Resolution - (pixel + 0.5);
+            float gap = abs(other - seen);
+            float relative = gap / (seen * 0.04 + 0.15);
+            float w = exp(-dot(offset, offset) * spread) * exp(-relative * relative);
+            sum += v * w;
+            total += w;
+            if (gap < closest)
+            {
+                closest = gap;
+                nearest = v;
+            }
+        }
+    }
+
+    float4 fog = total > 1e-4 ? sum / total : nearest;
+    float3 scatter = fog.rgb;
+    float transmittance = saturate(fog.a);
+
+    // Grain lointain, comme ResolvePS.
+    float grainForce = sky ? 0.0 : Module1.w * smoothstep(30.0, 170.0, end);
+    if (grainForce > 0.0)
+    {
+        float meters = end * 2.0 / (Proj[1][1] * Resolution.y);
+        float level = log2(max(meters * 2.2, 1e-3));
+        float whole = floor(level);
+        float3 anchor = CameraPos + direction * end;
+        float fine = ValueNoise(anchor / exp2(whole));
+        float coarse = ValueNoise(anchor / exp2(whole + 1.0) + float3(7.1, 3.3, 1.9));
+        float grain = lerp(fine, coarse, level - whole) - 0.5;
+        float k = 1.0 + grainForce * grain * 1.05;
+        scatter *= k;
+        transmittance = saturate(1.0 - (1.0 - transmittance) * k);
+    }
+
+    if (sky)
+    {
+        return float4(scatter + NightSky(CameraPos, direction) * transmittance, 1.0);
+    }
+
+    return float4(scatter, 1.0 - transmittance);
+}

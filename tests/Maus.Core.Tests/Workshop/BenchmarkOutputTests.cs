@@ -40,12 +40,27 @@ public sealed class BenchmarkOutputTests : IDisposable
     private string Output(string name) => Path.Combine(_folder, name);
 
     [Theory]
-    [InlineData(false, false, null, 0)]
-    [InlineData(false, false, "une panne", 4)]
-    [InlineData(false, true, "carte perdue", 3)]
-    [InlineData(true, false, "trop chaud", 5)]
-    public void Only_a_lost_card_gives_the_lost_card_code(bool stoppedForSafety, bool deviceLost, string? error, int code) =>
-        Assert.Equal(code, BenchmarkProgram.ExitCode(stoppedForSafety, deviceLost, error));
+    [InlineData(false, false, false, null, 0)]
+    [InlineData(false, false, false, "une panne", 4)]
+    [InlineData(false, true, false, "carte perdue", 3)]
+    [InlineData(true, false, false, "trop chaud", 5)]
+    [InlineData(false, false, true, "mesure interrompue", 6)]
+    public void Only_a_lost_card_gives_the_lost_card_code(bool stoppedForSafety, bool deviceLost, bool interrupted, string? error, int code) =>
+        Assert.Equal(code, BenchmarkProgram.ExitCode(stoppedForSafety, deviceLost, interrupted, error));
+
+    /// <summary>Un PC sans carte graphique utilisable a son propre code : les conseils d'une panne de Direct3D ne lui serviraient à rien.</summary>
+    [Fact]
+    public void A_benchmark_that_cannot_start_says_why_by_its_code()
+    {
+        Assert.Equal(BenchmarkOutcome.NoGraphicsCard, BenchmarkProgram.StartFailureCode(new Maus.Bench.Gpu.NoGraphicsCardException()));
+        Assert.Equal(3, BenchmarkProgram.StartFailureCode(new Maus.Bench.Gpu.DeviceLostException("carte perdue")));
+        Assert.Equal(3, BenchmarkProgram.StartFailureCode(new SharpGen.Runtime.SharpGenException(new SharpGen.Runtime.Result(unchecked((int)0x887A0005)))));
+        Assert.Equal(4, BenchmarkProgram.StartFailureCode(new SharpGen.Runtime.SharpGenException(new SharpGen.Runtime.Result(unchecked((int)0x80070057)))));
+        Assert.Equal(4, BenchmarkProgram.StartFailureCode(new InvalidOperationException()));
+        Assert.Equal(4, BenchmarkProgram.StartFailureCode(new FileNotFoundException()));
+        Assert.Equal(4, BenchmarkProgram.StartFailureCode(new UnauthorizedAccessException()));
+        Assert.Null(BenchmarkProgram.StartFailureCode(new ArgumentException()));
+    }
 
     [Fact]
     public void The_reason_of_a_failure_is_a_plain_sentence_without_a_path()
@@ -121,6 +136,28 @@ public sealed class BenchmarkOutputTests : IDisposable
         Assert.Empty(Back(older.ToJsonString())!.FailedTests);
         older["failedTests"] = new System.Text.Json.Nodes.JsonArray(null, "cpu-single");
         Assert.Equal(["cpu-single"], Back(older.ToJsonString())!.FailedTests);
+    }
+
+    [Fact]
+    public void A_full_memory_gives_a_clear_sentence_and_keeps_the_measured_results()
+    {
+        const string Sentence = "Plus assez de mémoire. Que faire : fermez des programmes puis réessayez.";
+        Assert.Equal(Sentence, BenchmarkProgram.FailureText(new InsufficientMemoryException()));
+        Assert.Equal(Sentence, BenchmarkProgram.FailureText(new AggregateException(new InsufficientMemoryException())));
+
+        // Même manque de mémoire, dit par Direct3D ou par le lecteur d'images de Windows (E_OUTOFMEMORY).
+        var native = Assert.Throws<SharpGen.Runtime.SharpGenException>(() => new SharpGen.Runtime.Result(unchecked((int)0x8007000E)).CheckError());
+        Assert.Equal(Sentence, BenchmarkProgram.FailureText(native));
+        Assert.Equal(Sentence, BenchmarkProgram.FailureText(new AggregateException(native)));
+
+        // Un autre refus de Direct3D (E_INVALIDARG) garde sa phrase.
+        var refused = Assert.Throws<SharpGen.Runtime.SharpGenException>(() => new SharpGen.Runtime.Result(unchecked((int)0x80070057)).CheckError());
+        Assert.StartsWith("Direct3D ou Windows a refusé une opération.", BenchmarkProgram.FailureText(refused), StringComparison.Ordinal);
+
+        // La passe elle-même demande une fenêtre et une carte : le code dit que toute panne y passe par le bilan partiel.
+        var runner = File.ReadAllText(Path.Combine(Published.PublishedList.SourceFolder(), "Maus.Bench", "BenchmarkRunner.cs"));
+        Assert.Contains("return Finish(completed, error);", runner, StringComparison.Ordinal);
+        Assert.DoesNotContain("not OutOfMemoryException", runner, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -409,6 +446,45 @@ public sealed class BenchmarkOutputTests : IDisposable
 
         Assert.Contains("administrateur", notKept, StringComparison.Ordinal);
         Assert.False(Directory.Exists(Path.GetDirectoryName(store.FilePath)));
+    }
+
+    /// <summary>Shaders compilés gardés par les versions précédentes : effacés à la première passe gardée, par un processus sans droits, et eux seuls.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Shaders_compiled_by_an_earlier_version_are_removed_with_the_first_pass_kept(bool byTheWindow)
+    {
+        var store = Store();
+        var shaders = Path.Combine(Path.GetDirectoryName(store.FilePath)!, "bench-shaders");
+        Directory.CreateDirectory(shaders);
+        string[] old = [Path.Combine(shaders, "a.cso"), Path.Combine(shaders, "b.cso.tmp")];
+        var other = Path.Combine(shaders, "note.txt");
+        foreach (var file in old.Append(other))
+        {
+            File.WriteAllText(file, "essai");
+        }
+
+        Assert.NotNull(BenchmarkOutput.Keep(new BenchmarkOutcome(0, Pass()), store, elevated: true));
+        Assert.All(old, file => Assert.True(File.Exists(file)));
+
+        KeepOne();
+        Assert.Equal([other], Directory.GetFiles(shaders));
+
+        File.Delete(other);
+        KeepOne();
+        Assert.False(Directory.Exists(shaders));
+
+        void KeepOne()
+        {
+            if (byTheWindow)
+            {
+                Assert.Null(BenchmarkOutput.Keep(new BenchmarkOutcome(0, Pass()), store, elevated: false));
+            }
+            else
+            {
+                Assert.Equal(BenchmarkRecord.Kept, new BenchmarkRecorder(null, elevated: false, trial: false, screenshotFolder: null, () => store).Record(Pass()));
+            }
+        }
     }
 
     [Fact]

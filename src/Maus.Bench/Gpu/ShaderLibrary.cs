@@ -1,35 +1,27 @@
 using System.Reflection;
-using System.Security.Cryptography;
-using System.Text;
-using System.Text.RegularExpressions;
-using Vortice.D3DCompiler;
+using Maus.Core.Diagnostics;
 
 namespace Maus.Bench.Gpu;
 
 /// <summary>
-/// Shaders HLSL embarqués, compilés par le compilateur de Windows (d3dcompiler_47.dll, modèle 5.0 : DXBC accepté par
-/// Direct3D 11 et 12), puis gardés en cache dans %LOCALAPPDATA%\MAUS\bench-shaders (clé = empreinte du source, du point
-/// d'entrée, du profil et des définitions). Les #include "x.hlsli" sont remplacés par le fichier embarqué.
-/// Avec les droits administrateur (benchmark lancé par le moteur), le cache n'est ni lu ni écrit : ce dossier du profil est
-/// modifiable par n'importe quel programme de l'utilisateur, et un processus administrateur ne doit pas donner au pilote
-/// graphique un fichier qu'un tel programme aurait pu remplacer. Les shaders sont alors compilés en mémoire.
+/// Shaders du benchmark. Ceux de <see cref="ShaderManifest"/> sont compilés pendant la fabrication de MAUS (tools/ShaderPack) et embarqués
+/// ici, rangés par leur empreinte : aucun de ces shaders n'est compilé au lancement, et rien n'est lu ni écrit dans le profil de la personne.
+/// Le compilateur de Windows (d3dcompiler_47.dll) reste nécessaire : Direct3D 12 lui demande sa petite signature racine à chaque création du
+/// périphérique (<see cref="D3D12.D3D12GpuDevice"/>), et il compile en mémoire un shader qui manque (oublié dans la liste, ou MAUS fabriqué
+/// sans Windows), noté au journal : la scène démarre plus tard, avec le même dessin.
 /// </summary>
-public sealed partial class ShaderLibrary
+/// <param name="missing">Ce qui note un shader absent ; par défaut, le journal de diagnostic.</param>
+public sealed class ShaderLibrary(Action<string>? missing = null)
 {
+    private const string Prepared = "Maus.Bench.Dxbc.";
     private static readonly Assembly Self = typeof(ShaderLibrary).Assembly;
-    private readonly string _cacheFolder;
-    private readonly bool _useCache;
-    private readonly Dictionary<string, ShaderCode> _compiled = new(StringComparer.Ordinal);
+    private readonly Action<string> _missing = missing ?? (what => CrashLog.Write(new InvalidOperationException(what), "benchmark : shader compilé au lancement (la passe continue)"));
+    private readonly Dictionary<string, ShaderCode> _ready = new(StringComparer.Ordinal);
 
-    /// <param name="cacheFolder">Dossier du cache (par défaut %LOCALAPPDATA%\MAUS\bench-shaders).</param>
-    /// <param name="useCache">Par défaut : seulement sans droits administrateur.</param>
-    public ShaderLibrary(string? cacheFolder = null, bool? useCache = null)
-    {
-        _cacheFolder = cacheFolder ?? Path.Combine(Maus.Core.Platform.UserData.Folder, "bench-shaders");
-        _useCache = useCache ?? !Maus.Core.Platform.ProcessElevation.IsElevated();
-    }
+    /// <summary>Empreintes des shaders demandés jusqu'ici.</summary>
+    internal IReadOnlyCollection<string> Requested => _ready.Keys;
 
-    /// <summary>Compile (ou reprend du cache) un point d'entrée d'un fichier HLSL embarqué.</summary>
+    /// <summary>Un point d'entrée d'un fichier HLSL embarqué : préparé avec MAUS, sinon compilé maintenant.</summary>
     /// <param name="file">Nom du fichier embarqué (« terrain.hlsl »).</param>
     /// <param name="entry">Point d'entrée (« PSMain »).</param>
     /// <param name="profile">vs_5_0, ps_5_0 ou cs_5_0.</param>
@@ -39,73 +31,47 @@ public sealed partial class ShaderLibrary
         ArgumentNullException.ThrowIfNull(defines);
 
         var source = Resolve(file, 0);
-        var key = Key(source, entry, profile, defines);
-        if (_compiled.TryGetValue(key, out var cached))
+        var key = ShaderCompiler.Key(source, entry, profile, defines);
+        if (_ready.TryGetValue(key, out var ready))
         {
-            return cached;
+            return ready;
         }
 
-        var cachePath = Path.Combine(_cacheFolder, key + ".cso");
-        if (_useCache && File.Exists(cachePath))
+        var name = $"{file}:{entry}";
+        if (Resource(Prepared + key + ".dxbc") is { } bytes)
         {
-            try
-            {
-                var bytes = File.ReadAllBytes(cachePath);
-                if (IsCompleteBytecode(bytes))
-                {
-                    return _compiled[key] = new ShaderCode($"{file}:{entry}", bytes);
-                }
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-                // Cache illisible : on recompile.
-            }
+            return _ready[key] = new ShaderCode(name, bytes);
         }
 
-        var header = new StringBuilder();
-        foreach (var (name, value) in defines)
-        {
-            header.Append("#define ").Append(name).Append(' ').AppendLine(value);
-        }
-
-        var code = Compiler.Compile(header + source, entry, file, profile, ShaderFlags.OptimizationLevel3 | ShaderFlags.PackMatrixRowMajor).ToArray();
-        if (!_useCache)
-        {
-            return _compiled[key] = new ShaderCode($"{file}:{entry}", code);
-        }
-
-        try
-        {
-            // Écrit à côté puis mis en place d'un seul coup : un arrêt en plein milieu ne laisse pas un fichier tronqué.
-            Directory.CreateDirectory(_cacheFolder);
-            var temporary = cachePath + ".tmp";
-            File.WriteAllBytes(temporary, code);
-            File.Move(temporary, cachePath, overwrite: true);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            // Sans cache, le prochain lancement recompilera : sans conséquence sur la mesure.
-        }
-
-        return _compiled[key] = new ShaderCode($"{file}:{entry}", code);
+        _missing($"Shader absent de cette fabrication de MAUS : {name}, {profile}{string.Concat(defines.Select(d => $", {d.Name}={d.Value}"))}. {PreparedWith ?? "Aucun shader n'y a été préparé."}");
+        return _ready[key] = new ShaderCode(name, ShaderCompiler.Compile(source, file, entry, profile, defines));
     }
 
-    /// <summary>
-    /// Fichier DXBC entier : il commence par « DXBC » et l'entier à l'octet 24 donne sa longueur totale (format du conteneur
-    /// écrit par d3dcompiler). Un fichier tronqué ou étranger est recompilé.
-    /// </summary>
-    internal static bool IsCompleteBytecode(ReadOnlySpan<byte> bytes) =>
-        bytes.Length >= 28
-        && bytes[..4].SequenceEqual("DXBC"u8)
-        && BitConverter.ToInt32(bytes[24..28]) == bytes.Length;
+    /// <summary>Compilateur et options des shaders préparés, tels que tools/ShaderPack les a notés ; <c>null</c> s'il n'a pas tourné.</summary>
+    internal static string? PreparedWith =>
+        Resource(Prepared + "liste.txt") is { } bytes ? System.Text.Encoding.UTF8.GetString(bytes).Split('\n')[0].Trim() : null;
 
     /// <summary>
     /// Shader compilé pendant la fabrication de MAUS par DXC (modèle 6.5, lancer de rayons) ; <c>null</c> s'il est absent de
     /// cette version (fabriquée sans Windows).
     /// </summary>
-    public static ShaderCode? Precompiled(string name)
+    public static ShaderCode? Precompiled(string name) =>
+        Resource("Maus.Bench.Dxil." + name + ".dxil") is { } bytes ? new ShaderCode(name, bytes) : null;
+
+    /// <summary>Texte d'un fichier embarqué, includes résolus (au plus 8 niveaux).</summary>
+    internal static string Resolve(string file, int depth) => ShaderCompiler.Resolve(file, Read, depth);
+
+    private static string Read(string file)
     {
-        using var stream = Self.GetManifestResourceStream("Maus.Bench.Dxil." + name + ".dxil");
+        using var stream = Self.GetManifestResourceStream("Maus.Bench.Shaders." + file)
+            ?? throw new FileNotFoundException("Shader embarqué introuvable : " + file);
+        using var reader = new StreamReader(stream);
+        return reader.ReadToEnd();
+    }
+
+    private static byte[]? Resource(string name)
+    {
+        using var stream = Self.GetManifestResourceStream(name);
         if (stream is null)
         {
             return null;
@@ -113,35 +79,6 @@ public sealed partial class ShaderLibrary
 
         var bytes = new byte[stream.Length];
         stream.ReadExactly(bytes);
-        return new ShaderCode(name, bytes);
+        return bytes;
     }
-
-    /// <summary>Texte d'un fichier embarqué, includes résolus (au plus 8 niveaux).</summary>
-    internal static string Resolve(string file, int depth)
-    {
-        if (depth > 8)
-        {
-            throw new InvalidOperationException("Inclusions HLSL trop profondes : " + file);
-        }
-
-        using var stream = Self.GetManifestResourceStream("Maus.Bench.Shaders." + file)
-            ?? throw new FileNotFoundException("Shader embarqué introuvable : " + file);
-        using var reader = new StreamReader(stream);
-        var text = reader.ReadToEnd();
-        return IncludeLine().Replace(text, m => Resolve(m.Groups[1].Value, depth + 1));
-    }
-
-    private static string Key(string source, string entry, string profile, (string Name, string Value)[] defines)
-    {
-        var text = new StringBuilder(source).Append('|').Append(entry).Append('|').Append(profile);
-        foreach (var (name, value) in defines)
-        {
-            text.Append('|').Append(name).Append('=').Append(value);
-        }
-
-        return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text.ToString())))[..32];
-    }
-
-    [GeneratedRegex("^\\s*#include\\s+\"([^\"]+)\"\\s*$", RegexOptions.Multiline | RegexOptions.CultureInvariant)]
-    private static partial Regex IncludeLine();
 }

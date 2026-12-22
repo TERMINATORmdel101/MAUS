@@ -33,16 +33,21 @@ internal static class ImageFile
     }
 
     /// <summary>Lit une image (PNG, JPEG…) en RVBA 8 bits non prémultiplié.</summary>
-    public static (byte[] Pixels, int Width, int Height) LoadRgba(Stream source)
+    public static (byte[] Pixels, int Width, int Height) LoadRgba(Stream source) => Load(source, PixelFormat.Format32bppRGBA, 4);
+
+    /// <summary>Lit une image en gris 8 bits, un octet par point. Une image déjà grise (JPEG à un canal) garde ses valeurs exactes.</summary>
+    public static (byte[] Pixels, int Width, int Height) LoadGray(Stream source) => Load(source, PixelFormat.Format8bppGray, 1);
+
+    private static (byte[] Pixels, int Width, int Height) Load(Stream source, Guid format, int bytesPerPixel)
     {
         using var factory = new IWICImagingFactory();
         using var decoder = factory.CreateDecoderFromStream(source);
         using var frame = decoder.GetFrame(0);
         using var converter = factory.CreateFormatConverter();
-        converter.Initialize(frame, PixelFormat.Format32bppRGBA);
+        converter.Initialize(frame, format);
         var size = converter.Size;
-        var pixels = new byte[size.Width * size.Height * 4];
-        converter.CopyPixels((uint)(size.Width * 4), pixels);
+        var pixels = new byte[size.Width * size.Height * bytesPerPixel];
+        converter.CopyPixels((uint)(size.Width * bytesPerPixel), pixels);
         return (pixels, size.Width, size.Height);
     }
 }

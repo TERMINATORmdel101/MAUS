@@ -1,11 +1,11 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <!--
-    Benchmark visuel de MAUS (demande du porteur, 06/10/2026) : environ 8 minutes de carte graphique (scènes calculées
-    image par image, DirectX 11 ou DirectX 12 au choix) puis 2 à 3 minutes de processeur (lancer de rayons sur tous les
-    cœurs, simulation physique, un seul cœur). Lancé par MAUS.exe avec l'option benchmark, dans un processus séparé :
-    un pilote graphique qui plante n'emporte pas MAUS. Vortice (Amer Koleci et contributeurs, licence MIT) donne accès
-    à Direct3D 11 et 12, DXGI, Direct2D, DirectWrite et WIC.
+    Benchmark visuel de MAUS : des scènes calculées image par image sur la carte graphique (DirectX 11 ou DirectX 12 au
+    choix, dont une à lancer de rayons), puis des calculs sur le processeur (lancer de rayons sur tous les cœurs,
+    puis sur un seul, et calcul vectoriel). Les scènes et leur durée dépendent de la suite en service (BenchmarkSuite). Lancé
+    par MAUS.exe avec l'option benchmark, dans un processus séparé : un pilote graphique qui plante n'emporte pas MAUS.
+    Vortice (Amer Koleci et contributeurs, licence MIT) donne accès à Direct3D 11 et 12, DXGI, Direct2D, DirectWrite et WIC.
   -->
   <PropertyGroup>
     <TargetFramework>net10.0-windows10.0.22621.0</TargetFramework>
@@ -26,10 +26,29 @@
     <PackageReference Include="Vortice.DXGI" Version="3.8.3" />
   </ItemGroup>
 
-  <!-- Shaders HLSL, compilés au lancement par le compilateur de Windows (d3dcompiler_47.dll) puis gardés en cache. -->
+  <!-- Shaders HLSL : compilés pendant la fabrication (cible PrepareShaders) ; leur texte reste embarqué, pour retrouver chacun par son empreinte. -->
   <ItemGroup>
     <EmbeddedResource Include="Shaders\*.hlsl" LogicalName="Maus.Bench.Shaders.%(Filename)%(Extension)" />
     <EmbeddedResource Include="Shaders\*.hlsli" LogicalName="Maus.Bench.Shaders.%(Filename)%(Extension)" />
+    <!-- Ville sous la pluie (benchmark 2.0) : ses shaders restent avec sa scène ; même espace de noms que les autres. -->
+    <EmbeddedResource Include="Scenes\Ville\Shaders\*.hlsl" LogicalName="Maus.Bench.Shaders.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Scenes\Ville\Shaders\*.hlsli" LogicalName="Maus.Bench.Shaders.%(Filename)%(Extension)" />
+    <!-- Trou noir (benchmark 2.0) : de même. -->
+    <EmbeddedResource Include="Scenes\TrouNoir\Shaders\*.hlsl" LogicalName="Maus.Bench.Shaders.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Scenes\TrouNoir\Shaders\*.hlsli" LogicalName="Maus.Bench.Shaders.%(Filename)%(Extension)" />
+    <!-- Désert et tempête de sable (benchmark 2.0) : de même. -->
+    <EmbeddedResource Include="Scenes\Desert\Shaders\*.hlsl" LogicalName="Maus.Bench.Shaders.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Scenes\Desert\Shaders\*.hlsli" LogicalName="Maus.Bench.Shaders.%(Filename)%(Extension)" />
+    <!-- La Terre vue de l'orbite (benchmark 2.0) : ses shaders, et ses images de la NASA (domaine public, voir THIRD-PARTY-NOTICES.md). -->
+    <EmbeddedResource Include="Scenes\Terre\Shaders\*.hlsl" LogicalName="Maus.Bench.Shaders.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Scenes\Terre\Shaders\*.hlsli" LogicalName="Maus.Bench.Shaders.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Scenes\Terre\Assets\*.jpg" LogicalName="Maus.Bench.Terre.%(Filename)%(Extension)" />
+    <!-- Aube en montagne (benchmark 2.0) : ses shaders, un relief réel (domaine public) et des textures CC0 (voir THIRD-PARTY-NOTICES.md). -->
+    <EmbeddedResource Include="Scenes\Montagne\Shaders\*.hlsl" LogicalName="Maus.Bench.Shaders.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Scenes\Montagne\Assets\*" LogicalName="Maus.Bench.Montagne.%(Filename)%(Extension)" />
+    <!-- Gouttes d'eau (benchmark 2.0) : de même. -->
+    <EmbeddedResource Include="Scenes\Gouttes\Shaders\*.hlsl" LogicalName="Maus.Bench.Shaders.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Scenes\Gouttes\Shaders\*.hlsli" LogicalName="Maus.Bench.Shaders.%(Filename)%(Extension)" />
     <!-- Logo de MAUS fourni par le porteur (écran de présentation du benchmark). -->
     <EmbeddedResource Include="..\Maus.App\Assets\maus-logo-512.png" LogicalName="Maus.Bench.logo.png" />
   </ItemGroup>
@@ -67,6 +86,34 @@
   <Target Name="EmbedDxilShaders" AfterTargets="CompileDxilShaders" BeforeTargets="BeforeBuild" Condition="'$(OS)' == 'Windows_NT'">
     <ItemGroup>
       <EmbeddedResource Include="@(DxilShader->'$(IntermediateOutputPath)dxil\%(ShaderName).dxil')" LogicalName="Maus.Bench.Dxil.%(DxilShader.ShaderName).dxil" WithCulture="false" Type="Non-Resx" />
+    </ItemGroup>
+  </Target>
+
+  <!--
+    Shaders ordinaires (modèle 5.0) : compilés une fois ici, par tools/ShaderPack, au lieu de l'être chez la personne à chaque passe. La
+    liste est dans Gpu\ShaderManifest.cs. Résultat gardé dans obj\dxbc, commun à Debug, Release et win-x64 : seul un shader qui a changé
+    est recompilé. Sous Linux, l'outil ne tourne pas : rien n'est embarqué, et les shaders sont compilés au lancement.
+  -->
+  <ItemGroup>
+    <ProjectReference Include="..\..\tools\ShaderPack\ShaderPack.csproj" ReferenceOutputAssembly="false" Private="false" PrivateAssets="all" OutputItemType="ShaderPackTool" GlobalPropertiesToRemove="RuntimeIdentifier;SelfContained;PublishSingleFile;PublishReadyToRun" />
+  </ItemGroup>
+
+  <Target Name="ListShaderSources">
+    <ItemGroup>
+      <ShaderSource Include="@(EmbeddedResource)" Condition="'%(Extension)' == '.hlsl' Or '%(Extension)' == '.hlsli'" />
+    </ItemGroup>
+  </Target>
+
+  <Target Name="PrepareShaders" DependsOnTargets="ListShaderSources;ResolveProjectReferences" BeforeTargets="BeforeBuild" Condition="'$(OS)' == 'Windows_NT'" Inputs="@(ShaderSource);@(ShaderPackTool)" Outputs="$(BaseIntermediateOutputPath)dxbc\liste.txt">
+    <MakeDir Directories="$(BaseIntermediateOutputPath)dxbc" />
+    <WriteLinesToFile File="$(BaseIntermediateOutputPath)dxbc\sources.txt" Lines="@(ShaderSource->'%(FullPath)')" Overwrite="true" />
+    <Exec Command="&quot;$(DOTNET_HOST_PATH)&quot; &quot;@(ShaderPackTool->'%(FullPath)')&quot; &quot;$(BaseIntermediateOutputPath)dxbc&quot; &quot;$(BaseIntermediateOutputPath)dxbc\sources.txt&quot;" StdOutEncoding="utf-8" StdErrEncoding="utf-8" StandardOutputImportance="high" />
+  </Target>
+
+  <Target Name="EmbedPreparedShaders" AfterTargets="PrepareShaders" BeforeTargets="BeforeBuild" Condition="'$(OS)' == 'Windows_NT'">
+    <ItemGroup>
+      <PreparedShader Include="$(BaseIntermediateOutputPath)dxbc\*.dxbc;$(BaseIntermediateOutputPath)dxbc\liste.txt" />
+      <EmbeddedResource Include="@(PreparedShader)" LogicalName="Maus.Bench.Dxbc.%(Filename)%(Extension)" WithCulture="false" Type="Non-Resx" />
     </ItemGroup>
   </Target>
 

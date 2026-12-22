@@ -26,6 +26,9 @@ public sealed record BenchmarkDetail(string Kind, string Title, string Subtitle,
 /// <summary>Une ligne du classement personnel : rang, date, points, écart avec la meilleure passe, et comparaison avec la dernière.</summary>
 public sealed record BenchmarkRankRow(string Rank, string When, string Points, string Gap, string Settings, bool CanCompare, ICommand Compare)
 {
+    /// <summary>Le bouton pour le lecteur d'écran : ce qu'il fait, puis de quelle mesure il s'agit.</summary>
+    public string CompareName => T("{0} : {1}", Ui.BenchmarkRankingCompare, When);
+
     public override string ToString() => When;
 }
 
@@ -65,6 +68,7 @@ public sealed partial class WorkshopViewModel
     private TestOption<string>? _benchmarkScope;
     private bool _benchmarkIncludeRayTracing = true;
     private ICommand? _startBenchmark;
+    private ICommand? _startBenchmarkDemonstration;
     private ICommand? _copyBenchmark;
     private ICommand? _copyBenchmarkImage;
     private ICommand? _openBenchmarkImage;
@@ -149,21 +153,30 @@ public sealed partial class WorkshopViewModel
         }
     }
 
-    /// <summary>Durée annoncée : cinq scènes de 1 min 36 (8 min 30 avec les chargements), 1 min de lancer de rayons, 2 min de processeur.</summary>
+    /// <summary>Durée annoncée, comptée sur les tests notés de la suite (<see cref="BenchmarkSuite"/>) que ces réglages lancent.</summary>
     public string BenchmarkDuration
     {
         get
         {
-            var rayTracing = BenchmarkIncludeRayTracing && BenchmarkApi.Value == "d3d12" ? 1.1 : 0;
-            var minutes = BenchmarkScope.Value switch
+            var scope = BenchmarkScope.Value;
+            var rayTracing = BenchmarkIncludeRayTracing && BenchmarkApi.Value == "d3d12";
+            var items = BenchmarkSuite.Current.Scored.Where(i => i.Device switch
             {
-                "gpu" => 8.5 + rayTracing,
-                "cpu" => 2.1,
-                _ => 10.6 + rayTracing,
-            };
-            return T("Durée : environ {0} minutes", Math.Round(minutes).ToString("0", Texts.Culture));
+                "cpu" => scope != "gpu",
+                "rt" => scope != "cpu" && rayTracing,
+                _ => scope != "cpu",
+            });
+            return T("Durée : environ {0} minutes", BenchmarkSuite.Minutes(items).ToString("0", Texts.Culture));
         }
     }
+
+    /// <summary>La suite livrée a des scènes à regarder sans score : leur bouton se montre.</summary>
+    public bool HasBenchmarkDemonstration { get; } = BenchmarkSuite.Current.Demonstrations.Any();
+
+    public string BenchmarkDemonstrationText { get; } = T(
+        "Démonstration, sans score : {0}. Environ {1} minutes en plein écran ; rien n'est ajouté à l'historique.",
+        string.Join(", ", BenchmarkSuite.Current.Demonstrations.Select(i => BenchmarkTexts.Name(i.Id))),
+        BenchmarkSuite.Minutes(BenchmarkSuite.Current.Demonstrations).ToString("0", Texts.Culture));
 
     public bool IsBenchmarkRunning
     {
@@ -272,6 +285,15 @@ public sealed partial class WorkshopViewModel
     public string BenchmarkCpu => BenchmarkTexts.Points(LastBenchmark?.CpuScore ?? 0);
 
     public string BenchmarkRayTracing => BenchmarkTexts.Points(LastBenchmark?.RayTracingScore ?? 0);
+
+    /// <summary>Les quatre tuiles pour le lecteur d'écran : le titre, puis le score que la tuile montre.</summary>
+    public string BenchmarkOverallTile => T("{0} : {1}", Ui.BenchmarkCombined, BenchmarkOverall);
+
+    public string BenchmarkGpuTile => T("{0} : {1}", Ui.GpuLabel, BenchmarkGpu);
+
+    public string BenchmarkCpuTile => T("{0} : {1}", Ui.CpuLabel, BenchmarkCpu);
+
+    public string BenchmarkRayTracingTile => T("{0} : {1}", Ui.BenchmarkRayTracingTitle, BenchmarkRayTracing);
 
     public bool HasBenchmarkRayTracing => LastBenchmark?.Tests.Any(t => t.Device == "rt") == true;
 
@@ -461,6 +483,9 @@ public sealed partial class WorkshopViewModel
 
     public ICommand StartBenchmarkCommand => _startBenchmark ??= new AsyncCommand(RunBenchmarkAsync);
 
+    /// <summary>Les scènes en démonstration, dans la même fenêtre plein écran et avec les mêmes arrêts : aucun score, rien dans l'historique.</summary>
+    public ICommand StartBenchmarkDemonstrationCommand => _startBenchmarkDemonstration ??= new AsyncCommand(() => LaunchBenchmarkAsync(BenchmarkSuite.DemonstrationScope));
+
     /// <summary>Texte collé par l'utilisateur (le message d'un ami), qui contient un code MAUS-BENCH-1.</summary>
     public string BenchmarkCompareText
     {
@@ -577,7 +602,12 @@ public sealed partial class WorkshopViewModel
         }
     });
 
-    private async Task RunBenchmarkAsync()
+    /// <summary>Cette fenêtre a les droits administrateur (elle ne garde alors aucune passe) ; remplaçable pour les tests.</summary>
+    internal Func<bool> IsPrivileged { get; init; } = () => Environment.IsPrivilegedProcess;
+
+    private Task RunBenchmarkAsync() => LaunchBenchmarkAsync(BenchmarkScope.Value);
+
+    private async Task LaunchBenchmarkAsync(string scope)
     {
         if (IsBenchmarkRunning)
         {
@@ -587,6 +617,13 @@ public sealed partial class WorkshopViewModel
         if (TestOrBenchmark)
         {
             BenchmarkStatus = T("Un test est en cours : arrêtez-le d'abord.");
+            return;
+        }
+
+        if (scope == BenchmarkSuite.DemonstrationScope && (IsScanning || IsLatencyRunning))
+        {
+            // Une démonstration n'a pas de score à fausser, mais elle chargerait le PC pendant cette mesure.
+            BenchmarkStatus = T("Une opération est en cours : attendez sa fin.");
             return;
         }
 
@@ -625,19 +662,12 @@ public sealed partial class WorkshopViewModel
             // Lancé par le moteur, qui vérifie les réglages : il lit aussi la température du processeur pour le rapport. Avec ses
             // droits, le benchmark n'écrit rien dans le profil : il rend sa passe, que cette fenêtre garde elle-même, sans droits.
             var outcome = await EngineHost.Current.RunBenchmarkAsync(
-                new Maus.Core.Engine.Broker.BenchmarkLaunch(BenchmarkApi.Value, BenchmarkResolution.Value, BenchmarkScope.Value, BenchmarkIncludeRayTracing, Texts.Language),
+                new Maus.Core.Engine.Broker.BenchmarkLaunch(BenchmarkApi.Value, BenchmarkResolution.Value, scope, BenchmarkIncludeRayTracing, Texts.Language),
                 CancellationToken.None);
-            var notKept = await Task.Run(() => BenchmarkOutput.Keep(outcome, BenchmarkHistoryStore.CreateDefault(), Environment.IsPrivilegedProcess));
-            var ended = outcome.ExitCode switch
-            {
-                0 => "",
-                3 => T("La carte graphique a cessé de répondre pendant le benchmark (pilote réinitialisé par Windows). Une carte stable ne devrait jamais le faire : vérifiez sa température, son alimentation et ses réglages d'overclocking."),
-                5 => SafetyStopText(outcome.Report ?? ReloadedLastRun(), startedAt),
-                4 => FailureText(outcome.Report ?? ReloadedLastRun(), startedAt),
-                var code => T("Le benchmark s'est arrêté sur une erreur (code {0}). Le détail est dans l'Observateur d'événements de Windows, journal Application, source « .NET Runtime ».", code),
-            };
+            var notKept = await Task.Run(() => BenchmarkOutput.Keep(outcome, BenchmarkHistoryStore.CreateDefault(), IsPrivileged()));
+            var ended = EndText(outcome, ReloadedLastRun, startedAt, scope == BenchmarkSuite.DemonstrationScope);
             BenchmarkStatus = notKept is null ? ended : ended.Length == 0 ? notKept : ended + " " + notKept;
-            end = Appearance.Announcer.Join(outcome.ExitCode == 0 ? BenchmarkEnd(outcome.Report ?? ReloadedLastRun(), startedAt) : null, BenchmarkStatus);
+            end = Appearance.Announcer.Join(outcome.ExitCode == 0 && scope != BenchmarkSuite.DemonstrationScope ? BenchmarkEnd(outcome.Report ?? ReloadedLastRun(), startedAt) : null, BenchmarkStatus);
         }
         catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or Maus.Core.Engine.Broker.EngineException)
         {
@@ -655,6 +685,21 @@ public sealed partial class WorkshopViewModel
 
         SayEnd(end);
     }
+
+    /// <summary>Ce que la page dit d'une passe qui s'est fermée, d'après son code de sortie ; vide si elle n'a pas eu de panne.</summary>
+    /// <param name="lastRun">La dernière passe de l'historique, relue seulement si la raison de l'arrêt s'y trouve.</param>
+    /// <param name="demonstration">Les scènes en démonstration viennent de finir : aucun score n'est attendu.</param>
+    internal static string EndText(BenchmarkOutcome outcome, Func<BenchmarkReport?> lastRun, DateTimeOffset startedAt, bool demonstration = false) => outcome.ExitCode switch
+    {
+        0 when demonstration => T("Démonstration terminée ou arrêtée : elle ne donne pas de score et n'ajoute rien à l'historique."),
+        0 => "",
+        3 => T("La carte graphique a cessé de répondre pendant le benchmark (pilote réinitialisé par Windows). Une carte stable ne devrait jamais le faire : vérifiez sa température, son alimentation et ses réglages d'overclocking."),
+        5 => SafetyStopText(outcome.Report ?? lastRun(), startedAt),
+        4 => FailureText(outcome.Report ?? lastRun(), startedAt),
+        BenchmarkOutcome.Interrupted => InterruptedText(outcome.Report ?? lastRun(), startedAt),
+        BenchmarkOutcome.NoGraphicsCard => T("Le benchmark n'a pas démarré : MAUS n'a trouvé aucune carte graphique utilisable. Le pilote de la carte manque peut-être : installez celui du fabricant de la carte ou du PC, puis relancez le benchmark. Le test du processeur seul en a besoin aussi, pour s'afficher."),
+        var code => T("Le benchmark s'est arrêté sur une erreur (code {0}). Le détail est dans l'Observateur d'événements de Windows, journal Application, source « .NET Runtime ».", code),
+    };
 
     /// <summary>
     /// La fin d'une passe sans panne, pour le lecteur d'écran : les scores qui viennent d'apparaître sur la page. Jamais ceux d'une passe
@@ -701,6 +746,13 @@ public sealed partial class WorkshopViewModel
             : T("Le benchmark s'est arrêté avant la fin. {0}", reason)
         : T("Le benchmark s'est arrêté sur une erreur. Que faire : essayez l'autre version de DirectX (11 ou 12) ou une résolution plus basse ; si cela continue, réinstallez MAUS.");
 
+    /// <summary>
+    /// Le PC s'est arrêté pendant une mesure (mis en veille, par exemple) : la même phrase que la passe ait gardé des tests ou non, sans
+    /// conseil sur les réglages, qui n'y sont pour rien.
+    /// </summary>
+    internal static string InterruptedText(BenchmarkReport? last, DateTimeOffset startedAt) =>
+        T("Le benchmark s'est arrêté avant la fin. {0}", ReasonOf(last, startedAt) ?? BenchmarkTexts.MeasureInterrupted);
+
     /// <summary>La raison écrite avec la passe qui vient de s'arrêter, jamais celle d'une passe plus ancienne.</summary>
     private static string? ReasonOf(BenchmarkReport? last, DateTimeOffset startedAt) =>
         last is { Completed: false, Error.Length: > 0 } && last.Date >= startedAt ? last.Error : null;
@@ -724,6 +776,7 @@ public sealed partial class WorkshopViewModel
         foreach (var name in new[]
         {
             nameof(HasBenchmark), nameof(HasNoBenchmark), nameof(BenchmarkOverall), nameof(BenchmarkGpu), nameof(BenchmarkCpu),
+            nameof(BenchmarkOverallTile), nameof(BenchmarkGpuTile), nameof(BenchmarkCpuTile), nameof(BenchmarkRayTracingTile),
             nameof(BenchmarkWhen), nameof(BenchmarkGpuName), nameof(BenchmarkCpuName), nameof(BenchmarkVerdict), nameof(BenchmarkOldEdition), nameof(HasBenchmarkOldEdition),
             nameof(BenchmarkTrend), nameof(HasBenchmarkCurve), nameof(BenchmarkTrendMarks), nameof(BenchmarkTrendMarksText), nameof(HasBenchmarkMarkers), nameof(BenchmarkRuns), nameof(BenchmarkRanking), nameof(HasBenchmarkRanking),
             nameof(BenchmarkGpuWarning), nameof(HasBenchmarkGpuWarning), nameof(BenchmarkCpuWarning), nameof(HasBenchmarkCpuWarning),
