@@ -6,7 +6,7 @@ Mémoire de Claude entre les sessions : à lire en entier avant de travailler. G
 
 **Ce dépôt est public** : n'y écris ni faille, ni contenu privé, ni détail personnel. Les analyses privées restent hors dépôt : demande au porteur où elles sont avant toute session sur la sécurité ou l'architecture.
 
-**Guides pas à pas**, à lire avant le travail correspondant : [ajouter une correction](docs/guides/ajouter-une-correction.md), [ajouter une règle](docs/guides/ajouter-une-regle.md) (constat, module), [changer un texte](docs/guides/changer-un-texte.md), [traduire](docs/guides/traduire.md), [benchmark](docs/guides/benchmark.md), [entretien](docs/entretien.md) (chaque mois, chaque trimestre, liens, nouveau processeur, .NET). Ici les règles, là-bas les détails : garder les deux justes.
+**Guides pas à pas**, à lire avant le travail correspondant : [ajouter une correction](docs/guides/ajouter-une-correction.md), [ajouter une règle](docs/guides/ajouter-une-regle.md) (constat, module), [changer un texte](docs/guides/changer-un-texte.md), [traduire](docs/guides/traduire.md), [relire les pages en images](docs/guides/images-des-pages.md), [benchmark](docs/guides/benchmark.md), [entretien](docs/entretien.md) (chaque mois, chaque trimestre, liens, nouveau processeur, .NET). Ici les règles, là-bas les détails : garder les deux justes.
 
 ## Le porteur du projet
 
@@ -49,7 +49,7 @@ Dossiers : `README.md`, « Organisation du code ».
 | `src/Maus.Core/Engine/Broker` | Moteur administrateur : `IMausEngine` (liste fermée de 31 opérations), canal nommé signé ; détail : `docs/store-security-design.md` |
 | `src/Maus.Core/Preferences` | Deux `preferences.json` : affichage (`UserData.Folder\settings`) ; choix qui guident l'audit et les corrections (`%ProgramData%\MAUS\settings`, protégé, lu et écrit par le moteur) |
 | `src/Maus.App` | Interface WPF (thème Fluent + `Themes/Maus.xaml`, textes fixes dans `Ui.cs`), manifeste **`asInvoker`**, **aucun moteur au démarrage** : `EngineHost.cs` lance `MAUS.exe --engine` (`runas`) à la première action administrateur. Plantages : `%LOCALAPPDATA%\MAUS\logs`, ou `%ProgramData%\MAUS\logs` pour un processus élevé |
-| `tests/` | `Maus.Core.Tests` : xUnit avec faux (`Fakes.cs`, `TestContext.Create`). `Maus.App.Tests` : interface sur un vrai fil WPF (`TestBench.cs` : `UiThread.Run`, `FakeEngine`). `Maus.App.Pages.Tests` : chaque page et chaque fenêtre construites sans rien montrer (`HiddenMaus.cs`, `PagesTests.cs` : y ajouter toute nouvelle fenêtre) |
+| `tests/` | `Maus.Core.Tests` : xUnit avec faux (`Fakes.cs`, `TestContext.Create`). `Maus.App.Tests` : interface sur un vrai fil WPF (`TestBench.cs` : `UiThread.Run`, `FakeEngine`). `Maus.App.Pages.Tests` : chaque page et chaque fenêtre construites sans rien montrer (`HiddenMaus.cs`, `PagesTests.cs` : y ajouter toute nouvelle fenêtre), et dessinées si `MAUS_PAGES_IMAGES` donne un dossier (`PagesTests.Images.cs`, même ajout) |
 | `assets/logo/` | `maus-logo.jpg` : logo du porteur (hors GPL, ne pas le redessiner) |
 
 Règles de code :
