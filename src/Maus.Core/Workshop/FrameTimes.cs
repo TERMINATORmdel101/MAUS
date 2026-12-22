@@ -273,11 +273,14 @@ public static class FrameAdvice
         return AsksVSync(frames) && refreshHz is > 0 and var hz && IsNear(frames.AverageFps, hz) ? FrameLimit.Display
             : AboveMainScreen(frames, refreshHz) ? FrameLimit.Unknown
             : frames.GpuBusyShare >= GpuBound ? FrameLimit.Graphics
-            : frames.GpuBusyShare <= NotGpuBound && !AtVSyncFraction(frames, refreshHz) ? FrameLimit.NotGraphics
+            : frames.GpuBusyShare <= NotGpuBound && !AtVSyncFraction(frames, refreshHz) && !VSyncOnUnknownScreen(frames, refreshHz) ? FrameLimit.NotGraphics
             : FrameLimit.Unknown;
     }
 
     private static bool AsksVSync(FrameSummary frames) => frames.VSyncShare >= VSyncAsked;
+
+    /// <summary>V-Sync demandée et fréquence de l'écran inconnue : la carte attend peut-être l'écran, à sa fréquence ou à une fraction.</summary>
+    private static bool VSyncOnUnknownScreen(FrameSummary frames, int? refreshHz) => AsksVSync(frames) && refreshHz is not > 0;
 
     private static bool IsNear(double fps, double hz) => Math.Abs(fps - hz) <= hz * Near;
 
@@ -312,12 +315,13 @@ public static class FrameAdvice
 
         var limit = Limit(frames, refreshHz);
         var atFraction = AtVSyncFraction(frames, refreshHz);
+        var unknownScreen = VSyncOnUnknownScreen(frames, refreshHz);
         if (AsksVSync(frames))
         {
             var share = frames.VSyncShare * 100;
             lines.Add(limit == FrameLimit.Display
                 ? T("Synchronisation verticale (V-Sync) active sur {0:0} % des images : le nombre d'images par seconde est plafonné volontairement, ce n'est pas un manque de puissance.", share)
-                : refreshHz is not > 0
+                : unknownScreen
                     ? T("Synchronisation verticale (V-Sync) demandée par le jeu sur {0:0} % des images. La fréquence de l'écran n'est pas connue : MAUS ne peut pas dire si c'est elle qui limite.", share)
                     : aboveMainScreen
                         ? T("Synchronisation verticale (V-Sync) demandée par le jeu sur {0:0} % des images. La moyenne dépasse la fréquence de l'écran principal ({1} Hz) : le jeu s'affiche peut-être sur un autre écran, et MAUS ne peut pas dire si c'est la V-Sync qui limite.", share, refreshHz)
@@ -328,10 +332,10 @@ public static class FrameAdvice
 
         if (frames.GpuBusyShare is { } busy)
         {
-            // Un seul avis : avec un plafond, connu ou possible (autre écran, fraction de la fréquence), la carte peut attendre l'écran.
+            // Un seul avis : avec un plafond, connu ou possible (autre écran, écran inconnu, fraction de la fréquence), la carte peut attendre l'écran.
             // Le chiffre est donné sans conclusion.
             var detail = T("La carte graphique a travaillé {0:0} % de la durée de chaque image (méthode « GPU Busy » d'Intel).", busy * 100);
-            lines.Add(limit == FrameLimit.Display || aboveMainScreen || (atFraction && limit == FrameLimit.Unknown)
+            lines.Add(limit == FrameLimit.Display || aboveMainScreen || ((atFraction || unknownScreen) && limit == FrameLimit.Unknown)
                 ? detail
                 : busy >= GpuBound
                 ? detail + " " + T("C'est elle qui limite : pour plus d'images, baissez la résolution ou les réglages graphiques, activez DLSS / FSR / XeSS, ou, pour une amélioration matérielle, c'est la carte graphique qui compte.")

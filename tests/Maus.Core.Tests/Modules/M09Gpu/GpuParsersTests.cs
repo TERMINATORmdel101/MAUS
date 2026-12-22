@@ -241,7 +241,7 @@ public class GpuParsersTests
     [InlineData(HardwareVendor.Amd, "AMD Radeon(TM) 8060S Graphics", "amd-adrenalin")]
     [InlineData(HardwareVendor.Amd, "AMD Radeon(TM) 8065S Graphics", "amd-adrenalin")]
     [InlineData(HardwareVendor.Amd, "AMD Radeon RX 7400", null)]
-    [InlineData(HardwareVendor.Amd, "AMD Radeon RX 6300", null)]
+    [InlineData(HardwareVendor.Amd, "AMD Radeon RX 6300", "amd-adrenalin-rdna1-2")]
     [InlineData(HardwareVendor.Nvidia, "NVIDIA RTX A2000", null)]
     [InlineData(HardwareVendor.Nvidia, "NVIDIA GeForce 920M", null)]
     [InlineData(HardwareVendor.Nvidia, "NVIDIA GeForce 920MX", "nvidia-r580-legacy")]

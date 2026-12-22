@@ -24,7 +24,8 @@ public static class ProcessGroups
     {
         "svchost.exe", "dllhost.exe", "conhost.exe", "RuntimeBroker.exe", "rundll32.exe",
         "msedgewebview2.exe",
-        "dotnet.exe", "java.exe", "javaw.exe", "python.exe", "node.exe", "powershell.exe",
+        "dotnet.exe", "java.exe", "javaw.exe", "python.exe", "pythonw.exe", "node.exe", "powershell.exe", "pwsh.exe", "wscript.exe", "cscript.exe",
+        "WmiPrvSE.exe",
     };
 
     /// <summary>Un groupe par chemin ; à défaut de chemin lu, par nom. Deux programmes du même nom à deux endroits restent deux programmes.</summary>

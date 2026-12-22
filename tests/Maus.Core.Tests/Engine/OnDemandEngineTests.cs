@@ -108,12 +108,12 @@ public sealed class OnDemandEngineTests
         return (engine, recorder);
     }
 
-    private static LocalMausEngine Local()
+    private static LocalMausEngine Local(FakeCim? cim = null)
     {
         var registry = new FakeRegistry().Set(RegistryHive.CurrentUser, Advanced, "ShowTaskViewButton", 1);
         var parameters = new FakeSystemParameters { MinimizeAnimation = true };
         var journal = new InMemoryJournalStore();
-        var audit = TestContext.Create(registry, parameters: parameters, elevated: true);
+        var audit = TestContext.Create(registry, cim, parameters: parameters, elevated: true);
         return new LocalMausEngine(
             new AuditEngine([new VisualEffectsModule()]),
             () => audit,
@@ -537,5 +537,21 @@ public sealed class OnDemandEngineTests
         Assert.Contains(reading.Points, p => p.Description == "Windows Update");
         Assert.Null(reading.UsedBytes);
         Assert.True(outcome.Succeeded, outcome.Message);
+    }
+
+    /// <summary>« Sans limite » s'écrit par le plus grand nombre de Windows : ni zéro, ni une limite inventée.</summary>
+    [Theory]
+    [InlineData(10UL << 30, 30L << 30)]
+    [InlineData(ulong.MaxValue, null)]
+    public async Task The_space_of_the_copies_has_no_limit_when_a_disk_has_none(ulong second, long? expected)
+    {
+        using var local = Local(new FakeCim().Answer(LocalMausEngine.ShadowStorageQuery,
+            new Dictionary<string, object?> { ["UsedSpace"] = 3UL << 30, ["MaxSpace"] = 20UL << 30 },
+            new Dictionary<string, object?> { ["UsedSpace"] = 1UL << 30, ["MaxSpace"] = second }));
+
+        var reading = await local.ReadRestorePointsAsync(CancellationToken.None);
+
+        Assert.Equal(4L << 30, reading.UsedBytes);
+        Assert.Equal(expected, reading.MaxBytes);
     }
 }

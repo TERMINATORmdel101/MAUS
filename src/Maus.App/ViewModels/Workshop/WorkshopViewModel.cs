@@ -183,7 +183,7 @@ public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
         DismissCrashCommand = new AsyncCommand(() =>
         {
             // Pendant un test, la trace est celle du test en cours : elle sert encore.
-            if (!Busy)
+            if (!TestOrBenchmark)
             {
                 Checkpoint.Clear();
             }
@@ -543,7 +543,10 @@ public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
     /// <summary>Un test prépare son lancement (lecture des cœurs, des programmes actifs, confirmation) : aucun autre ne part.</summary>
     private bool _preparing;
 
-    private bool Busy => IsTesting || _preparing || IsBenchmarkRunning;
+    private bool TestOrBenchmark => IsTesting || _preparing || IsBenchmarkRunning;
+
+    /// <summary>La mesure de latence compte aussi : la charge d'un test la fausserait, et son écoute du noyau prend du temps au test.</summary>
+    private bool Busy => TestOrBenchmark || IsLatencyRunning;
 
     private void SetPreparing(bool value)
     {
@@ -903,7 +906,7 @@ public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
         }
 
         // Jamais pendant un test : après une lecture ratée, la relire ici retarderait les mesures qui le protègent.
-        if (IsActive && Section == SectionTests && !_gpuAdaptersLoaded && !Busy && !_seriesConfirmed)
+        if (IsActive && Section == SectionTests && !_gpuAdaptersLoaded && !TestOrBenchmark && !_seriesConfirmed)
         {
             await LoadGpuAdaptersAsync();
         }
@@ -915,7 +918,7 @@ public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
 
         // À chaque entrée : un disque a pu être branché depuis. Jamais pendant un test ou une analyse.
         // Ni entre deux étapes du bilan complet : un disque endormi le ferait attendre.
-        if (IsActive && Section is SectionStorage or SectionTests && _drivesStale && !Busy && !_seriesConfirmed && !IsScanning)
+        if (IsActive && Section is SectionStorage or SectionTests && _drivesStale && !TestOrBenchmark && !_seriesConfirmed && !IsScanning)
         {
             await ReadDrivesAsync();
         }

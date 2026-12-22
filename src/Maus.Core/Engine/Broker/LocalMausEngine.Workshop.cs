@@ -556,7 +556,9 @@ public sealed partial class LocalMausEngine
             if (rows.Count > 0)
             {
                 used = rows.Sum(r => r.GetInt64("UsedSpace") ?? 0);
-                max = rows.Sum(r => r.GetInt64("MaxSpace") ?? 0);
+
+                // Sans limite (« UNBOUNDED ») sur un disque, Windows donne un nombre qui ne tient pas dans un long : aucune limite n'est alors dite.
+                max = rows.All(r => r.GetInt64("MaxSpace") is not null) ? rows.Sum(r => r.GetInt64("MaxSpace")!.Value) : null;
             }
         }
         catch (Exception ex) when (ex is MausAccessDeniedException or DataSourceUnavailableException)

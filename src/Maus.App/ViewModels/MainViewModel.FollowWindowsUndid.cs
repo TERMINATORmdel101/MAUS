@@ -242,6 +242,7 @@ public sealed partial class MainViewModel
         NotCheckedReason.ValueNotRead => T("Appliquée le {0}. Le dernier audit, le {1:g}, n'a pas pu lire ce réglage.", applied, when),
         NotCheckedReason.OtherAccount => T("Appliquée le {0} par un autre compte de ce PC, dans son profil : ouvrez MAUS depuis ce compte pour la contrôler.", applied),
         NotCheckedReason.AuditOfOtherAccount => T("Appliquée le {0}. Le dernier audit, le {1:g}, a été fait avec un autre compte administrateur : il n'a pas lu le profil de ce compte-ci.", applied, when),
+        NotCheckedReason.MarkedWanted => T("Appliquée le {0}. Le constat dont elle dépend est marqué « voulu » : MAUS ne la contrôle pas tant que cette marque reste.", applied),
         _ => T("Appliquée le {0}. Le résumé du dernier audit, le {1:g}, ne permet pas de le dire : relancez l'audit.", applied, when),
     };
 

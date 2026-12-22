@@ -234,7 +234,8 @@ public class FrameTimesTests
     [InlineData(72, 144, 0.5, 0, FrameLimit.NotGraphics)]
     [InlineData(90, 144, 0.9, 0, FrameLimit.Unknown)]
     [InlineData(59.9, 60, null, 0, FrameLimit.Unknown)]
-    [InlineData(60, null, 0.5, 1, FrameLimit.NotGraphics)]
+    [InlineData(60, null, 0.5, 1, FrameLimit.Unknown)] // V-Sync et écran inconnu : la carte attend peut-être l'écran
+    [InlineData(60, null, 0.5, 0, FrameLimit.NotGraphics)]
     public void The_limit_is_the_screen_only_when_the_average_is_near_its_rate(double fps, int? hz, double? gpuBusy, double vsync, FrameLimit expected) =>
         Assert.Equal(expected, FrameAdvice.Limit(Frames(fps, gpuBusy, vsync), hz));
 
@@ -255,6 +256,12 @@ public class FrameTimesTests
         Assert.Contains("ce n'est pas elle seule qui limite", slow, StringComparison.Ordinal);
         Assert.Contains("C'est elle qui limite", slow, StringComparison.Ordinal);
         Assert.DoesNotContain("plafonné", slow, StringComparison.Ordinal);
+
+        // Fréquence de l'écran inconnue : la carte l'attend peut-être, son chiffre est donné sans accuser le processeur.
+        var unknown = Advice(60, null, 0.5, 1);
+        Assert.Contains("La fréquence de l'écran n'est pas connue", unknown, StringComparison.Ordinal);
+        Assert.Contains("a travaillé 50 %", unknown, StringComparison.Ordinal);
+        Assert.DoesNotContain("plutôt le processeur", unknown, StringComparison.Ordinal);
 
         var half = Advice(72, 144, 0.5, 1);
         Assert.Contains("la moitié ou du tiers", half, StringComparison.Ordinal);

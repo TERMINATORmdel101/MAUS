@@ -324,7 +324,7 @@ public class ProcessTests
         Assert.Equal([("a.exe", 1), ("a.exe", 1)], Groups(Part("a.exe", @"C:\Un\a.exe", 1), Part("a.exe", @"C:\Deux\a.exe", 2)));
 
         // Un même fichier pour des travaux sans rapport.
-        foreach (var host in new[] { "svchost.exe", "msedgewebview2.exe", "dotnet.exe", "node", "RuntimeBroker.exe" })
+        foreach (var host in new[] { "svchost.exe", "msedgewebview2.exe", "dotnet.exe", "node", "RuntimeBroker.exe", "pythonw.exe", "WmiPrvSE.exe" })
         {
             Assert.Equal([(host, 1), (host, 1)], Groups(Part(host, @"C:\Commun\" + host, 1), Part(host, @"C:\Commun\" + host, 2)));
         }

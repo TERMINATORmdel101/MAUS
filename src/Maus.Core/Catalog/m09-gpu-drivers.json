@@ -24,7 +24,7 @@
   // dans le noyau Linux (include/drm/intel/pciids.h), lus le 22/12/2026.
   // TITAN RTX : la recherche de pilotes de NVIDIA, lue le 22/12/2026, la cite dans les produits du pilote Game Ready 621.47.
   // Notes du pilote 26.12.1 d'AMD, lues le 22/12/2026 : elles citent les RX 5300, RX 5300M et RX 6300M, mais ni la RX 6300 de bureau ni la
-  // RX 7400. Radeon 820M : puce du Ryzen AI 5 330 (page « Processor Specifications » d'AMD, même jour), série Ryzen AI, citée par ces notes.
+  // RX 7400. La RX 6300 (puce 7424) est nommée dans le fichier de définition de ce même pilote (U0206915.INF, famille Navi 24), lu le même jour. Radeon 820M : puce du Ryzen AI 5 330 (page « Processor Specifications » d'AMD, même jour), série Ryzen AI, citée par ces notes.
   // Radeon 8065S : puce du Ryzen AI Max+ PRO 495 (même page), série Ryzen AI Max PRO 400, citée aussi.
   // Puces que Windows nomme « AMD Radeon(TM) Graphics » sans numéro : 13C0 (Ryzen 9000 de bureau), 164E (Ryzen 7000 de bureau), 1506 et 1681
   // (portables). Lues le 22/12/2026 dans le fichier de définition du pilote 26.12.1 d'AMD (U0206915.INF, familles GraniteRidge, Raphael et
@@ -75,7 +75,7 @@
       "id": "amd-adrenalin-rdna1-2",
       "vendor": "Amd",
       "label": "Adrenalin, branche RX 5000 et RX 6000",
-      "namePattern": "RX\\s*(5[35-7]00|6[4-9]\\d0|6300M\\b)|Radeon\\S*\\s*(610|6[6-8]0)M\\b",
+      "namePattern": "RX\\s*(5[35-7]00|6[4-9]\\d0|6300M?\\b)|Radeon\\S*\\s*(610|6[6-8]0)M\\b",
       "deviceIds": ["13C0", "164E", "1506", "1681"],
       "scheme": "AmdSoftware",
       "latestVersion": "26.12.1",

@@ -36,6 +36,9 @@ public enum NotCheckedReason
     /// <summary>Le résumé gardé ne dit rien de cette correction, et il n'y a pas de plan depuis l'ouverture : il faut un nouvel audit.</summary>
     NeedsNewAudit,
 
+    /// <summary>Le constat dont elle dépend est marqué « voulu » : MAUS ne propose plus ses corrections, un nouvel audit n'y change rien.</summary>
+    MarkedWanted,
+
     /// <summary>Le réglage est dans le profil d'un autre compte : l'audit de ce compte-ci ne le lit pas.</summary>
     OtherAccount,
 
@@ -210,7 +213,9 @@ public static class WindowsUndid
         // Constat commun à plusieurs corrections : non lu, marqué « voulu » ou sans ses corrections, le plan ne propose rien, et ce silence ne prouve rien.
         if (ParentOf(id, lastAudit.Findings) is { } parent && (parent.Status == FindingStatus.Unknown || parent.Acknowledged || LacksItsFixes(parent, plan)))
         {
-            return (FixHoldState.NotChecked, parent.Status == FindingStatus.Unknown ? NotCheckedReason.ValueNotRead : NotCheckedReason.NeedsNewAudit);
+            return (FixHoldState.NotChecked, parent.Status == FindingStatus.Unknown ? NotCheckedReason.ValueNotRead
+                : parent.Acknowledged ? NotCheckedReason.MarkedWanted
+                : NotCheckedReason.NeedsNewAudit);
         }
 
         // Sans constat du même nom, seul le plan répond : module lu, et correction non proposée de nouveau.

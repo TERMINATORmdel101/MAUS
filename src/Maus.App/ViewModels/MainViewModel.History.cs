@@ -92,8 +92,8 @@ public sealed partial class MainViewModel
                         ? T("Le journal des corrections n'a pas pu être lu : {0}", failure) + "\n" + T("Pour réessayer, cliquez sur « Actualiser ».")
                         : T("Le journal n'a pas encore été lu. S'il ne s'affiche pas tout seul, cliquez sur « Actualiser ».")
                     : T("Pour voir les corrections faites par MAUS et choisir celles à annuler, cliquez sur « Voir mes corrections ». Windows vous demandera votre accord. Rien ne change tant que vous n'avez pas choisi quoi annuler.")
-                : Sessions.Count == 0 && _journalNotice is null
-                ? T("Aucune séance dans le journal des corrections.")
+                : Sessions.Count == 0
+                ? _journalNotice is null ? T("Aucune séance dans le journal des corrections.") : null
                 : T("Vous pouvez annuler une séance entière ou une seule correction, sauf mention contraire : MAUS remet les valeurs d'origine enregistrées avant d'écrire. Une valeur que vous (ou Windows) avez changée depuis est laissée telle quelle.");
             // La liste reste affichée quand les droits se referment, mais ses boutons d'annulation deviennent gris : dire comment les rallumer.
             var reopen = _journalRead && !CanReadJournalSilently() && Sessions.Any(s => s.CanRevert)

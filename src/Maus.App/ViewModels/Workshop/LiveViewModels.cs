@@ -268,6 +268,10 @@ public sealed class LiveViewModel : ObservableObject
 
         Readings.Clear();
         OnPropertyChanged(nameof(HasReadings));
+
+        // Plus aucune valeur à juger : la note sur les marges d'une alarme passée ne reste pas à côté du message d'échec.
+        HasSensorAlarms = false;
+        OnPropertyChanged(nameof(HasSensorAlarms));
     }
 
     /// <summary>Les mêmes capteurs que la fois précédente : seules les valeurs changent, sans recréer les lignes du tableau.</summary>

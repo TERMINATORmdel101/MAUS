@@ -1425,6 +1425,15 @@ public sealed class MainViewModelTests
         Assert.Empty(bench.ViewModel.Sessions);
         Assert.Contains("n'a pas pu être lu", bench.ViewModel.JournalSummary, StringComparison.Ordinal);
 
+        // Rien n'est affiché : la page n'invite pas à annuler une séance de la liste.
+        bench.Fake.Answers["BrowseJournalAsync"] = _ => new JournalListing([], 1);
+        await bench.ViewModel.RefreshJournalAsync();
+        Assert.Empty(bench.ViewModel.Sessions);
+        Assert.NotEmpty(bench.ViewModel.JournalSummary);
+        Assert.DoesNotContain("Vous pouvez annuler une séance entière", bench.ViewModel.JournalSummary, StringComparison.Ordinal);
+        bench.Fake.Answers["BrowseJournalAsync"] = _ => new IOException("occupé");
+        await bench.ViewModel.RefreshJournalAsync();
+
         bench.Fake.Answers["BrowseJournalAsync"] = journal;
         await bench.ViewModel.LoadShownJournalAsync();
         Assert.Single(bench.ViewModel.Sessions);

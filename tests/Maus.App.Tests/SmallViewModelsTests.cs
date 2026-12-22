@@ -951,6 +951,7 @@ public sealed class SmallViewModelsTests
         await Until(() => workshop.Live.Alarms.Any(a => a.Contains("MAUS réessaie", StringComparison.Ordinal)));
         Assert.All(workshop.Live.Metrics, m => Assert.Equal(("—", string.Empty, false), (m.Value, m.Detail, m.HasGauge)));
         Assert.False(workshop.Live.HasReadings);
+        Assert.False(workshop.Live.HasSensorAlarms);
         Assert.NotEmpty(workshop.Live.Samples);
         Assert.True(Timer(workshop, "_liveTimer").IsEnabled);
 
@@ -1144,11 +1145,32 @@ public sealed class SmallViewModelsTests
             await During(busy, async () =>
             {
                 await Call(workshop, "ScanAsync");
-                Assert.Equal("Un test ou un benchmark est en cours : attendez la fin ou arrêtez-le.", workshop.ScanStatus);
+                Assert.Equal("Un test, un benchmark ou une mesure est en cours : attendez la fin, ou arrêtez le test.", workshop.ScanStatus);
                 await Call(workshop, "RunLatencyAsync");
-                Assert.Equal("Un test ou un benchmark est en cours : attendez la fin ou arrêtez-le.", workshop.LatencyStatus);
+                Assert.Equal("Un test, un benchmark ou une mesure est en cours : attendez la fin, ou arrêtez le test.", workshop.LatencyStatus);
             });
         }
+
+        // La mesure de latence retient aussi les tests : leur charge la fausserait. Leurs boutons deviennent gris, et le redeviennent actifs.
+        var told = new List<bool>();
+        workshop.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(workshop.IsIdle))
+            {
+                told.Add(workshop.IsIdle);
+            }
+        };
+        Assert.True(workshop.IsIdle);
+        await During(nameof(workshop.IsLatencyRunning), async () =>
+        {
+            Assert.False(workshop.IsIdle);
+            await Call(workshop, "RunVramTestAsync");
+            await Call(workshop, "RunRamTestAsync");
+            Assert.False(workshop.IsTesting);
+            await Call(workshop, "ScanAsync");
+            Assert.Equal("Un test, un benchmark ou une mesure est en cours : attendez la fin, ou arrêtez le test.", workshop.ScanStatus);
+        });
+        Assert.Equal([false, true], told);
 
         Assert.DoesNotContain(bench.Fake.Calls, c => c is "RunBenchmarkAsync" or "ScanSpaceAsync" or "MeasureLatencyAsync");
     });
@@ -2000,7 +2022,7 @@ public sealed class SmallViewModelsTests
         using var cancellation = new CancellationTokenSource();
         await Call(workshop, "StartTestAsync", cancellation, Maus.Core.Workshop.TestTrace.Disk, false);
         await Call(workshop, "ScanAsync");
-        Assert.StartsWith("Un test ou un benchmark est en cours", workshop.ScanStatus, StringComparison.Ordinal);
+        Assert.StartsWith("Un test, un benchmark ou une mesure est en cours", workshop.ScanStatus, StringComparison.Ordinal);
         Assert.DoesNotContain("ScanSpaceAsync", bench.Fake.Calls);
         await Call(workshop, "StopTestAsync");
 
@@ -2012,7 +2034,7 @@ public sealed class SmallViewModelsTests
             Set(true);
             Assert.False(workshop.IsTesting);
             await Call(workshop, "ScanAsync");
-            Assert.StartsWith("Un test ou un benchmark est en cours", workshop.ScanStatus, StringComparison.Ordinal);
+            Assert.StartsWith("Un test, un benchmark ou une mesure est en cours", workshop.ScanStatus, StringComparison.Ordinal);
             Assert.DoesNotContain("ScanSpaceAsync", bench.Fake.Calls);
             Set(false);
         }

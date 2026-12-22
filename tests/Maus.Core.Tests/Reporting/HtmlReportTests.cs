@@ -75,8 +75,6 @@ public class HtmlReportTests
         // Aucun lien vers l'extérieur ; le logo encodé (base64) est retiré avant, ses lettres pourraient former « http ».
         var withoutLogo = System.Text.RegularExpressions.Regex.Replace(html, "data:image/jpeg;base64,[A-Za-z0-9+/=]+", "data:");
         Assert.DoesNotContain("http", withoutLogo, StringComparison.OrdinalIgnoreCase);
-
-        File.WriteAllText(Path.Combine(Path.GetTempPath(), "maus-rapport-exemple.html"), html);
     }
 
     /// <summary>Sans nouvel audit, l'« après » est encore l'audit d'avant : le rapport le dit et ne compare rien.</summary>
@@ -145,7 +143,7 @@ public class HtmlReportTests
         var nothing = HtmlReport.Build(new HtmlReportInput { Privacy = NoNames, After = Report(FindingStatus.Ok, "0"), Session = empty, Outcomes = [Refused("a")] });
         Assert.Contains("<h2>Corrections non faites</h2>", nothing, StringComparison.Ordinal);
         Assert.Contains("<td>Titre a</td><td>Valeur illisible.</td>", nothing, StringComparison.Ordinal);
-        Assert.DoesNotContain("Comment tout annuler", nothing, StringComparison.Ordinal);
+        Assert.DoesNotContain("Comment annuler", nothing, StringComparison.Ordinal);
         Assert.DoesNotContain("réinstallez-le", nothing, StringComparison.Ordinal);
         Assert.DoesNotContain("--revert", nothing, StringComparison.Ordinal);
 
@@ -373,6 +371,32 @@ public class HtmlReportTests
         Assert.Contains("<p class=\"was\">1 constat marqué « voulu » ne compte pas dans ce score.</p>", html, StringComparison.Ordinal);
         Assert.DoesNotContain("À traiter", html, StringComparison.Ordinal);
         Assert.DoesNotContain("ne compte pas dans ce score", HtmlReport.Build(new HtmlReportInput { Privacy = NoNames, After = Report(FindingStatus.Ok, "0") }), StringComparison.Ordinal);
+    }
+
+    /// <summary>Un changement que la personne a marqué « voulu » reste montré, et le rapport dit que c'est son choix.</summary>
+    [Fact]
+    public void A_change_marked_as_wanted_says_so_in_the_table()
+    {
+        const string Mark = "Marqué « voulu » par vous.";
+        AuditReport With(FindingStatus status, FindingStatus? wantedFrom) => Report(FindingStatus.Ok, "0") with
+        {
+            Modules = [new ModuleResult("M04", "Protection", [new Finding { Id = "M04.a", Title = "Réglage choisi", Status = status, AcknowledgedFrom = wantedFrom, Explanation = "e" }], TimeSpan.Zero)],
+        };
+
+        string Changes(AuditReport before, AuditReport after)
+        {
+            var html = HtmlReport.Build(new HtmlReportInput { Privacy = NoNames, Before = before, After = after });
+            var start = html.IndexOf("Ce qui a changé", StringComparison.Ordinal);
+            return html[start..html.IndexOf("</section>", start, StringComparison.Ordinal)];
+        }
+
+        var good = With(FindingStatus.Ok, null);
+        var worse = With(FindingStatus.Problem, null);
+        var wanted = With(FindingStatus.Info, FindingStatus.Problem);
+
+        Assert.Contains("<td>Réglage choisi " + Mark + "</td>", Changes(good, wanted), StringComparison.Ordinal);
+        Assert.Contains("<td>Réglage choisi</td>", Changes(good, worse), StringComparison.Ordinal);
+        Assert.DoesNotContain(Mark, Changes(wanted, good), StringComparison.Ordinal);
     }
 
     [Fact]

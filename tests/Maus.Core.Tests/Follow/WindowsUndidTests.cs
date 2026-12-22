@@ -210,7 +210,10 @@ public sealed class WindowsUndidTests
         Assert.Equal(FixHoldState.InPlace, Judged(read).State);
         var unread = Judged(read with { Status = FindingStatus.Unknown });
         Assert.Equal((FixHoldState.NotChecked, NotCheckedReason.ValueNotRead), (unread.State, unread.Reason));
-        Assert.Equal(FixHoldState.NotChecked, Judged(read with { Status = FindingStatus.Improvable, Acknowledged = true }).State);
+
+        // Marqué « voulu » : un nouvel audit n'y changerait rien, et ce n'est pas lui qui est conseillé.
+        var wanted = Judged(read with { Status = FindingStatus.Improvable, Acknowledged = true });
+        Assert.Equal((FixHoldState.NotChecked, NotCheckedReason.MarkedWanted), (wanted.State, wanted.Reason));
     }
 
     /// <summary>Le même identifiant sur un autre réglage : c'est une autre correction, elle ne dit rien de celle-ci.</summary>

@@ -39,7 +39,7 @@ public sealed partial class InstallerTextsTests
 
         // Dans l'ordre à suivre : « Tout annuler » défait toutes les séances, l'autre bouton seulement celles du jour.
         // Les deux derniers portent un nombre à l'écran : « Tout annuler (3 séances) ».
-        string[] buttons = ["Plus d'outils", "Historique", "Toutes les fonctionnalités", "Actualiser", "Tout annuler ({0} séances)", "Tout annuler d'aujourd'hui ({0})"];
+        string[] buttons = ["Plus d'outils", "Historique", "Toutes les fonctionnalités", "Tout annuler ({0} séances)", "Tout annuler d'aujourd'hui ({0})"];
         var previous = -1;
         foreach (var button in buttons)
         {

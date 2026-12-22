@@ -581,7 +581,7 @@ public sealed partial class WorkshopViewModel
             return;
         }
 
-        if (Busy)
+        if (TestOrBenchmark)
         {
             BenchmarkStatus = T("Un test est en cours : arrêtez-le d'abord.");
             return;

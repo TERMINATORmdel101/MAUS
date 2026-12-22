@@ -405,7 +405,7 @@ public static class HtmlReport
             return;
         }
 
-        html.Append(CultureInfo.InvariantCulture, $"<h3>{E(T("Comment tout annuler"))}</h3><ul>")
+        html.Append(CultureInfo.InvariantCulture, $"<h3>{E(T("Comment annuler"))}</h3><ul>")
             .Append(CultureInfo.InvariantCulture, $"<li>{E(T("Dans MAUS : « Plus d'outils » > « Historique » > « Toutes les fonctionnalités », puis « Annuler cette séance » ou, pour une seule correction, ouvrez « Corrections de cette séance », puis « Annuler cette correction ». Si l'un des premiers boutons n'est pas affiché, passez au suivant. L'accord d'un administrateur de ce PC sera demandé."))}</li>")
             .Append(CultureInfo.InvariantCulture, $"<li>{E(T("Si MAUS n'est plus installé : réinstallez-le (Microsoft Store, ou page de MAUS sur GitHub), puis suivez le même chemin. Il relit le journal de ses corrections, si le dossier {0} n'a pas été supprimé.", @"%ProgramData%\MAUS"))}</li>");
         if (fromCommandLine)
@@ -440,6 +440,11 @@ public static class HtmlReport
             var note = change.OtherDevice
                 ? " " + E(T("(un autre appareil occupe cette place : pas de comparaison)"))
                 : change.Kind == AuditChangeKind.NotComparable || change.MausVersionChanged ? " " + E(T("(pas forcément un changement du PC : MAUS a changé de version)")) : string.Empty;
+            if (change.Acknowledged && change.Kind is AuditChangeKind.Worse or AuditChangeKind.New)
+            {
+                note += " " + E(T("Marqué « voulu » par vous."));
+            }
+
             html.Append(CultureInfo.InvariantCulture, $"<tr><td>{E(change.Title)}{note}</td>{ChangeCell(change.Before, change.CurrentBefore)}{ChangeCell(change.After, change.CurrentAfter)}</tr>");
         }
 

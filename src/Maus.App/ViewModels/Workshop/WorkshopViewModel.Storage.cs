@@ -245,7 +245,7 @@ public sealed partial class WorkshopViewModel
         {
             // L'analyse fausserait la mesure en cours, surtout celle du disque. Un test qui se prépare, un bilan complet entre deux étapes et
             // le benchmark comptent aussi.
-            ScanStatus = T("Un test ou un benchmark est en cours : attendez la fin ou arrêtez-le.");
+            ScanStatus = T("Un test, un benchmark ou une mesure est en cours : attendez la fin, ou arrêtez le test.");
             return;
         }
 

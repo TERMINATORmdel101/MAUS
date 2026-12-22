@@ -36,6 +36,7 @@ public sealed partial class WorkshopViewModel
             if (SetProperty(ref _isLatencyRunning, value))
             {
                 OnPropertyChanged(nameof(IsNotLatencyRunning));
+                OnPropertyChanged(nameof(IsIdle));
             }
         }
     }
@@ -60,7 +61,7 @@ public sealed partial class WorkshopViewModel
         if (!IsIdle)
         {
             // Chacun fausserait l'autre : la charge d'un test retarde les pilotes, et l'écoute du noyau prend du temps au test.
-            LatencyStatus = T("Un test ou un benchmark est en cours : attendez la fin ou arrêtez-le.");
+            LatencyStatus = T("Un test, un benchmark ou une mesure est en cours : attendez la fin, ou arrêtez le test.");
             return;
         }
 
