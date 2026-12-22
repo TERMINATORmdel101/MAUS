@@ -4,6 +4,119 @@ Les versions sont testées avec des simulations (faux registre, faux WMI, faux r
 
 Les versions 0.8.3, 0.7.1, 0.6.1, 0.6.0, 0.5.3, 0.5.1 et toutes celles d'avant n'ont pas été publiées seules : leur contenu est dans la version publiée suivante. La première version publiée sur GitHub est la 0.5.2 (02/10/2026) ; sa page et celle de la 0.6.2 ont été retirées depuis.
 
+## 0.8.9 — 25/12/2026 — la version corrigée : plusieurs centaines de corrections, dans toutes les pages
+
+Pas de grande nouveauté : MAUS a été relu en entier par Claude (une IA d'Anthropic), page par page et contrôle par contrôle, et ce qui était faux, flou ou coupé a été corrigé. Trois idées reviennent partout : MAUS n'affirme que ce qu'il a lu, il dit ce qui s'est passé quand quelque chose échoue, et le même problème n'est compté qu'une fois. Si vous venez de la 0.8.8, les corrections de la 0.8.8.1 sont comprises. Le moteur administrateur garde ses 31 opérations.
+
+**Essais** : les tests automatiques passent (plus de 6 800). Sur le PC du porteur, l'audit sans droits administrateur et l'analyse d'un dossier du disque ont tourné ; la ligne de commande et le lancement direct du moteur y avaient été essayés avec les droits administrateur le 21/12, avant la plupart de ces corrections. Les pages ont été regardées en images, hors écran. **Pas encore essayé sur un vrai PC** : une correction appliquée puis annulée avec cette version (cela avait été essayé avec des versions plus anciennes), la réparation de Windows (DISM puis SFC), les actions sur le pilote graphique, un portable, un PC géré, un compte standard, un vrai dossier OneDrive, un lecteur d'écran, et la plupart des matériels cités plus bas.
+
+### Ce que vous remarquerez d'abord
+
+- **Vos marques « voulu » reviennent.** Celles que la 0.8.8.1 ne reconnaissait plus, parce qu'un texte avait changé, valent de nouveau si le réglage est resté le même. Celles posées avec la 0.8.8.1 valent aussi.
+- **Une marque tient quand un chiffre bouge un peu** (place libre, usure d'un disque, indice de fiabilité, bridage du processeur, Wi-Fi), et tombe si la situation s'aggrave nettement. Pour ces constats, une marque plus ancienne peut être à poser une dernière fois.
+- **Le score a changé d'échelle : un même PC peut avoir un autre score qu'avant**, plus haut ou plus bas.
+  - Un disque que Windows ou le SSD dit défaillant limite le score à 49 sur 100 ; les erreurs de données d'un SSD NVMe comptent maintenant.
+  - La place libre n'est plus comptée deux fois, et l'âge du BIOS ne retire plus de point.
+  - La courbe repart de cette version. Sur l'accueil, une hausse ou une baisse n'est annoncée qu'entre deux audits faits par la même version de MAUS, avec autant de contrôles non lus.
+- **De nouveaux signalements sont possibles sans que votre PC ait changé** : voir « Des vérifications plus larges ».
+- **Ce qui a changé de nom** :
+  - « Tester mon PC » ne désigne plus que le grand bouton de l'accueil ; les tests poussés de l'Atelier s'appellent « Tester le matériel » ;
+  - « Créer une image à partager » devient « Créer la carte de mon PC » ;
+  - le module 11 s'appelle « Santé du matériel » ; « Demande de confirmation de l'UAC » devient « Demande d'autorisation de Windows (UAC) » ;
+  - une correction défaite depuis est dite « n'est plus en place » ; les modules sont cités par leur nom, plus par un code comme « M05 ».
+- **Ce qui a changé de place** : le réglage de l'audit de la semaine est aussi dans Paramètres, onglet « Comportement » ; « Mon PC a planté » est la première carte de la page Suivi ; en mode technicien, « Redémarrer l'Explorateur » est sur l'accueil.
+- **À vérifier de votre côté** :
+  - si vous n'aviez jamais choisi de langue, MAUS s'ouvre maintenant dans la langue d'affichage de Windows, et non dans celle du format des dates : les marques posées dans une autre langue sont alors à refaire ;
+  - si vous relisez l'export CSV des constats avec un autre outil, son séparateur suit maintenant le format régional de Windows (virgule ou point-virgule).
+
+### Accueil simple
+
+- **« Votre PC va bien » seulement si tout a été vérifié.** Sinon, MAUS écrit « Rien à réparer dans ce que MAUS a pu vérifier », et « Vérifier aussi ces points » refait le test avec votre autorisation, sans rien modifier.
+- **Un problème grave que MAUS ne corrige pas d'office** est nommé en haut, sous « À faire vous-même en priorité », avec le premier geste à faire (sauvegarder, pour un disque).
+- **« À faire vous-même »** montre l'état constaté, l'état attendu et le bouton qui ouvre la bonne page. Quand MAUS a une correction, « Voir la correction » y mène ; rien n'est appliqué sans votre accord. Ce que MAUS ne sait pas corriger seul (fin de support de Windows, définitions de Defender trop anciennes) n'est plus annoncé comme réparable.
+- **Un problème, une ligne** : vu par deux contrôles (mises à jour bloquées, Secure Boot), il n'est montré et compté qu'une fois, de l'accueil au rapport. Le bouton d'une carte et la feuille qu'il ouvre annoncent le même nombre de corrections. La feuille dit pourquoi chacune est proposée et ce qu'elle peut changer pour vous.
+- **À la fin**, chaque correction en échec ou sans effet est nommée avec sa raison, et le redémarrage à faire est rappelé. « Voir ce qu'il reste », l'annulation et un rapport avant et après sont à portée de main.
+- **Pendant le test**, chaque étape se coche dès qu'elle est finie, et MAUS dit quand il attend la réponse de Windows Update ou votre autorisation. Sans droits administrateur, le test peut finir plus vite : MAUS n'interroge plus BitLocker, car Windows refuse toujours de répondre dans ce cas.
+- **« Envie d'aller plus loin ? »** : après un premier test, une carte présente les autres outils et porte le bouton « Plus d'outils ». Elle laisse la place tant qu'il reste, à l'écran, des corrections à faire ou un problème urgent.
+
+### Corrections, annulation et Historique
+
+- **Correction interrompue** (panne de courant, arrêt du PC) : MAUS la nomme après l'audit et dit quel bouton la vérifie.
+- **Fermer MAUS pendant des corrections** : la correction commencée va au bout, les suivantes ne sont pas faites, et la question le dit exactement. Pendant un test, un relevé ou un benchmark, MAUS demande aussi avant de se fermer.
+- **« Annuler »** dit s'il faut redémarrer, rouvrir la session ou relancer l'Explorateur. « Tout annuler » laisse de côté les valeurs que vous avez changées vous-même depuis.
+- **Page Historique** : la liste s'ouvre d'elle-même dès que les droits sont ouverts ; sans droits, un bouton « Voir mes corrections » les demande. Une liste vide ou illisible n'est plus présentée comme « rien n'a été modifié ».
+- **« En place », « n'est plus en place », « non contrôlée »** : MAUS ne le dit que si un audit l'a vraiment relu, et une correction que vous avez annulée n'est plus dite défaite par Windows.
+- **Des titres en français courant**, par exemple « Réactiver un service de Windows : son ». Le nom technique reste dans les détails.
+- **Couper un antivirus, un gestionnaire de mots de passe ou un VPN au démarrage** demande toujours une confirmation de plus. MAUS ne le coche pas d'avance, sauf si le programme n'existe plus.
+- **Compte d'un autre administrateur** : MAUS ne juge plus les réglages du profil de ce compte à la place des vôtres ; ils sont en gris, avec la raison. Les réglages communs au PC restent vérifiés.
+
+### Des vérifications plus larges
+
+- **Démarrage** : MAUS regarde aussi les dossiers Démarrage (programmes et scripts), les commandes lancées par les tâches planifiées et les programmes imposés par une stratégie. Un programme sans signature mais désactivé ne compte plus.
+- **Disques** : une panne annoncée par le disque lui-même s'affiche en rouge, avec la sauvegarde en premier conseil. « Réponses trop tardives d'un disque » est un nouveau constat, et deux disques du même modèle se distinguent.
+- **Sécurité** : MAUS signale aussi le Bureau à distance ouvert par un réglage imposé à Windows (une stratégie), le mot de passe d'ouverture automatique resté enregistré, davantage d'exclusions trop larges de Microsoft Defender, ses protections en partie coupées et les sites redirigés par le fichier hosts.
+- **Programme qui porte le nom d'un composant de Windows** sans être à sa place : la liste des processus le dit et conseille une analyse avec votre antivirus.
+- **Sauvegarde** : six logiciels de sauvegarde de plus sont reconnus. MAUS le dit en information, car il ne peut pas lire la date de la dernière copie.
+
+### Ce que MAUS n'affirme plus à tort
+
+- **« Indéterminé » au lieu d'un verdict** quand Windows refuse une lecture ou ne répond pas, par exemple pour la sauvegarde de vos fichiers ou les réglages imposés à Windows. Un journal de Windows vidé ou trop récent ne donne plus un vert.
+- **Plus de vert sur une promesse** : les résultats web de la recherche sont dits « probablement désactivés » quand MAUS ne peut pas le relire, et la tension de la mémoire, déclarée par le BIOS et non mesurée, est une simple information. Un disque dur est dit « sain selon Windows », et MAUS précise que ses secteurs abîmés ne sont pas lus.
+- **De simples informations désormais** : BIOS de plus de 12 mois, écran à 90 % ou plus de sa fréquence maximale, arrêt forcé au bouton isolé, exclusions de Defender derrière un autre antivirus, historique des activités à partir de Windows 11 24H2.
+- **Moins d'alertes à tort** : microcode des Core i5 de bureau sans K de 13e et 14e génération (qu'Intel dit non touchés), ajout d'une barrette sur un processeur à un seul canal, « image de Windows modifiée » sans signe sûr, machines virtuelles.
+- **Alimentation** : sur un PC fixe, « Utilisation normale » avec « Meilleures performances » vaut « Haute performance ». MAUS dit franchement que vous ne remarquerez peut-être aucune différence avec un mode plus rapide.
+- **Des conseils sans jargon** : une vingtaine citaient des noms du Registre ; ils disent où aller dans Windows. MAUS n'annonce une correction que s'il peut la faire, jamais sur un PC géré par une organisation.
+
+### Mises à jour, BIOS et réparation de Windows
+
+- **PC démarré en mode BIOS hérité (CSM)** : MAUS ne conseille plus un réglage qui empêcherait ce Windows de démarrer. Avant de toucher à Secure Boot ou à Resizable BAR, il rappelle de noter sa clé de récupération BitLocker.
+- **Certificats Secure Boot 2023** : ce que cela change pour vous vient d'abord. MAUS reconnaît une attente de redémarrage, une attente due à BitLocker et une pause décidée par Microsoft pour votre modèle. S'il faut installer un BIOS, il rappelle d'abord la clé de récupération BitLocker.
+- **Nouvelle version de Windows** : la 26H2 est conseillée aux PC en 24H2 et 25H2, sauf si Microsoft la retient pour votre PC. MAUS dit quand un réglage garde le PC sur une ancienne version.
+- **Réparer les fichiers de Windows** : la fenêtre de suivi peut être fermée et rouverte, le PC ne se met pas en veille tout seul, et les derniers messages de DISM et de SFC restent lisibles à la fin.
+- **Audit de la semaine** : interrompu, incomplet ou désactivé dans Windows, il est dit comme tel. Son alerte ne se pose plus par-dessus un jeu, un film ou une présentation.
+
+### Atelier, tests et benchmark
+
+- **Pas de coche verte sans preuve** : un test arrêté, partiel ou qui n'a rien pu lire est dit « incomplet ». Une erreur matérielle notée par Windows pendant le test compte, et la pièce à vérifier est nommée (processeur, mémoire, carte ou câble).
+- **Arrêt sur la chaleur** : quand la température est lue, un test s'arrête aussi si le processeur reste 10 minutes à sa limite, une durée choisie par MAUS. Cela vaut maintenant pour tous les Ryzen de bureau sortis depuis 2018 dont AMD publie la limite. MAUS prévient quand il ne lit pas de seuil pour la carte graphique.
+- **Charge du processeur** : MAUS compte le temps où le processeur est occupé, sans le gonfler quand il accélère. Les pourcentages peuvent être un peu différents d'avant.
+- **Tests comparés seulement entre semblables** : même durée et même alimentation pour le processeur, sous la limite de température pour le refroidissement. Les anciens résultats, sans ces détails, sont gardés mais plus comparés.
+- **Les mesures ne se faussent plus entre elles** : benchmark, analyse du disque, latence et tests de charge attendent leur tour.
+- **« Pourquoi mon PC est lent ? »** additionne les processus d'un même programme, juge chaque disque et chaque carte graphique à part, et dit quand une mesure a manqué.
+- **Clé USB** : MAUS dit quelle part a été testée. **Batterie** : l'autonomie est donnée en fourchette. **Connexion** : une seule réponse perdue n'accuse plus personne.
+- **Espace du disque** : l'analyse va plus vite, entre dans les dossiers OneDrive gardés sur le PC sans rien faire télécharger, et compare la place comptée à celle que Windows dit occupée.
+- **Benchmark** : ni les scènes ni l'échelle des points ne changent. Une panne donne sa vraie raison, une passe sur batterie ou interrompue le dit, et un changement de pièce est noté.
+- **Carte graphique et mémoire** : beaucoup de cartes AMD et de puces Intel sont mieux reconnues, et leur pilote est comparé au bon. En mode technicien, la fiche mémoire des Ryzen dit pourquoi une valeur manque. Les versions de pilotes de référence restent celles du 16/12/2026.
+
+### Page Suivi
+
+- **« Qu'est-ce qui a changé ? »** compare d'office vos deux derniers audits lancés à la main, nomme aussi les pièces ajoutées ou retirées, et rappelle quand un verdict a pu changer avec MAUS plutôt qu'avec le PC.
+- **Comparer plus loin** : en plus des 12 derniers audits, MAUS garde le dernier de chaque mois pendant 12 mois, et 13 audits de la semaine. Tout reste sur votre PC.
+- **Carnet de santé** : il dit si les démarrages sont devenus plus courts ou plus longs, avec leurs dates, sans en donner la cause.
+- Un écran, un disque ou une carte ne montre plus les résultats d'un autre au nom proche.
+
+### Rapports et vie privée
+
+- **Rapport HTML** : « À traiter » vient juste après le score, et le chemin complet pour annuler une correction y est écrit. Un constat marqué « voulu » reste signalé comme tel.
+- **Contrôle technique** : le dernier audit, les tests avec leur date et les corrections faites, sur une seule page.
+- **Noms masqués** : les textes disent exactement ce que MAUS retire quand il le reconnaît (nom et identifiant du compte, nom du PC) et ce qui peut rester, comme un nom donné à un appareil. Relisez avant de partager.
+
+### Moteur administrateur et ligne de commande
+
+- **Moteur** : ses contrôles sont plus stricts. Si Windows ne met pas en place une protection indispensable, MAUS n'ouvre pas les droits administrateur, dit pourquoi et reste en mode limité ; ouvert « en tant qu'administrateur », il le dit et se ferme.
+- **Ligne de commande** : même règle, avec le code de sortie 11. Ctrl+C pendant une correction dit ce qui a été fait et ce qui ne l'a pas été. Le rapport texte donne le score, et `--help` ce qui est masqué.
+
+### Affichage, accessibilité et langues
+
+- **Petits écrans et affichage agrandi** : les fenêtres tiennent dans l'écran et leurs boutons restent visibles. « Constaté » et « Attendu » se lisent sous le titre de chaque constat.
+- **Lecteur d'écran et clavier** : la fin d'un test, d'une correction ou d'une réparation est annoncée en une phrase ; l'élément choisi au clavier se voit mieux. Les contrastes sont corrigés en thème sombre et en contraste élevé.
+- **Langues** : textes relus dans les cinq langues avec Claude, et noms des pages et des outils de Windows accordés à ceux que Windows affiche. Les quatre traductions n'ont toujours pas été relues par des personnes dont c'est la langue.
+
+### Documents et fabrication
+
+- **Documents** remis d'accord avec cette version. Les modèles de tickets de GitHub sont en français et en anglais, et le texte de la licence Apache 2.0 est livré avec MAUS.
+- **Fabrication** : Inno Setup 7.1.1 pour l'installateur, CodeQL 4.39.7.
+
 ## 0.8.8.1 — 21/12/2026 — petite version de correction : des lignes de l'accueil se lisaient à l'envers
 
 Une petite version de correction, publiée seulement sur GitHub le 21/12/2026 ; winget et le Microsoft Store restent à la 0.8.8. Cette version ne change aucune vérification, aucune correction, aucun seuil : seulement ce qui est écrit à l'écran et dans les documents. Une contrepartie : certains constats marqués « voulu » sont à marquer de nouveau (voir plus bas).
@@ -425,7 +538,7 @@ Améliorations (dernier chiffre, règle du porteur), suggestions acceptées par 
 **Nouvelles corrections (annulables, sauf mention contraire ; jamais pré-cochées)**
 - **Tâches planifiées lancées à l'ouverture de session** (M12) : une correction par tâche d'un autre éditeur, jamais une tâche de Windows ; « Annuler » la réactive. Plan vérifié en lecture seule sur le PC du porteur ; **écriture réelle pas encore essayée.**
 - **Recall** (M04, Pro et plus) : bloquer les instantanés par la stratégie officielle `DisableAIDataAnalysis` ; avertissement renforcé (d'après Microsoft, les instantanés déjà enregistrés sont supprimés) ; « Annuler » retire la stratégie. Sur Famille : renvoi vers Paramètres.
-- **Copilot** (M04) : n'est plus annoncée comme corrigeable, car aucune correction n'existait ; Windows n'a pas de stratégie officielle pour la retirer sur Famille et Pro. Bouton vers Applications installées.
+- **Copilot** (M04) : n'est plus annoncée comme corrigeable, car aucune correction n'existait ; la stratégie de Microsoft qui la retire (`RemoveMicrosoftCopilotApp`) ne cite pas Famille, et sa page n'est pas claire pour Pro. Bouton vers Applications installées.
 - **« Valeurs Windows » des effets visuels** (M06, option avancée) : chaque case de « Options de performances », sauf celle des miniatures, revient à la valeur que Windows déclare lui-même sur le PC (lue dans le registre, rien n'est codé en dur) ; la stratégie Widgets posée par MAUS est retirée. Plan vérifié en lecture seule sur le PC du porteur.
 - **Fréquence de l'écran** (M14) : bouton « Essayer la fréquence maximale » sur le constat, sans changer la résolution ; essai sans enregistrement, fenêtre « Garder ? » et retour automatique après 15 secondes sans réponse. HDR : toujours aucune bascule automatique, liens vers Paramètres. **Pas encore essayé sur un vrai écran.**
 

@@ -1,6 +1,6 @@
 # Fabrique le paquet du Microsoft Store sur les machines de GitHub, à partir du code public du dépôt : compilation sans
-# avertissement, tous les tests, bibliothèques verrouillées, puis attestation de provenance. Même recette que sur le PC du
-# porteur : installer/msix/build-msix.ps1. Le paquet n'est pas signé : le Store le signe après la certification.
+# avertissement, tous les tests, bibliothèques verrouillées, puis attestation de provenance. Même recette que sur un PC :
+# installer/msix/build-msix.ps1. Le paquet n'est pas signé : le Store le signe après la certification.
 name: Paquet du Store
 
 on:

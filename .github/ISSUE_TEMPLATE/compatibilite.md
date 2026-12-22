@@ -7,11 +7,11 @@ labels: ["compatibilité"]
 
 <!--
 Merci ! MAUS n'a pas pu être essayé sur tous les matériels : votre comparaison sert à tous.
-Dans MAUS : activez le mode technicien (Paramètres > Comportement), puis Atelier > Mon PC > Mémoire > « Lire la mémoire » > « Copier et signaler » : la fiche est copiée en masquant le nom d'utilisateur, le nom du PC et les adresses e-mail.
+Dans MAUS : activez le mode technicien (Paramètres > Comportement), puis Atelier > Mon PC > Mémoire > « Lire la mémoire » (il faut « Toutes les fonctionnalités » et le pilote facultatif PawnIO, que MAUS propose d'installer s'il manque) > « Copier et signaler » : la fiche est copiée en masquant le nom d'utilisateur, le nom du PC et les adresses e-mail.
 Collez-la ci-dessous (Ctrl+V) après l'avoir relue (ce ticket sera public), puis dites ce que donne l'autre outil, en français ou en anglais.
 
 Thank you! MAUS could not be tried on every kind of hardware: your comparison helps everyone.
-In MAUS: turn on technician mode (Settings > Behavior), then Workshop > My PC > Memory > "Read the memory" > "Copy and report": the sheet is copied with the user name, the PC name and e-mail addresses masked.
+In MAUS: turn on technician mode (Settings > Behavior), then Workshop > My PC > Memory > "Read the memory" (needs "All features" and the optional PawnIO driver, which MAUS offers to install if it is missing) > "Copy and report": the sheet is copied with the user name, the PC name and e-mail addresses masked.
 Paste it below (Ctrl+V) after checking it (this ticket will be public), then say what the other tool shows, in French or in English.
 -->
 

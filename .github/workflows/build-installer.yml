@@ -1,7 +1,7 @@
 # Fabrique l'installateur de MAUS sur les machines de GitHub, à partir du code public du dépôt.
 # C'est ce que demande la SignPath Foundation pour signer gratuitement : un fichier produit par un système
 # de compilation automatique (« origin verification »), jamais un fichier fabriqué sur un PC personnel.
-# Même recette que sur le PC du porteur : installer/build-installer.ps1 (application autonome + Inno Setup 7).
+# Même recette que sur un PC : installer/build-installer.ps1 (application autonome + Inno Setup 7).
 # La signature (étape SignPath) sera ajoutée si la SignPath Foundation accepte une prochaine demande : la première a été
 # refusée en octobre 2026 (projet encore trop récent et peu connu).
 name: Installateur

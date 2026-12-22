@@ -16,10 +16,10 @@ public sealed partial class EngineDocumentTests
         + "porte sur ce document.\n";
 
     /// <summary>
-    /// Opérations rangées au §4 avec « None » alors que le code lit un argument. « inventory » : le booléen memoryChips de la 0.8.9, à
-    /// écrire au §4 avec la publication de cette version ; l'essai demande alors de retirer ce nom.
+    /// Opérations rangées au §4 avec « None » alors que le code lit un argument, le temps d'une version en préparation : le document suit
+    /// au moment de la publication, et l'essai demande alors de retirer le nom d'ici. Vide : code et document sont d'accord.
     /// </summary>
-    private static readonly string[] WaitingForTheDocument = ["inventory"];
+    private static readonly string[] WaitingForTheDocument = [];
 
     [Fact]
     public void The_security_document_lists_every_operation_of_the_engine()

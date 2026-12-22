@@ -17,6 +17,12 @@ public static class VersionNotes
 
     private const int MaximumLines = 3;
 
+    /// <summary>
+    /// Phrase prête, déjà traduite, pour une version qui ne met à jour que les listes livrées avec MAUS et .NET : il suffit d'écrire
+    /// <c>new("X.Y.Z", [Upkeep]),</c> en tête de <see cref="All"/>, sans aucune traduction à faire.
+    /// </summary>
+    public static string Upkeep => T("Petite version d'entretien : la liste des pilotes graphiques et les composants de .NET sont à jour. Rien d'autre ne change.");
+
     /// <summary>Nouveautés de cette version ; vide si rien n'est prévu pour elle.</summary>
     public static IReadOnlyList<string> For(string version) => All.FirstOrDefault(v => v.Version == version)?.Lines ?? [];
 
@@ -41,6 +47,16 @@ public static class VersionNotes
     /// <summary>De la version la plus récente à la plus ancienne ; dans chacune, le plus important d'abord : la carte n'en montre que le début.</summary>
     public static IReadOnlyList<VersionNews> All =>
     [
+        new("0.8.9",
+        [
+            T("La version corrigée : plusieurs centaines de corrections. Après une réparation, l'accueil nomme ce qui n'a pas marché, avec la raison, et dit s'il faut redémarrer le PC. « Voir ce qu'il reste » montre la suite sans refaire le test."),
+            T("« Votre PC va bien » ne s'affiche plus que si tout a été vérifié. Un disque qui annonce sa panne est montré en rouge, avec le conseil de sauvegarder d'abord vos données importantes."),
+            T("Annuler est plus simple : dans la page Historique, « Voir mes corrections » ouvre la liste. Si vous fermez MAUS pendant des corrections, celle qui est commencée est finie et les suivantes ne sont pas faites."),
+            T("« C'est voulu » : vos marques posées avant la 0.8.8.1 sont de nouveau reconnues, et une marque tient quand un chiffre bouge un peu. Quelques-unes peuvent être à poser une dernière fois."),
+            T("Le score compte autrement : un disque défaillant pèse plus lourd et le manque de place n'est compté qu'une fois. Les scores d'avant ne se comparent pas aux nouveaux."),
+            T("Des conseils plus simples : ils disent où aller dans Windows, avec moins de noms techniques. Avant un changement de Secure Boot ou de Resizable BAR dans le BIOS, MAUS rappelle de noter votre clé de récupération BitLocker."),
+            T("Tests de l'Atelier plus honnêtes : pas de coche verte quand un test n'a pas pu tout vérifier, et les erreurs matérielles que Windows note pendant un test sont signalées."),
+        ]),
         new("0.8.8.1",
         [
             T("Petite version de correction : les constats portent maintenant un nom neutre (« Identifiant de publicité » au lieu de « Identifiant de publicité désactivé », qui pouvait se lire à l'envers), et sur l'accueil chaque ligne de « À réparer » et « À optimiser » dit ce que MAUS va faire, ou l'état constaté et l'état attendu. MAUS propose bien de couper la publicité personnalisée, pas de l'activer."),

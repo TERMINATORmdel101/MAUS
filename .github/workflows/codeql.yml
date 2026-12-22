@@ -1,6 +1,6 @@
 # Analyse de sécurité du code C# par CodeQL, l'analyseur de GitHub (gratuit pour un dépôt public) : injections de commandes,
 # chemins et données non vérifiés, usages dangereux de l'API .NET. Les alertes s'affichent dans l'onglet « Security and quality » du
-# dépôt (Code scanning). Demande du porteur du 27/10/2026 (directives de sécurité, analyseur statique).
+# dépôt (Code scanning).
 name: CodeQL
 
 on:
