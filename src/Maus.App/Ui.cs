@@ -211,6 +211,8 @@ public static class Ui
 
     public static string LaptopPower => T("Alimentation du portable :");
 
+    public static string LaptopPowerNote => T("Avec la performance, le PC peut consommer un peu plus, et vous ne remarquerez peut-être aucune différence.");
+
     public static string CreateRestorePoint => T("Créer un point de restauration vérifié avant toute modification (recommandé)");
 
     public static string EnableProtection => T("Activer la protection du système sur C: si elle est désactivée (nécessaire pour le point de restauration)");
@@ -262,11 +264,14 @@ public static class Ui
 
     public static string LaptopPerformance => T("Performance sur secteur, Équilibré sur batterie (recommandé)");
 
-    public static string LaptopPerformanceDetail => T("Plus de chaleur et de bruit quand le PC est branché ; autonomie préservée sur batterie.");
+    /// <summary>La même phrase que dans les constats du Module 5, sous chaque choix qui rend le portable plus rapide.</summary>
+    public static string LaptopFasterNote => Maus.Core.Modules.M05Power.PowerModule.FasterModeNote;
+
+    public static string LaptopPerformanceDetail => T("Plus de chaleur et de bruit quand le PC est branché ; autonomie préservée sur batterie.") + " " + LaptopFasterNote;
 
     public static string LaptopEverywhere => T("Performance partout");
 
-    public static string LaptopEverywhereDetail => T("Le PC reste aussi rapide sur batterie, mais l'autonomie baisse nettement.");
+    public static string LaptopEverywhereDetail => T("« Meilleures performances » aussi sur batterie : l'autonomie baisse.") + " " + LaptopFasterNote;
 
     public static string LaptopBattery => T("Autonomie et silence");
 

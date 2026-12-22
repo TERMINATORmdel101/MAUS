@@ -74,8 +74,26 @@ public class PowerFixTests
 
         var scheme = plan.Single(c => c.Id == "M05.power-plan");
         Assert.False(scheme.Recommended);
-        Assert.NotNull(scheme.Risk);
+        Assert.Equal(PowerModule.FasterModeNote, scheme.Risk);
         Assert.Equal(PowerSchemes.HighPerformance.ToString("D"), scheme.Writes.Single().Value!.Data);
+    }
+
+    [Fact]
+    public async Task Leaving_power_saver_says_what_a_faster_mode_costs()
+    {
+        // Sans « Haute performance » : la correction vise « Utilisation normale », et la feuille montre ce « À savoir ».
+        var platform = new FakePowerPlatform { ActiveScheme = PowerSchemes.PowerSaver };
+        var audit = TestContext.Create(hardware: Desktop);
+        var module = new PowerModule(platform);
+
+        async Task<Maus.Core.Fixes.PlannedChange> SchemeAsync() =>
+            module.Plan(audit, await module.DetectAsync(audit, CancellationToken.None)).Single(c => c.Id == "M05.power-plan");
+        Assert.Equal(PowerModule.FasterModeNote, (await SchemeAsync()).Risk);
+
+        // Un portable en « Haute performance » revient à un mode moins rapide : rien de tel à dire.
+        platform.ActiveScheme = PowerSchemes.HighPerformance;
+        audit = TestContext.Create(hardware: Laptop);
+        Assert.Null((await SchemeAsync()).Risk);
     }
 
     [Fact]
@@ -164,12 +182,34 @@ public class LaptopPowerChoiceTests
         Assert.Contains("autonomie", findings.Single(f => f.Id == "M05.power-mode-dc").Expected, StringComparison.Ordinal);
     }
 
+    /// <summary>L'adresse de la page sert au bouton « Ouvrir dans Windows » ; le conseil donne le chemin à suivre, pas l'adresse.</summary>
+    [Theory]
+    [InlineData(Maus.Core.Preferences.LaptopPowerChoice.NotChosen)]
+    [InlineData(Maus.Core.Preferences.LaptopPowerChoice.PerformanceEverywhere)]
+    [InlineData(Maus.Core.Preferences.LaptopPowerChoice.Battery)]
+    public async Task Advice_gives_the_path_and_the_button_keeps_the_page(Maus.Core.Preferences.LaptopPowerChoice choice)
+    {
+        // « Performances accrues » : aucun des trois choix ne l'attend, les deux constats sont donc en écart.
+        var better = PowerSchemes.OverlayBetterPerformance.ToString();
+        var findings = await Detect(choice, better, better);
+
+        foreach (var id in new[] { "M05.power-mode-ac", "M05.power-mode-dc" })
+        {
+            var mode = findings.Single(f => f.Id == id);
+            Assert.Contains("Paramètres > Système > Alimentation", mode.Advice, StringComparison.Ordinal);
+            Assert.Equal(PowerModule.PowerSettingsPage, mode.SettingsPage);
+        }
+
+        Assert.DoesNotContain(findings, f => (f.Explanation + f.Advice).Contains("ms-settings:", StringComparison.Ordinal));
+    }
+
     [Fact]
     public async Task Performance_everywhere_expects_best_performance_on_battery()
     {
         var findings = await Detect(Maus.Core.Preferences.LaptopPowerChoice.PerformanceEverywhere, PowerSchemes.OverlayBestPerformance.ToString(), PowerSchemes.OverlayBestPerformance.ToString());
 
         Assert.Equal(FindingStatus.Ok, findings.Single(f => f.Id == "M05.power-mode-dc").Status);
+        Assert.EndsWith(PowerModule.FasterModeNote, findings.Single(f => f.Id == "M05.power-mode-dc").Explanation, StringComparison.Ordinal);
         Assert.Equal("performance partout", findings.Single(f => f.Id == "M05.laptop-choice").Current);
     }
 }

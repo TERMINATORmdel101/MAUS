@@ -46,12 +46,15 @@ public class BiosModuleTests
     }
 
     [Fact]
-    public async Task Old_bios_is_an_improvement_with_vendor_page_and_warning()
+    public async Task Old_bios_is_an_information_with_vendor_page_and_warning()
     {
         var findings = await Detect(Context(MsiDesktop, biosDate: new DateTime(2024, 6, 7)));
 
         var age = Single(findings, "M08.bios-age");
-        Assert.Equal(FindingStatus.Improvable, age.Status);
+        Assert.Equal(FindingStatus.Info, age.Status);
+        Assert.Null(age.Expected);
+        Assert.Contains("simple information", age.Explanation);
+        Assert.Contains(BiosModule.UpdateWarning, age.Advice);
         Assert.Contains("1.D0", age.Current);
         Assert.Contains("07/06/2024", age.Current);
         Assert.Contains("2 ans et 3 mois", age.Current);

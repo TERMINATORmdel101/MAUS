@@ -35,7 +35,7 @@ public static class ThresholdNotes
         ("M03.last-search", () => Chosen(T("aucune recherche depuis {0} jours", WindowsUpdateModule.MaxSearchAgeDays))),
         ("M03.failed-updates", () => Chosen(T("{0} échecs ou plus d'une même mise à jour de Windows sans réussite ensuite, encore proposée par Windows (si la liste n'est pas lue : aucune autre mise à jour de Windows installée depuis) ; définitions de Microsoft Defender jamais comptées ; échecs des {1} derniers jours", WindowsUpdateModule.LoopFailureCount, WindowsUpdateModule.RecentFailureDays))),
         ("M03.defender-signatures", () => Chosen(T("définitions de Microsoft Defender de plus de {0} jours", WindowsUpdateModule.MaxSignatureAgeDays))),
-        ("M08.bios-age", () => Chosen(T("BIOS de plus de {0} jours", BiosModule.OldBiosDays))),
+        ("M08.bios-age", () => Chosen(T("un BIOS de plus de {0} jours n'est qu'une information", BiosModule.OldBiosDays))),
         ("M08.secure-boot-events", () => Chosen(T("événements des {0} derniers jours", BiosModule.EventWindowDays))),
         ("M09.driver.*", () => Chosen(T("pilote de plus de {0} jours, ou plus de {1} jours derrière le dernier ; catalogue jugé ancien après {2} jours", 183, 90, 45))),
         ("M09.resizable-bar.*", () => Chosen(T("fenêtre mémoire de plus de {0} Mio = Resizable BAR actif", GpuDriverModule.ResizableBarMinMiB))),

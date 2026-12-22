@@ -1123,6 +1123,7 @@
                                     <RowDefinition Height="Auto" />
                                     <RowDefinition Height="Auto" />
                                     <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
                                 </Grid.RowDefinitions>
                                 <TextBlock Text="{x:Static app:Ui.GameBarProfile}" VerticalAlignment="Center" Margin="0,0,12,6" />
                                 <ComboBox AutomationProperties.Name="{x:Static app:Ui.GameBarProfile}" Grid.Column="1" Margin="0,0,0,6" MaxWidth="520" HorizontalAlignment="Left"
@@ -1132,14 +1133,16 @@
                                 <ComboBox AutomationProperties.Name="{x:Static app:Ui.LaptopPower}" Grid.Row="1" Grid.Column="1" Margin="0,0,0,6" MaxWidth="520" HorizontalAlignment="Left"
                                           ItemsSource="{Binding LaptopOptions}" SelectedItem="{Binding LaptopChoice}" DisplayMemberPath="Label"
                                           Visibility="{Binding IsLaptop, Converter={StaticResource BoolToVisibility}}" />
-                                <TextBlock Grid.Row="2" Text="{x:Static app:Ui.WeeklyAudit}" VerticalAlignment="Center" Margin="0,0,12,0" />
-                                <ComboBox AutomationProperties.Name="{x:Static app:Ui.WeeklyAudit}" Grid.Row="2" Grid.Column="1" MaxWidth="520" HorizontalAlignment="Left"
+                                <TextBlock Grid.Row="2" Grid.Column="1" Text="{x:Static app:Ui.LaptopPowerNote}" FontSize="{StaticResource FontSizeSmall}" Opacity="{DynamicResource MutedOpacity}" TextWrapping="Wrap" MaxWidth="520" HorizontalAlignment="Left" Margin="0,0,0,8"
+                                           Visibility="{Binding IsLaptop, Converter={StaticResource BoolToVisibility}}" />
+                                <TextBlock Grid.Row="3" Text="{x:Static app:Ui.WeeklyAudit}" VerticalAlignment="Center" Margin="0,0,12,0" />
+                                <ComboBox AutomationProperties.Name="{x:Static app:Ui.WeeklyAudit}" Grid.Row="3" Grid.Column="1" MaxWidth="520" HorizontalAlignment="Left"
                                           ItemsSource="{Binding ScheduleOptions}" SelectedItem="{Binding ScheduleChoice}" DisplayMemberPath="Label"
                                           ToolTip="{x:Static app:Ui.WeeklyAuditTip}" />
-                                <TextBlock Grid.Row="4" Grid.Column="1" Text="{Binding ScheduleNotice}" FontSize="{StaticResource FontSizeSmall}" Foreground="{DynamicResource PastelSandInk}" TextWrapping="Wrap" MaxWidth="520" HorizontalAlignment="Left" Margin="0,6,0,0"
+                                <TextBlock Grid.Row="5" Grid.Column="1" Text="{Binding ScheduleNotice}" FontSize="{StaticResource FontSizeSmall}" Foreground="{DynamicResource PastelSandInk}" TextWrapping="Wrap" MaxWidth="520" HorizontalAlignment="Left" Margin="0,6,0,0"
                                            Visibility="{Binding HasScheduleNotice, Converter={StaticResource BoolToVisibility}}" />
-                                <TextBlock Grid.Row="3" Text="{x:Static app:Ui.WeeklyNotificationLabel}" VerticalAlignment="Center" Margin="0,6,12,0" />
-                                <ComboBox AutomationProperties.Name="{x:Static app:Ui.WeeklyNotificationLabel}" Grid.Row="3" Grid.Column="1" Margin="0,6,0,0" MaxWidth="520" HorizontalAlignment="Left"
+                                <TextBlock Grid.Row="4" Text="{x:Static app:Ui.WeeklyNotificationLabel}" VerticalAlignment="Center" Margin="0,6,12,0" />
+                                <ComboBox AutomationProperties.Name="{x:Static app:Ui.WeeklyNotificationLabel}" Grid.Row="4" Grid.Column="1" Margin="0,6,0,0" MaxWidth="520" HorizontalAlignment="Left"
                                           ItemsSource="{Binding WeeklyNotificationOptions}" SelectedItem="{Binding WeeklyNotificationChoice}" DisplayMemberPath="Label" />
                             </Grid>
                         </StackPanel>

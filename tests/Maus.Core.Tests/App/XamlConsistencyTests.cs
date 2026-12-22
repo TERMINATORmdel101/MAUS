@@ -274,6 +274,26 @@ public partial class XamlConsistencyTests
     }
 
     [Fact]
+    public void Each_choice_of_the_fixes_page_has_its_label_beside_its_list()
+    {
+        // Une étiquette centrée dans sa ligne reste en face de la liste si la ligne ne contient qu'elles deux : les notes ont la leur.
+        var grid = Element("MainWindow.xaml", e => Attribute(e, "ItemsSource") == "{Binding LaptopOptions}").Parent!;
+        var cells = grid.Elements().Where(e => !e.Name.LocalName.Contains('.', StringComparison.Ordinal)).ToLookup(e => Attribute(e, "Grid.Row") ?? "0");
+        var lists = grid.Elements().Where(e => e.Name.LocalName == "ComboBox").ToList();
+
+        Assert.Equal(4, lists.Count);
+        foreach (var list in lists)
+        {
+            var label = Assert.Single(cells[Attribute(list, "Grid.Row") ?? "0"], e => e != list);
+            Assert.Equal(Attribute(list, "AutomationProperties.Name"), Attribute(label, "Text"));
+        }
+
+        var rows = grid.Elements().Single(e => e.Name.LocalName == "Grid.RowDefinitions").Elements().Count();
+        Assert.Equal(rows, cells.Count);
+        Assert.Single(grid.Elements(), e => Attribute(e, "Text") == "{x:Static app:Ui.LaptopPowerNote}");
+    }
+
+    [Fact]
     public void A_tall_window_fits_the_screen_before_it_opens()
     {
         // 1080p : 672 de haut utile à 150 %, 492 à 200 %. La fenêtre de surveillance règle elle-même sa place et sa hauteur.

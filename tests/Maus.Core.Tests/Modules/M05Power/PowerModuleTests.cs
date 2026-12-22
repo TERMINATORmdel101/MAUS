@@ -8,6 +8,8 @@ namespace Maus.Core.Tests.Modules.M05Power;
 
 public class PowerModuleTests
 {
+    private const string FasterModeNote = "Le PC peut consommer un peu plus, et vous ne remarquerez peut-être aucune différence.";
+
     private const string UltimateCopy = "c2b44dfa-c4f8-45f2-9568-379082a805d4";
 
     private const string FrenchList =
@@ -81,7 +83,6 @@ public class PowerModuleTests
     public async Task Desktop_on_balanced_is_improvable_and_shows_the_power_mode()
     {
         var registry = new FakeRegistry()
-            .Set(RegistryHive.LocalMachine, PowerModule.SchemesKey, "ActiveOverlayAcPowerScheme", "ded574b5-45a0-4f42-8737-46345c09c238")
             .Set(RegistryHive.LocalMachine, $@"{PowerModule.SchemesKey}\{PowerSchemes.HighPerformance:D}", "FriendlyName", "Haute performance");
         var platform = new FakePowerPlatform { ActiveScheme = PowerSchemes.Balanced };
 
@@ -93,10 +94,79 @@ public class PowerModuleTests
 
         // Lot K7 : sur un fixe, le Plan vise « Haute performance », proposé sans être coché : pas « corrigeable » d'emblée.
         Assert.False(plan.Fixable);
-        Assert.Contains("Meilleures performances", plan.Current, StringComparison.Ordinal);
-        Assert.NotNull(plan.Advice);
+        Assert.Equal("Utilisation normale (mode Équilibré)", plan.Current); // Les marques « voulu » se comparent à ce texte, mot pour mot.
+        Assert.Contains("« Utilisation normale » est déjà un bon choix", plan.Explanation, StringComparison.Ordinal);
+        Assert.EndsWith(FasterModeNote, plan.Advice, StringComparison.Ordinal);
         Assert.Null(plan.SettingsPage); // Le mode de gestion se choisit dans le Panneau de configuration, sans adresse ms-settings.
         Assert.DoesNotContain(findings, f => f.Id == "M05.power-mode-ac");
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Desktop_on_balanced_with_best_performance_is_compliant(bool listReadable)
+    {
+        var highPerformance = $@"{PowerModule.SchemesKey}\{PowerSchemes.HighPerformance:D}";
+        var registry = new FakeRegistry()
+            .Set(RegistryHive.LocalMachine, PowerModule.SchemesKey, "ActiveOverlayAcPowerScheme", "ded574b5-45a0-4f42-8737-46345c09c238");
+        registry = listReadable
+            ? registry.Set(RegistryHive.LocalMachine, highPerformance, "FriendlyName", "Haute performance")
+            : registry.Deny(RegistryHive.LocalMachine, highPerformance);
+        var audit = TestContext.Create(registry, hardware: Desktop);
+        var module = new PowerModule(new FakePowerPlatform { ActiveScheme = PowerSchemes.Balanced });
+
+        var findings = await module.DetectAsync(audit, CancellationToken.None);
+
+        var plan = Get(findings, "M05.power-plan");
+        Assert.Equal(FindingStatus.Ok, plan.Status);
+        Assert.Equal("Utilisation normale (mode Meilleures performances)", plan.Current);
+        Assert.Null(plan.Advice);
+        Assert.False(plan.Fixable);
+        Assert.DoesNotContain(module.Plan(audit, findings), c => c.Id == "M05.power-plan");
+    }
+
+    [Fact]
+    public async Task Desktop_on_balanced_with_an_unreadable_mode_is_unknown()
+    {
+        var registry = new FakeRegistry()
+            .Set(RegistryHive.LocalMachine, PowerModule.SchemesKey, "ActiveOverlayAcPowerScheme", "pas un GUID")
+            .Set(RegistryHive.LocalMachine, $@"{PowerModule.SchemesKey}\{PowerSchemes.HighPerformance:D}", "FriendlyName", "Haute performance");
+        var balanced = new FakePowerPlatform { ActiveScheme = PowerSchemes.Balanced };
+
+        Assert.Equal(FindingStatus.Unknown, Get(await Run(balanced, registry: registry), "M05.power-plan").Status);
+
+        var denied = new FakeRegistry().Deny(RegistryHive.LocalMachine, PowerModule.SchemesKey);
+        var commands = new FakeCommands().Answer("powercfg /list", FrenchList);
+        Assert.Equal(FindingStatus.Unknown, Get(await Run(balanced, registry: denied, commands: commands), "M05.power-plan").Status);
+    }
+
+    [Fact]
+    public async Task Every_faster_mode_offered_says_what_it_costs_once()
+    {
+        static int Notes(Finding finding) =>
+            (finding.Explanation + " " + finding.Advice).Split("e PC peut consommer un peu plus, et vous ne remarquerez peut-être aucune différence.").Length - 1;
+        var saver = new FakePowerPlatform { ActiveScheme = PowerSchemes.PowerSaver };
+        var hybridSaver = new FakePowerPlatform { ActiveScheme = PowerSchemes.PowerSaver, EfficiencyClasses = 2 };
+
+        Assert.Equal(1, Notes(Get(await Run(saver, commands: new FakeCommands().Answer("powercfg /list", FrenchList)), "M05.power-plan")));
+        Assert.Equal(1, Notes(Get(await Run(saver, commands: new FakeCommands().Answer("powercfg /list", EnglishBalancedOnlyList)), "M05.power-plan")));
+        Assert.Equal(1, Notes(Get(await Run(saver, X3DDesktop), "M05.power-plan")));
+        Assert.Equal(1, Notes(Get(await Run(hybridSaver, HybridDesktop), "M05.power-plan")));
+
+        // « Haute performance » vers « Utilisation normale » n'est pas plus rapide : rien à dire.
+        Assert.Equal(0, Notes(Get(await Run(new FakePowerPlatform { ActiveScheme = PowerSchemes.HighPerformance }, X3DDesktop), "M05.power-plan")));
+
+        var laptop = await Run(new FakePowerPlatform { ActiveScheme = PowerSchemes.Balanced }, Laptop);
+        Assert.Equal(1, Notes(Get(laptop, "M05.power-plan")));
+        Assert.Equal(1, Notes(Get(laptop, "M05.power-mode-ac")));
+        Assert.Equal(0, Notes(Get(laptop, "M05.power-mode-dc")));
+        Assert.Equal(1, Notes(Get(laptop, "M05.laptop-choice")));
+        Assert.Equal(1, Notes(Get(laptop, "M05.profile")));
+
+        // L'accueil simple ne montre que cette phrase : elle dit que rester en « Équilibré » convient, et ce que fait l'autre mode.
+        Assert.Equal(
+            "« Équilibré » est un bon choix aussi ; « Meilleures performances » fait passer la vitesse avant les économies d'énergie quand le PC est branché.",
+            Maus.Core.Simple.SimpleVerdict.WhyOf(Get(laptop, "M05.power-mode-ac")));
     }
 
     [Fact]
@@ -393,7 +463,8 @@ public class PowerModuleTests
 
         Assert.Equal(FindingStatus.Ok, balanced.Status);
         Assert.Equal(FindingStatus.Ok, ultimate.Status);
-        Assert.StartsWith("Haute performance", ultimate.Expected, StringComparison.Ordinal);
+        Assert.Contains("Performances optimales", ultimate.Expected, StringComparison.Ordinal); // Un mode accepté est cité dans ce qui est attendu.
+        Assert.DoesNotContain("Performances optimales", balanced.Expected, StringComparison.Ordinal);
     }
 
     [Fact]

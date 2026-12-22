@@ -37,6 +37,10 @@ public sealed class ThresholdNotesTests
         Assert.Contains("choisie par MAUS", ThresholdNotes.For(id), StringComparison.Ordinal);
 
     [Fact]
+    public void The_age_of_the_bios_is_only_an_information() =>
+        Assert.Contains("n'est qu'une information", ThresholdNotes.For("M08.bios-age"), StringComparison.Ordinal);
+
+    [Fact]
     public void Verified_sources_are_named()
     {
         Assert.Contains("Microsoft Learn", ThresholdNotes.For("M01.wu-pause"), StringComparison.Ordinal);

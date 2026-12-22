@@ -146,7 +146,6 @@ public sealed class BiosModule : IAuditModule
                 Category = UpdateCategory,
                 Status = FindingStatus.Unknown,
                 Current = T("{0}, date inconnue", versionText),
-                Expected = T("moins de 12 mois"),
                 Explanation = T("Le BIOS ne publie pas sa date de sortie : son âge ne peut pas être calculé."),
                 Advice = PageAdvice(target),
             };
@@ -161,16 +160,19 @@ public sealed class BiosModule : IAuditModule
             Id = id,
             Title = title,
             Category = UpdateCategory,
-            Status = old ? FindingStatusExtensions.ForDeviation(Severity.Low) : FindingStatus.Ok,
-            Severity = Severity.Low,
+
+            // L'âge seul n'est jamais un écart : le microcode et les certificats ont leur propre constat.
+            Status = old ? FindingStatus.Info : FindingStatus.Ok,
+            Severity = old ? Severity.Info : Severity.Low,
             Current = Describe(date.Value),
             FormerCurrent = Describe(CimDateTime.FormerDay(date.Value, context.TimeZone)),
 
             // L'âge change tous les mois ; un autre BIOS est une autre situation.
             State = new WantedState((version ?? string.Empty) + "|" + date.Value.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)),
-            Expected = T("moins de 12 mois"),
+            Expected = old ? null : T("moins de 12 mois"),
             Explanation = T("Le BIOS est le micrologiciel de la carte mère. Ses mises à jour corrigent surtout la stabilité et la sécurité " +
-                "(microcode du processeur, certificats Secure Boot) ; le gain de performances est rarement mesurable."),
+                "(microcode du processeur, certificats Secure Boot) ; le gain de performances est rarement mesurable.")
+                + (old ? T(" Son âge n'est pas un défaut, et MAUS ne sait pas s'il existe une version plus récente : c'est une simple information.") : string.Empty),
             Advice = old ? T("Vérifiez s'il existe une version plus récente. {0} {1}", PageAdvice(target), UpdateWarning) : null,
         };
     }

@@ -34,6 +34,7 @@ internal static class CliHelp
         output.WriteLine(T("  maus --set gamebar=1|2|3|auto           profil Game Bar"));
         output.WriteLine(T("  maus --set alimentation=performance|partout|autonomie|auto"));
         output.WriteLine(T("       performance : sur secteur, Équilibré sur batterie ; partout : aussi sur batterie ; autonomie : la batterie d'abord"));
+        output.WriteLine("       " + T("Avec la performance, le PC peut consommer un peu plus, et vous ne remarquerez peut-être aucune différence."));
         output.WriteLine(T("  maus --prefs                            affiche vos choix"));
         output.WriteLine();
         output.WriteLine(T("Modules :"));
