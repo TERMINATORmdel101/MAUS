@@ -36,6 +36,28 @@ public sealed class FirstLaunchTests
         Assert.Equal(columns, FittingGrid.ColumnsFor(items, width, 160));
 
     [Fact]
+    public void A_hidden_tile_leaves_no_hole() => UiThread.Run(() =>
+    {
+        // Le lancer de rayons n'a pas de score sur toutes les cartes : sa tuile est alors cachée.
+        var grid = new FittingGrid { MinItemWidth = 190 };
+        for (var i = 0; i < 4; i++)
+        {
+            grid.Children.Add(new System.Windows.Controls.Border());
+        }
+
+        grid.Children[3].Visibility = System.Windows.Visibility.Collapsed;
+        grid.Measure(new System.Windows.Size(960, 400));
+        Assert.Equal(3, grid.Columns);
+
+        grid.Children[3].Visibility = System.Windows.Visibility.Visible;
+        grid.Measure(new System.Windows.Size(960, 400));
+        Assert.Equal(4, grid.Columns);
+        grid.Measure(new System.Windows.Size(672, 400));
+        Assert.Equal(2, grid.Columns);
+        return Task.CompletedTask;
+    });
+
+    [Fact]
     public void The_score_says_the_first_audit_is_running() => UiThread.Run(async () =>
     {
         using var bench = new TestBench();

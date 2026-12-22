@@ -35,7 +35,7 @@
                 </ItemsControl.ItemTemplate>
             </ItemsControl>
 
-            <TextBlock Text="{Binding NewPartStatus}" TextWrapping="Wrap" Margin="0,10,0,0" />
+            <TextBlock Text="{Binding NewPartStatus}" Style="{StaticResource StatusLine}" Margin="0,10,0,0" />
             <TextBlock Text="{Binding NewPartUnread}" TextWrapping="Wrap" Margin="0,6,0,0"
                        Visibility="{Binding HasNewPartUnread, Converter={StaticResource BoolToVisibility}}" />
             <TextBlock Text="{Binding NewPartList}" Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,6,0,0"

@@ -390,7 +390,7 @@ public sealed class GameBarModule : IFixableModule
                     Status = FindingStatus.Ok,
                     Severity = Severity.Info,
                     Current = value is null ? T("non configurée (enregistrement autorisé)") : T("enregistrement autorisé"),
-                    Expected = x3d ? T("non configurée (jamais posée en profil 3)") : T("non configurée, ou 0 en verrou optionnel du profil 1"),
+                    Expected = x3d ? T("non configurée (votre processeur a besoin de la Game Bar)") : T("non configurée, ou 0 si vous n'utilisez ni l'app Xbox ni le Game Pass"),
                     Explanation = T("Cette stratégie peut interdire l'enregistrement des jeux pour tous les utilisateurs. Elle n'est pas posée."),
                 };
             }
@@ -405,7 +405,7 @@ public sealed class GameBarModule : IFixableModule
                     Status = FindingStatusExtensions.ForDeviation(Severity.Medium),
                     Severity = Severity.Medium,
                     Current = T("enregistrement interdit (0)"),
-                    Expected = T("non configurée (jamais posée en profil 3)"),
+                    Expected = T("non configurée (votre processeur a besoin de la Game Bar)"),
                     Explanation =
                         T("Cette stratégie coupe les fonctions de jeu de la Game Bar. Sur un Ryzen X3D à deux CCD, la Game Bar doit rester " +
                         "pleinement active pour placer les jeux sur les cœurs dotés du V-Cache."),
@@ -425,14 +425,14 @@ public sealed class GameBarModule : IFixableModule
                     Status = FindingStatusExtensions.ForDeviation(Severity.Low),
                     Severity = Severity.Low,
                     Current = T("enregistrement interdit (0)"),
-                    Expected = T("non configurée (ce verrou ne sert qu'au profil 1)"),
-                    Explanation = T("Cette stratégie interdit l'enregistrement des jeux pour tous les utilisateurs de ce PC. Elle ne sert que de verrou optionnel au profil 1, sans application Xbox."),
+                    Expected = T("non configurée, ou 0 si vous n'utilisez ni l'app Xbox ni le Game Pass"),
+                    Explanation = T("Cette stratégie interdit l'enregistrement des jeux pour tous les utilisateurs de ce PC. Elle n'est utile que si vous n'utilisez ni l'app Xbox ni le Game Pass."),
                     Advice = T("Retirer la stratégie « Active ou désactive l'enregistrement et la diffusion de jeux Windows » (AllowGameDVR)."),
                     Fixable = true,
                 };
             }
 
-            var explanation = T("Verrou optionnel du profil 1 : l'enregistrement des jeux est interdit pour tous les utilisateurs de ce PC.");
+            var explanation = T("Verrou facultatif, sans l'app Xbox ni le Game Pass : l'enregistrement des jeux est interdit pour tous les utilisateurs de ce PC.");
             if (windows.IsHomeEdition)
             {
                 explanation += T(" Sur Windows Famille, cette stratégie n'est pas garantie.");
@@ -446,7 +446,7 @@ public sealed class GameBarModule : IFixableModule
                 Status = FindingStatus.Info,
                 Severity = Severity.Info,
                 Current = T("enregistrement interdit (0)"),
-                Expected = T("non configurée, ou 0 en verrou optionnel du profil 1"),
+                Expected = T("non configurée, ou 0 si vous n'utilisez ni l'app Xbox ni le Game Pass"),
                 Explanation = explanation,
             };
         });

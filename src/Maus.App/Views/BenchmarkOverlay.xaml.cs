@@ -15,7 +15,7 @@ namespace Maus.App.Views;
 /// </summary>
 public partial class BenchmarkOverlay : UserControl
 {
-    private Brush _barBrush = Brushes.Transparent;
+    private string _barBrush = "MausAccent";
     private IInputElement? _focusBefore;
 
     public BenchmarkOverlay()
@@ -34,7 +34,7 @@ public partial class BenchmarkOverlay : UserControl
             "rt" => ("PastelSand", "MausGold", ""),
             _ => ("PastelLilac", "MausAccent", ""),
         };
-        _barBrush = (Brush)FindResource(bar);
+        _barBrush = bar;
         DetailHeader.SetResourceReference(Border.BackgroundProperty, tint);
         DetailBadge.SetResourceReference(Border.BackgroundProperty, tint + "Stroke");
         DetailGlyph.SetResourceReference(TextBlock.ForegroundProperty, tint + "Ink");
@@ -42,7 +42,7 @@ public partial class BenchmarkOverlay : UserControl
         DetailTitle.SetResourceReference(TextBlock.ForegroundProperty, tint + "Ink");
         DetailTitle.Text = detail.Title;
         DetailSubtitle.Text = detail.Subtitle;
-        ScoreGlow.Color = _barBrush is SolidColorBrush solid ? solid.Color : Colors.White;
+        ScoreGlow.Color = FindResource(bar) is SolidColorBrush solid ? solid.Color : Colors.White;
         Motion.SetRollingText(DetailScore, null);
         Motion.SetRollingText(DetailScore, detail.Score);
         DetailWarning.Text = detail.Warning;
@@ -129,7 +129,7 @@ public partial class BenchmarkOverlay : UserControl
     {
         if (sender is ProgressBar bar && bar.Tag is double fill)
         {
-            bar.Foreground = _barBrush;
+            bar.SetResourceReference(ForegroundProperty, _barBrush);
             var index = DetailRows.ItemContainerGenerator.IndexFromContainer(ItemsControl.ContainerFromElement(DetailRows, bar));
             Motion.FillTo(bar, fill, TimeSpan.FromMilliseconds(120 + (Math.Max(0, index) * 90)));
         }

@@ -46,14 +46,8 @@ public sealed class ShareCardWindow : MausDialog
         var close = new Button { Content = T("Fermer"), IsCancel = true, MinWidth = 110 };
         close.Click += (_, _) => Close();
 
-        var panel = new StackPanel { Margin = new Thickness(20) };
-        panel.Children.Add(new TextBlock { Text = T("Voici l'image telle qu'elle sera enregistrée ou copiée (1200 × 630 pixels). MAUS n'envoie rien : vous la partagez où vous voulez."), TextWrapping = TextWrapping.Wrap });
-        panel.Children.Add(_preview);
-        panel.Children.Add(_health);
-        panel.Children.Add(_notes);
-        panel.Children.Add(ButtonRow(save, copy, close));
-        panel.Children.Add(_status);
-        Content = panel;
+        var intro = new TextBlock { Text = T("Voici l'image telle qu'elle sera enregistrée ou copiée (1200 × 630 pixels). MAUS n'envoie rien : vous la partagez où vous voulez."), TextWrapping = TextWrapping.Wrap };
+        Fill(20, [intro, _preview, _health, _notes], ButtonRow(save, copy, close), _status);
         Refresh();
     }
 

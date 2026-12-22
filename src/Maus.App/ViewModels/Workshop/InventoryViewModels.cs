@@ -258,7 +258,9 @@ public sealed class ComponentCardViewModel
             new(T("Marque et référence (selon le BIOS)"), string.Join(" · ", new[] { module.Manufacturer, module.PartNumber }.Where(s => s is not null)) is { Length: > 0 } brand ? brand : NotRead),
             new(T("Type de barrette"), ModuleKind(module, chip)),
             new(T("Rangs"), RankText(module, chip)),
-            new(T("Vitesse (selon le BIOS)"), T("annoncée {0} · appliquée {1}", Mts(module.RatedSpeedMts), Mts(module.ConfiguredSpeedMts))),
+            new(T("Vitesse (selon le BIOS)"), module.RatedSpeedMts is { } rated && rated == module.ConfiguredSpeedMts
+                ? T("{0}, annoncée et appliquée", Mts(rated))
+                : T("annoncée {0} · appliquée {1}", Mts(module.RatedSpeedMts), Mts(module.ConfiguredSpeedMts))),
             new(T("Tension déclarée (min / max)"), module.MinMillivolts is null ? NotRead : $"{V(module.MinMillivolts.Value)} / {(module.MaxMillivolts is { } max ? V(max) : NotRead)}"),
         };
         if (technician)

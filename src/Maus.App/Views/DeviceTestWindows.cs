@@ -169,14 +169,11 @@ public sealed class InputTestWindow : Window
         var scanCode = KeyNames.ScanCode(ComponentDispatcher.CurrentKeyboardMessage.lParam);
         if (_seen.Add((scanCode, scanCode == 0 ? key : Key.None)))
         {
-            _keys.Children.Add(new Border
-            {
-                Margin = new Thickness(0, 4, 6, 0),
-                Padding = new Thickness(8, 2, 8, 2),
-                CornerRadius = new CornerRadius(6),
-                Background = (Brush)FindResource("MausAccentStrong"),
-                Child = new TextBlock { Text = KeyName(key, scanCode), Foreground = Brushes.White },
-            });
+            var name = new TextBlock { Text = KeyName(key, scanCode) };
+            name.SetResourceReference(TextBlock.ForegroundProperty, "OnAccentText");
+            var chip = new Border { Margin = new Thickness(0, 4, 6, 0), Padding = new Thickness(8, 2, 8, 2), CornerRadius = new CornerRadius(6), Child = name };
+            chip.SetResourceReference(Border.BackgroundProperty, "MausAccentStrong");
+            _keys.Children.Add(chip);
         }
     }
 

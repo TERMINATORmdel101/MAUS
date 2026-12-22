@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.Globalization;
 using Maus.Core.Platform;
+using Maus.Core.Reporting;
 using Maus.Core.Workshop;
 using static Maus.Core.Localization.Texts;
 
@@ -82,7 +83,7 @@ public sealed class ProcessRowViewModel(ProcessSample sample, ProcessCatalog cat
 
     public string Category => _explained.Category;
 
-    public string What => _explained.What;
+    public string What => ShownText.For(_explained.What)!;
 
     /// <summary>Lu dans le fichier à la demande : seule la fiche du processus choisi l'affiche.</summary>
     public string Publisher => ProcessRules.DeclaredPublisher(Sample.Path, Files);

@@ -13,7 +13,7 @@
                 <Button Style="{StaticResource SoftButton}" Content="{x:Static vm:CrashTimelineUi.FindingsLabel}" Command="{Binding CrashTimelineFindingsCommand}" Margin="0,0,8,6"
                         Visibility="{Binding HasAudit, Converter={StaticResource BoolToVisibility}}" />
             </WrapPanel>
-            <TextBlock Text="{Binding CrashTimelineStatus}" TextWrapping="Wrap" FontWeight="SemiBold" />
+            <TextBlock Text="{Binding CrashTimelineStatus}" Style="{StaticResource StatusLine}" FontWeight="SemiBold" />
             <StackPanel Visibility="{Binding HasCrashTimeline, Converter={StaticResource BoolToVisibility}}" Margin="0,8,0,0">
                 <ItemsControl ItemsSource="{Binding CrashTimelineSections}" Focusable="False">
                     <ItemsControl.ItemTemplate>

@@ -48,13 +48,7 @@ public sealed class ElevationOfferWindow : MausDialog
         var no = new Button { Content = T("Mode limité"), IsCancel = true, Padding = new Thickness(16, 6, 16, 6) };
         var buttons = ButtonRow(yes, no);
 
-        var panel = new StackPanel { Margin = new Thickness(24) };
-        panel.Children.Add(heading);
-        panel.Children.Add(limited);
-        panel.Children.Add(full);
-        panel.Children.Add(_dontAsk);
-        panel.Children.Add(buttons);
-        Content = panel;
+        Fill(24, [heading, limited, full], _dontAsk, buttons);
     }
 
     internal static string LimitedTitle => T("Mode limité, sans droits administrateur");

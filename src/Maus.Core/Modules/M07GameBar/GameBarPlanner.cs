@@ -66,7 +66,7 @@ internal static class GameBarPlanner
         else if (Deviates("M07.gamedvr-policy") && profile != GamingProfile.NoXbox)
         {
             Add("M07.gamedvr-policy", T("Retirer la stratégie qui interdit l'enregistrement des jeux"),
-                T("Ce verrou ne sert qu'au profil 1. Le retirer rend le choix à chaque utilisateur, dans Paramètres > Jeux."),
+                T("Ce verrou n'est utile que si vous n'utilisez ni l'app Xbox ni le Game Pass. Le retirer rend le choix à chaque utilisateur, dans Paramètres > Jeux."),
                 Recording, new SettingWrite(SettingKey.Registry("HKLM", GameDvrPolicy, "AllowGameDVR"), null));
         }
 
@@ -78,7 +78,7 @@ internal static class GameBarPlanner
                 Id = "M07.gamedvr-policy",
                 ModuleId = moduleId,
                 Title = T("Verrouiller l'enregistrement des jeux pour tous les comptes (AllowGameDVR = 0)"),
-                Description = T("Verrou optionnel du profil 1 : la stratégie interdit l'enregistrement des jeux pour tous les utilisateurs de ce PC."),
+                Description = T("Verrou facultatif, sans l'app Xbox ni le Game Pass : la stratégie interdit l'enregistrement des jeux pour tous les utilisateurs de ce PC."),
                 Category = Recording,
                 Recommended = false,
                 Advanced = true,

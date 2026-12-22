@@ -41,7 +41,8 @@ public sealed class FittingGrid : UniformGrid
 
     protected override Size MeasureOverride(Size constraint)
     {
-        Columns = ColumnsFor(InternalChildren.Count, constraint.Width, MinItemWidth);
+        // Une case cachée ne compte pas : trois tuiles visibles font une ligne de trois, sans trou.
+        Columns = ColumnsFor(InternalChildren.Cast<UIElement>().Count(child => child.Visibility != Visibility.Collapsed), constraint.Width, MinItemWidth);
         return base.MeasureOverride(constraint);
     }
 }

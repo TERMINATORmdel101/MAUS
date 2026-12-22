@@ -54,7 +54,7 @@
                             <Button x:Name="CloseDetail" DockPanel.Dock="Right" Style="{StaticResource PrimaryButton}" Content="{x:Static app:Ui.CloseWindow}" Padding="20,6" Click="OnClose" />
                             <Button x:Name="CopyDetail" DockPanel.Dock="Left" Style="{StaticResource SoftButton}" Content="{x:Static app:Ui.BenchmarkCopy}" Padding="14,6" HorizontalAlignment="Left" Command="{Binding Workshop.CopyBenchmarkCommand}" Click="OnCopyDetail" />
                             <!-- La réponse à la copie, sinon écrite sur la page que ce détail recouvre : rien avant le clic. -->
-                            <TextBlock x:Name="DetailStatus" Text="{Binding Workshop.BenchmarkStatus, Mode=OneWay}" TextWrapping="Wrap" VerticalAlignment="Center" Margin="12,0" />
+                            <TextBlock x:Name="DetailStatus" Text="{Binding Workshop.BenchmarkStatus, Mode=OneWay}" Style="{StaticResource StatusLine}" VerticalAlignment="Center" Margin="12,0" />
                         </DockPanel>
                     </Border>
                     <ScrollViewer VerticalScrollBarVisibility="Auto">

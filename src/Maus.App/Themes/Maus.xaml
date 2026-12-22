@@ -77,6 +77,25 @@
         </Style.Triggers>
     </Style>
 
+    <!-- Ligne d'état d'une carte (résultat d'un test, d'une copie, d'une lecture) : vide avant le premier clic, elle ne garde alors
+         aucune place. À employer sans Visibility sur l'élément, qui l'emporterait sur ce déclencheur. -->
+    <Style x:Key="StatusLine" TargetType="TextBlock" BasedOn="{StaticResource MausText}">
+        <Setter Property="TextWrapping" Value="Wrap" />
+        <Style.Triggers>
+            <Trigger Property="Text" Value="">
+                <Setter Property="Visibility" Value="Collapsed" />
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+
+    <Style x:Key="MutedStatusLine" TargetType="TextBlock" BasedOn="{StaticResource Muted}">
+        <Style.Triggers>
+            <Trigger Property="Text" Value="">
+                <Setter Property="Visibility" Value="Collapsed" />
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+
     <Style x:Key="SectionLabel" TargetType="TextBlock" BasedOn="{StaticResource MausText}">
         <Setter Property="FontSize" Value="{StaticResource FontSizeSmall}" />
         <Setter Property="FontWeight" Value="SemiBold" />

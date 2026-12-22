@@ -68,9 +68,14 @@ public sealed record SettingValue(RegistryValueKind Kind, string Data)
     }
 
     /// <summary>Texte affiché à l'utilisateur.</summary>
-    public static string Display(SettingValue? value) => value is null
-        ? T("absente")
-        : value.Kind == RegistryValueKind.MultiString ? value.Data.Replace(MultiStringSeparator, '|') : value.Data;
+    public static string Display(SettingValue? value) => value switch
+    {
+        null => T("absente"),
+        // Une valeur vide se dit : « AppInit_DLLs → » tout seul se lit comme un texte coupé.
+        { Data.Length: 0 } => T("vide"),
+        { Kind: RegistryValueKind.MultiString } => value.Data.Replace(MultiStringSeparator, '|'),
+        _ => value.Data,
+    };
 
     private static bool IsInteger(RegistryValueKind kind) => kind is RegistryValueKind.DWord or RegistryValueKind.QWord;
 

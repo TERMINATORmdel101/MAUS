@@ -169,12 +169,12 @@ public sealed class FindingViewModel
     public bool HasThresholdNote => ThresholdNote is not null;
 
     /// <summary>
-    /// Explication, les adresses web réduites au nom du site (bouton « Ouvrir la page web » pour l'adresse complète). Un texte lu
-    /// sur le PC reste exact : l'écran montre la commande telle qu'elle est.
+    /// Explication, les adresses web réduites au nom du site (bouton « Ouvrir la page web » pour l'adresse complète) et les modules
+    /// nommés. Un texte lu sur le PC reste exact : l'écran montre la commande telle qu'elle est.
     /// </summary>
-    public string Explanation => finding.ExplanationHasPcData ? finding.Explanation : LinkText.Shorten(finding.Explanation)!;
+    public string Explanation => finding.ExplanationHasPcData ? finding.Explanation : ShownText.WithShortLinks(finding.Explanation)!;
 
-    public string? Advice => finding.Advice is null ? null : $"→ {LinkText.Shorten(finding.Advice)}";
+    public string? Advice => finding.Advice is null ? null : $"→ {ShownText.WithShortLinks(finding.Advice)}";
 
     /// <summary>
     /// Première adresse web du conseil : bouton « Ouvrir la page web ». Les adresses de MAUS sont écrites dans les conseils ;
@@ -195,7 +195,7 @@ public sealed class FindingViewModel
     public bool HasAdvice => finding.Advice is not null;
 
     /// <summary>Encadré d'avertissement : toujours dans la couleur d'un point à regarder, quel que soit l'état du constat.</summary>
-    public string? Callout => LinkText.Shorten(finding.Callout);
+    public string? Callout => ShownText.WithShortLinks(finding.Callout);
 
     public bool HasCallout => finding.Callout is not null;
 
@@ -214,7 +214,7 @@ public sealed class FindingViewModel
     });
 
     /// <summary>Note d'information : son seul bouton ouvre une page web, rien n'agit sur le PC.</summary>
-    public string? SideNote => LinkText.Shorten(finding.SideNote);
+    public string? SideNote => ShownText.WithShortLinks(finding.SideNote);
 
     public bool HasSideNote => finding.SideNote is not null;
 

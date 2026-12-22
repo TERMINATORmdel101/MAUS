@@ -13,7 +13,7 @@
                 <Button Style="{StaticResource SoftButton}" Content="{Binding PcFilePrintLabel}" Command="{Binding PrintPcFileCommand}" Padding="12,4"
                         Visibility="{Binding HasPcFilePreview, Converter={StaticResource BoolToVisibility}}" />
             </WrapPanel>
-            <TextBlock Text="{Binding PcFileStatus}" Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,8,0,0" />
+            <TextBlock Text="{Binding PcFileStatus}" Style="{StaticResource MutedStatusLine}" Margin="0,8,0,0" />
             <ScrollViewer MaxHeight="320" VerticalScrollBarVisibility="Auto" Margin="0,8,0,0"
                           Visibility="{Binding HasPcFilePreview, Converter={StaticResource BoolToVisibility}}">
                 <TextBox Text="{Binding PcFilePreview, Mode=OneWay}" IsReadOnly="True" BorderThickness="0" Background="Transparent" TextWrapping="Wrap"

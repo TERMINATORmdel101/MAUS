@@ -26,11 +26,7 @@ public sealed class ChoiceWindow : MausDialog
         var cancel = new Button { Content = Ui.Cancel, IsCancel = true, MinWidth = 110 };
         var buttons = ButtonRow(ok, cancel);
 
-        var panel = new StackPanel { Margin = new Thickness(18) };
-        panel.Children.Add(new TextBlock { Text = message, TextWrapping = TextWrapping.Wrap });
-        panel.Children.Add(_list);
-        panel.Children.Add(buttons);
-        Content = panel;
+        Fill(18, [new TextBlock { Text = message, TextWrapping = TextWrapping.Wrap }, _list], buttons);
     }
 
     /// <summary>Élément choisi, ou <c>null</c> si l'utilisateur renonce.</summary>

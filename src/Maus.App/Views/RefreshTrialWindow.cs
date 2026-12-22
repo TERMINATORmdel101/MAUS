@@ -44,11 +44,7 @@ public sealed class RefreshTrialWindow : MausDialog
         back.Click += (_, _) => Close();
         var buttons = ButtonRow(keep, back);
 
-        var panel = new StackPanel { Margin = new Thickness(24) };
-        panel.Children.Add(message);
-        panel.Children.Add(_countdown);
-        panel.Children.Add(buttons);
-        Content = panel;
+        Fill(24, [message], _countdown, buttons);
 
         _timer.Tick += (_, _) => Tick();
         Loaded += (_, _) =>

@@ -197,12 +197,12 @@ public static class HtmlReport
             {
                 AppendTitle(html, finding);
                 AppendValue(html, finding);
-                html.Append(CultureInfo.InvariantCulture, $"<p>{E(finding.Explanation)}</p>");
+                html.Append(CultureInfo.InvariantCulture, $"<p>{E(finding.ExplanationHasPcData ? finding.Explanation : ModuleNames.Spell(finding.Explanation)!)}</p>");
                 AppendAdvice(html, finding);
 
                 if (finding.SideNote is { Length: > 0 } sideNote)
                 {
-                    html.Append(CultureInfo.InvariantCulture, $"<p>{E(sideNote)}</p>");
+                    html.Append(CultureInfo.InvariantCulture, $"<p>{E(ModuleNames.Spell(sideNote)!)}</p>");
                 }
 
                 html.Append("</div>");
@@ -268,12 +268,12 @@ public static class HtmlReport
     {
         if (finding.Advice is not null)
         {
-            html.Append(CultureInfo.InvariantCulture, $"<p class=\"adv\">→ {E(finding.Advice)}</p>");
+            html.Append(CultureInfo.InvariantCulture, $"<p class=\"adv\">→ {E(ModuleNames.Spell(finding.Advice)!)}</p>");
         }
 
         if (finding.Callout is { Length: > 0 } callout)
         {
-            html.Append(CultureInfo.InvariantCulture, $"<p class=\"adv\">{E(callout).Replace("\n", "<br>", StringComparison.Ordinal)}</p>");
+            html.Append(CultureInfo.InvariantCulture, $"<p class=\"adv\">{E(ModuleNames.Spell(callout)!).Replace("\n", "<br>", StringComparison.Ordinal)}</p>");
         }
     }
 

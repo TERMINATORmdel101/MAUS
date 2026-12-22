@@ -49,7 +49,7 @@ public sealed class SimpleRow(string title, string why, bool undoable = false, o
     public Finding? Finding { get; init; }
 
     /// <summary>Encadré à lire avant d'agir (BitLocker avant une mise à jour du BIOS), comme sur la carte du constat.</summary>
-    public string? Callout => LinkText.Shorten(Finding?.Callout);
+    public string? Callout => ShownText.WithShortLinks(Finding?.Callout);
 
     public bool HasCallout => !string.IsNullOrWhiteSpace(Callout);
 
@@ -881,17 +881,17 @@ public sealed class SimpleHomeViewModel : ObservableObject
     }
 
     /// <summary>Sous le titre d'une ligne de carte : l'état constaté et l'état visé quand ils lèvent un doute, puis la raison.</summary>
-    private static string CardWhy(SimpleLine line) => line.State is null ? line.Why : line.State + Environment.NewLine + line.Why;
+    private static string CardWhy(SimpleLine line) => (line.State is null ? string.Empty : line.State + Environment.NewLine) + ShownText.For(line.Why);
 
     /// <summary>Un problème à régler soi-même, montré avant les cartes : son état, et la première phrase du conseil (sans conseil, la raison).</summary>
     private static SimpleRow UrgentRow(SimpleLine line) => new(
         line.Title,
         line.State ?? (line.Finding.Current is { } current ? T("Constaté : {0}", current) : string.Empty),
         tag: line,
-        advice: LinkText.Shorten(line.Finding.Advice) is { Length: > 0 } advice ? SimpleVerdict.FirstSentence(advice) : line.Why);
+        advice: ShownText.WithShortLinks(line.Finding.Advice) is { Length: > 0 } advice ? SimpleVerdict.FirstSentence(advice) : ShownText.For(line.Why));
 
     /// <summary>Une ligne « À faire vous-même » : l'état, la raison, le conseil, et ce que la carte du constat propose d'ouvrir.</summary>
-    private SimpleRow ToDoRow(SimpleLine line) => new(line.Title, CardWhy(line), tag: line, advice: LinkText.Shorten(line.Finding.Advice))
+    private SimpleRow ToDoRow(SimpleLine line) => new(line.Title, CardWhy(line), tag: line, advice: ShownText.WithShortLinks(line.Finding.Advice))
     {
         Finding = line.Finding,
         SeeFixCommand = line.HasOtherFix ? new AsyncCommand(() => SeeFix is null ? Task.CompletedTask : SeeFix(line.Finding)) : null,

@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.IO;
 using System.Windows.Input;
+using Maus.Core.Reporting;
 using Maus.Core.Workshop;
 using static Maus.Core.Localization.Texts;
 
@@ -17,7 +18,7 @@ public sealed class SpaceEntryViewModel
         Path = path;
         Bytes = bytes;
         IsFolder = isFolder;
-        Hint = hint;
+        Hint = ShownText.For(hint);
         Size = WorkshopViewModel.FormatSize(bytes);
         Share = parentBytes > 0 ? (double)bytes / parentBytes : 0;
         Percent = T("{0:0} %", Share * 100);

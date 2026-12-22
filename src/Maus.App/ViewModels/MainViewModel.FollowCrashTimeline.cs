@@ -4,6 +4,7 @@ using Maus.Core.Diagnostics;
 using Maus.Core.Engine.Broker;
 using Maus.Core.Follow;
 using Maus.Core.Platform;
+using Maus.Core.Reporting;
 using static Maus.Core.Localization.Texts;
 
 namespace Maus.App.ViewModels;
@@ -75,7 +76,7 @@ public sealed partial class MainViewModel
     public IReadOnlyList<string> CrashTimelineSections => _crashTimeline?.Sections.Select(s => s.Text).ToList() ?? [];
 
     public IReadOnlyList<CrashTimelineRow> CrashTimelineRows => (_crashTimeline?.FirstLines(_crashTimelineShowAll ? int.MaxValue : CrashTimelineShown) ?? [])
-        .Select(l => new CrashTimelineRow(l.WhenText, l.KindText, l.What, l.IsCrash))
+        .Select(l => new CrashTimelineRow(l.WhenText, l.KindText, ShownText.For(l.What)!, l.IsCrash))
         .ToList();
 
     public bool CanShowAllCrashTimeline => !_crashTimelineShowAll && _crashTimeline is { } timeline && timeline.Lines.Count > CrashTimelineShown;

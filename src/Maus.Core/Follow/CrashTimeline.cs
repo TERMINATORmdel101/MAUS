@@ -4,6 +4,7 @@ using System.Text.RegularExpressions;
 using Maus.Core.Fixes;
 using Maus.Core.Modules.M02Repair;
 using Maus.Core.Platform;
+using Maus.Core.Reporting;
 using static Maus.Core.Localization.Texts;
 
 namespace Maus.Core.Follow;
@@ -187,7 +188,7 @@ public sealed record CrashTimeline(IReadOnlyList<CrashTimelineLine> Lines, IRead
 
         foreach (var line in Lines)
         {
-            text.Append("- ").Append(line.WhenText).Append(" · ").Append(line.KindText).Append(" · ").AppendLine(line.What);
+            text.Append("- ").Append(line.WhenText).Append(" · ").Append(line.KindText).Append(" · ").AppendLine(ModuleNames.Spell(line.What));
         }
 
         return text.ToString().TrimEnd();

@@ -4,6 +4,7 @@ using System.Windows.Threading;
 using Maus.Core.Diagnostics;
 using Maus.Core.Platform;
 using Maus.Core.Preferences;
+using Maus.Core.Reporting;
 using Maus.Core.Workshop;
 using Maus.Core.Workshop.Memory;
 using static Maus.Core.Localization.Texts;
@@ -533,7 +534,7 @@ public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
     public string RamStatus
     {
         get => _ramStatus;
-        private set => SetProperty(ref _ramStatus, value);
+        private set => SetProperty(ref _ramStatus, ShownText.For(value)!);
     }
 
     public ICommand SearchProcessCommand { get; }
@@ -653,7 +654,7 @@ public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
     public string VramStatus
     {
         get => _vramStatus;
-        private set => SetProperty(ref _vramStatus, value);
+        private set => SetProperty(ref _vramStatus, ShownText.For(value)!);
     }
 
     /// <summary>Fermeture : comme <see cref="Stop"/>, qui rend aussi les ressources de Windows (pilote, requêtes PDH).</summary>
@@ -1184,7 +1185,7 @@ public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
             foreach (var cause in causes)
             {
                 var moduleId = cause.ModuleId;
-                ProcessList.Causes.Add(new CauseViewModel(cause.Title, cause.Explanation, moduleId is null ? string.Empty : T("Voir les constats du module {0}", moduleId),
+                ProcessList.Causes.Add(new CauseViewModel(cause.Title, ShownText.For(cause.Explanation)!, moduleId is null ? string.Empty : T("Voir les constats du module {0}", ModuleNames.Quoted(moduleId)),
                     moduleId is null ? null : new AsyncCommand(() =>
                     {
                         OpenModuleFindings?.Invoke(moduleId);

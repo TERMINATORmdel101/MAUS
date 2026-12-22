@@ -229,6 +229,7 @@ public sealed class FollowCrashTimelineTests
                     <Style x:Key="SoftCard" TargetType="Border" />
                     <Style x:Key="CardTitle" TargetType="TextBlock" />
                     <Style x:Key="Muted" TargetType="TextBlock" />
+                    <Style x:Key="StatusLine" TargetType="TextBlock" />
                     <Style x:Key="SoftButton" TargetType="Button" />
                     <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
                 </UserControl.Resources>

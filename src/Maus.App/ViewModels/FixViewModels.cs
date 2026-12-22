@@ -51,7 +51,7 @@ public sealed class ChangeViewModel(PlannedChange change, string? group = null) 
 
     public string Title => Change.Title;
 
-    public string Description => Change.Description;
+    public string Description => ShownText.For(Change.Description)!;
 
     /// <summary>Date de la dernière fois que cette correction a été écrite, si le journal la dit encore en place.</summary>
     public DateTimeOffset? AppliedOn
@@ -76,15 +76,15 @@ public sealed class ChangeViewModel(PlannedChange change, string? group = null) 
         ? T("Déjà appliquée le {0} : le réglage a été remis depuis (Windows, une mise à jour, un autre programme), ou la correction n'a pas pris.", date.ToLocalTime().ToString("d", Culture))
         : string.Empty;
 
-    public string? Gain => Change.Gain is null ? null : T("Gain : {0}", Change.Gain);
+    public string? Gain => Change.Gain is null ? null : T("Gain : {0}", ShownText.For(Change.Gain));
 
     public bool HasGain => Change.Gain is not null;
 
-    public string? Risk => Change.Risk is null ? null : T("À savoir : {0}", Change.Risk);
+    public string? Risk => Change.Risk is null ? null : T("À savoir : {0}", ShownText.For(Change.Risk));
 
     public bool HasRisk => Change.Risk is not null;
 
-    public string? Warning => Change.Warning is null ? null : T("Attention : {0}", Change.Warning);
+    public string? Warning => Change.Warning is null ? null : T("Attention : {0}", ShownText.For(Change.Warning));
 
     public bool HasWarning => Change.Warning is not null;
 

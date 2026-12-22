@@ -325,8 +325,10 @@
         <TabItem Style="{StaticResource NavTab}" AutomationProperties.AcceleratorKey="Ctrl+1" AutomationProperties.Name="{x:Static app:Ui.NavHome}" Header="{x:Static app:Ui.NavHome}" Tag="&#xE80F;" Background="{StaticResource MausBlue}">
             <ScrollViewer controls:PageScroll.Enabled="True" appearance:Motion.Ambient="True" VerticalScrollBarVisibility="Auto">
                 <StackPanel>
-                    <TextBlock Text="{Binding Greeting}" Style="{StaticResource PageTitle}" Visibility="{Binding IsHomeComplete, Converter={StaticResource BoolToVisibility}}" />
-                    <TextBlock Text="{Binding SystemSummary}" Style="{StaticResource Muted}" Margin="0,2,0,0" Visibility="{Binding IsHomeComplete, Converter={StaticResource BoolToVisibility}}" />
+                    <StackPanel Visibility="{Binding IsHomeComplete, Converter={StaticResource BoolToVisibility}}">
+                        <TextBlock Text="{Binding Greeting}" Style="{StaticResource PageTitle}" />
+                        <TextBlock Text="{Binding SystemSummary}" Style="{StaticResource MutedStatusLine}" Margin="0,2,0,0" />
+                    </StackPanel>
                     <ContentControl Content="{Binding}" ContentTemplate="{StaticResource CrashNotice}" Focusable="False" Margin="0,12,0,0"
                                     Visibility="{Binding Workshop.HasCrashNotice, Converter={StaticResource BoolToVisibility}}" />
 
@@ -630,7 +632,7 @@
                                                                 <Border Style="{StaticResource Chip}" BorderThickness="1"
                                                                         Background="{Binding Tone, Converter={StaticResource Pastel}}"
                                                                         BorderBrush="{Binding Tone, Converter={StaticResource Pastel}, ConverterParameter=Ink}">
-                                                                    <TextBlock Text="{Binding Text}" FontSize="{StaticResource FontSizeSmall}" FontWeight="SemiBold"
+                                                                    <TextBlock Text="{Binding Text}" FontSize="{StaticResource FontSizeSmall}" FontWeight="SemiBold" TextWrapping="Wrap"
                                                                                Foreground="{Binding Tone, Converter={StaticResource Pastel}, ConverterParameter=Ink}" />
                                                                 </Border>
                                                             </DataTemplate>
@@ -1245,7 +1247,7 @@
                                     <Button DockPanel.Dock="Right" Content="{x:Static app:Ui.ShareImage}" ToolTip="{x:Static app:Ui.ShareImageTip}"
                                             Command="{Binding Workshop.CreateShareCardCommand}" Padding="12,4" Margin="12,0,0,0" VerticalAlignment="Top"
                                             appearance:WhyDisabled.Explain="True" IsEnabled="{Binding Workshop.IsNotReadingInventory, Mode=OneWay}" />
-                                    <TextBlock Text="{Binding Workshop.InventoryStatus}" Style="{StaticResource Muted}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                                    <TextBlock Text="{Binding Workshop.InventoryStatus}" Style="{StaticResource MutedStatusLine}" VerticalAlignment="Center" />
                                 </DockPanel>
                                 <ProgressBar AutomationProperties.Name="{x:Static app:Ui.ProgressLabel}" IsIndeterminate="True" Height="4" Margin="0,0,0,10" Visibility="{Binding Workshop.IsReadingInventory, Converter={StaticResource BoolToVisibility}}" />
                                 <UniformGrid Rows="1" Height="72" Margin="0,8,0,0" Visibility="{Binding Workshop.IsReadingInventory, Converter={StaticResource BoolToVisibility}}">
@@ -1347,7 +1349,7 @@
                                                     Background="{Binding Stroke, Converter={StaticResource Pastel}}"
                                                     BorderBrush="{Binding Stroke, Converter={StaticResource Pastel}, ConverterParameter=Stroke}">
                                                 <StackPanel>
-                                                    <TextBlock Text="{Binding Title}" Style="{StaticResource SectionLabel}" />
+                                                    <TextBlock Text="{Binding Title}" Style="{StaticResource SectionLabel}" TextWrapping="Wrap" />
                                                     <TextBlock Margin="0,4,0,6" TextTrimming="CharacterEllipsis" ToolTip="{Binding Detail, Mode=OneWay}">
                                                         <Run Text="{Binding Value, Mode=OneWay}" FontSize="{StaticResource FontSizeMetric}" FontWeight="Bold" />
                                                         <Run Text="{Binding Detail, Mode=OneWay}" FontSize="{StaticResource FontSizeSmall}" />
@@ -1371,11 +1373,13 @@
                                 <Border Style="{StaticResource SoftCard}" Background="{DynamicResource PastelMint}" BorderBrush="{DynamicResource PastelMintStroke}">
                                     <StackPanel>
                                         <TextBlock Text="{x:Static app:Ui.SessionTitle}" Style="{StaticResource CardTitle}" Foreground="{DynamicResource PastelMintInk}" />
-                                        <TextBlock Text="{Binding Workshop.SessionStatus}" FontSize="{StaticResource FontSizeSmall}" Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,4,0,0" />
+                                        <TextBlock Text="{Binding Workshop.SessionStatus}" FontSize="{StaticResource FontSizeSmall}" Style="{StaticResource MutedStatusLine}" Margin="0,4,0,0" />
                                         <WrapPanel Margin="0,10,0,0">
-                                            <TextBlock Text="{x:Static app:Ui.DurationLabel}" VerticalAlignment="Center" Margin="0,0,8,0" />
-                                            <ComboBox AutomationProperties.Name="{x:Static app:Ui.DurationLabel}" MinWidth="180" Margin="0,0,12,4" ItemsSource="{Binding Workshop.SessionDurations, Mode=OneWay}" SelectedItem="{Binding Workshop.SessionDuration}"
-                                                      DisplayMemberPath="Label" appearance:WhyDisabled.Explain="True" IsEnabled="{Binding Workshop.IsNotRecording, Mode=OneWay}" />
+                                            <DockPanel>
+                                                <TextBlock Text="{x:Static app:Ui.DurationLabel}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                                <ComboBox AutomationProperties.Name="{x:Static app:Ui.DurationLabel}" MinWidth="180" Margin="0,0,12,4" ItemsSource="{Binding Workshop.SessionDurations, Mode=OneWay}" SelectedItem="{Binding Workshop.SessionDuration}"
+                                                          DisplayMemberPath="Label" appearance:WhyDisabled.Explain="True" IsEnabled="{Binding Workshop.IsNotRecording, Mode=OneWay}" />
+                                            </DockPanel>
                                             <Button Style="{StaticResource PrimaryButton}" Padding="16,6" Margin="0,0,8,4" Content="{x:Static app:Ui.Record}"
                                                     Command="{Binding Workshop.StartSessionCommand}" Visibility="{Binding Workshop.IsNotRecording, Converter={StaticResource BoolToVisibility}}" />
                                             <Button Style="{StaticResource DangerButton}" Padding="16,6" Margin="0,0,8,4" Content="{x:Static app:Ui.Stop}"
@@ -1393,7 +1397,7 @@
                                 <Border Style="{StaticResource SoftCard}" Background="{DynamicResource PastelSand}" BorderBrush="{DynamicResource PastelSandStroke}">
                                     <StackPanel>
                                         <TextBlock Text="{x:Static app:Ui.PawnIoTitle}" Style="{StaticResource CardTitle}" Foreground="{DynamicResource PastelSandInk}" />
-                                        <TextBlock Text="{Binding Workshop.PawnIoStatus}" FontSize="{StaticResource FontSizeSmall}" Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,4,0,0" />
+                                        <TextBlock Text="{Binding Workshop.PawnIoStatus}" FontSize="{StaticResource FontSizeSmall}" Style="{StaticResource MutedStatusLine}" Margin="0,4,0,0" />
                                         <WrapPanel Margin="0,10,0,0">
                                             <Button Style="{StaticResource PrimaryButton}" Padding="16,6" Margin="0,0,8,4" Content="{x:Static app:Ui.EnableAdvancedSensors}"
                                                     Command="{Binding Workshop.EnableAdvancedSensorsCommand}" Visibility="{Binding Workshop.CanEnableAdvancedSensors, Converter={StaticResource BoolToVisibility}}" />
@@ -1426,19 +1430,23 @@
                     <TabItem Header="{x:Static app:Ui.SectionProcesses}" Style="{StaticResource SubPillTab}" Visibility="{Binding Workshop.ShowLiveSections, Converter={StaticResource BoolToVisibility}}">
                         <DockPanel x:Name="ProcessPage">
                             <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,10">
-                                <TextBlock Text="{x:Static app:Ui.FilterLabel}" VerticalAlignment="Center" Margin="0,0,8,0" />
-                                <TextBox AutomationProperties.Name="{x:Static app:Ui.FilterLabel}" Width="200" Margin="0,0,16,0" VerticalAlignment="Center"
-                                         Text="{Binding Workshop.Filter, UpdateSourceTrigger=PropertyChanged}" />
-                                <TextBlock Text="{x:Static app:Ui.SearchWith}" VerticalAlignment="Center" Margin="0,0,8,0" />
-                                <ComboBox AutomationProperties.Name="{x:Static app:Ui.SearchWith}" MinWidth="130" Margin="0,0,16,0" VerticalAlignment="Center"
-                                          ItemsSource="{Binding Workshop.SearchEngines}" SelectedItem="{Binding Workshop.SearchEngineChoice}" DisplayMemberPath="Label" />
+                                <DockPanel>
+                                    <TextBlock Text="{x:Static app:Ui.FilterLabel}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                    <TextBox AutomationProperties.Name="{x:Static app:Ui.FilterLabel}" Width="200" Margin="0,0,16,0" VerticalAlignment="Center"
+                                             Text="{Binding Workshop.Filter, UpdateSourceTrigger=PropertyChanged}" />
+                                </DockPanel>
+                                <DockPanel>
+                                    <TextBlock Text="{x:Static app:Ui.SearchWith}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                    <ComboBox AutomationProperties.Name="{x:Static app:Ui.SearchWith}" MinWidth="130" Margin="0,0,16,0" VerticalAlignment="Center"
+                                              ItemsSource="{Binding Workshop.SearchEngines}" SelectedItem="{Binding Workshop.SearchEngineChoice}" DisplayMemberPath="Label" />
+                                </DockPanel>
                                 <Button Style="{StaticResource PrimaryButton}" Padding="14,6" Content="{x:Static app:Ui.SlowPcTitle}" Command="{Binding Workshop.DiagnoseCommand}" />
                             </WrapPanel>
                             <!-- La réponse du diagnostic : jamais plus de la moitié de la page, elle défile au-delà ; la liste garde le reste. -->
                             <ScrollViewer DockPanel.Dock="Top" controls:PageScroll.Enabled="True" VerticalScrollBarVisibility="Auto"
                                           MaxHeight="{Binding ActualHeight, ElementName=ProcessPage, Converter={StaticResource Half}}">
                                 <StackPanel>
-                                    <TextBlock Text="{Binding Workshop.DiagnosisStatus}" TextWrapping="Wrap" Margin="0,0,0,8" />
+                                    <TextBlock Text="{Binding Workshop.DiagnosisStatus}" Style="{StaticResource StatusLine}" Margin="0,0,0,8" />
                                     <ItemsControl Focusable="False" ItemsSource="{Binding Workshop.ProcessList.Causes}">
                                         <ItemsControl.ItemTemplate>
                                             <DataTemplate DataType="{x:Type ws:CauseViewModel}">
@@ -1506,8 +1514,8 @@
                                       SelectionMode="Single" CanUserAddRows="False" CanUserDeleteRows="False" BorderThickness="0"
                                       Background="Transparent" RowBackground="Transparent">
                                 <DataGrid.Columns>
-                                    <DataGridTextColumn Header="{x:Static app:Ui.ColumnProcess}" Binding="{Binding Name, Mode=OneWay}" Width="2*" FontWeight="SemiBold" ElementStyle="{StaticResource GridCell}" />
-                                    <DataGridTemplateColumn Header="{x:Static app:Ui.ColumnCpu}" Width="*" SortMemberPath="Sample.CpuPercent">
+                                    <DataGridTextColumn Header="{x:Static app:Ui.ColumnProcess}" Binding="{Binding Name, Mode=OneWay}" Width="2*" MinWidth="140" FontWeight="SemiBold" ElementStyle="{StaticResource GridCell}" />
+                                    <DataGridTemplateColumn Header="{x:Static app:Ui.ColumnCpu}" Width="*" MinWidth="96" SortMemberPath="Sample.CpuPercent">
                                         <DataGridTemplateColumn.CellTemplate>
                                             <DataTemplate DataType="{x:Type ws:ProcessRowViewModel}">
                                                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
@@ -1517,15 +1525,15 @@
                                             </DataTemplate>
                                         </DataGridTemplateColumn.CellTemplate>
                                     </DataGridTemplateColumn>
-                                    <DataGridTextColumn Header="{x:Static app:Ui.ColumnMemory}" Binding="{Binding Memory, Mode=OneWay}" Width="*" SortMemberPath="Sample.PrivateBytes" ElementStyle="{StaticResource GridCell}" />
-                                    <DataGridTextColumn Header="{x:Static app:Ui.ColumnIo}" Binding="{Binding Io, Mode=OneWay}" Width="Auto" SortMemberPath="Sample.IoBytesPerSecond" ElementStyle="{StaticResource GridCell}" />
-                                    <DataGridTextColumn Header="{x:Static app:Ui.ColumnGpu}" Binding="{Binding Gpu, Mode=OneWay}" Width="0.7*" SortMemberPath="Sample.GpuPercent" ElementStyle="{StaticResource GridCell}" />
-                                    <DataGridTemplateColumn Header="{x:Static app:Ui.ColumnTrust}" Width="Auto" SortMemberPath="Trust">
+                                    <DataGridTextColumn Header="{x:Static app:Ui.ColumnMemory}" Binding="{Binding Memory, Mode=OneWay}" Width="*" MinWidth="112" SortMemberPath="Sample.PrivateBytes" ElementStyle="{StaticResource GridCell}" />
+                                    <DataGridTextColumn Header="{x:Static app:Ui.ColumnIo}" Binding="{Binding Io, Mode=OneWay}" Width="Auto" MinWidth="134" SortMemberPath="Sample.IoBytesPerSecond" ElementStyle="{StaticResource GridCell}" />
+                                    <DataGridTextColumn Header="{x:Static app:Ui.ColumnGpu}" Binding="{Binding Gpu, Mode=OneWay}" Width="0.7*" MinWidth="56" SortMemberPath="Sample.GpuPercent" ElementStyle="{StaticResource GridCell}" />
+                                    <DataGridTemplateColumn Header="{x:Static app:Ui.ColumnTrust}" Width="1.7*" MinWidth="130" SortMemberPath="Trust">
                                         <DataGridTemplateColumn.CellTemplate>
                                             <DataTemplate DataType="{x:Type ws:ProcessRowViewModel}">
                                                 <Border Style="{StaticResource Chip}" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="0,2"
                                                         Background="{Binding Trust, Converter={StaticResource TrustToBrush}}">
-                                                    <TextBlock Text="{Binding TrustLabel}" Foreground="{Binding Trust, Converter={StaticResource TrustToBrush}, ConverterParameter=Ink}" FontSize="{StaticResource FontSizeNote}" FontWeight="SemiBold" />
+                                                    <TextBlock Text="{Binding TrustLabel}" Foreground="{Binding Trust, Converter={StaticResource TrustToBrush}, ConverterParameter=Ink}" FontSize="{StaticResource FontSizeNote}" FontWeight="SemiBold" TextWrapping="Wrap" />
                                                 </Border>
                                             </DataTemplate>
                                         </DataGridTemplateColumn.CellTemplate>
@@ -1569,7 +1577,7 @@
                                             <Run Text="{Binding Workshop.TestTemperature.Title, Mode=OneWay}" /><Run Text="{x:Static app:Ui.LabelSeparator}" /><Run Text="{Binding Workshop.TestTemperature.Value, Mode=OneWay}" FontWeight="SemiBold" />
                                             <Run Text="{Binding Workshop.TestTemperature.DetailSuffix, Mode=OneWay}" />
                                         </TextBlock>
-                                        <TextBlock Text="{Binding Workshop.ActiveStatus}" FontSize="{StaticResource FontSizeSmall}" TextWrapping="Wrap" Margin="0,2,0,0" />
+                                        <TextBlock Text="{Binding Workshop.ActiveStatus}" Style="{StaticResource StatusLine}" FontSize="{StaticResource FontSizeSmall}" Margin="0,2,0,0" />
                                         </StackPanel>
                                     </DockPanel>
                                 </Border>
@@ -1608,7 +1616,7 @@
                                 </Border>
 
                                 <!-- Une tuile par famille : seule la famille choisie s'affiche dessous. -->
-                                <UniformGrid Rows="1" Margin="0,0,-8,12">
+                                <controls:FittingGrid MinItemWidth="124" Margin="0,0,-8,12">
                                     <RadioButton Style="{StaticResource TestTile}" IsChecked="{Binding Workshop.ShowCpuTests}" ToolTip="{x:Static app:Ui.TipTileCpu}" AutomationProperties.Name="{x:Static app:Ui.TileCpu}"
                                                  Background="{DynamicResource PastelBlue}" BorderBrush="{DynamicResource PastelBlueStroke}">
                                         <StackPanel>
@@ -1657,7 +1665,7 @@
                                             <TextBlock Text="{Binding Workshop.DeviceStatus}" FontSize="{StaticResource FontSizeNote}" Style="{StaticResource Muted}" TextWrapping="NoWrap" MaxHeight="16" TextTrimming="CharacterEllipsis" />
                                         </StackPanel>
                                     </RadioButton>
-                                </UniformGrid>
+                                </controls:FittingGrid>
 
                                 <Border appearance:Motion.EnterWhen="{Binding Workshop.ShowCpuTests, Mode=OneWay}" Visibility="{Binding Workshop.ShowCpuTests, Converter={StaticResource BoolToVisibility}}" Style="{StaticResource SoftCard}" Margin="0,0,0,12" Background="{DynamicResource PastelBlue}" BorderBrush="{DynamicResource PastelBlueStroke}">
                                         <StackPanel>
@@ -1667,7 +1675,8 @@
                                                 <RadioButton Style="{StaticResource Segment}" Content="{x:Static app:Ui.LevelQuick}" IsChecked="{Binding Workshop.CpuQuick}" appearance:WhyDisabled.Explain="True" IsEnabled="{Binding Workshop.IsIdle, Mode=OneWay}" />
                                                 <RadioButton Style="{StaticResource Segment}" Content="{x:Static app:Ui.LevelNormal}" IsChecked="{Binding Workshop.CpuNormal}" appearance:WhyDisabled.Explain="True" IsEnabled="{Binding Workshop.IsIdle, Mode=OneWay}" />
                                                 <RadioButton Style="{StaticResource Segment}" Content="{x:Static app:Ui.LevelLong}" IsChecked="{Binding Workshop.CpuLong}" appearance:WhyDisabled.Explain="True" IsEnabled="{Binding Workshop.IsIdle, Mode=OneWay}" />
-                                                <Button Style="{StaticResource PrimaryButton}" Padding="16,6" Content="{x:Static app:Ui.Start}" Command="{Binding Workshop.StartCpuLevelCommand}" appearance:WhyDisabled.Explain="True" IsEnabled="{Binding Workshop.IsIdle, Mode=OneWay}" />
+                                                <!-- À part du choix de la durée : la pastille choisie a la même couleur que ce bouton. -->
+                                                <Button Style="{StaticResource PrimaryButton}" Padding="16,6" Margin="20,0,0,0" Content="{x:Static app:Ui.Start}" Command="{Binding Workshop.StartCpuLevelCommand}" appearance:WhyDisabled.Explain="True" IsEnabled="{Binding Workshop.IsIdle, Mode=OneWay}" />
                                             </WrapPanel>
                                             <TextBlock Text="{Binding Workshop.CpuLevelDetail}" FontSize="{StaticResource FontSizeSmall}" Style="{StaticResource Muted}" Margin="0,6,0,0" TextWrapping="Wrap" />
                                             <Expander Style="{StaticResource QuietExpander}" Header="{x:Static app:Ui.MoreOptions}" Margin="0,8,0,0">
@@ -1681,7 +1690,7 @@
                                                 </StackPanel>
                                             </Expander>
                                             <ProgressBar AutomationProperties.Name="{x:Static app:Ui.ProgressLabel}" Height="6" Margin="0,12,0,0" Maximum="100" Visibility="{Binding Workshop.CpuProgress, Converter={StaticResource PositiveToVisibility}}" Value="{Binding Workshop.CpuProgress, Mode=OneWay}" />
-                                            <TextBlock Text="{Binding Workshop.CpuStatus}" TextWrapping="Wrap" Margin="0,8,0,0" />
+                                            <TextBlock Text="{Binding Workshop.CpuStatus}" Style="{StaticResource StatusLine}" Margin="0,8,0,0" />
                                         </StackPanel>
                                     </Border>
 
@@ -1697,7 +1706,7 @@
                                                           appearance:WhyDisabled.Explain="True" IsEnabled="{Binding Workshop.IsIdle, Mode=OneWay}" />
                                             </DockPanel>
                                             <ProgressBar AutomationProperties.Name="{x:Static app:Ui.ProgressLabel}" Height="6" Margin="0,12,0,0" Maximum="100" Visibility="{Binding Workshop.RamProgress, Converter={StaticResource PositiveToVisibility}}" Value="{Binding Workshop.RamProgress, Mode=OneWay}" />
-                                            <TextBlock Text="{Binding Workshop.RamStatus}" TextWrapping="Wrap" Margin="0,8,0,0" />
+                                            <TextBlock Text="{Binding Workshop.RamStatus}" Style="{StaticResource StatusLine}" Margin="0,8,0,0" />
                                         </StackPanel>
                                     </Border>
 
@@ -1706,17 +1715,21 @@
                                         <HeaderedContentControl Style="{StaticResource TestCardHeader}" Header="{x:Static app:Ui.VramTestTitle}" Content="&#xE7F4;" Tag="{DynamicResource PastelRoseStroke}" Foreground="{DynamicResource PastelRoseInk}" />
                                         <TextBlock Text="{x:Static app:Ui.VramTestIntro}" FontSize="{StaticResource FontSizeSmall}" Style="{StaticResource Muted}" />
                                         <WrapPanel Margin="0,12,0,0">
-                                            <TextBlock Text="{x:Static app:Ui.CardLabel}" VerticalAlignment="Center" Margin="0,0,8,0" />
-                                            <ComboBox AutomationProperties.Name="{x:Static app:Ui.CardLabel}" MinWidth="260" Margin="0,0,16,4" ItemsSource="{Binding Workshop.VramAdapters}" SelectedItem="{Binding Workshop.VramAdapter}"
-                                                      DisplayMemberPath="Label" appearance:WhyDisabled.Explain="True" IsEnabled="{Binding Workshop.IsIdle, Mode=OneWay}" />
-                                            <TextBlock Text="{x:Static app:Ui.SizeLabel}" VerticalAlignment="Center" Margin="0,0,8,0" />
-                                            <ComboBox AutomationProperties.Name="{x:Static app:Ui.SizeLabel}" MinWidth="200" Margin="0,0,16,4" ItemsSource="{Binding Workshop.VramSizes}" SelectedItem="{Binding Workshop.VramSize}"
-                                                      DisplayMemberPath="Label" appearance:WhyDisabled.Explain="True" IsEnabled="{Binding Workshop.IsIdle, Mode=OneWay}" />
+                                            <DockPanel>
+                                                <TextBlock Text="{x:Static app:Ui.CardLabel}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                                <ComboBox AutomationProperties.Name="{x:Static app:Ui.CardLabel}" MinWidth="260" Margin="0,0,16,4" ItemsSource="{Binding Workshop.VramAdapters}" SelectedItem="{Binding Workshop.VramAdapter}"
+                                                          DisplayMemberPath="Label" appearance:WhyDisabled.Explain="True" IsEnabled="{Binding Workshop.IsIdle, Mode=OneWay}" />
+                                            </DockPanel>
+                                            <DockPanel>
+                                                <TextBlock Text="{x:Static app:Ui.SizeLabel}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                                <ComboBox AutomationProperties.Name="{x:Static app:Ui.SizeLabel}" MinWidth="200" Margin="0,0,16,4" ItemsSource="{Binding Workshop.VramSizes}" SelectedItem="{Binding Workshop.VramSize}"
+                                                          DisplayMemberPath="Label" appearance:WhyDisabled.Explain="True" IsEnabled="{Binding Workshop.IsIdle, Mode=OneWay}" />
+                                            </DockPanel>
                                             <Button Style="{StaticResource PrimaryButton}" Padding="16,6" Margin="0,0,0,4"
                                                     Content="{x:Static app:Ui.Start}" Command="{Binding Workshop.StartVramTestCommand}" appearance:WhyDisabled.Explain="True" IsEnabled="{Binding Workshop.IsIdle, Mode=OneWay}" />
                                         </WrapPanel>
                                         <ProgressBar AutomationProperties.Name="{x:Static app:Ui.ProgressLabel}" Height="6" Margin="0,8,0,0" Maximum="100" Visibility="{Binding Workshop.VramProgress, Converter={StaticResource PositiveToVisibility}}" Value="{Binding Workshop.VramProgress, Mode=OneWay}" />
-                                        <TextBlock Text="{Binding Workshop.VramStatus}" TextWrapping="Wrap" Margin="0,8,0,0" />
+                                        <TextBlock Text="{Binding Workshop.VramStatus}" Style="{StaticResource StatusLine}" Margin="0,8,0,0" />
                                     </StackPanel>
                                 </Border>
 
@@ -1728,34 +1741,40 @@
                                         <Expander Style="{StaticResource QuietExpander}" Header="{x:Static app:Ui.FineTuningShow}" Margin="0,8,0,0" IsExpanded="{Binding Workshop.FineTuningOpen, Mode=OneWay}">
                                         <StackPanel>
                                         <WrapPanel Margin="0,12,0,0">
-                                            <TextBlock Text="{x:Static app:Ui.LoadLabel}" VerticalAlignment="Center" Margin="0,0,8,0" />
-                                            <ComboBox MinWidth="260" Margin="0,0,12,4" ItemsSource="{Binding Workshop.CpuModes}" SelectedItem="{Binding Workshop.CoreMode}"
-                                                      DisplayMemberPath="Label" appearance:WhyDisabled.Explain="True" IsEnabled="{Binding Workshop.IsIdle, Mode=OneWay}" AutomationProperties.Name="{x:Static app:Ui.LoadLabel}" />
+                                            <DockPanel>
+                                                <TextBlock Text="{x:Static app:Ui.LoadLabel}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                                <ComboBox MinWidth="260" Margin="0,0,12,4" ItemsSource="{Binding Workshop.CpuModes}" SelectedItem="{Binding Workshop.CoreMode}"
+                                                          DisplayMemberPath="Label" appearance:WhyDisabled.Explain="True" IsEnabled="{Binding Workshop.IsIdle, Mode=OneWay}" AutomationProperties.Name="{x:Static app:Ui.LoadLabel}" />
+                                            </DockPanel>
                                             <TextBlock Text="{Binding Workshop.CoreModeDetail}" FontSize="{StaticResource FontSizeSmall}" Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="0,0,0,4" />
                                         </WrapPanel>
                                         <WrapPanel Margin="0,4,0,0">
-                                            <TextBlock Text="{x:Static app:Ui.DurationLabel}" VerticalAlignment="Center" Margin="0,0,8,0" />
-                                            <ComboBox AutomationProperties.Name="{x:Static app:Ui.DurationLabel}" MinWidth="220" Margin="0,0,16,4" ItemsSource="{Binding Workshop.CoreDurations}" SelectedItem="{Binding Workshop.CoreDuration}"
-                                                      DisplayMemberPath="Label" appearance:WhyDisabled.Explain="True" IsEnabled="{Binding Workshop.IsIdle, Mode=OneWay}" />
+                                            <DockPanel>
+                                                <TextBlock Text="{x:Static app:Ui.DurationLabel}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                                <ComboBox AutomationProperties.Name="{x:Static app:Ui.DurationLabel}" MinWidth="220" Margin="0,0,16,4" ItemsSource="{Binding Workshop.CoreDurations}" SelectedItem="{Binding Workshop.CoreDuration}"
+                                                          DisplayMemberPath="Label" appearance:WhyDisabled.Explain="True" IsEnabled="{Binding Workshop.IsIdle, Mode=OneWay}" />
+                                            </DockPanel>
                                             <Button Style="{StaticResource PrimaryButton}" Padding="16,6" Margin="0,0,0,4"
                                                     Content="{x:Static app:Ui.Start}" Command="{Binding Workshop.StartCoreTestCommand}" appearance:WhyDisabled.Explain="True" IsEnabled="{Binding Workshop.IsIdle, Mode=OneWay}" />
                                         </WrapPanel>
                                         <ProgressBar AutomationProperties.Name="{x:Static app:Ui.ProgressLabel}" Height="6" Margin="0,8,0,0" Maximum="100" Visibility="{Binding Workshop.CoreProgress, Converter={StaticResource PositiveToVisibility}}" Value="{Binding Workshop.CoreProgress, Mode=OneWay}" />
-                                        <TextBlock Text="{Binding Workshop.CoreStatus}" TextWrapping="Wrap" Margin="0,8,0,0" />
+                                        <TextBlock Text="{Binding Workshop.CoreStatus}" Style="{StaticResource StatusLine}" Margin="0,8,0,0" />
 
                                         <!-- Programme complet : phase cœur par cœur puis phase de transitoires, sur plusieurs heures. -->
                                         <Border Style="{StaticResource Divider}" Margin="0,14,0,12" Background="{DynamicResource PastelSandStroke}" />
                                         <TextBlock Text="{x:Static app:Ui.CurveProgramTitle}" FontWeight="SemiBold" Foreground="{DynamicResource PastelSandInk}" />
                                         <TextBlock Text="{x:Static app:Ui.CurveProgramIntro}" FontSize="{StaticResource FontSizeSmall}" Style="{StaticResource Muted}" TextWrapping="Wrap" />
                                         <WrapPanel Margin="0,8,0,0">
-                                            <TextBlock Text="{x:Static app:Ui.DurationLabel}" VerticalAlignment="Center" Margin="0,0,8,0" />
-                                            <ComboBox MinWidth="220" Margin="0,0,16,4" ItemsSource="{Binding Workshop.CurvePrograms}" SelectedItem="{Binding Workshop.CurveProgram}"
-                                                      DisplayMemberPath="Label" appearance:WhyDisabled.Explain="True" IsEnabled="{Binding Workshop.IsIdle, Mode=OneWay}" AutomationProperties.Name="{x:Static app:Ui.CurveProgramTitle}" />
+                                            <DockPanel>
+                                                <TextBlock Text="{x:Static app:Ui.DurationLabel}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                                <ComboBox MinWidth="220" Margin="0,0,16,4" ItemsSource="{Binding Workshop.CurvePrograms}" SelectedItem="{Binding Workshop.CurveProgram}"
+                                                          DisplayMemberPath="Label" appearance:WhyDisabled.Explain="True" IsEnabled="{Binding Workshop.IsIdle, Mode=OneWay}" AutomationProperties.Name="{x:Static app:Ui.CurveProgramTitle}" />
+                                            </DockPanel>
                                             <Button Style="{StaticResource PrimaryButton}" Padding="16,6" Margin="0,0,0,4"
                                                     Content="{x:Static app:Ui.StartProgram}" Command="{Binding Workshop.StartCurveProgramCommand}" appearance:WhyDisabled.Explain="True" IsEnabled="{Binding Workshop.IsIdle, Mode=OneWay}" />
                                         </WrapPanel>
                                         <ProgressBar AutomationProperties.Name="{x:Static app:Ui.ProgressLabel}" Height="10" Margin="0,8,0,0" Maximum="100" Visibility="{Binding Workshop.CurveProgress, Converter={StaticResource PositiveToVisibility}}" Value="{Binding Workshop.CurveProgress, Mode=OneWay}" />
-                                        <TextBlock Text="{Binding Workshop.CurveStatus}" TextWrapping="Wrap" Margin="0,8,0,0" />
+                                        <TextBlock Text="{Binding Workshop.CurveStatus}" Style="{StaticResource StatusLine}" Margin="0,8,0,0" />
                                         <ItemsControl Focusable="False" ItemsSource="{Binding Workshop.CoreChips}" Margin="0,8,0,0" ItemsPanel="{StaticResource WrapItems}">
                                             <ItemsControl.ItemTemplate>
                                                 <DataTemplate DataType="{x:Type ws:CoreChipViewModel}">
@@ -1790,17 +1809,21 @@
                                             <HeaderedContentControl Style="{StaticResource TestCardHeader}" Header="{x:Static app:Ui.DiskTestTitle}" Content="&#xEDA2;" Tag="{DynamicResource PastelAquaStroke}" Foreground="{DynamicResource PastelAquaInk}" />
                                             <TextBlock Text="{x:Static app:Ui.DiskTestIntro}" FontSize="{StaticResource FontSizeSmall}" Style="{StaticResource Muted}" />
                                             <WrapPanel Margin="0,12,0,0">
-                                                <TextBlock Text="{x:Static app:Ui.DriveLabel}" VerticalAlignment="Center" Margin="0,0,8,0" />
-                                                <ComboBox AutomationProperties.Name="{x:Static app:Ui.DriveLabel}" MinWidth="200" Margin="0,0,12,4" ItemsSource="{Binding Workshop.Drives}" SelectedItem="{Binding Workshop.Drive}"
-                                                          DisplayMemberPath="Label" appearance:WhyDisabled.Explain="True" IsEnabled="{Binding Workshop.IsIdle, Mode=OneWay}" />
-                                                <TextBlock Text="{x:Static app:Ui.SizeLabel}" VerticalAlignment="Center" Margin="0,0,8,0" />
-                                                <ComboBox AutomationProperties.Name="{x:Static app:Ui.SizeLabel}" MinWidth="140" Margin="0,0,12,4" ItemsSource="{Binding Workshop.DiskSizes}" SelectedItem="{Binding Workshop.DiskSize}"
-                                                          DisplayMemberPath="Label" appearance:WhyDisabled.Explain="True" IsEnabled="{Binding Workshop.IsIdle, Mode=OneWay}" />
+                                                <DockPanel>
+                                                    <TextBlock Text="{x:Static app:Ui.DriveLabel}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                                    <ComboBox AutomationProperties.Name="{x:Static app:Ui.DriveLabel}" MinWidth="200" Margin="0,0,12,4" ItemsSource="{Binding Workshop.Drives}" SelectedItem="{Binding Workshop.Drive}"
+                                                              DisplayMemberPath="Label" appearance:WhyDisabled.Explain="True" IsEnabled="{Binding Workshop.IsIdle, Mode=OneWay}" />
+                                                </DockPanel>
+                                                <DockPanel>
+                                                    <TextBlock Text="{x:Static app:Ui.SizeLabel}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                                    <ComboBox AutomationProperties.Name="{x:Static app:Ui.SizeLabel}" MinWidth="140" Margin="0,0,12,4" ItemsSource="{Binding Workshop.DiskSizes}" SelectedItem="{Binding Workshop.DiskSize}"
+                                                              DisplayMemberPath="Label" appearance:WhyDisabled.Explain="True" IsEnabled="{Binding Workshop.IsIdle, Mode=OneWay}" />
+                                                </DockPanel>
                                                 <Button Style="{StaticResource PrimaryButton}" Padding="16,6" Margin="0,0,0,4"
                                                         Content="{x:Static app:Ui.Start}" Command="{Binding Workshop.StartDiskTestCommand}" appearance:WhyDisabled.Explain="True" IsEnabled="{Binding Workshop.IsIdle, Mode=OneWay}" />
                                             </WrapPanel>
                                             <ProgressBar AutomationProperties.Name="{x:Static app:Ui.ProgressLabel}" Height="6" Margin="0,8,0,0" Maximum="100" Visibility="{Binding Workshop.DiskProgress, Converter={StaticResource PositiveToVisibility}}" Value="{Binding Workshop.DiskProgress, Mode=OneWay}" />
-                                            <TextBlock Text="{Binding Workshop.DiskStatus}" TextWrapping="Wrap" Margin="0,8,0,0" />
+                                            <TextBlock Text="{Binding Workshop.DiskStatus}" Style="{StaticResource StatusLine}" Margin="0,8,0,0" />
                                         </StackPanel>
                                     </Border>
 
@@ -1826,9 +1849,11 @@
                                         <HeaderedContentControl Style="{StaticResource TestCardHeader}" Header="{x:Static app:Ui.LatencyTitle}" Content="&#xE767;" Tag="{DynamicResource PastelBlueStroke}" Foreground="{DynamicResource PastelBlueInk}" />
                                         <TextBlock Text="{x:Static app:Ui.LatencyIntro}" FontSize="{StaticResource FontSizeSmall}" Style="{StaticResource Muted}" />
                                         <WrapPanel Margin="0,12,0,0" appearance:WhyDisabled.Explain="True" IsEnabled="{Binding Source={x:Static vm:ElevationState.Current}, Path=IsFull, Mode=OneWay}">
-                                            <TextBlock Text="{x:Static app:Ui.DurationLabel}" VerticalAlignment="Center" Margin="0,0,8,0" />
-                                            <ComboBox AutomationProperties.Name="{x:Static app:Ui.DurationLabel}" MinWidth="200" Margin="0,0,12,4" ItemsSource="{Binding Workshop.LatencyDurations, Mode=OneWay}" SelectedItem="{Binding Workshop.LatencyDuration}"
-                                                      DisplayMemberPath="Label" appearance:WhyDisabled.Explain="True" IsEnabled="{Binding Workshop.IsNotLatencyRunning, Mode=OneWay}" />
+                                            <DockPanel>
+                                                <TextBlock Text="{x:Static app:Ui.DurationLabel}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                                <ComboBox AutomationProperties.Name="{x:Static app:Ui.DurationLabel}" MinWidth="200" Margin="0,0,12,4" ItemsSource="{Binding Workshop.LatencyDurations, Mode=OneWay}" SelectedItem="{Binding Workshop.LatencyDuration}"
+                                                          DisplayMemberPath="Label" appearance:WhyDisabled.Explain="True" IsEnabled="{Binding Workshop.IsNotLatencyRunning, Mode=OneWay}" />
+                                            </DockPanel>
                                             <Button Style="{StaticResource PrimaryButton}" Padding="16,6" Margin="0,0,0,4"
                                                     Content="{x:Static app:Ui.Start}" Command="{Binding Workshop.StartLatencyCommand}" appearance:WhyDisabled.Explain="True" IsEnabled="{Binding Workshop.IsNotLatencyRunning, Mode=OneWay}" />
                                         </WrapPanel>
@@ -1859,7 +1884,7 @@
                                         <HeaderedContentControl Style="{StaticResource TestCardHeader}" Header="{x:Static app:Ui.SpeakerTestTitle}" Content="&#xE767;" Tag="{DynamicResource PastelMintStroke}" Foreground="{DynamicResource PastelMintInk}" />
                                         <TextBlock Text="{x:Static app:Ui.SpeakerTestIntro}" FontSize="{StaticResource FontSizeSmall}" Style="{StaticResource Muted}" TextWrapping="Wrap" />
                                         <WrapPanel><Button Style="{StaticResource SoftButton}" Padding="16,6" Margin="0,10,8,0" Content="{x:Static app:Ui.SoundLeft}" Command="{Binding Workshop.PlayLeftCommand}" /><Button Style="{StaticResource SoftButton}" Padding="16,6" Margin="0,10,8,0" Content="{x:Static app:Ui.SoundRight}" Command="{Binding Workshop.PlayRightCommand}" /><Button Style="{StaticResource SoftButton}" Padding="16,6" Margin="0,10,8,0" Content="{x:Static app:Ui.SoundBoth}" Command="{Binding Workshop.PlayBothCommand}" /></WrapPanel>
-                                        <TextBlock Text="{Binding Workshop.DeviceStatus}" TextWrapping="Wrap" Margin="0,8,0,0" />
+                                        <TextBlock Text="{Binding Workshop.DeviceStatus}" Style="{StaticResource StatusLine}" Margin="0,8,0,0" />
                                     </StackPanel>
                                 </Border>
 
@@ -1873,7 +1898,7 @@
                                             <Button Style="{StaticResource DangerButton}" Padding="16,6" Margin="0,10,8,0" Content="{x:Static app:Ui.Stop}"
                                                     Command="{Binding Workshop.StopBatteryCommand}" Visibility="{Binding Workshop.IsBatteryMeasuring, Converter={StaticResource BoolToVisibility}}" />
                                         </WrapPanel>
-                                        <TextBlock Text="{Binding Workshop.BatteryStatus}" TextWrapping="Wrap" Margin="0,8,0,0" />
+                                        <TextBlock Text="{Binding Workshop.BatteryStatus}" Style="{StaticResource StatusLine}" Margin="0,8,0,0" />
                                     </StackPanel>
                                 </Border>
 
@@ -1888,7 +1913,7 @@
                                                     Command="{Binding Workshop.StopWifiWalkCommand}" Visibility="{Binding Workshop.IsWifiWalking, Converter={StaticResource BoolToVisibility}}" />
                                         </WrapPanel>
                                         <controls:Sparkline Height="50" Margin="0,8,0,0" Values="{Binding Workshop.WifiSeries, Mode=OneWay}" Maximum="100" Stroke="{DynamicResource PastelRoseInk}" />
-                                        <TextBlock Text="{Binding Workshop.WifiWalkStatus}" TextWrapping="Wrap" Margin="0,6,0,0" />
+                                        <TextBlock Text="{Binding Workshop.WifiWalkStatus}" Style="{StaticResource StatusLine}" Margin="0,6,0,0" />
                                     </StackPanel>
                                 </Border>
 
@@ -1901,7 +1926,7 @@
                                             <Button Style="{StaticResource PrimaryButton}" Padding="16,6" Margin="0,0,0,4" Content="{x:Static app:Ui.Start}" Command="{Binding Workshop.StartUsbCommand}" appearance:WhyDisabled.Explain="True" IsEnabled="{Binding Workshop.IsIdle, Mode=OneWay}" />
                                         </WrapPanel>
                                         <ProgressBar AutomationProperties.Name="{x:Static app:Ui.ProgressLabel}" Height="6" Margin="0,8,0,0" Maximum="100" Visibility="{Binding Workshop.UsbProgress, Converter={StaticResource PositiveToVisibility}}" Value="{Binding Workshop.UsbProgress, Mode=OneWay}" />
-                                        <TextBlock Text="{Binding Workshop.UsbStatus}" TextWrapping="Wrap" Margin="0,8,0,0" />
+                                        <TextBlock Text="{Binding Workshop.UsbStatus}" Style="{StaticResource StatusLine}" Margin="0,8,0,0" />
                                     </StackPanel>
                                 </Border>
 
@@ -1910,7 +1935,7 @@
                                         <HeaderedContentControl Style="{StaticResource TestCardHeader}" Header="{x:Static app:Ui.CoolingTestTitle}" Content="&#xE9CA;" Tag="{DynamicResource PastelAquaStroke}" Foreground="{DynamicResource PastelAquaInk}" />
                                         <TextBlock Text="{x:Static app:Ui.CoolingTestIntro}" FontSize="{StaticResource FontSizeSmall}" Style="{StaticResource Muted}" TextWrapping="Wrap" />
                                         <Button Style="{StaticResource PrimaryButton}" Padding="16,6" Margin="0,10,0,0" HorizontalAlignment="Left" Content="{x:Static app:Ui.Start}" Command="{Binding Workshop.StartCoolingCommand}" appearance:WhyDisabled.Explain="True" IsEnabled="{Binding Workshop.IsIdle, Mode=OneWay}" />
-                                        <TextBlock Text="{Binding Workshop.CoolingStatus}" TextWrapping="Wrap" Margin="0,8,0,0" />
+                                        <TextBlock Text="{Binding Workshop.CoolingStatus}" Style="{StaticResource StatusLine}" Margin="0,8,0,0" />
                                     </StackPanel>
                                 </Border>
 
@@ -1920,7 +1945,7 @@
                                         <HeaderedContentControl Style="{StaticResource TestCardHeader}" Header="{x:Static app:Ui.CombinedTestTitle}" Content="&#xE945;" Tag="{DynamicResource PastelSandStroke}" Foreground="{DynamicResource PastelSandInk}" />
                                         <TextBlock Text="{x:Static app:Ui.CombinedTestIntro}" FontSize="{StaticResource FontSizeSmall}" Style="{StaticResource Muted}" TextWrapping="Wrap" />
                                         <Button Style="{StaticResource PrimaryButton}" Padding="16,6" Margin="0,10,0,0" HorizontalAlignment="Left" Content="{x:Static app:Ui.Start}" Command="{Binding Workshop.StartCombinedCommand}" appearance:WhyDisabled.Explain="True" IsEnabled="{Binding Workshop.IsIdle, Mode=OneWay}" />
-                                        <TextBlock Text="{Binding Workshop.CombinedStatus}" TextWrapping="Wrap" Margin="0,8,0,0" />
+                                        <TextBlock Text="{Binding Workshop.CombinedStatus}" Style="{StaticResource StatusLine}" Margin="0,8,0,0" />
                                     </StackPanel>
                                 </Border>
 
@@ -1956,16 +1981,18 @@
                     <TabItem Header="{x:Static app:Ui.SectionStorage}" Style="{StaticResource SubPillTab}" Visibility="{Binding Workshop.ShowPcSections, Converter={StaticResource BoolToVisibility}}">
                         <DockPanel>
                             <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,8">
-                                <TextBlock Text="{x:Static app:Ui.DriveLabel}" VerticalAlignment="Center" Margin="0,0,8,0" />
-                                <ComboBox AutomationProperties.Name="{x:Static app:Ui.DriveLabel}" MinWidth="260" Margin="0,0,12,4" ItemsSource="{Binding Workshop.Drives}" SelectedItem="{Binding Workshop.Drive}" DisplayMemberPath="Label"
-                                          appearance:WhyDisabled.Explain="True" IsEnabled="{Binding Workshop.IsNotScanning, Mode=OneWay}" />
+                                <DockPanel>
+                                    <TextBlock Text="{x:Static app:Ui.DriveLabel}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                    <ComboBox AutomationProperties.Name="{x:Static app:Ui.DriveLabel}" MinWidth="260" Margin="0,0,12,4" ItemsSource="{Binding Workshop.Drives}" SelectedItem="{Binding Workshop.Drive}" DisplayMemberPath="Label"
+                                              appearance:WhyDisabled.Explain="True" IsEnabled="{Binding Workshop.IsNotScanning, Mode=OneWay}" />
+                                </DockPanel>
                                 <Button Style="{StaticResource PrimaryButton}" Padding="16,6" Margin="0,0,8,4" Content="{x:Static app:Ui.Analyze}"
                                         Command="{Binding Workshop.ScanCommand}" appearance:WhyDisabled.Explain="True" IsEnabled="{Binding Workshop.IsNotScanning, Mode=OneWay}" />
                                 <Button Style="{StaticResource DangerButton}" Padding="16,6" Margin="0,0,8,4" Content="{x:Static app:Ui.Stop}"
                                         Command="{Binding Workshop.StopScanCommand}" Visibility="{Binding Workshop.IsScanning, Converter={StaticResource BoolToVisibility}}" />
                                 <Button Padding="12,5" Margin="0,0,8,4" Content="{x:Static app:Ui.StorageSense}" Command="{Binding Workshop.StorageSettingsCommand}" />
                             </WrapPanel>
-                            <TextBlock DockPanel.Dock="Top" Text="{Binding Workshop.ScanStatus}" TextWrapping="Wrap" Style="{StaticResource Muted}" Margin="0,0,0,8" />
+                            <TextBlock DockPanel.Dock="Top" Text="{Binding Workshop.ScanStatus}" Style="{StaticResource MutedStatusLine}" Margin="0,0,0,8" />
                             <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
                                 <Button DockPanel.Dock="Left" Padding="12,4" Content="{x:Static app:Ui.GoUp}" Command="{Binding Workshop.UpCommand}" appearance:WhyDisabled.Explain="True" IsEnabled="{Binding Workshop.CanGoUp, Mode=OneWay}" />
                                 <Button DockPanel.Dock="Right" Padding="12,4" Content="{x:Static app:Ui.OpenInExplorer}" Command="{Binding Workshop.OpenCurrentFolderCommand}" />
@@ -2058,7 +2085,7 @@
                                 </WrapPanel>
                                 <TextBlock Text="{x:Static app:Ui.ReadMemoryNeedsRights}" TextWrapping="Wrap" FontWeight="SemiBold" Margin="0,0,0,4"
                                            Visibility="{Binding Source={x:Static vm:ElevationState.Current}, Path=ShowLimitedBanner, Converter={StaticResource BoolToVisibility}}" />
-                                <TextBlock Text="{Binding Workshop.MemoryStatus}" TextWrapping="Wrap" Style="{StaticResource Muted}" Margin="0,0,0,8" />
+                                <TextBlock Text="{Binding Workshop.MemoryStatus}" Style="{StaticResource MutedStatusLine}" Margin="0,0,0,8" />
                                 <Border Style="{StaticResource Card}" Margin="0,0,0,12" Visibility="{Binding Workshop.HasMemoryConfiguration, Converter={StaticResource BoolToVisibility}}">
                                     <StackPanel>
                                         <TextBlock Text="{x:Static app:Ui.MemoryAppliedTitle}" Style="{StaticResource CardTitle}" />
@@ -2136,7 +2163,7 @@
                     <TabItem Header="{x:Static app:Ui.SectionDrivers}" Style="{StaticResource SubPillTab}" Visibility="{Binding Workshop.ShowPcSections, Converter={StaticResource BoolToVisibility}}">
                         <ScrollViewer controls:PageScroll.Enabled="True" VerticalScrollBarVisibility="Auto">
                             <StackPanel>
-                                <TextBlock Text="{Binding Workshop.DriversStatus}" TextWrapping="Wrap" Style="{StaticResource Muted}" Margin="0,0,0,6" />
+                                <TextBlock Text="{Binding Workshop.DriversStatus}" Style="{StaticResource MutedStatusLine}" Margin="0,0,0,6" />
                                 <ProgressBar AutomationProperties.Name="{x:Static app:Ui.ProgressLabel}" IsIndeterminate="True" Height="4" Margin="0,0,0,10" Visibility="{Binding Workshop.IsReadingDrivers, Converter={StaticResource BoolToVisibility}}" />
                                 <UniformGrid Rows="1" Height="72" Margin="0,8,0,0" Visibility="{Binding Workshop.IsReadingDrivers, Converter={StaticResource BoolToVisibility}}">
                                     <Border Style="{StaticResource Skeleton}" />
@@ -2218,7 +2245,7 @@
                                             </Border>
                                             <TextBlock Text="{x:Static app:Ui.DriversAllTitle}" Style="{StaticResource CardTitle}" Margin="0" VerticalAlignment="Center" Foreground="{DynamicResource PastelBlueInk}" />
                                         </DockPanel>
-                                        <TextBlock Text="{Binding Workshop.DriversSummary}" TextWrapping="Wrap" FontWeight="SemiBold" Margin="0,0,0,4" />
+                                        <TextBlock Text="{Binding Workshop.DriversSummary}" Style="{StaticResource StatusLine}" FontWeight="SemiBold" Margin="0,0,0,4" />
                                         <Button Style="{StaticResource SoftButton}" Content="{x:Static app:Ui.ShowUnsignedDrivers}" Command="{Binding Workshop.ShowUnsignedDriversCommand}" HorizontalAlignment="Left" Margin="0,4,0,4"
                                                 Visibility="{Binding Workshop.HasUnsignedDrivers, Converter={StaticResource BoolToVisibility}}" />
                                         <Expander Style="{StaticResource QuietExpander}" Header="{x:Static app:Ui.DriversAllShow}" Margin="0,4,0,0" IsExpanded="{Binding Workshop.DriversListOpen}">
@@ -2235,14 +2262,14 @@
                                                   CanUserAddRows="False" CanUserDeleteRows="False" GridLinesVisibility="None" Height="440" BorderThickness="0" controls:WheelChain.PassAtEdge="True"
                                                   Background="{DynamicResource CardBackgroundFillColorDefaultBrush}" RowBackground="Transparent">
                                             <DataGrid.Columns>
-                                                <DataGridTextColumn Header="{x:Static app:Ui.ColumnFamily}" Binding="{Binding Group, Mode=OneWay}" Width="1.2*" ElementStyle="{StaticResource GridCell}" />
-                                                <DataGridTextColumn Header="{x:Static app:Ui.ColumnDevice}" Binding="{Binding Device, Mode=OneWay}" Width="2.6*" FontWeight="SemiBold" ElementStyle="{StaticResource GridCell}" />
-                                                <DataGridTextColumn Header="{x:Static app:Ui.ColumnVersion}" Binding="{Binding Version, Mode=OneWay}" Width="1.2*" ElementStyle="{StaticResource GridCell}" />
-                                                <DataGridTextColumn Header="{x:Static app:Ui.ColumnDate}" Binding="{Binding Date, Mode=OneWay}" SortMemberPath="DateValue" Width="0.9*" ElementStyle="{StaticResource GridCell}" />
-                                                <DataGridTextColumn Header="{x:Static app:Ui.ColumnAge}" Binding="{Binding Age, Mode=OneWay}" SortMemberPath="DateValue" Width="0.9*" ElementStyle="{StaticResource GridCell}" />
-                                                <DataGridTextColumn Header="{x:Static app:Ui.ColumnProvider}" Binding="{Binding Provider, Mode=OneWay}" Width="1.4*" ElementStyle="{StaticResource GridCell}" />
-                                                <DataGridTextColumn Header="{x:Static app:Ui.ColumnPackage}" Binding="{Binding Package, Mode=OneWay}" Width="0.9*" ElementStyle="{StaticResource GridCell}" />
-                                                <DataGridTextColumn Header="{x:Static app:Ui.ColumnSignature}" Binding="{Binding Signature, Mode=OneWay}" Width="1.4*" ElementStyle="{StaticResource GridCell}" />
+                                                <DataGridTextColumn Header="{x:Static app:Ui.ColumnFamily}" Binding="{Binding Group, Mode=OneWay}" Width="1.2*" MinWidth="76" ElementStyle="{StaticResource GridCell}" />
+                                                <DataGridTextColumn Header="{x:Static app:Ui.ColumnDevice}" Binding="{Binding Device, Mode=OneWay}" Width="2.6*" MinWidth="150" FontWeight="SemiBold" ElementStyle="{StaticResource GridCell}" />
+                                                <DataGridTextColumn Header="{x:Static app:Ui.ColumnVersion}" Binding="{Binding Version, Mode=OneWay}" Width="1.2*" MinWidth="94" ElementStyle="{StaticResource GridCell}" />
+                                                <DataGridTextColumn Header="{x:Static app:Ui.ColumnDate}" Binding="{Binding Date, Mode=OneWay}" SortMemberPath="DateValue" Width="0.9*" MinWidth="84" ElementStyle="{StaticResource GridCell}" />
+                                                <DataGridTextColumn Header="{x:Static app:Ui.ColumnAge}" Binding="{Binding Age, Mode=OneWay}" SortMemberPath="DateValue" Width="0.9*" MinWidth="88" ElementStyle="{StaticResource GridCell}" />
+                                                <DataGridTextColumn Header="{x:Static app:Ui.ColumnProvider}" Binding="{Binding Provider, Mode=OneWay}" Width="1.4*" MinWidth="94" ElementStyle="{StaticResource GridCell}" />
+                                                <DataGridTextColumn Header="{x:Static app:Ui.ColumnPackage}" Binding="{Binding Package, Mode=OneWay}" Width="0.9*" MinWidth="76" ElementStyle="{StaticResource GridCell}" />
+                                                <DataGridTextColumn Header="{x:Static app:Ui.ColumnSignature}" Binding="{Binding Signature, Mode=OneWay}" Width="1.4*" MinWidth="90" ElementStyle="{StaticResource GridCell}" />
                                             </DataGrid.Columns>
                                         </DataGrid>
                                         </StackPanel>
@@ -2289,7 +2316,7 @@
                                             </WrapPanel>
                                         </Grid>
                                         <!-- La même réponse qu'en haut de la page, à côté des boutons qui l'écrivent. -->
-                                        <TextBlock Text="{Binding Workshop.DriversStatus}" TextWrapping="Wrap" FontSize="{StaticResource FontSizeSmall}" Style="{StaticResource Muted}" Margin="0,4,0,0" />
+                                        <TextBlock Text="{Binding Workshop.DriversStatus}" FontSize="{StaticResource FontSizeSmall}" Style="{StaticResource MutedStatusLine}" Margin="0,4,0,0" />
                                     </StackPanel>
                                 </Border>
                             </StackPanel>
@@ -2334,7 +2361,7 @@
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
-                        <TextBlock Text="{Binding KeptRefreshStatus}" FontSize="{StaticResource FontSizeSmall}" Style="{StaticResource Muted}" TextWrapping="Wrap" />
+                        <TextBlock Text="{Binding KeptRefreshStatus}" FontSize="{StaticResource FontSizeSmall}" Style="{StaticResource MutedStatusLine}" />
                     </StackPanel>
                 </Border>
 
@@ -2418,15 +2445,21 @@
                             <HeaderedContentControl Style="{StaticResource TestCardHeader}" Header="{x:Static app:Ui.BenchmarkTitle}" Content="&#xE7FC;" Tag="{DynamicResource PastelRoseStroke}" Foreground="{DynamicResource PastelRoseInk}" />
                             <TextBlock Text="{x:Static app:Ui.BenchmarkIntro}" FontSize="{StaticResource FontSizeSmall}" Style="{StaticResource Muted}" TextWrapping="Wrap" />
                             <WrapPanel Margin="0,14,0,0">
-                                <TextBlock Text="{x:Static app:Ui.BenchmarkScopeLabel}" VerticalAlignment="Center" Margin="0,0,8,6" />
-                                <ComboBox AutomationProperties.Name="{x:Static app:Ui.BenchmarkScopeLabel}" MinWidth="320" Margin="0,0,18,6" ItemsSource="{Binding Workshop.BenchmarkScopes, Mode=OneWay}" SelectedItem="{Binding Workshop.BenchmarkScope}"
-                                          DisplayMemberPath="Label" appearance:WhyDisabled.Explain="True" IsEnabled="{Binding Workshop.IsNotBenchmarkRunning, Mode=OneWay}" />
-                                <TextBlock Text="{x:Static app:Ui.ApiLabel}" VerticalAlignment="Center" Margin="0,0,8,6" />
-                                <ComboBox AutomationProperties.Name="{x:Static app:Ui.ApiLabel}" MinWidth="200" Margin="0,0,18,6" ItemsSource="{Binding Workshop.BenchmarkApis, Mode=OneWay}" SelectedItem="{Binding Workshop.BenchmarkApi}"
-                                          DisplayMemberPath="Label" appearance:WhyDisabled.Explain="True" IsEnabled="{Binding Workshop.IsNotBenchmarkRunning, Mode=OneWay}" />
-                                <TextBlock Text="{x:Static app:Ui.ResolutionLabel}" VerticalAlignment="Center" Margin="0,0,8,6" />
-                                <ComboBox AutomationProperties.Name="{x:Static app:Ui.ResolutionLabel}" MinWidth="200" Margin="0,0,18,6" ItemsSource="{Binding Workshop.BenchmarkResolutions, Mode=OneWay}" SelectedItem="{Binding Workshop.BenchmarkResolution}"
-                                          DisplayMemberPath="Label" appearance:WhyDisabled.Explain="True" IsEnabled="{Binding Workshop.IsNotBenchmarkRunning, Mode=OneWay}" />
+                                <DockPanel>
+                                    <TextBlock Text="{x:Static app:Ui.BenchmarkScopeLabel}" VerticalAlignment="Center" Margin="0,0,8,6" />
+                                    <ComboBox AutomationProperties.Name="{x:Static app:Ui.BenchmarkScopeLabel}" MinWidth="320" Margin="0,0,18,6" ItemsSource="{Binding Workshop.BenchmarkScopes, Mode=OneWay}" SelectedItem="{Binding Workshop.BenchmarkScope}"
+                                              DisplayMemberPath="Label" appearance:WhyDisabled.Explain="True" IsEnabled="{Binding Workshop.IsNotBenchmarkRunning, Mode=OneWay}" />
+                                </DockPanel>
+                                <DockPanel>
+                                    <TextBlock Text="{x:Static app:Ui.ApiLabel}" VerticalAlignment="Center" Margin="0,0,8,6" />
+                                    <ComboBox AutomationProperties.Name="{x:Static app:Ui.ApiLabel}" MinWidth="200" Margin="0,0,18,6" ItemsSource="{Binding Workshop.BenchmarkApis, Mode=OneWay}" SelectedItem="{Binding Workshop.BenchmarkApi}"
+                                              DisplayMemberPath="Label" appearance:WhyDisabled.Explain="True" IsEnabled="{Binding Workshop.IsNotBenchmarkRunning, Mode=OneWay}" />
+                                </DockPanel>
+                                <DockPanel>
+                                    <TextBlock Text="{x:Static app:Ui.ResolutionLabel}" VerticalAlignment="Center" Margin="0,0,8,6" />
+                                    <ComboBox AutomationProperties.Name="{x:Static app:Ui.ResolutionLabel}" MinWidth="200" Margin="0,0,18,6" ItemsSource="{Binding Workshop.BenchmarkResolutions, Mode=OneWay}" SelectedItem="{Binding Workshop.BenchmarkResolution}"
+                                              DisplayMemberPath="Label" appearance:WhyDisabled.Explain="True" IsEnabled="{Binding Workshop.IsNotBenchmarkRunning, Mode=OneWay}" />
+                                </DockPanel>
                                 <CheckBox Content="{x:Static app:Ui.BenchmarkRayTracingOption}" IsChecked="{Binding Workshop.BenchmarkIncludeRayTracing}" ToolTip="{x:Static app:Ui.BenchmarkRayTracingTip}"
                                           VerticalAlignment="Center" Margin="0,0,0,6" appearance:WhyDisabled.Explain="True" IsEnabled="{Binding Workshop.IsNotBenchmarkRunning, Mode=OneWay}" />
                             </WrapPanel>
@@ -2441,7 +2474,7 @@
                                     <Border Style="{StaticResource Skeleton}" />
                                     <Border Style="{StaticResource Skeleton}" />
                                 </UniformGrid>
-                            <TextBlock Text="{Binding Workshop.BenchmarkStatus, Mode=OneWay}" TextWrapping="Wrap" Margin="0,8,0,0" />
+                            <TextBlock Text="{Binding Workshop.BenchmarkStatus, Mode=OneWay}" Style="{StaticResource StatusLine}" Margin="0,8,0,0" />
                         </StackPanel>
                     </Border>
 
@@ -2462,7 +2495,8 @@
                                            Foreground="{DynamicResource PastelRoseInk}" Visibility="{Binding Workshop.HasBenchmarkOldEdition, Converter={StaticResource BoolToVisibility}}" />
                             </StackPanel>
                         </DockPanel>
-                        <UniformGrid Rows="1" Margin="-6,0,-6,0">
+                        <!-- Quatre tuiles côte à côte, deux par deux dans une petite fenêtre : un titre n'y est plus coupé au milieu d'un mot. -->
+                        <controls:FittingGrid MinItemWidth="190" Margin="-6,0,-6,0">
                             <Button Style="{StaticResource ActionCard}" Margin="6" Tag="all" Click="OnBenchmarkDetail" ToolTip="{x:Static app:Ui.BenchmarkTileHint}" AutomationProperties.Name="{x:Static app:Ui.BenchmarkCombined}"
                                     Background="{DynamicResource PastelLilac}" BorderBrush="{DynamicResource PastelLilacStroke}">
                                 <StackPanel>
@@ -2531,7 +2565,7 @@
                                     <TextBlock Text="{Binding Workshop.BenchmarkGpuName, Mode=OneWay}" Style="{StaticResource Muted}" FontSize="{StaticResource FontSizeNote}" TextWrapping="Wrap" Margin="0,2,0,0" />
                                 </StackPanel>
                             </Button>
-                        </UniformGrid>
+                        </controls:FittingGrid>
 
                         <TextBlock Text="{Binding Workshop.BenchmarkRayTracingNote, Mode=OneWay}" Style="{StaticResource Muted}" FontSize="{StaticResource FontSizeSmall}" TextWrapping="Wrap" Margin="2,10,0,0"
                                    Visibility="{Binding Workshop.HasBenchmarkRayTracingNote, Converter={StaticResource BoolToVisibility}}" />
@@ -2568,7 +2602,7 @@
                                 <WrapPanel Margin="0,8,0,0">
                                     <Button Style="{StaticResource SoftButton}" Content="{x:Static app:Ui.BenchmarkCompareButton}" Command="{Binding Workshop.CompareBenchmarkCommand}" Margin="0,0,8,6" Padding="14,6" />
                                 </WrapPanel>
-                                <TextBlock Text="{Binding Workshop.BenchmarkCompareStatus, Mode=OneWay}" TextWrapping="Wrap" Style="{StaticResource Muted}" />
+                                <TextBlock Text="{Binding Workshop.BenchmarkCompareStatus, Mode=OneWay}" Style="{StaticResource MutedStatusLine}" />
                                 <StackPanel Margin="0,8,0,0" Visibility="{Binding Workshop.HasBenchmarkComparison, Converter={StaticResource BoolToVisibility}}">
                                     <TextBlock Text="{Binding Workshop.BenchmarkCompareTitle, Mode=OneWay}" TextWrapping="Wrap" FontWeight="SemiBold" />
                                     <TextBlock Text="{Binding Workshop.BenchmarkCompareWarning, Mode=OneWay}" TextWrapping="Wrap" Foreground="{DynamicResource PastelRoseInk}" Margin="0,4,0,0"

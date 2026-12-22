@@ -36,8 +36,8 @@
         </DockPanel>
 
         <StackPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
-            <TextBlock Text="{Binding ErrorsStatus}" FontSize="{StaticResource FontSizeNote}" Foreground="{DynamicResource PastelSandInk}" TextWrapping="Wrap" />
-            <TextBlock Text="{Binding Status}" FontSize="{StaticResource FontSizeNote}" Style="{StaticResource Muted}" />
+            <TextBlock Text="{Binding ErrorsStatus}" Style="{StaticResource StatusLine}" FontSize="{StaticResource FontSizeNote}" Foreground="{DynamicResource PastelSandInk}" />
+            <TextBlock Text="{Binding Status}" FontSize="{StaticResource FontSizeNote}" Style="{StaticResource MutedStatusLine}" />
         </StackPanel>
 
         <!-- Un seul défilement pour tous les blocs et les mesures : l'en-tête et la ligne d'état restent visibles. -->
@@ -51,7 +51,7 @@
                                     Background="{DynamicResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{DynamicResource PastelLilacStroke}" />
                             <StackPanel>
                                 <TextBlock Text="{x:Static app:Ui.FpsTitle}" FontWeight="SemiBold" Foreground="{DynamicResource PastelLilacInk}" />
-                                <TextBlock Text="{Binding FpsStatus}" FontSize="{StaticResource FontSizeSmall}" Style="{StaticResource Muted}" TextWrapping="Wrap" />
+                                <TextBlock Text="{Binding FpsStatus}" FontSize="{StaticResource FontSizeSmall}" Style="{StaticResource MutedStatusLine}" />
                             </StackPanel>
                         </DockPanel>
                         <StackPanel Visibility="{Binding IsMeasuringFps, Converter={StaticResource BoolToVisibility}}" Margin="0,8,0,0">
@@ -121,7 +121,7 @@
                         <StackPanel>
                             <TextBlock Text="{x:Static app:Ui.MonitorHardwareErrors}" Style="{StaticResource SectionLabel}" />
                             <TextBlock Text="{Binding HardwareErrors}" Style="{StaticResource MetricValue}" Foreground="{Binding HardwareBrush}" />
-                            <TextBlock Text="{Binding HardwareDetail}" FontSize="{StaticResource FontSizeSmall}" Style="{StaticResource Muted}" />
+                            <TextBlock Text="{Binding HardwareDetail}" FontSize="{StaticResource FontSizeSmall}" Style="{StaticResource MutedStatusLine}" />
                         </StackPanel>
                     </Border>
                     <Border Grid.Column="2" Style="{StaticResource Banner}" BorderBrush="{Binding WindowsBrush}" Margin="0" ToolTip="{x:Static app:Ui.MonitorWindowsTip}">
@@ -143,7 +143,7 @@
                                     Visibility="{Binding IsRecording, Converter={StaticResource BoolToVisibility}}" />
                             <Button DockPanel.Dock="Right" Style="{StaticResource PrimaryButton}" Content="{x:Static app:Ui.StartRecording}" Command="{Binding StartRecordingCommand}" Padding="12,4" Margin="8,0,0,0"
                                     Visibility="{Binding IsNotRecording, Converter={StaticResource BoolToVisibility}}" />
-                            <TextBlock Text="{Binding RecordingStatus}" TextWrapping="Wrap" FontSize="{StaticResource FontSizeSmall}" VerticalAlignment="Center" />
+                            <TextBlock Text="{Binding RecordingStatus}" Style="{StaticResource StatusLine}" FontSize="{StaticResource FontSizeSmall}" VerticalAlignment="Center" />
                         </DockPanel>
                         <TextBlock Text="{Binding RecordingSummary}" TextWrapping="Wrap" Margin="0,8,0,0"
                                    Visibility="{Binding HasRecordingSummary, Converter={StaticResource BoolToVisibility}}" />

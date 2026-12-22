@@ -9,6 +9,7 @@ public partial class LaptopChoiceWindow : Window
     public LaptopChoiceWindow()
     {
         InitializeComponent();
+        Controls.ScreenFit.Apply(this);
     }
 
     public LaptopPowerChoice Choice { get; private set; } = LaptopPowerChoice.Performance;

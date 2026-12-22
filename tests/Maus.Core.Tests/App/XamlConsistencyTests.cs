@@ -294,6 +294,49 @@ public partial class XamlConsistencyTests
     }
 
     [Fact]
+    public void A_status_line_takes_no_room_while_it_is_empty()
+    {
+        // Une ligne d'état est vide avant le premier clic. Un « Visibility » sur l'élément l'emporterait sur le déclencheur du style.
+        var styles = Document("Maus.xaml").Descendants().Where(e => Attribute(e, "Key") is "StatusLine" or "MutedStatusLine").ToList();
+        Assert.Equal(2, styles.Count);
+        Assert.All(styles, style => Assert.Single(style.Descendants(), e => e.Name.LocalName == "Trigger" && Attribute(e, "Property") == "Text" && Attribute(e, "Value")?.Length == 0));
+
+        var lines = XamlFiles()
+            .SelectMany(f => XDocument.Load(f).Descendants().Where(e => e.Name.LocalName == "TextBlock" && StatusBinding().IsMatch(Attribute(e, "Text") ?? string.Empty)).Select(e => (File: Path.GetFileName(f), Element: e)))
+            .ToList();
+        Assert.True(lines.Count > 30, $"{lines.Count} lignes d'état seulement : le motif du test ne trouve plus rien");
+        // Exceptées : les tuiles à hauteur fixe des Tests, une ligne à droite d'un bouton, qui ne prend pas de hauteur en plus, et celle
+        // dont le cadre se cache lui-même.
+        var offenders = lines
+            .Where(l => Attribute(l.Element, "MaxHeight") is null && !BesideAButton(l.Element) && (l.Element.Parent?.Name.LocalName != "Border" || Attribute(l.Element.Parent, "Visibility") is null))
+            .Where(l => Attribute(l.Element, "Style") is "{StaticResource StatusLine}" or "{StaticResource MutedStatusLine}"
+                ? Attribute(l.Element, "Visibility") is not null
+                : Attribute(l.Element, "Visibility") is null)
+            .Select(l => $"{l.File} : {Attribute(l.Element, "Text")}")
+            .ToList();
+
+        Assert.True(offenders.Count == 0, "Lignes d'état qui gardent leur place une fois vides : " + string.Join(", ", offenders));
+    }
+
+    private static bool BesideAButton(XElement line) => line.Parent is { } row && Attribute(row, "Orientation") == "Horizontal" && row.Elements().Any(e => e.Name.LocalName == "Button");
+
+    [GeneratedRegex(@"^\{Binding [\w.]*Status(?:, Mode=OneWay)?\}$")]
+    private static partial Regex StatusBinding();
+
+    [Fact]
+    public void A_label_never_leaves_its_list()
+    {
+        // Dans une rangée qui passe à la ligne, une étiquette pouvait rester seule au bout de la première, sa liste au début de la suivante.
+        var offenders = XamlFiles()
+            .SelectMany(f => XDocument.Load(f).Descendants().Where(e => e.Name.LocalName == "WrapPanel").SelectMany(p => p.Elements().Zip(p.Elements().Skip(1)))
+                .Where(pair => pair.First.Name.LocalName == "TextBlock" && pair.Second.Name.LocalName is "ComboBox" or "TextBox")
+                .Select(pair => $"{Path.GetFileName(f)} : {Attribute(pair.First, "Text")}"))
+            .ToList();
+
+        Assert.True(offenders.Count == 0, "Étiquettes à grouper avec leur liste : " + string.Join(", ", offenders));
+    }
+
+    [Fact]
     public void A_tall_window_fits_the_screen_before_it_opens()
     {
         // 1080p : 672 de haut utile à 150 %, 492 à 200 %. La fenêtre de surveillance règle elle-même sa place et sa hauteur.
@@ -307,6 +350,15 @@ public partial class XamlConsistencyTests
 
         // Celle-ci se règle sur son contenu : pas de hauteur fixe à lire.
         Assert.Matches(FitsBeforeOpening(), File.ReadAllText(Path.Combine(AppFolder(), "Views", "DisclaimerWindow.xaml.cs")));
+        Assert.Matches(FitsBeforeOpening(), File.ReadAllText(Path.Combine(AppFolder(), "Views", "LaptopChoiceWindow.xaml.cs")));
+        Assert.Contains("Controls.ScreenFit.Apply(this);", File.ReadAllText(Path.Combine(AppFolder(), "Views", "MausDialog.cs")), StringComparison.Ordinal);
+        foreach (var dialog in Directory.EnumerateFiles(Path.Combine(AppFolder(), "Views"), "*.cs").Select(File.ReadAllText).Where(code => code.Contains(" : MausDialog", StringComparison.Ordinal)))
+        {
+            // Le contenu passe par « Fill », qui garde les boutons à l'écran.
+            Assert.Matches(@"\bFill\(", dialog);
+            Assert.DoesNotMatch(@"\bContent = panel;", dialog);
+        }
+
         foreach (var question in new[] { "QuestionWindow.cs", "EngineConfirmationWindow.cs" })
         {
             Assert.Contains("MaxHeight = Controls.ScreenFit.TextHeight(", File.ReadAllText(Path.Combine(AppFolder(), "Views", question)), StringComparison.Ordinal);
