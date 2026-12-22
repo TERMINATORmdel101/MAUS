@@ -163,6 +163,52 @@ public sealed class KeptTitlesTests : IDisposable
         Assert.Equal(Texts.T("Fréquence d'actualisation : {0}", name), KeptTitles.Translate("Fréquence d'actualisation : " + name));
     }
 
+    /// <summary>Le numéro d'un module se nomme dans la langue du jour ; un fichier plus ancien garde des titres, retrouvés comme les autres.</summary>
+    [Fact]
+    public void Modules_a_weekly_audit_could_not_check_are_named_in_the_language_of_today()
+    {
+        var at = Day.AddDays(-7);
+        Texts.Use("de");
+        Directory.CreateDirectory(_folder);
+        File.WriteAllText(FilePath, System.Text.Json.JsonSerializer.Serialize(new[] { new WeeklyAttempt(at, [Texts.T("Réparation de Windows"), "BIOS", "Ein alter Titel"], at.AddMinutes(4)) }));
+        var attempts = new WeeklyAttempts(FilePath);
+        attempts.Finish(Day, Day.AddMinutes(4), ["M02", "M08", "M99"]);
+
+        Assert.Contains("\"M02\"", File.ReadAllText(FilePath), StringComparison.Ordinal);
+        foreach (var (language, _) in Texts.Languages)
+        {
+            Texts.Use(language);
+            var kept = attempts.Load();
+            Assert.Equal([Texts.T("Réparation de Windows"), "BIOS", "Ein alter Titel"], kept[0].Unchecked);
+            Assert.Equal([Texts.T("Réparation de Windows"), "BIOS", "M99"], kept[1].Unchecked);
+        }
+    }
+
+    /// <summary>Le journal garde les titres de la langue du jour de la correction : la carte du Suivi les montre dans celle d'aujourd'hui.</summary>
+    [Fact]
+    public void A_fix_made_in_another_language_is_named_in_the_language_of_today()
+    {
+        static Maus.Core.Fixes.JournalEntry Applied(string id, string title) => new()
+        {
+            ChangeId = id,
+            ModuleId = "M04",
+            ChangeTitle = title,
+            Key = Maus.Core.Fixes.SettingKey.Registry("HKLM", @"Software\Essai", id),
+            State = Maus.Core.Fixes.EntryState.Applied,
+        };
+
+        Texts.Use("de");
+        var session = new Maus.Core.Fixes.JournalSession { Id = "s", CreatedAt = Day, Entries = [Applied("a", Texts.T("Couper l'historique des activités")), Applied("b", "Ein alter Titel")] };
+
+        foreach (var (language, _) in Texts.Languages)
+        {
+            Texts.Use(language);
+            var titles = Maus.Core.Follow.WindowsUndid.Compare([session], null, null, null, null).Fixes.ToDictionary(f => f.ChangeId, f => f.Title);
+            Assert.Equal(Texts.T("Couper l'historique des activités"), titles["a"]);
+            Assert.Equal("Ein alter Titel", titles["b"]);
+        }
+    }
+
     [Fact]
     public void Titles_that_are_not_from_maus_have_no_language()
     {

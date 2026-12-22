@@ -96,6 +96,14 @@ public class ScheduledAuditTests
         }
     }
 
+    /// <summary>Le dernier chemin n'a pas besoin du réseau : son fichier est absent, et il n'est pas dit « introuvable » pour autant.</summary>
+    [Theory]
+    [InlineData(@"\\serveur.invalid\partage\MAUS.exe")]
+    [InlineData("//serveur.invalid/partage/MAUS.exe")]
+    [InlineData(@"\??\UNC\serveur.invalid\partage\MAUS.exe")]
+    [InlineData(@"\\?\C:\absent\MAUS.exe")]
+    public void A_network_or_device_path_is_never_called_missing(string path) => Assert.False(ScheduledAudit.IsProgramMissing(path));
+
     [Fact]
     public void The_summary_without_a_score_names_only_modules_that_really_failed()
     {

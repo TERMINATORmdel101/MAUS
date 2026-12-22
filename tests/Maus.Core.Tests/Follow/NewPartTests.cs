@@ -245,6 +245,29 @@ public sealed class NewPartTests : IDisposable
         Assert.Empty(NewPartView.Select(PartKind.Screen, string.Empty, checks));
     }
 
+    /// <summary>Même règle pour une carte graphique et un disque : chacun ne montre que ce qui porte son nom entier.</summary>
+    [Fact]
+    public void A_card_or_a_disk_whose_name_begins_another_one_only_shows_its_own_results()
+    {
+        var checks = new List<PartCheck>
+        {
+            new("M09.driver.0", "M09", "Version du pilote : NVIDIA GeForce RTX 4070 Ti", FindingStatus.Warning, "560"),
+            new("M09.driver.1", "M09", "Pilote : NVIDIA GeForce RTX 4070", FindingStatus.Info, "560"),
+            new("M11.disk-0-health", "M11", "Santé du disque SSD 990 PRO", FindingStatus.Ok),
+            new("M11.disk-0-nvme", "M11", "Journal de santé NVMe : SSD 990 PRO", FindingStatus.Ok),
+            new("M11.disk-0-reliability", "M11", "Erreurs et température du disque SSD 990 PRO", FindingStatus.Ok),
+            new("M11.disk-1-health", "M11", "Santé du disque SSD 990", FindingStatus.Problem),
+            new("M11.disk-1-reliability", "M11", "Usure, erreurs et température du disque SSD 990", FindingStatus.Problem),
+            new("M11.trim", "M11", "TRIM pour les SSD", FindingStatus.Ok),
+        };
+
+        IEnumerable<string> Shown(PartKind kind, string name) => NewPartView.Select(kind, name, checks).Select(c => c.Id);
+        Assert.Equal(["M09.driver.1"], Shown(PartKind.Graphics, "NVIDIA GeForce RTX 4070"));
+        Assert.Equal(["M09.driver.0"], Shown(PartKind.Graphics, "NVIDIA GeForce RTX 4070 Ti"));
+        Assert.Equal(["M11.disk-1-health", "M11.disk-1-reliability", "M11.trim"], Shown(PartKind.Disk, "SSD 990"));
+        Assert.Equal(["M11.disk-0-health", "M11.disk-0-nvme", "M11.disk-0-reliability", "M11.trim"], Shown(PartKind.Disk, "SSD 990 PRO"));
+    }
+
     [Fact]
     public void A_part_added_then_gone_keeps_its_date_without_advice_or_button()
     {

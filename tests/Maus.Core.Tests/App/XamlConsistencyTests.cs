@@ -180,15 +180,18 @@ public partial class XamlConsistencyTests
     public void Inputs_have_a_name_for_screen_readers()
     {
         // Liste déroulante, case à cocher sans texte, zone de saisie : le Narrateur doit pouvoir dire à quoi elle sert.
-        // Exemptés : un contrôle qui porte son propre texte (Content ou contenu entre balises) et un texte en lecture seule.
+        // Exemptés : un contrôle qui porte son propre texte (Content, ou un texte entre ses balises) et un texte en lecture seule. Un
+        // panneau entre les balises n'est pas un texte : WPF n'en tire aucun nom.
         var offenders = new List<string>();
         foreach (var file in XamlFiles())
         {
-            foreach (Match match in InputElement().Matches(File.ReadAllText(file)))
+            var xaml = File.ReadAllText(file);
+            foreach (Match match in InputElement().Matches(xaml))
             {
                 var tag = match.Value;
                 var named = tag.Contains("AutomationProperties.Name", StringComparison.Ordinal) || tag.Contains("AutomationProperties.LabeledBy", StringComparison.Ordinal);
-                var selfLabelled = tag.Contains("Content=", StringComparison.Ordinal) || !tag.EndsWith("/>", StringComparison.Ordinal);
+                var selfLabelled = tag.Contains("Content=", StringComparison.Ordinal)
+                    || (!tag.EndsWith("/>", StringComparison.Ordinal) && OwnText().IsMatch(xaml.AsSpan(match.Index + match.Length)));
                 var readOnly = tag.Contains("IsReadOnly=\"True\"", StringComparison.Ordinal);
                 if (!named && !selfLabelled && !readOnly)
                 {
@@ -579,6 +582,10 @@ public partial class XamlConsistencyTests
 
     [GeneratedRegex(@"<(ComboBox|CheckBox|TextBox|Slider|PasswordBox)\b[^>]*>", RegexOptions.Singleline)]
     private static partial Regex InputElement();
+
+    /// <summary>Contenu qui donne son nom au contrôle : du texte, ou un seul bloc de texte.</summary>
+    [GeneratedRegex(@"^\s*(?:[^<\s]|<(?:TextBlock|AccessText)\b)")]
+    private static partial Regex OwnText();
 
     [GeneratedRegex(@"x:Key=""([^""]+)""")]
     private static partial Regex Key();

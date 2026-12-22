@@ -105,7 +105,8 @@ public static class WindowsUndid
         var (state, reason) = own.Count == 0
             ? (FixHoldState.NotChecked, NotCheckedReason.OtherAccount)
             : StateOf(latest, last, lastAudit, plan);
-        return new(latest.Entry.ChangeId, latest.Entry.ChangeTitle, latest.AppliedOn, state, reason, note);
+        var title = Localization.KeptTitles.InTodaysLanguage(latest.Entry.ChangeTitle, [.. latest.Session.Entries.Select(e => e.ChangeTitle).Distinct(StringComparer.Ordinal)]);
+        return new(latest.Entry.ChangeId, title, latest.AppliedOn, state, reason, note);
     }
 
     /// <param name="last">Valeurs écrites par cette correction dans la dernière séance qui l'a faite.</param>
@@ -145,6 +146,12 @@ public static class WindowsUndid
             return finding.Status switch
             {
                 FindingStatus.Unknown => (FixHoldState.NotChecked, NotCheckedReason.ValueNotRead),
+
+                // Simple information seulement quand la valeur n'est plus celle de MAUS (sinon le constat est conforme).
+                FindingStatus.Info when id == "M06.visualfx-mode" => (FixHoldState.NotInPlace, NotCheckedReason.None),
+
+                // Fonction abandonnée par Microsoft : l'audit ne juge plus ces stratégies sur les nouvelles versions de Windows.
+                FindingStatus.Info when id == "M04.activity-history" && IsActivityHistoryDiscontinued(lastAudit.Build) => (FixHoldState.NotChecked, NotCheckedReason.ValueNotRead),
                 FindingStatus.Ok or FindingStatus.Info => (FixHoldState.InPlace, NotCheckedReason.None),
                 _ => StillDeviating(id, last, plan),
             };
@@ -155,6 +162,10 @@ public static class WindowsUndid
             ? (FixHoldState.NotChecked, NotCheckedReason.NeedsNewAudit)
             : (FixHoldState.InPlace, NotCheckedReason.None);
     }
+
+    private static bool IsActivityHistoryDiscontinued(string? fullBuild) =>
+        int.TryParse(fullBuild?.Split('.')[0], System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var build)
+        && build >= Modules.M04Privacy.PrivacyRegistryChecks.ActivityHistoryDiscontinuedBuild;
 
     /// <summary>
     /// Le constat est toujours en écart, mais une autre correction peut en être la raison : le plan dit laquelle. Une valeur de celle-ci qu'il

@@ -25,7 +25,7 @@ internal static class PrivacyRegistryChecks
     /// Microsoft Learn (« Windows Essential Services and Connected Experiences Guide », page mise à jour le 01/12/2026), la fonction existe
     /// dans les versions sorties avant cette date et elle est abandonnée (« discontinued ») dans les nouvelles.
     /// </summary>
-    private const int ActivityHistoryDiscontinuedBuild = 26100;
+    internal const int ActivityHistoryDiscontinuedBuild = 26100;
 
     internal static readonly string[] SettingsSuggestionValues =
         ["SubscribedContent-338393Enabled", "SubscribedContent-353694Enabled", "SubscribedContent-353696Enabled"];

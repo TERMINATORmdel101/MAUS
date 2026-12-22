@@ -3,8 +3,8 @@
 ;   --define=AppVersion=<version de Directory.Build.props>  --define=SourceDir=<dossier publié>  --define=OutputDir=<sortie>
 ;
 ; Choix :
-; - Program Files (protégé) : l'audit automatique de la semaine n'est proposé que depuis un dossier que seul un
-;   administrateur peut modifier (ScheduledAudit.IsProtectedLocation).
+; - Program Files (protégé) : seul un administrateur peut y remplacer MAUS.exe, que MAUS relance avec les droits
+;   administrateur. Ailleurs, MAUS prévient avant de les demander (ScheduledAudit.IsInProtectedFolder).
 ; - Application autonome (.NET inclus) : rien d'autre à installer.
 ; - Désinstallation : retire les fichiers, les raccourcis et la tâche planifiée « MAUS\WeeklyAudit » de MAUS.
 ;   Le journal des corrections (%ProgramData%\MAUS\journal) est gardé : il contient les valeurs d'origine des réglages

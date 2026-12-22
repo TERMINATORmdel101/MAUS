@@ -98,12 +98,12 @@ public static class ScheduledAudit
 
     /// <summary>
     /// Vrai seulement si Windows répond que le fichier n'existe pas. Un accès refusé, une erreur de lecture ou un chemin incomplet
-    /// ne prouvent rien : faux.
+    /// ne prouvent rien : faux. Un chemin réseau ou de périphérique n'est jamais ouvert (connexion sortante) : faux.
     /// </summary>
     public static bool IsProgramMissing(string path)
     {
         ArgumentNullException.ThrowIfNull(path);
-        if (!Path.IsPathFullyQualified(path))
+        if (!Workshop.SpaceAnalyzer.IsLocalRoot(path) || Platform.FinalPath.IsOnNetworkDrive(path))
         {
             return false;
         }

@@ -230,6 +230,20 @@ public sealed partial class MainViewModel
         }
     }
 
+    /// <summary>Relit la tâche après un changement : un échec de cette lecture ne remplace jamais le résultat du changement.</summary>
+    private async Task ReloadScheduleAsync()
+    {
+        try
+        {
+            await LoadScheduleAsync();
+        }
+        catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException or InvalidOperationException
+            or System.ComponentModel.Win32Exception or System.Security.SecurityException or Maus.Core.Engine.Broker.EngineException)
+        {
+            Maus.Core.Diagnostics.Breadcrumbs.Add("audit hebdomadaire : tâche non relue après un changement (" + ex.GetType().Name + ")");
+        }
+    }
+
     /// <summary>« Remettre en place » : même jour, par le moteur (autorisation de Windows), après une question.</summary>
     private async Task MoveScheduleAsync()
     {
@@ -254,6 +268,13 @@ public sealed partial class MainViewModel
         try
         {
             var error = await Engine.SetScheduleAsync(day, CancellationToken.None);
+            if (error is null)
+            {
+                // Vrai dès maintenant, même si la relecture échoue ; une relecture réussie remet l'état réel.
+                _outdatedDay = null;
+                OnPropertyChanged(nameof(IsScheduleOutdated));
+            }
+
             Say(error is null ? T("L'audit de la semaine est remis en place sur cette version de MAUS.") : T("La tâche n'a pas pu être créée : {0}", error));
         }
         catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException or InvalidOperationException
@@ -263,7 +284,7 @@ public sealed partial class MainViewModel
         }
         finally
         {
-            await LoadScheduleAsync();
+            await ReloadScheduleAsync();
         }
     }
 
@@ -292,6 +313,16 @@ public sealed partial class MainViewModel
             }
 
             var error = await Engine.SetScheduleAsync(choice.Value, CancellationToken.None);
+            if (error is null)
+            {
+                // La liste et le bandeau de l'accueil suivent le changement même si la relecture échoue ; une relecture réussie
+                // remet l'état réel.
+                _scheduleChoice = choice;
+                _outdatedDay = null;
+                OnPropertyChanged(nameof(ScheduleChoice));
+                OnPropertyChanged(nameof(IsScheduleOutdated));
+            }
+
             if (choice.Value is not null)
             {
                 SayScheduleResult(error is null ? T("Audit automatique programmé (« {0} »).", choice.Label) : T("La tâche n'a pas pu être créée : {0}", error));
@@ -309,7 +340,13 @@ public sealed partial class MainViewModel
         finally
         {
             // Toujours l'état réel : la liste ne doit jamais afficher un jour pour lequel aucune tâche n'existe.
-            await LoadScheduleAsync();
+            await ReloadScheduleAsync();
+
+            // La liste des Paramètres disparaît quand la tâche n'est pas lue : jamais sans un mot.
+            if (!IsScheduleRead && !HasScheduleResult)
+            {
+                SayScheduleResult(T("L'état de l'audit de la semaine n'a pas pu être lu pour l'instant : cette carte ne peut rien en dire."));
+            }
         }
     }
 }

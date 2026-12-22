@@ -224,7 +224,7 @@ public static class QuietWeek
             : T("{0} audits de la semaine ne sont pas allés au bout, le dernier le {1:d} : ils ne sont pas comparés aux autres.", incomplete.Count, last.At.LocalDateTime);
         var why = last.Unchecked is null
             ? T("Cause possible : le PC s'est éteint pendant l'audit.")
-            : Engine.ScheduledAudit.UncheckedText([.. last.Unchecked.Select(title => T(title))]);
+            : Engine.ScheduledAudit.UncheckedText(last.Unchecked);
         return why is null ? text : text + " " + why;
     }
 

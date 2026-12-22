@@ -87,6 +87,35 @@ public sealed class WindowsUndidTests
         Assert.Equal(expected, fix.State);
     }
 
+    /// <summary>Le mode des effets visuels n'est une simple information que si sa valeur a été remise.</summary>
+    [Fact]
+    public void The_visual_effects_mode_given_as_information_is_no_longer_in_place()
+    {
+        const string id = "M06.visualfx-mode";
+
+        Assert.Equal(FixHoldState.NotInPlace, One(WindowsUndid.Compare([Session(Entry(id))], Audit((id, FindingStatus.Info)), null, null, null)).State);
+        Assert.Equal(FixHoldState.NotInPlace, One(WindowsUndid.Compare([Session(Entry(id))], Audit((id, FindingStatus.Info)), Plan(), null, null)).State);
+        Assert.Equal(FixHoldState.InPlace, One(WindowsUndid.Compare([Session(Entry(id))], Audit((id, FindingStatus.Ok)), null, null, null)).State);
+    }
+
+    /// <summary>Depuis Windows 24H2, l'audit ne juge plus ces stratégies : « en place » demanderait de les avoir jugées.</summary>
+    [Theory]
+    [InlineData("26200.1000", FixHoldState.NotChecked, NotCheckedReason.ValueNotRead)]
+    [InlineData("26100.1", FixHoldState.NotChecked, NotCheckedReason.ValueNotRead)]
+    [InlineData("22631.1", FixHoldState.InPlace, NotCheckedReason.None)]
+    [InlineData("", FixHoldState.InPlace, NotCheckedReason.None)]
+    public void The_activity_history_is_only_called_in_place_where_the_audit_judges_it(string build, FixHoldState state, NotCheckedReason reason)
+    {
+        const string id = "M04.activity-history";
+        var audit = Audit((id, FindingStatus.Info)) with { Build = build };
+
+        foreach (var plan in new[] { null, Plan() })
+        {
+            var fix = One(WindowsUndid.Compare([Session(Entry(id))], audit, plan, null, null));
+            Assert.Equal((state, reason), (fix.State, fix.Reason));
+        }
+    }
+
     [Fact]
     public void A_fix_proposed_again_is_no_longer_in_place_even_without_its_finding()
     {

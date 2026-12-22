@@ -243,7 +243,7 @@ public sealed record HealthLogSummary(IReadOnlyList<HealthLogRow> Rows, IReadOnl
         }
         else
         {
-            variation = T("Aucun changement depuis le {0}.", Day(first.At));
+            variation = Unchanged(points);
         }
 
         return new HealthLogRow(
@@ -310,7 +310,7 @@ public sealed record HealthLogSummary(IReadOnlyList<HealthLogRow> Rows, IReadOnl
         var change = latest.Value - first.Value;
         if (change == 0)
         {
-            return T("Aucun changement depuis le {0}.", Day(first.At));
+            return Unchanged(points);
         }
 
         var earlier = points.SkipLast(1).Select(p => p.Value).ToList();
@@ -319,6 +319,11 @@ public sealed record HealthLogSummary(IReadOnlyList<HealthLogRow> Rows, IReadOnl
             ? T("Petite variation : {0} depuis le {1}, à ne pas surinterpréter.", gap(change), Day(first.At))
             : T("{0} depuis le {1}.", gap(change), Day(first.At));
     }
+
+    /// <summary>La dernière valeur est la première : entre les deux, elle a pu monter puis redescendre. « Aucun changement » demande que toutes soient égales.</summary>
+    private static string Unchanged(List<Point> points) => points.TrueForAll(p => Math.Round(p.Value - points[0].Value, 1) == 0)
+        ? T("Aucun changement depuis le {0}.", Day(points[0].At))
+        : T("Même valeur que le {0}, mais elle a varié entre-temps.", Day(points[0].At));
 
     private static string OnePoint() => T("Une seule mesure pour l'instant : la comparaison viendra avec les suivantes.");
 

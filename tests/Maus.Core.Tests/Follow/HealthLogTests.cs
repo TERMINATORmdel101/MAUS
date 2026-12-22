@@ -317,6 +317,8 @@ public sealed class HealthLogTests : IDisposable
 
     [Theory]
     [InlineData(new double[] { 90, 90 }, "Aucun changement")]
+    [InlineData(new double[] { 90, 90.02, 90 }, "Aucun changement")] // écart que l'écran ne montre pas
+    [InlineData(new double[] { 90, 84, 90 }, "mais elle a varié entre-temps.")]
     [InlineData(new double[] { 90, 89 }, "Petite variation")] // le plus petit écart que la mesure donne
     [InlineData(new double[] { 90, 84, 87 }, "Petite variation")] // déjà vu sur ce PC
     [InlineData(new double[] { 90, 88, 84 }, "-6 point")]
@@ -339,6 +341,16 @@ public sealed class HealthLogTests : IDisposable
 
         Assert.Contains("2 de plus", row.Variation, StringComparison.Ordinal);
         Assert.Equal([0d, 0, 2], row.Values);
+    }
+
+    [Fact]
+    public void Errors_back_to_their_first_count_do_not_hide_what_happened_in_between()
+    {
+        var entries = new[] { 0d, 2, 0 }.Select((v, i) => new HealthLogEntry(Day.AddDays(i)) { Disks = [new("0", "SSD A", HealthLog.SourceNvme, null, v)] }).ToList();
+
+        var variation = Assert.Single(HealthLogSummary.Build(entries).Rows).Variation;
+
+        Assert.Equal("Même valeur que le " + Day.LocalDateTime.ToString("d", Maus.Core.Localization.Texts.Culture) + ", mais elle a varié entre-temps.", variation);
     }
 
     [Fact]

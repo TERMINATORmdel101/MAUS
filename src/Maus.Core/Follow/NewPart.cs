@@ -445,19 +445,19 @@ public static class NewPartView
     /// <summary>Les constats de cette pièce : ceux du bon module, et pour ce qui existe en plusieurs exemplaires, ceux qui la nomment.</summary>
     internal static IEnumerable<PartCheck> Select(PartKind kind, string name, IReadOnlyList<PartCheck> checks)
     {
-        bool Named(PartCheck c) => name.Length > 0 && c.Title.Contains(name, StringComparison.OrdinalIgnoreCase);
+        // Le titre entier : le nom d'une pièce peut être le début de celui d'une autre (« 4070 » et « 4070 Ti »).
+        bool Titled(PartCheck c, params string[] titles) => name.Length > 0 && titles.Any(title => string.Equals(c.Title.Trim(), title.Trim(), StringComparison.OrdinalIgnoreCase));
         switch (kind)
         {
             case PartKind.Screen:
-                // Le titre entier : le nom d'un écran peut être le début de celui d'un autre.
-                var title = T("Fréquence d'actualisation : {0}", name).Trim();
-                return checks.Where(c => name.Length > 0 && c.Id.StartsWith("M14.refresh.", StringComparison.Ordinal) && string.Equals(c.Title.Trim(), title, StringComparison.OrdinalIgnoreCase));
+                return checks.Where(c => c.Id.StartsWith("M14.refresh.", StringComparison.Ordinal) && Titled(c, T("Fréquence d'actualisation : {0}", name)));
             case PartKind.Memory:
                 return checks.Where(c => c.Id is "M10.xmp" or "M10.dual-channel" or "M10.mixed-kit");
             case PartKind.Graphics:
-                return checks.Where(c => (c.Id.StartsWith("M09.driver.", StringComparison.Ordinal) && Named(c)) || (c.Id == "M09.basic-display-driver" && NeedsAction(c)));
+                return checks.Where(c => (c.Id.StartsWith("M09.driver.", StringComparison.Ordinal) && Titled(c, T("Pilote : {0}", name), T("Version du pilote : {0}", name))) || (c.Id == "M09.basic-display-driver" && NeedsAction(c)));
             default:
-                return checks.Where(c => (c.Id.StartsWith("M11.disk-", StringComparison.Ordinal) && Named(c)) || c.Id == "M11.trim");
+                return checks.Where(c => (c.Id.StartsWith("M11.disk-", StringComparison.Ordinal) && Titled(c, T("Santé du disque {0}", name), T("Journal de santé NVMe : {0}", name),
+                    T("Erreurs et température du disque {0}", name), T("Usure, erreurs et température du disque {0}", name))) || c.Id == "M11.trim");
         }
     }
 

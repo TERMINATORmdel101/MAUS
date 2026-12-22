@@ -80,6 +80,11 @@ public static class KeptTitles
             : Refilled(french, In("fr"), Texts.T) ?? french;
     }
 
+    /// <summary>Un titre gardé sans sa langue, dans celle d'aujourd'hui ; tel quel s'il ne se retrouve pas.</summary>
+    /// <param name="writtenWith">Les titres écrits en même temps, lui compris : ensemble, ils disent leur langue (<see cref="LanguageOf"/>).</param>
+    public static string InTodaysLanguage(string title, IReadOnlyCollection<string> writtenWith) =>
+        LanguageOf(writtenWith) is { } written && written != Texts.Language && FrenchOf(title, written) is { } french ? Translate(french) : title;
+
     /// <summary>
     /// Langue d'un audit gardé qui ne la note pas : celle où le plus de ses titres se retrouvent, d'abord celle d'aujourd'hui, sans lire les
     /// autres si elle en reconnaît la moitié. <c>null</c> : aucun ne se retrouve.

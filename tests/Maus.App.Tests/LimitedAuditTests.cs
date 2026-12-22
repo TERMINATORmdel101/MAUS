@@ -523,6 +523,24 @@ public sealed class LimitedAuditTests
         Assert.False(option.Value.Weekly);
     });
 
+    /// <summary>Le barème peut changer d'une version de MAUS à l'autre : deux scores ne se lisent côte à côte que s'ils viennent de la même.</summary>
+    [Fact]
+    public void The_score_of_another_version_of_maus_is_not_offered_next_to_a_new_one() => UiThread.Run(async () =>
+    {
+        using var bench = new TestBench(
+            new AuditSnapshot(Day, "1", 92, [Kept("M06.a", FindingStatus.Ok)], MausVersion: "0.8.8.1-ancienne"),
+            new AuditSnapshot(Day.AddDays(1), "1", 96, [Kept("M06.a", FindingStatus.Ok)], MausVersion: AppVersion.Display));
+        bench.Results.Add(new("M06", "Effets visuels", [TestBench.Finding("M06.a", FindingStatus.Ok)], TimeSpan.Zero));
+
+        await bench.ViewModel.RunAuditAsync();
+
+        var labels = bench.ViewModel.ComparisonOptions.ToDictionary(o => o.Value.Score, o => o.Label);
+        Assert.Equal(2, labels.Count);
+        Assert.Contains("score 96", labels[96], StringComparison.Ordinal);
+        Assert.DoesNotContain("score", labels[92], StringComparison.Ordinal);
+        Assert.Contains(Day.LocalDateTime.ToString("g", Maus.Core.Localization.Texts.Culture), labels[92], StringComparison.Ordinal);
+    });
+
     [Fact]
     public void A_weekly_summary_alone_gives_no_score_at_all() => UiThread.Run(() =>
     {

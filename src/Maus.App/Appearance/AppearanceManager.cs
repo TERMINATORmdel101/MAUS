@@ -120,9 +120,10 @@ public static class AppearanceManager
 
     private static bool s_listening;
 
-    /// <summary>Choix d'affichage en vigueur.</summary>
+    /// <summary>Couleurs du logo (icônes de navigation, pastilles) et du bouton d'arrêt : remplacées en contraste élevé.</summary>
     private static readonly string[] LogoColors = ["MausBlue", "MausRed", "MausGreen", "MausGold", "MausGrey", "MausDangerFill"];
 
+    /// <summary>Choix d'affichage en vigueur.</summary>
     public static UserPreferences Current { get; private set; } = UserPreferences.Default;
 
     /// <summary>Marques du processeur et de la carte graphique, lues une fois (CPUID et registre, sans pilote).</summary>

@@ -284,7 +284,11 @@ public sealed partial class MainViewModel
         ComparisonOptions.Clear();
         foreach (var older in _snapshots.Where(s => !s.Weekly && s.At < snapshot.At).OrderByDescending(s => s.At))
         {
-            ComparisonOptions.Add(new(older.IsPartial ? T("{0:g} · score {1} (audit partiel)", older.At.LocalDateTime, older.Score) : T("{0:g} · score {1}", older.At.LocalDateTime, older.Score), older));
+            // Score d'une autre version de MAUS : le barème a pu changer, la date seule est montrée.
+            var label = !AuditComparison.SameMausVersion(older, snapshot) ? AuditLabel(older)
+                : older.IsPartial ? T("{0:g} · score {1} (audit partiel)", older.At.LocalDateTime, older.Score)
+                : T("{0:g} · score {1}", older.At.LocalDateTime, older.Score);
+            ComparisonOptions.Add(new(label, older));
         }
 
         ComparisonChoice = ComparisonOptions.FirstOrDefault(o => o.Value.At == wanted?.At) ?? ComparisonOptions.FirstOrDefault();
@@ -336,8 +340,8 @@ public sealed partial class MainViewModel
                 // Verdict changé en même temps que MAUS : en gris, ni aggravé ni amélioré (la règle a pu changer avec MAUS).
                 var bad = change.Kind is AuditChangeKind.Worse or AuditChangeKind.New;
                 AuditChanges.Add(change.Kind == AuditChangeKind.NotComparable || change.MausVersionChanged
-                    ? new AuditChangeRow("\uE9CE", Tone.Grey, T(change.Title), Describe(change))
-                    : new AuditChangeRow(bad ? "\uE74B" : "\uE74A", bad ? Tone.Rose : Tone.Mint, T(change.Title), Describe(change)));
+                    ? new AuditChangeRow("\uE9CE", Tone.Grey, change.Title, Describe(change))
+                    : new AuditChangeRow(bad ? "\uE74B" : "\uE74A", bad ? Tone.Rose : Tone.Mint, change.Title, Describe(change)));
             }
 
             var worse = AuditChanges.Count(c => c.Tone == Tone.Rose);
@@ -432,8 +436,8 @@ public sealed partial class MainViewModel
         }
 
         var important = kept.Where(f => f.Status is FindingStatus.Problem or FindingStatus.Warning).ToList();
-        _lastAuditProblems = [.. important.Where(f => f.Status == FindingStatus.Problem).Select(f => T(f.Title))];
-        LastAuditRows = [.. important.Take(LastAuditRowsShown).Select(f => new LastAuditRow(f.Status == FindingStatus.Problem ? Tone.Rose : Tone.Sand, Labels.Of(f.Status), T(f.Title)))];
+        _lastAuditProblems = [.. important.Where(f => f.Status == FindingStatus.Problem).Select(f => f.Title)];
+        LastAuditRows = [.. important.Take(LastAuditRowsShown).Select(f => new LastAuditRow(f.Status == FindingStatus.Problem ? Tone.Rose : Tone.Sand, Labels.Of(f.Status), f.Title))];
         LastAuditMore = important.Count > LastAuditRowsShown ? Plural(important.Count - LastAuditRowsShown, T("… et {0} autre."), T("… et {0} autres.")) : string.Empty;
 
         // Un audit s'est fait dans cette fenêtre : l'anneau montre le sien.

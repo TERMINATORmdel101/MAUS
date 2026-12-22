@@ -858,6 +858,125 @@ public sealed class MainViewModelTests
         Assert.DoesNotContain("SetScheduleAsync", bench.Fake.Calls);
     });
 
+    /// <summary>Le changement est fait, seule la relecture échoue : le message et la liste disent le changement.</summary>
+    [Theory]
+    [InlineData(null, DayOfWeek.Friday, "Audit automatique programmé")]
+    [InlineData(DayOfWeek.Monday, null, "Audit automatique arrêté")]
+    public void A_change_of_the_weekly_task_stays_said_when_it_cannot_be_read_again(DayOfWeek? before, DayOfWeek? after, string expected) => UiThread.Run(async () =>
+    {
+        using var bench = new TestBench();
+        var changed = false;
+        bench.Fake.Answers["GetScheduleAsync"] = _ => changed ? new EngineException("la tâche n'a pas été modifiée") : new ScheduleState(before, "maus.exe");
+        bench.Fake.Answers["SetScheduleAsync"] = _ =>
+        {
+            changed = true;
+            return null;
+        };
+        await bench.ViewModel.LoadWeeklySettingsAsync();
+        Assert.Equal(before, bench.ViewModel.ScheduleChoice.Value);
+
+        bench.ViewModel.ScheduleChoice = bench.ViewModel.ScheduleOptions.Single(o => o.Value == after);
+        await Until(() => !bench.ViewModel.IsScheduleRead);
+
+        Assert.False(bench.ViewModel.IsScheduleRead);
+        Assert.Contains(expected, bench.ViewModel.ScheduleResult, StringComparison.Ordinal);
+        Assert.DoesNotContain("modifié", bench.ViewModel.ScheduleResult, StringComparison.Ordinal);
+        Assert.Equal(after, bench.ViewModel.ScheduleChoice.Value);
+    });
+
+    [Fact]
+    public void A_weekly_task_put_back_stays_said_when_it_cannot_be_read_again() => UiThread.Run(async () =>
+    {
+        using var bench = new TestBench();
+        bench.ViewModel.CurrentExecutable = NewStoreFolder;
+        var moved = false;
+        bench.Fake.Answers["GetScheduleAsync"] = _ => moved ? new EngineException("moteur absent") : new ScheduleState(DayOfWeek.Monday, OldStoreFolder);
+        bench.Fake.Answers["SetScheduleAsync"] = _ =>
+        {
+            moved = true;
+            return null;
+        };
+        await bench.ViewModel.CheckScheduleAtOpeningAsync();
+
+        bench.ViewModel.MoveScheduleCommand.Execute(null);
+        await Until(() => !bench.ViewModel.IsScheduleRead);
+
+        Assert.True(moved);
+        Assert.False(bench.ViewModel.IsScheduleRead);
+        Assert.Equal("L'audit de la semaine est remis en place sur cette version de MAUS.", bench.ViewModel.SimpleHome.Notice);
+        Assert.False(bench.ViewModel.IsScheduleOutdated);
+    });
+
+    /// <summary>La tâche vient d'être retirée ou recréée par la liste : l'accueil ne propose plus de la remettre en place.</summary>
+    [Theory]
+    [InlineData(OldStoreFolder, false, null)]
+    [InlineData(OldStoreFolder, false, DayOfWeek.Friday)]
+    [InlineData(NewStoreFolder, true, null)]
+    public void A_changed_weekly_task_is_no_longer_offered_for_a_move_when_it_cannot_be_read_again(string command, bool oldRights, DayOfWeek? after) => UiThread.Run(async () =>
+    {
+        using var bench = new TestBench();
+        bench.ViewModel.CurrentExecutable = NewStoreFolder;
+        var changed = false;
+        bench.Fake.Answers["GetScheduleAsync"] = _ => changed ? new EngineException("moteur absent") : new ScheduleState(DayOfWeek.Monday, command, KeepsOldRights: oldRights);
+        bench.Fake.Answers["SetScheduleAsync"] = _ =>
+        {
+            changed = true;
+            return null;
+        };
+        await bench.ViewModel.CheckScheduleAtOpeningAsync();
+        Assert.True(bench.ViewModel.IsScheduleOutdated);
+        var told = 0;
+        bench.ViewModel.PropertyChanged += (_, e) => told += e.PropertyName == nameof(bench.ViewModel.IsScheduleOutdated) ? 1 : 0;
+
+        bench.ViewModel.ScheduleChoice = bench.ViewModel.ScheduleOptions.Single(o => o.Value == after);
+        await Until(() => !bench.ViewModel.IsScheduleRead);
+
+        Assert.True(changed);
+        Assert.False(bench.ViewModel.IsScheduleRead);
+        Assert.False(bench.ViewModel.IsScheduleOutdated);
+        Assert.Equal(1, told);
+    });
+
+    /// <summary>Un changement qui échoue ne retire pas le bandeau : la tâche est toujours à remettre en place.</summary>
+    [Fact]
+    public void A_failed_change_of_the_weekly_task_keeps_the_offer_to_move_it() => UiThread.Run(async () =>
+    {
+        using var bench = new TestBench();
+        bench.ViewModel.CurrentExecutable = NewStoreFolder;
+        var asked = false;
+        bench.Fake.Answers["GetScheduleAsync"] = _ => asked ? new EngineException("moteur absent") : new ScheduleState(DayOfWeek.Monday, OldStoreFolder);
+        bench.Fake.Answers["SetScheduleAsync"] = _ =>
+        {
+            asked = true;
+            return "refusé";
+        };
+        await bench.ViewModel.CheckScheduleAtOpeningAsync();
+
+        bench.ViewModel.ScheduleChoice = bench.ViewModel.ScheduleOptions[0];
+        await Until(() => !bench.ViewModel.IsScheduleRead);
+
+        Assert.True(asked);
+        Assert.Contains("n'a pas pu être retirée", bench.ViewModel.ScheduleResult, StringComparison.Ordinal);
+        Assert.True(bench.ViewModel.IsScheduleOutdated);
+    });
+
+    /// <summary>La liste des Paramètres disparaît quand la tâche n'est pas lue : quelque chose le dit.</summary>
+    [Fact]
+    public void A_refused_change_followed_by_a_failed_reading_is_not_silent() => UiThread.Run(async () =>
+    {
+        using var bench = new TestBench();
+        await bench.ViewModel.LoadWeeklySettingsAsync();
+        bench.Fake.Answers["GetScheduleAsync"] = _ => bench.Questions.Count > 0 ? new EngineException("moteur absent") : new ScheduleState(DayOfWeek.Monday, "maus.exe", OfAnotherAccount: true);
+        bench.Answer = (_, _) => false;
+
+        bench.ViewModel.ScheduleChoice = bench.ViewModel.ScheduleOptions.Single(o => o.Value == DayOfWeek.Friday);
+        await Until(() => !bench.ViewModel.IsScheduleRead);
+
+        Assert.False(bench.ViewModel.IsScheduleRead);
+        Assert.Contains("n'a pas pu être lu", bench.ViewModel.ScheduleResult, StringComparison.Ordinal);
+        Assert.DoesNotContain("SetScheduleAsync", bench.Fake.Calls);
+    });
+
     [Fact]
     public void A_disabled_weekly_task_is_said_next_to_its_list_and_never_offered_for_a_move() => UiThread.Run(async () =>
     {

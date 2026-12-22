@@ -5,7 +5,7 @@ namespace Maus.Core.Reporting;
 
 /// <summary>Un audit de la semaine commencé, et pas allé au bout.</summary>
 /// <param name="At">Début de l'audit.</param>
-/// <param name="Unchecked">Titres des modules non vérifiés ; <c>null</c> : l'audit n'a pas fini (PC éteint, erreur), ou il est encore en cours.</param>
+/// <param name="Unchecked">Modules non vérifiés : leurs numéros dans le fichier, leurs noms dans la langue d'aujourd'hui une fois relus ; <c>null</c> : l'audit n'a pas fini (PC éteint, erreur), ou il est encore en cours.</param>
 /// <param name="EndedAt">Fin de l'audit ; <c>null</c> s'il n'a pas fini.</param>
 public sealed record WeeklyAttempt(DateTimeOffset At, IReadOnlyList<string>? Unchecked = null, DateTimeOffset? EndedAt = null);
 
@@ -33,7 +33,7 @@ public sealed class WeeklyAttempts(string path, Action<TimeSpan>? wait = null)
         clean: a => !StoredValues.IsPastDate(a.At) ? null : a with
         {
             EndedAt = a.EndedAt is { } end && end >= a.At && StoredValues.IsPastDate(end) ? end : null,
-            Unchecked = a.Unchecked?.Where(title => !string.IsNullOrWhiteSpace(title)).Take(MostModules).Select(title => StoredValues.Text(title, LongestTitle)).ToList(),
+            Unchecked = a.Unchecked is null ? null : Names([.. a.Unchecked.Where(module => !string.IsNullOrWhiteSpace(module)).Take(MostModules).Select(module => StoredValues.Text(module, LongestTitle))]),
         });
 
     public static WeeklyAttempts CreateDefault() =>
@@ -46,6 +46,7 @@ public sealed class WeeklyAttempts(string path, Action<TimeSpan>? wait = null)
     public void Start(DateTimeOffset at) => Write(() => _file.Add(new WeeklyAttempt(at)));
 
     /// <summary>L'audit commencé à <paramref name="at"/> a fini : rien à garder si tout a été lu, sinon les modules non vérifiés et l'heure de fin.</summary>
+    /// <param name="uncheckedModules">Numéros des modules (« M02 ») : ils se nomment ensuite dans n'importe quelle langue.</param>
     public void Finish(DateTimeOffset at, DateTimeOffset endedAt, IReadOnlyList<string> uncheckedModules)
     {
         ArgumentNullException.ThrowIfNull(uncheckedModules);
@@ -58,6 +59,10 @@ public sealed class WeeklyAttempts(string path, Action<TimeSpan>? wait = null)
             }
         });
     }
+
+    /// <summary>Un numéro (« M02 ») donne le nom du module ; un fichier plus ancien garde des titres, écrits dans la langue de leur audit.</summary>
+    private static List<string> Names(List<string> modules) =>
+        [.. modules.Select(module => ModuleNames.Plain(module) is var name && name != module ? name : Localization.KeptTitles.InTodaysLanguage(module, modules))];
 
     private static void Write(Action write)
     {

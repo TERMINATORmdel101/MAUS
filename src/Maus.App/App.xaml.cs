@@ -660,7 +660,7 @@ public partial class App : Application
                 }
             });
 
-            await Task.Run(() => attempts.Finish(startedAt, DateTimeOffset.Now, [.. Maus.Core.Reporting.HealthScore.UncheckedModules(results).Select(m => m.Title)]));
+            await Task.Run(() => attempts.Finish(startedAt, DateTimeOffset.Now, [.. Maus.Core.Reporting.HealthScore.UncheckedModules(results).Select(m => m.ModuleId)]));
 
             // Le carnet de santé note ce qui se lit sans droits ; rien de lisible, pas de ligne.
             await Task.Run(() =>

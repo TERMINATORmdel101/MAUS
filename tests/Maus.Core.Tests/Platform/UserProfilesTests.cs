@@ -82,7 +82,7 @@ public class UserProfilesTests
     [Fact]
     public void The_session_user_has_a_sid() => Assert.NotNull(new System.Security.Principal.SecurityIdentifier(SessionUser.Sid()!).Value);
 
-    /// <summary>La session s'est ouverte avant ce programme et après le démarrage de Windows ; sans utilisateur (service), rien n'est lu.</summary>
+    /// <summary>La session s'est ouverte avant ce programme. Pas de comparaison avec le démarrage calculé : il bouge si l'horloge est remise à l'heure. Sans utilisateur (service), rien n'est lu.</summary>
     [Fact]
     public void The_session_was_opened_before_this_program()
     {
@@ -90,7 +90,6 @@ public class UserProfilesTests
         {
             using var self = System.Diagnostics.Process.GetCurrentProcess();
             Assert.True(opened <= self.StartTime);
-            Assert.True(opened >= DateTimeOffset.Now - TimeSpan.FromMilliseconds(Environment.TickCount64) - TimeSpan.FromMinutes(5));
         }
     }
 

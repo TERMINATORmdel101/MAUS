@@ -60,8 +60,6 @@ public static class Pastel
     private static readonly Dictionary<Tone, (SolidColorBrush Fill, SolidColorBrush Stroke, SolidColorBrush Ink)> Brushes =
         Enum.GetValues<Tone>().ToDictionary(t => t, _ => (new SolidColorBrush(), new SolidColorBrush(), new SolidColorBrush()));
 
-    /// <summary>Fond de la page, à peine teinté (thème clair) ; transparent en thème sombre, qui garde le fond de Windows.</summary>
-
     static Pastel() => Use(dark: false, highContrast: false);
 
     public static SolidColorBrush Fill(Tone tone) => Brushes[tone].Fill;

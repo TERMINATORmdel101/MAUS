@@ -7,9 +7,10 @@ namespace Maus.App.Tests;
 
 /// <summary>
 /// Le vrai MAUS.exe, lancé directement en mode moteur comme le ferait un autre programme, et la décision prise avant la
-/// demande d'autorisation de Windows quand MAUS est dans un dossier que tout le monde peut modifier. Ici le moteur n'a
-/// pas les droits administrateur : seuls ses refus sont essayés, et il n'ouvre jamais de fenêtre. Un moteur qui sort avec
-/// le code 10 est allé jusqu'au contrôle de son interface : Windows lui a donc donné ses protections indispensables sur ce
+/// demande d'autorisation de Windows quand MAUS est dans un dossier que tout le monde peut modifier. Seuls ses
+/// refus sont essayés, et il n'ouvre jamais de fenêtre. Il a les droits de qui lance les tests : aucun dans une session
+/// normale ; dans une session administrateur (GitHub), les deux arrêts par sécurité préparent aussi le vrai dossier
+/// %ProgramData%\MAUS\logs, comme tout démarrage du moteur. Un moteur qui sort avec le code 10 est allé jusqu'au contrôle de son interface : Windows lui a donc donné ses protections indispensables sur ce
 /// PC, sinon il serait sorti avant, avec le code 11 (<see cref="ProcessHardening.RefusedExitCode"/>).
 /// </summary>
 public sealed class DirectEngineLaunchTests
