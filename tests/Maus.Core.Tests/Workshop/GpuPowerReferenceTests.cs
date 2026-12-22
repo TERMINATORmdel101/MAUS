@@ -29,6 +29,7 @@ public class GpuPowerReferenceTests
     [InlineData("NVIDIA GeForce RTX 4070 SUPER", "RTX 4070 SUPER", 220)]
     [InlineData("nvidia geforce rtx 4070 ti super", "RTX 4070 Ti SUPER", 285)]
     [InlineData("NVIDIA GeForce RTX 5090", "RTX 5090", 575)]
+    [InlineData("NVIDIA GeForce RTX 5050", "RTX 5050", 130)]
     public void A_card_is_found_by_its_exact_model(string name, string model, int watts)
     {
         var reference = GpuPowerReference.Find(name);
@@ -40,6 +41,7 @@ public class GpuPowerReferenceTests
 
     [Theory]
     [InlineData("NVIDIA GeForce RTX 4070 Laptop GPU")]
+    [InlineData("NVIDIA GeForce RTX 5050 Laptop GPU")]
     [InlineData("NVIDIA GeForce RTX 3080")]
     [InlineData("NVIDIA GeForce RTX 4060 Ti")]
     [InlineData("AMD Radeon RX 7900 XTX")]

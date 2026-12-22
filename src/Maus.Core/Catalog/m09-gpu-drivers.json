@@ -22,6 +22,7 @@
   // Puces de 11e à 14e génération qu'elle nomme « Intel(R) Graphics » tout court : 46D3, 46D4, A7AC et A7AD (déjà citées), A7AA et A7AB,
   // et aucune autre. Ces deux dernières sont des Raptor Lake-P dans la même table, dans pci.ids (« Raptor Lake-P [Intel Graphics] ») et
   // dans le noyau Linux (include/drm/intel/pciids.h), lus le 22/12/2026.
+  // TITAN RTX : la recherche de pilotes de NVIDIA, lue le 22/12/2026, la cite dans les produits du pilote Game Ready 621.47.
   // GeForce 920M : puce Kepler, dans la liste 470.xx de NVIDIA (nvidia.com, « Legacy GPU ») ; la 920MX est dans la liste 580.xx.
   // Intel 7e à 10e génération : la page du pilote ne cite ni la 5e, ni la 6e génération (HD Graphics 510 à 530, 5300 à 6000, Iris Pro) ; elle
   // cite Apollo Lake, dont les puces sont les HD Graphics 500 et 505 (fiches d'Intel des Celeron N3350 et Pentium N4200).
@@ -47,7 +48,7 @@
       "id": "nvidia-game-ready",
       "vendor": "Nvidia",
       "label": "GeForce Game Ready",
-      "namePattern": "GeForce\\s+RTX|RTX\\s*Spark|GTX\\s*16\\d0|MX\\s*[45]\\d0\\b|\\bT\\d{3,4}\\b",
+      "namePattern": "GeForce\\s+RTX|TITAN\\s*RTX\\b|RTX\\s*Spark|GTX\\s*16\\d0|MX\\s*[45]\\d0\\b|\\bT\\d{3,4}\\b",
       "scheme": "NvidiaMarketing",
       "latestVersion": "621.47",
       "releasedOn": "2026-12-01",

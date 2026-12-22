@@ -1,11 +1,14 @@
 using Maus.Core.Modules.M13Security;
 using Maus.Core.Platform;
+using Maus.Core.Preferences;
 using Microsoft.Win32;
 
 namespace Maus.Core.Tests.Modules.M13Security;
 
 public class SecurityTradeoffModuleTests
 {
+    private const string MemoryIntegrityRollout = "une mise à jour de Windows peut activer cette protection sur les PC compatibles ; un choix déjà fait est respecté.";
+
     [Fact]
     public async Task Default_secure_windows_is_compliant_and_never_suggests_disabling_protections()
     {
@@ -25,6 +28,7 @@ public class SecurityTradeoffModuleTests
         Assert.Contains("quelques pour cent", hvci.Advice, StringComparison.Ordinal);
         Assert.DoesNotContain("2 à 6", hvci.Advice, StringComparison.Ordinal);
         Assert.Contains("Valorant et FACEIT", hvci.Explanation, StringComparison.Ordinal);
+        Assert.Contains(MemoryIntegrityRollout, hvci.Explanation, StringComparison.Ordinal);
         Assert.Equal(FindingStatus.Ok, Get(findings, "M13.mbec").Status);
         Assert.Equal(FindingStatus.Ok, Get(findings, "M13.vbs").Status);
         Assert.Equal("en cours d'exécution (intégrité de la mémoire)", Get(findings, "M13.vbs").Current);
@@ -113,6 +117,79 @@ public class SecurityTradeoffModuleTests
         Assert.Equal(value == 0 ? "ms-settings:windowsdefender" : null, blocklist.SettingsPage);
     }
 
+    /// <summary>L'intégrité de la mémoire en cours d'exécution applique aussi la liste : l'écart est moins grave, le réglage reste à remettre.</summary>
+    [Theory]
+    [InlineData("running", FindingStatus.Warning)]
+    [InlineData("configured", FindingStatus.Problem)]
+    [InlineData("off", FindingStatus.Problem)]
+    [InlineData("unreadable", FindingStatus.Problem)]
+    public async Task A_blocklist_turned_off_weighs_less_only_while_memory_integrity_runs(string memoryIntegrity, FindingStatus expected)
+    {
+        var registry = new FakeRegistry()
+            .Set(RegistryHive.LocalMachine, SecurityTradeoffModule.CodeIntegrityConfigKey, "VulnerableDriverBlocklistEnable", 0);
+        var cim = memoryIntegrity switch
+        {
+            "running" => DeviceGuard(vbsStatus: 2, running: [2], configured: [2], available: [7]),
+            "configured" => DeviceGuard(vbsStatus: 1, running: [0], configured: [2], available: [7]),
+            "off" => DeviceGuard(vbsStatus: 0, running: [0], configured: [0], available: [7]),
+            _ => new FakeCim().Throw(SecurityTradeoffModule.DeviceGuardQuery, new MausAccessDeniedException("refusé"), CimScopes.DeviceGuard),
+        };
+        var context = TestContext.Create(registry, cim);
+        var module = new SecurityTradeoffModule();
+
+        var findings = await module.DetectAsync(context, CancellationToken.None);
+
+        var blocklist = Get(findings, "M13.driver-blocklist");
+        Assert.Equal(expected, blocklist.Status);
+        Assert.Equal("désactivée (VulnerableDriverBlocklistEnable = 0)", blocklist.Current);
+        Assert.Equal(expected == FindingStatus.Warning, blocklist.Explanation.Contains("applique aussi cette liste", StringComparison.Ordinal));
+        Assert.NotNull(blocklist.Advice);
+        Assert.True(blocklist.Fixable);
+        Assert.Contains(module.Plan(context, findings), c => c.Id == "M13.driver-blocklist");
+    }
+
+    /// <summary>Une marque « voulu » posée pendant que l'intégrité de la mémoire applique la liste ne vaut plus quand elle ne tourne plus.</summary>
+    [Fact]
+    public async Task A_wanted_blocklist_is_reported_again_once_memory_integrity_stops()
+    {
+        var running = await BlocklistOffAsync(memoryIntegrityRunning: true);
+        var stopped = await BlocklistOffAsync(memoryIntegrityRunning: false);
+
+        var marked = UserPreferences.Default.Acknowledge(running, DateTimeOffset.UnixEpoch);
+
+        Assert.Equal(FindingStatus.Warning, running.Status);
+        Assert.NotNull(marked.AcknowledgementFor(await BlocklistOffAsync(memoryIntegrityRunning: true)));
+        Assert.Equal(FindingStatus.Problem, stopped.Status);
+        Assert.Null(marked.AcknowledgementFor(stopped));
+
+        var markedStopped = UserPreferences.Default.Acknowledge(stopped, DateTimeOffset.UnixEpoch);
+        Assert.NotNull(markedStopped.AcknowledgementFor(await BlocklistOffAsync(memoryIntegrityRunning: false)));
+    }
+
+    /// <summary>Une marque plus ancienne ne garde que le texte « Constaté » : elle vaut toujours, que l'intégrité de la mémoire tourne ou non.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task An_older_wanted_mark_on_the_blocklist_still_holds(bool memoryIntegrityRunning)
+    {
+        var older = UserPreferences.Default with
+        {
+            Acknowledged = [new Acknowledgement("M13.driver-blocklist", "désactivée (VulnerableDriverBlocklistEnable = 0)", DateTimeOffset.UnixEpoch, "fr")],
+        };
+
+        Assert.NotNull(older.AcknowledgementFor(await BlocklistOffAsync(memoryIntegrityRunning)));
+    }
+
+    private static async Task<Finding> BlocklistOffAsync(bool memoryIntegrityRunning)
+    {
+        var registry = new FakeRegistry()
+            .Set(RegistryHive.LocalMachine, SecurityTradeoffModule.CodeIntegrityConfigKey, "VulnerableDriverBlocklistEnable", 0);
+        var cim = memoryIntegrityRunning
+            ? DeviceGuard(vbsStatus: 2, running: [2], configured: [2], available: [7])
+            : DeviceGuard(vbsStatus: 0, running: [0], configured: [0], available: [7]);
+        return Get(await Run(registry, cim), "M13.driver-blocklist");
+    }
+
     [Fact]
     public async Task Device_guard_denied_is_admin_required()
     {
@@ -159,6 +236,7 @@ public class SecurityTradeoffModuleTests
         Assert.Equal(FindingStatus.Warning, hvci.Status);
         Assert.Equal(Severity.Medium, hvci.Severity);
         Assert.Contains("BIOS", hvci.Advice, StringComparison.Ordinal);
+        Assert.Contains(MemoryIntegrityRollout, hvci.Explanation, StringComparison.Ordinal);
         Assert.Equal("ms-settings:windowsdefender", hvci.SettingsPage);
         Assert.Equal("activée, mais pas en cours d'exécution", Get(findings, "M13.vbs").Current);
         Assert.Equal(FindingStatus.Info, Get(findings, "M13.vbs").Status);
@@ -174,6 +252,7 @@ public class SecurityTradeoffModuleTests
         var hvci = Get(findings, "M13.memory-integrity");
         Assert.Equal(FindingStatus.Info, hvci.Status);
         Assert.Equal("désactivée", hvci.Current);
+        Assert.Contains(MemoryIntegrityRollout, hvci.Explanation, StringComparison.Ordinal);
         Assert.Contains("activer", hvci.Advice, StringComparison.Ordinal);
         Assert.Equal("non activée", Get(findings, "M13.vbs").Current);
         Assert.False(hvci.Fixable);

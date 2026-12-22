@@ -177,6 +177,48 @@ public class MemoryModuleTests
         Assert.Equal(FindingStatus.Info, Single(findings, "M10.xmp").Status);
     }
 
+    /// <summary>Quatre barrettes DDR5 sur un Ryzen de bureau : 3600 MT/s est la vitesse annoncée, pas un réglage manuel.</summary>
+    [Theory]
+    [InlineData("AMD Ryzen 7 9800X3D 8-Core Processor", HardwareVendor.Amd, 4, true)]
+    [InlineData("AMD Ryzen 7 9800X3D 8-Core Processor", HardwareVendor.Amd, 2, false)]
+    [InlineData("AMD Ryzen Threadripper 7970X 32-Cores", HardwareVendor.Amd, 4, false)]
+    [InlineData("Intel(R) Core(TM) i7-14700K", HardwareVendor.Intel, 4, false)]
+    public async Task Four_ddr5_modules_at_3600_on_a_desktop_ryzen_are_explained(string cpu, HardwareVendor vendor, int modules, bool explained)
+    {
+        var findings = await Detect(Am5Desktop with { Cpu = new CpuInfo(cpu, vendor, 8, 16) }, FourSlots(3600)[..modules]);
+
+        var speed = Single(findings, "M10.xmp");
+        Assert.Equal(FindingStatus.Info, speed.Status);
+        Assert.Equal("3600 MT/s", speed.Current);
+        Assert.Equal(explained, speed.Explanation.StartsWith("Avec quatre barrettes DDR5, AMD n'annonce que 3600 MT/s", StringComparison.Ordinal));
+        Assert.Equal(!explained, speed.Explanation.Contains("réglage manuel", StringComparison.Ordinal));
+    }
+
+    /// <summary>À une vitesse standard, l'écart et son texte restent ; le conseil prévient que quatre barrettes peuvent rendre le profil instable.</summary>
+    [Theory]
+    [InlineData("AMD Ryzen 7 9800X3D 8-Core Processor", HardwareVendor.Amd, 4, true)]
+    [InlineData("AMD Ryzen 7 9800X3D 8-Core Processor", HardwareVendor.Amd, 2, false)]
+    [InlineData("AMD Ryzen Threadripper 7970X 32-Cores", HardwareVendor.Amd, 4, false)]
+    [InlineData("Intel(R) Core(TM) i7-14700K", HardwareVendor.Intel, 4, false)]
+    public async Task The_profile_advice_warns_about_four_ddr5_modules_on_a_desktop_ryzen(string cpu, HardwareVendor vendor, int modules, bool warned)
+    {
+        var findings = await Detect(Am5Desktop with { Cpu = new CpuInfo(cpu, vendor, 8, 16) }, FourSlots(4800)[..modules]);
+
+        var speed = Single(findings, "M10.xmp");
+        Assert.Equal(FindingStatus.Improvable, speed.Status);
+        Assert.Equal("4800 MT/s (vitesse standard JEDEC)", speed.Current);
+        Assert.StartsWith("Activez le profil", speed.Advice, StringComparison.Ordinal);
+        Assert.Equal(warned, speed.Advice!.Contains("Avec quatre barrettes, AMD n'annonce que 3600 MT/s", StringComparison.Ordinal));
+    }
+
+    private static Dictionary<string, object?>[] FourSlots(int speed) =>
+    [
+        Dimm("DIMM_A2", "P0 CHANNEL A", "F5-6000J3038F16G", speed, speed, type: 34),
+        Dimm("DIMM_B2", "P0 CHANNEL B", "F5-6000J3038F16G", speed, speed, type: 34),
+        Dimm("DIMM_A1", "P0 CHANNEL A", "F5-6000J3038F16G", speed, speed, type: 34),
+        Dimm("DIMM_B1", "P0 CHANNEL B", "F5-6000J3038F16G", speed, speed, type: 34),
+    ];
+
     [Fact]
     public async Task Laptop_gets_no_bios_advice()
     {

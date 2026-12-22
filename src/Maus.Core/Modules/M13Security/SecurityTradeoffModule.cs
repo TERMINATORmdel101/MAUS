@@ -40,6 +40,13 @@ public sealed class SecurityTradeoffModule : Fixes.IFixableModule
     /// <summary>Message de la fiche technique, affiché avec l'état de l'intégrité de la mémoire.</summary>
     private static string MemoryIntegrityMessage => T("L'intégrité de la mémoire empêche un pilote malveillant de prendre le contrôle de Windows. La couper peut faire gagner quelques images par seconde, surtout sur un processeur ancien, mais rend le PC plus vulnérable. Valorant et FACEIT peuvent refuser de se lancer.");
 
+    /// <summary>
+    /// Activation par les mises à jour de Windows (Microsoft, « Expanding memory integrity protection across Windows devices », Windows
+    /// IT Pro Blog, et Microsoft Learn, « Enable memory integrity » du 17/11/2026, lus le 22/12/2026) : à partir d'octobre 2026, sur les
+    /// PC compatibles ; un choix déjà fait est respecté. Rien de lu ne dit si c'est le cas de ce PC : la phrase reste générale.
+    /// </summary>
+    private static string MemoryIntegrityRollout => T(" Depuis octobre 2026, une mise à jour de Windows peut activer cette protection sur les PC compatibles ; un choix déjà fait est respecté.");
+
     /// <summary>Anti-triche noyau : nom de service ou de pilote, nom affiché.</summary>
     private static readonly (string Service, string Name)[] AntiCheats =
     [
@@ -75,7 +82,7 @@ public sealed class SecurityTradeoffModule : Fixes.IFixableModule
         IReadOnlyList<Finding> findings =
         [
             EvaluateCpuMitigations(registry).OfferFix(context),
-            EvaluateDriverBlocklist(registry),
+            EvaluateDriverBlocklist(registry, deviceGuard?.IsMemoryIntegrityRunning == true),
             EvaluateMemoryIntegrity(deviceGuard, deviceGuardDenied, configuration, antiCheats),
             DescribeAntiCheats(antiCheats),
             DescribeModeBasedExecution(deviceGuard, deviceGuardDenied),
@@ -188,7 +195,12 @@ public sealed class SecurityTradeoffModule : Fixes.IFixableModule
         };
     }
 
-    private static Finding EvaluateDriverBlocklist(IRegistryReader registry)
+    /// <summary>
+    /// L'intégrité de la mémoire applique aussi cette liste quand elle est active (Microsoft Learn, « Microsoft recommended driver block
+    /// rules », lu le 22/12/2026) : l'écart du réglage est alors moins grave. Seul l'état « en cours d'exécution » compte ; un état
+    /// illisible garde la gravité haute.
+    /// </summary>
+    private static Finding EvaluateDriverBlocklist(IRegistryReader registry, bool memoryIntegrityRunning)
     {
         const string id = "M13.driver-blocklist";
         var title = T("Liste de blocage des pilotes vulnérables");
@@ -204,21 +216,26 @@ public sealed class SecurityTradeoffModule : Fixes.IFixableModule
         }
 
         var disabled = value == 0;
+        var severity = disabled && memoryIntegrityRunning ? Severity.Medium : Severity.High;
         return new Finding
         {
             Id = id,
             Title = title,
             Category = category,
-            Status = disabled ? FindingStatusExtensions.ForDeviation(Severity.High) : FindingStatus.Ok,
-            Severity = Severity.High,
+            Status = disabled ? FindingStatusExtensions.ForDeviation(severity) : FindingStatus.Ok,
+            Severity = severity,
             Current = value switch
             {
                 null => T("active (réglage Windows par défaut)"),
                 0 => T("désactivée (VulnerableDriverBlocklistEnable = 0)"),
                 _ => T("active (VulnerableDriverBlocklistEnable = {0})", Format(value)),
             },
+
+            // Même texte « Constaté » en orange et en rouge : la situation, verdict compris, est gardée avec la marque « voulu ».
+            State = disabled ? new WantedState("0") : null,
             Expected = T("active (1 ou valeur absente)"),
-            Explanation = T("Windows refuse de charger les pilotes connus pour leurs failles, souvent détournés par des logiciels malveillants pour prendre le contrôle du noyau. Cette liste est active par défaut depuis Windows 11 22H2, et MAUS ne la désactive jamais."),
+            Explanation = T("Windows refuse de charger les pilotes connus pour leurs failles, souvent détournés par des logiciels malveillants pour prendre le contrôle du noyau. Cette liste est active par défaut depuis Windows 11 22H2, et MAUS ne la désactive jamais.")
+                + (disabled && memoryIntegrityRunning ? T(" D'après Microsoft, l'intégrité de la mémoire, active sur ce PC, applique aussi cette liste.") : string.Empty),
             Advice = disabled
                 ? T("Réactiver la liste dans Sécurité Windows > Sécurité des appareils > Isolation du noyau > Liste de blocage des pilotes vulnérables Microsoft, puis redémarrer.")
                 : null,
@@ -261,7 +278,7 @@ public sealed class SecurityTradeoffModule : Fixes.IFixableModule
                 Status = FindingStatus.Ok,
                 Current = T("en cours d'exécution"),
                 Expected = T("en cours d'exécution (recommandé)"),
-                Explanation = MemoryIntegrityMessage + policyNote,
+                Explanation = MemoryIntegrityMessage + MemoryIntegrityRollout + policyNote,
                 Advice = advice,
             };
         }
@@ -277,7 +294,7 @@ public sealed class SecurityTradeoffModule : Fixes.IFixableModule
                 Severity = Severity.Medium,
                 Current = T("activée dans les réglages, mais pas en cours d'exécution"),
                 Expected = T("en cours d'exécution"),
-                Explanation = MemoryIntegrityMessage + T(" Elle est demandée mais ne tourne pas : redémarrage en attente, virtualisation coupée dans le BIOS (souvent après une mise à jour du BIOS, voir Module 8) ou pilote incompatible.") + policyNote,
+                Explanation = MemoryIntegrityMessage + MemoryIntegrityRollout + T(" Elle est demandée mais ne tourne pas : redémarrage en attente, virtualisation coupée dans le BIOS (souvent après une mise à jour du BIOS, voir Module 8) ou pilote incompatible.") + policyNote,
                 Advice = T("Redémarrer le PC. Si rien ne change, vérifier que la virtualisation (Intel VT-x ou AMD SVM) est activée dans le BIOS, puis consulter Sécurité Windows > Sécurité des appareils > Isolation du noyau."),
                 SettingsPage = WindowsSecurityPage,
             };
@@ -290,7 +307,7 @@ public sealed class SecurityTradeoffModule : Fixes.IFixableModule
             Category = IsolationCategory,
             Status = FindingStatus.Info,
             Current = T("désactivée"),
-            Explanation = MemoryIntegrityMessage + policyNote,
+            Explanation = MemoryIntegrityMessage + MemoryIntegrityRollout + policyNote,
             Advice = T("Pour plus de sécurité, vous pouvez l'activer dans Sécurité Windows > Sécurité des appareils > Isolation du noyau, après avoir vérifié qu'aucun pilote incompatible n'est signalé.")
                 + (hasAntiCheat ? T(" {0} : si un jeu protégé refuse de se lancer, activez-la.", Installed(antiCheats!)) : string.Empty),
             SettingsPage = WindowsSecurityPage,

@@ -371,7 +371,7 @@ public sealed class OverclockingModule : IAuditModule
             Category = ToolsCategory,
             Status = FindingStatus.Info,
             Current = stability.Count == 0 ? T("aucun installé") : T("installés : ") + string.Join(", ", stability.Select(t => t.Label)),
-            Explanation = T("Après chaque réglage, testez la stabilité : HWiNFO pour surveiller températures et tensions, OCCT, Cinebench 2024, "
+            Explanation = T("Après chaque réglage, testez la stabilité : HWiNFO pour surveiller températures et tensions, OCCT, Cinebench, "
                 + "3DMark et y-cruncher pour la charge ; TestMem5 et MemTest86 pour la mémoire. Un réglage qui plante, même rarement, doit "
                 + "être annulé."),
             Advice = T("Téléchargez-les uniquement sur le site de leur éditeur : hwinfo.com, ocbase.com (OCCT), maxon.net (Cinebench), "

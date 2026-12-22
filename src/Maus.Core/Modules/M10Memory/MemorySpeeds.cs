@@ -13,6 +13,13 @@ internal static class MemorySpeeds
     private static readonly int[] JedecDdr4 = [2133, 2400, 2666, 2933, 3200];
     private static readonly int[] JedecDdr5 = [4000, 4400, 4800, 5200, 5600, 6400];
 
+    /// <summary>
+    /// Vitesse maximale annoncée pour les Ryzen de bureau en DDR5 avec quatre barrettes, à un rang ou à deux : 3600 MT/s, contre 5200 ou
+    /// 5600 avec deux (Wikipédia, « List of AMD Ryzen processors », séries 7000, 8000 et 9000, lu le 22/12/2026 ; la fiche
+    /// d'AMD ne répondait pas ce jour-là). Ce n'est pas une vitesse standard : elle reste hors de <see cref="JedecDdr5"/>.
+    /// </summary>
+    public const int AmdFourModulesDdr5 = 3600;
+
     /// <summary>Latence CAS minimale des modules JEDEC courants (DDR4 : bins rapides ; DDR5 : bins « B » du commerce). Même réserve : relevé non vérifié sur les normes.</summary>
     private static readonly Dictionary<int, int> MinJedecCasDdr4 = new() { [2133] = 15, [2400] = 16, [2666] = 17, [2933] = 19, [3200] = 20 };
     private static readonly Dictionary<int, int> MinJedecCasDdr5 = new() { [4800] = 40, [5200] = 42, [5600] = 46, [6000] = 48, [6400] = 52 };

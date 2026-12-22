@@ -53,6 +53,10 @@ public class HardwareHealthModuleTests
         Assert.Contains("2 canaux × 3467 MT/s", memory.Explanation, StringComparison.Ordinal);
         Assert.DoesNotContain("(s)", memory.Explanation, StringComparison.Ordinal);
         Assert.Contains("DDR4", memory.Explanation, StringComparison.Ordinal);
+
+        // Le test de l'Atelier copie : chaque octet est lu puis écrit, son chiffre ne se compare pas tel quel à ce plafond.
+        Assert.Contains("au plus la moitié de ce plafond", memory.Explanation, StringComparison.Ordinal);
+        Assert.DoesNotContain("à comparer à cette valeur", memory.Explanation, StringComparison.Ordinal);
     }
 
     /// <summary>Un canal LPDDR est plus étroit qu'une barrette : aucun débit n'est calculé.</summary>

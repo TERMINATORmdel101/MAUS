@@ -148,6 +148,9 @@ public sealed partial class DevicesModule : IAuditModule
             Status = FindingStatusExtensions.ForDeviation(severity),
             Severity = severity,
             Current = T("code {0} : {1}", device.Code, meaning),
+
+            // Le code 44 s'écrivait autrefois avec le texte général : une marque « voulu » posée sur ce texte tient toujours.
+            FormerCurrent = device.Code == 44 ? T("code {0} : {1}", device.Code, T("erreur signalée par Windows")) : null,
             Expected = T("fonctionne normalement"),
             Explanation = T("Windows signale ce code d'erreur pour l'appareil « {0} » ({1}).", device.Name, ClassLabel(device.Class))
                 + (critical ? " " + T("C'est un composant essentiel : sans lui, l'affichage ou les disques peuvent fonctionner en mode dégradé.") : string.Empty)
@@ -207,6 +210,7 @@ public sealed partial class DevicesModule : IAuditModule
         32 => (T("pilote ou service désactivé"), T("Un outil a probablement désactivé le service de ce pilote. Réinstallez le pilote, ou restaurez le point de restauration d'avant le réglage."), null),
         43 => (T("Windows a arrêté ce périphérique car il a signalé des problèmes"),
             T("Débranchez-le et rebranchez-le, mettez son pilote à jour. Pour une carte graphique : pilote propre (Module 9), vérifiez son alimentation et sa température ; si l'erreur persiste, la carte peut être défaillante."), null),
+        44 => (T("arrêté par une application ou un service"), T("Redémarrez le PC. Si l'erreur revient, mettez à jour le pilote depuis le site du fabricant."), null),
         48 => (T("pilote bloqué car il pose des problèmes connus"), T("Installez une version récente du pilote depuis le site du fabricant : Windows bloque les anciennes versions connues pour poser problème."), null),
         49 => (T("registre système trop volumineux"), T("Désinstallez les périphériques qui ne sont plus utilisés (menu Affichage > Afficher les périphériques cachés), puis redémarrez."), null),
         52 => (T("signature numérique du pilote invérifiable"),

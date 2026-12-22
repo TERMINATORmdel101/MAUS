@@ -163,6 +163,7 @@ public class DevicesModuleTests
     [Theory]
     [InlineData(28)]
     [InlineData(43)]
+    [InlineData(44)]
     [InlineData(52)]
     [InlineData(999)]
     public void Every_code_has_a_meaning_and_an_advice(long code)
@@ -171,6 +172,26 @@ public class DevicesModuleTests
 
         Assert.False(string.IsNullOrWhiteSpace(meaning));
         Assert.False(string.IsNullOrWhiteSpace(advice));
+    }
+
+    /// <summary>Code 44 : Microsoft conseille de redémarrer.</summary>
+    [Fact]
+    public async Task A_device_shut_down_by_a_program_asks_for_a_restart()
+    {
+        var finding = (await Detect(new FakeCim().Answer(DevicesModule.ProblemQuery, Device("Webcam", "Camera", 44)))).Single(f => f.Id.StartsWith("M17.device.", StringComparison.Ordinal));
+
+        Assert.Equal(FindingStatus.Warning, finding.Status);
+        Assert.Equal("code 44 : arrêté par une application ou un service", finding.Current);
+        Assert.StartsWith("Redémarrez le PC.", finding.Advice, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task An_unknown_code_keeps_the_general_text()
+    {
+        var finding = (await Detect(new FakeCim().Answer(DevicesModule.ProblemQuery, Device("Webcam", "Camera", 999)))).Single(f => f.Id.StartsWith("M17.device.", StringComparison.Ordinal));
+
+        Assert.Equal("code 999 : erreur signalée par Windows", finding.Current);
+        Assert.Null(finding.FormerCurrent);
     }
 
     [Fact]

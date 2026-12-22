@@ -8,6 +8,7 @@ using Maus.Core.Modules.M07GameBar;
 using Maus.Core.Modules.M08Bios;
 using Maus.Core.Modules.M11Health;
 using Maus.Core.Modules.M12Startup;
+using Maus.Core.Modules.M17Devices;
 using Maus.Core.Modules.M20Software;
 using Maus.Core.Platform;
 using Maus.Core.Preferences;
@@ -401,6 +402,36 @@ public sealed class FormerCurrentTextsTests
     {
         public NvmeHealthLog? Read(int diskNumber) => null;
     }
+
+    /// <summary>Code 44 d'un appareil, dont le sens s'écrivait avec le texte général.</summary>
+    [Theory]
+    [InlineData("fr", "code 44 : erreur signalée par Windows")]
+    [InlineData("en", "code 44: error reported by Windows")]
+    [InlineData("es", "código 44: error indicado por Windows")]
+    [InlineData("de", "Code 44: von Windows gemeldeter Fehler")]
+    [InlineData("pt-BR", "código 44: erro relatado pelo Windows")]
+    public Task A_mark_on_a_device_shut_down_by_a_program_still_holds(string language, string former) => InLanguageAsync(language, async () =>
+    {
+        const string PnpId = @"USB\VID_0781&PID_5581\1";
+        var id = DeviceFindingId.Of(PnpId);
+        Task<(Finding Finding, IReadOnlyList<string> Plan)> Read(long code) => AuditAsync(
+            new DevicesModule(),
+            new FakeRegistry(),
+            id,
+            former,
+            language,
+            new FakeCim().Answer(DevicesModule.ProblemQuery, new Dictionary<string, object?>
+            {
+                ["Name"] = "Webcam", ["PNPDeviceID"] = PnpId, ["PNPClass"] = "Camera", ["ConfigManagerErrorCode"] = (uint)code, ["Present"] = true,
+            }));
+
+        var finding = (await Read(44)).Finding;
+        Assert.NotEqual(former, finding.Current);
+        Assert.Equal(FindingStatus.Warning, finding.AcknowledgedFrom);
+
+        // Un autre code est une autre situation.
+        Assert.Null((await Read(10)).Finding.AcknowledgedFrom);
+    });
 
     /// <summary>Le même mot existe en espagnol et en portugais : une marque reste liée à la langue où elle a été posée.</summary>
     [Fact]

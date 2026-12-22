@@ -580,6 +580,31 @@ public class PowerModuleTests
         Assert.Equal("PC fixe, processeur Intel hybride", Get(findings, "M05.profile").Current);
     }
 
+    /// <summary>
+    /// Veille moderne et « Haute performance » absente d'une liste bien lue : le mode n'est pas cité. La seule absence dans la liste, ou
+    /// une liste illisible, ne suffit pas.
+    /// </summary>
+    [Theory]
+    [InlineData(true, EnglishBalancedOnlyList, false)]
+    [InlineData(true, FrenchList, true)]
+    [InlineData(false, EnglishBalancedOnlyList, true)]
+    [InlineData(true, null, true)]
+    public async Task High_performance_is_not_mentioned_to_a_hybrid_pc_in_modern_standby_that_lacks_it(bool modernStandby, string? list, bool mentioned)
+    {
+        var commands = list is null ? new FakeCommands() : new FakeCommands().Answer("powercfg /list", list);
+        var platform = new FakePowerPlatform { ActiveScheme = PowerSchemes.PowerSaver, EfficiencyClasses = 2, Capabilities = FakePowerPlatform.Caps(aoAc: modernStandby, s3: !modernStandby) };
+
+        var findings = await Run(platform, HybridDesktop, commands: commands);
+
+        var plan = Get(findings, "M05.power-plan");
+        Assert.Equal(FindingStatus.Improvable, plan.Status);
+        Assert.Equal("PC fixe, processeur Intel hybride", Get(findings, "M05.profile").Current);
+        Assert.All(
+            new[] { plan.Expected, plan.Explanation, plan.Advice, Get(findings, "M05.hybrid-cpu").Explanation },
+            text => Assert.Equal(mentioned, text!.Contains("Haute performance", StringComparison.Ordinal)));
+        Assert.Contains("« Utilisation normale »", plan.Advice, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task Fast_startup_with_hibernation_is_improvable()
     {

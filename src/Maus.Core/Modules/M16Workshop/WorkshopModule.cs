@@ -180,7 +180,9 @@ public sealed class WorkshopModule : IAuditModule
             Id = id,
             Title = title,
             Category = T("Mémoire vive"),
-            Status = level == SafetyLevel.Normal ? FindingStatus.Ok : FindingStatusExtensions.ForDeviation(severity),
+
+            // Valeur déclarée par le BIOS, jamais mesurée : sous le repère, elle informe, sans rien déclarer conforme.
+            Status = level == SafetyLevel.Normal ? FindingStatus.Info : FindingStatusExtensions.ForDeviation(severity),
             Severity = severity,
             Current = T("{0} (DDR{1}, {2})", volts, limit.Generation, worst.Slot),
             Expected = T("{0} nominal ; repère : {1} au plus", Volts(limit.NominalMv), Volts(limit.ElevatedAboveMv)),
@@ -188,11 +190,16 @@ public sealed class WorkshopModule : IAuditModule
             {
                 SafetyLevel.Dangerous => T("Cette tension dépasse le maximum absolu de la norme : risque d'usure prématurée des barrettes et d'instabilité."),
                 SafetyLevel.Elevated => T("Cette tension dépasse le repère publié ci-dessous : c'est souvent le signe d'un overclocking manuel, ou d'un kit très rapide. Surveillez la stabilité et la température."),
-                _ => T("La tension des barrettes est dans la plage normale."),
+                _ => T("Tension déclarée par le BIOS : MAUS ne la mesure pas. Cette valeur ne dépasse pas le repère publié, mais elle ne prouve pas la tension réelle."),
             } + " " + T("Source : {0}", T(limit.Source)),
-            Advice = level == SafetyLevel.Normal
-                ? null
-                : T("Revenez au profil XMP/EXPO d'origine dans le BIOS (voir Module 10), puis lancez le test de la RAM de l'atelier pour vérifier la stabilité."),
+            Advice = level switch
+            {
+                SafetyLevel.Normal => null,
+
+                // Certains kits sont vendus au-dessus du repère : le profil d'origine est alors peut-être déjà actif.
+                SafetyLevel.Elevated => T("Comparez cette tension à celle inscrite sur la barrette ou sur la fiche du kit. Si elle correspond, c'est celle prévue par le fabricant. Si elle est plus haute, revenez au profil XMP/EXPO dans le BIOS (voir Module 10), puis lancez le test de la RAM de l'atelier pour vérifier la stabilité."),
+                _ => T("Revenez au profil XMP/EXPO d'origine dans le BIOS (voir Module 10), puis lancez le test de la RAM de l'atelier pour vérifier la stabilité."),
+            },
         };
     }
 

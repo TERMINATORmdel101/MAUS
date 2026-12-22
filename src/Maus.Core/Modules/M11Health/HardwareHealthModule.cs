@@ -28,7 +28,9 @@ public sealed class HardwareHealthModule : IAuditModule
     internal const int WearWarningPercent = 80;
 
     internal const double FreeSpaceWarningRatio = 0.15;
-    /// <summary>Lecture la plus lente au-delà de laquelle MAUS en dit un mot : une information seulement (valeur choisie par MAUS, voir ThresholdNotes).</summary>
+    /// <summary>Lecture la plus lente au-delà de laquelle MAUS en dit un mot : une information seulement. Valeur donnée par Microsoft pour
+    /// <c>ReadLatencyMax</c> : au-delà, cela « peut indiquer un problème » du disque ou de son contrôleur (lu le 22/12/2026,
+    /// https://learn.microsoft.com/en-us/windows-hardware/drivers/storage/msft-storagereliabilitycounter).</summary>
     internal const long ReadLatencyProblemMs = 10_000;
     internal const int FirmwareThrottlingEventId = 37;
     internal const int FirmwareThrottlingDays = 30;
@@ -691,7 +693,7 @@ public sealed class HardwareHealthModule : IAuditModule
             Status = FindingStatus.Info,
             Current = T("{0:0.0} Go/s", gigabytesPerSecond),
             Explanation = T("Calcul : {0}{1} × {2} MT/s × 8 octets. {3}. "
-                + "C'est un plafond théorique : le test de la mémoire vive de l'Atelier mesure le débit réel, à comparer à cette valeur.", Plural(channels, T("{0} canal"), T("{0} canaux")), (estimated ? T(" (estimation)") : string.Empty), mts, description),
+                + "C'est un plafond théorique, pas une mesure. Le test de la mémoire vive de l'Atelier affiche au plus la moitié de ce plafond, et c'est normal : il copie des données, et la mémoire doit lire puis écrire chaque octet copié.", Plural(channels, T("{0} canal"), T("{0} canaux")), (estimated ? T(" (estimation)") : string.Empty), mts, description),
             Advice = T("Nombre de canaux et profil XMP/EXPO : voir Module 10."),
         };
     }

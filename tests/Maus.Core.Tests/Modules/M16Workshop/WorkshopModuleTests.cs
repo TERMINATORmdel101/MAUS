@@ -17,7 +17,7 @@ public class WorkshopModuleTests
         new WorkshopModule(new FakeCpuId(), new FakeNvml(nvidia)).DetectAsync(TestContext.Create(cim: cim, hardware: hardware), CancellationToken.None);
 
     [Theory]
-    [InlineData(1350u, FindingStatus.Ok)]
+    [InlineData(1350u, FindingStatus.Info)]
     [InlineData(1450u, FindingStatus.Warning)]
     [InlineData(1550u, FindingStatus.Warning)]
     public async Task Ddr5_voltage_is_classified_against_the_published_limit_only(uint millivolts, FindingStatus expected)
@@ -30,7 +30,7 @@ public class WorkshopModuleTests
     }
 
     [Theory]
-    [InlineData(1450u, FindingStatus.Ok)]
+    [InlineData(1450u, FindingStatus.Info)]
     [InlineData(1480u, FindingStatus.Warning)]
     [InlineData(1550u, FindingStatus.Problem)]
     public async Task Ddr4_voltage_follows_the_jedec_absolute_maximum(uint millivolts, FindingStatus expected)
@@ -41,11 +41,30 @@ public class WorkshopModuleTests
     }
 
     [Fact]
-    public async Task Ddr4_at_xmp_voltage_is_normal()
+    public async Task Ddr4_at_xmp_voltage_is_only_an_information()
     {
         var findings = await Run(new FakeCim().Answer(HardwareInventoryReader.MemoryQuery, Dimm(1350, type: 26)));
 
-        Assert.Equal(FindingStatus.Ok, findings.Single(f => f.Id == "M16.memory-voltage").Status);
+        var voltage = findings.Single(f => f.Id == "M16.memory-voltage");
+        Assert.Equal(FindingStatus.Info, voltage.Status);
+        Assert.Contains("DDR4", voltage.Current, StringComparison.Ordinal);
+        Assert.Contains("déclarée par le BIOS", voltage.Explanation, StringComparison.Ordinal);
+        Assert.Contains("ne la mesure pas", voltage.Explanation, StringComparison.Ordinal);
+        Assert.Null(voltage.Advice);
+    }
+
+    /// <summary>Un kit vendu au-dessus du repère a déjà son profil d'origine : le premier geste est de comparer avec sa fiche.</summary>
+    [Theory]
+    [InlineData(1450u, 34u, "Comparez cette tension")]
+    [InlineData(1480u, 26u, "Comparez cette tension")]
+    [InlineData(1550u, 26u, "Revenez au profil XMP/EXPO d'origine")]
+    public async Task A_high_voltage_is_compared_with_the_kit_first_and_a_dangerous_one_goes_back(uint millivolts, uint type, string advice)
+    {
+        var findings = await Run(new FakeCim().Answer(HardwareInventoryReader.MemoryQuery, Dimm(millivolts, type)));
+
+        var voltage = findings.Single(f => f.Id == "M16.memory-voltage");
+        Assert.StartsWith(advice, voltage.Advice, StringComparison.Ordinal);
+        Assert.EndsWith("lancez le test de la RAM de l'atelier pour vérifier la stabilité.", voltage.Advice, StringComparison.Ordinal);
     }
 
     [Fact]

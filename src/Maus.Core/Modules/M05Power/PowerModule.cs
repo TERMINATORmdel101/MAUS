@@ -89,10 +89,11 @@ public sealed class PowerModule : Fixes.IFixableModule
         var isIntelHybrid = context.Hardware.Cpu.Vendor == HardwareVendor.Intel && efficiencyClasses > 1;
         var profile = DetermineProfile(context.Hardware, isIntelHybrid, capabilities, listed);
         var plan = ReadActivePlan(registry, listed);
+        var highPerformanceMissing = IsHighPerformanceMissing(capabilities, listed) && plan?.Kind is not (SchemeKind.HighPerformance or SchemeKind.UltimatePerformance);
         var overlays = ReadOverlays(registry);
         var effectiveMode = await ReadEffectiveModeAsync(cancellationToken).ConfigureAwait(false);
 
-        var planFinding = EvaluatePlan(plan, profile, overlays, HasPlanPolicy(registry), !string.IsNullOrWhiteSpace(context.Hardware.Cpu.Name), HighPerformanceAvailable(registry, listed), powerPage, AdviceTexts.FixesThisPc(context));
+        var planFinding = EvaluatePlan(plan, profile, overlays, HasPlanPolicy(registry), !string.IsNullOrWhiteSpace(context.Hardware.Cpu.Name), HighPerformanceAvailable(registry, listed), highPerformanceMissing, powerPage, AdviceTexts.FixesThisPc(context));
         if (planFinding.Fixable)
         {
             // Lot K7 : sans droits, l'accueil simple range le constat d'après Fixable ; il ne dit « corrigeable » que si le Plan
@@ -128,7 +129,7 @@ public sealed class PowerModule : Fixes.IFixableModule
         findings.Add(WakeReport.Detect(context, StartupCategory));
         if (isIntelHybrid)
         {
-            findings.Add(DescribeHybridCpu(context.Hardware.Cpu));
+            findings.Add(DescribeHybridCpu(context.Hardware.Cpu, highPerformanceMissing));
         }
 
         if (profile == PowerProfile.Laptop)
@@ -230,10 +231,16 @@ public sealed class PowerModule : Fixes.IFixableModule
             return PowerProfile.DesktopHybrid;
         }
 
-        // Veille moderne : « Haute performance » est souvent absent de la liste des modes.
-        var highPerformanceListed = listed?.Any(s => s.Guid == PowerSchemes.HighPerformance || PowerSchemes.Classify(s.Guid, null, s.Name) is SchemeKind.HighPerformance or SchemeKind.UltimatePerformance);
-        return capabilities?.AoAc == true && highPerformanceListed == false ? PowerProfile.DesktopModernStandby : PowerProfile.Desktop;
+        return IsHighPerformanceMissing(capabilities, listed) ? PowerProfile.DesktopModernStandby : PowerProfile.Desktop;
     }
+
+    /// <summary>
+    /// PC en veille moderne dont la liste des modes, bien lue, n'a pas « Haute performance » : ces PC n'acceptent qu'« Utilisation
+    /// normale » ou un mode qui en dérive (Microsoft Learn, « Power Policy Settings », lu le 22/12/2026). Liste illisible : <c>false</c>.
+    /// </summary>
+    private static bool IsHighPerformanceMissing(PowerCapabilities? capabilities, IReadOnlyList<ListedScheme>? listed) =>
+        capabilities?.AoAc == true
+        && listed?.Any(s => s.Guid == PowerSchemes.HighPerformance || PowerSchemes.Classify(s.Guid, null, s.Name) is SchemeKind.HighPerformance or SchemeKind.UltimatePerformance) == false;
 
     /// <summary>Mode de gestion actif : API, sinon « * » de <c>powercfg /list</c>, sinon registre.</summary>
     private ActivePlan? ReadActivePlan(IRegistryReader registry, IReadOnlyList<ListedScheme>? listed)
@@ -336,7 +343,7 @@ public sealed class PowerModule : Fixes.IFixableModule
             && ReadActivePlan(registry, listed: null)?.Kind != SchemeKind.Other;
     }
 
-    private static Finding EvaluatePlan(ActivePlan? plan, PowerProfile profile, OverlayState? overlays, bool imposedByPolicy, bool cpuKnown, bool? highPerformanceAvailable, string powerPage, bool fixesThisPc)
+    private static Finding EvaluatePlan(ActivePlan? plan, PowerProfile profile, OverlayState? overlays, bool imposedByPolicy, bool cpuKnown, bool? highPerformanceAvailable, bool highPerformanceMissing, string powerPage, bool fixesThisPc)
     {
         const string id = "M05.power-plan";
         var title = T("Mode de gestion de l'alimentation");
@@ -411,6 +418,11 @@ public sealed class PowerModule : Fixes.IFixableModule
                 T("Utilisation normale"),
                 T("Nous gardons le mode Utilisation normale pour placer vos jeux sur les bons cœurs. Votre processeur a deux groupes de cœurs, dont un seul a le V-Cache (plus de mémoire rapide) : ce mode laisse le pilote AMD et la Game Bar mettre l'autre groupe en sommeil pendant un jeu ; « Haute performance » empêche ce tri (voir aussi le Module 7)."),
                 T("Revenir au mode « Utilisation normale » (Panneau de configuration > Options d'alimentation). Vous pouvez garder « Haute performance » si vous le préférez, en sachant que vos jeux risquent de tourner sur les cœurs sans V-Cache.")),
+            PowerProfile.DesktopHybrid when highPerformanceMissing => (
+                plan.Kind == SchemeKind.Balanced,
+                T("Utilisation normale avec Meilleures performances"),
+                T("Sur un processeur Intel hybride (cœurs P et E), « Utilisation normale » avec le mode « Meilleures performances » laisse Windows répartir les tâches entre les deux types de cœurs."),
+                T("Choisir « Utilisation normale » dans les Options d'alimentation, puis le mode « Meilleures performances » dans {0}.", powerPage)),
             PowerProfile.DesktopHybrid => (
                 plan.Kind == SchemeKind.Balanced || fasterPlanActive,
                 fasterModes,
@@ -779,14 +791,16 @@ public sealed class PowerModule : Fixes.IFixableModule
             };
     }
 
-    private static Finding DescribeHybridCpu(CpuInfo cpu) => new()
+    private static Finding DescribeHybridCpu(CpuInfo cpu, bool highPerformanceMissing) => new()
     {
         Id = "M05.hybrid-cpu",
         Title = T("Processeur Intel hybride"),
         Category = HardwareCategory,
         Status = FindingStatus.Info,
         Current = T("{0} : cœurs performants (P) et économes (E)", cpu.Name),
-        Explanation = T("Windows répartit les tâches entre cœurs P et E avec l'aide d'Intel Thread Director. Aucune consigne officielle d'Intel ne recommande un mode d'alimentation particulier : « Utilisation normale » avec « Meilleures performances » ou « Haute performance » conviennent tous deux."),
+        Explanation = highPerformanceMissing
+            ? T("Windows répartit les tâches entre cœurs P et E avec l'aide d'Intel Thread Director. Aucune consigne officielle d'Intel ne recommande un mode d'alimentation particulier : « Utilisation normale » avec « Meilleures performances » convient.")
+            : T("Windows répartit les tâches entre cœurs P et E avec l'aide d'Intel Thread Director. Aucune consigne officielle d'Intel ne recommande un mode d'alimentation particulier : « Utilisation normale » avec « Meilleures performances » ou « Haute performance » conviennent tous deux."),
         Advice = T("Microcode du processeur : voir le Module 8."),
     };
 

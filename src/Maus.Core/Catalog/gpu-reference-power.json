@@ -6,6 +6,7 @@
   // Écartées faute d'une valeur unique pour un même nom : RTX 4060 Ti (« 165 or 160 »), RTX 3080 (350 W en 12 Go, 320 W en
   // 10 Go), RTX 3050 (130 W en 8 Go, 70 W en 6 Go). Le nom est comparé en entier, sans « NVIDIA » ni « GeForce » : une puce de PC
   // portable (« Laptop GPU ») n'est jamais confondue avec la carte de bureau.
+  // RTX 5050 : page lue le 22/12/2026, une seule version (8 Go, 130 W).
   // RTX 2080 Ti : colonne « Reference » de la page produit (250 W ; Founders Edition : 260 W), relevée par le moteur de recherche
   // le 25/11/2026, le tableau de la page ne s'affichant pas en lecture directe.
   "checkedOn": "2026-11-25",
@@ -18,6 +19,7 @@
     { "model": "RTX 5070", "watts": 250, "source": "https://www.nvidia.com/en-us/geforce/graphics-cards/50-series/rtx-5070-family/", "checkedOn": "2026-11-25" },
     { "model": "RTX 5060 Ti", "watts": 180, "source": "https://www.nvidia.com/en-us/geforce/graphics-cards/50-series/rtx-5060-family/", "checkedOn": "2026-11-25" },
     { "model": "RTX 5060", "watts": 145, "source": "https://www.nvidia.com/en-us/geforce/graphics-cards/50-series/rtx-5060-family/", "checkedOn": "2026-11-25" },
+    { "model": "RTX 5050", "watts": 130, "source": "https://www.nvidia.com/en-us/geforce/graphics-cards/50-series/rtx-5050/", "checkedOn": "2026-12-22" },
     { "model": "RTX 4090", "watts": 450, "source": "https://www.nvidia.com/en-us/geforce/graphics-cards/40-series/rtx-4090/", "checkedOn": "2026-11-25" },
     { "model": "RTX 4080 SUPER", "watts": 320, "source": "https://www.nvidia.com/en-us/geforce/graphics-cards/40-series/rtx-4080-family/", "checkedOn": "2026-11-25" },
     { "model": "RTX 4080", "watts": 320, "source": "https://www.nvidia.com/en-us/geforce/graphics-cards/40-series/rtx-4080-family/", "checkedOn": "2026-11-25" },

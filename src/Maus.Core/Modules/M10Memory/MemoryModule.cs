@@ -153,6 +153,14 @@ public sealed partial class MemoryModule : IAuditModule
                 "C'est normal.") + partial);
         }
 
+        var fourModules = IsAmdDesktopWithFourModules(dimms, hardware, generation);
+        if (fourModules && MemorySpeeds.Same(configured, MemorySpeeds.AmdFourModulesDdr5))
+        {
+            return Speed(FindingStatus.Info, Severity.Info, $"{configured} MT/s", expected,
+                T("Avec quatre barrettes DDR5, AMD n'annonce que {0} MT/s sur ses Ryzen de bureau : le profil EXPO n'est probablement pas actif. " +
+                "À quatre barrettes, il peut être instable.", MemorySpeeds.AmdFourModulesDdr5) + partial);
+        }
+
         if (!MemorySpeeds.IsJedecSpeed(generation, configured))
         {
             return Speed(FindingStatus.Info, Severity.Info, $"{configured} MT/s", expected,
@@ -178,14 +186,28 @@ public sealed partial class MemoryModule : IAuditModule
             Expected = expected,
             Explanation = T("Votre mémoire est vendue pour {0} MT/s mais fonctionne à {1} MT/s : sans profil XMP ou EXPO, " +
                 "elle démarre à sa vitesse standard. Le gain dépend des jeux et des applications : le benchmark de l'Atelier, lancé avant puis après, le mesure sur votre PC.", rated, configured) + partial,
-            Advice = ProfileAdvice(hardware, generation),
+            Advice = ProfileAdvice(hardware, generation, fourModules),
         };
     }
 
-    private static string ProfileAdvice(HardwareProfile hardware, int generation)
+    /// <summary>
+    /// PC fixe à Ryzen, en DDR5, avec quatre barrettes ou plus : la vitesse annoncée par AMD baisse (<see cref="MemorySpeeds.AmdFourModulesDdr5"/>).
+    /// Les Threadripper ont plus de deux canaux de mémoire : cette limite ne les concerne pas.
+    /// </summary>
+    private static bool IsAmdDesktopWithFourModules(List<Dimm> dimms, HardwareProfile hardware, int generation) =>
+        generation == 5 && dimms.Count >= 4 && hardware.FormFactor == FormFactor.Desktop && hardware.Cpu.Vendor == HardwareVendor.Amd
+        && hardware.Cpu.Name.Contains("Ryzen", StringComparison.OrdinalIgnoreCase)
+        && !hardware.Cpu.Name.Contains("Threadripper", StringComparison.OrdinalIgnoreCase);
+
+    private static string ProfileAdvice(HardwareProfile hardware, int generation, bool fourModules)
     {
         var amd = hardware.Cpu.Vendor == HardwareVendor.Amd;
         var advice = T("Activez le profil {0} dans le BIOS (emplacement du menu : voir le manuel de la carte mère).", ProfileName(hardware, generation));
+        if (fourModules)
+        {
+            advice += T(" Avec quatre barrettes, AMD n'annonce que {0} MT/s : le profil peut être instable. S'il l'est, choisissez une vitesse plus basse.", MemorySpeeds.AmdFourModulesDdr5);
+        }
+
         if (amd && generation == 5)
         {
             advice += T(" Sur AMD AM5, le premier démarrage peut rester plusieurs minutes sur un écran noir pendant l'entraînement mémoire : " +
