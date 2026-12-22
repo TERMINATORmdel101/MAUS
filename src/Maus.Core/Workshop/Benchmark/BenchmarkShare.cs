@@ -267,6 +267,12 @@ public static class BenchmarkComparison
             notes.Add(Localization.Texts.T("Une des mesures est incomplète : ses scores sont partiels."));
         }
 
+        // Seule la batterie est notée : rien ne dit que l'autre passe était sur secteur, et le code de partage ne le transporte pas.
+        if ((mine.OnBattery == true) != (theirs.OnBattery == true))
+        {
+            notes.Add(Localization.Texts.T("Une des passes a été faite, au début ou à la fin, sur batterie : le PC peut y être bridé."));
+        }
+
         if (!string.Equals(mine.Api, theirs.Api, StringComparison.Ordinal))
         {
             notes.Add(Localization.Texts.T("Interfaces différentes ({0} contre {1}) : la même carte peut aller plus ou moins vite selon l'interface.", BenchmarkTexts.Api(mine.Api), BenchmarkTexts.Api(theirs.Api)));

@@ -586,6 +586,19 @@ public sealed partial class WorkshopViewModel
             return;
         }
 
+        if (IsScanning)
+        {
+            BenchmarkStatus = T("Une analyse ou une mesure est en cours et fausserait le score : attendez sa fin ou arrêtez-la.");
+            return;
+        }
+
+        if (IsLatencyRunning)
+        {
+            // Une minute au plus, sans bouton d'arrêt.
+            BenchmarkStatus = T("Une mesure de latence est en cours et fausserait le score : attendez sa fin.");
+            return;
+        }
+
         IsBenchmarkRunning = true;
         BenchmarkImageStatus = "";
         var startedAt = DateTimeOffset.Now;

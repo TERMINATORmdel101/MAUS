@@ -58,25 +58,43 @@ public static class SlownessDiagnosis
         var busiestCard = cards.Select(c => (c.Name, Load: c.Loads.Average())).OrderByDescending(c => c.Load).FirstOrDefault();
         var gpu = busiestCard.Load;
 
-        var topCpu = processes.Where(p => p.Pid != 0).OrderByDescending(p => p.CpuPercent).FirstOrDefault();
+        // Par programme, pas par processus : un navigateur réparti en vingt processus serait sinon oublié, ou annoncé vingt fois trop petit.
+        var programs = ProcessGroups.Of(processes.Where(p => p.Pid != 0));
+        var topCpu = programs.MaxBy(g => g.CpuPercent);
         if (cpu is >= CpuBusyPercent)
         {
-            var who = topCpu is { CpuPercent: >= 20 } ? T(" Le plus gourmand : {0} ({1:0} %) — {2}", topCpu.Name, topCpu.CpuPercent, catalog.Explain(topCpu, folders ?? SystemFolders.Current).What) : string.Empty;
+            var who = string.Empty;
+            if (topCpu is { CpuPercent: >= 20 })
+            {
+                var what = catalog.Explain(topCpu.Processes.MaxBy(p => p.CpuPercent)!, folders ?? SystemFolders.Current).What;
+                who = topCpu.Count > 1
+                    ? T(" Le plus gourmand : {0} ({1:0} % en {2} processus) — {3}", topCpu.Name, topCpu.CpuPercent, topCpu.Count, what)
+                    : T(" Le plus gourmand : {0} ({1:0} %) — {2}", topCpu.Name, topCpu.CpuPercent, what);
+            }
+
             causes.Add(new(T("Le processeur est très occupé ({0:0} % en moyenne)", cpu), T("Un ou plusieurs programmes utilisent le processeur en continu.") + who, "M12", cpu.Value));
         }
 
-        var topMemory = processes.OrderByDescending(p => p.PrivateBytes).FirstOrDefault();
+        var topMemory = programs.MaxBy(g => g.PrivateBytes);
         if (memory is >= MemoryFullPercent)
         {
-            var who = topMemory is null ? string.Empty : T(" Le plus gourmand : {0} ({1:0.0} Go).", topMemory.Name, topMemory.PrivateBytes / 1073741824.0);
+            var who = topMemory switch
+            {
+                null => string.Empty,
+                { Count: > 1 } => T(" Le plus gourmand : {0} ({1:0.0} Go en {2} processus).", topMemory.Name, topMemory.PrivateBytes / 1073741824.0, topMemory.Count),
+                _ => T(" Le plus gourmand : {0} ({1:0.0} Go).", topMemory.Name, topMemory.PrivateBytes / 1073741824.0),
+            };
             causes.Add(new(T("La mémoire vive est presque pleine ({0:0} %)", memory), T("Windows doit écrire sur le disque ce qui ne tient plus en mémoire, ce qui ralentit tout.") + who, "M10", memory.Value));
         }
 
         if (disk is >= DiskBusyPercent)
         {
-            var who = processes.OrderByDescending(p => p.IoBytesPerSecond).FirstOrDefault() is { IoBytesPerSecond: > 1_000_000 } top
-                ? T(" Le plus gros lecteur-écrivain (disque, réseau, cache) : {0} ({1:0.0} Mo/s).", top.Name, top.IoBytesPerSecond / 1_048_576)
-                : string.Empty;
+            var who = programs.MaxBy(g => g.IoBytesPerSecond) switch
+            {
+                { IoBytesPerSecond: > 1_000_000, Count: > 1 } top => T(" Le plus gros lecteur-écrivain (disque, réseau, cache) : {0} ({1:0.0} Mo/s en {2} processus).", top.Name, top.IoBytesPerSecond / 1_048_576, top.Count),
+                { IoBytesPerSecond: > 1_000_000 } top => T(" Le plus gros lecteur-écrivain (disque, réseau, cache) : {0} ({1:0.0} Mo/s).", top.Name, top.IoBytesPerSecond / 1_048_576),
+                _ => string.Empty,
+            };
             causes.Add(busiest is not null && disks.Count > 1
                 ? new(T("Le disque {0} est saturé ({1:0} % d'activité)", busiest.Label(), disk), T("Un disque occupé en permanence fait attendre les programmes qui s'en servent ; c'est très sensible sur un disque dur.") + who, "M11", disk.Value)
                 : new(T("Le disque est saturé ({0:0} % d'activité)", disk), T("Un disque occupé en permanence fait attendre tous les programmes ; c'est très sensible sur un disque dur.") + who, "M11", disk.Value));

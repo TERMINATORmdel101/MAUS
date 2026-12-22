@@ -329,7 +329,7 @@ public sealed class SmallViewModelsTests
         await Task.Delay(400);
         workshop.StopNetTestCommand.Execute(null);
         await net;
-        Assert.StartsWith("Test arrêté : résultats partiels. Connexion stable.", Assert.Single(said), StringComparison.Ordinal);
+        Assert.StartsWith("Test arrêté : résultats partiels. Trop peu de mesures pour conclure", Assert.Single(said), StringComparison.Ordinal);
 
         // Benchmark refusé.
         bench.Fake.Answers["RunBenchmarkAsync"] = _ => new Maus.Core.Engine.Broker.EngineException("essai.");
@@ -752,25 +752,331 @@ public sealed class SmallViewModelsTests
         Assert.Contains(workshop.ProcessList.Causes, c => c.Title.StartsWith("Le processeur est très occupé", StringComparison.Ordinal));
     });
 
-    /// <summary>Une lecture ratée de la liste des processus n'arrête pas les suivantes tant que le diagnostic dure.</summary>
-    [Fact]
-    public void A_failed_process_list_is_read_again_during_a_diagnosis() => UiThread.Run(async () =>
+    private static System.Windows.Threading.DispatcherTimer Timer(WorkshopViewModel workshop, string field) =>
+        (System.Windows.Threading.DispatcherTimer)typeof(WorkshopViewModel).GetField(field, System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(workshop)!;
+
+    /// <summary>Une lecture ratée de la liste des processus n'arrête pas les suivantes, et son message part avec la première qui réussit.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_failed_process_list_is_read_again(bool diagnosing) => UiThread.Run(async () =>
     {
         using var bench = new TestBench();
         bench.Fake.Answers["ReadProcessesAsync"] = _ => new TimeoutException("essai");
         using var workshop = new WorkshopViewModel((_, _) => true, bench.Store);
-        var timer = (System.Windows.Threading.DispatcherTimer)typeof(WorkshopViewModel).GetField("_processTimer", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(workshop)!;
-        void Diagnosing(bool value) => typeof(WorkshopViewModel).GetProperty(nameof(workshop.IsDiagnosing))!.SetValue(workshop, value);
+        var timer = Timer(workshop, "_processTimer");
+        typeof(WorkshopViewModel).GetProperty(nameof(workshop.IsDiagnosing))!.SetValue(workshop, diagnosing);
 
-        Diagnosing(true);
         timer.Start();
         await Call(workshop, "SampleProcessesAsync");
         Assert.True(timer.IsEnabled);
-
-        Diagnosing(false);
-        await Call(workshop, "SampleProcessesAsync");
-        Assert.False(timer.IsEnabled);
         Assert.StartsWith("La liste des processus n'a pas pu être lue", workshop.DiagnosisStatus, StringComparison.Ordinal);
+
+        bench.Fake.Answers["ReadProcessesAsync"] = _ => new Maus.Core.Engine.Broker.ProcessReading([], new Dictionary<int, double>());
+        await Call(workshop, "SampleProcessesAsync");
+        Assert.Empty(workshop.DiagnosisStatus);
+
+        // Un autre message, écrit entre l'échec et la réussite, reste.
+        bench.Fake.Answers["ReadProcessesAsync"] = _ => new TimeoutException("essai");
+        await Call(workshop, "SampleProcessesAsync");
+        typeof(WorkshopViewModel).GetProperty(nameof(workshop.DiagnosisStatus))!.SetValue(workshop, "« jeu.exe » a été arrêté.");
+        bench.Fake.Answers["ReadProcessesAsync"] = _ => new Maus.Core.Engine.Broker.ProcessReading([], new Dictionary<int, double>());
+        await Call(workshop, "SampleProcessesAsync");
+        Assert.Equal("« jeu.exe » a été arrêté.", workshop.DiagnosisStatus);
+
+        // Déjà à l'écran avant l'échec, il revient avec la lecture réussie, même après plusieurs échecs de suite.
+        for (var failure = 0; failure < 3; failure++)
+        {
+            var error = failure < 2 ? "essai" : "autre essai";
+            bench.Fake.Answers["ReadProcessesAsync"] = _ => new TimeoutException(error);
+            await Call(workshop, "SampleProcessesAsync");
+            Assert.StartsWith("La liste des processus n'a pas pu être lue", workshop.DiagnosisStatus, StringComparison.Ordinal);
+        }
+
+        bench.Fake.Answers["ReadProcessesAsync"] = _ => new Maus.Core.Engine.Broker.ProcessReading([], new Dictionary<int, double>());
+        await Call(workshop, "SampleProcessesAsync");
+        Assert.Equal("« jeu.exe » a été arrêté.", workshop.DiagnosisStatus);
+    });
+
+    /// <summary>La page « En direct » seule : une mesure ratée efface les valeurs, qui reviennent d'elles-mêmes à la suivante.</summary>
+    [Fact]
+    public void The_live_page_clears_its_values_when_a_reading_fails_and_tries_again() => UiThread.Run(async () =>
+    {
+        using var bench = new TestBench();
+        var broken = false;
+        bench.Fake.Answers["SampleSensorsAsync"] = _ => broken
+            ? new TimeoutException("essai")
+            : Reading() is var reading ? reading with
+            {
+                Snapshot = reading.Snapshot with
+                {
+                    CpuTemperatureC = 60,
+                    CpuTjMaxC = 100,
+                    Readings = [new("Processeur", Maus.Core.Workshop.ReadingGroup.Cpu, "CPU Package", Maus.Core.Workshop.ReadingKind.Temperature, 60)],
+                },
+            } : null;
+        using var workshop = new WorkshopViewModel((_, _) => true, bench.Store) { Section = WorkshopViewModel.SectionLive };
+        workshop.IsActive = true;
+        await Until(() => workshop.Live.HasReadings);
+        Assert.Equal("60 °C", workshop.Live.CpuTemperature.Value);
+        Assert.True(workshop.Live.CpuTemperature.HasGauge);
+
+        broken = true;
+        await Until(() => workshop.Live.Alarms.Any(a => a.Contains("MAUS réessaie", StringComparison.Ordinal)));
+        Assert.All(workshop.Live.Metrics, m => Assert.Equal(("—", string.Empty, false), (m.Value, m.Detail, m.HasGauge)));
+        Assert.False(workshop.Live.HasReadings);
+        Assert.NotEmpty(workshop.Live.Samples);
+        Assert.True(Timer(workshop, "_liveTimer").IsEnabled);
+
+        broken = false;
+        await Until(() => workshop.Live.CpuTemperature.Value == "60 °C");
+        Assert.True(workshop.Live.HasReadings);
+        Assert.Empty(workshop.Live.Alarms);
+    });
+
+    [Fact]
+    public void A_minimized_window_only_stops_the_measures_of_the_pages() => UiThread.Run(async () =>
+    {
+        using var bench = new TestBench();
+        bench.Fake.Answers["SampleSensorsAsync"] = _ => Reading();
+        bench.Fake.Answers["ReadProcessesAsync"] = _ => new Maus.Core.Engine.Broker.ProcessReading([], new Dictionary<int, double>());
+        using var workshop = new WorkshopViewModel((_, _) => true, bench.Store) { Section = WorkshopViewModel.SectionLive };
+        var (live, processes) = (Timer(workshop, "_liveTimer"), Timer(workshop, "_processTimer"));
+        workshop.IsActive = true;
+        Assert.True(live.IsEnabled);
+
+        workshop.IsWindowMinimized = true;
+        Assert.False(live.IsEnabled);
+
+        // La fenêtre de surveillance et un relevé continuent.
+        workshop.IsMonitorOpen = true;
+        Assert.True(live.IsEnabled);
+        workshop.IsMonitorOpen = false;
+        Assert.False(live.IsEnabled);
+        workshop.StartSessionCommand.Execute(null);
+        await Until(() => workshop.IsRecording);
+        Assert.True(live.IsEnabled);
+        workshop.StopSessionCommand.Execute(null);
+        await Until(() => !workshop.IsRecording);
+        Assert.False(live.IsEnabled);
+
+        workshop.IsWindowMinimized = false;
+        Assert.True(live.IsEnabled);
+
+        workshop.Section = WorkshopViewModel.SectionProcesses;
+        Assert.True(processes.IsEnabled);
+        workshop.IsWindowMinimized = true;
+        Assert.False(processes.IsEnabled);
+
+        // Un diagnostic lit les deux.
+        typeof(WorkshopViewModel).GetProperty(nameof(workshop.IsDiagnosing))!.SetValue(workshop, true);
+        await Call(workshop, "RefreshActivityAsync");
+        Assert.True(live.IsEnabled && processes.IsEnabled);
+    });
+
+    /// <summary>La première mesure peut durer : ce qui change pendant ce temps décide de la suite, pas ce qui était affiché avant elle.</summary>
+    [Theory]
+    [InlineData("ouverte", true)]
+    [InlineData("quittée", false)]
+    [InlineData("réduite", false)]
+    [InlineData("autre page", false)]
+    public void The_process_page_follows_what_is_shown_after_a_slow_first_measure(string change, bool expected) => UiThread.Run(async () =>
+    {
+        using var bench = new TestBench();
+        var first = new TaskCompletionSource<Maus.Core.Engine.Broker.SensorReading>(TaskCreationOptions.RunContinuationsAsynchronously);
+        bench.Fake.Answers["SampleSensorsAsync"] = _ => first.Task;
+        bench.Fake.Answers["ReadProcessesAsync"] = _ => new Maus.Core.Engine.Broker.ProcessReading([], new Dictionary<int, double>());
+        using var workshop = new WorkshopViewModel((_, _) => true, bench.Store) { Section = WorkshopViewModel.SectionLive };
+        var processes = Timer(workshop, "_processTimer");
+        if (expected)
+        {
+            workshop.IsMonitorOpen = true;
+        }
+        else
+        {
+            workshop.IsActive = true;
+        }
+
+        await Until(() => bench.Fake.Calls.Contains("SampleSensorsAsync"));
+        workshop.Section = WorkshopViewModel.SectionProcesses;
+        workshop.IsActive = true;
+        Assert.True(processes.IsEnabled);
+        switch (change)
+        {
+            case "quittée":
+                workshop.IsActive = false;
+                break;
+            case "réduite":
+                workshop.IsWindowMinimized = true;
+                break;
+            case "autre page":
+                workshop.Section = WorkshopViewModel.SectionLive;
+                break;
+        }
+
+        Assert.Equal(expected, processes.IsEnabled);
+        Assert.Empty(workshop.Live.Samples);
+
+        first.SetResult(Reading());
+        await Until(() => workshop.Live.Samples.Count > 0);
+        Assert.Equal(expected, processes.IsEnabled);
+    });
+
+    /// <summary>Une fiche qui n'a pas pu être lue se relit en revenant sur sa page, pas chaque fois que la fenêtre est réduite ou rouverte.</summary>
+    [Fact]
+    public void Minimizing_the_window_does_not_read_a_failed_page_again() => UiThread.Run(async () =>
+    {
+        using var bench = new TestBench();
+        bench.Fake.Answers["ReadInventoryAsync"] = _ => new TimeoutException("essai");
+        using var workshop = new WorkshopViewModel((_, _) => true, bench.Store) { Section = WorkshopViewModel.SectionPc };
+        int Reads() => bench.Fake.Calls.Count(c => c == "ReadInventoryAsync");
+        workshop.IsActive = true;
+        await Until(() => workshop.InventoryStatus.StartsWith("La lecture du matériel a échoué", StringComparison.Ordinal));
+        Assert.Equal(1, Reads());
+
+        workshop.IsWindowMinimized = true;
+        workshop.IsWindowMinimized = false;
+        Assert.Equal(1, Reads());
+
+        workshop.IsActive = false;
+        workshop.IsActive = true;
+        Assert.Equal(2, Reads());
+    });
+
+    /// <summary>L'arrêt de sécurité d'un test ne dépend pas de la fenêtre affichée : réduite, MAUS mesure encore et arrête la charge.</summary>
+    [Fact]
+    public void A_test_still_stops_on_heat_when_the_window_is_minimized() => UiThread.Run(async () =>
+    {
+        using var bench = new TestBench();
+        var hot = false;
+        bench.Fake.Answers["SampleSensorsAsync"] = _ => Reading() is var reading
+            ? reading with { Snapshot = reading.Snapshot with { CpuTemperatureC = hot ? 110 : 50, CpuTjMaxC = 100 } }
+            : null;
+        string? reason = null;
+        using var workshop = new WorkshopViewModel((_, _) => true, bench.Store)
+        {
+            Checkpoint = new MemoryCheckpoint(),
+            ScoreHistory = new Maus.Core.Workshop.BenchmarkHistory(Path.Combine(bench.Folder, "scores.json")),
+            ReadHardwareErrors = _ => new(0, 0),
+            RunCpuLoad = async (_, _, abort, cancellation) =>
+            {
+                hot = true;
+                while ((reason = abort!()) is null)
+                {
+                    await Task.Delay(10, cancellation);
+                }
+
+                return new(8, TimeSpan.FromSeconds(3), 10, 0, true, reason);
+            },
+        };
+        workshop.IsWindowMinimized = true;
+
+        workshop.StartCpuTestCommand.Execute(null);
+        await Until(() => workshop.IsTesting);
+        await Until(() => reason is not null && !workshop.IsTesting);
+
+        Assert.True(workshop.IsWindowMinimized);
+        Assert.Contains("110 °C", reason, StringComparison.Ordinal);
+        Assert.StartsWith("Test interrompu", workshop.CpuStatus, StringComparison.Ordinal);
+        Assert.False(Timer(workshop, "_liveTimer").IsEnabled);
+    });
+
+    [Fact]
+    public void A_benchmark_a_space_scan_and_a_latency_measure_wait_for_each_other() => UiThread.Run(async () =>
+    {
+        using var bench = new TestBench();
+        using var workshop = new WorkshopViewModel((_, _) => true, bench.Store) { ReadDrives = () => [], Checkpoint = new MemoryCheckpoint() };
+        workshop.Stop(); // aucune mesure du vrai PC pendant ce test
+        workshop.Drive = new TestOption<string>("X:", @"X:\");
+        async Task During(string property, Func<Task> check)
+        {
+            typeof(WorkshopViewModel).GetProperty(property)!.SetValue(workshop, true);
+            await check();
+            typeof(WorkshopViewModel).GetProperty(property)!.SetValue(workshop, false);
+        }
+
+        // La mesure de latence n'a pas de bouton d'arrêt : sa phrase n'en parle pas.
+        foreach (var (busy, refusal) in new[]
+        {
+            (nameof(workshop.IsScanning), "Une analyse ou une mesure est en cours et fausserait le score : attendez sa fin ou arrêtez-la."),
+            (nameof(workshop.IsLatencyRunning), "Une mesure de latence est en cours et fausserait le score : attendez sa fin."),
+        })
+        {
+            typeof(WorkshopViewModel).GetProperty(nameof(workshop.BenchmarkStatus))!.SetValue(workshop, string.Empty);
+            await During(busy, async () =>
+            {
+                await Call(workshop, "RunBenchmarkAsync");
+                Assert.Equal(refusal, workshop.BenchmarkStatus);
+                Assert.False(workshop.IsBenchmarkRunning);
+            });
+        }
+
+        foreach (var busy in new[] { nameof(workshop.IsBenchmarkRunning), nameof(workshop.IsTesting) })
+        {
+            typeof(WorkshopViewModel).GetProperty(nameof(workshop.ScanStatus))!.SetValue(workshop, string.Empty);
+            typeof(WorkshopViewModel).GetProperty(nameof(workshop.LatencyStatus))!.SetValue(workshop, string.Empty);
+            await During(busy, async () =>
+            {
+                await Call(workshop, "ScanAsync");
+                Assert.StartsWith("Un test est en cours", workshop.ScanStatus, StringComparison.Ordinal);
+                await Call(workshop, "RunLatencyAsync");
+                Assert.Equal("Un test est en cours : arrêtez-le d'abord.", workshop.LatencyStatus);
+            });
+        }
+
+        Assert.DoesNotContain(bench.Fake.Calls, c => c is "RunBenchmarkAsync" or "ScanSpaceAsync" or "MeasureLatencyAsync");
+    });
+
+    /// <summary>La fenêtre de PawnIO qui ne s'ouvre pas dit pourquoi, au lieu d'une ligne effacée par la mesure suivante.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_pawnio_window_that_does_not_open_says_why(bool install) => UiThread.Run(async () =>
+    {
+        using var bench = new TestBench();
+        List<string> told = [];
+        List<bool> asked = [];
+        var opens = false;
+        using var workshop = new WorkshopViewModel((_, _) => true, bench.Store)
+        {
+            OpenPawnIoConsole = wanted =>
+            {
+                asked.Add(wanted);
+                return opens ? new(true) : new(false, "winget est absent.");
+            },
+            TellPawnIoRefusal = told.Add,
+        };
+
+        await Call(workshop, "RunPawnIoConsoleAsync", install);
+        Assert.Equal(["winget est absent."], told);
+
+        opens = true;
+        await Call(workshop, "RunPawnIoConsoleAsync", install);
+        Assert.Single(told);
+        Assert.Equal([install, install], asked);
+    });
+
+    [Fact]
+    public void The_sheet_of_a_process_gives_the_total_of_its_program() => UiThread.Run(async () =>
+    {
+        using var bench = new TestBench();
+        var start = new DateTime(2026, 11, 2, 8, 0, 0, DateTimeKind.Utc);
+        Maus.Core.Workshop.RawProcess Raw(int pid, string name, long megabytes) => new(pid, name, @"C:\Outils\" + name, TimeSpan.Zero, 0, megabytes << 20, 0, 1, start);
+        bench.Fake.Answers["ReadProcessesAsync"] = _ => new Maus.Core.Engine.Broker.ProcessReading(
+            [Raw(1, "a.exe", 300), Raw(2, "a.exe", 200), Raw(3, "b.exe", 100), Raw(4, "svchost.exe", 50), Raw(5, "svchost.exe", 40)], new Dictionary<int, double>());
+        using var workshop = new WorkshopViewModel((_, _) => true, bench.Store);
+        await Call(workshop, "SampleProcessesAsync");
+        string Total(int pid)
+        {
+            workshop.SelectedProcess = workshop.ProcessList.Rows.Single(r => r.Pid == pid);
+            Assert.Equal(workshop.SelectedProcessTotal.Length > 0, workshop.HasSelectedProcessTotal);
+            return workshop.SelectedProcessTotal;
+        }
+
+        Assert.StartsWith("2 processus", Total(2), StringComparison.Ordinal);
+        Assert.Contains("mémoire : 500", Total(1), StringComparison.Ordinal);
+        Assert.Empty(Total(3));
+        Assert.Empty(Total(4));
     });
 
     [Fact]
@@ -2204,6 +2510,29 @@ public sealed class SmallViewModelsTests
         await Until(() => workshop.IsWifiWalking && workshop.IsBatteryMeasuring);
         workshop.Stop();
         await Until(() => workshop.IsNotWifiWalking && workshop.IsNotBatteryMeasuring);
+        Assert.Equal("Balade terminée.", workshop.WifiWalkStatus);
+    });
+
+    [Fact]
+    public void A_forgotten_wifi_walk_ends_by_itself_and_says_so() => UiThread.Run(async () =>
+    {
+        using var bench = new TestBench();
+        using (var usual = new WorkshopViewModel((_, _) => true, bench.Store))
+        {
+            Assert.Equal(TimeSpan.FromMinutes(15), usual.WifiWalkLimit);
+        }
+
+        using var workshop = new WorkshopViewModel((_, _) => true, bench.Store)
+        {
+            WifiSignal = new FakeWifi(),
+            ReadGateway = () => null,
+            WifiWalkLimit = TimeSpan.FromMilliseconds(300),
+        };
+
+        workshop.StartWifiWalkCommand.Execute(null);
+        await Until(() => workshop.WifiSeries.Length > 0);
+        await Until(() => workshop.IsNotWifiWalking);
+        Assert.StartsWith("Balade terminée au bout de", workshop.WifiWalkStatus, StringComparison.Ordinal);
     });
 
     /// <summary>Deux gestes différents portent deux noms : l'audit de l'accueil ne change rien, les tests font chauffer le PC.</summary>

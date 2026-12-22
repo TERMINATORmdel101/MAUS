@@ -3122,6 +3122,29 @@ public sealed class MainViewModelTests
     });
 
     [Fact]
+    public void Closing_during_a_benchmark_says_that_it_goes_on_and_the_language_waits() => UiThread.Run(async () =>
+    {
+        using var bench = new TestBench();
+        var running = new TaskCompletionSource<Maus.Core.Workshop.Benchmark.BenchmarkOutcome>();
+        bench.Fake.Answers["RunBenchmarkAsync"] = _ => running.Task;
+        var workshop = bench.ViewModel.Workshop;
+        workshop.StartBenchmarkCommand.Execute(null);
+        await Until(() => bench.Fake.Calls.Contains("RunBenchmarkAsync"));
+
+        Assert.True(workshop.IsBenchmarkRunning);
+        Assert.True(bench.ViewModel.IsBusyForLanguageChange);
+        var question = Assert.Single(bench.ViewModel.ClosingQuestions(windowsIsEnding: false));
+        Assert.StartsWith("Un benchmark est en cours.", question, StringComparison.Ordinal);
+        Assert.Contains("appuyez sur Échap dans sa fenêtre", question, StringComparison.Ordinal);
+        Assert.Empty(bench.ViewModel.ClosingQuestions(windowsIsEnding: true));
+
+        running.SetException(new EngineException("essai."));
+        await Until(() => workshop.IsNotBenchmarkRunning);
+        Assert.False(bench.ViewModel.IsBusyForLanguageChange);
+        Assert.Empty(bench.ViewModel.ClosingQuestions(windowsIsEnding: false));
+    });
+
+    [Fact]
     public void The_monitor_window_asks_only_for_a_recording_started_by_hand() => UiThread.Run(() =>
     {
         using var bench = new TestBench();

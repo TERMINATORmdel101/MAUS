@@ -251,6 +251,18 @@ public sealed class LiveViewModel : ObservableObject
         OnPropertyChanged(nameof(ThermalNote));
     }
 
+    /// <summary>Mesure ratée : les valeurs affichées ne sont plus actuelles, elles s'effacent. Les courbes gardent les mesures passées.</summary>
+    public void ClearValues()
+    {
+        foreach (var metric in Metrics)
+        {
+            metric.Update("—", string.Empty, metric.Series);
+        }
+
+        Readings.Clear();
+        OnPropertyChanged(nameof(HasReadings));
+    }
+
     /// <summary>Les mêmes capteurs que la fois précédente : seules les valeurs changent, sans recréer les lignes du tableau.</summary>
     private void ShowReadings(IReadOnlyList<HardwareReading> readings)
     {

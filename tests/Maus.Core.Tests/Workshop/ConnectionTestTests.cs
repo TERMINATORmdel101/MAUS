@@ -128,10 +128,44 @@ public class ConnectionTestTests
         Assert.DoesNotContain("hors ligne", advice, StringComparison.Ordinal);
     }
 
+    /// <summary>Des réponses régulières, sauf les premières de la liste, perdues.</summary>
+    private static double?[] Losing(int lost) => [.. Enumerable.Repeat<double?>(null, lost), 5];
+
+    [Fact]
+    public async Task A_single_lost_answer_blames_nobody()
+    {
+        Assert.Equal(ConnectionVerdict.Good, (await Run(new() { ["192.168.1.1"] = Losing(1), ["1.1.1.1"] = Losing(1), ["8.8.8.8"] = Losing(1) })).Verdict);
+        Assert.Equal(ConnectionVerdict.Good, (await Run(new() { ["192.168.1.1"] = [1], ["1.1.1.1"] = Losing(1), ["8.8.8.8"] = Losing(1) })).Verdict);
+    }
+
+    [Fact]
+    public async Task Losses_at_the_box_only_count_when_internet_also_loses_answers()
+    {
+        // Les réponses d'Internet passent par la box : aucune ne manque, donc la box a seulement négligé des pings.
+        Assert.Equal(ConnectionVerdict.Good, (await Run(new() { ["192.168.1.1"] = Losing(2), ["1.1.1.1"] = [12], ["8.8.8.8"] = Losing(2) })).Verdict);
+        Assert.Equal(ConnectionVerdict.LocalNetwork, (await Run(new() { ["192.168.1.1"] = Losing(2), ["1.1.1.1"] = Losing(2), ["8.8.8.8"] = Losing(2) })).Verdict);
+
+        // Une box lente reste en cause, même sans perte sur Internet.
+        Assert.Equal(ConnectionVerdict.LocalNetwork, (await Run(new() { ["192.168.1.1"] = [40], ["1.1.1.1"] = [52], ["8.8.8.8"] = [54] })).Verdict);
+    }
+
+    [Fact]
+    public async Task A_test_stopped_after_a_few_rounds_gives_figures_but_no_conclusion()
+    {
+        var stopped = await Run(new() { ["192.168.1.1"] = Losing(2), ["1.1.1.1"] = Losing(2), ["8.8.8.8"] = Losing(2) }, rounds: 5);
+        Assert.Equal(ConnectionVerdict.TooFewMeasures, stopped.Verdict);
+        Assert.StartsWith("Trop peu de mesures pour conclure", ConnectionTest.Advice(stopped), StringComparison.Ordinal);
+
+        // Rien n'a encore répondu : le PC n'est pas dit hors ligne pour autant.
+        Assert.DoesNotContain("hors ligne", ConnectionTest.Advice(await Run([], rounds: 5)), StringComparison.Ordinal);
+        Assert.Contains("au moins 2 réponses perdues", ConnectionTest.ThresholdNote, StringComparison.Ordinal);
+        Assert.Contains("au moins 20 mesures", ConnectionTest.ThresholdNote, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task Without_gateway_only_internet_is_measured()
     {
-        var result = await ConnectionTest.RunAsync(new FakePinger(new() { ["1.1.1.1"] = [12], ["8.8.8.8"] = [14] }), null, 5, TimeSpan.Zero, null, CancellationToken.None);
+        var result = await ConnectionTest.RunAsync(new FakePinger(new() { ["1.1.1.1"] = [12], ["8.8.8.8"] = [14] }), null, 20, TimeSpan.Zero, null, CancellationToken.None);
 
         Assert.Null(result.Gateway);
         Assert.Equal(2, result.Internet.Count);

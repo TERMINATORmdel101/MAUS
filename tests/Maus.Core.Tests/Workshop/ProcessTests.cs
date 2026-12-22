@@ -293,6 +293,49 @@ public class ProcessTests
         Assert.Equal(!explainedAsWindows, cause.Explanation.Contains("votre antivirus", StringComparison.Ordinal));
     }
 
+    private static ProcessSample Part(string name, string? path, int pid, double cpu = 0, long megabytes = 0, double io = 0) =>
+        Sample(name, path, pid) with { CpuPercent = cpu, PrivateBytes = megabytes << 20, IoBytesPerSecond = io };
+
+    [Fact]
+    public void The_processes_of_a_program_are_added_up_and_shared_hosts_stay_apart()
+    {
+        static List<(string Name, int Count)> Groups(params ProcessSample[] processes) => [.. ProcessGroups.Of(processes).Select(g => (g.Name, g.Count))];
+
+        var app = Assert.Single(ProcessGroups.Of([Part("app.exe", @"C:\App\app.exe", 1, 5, 100, 10), Part("APP.EXE", @"C:\APP\APP.EXE", 2, 7, 200, 20)]));
+        Assert.Equal((2, 12.0, 300L << 20, 30.0), (app.Count, app.CpuPercent, app.PrivateBytes, app.IoBytesPerSecond));
+
+        // Chemin non lu : le nom suffit. Même nom à deux endroits : deux programmes.
+        Assert.Equal([("a.exe", 2)], Groups(Part("a.exe", null, 1), Part("a.exe", null, 2)));
+        Assert.Equal([("a.exe", 1), ("a.exe", 1)], Groups(Part("a.exe", @"C:\Un\a.exe", 1), Part("a.exe", @"C:\Deux\a.exe", 2)));
+
+        // Un même fichier pour des travaux sans rapport.
+        foreach (var host in new[] { "svchost.exe", "msedgewebview2.exe", "dotnet.exe", "node", "RuntimeBroker.exe" })
+        {
+            Assert.Equal([(host, 1), (host, 1)], Groups(Part(host, @"C:\Commun\" + host, 1), Part(host, @"C:\Commun\" + host, 2)));
+        }
+    }
+
+    [Fact]
+    public void Slowness_diagnosis_names_the_whole_program_and_not_its_biggest_process()
+    {
+        var samples = new[] { new SensorSnapshot { At = DateTimeOffset.UnixEpoch, CpuPercent = 95, MemoryUsedBytes = 95, MemoryTotalBytes = 100, DiskActivePercent = 95 } };
+        string Explanation(string module, params ProcessSample[] processes) =>
+            SlownessDiagnosis.Analyze(samples, processes, ProcessCatalog.Default, folders: Folders).Single(c => c.ModuleId == module).Explanation;
+
+        ProcessSample[] many = [.. Enumerable.Range(1, 8).Select(i => Part("chrome.exe", @"C:\Program Files\Google\chrome.exe", i, 6, 256, 500_000))];
+        var alone = Part("seul.exe", @"C:\Seul\seul.exe", 50, 15, 1024, 900_000);
+
+        // Aucun processus n'atteint 20 % à lui seul, le programme si.
+        Assert.Contains("Le plus gourmand : chrome.exe (48 % en 8 processus) — Google Chrome.", Explanation("M12", [.. many, alone]), StringComparison.Ordinal);
+        Assert.Contains($"Le plus gourmand : chrome.exe ({2.0:0.0} Go en 8 processus).", Explanation("M10", [.. many, alone]), StringComparison.Ordinal);
+        Assert.Contains("chrome.exe (", Explanation("M11", [.. many, alone]), StringComparison.Ordinal);
+        Assert.Contains("en 8 processus", Explanation("M11", [.. many, alone]), StringComparison.Ordinal);
+
+        // Un seul processus : la phrase ne compte rien.
+        var big = alone with { PrivateBytes = 3L << 30 };
+        Assert.Contains($"Le plus gourmand : seul.exe ({3.0:0.0} Go).", Explanation("M10", [.. many, big]), StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Processor_at_its_limit_is_a_cause()
     {

@@ -241,9 +241,10 @@ public sealed partial class WorkshopViewModel
             return;
         }
 
-        if (!IsIdle)
+        if (!IsIdle || IsBenchmarkRunning)
         {
-            // L'analyse fausserait la mesure en cours, surtout celle du disque. Un test qui se prépare et un bilan complet entre deux étapes comptent aussi.
+            // L'analyse fausserait la mesure en cours, surtout celle du disque. Un test qui se prépare, un bilan complet entre deux étapes et
+            // le benchmark comptent aussi.
             ScanStatus = T("Un test est en cours : attendez la fin ou arrêtez-le.");
             return;
         }

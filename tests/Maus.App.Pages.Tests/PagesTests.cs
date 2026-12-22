@@ -603,6 +603,25 @@ public sealed class PagesTests(HiddenMaus maus) : IClassFixture<HiddenMaus>
         await FinishAsync();
     });
 
+    /// <summary>La fenêtre n'est jamais montrée ici : l'événement que Windows enverrait est rejoué.</summary>
+    [Fact]
+    public Task The_workshop_knows_when_the_window_is_minimized() => maus.RunAsync(async () =>
+    {
+        HiddenMaus.UseMode(technician: false);
+        var (window, model) = HiddenMaus.Open();
+        void Change(WindowState state)
+        {
+            window.WindowState = state;
+            typeof(Window).GetMethod("OnStateChanged", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.Invoke(window, [EventArgs.Empty]);
+        }
+
+        Change(WindowState.Minimized);
+        Assert.True(model.Workshop.IsWindowMinimized);
+        Change(WindowState.Normal);
+        Assert.False(model.Workshop.IsWindowMinimized);
+        await FinishAsync();
+    });
+
     [Fact]
     public Task No_window_can_appear_on_the_pc_that_runs_these_tests() => maus.RunAsync(() =>
     {

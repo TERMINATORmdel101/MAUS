@@ -49,6 +49,8 @@ public static class Ui
 
     public static string BenchmarkIntro => T("Une douzaine de minutes en plein écran : cinq scènes calculées image par image (DirectX 11 ou 12), un test de lancer de rayons (DirectX 12, score à part), puis le processeur. Deux fois plus de points = deux fois plus rapide. La carte et le processeur chauffent comme dans un jeu très exigeant ; Échap arrête tout.");
 
+    public static string BenchmarkSafetyNote => T("Arrêt de sécurité sur la chaleur : pour la carte graphique, NVIDIA seulement ; pour le processeur, uniquement si la température lue dépasse nettement la limite que MAUS connaît (avec PawnIO et les droits administrateur). Sur Intel et sur les Ryzen, la lecture ne dépasse normalement pas cette limite : cet arrêt n'y joue donc pas. Les pièces comptent alors sur leurs propres protections.");
+
     public static string BenchmarkRayTracingOption => T("Lancer de rayons (DirectX 12, score à part)");
 
     public static string BenchmarkRayTracingTip => T("Test « Galerie des glaces » : reflets, verre, ombres et lumière calculés par le lancer de rayons matériel de la carte (DXR 1.1). Il faut DirectX 12 et une carte qui le gère : MAUS le vérifie et passe le test sinon. Son score est compté à part, pour que les cartes sans lancer de rayons restent comparables.");
@@ -675,6 +677,8 @@ public static class Ui
     public static string PublisherLabel => T("Éditeur indiqué par le fichier, non vérifié");
 
     public static string LocationLabel => T("Emplacement");
+
+    public static string ProgramTotalLabel => T("Total de ce programme");
 
     public static string CpuTestTitle => T("Processeur : stabilité et performance");
 

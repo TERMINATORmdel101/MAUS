@@ -57,6 +57,13 @@ public sealed partial class WorkshopViewModel
             return;
         }
 
+        if (!IsIdle || IsBenchmarkRunning)
+        {
+            // Chacun fausserait l'autre : la charge d'un test retarde les pilotes, et l'écoute du noyau prend du temps au test.
+            LatencyStatus = T("Un test est en cours : arrêtez-le d'abord.");
+            return;
+        }
+
         IsLatencyRunning = true;
         var duration = LatencyDuration.Value;
         LatencyStatus = T("Mesure en cours ({0:0} s)… continuez d'utiliser le PC normalement.", duration.TotalSeconds);

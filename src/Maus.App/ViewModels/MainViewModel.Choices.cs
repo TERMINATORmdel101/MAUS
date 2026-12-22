@@ -50,11 +50,12 @@ public sealed partial class MainViewModel
     /// Une opération qu'un changement de langue couperait : la fenêtre est recréée, et l'ancienne emporterait en se fermant le
     /// suivi d'une réparation, d'une annulation ou d'un point de restauration (après la question « Fermer MAUS ? »), et un relevé de
     /// mesures perdrait son bilan ; une mesure de batterie, un test de connexion, une analyse du disque ou un diagnostic, son résultat.
-    /// La balade Wi-Fi n'en fait pas partie : elle n'a ni fin ni bilan.
+    /// La fenêtre qui remplace celle-ci ne saurait plus qu'un benchmark tourne, et personne ne garderait sa passe.
+    /// La balade Wi-Fi n'en fait pas partie : elle n'a pas de bilan.
     /// </summary>
     internal bool IsBusyForLanguageChange =>
         IsRunning || IsWriting || _simpleBusy || Workshop.IsTesting || Workshop.IsRecording || _monitorWindow is { IsRecordingByHand: true }
-        || Workshop.IsBatteryMeasuring || Workshop.IsNetTesting || Workshop.IsScanning || Workshop.IsDiagnosing
+        || Workshop.IsBatteryMeasuring || Workshop.IsNetTesting || Workshop.IsScanning || Workshop.IsDiagnosing || Workshop.IsBenchmarkRunning
         || Views.ToolWindow.IsRunning || IsCreatingRestorePoint || Workshop.IsCreatingRestorePoint;
 
     public ChoiceOption<string> LanguageChoice

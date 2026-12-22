@@ -53,6 +53,17 @@ public sealed class BenchmarkShareTests
     }
 
     [Fact]
+    public void A_run_on_battery_is_told_when_it_is_compared_with_another_one()
+    {
+        var battery = Sample() with { OnBattery = true };
+
+        Assert.Equal("Une des passes a été faite, au début ou à la fin, sur batterie : le PC peut y être bridé.", Assert.Single(BenchmarkComparison.Differences(battery, Sample())));
+        Assert.Single(BenchmarkComparison.Differences(Sample(), battery));
+        Assert.Empty(BenchmarkComparison.Differences(battery, battery));
+        Assert.Empty(BenchmarkComparison.Differences(Sample(), Sample()));
+    }
+
+    [Fact]
     public void An_old_result_read_back_does_not_become_the_current_edition()
     {
         var old = System.Text.Json.JsonSerializer.Deserialize<BenchmarkReport>("{\"version\":\"0.8.5\",\"api\":\"Direct3D 12\"}", BenchmarkHistoryStore.Json)!;

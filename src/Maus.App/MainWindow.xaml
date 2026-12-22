@@ -1524,6 +1524,10 @@
                                             <TextBlock Text="{Binding Publisher, IsAsync=True, FallbackValue=…}" TextWrapping="Wrap" FontSize="{StaticResource FontSizeSmall}" />
                                             <TextBlock Text="{x:Static app:Ui.LocationLabel}" Style="{StaticResource SectionLabel}" Margin="0,10,0,2" />
                                             <TextBox Text="{Binding Location, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap" FontSize="{StaticResource FontSizeSmall}" />
+                                            <StackPanel Visibility="{Binding DataContext.Workshop.HasSelectedProcessTotal, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToVisibility}}">
+                                                <TextBlock Text="{x:Static app:Ui.ProgramTotalLabel}" Style="{StaticResource SectionLabel}" Margin="0,10,0,2" />
+                                                <TextBlock Text="{Binding DataContext.Workshop.SelectedProcessTotal, RelativeSource={RelativeSource AncestorType=Window}, Mode=OneWay}" TextWrapping="Wrap" FontSize="{StaticResource FontSizeSmall}" />
+                                            </StackPanel>
                                             <TextBlock FontSize="{StaticResource FontSizeSmall}" Style="{StaticResource Muted}" Margin="0,8,0,0">
                                                 <Run Text="{x:Static app:Ui.PidLabel}" /><Run Text="{x:Static app:Ui.LabelSeparator}" /><Run Text="{Binding PidText, Mode=OneWay}" />
                                                 <LineBreak />
@@ -2492,6 +2496,7 @@
                         <StackPanel>
                             <HeaderedContentControl Style="{StaticResource TestCardHeader}" Header="{x:Static app:Ui.BenchmarkTitle}" Content="&#xE7FC;" Tag="{DynamicResource PastelRoseStroke}" Foreground="{DynamicResource PastelRoseInk}" />
                             <TextBlock Text="{x:Static app:Ui.BenchmarkIntro}" FontSize="{StaticResource FontSizeSmall}" Style="{StaticResource Muted}" TextWrapping="Wrap" />
+                            <TextBlock Text="{x:Static app:Ui.BenchmarkSafetyNote}" FontSize="{StaticResource FontSizeSmall}" Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,6,0,0" />
                             <WrapPanel Margin="0,14,0,0">
                                 <DockPanel>
                                     <TextBlock Text="{x:Static app:Ui.BenchmarkScopeLabel}" VerticalAlignment="Center" Margin="0,0,8,6" />

@@ -63,18 +63,24 @@ public sealed class ProcessRowViewModel(ProcessSample sample, ProcessCatalog cat
 
     public string Name => Sample.Name;
 
-    public string Cpu => T("{0} %", Sample.CpuPercent.ToString("0.0", Culture));
+    public string Cpu => CpuText(Sample.CpuPercent);
+
+    internal static string CpuText(double percent) => T("{0} %", percent.ToString("0.0", Culture));
 
     /// <summary>Largeur de la barre ; rien sous 10 % : elle ne serait qu'un point à côté du chiffre.</summary>
     public double CpuBar => Sample.CpuPercent < 10 ? 0 : Math.Min(60, Sample.CpuPercent * 0.6);
 
-    public string Memory => Sample.PrivateBytes >= 1073741824
-        ? (Sample.PrivateBytes / 1073741824.0).ToString("0.0 ", Culture) + T("Go")
-        : (Sample.PrivateBytes / 1048576.0).ToString("0 ", Culture) + T("Mo");
+    public string Memory => MemoryText(Sample.PrivateBytes);
 
-    public string Io => Sample.IoBytesPerSecond >= 1_048_576
-        ? T("{0:0.0} Mo/s", Sample.IoBytesPerSecond / 1_048_576)
-        : Sample.IoBytesPerSecond > 0 ? T("{0:0} Ko/s", Sample.IoBytesPerSecond / 1024) : "—";
+    internal static string MemoryText(long bytes) => bytes >= 1073741824
+        ? (bytes / 1073741824.0).ToString("0.0 ", Culture) + T("Go")
+        : (bytes / 1048576.0).ToString("0 ", Culture) + T("Mo");
+
+    public string Io => IoText(Sample.IoBytesPerSecond);
+
+    internal static string IoText(double bytesPerSecond) => bytesPerSecond >= 1_048_576
+        ? T("{0:0.0} Mo/s", bytesPerSecond / 1_048_576)
+        : bytesPerSecond > 0 ? T("{0:0} Ko/s", bytesPerSecond / 1024) : "—";
 
     public string Gpu => Sample.GpuPercent is { } g ? T("{0} %", g.ToString("0", Culture)) : "—";
 

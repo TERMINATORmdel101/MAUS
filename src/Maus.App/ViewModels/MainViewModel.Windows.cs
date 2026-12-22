@@ -126,7 +126,13 @@ public sealed partial class MainViewModel
             yield return T("Un point de restauration est en cours de création. Si vous fermez MAUS, vous ne saurez pas s'il a réussi. Fermer quand même ?");
         }
 
-        // Pas la balade Wi-Fi : elle n'a ni fin ni bilan.
+        // Il tourne dans sa propre fenêtre et continue sans MAUS, qui ne serait plus là pour garder son résultat.
+        if (Workshop.IsBenchmarkRunning)
+        {
+            yield return T("Un benchmark est en cours. Si vous fermez MAUS, il continuera dans sa fenêtre, mais son résultat peut être perdu. Pour l'arrêter, appuyez sur Échap dans sa fenêtre. Fermer quand même ?");
+        }
+
+        // Pas la balade Wi-Fi : elle n'a pas de bilan.
         if (Workshop.IsTesting || Workshop.IsRecording || _monitorWindow is { IsRecordingByHand: true }
             || Workshop.IsBatteryMeasuring || Workshop.IsNetTesting || Workshop.IsScanning || Workshop.IsDiagnosing)
         {

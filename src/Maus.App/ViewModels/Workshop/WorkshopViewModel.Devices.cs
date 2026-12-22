@@ -31,6 +31,7 @@ public sealed partial class WorkshopViewModel
     private CancellationTokenSource? _batteryStop;
     private CancellationTokenSource? _wifiStop;
     private InputTestWindow? _inputTest;
+    private bool _wifiStoppedByHand;
     private string _deviceStatus = string.Empty;
     private string _batteryStatus = string.Empty;
     private string _wifiWalkStatus = string.Empty;
@@ -53,7 +54,11 @@ public sealed partial class WorkshopViewModel
 
     public ICommand StartWifiWalkCommand => _startWifiWalk ??= new AsyncCommand(WalkWifiAsync);
 
-    public ICommand StopWifiWalkCommand => _stopWifiWalk ??= new AsyncCommand(() => _wifiStop?.Cancel());
+    public ICommand StopWifiWalkCommand => _stopWifiWalk ??= new AsyncCommand(() =>
+    {
+        _wifiStoppedByHand = true;
+        _wifiStop?.Cancel();
+    });
 
     /// <summary>
     /// Ouvre le test du clavier et de la souris, ou le ramène devant s'il est déjà ouvert : Windows n'envoie le rythme de la souris qu'à une
@@ -93,6 +98,9 @@ public sealed partial class WorkshopViewModel
     internal Func<DateTimeOffset> BatteryClock { get; init; } = () => DateTimeOffset.Now;
 
     internal Func<TimeSpan, CancellationToken, Task> BatteryPause { get; init; } = Task.Delay;
+
+    /// <summary>Une balade oubliée s'arrête d'elle-même au bout de cette durée, choisie par MAUS ; remplaçable pour les tests.</summary>
+    internal TimeSpan WifiWalkLimit { get; init; } = TimeSpan.FromMinutes(15);
 
     /// <summary>Lecture du signal Wi-Fi ; remplaçable pour les tests.</summary>
     internal IWifiSource WifiSignal { get; init; } = new WindowsWifiSource();
@@ -204,7 +212,8 @@ public sealed partial class WorkshopViewModel
 
     private async Task WalkWifiAsync()
     {
-        using var stop = new CancellationTokenSource();
+        using var stop = new CancellationTokenSource(WifiWalkLimit);
+        _wifiStoppedByHand = false;
         SetWifiStop(stop);
         var pinger = new SystemPinger();
         var series = new List<double>();
@@ -238,7 +247,10 @@ public sealed partial class WorkshopViewModel
         }
         catch (OperationCanceledException)
         {
-            WifiWalkStatus = T("Balade terminée.");
+            // Le bouton, la fermeture de MAUS ou la durée atteinte : la même exception.
+            WifiWalkStatus = _wifiStoppedByHand || _stopped
+                ? T("Balade terminée.")
+                : T("Balade terminée au bout de {0:0} minutes.", WifiWalkLimit.TotalMinutes);
         }
         finally
         {

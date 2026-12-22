@@ -95,6 +95,13 @@ public sealed partial class WorkshopViewModel
                         : T("PawnIO {0} installé : température, tension et puissance du processeur, sondes et ventilateurs de la carte mère lus par LibreHardwareMonitor (bibliothèque libre, MPL-2.0).", state.PawnIoVersion ?? "?");
     }
 
+    /// <summary>Ouvre la fenêtre de commande qui installe (<c>true</c>) ou retire PawnIO ; remplaçable pour les tests, qui n'en ouvrent aucune.</summary>
+    internal Func<bool, Maus.Core.Engine.Broker.ToolOutcome> OpenPawnIoConsole { get; init; } = install =>
+        install ? Maus.Core.Modules.M20Software.SoftwareConsole.InstallPawnIo() : Maus.Core.Modules.M20Software.SoftwareConsole.UninstallPawnIo();
+
+    /// <summary>Dit pourquoi cette fenêtre ne s'est pas ouverte ; remplaçable pour les tests.</summary>
+    internal Action<string> TellPawnIoRefusal { get; init; } = reason => Views.QuestionWindow.Inform("MAUS", reason, Views.QuestionTone.Information);
+
     private async Task RunPawnIoConsoleAsync(bool install)
     {
         var title = install ? T("Installer le pilote PawnIO ?") : T("Retirer le pilote PawnIO ?");
@@ -110,10 +117,11 @@ public sealed partial class WorkshopViewModel
         }
 
         // Sans droits : l'installateur de PawnIO demande lui-même l'autorisation de Windows.
-        var outcome = await Task.Run(() => install ? Maus.Core.Modules.M20Software.SoftwareConsole.InstallPawnIo() : Maus.Core.Modules.M20Software.SoftwareConsole.UninstallPawnIo());
+        var outcome = await Task.Run(() => OpenPawnIoConsole(install));
         if (!outcome.Ran)
         {
-            PawnIoStatus = outcome.Message ?? T("La fenêtre de commande n'a pas pu s'ouvrir.");
+            // Dans une fenêtre : la mesure suivante réécrit PawnIoStatus, et la page Mémoire, qui a le même bouton, ne l'affiche pas.
+            TellPawnIoRefusal(outcome.Message ?? T("La fenêtre de commande n'a pas pu s'ouvrir."));
         }
     }
 }

@@ -45,7 +45,22 @@ public partial class MainWindow : Window
 
         // « Ouvrir MAUS » de l'alerte de la semaine ramène cette fenêtre si elle est déjà ouverte : elle montre alors ce que l'alerte annonce.
         Activated += (_, _) => (DataContext as ViewModels.MainViewModel)?.RefreshWeeklyAuditAsync().Forget("accueil : audit de la semaine");
-        Loaded += (_, _) => (DataContext as ViewModels.MainViewModel)?.RestoreView(Maus.App.Appearance.AppearanceManager.Current);
+        Loaded += (_, _) =>
+        {
+            // D'abord : MAUS peut s'ouvrir déjà réduit, et la dernière page rouverte ne mesure alors rien.
+            TellIfMinimized();
+            (DataContext as ViewModels.MainViewModel)?.RestoreView(Maus.App.Appearance.AppearanceManager.Current);
+        };
+        StateChanged += (_, _) => TellIfMinimized();
+    }
+
+    /// <summary>Fenêtre réduite : l'atelier ne mesure plus pour une page que personne ne voit.</summary>
+    private void TellIfMinimized()
+    {
+        if (DataContext is ViewModels.MainViewModel { Workshop: { } workshop })
+        {
+            workshop.IsWindowMinimized = WindowState == WindowState.Minimized;
+        }
     }
 
     private void OnAppearanceChanged(object? sender, EventArgs e) => ShowZoom();

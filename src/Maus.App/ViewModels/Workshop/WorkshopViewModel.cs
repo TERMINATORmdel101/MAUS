@@ -13,8 +13,8 @@ namespace Maus.App.ViewModels.Workshop;
 
 /// <summary>
 /// Atelier matériel, en trois entrées (0.8.6) : « Mon PC » (fiche, stockage, mémoire, pilotes), « En direct » (capteurs,
-/// processus), « Tests ». Les mesures ne tournent que lorsque l'atelier est affiché (ou qu'un test est en cours), pour ne
-/// rien consommer le reste du temps.
+/// processus), « Tests ». Les mesures ne tournent que lorsque l'atelier est affiché dans une fenêtre qui n'est pas réduite (ou qu'un
+/// test, un diagnostic, un relevé ou la fenêtre de surveillance en a besoin), pour ne rien consommer le reste du temps.
 /// </summary>
 public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
 {
@@ -263,6 +263,28 @@ public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
         }
     }
 
+    private bool _windowMinimized;
+
+    /// <summary>
+    /// La fenêtre de MAUS est réduite (posé par elle) : les pages « En direct » et « Processus » ne mesurent plus. Un test, un
+    /// diagnostic, un relevé et la fenêtre de surveillance gardent leurs mesures : l'arrêt de sécurité d'un test en dépend.
+    /// </summary>
+    public bool IsWindowMinimized
+    {
+        get => _windowMinimized;
+        set
+        {
+            if (SetProperty(ref _windowMinimized, value))
+            {
+                // Les minuteries seulement : une fiche ou une liste qui a échoué se relit en revenant sur sa page, pas ici.
+                RefreshTimersAsync().Forget("atelier : actualisation", ShowActivityError);
+            }
+        }
+    }
+
+    /// <summary>Quelqu'un peut voir l'atelier. Toujours relu, jamais gardé pendant une attente : la page a pu changer entre-temps.</summary>
+    private bool IsShown => IsActive && !IsWindowMinimized;
+
     /// <summary>Sous-partie affichée : Mon PC, En direct, Processus ou Tests.</summary>
     public int Section
     {
@@ -318,6 +340,8 @@ public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
             {
                 OnPropertyChanged(nameof(HasSelectedProcess));
                 OnPropertyChanged(nameof(NoSelectedProcess));
+                OnPropertyChanged(nameof(SelectedProcessTotal));
+                OnPropertyChanged(nameof(HasSelectedProcessTotal));
             }
         }
     }
@@ -325,6 +349,19 @@ public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
     public bool HasSelectedProcess => SelectedProcess is not null;
 
     public bool NoSelectedProcess => SelectedProcess is null;
+
+    /// <summary>
+    /// Ce que prend en tout le programme du processus choisi ; vide s'il n'a qu'un processus, ou si c'est un hôte partagé par
+    /// plusieurs programmes (<see cref="ProcessGroups"/>).
+    /// </summary>
+    public string SelectedProcessTotal =>
+        SelectedProcess?.Sample is { } chosen
+        && ProcessGroups.Of(_lastProcesses).FirstOrDefault(g => g.Processes.Any(p => p.Pid == chosen.Pid && p.StartTime == chosen.StartTime)) is { Count: > 1 } group
+            ? T("{0} processus · processeur : {1} · mémoire : {2} · lectures et écritures : {3}",
+                group.Count, ProcessRowViewModel.CpuText(group.CpuPercent), ProcessRowViewModel.MemoryText(group.PrivateBytes), ProcessRowViewModel.IoText(group.IoBytesPerSecond))
+            : string.Empty;
+
+    public bool HasSelectedProcessTotal => SelectedProcessTotal.Length > 0;
 
     public string Filter
     {
@@ -870,7 +907,18 @@ public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
             await ReadDrivesAsync();
         }
 
-        var live = (IsActive && Section == SectionLive) || IsTesting || IsDiagnosing || IsRecording || IsMonitorOpen;
+        await RefreshTimersAsync();
+    }
+
+    /// <summary>Lance ou arrête les mesures répétées. Fenêtre réduite : seules les pages s'arrêtent, jamais ce qui travaille sans elles.</summary>
+    private async Task RefreshTimersAsync()
+    {
+        if (_stopped)
+        {
+            return;
+        }
+
+        var live = (IsShown && Section == SectionLive) || IsTesting || IsDiagnosing || IsRecording || IsMonitorOpen;
         if (live && !_liveTimer.IsEnabled)
         {
             _liveTimer.Start();
@@ -881,7 +929,7 @@ public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
             _liveTimer.Stop();
         }
 
-        var processes = (IsActive && Section == SectionProcesses) || IsDiagnosing;
+        var processes = (IsShown && Section == SectionProcesses) || IsDiagnosing;
         if (processes && !_processTimer.IsEnabled)
         {
             _processTimer.Start();
@@ -1055,6 +1103,7 @@ public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
             }
 
             Live.Alarms.Clear();
+            Live.ClearValues();
             _missedInDiagnosis++;
             OnMissedSample();
             SampleFailed?.Invoke(this, error);
@@ -1064,15 +1113,10 @@ public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
                 // de garde arrête le test par prudence.
                 Live.Alarms.Add(T("Une mesure en direct a échoué : {0}. MAUS réessaie à chaque mesure ; si les mesures ne reviennent pas d'ici {1:0} s, le test s'arrêtera par prudence.", error, ThermalWatchdog.Grace.TotalSeconds));
             }
-            else if (_monitorOpen || IsRecording || IsDiagnosing)
-            {
-                // Un relevé, un diagnostic ou la fenêtre de surveillance attendent la suite : une mesure ratée n'arrête pas les autres.
-                Live.Alarms.Add(T("Une mesure en direct a échoué : {0}. MAUS réessaie à chaque mesure.", error));
-            }
             else
             {
-                _liveTimer.Stop();
-                Live.Alarms.Add(T("Les mesures en direct se sont arrêtées : {0}", error));
+                // La page, un relevé, un diagnostic ou la fenêtre de surveillance attendent la suite : une mesure ratée n'arrête pas les autres.
+                Live.Alarms.Add(T("Une mesure en direct a échoué : {0}. MAUS réessaie à chaque mesure.", error));
             }
         }
         finally
@@ -1098,22 +1142,39 @@ public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
             _lastProcesses = await Task.Run(monitor.Sample);
             _processesReadAt = DateTimeOffset.Now;
             ShowProcesses();
+
+            // La liste est de nouveau à jour : l'écran reprend ce qu'il disait avant l'échec (conclusion d'un diagnostic, processus
+            // arrêté). Un message écrit entre-temps reste.
+            if (_processFailure is { } failure)
+            {
+                _processFailure = null;
+                if (DiagnosisStatus == failure)
+                {
+                    DiagnosisStatus = _statusBeforeProcessFailure;
+                }
+            }
         }
         catch (Exception ex)
         {
-            // Pendant un diagnostic, la prochaine lecture peut réussir : elle sert à nommer le plus gourmand.
-            if (!IsDiagnosing)
+            // La prochaine lecture peut réussir : la minuterie continue. Plusieurs échecs de suite gardent le message d'avant le premier.
+            if (DiagnosisStatus != _processFailure)
             {
-                _processTimer.Stop();
+                _statusBeforeProcessFailure = DiagnosisStatus;
             }
 
-            DiagnosisStatus = T("La liste des processus n'a pas pu être lue : {0}", Maus.Core.Diagnostics.ErrorText.For(ex));
+            _processFailure = DiagnosisStatus = T("La liste des processus n'a pas pu être lue : {0}", Maus.Core.Diagnostics.ErrorText.For(ex));
         }
         finally
         {
             _processSampling = false;
         }
     }
+
+    /// <summary>Ce que l'écran a dit du dernier échec de la liste des processus ; <c>null</c> après une lecture réussie.</summary>
+    private string? _processFailure;
+
+    /// <summary>Ce que l'écran disait avant cet échec : il le redit après une lecture réussie.</summary>
+    private string _statusBeforeProcessFailure = string.Empty;
 
     /// <summary>Date de la dernière liste des processus lue : le diagnostic ne nomme personne d'après une liste d'avant lui.</summary>
     private DateTimeOffset _processesReadAt;
@@ -1163,6 +1224,8 @@ public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
         ProcessListNote = all.Count > MaxProcessRows ? T("{0} processus sur {1} : filtrez par nom pour voir les autres.", MaxProcessRows, all.Count) : string.Empty;
         ProcessList.Show(samples, _catalog, folders);
         SelectedProcess = ProcessList.Rows.FirstOrDefault(r => r.Pid == selected);
+        OnPropertyChanged(nameof(SelectedProcessTotal));
+        OnPropertyChanged(nameof(HasSelectedProcessTotal));
     }
 
     private async Task TerminateAsync()

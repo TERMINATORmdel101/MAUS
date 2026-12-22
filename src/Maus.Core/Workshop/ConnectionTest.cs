@@ -68,6 +68,9 @@ public enum ConnectionVerdict
 
     /// <summary>Aucune réponse d'Internet au ping (PC hors ligne, souci au-delà d'une box qui répond, ou ping bloqué par un pare-feu).</summary>
     Offline,
+
+    /// <summary>Test arrêté trop tôt : les chiffres sont affichés, sans conclusion.</summary>
+    TooFewMeasures,
 }
 
 public sealed record ConnectionResult(PingStats? Gateway, IReadOnlyList<PingStats> Internet, ConnectionVerdict Verdict, bool Aborted)
@@ -82,8 +85,14 @@ public sealed record ConnectionResult(PingStats? Gateway, IReadOnlyList<PingStat
 /// </summary>
 public static class ConnectionTest
 {
-    /// <summary>Pertes à partir desquelles la liaison est jugée instable (2 %, soit une réponse perdue sur 50).</summary>
+    /// <summary>Pertes à partir desquelles la liaison est jugée instable, avec au moins <see cref="MinimumLosses"/> réponses perdues.</summary>
     public const double LossThreshold = 2.0;
+
+    /// <summary>Une seule réponse perdue peut être un hasard : elle n'accuse personne. Choisi par MAUS.</summary>
+    public const int MinimumLosses = 2;
+
+    /// <summary>En dessous de ce nombre de demandes à chaque cible, aucune conclusion. Choisi par MAUS.</summary>
+    public const int MinimumRounds = 20;
 
     /// <summary>Box : au-delà de 10 ms de latence ou de gigue, le réseau local freine (en Ethernet, moins de 1 ms).</summary>
     public const double LocalLatencyThreshold = 10.0;
@@ -187,6 +196,7 @@ public static class ConnectionTest
         ConnectionVerdict.Internet => T("Le réseau local va bien : le souci est au-delà de la box (ligne ou fournisseur d'accès). "
             + "Un téléchargement en cours (mise à jour, jeu, vidéo) peut aussi provoquer ces écarts. Refaites le test à un autre moment ; "
             + "si cela persiste, signalez-le à votre fournisseur avec ces chiffres."),
+        ConnectionVerdict.TooFewMeasures => T("Trop peu de mesures pour conclure : relancez le test et laissez-le aller au bout."),
         _ when result.Gateway is { Answered: true } => T("La box répond, mais aucun serveur d'Internet ne répond au ping. Le souci peut venir de la box, "
             + "de la ligne ou du fournisseur d'accès, et ce test ne peut pas les départager ; un pare-feu qui bloque le ping donne le même résultat. "
             + "Redémarrez la box et refaites le test ; si cela persiste, signalez-le à votre fournisseur."),
@@ -199,8 +209,8 @@ public static class ConnectionTest
         + "Ce test mesure la stabilité, pas le débit.");
 
     /// <summary>Les seuils du verdict et les repères ne viennent pas d'une norme : l'écran le dit.</summary>
-    public static string ThresholdNote => T("Seuils de ce bilan : pertes {0:0} %, box {1:0} ms de latence ou de gigue, Internet {2:0} ms de latence ou {3:0} ms de gigue. Ces seuils et les repères ci-dessus sont choisis par MAUS, sans source publiée.",
-        LossThreshold, LocalLatencyThreshold, InternetLatencyThreshold, InternetJitterThreshold);
+    public static string ThresholdNote => T("Seuils de ce bilan : pertes {0:0} % et au moins {1} réponses perdues, box {2:0} ms de latence ou de gigue, Internet {3:0} ms de latence ou {4:0} ms de gigue. Les pertes de la box ne comptent pas si un serveur d'Internet a répondu à chaque fois. Il faut au moins {5} mesures pour conclure. Ces seuils et les repères ci-dessus sont choisis par MAUS, sans source publiée.",
+        LossThreshold, MinimumLosses, LocalLatencyThreshold, InternetLatencyThreshold, InternetJitterThreshold, MinimumRounds);
 
     /// <summary>Meilleure des cibles Internet : le moins de pertes, puis la latence la plus basse.</summary>
     internal static PingStats? BestInternet(IReadOnlyList<PingStats> internet) =>
@@ -209,21 +219,27 @@ public static class ConnectionTest
     internal static ConnectionVerdict Judge(PingStats? gateway, IReadOnlyList<PingStats> internet)
     {
         var best = BestInternet(internet);
-        if (best is null || !best.Answered)
+        if ((best ?? gateway) is not { Sent: >= MinimumRounds })
         {
-            return gateway is { Answered: true } && IsUnstable(gateway, LocalLatencyThreshold, LocalLatencyThreshold)
-                ? ConnectionVerdict.LocalNetwork
-                : ConnectionVerdict.Offline;
+            return ConnectionVerdict.TooFewMeasures;
         }
 
-        if (gateway is { Answered: true } && IsUnstable(gateway, LocalLatencyThreshold, LocalLatencyThreshold))
+        // Les réponses d'Internet passent par la box : si l'un des serveurs n'en a perdu aucune, la box a seulement négligé des pings.
+        if (gateway is { Answered: true }
+            && (IsSlow(gateway, LocalLatencyThreshold, LocalLatencyThreshold) || (IsLossy(gateway) && best is not { Lost: 0 })))
         {
             return ConnectionVerdict.LocalNetwork;
         }
 
-        return IsUnstable(best, InternetLatencyThreshold, InternetJitterThreshold) ? ConnectionVerdict.Internet : ConnectionVerdict.Good;
+        if (best is not { Answered: true })
+        {
+            return ConnectionVerdict.Offline;
+        }
+
+        return IsSlow(best, InternetLatencyThreshold, InternetJitterThreshold) || IsLossy(best) ? ConnectionVerdict.Internet : ConnectionVerdict.Good;
     }
 
-    private static bool IsUnstable(PingStats stats, double latency, double jitter) =>
-        stats.LossPercent >= LossThreshold || stats.Median > latency || stats.Jitter > jitter;
+    private static bool IsLossy(PingStats stats) => stats.Lost >= MinimumLosses && stats.LossPercent >= LossThreshold;
+
+    private static bool IsSlow(PingStats stats, double latency, double jitter) => stats.Median > latency || stats.Jitter > jitter;
 }
