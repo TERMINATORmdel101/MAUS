@@ -214,7 +214,7 @@ internal static class PrivacyPlanner
         }
 
         plan.Add("M04.recall", T("Bloquer les instantanés de Recall"),
-            T("Pose la stratégie officielle de Microsoft qui empêche Recall d'enregistrer des instantanés de l'écran. Recall reste installé ; « Annuler » retire la stratégie."),
+            T("Pose la stratégie officielle de Microsoft qui empêche Recall d'enregistrer des instantanés de l'écran. Recall reste installé ; dans l'Historique, « Annuler cette correction » retire la stratégie."),
             T("Aucun gain de vitesse : Windows n'enregistre plus d'instantanés de l'écran."),
             Ai,
             [Hklm(WindowsAiPolicy, "DisableAIDataAnalysis", 1)],
@@ -222,7 +222,7 @@ internal static class PrivacyPlanner
             {
                 Recommended = false,
                 Warning = T("Les instantanés déjà enregistrés par Recall seront supprimés (documentation de la stratégie, Microsoft Learn). " +
-                    "« Annuler » permet à Recall d'enregistrer de nouveau, mais ne rend pas les instantanés effacés."),
+                    "Dans l'Historique, « Annuler cette correction » permet à Recall d'enregistrer de nouveau, mais ne rend pas les instantanés effacés."),
             });
     }
 

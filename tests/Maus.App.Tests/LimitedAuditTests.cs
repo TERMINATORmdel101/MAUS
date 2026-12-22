@@ -877,7 +877,134 @@ public sealed class LimitedAuditTests
         Assert.True(home.ShowWeeklyProblems);
         Assert.Equal(["Titre de M01.neuf"], home.WeeklyProblems);
         Assert.Equal(detail, model.ScoreDetail);
-        Assert.False(model.ShowLastAudit);
+
+        // L'affichage complet montre aussi sa carte : c'est l'audit que l'alerte annonce.
+        Assert.True(model.ShowLastAudit);
+        Assert.Contains("audit de la semaine", model.LastAuditTitle, StringComparison.Ordinal);
+        Assert.Equal("Titre de M01.neuf", Assert.Single(model.LastAuditRows).Title);
+        Assert.DoesNotContain("dernier audit", model.ScoreWord, StringComparison.Ordinal);
+    });
+
+    /// <summary>
+    /// L'audit de la semaine passe pendant que MAUS est ouvert, puis la personne marque « voulu » ce qu'il a signalé : sa carte ne le compte
+    /// plus, tout de suite et à la réouverture, et le compte de nouveau quand la marque est retirée.
+    /// </summary>
+    [Fact]
+    public void A_mark_set_after_a_weekly_audit_is_followed_by_its_card() => UiThread.Run(async () =>
+    {
+        using var bench = new TestBench();
+        var finding = TestBench.Finding("M06.a", FindingStatus.Problem);
+        bench.Results.Add(new("M06", "Effets visuels", [finding], TimeSpan.Zero));
+        var model = bench.ViewModel;
+        var home = model.SimpleHome;
+        await model.RunAuditAsync();
+        bench.AddKept(new AuditSnapshot(DateTimeOffset.Now, "1", AuditSnapshot.NoScore, [Kept("M06.a", FindingStatus.Problem), Kept("M06.b", FindingStatus.Problem)], Weekly: true));
+        await model.RefreshWeeklyAuditAsync();
+        Assert.Equal(["Titre de M06.a", "Titre de M06.b"], model.LastAuditRows.Select(r => r.Title));
+        await Task.Delay(50);
+
+        var marked = finding with { Status = FindingStatus.Info, AcknowledgedFrom = FindingStatus.Problem };
+        bench.Results[0] = new("M06", "Effets visuels", [marked], TimeSpan.Zero);
+        await ((IFindingActions)model).AcknowledgeAsync("M06", finding, true);
+        Assert.Equal(["Titre de M06.b"], model.LastAuditRows.Select(r => r.Title));
+        Assert.Equal(["Titre de M06.b"], home.WeeklyProblems);
+        Assert.Equal(["Titre de M06.b"], bench.Reopen().LastAuditRows.Select(r => r.Title));
+        Assert.All(bench.KeptSnapshots[^1].Findings, f => Assert.False(f.Acknowledged));
+
+        bench.Results[0] = new("M06", "Effets visuels", [finding], TimeSpan.Zero);
+        await ((IFindingActions)model).AcknowledgeAsync("M06", marked, false);
+        Assert.Equal(2, model.LastAuditRows.Count);
+        Assert.Equal(2, home.WeeklyProblems.Count);
+        Assert.Equal(2, bench.Reopen().LastAuditRows.Count);
+    });
+
+    /// <summary>L'audit de la semaine d'avant celui de cette fenêtre ne montre pas sa carte après lui.</summary>
+    [Fact]
+    public void An_older_weekly_audit_is_not_shown_after_an_audit() => UiThread.Run(async () =>
+    {
+        using var bench = new TestBench(new AuditSnapshot(Day, "1", AuditSnapshot.NoScore, [Kept("M01.rouge", FindingStatus.Problem)], Weekly: true));
+        bench.Results.Add(new("M06", "Effets visuels", [TestBench.Finding("M06.a")], TimeSpan.Zero));
+        Assert.True(bench.ViewModel.ShowLastAudit);
+
+        await bench.ViewModel.RunAuditAsync();
+        await bench.ViewModel.RefreshWeeklyAuditAsync();
+
+        Assert.False(bench.ViewModel.ShowLastAudit);
+    });
+
+    /// <summary>« Ouvrir MAUS » de l'alerte ramène une fenêtre déjà ouverte : elle passe à l'accueil, une seule fois.</summary>
+    [Fact]
+    public void Open_maus_from_the_weekly_alert_leads_an_open_window_to_the_home() => UiThread.Run(async () =>
+    {
+        using var bench = new TestBench();
+        var request = new OpenHomeRequest(Path.Combine(bench.LogFolder, "accueil.txt"));
+        var model = bench.Reopen(openHome: request);
+        model.SelectedTab = MainViewModel.TabWorkshop;
+        request.Write(DateTimeOffset.Now);
+
+        await model.RefreshWeeklyAuditAsync();
+        Assert.Equal(MainViewModel.TabHome, model.SelectedTab);
+
+        model.SelectedTab = MainViewModel.TabWorkshop;
+        await model.RefreshWeeklyAuditAsync();
+        Assert.Equal(MainViewModel.TabWorkshop, model.SelectedTab);
+    });
+
+    /// <summary>Une mesure de l'Atelier en cours : la page ne bouge pas, ni maintenant, ni quand la mesure est finie.</summary>
+    [Fact]
+    public void Open_maus_from_the_weekly_alert_never_leaves_a_running_measure() => UiThread.Run(async () =>
+    {
+        using var bench = new TestBench();
+        bench.Fake.Answers["SampleSensorsAsync"] = _ => new TaskCompletionSource<Maus.Core.Engine.Broker.SensorReading>().Task;
+        var file = Path.Combine(bench.LogFolder, "accueil.txt");
+        var request = new OpenHomeRequest(file);
+        var model = bench.Reopen(openHome: request);
+        model.SelectedTab = MainViewModel.TabWorkshop;
+        model.Workshop.StartSessionCommand.Execute(null);
+        for (var i = 0; i < 200 && !model.Workshop.IsRecording; i++)
+        {
+            await Task.Delay(10);
+        }
+
+        Assert.True(model.Workshop.IsRecording);
+        request.Write(DateTimeOffset.Now);
+        await model.RefreshWeeklyAuditAsync();
+        Assert.Equal(MainViewModel.TabWorkshop, model.SelectedTab);
+        Assert.False(File.Exists(file));
+
+        model.Workshop.StopSessionCommand.Execute(null);
+        await model.RefreshWeeklyAuditAsync();
+        Assert.Equal(MainViewModel.TabWorkshop, model.SelectedTab);
+    });
+
+    /// <summary>Personne n'a cliqué dans l'alerte : le nouvel audit de la semaine s'affiche sur l'accueil sans y mener.</summary>
+    [Fact]
+    public void A_new_weekly_audit_alone_never_changes_the_page() => UiThread.Run(async () =>
+    {
+        using var bench = new TestBench();
+        var model = bench.Reopen(openHome: new OpenHomeRequest(Path.Combine(bench.LogFolder, "accueil.txt")));
+        model.SelectedTab = MainViewModel.TabWorkshop;
+        bench.AddKept(new AuditSnapshot(Day, "1", AuditSnapshot.NoScore, [Kept("M01.rouge", FindingStatus.Problem)], Weekly: true));
+
+        await model.RefreshWeeklyAuditAsync();
+
+        Assert.True(model.ShowLastAudit);
+        Assert.Equal(MainViewModel.TabWorkshop, model.SelectedTab);
+    });
+
+    /// <summary>Une fenêtre neuve s'ouvre déjà sur l'accueil : la demande est retirée, elle ne ramène pas la personne plus tard.</summary>
+    [Fact]
+    public void A_new_window_removes_the_request_for_the_home() => UiThread.Run(() =>
+    {
+        using var bench = new TestBench();
+        var file = Path.Combine(bench.LogFolder, "accueil.txt");
+        var request = new OpenHomeRequest(file);
+        request.Write(DateTimeOffset.Now);
+
+        Assert.Equal(MainViewModel.TabHome, bench.Reopen(openHome: request).SelectedTab);
+
+        Assert.False(File.Exists(file));
+        return Task.CompletedTask;
     });
 
     [Fact]

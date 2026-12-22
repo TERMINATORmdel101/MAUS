@@ -403,7 +403,7 @@ public sealed class FixEngine
             {
                 return Fail(entry, ex.Message,
                     T("Écriture refusée ({0}) : valeurs d'origine remises.", entry.Key),
-                    T("Écriture refusée ({0}), et le retour arrière a échoué : la valeur modifiée est peut-être encore en place. La séance garde son bouton « Annuler » pour réessayer.", entry.Key));
+                    T("Écriture refusée ({0}), et le retour arrière a échoué : la valeur modifiée est peut-être encore en place. Dans l'Historique, le bouton « Annuler cette correction » permet de réessayer.", entry.Key));
             }
         }
 
@@ -415,7 +415,7 @@ public sealed class FixEngine
             {
                 return Fail(entry, T("Relu : {0}, attendu : {1}", SettingValue.Display(actual), SettingValue.Display(entry.After)),
                     T("Windows n'a pas gardé la valeur ({0}) : valeurs d'origine remises.", entry.Key),
-                    T("Windows n'a pas gardé la valeur ({0}), et le retour arrière a échoué : la séance garde son bouton « Annuler » pour réessayer.", entry.Key));
+                    T("Windows n'a pas gardé la valeur ({0}), et le retour arrière a échoué. Dans l'Historique, le bouton « Annuler cette correction » permet de réessayer.", entry.Key));
             }
         }
 

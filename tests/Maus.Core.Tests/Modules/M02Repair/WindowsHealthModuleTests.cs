@@ -65,6 +65,7 @@ public class WindowsHealthModuleTests
         Assert.Contains("arrêts ou redémarrages demandés : 1", recent.Current, StringComparison.Ordinal);
         Assert.Contains("maj.exe", recent.Explanation, StringComparison.Ordinal);
         Assert.Contains("KB5000001", recent.Explanation, StringComparison.Ordinal);
+        Assert.Contains("comparez-la à cette liste", recent.Explanation, StringComparison.Ordinal);
         Assert.DoesNotContain("Paul", recent.Explanation, StringComparison.OrdinalIgnoreCase);
     }
 
@@ -80,6 +81,9 @@ public class WindowsHealthModuleTests
 
         var recent = Get(findings, "M02.recent-events");
         Assert.Contains("écrans bleus : 2", recent.Current, StringComparison.Ordinal);
+
+        // Ni arrêt demandé ni correctif : aucune liste à montrer, donc aucune liste citée.
+        Assert.Equal("Si un souci a commencé à une date précise, notez-la : c'est la première question d'un dépanneur.", recent.Explanation);
         Assert.Contains("arrêts brutaux : 0", recent.Current, StringComparison.Ordinal);
         Assert.Equal(FindingStatus.Ok, Get(findings, "M02.unexpected-shutdowns").Status);
 

@@ -257,7 +257,7 @@ Nouveautés des versions précédentes : `CHANGELOG.md`.
 
 > MAUS (Maintenance · Audit · Updates · Sécurité) vérifie votre PC Windows 11 sans rien modifier, puis vous propose des corrections que vous choisissez vous-même. Pour commencer, un seul bouton : « Tester mon PC ».
 >
-> Chaque constat est expliqué en français clair. Chaque correction dit ce qu'elle change, avec le gain attendu et les risques connus. Avant d'appliquer vos corrections, MAUS crée un point de restauration vérifié (option recommandée, que vous pouvez décocher dans la page Corrections ; s'il échoue, MAUS vous demande s'il faut continuer) et note les valeurs d'origine : un bouton « Annuler » les rétablit, sauf mention contraire ou si autre chose a modifié une valeur entre-temps.
+> Chaque constat est expliqué en français clair. Chaque correction dit ce qu'elle change, avec le gain attendu et les risques connus. Avant d'appliquer vos corrections, MAUS crée un point de restauration vérifié (option recommandée, que vous pouvez décocher dans la page Corrections ; s'il échoue, MAUS vous demande s'il faut continuer) et note les valeurs d'origine : dans l'Historique, « Annuler cette correction » les rétablit, sauf mention contraire ou si autre chose a modifié une valeur entre-temps.
 >
 > La page Suivi garde sur votre PC de quoi voir ce qui change avec le temps : ce que Windows a défait de vos corrections, ce qui diffère entre deux audits, un carnet de santé (disques, batterie, démarrage), les plantages récents. L'audit marche aussi sans droits administrateur (score partiel).
 >

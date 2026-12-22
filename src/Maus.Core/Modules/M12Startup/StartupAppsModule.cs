@@ -194,10 +194,14 @@ public sealed class StartupAppsModule : Fixes.IFixableModule
             return [];
         }
 
-        var used = new HashSet<string>(StringComparer.Ordinal);
+        // L'interface ne donne au moteur que l'identifiant, et le moteur relit les tâches : il doit désigner la même des deux côtés. Deux
+        // tâches différentes sous un même identifiant ne se distinguent pas : aucune n'est proposée.
         var tasks = rows.Select(StartupParsers.ParseLogonTask)
             .OfType<LogonTaskInfo>()
             .Where(t => t.TaskName.Length > 0 && IsSafeValueName(t.TaskName) && t.TaskPath.Length <= 1024 && !t.TaskPath.Any(char.IsControl))
+            .GroupBy(StartupParsers.LogonTaskId, StringComparer.Ordinal)
+            .Where(same => same.DistinctBy(t => Fixes.WindowsScheduledTaskAccessor.FullName(t.TaskPath, t.TaskName), StringComparer.OrdinalIgnoreCase).Count() == 1)
+            .Select(same => same.First())
             .ToList();
         var sameShownName = tasks.CountBy(t => WithoutAccountId(t.Name), StringComparer.OrdinalIgnoreCase).Where(n => n.Value > 1).Select(n => n.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
 
@@ -206,7 +210,7 @@ public sealed class StartupAppsModule : Fixes.IFixableModule
         return tasks
             .Select(t => new Fixes.PlannedChange
             {
-                Id = UniqueId("M12.logon-task-" + StartupParsers.Slug(t.Name), used),
+                Id = StartupParsers.LogonTaskId(t),
                 ModuleId = "M12",
                 FindingId = findingId,
                 Title = T("Désactiver la tâche planifiée : {0}", WithoutAccountId(t.Name)),
@@ -663,7 +667,10 @@ public sealed class StartupAppsModule : Fixes.IFixableModule
             Advice = T("Pour désactiver une entrée : Paramètres > Applications > Démarrage, ou Gestionnaire des tâches > Applications de démarrage. "
                 + "Rien n'est supprimé et tout se réactive en un clic.")
                 + (entryFindings.Any(f => f.Fixable)
-                    ? Fixes.AdviceTexts.OfferText(context, T(" MAUS peut aussi le faire pour vous, sur la page Corrections : ce qui se désactive sans problème y est coché d'avance.") + Fixes.AdviceTexts.FromSimpleHome)
+                    ? Fixes.AdviceTexts.OfferText(
+                        context,
+                        T(" MAUS peut aussi le faire pour vous, sur la page Corrections : ce qui se désactive sans problème y est coché d'avance.") + Fixes.AdviceTexts.FromSimpleHome,
+                        withoutRights: T(" MAUS peut aussi le faire pour vous, sur la page Corrections, une fois l'audit relancé avec les droits administrateur : ce qui se désactive sans problème y est coché d'avance.") + Fixes.AdviceTexts.FromSimpleHome)
                     : string.Empty),
             SettingsPage = StartupAppsPage,
         };
@@ -860,9 +867,11 @@ public sealed class StartupAppsModule : Fixes.IFixableModule
                 Title = TaskCommandsTitle,
                 Category = OtherSourcesCategory,
 
-                // Sans droits, la liste est partielle : rien vu ne veut pas dire conforme.
+                // Sans droits, la liste est partielle : rien vu ne veut pas dire conforme, et le texte ne parle que de ce qui a été lu.
                 Status = context.IsElevated ? FindingStatus.Ok : FindingStatus.Info,
-                Current = Plural(tasks.Count, T("aucune tâche à vérifier ({0} lue)"), T("aucune tâche à vérifier ({0} lues)")),
+                Current = tasks.Count == 0 && context.IsElevated ? T("aucune tâche activée en dehors de celles de Windows")
+                    : tasks.Count == 0 ? T("aucune tâche lue en dehors de celles de Windows")
+                    : Plural(tasks.Count, T("aucune tâche à vérifier ({0} lue)"), T("aucune tâche à vérifier ({0} lues)")),
                 Expected = T("aucune tâche à vérifier"),
                 Explanation = explanation,
             };
@@ -919,7 +928,10 @@ public sealed class StartupAppsModule : Fixes.IFixableModule
             Explanation = found.Count == 0 ? explanation : T(" Tâches trouvées : ").TrimStart() + string.Join(ListSeparator, found) + ". " + explanation,
             Reason = explanation,
             Advice = found.Count == 0 ? null : T("Si une de ces tâches ne vous sert pas, désactivez-la dans le Planificateur de tâches, sans la supprimer.")
-                + Fixes.AdviceTexts.OfferText(context, T(" MAUS peut aussi le faire pour vous, une tâche à la fois ; « Annuler cette correction » la réactive.")),
+                + Fixes.AdviceTexts.OfferText(
+                    context,
+                    T(" MAUS peut aussi le faire pour vous, une tâche à la fois ; « Annuler cette correction » la réactive."),
+                    withoutRights: T(" MAUS peut aussi le faire pour vous, une tâche à la fois, une fois l'audit relancé avec les droits administrateur ; « Annuler cette correction » la réactive.")),
             Fixable = found.Count > 0,
             Followed = Follow.WhatChanged.KeptTasks(tasks.Select(t => t.Name)),
         };

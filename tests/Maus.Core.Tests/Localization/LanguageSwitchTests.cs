@@ -109,6 +109,11 @@ public class LanguageSwitchTests
         }
     }
 
+    /// <summary>Un texte qui renvoie à un bouton pour défaire une correction donne son nom entier : « Annuler » seul renonce.</summary>
+    [Fact]
+    public void No_text_sends_to_a_button_named_only_annuler() =>
+        Assert.DoesNotContain(TranslationCoverageTests.SourceTexts(), key => key.Length > "« Annuler »".Length && key.Replace('\u00A0', ' ').Contains("« Annuler »", StringComparison.Ordinal));
+
     /// <summary>
     /// 0.8.7.1 : « Annuler » seul est le bouton qui renonce (fenêtres de choix) : « Cancel », « Cancelar ». Défaire une correction s'écrit
     /// « Annuler cette correction » : « Undo », « Deshacer ».

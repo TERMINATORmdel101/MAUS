@@ -393,10 +393,24 @@ public sealed partial class MainViewModel
 
         var now = DateTimeOffset.Now;
         var related = FindingsOfSameSubject(moduleId, finding, acknowledge);
+        var modules = related.Select(x => x.ModuleId);
+        if (related.Exists(x => AdvisesOnItsFix(x.Finding.Id)))
+        {
+            modules = modules.Append(WindowsUpdateModuleId);
+        }
+
         await UpdatePreferencesAsync(
             p => related.Aggregate(p, (preferences, x) => acknowledge ? preferences.Acknowledge(x.Finding, now) : preferences.Unacknowledge(x.Finding.Id)),
-            [.. related.Select(x => x.ModuleId).Distinct(StringComparer.Ordinal)]);
+            [.. modules.Distinct(StringComparer.Ordinal)]);
     }
+
+    /// <summary>
+    /// Le Module 3 garde sa propre carte sur ce sujet du Module 1, et son conseil parle de la correction que cette marque retire ou rend :
+    /// il est relancé aussi. Sans une telle carte, rien ne change pour lui, et sa recherche sur Internet n'est pas refaite pour rien.
+    /// </summary>
+    private bool AdvisesOnItsFix(string findingId) => findingId is "M01.wu-auto-update" or "M01.wu-services"
+        && _results.Where(r => r.ModuleId == WindowsUpdateModuleId).SelectMany(r => r.Findings)
+            .Any(f => Maus.Core.Reporting.HealthScore.ShareSubject(findingId, f.Id) && IsPriority(f.AcknowledgedFrom ?? f.Status));
 
     /// <summary>
     /// Un même sujet signalé par plusieurs modules forme une seule carte : la marque vaut pour tous, sans quoi le constat

@@ -83,7 +83,8 @@ public class FixableMatchesPlanTests
         ["m13-protections-coupees"] = "6459614750D1D8848141AE5148400CBCC5AA39C74BFB6A8068488C7D356DD301",
         ["m13-protections-coupees-sans-droits"] = "6459614750D1D8848141AE5148400CBCC5AA39C74BFB6A8068488C7D356DD301",
         ["m13-liste-des-pilotes-coupee-sans-droits"] = "D041AA0860547257A576440F08F945CEF6AADED57AE2BEACC4C828FB4B87B29E",
-        ["m12-demarrage-sans-droits"] = "E2DB089BAC3776785C70E061658493A4509092F3E94F212E4CD34EE4B5C58676",
+        // L'identifiant d'une tâche rangée dans un dossier porte l'empreinte de ce dossier et de son nom ; le reste du plan est celui d'avant.
+        ["m12-demarrage-sans-droits"] = "B31B2AC3B611EC5D90C9DE14AF45BEB89C635116B85C5633E0DE4F0C1E94A92E",
     };
 
     public static TheoryData<string> Scenarios => [.. FixableScenarios.All.Keys];

@@ -439,7 +439,14 @@ public sealed class OnDemandEngineTests
         Assert.False(await remote.CloseRightsAsync(CancellationToken.None));
         Assert.NotEmpty((await audit).Results);
 
-        Assert.True(await remote.CloseRightsAsync(CancellationToken.None));
+        // La réponse reçue, le moteur met encore un instant à noter que la demande est finie : sur un PC très occupé, on redemande.
+        var closed = false;
+        for (waited.Restart(); !closed && waited.Elapsed < TimeSpan.FromSeconds(10); await Task.Delay(20))
+        {
+            closed = await remote.CloseRightsAsync(CancellationToken.None);
+        }
+
+        Assert.True(closed);
         Assert.Same(server, await Task.WhenAny(server, Task.Delay(TimeSpan.FromSeconds(10))));
     }
 

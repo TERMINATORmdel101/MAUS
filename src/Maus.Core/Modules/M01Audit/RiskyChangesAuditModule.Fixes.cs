@@ -179,7 +179,9 @@ public sealed partial class RiskyChangesAuditModule : IFixableModule
     private static void PlanUpdates(PlanBuilder plan, AuditContext context)
     {
         var registry = context.Registry;
-        if (plan.Deviates("M01.wu-server", out var wsus))
+
+        // PC géré : une adresse vide ou celle de ce PC est signalée, mais c'est au service informatique de la changer.
+        if (!context.Hardware.IsManaged && plan.Deviates("M01.wu-server", out var wsus))
         {
             var (title, description, gain) = registry.GetDword(Hklm, WuAuPolicyKey, "UseWUServer") == 1
                 ? (T("Revenir aux serveurs de mises à jour de Microsoft"),

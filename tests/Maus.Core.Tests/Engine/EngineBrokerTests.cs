@@ -93,6 +93,39 @@ public sealed class EngineBrokerTests
         });
     }
 
+    /// <summary>Une tâche choisie, puis désactivée par un autre programme avant la correction : sa voisine presque du même nom n'est pas touchée.</summary>
+    [Fact]
+    public async Task A_task_already_disabled_elsewhere_never_passes_its_fix_to_another_task()
+    {
+        static Dictionary<string, object?> Row(string path) => new()
+        {
+            ["TaskPath"] = path,
+            ["TaskName"] = "Agent",
+            ["State"] = 3u,
+            ["Triggers"] = new[] { new Maus.Core.Platform.CimRow(new Dictionary<string, object?> { ["Enabled"] = true, ["UserId"] = "Bob" }) },
+            ["Actions"] = new[] { new Maus.Core.Platform.CimRow(new Dictionary<string, object?> { ["Execute"] = @"C:\Vendor\tray.exe", ["Arguments"] = null }) },
+        };
+        Dictionary<string, object?>[] rows = [Row(@"\Suite A\"), Row(@"\Suite-A\")];
+        var registry = new FakeRegistry();
+        var tasks = new FakeScheduledTasks(rows);
+        var journal = new InMemoryJournalStore();
+        var audit = TestContext.Create(registry, cim: new FakeCim().Answer(Maus.Core.Modules.M12Startup.StartupAppsModule.TasksQuery, Maus.Core.Modules.M12Startup.StartupAppsModule.TaskSchedulerScope, rows), elevated: true);
+        using var engine = new LocalMausEngine(
+            new AuditEngine([new Maus.Core.Modules.M12Startup.StartupAppsModule(new Modules.M12Startup.FakeStartupEnvironment())]),
+            () => audit,
+            context => TestFixContext.Create(context, registry, journal: journal, tasks: tasks),
+            new MemoryPreferences(),
+            journal);
+        await engine.RunAuditAsync(null, CancellationToken.None);
+        var chosen = (await engine.PlanAsync(CancellationToken.None)).Single(c => c.Writes.Single().Key.Describe().Contains(@"\Suite A\", StringComparison.Ordinal));
+        rows[0]["State"] = 1L;
+
+        await engine.ApplyAsync([chosen.Id], new ApplyOptions { CreateRestorePoint = false }, CancellationToken.None);
+
+        Assert.DoesNotContain(tasks.Calls, c => c.Path == @"\Suite-A\");
+        Assert.Equal(3u, rows[1]["State"]);
+    }
+
     /// <summary>
     /// Moteur sous un autre compte administrateur (compte standard élevé avec le mot de passe d'un autre) : les constats lus dans
     /// le profil de ce compte sont gris, jamais présentés comme ceux de l'utilisateur, dès leur arrivée ; aucune correction de

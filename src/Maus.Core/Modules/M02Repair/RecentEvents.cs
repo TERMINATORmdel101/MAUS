@@ -60,7 +60,9 @@ internal static class RecentEvents
             details.Add(T("Derniers correctifs : {0}.", string.Join(ListSeparator, fixes.OrderByDescending(f => f.Date).Take(Shown).Select(f => $"{f.Id} ({f.Date.ToString("d", Culture)})"))));
         }
 
-        details.Add(T("Si un souci a commencé à une date précise, comparez-la à cette liste : c'est la première question d'un dépanneur."));
+        details.Add(details.Count > 0
+            ? T("Si un souci a commencé à une date précise, comparez-la à cette liste : c'est la première question d'un dépanneur.")
+            : T("Si un souci a commencé à une date précise, notez-la : c'est la première question d'un dépanneur."));
         return new Finding
         {
             Id = Id,

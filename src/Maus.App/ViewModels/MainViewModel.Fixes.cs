@@ -475,7 +475,7 @@ public sealed partial class MainViewModel
             // Protection simplement coupée : le bon choix est proposé avant de renoncer au point de restauration.
             if (result.Blocked && result.RestorePoint is { Status: RestorePointStatus.ProtectionDisabled } &&
                 Confirm(T("Protection du système coupée"), T("Activer la protection du système et continuer ?") + Environment.NewLine + Environment.NewLine +
-                    T("Elle occupe en général 3 à 5 % du disque. « Annuler » ne la recoupera pas : elle se règle ensuite dans les paramètres de Windows.")))
+                    T("Elle occupe en général 3 à 5 % du disque. Annuler vos corrections ne la recoupera pas : elle se règle ensuite dans les paramètres de Windows.")))
             {
                 options = options with { EnableProtectionIfNeeded = true };
                 result = await WriteAsync(() => Engine.ApplyAsync(ids, options, CancellationToken.None));

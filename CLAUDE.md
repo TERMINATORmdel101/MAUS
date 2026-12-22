@@ -22,7 +22,7 @@ Mémoire de Claude entre les sessions : à lire en entier avant de travailler. G
 
 Principes non négociables :
 1. **Audit d'abord, action ensuite** : lecture seule, rapport vert / bleu / orange / rouge / gris, puis corrections choisies.
-2. **Annulable, sauf mention contraire** (jamais « tout est annulable ») : journal des valeurs d'origine, bouton « Annuler », point de restauration recommandé.
+2. **Annulable, sauf mention contraire** (jamais « tout est annulable ») : journal des valeurs d'origine, bouton « Annuler cette correction », point de restauration recommandé.
 3. **Tout est expliqué** en français clair : effet, gain, risque, retour arrière.
 4. **Rien de dangereux en automatique** : BIOS, XMP/EXPO, overclocking sont guidés, jamais exécutés.
 5. **Aucune télémétrie**, donc pas de comparaison en ligne avec d'autres PC.

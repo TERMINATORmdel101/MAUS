@@ -44,7 +44,7 @@ public static class Labels
         Fixes.EntryState.Reverted => T("annulée"),
         Fixes.EntryState.RevertSkipped => T("modifiée depuis"),
         Fixes.EntryState.Failed => T("échec, origine remise"),
-        Fixes.EntryState.Pending => T("interrompue : peut-être appliquée, « Annuler » vérifie"),
+        Fixes.EntryState.Pending => T("interrompue : peut-être appliquée, « Annuler cette correction » vérifie"),
         Fixes.EntryState.RollbackFailed => T("retour arrière raté"),
         _ => state.ToString(),
     };

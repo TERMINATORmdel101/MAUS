@@ -969,7 +969,7 @@ public class BiosModuleTests
         Assert.All(findings, f => Assert.DoesNotContain("site officiel du fabricant", f.Advice ?? string.Empty, StringComparison.Ordinal));
         Assert.All(findings, f => Assert.DoesNotContain("Page officielle", f.Advice ?? string.Empty, StringComparison.Ordinal));
         Assert.All(findings, f => Assert.DoesNotContain("dernier BIOS", f.Advice ?? string.Empty, StringComparison.Ordinal));
-        Assert.All(findings, f => Assert.Null(f.Callout));
+        Assert.All(findings, f => Assert.Equal(f.Id == "M08.bitlocker" && !elevated, f.Callout is not null));
         Assert.Null(Single(findings, "M08.board").Advice);
         Assert.DoesNotContain("fabricant", Single(findings, "M08.board").Title, StringComparison.Ordinal);
 
@@ -1017,6 +1017,26 @@ public class BiosModuleTests
         Assert.Null(guest.Callout);
     }
 
+    /// <summary>D'autres conseils demandent de suspendre BitLocker et renvoient à ce constat : il l'explique aussi dans une machine virtuelle.</summary>
+    [Theory]
+    [InlineData(1, 1, true)]
+    [InlineData(0, 0, false)]
+    public async Task A_virtual_machine_with_bitlocker_on_is_told_how_to_suspend_it(uint protection, uint conversion, bool told)
+    {
+        const string Maker = "Microsoft Corporation";
+        const string Model = "Virtual Machine";
+        var pc = MsiDesktop with { Manufacturer = Maker, Model = Model, BoardManufacturer = Maker, BoardProduct = Model };
+
+        var callout = Single(await Detect(Context(pc, cim: Volume(protection, conversion, cim: BaseCim(new DateTime(2024, 6, 7), Maker, Model)))), "M08.bitlocker").Callout;
+
+        Assert.Equal(told, callout is not null);
+        if (told)
+        {
+            Assert.Contains("manage-bde -protectors -disable", callout, StringComparison.Ordinal);
+            Assert.DoesNotContain("BIOS", callout, StringComparison.Ordinal);
+        }
+    }
+
     [Theory]
     [InlineData("Microsoft Corporation", "Virtual Machine", true)]
     [InlineData("VMware, Inc.", "VMware20,1", true)]
@@ -1040,7 +1060,10 @@ public class BiosModuleTests
         Assert.Contains("notez votre clé de récupération", secureBoot.Callout, StringComparison.Ordinal);
         Assert.Contains("manage-bde -protectors -disable", secureBoot.Callout, StringComparison.Ordinal);
         Assert.Equal(!isVirtual, secureBoot.Callout!.Contains("BIOS", StringComparison.Ordinal));
-        Assert.Equal(!isVirtual, Single(findings, "M08.bitlocker").Callout is not null);
+        Assert.StartsWith(
+            isVirtual ? "À faire avant de changer un réglage de démarrage de Windows ou de cette machine virtuelle." : "À faire avant de mettre à jour le BIOS.",
+            Single(findings, "M08.bitlocker").Callout,
+            StringComparison.Ordinal);
 
         // Mode hérité : le même avertissement, là où le mode se règle.
         var legacy = Single(await Detect(Context(pc, registry: Registry(secureBoot: 0), cim: BaseCim(new DateTime(2024, 6, 7), maker, model)), startupMode: 1), "M08.secure-boot");

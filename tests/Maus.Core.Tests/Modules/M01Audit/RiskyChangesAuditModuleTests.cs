@@ -211,6 +211,7 @@ public class RiskyChangesAuditModuleTests
         Assert.Equal(FindingStatus.Unknown, findings.Single(f => f.Id == "M01.boot-timer").Status);
         Assert.Equal(FindingStatus.Ok, findings.Single(f => f.Id == "M01.driver-signing").Status);
         Assert.Contains("WinRE non vérifié", findings.Single(f => f.Id == "M01.modified-image").Current, StringComparison.Ordinal);
+        Assert.Equal(FindingStatus.Unknown, findings.Single(f => f.Id == "M01.modified-image").Status);
         Assert.Contains("protégée", findings.Single(f => f.Id == "M01.ifeo-debugger").Current, StringComparison.Ordinal);
         Assert.DoesNotContain(findings, f => f.Status is FindingStatus.Problem or FindingStatus.Warning or FindingStatus.Improvable);
     }
@@ -613,6 +614,62 @@ public class RiskyChangesAuditModuleTests
 
         Assert.DoesNotContain(findings, f => f.Id == "M01.managed-pc");
         Assert.Equal(FindingStatus.Problem, findings.Single(f => f.Id == "M01.wu-server").Status);
+    }
+
+    /// <summary>PC géré : une adresse vide, ou celle de ce PC, n'est pas le serveur que choisirait une organisation.</summary>
+    [Theory]
+    [InlineData("http://127.0.0.1", 1, FindingStatus.Problem)]
+    [InlineData("https://localhost:8531", 1, FindingStatus.Problem)]
+    [InlineData("LOCALHOST:8530", 1, FindingStatus.Problem)]
+    [InlineData("http://[::1]:8530", 1, FindingStatus.Problem)]
+    [InlineData("::1", 1, FindingStatus.Problem)]
+    [InlineData("0.0.0.0", 1, FindingStatus.Problem)]
+    [InlineData(" ", 1, FindingStatus.Problem)]
+    [InlineData(null, 1, FindingStatus.Problem)]
+    [InlineData("http://", 1, FindingStatus.Problem)]
+    [InlineData("HTTPS://", 1, FindingStatus.Problem)]
+    [InlineData("http://:8530", 1, FindingStatus.Problem)]
+    [InlineData("http://:8530/", 1, FindingStatus.Problem)]
+    [InlineData(":8530", 1, FindingStatus.Problem)]
+    [InlineData("http://", null, FindingStatus.Warning)]
+    [InlineData("http://127.0.0.1", null, FindingStatus.Warning)]
+    [InlineData("https://wsus.entreprise.local:8531", 1, FindingStatus.Info)]
+    [InlineData("http://10.0.0.5:8530", 1, FindingStatus.Info)]
+    [InlineData("wsus:8530", 1, FindingStatus.Info)]
+    [InlineData("http://[2001:db8::5]:8530", 1, FindingStatus.Info)]
+    [InlineData("http://localhost.entreprise.local", 1, FindingStatus.Info)]
+    [InlineData("https://wsus.entreprise.local:8531", null, FindingStatus.Info)]
+    public async Task On_a_managed_pc_only_a_real_update_server_is_the_choice_of_the_organisation(string? server, int? useServer, FindingStatus expected)
+    {
+        var pc = new M01Pc { HardwareManaged = true };
+        if (server is not null)
+        {
+            pc.Registry.Set(Hklm, M01Pc.WuPolicy, "WUServer", server);
+        }
+
+        if (useServer is not null)
+        {
+            pc.Registry.Set(Hklm, M01Pc.WuPolicy + @"\AU", "UseWUServer", useServer.Value);
+        }
+
+        var audit = pc.CreateContext();
+        var findings = await pc.Module.DetectAsync(audit, CancellationToken.None);
+        var finding = findings.Single(f => f.Id == "M01.wu-server");
+
+        Assert.Equal(expected, finding.Status);
+        Assert.False(finding.Fixable);
+        Assert.DoesNotContain(pc.Module.Plan(audit, findings), c => c.Id == "M01.wu-server");
+        Assert.Equal(expected != FindingStatus.Info, finding.Advice?.StartsWith("Voyez avec votre service informatique", StringComparison.Ordinal) == true);
+        Assert.Equal(expected == FindingStatus.Info, finding.Explanation.Contains("est normal : il est choisi", StringComparison.Ordinal));
+        Assert.DoesNotContain("MAUS peut", finding.Advice ?? string.Empty, StringComparison.Ordinal);
+
+        // Le même PC, non géré : le même verdict et le même texte « Constaté ».
+        if (expected != FindingStatus.Info)
+        {
+            pc.HardwareManaged = false;
+            var personal = await pc.RunAsync("M01.wu-server");
+            Assert.Equal((finding.Status, finding.Current), (personal.Status, personal.Current));
+        }
     }
 
     [Theory]
@@ -1642,6 +1699,29 @@ public class RiskyChangesAuditModuleTests
         var named = await known.RunAsync("M01.modified-image");
         Assert.Equal(FindingStatus.Problem, named.Status);
         Assert.StartsWith("Ce Windows provient d'une image modifiée.", named.Explanation, StringComparison.Ordinal);
+    }
+
+    /// <summary>Environnement de récupération non lu : jamais « conforme », et un indice vu ailleurs garde son verdict.</summary>
+    [Theory]
+    [InlineData(true, false, FindingStatus.Unknown)]
+    [InlineData(false, false, FindingStatus.Unknown)]
+    [InlineData(true, true, FindingStatus.Warning)]
+    [InlineData(false, true, FindingStatus.Warning)]
+    public async Task An_image_is_not_compliant_while_the_recovery_environment_is_unread(bool elevated, bool clue, FindingStatus expected)
+    {
+        var pc = new M01Pc { Elevated = elevated };
+        pc.Commands.Answer("reagentc.exe /info", "?");
+        if (clue)
+        {
+            pc.Services.Remove("WaaSMedicSvc");
+        }
+
+        var finding = await pc.RunAsync("M01.modified-image");
+
+        Assert.Equal(expected, finding.Status);
+        Assert.Contains("MAUS cherche un faisceau d'indices", finding.Explanation, StringComparison.Ordinal);
+        Assert.Equal(!elevated && !clue, finding.Explanation.Contains("sans droits administrateur", StringComparison.Ordinal));
+        Assert.Equal(!clue, finding.Current!.StartsWith("aucun indice (WinRE", StringComparison.Ordinal));
     }
 
     /// <summary>1 activé, 2 désactivé, 3 absent, 4 inconnu ; aucune ligne : le composant n'existe pas dans cette édition.</summary>

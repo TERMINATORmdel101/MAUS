@@ -3,6 +3,7 @@ using Maus.Core.Hardware;
 using Maus.Core.Modules.M01Audit;
 using Maus.Core.Modules.M03Updates;
 using Maus.Core.Platform;
+using Maus.Core.Preferences;
 using Microsoft.Win32;
 
 namespace Maus.Core.Tests.Modules.M03Updates;
@@ -64,9 +65,11 @@ public class WindowsUpdateModuleTests
         FakeCim? cim = null,
         WindowsInfo? windows = null,
         DateTimeOffset? now = null,
-        HardwareProfile? hardware = null) =>
+        HardwareProfile? hardware = null,
+        UserPreferences? preferences = null) =>
         new WindowsUpdateModule(agent ?? HealthyAgent(), TimeSpan.FromSeconds(5)).DetectAsync(
-            TestContext.Create(registry ?? HealthyRegistry(), cim ?? HealthyCim(), windows: windows ?? Pro25H2, now: now ?? Now, hardware: hardware, elevated: false),
+            TestContext.Create(registry ?? HealthyRegistry(), cim ?? HealthyCim(), windows: windows ?? Pro25H2, now: now ?? Now, hardware: hardware, elevated: false)
+                .WithPreferences(preferences ?? UserPreferences.Default),
             CancellationToken.None);
 
     internal static Finding Get(IReadOnlyList<Finding> findings, string id) => findings.Single(f => f.Id == id);
@@ -789,6 +792,28 @@ public class WindowsUpdateModuleTests
         Assert.Equal(accessBlocked, advice.Contains("limite l'accès à Windows Update, et MAUS ne le retire pas", StringComparison.Ordinal));
     }
 
+    /// <summary>Constat du Module 1 marqué « voulu » : sa correction n'est plus proposée, le conseil d'ici ne l'annonce plus. Une marque sur une autre valeur ne compte pas.</summary>
+    [Theory]
+    [InlineData("M01.wu-auto-update", "M03.automatic-updates", "MAUS peut le faire pour vous", "Ce réglage est marqué « voulu » sur ce PC : MAUS ne propose pas de le retirer.")]
+    [InlineData("M01.wu-services", "M03.update-services", "MAUS peut aussi réactiver", "annulez ce réglage dans cet outil.")]
+    public async Task A_fix_of_module_1_is_no_longer_announced_once_its_finding_is_marked(string markedId, string id, string offer, string ending)
+    {
+        var registry = HealthyRegistry()
+            .Set(RegistryHive.LocalMachine, WindowsUpdateModule.AuPolicyKey, "NoAutoUpdate", 1)
+            .Set(RegistryHive.LocalMachine, WindowsUpdateModule.PolicyKey, "DisableWindowsUpdateAccess", 1)
+            .Set(RegistryHive.LocalMachine, WindowsUpdateModule.ServicesKey + @"\wuauserv", "Start", 4);
+        var pc = TestContext.Create(registry, elevated: false);
+        var finding = (await new RiskyChangesAuditModule().DetectAsync(pc, CancellationToken.None)).Single(f => f.Id == markedId);
+        async Task<string> Advice(UserPreferences preferences) => Get(await Detect(registry: registry, preferences: preferences), id).Advice!;
+
+        Assert.Contains(offer, await Advice(UserPreferences.Default), StringComparison.Ordinal);
+        Assert.Contains(offer, await Advice(UserPreferences.Default.Acknowledge(finding with { Current = "autre valeur", State = null }, Now)), StringComparison.Ordinal);
+
+        var advice = await Advice(UserPreferences.Default.Acknowledge(finding, Now));
+        Assert.DoesNotContain(offer, advice, StringComparison.Ordinal);
+        Assert.EndsWith(ending, advice, StringComparison.Ordinal);
+    }
+
     /// <summary>Un service de mise à jour bloqué ne fait perdre que ce qu'il devait donner, pas tout le module.</summary>
     [Fact]
     public async Task A_blocked_update_service_only_costs_the_date_of_the_last_search()
@@ -1150,7 +1175,9 @@ public class WindowsUpdateModuleTests
     /// <summary>Un serveur imposé n'est celui d'une organisation que sur un PC géré ; sans adresse, rien ne dit que la source est Microsoft.</summary>
     [Theory]
     [InlineData(true, 1, "http://exemple.invalid", "serveur de l'organisation (WSUS) : http://exemple.invalid")]
-    [InlineData(true, 1, null, "serveur de l'organisation (WSUS) : non précisé")]
+    [InlineData(true, 1, null, "UseWUServer = 1 sans adresse de serveur")]
+    [InlineData(true, 1, "http://127.0.0.1:8530", "serveur imposé : http://127.0.0.1:8530")]
+    [InlineData(true, 1, "http://:8530", "serveur imposé : http://:8530")]
     [InlineData(false, 1, "http://exemple.invalid", "serveur imposé : http://exemple.invalid")]
     [InlineData(false, 1, null, "UseWUServer = 1 sans adresse de serveur")]
     [InlineData(false, 1, " ", "UseWUServer = 1 sans adresse de serveur")]
@@ -1168,6 +1195,7 @@ public class WindowsUpdateModuleTests
 
         Assert.Equal((FindingStatus.Info, current), (finding.Status, finding.Current));
         Assert.Equal(managed || useServer == 0, finding.Explanation.Contains("organisation", StringComparison.Ordinal));
+        Assert.Equal(managed && useServer == 1 && server != "http://exemple.invalid", finding.Explanation.Contains("l'adresse du serveur de mises à jour est vide, ou c'est celle du PC lui-même", StringComparison.Ordinal));
     }
 
     [Theory]

@@ -55,7 +55,8 @@ public sealed class PrivacyModule : IFixableModule
         findings.Add(PrivacyRegistryChecks.LockScreenTips(registry));
         findings.Add(PrivacyRegistryChecks.WebSearch(registry, windows).OfferFix(
             context,
-            T(" Si ce réglage n'existe pas encore sur votre PC, MAUS peut couper les suggestions web d'une autre façon.")));
+            T(" Si ce réglage n'existe pas encore sur votre PC, MAUS peut couper les suggestions web d'une autre façon."),
+            withoutRights: T(" Si ce réglage n'existe pas encore sur votre PC, MAUS peut couper les suggestions web d'une autre façon, une fois l'audit relancé avec les droits administrateur.")));
         findings.Add(PrivacyRegistryChecks.SearchHighlights(registry, policiesHonored));
         findings.Add(PrivacyRegistryChecks.ActivityHistory(registry, windows));
 
@@ -63,7 +64,8 @@ public sealed class PrivacyModule : IFixableModule
         findings.Add(PrivacySystemChecks.Copilot(context.Packages));
         findings.Add(PrivacySystemChecks.Recall(context.Cim, registry, windows).OfferFix(
             context,
-            T(" MAUS peut aussi le faire pour vous. Attention : cela supprime les instantanés déjà enregistrés ; une confirmation est demandée.")));
+            T(" MAUS peut aussi le faire pour vous. Attention : cela supprime les instantanés déjà enregistrés ; une confirmation est demandée."),
+            withoutRights: T(" MAUS peut aussi le faire pour vous, une fois l'audit relancé avec les droits administrateur. Attention : cela supprime les instantanés déjà enregistrés ; une confirmation est demandée.")));
 
         cancellationToken.ThrowIfCancellationRequested();
         findings.Add(PrivacySystemChecks.DeliveryOptimization(context.Cim, registry, windows, Fixes.AdviceTexts.FixesThisPc(context)));

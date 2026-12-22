@@ -272,8 +272,8 @@ internal sealed class TestBench : IDisposable
     /// <param name="preferences">Choix enregistrés ailleurs que dans <see cref="Store"/> (un magasin qui refuse, par exemple).</param>
     /// <param name="switchLanguage">Ce que fait un changement de langue ; par défaut, il est seulement noté.</param>
     /// <param name="laptopChoice">Réponse à la question du portable ; par défaut, aucune.</param>
-    public MainViewModel Reopen(MissedAlertNote? missed = null, Func<DateTimeOffset?>? sessionOpened = null, IPreferencesStore? preferences = null, Func<string, bool>? switchLanguage = null, LaptopPowerChoice? laptopChoice = null) =>
-        new(_histories with { MissedAlert = missed }, sessionOpened)
+    public MainViewModel Reopen(MissedAlertNote? missed = null, Func<DateTimeOffset?>? sessionOpened = null, IPreferencesStore? preferences = null, Func<string, bool>? switchLanguage = null, LaptopPowerChoice? laptopChoice = null, OpenHomeRequest? openHome = null) =>
+        new(_histories with { MissedAlert = missed, OpenHome = openHome }, sessionOpened)
         {
             Engine = Engine,
             PreferencesStore = preferences ?? Store,

@@ -752,7 +752,8 @@ public partial class App : Application
     /// « Ouvrir » après l'audit hebdomadaire : MAUS est relancé normalement, sans droits, par l'Explorateur (comme un
     /// double-clic), même si la tâche date d'une version qui lui donnait des droits ; ce processus s'arrête. L'utilisateur
     /// choisit ensuite « Toutes les fonctionnalités » s'il veut corriger. La fenêtre s'ouvre sur l'accueil, où est le résumé
-    /// de cet audit, même si l'utilisateur l'avait laissée ailleurs.
+    /// de cet audit, même si l'utilisateur l'avait laissée ailleurs ; déjà ouverte, elle y revient, sauf si un travail y est en cours
+    /// (demande écrite par l'alerte avant de se fermer).
     /// </summary>
     private void OpenAfterScheduledAudit()
     {

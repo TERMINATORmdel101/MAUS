@@ -28,7 +28,7 @@ internal static class PrivacySystemChecks
     internal const string DownloadModeMeasure = "download-mode";
 
     private static string DiagTrackExplanation => T("Le service « Expériences des utilisateurs connectés et télémétrie » (DiagTrack) gère l'envoi des événements et journaux de diagnostic. " +
-        "Le désactiver doit couper cet envoi (à confirmer par une capture réseau) ; comme au niveau 0, les informations d'échec des mises à jour ne partent plus.");
+        "Le désactiver doit couper cet envoi, mais MAUS ne l'a pas vérifié ; comme au niveau 0, les informations d'échec des mises à jour ne partent plus.");
 
     private static string DiagTrackAdvice => T("Option avancée, que MAUS ne règle pas à votre place : le service se désactive dans l'application Services de Windows (tapez « services » dans le menu Démarrer). Microsoft ne recevra alors plus les informations d'échec de Windows Update (voir Module 3).");
 

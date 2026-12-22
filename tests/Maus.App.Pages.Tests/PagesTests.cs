@@ -492,6 +492,37 @@ public sealed class PagesTests(HiddenMaus maus) : IClassFixture<HiddenMaus>
         await FinishAsync();
     });
 
+    /// <summary>
+    /// « Ouvrir MAUS » de l'alerte : la demande d'accueil existe déjà quand l'alerte se ferme, car la fenêtre de MAUS revient devant à ce
+    /// moment-là. « Plus tard » ne demande rien.
+    /// </summary>
+    [Fact]
+    public Task The_weekly_alert_asks_for_the_home_before_it_closes() => maus.RunAsync(async () =>
+    {
+        var request = OpenHomeRequest.CreateDefault();
+        Assert.True(request.Clear());
+        foreach (var (label, wanted) in new[] { (Ui.Later, false), (Ui.OpenMaus, true) })
+        {
+            var alert = new NotificationWindow("Titre", "Message");
+            await ShowAsync(alert, nameof(NotificationWindow));
+            bool? asked = null;
+            alert.Closing += (_, e) =>
+            {
+                asked = request.Take(DateTimeOffset.Now);
+
+                // Aucune fenêtre n'est fermée par ces essais.
+                e.Cancel = true;
+            };
+
+            Find<Button>((DependencyObject)alert.Content).Single(b => Equals(b.Content, label)).RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+
+            Assert.Equal((wanted, wanted), (asked, alert.OpenRequested));
+            Assert.True(alert.Answered);
+        }
+
+        await FinishAsync();
+    });
+
     /// <summary>Une fenêtre au constructeur privé : MAUS ne l'ouvre que par sa méthode, qui l'afficherait.</summary>
     private static T Hidden<T>(params object[] arguments)
         where T : Window =>

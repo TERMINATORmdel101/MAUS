@@ -130,12 +130,12 @@ public sealed partial class MainViewModel
 
     public string ScoreText => HasScore ? Math.Round(Math.Max(0, _displayedScore)).ToString(Culture) : IsPastScore ? _pastScore.ToString(Culture) : "—";
 
-    public string ScoreWord => HasScore ? (IsScorePartial ? T("partiel") : HealthScore.Describe(Score)) : ShowLastAudit ? T("dernier audit") : IsRunning ? T("audit en cours") : T("lancez l'audit");
+    public string ScoreWord => HasScore ? (IsScorePartial ? T("partiel") : HealthScore.Describe(Score)) : HasOnlyPastAudit ? T("dernier audit") : IsRunning ? T("audit en cours") : T("lancez l'audit");
 
     /// <summary>Sous le score : les totaux de l'audit ; pendant un tout premier audit, ce qui se passe.</summary>
     public string ScoreDetail
     {
-        get => IsRunning && !HasScore && !ShowLastAudit ? T("Le score apparaîtra à la fin de l'audit. L'audit ne modifie rien.") : _scoreDetail;
+        get => IsRunning && !HasScore && !HasOnlyPastAudit ? T("Le score apparaîtra à la fin de l'audit. L'audit ne modifie rien.") : _scoreDetail;
         private set => _scoreDetail = value;
     }
 

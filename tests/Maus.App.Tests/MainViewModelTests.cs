@@ -811,6 +811,37 @@ public sealed class MainViewModelTests
         Assert.Empty(bench.Store.Load().Acknowledged);
     });
 
+    /// <summary>
+    /// Le conseil du Module 3 parle de la correction de <c>M01.wu-auto-update</c> : marquer ce constat, ou le signaler de nouveau, relit
+    /// aussi le Module 3, même quand sa carte garde sa propre cause. Une autre marque, ou un Module 3 sans rien à dire, ne le relit pas.
+    /// </summary>
+    [Theory]
+    [InlineData("M01.wu-auto-update", FindingStatus.Warning, new[] { "M01", "M03" })]
+    [InlineData("M01.wu-auto-update", FindingStatus.Ok, new[] { "M01" })]
+    [InlineData("M01.wu-pause", FindingStatus.Warning, new[] { "M01" })]
+    public void A_mark_on_blocked_updates_also_reads_the_updates_module_again(string id, FindingStatus updates, string[] expected) => UiThread.Run(async () =>
+    {
+        using var bench = new TestBench();
+        AddBlockedUpdates(bench, paused: true, ownCause: true);
+        bench.Results[1] = bench.Results[1] with { Findings = [.. bench.Results[1].Findings.Select(f => f with { Status = updates })] };
+        var read = new List<string>();
+        bench.Fake.Answers["RunModuleAsync"] = args =>
+        {
+            read.Add((string)args[0]!);
+            return bench.Results.Find(r => r.ModuleId == (string)args[0]!);
+        };
+        await bench.ViewModel.RunAuditAsync();
+        IFindingActions actions = bench.ViewModel;
+        var finding = bench.Results[0].Findings.Single(f => f.Id == id);
+
+        await actions.AcknowledgeAsync("M01", finding, true);
+        Assert.Equal(expected, read.Order(StringComparer.Ordinal));
+
+        read.Clear();
+        await actions.AcknowledgeAsync("M01", finding, false);
+        Assert.Equal(expected, read.Order(StringComparer.Ordinal));
+    });
+
     /// <summary>Deux cartes marquées par deux confirmations : en signaler une de nouveau laisse l'autre marquée.</summary>
     [Theory]
     [InlineData(false, true, "M01.wu-auto-update", "M03.automatic-updates", new[] { "M03.automatic-updates" })]

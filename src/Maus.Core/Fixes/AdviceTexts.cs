@@ -15,15 +15,16 @@ public static class AdviceTexts
     /// aucune correction : le conseil dit alors ce qui manque. La partie du constat qui vaut pour tout le PC
     /// (<see cref="Finding.WithoutProfile"/>) le dit de la même façon.
     /// </summary>
-    public static Finding OfferFix(this Finding finding, AuditContext context, string? note = null) =>
+    /// <param name="withoutRights">À donner avec <paramref name="note"/> : la même chose, pour un audit sans droits administrateur.</param>
+    public static Finding OfferFix(this Finding finding, AuditContext context, string? note = null, string? withoutRights = null) =>
         finding.WithoutProfile is { } forWholePc
-            ? Offer(finding, context, note) with { WithoutProfile = Offer(forWholePc, context, note) }
-            : Offer(finding, context, note);
+            ? Offer(finding, context, note, withoutRights) with { WithoutProfile = Offer(forWholePc, context, note, withoutRights) }
+            : Offer(finding, context, note, withoutRights);
 
-    private static Finding Offer(Finding finding, AuditContext context, string? note) =>
+    private static Finding Offer(Finding finding, AuditContext context, string? note, string? withoutRights) =>
         finding.Advice is { } advice
         && (finding.Fixable || finding.Status is FindingStatus.Improvable or FindingStatus.Warning or FindingStatus.Problem)
-            ? finding with { Advice = advice + OfferText(context, note) }
+            ? finding with { Advice = advice + OfferText(context, note, withoutRights) }
             : finding;
 
     /// <summary>MAUS corrige-t-il sur ce PC ? Non s'il est géré, ni si sa gestion n'a pas pu être lue.</summary>

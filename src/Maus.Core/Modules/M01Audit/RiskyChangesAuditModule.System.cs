@@ -82,10 +82,19 @@ public sealed partial class RiskyChangesAuditModule
 
         if (clues.Count == 0)
         {
-            return ModifiedImageCheck.Compliant(
-                winRe is not null ? T("aucun indice") : context.IsElevated ? T("aucun indice (WinRE illisible)") : T("aucun indice (WinRE non vérifié sans droits administrateur)"),
-                expected,
-                explanation);
+            if (winRe is not null)
+            {
+                return ModifiedImageCheck.Compliant(T("aucun indice"), expected, explanation);
+            }
+
+            // L'environnement de récupération est un des indices cherchés : non lu, rien ne dit que l'image est celle de Microsoft.
+            var refused = ModifiedImageCheck.AdminRequired();
+            return refused with
+            {
+                Current = context.IsElevated ? T("aucun indice (WinRE illisible)") : T("aucun indice (WinRE non vérifié sans droits administrateur)"),
+                Expected = expected,
+                Explanation = context.IsElevated ? explanation : refused.Explanation + " " + explanation,
+            };
         }
 
         if (strong || clues.Count >= 2)

@@ -295,14 +295,33 @@ public sealed class SimpleVerdict
         return FirstSentence(finding.Reason ?? finding.Explanation);
     }
 
-    /// <summary>La première phrase d'un texte, bornée : ce qui tient sous le titre d'une ligne.</summary>
+    /// <summary>La première phrase d'un texte, bornée : ce qui tient sous le titre d'une ligne. Trop longue, elle s'arrête après un mot entier.</summary>
     public static string FirstSentence(string text)
     {
         ArgumentNullException.ThrowIfNull(text);
 
         text = text.Trim();
         var sentence = text[..EndOfSentence(text, 0)];
-        return sentence.Length <= MaximumWhy ? sentence : sentence[..(MaximumWhy - 1)].TrimEnd() + "…";
+        if (sentence.Length <= MaximumWhy)
+        {
+            return sentence;
+        }
+
+        // Un mot plus long que la borne se coupe quand même. Une espace insécable tient ses deux mots ensemble : on ne coupe pas là.
+        var lastSpace = sentence.LastIndexOfAny([' ', '\t', '\r', '\n'], MaximumWhy - 1);
+        return WithoutHangingSign(sentence[..(lastSpace > 0 ? lastSpace : MaximumWhy - 1)]) + "…";
+    }
+
+    /// <summary>Le début d'une phrase coupée, sans l'espace, la ponctuation, le tiret ou le signe ouvrant qui resterait juste avant « … ».</summary>
+    private static string WithoutHangingSign(string start)
+    {
+        var end = start.Length;
+        while (end > 0 && (char.IsWhiteSpace(start[end - 1]) || ".,;:!?…-–—/([{«„".Contains(start[end - 1])))
+        {
+            end--;
+        }
+
+        return start[..end];
     }
 
     /// <summary>

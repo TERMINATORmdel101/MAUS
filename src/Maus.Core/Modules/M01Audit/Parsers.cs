@@ -80,6 +80,53 @@ internal enum WinHttpProxyKind
 
 internal sealed record WinHttpProxy(WinHttpProxyKind Kind, string? Server = null);
 
+/// <summary>Adresse d'un serveur de mises à jour (<c>WUServer</c>), lue telle qu'elle est écrite : aucun nom n'est demandé au réseau.</summary>
+internal static class UpdateServerAddress
+{
+    /// <summary>L'adresse est celle du PC lui-même : « localhost », 127.x.x.x, ::1, ou 0.0.0.0 (« :: »), qui n'est l'adresse d'aucun serveur.</summary>
+    public static bool IsThisPc(string address)
+    {
+        var text = address.Trim();
+        if (IPAddress.TryParse(text, out var alone))
+        {
+            return IsThisPc(alone);
+        }
+
+        if (!Uri.TryCreate(text.Contains("://", StringComparison.Ordinal) ? text : "http://" + text, UriKind.Absolute, out var uri))
+        {
+            return false;
+        }
+
+        var host = uri.Host.TrimEnd('.');
+        return host.Equals("localhost", StringComparison.OrdinalIgnoreCase) || (IPAddress.TryParse(host, out var ip) && IsThisPc(ip));
+    }
+
+    /// <summary>Il ne reste rien une fois retirés « http:// » ou « https:// », le port et les barres : l'adresse ne nomme aucun serveur.</summary>
+    public static bool NamesNoServer(string address)
+    {
+        var text = address.Trim();
+        foreach (var scheme in (string[])["http:", "https:"])
+        {
+            if (text.StartsWith(scheme, StringComparison.OrdinalIgnoreCase))
+            {
+                text = text[scheme.Length..];
+                break;
+            }
+        }
+
+        if (text.StartsWith("//", StringComparison.Ordinal))
+        {
+            text = text[2..];
+        }
+
+        var end = text.IndexOf('/', StringComparison.Ordinal);
+        var host = end < 0 ? text : text[..end];
+        return host.Length == 0 || (host[0] == ':' && host[1..].All(char.IsAsciiDigit));
+    }
+
+    private static bool IsThisPc(IPAddress address) => IPAddress.IsLoopback(address) || address.Equals(IPAddress.Any) || address.Equals(IPAddress.IPv6Any);
+}
+
 /// <summary>Lecture de <c>reagentc /info</c> : état de l'environnement de récupération (WinRE).</summary>
 internal static class ReAgentInfoParser
 {

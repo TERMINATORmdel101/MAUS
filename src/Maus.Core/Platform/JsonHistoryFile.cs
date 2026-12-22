@@ -108,7 +108,21 @@ public sealed class JsonHistoryFile<T>(
     public IReadOnlyList<T> Remove(Func<T, bool> match)
     {
         ArgumentNullException.ThrowIfNull(match);
-        return Locked(() => RemoveNow(match));
+        bool Chosen(T entry) => (clean is null ? entry : clean(entry)) is { } shown && match(shown);
+        return Locked(() => RewriteNow(e => Chosen(e) ? null : e));
+    }
+
+    /// <summary>
+    /// Change des entrées déjà écrites, reçues telles que le fichier les garde ; rend les entrées gardées. <paramref name="edit"/> rend la
+    /// même entrée quand elle ne change pas, et ne touche pas à sa date. Même verrou, même écriture sûre et mêmes refus que
+    /// <see cref="Remove"/>.
+    /// </summary>
+    /// <exception cref="IOException">Fichier illisible ou abîmé (laissé intact), verrou tenu par une écriture bloquée ou écriture impossible.</exception>
+    /// <exception cref="UnauthorizedAccessException">Écriture refusée.</exception>
+    public IReadOnlyList<T> Edit(Func<T, T> edit)
+    {
+        ArgumentNullException.ThrowIfNull(edit);
+        return Locked(() => RewriteNow(edit));
     }
 
     /// <summary>Lire, changer et réécrire d'un seul tenant, y compris face à un autre processus de MAUS.</summary>
@@ -225,7 +239,8 @@ public sealed class JsonHistoryFile<T>(
         return clean is null ? updated : [.. updated.Select(e => ReferenceEquals(e, entry) ? e : clean(e)).OfType<T>()];
     }
 
-    private List<T> RemoveNow(Func<T, bool> match)
+    /// <param name="edit">L'entrée à garder à cette place ; <c>null</c> : elle est retirée.</param>
+    private List<T> RewriteNow(Func<T, T?> edit)
     {
         var read = AtomicFile.ReadText(path, wait: wait);
         if (read.State == StoredFileState.Absent)
@@ -238,9 +253,8 @@ public sealed class JsonHistoryFile<T>(
             throw new IOException(unreadable(read.Error), read.Error);
         }
 
-        bool Chosen(T entry) => (clean is null ? entry : clean(entry)) is { } shown && match(shown);
-        var updated = existing.Where(e => !Chosen(e)).ToList();
-        if (updated.Count != existing.Count)
+        var updated = existing.Select(edit).OfType<T>().ToList();
+        if (!updated.SequenceEqual(existing, ReferenceEqualityComparer.Instance))
         {
             AtomicFile.WriteAllText(path, JsonSerializer.Serialize(updated, options));
         }

@@ -97,14 +97,13 @@ public sealed class JournalSession
 
     public DateTimeOffset? RevertedAt { get; set; }
 
-    /// <summary>
-    /// Au moins une valeur est encore appliquée, une écriture a été interrompue (MAUS fermé pendant la correction), ou un
-    /// retour arrière a échoué : « Annuler » a peut-être quelque chose à faire.
-    /// </summary>
+    /// <summary>Au moins un retour arrière a échoué : la valeur modifiée est peut-être encore en place.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
     public bool HasFailedRollback => Entries.Any(e => e.State == EntryState.RollbackFailed);
 
-    /// <summary>Voir <see cref="EntryStateExtensions.IsOutstanding"/>.
+    /// <summary>
+    /// Au moins une valeur est encore appliquée, une écriture a été interrompue (MAUS fermé pendant la correction), ou un
+    /// retour arrière a échoué : « Annuler » a peut-être quelque chose à faire (<see cref="EntryStateExtensions.IsOutstanding"/>).
     /// </summary>
     [System.Text.Json.Serialization.JsonIgnore]
     public bool CanRevert => Entries.Any(e => e.State.IsOutstanding());

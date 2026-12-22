@@ -13,6 +13,9 @@ Déjà écrit, pas encore publié.
 - **Le titre dit combien de points sont à voir, et combien MAUS peut en réparer** : « 6 points à voir, MAUS peut en réparer 1 », au lieu de « 6 choses à réparer, 2 à optimiser ». Avant l'autorisation de Windows, ce n'est qu'une estimation : « MAUS devrait pouvoir en réparer 1 ». Si MAUS ne peut en réparer aucun, le titre dit « à voir par vous-même ».
 - **Le grand rond n'est rouge que si un point est un vrai problème.** Il est doré quand il n'y a que des points à surveiller.
 - La page Constats donne les mêmes nombres que l'accueil : « À traiter d'abord (6 points à voir, 2 à optimiser) ».
+- **« Ouvrir MAUS », dans l'alerte de l'audit de la semaine, mène à l'accueil** même si MAUS était déjà ouvert sur une autre page. Si une mesure, un audit, une correction ou une question est en cours, la page ne bouge pas.
+- **La carte « Dernier audit » suit vos marques « voulu »** : un constat marqué après un audit n'y revient plus quand vous rouvrez MAUS, et il y revient si vous retirez la marque. En affichage complet, elle montre aussi l'audit de la semaine quand il est plus récent que celui fait dans la fenêtre.
+- Une explication trop longue s'arrête après un mot entier.
 
 ### Droits administrateur et annulation
 
@@ -20,6 +23,8 @@ Déjà écrit, pas encore publié.
 - Si un réglage de votre profil ne peut pas être annulé pour cette raison, MAUS dit la valeur d'avant, le nom du réglage et comment revenir en arrière dans Paramètres.
 - Fenêtre de confirmation du moteur administrateur : Page précédente et Page suivante font défiler une question longue, et la fenêtre dit que, sans réponse au bout de 2 minutes, la réponse est Non.
 - **Après trois « Non » en dix minutes dans cette fenêtre, MAUS n'y pose plus de question pendant dix minutes** : l'action n'est pas faite, l'écran dit pourquoi et combien de minutes il reste.
+- Deux tâches de démarrage au nom presque identique, rangées dans deux dossiers, ne peuvent plus être confondues au moment de corriger.
+- Les textes qui renvoient à un bouton pour défaire une correction donnent son vrai nom : « Annuler cette correction », dans l'Historique.
 
 ### Changer de langue
 
@@ -32,6 +37,12 @@ Déjà écrit, pas encore publié.
 
 - **Un disque interne que l'Explorateur ne montre pas** est maintenant signalé, comme simple information, avec la raison : jamais initialisé, hors connexion, sans volume, sans lettre, ou avec seulement des partitions de démarrage ou de récupération. MAUS rappelle d'abord qu'initialiser ou formater un disque efface tout, et n'en prépare aucun lui-même.
 - **Pare-feu allumé par un réglage imposé à Windows** (PC géré, modèle de sécurité) : MAUS ne l'annonce plus coupé quand seul le réglage local est sur « coupé ». Un réseau vraiment coupé reste signalé, et rien ne change sur Windows Famille.
+- **Origine de l'image de Windows** : si MAUS n'a pas pu lire l'environnement de récupération (sans droits administrateur, par exemple), il dit « Indéterminé » et non plus « Conforme ».
+- **PC géré par une organisation** : un serveur de mises à jour sans adresse, ou dont l'adresse est celle du PC lui-même, est maintenant signalé. MAUS conseille de voir avec le service informatique et ne corrige rien.
+- **Audit sans droits administrateur** : les conseils sur les résultats web, Recall et les programmes au démarrage disent la même chose qu'avec les droits, y compris l'avertissement sur les instantanés de Recall supprimés. Pour les tâches planifiées, MAUS ne parle que de ce qu'il a pu lire.
+- **Mises à jour** : quand vous avez marqué « voulu » le blocage des mises à jour automatiques, la carte Windows Update n'annonce plus que MAUS peut le retirer.
+- **Machine virtuelle chiffrée par BitLocker** : MAUS explique comment garder sa clé et suspendre BitLocker avant de changer un réglage de démarrage.
+- **Textes plus clairs** : ce que vous perdez en désactivant un programme au démarrage, les tâches planifiées, les événements des 30 derniers jours. Quand MAUS n'a pas vérifié ou mesuré quelque chose, il le dit simplement.
 
 ### Atelier
 

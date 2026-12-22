@@ -293,11 +293,16 @@ public sealed class WhatChangedPanelTests
             Assert.Equal(wanted, Assert.Single(model.WhatChangedRows).Detail.EndsWith("Marqué « voulu » par vous.", StringComparison.Ordinal));
             Assert.EndsWith(wanted ? "0 aggravé, 0 amélioré, 1 à ne pas comparer" : "1 aggravé, 0 amélioré", model.ComparisonTitle, StringComparison.Ordinal);
 
-            // Les audits choisis et le volet ouvert restent ; le résumé gardé reste celui de l'audit.
+            // Les audits choisis et le volet ouvert restent ; le résumé gardé suit, sans changer l'état constaté ni les autres audits.
             Assert.Equal(Day, model.ComparisonChoice!.Value.At);
             Assert.Equal(Day, model.WhatChangedChoice!.Value.At);
             Assert.True(model.IsComparisonOpen);
-            Assert.False(Assert.Single(bench.KeptSnapshots[^1].Findings).Acknowledged);
+            var kept = Assert.Single(bench.KeptSnapshots[^1].Findings);
+            Assert.Equal((wanted, FindingStatus.Problem), (kept.Acknowledged, kept.Status));
+            Assert.All(bench.KeptSnapshots.SkipLast(1).SelectMany(s => s.Findings), f => Assert.False(f.Acknowledged));
+
+            // À la prochaine ouverture, la carte « Dernier audit » dit la même chose.
+            Assert.Equal(wanted ? 0 : 1, bench.Reopen().LastAuditRows.Count);
         }
     });
 

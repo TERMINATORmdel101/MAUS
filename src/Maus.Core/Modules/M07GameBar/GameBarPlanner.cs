@@ -34,7 +34,7 @@ internal static class GameBarPlanner
             Add("M07.background-recording", T("Couper l'enregistrement en arrière-plan"),
                 T("La partie n'est plus filmée en continu : moins de charge pour la carte graphique et le disque. Les captures manuelles restent possibles."),
                 Recording, Hkcu(GameDvrUser, "HistoricalCaptureEnabled", 0));
-            changes[^1] = changes[^1] with { Gain = T("Moins de charge pendant les jeux (ampleur à mesurer, voir Module 11).") };
+            changes[^1] = changes[^1] with { Gain = T("Moins de charge pendant les jeux ; MAUS n'a pas mesuré de combien.") };
         }
 
         if (Deviates("M07.game-mode"))

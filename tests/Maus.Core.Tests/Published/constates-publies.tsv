@@ -203,14 +203,14 @@ M01.wu-pause	fr	en pause jusqu'au 01/01/2046	m01-debloque,m01-debloque-sans-droi
 M01.wu-pause	pt-BR	duração máxima da pausa aumentada para 3650 dias	m01-ecarts-moyens-sans-droits
 M01.wu-pause	pt-BR	em pausa até 01/01/2046	m01-debloque,m01-debloque-sans-droits,m01-pc-gere
 M01.wu-server	de	verbliebene Werte: WUServer = http://wsus.example	m01-ecarts-moyens-sans-droits
-M01.wu-server	de	vorgegebener Server: http://127.0.0.1:8530	m01-debloque,m01-debloque-sans-droits
-M01.wu-server	en	enforced server: http://127.0.0.1:8530	m01-debloque,m01-debloque-sans-droits
+M01.wu-server	de	vorgegebener Server: http://127.0.0.1:8530	m01-debloque,m01-debloque-sans-droits,m01-pc-gere
+M01.wu-server	en	enforced server: http://127.0.0.1:8530	m01-debloque,m01-debloque-sans-droits,m01-pc-gere
 M01.wu-server	en	leftover values: WUServer = http://wsus.example	m01-ecarts-moyens-sans-droits
-M01.wu-server	es	servidor impuesto: http://127.0.0.1:8530	m01-debloque,m01-debloque-sans-droits
+M01.wu-server	es	servidor impuesto: http://127.0.0.1:8530	m01-debloque,m01-debloque-sans-droits,m01-pc-gere
 M01.wu-server	es	valores residuales: WUServer = http://wsus.example	m01-ecarts-moyens-sans-droits
-M01.wu-server	fr	serveur imposé : http://127.0.0.1:8530	m01-debloque,m01-debloque-sans-droits
+M01.wu-server	fr	serveur imposé : http://127.0.0.1:8530	m01-debloque,m01-debloque-sans-droits,m01-pc-gere
 M01.wu-server	fr	valeurs résiduelles : WUServer = http://wsus.example	m01-ecarts-moyens-sans-droits
-M01.wu-server	pt-BR	servidor imposto: http://127.0.0.1:8530	m01-debloque,m01-debloque-sans-droits
+M01.wu-server	pt-BR	servidor imposto: http://127.0.0.1:8530	m01-debloque,m01-debloque-sans-droits,m01-pc-gere
 M01.wu-server	pt-BR	valores residuais: WUServer = http://wsus.example	m01-ecarts-moyens-sans-droits
 M01.wu-services	de	BITS: fehlt	m01-rien-a-ecrire,m01-rien-a-ecrire-sans-droits
 M01.wu-services	de	wuauserv: deaktiviert; UsoSvc: deaktiviert; WaaSMedicSvc: deaktiviert; BITS: deaktiviert	m01-debloque,m01-debloque-sans-droits,m01-pc-gere

@@ -265,8 +265,8 @@ public sealed class SessionChangeViewModel
         [EntryState.Reverted] => T("annulée"),
         [EntryState.RevertSkipped] => T("modifiée depuis"),
         [EntryState.Failed] => T("échec, origine remise"),
-        [EntryState.Pending] => ShownText.WithSignsKept(T("interrompue : peut-être appliquée, « Annuler » vérifie"))!,
-        _ when _entries.Any(e => e.State == EntryState.RollbackFailed) => ShownText.WithSignsKept(T("retour arrière raté : peut-être encore en place, « Annuler » réessaie"))!,
+        [EntryState.Pending] => ShownText.WithSignsKept(T("interrompue : peut-être appliquée, « Annuler cette correction » vérifie"))!,
+        _ when _entries.Any(e => e.State == EntryState.RollbackFailed) => ShownText.WithSignsKept(T("retour arrière raté : peut-être encore en place, « Annuler cette correction » réessaie"))!,
 
         // Une valeur jamais écrite (correction coupée en route) ou déjà remise n'a plus rien à rendre : le reste est annulé, tout l'est.
         _ when _entries.All(e => e.State is EntryState.Reverted or EntryState.Failed) => T("annulée"),

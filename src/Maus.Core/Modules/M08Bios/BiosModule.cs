@@ -143,7 +143,9 @@ public sealed class BiosModule : IAuditModule
         if (context.Hardware.IsVirtualMachine)
         {
             // Pas de BIOS à mettre à jour ici : l'encadré d'avant une mise à jour n'a pas lieu d'être, celui de Secure Boot reste.
-            return Task.FromResult<IReadOnlyList<Finding>>([.. findings.Select(f => InVirtualMachine(f, startupMode, PageAdvice(target)))]);
+            // Le constat BitLocker garde le sien : d'autres conseils (DEP, pilotes signés) y renvoient pour la suspension.
+            return Task.FromResult<IReadOnlyList<Finding>>([.. findings.Select(f => InVirtualMachine(f, startupMode, PageAdvice(target)))
+                .Select(f => f.Id == BitLockerId ? f with { Callout = bitLocker.VirtualMachineCallout } : f)]);
         }
 
         findings.Add(DescribeUpdateMethod(context, target));
@@ -346,7 +348,7 @@ public sealed class BiosModule : IAuditModule
                 Severity = Severity.Low,
                 Current = T("{0} chargé par Windows, {1} fourni par le BIOS", MicrocodeRevision.Format(revision.Value), MicrocodeRevision.Format(previous.Value)),
                 Expected = T("0x12F ou plus, fourni par le BIOS"),
-                Explanation = explanation + T(" Windows applique un microcode récent au démarrage, mais celui du BIOS semble plus ancien (lecture à confirmer)."),
+                Explanation = explanation + T(" Windows applique un microcode récent au démarrage, mais celui du BIOS semble plus ancien ; MAUS ne peut pas le confirmer."),
                 Advice = T("Intel conseille d'installer le microcode par le BIOS. {0} {1}", PageAdvice(target), UpdateWarning),
             };
         }

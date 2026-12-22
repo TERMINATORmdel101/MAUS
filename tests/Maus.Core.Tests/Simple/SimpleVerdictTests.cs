@@ -529,6 +529,32 @@ public class SimpleVerdictTests
         Assert.EndsWith("…", longWhy, StringComparison.Ordinal);
     }
 
+    /// <summary>Une phrase trop longue s'arrête après un mot entier, sans ponctuation ni parenthèse ouverte juste avant « … ».</summary>
+    [Theory]
+    [InlineData(" protection")]
+    [InlineData(", protection")]
+    [InlineData(" (protection")]
+    [InlineData(" : (protection")]
+    [InlineData(" — protection")]
+    [InlineData(" «\u00A0protection")]
+    public void A_sentence_too_long_stops_after_a_whole_word(string next)
+    {
+        // La borne de 240 signes tombe dans le mot « protection ».
+        var start = new string('a', 110) + " " + new string('b', 112);
+        var cut = SimpleVerdict.FirstSentence(start + next + new string('n', 20) + " fin.");
+
+        Assert.Equal(start + "…", cut);
+    }
+
+    [Fact]
+    public void A_word_that_just_fits_before_the_limit_is_kept()
+    {
+        var fits = new string('a', 100) + " " + new string('b', 138);
+
+        Assert.Equal(fits + "…", SimpleVerdict.FirstSentence(fits + " suite de la phrase."));
+        Assert.Equal(new string('a', 100) + "…", SimpleVerdict.FirstSentence(fits + "b suite de la phrase."));
+    }
+
     /// <summary>Une espace insécable après un point ne finit pas une phrase : l'allemand écrit ainsi ses dates et ses rangs.</summary>
     [Fact]
     public void A_date_written_in_german_does_not_end_the_sentence()

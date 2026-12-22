@@ -101,3 +101,74 @@ public sealed class MissedAlertNote(string path)
             : null;
     }
 }
+
+/// <summary>
+/// « Ouvrir MAUS » vient d'être cliqué dans l'alerte de la semaine : si la fenêtre est déjà ouverte sur une autre page, elle montre
+/// l'accueil en revenant devant. Lue une fois, et valable peu de temps : une demande restée là ne change pas la page un autre jour.
+/// Simple date dans le profil : elle ne change que la page affichée.
+/// </summary>
+public sealed class OpenHomeRequest(string path)
+{
+    /// <summary>Durée choisie par MAUS : largement de quoi ramener la fenêtre devant, même sur un PC lent.</summary>
+    internal static readonly TimeSpan ValidFor = TimeSpan.FromMinutes(2);
+
+    public static OpenHomeRequest CreateDefault() =>
+        new(Path.Combine(Platform.UserData.Folder, "settings", "ouvrir-accueil.txt"));
+
+    public void Write(DateTimeOffset at)
+    {
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllText(path, at.ToString("O", CultureInfo.InvariantCulture));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Diagnostics.Breadcrumbs.Add("alerte de la semaine : demande d'accueil non écrite (" + ex.GetType().Name + ")");
+        }
+    }
+
+    /// <returns><c>false</c> si la demande n'a pas pu être retirée : elle reviendrait à chaque fois.</returns>
+    public bool Clear()
+    {
+        try
+        {
+            File.Delete(path);
+            return true;
+        }
+        catch (DirectoryNotFoundException)
+        {
+            // Rien n'a encore été écrit dans ce dossier.
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Diagnostics.Breadcrumbs.Add("alerte de la semaine : demande d'accueil non retirée (" + ex.GetType().Name + ")");
+            return false;
+        }
+    }
+
+    /// <summary>Lit la demande et la retire ; vrai seulement si elle vient d'être faite.</summary>
+    public bool Take(DateTimeOffset now)
+    {
+        string text;
+        try
+        {
+            if (!File.Exists(path))
+            {
+                return false;
+            }
+
+            text = File.ReadAllText(path);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Diagnostics.Breadcrumbs.Add("alerte de la semaine : demande d'accueil illisible (" + ex.GetType().Name + ")");
+            return false;
+        }
+
+        return Clear()
+            && DateTimeOffset.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var at)
+            && now - at is var age && age >= TimeSpan.Zero && age <= ValidFor;
+    }
+}

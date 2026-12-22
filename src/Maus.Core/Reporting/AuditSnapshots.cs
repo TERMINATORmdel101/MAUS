@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using Maus.Core.Localization;
 using Maus.Core.Platform;
+using Maus.Core.Preferences;
 using static Maus.Core.Localization.Texts;
 
 namespace Maus.Core.Reporting;
@@ -23,7 +24,11 @@ namespace Maus.Core.Reporting;
 /// Voir <see cref="Finding.IsChoice"/> : <paramref name="Status"/> est alors une simple information, marque « voulu » ou non, mais la valeur n'est
 /// pas celle que MAUS pose. <c>false</c> aussi pour un résumé écrit avant ce champ, où un tel réglage était encore une optimisation.
 /// </param>
-public sealed record SnapshotFinding(string Id, string ModuleId, string Title, FindingStatus Status, [property: JsonIgnore] string? Current = null, bool Acknowledged = false, bool? Enabled = null, string? Item = null, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? French = null, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool HasOwnCause = false, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool IsChoice = false);
+/// <param name="WantedAt">
+/// Date d'une marque « voulu » posée après cet audit, quand le constat relu ce jour-là avait encore le même état d'origine, sur le même
+/// appareil ; <c>null</c> sinon (voir <see cref="AuditSnapshot.WithLaterMarksOf"/>).
+/// </param>
+public sealed record SnapshotFinding(string Id, string ModuleId, string Title, FindingStatus Status, [property: JsonIgnore] string? Current = null, bool Acknowledged = false, bool? Enabled = null, string? Item = null, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? French = null, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool HasOwnCause = false, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool IsChoice = false, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DateTimeOffset? WantedAt = null);
 
 /// <summary>Résumé d'un audit gardé sur ce PC, pour le comparer aux suivants et le retrouver à l'ouverture (0.8.6).</summary>
 /// <param name="Score">Score sur 100, ou <see cref="NoScore"/> pour un audit de la semaine sans droits.</param>
@@ -65,12 +70,41 @@ public sealed record AuditSnapshot(DateTimeOffset At, string Build, int Score, I
     /// Le même audit avec les marques « voulu » de ces résultats, relus après un choix : l'état et la valeur constatés à l'audit ne
     /// changent pas. Un constat absent de ces résultats garde sa marque.
     /// </summary>
-    public AuditSnapshot WithMarksOf(IEnumerable<ModuleResult> results)
+    /// <param name="results">Les résultats relus.</param>
+    /// <param name="marks">Les marques enregistrées : elles donnent la date de celles posées depuis cet audit.</param>
+    public AuditSnapshot WithMarksOf(IEnumerable<ModuleResult> results, IReadOnlyCollection<Acknowledgement> marks)
     {
         ArgumentNullException.ThrowIfNull(results);
-        var marks = results.SelectMany(r => r.Findings.Select(f => (Key: (r.ModuleId, f.Id), Wanted: f.AcknowledgedFrom is not null)))
-            .DistinctBy(m => m.Key).ToDictionary(m => m.Key, m => m.Wanted);
-        return this with { Findings = [.. Findings.Select(f => marks.TryGetValue((f.ModuleId, f.Id), out var wanted) ? f with { Acknowledged = wanted } : f)] };
+        ArgumentNullException.ThrowIfNull(marks);
+        var read = results.SelectMany(r => r.Findings.Select(f => (Key: (r.ModuleId, f.Id), Finding: f))).DistinctBy(x => x.Key).ToDictionary(x => x.Key, x => x.Finding);
+        return this with
+        {
+            Findings =
+            [
+                .. Findings.Select(f => !read.TryGetValue((f.ModuleId, f.Id), out var now) ? f
+                    : f with { Acknowledged = now.AcknowledgedFrom is not null, WantedAt = now.AcknowledgedFrom == f.Status && now.MeasuredItem == f.Item ? MarkedAt(f.Id) : null }),
+            ],
+        };
+
+        DateTimeOffset? MarkedAt(string id) => marks.FirstOrDefault(m => m.FindingId == id)?.At is { } at && at > At ? at : null;
+    }
+
+    /// <summary>
+    /// Cet audit de la semaine, pour l'affichage seulement : un constat y est « voulu » aussi quand la personne l'a marqué après lui, depuis
+    /// une fenêtre qui montrait encore un audit plus ancien, et que MAUS l'a relu alors dans le même état, sur le même appareil. Le
+    /// résumé gardé de la semaine ne change pas. Une marque plus ancienne que lui ne compte pas : il l'a déjà comparée à ce qu'il a lu.
+    /// </summary>
+    /// <param name="kept">Les audits gardés, du plus ancien au plus récent.</param>
+    public AuditSnapshot WithLaterMarksOf(IReadOnlyList<AuditSnapshot> kept)
+    {
+        ArgumentNullException.ThrowIfNull(kept);
+        if (!Weekly || kept.LastOrDefault(s => !s.Weekly && s.At < At) is not { OtherAccount: false } before)
+        {
+            return this;
+        }
+
+        var later = before.Findings.Where(f => f.Acknowledged && f.WantedAt > At).Select(f => (f.ModuleId, f.Id, f.Status, f.Item)).ToHashSet();
+        return later.Count == 0 ? this : this with { Findings = [.. Findings.Select(f => later.Contains((f.ModuleId, f.Id, f.Status, f.Item)) ? f with { Acknowledged = true } : f)] };
     }
 
     private static string? FrenchTitle(Finding finding) =>
@@ -287,6 +321,21 @@ public sealed class AuditSnapshotStore(string path, Action<TimeSpan>? wait = nul
     /// <exception cref="UnauthorizedAccessException">Écriture refusée.</exception>
     public IReadOnlyList<AuditSnapshot> Add(AuditSnapshot snapshot) => _file.Add(snapshot);
 
+    /// <summary>
+    /// Une marque « voulu » posée ou retirée après cet audit : son résumé la suit (<see cref="AuditSnapshot.WithMarksOf"/>), sous le même
+    /// verrou qu'un ajout. Aucun autre audit ne change : MAUS ne sait pas si la valeur marquée y était la même.
+    /// </summary>
+    /// <exception cref="IOException">Fichier illisible ou abîmé (laissé intact) ou écriture impossible.</exception>
+    /// <exception cref="UnauthorizedAccessException">Écriture refusée.</exception>
+    public IReadOnlyList<AuditSnapshot> KeepMarks(AuditSnapshot audit, IReadOnlyCollection<ModuleResult> results, IReadOnlyCollection<Acknowledgement> marks)
+    {
+        ArgumentNullException.ThrowIfNull(audit);
+        ArgumentNullException.ThrowIfNull(results);
+        ArgumentNullException.ThrowIfNull(marks);
+        return _file.Edit(kept => kept.At == audit.At && kept.Weekly == audit.Weekly && kept.WithMarksOf(results, marks) is var marked
+            && !marked.Findings.SequenceEqual(kept.Findings) ? marked : kept);
+    }
+
     /// <summary>Les derniers audits, et avant eux le dernier de chaque mois qu'ils ne couvrent pas ; <paramref name="audits"/> est trié.</summary>
     private static IEnumerable<AuditSnapshot> ToCompare(IReadOnlyList<AuditSnapshot> audits)
     {
@@ -305,7 +354,7 @@ public sealed class AuditSnapshotStore(string path, Action<TimeSpan>? wait = nul
     {
         Build = StoredValues.Text(snapshot.Build, LongestText),
         Score = snapshot.Score is >= 0 and <= 100 ? snapshot.Score : AuditSnapshot.NoScore,
-        Findings = [.. snapshot.Findings.Take(MostFindings).Select(f => f with { Title = StoredValues.Text(f.Title ?? f.Id, LongestText), Item = f.Item is null ? null : StoredValues.Text(f.Item, LongestText), French = f.French is null ? null : StoredValues.Text(f.French, LongestText) })],
+        Findings = [.. snapshot.Findings.Take(MostFindings).Select(f => f with { Title = StoredValues.Text(f.Title ?? f.Id, LongestText), Item = f.Item is null ? null : StoredValues.Text(f.Item, LongestText), French = f.French is null ? null : StoredValues.Text(f.French, LongestText), WantedAt = f.WantedAt is { } wanted && StoredValues.IsPastDate(wanted) ? wanted : null })],
         MausVersion = snapshot.MausVersion is null ? null : StoredValues.Text(snapshot.MausVersion, LongestText),
         Tasks = CleanItems(snapshot.Tasks),
         Drivers = CleanItems(snapshot.Drivers),

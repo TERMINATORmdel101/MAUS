@@ -599,6 +599,15 @@ public class StartupAppsModuleTests
         Assert.Equal(FindingStatus.Info, partial.Status);
         Assert.Equal(FindingStatus.Unknown, empty.Status);
         Assert.Equal(FindingStatus.Unknown, denied.Status);
+
+        // Seulement des tâches de Windows : la liste a bien été lue.
+        var windowsOnly = Tasks(TaskRow(@"\Microsoft\Windows\Exemple\", "Interne", 3, [TimeTrigger()], @"C:\Windows\System32\interne.exe"));
+        var own = (await Detect(cim: windowsOnly, elevated: true)).Single(f => f.Id == StartupAppsModule.SuspiciousTasksId);
+        Assert.Equal((FindingStatus.Ok, "aucune tâche activée en dehors de celles de Windows"), (own.Status, own.Current));
+
+        // Sans droits, une tâche d'un autre compte peut manquer : seul ce qui a été lu est dit.
+        var ownPartial = (await Detect(cim: windowsOnly)).Single(f => f.Id == StartupAppsModule.SuspiciousTasksId);
+        Assert.Equal((FindingStatus.Info, "aucune tâche lue en dehors de celles de Windows"), (ownPartial.Status, ownPartial.Current));
     }
 
     [Theory]
@@ -1192,6 +1201,11 @@ public class StartupAppsModuleTests
         Assert.Equal(14, catalog.Families.Count);
         Assert.All(catalog.Apps, app => Assert.Contains(catalog.Families, f => f.Id == app.Family));
         Assert.All(catalog.Families, f => Assert.False(string.IsNullOrWhiteSpace(f.Loses)));
+
+        // « Vous perdez : … » se complète par un nom, pas par une phrase entière.
+        Assert.All(catalog.Families, f => Assert.DoesNotMatch(
+            @"\b(est|sont|arrivent|s'ouvre|s'arrêtent|attendent|se fait)\b",
+            f.Loses.Split([" : ", " ; ", " tant que "], StringSplitOptions.None)[0]));
         Assert.Equal("security", catalog.Match("SecurityHealth", "SecurityHealthSystray.exe", null)?.Family.Id);
         Assert.Equal("games", catalog.Match("Launcher", "EpicGamesLauncher.exe", null)?.Family.Id);
         Assert.Equal("media", catalog.Match("x", null, "SpotifyAB.SpotifyMusic")?.Family.Id);

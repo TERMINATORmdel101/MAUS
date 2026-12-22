@@ -16,9 +16,9 @@ namespace Maus.App.ViewModels;
 
 /// <summary>Ce que MAUS garde sur ce PC après chaque audit : score, mesures, constats. Ailleurs pendant les tests.</summary>
 /// <param name="HealthNotes">Notes écrites par l'utilisateur dans le carnet (0.8.7.2).</param>
-internal sealed record AuditHistories(Maus.Core.Workshop.BenchmarkHistory Health, Maus.Core.Workshop.BenchmarkHistory Measures, AuditSnapshotStore Snapshots, MissedAlertNote? MissedAlert = null, Maus.Core.Follow.HealthLogStore? HealthLog = null, Maus.Core.Follow.HealthNoteStore? HealthNotes = null, WeeklyAttempts? WeeklyAttempts = null)
+internal sealed record AuditHistories(Maus.Core.Workshop.BenchmarkHistory Health, Maus.Core.Workshop.BenchmarkHistory Measures, AuditSnapshotStore Snapshots, MissedAlertNote? MissedAlert = null, Maus.Core.Follow.HealthLogStore? HealthLog = null, Maus.Core.Follow.HealthNoteStore? HealthNotes = null, WeeklyAttempts? WeeklyAttempts = null, OpenHomeRequest? OpenHome = null)
 {
-    public static AuditHistories Default => new(Maus.Core.Workshop.BenchmarkHistory.CreateHealth(), Maus.Core.Workshop.BenchmarkHistory.CreateMeasures(), AuditSnapshotStore.CreateDefault(), MissedAlertNote.CreateDefault(), Maus.Core.Follow.HealthLogStore.CreateDefault(), Maus.Core.Follow.HealthNoteStore.CreateDefault(), Maus.Core.Reporting.WeeklyAttempts.CreateDefault());
+    public static AuditHistories Default => new(Maus.Core.Workshop.BenchmarkHistory.CreateHealth(), Maus.Core.Workshop.BenchmarkHistory.CreateMeasures(), AuditSnapshotStore.CreateDefault(), MissedAlertNote.CreateDefault(), Maus.Core.Follow.HealthLogStore.CreateDefault(), Maus.Core.Follow.HealthNoteStore.CreateDefault(), Maus.Core.Reporting.WeeklyAttempts.CreateDefault(), OpenHomeRequest.CreateDefault());
 }
 
 /// <summary>Fenêtre principale : audit (ce fichier), corrections, historique et choix de l'utilisateur (fichiers partiels).</summary>
@@ -77,6 +77,9 @@ public sealed partial class MainViewModel : ObservableObject
         LoadHealthTrend();
         LoadSnapshots();
         LoadMissedAlert();
+
+        // Une fenêtre neuve s'ouvre déjà sur l'accueil : la demande n'a plus rien à faire.
+        _histories.OpenHome?.Clear();
         MoveScheduleCommand = new AsyncCommand(MoveScheduleAsync);
         HookAppearance();
         HookSimpleLayout();
@@ -559,9 +562,10 @@ public sealed partial class MainViewModel : ObservableObject
         }
 
         OnPropertyChanged(nameof(SelectedModule));
-        RefreshComparedMarks();
+        var keepMarks = RefreshComparedMarksAsync();
         await ReplanAsync();
         RefreshDashboard();
+        await keepMarks;
     }
 
     private async Task SaveReportAsync()

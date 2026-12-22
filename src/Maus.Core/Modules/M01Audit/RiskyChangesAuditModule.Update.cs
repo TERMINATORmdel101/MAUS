@@ -124,12 +124,19 @@ public sealed partial class RiskyChangesAuditModule
             return WsusCheck.Compliant(expected, expected, explanation);
         }
 
-        if (managed)
+        // Un service informatique choisit un vrai serveur : une adresse vide, ou celle de ce PC, se juge comme sur un PC personnel.
+        if (managed && !IsNoRealServer(server, useServer))
         {
             return WsusCheck.Neutral(
-                useServer ? T("serveur de l'organisation : {0}", server ?? T("non précisé")) : Join(traces),
+                useServer && IsSet(server) ? T("serveur de l'organisation : {0}", server) : Join(traces),
                 expected,
                 T("Sur un PC géré, un serveur de mises à jour d'entreprise (WSUS) est normal : il est choisi par votre service informatique."));
+        }
+
+        if (managed)
+        {
+            explanation = NoRealServerNote;
+            advice = T("Voyez avec votre service informatique : MAUS n'applique aucune correction sur un PC géré.");
         }
 
         if (useServer)
@@ -138,16 +145,24 @@ public sealed partial class RiskyChangesAuditModule
                 IsSet(server) ? T("serveur imposé : {0}", server) : T("UseWUServer = 1 sans adresse de serveur"),
                 expected,
                 explanation + names,
-                advice);
+                advice) with { Fixable = !managed };
         }
 
         return WsusCheck.Deviation(
             T("valeurs résiduelles : {0}", Join(traces)),
             expected,
             T("Ces valeurs ne sont pas actives seules (UseWUServer est absent), mais ce sont des traces d'un blocage de Windows Update. ") + explanation + names,
-            T("Retirer ces restes d'un ancien réglage : seuls, ils sont inactifs."),
+            managed ? advice : T("Retirer ces restes d'un ancien réglage : seuls, ils sont inactifs."),
             Severity.Medium);
     }
+
+    /// <summary>Serveur de mises à jour en service sans adresse, ou dont l'adresse, en service ou non, est celle de ce PC ou ne nomme aucun serveur.</summary>
+    internal static bool IsNoRealServer(string? server, bool useServer) =>
+        IsSet(server) ? UpdateServerAddress.IsThisPc(server) || UpdateServerAddress.NamesNoServer(server) : useServer;
+
+    /// <summary>L'explication de ce cas sur un PC géré, la même dans les Modules 1 et 3.</summary>
+    internal static string NoRealServerNote => T("Sur ce PC, l'adresse du serveur de mises à jour est vide, ou c'est celle du PC lui-même. Un serveur choisi par l'organisation serait normal sur un PC géré, " +
+        "mais certains scripts font ce réglage pour bloquer toutes les mises à jour, y compris celles de sécurité.");
 
     /// <summary>Pause plus longue que ce que Paramètres permet, avec un jour de marge.</summary>
     private static bool IsLongPause(DateTimeOffset until, DateTimeOffset now) => until > now.AddDays(MaxPauseDays + 1);

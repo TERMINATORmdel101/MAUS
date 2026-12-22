@@ -475,7 +475,7 @@ public sealed class PowerModule : Fixes.IFixableModule
 
         if (plan.Kind == SchemeKind.UltimatePerformance)
         {
-            explanation += T(" « Performances optimales » est une option experte : gain négligeable par rapport à « Haute performance » (à mesurer, voir Module 11) et consommation au repos plus élevée.");
+            explanation += T(" « Performances optimales » est une option experte : gain négligeable par rapport à « Haute performance », que MAUS n'a pas mesuré, et consommation au repos plus élevée.");
         }
 
         // Mode personnalisé : il peut venir du fabricant du PC ; la correction est proposée sans être pré-cochée (voir Plan), sauf là où
@@ -573,7 +573,7 @@ public sealed class PowerModule : Fixes.IFixableModule
                 Category = ModeCategory,
                 Status = FindingStatus.Info,
                 Current = current,
-                Explanation = T("Votre processeur a deux groupes de cœurs : l'intérêt de « Meilleures performances » plutôt qu'« Équilibré » reste à valider, et MAUS n'en fait pas une recommandation."),
+                Explanation = T("Votre processeur a deux groupes de cœurs : MAUS n'a pas mesuré si « Meilleures performances » apporte quelque chose de plus qu'« Équilibré », et n'en fait pas une recommandation."),
             };
         }
 

@@ -9,6 +9,7 @@ using Maus.Core.Modules.M12Startup;
 using Maus.Core.Modules.M13Security;
 using Maus.Core.Modules.M19Backup;
 using Maus.Core.Modules.M20Software;
+using Maus.Core.Platform;
 using Maus.Core.Tests.Modules.M01Audit;
 using Maus.Core.Tests.Modules.M05Power;
 using Maus.Core.Tests.Modules.M12Startup;
@@ -159,7 +160,7 @@ public class PlainAdviceTests
         {
             var offers = advices.Where(a => a.Id == id && (a.Advice.Contains("MAUS peut", StringComparison.Ordinal) || a.Advice.Contains("Corrections", StringComparison.Ordinal))).ToList();
             Assert.NotEmpty(offers);
-            Assert.All(offers, a => Assert.Equal(!elevated, a.Advice.Contains("une fois l'audit relancé avec les droits administrateur.", StringComparison.Ordinal)));
+            Assert.All(offers, a => Assert.Equal(!elevated, a.Advice.Contains("une fois l'audit relancé avec les droits administrateur", StringComparison.Ordinal)));
         }
     }
 
@@ -254,9 +255,45 @@ public class PlainAdviceTests
         IReadOnlyList<Finding> findings = [.. await pc.RunAsync(), .. await new PrivacyModule().DetectAsync(recall, CancellationToken.None)];
 
         Assert.DoesNotContain(findings, f => f.Advice?.Contains(Offer, StringComparison.Ordinal) == true);
-        foreach (var id in new[] { "M01.uac", "M04.recall", "M04.web-search" })
+        Assert.EndsWith(" " + Later, findings.Single(f => f.Id == "M01.uac").Advice, StringComparison.Ordinal);
+    }
+
+    /// <summary>Quand le conseil en dit plus que « MAUS peut le faire », l'audit sans droits dit la même chose, et ce qui manque en plus.</summary>
+    [Fact]
+    public async Task Without_rights_the_advice_keeps_what_it_says_with_rights()
+    {
+        const string Missing = ", une fois l'audit relancé avec les droits administrateur";
+        async Task<List<Finding>> Read(bool elevated)
         {
-            Assert.EndsWith(" " + Later, findings.Single(f => f.Id == id).Advice, StringComparison.Ordinal);
+            var privacy = TestContext.Create(
+                cim: new FakeCim().Answer(PrivacyKeys.RecallQuery, new Dictionary<string, object?> { ["Name"] = "Recall", ["InstallState"] = 1u }),
+                elevated: elevated);
+            var startup = TestContext.Create(
+                registry: new FakeRegistry().Set(RegistryHive.CurrentUser, @"Software\Microsoft\Windows\CurrentVersion\Run", "Steam", @"C:\Steam\steam.exe"),
+                cim: new FakeCim().Answer(StartupAppsModule.TasksQuery, StartupAppsModule.TaskSchedulerScope, new Dictionary<string, object?>
+                {
+                    ["TaskPath"] = @"\Exemple\",
+                    ["TaskName"] = "Maj",
+                    ["State"] = 3u,
+                    ["Triggers"] = new[] { new CimRow(new Dictionary<string, object?> { ["Enabled"] = true, ["Delay"] = null, ["UserId"] = "Bob", ["Id"] = null }) },
+                    ["Actions"] = new[] { new CimRow(new Dictionary<string, object?> { ["Execute"] = @"C:\Exemple\maj.exe" }) },
+                }),
+                elevated: elevated);
+            return
+            [
+                .. await new PrivacyModule().DetectAsync(privacy, CancellationToken.None),
+                .. await new StartupAppsModule(new FakeStartupEnvironment()).DetectAsync(startup, CancellationToken.None),
+            ];
+        }
+
+        var with = await Read(elevated: true);
+        var without = await Read(elevated: false);
+
+        foreach (var id in new[] { "M04.web-search", "M04.recall", "M12.summary", "M12.logon-tasks" })
+        {
+            var advice = without.Single(f => f.Id == id).Advice!;
+            Assert.Contains(Missing, advice, StringComparison.Ordinal);
+            Assert.Equal(with.Single(f => f.Id == id).Advice, advice.Replace(Missing, string.Empty, StringComparison.Ordinal));
         }
     }
 

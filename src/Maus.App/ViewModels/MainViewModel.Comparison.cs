@@ -183,11 +183,12 @@ public sealed partial class MainViewModel
 
     /// <summary>
     /// La fenêtre revient devant : un audit de la semaine a pu se faire pendant qu'elle était ouverte. Le fichier n'est relu que s'il a
-    /// changé, et rien ne bouge à l'écran si le dernier audit gardé n'est pas celui de la semaine. Aucune lecture de Windows.
+    /// changé, et rien ne bouge à l'écran si le dernier audit gardé n'est pas celui de la semaine. Aucune lecture de Windows. Ramenée par
+    /// « Ouvrir MAUS » de l'alerte, la fenêtre passe à l'accueil, où est ce que l'alerte annonce, sauf si un travail est en cours.
     /// </summary>
     internal async Task RefreshWeeklyAuditAsync()
     {
-        if (IsRunning || _refreshingWeekly)
+        if (_refreshingWeekly)
         {
             return;
         }
@@ -195,6 +196,17 @@ public sealed partial class MainViewModel
         _refreshingWeekly = true;
         try
         {
+            // Demande prise même pendant un travail : elle ne doit pas changer la page plus tard, sans que personne ne l'ait demandé.
+            if (_histories.OpenHome is { } request && await Task.Run(() => request.Take(DateTimeOffset.Now)) && !IsBusyForOpenHome)
+            {
+                SelectedTab = TabHome;
+            }
+
+            if (IsRunning)
+            {
+                return;
+            }
+
             var (store, known) = (_histories.Snapshots, _snapshotsWrittenAt);
             var (written, kept) = await Task.Run(() =>
             {
@@ -219,28 +231,40 @@ public sealed partial class MainViewModel
             _snapshots = [.. _snapshots, .. added];
             ShowLastAuditCard();
             RefreshWhatChangedChoices();
-            foreach (var name in new[]
-            {
-                nameof(ShowLastAudit), nameof(LastAuditTitle), nameof(LastAuditScore), nameof(LastAuditCounts), nameof(LastAuditRows), nameof(LastAuditMore),
-                nameof(HasLastAuditMore), nameof(IsPastScore), nameof(DisplayedScore), nameof(ScoreText), nameof(ScoreWord), nameof(ScoreDetail), nameof(HomeAuditLabel),
-                nameof(Symptoms),
-            })
+            NotifyLastAudit();
+            foreach (var name in new[] { nameof(IsPastScore), nameof(DisplayedScore), nameof(ScoreText), nameof(ScoreWord), nameof(ScoreDetail), nameof(HomeAuditLabel), nameof(Symptoms) })
             {
                 OnPropertyChanged(name);
             }
 
             NotifyJourney();
             RefreshShownFollowCards();
-            if (_simpleHome is { } home)
-            {
-                ShowWeeklyProblems(home, HasAudit ? _auditAt : LastTestStarted());
-            }
         }
         finally
         {
             _refreshingWeekly = false;
         }
     }
+
+    /// <summary>La carte « Dernier audit » a été remplie de nouveau : les deux accueils la montrent telle qu'elle est.</summary>
+    private void NotifyLastAudit()
+    {
+        foreach (var name in new[]
+        {
+            nameof(ShowLastAudit), nameof(LastAuditTitle), nameof(LastAuditScore), nameof(LastAuditCounts), nameof(LastAuditRows), nameof(LastAuditMore), nameof(HasLastAuditMore),
+        })
+        {
+            OnPropertyChanged(name);
+        }
+
+        if (_simpleHome is { } home)
+        {
+            ShowWeeklyProblems(home, HasAudit ? _auditAt : LastTestStarted());
+        }
+    }
+
+    /// <summary>Un travail, une mesure (la balade Wi-Fi comprise) ou une question ouverte : la page affichée ne change pas toute seule.</summary>
+    private bool IsBusyForOpenHome => IsBusyForLanguageChange || Workshop.IsWifiWalking || System.Windows.Interop.ComponentDispatcher.IsThreadModal;
 
     /// <summary>Après un audit : garde ses constats et ses mesures, puis montre ce qui a changé depuis le précédent.</summary>
     private async Task RecordSnapshotAsync(string build, bool otherAccount)
@@ -341,28 +365,49 @@ public sealed partial class MainViewModel
     }
 
     /// <summary>
-    /// Une marque « voulu » posée ou retirée après l'audit : les deux comparaisons la suivent tout de suite. En mémoire seulement : le
-    /// résumé gardé reste celui de l'audit.
+    /// Une marque « voulu » posée ou retirée après l'audit : les deux comparaisons la suivent tout de suite, puis le résumé gardé, pour que
+    /// la carte « Dernier audit » dise la même chose à la prochaine ouverture. L'état constaté à l'audit ne change pas. Si cette carte montre
+    /// un audit de la semaine fait depuis, elle suit aussi (<see cref="AuditSnapshot.WithLaterMarksOf"/>).
     /// </summary>
-    private void RefreshComparedMarks()
+    private async Task RefreshComparedMarksAsync()
     {
         if (_currentSnapshot is not { } current)
         {
             return;
         }
 
-        var marked = current.WithMarksOf(_results);
+        var marks = _lastContext?.Preferences.Acknowledged ?? [];
+        var marked = current.WithMarksOf(_results, marks);
         if (marked.Findings.SequenceEqual(current.Findings))
         {
             return;
         }
 
         _currentSnapshot = marked;
-        _snapshots = [.. _snapshots.Select(s => !s.Weekly && s.At == current.At ? s.WithMarksOf(_results) : s)];
+        _snapshots = [.. _snapshots.Select(s => !s.Weekly && s.At == current.At ? s.WithMarksOf(_results, marks) : s)];
         RefreshComparison();
 
         // Les listes et l'audit d'en face désignent les résumés d'avant : ils sont repris, et le choix de la personne reste.
         RefreshWhatChangedChoices();
+        if (_snapshots.LastOrDefault() is { Weekly: true })
+        {
+            ShowLastAuditCard();
+            NotifyLastAudit();
+        }
+
+        var (store, results) = (_histories.Snapshots, _results);
+        await Task.Run(() =>
+        {
+            try
+            {
+                store.KeepMarks(marked, results, marks);
+            }
+            catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException)
+            {
+                // La marque elle-même est enregistrée : seule la carte du dernier audit ne la suivra pas.
+                Breadcrumbs.Add("marque non écrite dans le résumé de l'audit (" + ex.GetType().Name + ")");
+            }
+        });
     }
 
     private void RefreshComparison()
@@ -420,8 +465,14 @@ public sealed partial class MainViewModel
     private IReadOnlyList<string> _lastAuditProblems = [];
     private int _pastScore = AuditSnapshot.NoScore;
 
-    /// <summary>Aucun audit depuis l'ouverture, mais un audit gardé : sa carte s'affiche, datée, jamais comme l'état actuel.</summary>
-    public bool ShowLastAudit => !HasAudit && _lastAudit is not null;
+    /// <summary>
+    /// Aucun audit depuis l'ouverture, mais un audit gardé : sa carte s'affiche, datée, jamais comme l'état actuel. De même pour un audit de
+    /// la semaine plus récent que celui de cette fenêtre : c'est lui que l'alerte annonce.
+    /// </summary>
+    public bool ShowLastAudit => HasOnlyPastAudit || (_lastAudit is { Weekly: true } last && last.At > _auditAt);
+
+    /// <summary>Aucun audit depuis l'ouverture, mais un audit gardé : le score affiché, s'il y en a un, est le sien.</summary>
+    private bool HasOnlyPastAudit => !HasAudit && _lastAudit is not null;
 
     /// <summary>L'anneau montre le score d'un audit passé : en gris, et la date est écrite dessous.</summary>
     public bool IsPastScore => !HasScore && _pastScore >= 0;
@@ -449,7 +500,7 @@ public sealed partial class MainViewModel
     /// <summary>Remplit la carte depuis le résumé gardé : aucune lecture de Windows, aucun moteur, aucune autorisation.</summary>
     private void ShowLastAuditCard()
     {
-        if (_snapshots.LastOrDefault() is not { } last)
+        if (_snapshots.LastOrDefault()?.WithLaterMarksOf(_snapshots) is not { } last)
         {
             return;
         }

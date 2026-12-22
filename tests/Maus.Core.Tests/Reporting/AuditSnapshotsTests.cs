@@ -141,6 +141,74 @@ public sealed class AuditSnapshotsTests : IDisposable
         Assert.Single(store.Add(Audit(findings: [])));
     }
 
+    /// <summary>Une marque posée ou retirée après un audit change le résumé de cet audit, et lui seul ; l'état constaté reste.</summary>
+    [Fact]
+    public void A_mark_set_after_an_audit_is_kept_in_its_summary_only()
+    {
+        var path = Path.Combine(_folder, "marques.json");
+        var store = new AuditSnapshotStore(path);
+        var finding = Finding("a", FindingStatus.Problem);
+        store.Add(Audit(findings: [F("a", FindingStatus.Problem)]));
+        store.Add(Audit(findings: [F("a", FindingStatus.Problem), F("b", FindingStatus.Ok)]) with { At = Day.AddDays(1) });
+        var last = store.Load()[^1];
+
+        var kept = store.KeepMarks(last, [Module(finding with { Status = FindingStatus.Info, AcknowledgedFrom = FindingStatus.Problem })], []);
+        Assert.Equal([false, true], kept.Select(s => s.Findings[0].Acknowledged));
+        Assert.Equal([false, true], store.Load().Select(s => s.Findings[0].Acknowledged));
+        Assert.All(store.Load(), s => Assert.Equal(FindingStatus.Problem, s.Findings[0].Status));
+        Assert.False(store.Load()[^1].Findings[1].Acknowledged);
+
+        store.KeepMarks(last, [Module(finding)], []);
+        Assert.All(store.Load(), s => Assert.False(s.Findings[0].Acknowledged));
+    }
+
+    /// <summary>
+    /// Marque posée après un audit de la semaine, depuis une fenêtre qui montre un audit plus ancien : la carte de la semaine la suit si le
+    /// constat relu est resté dans l'état que cet audit a noté, sur le même appareil. Son résumé gardé ne change jamais.
+    /// </summary>
+    [Theory]
+    [InlineData(2, FindingStatus.Problem, FindingStatus.Problem, null, true)]
+    [InlineData(0, FindingStatus.Problem, FindingStatus.Problem, null, false)] // marque plus ancienne que l'audit de la semaine
+    [InlineData(2, FindingStatus.Problem, FindingStatus.Warning, null, false)] // la semaine a noté un autre état
+    [InlineData(2, FindingStatus.Warning, FindingStatus.Problem, null, false)] // relu dans un autre état
+    [InlineData(2, FindingStatus.Problem, FindingStatus.Problem, "autre appareil", false)]
+    public void A_mark_set_after_the_weekly_audit_counts_for_its_card_only_in_the_same_state(int markedDay, FindingStatus readAgain, FindingStatus ofTheWeek, string? itemOfTheWeek, bool wanted)
+    {
+        var store = new AuditSnapshotStore(Path.Combine(_folder, "marques-semaine.json"));
+        store.Add(Audit(findings: [F("a", FindingStatus.Problem)]));
+        store.Add(Audit(findings: [F("a", ofTheWeek) with { Item = itemOfTheWeek }]) with { At = Day.AddDays(1), Weekly = true });
+        var finding = Finding("a", FindingStatus.Info) with { AcknowledgedFrom = readAgain };
+
+        store.KeepMarks(store.Load()[0], [Module(finding)], [new Acknowledgement("a", null, Day.AddDays(markedDay).AddHours(1))]);
+
+        var kept = store.Load();
+        Assert.True(kept[0].Findings[0].Acknowledged);
+        Assert.False(kept[1].Findings[0].Acknowledged);
+        Assert.Equal(wanted, kept[1].WithLaterMarksOf(kept).Findings[0].Acknowledged);
+
+        // Marque retirée : le constat est signalé de nouveau.
+        store.KeepMarks(kept[0], [Module(finding with { Status = readAgain, AcknowledgedFrom = null })], []);
+        kept = store.Load();
+        Assert.Null(kept[0].Findings[0].WantedAt);
+        Assert.False(kept[1].WithLaterMarksOf(kept).Findings[0].Acknowledged);
+    }
+
+    /// <summary>Fichier absent ou abîmé : la marque n'y écrit rien, et ce qui restait lisible à la main n'est pas perdu.</summary>
+    [Fact]
+    public void A_mark_never_rewrites_a_damaged_history_nor_creates_one()
+    {
+        var path = Path.Combine(_folder, "marques.json");
+        var store = new AuditSnapshotStore(path);
+        ModuleResult[] results = [Module(Finding("a", FindingStatus.Info) with { AcknowledgedFrom = FindingStatus.Problem })];
+        Assert.Empty(store.KeepMarks(Audit(), results, []));
+        Assert.False(File.Exists(path));
+
+        Directory.CreateDirectory(_folder);
+        File.WriteAllText(path, "{ abîmé");
+        Assert.Throws<IOException>(() => store.KeepMarks(Audit(), results, []));
+        Assert.Equal("{ abîmé", File.ReadAllText(path));
+    }
+
     [Fact]
     public void The_last_audit_of_each_earlier_month_stays_when_newer_audits_fill_the_list()
     {

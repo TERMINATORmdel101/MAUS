@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Threading;
+using Maus.Core.Reporting;
 
 namespace Maus.App.Views;
 
@@ -41,6 +42,10 @@ public partial class NotificationWindow : Window
         OpenRequested = true;
         Answered = true;
         _timeout.Stop();
+
+        // Une fenêtre de MAUS déjà ouverte ne fait que revenir devant : cette demande la mène à l'accueil. Écrite avant de fermer, car
+        // Windows peut rendre la main à cette fenêtre dès que celle-ci disparaît, avant l'événement Closed.
+        OpenHomeRequest.CreateDefault().Write(DateTimeOffset.Now);
         Close();
     }
 

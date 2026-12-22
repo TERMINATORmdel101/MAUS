@@ -233,6 +233,14 @@ internal sealed partial record BitLockerState(
                 : T("MAUS ne suspend rien lui-même et ne touche pas au BIOS."))
         : null;
 
+    /// <summary>Le même encadré sous le constat BitLocker d'une machine virtuelle, où il n'y a pas de BIOS à mettre à jour.</summary>
+    public string? VirtualMachineCallout => NotRead || IsActive
+        ? CalloutSteps(
+            T("À faire avant de changer un réglage de démarrage de Windows ou de cette machine virtuelle. Si BitLocker est actif sur ce disque, Windows peut demander la clé de récupération au redémarrage."),
+            T("Sur un Windows modifié ou allégé, la suspension de BitLocker peut être absente ou se comporter autrement : gardez d'abord votre clé."),
+            T("MAUS ne suspend rien lui-même et ne change aucun réglage de la machine virtuelle."))
+        : null;
+
     private string CalloutSteps(string intro, string modifiedWindows, string untouched) => string.Join(
         '\n',
         intro,

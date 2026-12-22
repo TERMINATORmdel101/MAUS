@@ -80,4 +80,50 @@ public sealed class MissedAlertNoteTests : IDisposable
         Assert.Null(new MissedAlertNote(FilePath).Take());
         Assert.False(File.Exists(FilePath));
     }
+
+    // ----- « Ouvrir MAUS » de l'alerte -----
+
+    [Fact]
+    public void A_request_for_the_home_is_answered_once()
+    {
+        var request = new OpenHomeRequest(FilePath);
+        var now = DateTimeOffset.Now;
+        Assert.False(request.Take(now));
+
+        request.Write(now);
+        Assert.True(request.Take(now.AddSeconds(5)));
+        Assert.False(File.Exists(FilePath));
+        Assert.False(request.Take(now.AddSeconds(5)));
+
+        request.Write(now);
+        Assert.True(request.Clear());
+        Assert.False(request.Take(now));
+    }
+
+    /// <summary>Restée là, abîmée ou datée du futur : elle est retirée et ne change aucune page.</summary>
+    [Theory]
+    [InlineData("2026-11-02T11:00:00+01:00")]
+    [InlineData("2026-11-02T12:00:01+01:00")]
+    [InlineData("abîmé")]
+    [InlineData("")]
+    public void A_request_that_was_not_just_made_changes_nothing(string content)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
+        File.WriteAllText(FilePath, content);
+
+        Assert.False(new OpenHomeRequest(FilePath).Take(new DateTimeOffset(2026, 11, 2, 12, 0, 0, TimeSpan.FromHours(1))));
+        Assert.False(File.Exists(FilePath));
+    }
+
+    /// <summary>Impossible à retirer : elle ne vaut rien, sans quoi elle ramènerait à l'accueil à chaque retour de la fenêtre.</summary>
+    [Fact]
+    public void A_request_that_cannot_be_removed_changes_nothing()
+    {
+        var request = new OpenHomeRequest(FilePath);
+        var now = DateTimeOffset.Now;
+        request.Write(now);
+        using var held = new FileStream(FilePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+
+        Assert.False(request.Take(now));
+    }
 }

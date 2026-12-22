@@ -510,6 +510,26 @@ internal static partial class StartupParsers
         return slug.Length == 0 ? "x" : slug;
     }
 
+    /// <summary>
+    /// Identifiant de la correction d'une tâche planifiée. Il ne dépend que d'elle, jamais des autres tâches ni de l'ordre dans lequel
+    /// Windows les donne : il ne peut pas passer à une autre. Un nom hors de tout dossier et écrit en entier suffit ; sinon (dossier,
+    /// espace, accent, nom long), une empreinte du dossier et du nom le complète.
+    /// </summary>
+    public static string LogonTaskId(LogonTaskInfo task)
+    {
+        ArgumentNullException.ThrowIfNull(task);
+        var slug = Slug(task.Name);
+        var id = "M12.logon-task-" + slug;
+        if (task.TaskPath == @"\" && string.Equals(slug, task.TaskName, StringComparison.OrdinalIgnoreCase))
+        {
+            return id;
+        }
+
+        // Windows ne distingue pas les majuscules dans le nom d'une tâche.
+        var name = Fixes.WindowsScheduledTaskAccessor.FullName(task.TaskPath, task.TaskName).ToUpperInvariant();
+        return id + "-" + Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(name)))[..12];
+    }
+
     private static string? ReadUnicodeString(ReadOnlySpan<byte> data, int offset)
     {
         if (offset <= 0 || offset >= data.Length)

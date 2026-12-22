@@ -410,8 +410,9 @@ public sealed class WindowsUpdateModule : IAuditModule
             return Finding.AdminRequired(id, title, UpdateCategory);
         }
 
-        // La correction est celle du Module 1 : elle réactive un service désactivé, sans recréer un service absent.
-        var offer = disabled.Count == 0 ? string.Empty : AdviceTexts.OfferText(
+        // La correction est celle du Module 1 : elle réactive un service désactivé, sans recréer un service absent. Son constat marqué
+        // « voulu » n'a plus de correction : rien n'est annoncé ici non plus.
+        var offer = disabled.Count == 0 || RiskyChangesAuditModule.AreUpdateServicesWanted(context) ? string.Empty : AdviceTexts.OfferText(
             context,
             T(" MAUS peut aussi réactiver ceux qui sont désactivés (voir Module 1)."),
             withoutRights: T(" MAUS peut aussi réactiver ceux qui sont désactivés, une fois l'audit relancé avec les droits administrateur."));
@@ -533,7 +534,9 @@ public sealed class WindowsUpdateModule : IAuditModule
                 advice.Add(T("Un réglage imposé à Windows limite l'accès à Windows Update, et MAUS ne le retire pas. Si vous ne l'avez pas voulu, retirez-le avec l'outil qui l'a posé ou, sur Windows Pro et plus, dans l'Éditeur de stratégie de groupe (tapez « gpedit.msc » dans le menu Démarrer)."));
             }
 
-            advice.Add(T("L'installation automatique est bloquée par un réglage imposé à Windows.") + " " + RiskyChangesAuditModule.PolicyRemovalAdvice(context));
+            advice.Add(T("L'installation automatique est bloquée par un réglage imposé à Windows.") + " " + (RiskyChangesAuditModule.IsBlockedInstallationWanted(context)
+                ? T("Ce réglage est marqué « voulu » sur ce PC : MAUS ne propose pas de le retirer.")
+                : RiskyChangesAuditModule.PolicyRemovalAdvice(context)));
         }
         else if (byPolicy)
         {
@@ -1226,6 +1229,8 @@ public sealed class WindowsUpdateModule : IAuditModule
             server = null;
         }
 
+        // Même règle que M01.wu-server : une adresse vide, ou celle de ce PC, n'est pas le serveur d'une organisation.
+        var noRealServer = imposed && RiskyChangesAuditModule.IsNoRealServer(server, useServer: true);
         return new Finding
         {
             Id = id,
@@ -1233,12 +1238,13 @@ public sealed class WindowsUpdateModule : IAuditModule
             Category = UpdateCategory,
             Status = FindingStatus.Info,
             Current = !imposed ? T("Windows Update (serveurs Microsoft)")
-                : isManaged ? T("serveur de l'organisation (WSUS) : {0}", server ?? T("non précisé"))
                 : server is null ? T("UseWUServer = 1 sans adresse de serveur")
+                : isManaged && !noRealServer ? T("serveur de l'organisation (WSUS) : {0}", server)
                 : T("serveur imposé : {0}", server),
             Explanation = imposed && !isManaged
                 ? T("Un PC personnel reçoit ses mises à jour directement des serveurs de Microsoft. Certains scripts détournent Windows Update "
                     + "vers un serveur d'entreprise (WSUS) inexistant pour bloquer toutes les mises à jour, y compris celles de sécurité.")
+                : noRealServer ? RiskyChangesAuditModule.NoRealServerNote
                 : T("Les mises à jour viennent des serveurs de Microsoft, ou d'un serveur interne (WSUS) sur les PC d'entreprise. "
                     + "Dans ce cas, l'organisation choisit les mises à jour publiées."),
         };

@@ -125,7 +125,7 @@ public static class WindowsUndid
 
     /// <summary>
     /// Vrai si cette correction proposée récrirait la valeur que cette ligne du journal note encore en place : la valeur n'y est donc plus.
-    /// L'identifiant ne suffit pas (deux tâches planifiées au nom très proche peuvent se le passer) et n'est pas exigé : sous un autre
+    /// L'identifiant ne suffit pas (deux tâches planifiées au nom très proche ont pu se le passer) et n'est pas exigé : sous un autre
     /// identifiant, le même réglage remis à la même valeur est la même correction.
     /// </summary>
     public static bool WouldRewrite(PlannedChange change, JournalEntry entry)

@@ -19,7 +19,7 @@ S'il faut aussi corriger : lis ensuite [ajouter-une-correction.md](ajouter-une-c
    **Une affaire de goût n'est pas un défaut** (animation, transparence, bouton de la barre des tâches) : construis le constat comme un écart, puis rends `finding.AsChoice()`, ou `finding.AsChoice(conseil)` pour un conseil à toi. Il devient une simple information, sans point retiré et hors de l'accueil ; « Constaté » ne change pas, donc les marques « voulu » tiennent. Dans un catalogue, `"taste": true` fait la même chose. Un réglage que la personne a choisi dans MAUS, puis contredit, reste un écart.
 5. **Couleur.** Écart = `FindingStatusExtensions.ForDeviation(gravité)` : `Critical` et `High` en rouge, `Medium` en orange, `Low` en bleu.
 6. **Seuil choisi par MAUS.** Ajoute une ligne dans `src/Maus.Core/Reporting/ThresholdNotes.cs` : `Chosen(…)` sans source, `Sourced(…)` avec une source. Un seuil est une constante nommée (`MinimumFreeBytes`), reprise dans le texte, jamais recopiée à la main.
-7. **Identifiant.** `Mxx.nom-en-kebab`, définitif. Un nouvel identifiant et ses textes « Constaté » s'ajoutent aux listes publiées par cette commande (PowerShell, racine du dépôt) :
+7. **Identifiant.** `Mxx.nom-en-kebab`, définitif, écrit en entier dans le code, même calculé (`$"M11.disk-{numéro}-health"`) : les essais le cherchent en lisant le code. Un nouvel identifiant et ses textes « Constaté » s'ajoutent aux listes publiées par cette commande (PowerShell, racine du dépôt) :
 
    ```powershell
    $env:MAUS_NOTER_PUBLIES='1'; dotnet test tests/Maus.Core.Tests --filter "FullyQualifiedName~Maus.Core.Tests.Published"; $env:MAUS_NOTER_PUBLIES=$null

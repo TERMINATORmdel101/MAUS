@@ -213,6 +213,15 @@ public sealed partial class RiskyChangesAuditModule : IAuditModule
             : T("Retirer ce réglage : MAUS peut le faire pour vous, une fois l'audit relancé avec les droits administrateur.")) + T(" Sur un PC géré par une entreprise ou une école, voyez plutôt avec son service informatique."),
     };
 
+    /// <summary>
+    /// <c>M01.wu-auto-update</c> est marqué « voulu » : sa correction n'est plus proposée. Le Module 3, qui signale le même sujet, ne
+    /// l'annonce alors plus.
+    /// </summary>
+    internal static bool IsBlockedInstallationWanted(AuditContext context) => context.Preferences.AcknowledgementFor(Catalog("M01.wu-auto-update", context)) is not null;
+
+    /// <summary>La même question pour <c>M01.wu-services</c>.</summary>
+    internal static bool AreUpdateServicesWanted(AuditContext context) => context.Preferences.AcknowledgementFor(DetectUpdateServices(context)) is not null;
+
     /// <summary>Écart dû à une stratégie, sur un PC géré : information, sans correction ni page des Paramètres.</summary>
     private static Finding OrganisationPolicy(Finding finding) => finding with
     {

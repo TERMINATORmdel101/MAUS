@@ -334,13 +334,81 @@ public class StartupFixTests
 
         var (plan, _) = await Fixes.RoundTrip.AssertAsync(new StartupAppsModule(new FakeStartupEnvironment()), audit, registry, tasks: tasks);
 
-        Assert.Equal(["M12.logon-task-msiafterburner", "M12.logon-task-vendor-tray-helper"], plan.Select(c => c.Id).Order(StringComparer.Ordinal));
+        var helper = Assert.Single(plan, c => c.Id.StartsWith("M12.logon-task-vendor-tray-helper-", StringComparison.Ordinal));
+        Assert.Equal(["M12.logon-task-msiafterburner", helper.Id], plan.Select(c => c.Id).Order(StringComparer.Ordinal));
         Assert.All(plan, c => Assert.False(c.Recommended));
         Assert.All(plan, c => Assert.Equal("M12.logon-tasks", c.FindingId));
         Assert.DoesNotContain(tasks.Calls, c => c.Path.StartsWith(@"\Microsoft\", StringComparison.Ordinal));
         Assert.Contains((@"\Vendor\", "Tray Helper", false), tasks.Calls);
         Assert.Contains((@"\Vendor\", "Tray Helper", true), tasks.Calls);
-        Assert.Equal(@"Tâche planifiée \Vendor\Tray Helper", plan.Single(c => c.Id.EndsWith("tray-helper", StringComparison.Ordinal)).Writes.Single().Key.Describe());
+        Assert.Equal(@"Tâche planifiée \Vendor\Tray Helper", helper.Writes.Single().Key.Describe());
+    }
+
+    private static Dictionary<string, object?> LogonTask(string path, string name) => new()
+    {
+        ["TaskPath"] = path,
+        ["TaskName"] = name,
+        ["State"] = 3u,
+        ["Triggers"] = new[] { new Maus.Core.Platform.CimRow(new Dictionary<string, object?> { ["Enabled"] = true, ["UserId"] = "Bob" }) },
+        ["Actions"] = new[] { new Maus.Core.Platform.CimRow(new Dictionary<string, object?> { ["Execute"] = @"C:\Vendor\tray.exe", ["Arguments"] = null }) },
+    };
+
+    private static async Task<IReadOnlyList<Maus.Core.Fixes.PlannedChange>> PlanTasks(params Dictionary<string, object?>[] rows)
+    {
+        var audit = TestContext.Create(new FakeRegistry(), cim: new FakeCim().Answer(StartupAppsModule.TasksQuery, StartupAppsModule.TaskSchedulerScope, rows));
+        var module = new StartupAppsModule(new FakeStartupEnvironment());
+        return module.Plan(audit, await module.DetectAsync(audit, CancellationToken.None));
+    }
+
+    /// <summary>L'identifiant d'une tâche ne dépend que de son dossier et de son nom : ni de l'ordre, ni de la présence d'une autre.</summary>
+    [Theory]
+    [InlineData(@"\Suite A\", "Mise à jour", @"\Suite-A\", "Mise à jour")]
+    [InlineData(@"\Suite\", "Agent", @"\", "Suite-Agent")]
+    [InlineData(@"\", "Suite Agent", @"\", "Suite-Agent")]
+    [InlineData(@"\Suite d'un éditeur dont le nom est bien trop long\Un\", "Agent", @"\Suite d'un éditeur dont le nom est bien trop long\Deux\", "Agent")]
+    public async Task Two_tasks_never_share_an_identifier(string path, string name, string otherPath, string otherName)
+    {
+        string IdOf(IEnumerable<Maus.Core.Fixes.PlannedChange> plan, string taskPath, string taskName) =>
+            plan.Single(c => c.Writes.Single().Key.Describe().EndsWith(" " + taskPath + taskName, StringComparison.Ordinal)).Id;
+
+        var alone = Assert.Single(await PlanTasks(LogonTask(path, name))).Id;
+        var otherAlone = Assert.Single(await PlanTasks(LogonTask(otherPath, otherName))).Id;
+        Assert.NotEqual(alone, otherAlone);
+
+        foreach (var plan in new[] { await PlanTasks(LogonTask(path, name), LogonTask(otherPath, otherName)), await PlanTasks(LogonTask(otherPath, otherName), LogonTask(path, name)) })
+        {
+            Assert.Equal(2, plan.Count);
+            Assert.Equal((alone, otherAlone), (IdOf(plan, path, name), IdOf(plan, otherPath, otherName)));
+        }
+    }
+
+    [Fact]
+    public async Task A_task_listed_twice_is_offered_once()
+    {
+        var change = Assert.Single(await PlanTasks(LogonTask(@"\Suite\", "Agent"), LogonTask(@"\SUITE\", "agent")));
+        Assert.Single(change.Writes);
+    }
+
+    /// <summary>Une correction notée par une version précédente, sous son ancien identifiant, reste reconnue : la tâche fait foi.</summary>
+    [Fact]
+    public async Task A_task_fix_noted_under_an_older_identifier_is_still_recognised()
+    {
+        var change = Assert.Single(await PlanTasks(LogonTask(@"\Suite A\", "Agent")));
+        var write = change.Writes.Single();
+        Maus.Core.Fixes.JournalEntry Noted(Maus.Core.Fixes.SettingKey key) => new()
+        {
+            ChangeId = "M12.logon-task-suite-a-agent",
+            ModuleId = change.ModuleId,
+            ChangeTitle = change.Title,
+            Key = key,
+            Before = Maus.Core.Fixes.SettingValue.Bool(true),
+            After = write.Value,
+            State = Maus.Core.Fixes.EntryState.Applied,
+        };
+        var twin = Assert.Single(await PlanTasks(LogonTask(@"\Suite-A\", "Agent"))).Writes.Single().Key;
+
+        Assert.True(Maus.Core.Follow.WindowsUndid.WouldRewrite(change, Noted(write.Key)));
+        Assert.False(Maus.Core.Follow.WindowsUndid.WouldRewrite(change, Noted(twin)));
     }
 
     /// <summary>
