@@ -1,5 +1,6 @@
 // Catalogue MAUS des processus courants : textes rédigés pour MAUS (atelier matériel, « Qu'est-ce que c'est ? »).
 // « category » et « what » sont traduits à l'affichage (Localization/i18n).
+// La famille « Windows » est réservée à ce qui ne tourne que depuis le dossier de Windows, ou sans fichier ; seule exception : les Widgets, rangés dans Program Files\WindowsApps.
 [
   {
     "names": [
@@ -7,6 +8,21 @@
     ],
     "category": "Windows",
     "what": "Le noyau de Windows lui-même : pilotes, mémoire, disques. Il ne s'arrête jamais."
+  },
+  {
+    "names": [
+      "Idle",
+      "System Idle Process"
+    ],
+    "category": "Windows",
+    "what": "Ce n'est pas un programme : c'est la part du processeur qui n'a rien à faire. MAUS ne la mesure pas : 0 % ici est normal."
+  },
+  {
+    "names": [
+      "Secure System"
+    ],
+    "category": "Windows",
+    "what": "Partie de Windows isolée du reste du système pour protéger des secrets, comme des clés de connexion. Vitale."
   },
   {
     "names": [
@@ -66,6 +82,13 @@
   },
   {
     "names": [
+      "LsaIso.exe"
+    ],
+    "category": "Sécurité",
+    "what": "Garde des secrets de connexion dans une partie isolée de Windows (Credential Guard). Vital."
+  },
+  {
+    "names": [
       "svchost.exe"
     ],
     "category": "Windows",
@@ -87,6 +110,20 @@
   },
   {
     "names": [
+      "ApplicationFrameHost.exe"
+    ],
+    "category": "Windows",
+    "what": "Affiche la fenêtre de certaines applications de Windows et du Store. Le fermer ferme aussi ces applications."
+  },
+  {
+    "names": [
+      "SystemSettings.exe"
+    ],
+    "category": "Windows",
+    "what": "Les Paramètres de Windows. L'application peut rester en attente après sa fermeture."
+  },
+  {
+    "names": [
       "fontdrvhost.exe"
     ],
     "category": "Windows",
@@ -105,6 +142,41 @@
     ],
     "category": "Windows",
     "what": "Lance des tâches planifiées et des modules de Windows pour votre session."
+  },
+  {
+    "names": [
+      "backgroundTaskHost.exe"
+    ],
+    "category": "Windows",
+    "what": "Exécute de petites tâches en arrière-plan pour les applications, même quand leur fenêtre est fermée."
+  },
+  {
+    "names": [
+      "rundll32.exe"
+    ],
+    "category": "Windows",
+    "what": "Outil de Windows qui lance le code d'un autre fichier (DLL). Il fait partie de Windows, mais cela ne dit rien du fichier qu'il lance."
+  },
+  {
+    "names": [
+      "Taskmgr.exe"
+    ],
+    "category": "Windows",
+    "what": "Le Gestionnaire des tâches de Windows."
+  },
+  {
+    "names": [
+      "UserOOBEBroker.exe"
+    ],
+    "category": "Windows",
+    "what": "Lié à l'assistant qui configure Windows au premier démarrage. Il peut rester actif ensuite."
+  },
+  {
+    "names": [
+      "AggregatorHost.exe"
+    ],
+    "category": "Windows",
+    "what": "Composant de Windows que Microsoft ne décrit pas en détail. Il semble lié aux données de diagnostic."
   },
   {
     "names": [
@@ -130,6 +202,14 @@
   },
   {
     "names": [
+      "SearchProtocolHost.exe",
+      "SearchFilterHost.exe"
+    ],
+    "category": "Windows",
+    "what": "Aident la recherche de Windows à lire vos fichiers pour les indexer. Ils apparaissent quand il y a du travail, puis disparaissent."
+  },
+  {
+    "names": [
       "StartMenuExperienceHost.exe"
     ],
     "category": "Windows",
@@ -141,6 +221,20 @@
     ],
     "category": "Windows",
     "what": "Éléments de l'interface de Windows : calendrier, volume, réseau de la barre des tâches."
+  },
+  {
+    "names": [
+      "ShellHost.exe"
+    ],
+    "category": "Windows",
+    "what": "Éléments de l'interface de Windows, comme les paramètres rapides et le mélangeur de volume."
+  },
+  {
+    "names": [
+      "CrossDeviceResume.exe"
+    ],
+    "category": "Windows",
+    "what": "Permet de reprendre sur le PC une activité commencée sur votre téléphone. Cette fonction se coupe dans les Paramètres de Windows."
   },
   {
     "names": [
@@ -169,6 +263,28 @@
     ],
     "category": "Windows",
     "what": "Hôte d'objets COM : sert à des composants de Windows, par exemple pour les miniatures d'images."
+  },
+  {
+    "names": [
+      "dasHost.exe"
+    ],
+    "category": "Windows",
+    "what": "Associe à Windows les appareils avec ou sans fil et garde le lien avec eux."
+  },
+  {
+    "names": [
+      "sppsvc.exe"
+    ],
+    "category": "Windows",
+    "what": "Protection logicielle de Microsoft : gère les licences de Windows et de certaines applications."
+  },
+  {
+    "names": [
+      "vmmem",
+      "vmmemWSL"
+    ],
+    "category": "Windows",
+    "what": "Processeur et mémoire utilisés par une machine virtuelle, par exemple Linux dans Windows (WSL)."
   },
   {
     "names": [
@@ -384,7 +500,15 @@
   },
   {
     "names": [
-      "vgc.exe"
+      "GameInputRedistService.exe"
+    ],
+    "category": "Jeux",
+    "what": "Service de Microsoft GameInput, que des jeux utilisent pour lire la manette, le clavier et la souris."
+  },
+  {
+    "names": [
+      "vgc.exe",
+      "vgtray.exe"
     ],
     "category": "Sécurité",
     "what": "Riot Vanguard, l'anti-triche de Valorant et League of Legends, actif dès le démarrage."
@@ -427,6 +551,13 @@
   },
   {
     "names": [
+      "MicrosoftEdgeUpdate.exe"
+    ],
+    "category": "Navigateurs",
+    "what": "Met à jour Microsoft Edge et d'autres logiciels de Microsoft qui s'en servent."
+  },
+  {
+    "names": [
       "firefox.exe"
     ],
     "category": "Navigateurs",
@@ -440,6 +571,13 @@
     ],
     "category": "Navigateurs",
     "what": "Navigateur web."
+  },
+  {
+    "names": [
+      "olk.exe"
+    ],
+    "category": "Communication",
+    "what": "Le nouvel Outlook : courrier et calendrier."
   },
   {
     "names": [
@@ -496,6 +634,13 @@
     ],
     "category": "Bureautique",
     "what": "Microsoft Office."
+  },
+  {
+    "names": [
+      "OfficeClickToRun.exe"
+    ],
+    "category": "Bureautique",
+    "what": "Installe Microsoft Office et le tient à jour."
   },
   {
     "names": [
@@ -558,6 +703,32 @@
     ],
     "category": "Pilotes et matériel",
     "what": "MSI Center : réglages des PC et cartes mères MSI."
+  },
+  {
+    "names": [
+      "Copilot.exe"
+    ],
+    "category": "Utilitaires",
+    "what": "Copilot, l'assistant de Microsoft fondé sur l'intelligence artificielle."
+  },
+  {
+    "names": [
+      "WindowsTerminal.exe"
+    ],
+    "category": "Utilitaires",
+    "what": "Le Terminal Windows : la fenêtre de l'invite de commandes et de PowerShell."
+  },
+  {
+    "names": [
+      "AnyDesk.exe",
+      "TeamViewer.exe",
+      "TeamViewer_Service.exe",
+      "rustdesk.exe",
+      "ScreenConnect.ClientService.exe",
+      "ScreenConnect.WindowsClient.exe"
+    ],
+    "category": "Prise en main à distance",
+    "what": "Permet à quelqu'un de voir et de commander ce PC à distance. C'est normal si vous l'avez installé pour un dépannage ou pour votre travail. Si un inconnu vous l'a fait installer, désinstallez-le et changez vos mots de passe."
   },
   {
     "names": [

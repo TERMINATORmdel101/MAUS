@@ -485,7 +485,7 @@ public sealed class SecurityTradeoffModule : Fixes.IFixableModule
             Category = DependenciesCategory,
             Status = FindingStatus.Info,
             Current = current,
-            Explanation = T("Hyper-V, la Plateforme de machine virtuelle (WSL2, sous-système Android) et le Bac à sable Windows chargent l'hyperviseur en permanence : couper l'intégrité de la mémoire rapporterait alors encore moins."),
+            Explanation = T("Hyper-V, la Plateforme de machine virtuelle (WSL2) et le Bac à sable Windows chargent l'hyperviseur en permanence : couper l'intégrité de la mémoire rapporterait alors encore moins."),
         };
     }
 

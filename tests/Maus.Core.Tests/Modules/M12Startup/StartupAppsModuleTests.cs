@@ -116,6 +116,57 @@ public class StartupAppsModuleTests
     }
 
     [Fact]
+    public async Task A_recognized_antivirus_is_kept_and_never_offered()
+    {
+        const string exe = @"C:\Program Files\McAfee.com\Agent\mcagent.exe";
+        var registry = new FakeRegistry().Set(RegistryHive.LocalMachine, Run, "mcui_exe", $"\"{exe}\" /runkey");
+        var files = new FakeFiles().AddFile(exe).SetVersionInfo(exe, "McAfee, LLC");
+
+        var entry = (await Detect(registry: registry, files: files)).Single(f => f.Id == "M12.hklm-run-mcui-exe");
+
+        Assert.Equal(FindingStatus.Ok, entry.Status);
+        Assert.Equal("McAfee (sécurité)", entry.Title);
+        Assert.False(entry.Fixable);
+    }
+
+    [Fact]
+    public async Task An_anti_cheat_depends_on_use_and_is_never_called_a_disabled_protection()
+    {
+        const string exe = @"C:\Program Files\Riot Vanguard\vgtray.exe";
+        var registry = new FakeRegistry().Set(RegistryHive.LocalMachine, Run, "Riot Vanguard", $"\"{exe}\"");
+        var files = new FakeFiles().AddFile(exe).SetVersionInfo(exe, "Riot Games, Inc.");
+
+        var enabled = (await Detect(registry: registry, files: files)).Single(f => f.Id == "M12.hklm-run-riot-vanguard");
+        registry.Set(RegistryHive.LocalMachine, $@"{Approved}\Run", "Riot Vanguard", DisabledValue(0x03, DisabledOn));
+        var disabled = (await Detect(registry: registry, files: files)).Single(f => f.Id == "M12.hklm-run-riot-vanguard");
+
+        Assert.Equal(FindingStatus.Info, enabled.Status);
+        Assert.Equal("selon votre usage", enabled.Expected);
+        Assert.Equal(FindingStatus.Ok, disabled.Status);
+        Assert.Null(disabled.Advice);
+    }
+
+    [Fact]
+    public async Task A_remote_control_tool_is_explained_without_being_preselected()
+    {
+        const string exe = @"C:\Program Files (x86)\AnyDesk\AnyDesk.exe";
+        var registry = new FakeRegistry().Set(RegistryHive.LocalMachine, Run, "AnyDesk", $"\"{exe}\" --control");
+        var files = new FakeFiles().AddFile(exe).SetVersionInfo(exe, "AnyDesk Software GmbH");
+        var context = TestContext.Create(registry: registry, files: files, elevated: false);
+        var module = new StartupAppsModule(new FakeStartupEnvironment());
+
+        var findings = await module.DetectAsync(context, CancellationToken.None);
+        var entry = findings.Single(f => f.Id == "M12.hklm-run-anydesk");
+
+        Assert.Equal(FindingStatus.Info, entry.Status);
+        Assert.Equal("AnyDesk (prise en main à distance)", entry.Title);
+        Assert.Equal("Prise en main à distance", entry.Category);
+        Assert.Equal("activé · AnyDesk Software GmbH", entry.Current);
+        Assert.Contains("C'est normal si vous l'avez installé", entry.Advice, StringComparison.Ordinal);
+        Assert.False(module.Plan(context, findings).Single(c => c.Id == entry.Id).Recommended);
+    }
+
+    [Fact]
     public async Task Unknown_entry_is_neutral_and_shows_the_publisher()
     {
         const string exe = @"C:\Program Files\Contoso\agent.exe";
@@ -150,6 +201,8 @@ public class StartupAppsModuleTests
     [InlineData(@"C:\Users\Bob\AppData\Local\Temp\x1.exe", "dossier temporaire")]
     [InlineData(@"wscript.exe //B C:\Users\Bob\AppData\Roaming\run.vbs", "hôte de scripts")]
     [InlineData(@"powershell.exe -WindowStyle Hidden -File C:\Users\Bob\a.ps1", "PowerShell")]
+    [InlineData("wscript /x exemple.com", "hôte de scripts")]
+    [InlineData(@"powershell -w hidden -File C:\Outil\outil.cmd", "PowerShell")]
     [InlineData(@"C:\Users\Bob\AppData\Roaming\qzxkwvbtrp.exe", "nom aléatoire")]
     public async Task Suspicious_entries_are_warnings(string command, string reason)
     {
@@ -216,6 +269,20 @@ public class StartupAppsModuleTests
     }
 
     [Fact]
+    public async Task Windows_store_apps_show_the_name_that_windows_shows()
+    {
+        var registry = new FakeRegistry()
+            .Set(RegistryHive.CurrentUser, $@"{StartupAppsModule.StoreTasksPath}\Microsoft.YourPhone_8wekyb3d8bbwe\YourPhone.Start", "State", 2)
+            .Set(RegistryHive.CurrentUser, $@"{StartupAppsModule.StoreTasksPath}\MicrosoftWindows.CrossDevice_cw5n1h2txyewy\CrossDevice.Start", "State", 2);
+
+        var entries = (await Detect(registry: registry)).Where(f => f.Id.StartsWith("M12.store-", StringComparison.Ordinal)).ToList();
+
+        Assert.Equal(["Appareils mobiles (application de Windows)", "Mobile connecté (application de Windows)"], entries.Select(e => e.Title).Order(StringComparer.Ordinal));
+        Assert.All(entries, e => Assert.Equal(FindingStatus.Info, e.Status));
+        Assert.Contains(entries, e => e.Id == "M12.store-microsoft-yourphone-yourphone-start");
+    }
+
+    [Fact]
     public async Task Store_startup_tasks_are_matched_by_package()
     {
         const string family = "SpotifyAB.SpotifyMusic_zpdnekdrzrea0";
@@ -236,6 +303,25 @@ public class StartupAppsModuleTests
         var terminal = findings.Single(f => f.Id.StartsWith("M12.store-microsoft-windowsterminal", StringComparison.Ordinal));
         Assert.Equal(FindingStatus.Ok, terminal.Status);
         Assert.Null(terminal.SettingsPage);
+    }
+
+    [Fact]
+    public async Task An_unreadable_app_inventory_keeps_everything_else()
+    {
+        var registry = new FakeRegistry()
+            .Set(RegistryHive.CurrentUser, Run, "Steam", $"\"{SteamExe}\" -silent")
+            .Set(RegistryHive.CurrentUser, $@"{StartupAppsModule.StoreTasksPath}\SpotifyAB.SpotifyMusic_zpdnekdrzrea0\Spotify", "State", 2);
+
+        var findings = await Detect(registry: registry, packages: new ThrowingPackages(new DataSourceUnavailableException("illisible")));
+
+        Assert.Contains(findings, f => f.Id == "M12.summary");
+        Assert.Contains(findings, f => f.Id == "M12.boot-time");
+        Assert.Contains(findings, f => f.Id == "M12.logon-tasks");
+        Assert.Contains(findings, f => f.Id == "M12.third-party-services");
+        Assert.Contains(findings, f => f.Id == "M12.hkcu-run-steam");
+
+        // L'application du Store reste reconnue grâce au nom de paquet lu dans le registre.
+        Assert.StartsWith("Spotify", findings.Single(f => f.Id.StartsWith("M12.store-spotifyab", StringComparison.Ordinal)).Title, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -330,6 +416,79 @@ public class StartupAppsModuleTests
     }
 
     [Fact]
+    public async Task A_task_out_of_the_ordinary_is_a_warning_whatever_its_trigger()
+    {
+        var cim = Tasks(
+            TaskRow(@"\Vendeur\", "Maj", 3, [TimeTrigger()], @"C:\Users\Bob\AppData\Local\Temp\maj.exe", "/quiet"),
+            TaskRow(@"\", "Copie-S-1-5-21-1111-2222-1001", 3, [], "wscript", "copie.vbs"),
+            TaskRow(@"\", "Sauvegarde", 3, [TimeTrigger()], "powershell.exe", @"-File C:\Scripts\backup.ps1"),
+            TaskRow(@"\", "Coupee", 1, [TimeTrigger()], @"C:\Users\Bob\AppData\Local\Temp\autre.exe"),
+            TaskRow(@"\Microsoft\Windows\Exemple\", "Interne", 3, [TimeTrigger()], @"C:\Windows\Temp\interne.exe"));
+
+        var findings = await Detect(cim: cim);
+
+        var tasks = findings.Single(f => f.Id == StartupAppsModule.SuspiciousTasksId);
+        Assert.Equal(FindingStatus.Warning, tasks.Status);
+        Assert.Equal(Severity.Medium, tasks.Severity);
+        Assert.False(tasks.Fixable);
+        Assert.Equal(@"2 tâche(s) à vérifier : Copie-… (wscript) ; Vendeur\Maj (maj.exe)", tasks.Current);
+        Assert.Contains(@"Vendeur\Maj (C:\Users\Bob\AppData\Local\Temp\maj.exe /quiet) : le programme est lancé depuis un dossier temporaire", tasks.Explanation, StringComparison.Ordinal);
+        Assert.True(tasks.ExplanationHasPcData);
+
+        // La liste suivie des tâches d'ouverture de session ne change pas.
+        var logon = findings.Single(f => f.Id == "M12.logon-tasks");
+        Assert.Equal("aucune tâche tierce", logon.Current);
+        Assert.Empty(logon.Followed!);
+        Assert.Null(tasks.Followed);
+    }
+
+    [Fact]
+    public async Task Ordinary_tasks_are_compliant_only_when_the_whole_list_was_read()
+    {
+        var cim = Tasks(TaskRow(@"\", "Sauvegarde", 3, [TimeTrigger()], @"C:\Program Files\Vendeur\copie.exe", @"--journal C:\Temp\copie.log"));
+
+        var full = (await Detect(cim: cim, elevated: true)).Single(f => f.Id == StartupAppsModule.SuspiciousTasksId);
+        var partial = (await Detect(cim: cim)).Single(f => f.Id == StartupAppsModule.SuspiciousTasksId);
+        var empty = (await Detect(elevated: true)).Single(f => f.Id == StartupAppsModule.SuspiciousTasksId);
+        var denied = (await Detect(cim: new FakeCim().Throw(StartupAppsModule.TasksQuery, new MausAccessDeniedException("refusé"), StartupAppsModule.TaskSchedulerScope))).Single(f => f.Id == StartupAppsModule.SuspiciousTasksId);
+
+        Assert.Equal(FindingStatus.Ok, full.Status);
+        Assert.Equal("aucune tâche à vérifier (1 lue(s))", full.Current);
+        Assert.Equal(FindingStatus.Info, partial.Status);
+        Assert.Equal(FindingStatus.Unknown, empty.Status);
+        Assert.Equal(FindingStatus.Unknown, denied.Status);
+    }
+
+    [Theory]
+    [InlineData(@"C:\Outils\app.exe", @"--journal C:\Temp\app.log", false)]
+    [InlineData("cmd.exe", @"/c del C:\Windows\Temp\*.exe", false)]
+    [InlineData("cmd.exe", @"/c C:\Windows\Temp\copie.cmd /auto", true)]
+    [InlineData(@"C:\Outils\app.exe", "\"C:\\Temp\\outil.exe\"", true)]
+    [InlineData("powershell.exe", "-File \"C:\\Temp\\ma copie.ps1\"", true)]
+    [InlineData("cmd.exe", "/c \"C:\\Temp\\Outil neuf\\copie.cmd\"", true)]
+    [InlineData("powershell.exe", "-Command \"& 'C:\\Temp\\ma copie.ps1'\"", true)]
+    [InlineData(@"C:\Outils\app.exe", "--journal \"C:\\Temp\\mon outil.log\" \"C:\\Outils\\mon outil.exe\"", false)]
+    [InlineData(@"C:\Outils\app.exe", "\"C:\\Outils\\a\" --journal C:\\Temp\\app.log \"C:\\Outils\\mon outil.exe\"", false)]
+    [InlineData(@"C:\Windows\Temp\app.exe", "", true)]
+    public void A_temporary_folder_in_task_arguments_counts_only_for_a_program(string executable, string arguments, bool suspicious) =>
+        Assert.Equal(suspicious, StartupParsers.TaskSuspicionReason(executable, arguments, "Contoso") is not null);
+
+    [Fact]
+    public async Task A_random_name_without_a_readable_file_does_not_make_a_task_suspicious()
+    {
+        const string exe = @"C:\Users\Bob\AppData\Roaming\qzxkwvbtrp.exe";
+        var cim = Tasks(TaskRow(@"\", "Outil", 3, [TimeTrigger()], exe));
+
+        var unread = (await Detect(cim: cim)).Single(f => f.Id == StartupAppsModule.SuspiciousTasksId);
+        var present = (await Detect(cim: cim, files: new FakeFiles().AddFile(exe))).Single(f => f.Id == StartupAppsModule.SuspiciousTasksId);
+        var published = (await Detect(cim: cim, files: new FakeFiles().AddFile(exe).SetVersionInfo(exe, "Contoso"))).Single(f => f.Id == StartupAppsModule.SuspiciousTasksId);
+
+        Assert.Equal(FindingStatus.Info, unread.Status);
+        Assert.Equal(FindingStatus.Warning, present.Status);
+        Assert.Equal(FindingStatus.Info, published.Status);
+    }
+
+    [Fact]
     public async Task Only_non_microsoft_auto_services_are_counted()
     {
         const string vendorExe = @"C:\Program Files\Vendor\svc.exe";
@@ -353,6 +512,23 @@ public class StartupAppsModuleTests
         Assert.Contains("Vendor Service (Vendor Inc.)", services.Explanation, StringComparison.Ordinal);
         Assert.Contains("Other Agent", services.Explanation, StringComparison.Ordinal);
         Assert.DoesNotContain("Click-to-Run", services.Explanation, StringComparison.Ordinal);
+        Assert.DoesNotContain("distance", services.Explanation, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_remote_control_service_is_named_even_in_a_long_list()
+    {
+        const string remote = @"C:\Program Files\TeamViewer\TeamViewer_Service.exe";
+        var vendors = Enumerable.Range(1, 14)
+            .Select(i => Row(("Name", $"Agent{i}"), ("DisplayName", $"Agent {i}"), ("PathName", $@"C:\Program Files\Vendor\agent{i}.exe")));
+        var cim = new FakeCim().Answer(StartupAppsModule.ServicesQuery,
+            [.. vendors, Row(("Name", "TeamViewer"), ("DisplayName", "TeamViewer"), ("PathName", $"\"{remote}\""))]);
+
+        var services = (await Detect(cim: cim, files: new FakeFiles().SetVersionInfo(remote, "TeamViewer Germany GmbH"))).Single(f => f.Id == "M12.third-party-services");
+
+        Assert.Equal(FindingStatus.Info, services.Status);
+        Assert.Equal("15 service(s) tiers en démarrage automatique", services.Current);
+        Assert.Contains("Prise en main à distance : TeamViewer. Permet à quelqu'un", services.Explanation, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -419,6 +595,9 @@ public class StartupAppsModuleTests
     [InlineData(@"rundll32.exe C:\x.dll,Entry", "rundll32.exe", @"C:\x.dll,Entry")]
     [InlineData(@"""C:\App\app.exe", @"C:\App\app.exe", "")]
     [InlineData("tool /quiet", "tool", "/quiet")]
+    [InlineData("outil https://exemple.com", "outil", "https://exemple.com")]
+    [InlineData(@"outil C:\Outil\autre.exe /x", "outil", @"C:\Outil\autre.exe /x")]
+    [InlineData("Battle.net Launcher.exe /x", "Battle.net Launcher.exe", "/x")]
     [InlineData("   ", "", "")]
     public void Command_lines_are_split_into_program_and_arguments(string command, string executable, string arguments)
     {
@@ -549,6 +728,68 @@ public class StartupAppsModuleTests
     }
 
     [Fact]
+    public async Task A_document_in_the_startup_folder_is_not_taken_for_a_known_program()
+    {
+        const string file = FakeStartupEnvironment.CommonFolder + @"\README.txt";
+
+        var entry = (await Detect(files: new FakeFiles().AddFile(file))).Single(f => f.Id == "M12.common-folder-readme-txt");
+
+        Assert.Equal(FindingStatus.Info, entry.Status);
+        Assert.Equal("README.txt (non répertorié)", entry.Title);
+    }
+
+    [Fact]
+    public async Task A_cloud_name_without_a_publisher_is_not_recognized_and_can_be_disabled()
+    {
+        const string exe = @"C:\Users\Bob\AppData\Roaming\svc\svc.exe";
+        var registry = new FakeRegistry().Set(RegistryHive.CurrentUser, Run, "OneDriveUpdate", $"\"{exe}\"");
+        var context = TestContext.Create(registry: registry, files: new FakeFiles().AddFile(exe), elevated: false);
+        var module = new StartupAppsModule(new FakeStartupEnvironment());
+
+        var findings = await module.DetectAsync(context, CancellationToken.None);
+        var change = module.Plan(context, findings).Single(c => c.Id == "M12.hkcu-run-onedriveupdate");
+
+        var entry = findings.Single(f => f.Id == "M12.hkcu-run-onedriveupdate");
+        Assert.Equal(FindingStatus.Info, entry.Status);
+        Assert.Equal("OneDriveUpdate (non répertorié)", entry.Title);
+        Assert.Equal("activé · éditeur inconnu", entry.Current);
+        Assert.True(entry.Fixable);
+        Assert.False(change.Recommended);
+        Assert.DoesNotContain("Vous perdez", change.Description, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_cloud_program_windows_refuses_to_read_keeps_its_name_and_is_not_offered()
+    {
+        const string exe = @"C:\Users\Bob\AppData\Local\Microsoft\OneDrive\OneDrive.exe";
+        var registry = new FakeRegistry().Set(RegistryHive.CurrentUser, Run, "OneDrive", $"\"{exe}\" /background");
+
+        var entry = (await Detect(registry: registry, files: new FakeFiles().Refuse(exe))).Single(f => f.Id == "M12.hkcu-run-onedrive");
+
+        Assert.Equal(FindingStatus.Info, entry.Status);
+        Assert.Equal("OneDrive (cloud et sauvegarde)", entry.Title);
+        Assert.False(entry.Fixable);
+        Assert.Contains("n'a pas pu vérifier", entry.Explanation, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_diagnostic_tool_of_an_antivirus_vendor_is_not_called_a_protection()
+    {
+        const string exe = @"C:\Program Files\McAfee Security Scan\SSScheduler.exe";
+        const string name = "McAfee Security Scan Plus";
+        var registry = new FakeRegistry().Set(RegistryHive.LocalMachine, Run, name, $"\"{exe}\"");
+        var files = new FakeFiles().AddFile(exe).SetVersionInfo(exe, "McAfee, LLC");
+
+        var enabled = (await Detect(registry: registry, files: files)).Single(f => f.Id == "M12.hklm-run-mcafee-security-scan-plus");
+        registry.Set(RegistryHive.LocalMachine, $@"{Approved}\Run", name, DisabledValue(0x03, DisabledOn));
+        var disabled = (await Detect(registry: registry, files: files)).Single(f => f.Id == "M12.hklm-run-mcafee-security-scan-plus");
+
+        Assert.Equal("à vous de décider", enabled.Expected);
+        Assert.Equal(FindingStatus.Ok, disabled.Status);
+        Assert.Null(disabled.Advice);
+    }
+
+    [Fact]
     public async Task Hidden_powershell_in_shortcut_arguments_is_suspicious()
     {
         const string shortcut = FakeStartupEnvironment.UserFolder + @"\a.lnk";
@@ -609,7 +850,10 @@ public class StartupAppsModuleTests
     [InlineData(@"C:\Program Files\App\app.exe", "", "Contoso", false)]
     [InlineData(@"C:\Users\Bob\AppData\Local\Temp\a.exe", "", "Contoso", true)]
     [InlineData("mshta.exe", "http://x", null, true)]
+    [InlineData("wscript", "a", null, true)]
+    [InlineData("outil", "a", null, false)]
     [InlineData("powershell.exe", "-enc SQBFAFgA", null, true)]
+    [InlineData("powershell", "-w hidden", null, true)]
     [InlineData("powershell.exe", @"-File C:\Scripts\backup.ps1", null, false)]
     [InlineData(@"C:\Users\Bob\Documents\start.vbs", "", null, true)]
     [InlineData(@"C:\Users\Bob\AppData\Roaming\qzxkwvbtrp.exe", "", "Contoso", false)]
@@ -694,13 +938,29 @@ public class StartupAppsModuleTests
     {
         var catalog = StartupCatalog.LoadEmbedded();
 
-        Assert.Equal(9, catalog.Families.Count);
+        Assert.Equal(12, catalog.Families.Count);
         Assert.All(catalog.Apps, app => Assert.Contains(catalog.Families, f => f.Id == app.Family));
         Assert.All(catalog.Families, f => Assert.False(string.IsNullOrWhiteSpace(f.Loses)));
         Assert.Equal("security", catalog.Match("SecurityHealth", "SecurityHealthSystray.exe", null)?.Family.Id);
         Assert.Equal("games", catalog.Match("Launcher", "EpicGamesLauncher.exe", null)?.Family.Id);
         Assert.Equal("media", catalog.Match("x", null, "SpotifyAB.SpotifyMusic")?.Family.Id);
         Assert.Null(catalog.Match("ContosoAgent", "agent.exe", null));
+        Assert.Equal("security", catalog.Match("McAfee", null, null)?.Family.Id);
+        Assert.Equal("security", catalog.Match("mcui_exe", null, null)?.Family.Id);
+        Assert.Null(catalog.Match("McAfee Security Scan Plus", "SSScheduler.exe", null));
+        Assert.Equal("security", catalog.Match("x", "Avira.Systray.exe", null)?.Family.Id);
+        Assert.Equal("security", catalog.Match("Avira SystrayStartTrigger", null, null)?.Family.Id);
+        Assert.Null(catalog.Match("Avira Exemple", "exemple.exe", null));
+        Assert.Equal("anticheat", catalog.Match("Riot Vanguard", "vgtray.exe", null)?.Family.Id);
+        Assert.Equal("Microsoft Teams", catalog.Match("com.squirrel.Teams.Teams", "Update.exe", null)?.App.Name);
+
+        // Noms courts comparés en entier : d'autres noms les contiennent.
+        Assert.Equal("EA app", catalog.Match("EADM", "EADesktop.exe", null)?.App.Name);
+        Assert.Equal("EA app", catalog.Match("origin", null, null)?.App.Name);
+        Assert.Equal("EA app", catalog.Match("x", "Origin.exe", null)?.App.Name);
+        Assert.Null(catalog.Match("README", "README.txt", null));
+        Assert.Null(catalog.Match("ThreadManager", "threads.exe", null));
+        Assert.Null(catalog.Match("Origin Pro", "originpro.exe", null));
     }
 
     // --- Outils de test ---
@@ -710,12 +970,18 @@ public class StartupAppsModuleTests
         FakeFiles? files = null,
         FakeCim? cim = null,
         FakeEventLogs? eventLogs = null,
-        FakePackages? packages = null,
-        FakeStartupEnvironment? environment = null)
+        IPackageInventory? packages = null,
+        FakeStartupEnvironment? environment = null,
+        bool elevated = false)
     {
-        var context = TestContext.Create(registry: registry, cim: cim, files: files, eventLogs: eventLogs, packages: packages, elevated: false);
+        var context = TestContext.Create(registry: registry, cim: cim, files: files, eventLogs: eventLogs, elevated: elevated) with { Packages = packages ?? new FakePackages() };
         var module = new StartupAppsModule(environment ?? new FakeStartupEnvironment());
         return await module.DetectAsync(context, CancellationToken.None);
+    }
+
+    private sealed class ThrowingPackages(Exception exception) : IPackageInventory
+    {
+        public IReadOnlyList<InstalledPackage> GetUserPackages() => throw exception;
     }
 
     private static byte[] DisabledValue(byte flag, DateTime utc)
@@ -731,6 +997,12 @@ public class StartupAppsModuleTests
 
     private static CimRow LogonTrigger(bool enabled = true) =>
         new(Row(("Enabled", enabled), ("Delay", null), ("UserId", "Bob"), ("Id", null)));
+
+    private static CimRow TimeTrigger() =>
+        new(Row(("Enabled", true), ("StartBoundary", "2026-01-01T03:00:00"), ("Id", null)));
+
+    private static FakeCim Tasks(params Dictionary<string, object?>[] tasks) =>
+        new FakeCim().Answer(StartupAppsModule.TasksQuery, StartupAppsModule.TaskSchedulerScope, tasks);
 
     private static CimRow SessionTrigger() =>
         new(Row(("Enabled", true), ("Delay", null), ("UserId", "Bob"), ("StateChange", 8u)));

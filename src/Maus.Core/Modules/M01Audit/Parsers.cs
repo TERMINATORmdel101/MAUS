@@ -219,15 +219,29 @@ internal static class StartupCommandParser
             return end > 1 ? text[1..end] : null;
         }
 
-        // Chemin non protégé par des guillemets, espaces compris : on coupe après « .exe ».
+        // Chemin non protégé par des guillemets, espaces compris : on coupe après « .exe », sauf après un nom nu, car un « .exe »
+        // plus loin est alors dans ses arguments (« rundll32 C:\Outil\outil.exe »).
         var exe = text.IndexOf(".exe", StringComparison.OrdinalIgnoreCase);
-        if (exe > 0)
+        var space = text.IndexOf(' ', StringComparison.Ordinal);
+        var bareName = space > 0 && space < exe && text.IndexOfAny(['\\', '/', ':'], 0, space) < 0;
+        if (exe > 0 && !bareName)
         {
             return text[..(exe + 4)];
         }
 
-        var space = text.IndexOf(' ', StringComparison.Ordinal);
         return space > 0 ? text[..space] : text;
+    }
+
+    /// <summary>La commande donne-t-elle des arguments au programme trouvé par <see cref="ExtractExecutable"/> ?</summary>
+    public static bool HasArguments(string? command)
+    {
+        if (ExtractExecutable(command) is not { } executable)
+        {
+            return false;
+        }
+
+        var text = command!.Trim();
+        return text[(text[0] == '"' ? executable.Length + 2 : executable.Length)..].Trim().Length > 0;
     }
 
     /// <summary>

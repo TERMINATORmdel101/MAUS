@@ -101,10 +101,22 @@ public class RiskyChangesParsersTests
     [InlineData(@"C:\Program Files\Outil\outil.exe /tray", @"C:\Program Files\Outil\outil.exe")]
     [InlineData(@"C:\Windows\System32\SecurityHealthSystray.exe", @"C:\Windows\System32\SecurityHealthSystray.exe")]
     [InlineData("rundll32 shell32.dll,Control_RunDLL", "rundll32")]
+    [InlineData(@"rundll32 C:\Outil\outil.exe", "rundll32")]
     [InlineData("   ", null)]
     [InlineData("\"sans fin", null)]
     public void Startup_command_executable_is_extracted(string command, string? executable) =>
         Assert.Equal(executable, StartupCommandParser.ExtractExecutable(command));
+
+    [Theory]
+    [InlineData("wscript a.vbs", true)]
+    [InlineData("\"C:\\Program Files\\Outil\\outil.exe\" /tray", true)]
+    [InlineData("\"C:\\Program Files\\Outil\\outil.exe\"", false)]
+    [InlineData(@"C:\Program Files\Outil\outil.exe", false)]
+    [InlineData("wscript", false)]
+    [InlineData("\"sans fin", false)]
+    [InlineData(null, false)]
+    public void Startup_command_arguments_are_told_apart(string? command, bool expected) =>
+        Assert.Equal(expected, StartupCommandParser.HasArguments(command));
 
     [Fact]
     public void Unquoted_path_with_spaces_gives_every_possible_split()

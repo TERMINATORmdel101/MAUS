@@ -1,3 +1,4 @@
+using Maus.Core.Modules.M12Startup;
 using Maus.Core.Platform;
 using Microsoft.Win32;
 using static Maus.Core.Localization.Texts;
@@ -31,6 +32,9 @@ public sealed partial class RiskyChangesAuditModule
         (Hkcu, @"Software\Microsoft\Windows\CurrentVersion\Run"),
         (Hkcu, @"Software\Microsoft\Windows\CurrentVersion\RunOnce"),
     ];
+
+    /// <summary>Dossiers Démarrage : seuls les programmes que Windows lance directement et les fichiers de commandes sont vérifiés, pas un document posé là.</summary>
+    private static readonly string[] StartupFolderPrograms = [".exe", ".com", ".scr", ".bat", ".cmd"];
 
     private static Check IfeoCheck => new("M01.ifeo-debugger", T("Programmes détournés par un « débogueur » (IFEO)"), PersistenceCategory, Severity.High, Fixable: true);
 
@@ -191,6 +195,7 @@ public sealed partial class RiskyChangesAuditModule
         var unrecognized = new List<string>();
         var signedCount = 0;
         var readable = false;
+        Exception? unreadFolder = null;
         foreach (var (hive, path) in RunKeys)
         {
             IReadOnlyList<string> names;
@@ -213,46 +218,97 @@ public sealed partial class RiskyChangesAuditModule
                     continue;
                 }
 
-                // Un interpréteur signé qui lance un contenu externe ne passe pas pour « signé » : la ligne entière est à examiner.
-                if (DefenderExclusionClassifier.IsBroadProcess(Path.GetFileName(executable)) && command!.Trim().Trim('"').Length > executable.Length)
-                {
-                    unsigned.Add(T("{0} (lancé par un interpréteur : {1})", name, command.Trim()));
-                    continue;
-                }
+                Examine(name, command!.Trim(), executable, StartupCommandParser.HasArguments(command), pathUnrecognized);
+            }
+        }
 
-                // Programme lancé depuis un partage réseau : signalé sans y toucher, l'audit n'ouvre aucune connexion pour le vérifier.
-                if (Maus.Core.Platform.FinalPath.IsRemote(executable))
+        foreach (var folder in new[] { _startup.UserStartupFolder, _startup.CommonStartupFolder }.OfType<string>())
+        {
+            // Dossier redirigé sur un partage réseau : jamais parcouru ici, et dit « non vérifié ».
+            if (FinalPath.IsRemote(folder))
+            {
+                unverified.Add(folder);
+                continue;
+            }
+
+            IReadOnlyList<string> files;
+            try
+            {
+                files = context.Files.EnumerateFiles(folder);
+            }
+            catch (Exception ex) when (ex is MausAccessDeniedException or IOException)
+            {
+                unreadFolder ??= ex;
+                continue;
+            }
+
+            foreach (var file in files)
+            {
+                var name = StartupParsers.FileNameOf(file);
+                var isShortcut = name.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase);
+                var shortcut = isShortcut ? _startup.ResolveShortcut(file) : null;
+                var target = isShortcut ? shortcut?.Target : file;
+                if (target is null || !Path.IsPathFullyQualified(target))
                 {
+                    unverified.Add(name);
+                }
+                else if (StartupFolderPrograms.Contains(Path.GetExtension(target), StringComparer.OrdinalIgnoreCase))
+                {
+                    var arguments = shortcut?.Arguments ?? string.Empty;
+                    Examine(name, $"{target} {arguments}".Trim(), target, arguments.Length > 0, pathUnrecognized: false);
+                }
+            }
+        }
+
+        void Examine(string name, string command, string executable, bool hasArguments, bool pathUnrecognized)
+        {
+            // Un interpréteur signé qui lance un contenu externe ne passe pas pour « signé » : la ligne entière est à examiner.
+            if (hasArguments && DefenderExclusionClassifier.IsBroadProcess(Path.GetFileName(executable)))
+            {
+                unsigned.Add(T("{0} (lancé par un interpréteur : {1})", name, command));
+                return;
+            }
+
+            // Programme lancé depuis un partage réseau : signalé sans y toucher, l'audit n'ouvre aucune connexion pour le vérifier.
+            if (FinalPath.IsRemote(executable))
+            {
+                unsigned.Add($"{name} ({executable})");
+                return;
+            }
+
+            if (pathUnrecognized)
+            {
+                // Ni « programme qui n'existe plus » ni « sans danger » : MAUS ne sait pas ce que lance cette entrée.
+                unrecognized.Add($"{name} ({command})");
+                return;
+            }
+
+            // Sans programme seulement si le fichier est lu absent sur un lecteur présent : lecture refusée ou disque débranché ne prouvent rien.
+            var present = context.Files.IsFilePresent(executable);
+            if (present == false && Path.GetPathRoot(executable) is { Length: > 0 } root && context.Files.DirectoryExists(root))
+            {
+                orphans.Add(name);
+                return;
+            }
+
+            if (present != true)
+            {
+                unverified.Add($"{name} ({executable})");
+                return;
+            }
+
+            // Signature au résultat inconnu (certificat expiré, chaîne incomplète, fichier illisible…) : ni signé ni non signé.
+            switch (_signatures.Verify(executable))
+            {
+                case SignatureStatus.Signed:
+                    signedCount++;
+                    break;
+                case SignatureStatus.Unknown:
+                    unverified.Add($"{name} ({executable})");
+                    break;
+                default:
                     unsigned.Add($"{name} ({executable})");
-                    continue;
-                }
-
-                if (pathUnrecognized)
-                {
-                    // Ni « programme qui n'existe plus » ni « sans danger » : MAUS ne sait pas ce que lance cette entrée.
-                    unrecognized.Add($"{name} ({command!.Trim()})");
-                    continue;
-                }
-
-                if (!context.Files.FileExists(executable))
-                {
-                    orphans.Add(name);
-                    continue;
-                }
-
-                // Signature au résultat inconnu (certificat expiré, chaîne incomplète, fichier illisible…) : ni signé ni non signé.
-                switch (_signatures.Verify(executable))
-                {
-                    case SignatureStatus.Signed:
-                        signedCount++;
-                        break;
-                    case SignatureStatus.Unknown:
-                        unverified.Add($"{name} ({executable})");
-                        break;
-                    default:
-                        unsigned.Add($"{name} ({executable})");
-                        break;
-                }
+                    break;
             }
         }
 
@@ -264,7 +320,7 @@ public sealed partial class RiskyChangesAuditModule
         var orphanNote = orphans.Count > 0 ? T(" ; {0} entrée(s) sans programme : {1}", orphans.Count, Join(orphans, 3)) : string.Empty;
         var unverifiedNote = unverified.Count > 0 ? T(" ; {0} signature(s) non vérifiée(s) : {1}", unverified.Count, Join(unverified, 3)) : string.Empty;
         var unverifiedExplanation = T("La signature de certains programmes n'a pas pu être vérifiée (certificat expiré, chaîne de certificats incomplète, " +
-            "fichier illisible ou format inconnu) : MAUS ne peut dire ni qu'ils sont signés, ni qu'ils ne le sont pas.");
+            "fichier illisible, disque débranché ou format inconnu) : MAUS ne peut dire ni qu'ils sont signés, ni qu'ils ne le sont pas.");
 
         // Chemins ambigus sans fichier correspondant : ni signés, ni non signés, ni « sans programme ».
         var unrecognizedNote = unrecognized.Count > 0 ? T(" ; {0} chemin(s) non reconnu(s) : {1}", unrecognized.Count, Join(unrecognized, 3)) : string.Empty;
@@ -308,6 +364,12 @@ public sealed partial class RiskyChangesAuditModule
                 expected,
                 unrecognizedExplanation + " " + explanation,
                 T("Vérifier que vous reconnaissez ces entrées (voir Module 12) ; sinon, les désactiver et lancer une analyse antivirus."));
+        }
+
+        // Rien à signaler, mais un dossier Démarrage n'a pas pu être lu : indéterminé, pas « tous signés ».
+        if (unreadFolder is not null)
+        {
+            return unreadFolder is MausAccessDeniedException ? StartupCheck.AdminRequired() : StartupCheck.Unknown(T("Lecture impossible : {0}", unreadFolder.Message));
         }
 
         return StartupCheck.Compliant(

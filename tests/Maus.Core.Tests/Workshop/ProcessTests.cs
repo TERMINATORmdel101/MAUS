@@ -161,7 +161,15 @@ public class ProcessTests
         Assert.Equal("Windows", catalog.Explain("svchost").Category);
         Assert.Contains("onglet", catalog.Explain("chrome.exe").What, StringComparison.Ordinal);
         Assert.Equal("Non répertorié", catalog.Explain("inconnu123.exe").Category);
-        Assert.Equal(catalog.Entries.Count, catalog.Entries.Select(e => e.Names[0]).Distinct(StringComparer.OrdinalIgnoreCase).Count());
+        Assert.Equal("Windows", catalog.Explain("ApplicationFrameHost.exe").Category);
+        Assert.Equal("Windows", catalog.Explain("Idle").Category);
+        Assert.Contains("0 % ici est normal", catalog.Explain("Idle").What, StringComparison.Ordinal);
+        Assert.Equal("Prise en main à distance", catalog.Explain("AnyDesk.exe").Category);
+
+        // Ce qui s'installe hors du dossier de Windows n'est pas dans sa famille.
+        Assert.All(["olk.exe", "Copilot.exe", "WindowsTerminal.exe", "MicrosoftEdgeUpdate.exe", "GameInputRedistService.exe"], n => Assert.NotEqual("Windows", catalog.Find(n)!.Category));
+        var names = catalog.Entries.SelectMany(e => e.Names).ToList();
+        Assert.Equal(names.Count, names.Distinct(StringComparer.OrdinalIgnoreCase).Count());
     }
 
     [Fact]

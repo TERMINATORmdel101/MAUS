@@ -9,7 +9,7 @@ namespace Maus.Core.Modules.M12Startup;
 /// Module 12 — Applications au démarrage. Liste ce qui se lance à l'ouverture de session (registre Run et RunOnce,
 /// dossiers Démarrage, tâches des applications du Store), classe chaque entrée par famille grâce au catalogue
 /// <c>m12-startup-catalog.json</c> et signale les entrées suspectes. Ajoute la durée du dernier démarrage,
-/// les tâches planifiées lancées à l'ouverture de session et les services tiers automatiques.
+/// les tâches planifiées lancées à l'ouverture de session, les tâches qui sortent de l'ordinaire et les services tiers automatiques.
 /// </summary>
 public sealed class StartupAppsModule : Fixes.IFixableModule
 {
@@ -22,6 +22,9 @@ public sealed class StartupAppsModule : Fixes.IFixableModule
     internal const string PerformanceLog = "Microsoft-Windows-Diagnostics-Performance/Operational";
     internal const string TaskSchedulerScope = CimScopes.TaskScheduler;
     internal const string TasksQuery = "SELECT TaskName, TaskPath, State, Settings, Triggers, Actions FROM MSFT_ScheduledTask";
+
+    /// <summary>Tâches à vérifier : un constat à part, pour que la liste suivie des tâches d'ouverture de session ne change pas.</summary>
+    internal const string SuspiciousTasksId = "M12.suspicious-tasks";
 
     private static string SummaryCategory => T("Vue d'ensemble");
     private static string UnknownCategory => T("Inconnu");
@@ -79,7 +82,7 @@ public sealed class StartupAppsModule : Fixes.IFixableModule
         findings.Add(Summary(entries, entryFindings));
         findings.AddRange(entryFindings);
         findings.Add(DetectBootTime(context));
-        findings.Add(DetectLogonTasks(context.Cim));
+        findings.AddRange(DetectTasks(context));
         findings.Add(DetectThirdPartyServices(context, windowsDirectory));
 
         // Les constats les plus graves d'abord ; l'ordre de lecture est conservé à gravité égale.
@@ -119,7 +122,8 @@ public sealed class StartupAppsModule : Fixes.IFixableModule
                 ModuleId = Id,
                 Title = T("Ne plus lancer au démarrage : {0}", finding.Title),
                 Description = T("Désactive l'entrée comme le Gestionnaire des tâches, sans rien désinstaller : l'application se lance toujours quand vous l'ouvrez.") +
-                              (match is { } known ? T(" Vous perdez : {0}.", T(known.Family.Loses)) : string.Empty),
+                              // Un service cloud reconnu ne se désactive pas ici : à cet endroit, l'entrée n'en porte que le nom, ou son programme n'existe plus.
+                              (match is { Family.Advice: not StartupAdvice.KeepIfUsed } known ? T(" Vous perdez : {0}.", T(known.Family.Loses)) : string.Empty),
                 Category = finding.Category,
                 Gain = T("Ouverture de session plus rapide, moins de mémoire occupée en arrière-plan."),
                 Recommended = finding.Status == FindingStatus.Improvable,
@@ -288,7 +292,7 @@ public sealed class StartupAppsModule : Fixes.IFixableModule
         {
             packages = context.Packages.GetUserPackages();
         }
-        catch (Exception ex) when (ex is MausAccessDeniedException or COMException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is MausAccessDeniedException or DataSourceUnavailableException or COMException or UnauthorizedAccessException)
         {
             packages = [];
         }
@@ -335,6 +339,14 @@ public sealed class StartupAppsModule : Fixes.IFixableModule
         // Nom rassurant : pour les familles « à garder », le nom seul ne suffit pas, n'importe quel programme peut le porter.
         if (match is { Family.Advice: StartupAdvice.Keep or StartupAdvice.AlwaysKeep }
             && (string.IsNullOrWhiteSpace(company) || (entry.PackageName is null && !IsInProtectedFolder(executable, windowsDirectory))))
+        {
+            match = null;
+        }
+
+        // Service cloud (« à garder si utilisé ») : il s'installe aussi dans le profil, son dossier ne dit rien ; un fichier absent ou lu
+        // sans éditeur n'est pas reconnu. Si Windows a refusé la lecture, MAUS n'en sait rien : le nom reste, sans case pour le couper.
+        var unread = isLocalPath && found is null;
+        if (match is { Family.Advice: StartupAdvice.KeepIfUsed } && entry.PackageName is null && string.IsNullOrWhiteSpace(company) && !unread)
         {
             match = null;
         }
@@ -388,7 +400,7 @@ public sealed class StartupAppsModule : Fixes.IFixableModule
         {
             explanation += T(" Le programme visé n'existe plus sur le disque : l'entrée ne sert plus à rien.");
         }
-        else if (isLocalPath && found is null)
+        else if (unread)
         {
             explanation += T(" MAUS n'a pas pu vérifier si le programme visé existe encore : Windows a refusé de lire son chemin.");
         }
@@ -575,7 +587,7 @@ public sealed class StartupAppsModule : Fixes.IFixableModule
             Status = FindingStatus.Info,
             Current = T("{0} s, le {1}", seconds.Value.ToString("0.0", Culture), boot.TimeCreated.ToString("d", Culture)),
             Explanation = explanation,
-            Advice = T("Notez cette durée, désactivez les entrées inutiles, redémarrez, puis comparez."),
+            Advice = T("Désactivez les entrées inutiles, puis redémarrez. Chaque audit fait dans la fenêtre de MAUS note cette durée : après quelques démarrages, comparez les mesures dans le carnet de santé, page Suivi."),
             Measures = Follow.HealthLog.BootMeasures(events.Where(e => e.Id == 100)
                 .Select(e => (e.TimeCreated, StartupParsers.ParseMilliseconds(e.Data, "BootTime")))),
         };
@@ -604,32 +616,113 @@ public sealed class StartupAppsModule : Fixes.IFixableModule
         };
     }
 
-    /// <summary>Tâches planifiées hors dossier \Microsoft\, activées et lancées à l'ouverture de session (MSFT_ScheduledTask).</summary>
-    private static Finding DetectLogonTasks(ICimReader cim)
+    private static string LogonTasksTitle => T("Tâches planifiées lancées à l'ouverture de session");
+
+    private static string TaskCommandsTitle => T("Commandes lancées par les tâches planifiées");
+
+    /// <summary>Les deux constats sur les tâches planifiées (MSFT_ScheduledTask), lues une seule fois.</summary>
+    private Finding[] DetectTasks(AuditContext context)
     {
-        const string id = Follow.WhatChanged.TasksFindingId;
-        var title = T("Tâches planifiées lancées à l'ouverture de session");
-        IReadOnlyList<CimRow> rows;
         try
         {
-            rows = cim.Query(TasksQuery, TaskSchedulerScope);
+            var rows = context.Cim.Query(TasksQuery, TaskSchedulerScope);
+            return [DetectLogonTasks(rows), DetectSuspiciousTasks(context, rows)];
         }
         catch (MausAccessDeniedException)
         {
-            return Finding.AdminRequired(id, title, OtherSourcesCategory);
+            return [Finding.AdminRequired(Follow.WhatChanged.TasksFindingId, LogonTasksTitle, OtherSourcesCategory), Finding.AdminRequired(SuspiciousTasksId, TaskCommandsTitle, OtherSourcesCategory)];
         }
         catch (DataSourceUnavailableException)
         {
-            return Finding.Unknown(id, title, T("La liste des tâches planifiées est indisponible sur ce PC."), OtherSourcesCategory);
+            var reason = T("La liste des tâches planifiées est indisponible sur ce PC.");
+            return [Finding.Unknown(Follow.WhatChanged.TasksFindingId, LogonTasksTitle, reason, OtherSourcesCategory), Finding.Unknown(SuspiciousTasksId, TaskCommandsTitle, reason, OtherSourcesCategory)];
+        }
+    }
+
+    /// <summary>
+    /// Toutes les tâches activées hors dossier \Microsoft\, quel que soit leur déclencheur, passées au même contrôle que les entrées de
+    /// démarrage. Affichage seul, orange au plus : un technicien crée aussi des tâches de ce genre.
+    /// </summary>
+    private Finding DetectSuspiciousTasks(AuditContext context, IReadOnlyList<CimRow> rows)
+    {
+        // Windows a toujours ses propres tâches : une liste entièrement vide n'a pas été lue.
+        if (rows.Count == 0)
+        {
+            return Finding.Unknown(SuspiciousTasksId, TaskCommandsTitle, T("La liste des tâches planifiées est indisponible sur ce PC."), OtherSourcesCategory);
         }
 
+        var tasks = rows.Select(StartupParsers.ParseTaskActions).OfType<TaskActionsInfo>().OrderBy(t => t.Name, StringComparer.OrdinalIgnoreCase).ToList();
+        var names = new List<string>();
+        var details = new List<string>();
+        foreach (var task in tasks)
+        {
+            foreach (var action in task.Actions)
+            {
+                var executable = _environment.Expand(action.Executable);
+                var arguments = _environment.Expand(action.Arguments);
+                if (StartupParsers.TaskSuspicionReason(executable, arguments, TaskPublisher(context.Files, executable)) is { } reason)
+                {
+                    // Le résumé d'audit garde « Constaté » : le nom, sans identifiant de compte, et le fichier lancé, jamais la commande entière.
+                    names.Add($"{Follow.WhatChanged.KeptTasks([task.Name])![0].Name} ({StartupParsers.FileNameOf(executable)})");
+                    details.Add($"{task.Name} ({$"{action.Executable} {action.Arguments}".Trim()}) : {reason}");
+                    break;
+                }
+            }
+        }
+
+        var explanation = T("Le Planificateur de tâches peut lancer un programme à l'ouverture de session, à heure fixe ou à un autre moment. MAUS regarde "
+            + "toutes les tâches activées, sauf celles de Windows (dossier Microsoft), et signale ce qui sort de l'ordinaire : programme rangé dans "
+            + "un dossier temporaire, script .vbs, .js ou .ps1 ouvert directement ou par l'hôte de scripts de Windows, commande PowerShell "
+            + "cachée, nom qui semble tiré au hasard. Un fichier .bat ou .cmd ne suffit pas à signaler une tâche. Une tâche signalée n'est pas "
+            + "forcément dangereuse. Ce contrôle ne remplace pas un antivirus ; sans droits administrateur, les tâches d'autres comptes peuvent manquer.");
+        if (names.Count == 0)
+        {
+            return new Finding
+            {
+                Id = SuspiciousTasksId,
+                Title = TaskCommandsTitle,
+                Category = OtherSourcesCategory,
+
+                // Sans droits, la liste est partielle : rien vu ne veut pas dire conforme.
+                Status = context.IsElevated ? FindingStatus.Ok : FindingStatus.Info,
+                Current = T("aucune tâche à vérifier ({0} lue(s))", tasks.Count),
+                Expected = T("aucune tâche à vérifier"),
+                Explanation = explanation,
+            };
+        }
+
+        return new Finding
+        {
+            Id = SuspiciousTasksId,
+            Title = TaskCommandsTitle,
+            Category = OtherSourcesCategory,
+            Status = FindingStatusExtensions.ForDeviation(Severity.Medium),
+            Severity = Severity.Medium,
+            Current = T("{0} tâche(s) à vérifier : {1}", names.Count, string.Join(ListSeparator, names)),
+            Expected = T("aucune tâche à vérifier"),
+            Explanation = explanation + T(" À vérifier : {0}.", string.Join(ListSeparator, details)),
+            ExplanationHasPcData = true,
+            Advice = T("Vérifiez que vous reconnaissez chaque tâche. Si elle est voulue, vous pouvez marquer ce constat « voulu ». En cas de doute, "
+                + "lancez une analyse antivirus complète et désactivez la tâche dans le Planificateur de tâches, sans la supprimer."),
+        };
+    }
+
+    /// <summary>Éditeur du fichier lancé par une tâche ; « ? » si le fichier n'a pas pu être lu, car MAUS ne sait alors pas s'il en a un.</summary>
+    private static string? TaskPublisher(IFileSystemReader files, string executable) =>
+        Path.IsPathFullyQualified(executable) && !FinalPath.IsRemote(executable) && SafeExists(files, executable) == true
+            ? SafeVersionInfo(files, executable).Company
+            : "?";
+
+    /// <summary>Tâches planifiées hors dossier \Microsoft\, activées et lancées à l'ouverture de session (MSFT_ScheduledTask).</summary>
+    private static Finding DetectLogonTasks(IReadOnlyList<CimRow> rows)
+    {
         var tasks = rows.Select(StartupParsers.ParseLogonTask).OfType<LogonTaskInfo>().ToList();
         var found = tasks.Select(t => $"{t.Name} ({t.Command ?? T("action non exécutable")})").ToList();
 
         return new Finding
         {
-            Id = id,
-            Title = title,
+            Id = Follow.WhatChanged.TasksFindingId,
+            Title = LogonTasksTitle,
             Category = OtherSourcesCategory,
             Status = found.Count == 0 ? FindingStatus.Ok : FindingStatus.Info,
             Current = found.Count == 0 ? T("aucune tâche tierce") : T("{0} tâche(s)", found.Count),
@@ -663,6 +756,8 @@ public sealed class StartupAppsModule : Fixes.IFixableModule
         }
 
         var services = new List<string>();
+        var remote = new List<string>();
+        var remoteAdvice = string.Empty;
         var companies = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
         foreach (var row in rows)
         {
@@ -685,6 +780,13 @@ public sealed class StartupAppsModule : Fixes.IFixableModule
             {
                 var name = row.GetString("DisplayName") is { Length: > 0 } display ? display : row.GetString("Name") ?? "?";
                 services.Add(string.IsNullOrEmpty(company) ? name : $"{name} ({company})");
+
+                // Souvent, un tel outil ne démarre que par un service : même phrase que pour une entrée de démarrage, et le nom toujours visible.
+                if (Catalog.Value.Match(name, StartupParsers.FileNameOf(executable), null) is { Family.Id: "remote-control" } known)
+                {
+                    remote.Add(name);
+                    remoteAdvice = " " + T(known.Family.Recommendation);
+                }
             }
         }
 
@@ -699,7 +801,8 @@ public sealed class StartupAppsModule : Fixes.IFixableModule
             Current = T("{0} service(s) tiers en démarrage automatique", services.Count),
             Explanation = T("Services installés par d'autres éditeurs que Microsoft (pilotes, antivirus, outils de mise à jour, anti-triche) : "
                 + "ils démarrent avec Windows, avant même l'ouverture de session.")
-                + (services.Count == 0 ? string.Empty : $" {list}{(services.Count > shown ? T(", et {0} autre(s)", services.Count - shown) : string.Empty)}."),
+                + (services.Count == 0 ? string.Empty : $" {list}{(services.Count > shown ? T(", et {0} autre(s)", services.Count - shown) : string.Empty)}.")
+                + (remote.Count == 0 ? string.Empty : T(" Prise en main à distance : {0}.", string.Join(ListSeparator, remote)) + remoteAdvice),
             Advice = T("Affichage seul : ne désactivez pas un service sans savoir à quoi il sert. MAUS ne les modifiera pas."),
         };
     }

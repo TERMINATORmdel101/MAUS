@@ -51,6 +51,9 @@ internal sealed class StartupApp
     /// <summary>Morceaux du nom de l'entrée (valeur Run, raccourci), sans tenir compte de la casse.</summary>
     public List<string> Names { get; init; } = [];
 
+    /// <summary>Noms entiers de l'entrée, sans tenir compte de la casse : noms courts que d'autres noms contiennent (« Origin » dans « Original »).</summary>
+    public List<string> ExactNames { get; init; } = [];
+
     /// <summary>Noms exacts du fichier lancé.</summary>
     public List<string> Executables { get; init; } = [];
 
@@ -67,13 +70,14 @@ internal sealed class StartupCatalog
 
     public static StartupCatalog LoadEmbedded() => EmbeddedCatalog.Load<StartupCatalog>("m12-startup-catalog.json");
 
-    /// <summary>Première application du catalogue qui correspond à l'entrée, avec sa famille. Le nom seul ne prouve rien : les familles « à garder » sont revérifiées par le module.</summary>
+    /// <summary>Première application du catalogue qui correspond à l'entrée, avec sa famille. Le nom seul ne prouve rien : les familles « à garder » et « à garder si utilisé » sont revérifiées par le module.</summary>
     public (StartupApp App, StartupFamily Family)? Match(string entryName, string? executableFileName, string? packageName)
     {
         foreach (var app in Apps)
         {
             var matches =
                 app.Names.Any(n => entryName.Contains(n, StringComparison.OrdinalIgnoreCase))
+                || app.ExactNames.Contains(entryName, StringComparer.OrdinalIgnoreCase)
                 || (executableFileName is not null && app.Executables.Any(e => e.Equals(executableFileName, StringComparison.OrdinalIgnoreCase)))
                 || (packageName is not null && app.Packages.Any(p => packageName.StartsWith(p, StringComparison.OrdinalIgnoreCase)));
             if (matches && Families.FirstOrDefault(f => f.Id.Equals(app.Family, StringComparison.OrdinalIgnoreCase)) is { } family)

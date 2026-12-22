@@ -6,7 +6,7 @@ using static Maus.Core.Localization.Texts;
 namespace Maus.Core.Modules.M11Health;
 
 /// <summary>
-/// Module 11 — Mini-benchmark santé. En V0.1, lecture passive uniquement : santé et usure des disques, TRIM,
+/// Module 11 — Santé du matériel. En V0.1, lecture passive uniquement : santé et usure des disques, TRIM,
 /// espace libre, type du disque système, débit mémoire théorique et bridage signalé par le firmware.
 /// Les tests actifs (processeur, mémoire, mémoire vidéo, disque) sont dans l'Atelier (Workshop).
 /// </summary>
@@ -57,7 +57,7 @@ public sealed class HardwareHealthModule : IAuditModule
 
     public string Id => "M11";
 
-    public string Title => T("Mini-benchmark santé");
+    public string Title => T("Santé du matériel");
 
     public int Order => 110;
 

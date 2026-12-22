@@ -1,6 +1,7 @@
 using Maus.Core.Hardware;
 using Maus.Core.Modules.M01Audit;
 using Maus.Core.Platform;
+using Maus.Core.Tests.Modules.M12Startup;
 using Microsoft.Win32;
 
 namespace Maus.Core.Tests.Modules.M01Audit;
@@ -165,7 +166,9 @@ internal sealed class M01Pc
 
     internal FakeWinHttpProxy Proxy { get; } = new();
 
-    public RiskyChangesAuditModule Module => new(Signatures, WindowsDirectory, Proxy);
+    internal FakeStartupEnvironment Startup { get; } = new();
+
+    public RiskyChangesAuditModule Module => new(Signatures, WindowsDirectory, Proxy, Startup);
 
     public async Task<IReadOnlyList<Finding>> RunAsync() => await Module.DetectAsync(CreateContext(), CancellationToken.None);
 

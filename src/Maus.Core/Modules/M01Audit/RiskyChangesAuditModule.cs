@@ -1,6 +1,7 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Management;
 using System.Runtime.InteropServices;
+using Maus.Core.Modules.M12Startup;
 using Maus.Core.Platform;
 using Maus.Core.Rules;
 using Microsoft.Win32;
@@ -27,15 +28,17 @@ public sealed partial class RiskyChangesAuditModule : IAuditModule
     private readonly ISignatureVerifier _signatures;
     private readonly string _windowsDirectory;
     private readonly IWinHttpProxyReader _proxy;
+    private readonly IStartupEnvironment _startup;
 
     public RiskyChangesAuditModule()
         : this(new WinTrustSignatureVerifier(), Environment.GetFolderPath(Environment.SpecialFolder.Windows))
     {
     }
 
-    internal RiskyChangesAuditModule(ISignatureVerifier signatures, string windowsDirectory, IWinHttpProxyReader? proxy = null)
+    internal RiskyChangesAuditModule(ISignatureVerifier signatures, string windowsDirectory, IWinHttpProxyReader? proxy = null, IStartupEnvironment? startup = null)
     {
         _proxy = proxy ?? new WinHttpProxyReader();
+        _startup = startup ?? new WindowsStartupEnvironment();
         _signatures = signatures;
         _windowsDirectory = windowsDirectory.TrimEnd('\\');
     }

@@ -1,8 +1,13 @@
 // Module 12 — Applications au démarrage : familles et applications connues.
 // Correspondance : "names" = morceau du nom de l'entrée (valeur Run, raccourci), "executables" = nom exact du fichier lancé,
-// "packages" = début du nom du paquet Store. La première application qui correspond l'emporte.
+// "exactNames" = nom entier de l'entrée, pour un nom court que d'autres noms contiennent, "packages" = début du nom du paquet Store. La première application qui correspond l'emporte.
 // "advice" : Disable (désactiver sans problème), DependsOnUse (selon usage), BrowserSettings (réglage du navigateur),
 // KeepIfUsed (garder si utilisé), Keep (garder), AlwaysKeep (toujours garder).
+// Sources relevées le 22/12/2026 : prise en main à distance, noms de fichiers et de services de lolrmm.io, conseil de la fiche « L'arnaque
+// au faux support technique » (cybermalveillance.gouv.fr) ; Riot Vanguard, support.riotgames.com, « What is Vanguard? » ; applications de
+// Windows, noms affichés par Windows 11 en français pour ces paquets ; Avira et McAfee, pages techloris.com, file.net et bleepingcomputer.com (« mcui_exe », « Avira SystrayStartTrigger »).
+// Avira et McAfee : seulement les noms de l'antivirus. Leurs autres outils (McAfee Security Scan Plus, simple outil de diagnostic d'après
+// techdows.com…) ne sont pas une protection à « toujours garder ».
 {
   "families": [
     {
@@ -12,6 +17,14 @@
       "advice": "Disable",
       "loses": "les mises à jour des jeux en tâche de fond et le statut en ligne auprès de vos amis",
       "recommendation": "Désactiver sans problème : le lanceur s'ouvre toujours quand vous lancez un jeu, et les mises à jour se font à ce moment-là."
+    },
+    {
+      "id": "anticheat",
+      "label": "Anti-triche",
+      "item": "anti-triche",
+      "advice": "DependsOnUse",
+      "loses": "l'icône de l'anti-triche près de l'horloge ; certains jeux peuvent demander de redémarrer le PC avant de se lancer",
+      "recommendation": "À garder si vous jouez à un jeu qui en a besoin. Le désactiver ici ne désinstalle rien."
     },
     {
       "id": "messaging",
@@ -36,6 +49,22 @@
       "advice": "BrowserSettings",
       "loses": "le navigateur s'ouvre un peu plus lentement la première fois",
       "recommendation": "Désactiver dans les réglages du navigateur : « Boost de démarrage » dans Edge (Système et performances), « Continuer à exécuter les applications en arrière-plan » dans Chrome."
+    },
+    {
+      "id": "windows-apps",
+      "label": "Applications de Windows",
+      "item": "application de Windows",
+      "advice": "DependsOnUse",
+      "loses": "le lancement automatique de l'application ; ce qu'elle fait en arrière-plan attend sa prochaine ouverture",
+      "recommendation": "À désactiver si vous ne vous en servez pas dès l'ouverture de session."
+    },
+    {
+      "id": "remote-control",
+      "label": "Prise en main à distance",
+      "item": "prise en main à distance",
+      "advice": "DependsOnUse",
+      "loses": "le lancement automatique du programme : pour un dépannage, il faudra peut-être l'ouvrir vous-même",
+      "recommendation": "Permet à quelqu'un de voir et de commander ce PC à distance. C'est normal si vous l'avez installé pour un dépannage ou pour votre travail. Si un inconnu vous l'a fait installer, désinstallez-le et changez vos mots de passe."
     },
     {
       "id": "helpers",
@@ -81,7 +110,7 @@
   "apps": [
     { "name": "Steam", "family": "games", "names": [ "Steam" ], "executables": [ "steam.exe" ] },
     { "name": "Epic Games Launcher", "family": "games", "names": [ "EpicGamesLauncher", "Epic Games" ], "executables": [ "EpicGamesLauncher.exe" ] },
-    { "name": "EA app", "family": "games", "names": [ "EADM", "EA Desktop", "Origin" ], "executables": [ "EADesktop.exe", "Origin.exe" ] },
+    { "name": "EA app", "family": "games", "names": [ "EA Desktop" ], "exactNames": [ "EADM", "Origin" ], "executables": [ "EADesktop.exe", "Origin.exe" ] },
     { "name": "Ubisoft Connect", "family": "games", "names": [ "Ubisoft", "Uplay" ], "executables": [ "upc.exe", "UbisoftConnect.exe" ] },
     { "name": "Battle.net", "family": "games", "names": [ "Battle.net" ], "executables": [ "Battle.net.exe", "Battle.net Launcher.exe" ] },
     { "name": "GOG Galaxy", "family": "games", "names": [ "GOG Galaxy", "GOGGalaxy" ], "executables": [ "GalaxyClient.exe" ] },
@@ -89,8 +118,9 @@
     { "name": "Amazon Games", "family": "games", "names": [ "Amazon Games" ], "executables": [ "Amazon Games UI.exe" ] },
     { "name": "Gaijin GameCenter", "family": "games", "names": [ "Gaijin" ], "executables": [ "gjagent.exe", "GameCenter.exe" ] },
     { "name": "Application Xbox", "family": "games", "packages": [ "Microsoft.GamingApp" ] },
+    { "name": "Riot Vanguard", "family": "anticheat", "names": [ "Riot Vanguard" ], "executables": [ "vgtray.exe" ] },
     { "name": "Discord", "family": "messaging", "names": [ "Discord" ], "executables": [ "Discord.exe" ] },
-    { "name": "Microsoft Teams (personnel)", "family": "messaging", "names": [ "com.squirrel.Teams", "MicrosoftTeams", "ms-teams" ], "executables": [ "ms-teams.exe", "Teams.exe" ], "packages": [ "MicrosoftTeams", "MSTeams" ] },
+    { "name": "Microsoft Teams", "family": "messaging", "names": [ "com.squirrel.Teams", "MicrosoftTeams", "ms-teams" ], "executables": [ "ms-teams.exe", "Teams.exe" ], "packages": [ "MicrosoftTeams", "MSTeams" ] },
     { "name": "WhatsApp", "family": "messaging", "names": [ "WhatsApp" ], "executables": [ "WhatsApp.exe" ], "packages": [ "5319275A.WhatsAppDesktop" ] },
     { "name": "Telegram", "family": "messaging", "names": [ "Telegram" ], "executables": [ "Telegram.exe" ], "packages": [ "TelegramMessengerLLP" ] },
     { "name": "Skype", "family": "messaging", "names": [ "Skype" ], "executables": [ "Skype.exe" ], "packages": [ "Microsoft.SkypeApp" ] },
@@ -105,6 +135,13 @@
     { "name": "Google Chrome (applications en arrière-plan)", "family": "browsers", "names": [ "GoogleChromeAutoLaunch" ] },
     { "name": "Opera", "family": "browsers", "names": [ "Opera Browser Assistant", "Opera GX", "Opera Stable" ], "executables": [ "browser_assistant.exe" ] },
     { "name": "Brave", "family": "browsers", "names": [ "BraveSoftware", "BraveAutoLaunch" ] },
+    { "name": "Mobile connecté", "family": "windows-apps", "packages": [ "Microsoft.YourPhone" ] },
+    { "name": "Appareils mobiles", "family": "windows-apps", "packages": [ "MicrosoftWindows.CrossDevice" ] },
+    { "name": "Terminal Windows", "family": "windows-apps", "packages": [ "Microsoft.WindowsTerminal" ] },
+    { "name": "AnyDesk", "family": "remote-control", "names": [ "AnyDesk" ], "executables": [ "AnyDesk.exe" ] },
+    { "name": "TeamViewer", "family": "remote-control", "names": [ "TeamViewer" ], "executables": [ "TeamViewer.exe", "TeamViewer_Service.exe" ] },
+    { "name": "RustDesk", "family": "remote-control", "names": [ "RustDesk" ], "executables": [ "rustdesk.exe" ] },
+    { "name": "ScreenConnect", "family": "remote-control", "names": [ "ScreenConnect" ], "executables": [ "ScreenConnect.ClientService.exe", "ScreenConnect.WindowsClient.exe" ] },
     { "name": "Adobe Creative Cloud", "family": "helpers", "names": [ "Adobe Creative Cloud", "AdobeGCInvoker", "CCXProcess" ], "executables": [ "Creative Cloud.exe", "AdobeGCClient.exe", "CCXProcess.exe" ] },
     { "name": "Adobe Acrobat", "family": "helpers", "names": [ "Acrobat", "AdobeAAMUpdater", "Adobe Reader Speed Launcher" ], "executables": [ "AdobeCollabSync.exe", "acrotray.exe", "reader_sl.exe" ] },
     { "name": "Java Update Scheduler", "family": "helpers", "names": [ "SunJavaUpdateSched" ], "executables": [ "jusched.exe" ] },
@@ -137,6 +174,8 @@
     { "name": "Malwarebytes", "family": "security", "names": [ "Malwarebytes" ], "executables": [ "mbamtray.exe", "mbam.exe" ] },
     { "name": "Avast", "family": "security", "names": [ "AvastUI" ], "executables": [ "AvastUI.exe" ] },
     { "name": "AVG", "family": "security", "names": [ "AVGUI" ], "executables": [ "AVGUI.exe" ] },
+    { "name": "Avira", "family": "security", "names": [ "Avira Systray", "Avira.Systray", "Avira_Antivirus" ], "exactNames": [ "Avira", "avgnt" ], "executables": [ "avgnt.exe", "Avira.Systray.exe", "Avira.SystrayStartTrigger.exe" ] },
+    { "name": "McAfee", "family": "security", "exactNames": [ "McAfee", "mcui_exe" ], "executables": [ "mcagent.exe", "McUICnt.exe" ] },
     { "name": "Bitdefender", "family": "security", "names": [ "Bitdefender" ], "executables": [ "seccenter.exe", "bdagent.exe" ] },
     { "name": "Kaspersky", "family": "security", "names": [ "Kaspersky" ], "executables": [ "avpui.exe" ] },
     { "name": "Norton", "family": "security", "names": [ "Norton" ], "executables": [ "NortonUI.exe" ] },

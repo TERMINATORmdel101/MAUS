@@ -13,6 +13,9 @@ internal sealed record ApprovalState(bool Enabled, DateTime? DisabledOnUtc);
 /// <summary>Tâche planifiée tierce lancée à l'ouverture de session : chemin dans la bibliothèque et commande.</summary>
 internal sealed record LogonTaskInfo(string Name, string? Command, string TaskPath = @"\", string TaskName = "");
 
+/// <summary>Tâche planifiée tierce activée, quel que soit son déclencheur, et chaque programme qu'elle lance avec ses arguments.</summary>
+internal sealed record TaskActionsInfo(string Name, IReadOnlyList<(string Executable, string Arguments)> Actions);
+
 /// <summary>Ce qu'un raccourci .lnk lance : chemin local (<c>null</c> s'il n'y en a pas : application du Store, réseau) et arguments.</summary>
 internal sealed record ShortcutInfo(string? Target, string Arguments);
 
@@ -54,7 +57,8 @@ internal static partial class StartupParsers
 
     /// <summary>
     /// Sépare une ligne de commande en exécutable et arguments, avec ou sans guillemets :
-    /// <c>"C:\A B\app.exe" -x</c>, <c>C:\A B\app.exe -x</c> ou <c>rundll32.exe x.dll,Entry</c>.
+    /// <c>"C:\A B\app.exe" -x</c>, <c>C:\A B\app.exe -x</c> ou <c>rundll32.exe x.dll,Entry</c>. Un nom nu sans extension
+    /// (<c>outil C:\A\b.exe</c>) s'arrête au premier espace, comme dans le Module 1 : ce qui suit, ce sont ses arguments.
     /// </summary>
     public static (string Executable, string Arguments) SplitCommand(string? command)
     {
@@ -72,14 +76,16 @@ internal static partial class StartupParsers
                 : (text[1..end], text[(end + 1)..].Trim());
         }
 
+        var space = text.IndexOf(' ', StringComparison.Ordinal);
+        var bareName = space > 0 && text.IndexOfAny(['\\', '/', ':'], 0, space) < 0 && Path.GetExtension(text[..space]).Length == 0;
+
         // Texte que tout programme peut écrire dans le registre : la regex ne reçoit qu'une longueur raisonnable.
-        var match = text.Length <= MaxCommandLength ? UnquotedExecutable().Match(text) : Match.Empty;
+        var match = !bareName && text.Length <= MaxCommandLength ? UnquotedExecutable().Match(text) : Match.Empty;
         if (match.Success)
         {
             return (match.Groups["exe"].Value, match.Groups["args"].Value.TrimStart(',', ' ').Trim());
         }
 
-        var space = text.IndexOf(' ', StringComparison.Ordinal);
         return space < 0 ? (text, string.Empty) : (text[..space], text[(space + 1)..].Trim());
     }
 
@@ -175,6 +181,12 @@ internal static partial class StartupParsers
         var fileName = FileNameOf(path);
         var all = $"{path} {arguments}";
 
+        // Un nom nu se lance sans son extension : Windows ajoute « .exe » (Microsoft Learn, CreateProcess, lpApplicationName).
+        if (fileName == path && Path.GetExtension(fileName).Length == 0)
+        {
+            fileName += ".exe";
+        }
+
         if (TempFolder().IsMatch(all))
         {
             return T("le programme est lancé depuis un dossier temporaire, emplacement habituel des logiciels malveillants");
@@ -192,7 +204,7 @@ internal static partial class StartupParsers
 
         if (ScriptExtensions.Any(e => path.EndsWith(e, StringComparison.OrdinalIgnoreCase)))
         {
-            return T("un script (.vbs, .js, .ps1…) est lancé directement au démarrage");
+            return T("un script (.vbs, .js, .ps1…) est lancé directement");
         }
 
         if (string.IsNullOrWhiteSpace(company)
@@ -204,6 +216,13 @@ internal static partial class StartupParsers
 
         return null;
     }
+
+    /// <summary>
+    /// Même contrôle pour l'action d'une tâche planifiée. Une tâche de nettoyage ou un journal cite souvent un dossier temporaire dans
+    /// ses arguments : là, seul un programme ou un script rangé dans ce dossier compte, espaces compris si son chemin est entre guillemets.
+    /// </summary>
+    public static string? TaskSuspicionReason(string executable, string arguments, string? company) =>
+        SuspicionReason(executable, TempProgram().IsMatch(arguments) || QuotedTempProgram().IsMatch(arguments) ? arguments : TempFolder().Replace(arguments, "_"), company);
 
     /// <summary>
     /// Raccourci .lnk (format MS-SHLLINK) : en-tête, liste d'identifiants, LinkInfo, puis chaînes StringData. Renvoie <c>null</c>
@@ -336,7 +355,7 @@ internal static partial class StartupParsers
     public static LogonTaskInfo? ParseLogonTask(CimRow task)
     {
         var path = task.GetString("TaskPath") ?? @"\";
-        if (path.StartsWith(@"\Microsoft\", StringComparison.OrdinalIgnoreCase) || !Fixes.WindowsScheduledTaskAccessor.IsEnabled(task))
+        if (!IsEnabledThirdPartyTask(task, path))
         {
             return null;
         }
@@ -362,6 +381,22 @@ internal static partial class StartupParsers
         var name = $"{path}{taskName}".TrimStart('\\');
         return new LogonTaskInfo(name, string.IsNullOrEmpty(command) ? null : command, path, taskName);
     }
+
+    /// <summary>Instance <c>MSFT_ScheduledTask</c> : programmes lancés par une tâche activée hors dossier <c>\Microsoft\</c>, sinon <c>null</c>.</summary>
+    public static TaskActionsInfo? ParseTaskActions(CimRow task)
+    {
+        var path = task.GetString("TaskPath") ?? @"\";
+        return IsEnabledThirdPartyTask(task, path)
+            ? new TaskActionsInfo(
+                $"{path}{task.GetString("TaskName")}".TrimStart('\\'),
+                [.. task.GetRows("Actions")
+                    .Select(a => (Executable: a.GetString("Execute")?.Trim().Trim('"') ?? string.Empty, Arguments: a.GetString("Arguments")?.Trim() ?? string.Empty))
+                    .Where(a => a.Executable.Length > 0)])
+            : null;
+    }
+
+    private static bool IsEnabledThirdPartyTask(CimRow task, string path) =>
+        !path.StartsWith(@"\Microsoft\", StringComparison.OrdinalIgnoreCase) && Fixes.WindowsScheduledTaskAccessor.IsEnabled(task);
 
     /// <summary>
     /// « CN=Intel Corporation, O=…, C=US » devient « Intel Corporation ». Un éditeur réduit à un identifiant (GUID)
@@ -456,6 +491,12 @@ internal static partial class StartupParsers
 
     [GeneratedRegex(@"\\(?:Temp|Tmp)\\", RegexOptions.IgnoreCase)]
     private static partial Regex TempFolder();
+
+    [GeneratedRegex(@"\\(?:Temp|Tmp)\\[^\s""|<>*?]{1,260}\.(?:exe|com|bat|cmd|scr|dll|vbs|vbe|js|jse|ps1|hta|wsf)(?=$|[\s"",'])", RegexOptions.IgnoreCase)]
+    private static partial Regex TempProgram();
+
+    [GeneratedRegex(@"([""'])(?:[a-z]:)?\\(?:(?:(?!\1)[^""|<>*?:])*\\)?(?:Temp|Tmp)\\(?:(?!\1)[^""|<>*?:]){1,260}\.(?:exe|com|bat|cmd|scr|dll|vbs|vbe|js|jse|ps1|hta|wsf)(?=\1)", RegexOptions.IgnoreCase)]
+    private static partial Regex QuotedTempProgram();
 
     [GeneratedRegex(@"(?:^|\s)[-/](?:w(?:i[a-z]*)?\s+(?:h|1)|e(?:c|n[a-z]*)?\s)", RegexOptions.IgnoreCase)]
     private static partial Regex HiddenPowerShell();

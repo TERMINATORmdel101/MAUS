@@ -711,6 +711,155 @@ public class RiskyChangesAuditModuleTests
         Assert.DoesNotContain("sans danger", unknown.Explanation, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("wscript a.vbs")]
+    [InlineData("wscript.exe a.vbs")]
+    [InlineData(@"rundll32 C:\Outil\outil.exe")]
+    public async Task An_interpreter_started_with_arguments_is_examined_whatever_the_length_of_its_command(string command)
+    {
+        var pc = new M01Pc();
+        pc.Files.AddFile(@"C:\Windows\System32\wscript.exe").AddFile(@"C:\Windows\System32\rundll32.exe");
+        pc.Registry.Set(Hkcu, M01Pc.HkcuRun, "Outil", command);
+
+        var finding = await pc.RunAsync("M01.unsigned-startup");
+
+        Assert.Equal(FindingStatus.Warning, finding.Status);
+        Assert.Contains($"Outil (lancé par un interpréteur : {command})", finding.Current, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Programs_of_the_startup_folders_are_checked_like_the_run_keys()
+    {
+        const string tool = M12Startup.FakeStartupEnvironment.UserFolder + @"\outil.exe";
+        const string script = M12Startup.FakeStartupEnvironment.CommonFolder + @"\copie.cmd";
+        const string screenSaver = M12Startup.FakeStartupEnvironment.UserFolder + @"\veille.scr";
+        const string oldTool = M12Startup.FakeStartupEnvironment.UserFolder + @"\ancien.com";
+        const string shortcut = M12Startup.FakeStartupEnvironment.CommonFolder + @"\Vendeur.lnk";
+        const string target = @"C:\Program Files\Vendeur\vendeur.exe";
+        var pc = new M01Pc();
+        pc.Files.AddFile(tool).AddFile(script).AddFile(screenSaver).AddFile(oldTool).AddFile(shortcut).AddFile(target);
+        pc.Startup.Shortcuts[shortcut] = target;
+
+        Assert.Equal("7 programme(s), tous signés", (await pc.RunAsync("M01.unsigned-startup")).Current);
+
+        pc.Signatures.Statuses[tool] = SignatureStatus.Unsigned;
+        pc.Signatures.Statuses[script] = SignatureStatus.Unsigned;
+        pc.Signatures.Statuses[target] = SignatureStatus.Unsigned;
+        var finding = await pc.RunAsync("M01.unsigned-startup");
+
+        Assert.Equal(FindingStatus.Warning, finding.Status);
+        Assert.Contains($"outil.exe ({tool})", finding.Current, StringComparison.Ordinal);
+        Assert.Contains($"copie.cmd ({script})", finding.Current, StringComparison.Ordinal);
+        Assert.Contains($"Vendeur.lnk ({target})", finding.Current, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Documents_of_the_startup_folders_are_not_programs()
+    {
+        const string shortcut = M12Startup.FakeStartupEnvironment.UserFolder + @"\Consigne.lnk";
+        var pc = new M01Pc();
+        pc.Files
+            .AddFile(M12Startup.FakeStartupEnvironment.UserFolder + @"\desktop.ini")
+            .AddFile(M12Startup.FakeStartupEnvironment.CommonFolder + @"\README.txt")
+            .AddFile(shortcut);
+        pc.Startup.Shortcuts[shortcut] = @"C:\Documents\consigne.pdf";
+
+        var finding = await pc.RunAsync("M01.unsigned-startup");
+
+        Assert.Equal(FindingStatus.Ok, finding.Status);
+        Assert.Equal("2 programme(s), tous signés", finding.Current);
+    }
+
+    [Fact]
+    public async Task A_startup_shortcut_is_judged_by_what_it_launches_and_never_called_signed_when_unreadable()
+    {
+        const string shortcut = M12Startup.FakeStartupEnvironment.UserFolder + @"\Outil.lnk";
+        async Task<Finding> Run(string? target, string arguments = "")
+        {
+            var pc = new M01Pc();
+            pc.Files.AddFile(shortcut).AddFile(@"C:\Windows\System32\cmd.exe");
+            if (target is not null)
+            {
+                pc.Startup.Shortcuts[shortcut] = target;
+                pc.Startup.ShortcutArguments[shortcut] = arguments;
+            }
+
+            return await pc.RunAsync("M01.unsigned-startup");
+        }
+
+        var unreadable = await Run(target: null);
+        Assert.Equal(FindingStatus.Info, unreadable.Status);
+        Assert.Equal("2 signé(s), 1 non vérifié(s) : Outil.lnk", unreadable.Current);
+
+        var interpreter = await Run(@"C:\Windows\System32\cmd.exe", @"/c C:\Outils\copie.cmd");
+        Assert.Equal(FindingStatus.Warning, interpreter.Status);
+        Assert.Contains(@"Outil.lnk (lancé par un interpréteur : C:\Windows\System32\cmd.exe /c C:\Outils\copie.cmd)", interpreter.Current, StringComparison.Ordinal);
+
+        var network = await Run(@"\\nas\outils\app.exe");
+        Assert.Equal(FindingStatus.Warning, network.Status);
+        Assert.Contains(@"Outil.lnk (\\nas\outils\app.exe)", network.Current, StringComparison.Ordinal);
+
+        var gone = await Run(@"C:\Outils\absent.exe");
+        Assert.Equal(FindingStatus.Improvable, gone.Status);
+        Assert.Contains("Outil.lnk", gone.Current, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(@"C:\Refuse\app.exe")]
+    [InlineData(@"D:\Outils\app.exe")]
+    public async Task A_startup_program_that_could_not_be_looked_for_is_not_called_missing(string target)
+    {
+        const string shortcut = M12Startup.FakeStartupEnvironment.UserFolder + @"\Outil.lnk";
+        var pc = new M01Pc();
+        pc.Files.AddFile(shortcut).Refuse(@"C:\Refuse\app.exe");
+        pc.Startup.Shortcuts[shortcut] = target;
+        pc.Registry.Set(Hkcu, M01Pc.HkcuRun, "Outil", $"\"{target}\" /x");
+
+        var finding = await pc.RunAsync("M01.unsigned-startup");
+
+        Assert.Equal(FindingStatus.Info, finding.Status);
+        Assert.Equal($"2 signé(s), 2 non vérifié(s) : Outil ({target}) ; Outil.lnk ({target})", finding.Current);
+        Assert.DoesNotContain("n'existe plus", finding.Explanation, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task An_unread_startup_folder_never_gives_all_signed()
+    {
+        async Task<Finding> Run(Exception error, string folder)
+        {
+            var pc = new M01Pc();
+            var context = pc.CreateContext() with { Files = new UnreadableFolder(pc.Files, folder, error) };
+            var module = new RiskyChangesAuditModule(pc.Signatures, M01Pc.WindowsDirectory, pc.Proxy, new M12Startup.FakeStartupEnvironment { UserStartupFolder = folder });
+            return (await module.DetectAsync(context, CancellationToken.None)).Single(f => f.Id == "M01.unsigned-startup");
+        }
+
+        Assert.Equal(FindingStatus.Unknown, (await Run(new MausAccessDeniedException("refusé"), M12Startup.FakeStartupEnvironment.UserFolder)).Status);
+        Assert.Equal(FindingStatus.Unknown, (await Run(new IOException("illisible"), M12Startup.FakeStartupEnvironment.UserFolder)).Status);
+
+        // Dossier redirigé sur un partage : il n'est pas parcouru (sinon la lecture ci-dessous lèverait une erreur).
+        var redirected = await Run(new InvalidOperationException("parcouru"), @"\\serveur\profil\Startup");
+        Assert.Equal(FindingStatus.Info, redirected.Status);
+        Assert.Contains(@"\\serveur\profil\Startup", redirected.Current, StringComparison.Ordinal);
+    }
+
+    private sealed class UnreadableFolder(FakeFiles files, string folder, Exception error) : IFileSystemReader
+    {
+        public bool FileExists(string path) => files.FileExists(path);
+
+        public bool? IsFilePresent(string path) => files.IsFilePresent(path);
+
+        public bool DirectoryExists(string path) => files.DirectoryExists(path);
+
+        public string ReadAllText(string path) => files.ReadAllText(path);
+
+        public IReadOnlyList<string> EnumerateFiles(string directory, string searchPattern = "*") =>
+            directory == folder ? throw error : files.EnumerateFiles(directory, searchPattern);
+
+        public (string? Company, string? Product, string? Version) GetVersionInfo(string path) => files.GetVersionInfo(path);
+
+        public (long FreeBytes, long TotalBytes)? GetDriveSpace(string root) => files.GetDriveSpace(root);
+    }
+
     [Fact]
     public async Task Startup_program_with_an_unverifiable_signature_is_not_called_signed()
     {
@@ -978,7 +1127,7 @@ public class RiskyChangesAuditModuleTests
         Assert.Equal(FindingStatus.Ok, (await pc.RunAsync("M01.hosts")).Status);
 
         var context = TestContext.Create(files: new FakeFiles());
-        var findings = await new RiskyChangesAuditModule(new FakeSignatureVerifier(), M01Pc.WindowsDirectory).DetectAsync(context, CancellationToken.None);
+        var findings = await new RiskyChangesAuditModule(new FakeSignatureVerifier(), M01Pc.WindowsDirectory, startup: new M12Startup.FakeStartupEnvironment()).DetectAsync(context, CancellationToken.None);
         Assert.Equal(FindingStatus.Ok, findings.Single(f => f.Id == "M01.hosts").Status);
     }
 
