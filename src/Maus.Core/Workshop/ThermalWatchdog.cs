@@ -73,7 +73,7 @@ public enum CpuTemperatureWatch
 /// PawnIO qui ne répond plus, par exemple) : arrêt par prudence.</item>
 /// </list>
 /// Une température jamais lue (pas de PawnIO, limite inconnue) n'arrête rien : l'utilisateur en est prévenu à la confirmation
-/// du test (<see cref="Caveat"/>), ou pendant le test si elle était attendue et n'arrive pas (<see cref="Notice"/>).
+/// du test (<see cref="Caveat"/>, <see cref="GraphicsCaveat"/>), ou pendant le test si elle était attendue et n'arrive pas (<see cref="Notice"/>).
 /// </summary>
 public sealed class ThermalWatchdog
 {
@@ -162,9 +162,25 @@ public sealed class ThermalWatchdog
     /// Avertissement d'un test qui charge aussi la carte graphique : sans température lue avec son seuil (cartes que NVML ne lit pas),
     /// aucune alarme n'est inventée (<see cref="SensorAlarms.Check"/>), donc pas d'arrêt sur ce critère ; <c>null</c> si une carte donne les deux.
     /// </summary>
-    public static string? GraphicsCaveat(SensorSnapshot? latest) =>
-        latest?.Gpus.Any(IsWatched) == true ? null
+    /// <param name="tested">
+    /// Nom de la carte testée, si elle est connue : c'est elle qui doit donner les deux, pas une autre carte du PC. Si aucune carte mesurée ne
+    /// porte ce nom, une carte mesurée seule est la sienne ; entre plusieurs, MAUS ne devine pas et avertit.
+    /// </param>
+    public static string? GraphicsCaveat(SensorSnapshot? latest, string? tested = null) =>
+        IsGraphicsWatched(latest?.Gpus ?? [], tested) ? null
             : T("MAUS ne lit pas de seuil de température pour la carte graphique de ce PC : il ne peut pas arrêter le test sur ce critère. Elle se protège elle-même en baissant ses fréquences.");
+
+    private static bool IsGraphicsWatched(IReadOnlyList<GpuSensor> cards, string? tested)
+    {
+        if (tested is null)
+        {
+            return cards.Any(IsWatched);
+        }
+
+        // Le nom vient de Windows des deux côtés ; il peut donner deux fois la même carte, dont une seule entrée porte la mesure.
+        var named = cards.Where(c => string.Equals(c.Name.Trim(), tested.Trim(), StringComparison.OrdinalIgnoreCase)).ToList();
+        return named.Count > 0 ? named.Any(IsWatched) : cards.Count == 1 && IsWatched(cards[0]);
+    }
 
     private static bool IsWatched(GpuSensor card) => card is { TemperatureC: not null, SlowdownTemperatureC: not null };
 

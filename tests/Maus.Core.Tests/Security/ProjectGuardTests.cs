@@ -91,6 +91,18 @@ public partial class ProjectGuardTests
             $"{Relative(file)} : le nom d'une série de tests finit par « .Tests », sinon elle n'est ni lancée par GitHub ni couverte par ce réglage."));
     }
 
+    /// <summary>Un projet déjà compilé ne redonne pas ses avertissements : la vérification et le paquet recompilent tout.</summary>
+    [Theory]
+    [InlineData("tools/verifier.ps1")]
+    [InlineData("installer/msix/build-msix.ps1")]
+    public void The_check_before_a_release_compiles_everything_again(string script)
+    {
+        var build = Assert.Single(File.ReadAllLines(Path.Combine(Root(), script)), line => line.StartsWith("dotnet build ", StringComparison.Ordinal));
+
+        Assert.Contains(" --no-incremental ", build, StringComparison.Ordinal);
+        Assert.Contains(" -warnaserror ", build, StringComparison.Ordinal);
+    }
+
     /// <summary>Dependabot : une bibliothèque va dans le premier groupe qui la reconnaît ; celles du benchmark changent les mesures et restent donc à part.</summary>
     [Fact]
     public void Dependabot_keeps_the_benchmark_apart_and_the_sensor_library_as_it_is()

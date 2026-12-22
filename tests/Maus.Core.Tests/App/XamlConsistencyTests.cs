@@ -122,6 +122,21 @@ public partial class XamlConsistencyTests
         Assert.True(offenders.Count == 0, $"Grid.{axis} au-delà de la grille : " + string.Join(", ", offenders));
     }
 
+    /// <summary>Un TabItem contient sa page : la main posée sur lui s'afficherait partout où l'on ne peut pas cliquer.</summary>
+    [Theory]
+    [InlineData("PillTab")]
+    [InlineData("NavTab")]
+    public void The_hand_of_a_tab_is_on_its_header_only(string key)
+    {
+        XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
+        var style = XDocument.Load(Path.Combine(AppFolder(), "Themes", "Maus.xaml")).Descendants()
+            .Single(e => e.Name.LocalName == "Style" && (string?)e.Attribute(x + "Key") == key);
+
+        Assert.DoesNotContain(style.Elements(), e => (string?)e.Attribute("Property") == "Cursor");
+        var header = style.Descendants().Single(e => e.Name.LocalName == "Border" && (string?)e.Attribute(x + "Name") == "Bd");
+        Assert.Equal("Hand", (string?)header.Attribute("Cursor"));
+    }
+
     /// <summary>Sans bouton dans la barre des tâches, une fenêtre réduite paraît perdue.</summary>
     [Fact]
     public void A_window_absent_from_the_taskbar_cannot_be_minimized()

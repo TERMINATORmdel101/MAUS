@@ -63,6 +63,43 @@ public class TextReportTests
         Assert.True(score >= 0 && score < written.IndexOf("1 contrôle non lu ne compte pas dans ce score.", StringComparison.Ordinal));
     }
 
+    /// <summary>Un module non choisi est nommé sous le score, sans bloc à lui ; une panne garde le sien.</summary>
+    [Fact]
+    public void A_module_left_out_is_named_under_the_score_only()
+    {
+        var text = new StringWriter();
+        ModuleResult[] results =
+        [
+            new("M06", "Effets visuels", [new Finding { Id = "M06.a", Title = "a", Status = FindingStatus.Ok, Explanation = "e" }], TimeSpan.Zero),
+            new("M03", "Mises à jour", [], TimeSpan.Zero, "non choisi", NotChosen: true),
+            new("M11", "Santé", [], TimeSpan.Zero, "délai dépassé"),
+        ];
+
+        TextReport.Write(Report("x") with { Modules = results }, text, useColor: false, NoNames);
+
+        var written = text.ToString();
+        Assert.Contains("1 module n'a pas été choisi pour cet audit (Mises à jour)", written, StringComparison.Ordinal);
+        Assert.DoesNotContain("M03 — ", written, StringComparison.Ordinal);
+        Assert.Contains("M06 — ", written, StringComparison.Ordinal);
+        Assert.Contains("M11 — ", written, StringComparison.Ordinal);
+        Assert.Contains("! délai dépassé", written, StringComparison.Ordinal);
+    }
+
+    /// <summary>Le dossier d'un autre compte en fin de valeur : son nom est masqué, et ce qui est attendu reste lisible.</summary>
+    [Theory]
+    [InlineData("aucune", "[compte] (attendu : aucune)")]
+    [InlineData(null, "1 exclusion : %SystemDrive%\\Users\\[compte]")]
+    public void A_masked_folder_does_not_take_the_expected_value_with_it(string? expected, string shown)
+    {
+        var text = new StringWriter();
+        var finding = new Finding { Id = "M01.a", Title = "a", Status = FindingStatus.Problem, Current = @"1 exclusion : C:\Users\Bob", Expected = expected, Explanation = "e" };
+
+        TextReport.Write(Report("x") with { Modules = [new ModuleResult("M01", "Modifications", [finding], TimeSpan.Zero)] }, text, useColor: false, NoNames);
+
+        Assert.Contains(shown + Environment.NewLine, text.ToString(), StringComparison.Ordinal);
+        Assert.DoesNotContain("Bob", text.ToString(), StringComparison.Ordinal);
+    }
+
     [Fact]
     public void A_wanted_finding_says_what_it_was()
     {

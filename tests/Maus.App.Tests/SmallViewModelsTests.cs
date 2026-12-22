@@ -1267,6 +1267,115 @@ public sealed class SmallViewModelsTests
         Assert.Contains("ne connaît pas la limite", WorkshopViewModel.CoolingVerdict(new(40, 95, null), cpu, null, null, new(0, 0)).Text, StringComparison.Ordinal);
     }
 
+    /// <summary>« Pas revenu au calme » demande une température lue jusqu'au bout ; sinon la durée est inconnue, et le verdict ne change pas.</summary>
+    [Fact]
+    public void The_cooling_test_does_not_judge_a_return_to_calm_it_could_not_read()
+    {
+        var cpu = new Maus.Core.Workshop.CpuTestResult(8, TimeSpan.FromMinutes(5), 1000, 0, false, null);
+
+        var (outcome, unread) = WorkshopViewModel.CoolingVerdict(new(40, 70, null), cpu, 95, null, new(0, 0), calmRead: false);
+        Assert.Equal(TestOutcome.Good, outcome);
+        Assert.Contains("n'a plus été lue pendant le retour au calme", unread, StringComparison.Ordinal);
+        Assert.DoesNotContain("Pas revenu au calme", unread, StringComparison.Ordinal);
+
+        var (_, read) = WorkshopViewModel.CoolingVerdict(new(40, 70, null), cpu, 95, null, new(0, 0), calmRead: true);
+        Assert.Contains("Pas revenu au calme en 2 minutes.", read, StringComparison.Ordinal);
+        Assert.DoesNotContain("n'a plus été lue", read, StringComparison.Ordinal);
+
+        // Déjà revenu au calme : la suite n'a pas à être lue.
+        Assert.Contains("Revenu au calme en 20 s.", WorkshopViewModel.CoolingVerdict(new(40, 70, 20), cpu, 95, null, new(0, 0), calmRead: false).Text, StringComparison.Ordinal);
+    }
+
+    /// <summary>Une mesure ancienne ne compte pas comme la température du retour au calme.</summary>
+    [Theory]
+    [InlineData(0, "Pas revenu au calme en 2 minutes.")]
+    [InlineData(60, "n'a plus été lue pendant le retour au calme")]
+    public void The_cooling_test_ignores_an_old_reading_after_the_load(int age, string expected) => UiThread.Run(async () =>
+    {
+        using var bench = new TestBench();
+        var degrees = 45;
+        var stopped = false;
+        bench.Fake.Answers["SampleSensorsAsync"] = _ => stopped ? new TimeoutException("essai")
+            : Reading() is var reading ? reading with { Snapshot = reading.Snapshot with { At = DateTimeOffset.Now.AddSeconds(-age), CpuTemperatureC = degrees } } : null!;
+        WorkshopViewModel? shown = null;
+        using var workshop = new WorkshopViewModel((_, _) => true, bench.Store)
+        {
+            Checkpoint = new MemoryCheckpoint(),
+            CoolingRest = TimeSpan.FromMilliseconds(500),
+            CoolingCalm = TimeSpan.FromSeconds(3),
+            ReadHardwareErrors = _ => new(0, 0),
+            RunCpuLoad = async (options, _, _, _) =>
+            {
+                // La charge fait monter la température, puis les mesures s'arrêtent.
+                degrees = 80;
+                await UntilRead(shown!, 80);
+                stopped = true;
+                return new Maus.Core.Workshop.CpuTestResult(1, options.Duration, 100, 0, false, null);
+            },
+        };
+        shown = workshop;
+
+        await Call(workshop, "RunCoolingTestAsync");
+        Assert.Contains("pic à 80 °C", workshop.CoolingStatus, StringComparison.Ordinal);
+        Assert.Contains(expected, workshop.CoolingStatus, StringComparison.Ordinal);
+    });
+
+    /// <summary>Mesure jusqu'à lire cette température : une mesure demandée pendant une autre ne compte pas.</summary>
+    private static async Task UntilRead(WorkshopViewModel workshop, double degrees)
+    {
+        do
+        {
+            await Task.Delay(50);
+            await Call(workshop, "SampleLiveAsync");
+        }
+        while (workshop.Live.Samples.LastOrDefault()?.CpuTemperatureC != degrees);
+    }
+
+    /// <summary>Lecture coupée cinq secondes, puis reprise au calme : la durée n'est donnée que si la coupure est plus courte que la limite.</summary>
+    [Theory]
+    [InlineData(15, "Revenu au calme en")]
+    [InlineData(3, "n'a plus été lue pendant le retour au calme")]
+    public void The_cooling_test_gives_no_duration_when_the_calm_is_found_after_a_gap(int grace, string expected) => UiThread.Run(async () =>
+    {
+        using var bench = new TestBench();
+        var degrees = 45;
+        var stopped = false;
+        var back = long.MaxValue;
+        bench.Fake.Answers["SampleSensorsAsync"] = _ => stopped && DateTime.UtcNow.Ticks < Volatile.Read(ref back) ? new TimeoutException("essai")
+            : Reading() is var reading ? reading with { Snapshot = reading.Snapshot with { At = DateTimeOffset.Now, CpuTemperatureC = degrees } } : null!;
+        WorkshopViewModel? shown = null;
+        using var workshop = new WorkshopViewModel((_, _) => true, bench.Store)
+        {
+            Checkpoint = new MemoryCheckpoint(),
+            CoolingRest = TimeSpan.FromMilliseconds(500),
+            CoolingCalm = TimeSpan.FromSeconds(30),
+            CoolingGrace = TimeSpan.FromSeconds(grace),
+            ReadHardwareErrors = _ => new(0, 0),
+            RunCpuLoad = async (options, _, _, _) =>
+            {
+                degrees = 80;
+                await UntilRead(shown!, 80);
+                stopped = true;
+                return new Maus.Core.Workshop.CpuTestResult(1, options.Duration, 100, 0, false, null);
+            },
+        };
+        shown = workshop;
+        workshop.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(workshop.CoolingStatus) && workshop.CoolingStatus == "Retour au calme…")
+            {
+                degrees = 45;
+                Volatile.Write(ref back, DateTime.UtcNow.AddSeconds(5).Ticks);
+            }
+        };
+
+        await Call(workshop, "RunCoolingTestAsync");
+        Assert.Contains("pic à 80 °C", workshop.CoolingStatus, StringComparison.Ordinal);
+        Assert.Contains(expected, workshop.CoolingStatus, StringComparison.Ordinal);
+        Assert.Equal(grace == 15, workshop.CoolingStatus.Contains("Revenu au calme en", StringComparison.Ordinal));
+        Assert.DoesNotContain("Pas revenu au calme", workshop.CoolingStatus, StringComparison.Ordinal);
+    });
+
     [Fact]
     public void The_cooling_test_counts_the_hardware_errors_noted_by_windows()
     {
@@ -1885,7 +1994,7 @@ public sealed class SmallViewModelsTests
         Assert.Equal(2, questions);
     });
 
-    /// <summary>La charge combinée et le bilan complet disent quand la chaleur de la carte graphique ne peut pas les arrêter.</summary>
+    /// <summary>Le test de la mémoire vidéo, la charge combinée et le bilan complet disent quand la chaleur de la carte graphique ne peut pas les arrêter.</summary>
     [Theory]
     [InlineData(null, true)]
     [InlineData(90, false)]
@@ -1904,11 +2013,46 @@ public sealed class SmallViewModelsTests
         { GpuProvider = new FakeCards(), ReadDrives = () => [] };
         workshop.VramAdapter = new("Carte d'essai", new(99, "Carte d'essai", 4L << 30));
 
+        // La mémoire vidéo d'abord, sans aucune mesure avant : le test prend la sienne avant de poser sa question.
+        await Call(workshop, "RunVramTestAsync");
         await Call(workshop, "RunCombinedTestAsync");
         await Call(workshop, "RunFullCheckAsync");
-        Assert.Equal(2, questions.Count);
+        Assert.Equal(3, questions.Count);
         Assert.All(questions, q => Assert.Equal(said, q.Contains("seuil de température pour la carte graphique", StringComparison.Ordinal)));
-        Assert.All(questions, q => Assert.Contains("s'arrête tout seul si une température devient trop haute", q, StringComparison.Ordinal));
+        Assert.All(questions.Skip(1), q => Assert.Contains("s'arrête tout seul si une température devient trop haute", q, StringComparison.Ordinal));
+    });
+
+    /// <summary>PC à deux cartes, dont une seule donne son seuil : la question du test de la mémoire vidéo juge la carte choisie.</summary>
+    [Theory]
+    [InlineData("Carte au seuil lu", false)]
+    [InlineData("Carte sans seuil", true)]
+    public void The_video_memory_question_judges_the_chosen_card(string chosen, bool said) => UiThread.Run(async () =>
+    {
+        using var bench = new TestBench();
+        bench.Fake.Answers["SampleSensorsAsync"] = _ => Reading() is var reading
+            ? reading with
+            {
+                Snapshot = reading.Snapshot with
+                {
+                    Gpus =
+                    [
+                        new("Carte au seuil lu", 10, 50, null, null, null, null, null, null, 90),
+                        new("Carte sans seuil", 10, 50, null, null, null, null, null, null, null),
+                    ],
+                },
+            }
+            : null!;
+        var questions = new List<string>();
+        using var workshop = new WorkshopViewModel((_, text) =>
+        {
+            questions.Add(text);
+            return false;
+        }, bench.Store)
+        { GpuProvider = new FakeCards() };
+        workshop.VramAdapter = new(chosen, new(99, chosen, 4L << 30));
+
+        await Call(workshop, "RunVramTestAsync");
+        Assert.Equal(said, Assert.Single(questions).Contains("seuil de température pour la carte graphique", StringComparison.Ordinal));
     });
 
     [Fact]
@@ -2872,6 +3016,11 @@ public sealed class SmallViewModelsTests
         var cut = new SoftwareChoice(new("Nom coupé", "Exemple.Nom…", "3.0", "3.1"));
         Assert.False(cut.CanUpdate);
         Assert.Contains("identifiant tronqué par winget", cut.Detail, StringComparison.Ordinal);
+
+        // Une seule infobulle pour les deux cas : elle renvoie à la raison écrite sous le nom, sans en donner une autre.
+        var tooltip = Maus.App.Appearance.WhyDisabled.Reason(nameof(SoftwareChoice.CanUpdate));
+        Assert.Contains("sous son nom", tooltip, StringComparison.Ordinal);
+        Assert.DoesNotContain("winget", tooltip, StringComparison.Ordinal);
     }
 
     [Fact]

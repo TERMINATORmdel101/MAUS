@@ -38,7 +38,7 @@ if (git -C $root status --porcelain) { Write-Warning "Modifications non enregist
 
 # 0. Compilation sans avertissement et tests : sinon, pas de paquet.
 $solution = Join-Path $root 'Maus.slnx'
-dotnet build $solution -c Release -warnaserror --disable-build-servers -nologo -p:RestoreLockedMode=true
+dotnet build $solution -c Release --no-incremental -warnaserror --disable-build-servers -nologo -p:RestoreLockedMode=true
 if ($LASTEXITCODE -ne 0) { throw "Compilation en échec (code $LASTEXITCODE) : pas de paquet" }
 dotnet test $solution -c Release --no-build -nologo
 if ($LASTEXITCODE -ne 0) { throw "Tests en échec (code $LASTEXITCODE) : pas de paquet" }

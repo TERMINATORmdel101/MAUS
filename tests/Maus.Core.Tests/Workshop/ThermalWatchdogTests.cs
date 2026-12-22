@@ -300,6 +300,25 @@ public class ThermalWatchdogTests
         Assert.NotNull(ThermalWatchdog.GraphicsCaveat(null));
     }
 
+    /// <summary>Deux cartes : la mise en garde parle de la carte testée, pas de celle dont le seuil est lu.</summary>
+    [Fact]
+    public void With_two_graphics_cards_the_tested_one_decides_the_warning()
+    {
+        var one = Sample(gpuC: 60, gpuSlowdown: 90);
+        var two = one with { Gpus = [.. one.Gpus, new GpuSensor("Radeon RX 6600", 99, 60, 2000, null, 90, null, null, null, null)] };
+
+        Assert.Null(ThermalWatchdog.GraphicsCaveat(two, "RTX 4070"));
+        Assert.NotNull(ThermalWatchdog.GraphicsCaveat(two, "Radeon RX 6600"));
+
+        // Nom inconnu de la mesure : une carte seule est la bonne, entre deux MAUS ne devine pas.
+        Assert.NotNull(ThermalWatchdog.GraphicsCaveat(two, "Autre nom"));
+        Assert.Null(ThermalWatchdog.GraphicsCaveat(one, "Autre nom"));
+        Assert.NotNull(ThermalWatchdog.GraphicsCaveat(null, "RTX 4070"));
+
+        // Même carte donnée deux fois par Windows : une seule entrée porte la mesure.
+        Assert.Null(ThermalWatchdog.GraphicsCaveat(one with { Gpus = [.. one.Gpus, one.Gpus[0] with { TemperatureC = null, SlowdownTemperatureC = null }] }, "RTX 4070"));
+    }
+
     [Fact]
     public void Temperature_read_before_the_test_must_keep_arriving()
     {

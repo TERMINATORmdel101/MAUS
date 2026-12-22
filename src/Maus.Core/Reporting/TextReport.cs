@@ -37,7 +37,8 @@ public static class TextReport
             writer.WriteLine(unknown);
         }
 
-        foreach (var module in report.Modules)
+        // Les modules non choisis sont déjà nommés sous le score.
+        foreach (var module in report.Modules.Where(m => !m.NotChosen))
         {
             writer.WriteLine();
             WriteColored(writer, useColor, module.WorstStatus, Shown($"[{Symbol(module.WorstStatus)}] {module.ModuleId} — {module.Title}"));
@@ -50,13 +51,14 @@ public static class TextReport
             foreach (var finding in module.Findings)
             {
                 WriteColored(writer, useColor, finding.Status, $"    {Symbol(finding.Status)} {Shown(finding.Title)}");
+                // Chaque valeur est masquée à part : un nom de dossier retiré n'emporte pas la suite de la phrase.
                 var values = finding switch
                 {
-                    { Current: not null, Expected: not null } => T(" : {0} (attendu : {1})", finding.Current, finding.Expected),
-                    { Current: not null } => T(" : {0}", finding.Current),
+                    { Current: not null, Expected: not null } => T(" : {0} (attendu : {1})", Shown(finding.Current), Shown(finding.Expected)),
+                    { Current: not null } => T(" : {0}", Shown(finding.Current)),
                     _ => string.Empty,
                 };
-                writer.WriteLine(Shown(values));
+                writer.WriteLine(values);
                 if (finding.AcknowledgedFrom is not null)
                 {
                     writer.WriteLine($"        {Labels.Of(finding)}");

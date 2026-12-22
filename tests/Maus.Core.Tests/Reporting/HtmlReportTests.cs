@@ -77,6 +77,16 @@ public class HtmlReportTests
         Assert.DoesNotContain("http", withoutLogo, StringComparison.OrdinalIgnoreCase);
     }
 
+    /// <summary>Le dossier d'un autre compte en fin de valeur : son nom est masqué, « Attendu » garde sa ligne.</summary>
+    [Fact]
+    public void A_masked_folder_leaves_the_expected_value_on_its_line()
+    {
+        var html = HtmlReport.Build(new HtmlReportInput { Privacy = NoNames, After = Report(FindingStatus.Problem, @"1 exclusion : C:\Users\Bob") });
+
+        Assert.Contains(@"\Users\[compte]<br>Attendu : masqué (0)", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("Bob", html, StringComparison.Ordinal);
+    }
+
     /// <summary>Sans nouvel audit, l'« après » est encore l'audit d'avant : le rapport le dit et ne compare rien.</summary>
     [Fact]
     public void A_report_without_a_verification_audit_says_so_and_compares_nothing()

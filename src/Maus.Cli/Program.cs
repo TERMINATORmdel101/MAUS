@@ -159,7 +159,7 @@ if (only.Count > 0)
         return 1;
     }
 
-    if (AuditScope.OnlyChosenModules(Has("--summary"), htmlPath))
+    if (AuditScope.OnlyChosenModules(json, fixMode || Has("--ack"), htmlPath))
     {
         engine = new AuditEngine(engine.Modules.Where(m => only.Contains(m.Id)));
     }

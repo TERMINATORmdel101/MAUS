@@ -161,11 +161,14 @@ public sealed partial class WorkshopViewModel
 
             CoolingStatus = T("Retour au calme…");
             var began = DateTimeOffset.Now;
-            while (DateTimeOffset.Now - began < TimeSpan.FromMinutes(2) && !cancellation.IsCancellationRequested)
+            var (lastRead, afterGap) = (began, false);
+            while (DateTimeOffset.Now - began < CoolingCalm && !cancellation.IsCancellationRequested)
             {
                 await Task.Delay(TimeSpan.FromSeconds(2), cancellation.Token);
-                if (CpuDegrees() is { } now)
+                // Une mesure ancienne n'est pas la température du moment : les mesures peuvent s'être arrêtées depuis la charge.
+                if (Live.Samples.LastOrDefault() is { CpuTemperatureC: { } now } sample && DateTimeOffset.Now - sample.At <= CoolingGrace)
                 {
+                    (lastRead, afterGap) = (sample.At, sample.At - lastRead > CoolingGrace);
                     after.Add(((DateTimeOffset.Now - began).TotalSeconds, now));
                     if (now <= idle.Average() + CoolingResult.CalmMarginC)
                     {
@@ -182,6 +185,13 @@ public sealed partial class WorkshopViewModel
                     + HardwareErrorsNote(hardwareErrors) + (errors > 0 ? string.Empty : HardwareErrorsAdvice(hardwareErrors))
                     + " " + T("MAUS n'a pas pu lire la température pendant la charge : pas de résultat.")).TrimStart();
                 return;
+            }
+
+            // Calme trouvé après une coupure de la lecture : il a pu revenir pendant celle-ci, sa durée n'a pas été mesurée.
+            var calmUndated = afterGap && cooling.BackInSeconds is not null;
+            if (calmUndated)
+            {
+                cooling = cooling with { BackInSeconds = null };
             }
 
             // Le carnet de santé garde chaque test, daté ; il reprend l'ancien chiffre sans date de cooling.txt.
@@ -201,7 +211,9 @@ public sealed partial class WorkshopViewModel
                     return false;
                 }
             });
-            var (outcome, text) = CoolingVerdict(cooling, result, limit, previous, hardwareErrors);
+            // Lue jusqu'au bout du retour au calme : sinon, MAUS ne sait pas s'il a eu lieu.
+            var calmRead = !calmUndated && after.Count > 0 && after[^1].Seconds >= (CoolingCalm - CoolingGrace).TotalSeconds;
+            var (outcome, text) = CoolingVerdict(cooling, result, limit, previous, hardwareErrors, calmRead);
             Report(outcome);
             CoolingStatus = text
                 + (kept ? string.Empty : " " + T("Ce résultat n'a pas pu être noté dans le carnet de santé."));
@@ -249,6 +261,12 @@ public sealed partial class WorkshopViewModel
     /// <summary>Mesure au repos avant la charge ; remplaçable pour les tests.</summary>
     internal TimeSpan CoolingRest { get; init; } = TimeSpan.FromSeconds(30);
 
+    /// <summary>Retour au calme le plus long, après la charge ; remplaçable pour les tests.</summary>
+    internal TimeSpan CoolingCalm { get; init; } = TimeSpan.FromMinutes(2);
+
+    /// <summary>Âge d'une mesure, ou écart entre deux mesures, au-delà duquel le retour au calme n'est plus suivi ; remplaçable pour les tests.</summary>
+    internal TimeSpan CoolingGrace { get; init; } = ThermalWatchdog.Grace;
+
     /// <summary>Dernier refus affiché faute de température.</summary>
     private string? _coolingRefusal;
 
@@ -265,7 +283,8 @@ public sealed partial class WorkshopViewModel
     /// <param name="limitC">Limite de température du processeur, si elle est connue.</param>
     /// <param name="previous">Dernier test noté avant celui-ci.</param>
     /// <param name="hardwareErrors"><c>null</c> si le journal n'a pas pu être lu.</param>
-    internal static (TestOutcome Outcome, string Text) CoolingVerdict(CoolingResult cooling, CpuTestResult cpu, int? limitC, HealthLogEntry? previous, WheaCount? hardwareErrors)
+    /// <param name="calmRead">La température a été lue pendant tout le retour au calme : sans cela, sa durée est inconnue.</param>
+    internal static (TestOutcome Outcome, string Text) CoolingVerdict(CoolingResult cooling, CpuTestResult cpu, int? limitC, HealthLogEntry? previous, WheaCount? hardwareErrors, bool calmRead = true)
     {
         ArgumentNullException.ThrowIfNull(cooling);
         ArgumentNullException.ThrowIfNull(cpu);
@@ -277,7 +296,9 @@ public sealed partial class WorkshopViewModel
         }
 
         var measured = T("Au repos {0:0} °C, pic à {1:0} °C : +{2:0} °C.", cooling.IdleC, cooling.PeakC, cooling.RiseC)
-            + " " + (cooling.BackInSeconds is { } back ? T("Revenu au calme en {0:0} s.", back) : T("Pas revenu au calme en 2 minutes."));
+            + " " + (cooling.BackInSeconds is { } back ? T("Revenu au calme en {0:0} s.", back)
+                : calmRead ? T("Pas revenu au calme en 2 minutes.")
+                : T("La température n'a plus été lue pendant le retour au calme : MAUS ne peut pas dire en combien de temps le processeur a refroidi."));
         if (cpu.Errors > 0)
         {
             return (TestOutcome.Problem, T("INSTABLE : {0} erreur(s) de calcul. Revenez aux réglages d'origine du BIOS (overclocking, tension) et vérifiez le refroidissement.", cpu.Errors) + note + " " + measured);
@@ -342,7 +363,7 @@ public sealed partial class WorkshopViewModel
         await SampleBeforeTestAsync();
         if (!_confirm(T("Lancer la charge combinée ?"), Maus.Core.Reporting.ConfirmationText.Build(
             T("Pendant 5 minutes, tous les cœurs du processeur travaillent à 100 % pendant que MAUS écrit et relit {0:0.0} Go de mémoire vidéo.", bytes / 1073741824.0),
-            T("Le PC chauffera et ses ventilateurs accéléreront. Le test s'arrête tout seul si une température devient trop haute.") + HeavyWarning(CpuMode) + TemperatureCaveat() + GraphicsCaveat())))
+            T("Le PC chauffera et ses ventilateurs accéléreront. Le test s'arrête tout seul si une température devient trop haute.") + HeavyWarning(CpuMode) + TemperatureCaveat() + GraphicsCaveat(adapter.Name))))
         {
             return;
         }

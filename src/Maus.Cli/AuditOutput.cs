@@ -17,10 +17,11 @@ internal static class AuditExit
 internal static class AuditScope
 {
     /// <summary>
-    /// Un résumé ou un rapport HTML annonce un score de santé : les autres modules y restent, comptés comme non choisis, pour que ce score
-    /// se dise partiel. Une correction ne change rien à cette règle : son rapport avant/après annonce un score, lui aussi.
+    /// Un résumé, un rapport HTML ou le rapport texte annonce un score de santé : les autres modules y restent, comptés comme non choisis,
+    /// pour que ce score se dise partiel. Le JSON, --plan, --ack et une correction sans rapport n'en annoncent pas.
     /// </summary>
-    public static bool OnlyChosenModules(bool summary, string? htmlPath) => !summary && htmlPath is null;
+    /// <param name="noReport">La commande n'écrit pas de rapport d'audit : --plan, --ack, ou une correction (son rapport HTML compte à part).</param>
+    public static bool OnlyChosenModules(bool json, bool noReport, string? htmlPath) => htmlPath is null && (json || noReport);
 }
 
 /// <summary>Le fichier du rapport HTML : contrôlé avant l'audit, qui peut durer plusieurs minutes, et avant toute correction.</summary>

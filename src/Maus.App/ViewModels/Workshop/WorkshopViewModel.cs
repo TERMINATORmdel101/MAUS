@@ -487,11 +487,12 @@ public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
         ThermalWatchdog.Caveat(CpuTemperatureState()) is { } caveat ? Environment.NewLine + Environment.NewLine + caveat : string.Empty;
 
     /// <summary>
-    /// Même mise en garde pour la carte graphique, dans les tests qui la font travailler aussi. Vide si une carte donne sa température et
+    /// Même mise en garde pour la carte graphique, dans les tests qui la font travailler. Vide si une carte donne sa température et
     /// son seuil, ou s'il n'y a pas de carte à tester.
     /// </summary>
-    private string GraphicsCaveat() =>
-        !_noDedicatedGpu && ThermalWatchdog.GraphicsCaveat(Live.Samples.LastOrDefault()) is { } caveat ? Environment.NewLine + Environment.NewLine + caveat : string.Empty;
+    /// <param name="tested">Nom de la carte testée : seule sa mesure compte alors, pas celle d'une autre carte du PC.</param>
+    private string GraphicsCaveat(string? tested = null) =>
+        !_noDedicatedGpu && ThermalWatchdog.GraphicsCaveat(Live.Samples.LastOrDefault(), tested) is { } caveat ? Environment.NewLine + Environment.NewLine + caveat : string.Empty;
 
     /// <summary>
     /// État de l'arrêt automatique sur la chaleur du processeur : d'après la dernière mesure si les capteurs ont déjà tourné,
@@ -1759,6 +1760,8 @@ public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
             return;
         }
 
+        // Avant la question : ce qu'elle dit de l'arrêt sur la chaleur de la carte dépend de cette mesure.
+        await SampleBeforeTestAsync();
         var maximum = VramTest.MaximumBytes(adapter.DedicatedBytes, AvailableVideoMemory(adapter));
         var bytes = VramSize.Value switch
         {
@@ -1766,7 +1769,7 @@ public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
             < 0 => Math.Min(VramTest.SuggestedBytes(adapter.DedicatedBytes), maximum),
             _ => Math.Min(VramSize.Value, maximum),
         };
-        if (!Ask(T("Lancer le test de la mémoire vidéo ?"), Maus.Core.Reporting.ConfirmationText.Build(T("MAUS va écrire puis relire des motifs sur {0:0.0} Go de la mémoire de « {1} ». Fermez vos jeux et applications 3D pendant le test ; il s'arrête à tout moment avec « Arrêter le test ».", bytes / 1073741824.0, adapter.Name), reminder: Maus.Core.Legal.Disclaimer.TestReminder)))
+        if (!Ask(T("Lancer le test de la mémoire vidéo ?"), Maus.Core.Reporting.ConfirmationText.Build(T("MAUS va écrire puis relire des motifs sur {0:0.0} Go de la mémoire de « {1} ». Fermez vos jeux et applications 3D pendant le test ; il s'arrête à tout moment avec « Arrêter le test ».", bytes / 1073741824.0, adapter.Name) + GraphicsCaveat(adapter.Name), reminder: Maus.Core.Legal.Disclaimer.TestReminder)))
         {
             return;
         }

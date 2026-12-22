@@ -82,14 +82,15 @@ public sealed class AuditOutputTests : IDisposable
         }
     }
 
-    /// <summary>Tout ce qui annonce un score garde les modules non choisis, pour le dire partiel ; la liste des constats seule n'en a pas besoin.</summary>
+    /// <summary>Tout ce qui annonce un score (rapport texte, résumé, HTML) garde les modules non choisis, pour le dire partiel ; le reste n'en a pas besoin.</summary>
     [Theory]
-    [InlineData(false, null, true)]
-    [InlineData(true, null, false)]
-    [InlineData(false, "rapport.html", false)]
-    [InlineData(true, "rapport.html", false)]
-    public void The_modules_left_out_stay_in_whatever_gives_a_score(bool summary, string? html, bool onlyChosen) =>
-        Assert.Equal(onlyChosen, AuditScope.OnlyChosenModules(summary, html));
+    [InlineData(false, false, null, false)]
+    [InlineData(true, false, null, true)]
+    [InlineData(false, true, null, true)]
+    [InlineData(false, true, "rapport.html", false)]
+    [InlineData(false, false, "rapport.html", false)]
+    public void The_modules_left_out_stay_in_whatever_gives_a_score(bool json, bool noReport, string? html, bool onlyChosen) =>
+        Assert.Equal(onlyChosen, AuditScope.OnlyChosenModules(json, noReport, html));
 
     [Fact]
     public void A_report_on_a_chosen_module_calls_its_score_partial()

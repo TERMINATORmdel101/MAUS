@@ -433,11 +433,17 @@ public sealed partial class WorkshopViewModel
                 await ReadDrivesAsync();
             }
 
+            // De même pour les cartes graphiques : la question dit si MAUS peut arrêter le test sur la chaleur de celle qui sera testée.
+            if (VramAdapter is null)
+            {
+                await LoadGpuAdaptersAsync();
+            }
+
             await SampleLiveAsync();
         });
         if (!_confirm(T("Lancer le bilan complet du PC ?"), Maus.Core.Reporting.ConfirmationText.Build(
             T("MAUS va enchaîner quatre tests : le processeur (1 minute, tous les cœurs à 100 %), la mémoire vive, la mémoire vidéo et la vitesse du disque (1 Go écrit puis supprimé)."),
-            T("Le PC chauffera et ses ventilateurs accéléreront. Le bilan s'arrête tout seul si une température devient trop haute, et le bouton d'arrêt reste à portée de main.") + HeavyWarning(CpuMode) + TemperatureCaveat() + GraphicsCaveat())))
+            T("Le PC chauffera et ses ventilateurs accéléreront. Le bilan s'arrête tout seul si une température devient trop haute, et le bouton d'arrêt reste à portée de main.") + HeavyWarning(CpuMode) + TemperatureCaveat() + GraphicsCaveat(VramAdapter?.Value.Name))))
         {
             return;
         }

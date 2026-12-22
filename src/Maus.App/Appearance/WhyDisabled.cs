@@ -63,7 +63,7 @@ public static class WhyDisabled
             "CanBackupOrRemove" => T("C'est un pilote de Windows : MAUS ne le sauvegarde pas et ne le supprime pas."),
             "CanReinstall" => T("Seulement pour une carte branchée sur le bus PCI : un adaptateur virtuel ne serait pas recréé."),
             "CanTerminate" => T("MAUS n'arrête pas ce processus : il est protégé ou appartient à un autre compte."),
-            "CanUpdate" => T("winget a coupé le nom de ce logiciel : MAUS ne peut pas le choisir sans risque de se tromper."),
+            "CanUpdate" => T("MAUS ne peut pas mettre ce logiciel à jour d'ici : la raison est écrite sous son nom."),
             "HasCheckedSoftware" => T("Cochez au moins un logiciel."),
             "CanApply" => T("Cochez au moins une correction. Si une opération est en cours, attendez sa fin."),
             "CanConfirm" => T("Cochez au moins une correction. Si une opération est en cours, attendez sa fin."),

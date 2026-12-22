@@ -26,10 +26,10 @@ function Write-Verdict([string[]]$Reasons) {
     "Détails : $out"
 }
 
-# 1. Compilation.
+# 1. Compilation, tout refait à chaque fois (--no-incremental) : un projet déjà compilé ne redonne pas ses avertissements.
 'Compilation (quelques minutes)...'
 $build = Join-Path $out 'compilation.log'
-dotnet build Maus.slnx -c Release -warnaserror --disable-build-servers -nologo -v q | Out-File -Encoding utf8 $build
+dotnet build Maus.slnx -c Release --no-incremental -warnaserror --disable-build-servers -nologo -v q | Out-File -Encoding utf8 $build
 if ($LASTEXITCODE -ne 0) {
     $errors = @(Get-Content -Encoding UTF8 $build | Where-Object { $_ -match ': (error|warning) ' } |
         ForEach-Object { ($_ -replace '\s*\[[^\]]*\]\s*$', '').Trim().Replace("$root\", '') } | Select-Object -Unique)

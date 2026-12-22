@@ -133,13 +133,13 @@
     <!-- Onglets en pastilles (sous-parties de l'atelier). -->
     <Style x:Key="PillTab" TargetType="TabItem">
         <Setter Property="FocusVisualStyle" Value="{StaticResource PillFocusVisual}" />
-        <Setter Property="Cursor" Value="Hand" />
         <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
         <Setter Property="FontWeight" Value="SemiBold" />
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="TabItem">
-                    <Border x:Name="Bd" CornerRadius="15" Padding="14,5" Margin="0,0,6,0" BorderThickness="1"
+                    <!-- La main est sur la pastille seule : posée sur le TabItem, elle passerait aussi sur toute la page qu'il contient. -->
+                    <Border x:Name="Bd" Cursor="Hand" CornerRadius="15" Padding="14,5" Margin="0,0,6,0" BorderThickness="1"
                             BorderBrush="{DynamicResource PastelGreyStroke}" Background="{DynamicResource PastelGrey}">
                         <ContentPresenter x:Name="Content" ContentSource="Header" />
                     </Border>
@@ -483,7 +483,6 @@
         <Setter Property="appearance:Motion.HoverNudge" Value="True" />
         <Setter Property="appearance:Motion.PopIcon" Value="True" />
         <Setter Property="FocusVisualStyle" Value="{StaticResource MausFocusVisual}" />
-        <Setter Property="Cursor" Value="Hand" />
         <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
         <Setter Property="HeaderTemplate">
             <Setter.Value>
@@ -500,8 +499,8 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="TabItem">
-                    <!-- Le raccourci s'affiche sur l'entrée seule : posée sur le TabItem, l'infobulle passait aussi sur toute la page qu'il contient. -->
-                    <Border x:Name="Bd" CornerRadius="8" Padding="10,8" Margin="0,2" Background="Transparent" BorderThickness="3,0,0,0" BorderBrush="Transparent"
+                    <!-- Le raccourci et la main sont sur l'entrée seule : posés sur le TabItem, ils passaient aussi sur toute la page qu'il contient. -->
+                    <Border x:Name="Bd" Cursor="Hand" CornerRadius="8" Padding="10,8" Margin="0,2" Background="Transparent" BorderThickness="3,0,0,0" BorderBrush="Transparent"
                             ToolTip="{Binding Path=(AutomationProperties.AcceleratorKey), RelativeSource={RelativeSource TemplatedParent}}">
                         <ContentPresenter ContentSource="Header" VerticalAlignment="Center" />
                     </Border>

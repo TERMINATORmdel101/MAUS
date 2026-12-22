@@ -52,7 +52,8 @@ public sealed partial class PrivacyFilter
 
         // Le dossier de tout autre compte du PC : son nom n'est connu d'aucune des règles ci-dessus. Les dossiers de Windows qui ne sont
         // à personne restent, seulement quand le nom est entier (fin de ligne ou séparateur d'une liste) : « Public Durand » serait un compte.
-        _rules.Add((new Regex(@"[A-Za-z]:[\\/]Users[\\/](?!(?:Public|Default|All Users)\s*(?:[\\/:*?""<>|;,)\r\n]|$))[^\\/:*?""<>|;]+", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant),
+        // Le nom retiré s'arrête à la fin de sa ligne : la suivante est une autre valeur.
+        _rules.Add((new Regex(@"[A-Za-z]:[\\/]Users[\\/](?!(?:Public|Default|All Users)\s*(?:[\\/:*?""<>|;,)\r\n]|$))[^\\/:*?""<>|;\r\n]+", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant),
             @"%SystemDrive%\Users\" + T("[compte]"), T("dossier d'un autre compte")));
     }
 
