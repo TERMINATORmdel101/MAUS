@@ -86,7 +86,7 @@ Pas de grande nouveauté : MAUS a été relu en entier par Claude (une IA d'Anth
 - **Clé USB** : MAUS dit quelle part a été testée. **Batterie** : l'autonomie est donnée en fourchette. **Connexion** : une seule réponse perdue n'accuse plus personne.
 - **Espace du disque** : l'analyse va plus vite, entre dans les dossiers OneDrive gardés sur le PC sans rien faire télécharger, et compare la place comptée à celle que Windows dit occupée.
 - **Benchmark** : ni les scènes ni l'échelle des points ne changent. Une panne donne sa vraie raison, une passe sur batterie ou interrompue le dit, et un changement de pièce est noté.
-- **Carte graphique et mémoire** : beaucoup de cartes AMD et de puces Intel sont mieux reconnues, et leur pilote est comparé au bon. En mode technicien, la fiche mémoire des Ryzen dit pourquoi une valeur manque. Les versions de pilotes de référence restent celles du 16/12/2026.
+- **Carte graphique et mémoire** : beaucoup de cartes AMD et de puces Intel sont mieux reconnues, et leur pilote est comparé au bon. En mode technicien, la fiche mémoire des Ryzen dit pourquoi une valeur manque. Les versions de pilotes de référence, relues le 22/12/2026 sur les pages des fabricants, sont les mêmes que dans la 0.8.8.
 
 ### Page Suivi
 

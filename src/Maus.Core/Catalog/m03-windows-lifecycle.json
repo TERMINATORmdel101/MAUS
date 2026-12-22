@@ -18,7 +18,7 @@
 //   https://support.microsoft.com/help/5124010 (révisions 26100.9550 et 26200.9550, comme la page release-information ;
 //   la page du package écrit 26100.9546, mais aucune révision publique n'existe entre les deux)
 {
-  "reviewed": "2026-11-24",
+  "reviewed": "2026-12-22",
   "source": "https://learn.microsoft.com/en-us/windows/release-health/windows11-release-information",
   "windows10EndOfSupport": "2025-10-14",
   "releases": [
