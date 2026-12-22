@@ -288,6 +288,38 @@ public sealed class PagesTests(HiddenMaus maus) : IClassFixture<HiddenMaus>
         await FinishAsync();
     });
 
+    /// <summary>Accueil, simple et complet : la carte du dernier plantage, entière et utilisable au clavier. Le plantage est inventé.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public Task The_home_shows_the_last_crash_until_it_is_understood(bool technician) => maus.RunAsync(async () =>
+    {
+        HiddenMaus.UseMode(technician);
+        var (window, model) = HiddenMaus.Open();
+        model.LastCrashSource = () => new LastCrash(DateTime.Now.AddDays(-1), CrashTimelineKind.BlueScreen, 0x1A);
+        await model.ShowLastCrashAsync(UserPreferences.Default, firstOpening: false);
+        await ShowAsync(window, "accueil après un écran bleu");
+
+        IEnumerable<TextBlock> Shown(string? text) => Find<TextBlock>((DependencyObject)window.Content).Where(t => t.Text == text && t.ActualHeight > 0);
+        foreach (var text in new[] { model.LastCrashTitle, model.LastCrashWhen, model.LastCrashCause, model.LastCrashFirstStep })
+        {
+            Assert.Equal(TextWrapping.Wrap, Assert.Single(Shown(text)).TextWrapping);
+        }
+
+        Button Of(ICommand command) => Find<Button>((DependencyObject)window.Content).Single(b => ReferenceEquals(b.Command, command));
+        foreach (var (command, label) in new[] { (model.OpenLastCrashToolCommand, model.LastCrashToolLabel), (model.DismissLastCrashCommand, Ui.Understood) })
+        {
+            var button = Of(command);
+            Assert.True(button is { ActualHeight: > 0, Focusable: true, IsTabStop: true, IsEnabled: true });
+            Assert.Equal(label, UIElementAutomationPeer.CreatePeerForElement(button).GetName());
+        }
+
+        model.DismissLastCrashCommand.Execute(null);
+        await ShowAsync(window, "accueil après « J'ai compris »");
+        Assert.Empty(Shown("Votre PC a eu un écran bleu"));
+        await FinishAsync();
+    });
+
     /// <summary>
     /// Les cartes du Suivi qui se remplissent en s'affichant : chacune est vraiment chargée, dans une fenêtre qui ne reçoit que des
     /// messages. Sans son abonnement à « Loaded » ou « IsVisibleChanged », la carte resterait vide chez la personne.

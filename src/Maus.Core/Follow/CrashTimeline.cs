@@ -34,6 +34,9 @@ public sealed record CrashTimelineLine(DateTime When, bool HasTime, CrashTimelin
     /// <summary>Numéro du correctif lu par WMI (« KB5127694 »), quand le titre de Windows Update le nomme déjà, parfois sans ce « KB ».</summary>
     public string? HotFix { get; init; }
 
+    /// <summary>Code d'arrêt d'un écran bleu ; <c>null</c> s'il est illisible, et pour les autres lignes.</summary>
+    public long? StopCode { get; init; }
+
     public bool IsCrash => Kind is CrashTimelineKind.BlueScreen or CrashTimelineKind.PowerButton or CrashTimelineKind.UnexpectedShutdown;
 
     public string WhenText => When.ToString(HasTime ? "g" : "d", Culture);
@@ -240,10 +243,7 @@ public static partial class CrashTimelineReader
         var local = now.LocalDateTime;
         var since = local.AddDays(-CrashTimeline.Days);
 
-        var kernelPower = SystemLogQuery.Run(logs, WindowsHealthModule.KernelPowerProvider, WindowsHealthModule.KernelPowerIds, since);
-        var wer = SystemLogQuery.Run(logs, WindowsHealthModule.WerProvider, WindowsHealthModule.WerIds, since);
-        var shutdowns = SystemLogQuery.Run(logs, ShutdownProvider, [ShutdownEventId], since);
-        var crashes = Crashes(kernelPower.Events.Concat(wer.Events).Concat(shutdowns.Events).Where(e => e.TimeCreated >= since));
+        var (crashes, crashLogs) = ReadCrashes(logs, since);
 
         var requests = SystemLogQuery.Run(logs, RecentEvents.RestartProvider, [RecentEvents.RestartEventId], since);
         var requestLines = requests.Events.Where(e => e.TimeCreated >= since).Select(Requested).ToList();
@@ -274,7 +274,7 @@ public static partial class CrashTimelineReader
             : State(updateCount, installed);
         CrashTimelineSection[] sections =
         [
-            new(T("Écrans bleus, bouton et arrêts non expliqués"), State(crashes.Count, kernelPower, wer, shutdowns), crashes.Count, kernelPower.Truncated || wer.Truncated || shutdowns.Truncated, FirstError(kernelPower, wer, shutdowns)),
+            new(T("Écrans bleus, bouton et arrêts non expliqués"), State(crashes.Count, crashLogs), crashes.Count, crashLogs.Any(q => q.Truncated), FirstError(crashLogs)),
             new(T("Arrêts et redémarrages demandés"), State(requestLines.Count, requests), requestLines.Count, requests.Truncated, FirstError(requests)),
             new(T("Mises à jour installées"), updateState, updateCount, installed.Truncated, UpdateNote(installed, routine)),
             new(T("Pilotes installés par Windows Update"), State(driverLines.Count, installed), driverLines.Count, installed.Truncated, FirstError(installed)),
@@ -287,6 +287,18 @@ public static partial class CrashTimelineReader
             .ThenByDescending(l => l.IsCrash)
             .ToList();
         return new CrashTimeline(lines, sections, local, SystemLogCoverage.Start(logs));
+    }
+
+    /// <summary>Les écrans bleus, appuis sur le bouton et arrêts non expliqués, avec les trois lectures du journal dont ils viennent.</summary>
+    internal static (List<CrashTimelineLine> Crashes, SystemLogQuery[] Logs) ReadCrashes(IEventLogReader logs, DateTime since)
+    {
+        SystemLogQuery[] queries =
+        [
+            SystemLogQuery.Run(logs, WindowsHealthModule.KernelPowerProvider, WindowsHealthModule.KernelPowerIds, since),
+            SystemLogQuery.Run(logs, WindowsHealthModule.WerProvider, WindowsHealthModule.WerIds, since),
+            SystemLogQuery.Run(logs, ShutdownProvider, [ShutdownEventId], since),
+        ];
+        return (Crashes(queries.SelectMany(q => q.Events).Where(e => e.TimeCreated >= since)), queries);
     }
 
     /// <summary>
@@ -388,7 +400,7 @@ public static partial class CrashTimelineReader
         }.FirstOrDefault(c => c is > 0);
         if (code is { } known)
         {
-            return new CrashTimelineLine(when, true, CrashTimelineKind.BlueScreen, T("Code d'arrêt {0}", HealthParsers.DescribeBugcheckInFull(known)));
+            return new CrashTimelineLine(when, true, CrashTimelineKind.BlueScreen, T("Code d'arrêt {0}", HealthParsers.DescribeBugcheckInFull(known))) { StopCode = known };
         }
 
         if (wer is not null)

@@ -27,7 +27,7 @@ Ou téléchargez l'installateur dans les [Releases](https://github.com/TERMINATO
 1. **Cliquez sur « Tester mon PC »** : MAUS lit votre PC sans changer aucun réglage et vous dit, en français clair, ce qui va, ce qui peut être amélioré et ce qui pose problème.
 2. **Choisissez vos corrections** : chacune dit ce qu'elle change et ses risques connus ; la page Corrections y ajoute son gain, s'il est connu. Avant de les appliquer, MAUS essaie de créer un point de restauration et vous prévient s'il n'y arrive pas (recommandé ; décochable dans la page Corrections).
 3. **Pour revenir en arrière** : sur l'accueil, « Voir l'Historique », à côté de « Dernières corrections » et de leur date (ou « Plus d'outils », page Historique), « Voir mes corrections », puis « Tout annuler » ou « Tout annuler d'aujourd'hui » (si un bouton n'est pas affiché, passez au suivant). MAUS remet les valeurs d'origine, sauf mention contraire ; une valeur changée depuis est laissée telle quelle.
-4. **Pour aller plus loin** (« Plus d'outils ») : l'Atelier (fiche du matériel, températures en direct, tests), la page Suivi et le benchmark visuel. Un PC lent, un démarrage long, un plantage ? Le bouton « Un souci précis ? » mène à la liste des réponses.
+4. **Pour aller plus loin** (« Plus d'outils ») : l'Atelier (fiche du matériel, températures en direct, tests), la page Suivi et le benchmark visuel. Un PC lent, un démarrage long, un plantage ? Le bouton « Un souci précis ? » mène à la liste des réponses. Après un écran bleu ou un arrêt brutal, l'accueil le dit de lui-même à l'ouverture suivante de MAUS, avec une piste et la première chose à faire.
 
 ## In English
 

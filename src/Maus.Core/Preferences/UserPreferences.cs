@@ -189,6 +189,12 @@ public sealed record UserPreferences
     /// </summary>
     public DateTimeOffset? LastFixAt { get; init; }
 
+    /// <summary>
+    /// Date du dernier écran bleu ou arrêt brutal que la personne a vu et compris (<see cref="Follow.CrashNotice"/>) ; <c>null</c> avant.
+    /// Sert à l'affichage seulement.
+    /// </summary>
+    public DateTimeOffset? LastCrashUnderstood { get; init; }
+
     /// <summary>Carte « MAUS a 3 mois » déjà apparue : sa petite fête ne se rejoue pas. Sert à l'affichage seulement.</summary>
     public bool ThreeMonthsCardSeen { get; init; }
 

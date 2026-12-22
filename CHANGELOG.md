@@ -18,6 +18,7 @@ Déjà écrit, pas encore publié.
 - Une explication trop longue s'arrête après un mot entier.
 - **Le lendemain d'une réparation, l'accueil rappelle « Dernières corrections »** avec leur date, et « Voir l'Historique » ouvre la page où elles s'annulent. La ligne disparaît quand il n'y a plus rien à annuler.
 - **L'écran de fin nomme ce que MAUS a changé** : « Ce que MAUS a changé (3) », avec le même compte que « 3 réparations faites ». La liste est repliée au-delà de cinq lignes.
+- **Après un écran bleu ou un arrêt brutal, MAUS le dit à son ouverture suivante** : une carte donne la date, ce que cela peut être (une piste, pas une preuve), la première chose à faire et un bouton vers le bon outil. « J'ai compris » la retire jusqu'au prochain plantage. Elle ne change ni le score ni le nombre de points à voir, et MAUS ne tourne pas en arrière-plan pour cela.
 
 ### Droits administrateur et annulation
 

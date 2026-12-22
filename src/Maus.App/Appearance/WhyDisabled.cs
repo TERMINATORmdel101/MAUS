@@ -68,6 +68,7 @@ public static class WhyDisabled
             "CanApply" => T("Cochez au moins une correction. Si une opération est en cours, attendez sa fin."),
             "CanConfirm" => T("Cochez au moins une correction. Si une opération est en cours, attendez sa fin."),
             "OverlayEnabled" => T("Cochez d'abord « Afficher le compteur au-dessus du jeu »."),
+            "CanOpenLastCrashTool" => AlreadyRunning,
             "CanEnable" => T("La demande d'autorisation est déjà en cours."),
             _ => null,
         };

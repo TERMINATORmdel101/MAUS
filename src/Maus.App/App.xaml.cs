@@ -556,6 +556,13 @@ public partial class App : Application
         }
 
         var preferences = LoadPreferences();
+
+        // Écran bleu ou arrêt brutal depuis la dernière fois : lu à part, la fenêtre est déjà dessinée.
+        if (Current.MainWindow?.DataContext is ViewModels.MainViewModel restarted)
+        {
+            restarted.ShowLastCrashAsync(preferences, s_firstOpening).Forget("dernier plantage : lecture à l'ouverture");
+        }
+
         if (!string.Equals(preferences.LastSeenVersion, AppVersion.Display, StringComparison.Ordinal))
         {
             // 0.8.4 : les nouveautés s'affichent en carte sur l'accueil (fermée par « Compris »), plus en fenêtre.

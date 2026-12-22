@@ -32,7 +32,7 @@ public static class CrashTimelineUi
 {
     public static string Title => T("Mon PC a planté");
 
-    public static string Intro => T("Après un écran bleu ou un redémarrage inattendu : les 30 derniers jours sur une seule liste (écrans bleus, bouton d'alimentation, arrêts non expliqués, arrêts et redémarrages demandés, mises à jour, pilotes, corrections de MAUS). Rien n'est lu avant votre clic. Un jeu qui se ferme sans écran bleu ni arrêt du PC ne laisse pas de ligne ici.");
+    public static string Intro => T("Après un écran bleu ou un redémarrage inattendu : les 30 derniers jours sur une seule liste (écrans bleus, bouton d'alimentation, arrêts non expliqués, arrêts et redémarrages demandés, mises à jour, pilotes, corrections de MAUS). Cette liste n'est lue qu'à votre clic. Un jeu qui se ferme sans écran bleu ni arrêt du PC ne laisse pas de ligne ici.");
 
     public static string CopyLabel => T("Copier pour un réparateur");
 
