@@ -75,6 +75,65 @@ public class HtmlReportTests
     }
 
     [Fact]
+    public void Several_sessions_each_have_their_part_in_order_with_their_time()
+    {
+        static JournalSession Session(string id, int hour, string title) => new()
+        {
+            Id = id,
+            CreatedAt = new DateTimeOffset(2026, 9, 25, hour, 0, 0, TimeSpan.Zero),
+            Entries = { new JournalEntry { ChangeId = title, ModuleId = "M06", ChangeTitle = title, Key = SettingKey.Registry("HKCU", @"Software\X", title), State = EntryState.Applied } },
+        };
+        var (first, second) = (Session("s1", 10, "Première"), Session("s2", 11, "Seconde"));
+
+        var html = HtmlReport.Build(new HtmlReportInput
+        {
+            Before = Report(FindingStatus.Improvable, "1"),
+            After = Report(FindingStatus.Ok, "0"),
+            EarlierSessions = [new(first, [new(new("Première", "Première", ChangeStatus.Applied, "fait"), EffectCheck.Confirmed, "Relue une fois")])],
+            Session = second,
+        });
+
+        foreach (var session in new[] { first, second })
+        {
+            Assert.Contains("<h2>Corrections faites · " + session.CreatedAt.ToLocalTime().ToString("g", Maus.Core.Localization.Texts.Culture) + "</h2>", html, StringComparison.Ordinal);
+            Assert.Contains("maus --revert " + session.Id, html, StringComparison.Ordinal);
+        }
+
+        Assert.Contains("Relue une fois", html, StringComparison.Ordinal);
+        Assert.True(html.IndexOf("<td>Première</td>", StringComparison.Ordinal) < html.IndexOf("<td>Seconde</td>", StringComparison.Ordinal));
+
+        // Une seule séance : son titre reste simple.
+        Assert.Contains("<h2>Corrections faites</h2>", HtmlReport.Build(new HtmlReportInput { After = Report(FindingStatus.Ok, "0"), Session = second }), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_fix_that_wrote_nothing_has_its_line_and_its_reason_but_no_undo()
+    {
+        static VerifiedOutcome Refused(string id) => new(new(id, "Titre " + id, ChangeStatus.Skipped, "Valeur illisible.", NotAllowed: true), EffectCheck.NotChecked, "Valeur illisible.");
+        var empty = new JournalSession { Id = "vide", CreatedAt = DateTimeOffset.Now };
+        var mixed = new JournalSession
+        {
+            Id = "mixte",
+            CreatedAt = DateTimeOffset.Now,
+            Entries = { new JournalEntry { ChangeId = "faite", ModuleId = "M06", ChangeTitle = "Faite", Key = SettingKey.Registry("HKCU", @"Software\X", "faite"), State = EntryState.Applied } },
+        };
+
+        var nothing = HtmlReport.Build(new HtmlReportInput { After = Report(FindingStatus.Ok, "0"), Session = empty, Outcomes = [Refused("a")] });
+        Assert.Contains("<h2>Corrections non faites</h2>", nothing, StringComparison.Ordinal);
+        Assert.Contains("<td>Titre a</td><td>Valeur illisible.</td>", nothing, StringComparison.Ordinal);
+        Assert.DoesNotContain("Comment tout annuler", nothing, StringComparison.Ordinal);
+        Assert.DoesNotContain("--revert", nothing, StringComparison.Ordinal);
+
+        var both = HtmlReport.Build(new HtmlReportInput { After = Report(FindingStatus.Ok, "0"), Session = mixed, Outcomes = [Refused("b")] });
+        Assert.Contains("<td>Faite</td>", both, StringComparison.Ordinal);
+        Assert.Contains("<td>Titre b</td><td>Valeur illisible.</td>", both, StringComparison.Ordinal);
+        Assert.Contains("maus --revert mixte", both, StringComparison.Ordinal);
+
+        // Rien d'écrit et rien à en dire : aucune partie vide.
+        Assert.DoesNotContain("<h2>Corrections", HtmlReport.Build(new HtmlReportInput { After = Report(FindingStatus.Ok, "0"), Session = empty }), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Findings_that_appear_or_disappear_are_listed_like_on_the_comparison_screen()
     {
         static ModuleResult Module(params Finding[] findings) => new("M06", "Interface et effets visuels", findings, TimeSpan.FromSeconds(1));

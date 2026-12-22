@@ -185,8 +185,6 @@ internal static class EngineLauncher
 
     private static Task<ElevatedEngineSession> StartEngineAsync(CancellationToken cancellationToken) => Task.Run(async () =>
     {
-        LastEarlyExitCode = null;
-
         // La demande d'autorisation bloque l'appel jusqu'à la réponse : elle se fait hors du fil de l'interface.
         var exe = Environment.ProcessPath ?? throw new EngineException(Maus.Core.Localization.Texts.T("MAUS.exe introuvable."));
 
@@ -272,26 +270,24 @@ internal static class EngineLauncher
         catch (Exception ex) when (ex is OperationCanceledException or EngineException && !cancellationToken.IsCancellationRequested && HasExited(engine))
         {
             var code = ExitCodeOf(engine);
-            LastEarlyExitCode = code;
             Breadcrumbs.Add("moteur arrêté avant d'avoir répondu (code " + (code?.ToString(CultureInfo.InvariantCulture) ?? "?") + ")");
             throw new EngineException(EarlyExitMessage(code), ex);
         }
     }
 
     /// <summary>
-    /// Code de sortie du moteur du dernier lancement, s'il s'est arrêté avant d'avoir répondu ; <c>null</c> sinon. L'accueil
-    /// simple s'en sert pour dire pourquoi les droits ne se sont pas ouverts.
+    /// Pour l'accueil simple, quand les droits ne se sont pas ouverts : la raison donnée par le lancement du moteur, sinon la
+    /// phrase générale, qui suffit aussi à un simple « Non » à la demande de Windows. Dans tous les cas, rien n'a été changé.
     /// </summary>
-    internal static int? LastEarlyExitCode { get; private set; }
+    internal static string RightsNotOpenedReport(Exception? failure)
+    {
+        if (failure is not EngineException { Message: { Length: > 0 } reason } || failure is EngineDeclinedException { InnerException: Win32Exception })
+        {
+            return Maus.Core.Localization.Texts.T("Les droits n'ont pas été ouverts : rien n'a été changé.");
+        }
 
-    /// <summary>
-    /// Pour l'accueil simple, quand les droits ne se sont pas ouverts : la raison si MAUS la connaît (Windows n'a pas donné
-    /// au moteur une protection indispensable), sinon la phrase générale. Dans les deux cas, rien n'a été changé.
-    /// </summary>
-    internal static string RightsNotOpenedReport(int? earlyExitCode) =>
-        earlyExitCode == Maus.Core.Platform.ProcessHardening.RefusedExitCode
-            ? EarlyExitMessage(earlyExitCode) + " " + Maus.Core.Localization.Texts.T("Rien n'a été changé.")
-            : Maus.Core.Localization.Texts.T("Les droits n'ont pas été ouverts : rien n'a été changé.");
+        return reason + (reason[^1] is '.' or '!' or '?' or '…' ? " " : ". ") + Maus.Core.Localization.Texts.T("Rien n'a été changé.");
+    }
 
     /// <summary>
     /// Ce que l'utilisateur lit quand le moteur s'est arrêté avant de répondre, d'après son code de sortie : Windows ne lui

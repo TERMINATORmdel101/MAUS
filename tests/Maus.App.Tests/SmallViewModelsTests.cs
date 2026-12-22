@@ -144,6 +144,53 @@ public sealed class SmallViewModelsTests
     });
 
     [Fact]
+    public void The_end_of_a_test_is_said_in_one_sentence_and_a_series_waits_for_its_own() => UiThread.Run(async () =>
+    {
+        using var bench = new TestBench();
+        List<string> said = [];
+        using var workshop = new WorkshopViewModel((_, _) => true, bench.Store) { Checkpoint = new MemoryCheckpoint(), TestEnded = said.Add };
+        workshop.Stop(); // aucune mesure du vrai PC pendant ce test
+        using var cancellation = new CancellationTokenSource();
+        async Task RunTest()
+        {
+            await Call(workshop, "StartTestAsync", cancellation, Maus.Core.Workshop.TestTrace.Cpu, false);
+            typeof(WorkshopViewModel).GetProperty(nameof(workshop.CpuStatus))!.SetValue(workshop, "12 s · 3 tours vérifiés");
+            typeof(WorkshopViewModel).GetProperty(nameof(workshop.CpuStatus))!.SetValue(workshop, "Stable : aucune erreur de calcul en 60 s. Score : 12,0 tours par seconde.");
+            Assert.Empty(said);
+            await Call(workshop, "StopTestAsync");
+        }
+
+        await RunTest();
+        Assert.Equal(["Stable : aucune erreur de calcul en 60 s."], said);
+
+        // Bilan complet : chaque test ne s'annonce pas, la conclusion de la série le fera.
+        said.Clear();
+        typeof(WorkshopViewModel).GetMethod("SetSeriesConfirmed", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.Invoke(workshop, [true]);
+        await RunTest();
+        Assert.Empty(said);
+    });
+
+    [Theory]
+    [InlineData(TestOutcome.Problem, "Aucune erreur de calcul. Mais Windows a noté 1 erreur PCI Express.")]
+    [InlineData(TestOutcome.Incomplete, "Aucune erreur de calcul. Le journal de Windows n'a pas pu être lu.")]
+    [InlineData(TestOutcome.Stopped, "Arrêté avant la fin. 2 erreurs avaient été vues.")]
+    public void A_result_that_is_not_good_is_said_in_full(TestOutcome outcome, string text) => UiThread.Run(async () =>
+    {
+        using var bench = new TestBench();
+        List<string> said = [];
+        using var workshop = new WorkshopViewModel((_, _) => true, bench.Store) { Checkpoint = new MemoryCheckpoint(), TestEnded = said.Add };
+        workshop.Stop(); // aucune mesure du vrai PC pendant ce test
+        using var cancellation = new CancellationTokenSource();
+
+        await Call(workshop, "StartTestAsync", cancellation, Maus.Core.Workshop.TestTrace.Cpu, false);
+        typeof(WorkshopViewModel).GetProperty(nameof(workshop.CpuStatus))!.SetValue(workshop, text);
+        typeof(WorkshopViewModel).GetMethod("Report", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.Invoke(workshop, [outcome, false]);
+        await Call(workshop, "StopTestAsync");
+
+        Assert.Equal([text], said);
+    });
+
+    [Fact]
     public void A_core_program_is_only_good_when_everything_was_checked()
     {
         var stable = new Maus.Core.Workshop.CoreVerdict(0, 10, 0, false, true);

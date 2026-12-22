@@ -229,8 +229,9 @@ public sealed partial class WindowsHealthModule : IAuditModule
             Advice = events.Count == 0
                 ? null
                 : events.TrueForAll(e => WheaPciIds.Contains(e.Id))
-                    ? T("Ces erreurs viennent de la liaison PCI Express, qui relie les cartes et les SSD. Sauvegardez vos données importantes, "
-                        + "puis, PC éteint et débranché, vérifiez que les cartes et les SSD sont bien en place, ainsi que leurs câbles.")
+                    // Le geste d'abord : l'accueil simple ne montre que la première phrase.
+                    ? T("Sauvegardez vos données importantes : ces erreurs viennent de la liaison PCI Express, qui relie les cartes et les SSD. "
+                        + "Puis, PC éteint et débranché, vérifiez que les cartes et les SSD sont bien en place, ainsi que leurs câbles.")
                     : T("Cause fréquente : overclocking ou profil mémoire XMP/EXPO instable. Revenez aux réglages d'origine du BIOS, "
                         + "surveillez les températures, puis consultez les Modules 10 (RAM : XMP/EXPO) et 15 (overclocking)."),
         };

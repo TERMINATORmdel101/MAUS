@@ -85,7 +85,7 @@ public sealed partial class MainViewModel
     private int _selectedTab;
     private WorkshopViewModel? _workshop;
 
-    public WorkshopViewModel Workshop => _workshop ??= new WorkshopViewModel(Confirm, PreferencesStore) { OpenModuleFindings = ShowModuleFindings, InventoryRead = inventory => RefreshNewPartAsync(inventory), HealthForShareCard = () => HealthForShareCardOf(_snapshots) };
+    public WorkshopViewModel Workshop => _workshop ??= new WorkshopViewModel(Confirm, PreferencesStore) { OpenModuleFindings = ShowModuleFindings, InventoryRead = inventory => RefreshNewPartAsync(inventory), HealthForShareCard = () => HealthForShareCardOf(_snapshots), TestEnded = Announce };
 
     /// <summary>Partie affichée : Accueil, Constats, Corrections, Atelier ou Historique.</summary>
     public int SelectedTab
@@ -106,6 +106,7 @@ public sealed partial class MainViewModel
                 if (value == TabFindings)
                 {
                     MarkFindingsSeen();
+                    MarkComparisonSeen();
                 }
 
                 if (value == TabHistory)

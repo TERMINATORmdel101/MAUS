@@ -3,7 +3,10 @@ using System.Text.Json;
 using Maus.Core.Engine;
 using Maus.Core.Engine.Broker;
 using Maus.Core.Fixes;
+using Maus.Core.Modules.M01Audit;
 using Maus.Core.Modules.M06Visual;
+using Maus.Core.Modules.M14Display;
+using Maus.Core.Modules.M19Backup;
 using Maus.Core.Platform;
 using Maus.Core.Preferences;
 using Microsoft.Win32;
@@ -127,6 +130,101 @@ public sealed class EngineBrokerTests
         var applied = await engine.ApplyAsync(["M06.widgets"], new ApplyOptions { CreateRestorePoint = false }, CancellationToken.None);
         Assert.Equal(ChangeStatus.Applied, applied.Changes.Single().Status);
         Assert.Equal(1, registry.GetDword(RegistryHive.CurrentUser, Advanced, "ShowTaskViewButton"));
+    }
+
+    /// <summary>
+    /// Même cas, pour les constats de profil que MAUS ne corrige pas : sauvegarde des fichiers, proxy, options graphiques. Un réglage déjà
+    /// correct dans cet autre profil n'est pas compté comme conforme non plus. Le proxy système vaut pour tout le PC : il reste signalé.
+    /// </summary>
+    [Theory]
+    [InlineData(false, false, FindingStatus.Unknown)]
+    [InlineData(true, false, FindingStatus.Unknown)]
+    [InlineData(false, true, FindingStatus.Problem)]
+    [InlineData(true, true, FindingStatus.Problem)]
+    public async Task Under_another_account_profile_findings_without_a_fix_are_set_aside_too(bool profileProxy, bool systemProxy, FindingStatus expected)
+    {
+        var pc = new Modules.M01Audit.M01Pc();
+        pc.Registry.Set(RegistryHive.CurrentUser, Modules.M01Audit.M01Pc.InternetSettings, "ProxyServer", "127.0.0.1:8080")
+            .Set(RegistryHive.CurrentUser, Modules.M01Audit.M01Pc.InternetSettings, "ProxyEnable", profileProxy ? 1 : 0)
+            .Set(RegistryHive.CurrentUser, Advanced, "ShowTaskViewButton", 0);
+        pc.Proxy.Value = systemProxy ? new WinHttpProxy(WinHttpProxyKind.Proxy, "10.0.0.1:3128") : new WinHttpProxy(WinHttpProxyKind.Direct);
+        var audit = pc.CreateContext();
+        var journal = new InMemoryJournalStore();
+
+        async Task<IReadOnlyList<Finding>> RunAsync(bool another)
+        {
+            using var engine = new LocalMausEngine(
+                new AuditEngine([pc.Module, new VisualEffectsModule(), new DisplayModule(), new BackupModule()]),
+                () => audit,
+                context => TestFixContext.Create(context, pc.Registry, journal: journal, elevatedAsAnotherUser: another),
+                new MemoryPreferences(),
+                journal);
+            var run = await engine.RunAuditAsync(null, CancellationToken.None);
+            return [.. run.Results.SelectMany(r => r.Findings)];
+        }
+
+        var own = await RunAsync(another: false);
+        Assert.Equal(FindingStatus.Warning, own.Single(f => f.Id == "M19.personal-files").Status);
+        Assert.Equal(profileProxy || systemProxy ? FindingStatus.Problem : FindingStatus.Ok, own.Single(f => f.Id == "M01.proxy").Status);
+        Assert.Equal(FindingStatus.Ok, own.Single(f => f.Id == "M06.taskview").Status);
+
+        var other = await RunAsync(another: true);
+        foreach (var id in new[] { "M19.personal-files", "M14.windows-graphics-settings", "M06.taskview", "M01.winlogon", "M01.unsigned-startup" })
+        {
+            var finding = other.Single(f => f.Id == id);
+            Assert.Equal(FindingStatus.Unknown, finding.Status);
+            Assert.Null(finding.Current);
+            Assert.Contains("pas dans le vôtre", finding.Explanation, StringComparison.Ordinal);
+        }
+
+        // Ce que le PC entier a de réglé reste jugé, sans rien reprendre de l'autre profil.
+        Assert.Equal(own.Single(f => f.Id == "M19.restore-points").Status, other.Single(f => f.Id == "M19.restore-points").Status);
+        var proxy = other.Single(f => f.Id == "M01.proxy");
+        Assert.Equal(expected, proxy.Status);
+        Assert.DoesNotContain("127.0.0.1", proxy.Current ?? string.Empty, StringComparison.Ordinal);
+        Assert.Equal(systemProxy, proxy.Current?.Contains("10.0.0.1:3128", StringComparison.Ordinal) == true);
+    }
+
+    /// <summary>Ce qui se lance pour tout le PC et le logiciel de sauvegarde installé pour tous restent dits, sans rien prendre du profil.</summary>
+    [Fact]
+    public async Task Under_another_account_what_the_whole_pc_starts_is_still_reported()
+    {
+        const string backup = Maus.Core.Platform.InstalledPrograms.UninstallPath + @"\{logiciel}";
+        var pc = new Modules.M01Audit.M01Pc();
+        pc.Registry.Set(RegistryHive.LocalMachine, Modules.M01Audit.M01Pc.Winlogon, "Shell", "explorer.exe, commun.exe")
+            .Set(RegistryHive.CurrentUser, Modules.M01Audit.M01Pc.Winlogon, "Shell", "profil.exe")
+            .Set(RegistryHive.LocalMachine, Modules.M01Audit.M01Pc.HklmRun, "Commun", @"C:\Outils\commun.exe")
+            .Set(RegistryHive.CurrentUser, Modules.M01Audit.M01Pc.HkcuRun, "Profil", @"C:\Outils\profil.exe")
+            .Set(RegistryHive.LocalMachine, backup, "DisplayName", "Macrium Reflect Free Edition");
+        pc.Files.AddFile(@"C:\Outils\commun.exe").AddFile(@"C:\Outils\profil.exe");
+        pc.Signatures.Statuses[@"C:\Outils\commun.exe"] = Maus.Core.Modules.M01Audit.SignatureStatus.Unsigned;
+        pc.Signatures.Statuses[@"C:\Outils\profil.exe"] = Maus.Core.Modules.M01Audit.SignatureStatus.Unsigned;
+        var audit = pc.CreateContext();
+        var journal = new InMemoryJournalStore();
+
+        async Task<Dictionary<string, Finding>> RunAsync(bool another)
+        {
+            using var engine = new LocalMausEngine(
+                new AuditEngine([pc.Module, new BackupModule()]),
+                () => audit,
+                context => TestFixContext.Create(context, pc.Registry, journal: journal, elevatedAsAnotherUser: another),
+                new MemoryPreferences(),
+                journal);
+            var run = await engine.RunAuditAsync(null, CancellationToken.None);
+            return run.Results.SelectMany(r => r.Findings).ToDictionary(f => f.Id, StringComparer.Ordinal);
+        }
+
+        var own = await RunAsync(another: false);
+        Assert.Contains("profil.exe", own["M01.winlogon"].Current, StringComparison.Ordinal);
+        Assert.StartsWith("2 programme(s) non signé(s)", own["M01.unsigned-startup"].Current, StringComparison.Ordinal);
+
+        var other = await RunAsync(another: true);
+        Assert.Equal(FindingStatus.Problem, other["M01.winlogon"].Status);
+        Assert.Equal("Shell = explorer.exe, commun.exe", other["M01.winlogon"].Current);
+        Assert.StartsWith("1 programme(s) non signé(s) : Commun", other["M01.unsigned-startup"].Current, StringComparison.Ordinal);
+        Assert.DoesNotContain("Profil", other["M01.unsigned-startup"].Current, StringComparison.Ordinal);
+        Assert.Equal(FindingStatus.Info, other["M19.personal-files"].Status);
+        Assert.Contains("Macrium Reflect", other["M19.personal-files"].Current, StringComparison.Ordinal);
     }
 
     [Fact]

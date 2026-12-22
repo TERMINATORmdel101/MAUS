@@ -79,8 +79,35 @@ public sealed partial class MainViewModel
 
     private void RefuseLanguageChange()
     {
-        StatusText = T("Attendez la fin de l'opération en cours pour changer de langue.");
+        Say(T("Attendez la fin de l'opération en cours pour changer de langue."), duringStep: true);
         OnPropertyChanged(nameof(LanguageChoice));
+        EndRefusalWhenFreeAsync().Forget("refus du changement de langue");
+    }
+
+    private bool _refusalShown;
+
+    /// <summary>L'opération peut finir sans que l'accueil simple change d'étape (un relevé de l'Atelier) : la phrase du refus part alors avec elle.</summary>
+    private async Task EndRefusalWhenFreeAsync()
+    {
+        if (_refusalShown || !IsBusyForLanguageChange || _simpleHome is not { HasStepNotice: true } home)
+        {
+            return;
+        }
+
+        _refusalShown = true;
+        try
+        {
+            while (IsBusyForLanguageChange && home.HasStepNotice)
+            {
+                await Task.Delay(500);
+            }
+
+            home.EndStepNotice();
+        }
+        finally
+        {
+            _refusalShown = false;
+        }
     }
 
     private async Task ChangeLanguageAsync(string code)

@@ -583,6 +583,8 @@ public static class Ui
 
     public static string ScheduleMove => T("Remettre en place");
 
+    public static string SeeUpdateComparison => T("Voir ce qui a changé");
+
     public static string OpenMaus => T("Ouvrir MAUS");
 
     public static string HelpTitle => T("Demander de l'aide");

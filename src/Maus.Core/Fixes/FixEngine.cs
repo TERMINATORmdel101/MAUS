@@ -48,8 +48,9 @@ public sealed class FixEngine
     /// <summary>
     /// MAUS tourne sous un autre compte que celui de la session (compte standard élevé avec le mot de passe d'un administrateur,
     /// ou « Exécuter en tant qu'autre utilisateur ») : un constat dont la correction écrirait le profil (HKCU, paramètres système
-    /// de l'utilisateur) a été lu dans le profil de ce compte-là, pas dans celui de la personne devant l'écran. Il n'est ni jugé
-    /// ni corrigé : gris, avec la raison (les écritures de profil seraient de toute façon sautées, voir <see cref="FixContext.ElevatedAsAnotherUser"/>).
+    /// de l'utilisateur), ou qui dit lire le profil (<see cref="Finding.ReadInProfile"/>), a été lu dans le profil de ce compte-là, pas dans
+    /// celui de la personne devant l'écran. Il n'est ni jugé ni corrigé : gris, avec la raison (les écritures de profil seraient de toute
+    /// façon sautées, voir <see cref="FixContext.ElevatedAsAnotherUser"/>). Ce qu'il dit de tout le PC reste (<see cref="Finding.WithoutProfile"/>).
     /// </summary>
     public static IReadOnlyList<ModuleResult> SetAsideProfileOfAnotherAccount(IReadOnlyList<ModuleResult> results, IEnumerable<PlannedChange> plan)
     {
@@ -57,11 +58,11 @@ public sealed class FixEngine
         ArgumentNullException.ThrowIfNull(plan);
 
         var profile = plan.Where(c => c.IsUserScoped).Select(c => c.FindingId ?? c.Id).ToHashSet(StringComparer.Ordinal);
-        return profile.Count == 0
-            ? results
-            : results.Select(r => r.Findings.Any(f => profile.Contains(f.Id))
-                ? r with { Findings = [.. r.Findings.Select(f => profile.Contains(f.Id) ? ReadInAnotherProfile(f) : f)] }
-                : r).ToList();
+        return results.Select(r => r.Findings.Any(FromProfile)
+            ? r with { Findings = [.. r.Findings.Select(f => FromProfile(f) ? f.WithoutProfile ?? ReadInAnotherProfile(f) : f)] }
+            : r).ToList();
+
+        bool FromProfile(Finding finding) => finding.ReadInProfile || profile.Contains(finding.Id);
     }
 
     private static Finding ReadInAnotherProfile(Finding finding) => finding with

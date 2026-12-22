@@ -47,6 +47,10 @@ public sealed partial class MainViewModel
     private string _simpleRepairReport = "";
     private int _simpleRepairDoneCount;
     private int _simpleRepairFailedCount;
+
+    /// <summary>La séance de la dernière confirmation ; <c>null</c> si elle n'a pas eu lieu (question refusée, blocage).</summary>
+    private AppliedSession? _simpleRepairApplied;
+
     private ICommand? _confirmSimpleRepair;
     private ICommand? _cancelSimpleRepair;
 
@@ -54,7 +58,16 @@ public sealed partial class MainViewModel
     internal Func<bool> HasRepairRights { get; set; } = () => EngineHost.IsElevated;
 
     /// <summary>Ouvre les droits par le chemin de « Toutes les fonctionnalités » ; vrai s'ils sont ouverts (remplacé dans les tests).</summary>
-    internal Func<Task<bool>> OpenRepairRights { get; set; } = OpenRightsOnDemandAsync;
+    internal Func<Task<bool>> OpenRepairRights
+    {
+        get => _openRepairRights ?? OpenRightsOnDemandAsync;
+        set => _openRepairRights = value;
+    }
+
+    private Func<Task<bool>>? _openRepairRights;
+
+    /// <summary>Pourquoi les droits ne se sont pas ouverts à la dernière demande ; <c>null</c> s'ils le sont, ou si MAUS ne le sait pas.</summary>
+    private Exception? _rightsFailure;
 
     /// <summary>Corrections proposées, cochées d'avance, en attente de confirmation.</summary>
     public ObservableCollection<SimpleRepairChoice> SimpleRepairChoices { get; } = [];
@@ -82,14 +95,14 @@ public sealed partial class MainViewModel
         private set => SetProperty(ref _simpleRepairReport, value);
     }
 
-    /// <summary>Corrections appliquées par la dernière confirmation.</summary>
+    /// <summary>Corrections appliquées par la dernière confirmation, sans celles que le nouvel audit dit sans effet.</summary>
     public int SimpleRepairDoneCount
     {
         get => _simpleRepairDoneCount;
         private set => SetProperty(ref _simpleRepairDoneCount, value);
     }
 
-    /// <summary>Corrections qui ont échoué lors de la dernière confirmation : jamais comptées comme faites.</summary>
+    /// <summary>Corrections qui ont échoué, ou n'ont pas pu se faire ici, lors de la dernière confirmation : jamais comptées comme faites.</summary>
     public int SimpleRepairFailedCount
     {
         get => _simpleRepairFailedCount;
@@ -112,6 +125,37 @@ public sealed partial class MainViewModel
     /// <summary>« Pas maintenant » : la feuille se ferme, rien n'est changé.</summary>
     public ICommand CancelSimpleRepairCommand => _cancelSimpleRepair ??= new AsyncCommand(() => CloseSimpleRepair());
 
+    /// <summary>
+    /// Ouvre les droits s'il le faut, puis relance l'audit s'il s'est fait sans eux : pour « Réparer », « Optimiser » et « Vérifier aussi
+    /// ces points ». N'applique rien. Renvoie la raison si ce n'est pas possible, <c>null</c> si un audit avec droits est prêt.
+    /// </summary>
+    private async Task<string?> PrepareFullAuditAsync()
+    {
+        // PC géré par une organisation (ou gestion illisible) : aucune correction n'y sera appliquée. Ne demander aucun droit.
+        if (IsFixingBlockedHere && BlockingReason is { } forbidden)
+        {
+            return forbidden;
+        }
+
+        if (!HasRepairRights() && !await OpenRepairRights())
+        {
+            return EngineLauncher.RightsNotOpenedReport(_rightsFailure);
+        }
+
+        if (IsRunning || _lastContext is null || IsLimitedAudit)
+        {
+            SayWorkStep(T("MAUS refait le test avec l'autorisation : environ une minute."));
+        }
+
+        // Droits tout juste ouverts : l'audit automatique (« auditer dès que les droits sont là ») a pu partir ; on attend sa fin.
+        await WaitForRunningAuditAsync();
+
+        // Audit sans droits (ou aucun audit) : il n'a préparé aucune correction, le relancer les prépare.
+        return (_lastContext is null || IsLimitedAudit) && (!await RunAuditAsync() || IsLimitedAudit)
+            ? T("Le test avec les droits n'a pas pu se faire : rien n'a été changé.")
+            : null;
+    }
+
     /// <summary>Étapes 1 à 4 : droits, audit avec droits, choix, feuille cochée. N'applique rien ; vrai si la feuille est prête.</summary>
     internal async Task<bool> PrepareSimpleRepairAsync(SimpleFamily family)
     {
@@ -126,26 +170,9 @@ public sealed partial class MainViewModel
         IsSimpleRepairWorking = true;
         try
         {
-            // PC géré par une organisation (ou gestion illisible) : aucune correction n'y sera appliquée. Ne demander aucun droit.
-            if (IsFixingBlockedHere && BlockingReason is { } forbidden)
+            if (await PrepareFullAuditAsync() is { } refused)
             {
-                SimpleRepairReport = forbidden;
-                return false;
-            }
-
-            if (!HasRepairRights() && !await OpenRepairRights())
-            {
-                SimpleRepairReport = EngineLauncher.RightsNotOpenedReport(EngineLauncher.LastEarlyExitCode);
-                return false;
-            }
-
-            // Droits tout juste ouverts : l'audit automatique (« auditer dès que les droits sont là ») a pu partir ; on attend sa fin.
-            await WaitForRunningAuditAsync();
-
-            // Audit sans droits (ou aucun audit) : il n'a préparé aucune correction, le relancer les prépare.
-            if ((_lastContext is null || IsLimitedAudit) && (!await RunAuditAsync() || IsLimitedAudit))
-            {
-                SimpleRepairReport = T("Le test avec les droits n'a pas pu se faire : rien n'a été changé.");
+                SimpleRepairReport = refused;
                 return false;
             }
 
@@ -171,6 +198,11 @@ public sealed partial class MainViewModel
             if (SimpleRepairChoices.Count == 0)
             {
                 SimpleRepairReport = family == SimpleFamily.Repair ? T("MAUS n'a rien à réparer seul pour l'instant.") : T("MAUS n'a rien à optimiser seul pour l'instant.");
+                if (OtherAccountNotice is { } otherAccount)
+                {
+                    SimpleRepairReport += Environment.NewLine + otherAccount;
+                }
+
                 return false;
             }
 
@@ -214,8 +246,9 @@ public sealed partial class MainViewModel
             await ApplyCoreAsync(confirmedOnSheet: true);
             if (!ReferenceEquals(_lastApplied, appliedBefore) && _lastApplied is { } applied)
             {
-                SimpleRepairDoneCount = applied.Verified.Count(v => v.Outcome.Status == ChangeStatus.Applied);
-                SimpleRepairFailedCount = applied.Verified.Count(v => v.Outcome.Status == ChangeStatus.Failed);
+                _simpleRepairApplied = applied;
+                SimpleRepairDoneCount = applied.Verified.Count(v => v.Outcome.Status == ChangeStatus.Applied) - applied.NoEffect;
+                SimpleRepairFailedCount = applied.Verified.Count(NotDone);
                 SimpleRepairReport = family == SimpleFamily.Repair
                     ? Plural(SimpleRepairDoneCount, T("{0} réparation faite."), T("{0} réparations faites."))
                     : Plural(SimpleRepairDoneCount, T("{0} optimisation faite."), T("{0} optimisations faites."));
@@ -223,9 +256,17 @@ public sealed partial class MainViewModel
                 {
                     SimpleRepairReport += Environment.NewLine + SimpleHomeViewModel.LeftOutText(applied.LeftOut);
                 }
+
+                // Rien de fait ni d'échoué : la raison de chacune (déjà en place, par exemple). Celles que MAUS ne propose plus, en fin
+                // de liste, viennent d'être dites.
+                if (SimpleRepairDoneCount + SimpleRepairFailedCount + applied.NoEffect == 0)
+                {
+                    SimpleRepairReport = string.Join(Environment.NewLine, applied.Verified.SkipLast(applied.LeftOut).Select(LineOf).Prepend(SimpleRepairReport));
+                }
             }
             else
             {
+                _simpleRepairApplied = null;
                 SimpleRepairDoneCount = 0;
                 SimpleRepairFailedCount = 0;
                 SimpleRepairReport = FixReport.Length > 0 && FixReport != reportBefore ? FixReport : T("Rien n'a été changé.");
@@ -246,6 +287,26 @@ public sealed partial class MainViewModel
             IsSimpleRepairWorking = false;
             NotifySimpleRepair();
         }
+    }
+
+    /// <summary>Échec, ou correction qui n'a pas pu se faire ici (valeur illisible, autre compte) ; pas « déjà en place ».</summary>
+    private static bool NotDone(VerifiedOutcome verified) => verified.Outcome.Status == ChangeStatus.Failed || verified.Outcome.NotAllowed;
+
+    private static string LineOf(VerifiedOutcome verified) => T("{0} : {1}", verified.Outcome.Title, verified.Message);
+
+    /// <summary>
+    /// Ce que l'écran de fin doit nommer, avec sa raison : l'échec de l'audit de vérification, chaque correction sans effet, en échec ou
+    /// impossible ici. « Non vérifié » n'y est pas : sur Windows Famille, l'effet de certaines stratégies ne peut pas être relu.
+    /// </summary>
+    private static List<string> DetailsOf(AppliedSession applied)
+    {
+        var lines = applied.Verified.Where(v => v.Check == EffectCheck.NoEffect || NotDone(v)).Select(LineOf).ToList();
+        if (!applied.Audited)
+        {
+            lines.Insert(0, VerificationFailedText);
+        }
+
+        return lines;
     }
 
     /// <summary>Attend la fin d'un audit déjà en cours (dix minutes au plus) : deux audits à la fois ne se font jamais.</summary>
@@ -287,8 +348,9 @@ public sealed partial class MainViewModel
     }
 
     /// <summary>Le chemin de « Toutes les fonctionnalités » : le moteur administrateur démarre, MAUS ne redémarre pas.</summary>
-    private static async Task<bool> OpenRightsOnDemandAsync()
+    private async Task<bool> OpenRightsOnDemandAsync()
     {
+        _rightsFailure = null;
         if (EngineHost.OnDemand is { } onDemand)
         {
             try
@@ -297,7 +359,8 @@ public sealed partial class MainViewModel
             }
             catch (Exception ex) when (ex is not OutOfMemoryException)
             {
-                // Autorisation refusée ou moteur absent : la réponse est « droits fermés », rien n'est changé.
+                // Autorisation refusée ou moteur absent : la réponse est « droits fermés », rien n'est changé, et la raison sera dite.
+                _rightsFailure = ex;
                 Breadcrumbs.Add("réparation simple : droits non ouverts (" + ex.GetType().Name + ")");
             }
         }

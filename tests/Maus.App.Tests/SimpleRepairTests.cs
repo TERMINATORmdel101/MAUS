@@ -1,3 +1,5 @@
+using System.IO;
+using Maus.App.Appearance;
 using Maus.App.ViewModels;
 using Maus.Core;
 using Maus.Core.Engine.Broker;
@@ -46,6 +48,16 @@ public sealed class SimpleRepairTests
             return Task.FromResult(rights.Open);
         };
         return bench;
+    }
+
+    /// <summary>Comme sur un vrai PC : une correction appliquée rend son constat conforme pour l'audit qui suit.</summary>
+    private static void Heal(TestBench bench, IEnumerable<string> changes)
+    {
+        var healed = bench.Plan.Where(c => changes.Contains(c.Id)).Select(c => c.FindingId ?? c.Id).ToHashSet(StringComparer.Ordinal);
+        bench.Results[0] = bench.Results[0] with
+        {
+            Findings = [.. bench.Results[0].Findings.Select(f => healed.Contains(f.Id) ? f with { Status = FindingStatus.Ok } : f)],
+        };
     }
 
     private static List<string> Ids(TestBench bench) => [.. bench.ViewModel.SimpleRepairChoices.Select(c => c.Change.Id)];
@@ -291,6 +303,27 @@ public sealed class SimpleRepairTests
     });
 
     [Fact]
+    public void Rights_that_could_not_open_say_why_on_the_simple_home() => UiThread.Run(async () =>
+    {
+        // Les droits par le vrai chemin : le moteur à la demande, dont le lancement échoue.
+        using var bench = new TestBench();
+        bench.Snapshot = bench.Snapshot with { IsElevated = false };
+        bench.Results.Add(new("M06", "Effets visuels", [TestBench.Finding("M06.panne", FindingStatus.Problem)], TimeSpan.Zero));
+        await bench.ViewModel.RunAuditAsync();
+        using var onDemand = new OnDemandMausEngine(bench.Engine, _ =>
+            Task.FromException<ElevatedEngineSession>(new EngineException("Le moteur de MAUS n'a pas démarré : un autre programme le bloque.")));
+        EngineHost.Current = onDemand;
+        bench.ViewModel.HasRepairRights = () => false;
+        var home = bench.ViewModel.SimpleHome;
+
+        await home.Prepare!(SimpleFamily.Repair);
+
+        Assert.Equal(SimpleStep.Results, home.Step);
+        Assert.Equal("Le moteur de MAUS n'a pas démarré : un autre programme le bloque. Rien n'a été changé.", home.Notice);
+        Assert.Equal(0, Count(bench, nameof(IMausEngine.ApplyAsync)));
+    });
+
+    [Fact]
     public void Confirming_applies_only_the_checked_fixes_through_the_usual_path_with_a_restore_point() => UiThread.Run(async () =>
     {
         using var bench = Bench(new Rights { Open = true });
@@ -300,6 +333,7 @@ public sealed class SimpleRepairTests
         {
             applied = [.. (IReadOnlyList<string>)args[0]!];
             options = (ApplyOptions)args[1]!;
+            Heal(bench, applied);
             return new ApplyResult(null, [.. applied.Select(id => new ChangeOutcome(id, id, ChangeStatus.Applied, "fait"))], null);
         };
         await bench.ViewModel.RunAuditAsync();
@@ -330,7 +364,11 @@ public sealed class SimpleRepairTests
     public void A_chosen_fix_the_engine_no_longer_offers_is_counted_apart() => UiThread.Run(async () =>
     {
         using var bench = Bench(new Rights { Open = true });
-        bench.Fake.Answers["ApplyAsync"] = _ => new ApplyResult(null, [new ChangeOutcome("M06.panne", "M06.panne", ChangeStatus.Applied, "fait")], null);
+        bench.Fake.Answers["ApplyAsync"] = _ =>
+        {
+            Heal(bench, ["M06.panne"]);
+            return new ApplyResult(null, [new ChangeOutcome("M06.panne", "M06.panne", ChangeStatus.Applied, "fait")], null);
+        };
         await bench.ViewModel.RunAuditAsync();
         Assert.True(await bench.ViewModel.PrepareSimpleRepairAsync(SimpleFamily.Repair));
         Assert.Equal(2, bench.ViewModel.SimpleRepairSelectedCount);
@@ -493,5 +531,622 @@ public sealed class SimpleRepairTests
         Assert.Empty(bench.ViewModel.SimpleRepairChoices);
         Assert.False(bench.ViewModel.CanConfirmSimpleRepair);
         Assert.Equal(0, Count(bench, nameof(IMausEngine.ApplyAsync)));
+    });
+
+    /// <summary>Le moteur d'essai répond ce que le test a prévu pour chaque correction, et garde la séance dans son journal.</summary>
+    private static void Answer(TestBench bench, Func<string, ChangeOutcome> outcome, bool heal = true)
+    {
+        var count = 0;
+        bench.Fake.Answers["ApplyAsync"] = args =>
+        {
+            var ids = (IReadOnlyList<string>)args[0]!;
+            var outcomes = ids.Select(outcome).ToList();
+            var done = outcomes.Where(o => o.Status == ChangeStatus.Applied).Select(o => o.ChangeId).ToList();
+            var effects = outcomes.ToDictionary(o => o.ChangeId, o => o.Effect, StringComparer.Ordinal);
+            var session = new JournalSession { Id = "s" + ++count, CreatedAt = DateTimeOffset.Now };
+            session.Entries.AddRange(done.Select(id => new JournalEntry
+            {
+                ChangeId = id,
+                ModuleId = "M06",
+                ChangeTitle = "Corriger " + id,
+                Key = SettingKey.Registry("HKCU", @"Software\Essai", id),
+                Before = SettingValue.Dword(1),
+                After = SettingValue.Dword(0),
+                State = EntryState.Applied,
+                Effect = effects[id],
+            }));
+            bench.Sessions.Add(session);
+            if (heal)
+            {
+                Heal(bench, done);
+            }
+
+            return new ApplyResult(session, outcomes, null);
+        };
+    }
+
+    private static ChangeOutcome Done(string id, ChangeEffect effect = ChangeEffect.Immediate) => new(id, "Corriger " + id, ChangeStatus.Applied, "fait", effect);
+
+    /// <summary>« Réparer » ou « Optimiser », puis le bouton de la feuille, tout coché.</summary>
+    private static async Task<SimpleHomeViewModel> FixAsync(TestBench bench, SimpleFamily family)
+    {
+        if (!bench.ViewModel.HasAudit)
+        {
+            await bench.ViewModel.RunAuditAsync();
+        }
+
+        var home = bench.ViewModel.SimpleHome;
+        await home.Prepare!(family);
+        Assert.Equal(SimpleStep.Confirm, home.Step);
+        await home.Apply!(family, [.. home.ConfirmLines]);
+        return home;
+    }
+
+    /// <summary>Accueil simple affiché, et rappel de redémarrage d'essai : les préférences d'affichage sont communes à tous les essais.</summary>
+    private static void OnSimpleHome(Func<Task> test) => UiThread.Run(async () =>
+    {
+        var before = AppearanceManager.Current;
+        AppearanceManager.Apply(before with { TechnicianMode = false, RestartPendingSince = null });
+        try
+        {
+            await test();
+        }
+        finally
+        {
+            AppearanceManager.Apply(before);
+        }
+    });
+
+    [Fact]
+    public void A_fix_without_effect_is_named_with_its_reason_and_never_celebrated() => OnSimpleHome(async () =>
+    {
+        using var bench = Bench(new Rights { Open = true });
+        bench.Plan.RemoveAll(c => c.Id == "M06.veille.service");
+        Answer(bench, id => Done(id), heal: false);
+
+        var home = await FixAsync(bench, SimpleFamily.Repair);
+
+        Assert.Equal(SimpleStep.Done, home.Step);
+        Assert.False(home.ShowConfetti);
+        Assert.Equal("C'est terminé", home.DoneTitle);
+        Assert.Equal(0, home.DoneCount);
+        Assert.StartsWith("Corriger M06.panne : Écrit, mais Windows n'en tient pas compte", Assert.Single(home.DoneDetails), StringComparison.Ordinal);
+
+        // La valeur est écrite : elle s'annule.
+        Assert.True(home.CanUndo);
+    });
+
+    [Fact]
+    public void A_failed_or_impossible_fix_is_counted_and_named_with_its_reason() => OnSimpleHome(async () =>
+    {
+        using var bench = Bench(new Rights { Open = true });
+        Answer(bench, id => id == "M06.panne"
+            ? new ChangeOutcome(id, "Corriger " + id, ChangeStatus.Failed, "Écriture refusée : valeurs d'origine remises.")
+            : new ChangeOutcome(id, "Corriger " + id, ChangeStatus.Skipped, "Valeur d'origine illisible : rien n'a été modifié.", NotAllowed: true));
+
+        var home = await FixAsync(bench, SimpleFamily.Repair);
+
+        Assert.Equal(SimpleStep.Done, home.Step);
+        Assert.Equal("2 réparations n'ont pas pu être faites.", home.FailedText);
+        Assert.Equal(["Corriger M06.panne : Écriture refusée : valeurs d'origine remises.", "Corriger M06.veille.service : Valeur d'origine illisible : rien n'a été modifié."], home.DoneDetails);
+        Assert.False(home.ShowConfetti);
+        Assert.False(home.CanUndo);
+    });
+
+    [Fact]
+    public void Fixes_already_in_place_say_so_on_the_results() => OnSimpleHome(async () =>
+    {
+        using var bench = Bench(new Rights { Open = true });
+        Answer(bench, id => new ChangeOutcome(id, "Corriger " + id, ChangeStatus.Skipped, "Déjà en place : rien à modifier."));
+
+        var home = await FixAsync(bench, SimpleFamily.Repair);
+
+        Assert.Equal(SimpleStep.Results, home.Step);
+        Assert.Contains("Corriger M06.panne : Déjà en place : rien à modifier.", home.Notice, StringComparison.Ordinal);
+        Assert.Contains("Corriger M06.veille.service : Déjà en place : rien à modifier.", home.Notice, StringComparison.Ordinal);
+    });
+
+    [Theory]
+    [InlineData(ChangeEffect.Restart, "Redémarrez le PC pour que toutes les corrections prennent effet.")]
+    [InlineData(ChangeEffect.SignOut, "Fermez puis rouvrez votre session pour que toutes les corrections prennent effet.")]
+    public void The_end_says_what_the_fixes_still_need_and_so_do_the_results(ChangeEffect effect, string expected) => OnSimpleHome(async () =>
+    {
+        using var bench = Bench(new Rights { Open = true });
+        Answer(bench, id => Done(id, id == "M06.panne" ? effect : ChangeEffect.Immediate));
+
+        var home = await FixAsync(bench, SimpleFamily.Repair);
+
+        Assert.Equal(expected, home.DoneEffectText);
+        Assert.False(home.ShowRestartExplorer);
+        Assert.True(home.ShowConfetti);
+        Assert.Empty(home.DoneDetails);
+
+        // Une réponse passagère (rapport enregistré) ne prend pas la place de ce qu'il reste à faire.
+        bench.ReportPath = Path.Combine(bench.Folder, "rapport.html");
+        await home.SaveReport!();
+        Assert.StartsWith("Rapport enregistré", home.Notice, StringComparison.Ordinal);
+
+        home.SeeRemainingCommand.Execute(null);
+        Assert.Equal(SimpleStep.Results, home.Step);
+        Assert.Equal(expected, home.Notice);
+    });
+
+    /// <summary>« Réparer » puis « Optimiser » : la seconde séance, à effet immédiat, ne fait pas oublier ce que la première attend.</summary>
+    [Theory]
+    [InlineData(ChangeEffect.Restart, "Redémarrez le PC")]
+    [InlineData(ChangeEffect.SignOut, "Fermez puis rouvrez votre session")]
+    [InlineData(ChangeEffect.ExplorerRestart, "Certaines corrections de la barre des tâches")]
+    public void A_second_session_still_asks_for_what_the_first_one_needs(ChangeEffect first, string expected) => OnSimpleHome(async () =>
+    {
+        using var bench = Bench(new Rights { Open = true });
+        Answer(bench, id => Done(id, id == "M06.panne" ? first : ChangeEffect.Immediate));
+
+        await FixAsync(bench, SimpleFamily.Repair);
+        var home = await FixAsync(bench, SimpleFamily.Optimize);
+
+        Assert.Equal(1, home.DoneCount);
+        Assert.Equal(first, home.DoneEffect);
+        Assert.StartsWith(expected, home.DoneEffectText, StringComparison.Ordinal);
+        Assert.Equal(first == ChangeEffect.ExplorerRestart, home.ShowRestartExplorer);
+
+        home.SeeRemainingCommand.Execute(null);
+        Assert.StartsWith(expected, home.Notice, StringComparison.Ordinal);
+        Assert.Equal(first == ChangeEffect.ExplorerRestart, home.MustRestartExplorer);
+    });
+
+    [Fact]
+    public void A_session_undone_no_longer_asks_to_sign_out() => OnSimpleHome(async () =>
+    {
+        using var bench = Bench(new Rights { Open = true });
+        Answer(bench, id => Done(id, id == "M06.panne" ? ChangeEffect.SignOut : ChangeEffect.Immediate));
+        await FixAsync(bench, SimpleFamily.Repair);
+        bench.Sessions[0].Entries.ForEach(e => e.State = EntryState.Reverted);
+
+        var home = await FixAsync(bench, SimpleFamily.Optimize);
+
+        Assert.Equal(ChangeEffect.Immediate, home.DoneEffect);
+    });
+
+    /// <summary>L'Explorateur redémarré depuis le constat : le bandeau et le bouton ne le demandent plus.</summary>
+    [Fact]
+    public void Restarting_the_explorer_from_the_results_ends_the_reminder() => OnSimpleHome(async () =>
+    {
+        using var bench = Bench(new Rights { Open = true });
+        Answer(bench, id => Done(id, ChangeEffect.ExplorerRestart));
+        var home = await FixAsync(bench, SimpleFamily.Repair);
+        home.SeeRemainingCommand.Execute(null);
+        Assert.True(home.MustRestartExplorer);
+        var reminder = home.Notice;
+        Assert.NotNull(reminder);
+
+        await home.RestartExplorer!();
+
+        Assert.False(home.MustRestartExplorer);
+        Assert.True(home.HasNotice);
+        Assert.NotEqual(reminder, home.Notice);
+    });
+
+    [Fact]
+    public void What_is_left_shows_the_journal_warning_and_the_restart_together() => OnSimpleHome(async () =>
+    {
+        using var bench = Bench(new Rights { Open = true });
+        Answer(bench, id => Done(id, ChangeEffect.Restart));
+        bench.Sessions.Add(Interrupted());
+
+        var home = await FixAsync(bench, SimpleFamily.Repair);
+        Assert.NotNull(bench.ViewModel.JournalAlert);
+        Assert.Equal(bench.ViewModel.JournalAlert, home.Notice);
+
+        home.SeeRemainingCommand.Execute(null);
+        Assert.Equal(bench.ViewModel.JournalAlert + Environment.NewLine + home.DoneEffectText, home.Notice);
+    });
+
+    /// <summary>PC géré par une organisation : pourquoi rien n'est proposé, et la correction restée à moitié, les deux se lisent.</summary>
+    [Fact]
+    public void On_a_managed_pc_the_journal_warning_comes_with_the_reason() => OnSimpleHome(async () =>
+    {
+        const string reason = "Aucune correction sur ce PC.";
+        using var bench = Bench(new Rights { Open = true });
+        bench.Snapshot = bench.Snapshot with { Hardware = new HardwareProfile { FormFactor = FormFactor.Desktop, IsManaged = true }, BlockingReason = reason };
+        bench.Sessions.Add(Interrupted());
+        var home = bench.ViewModel.SimpleHome;
+
+        await home.StartTest!();
+
+        Assert.NotNull(bench.ViewModel.JournalAlert);
+        Assert.Equal(bench.ViewModel.JournalAlert + Environment.NewLine + reason, home.Notice);
+
+        // Réglé dans l'Historique : l'avis part, la raison reste.
+        bench.Sessions[0].Entries[0].State = EntryState.Failed;
+        bench.ViewModel.RefreshJournalCommand.Execute(null);
+        for (var i = 0; i < 200 && bench.ViewModel.JournalAlert is not null; i++)
+        {
+            await Task.Delay(10);
+        }
+
+        Assert.Equal(reason, home.Notice);
+    });
+
+    private static JournalSession Interrupted() => new()
+    {
+        Id = "coupée",
+        CreatedAt = DateTimeOffset.Now.AddDays(-1),
+        Entries =
+        [
+            new JournalEntry { ChangeId = "M06.coupee", ModuleId = "M06", ChangeTitle = "Une correction", Key = SettingKey.Registry("HKLM", @"SOFTWARE\Essai", "Valeur"), State = EntryState.Pending },
+        ],
+    };
+
+    [Fact]
+    public void Restarting_the_explorer_from_the_end_asks_first_answers_there_and_is_no_longer_offered() => OnSimpleHome(async () =>
+    {
+        using var bench = Bench(new Rights { Open = true });
+        Answer(bench, id => Done(id, ChangeEffect.ExplorerRestart));
+        var home = await FixAsync(bench, SimpleFamily.Repair);
+        Assert.True(home.ShowRestartExplorer);
+
+        // Question refusée : rien ne bouge.
+        bench.Answer = (_, _) => false;
+        await home.RestartExplorer!();
+        Assert.Equal(0, bench.Shell.Stops);
+        Assert.True(home.ShowRestartExplorer);
+        Assert.Null(home.Notice);
+
+        bench.Answer = (_, _) => true;
+        await home.RestartExplorer!();
+        Assert.Equal(1, bench.Shell.Stops);
+        Assert.True(home.HasNotice);
+        Assert.False(home.ShowRestartExplorer);
+        Assert.False(home.HasDoneEffect);
+        Assert.Equal(SimpleStep.Done, home.Step);
+    });
+
+    [Fact]
+    public void A_policy_whose_effect_cannot_be_read_on_windows_home_keeps_the_check_mark() => OnSimpleHome(async () =>
+    {
+        SettingWrite[] policy = [new(SettingKey.Registry("HKLM", @"SOFTWARE\Policies\Exemple", "Valeur"), SettingValue.Dword(1))];
+        using var bench = Bench(new Rights { Open = true });
+        bench.Snapshot = bench.Snapshot with { Windows = bench.Snapshot.Windows with { ProductName = "Windows 11 Famille", EditionId = "Core" } };
+        bench.Plan.RemoveAll(c => c.Id == "M06.veille.service");
+        bench.Plan[0] = TestBench.Change("M06.panne") with { Writes = policy };
+        Answer(bench, id =>
+        {
+            // Posée sur Windows Famille, la stratégie devient une simple information.
+            bench.Results[0] = bench.Results[0] with { Findings = [.. bench.Results[0].Findings.Select(f => f.Id == id ? f with { Status = FindingStatus.Info } : f)] };
+            return Done(id);
+        }, heal: false);
+
+        var home = await FixAsync(bench, SimpleFamily.Repair);
+
+        Assert.Contains("[Non vérifié]", bench.ViewModel.FixReport, StringComparison.Ordinal);
+        Assert.True(home.ShowConfetti);
+        Assert.Empty(home.DoneDetails);
+    });
+
+    [Fact]
+    public void Without_a_verification_audit_the_end_says_so_and_offers_the_test_first() => OnSimpleHome(async () =>
+    {
+        using var bench = Bench(new Rights { Open = true });
+        Answer(bench, id => Done(id));
+        var apply = bench.Fake.Answers["ApplyAsync"];
+        bench.Fake.Answers["ApplyAsync"] = args =>
+        {
+            bench.Fake.Answers["RunAuditAsync"] = _ => new InvalidOperationException("audit en échec");
+            return apply(args);
+        };
+
+        var home = await FixAsync(bench, SimpleFamily.Repair);
+
+        Assert.Equal(SimpleStep.Done, home.Step);
+        Assert.StartsWith("L'audit de vérification a échoué", Assert.Single(home.DoneDetails), StringComparison.Ordinal);
+        Assert.False(home.ShowConfetti);
+        Assert.False(home.CanSeeRemaining);
+        Assert.True(home.MustRetest);
+    });
+
+    [Fact]
+    public void What_is_left_shows_at_once_without_another_test_and_can_still_be_undone() => OnSimpleHome(async () =>
+    {
+        using var bench = Bench(new Rights { Open = true });
+        Answer(bench, id => Done(id));
+        var home = await FixAsync(bench, SimpleFamily.Repair);
+        var audits = Count(bench, nameof(IMausEngine.RunAuditAsync));
+        Assert.True(home.CanSeeRemaining);
+
+        home.SeeRemainingCommand.Execute(null);
+
+        Assert.Equal(SimpleStep.Results, home.Step);
+        Assert.Empty(home.RepairLines);
+        Assert.Single(home.OptimizeLines);
+        Assert.Equal(audits, Count(bench, nameof(IMausEngine.RunAuditAsync)));
+        Assert.True(home.CanUndo);
+        Assert.Equal("Annuler les dernières réparations", home.UndoLastText);
+    });
+
+    [Fact]
+    public void Refusing_to_undo_stays_on_the_end_and_accepting_goes_back_to_the_results() => OnSimpleHome(async () =>
+    {
+        using var bench = Bench(new Rights { Open = true });
+        Answer(bench, id => Done(id));
+        bench.Fake.Answers["RevertAsync"] = args =>
+        {
+            var session = bench.Sessions.Single(s => s.Id == (string)args[0]!);
+            session.Entries.ForEach(e => e.State = EntryState.Reverted);
+            return new RevertResult(session, [.. session.Entries.Select(e => new RevertOutcome(e.ChangeId, e.ChangeTitle, "réglage", RevertStatus.Reverted, "Valeur d'origine remise."))]);
+        };
+        var home = await FixAsync(bench, SimpleFamily.Repair);
+        Assert.True(home.CanUndo);
+        List<SimpleStep> steps = [];
+        home.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(home.Step))
+            {
+                steps.Add(home.Step);
+            }
+        };
+
+        // L'écran ne bouge pas : les confettis ne repartent pas non plus.
+        bench.Answer = (_, _) => false;
+        await home.Undo!();
+        Assert.Equal(SimpleStep.Done, home.Step);
+        Assert.Empty(steps);
+        Assert.True(home.CanUndo);
+        Assert.Equal(0, Count(bench, nameof(IMausEngine.RevertAsync)));
+
+        bench.Answer = (_, _) => true;
+        await home.Undo!();
+        Assert.Equal(1, Count(bench, nameof(IMausEngine.RevertAsync)));
+        Assert.Equal(SimpleStep.Working, steps[0]);
+        Assert.Equal(SimpleStep.Results, home.Step);
+
+        // Une phrase dans le bandeau ; une ligne par réglage dans l'Historique.
+        var lines = home.Notice!.Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries);
+        Assert.Equal("2 réglages remis. Le détail est dans « Plus d'outils », puis « Historique ».", lines[0]);
+        Assert.StartsWith("Un redémarrage du PC", Assert.Single(lines.Skip(1)), StringComparison.Ordinal);
+        Assert.Contains("Valeur d'origine remise.", bench.ViewModel.FixReport, StringComparison.Ordinal);
+        Assert.False(home.CanUndo);
+    });
+
+    [Fact]
+    public void The_undo_sentence_counts_each_outcome_and_keeps_what_must_still_be_known() => OnSimpleHome(async () =>
+    {
+        using var bench = Bench(new Rights { Open = true });
+        Answer(bench, id => Done(id));
+        bench.ViewModel.SimpleHome.MoreToolsCommand.Execute(null);
+        bench.ViewModel.SelectedTab = 0;
+        bench.Fake.Answers["RevertAsync"] = args =>
+        {
+            bench.Fake.Answers["RunAuditAsync"] = _ => new InvalidOperationException("audit en échec");
+            var session = bench.Sessions.Single(s => s.Id == (string)args[0]!);
+            RevertOutcome Of(string name, RevertStatus status, ChangeEffect effect = ChangeEffect.Immediate) => new(name, name, "réglage " + name, status, "message " + name, effect);
+            return new RevertResult(session,
+            [
+                Of("a", RevertStatus.Reverted, ChangeEffect.SignOut), Of("b", RevertStatus.Reverted), Of("c", RevertStatus.ChangedSince),
+                Of("d", RevertStatus.WrongAccount), Of("e", RevertStatus.Skipped), Of("f", RevertStatus.Failed),
+            ], "Arrêt avant la fin.");
+        };
+        var home = await FixAsync(bench, SimpleFamily.Repair);
+
+        await home.Undo!();
+
+        var lines = home.Notice!.Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries);
+        Assert.Equal("2 réglages remis, 1 réglage déjà à sa valeur d'origine, 2 réglages laissés tels quels, 1 réglage n'a pas pu être remis. Le détail est dans « Historique ».", lines[0]);
+        Assert.Equal("Arrêt avant la fin.", lines[1]);
+        Assert.Equal("Fermez puis rouvrez votre session pour que l'annulation prenne tout son effet.", lines[2]);
+        Assert.StartsWith("L'audit de vérification a échoué", lines[3], StringComparison.Ordinal);
+        Assert.Equal(4, lines.Length);
+        Assert.Contains("message f", bench.ViewModel.FixReport, StringComparison.Ordinal);
+    });
+
+    [Fact]
+    public void An_undo_that_could_not_start_says_why() => OnSimpleHome(async () =>
+    {
+        using var bench = Bench(new Rights { Open = true });
+        Answer(bench, id => Done(id));
+        bench.Fake.Answers["RevertAsync"] = _ => new EngineDeclinedException("Autorisation refusée : rien n'a été annulé.");
+        var home = await FixAsync(bench, SimpleFamily.Repair);
+
+        await home.Undo!();
+
+        Assert.Equal("Autorisation refusée : rien n'a été annulé.", home.Notice);
+    });
+
+    [Fact]
+    public void While_it_works_the_screen_says_each_step() => OnSimpleHome(async () =>
+    {
+        var rights = new Rights();
+        using var bench = Bench(rights, elevatedAudit: false);
+        bench.ViewModel.OpenRepairRights = () =>
+        {
+            rights.Open = true;
+            bench.Snapshot = bench.Snapshot with { IsElevated = true };
+            return Task.FromResult(true);
+        };
+        Answer(bench, id => Done(id));
+        await bench.ViewModel.RunAuditAsync();
+        var home = bench.ViewModel.SimpleHome;
+        List<string> said = [];
+        home.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(home.WorkingDetail) && home.WorkingDetail is { } detail)
+            {
+                said.Add(detail);
+            }
+        };
+
+        await FixAsync(bench, SimpleFamily.Repair);
+
+        Assert.Equal(
+        [
+            "MAUS refait le test avec l'autorisation : environ une minute.",
+            "Corrections en cours… (la création du point de restauration peut prendre une minute)",
+            "Corrections faites. Vérification par un nouvel audit…",
+        ], said);
+
+        // Le même travail demandé depuis l'onglet Corrections n'écrit rien sur l'accueil simple.
+        said.Clear();
+        await bench.ViewModel.ApplyAsync();
+        Assert.Empty(said);
+    });
+
+    /// <summary>PC déjà bien réglé, testé sans droits : il reste un point à lire, et rien à corriger.</summary>
+    private static TestBench Unread(Rights rights, Func<TestBench, bool> open)
+    {
+        var bench = new TestBench();
+        bench.Results.Add(new("M02", "Fichiers de Windows", [TestBench.Finding("M02.ok", FindingStatus.Ok), TestBench.Finding("M02.gris", FindingStatus.Unknown)], TimeSpan.Zero));
+        bench.Snapshot = bench.Snapshot with { IsElevated = false };
+        bench.ViewModel.HasRepairRights = () => rights.Open;
+        bench.ViewModel.OpenRepairRights = () =>
+        {
+            rights.Asked++;
+            rights.Open = open(bench);
+            return Task.FromResult(rights.Open);
+        };
+        return bench;
+    }
+
+    [Fact]
+    public void Checking_the_rest_opens_the_rights_tests_again_and_applies_nothing() => OnSimpleHome(async () =>
+    {
+        var rights = new Rights();
+        using var bench = Unread(rights, b =>
+        {
+            b.Snapshot = b.Snapshot with { IsElevated = true };
+            b.Results[0] = b.Results[0] with { Findings = [TestBench.Finding("M02.ok", FindingStatus.Ok), TestBench.Finding("M02.gris", FindingStatus.Ok)] };
+            return true;
+        });
+        await bench.ViewModel.RunAuditAsync();
+        var home = bench.ViewModel.SimpleHome;
+        Assert.True(home.ShowCheckRest);
+
+        await home.CheckRest!();
+
+        Assert.Equal(1, rights.Asked);
+        Assert.Equal(2, Count(bench, nameof(IMausEngine.RunAuditAsync)));
+        Assert.Equal(0, Count(bench, nameof(IMausEngine.ApplyAsync)));
+        Assert.Empty(bench.Questions);
+        Assert.Equal(SimpleStep.Results, home.Step);
+        Assert.Equal("Votre PC va bien : rien à réparer.", home.Verdict);
+        Assert.False(home.ShowCheckRest);
+        Assert.Null(home.Notice);
+    });
+
+    [Fact]
+    public void Refusing_to_check_the_rest_keeps_the_results_and_says_so() => OnSimpleHome(async () =>
+    {
+        var rights = new Rights();
+        using var bench = Unread(rights, _ => false);
+        await bench.ViewModel.RunAuditAsync();
+        var home = bench.ViewModel.SimpleHome;
+
+        await home.CheckRest!();
+
+        Assert.Equal(1, Count(bench, nameof(IMausEngine.RunAuditAsync)));
+        Assert.Equal(SimpleStep.Results, home.Step);
+        Assert.Equal("Rien à réparer dans ce que MAUS a pu vérifier.", home.Verdict);
+        Assert.True(home.ShowCheckRest);
+        Assert.Contains("rien n'a été changé", home.Notice, StringComparison.Ordinal);
+    });
+
+    [Fact]
+    public void On_a_managed_pc_checking_the_rest_is_not_offered_and_asks_no_rights() => OnSimpleHome(async () =>
+    {
+        var rights = new Rights();
+        using var bench = Unread(rights, _ => true);
+        bench.Snapshot = bench.Snapshot with { Hardware = new HardwareProfile { FormFactor = FormFactor.Desktop, IsManaged = true }, BlockingReason = "Aucune correction sur ce PC." };
+        await bench.ViewModel.RunAuditAsync();
+        var home = bench.ViewModel.SimpleHome;
+        Assert.False(home.ShowCheckRest);
+
+        await home.CheckRest!();
+
+        Assert.Equal(0, rights.Asked);
+        Assert.Equal(1, Count(bench, nameof(IMausEngine.RunAuditAsync)));
+        Assert.Equal("Aucune correction sur ce PC.", home.Notice);
+    });
+
+    [Fact]
+    public void Rights_from_another_account_are_explained_on_the_sheet_and_when_nothing_is_left() => OnSimpleHome(async () =>
+    {
+        using var bench = Bench(new Rights { Open = true });
+        bench.Snapshot = bench.Snapshot with { ElevatedAsAnotherUser = true };
+        var home = bench.ViewModel.SimpleHome;
+
+        // Dès la fin d'un test fait avec ces droits.
+        await home.StartTest!();
+        Assert.Contains("autre compte administrateur", home.Notice, StringComparison.Ordinal);
+
+        await home.Prepare!(SimpleFamily.Optimize);
+        Assert.Equal(SimpleStep.Confirm, home.Step);
+        Assert.True(home.HasConfirmAccountNotice);
+        Assert.Contains("autre compte administrateur", home.ConfirmAccountNotice, StringComparison.Ordinal);
+
+        // Plus rien à faire : « rien à optimiser » ne vient pas sans sa raison.
+        bench.Plan.RemoveAll(c => c.Id == "M06.mieux");
+        await bench.ViewModel.RunAuditAsync();
+        await home.Prepare!(SimpleFamily.Optimize);
+        Assert.Equal(SimpleStep.Results, home.Step);
+        Assert.Equal("MAUS n'a rien à optimiser seul pour l'instant." + Environment.NewLine + bench.ViewModel.OtherAccountNotice, home.Notice);
+
+        // Le compte habituel : aucune de ces explications.
+        using var usual = Bench(new Rights { Open = true });
+        await usual.ViewModel.SimpleHome.StartTest!();
+        Assert.Null(usual.ViewModel.SimpleHome.Notice);
+        await usual.ViewModel.SimpleHome.Prepare!(SimpleFamily.Optimize);
+        Assert.False(usual.ViewModel.SimpleHome.HasConfirmAccountNotice);
+    });
+
+    [Fact]
+    public void The_report_covers_every_session_from_the_audit_before_the_first_one() => OnSimpleHome(async () =>
+    {
+        using var bench = Bench(new Rights { Open = true });
+        Answer(bench, id => Done(id));
+        await FixAsync(bench, SimpleFamily.Repair);
+        var home = await FixAsync(bench, SimpleFamily.Optimize);
+        Assert.Equal(SimpleStep.Done, home.Step);
+
+        // Rien n'est écrit sans emplacement choisi.
+        await home.SaveReport!();
+        Assert.Null(home.Notice);
+
+        bench.ReportPath = Path.Combine(bench.Folder, "rapport.html");
+        await home.SaveReport!();
+
+        var html = await File.ReadAllTextAsync(bench.ReportPath);
+        Assert.Contains("Rapport avant/après MAUS", html, StringComparison.Ordinal);
+        Assert.Contains("<td>Corriger M06.panne</td>", html, StringComparison.Ordinal);
+        Assert.Contains("<td>Corriger M06.mieux</td>", html, StringComparison.Ordinal);
+        Assert.Contains("<td>Titre de M06.panne</td>", html, StringComparison.Ordinal);
+        Assert.Contains("<td>Titre de M06.mieux</td>", html, StringComparison.Ordinal);
+        Assert.StartsWith("Rapport enregistré", home.Notice, StringComparison.Ordinal);
+        Assert.Equal(SimpleStep.Done, home.Step);
+
+        // Un test sans droits ne se compare pas à l'audit d'avant ; après un nouveau test complet, l'avant/après est de retour.
+        bench.Snapshot = bench.Snapshot with { IsElevated = false };
+        await bench.ViewModel.RunAuditAsync();
+        await home.SaveReport!();
+        Assert.DoesNotContain("Rapport avant/après MAUS", await File.ReadAllTextAsync(bench.ReportPath), StringComparison.Ordinal);
+        bench.Snapshot = bench.Snapshot with { IsElevated = true };
+        await bench.ViewModel.RunAuditAsync();
+        await home.SaveReport!();
+        Assert.Contains("<td>Corriger M06.panne</td>", await File.ReadAllTextAsync(bench.ReportPath), StringComparison.Ordinal);
+    });
+
+    /// <summary>Une séance qui n'a rien écrit n'est pas dans le journal : le rapport dit ce qui n'a pas pu être fait, sans proposer de l'annuler.</summary>
+    [Fact]
+    public void The_report_names_what_could_not_be_done_and_offers_no_undo_for_it() => OnSimpleHome(async () =>
+    {
+        using var bench = Bench(new Rights { Open = true });
+        Answer(bench, id => id == "M06.mieux" ? Done(id) : new ChangeOutcome(id, "Corriger " + id, ChangeStatus.Skipped, "Valeur illisible.", NotAllowed: true));
+        await FixAsync(bench, SimpleFamily.Repair);
+        var home = await FixAsync(bench, SimpleFamily.Optimize);
+        bench.ReportPath = Path.Combine(bench.Folder, "rapport.html");
+
+        await home.SaveReport!();
+
+        var html = await File.ReadAllTextAsync(bench.ReportPath);
+        Assert.Contains("<td>Corriger M06.panne</td><td>Valeur illisible.</td>", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("maus --revert s1", html, StringComparison.Ordinal);
+        Assert.Contains("maus --revert s2", html, StringComparison.Ordinal);
     });
 }

@@ -158,6 +158,7 @@ internal sealed class TestBench : IDisposable
                 CheckReportQuestions.Add(suggested);
                 return CheckReportPath;
             },
+            PickReportPath = _ => ReportPath,
             AskLaptopChoice = () =>
             {
                 LaptopQuestions++;
@@ -190,6 +191,9 @@ internal sealed class TestBench : IDisposable
 
     /// <summary>Emplacement choisi pour le contrôle technique ; <c>null</c> = l'utilisateur renonce.</summary>
     public string? CheckReportPath { get; set; }
+
+    /// <summary>Emplacement choisi pour le rapport d'audit ; <c>null</c> = l'utilisateur renonce.</summary>
+    public string? ReportPath { get; set; }
 
     /// <summary>Dossier temporaire de ce test.</summary>
     public string Folder => _folder;

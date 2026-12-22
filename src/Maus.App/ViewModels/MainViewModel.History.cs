@@ -125,7 +125,7 @@ public sealed partial class MainViewModel
 
     /// <summary>
     /// Une correction du journal a besoin d'être regardée (retour arrière raté, écriture interrompue) ; <c>null</c> sinon. Aussi dit
-    /// dans <see cref="StatusText"/> après la lecture du journal ; une page qui ne le montre pas peut se lier à cette propriété.
+    /// dans <see cref="StatusText"/> après la lecture du journal, et dans le bandeau de l'accueil simple (<see cref="ShowJournalAlert"/>).
     /// </summary>
     public string? JournalAlert
     {
@@ -249,7 +249,7 @@ public sealed partial class MainViewModel
         Sessions.Clear();
         foreach (var session in sessions)
         {
-            Sessions.Add(new SessionViewModel(session, RevertAsync, _accountSid, comeBack));
+            Sessions.Add(new SessionViewModel(session, (undone, changeId) => RevertAsync(undone, changeId), _accountSid, comeBack));
         }
 
         // Seulement ici : un journal jamais lu (autorisation refusée, moteur tombé) ne doit pas passer pour un journal vide.
@@ -393,6 +393,8 @@ public sealed partial class MainViewModel
 
         var lines = new List<string> { T("Annulation :") };
         var undone = new List<RevertOutcome>();
+        string? failure = null;
+        var audited = true;
         _reverting = true;
         try
         {
@@ -412,7 +414,8 @@ public sealed partial class MainViewModel
                     lines.AddRange(result.Entries.Select(e => $"• [{Labels.Of(e.Status)}] " + T("{0} : {1}", e.Title, e.Message)));
                     if (result.Error is { } error)
                     {
-                        lines.Add(T("Arrêt à la séance du {0} : {1}", session.Header, error));
+                        failure = T("Arrêt à la séance du {0} : {1}", session.Header, error);
+                        lines.Add(failure);
                         stopped = true;
                         break;
                     }
@@ -420,7 +423,8 @@ public sealed partial class MainViewModel
                     // Les séances plus anciennes reposent sur celle qui n'a pas pu être défaite entièrement.
                     if (result.Entries.Any(e => e.Status == RevertStatus.Failed))
                     {
-                        lines.Add(T("Arrêt à la séance du {0} : une valeur n'a pas pu être remise, les séances plus anciennes restent en place.", session.Header));
+                        failure = T("Arrêt à la séance du {0} : une valeur n'a pas pu être remise, les séances plus anciennes restent en place.", session.Header);
+                        lines.Add(failure);
                         stopped = true;
                         break;
                     }
@@ -435,7 +439,8 @@ public sealed partial class MainViewModel
 
             AnswerRevert(AfterUndo(string.Join(Environment.NewLine, lines), undone));
             _onlyVerifying = true;
-            if (!await RunAuditAsync())
+            audited = await RunAuditAsync();
+            if (!audited)
             {
                 FixReport += AuditFailedNote();
             }
@@ -443,12 +448,14 @@ public sealed partial class MainViewModel
         catch (Maus.Core.Engine.Broker.EngineDeclinedException declined)
         {
             KeepReadingIfUntouched();
+            failure = declined.Message;
             AnswerRevert(AfterUndo(string.Join(Environment.NewLine, lines) + Environment.NewLine + declined.Message, undone));
         }
         catch (Exception ex)
         {
             Maus.Core.Diagnostics.CrashLog.Write(ex, "annulation");
-            AnswerRevert(AfterUndo(string.Join(Environment.NewLine, lines) + Environment.NewLine + T("L'annulation a échoué : {0}", Maus.Core.Diagnostics.ErrorText.For(ex)), undone));
+            failure = T("L'annulation a échoué : {0}", Maus.Core.Diagnostics.ErrorText.For(ex));
+            AnswerRevert(AfterUndo(string.Join(Environment.NewLine, lines) + Environment.NewLine + failure, undone));
         }
         finally
         {
@@ -459,7 +466,12 @@ public sealed partial class MainViewModel
 
         await TryRefreshJournalAsync();
         ForgetRestartIfUndone(undone);
+        AnnounceUndone(undone, failure, audited);
     }
+
+    /// <summary>La fin d'une annulation pour le lecteur d'écran : combien de réglages, ce qui l'a arrêtée, ce qu'il reste à faire.</summary>
+    private void AnnounceUndone(IReadOnlyList<RevertOutcome> undone, string? failure, bool audited) =>
+        AnnounceWorkEnd(RevertCounts(undone), failure, RevertNeeds.Of(undone, LastBoot).Text, audited ? null : AuditFailedNote());
 
     /// <summary>
     /// Comme après des corrections : le compte rendu dit s'il faut redémarrer, le bouton de l'Explorateur apparaît et le rappel de
@@ -498,11 +510,48 @@ public sealed partial class MainViewModel
         return busy is not null;
     }
 
-    private async Task RevertAsync(SessionViewModel session, string? changeId)
+    /// <summary>
+    /// Le compte rendu d'une annulation, en une phrase pour l'accueil simple : combien de réglages, puis ce qu'il faut encore savoir. Une
+    /// ligne par réglage reste dans <see cref="FixReport"/>, affiché dans l'Historique. <c>null</c> si aucun réglage n'a été traité.
+    /// </summary>
+    private string? RevertSummary(IReadOnlyList<RevertOutcome> undone, string? error, bool audited)
+    {
+        if (RevertCounts(undone) is not { } counts)
+        {
+            return null;
+        }
+
+        var sentence = counts + " " + (_moreTools ? T("Le détail est dans « Historique ».") : T("Le détail est dans « Plus d'outils », puis « Historique »."));
+        var needs = RevertNeeds.Of(undone, LastBoot).Text;
+        return string.Join(Environment.NewLine, new[] { sentence, error, needs }.OfType<string>()) + (audited ? string.Empty : AuditFailedNote());
+    }
+
+    /// <summary>« 2 réglages remis, 1 réglage laissé tel quel. » ; <c>null</c> si aucun réglage n'a été traité.</summary>
+    private static string? RevertCounts(IReadOnlyList<RevertOutcome> undone)
+    {
+        if (undone.Count == 0)
+        {
+            return null;
+        }
+
+        int Count(params RevertStatus[] statuses) => undone.Count(e => statuses.Contains(e.Status));
+        var counts = new (int Count, string One, string Many)[]
+        {
+            (Count(RevertStatus.Reverted), T("{0} réglage remis"), T("{0} réglages remis")),
+            (Count(RevertStatus.Skipped), T("{0} réglage déjà à sa valeur d'origine"), T("{0} réglages déjà à leur valeur d'origine")),
+            (Count(RevertStatus.ChangedSince, RevertStatus.WrongAccount), T("{0} réglage laissé tel quel"), T("{0} réglages laissés tels quels")),
+            (Count(RevertStatus.Failed), T("{0} réglage n'a pas pu être remis"), T("{0} réglages n'ont pas pu être remis")),
+        };
+        return string.Join(", ", counts.Where(c => c.Count > 0).Select(c => Plural(c.Count, c.One, c.Many))) + ".";
+    }
+
+    /// <param name="confirmed">Appelé quand la personne a répondu oui, juste avant de commencer.</param>
+    /// <returns>Ce qui a été fait, en une phrase ; <c>null</c> si <see cref="FixReport"/> suffit (rien n'a été annulé).</returns>
+    private async Task<string?> RevertAsync(SessionViewModel session, string? changeId, Action? confirmed = null)
     {
         if (SaysBusyBeforeRevert())
         {
-            return;
+            return null;
         }
 
         var what = changeId is null
@@ -521,10 +570,14 @@ public sealed partial class MainViewModel
 
         if (!session.CanRevert || !Confirm(T("Annuler ?"), what + Environment.NewLine + T("Continuer ?")))
         {
-            return;
+            return null;
         }
 
+        confirmed?.Invoke();
         IReadOnlyList<RevertOutcome> undone = [];
+        string? summary = null;
+        string? failure = null;
+        var audited = true;
         try
         {
             _reverting = true;
@@ -543,28 +596,35 @@ public sealed partial class MainViewModel
             }
 
             undone = result.Entries;
+            failure = result.Error;
             AnswerRevert(AfterUndo(string.Join(Environment.NewLine, report), undone));
 
             // Sans attendre l'audit de vérification : la liste dit tout de suite ce qui vient d'être annulé.
             await TryRefreshJournalAsync();
 
             _onlyVerifying = true;
+            SayWorkStep(T("Vérification par un nouvel audit"));
 
             // Audit en échec : les constats affichés sont encore ceux d'avant l'annulation, il faut le dire.
-            if (!await RunAuditAsync())
+            audited = await RunAuditAsync();
+            if (!audited)
             {
                 FixReport += AuditFailedNote();
             }
+
+            summary = RevertSummary(undone, result.Error, audited);
         }
         catch (Maus.Core.Engine.Broker.EngineDeclinedException declined)
         {
             KeepReadingIfUntouched();
-            AnswerRevert(declined.Message);
+            failure = declined.Message;
+            AnswerRevert(failure);
         }
         catch (Exception ex)
         {
             Maus.Core.Diagnostics.CrashLog.Write(ex, "annulation");
-            AnswerRevert(T("L'annulation a échoué : {0}", Maus.Core.Diagnostics.ErrorText.For(ex)));
+            failure = T("L'annulation a échoué : {0}", Maus.Core.Diagnostics.ErrorText.For(ex));
+            AnswerRevert(failure);
         }
         finally
         {
@@ -576,6 +636,8 @@ public sealed partial class MainViewModel
         // Même si l'audit qui suit échoue, la liste des séances doit dire ce qui vient d'être annulé.
         await TryRefreshJournalAsync();
         ForgetRestartIfUndone(undone);
+        AnnounceUndone(undone, failure, audited);
+        return summary;
     }
 
     /// <summary>Après un audit ou une annulation : moteur arrêté entre-temps, relire le journal demanderait une autorisation que personne n'a voulue.</summary>

@@ -87,13 +87,29 @@ public sealed partial class RiskyChangesAuditModule
 
     private Finding DetectWinlogon(IRegistryReader registry)
     {
+        var shell = registry.GetString(Hklm, WinlogonKey, "Shell");
+        var userinit = registry.GetString(Hklm, WinlogonKey, "Userinit");
+        return WithProfilePart(
+            DescribeWinlogon(shell, userinit, registry.GetString(Hkcu, WinlogonKey, "Shell")),
+            DescribeWinlogon(shell, userinit, null));
+    }
+
+    /// <summary>
+    /// Un constat qui lit à la fois tout le PC et le profil du compte. Un écart qui vaut pour tout le PC reste signalé, quel que soit le
+    /// profil lu ; sinon, le constat ne vaut que pour ce profil.
+    /// </summary>
+    private static Finding WithProfilePart(Finding whole, Finding forWholePc) => whole with
+    {
+        ReadInProfile = true,
+        WithoutProfile = forWholePc.Status is FindingStatus.Ok or FindingStatus.Unknown ? null : forWholePc,
+    };
+
+    /// <param name="userShell">Valeur Shell du profil ; <c>null</c> si elle n'existe pas ou n'est pas à dire.</param>
+    private Finding DescribeWinlogon(string? shell, string? userinit, string? userShell)
+    {
         var explanation = T("À l'ouverture de session, Windows lance les programmes indiqués dans les valeurs Shell (le Bureau, explorer.exe) et Userinit. " +
             "Un programme ajouté à ces valeurs démarre avant tout le reste : c'est une technique classique des logiciels malveillants.");
         var expected = T("Shell = explorer.exe ; Userinit = userinit.exe seul");
-        var shell = registry.GetString(Hklm, WinlogonKey, "Shell");
-        var userinit = registry.GetString(Hklm, WinlogonKey, "Userinit");
-        var userShell = registry.GetString(Hkcu, WinlogonKey, "Shell");
-
         var issues = new List<string>();
         if (IsSet(shell) && !IsDefaultWinlogonEntry(shell, "explorer.exe", _windowsDirectory, _windowsDirectory))
         {
@@ -194,15 +210,14 @@ public sealed partial class RiskyChangesAuditModule
         Unrecognized,
     }
 
-    /// <summary>Une entrée de démarrage examinée : ce que MAUS en sait, son texte affiché, et si la personne l'a désactivée.</summary>
-    private sealed record StartupItem(StartupVerdict Verdict, string Text, bool Disabled);
+    /// <summary>Une entrée de démarrage examinée : ce que MAUS en sait, son texte affiché, si la personne l'a désactivée, et si ce compte est seul à la lancer.</summary>
+    private sealed record StartupItem(StartupVerdict Verdict, string Text, bool Disabled, bool InProfile);
 
     private Finding DetectUnsignedStartup(AuditContext context)
     {
         var items = new List<StartupItem>();
-        var unread = new List<string>();
+        var unread = new List<(string Label, bool InProfile, Exception? Cause)>();
         var readable = false;
-        Exception? unreadFolder = null;
         foreach (var (hive, path, approvedKey, label) in RunKeys)
         {
             IReadOnlyList<string> names;
@@ -213,7 +228,7 @@ public sealed partial class RiskyChangesAuditModule
             }
             catch (MausAccessDeniedException)
             {
-                unread.Add(label);
+                unread.Add((label, hive == Hkcu, null));
                 continue;
             }
 
@@ -226,7 +241,7 @@ public sealed partial class RiskyChangesAuditModule
                     continue;
                 }
 
-                Examine(name, command!.Trim(), executable, StartupCommandParser.HasArguments(command), pathUnrecognized, IsDisabled(hive, approvedKey, name));
+                Examine(name, command!.Trim(), executable, StartupCommandParser.HasArguments(command), pathUnrecognized, IsDisabled(hive, approvedKey, name), hive == Hkcu);
             }
         }
 
@@ -244,7 +259,7 @@ public sealed partial class RiskyChangesAuditModule
             // Dossier redirigé sur un partage réseau : jamais parcouru ici, et dit « non vérifié ».
             if (FinalPath.IsRemote(folder))
             {
-                items.Add(new StartupItem(StartupVerdict.Unverified, folder, Disabled: false));
+                items.Add(new StartupItem(StartupVerdict.Unverified, folder, Disabled: false, InProfile: hive == Hkcu));
                 continue;
             }
 
@@ -255,8 +270,7 @@ public sealed partial class RiskyChangesAuditModule
             }
             catch (Exception ex) when (ex is MausAccessDeniedException or IOException)
             {
-                unread.Add(label);
-                unreadFolder ??= ex;
+                unread.Add((label, hive == Hkcu, ex));
                 continue;
             }
 
@@ -268,12 +282,12 @@ public sealed partial class RiskyChangesAuditModule
                 var target = isShortcut ? shortcut?.Target : file;
                 if (target is null || !Path.IsPathFullyQualified(target))
                 {
-                    items.Add(new StartupItem(StartupVerdict.Unverified, name, IsDisabled(hive, "StartupFolder", name)));
+                    items.Add(new StartupItem(StartupVerdict.Unverified, name, IsDisabled(hive, "StartupFolder", name), hive == Hkcu));
                 }
                 else if (StartupFolderPrograms.Contains(Path.GetExtension(target), StringComparer.OrdinalIgnoreCase))
                 {
                     var arguments = shortcut?.Arguments ?? string.Empty;
-                    Examine(name, $"{target} {arguments}".Trim(), target, arguments.Length > 0, pathUnrecognized: false, IsDisabled(hive, "StartupFolder", name));
+                    Examine(name, $"{target} {arguments}".Trim(), target, arguments.Length > 0, pathUnrecognized: false, IsDisabled(hive, "StartupFolder", name), hive == Hkcu);
                 }
             }
         }
@@ -282,9 +296,9 @@ public sealed partial class RiskyChangesAuditModule
         bool IsDisabled(RegistryHive hive, string? approvedKey, string name) =>
             approvedKey is not null && !StartupParsers.ParseApproval(StartupAppsModule.ReadApproval(context.Registry, hive, approvedKey, name)).Enabled;
 
-        void Examine(string name, string command, string executable, bool hasArguments, bool pathUnrecognized, bool disabled)
+        void Examine(string name, string command, string executable, bool hasArguments, bool pathUnrecognized, bool disabled, bool inProfile)
         {
-            void Add(StartupVerdict verdict, string text) => items.Add(new StartupItem(verdict, text, disabled));
+            void Add(StartupVerdict verdict, string text) => items.Add(new StartupItem(verdict, text, disabled, inProfile));
 
             // Un interpréteur signé qui lance un contenu externe ne passe pas pour « signé » : la ligne entière est à examiner.
             if (hasArguments && DefenderExclusionClassifier.IsBroadProcess(Path.GetFileName(executable)))
@@ -337,12 +351,22 @@ public sealed partial class RiskyChangesAuditModule
             return StartupCheck.AdminRequired();
         }
 
-        var finding = JudgeStartup(items, unread, unreadFolder, context.IsElevated);
+        return WithProfilePart(Judge(withProfile: true), Judge(withProfile: false));
 
-        // Une entrée désactivée comptait autrefois comme les autres : une marque « voulu » posée sur ce texte tient toujours.
-        return items.Any(i => i.Disabled)
-            ? finding with { FormerCurrent = JudgeStartup([.. items.Select(i => i with { Disabled = false })], unread, unreadFolder, context.IsElevated).Current }
-            : finding;
+        // Avec les programmes que ce compte lance seul (ses clés Run et son dossier Démarrage), ou seulement ceux de tout le PC.
+        Finding Judge(bool withProfile)
+        {
+            List<StartupItem> seen = [.. items.Where(i => withProfile || !i.InProfile)];
+            var missing = unread.Where(u => withProfile || !u.InProfile).ToList();
+            List<string> labels = [.. missing.Select(u => u.Label)];
+            var cause = missing.Select(u => u.Cause).FirstOrDefault(c => c is not null);
+            var finding = JudgeStartup(seen, labels, cause, context.IsElevated);
+
+            // Une entrée désactivée comptait autrefois comme les autres : une marque « voulu » posée sur ce texte tient toujours.
+            return seen.Any(i => i.Disabled)
+                ? finding with { FormerCurrent = JudgeStartup([.. seen.Select(i => i with { Disabled = false })], labels, cause, context.IsElevated).Current }
+                : finding;
+        }
     }
 
     /// <summary>

@@ -510,8 +510,10 @@ public sealed class HardwareHealthModule : IAuditModule
                 : T("Compteurs tenus par le disque lui-même : usure des cellules (SSD), erreurs de lecture non corrigées, "
                     + "température et temps de réponse. Ils annoncent souvent une panne avant qu'elle ne survienne."),
             Advice = deviating
-                ? T("À surveiller : {0}. Sauvegardez vos données importantes", string.Join(", ", problems.Concat(warnings)))
-                    + (problems.Count > 0 ? T(" sans attendre et prévoyez le remplacement du disque.") : T(" et prévoyez le remplacement du disque à moyen terme."))
+                // Le geste d'abord : l'accueil simple ne montre que la première phrase.
+                ? (problems.Count > 0
+                    ? T("Sauvegardez vos données importantes sans attendre et prévoyez le remplacement du disque : {0}.", string.Join(", ", problems.Concat(warnings)))
+                    : T("Sauvegardez vos données importantes et prévoyez le remplacement du disque à moyen terme : {0}.", string.Join(", ", warnings)))
                     + (notes.Count > 0 ? " " + string.Join(" ", notes) : string.Empty)
                 : notes.Count > 0 ? string.Join(" ", notes) : null,
         };

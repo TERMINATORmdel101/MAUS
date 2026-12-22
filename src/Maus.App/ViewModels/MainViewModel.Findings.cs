@@ -131,6 +131,7 @@ public sealed partial class MainViewModel : IFindingActions
             if (SetProperty(ref _showByModule, value))
             {
                 OnPropertyChanged(nameof(ShowByImportance));
+                MarkComparisonSeen();
             }
         }
     }

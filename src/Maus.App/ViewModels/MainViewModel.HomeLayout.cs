@@ -97,7 +97,6 @@ public sealed partial class MainViewModel
             }
         }).Forget("accueil : enregistrement d'un choix d'affichage");
 
-    /// <summary>Fait monter le score affiché jusqu'au nouveau score (environ une seconde, en ralentissant à la fin).</summary>
     /// <summary>Les corrections qui rapportent le plus, calculées sur le dernier audit.</summary>
     public ObservableCollection<BestFixRow> BestFixes { get; } = [];
 
@@ -174,6 +173,7 @@ public sealed partial class MainViewModel
         OnPropertyChanged(nameof(HasScoreDelta));
     }
 
+    /// <summary>Fait monter le score affiché jusqu'au nouveau score (environ une seconde, en ralentissant à la fin).</summary>
     private void AnimateScore(int target)
     {
         _scoreTimer?.Stop();
@@ -209,21 +209,24 @@ public sealed partial class MainViewModel
 
     // ----- Quoi de neuf, en carte sur l'accueil -----
 
-    private IReadOnlyList<string> _whatsNew = [];
+    private IReadOnlyList<Views.VersionNews> _whatsNew = [];
     private string? _whatsNewVersion;
 
-    public IReadOnlyList<string> WhatsNewLines => _whatsNew;
+    /// <summary>Une entrée par version sautée, la plus récente d'abord.</summary>
+    public IReadOnlyList<Views.VersionNews> WhatsNew => _whatsNew;
 
     public bool ShowWhatsNew => _whatsNew.Count > 0;
 
     public string WhatsNewTitle => T("Quoi de neuf dans MAUS {0}", _whatsNewVersion ?? string.Empty);
 
-    /// <summary>Après une mise à jour : les nouveautés de cette version, en carte, jusqu'à « Compris ».</summary>
-    public void ShowWhatsNewFor(string version)
+    /// <summary>
+    /// Après une mise à jour : les nouveautés des versions installées depuis <paramref name="lastSeen"/>, en carte, jusqu'à « Compris ».
+    /// </summary>
+    public void ShowWhatsNewFor(string version, string? lastSeen)
     {
         _whatsNewVersion = version;
-        _whatsNew = Views.VersionNotes.For(version);
-        OnPropertyChanged(nameof(WhatsNewLines));
+        _whatsNew = Views.VersionNotes.Since(lastSeen, version);
+        OnPropertyChanged(nameof(WhatsNew));
         OnPropertyChanged(nameof(ShowWhatsNew));
         OnPropertyChanged(nameof(WhatsNewTitle));
     }
@@ -231,7 +234,7 @@ public sealed partial class MainViewModel
     public ICommand DismissWhatsNewCommand => _dismissWhatsNew ??= new ParameterCommand(_ =>
     {
         _whatsNew = [];
-        OnPropertyChanged(nameof(WhatsNewLines));
+        OnPropertyChanged(nameof(WhatsNew));
         OnPropertyChanged(nameof(ShowWhatsNew));
     });
 

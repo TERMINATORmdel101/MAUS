@@ -15,6 +15,36 @@ public sealed partial class ReleaseDocumentsTests
     public void The_home_card_has_news_for_this_version() =>
         Assert.True(VersionNotes.For(AppVersion.Display).Count > 0, $"Views/VersionNotes.cs : ajouter une entrée « {AppVersion.Display} » (carte « Quoi de neuf »).");
 
+    [Fact]
+    public void The_news_go_from_the_newest_version_to_the_oldest()
+    {
+        var versions = VersionNotes.All.Select(v => Version.Parse(v.Version)).ToList();
+
+        Assert.Equal(versions.OrderDescending().Distinct(), versions);
+        Assert.All(VersionNotes.All, v => Assert.NotEmpty(v.Lines));
+    }
+
+    /// <summary>Une mise à jour qui en saute d'autres montre aussi leurs nouveautés, trois versions et trois lignes de chacune au plus.</summary>
+    [Fact]
+    public void An_update_that_skips_versions_shows_the_news_of_each_one()
+    {
+        var skipped = VersionNotes.Since("0.8.7.3", "0.8.8.1");
+        Assert.Equal(["0.8.8.1", "0.8.8"], skipped.Select(v => v.Version));
+        Assert.All(skipped, v => Assert.True(v.ShowVersion));
+        Assert.Equal(VersionNotes.For("0.8.8").Take(3), skipped[1].Lines);
+        Assert.Contains("« Plus d'outils »", skipped[1].Lines[0], StringComparison.Ordinal);
+
+        Assert.Equal(["0.8.8.1", "0.8.8", "0.8.7.3"], VersionNotes.Since("0.8.2", "0.8.8.1").Select(v => v.Version));
+
+        // Rien de sauté, dernière version inconnue ou illisible, retour à une version plus ancienne : la version ouverte seulement, sans numéro.
+        foreach (var (seen, current) in new (string?, string)[] { ("0.8.8", "0.8.8.1"), (null, "0.8.8.1"), ("", "0.8.8.1"), ("?", "0.8.8.1"), ("0.8.8.1", "0.8.7.3") })
+        {
+            var only = Assert.Single(VersionNotes.Since(seen, current));
+            Assert.Equal(current, only.Version);
+            Assert.False(only.ShowVersion);
+        }
+    }
+
     /// <summary>Le premier titre qui porte un numéro : une section de travail sans numéro peut le précéder.</summary>
     [Fact]
     public void The_changelog_starts_with_this_version()

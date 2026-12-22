@@ -230,6 +230,10 @@ public class HardwareHealthModuleTests
         Assert.Equal(FindingStatus.Warning, Status(await Detect(worn), "M11.disk-0-reliability"));
         Assert.Equal(FindingStatus.Problem, Status(await Detect(broken), "M11.disk-0-reliability"));
 
+        // Le conseil commence par le geste : l'accueil simple n'en montre que la première phrase.
+        Assert.StartsWith("Sauvegardez vos données importantes et prévoyez", (await Detect(worn)).Single(f => f.Id == "M11.disk-0-reliability").Advice, StringComparison.Ordinal);
+        Assert.StartsWith("Sauvegardez vos données importantes sans attendre", (await Detect(broken)).Single(f => f.Id == "M11.disk-0-reliability").Advice, StringComparison.Ordinal);
+
         // TemperatureMax peut être la plus haute température déjà atteinte, pas une limite : l'atteindre n'est qu'une information.
         var warm = (await Detect(hot)).Single(f => f.Id == "M11.disk-0-reliability");
         Assert.Equal(FindingStatus.Info, warm.Status);

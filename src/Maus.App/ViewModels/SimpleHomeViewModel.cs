@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Windows.Input;
+using Maus.App.Appearance;
 using Maus.Core;
 using Maus.Core.Fixes;
 using Maus.Core.Reporting;
@@ -195,23 +196,35 @@ public sealed class SimpleHomeViewModel : ObservableObject
     private int _doneCount;
     private int _failedCount;
     private int _leftOutCount;
+    private int _noEffectCount;
+    private bool _isDoneVerified = true;
+    private ChangeEffect _doneEffect;
+    private IReadOnlyList<string> _doneDetails = [];
     private bool _canUndo;
     private bool _needsPermission = true;
     private bool _canStop;
+    private bool _canAskPermission = true;
     private string _workingText = string.Empty;
+    private string? _workingDetail;
     private string? _notice;
+    private string? _stepNotice;
+    private bool _mustRestartExplorer;
 
     public SimpleHomeViewModel()
     {
         CheckSteps = new ObservableCollection<SimpleCheckStep>(StepLabels().Select(label => new SimpleCheckStep(label)));
         StartTestCommand = new AsyncCommand(() => Run(StartTest));
         StopTestCommand = new AsyncCommand(() => Run(StopTest));
+        CheckRestCommand = new AsyncCommand(() => Run(CheckRest));
         RepairCommand = new AsyncCommand(() => PrepareAsync(SimpleFamily.Repair));
         OptimizeCommand = new AsyncCommand(() => PrepareAsync(SimpleFamily.Optimize));
         NotNowCommand = new AsyncCommand(() => Step = SimpleStep.Results);
         ConfirmCommand = new AsyncCommand(ConfirmAsync);
         RetestCommand = new AsyncCommand(() => Run(StartTest));
         UndoCommand = new AsyncCommand(() => Run(Undo));
+        SeeRemainingCommand = new AsyncCommand(() => Run(SeeRemaining));
+        SaveReportCommand = new AsyncCommand(() => Run(SaveReport));
+        RestartExplorerCommand = new AsyncCommand(() => Run(RestartExplorer));
         SeeDetailsCommand = new AsyncCommand(() => Run(SeeDetails));
         MoreToolsCommand = new AsyncCommand(() => Run(MoreTools));
         DoItYourselfCommand = new AsyncCommand(() => Step = SimpleStep.DoItYourself);
@@ -259,11 +272,23 @@ public sealed class SimpleHomeViewModel : ObservableObject
     /// <summary>« peut » : droits déjà ouverts, Windows ne demande rien. « modifier Windows » : la même phrase sert pour Optimiser.</summary>
     public static string PermissionText => T("Windows peut vous demander l'autorisation : c'est normal, MAUS en a besoin pour modifier Windows.");
 
+    /// <summary>« Certains » : d'autres points restent non vérifiés même avec l'autorisation (matériel absent, lecture impossible).</summary>
+    public static string CheckRestIntro => T("Certains points ne se lisent qu'avec l'autorisation de Windows, qui peut vous être demandée. MAUS refait alors le test, sans rien modifier.");
+
+    public static string CheckRestText => T("Vérifier aussi ces points");
+
     public static string NotNowText => T("Pas maintenant");
 
     public static string UndoableText => T("annulable");
 
     public static string RetestText => T("Refaire le test");
+
+    public static string SeeRemainingText => T("Voir ce qu'il reste");
+
+    /// <summary>Où annuler plus tard. La barre revenue, « Historique » y est déjà, et le bouton « Plus d'outils » n'est plus là.</summary>
+    public string UndoLaterText => MoreToolsShown
+        ? T("Vous pourrez encore annuler plus tard, dans « Historique ».")
+        : T("Vous pourrez encore annuler plus tard : « Plus d'outils », puis « Historique ».");
 
     public static string DoItYourselfTitle => T("À faire vous-même");
 
@@ -281,6 +306,9 @@ public sealed class SimpleHomeViewModel : ObservableObject
 
     public Func<Task>? StopTest { get; set; }
 
+    /// <summary>« Vérifier aussi ces points » : droits, puis test avec droits ; rien n'est appliqué.</summary>
+    public Func<Task>? CheckRest { get; set; }
+
     /// <summary>« Réparer » ou « Optimiser » : droits, test avec droits, puis <see cref="OpenConfirm"/> avec les corrections prêtes.</summary>
     public Func<SimpleFamily, Task>? Prepare { get; set; }
 
@@ -288,6 +316,14 @@ public sealed class SimpleHomeViewModel : ObservableObject
     public Func<SimpleFamily, IReadOnlyList<SimpleRow>, Task>? Apply { get; set; }
 
     public Func<Task>? Undo { get; set; }
+
+    /// <summary>« Voir ce qu'il reste » : le constat de l'audit de vérification, sans refaire de test.</summary>
+    public Func<Task>? SeeRemaining { get; set; }
+
+    /// <summary>« Enregistrer le rapport » : le même qu'ailleurs dans MAUS ; la réponse vient dans <see cref="Notice"/>.</summary>
+    public Func<Task>? SaveReport { get; set; }
+
+    public Func<Task>? RestartExplorer { get; set; }
 
     public Func<Task>? SeeDetails { get; set; }
 
@@ -300,6 +336,8 @@ public sealed class SimpleHomeViewModel : ObservableObject
 
     public ICommand StopTestCommand { get; }
 
+    public ICommand CheckRestCommand { get; }
+
     public ICommand RepairCommand { get; }
 
     public ICommand OptimizeCommand { get; }
@@ -311,6 +349,12 @@ public sealed class SimpleHomeViewModel : ObservableObject
     public ICommand RetestCommand { get; }
 
     public ICommand UndoCommand { get; }
+
+    public ICommand SeeRemainingCommand { get; }
+
+    public ICommand SaveReportCommand { get; }
+
+    public ICommand RestartExplorerCommand { get; }
 
     public ICommand SeeDetailsCommand { get; }
 
@@ -327,6 +371,7 @@ public sealed class SimpleHomeViewModel : ObservableObject
         {
             if (SetProperty(ref _step, value))
             {
+                EndStepNotice();
                 Refresh(nameof(IsReady), nameof(IsTesting), nameof(IsResults), nameof(IsConfirm), nameof(IsWorking), nameof(IsDone), nameof(IsDoItYourself), nameof(ShowStop), nameof(ShowConfetti),
                     nameof(ShowGoFurther), nameof(ShowSmallMoreTools), nameof(ShowWeeklyProblems));
             }
@@ -346,6 +391,26 @@ public sealed class SimpleHomeViewModel : ObservableObject
     public bool IsDone => Step == SimpleStep.Done;
 
     public bool IsDoItYourself => Step == SimpleStep.DoItYourself;
+
+    /// <summary>
+    /// Ce que le lecteur d'écran dit en arrivant sur l'étape, en une seule annonce : ce que les autres lisent d'un coup d'œil, jamais les
+    /// lignes une à une. <c>null</c> quand le bouton ou le titre qui reçoit le clavier le dit déjà.
+    /// </summary>
+    public string? StepAnnouncement => Step switch
+    {
+        SimpleStep.Testing => LookingText,
+        SimpleStep.Results => Announcer.Join(Verdict),
+        SimpleStep.Confirm => Announcer.Join(ConfirmTitle),
+        SimpleStep.Working => Announcer.Join(WorkingText, WorkingDetail),
+        SimpleStep.Done => Announcer.Join(
+            DoneTitle,
+            DoneText,
+            HasFailed ? FailedText : null,
+            _noEffectCount > 0 ? MainViewModel.NoEffectText(_noEffectCount) : null,
+            _isDoneVerified ? null : MainViewModel.VerificationFailedText,
+            DoneEffectText),
+        _ => null,
+    };
 
     public DateTimeOffset? LastTest
     {
@@ -367,19 +432,20 @@ public sealed class SimpleHomeViewModel : ObservableObject
         {
             if (SetProperty(ref _moreToolsShown, value))
             {
-                Refresh(nameof(ShowGoFurther), nameof(ShowSmallMoreTools));
+                Refresh(nameof(ShowGoFurther), nameof(ShowSmallMoreTools), nameof(UndoLaterText));
             }
         }
     }
 
     /// <summary>
     /// L'invitation « Envie d'aller plus loin ? » : dès qu'un premier test a été fait (accueil d'un PC déjà testé, constat où MAUS
-    /// n'a plus rien à faire seul, fin d'une réparation). Tant qu'il reste à réparer ou à optimiser, rien ne détourne de ces boutons.
+    /// n'a plus rien à faire seul, fin d'une réparation). Tant qu'il reste à réparer ou à optimiser, rien ne détourne de ces boutons ;
+    /// ni d'un problème à régler soi-même (<see cref="HasUrgent"/>).
     /// </summary>
-    public bool ShowGoFurther => !MoreToolsShown && ((IsReady && LastTest is not null) || (IsResults && !ShowFixActions) || IsDone);
+    public bool ShowGoFurther => !MoreToolsShown && ((IsReady && LastTest is not null) || (IsResults && !ShowFixActions && !HasUrgent) || IsDone);
 
-    /// <summary>Le petit bouton « Plus d'outils » de l'accueil et du constat : là où l'invitation n'est pas montrée.</summary>
-    public bool ShowSmallMoreTools => !ShowGoFurther;
+    /// <summary>Le petit bouton « Plus d'outils » de l'accueil et du constat : là où l'invitation n'est pas montrée, tant que la barre n'est pas revenue.</summary>
+    public bool ShowSmallMoreTools => !MoreToolsShown && !ShowGoFurther;
 
     /// <summary>
     /// Les problèmes de l'audit de la semaine, quand aucun test n'a été fait depuis : c'est ici que mène « Ouvrir MAUS » de son alerte. Vide sinon.
@@ -421,17 +487,35 @@ public sealed class SimpleHomeViewModel : ObservableObject
     /// <summary>Une phrase à dire en haut de l'écran (droits refusés, rien n'a été changé, test arrêté…) ; <c>null</c> sinon.</summary>
     public string? Notice
     {
-        get => _notice;
-        set
-        {
-            if (SetProperty(ref _notice, string.IsNullOrWhiteSpace(value) ? null : value))
-            {
-                OnPropertyChanged(nameof(HasNotice));
-            }
-        }
+        get => _stepNotice ?? _notice;
+        set => SetNotice(string.IsNullOrWhiteSpace(value) ? null : value, passing: null);
     }
 
     public bool HasNotice => Notice is not null;
+
+    /// <summary>La phrase du bandeau, sans celle qui ne fait que passer (<see cref="SayDuringStep"/>) : elle revient après elle.</summary>
+    public string? LastingNotice => _notice;
+
+    /// <summary>Le bandeau montre une phrase qui ne fait que passer.</summary>
+    public bool HasStepNotice => _stepNotice is not null;
+
+    /// <summary>
+    /// Une phrase qui ne vaut que pour l'étape en cours (« Attendez la fin… ») : elle part avec elle, ou avec <see cref="EndStepNotice"/>, et
+    /// rend la place à la phrase qu'elle couvrait.
+    /// </summary>
+    public void SayDuringStep(string text) => SetNotice(_notice, passing: text);
+
+    public void EndStepNotice() => SetNotice(_notice, passing: null);
+
+    private void SetNotice(string? lasting, string? passing)
+    {
+        var shown = Notice;
+        (_notice, _stepNotice) = (lasting, passing);
+        if (Notice != shown)
+        {
+            Refresh(nameof(Notice), nameof(HasNotice));
+        }
+    }
 
     // Pendant le test.
     public ObservableCollection<SimpleCheckStep> CheckSteps { get; }
@@ -465,9 +549,23 @@ public sealed class SimpleHomeViewModel : ObservableObject
 
     public ObservableCollection<SimpleRow> DoItYourselfLines { get; } = [];
 
+    /// <summary>
+    /// Les problèmes (en rouge) que MAUS ne corrige pas seul, un disque défaillant par exemple : montrés avant les cartes. Ce sont
+    /// des lignes de <see cref="DoItYourselfLines"/>, déjà comptées avec elles.
+    /// </summary>
+    public ObservableCollection<SimpleRow> UrgentLines { get; } = [];
+
     public IEnumerable<SimpleRow> RepairPreview => RepairLines.Take(PreviewCount);
 
     public IEnumerable<SimpleRow> OptimizePreview => OptimizeLines.Take(PreviewCount);
+
+    public IEnumerable<SimpleRow> UrgentPreview => UrgentLines.Take(PreviewCount);
+
+    public bool HasUrgent => UrgentLines.Count > 0;
+
+    public bool HasUrgentMore => UrgentLines.Count > PreviewCount;
+
+    public string UrgentMoreText => More(UrgentLines.Count - PreviewCount);
 
     public bool HasRepair => RepairLines.Count > 0;
 
@@ -529,6 +627,25 @@ public sealed class SimpleHomeViewModel : ObservableObject
 
     public bool HasNotCheckedText => _notCheckedText is not null;
 
+    /// <summary>MAUS peut demander les droits sur ce PC ; faux sur un PC géré par une organisation, ou si cela n'a pas pu être lu.</summary>
+    public bool CanAskPermission
+    {
+        get => _canAskPermission;
+        set
+        {
+            if (SetProperty(ref _canAskPermission, value))
+            {
+                OnPropertyChanged(nameof(ShowCheckRest));
+            }
+        }
+    }
+
+    /// <summary>
+    /// Test sans droits, des points non vérifiés et plus rien à réparer ni à optimiser : le bouton pour finir la vérification. Sinon,
+    /// « Réparer » et « Optimiser » refont déjà le test avec les droits.
+    /// </summary>
+    public bool ShowCheckRest => IsEstimate && HasNotCheckedText && !ShowFixActions && CanAskPermission;
+
     /// <summary>Le score reste, en petit.</summary>
     public string ScoreText => _scoreText;
 
@@ -548,8 +665,8 @@ public sealed class SimpleHomeViewModel : ObservableObject
     public bool IsVerdictWrong => _isVerdictWrong;
 
     /// <summary>
-    /// Le verdict, calculé par <see cref="SimpleVerdict"/> : « Votre PC va bien » seulement si aucun Problème ni À surveiller n'a été
-    /// vu, même parmi ce qui est à faire soi-même.
+    /// Le verdict, calculé par <see cref="SimpleVerdict"/> : « Votre PC va bien » seulement si tout a été vérifié et si aucun Problème ni
+    /// À surveiller n'a été vu, même parmi ce qui est à faire soi-même.
     /// </summary>
     public string Verdict => _verdict;
 
@@ -593,6 +710,11 @@ public sealed class SimpleHomeViewModel : ObservableObject
 
     public bool HasConfirmPolicyNotice => !string.IsNullOrWhiteSpace(ConfirmPolicyNotice);
 
+    /// <summary>Droits venus d'un autre compte : pourquoi la feuille ne propose aucun réglage du profil ; <c>null</c> sinon.</summary>
+    public string? ConfirmAccountNotice { get; private set; }
+
+    public bool HasConfirmAccountNotice => !string.IsNullOrWhiteSpace(ConfirmAccountNotice);
+
     public int ConfirmCheckedCount => ConfirmChosen().Count;
 
     /// <summary>Les lignes cochées, sans une correction qui n'en accompagne aucune autre (<see cref="FollowingChanges"/>).</summary>
@@ -611,13 +733,28 @@ public sealed class SimpleHomeViewModel : ObservableObject
     // Le travail.
     public string WorkingText => _workingText;
 
+    /// <summary>L'étape du travail en cours, sous le titre ; <c>null</c> tant qu'il n'y a rien à ajouter.</summary>
+    public string? WorkingDetail
+    {
+        get => _workingDetail;
+        set
+        {
+            if (SetProperty(ref _workingDetail, value))
+            {
+                OnPropertyChanged(nameof(HasWorkingDetail));
+            }
+        }
+    }
+
+    public bool HasWorkingDetail => WorkingDetail is not null;
+
     // La fin.
     public int DoneCount => _doneCount;
 
     public int FailedCount => _failedCount;
 
     /// <summary>« C'est fait » seulement si tout a réussi ; sinon « C'est terminé ».</summary>
-    public string DoneTitle => _failedCount > 0 || _doneCount == 0 ? T("C'est terminé") : T("C'est fait");
+    public string DoneTitle => IsDoneGood ? T("C'est fait") : T("C'est terminé");
 
     public string DoneText => (_doneFamily == SimpleFamily.Repair
         ? Plural(DoneCount, T("{0} réparation faite."), T("{0} réparations faites."))
@@ -634,15 +771,52 @@ public sealed class SimpleHomeViewModel : ObservableObject
 
     public bool HasFailed => FailedCount > 0;
 
-    /// <summary>Tout a réussi : la coche verte ; sinon le point d'exclamation (jamais une coche sur un échec).</summary>
-    public bool IsDoneGood => _failedCount == 0 && _doneCount > 0;
+    /// <summary>
+    /// Tout a réussi : la coche verte ; sinon le point d'exclamation (jamais une coche sur un échec, une correction sans effet ou un audit
+    /// de vérification raté). Un effet qui ne peut pas être relu, courant sur Windows Famille, n'enlève pas la coche.
+    /// </summary>
+    public bool IsDoneGood => _failedCount == 0 && _noEffectCount == 0 && _isDoneVerified && _doneCount > 0;
+
+    /// <summary>Ce qui n'a pas marché, une ligne par correction avec sa raison ; vide si tout a réussi.</summary>
+    public IReadOnlyList<string> DoneDetails => _doneDetails;
+
+    public bool HasDoneDetails => _doneDetails.Count > 0;
+
+    /// <summary>Ce que les corrections faites demandent encore : redémarrer le PC, rouvrir la session, redémarrer l'Explorateur.</summary>
+    public ChangeEffect DoneEffect => _doneEffect;
+
+    public string? DoneEffectText => MainViewModel.EffectText(_doneEffect);
+
+    public bool HasDoneEffect => DoneEffectText is not null;
+
+    public bool ShowRestartExplorer => _doneEffect == ChangeEffect.ExplorerRestart;
+
+    /// <summary>Sur le constat, où l'écran de fin n'est plus sous les yeux : des corrections attendent encore le redémarrage de l'Explorateur.</summary>
+    public bool MustRestartExplorer
+    {
+        get => _mustRestartExplorer;
+        set => SetProperty(ref _mustRestartExplorer, value);
+    }
+
+    /// <summary>L'audit de vérification a réussi : son constat est à jour, « Voir ce qu'il reste » le montre. Sinon, « Refaire le test » est le bouton principal.</summary>
+    public bool CanSeeRemaining => _isDoneVerified;
+
+    public bool MustRetest => !_isDoneVerified;
 
     /// <summary>Des confettis à l'arrivée sur la fin, seulement si tout a réussi ; la valeur retombe en quittant la fin.</summary>
     public bool ShowConfetti => IsDone && IsDoneGood;
 
     public string UndoText => _doneFamily == SimpleFamily.Repair ? T("Annuler ces réparations") : T("Annuler ces optimisations");
 
-    public bool CanUndo => _canUndo;
+    /// <summary>Sur le constat, où ces corrections ne sont plus sous les yeux.</summary>
+    public string UndoLastText => _doneFamily == SimpleFamily.Repair ? T("Annuler les dernières réparations") : T("Annuler les dernières optimisations");
+
+    /// <summary>Quelque chose reste à annuler dans la dernière séance faite d'ici : proposé sur l'écran de fin, puis sur le constat.</summary>
+    public bool CanUndo
+    {
+        get => _canUndo;
+        set => SetProperty(ref _canUndo, value);
+    }
 
     /// <summary>Le test commence : les cinq étapes repartent de zéro.</summary>
     public void BeginTest(bool canStop)
@@ -678,6 +852,7 @@ public sealed class SimpleHomeViewModel : ObservableObject
         Fill(RepairLines, verdict.Repair.Select(line => new SimpleRow(line.Heading, CardWhy(line), tag: line)));
         Fill(OptimizeLines, verdict.Optimize.Select(line => new SimpleRow(line.Heading, CardWhy(line), tag: line)));
         Fill(DoItYourselfLines, verdict.DoItYourself.Select(ToDoRow));
+        Fill(UrgentLines, verdict.DoItYourself.Where(line => line.Status == FindingStatus.Problem).Select(UrgentRow));
         _verdict = verdict.Verdict;
         _verdictIcon = verdict.HasSomethingWrong ? WrongGlyph : FineGlyph;
         _fineText = verdict.FineText;
@@ -695,8 +870,9 @@ public sealed class SimpleHomeViewModel : ObservableObject
         Refresh(nameof(RepairPreview), nameof(OptimizePreview), nameof(HasRepair), nameof(HasOptimize), nameof(HasRepairMore), nameof(HasOptimizeMore),
             nameof(RepairMoreText), nameof(OptimizeMoreText), nameof(RepairButtonText), nameof(OptimizeButtonText), nameof(HasDoItYourself),
             nameof(RepairHeading), nameof(OptimizeHeading), nameof(DoItYourselfShareText), nameof(HasDoItYourselfShareText),
+            nameof(UrgentPreview), nameof(HasUrgent), nameof(HasUrgentMore), nameof(UrgentMoreText),
             nameof(DoItYourselfText), nameof(FineText), nameof(HasFineText), nameof(NotCheckedText), nameof(HasNotCheckedText), nameof(ScoreText),
-            nameof(HasScore), nameof(Verdict), nameof(VerdictIcon), nameof(ShowFixActions), nameof(ShowGoFurther), nameof(ShowSmallMoreTools), nameof(IsEstimate), nameof(ShowEstimateNote),
+            nameof(HasScore), nameof(Verdict), nameof(VerdictIcon), nameof(ShowFixActions), nameof(ShowGoFurther), nameof(ShowSmallMoreTools), nameof(IsEstimate), nameof(ShowEstimateNote), nameof(ShowCheckRest),
             nameof(ScoreValue), nameof(ScoreForColor), nameof(ScoreNumber), nameof(HasScoreRing), nameof(IsVerdictWrong));
         if (!stay || (IsDoItYourself && !HasDoItYourself))
         {
@@ -706,6 +882,13 @@ public sealed class SimpleHomeViewModel : ObservableObject
 
     /// <summary>Sous le titre d'une ligne de carte : l'état constaté et l'état visé quand ils lèvent un doute, puis la raison.</summary>
     private static string CardWhy(SimpleLine line) => line.State is null ? line.Why : line.State + Environment.NewLine + line.Why;
+
+    /// <summary>Un problème à régler soi-même, montré avant les cartes : son état, et la première phrase du conseil (sans conseil, la raison).</summary>
+    private static SimpleRow UrgentRow(SimpleLine line) => new(
+        line.Title,
+        line.State ?? (line.Finding.Current is { } current ? T("Constaté : {0}", current) : string.Empty),
+        tag: line,
+        advice: LinkText.Shorten(line.Finding.Advice) is { Length: > 0 } advice ? SimpleVerdict.FirstSentence(advice) : line.Why);
 
     /// <summary>Une ligne « À faire vous-même » : l'état, la raison, le conseil, et ce que la carte du constat propose d'ouvrir.</summary>
     private SimpleRow ToDoRow(SimpleLine line) => new(line.Title, CardWhy(line), tag: line, advice: LinkText.Shorten(line.Finding.Advice))
@@ -720,6 +903,7 @@ public sealed class SimpleHomeViewModel : ObservableObject
         Notice = null;
         _workingText = text;
         OnPropertyChanged(nameof(WorkingText));
+        WorkingDetail = null;
         Progress = 0;
         Step = SimpleStep.Working;
     }
@@ -728,16 +912,39 @@ public sealed class SimpleHomeViewModel : ObservableObject
     public void ReportWork(double percent) => Progress = Math.Clamp(percent, 0, 100);
 
     /// <summary>La fin : combien de corrections ont été faites, combien ont échoué, et si on peut les annuler.</summary>
-    public void ShowDone(SimpleFamily family, int done, int failed, bool canUndo, int leftOut = 0)
+    /// <param name="noEffect">Corrections écrites mais sans effet d'après le nouvel audit : pas comptées dans <paramref name="done"/>.</param>
+    /// <param name="verified">Le nouvel audit a pu se faire.</param>
+    /// <param name="effect">Ce que les corrections faites demandent encore, celles d'avant comprises.</param>
+    /// <param name="details">Une ligne par correction qui n'a pas marché, avec sa raison.</param>
+    public void ShowDone(SimpleFamily family, int done, int failed, bool canUndo, int leftOut = 0, int noEffect = 0, bool verified = true,
+        ChangeEffect effect = ChangeEffect.Immediate, IReadOnlyList<string>? details = null)
     {
         _doneFamily = family;
         _doneCount = Math.Max(0, done);
         _failedCount = Math.Max(0, failed);
         _leftOutCount = Math.Max(0, leftOut);
-        _canUndo = canUndo && done > 0;
-        Refresh(nameof(DoneCount), nameof(FailedCount), nameof(DoneTitle), nameof(DoneText), nameof(FailedText), nameof(HasFailed), nameof(IsDoneGood), nameof(ShowConfetti), nameof(UndoText), nameof(CanUndo));
+        _noEffectCount = Math.Max(0, noEffect);
+        _isDoneVerified = verified;
+        _doneEffect = effect;
+        _doneDetails = details ?? [];
+        CanUndo = canUndo;
+        Refresh(nameof(DoneCount), nameof(FailedCount), nameof(DoneTitle), nameof(DoneText), nameof(FailedText), nameof(HasFailed), nameof(IsDoneGood), nameof(ShowConfetti), nameof(UndoText),
+            nameof(UndoLastText), nameof(DoneDetails), nameof(HasDoneDetails), nameof(CanSeeRemaining), nameof(MustRetest));
+        RefreshDoneEffect();
         Step = SimpleStep.Done;
     }
+
+    /// <summary>L'Explorateur a redémarré, d'ici ou d'ailleurs : l'écran de fin ne le demande plus.</summary>
+    public void ExplorerRestarted()
+    {
+        if (ShowRestartExplorer)
+        {
+            _doneEffect = ChangeEffect.Immediate;
+            RefreshDoneEffect();
+        }
+    }
+
+    private void RefreshDoneEffect() => Refresh(nameof(DoneEffect), nameof(DoneEffectText), nameof(HasDoneEffect), nameof(ShowRestartExplorer));
 
     /// <summary>Retour à l'écran d'accueil (test arrêté, par exemple), avec une phrase éventuelle.</summary>
     public void Reset(string? notice = null)
@@ -759,9 +966,10 @@ public sealed class SimpleHomeViewModel : ObservableObject
     /// <summary>
     /// Ouvre la feuille de confirmation : les corrections prêtes, cochées d'avance. Rien n'est appliqué. C'est la seule confirmation
     /// avant d'appliquer (décision du porteur, 12/12/2026) : elle porte donc les avertissements des corrections, le moment de leur
-    /// effet, l'avis sur les stratégies de Windows (<paramref name="policyNotice"/>) et le rappel légal.
+    /// effet, l'avis sur les stratégies de Windows (<paramref name="policyNotice"/>), sur les droits venus d'un autre compte
+    /// (<paramref name="accountNotice"/>) et le rappel légal.
     /// </summary>
-    public void OpenConfirm(SimpleFamily family, IEnumerable<SimpleRow> rows, string? policyNotice = null)
+    public void OpenConfirm(SimpleFamily family, IEnumerable<SimpleRow> rows, string? policyNotice = null, string? accountNotice = null)
     {
         foreach (var line in ConfirmLines)
         {
@@ -781,7 +989,9 @@ public sealed class SimpleHomeViewModel : ObservableObject
 
         ConfirmFamily = family;
         ConfirmPolicyNotice = policyNotice;
-        Refresh(nameof(ConfirmTitle), nameof(ConfirmButtonText), nameof(ConfirmCheckedCount), nameof(CanConfirm), nameof(ConfirmPolicyNotice), nameof(HasConfirmPolicyNotice));
+        ConfirmAccountNotice = accountNotice;
+        Refresh(nameof(ConfirmTitle), nameof(ConfirmButtonText), nameof(ConfirmCheckedCount), nameof(CanConfirm), nameof(ConfirmPolicyNotice), nameof(HasConfirmPolicyNotice),
+            nameof(ConfirmAccountNotice), nameof(HasConfirmAccountNotice));
         Notice = null;
         Step = SimpleStep.Confirm;
     }

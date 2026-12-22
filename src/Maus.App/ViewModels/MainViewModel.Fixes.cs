@@ -29,6 +29,9 @@ public sealed partial class MainViewModel
     private bool _needsExplorerRestart;
     private AppliedSession? _lastApplied;
 
+    /// <summary>Toutes les séances de cette ouverture de MAUS, dans l'ordre : le rapport part de l'audit d'avant la première.</summary>
+    private readonly List<AppliedSession> _appliedHere = [];
+
     public ObservableCollection<ChangeViewModel> Changes { get; } = [];
 
     /// <summary>Corrections recommandées, affichées d'emblée (les mêmes que celles déjà cochées).</summary>
@@ -338,8 +341,10 @@ public sealed partial class MainViewModel
         }
 
         IsApplying = true;
+        string?[] end = [];
         SetApplyStep(2);
         FixReport = T("Corrections en cours… (la création du point de restauration peut prendre une minute)");
+        SayWorkStep(FixReport);
         try
         {
             var context = _lastContext;
@@ -371,6 +376,7 @@ public sealed partial class MainViewModel
             {
                 SetApplyStep(0);
                 FixReport = Describe(result, []);
+                end = [result.RestorePoint?.Message, result.BlockedReason];
                 return;
             }
 
@@ -386,6 +392,7 @@ public sealed partial class MainViewModel
             SetApplyStep(3);
             _onlyVerifying = true;
             FixReport = T("Corrections faites. Vérification par un nouvel audit…");
+            SayWorkStep(FixReport);
 
             // Audit de vérification en échec : les résultats affichés sont encore ceux d'AVANT les corrections. Les comparer
             // ferait passer chaque correction pour « sans effet », et le journal le garderait : elles restent « non vérifiées ».
@@ -407,10 +414,14 @@ public sealed partial class MainViewModel
                 }
             }
 
-            _lastApplied = new AppliedSession(before, result.Session, verified, leftOut.Count);
+            _lastApplied = new AppliedSession(before, result.Session, verified, leftOut.Count, audited, result.RequiredEffect);
+            _appliedHere.Add(_lastApplied);
             NotifyJourney();
-            NeedsExplorerRestart = verified.Any(v => v.Outcome.Status == ChangeStatus.Applied && v.Outcome.Effect == ChangeEffect.ExplorerRestart);
+
+            // Une séance de plus n'a pas redémarré l'Explorateur : ce que les précédentes attendent reste à faire.
+            NeedsExplorerRestart |= verified.Any(v => v.Outcome.Status == ChangeStatus.Applied && v.Outcome.Effect == ChangeEffect.ExplorerRestart);
             FixReport = Describe(result, verified, verificationFailed: !audited);
+            end = EndOf(result, verified, leftOut.Count, verificationFailed: !audited);
             if (result.RequiredEffect == ChangeEffect.Restart)
             {
                 RememberRestart(DateTimeOffset.Now);
@@ -438,12 +449,14 @@ public sealed partial class MainViewModel
             SetApplyStep(0);
             KeepReadingIfUntouched();
             FixReport = declined.Message;
+            end = [FixReport];
         }
         catch (Exception ex)
         {
             Maus.Core.Diagnostics.CrashLog.Write(ex, "corrections");
             SetApplyStep(0);
             FixReport = T("Les corrections ont été interrompues : {0}. Consultez l'onglet « Historique » pour annuler ce qui a été fait.", Maus.Core.Diagnostics.ErrorText.For(ex));
+            end = [FixReport];
         }
         finally
         {
@@ -457,6 +470,7 @@ public sealed partial class MainViewModel
             RestoreRepairResult();
             IsApplying = false;
             _onlyVerifying = false;
+            AnnounceWorkEnd(end);
         }
     }
 
@@ -626,11 +640,12 @@ public sealed partial class MainViewModel
             : outcome.Message ?? T("La fenêtre de commande n'a pas pu s'ouvrir."));
     }
 
-    private async Task RestartExplorerAsync()
+    /// <summary>Le résultat, aussi ajouté au compte rendu ; <c>null</c> si la personne a renoncé.</summary>
+    private async Task<string?> RestartExplorerAsync()
     {
         if (!Confirm(T("Redémarrer l'Explorateur ?"), Maus.Core.Reporting.ConfirmationText.Build(ExplorerRestart.Warning, undo: T("l'Explorateur redémarre de lui-même ; seules les fenêtres de dossiers ouvertes se ferment."), reminder: Maus.Core.Legal.Disclaimer.OperationReminder)))
         {
-            return;
+            return null;
         }
 
         var restart = NewExplorerRestart();
@@ -640,6 +655,8 @@ public sealed partial class MainViewModel
         {
             NeedsExplorerRestart = false;
         }
+
+        return result.Message;
     }
 
     /// <summary>
@@ -754,6 +771,41 @@ public sealed partial class MainViewModel
         }
     }
 
+    internal static string VerificationFailedText => T("L'audit de vérification a échoué : l'effet des corrections n'a pas pu être relu. Elles restent dans le journal (onglet « Historique ») et peuvent être annulées. Relancez l'audit pour voir leur effet.");
+
+    /// <summary>Ce qu'il reste à faire pour que les corrections prennent effet ; <c>null</c> si l'effet est immédiat.</summary>
+    internal static string? EffectText(ChangeEffect effect) => effect switch
+    {
+        ChangeEffect.Restart => T("Redémarrez le PC pour que toutes les corrections prennent effet."),
+        ChangeEffect.SignOut => T("Fermez puis rouvrez votre session pour que toutes les corrections prennent effet."),
+        ChangeEffect.ExplorerRestart => T("Certaines corrections de la barre des tâches seront visibles après redémarrage de l'Explorateur (bouton ci-dessous)."),
+        _ => null,
+    };
+
+    /// <summary>La fin des corrections pour le lecteur d'écran : les nombres et ce qu'il reste à faire, jamais une ligne par correction.</summary>
+    /// <param name="leftOut">Corrections que le moteur ne proposait plus, ajoutées à la fin de <paramref name="result"/>.</param>
+    private static string?[] EndOf(ApplyResult result, IReadOnlyList<VerifiedOutcome> verified, int leftOut, bool verificationFailed)
+    {
+        var alreadyDone = result.Changes.SkipLast(leftOut).Count(c => c is { Status: ChangeStatus.Skipped, NotAllowed: false });
+        var failed = verified.Count(NotDone);
+        var noEffect = verified.Count(v => v.Check == EffectCheck.NoEffect);
+        return
+        [
+            AppliedText(result.AppliedCount),
+            failed > 0 ? Plural(failed, T("{0} correction n'a pas pu être faite."), T("{0} corrections n'ont pas pu être faites.")) : null,
+            leftOut > 0 ? SimpleHomeViewModel.LeftOutText(leftOut) : null,
+            alreadyDone > 0 ? Plural(alreadyDone, T("{0} correction n'avait plus rien à modifier."), T("{0} corrections n'avaient plus rien à modifier.")) : null,
+            verificationFailed ? VerificationFailedText : null,
+            noEffect > 0 ? NoEffectText(noEffect) : null,
+            EffectText(result.RequiredEffect),
+        ];
+    }
+
+    private static string AppliedText(int count) => Plural(count, T("{0} correction appliquée."), T("{0} corrections appliquées."));
+
+    internal static string NoEffectText(int count) =>
+        Plural(count, T("Attention : {0} correction écrite mais sans effet d'après le nouvel audit (détails ci-dessous)."), T("Attention : {0} corrections écrites mais sans effet d'après le nouvel audit (détails ci-dessous)."));
+
     /// <param name="verificationFailed">L'audit de vérification a échoué : l'effet des corrections n'a pas pu être relu.</param>
     private static string Describe(ApplyResult result, IReadOnlyList<VerifiedOutcome> verified, bool verificationFailed = false)
     {
@@ -776,15 +828,15 @@ public sealed partial class MainViewModel
 
         var byId = verified.ToDictionary(v => v.Outcome.ChangeId, StringComparer.Ordinal);
         var noEffect = verified.Count(v => v.Check == EffectCheck.NoEffect);
-        text.AppendLine(Plural(result.AppliedCount, T("{0} correction appliquée."), T("{0} corrections appliquées.")));
+        text.AppendLine(AppliedText(result.AppliedCount));
         if (verificationFailed)
         {
-            text.AppendLine(T("L'audit de vérification a échoué : l'effet des corrections n'a pas pu être relu. Elles restent dans le journal (onglet « Historique ») et peuvent être annulées. Relancez l'audit pour voir leur effet."));
+            text.AppendLine(VerificationFailedText);
         }
 
         if (noEffect > 0)
         {
-            text.AppendLine(Plural(noEffect, T("Attention : {0} correction écrite mais sans effet d'après le nouvel audit (détails ci-dessous)."), T("Attention : {0} corrections écrites mais sans effet d'après le nouvel audit (détails ci-dessous).")));
+            text.AppendLine(NoEffectText(noEffect));
         }
 
         foreach (var outcome in result.Changes)
@@ -802,17 +854,9 @@ public sealed partial class MainViewModel
             text.Append(CultureInfo.InvariantCulture, $"• [{label}] ").AppendLine(T("{0} : {1}", outcome.Title, detail));
         }
 
-        switch (result.RequiredEffect)
+        if (EffectText(result.RequiredEffect) is { } toDo)
         {
-            case ChangeEffect.Restart:
-                text.AppendLine(T("Redémarrez le PC pour que toutes les corrections prennent effet."));
-                break;
-            case ChangeEffect.SignOut:
-                text.AppendLine(T("Fermez puis rouvrez votre session pour que toutes les corrections prennent effet."));
-                break;
-            case ChangeEffect.ExplorerRestart:
-                text.AppendLine(T("Certaines corrections de la barre des tâches seront visibles après redémarrage de l'Explorateur (bouton ci-dessous)."));
-                break;
+            text.AppendLine(toDo);
         }
 
         text.AppendLine(T("Le bouton « Enregistrer le rapport » garde une trace avant/après de cette séance."));
@@ -821,7 +865,13 @@ public sealed partial class MainViewModel
 
     /// <summary>Dernière séance appliquée pendant cette ouverture de MAUS, pour le rapport avant/après.</summary>
     /// <param name="LeftOut">Corrections choisies que le moteur ne proposait plus au moment d'appliquer.</param>
-    private sealed record AppliedSession(AuditReport Before, JournalSession? Session, IReadOnlyList<VerifiedOutcome> Verified, int LeftOut);
+    /// <param name="Audited">Le nouvel audit a pu relire l'effet des corrections.</param>
+    /// <param name="Effect">Ce que les corrections faites demandent encore (redémarrage, par exemple).</param>
+    private sealed record AppliedSession(AuditReport Before, JournalSession? Session, IReadOnlyList<VerifiedOutcome> Verified, int LeftOut, bool Audited, ChangeEffect Effect)
+    {
+        /// <summary>Corrections écrites, mais sans effet d'après le nouvel audit.</summary>
+        public int NoEffect => Verified.Count(v => v.Check == EffectCheck.NoEffect);
+    }
 }
 
 /// <summary>Bouton de profil en un clic.</summary>

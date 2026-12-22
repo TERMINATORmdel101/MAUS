@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Windows.Input;
 using Maus.App.Appearance;
 using Maus.Core;
 using Maus.Core.Diagnostics;
@@ -57,7 +58,13 @@ public sealed partial class MainViewModel
     public bool IsComparisonOpen
     {
         get => _isComparisonOpen;
-        set => SetProperty(ref _isComparisonOpen, value);
+        set
+        {
+            if (SetProperty(ref _isComparisonOpen, value))
+            {
+                MarkComparisonSeen();
+            }
+        }
     }
 
     public ChoiceOption<AuditSnapshot>? ComparisonChoice
@@ -77,6 +84,76 @@ public sealed partial class MainViewModel
 
     public bool HasBuildNotice => BuildNotice.Length > 0;
 
+    /// <summary>La comparaison annoncée est prête, et elle a quelque chose à montrer : l'avis porte le bouton qui l'ouvre.</summary>
+    public bool CanSeeUpdateComparison { get; private set; }
+
+    /// <summary>« Voir ce qui a changé » : les Constats, par importance, avec la comparaison ouverte.</summary>
+    public ICommand SeeUpdateComparisonCommand => _seeUpdateComparison ??= new AsyncCommand(() =>
+    {
+        ShowByImportance = true;
+        IsComparisonOpen = true;
+        SelectedTab = TabFindings;
+        MarkComparisonSeen();
+    });
+
+    private ICommand? _seeUpdateComparison;
+
+    /// <summary>Le dernier audit lancé à la main avant la mise à jour de Windows : c'est avec lui que l'avis promet de comparer.</summary>
+    private AuditSnapshot? _beforeUpdate;
+
+    /// <summary>La version de Windows trouvée après cette mise à jour.</summary>
+    private string _updatedBuild = string.Empty;
+
+    /// <summary>La comparaison promise a été vue, ou n'avait rien à montrer : l'audit suivant reprend la comparaison habituelle.</summary>
+    private bool _comparisonSeen;
+
+    private void SetBuildNotice(string text, bool ready = false)
+    {
+        BuildNotice = text;
+        CanSeeUpdateComparison = ready;
+        OnPropertyChanged(nameof(BuildNotice));
+        OnPropertyChanged(nameof(HasBuildNotice));
+        OnPropertyChanged(nameof(CanSeeUpdateComparison));
+    }
+
+    private void AnnounceUpdate(AuditSnapshot before, string build)
+    {
+        (_beforeUpdate, _updatedBuild, _comparisonSeen) = (before, build, false);
+        SetBuildNotice(T("Windows a été mis à jour depuis le dernier audit gardé (build {0} → {1}). Après un audit fait avec votre autorisation, MAUS montrera ce qui a changé.", before.Build, build));
+    }
+
+    /// <summary>La comparaison promise est sous les yeux : l'avis de l'accueil a fini son travail.</summary>
+    private void MarkComparisonSeen()
+    {
+        if (CanSeeUpdateComparison && SelectedTab == TabFindings && ShowByImportance && IsComparisonOpen)
+        {
+            _comparisonSeen = true;
+            SetBuildNotice(string.Empty);
+        }
+    }
+
+    /// <summary>Après un audit gardé : l'avis de mise à jour laisse la place à la comparaison qu'il promettait.</summary>
+    private void ShowUpdateComparison()
+    {
+        if (_beforeUpdate is not { } before || ComparisonChoice?.Value.At != before.At || (_comparisonSeen && !(_onlyVerifying && HasBuildNotice)))
+        {
+            SetBuildNotice(string.Empty);
+            return;
+        }
+
+        var when = before.At.LocalDateTime;
+        if (AuditChanges.Count > 0)
+        {
+            _comparisonSeen = false;
+            SetBuildNotice(T("Windows a été mis à jour. MAUS a comparé votre PC avec l'audit du {0:g} : la comparaison est prête.", when), ready: true);
+            MarkComparisonSeen();
+            return;
+        }
+
+        _comparisonSeen = true;
+        SetBuildNotice(T("Windows a été mis à jour. MAUS a comparé votre PC avec l'audit du {0:g} : aucun changement d'état.", when));
+    }
+
     private void LoadSnapshots()
     {
         _snapshotsWrittenAt = _histories.Snapshots.WrittenAt();
@@ -95,7 +172,7 @@ public sealed partial class MainViewModel
             var build = WindowsInfo.Read(new WindowsRegistryReader()).FullBuild;
             if (!string.Equals(build, last.Build, StringComparison.Ordinal))
             {
-                BuildNotice = T("Windows a été mis à jour depuis votre dernier audit (build {0} → {1}). Relancez l'audit : MAUS montrera ce qui a changé depuis.", last.Build, build);
+                AnnounceUpdate(last, build);
             }
         }
         catch (Exception ex) when (ex is MausAccessDeniedException or System.IO.IOException or UnauthorizedAccessException or DataSourceUnavailableException)
@@ -192,10 +269,17 @@ public sealed partial class MainViewModel
         _snapshots = kept is null ? [.. _snapshots, snapshot] : [.. kept];
         _currentSnapshot = snapshot;
         RefreshWhatChangedChoices();
-        BuildNotice = string.Empty;
-        OnPropertyChanged(nameof(BuildNotice));
-        OnPropertyChanged(nameof(HasBuildNotice));
 
+        // Version illisible à l'ouverture : la mise à jour se voit maintenant.
+        if (_beforeUpdate is null && _snapshots.LastOrDefault(s => !s.Weekly && s.At < snapshot.At) is { } last && !string.Equals(last.Build, build, StringComparison.Ordinal))
+        {
+            AnnounceUpdate(last, build);
+        }
+
+        // L'audit de vérification qui suit des corrections garde la comparaison choisie ; la comparaison promise après une mise à jour
+        // de Windows reste sur l'audit d'avant elle tant qu'elle n'a pas été vue.
+        var chosen = _onlyVerifying ? ComparisonChoice?.Value : null;
+        var wanted = chosen ?? (_comparisonSeen ? null : _beforeUpdate);
         _loadingComparison = true;
         ComparisonOptions.Clear();
         foreach (var older in _snapshots.Where(s => !s.Weekly && s.At < snapshot.At).OrderByDescending(s => s.At))
@@ -203,21 +287,27 @@ public sealed partial class MainViewModel
             ComparisonOptions.Add(new(older.IsPartial ? T("{0:g} · score {1} (audit partiel)", older.At.LocalDateTime, older.Score) : T("{0:g} · score {1}", older.At.LocalDateTime, older.Score), older));
         }
 
-        ComparisonChoice = ComparisonOptions.FirstOrDefault();
+        ComparisonChoice = ComparisonOptions.FirstOrDefault(o => o.Value.At == wanted?.At) ?? ComparisonOptions.FirstOrDefault();
         _loadingComparison = false;
         RefreshComparison();
+        ShowUpdateComparison();
+        if (chosen is not null && AuditChanges.Count > 0)
+        {
+            // Même comparaison qu'avant les corrections : elle reste ouverte ou fermée, comme elle était.
+            return;
+        }
 
         // Windows a changé depuis l'audit précédent : la comparaison est ouverte d'office, c'est ce que l'utilisateur vient voir.
         IsComparisonOpen = ComparisonChoice?.Value.Build is { } previous && !string.Equals(previous, build, StringComparison.Ordinal) && AuditChanges.Count > 0;
     }
 
-    /// <summary>Audit sans droits : il n'est pas gardé et ne se compare à rien ; la comparaison précédente ne vaut plus pour ce qui est affiché.</summary>
+    /// <summary>
+    /// Audit sans droits : il n'est pas gardé et ne se compare à rien ; la comparaison précédente ne vaut plus pour ce qui est affiché.
+    /// L'avis d'une mise à jour de Windows reste : la comparaison qu'il annonce n'a pas encore été montrée.
+    /// </summary>
     private void ForgetComparison()
     {
         _currentSnapshot = null;
-        BuildNotice = string.Empty;
-        OnPropertyChanged(nameof(BuildNotice));
-        OnPropertyChanged(nameof(HasBuildNotice));
         _loadingComparison = true;
         ComparisonOptions.Clear();
         ComparisonChoice = null;
@@ -226,6 +316,14 @@ public sealed partial class MainViewModel
         AuditChanges.Clear();
         RefreshComparison();
         RefreshWhatChanged();
+        if (_beforeUpdate is { } before && !_comparisonSeen)
+        {
+            AnnounceUpdate(before, _updatedBuild);
+        }
+        else
+        {
+            SetBuildNotice(string.Empty);
+        }
     }
 
     private void RefreshComparison()

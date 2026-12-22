@@ -164,6 +164,35 @@ public sealed class SimpleHomeLayoutTests
     }
 
     [Fact]
+    public void Another_language_keeps_the_bar_that_was_asked_for() => UiThread.Run(() =>
+    {
+        var saved = AppearanceManager.Current;
+        AppearanceManager.Apply(saved with { TechnicianMode = false });
+        try
+        {
+            using var bench = new TestBench();
+            var untouched = bench.Reopen();
+            untouched.KeepMoreToolsOf(bench.ViewModel);
+            untouched.SelectedTab = 0;
+            Assert.False(untouched.ShowNavBar);
+
+            bench.ViewModel.SimpleHome.MoreToolsCommand.Execute(null);
+            var next = bench.Reopen();
+            next.KeepMoreToolsOf(bench.ViewModel);
+            next.SelectedTab = 0;
+            Assert.True(next.ShowNavBar);
+            Assert.True(next.SimpleHome.MoreToolsShown);
+            Assert.False(next.SimpleHome.ShowSmallMoreTools);
+        }
+        finally
+        {
+            AppearanceManager.Apply(saved);
+        }
+
+        return Task.CompletedTask;
+    });
+
+    [Fact]
     public void Breathing_stops_with_its_value_and_with_the_animations() => UiThread.Run(() =>
     {
         var enabled = Motion.IsEnabled;

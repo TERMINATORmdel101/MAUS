@@ -20,14 +20,16 @@ public static class InstalledPrograms
 
     /// <summary>
     /// Les programmes qui portent un nom, dans l'ordre des sources. Une entrée illisible est ignorée : les autres restent utiles.
-    /// <paramref name="readable"/> est faux si les trois sources ont été refusées.
+    /// <paramref name="readable"/> est faux si toutes les sources lues ont été refusées.
     /// </summary>
-    public static IReadOnlyList<InstalledProgram> Read(IRegistryReader registry, out bool readable)
+    /// <param name="forAllUsers">Seulement les programmes installés pour tout le PC : la liste du compte n'est pas lue.</param>
+    public static IReadOnlyList<InstalledProgram> Read(IRegistryReader registry, out bool readable, bool forAllUsers = false)
     {
         ArgumentNullException.ThrowIfNull(registry);
         var programs = new List<InstalledProgram>();
         var denied = 0;
-        foreach (var (hive, path) in Sources)
+        var sources = forAllUsers ? Array.FindAll(Sources, s => s.Hive == RegistryHive.LocalMachine) : Sources;
+        foreach (var (hive, path) in sources)
         {
             IReadOnlyList<string> keys;
             try
@@ -57,7 +59,7 @@ public static class InstalledPrograms
             }
         }
 
-        readable = denied < Sources.Length;
+        readable = denied < sources.Length;
         return programs;
     }
 }

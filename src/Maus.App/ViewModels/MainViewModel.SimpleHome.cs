@@ -31,6 +31,9 @@ public sealed partial class MainViewModel
     private bool _moreTools;
     private bool _simpleBusy;
 
+    /// <summary>La séance de la dernière réparation faite depuis cet écran, pour l'annuler d'ici.</summary>
+    private JournalSession? _homeSession;
+
     /// <summary>Le modèle de l'écran simple, créé au premier usage et relié à ce modèle-ci.</summary>
     public SimpleHomeViewModel SimpleHome => _simpleHome ??= CreateSimpleHome();
 
@@ -45,7 +48,7 @@ public sealed partial class MainViewModel
 
     /// <summary>
     /// Bandeau « mode limité » et son bouton « Toutes les fonctionnalités » : pas sur l'accueil simple, qui annonce lui-même la demande
-    /// d'autorisation au moment de réparer. Le bandeau vert « droits ouverts » reste partout.
+    /// d'autorisation au moment de réparer, ou de vérifier le reste. Le bandeau vert « droits ouverts » reste partout.
     /// </summary>
     public bool ShowLimitedBannerHere => ElevationState.Current.ShowLimitedBanner && ShowNavBar;
 
@@ -62,6 +65,15 @@ public sealed partial class MainViewModel
         }
 
         NotifyNavBar();
+    }
+
+    /// <summary>Changement de langue : la nouvelle fenêtre garde la barre que la personne avait fait revenir.</summary>
+    internal void KeepMoreToolsOf(MainViewModel replaced)
+    {
+        if (replaced._moreTools)
+        {
+            ShowMoreTools();
+        }
     }
 
     private void NotifyNavBar()
@@ -98,9 +110,17 @@ public sealed partial class MainViewModel
                 StopAudit();
                 return Task.CompletedTask;
             },
+            CheckRest = CheckRestFromSimpleHomeAsync,
             Prepare = PrepareFromSimpleHomeAsync,
             Apply = ApplyFromSimpleHomeAsync,
             Undo = UndoFromSimpleHomeAsync,
+            SeeRemaining = () =>
+            {
+                SeeRemainingFromSimpleHome();
+                return Task.CompletedTask;
+            },
+            SaveReport = SaveReportAsync,
+            RestartExplorer = RestartExplorerFromSimpleHomeAsync,
             SeeDetails = () =>
             {
                 SelectedTab = TabFindings;
@@ -132,8 +152,97 @@ public sealed partial class MainViewModel
         {
             ShowSimpleResults(home);
         }
+        else
+        {
+            home.Notice = _openingNotice;
+        }
+
+        if (!IsRunning)
+        {
+            ShowJournalAlert(home);
+        }
 
         return home;
+    }
+
+    /// <summary>
+    /// La réponse à un geste fait sur l'accueil : dans la phrase d'état et, l'accueil simple ne la montrant pas, dans son bandeau.
+    /// Pas pour chaque étape d'un travail : le bandeau est lu à voix haute.
+    /// </summary>
+    /// <param name="duringStep">La phrase ne vaut que tant que l'écran simple reste à la même étape.</param>
+    private void Say(string text, bool duringStep = false)
+    {
+        StatusText = text;
+        if (!IsHomeSimple || SelectedTab != TabHome)
+        {
+            return;
+        }
+
+        if (duringStep)
+        {
+            SimpleHome.SayDuringStep(text);
+        }
+        else
+        {
+            SimpleHome.Notice = text;
+        }
+    }
+
+    /// <summary>Pendant un travail de l'accueil simple (préparation, réparation, annulation) : ce que MAUS fait maintenant, sous le titre.</summary>
+    private void SayWorkStep(string text)
+    {
+        if (_simpleBusy && _simpleHome is { } home)
+        {
+            home.WorkingDetail = text;
+        }
+    }
+
+    /// <summary>
+    /// Fin d'un test avec les droits d'un autre compte : le profil de la personne n'a pas été lu, et l'accueil simple le dit. Un avis plus
+    /// pressant déjà dans le bandeau reste.
+    /// </summary>
+    private void ShowOtherAccount(SimpleHomeViewModel home)
+    {
+        if (!IsLimitedAudit)
+        {
+            home.Notice = home.LastingNotice ?? OtherAccountNotice;
+        }
+    }
+
+    /// <summary>Ce que <see cref="ShowBanner"/> a écrit en dernier dans le bandeau de l'accueil simple.</summary>
+    private string? _homeBanner;
+
+    /// <summary>La phrase qui accompagne l'avis du journal dans ce bandeau (pourquoi rien n'est proposé, ce qu'il reste à faire).</summary>
+    private string? _homeStanding;
+
+    /// <summary>L'avis du journal, puis <paramref name="standing"/> : aucun des deux ne cache l'autre.</summary>
+    private void ShowBanner(SimpleHomeViewModel home, string? standing)
+    {
+        _homeStanding = standing;
+        _homeBanner = JournalAlert is { } alert && standing is not null ? alert + Environment.NewLine + standing : JournalAlert ?? standing;
+        home.Notice = _homeBanner;
+    }
+
+    /// <summary>
+    /// L'avis du journal (<see cref="JournalAlert"/>) dans le bandeau de l'accueil simple : quand il change, et à la fin d'un travail
+    /// demandé (test, préparation, réparation), qui avait vidé le bandeau. Une réponse déjà affichée est plus récente : elle reste ;
+    /// pourquoi ce PC n'a pas de correction ou ce qu'il reste à faire se lit avec l'avis. Un avis réglé s'en va.
+    /// </summary>
+    private void ShowJournalAlert(SimpleHomeViewModel home)
+    {
+        var shown = home.LastingNotice;
+        if (shown is null)
+        {
+            ShowBanner(home, null);
+        }
+        else if (shown == _homeBanner)
+        {
+            ShowBanner(home, _homeStanding);
+        }
+        else if (shown == BlockingReason)
+        {
+            ShowBanner(home, BlockingReason);
+        }
     }
 
     /// <summary>L'écran simple suit l'audit, qu'il vienne de « Tester mon PC » ou d'ailleurs (droits ouverts, audit de vérification).</summary>
@@ -164,6 +273,8 @@ public sealed partial class MainViewModel
                     else if (HasAudit)
                     {
                         ShowSimpleResults(home);
+                        ShowJournalAlert(home);
+                        ShowOtherAccount(home);
                     }
                     else
                     {
@@ -174,6 +285,24 @@ public sealed partial class MainViewModel
                 break;
             case nameof(CanStopAudit):
                 home.CanStop = CanStopAudit;
+                break;
+            case nameof(JournalAlert) when !IsRunning && !_simpleBusy:
+                // Journal lu ailleurs (Historique, Suivi). Pendant un travail de l'écran simple, c'est sa fin qui le dit.
+                ShowJournalAlert(home);
+                break;
+            case nameof(NeedsExplorerRestart):
+                home.MustRestartExplorer = NeedsExplorerRestart;
+                if (!NeedsExplorerRestart)
+                {
+                    home.ExplorerRestarted();
+
+                    // Fait : le bandeau ne le demande plus.
+                    if (_homeStanding is not null && _homeStanding == EffectText(ChangeEffect.ExplorerRestart) && home.LastingNotice == _homeBanner)
+                    {
+                        ShowBanner(home, null);
+                    }
+                }
+
                 break;
             case nameof(Completed) when IsRunning:
                 var (step, percent) = SimpleProgress(Modules.Select(m => (m.Id, m.AuditState == AuditState.Done)), Completed, ModuleCount);
@@ -219,6 +348,9 @@ public sealed partial class MainViewModel
             : T("Score : {0} sur 100.", Score);
         home.NeedsPermission = !ElevationState.Current.IsFull;
         home.WantedNote = WantedNote();
+        home.CanUndo = CanUndoFromHome;
+        home.MustRestartExplorer = NeedsExplorerRestart;
+        home.CanAskPermission = !blocked;
         home.ShowResults(verdict, scoreText, _auditAt, estimated: IsLimitedAudit, score: HasScore ? Score : null, stay);
         ShowWeeklyProblems(home, _auditAt);
         if (blocked && !stay)
@@ -270,6 +402,40 @@ public sealed partial class MainViewModel
         }
     }
 
+    /// <summary>« Vérifier aussi ces points » : droits, test avec droits, puis le constat. Aucune correction n'est proposée ni appliquée.</summary>
+    private async Task CheckRestFromSimpleHomeAsync()
+    {
+        if (_simpleBusy || IsRunning || IsWriting || _simpleHome is not { } home)
+        {
+            return;
+        }
+
+        _simpleBusy = true;
+        try
+        {
+            home.BeginWork(SimpleHomeViewModel.LookingText);
+            var refused = await PrepareFullAuditAsync();
+            if (HasAudit)
+            {
+                ShowSimpleResults(home);
+            }
+
+            if (refused is not null)
+            {
+                home.BackToResults(refused);
+                ShowJournalAlert(home);
+                return;
+            }
+
+            ShowJournalAlert(home);
+            ShowOtherAccount(home);
+        }
+        finally
+        {
+            _simpleBusy = false;
+        }
+    }
+
     /// <summary>« Réparer » ou « Optimiser » : droits, test avec droits, puis la feuille cochée avec les corrections prêtes.</summary>
     private async Task PrepareFromSimpleHomeAsync(SimpleFamily family)
     {
@@ -291,6 +457,7 @@ public sealed partial class MainViewModel
             if (!ready)
             {
                 home.BackToResults(SimpleRepairReport);
+                ShowJournalAlert(home);
                 return;
             }
 
@@ -301,7 +468,9 @@ public sealed partial class MainViewModel
                 SimpleRepairChoices.Select(c => new SimpleRow(c.Title, c.Why, undoable: true, tag: c, warning: WarningOf(c.Change),
                     effect: c.Change.Effect == ChangeEffect.Immediate ? null : Maus.Core.Reporting.Labels.Of(c.Change.Effect),
                     risk: c.Change.RiskWithoutPolicy() is { } risk ? T("À savoir : {0}", risk) : null)),
-                policyNotice: SimpleRepairChoices.Any(c => c.Change.SetsPolicy) ? PlannedChange.PolicyNotice : null);
+                policyNotice: SimpleRepairChoices.Any(c => c.Change.SetsPolicy) ? PlannedChange.PolicyNotice : null,
+                accountNotice: OtherAccountNotice);
+            ShowJournalAlert(home);
         }
         finally
         {
@@ -348,9 +517,11 @@ public sealed partial class MainViewModel
         {
             home.BeginWork(family == SimpleFamily.Repair ? T("Réparation en cours…") : T("Optimisation en cours…"));
             await ApplySimpleRepairAsync();
-            if (SimpleRepairDoneCount > 0 || SimpleRepairFailedCount > 0)
+            if (_simpleRepairApplied is { } applied && SimpleRepairDoneCount + SimpleRepairFailedCount + applied.NoEffect > 0)
             {
-                home.ShowDone(family, SimpleRepairDoneCount, SimpleRepairFailedCount, canUndo: _lastApplied?.Session is not null, leftOut: _lastApplied?.LeftOut ?? 0);
+                _homeSession = applied.Session;
+                home.ShowDone(family, SimpleRepairDoneCount, SimpleRepairFailedCount, CanUndoFromHome, applied.LeftOut, applied.NoEffect, applied.Audited, PendingEffect(applied.Effect), DetailsOf(applied));
+                ShowJournalAlert(home);
             }
             else
             {
@@ -361,6 +532,7 @@ public sealed partial class MainViewModel
                 }
 
                 home.BackToResults(SimpleRepairReport);
+                ShowJournalAlert(home);
             }
         }
         finally
@@ -369,7 +541,59 @@ public sealed partial class MainViewModel
         }
     }
 
-    /// <summary>« Annuler ces réparations » : la séance qui vient d'être appliquée, par l'annulation habituelle (avec sa question).</summary>
+    /// <summary>Il reste quelque chose à annuler dans cette séance, d'après le journal s'il a pu être relu.</summary>
+    private bool CanUndoFromHome =>
+        _homeSession is { } applied && (Sessions.FirstOrDefault(s => s.Session.Id == applied.Id)?.CanRevert ?? applied.CanRevert);
+
+    /// <summary>
+    /// Ce qui reste à faire pour que toutes les corrections prennent effet : le plus lourd entre ce que demande la dernière séance et ce
+    /// qu'attendent encore celles d'avant (le redémarrage du PC se garde d'une ouverture de MAUS à l'autre, le reste vaut pour celle-ci).
+    /// </summary>
+    private ChangeEffect PendingEffect(ChangeEffect latest) =>
+        HasRestartPending ? ChangeEffect.Restart
+        : latest >= ChangeEffect.SignOut ? latest
+        : _appliedHere.Any(WaitsForSignOut) ? ChangeEffect.SignOut
+        : NeedsExplorerRestart ? ChangeEffect.ExplorerRestart
+        : latest;
+
+    /// <summary>Une correction de cette séance, encore en place d'après le journal, ne prend effet qu'à la prochaine ouverture de session.</summary>
+    private bool WaitsForSignOut(AppliedSession applied) =>
+        applied.Session is { } session
+        && (Sessions.FirstOrDefault(s => s.Session.Id == session.Id)?.Session ?? session).Entries
+            .Exists(e => e.State == EntryState.Applied && e.Effect == ChangeEffect.SignOut);
+
+    /// <summary>
+    /// « Voir ce qu'il reste » : le constat de l'audit de vérification, déjà en mémoire ; aucun test n'est refait. Ce qu'il reste à faire
+    /// (redémarrer le PC, par exemple) reste dit, à la place d'une réponse passagère : l'écran de fin n'est plus là pour le rappeler.
+    /// </summary>
+    private void SeeRemainingFromSimpleHome()
+    {
+        if (_simpleBusy || IsRunning || !HasAudit || _simpleHome is not { } home)
+        {
+            return;
+        }
+
+        var toDo = home.DoneEffectText;
+        ShowSimpleResults(home);
+        if (toDo is not null)
+        {
+            ShowBanner(home, toDo);
+        }
+    }
+
+    /// <summary>« Redémarrer l'Explorateur » sur l'écran de fin : la même question et le même geste que dans Corrections, réponse dans le bandeau.</summary>
+    private async Task RestartExplorerFromSimpleHomeAsync()
+    {
+        if (await RestartExplorerAsync() is { } answer && _simpleHome is { } home)
+        {
+            home.Notice = answer;
+        }
+    }
+
+    /// <summary>
+    /// « Annuler ces réparations » : la séance appliquée depuis cet écran, par l'annulation habituelle. La question vient avant de
+    /// quitter l'écran : répondre non le laisse tel quel.
+    /// </summary>
     private async Task UndoFromSimpleHomeAsync()
     {
         if (_simpleBusy || _simpleHome is not { } home)
@@ -377,7 +601,7 @@ public sealed partial class MainViewModel
             return;
         }
 
-        if (_lastApplied?.Session is not { } applied || Sessions.FirstOrDefault(s => s.Session.Id == applied.Id) is not { } session)
+        if (_homeSession is not { } applied || Sessions.FirstOrDefault(s => s.Session.Id == applied.Id) is not { } session)
         {
             // Séance pas encore relue dans le journal : l'Historique la montre, avec le même bouton « Annuler ».
             SelectedTab = TabHistory;
@@ -388,14 +612,29 @@ public sealed partial class MainViewModel
         try
         {
             var reportBefore = FixReport;
-            home.BeginWork(T("Annulation en cours…"));
-            await RevertAsync(session, null);
+            var started = false;
+            var summary = await RevertAsync(session, null, confirmed: () =>
+            {
+                started = true;
+                home.BeginWork(T("Annulation en cours…"));
+            });
+            if (!started)
+            {
+                // Une autre opération est en cours : le compte rendu vient de le dire. Question refusée : il n'y a rien à ajouter.
+                if (FixReport != reportBefore)
+                {
+                    home.Notice = FixReport;
+                }
+
+                return;
+            }
+
             if (HasAudit)
             {
                 ShowSimpleResults(home);
             }
 
-            home.BackToResults(FixReport != reportBefore ? FixReport : T("Rien n'a été changé."));
+            home.BackToResults(summary ?? (FixReport != reportBefore ? FixReport : T("Rien n'a été changé.")));
         }
         finally
         {

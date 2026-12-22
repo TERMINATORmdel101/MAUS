@@ -37,6 +37,8 @@ public sealed partial class MainViewModel : ObservableObject
     /// <summary>L'heure à laquelle cet audit s'est terminé.</summary>
     private DateTimeOffset _auditAt;
     private bool _laptopQuestionAsked;
+    /// <summary>Le fichier des choix n'a pas été lu normalement à l'ouverture : à dire aussi sur l'accueil simple.</summary>
+    private readonly string? _openingNotice;
 
     public MainViewModel()
         : this(AuditHistories.Default)
@@ -73,6 +75,7 @@ public sealed partial class MainViewModel : ObservableObject
         if (PreferencesStore.Notice is { } notice)
         {
             _statusText = notice;
+            _openingNotice = notice;
         }
     }
 
@@ -200,6 +203,35 @@ public sealed partial class MainViewModel : ObservableObject
     {
         get => _statusText;
         private set => SetProperty(ref _statusText, value);
+    }
+
+    /// <summary>La fin d'un audit, de corrections, d'une annulation ou d'un test, en une phrase, pour le lecteur d'écran seul ; vide avant la première.</summary>
+    public string Announcement { get; private set; } = string.Empty;
+
+    private void Announce(string text)
+    {
+        // Vidée d'abord : deux fins qui se disent de la même façon s'entendent toutes les deux.
+        foreach (var said in new[] { string.Empty, text })
+        {
+            Announcement = said;
+            OnPropertyChanged(nameof(Announcement));
+        }
+    }
+
+    private bool IsSimpleHomeShown => IsHomeSimple && SelectedTab == TabHome;
+
+    /// <summary>La fin d'un audit. L'accueil simple, s'il est affiché, le dit déjà lui-même.</summary>
+    private void AnnounceEnd(params string?[] sentences) => Announce(sentences, saidByHome: IsSimpleHomeShown);
+
+    /// <summary>La fin de corrections ou d'une annulation. L'accueil simple ne dit lui-même que celles qui viennent de lui.</summary>
+    private void AnnounceWorkEnd(params string?[] sentences) => Announce(sentences, saidByHome: _simpleBusy && IsSimpleHomeShown);
+
+    private void Announce(string?[] sentences, bool saidByHome)
+    {
+        if (!saidByHome)
+        {
+            Announce(Appearance.Announcer.Join(sentences));
+        }
     }
 
     public string SystemSummary
@@ -343,6 +375,12 @@ public sealed partial class MainViewModel : ObservableObject
             CanStopAudit = false;
             IsRunning = false;
             StopAuditClock();
+
+            // Audit de vérification : c'est la fin des corrections ou de l'annulation qui se dit.
+            if (!_onlyVerifying && !forLanguage)
+            {
+                AnnounceEnd(StatusText);
+            }
         }
 
         return fresh;
@@ -487,29 +525,46 @@ public sealed partial class MainViewModel : ObservableObject
 
                 // CSV avec marque UTF-8 : sans elle, Excel affiche mal les accents.
                 await File.WriteAllTextAsync(path, isCsv ? FindingsCsv.Build(after, privacy, RegionalCulture) : after.ToJson(privacy), new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: isCsv));
-                StatusText = T("Constats enregistrés : {0}", path);
+                Say(T("Constats enregistrés : {0}", path));
                 return;
             }
 
-            var input = _lastApplied is { } applied
-                ? new HtmlReportInput
+            // Test sans droits refait après les corrections : il ne se compare pas à l'audit d'avant, le rapport ne montre que lui.
+            IReadOnlyList<AppliedSession> applied = _lastApplied is null && IsLimitedAudit ? [] : _appliedHere;
+            var sessions = new List<ReportedSession>();
+            foreach (var part in applied)
+            {
+                if (part.Session is { } session && (session.Entries.Count > 0 || part.Verified.Count > 0))
                 {
-                    Before = applied.Before,
-                    After = after,
-                    // Sans droits, relire le journal demanderait une autorisation pour un simple complément : la séance gardée suffit.
-                    Session = applied.Session is { } session && EngineHost.IsElevated ? await Engine.LoadSessionAsync(session.Id, CancellationToken.None) ?? session : applied.Session,
-                    Outcomes = applied.Verified,
+                    sessions.Add(new(await CurrentStateOfAsync(session), part.Verified));
                 }
-                : new HtmlReportInput { After = after };
+            }
+
+            var input = new HtmlReportInput
+            {
+                Before = applied.Count > 0 ? applied[0].Before : null,
+                After = after,
+                EarlierSessions = [.. sessions.SkipLast(1)],
+                Session = sessions.LastOrDefault()?.Session,
+                Outcomes = sessions.LastOrDefault()?.Outcomes ?? [],
+            };
             var html = HtmlReport.Build(input with { Privacy = PrivacyFilter.ForCurrentUser() });
             await File.WriteAllTextAsync(path, html, new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
-            StatusText = T("Rapport enregistré : {0} (ouvrez-le avec votre navigateur).", path);
+            Say(T("Rapport enregistré : {0} (ouvrez-le avec votre navigateur).", path));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or Maus.Core.Engine.Broker.EngineException)
         {
-            StatusText = T("Le rapport n'a pas pu être enregistré : {0}", Maus.Core.Diagnostics.ErrorText.For(ex));
+            Say(T("Le rapport n'a pas pu être enregistré : {0}", Maus.Core.Diagnostics.ErrorText.For(ex)));
         }
     }
+
+    /// <summary>
+    /// La séance telle que le journal la garde maintenant (une correction a pu être annulée depuis). Sans droits, relire le journal
+    /// demanderait une autorisation pour un simple complément : sa dernière lecture suffit, sinon la séance gardée.
+    /// </summary>
+    private async Task<JournalSession> CurrentStateOfAsync(JournalSession session) =>
+        (EngineHost.IsElevated ? await Engine.LoadSessionAsync(session.Id, CancellationToken.None) : null)
+            ?? Sessions.FirstOrDefault(s => s.Session.Id == session.Id)?.Session ?? session;
 
     /// <summary>Dernier audit, modules dans l'ordre de l'interface.</summary>
     private AuditReport CurrentReport(EngineSnapshot context) =>

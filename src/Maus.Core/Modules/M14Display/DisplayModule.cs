@@ -429,6 +429,7 @@ public sealed class DisplayModule : IAuditModule
             Explanation = T("Ces options de Windows complètent le HDR et la fréquence variable dans les jeux. MAUS les lit sans jamais les modifier."),
             Advice = T("Pour les changer : {0}.", SettingsLinks),
             SettingsPage = GraphicsPage,
+            ReadInProfile = true,
         };
     }
 

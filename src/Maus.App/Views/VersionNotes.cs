@@ -2,17 +2,50 @@
 
 namespace Maus.App.Views;
 
+/// <summary>Les nouveautés d'une version, en quelques lignes.</summary>
+/// <param name="ShowVersion">La carte parle de plusieurs versions : chacune sous son numéro.</param>
+public sealed record VersionNews(string Version, IReadOnlyList<string> Lines, bool ShowVersion = false)
+{
+    public override string ToString() => Version;
+}
+
 /// <summary>« Quoi de neuf » (demande du porteur, 27/10/2026) : les nouveautés d'une version, pour la carte de l'accueil.</summary>
 public static class VersionNotes
 {
-    /// <summary>Nouveautés de chaque version, en quelques lignes ; vide si rien n'est prévu pour cette version.</summary>
-    public static IReadOnlyList<string> For(string version) => version switch
+    /// <summary>Versions montrées ensemble, et lignes de chacune : la carte ne doit pas repousser « Tester mon PC » hors de l'écran.</summary>
+    private const int MaximumVersions = 3;
+
+    private const int MaximumLines = 3;
+
+    /// <summary>Nouveautés de cette version ; vide si rien n'est prévu pour elle.</summary>
+    public static IReadOnlyList<string> For(string version) => All.FirstOrDefault(v => v.Version == version)?.Lines ?? [];
+
+    /// <summary>
+    /// Les nouveautés à montrer après une mise à jour : celles des versions plus récentes que <paramref name="lastSeen"/>, la plus récente
+    /// d'abord. Dernière version vue inconnue, ou retour à une version plus ancienne : celles de <paramref name="current"/> seulement.
+    /// </summary>
+    public static IReadOnlyList<VersionNews> Since(string? lastSeen, string current)
     {
-        "0.8.8.1" =>
+        if (!Version.TryParse(current, out var now) || !Version.TryParse(lastSeen, out var seen) || seen >= now)
+        {
+            seen = null;
+        }
+
+        var news = All
+            .Where(v => v.Version == current || (seen is not null && Version.Parse(v.Version) is var version && version > seen && version < now))
+            .Take(MaximumVersions)
+            .ToList();
+        return [.. news.Select(v => v with { Lines = [.. v.Lines.Take(MaximumLines)], ShowVersion = news.Count > 1 })];
+    }
+
+    /// <summary>De la version la plus récente à la plus ancienne ; dans chacune, le plus important d'abord : la carte n'en montre que le début.</summary>
+    public static IReadOnlyList<VersionNews> All =>
+    [
+        new("0.8.8.1",
         [
             T("Petite version de correction : les constats portent maintenant un nom neutre (« Identifiant de publicité » au lieu de « Identifiant de publicité désactivé », qui pouvait se lire à l'envers), et sur l'accueil chaque ligne de « À réparer » et « À optimiser » dit ce que MAUS va faire, ou l'état constaté et l'état attendu. MAUS propose bien de couper la publicité personnalisée, pas de l'activer."),
-        ],
-        "0.8.8" =>
+        ]),
+        new("0.8.8",
         [
             T("Nouvel accueil simple : un grand bouton « Tester mon PC », qui ne change aucun réglage, puis « À réparer » et « À optimiser » avec un bouton chacun. Rien n'est modifié sans votre accord, et « Plus d'outils » rouvre tout le reste."),
             T("Mon PC en dit plus : type de barrette, rangs et vitesses de la mémoire, version du BIOS et limite de puissance de la carte graphique, avec d'où vient chaque valeur."),
@@ -22,31 +55,31 @@ public static class VersionNotes
             T("Nouveau bouton « Créer une image à partager » (Mon PC et Benchmark) : votre PC et votre dernier score en une image, sans rien de privé, à enregistrer ou à copier ; MAUS n'envoie rien."),
             T("MAUS parle aussi allemand et portugais du Brésil : des traductions nouvelles, faites avec Claude. Une erreur ? Signalez-la sur la page GitHub du projet."),
             T("Petites retouches : une note du carnet peut être datée d'un jour passé, le bilan après montage dit pourquoi une ligne n'a pas été lue, et une trentaine de constats disent plus exactement ce que MAUS a lu."),
-        ],
-        "0.8.7.3" =>
+        ]),
+        new("0.8.7.3",
         [
             T("Petite version d'entretien : le rapport texte de la ligne de commande masque maintenant le compte et le nom du PC, comme les autres rapports."),
-        ],
-        "0.8.7.2" =>
+        ]),
+        new("0.8.7.2",
         [
             T("« La barre des tâches ne répond plus » dans « Que se passe-t-il ? » : MAUS redémarre l'Explorateur après confirmation, sans demander les droits administrateur."),
             T("Carnet de santé (page Suivi) : vos propres notes datées, comme « dépoussiéré » ou « pâte thermique changée », marquées « noté par vous » et gardées sur ce PC."),
             T("Nouvelle carte « Bilan après montage » (page Suivi) : écran resté à 60 Hz, mémoire sans profil XMP ou EXPO et autres réglages déjà relevés par l'audit, réunis en un seul endroit."),
-        ],
-        "0.8.7.1" =>
+        ]),
+        new("0.8.7.1",
         [
             T("Test de la clé USB plus honnête : une clé contrefaite peut écrire par-dessus les fichiers déjà présents, MAUS le dit et demande une clé vide ou sauvegardée."),
             T("Le numéro de série d'un appareil USB et l'adresse d'un appareil Bluetooth ne sortent plus dans les rapports ni dans « Demander de l'aide »."),
             T("MAUS n'affirme plus ce qu'il n'a pas pu lire : Secure Boot, pilote graphique, réveils du PC, Windows Famille, PC géré, disques."),
             T("Corrections plus justes : compte d'un autre administrateur, tâche planifiée d'un programme ouvert, stratégies de Windows, et changement de langue sûr pendant une opération."),
-        ],
-        "0.8.7" =>
+        ]),
+        new("0.8.7",
         [
             T("Accueil plus simple : une seule façon d'entrer dans les outils, la liste « Que se passe-t-il ? », et moins de boutons en double."),
             T("« Internet rame » et « Le son craque » ouvrent maintenant la bonne tuile de la page Tests."),
             T("Catalogues revérifiés le 24/11/2026 : derniers pilotes NVIDIA, AMD et Intel, et Windows 11 version 26H2 avec ses dates de fin de maintenance."),
-        ],
-        "0.8.6" =>
+        ]),
+        new("0.8.6",
         [
             T("Nouvelle page Suivi (Ctrl+7) : ce que Windows a défait, ce qui a changé entre deux audits, carnet de santé, plantages des 30 derniers jours, avant et après une séance, dossier du PC à imprimer."),
             T("L'audit marche aussi sans autorisation administrateur, et le dernier audit est retrouvé à l'ouverture."),
@@ -59,15 +92,15 @@ public static class VersionNotes
             T("Batterie : sur un clic, la capacité passée, depuis le début réel des données de Windows (pas encore essayé sur un vrai portable)."),
             T("Des phrases qui affirmaient plus que ce que Windows permet de savoir sont corrigées, et davantage d'erreurs matérielles sont comptées."),
             T("Sécurité renforcée : MAUS refuse de modifier tout réglage de Windows qui n'est pas dans sa liste, et l'audit de la semaine tourne sans droits administrateur ni réseau."),
-        ],
-        "0.8.5" =>
+        ]),
+        new("0.8.5",
         [
             T("Le code de MAUS a été relu en entier, et le moteur administrateur est plus strict (actions sur le pilote graphique confirmées par lui, annulation forcée refusée)."),
             T("La fenêtre ne se fige plus pendant l'installation de PawnIO, et un audit ne peut plus en doubler un autre."),
             T("Profils de corrections et mode d'alimentation traduits dans les trois langues ; les erreurs imprévues sont journalisées dans le dossier des journaux de MAUS."),
-        ],
+        ]),
         // 0.8.3 n'a pas été publiée : ses nouveautés sont annoncées avec la 0.8.4.
-        "0.8.4" or "0.8.3" =>
+        new("0.8.4",
         [
             T("Accueil plus simple : le score, la prochaine étape et trois outils ; le reste est dans « Plus d'outils » (l'accueil complet reste au choix dans les Paramètres)."),
             T("Plus joli : score qui se remplit, « Votre PC en un coup d'œil », fond Mica de Windows 11 au choix, raccourcis Ctrl+1 à Ctrl+6."),
@@ -75,8 +108,8 @@ public static class VersionNotes
             T("Mode limité plus clair : les options qui demandent les droits administrateur sont grisées, et le bandeau « Toutes les fonctionnalités » les active."),
             T("Sécurité renforcée : messages signés entre la fenêtre et le moteur administrateur, protections de Windows sur MAUS, avertissement si MAUS n'est pas installé dans un dossier protégé."),
             T("Pour les actions sensibles (fermer un programme, pilote graphique, PawnIO, constat « voulu »), le moteur administrateur demande lui-même confirmation dans sa propre fenêtre."),
-        ],
-        "0.8.2" =>
+        ]),
+        new("0.8.2",
         [
             T("Bouton « ? » en bas à gauche : le site d'aide de MAUS."),
             T("Pourquoi mon PC démarre lentement ? Pourquoi se réveille-t-il la nuit ? Les réponses de Windows dans l'audit (démarrage, alimentation)."),
@@ -85,7 +118,6 @@ public static class VersionNotes
             T("Corrections : désactiver une tâche planifiée lancée à l'ouverture de session, bloquer les instantanés de Recall, remettre les effets visuels aux valeurs de Windows."),
             T("Écran sous sa fréquence maximale : bouton « Essayer la fréquence maximale », l'ancien réglage revient seul après 15 secondes."),
             T("Batterie : cycles de charge et rapport de batterie de Windows ; Wi-Fi : réseaux voisins par canal."),
-        ],
-        _ => [],
-    };
+        ]),
+    ];
 }

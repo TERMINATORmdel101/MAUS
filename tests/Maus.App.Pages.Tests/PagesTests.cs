@@ -4,6 +4,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
 using System.Windows.Documents;
+using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Markup;
 using System.Windows.Media;
@@ -18,6 +19,7 @@ using Maus.Core.Fixes;
 using Maus.Core.Modules.M20Software;
 using Maus.Core.Preferences;
 using Maus.Core.Reporting;
+using Maus.Core.Simple;
 
 namespace Maus.App.Pages.Tests;
 
@@ -177,6 +179,83 @@ public sealed class PagesTests(HiddenMaus maus) : IClassFixture<HiddenMaus>
         var center = new Point(ring.ActualWidth / 2, ring.ActualHeight / 2);
         return new[] { box.TopLeft, box.TopRight, box.BottomLeft, box.BottomRight }.Max(corner => (corner - center).Length);
     }
+
+    /// <summary>L'accueil simple au clavier et au lecteur d'écran, dans une page que Windows ne montre pas.</summary>
+    [Fact]
+    public Task The_simple_home_says_each_step_once_and_the_page_to_do_yourself_opens_nothing_by_the_keyboard() => maus.RunAsync(async () =>
+    {
+        HiddenMaus.UseMode(technician: false);
+        var model = new SimpleHomeViewModel();
+        var screen = new SimpleHome { DataContext = model };
+        List<string> said = [];
+        screen.Say = said.Add;
+        var viewer = new ScrollViewer { Width = 900, Height = 300, Content = screen };
+        using var page = new HwndSource(new HwndSourceParameters("essai") { WindowStyle = 0, ParentWindow = new IntPtr(-3) }) { RootVisual = viewer };
+        async Task<string[]> SaidAsync()
+        {
+            await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+            var sentences = said.ToArray();
+            said.Clear();
+            return sentences;
+        }
+
+        Assert.Empty(await SaidAsync());
+        model.BeginTest(canStop: true);
+        Assert.Equal(["MAUS regarde votre PC…"], await SaidAsync());
+
+        // Deux points à faire soi-même, chacun avec une page à ouvrir : le verdict en une phrase, pas une par ligne.
+        var findings = Enumerable.Range(1, 2).Select(i => TestBench.Finding("M06.p" + i, FindingStatus.Warning, fixable: false) with { SettingsPage = "ms-settings:display" });
+        model.ShowResults(SimpleVerdict.From([new ModuleResult("M06", "Module", [.. findings], TimeSpan.Zero)], null), string.Empty, DateTimeOffset.Now, estimated: true);
+        Assert.Equal(["2 choses à réparer."], await SaidAsync());
+
+        // Une étape et sa phrase d'information : une seule annonce ; la même phrase n'est pas redite en ouvrant la page suivante.
+        model.BeginWork("Travail");
+        model.BackToResults("Rien n'a été changé.");
+        Assert.Equal(["Rien n'a été changé. 2 choses à réparer."], await SaidAsync());
+
+        model.DoItYourselfCommand.Execute(null);
+        Assert.Empty(await SaidAsync());
+        var title = Assert.IsType<TextBlock>(Keyboard.FocusedElement);
+        Assert.Equal(SimpleHomeViewModel.DoItYourselfTitle, title.Text);
+
+        // La page s'ouvre par son début : le titre se voit, « Retour » reste plus bas.
+        Assert.InRange(title.TranslatePoint(default, viewer).Y, 0, viewer.Height - title.ActualHeight);
+        var back = Find<Button>(screen).Single(b => b.IsVisible && Equals(b.Content, SimpleHomeViewModel.BackText));
+        Assert.True(back.TranslatePoint(default, viewer).Y > viewer.Height);
+
+        // Tab part du titre vers le premier bouton de la page ; Maj+Tab ne revient pas sur le titre.
+        title.MoveFocus(new TraversalRequest(FocusNavigationDirection.Next));
+        var first = Assert.IsType<Button>(Keyboard.FocusedElement);
+        Assert.Equal(Ui.OpenInWindows, first.Content);
+        first.MoveFocus(new TraversalRequest(FocusNavigationDirection.Previous));
+        Assert.NotSame(title, Keyboard.FocusedElement);
+        await FinishAsync();
+    });
+
+    /// <summary>La langue attend la fin d'un relevé lancé à la main, comme de toute opération : aucune question de fermeture, et il continue.</summary>
+    [Fact]
+    public Task The_language_waits_for_a_recording_started_by_hand_in_the_monitor_window() => maus.RunAsync(async () =>
+    {
+        HiddenMaus.UseMode(technician: false);
+        var model = HiddenMaus.Open().Model;
+
+        // La fenêtre de surveillance est construite et retenue par MAUS ; seul son affichage est refusé ici.
+        Assert.Throws<WindowRefusedException>(model.OpenMonitor);
+        maus.Errors.Clear();
+        var monitor = (MonitorViewModel)Application.Current.Windows.OfType<MonitorWindow>().Last().DataContext;
+        Assert.False(model.IsBusyForLanguageChange);
+        monitor.StartRecordingCommand.Execute(null);
+
+        model.LanguageChoice = model.LanguageOptions.First(o => o.Value != Maus.Core.Localization.Texts.Language);
+        await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+
+        Assert.True(model.IsBusyForLanguageChange);
+        Assert.StartsWith("Attendez la fin", model.StatusText, StringComparison.Ordinal);
+        Assert.Equal(model.StatusText, model.SimpleHome.Notice);
+        Assert.True(monitor.IsRecordingByHand);
+        monitor.Dispose();
+        await FinishAsync();
+    });
 
     [Fact]
     public Task No_window_can_appear_on_the_pc_that_runs_these_tests() => maus.RunAsync(() =>

@@ -543,7 +543,7 @@ public partial class App : Application
             // 0.8.4 : les nouveautés s'affichent en carte sur l'accueil (fermée par « Compris »), plus en fenêtre.
             if (!s_firstOpening && Current.MainWindow?.DataContext is ViewModels.MainViewModel home)
             {
-                home.ShowWhatsNewFor(AppVersion.Display);
+                home.ShowWhatsNewFor(AppVersion.Display, preferences.LastSeenVersion);
             }
 
             // Non enregistré : les nouveautés reviendront à la prochaine ouverture.
@@ -564,7 +564,7 @@ public partial class App : Application
         }
         else if (OpeningOffer.ShouldOfferModes(preferences, EngineHost.OnDemand is not null))
         {
-            // Mode technicien seulement (0.8.8) : en mode simple, l'autorisation n'est demandée qu'au moment de réparer.
+            // Mode technicien seulement (0.8.8) : en mode simple, l'autorisation n'est demandée qu'au moment de réparer, ou de vérifier le reste.
             await OfferAllFeaturesAsync();
         }
     }
@@ -774,6 +774,11 @@ public partial class App : Application
         }
 
         var window = new MainWindow();
+        if (old is MainWindow { DataContext: ViewModels.MainViewModel before } && window.DataContext is ViewModels.MainViewModel next)
+        {
+            next.KeepMoreToolsOf(before);
+        }
+
         Current.MainWindow = window;
         window.Show();
         if (old is not null && !Closes(old))

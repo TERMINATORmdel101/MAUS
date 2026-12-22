@@ -147,6 +147,20 @@ public sealed record Finding
     /// <summary>Vrai si une correction réversible est proposée.</summary>
     public bool Fixable { get; init; }
 
+    /// <summary>
+    /// Ce contrôle lit le profil de l'utilisateur : quand le moteur tourne sous un autre compte, il a lu le profil de ce compte-là, et le
+    /// constat est mis à part (<see cref="Fixes.FixEngine.SetAsideProfileOfAnotherAccount"/>), même sans correction. Sert dans le moteur seulement.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool ReadInProfile { get; init; }
+
+    /// <summary>
+    /// Avec <see cref="ReadInProfile"/> : le même constat, limité à ce qui vaut pour tout le PC, à montrer à la place ; <c>null</c> s'il ne
+    /// reste rien à dire sans le profil. Sert dans le moteur seulement.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public Finding? WithoutProfile { get; init; }
+
     /// <summary>Verdict d'origine d'un constat marqué « voulu » par l'utilisateur (affiché alors comme une information).</summary>
     public FindingStatus? AcknowledgedFrom { get; init; }
 

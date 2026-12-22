@@ -17,6 +17,9 @@ public sealed record HtmlReportInput
 
     public IReadOnlyList<VerifiedOutcome> Outcomes { get; init; } = [];
 
+    /// <summary>Séances faites entre <see cref="Before"/> et <see cref="Session"/>, dans l'ordre ; chacune a sa partie dans le rapport.</summary>
+    public IReadOnlyList<ReportedSession> EarlierSessions { get; init; } = [];
+
     /// <summary>Résultats des tests : le rapport devient le « contrôle technique » du PC.</summary>
     public IReadOnlyList<string> TestLines { get; init; } = [];
 
@@ -26,6 +29,9 @@ public sealed record HtmlReportInput
     /// </summary>
     public PrivacyFilter? Privacy { get; init; }
 }
+
+/// <summary>Une séance de corrections et ce que le nouvel audit en a dit.</summary>
+public sealed record ReportedSession(JournalSession Session, IReadOnlyList<VerifiedOutcome> Outcomes);
 
 /// <summary>Une ligne d'une page simple : ce qui a été lu et sa valeur.</summary>
 public sealed record HtmlPageLine(string Label, string Value);
@@ -161,9 +167,14 @@ public static class HtmlReport
             html.Append("</ul></section>");
         }
 
+        foreach (var earlier in input.EarlierSessions)
+        {
+            AppendSession(html, earlier.Session, earlier.Outcomes, dated: true);
+        }
+
         if (input.Session is { } session)
         {
-            AppendSession(html, session, input.Outcomes);
+            AppendSession(html, session, input.Outcomes, dated: input.EarlierSessions.Count > 0);
         }
 
         if (input.Before is not null)
@@ -317,9 +328,16 @@ public static class HtmlReport
         }
     }
 
-    private static void AppendSession(StringBuilder html, JournalSession session, IReadOnlyList<VerifiedOutcome> outcomes)
+    /// <param name="dated">Plusieurs séances dans le rapport : l'heure de chacune la distingue des autres.</param>
+    private static void AppendSession(StringBuilder html, JournalSession session, IReadOnlyList<VerifiedOutcome> outcomes, bool dated)
     {
-        html.Append(CultureInfo.InvariantCulture, $"<section><h2>{E(T("Corrections faites"))}</h2>");
+        if (session.Entries.Count == 0 && outcomes.Count == 0)
+        {
+            return;
+        }
+
+        var when = dated ? " · " + session.CreatedAt.ToLocalTime().ToString("g", Culture) : string.Empty;
+        html.Append(CultureInfo.InvariantCulture, $"<section><h2>{E((session.Entries.Count > 0 ? T("Corrections faites") : T("Corrections non faites")) + when)}</h2>");
         html.Append(session.RestorePoint is { } point
             ? $"<p class=\"ok\">{E(T("Point de restauration n° {0} créé et vérifié avant toute modification.", point.SequenceNumber))}</p>"
             : $"<p class=\"warn\">{E(session.RestorePointNote ?? T("Aucun point de restauration."))}</p>");
@@ -346,8 +364,21 @@ public static class HtmlReport
             html.Append(CultureInfo.InvariantCulture, $"<tr><td>{E(first.ChangeTitle)}</td><td>{E(result)}</td><td>{values}</td></tr>");
         }
 
-        html.Append("</tbody></table>")
-            .Append(CultureInfo.InvariantCulture, $"<h3>{E(T("Comment tout annuler"))}</h3><ul>")
+        // Ce qui n'a pas pu être fait n'a rien écrit dans le journal : dit quand même, avec sa raison.
+        foreach (var undone in outcomes.Where(o => !session.Entries.Any(e => e.ChangeId == o.Outcome.ChangeId)))
+        {
+            html.Append(CultureInfo.InvariantCulture, $"<tr><td>{E(undone.Outcome.Title)}</td><td>{E(undone.Message)}</td><td>—</td></tr>");
+        }
+
+        html.Append("</tbody></table>");
+        if (session.Entries.Count == 0)
+        {
+            // Une séance qui n'a rien écrit n'est pas dans le journal : il n'y a rien à annuler.
+            html.Append("</section>");
+            return;
+        }
+
+        html.Append(CultureInfo.InvariantCulture, $"<h3>{E(T("Comment tout annuler"))}</h3><ul>")
             .Append(CultureInfo.InvariantCulture, $"<li>{E(T("Dans MAUS : onglet « Historique », bouton « Annuler cette séance » (ou une seule correction)."))}</li>")
             .Append(CultureInfo.InvariantCulture, $"<li>{E(T("En ligne de commande (administrateur) :"))} <code>maus --revert {E(session.Id)}</code></li>");
         if (session.RestorePoint is { } rp)

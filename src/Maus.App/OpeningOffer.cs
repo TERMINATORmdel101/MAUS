@@ -5,7 +5,7 @@ namespace Maus.App;
 /// <summary>
 /// Choix « mode limité ou toutes les fonctionnalités » à l'ouverture (dans l'écran d'ouverture, puis dans la fenêtre qui
 /// suit l'accueil) : réservé au mode technicien depuis la 0.8.8. En mode simple, MAUS s'ouvre sans droits et sans fenêtre
-/// d'autorisation de Windows ; l'autorisation n'est demandée qu'au moment de réparer. Les avertissements du premier
+/// d'autorisation de Windows ; l'autorisation n'est demandée qu'au moment de réparer, ou de vérifier le reste. Les avertissements du premier
 /// lancement, eux, restent dans les deux modes.
 /// </summary>
 internal static class OpeningOffer

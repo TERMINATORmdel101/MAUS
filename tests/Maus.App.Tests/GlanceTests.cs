@@ -106,14 +106,29 @@ public class GlanceTests
         Assert.Null(Line("Disques"));
     }
 
+    /// <summary>Un disque qui a des erreurs de lecture : la carte rouge de l'accueil simple, d'une phrase, commence par la sauvegarde.</summary>
+    [Fact]
+    public async Task The_simple_home_says_to_back_up_a_disk_with_read_errors()
+    {
+        var findings = await DetectDisksAsync(otherHealth: 0, otherCounters: true, otherReadErrors: 3);
+        var disk = Assert.Single(findings, f => f is { Id: "M11.disk-1-reliability", Status: FindingStatus.Problem });
+        var home = new SimpleHomeViewModel();
+
+        home.ShowResults(Maus.Core.Simple.SimpleVerdict.From([new ModuleResult("M11", "Santé du matériel", [disk], TimeSpan.Zero)], null), string.Empty, DateTimeOffset.UnixEpoch, estimated: false);
+
+        var row = Assert.Single(home.UrgentLines);
+        Assert.StartsWith("Sauvegardez vos données importantes sans attendre", row.Advice, StringComparison.Ordinal);
+        Assert.StartsWith("Constaté : ", row.Why, StringComparison.Ordinal);
+    }
+
     /// <summary>Vrais constats du module 11, avec de faux lecteurs : Windows sur un SSD NVMe sain, et un second disque.</summary>
-    private static async Task<Finding[]> DetectDisksAsync(ushort otherHealth, bool otherCounters)
+    private static async Task<Finding[]> DetectDisksAsync(ushort otherHealth, bool otherCounters, ulong otherReadErrors = 0)
     {
         const long gigabyte = 1024L * 1024 * 1024;
         List<Dictionary<string, object?>> counters = [Counters("0")];
         if (otherCounters)
         {
-            counters.Add(Counters("1"));
+            counters.Add(Counters("1", otherReadErrors));
         }
 
         var cim = new FakeCim()
@@ -130,8 +145,8 @@ public class GlanceTests
         return [.. await new HardwareHealthModule(new NoNvmeLog()).DetectAsync(context, CancellationToken.None)];
     }
 
-    private static Dictionary<string, object?> Counters(string deviceId) =>
-        Row(("DeviceId", deviceId), ("Wear", (byte)3), ("Temperature", (byte)38), ("TemperatureMax", (byte)70), ("ReadErrorsUncorrected", 0UL));
+    private static Dictionary<string, object?> Counters(string deviceId, ulong readErrors = 0) =>
+        Row(("DeviceId", deviceId), ("Wear", (byte)3), ("Temperature", (byte)38), ("TemperatureMax", (byte)70), ("ReadErrorsUncorrected", readErrors));
 
     private static Dictionary<string, object?> Row(params (string Name, object? Value)[] values) =>
         values.ToDictionary(v => v.Name, v => v.Value, StringComparer.OrdinalIgnoreCase);

@@ -200,7 +200,7 @@ public class WindowsHealthModuleTests
         Assert.Equal(FindingStatus.Problem, fatal.Status);
         Assert.Equal("2 erreurs en 30 jours (dernière le 23/09/2026)", fatal.Current);
         Assert.Contains("PCI Express", fatal.Advice, StringComparison.Ordinal);
-        Assert.Contains("Sauvegardez", fatal.Advice, StringComparison.Ordinal);
+        Assert.StartsWith("Sauvegardez", fatal.Advice, StringComparison.Ordinal);
         Assert.DoesNotContain("XMP", fatal.Advice, StringComparison.Ordinal);
         Assert.DoesNotContain("overclocking", fatal.Advice, StringComparison.Ordinal);
 

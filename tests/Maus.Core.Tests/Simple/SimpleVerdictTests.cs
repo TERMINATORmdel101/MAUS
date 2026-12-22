@@ -346,6 +346,43 @@ public class SimpleVerdictTests
         Assert.Equal("Le reste va bien : 2 points vérifiés.", busy.FineText);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void The_pc_is_fine_only_when_every_point_was_checked(bool elevated)
+    {
+        var unread = SimpleVerdict.From([Module("M01", Found("M01.ok", FindingStatus.Ok), Found("M01.unknown", FindingStatus.Unknown))], elevated ? [] : null);
+
+        Assert.Equal("Rien à réparer dans ce que MAUS a pu vérifier.", unread.Headline);
+        Assert.Equal("1 point vérifié va bien.", unread.FineText);
+        Assert.Equal("1 point n'a pas pu être vérifié.", unread.NotCheckedText);
+        Assert.False(unread.HasSomethingWrong);
+
+        // Un module en panne n'a rien vérifié non plus ; ce qui ne va pas passe toujours avant.
+        var broken = SimpleVerdict.From([Module("M01", Found("M01.a", FindingStatus.Ok), Found("M01.b", FindingStatus.Ok)), Module("M08") with { Error = "Erreur inattendue" }], elevated ? [] : null);
+        Assert.Equal("Rien à réparer dans ce que MAUS a pu vérifier.", broken.Headline);
+        Assert.Equal("2 points vérifiés vont bien.", broken.FineText);
+    }
+
+    /// <summary>Une partie du test non choisie n'est pas un point raté : seulement une raison de ne pas dire que tout le PC va bien.</summary>
+    [Fact]
+    public void A_module_not_chosen_keeps_the_verdict_to_what_was_checked()
+    {
+        var notChosen = new ModuleResult("M03", "M03", [], TimeSpan.Zero, "pas choisi", NotChosen: true);
+
+        var verdict = SimpleVerdict.From([Module("M01", Found("M01.a", FindingStatus.Ok), Found("M01.b", FindingStatus.Ok)), notChosen], []);
+
+        Assert.True(verdict.HasNotChosen);
+        Assert.Equal("Rien à réparer dans ce que MAUS a vérifié.", verdict.Headline);
+        Assert.Equal("2 points vérifiés vont bien.", verdict.FineText);
+        Assert.Equal(0, verdict.NotCheckedCount);
+        Assert.Null(verdict.NotCheckedText);
+        Assert.False(verdict.HasSomethingWrong);
+
+        // Ce qui ne va pas passe toujours avant.
+        Assert.Equal("1 chose à réparer", SimpleVerdict.From([Module("M01", Found("M01.c", FindingStatus.Problem)), notChosen], []).Headline);
+    }
+
     [Fact]
     public void Why_is_the_first_sentence_of_the_explanation()
     {

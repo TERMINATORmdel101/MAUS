@@ -3,6 +3,7 @@ using Maus.Core;
 using Maus.Core.Engine.Broker;
 using Maus.Core.Fixes;
 using Maus.Core.Preferences;
+using Maus.Core.Simple;
 
 namespace Maus.App.Tests;
 
@@ -290,6 +291,7 @@ public sealed class MainViewModelTests
         Assert.Contains("droits administrateur", Assert.Single(bench.Questions).Message, StringComparison.Ordinal);
         Assert.Equal([DayOfWeek.Friday], moved);
         Assert.False(bench.ViewModel.IsScheduleOutdated);
+        Assert.Equal("L'audit de la semaine est remis en place sur cette version de MAUS.", bench.ViewModel.SimpleHome.Notice);
     });
 
     [Fact]
@@ -1021,6 +1023,79 @@ public sealed class MainViewModelTests
     });
 
     [Fact]
+    public void The_simple_home_shows_the_journal_warning_once_read_and_drops_it_once_settled() => UiThread.Run(async () =>
+    {
+        using var bench = new TestBench();
+        var home = bench.ViewModel.SimpleHome;
+        bench.Sessions.Add(With("coupée", DateTimeOffset.Now.AddDays(-1), EntryState.Pending));
+        Assert.False(home.HasNotice);
+
+        await home.StartTest!();
+        Assert.Equal(SimpleStep.Results, home.Step);
+        Assert.NotNull(home.Notice);
+        Assert.Equal(bench.ViewModel.JournalAlert, home.Notice);
+
+        // Le même journal relu ne ramène pas l'avis par-dessus une réponse plus récente, ni après elle.
+        home.Notice = "Une réponse plus récente.";
+        await RefreshJournalAsync(bench);
+        Assert.Equal("Une réponse plus récente.", home.Notice);
+        home.Notice = null;
+        await RefreshJournalAsync(bench);
+        home.DoItYourselfCommand.Execute(null);
+        home.BackCommand.Execute(null);
+        Assert.Null(home.Notice);
+
+        // Un nouveau test vide le bandeau : l'avis, toujours vrai, revient à sa fin.
+        await home.StartTest!();
+        Assert.Equal(bench.ViewModel.JournalAlert, home.Notice);
+
+        // Réglé dans l'Historique : l'avis s'en va, sans attendre un test.
+        bench.Sessions[0] = With("coupée", DateTimeOffset.Now.AddDays(-1), EntryState.Failed);
+        await RefreshJournalAsync(bench);
+        Assert.Null(home.Notice);
+
+        // Vu d'abord dans l'Historique : l'accueil le dit aussi.
+        bench.Sessions[0] = With("coupée", DateTimeOffset.Now.AddDays(-1), EntryState.Pending);
+        await RefreshJournalAsync(bench);
+        Assert.Equal(bench.ViewModel.JournalAlert, home.Notice);
+        Assert.NotNull(home.Notice);
+    });
+
+    [Fact]
+    public void An_undo_that_failed_after_a_repair_is_said_on_the_last_screen() => UiThread.Run(async () =>
+    {
+        using var bench = Audited(TestBench.Change("M06.a"));
+        bench.ViewModel.HasRepairRights = () => true;
+        var home = bench.ViewModel.SimpleHome;
+        await home.StartTest!();
+        bench.Fake.Answers["ApplyAsync"] = _ =>
+        {
+            var session = With("ratée", DateTimeOffset.Now, EntryState.RollbackFailed);
+            bench.Sessions.Add(session);
+            return new ApplyResult(session, [new ChangeOutcome("M06.a", "a", ChangeStatus.Failed, "échec")], null);
+        };
+
+        await home.Prepare!(SimpleFamily.Optimize);
+        Assert.Equal(SimpleStep.Confirm, home.Step);
+        Assert.Null(home.Notice);
+        await home.Apply!(SimpleFamily.Optimize, [.. home.ConfirmLines]);
+
+        Assert.Equal(SimpleStep.Done, home.Step);
+        Assert.True(home.HasFailed);
+        Assert.Contains("son retour arrière aussi", home.Notice, StringComparison.Ordinal);
+    });
+
+    private static async Task RefreshJournalAsync(TestBench bench)
+    {
+        var reads = bench.Fake.Calls.Count(c => c == "BrowseJournalAsync");
+        bench.ViewModel.RefreshJournalCommand.Execute(null);
+        for (var i = 0; i < 200 && !(bench.Fake.Calls.Count(c => c == "BrowseJournalAsync") > reads && bench.ViewModel.RefreshJournalCommand.CanExecute(null)); i++)
+        {
+            await Task.Delay(10);
+        }
+    }
+
+    [Fact]
     public void A_journal_read_in_part_or_not_at_all_never_ends_the_warning() => UiThread.Run(async () =>
     {
         using var bench = new TestBench();
@@ -1168,6 +1243,103 @@ public sealed class MainViewModelTests
         Assert.False(bench.ViewModel.IsWriting);
         await Task.Delay(50);
     }
+
+    /// <summary>Les phrases données au lecteur d'écran, dans l'ordre.</summary>
+    private static List<string> Announcements(MainViewModel model)
+    {
+        List<string> said = [];
+        model.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(MainViewModel.Announcement) && model.Announcement.Length > 0)
+            {
+                said.Add(model.Announcement);
+            }
+        };
+        return said;
+    }
+
+    [Fact]
+    public void The_end_of_an_audit_of_fixes_and_of_an_undo_is_said_once() => WithoutReminder(async () =>
+    {
+        Maus.App.Appearance.AppearanceManager.Apply(Maus.App.Appearance.AppearanceManager.Current with { TechnicianMode = true });
+        using var bench = Audited(TestBench.Change("M06.a"), TestBench.Change("M06.b"));
+        bench.Fake.Answers["ApplyAsync"] = _ => new ApplyResult(null,
+            [new ChangeOutcome("M06.a", "Une", ChangeStatus.Applied, "fait"), new ChangeOutcome("M06.b", "Deux", ChangeStatus.Failed, "accès refusé")], null);
+        var said = Announcements(bench.ViewModel);
+
+        await bench.ViewModel.RunAuditAsync();
+        Assert.StartsWith("Audit terminé", Assert.Single(said), StringComparison.Ordinal);
+
+        // Deux fins qui se disent de la même façon s'entendent toutes les deux.
+        await bench.ViewModel.RunAuditAsync();
+        Assert.Equal(2, said.Count);
+
+        // L'audit de vérification ne s'annonce pas à part ; les nombres sont dits, pas une ligne par correction.
+        said.Clear();
+        await bench.ViewModel.ApplyAsync();
+        var fixes = Assert.Single(said);
+        Assert.StartsWith("1 correction appliquée. 1 correction n'a pas pu être faite. Attention : 1 correction écrite mais sans effet", fixes, StringComparison.Ordinal);
+        Assert.DoesNotContain("•", fixes, StringComparison.Ordinal);
+
+        for (var way = 0; way < 2; way++)
+        {
+            said.Clear();
+            await UndoAsync(bench, DateTimeOffset.Now, ChangeEffect.Immediate, everything: way == 0);
+            Assert.Equal(2, said.Count);
+            Assert.StartsWith("Audit terminé", said[0], StringComparison.Ordinal);
+            Assert.Equal("1 réglage remis.", said[1]);
+        }
+
+        // Rien d'appliqué : ce que le nouveau contrôle a écarté et ce qui n'avait plus rien à changer se disent, avec leurs nombres.
+        said.Clear();
+        bench.Fake.Answers["ApplyAsync"] = _ => new ApplyResult(null, [new ChangeOutcome("M06.a", "Une", ChangeStatus.Skipped, "Déjà en place : rien à modifier.")], null);
+        await bench.ViewModel.ApplyAsync();
+        Assert.StartsWith("0 correction appliquée. 1 correction n'a pas été appliquée : le nouveau contrôle ne la propose plus. 1 correction n'avait plus rien à modifier.", Assert.Single(said), StringComparison.Ordinal);
+
+        // Une annulation qui échoue le dit aussi.
+        said.Clear();
+        bench.Sessions.Add(With("t", DateTimeOffset.Now, EntryState.Applied, null));
+        await bench.ViewModel.RunAuditAsync();
+        bench.Fake.Answers["RevertAsync"] = _ => new IOException("essai");
+        await bench.ViewModel.RevertEverythingAsync();
+        Assert.StartsWith("L'annulation a échoué", said[^1], StringComparison.Ordinal);
+    });
+
+    [Fact]
+    public void The_simple_home_says_its_own_steps_so_the_window_stays_silent() => WithoutReminder(async () =>
+    {
+        Maus.App.Appearance.AppearanceManager.Apply(Maus.App.Appearance.AppearanceManager.Current with { TechnicianMode = false });
+        using var bench = Audited(TestBench.Change("M06.a"));
+        var said = Announcements(bench.ViewModel);
+        bench.ViewModel.SelectedTab = MainViewModel.TabHome;
+        await bench.ViewModel.RunAuditAsync();
+        Assert.Empty(said);
+
+        // Sur une autre page, l'accueil n'est pas là pour le dire.
+        bench.ViewModel.SelectedTab = MainViewModel.TabFindings;
+        await bench.ViewModel.RunAuditAsync();
+        Assert.Single(said);
+    });
+
+    /// <summary>Corrections lancées de l'onglet Corrections, puis retour à l'accueil : l'accueil ne montre que le constat, la fenêtre dit la fin.</summary>
+    [Fact]
+    public void Fixes_started_elsewhere_are_said_by_the_window_even_on_the_simple_home() => WithoutReminder(async () =>
+    {
+        Maus.App.Appearance.AppearanceManager.Apply(Maus.App.Appearance.AppearanceManager.Current with { TechnicianMode = false });
+        using var bench = Audited(TestBench.Change("M06.a"));
+        await bench.ViewModel.RunAuditAsync();
+        bench.ViewModel.SelectedTab = MainViewModel.TabFixes;
+        var said = Announcements(bench.ViewModel);
+        bench.Fake.Answers["ApplyAsync"] = _ =>
+        {
+            bench.ViewModel.SelectedTab = MainViewModel.TabHome;
+            return new ApplyResult(null, [new ChangeOutcome("M06.a", "Une", ChangeStatus.Applied, "fait")], null);
+        };
+
+        await bench.ViewModel.ApplyAsync();
+
+        Assert.StartsWith("1 correction appliquée.", Assert.Single(said), StringComparison.Ordinal);
+    });
 
     private static void WithoutReminder(Func<Task> test) => UiThread.Run(async () =>
     {
@@ -1612,6 +1784,92 @@ public sealed class MainViewModelTests
         Assert.Equal([other.Value], bench.LanguageSwitches);
         Assert.Equal(other.Value, bench.Store.Load().Language);
     });
+
+    [Fact]
+    public void The_simple_home_says_why_the_language_did_not_change_until_the_test_ends() => UiThread.Run(async () =>
+    {
+        using var bench = new TestBench();
+        var home = bench.ViewModel.SimpleHome;
+        var audit = new TaskCompletionSource<AuditRun>();
+        bench.Fake.Answers["RunAuditAsync"] = _ => audit.Task;
+        var test = home.StartTest!();
+        Assert.Equal(SimpleStep.Testing, home.Step);
+
+        bench.ViewModel.LanguageChoice = bench.ViewModel.LanguageOptions.First(o => o.Value != Maus.Core.Localization.Texts.Language);
+
+        Assert.StartsWith("Attendez la fin", home.Notice, StringComparison.Ordinal);
+        Assert.Equal(SimpleStep.Testing, home.Step);
+
+        audit.SetResult(new AuditRun(bench.Snapshot, []));
+        await test;
+        Assert.Equal(SimpleStep.Results, home.Step);
+        Assert.Null(home.Notice);
+        Assert.Empty(bench.LanguageSwitches);
+
+        // Sur une autre page, l'accueil n'a rien à garder pour plus tard.
+        bench.Fake.Answers["CreateRestorePointAsync"] = _ => new TaskCompletionSource<RestorePointOutcome>().Task;
+        bench.ViewModel.SelectedTab = MainViewModel.TabHistory;
+        bench.ViewModel.CreateManualRestorePointCommand.Execute(null);
+        bench.ViewModel.LanguageChoice = bench.ViewModel.LanguageOptions.First(o => o.Value != Maus.Core.Localization.Texts.Language);
+        Assert.StartsWith("Attendez la fin", bench.ViewModel.StatusText, StringComparison.Ordinal);
+        Assert.Null(home.Notice);
+    });
+
+    /// <summary>Le refus de changer de langue passe : l'avis du journal revient dès que l'opération est finie, sans changer d'étape.</summary>
+    [Fact]
+    public void The_refused_language_change_gives_the_banner_back_when_the_operation_ends() => WithoutReminder(async () =>
+    {
+        Maus.App.Appearance.AppearanceManager.Apply(Maus.App.Appearance.AppearanceManager.Current with { TechnicianMode = false });
+        using var bench = new TestBench();
+        bench.Sessions.Add(With("coupée", DateTimeOffset.Now.AddDays(-1), EntryState.Pending));
+        var home = bench.ViewModel.SimpleHome;
+        await home.StartTest!();
+        var alert = bench.ViewModel.JournalAlert;
+        Assert.NotNull(alert);
+        Assert.Equal(alert, home.Notice);
+
+        var finish = new TaskCompletionSource<ToolOutcome>();
+        var tool = Views.ToolWindow.RunAsync("Réparation de Windows", _ => finish.Task);
+        bench.ViewModel.LanguageChoice = bench.ViewModel.LanguageOptions.First(o => o.Value != Maus.Core.Localization.Texts.Language);
+        Assert.StartsWith("Attendez la fin", home.Notice, StringComparison.Ordinal);
+        Assert.Equal(alert, home.LastingNotice);
+
+        finish.SetResult(new ToolOutcome(true));
+        await tool;
+        for (var i = 0; i < 300 && home.HasStepNotice; i++)
+        {
+            await Task.Delay(10);
+        }
+
+        Assert.Equal(SimpleStep.Results, home.Step);
+        Assert.Equal(alert, home.Notice);
+    });
+
+    [Fact]
+    public void Choices_that_could_not_be_read_at_opening_are_said_on_the_simple_home() => UiThread.Run(async () =>
+    {
+        using var bench = new TestBench();
+        EngineHost.Preferences = new UnreadableChoices();
+        var home = bench.Reopen().SimpleHome;
+        Assert.Equal(SimpleStep.Ready, home.Step);
+        Assert.Equal("Vos choix n'ont pas été lus.", home.Notice);
+
+        await home.StartTest!();
+        Assert.Null(home.Notice);
+        EngineHost.Preferences = bench.Store;
+        Assert.Null(bench.Reopen().SimpleHome.Notice);
+    });
+
+    private sealed class UnreadableChoices : IPreferencesStore
+    {
+        public string? Notice => "Vos choix n'ont pas été lus.";
+
+        public UserPreferences Load() => UserPreferences.Default;
+
+        public void Save(UserPreferences preferences)
+        {
+        }
+    }
 
     [Fact]
     public void The_language_waits_for_the_end_of_a_session_recording() => UiThread.Run(async () =>

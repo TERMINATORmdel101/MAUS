@@ -172,13 +172,21 @@ public sealed class DirectEngineLaunchTests
     [Fact]
     public void The_simple_home_says_why_rights_did_not_open_when_maus_knows_it()
     {
-        Assert.Equal("Les droits n'ont pas été ouverts : rien n'a été changé.", EngineLauncher.RightsNotOpenedReport(null));
-        Assert.Equal("Les droits n'ont pas été ouverts : rien n'a été changé.", EngineLauncher.RightsNotOpenedReport(EngineServer.SecurityStopExitCode));
+        // Raison inconnue, ou simple « Non » à la demande de Windows : la phrase courte.
+        const string Short = "Les droits n'ont pas été ouverts : rien n'a été changé.";
+        Assert.Equal(Short, EngineLauncher.RightsNotOpenedReport(null));
+        Assert.Equal(Short, EngineLauncher.RightsNotOpenedReport(new InvalidOperationException("détail technique")));
+        Assert.Equal(Short, EngineLauncher.RightsNotOpenedReport(new EngineDeclinedException(EngineDeclinedException.DefaultMessage, new System.ComponentModel.Win32Exception(1223))));
 
-        var refused = EngineLauncher.RightsNotOpenedReport(ProcessHardening.RefusedExitCode);
+        foreach (var code in new int?[] { ProcessHardening.RefusedExitCode, EngineServer.SecurityStopExitCode, null })
+        {
+            var reason = EngineLauncher.EarlyExitMessage(code);
+            Assert.Equal(reason + " Rien n'a été changé.", EngineLauncher.RightsNotOpenedReport(new EngineException(reason)));
+        }
 
-        Assert.StartsWith(EngineLauncher.EarlyExitMessage(ProcessHardening.RefusedExitCode), refused, StringComparison.Ordinal);
-        Assert.EndsWith("Rien n'a été changé.", refused, StringComparison.Ordinal);
+        // MAUS hors d'un dossier protégé et « Non » à sa question : le conseil d'installation est gardé.
+        Assert.Equal("Installez MAUS. Rien n'a été changé.", EngineLauncher.RightsNotOpenedReport(new EngineDeclinedException("Installez MAUS.")));
+        Assert.Equal("Sans point. Rien n'a été changé.", EngineLauncher.RightsNotOpenedReport(new EngineException("Sans point")));
     }
 
     /// <summary>MAUS lancé « en tant qu'administrateur » sans une protection indispensable : il dit pourquoi il se ferme, et comment l'ouvrir.</summary>

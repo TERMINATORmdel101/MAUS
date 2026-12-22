@@ -7,6 +7,7 @@ using System.Windows.Markup;
 using System.Windows.Media;
 using Maus.App.ViewModels;
 using Maus.Core;
+using Maus.Core.Fixes;
 using Maus.Core.Simple;
 
 namespace Maus.App.Tests;
@@ -111,11 +112,19 @@ public sealed class SimpleHomeTests
         Assert.Contains("Envie d'aller plus loin ?", texts);
         Assert.Same(model.MoreToolsCommand, buttons.Single(b => Equals(b.Content, "Plus d'outils")).Command);
 
-        // La barre est revenue : il n'y a plus rien à proposer.
+        // La barre est revenue : il n'y a plus rien à proposer, ni invitation, ni petit bouton, à aucune étape.
         model.MoreToolsShown = true;
         Assert.False(model.ShowGoFurther);
-        (texts, _) = Render(model);
-        Assert.DoesNotContain("Envie d'aller plus loin ?", texts);
+        foreach (var step in new[] { SimpleStep.Done, SimpleStep.Results, SimpleStep.Ready })
+        {
+            model.Step = step;
+            (texts, buttons) = Render(model);
+            Assert.DoesNotContain("Envie d'aller plus loin ?", texts);
+            Assert.DoesNotContain(buttons, b => Equals(b.Content, "Plus d'outils"));
+            Assert.DoesNotContain(texts, t => t.Contains("« Plus d'outils »", StringComparison.Ordinal));
+        }
+
+        Assert.Equal("Vous pourrez encore annuler plus tard, dans « Historique ».", model.UndoLaterText);
         return Task.CompletedTask;
     });
 
@@ -284,6 +293,43 @@ public sealed class SimpleHomeTests
     });
 
     [Fact]
+    public void Points_left_unchecked_by_a_test_without_rights_come_with_a_button_to_check_them() => UiThread.Run(() =>
+    {
+        static SimpleVerdict Of(params FindingStatus[] statuses) =>
+            SimpleVerdict.From([new ModuleResult("M06", "Effets visuels", [.. statuses.Select((s, i) => TestBench.Finding("M06.f" + i, s))], TimeSpan.Zero)], null);
+
+        var model = new SimpleHomeViewModel { UnsignedNote = "Éditeur inconnu, voilà pourquoi." };
+        model.ShowResults(Of(FindingStatus.Ok, FindingStatus.Unknown), string.Empty, Day, estimated: true);
+
+        var (texts, buttons) = Render(model);
+        Assert.Contains("Rien à réparer dans ce que MAUS a pu vérifier.", texts);
+        Assert.DoesNotContain("Votre PC va bien : rien à réparer.", texts);
+        Assert.Contains("1 point n'a pas pu être vérifié.", texts);
+        Assert.Contains(SimpleHomeViewModel.CheckRestIntro, texts);
+        Assert.Contains("Éditeur inconnu, voilà pourquoi.", texts);
+        Assert.DoesNotContain(SimpleHomeViewModel.PermissionText, texts);
+        Assert.Same(model.CheckRestCommand, buttons.Single(b => Equals(b.Content, "Vérifier aussi ces points")).Command);
+
+        // PC géré par une organisation : aucun droit n'est demandé.
+        model.CanAskPermission = false;
+        Assert.False(model.ShowCheckRest);
+        model.CanAskPermission = true;
+
+        // Une optimisation à faire : « Optimiser » refait déjà le test avec les droits.
+        model.ShowResults(Of(FindingStatus.Improvable, FindingStatus.Unknown), string.Empty, Day, estimated: true);
+        Assert.False(model.ShowCheckRest);
+
+        // Tout a été lu, ou le test avait déjà les droits : rien de plus à demander.
+        model.ShowResults(Of(FindingStatus.Ok), string.Empty, Day, estimated: true);
+        Assert.False(model.ShowCheckRest);
+        model.ShowResults(Of(FindingStatus.Ok, FindingStatus.Unknown), string.Empty, Day, estimated: false);
+        Assert.False(model.ShowCheckRest);
+        (_, buttons) = Render(model);
+        Assert.DoesNotContain(buttons, b => Equals(b.Content, "Vérifier aussi ces points"));
+        return Task.CompletedTask;
+    });
+
+    [Fact]
     public void A_problem_left_to_the_user_never_says_the_pc_is_fine() => UiThread.Run(() =>
     {
         var model = new SimpleHomeViewModel();
@@ -296,6 +342,71 @@ public sealed class SimpleHomeTests
         Assert.NotEqual(new SimpleHomeViewModel().VerdictIcon, model.VerdictIcon);
         Assert.Contains(buttons, b => Equals(b.Content, "1 chose à faire vous-même"));
         Assert.False(model.HasScore);
+        return Task.CompletedTask;
+    });
+
+    /// <summary>Un disque que Windows dit défaillant se lit en haut du constat, pas seulement derrière « 1 chose à faire vous-même ».</summary>
+    [Fact]
+    public void A_red_problem_left_to_the_user_is_named_before_the_cards() => UiThread.Run(() =>
+    {
+        var disk = TestBench.Finding("M11.disk", FindingStatus.Problem, fixable: false) with
+        {
+            Title = "Santé du disque Essai",
+            Severity = Severity.Critical,
+            Current = "défaillant",
+            Expected = "sain",
+            Advice = "Sauvegardez immédiatement vos données : Windows considère ce disque comme défaillant. Prévoyez son remplacement.",
+        };
+        var watch = TestBench.Finding("M11.watch", FindingStatus.Warning, fixable: false) with { Title = "À surveiller seulement" };
+        var optimize = TestBench.Finding("M06.o") with { Title = "Optimisation 1" };
+        var model = new SimpleHomeViewModel();
+        model.ShowResults(SimpleVerdict.From([new ModuleResult("M11", "Santé du matériel", [watch, disk, optimize], TimeSpan.Zero)], null), string.Empty, Day, estimated: false);
+
+        var (texts, buttons) = Render(model);
+
+        var title = texts.IndexOf("Santé du disque Essai");
+        Assert.InRange(title, 0, texts.IndexOf("À optimiser (1)") - 1);
+        Assert.Equal("Constaté : défaillant   ·   Attendu : sain", texts[title + 1]);
+        Assert.Equal("Sauvegardez immédiatement vos données : Windows considère ce disque comme défaillant.", texts[title + 2]);
+        Assert.DoesNotContain("À surveiller seulement", texts);
+
+        // Nommé en haut, compté une seule fois : le titre et la bande du bas ne changent pas.
+        Assert.Equal("2 choses à réparer, 1 à optimiser", model.Verdict);
+        Assert.Contains("Déjà dans le total du haut : 2 choses à réparer.", texts);
+        Assert.Contains(buttons, b => Equals(b.Content, "2 choses à faire vous-même"));
+
+        // Sans rien à faire pour MAUS non plus, rien n'invite à passer à autre chose ; le petit bouton reste.
+        model.ShowResults(SimpleVerdict.From([new ModuleResult("M11", "Santé du matériel", [disk], TimeSpan.Zero)], null), string.Empty, Day, estimated: false);
+        (texts, buttons) = Render(model);
+        Assert.Contains("Santé du disque Essai", texts);
+        Assert.DoesNotContain("Envie d'aller plus loin ?", texts);
+        Assert.Single(buttons, b => Equals(b.Content, "Plus d'outils"));
+
+        // Un test plus tard, le problème n'est plus là : la carte s'en va, l'invitation revient.
+        model.ShowResults(SimpleVerdict.From([new ModuleResult("M11", "Santé du matériel", [watch], TimeSpan.Zero)], null), string.Empty, Day, estimated: false);
+        (texts, _) = Render(model);
+        Assert.False(model.HasUrgent);
+        Assert.Contains("Envie d'aller plus loin ?", texts);
+        return Task.CompletedTask;
+    });
+
+    [Fact]
+    public void At_most_three_red_problems_are_named_and_each_one_says_what_maus_knows() => UiThread.Run(() =>
+    {
+        var bare = TestBench.Finding("M06.nu", FindingStatus.Problem, fixable: false) with { Title = "Sans conseil", Current = null, Severity = Severity.Critical };
+        var found = TestBench.Finding("M06.vu", FindingStatus.Problem, fixable: false) with { Title = "Sans attendu", Expected = null, Severity = Severity.High };
+        var others = Enumerable.Range(1, 3).Select(i => TestBench.Finding("M06.x" + i, FindingStatus.Problem, fixable: false) with { Title = "Problème " + i });
+        var model = new SimpleHomeViewModel();
+        model.ShowResults(SimpleVerdict.From([new ModuleResult("M06", "Essai", [bare, found, .. others], TimeSpan.Zero)], null), string.Empty, Day, estimated: false);
+
+        Assert.False(model.UrgentLines[0].HasWhy);
+        Assert.Equal("Pourquoi", model.UrgentLines[0].Advice);
+        Assert.Equal("Constaté : valeur lue", model.UrgentLines[1].Why);
+
+        var (texts, _) = Render(model);
+        Assert.Contains("Problème 1", texts);
+        Assert.DoesNotContain("Problème 2", texts);
+        Assert.Contains("… et 2 autres", texts);
         return Task.CompletedTask;
     });
 
@@ -518,6 +629,13 @@ public sealed class SimpleHomeTests
         Assert.Contains("Réparation en cours…", working);
         Assert.Empty(workingButtons);
 
+        // L'étape en cours, sous le titre ; elle ne reste pas pour le travail suivant.
+        model.WorkingDetail = "Vérification par un nouvel audit";
+        (working, _) = Render(model);
+        Assert.Contains("Vérification par un nouvel audit", working);
+        model.BeginWork("Réparation en cours…");
+        Assert.False(model.HasWorkingDetail);
+
         model.ShowDone(SimpleFamily.Repair, 2, 0, canUndo: true);
         var (texts, buttons) = Render(model);
         Assert.Contains("C'est fait", texts);
@@ -525,8 +643,36 @@ public sealed class SimpleHomeTests
         Assert.True(model.IsDoneGood);
         Assert.True(model.ShowConfetti);
         Assert.DoesNotContain("nouveau contrôle", model.DoneText, StringComparison.Ordinal);
+        Assert.Same(model.SeeRemainingCommand, buttons[0].Command);
+        Assert.Equal("Voir ce qu'il reste", buttons[0].Content);
         Assert.Same(model.RetestCommand, buttons.Single(b => Equals(b.Content, "Refaire le test")).Command);
         Assert.Same(model.UndoCommand, buttons.Single(b => Equals(b.Content, "Annuler ces réparations")).Command);
+        Assert.Same(model.SaveReportCommand, buttons.Single(b => Equals(b.Content, "Enregistrer le rapport (HTML)")).Command);
+        Assert.Contains("Vous pourrez encore annuler plus tard : « Plus d'outils », puis « Historique ».", texts);
+        Assert.DoesNotContain(buttons, b => Equals(b.Content, "Redémarrer l'Explorateur"));
+
+        // L'Explorateur à redémarrer : la phrase et le bouton, sans rien retirer à la réussite.
+        model.ShowDone(SimpleFamily.Repair, 2, 0, canUndo: true, effect: ChangeEffect.ExplorerRestart);
+        (texts, buttons) = Render(model);
+        Assert.Contains("C'est fait", texts);
+        Assert.Contains("Certaines corrections de la barre des tâches seront visibles après redémarrage de l'Explorateur (bouton ci-dessous).", texts);
+        Assert.Same(model.RestartExplorerCommand, buttons.Single(b => Equals(b.Content, "Redémarrer l'Explorateur")).Command);
+
+        // Une correction sans effet : nommée avec sa raison, sans coche ni confettis.
+        model.ShowDone(SimpleFamily.Repair, 1, 0, canUndo: true, noEffect: 1, details: ["Barre des tâches : écrit, mais sans effet."]);
+        (texts, _) = Render(model);
+        Assert.Contains("C'est terminé", texts);
+        Assert.Contains("Barre des tâches : écrit, mais sans effet.", texts);
+        Assert.False(model.IsDoneGood);
+        Assert.False(model.ShowConfetti);
+
+        // Vérification impossible : le constat gardé date d'avant les corrections, seul « Refaire le test » est proposé.
+        model.ShowDone(SimpleFamily.Repair, 2, 0, canUndo: true, verified: false);
+        (texts, buttons) = Render(model);
+        Assert.Contains("C'est terminé", texts);
+        Assert.Same(model.RetestCommand, buttons[0].Command);
+        Assert.Single(buttons, b => Equals(b.Content, "Refaire le test"));
+        Assert.DoesNotContain(buttons, b => Equals(b.Content, "Voir ce qu'il reste"));
 
         // Une correction que MAUS ne proposait plus : ni faite, ni en échec, mais dite.
         model.ShowDone(SimpleFamily.Repair, 2, 0, canUndo: true, leftOut: 1);
@@ -546,14 +692,65 @@ public sealed class SimpleHomeTests
         Assert.Contains(buttons, b => Equals(b.Content, "Annuler ces optimisations"));
 
         // Rien n'a pu être fait : rien à annuler.
-        model.ShowDone(SimpleFamily.Repair, 0, 2, canUndo: true);
+        model.ShowDone(SimpleFamily.Repair, 0, 2, canUndo: false);
         (texts, buttons) = Render(model);
         Assert.Contains("C'est terminé", texts);
         Assert.Contains("2 réparations n'ont pas pu être faites.", texts);
         Assert.False(model.IsDoneGood);
         Assert.DoesNotContain(buttons, b => Equals(b.Content, "Annuler ces réparations"));
+
+        // De retour sur le constat, l'annulation reste proposée tant qu'il y a quelque chose à annuler.
+        model.ShowDone(SimpleFamily.Optimize, 1, 0, canUndo: true);
+        model.Step = SimpleStep.Results;
+        (_, buttons) = Render(model);
+        Assert.Same(model.UndoCommand, buttons.Single(b => Equals(b.Content, "Annuler les dernières optimisations")).Command);
+        model.CanUndo = false;
+        (_, buttons) = Render(model);
+        Assert.DoesNotContain(buttons, b => Equals(b.Content, "Annuler les dernières optimisations"));
         return Task.CompletedTask;
     });
+
+    /// <summary>Ce qu'un lecteur d'écran dit en arrivant sur chaque étape : le titre et ses nombres, jamais la liste.</summary>
+    [Fact]
+    public void Each_step_is_said_in_one_sentence_with_its_numbers()
+    {
+        var model = new SimpleHomeViewModel();
+        Assert.Null(model.StepAnnouncement);
+        model.BeginTest(canStop: true);
+        Assert.Equal("MAUS regarde votre PC…", model.StepAnnouncement);
+
+        model.ShowResults(Verdict(repair: 3, optimize: 2, doItYourself: 0), "Score : 72 sur 100.", Day, estimated: true);
+        Assert.Equal("3 choses à réparer, 2 à optimiser.", model.StepAnnouncement);
+
+        model.OpenConfirm(SimpleFamily.Repair, [Row("Une"), Row("Deux")]);
+        Assert.Equal("Réparer 2 choses.", model.StepAnnouncement);
+
+        model.BeginWork("Réparation en cours…");
+        Assert.Equal("Réparation en cours…", model.StepAnnouncement);
+        model.WorkingDetail = "Vérification par un nouvel audit";
+        Assert.Equal("Réparation en cours… Vérification par un nouvel audit.", model.StepAnnouncement);
+
+        model.ShowDone(SimpleFamily.Repair, 2, 0, canUndo: true);
+        Assert.Equal("C'est fait. 2 réparations faites.", model.StepAnnouncement);
+
+        // Un échec et un redémarrage à faire sont dits ; les lignes de détail se lisent ensuite, à la demande.
+        model.ShowDone(SimpleFamily.Repair, 2, 1, canUndo: true, effect: ChangeEffect.Restart, details: ["Barre des tâches : accès refusé."]);
+        Assert.Equal("C'est terminé. 2 réparations faites. 1 réparation n'a pas pu être faite. Redémarrez le PC pour que toutes les corrections prennent effet.", model.StepAnnouncement);
+
+        // Une correction sans effet a son propre nombre, avec ou sans échec à côté.
+        model.ShowDone(SimpleFamily.Repair, 1, 0, canUndo: true, noEffect: 1, details: ["Barre des tâches : écrit, mais sans effet."]);
+        Assert.Equal("C'est terminé. 1 réparation faite. Attention : 1 correction écrite mais sans effet d'après le nouvel audit (détails ci-dessous).", model.StepAnnouncement);
+        model.ShowDone(SimpleFamily.Repair, 1, 2, canUndo: true, noEffect: 1, details: ["Une.", "Deux.", "Trois."]);
+        Assert.Equal("C'est terminé. 1 réparation faite. 2 réparations n'ont pas pu être faites. Attention : 1 correction écrite mais sans effet d'après le nouvel audit (détails ci-dessous).", model.StepAnnouncement);
+
+        // Un échec ne cache pas non plus l'audit de vérification qui n'a pas pu se faire.
+        model.ShowDone(SimpleFamily.Repair, 1, 1, canUndo: true, verified: false, details: ["Une.", "Deux."]);
+        Assert.StartsWith("C'est terminé. 1 réparation faite. 1 réparation n'a pas pu être faite. L'audit de vérification a échoué", model.StepAnnouncement, StringComparison.Ordinal);
+
+        // Le titre de cette page reçoit le clavier : le lecteur d'écran le lit déjà.
+        model.Step = SimpleStep.DoItYourself;
+        Assert.Null(model.StepAnnouncement);
+    }
 
     [Fact]
     public void Back_on_the_results_a_sentence_says_why() => UiThread.Run(() =>
@@ -572,6 +769,54 @@ public sealed class SimpleHomeTests
         fresh.BackToResults("Droits refusés.");
         Assert.Equal(SimpleStep.Ready, fresh.Step);
         Assert.True(fresh.HasNotice);
+        return Task.CompletedTask;
+    });
+
+    [Fact]
+    public void A_sentence_for_one_step_leaves_with_it_and_an_answer_stays()
+    {
+        var model = WithResults(repair: 1, optimize: 0);
+        model.SayDuringStep("Attendez la fin.");
+        Assert.Equal("Attendez la fin.", model.Notice);
+        model.DoItYourselfCommand.Execute(null);
+        Assert.Null(model.Notice);
+
+        model.SayDuringStep("Attendez la fin.");
+        model.Notice = "Une réponse.";
+        model.BackCommand.Execute(null);
+        Assert.Equal("Une réponse.", model.Notice);
+
+        // Elle ne remplace que le temps de son étape la phrase qui était là.
+        model.SayDuringStep("Attendez la fin.");
+        Assert.Equal("Attendez la fin.", model.Notice);
+        Assert.Equal("Une réponse.", model.LastingNotice);
+        model.DoItYourselfCommand.Execute(null);
+        Assert.Equal("Une réponse.", model.Notice);
+        model.SayDuringStep("Attendez la fin.");
+        model.EndStepNotice();
+        Assert.Equal("Une réponse.", model.Notice);
+    }
+
+    [Fact]
+    public void The_report_is_offered_at_the_end_only_when_the_last_audit_is_the_one_after_the_fixes() => UiThread.Run(() =>
+    {
+        var model = WithResults(repair: 1, optimize: 0);
+        model.ShowDone(SimpleFamily.Repair, 1, 0, canUndo: true);
+        Assert.Contains(Render(model).Buttons, b => Equals(b.Content, Ui.SaveReport));
+
+        model.ShowDone(SimpleFamily.Repair, 1, 0, canUndo: true, verified: false);
+        Assert.DoesNotContain(Render(model).Buttons, b => Equals(b.Content, Ui.SaveReport));
+        return Task.CompletedTask;
+    });
+
+    [Fact]
+    public void The_results_keep_the_explorer_button_while_fixes_wait_for_it() => UiThread.Run(() =>
+    {
+        var model = WithResults(repair: 1, optimize: 0);
+        Assert.DoesNotContain(Render(model).Buttons, b => Equals(b.Content, Ui.RestartExplorer));
+
+        model.MustRestartExplorer = true;
+        Assert.Contains(Render(model).Buttons, b => Equals(b.Content, Ui.RestartExplorer));
         return Task.CompletedTask;
     });
 

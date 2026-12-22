@@ -88,7 +88,7 @@ public sealed class SimpleVerdict
 
     private readonly IReadOnlyList<PlannedChange> _following;
 
-    private SimpleVerdict(IReadOnlyList<PlannedChange> following, IReadOnlyList<SimpleLine> repair, IReadOnlyList<SimpleLine> optimize, IReadOnlyList<SimpleLine> doItYourself, int fineCount, int notCheckedCount)
+    private SimpleVerdict(IReadOnlyList<PlannedChange> following, IReadOnlyList<SimpleLine> repair, IReadOnlyList<SimpleLine> optimize, IReadOnlyList<SimpleLine> doItYourself, int fineCount, int notCheckedCount, bool hasNotChosen)
     {
         _following = following;
         Repair = repair;
@@ -96,6 +96,7 @@ public sealed class SimpleVerdict
         DoItYourself = doItYourself;
         FineCount = fineCount;
         NotCheckedCount = notCheckedCount;
+        HasNotChosen = hasNotChosen;
     }
 
     /// <summary>À réparer : Problème ou À surveiller, avec une correction automatique (problèmes d'abord, puis par gravité).</summary>
@@ -112,6 +113,12 @@ public sealed class SimpleVerdict
 
     /// <summary>Constats indéterminés (droits, matériel absent, lecture impossible) et modules en panne : ni problème ni conforme.</summary>
     public int NotCheckedCount { get; }
+
+    /// <summary>
+    /// Au moins une partie du test n'a pas été choisie par l'utilisateur : ses points ne comptent nulle part, mais MAUS ne dit pas pour
+    /// autant que tout le PC va bien.
+    /// </summary>
+    public bool HasNotChosen { get; }
 
     /// <summary>Tout ce qui ne va pas (Problème et À surveiller), que MAUS le corrige seul ou non.</summary>
     public int ToRepairCount => Repair.Count + DoItYourself.Count(l => IsWrong(l.Status));
@@ -130,19 +137,28 @@ public sealed class SimpleVerdict
 
     /// <summary>
     /// Titre du constat : le nombre de choses à réparer (y compris celles à faire soi-même), ou « rien à réparer » seulement si
-    /// aucun Problème ni À surveiller n'a été vu.
+    /// aucun Problème ni À surveiller n'a été vu. « Votre PC va bien » seulement si tout a été vérifié : sinon, le titre se limite à ce
+    /// qui a pu l'être.
     /// </summary>
     public string Headline => ToRepairCount > 0
         ? Plural(ToRepairCount, T("{0} chose à réparer"), T("{0} choses à réparer"))
-        : T("Votre PC va bien : rien à réparer.");
+        : NotCheckedCount > 0
+            ? T("Rien à réparer dans ce que MAUS a pu vérifier.")
+            : HasNotChosen
+                ? T("Rien à réparer dans ce que MAUS a vérifié.")
+                : T("Votre PC va bien : rien à réparer.");
 
     /// <summary>Le nombre de choses à optimiser ; <c>null</c> s'il n'y en a pas.</summary>
     public string? OptimizeHeadline => ToOptimizeCount > 0 ? T("{0} à optimiser", ToOptimizeCount) : null;
 
-    /// <summary>Le compte des points conformes ; <c>null</c> s'il n'y en a aucun.</summary>
-    public string? FineText => FineCount > 0
-        ? Plural(FineCount, T("Le reste va bien : {0} point vérifié."), T("Le reste va bien : {0} points vérifiés."))
-        : null;
+    /// <summary>
+    /// Le compte des points conformes ; <c>null</c> s'il n'y en a aucun. « Le reste va bien » seulement si aucun point n'est resté non
+    /// vérifié, par choix ou non : lui aussi fait partie du reste.
+    /// </summary>
+    public string? FineText => FineCount == 0 ? null
+        : NotCheckedCount > 0 || HasNotChosen
+            ? Plural(FineCount, T("{0} point vérifié va bien."), T("{0} points vérifiés vont bien."))
+            : Plural(FineCount, T("Le reste va bien : {0} point vérifié."), T("Le reste va bien : {0} points vérifiés."));
 
     /// <summary>Le compte des points qui n'ont pas pu être vérifiés ; <c>null</c> s'il n'y en a aucun.</summary>
     public string? NotCheckedText => NotCheckedCount > 0
@@ -205,10 +221,12 @@ public sealed class SimpleVerdict
         var lines = new List<SimpleLine>();
         var fine = 0;
         var notChecked = 0;
+        var notChosen = false;
         foreach (var result in results)
         {
             if (result.NotChosen)
             {
+                notChosen = true;
                 continue;
             }
 
@@ -249,7 +267,7 @@ public sealed class SimpleVerdict
 
         var following = changes?.Where(c => c.Follows.Count > 0 && FixProfile.Recommended.Selects(c)).ToList() ?? [];
         var shown = OnePerSubject(lines);
-        return new SimpleVerdict(following, Of(SimpleFamily.Repair), Of(SimpleFamily.Optimize), Of(SimpleFamily.DoItYourself), fine, notChecked);
+        return new SimpleVerdict(following, Of(SimpleFamily.Repair), Of(SimpleFamily.Optimize), Of(SimpleFamily.DoItYourself), fine, notChecked, notChosen);
 
         List<SimpleLine> Of(SimpleFamily family) => Ordered(shown.Where(l => l.Family == family));
     }
@@ -259,7 +277,15 @@ public sealed class SimpleVerdict
     {
         ArgumentNullException.ThrowIfNull(finding);
 
-        var text = (finding.Reason ?? finding.Explanation).Trim();
+        return FirstSentence(finding.Reason ?? finding.Explanation);
+    }
+
+    /// <summary>La première phrase d'un texte, bornée : ce qui tient sous le titre d'une ligne.</summary>
+    public static string FirstSentence(string text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+
+        text = text.Trim();
         var end = -1;
         for (var i = MinimumSentence; i < text.Length - 1; i++)
         {

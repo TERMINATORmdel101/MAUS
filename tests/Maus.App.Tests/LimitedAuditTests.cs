@@ -549,6 +549,84 @@ public sealed class LimitedAuditTests
         return Task.CompletedTask;
     });
 
+    [Fact]
+    public void The_notice_of_a_windows_update_stays_until_the_comparison_it_announces() => UiThread.Run(async () =>
+    {
+        using var bench = new TestBench(new AuditSnapshot(Day, "ancien", 81, [Kept("M06.a", FindingStatus.Ok)]));
+        bench.Results.Add(new("M06", "Effets visuels", [TestBench.Finding("M06.a")], TimeSpan.Zero));
+        bench.Snapshot = bench.Snapshot with { IsElevated = false };
+
+        // Un test sans droits ne compare rien : l'avis reste, et il dit quel audit montrera la comparaison.
+        await bench.ViewModel.RunAuditAsync();
+        Assert.False(bench.ViewModel.HasComparison);
+        Assert.True(bench.ViewModel.HasBuildNotice);
+        Assert.Contains("avec votre autorisation", bench.ViewModel.BuildNotice, StringComparison.Ordinal);
+
+        bench.Snapshot = bench.Snapshot with { IsElevated = true };
+        await bench.ViewModel.RunAuditAsync();
+        Assert.True(bench.ViewModel.HasComparison);
+
+        // La comparaison promise est prête : l'avis le dit et porte le bouton qui l'ouvre, même après un second audit.
+        await bench.ViewModel.RunAuditAsync();
+        Assert.True(bench.ViewModel.CanSeeUpdateComparison);
+        Assert.Contains("la comparaison est prête", bench.ViewModel.BuildNotice, StringComparison.Ordinal);
+        Assert.Equal("ancien", bench.ViewModel.ComparisonChoice?.Value.Build);
+
+        // Un test sans droits ne la montre plus : l'avis promet de nouveau, et la tient au test suivant.
+        bench.Snapshot = bench.Snapshot with { IsElevated = false };
+        await bench.ViewModel.RunAuditAsync();
+        Assert.False(bench.ViewModel.CanSeeUpdateComparison);
+        Assert.Contains("avec votre autorisation", bench.ViewModel.BuildNotice, StringComparison.Ordinal);
+        bench.Snapshot = bench.Snapshot with { IsElevated = true };
+        await bench.ViewModel.RunAuditAsync();
+
+        bench.ViewModel.SeeUpdateComparisonCommand.Execute(null);
+        Assert.Equal(MainViewModel.TabFindings, bench.ViewModel.SelectedTab);
+        Assert.True(bench.ViewModel.ShowByImportance);
+        Assert.True(bench.ViewModel.IsComparisonOpen);
+        Assert.False(bench.ViewModel.HasBuildNotice);
+
+        // Vue : l'audit suivant se compare au dernier, comme d'habitude.
+        await bench.ViewModel.RunAuditAsync();
+        Assert.False(bench.ViewModel.HasBuildNotice);
+        Assert.NotEqual("ancien", bench.ViewModel.ComparisonChoice?.Value.Build);
+    });
+
+    [Fact]
+    public void The_audit_that_checks_fixes_keeps_the_comparison_with_the_audit_before_the_update() => UiThread.Run(async () =>
+    {
+        using var bench = new TestBench(new AuditSnapshot(Day, "ancien", 81, [Kept("M06.a", FindingStatus.Ok)]));
+        bench.Results.Add(new("M06", "Effets visuels", [TestBench.Finding("M06.a")], TimeSpan.Zero));
+        bench.Plan.Add(TestBench.Change("M06.a"));
+        bench.Fake.Answers["ApplyAsync"] = _ => new ApplyResult(null, [new ChangeOutcome("M06.a", "Une", ChangeStatus.Applied, "fait")], null);
+        await bench.ViewModel.RunAuditAsync();
+        Assert.True(bench.ViewModel.CanSeeUpdateComparison);
+
+        await bench.ViewModel.ApplyAsync();
+        Assert.True(bench.ViewModel.CanSeeUpdateComparison);
+        Assert.Equal("ancien", bench.ViewModel.ComparisonChoice?.Value.Build);
+
+        // Déjà vue : l'audit de vérification garde quand même l'audit choisi.
+        bench.ViewModel.SeeUpdateComparisonCommand.Execute(null);
+        await bench.ViewModel.ApplyAsync();
+        Assert.Equal("ancien", bench.ViewModel.ComparisonChoice?.Value.Build);
+        Assert.False(bench.ViewModel.HasBuildNotice);
+    });
+
+    [Fact]
+    public void An_update_that_changed_no_verdict_is_said_without_a_button() => UiThread.Run(async () =>
+    {
+        using var bench = new TestBench(new AuditSnapshot(Day, "ancien", 81, [Kept("M06.a", FindingStatus.Improvable)]));
+        bench.Results.Add(new("M06", "Effets visuels", [TestBench.Finding("M06.a")], TimeSpan.Zero));
+
+        await bench.ViewModel.RunAuditAsync();
+        Assert.Contains("aucun changement d'état", bench.ViewModel.BuildNotice, StringComparison.Ordinal);
+        Assert.False(bench.ViewModel.CanSeeUpdateComparison);
+
+        await bench.ViewModel.RunAuditAsync();
+        Assert.False(bench.ViewModel.HasBuildNotice);
+    });
+
     /// <summary>0.8.7.1 : la comparaison ne désigne pas la mise à jour de Windows comme cause, et un verdict changé avec MAUS reste gris.</summary>
     [Fact]
     public void The_comparison_names_no_culprit_and_greys_a_verdict_changed_with_maus() => UiThread.Run(async () =>

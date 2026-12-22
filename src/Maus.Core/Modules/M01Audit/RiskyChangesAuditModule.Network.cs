@@ -93,15 +93,28 @@ public sealed partial class RiskyChangesAuditModule
 
     private static Finding DetectProxy(IRegistryReader registry, WinHttpProxy system, bool managed)
     {
+        var server = registry.GetDword(Hkcu, InternetSettingsKey, "ProxyEnable") == 1 ? registry.GetString(Hkcu, InternetSettingsKey, "ProxyServer") : null;
+        var script = registry.GetString(Hkcu, InternetSettingsKey, "AutoConfigURL");
+        var inProfile = IsSet(server) || IsSet(script);
+        var inWindows = system.Kind == WinHttpProxyKind.Proxy;
+        return DescribeProxy(server, script, system, managed) with
+        {
+            // Le proxy système (WinHTTP) vaut pour tout le PC : trouvé, il reste signalé, quel que soit le profil lu.
+            ReadInProfile = inProfile || !inWindows,
+            WithoutProfile = inProfile && inWindows ? DescribeProxy(null, null, system, managed) : null,
+        };
+    }
+
+    /// <param name="server">Proxy en service dans le profil ; <c>null</c> sinon.</param>
+    /// <param name="script">Script de configuration du profil ; <c>null</c> sinon.</param>
+    private static Finding DescribeProxy(string? server, string? script, WinHttpProxy system, bool managed)
+    {
         var explanation = T("Un proxy fait passer votre navigation par un autre ordinateur, qui peut la lire ou la modifier. " +
             "Il est parfois installé par un logiciel publicitaire ou malveillant, parfois par un outil de filtrage, un VPN ou une entreprise.");
         var expected = T("accès direct");
-        var enabled = registry.GetDword(Hkcu, InternetSettingsKey, "ProxyEnable") == 1;
-        var server = registry.GetString(Hkcu, InternetSettingsKey, "ProxyServer");
-        var script = registry.GetString(Hkcu, InternetSettingsKey, "AutoConfigURL");
 
         var found = new List<string>();
-        if (enabled && IsSet(server))
+        if (IsSet(server))
         {
             found.Add(T("proxy de l'utilisateur : {0}", server));
         }
@@ -132,7 +145,7 @@ public sealed partial class RiskyChangesAuditModule
 
             // La page Proxy des Paramètres montre le proxy de l'utilisateur et le script, jamais le proxy système (WinHTTP) :
             // pas de bouton quand celui-ci est le seul trouvé.
-            var userLevel = (enabled && IsSet(server)) || IsSet(script);
+            var userLevel = IsSet(server) || IsSet(script);
             return userLevel ? deviation : deviation with { SettingsPage = null };
         }
 

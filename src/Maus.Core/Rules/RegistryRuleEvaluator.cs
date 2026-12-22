@@ -42,6 +42,7 @@ public static class RegistryRuleEvaluator
             Explanation = T(rule.Explanation),
             Advice = compliant ? null : Optional(rule.Advice),
             Fixable = !compliant && rule.Fix is not null,
+            ReadInProfile = rule.ParsedHive == Microsoft.Win32.RegistryHive.CurrentUser,
         };
     }
 

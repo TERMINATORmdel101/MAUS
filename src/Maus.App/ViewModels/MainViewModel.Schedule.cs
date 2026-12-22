@@ -247,12 +247,12 @@ public sealed partial class MainViewModel
         try
         {
             var error = await Engine.SetScheduleAsync(day, CancellationToken.None);
-            StatusText = error is null ? T("L'audit de la semaine est remis en place sur cette version de MAUS.") : T("La tâche n'a pas pu être créée : {0}", error);
+            Say(error is null ? T("L'audit de la semaine est remis en place sur cette version de MAUS.") : T("La tâche n'a pas pu être créée : {0}", error));
         }
         catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException or InvalidOperationException
             or System.ComponentModel.Win32Exception or System.Security.SecurityException or Maus.Core.Engine.Broker.EngineException)
         {
-            StatusText = T("L'audit automatique n'a pas pu être modifié : {0}", Maus.Core.Diagnostics.ErrorText.For(ex));
+            Say(T("L'audit automatique n'a pas pu être modifié : {0}", Maus.Core.Diagnostics.ErrorText.For(ex)));
         }
         finally
         {

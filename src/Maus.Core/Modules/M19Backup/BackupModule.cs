@@ -143,6 +143,18 @@ public sealed class BackupModule : IAuditModule
             .ToList();
         var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
         var fileHistory = context.Files.FileExists(Path.Combine(localAppData, "Microsoft", "Windows", "FileHistory", "Configuration", "Config1.xml"));
+
+        // Un logiciel installé pour tout le PC se voit de tous les comptes : le constat limité à lui garde ce sens dans un autre profil.
+        var forAllUsers = InstalledBackupSoftware(registry, forAllUsers: true);
+        return DescribePersonalFiles(inOneDrive, fileHistory, InstalledBackupSoftware(registry, forAllUsers: false)) with
+        {
+            ReadInProfile = true,
+            WithoutProfile = forAllUsers.Count > 0 ? DescribePersonalFiles([], false, forAllUsers) : null,
+        };
+    }
+
+    private static Finding DescribePersonalFiles(List<string> inOneDrive, bool fileHistory, List<string> software)
+    {
         var found = new List<string>();
         var checks = new List<string>();
         if (inOneDrive.Count > 0)
@@ -157,7 +169,6 @@ public sealed class BackupModule : IAuditModule
             checks.Add(T("Vérifiez la date de la dernière copie : Panneau de configuration > Historique des fichiers."));
         }
 
-        var software = InstalledBackupSoftware(registry);
         if (software.Count > 0)
         {
             found.Add(T("logiciel de sauvegarde installé ({0}), date de la dernière copie non lue", string.Join(", ", software)));
@@ -189,9 +200,9 @@ public sealed class BackupModule : IAuditModule
     /// Noms des logiciels de sauvegarde installés, sans leur version : la valeur constatée reste la même après une mise à jour.
     /// Liste des programmes illisible : aucun.
     /// </summary>
-    private static List<string> InstalledBackupSoftware(IRegistryReader registry)
+    private static List<string> InstalledBackupSoftware(IRegistryReader registry, bool forAllUsers)
     {
-        var installed = InstalledPrograms.Read(registry, out _).Select(p => p.Name.Trim()).ToList();
+        var installed = InstalledPrograms.Read(registry, out _, forAllUsers).Select(p => p.Name.Trim()).ToList();
         return [.. BackupSoftware.Where(s => installed.Exists(name => IsProduct(name, s.Name))).Select(s => s.Label)];
     }
 

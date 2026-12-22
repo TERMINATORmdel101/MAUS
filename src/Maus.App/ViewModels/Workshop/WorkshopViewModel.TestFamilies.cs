@@ -154,6 +154,20 @@ public sealed partial class WorkshopViewModel
     /// <summary>Choisit la tuile affichée (une ligne de « Que se passe-t-il ? » mène ainsi au bon test).</summary>
     public void ShowTestFamily(int family) => ShowFamily(true, family);
 
+    /// <summary>La fin d'un test, ou de toute la série du bilan, en une annonce : pour le lecteur d'écran.</summary>
+    public Action<string>? TestEnded { get; init; }
+
+    /// <summary>Un bon résultat tient dans sa première phrase ; un autre est dit en entier : ce qui ne va pas vient souvent plus loin.</summary>
+    private void SayTestEnd()
+    {
+        if (OutcomeText.Length > 0)
+        {
+            TestEnded?.Invoke(_outcome is TestOutcome.Problem or TestOutcome.Incomplete or TestOutcome.Stopped
+                ? Appearance.Announcer.Join(OutcomeText)
+                : Maus.Core.Simple.SimpleVerdict.FirstSentence(OutcomeText));
+        }
+    }
+
     private void ShowFamily(bool chosen, int family)
     {
         if (!chosen || family == _testFamily)
@@ -310,6 +324,11 @@ public sealed partial class WorkshopViewModel
             case nameof(IsTesting):
                 OutcomeText = IsTesting ? string.Empty : ActiveStatus;
                 OnPropertyChanged(nameof(HasOutcome));
+                if (!_seriesConfirmed)
+                {
+                    SayTestEnd();
+                }
+
                 break;
         }
     }
@@ -430,6 +449,9 @@ public sealed partial class WorkshopViewModel
         {
             SetSeriesConfirmed(false);
             (CpuDuration, RamSize, VramSize, DiskSize) = (cpu, ram, vram, disk);
+
+            // Une seule phrase pour toute la série, même arrêtée.
+            SayTestEnd();
 
             // Lecteurs laissés de côté pendant la série.
             RefreshActivity();
