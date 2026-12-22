@@ -177,6 +177,26 @@ public sealed class SmallViewModelsTests
         Assert.DoesNotContain(nameof(one.Memory), changed);
     }
 
+    [Fact]
+    public void The_explanation_of_a_process_follows_its_path_when_it_arrives_late()
+    {
+        var state = new Maus.App.ViewModels.Workshop.ProcessListState();
+        var (catalog, folders) = (Maus.Core.Workshop.ProcessCatalog.Default, Maus.Core.Workshop.SystemFolders.Current);
+        var process = Process(1, 10, new DateTime(2026, 11, 2, 8, 0, 0, DateTimeKind.Utc)) with { Name = "svchost.exe" };
+        state.Show([process], catalog, folders);
+        var row = state.Rows.Single();
+        Assert.Contains("Hôte de services", row.What, StringComparison.Ordinal);
+        var changed = new List<string?>();
+        row.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+
+        state.Show([process with { Path = @"C:\Users\x\AppData\Roaming\svchost.exe" }], catalog, folders);
+
+        Assert.Same(row, state.Rows.Single());
+        Assert.Contains("votre antivirus", row.What, StringComparison.Ordinal);
+        Assert.Contains(nameof(row.What), changed);
+        Assert.Contains(nameof(row.Category), changed);
+    }
+
     [Theory]
     [InlineData(0, 100, 120, true)]
     [InlineData(0, 100, -120, false)]

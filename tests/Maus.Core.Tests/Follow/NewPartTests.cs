@@ -180,6 +180,16 @@ public sealed class NewPartTests : IDisposable
     }
 
     [Fact]
+    public void A_graphics_driver_maus_could_not_judge_is_not_said_to_be_fine()
+    {
+        var driver = new PartCheck("M09.driver.0", "M09", "Pilote : GT 710", FindingStatus.Info, "456.71, du 30/09/2020");
+
+        Assert.Equal("Pilote : GT 710 : 456.71, du 30/09/2020. Pour information : le détail est dans les constats de l'audit.", NewPartView.Line(driver));
+        Assert.Equal("Pilote : GT 710 : pour information, le détail est dans les constats de l'audit.", NewPartView.Line(driver with { Current = null }));
+        Assert.Contains("rien à signaler", NewPartView.Line(driver with { Status = FindingStatus.Ok }), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Advice_only_comes_from_existing_findings_read_after_the_change()
     {
         var checks = new List<PartCheck>

@@ -307,12 +307,18 @@ public sealed partial class MainViewModel
         OnPropertyChanged(nameof(ShowReadiness));
     }
 
+    /// <summary>La coche verte est réservée à ce qui a été vérifié ; une information (sauvegarde présente, date non lue) reste neutre.</summary>
     private static ReadinessRow Row(List<Finding> findings, string id, Func<string, string> text, string? action = null, int target = 0)
     {
         var finding = findings.FirstOrDefault(f => f.Id == id);
-        var fine = finding?.Status is FindingStatus.Ok or FindingStatus.Info;
-        return new(fine ? "\uE73E" : "\uE7BA", fine ? Tone.Mint : finding is null ? Tone.Grey : Tone.Sand,
-            text(finding?.Current ?? Labels.Of(FindingStatus.Unknown)), action, target);
+        var (icon, tone) = finding?.Status switch
+        {
+            FindingStatus.Ok => ("\uE73E", Tone.Mint),
+            FindingStatus.Info => ("\uE946", Tone.Grey),
+            null => ("\uE7BA", Tone.Grey),
+            _ => ("\uE7BA", Tone.Sand),
+        };
+        return new(icon, tone, text(finding?.Current ?? Labels.Of(FindingStatus.Unknown)), action, target);
     }
 
     // ----- Choix des modules -----

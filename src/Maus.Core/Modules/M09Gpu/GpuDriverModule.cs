@@ -37,15 +37,19 @@ public sealed partial class GpuDriverModule : Fixes.IFixableModule
     private static readonly TimeSpan CommandTimeout = TimeSpan.FromSeconds(15);
 
     private readonly IGpuSchedulingReader _scheduling;
+    private readonly GpuDriverCatalog _catalog;
 
     public GpuDriverModule()
         : this(new D3dkmtGpuSchedulingReader())
     {
     }
 
-    internal GpuDriverModule(IGpuSchedulingReader scheduling)
+    /// <param name="scheduling">Lecture de HAGS.</param>
+    /// <param name="catalog">Liste des pilotes ; par défaut, celle livrée avec MAUS.</param>
+    internal GpuDriverModule(IGpuSchedulingReader scheduling, GpuDriverCatalog? catalog = null)
     {
         _scheduling = scheduling;
+        _catalog = catalog ?? GpuDriverCatalog.Default;
     }
 
     public string Id => "M09";
@@ -58,7 +62,7 @@ public sealed partial class GpuDriverModule : Fixes.IFixableModule
     {
         ArgumentNullException.ThrowIfNull(context);
 
-        var catalog = GpuDriverCatalog.Default;
+        var catalog = _catalog;
         var gpus = ReadGpus(context);
         var findings = new List<Finding>();
 
@@ -154,7 +158,7 @@ public sealed partial class GpuDriverModule : Fixes.IFixableModule
     private static Finding DetectDriverVersion(AuditContext context, GpuDriverCatalog catalog, GpuDevice gpu, IReadOnlyList<GpuDevice> all, NvidiaSmiData smi)
     {
         var id = $"M09.driver.{gpu.Slug}";
-        var branch = catalog.FindBranch(gpu.Vendor, gpu.Name);
+        var branch = catalog.FindBranch(gpu.Vendor, gpu.Name, gpu.Info.PnpDeviceId);
         var versions = ResolveVersions(context.Registry, gpu, all, smi, branch);
         var date = gpu.Info.DriverDate;
         var comparison = versions.Installed is not null && versions.Latest is not null ? versions.Installed.CompareTo(versions.Latest) : (int?)null;
@@ -172,14 +176,17 @@ public sealed partial class GpuDriverModule : Fixes.IFixableModule
         // Catalogue trop ancien : une version plus récente a pu sortir depuis, MAUS ne peut pas affirmer « à jour ».
         var staleCatalog = (DateOnly.FromDateTime(context.Now.Date).DayNumber - catalog.CheckedOn.DayNumber) > catalog.CatalogMaxAgeDays;
 
-        // Sans comparaison, seul l'âge est jugé : ancien = optimisation ; récent = simple information (jamais « à jour ») ;
-        // date illisible = indéterminé, rien n'a été jugé.
+        // Sans comparaison, seul l'âge est jugé : ancien = optimisation si MAUS connaît une version plus récente, sinon simple
+        // information (la carte n'en reçoit peut-être plus) ; récent = simple information (jamais « à jour ») ; date illisible =
+        // indéterminé, rien n'a été jugé.
+        var oldWithoutReference = comparison is null && branch is null && ageDays > catalog.MaxDriverAgeDays;
         var status = comparison switch
         {
             >= 0 when staleCatalog => FindingStatus.Info,
             >= 0 => FindingStatus.Ok,
             < 0 when old => FindingStatusExtensions.ForDeviation(Severity.Low),
             < 0 => FindingStatus.Info,
+            null when oldWithoutReference => FindingStatus.Info,
             null when ageDays > catalog.MaxDriverAgeDays => FindingStatusExtensions.ForDeviation(Severity.Low),
             null when ageDays is null => FindingStatus.Unknown,
             null => FindingStatus.Info,
@@ -211,6 +218,10 @@ public sealed partial class GpuDriverModule : Fixes.IFixableModule
         if (comparison is null && ageDays is null)
         {
             explanation += " " + T("La date du pilote est illisible : MAUS ne peut pas dire s'il est récent.");
+        }
+        else if (oldWithoutReference)
+        {
+            explanation += " " + T("Ce pilote est ancien, mais MAUS ne sait pas s'il en existe un plus récent : certaines cartes n'en reçoivent plus.");
         }
         else if (comparison is null && status == FindingStatus.Info)
         {

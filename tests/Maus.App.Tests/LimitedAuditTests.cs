@@ -1,4 +1,5 @@
 using System.Reflection;
+using Maus.App.Appearance;
 using Maus.App.ViewModels;
 using Maus.Core;
 using Maus.Core.Engine.Broker;
@@ -69,6 +70,24 @@ public sealed class LimitedAuditTests
         await calm.ViewModel.RunAuditAsync();
         Assert.True(calm.ViewModel.NothingToHandle);
         Assert.False(calm.ViewModel.OnlyOptionalLeft);
+    });
+
+    [Theory]
+    [InlineData(FindingStatus.Ok, Tone.Mint)]
+    [InlineData(FindingStatus.Info, Tone.Grey)] // Sauvegarde présente, date non lue : ni verte, ni en avertissement.
+    [InlineData(FindingStatus.Warning, Tone.Sand)]
+    [InlineData(FindingStatus.Unknown, Tone.Sand)]
+    public void The_green_tick_before_an_update_is_kept_for_what_was_checked(FindingStatus status, Tone tone) => UiThread.Run(async () =>
+    {
+        using var bench = new TestBench();
+        bench.Results.Add(new("M03", "Windows Update", [TestBench.Finding(UpdateReadiness.PendingId, FindingStatus.Warning)], TimeSpan.Zero));
+        bench.Results.Add(new("M19", "Sauvegarde", [TestBench.Finding("M19.personal-files", status)], TimeSpan.Zero));
+
+        await bench.ViewModel.RunAuditAsync();
+
+        var row = bench.ViewModel.ReadinessRows.Single(r => r.Text.StartsWith("Sauvegarde", StringComparison.Ordinal));
+        Assert.Equal(tone, row.Tone);
+        Assert.Equal(status == FindingStatus.Ok, row.Icon == "\uE73E");
     });
 
     [Fact]

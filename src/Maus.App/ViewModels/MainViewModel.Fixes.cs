@@ -610,7 +610,7 @@ public sealed partial class MainViewModel
 
         if (updates.Count == 0)
         {
-            StatusText = T("Tous les logiciels suivis par winget sont à jour.");
+            StatusText = T("winget ne propose aucune mise à jour dans sa liste normale.");
             return;
         }
 

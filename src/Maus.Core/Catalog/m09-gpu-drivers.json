@@ -8,6 +8,12 @@
   // donc seule la version commerciale est comparée là aussi.
   // RTX Spark (PC Windows sur Arm de NVIDIA, sortis le 16/10/2026) : même pilote Game Ready (notes 621.40 pour Arm64 : « NVIDIA RTX Spark N1X »),
   // d'où « RTX\s*Spark » dans le motif Game Ready, ajouté le 24/11/2026.
+  // « deviceIds » : identifiants PCI essayés avant le nom, car « Intel(R) Graphics » tout court désigne plusieurs familles. Lus le 22/12/2026
+  // sur les fiches d'Intel : 46D3 (N250, Core 3 N350 et N355), 46D4 (N150), A7AC (Core 5 120U), A7AD (Core 3 100U). La page du pilote 11e-14e
+  // cite leurs familles (Twin Lake, Raptor Lake-U Refresh), celle du pilote Arc et Core Ultra ne les cite pas.
+  // GeForce 920M : puce Kepler, dans la liste 470.xx de NVIDIA (nvidia.com, « Legacy GPU ») ; la 920MX est dans la liste 580.xx.
+  // Intel 7e à 10e génération : la page du pilote ne cite ni la 5e, ni la 6e génération (HD Graphics 510 à 530, 5300 à 6000, Iris Pro) ; elle
+  // cite Apollo Lake, dont les puces sont les HD Graphics 500 et 505 (fiches d'Intel des Celeron N3350 et Pentium N4200).
   // Les branches sont testées dans l'ordre : la première dont le motif correspond au nom du GPU l'emporte.
   "checkedOn": "2026-12-16",
   // Les trois durées qui suivent sont choisies par MAUS, sans source publiée : annoncées dans les détails du constat (ThresholdNotes, contrôlé par un test).
@@ -19,7 +25,7 @@
       "id": "nvidia-r580-legacy",
       "vendor": "Nvidia",
       "label": "branche 580 de maintenance (Maxwell, Pascal, Volta)",
-      "namePattern": "GTX\\s*(745|750|8[56]0M|9\\d\\d)|GTX\\s*10[5-8]0|GT\\s*1030|GeForce\\s*9[2-4]0MX?\\b|MX\\s*[123]\\d0\\b|TITAN\\s*(X|Xp|V)\\b|Quadro\\s*(M|P|GV)\\d",
+      "namePattern": "GTX\\s*(745|750|8[56]0M|9\\d\\d)|GTX\\s*10[5-8]0|GT\\s*1030|GeForce\\s*(920MX|9[34]0MX?)\\b|MX\\s*[123]\\d0\\b|TITAN\\s*(X|Xp|V)\\b|Quadro\\s*(M|P|GV)\\d",
       "scheme": "NvidiaMarketing",
       "latestVersion": "582.78",
       "releasedOn": "2026-09-30",
@@ -84,6 +90,7 @@
       "vendor": "Intel",
       "label": "Intel 11e à 14e génération (maintenance trimestrielle)",
       "namePattern": "Iris\\(R\\)\\s*Xe|Iris\\s*Xe|UHD\\s*Graphics\\s*(7[1-7]0|P7\\d0)",
+      "deviceIds": [ "46D3", "46D4", "A7AC", "A7AD" ],
       "scheme": "WindowsDriver",
       "latestVersion": "32.0.101.7095",
       "latestDriverVersion": "32.0.101.7095",
@@ -94,7 +101,7 @@
       "id": "intel-7-10",
       "vendor": "Intel",
       "label": "Intel 7e à 10e génération (maintenance)",
-      "namePattern": "UHD\\s*Graphics\\s*(6[0-3]\\d|P6[0-3]\\d)|HD\\s*Graphics\\s*(5[0-9]\\d|6[0-9]\\d|P6\\d\\d)|Iris\\(R\\)\\s*(Plus|Pro)\\s*Graphics|Iris\\(R\\)\\s*Graphics\\s*6\\d\\d",
+      "namePattern": "UHD\\s*Graphics\\s*(6[0-3]\\d|P6[0-3]\\d)|HD\\s*Graphics\\s*(50[05]|6\\d\\d|P6\\d\\d)\\b|Iris\\(R\\)\\s*Plus\\s*Graphics|Iris\\(R\\)\\s*Graphics\\s*6\\d\\d\\b",
       "scheme": "WindowsDriver",
       "latestVersion": "31.0.101.2145",
       "latestDriverVersion": "31.0.101.2145",

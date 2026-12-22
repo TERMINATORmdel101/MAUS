@@ -93,6 +93,17 @@ public class BiosHelpersTests
     }
 
     [Fact]
+    public void Alienware_pc_is_guided_like_the_dell_it_is()
+    {
+        var target = BiosVendorDirectory.Resolve("Alienware", "Alienware Aurora R16", false, "Alienware", "0VDT73");
+
+        Assert.True(target.IsBrandedPc);
+        Assert.Equal("Dell", target.Vendor?.Name);
+        Assert.Equal("Dell Alienware Aurora R16", target.DisplayName);
+        Assert.Equal("https://www.dell.com/support/home/", target.Url);
+    }
+
+    [Fact]
     public void Unknown_board_vendor_has_no_url_and_generic_tool()
     {
         var target = BiosVendorDirectory.Resolve("To Be Filled By O.E.M.", "To Be Filled By O.E.M.", false, "Maxsun", "MS-Terminator B760M");

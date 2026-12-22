@@ -71,8 +71,8 @@ public static class GpuClassifier
     }
 
     /// <summary>
-    /// Estimation par le nom : iGPU Intel (sauf Arc A et B dédiées), « Radeon Graphics » sans numéro de modèle chez AMD.
-    /// Le Module 14 confirme par le drapeau UMA de Direct3D.
+    /// Estimation par le nom : iGPU Intel (sauf Arc A et B dédiées), « Radeon Graphics » sans numéro de modèle chez AMD
+    /// (la Radeon VII et la Radeon Pro VII sont des cartes dédiées).
     /// </summary>
     public static bool IsLikelyIntegrated(HardwareVendor vendor, string? name)
     {
@@ -81,7 +81,7 @@ public static class GpuClassifier
         {
             HardwareVendor.Nvidia => false,
             HardwareVendor.Intel => !Regex.IsMatch(text, @"Arc(\(TM\))?\s+(Pro\s+)?[AB]\d{2,3}", RegexOptions.IgnoreCase),
-            HardwareVendor.Amd => !Regex.IsMatch(text, @"\b(RX|R[579]|Pro\s+WX?)\s*\d|\bRX\s+Vega\s+(56|64)\b", RegexOptions.IgnoreCase),
+            HardwareVendor.Amd => !Regex.IsMatch(text, @"\b(RX|R[579]|Pro\s+WX?)\s*\d|\bRX\s+Vega\s+(56|64)\b|\bRadeon(\(TM\)|™)?\s+(Pro\s+)?VII\b", RegexOptions.IgnoreCase),
             _ => false,
         };
     }

@@ -45,7 +45,7 @@
     },
     {
       "name": "Dell",
-      "match": [ "Dell" ],
+      "match": [ "Dell", "Alienware" ],
       "oemOnly": true,
       "supportUrl": "https://www.dell.com/support/home/",
       "oemTool": "Dell Command Update ou SupportAssist"

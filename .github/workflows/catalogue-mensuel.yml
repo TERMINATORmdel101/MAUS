@@ -41,7 +41,7 @@ jobs:
           - [ ] Intel Arc et Core Ultra : https://www.intel.com/content/www/us/en/download/785597/intel-arc-graphics-windows.html
           - [ ] Intel 11e à 14e génération : https://www.intel.com/content/www/us/en/download/864990/intel-11th-14th-gen-processor-graphics-windows.html
           - [ ] Intel 7e à 10e génération : https://www.intel.com/content/www/us/en/download/776137/intel-7th-10th-gen-processor-graphics-windows.html
-          - [ ] Mettre à jour \`checkedOn\`, les versions, les dates et le commentaire des sources, puis les tests de M09.
+          - [ ] Mettre à jour \`checkedOn\`, les versions, les dates et le commentaire des sources (les tests de M09 ont leur propre liste : rien à y changer).
           - [ ] Versions de Windows 11 (\`src/Maus.Core/Catalog/m03-windows-lifecycle.json\`) : https://learn.microsoft.com/windows/release-health/windows11-release-information
           - [ ] Correctifs de .NET 10 : https://dotnet.microsoft.com/download/dotnet/10.0
           - [ ] S'il y a du nouveau, publier une version : les catalogues et .NET sont livrés dans MAUS, rien n'arrive aux utilisateurs autrement.

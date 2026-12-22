@@ -58,7 +58,7 @@ public sealed partial class MemoryModule : IAuditModule
         var findings = new List<Finding>
         {
             DetectSpeed(dimms, context.Hardware),
-            DetectChannels(dimms, context.Hardware),
+            DetectChannels(dimms, context.Hardware, context.Cim),
         };
         if (DetectMixedKit(dimms) is { } mixed)
         {
@@ -219,7 +219,7 @@ public sealed partial class MemoryModule : IAuditModule
             : T("XMP (appelé DOCP chez ASUS et A-XMP chez MSI)");
     }
 
-    private static Finding DetectChannels(List<Dimm> dimms, HardwareProfile hardware)
+    private static Finding DetectChannels(List<Dimm> dimms, HardwareProfile hardware, ICimReader cim)
     {
         var explanation = T("Le processeur lit la mémoire par deux canaux en parallèle. Avec une seule barrette, ou deux sur le même canal, la bande passante " +
             "est divisée par deux : c'est très pénalisant pour une puce graphique intégrée (iGPU ou APU) et sensible dans les jeux.");
@@ -234,6 +234,19 @@ public sealed partial class MemoryModule : IAuditModule
         {
             return Channel(FindingStatus.Info, Severity.Info, T("mémoire soudée ({0} puce(s) déclarée(s))", dimms.Count), null,
                 T("Mémoire LPDDR soudée : sa répartition entre canaux est fixée par le fabricant du PC."));
+        }
+
+        if (dimms.Count == 1 && hardware.Cpu.Vendor == HardwareVendor.Intel && SingleChannelIntelCpu().IsMatch(hardware.Cpu.Name))
+        {
+            return Channel(FindingStatus.Info, Severity.Info, T("1 barrette ({0}) : simple canal", slots), null,
+                T("Le processeur de ce PC ne gère qu'un seul canal de mémoire, d'après la fiche d'Intel : le simple canal est normal. Il n'y a rien à régler."));
+        }
+
+        // Nombre d'emplacements inconnu, ou deux et plus : le conseil d'ajouter une barrette reste.
+        if (dimms.Count == 1 && Workshop.MachineDetailsReader.ReadSlots(cim)?.Total == 1)
+        {
+            return Channel(FindingStatus.Info, Severity.Info, T("1 barrette ({0}) : simple canal", slots), null,
+                T("D'après le BIOS, ce PC n'a qu'un seul emplacement de mémoire : le simple canal vient de sa conception. Il n'y a rien à régler."));
         }
 
         if (dimms.Count == 1)
@@ -433,6 +446,13 @@ public sealed partial class MemoryModule : IAuditModule
         var gigabytes = bytes / (1024d * 1024 * 1024);
         return gigabytes >= 1 ? T("{0:0.#} Go", gigabytes) : T("{0:0.##} Go", gigabytes);
     }
+
+    /// <summary>
+    /// Processeurs Intel à un seul canal de mémoire : « Max # of Memory Channels : 1 » sur la fiche de chacun (N95, N97, N100, N150,
+    /// N200, N250, i3-N300, i3-N305, Core 3 N350 et N355), intel.com, « Product Specifications », lues le 22/12/2026.
+    /// </summary>
+    [GeneratedRegex(@"\b(?:N(?:95|97|100|150|200|250|350|355)|i3-N30[05])\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex SingleChannelIntelCpu();
 
     [GeneratedRegex(@"^[0-9A-F]{4}$", RegexOptions.CultureInvariant)]
     private static partial Regex JedecCode();

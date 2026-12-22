@@ -8,7 +8,7 @@ namespace Maus.Core.Modules.M19Backup;
 
 /// <summary>
 /// Module 19 — Sauvegardes : « si le disque lâche demain, perdez-vous vos fichiers ? ». Protection du système et points de
-/// restauration, sauvegarde des dossiers par OneDrive, Historique des fichiers. Lecture seule.
+/// restauration, sauvegarde des dossiers par OneDrive, Historique des fichiers, logiciels de sauvegarde installés. Lecture seule.
 /// </summary>
 public sealed class BackupModule : IAuditModule
 {
@@ -22,6 +22,25 @@ public sealed class BackupModule : IAuditModule
     /// « Protection du système » cité par le conseil. La fenêtre de la protection du système elle-même n'a pas d'adresse ms-settings.
     /// </summary>
     internal const string AboutPage = "ms-settings:about";
+
+    /// <summary>
+    /// Logiciels de sauvegarde reconnus dans la liste des programmes installés : nom montré, puis nom donné par l'éditeur (fiches
+    /// winget de Veeam, d'Acronis, d'AOMEI et d'EaseUS ; aide d'Acronis pour True Image ; copie publiée de la clé Uninstall pour
+    /// Macrium). Liste courte choisie par MAUS. Le nom doit être entier, suivi au plus d'une édition ou d'une version : « AOMEI Partition Assistant » n'est pas une
+    /// sauvegarde. Les synchronisations (Google Drive, Dropbox) n'y sont pas : un fichier supprimé ou abîmé l'est aussi en ligne.
+    /// </summary>
+    private static readonly (string Label, string Name)[] BackupSoftware =
+    [
+        ("Veeam Agent", "Veeam Agent for Microsoft Windows"),
+        ("Macrium Reflect", "Macrium Reflect"),
+        ("Acronis True Image", "Acronis True Image"),
+        ("Acronis Cyber Protect", "Acronis Cyber Protect"),
+        ("AOMEI Backupper", "AOMEI Backupper"),
+        ("EaseUS Todo Backup", "EaseUS Todo Backup"),
+    ];
+
+    /// <summary>Suites de nom qui désignent un autre produit : composant fourni à d'autres PC, prise en main à distance.</summary>
+    private static readonly string[] OtherProducts = ["Redistributable", "Connect"];
 
     private static string Category => T("Sauvegardes");
 
@@ -138,7 +157,14 @@ public sealed class BackupModule : IAuditModule
             checks.Add(T("Vérifiez la date de la dernière copie : Panneau de configuration > Historique des fichiers."));
         }
 
-        // Un dossier dans OneDrive ou un fichier de réglages disent qu'un réglage existe, pas qu'une copie se fait encore : jamais vert.
+        var software = InstalledBackupSoftware(registry);
+        if (software.Count > 0)
+        {
+            found.Add(T("logiciel de sauvegarde installé ({0}), date de la dernière copie non lue", string.Join(", ", software)));
+            checks.Add(T("MAUS voit que ce logiciel est installé, pas s'il copie vos fichiers : ouvrez-le, vérifiez la date de la dernière copie, et qu'elle est sur un autre disque que celui du PC."));
+        }
+
+        // Un dossier dans OneDrive, un logiciel installé ou un fichier de réglages disent qu'un réglage existe, pas qu'une copie se fait encore : jamais vert.
         var detected = found.Count > 0;
         return new Finding
         {
@@ -158,6 +184,21 @@ public sealed class BackupModule : IAuditModule
                 : T("Activez la sauvegarde des dossiers dans OneDrive (5 Go gratuits), ou l'Historique des fichiers sur un disque externe (Panneau de configuration > Historique des fichiers). Si vous utilisez un autre logiciel de sauvegarde, marquez ce constat « voulu »."),
         };
     }
+
+    /// <summary>
+    /// Noms des logiciels de sauvegarde installés, sans leur version : la valeur constatée reste la même après une mise à jour.
+    /// Liste des programmes illisible : aucun.
+    /// </summary>
+    private static List<string> InstalledBackupSoftware(IRegistryReader registry)
+    {
+        var installed = InstalledPrograms.Read(registry, out _).Select(p => p.Name.Trim()).ToList();
+        return [.. BackupSoftware.Where(s => installed.Exists(name => IsProduct(name, s.Name))).Select(s => s.Label)];
+    }
+
+    private static bool IsProduct(string name, string product) =>
+        name.StartsWith(product, StringComparison.OrdinalIgnoreCase)
+        && (name.Length == product.Length || name[product.Length] == ' ')
+        && !OtherProducts.Any(other => name.AsSpan(product.Length).Contains(other, StringComparison.OrdinalIgnoreCase));
 
     private static DateTime? ParseDmtf(string? value) =>
         value is { Length: >= 14 } && DateTime.TryParseExact(value[..14], "yyyyMMddHHmmss", CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var date)

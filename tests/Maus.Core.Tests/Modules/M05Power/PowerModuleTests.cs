@@ -81,7 +81,8 @@ public class PowerModuleTests
     public async Task Desktop_on_balanced_is_improvable_and_shows_the_power_mode()
     {
         var registry = new FakeRegistry()
-            .Set(RegistryHive.LocalMachine, PowerModule.SchemesKey, "ActiveOverlayAcPowerScheme", "ded574b5-45a0-4f42-8737-46345c09c238");
+            .Set(RegistryHive.LocalMachine, PowerModule.SchemesKey, "ActiveOverlayAcPowerScheme", "ded574b5-45a0-4f42-8737-46345c09c238")
+            .Set(RegistryHive.LocalMachine, $@"{PowerModule.SchemesKey}\{PowerSchemes.HighPerformance:D}", "FriendlyName", "Haute performance");
         var platform = new FakePowerPlatform { ActiveScheme = PowerSchemes.Balanced };
 
         var findings = await Run(platform, registry: registry);
@@ -90,8 +91,7 @@ public class PowerModuleTests
         Assert.Equal(FindingStatus.Improvable, plan.Status);
         Assert.Equal(Severity.Low, plan.Severity);
 
-        // Lot K7 : sur un fixe, le Plan vise « Haute performance » (proposé sans être coché) ou, faute de ce mode, laisse
-        // « Utilisation normale » déjà active : aucune correction pré-cochée, donc pas « corrigeable » d'emblée.
+        // Lot K7 : sur un fixe, le Plan vise « Haute performance », proposé sans être coché : pas « corrigeable » d'emblée.
         Assert.False(plan.Fixable);
         Assert.Contains("Meilleures performances", plan.Current, StringComparison.Ordinal);
         Assert.NotNull(plan.Advice);
@@ -155,6 +155,7 @@ public class PowerModuleTests
     public async Task Plan_imposed_by_policy_is_not_offered_as_a_fix()
     {
         var registry = new FakeRegistry()
+            .Set(RegistryHive.LocalMachine, $@"{PowerModule.SchemesKey}\{PowerSchemes.HighPerformance:D}", "FriendlyName", "Haute performance")
             .Set(RegistryHive.LocalMachine, PowerModule.PowerPolicyKey, "ActivePowerScheme", "381b4222-f694-41f0-9685-ff5bb260df2e");
         var platform = new FakePowerPlatform { ActiveScheme = PowerSchemes.Balanced };
 
@@ -354,6 +355,72 @@ public class PowerModuleTests
         Assert.Equal("Balanced", Get(findings, "M05.power-plan").Current);
         Assert.Equal(FindingStatus.Improvable, Get(findings, "M05.power-mode-ac").Status);
         Assert.Equal("PC fixe en veille moderne", Get(findings, "M05.profile").Current);
+    }
+
+    [Fact]
+    public async Task Desktop_without_high_performance_expects_what_the_fix_can_do()
+    {
+        // Fixe sans veille moderne dont Windows ne propose qu'« Utilisation normale », réglé sur « Économie d'énergie ».
+        var commands = new FakeCommands().Answer("powercfg /list", EnglishBalancedOnlyList);
+        var audit = TestContext.Create(commands: commands, hardware: Desktop);
+
+        var before = new PowerModule(new FakePowerPlatform { ActiveScheme = PowerSchemes.PowerSaver });
+        var findings = await before.DetectAsync(audit, CancellationToken.None);
+        var change = before.Plan(audit, findings).Single(c => c.Id == "M05.power-plan");
+        Assert.Equal(FindingStatus.Improvable, Get(findings, "M05.power-plan").Status);
+        Assert.Equal("Utilisation normale", Get(findings, "M05.power-plan").Expected);
+        Assert.True(change.Recommended);
+
+        // La correction appliquée, le nouvel audit la confirme et n'a plus rien à proposer.
+        var after = new PowerModule(new FakePowerPlatform { ActiveScheme = PowerSchemes.Balanced });
+        findings = await after.DetectAsync(audit, CancellationToken.None);
+        Assert.Equal(FindingStatus.Ok, Get(findings, "M05.power-plan").Status);
+        Assert.Null(Get(findings, "M05.power-plan").Advice);
+        Assert.DoesNotContain(after.Plan(audit, findings), c => c.Id == "M05.power-plan");
+
+        var applied = new Maus.Core.Fixes.ApplyResult(null, [new(change.Id, change.Title, Maus.Core.Fixes.ChangeStatus.Applied, "ok", change.Effect)], null);
+        var verified = Maus.Core.Fixes.FixVerification.CompareWithAudit([change], applied, [new ModuleResult("M05", "Alimentation", findings, TimeSpan.Zero)], audit.Windows);
+        Assert.Equal(Maus.Core.Fixes.EffectCheck.Confirmed, Assert.Single(verified).Check);
+    }
+
+    [Fact]
+    public async Task Desktop_with_only_a_copy_of_ultimate_performance_accepts_balanced()
+    {
+        var commands = new FakeCommands().Answer("powercfg /list", EnglishBalancedOnlyList + $"Power Scheme GUID: {UltimateCopy}  (Ultimate Performance)\n");
+
+        var balanced = Get(await Run(new FakePowerPlatform { ActiveScheme = PowerSchemes.Balanced }, commands: commands), "M05.power-plan");
+        var ultimate = Get(await Run(new FakePowerPlatform { ActiveScheme = new Guid(UltimateCopy) }, commands: commands), "M05.power-plan");
+
+        Assert.Equal(FindingStatus.Ok, balanced.Status);
+        Assert.Equal(FindingStatus.Ok, ultimate.Status);
+        Assert.StartsWith("Haute performance", ultimate.Expected, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Balanced_is_unknown_when_the_list_of_plans_cannot_be_read()
+    {
+        var registry = new FakeRegistry().Deny(RegistryHive.LocalMachine, $@"{PowerModule.SchemesKey}\{PowerSchemes.HighPerformance:D}");
+
+        var plan = Get(await Run(new FakePowerPlatform { ActiveScheme = PowerSchemes.Balanced }, registry: registry), "M05.power-plan");
+
+        Assert.Equal(FindingStatus.Unknown, plan.Status);
+    }
+
+    [Fact]
+    public async Task Power_saver_with_an_unreadable_list_of_plans_expects_what_the_fix_can_do()
+    {
+        var registry = new FakeRegistry().Deny(RegistryHive.LocalMachine, $@"{PowerModule.SchemesKey}\{PowerSchemes.HighPerformance:D}");
+        var audit = TestContext.Create(registry, hardware: Desktop);
+        var module = new PowerModule(new FakePowerPlatform { ActiveScheme = PowerSchemes.PowerSaver });
+
+        var findings = await module.DetectAsync(audit, CancellationToken.None);
+
+        var plan = Get(findings, "M05.power-plan");
+        Assert.Equal(FindingStatus.Improvable, plan.Status);
+        Assert.Equal("Utilisation normale", plan.Expected);
+        Assert.Contains("n'a pas pu être lue", plan.Explanation, StringComparison.Ordinal);
+        Assert.DoesNotContain("ne propose pas", plan.Explanation, StringComparison.Ordinal);
+        Assert.Contains("« Utilisation normale »", module.Plan(audit, findings).Single(c => c.Id == "M05.power-plan").Title, StringComparison.Ordinal);
     }
 
     [Fact]

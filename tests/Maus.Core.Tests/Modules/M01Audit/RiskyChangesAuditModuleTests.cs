@@ -10,6 +10,9 @@ public class RiskyChangesAuditModuleTests
     private const RegistryHive Hklm = RegistryHive.LocalMachine;
     private const RegistryHive Hkcu = RegistryHive.CurrentUser;
 
+    private const string TerminalServer = @"SYSTEM\CurrentControlSet\Control\Terminal Server";
+    private const string TerminalPolicy = @"SOFTWARE\Policies\Microsoft\Windows NT\Terminal Services";
+
     private static readonly string[] BroadPaths = [@"C:\", @"D:\Jeux\Steam"];
     private static readonly string[] ExeExtension = [".exe"];
     private static readonly string[] PowerShellProcess = ["powershell.exe"];
@@ -67,6 +70,88 @@ public class RiskyChangesAuditModuleTests
 
         // Fermé sur Famille : vert, comme ailleurs.
         Assert.Equal(FindingStatus.Ok, (await new M01Pc { Windows = home.Windows }.RunAsync("M01.remote-desktop")).Status);
+    }
+
+    [Theory]
+    [InlineData(1, "ouvert par une stratégie")]
+    [InlineData(null, "ouvert par une stratégie")]
+    [InlineData(0, "ouvert")] // Interrupteur ouvert lui aussi : même texte qu'avant la stratégie, la marque « voulu » tient.
+    public async Task Remote_desktop_opened_by_a_policy_is_reported_without_the_settings_button(int? local, string current)
+    {
+        var pc = new M01Pc();
+        pc.Registry
+            .Set(Hklm, TerminalServer, "fDenyTSConnections", local)
+            .Set(Hklm, TerminalPolicy, "fDenyTSConnections", 0);
+
+        var remote = await pc.RunAsync("M01.remote-desktop");
+
+        Assert.Equal(FindingStatus.Warning, remote.Status);
+        Assert.Equal(current, remote.Current);
+        Assert.Null(remote.SettingsPage);
+        Assert.Contains("stratégie", remote.Advice, StringComparison.Ordinal);
+        Assert.Contains("fDenyTSConnections", remote.Advice, StringComparison.Ordinal);
+        Assert.Contains(TerminalPolicy, remote.Advice, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(null)]
+    public async Task Remote_desktop_closed_by_a_policy_is_closed_whatever_the_local_value(int? local)
+    {
+        var pc = new M01Pc();
+        pc.Registry
+            .Set(Hklm, TerminalServer, "fDenyTSConnections", local)
+            .Set(Hklm, TerminalPolicy, "fDenyTSConnections", 1);
+
+        Assert.Equal(FindingStatus.Ok, (await pc.RunAsync("M01.remote-desktop")).Status);
+    }
+
+    [Fact]
+    public async Task Remote_desktop_policy_is_information_on_a_managed_pc_and_unknown_on_home_edition()
+    {
+        var managed = new M01Pc { HardwareManaged = true };
+        managed.Registry.Set(Hklm, TerminalPolicy, "fDenyTSConnections", 0);
+        Assert.Equal(FindingStatus.Info, (await managed.RunAsync("M01.remote-desktop")).Status);
+
+        // Windows Famille : l'effet d'une stratégie n'y est pas garanti, dans un sens comme dans l'autre.
+        foreach (var (local, policy) in new[] { (1, 0), (0, 0), (0, 1) })
+        {
+            var home = new M01Pc { Windows = new WindowsInfo("Windows 11 Famille", "Core", "25H2", 26200, 6584) };
+            home.Registry
+                .Set(Hklm, TerminalServer, "fDenyTSConnections", local)
+                .Set(Hklm, TerminalPolicy, "fDenyTSConnections", policy);
+            Assert.Equal(FindingStatus.Unknown, (await home.RunAsync("M01.remote-desktop")).Status);
+        }
+    }
+
+    [Theory]
+    [InlineData("0")]
+    [InlineData(null)]
+    public async Task Password_left_in_the_registry_is_reported_once_automatic_logon_is_off(string? autoLogon)
+    {
+        var pc = new M01Pc();
+        pc.Registry
+            .Set(Hklm, M01Pc.Winlogon, "AutoAdminLogon", autoLogon)
+            .Set(Hklm, M01Pc.Winlogon, "DefaultPassword", "secret-de-test");
+
+        var logon = await pc.RunAsync("M01.auto-logon");
+
+        Assert.Equal(FindingStatus.Problem, logon.Status);
+        Assert.False(logon.Fixable);
+        Assert.Contains("DefaultPassword", logon.Advice, StringComparison.Ordinal);
+        Assert.Contains("compte administrateur", logon.Advice, StringComparison.Ordinal);
+        Assert.DoesNotContain("secret-de-test", $"{logon.Current} {logon.Expected} {logon.Explanation} {logon.Advice}", StringComparison.Ordinal);
+
+        // Valeur vide : aucun mot de passe gardé.
+        pc.Registry.Set(Hklm, M01Pc.Winlogon, "DefaultPassword", string.Empty);
+        Assert.Equal(FindingStatus.Ok, (await pc.RunAsync("M01.auto-logon")).Status);
+    }
+
+    [Fact]
+    public async Task Smartscreen_policy_expects_only_what_was_read()
+    {
+        // Seule la stratégie est lue : l'attendu parle d'elle, pas de l'état de SmartScreen.
+        Assert.Equal("absente", (await new M01Pc().RunAsync("M01.smartscreen")).Expected);
     }
 
     [Fact]
@@ -726,6 +811,164 @@ public class RiskyChangesAuditModuleTests
     [Fact]
     public void The_real_winhttp_proxy_reads_without_rights() =>
         Assert.NotEqual(WinHttpProxyKind.Unknown, new WinHttpProxyReader().Read().Kind);
+
+    [Fact]
+    public async Task A_site_sent_to_a_public_address_by_the_hosts_file_is_a_warning_with_its_name_on_screen_only()
+    {
+        var pc = new M01Pc();
+        pc.Files.AddFile(M01Pc.Hosts, "127.0.0.1 localhost\r\n0.0.0.0 ads.example.com\r\n185.0.0.1 www.mabanque.fr\r\n");
+
+        var findings = await pc.RunAsync();
+
+        var finding = Redirects(findings)!;
+        Assert.Equal(FindingStatus.Warning, finding.Status);
+        Assert.False(finding.Fixable);
+        Assert.Equal("1 site envoyé vers une adresse Internet imposée", finding.Current);
+        Assert.Contains("www.mabanque.fr → 185.0.0.1", finding.ScreenOnlyNote, StringComparison.Ordinal);
+        Assert.DoesNotContain("ads.example.com", finding.ScreenOnlyNote, StringComparison.Ordinal);
+        Assert.DoesNotContain("mabanque", string.Join(' ', finding.Id, finding.Title, finding.Current, finding.Expected, finding.Explanation, finding.Advice), StringComparison.Ordinal);
+        Assert.Contains("administrateur", finding.Advice, StringComparison.Ordinal);
+
+        // Le constat des lignes visant Microsoft ne change pas.
+        var hosts = findings.Single(f => f.Id == "M01.hosts");
+        Assert.Equal(FindingStatus.Ok, hosts.Status);
+        Assert.Equal("aucune ligne visant Microsoft", hosts.Current);
+    }
+
+    /// <summary>Une marque « voulu » déjà posée sur les lignes visant Microsoft reste valable, et ne cache pas un autre site redirigé.</summary>
+    [Fact]
+    public async Task Microsoft_lines_and_other_redirected_sites_are_two_findings()
+    {
+        var pc = new M01Pc();
+        pc.Files.AddFile(M01Pc.Hosts, "0.0.0.0 update.microsoft.com\r\n185.0.0.1 www.live.com\r\n185.0.0.1 www.mabanque.fr mabanque.fr\r\n");
+
+        var findings = await pc.RunAsync();
+
+        Assert.Equal(FindingStatus.Problem, findings.Single(f => f.Id == "M01.hosts").Status);
+        Assert.Equal("2 lignes visant Microsoft : update.microsoft.com ; www.live.com", findings.Single(f => f.Id == "M01.hosts").Current);
+        Assert.Equal("2 sites envoyés vers une adresse Internet imposée", Redirects(findings)!.Current);
+    }
+
+    private static Finding? Redirects(IEnumerable<Finding> findings) =>
+        findings.SingleOrDefault(f => f.Id.StartsWith("M01.hosts-redirects", StringComparison.Ordinal));
+
+    [Theory]
+    [InlineData("185.0.0.1 www.exemple.fr", true)]
+    [InlineData("# autre commentaire\r\n185.0.0.1   WWW.exemple.fr", true)]
+    [InlineData("185.0.0.1 www.autre.fr", false)]
+    [InlineData("185.0.0.2 www.exemple.fr", false)]
+    public async Task A_wanted_mark_on_redirected_sites_holds_for_the_same_sites_and_addresses(string later, bool holds)
+    {
+        var first = new M01Pc();
+        first.Files.AddFile(M01Pc.Hosts, "185.0.0.1 www.exemple.fr\r\n");
+        var preferences = Maus.Core.Preferences.UserPreferences.Default.Acknowledge(Redirects(await first.RunAsync())!, DateTimeOffset.UtcNow);
+
+        var second = new M01Pc();
+        second.Files.AddFile(M01Pc.Hosts, later + "\r\n");
+        var finding = Redirects(await second.RunAsync())!;
+
+        Assert.Equal("1 site envoyé vers une adresse Internet imposée", finding.Current);
+        Assert.Equal(holds, preferences.AcknowledgementFor(finding) is not null);
+    }
+
+    [Fact]
+    public async Task The_order_of_the_redirected_sites_does_not_change_the_finding()
+    {
+        var first = new M01Pc();
+        first.Files.AddFile(M01Pc.Hosts, "185.0.0.1 a.exemple.fr\r\n185.0.0.2 b.exemple.fr\r\n");
+        var second = new M01Pc();
+        second.Files.AddFile(M01Pc.Hosts, "185.0.0.2 b.exemple.fr\r\n185.0.0.1 a.exemple.fr\r\n");
+
+        Assert.Equal(Redirects(await first.RunAsync())!.Id, Redirects(await second.RunAsync())!.Id);
+    }
+
+    [Theory]
+    [InlineData("0.0.0.0 ads.example.com\r\n127.0.0.1 localhost\r\n")]
+    [InlineData("192.168.1.10 nas.maison\r\nfd12:3456::1 nas.maison\r\n# 185.0.0.1 www.exemple.fr\r\n")]
+    public async Task Blocked_sites_and_local_addresses_in_the_hosts_file_raise_no_alert(string content)
+    {
+        var pc = new M01Pc();
+        pc.Files.AddFile(M01Pc.Hosts, content);
+
+        Assert.Null(Redirects(await pc.RunAsync()));
+    }
+
+    private static Dictionary<string, object?> DefenderParts(string? mode, bool realtime = true, bool? behavior = true, bool? downloads = true, bool? access = true) => new()
+    {
+        ["AMRunningMode"] = mode,
+        ["RealTimeProtectionEnabled"] = realtime,
+        ["BehaviorMonitorEnabled"] = behavior,
+        ["IoavProtectionEnabled"] = downloads,
+        ["OnAccessProtectionEnabled"] = access,
+    };
+
+    [Fact]
+    public async Task A_stopped_part_of_an_active_defender_is_a_warning_that_names_it()
+    {
+        var pc = new M01Pc();
+        pc.Cim.Answer(RiskyChangesAuditModule.DefenderPartsQuery, CimScopes.Defender, DefenderParts("Normal", behavior: false, downloads: false));
+
+        var findings = await pc.RunAsync();
+
+        var finding = findings.Single(f => f.Id == "M01.defender-parts");
+        Assert.Equal(FindingStatus.Warning, finding.Status);
+        Assert.False(finding.Fixable);
+        Assert.Equal("à l'arrêt : surveillance du comportement des programmes ; analyse des fichiers téléchargés et des pièces jointes", finding.Current);
+        Assert.Equal(FindingStatus.Ok, findings.Single(f => f.Id == "M01.defender-realtime").Status);
+    }
+
+    [Theory]
+    [InlineData(false, false, true)]
+    [InlineData(true, false, false)] // Déjà active : ne pas conseiller de l'activer.
+    [InlineData(false, true, false)] // PC géré : le réglage relève du service informatique.
+    public async Task The_advice_for_a_stopped_part_fits_this_pc(bool tamperProtected, bool managed, bool activate)
+    {
+        var pc = new M01Pc { HardwareManaged = managed };
+        pc.Cim
+            .Answer(RiskyChangesAuditModule.DefenderStatusQuery, CimScopes.Defender, new Dictionary<string, object?> { ["RealTimeProtectionEnabled"] = true, ["IsTamperProtected"] = tamperProtected })
+            .Answer(RiskyChangesAuditModule.DefenderPartsQuery, CimScopes.Defender, DefenderParts("Normal", access: false));
+
+        var finding = await pc.RunAsync("M01.defender-parts");
+
+        Assert.Equal(FindingStatus.Warning, finding.Status);
+        Assert.Equal(activate, finding.Advice!.Contains("Activez « Protection contre les falsifications »", StringComparison.Ordinal));
+        Assert.Equal(managed, finding.Advice.Contains("service informatique", StringComparison.Ordinal));
+        Assert.Contains("Redémarrez le PC", finding.Advice, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Defender_parts_are_not_judged_when_defender_steps_back_or_cannot_be_read()
+    {
+        var silent = new[]
+        {
+            DefenderParts("Normal"),
+            DefenderParts("Normal", behavior: null, downloads: null, access: null),
+            DefenderParts("Normal", realtime: false, behavior: false, downloads: false, access: false),
+            DefenderParts("Passive Mode", behavior: false, downloads: false, access: false),
+            DefenderParts("EDR Block Mode", behavior: false),
+            DefenderParts(null, behavior: false),
+        };
+        foreach (var row in silent)
+        {
+            var pc = new M01Pc();
+            pc.Cim.Answer(RiskyChangesAuditModule.DefenderPartsQuery, CimScopes.Defender, row);
+            Assert.DoesNotContain(await pc.RunAsync(), f => f.Id == "M01.defender-parts");
+        }
+
+        // Un autre antivirus est en marche : l'état des protections de Defender n'est pas un problème.
+        var other = new M01Pc();
+        other.Cim
+            .Answer(M01Pc.AntivirusQuery, CimScopes.SecurityCenter2, M01Pc.Product("Windows Defender", 393472u), M01Pc.Product("ESET Security", 266240u))
+            .Answer(RiskyChangesAuditModule.DefenderPartsQuery, CimScopes.Defender, DefenderParts("Normal", behavior: false));
+        Assert.DoesNotContain(await other.RunAsync(), f => f.Id == "M01.defender-parts");
+
+        // Requête refusée ou propriété inconnue : l'état principal reste lu.
+        var unreadable = new M01Pc();
+        unreadable.Cim.Throw(RiskyChangesAuditModule.DefenderPartsQuery, new DataSourceUnavailableException("absent"), CimScopes.Defender);
+        var findings = await unreadable.RunAsync();
+        Assert.DoesNotContain(findings, f => f.Id == "M01.defender-parts");
+        Assert.Equal(FindingStatus.Ok, findings.Single(f => f.Id == "M01.defender-realtime").Status);
+    }
 
     [Fact]
     public async Task Hosts_file_without_microsoft_lines_or_absent_is_compliant()

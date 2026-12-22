@@ -79,7 +79,7 @@ public sealed class PowerModule : Fixes.IFixableModule
         var overlays = ReadOverlays(registry);
         var effectiveMode = await ReadEffectiveModeAsync(cancellationToken).ConfigureAwait(false);
 
-        var planFinding = EvaluatePlan(plan, profile, overlays, HasPlanPolicy(registry), !string.IsNullOrWhiteSpace(context.Hardware.Cpu.Name));
+        var planFinding = EvaluatePlan(plan, profile, overlays, HasPlanPolicy(registry), !string.IsNullOrWhiteSpace(context.Hardware.Cpu.Name), HighPerformanceAvailable(registry, listed));
         if (planFinding.Fixable)
         {
             // Lot K7 : sans droits, l'accueil simple range le constat d'après Fixable ; il ne dit « corrigeable » que si le Plan
@@ -149,7 +149,7 @@ public sealed class PowerModule : Fixes.IFixableModule
             // La liste de powercfg d'abord, comme le constat ; le registre seulement si elle n'a pas pu être lue.
             var highPerformanceAvailable = plan.Measures?.TryGetValue(HighPerformanceListedMeasure, out var listedValue) == true
                 ? listedValue > 0
-                : TryRegistry(() => context.Registry.KeyExists(RegistryHive.LocalMachine, $@"{SchemesKey}\{PowerSchemes.HighPerformance:D}") ? "1" : null) is not null;
+                : HighPerformanceAvailable(context.Registry, listed: null) == true;
             var target = profile == PowerProfile.Desktop && highPerformanceAvailable
                 ? PowerSchemes.HighPerformance
                 : PowerSchemes.Balanced;
@@ -284,6 +284,26 @@ public sealed class PowerModule : Fixes.IFixableModule
         TryRegistry(() => registry.GetString(RegistryHive.LocalMachine, PowerPolicyKey, "ActivePowerScheme")) is { Length: > 0 };
 
     /// <summary>
+    /// Windows propose-t-il « Haute performance » (son identifiant exact, celui que la correction active) ? La liste de powercfg
+    /// d'abord, le registre seulement si elle n'a pas pu être lue ; <c>null</c> si aucun des deux n'est lisible. Le constat et la
+    /// correction s'appuient sur cette même réponse.
+    /// </summary>
+    private static bool? HighPerformanceAvailable(IRegistryReader registry, IReadOnlyList<ListedScheme>? listed)
+    {
+        if (listed is not null)
+        {
+            return listed.Any(s => s.Guid == PowerSchemes.HighPerformance);
+        }
+
+        return TryRegistry(() => registry.KeyExists(RegistryHive.LocalMachine, $@"{SchemesKey}\{PowerSchemes.HighPerformance:D}") ? "1" : "0") switch
+        {
+            "1" => true,
+            "0" => false,
+            _ => null,
+        };
+    }
+
+    /// <summary>
     /// L'étape Plan pré-coche-t-elle sa correction du mode de gestion ? Même calcul que <see cref="Plan"/>, sans rien changer à celle-ci :
     /// même profil (sans la liste de powercfg), même cible, puis correction pré-cochée seulement si la cible est « Utilisation normale »
     /// (« Haute performance » est proposé sans être coché), si elle n'est pas déjà active et si le mode actif n'est pas personnalisé.
@@ -293,10 +313,7 @@ public sealed class PowerModule : Fixes.IFixableModule
         var profile = DetermineProfile(hardware, isIntelHybrid, capabilities, listed: null);
 
         // Le Plan relit la mesure HighPerformanceListedMeasure, présente seulement quand powercfg a listé les modes.
-        var highPerformanceAvailable = listed is not null
-            ? listed.Any(s => s.Guid == PowerSchemes.HighPerformance)
-            : TryRegistry(() => registry.KeyExists(RegistryHive.LocalMachine, $@"{SchemesKey}\{PowerSchemes.HighPerformance:D}") ? "1" : null) is not null;
-        var target = profile == PowerProfile.Desktop && highPerformanceAvailable
+        var target = profile == PowerProfile.Desktop && HighPerformanceAvailable(registry, listed) == true
             ? PowerSchemes.HighPerformance
             : PowerSchemes.Balanced;
 
@@ -305,7 +322,7 @@ public sealed class PowerModule : Fixes.IFixableModule
             && ReadActivePlan(registry, listed: null)?.Kind != SchemeKind.Other;
     }
 
-    private static Finding EvaluatePlan(ActivePlan? plan, PowerProfile profile, OverlayState? overlays, bool imposedByPolicy, bool cpuKnown)
+    private static Finding EvaluatePlan(ActivePlan? plan, PowerProfile profile, OverlayState? overlays, bool imposedByPolicy, bool cpuKnown, bool? highPerformanceAvailable)
     {
         const string id = "M05.power-plan";
         var title = T("Mode de gestion de l'alimentation");
@@ -350,6 +367,12 @@ public sealed class PowerModule : Fixes.IFixableModule
             };
         }
 
+        // Présence de « Haute performance » illisible : « Utilisation normale » n'est dit ni conforme, ni à changer.
+        if (profile == PowerProfile.Desktop && plan.Kind == SchemeKind.Balanced && highPerformanceAvailable is null)
+        {
+            return Finding.Unknown(id, title, T("La liste des modes de gestion de ce PC n'a pas pu être lue : MAUS ne sait pas si « Haute performance » est disponible."), PlanCategory);
+        }
+
         var (compliant, expected, explanation, advice) = profile switch
         {
             PowerProfile.DesktopX3D => (
@@ -372,6 +395,14 @@ public sealed class PowerModule : Fixes.IFixableModule
                 T("Utilisation normale"),
                 T("Sur un portable, MAUS propose « Utilisation normale » avec le mode « Meilleures performances » sur secteur et « Équilibré » sur batterie : plus de chaleur et de bruit sur secteur, autonomie préservée sur batterie. Ces modes d'alimentation n'existent qu'avec « Utilisation normale » ou un mode qui en dérive."),
                 T("Revenir au mode « Utilisation normale » (Panneau de configuration > Options d'alimentation), puis régler le mode d'alimentation dans Paramètres > Système > Alimentation. Le choix final vous revient.")),
+            // « Haute performance » absent de la liste de Windows, ou présence illisible : le constat attend ce que la correction sait faire.
+            PowerProfile.Desktop when highPerformanceAvailable != true && plan.Kind is not (SchemeKind.HighPerformance or SchemeKind.UltimatePerformance) => (
+                plan.Kind == SchemeKind.Balanced,
+                T("Utilisation normale"),
+                highPerformanceAvailable == false
+                    ? T("Sur ce PC fixe, Windows ne propose pas le mode « Haute performance » : MAUS conseille donc « Utilisation normale ».")
+                    : T("La liste des modes de gestion de ce PC n'a pas pu être lue : MAUS ne sait pas si « Haute performance » est disponible. Il conseille donc « Utilisation normale »."),
+                T("Choisir « Utilisation normale » dans Panneau de configuration > Options d'alimentation.")),
             _ => (
                 plan.Kind is SchemeKind.HighPerformance or SchemeKind.UltimatePerformance,
                 T("Haute performance (ou une copie de Performances optimales)"),

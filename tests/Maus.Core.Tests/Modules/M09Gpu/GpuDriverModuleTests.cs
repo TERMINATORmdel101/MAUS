@@ -20,13 +20,47 @@ public class GpuDriverModuleTests
 
     private static readonly DateTime Recent = new(2026, 9, 17);
 
+    /// <summary>
+    /// Liste figée, propre à ces tests : la mise à jour mensuelle de <c>m09-gpu-drivers.json</c> n'y touche pas. Ce que les tests
+    /// attendent (versions, dates) se déduit d'elle. La liste livrée a ses propres tests (<see cref="GpuParsersTests"/>).
+    /// </summary>
+    private static readonly GpuDriverCatalog Frozen = new()
+    {
+        CheckedOn = new DateOnly(2026, 9, 20),
+        Branches =
+        [
+            Branch("nvidia-game-ready", HardwareVendor.Nvidia, @"GeForce\s+RTX", DriverVersionScheme.NvidiaMarketing, "621.47", new DateOnly(2026, 9, 18), "https://www.nvidia.com/fr-fr/drivers/"),
+            Branch("amd-adrenalin-rdna1-2", HardwareVendor.Amd, @"RX\s*6[4-9]\d0", DriverVersionScheme.AmdSoftware, "26.9.1", new DateOnly(2026, 9, 15), "https://www.amd.com/fr/support/download/drivers.html"),
+            Branch("intel-7-10", HardwareVendor.Intel, @"UHD\s*Graphics\s*6[0-3]\d", DriverVersionScheme.WindowsDriver, "31.0.101.2145", new DateOnly(2026, 9, 1), "https://www.intel.com/content/www/us/en/download/776137/intel-7th-10th-gen-processor-graphics-windows.html"),
+        ],
+        ResizableBarCapable = new Dictionary<string, string> { ["Nvidia"] = @"RTX\s*(30[5-9]0|40[5-9]0|50[5-9]0)", ["Amd"] = @"RX\s*6[4-9]\d0" },
+        FrameGenerationPattern = @"RTX\s*(40[5-9]0|50[5-9]0)",
+    };
+
+    private static readonly GpuDriverBranch GameReady = Frozen.Branches[0];
+
+    private static GpuDriverBranch Branch(string id, HardwareVendor vendor, string pattern, DriverVersionScheme scheme, string version, DateOnly released, string url) => new()
+    {
+        Id = id,
+        Vendor = vendor,
+        Label = "GeForce Game Ready",
+        NamePattern = pattern,
+        Scheme = scheme,
+        LatestVersion = version,
+        ReleasedOn = released,
+        DownloadUrl = url,
+    };
+
+    /// <summary>Version Windows d'un pilote NVIDIA (621.47 devient 32.0.16.2147).</summary>
+    private static string NvidiaWindowsVersion(string marketing) => $"32.0.1{marketing[0]}.{marketing[1..3]}{marketing[4..]}";
+
     [Fact]
     public async Task Up_to_date_nvidia_card_on_full_link_is_compliant()
     {
-        var cim = new FakeCim().Answer(VideoControllerQuery, Controller("NVIDIA GeForce RTX 2080 Ti", Rtx2080Ti, "32.0.16.2147", Recent, "oem157.inf"));
+        var cim = new FakeCim().Answer(VideoControllerQuery, Controller("NVIDIA GeForce RTX 2080 Ti", Rtx2080Ti, NvidiaWindowsVersion(GameReady.LatestVersion), Recent, "oem157.inf"));
         AnswerProperties(cim, Rtx2080Ti, width: 16, maxWidth: 16, bus: 1);
         var commands = new FakeCommands()
-            .Answer(NvidiaQuery, "00000000:01:00.0, 621.47, NVIDIA GeForce RTX 2080 Ti\r\n")
+            .Answer(NvidiaQuery, $"00000000:01:00.0, {GameReady.LatestVersion}, NVIDIA GeForce RTX 2080 Ti\r\n")
             .Answer(NvidiaMemory, MemoryOutput("00000000:01:00.0", 256));
         var scheduling = new FakeScheduling(new GpuSchedulingInfo(0x10DE, 0x1E04, Supported: true, Enabled: true));
 
@@ -35,7 +69,7 @@ public class GpuDriverModuleTests
         Assert.Equal(FindingStatus.Ok, Get(findings, "M09.basic-display-driver").Status);
         var driver = Get(findings, "M09.driver.nvidia");
         Assert.Equal(FindingStatus.Ok, driver.Status);
-        Assert.StartsWith("621.47 (version Windows 32.0.16.2147)", driver.Current, StringComparison.Ordinal);
+        Assert.StartsWith($"{GameReady.LatestVersion} (version Windows {NvidiaWindowsVersion(GameReady.LatestVersion)})", driver.Current, StringComparison.Ordinal);
         Assert.Equal(FindingStatus.Ok, Get(findings, "M09.pcie-link.nvidia").Status);
         Assert.Equal(FindingStatus.Ok, Get(findings, "M09.hags").Status);
         Assert.Null(Get(findings, "M09.hags").SettingsPage);
@@ -49,14 +83,14 @@ public class GpuDriverModuleTests
     [Fact]
     public async Task Old_catalog_cannot_say_up_to_date_forever()
     {
-        // Même pilote « à jour », mais le catalogue intégré (vérifié le 16/12/2026) a plus de 45 jours au moment de l'audit.
-        var cim = new FakeCim().Answer(VideoControllerQuery, Controller("NVIDIA GeForce RTX 2080 Ti", Rtx2080Ti, "32.0.16.2147", Recent, "oem157.inf"));
+        // Même pilote « à jour », mais la liste a un jour de trop au moment de l'audit.
+        var cim = new FakeCim().Answer(VideoControllerQuery, Controller("NVIDIA GeForce RTX 2080 Ti", Rtx2080Ti, NvidiaWindowsVersion(GameReady.LatestVersion), Recent, "oem157.inf"));
         AnswerProperties(cim, Rtx2080Ti, width: 16, maxWidth: 16, bus: 1);
         var commands = new FakeCommands()
-            .Answer(NvidiaQuery, "00000000:01:00.0, 621.47, NVIDIA GeForce RTX 2080 Ti\r\n")
+            .Answer(NvidiaQuery, $"00000000:01:00.0, {GameReady.LatestVersion}, NVIDIA GeForce RTX 2080 Ti\r\n")
             .Answer(NvidiaMemory, MemoryOutput("00000000:01:00.0", 256));
         var scheduling = new FakeScheduling(new GpuSchedulingInfo(0x10DE, 0x1E04, Supported: true, Enabled: true));
-        var later = new DateTimeOffset(2027, 2, 15, 12, 0, 0, TimeSpan.FromHours(1));
+        var later = new DateTimeOffset(Frozen.CheckedOn.AddDays(Frozen.CatalogMaxAgeDays + 1).ToDateTime(new TimeOnly(12, 0)), TimeSpan.FromHours(1));
 
         var findings = await Detect(TestContext.Create(cim: cim, commands: commands, now: later), scheduling);
 
@@ -110,7 +144,8 @@ public class GpuDriverModuleTests
     [Fact]
     public async Task Slightly_older_driver_is_only_informative()
     {
-        var cim = new FakeCim().Answer(VideoControllerQuery, Controller("NVIDIA GeForce RTX 2080 Ti", Rtx2080Ti, "32.0.16.1690", new DateTime(2026, 9, 17), "oem12.inf"));
+        var older = GameReady.ReleasedOn.AddDays(-Frozen.SignificantGapDays).ToDateTime(TimeOnly.MinValue);
+        var cim = new FakeCim().Answer(VideoControllerQuery, Controller("NVIDIA GeForce RTX 2080 Ti", Rtx2080Ti, "32.0.16.1690", older, "oem12.inf"));
 
         var findings = await Detect(TestContext.Create(cim: cim), new FakeScheduling());
 
@@ -387,7 +422,7 @@ public class GpuDriverModuleTests
         var driver = Get(findings, "M09.driver.amd");
         Assert.Equal(FindingStatus.Improvable, driver.Status);
         Assert.StartsWith("25.11.1 (version Windows 32.0.21001.9024)", driver.Current, StringComparison.Ordinal);
-        Assert.StartsWith("26.12.1", driver.Expected, StringComparison.Ordinal);
+        Assert.StartsWith(Frozen.Branches[1].LatestVersion, driver.Expected, StringComparison.Ordinal);
         Assert.Contains("amd.com", driver.Advice, StringComparison.Ordinal);
 
         // Sur une Radeon, la largeur lue peut être celle du commutateur interne : simple information.
@@ -397,7 +432,7 @@ public class GpuDriverModuleTests
     [Fact]
     public async Task Integrated_intel_gpu_is_judged_on_version_only()
     {
-        var cim = new FakeCim().Answer(VideoControllerQuery, Controller("Intel(R) UHD Graphics 630", Uhd630, "31.0.101.2145", new DateTime(2026, 9, 1), "oem3.inf"));
+        var cim = new FakeCim().Answer(VideoControllerQuery, Controller("Intel(R) UHD Graphics 630", Uhd630, Frozen.Branches[2].LatestVersion, new DateTime(2026, 9, 1), "oem3.inf"));
 
         var findings = await Detect(TestContext.Create(cim: cim), new FakeScheduling());
 
@@ -407,15 +442,28 @@ public class GpuDriverModuleTests
     }
 
     [Fact]
-    public async Task Unknown_gpu_without_catalog_branch_is_judged_on_age()
+    public async Task Old_driver_of_a_card_without_catalog_branch_is_only_informative()
     {
         var cim = new FakeCim().Answer(VideoControllerQuery, Controller("Matrox G200eW", @"PCI\VEN_102B&DEV_0532&SUBSYS_00000000&REV_0A\4&1", "9.15.1.224", new DateTime(2020, 1, 1), "oem9.inf"));
 
         var findings = await Detect(TestContext.Create(cim: cim), new FakeScheduling());
 
         var driver = Get(findings, "M09.driver.gpu");
-        Assert.Equal(FindingStatus.Improvable, driver.Status);
+        Assert.Equal(FindingStatus.Info, driver.Status);
         Assert.Contains("moins de 6 mois", driver.Expected, StringComparison.Ordinal);
+        Assert.Contains("ne sait pas s'il en existe un plus récent", driver.Explanation, StringComparison.Ordinal);
+        Assert.DoesNotContain("Ce pilote est récent", driver.Explanation, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Old_driver_that_cannot_be_compared_stays_improvable_when_a_newer_one_is_known()
+    {
+        // Version commerciale AMD absente du registre : pas de comparaison, mais la branche connaît un pilote plus récent.
+        var cim = new FakeCim().Answer(VideoControllerQuery, Controller("AMD Radeon RX 6800 XT", Rx6800, "32.0.21001.9024", new DateTime(2025, 11, 1), "oem45.inf"));
+
+        var findings = await Detect(TestContext.Create(cim: cim), new FakeScheduling());
+
+        Assert.Equal(FindingStatus.Improvable, Get(findings, "M09.driver.amd").Status);
     }
 
     [Fact]
@@ -511,8 +559,42 @@ public class GpuDriverModuleTests
         Assert.NotEmpty(GpuDriverCatalog.Default.Branches);
     }
 
+    [Fact]
+    public void Shipped_list_is_coherent()
+    {
+        // Contrôle d'une faute de frappe à la mise à jour du mois, sans recopier une seule version ici.
+        var catalog = GpuDriverCatalog.Default;
+        Assert.Equal(catalog.Branches.Count, catalog.Branches.Select(b => b.Id).Distinct(StringComparer.Ordinal).Count());
+        Assert.All(catalog.Branches, b =>
+        {
+            Assert.Matches(
+                b.Scheme switch
+                {
+                    DriverVersionScheme.NvidiaMarketing => @"^\d{3}\.\d{2}$",
+                    DriverVersionScheme.AmdSoftware => @"^\d{2}\.\d{1,2}\.\d{1,2}$",
+                    _ => @"^\d{2}\.0\.\d{3}\.\d{4}$",
+                },
+                b.LatestVersion);
+            if (b.LatestDriverVersion is { } driver)
+            {
+                // Version de Windows, comparée en premier : elle doit suivre l'autre à chaque mise à jour.
+                Assert.Matches(@"^\d{2}\.0\.\d{3,5}\.\d{4,5}$", driver);
+                if (b.Scheme == DriverVersionScheme.WindowsDriver)
+                {
+                    Assert.Equal(b.LatestVersion, driver);
+                }
+            }
+
+            Assert.True(b.ReleasedOn <= catalog.CheckedOn, b.Id);
+            Assert.StartsWith("https://", b.DownloadUrl, StringComparison.Ordinal);
+            Assert.All(b.DeviceIds, id => Assert.Matches("^[0-9A-F]{4}$", id));
+        });
+        var ids = catalog.Branches.SelectMany(b => b.DeviceIds.Select(id => (b.Vendor, id))).ToList();
+        Assert.Equal(ids.Count, ids.Distinct().Count());
+    }
+
     private static Task<IReadOnlyList<Finding>> Detect(AuditContext context, IGpuSchedulingReader scheduling) =>
-        new GpuDriverModule(scheduling).DetectAsync(WithGpus(context), CancellationToken.None);
+        new GpuDriverModule(scheduling, Frozen).DetectAsync(WithGpus(context), CancellationToken.None);
 
     /// <summary>Le profil matériel lit les cartes une fois, par la même requête : les cartes simulées y passent de la même façon.</summary>
     private static AuditContext WithGpus(AuditContext context)
@@ -591,7 +673,7 @@ public class GpuDriverModuleTests
         var registry = new FakeRegistry();
         var scheduling = new FakeScheduling(new GpuSchedulingInfo(0x10DE, 0x2786, Supported: true, Enabled: false));
         var audit = WithGpus(TestContext.Create(registry, cim: cim));
-        var module = new GpuDriverModule(scheduling);
+        var module = new GpuDriverModule(scheduling, Frozen);
 
         var plan = module.Plan(audit, await module.DetectAsync(audit, CancellationToken.None));
         var hags = plan.Single(c => c.Id == "M09.hags");
@@ -660,7 +742,7 @@ public class GpuDriverModuleTests
         var scheduling = new FakeScheduling(new GpuSchedulingInfo(0x10DE, 0x2786, Supported: true, Enabled: false));
         var audit = WithGpus(TestContext.Create(registry, cim: cim));
 
-        var (plan, _) = await Fixes.RoundTrip.AssertAsync(new GpuDriverModule(scheduling), audit, registry);
+        var (plan, _) = await Fixes.RoundTrip.AssertAsync(new GpuDriverModule(scheduling, Frozen), audit, registry);
 
         Assert.Contains(plan, c => c.Id == "M09.hags");
     }

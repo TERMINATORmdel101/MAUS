@@ -80,6 +80,11 @@ public sealed partial class RiskyChangesAuditModule : IAuditModule
         findings.Add(Guard(RealtimeCheck, () => DetectRealtimeProtection(context.Registry, defender, antivirus)));
         findings.Add(Catalog("M01.defender-policy", context.Registry, managed));
         findings.Add(Guard(TamperCheck, () => DetectTamperProtection(defender, antivirus)));
+        if (DetectDefenderParts(context.Cim, defender, antivirus, managed) is { } parts)
+        {
+            findings.Add(parts);
+        }
+
         findings.Add(Guard(ExclusionsCheck, () => DetectExclusions(context)));
 
         // Défenses
@@ -99,7 +104,13 @@ public sealed partial class RiskyChangesAuditModule : IAuditModule
         cancellationToken.ThrowIfCancellationRequested();
 
         // Réseau
-        findings.Add(Guard(HostsCheck, () => DetectHosts(context)));
+        Finding? redirects = null;
+        findings.Add(Guard(HostsCheck, () => DetectHosts(context, out redirects)));
+        if (redirects is not null)
+        {
+            findings.Add(redirects);
+        }
+
         findings.Add(Guard(ProxyCheck, () => DetectProxy(context.Registry, _proxy.Read(), managed)));
         findings.Add(Guard(RemoteDesktopCheck, () => DetectRemoteDesktop(context.Registry, managed, context.Windows.IsHomeEdition)));
         findings.Add(Guard(Smb1Check, () => DetectSmb1(context.Cim)));

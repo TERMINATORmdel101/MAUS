@@ -29,6 +29,11 @@ public sealed record GpuDriverBranch
     /// <summary>Expression régulière testée sur le nom du GPU (insensible à la casse).</summary>
     public required string NamePattern { get; init; }
 
+    /// <summary>
+    /// Identifiants PCI (quatre chiffres hexadécimaux) essayés avant le nom, pour les puces dont le nom ne dit pas la famille.
+    /// </summary>
+    public IReadOnlyList<string> DeviceIds { get; init; } = [];
+
     public required DriverVersionScheme Scheme { get; init; }
 
     /// <summary>Version dans le format du <see cref="Scheme"/>.</summary>
@@ -45,7 +50,7 @@ public sealed record GpuDriverBranch
 }
 
 /// <summary>Catalogue des pilotes graphiques : dernières versions et motifs de noms de GPU.</summary>
-public sealed record GpuDriverCatalog
+public sealed partial record GpuDriverCatalog
 {
     public required DateOnly CheckedOn { get; init; }
 
@@ -75,9 +80,17 @@ public sealed record GpuDriverCatalog
 
     public static GpuDriverCatalog Default => Embedded.Value;
 
-    /// <summary>Première branche du fabricant dont le motif correspond au nom du GPU.</summary>
-    public GpuDriverBranch? FindBranch(HardwareVendor vendor, string gpuName) =>
-        Branches.FirstOrDefault(b => b.Vendor == vendor && IsMatch(gpuName, b.NamePattern));
+    /// <summary>
+    /// Branche du fabricant qui cite l'identifiant PCI de la carte (<c>PCI\VEN_8086&amp;DEV_46D4…</c>) ; sinon, la première dont le motif
+    /// correspond au nom du GPU.
+    /// </summary>
+    public GpuDriverBranch? FindBranch(HardwareVendor vendor, string gpuName, string? pnpDeviceId = null)
+    {
+        var branches = Branches.Where(b => b.Vendor == vendor).ToList();
+        var device = pnpDeviceId is null ? null : DeviceIdPattern().Match(pnpDeviceId) is { Success: true } match ? match.Groups[1].Value : null;
+        return (device is null ? null : branches.FirstOrDefault(b => b.DeviceIds.Contains(device, StringComparer.OrdinalIgnoreCase)))
+            ?? branches.FirstOrDefault(b => IsMatch(gpuName, b.NamePattern));
+    }
 
     public string DownloadUrlFor(HardwareVendor vendor) =>
         Lookup(VendorDownloads, vendor) ?? "https://www.microsoft.com/windows";
@@ -90,6 +103,9 @@ public sealed record GpuDriverCatalog
 
     private static string? Lookup(IReadOnlyDictionary<string, string> map, HardwareVendor vendor) =>
         map.FirstOrDefault(kv => kv.Key.Equals(vendor.ToString(), StringComparison.OrdinalIgnoreCase)).Value;
+
+    [GeneratedRegex(@"DEV_([0-9A-F]{4})\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex DeviceIdPattern();
 
     private static bool IsMatch(string text, string pattern) =>
         Regex.IsMatch(text, pattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));

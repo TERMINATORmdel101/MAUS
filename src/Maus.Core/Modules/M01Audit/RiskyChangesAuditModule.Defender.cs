@@ -8,6 +8,15 @@ public sealed partial class RiskyChangesAuditModule
 {
     private const string DefenderCategory = "Defender";
     internal const string DefenderStatusQuery = "SELECT RealTimeProtectionEnabled, IsTamperProtected FROM MSFT_MpComputerStatus";
+
+    /// <summary>
+    /// Parties de la protection en temps réel (Microsoft Learn, « MSFT_MpComputerStatus class ») et mode de fonctionnement
+    /// (« Microsoft Defender Antivirus compatibility with other security products »). Requête à part : une propriété inconnue
+    /// ne fait pas perdre l'état principal.
+    /// </summary>
+    internal const string DefenderPartsQuery =
+        "SELECT AMRunningMode, RealTimeProtectionEnabled, BehaviorMonitorEnabled, IoavProtectionEnabled, OnAccessProtectionEnabled FROM MSFT_MpComputerStatus";
+
     internal const string DefenderPreferenceQuery = "SELECT ExclusionPath, ExclusionExtension, ExclusionProcess FROM MSFT_MpPreference";
     private const string RealtimePolicyKey = @"SOFTWARE\Policies\Microsoft\Windows Defender\Real-Time Protection";
 
@@ -20,6 +29,8 @@ public sealed partial class RiskyChangesAuditModule
     private static Check ManagedCheck => new("M01.managed-pc", T("PC géré par une organisation"), "Contexte", Severity.Info);
 
     private static Check RealtimeCheck => new("M01.defender-realtime", T("Protection en temps réel de l'antivirus"), DefenderCategory, Severity.Critical, Fixable: true, SettingsPage: WindowsSecurityPage);
+
+    private static Check DefenderPartsCheck => new("M01.defender-parts", T("Autres protections de Microsoft Defender"), DefenderCategory, Severity.Medium, SettingsPage: WindowsSecurityPage);
 
     private static Check TamperCheck => new("M01.defender-tamper", T("Protection contre les falsifications"), DefenderCategory, Severity.High, SettingsPage: WindowsSecurityPage);
 
@@ -102,6 +113,59 @@ public sealed partial class RiskyChangesAuditModule
         }
 
         return defender.AccessDenied ? RealtimeCheck.AdminRequired() : RealtimeCheck.Unknown(T("État de Microsoft Defender illisible sur ce PC."));
+    }
+
+    /// <summary>
+    /// Partie de Defender à l'arrêt alors qu'il protège ce PC : mode « Normal », protection en temps réel active et aucun autre
+    /// antivirus en marche. Dans tout autre cas (Defender en retrait, état illisible), ces valeurs ne disent rien : <c>null</c>.
+    /// Le conseil suit le PC : « Protection contre les falsifications » n'est à activer que si elle ne l'est pas déjà, et un PC géré
+    /// relève de son service informatique.
+    /// </summary>
+    private static Finding? DetectDefenderParts(ICimReader cim, CimQueryResult defender, IReadOnlyList<SecurityProduct>? antivirus, bool managed)
+    {
+        if (CimQueryResult.Run(cim, DefenderPartsQuery, CimScopes.Defender).First is not { } row
+            || !string.Equals(row.GetString("AMRunningMode"), "Normal", StringComparison.OrdinalIgnoreCase)
+            || row.GetBool("RealTimeProtectionEnabled") != true
+            || SecurityProduct.ActiveThirdParty(antivirus) is not null)
+        {
+            return null;
+        }
+
+        var stopped = new List<string>();
+        if (row.GetBool("BehaviorMonitorEnabled") == false)
+        {
+            stopped.Add(T("surveillance du comportement des programmes"));
+        }
+
+        if (row.GetBool("IoavProtectionEnabled") == false)
+        {
+            stopped.Add(T("analyse des fichiers téléchargés et des pièces jointes"));
+        }
+
+        if (row.GetBool("OnAccessProtectionEnabled") == false)
+        {
+            stopped.Add(T("surveillance de l'activité des fichiers et des programmes"));
+        }
+
+        if (stopped.Count == 0)
+        {
+            return null;
+        }
+
+        var advice = managed
+            ? T("Redémarrez le PC, puis relancez l'audit. Si une protection reste à l'arrêt, signalez-le au service informatique qui gère ce PC.")
+            : T("Redémarrez le PC, puis relancez l'audit. Si une protection reste à l'arrêt, cherchez quel outil ou quelle stratégie l'a coupée.");
+        if (!managed && defender.First?.GetBool("IsTamperProtected") != true)
+        {
+            advice = T("Activez « Protection contre les falsifications » dans Sécurité Windows > Protection contre les virus et menaces > Gérer les paramètres : d'après Microsoft, elle garde actives la surveillance du comportement et l'analyse des téléchargements.") + " " + advice;
+        }
+
+        return DefenderPartsCheck.Deviation(
+            T("à l'arrêt : {0}", Join(stopped)),
+            T("toutes actives"),
+            T("La protection en temps réel de Microsoft Defender est active, mais une partie de ses protections est à l'arrêt : certaines menaces peuvent passer. " +
+            "Cela peut venir d'une stratégie, d'un script ou d'un outil d'« optimisation »."),
+            advice);
     }
 
     private static Finding DetectTamperProtection(CimQueryResult defender, IReadOnlyList<SecurityProduct>? antivirus)

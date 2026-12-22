@@ -142,6 +142,40 @@ public class GpuParsersTests
     public void Catalog_finds_the_driver_branch(HardwareVendor vendor, string name, string expected) =>
         Assert.Equal(expected, GpuDriverCatalog.Default.FindBranch(vendor, name)?.Id);
 
+    [Theory]
+    [InlineData("46D3")] // N250, Core 3 N350 et N355.
+    [InlineData("46D4")] // N150.
+    [InlineData("A7AC")] // Core 5 120U.
+    [InlineData("A7AD")] // Core 3 100U.
+    public void Same_name_different_family_is_sorted_by_the_pci_identifier(string device)
+    {
+        const string name = "Intel(R) Graphics";
+        var catalog = GpuDriverCatalog.Default;
+
+        Assert.Equal("intel-11-14", catalog.FindBranch(HardwareVendor.Intel, name, $@"PCI\VEN_8086&DEV_{device}&SUBSYS_00000000&REV_00\3&11583659&0&10")?.Id);
+        Assert.Equal("intel-arc", catalog.FindBranch(HardwareVendor.Intel, name, @"PCI\VEN_8086&DEV_7D55&SUBSYS_00000000&REV_08\3&11583659&0&10")?.Id);
+        Assert.Equal("intel-arc", catalog.FindBranch(HardwareVendor.Intel, name)?.Id);
+        Assert.Null(catalog.FindBranch(HardwareVendor.Nvidia, name, $@"PCI\VEN_10DE&DEV_{device}"));
+    }
+
+    [Theory]
+    [InlineData(HardwareVendor.Intel, "Intel(R) HD Graphics 500", "intel-7-10")]
+    [InlineData(HardwareVendor.Intel, "Intel(R) HD Graphics 505", "intel-7-10")]
+    [InlineData(HardwareVendor.Intel, "Intel(R) HD Graphics 620", "intel-7-10")]
+    [InlineData(HardwareVendor.Intel, "Intel(R) Iris(R) Plus Graphics 655", "intel-7-10")]
+    [InlineData(HardwareVendor.Intel, "Intel(R) HD Graphics 520", null)]
+    [InlineData(HardwareVendor.Intel, "Intel(R) HD Graphics 530", null)]
+    [InlineData(HardwareVendor.Intel, "Intel(R) HD Graphics 5500", null)]
+    [InlineData(HardwareVendor.Intel, "Intel(R) HD Graphics 6000", null)]
+    [InlineData(HardwareVendor.Intel, "Intel(R) Iris(R) Graphics 6100", null)]
+    [InlineData(HardwareVendor.Intel, "Intel(R) Iris(R) Pro Graphics 580", null)]
+    [InlineData(HardwareVendor.Nvidia, "NVIDIA GeForce 920M", null)]
+    [InlineData(HardwareVendor.Nvidia, "NVIDIA GeForce 920MX", "nvidia-r580-legacy")]
+    [InlineData(HardwareVendor.Nvidia, "NVIDIA GeForce 930M", "nvidia-r580-legacy")]
+    [InlineData(HardwareVendor.Nvidia, "NVIDIA GeForce 940MX", "nvidia-r580-legacy")]
+    public void A_branch_only_takes_the_cards_its_driver_supports(HardwareVendor vendor, string name, string? expected) =>
+        Assert.Equal(expected, GpuDriverCatalog.Default.FindBranch(vendor, name)?.Id);
+
     [Fact]
     public void Catalog_flags_resizable_bar_and_frame_generation_capable_cards()
     {

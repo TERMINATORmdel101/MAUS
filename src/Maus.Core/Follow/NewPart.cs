@@ -460,6 +460,15 @@ public static class NewPartView
                 : T("{0} : non lu à cet audit (sans droits administrateur ou donnée indisponible).", check.Title);
         }
 
+        // Pilote graphique en information : MAUS n'a pas pu conclure (dernière version inconnue, liste trop ancienne…) ou en connaît une
+        // plus récente. Ce n'est pas « rien à signaler ».
+        if (check.Status == FindingStatus.Info && check.Id.StartsWith("M09.driver.", StringComparison.Ordinal))
+        {
+            return check.Current is { Length: > 0 } version
+                ? T("{0} : {1}. Pour information : le détail est dans les constats de l'audit.", check.Title, version)
+                : T("{0} : pour information, le détail est dans les constats de l'audit.", check.Title);
+        }
+
         if (!NeedsAction(check))
         {
             return check.Current is { Length: > 0 } read ? T("{0} : rien à signaler ({1}).", check.Title, read) : T("{0} : rien à signaler.", check.Title);

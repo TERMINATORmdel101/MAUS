@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Maus.Core.Platform;
 using static Maus.Core.Localization.Texts;
 
@@ -7,7 +8,7 @@ namespace Maus.Core.Modules.M17Devices;
 /// Module 17 — Périphériques et pilotes : les appareils que le Gestionnaire de périphériques marque d'un point d'exclamation,
 /// avec leur code d'erreur expliqué et la marche à suivre. Lecture seule ; MAUS n'installe aucun pilote.
 /// </summary>
-public sealed class DevicesModule : IAuditModule
+public sealed partial class DevicesModule : IAuditModule
 {
     internal const string ProblemQuery =
         "SELECT Name, PNPDeviceID, PNPClass, ConfigManagerErrorCode, Present FROM Win32_PnPEntity WHERE ConfigManagerErrorCode <> 0";
@@ -149,12 +150,39 @@ public sealed class DevicesModule : IAuditModule
             Current = T("code {0} : {1}", device.Code, meaning),
             Expected = T("fonctionne normalement"),
             Explanation = T("Windows signale ce code d'erreur pour l'appareil « {0} » ({1}).", device.Name, ClassLabel(device.Class))
-                + (critical ? " " + T("C'est un composant essentiel : sans lui, l'affichage ou les disques peuvent fonctionner en mode dégradé.") : string.Empty),
+                + (critical ? " " + T("C'est un composant essentiel : sans lui, l'affichage ou les disques peuvent fonctionner en mode dégradé.") : string.Empty)
+                + (ModelReference(device.PnpId) is { } reference ? " " + T("Référence du composant : « {0} ». Elle aide à trouver le bon pilote.", reference) : string.Empty),
             ExplanationHasPcData = true,
             Advice = advice,
             SettingsPage = settingsPage,
         };
     }
+
+    /// <summary>
+    /// Fabricant et modèle du composant, relus dans l'identifiant de Windows (Microsoft Learn, « Identifiers for PCI Devices » et
+    /// « Standard USB Identifiers » : quatre chiffres hexadécimaux chacun). La référence est recomposée à partir de ces deux codes,
+    /// sans recopier un morceau de l'identifiant : la suite peut être un numéro de série et, pour un appareil Bluetooth
+    /// (BTHENUM, BTHLE, HID), une adresse. Tout autre bus : <c>null</c>. De même pour le fabricant USB 0000 : Windows donne ce code
+    /// à un appareil qui n'a pas pu se présenter (Microsoft, blog USB, « Why is my USB device not detected or comes up as unknown
+    /// device »), il ne désigne aucun composant.
+    /// </summary>
+    internal static string? ModelReference(string pnpId)
+    {
+        if (PciModel().Match(pnpId) is { Success: true } pci)
+        {
+            return $@"PCI\VEN_{pci.Groups[1].Value}&DEV_{pci.Groups[2].Value}".ToUpperInvariant();
+        }
+
+        return UsbModel().Match(pnpId) is { Success: true } usb && usb.Groups[1].Value != "0000"
+            ? $@"USB\VID_{usb.Groups[1].Value}&PID_{usb.Groups[2].Value}".ToUpperInvariant()
+            : null;
+    }
+
+    [GeneratedRegex(@"\APCI\\VEN_([0-9A-F]{4})&DEV_([0-9A-F]{4})(?![0-9A-Z])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex PciModel();
+
+    [GeneratedRegex(@"\AUSB\\VID_([0-9A-F]{4})&PID_([0-9A-F]{4})(?![0-9A-Z])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex UsbModel();
 
     /// <summary>
     /// Sens du code d'erreur, marche à suivre (codes documentés par Microsoft pour le Gestionnaire de périphériques) et page

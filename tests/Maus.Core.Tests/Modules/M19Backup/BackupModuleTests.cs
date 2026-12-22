@@ -91,4 +91,37 @@ public class BackupModuleTests
         Assert.Contains("non vérifié", finding.Current, StringComparison.Ordinal);
         Assert.Contains("dernière copie", finding.Advice, StringComparison.Ordinal);
     }
+
+    [Theory]
+    [InlineData("Veeam Agent for Microsoft Windows", "Veeam Agent")]
+    [InlineData("Macrium Reflect Free Edition", "Macrium Reflect")]
+    [InlineData("Acronis True Image", "Acronis True Image")]
+    [InlineData("Acronis Cyber Protect Home Office", "Acronis Cyber Protect")]
+    [InlineData("AOMEI Backupper Standard", "AOMEI Backupper")]
+    [InlineData("EaseUS Todo Backup Free 14.1", "EaseUS Todo Backup")]
+    public async Task Installed_backup_software_is_an_information_never_green(string displayName, string shown)
+    {
+        var finding = await Get("M19.personal-files", ProtectionOn().Set(RegistryHive.LocalMachine, InstalledPrograms.UninstallPath + @"\{logiciel}", "DisplayName", displayName));
+
+        Assert.Equal(FindingStatus.Info, finding.Status);
+        Assert.Equal($"logiciel de sauvegarde installé ({shown}), date de la dernière copie non lue", finding.Current);
+        Assert.Contains("vérifiez la date de la dernière copie", finding.Advice, StringComparison.Ordinal);
+    }
+
+    /// <summary>Une synchronisation, un outil de partitions ou un composant du même éditeur ne sont pas une sauvegarde : la valeur constatée reste la même.</summary>
+    [Theory]
+    [InlineData("Google Drive")]
+    [InlineData("Dropbox")]
+    [InlineData("AOMEI Partition Assistant 10.12.2")]
+    [InlineData("EaseUS Partition Master")]
+    [InlineData("Acronis Cyber Protect Connect")]
+    [InlineData("Veeam Agent for Microsoft Windows Redistributable")]
+    [InlineData("Macrium Reflector")]
+    public async Task Other_software_does_not_count_as_a_backup(string displayName)
+    {
+        var finding = await Get("M19.personal-files", ProtectionOn().Set(RegistryHive.LocalMachine, InstalledPrograms.UninstallPath + @"\{logiciel}", "DisplayName", displayName));
+
+        Assert.Equal(FindingStatus.Warning, finding.Status);
+        Assert.Equal("aucune sauvegarde automatique détectée", finding.Current);
+    }
 }

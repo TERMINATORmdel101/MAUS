@@ -243,9 +243,18 @@ internal static partial class MemoryPartDecoder
         return speed is null ? null : new MemoryPart("Samsung", speed.Value, generation, null, IsJedec: true);
     }
 
-    /// <summary>SK Hynix DDR4 (modules d'origine, JEDEC) : HMA81GU6CJR8N-VK = 2666, -XN = 3200.</summary>
+    /// <summary>
+    /// SK Hynix (modules d'origine, JEDEC). DDR4 : HMA81GU6CJR8N-VK = 2666, -XN = 3200. DDR5 : HMCG78AEBUA081N = 4800,
+    /// HMCG78AGBUA081N = 5600. SK Hynix ne publie pas de légende pour la DDR5 : les lettres E et G viennent d'un tableau de
+    /// références de ses modules (Netlist, 4800 et 5600 en vis-à-vis), relu le 22/12/2026 ; toute autre lettre reste inconnue.
+    /// </summary>
     private static MemoryPart? DecodeSkHynix(string part)
     {
+        if (SkHynixDdr5Pattern().Match(part) is { Success: true } ddr5)
+        {
+            return new MemoryPart("SK Hynix", ddr5.Groups[1].Value == "E" ? 4800 : 5600, 5, null, IsJedec: true);
+        }
+
         var match = SkHynixPattern().Match(part);
         if (!match.Success)
         {
@@ -264,7 +273,11 @@ internal static partial class MemoryPartDecoder
         return speed is null ? null : new MemoryPart("SK Hynix", speed.Value, 4, null, IsJedec: true);
     }
 
-    /// <summary>Micron (modules d'origine, JEDEC) : MTA8ATF1G64AZ-3G2E1 = DDR4-3200 ; MTC8C1084S1UC48BA1 = DDR5-4800.</summary>
+    /// <summary>
+    /// Micron (modules d'origine, JEDEC) : MTA8ATF1G64AZ-3G2E1 = DDR4-3200 ; MTC8C1084S1UC48BA1 = DDR5-4800. Beaucoup de barrettes
+    /// DDR4 publient leur référence sans « MTA » (16ATF2G64HZ-2G6E1 : liste publique de PassMark). -2G3 = 2400 MT/s : fiche
+    /// technique Micron de la MTA8ATF1G64AZ, tableau « Key Timing Parameters ».
+    /// </summary>
     private static MemoryPart? DecodeMicron(string part)
     {
         if (MicronDdr4Pattern().Match(part) is { Success: true } ddr4)
@@ -272,6 +285,7 @@ internal static partial class MemoryPartDecoder
             int? speed = (ddr4.Groups[1].Value + "G" + ddr4.Groups[2].Value) switch
             {
                 "2G1" => 2133,
+                "2G3" => 2400,
                 "2G4" => 2400,
                 "2G6" => 2666,
                 "2G9" => 2933,
@@ -349,7 +363,10 @@ internal static partial class MemoryPartDecoder
     [GeneratedRegex(@"^HMA[0-9A-Z]+-([A-Z]{2})", RegexOptions.CultureInvariant)]
     private static partial Regex SkHynixPattern();
 
-    [GeneratedRegex(@"^MTA[0-9A-Z]+-(\d)G(\d)", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^HMCG[0-9A-Z]\d[A-Z]([EG])B", RegexOptions.CultureInvariant)]
+    private static partial Regex SkHynixDdr5Pattern();
+
+    [GeneratedRegex(@"^(?:MTA|\d{1,2}A[ST]F)[0-9A-Z]+-(\d)G(\d)", RegexOptions.CultureInvariant)]
     private static partial Regex MicronDdr4Pattern();
 
     [GeneratedRegex(@"^MTC[0-9A-Z]+?[US]C(\d{2})B", RegexOptions.CultureInvariant)]

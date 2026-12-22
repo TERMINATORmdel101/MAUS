@@ -44,7 +44,7 @@
     "name": "EnableSmartScreen",
     "expect": "NotEqualTo",
     "value": "0",
-    "expectedLabel": "absente (SmartScreen actif)",
+    "expectedLabel": "absente",
     "labels": { "0": "SmartScreen coupé", "1": "SmartScreen actif" },
     "severity": "High",
     "explanation": "SmartScreen vous avertit avant d'ouvrir un fichier téléchargé inconnu ou un site de hameçonnage. Coupé par une stratégie, il ne peut plus être réactivé depuis Sécurité Windows.",

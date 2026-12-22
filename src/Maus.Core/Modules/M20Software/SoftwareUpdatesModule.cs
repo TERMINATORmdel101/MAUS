@@ -80,6 +80,10 @@ public sealed class SoftwareUpdatesModule : IAuditModule
         {
             return [Finding.AdminRequired(id, title, Category)];
         }
+        catch (DataSourceUnavailableException ex)
+        {
+            return [Finding.Unknown(id, title, T("Liste des mises à jour illisible : {0}", ex.Message), Category)];
+        }
 
         if (winget is null)
         {
@@ -109,8 +113,11 @@ public sealed class SoftwareUpdatesModule : IAuditModule
         var severity = exposed.Count > 0 ? Severity.Medium : Severity.Low;
         var listed = exposed.Concat(updates.Except(exposed)).Take(10)
             .Select(u => T("{0} ({1} → {2})", u.Name, u.Version, u.Available));
+
+        // winget garde à part les logiciels qu'il ne met à jour que s'ils sont nommés (Winget.Parse ne les lit pas) : la phrase ne
+        // parle donc que de sa liste normale.
         var current = updates.Count == 0
-            ? T("tous les logiciels suivis par winget sont à jour")
+            ? T("winget ne propose aucune mise à jour dans sa liste normale")
             : T("{0} logiciel(s) : {1}", updates.Count, string.Join(", ", listed)) + (updates.Count > 10 ? "…" : string.Empty);
         return new Finding
         {

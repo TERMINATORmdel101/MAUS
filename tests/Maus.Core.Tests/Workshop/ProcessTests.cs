@@ -185,6 +185,46 @@ public class ProcessTests
         Assert.Equal("M10", causes[1].ModuleId);
     }
 
+    [Theory]
+    [InlineData("svchost.exe", @"C:\Users\x\AppData\Roaming\svchost.exe", true)]
+    [InlineData("svchost.exe", @"C:\Windows\Temp\svchost.exe", true)]
+    [InlineData("lsass.exe", @"D:\Outils\lsass.exe", true)]
+    [InlineData("MsMpEng.exe", @"C:\Users\x\AppData\Local\MsMpEng.exe", true)]
+    [InlineData("svchost.exe", @"C:\Windows\System32\svchost.exe", false)]
+    [InlineData("svchost.exe", null, false)]
+    [InlineData("Registry", "Registry", false)]
+    [InlineData("MsMpEng.exe", @"C:\ProgramData\Microsoft\Windows Defender\Platform\4.18\MsMpEng.exe", false)]
+    [InlineData("Widgets.exe", @"C:\Program Files\WindowsApps\Widgets\Widgets.exe", false)]
+    [InlineData("vgc.exe", @"D:\Riot Vanguard\vgc.exe", false)]
+    [InlineData("Discord.exe", @"C:\Users\x\AppData\Local\Discord\Discord.exe", false)]
+    [InlineData("inconnu123.exe", @"C:\Users\x\AppData\Roaming\inconnu123.exe", false)]
+    public void A_windows_name_is_only_explained_as_windows_at_its_place(string name, string? path, bool misplaced)
+    {
+        var catalog = ProcessCatalog.Default;
+        var process = Sample(name, path);
+
+        var (category, what) = catalog.Explain(process, Folders);
+
+        Assert.Equal(misplaced, ProcessRules.IsMisplacedWindowsName(process, Folders, catalog));
+        Assert.Equal(misplaced, what.Contains("pas à sa place", StringComparison.Ordinal));
+        Assert.Equal(misplaced ? "Non répertorié" : catalog.Explain(name).Category, category);
+    }
+
+    [Theory]
+    [InlineData(@"C:\Users\x\AppData\Roaming\svchost.exe", false)]
+    [InlineData(@"C:\Windows\System32\svchost.exe", true)]
+    [InlineData(null, true)]
+    public void Slowness_diagnosis_looks_at_the_location_of_the_busiest_program(string? path, bool explainedAsWindows)
+    {
+        var samples = new[] { new SensorSnapshot { At = DateTimeOffset.UnixEpoch, CpuPercent = 95 } };
+        ProcessSample[] processes = [Sample("svchost.exe", path) with { CpuPercent = 60 }];
+
+        var cause = SlownessDiagnosis.Analyze(samples, processes, ProcessCatalog.Default, folders: Folders).Single();
+
+        Assert.Equal(explainedAsWindows, cause.Explanation.Contains("Hôte de services", StringComparison.Ordinal));
+        Assert.Equal(!explainedAsWindows, cause.Explanation.Contains("votre antivirus", StringComparison.Ordinal));
+    }
+
     [Fact]
     public void Processor_at_its_limit_is_a_cause()
     {

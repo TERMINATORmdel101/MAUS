@@ -223,6 +223,47 @@ public class SoftwareUpdatesModuleTests
         Assert.Equal(FindingStatus.Ok, finding.Status);
     }
 
+    /// <summary>Logiciels que winget ne met à jour que s'ils sont nommés : hors de la liste normale, et la phrase ne parle que d'elle.</summary>
+    [Fact]
+    public async Task Upgrades_kept_apart_by_winget_leave_a_sentence_about_the_normal_list_only()
+    {
+        var finding = await Detect(Answer(
+            "No installed package found matching input criteria.\n\n" +
+            "The following packages have an upgrade available, but require explicit targeting for upgrade:\n" +
+            "Name      Id              Version Available Source\n" +
+            "--------------------------------------------------\n" +
+            "Pinned    Pinned.App      1.0     2.0       winget\n"));
+
+        Assert.Equal(FindingStatus.Ok, finding.Status);
+        Assert.Equal("winget ne propose aucune mise à jour dans sa liste normale", finding.Current);
+    }
+
+    [Fact]
+    public async Task Unreadable_app_list_is_unknown()
+    {
+        var context = new AuditContext
+        {
+            Registry = new FakeRegistry(),
+            Cim = new FakeCim(),
+            Commands = new FakeCommands(),
+            Packages = new ThrowingPackages(),
+            Files = new FakeFiles(),
+            Windows = new WindowsInfo("Windows 11 Pro", "Professional", "25H2", 26200, 1000),
+            Hardware = new Maus.Core.Hardware.HardwareProfile(),
+            IsElevated = false,
+        };
+
+        var finding = Assert.Single(await new SoftwareUpdatesModule(@"C:\Program Files").DetectAsync(context, CancellationToken.None));
+
+        Assert.Equal(FindingStatus.Unknown, finding.Status);
+        Assert.Contains("Liste des mises à jour illisible", finding.Explanation, StringComparison.Ordinal);
+    }
+
+    private sealed class ThrowingPackages : IPackageInventory
+    {
+        public IReadOnlyList<InstalledPackage> GetUserPackages() => throw new DataSourceUnavailableException("Inventaire des applications illisible.");
+    }
+
     [Fact]
     public async Task Winget_failure_is_unknown_never_a_problem()
     {

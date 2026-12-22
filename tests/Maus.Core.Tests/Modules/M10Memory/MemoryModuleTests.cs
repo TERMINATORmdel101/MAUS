@@ -181,6 +181,44 @@ public class MemoryModuleTests
         Assert.Contains("A2 et B2", channel.Advice);
     }
 
+    [Theory]
+    [InlineData("Intel(R) N100")]
+    [InlineData("Intel(R) N150")]
+    [InlineData("Intel(R) Core(TM) i3-N305")]
+    [InlineData("Intel(R) Core(TM) 3 N355")]
+    public async Task Single_module_is_normal_with_a_single_channel_processor(string cpu)
+    {
+        var miniPc = IntelDesktop with { Cpu = new CpuInfo(cpu, HardwareVendor.Intel, 4, 4), Gpus = [] };
+
+        var channel = Single(await Detect(miniPc, Dimm("Controller0-ChannelA-DIMM0", "BANK 0", "16ATF2G64HZ-3G2E1", 3200, 3200, capacity: SixteenGb)), "M10.dual-channel");
+
+        Assert.Equal(FindingStatus.Info, channel.Status);
+        Assert.Equal("1 barrette (Controller0-ChannelA-DIMM0) : simple canal", channel.Current);
+        Assert.Null(channel.Advice);
+        Assert.Null(channel.Expected);
+        Assert.Contains("un seul canal", channel.Explanation, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(1L, FindingStatus.Info)]
+    [InlineData(2L, FindingStatus.Warning)]
+    [InlineData(null, FindingStatus.Warning)]
+    public async Task Single_module_is_judged_with_the_number_of_slots(long? slots, FindingStatus expected)
+    {
+        var cim = new FakeCim()
+            .Answer(MemoryModule.MemoryQuery, Dimm("ChannelA-DIMM0", "BANK 0", "CMK16GX4M1B3200C16", 3200, 3200, capacity: SixteenGb))
+            .Answer(Maus.Core.Workshop.MachineDetailsReader.MemoryArrayQuery, new Dictionary<string, object?> { ["MemoryDevices"] = slots, ["Use"] = 3L });
+
+        var channel = Single(await new MemoryModule().DetectAsync(TestContext.Create(cim: cim, hardware: IntelDesktop), CancellationToken.None), "M10.dual-channel");
+
+        Assert.Equal(expected, channel.Status);
+        Assert.Equal(expected == FindingStatus.Info, channel.Advice is null);
+        if (expected == FindingStatus.Info)
+        {
+            Assert.Contains("un seul emplacement", channel.Explanation, StringComparison.Ordinal);
+        }
+    }
+
     [Fact]
     public async Task Two_modules_on_the_same_channel_is_a_warning()
     {

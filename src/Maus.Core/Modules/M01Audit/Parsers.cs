@@ -1,3 +1,6 @@
+using System.Net;
+using System.Net.Sockets;
+
 namespace Maus.Core.Modules.M01Audit;
 
 /// <summary>Lecture de <c>bcdedit /enum {current}</c> : un élément par ligne, nom puis valeur (noms non traduits, valeurs parfois traduites).</summary>
@@ -112,15 +115,34 @@ internal static class ReAgentInfoParser
     }
 }
 
-internal sealed record HostsEntry(string HostName);
+internal sealed record HostsEntry(string Address, string HostName);
 
-/// <summary>Lecture du fichier hosts : lignes actives qui redirigent un domaine Microsoft.</summary>
+/// <summary>Lecture du fichier hosts : lignes actives qui redirigent un domaine Microsoft, ou un autre site vers une adresse publique.</summary>
 internal static class HostsFileParser
 {
     private static readonly string[] MicrosoftDomains =
     [
         "microsoft.com", "windowsupdate.com", "live.com", "msftconnecttest.com", "msftncsi.com", "windows.com", "microsoftonline.com",
     ];
+
+    /// <summary>
+    /// Adresses IPv4 qui ne mènent pas à un site d'Internet : ce PC, le réseau de la maison ou de l'entreprise, les blocs réservés
+    /// (IANA, « IPv4 Special-Purpose Address Registry », « Globally Reachable » = False) et la multidiffusion, de 224 à 239 (IANA,
+    /// « IPv4 Address Space Registry »).
+    /// </summary>
+    private static readonly IPNetwork[] NotPublicIPv4 =
+    [
+        IPNetwork.Parse("0.0.0.0/8"), IPNetwork.Parse("10.0.0.0/8"), IPNetwork.Parse("100.64.0.0/10"), IPNetwork.Parse("127.0.0.0/8"),
+        IPNetwork.Parse("169.254.0.0/16"), IPNetwork.Parse("172.16.0.0/12"), IPNetwork.Parse("192.0.0.0/24"), IPNetwork.Parse("192.0.2.0/24"),
+        IPNetwork.Parse("192.168.0.0/16"), IPNetwork.Parse("198.18.0.0/15"), IPNetwork.Parse("198.51.100.0/24"), IPNetwork.Parse("203.0.113.0/24"),
+        IPNetwork.Parse("224.0.0.0/4"), IPNetwork.Parse("240.0.0.0/4"),
+    ];
+
+    /// <summary>Seul bloc IPv6 des adresses publiques (IANA, « Internet Protocol Version 6 Address Space », « Global Unicast »).</summary>
+    private static readonly IPNetwork PublicIPv6 = IPNetwork.Parse("2000::/3");
+
+    /// <summary>Adresses d'exemple, prises dans ce bloc (IANA, « IPv6 Special-Purpose Address Registry », « Documentation »).</summary>
+    private static readonly IPNetwork[] DocumentationIPv6 = [IPNetwork.Parse("2001:db8::/32"), IPNetwork.Parse("3fff::/20")];
 
     public static IReadOnlyList<HostsEntry> Parse(string? content)
     {
@@ -137,7 +159,7 @@ internal static class HostsFileParser
             var tokens = line.Split([' ', '\t'], StringSplitOptions.RemoveEmptyEntries);
             for (var i = 1; i < tokens.Length; i++)
             {
-                entries.Add(new HostsEntry(tokens[i]));
+                entries.Add(new HostsEntry(tokens[0], tokens[i]));
             }
         }
 
@@ -146,6 +168,30 @@ internal static class HostsFileParser
 
     public static IReadOnlyList<HostsEntry> FindMicrosoftEntries(string? content) =>
         Parse(content).Where(entry => IsMicrosoftDomain(entry.HostName)).ToList();
+
+    /// <summary>
+    /// Lignes qui envoient un site vers une adresse publique, sauf celles qui visent Microsoft, jugées à part. Une adresse de ce PC ou
+    /// du réseau local (listes contre la publicité, serveur de la maison) n'en fait pas partie ; une adresse illisible non plus.
+    /// </summary>
+    public static IReadOnlyList<HostsEntry> FindPublicRedirects(string? content) =>
+        Parse(content).Where(entry => IsPublicAddress(entry.Address) && !IsMicrosoftDomain(entry.HostName)).ToList();
+
+    public static bool IsPublicAddress(string text)
+    {
+        if (!IPAddress.TryParse(text, out var address))
+        {
+            return false;
+        }
+
+        if (address.IsIPv4MappedToIPv6)
+        {
+            address = address.MapToIPv4();
+        }
+
+        return address.AddressFamily == AddressFamily.InterNetwork
+            ? !NotPublicIPv4.Any(network => network.Contains(address))
+            : PublicIPv6.Contains(address) && !DocumentationIPv6.Any(network => network.Contains(address));
+    }
 
     public static bool IsMicrosoftDomain(string hostName)
     {

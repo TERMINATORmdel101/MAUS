@@ -76,6 +76,14 @@ public class MemoryParsersTests
     [InlineData("HMA82GS6DJR8N-XN", "SK Hynix", 3200, 4, null, true)]
     [InlineData("MTA8ATF1G64AZ-3G2E1", "Micron", 3200, 4, null, true)]
     [InlineData("MTC8C1084S1UC48BA1", "Micron", 4800, 5, null, true)]
+    [InlineData("16ATF2G64HZ-2G6E1", "Micron", 2666, 4, null, true)]
+    [InlineData("8ATF1G64HZ-2G3B1", "Micron", 2400, 4, null, true)]
+    [InlineData("4ATF1G64HZ-3G2E1", "Micron", 3200, 4, null, true)]
+    [InlineData("18ASF2G72AZ-2G1B1", "Micron", 2133, 4, null, true)]
+    [InlineData("HMCG78AEBUA081N", "SK Hynix", 4800, 5, null, true)]
+    [InlineData("HMCG78AGBUA081N", "SK Hynix", 5600, 5, null, true)]
+    [InlineData("HMCG66AGBSA092N", "SK Hynix", 5600, 5, null, true)]
+    [InlineData("HMCGY8MGBSB095N", "SK Hynix", 5600, 5, null, true)]
     public void Part_numbers_are_decoded(string partNumber, string brand, int speed, int? generation, int? cas, bool jedec)
     {
         var part = MemoryPartDecoder.Decode(partNumber);
@@ -94,7 +102,9 @@ public class MemoryParsersTests
     [InlineData("   ")]
     [InlineData("Unknown")]
     [InlineData("99U5471-020.A00LF")]
-    [InlineData("HMCG78AEBUA081N")]
+    [InlineData("HMCG78AHBRA289N")] // Lettre de vitesse sans source.
+    [InlineData("16XYZ2G64HZ-2G6E1")] // Même fin qu'une Micron, mais pas sa forme.
+    [InlineData("16ATF2G64HZ-2G7E1")]
     [InlineData("M378A1K43CB2-CXX")]
     [InlineData("0x0000")]
     public void Unknown_part_numbers_stay_undetermined(string? partNumber) => Assert.Null(MemoryPartDecoder.Decode(partNumber));

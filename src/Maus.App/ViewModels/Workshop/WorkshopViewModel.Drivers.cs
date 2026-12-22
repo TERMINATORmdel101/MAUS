@@ -313,7 +313,7 @@ public sealed partial class WorkshopViewModel
             Uri? page = null;
             if (gpu is not null && gpu.Vendor is HardwareVendor.Nvidia or HardwareVendor.Amd or HardwareVendor.Intel)
             {
-                var url = catalog.FindBranch(gpu.Vendor, gpu.Name)?.DownloadUrl ?? catalog.DownloadUrlFor(gpu.Vendor);
+                var url = catalog.FindBranch(gpu.Vendor, gpu.Name, gpu.PnpDeviceId)?.DownloadUrl ?? catalog.DownloadUrlFor(gpu.Vendor);
                 page = Uri.TryCreate(url, UriKind.Absolute, out var parsed) && parsed.Scheme == Uri.UriSchemeHttps ? parsed : null;
             }
 

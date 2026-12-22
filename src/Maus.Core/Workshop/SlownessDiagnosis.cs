@@ -24,7 +24,8 @@ public static class SlownessDiagnosis
     /// <param name="processes">Processus au moment de l'analyse.</param>
     /// <param name="catalog">Explication des processus connus.</param>
     /// <param name="cpuMaxC">Température maximale du processeur selon son fabricant (catalogue des seuils), si connue.</param>
-    public static IReadOnlyList<SlownessCause> Analyze(IReadOnlyCollection<SensorSnapshot> samples, IReadOnlyList<ProcessSample> processes, ProcessCatalog catalog, int? cpuMaxC = null)
+    /// <param name="folders">Dossiers de Windows ; par défaut ceux de ce PC.</param>
+    public static IReadOnlyList<SlownessCause> Analyze(IReadOnlyCollection<SensorSnapshot> samples, IReadOnlyList<ProcessSample> processes, ProcessCatalog catalog, int? cpuMaxC = null, SystemFolders? folders = null)
     {
         ArgumentNullException.ThrowIfNull(catalog);
         ArgumentNullException.ThrowIfNull(samples);
@@ -43,7 +44,7 @@ public static class SlownessDiagnosis
         var topCpu = processes.Where(p => p.Pid != 0).OrderByDescending(p => p.CpuPercent).FirstOrDefault();
         if (cpu is >= CpuBusyPercent)
         {
-            var who = topCpu is { CpuPercent: >= 20 } ? T(" Le plus gourmand : {0} ({1:0} %) — {2}", topCpu.Name, topCpu.CpuPercent, catalog.Explain(topCpu.Name).What) : string.Empty;
+            var who = topCpu is { CpuPercent: >= 20 } ? T(" Le plus gourmand : {0} ({1:0} %) — {2}", topCpu.Name, topCpu.CpuPercent, catalog.Explain(topCpu, folders ?? SystemFolders.Current).What) : string.Empty;
             causes.Add(new(T("Le processeur est très occupé ({0:0} % en moyenne)", cpu), T("Un ou plusieurs programmes utilisent le processeur en continu.") + who, "M12", cpu.Value));
         }
 

@@ -10,7 +10,7 @@ public sealed class ProcessRowViewModel(ProcessSample sample, ProcessCatalog cat
 {
     public override string ToString() => Name;
 
-    private readonly (string Category, string What) _explained = catalog.Explain(sample.Name);
+    private (string Category, string What) _explained = catalog.Explain(sample, folders);
 
     public ProcessSample Sample { get; private set; } = sample;
 
@@ -43,9 +43,13 @@ public sealed class ProcessRowViewModel(ProcessSample sample, ProcessCatalog cat
 
         if (before.Path != sample.Path)
         {
+            // Le chemin peut arriver après la création de la ligne : l'explication en dépend aussi.
             Trust = ProcessRules.TrustOf(sample, folders);
+            _explained = catalog.Explain(sample, folders);
             OnPropertyChanged(nameof(Trust));
             OnPropertyChanged(nameof(TrustLabel));
+            OnPropertyChanged(nameof(Category));
+            OnPropertyChanged(nameof(What));
             OnPropertyChanged(nameof(Location));
         }
     }

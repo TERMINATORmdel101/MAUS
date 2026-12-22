@@ -65,6 +65,55 @@ public class DevicesModuleTests
         Assert.Equal("M05.fast-startup", DeviceFindingId.Upgrade("M05.fast-startup"));
     }
 
+    [Theory]
+    [InlineData(@"PCI\VEN_8086&DEV_A0A3&SUBSYS_00000000&REV_20\3&11583659&0&A8", @"PCI\VEN_8086&DEV_A0A3", "3&11583659")]
+    [InlineData(@"USB\VID_0781&PID_5581\4C530001234567890123", @"USB\VID_0781&PID_5581", "4C530001234567890123")]
+    [InlineData(@"usb\vid_0781&pid_5581&mi_00\6&1a2b3c4d&0&0000", @"USB\VID_0781&PID_5581", "1a2b3c4d")]
+    public async Task The_component_reference_is_given_without_the_rest_of_the_identifier(string pnpId, string reference, string rest)
+    {
+        var device = Device("Périphérique PCI", string.Empty, 28);
+        device["PNPDeviceID"] = pnpId;
+
+        var finding = (await Detect(new FakeCim().Answer(DevicesModule.ProblemQuery, device))).Single(f => f.Id.StartsWith("M17.device.", StringComparison.Ordinal));
+
+        Assert.Contains("« " + reference + " »", finding.Explanation, StringComparison.Ordinal);
+        Assert.DoesNotContain(rest, finding.Explanation, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal("code 28 : aucun pilote installé", finding.Current);
+    }
+
+    /// <summary>Fabricant USB 0000 : l'appareil n'a pas pu se présenter, ce code ne désigne aucun composant.</summary>
+    [Fact]
+    public async Task An_unidentified_usb_device_has_no_component_reference()
+    {
+        var device = Device("Périphérique USB inconnu (échec de demande de descripteur de périphérique)", "USB", 43);
+        device["PNPDeviceID"] = @"USB\VID_0000&PID_0002\5&1A2B3C4D&0&3";
+
+        var finding = (await Detect(new FakeCim().Answer(DevicesModule.ProblemQuery, device))).Single(f => f.Id.StartsWith("M17.device.", StringComparison.Ordinal));
+
+        Assert.DoesNotContain("Référence du composant", finding.Explanation, StringComparison.Ordinal);
+        Assert.DoesNotContain("VID_0000", finding.Explanation, StringComparison.Ordinal);
+    }
+
+    /// <summary>L'identifiant d'un appareil Bluetooth porte son adresse, parfois dès son deuxième morceau : rien n'en est montré.</summary>
+    [Theory]
+    [InlineData(@"BTHENUM\DEV_A1B2C3D4E5F6\7&1A2B3C4D&0&BLUETOOTHDEVICE_A1B2C3D4E5F6")]
+    [InlineData(@"BTHENUM\{0000110B-0000-1000-8000-00805F9B34FB}_VID&0001000A_PID&0001\7&1A2B3C4D&0&A1B2C3D4E5F6_C00000000")]
+    [InlineData(@"BTHLE\DEV_A1B2C3D4E5F6\7&1A2B3C4D&0&A1B2C3D4E5F6")]
+    [InlineData(@"BTHLEDEVICE\{00001812-0000-1000-8000-00805F9B34FB}_DEV_VID&02045E_PID&0B13_REV&0509_A1B2C3D4E5F6\8&1A2B3C4D&0&0029")]
+    [InlineData(@"HID\{00001812-0000-1000-8000-00805F9B34FB}_DEV_VID&02045E_PID&0B13_REV&0509_A1B2C3D4E5F6&IG_00\9&1A2B3C4D&0&0000")]
+    [InlineData(@"PCI\VEN_8086&DEV_A1B2C3D4E5F6\3&0")]
+    public async Task A_bluetooth_address_is_never_shown(string pnpId)
+    {
+        var device = Device("Manette", "HIDClass", 10);
+        device["PNPDeviceID"] = pnpId;
+
+        var finding = (await Detect(new FakeCim().Answer(DevicesModule.ProblemQuery, device))).Single(f => f.Id.StartsWith("M17.device.", StringComparison.Ordinal));
+
+        Assert.Null(DevicesModule.ModelReference(pnpId));
+        Assert.DoesNotContain("A1B2C3D4E5F6", string.Join(' ', finding.Id, finding.Title, finding.Current, finding.Explanation, finding.Advice), StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("Référence du composant", finding.Explanation, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Two_devices_with_the_same_fingerprint_keep_two_findings() =>
         Assert.Equal([DeviceFindingId.Of("a"), DeviceFindingId.Of("a") + ".2", DeviceFindingId.Of("b")], DeviceFindingId.ForEach(["a", "a", "b"]));

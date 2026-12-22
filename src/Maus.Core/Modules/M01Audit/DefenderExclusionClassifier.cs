@@ -77,7 +77,7 @@ internal static partial class DefenderExclusionClassifier
 
     public static bool IsBroad(DefenderExclusion exclusion) => exclusion.Kind switch
     {
-        ExclusionKind.Extension => exclusion.Value.Trim().TrimStart('*').TrimStart('.') is var extension && (extension.Length == 0 || BroadExtensions.Contains(extension)),
+        ExclusionKind.Extension => exclusion.Value.Trim().TrimStart('*', '.') is var extension && (extension.Length == 0 || BroadExtensions.Contains(extension)),
         ExclusionKind.Process => BroadProcesses.Contains(Path.GetFileName(exclusion.Value.Trim())),
         _ => IsBroadPath(exclusion.Value),
     };

@@ -175,6 +175,27 @@ public static partial class ProcessRules
         return path.Contains(@"\AppData\", StringComparison.OrdinalIgnoreCase) ? ProcessTrust.UserFolder : ProcessTrust.Unknown;
     }
 
+    /// <summary>Composants de Windows et de Defender rangés dans la famille « Sécurité » du catalogue, avec les anti-triche.</summary>
+    private static readonly HashSet<string> WindowsSecurityNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "lsass.exe", "MsMpEng.exe", "NisSrv.exe", "SecurityHealthService.exe", "SecurityHealthSystray.exe", "smartscreen.exe", "MpDefenderCoreService.exe",
+    };
+
+    /// <summary>
+    /// Le programme porte le nom d'un composant de Windows ou de Defender, mais son fichier est rangé ailleurs. Il faut un chemin
+    /// complet : un processus protégé ou sans fichier (System, Registry) ne dit pas le sien, et rien n'est alors affirmé.
+    /// </summary>
+    public static bool IsMisplacedWindowsName(ProcessSample process, SystemFolders folders, ProcessCatalog catalog)
+    {
+        ArgumentNullException.ThrowIfNull(process);
+        ArgumentNullException.ThrowIfNull(catalog);
+
+        return process.Path is { Length: > 0 } path && Path.IsPathFullyQualified(path)
+            && catalog.Find(process.Name) is { } known
+            && (known.Category == "Windows" || known.Names.Any(WindowsSecurityNames.Contains))
+            && TrustOf(process, folders) is not (ProcessTrust.Windows or ProcessTrust.Installed);
+    }
+
     public static string Describe(ProcessTrust trust) => trust switch
     {
         ProcessTrust.Windows => T("Composant de Windows"),

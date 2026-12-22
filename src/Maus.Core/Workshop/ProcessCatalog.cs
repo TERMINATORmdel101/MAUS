@@ -39,6 +39,18 @@ public sealed class ProcessCatalog
         : _byName.TryGetValue(processName + ".exe", out entry) ? entry
         : null;
 
+    /// <summary>
+    /// Explication d'un processus lu sur le PC : celle du catalogue, sauf si le programme porte le nom d'un composant de Windows sans
+    /// être à sa place (<see cref="ProcessRules.IsMisplacedWindowsName"/>).
+    /// </summary>
+    public (string Category, string What) Explain(ProcessSample process, SystemFolders folders)
+    {
+        ArgumentNullException.ThrowIfNull(process);
+        return ProcessRules.IsMisplacedWindowsName(process, folders, this)
+            ? (T("Non répertorié"), T("Ce programme porte le nom d'un composant de Windows, mais il n'est pas à sa place habituelle : analysez-le avec votre antivirus."))
+            : Explain(process.Name);
+    }
+
     /// <summary>Explication traduite, ou un texte générique pour un processus inconnu du catalogue.</summary>
     public (string Category, string What) Explain(string processName) => Find(processName) is { } known
         ? (T(known.Category), T(known.What))
