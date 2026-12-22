@@ -89,7 +89,7 @@
                                             Background="{Binding Tone, Converter={StaticResource Pastel}}"
                                             BorderBrush="{Binding Tone, Converter={StaticResource Pastel}, ConverterParameter=Stroke}">
                                         <DockPanel>
-                                            <CheckBox DockPanel.Dock="Left" IsChecked="{Binding IsSelected}" AutomationProperties.Name="{Binding Title, Mode=OneWay}" VerticalAlignment="Top" Margin="0,1,10,0" />
+                                            <CheckBox DockPanel.Dock="Left" IsChecked="{Binding IsSelected}" AutomationProperties.Name="{Binding Title, Mode=OneWay}" AutomationProperties.HelpText="{Binding Help, Mode=OneWay}" VerticalAlignment="Top" Margin="0,1,10,0" />
                                             <StackPanel>
                                                 <!-- Au-dessus du titre : un nom de module à côté ne lui laisserait plus de place. -->
                                                 <TextBlock Text="{Binding Badges}" FontSize="{StaticResource FontSizeSmall}" FontWeight="SemiBold" Margin="0,1,0,2" TextWrapping="Wrap"
@@ -2376,8 +2376,13 @@
                         <StackPanel>
                             <TextBlock Text="{Binding JournalSummary}" TextWrapping="Wrap" />
                             <WrapPanel Margin="0,10,0,0">
+                                <!-- Sans droits, la lecture du journal reste possible : ce clic fait demander l'accord par Windows. Droits ouverts, « Actualiser » prend sa place. -->
+                                <Button Style="{StaticResource PrimaryButton}" Content="{x:Static app:Ui.ShowMyFixes}" Margin="0,0,8,4"
+                                        Command="{Binding RefreshJournalCommand}"
+                                        Visibility="{Binding Source={x:Static vm:ElevationState.Current}, Path=ShowLimitedBanner, Converter={StaticResource BoolToVisibility}}" />
                                 <Button Style="{StaticResource SoftButton}" Content="{x:Static app:Ui.Refresh}" Margin="0,0,8,4"
-                                        Command="{Binding RefreshJournalCommand}" appearance:WhyDisabled.Explain="True" IsEnabled="{Binding Source={x:Static vm:ElevationState.Current}, Path=IsFull, Mode=OneWay}" Background="{DynamicResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{DynamicResource PastelLilacStroke}" />
+                                        Command="{Binding RefreshJournalCommand}" appearance:WhyDisabled.Explain="True" IsEnabled="{Binding Source={x:Static vm:ElevationState.Current}, Path=IsFull, Mode=OneWay}" Background="{DynamicResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{DynamicResource PastelLilacStroke}"
+                                        Visibility="{Binding Source={x:Static vm:ElevationState.Current}, Path=IsFull, Converter={StaticResource BoolToVisibility}}" />
                                 <Button Style="{StaticResource SoftButton}" Content="{Binding RevertEverythingLabel}" Margin="0,0,8,4"
                                         Command="{Binding RevertEverythingCommand}" ToolTip="{x:Static app:Ui.RevertEverythingTip}" appearance:WhyDisabled.Explain="True" IsEnabled="{Binding Source={x:Static vm:ElevationState.Current}, Path=IsFull, Mode=OneWay}"
                                         Visibility="{Binding HasRevertibleEarlier, Converter={StaticResource BoolToVisibility}}" />

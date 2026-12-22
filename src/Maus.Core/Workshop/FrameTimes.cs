@@ -248,6 +248,7 @@ public static class FrameAdvice
         {
             lines.Add(frames.AverageFps >= hz
                 ? T("Écran à {0} Hz : la moyenne atteint sa fréquence, chaque rafraîchissement reçoit en moyenne une image neuve. Au-delà, l'écran ne montre pas d'images complètes en plus : le gain est surtout la réactivité (latence), utile dans les jeux compétitifs (CS2, Valorant…), beaucoup moins dans un jeu d'aventure (Red Dead Redemption 2, Cyberpunk 2077…).", hz)
+                    + " " + T("Si le jeu utilise la génération d'images, ce chiffre peut compter les images fabriquées par la carte graphique : elles rendent le mouvement plus fluide, mais ne rendent pas le jeu plus réactif.")
                 : T("Écran à {0} Hz : la moyenne reste sous sa fréquence : l'écran pourrait afficher plus d'images que le PC n'en fournit.", hz));
         }
 

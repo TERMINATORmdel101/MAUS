@@ -789,7 +789,7 @@ public sealed partial class WindowsHealthModule : IAuditModule
                 + "des fichiers : avec trop peu de place, elles risquent d'échouer. MAUS demande {0} libres, une marge qu'il a choisie lui-même.", FormatGigabytes(MinimumFreeBytes)),
             Advice = enough
                 ? null
-                : T("Libérez de l'espace : Paramètres > Système > Stockage > Recommandations de nettoyage."),
+                : T("Libérez de l'espace : Paramètres > Système > Stockage > Recommandations de nettoyage.") + AdviceTexts.WhatTakesSpace,
             SettingsPage = enough ? null : StorageRecommendationsPage,
         };
     }

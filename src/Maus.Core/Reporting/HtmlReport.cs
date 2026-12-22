@@ -391,7 +391,8 @@ public static class HtmlReport
         }
 
         html.Append(CultureInfo.InvariantCulture, $"<h3>{E(T("Comment tout annuler"))}</h3><ul>")
-            .Append(CultureInfo.InvariantCulture, $"<li>{E(T("Dans MAUS : page « Historique », bouton « Annuler cette séance » (ou une seule correction)."))}</li>");
+            .Append(CultureInfo.InvariantCulture, $"<li>{E(T("Dans MAUS : « Plus d'outils » > « Historique » > « Toutes les fonctionnalités », puis « Annuler cette séance » ou, pour une seule correction, ouvrez « Corrections de cette séance », puis « Annuler cette correction ». Si l'un des premiers boutons n'est pas affiché, passez au suivant. L'accord d'un administrateur de ce PC sera demandé."))}</li>")
+            .Append(CultureInfo.InvariantCulture, $"<li>{E(T("Si MAUS n'est plus installé : réinstallez-le (Microsoft Store, ou page de MAUS sur GitHub), puis suivez le même chemin. Il relit le journal de ses corrections, si le dossier {0} n'a pas été supprimé.", @"%ProgramData%\MAUS"))}</li>");
         if (fromCommandLine)
         {
             html.Append(CultureInfo.InvariantCulture, $"<li>{E(T("En ligne de commande (administrateur) :"))} <code>maus --revert {E(session.Id)}</code></li>");
@@ -499,12 +500,13 @@ public static class HtmlReport
 
     private static string Css(FindingStatus status) => status.ToString().ToLowerInvariant();
 
+    // Texte des étiquettes sur leur fond teinté à 14 % : contraste d'au moins 4,5 (WCAG 1.4.3), en clair, en sombre et sur le papier.
     private const string LightColors =
-        "--bg:#f4f6fb;--fg:#1b1d24;--muted:#5d6475;--card:#fff;--line:#e2e6ef;--accent:#2563c9;--ok:#1f8a4c;--info:#56607a;--improvable:#2563c9;--warning:#c46a00;--problem:#c42b1c;--unknown:#8a8f9c;";
+        "--bg:#f4f6fb;--fg:#1b1d24;--muted:#5d6475;--card:#fff;--line:#e2e6ef;--accent:#2563c9;--ok:#1a7340;--info:#56607a;--improvable:#2563c9;--warning:#964d00;--problem:#b82517;--unknown:#626876;";
 
     private const string StyleSheet =
         ":root{" + LightColors + "}" +
-        "@media(prefers-color-scheme:dark){:root{--bg:#14161c;--fg:#e8eaf0;--muted:#a3a9b8;--card:#1d2029;--line:#2c313d;--accent:#5b9bff;--ok:#3fbf73;--info:#9aa3ba;--improvable:#5b9bff;--warning:#f0a030;--problem:#ff6b5b;--unknown:#8a8f9c}}" +
+        "@media(prefers-color-scheme:dark){:root{--bg:#14161c;--fg:#e8eaf0;--muted:#a3a9b8;--card:#1d2029;--line:#2c313d;--accent:#5b9bff;--ok:#3fbf73;--info:#9aa3ba;--improvable:#5b9bff;--warning:#f0a030;--problem:#ff6b5b;--unknown:#9aa0ae}}" +
         "*{box-sizing:border-box}html{-webkit-print-color-adjust:exact;print-color-adjust:exact}" +
         "body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.55 'Segoe UI Variable','Segoe UI',system-ui,sans-serif}" +
         "main{max-width:980px;margin:0 auto;padding:24px 16px 48px}h1{font-size:30px;line-height:1.2;margin:0}h3{font-size:16px;margin:20px 0 8px}section{margin-top:8px}" +

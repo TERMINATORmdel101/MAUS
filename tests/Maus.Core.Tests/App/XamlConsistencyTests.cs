@@ -303,6 +303,16 @@ public partial class XamlConsistencyTests
     }
 
     [Fact]
+    public void The_box_of_a_fix_says_its_title_then_what_to_know_before_ticking_it()
+    {
+        var card = Element("MainWindow.xaml", e => e.Name.LocalName == "DataTemplate" && Attribute(e, "Key") == "ChangeCard");
+        var box = card.Descendants().Single(e => e.Name.LocalName == "CheckBox" && Attribute(e, "IsChecked") == "{Binding IsSelected}");
+
+        Assert.Equal("{Binding Title, Mode=OneWay}", Attribute(box, "AutomationProperties.Name"));
+        Assert.Equal("{Binding Help, Mode=OneWay}", Attribute(box, "AutomationProperties.HelpText"));
+    }
+
+    [Fact]
     public void A_finding_says_what_was_found_before_why_it_matters()
     {
         // Les titres sont neutres : sans ces deux lignes, une carte fermée ne dirait pas ce qui ne va pas.

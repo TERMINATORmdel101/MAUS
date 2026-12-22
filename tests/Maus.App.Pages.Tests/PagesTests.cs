@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Windows;
 using System.Windows.Automation.Peers;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Data;
 using System.Windows.Documents;
 using System.Windows.Input;
@@ -138,6 +139,50 @@ public sealed class PagesTests(HiddenMaus maus) : IClassFixture<HiddenMaus>
             Assert.Equal(FontWeights.Normal, TextElement.GetFontWeight((DependencyObject)((TabItem)tabs.SelectedItem).Content));
         }
 
+        await FinishAsync();
+    });
+
+    /// <summary>L'Historique suit les droits administrateur : un bouton qui marche sans eux, puis la liste, sans autre clic ni audit.</summary>
+    [Fact]
+    public Task The_history_page_follows_the_rights() => maus.RunAsync(async () =>
+    {
+        HiddenMaus.UseMode(technician: false);
+
+        // Un changement de droits s'annonce comme dans MAUS : le moteur a démarré, ou s'est arrêté.
+        async Task RightsAsync(bool open)
+        {
+            await (open ? (Task)maus.Engine.EnsureElevatedAsync(CancellationToken.None) : maus.Engine.CloseRightsAsync(CancellationToken.None));
+            EngineHost.OnEngineExited(null);
+            await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+        }
+
+        maus.Bench.Fake.Answers["CloseRightsAsync"] = _ => true;
+        await RightsAsync(open: false);
+        var (window, model) = HiddenMaus.Open();
+        Prepare(model);
+        maus.Bench.Fake.Calls.Clear();
+        model.GoToCommand.Execute(MainViewModel.TabHistory);
+        await ShowAsync(window, "Historique sans droits");
+        var buttons = Find<Button>((DependencyObject)window.Content).Where(b => ReferenceEquals(b.Command, model.RefreshJournalCommand)).ToList();
+        var mine = buttons.Single(b => Equals(b.Content, Ui.ShowMyFixes));
+        var refresh = buttons.Single(b => Equals(b.Content, Ui.Refresh));
+
+        Assert.Equal((Visibility.Visible, Visibility.Collapsed), (mine.Visibility, refresh.Visibility));
+        Assert.True(mine.IsEnabled);
+        Assert.Empty(model.Sessions);
+        Assert.DoesNotContain("BrowseJournalAsync", maus.Bench.Fake.Calls);
+
+        await RightsAsync(open: true);
+        await UntilAsync(() => model.Sessions.Count > 0, "droits ouverts sur l'Historique");
+        await ShowAsync(window, "Historique avec les droits");
+        Assert.Equal((Visibility.Collapsed, Visibility.Visible), (mine.Visibility, refresh.Visibility));
+        Assert.DoesNotContain("RunAuditAsync", maus.Bench.Fake.Calls);
+
+        // Droits refermés : la liste reste, et le bouton revient.
+        await RightsAsync(open: false);
+        Assert.Single(model.Sessions);
+        Assert.Equal((Visibility.Visible, Visibility.Collapsed), (mine.Visibility, refresh.Visibility));
+        Assert.Contains("Pour annuler, cliquez d'abord sur", model.JournalSummary, StringComparison.Ordinal);
         await FinishAsync();
     });
 
@@ -293,6 +338,29 @@ public sealed class PagesTests(HiddenMaus maus) : IClassFixture<HiddenMaus>
             Assert.All(tiles.Chunk(2), row => Assert.Equal(row.Max(t => t.DesiredSize.Height), row[0].RenderSize.Height, 1.0));
         }
 
+        await FinishAsync();
+    });
+
+    /// <summary>La date de la liste allonge la ligne des pilotes : elle passe à la ligne au besoin, sans rien couper, même en allemand.</summary>
+    [Fact]
+    public Task The_line_of_the_drivers_fits_in_its_card() => maus.RunAsync(async () =>
+    {
+        HiddenMaus.UseMode(technician: true);
+        var (window, model) = HiddenMaus.Open();
+        var content = (FrameworkElement)window.Content;
+        Prepare(model);
+        maus.Bench.Results.Add(new("M09", "Pilotes", [TestBench.Finding("M09.driver.a", FindingStatus.Ok), TestBench.Finding("M09.driver.b", FindingStatus.Info), TestBench.Finding("M09.driver.c", FindingStatus.Unknown)], TimeSpan.Zero));
+        Assert.True(await model.RunAuditAsync(), model.StatusText);
+        await ShowAsync(window, "petite fenêtre", new Size(960, 600));
+        var line = Find<TextBlock>(content).Single(t => BindingOperations.GetBinding(t, TextBlock.TextProperty)?.Path.Path == nameof(MainViewModel.DriverLine));
+        Assert.Contains("liste de MAUS du", line.Text, StringComparison.Ordinal);
+
+        var german = Maus.Core.Localization.Texts.Load("de");
+        var states = string.Join(" · ", ((string[])["{0} à jour", "{0} à vérifier", "{0} inconnu(s)"]).Select(s => german[s].Replace("{0}", "1", StringComparison.Ordinal)));
+        line.SetCurrentValue(TextBlock.TextProperty, german["Pilotes graphiques (liste de MAUS du {1}) : {0}"].Replace("{1}", "16.12.2026", StringComparison.Ordinal).Replace("{0}", states, StringComparison.Ordinal));
+        content.UpdateLayout();
+        Assert.Null(LayoutInformation.GetLayoutClip(line));
+        Assert.InRange(line.ActualHeight, line.FontSize, line.FontSize * 1.5 * 3);
         await FinishAsync();
     });
 

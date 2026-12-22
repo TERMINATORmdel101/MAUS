@@ -104,6 +104,18 @@ public class ConnectionTestTests
         Assert.Contains("hors ligne", ConnectionTest.Advice(result), StringComparison.Ordinal);
     }
 
+    /// <summary>« Connexion stable. » reste la première phrase, la seule que le lecteur d'écran dit à la fin du test.</summary>
+    [Fact]
+    public async Task A_stable_connection_says_that_the_line_was_not_loaded()
+    {
+        var result = await Run(new() { ["192.168.1.1"] = [1], ["1.1.1.1"] = [12], ["8.8.8.8"] = [14] });
+
+        Assert.Equal(ConnectionVerdict.Good, result.Verdict);
+        var advice = ConnectionTest.Advice(result);
+        Assert.Equal("Connexion stable.", Maus.Core.Simple.SimpleVerdict.FirstSentence(advice));
+        Assert.Contains("Ce test ne charge pas la ligne.", advice, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task A_box_that_answers_without_internet_is_not_called_offline()
     {

@@ -63,6 +63,7 @@ public sealed class ChangeViewModel(PlannedChange change, string? group = null) 
             {
                 OnPropertyChanged(nameof(HasComeBack));
                 OnPropertyChanged(nameof(ComeBackNote));
+                OnPropertyChanged(nameof(Help));
             }
         }
     }
@@ -87,6 +88,9 @@ public sealed class ChangeViewModel(PlannedChange change, string? group = null) 
     public string? Warning => Change.Warning is null ? null : T("Attention : {0}", ShownText.For(Change.Warning));
 
     public bool HasWarning => Change.Warning is not null;
+
+    /// <summary>Ce que la carte dit sous son titre, pour un lecteur d'écran posé sur la case : ce que fait la correction, ce qu'il faut savoir, l'avertissement, le retour de l'ancien réglage.</summary>
+    public string Help => string.Join(" ", new[] { Description, Risk, Warning, ComeBackNote }.Where(part => !string.IsNullOrWhiteSpace(part)));
 
     /// <summary>Teinte de la carte : rose si avertissement, sable si avancée, vert d'eau si recommandée, bleu sinon.</summary>
     public Maus.App.Appearance.Tone Tone => Change.Warning is not null

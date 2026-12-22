@@ -1205,9 +1205,9 @@ public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
         ProcessList.Causes.Clear();
         LastRestartText = string.Empty;
         OnPropertyChanged(nameof(HasCauses));
-        await RefreshActivityAsync();
         try
         {
+            await RefreshActivityAsync();
             var started = DateTimeOffset.Now;
             for (var second = 60; second > 0; second--)
             {

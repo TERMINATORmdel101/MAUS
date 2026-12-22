@@ -141,6 +141,7 @@ public class HtmlReportTests
         Assert.Contains("<h2>Corrections non faites</h2>", nothing, StringComparison.Ordinal);
         Assert.Contains("<td>Titre a</td><td>Valeur illisible.</td>", nothing, StringComparison.Ordinal);
         Assert.DoesNotContain("Comment tout annuler", nothing, StringComparison.Ordinal);
+        Assert.DoesNotContain("réinstallez-le", nothing, StringComparison.Ordinal);
         Assert.DoesNotContain("--revert", nothing, StringComparison.Ordinal);
 
         var both = HtmlReport.Build(new HtmlReportInput { After = Report(FindingStatus.Ok, "0"), Session = mixed, Outcomes = [Refused("b")], FromCommandLine = true });
@@ -150,12 +151,77 @@ public class HtmlReportTests
 
         // L'outil en ligne de commande n'est pas livré avec MAUS : le rapport de la fenêtre n'en parle pas.
         var fromTheWindow = HtmlReport.Build(new HtmlReportInput { After = Report(FindingStatus.Ok, "0"), Session = mixed, EarlierSessions = [new(mixed, [])] });
-        Assert.Contains("page « Historique »", fromTheWindow, StringComparison.Ordinal);
+        Assert.Contains("« Historique »", fromTheWindow, StringComparison.Ordinal);
         Assert.DoesNotContain("--revert", fromTheWindow, StringComparison.Ordinal);
         Assert.DoesNotContain("ligne de commande", fromTheWindow, StringComparison.Ordinal);
 
         // Rien d'écrit et rien à en dire : aucune partie vide.
         Assert.DoesNotContain("<h2>Corrections", HtmlReport.Build(new HtmlReportInput { After = Report(FindingStatus.Ok, "0"), Session = empty }), StringComparison.Ordinal);
+    }
+
+    /// <summary>Le rapport peut être le seul papier laissé au propriétaire du PC : le chemin jusqu'au bouton, et quoi faire sans MAUS.</summary>
+    [Theory]
+    [InlineData("fr", "« ", " »")]
+    [InlineData("en", "\"", "\"")]
+    [InlineData("es", "«", "»")]
+    [InlineData("de", "„", "“")]
+    [InlineData("pt-BR", "“", "”")]
+    public void How_to_undo_names_each_button_in_order_and_says_what_to_do_without_maus(string language, string open, string close)
+    {
+        const string InMaus = "Dans MAUS : « Plus d'outils » > « Historique » > « Toutes les fonctionnalités », puis « Annuler cette séance » ou, pour une seule correction, ouvrez « Corrections de cette séance », puis « Annuler cette correction ». Si l'un des premiers boutons n'est pas affiché, passez au suivant. L'accord d'un administrateur de ce PC sera demandé.";
+        const string WithoutMaus = "Si MAUS n'est plus installé : réinstallez-le (Microsoft Store, ou page de MAUS sur GitHub), puis suivez le même chemin. Il relit le journal de ses corrections, si le dossier {0} n'a pas été supprimé.";
+        var session = new JournalSession
+        {
+            Id = "s",
+            CreatedAt = DateTimeOffset.Now,
+            Entries = { new JournalEntry { ChangeId = "a", ModuleId = "M06", ChangeTitle = "Faite", Key = SettingKey.Registry("HKCU", @"Software\X", "a"), State = EntryState.Applied } },
+        };
+        if (language == "fr")
+        {
+            var html = System.Net.WebUtility.HtmlDecode(HtmlReport.Build(new HtmlReportInput { After = Report(FindingStatus.Ok, "0"), Session = session }));
+            Assert.Contains(InMaus, html, StringComparison.Ordinal);
+            Assert.Contains(WithoutMaus.Replace("{0}", @"%ProgramData%\MAUS", StringComparison.Ordinal), html, StringComparison.Ordinal);
+        }
+
+        var translations = Maus.Core.Localization.Texts.Load(language);
+        var path = language == "fr" ? InMaus : translations[InMaus];
+        var previous = -1;
+        foreach (var button in (string[])["Plus d'outils", "Historique", "Toutes les fonctionnalités", "Annuler cette séance", "Corrections de cette séance", "Annuler cette correction"])
+        {
+            var position = path.IndexOf(open + (language == "fr" ? button : translations[button]) + close, StringComparison.Ordinal);
+            Assert.True(position > previous, $"{language} : « {button} » absent ou mal placé.");
+            previous = position;
+        }
+    }
+
+    /// <summary>
+    /// Le mot d'une étiquette se lit sur son fond teinté à 14 %, posé sur une carte ou, pour « À traiter », sur le fond de la page. Au moins
+    /// 4,5 (WCAG 1.4.3, niveau AA). Le papier reprend les couleurs claires, sur du blanc.
+    /// </summary>
+    [Fact]
+    public void Every_status_word_is_readable_in_light_and_dark()
+    {
+        var html = HtmlReport.Build(new HtmlReportInput { After = Report(FindingStatus.Ok, "0") });
+        Assert.Contains("background:color-mix(in srgb,var(--c) 14%,transparent)", html, StringComparison.Ordinal);
+        var themes = System.Text.RegularExpressions.Regex.Matches(html, @":root\{(--bg:[^}]+)\}");
+        Assert.Equal(3, themes.Count);
+        Assert.Contains("--bg:#fff", themes[2].Value, StringComparison.Ordinal);
+        foreach (var theme in themes.Select(m => m.Groups[1].Value))
+        {
+            // La dernière valeur écrite l'emporte, comme dans une feuille de style.
+            Maus.Core.Preferences.Rgb Color(string name)
+            {
+                var hex = System.Text.RegularExpressions.Regex.Matches(theme, $"--{name}:#([0-9a-f]+)").Last().Groups[1].Value;
+                return Maus.Core.Preferences.Rgb.Parse(hex.Length == 3 ? string.Concat(hex.Select(c => $"{c}{c}")) : hex);
+            }
+
+            foreach (var (name, behind) in ((string, string)[])[("ok", "card"), ("info", "card"), ("improvable", "card"), ("warning", "card"), ("problem", "card"), ("unknown", "card"), ("warning", "bg"), ("problem", "bg")])
+            {
+                var (word, back) = (Color(name), Color(behind));
+                var contrast = word.ContrastWith(back.Mix(word, 0.14));
+                Assert.True(contrast >= 4.5, $"{name} sur {behind} : {contrast:0.00} ({theme})");
+            }
+        }
     }
 
     [Fact]

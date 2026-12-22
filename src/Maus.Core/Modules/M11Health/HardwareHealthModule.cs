@@ -620,7 +620,7 @@ public sealed class HardwareHealthModule : IAuditModule
             Explanation = T("Windows a besoin de place sur {0}: pour ses mises à jour, sa mémoire virtuelle et ses fichiers temporaires. "
                 + "Un SSD presque plein ralentit aussi en écriture.", systemLetter),
             Advice = low
-                ? T("Libérez de la place : Paramètres > Système > Stockage > Recommandations de nettoyage, puis désinstallez les jeux et applications inutilisés.")
+                ? T("Libérez de la place : Paramètres > Système > Stockage > Recommandations de nettoyage, puis désinstallez les jeux et applications inutilisés.") + AdviceTexts.WhatTakesSpace
                 : null,
             SettingsPage = low ? CleanupRecommendationsPage : null,
         };

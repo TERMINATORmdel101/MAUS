@@ -1,3 +1,4 @@
+using Maus.Core.Modules.M09Gpu;
 using static Maus.Core.Localization.Texts;
 
 namespace Maus.Core.Reporting;
@@ -368,7 +369,11 @@ public static class HealthScore
             parts.Add(T("{0} inconnu(s)", unknown));
         }
 
-        return T("Pilotes graphiques : {0}", string.Join(" · ", parts));
+        // « À jour » et « à vérifier » se lisent par rapport à la liste livrée avec MAUS : sa date est dite avec eux.
+        var states = string.Join(" · ", parts);
+        return drivers.Count > unknown
+            ? T("Pilotes graphiques (liste de MAUS du {1}) : {0}", states, GpuDriverCatalog.Default.CheckedOn.ToString("d", Culture))
+            : T("Pilotes graphiques : {0}", states);
     }
 
     /// <summary>Mot qui qualifie le score, pour l'afficher sous le chiffre.</summary>

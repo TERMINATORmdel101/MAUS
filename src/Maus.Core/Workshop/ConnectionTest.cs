@@ -179,7 +179,8 @@ public static class ConnectionTest
         ArgumentNullException.ThrowIfNull(result);
         return result.Verdict switch
     {
-        ConnectionVerdict.Good => T("Connexion stable. Pour jouer ou appeler en vidéo, c'est la régularité qui compte : peu de gigue et aucune perte."),
+        ConnectionVerdict.Good => T("Connexion stable. Pour jouer ou appeler en vidéo, c'est la régularité qui compte : peu de gigue et aucune perte.")
+            + " " + T("Ce test ne charge pas la ligne. Si ça saccade quand quelqu'un télécharge, refaites-le à ce moment-là : une latence qui monte beaucoup montre que la ligne est saturée."),
         ConnectionVerdict.LocalNetwork => T("Le souci est entre le PC et la box : en Wi-Fi, rapprochez-vous de la box ou passez en 5 GHz ; "
             + "sinon essayez un câble Ethernet, un autre port, ou redémarrez la box. Certaines box répondent lentement au ping "
             + "quand elles sont occupées : refaites le test pour confirmer."),

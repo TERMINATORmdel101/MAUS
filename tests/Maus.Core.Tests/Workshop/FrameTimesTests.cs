@@ -209,5 +209,9 @@ public class FrameTimesTests
         Assert.Contains(FrameAdvice.Explain(cpuBound, 144), l => l.Contains("plutôt le processeur", StringComparison.Ordinal));
         Assert.Contains(FrameAdvice.Explain(cpuBound, 60), l => l.Contains("la moyenne atteint sa fréquence", StringComparison.Ordinal));
         Assert.Contains(FrameAdvice.Explain(cpuBound, 144), l => l.Contains("reste sous sa fréquence", StringComparison.Ordinal));
+
+        // La génération d'images : seulement là où la moyenne atteint la fréquence de l'écran.
+        Assert.Contains(FrameAdvice.Explain(cpuBound, 60), l => l.Contains("la moyenne atteint sa fréquence", StringComparison.Ordinal) && l.EndsWith("ne rendent pas le jeu plus réactif.", StringComparison.Ordinal));
+        Assert.DoesNotContain(FrameAdvice.Explain(cpuBound, 144), l => l.Contains("génération d'images", StringComparison.Ordinal));
     }
 }

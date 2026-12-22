@@ -12,7 +12,10 @@ public sealed record SoftwareUpdate(string Name, string Id, string Version, stri
     /// Identifiant complet et sûr à passer à <c>winget upgrade --id</c> : winget tronque les identifiants trop longs (« … »),
     /// et seuls lettres, chiffres, point, tiret, plus et soulignement sont admis dans la ligne de commande.
     /// </summary>
-    public bool CanTarget => Id.Length > 0 && !Id.Equals(Winget.OwnPackageId, StringComparison.OrdinalIgnoreCase) && Id.All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '-' or '_' or '+');
+    public bool CanTarget => Id.Length > 0 && !IsMaus && Id.All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '-' or '_' or '+');
+
+    /// <summary>MAUS lui-même : jamais mis à jour d'ici (<see cref="Winget.OwnPackageId"/>), et la liste dit pourquoi.</summary>
+    public bool IsMaus => Id.Equals(Winget.OwnPackageId, StringComparison.OrdinalIgnoreCase);
 }
 
 /// <summary>

@@ -609,7 +609,9 @@ public class WindowsHealthModuleTests
         Assert.Equal("12,0 Go libres sur 256,0 Go (C:)", low.Current);
         Assert.Equal("au moins 20,0 Go (seuil choisi par MAUS)", low.Expected);
         Assert.Contains("choisie lui-même", low.Explanation, StringComparison.Ordinal);
-        Assert.NotNull(low.Advice);
+        Assert.EndsWith(Maus.Core.Fixes.AdviceTexts.WhatTakesSpace, low.Advice, StringComparison.Ordinal);
+        Assert.Contains("onglet Stockage", low.Advice, StringComparison.Ordinal);
+        Assert.Null(Get(await Detect(files: new FakeFiles().SetDrive(@"C:\", 200 * GiB, 256 * GiB)), "M02.disk-space").Advice);
         Assert.Equal("ms-settings:storagerecommendations", low.SettingsPage);
         Assert.Equal(FindingStatus.Unknown, missing.Status);
         Assert.Null(missing.SettingsPage);

@@ -82,6 +82,20 @@ public class HomeInsightsTests
     }
 
     [Theory]
+    [InlineData(FindingStatus.Ok, true)]
+    [InlineData(FindingStatus.Info, true)]
+    [InlineData(FindingStatus.Unknown, false)]
+    public void DriverLine_dates_the_list_it_was_compared_to(FindingStatus status, bool dated)
+    {
+        var date = Maus.Core.Modules.M09Gpu.GpuDriverCatalog.Default.CheckedOn.ToString("d", Maus.Core.Localization.Texts.Culture);
+
+        var line = HealthScore.DriverLine([Costly("M09.driver.a", status, Severity.Info)])!;
+
+        Assert.Equal(dated, line.Contains("liste de MAUS du " + date, StringComparison.Ordinal));
+        Assert.StartsWith("Pilotes graphiques", line, StringComparison.Ordinal);
+    }
+
+    [Theory]
     [InlineData("=cmd|'/c calc'!A1")]
     [InlineData("+1+1")]
     [InlineData("-2+3")]

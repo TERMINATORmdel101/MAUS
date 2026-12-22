@@ -21,7 +21,7 @@ public enum ElevationStage
 /// Mode limité ou toutes les fonctionnalités, pour toute l'interface (demande du porteur, 29/10/2026) : en mode limité, les
 /// options qui ont besoin des droits administrateur sont grisées (liées à <see cref="IsFull"/>), et un bandeau propose
 /// « Toutes les fonctionnalités ». La demande d'autorisation de Windows ne vient que de ce bouton (ou de la fenêtre
-/// d'ouverture, des capteurs avancés, de « Remettre en place » sur l'accueil) : c'est l'utilisateur qui la déclenche. Quand le moteur s'arrête (15 minutes sans demande), tout redevient gris.
+/// d'ouverture, des capteurs avancés, de « Remettre en place » sur l'accueil, de « Voir mes corrections » dans l'Historique) : c'est l'utilisateur qui la déclenche. Quand le moteur s'arrête (15 minutes sans demande), tout redevient gris.
 /// </summary>
 public sealed class ElevationState : ObservableObject
 {

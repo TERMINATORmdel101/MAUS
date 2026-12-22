@@ -42,6 +42,9 @@ public static class AdviceTexts
     /// </summary>
     public static string FromSimpleHome => T(" Sur l'accueil simple, cliquez d'abord sur « Plus d'outils » ou sur « Voir tout le détail », selon le bouton affiché.");
 
+    /// <summary>Place qui manque : l'outil de MAUS qui montre ce qui la prend (Atelier, Stockage).</summary>
+    public static string WhatTakesSpace => T(" Pour voir ce qui prend la place : page Atelier de MAUS, onglet Stockage.") + FromSimpleHome;
+
     /// <summary>Où faire un choix qui guide les corrections (profil Game Bar, alimentation du portable). Même règle : rien là où MAUS ne corrige pas.</summary>
     public static string WhereToChoose(AuditContext context) =>
         !FixesThisPc(context) ? string.Empty

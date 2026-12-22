@@ -24,7 +24,9 @@ public sealed class SoftwareChoice(SoftwareUpdate update) : ObservableObject
 
     public string Title => Update.Name;
 
-    public string Detail => !Update.CanTarget
+    public string Detail => Update.IsMaus
+        ? T("{0} → {1} · c'est MAUS lui-même : il ne peut pas se mettre à jour pendant qu'il est ouvert. Dans « À propos de MAUS », « Y a-t-il une nouvelle version ? » ouvre la page où la télécharger. Fermez ensuite MAUS avant de l'installer.", Update.Version, Update.Available)
+        : !Update.CanTarget
         ? T("{0} → {1} · identifiant tronqué par winget : à mettre à jour depuis le logiciel lui-même", Update.Version, Update.Available)
         : SoftwareUpdatesModule.IsExposed(Update)
             ? T("{0} → {1} · prioritaire : ouvre des pages ou des fichiers venus d'Internet", Update.Version, Update.Available)

@@ -13,10 +13,12 @@ public static class OptimizationMyths
 {
     public static IReadOnlyList<OptimizationMyth> All =>
     [
+        // Page lue le 22/12/2026 (mise à jour le 19/02/2026) : rangée sous Windows Server, elle décrit le registre de Windows en général et
+        // ne parle pas des nettoyeurs. L'ancienne page de Microsoft sur ces outils n'existe plus : ne rien lui faire dire à leur sujet.
         new(
             T("« Un nettoyeur de registre accélère le PC. »"),
-            T("Microsoft ne prend pas en charge ces outils : une modification incorrecte du registre peut rendre Windows instable, au point de devoir le réinstaller."),
-            new Uri("https://support.microsoft.com/en-us/topic/microsoft-support-policy-for-the-use-of-registry-cleaning-utilities-0485f4df-9520-3691-2461-7b0fd54e8b3a")),
+            T("Microsoft recommande de passer par les réglages de Windows plutôt que de modifier le registre à la main : une modification incorrecte, quelle que soit la méthode, peut obliger à réinstaller Windows."),
+            new Uri("https://learn.microsoft.com/en-us/troubleshoot/windows-server/performance/windows-registry-advanced-users")),
         new(
             T("« Il faut supprimer le fichier d'échange quand on a beaucoup de mémoire. »"),
             T("Sans fichier d'échange, Windows ne peut pas enregistrer le vidage mémoire d'un écran bleu, et la mémoire totale utilisable par les programmes (limite de validation) diminue."),

@@ -1329,13 +1329,140 @@ public sealed class MainViewModelTests
     });
 
     [Fact]
+    public void Opening_the_history_shows_the_fixes_only_when_nothing_has_to_be_asked() => UiThread.Run(async () =>
+    {
+        using var bench = new TestBench();
+        bench.Sessions.Add(Session("hier", DateTimeOffset.Now.AddDays(-1)));
+        var rights = false;
+        bench.ViewModel.CanReadJournalSilently = () => rights;
+
+        bench.ViewModel.SelectedTab = MainViewModel.TabHistory;
+        await bench.ViewModel.LoadShownJournalAsync();
+        Assert.Empty(bench.ViewModel.Sessions);
+        Assert.DoesNotContain("BrowseJournalAsync", bench.Fake.Calls);
+        Assert.Contains(Ui.ShowMyFixes, bench.ViewModel.JournalSummary, StringComparison.Ordinal);
+        Assert.Contains("Rien ne change tant que vous n'avez pas choisi quoi annuler", bench.ViewModel.JournalSummary, StringComparison.Ordinal);
+
+        // Droits ouverts depuis une autre page : la liste attend que l'Historique soit affiché, puis vient sans autre clic.
+        rights = true;
+        bench.ViewModel.SelectedTab = MainViewModel.TabFixes;
+        await bench.ViewModel.LoadShownJournalAsync();
+        Assert.DoesNotContain("BrowseJournalAsync", bench.Fake.Calls);
+        bench.ViewModel.SelectedTab = MainViewModel.TabHistory;
+        await Until(() => bench.ViewModel.Sessions.Count > 0);
+        Assert.Equal("hier", Assert.Single(bench.ViewModel.Sessions).Session.Id);
+
+        // Déjà lue : revenir sur la page ne relit rien. Et aucun audit n'a été lancé.
+        await bench.ViewModel.LoadShownJournalAsync();
+        Assert.Single(bench.Fake.Calls, "BrowseJournalAsync");
+        Assert.DoesNotContain("RunAuditAsync", bench.Fake.Calls);
+        Assert.Empty(bench.Questions);
+    });
+
+    [Fact]
+    public void An_engine_that_does_not_start_leaves_the_list_as_it_was_read() => UiThread.Run(async () =>
+    {
+        using var bench = new TestBench();
+        bench.Sessions.Add(Session("hier", DateTimeOffset.Now.AddDays(-1)));
+        var journal = bench.Fake.Answers["BrowseJournalAsync"];
+        var rights = false;
+        bench.ViewModel.CanReadJournalSilently = () => rights;
+        bench.Fake.Answers["BrowseJournalAsync"] = _ => new EngineException("Le moteur de MAUS n'a pas démarré.");
+        bench.ViewModel.SelectedTab = MainViewModel.TabHistory;
+
+        // Rien n'était lu : l'erreur remonte au bouton, et la page propose toujours « Voir mes corrections ».
+        await Assert.ThrowsAsync<EngineException>(() => bench.ViewModel.RefreshJournalAsync());
+        Assert.Contains(Ui.ShowMyFixes, bench.ViewModel.JournalSummary, StringComparison.Ordinal);
+        Assert.DoesNotContain("n'a pas pu être lu", bench.ViewModel.JournalSummary, StringComparison.Ordinal);
+
+        // Droits ouverts ensuite : la liste vient sans autre clic.
+        rights = true;
+        bench.Fake.Answers["BrowseJournalAsync"] = journal;
+        await bench.ViewModel.LoadShownJournalAsync();
+        Assert.Single(bench.ViewModel.Sessions);
+
+        // Droits refermés, liste affichée : un nouveau démarrage raté ne l'efface pas.
+        rights = false;
+        var summary = bench.ViewModel.JournalSummary;
+        bench.Fake.Answers["BrowseJournalAsync"] = _ => new EngineException("Le moteur de MAUS n'a pas démarré.");
+        await Assert.ThrowsAsync<EngineException>(() => bench.ViewModel.RefreshJournalAsync());
+        Assert.Single(bench.ViewModel.Sessions);
+        Assert.Equal(summary, bench.ViewModel.JournalSummary);
+    });
+
+    [Fact]
+    public void A_journal_that_failed_to_read_is_read_again_when_the_history_is_shown() => UiThread.Run(async () =>
+    {
+        using var bench = new TestBench();
+        bench.Sessions.Add(Session("hier", DateTimeOffset.Now.AddDays(-1)));
+        var journal = bench.Fake.Answers["BrowseJournalAsync"];
+        bench.ViewModel.SelectedTab = MainViewModel.TabHistory;
+        await Until(() => bench.ViewModel.Sessions.Count > 0);
+
+        // Fichier occupé : la page dit que le journal n'a pas pu être lu.
+        bench.Fake.Answers["BrowseJournalAsync"] = _ => new IOException("occupé");
+        await bench.ViewModel.RefreshJournalAsync();
+        Assert.Empty(bench.ViewModel.Sessions);
+        Assert.Contains("n'a pas pu être lu", bench.ViewModel.JournalSummary, StringComparison.Ordinal);
+
+        bench.Fake.Answers["BrowseJournalAsync"] = journal;
+        await bench.ViewModel.LoadShownJournalAsync();
+        Assert.Single(bench.ViewModel.Sessions);
+        Assert.DoesNotContain("n'a pas pu être lu", bench.ViewModel.JournalSummary, StringComparison.Ordinal);
+    });
+
+    [Fact]
+    public void A_history_that_could_not_load_by_itself_says_why_and_names_the_button() => UiThread.Run(async () =>
+    {
+        using var bench = new TestBench();
+        bench.Sessions.Add(Session("hier", DateTimeOffset.Now.AddDays(-1)));
+        var journal = bench.Fake.Answers["BrowseJournalAsync"];
+        Assert.Contains(Ui.Refresh, bench.ViewModel.JournalSummary, StringComparison.Ordinal);
+
+        bench.Fake.Answers["BrowseJournalAsync"] = _ => new EngineUnavailableException("Le moteur ne répond pas.");
+        bench.ViewModel.SelectedTab = MainViewModel.TabHistory;
+        await Until(() => bench.ViewModel.JournalSummary.Contains("n'a pas pu être lu", StringComparison.Ordinal));
+        Assert.Contains("Le moteur ne répond pas.", bench.ViewModel.JournalSummary, StringComparison.Ordinal);
+        Assert.Contains(Ui.Refresh, bench.ViewModel.JournalSummary, StringComparison.Ordinal);
+
+        // Relu ensuite : l'échec n'est plus dit.
+        bench.Fake.Answers["BrowseJournalAsync"] = journal;
+        await bench.ViewModel.RefreshJournalAsync();
+        Assert.Single(bench.ViewModel.Sessions);
+        Assert.DoesNotContain("n'a pas pu être lu", bench.ViewModel.JournalSummary, StringComparison.Ordinal);
+    });
+
+    [Fact]
+    public void The_list_of_fixes_says_how_to_undo_once_the_rights_are_closed() => UiThread.Run(async () =>
+    {
+        const string Reopen = "Pour annuler, cliquez d'abord sur";
+        using var bench = new TestBench();
+        bench.Sessions.Add(Session("hier", DateTimeOffset.Now.AddDays(-1)));
+        await bench.ViewModel.RunAuditAsync();
+        Assert.DoesNotContain(Reopen, bench.ViewModel.JournalSummary, StringComparison.Ordinal);
+
+        bench.ViewModel.CanReadJournalSilently = () => false;
+        Assert.Contains(Reopen, bench.ViewModel.JournalSummary, StringComparison.Ordinal);
+        Assert.Contains(Ui.EnableAllFeatures, bench.ViewModel.JournalSummary, StringComparison.Ordinal);
+
+        bench.ViewModel.CanReadJournalSilently = () => true;
+        Assert.DoesNotContain(Reopen, bench.ViewModel.JournalSummary, StringComparison.Ordinal);
+
+        // Rien à annuler : la phrase ne demande aucun droit.
+        bench.Sessions.Clear();
+        await bench.ViewModel.RunAuditAsync();
+        bench.ViewModel.CanReadJournalSilently = () => false;
+        Assert.DoesNotContain(Reopen, bench.ViewModel.JournalSummary, StringComparison.Ordinal);
+    });
+
+    [Fact]
     public void Rights_refused_before_anything_starts_keep_the_journal_already_read() => UiThread.Run(async () =>
     {
         using var bench = Audited(TestBench.Change("M06.a"));
         bench.Sessions.Add(Session("hier", DateTimeOffset.Now.AddDays(-1)));
         await bench.ViewModel.RunAuditAsync();
-        var summary = bench.ViewModel.JournalSummary;
         bench.ViewModel.CanReadJournalSilently = () => false;
+        var summary = bench.ViewModel.JournalSummary;
         bench.Fake.Answers["BrowseJournalAsync"] = _ => new EngineUnavailableException("moteur arrêté");
         bench.Fake.Answers["ApplyAsync"] = _ => new EngineDeclinedException("refusé");
         bench.Fake.Answers["RevertAsync"] = _ => new EngineDeclinedException("refusé");
@@ -1363,7 +1490,8 @@ public sealed class MainViewModelTests
         await bench.ViewModel.ApplyAsync();
 
         Assert.Equal("refusé", bench.ViewModel.FixReport);
-        Assert.Contains("pas encore été lu", bench.ViewModel.JournalSummary, StringComparison.Ordinal);
+        Assert.Contains("n'a pas pu être lu", bench.ViewModel.JournalSummary, StringComparison.Ordinal);
+        Assert.DoesNotContain("Aucune séance", bench.ViewModel.JournalSummary, StringComparison.Ordinal);
     });
 
     [Fact]

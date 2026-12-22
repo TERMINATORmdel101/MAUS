@@ -141,7 +141,7 @@ public static class Ui
 
     public static string FpsGpu => T("CARTE GRAPHIQUE");
 
-    public static string FpsAverageTip => T("Images par seconde de la dernière seconde. La moyenne des dix dernières secondes est écrite au-dessus, à côté du nom du jeu.");
+    public static string FpsAverageTip => T("Images par seconde de la dernière seconde. La moyenne des dix dernières secondes est écrite au-dessus, à côté du nom du jeu.") + " " + T("Si le jeu utilise la génération d'images, ce chiffre peut compter des images fabriquées par la carte graphique.");
 
     public static string FpsLowTip => T("Images par seconde des images les plus lentes : 1 % (ou 0,1 %) des images ont duré au moins aussi longtemps. Un chiffre bas par rapport à la moyenne se ressent comme des saccades.");
 
@@ -261,6 +261,9 @@ public static class Ui
     public static string FollowIntro => T("Ce qui a bougé sur ce PC au fil du temps, d'après ce que MAUS a déjà relevé ici. Rien ne part de ce PC.");
 
     public static string Refresh => T("Actualiser");
+
+    /// <summary>Historique sans droits : le bouton qui lit le journal, avec l'accord demandé par Windows.</summary>
+    public static string ShowMyFixes => T("Voir mes corrections");
 
     public static string RevertSession => T("Annuler cette séance");
 

@@ -150,6 +150,10 @@ public class HardwareHealthModuleTests
 
         Assert.Equal(FindingStatus.Warning, Status(findings, "M11.free-space"));
         Assert.Equal("ms-settings:storagerecommendations", findings.Single(f => f.Id == "M11.free-space").SettingsPage);
+        Assert.EndsWith(Maus.Core.Fixes.AdviceTexts.WhatTakesSpace, findings.Single(f => f.Id == "M11.free-space").Advice, StringComparison.Ordinal);
+
+        var enough = await Detect(Context(NvmeDisk(), trimOutput: FrenchTrimOn, files: new FakeFiles().SetDrive(@"C:\", 150 * Gigabyte, 200 * Gigabyte)));
+        Assert.Null(enough.Single(f => f.Id == "M11.free-space").Advice);
     }
 
     [Theory]

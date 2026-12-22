@@ -27,9 +27,12 @@ public sealed partial class MainViewModel
     }
 
     /// <summary>Texte de la carte avant toute demande. Droits ouverts, « Toutes les fonctionnalités » n'est plus à l'écran : il n'en est pas question.</summary>
-    internal static string RestorePointsIntro(bool full) => full
+    internal static string RestorePointsIntro(bool full) => (full
         ? T("Les points de restauration de Windows permettent de remettre les réglages et les programmes du système comme à une date passée, sans toucher à vos documents. « Afficher les points » les liste.")
-        : T("Les points de restauration de Windows permettent de remettre les réglages et les programmes du système comme à une date passée, sans toucher à vos documents. « Afficher les points » les liste : ce bouton demande d'abord « Toutes les fonctionnalités », en haut de la fenêtre.");
+        : T("Les points de restauration de Windows permettent de remettre les réglages et les programmes du système comme à une date passée, sans toucher à vos documents. « Afficher les points » les liste : ce bouton demande d'abord « Toutes les fonctionnalités », en haut de la fenêtre."))
+        + " " + (full
+            ? T("Pour défaire une correction de MAUS, utilisez plutôt la liste des corrections, sur cette même page.")
+            : T("Pour défaire une correction de MAUS, utilisez plutôt « Voir mes corrections »."));
 
     public ICommand ShowRestorePointsCommand => _showRestorePoints ??= new AsyncCommand(ShowRestorePointsAsync);
 

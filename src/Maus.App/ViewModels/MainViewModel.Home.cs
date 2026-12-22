@@ -113,6 +113,7 @@ public sealed partial class MainViewModel
                 if (value == TabHistory)
                 {
                     Maus.Core.Diagnostics.BackgroundTasks.Forget(LoadKeptRefreshRatesAsync(), "fréquences d'écran gardées");
+                    Maus.Core.Diagnostics.BackgroundTasks.Forget(LoadShownJournalAsync(), "journal : ouverture de l'Historique");
                 }
             }
         }
@@ -421,6 +422,11 @@ public sealed partial class MainViewModel
                 if (EngineHost.IsElevated && CanAuditAfterRights && preferences.AuditWhenElevated)
                 {
                     Maus.Core.Diagnostics.BackgroundTasks.Forget(TestAndSayFailureAsync(), "audit après les droits administrateur", ex => Say(Maus.Core.Diagnostics.ErrorText.For(ex)));
+                }
+                else
+                {
+                    // L'audit relit déjà le journal ; sans lui, la page Historique affichée montre sa liste sans autre clic.
+                    Maus.Core.Diagnostics.BackgroundTasks.Forget(LoadShownJournalAsync(), "journal : droits administrateur ouverts");
                 }
             });
         }), "choix protégés après les droits administrateur", _ => { });

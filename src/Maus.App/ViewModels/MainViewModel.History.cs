@@ -88,12 +88,18 @@ public sealed partial class MainViewModel
         {
             var summary = !_journalRead
                 ? CanReadJournalSilently()
-                    ? T("Le journal n'a pas encore été lu : il s'affichera après un audit ou une correction.")
-                    : T("Le journal se lit avec les droits administrateur : cliquez sur « Toutes les fonctionnalités », en haut de la fenêtre, puis sur « Actualiser ».")
+                    ? _journalFailure is { } failure
+                        ? T("Le journal des corrections n'a pas pu être lu : {0}", failure) + "\n" + T("Pour réessayer, cliquez sur « Actualiser ».")
+                        : T("Le journal n'a pas encore été lu. S'il ne s'affiche pas tout seul, cliquez sur « Actualiser ».")
+                    : T("Pour voir les corrections faites par MAUS et choisir celles à annuler, cliquez sur « Voir mes corrections ». Windows vous demandera votre accord. Rien ne change tant que vous n'avez pas choisi quoi annuler.")
                 : Sessions.Count == 0 && _journalNotice is null
                 ? T("Aucune séance dans le journal des corrections.")
                 : T("Vous pouvez annuler une séance entière ou une seule correction, sauf mention contraire : MAUS remet les valeurs d'origine enregistrées avant d'écrire. Une valeur que vous (ou Windows) avez changée depuis est laissée telle quelle.");
-            return ShownText.WithSignsKept(string.Join("\n", new[] { summary, _journalNotice, _journalListing?.SetAsideNotice, _journalRead ? ChangedSinceNote(today: false) : null }.Where(t => t is not null)))!;
+            // La liste reste affichée quand les droits se referment, mais ses boutons d'annulation deviennent gris : dire comment les rallumer.
+            var reopen = _journalRead && !CanReadJournalSilently() && Sessions.Any(s => s.CanRevert)
+                ? T("Pour annuler, cliquez d'abord sur « Toutes les fonctionnalités », en haut de la fenêtre.")
+                : null;
+            return ShownText.WithSignsKept(string.Join("\n", new[] { summary, reopen, _journalNotice, _journalListing?.SetAsideNotice, _journalRead ? ChangedSinceNote(today: false) : null }.Where(t => t is not null)))!;
         }
     }
 
@@ -127,6 +133,9 @@ public sealed partial class MainViewModel
     /// <see cref="_journalNotice"/>, qui vaut le temps d'une lecture : cet avis-là reste, et ne doit pas faire taire les autres cartes.
     /// </summary>
     private JournalListing? _journalListing;
+
+    /// <summary>Raison de la dernière relecture automatique ratée, dite par la page Historique tant que le journal n'est pas lu ; <c>null</c> sinon.</summary>
+    private string? _journalFailure;
 
     /// <summary>
     /// Une correction du journal a besoin d'être regardée (retour arrière raté, écriture interrompue) ; <c>null</c> sinon. Aussi dit
@@ -202,6 +211,7 @@ public sealed partial class MainViewModel
     {
         _untouchedReading = _journalRead;
         _journalRead = false;
+        _journalFailure = null;
         OnPropertyChanged(nameof(JournalSummary));
     }
 
@@ -235,7 +245,7 @@ public sealed partial class MainViewModel
     private bool _onlyVerifying;
 
     /// <param name="withoutAsking">Rien n'a été demandé par l'utilisateur : moteur arrêté, le journal reste tel qu'il était lu, sans aucune autorisation demandée.</param>
-    private async Task RefreshJournalAsync(bool withoutAsking = false)
+    internal async Task RefreshJournalAsync(bool withoutAsking = false)
     {
         IReadOnlyList<JournalSession> sessions;
         var complete = false;
@@ -252,9 +262,11 @@ public sealed partial class MainViewModel
             _journalListing = listing;
             complete = listing.Unreadable == 0;
         }
-        catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException or JournalUnsafeException
-            || (ex is Maus.Core.Engine.Broker.EngineException and not Maus.Core.Engine.Broker.EngineDeclinedException and not Maus.Core.Engine.Broker.EngineUnavailableException))
+        catch (Exception ex) when ((withoutAsking || CanReadJournalSilently())
+            && (ex is System.IO.IOException or UnauthorizedAccessException or JournalUnsafeException
+                || (ex is Maus.Core.Engine.Broker.EngineException and not Maus.Core.Engine.Broker.EngineDeclinedException and not Maus.Core.Engine.Broker.EngineUnavailableException)))
         {
+            // Droits demandés et toujours fermés : le moteur n'a pas démarré, le journal n'est pas en cause. L'erreur remonte, et la liste déjà lue reste.
             sessions = [];
             _journalListing = null;
             _journalNotice = T("Le journal des corrections n'a pas pu être lu : {0}", Maus.Core.Diagnostics.ErrorText.For(ex));
@@ -274,6 +286,7 @@ public sealed partial class MainViewModel
 
         // Seulement ici : un journal jamais lu (autorisation refusée, moteur tombé) ne doit pas passer pour un journal vide.
         _journalRead = true;
+        _journalFailure = null;
 
         // Une séance qui n'a pas pu être lue cette fois est peut-être celle de l'avis : il reste, au lieu de passer pour réglé.
         JournalAlert = AlertOf(sessions, _accountSid) ?? (complete ? null : JournalAlert);
@@ -690,10 +703,20 @@ public sealed partial class MainViewModel
         return summary;
     }
 
+    /// <summary>
+    /// Page Historique affichée : la liste se charge d'elle-même dès que le journal se lit sans rien demander (moteur en marche, ou MAUS lancé
+    /// en administrateur), et de nouveau si la dernière lecture a échoué. Aucun audit n'est lancé. « Voir mes corrections » ou « Actualiser »
+    /// déjà en cours : cette lecture-là suffit.
+    /// </summary>
+    internal Task LoadShownJournalAsync() =>
+        SelectedTab == TabHistory && (!_journalRead || _journalListing is null) && !IsWriting && RefreshJournalCommand.CanExecute(null) && CanReadJournalSilently()
+            ? TryRefreshJournalAsync()
+            : Task.CompletedTask;
+
     /// <summary>Après un audit ou une annulation : moteur arrêté entre-temps, relire le journal demanderait une autorisation que personne n'a voulue.</summary>
     private Task RefreshJournalUnlessEngineStoppedAsync() => RefreshJournalAsync(withoutAsking: true);
 
-    /// <summary>La même relecture, après une écriture : son échec ne change rien à ce qui a été fait, ni au compte rendu déjà affiché.</summary>
+    /// <summary>La même relecture, après une écriture ou à l'ouverture de l'Historique : son échec ne change rien à ce qui a été fait, ni au compte rendu déjà affiché. La page Historique le dit.</summary>
     private async Task TryRefreshJournalAsync()
     {
         try
@@ -703,6 +726,8 @@ public sealed partial class MainViewModel
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             Maus.Core.Diagnostics.CrashLog.Write(ex, "relecture du journal");
+            _journalFailure = Maus.Core.Diagnostics.ErrorText.For(ex);
+            OnPropertyChanged(nameof(JournalSummary));
         }
     }
 }

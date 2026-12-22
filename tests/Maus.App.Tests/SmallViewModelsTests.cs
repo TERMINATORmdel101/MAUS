@@ -703,6 +703,30 @@ public sealed class SmallViewModelsTests
         Assert.DoesNotContain("Seuils de ce diagnostic", end, StringComparison.Ordinal);
     });
 
+    /// <summary>Une première lecture en échec finit le diagnostic : la page le dit, et le bouton peut resservir.</summary>
+    [Fact]
+    public void A_diagnosis_whose_first_reading_fails_ends_and_says_so() => UiThread.Run(async () =>
+    {
+        using var bench = new TestBench();
+        bench.Fake.Answers["SampleSensorsAsync"] = _ => new TimeoutException("essai");
+        List<string> said = [];
+        using var workshop = new WorkshopViewModel((_, _) => true, bench.Store) { DiagnosisStep = TimeSpan.FromMilliseconds(1), TestEnded = said.Add };
+        var failures = 0;
+        workshop.SampleFailed += (_, _) =>
+        {
+            if (++failures == 1)
+            {
+                throw new InvalidOperationException("lecture");
+            }
+        };
+
+        await Call(workshop, "DiagnoseAsync");
+
+        Assert.False(workshop.IsDiagnosing);
+        Assert.StartsWith("Le diagnostic n'a pas pu aboutir", workshop.DiagnosisStatus, StringComparison.Ordinal);
+        Assert.StartsWith("Le diagnostic n'a pas pu aboutir", Assert.Single(said), StringComparison.Ordinal);
+    });
+
     /// <summary>À deux mesures par seconde, une minute compte 120 mesures : le début pèse autant que la fin.</summary>
     [Fact]
     public void A_diagnosis_judges_the_whole_minute_even_with_two_readings_per_second() => UiThread.Run(async () =>
@@ -2014,6 +2038,51 @@ public sealed class SmallViewModelsTests
     }
 
     [Fact]
+    public void Maus_in_the_list_of_updates_says_where_its_new_version_is()
+    {
+        var maus = new SoftwareChoice(new("MAUS", "terminatormdel101.maus", "1.0", "1.1"));
+        Assert.False(maus.CanUpdate);
+        Assert.False(maus.IsChecked);
+        Assert.StartsWith("1.0 → 1.1 · c'est MAUS lui-même", maus.Detail, StringComparison.Ordinal);
+        Assert.DoesNotContain("tronqué", maus.Detail, StringComparison.Ordinal);
+        Assert.Contains(TestBench.Shown("« " + Ui.AboutTitle + " »"), TestBench.Shown(maus.Detail), StringComparison.Ordinal);
+        Assert.Contains(TestBench.Shown("« " + Ui.CheckNewVersion + " »"), TestBench.Shown(maus.Detail), StringComparison.Ordinal);
+
+        var cut = new SoftwareChoice(new("Nom coupé", "Exemple.Nom…", "3.0", "3.1"));
+        Assert.False(cut.CanUpdate);
+        Assert.Contains("identifiant tronqué par winget", cut.Detail, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void The_help_of_a_fix_gives_what_its_card_shows()
+    {
+        var row = new ChangeViewModel(TestBench.Change("M06.a", warning: "Avertissement") with { Risk = "Risque" });
+        Assert.Equal(string.Join(" ", row.Description, row.Risk, row.Warning), row.Help);
+
+        var told = new List<string?>();
+        row.PropertyChanged += (_, e) => told.Add(e.PropertyName);
+        row.AppliedOn = DateTimeOffset.Now;
+        Assert.EndsWith(row.ComeBackNote, row.Help, StringComparison.Ordinal);
+        Assert.Contains(nameof(ChangeViewModel.Help), told);
+
+        Assert.Equal("Explication", new ChangeViewModel(TestBench.Change("M06.b")).Help);
+    }
+
+    /// <summary>10,5 points sur le papier, et un long texte tient sur plusieurs pages A4.</summary>
+    [Fact]
+    public void The_printed_page_is_large_enough_to_read() => UiThread.Run(() =>
+    {
+        var document = ReportPrinter.Layout(string.Join(Environment.NewLine, Enumerable.Repeat("Une ligne du dossier, assez longue pour passer à la suivante sur une page de papier ordinaire, sans rien perdre au bout.", 120)), 794, 1123);
+        Assert.Equal(10.5, document.FontSize * 72 / 96);
+
+        var pages = ((System.Windows.Documents.IDocumentPaginatorSource)document).DocumentPaginator;
+        pages.ComputePageCount();
+        Assert.InRange(pages.PageCount, 2, 8);
+        Assert.Equal(794, pages.GetPage(0).Size.Width);
+        return Task.CompletedTask;
+    });
+
+    [Fact]
     public void A_copy_with_nothing_to_copy_says_so() => UiThread.Run(() =>
     {
         using var bench = new TestBench();
@@ -2381,7 +2450,11 @@ public sealed class SmallViewModelsTests
     {
         Assert.Contains("« Toutes les fonctionnalités »", MainViewModel.RestorePointsIntro(full: false), StringComparison.Ordinal);
         Assert.DoesNotContain("Toutes les fonctionnalités", MainViewModel.RestorePointsIntro(full: true), StringComparison.Ordinal);
-        Assert.EndsWith("« Afficher les points » les liste.", MainViewModel.RestorePointsIntro(full: true), StringComparison.Ordinal);
+        Assert.Contains("« Afficher les points » les liste.", MainViewModel.RestorePointsIntro(full: true), StringComparison.Ordinal);
+
+        // L'outil de Windows remet tout le PC à une date passée : pour une correction de MAUS, la carte renvoie à la liste de la page.
+        Assert.EndsWith("utilisez plutôt « " + Ui.ShowMyFixes + " ».", MainViewModel.RestorePointsIntro(full: false), StringComparison.Ordinal);
+        Assert.EndsWith("utilisez plutôt la liste des corrections, sur cette même page.", MainViewModel.RestorePointsIntro(full: true), StringComparison.Ordinal);
 
         using var bench = new TestBench();
         Assert.Equal(TestBench.Shown(MainViewModel.RestorePointsIntro(ElevationState.Current.IsFull)), bench.ViewModel.RestorePointsText);
