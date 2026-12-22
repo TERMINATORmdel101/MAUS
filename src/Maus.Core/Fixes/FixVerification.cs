@@ -72,10 +72,12 @@ public static class FixVerification
                 return new VerifiedOutcome(outcome, EffectCheck.NotChecked, T("Appliqué ; l'effet n'a pas pu être relu par le nouvel audit."));
             }
 
+            // Marqué « voulu » pendant les corrections, le constat n'est plus qu'une information : c'est l'état qu'il avait avant la marque
+            // qui dit si la correction a tenu.
             // Un réglage laissé au choix et le mode des effets visuels restent une information même quand la valeur n'a pas tenu, et sont
             // conformes sinon (voir aussi WindowsUndid) : pour eux, une information n'est pas une confirmation.
             var settled = finding.Status == FindingStatus.Ok
-                || (finding.Status == FindingStatus.Info && !finding.IsChoice && finding.Id != "M06.visualfx-mode");
+                || (finding.Status == FindingStatus.Info && finding.AcknowledgedFrom is null && !finding.IsChoice && finding.Id != "M06.visualfx-mode");
 
             // Le constat ne fait que relire la valeur écrite : il ne confirme pas l'effet, quelle que soit l'édition de Windows.
             if (change.UnreadableEffect is { } unreadable && settled)

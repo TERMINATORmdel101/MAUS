@@ -283,6 +283,8 @@ public sealed partial class MainViewModel : ObservableObject
             _refusedChoice = null;
         }
 
+        _auditIsReading = true;
+        _auditReadsChoices = CanReadJournalSilently();
         IsRunning = true;
         Completed = 0;
         SavedReport = null;
@@ -306,7 +308,7 @@ public sealed partial class MainViewModel : ObservableObject
                 }
 
                 Completed++;
-                StatusText = T("Audit en cours… {0}/{1}", Completed, ModuleCount);
+                StatusText = T("Audit en cours… {0}/{1}", Completed, ModuleCount) + (ChoiceDuringAuditAnswer is { } answer ? " " + answer : string.Empty);
             });
 
             var run = await Engine.RunAuditAsync(progress, CanStopAudit ? stop.Token : CancellationToken.None);
@@ -314,6 +316,7 @@ public sealed partial class MainViewModel : ObservableObject
             SystemSummary = T("{0} {1} (build {2})", context.Windows.ProductName, context.Windows.DisplayVersion, context.Windows.FullBuild) + " · " +
                             $"{Labels.Of(context.Hardware.FormFactor)} · {context.Hardware.Cpu.DisplayName}";
             _results = [.. run.Results];
+            _auditIsReading = false;
             // Les comptes sont déjà sous le score et dans « À traiter d'abord » : ici, seulement l'heure de l'audit.
             StatusText = context.IsElevated ? T("Audit terminé à {0:t}.", DateTime.Now) : T("Audit sans droits administrateur terminé à {0:t}.", DateTime.Now);
             OnPropertyChanged(nameof(SelectedModule));
@@ -370,6 +373,7 @@ public sealed partial class MainViewModel : ObservableObject
                 RefreshDashboard();
             }
 
+            await ReadChoicesOfThisAuditAsync();
             await RecordHealthAsync();
             await RecordSnapshotAsync(context.Windows.FullBuild, context.ElevatedAsAnotherUser);
             await RecordHealthLogAsync(context.IsElevated, forLanguage);
@@ -408,6 +412,9 @@ public sealed partial class MainViewModel : ObservableObject
         }
         finally
         {
+            // Audit en échec : ces choix valent pour les constats d'avant, qui restent affichés.
+            _auditIsReading = false;
+            await ReadChoicesOfThisAuditAsync();
             _auditStop = null;
             CanStopAudit = false;
             _notReadAgain = !fresh && (_notReadAgain || _onlyVerifying);
@@ -431,6 +438,63 @@ public sealed partial class MainViewModel : ObservableObject
         }
 
         return fresh;
+    }
+
+    /// <summary>Un audit est parti et ses résultats ne sont pas encore là : il a pu lire les choix d'avant.</summary>
+    private bool _auditIsReading;
+
+    /// <summary>Cet audit est parti avec les droits : sans eux, il ne lit ni ne montre aucun choix, même si les droits s'ouvrent pendant sa lecture.</summary>
+    private bool _auditReadsChoices;
+
+    /// <summary>Modules dont un choix (« voulu », profil Game Bar…) a été enregistré pendant cette lecture.</summary>
+    private readonly HashSet<string> _choicesDuringAudit = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// La réponse à un choix enregistré pendant cette lecture, gardée à la suite de l'avancement : la marque ne se voit pas encore.
+    /// <c>null</c> : aucun choix, ou le dernier a été refusé.
+    /// </summary>
+    private string? ChoiceDuringAuditAnswer =>
+        _choicesDuringAudit.Count == 0 || _refusedChoice is not null ? null
+        : _auditReadsChoices && CanReadJournalSilently() ? T("Choix enregistré : MAUS en tiendra compte à la fin de l'audit en cours.")
+        : T("Choix enregistré : il compte à partir du prochain audit.");
+
+    /// <summary>
+    /// Fin de la lecture : ces modules sont relus avec les nouveaux choix, une seule fois. Sans cela, un constat marqué « voulu » pendant
+    /// l'audit y reviendrait sans sa marque, avec sa correction cochée. Audit parti sans droits, ou droits refermés : rien n'est redemandé, le
+    /// prochain audit en tient compte. La fin de l'audit dit lequel des deux.
+    /// </summary>
+    private async Task ReadChoicesOfThisAuditAsync()
+    {
+        string[] modules = [.. _choicesDuringAudit];
+        _choicesDuringAudit.Clear();
+        if (modules.Length == 0)
+        {
+            return;
+        }
+
+        var ended = StatusText;
+        var readAgain = _auditReadsChoices && _lastContext is not null && !IsLimitedAudit && CanReadJournalSilently();
+        try
+        {
+            if (readAgain)
+            {
+                await RefreshModulesAsync(modules);
+            }
+
+            if (_refusedChoice is null)
+            {
+                StatusText = ended + " " + (readAgain
+                    ? T("Choix enregistré : les constats et les corrections sont mis à jour.")
+                    : T("Choix enregistré : il compte à partir du prochain audit."));
+            }
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            // L'audit garde sa propre fin : le refus se dit après elle.
+            CrashLog.Write(ex, "choix enregistré pendant l'audit");
+            ReportChoiceError(ex);
+            StatusText = ended;
+        }
     }
 
     /// <summary>

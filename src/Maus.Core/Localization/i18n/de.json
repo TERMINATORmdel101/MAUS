@@ -1101,6 +1101,7 @@
   "Choix de notification annulé : rien n'a changé.": "Benachrichtigungsauswahl abgebrochen: Es hat sich nichts geändert.",
   "Choix des modules annulé : rien n'a changé.": "Modulauswahl abgebrochen: Nichts wurde geändert.",
   "Choix des modules enregistré : il compte à partir du prochain audit.": "Modulauswahl gespeichert: Sie gilt ab dem nächsten Audit.",
+  "Choix enregistré : MAUS en tiendra compte à la fin de l'audit en cours.": "Auswahl gespeichert: MAUS berücksichtigt sie am Ende des laufenden Audits.",
   "Choix enregistré : il compte à partir du prochain audit.": "Auswahl gespeichert: Sie gilt ab dem nächsten Audit.",
   "Choix enregistré : les constats et les corrections sont mis à jour.": "Auswahl gespeichert: Die Befunde und Korrekturen wurden aktualisiert.",
   "Choix enregistré.": "Auswahl gespeichert.",

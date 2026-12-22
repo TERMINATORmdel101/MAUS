@@ -116,6 +116,19 @@ public class FixVerificationTests
         Assert.Equal(EffectCheck.Confirmed, Verify(plain, FindingStatus.Info, Pro).Check);
     }
 
+    /// <summary>Marqué « voulu » pendant les corrections, le constat devient une information : l'état d'avant la marque dit si la correction a tenu.</summary>
+    [Theory]
+    [InlineData(ChangeEffect.Immediate, EffectCheck.NoEffect)]
+    [InlineData(ChangeEffect.Restart, EffectCheck.PendingRestart)]
+    public void A_finding_marked_during_the_fixes_does_not_confirm_them(ChangeEffect effect, EffectCheck expected)
+    {
+        var change = Change("M04.a", @"SOFTWARE\Microsoft\Other", effect);
+        var applied = new ApplyResult(null, [new ChangeOutcome("M04.a", "t", ChangeStatus.Applied, "ok", effect)], null);
+        var marked = Found("M04.a", FindingStatus.Info) with { AcknowledgedFrom = FindingStatus.Improvable };
+
+        Assert.Equal(expected, FixVerification.CompareWithAudit([change], applied, [new ModuleResult("M04", "t", [marked], TimeSpan.Zero)], Pro).Single().Check);
+    }
+
     [Fact]
     public void Failed_verification_audit_leaves_changes_not_checked_instead_of_without_effect()
     {

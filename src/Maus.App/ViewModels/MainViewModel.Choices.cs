@@ -59,13 +59,15 @@ public sealed partial class MainViewModel
     /// mesures perdrait son bilan ; une mesure de batterie ou de latence, un test de connexion, une analyse du disque ou un diagnostic,
     /// son résultat. Un test qui se prépare poserait sa question, puis partirait, sans fenêtre pour le montrer ni l'arrêter.
     /// La fenêtre qui remplace celle-ci ne saurait plus qu'un benchmark tourne, et personne ne garderait sa passe.
+    /// « C'est fait, vérifiez » répondrait dans l'ancienne fenêtre, et la liste des logiciels à mettre à jour s'ouvrirait après elle.
     /// Un relevé arrêté compte jusqu'à ce que son bilan soit complet. La balade Wi-Fi n'en fait pas partie : elle n'a pas de bilan.
     /// </summary>
     internal bool IsBusyForLanguageChange =>
         IsRunning || IsWriting || _simpleBusy || Workshop.IsTestRunning || Workshop.IsPreparingTest || Workshop.IsRecording || Workshop.IsFinishingRecording
         || _monitorWindow is { IsRecordingByHand: true } or { IsFinishingRecording: true }
         || Workshop.IsBatteryMeasuring || Workshop.IsNetTesting || Workshop.IsScanning || Workshop.IsDiagnosing || Workshop.IsLatencyRunning
-        || Workshop.IsBenchmarkRunning || Views.ToolWindow.IsRunning || IsCreatingRestorePoint || Workshop.IsCreatingRestorePoint;
+        || Workshop.IsBenchmarkRunning || Views.ToolWindow.IsRunning || IsCreatingRestorePoint || Workshop.IsCreatingRestorePoint
+        || _rechecking || IsCheckingSoftware;
 
     public ChoiceOption<string> LanguageChoice
     {
@@ -415,9 +417,18 @@ public sealed partial class MainViewModel
             modules = modules.Append(WindowsUpdateModuleId);
         }
 
-        await UpdatePreferencesAsync(
-            p => related.Aggregate(p, (preferences, x) => acknowledge ? preferences.Acknowledge(x.Finding, now) : preferences.Unacknowledge(x.Finding.Id)),
-            [.. modules.Distinct(StringComparer.Ordinal)]);
+        try
+        {
+            await UpdatePreferencesAsync(
+                p => related.Aggregate(p, (preferences, x) => acknowledge ? preferences.Acknowledge(x.Finding, now) : preferences.Unacknowledge(x.Finding.Id)),
+                [.. modules.Distinct(StringComparer.Ordinal)]);
+        }
+        catch (Maus.Core.Engine.Broker.EngineException ex)
+        {
+            // Moteur arrêté entre l'enregistrement et la relecture : dit comme pour les autres choix, et la marque vaut au prochain audit.
+            CrashLog.Write(ex, "constat « voulu » : relecture");
+            ReportChoiceError(ex);
+        }
     }
 
     /// <summary>
@@ -463,7 +474,14 @@ public sealed partial class MainViewModel
 
         ForgetRefusedChoice();
 
-        if (_lastContext is not null)
+        // Un audit lit en ce moment, peut-être avec les choix d'avant : ces modules sont relus à sa fin, s'il se fait avec les droits.
+        if (_auditIsReading && moduleIds.Length > 0)
+        {
+            _choicesDuringAudit.UnionWith(moduleIds);
+            _lastContext = _lastContext is null ? null : _lastContext with { Preferences = updated };
+            StatusText = ChoiceDuringAuditAnswer ?? StatusText;
+        }
+        else if (_lastContext is not null)
         {
             _lastContext = _lastContext with { Preferences = updated };
             await RefreshModulesAsync(moduleIds);

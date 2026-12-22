@@ -1101,6 +1101,7 @@
   "Choix de notification annulé : rien n'a changé.": "Notification choice cancelled: nothing has changed.",
   "Choix des modules annulé : rien n'a changé.": "Module choice cancelled: nothing changed.",
   "Choix des modules enregistré : il compte à partir du prochain audit.": "Module choice saved: it applies from the next audit.",
+  "Choix enregistré : MAUS en tiendra compte à la fin de l'audit en cours.": "Choice saved: MAUS will take it into account when the current audit ends.",
   "Choix enregistré : il compte à partir du prochain audit.": "Choice saved: it counts from the next audit.",
   "Choix enregistré : les constats et les corrections sont mis à jour.": "Choice saved: findings and fixes are updated.",
   "Choix enregistré.": "Choice saved.",
