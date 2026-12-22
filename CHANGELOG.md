@@ -38,6 +38,14 @@ Déjà écrit, pas encore publié.
 - **Charge combinée** : quand le test réussit, MAUS rappelle que la carte graphique n'a fait que des copies de mémoire. Pour l'éprouver, il faut aussi lancer le benchmark.
 - **Mes résultats précédents** : les courbes de température maximale du processeur et de la carte graphique sont retirées. Elles mélangeaient des moments de repos et de jeu, et ne permettaient aucune conclusion. L'usure et la température des disques et la capacité de la batterie gardent leur courbe.
 
+### Rapport
+
+- **Le rapport avant/après survit au redémarrage.** Quand une correction demande de redémarrer, MAUS retrouve ensuite les corrections du jour dans son journal et compare le PC avec l'audit d'avant la première. Le contrôle technique fait de même. Une correction faite par un autre compte du PC n'y entre pas ; sans audit complet du même jour, rien n'est comparé.
+- **Une correction qui n'est plus en place est dite telle** dans le rapport, au lieu d'« Appliqué ».
+- **Le score d'avant est écrit sous le nouveau** (« avant : 64/100 »), seulement quand les deux chiffres se comparent vraiment.
+- Un rapport enregistré après un audit sans droits administrateur dit que des corrections du jour manquent peut-être, et comment les y mettre. Rien n'est demandé à Windows. Si le journal n'a pas pu être lu, il suffit d'enregistrer de nouveau : MAUS le relit.
+- **« Afficher dans le dossier »** : après l'enregistrement d'un rapport ou du contrôle technique, un bouton ouvre l'Explorateur sur le fichier. S'il a été déplacé, MAUS ouvre le dossier où il était, ou dit qu'il ne le retrouve plus. Si MAUS est lancé en administrateur, il n'y a pas de bouton : la réponse donne l'emplacement.
+
 ## 0.8.9 — 25/12/2026 — la version corrigée : plusieurs centaines de corrections, dans toutes les pages
 
 Pas de grande nouveauté : MAUS a été relu en entier par Claude (une IA d'Anthropic), page par page et contrôle par contrôle, et ce qui était faux, flou ou coupé a été corrigé. Trois idées reviennent partout : MAUS n'affirme que ce qu'il a lu, il dit ce qui s'est passé quand quelque chose échoue, et le même problème n'est compté qu'une fois. Si vous venez de la 0.8.8, les corrections de la 0.8.8.1 sont comprises. Le moteur administrateur garde ses 31 opérations.

@@ -233,6 +233,8 @@ public static class Ui
 
     public static string SaveReportTip => T("Une page à garder (ce qui a été vu, ce qui a été changé, et comment l'annuler), ou les constats en JSON ou CSV : à choisir en bas de la fenêtre d'enregistrement");
 
+    public static string ShowSavedReport => T("Afficher dans le dossier");
+
     public static string RestartExplorer => T("Redémarrer l'Explorateur");
 
     public static string RestartExplorerTip => T("Rend visibles les corrections qui attendent ce redémarrage, sans fermer la session");
@@ -870,7 +872,7 @@ public static class Ui
 
     public static string SaveCheck => T("Enregistrer le contrôle technique");
 
-    public static string TipSaveCheck => T("Une page qui réunit le dernier audit, les résultats des tests et les corrections faites depuis l'ouverture de MAUS, pratique pour acheter ou vendre un PC. Noms du compte et du PC masqués ; un nom donné à un appareil peut rester : relisez avant d'envoyer.");
+    public static string TipSaveCheck => T("Une page qui réunit le dernier audit, les résultats des tests et les corrections faites aujourd'hui ou depuis l'ouverture de MAUS, pratique pour acheter ou vendre un PC. Noms du compte et du PC masqués ; un nom donné à un appareil peut rester : relisez avant d'envoyer.");
 
     public static string TipNeedsAudit => T("Disponible après un audit. Lancez-le depuis l'accueil.");
 

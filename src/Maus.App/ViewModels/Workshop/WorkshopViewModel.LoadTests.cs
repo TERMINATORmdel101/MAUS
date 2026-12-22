@@ -97,7 +97,18 @@ public sealed partial class WorkshopViewModel
 
     public bool HasCheckHint => CheckHint.Length > 0;
 
-    public void ShowCheckHint(string text) => CheckHint = text;
+    /// <param name="saved">Le document que cette phrase dit enregistré ; <c>null</c> pour toute autre réponse.</param>
+    public void ShowCheckHint(string text, string? saved = null)
+    {
+        CheckHint = text;
+        SavedCheck = saved;
+        OnPropertyChanged(nameof(HasSavedCheck));
+    }
+
+    /// <summary>Le contrôle technique dont <see cref="CheckHint"/> donne l'emplacement ; <c>null</c> sinon.</summary>
+    internal string? SavedCheck { get; private set; }
+
+    public bool HasSavedCheck => SavedCheck is not null;
 
     private double? CpuDegrees() => Live.Samples.LastOrDefault()?.CpuTemperatureC;
 

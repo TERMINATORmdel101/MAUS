@@ -101,8 +101,8 @@ public sealed partial class MainViewModel : ObservableObject
     public IMausEngine Engine { get; init; } = EngineHost.Current;
 
     /// <summary>
-    /// Contrôle technique du PC : le dernier audit, les résultats du bilan complet et les corrections faites depuis l'ouverture de MAUS, sur
-    /// une page où le nom du compte et celui du PC sont masqués.
+    /// Contrôle technique du PC : le dernier audit, les résultats du bilan complet et les corrections faites aujourd'hui ou depuis l'ouverture
+    /// de MAUS, sur une page où le nom du compte et celui du PC sont masqués.
     /// </summary>
     private async Task SaveCheckReportAsync()
     {
@@ -122,9 +122,10 @@ public sealed partial class MainViewModel : ObservableObject
 
         try
         {
-            var html = HtmlReport.Build(await ReportInputAsync(context, everySession: true) with { TestLines = [.. Workshop.FullCheckLines], TestsAt = Workshop.FullCheckAt });
+            var (input, missing) = await ReportInputAsync(context, everySession: true);
+            var html = HtmlReport.Build(input with { TestLines = [.. Workshop.FullCheckLines], TestsAt = Workshop.FullCheckAt });
             await File.WriteAllTextAsync(path, html, new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
-            Workshop.ShowCheckHint(T("Rapport enregistré : {0} (ouvrez-le avec votre navigateur).", path));
+            Workshop.ShowCheckHint(ReportSaved(path, missing), CanShowInFolder ? path : null);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or EngineException)
         {
@@ -276,6 +277,7 @@ public sealed partial class MainViewModel : ObservableObject
 
         IsRunning = true;
         Completed = 0;
+        SavedReport = null;
         _findingsSeen = false;
         StatusText = T("Lecture de la configuration…");
         StartAuditClock();
@@ -575,6 +577,8 @@ public sealed partial class MainViewModel : ObservableObject
             return;
         }
 
+        SavedReport = null;
+
         try
         {
             var extension = Path.GetExtension(path);
@@ -587,12 +591,14 @@ public sealed partial class MainViewModel : ObservableObject
                 var findings = CurrentReport(_lastContext) with { Notice = _notReadAgain ? AuditReport.NotReadAgainNote : null };
                 await File.WriteAllTextAsync(path, isCsv ? FindingsCsv.Build(findings, privacy, RegionalCulture) : findings.ToJson(privacy), new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: isCsv));
                 Say(T("Constats enregistrés : {0}", path) + (findings.Notice is { } notice ? Environment.NewLine + notice : string.Empty));
+                SavedReport = CanShowInFolder ? path : null;
                 return;
             }
 
-            var html = HtmlReport.Build(await ReportInputAsync(_lastContext));
-            await File.WriteAllTextAsync(path, html, new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
-            Say(T("Rapport enregistré : {0} (ouvrez-le avec votre navigateur).", path));
+            var (input, missing) = await ReportInputAsync(_lastContext);
+            await File.WriteAllTextAsync(path, HtmlReport.Build(input), new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+            Say(ReportSaved(path, missing));
+            SavedReport = CanShowInFolder ? path : null;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or Maus.Core.Engine.Broker.EngineException)
         {
@@ -600,21 +606,103 @@ public sealed partial class MainViewModel : ObservableObject
         }
     }
 
+    private static string ReportSaved(string path, string? missing) =>
+        T("Rapport enregistré : {0} (ouvrez-le avec votre navigateur).", path) + (missing is null ? string.Empty : Environment.NewLine + missing);
+
+    /// <summary>Le dernier rapport enregistré que MAUS peut montrer, jusqu'à l'audit suivant ou au prochain enregistrement ; <c>null</c> sinon.</summary>
+    public string? SavedReport
+    {
+        get => _savedReport;
+        private set
+        {
+            if (SetProperty(ref _savedReport, value))
+            {
+                OnPropertyChanged(nameof(HasSavedReport));
+            }
+
+            if (_simpleHome is { } home)
+            {
+                // L'accueil simple ne montre la réponse, et donc le bouton, que s'il est affiché.
+                home.HasSavedReport = value is not null && IsSimpleHomeShown;
+            }
+        }
+    }
+
+    private string? _savedReport;
+
+    public bool HasSavedReport => SavedReport is not null;
+
+    /// <summary>L'Explorateur, sur le fichier donné ; remplaçable pour les tests.</summary>
+    internal Action<string> ShowInFolder { get; init; } = ShellLauncher.ShowInFolder;
+
+    /// <summary>L'Explorateur, sur le dossier donné ; remplaçable pour les tests.</summary>
+    internal Action<string> OpenFolder { get; init; } = ShellLauncher.OpenFolder;
+
     /// <summary>
-    /// Le dernier audit et les corrections faites depuis l'ouverture de MAUS, comparés à l'audit d'avant la première : la même matière pour
-    /// le rapport et pour le contrôle technique.
+    /// MAUS lancé « en tant qu'administrateur » : pas de bouton à côté d'un rapport ou d'un contrôle technique enregistré, la réponse donne
+    /// l'emplacement. Remplaçable pour les tests.
+    /// </summary>
+    internal bool CanShowInFolder { get; set; } = !Environment.IsPrivilegedProcess;
+
+    private ICommand? _showSavedReport;
+    private ICommand? _showSavedCheck;
+
+    public ICommand ShowSavedReportCommand => _showSavedReport ??= new AsyncCommand(ShowReportInFolder);
+
+    public ICommand ShowSavedCheckCommand => _showSavedCheck ??= new AsyncCommand(() => ShowSaved(Workshop.SavedCheck, gone => Workshop.ShowCheckHint(gone)));
+
+    private void ShowReportInFolder() => ShowSaved(SavedReport, gone =>
+    {
+        SavedReport = null;
+        Say(gone);
+    });
+
+    /// <summary>Montre le document ; déplacé ou renommé depuis, son dossier.</summary>
+    /// <param name="path">Le document enregistré ; <c>null</c> s'il n'y en a pas.</param>
+    /// <param name="gone">Ni l'un ni l'autre n'est plus là : la phrase à dire, à la place du bouton.</param>
+    private void ShowSaved(string? path, Action<string> gone)
+    {
+        if (path is null)
+        {
+            return;
+        }
+
+        if (File.Exists(path))
+        {
+            ShowInFolder(path);
+        }
+        else if (Path.GetDirectoryName(path) is { } folder && Directory.Exists(folder))
+        {
+            OpenFolder(folder);
+        }
+        else
+        {
+            gone(T("MAUS ne retrouve plus le dossier de ce document : il a été déplacé, renommé ou supprimé, ou son disque n'est plus branché."));
+        }
+    }
+
+    /// <summary>
+    /// Le dernier audit et les corrections du jour, comparés à l'audit d'avant la première : la même matière pour le rapport et pour le contrôle
+    /// technique. Celles faites depuis l'ouverture de MAUS y sont toutes ; celles d'avant l'ouverture viennent du journal, car une correction
+    /// peut demander un redémarrage, qui ferme MAUS.
     /// </summary>
     /// <param name="everySession">
-    /// Le contrôle technique annonce les corrections faites depuis l'ouverture : il les donne aussi après un audit sans droits, sans rien comparer.
+    /// Le contrôle technique annonce les corrections du jour : il donne aussi celles qu'il connaît après un audit sans droits, sans rien comparer.
     /// </param>
-    private async Task<HtmlReportInput> ReportInputAsync(EngineSnapshot context, bool everySession = false)
+    /// <returns>La matière, et une phrase à dire quand des corrections du jour ont pu ne pas y entrer ; <c>null</c> sinon.</returns>
+    private async Task<(HtmlReportInput Input, string? Missing)> ReportInputAsync(EngineSnapshot context, bool everySession = false)
     {
         var after = CurrentReport(context);
 
         // Test sans droits refait après les corrections : il ne se compare pas à l'audit d'avant, le rapport ne montre que lui. Refait par un
         // changement de langue, que la personne n'a pas demandé pour cela : le rapport garde les corrections (voir ForgetPlan).
-        IReadOnlyList<AppliedSession> applied = !everySession && _lastApplied is null && IsLimitedAudit ? [] : _appliedHere;
-        var sessions = new List<ReportedSession>();
+        var onlyAudit = !everySession && _lastApplied is null && IsLimitedAudit;
+        IReadOnlyList<AppliedSession> applied = onlyAudit ? [] : _appliedHere;
+        var missing = onlyAudit ? FixesMayBeMissing(_appliedHere.Exists(a => a.Session?.Entries.Count > 0)) : await ReadFixesOfTheDayAsync();
+        var elsewhere = onlyAudit ? [] : FixesFromTheJournal();
+        List<JournalSession> journal = [.. Sessions.Select(s => s.Session)];
+        var states = elsewhere.Count > 0 ? MarkComeBack(journal) : [];
+        var sessions = elsewhere.ConvertAll(s => new ReportedSession(s, NotesOf(s, journal, states)));
         foreach (var part in applied)
         {
             if (part.Session is { } session && (session.Entries.Count > 0 || part.Verified.Count > 0))
@@ -623,18 +711,105 @@ public sealed partial class MainViewModel : ObservableObject
             }
         }
 
-        return new HtmlReportInput
+        sessions = [.. sessions.OrderBy(s => s.Session.CreatedAt)];
+        var firstElsewhere = elsewhere.Select(s => (DateTimeOffset?)s.CreatedAt).Min();
+        var sinceHere = applied.Count > 0 && !(firstElsewhere < applied[0].Before.CreatedAt);
+        return (new HtmlReportInput
         {
-            // Un audit fait sans droits ne se compare pas à l'audit d'avant.
-            Before = applied.Count > 0 && !IsLimitedAudit ? applied[0].Before : null,
+            // Un audit fait sans droits ne se compare pas à l'audit d'avant. Journal lu en partie : la première correction n'est pas connue.
+            Before = sinceHere && !IsLimitedAudit ? applied[0].Before : null,
+            BeforeSnapshot = !sinceHere && !IsLimitedAudit && _journalNotice is null && firstElsewhere is { } first && _currentSnapshot is { } current
+                ? AuditComparison.BeforeFixes(_snapshots, first, current)
+                : null,
             After = after,
-            NotReadAgain = _notReadAgain,
+            NotReadAgain = _notReadAgain || elsewhere.Exists(s => s.CreatedAt > _auditAt),
             EarlierSessions = [.. sessions.SkipLast(1)],
             Session = sessions.LastOrDefault()?.Session,
             Outcomes = sessions.LastOrDefault()?.Outcomes ?? [],
             Privacy = PrivacyFilter.ForCurrentUser(),
-        };
+        }, missing);
     }
+
+    /// <summary>Lit le journal s'il ne l'a pas encore été en entier et si cela ne demande rien à Windows.</summary>
+    /// <returns>Ce qu'il faut dire des corrections du jour qui n'ont pas pu être lues ; <c>null</c> s'il ne manque rien.</returns>
+    private async Task<string?> ReadFixesOfTheDayAsync()
+    {
+        // Pendant des corrections ou une annulation, le journal change : la liste lue avant elles suffit.
+        // Lu en partie, ou pas du tout : la réponse invite à réessayer, chaque enregistrement relit donc.
+        if ((!_journalRead || _journalNotice is not null) && !IsWriting && CanReadJournalSilently())
+        {
+            try
+            {
+                await RefreshJournalAsync(withoutAsking: true);
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                Maus.Core.Diagnostics.CrashLog.Write(ex, "lecture du journal pour le rapport");
+                return T("Le journal des corrections n'a pas pu être lu : {0}", Maus.Core.Diagnostics.ErrorText.For(ex));
+            }
+        }
+
+        return _journalRead ? _journalNotice : FixesMayBeMissing(known: false);
+    }
+
+    /// <summary>
+    /// Les corrections du jour ne sont pas dans le document, ou on ne le sait pas : la phrase qui le dit. Rien si le journal, lu en entier,
+    /// n'en a aucune, ou si aucun audit complet n'a eu lieu ce jour-là : une correction en demande un.
+    /// </summary>
+    /// <param name="known">Des corrections laissées de côté sont connues.</param>
+    private string? FixesMayBeMissing(bool known) =>
+        known || FixesFromTheJournal().Count > 0
+            || (!(_journalRead && _journalNotice is null) && _snapshots.Exists(s => !s.Weekly && s.At.LocalDateTime.Date == _auditAt.LocalDateTime.Date))
+            ? T("Des corrections faites aujourd'hui manquent peut-être dans ce document. Pour les y mettre : cliquez sur « Toutes les fonctionnalités », relancez l'audit, puis enregistrez de nouveau.")
+            : null;
+
+    /// <summary>
+    /// Les séances du jour que cette fenêtre n'a pas faites, telles que le journal les garde. Il est commun à tout le PC et ce document peut être
+    /// remis à quelqu'un d'autre : une séance d'un autre compte, ou dont le compte n'est pas connu, n'y entre pas.
+    /// </summary>
+    private List<JournalSession> FixesFromTheJournal() =>
+    [
+        .. Sessions.Select(s => s.Session).Where(s => s.Entries.Count > 0
+            && !string.IsNullOrEmpty(s.UserSid) && string.Equals(s.UserSid, _accountSid, StringComparison.OrdinalIgnoreCase)
+            && s.CreatedAt.LocalDateTime.Date >= _auditAt.LocalDateTime.Date
+            && !_appliedHere.Exists(a => a.Session?.Id == s.Id)),
+    ];
+
+    /// <summary>
+    /// Ce qu'il faut dire de ces corrections à la place de « Appliqué » : celles qui ne sont plus en place, d'après le même contrôle que
+    /// l'Historique, puis ce que MAUS avait noté de leur effet. Une attente finie depuis (redémarrage) n'est plus dite.
+    /// </summary>
+    /// <param name="session">Séance du jour, faite avant l'ouverture de cette fenêtre.</param>
+    /// <param name="journal">Toutes les séances lues : l'une d'elles a pu défaire une correction de celle-ci.</param>
+    /// <param name="states">L'état de chaque correction (<see cref="MarkComeBack"/>).</param>
+    private List<VerifiedOutcome> NotesOf(JournalSession session, List<JournalSession> journal, Dictionary<(string SessionId, string ChangeId), Maus.Core.Follow.FixHoldState> states)
+    {
+        List<VerifiedOutcome> notes = [];
+        foreach (var change in session.Entries.Where(e => e.State == EntryState.Applied).GroupBy(e => e.ChangeId, StringComparer.Ordinal))
+        {
+            var note = change.Select(e => FixVerification.NoteOf(e, session.CreatedAt, LastBoot, SessionOpened)).FirstOrDefault(n => n is not null);
+            var known = states.TryGetValue((session.Id, change.Key), out var state);
+            var text = !known || state == Maus.Core.Follow.FixHoldState.NotChecked ? note
+                : state == Maus.Core.Follow.FixHoldState.NotInPlace
+                    ? session.UndoneElsewhereAt(journal, change.Key, _accountSid) is null ? NoLongerInPlace(note) : T("Annulé depuis")
+
+                    // En place, et le constat du même nom est maintenant conforme : « sans effet » ne vaut plus.
+                    : FixVerification.IsNoEffectNote(note) && _results.SelectMany(r => r.Findings).Any(f => f.Id == change.Key && f.Status == FindingStatus.Ok) ? null
+                    : note;
+            if (text is not null)
+            {
+                notes.Add(new(new ChangeOutcome(change.Key, change.First().ChangeTitle, ChangeStatus.Applied, text), EffectCheck.NotChecked, text));
+            }
+        }
+
+        return notes;
+    }
+
+    /// <summary>Le contrôle est daté : après un audit sans droits, c'est celui du dernier audit complet.</summary>
+    private string NoLongerInPlace(string? note) => WithNote(
+        T("Appliquée, mais le contrôle du {0:g} ne la voit pas en place : l'ancien réglage est revenu, ou elle n'a pas pris effet.",
+            (Maus.Core.Follow.WindowsUndid.LastAudit(_snapshots)?.At ?? _auditAt).LocalDateTime),
+        note);
 
     /// <summary>
     /// La séance telle que le journal la garde maintenant (une correction a pu être annulée depuis). Sans droits, relire le journal

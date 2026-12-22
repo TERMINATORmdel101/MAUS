@@ -138,6 +138,23 @@ public static class FixVerification
         return entry.State == EntryState.Reverted || IsNoteOver(entry.EffectNote, entry.AppliedAt ?? createdAt, lastBoot, sessionOpened) ? null : entry.EffectNote;
     }
 
+    /// <summary>
+    /// La note du journal disait la correction sans effet : un audit fait depuis, qui trouve son constat conforme, la dément. Une note
+    /// inconnue ne prouve rien : faux.
+    /// </summary>
+    public static bool IsNoEffectNote(string? note) => note is not null && NoEffectNotes.Value.Contains(note);
+
+    /// <summary>Notes « sans effet » reconnues, dans les cinq langues : le journal garde le texte de la langue du jour.</summary>
+    private static readonly Lazy<HashSet<string>> NoEffectNotes = new(() =>
+    {
+        string[] french =
+        [
+            "Écrit, mais sans effet sur votre édition : Windows Famille ignore cette stratégie. Vous pouvez l'annuler depuis l'Historique.",
+            "Écrit, mais Windows n'en tient pas compte pour l'instant (un autre réglage ou une application le remplace peut-être). Vous pouvez l'annuler depuis l'Historique.",
+        ];
+        return [.. french, .. Languages.Select(l => Load(l.Code)).SelectMany(texts => french.Select(f => texts.GetValueOrDefault(f, f)))];
+    });
+
     /// <summary>Notes d'attente reconnues, dans les cinq langues : le journal garde le texte de la langue du jour.</summary>
     private static readonly Lazy<Dictionary<string, ChangeEffect>> PendingNotes = new(() =>
     {

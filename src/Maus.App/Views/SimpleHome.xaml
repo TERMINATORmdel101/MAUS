@@ -150,6 +150,8 @@
                     <Border DockPanel.Dock="Left" Style="{StaticResource SimpleBadge}" Width="36" Height="36" CornerRadius="18" Background="{DynamicResource MausGold}" Margin="0,0,12,0">
                         <TextBlock Text="&#xE946;" Style="{StaticResource SimpleGlyphOnColor}" FontSize="16" />
                     </Border>
+                    <Button DockPanel.Dock="Right" Style="{StaticResource SoftButton}" Content="{x:Static app:Ui.ShowSavedReport}" Command="{Binding ShowSavedReportCommand}" VerticalAlignment="Center" Margin="12,0,0,0"
+                            Visibility="{Binding HasSavedReport, Converter={StaticResource BoolToVisibility}}" />
                     <TextBlock Text="{Binding Notice}" TextWrapping="Wrap" VerticalAlignment="Center" />
                 </DockPanel>
             </ContentControl>

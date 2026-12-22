@@ -533,4 +533,71 @@ public class HtmlReportTests
         Assert.Matches(@"<div class=""ring s-\w+"" style=""--p:\d+""><span><b>\d+</b>/100</span></div>", html);
         Assert.Contains("<span class=\"tag s-problem\" title=\"", html, StringComparison.Ordinal);
     }
+
+    /// <summary>L'audit d'avant tel que MAUS l'a gardé : la même version, à la même heure.</summary>
+    private static AuditSnapshot Kept(AuditReport report) => AuditSnapshot.From(report.Modules, string.Empty, report.CreatedAt) with { MausVersion = report.MausVersion };
+
+    /// <summary>MAUS rouvert après un redémarrage : le résumé gardé donne les mêmes comptes, le même score d'avant et les mêmes changements d'état.</summary>
+    [Fact]
+    public void The_kept_audit_compares_like_the_audit_before()
+    {
+        var before = Report(FindingStatus.Problem, "1");
+        before = before with
+        {
+            Modules =
+            [
+                .. before.Modules,
+                new ModuleResult("M08", "BIOS",
+                [
+                    new Finding { Id = "M08.secure-boot", Title = "Secure Boot", Status = FindingStatus.Warning, Explanation = "e" },
+                    new Finding { Id = "M08.tpm", Title = "TPM", Status = FindingStatus.Info, AcknowledgedFrom = FindingStatus.Problem, Explanation = "e" },
+                ], TimeSpan.Zero),
+                new ModuleResult("M01", "Modifications risquées", [new Finding { Id = "M01.secure-boot", Title = "Secure Boot", Status = FindingStatus.Warning, Explanation = "e" }], TimeSpan.Zero),
+            ],
+        };
+        var input = new HtmlReportInput { Privacy = NoNames, After = before with { Modules = [Report(FindingStatus.Ok, "0").Modules[0], .. before.Modules.Skip(1)] } };
+
+        static List<string> Was(string html) => [.. System.Text.RegularExpressions.Regex.Matches(html, "avant : [^<]+").Select(m => m.Value)];
+        var live = HtmlReport.Build(input with { Before = before });
+        var kept = HtmlReport.Build(input with { BeforeSnapshot = System.Text.Json.JsonSerializer.Deserialize<AuditSnapshot>(System.Text.Json.JsonSerializer.Serialize(Kept(before))) });
+
+        Assert.Equal([$"avant : {HealthScore.Compute(before.Modules)}/100", "avant : 1", "avant : 1", "avant : 0", "avant : 0"], Was(live));
+        Assert.Equal(Was(live), Was(kept));
+        Assert.Contains("Rapport avant/après MAUS", kept, StringComparison.Ordinal);
+        Assert.Contains("<td>Bouton Vue des tâches</td><td><span class=\"tag s-problem\">", kept, StringComparison.Ordinal);
+
+        // Audit de vérification manqué : le résumé gardé ne se compare pas plus que l'audit.
+        Assert.Empty(Was(HtmlReport.Build(input with { BeforeSnapshot = Kept(before), NotReadAgain = true })));
+    }
+
+    /// <summary>Deux scores qui ne mesurent pas la même chose ne se mettent pas l'un sous l'autre ; sans audit d'avant, la page ne change pas.</summary>
+    [Theory]
+    [InlineData("rien", true)]
+    [InlineData("sans droits", false)]
+    [InlineData("partiel", false)]
+    [InlineData("contrôle non lu", false)]
+    [InlineData("marque posée", false)]
+    [InlineData("autre version", false)]
+    public void The_score_before_is_under_the_ring_only_when_both_scores_compare(string difference, bool shown)
+    {
+        const string Ring = "/100</span></div><div class=\"was\">avant : ";
+        var before = Report(FindingStatus.Problem, "1");
+        AuditReport With(Finding finding) => before with { Modules = [.. before.Modules, new ModuleResult("M08", "BIOS", [finding], TimeSpan.Zero)] };
+        var unread = new Finding { Id = "M08.tpm", Title = "TPM", Status = FindingStatus.Unknown, Explanation = "e" };
+        before = difference switch
+        {
+            "sans droits" => before with { IsElevated = false },
+            "partiel" => before with { Modules = [.. before.Modules, new ModuleResult("M03", "Mises à jour Windows", [], TimeSpan.Zero, "Délai dépassé (180 s).")] },
+            "contrôle non lu" => With(unread),
+            "marque posée" => With(unread with { Status = FindingStatus.Info, AcknowledgedFrom = FindingStatus.Problem }),
+            "autre version" => before with { MausVersion = "0.1.0" },
+            _ => before,
+        };
+        var input = new HtmlReportInput { Privacy = NoNames, After = Report(FindingStatus.Ok, "0") };
+
+        Assert.Equal(shown, HtmlReport.Build(input with { Before = before }).Contains(Ring, StringComparison.Ordinal));
+        Assert.DoesNotContain("avant : ", HtmlReport.Build(input), StringComparison.Ordinal);
+        Assert.DoesNotContain("text-align:center\">", HtmlReport.Build(input), StringComparison.Ordinal);
+        Assert.Contains("/100</span></div><div class=\"verdict\">", HtmlReport.Build(input), StringComparison.Ordinal);
+    }
 }

@@ -143,6 +143,11 @@ public sealed partial class MainViewModel
                 return Task.CompletedTask;
             },
             SaveReport = SaveReportAsync,
+            ShowSavedReport = () =>
+            {
+                ShowReportInFolder();
+                return Task.CompletedTask;
+            },
             RestartExplorer = RestartExplorerFromSimpleHomeAsync,
             SeeDetails = () =>
             {

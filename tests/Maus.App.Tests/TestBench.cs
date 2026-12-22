@@ -244,6 +244,11 @@ internal sealed class TestBench : IDisposable
             },
             PickReportPath = _ => ReportPath,
 
+            // Jamais le vrai Explorateur ouvert par un test.
+            ShowInFolder = ShownInFolder.Add,
+            OpenFolder = OpenedFolders.Add,
+            CanShowInFolder = true,
+
             // Jamais le vrai winget ni la vraie liste à cocher.
             ListSoftwareUpdates = async _ =>
             {
@@ -307,6 +312,12 @@ internal sealed class TestBench : IDisposable
 
     /// <summary>Emplacement choisi pour le rapport d'audit ; <c>null</c> = l'utilisateur renonce.</summary>
     public string? ReportPath { get; set; }
+
+    /// <summary>Documents montrés dans leur dossier, dans l'ordre.</summary>
+    public List<string> ShownInFolder { get; } = [];
+
+    /// <summary>Dossiers ouverts à la place d'un document qui n'y est plus, dans l'ordre.</summary>
+    public List<string> OpenedFolders { get; } = [];
 
     /// <summary>Liste que winget est censé donner ; vide par défaut.</summary>
     public Func<SoftwareListing> SoftwareList { get; set; } = () => new(true, []);

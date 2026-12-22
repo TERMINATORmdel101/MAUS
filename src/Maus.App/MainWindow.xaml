@@ -784,6 +784,9 @@
                                 <TextBlock Text="{x:Static app:Ui.ReportTitle}" />
                             </StackPanel>
                         </Button>
+                        <Button Style="{StaticResource SoftButton}" Content="{x:Static app:Ui.ShowSavedReport}" Margin="0,0,8,6" Command="{Binding ShowSavedReportCommand}"
+                                ToolTip="{Binding SavedReport, Mode=OneWay}" Visibility="{Binding HasSavedReport, Converter={StaticResource BoolToVisibility}}"
+                                Background="{DynamicResource PastelSand}" BorderBrush="{DynamicResource PastelSandStroke}" />
                         <!-- Utile à tout moment, même sans correction : la barre des tâches peut se figer. Même confirmation que l'accueil simple. -->
                         <Button Style="{StaticResource SoftButton}" Margin="0,0,8,6" Command="{Binding RestartStuckExplorerCommand}" ToolTip="{x:Static app:Ui.RestartStuckExplorerTip}"
                                 Background="{DynamicResource PastelBlue}" BorderBrush="{DynamicResource PastelBlueStroke}" AutomationProperties.Name="{x:Static app:Ui.RestartExplorer}">
@@ -1136,6 +1139,9 @@
                         <WrapPanel>
                             <Button Style="{StaticResource SoftButton}" Content="{x:Static app:Ui.SaveReport}" Margin="0,0,8,6" Command="{Binding SaveReportCommand}"
                                     appearance:WhyDisabled.Explain="True" IsEnabled="{Binding HasAudit, Mode=OneWay}" ToolTip="{x:Static app:Ui.SaveReportTip}"
+                                    Background="{DynamicResource PastelLilac}" BorderBrush="{DynamicResource PastelLilacStroke}" />
+                            <Button Style="{StaticResource SoftButton}" Content="{x:Static app:Ui.ShowSavedReport}" Margin="0,0,8,6" Command="{Binding ShowSavedReportCommand}"
+                                    ToolTip="{Binding SavedReport, Mode=OneWay}" Visibility="{Binding HasSavedReport, Converter={StaticResource BoolToVisibility}}"
                                     Background="{DynamicResource PastelLilac}" BorderBrush="{DynamicResource PastelLilacStroke}" />
                             <Button Style="{StaticResource SoftButton}" Content="{x:Static app:Ui.RepairWindows}" Margin="0,0,8,6" Command="{Binding RepairWindowsCommand}"
                                     ToolTip="{x:Static app:Ui.RepairWindowsTip}" appearance:WhyDisabled.Explain="True" IsEnabled="{Binding Source={x:Static vm:ElevationState.Current}, Path=IsFull, Mode=OneWay}"
@@ -1644,6 +1650,8 @@
                                         <Button Style="{StaticResource SoftButton}" HorizontalAlignment="Left" Margin="0,8,0,0" Content="{x:Static app:Ui.SaveCheck}" ToolTip="{x:Static app:Ui.TipSaveCheck}" Command="{Binding SaveCheckReportCommand}" />
                                         <TextBlock Text="{Binding Workshop.CheckHint}" FontSize="{StaticResource FontSizeSmall}" TextWrapping="Wrap" Margin="0,6,0,0"
                                                    Visibility="{Binding Workshop.HasCheckHint, Converter={StaticResource BoolToVisibility}}" />
+                                        <Button Style="{StaticResource SoftButton}" HorizontalAlignment="Left" Margin="0,6,0,0" Content="{x:Static app:Ui.ShowSavedReport}" Command="{Binding ShowSavedCheckCommand}"
+                                                Visibility="{Binding Workshop.HasSavedCheck, Converter={StaticResource BoolToVisibility}}" />
                                         <ItemsControl Focusable="False" ItemsSource="{Binding Workshop.FullCheckLines}" Margin="0,6,0,0">
                                             <ItemsControl.ItemTemplate>
                                                 <DataTemplate>

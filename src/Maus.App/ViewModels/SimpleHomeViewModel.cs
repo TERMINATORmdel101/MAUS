@@ -228,6 +228,7 @@ public sealed class SimpleHomeViewModel : ObservableObject
         UndoCommand = new AsyncCommand(() => Run(Undo));
         SeeRemainingCommand = new AsyncCommand(() => Run(SeeRemaining));
         SaveReportCommand = new AsyncCommand(() => Run(SaveReport));
+        ShowSavedReportCommand = new AsyncCommand(() => Run(ShowSavedReport));
         RestartExplorerCommand = new AsyncCommand(() => Run(RestartExplorer));
         SeeDetailsCommand = new AsyncCommand(() => Run(SeeDetails));
         MoreToolsCommand = new AsyncCommand(() => Run(MoreTools));
@@ -339,6 +340,9 @@ public sealed class SimpleHomeViewModel : ObservableObject
     /// <summary>« Enregistrer le rapport » : le même qu'ailleurs dans MAUS ; la réponse vient dans <see cref="Notice"/>.</summary>
     public Func<Task>? SaveReport { get; set; }
 
+    /// <summary>« Afficher dans le dossier », à côté de la réponse « Rapport enregistré ».</summary>
+    public Func<Task>? ShowSavedReport { get; set; }
+
     public Func<Task>? RestartExplorer { get; set; }
 
     public Func<Task>? SeeDetails { get; set; }
@@ -369,6 +373,8 @@ public sealed class SimpleHomeViewModel : ObservableObject
     public ICommand SeeRemainingCommand { get; }
 
     public ICommand SaveReportCommand { get; }
+
+    public ICommand ShowSavedReportCommand { get; }
 
     public ICommand RestartExplorerCommand { get; }
 
@@ -525,10 +531,24 @@ public sealed class SimpleHomeViewModel : ObservableObject
     private void SetNotice(string? lasting, string? passing)
     {
         var shown = Notice;
+        _hasSavedReport &= lasting == _notice;
         (_notice, _stepNotice) = (lasting, passing);
         if (Notice != shown)
         {
-            Refresh(nameof(Notice), nameof(HasNotice));
+            Refresh(nameof(Notice), nameof(HasNotice), nameof(HasSavedReport));
+        }
+    }
+
+    private bool _hasSavedReport;
+
+    /// <summary>Le bandeau dit où est le rapport : le bouton qui le montre va avec cette phrase, et part avec elle.</summary>
+    public bool HasSavedReport
+    {
+        get => _hasSavedReport && !HasStepNotice;
+        set
+        {
+            _hasSavedReport = value;
+            Refresh(nameof(HasSavedReport));
         }
     }
 

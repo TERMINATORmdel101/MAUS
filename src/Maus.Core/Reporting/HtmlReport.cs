@@ -15,6 +15,12 @@ public sealed record HtmlReportInput
     public AuditReport? Before { get; init; }
 
     /// <summary>
+    /// Le même audit d'avant, quand MAUS a été fermé depuis : le résumé gardé sur le PC, sans les valeurs lues. Sans effet si
+    /// <see cref="Before"/> est donné.
+    /// </summary>
+    public AuditSnapshot? BeforeSnapshot { get; init; }
+
+    /// <summary>
     /// L'audit de vérification a échoué : <see cref="After"/> date d'avant les dernières corrections ou annulations. Le rapport le dit en
     /// tête et ne compare rien, même si <see cref="Before"/> est donné.
     /// </summary>
@@ -99,16 +105,22 @@ public static class HtmlReport
 
     private static string BuildCore(HtmlReportInput input)
     {
-        input = input.NotReadAgain ? input with { Before = null } : input;
+        input = input.NotReadAgain ? input with { Before = null, BeforeSnapshot = null } : input;
         if (input.TestLines.Count > 0)
         {
             // Des deux côtés : retiré d'un seul, ce constat passerait pour un changement du PC.
-            input = input with { After = WithoutTestsNotice(input.After), Before = input.Before is { } earlierAudit ? WithoutTestsNotice(earlierAudit) : null };
+            input = input with
+            {
+                After = WithoutTestsNotice(input.After),
+                Before = input.Before is { } earlierAudit ? WithoutTestsNotice(earlierAudit) : null,
+                BeforeSnapshot = input.BeforeSnapshot is { } kept ? kept with { Findings = [.. kept.Findings.Where(f => f.Id != Modules.M11Health.HardwareHealthModule.TestsNoticeId)] } : null,
+            };
         }
 
         var after = input.After;
+        var before = input.Before is { } report ? Summary(report) : input.BeforeSnapshot;
         var html = new StringBuilder();
-        var title = input.TestLines.Count > 0 ? T("Contrôle technique du PC") : input.Before is null ? T("Rapport d'audit MAUS") : T("Rapport avant/après MAUS");
+        var title = input.TestLines.Count > 0 ? T("Contrôle technique du PC") : before is null ? T("Rapport d'audit MAUS") : T("Rapport avant/après MAUS");
         html.Append(CultureInfo.InvariantCulture, $"<!DOCTYPE html><html lang=\"{Language}\"><head><meta charset=\"utf-8\">")
             .Append("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">")
             .Append(CultureInfo.InvariantCulture, $"<title>{E(title)}</title><style>{StyleSheet}</style></head><body><main>");
@@ -137,7 +149,8 @@ public static class HtmlReport
         var breakdown = HealthScore.Explain(after.Modules);
         var score = breakdown.Score;
         html.Append(CultureInfo.InvariantCulture, $"<section><h2>{E(T("En résumé"))}</h2><div class=\"overview\">")
-            .Append(CultureInfo.InvariantCulture, $"<div class=\"ring s-{Css(ScoreTone(score))}\" style=\"--p:{score}\"><span><b>{score}</b>/100</span></div><div class=\"verdict\">")
+            .Append(before is not null && ScoresCompare(input, before) ? Ring(score, T("avant : {0}", before.Score.ToString(CultureInfo.InvariantCulture) + "/100")) : Ring(score, null))
+            .Append("<div class=\"verdict\">")
             .Append(input.NotReadAgain ? $"<p class=\"err\">{E(AuditReport.NotReadAgainNote)}</p>" : string.Empty)
             .Append(CultureInfo.InvariantCulture, $"<p class=\"score\">{E(T("santé du PC : {0}", HealthScore.Describe(score)))}</p>");
         if (HealthScore.PartialNote(breakdown) is { } partial)
@@ -164,11 +177,11 @@ public static class HtmlReport
         foreach (var status in Order.Take(4))
         {
             var now = Count(after, status);
-            var before = input.Before is null ? (int?)null : Count(input.Before, status);
+            var was = input.Before is { } audit ? Count(audit, status) : before is null ? (int?)null : Count(before, status);
             html.Append(CultureInfo.InvariantCulture, $"<div class=\"card s-{Css(status)}\"><div class=\"n\">{now}</div><div>{E(Labels.Of(status))}</div>");
-            if (before is not null)
+            if (was is not null)
             {
-                html.Append(CultureInfo.InvariantCulture, $"<div class=\"was\">{E(T("avant : {0}", before))}</div>");
+                html.Append(CultureInfo.InvariantCulture, $"<div class=\"was\">{E(T("avant : {0}", was))}</div>");
             }
 
             html.Append("</div>");
@@ -204,9 +217,9 @@ public static class HtmlReport
             AppendSession(html, session, input.Outcomes, dated: input.EarlierSessions.Count > 0, input.FromCommandLine);
         }
 
-        if (input.Before is not null)
+        if (before is not null)
         {
-            AppendChanges(html, input.Before, after);
+            AppendChanges(html, before, after);
         }
 
         html.Append(CultureInfo.InvariantCulture, $"<section><h2>{E(T("Constats détaillés"))}</h2>");
@@ -421,12 +434,36 @@ public static class HtmlReport
         html.Append("</ul></section>");
     }
 
-    private static void AppendChanges(StringBuilder html, AuditReport before, AuditReport after)
+    /// <summary>Le résumé d'un audit, comme MAUS les garde pour les comparer.</summary>
+    private static AuditSnapshot Summary(AuditReport report) =>
+        AuditSnapshot.From(report.Modules, string.Empty, report.CreatedAt) with { MausVersion = report.MausVersion };
+
+    /// <summary>
+    /// Le score d'avant ne s'écrit que si les deux chiffres disent la même chose : deux audits complets, avec les droits, de la même version de
+    /// MAUS (le barème a pu changer), où les mêmes contrôles n'ont pas été lus et les mêmes constats sont marqués « voulus ».
+    /// Avec plusieurs séances, l'audit d'avant est celui d'avant la première : ce chiffre peut différer de l'écran, qui ne compte que la dernière.
+    /// </summary>
+    private static bool ScoresCompare(HtmlReportInput input, AuditSnapshot before)
+    {
+        static HashSet<string> Apart(AuditSnapshot audit) =>
+            [.. audit.Findings.Where(f => f.Acknowledged || f.Status == FindingStatus.Unknown).Select(f => (f.Acknowledged ? "voulu:" : "non lu:") + f.Id)];
+
+        var after = Summary(input.After);
+        return input.After.IsElevated && input.Before is null or { IsElevated: true } && before is { HasScore: true, IsPartial: false } && !after.IsPartial
+            && AuditComparison.SameMausVersion(before, after) && Apart(before).SetEquals(Apart(after));
+    }
+
+    /// <summary>L'anneau du score et, s'il y en a un, le score d'avant dessous.</summary>
+    private static string Ring(int score, string? was)
+    {
+        var ring = string.Create(CultureInfo.InvariantCulture, $"<div class=\"ring s-{Css(ScoreTone(score))}\" style=\"--p:{score}\"><span><b>{score}</b>/100</span></div>");
+        return was is null ? ring : $"<div style=\"flex:none;text-align:center\">{ring}<div class=\"was\">{E(was)}</div></div>";
+    }
+
+    private static void AppendChanges(StringBuilder html, AuditSnapshot before, AuditReport after)
     {
         // La même comparaison que l'écran de MAUS : mêmes audits, même réponse, constats apparus ou disparus compris.
-        var changed = AuditComparison.Compare(
-            AuditSnapshot.From(before.Modules, string.Empty, before.CreatedAt) with { MausVersion = before.MausVersion },
-            AuditSnapshot.From(after.Modules, string.Empty, after.CreatedAt) with { MausVersion = after.MausVersion });
+        var changed = AuditComparison.Compare(before, Summary(after));
         html.Append(CultureInfo.InvariantCulture, $"<section><h2>{E(T("Ce qui a changé"))}</h2>");
         if (changed.Count == 0)
         {
@@ -462,10 +499,19 @@ public static class HtmlReport
     /// </summary>
     private static int Count(AuditReport report, FindingStatus status)
     {
-        static bool IsDeviation(FindingStatus s) => s is FindingStatus.Problem or FindingStatus.Warning or FindingStatus.Improvable;
-
         var findings = report.Modules.SelectMany(m => m.Findings);
         return (IsDeviation(status) ? HealthScore.OncePerSubject(findings.Where(f => IsDeviation(f.Status))) : findings).Count(f => f.Status == status);
+    }
+
+    private static bool IsDeviation(FindingStatus status) => status is FindingStatus.Problem or FindingStatus.Warning or FindingStatus.Improvable;
+
+    /// <summary>Le même compte, d'après le résumé gardé d'un audit : un constat marqué « voulu » y a son état d'origine, il ne compte pas non plus.</summary>
+    private static int Count(AuditSnapshot audit, FindingStatus status)
+    {
+        var findings = audit.Findings.Where(f => !f.Acknowledged).ToList();
+        return status == FindingStatus.Unknown
+            ? findings.Count(f => f.Status == status)
+            : HealthScore.PerSubject(findings.Where(f => IsDeviation(f.Status)), f => (f.Id, f.Status, f.HasOwnCause)).Count(subject => subject.MaxBy(f => f.Status.Rank())!.Status == status);
     }
 
     /// <summary>Couleur de l'anneau du score, aux mêmes paliers que <see cref="HealthScore.Describe"/>.</summary>

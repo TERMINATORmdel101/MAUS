@@ -43,6 +43,13 @@ public class FixVerificationTests
         var pro = FixVerification.CompareWithAudit(changes, applied, after, Pro);
 
         Assert.Equal(EffectCheck.NoEffect, home[0].Check);
+
+        // Les deux notes « sans effet » se reconnaissent, pour qu'un audit conforme fait plus tard puisse les démentir ; les autres non.
+        Assert.True(FixVerification.IsNoEffectNote(home[0].Message));
+        Assert.True(FixVerification.IsNoEffectNote(pro[0].Message));
+        Assert.False(FixVerification.IsNoEffectNote(home[1].Message));
+        Assert.False(FixVerification.IsNoEffectNote(home[2].Message));
+        Assert.False(FixVerification.IsNoEffectNote(null));
         Assert.Contains("Windows Famille", home[0].Message, StringComparison.Ordinal);
         Assert.DoesNotContain("Famille", pro[0].Message, StringComparison.Ordinal);
         Assert.Equal(EffectCheck.Confirmed, home[1].Check);

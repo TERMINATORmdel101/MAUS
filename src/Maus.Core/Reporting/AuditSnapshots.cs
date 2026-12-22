@@ -191,6 +191,25 @@ public static class AuditComparison
             .ThenBy(c => c.Title, StringComparer.CurrentCulture)];
     }
 
+    /// <summary>
+    /// L'audit d'avant des corrections faites avant l'ouverture de MAUS : le dernier audit complet du même jour, plus ancien que la première.
+    /// <c>null</c> si l'un des deux audits est partiel, fait avec un autre compte administrateur ou par une autre version de MAUS : un écart
+    /// ne dirait alors rien de sûr du PC, et rien n'est comparé.
+    /// </summary>
+    /// <param name="kept">Audits gardés sur ce PC.</param>
+    /// <param name="firstFix">Date de la première correction.</param>
+    /// <param name="after">L'audit fait depuis, avec les droits administrateur.</param>
+    public static AuditSnapshot? BeforeFixes(IEnumerable<AuditSnapshot> kept, DateTimeOffset firstFix, AuditSnapshot after)
+    {
+        ArgumentNullException.ThrowIfNull(kept);
+        ArgumentNullException.ThrowIfNull(after);
+        return after is { IsPartial: false, OtherAccount: false } && after.At > firstFix
+            ? kept.Where(s => s is { Weekly: false, HasScore: true, IsPartial: false, OtherAccount: false }
+                    && s.At < firstFix && s.At.LocalDateTime.Date == firstFix.LocalDateTime.Date && SameMausVersion(s, after))
+                .MaxBy(s => s.At)
+            : null;
+    }
+
     private static bool NeedsAction(FindingStatus status) => status is FindingStatus.Problem or FindingStatus.Warning or FindingStatus.Improvable;
 }
 
