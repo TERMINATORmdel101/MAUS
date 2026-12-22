@@ -167,7 +167,7 @@ public class WindowsUpdateModuleTests
     [Fact]
     public async Task Home_24H2_close_to_end_of_service_suggests_enablement_package()
     {
-        var windows = new WindowsInfo("Windows 11 Famille", "Core", "24H2", 26100, 6000);
+        var windows = new WindowsInfo("Windows 11 Famille", "Core", "24H2", 26100, 9711);
 
         var finding = Get(await Detect(windows: windows), "M03.windows-support");
 
@@ -176,9 +176,12 @@ public class WindowsUpdateModuleTests
         Assert.Contains("13/10/2026", finding.Current, StringComparison.Ordinal);
         Assert.Contains("19 jours", finding.Current, StringComparison.Ordinal);
         Assert.Contains("après le 13/10/2026", finding.Advice, StringComparison.Ordinal);
-        Assert.Contains("KB5054156", finding.Advice, StringComparison.Ordinal);
+        Assert.Contains("26H2", finding.Advice, StringComparison.Ordinal);
+        Assert.Contains("KB5121794", finding.Advice, StringComparison.Ordinal);
+        Assert.DoesNotContain("25H2", finding.Advice, StringComparison.Ordinal);
         Assert.DoesNotContain("révision", finding.Advice, StringComparison.Ordinal);
-        Assert.True(finding.Fixable);
+        Assert.DoesNotContain("DeferFeatureUpdates", finding.Advice, StringComparison.Ordinal);
+        Assert.False(finding.Fixable);
         Assert.Equal("ms-settings:windowsupdate", finding.SettingsPage);
     }
 
@@ -189,8 +192,100 @@ public class WindowsUpdateModuleTests
 
         var finding = Get(await Detect(windows: windows), "M03.windows-support");
 
-        Assert.Contains("26100.5074", finding.Advice, StringComparison.Ordinal);
+        Assert.Contains("26100.9550", finding.Advice, StringComparison.Ordinal);
         Assert.Contains("26100.4000", finding.Advice, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Enablement_package_leads_to_the_newest_version_offered_to_existing_pcs()
+    {
+        var catalog = WindowsLifecycleCatalog.LoadEmbedded();
+        var newest = catalog.Releases.Where(r => !r.NewDevicesOnly).MaxBy(r => r.Build)!;
+        var withPackage = catalog.Releases.Where(r => r.EnablementPackage is not null).ToList();
+
+        Assert.NotEmpty(withPackage);
+        Assert.All(withPackage, r => Assert.Equal(newest.Version, r.EnablementTarget));
+        Assert.NotNull(newest.Released);
+    }
+
+    [Fact]
+    public async Task Nothing_in_this_module_claims_that_maus_repairs_it()
+    {
+        // Le module n'a pas d'étape de correction : ses constats vont dans « À faire vous-même », avec ou sans droits.
+        var registry = HealthyRegistry().Set(RegistryHive.LocalMachine, $@"{WindowsUpdateModule.ServicesKey}\wuauserv", "Start", 4);
+        var cim = HealthyCim().Answer(
+            WindowsUpdateModule.DefenderQuery,
+            CimScopes.Defender,
+            new Dictionary<string, object?> { ["AMRunningMode"] = "Normal", ["AntivirusEnabled"] = true, ["AntivirusSignatureAge"] = 5u });
+        var windows = new WindowsInfo("Windows 11 Pro", "Professional", "24H2", 26100, 9711);
+
+        var findings = await Detect(registry: registry, cim: cim, windows: windows, now: new DateTimeOffset(2026, 12, 22, 12, 0, 0, TimeSpan.FromHours(1)));
+        var verdict = Maus.Core.Simple.SimpleVerdict.From([new ModuleResult("M03", "Mises à jour Windows", findings, TimeSpan.Zero, null)], null);
+
+        Assert.DoesNotContain(findings, f => f.Fixable);
+        Assert.Empty(verdict.Repair);
+        foreach (var id in new[] { "M03.windows-support", "M03.update-services", "M03.defender-signatures" })
+        {
+            Assert.Contains(verdict.DoItYourself, l => l.FindingId == id);
+        }
+    }
+
+    [Fact]
+    public async Task A_policy_that_delays_new_versions_is_said_in_the_advice()
+    {
+        var windows = new WindowsInfo("Windows 11 Pro", "Professional", "23H2", 22631, 5000);
+        FakeRegistry Delayed(int? enabled, object days)
+        {
+            var registry = HealthyRegistry().Set(RegistryHive.LocalMachine, WindowsUpdateModule.PolicyKey, "DeferFeatureUpdatesPeriodInDays", days);
+            return enabled is { } value ? registry.Set(RegistryHive.LocalMachine, WindowsUpdateModule.PolicyKey, "DeferFeatureUpdates", value) : registry;
+        }
+
+        async Task<Finding> Support(FakeRegistry registry, WindowsInfo? pc = null) => Get(await Detect(registry: registry, windows: pc ?? windows), "M03.windows-support");
+
+        var plain = await Support(HealthyRegistry());
+        var delayed = await Support(Delayed(1, 365));
+
+        Assert.StartsWith(plain.Advice!, delayed.Advice, StringComparison.Ordinal);
+        Assert.Contains("DeferFeatureUpdates", delayed.Advice, StringComparison.Ordinal);
+        Assert.Contains("365 jours", delayed.Advice, StringComparison.Ordinal);
+        Assert.Equal(plain.Current, delayed.Current);
+        Assert.Equal(plain.Status, delayed.Status);
+        Assert.False(delayed.Fixable);
+
+        // Délai non activé, nul ou clé illisible : le conseil ne change pas.
+        Assert.Equal(plain.Advice, (await Support(Delayed(null, 365))).Advice);
+        Assert.Equal(plain.Advice, (await Support(Delayed(0, 365))).Advice);
+        Assert.Equal(plain.Advice, (await Support(Delayed(1, 0))).Advice);
+        Assert.Equal(plain.Advice, (await Support(HealthyRegistry().Deny(RegistryHive.LocalMachine, WindowsUpdateModule.PolicyKey))).Advice);
+
+        // Version encore maintenue : le délai est un choix permis, rien n'est dit.
+        Assert.Null((await Support(Delayed(1, 365), Pro25H2)).Advice);
+    }
+
+    [Theory]
+    [InlineData("23H2", 22631)]
+    [InlineData("24H2", 26100)]
+    public async Task A_policy_delay_is_said_only_while_it_still_runs(string version, int build)
+    {
+        // La 26H2, conseillée dans les deux cas, est sortie le 29/09/2026.
+        async Task<string?> Advice(int days, DateTimeOffset now) => Get(
+            await Detect(
+                registry: HealthyRegistry()
+                    .Set(RegistryHive.LocalMachine, WindowsUpdateModule.PolicyKey, "DeferFeatureUpdates", days > 0 ? 1 : 0)
+                    .Set(RegistryHive.LocalMachine, WindowsUpdateModule.PolicyKey, "DeferFeatureUpdatesPeriodInDays", days),
+                windows: new WindowsInfo("Windows 11 Pro", "Professional", version, build, 9711),
+                now: now),
+            "M03.windows-support").Advice;
+        static DateTimeOffset Noon(int month, int day) => new(2026, month, day, 12, 0, 0, TimeSpan.FromHours(1));
+
+        var plain = await Advice(0, Noon(12, 22));
+        Assert.Contains("26H2", plain, StringComparison.Ordinal);
+
+        Assert.Equal(plain, await Advice(30, Noon(12, 22)));
+        Assert.Equal(plain, await Advice(84, Noon(12, 22)));
+        Assert.Contains("85 jours", await Advice(85, Noon(12, 22)), StringComparison.Ordinal);
+        Assert.Contains("365 jours", await Advice(365, Noon(12, 22)), StringComparison.Ordinal);
+        Assert.Contains("DeferFeatureUpdates", await Advice(30, Noon(10, 20)), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -285,7 +380,7 @@ public class WindowsUpdateModuleTests
 
         Assert.Equal(FindingStatus.Problem, finding.Status);
         Assert.Contains("désactivés : Windows Update", finding.Current, StringComparison.Ordinal);
-        Assert.True(finding.Fixable);
+        Assert.False(finding.Fixable);
     }
 
     [Fact]
@@ -442,7 +537,7 @@ public class WindowsUpdateModuleTests
         Assert.Equal("1 facultative : Aperçu cumulatif 2026-09 (KB5124010)", optional.Current);
         Assert.Contains("vous pouvez attendre", optional.Advice, StringComparison.Ordinal);
         Assert.Contains("point de restauration", optional.Advice, StringComparison.Ordinal);
-        Assert.True(optional.Fixable);
+        Assert.False(optional.Fixable);
         Assert.Equal("ms-settings:windowsupdate", optional.SettingsPage);
 
         // Les pilotes ont leur propre constat, informatif, avec la page des mises à jour facultatives de Windows.
@@ -639,7 +734,7 @@ public class WindowsUpdateModuleTests
 
         Assert.Equal(FindingStatus.Warning, finding.Status);
         Assert.Equal("âge : 5 jours", finding.Current);
-        Assert.True(finding.Fixable);
+        Assert.False(finding.Fixable);
         Assert.Equal("ms-settings:windowsdefender", finding.SettingsPage);
     }
 

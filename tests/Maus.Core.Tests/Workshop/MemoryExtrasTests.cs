@@ -96,6 +96,11 @@ public class MemoryExtrasTests
         Assert.Contains("Aucune erreur matérielle", clean, StringComparison.Ordinal);
         Assert.Contains("dont 1 du bus PCI Express", recording.Summary(2, 1, 0), StringComparison.Ordinal);
 
+        // Tout vient de la liaison PCI Express : le réglage du processeur n'est pas mis en cause.
+        var onlyPciExpress = recording.Summary(2, 2, 0);
+        Assert.Contains("2 erreur(s) matérielle(s) (WHEA) pendant le relevé, sur la liaison PCI Express", onlyPciExpress, StringComparison.Ordinal);
+        Assert.DoesNotContain("réglage", onlyPciExpress, StringComparison.Ordinal);
+
         var csv = recording.ToCsv(CultureInfo.GetCultureInfo("fr-FR")).Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries);
         Assert.Equal(3, csv.Length);
         Assert.Contains("Intel Core i7-8700K · CPU Package (°C)", csv[0], StringComparison.Ordinal);

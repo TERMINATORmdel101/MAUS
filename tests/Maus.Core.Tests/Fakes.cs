@@ -607,6 +607,7 @@ public sealed class FakeEventLogs : IEventLogReader
             .Where(r => r.TimeCreated >= since)
             .OrderByDescending(r => r.TimeCreated)
             .Take(maxEvents)
+            .Select(r => includeMessage ? r : r with { Message = null }) // Comme le vrai journal : pas de message sans le demander.
             .ToList();
     }
 }

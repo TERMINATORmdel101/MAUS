@@ -65,6 +65,9 @@ internal sealed class WindowsRelease
 
     public string Version { get; init; } = string.Empty;
 
+    /// <summary>Date de sortie, donnée seulement pour la version que MAUS conseille d'installer.</summary>
+    public DateOnly? Released { get; init; }
+
     public DateOnly HomePro { get; init; }
 
     public DateOnly EnterpriseEducation { get; init; }
@@ -76,7 +79,7 @@ internal sealed class WindowsRelease
     /// <summary>Version livrée seulement sur des PC neufs (26H1) : jamais proposée en mise à jour d'un PC existant.</summary>
     public bool NewDevicesOnly { get; init; }
 
-    /// <summary>Package d'activation vers la version suivante (par exemple KB5054156 de 24H2 vers 25H2).</summary>
+    /// <summary>Package d'activation vers la version générale la plus récente (par exemple KB5121794 de 24H2 vers 26H2).</summary>
     public string? EnablementPackage { get; init; }
 
     public string? EnablementTarget { get; init; }

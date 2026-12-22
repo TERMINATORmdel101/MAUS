@@ -11,6 +11,10 @@ internal static partial class HealthParsers
     /// Codes d'arrêt fréquents : nom officiel (référence des codes d'arrêt de Microsoft) et piste à suivre pour un non-spécialiste.
     /// Propriété calculée : les pistes sont traduites dans la langue du moment.
     /// </summary>
+    /// <remarks>
+    /// Le nom de ces codes figure dans le texte « Constaté » des écrans bleus : un code ajouté va dans <see cref="OtherBugchecks"/>,
+    /// pour que les constats marqués « voulu » restent reconnus.
+    /// </remarks>
     private static Dictionary<long, (string Name, string Hint)> KnownBugchecks => new()
     {
         [0x0A] = ("IRQL_NOT_LESS_OR_EQUAL", T("souvent un pilote ou la mémoire vive")),
@@ -28,6 +32,42 @@ internal static partial class HealthParsers
         [0x133] = ("DPC_WATCHDOG_VIOLATION", T("souvent le pilote ou le micrologiciel du disque SSD")),
         [0x139] = ("KERNEL_SECURITY_CHECK_FAILURE", T("souvent un pilote ou la mémoire vive")),
     };
+
+    /// <summary>
+    /// Autres codes, nommés dans la piste et l'explication seulement. Chaque piste résume la page de Microsoft consacrée à ce code
+    /// (https://learn.microsoft.com/windows-hardware/drivers/debugger/bug-check-code-reference2), relue le 22/12/2026.
+    /// </summary>
+    private static Dictionary<long, (string Name, string Hint)> OtherBugchecks => new()
+    {
+        [0x1E] = ("KMODE_EXCEPTION_NOT_HANDLED", T("un pilote, ou un problème de matériel, de mémoire vive ou de BIOS")),
+        [0x24] = ("NTFS_FILE_SYSTEM", T("un disque ou un système de fichiers abîmé : sauvegardez d'abord vos fichiers, puis vérifiez le disque (Module 11)")),
+        [0x77] = ("KERNEL_STACK_INPAGE_ERROR", T("un disque, son câble ou la mémoire vive : sauvegardez d'abord vos fichiers, puis vérifiez le disque (Module 11) et la mémoire (Module 10)")),
+        [0x7A] = ("KERNEL_DATA_INPAGE_ERROR", T("un disque, son câble ou la mémoire vive : sauvegardez d'abord vos fichiers, puis vérifiez le disque (Module 11) et la mémoire (Module 10)")),
+        [0x7F] = ("UNEXPECTED_KERNEL_MODE_TRAP", T("du matériel défaillant, surtout la mémoire vive (Module 10), ou un overclocking (Module 15)")),
+        [0x8E] = ("KERNEL_MODE_EXCEPTION_NOT_HANDLED", T("un pilote, ou un problème de matériel, de mémoire vive ou de BIOS")),
+        [0xC2] = ("BAD_POOL_CALLER", T("souvent un pilote ou la mémoire vive")),
+        [0xC5] = ("DRIVER_CORRUPTED_EXPOOL", T("un pilote défaillant")),
+        [0xEA] = ("THREAD_STUCK_IN_DEVICE_DRIVER", T("pilote ou carte graphique (Module 9)")),
+        [0x119] = ("VIDEO_SCHEDULER_INTERNAL_ERROR", T("pilote ou carte graphique (Module 9)")),
+        [0x12B] = ("FAULTY_HARDWARE_CORRUPTED_PAGE", T("la mémoire vive, à tester en premier (Module 10) ; un pilote ou un autre matériel peut aussi être en cause")),
+        [0x154] = ("UNEXPECTED_STORE_EXCEPTION", T("un pilote, la mémoire vive ou des fichiers de Windows abîmés")),
+    };
+
+    /// <summary>
+    /// Codes que Microsoft dit identiques au même code sans « 0x1000 » (même sens, mêmes paramètres), avec « _M » à la fin du nom :
+    /// pages « Bug Check 0x1000007E », « 0x1000007F », « 0x1000008E » et « 0x100000EA », relues le 22/12/2026.
+    /// </summary>
+    private static readonly long[] TwinBugchecks = [0x1000007E, 0x1000007F, 0x1000008E, 0x100000EA];
+
+    private static (string Name, string Hint)? FindBugcheck(long code)
+    {
+        if (TwinBugchecks.Contains(code))
+        {
+            return FindBugcheck(code & 0xFFFF) is { } twin ? (twin.Name + "_M", twin.Hint) : null;
+        }
+
+        return KnownBugchecks.TryGetValue(code, out var known) || OtherBugchecks.TryGetValue(code, out known) ? known : null;
+    }
 
     /// <summary>
     /// Code d'arrêt d'un événement Kernel-Power 41 (<c>BugcheckCode</c>, en décimal) ou WER 1001
@@ -52,11 +92,21 @@ internal static partial class HealthParsers
     /// <summary>Vrai si la valeur (décimale ou hexadécimale) est présente et non nulle, par exemple <c>PowerButtonTimestamp</c>.</summary>
     public static bool IsNonZero(string? text) => ParseBugcheckCode(text) is { } value && value != 0;
 
-    /// <summary>Code d'arrêt au format de l'écran bleu, par exemple « 0x0000003B (SYSTEM_SERVICE_EXCEPTION) ».</summary>
+    /// <summary>
+    /// Code d'arrêt au format de l'écran bleu, par exemple « 0x0000003B (SYSTEM_SERVICE_EXCEPTION) ». Pour le texte « Constaté », qui
+    /// ne doit pas changer d'une version de MAUS à l'autre. Ailleurs : <see cref="DescribeBugcheckInFull"/>.
+    /// </summary>
     public static string DescribeBugcheck(long code)
     {
         var hex = "0x" + code.ToString("X8", CultureInfo.InvariantCulture);
         return KnownBugchecks.TryGetValue(code, out var known) ? $"{hex} ({known.Name})" : hex;
+    }
+
+    /// <summary>Comme <see cref="DescribeBugcheck"/>, avec le nom de tous les codes que MAUS connaît.</summary>
+    public static string DescribeBugcheckInFull(long code)
+    {
+        var hex = "0x" + code.ToString("X8", CultureInfo.InvariantCulture);
+        return BugcheckName(code) is { } name ? $"{hex} ({name})" : hex;
     }
 
     /// <summary>
@@ -82,7 +132,10 @@ internal static partial class HealthParsers
     }
 
     /// <summary>Piste de diagnostic pour un code d'arrêt connu, sinon <c>null</c>.</summary>
-    public static string? BugcheckHint(long code) => KnownBugchecks.TryGetValue(code, out var known) ? known.Hint : null;
+    public static string? BugcheckHint(long code) => FindBugcheck(code)?.Hint;
+
+    /// <summary>Nom officiel d'un code d'arrêt connu, sinon <c>null</c>.</summary>
+    public static string? BugcheckName(long code) => FindBugcheck(code)?.Name;
 
     /// <summary>Date d'un minidump d'après son nom Windows (« MMjjaa-nnnn-nn.dmp »), sinon <c>null</c>.</summary>
     public static DateOnly? ParseMinidumpDate(string path)

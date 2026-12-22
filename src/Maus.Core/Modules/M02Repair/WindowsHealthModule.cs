@@ -1,7 +1,10 @@
 using System.Globalization;
 using System.Management;
 using System.Runtime.InteropServices;
+using System.Text.RegularExpressions;
+using Maus.Core.Modules.M11Health;
 using Maus.Core.Platform;
+using Maus.Core.Workshop;
 using Microsoft.Win32;
 using static Maus.Core.Localization.Texts;
 
@@ -13,7 +16,7 @@ namespace Maus.Core.Modules.M02Repair;
 /// réparations (redémarrage en attente, espace libre), état de WMI et du magasin des composants (DISM /CheckHealth).
 /// La réparation DISM puis SFC est lancée par l'interface, dans une console visible, avec l'accord de l'utilisateur.
 /// </summary>
-public sealed class WindowsHealthModule : IAuditModule
+public sealed partial class WindowsHealthModule : IAuditModule
 {
     internal const string WheaProvider = "Microsoft-Windows-WHEA-Logger";
     internal const string KernelPowerProvider = "Microsoft-Windows-Kernel-Power";
@@ -21,6 +24,8 @@ public sealed class WindowsHealthModule : IAuditModule
     internal const string VolmgrProvider = "volmgr";
     internal const string DiskProvider = "disk";
     internal const string NtfsProvider = "Ntfs";
+    internal const string AhciProvider = "storahci";
+    internal const string NvmeProvider = "stornvme";
     internal const string MemoryDiagnosticsProvider = "Microsoft-Windows-MemoryDiagnostics-Results";
 
     internal const string CbsRebootPendingKey = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\RebootPending";
@@ -50,7 +55,25 @@ public sealed class WindowsHealthModule : IAuditModule
 
     /// <summary>Texte de Windows pour ces événements (même source) : « erreur matérielle corrigée ».</summary>
     internal static readonly int[] WheaCorrectedIds = [2, 17, 19, 21, 23, 25, 27, 28, 41, 43, 45, 47, 49];
+
+    /// <summary>
+    /// Erreurs, graves ou corrigées, de la liaison avec les cartes et les SSD, reconnues à leur numéro : Windows nomme le PCI Express
+    /// pour 16, 17, 40 et 41, le bus ou un périphérique PCI pour les autres (même source que les deux listes ci-dessus). Le nom du
+    /// composant n'est écrit que dans le message, qui dépend de la langue de Windows et n'est pas toujours lu.
+    /// </summary>
+    internal static readonly int[] WheaPciIds = [16, 17, 24, 25, 26, 27, 40, 41, 42, 43, 44, 45];
+
     internal static readonly int[] DiskIds = [7, 51, 153];
+
+    /// <summary>
+    /// Le disque n'a pas répondu à temps et Windows réinitialise la liaison. L'événement nomme le contrôleur, pas le disque
+    /// (https://learn.microsoft.com/troubleshoot/windows-server/backup-and-storage/troubleshoot-data-corruption-and-disk-errors).
+    /// D'autres sources, comme l'hyperviseur, emploient ce numéro pour autre chose : seuls les pilotes de stockage de Windows sont lus.
+    /// </summary>
+    internal static readonly int[] StorageResetIds = [129];
+
+    /// <summary>Réinitialisations à partir desquelles le constat passe en orange (choisi par MAUS, voir ThresholdNotes) : une seule n'est qu'une information.</summary>
+    internal const int StorageResetWarningCount = 2;
 
     private static string HardwareCategory => T("Stabilité matérielle");
     private static string CrashCategory => T("Plantages et arrêts");
@@ -137,6 +160,8 @@ public sealed class WindowsHealthModule : IAuditModule
         var volmgr = SystemLogQuery.Run(logs, VolmgrProvider, VolmgrIds, since);
         var disk = SystemLogQuery.Run(logs, DiskProvider, DiskIds, since);
         var ntfs = SystemLogQuery.Run(logs, NtfsProvider, NtfsIds, since);
+        var ahci = SystemLogQuery.Run(logs, AhciProvider, StorageResetIds, since);
+        var nvme = SystemLogQuery.Run(logs, NvmeProvider, StorageResetIds, since);
         var memory = SystemLogQuery.Run(logs, MemoryDiagnosticsProvider, MemoryResultIds, now.AddDays(-MemoryTestLookbackDays));
         cancellationToken.ThrowIfCancellationRequested();
 
@@ -162,7 +187,8 @@ public sealed class WindowsHealthModule : IAuditModule
             DetectUnexpectedShutdowns(kernelPower),
             RecentEvents.Detect(context, blueScreens, unexpectedShutdowns, HardwareCategory),
             DetectMemoryTest(memory, instability),
-            DetectDiskErrors(disk, ntfs),
+            DetectDiskErrors(disk, ntfs, context.Cim),
+            DetectStorageResets(ahci, nvme),
             DetectDirtyVolume(context),
             DetectPendingReboot(context.Registry),
             DetectFreeSpace(context.Files),
@@ -199,8 +225,11 @@ public sealed class WindowsHealthModule : IAuditModule
                 + "et aucune réparation logicielle ne la corrige."),
             Advice = events.Count == 0
                 ? null
-                : T("Cause fréquente : overclocking ou profil mémoire XMP/EXPO instable. Revenez aux réglages d'origine du BIOS, "
-                    + "surveillez les températures, puis consultez les Modules 10 (RAM : XMP/EXPO) et 15 (overclocking)."),
+                : events.TrueForAll(e => WheaPciIds.Contains(e.Id))
+                    ? T("Ces erreurs viennent de la liaison PCI Express, qui relie les cartes et les SSD. Sauvegardez vos données importantes, "
+                        + "puis, PC éteint et débranché, vérifiez que les cartes et les SSD sont bien en place, ainsi que leurs câbles.")
+                    : T("Cause fréquente : overclocking ou profil mémoire XMP/EXPO instable. Revenez aux réglages d'origine du BIOS, "
+                        + "surveillez les températures, puis consultez les Modules 10 (RAM : XMP/EXPO) et 15 (overclocking)."),
         };
     }
 
@@ -218,6 +247,7 @@ public sealed class WindowsHealthModule : IAuditModule
 
         // Une erreur isolée est sans conséquence (texte ci-dessous) : information tant qu'il n'y a ni erreur grave ni écran bleu.
         var isolated = events.Count < WheaCorrectedWarningCount && noSevereCrash;
+        var count = CountText(events.Count, whea.Truncated, T("erreur matérielle corrigée"), T("erreurs matérielles corrigées"));
         return new Finding
         {
             Id = id,
@@ -235,8 +265,11 @@ public sealed class WindowsHealthModule : IAuditModule
                 ? null
                 : isolated
                     ? T("Une seule erreur corrigée en {0} jours, sans erreur grave ni écran bleu : rien à faire. Si d'autres suivent, MAUS le signalera au prochain audit.", LookbackDays)
-                    : T("{0} en {1} jours. "
-                        + "Ce n'est pas un problème de Windows : vérifiez overclocking, profil XMP/EXPO et températures (Modules 10 et 15).", CountText(events.Count, whea.Truncated, T("erreur matérielle corrigée"), T("erreurs matérielles corrigées")), LookbackDays),
+                    : events.TrueForAll(e => WheaPciIds.Contains(e.Id))
+                        ? T("{0} en {1} jours, sur la liaison PCI Express, qui relie les cartes et les SSD. "
+                            + "Ce n'est pas un problème de Windows : vérifiez que les cartes et les SSD sont bien en place, ainsi que leurs câbles.", count, LookbackDays)
+                        : T("{0} en {1} jours. "
+                            + "Ce n'est pas un problème de Windows : vérifiez overclocking, profil XMP/EXPO et températures (Modules 10 et 15).", count, LookbackDays),
         };
     }
 
@@ -280,7 +313,7 @@ public sealed class WindowsHealthModule : IAuditModule
         var advice = new List<string>();
         if (crashes.LatestCode is { } latest && HealthParsers.BugcheckHint(latest) is { } hint)
         {
-            advice.Add(T("Piste pour le dernier code : {0}.", hint));
+            advice.Add(T("Piste pour le dernier code, {0} : {1}.", HealthParsers.BugcheckName(latest)!, hint));
         }
 
         advice.Add(T("Si les écrans bleus ont commencé après un overclocking ou l'activation de XMP/EXPO, revenez aux réglages d'origine "
@@ -313,8 +346,8 @@ public sealed class WindowsHealthModule : IAuditModule
 
     private static string DescribeCrash((DateTime Time, long Code, string? Parameters) crash) =>
         crash.Parameters is null
-            ? T("{0} : {1}", crash.Time.ToString("g", Culture), HealthParsers.DescribeBugcheck(crash.Code))
-            : T("{0} : {1}, paramètres {2}", crash.Time.ToString("g", Culture), HealthParsers.DescribeBugcheck(crash.Code), crash.Parameters);
+            ? T("{0} : {1}", crash.Time.ToString("g", Culture), HealthParsers.DescribeBugcheckInFull(crash.Code))
+            : T("{0} : {1}, paramètres {2}", crash.Time.ToString("g", Culture), HealthParsers.DescribeBugcheckInFull(crash.Code), crash.Parameters);
 
     private static string BlueScreenExplanation => T("Un écran bleu est un arrêt d'urgence de Windows face à une erreur grave, le plus souvent causée par un pilote "
         + "ou par un matériel instable. Windows note son code d'erreur, qui oriente la recherche de la cause.");
@@ -411,7 +444,7 @@ public sealed class WindowsHealthModule : IAuditModule
         };
     }
 
-    private static Finding DetectDiskErrors(SystemLogQuery disk, SystemLogQuery ntfs)
+    private static Finding DetectDiskErrors(SystemLogQuery disk, SystemLogQuery ntfs, ICimReader cim)
     {
         const string id = "M02.disk-errors";
         var title = T("Erreurs de disque dans le journal");
@@ -445,7 +478,7 @@ public sealed class WindowsHealthModule : IAuditModule
         }
 
         var devices = disk.Events
-            .Select(e => e.Data.Values.FirstOrDefault(v => v.StartsWith(@"\Device\", StringComparison.OrdinalIgnoreCase)))
+            .Select(DeviceOf)
             .OfType<string>()
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .Take(3)
@@ -465,7 +498,7 @@ public sealed class WindowsHealthModule : IAuditModule
             Severity = Severity.Medium,
             Current = current,
             Expected = T("aucune"),
-            Explanation = DiskExplanation,
+            Explanation = DiskExplanation + CurrentDiskNames(disk.Events, cim),
             Advice = T("Sauvegardez vos données importantes, puis vérifiez la santé du disque avec le Module 11. "
                 + "Un disque externe ou une clé USB mal branchés produisent aussi ces erreurs.")
                 + (ntfs.Events.Count > 0 ? T(" Le système de fichiers se vérifie avec la commande chkdsk de Windows.") : string.Empty),
@@ -474,6 +507,91 @@ public sealed class WindowsHealthModule : IAuditModule
 
     private static string DiskExplanation => T("Windows note les secteurs illisibles, les lectures relancées et les dommages du système de fichiers. "
         + "Ces erreurs annoncent souvent un disque fatigué ou une connexion défaillante, ce qu'aucune réparation de Windows ne corrige.");
+
+    /// <summary>Nom du périphérique noté par Windows, par exemple « \Device\Harddisk1\DR1 » ; <c>null</c> s'il manque.</summary>
+    private static string? DeviceOf(EventRecordInfo e) =>
+        e.Data.Values.FirstOrDefault(v => v.StartsWith(@"\Device\", StringComparison.OrdinalIgnoreCase));
+
+    [GeneratedRegex(@"^\\Device\\Harddisk(\d{1,4})\\", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex DiskNumber();
+
+    /// <summary>
+    /// Modèle des disques que Windows a notés par leur numéro. Ce numéro peut changer d'un démarrage à l'autre : seuls les événements du
+    /// démarrage en cours sont rapprochés de la liste des disques. Il peut aussi passer à un autre disque quand un disque externe est
+    /// débranché : une phrase le dit après les noms. Sans date de démarrage ou sans liste, aucun nom n'est donné. Écrit dans
+    /// l'explication, jamais dans « Constaté », qui sert à reconnaître les constats marqués « voulu ».
+    /// </summary>
+    private static string CurrentDiskNames(IReadOnlyList<EventRecordInfo> events, ICimReader cim)
+    {
+        var numbered = events
+            .Select(e => (e.TimeCreated, Match: DiskNumber().Match(DeviceOf(e) ?? string.Empty)))
+            .Where(e => e.Match.Success)
+            .ToList();
+        if (numbered.Count == 0 || LastRestart.BootTime(cim) is not { } boot)
+        {
+            return string.Empty;
+        }
+
+        var numbers = numbered.Where(e => e.TimeCreated >= boot).Select(e => e.Match.Groups[1].Value).Distinct(StringComparer.Ordinal).Take(3).ToList();
+        if (numbers.Count == 0)
+        {
+            return string.Empty;
+        }
+
+        try
+        {
+            var models = cim.Query(HardwareHealthModule.DiskQuery, CimScopes.Storage)
+                .Select(row => (Number: row.GetString("DeviceId"), Name: row.GetString("FriendlyName")?.Trim()))
+                .ToList();
+            var names = string.Concat(numbers
+                .Select(number => (Number: number, models.Find(m => m.Number == number).Name))
+                .Where(d => !string.IsNullOrEmpty(d.Name))
+                .Select(d => T(" En ce moment, le disque {0} (Harddisk{0}) est : {1}.", d.Number, d.Name!)));
+            return names.Length == 0
+                ? names
+                : names + T(" Si vous avez débranché un disque externe ou une clé USB depuis l'erreur, ce numéro a pu passer à un autre disque.");
+        }
+        catch (Exception ex) when (ex is MausAccessDeniedException or DataSourceUnavailableException or ManagementException or COMException)
+        {
+            return string.Empty;
+        }
+    }
+
+    private static Finding DetectStorageResets(SystemLogQuery ahci, SystemLogQuery nvme)
+    {
+        const string id = "M02.storage-resets";
+        var title = T("Disque qui ne répond pas à temps");
+        if (SystemLogQuery.FirstFailure(id, title, DiskCategory, ahci, nvme) is { } failure)
+        {
+            return failure;
+        }
+
+        var total = ahci.Events.Count + nvme.Events.Count;
+        var sources = new[] { (Name: AhciProvider, ahci.Events.Count), (Name: NvmeProvider, nvme.Events.Count) }
+            .Where(s => s.Count > 0)
+            .Select(s => $"{s.Name} ×{s.Count}");
+        return new Finding
+        {
+            Id = id,
+            Title = title,
+            Category = DiskCategory,
+            Status = total == 0 ? FindingStatus.Ok : total < StorageResetWarningCount ? FindingStatus.Info : FindingStatusExtensions.ForDeviation(Severity.Medium),
+            Severity = Severity.Medium,
+            Current = total == 0
+                ? T("aucune en {0} jours", LookbackDays)
+                : T("{0} en {1} jours : {2}", CountText(total, ahci.Truncated || nvme.Truncated, T("réinitialisation"), T("réinitialisations")), LookbackDays, string.Join(", ", sources)),
+            Expected = T("aucune"),
+            Explanation = T("Quand un disque ne répond pas à temps, Windows réinitialise sa liaison et le note (événement 129). Le PC peut se figer pendant ce temps. "
+                + "Windows note le contrôleur, pas le disque : MAUS ne peut donc pas dire lequel est en cause. "
+                + "D'après Microsoft, la cause peut être un stockage surchargé ou un problème de matériel."),
+            Advice = total == 0
+                ? null
+                : total < StorageResetWarningCount
+                    ? T("Une seule réinitialisation en {0} jours : rien à faire. Si d'autres suivent, MAUS le signalera au prochain audit.", LookbackDays)
+                    : T("Sauvegardez vos données importantes, puis vérifiez la santé des disques avec le Module 11. "
+                        + "Vérifiez aussi leur branchement, et cherchez chez leur fabricant une mise à jour de leur micrologiciel."),
+        };
+    }
 
     private static string DiskEventLabel(int id) => id switch
     {
@@ -576,12 +694,17 @@ public sealed class WindowsHealthModule : IAuditModule
     }
 
     private static bool HasPendingRenames(IRegistryReader registry) =>
-        IsNonEmpty(registry.GetValue(RegistryHive.LocalMachine, SessionManagerKey, "PendingFileRenameOperations"))
-        || IsNonEmpty(registry.GetValue(RegistryHive.LocalMachine, SessionManagerKey, "PendingFileRenameOperations2"));
+        HasReplacement(registry.GetValue(RegistryHive.LocalMachine, SessionManagerKey, "PendingFileRenameOperations"))
+        || HasReplacement(registry.GetValue(RegistryHive.LocalMachine, SessionManagerKey, "PendingFileRenameOperations2"));
 
-    private static bool IsNonEmpty(object? value) => value switch
+    /// <summary>
+    /// Les fichiers sont notés deux par deux : l'origine, puis la destination. Une destination vide veut dire « effacer ce fichier au
+    /// prochain démarrage » (Microsoft Learn, https://learn.microsoft.com/windows/win32/api/winbase/nf-winbase-movefileexw) : un reste
+    /// à effacer n'attend rien, seul un fichier à remplacer compte. Une dernière origine sans suite est aussi un effacement.
+    /// </summary>
+    private static bool HasReplacement(object? value) => value switch
     {
-        string[] lines => lines.Any(line => !string.IsNullOrWhiteSpace(line)),
+        string[] lines => lines.Where((line, index) => index % 2 == 1 && !string.IsNullOrWhiteSpace(line)).Any(),
         string text => !string.IsNullOrWhiteSpace(text),
         byte[] bytes => bytes.Any(b => b != 0),
         _ => false,

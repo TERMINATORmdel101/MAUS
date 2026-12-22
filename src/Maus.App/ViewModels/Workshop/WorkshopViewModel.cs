@@ -1257,11 +1257,13 @@ public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
                 CoreStatus = T("{0} ({1}/{2}) · {3} · {4:0} % · {5} cœur(s) en erreur", name(p.Core), p.Position + 1, p.CoreCount, p.Phase, p.Percent, p.FailedCores);
             });
             var logs = new Maus.Core.Platform.WindowsEventLogReader();
-            var result = await CoreCycleTest.RunAsync(_topology, _checkpoint, plan, progress, _watchdog.AbortReason, since => WheaEvents.CountSince(logs, since), cancellationToken);
+            var pciExpress = 0;
+            var result = await CoreCycleTest.RunAsync(_topology, _checkpoint, plan, progress, _watchdog.AbortReason, since => ReadWhea(logs, since, out pciExpress), cancellationToken);
             CoreProgress = result.Aborted ? CoreProgress : 100;
             AddCoreChips(result.Cores, name);
             var failing = result.Cores.Where(c => !c.Stable).Select(c => name(c.Core)).ToList();
             var whea = result.WheaEvents is > 0 ? " " + T("{0} erreur(s) matérielle(s) WHEA pendant le test : même sans plantage, le processeur est à la limite.", result.WheaEvents) : string.Empty;
+            whea += PciExpressNote(pciExpress);
             var pinning = result.Cores.Any(c => !c.Pinned) ? " " + T("Windows a refusé de fixer le test sur certains cœurs : le résultat par cœur est moins fiable.") : string.Empty;
             Report(result.Aborted ? TestOutcome.Stopped : failing.Count > 0 || result.WheaEvents is > 0 ? TestOutcome.Problem : TestOutcome.Good);
             CoreStatus = result.Aborted
@@ -1271,13 +1273,28 @@ public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
                     : result.WheaEvents is > 0
                         ? T("Aucune erreur de calcul, mais le processeur a signalé des erreurs matérielles.") + whea + " " + T("Remontez légèrement le Curve Optimizer ou l'undervolt, puis refaites le test.")
                         : result.Untested.Count > 0
-                            ? T("Aucune erreur sur les cœurs testés, mais {0} cœur(s) n'ont pas été testés ({1}) : le test était trop court pour faire le tour. Allongez-le avant de conclure.", result.Untested.Count, string.Join(", ", result.Untested.Select(name))) + pinning
+                            ? T("Aucune erreur sur les cœurs testés, mais {0} cœur(s) n'ont pas été testés ({1}) : le test était trop court pour faire le tour. Allongez-le avant de conclure.", result.Untested.Count, string.Join(", ", result.Untested.Select(name))) + whea + pinning
                             : result.WheaEvents is null
                                 ? T("Aucune erreur de calcul ni gel sur {0} cœur(s).", result.Cores.Count) + " " + T("Le journal des erreurs matérielles (WHEA) n'a pas pu être lu : regardez-le dans l'Observateur d'événements avant de conclure.") + pinning
-                                : T("Tous les cœurs ont tenu : {0} cœur(s), aucune erreur de calcul, aucun gel, aucune erreur matérielle WHEA.", result.Cores.Count) + pinning + " "
+                                : (pciExpress > 0
+                                    ? T("Aucune erreur de calcul ni gel sur {0} cœur(s).", result.Cores.Count) + whea
+                                    : T("Tous les cœurs ont tenu : {0} cœur(s), aucune erreur de calcul, aucun gel, aucune erreur matérielle WHEA.", result.Cores.Count)) + pinning + " "
                                     + T("Pour valider un réglage, laissez tourner au moins 20 minutes (idéalement une nuit), puis utilisez le PC normalement quelques jours : certains gels n'arrivent qu'au repos.");
         });
     }
+
+    /// <summary>Erreurs WHEA depuis le début d'un test : le nombre rendu exclut la liaison PCI Express, donnée à part.</summary>
+    private static int? ReadWhea(Maus.Core.Platform.WindowsEventLogReader logs, DateTimeOffset since, out int pciExpress)
+    {
+        var count = WheaEvents.ReadSince(logs, since);
+        pciExpress = count?.PciExpress ?? 0;
+        return count?.Processor;
+    }
+
+    /// <summary>Erreurs de la liaison PCI Express pendant un test, dites à part du verdict sur le processeur ; vide s'il n'y en a pas.</summary>
+    private static string PciExpressNote(int count) => count == 0
+        ? string.Empty
+        : " " + T("{0} erreur(s) matérielle(s) sur la liaison PCI Express pendant le test : une carte, un SSD ou un câble peut être en cause.", count);
 
     private async Task LoadGpuAdaptersAsync()
     {

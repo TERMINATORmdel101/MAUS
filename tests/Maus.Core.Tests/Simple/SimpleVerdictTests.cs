@@ -186,6 +186,31 @@ public class SimpleVerdictTests
         Assert.Equal(SimpleVerdict.From(results, changes).Verdict, verdict.Verdict);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Update_services_read_by_two_modules_are_not_both_repaired_and_left_to_the_user(bool withPlan)
+    {
+        var repaired = Module("M01", Found("M01.wu-services", FindingStatus.Problem, fixable: true));
+        var same = Module("M03", Found("M03.update-services", FindingStatus.Problem), Found("M03.defender-signatures", FindingStatus.Warning));
+        PlannedChange[]? plan = withPlan ? [Change("M01.wu-services.wuauserv", findingId: "M01.wu-services")] : null;
+
+        foreach (var results in new[] { new[] { repaired, same }, [same, repaired] })
+        {
+            var verdict = SimpleVerdict.From(results, plan);
+
+            Assert.Equal(["M01.wu-services"], verdict.Repair.Select(l => l.FindingId));
+            Assert.Equal(["M03.defender-signatures"], verdict.DoItYourself.Select(l => l.FindingId));
+            Assert.Equal(2, verdict.ToRepairCount);
+        }
+
+        // MAUS ne répare pas ces services (constat absent, « voulu », ou aucune correction permise) : le point reste à faire soi-même.
+        var wanted = Module("M01", Found("M01.wu-services", FindingStatus.Info) with { AcknowledgedFrom = FindingStatus.Problem });
+        Assert.Contains(SimpleVerdict.From([same], plan).DoItYourself, l => l.FindingId == "M03.update-services");
+        Assert.Contains(SimpleVerdict.From([wanted, same], plan).DoItYourself, l => l.FindingId == "M03.update-services");
+        Assert.Contains(SimpleVerdict.From([repaired, same], plan, fixesBlocked: true).DoItYourself, l => l.FindingId == "M03.update-services");
+    }
+
     [Fact]
     public void Without_prepared_fixes_the_fixable_mark_is_the_estimate()
     {

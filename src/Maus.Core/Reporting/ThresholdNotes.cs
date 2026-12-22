@@ -28,6 +28,7 @@ public static class ThresholdNotes
         ("M02.bluescreens", () => Chosen(T("{0} écrans bleus ou plus = problème", WindowsHealthModule.BlueScreensProblem))),
         ("M02.whea-corrected", () => Chosen(T("{0} erreurs corrigées ou plus en {1} jours, ou une seule avec une erreur grave ou un écran bleu", WindowsHealthModule.WheaCorrectedWarningCount, WindowsHealthModule.LookbackDays))),
         ("M02.disk-errors", () => T("Événements {0} du journal Système : liste choisie par MAUS, sans source publiée.", string.Join(", ", WindowsHealthModule.DiskIds))),
+        ("M02.storage-resets", () => Chosen(T("{0} réinitialisations ou plus en {1} jours", WindowsHealthModule.StorageResetWarningCount, WindowsHealthModule.LookbackDays))),
         ("M02.disk-space", () => Chosen(T("moins de {0} Go libres", WindowsHealthModule.MinimumFreeBytes / (1024 * 1024 * 1024)))),
         ("M03.windows-support", () => Chosen(T("fin de support dans moins de {0} jours", WindowsUpdateModule.WarningDaysBeforeEndOfService))),
         ("M03.last-install", () => Chosen(T("aucun correctif depuis {0} jours", WindowsUpdateModule.MaxInstallAgeDays))),

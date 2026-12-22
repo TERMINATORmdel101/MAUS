@@ -395,7 +395,7 @@ public static partial class CrashTimelineReader
         }.FirstOrDefault(c => c is > 0);
         if (code is { } known)
         {
-            return new CrashTimelineLine(when, true, CrashTimelineKind.BlueScreen, T("Code d'arrêt {0}", HealthParsers.DescribeBugcheck(known)));
+            return new CrashTimelineLine(when, true, CrashTimelineKind.BlueScreen, T("Code d'arrêt {0}", HealthParsers.DescribeBugcheckInFull(known)));
         }
 
         if (wer is not null)

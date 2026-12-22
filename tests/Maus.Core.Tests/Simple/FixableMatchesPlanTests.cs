@@ -191,5 +191,27 @@ public class FixableMatchesPlanTests
         Assert.True(mismatches.Count == 0, $"Scénario {scenario} : « corrigeable » ne dit pas ce que le Plan pré-coche pour {string.Join(", ", mismatches)}");
     }
 
+    /// <summary>
+    /// Un module sans étape Plan ne corrige rien : il ne dit donc jamais « corrigeable ». Seule exception, la fréquence d'écran
+    /// (M14), où l'indication sert à l'essai de fréquence de l'Atelier (<see cref="Maus.Core.Simple.SimpleVerdict"/> l'écarte).
+    /// </summary>
+    [Fact]
+    public void A_module_without_a_plan_never_says_fixable()
+    {
+        var modules = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(Here())!, "..", "..", "..", "src", "Maus.Core", "Modules"));
+        var withoutPlan = Maus.Core.Engine.AuditEngine.CreateWithBuiltInModules().Modules.Where(m => m is not Maus.Core.Fixes.IFixableModule).ToList();
+
+        var claims = withoutPlan
+            .Select(m => m.GetType().Namespace!.Split('.')[^1])
+            .Where(folder => Directory.EnumerateFiles(Path.Combine(modules, folder), "*.cs", SearchOption.AllDirectories)
+                .Any(file => System.Text.RegularExpressions.Regex.IsMatch(File.ReadAllText(file), @"\bFixable\s*=(?!=)")))
+            .ToList();
+
+        Assert.Contains(withoutPlan, m => m.Id == "M03");
+        Assert.Equal(["M14Display"], claims);
+    }
+
+    private static string Here([System.Runtime.CompilerServices.CallerFilePath] string here = "") => here;
+
     private static string Hash(string dump) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(dump)));
 }

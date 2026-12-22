@@ -168,6 +168,48 @@ public class WindowsHealthModuleTests
     }
 
     [Fact]
+    public async Task Corrected_errors_of_the_pci_express_link_do_not_blame_overclocking()
+    {
+        var pci = new FakeEventLogs()
+            .Add(SystemLog, WindowsHealthModule.WheaProvider, 17, DaysAgo(1), level: 3)
+            .Add(SystemLog, WindowsHealthModule.WheaProvider, 17, DaysAgo(2), level: 3);
+
+        var corrected = Get(await Detect(pci), "M02.whea-corrected");
+
+        Assert.Equal(FindingStatus.Warning, corrected.Status);
+        Assert.Equal("2 erreurs en 30 jours (dernière le 23/09/2026) (ID 17 : 2)", corrected.Current);
+        Assert.StartsWith("2 erreurs matérielles corrigées en 30 jours", corrected.Advice, StringComparison.Ordinal);
+        Assert.Contains("PCI Express", corrected.Advice, StringComparison.Ordinal);
+        Assert.DoesNotContain("XMP", corrected.Advice, StringComparison.Ordinal);
+        Assert.DoesNotContain("sans gravité", corrected.Advice, StringComparison.Ordinal);
+
+        // Une seule erreur du processeur dans le lot : le conseil habituel reste.
+        var mixed = Get(await Detect(pci.Add(SystemLog, WindowsHealthModule.WheaProvider, 19, DaysAgo(3), level: 3)), "M02.whea-corrected");
+        Assert.Contains("XMP/EXPO", mixed.Advice, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Severe_errors_of_the_pci_express_link_do_not_blame_overclocking()
+    {
+        var pci = new FakeEventLogs()
+            .Add(SystemLog, WindowsHealthModule.WheaProvider, 16, DaysAgo(1))
+            .Add(SystemLog, WindowsHealthModule.WheaProvider, 16, DaysAgo(2));
+
+        var fatal = Get(await Detect(pci), "M02.whea-fatal");
+
+        Assert.Equal(FindingStatus.Problem, fatal.Status);
+        Assert.Equal("2 erreurs en 30 jours (dernière le 23/09/2026)", fatal.Current);
+        Assert.Contains("PCI Express", fatal.Advice, StringComparison.Ordinal);
+        Assert.Contains("Sauvegardez", fatal.Advice, StringComparison.Ordinal);
+        Assert.DoesNotContain("XMP", fatal.Advice, StringComparison.Ordinal);
+        Assert.DoesNotContain("overclocking", fatal.Advice, StringComparison.Ordinal);
+
+        // Une seule erreur grave du processeur dans le lot : le conseil habituel reste.
+        var mixed = Get(await Detect(pci.Add(SystemLog, WindowsHealthModule.WheaProvider, 18, DaysAgo(3))), "M02.whea-fatal");
+        Assert.Contains("XMP/EXPO", mixed.Advice, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Whea_lists_do_not_overlap_and_the_real_log_accepts_each_of_them()
     {
         Assert.Empty(WindowsHealthModule.WheaFatalIds.Intersect(WindowsHealthModule.WheaCorrectedIds));
@@ -201,6 +243,21 @@ public class WindowsHealthModuleTests
 
         // Kernel-Power 41 avec un code d'arrêt n'est pas compté comme une coupure.
         Assert.Equal(FindingStatus.Ok, Get(findings, "M02.unexpected-shutdowns").Status);
+    }
+
+    [Fact]
+    public async Task Blue_screen_code_named_later_gives_a_lead_and_keeps_the_same_current_text()
+    {
+        var logs = new FakeEventLogs()
+            .Add(SystemLog, WindowsHealthModule.WerProvider, 1001, DaysAgo(2), new() { ["param1"] = "0x0000007a (0x0000000000000001, 0xffffffffc000009c, 0x0000000000000000, 0xfffff80312345678)" });
+
+        var blueScreens = Get(await Detect(logs), "M02.bluescreens");
+
+        // « Constaté » sert à reconnaître les constats marqués « voulu » : le nom du code ne s'y ajoute pas.
+        Assert.EndsWith("code 0x0000007A", blueScreens.Current, StringComparison.Ordinal);
+        Assert.StartsWith("Piste pour le dernier code, KERNEL_DATA_INPAGE_ERROR : ", blueScreens.Advice, StringComparison.Ordinal);
+        Assert.Contains("sauvegardez d'abord vos fichiers", blueScreens.Advice, StringComparison.Ordinal);
+        Assert.Contains("0x0000007A (KERNEL_DATA_INPAGE_ERROR), paramètres", blueScreens.Explanation, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -293,11 +350,72 @@ public class WindowsHealthModuleTests
     }
 
     [Fact]
+    public async Task Disk_numbered_by_windows_is_named_only_for_the_current_start()
+    {
+        FakeCim Disks() => HealthyCim()
+            .Answer(Maus.Core.Workshop.LastRestart.BootQuery, new Dictionary<string, object?> { ["LastBootUpTime"] = DaysAgo(3) })
+            .Answer(
+                Maus.Core.Modules.M11Health.HardwareHealthModule.DiskQuery,
+                CimScopes.Storage,
+                new Dictionary<string, object?> { ["DeviceId"] = "0", ["FriendlyName"] = "Disque système" },
+                new Dictionary<string, object?> { ["DeviceId"] = "1", ["FriendlyName"] = "Disque de données " });
+        FakeEventLogs DiskEvent(double daysAgo) => new FakeEventLogs()
+            .Add(SystemLog, WindowsHealthModule.DiskProvider, 51, DaysAgo(daysAgo), new() { ["Data0"] = @"\Device\Harddisk1\DR6" });
+
+        var plain = Get(await Detect(DiskEvent(1)), "M02.disk-errors");
+        var named = Get(await Detect(DiskEvent(1), cim: Disks()), "M02.disk-errors");
+        var beforeRestart = Get(await Detect(DiskEvent(6), cim: Disks()), "M02.disk-errors");
+        var unreadable = Get(
+            await Detect(DiskEvent(1), cim: Disks().Throw(Maus.Core.Modules.M11Health.HardwareHealthModule.DiskQuery, new DataSourceUnavailableException("WMI"), CimScopes.Storage)),
+            "M02.disk-errors");
+
+        Assert.Contains("le disque 1 (Harddisk1) est : Disque de données.", named.Explanation, StringComparison.Ordinal);
+        Assert.DoesNotContain("Disque système", named.Explanation, StringComparison.Ordinal);
+        Assert.EndsWith("ce numéro a pu passer à un autre disque.", named.Explanation, StringComparison.Ordinal);
+        Assert.Equal(plain.Current, named.Current);
+
+        // Le numéro a pu changer depuis, ou la liste ne se lit pas : aucun nom, le constat reste.
+        Assert.Equal(plain.Explanation, beforeRestart.Explanation);
+        Assert.Equal(plain.Explanation, unreadable.Explanation);
+        Assert.Equal(FindingStatus.Warning, unreadable.Status);
+    }
+
+    [Fact]
+    public async Task Storage_resets_are_counted_apart_from_the_same_number_of_other_sources()
+    {
+        FakeEventLogs Resets(int count)
+        {
+            // L'hyperviseur emploie aussi le numéro 129, pour autre chose.
+            var logs = new FakeEventLogs().Add(SystemLog, "Microsoft-Windows-Hyper-V-Hypervisor", 129, DaysAgo(1), level: 4);
+            for (var i = 0; i < count; i++)
+            {
+                logs.Add(SystemLog, i == 0 ? "storahci" : "stornvme", 129, DaysAgo(1 + i), new() { ["Data0"] = @"\Device\RaidPort0" }, level: 3);
+            }
+
+            return logs;
+        }
+
+        var none = Get(await Detect(Resets(0)), "M02.storage-resets");
+        var single = Get(await Detect(Resets(1)), "M02.storage-resets");
+        var findings = await Detect(Resets(3));
+        var repeated = Get(findings, "M02.storage-resets");
+
+        Assert.Equal(FindingStatus.Ok, none.Status);
+        Assert.Equal(FindingStatus.Info, single.Status);
+        Assert.Contains("rien à faire", single.Advice, StringComparison.Ordinal);
+        Assert.Equal(FindingStatus.Warning, repeated.Status);
+        Assert.Equal("3 réinitialisations en 30 jours : storahci ×1, stornvme ×2", repeated.Current);
+        Assert.Contains("Module 11", repeated.Advice, StringComparison.Ordinal);
+        Assert.False(repeated.Fixable);
+        Assert.Equal(FindingStatus.Ok, Get(findings, "M02.disk-errors").Status);
+    }
+
+    [Fact]
     public async Task Event_log_access_denied_gives_admin_required_never_a_problem()
     {
         var findings = await Detect(new FakeEventLogs().Deny(SystemLog), elevated: false);
 
-        foreach (var id in new[] { "M02.whea-fatal", "M02.whea-corrected", "M02.bluescreens", "M02.unexpected-shutdowns", "M02.memory-test", "M02.disk-errors" })
+        foreach (var id in new[] { "M02.whea-fatal", "M02.whea-corrected", "M02.bluescreens", "M02.unexpected-shutdowns", "M02.memory-test", "M02.disk-errors", "M02.storage-resets" })
         {
             var finding = Get(findings, id);
             Assert.Equal(FindingStatus.Unknown, finding.Status);
@@ -322,8 +440,9 @@ public class WindowsHealthModuleTests
     {
         var cbs = new FakeRegistry().Set(RegistryHive.LocalMachine, WindowsHealthModule.CbsRebootPendingKey, "Owners", 1);
         var update = new FakeRegistry().Set(RegistryHive.LocalMachine, WindowsHealthModule.WindowsUpdateRebootKey, "{guid}", 1);
+        string[] replacement = [@"\??\C:\temp\a.dll", @"!\??\C:\temp\b.dll"];
         var renames = new FakeRegistry().Set(
-            RegistryHive.LocalMachine, WindowsHealthModule.SessionManagerKey, "PendingFileRenameOperations", new[] { @"\??\C:\temp\a.dll", string.Empty });
+            RegistryHive.LocalMachine, WindowsHealthModule.SessionManagerKey, "PendingFileRenameOperations", replacement);
         var emptyRenames = new FakeRegistry().Set(
             RegistryHive.LocalMachine, WindowsHealthModule.SessionManagerKey, "PendingFileRenameOperations", new[] { string.Empty });
 
@@ -338,6 +457,25 @@ public class WindowsHealthModuleTests
         Assert.Contains("fichiers à remplacer", byRenames.Current, StringComparison.Ordinal);
         Assert.NotNull(byRenames.Advice);
         Assert.Equal(FindingStatus.Ok, none.Status);
+    }
+
+    [Theory]
+    [InlineData(FindingStatus.Ok, @"*1\??\C:\Windows\x.dll.0", "")]
+    [InlineData(FindingStatus.Ok, @"\??\C:\temp\a.tmp", "", @"\??\C:\temp\b.tmp", "")]
+    [InlineData(FindingStatus.Ok, @"\??\C:\temp\a.tmp", "", @"\??\C:\temp\b.tmp")]
+    [InlineData(FindingStatus.Warning, @"\??\C:\temp\a.tmp", "", @"\??\C:\temp\b.dll", @"!\??\C:\temp\c.dll")]
+    public async Task Files_only_to_be_deleted_do_not_ask_for_a_restart(FindingStatus expected, params string[] operations)
+    {
+        async Task Check(string name)
+        {
+            var finding = Get(await Detect(registry: new FakeRegistry().Set(RegistryHive.LocalMachine, WindowsHealthModule.SessionManagerKey, name, operations)), "M02.pending-reboot");
+
+            Assert.Equal(expected, finding.Status);
+            Assert.Equal(expected == FindingStatus.Ok ? "aucun" : "oui : fichiers à remplacer au démarrage", finding.Current);
+        }
+
+        await Check("PendingFileRenameOperations");
+        await Check("PendingFileRenameOperations2");
     }
 
     [Fact]
@@ -546,6 +684,17 @@ public class WindowsHealthModuleTests
         Assert.Equal("0x0000BEEF", HealthParsers.DescribeBugcheck(0xBEEF));
         Assert.Contains("Module 15", HealthParsers.BugcheckHint(0x124), StringComparison.Ordinal);
         Assert.Null(HealthParsers.BugcheckHint(0xBEEF));
+        Assert.Contains("Module 11", HealthParsers.BugcheckHint(0x7A), StringComparison.Ordinal);
+        Assert.DoesNotContain("disque", HealthParsers.BugcheckHint(0x154), StringComparison.Ordinal);
+        Assert.Equal("0x0000007A", HealthParsers.DescribeBugcheck(0x7A));
+        Assert.Equal("0x0000007A (KERNEL_DATA_INPAGE_ERROR)", HealthParsers.DescribeBugcheckInFull(0x7A));
+
+        // Mêmes codes que sans « 0x1000 », d'après Microsoft.
+        Assert.Equal(HealthParsers.BugcheckHint(0x7E), HealthParsers.BugcheckHint(0x1000007E));
+        Assert.Equal("0x1000007E", HealthParsers.DescribeBugcheck(0x1000007E));
+        Assert.Equal("0x1000007E (SYSTEM_THREAD_EXCEPTION_NOT_HANDLED_M)", HealthParsers.DescribeBugcheckInFull(0x1000007E));
+        Assert.NotNull(HealthParsers.BugcheckHint(0x100000EA));
+        Assert.Null(HealthParsers.BugcheckHint(0x1000BEEF));
         Assert.True(HealthParsers.IsNonZero("134335132494732934"));
         Assert.False(HealthParsers.IsNonZero("0"));
         Assert.False(HealthParsers.IsNonZero(null));

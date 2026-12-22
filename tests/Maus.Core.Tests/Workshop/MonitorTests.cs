@@ -162,4 +162,22 @@ public class MonitorTests
         Assert.Equal(2, result.Hardware);
         Assert.Equal(2, WheaEvents.CountSince(logs, since));
     }
+
+    [Fact]
+    public void Errors_of_the_pci_express_link_are_counted_apart_without_reading_the_message()
+    {
+        var since = new DateTime(2026, 9, 26, 14, 0, 0);
+        var logs = new FakeEventLogs()
+            .Add("System", "Microsoft-Windows-WHEA-Logger", 17, since.AddMinutes(1), new() { ["ErrorSource"] = "4", ["PortType"] = "4" }, level: 3);
+
+        Assert.Equal(0, WheaEvents.CountSince(logs, since));
+        Assert.Equal(new WheaCount(0, 1), WheaEvents.ReadSince(logs, since));
+
+        logs.Add("System", "Microsoft-Windows-WHEA-Logger", 19, since.AddMinutes(2), level: 3)
+            .Add("System", "Microsoft-Windows-WHEA-Logger", 47, since.AddMinutes(3), level: 3)
+            .Add("System", "Microsoft-Windows-WHEA-Logger", 16, since.AddMinutes(4));
+
+        Assert.Equal(new WheaCount(2, 2), WheaEvents.ReadSince(logs, since));
+        Assert.Null(WheaEvents.ReadSince(new FakeEventLogs().Deny("System"), since));
+    }
 }

@@ -13,12 +13,11 @@ public sealed record EventRecordInfo(
     IReadOnlyDictionary<string, string> Data,
     string? Message = null);
 
-/// <summary>Ce qu'il faut garder d'un événement lu à la suite : rien, son message, ou aussi ses données nommées.</summary>
+/// <summary>Ce qu'il faut garder d'un événement lu à la suite : rien, ou son message.</summary>
 public enum EventDetail
 {
     Skip,
     Message,
-    MessageAndData,
 }
 
 /// <summary>Choisit, sur le niveau, le fournisseur et l'identifiant (peu coûteux à lire), ce qu'il faut garder d'un événement.</summary>
@@ -198,14 +197,13 @@ public sealed class WindowsEventLogReader : IEventLogReader
     private static void Keep(EventRecord record, EventSelector selector, List<EventRecordInfo> events)
     {
         var provider = record.ProviderName ?? string.Empty;
-        var detail = selector(record.Level ?? 0, provider, record.Id);
-        if (detail != EventDetail.Skip)
+        if (selector(record.Level ?? 0, provider, record.Id) != EventDetail.Skip)
         {
             events.Add(new EventRecordInfo(
                 record.Id,
                 provider,
                 record.TimeCreated ?? DateTime.MinValue,
-                detail == EventDetail.MessageAndData ? ReadEventData(record) : NoData,
+                NoData,
                 TryFormat(record)));
         }
     }

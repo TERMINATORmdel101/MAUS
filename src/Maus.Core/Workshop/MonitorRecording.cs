@@ -119,6 +119,8 @@ public sealed class MonitorRecording(DateTimeOffset start)
             ? incomplete
                 ? T("Journaux de Windows illisibles : les erreurs matérielles de ce relevé sont inconnues.")
                 : T("Aucune erreur matérielle (WHEA) pendant le relevé : bon signe de stabilité.")
+            : hardwareErrors == pciExpressErrors
+                ? T("{0} erreur(s) matérielle(s) (WHEA) pendant le relevé, sur la liaison PCI Express, qui relie les cartes et les SSD : vérifiez la carte graphique, les SSD et leurs câbles.", hardwareErrors)
             : T("{0} erreur(s) matérielle(s) (WHEA) pendant le relevé, dont {1} du bus PCI Express : le PC n'est pas stable dans ces conditions (réglage trop poussé, température, alimentation ou matériel à vérifier).", hardwareErrors, pciExpressErrors));
         if (windowsErrors > 0)
         {

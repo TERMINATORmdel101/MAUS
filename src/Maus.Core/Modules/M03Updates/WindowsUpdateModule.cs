@@ -10,7 +10,8 @@ namespace Maus.Core.Modules.M03Updates;
 /// <summary>
 /// Module 3 — Mises à jour Windows (hors pilotes). En V0.1 (audit seul), le module lit la fin de maintenance de la version
 /// installée, l'état des services et réglages de Windows Update, les mises à jour en attente (recherche WUA sans pilotes),
-/// l'âge du dernier correctif et des définitions Defender. L'installation arrive en V0.2.
+/// l'âge du dernier correctif et des définitions Defender. Aucune étape de correction ici : ses constats ne se disent donc jamais
+/// « corrigeables » (les services de Windows Update se réparent par M01.wu-services).
 /// </summary>
 public sealed class WindowsUpdateModule : IAuditModule
 {
@@ -128,7 +129,7 @@ public sealed class WindowsUpdateModule : IAuditModule
         var today = DateOnly.FromDateTime(context.Now.LocalDateTime);
         var findings = new List<Finding>
         {
-            DetectSupport(context.Windows, today),
+            DetectSupport(context.Windows, context.Registry, today),
             DetectServices(context.Registry),
             DetectAutomaticUpdates(context.Registry, context.Now, context.Hardware.IsManaged),
         };
@@ -161,7 +162,7 @@ public sealed class WindowsUpdateModule : IAuditModule
         return findings;
     }
 
-    private static Finding DetectSupport(WindowsInfo windows, DateOnly today)
+    private static Finding DetectSupport(WindowsInfo windows, IRegistryReader registry, DateOnly today)
     {
         const string id = "M03.windows-support";
         var title = T("Prise en charge de la version de Windows");
@@ -218,14 +219,15 @@ public sealed class WindowsUpdateModule : IAuditModule
             : T("Windows 11 {0} ({1}) : correctifs jusqu'au {2}, dans {3}", release.Version, channelLabel, ShortDate(end), Plural(daysLeft, T("jour"), T("jours")));
 
         string? advice = null;
-        var fixable = false;
         if (severity != Severity.Info)
         {
+            WindowsRelease? advised = null;
             var status = daysLeft < 0
                 ? T("Windows 11 {0} ne reçoit plus de correctifs de sécurité depuis le {1}.", release.Version, ShortDate(end))
                 : T("Windows 11 {0} ne recevra plus de correctifs de sécurité après le {1}.", release.Version, ShortDate(end));
             if (release.EnablementPackage is { } package && channel is ServicingChannel.HomePro or ServicingChannel.EnterpriseEducation)
             {
+                advised = catalog.Releases.FirstOrDefault(r => r.Version == release.EnablementTarget);
                 advice = T("{0} Passez à {1} par le package d'activation {2} : un seul redémarrage, "
                     + "applications, fichiers et réglages conservés. Il apparaît dans Paramètres > Windows Update.", status, release.EnablementTarget, package);
                 if (release.EnablementMinimumUbr is { } minimum && windows.Ubr < minimum)
@@ -233,17 +235,23 @@ public sealed class WindowsUpdateModule : IAuditModule
                     advice += T(" Installez d'abord les mises à jour cumulatives en attente (révision {0}.{1} requise, "
                         + "{2} installée).", release.Build, minimum, windows.FullBuild);
                 }
-
-                fixable = true;
             }
             else if (catalog.Releases.Where(r => !r.NewDevicesOnly && r.Build > release.Build).MaxBy(r => r.Build) is { } target)
             {
+                advised = target;
                 advice = T("{0} Installez la mise à jour de fonctionnalité vers Windows 11 {1} depuis Paramètres > Windows Update, "
                     + "ou avec l'Assistant d'installation de Windows 11. Sauvegardez vos données avant.", status, target.Version);
             }
             else
             {
                 advice = T("{0} Installez la version suivante de Windows 11 dès qu'elle est proposée dans Paramètres > Windows Update.", status);
+            }
+
+            // Le délai court depuis la sortie de la version : une fois écoulé, il n'explique plus une absence dans Windows Update.
+            if (FeatureUpdateDeferralDays(registry) is { } delay && (advised?.Released is not { } released || released.AddDays(delay) > today))
+            {
+                advice += T(" Sur ce PC, une stratégie (DeferFeatureUpdates) retarde les nouvelles versions de Windows de {0} après leur sortie : "
+                    + "celle-ci peut donc ne pas encore apparaître dans Windows Update.", Plural(delay, T("jour"), T("jours")));
             }
         }
 
@@ -259,8 +267,28 @@ public sealed class WindowsUpdateModule : IAuditModule
             Explanation = explanation,
             Advice = advice,
             SettingsPage = advice is null ? null : WindowsUpdatePage,
-            Fixable = fixable,
         };
+    }
+
+    /// <summary>
+    /// Délai, en jours, qu'une stratégie impose aux nouvelles versions de Windows ; <c>null</c> sans délai ou si la clé est illisible.
+    /// Lu sous la clé des stratégies seulement : <c>DeferFeatureUpdates</c> = 1 et une durée de 365 jours au plus (Microsoft Learn,
+    /// « Configure Windows Update client policies » : avec 30 jours, une version sortie en septembre est proposée en octobre).
+    /// Ce délai est un choix permis : il complète un conseil, il n'est pas jugé. Son effet n'est pas garanti sur toutes les éditions, d'où le « peut » du texte.
+    /// </summary>
+    private static int? FeatureUpdateDeferralDays(IRegistryReader registry)
+    {
+        try
+        {
+            return registry.GetDword(RegistryHive.LocalMachine, PolicyKey, "DeferFeatureUpdates") == 1
+                && registry.GetDword(RegistryHive.LocalMachine, PolicyKey, "DeferFeatureUpdatesPeriodInDays") is { } days and >= 1 and <= 365
+                    ? days
+                    : null;
+        }
+        catch (MausAccessDeniedException)
+        {
+            return null;
+        }
     }
 
     private static Finding DetectServices(IRegistryReader registry)
@@ -322,7 +350,6 @@ public sealed class WindowsUpdateModule : IAuditModule
                 ? null
                 : T("Si un outil tiers a désactivé ces services, annulez ce réglage dans cet outil. "
                     + "MAUS peut remettre le démarrage d'origine : correction « Services de Windows Update », page Corrections."),
-            Fixable = disabled.Count > 0,
         };
     }
 
@@ -550,7 +577,6 @@ public sealed class WindowsUpdateModule : IAuditModule
 
             // Page d'accueil de Windows Update, point de départ de toute installation (Options avancées > Mises à jour facultatives comprises).
             SettingsPage = optional.Count == 0 ? null : WindowsUpdatePage,
-            Fixable = optional.Count > 0,
         };
     }
 
@@ -953,7 +979,6 @@ public sealed class WindowsUpdateModule : IAuditModule
                 ? T("Ouvrez Sécurité Windows > Protection contre les virus et menaces > Mises à jour de la protection > Rechercher des mises à jour.")
                 : null,
             SettingsPage = stale ? WindowsSecurityPage : null,
-            Fixable = stale,
         };
     }
 

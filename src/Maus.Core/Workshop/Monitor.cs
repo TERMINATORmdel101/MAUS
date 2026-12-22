@@ -195,12 +195,11 @@ public static class ErrorWatch
     internal static bool IsWindowsError(string provider, int level) =>
         ErrorLevels.Contains(level) && !string.Equals(provider, WindowsHealthModule.WheaProvider, StringComparison.OrdinalIgnoreCase);
 
-    /// <summary>Erreur WHEA venant du bus PCI Express : le message (ou les données) de l'événement nomme le composant.</summary>
+    /// <summary>Erreur WHEA venant de la liaison PCI Express (ou PCI), reconnue à son numéro : le message n'est pas toujours lu.</summary>
     public static bool IsPciExpress(EventRecordInfo e)
     {
         ArgumentNullException.ThrowIfNull(e);
-        return (e.Message?.Contains("PCI Express", StringComparison.OrdinalIgnoreCase) ?? false)
-        || e.Data.Values.Any(v => v.Contains("PCI Express", StringComparison.OrdinalIgnoreCase));
+        return IsWhea(e.Provider, e.Id) && WindowsHealthModule.WheaPciIds.Contains(e.Id);
     }
 }
 
@@ -248,14 +247,7 @@ public sealed class ErrorWatchTail(IEventLogReader logs, DateTime since)
         }
     }
 
-    /// <summary>Seul WHEA a besoin des données nommées (« PCI Express » s'y lit parfois) : pas d'analyse XML pour le reste.</summary>
-    private static EventDetail Select(bool system, int level, string provider, int id)
-    {
-        if (system && ErrorWatch.IsWhea(provider, id))
-        {
-            return EventDetail.MessageAndData;
-        }
-
-        return ErrorWatch.IsWindowsError(provider, level) ? EventDetail.Message : EventDetail.Skip;
-    }
+    /// <summary>Une erreur WHEA corrigée est notée par Windows comme un avertissement : elle est gardée quel que soit son niveau.</summary>
+    private static EventDetail Select(bool system, int level, string provider, int id) =>
+        (system && ErrorWatch.IsWhea(provider, id)) || ErrorWatch.IsWindowsError(provider, level) ? EventDetail.Message : EventDetail.Skip;
 }

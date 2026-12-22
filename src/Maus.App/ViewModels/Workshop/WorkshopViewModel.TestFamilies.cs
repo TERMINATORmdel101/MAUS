@@ -312,14 +312,20 @@ public sealed partial class WorkshopViewModel
                 }
             }
 
-            var hardwareErrors = await Task.Run(() => Maus.Core.Workshop.WheaEvents.CountSince(new Maus.Core.Platform.WindowsEventLogReader(), started));
+            var hardwareErrors = await Task.Run(() => Maus.Core.Workshop.WheaEvents.ReadSince(new Maus.Core.Platform.WindowsEventLogReader(), started));
             FullCheckLines.Add(hardwareErrors switch
             {
                 null => T("Erreurs matérielles (WHEA) pendant le bilan : journal illisible."),
-                0 => T("Erreurs matérielles (WHEA) pendant le bilan : aucune."),
-                _ => T("Erreurs matérielles (WHEA) pendant le bilan : {0}. Le PC n'est pas stable dans ces conditions.", hardwareErrors),
+                { Processor: > 0 } => T("Erreurs matérielles (WHEA) pendant le bilan : {0}. Le PC n'est pas stable dans ces conditions.", hardwareErrors.Processor),
+                { PciExpress: > 0 } => T("Erreurs matérielles (WHEA) pendant le bilan : aucune du processeur ni de la mémoire vive."),
+                _ => T("Erreurs matérielles (WHEA) pendant le bilan : aucune."),
             });
-            problem |= hardwareErrors > 0;
+            if (hardwareErrors is { PciExpress: > 0 })
+            {
+                FullCheckLines.Add(T("Erreurs sur la liaison PCI Express pendant le bilan : {0}. Une carte, un SSD ou un câble est à vérifier.", hardwareErrors.PciExpress));
+            }
+
+            problem |= hardwareErrors is { Processor: > 0 } or { PciExpress: > 0 };
             Report(problem ? TestOutcome.Problem : TestOutcome.Good);
             OutcomeText = problem ? T("Bilan terminé : au moins un test a trouvé un problème.") : T("Bilan terminé : aucun problème trouvé.");
         }

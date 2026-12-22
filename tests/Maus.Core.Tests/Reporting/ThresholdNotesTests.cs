@@ -32,6 +32,7 @@ public sealed class ThresholdNotesTests
     [InlineData("M11.disk-0-nvme")]
     [InlineData("M18.wifi")]
     [InlineData("M02.whea-corrected")]
+    [InlineData("M02.storage-resets")]
     public void A_threshold_without_source_says_so(string id) =>
         Assert.Contains("choisie par MAUS", ThresholdNotes.For(id), StringComparison.Ordinal);
 

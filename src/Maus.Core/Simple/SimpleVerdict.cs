@@ -75,12 +75,19 @@ public sealed record SimpleLine(
 /// famille (<see cref="SimpleFamily"/>). Un constat est relié à sa correction par l'identifiant (<c>FindingId ?? Id</c> de la
 /// correction), comme partout dans MAUS. Les constats marqués « voulus » ne comptent nulle part. Une simple information n'est pas un
 /// point vérifié ; un constat « indéterminé » (ou un module en panne) est compté à part, jamais comme conforme. Deux constats de même
-/// identifiant comptent chacun, comme dans le compte d'un module : aucun n'est caché. Rien n'est appliqué ici.
+/// identifiant comptent chacun, comme dans le compte d'un module : aucun n'est caché. Seule exception : les services de Windows Update,
+/// lus par deux modules, ne sont pas aussi « à faire vous-même » quand ils sont déjà dans « À réparer ». Rien n'est appliqué ici.
 /// </summary>
 public sealed class SimpleVerdict
 {
     private const int MinimumSentence = 12;
     private const int MaximumWhy = 240;
+
+    /// <summary>Services de Windows Update désactivés : la correction de ce constat (Module 1) remet aussi ceux que lit le Module 3.</summary>
+    private const string RepairedServices = "M01.wu-services";
+
+    /// <summary>Le même sujet, lu par le Module 3, qui ne corrige rien.</summary>
+    private const string SameServices = "M03.update-services";
 
     private readonly IReadOnlyList<PlannedChange> _following;
 
@@ -225,6 +232,11 @@ public sealed class SimpleVerdict
                     _ => doItYourself,
                 }).Add(line);
             }
+        }
+
+        if (repair.Exists(l => l.FindingId == RepairedServices))
+        {
+            doItYourself.RemoveAll(l => l.FindingId == SameServices);
         }
 
         var following = changes?.Where(c => c.Follows.Count > 0 && FixProfile.Recommended.Selects(c)).ToList() ?? [];

@@ -91,7 +91,8 @@ public sealed record LastRestart(DateTime? RestartedAt, DateTime? FastStartedAt,
     private static EventRecordInfo? Latest(IEventLogReader logs, string provider, int id) =>
         SystemLogQuery.Run(logs, provider, [id], DateTime.MinValue).Events is [var latest, ..] ? latest : null;
 
-    private static DateTime? BootTime(ICimReader cim)
+    /// <summary>Dernier démarrage complet d'après WMI ; <c>null</c> si la lecture échoue.</summary>
+    internal static DateTime? BootTime(ICimReader cim)
     {
         try
         {

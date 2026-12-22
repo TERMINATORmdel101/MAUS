@@ -12,6 +12,11 @@
 // ltsc / iotLtsc : Entreprise LTSC 2024 (sans support étendu) et IoT Entreprise LTSC 2024.
 // newDevicesOnly : 26H1 équipe seulement des PC neufs, jamais proposée en mise à jour d'un PC existant.
 // 26H2 (build 26300) : sortie le 29/09/2026, proposée en mise à jour aux PC en 24H2 et 25H2.
+// released : date de sortie (page release-information), utile seulement pour la version que MAUS conseille d'installer.
+// enablementPackage : package d'activation vers 26H2 depuis 24H2 et 25H2, lu le 22/12/2026 :
+//   https://support.microsoft.com/help/5121794 (il faut KB5124010 ou plus récent ; un seul redémarrage)
+//   https://support.microsoft.com/help/5124010 (révisions 26100.9550 et 26200.9550, comme la page release-information ;
+//   la page du package écrit 26100.9546, mais aucune révision publique n'existe entre les deux)
 {
   "reviewed": "2026-11-24",
   "source": "https://learn.microsoft.com/en-us/windows/release-health/windows11-release-information",
@@ -27,6 +32,7 @@
     {
       "build": 26300,
       "version": "26H2",
+      "released": "2026-09-29",
       "homePro": "2028-10-10",
       "enterpriseEducation": "2029-10-09"
     },
@@ -34,7 +40,10 @@
       "build": 26200,
       "version": "25H2",
       "homePro": "2027-10-12",
-      "enterpriseEducation": "2028-10-10"
+      "enterpriseEducation": "2028-10-10",
+      "enablementPackage": "KB5121794",
+      "enablementTarget": "26H2",
+      "enablementMinimumUbr": 9550
     },
     {
       "build": 26100,
@@ -43,9 +52,9 @@
       "enterpriseEducation": "2027-10-12",
       "ltsc": "2029-10-09",
       "iotLtsc": "2034-10-10",
-      "enablementPackage": "KB5054156",
-      "enablementTarget": "25H2",
-      "enablementMinimumUbr": 5074
+      "enablementPackage": "KB5121794",
+      "enablementTarget": "26H2",
+      "enablementMinimumUbr": 9550
     },
     {
       "build": 22631,
