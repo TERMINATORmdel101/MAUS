@@ -9,6 +9,7 @@ using System.Windows.Markup;
 using Maus.App.Controls;
 using Maus.App.ViewModels;
 using Maus.Core.Follow;
+using Maus.Tests;
 
 namespace Maus.App.Tests;
 
@@ -105,8 +106,14 @@ public sealed partial class ScreenReaderTests
     });
 
     [Fact]
-    public void The_main_window_names_no_radio_group() =>
-        Assert.DoesNotContain("GroupName=", File.ReadAllText(Path.Combine(Folder("src", "Maus.App"), "MainWindow.xaml")), StringComparison.Ordinal);
+    public void The_main_window_names_no_radio_group()
+    {
+        var offenders = MainWindowPages.Files().Where(f => File.ReadAllText(f).Contains("GroupName=", StringComparison.Ordinal)).Select(Path.GetFileName).ToList();
+
+        // Témoin : les tuiles des tests, qui sont des boutons de choix, sont bien dans les fichiers lus.
+        Assert.Contains("<RadioButton Style=\"{StaticResource TestTile}\"", MainWindowPages.Text(), StringComparison.Ordinal);
+        Assert.True(offenders.Count == 0, "« GroupName » dans " + string.Join(", ", offenders) + " : au changement de langue, deux fenêtres se décochent l'une l'autre. Le retirer : les boutons d'un même panneau s'excluent déjà.");
+    }
 
     private static string Folder(string first, string second, [CallerFilePath] string here = "") =>
         Path.GetFullPath(Path.Combine(Path.GetDirectoryName(here)!, "..", "..", first, second));

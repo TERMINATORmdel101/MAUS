@@ -4,6 +4,7 @@ using System.Windows.Controls;
 using Maus.App.Appearance;
 using Maus.App.Controls;
 using Maus.App.ViewModels;
+using Maus.Tests;
 
 namespace Maus.App.Tests;
 
@@ -249,14 +250,5 @@ public sealed class SimpleHomeLayoutTests
         return Task.CompletedTask;
     });
 
-    private static string MainWindowXaml()
-    {
-        var folder = AppContext.BaseDirectory;
-        while (!File.Exists(Path.Combine(folder, "Maus.slnx")))
-        {
-            folder = Path.GetDirectoryName(folder)!;
-        }
-
-        return File.ReadAllText(Path.Combine(folder, "src", "Maus.App", "MainWindow.xaml"));
-    }
+    private static string MainWindowXaml() => MainWindowPages.Text();
 }

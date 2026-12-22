@@ -1,20 +1,23 @@
-using System.Runtime.CompilerServices;
 using Maus.App.Controls;
 using Maus.Core;
 using Maus.Core.Engine.Broker;
 using Maus.Core.Hardware;
+using Maus.Tests;
 
 namespace Maus.App.Tests;
 
 /// <summary>Ce que voit quelqu'un qui ouvre MAUS pour la première fois, sans droits : essai réel du 2/11/2026.</summary>
 public sealed class FirstLaunchTests
 {
-    private static string MainWindowXaml([CallerFilePath] string here = "") =>
-        File.ReadAllText(Path.GetFullPath(Path.Combine(Path.GetDirectoryName(here)!, "..", "..", "src", "Maus.App", "MainWindow.xaml")));
-
     [Fact]
-    public void A_tab_keeps_its_shortcut_on_its_own_entry_not_on_the_whole_page() =>
-        Assert.DoesNotContain("NavTab}\" ToolTip=", MainWindowXaml(), StringComparison.Ordinal);
+    public void A_tab_keeps_its_shortcut_on_its_own_entry_not_on_the_whole_page()
+    {
+        var xaml = MainWindowPages.Text();
+
+        // Témoin : le texte lu est bien celui des onglets.
+        Assert.Contains("NavTab}\" AutomationProperties.AcceleratorKey=", xaml, StringComparison.Ordinal);
+        Assert.DoesNotContain("NavTab}\" ToolTip=", xaml, StringComparison.Ordinal);
+    }
 
     [Fact]
     public void The_settings_describe_the_window_as_it_is()

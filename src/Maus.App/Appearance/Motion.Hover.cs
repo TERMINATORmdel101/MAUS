@@ -603,7 +603,12 @@ public static partial class Motion
 
         var text = (string?)e.NewValue ?? string.Empty;
         var next = NumberPattern().Match(text);
-        if (!IsEnabled || !next.Success)
+        var previous = NumberPattern().Match((string?)e.OldValue ?? string.Empty);
+        var from = previous.Success ? Digits(previous.Groups[2].Value) : 0;
+        var to = next.Success ? Digits(next.Groups[2].Value) : from;
+
+        // Pas de nombre, ou le même au départ et à l'arrivée (de « — » à « 0 ») : rien ne roule, le texte s'écrit tout de suite.
+        if (!IsEnabled || from == to)
         {
             block.BeginAnimation(RollProperty, null);
             block.ClearValue(RollClockProperty);
@@ -611,13 +616,11 @@ public static partial class Motion
             return;
         }
 
-        var previous = NumberPattern().Match((string?)e.OldValue ?? string.Empty);
-        var from = previous.Success ? Digits(previous.Groups[2].Value) : 0;
         var separator = new string(next.Groups[2].Value.Where(c => !char.IsAsciiDigit(c)).Take(1).ToArray());
         block.SetValue(RollPartsProperty, new[] { next.Groups[1].Value, next.Groups[3].Value, separator });
 
         // Comme BeginAnimation, mais l'horloge reste accessible.
-        var roll = new DoubleAnimation(from, Digits(next.Groups[2].Value), RollDuration) { EasingFunction = Ease }.CreateClock();
+        var roll = new DoubleAnimation(from, to, RollDuration) { EasingFunction = Ease }.CreateClock();
         block.SetValue(RollClockProperty, roll);
         block.ApplyAnimationClock(RollProperty, roll);
     }
@@ -917,6 +920,9 @@ public static partial class Motion
 
         element.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(0, new Duration(TimeSpan.Zero)));
     }
+
+    /// <summary>Nombre de cartes de cette page encore transparentes, en attente du défilement (lu par les essais).</summary>
+    internal static int Held(ScrollViewer scroll) => s_waiting.TryGetValue(scroll, out var waiting) ? waiting.Count : 0;
 
     private static void OnScrolled(object sender, ScrollChangedEventArgs e)
     {

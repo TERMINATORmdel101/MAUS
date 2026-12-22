@@ -17,6 +17,11 @@
     <ProjectReference Include="..\..\src\Maus.Cli\Maus.Cli.csproj" />
   </ItemGroup>
 
+  <!-- Le dessin de la fenêtre principale, lu comme un texte. -->
+  <ItemGroup>
+    <Compile Include="..\MainWindowPages.cs" Link="MainWindowPages.cs" />
+  </ItemGroup>
+
   <!-- Aucun test n'écrit dans le suivi du PC qui les lance. -->
   <ItemGroup>
     <Compile Include="..\UserDataOfTests.cs" Link="UserDataOfTests.cs" />

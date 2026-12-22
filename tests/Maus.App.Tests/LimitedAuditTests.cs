@@ -8,6 +8,7 @@ using Maus.Core.Hardware;
 using Maus.Core.Preferences;
 using Maus.Core.Reporting;
 using Maus.Core.Workshop;
+using Maus.Tests;
 
 namespace Maus.App.Tests;
 
@@ -1103,13 +1104,7 @@ public sealed class LimitedAuditTests
     [Fact]
     public void The_tools_of_the_old_list_stay_reachable()
     {
-        var folder = AppContext.BaseDirectory;
-        while (!File.Exists(Path.Combine(folder, "Maus.slnx")))
-        {
-            folder = Path.GetDirectoryName(folder)!;
-        }
-
-        var xaml = File.ReadAllText(Path.Combine(folder, "src", "Maus.App", "MainWindow.xaml"));
+        var xaml = MainWindowPages.Text();
 
         Assert.DoesNotContain("Ui.MoreTools}", xaml, StringComparison.Ordinal);
         Assert.Contains("Style=\"{StaticResource NavTab}\" AutomationProperties.AcceleratorKey=\"Ctrl+6\" AutomationProperties.Name=\"{x:Static app:Ui.NavBenchmark}\"", xaml, StringComparison.Ordinal);
@@ -1126,13 +1121,7 @@ public sealed class LimitedAuditTests
     [Fact]
     public void The_audit_buttons_are_never_greyed_by_the_mode()
     {
-        var folder = AppContext.BaseDirectory;
-        while (!File.Exists(Path.Combine(folder, "Maus.slnx")))
-        {
-            folder = Path.GetDirectoryName(folder)!;
-        }
-
-        var lines = File.ReadAllLines(Path.Combine(folder, "src", "Maus.App", "MainWindow.xaml"));
+        var lines = MainWindowPages.Lines();
 
         var audit = lines.Where(l => l.Contains("Command=\"{Binding RunAuditCommand}\"", StringComparison.Ordinal)).ToList();
         Assert.Equal(3, audit.Count);

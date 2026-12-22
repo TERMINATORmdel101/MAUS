@@ -10,6 +10,7 @@ using System.Windows.Threading;
 using Maus.App.Appearance;
 using Maus.App.Tests;
 using Maus.App.ViewModels;
+using Maus.App.Views;
 using Maus.Core;
 using Maus.Core.Diagnostics;
 using Maus.Core.Engine.Broker;
@@ -44,6 +45,9 @@ public sealed partial class HiddenMaus : IDisposable
     /// <summary>Dossier où MAUS range ses données dans ce processus.</summary>
     public string DataFolder => Path.Combine(_profile, "AppData", "Local", "MAUS");
 
+    /// <summary>Journal d'erreurs de MAUS dans ce processus.</summary>
+    private string LogFolder => Path.Combine(DataFolder, "logs");
+
     /// <summary>Ce que WPF signale sans l'annoncer au code qui construit la page : erreurs du fil et liaisons introuvables.</summary>
     internal List<string> Errors { get; } = [];
 
@@ -58,8 +62,41 @@ public sealed partial class HiddenMaus : IDisposable
         {
             // Les erreurs d'un test déjà en échec ne comptent pas pour le suivant.
             Errors.Clear();
+            TakeLoggedErrors();
             return work();
         }).Task.Unwrap().WaitAsync(Limit);
+    }
+
+    /// <summary>Une erreur est arrivée dans la page (<see cref="Errors"/>) ou dans le journal de MAUS.</summary>
+    internal bool HasProblems => Errors.Count > 0 || LoggedFiles().Length > 0;
+
+    /// <summary>
+    /// Toutes les erreurs en un seul texte, puis les deux listes sont vidées. Le journal d'abord : quand un bouton échoue, la raison
+    /// est là, et <see cref="Errors"/> dit seulement que la fenêtre du message a été refusée.
+    /// </summary>
+    internal string TakeProblems()
+    {
+        var problems = string.Join(Environment.NewLine + Environment.NewLine, TakeLoggedErrors().Concat(Errors.Distinct()));
+        Errors.Clear();
+        return problems;
+    }
+
+    private string[] LoggedFiles() => Directory.Exists(LogFolder) ? Directory.GetFiles(LogFolder, "erreur-*.txt") : [];
+
+    /// <summary>
+    /// Les erreurs que MAUS a notées dans son journal : celles des tâches lancées sans être attendues
+    /// (<see cref="BackgroundTasks.Forget"/>) et des boutons. Le journal est vidé en même temps.
+    /// </summary>
+    private List<string> TakeLoggedErrors()
+    {
+        var files = LoggedFiles();
+        var errors = files.SelectMany(UiThread.ErrorsInLog).ToList();
+        foreach (var file in files)
+        {
+            File.Delete(file);
+        }
+
+        return errors;
     }
 
     /// <summary>Applique les choix d'affichage, comme les Paramètres.</summary>
@@ -134,6 +171,7 @@ public sealed partial class HiddenMaus : IDisposable
         };
 
         ForbidWindows();
+        QuestionWindow.FallbackForTests = (title, text) => Errors.Add($"MAUS a voulu afficher un message de Windows : {title} : {text}");
         RenderOptions.ProcessRenderMode = RenderMode.SoftwareOnly;
 
         // « /Assets/… » est cherché dans le programme lancé : ici, c'est MAUS et non le lanceur de tests.
@@ -160,7 +198,7 @@ public sealed partial class HiddenMaus : IDisposable
             _ => Task.FromResult(new ElevatedEngineSession(Bench.Engine, () => false)),
             _ => Task.FromResult(new ModuleResult("M20", "Logiciels", [], TimeSpan.Zero)));
         EngineHost.Current = Engine;
-        CrashLog.UseFolder(Path.Combine(DataFolder, "logs"));
+        CrashLog.UseFolder(LogFolder);
     }
 
     /// <summary>

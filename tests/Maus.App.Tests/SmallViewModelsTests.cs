@@ -3,6 +3,7 @@ using Maus.App.ViewModels.Workshop;
 using Maus.App.Views;
 using Maus.Core;
 using Maus.Core.Platform;
+using Maus.Tests;
 
 namespace Maus.App.Tests;
 
@@ -3471,7 +3472,7 @@ public sealed class SmallViewModelsTests
 
         string Read(string file) => File.ReadAllText(Path.Combine(folder, "src", "Maus.App", file));
         static int Count(string text, string part) => text.Split(part).Length - 1;
-        var main = Read("MainWindow.xaml");
+        var main = MainWindowPages.Text();
         var settings = Read(Path.Combine("Views", "SettingsWindow.xaml"));
 
         // Fenêtre de surveillance : le bouton rond et la carte de sécurité des Tests ; un seul « toujours au premier plan ».

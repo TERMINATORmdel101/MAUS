@@ -1,6 +1,7 @@
 using System.Runtime.CompilerServices;
 using System.Text.RegularExpressions;
 using System.Xml.Linq;
+using Maus.Tests;
 
 namespace Maus.Core.Tests.App;
 
@@ -16,9 +17,10 @@ public partial class XamlConsistencyTests
     private static IEnumerable<string> XamlFiles() =>
         Directory.EnumerateFiles(AppFolder(), "*.xaml", SearchOption.AllDirectories).Where(f => !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal));
 
-    private static string CSharp() => string.Join("\n", Directory.EnumerateFiles(AppFolder(), "*.cs", SearchOption.AllDirectories)
-        .Where(f => !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal))
-        .Select(File.ReadAllText));
+    private static IEnumerable<string> CSharpFiles() => Directory.EnumerateFiles(AppFolder(), "*.cs", SearchOption.AllDirectories)
+        .Where(f => !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal));
+
+    private static string CSharp() => string.Join("\n", CSharpFiles().Select(File.ReadAllText));
 
     [Fact]
     public void Every_static_resource_is_within_reach()
@@ -145,7 +147,7 @@ public partial class XamlConsistencyTests
         Assert.True(offenders.Count == 0, "Texte raccourci qui passe à la ligne : " + string.Join(" | ", offenders));
 
         // Les états des tests contiennent parfois de vrais retours à la ligne, que NoWrap garde : la tuile a aussi une hauteur limite.
-        var tiles = TextBlockElement().Matches(File.ReadAllText(Path.Combine(AppFolder(), "MainWindow.xaml"))).Select(m => m.Value)
+        var tiles = TextBlockElement().Matches(MainWindowPages.Text()).Select(m => m.Value)
             .Where(t => t.Contains("FontSizeNote}", StringComparison.Ordinal) && Regex.IsMatch(t, @"\{Binding Workshop\.\w+Status\}")).ToList();
         Assert.Equal(6, tiles.Count);
         Assert.All(tiles, t => Assert.Contains("MaxHeight=", t, StringComparison.Ordinal));
@@ -267,19 +269,50 @@ public partial class XamlConsistencyTests
     [Fact]
     public void Every_dynamic_resource_exists()
     {
-        // Une clé mal écrite ne se voit pas à la compilation : la couleur manque sans bruit. Restent le thème Fluent et les pastels.
-        string[] fluent = ["AccentTextFillColorPrimaryBrush", "ApplicationBackgroundBrush", "CardBackgroundFillColorDefaultBrush", "CardStrokeColorDefaultBrush", "SubtleFillColorSecondaryBrush", "TextFillColorPrimaryBrush"];
-        var files = XamlFiles().ToList();
-        var defined = files.SelectMany(f => Key().Matches(File.ReadAllText(f)).Select(m => m.Groups[1].Value)).Concat(fluent).ToHashSet(StringComparer.Ordinal);
-        var code = CSharp();
-        var missing = files
-            .SelectMany(f => DynamicResourceKey().Matches(File.ReadAllText(f)).Select(m => m.Groups[1].Value))
-            .Distinct(StringComparer.Ordinal)
-            .Where(k => !defined.Contains(k) && !code.Contains($"[\"{k}\"]", StringComparison.Ordinal) && !PastelKey().IsMatch(k))
-            .ToList();
+        // Une clé mal écrite ne se voit pas à la compilation : la couleur manque sans bruit.
+        var missing = Undefined(XamlFiles().SelectMany(f => DynamicResourceKey().Matches(File.ReadAllText(f)).Select(m => (Path.GetFileName(f), m.Groups[1].Value))));
 
         Assert.True(missing.Count == 0, "Ressources dynamiques absentes : " + string.Join(", ", missing));
     }
+
+    /// <summary>
+    /// La même chose pour les fenêtres écrites en C#, quand la clé est écrite dans l'appel lui-même. Ne sont pas contrôlées une clé
+    /// faite de plusieurs morceaux (« "Pastel" + nom ») ni une clé rangée d'abord dans une variable (BenchmarkOverlay.xaml.cs).
+    /// Une nouvelle méthode d'aide qui reçoit une clé, comme « Sized », s'ajoute à <see cref="ResourceCall"/>.
+    /// </summary>
+    [Fact]
+    public void Every_resource_named_in_the_code_exists()
+    {
+        var used = CSharpFiles()
+            .SelectMany(f => ResourceCall().Matches(File.ReadAllText(f)).SelectMany(call => QuotedText().Matches(call.Value)).Select(m => (Path.GetFileName(f), Key: m.Groups["key"].Value)))
+            .Where(u => u.Key.Length > 0)
+            .ToList();
+        Assert.Contains(used, u => u.Key == "FontSizePageTitle");
+        Assert.True(used.Count > 40, $"{used.Count} clés trouvées seulement : le motif de cet essai ne reconnaît plus SetResourceReference et FindResource.");
+
+        var missing = Undefined(used);
+        Assert.True(missing.Count == 0, "Clés de ressource qui n'existent pas : " + string.Join(", ", missing) + ". Le bouton ou le texte perdrait son style sans erreur : corriger la clé, ou l'ajouter à Themes/Maus.xaml.");
+    }
+
+    /// <summary>Les clés que rien ne définit, avec leur fichier. Restent admis : le thème Fluent, les pastels et ce que le code pose lui-même.</summary>
+    private static List<string> Undefined(IEnumerable<(string File, string Key)> used)
+    {
+        string[] fluent = ["AccentTextFillColorPrimaryBrush", "ApplicationBackgroundBrush", "CardBackgroundFillColorDefaultBrush", "CardStrokeColorDefaultBrush", "SubtleFillColorSecondaryBrush", "TextFillColorPrimaryBrush", "TextFillColorSecondaryBrush"];
+        var defined = XamlFiles().SelectMany(f => Key().Matches(File.ReadAllText(f)).Select(m => m.Groups[1].Value)).Concat(fluent).ToHashSet(StringComparer.Ordinal);
+        var code = CSharp();
+        return used
+            .Where(u => !defined.Contains(u.Key) && !code.Contains($"[\"{u.Key}\"]", StringComparison.Ordinal) && !PastelKey().IsMatch(u.Key))
+            .Select(u => $"{u.File} : {u.Key}")
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+    }
+
+    [GeneratedRegex(@"\b(?:SetResourceReference|FindResource|TryFindResource|Sized)\((?:[^()]|\([^()]*\))*\)")]
+    private static partial Regex ResourceCall();
+
+    /// <summary>Chaque texte entre guillemets ; « key » reste vide s'il est collé à un autre par « + ».</summary>
+    [GeneratedRegex(@"(?<=\+\s*)""[^""]*""|""[^""]*""(?=\s*\+)|""(?<key>[^""]+)""")]
+    private static partial Regex QuotedText();
 
     [Fact]
     public void Visible_texts_go_through_the_translations()
@@ -563,7 +596,7 @@ public partial class XamlConsistencyTests
         Assert.Contains(overlay.Descendants(), e => Attribute(e, "Text") == "{Binding Workshop.BenchmarkStatus, Mode=OneWay}");
         foreach (var file in new[] { "BenchmarkOverlay.xaml", "MainWindow.xaml" })
         {
-            Assert.Contains(Document(file).Descendants(), e => Attribute(e, "Text") == "{Binding Workshop.BenchmarkImageStatus, Mode=OneWay}");
+            Assert.Contains(Elements(file), e => Attribute(e, "Text") == "{Binding Workshop.BenchmarkImageStatus, Mode=OneWay}");
         }
 
         // L'image s'ouvre en grand sans la réponse d'une copie d'avant.
@@ -572,7 +605,11 @@ public partial class XamlConsistencyTests
 
     private static XDocument Document(string file) => XDocument.Load(XamlFiles().Single(f => Path.GetFileName(f) == file));
 
-    private static XElement Element(string file, Func<XElement, bool> wanted) => Document(file).Descendants().Single(wanted);
+    private static XElement Element(string file, Func<XElement, bool> wanted) => Elements(file).Single(wanted);
+
+    /// <summary>« MainWindow.xaml » vaut pour la fenêtre et les pages qui en seraient sorties (<see cref="MainWindowPages"/>).</summary>
+    private static IEnumerable<XElement> Elements(string file) =>
+        file == "MainWindow.xaml" ? MainWindowPages.Files().SelectMany(f => XDocument.Load(f).Descendants()) : Document(file).Descendants();
 
     private static string? Attribute(XElement element, string name) => element.Attributes().SingleOrDefault(a => a.Name.LocalName == name)?.Value;
 

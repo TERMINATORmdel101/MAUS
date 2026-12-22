@@ -13,7 +13,7 @@ public abstract class MausDialog : Window
         SizeToContent = SizeToContent.Height;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         ResizeMode = ResizeMode.NoResize;
-        Owner = Application.Current?.MainWindow;
+        Owner = Application.Current?.MainWindow is { IsVisible: true } main ? main : null;
         Controls.DialogLayer.Apply(this);
         SetResourceReference(BackgroundProperty, "ApplicationBackgroundBrush");
         SetResourceReference(ForegroundProperty, "TextFillColorPrimaryBrush");

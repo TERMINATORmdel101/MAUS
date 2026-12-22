@@ -280,9 +280,21 @@ public sealed partial class QuestionWindow : Window
         }
     }
 
+    /// <summary>
+    /// Essais automatiques : reçoit le titre et le texte à la place du message de Windows. Elle ne rend rien, exprès : la réponse
+    /// reste « non », et aucun essai ne peut accepter une question par ici.
+    /// </summary>
+    internal static Action<string, string>? FallbackForTests { get; set; }
+
     private static bool Fallback(string title, IReadOnlyList<string> paragraphs, string? question, QuestionTone tone, bool isQuestion, bool yesIsDefault)
     {
         var text = string.Join(Environment.NewLine + Environment.NewLine, question is null ? paragraphs : [.. paragraphs, question]);
+        if (FallbackForTests is { } note)
+        {
+            note(title, text);
+            return false;
+        }
+
         var image = tone switch
         {
             QuestionTone.Warning or QuestionTone.Error => MessageBoxImage.Warning,

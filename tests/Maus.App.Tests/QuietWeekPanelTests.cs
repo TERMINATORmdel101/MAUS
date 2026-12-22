@@ -4,6 +4,7 @@ using Maus.Core;
 using Maus.Core.Engine.Broker;
 using Maus.Core.Preferences;
 using Maus.Core.Reporting;
+using Maus.Tests;
 
 namespace Maus.App.Tests;
 
@@ -52,7 +53,7 @@ public class QuietWeekPanelTests
     public void The_pane_and_the_settings_window_are_wired()
     {
         var app = AppFolder();
-        var pane = File.ReadLines(Path.Combine(app, "MainWindow.xaml")).Single(l => l.Contains("Ui.FixesMoreTools}", StringComparison.Ordinal));
+        var pane = MainWindowPages.Lines().Single(l => l.Contains("Ui.FixesMoreTools}", StringComparison.Ordinal));
         Assert.Contains("IsExpanded=\"{Binding IsFixesMoreToolsOpen}\"", pane, StringComparison.Ordinal);
 
         var settings = File.ReadAllText(Path.Combine(app, "Views", "SettingsWindow.xaml"));

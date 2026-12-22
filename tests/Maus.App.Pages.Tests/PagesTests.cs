@@ -1,5 +1,6 @@
 using System.Collections;
 using System.Globalization;
+using System.Reflection;
 using System.Windows;
 using System.Windows.Automation.Peers;
 using System.Windows.Controls;
@@ -8,7 +9,6 @@ using System.Windows.Data;
 using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Interop;
-using System.Windows.Markup;
 using System.Windows.Media;
 using System.Windows.Threading;
 using Maus.App.Appearance;
@@ -16,8 +16,13 @@ using Maus.App.Tests;
 using Maus.App.ViewModels;
 using Maus.App.ViewModels.Workshop;
 using Maus.App.Views;
+using Maus.App.Views.Follow;
 using Maus.Core;
+using Maus.Core.Diagnostics;
+using Maus.Core.Engine.Broker;
 using Maus.Core.Fixes;
+using Maus.Core.Follow;
+using Maus.Core.Modules.M14Display;
 using Maus.Core.Modules.M20Software;
 using Maus.Core.Preferences;
 using Maus.Core.Reporting;
@@ -62,6 +67,68 @@ public sealed class PagesTests(HiddenMaus maus) : IClassFixture<HiddenMaus>
 
         // L'audit a rangé ses résultats là où ce processus a son profil.
         Assert.True(File.Exists(Path.Combine(maus.DataFolder, "audit-snapshots.json")));
+        await FinishAsync();
+    });
+
+    /// <summary>
+    /// Les cartes du Suivi qui se remplissent en s'affichant : chacune est vraiment chargée, dans une fenêtre qui ne reçoit que des
+    /// messages. Sans son abonnement à « Loaded » ou « IsVisibleChanged », la carte resterait vide chez la personne.
+    /// </summary>
+    [Theory]
+    [InlineData(typeof(NewPartPanel))]
+    [InlineData(typeof(WindowsUndidPanel))]
+    [InlineData(typeof(QuietWeekPanel))]
+    [InlineData(typeof(HealthLogPanel))]
+    [InlineData(typeof(BeforeAfterPanel))]
+    public Task A_card_of_the_follow_page_fills_itself_when_it_appears(Type card) => maus.RunAsync(async () =>
+    {
+        HiddenMaus.UseMode(technician: false);
+        Assert.NotNull(PartsCardStore.CreateDefault().Update(InventedPc.Parts, DateTimeOffset.Now));
+        var model = HiddenMaus.Open().Model;
+        Prepare(model);
+        await maus.Engine.EnsureElevatedAsync(CancellationToken.None);
+        await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+        maus.Bench.Fake.Calls.Clear();
+        bool Asked(string operation) => maus.Bench.Fake.Calls.Contains(operation);
+        Func<bool> filled = card.Name switch
+        {
+            nameof(NewPartPanel) => () => model.NewPartList.Contains(InventedPc.Screen, StringComparison.Ordinal),
+            nameof(WindowsUndidPanel) => () => model.WindowsUndidSummary.Length > 0 && Asked("BrowseJournalAsync"),
+            nameof(QuietWeekPanel) => () => model.QuietWeekHeadline.Length > 0 && Asked("GetScheduleAsync"),
+            nameof(HealthLogPanel) => () => model.HealthLogMessage.Length > 0 || model.HealthLogRows.Count > 0,
+            _ => () => (model.BeforeAfterMessage.Length > 0 || model.BeforeAfterRows.Count > 0) && Asked("BrowseJournalAsync"),
+        };
+        Assert.False(filled(), card.Name + " : déjà remplie avant de s'afficher, cet essai ne prouve plus rien.");
+
+        var panel = (UserControl)Activator.CreateInstance(card)!;
+        panel.DataContext = model;
+        using (new HwndSource(new HwndSourceParameters("essai") { WindowStyle = 0, ParentWindow = new IntPtr(-3) }) { RootVisual = panel })
+        {
+            await UntilAsync(filled, $"Views/Follow/{card.Name}.xaml.cs, la carte s'affiche mais reste vide (son abonnement à « Loaded » ou « IsVisibleChanged » manque, ou sa lecture ne finit pas)");
+            AssertOnlyReads("carte " + card.Name);
+        }
+
+        await FinishAsync();
+    });
+
+    /// <summary>À l'ouverture, MAUS revient à l'Atelier ou au Benchmark s'il a été fermé là ; toute autre partie laisse l'accueil.</summary>
+    [Theory]
+    [InlineData(MainViewModel.TabWorkshop, WorkshopViewModel.SectionProcesses, MainViewModel.TabWorkshop, WorkshopViewModel.SectionProcesses)]
+    [InlineData(MainViewModel.TabWorkshop, 99, MainViewModel.TabWorkshop, WorkshopViewModel.SectionDrivers)]
+    [InlineData(MainViewModel.TabBenchmark, 0, MainViewModel.TabBenchmark, WorkshopViewModel.SectionPc)]
+    [InlineData(MainViewModel.TabFixes, WorkshopViewModel.SectionProcesses, MainViewModel.TabHome, WorkshopViewModel.SectionPc)]
+    public Task The_window_opens_on_the_part_it_was_closed_on(int lastTab, int lastSection, int tab, int section) => maus.RunAsync(async () =>
+    {
+        HiddenMaus.UseMode(technician: false);
+        var (window, model) = HiddenMaus.Open();
+        AppearanceManager.Remember(AppearanceManager.Current with { LastTab = lastTab, LastWorkshopSection = lastSection });
+
+        // Une fenêtre jamais affichée ne reçoit pas cet événement de WPF : il est envoyé ici, comme à l'ouverture.
+        window.RaiseEvent(new RoutedEventArgs(FrameworkElement.LoadedEvent));
+        await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+
+        Assert.True((tab, section) == (model.SelectedTab, model.Workshop.Section), $"MAUS s'ouvre sur la partie {model.SelectedTab}, sous-partie {model.Workshop.Section}, au lieu de {tab} et {section}. Voir RestoreView (MainViewModel.Home.cs) et l'abonnement à « Loaded » de MainWindow.xaml.cs.");
+        model.GoToCommand.Execute(MainViewModel.TabHome);
         await FinishAsync();
     });
 
@@ -222,17 +289,32 @@ public sealed class PagesTests(HiddenMaus maus) : IClassFixture<HiddenMaus>
     {
         HiddenMaus.UseMode(technician: true);
         var workshop = HiddenMaus.Open().Model.Workshop;
+        var share = new ShareCardSource();
+
+        // L'essai de fréquence n'est jamais commencé, et son écrivain ne connaît aucun écran.
+        var trial = new RefreshRateTrial(new NoDisplay(), new RefreshTarget("essai", InventedPc.Screen, 1920, 1080, 60, 144));
         Func<Window>[] windows =
         [
             () => new AboutWindow(),
+            () => Hidden<ChoiceWindow>("Titre", "Message", (IReadOnlyList<string>)["Un", "Deux"]),
             () => new DisclaimerWindow(),
+            () => Hidden<ElevationOfferWindow>(),
+            () => new EngineConfirmationWindow("Titre", "Message", new EngineConfirmationGate(() => TimeSpan.Zero)),
+            () => new FpsOverlayWindow(),
             () => new HelpSummaryWindow("Mon problème :\nrésumé", "Rien n'est envoyé."),
+            () => new InputTestWindow(),
             () => new LaptopChoiceWindow(),
             () => new MonitorWindow(new MonitorViewModel(workshop), onTop: false, _ => { }),
             () => new NotificationWindow("Titre", "Message"),
+            () => new QuestionWindow("Titre", ["Message"], "Continuer ?", QuestionTone.Question, "Oui", "Non", yesIsDefault: false),
+            () => Hidden<RefreshTrialWindow>(trial),
             () => new ScoreWindow(HealthScore.Explain([Result("M06")])),
+            () => new ScreenTestWindow(),
             () => new SettingsWindow(new SettingsViewModel(new MemoryPreferencesStore())),
+            () => new ShareCardWindow(share, dark: true),
             () => new SoftwareUpdatesWindow([new SoftwareUpdate("Logiciel", "Editeur.Logiciel", "1.0", "1.1")]),
+            () => new ToolWindow("Titre"),
+            () => new WelcomeWindow(offerModes: true),
         ];
         var known = new HashSet<Type> { typeof(MainWindow) };
         foreach (var create in windows)
@@ -242,10 +324,26 @@ public sealed class PagesTests(HiddenMaus maus) : IClassFixture<HiddenMaus>
             await ShowAsync(window, window.GetType().Name);
         }
 
-        // Une fenêtre ajoutée à MAUS doit l'être ici.
-        Assert.DoesNotContain(typeof(MainWindow).Assembly.GetTypes(), t => t.IsSubclassOf(typeof(Window)) && t.IsAssignableTo(typeof(IComponentConnector)) && !known.Contains(t));
+        // Une fenêtre ajoutée à MAUS doit l'être ici, qu'elle soit écrite en XAML ou en C#.
+        var forgotten = typeof(MainWindow).Assembly.GetTypes().Where(t => t.IsSubclassOf(typeof(Window)) && !t.IsAbstract && !known.Contains(t)).Select(t => t.Name).ToList();
+        Assert.True(forgotten.Count == 0, "Fenêtres de MAUS qu'aucun essai n'ouvre : " + string.Join(", ", forgotten) + ". Les ajouter à la liste « windows » de cet essai (PagesTests.cs).");
         await FinishAsync();
     });
+
+    /// <summary>Une fenêtre au constructeur privé : MAUS ne l'ouvre que par sa méthode, qui l'afficherait.</summary>
+    private static T Hidden<T>(params object[] arguments)
+        where T : Window =>
+        (T)Activator.CreateInstance(typeof(T), BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.DoNotWrapExceptions, null, arguments, null)!;
+
+    /// <summary>Aucun écran n'est changé par un essai : toute demande échoue.</summary>
+    private sealed class NoDisplay : IDisplayModeWriter
+    {
+        public DisplayChange TryMode(string sourceName, int width, int height, int hz) => DisplayChange.Failed;
+
+        public DisplayChange Keep(string sourceName, int width, int height, int hz) => DisplayChange.Failed;
+
+        public DisplayChange RestoreSaved(string sourceName) => DisplayChange.Failed;
+    }
 
     /// <summary>1080p agrandi à 200 % : 960 x 492 utiles. Le bouton « Fermer » reste dans la fenêtre, et le texte garde sa place.</summary>
     [Fact]
@@ -642,6 +740,46 @@ public sealed class PagesTests(HiddenMaus maus) : IClassFixture<HiddenMaus>
         return FinishAsync();
     });
 
+    /// <summary>Une tâche lancée sans être attendue échoue sans rien montrer : l'essai de la page doit pourtant la voir.</summary>
+    [Fact]
+    public Task An_error_of_a_task_nobody_waits_for_is_reported() => maus.RunAsync(async () =>
+    {
+        Task.FromException(new InvalidOperationException("panne de la tâche")).Forget("essai");
+
+        var failure = await Assert.ThrowsAnyAsync<Xunit.Sdk.XunitException>(FinishAsync);
+
+        Assert.Contains("panne de la tâche", failure.Message, StringComparison.Ordinal);
+
+        // Signalée une fois : le journal est vidé, l'essai suivant n'en hérite pas.
+        await FinishAsync();
+    });
+
+    /// <summary>Une page attend une lecture qui a échoué : l'essai donne l'erreur tout de suite, et non « rien n'est arrivé ».</summary>
+    [Fact]
+    public Task An_error_while_a_page_is_awaited_is_reported_with_its_reason() => maus.RunAsync(async () =>
+    {
+        Task.FromException(new InvalidOperationException("panne de la lecture")).Forget("essai");
+
+        var failure = await Assert.ThrowsAnyAsync<Xunit.Sdk.XunitException>(() => UntilAsync(() => false, "la page d'essai"));
+
+        Assert.StartsWith("la page d'essai", failure.Message, StringComparison.Ordinal);
+        Assert.Contains("panne de la lecture", failure.Message, StringComparison.Ordinal);
+        await FinishAsync();
+    });
+
+    /// <summary>MAUS dit l'erreur d'un bouton dans une fenêtre, refusée ici : l'essai doit donner l'erreur, pas seulement ce refus.</summary>
+    [Fact]
+    public Task An_error_in_the_action_of_a_button_is_reported_with_its_reason() => maus.RunAsync(async () =>
+    {
+        new AsyncCommand(() => throw new InvalidOperationException("panne du bouton")).Execute(null);
+
+        var failure = await Assert.ThrowsAnyAsync<Xunit.Sdk.XunitException>(FinishAsync);
+
+        Assert.Contains("panne du bouton", failure.Message, StringComparison.Ordinal);
+        Assert.Contains(nameof(QuestionWindow), failure.Message, StringComparison.Ordinal);
+        await FinishAsync();
+    });
+
     [Theory]
     [InlineData(null, false)]
     [InlineData(-4.0, true)]
@@ -696,9 +834,30 @@ public sealed class PagesTests(HiddenMaus maus) : IClassFixture<HiddenMaus>
     private static ModuleResult Result(string module) =>
         new(module, "Module " + module, [.. Enum.GetValues<FindingStatus>().Select(s => TestBench.Finding($"{module}.{s}", s))], TimeSpan.Zero);
 
+    /// <summary>
+    /// Ce qu'une page a le droit de demander au moteur en s'ouvrant : des lectures, rien d'autre. Relire la description de l'opération
+    /// dans <c>IMausEngine</c> avant d'en ajouter une.
+    /// </summary>
+    private static readonly HashSet<string> Reads = new(StringComparer.Ordinal)
+    {
+        "ReadInventoryAsync", "ReadDriversAsync", "DriverBackupsAsync", "SampleSensorsAsync", "ReadProcessesAsync",
+        "BrowseJournalAsync", "GetScheduleAsync", "ReadRestorePointsAsync", "LoadPreferencesAsync",
+    };
+
+    /// <summary>
+    /// Première règle de MAUS : ouvrir une page ne change rien sur le PC. Une opération inconnue échoue ici avec son nom. Ne sont vues
+    /// que les demandes au moteur, pas ce que la fenêtre ferait elle-même.
+    /// </summary>
+    private void AssertOnlyReads(string what)
+    {
+        var others = maus.Bench.Fake.Calls.ToArray().Distinct().Where(c => !Reads.Contains(c)).ToList();
+        Assert.True(others.Count == 0, $"{what} : s'afficher a suffi pour demander au moteur {string.Join(", ", others)}. Une page ne fait que lire tant que la personne n'a rien cliqué : retirer cette demande du code lancé à l'affichage. Si elle ne fait vraiment que lire, l'ajouter à « Reads » (PagesTests.cs).");
+    }
+
     /// <summary>Les sept parties de la fenêtre, puis chaque sous-partie de l'Atelier.</summary>
     private async Task VisitAsync(MainWindow window, MainViewModel model, bool technician, string when)
     {
+        maus.Bench.Fake.Calls.Clear();
         for (var tab = MainViewModel.TabHome; tab <= MainViewModel.TabFollow; tab++)
         {
             model.GoToCommand.Execute(tab);
@@ -717,10 +876,12 @@ public sealed class PagesTests(HiddenMaus maus) : IClassFixture<HiddenMaus>
         }
 
         model.GoToCommand.Execute(MainViewModel.TabHome);
+        await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+        AssertOnlyReads("Les pages de la fenêtre, " + when);
     }
 
     /// <summary>Attend les lectures de la sous-partie affichée et rend ses listes, qui doivent montrer le PC inventé.</summary>
-    private static async Task<IReadOnlyList<IEnumerable>> FillAsync(WorkshopViewModel workshop, string what)
+    private async Task<IReadOnlyList<IEnumerable>> FillAsync(WorkshopViewModel workshop, string what)
     {
         switch (workshop.Section)
         {
@@ -752,11 +913,13 @@ public sealed class PagesTests(HiddenMaus maus) : IClassFixture<HiddenMaus>
         }
     }
 
-    private static async Task UntilAsync(Func<bool> ready, string what)
+    /// <summary>Attend que la page soit remplie ; une erreur arrivée entre-temps est donnée tout de suite, car elle dit pourquoi rien ne vient.</summary>
+    private async Task UntilAsync(Func<bool> ready, string what)
     {
         var limit = DateTime.UtcNow + TimeSpan.FromSeconds(30);
         while (!ready())
         {
+            await AssertNoProblemAsync(what);
             Assert.True(DateTime.UtcNow < limit, what + " : rien n'est arrivé");
             await Task.Delay(20);
         }
@@ -795,9 +958,7 @@ public sealed class PagesTests(HiddenMaus maus) : IClassFixture<HiddenMaus>
             Assert.Fail(what + " : " + ex);
         }
 
-        var errors = string.Join(Environment.NewLine, maus.Errors.Distinct());
-        maus.Errors.Clear();
-        Assert.True(errors.Length == 0, what + " : " + errors);
+        await AssertNoProblemAsync(what);
 
         // La page demandée est vraiment construite, pas seulement choisie.
         foreach (var tabs in Find<TabControl>(content))
@@ -809,12 +970,25 @@ public sealed class PagesTests(HiddenMaus maus) : IClassFixture<HiddenMaus>
         }
     }
 
-    /// <summary>Windows n'a créé aucune fenêtre : tout est resté dans la mémoire de ce processus.</summary>
+    /// <summary>Aucune erreur, même notée sans être montrée, et Windows n'a créé aucune fenêtre : tout est resté dans la mémoire de ce processus.</summary>
     private async Task FinishAsync()
     {
         await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
-        Assert.Empty(maus.Errors);
+        await AssertNoProblemAsync("fin de l'essai");
         Assert.DoesNotContain(Application.Current.Windows.OfType<Window>(), w => new WindowInteropHelper(w).Handle != IntPtr.Zero);
+    }
+
+    /// <summary>Échoue avec toutes les erreurs en entier : dans une liste, xUnit coupe chaque texte à cinquante caractères.</summary>
+    private async Task AssertNoProblemAsync(string what)
+    {
+        if (!maus.HasProblems)
+        {
+            return;
+        }
+
+        // Une autre tâche finit peut-être d'écrire le journal.
+        await Task.Delay(200);
+        Assert.Fail(what + " : une erreur est arrivée dans MAUS, et la personne verrait une page vide, incomplète ou un message d'erreur. Corriger le code nommé ci-dessous ou, si le faux moteur n'a pas de réponse pour cette demande, la lui donner dans HiddenMaus.Prepare." + Environment.NewLine + maus.TakeProblems());
     }
 
     private static IEnumerable<T> Find<T>(DependencyObject parent)

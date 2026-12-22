@@ -1,7 +1,9 @@
+using System.Collections.Concurrent;
 using System.Reflection;
 using System.Runtime.ExceptionServices;
 using System.Windows.Threading;
 using Maus.App.ViewModels;
+using Maus.App.Views;
 using Maus.Core;
 using Maus.Core.Diagnostics;
 using Maus.Core.Engine.Broker;
@@ -20,12 +22,74 @@ namespace Maus.App.Tests;
 /// <summary>Les ViewModels vivent sur le fil de la fenêtre : chaque test tourne sur un vrai fil WPF, avec son répartiteur.</summary>
 internal static class UiThread
 {
-    public static void Run(Func<Task> test)
+    /// <summary>
+    /// Ce que MAUS a voulu dire dans une boîte de Windows pendant l'essai en cours : elle n'est pas ouverte, et la réponse est « non ».
+    /// Un essai qui attend ce message le vérifie, puis vide la liste ; un message laissé là fait échouer l'essai.
+    /// </summary>
+    public static ConcurrentQueue<string> Messages => s_ofThisTest.Value ?? s_latest;
+
+    /// <summary>La liste suit l'essai dans tous ses fils : une action qui traîne après la fin du sien n'écrit pas dans celle du suivant.</summary>
+    private static readonly AsyncLocal<ConcurrentQueue<string>?> s_ofThisTest = new();
+
+    private static volatile ConcurrentQueue<string> s_latest = new();
+
+    /// <param name="test">L'essai.</param>
+    /// <param name="limit">Temps laissé à l'essai ; par défaut, une minute.</param>
+    public static void Run(Func<Task> test, TimeSpan? limit = null)
+    {
+        s_ofThisTest.Value = s_latest = new();
+
+        // Jamais retiré : un essai trop long continue après son échec, et ne doit pas non plus ouvrir de boîte sur l'écran.
+        QuestionWindow.FallbackForTests = Note;
+        RunOnItsOwnThread(test, limit ?? TimeSpan.FromMinutes(1));
+    }
+
+    /// <summary>
+    /// Les erreurs d'un journal de MAUS, dans l'ordre : pour chacune, l'erreur et l'endroit du code, sans les dernières actions.
+    /// Deux erreurs de la même seconde sont dans le même fichier.
+    /// </summary>
+    public static IReadOnlyList<string> ErrorsInLog(string path)
+    {
+        List<List<string>> errors = [[]];
+        var inActions = false;
+        foreach (var line in File.ReadLines(path))
+        {
+            if (inActions && line.StartsWith("MAUS ", StringComparison.Ordinal))
+            {
+                errors.Add([]);
+                inActions = false;
+            }
+
+            inActions |= line.StartsWith("Dernières actions", StringComparison.Ordinal);
+            if (!inActions && errors[^1].Count < 30)
+            {
+                errors[^1].Add(line);
+            }
+        }
+
+        return errors.ConvertAll(lines => string.Join(Environment.NewLine, lines).TrimEnd());
+    }
+
+    /// <summary>Le message d'une erreur finit par le chemin de son journal, dans un dossier que l'essai efface en finissant : il est lu tout de suite.</summary>
+    private static void Note(string title, string text)
+    {
+        var log = text.Split('\n')[^1].Trim();
+        Messages.Enqueue(title + " : " + text + (File.Exists(log) ? Environment.NewLine + ErrorsInLog(log)[^1] : string.Empty));
+    }
+
+    private static void RunOnItsOwnThread(Func<Task> test, TimeSpan limit)
     {
         ExceptionDispatchInfo? failure = null;
         var thread = new Thread(() =>
         {
             var dispatcher = Dispatcher.CurrentDispatcher;
+
+            // Erreur d'une minuterie ou d'un BeginInvoke : notée, sans arrêter tous les essais. Celui-ci va au bout, pour ranger derrière lui.
+            dispatcher.UnhandledException += (_, e) =>
+            {
+                failure ??= ExceptionDispatchInfo.Capture(e.Exception);
+                e.Handled = true;
+            };
             SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(dispatcher));
             dispatcher.InvokeAsync(async () =>
             {
@@ -35,7 +99,7 @@ internal static class UiThread
                 }
                 catch (Exception ex)
                 {
-                    failure = ExceptionDispatchInfo.Capture(ex);
+                    failure ??= ExceptionDispatchInfo.Capture(ex);
                 }
                 finally
                 {
@@ -49,8 +113,31 @@ internal static class UiThread
         };
         thread.SetApartmentState(ApartmentState.STA);
         thread.Start();
-        Assert.True(thread.Join(TimeSpan.FromMinutes(1)), "le test n'a pas fini en une minute (fenêtre ouverte ?)");
-        failure?.Throw();
+        var finished = thread.Join(limit);
+        if (finished && Messages.IsEmpty)
+        {
+            failure?.Throw();
+            return;
+        }
+
+        List<string> reasons = [];
+        if (!finished)
+        {
+            reasons.Add("L'essai n'a pas fini dans le temps prévu (une minute) : il attend une réponse qui n'arrive pas, ou une fenêtre est ouverte. Regarder ce qu'il attend (« await », boucle, ShowDialog).");
+        }
+
+        if (!Messages.IsEmpty)
+        {
+            reasons.Add("Pendant cet essai, MAUS a voulu afficher un message, sans doute à cause d'une erreur dans l'action d'un bouton. Corriger cette erreur dans le code de MAUS, ou donner au faux moteur (bench.Fake.Answers) la réponse qui lui manque. Si l'essai attend ce message, le vérifier dans UiThread.Messages, puis vider cette liste.");
+            reasons.AddRange(Messages);
+        }
+
+        if (failure is not null)
+        {
+            reasons.Add("L'essai a aussi échoué ainsi : " + failure.SourceException);
+        }
+
+        Assert.Fail(string.Join(Environment.NewLine + Environment.NewLine, reasons));
     }
 }
 
