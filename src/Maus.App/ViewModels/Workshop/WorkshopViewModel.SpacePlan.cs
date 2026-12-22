@@ -38,7 +38,8 @@ public sealed class SpaceLineViewModel
 
     public bool HasFiles => Files.Count > 0;
 
-    public string AccessibleName => T("{0} : {1}", Title, Button);
+    /// <summary>Le nom du bouton pour un lecteur d'écran : son texte, puis la ligne dont il parle.</summary>
+    public string ButtonName => T("{0} : {1}", Button, Title);
 }
 
 /// <summary>

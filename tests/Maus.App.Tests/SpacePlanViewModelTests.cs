@@ -62,7 +62,7 @@ public sealed class SpacePlanViewModelTests
         Assert.Equal(5, workshop.SpaceLines.Count);
         Assert.Equal("Taille : 2 Go.", Plain(workshop.SpaceLines[0].Size));
         Assert.StartsWith("Ce que vous perdez", workshop.SpaceLines[0].Loss, StringComparison.Ordinal);
-        Assert.All(workshop.SpaceLines, l => Assert.False(string.IsNullOrWhiteSpace(l.AccessibleName)));
+        Assert.All(workshop.SpaceLines, l => Assert.False(string.IsNullOrWhiteSpace(l.ButtonName)));
     });
 
     /// <summary>Une Corbeille lente ne retarde ni la liste des lecteurs, ni les tests qui s'en servent : elle est lue après, et seulement sur la page Stockage.</summary>
