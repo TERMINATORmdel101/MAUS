@@ -505,6 +505,85 @@ public sealed class FixCommandsTests
         Assert.DoesNotContain("pas appliquée", output.ToString(), StringComparison.Ordinal);
     }
 
+    /// <summary>Ctrl+C pendant le point de restauration : rien n'est écrit, chaque correction dit qu'elle n'a pas été faite.</summary>
+    [Fact]
+    public async Task A_stop_before_the_first_fix_writes_nothing_and_says_so()
+    {
+        var (context, registry, restore) = Setup();
+        using var stop = new CancellationTokenSource();
+        restore.FrequencyProbe = () =>
+        {
+            stop.Cancel();
+            return null;
+        };
+        var (output, errors) = (new StringWriter(), new StringWriter());
+
+        var code = await FixCommands.ApplyAndVerifyAsync(context, [Change()], new ApplyOptions(), assumeYes: true, [], NoNewContext, NoAudit, htmlPath: null, output, errors, stop.Token);
+
+        Assert.Equal(CliHelp.StoppedExitCode, code);
+        Assert.Equal(1, registry.GetDword(RegistryHive.CurrentUser, Advanced, ValueName));
+        Assert.Contains("Arrêt demandé avant cette correction", output.ToString(), StringComparison.Ordinal);
+        Assert.Empty(context.Journal.List());
+    }
+
+    /// <summary>Ctrl+C pendant la vérification : les corrections restent faites et non vérifiées, avec leur code de sortie et leur rapport.</summary>
+    [Fact]
+    public async Task A_stop_during_the_verification_keeps_the_fixes_their_code_and_the_report()
+    {
+        var folder = Directory.CreateTempSubdirectory("maus-cli-").FullName;
+        try
+        {
+            var (context, registry, _) = Setup();
+            var path = Path.Combine(folder, "rapport.html");
+            var (output, errors) = (new StringWriter(), new StringWriter());
+
+            // L'audit d'avant dit encore l'écart : comparée à lui, la correction passerait pour « sans effet ».
+            var code = await FixCommands.ApplyAndVerifyAsync(context, [Change()], new ApplyOptions(), assumeYes: true, StillOn, () => context.Audit, _ => throw new OperationCanceledException(), path, output, errors, CancellationToken.None);
+
+            Assert.Equal(0, code);
+            Assert.Equal(0, registry.GetDword(RegistryHive.CurrentUser, Advanced, ValueName));
+            Assert.DoesNotContain("SANS EFFET", output.ToString(), StringComparison.Ordinal);
+            Assert.Contains("La vérification a été arrêtée : relancez maus --plan pour voir l'état actuel.", errors.ToString(), StringComparison.Ordinal);
+            var entry = Assert.Single(Assert.Single(context.Journal.List()).Entries);
+            Assert.Equal((EntryState.Applied, (string?)null), (entry.State, entry.EffectNote));
+            Assert.Contains("class=\"err\"", File.ReadAllText(path), StringComparison.Ordinal);
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    /// <summary>Vérification menée au bout : le constat du nouvel audit est comparé, et le journal le garde.</summary>
+    [Fact]
+    public async Task The_verification_reads_the_pc_again_after_the_fixes()
+    {
+        var (context, _, _) = Setup();
+        var (output, errors) = (new StringWriter(), new StringWriter());
+        var fresh = TestContext.Create();
+        AuditContext? read = null;
+
+        var code = await FixCommands.ApplyAndVerifyAsync(context, [Change()], new ApplyOptions(), assumeYes: true, [], () => fresh, audited =>
+        {
+            read = audited;
+            return Task.FromResult(StillOn);
+        }, htmlPath: null, output, errors, CancellationToken.None);
+
+        Assert.Equal(0, code);
+        Assert.Same(fresh, read);
+        Assert.Contains("SANS EFFET", output.ToString(), StringComparison.Ordinal);
+        Assert.Empty(errors.ToString());
+        Assert.NotNull(Assert.Single(Assert.Single(context.Journal.List()).Entries).EffectNote);
+    }
+
+    /// <summary>Un audit qui voit toujours l'écart que <see cref="Change"/> corrige.</summary>
+    private static IReadOnlyList<ModuleResult> StillOn =>
+        [new("M06", "Effets visuels", [new Finding { Id = "M06.taskview", Title = "t", Status = FindingStatus.Improvable, Explanation = "x" }], TimeSpan.Zero)];
+
+    private static AuditContext NoNewContext() => throw new InvalidOperationException("rien d'appliqué : rien à relire");
+
+    private static Task<IReadOnlyList<ModuleResult>> NoAudit(AuditContext context) => throw new InvalidOperationException("rien d'appliqué : rien à relire");
+
     [Theory]
     [InlineData("o", true)]
     [InlineData("oui", true)]

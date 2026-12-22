@@ -127,6 +127,22 @@ public sealed class JournalSession
         return entry.Key.IsUserScoped && IsFromAnotherAccount(currentSid);
     }
 
+    /// <summary>
+    /// Date à laquelle la personne a annulé, dans une autre séance, un réglage que cette correction-ci note encore en place : la valeur
+    /// d'avant est revenue parce qu'elle l'a demandé, pas à cause de Windows ou d'un programme. <c>null</c> si rien de tel n'est arrivé
+    /// depuis, ou si cette annulation-là a rendu la valeur écrite ici. Rien n'est écrit : les séances déjà enregistrées se lisent de même.
+    /// </summary>
+    public DateTimeOffset? UndoneElsewhereAt(IReadOnlyList<JournalSession> sessions, string changeId, string? currentSid)
+    {
+        ArgumentNullException.ThrowIfNull(sessions);
+        return Entries
+            .Where(e => e.State == EntryState.Applied && e.ChangeId == changeId && !IsInAnotherProfile(e, currentSid))
+            .SelectMany(mine => sessions.Where(other => other.Id != Id).SelectMany(other => other.Entries.Where(e =>
+                e.State == EntryState.Reverted && e.RevertedAt > (mine.AppliedAt ?? CreatedAt) && e.Key.Identity == mine.Key.Identity
+                && !other.IsInAnotherProfile(e, currentSid) && !SettingValue.AreEquivalent(e.Before, mine.After))))
+            .Max(e => e.RevertedAt);
+    }
+
     /// <summary>« Annuler » a quelque chose à faire pour ce compte (voir <see cref="CanRevert"/> et <see cref="IsInAnotherProfile"/>).</summary>
     public bool CanRevertAs(string? currentSid) => Entries.Any(e => e.State.IsOutstanding() && !IsInAnotherProfile(e, currentSid));
 

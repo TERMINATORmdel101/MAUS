@@ -288,6 +288,25 @@ public sealed class OnDemandEngineTests
     }
 
     [Fact]
+    public async Task Fixes_wait_for_a_new_audit_until_this_engine_has_done_its_own()
+    {
+        var (limited, _) = Recorded();
+        using var local = Local();
+        var (elevated, _) = Recorded(local);
+        var exited = false;
+        using var engine = new OnDemandMausEngine(limited, new Launcher((elevated, () => exited)).StartAsync);
+
+        Assert.True(engine.WillAuditBeforeFixing);
+        await engine.EnsureElevatedAsync(CancellationToken.None);
+        Assert.True(engine.WillAuditBeforeFixing);
+        await engine.RunAuditAsync(null, CancellationToken.None);
+        Assert.False(engine.WillAuditBeforeFixing);
+
+        exited = true;
+        Assert.True(engine.WillAuditBeforeFixing);
+    }
+
+    [Fact]
     public async Task Audit_without_a_running_engine_asks_nothing_and_does_not_count_for_the_fixes()
     {
         using var own = Local();

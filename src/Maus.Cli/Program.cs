@@ -18,7 +18,7 @@ AppDomain.CurrentDomain.UnhandledException += (_, e) =>
     if (e.ExceptionObject is OperationCanceledException)
     {
         Console.Error.WriteLine(T("Audit arrêté."));
-        Environment.Exit(130);
+        Environment.Exit(CliHelp.StoppedExitCode);
     }
 
     Console.Error.WriteLine(T("Erreur inattendue : {0}", (e.ExceptionObject as Exception)?.Message ?? string.Empty));
@@ -57,7 +57,7 @@ Maus.Core.Localization.Texts.UseWithCulture(arguments.Language
 
 var json = Has("--json");
 
-// Posé tôt : une annulation en cours (--revert) va au bout, Ctrl+C ne la coupe pas au milieu.
+// Posé tôt : une annulation en cours (--revert) ou une correction commencée va au bout, Ctrl+C ne la coupe pas au milieu.
 using var cancellation = new CancellationTokenSource();
 Console.CancelKeyPress += (_, e) =>
 {
@@ -159,9 +159,7 @@ if (only.Count > 0)
         return 1;
     }
 
-    // Un résumé ou un rapport HTML annonce un score de santé : les autres modules y restent, comptés comme non choisis, pour
-    // que ce score se dise partiel.
-    if (fixMode || (!Has("--summary") && htmlPath is null))
+    if (AuditScope.OnlyChosenModules(Has("--summary"), htmlPath))
     {
         engine = new AuditEngine(engine.Modules.Where(m => only.Contains(m.Id)));
     }
@@ -247,37 +245,7 @@ if (fixMode)
         CreateRestorePoint = !Has("--without-restore-point"),
         EnableProtectionIfNeeded = Has("--enable-protection"),
     };
-    var fixContext = FixContext.CreateDefault(context);
-    var (exitCode, applied) = FixCommands.Apply(fixContext, selected, options, Has("--yes"), Console.Out);
-    var beforeAfterSaved = true;
-    if (applied is { Blocked: false, Session: { } session })
-    {
-        // Verify, second niveau : un nouvel audit relit l'état effectif. Rien d'appliqué : rien à relire, le rapport reprend l'audit déjà fait.
-        var anyApplied = applied.AppliedCount > 0;
-        var afterContext = anyApplied ? AuditContext.CreateDefault() : context;
-        var after = anyApplied ? await Audit(afterContext) : audit;
-        var verified = FixVerification.CompareWithAudit(selected, applied, after, afterContext.Windows);
-        if (anyApplied)
-        {
-            FixCommands.PrintVerification(verified, Console.Out);
-            new FixEngine(fixContext).RecordVerification(session.Id, verified);
-        }
-
-        if (htmlPath is not null)
-        {
-            beforeAfterSaved = HtmlReportFile.Write(htmlPath, new HtmlReportInput
-            {
-                Before = AuditReport.Create(context, audit),
-                After = AuditReport.Create(afterContext, after),
-                Session = fixContext.Journal.Load(session.Id) ?? session,
-                Outcomes = verified,
-                Privacy = PrivacyFilter.ForCurrentUser(),
-            }, Console.Out, Console.Error);
-        }
-    }
-
-    // Une correction qui a échoué compte plus qu'un rapport manquant : son code reste.
-    return exitCode == 0 && !beforeAfterSaved ? 3 : exitCode;
+    return await FixCommands.ApplyAndVerifyAsync(FixContext.CreateDefault(context), selected, options, Has("--yes"), audit, AuditContext.CreateDefault, Audit, htmlPath, Console.Out, Console.Error, cancellation.Token);
 }
 
 if (Has("--summary"))

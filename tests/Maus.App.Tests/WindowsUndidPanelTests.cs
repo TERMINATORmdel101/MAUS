@@ -33,7 +33,7 @@ public sealed partial class WindowsUndidPanelTests
                 ChangeId = id,
                 ModuleId = "M06",
                 ChangeTitle = "Corriger " + id,
-                Key = SettingKey.Registry("HKLM", @"Software\Essai", id),
+                Key = TestBench.Key(id),
                 State = EntryState.Applied,
             }),
         ],

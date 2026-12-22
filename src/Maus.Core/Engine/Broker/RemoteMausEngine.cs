@@ -17,7 +17,14 @@ namespace Maus.Core.Engine.Broker;
 /// <param name="key">Clé tirée par l'interface et passée au moteur à son lancement.</param>
 public sealed partial class RemoteMausEngine(string pipeName, int serverProcessId, EngineKey key) : IMausEngine
 {
-    private static readonly TimeSpan ConnectTimeout = TimeSpan.FromSeconds(15);
+    /// <summary>Attente de l'ouverture du canal, pour chaque demande : le moteur tourne déjà.</summary>
+    public TimeSpan ConnectTimeout { get; init; } = TimeSpan.FromSeconds(15);
+
+    /// <summary>
+    /// Attente du premier contact : le moteur vient d'être autorisé et finit de démarrer, ce qui peut être long sur un PC lent. Moins que
+    /// le délai après lequel il se referme si personne ne vient (<see cref="EngineServer.UnclaimedTimeout"/>).
+    /// </summary>
+    public TimeSpan FirstConnectTimeout { get; init; } = TimeSpan.FromSeconds(45);
 
     /// <summary>Dernier numéro de séquence utilisé : chaque demande prend le suivant.</summary>
     private long _sequence;
@@ -27,7 +34,13 @@ public sealed partial class RemoteMausEngine(string pipeName, int serverProcessI
 
     /// <summary>Vérifie que le moteur répond, avec les droits administrateur.</summary>
     public async Task<EnginePing> PingAsync(CancellationToken cancellationToken) =>
-        await CallAsync<EnginePing>("ping", null, null, cancellationToken).ConfigureAwait(false)
+        await PingAsync(ConnectTimeout, cancellationToken).ConfigureAwait(false);
+
+    /// <summary>Le tout premier contact, juste après l'accord donné à Windows (<see cref="FirstConnectTimeout"/>).</summary>
+    public Task<EnginePing> FirstPingAsync(CancellationToken cancellationToken) => PingAsync(FirstConnectTimeout, cancellationToken);
+
+    private async Task<EnginePing> PingAsync(TimeSpan connectTimeout, CancellationToken cancellationToken) =>
+        await CallAsync<EnginePing>("ping", null, null, cancellationToken, connectTimeout).ConfigureAwait(false)
         ?? throw new EngineException(T("Le moteur de MAUS ne répond pas."));
 
     public async Task<AuditRun> RunAuditAsync(IProgress<ModuleResult>? progress, CancellationToken cancellationToken) =>
@@ -88,7 +101,7 @@ public sealed partial class RemoteMausEngine(string pipeName, int serverProcessI
 
     private static EngineException Empty() => new(T("Le moteur de MAUS a répondu sans résultat."));
 
-    private async Task<TResult?> CallAsync<TResult>(string op, object? args, Action<JsonElement?>? onProgress, CancellationToken cancellationToken)
+    private async Task<TResult?> CallAsync<TResult>(string op, object? args, Action<JsonElement?>? onProgress, CancellationToken cancellationToken, TimeSpan? connectTimeout = null)
     {
         // Le moteur peut afficher sa propre confirmation (actions sensibles) : elle doit pouvoir passer au premier plan.
         EngineForeground.Allow(serverProcessId);
@@ -98,7 +111,7 @@ public sealed partial class RemoteMausEngine(string pipeName, int serverProcessI
             try
             {
                 using var connect = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-                connect.CancelAfter(ConnectTimeout);
+                connect.CancelAfter(connectTimeout ?? ConnectTimeout);
                 await pipe.ConnectAsync(connect.Token).ConfigureAwait(false);
             }
             catch (Exception ex) when (ex is OperationCanceledException or IOException or TimeoutException or UnauthorizedAccessException)

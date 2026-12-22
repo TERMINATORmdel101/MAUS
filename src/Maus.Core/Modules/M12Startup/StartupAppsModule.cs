@@ -195,15 +195,21 @@ public sealed class StartupAppsModule : Fixes.IFixableModule
         }
 
         var used = new HashSet<string>(StringComparer.Ordinal);
-        return rows.Select(StartupParsers.ParseLogonTask)
+        var tasks = rows.Select(StartupParsers.ParseLogonTask)
             .OfType<LogonTaskInfo>()
             .Where(t => t.TaskName.Length > 0 && IsSafeValueName(t.TaskName) && t.TaskPath.Length <= 1024 && !t.TaskPath.Any(char.IsControl))
+            .ToList();
+        var sameShownName = tasks.CountBy(t => WithoutAccountId(t.Name), StringComparer.OrdinalIgnoreCase).Where(n => n.Value > 1).Select(n => n.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        // La confirmation du moteur ne laisse aucun doute sur la tâche : son nom entier, si deux tâches ne diffèrent que par le compte.
+        string InQuestion(LogonTaskInfo task) => Fixes.SensitiveSettings.Shown(WithoutAccountId(task.Name) is var shown && sameShownName.Contains(shown) ? task.Name : shown);
+        return tasks
             .Select(t => new Fixes.PlannedChange
             {
                 Id = UniqueId("M12.logon-task-" + StartupParsers.Slug(t.Name), used),
                 ModuleId = "M12",
                 FindingId = findingId,
-                Title = T("Désactiver la tâche planifiée : {0}", t.Name),
+                Title = T("Désactiver la tâche planifiée : {0}", WithoutAccountId(t.Name)),
                 Description = T("Désactive la tâche dans le Planificateur de tâches, sans la supprimer : elle ne se lance plus à l'ouverture de session.")
                     + Environment.NewLine + T("Commande lancée : {0}", t.Command ?? T("action non exécutable")),
                 Gain = T("Ouverture de session un peu plus rapide, un programme de moins en arrière-plan."),
@@ -212,8 +218,8 @@ public sealed class StartupAppsModule : Fixes.IFixableModule
                 Effect = Fixes.ChangeEffect.SignOut,
                 Recommended = false,
                 EngineQuestion = !IsSecuritySoftware(Catalog.Value.Match(t.Name, t.Command is null ? null : StartupParsers.FileNameOf(StartupParsers.SplitCommand(t.Command).Executable), null)) && !LaunchesSecuritySoftware(context.Files, t.Command) ? null
-                    : IsProgramGone(context.Files, t, windowsDirectory) ? T("Désactiver la tâche planifiée : {0} ? Elle porte le nom d'un logiciel de sécurité, mais le programme qu'elle doit lancer n'est plus à l'endroit indiqué : elle ne lance plus rien.", Fixes.SensitiveSettings.Shown(t.Name))
-                    : T("Désactiver la tâche planifiée : {0} ? Elle appartient à un logiciel de sécurité : il peut ne plus vous protéger dès l'ouverture de session.", Fixes.SensitiveSettings.Shown(t.Name)),
+                    : IsProgramGone(context.Files, t, windowsDirectory) ? T("Désactiver la tâche planifiée : {0} ? Elle porte le nom d'un logiciel de sécurité, mais le programme qu'elle doit lancer n'est plus à l'endroit indiqué : elle ne lance plus rien.", InQuestion(t))
+                    : T("Désactiver la tâche planifiée : {0} ? Elle appartient à un logiciel de sécurité : il peut ne plus vous protéger dès l'ouverture de session.", InQuestion(t)),
                 Writes = [new Fixes.SettingWrite(Fixes.SettingKey.ScheduledTask(t.TaskPath, t.TaskName), Fixes.SettingValue.Bool(false))],
             })
             .ToList();

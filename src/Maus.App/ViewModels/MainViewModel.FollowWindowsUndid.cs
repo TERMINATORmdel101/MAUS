@@ -136,14 +136,14 @@ public sealed partial class MainViewModel
     /// <summary>Le plan ne vaut que pour un audit complet de cette ouverture : un PC bloqué n'en prépare aucun, cela ne dirait rien.</summary>
     private bool PlanKnown => _currentSnapshot is not null && _lastContext is { IsElevated: true, BlockingReason: null, ElevatedAsAnotherUser: false };
 
-    /// <summary>Le journal tel qu'il a été lu, comparé au dernier audit gardé (carte de cette page et carte « MAUS a 3 mois »).</summary>
-    private FixHoldReport FixHolds(string? build) => FixHolds([.. Sessions.Select(s => s.Session)], build);
+    /// <summary>Les corrections proposées, telles que le dernier audit les a préparées ; <c>null</c> si aucun plan ne vaut pour lui (<see cref="PlanKnown"/>).</summary>
+    private List<PlannedChange>? KnownPlan => PlanKnown ? [.. Changes.Select(c => c.Change)] : null;
 
-    /// <summary>La même comparaison, pour des séances qui viennent d'être lues (Historique).</summary>
-    private FixHoldReport FixHolds(IReadOnlyList<JournalSession> sessions, string? build = null) => WindowsUndid.Compare(
-        sessions,
+    /// <summary>Le journal tel qu'il a été lu, comparé au dernier audit gardé (carte de cette page et carte « MAUS a 3 mois »).</summary>
+    private FixHoldReport FixHolds(string? build) => WindowsUndid.Compare(
+        [.. Sessions.Select(s => s.Session)],
         WindowsUndid.LastAudit(_snapshots),
-        PlanKnown ? [.. Changes.Select(c => c.Change)] : null,
+        KnownPlan,
         _accountSid,
         build);
 

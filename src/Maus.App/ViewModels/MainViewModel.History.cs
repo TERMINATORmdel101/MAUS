@@ -277,11 +277,13 @@ public sealed partial class MainViewModel
 
         var opened = await _sessionOpening;
 
-        var (comeBack, notChecked) = MarkComeBack(sessions);
+        var states = MarkComeBack(sessions);
         Sessions.Clear();
         foreach (var session in sessions)
         {
-            Sessions.Add(new SessionViewModel(session, (undone, changeId) => RevertAsync(undone, changeId), _accountSid, comeBack, LastBoot, opened, notChecked));
+            HashSet<string> In(Maus.Core.Follow.FixHoldState state) =>
+                states.Where(s => s.Key.SessionId == session.Id && s.Value == state).Select(s => s.Key.ChangeId).ToHashSet(StringComparer.Ordinal);
+            Sessions.Add(new SessionViewModel(session, (undone, changeId) => RevertAsync(undone, changeId), _accountSid, In(Maus.Core.Follow.FixHoldState.NotInPlace), LastBoot, opened, In(Maus.Core.Follow.FixHoldState.NotChecked)));
         }
 
         // Seulement ici : un journal jamais lu (autorisation refusée, moteur tombé) ne doit pas passer pour un journal vide.
@@ -320,32 +322,40 @@ public sealed partial class MainViewModel
     /// Comme dans la page Suivi (<see cref="Maus.Core.Follow.WindowsUndid"/>), une correction écrite après l'audit de ce plan n'a pas
     /// été relue, et celle du profil d'un autre compte ne se lit pas d'ici : rien n'en est dit.
     /// </summary>
+    /// <remarks>
+    /// L'identifiant ne suffit pas (deux tâches planifiées au nom très proche peuvent porter le même) : une valeur écrite ce jour-là doit être
+    /// à récrire. Et une correction que la personne a elle-même annulée dans une autre séance n'est pas « revenue » : sa carte n'en dit rien.
+    /// </remarks>
     /// <returns>
-    /// Leurs identifiants, et ceux des corrections que le dernier audit gardé ne voit plus en place : sans audit depuis l'ouverture de MAUS,
-    /// il n'y a pas de plan, et l'Historique dit la même chose que la page Suivi. À part, celles que cet audit n'a pas contrôlées.
+    /// L'état de chaque correction, séance par séance : celui de la page Suivi, d'après le dernier audit gardé, et « plus en place » pour celles
+    /// que ce plan propose de nouveau.
     /// </returns>
-    private (HashSet<string> ComeBack, HashSet<string> NotChecked) MarkComeBack(IReadOnlyList<JournalSession> sessions)
+    private Dictionary<(string SessionId, string ChangeId), Maus.Core.Follow.FixHoldState> MarkComeBack(IReadOnlyList<JournalSession> sessions)
     {
+        var states = new Dictionary<(string SessionId, string ChangeId), Maus.Core.Follow.FixHoldState>(
+            Maus.Core.Follow.WindowsUndid.BySession(sessions, Maus.Core.Follow.WindowsUndid.LastAudit(_snapshots), KnownPlan, _accountSid));
         var applied = sessions
-            .SelectMany(s => s.Entries.GroupBy(e => e.ChangeId, StringComparer.Ordinal).Where(g => !g.Any(e => s.IsInAnotherProfile(e, _accountSid)))
-                .SelectMany(g => g.Where(e => e.State == EntryState.Applied).Select(e => (e.ChangeId, At: e.AppliedAt ?? s.CreatedAt))))
-            .GroupBy(x => x.ChangeId, StringComparer.Ordinal)
-            .ToDictionary(g => g.Key, g => g.Max(x => x.At), StringComparer.Ordinal);
-        var comeBack = new HashSet<string>(StringComparer.Ordinal);
+            .SelectMany(s => s.Entries.GroupBy(e => e.ChangeId, StringComparer.Ordinal)
+                .Where(g => !g.Any(e => s.IsInAnotherProfile(e, _accountSid)) && s.UndoneElsewhereAt(sessions, g.Key, _accountSid) is null)
+                .SelectMany(g => g.Where(e => e.State == EntryState.Applied).Select(e => (SessionId: s.Id, Entry: e, At: e.AppliedAt ?? s.CreatedAt))))
+            .ToList();
         foreach (var change in Changes)
         {
-            change.AppliedOn = applied.TryGetValue(change.Change.Id, out var date) && date <= _planAuditAt ? date : null;
+            var written = applied.Where(v => Maus.Core.Follow.WindowsUndid.WouldRewrite(change.Change, v.Entry)).ToList();
+            var date = written.Max(v => (DateTimeOffset?)v.At);
+            change.AppliedOn = date <= _planAuditAt ? date : null;
             if (change.AppliedOn is not null)
             {
-                comeBack.Add(change.Change.Id);
+                foreach (var (sessionId, entry, _) in written)
+                {
+                    states[(sessionId, entry.ChangeId)] = Maus.Core.Follow.FixHoldState.NotInPlace;
+                }
             }
         }
 
-        var holds = FixHolds(sessions).Fixes.ToLookup(f => f.State, f => f.ChangeId);
-        comeBack.UnionWith(holds[Maus.Core.Follow.FixHoldState.NotInPlace]);
         OnPropertyChanged(nameof(HasComeBackChanges));
         OnPropertyChanged(nameof(RecheckComeBackLabel));
-        return (comeBack, holds[Maus.Core.Follow.FixHoldState.NotChecked].ToHashSet(StringComparer.Ordinal));
+        return states;
     }
 
     public bool HasComeBackChanges => Changes.Any(c => c.HasComeBack);

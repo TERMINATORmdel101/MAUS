@@ -126,7 +126,10 @@ internal static class FixCommands
         return titles;
     }
 
-    public static (int ExitCode, ApplyResult? Result) Apply(FixContext context, IReadOnlyList<PlannedChange> selected, ApplyOptions options, bool assumeYes, TextWriter output)
+    /// <param name="stop">
+    /// Ctrl+C : la correction commencée va au bout, les suivantes ne sont pas faites et sont nommées. Code 130 si aucune n'a été appliquée.
+    /// </param>
+    public static (int ExitCode, ApplyResult? Result) Apply(FixContext context, IReadOnlyList<PlannedChange> selected, ApplyOptions options, bool assumeYes, TextWriter output, CancellationToken stop = default)
     {
         var engine = new FixEngine(context);
         if (engine.GetBlockingReason() is { } blocked)
@@ -173,7 +176,7 @@ internal static class FixCommands
             return (1, null);
         }
 
-        var result = engine.Apply(selected, options);
+        var result = engine.Apply(selected, options, stop);
         if (result.RestorePoint is { } point)
         {
             output.WriteLine(point.Message);
@@ -206,8 +209,81 @@ internal static class FixCommands
             output.WriteLine(T("Séance enregistrée : {0}. Pour tout annuler : maus --revert {0}", session.Id));
         }
 
+        if (stop.IsCancellationRequested && result.Changes.Any(c => c.NotAllowed) && result.Changes.All(c => c.Status == ChangeStatus.Skipped))
+        {
+            return (CliHelp.StoppedExitCode, result);
+        }
+
         // « Déjà en place » n'est pas une erreur pour un script ; une correction refusée ou qui a échoué, si.
         return (result.Changes.Any(c => c.Status == ChangeStatus.Failed || c.NotAllowed) ? 2 : 0, result);
+    }
+
+    /// <summary>
+    /// Applique, relit par un nouvel audit, puis écrit le rapport avant/après s'il est demandé. Ctrl+C pendant ce nouvel audit n'enlève rien
+    /// aux corrections déjà faites : elles restent « non vérifiées », et le code de sortie est le leur.
+    /// </summary>
+    /// <param name="before">Résultats de l'audit fait avant les corrections.</param>
+    /// <param name="newContext">Contexte neuf pour relire le PC après les corrections.</param>
+    /// <param name="audit">Audit de vérification ; il lève <see cref="OperationCanceledException"/> s'il est arrêté.</param>
+    public static async Task<int> ApplyAndVerifyAsync(
+        FixContext context,
+        IReadOnlyList<PlannedChange> selected,
+        ApplyOptions options,
+        bool assumeYes,
+        IReadOnlyList<ModuleResult> before,
+        Func<AuditContext> newContext,
+        Func<AuditContext, Task<IReadOnlyList<ModuleResult>>> audit,
+        string? htmlPath,
+        TextWriter output,
+        TextWriter errors,
+        CancellationToken stop)
+    {
+        var (exitCode, applied) = Apply(context, selected, options, assumeYes, output, stop);
+        if (applied is not { Blocked: false, Session: { } session })
+        {
+            return exitCode;
+        }
+
+        // Verify, second niveau : un nouvel audit relit l'état effectif. Rien d'appliqué : rien à relire, le rapport reprend l'audit déjà fait.
+        var (afterContext, after) = (context.Audit, before);
+        IReadOnlyList<VerifiedOutcome> verified;
+        var notReadAgain = false;
+        if (applied.AppliedCount == 0)
+        {
+            verified = FixVerification.CompareWithAudit(selected, applied, after, afterContext.Windows);
+        }
+        else
+        {
+            try
+            {
+                var fresh = newContext();
+                after = await audit(fresh).ConfigureAwait(false);
+                afterContext = fresh;
+                verified = FixVerification.CompareWithAudit(selected, applied, after, afterContext.Windows);
+                PrintVerification(verified, output);
+                new FixEngine(context).RecordVerification(session.Id, verified);
+            }
+            catch (OperationCanceledException)
+            {
+                // Les comparer à l'audit d'avant les ferait passer pour « sans effet », et le journal le garderait.
+                verified = FixVerification.AuditFailed(applied);
+                notReadAgain = true;
+                errors.WriteLine(T("La vérification a été arrêtée : relancez maus --plan pour voir l'état actuel."));
+            }
+        }
+
+        var saved = htmlPath is null || HtmlReportFile.Write(htmlPath, new HtmlReportInput
+        {
+            Before = AuditReport.Create(context.Audit, before),
+            After = AuditReport.Create(afterContext, after),
+            Session = context.Journal.Load(session.Id) ?? session,
+            Outcomes = verified,
+            NotReadAgain = notReadAgain,
+            Privacy = PrivacyFilter.ForCurrentUser(),
+        }, output, errors);
+
+        // Une correction qui a échoué compte plus qu'un rapport manquant : son code reste.
+        return exitCode == 0 && !saved ? 3 : exitCode;
     }
 
     private static void PrintChanges(ApplyResult result, TextWriter output)

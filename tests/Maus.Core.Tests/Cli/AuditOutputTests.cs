@@ -82,6 +82,28 @@ public sealed class AuditOutputTests : IDisposable
         }
     }
 
+    /// <summary>Tout ce qui annonce un score garde les modules non choisis, pour le dire partiel ; la liste des constats seule n'en a pas besoin.</summary>
+    [Theory]
+    [InlineData(false, null, true)]
+    [InlineData(true, null, false)]
+    [InlineData(false, "rapport.html", false)]
+    [InlineData(true, "rapport.html", false)]
+    public void The_modules_left_out_stay_in_whatever_gives_a_score(bool summary, string? html, bool onlyChosen) =>
+        Assert.Equal(onlyChosen, AuditScope.OnlyChosenModules(summary, html));
+
+    [Fact]
+    public void A_report_on_a_chosen_module_calls_its_score_partial()
+    {
+        ModuleResult[] results =
+        [
+            new("M06", "Effets visuels", [new Finding { Id = "M06.a", Title = "a", Status = FindingStatus.Ok, Explanation = "x" }], TimeSpan.Zero),
+            new("M03", "Module 3", [], TimeSpan.Zero, "non choisi", NotChosen: true),
+        ];
+        var report = new AuditReport(DateTimeOffset.UnixEpoch, "0.0", new WindowsInfo("Windows 11 Famille", "Core", "25H2", 26200, 1000), new Maus.Core.Hardware.HardwareProfile(), true, results);
+
+        Assert.Contains("Score partiel", HtmlReport.Build(new HtmlReportInput { Before = report, After = report, Privacy = PrivacyFilter.ForCurrentUser() }), StringComparison.Ordinal);
+    }
+
     /// <summary>Un rapport écrit par cet outil dit la commande qui annule : la personne l'a sous la main.</summary>
     [Fact]
     public void A_report_written_by_the_command_line_names_its_undo_command()

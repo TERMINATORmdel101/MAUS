@@ -1756,6 +1756,33 @@ public sealed class SimpleRepairTests
         Assert.DoesNotContain("L'audit de vérification a échoué", bench.ViewModel.FixReport, StringComparison.Ordinal);
     });
 
+    /// <summary>Les cases remises après la réparation simple suivent le réglage : une autre correction qui a pris le même identifiant n'est pas cochée.</summary>
+    [Fact]
+    public void After_a_simple_repair_a_checkbox_does_not_move_to_another_setting() => UiThread.Run(async () =>
+    {
+        using var bench = Bench(new Rights { Open = true });
+        bench.Plan.RemoveAll(c => c.Id == "M06.libre");
+        bench.Plan.Add(TestBench.Change("M06.libre", recommended: false));
+        bench.Plan.Add(TestBench.Change("M06.autre", recommended: false));
+        await bench.ViewModel.RunAuditAsync();
+        foreach (var change in bench.ViewModel.Changes.Where(c => c.Change.Id is "M06.libre" or "M06.autre"))
+        {
+            change.IsSelected = true;
+        }
+
+        bench.Fake.Answers["ApplyAsync"] = args =>
+        {
+            bench.Plan.RemoveAll(c => c.Id == "M06.libre");
+            bench.Plan.Add(TestBench.Change("M06.libre", recommended: false) with { Writes = [new SettingWrite(TestBench.Key("ailleurs"), SettingValue.Dword(0))] });
+            return new ApplyResult(null, [.. ((IReadOnlyList<string>)args[0]!).Select(id => new ChangeOutcome(id, id, ChangeStatus.Applied, "fait"))], null);
+        };
+        Assert.True(await bench.ViewModel.PrepareSimpleRepairAsync(SimpleFamily.Repair));
+        await bench.ViewModel.ApplySimpleRepairAsync();
+
+        Assert.False(bench.ViewModel.Changes.Single(c => c.Change.Id == "M06.libre").IsSelected);
+        Assert.True(bench.ViewModel.Changes.Single(c => c.Change.Id == "M06.autre").IsSelected);
+    });
+
     /// <summary>L'audit lancé seul à l'ouverture des droits échoue : l'accueil simple dit pourquoi, au lieu de remontrer le constat sans un mot.</summary>
     [Fact]
     public void An_audit_started_by_the_new_rights_says_its_failure_on_the_home() => OnSimpleHome(async () =>

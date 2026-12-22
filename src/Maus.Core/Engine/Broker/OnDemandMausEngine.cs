@@ -51,6 +51,9 @@ public sealed partial class OnDemandMausEngine(
     /// <summary>Le moteur administrateur tourne : les lectures qui en profitent passent par lui, sans rien demander.</summary>
     public bool IsElevatedRunning => Live() is not null;
 
+    /// <summary>Des corrections demandées maintenant attendraient d'abord un nouvel audit : le moteur s'est refermé, ou n'a pas encore fait le sien (<see cref="AuditedAsync"/>).</summary>
+    public bool WillAuditBeforeFixing => Live() is not { } live || !ReferenceEquals(_audited, live);
+
     /// <summary>Démarre le moteur administrateur s'il ne tourne pas (demande d'autorisation de Windows).</summary>
     /// <exception cref="EngineDeclinedException">Autorisation refusée.</exception>
     public async Task<IMausEngine> EnsureElevatedAsync(CancellationToken cancellationToken)

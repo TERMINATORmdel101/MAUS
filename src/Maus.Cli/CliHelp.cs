@@ -6,6 +6,9 @@ namespace Maus.Cli;
 /// <summary>Le texte de <c>maus --help</c>.</summary>
 internal static class CliHelp
 {
+    /// <summary>Arrêt par Ctrl+C avant toute correction (128 + SIGINT, comme les outils en ligne de commande).</summary>
+    public const int StoppedExitCode = 130;
+
     public static void Write(IEnumerable<IAuditModule> modules, TextWriter output)
     {
         output.WriteLine(T("Usage : maus [--json | --html FICHIER] [--module Mxx]..."));
@@ -49,10 +52,10 @@ internal static class CliHelp
         output.WriteLine(T("Codes de sortie, pour un script :"));
         output.WriteLine(T("  0    terminé, aucun problème rouge"));
         output.WriteLine(T("  1    ligne de commande refusée, réponse « non » à une question, sélection vide ou erreur inattendue"));
-        output.WriteLine(T("  2    audit ou résumé : au moins un problème rouge ; corrections : au moins une a échoué"));
+        output.WriteLine(T("  2    audit ou résumé : au moins un problème rouge ; corrections : au moins une a échoué ou n'a pas pu être faite"));
         output.WriteLine(T("  3    droits administrateur manquants, action bloquée, ou rapport HTML ou choix non enregistré"));
         output.WriteLine(T("  4    audit ou résumé : un module n'a pas pu être vérifié, le résultat est partiel"));
         output.WriteLine(T("  11   avec les droits administrateur : une protection de Windows indispensable manque, rien n'a été exécuté"));
-        output.WriteLine(T("  130  audit arrêté par Ctrl+C"));
+        output.WriteLine(T("  130  arrêté par Ctrl+C : aucune correction n'a été appliquée"));
     }
 }

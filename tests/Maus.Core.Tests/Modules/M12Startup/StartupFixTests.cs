@@ -254,6 +254,44 @@ public class StartupFixTests
         }
     }
 
+    /// <summary>
+    /// Le nom d'une tâche peut finir par l'identifiant du compte : le titre, gardé dans le journal, ne le porte pas, et la tâche désactivée est
+    /// bien la vraie. La confirmation dit le nom entier quand deux tâches ne diffèrent que par lui.
+    /// </summary>
+    [Theory]
+    [InlineData("S-1-5-21-111-222-333-1001", "S-1-5-21-111-222-333-1002")]
+    [InlineData("S-1-12-1-111-222-333-444", "S-1-12-1-111-222-333-555")]
+    public async Task A_task_named_after_an_account_shows_its_name_without_it_unless_two_would_look_the_same(string mine, string theirs)
+    {
+        static Dictionary<string, object?> Row(string name) => new()
+        {
+            ["TaskPath"] = @"\",
+            ["TaskName"] = name,
+            ["State"] = 3u,
+            ["Triggers"] = new[] { new Maus.Core.Platform.CimRow(new Dictionary<string, object?> { ["Enabled"] = true, ["UserId"] = "Bob" }) },
+            ["Actions"] = new[] { new Maus.Core.Platform.CimRow(new Dictionary<string, object?> { ["Execute"] = @"C:\Avast\AvastUI.exe", ["Arguments"] = null }) },
+        };
+        async Task<IReadOnlyList<Maus.Core.Fixes.PlannedChange>> PlanFor(params string[] names)
+        {
+            var cim = new FakeCim().Answer(StartupAppsModule.TasksQuery, StartupAppsModule.TaskSchedulerScope, [.. names.Select(Row)]);
+            var audit = TestContext.Create(new FakeRegistry(), cim: cim, files: new FakeFiles().AddFile(@"C:\Avast\AvastUI.exe"));
+            var module = new StartupAppsModule(new FakeStartupEnvironment());
+            return module.Plan(audit, await module.DetectAsync(audit, CancellationToken.None));
+        }
+
+        var alone = Assert.Single(await PlanFor("Outil-" + mine));
+        Assert.Contains("Outil-…", alone.Title, StringComparison.Ordinal);
+        Assert.Contains("Outil-…", alone.EngineQuestion, StringComparison.Ordinal);
+        Assert.DoesNotContain("S-1-", alone.Title + alone.EngineQuestion, StringComparison.Ordinal);
+        Assert.Contains(mine, alone.Writes.Single().Key.Describe(), StringComparison.Ordinal);
+
+        var both = await PlanFor("Outil-" + mine, "Outil-" + theirs);
+        Assert.Equal(2, both.Count);
+        Assert.All(both, c => Assert.DoesNotContain("S-1-", c.Title, StringComparison.Ordinal));
+        Assert.Contains(mine, both[0].EngineQuestion, StringComparison.Ordinal);
+        Assert.Contains(theirs, both[1].EngineQuestion, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task Third_party_logon_tasks_are_disabled_one_by_one_never_windows_ones_and_reenabled_on_revert()
     {

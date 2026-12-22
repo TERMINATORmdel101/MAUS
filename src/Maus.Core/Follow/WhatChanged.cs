@@ -183,7 +183,8 @@ public static partial class WhatChanged
         pass.CompareWindows();
         pass.CompareItems(ChangeFamily.Startup, StartupView);
         pass.NoteUnreadSources();
-        pass.CompareItems(ChangeFamily.Task, s => ListView(s.Tasks, TasksFindingId));
+        // Relus comme ils s'écrivent aujourd'hui : un résumé plus ancien peut garder un identifiant de compte dans le nom d'une tâche.
+        pass.CompareItems(ChangeFamily.Task, s => ListView(s.Tasks is { } tasks ? KeptTasks(tasks.Select(t => t?.Name).OfType<string>()) : null, TasksFindingId));
         pass.CompareItems(ChangeFamily.Driver, s => ListView(s.Drivers, null));
         pass.CompareFindings();
         return pass.Report();
@@ -249,7 +250,8 @@ public static partial class WhatChanged
         return versions.Count == 0 ? null : string.Join(Localization.Texts.ListSeparator, versions);
     }
 
-    [GeneratedRegex(@"S-1-5-21-[\d-]+", RegexOptions.CultureInvariant)]
+    /// <summary>Compte local ou de domaine (S-1-5-21), compte Microsoft (S-1-11-96), compte Entra (S-1-12-1), comme dans le résumé « Demander de l'aide » (<see cref="PrivacyFilter"/>).</summary>
+    [GeneratedRegex(@"S-1-(?:5-21|11-96|12-1)-[\d-]+", RegexOptions.CultureInvariant)]
     private static partial Regex Sid();
 
     /// <summary>Un objet vu dans un audit, sous une clé stable.</summary>

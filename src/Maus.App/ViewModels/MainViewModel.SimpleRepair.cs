@@ -247,7 +247,7 @@ public sealed partial class MainViewModel
 
         var chosen = SimpleRepairChoices.Where(c => c.IsSelected).Select(c => c.Change.Id).ToHashSet(StringComparer.Ordinal);
         var family = _simpleFamily;
-        var selection = Changes.ToDictionary(c => c.Change.Id, c => c.IsSelected, StringComparer.Ordinal);
+        var selection = Selection();
         var restorePoint = CreateRestorePoint;
         var appliedBefore = _lastApplied;
         CloseSimpleRepair();
@@ -299,10 +299,7 @@ public sealed partial class MainViewModel
             CreateRestorePoint = restorePoint;
             foreach (var change in Changes)
             {
-                if (selection.TryGetValue(change.Change.Id, out var selected))
-                {
-                    change.IsSelected = selected;
-                }
+                change.IsSelected = ChoiceFor(change.Change, selection) ?? change.IsSelected;
             }
 
             IsSimpleRepairWorking = false;

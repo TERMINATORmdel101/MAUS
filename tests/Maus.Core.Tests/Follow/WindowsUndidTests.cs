@@ -42,7 +42,7 @@ public sealed class WindowsUndidTests
         Writes = [.. writes.Select(key => new SettingWrite(key, null))],
     };
 
-    private static IReadOnlyList<PlannedChange> Plan(params string[] ids) => [.. ids.Select(id => Change(id))];
+    private static IReadOnlyList<PlannedChange> Plan(params string[] ids) => [.. ids.Select(id => Change(id, null, Entry(id).Key))];
 
     private static FixHold One(FixHoldReport report) => Assert.Single(report.Fixes);
 
@@ -172,6 +172,184 @@ public sealed class WindowsUndidTests
 
         Assert.Equal(NotCheckedReason.NeedsNewAudit, withoutPlan.Reason);
         Assert.Equal(FixHoldState.InPlace, withPlan.State);
+    }
+
+    /// <summary>
+    /// Le constat qui donne une correction se retrouve par le nom de celle-ci, dans tous les plans simulés : c'est lui qui dit si elle a été
+    /// contrôlée quand elle n'a pas de constat à son nom.
+    /// </summary>
+    [Fact]
+    public async Task The_finding_of_every_fix_is_found_from_its_name()
+    {
+        var checkedFixes = 0;
+        foreach (var scenario in Simple.FixableScenarios.All.Values)
+        {
+            var (module, context) = scenario();
+            var findings = await module.DetectAsync(context, CancellationToken.None);
+            var kept = AuditSnapshot.From([new ModuleResult(module.Id, "m", findings, TimeSpan.Zero)], "1", Audited).Findings;
+            foreach (var change in module.Plan(context, findings).Where(c => c.FindingId is not null && c.FindingId != c.Id && kept.All(f => f.Id != c.Id)))
+            {
+                Assert.Equal((change.Id, change.FindingId), (change.Id, WindowsUndid.ParentOf(change.Id, kept)?.Id));
+                checkedFixes++;
+            }
+        }
+
+        Assert.NotEqual(0, checkedFixes);
+        Assert.Null(WindowsUndid.ParentOf("M01.wu-servicesX", [new SnapshotFinding("M01.wu-services", "M01", "t", FindingStatus.Ok)]));
+    }
+
+    /// <summary>Constat non lu ou marqué « voulu » : le plan ne propose rien, et ce silence ne prouve pas que la correction tient.</summary>
+    [Theory]
+    [InlineData("M06.groupe.un", "M06.groupe")]
+    [InlineData("M12.logon-task-outil", "M12.logon-tasks")]
+    public void A_fix_whose_finding_was_not_judged_is_not_called_in_place(string change, string finding)
+    {
+        FixHold Judged(SnapshotFinding parent) => One(WindowsUndid.Compare([Session(Entry(change))], new AuditSnapshot(Audited, "26200.1000", 80, [parent]), Plan(), null, null));
+        var read = new SnapshotFinding(finding, "M06", "Titre", FindingStatus.Ok);
+
+        Assert.Equal(FixHoldState.InPlace, Judged(read).State);
+        var unread = Judged(read with { Status = FindingStatus.Unknown });
+        Assert.Equal((FixHoldState.NotChecked, NotCheckedReason.ValueNotRead), (unread.State, unread.Reason));
+        Assert.Equal(FixHoldState.NotChecked, Judged(read with { Status = FindingStatus.Improvable, Acknowledged = true }).State);
+    }
+
+    /// <summary>Le même identifiant sur un autre réglage : c'est une autre correction, elle ne dit rien de celle-ci.</summary>
+    [Fact]
+    public void A_fix_of_the_same_name_that_writes_another_setting_does_not_count_against_this_one()
+    {
+        const string id = "M12.logon-task-outil";
+        IReadOnlyList<PlannedChange> other = [Change(id, "M12.logon-tasks", SettingKey.ScheduledTask(@"\", "Outil-"))];
+
+        Assert.Equal(FixHoldState.InPlace, One(WindowsUndid.Compare([Session(Entry(id))], Audit(("M12.logon-tasks", FindingStatus.Info)), other, null, null)).State);
+    }
+
+    /// <summary>Deux tâches au nom très proche : chacune se juge d'après elle-même, quel que soit l'identifiant que porte celle qui est revenue.</summary>
+    [Fact]
+    public void Two_tasks_with_nearly_the_same_name_are_judged_apart()
+    {
+        const string id = "M12.logon-task-outil";
+        static JournalEntry Off(string change, string task) => new() { ChangeId = change, ModuleId = "M06", ChangeTitle = task, Key = SettingKey.ScheduledTask(@"\", task), After = SettingValue.Bool(false), State = EntryState.Applied };
+        static IReadOnlyList<PlannedChange> Back(string task) => [Change(id, "M12.logon-tasks") with { Writes = [new SettingWrite(SettingKey.ScheduledTask(@"\", task), SettingValue.Bool(false))] }];
+        var audit = Audit(("M12.logon-tasks", FindingStatus.Info));
+        Dictionary<string, FixHoldState> States(IReadOnlyList<PlannedChange> plan, params JournalSession[] sessions) =>
+            WindowsUndid.Compare(sessions, audit, plan, null, null).Fixes.ToDictionary(f => f.Title, f => f.State, StringComparer.Ordinal);
+
+        // Désactivées ensemble, la seconde seule revient et prend l'identifiant de la première.
+        var both = States(Back("Outil-"), Session(Off(id, "Outil"), Off(id + "-2", "Outil-")));
+        Assert.Equal((FixHoldState.InPlace, FixHoldState.NotInPlace), (both["Outil"], both["Outil-"]));
+
+        // L'une après l'autre, sous le même identifiant : la première seule revient.
+        JournalSession[] apart = [Session(Applied, null, Off(id, "Outil")), Session(Applied.AddHours(1), null, Off(id, "Outil-"))];
+        var first = States(Back("Outil"), apart);
+        Assert.Equal((FixHoldState.NotInPlace, FixHoldState.InPlace), (first["Outil"], first["Outil-"]));
+
+        // La même tâche désactivée deux fois, sous deux identifiants, ne compte qu'une fois.
+        Assert.Single(WindowsUndid.Compare([Session(Applied, null, Off(id + "-2", "Outil-")), Session(Applied.AddHours(1), null, Off(id, "Outil-"))], audit, Back("Autre"), null, null).Fixes);
+    }
+
+    /// <summary>
+    /// Le constat signale un écart, ou des tâches, et le plan n'a rien pour lui : la correction n'a peut-être pas pu être préparée. Si le plan a
+    /// d'autres corrections de ce module, celui-ci a bien été préparé, et l'écart qui reste est de ceux que MAUS ne corrige pas.
+    /// </summary>
+    [Fact]
+    public void A_fix_whose_finding_has_no_fix_in_the_plan_is_not_called_in_place()
+    {
+        static FixHold Judged(string change, string finding, FindingStatus status, IReadOnlyList<PlannedChange> plan) =>
+            One(WindowsUndid.Compare([Session(Entry(change))], Audit((finding, status)), plan, null, null));
+
+        foreach (var unprepared in new[]
+        {
+            Judged("M12.logon-task-outil", "M12.logon-tasks", FindingStatus.Info, Plan()),
+            Judged("M12.logon-task-outil", "M12.logon-tasks", FindingStatus.Info, Plan("M12.autre")),
+            Judged("M06.groupe.un", "M06.groupe", FindingStatus.Problem, Plan()),
+        })
+        {
+            Assert.Equal((FixHoldState.NotChecked, NotCheckedReason.NeedsNewAudit), (unprepared.State, unprepared.Reason));
+        }
+
+        Assert.Equal(FixHoldState.InPlace, Judged("M06.groupe.un", "M06.groupe", FindingStatus.Problem, Plan("M06.autre")).State);
+        Assert.Equal(FixHoldState.InPlace, Judged("M06.groupe.un", "M06.groupe", FindingStatus.Problem, [Change("M06.groupe.deux", "M06.groupe")]).State);
+        Assert.Equal(FixHoldState.InPlace, Judged("M12.logon-task-outil", "M12.logon-tasks", FindingStatus.Ok, Plan()).State);
+    }
+
+    /// <summary>Dans un même plan, deux corrections d'un module n'écrivent jamais le même réglage : une valeur à récrire désigne une seule correction.</summary>
+    [Fact]
+    public async Task No_two_fixes_of_a_module_write_the_same_setting()
+    {
+        foreach (var scenario in Simple.FixableScenarios.All.Values)
+        {
+            var (module, context) = scenario();
+            var plan = module.Plan(context, await module.DetectAsync(context, CancellationToken.None));
+            var settings = plan.SelectMany(c => c.Writes.Select(w => w.Key.Identity).Distinct(StringComparer.Ordinal)).ToList();
+            Assert.Equal(settings.Count, settings.Distinct(StringComparer.Ordinal).Count());
+        }
+    }
+
+    /// <summary>
+    /// Annulée par la personne depuis une autre séance : l'Historique ne la dit en place que si un audit fait après cette annulation le montre.
+    /// </summary>
+    [Fact]
+    public void A_fix_undone_from_another_session_is_only_in_place_when_a_later_audit_shows_it()
+    {
+        static JournalEntry Write(DateTimeOffset? undoneAt = null) => new()
+        {
+            ChangeId = "a",
+            ModuleId = "M06",
+            ChangeTitle = "Corriger a",
+            Key = Entry("a").Key,
+            Before = SettingValue.Dword(1),
+            After = SettingValue.Dword(0),
+            State = undoneAt is null ? EntryState.Applied : EntryState.Reverted,
+            RevertedAt = undoneAt,
+        };
+        var first = Session(Applied, null, Write());
+        JournalSession Undone(DateTimeOffset at) => Session(Applied.AddHours(1), null, Write(at));
+        FixHoldState State(AuditSnapshot? audit, DateTimeOffset undoneAt, IReadOnlyList<PlannedChange>? plan = null) =>
+            WindowsUndid.BySession([first, Undone(undoneAt)], audit, plan, null)[(first.Id, "a")];
+        var before = Audited.AddHours(-1);
+
+        Assert.Equal(FixHoldState.NotInPlace, State(null, before));
+        Assert.Equal(FixHoldState.NotInPlace, State(Audit(("a", FindingStatus.Ok)), Audited.AddHours(1)));
+        Assert.Equal(FixHoldState.InPlace, State(Audit(("a", FindingStatus.Ok)), before, Plan()));
+        Assert.Equal(FixHoldState.NotInPlace, State(Audit(("a", FindingStatus.Improvable)), before, Plan()));
+        Assert.Equal(FixHoldState.NotInPlace, State(Audit(("a", FindingStatus.Improvable)), before, Plan("a")));
+        Assert.Equal(FixHoldState.NotChecked, State(Audit(("a", FindingStatus.Unknown)), before, Plan()));
+
+        // Refaite depuis : c'est la dernière qui compte.
+        var again = Session(Applied.AddHours(30), null, Write());
+        Assert.Equal(FixHoldState.InPlace, WindowsUndid.BySession([first, Undone(Applied.AddHours(20)), again], Audit(("a", FindingStatus.Ok)), null, null)[(first.Id, "a")]);
+    }
+
+    /// <summary>Un même réglage écrit par deux corrections, puis annulé par la personne depuis l'une des deux : ni Windows ni un programme ne l'a défait.</summary>
+    [Fact]
+    public void A_setting_the_person_undid_from_another_session_is_no_longer_listed()
+    {
+        static JournalEntry Write(string id, int before, int after, EntryState state = EntryState.Applied, string hive = "HKLM") => new()
+        {
+            ChangeId = id,
+            ModuleId = "M06",
+            ChangeTitle = "Corriger " + id,
+            Key = SettingKey.Registry(hive, @"Software\Essai", "commun"),
+            Before = SettingValue.Dword(before),
+            After = SettingValue.Dword(after),
+            State = state,
+            RevertedAt = state == EntryState.Reverted ? Applied.AddDays(1) : null,
+        };
+        var audit = Audit(("a", FindingStatus.Problem), ("b", FindingStatus.Problem));
+        IReadOnlyList<string> Listed(params JournalSession[] sessions) => [.. WindowsUndid.Compare(sessions, audit, null, "S-1-5-21-moi", null).Fixes.Select(f => f.ChangeId)];
+
+        // L'une, puis l'autre : l'ordre des deux séances ne change rien.
+        Assert.Empty(Listed(Session(Applied, null, Write("a", 1, 0)), Session(Applied.AddHours(1), null, Write("b", 1, 0, EntryState.Reverted))));
+        Assert.Empty(Listed(Session(Applied, null, Write("a", 1, 0, EntryState.Reverted)), Session(Applied.AddHours(1), null, Write("b", 1, 0))));
+
+        // Annuler la seconde a rendu ce que la première avait écrit : la première est toujours là.
+        Assert.Equal(["a"], Listed(Session(Applied, null, Write("a", 1, 0)), Session(Applied.AddHours(1), null, Write("b", 0, 2, EntryState.Reverted))));
+
+        // Écrite après l'annulation, ou annulée dans le profil d'un autre compte : rien n'a été défait ici.
+        Assert.Equal(["a"], Listed(Session(Applied.AddDays(1).AddHours(1), null, Write("a", 1, 0)), Session(Applied, null, Write("b", 1, 0, EntryState.Reverted))));
+        Assert.Equal(["a"], Listed(
+            Session(Applied, "S-1-5-21-moi", Write("a", 1, 0, hive: "HKCU")),
+            Session(Applied.AddHours(1), "S-1-5-21-autre", Write("b", 1, 0, EntryState.Reverted, "HKCU"))));
     }
 
     [Fact]

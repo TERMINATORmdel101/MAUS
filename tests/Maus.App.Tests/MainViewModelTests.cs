@@ -726,7 +726,7 @@ public sealed class MainViewModelTests
                 ChangeId = "M06.a",
                 ModuleId = "M06",
                 ChangeTitle = "Corriger M06.a",
-                Key = SettingKey.Registry("HKCU", @"Software\Essai", "Valeur"),
+                Key = TestBench.Key("M06.a"),
                 State = EntryState.Applied,
             },
         ],
@@ -2247,6 +2247,198 @@ public sealed class MainViewModelTests
         back.IsSelected = false;
         bench.ViewModel.RecheckComeBackCommand.Execute(null);
         Assert.True(back.IsSelected);
+    });
+
+    /// <summary>
+    /// Le même réglage écrit deux fois, et annulé ensuite par la personne depuis l'autre séance : il n'est pas « revenu ». Seul un audit fait
+    /// après, qui le lit conforme, le montre en place : ne plus le proposer ne suffit pas.
+    /// </summary>
+    [Theory]
+    [InlineData("conforme", "en place")]
+    [InlineData("voulu", "n'est plus en place")]
+    [InlineData("non proposé", "n'est plus en place")]
+    [InlineData("non lu", "faite")]
+    [InlineData("module en erreur", "faite")]
+    public void A_fix_the_person_undid_from_another_session_is_not_said_to_have_come_back(string nextAudit, string expected) => UiThread.Run(async () =>
+    {
+        using var bench = Audited(TestBench.Change("M06.a"));
+        var now = DateTimeOffset.Now;
+        bench.Sessions.Add(Session("première", now.AddDays(-3)));
+        bench.Sessions.Add(new JournalSession
+        {
+            Id = "seconde",
+            CreatedAt = now.AddDays(-2),
+            Entries =
+            [
+                new JournalEntry
+                {
+                    ChangeId = "M06.b",
+                    ModuleId = "M06",
+                    ChangeTitle = "Corriger M06.b",
+                    Key = TestBench.Key("M06.a"),
+                    Before = SettingValue.Dword(1),
+                    After = SettingValue.Dword(0),
+                    State = EntryState.Reverted,
+                    RevertedAt = now.AddDays(-1),
+                },
+            ],
+        });
+
+        await bench.ViewModel.RunAuditAsync();
+
+        Assert.False(bench.ViewModel.Changes.Single().HasComeBack);
+        Assert.False(bench.ViewModel.HasComeBackChanges);
+        Assert.Equal("n'est plus en place", bench.ViewModel.Sessions.Single(s => s.Session.Id == "première").Changes.Single().State);
+
+        bench.Plan.Clear();
+        bench.Results[0] = nextAudit switch
+        {
+            "conforme" => bench.Results[0] with { Findings = [TestBench.Finding("M06.a", FindingStatus.Ok)] },
+            "voulu" => bench.Results[0] with { Findings = [TestBench.Finding("M06.a", FindingStatus.Info) with { AcknowledgedFrom = FindingStatus.Improvable }] },
+            "non lu" => bench.Results[0] with { Findings = [TestBench.Finding("M06.a", FindingStatus.Unknown)] },
+            "module en erreur" => bench.Results[0] with { Findings = [], Error = "essai" },
+            _ => bench.Results[0],
+        };
+        await bench.ViewModel.RunAuditAsync();
+        Assert.Equal(expected, bench.ViewModel.Sessions.Single(s => s.Session.Id == "première").Changes.Single().State);
+    });
+
+    /// <summary>
+    /// Deux tâches au nom très proche, désactivées dans deux séances sous le même identifiant, ou ensemble sous deux identifiants : seule celle
+    /// qui est de nouveau active n'est plus en place, et sa carte dit qu'elle avait été désactivée.
+    /// </summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Of_two_tasks_with_nearly_the_same_name_only_the_one_that_came_back_is_named(bool together) => UiThread.Run(async () =>
+    {
+        const string Id = "M12.logon-task-outil-x";
+        static JournalEntry Off(string id, string name) => new() { ChangeId = id, ModuleId = "M06", ChangeTitle = name, Key = SettingKey.ScheduledTask(@"\", name), After = SettingValue.Bool(false), State = EntryState.Applied };
+        static JournalSession On(int daysAgo, params JournalEntry[] entries) => new() { Id = "s" + daysAgo, CreatedAt = DateTimeOffset.Now.AddDays(-daysAgo), Entries = [.. entries] };
+        using var bench = Audited(TestBench.Change(Id, recommended: false) with { Writes = [new SettingWrite(SettingKey.ScheduledTask(@"\", "Outil-X"), SettingValue.Bool(false))] });
+        bench.Results[0] = bench.Results[0] with { Findings = [TestBench.Finding("M06.a", FindingStatus.Ok)] };
+        bench.Sessions.AddRange(together
+            ? [On(2, Off(Id, "Outil X"), Off(Id + "-2", "Outil-X"))]
+            : [On(3, Off(Id, "Outil-X")), On(2, Off(Id, "Outil X"))]);
+
+        await bench.ViewModel.RunAuditAsync();
+
+        var states = bench.ViewModel.Sessions.SelectMany(s => s.Changes).ToDictionary(c => c.Title, c => c.State, StringComparer.Ordinal);
+        Assert.Equal("n'est plus en place", states["Outil-X"]);
+        Assert.Equal("en place", states["Outil X"]);
+        Assert.True(Assert.Single(bench.ViewModel.Changes).HasComeBack);
+    });
+
+    /// <summary>L'identifiant d'une tâche planifiée peut passer à une autre au nom très proche : rien n'est dit d'elle, et rien n'est coché pour elle.</summary>
+    [Fact]
+    public void A_fix_that_takes_the_name_of_another_gets_neither_its_history_nor_its_checkbox() => UiThread.Run(async () =>
+    {
+        const string Id = "M12.logon-task-outil-x";
+        static PlannedChange Task(string id, string name) => TestBench.Change(id, recommended: false) with { Writes = [new SettingWrite(SettingKey.ScheduledTask(@"\", name), SettingValue.Bool(false))] };
+        using var bench = Audited(Task(Id, "Outil X"), Task(Id + "-2", "Outil-X"));
+        await bench.ViewModel.RunAuditAsync();
+        bench.ViewModel.Changes[0].IsSelected = true;
+
+        // La première est désactivée : au plan suivant, la seconde prend son identifiant.
+        bench.Sessions.Add(new JournalSession
+        {
+            Id = "matin",
+            CreatedAt = DateTimeOffset.Now.AddDays(-1),
+            Entries = [new JournalEntry { ChangeId = Id, ModuleId = "M06", ChangeTitle = "Outil X", Key = SettingKey.ScheduledTask(@"\", "Outil X"), State = EntryState.Applied }],
+        });
+        bench.Results[0] = bench.Results[0] with { Findings = [TestBench.Finding("M06.a", FindingStatus.Ok)] };
+        bench.Plan.Clear();
+        bench.Plan.Add(Task(Id, "Outil-X"));
+        await bench.ViewModel.RunAuditAsync();
+
+        var twin = Assert.Single(bench.ViewModel.Changes);
+        Assert.False(twin.IsSelected);
+        Assert.False(twin.HasComeBack);
+        Assert.False(bench.ViewModel.HasComeBackChanges);
+        Assert.NotEqual("n'est plus en place", bench.ViewModel.Sessions.Single().Changes.Single().State);
+    });
+
+    [Fact]
+    public void A_choice_follows_the_setting_it_was_made_for()
+    {
+        static PlannedChange Change(string id, params string[] names) => TestBench.Change(id) with { Writes = [.. names.Select(n => new SettingWrite(TestBench.Key(n), SettingValue.Dword(0)))] };
+
+        // Le même réglage sous un autre identifiant garde sa case ; un autre réglage sous le même identifiant n'hérite de rien.
+        Assert.True(MainViewModel.ChoiceFor(Change("a", "un"), [(Change("a", "deux"), false), (Change("b", "un"), true)]));
+        Assert.Null(MainViewModel.ChoiceFor(Change("a", "un"), [(Change("a", "deux"), true)]));
+
+        // Une correction qui n'a plus que certains de ses réglages à écrire reste la même.
+        Assert.False(MainViewModel.ChoiceFor(Change("a", "un"), [(Change("a", "un", "deux"), false)]));
+        Assert.Null(MainViewModel.ChoiceFor(Change("a", "un"), []));
+    }
+
+    /// <summary>Une liste vide ne dit « tout est en ordre » que si tous les modules qui savent corriger ont été lus, et qu'aucun écart corrigeable ne reste.</summary>
+    [Theory]
+    [InlineData("tout lu", true)]
+    [InlineData("module en erreur", false)]
+    [InlineData("module non lancé", false)]
+    [InlineData("écart sans correction", false)]
+    [InlineData("tâches à revoir", false)]
+    [InlineData("écart voulu", true)]
+    [InlineData("module qui ne corrige pas", true)]
+    public void An_empty_list_only_says_all_is_well_when_everything_was_read(string situation, bool allWell) => UiThread.Run(async () =>
+    {
+        using var bench = Audited();
+        Finding[] more = situation switch
+        {
+            "écart sans correction" => [TestBench.Finding("M06.b")],
+            "écart voulu" => [TestBench.Finding("M06.b") with { AcknowledgedFrom = FindingStatus.Improvable }],
+            "tâches à revoir" => [TestBench.Finding(Maus.Core.Follow.WhatChanged.TasksFindingId, FindingStatus.Info)],
+            _ => [],
+        };
+        bench.Results.Clear();
+        bench.Results.Add(new("M06", "Effets visuels", [TestBench.Finding("M06.a", FindingStatus.Ok), .. more], TimeSpan.Zero));
+        bench.Results.Add(situation switch
+        {
+            "module en erreur" => new("M04", "Vie privée", [], TimeSpan.Zero, "essai"),
+            "module non lancé" => new("M04", "Vie privée", [], TimeSpan.Zero, "non choisi", NotChosen: true),
+            _ => new("M04", "Vie privée", [], TimeSpan.Zero),
+        });
+        if (situation == "module qui ne corrige pas")
+        {
+            bench.Results.Add(new("M02", "Fichiers de Windows", [], TimeSpan.Zero, "essai"));
+        }
+
+        await bench.ViewModel.RunAuditAsync();
+
+        Assert.Empty(bench.ViewModel.Changes);
+        if (allWell)
+        {
+            Assert.StartsWith(TestBench.Shown("Aucune correction à proposer : tout ce que MAUS sait corriger"), bench.ViewModel.ChangesSummary, StringComparison.Ordinal);
+        }
+        else
+        {
+            Assert.EndsWith("MAUS ne peut pas dire que tout est en ordre.", bench.ViewModel.ChangesSummary, StringComparison.Ordinal);
+        }
+    });
+
+    /// <summary>Droits refermés entre l'audit et les corrections : l'attente vient d'abord d'un nouveau contrôle, et l'écran le dit.</summary>
+    [Fact]
+    public void Fixes_asked_after_the_rights_closed_say_that_the_check_is_done_again_first() => UiThread.Run(async () =>
+    {
+        using var bench = Audited(TestBench.Change("M06.a"));
+        ApplyAnswersOk(bench);
+        await bench.ViewModel.RunAuditAsync();
+        using var onDemand = new Maus.Core.Engine.Broker.OnDemandMausEngine(bench.Engine, _ => throw new InvalidOperationException("aucun moteur à ouvrir ici"));
+        EngineHost.Current = onDemand;
+        List<string> said = [];
+        bench.ViewModel.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(MainViewModel.FixReport) && bench.ViewModel.FixReport is { } text)
+            {
+                said.Add(text);
+            }
+        };
+
+        await bench.ViewModel.ApplyAsync();
+
+        Assert.Contains(said, s => s.StartsWith("Les droits s'étaient refermés", StringComparison.Ordinal));
+        Assert.DoesNotContain(said, s => s.StartsWith("Corrections en cours", StringComparison.Ordinal));
     });
 
     /// <summary>« Voulu » refait les cartes des corrections : la mention « déjà appliquée » et le bouton qui la concerne restent justes.</summary>

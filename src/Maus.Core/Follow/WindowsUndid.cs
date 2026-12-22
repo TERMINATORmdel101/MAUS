@@ -84,15 +84,64 @@ public static class WindowsUndid
     public static FixHoldReport Compare(IReadOnlyList<JournalSession> sessions, AuditSnapshot? lastAudit, IReadOnlyList<PlannedChange>? plan, string? accountSid, string? currentBuild)
     {
         ArgumentNullException.ThrowIfNull(sessions);
-        var fixes = sessions
-            .SelectMany(s => s.Entries.Where(e => e.State == EntryState.Applied).Select(e => new Written(s, e)))
-            .GroupBy(w => w.Entry.ChangeId, StringComparer.Ordinal)
+        var fixes = StillApplied(sessions, accountSid)
+
+            // Annulée par la personne dans une autre séance : ce n'est plus une correction « que vous n'avez pas annulée ».
+            .Where(w => w.UndoneAt is null)
+            .GroupBy(w => w.Fix, StringComparer.Ordinal)
             .Select(g => Judge([.. g], lastAudit, plan, accountSid))
             .OrderBy(f => f.State switch { FixHoldState.NotInPlace => 0, FixHoldState.NotChecked => 1, _ => 2 })
             .ThenBy(f => f.Title, StringComparer.CurrentCulture)
             .ToList();
         return new(fixes, lastAudit?.At, lastAudit?.Build, currentBuild);
     }
+
+    /// <summary>
+    /// La même réponse, par séance et par correction, pour l'Historique. S'y ajoutent les corrections que la personne a annulées depuis une
+    /// autre séance : elles ne sont plus en place, sauf si un audit fait après cette annulation dit autre chose. Les réglages du profil d'un
+    /// autre compte n'y sont pas.
+    /// </summary>
+    public static IReadOnlyDictionary<(string SessionId, string ChangeId), FixHoldState> BySession(IReadOnlyList<JournalSession> sessions, AuditSnapshot? lastAudit, IReadOnlyList<PlannedChange>? plan, string? accountSid)
+    {
+        ArgumentNullException.ThrowIfNull(sessions);
+        var states = new Dictionary<(string SessionId, string ChangeId), FixHoldState>();
+        foreach (var fix in StillApplied(sessions, accountSid).Where(w => !w.Session.IsInAnotherProfile(w.Entry, accountSid)).GroupBy(w => w.Fix, StringComparer.Ordinal))
+        {
+            var kept = fix.Where(w => w.UndoneAt is null).ToList();
+            var state = kept.Count > 0 ? Judge(kept, lastAudit, plan, accountSid).State
+                : lastAudit is null || fix.Max(w => w.UndoneAt) > lastAudit.At ? FixHoldState.NotInPlace
+                : Judge([.. fix], lastAudit, plan, accountSid).State;
+            foreach (var written in fix)
+            {
+                states[(written.Session.Id, written.Entry.ChangeId)] = state;
+            }
+        }
+
+        return states;
+    }
+
+    /// <summary>
+    /// Vrai si cette correction proposée récrirait la valeur que cette ligne du journal note encore en place : la valeur n'y est donc plus.
+    /// L'identifiant ne suffit pas (deux tâches planifiées au nom très proche peuvent se le passer) et n'est pas exigé : sous un autre
+    /// identifiant, le même réglage remis à la même valeur est la même correction.
+    /// </summary>
+    public static bool WouldRewrite(PlannedChange change, JournalEntry entry)
+    {
+        ArgumentNullException.ThrowIfNull(change);
+        ArgumentNullException.ThrowIfNull(entry);
+        var sameId = string.Equals(change.Id, entry.ChangeId, StringComparison.Ordinal);
+        return (sameId || string.Equals(change.ModuleId, entry.ModuleId, StringComparison.Ordinal))
+            && change.Writes.Any(w => w.Key.Identity == entry.Key.Identity && (sameId || SettingValue.AreEquivalent(w.Value, entry.After)));
+    }
+
+    /// <summary>Chaque valeur que le journal note encore en place, avec la date à laquelle la personne l'a annulée depuis une autre séance.</summary>
+    private static IEnumerable<Written> StillApplied(IReadOnlyList<JournalSession> sessions, string? accountSid) => sessions
+        .SelectMany(s => s.Entries.Where(e => e.State == EntryState.Applied).GroupBy(e => e.ChangeId, StringComparer.Ordinal)
+            .SelectMany(g =>
+            {
+                var undoneAt = s.UndoneElsewhereAt(sessions, g.Key, accountSid);
+                return g.Select(e => new Written(s, e, undoneAt));
+            }));
 
     private static FixHold Judge(List<Written> written, AuditSnapshot? lastAudit, IReadOnlyList<PlannedChange>? plan, string? accountSid)
     {
@@ -129,7 +178,8 @@ public static class WindowsUndid
         }
 
         var id = latest.Entry.ChangeId;
-        if (plan?.Any(c => string.Equals(c.Id, id, StringComparison.Ordinal)) == true)
+        var values = last.Select(w => w.Entry.Key.Identity).ToHashSet(StringComparer.Ordinal);
+        if (plan?.Any(c => last.Any(w => WouldRewrite(c, w.Entry))) == true)
         {
             return (FixHoldState.NotInPlace, NotCheckedReason.None);
         }
@@ -153,8 +203,14 @@ public static class WindowsUndid
                 // Fonction abandonnée par Microsoft : l'audit ne juge plus ces stratégies sur les nouvelles versions de Windows.
                 FindingStatus.Info when id == "M04.activity-history" && IsActivityHistoryDiscontinued(lastAudit.Build) => (FixHoldState.NotChecked, NotCheckedReason.ValueNotRead),
                 FindingStatus.Ok or FindingStatus.Info => (FixHoldState.InPlace, NotCheckedReason.None),
-                _ => StillDeviating(id, last, plan),
+                _ => StillDeviating(id, values, plan),
             };
+        }
+
+        // Constat commun à plusieurs corrections : non lu, marqué « voulu » ou sans ses corrections, le plan ne propose rien, et ce silence ne prouve rien.
+        if (ParentOf(id, lastAudit.Findings) is { } parent && (parent.Status == FindingStatus.Unknown || parent.Acknowledged || LacksItsFixes(parent, plan)))
+        {
+            return (FixHoldState.NotChecked, parent.Status == FindingStatus.Unknown ? NotCheckedReason.ValueNotRead : NotCheckedReason.NeedsNewAudit);
         }
 
         // Sans constat du même nom, seul le plan répond : module lu, et correction non proposée de nouveau.
@@ -162,6 +218,26 @@ public static class WindowsUndid
             ? (FixHoldState.NotChecked, NotCheckedReason.NeedsNewAudit)
             : (FixHoldState.InPlace, NotCheckedReason.None);
     }
+
+    /// <summary>
+    /// Le constat qui a donné cette correction, quand elle ne porte pas son nom : le sien commence par celui du constat, suivi d'un point
+    /// (« M01.wu-services.BITS »), sauf pour une tâche planifiée. Le nom suffit, pour les séances déjà enregistrées aussi.
+    /// </summary>
+    internal static SnapshotFinding? ParentOf(string changeId, IEnumerable<SnapshotFinding> findings) =>
+        changeId.StartsWith("M12.logon-task-", StringComparison.Ordinal)
+            ? findings.FirstOrDefault(f => f.Id == WhatChanged.TasksFindingId)
+            : findings.Where(f => changeId.StartsWith(f.Id + ".", StringComparison.Ordinal)).MaxBy(f => f.Id.Length);
+
+    /// <summary>
+    /// Ce constat signale quelque chose, et le plan connu n'a aucune correction pour lui : elles n'ont peut-être pas pu être préparées. Des tâches
+    /// trouvées (simple information) en donnent toujours une chacune. Un autre constat en écart peut n'avoir rien que MAUS sache corriger : une
+    /// autre correction du même module montre alors que ce module a bien été préparé.
+    /// </summary>
+    private static bool LacksItsFixes(SnapshotFinding parent, IReadOnlyList<PlannedChange>? plan) =>
+        plan is not null && !plan.Any(c => string.Equals(c.FindingId, parent.Id, StringComparison.Ordinal))
+            && (parent.Id == WhatChanged.TasksFindingId
+                ? parent.Status != FindingStatus.Ok
+                : parent.Status is not (FindingStatus.Ok or FindingStatus.Info) && !plan.Any(c => string.Equals(c.ModuleId, parent.ModuleId, StringComparison.Ordinal)));
 
     private static bool IsActivityHistoryDiscontinued(string? fullBuild) =>
         int.TryParse(fullBuild?.Split('.')[0], System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var build)
@@ -171,7 +247,7 @@ public static class WindowsUndid
     /// Le constat est toujours en écart, mais une autre correction peut en être la raison : le plan dit laquelle. Une valeur de celle-ci qu'il
     /// faut récrire n'est plus en place, même si le plan la range aujourd'hui dans une autre correction.
     /// </summary>
-    private static (FixHoldState State, NotCheckedReason Reason) StillDeviating(string id, List<Written> last, IReadOnlyList<PlannedChange>? plan)
+    private static (FixHoldState State, NotCheckedReason Reason) StillDeviating(string id, HashSet<string> values, IReadOnlyList<PlannedChange>? plan)
     {
         if (plan is null)
         {
@@ -179,14 +255,19 @@ public static class WindowsUndid
         }
 
         var others = plan.Where(c => string.Equals(c.FindingId, id, StringComparison.Ordinal)).ToList();
-        var values = last.Select(w => w.Entry.Key.Identity).ToHashSet(StringComparer.Ordinal);
         return others.Count > 0 && !others.SelectMany(c => c.Writes).Any(w => values.Contains(w.Key.Identity))
             ? (FixHoldState.InPlace, NotCheckedReason.None)
             : (FixHoldState.NotInPlace, NotCheckedReason.None);
     }
 
-    private sealed record Written(JournalSession Session, JournalEntry Entry)
+    private sealed record Written(JournalSession Session, JournalEntry Entry, DateTimeOffset? UndoneAt)
     {
+        /// <summary>
+        /// Ce qui réunit les séances d'une même correction : son identifiant ; pour une tâche planifiée, la tâche elle-même, car l'identifiant
+        /// peut passer à une autre au nom très proche.
+        /// </summary>
+        public string Fix => Entry.Key.Kind == SettingKind.ScheduledTask ? Entry.Key.Identity : Entry.ChangeId;
+
         public DateTimeOffset AppliedOn => Entry.AppliedAt ?? Session.CreatedAt;
     }
 }

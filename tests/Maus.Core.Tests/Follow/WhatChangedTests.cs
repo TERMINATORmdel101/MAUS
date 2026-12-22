@@ -472,6 +472,18 @@ public sealed class WhatChangedTests : IDisposable
         var kept = WhatChanged.KeptTasks([@"OneDrive Reporting Task-S-1-5-21-111-222-333-1001", "Adobe"]);
 
         Assert.Equal(["Adobe", "OneDrive Reporting Task-…"], kept!.Select(k => k.Name));
+        Assert.Equal(["Outil-…"], WhatChanged.KeptTasks(["Outil-S-1-12-1-111-222-333-444"])!.Select(k => k.Name));
+        Assert.Equal(["Outil-…"], WhatChanged.KeptTasks(["Outil-S-1-11-96-111-222-333-444"])!.Select(k => k.Name));
+    }
+
+    /// <summary>Un résumé gardé avec le nom entier d'une tâche se compare sans annoncer une tâche partie et une autre arrivée.</summary>
+    [Fact]
+    public void A_task_kept_with_its_account_identifier_is_the_same_task()
+    {
+        var before = Audit(0) with { Tasks = [new("Outil-S-1-12-1-111-222-333-444")] };
+        var after = Audit(1) with { Tasks = [new("Outil-…")] };
+
+        Assert.DoesNotContain(Compare(before, after).Changes, i => i.Family == ChangeFamily.Task);
     }
 
     [Fact]

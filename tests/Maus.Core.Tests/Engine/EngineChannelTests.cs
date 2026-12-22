@@ -415,6 +415,31 @@ public sealed class EngineChannelTests
         await server;
     }
 
+    /// <summary>Le moteur vient d'être autorisé : le premier contact attend plus qu'une demande ordinaire, mais moins que la fermeture d'un moteur sans personne.</summary>
+    [Fact]
+    public async Task The_first_contact_waits_longer_than_an_ordinary_request()
+    {
+        var key = EngineKey.Create();
+        var name = "MAUS-essai-" + Guid.NewGuid().ToString("N");
+        var remote = new RemoteMausEngine(name, Environment.ProcessId, key);
+        Assert.True(remote.ConnectTimeout < remote.FirstConnectTimeout);
+        using (var local = Local(new InMemoryJournalStore()).Engine)
+        {
+            Assert.True(remote.FirstConnectTimeout < new EngineServer(local, name, Environment.ProcessId, key.Fingerprint()).UnclaimedTimeout);
+        }
+
+
+        remote = new RemoteMausEngine(name, Environment.ProcessId, key) { ConnectTimeout = TimeSpan.FromMilliseconds(100) };
+        await Assert.ThrowsAsync<EngineUnavailableException>(() => remote.PingAsync(CancellationToken.None));
+
+        var first = remote.FirstPingAsync(CancellationToken.None);
+        await Task.Delay(400);
+        var server = FakeServerAsync(name, key, sequence => key.SignResponse(sequence, ResultBody(Ping)));
+
+        Assert.Equal("essai", (await first).Version);
+        await server;
+    }
+
     public static TheoryData<string> ForgedAnswers() => ["autre clé", "autre numéro", "signée comme une demande", "progression d'une autre clé"];
 
     [Theory]

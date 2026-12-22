@@ -13,6 +13,16 @@ internal static class AuditExit
         results.Any(r => r.WorstStatus == FindingStatus.Problem) ? 2 : results.Any(r => r.Error is not null && !r.NotChosen) ? 4 : 0;
 }
 
+/// <summary>Ce que <c>--module</c> laisse dans l'audit.</summary>
+internal static class AuditScope
+{
+    /// <summary>
+    /// Un résumé ou un rapport HTML annonce un score de santé : les autres modules y restent, comptés comme non choisis, pour que ce score
+    /// se dise partiel. Une correction ne change rien à cette règle : son rapport avant/après annonce un score, lui aussi.
+    /// </summary>
+    public static bool OnlyChosenModules(bool summary, string? htmlPath) => !summary && htmlPath is null;
+}
+
 /// <summary>Le fichier du rapport HTML : contrôlé avant l'audit, qui peut durer plusieurs minutes, et avant toute correction.</summary>
 internal static class HtmlReportFile
 {

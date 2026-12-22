@@ -390,8 +390,11 @@ internal sealed class TestBench : IDisposable
         Recommended = recommended,
         Advanced = advanced,
         Warning = warning,
-        Writes = [],
+        Writes = [new SettingWrite(Key(id), SettingValue.Dword(0))],
     };
+
+    /// <summary>Le réglage que <see cref="Change"/> écrit : une séance d'essai qui parle de la même correction porte le même.</summary>
+    public static SettingKey Key(string id) => SettingKey.Registry("HKCU", @"Software\Essai", id);
 
     public void Dispose()
     {

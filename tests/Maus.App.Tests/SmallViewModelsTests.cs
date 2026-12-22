@@ -95,6 +95,35 @@ public sealed class SmallViewModelsTests
         Assert.False(rows[1].HasNote);
     }
 
+    /// <summary>« Annulée » dès qu'il ne reste plus rien à rendre : une valeur jamais écrite ne fait pas d'une correction une annulation partielle.</summary>
+    [Theory]
+    [InlineData("annulée", Maus.Core.Fixes.EntryState.Reverted, Maus.Core.Fixes.EntryState.Failed)]
+    [InlineData("annulée", Maus.Core.Fixes.EntryState.Reverted, Maus.Core.Fixes.EntryState.Reverted)]
+    [InlineData("échec, origine remise", Maus.Core.Fixes.EntryState.Failed, Maus.Core.Fixes.EntryState.Failed)]
+    [InlineData("en partie annulée", Maus.Core.Fixes.EntryState.Reverted, Maus.Core.Fixes.EntryState.Applied)]
+    [InlineData("en partie annulée", Maus.Core.Fixes.EntryState.Reverted, Maus.Core.Fixes.EntryState.RevertSkipped)]
+    public void A_fix_with_nothing_left_to_give_back_is_said_undone(string expected, Maus.Core.Fixes.EntryState first, Maus.Core.Fixes.EntryState second)
+    {
+        var session = new Maus.Core.Fixes.JournalSession
+        {
+            Id = "s",
+            CreatedAt = DateTimeOffset.Now,
+            Entries =
+            [
+                .. new[] { first, second }.Select((state, i) => new Maus.Core.Fixes.JournalEntry
+                {
+                    ChangeId = "M06.a",
+                    ModuleId = "M06",
+                    ChangeTitle = "Correction",
+                    Key = Maus.Core.Fixes.SettingKey.Registry("HKCU", @"Software\Essai", "Valeur" + i),
+                    State = state,
+                }),
+            ],
+        };
+
+        Assert.Equal(expected, new SessionViewModel(session, (_, _) => Task.CompletedTask).Changes.Single().State);
+    }
+
     /// <summary>« Effet après redémarrage » disparaît une fois le PC redémarré ; toute autre note reste, et le journal n'est pas touché.</summary>
     [Fact]
     public void A_note_that_waits_for_a_restart_goes_away_once_the_pc_has_restarted()

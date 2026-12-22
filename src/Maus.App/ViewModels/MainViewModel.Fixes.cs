@@ -89,10 +89,27 @@ public sealed partial class MainViewModel
         : _planMissing
         ? PlanMissingText
         : Changes.Count == 0
-            ? T("Aucune correction à proposer : tout ce que MAUS sait corriger est déjà en ordre (ou marqué « voulu »).")
+            ? SomeFixesNotPrepared
+                ? T("Aucune correction à proposer dans ce que MAUS a pu vérifier. Une partie du PC n'a pas été vérifiée, ou sa correction n'a pas pu être préparée : MAUS ne peut pas dire que tout est en ordre.")
+                : T("Aucune correction à proposer : tout ce que MAUS sait corriger est déjà en ordre (ou marqué « voulu »).")
             : Changes.Count == 1
                 ? T("1 correction proposée. Cochez-la si vous la voulez : rien n'est modifié sans votre accord.")
                 : T("{0} corrections proposées. Cochez celles que vous voulez, ou choisissez un profil. Rien n'est modifié sans votre accord.", Changes.Count))!;
+
+    /// <summary>
+    /// Une liste vide ne prouve pas que tout est en ordre : un module qui sait corriger n'a pas été lancé ou a échoué, ou un de ses constats
+    /// corrigeables aurait dû donner une correction. Les tâches planifiées restent une simple information, mais se corrigent aussi.
+    /// </summary>
+    private bool SomeFixesNotPrepared
+    {
+        get
+        {
+            var fixable = _engine.Modules.OfType<IFixableModule>().Select(m => m.Id).ToHashSet(StringComparer.Ordinal);
+            return _results.Where(r => fixable.Contains(r.ModuleId)).Any(r => r.Error is not null
+                || r.Findings.Any(f => f.Fixable && f.AcknowledgedFrom is null
+                    && (f.Status is FindingStatus.Problem or FindingStatus.Warning or FindingStatus.Improvable || f.Id == Maus.Core.Follow.WhatChanged.TasksFindingId)));
+        }
+    }
 
     public string? BlockingReason
     {
@@ -208,7 +225,7 @@ public sealed partial class MainViewModel
             }
         }
 
-        var previous = Changes.ToDictionary(c => c.Change.Id, c => c.IsSelected, StringComparer.Ordinal);
+        var previous = Selection();
         foreach (var change in Changes)
         {
             change.PropertyChanged -= OnChangeSelected;
@@ -220,10 +237,7 @@ public sealed partial class MainViewModel
         foreach (var change in plan)
         {
             var item = new ChangeViewModel(change, Modules.FirstOrDefault(m => m.Id == change.ModuleId)?.Header);
-            if (previous.TryGetValue(change.Id, out var selected))
-            {
-                item.IsSelected = selected;
-            }
+            item.IsSelected = ChoiceFor(change, previous) ?? item.IsSelected;
 
             item.PropertyChanged += OnChangeSelected;
             Changes.Add(item);
@@ -239,6 +253,25 @@ public sealed partial class MainViewModel
 
         NotifyPlan();
     }
+
+    /// <summary>Les cases telles qu'elles sont, pour les remettre sur les mêmes corrections après un nouveau plan.</summary>
+    private List<(PlannedChange Change, bool Selected)> Selection() => [.. Changes.Select(c => (c.Change, c.IsSelected))];
+
+    /// <summary>
+    /// La case cochée ou décochée pour cette correction avant le nouveau plan ; <c>null</c> si elle n'y était pas. L'identifiant ne suffit
+    /// pas : celui d'une tâche planifiée peut passer à une autre tâche au nom très proche, que personne n'a choisie. La même écriture
+    /// d'abord, puis le même identifiant, s'il écrit au moins un des mêmes réglages.
+    /// </summary>
+    internal static bool? ChoiceFor(PlannedChange change, IReadOnlyList<(PlannedChange Change, bool Selected)> before)
+    {
+        var settings = change.Writes.Select(w => w.Key.Identity).ToHashSet(StringComparer.Ordinal);
+        var same = before.Where(b => b.Change.ModuleId == change.ModuleId && WritesTheSame(b.Change, change)).OrderByDescending(b => b.Change.Id == change.Id)
+            .Concat(before.Where(b => b.Change.Id == change.Id && b.Change.Writes.Any(w => settings.Contains(w.Key.Identity))));
+        return same.Select(b => (bool?)b.Selected).FirstOrDefault();
+    }
+
+    private static bool WritesTheSame(PlannedChange one, PlannedChange other) => one.Writes.Count > 0 && one.Writes.Count == other.Writes.Count
+        && one.Writes.Zip(other.Writes).All(p => p.First.Key.Identity == p.Second.Key.Identity && SettingValue.AreEquivalent(p.First.Value, p.Second.Value));
 
     /// <summary>Audit sans droits : aucune correction préparée, et celles d'un audit précédent ne valent plus pour ce qui est affiché.</summary>
     private void ForgetPlan()
@@ -384,7 +417,9 @@ public sealed partial class MainViewModel
         _mayHaveWritten = false;
         string?[] end = [];
         SetApplyStep(2);
-        FixReport = T("Corrections en cours… (la création du point de restauration peut prendre une minute)");
+        FixReport = EngineHost.OnDemand is { WillAuditBeforeFixing: true }
+            ? T("Les droits s'étaient refermés : MAUS refait d'abord son contrôle, puis applique les corrections. Cela peut prendre une minute.")
+            : T("Corrections en cours… (la création du point de restauration peut prendre une minute)");
         SayWorkStep(FixReport);
         try
         {

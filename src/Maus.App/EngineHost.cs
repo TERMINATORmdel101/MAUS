@@ -253,7 +253,7 @@ internal static class EngineLauncher
     private static async Task<EnginePing> PingUntilExitAsync(RemoteMausEngine remote, Process engine, CancellationToken cancellationToken)
     {
         using var waiting = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        var ping = remote.PingAsync(waiting.Token);
+        var ping = remote.FirstPingAsync(waiting.Token);
         while (await Task.WhenAny(ping, Task.Delay(250, CancellationToken.None)).ConfigureAwait(false) != ping)
         {
             if (HasExited(engine))
