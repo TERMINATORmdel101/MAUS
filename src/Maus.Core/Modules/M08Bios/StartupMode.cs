@@ -27,11 +27,19 @@ internal static class StartupMode
     public static string LegacyExplanation => T("Secure Boot n'existe qu'en mode UEFI, et Windows a démarré ici en mode BIOS hérité (CSM). Ce Windows fonctionne et reste corrigé ; " +
         "Microsoft annonce que la prochaine version annuelle de Windows 11 demandera le mode UEFI.");
 
-    public static string LegacyAdvice => T("Ne désactivez pas le CSM seul dans le BIOS : ce Windows ne démarrerait plus, jusqu'à ce que vous le remettiez. " +
+    /// <param name="isVirtualMachine">Le mode de démarrage y est un réglage de la machine virtuelle : ni BIOS à ouvrir, ni CSM à couper.</param>
+    public static string LegacyAdvice(bool isVirtualMachine) => isVirtualMachine
+        ? T("Ne passez pas cette machine virtuelle en mode UEFI sans préparation : ce Windows ne démarrerait plus, jusqu'à ce que vous remettiez le réglage d'avant. " +
+        "Il faudrait d'abord sauvegarder vos fichiers, puis convertir le disque avec l'outil MBR2GPT de Microsoft. " +
+        "Microsoft annonce un guide avant la prochaine version annuelle de Windows 11.")
+        : T("Ne désactivez pas le CSM seul dans le BIOS : ce Windows ne démarrerait plus, jusqu'à ce que vous le remettiez. " +
         "Il faudrait d'abord sauvegarder vos fichiers, puis convertir le disque avec l'outil MBR2GPT de Microsoft. " +
         "Microsoft annonce un guide avant la prochaine version annuelle de Windows 11.");
 
     public static string IfItNoLongerStarts => T("Si le PC ne démarre plus, remettez le réglage d'avant dans le BIOS.");
+
+    /// <summary>Machine virtuelle : le réglage n'est ni dans un BIOS ni sur une carte mère.</summary>
+    public static string InVirtualMachine => T("Secure Boot se règle dans les paramètres de cette machine virtuelle, sur le PC qui l'héberge.");
 
     /// <summary>À lire avant de changer un réglage de démarrage du BIOS, quand Windows n'a pas démarré en mode hérité.</summary>
     public static string BeforeChanging(int? mode)

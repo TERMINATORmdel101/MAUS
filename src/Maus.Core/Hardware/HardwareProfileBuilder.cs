@@ -53,8 +53,10 @@ public static class HardwareProfileBuilder
             (int)(cpu.GetInt64("NumberOfLogicalProcessors") ?? 0));
     }
 
+    internal const string VideoControllerQuery = "SELECT Name, PNPDeviceID, DriverVersion, DriverDate, InfFilename FROM Win32_VideoController";
+
     internal static List<GpuInfo> ReadGpus(ICimReader cim) =>
-        cim.QueryOrEmpty("SELECT Name, PNPDeviceID, DriverVersion, DriverDate, InfFilename FROM Win32_VideoController")
+        cim.QueryOrEmpty(VideoControllerQuery)
             .Where(row => row.GetString("PNPDeviceID")?.StartsWith(@"PCI\", StringComparison.OrdinalIgnoreCase) == true)
             .Select(ToGpuInfo)
             .ToList();

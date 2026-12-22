@@ -226,6 +226,15 @@ public class ProcessTests
         Assert.Contains("0 % ici est normal", catalog.Explain("Idle").What, StringComparison.Ordinal);
         Assert.Equal("Prise en main à distance", catalog.Explain("AnyDesk.exe").Category);
 
+        // Outils de commande : de Windows, sans rien dire de la commande lancée.
+        Assert.All(["cmd.exe", "powershell.exe"], n => Assert.Equal("Windows", catalog.Explain(n).Category));
+        Assert.All(["cmd.exe", "powershell.exe"], n => Assert.Contains("ne dit rien de la commande", catalog.Explain(n).What, StringComparison.Ordinal));
+        Assert.All(
+            ["amd3dvcacheSvc.exe", "amd3dvcacheUser.exe", "AmdPpkgSvc.exe", "AmdAppCompatSvc.exe", "atiesrxx.exe"],
+            n => Assert.Equal("Pilotes et matériel", catalog.Explain(n).Category));
+        Assert.All(["XboxPcAppFT.exe", "XboxService.exe"], n => Assert.Equal("Jeux", catalog.Explain(n).Category));
+        Assert.All(["DefenderAiPlatformHost.exe", "DefenderSessionHelper.exe"], n => Assert.Equal("Sécurité", catalog.Explain(n).Category));
+
         // Ce qui s'installe hors du dossier de Windows n'est pas dans sa famille.
         Assert.All(["olk.exe", "Copilot.exe", "WindowsTerminal.exe", "MicrosoftEdgeUpdate.exe", "GameInputRedistService.exe"], n => Assert.NotEqual("Windows", catalog.Find(n)!.Category));
         var names = catalog.Entries.SelectMany(e => e.Names).ToList();
@@ -258,6 +267,12 @@ public class ProcessTests
     [InlineData("svchost.exe", @"C:\Windows\Temp\svchost.exe", true)]
     [InlineData("lsass.exe", @"D:\Outils\lsass.exe", true)]
     [InlineData("MsMpEng.exe", @"C:\Users\x\AppData\Local\MsMpEng.exe", true)]
+    [InlineData("cmd.exe", @"C:\Users\x\Documents\cmd.exe", true)]
+    [InlineData("powershell.exe", @"C:\Users\x\AppData\Local\powershell.exe", true)]
+    [InlineData("DefenderSessionHelper.exe", @"C:\Users\x\AppData\Local\DefenderSessionHelper.exe", true)]
+    [InlineData("cmd.exe", @"C:\Windows\SysWOW64\cmd.exe", false)]
+    [InlineData("powershell.exe", @"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe", false)]
+    [InlineData("DefenderSessionHelper.exe", @"C:\ProgramData\Microsoft\Windows Defender\Platform\4.18\DefenderSessionHelper.exe", false)]
     [InlineData("svchost.exe", @"C:\Windows\System32\svchost.exe", false)]
     [InlineData("svchost.exe", null, false)]
     [InlineData("Registry", "Registry", false)]

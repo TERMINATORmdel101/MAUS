@@ -131,4 +131,17 @@ public class LastRestartTests
     {
         Assert.Equal(expected, LastRestart.Read(new FakeEventLogs(), new FakeCim(), Setting(hiberboot, hibernate)).Setting);
     }
+
+    [Theory]
+    [InlineData(1, 0, 1, FastStartupSetting.Active)]
+    [InlineData(1, null, 1, FastStartupSetting.Active)]
+    [InlineData(1, 0, 0, FastStartupSetting.Inactive)]
+    [InlineData(0, 0, 1, FastStartupSetting.Inactive)]
+    [InlineData(0, 1, 1, FastStartupSetting.Active)]
+    public void A_policy_that_requires_fast_startup_comes_before_the_setting(int policy, int? hiberboot, int hibernate, FastStartupSetting expected)
+    {
+        var registry = Setting(hiberboot, hibernate).Set(RegistryHive.LocalMachine, @"SOFTWARE\Policies\Microsoft\Windows\System", "HiberbootEnabled", policy);
+
+        Assert.Equal(expected, LastRestart.Read(new FakeEventLogs(), new FakeCim(), registry).Setting);
+    }
 }

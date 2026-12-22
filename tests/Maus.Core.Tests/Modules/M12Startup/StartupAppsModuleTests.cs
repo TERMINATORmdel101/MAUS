@@ -857,6 +857,100 @@ public class StartupAppsModuleTests
         Assert.DoesNotContain("Vous perdez", change.Description, StringComparison.Ordinal);
     }
 
+    /// <summary>Gestionnaires de mots de passe et VPN : au choix de la personne, reconnus aussi dans son profil, sans conseil de les réactiver.</summary>
+    [Theory]
+    [InlineData("Bitwarden", @"C:\Users\Bob\AppData\Local\Programs\Bitwarden\Bitwarden.exe", "Bitwarden Inc.", "Bitwarden (mots de passe ou VPN)")]
+    [InlineData("KeePass", @"C:\Program Files\KeePass Password Safe 2\KeePass.exe", "Dominik Reichl", "KeePass (mots de passe ou VPN)")]
+    [InlineData("NordVPN", @"C:\Program Files\NordVPN\NordVPN.exe", "NordVPN", "NordVPN (mots de passe ou VPN)")]
+    [InlineData("KeePass", @"C:\Users\Bob\AppData\Local\k\KeePass.exe", null, "KeePass (non répertorié)")]
+    public async Task Password_managers_and_vpns_are_left_to_the_user(string name, string exe, string? company, string title)
+    {
+        var registry = new FakeRegistry().Set(RegistryHive.CurrentUser, Run, name, $"\"{exe}\"");
+        var files = new FakeFiles().AddFile(exe).SetVersionInfo(exe, company);
+        var context = TestContext.Create(registry: registry, files: files, elevated: false);
+        var module = new StartupAppsModule(new FakeStartupEnvironment());
+        var id = "M12.hkcu-run-" + name.ToLowerInvariant();
+
+        var findings = await module.DetectAsync(context, CancellationToken.None);
+        var change = module.Plan(context, findings).Single(c => c.Id == id);
+        registry.Set(RegistryHive.CurrentUser, $@"{Approved}\Run", name, DisabledValue(0x03, DisabledOn));
+        var disabled = (await Detect(registry: registry, files: files)).Single(f => f.Id == id);
+
+        var enabled = findings.Single(f => f.Id == id);
+        Assert.Equal(title, enabled.Title);
+        Assert.Equal((FindingStatus.Info, true), (enabled.Status, enabled.Fixable));
+        Assert.DoesNotContain("protection", enabled.Explanation + enabled.Advice, StringComparison.Ordinal);
+
+        // La confirmation du moteur est toujours posée, et rien n'est coché d'avance.
+        Assert.False(change.Recommended);
+        Assert.Contains("logiciel de sécurité", change.EngineQuestion, StringComparison.Ordinal);
+
+        Assert.Equal((FindingStatus.Ok, null), (disabled.Status, disabled.Advice));
+    }
+
+    [Fact]
+    public async Task A_disabled_antivirus_is_still_asked_to_be_turned_on_again()
+    {
+        const string exe = @"C:\Program Files\Avast Software\Avast\AvastUI.exe";
+        var registry = new FakeRegistry()
+            .Set(RegistryHive.LocalMachine, Run, "AvastUI.exe", $"\"{exe}\" /gui")
+            .Set(RegistryHive.LocalMachine, $@"{Approved}\Run", "AvastUI.exe", DisabledValue(0x03, DisabledOn));
+        var files = new FakeFiles().AddFile(exe).SetVersionInfo(exe, "Avast Software");
+
+        var entry = (await Detect(registry: registry, files: files)).Single(f => f.Id == "M12.hklm-run-avastui-exe");
+
+        Assert.Contains("réactivez-la", entry.Advice, StringComparison.Ordinal);
+    }
+
+    /// <summary>Edge et Chrome se règlent dans le navigateur ; les autres navigateurs se coupent comme n'importe quel programme, au choix.</summary>
+    [Theory]
+    [InlineData("MicrosoftEdgeAutoLaunch_0A1B2C3D", @"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe", "Microsoft Corporation", "Microsoft Edge (Boost de démarrage) (navigateur)", false)]
+    [InlineData("Opera Browser Assistant", @"C:\Users\Bob\AppData\Local\Programs\Opera\assistant\browser_assistant.exe", "Opera Software", "Opera (navigateur)", true)]
+    [InlineData("Mozilla-Firefox-71AE18FE3142402B", @"C:\Program Files\Mozilla Firefox\firefox.exe", "Mozilla Corporation", "Mozilla Firefox (navigateur)", true)]
+    [InlineData("BraveAutoLaunch_0A1B2C3D", @"C:\Program Files\BraveSoftware\Brave-Browser\Application\brave.exe", "Brave Software, Inc.", "Brave (navigateur)", true)]
+    public async Task Each_browser_gets_an_advice_that_can_be_followed(string name, string exe, string company, string title, bool offered)
+    {
+        var context = TestContext.Create(
+            registry: new FakeRegistry().Set(RegistryHive.CurrentUser, Run, name, $"\"{exe}\" -os-autostart"),
+            files: new FakeFiles().AddFile(exe).SetVersionInfo(exe, company));
+        var module = new StartupAppsModule(new FakeStartupEnvironment());
+
+        var findings = await module.DetectAsync(context, CancellationToken.None);
+        var plan = module.Plan(context, findings);
+
+        var entry = findings.Single(f => f.Id.StartsWith("M12.hkcu-run-", StringComparison.Ordinal));
+        Assert.Equal(title, entry.Title);
+        Assert.Equal(offered, entry.Fixable);
+        Assert.Equal(!offered, entry.Advice!.Contains("Boost de démarrage", StringComparison.Ordinal));
+        if (offered)
+        {
+            Assert.False(Assert.Single(plan).Recommended);
+        }
+        else
+        {
+            Assert.Empty(plan);
+        }
+    }
+
+    /// <summary>L'outil de mise à jour de Brave n'est pas le navigateur : ni son nom, ni son conseil, ni ce qu'on perd en le coupant.</summary>
+    [Fact]
+    public async Task The_updater_of_a_browser_is_not_called_the_browser()
+    {
+        const string exe = @"C:\Users\Bob\AppData\Local\BraveSoftware\Update\BraveUpdate.exe";
+        var context = TestContext.Create(
+            registry: new FakeRegistry().Set(RegistryHive.CurrentUser, Run, "BraveSoftware Update", $"\"{exe}\" /c"),
+            files: new FakeFiles().AddFile(exe).SetVersionInfo(exe, "BraveSoftware Inc."));
+        var module = new StartupAppsModule(new FakeStartupEnvironment());
+
+        var findings = await module.DetectAsync(context, CancellationToken.None);
+        var change = Assert.Single(module.Plan(context, findings));
+
+        var entry = findings.Single(f => f.Id == "M12.hkcu-run-bravesoftware-update");
+        Assert.Equal("BraveSoftware Update (non répertorié)", entry.Title);
+        Assert.DoesNotContain("navigateur", entry.Explanation + entry.Advice + change.Description, StringComparison.Ordinal);
+        Assert.False(change.Recommended);
+    }
+
     [Fact]
     public async Task A_cloud_program_windows_refuses_to_read_keeps_its_name_and_is_not_offered()
     {
@@ -1052,7 +1146,7 @@ public class StartupAppsModuleTests
     {
         var catalog = StartupCatalog.LoadEmbedded();
 
-        Assert.Equal(12, catalog.Families.Count);
+        Assert.Equal(14, catalog.Families.Count);
         Assert.All(catalog.Apps, app => Assert.Contains(catalog.Families, f => f.Id == app.Family));
         Assert.All(catalog.Families, f => Assert.False(string.IsNullOrWhiteSpace(f.Loses)));
         Assert.Equal("security", catalog.Match("SecurityHealth", "SecurityHealthSystray.exe", null)?.Family.Id);

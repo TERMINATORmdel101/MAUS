@@ -117,8 +117,9 @@ public sealed partial class MainViewModel
         if (reading.UsedBytes is { } used)
         {
             text.AppendLine(reading.MaxBytes is > 0 and var max
-                ? T("Espace utilisé : {0:0.0} Go sur {1:0.0} Go réservés.", used / 1073741824.0, max / 1073741824.0)
-                : T("Espace utilisé : {0:0.0} Go.", used / 1073741824.0));
+                ? T("Espace utilisé par les copies de Windows (points de restauration et restauration de tout le PC), tous disques : {0:0.0} Go, {1:0.0} Go au plus.", used / 1073741824.0, max / 1073741824.0)
+                    + " " + T("Quand la limite est atteinte, Windows efface les copies les plus anciennes.")
+                : T("Espace utilisé par les copies de Windows (points de restauration et restauration de tout le PC), tous disques : {0:0.0} Go.", used / 1073741824.0));
         }
 
         if (reading.Points.Count == 0)

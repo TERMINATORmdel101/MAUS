@@ -146,7 +146,14 @@ public sealed class VisualEffectsModule : IFixableModule
                 ActionTitles[effect.Id],
                 effect.Explanation,
                 effect.Id.StartsWith("M06.keep", StringComparison.Ordinal) ? T("Effets conservés") : Category,
-                new SettingWrite(SettingKey.Spi(effect.Action, set, uiParam), SettingValue.Bool(effect.Expected))));
+                new SettingWrite(SettingKey.Spi(effect.Action, set, uiParam), SettingValue.Bool(effect.Expected))) with
+            {
+                // Les navigateurs transmettent ce réglage aux sites (prefers-reduced-motion), MAUS le suit aussi :
+                // https://developer.mozilla.org/en-US/docs/Web/CSS/@media/prefers-reduced-motion
+                Risk = effect.Action == SpiGet.ClientAreaAnimation
+                    ? T("Des sites web et d'autres logiciels suivent ce réglage : leurs animations peuvent s'arrêter aussi, celles de MAUS comprises.")
+                    : null,
+            });
         }
 
         if (Deviates("M06.minimize-animation"))

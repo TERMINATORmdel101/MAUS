@@ -1931,6 +1931,28 @@ public class RiskyChangesAuditModuleTests
         }
     }
 
+    [Theory]
+    [InlineData("Microsoft Corporation", "Virtual Machine", true)]
+    [InlineData("Microsoft Corporation", "Surface Laptop 7", false)]
+    public async Task Secure_boot_of_a_virtual_machine_is_not_sent_to_a_motherboard(string maker, string model, bool isVirtual)
+    {
+        var pc = new M01Pc { StartupMode = 2, Manufacturer = maker, Model = model };
+        pc.Registry.Set(Hklm, @"SYSTEM\CurrentControlSet\Control\SecureBoot\State", "UEFISecureBootEnabled", 0);
+
+        var finding = await pc.RunAsync("M01.secure-boot");
+
+        Assert.Equal((FindingStatus.Warning, "désactivé"), (finding.Status, finding.Current));
+        Assert.Contains("Notez d'abord votre clé de récupération BitLocker", finding.Advice, StringComparison.Ordinal);
+        Assert.Equal(isVirtual, finding.Advice!.Contains("paramètres de cette machine virtuelle", StringComparison.Ordinal));
+        Assert.Equal(!isVirtual, finding.Advice.Contains("carte mère", StringComparison.Ordinal));
+
+        pc.StartupMode = 1;
+        var legacy = await pc.RunAsync("M01.secure-boot");
+        Assert.Equal((FindingStatus.Info, isVirtual), (legacy.Status, legacy.Advice!.Contains("cette machine virtuelle", StringComparison.Ordinal)));
+        Assert.Equal(!isVirtual, legacy.Advice.Contains("dans le BIOS", StringComparison.Ordinal));
+        Assert.Contains("MBR2GPT", legacy.Advice, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task Boot_configuration_failures_and_legacy_boot()
     {

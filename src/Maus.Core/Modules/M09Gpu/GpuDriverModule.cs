@@ -72,7 +72,24 @@ public sealed partial class GpuDriverModule : Fixes.IFixableModule
         var gpus = ReadGpus(context);
         var findings = new List<Finding>();
 
-        if (gpus.Count == 0)
+        // Machine virtuelle : une carte qui n'est ni NVIDIA, ni AMD, ni Intel est l'affichage simulé (VMware et VirtualBox la présentent sur le
+        // bus PCI, https://pci-ids.ucw.cz : 15AD:0405, 80EE:BEEF). Une vraie carte confiée à la machine virtuelle garde ses contrôles.
+        var simulated = context.Hardware.IsVirtualMachine ? gpus.RemoveAll(g => g.Vendor == HardwareVendor.Other) : 0;
+        if (gpus.Count == 0 && context.Hardware.IsVirtualMachine && (simulated > 0 || HasDisplayOutsidePci(context.Cim)))
+        {
+            // Sans bus PCI : Hyper-V, génération 2, celle que demande Windows 11, avec un affichage logiciel.
+            // https://learn.microsoft.com/windows-server/virtualization/hyper-v/plan/should-i-create-a-generation-1-or-2-virtual-machine-in-hyper-v
+            findings.Add(new Finding
+            {
+                Id = "M09.gpu",
+                Title = T("Carte graphique détectée"),
+                Category = DriverCategory,
+                Status = FindingStatus.Info,
+                Current = T("carte graphique virtuelle : pilote de fabricant sans objet"),
+                Explanation = T("Ce PC est une machine virtuelle : son affichage est simulé par le logiciel de virtualisation, il n'y a pas de pilote NVIDIA, AMD ou Intel à contrôler ici."),
+            });
+        }
+        else if (gpus.Count == 0)
         {
             findings.Add(Finding.Unknown(
                 "M09.gpu",
@@ -100,6 +117,11 @@ public sealed partial class GpuDriverModule : Fixes.IFixableModule
         findings.Add(DetectDeviceInstallationSettings(context));
         return findings;
     }
+
+    /// <summary>Windows donne une carte graphique, et aucune sur le bus PCI. Faux si la lecture échoue : rien n'est alors affirmé.</summary>
+    private static bool HasDisplayOutsidePci(ICimReader cim) =>
+        cim.QueryOrEmpty(HardwareProfileBuilder.VideoControllerQuery) is { Count: > 0 } rows
+        && rows.All(row => row.GetString("PNPDeviceID") is { Length: > 0 } id && !id.StartsWith(@"PCI\", StringComparison.OrdinalIgnoreCase));
 
     private static List<GpuDevice> ReadGpus(AuditContext context)
     {
@@ -551,7 +573,7 @@ public sealed partial class GpuDriverModule : Fixes.IFixableModule
             Advice = active
                 ? null
                 : legacy
-                    ? T("Resizable BAR demande le mode UEFI, et Windows a démarré ici en mode BIOS hérité (CSM).") + " " + StartupMode.LegacyAdvice
+                    ? T("Resizable BAR demande le mode UEFI, et Windows a démarré ici en mode BIOS hérité (CSM).") + " " + StartupMode.LegacyAdvice(context.Hardware.IsVirtualMachine)
                 : laptop
                     ? T("Sur un portable, ce réglage dépend du fabricant : s'il n'apparaît pas dans le BIOS, il n'y a rien à régler.")
                     : StartupMode.BeforeChanging(startupMode) + " " + T("Resizable BAR s'active dans le BIOS : « Above 4G Decoding » et « Re-Size BAR Support » activés, CSM désactivé (démarrage UEFI). " +

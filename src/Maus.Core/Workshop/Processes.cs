@@ -184,6 +184,7 @@ public static partial class ProcessRules
     private static readonly HashSet<string> WindowsSecurityNames = new(StringComparer.OrdinalIgnoreCase)
     {
         "lsass.exe", "MsMpEng.exe", "NisSrv.exe", "SecurityHealthService.exe", "SecurityHealthSystray.exe", "smartscreen.exe", "MpDefenderCoreService.exe",
+        "DefenderAiPlatformHost.exe", "DefenderSessionHelper.exe",
     };
 
     /// <summary>

@@ -651,10 +651,53 @@ public class PowerModuleTests
     {
         var disabled = new FakeRegistry().Set(RegistryHive.LocalMachine, PowerModule.SessionPowerKey, "HiberbootEnabled", 0);
         var denied = new FakeRegistry().Deny(RegistryHive.LocalMachine, PowerModule.SessionPowerKey);
+        var policyDenied = new FakeRegistry()
+            .Set(RegistryHive.LocalMachine, PowerModule.SessionPowerKey, "HiberbootEnabled", 0)
+            .Deny(RegistryHive.LocalMachine, @"SOFTWARE\Policies\Microsoft\Windows\System");
         var platform = new FakePowerPlatform { ActiveScheme = PowerSchemes.HighPerformance, Capabilities = FakePowerPlatform.Caps(hiberFile: true) };
 
         Assert.Equal(FindingStatus.Ok, Get(await Run(platform, registry: disabled), "M05.fast-startup").Status);
         Assert.Equal(FindingStatus.Unknown, Get(await Run(platform, registry: denied), "M05.fast-startup").Status);
+        Assert.Equal(FindingStatus.Unknown, Get(await Run(platform, registry: policyDenied), "M05.fast-startup").Status);
+    }
+
+    /// <summary>La stratégie « Exiger l'utilisation du démarrage rapide » passe devant le réglage du PC ; MAUS le dit et n'écrit rien.</summary>
+    [Theory]
+    [InlineData(1, 0, true, "activé", false, true)]
+    [InlineData(1, 1, true, "activé", false, true)]
+    [InlineData(1, null, true, "activé", false, true)]
+    [InlineData(1, 0, false, "activé, mais sans effet (veille prolongée désactivée)", false, false)]
+    [InlineData(0, 0, true, "désactivé", false, false)]
+    [InlineData(0, 1, true, "activé", true, true)]
+    [InlineData(null, 0, true, "désactivé", false, false)]
+    public async Task Fast_startup_required_by_a_policy_is_never_called_off(int? policy, int? local, bool hibernation, string current, bool fixable, bool deviates)
+    {
+        var registry = new FakeRegistry();
+        if (policy is { } required)
+        {
+            registry.Set(RegistryHive.LocalMachine, @"SOFTWARE\Policies\Microsoft\Windows\System", "HiberbootEnabled", required);
+        }
+
+        if (local is { } setting)
+        {
+            registry.Set(RegistryHive.LocalMachine, PowerModule.SessionPowerKey, "HiberbootEnabled", setting);
+        }
+
+        var context = TestContext.Create(registry);
+        var module = new PowerModule(new FakePowerPlatform { ActiveScheme = PowerSchemes.HighPerformance, Capabilities = FakePowerPlatform.Caps(hiberFile: hibernation) });
+        var findings = await module.DetectAsync(context, CancellationToken.None);
+
+        var fastStartup = Get(findings, "M05.fast-startup");
+        Assert.Equal((current, fixable), (fastStartup.Current, fastStartup.Fixable));
+        Assert.Equal(deviates ? FindingStatus.Improvable : FindingStatus.Ok, fastStartup.Status);
+
+        // La stratégie est citée une fois : dans le conseil, que l'accueil simple montre seul, ou dans l'explication s'il n'y a pas de conseil.
+        const string cited = "Une stratégie de ce PC demande le démarrage rapide";
+        Assert.Equal(policy == 1 && deviates, fastStartup.Advice?.StartsWith(cited, StringComparison.Ordinal) == true);
+        Assert.Equal(policy == 1 && !deviates, fastStartup.Explanation.Contains(cited, StringComparison.Ordinal));
+        Assert.Equal(fixable, module.Plan(context, findings).Any(c => c.Id == "M05.fast-startup"));
+        Assert.Equal(deviates, fastStartup.Advice is not null);
+        Assert.Equal(policy == 1 && local is null ? "activé (réglage Windows par défaut)" : null, fastStartup.FormerCurrent);
     }
 
     [Fact]

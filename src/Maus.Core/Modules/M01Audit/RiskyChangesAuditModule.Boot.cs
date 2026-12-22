@@ -156,7 +156,7 @@ public sealed partial class RiskyChangesAuditModule
     }
 
     // Windows 11 demande un PC « Secure Boot capable », pas Secure Boot activé : https://learn.microsoft.com/windows/whats-new/windows-11-requirements
-    private static Finding DetectSecureBoot(IRegistryReader registry, int? startupMode)
+    private static Finding DetectSecureBoot(IRegistryReader registry, int? startupMode, bool isVirtualMachine)
     {
         var explanation = T("Le démarrage sécurisé vérifie qu'un chargeur signé se lance à l'allumage : il bloque les « bootkits », des logiciels malveillants qui s'installent avant Windows. " +
             "Windows 11 demande un PC capable de l'utiliser, et plusieurs jeux protégés par un anti-triche exigent qu'il soit activé.");
@@ -164,14 +164,16 @@ public sealed partial class RiskyChangesAuditModule
         return value switch
         {
             not 1 when startupMode == StartupMode.Legacy =>
-                SecureBootCheck.Neutral(StartupMode.LegacyCurrent, null, explanation + " " + StartupMode.LegacyExplanation, StartupMode.LegacyAdvice)
+                SecureBootCheck.Neutral(StartupMode.LegacyCurrent, null, explanation + " " + StartupMode.LegacyExplanation, StartupMode.LegacyAdvice(isVirtualMachine))
                     with { FormerCurrent = value == 0 ? T("désactivé") : null },
             1 => SecureBootCheck.Compliant(T("activé"), T("activé"), explanation),
             0 => SecureBootCheck.Deviation(
                 T("désactivé"),
                 T("activé"),
                 explanation,
-                StartupMode.BeforeChanging(startupMode) + " " + T("Activer « Secure Boot » dans les réglages du BIOS/UEFI de la carte mère (voir Module 8) ; MAUS ne peut pas le faire depuis Windows.") + " " + StartupMode.IfItNoLongerStarts),
+                StartupMode.BeforeChanging(startupMode) + " " + (isVirtualMachine
+                    ? StartupMode.InVirtualMachine
+                    : T("Activer « Secure Boot » dans les réglages du BIOS/UEFI de la carte mère (voir Module 8) ; MAUS ne peut pas le faire depuis Windows.") + " " + StartupMode.IfItNoLongerStarts)),
             _ when startupMode == StartupMode.Uefi => SecureBootCheck.Unknown(T("État du démarrage sécurisé illisible.")),
             _ => SecureBootCheck.Unknown(T("État du démarrage sécurisé illisible (PC démarré en mode BIOS hérité ?).")),
         };

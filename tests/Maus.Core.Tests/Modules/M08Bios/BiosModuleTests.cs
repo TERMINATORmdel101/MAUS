@@ -888,6 +888,90 @@ public class BiosModuleTests
         Assert.Contains("https://pcsupport.lenovo.com/", Single(findings, "M08.board").Advice);
     }
 
+    /// <summary>Machine virtuelle : ni carte mère, ni page de fabricant, ni BIOS à mettre à jour ici. Les textes « Constaté » ne changent pas.</summary>
+    [Theory]
+    [InlineData("Microsoft Corporation", "Virtual Machine", true)]
+    [InlineData("VMware, Inc.", "VMware20,1", true)]
+    [InlineData("VMware, Inc.", "VMware20,1", false)]
+    public async Task A_virtual_machine_is_not_sent_to_a_board_manufacturer(string maker, string model, bool elevated)
+    {
+        var virtualPc = RaptorLake with { Manufacturer = maker, Model = model, BoardManufacturer = maker, BoardProduct = model };
+        FakeRegistry Pc() => Registry(status: "NotStarted", error: 0x80070005);
+        var events = new FakeEventLogs().Add("System", BiosModule.TpmWmiProvider, 1795, new DateTime(2026, 9, 1));
+        Task<IReadOnlyList<Finding>> Run(HardwareProfile hardware, FakeRegistry registry) =>
+            new BiosModule(new FakeFirmware(Encoding.ASCII.GetBytes("autre")), new FakeStartupMode(2)).DetectAsync(
+                Context(hardware, registry: registry, events: events, microcode: [0x1D, 0x01, 0x00, 0x00], cim: BaseCim(new DateTime(2024, 6, 7), maker, model), elevated: elevated), CancellationToken.None);
+
+        var findings = await Run(virtualPc, Pc());
+        var real = await Run(virtualPc with { Manufacturer = MsiBoard, Model = "MS-7B17" }, Pc());
+
+        Assert.DoesNotContain(findings, f => f.Id == "M08.update-method");
+        Assert.All(findings, f => Assert.DoesNotContain("site officiel du fabricant", f.Advice ?? string.Empty, StringComparison.Ordinal));
+        Assert.All(findings, f => Assert.DoesNotContain("Page officielle", f.Advice ?? string.Empty, StringComparison.Ordinal));
+        Assert.All(findings, f => Assert.DoesNotContain("dernier BIOS", f.Advice ?? string.Empty, StringComparison.Ordinal));
+        Assert.All(findings, f => Assert.Null(f.Callout));
+        Assert.Null(Single(findings, "M08.board").Advice);
+        Assert.DoesNotContain("fabricant", Single(findings, "M08.board").Title, StringComparison.Ordinal);
+
+        var age = Single(findings, "M08.bios-age");
+        Assert.Equal((FindingStatus.Info, null), (age.Status, age.Advice));
+        Assert.Contains("machine virtuelle", age.Explanation, StringComparison.Ordinal);
+        Assert.Contains("PC qui l'héberge", Single(findings, "M08.intel-microcode").Advice, StringComparison.Ordinal);
+        if (elevated)
+        {
+            Assert.Contains("Ne restaurez pas", Single(findings, "M08.dbdefault").Advice, StringComparison.Ordinal);
+        }
+
+        foreach (var id in new[] { "M08.ca2023-status", "M08.ca2023-error", "M08.secure-boot-events" })
+        {
+            Assert.Contains("logiciel de virtualisation à jour", Single(findings, id).Advice, StringComparison.Ordinal);
+            Assert.Contains("Ne désactivez pas Secure Boot", Single(findings, id).Advice, StringComparison.Ordinal);
+        }
+
+        foreach (var finding in findings)
+        {
+            var same = Single(real, finding.Id);
+            Assert.Equal((finding.Id, same.Current, same.Status), (finding.Id, finding.Current, finding.Status));
+        }
+    }
+
+    [Theory]
+    [InlineData("Microsoft Corporation", "Virtual Machine", true)]
+    [InlineData("VMware, Inc.", "VMware20,1", true)]
+    [InlineData("Microsoft Corporation", "Surface Laptop 7", false)]
+    public async Task Secure_boot_is_changed_where_the_pc_keeps_it(string maker, string model, bool isVirtual)
+    {
+        var pc = MsiDesktop with { Manufacturer = maker, Model = model, BoardManufacturer = maker, BoardProduct = model };
+
+        var findings = await Detect(Context(pc, registry: Registry(secureBoot: 0), cim: BaseCim(new DateTime(2024, 6, 7), maker, model), elevated: false));
+
+        var secureBoot = Single(findings, "M08.secure-boot");
+        Assert.Equal((FindingStatus.Warning, "désactivé", "activé"), (secureBoot.Status, secureBoot.Current, secureBoot.Expected));
+        Assert.Equal(isVirtual, secureBoot.Advice!.Contains("paramètres de cette machine virtuelle", StringComparison.Ordinal));
+        Assert.Equal(!isVirtual, secureBoot.Advice.Contains("se réactive dans le BIOS", StringComparison.Ordinal));
+
+        // La mise en garde sur la clé BitLocker reste dans les deux cas.
+        Assert.Contains("clé de récupération BitLocker", secureBoot.Advice, StringComparison.Ordinal);
+
+        // L'encadré garde ses étapes et nomme l'endroit du réglage ; celui d'avant une mise à jour du BIOS n'est que pour un vrai PC.
+        Assert.StartsWith(isVirtual ? "À faire avant de changer ce réglage de la machine virtuelle." : "À faire avant de changer ce réglage du BIOS.", secureBoot.Callout, StringComparison.Ordinal);
+        Assert.Contains("notez votre clé de récupération", secureBoot.Callout, StringComparison.Ordinal);
+        Assert.Contains("manage-bde -protectors -disable", secureBoot.Callout, StringComparison.Ordinal);
+        Assert.Equal(!isVirtual, secureBoot.Callout!.Contains("BIOS", StringComparison.Ordinal));
+        Assert.Equal(!isVirtual, Single(findings, "M08.bitlocker").Callout is not null);
+
+        // Mode hérité : le même avertissement, là où le mode se règle.
+        var legacy = Single(await Detect(Context(pc, registry: Registry(secureBoot: 0), cim: BaseCim(new DateTime(2024, 6, 7), maker, model)), startupMode: 1), "M08.secure-boot");
+        Assert.Equal((FindingStatus.Info, "sans objet : PC démarré en mode BIOS hérité (CSM)"), (legacy.Status, legacy.Current));
+        Assert.Equal(isVirtual, legacy.Advice!.StartsWith("Ne passez pas cette machine virtuelle en mode UEFI sans préparation", StringComparison.Ordinal));
+        Assert.Equal(!isVirtual, legacy.Advice.Contains("dans le BIOS", StringComparison.Ordinal));
+
+        // Un vrai Surface garde l'âge de son BIOS, sa page et la méthode de mise à jour.
+        Assert.Equal(!isVirtual, Single(findings, "M08.bios-age").Advice?.Contains(BiosModule.UpdateWarning, StringComparison.Ordinal) == true);
+        Assert.Equal(!isVirtual, Single(findings, "M08.board").Advice is not null);
+        Assert.Equal(!isVirtual, findings.Any(f => f.Id == "M08.update-method"));
+    }
+
     private static Task<IReadOnlyList<Finding>> Detect(AuditContext context, int? startupMode = 2) =>
         new BiosModule(new FakeFirmware(Encoding.ASCII.GetBytes("Windows UEFI CA 2023")), new FakeStartupMode(startupMode)).DetectAsync(context, CancellationToken.None);
 

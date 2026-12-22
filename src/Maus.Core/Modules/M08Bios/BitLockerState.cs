@@ -213,7 +213,7 @@ internal sealed partial record BitLockerState(
                 return null;
             }
 
-            return CalloutSteps(intro, T("Sur un Windows modifié ou allégé, ce réglage peut être absent ou se comporter autrement : gardez d'abord votre clé."));
+            return CalloutSteps(intro, T("Sur un Windows modifié ou allégé, ce réglage peut être absent ou se comporter autrement : gardez d'abord votre clé."), T("MAUS ne suspend rien lui-même et ne touche pas au BIOS."));
         }
     }
 
@@ -221,18 +221,24 @@ internal sealed partial record BitLockerState(
     /// Le même encadré avant de changer un réglage de démarrage du BIOS : BitLocker actif, ou état non lu. Ici « ce réglage » est celui du
     /// BIOS : la dernière ligne nomme donc la suspension de BitLocker.
     /// </summary>
-    public string? BiosSettingCallout => NotRead || IsActive
+    /// <param name="isVirtualMachine">Le réglage est dans les paramètres de la machine virtuelle : mêmes étapes, sans parler de BIOS.</param>
+    public string? BiosSettingCallout(bool isVirtualMachine) => NotRead || IsActive
         ? CalloutSteps(
-            T("À faire avant de changer ce réglage du BIOS. Si BitLocker est actif sur ce disque, Windows peut demander la clé de récupération au redémarrage."),
-            T("Sur un Windows modifié ou allégé, la suspension de BitLocker peut être absente ou se comporter autrement : gardez d'abord votre clé."))
+            isVirtualMachine
+                ? T("À faire avant de changer ce réglage de la machine virtuelle. Si BitLocker est actif sur ce disque, Windows peut demander la clé de récupération au redémarrage.")
+                : T("À faire avant de changer ce réglage du BIOS. Si BitLocker est actif sur ce disque, Windows peut demander la clé de récupération au redémarrage."),
+            T("Sur un Windows modifié ou allégé, la suspension de BitLocker peut être absente ou se comporter autrement : gardez d'abord votre clé."),
+            isVirtualMachine
+                ? T("MAUS ne suspend rien lui-même et ne change aucun réglage de la machine virtuelle.")
+                : T("MAUS ne suspend rien lui-même et ne touche pas au BIOS."))
         : null;
 
-    private string CalloutSteps(string intro, string modifiedWindows) => string.Join(
+    private string CalloutSteps(string intro, string modifiedWindows, string untouched) => string.Join(
         '\n',
         intro,
         T("1. Retrouvez et notez votre clé de récupération : {0}", RecoveryKeyHelpUrl),
         T("2. Suspendez BitLocker comme l'indique Microsoft : Panneau de configuration, « Chiffrement de lecteur BitLocker », « Suspendre la protection » (elle reprend au redémarrage suivant) ; ou, dans une invite de commandes en administrateur, manage-bde -protectors -disable {0} -rc 2 (elle reprend après deux redémarrages).", Drive),
-        T("MAUS ne suspend rien lui-même et ne touche pas au BIOS."),
+        untouched,
         modifiedWindows);
 
     /// <summary>

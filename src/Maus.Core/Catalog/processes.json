@@ -1,6 +1,9 @@
 // Catalogue MAUS des processus courants : textes rédigés pour MAUS (atelier matériel, « Qu'est-ce que c'est ? »).
 // « category » et « what » sont traduits à l'affichage (Localization/i18n).
 // La famille « Windows » est réservée à ce qui ne tourne que depuis le dossier de Windows, ou sans fichier ; seule exception : les Widgets, rangés dans Program Files\WindowsApps.
+// Services AMD, DefenderAiPlatformHost, DefenderSessionHelper, XboxPcAppFT et XboxService : d'après la description et l'éditeur écrits dans le
+// fichier et la description du service, lus le 22/12/2026 dans Windows 11 26H2 (« AMD 3D V-Cache Performance Optimizer Service », « Microsoft
+// Defender AI Platform », « XBOX Input Service »…).
 [
   {
     "names": [
@@ -156,6 +159,14 @@
     ],
     "category": "Windows",
     "what": "Outil de Windows qui lance le code d'un autre fichier (DLL). Il fait partie de Windows, mais cela ne dit rien du fichier qu'il lance."
+  },
+  {
+    "names": [
+      "cmd.exe",
+      "powershell.exe"
+    ],
+    "category": "Windows",
+    "what": "Outil de Windows qui exécute des commandes. Il fait partie de Windows, mais cela ne dit rien de la commande lancée."
   },
   {
     "names": [
@@ -397,6 +408,14 @@
   },
   {
     "names": [
+      "DefenderAiPlatformHost.exe",
+      "DefenderSessionHelper.exe"
+    ],
+    "category": "Sécurité",
+    "what": "Composant de Microsoft Defender, l'antivirus de Windows."
+  },
+  {
+    "names": [
       "nvcontainer.exe",
       "NVDisplay.Container.exe"
     ],
@@ -416,10 +435,33 @@
       "RadeonSoftware.exe",
       "AMDRSServ.exe",
       "amdfendrsr.exe",
-      "atieclxx.exe"
+      "atieclxx.exe",
+      "atiesrxx.exe"
     ],
     "category": "Pilotes et matériel",
     "what": "Logiciel et services du pilote graphique AMD Radeon."
+  },
+  {
+    "names": [
+      "amd3dvcacheSvc.exe",
+      "amd3dvcacheUser.exe"
+    ],
+    "category": "Pilotes et matériel",
+    "what": "Service d'AMD pour certains processeurs à 3D V-Cache : il aide Windows à choisir les cœurs à utiliser selon la fenêtre au premier plan."
+  },
+  {
+    "names": [
+      "AmdPpkgSvc.exe"
+    ],
+    "category": "Pilotes et matériel",
+    "what": "Service d'AMD qui gère des ensembles de réglages, dont la gestion d'énergie du processeur et des disques NVMe."
+  },
+  {
+    "names": [
+      "AmdAppCompatSvc.exe"
+    ],
+    "category": "Pilotes et matériel",
+    "what": "Service d'AMD qui gère ses listes de compatibilité avec les logiciels, optimisations comprises."
   },
   {
     "names": [
@@ -484,6 +526,7 @@
   {
     "names": [
       "XboxPcApp.exe",
+      "XboxPcAppFT.exe",
       "GamingServices.exe",
       "gamingservicesnet.exe"
     ],
@@ -504,6 +547,13 @@
     ],
     "category": "Jeux",
     "what": "Service de Microsoft GameInput, que des jeux utilisent pour lire la manette, le clavier et la souris."
+  },
+  {
+    "names": [
+      "XboxService.exe"
+    ],
+    "category": "Jeux",
+    "what": "Service de Microsoft qui gère les réglages des manettes, claviers, souris et volants, par jeu et par appareil."
   },
   {
     "names": [

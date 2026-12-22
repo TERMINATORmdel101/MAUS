@@ -282,9 +282,13 @@ public sealed class GameBarModule : IFixableModule
             GamingProfile.X3D => (
                 T("Profil 3 : Ryzen X3D à deux CCD"),
                 T("Game Bar installée, activée et à jour, avec le Mode Jeu ; seul l'enregistrement en arrière-plan est coupé.") + " " + X3DProfileNote),
+            GamingProfile.XboxApp when !chosenByUser => (
+                T("Profil 2 : app Xbox ou Services de jeu installés"),
+                T("L'app Xbox ou les Services de jeu sont installés : MAUS laisse la superposition et ne coupe que l'enregistrement en arrière-plan. " +
+                "MAUS ne sait pas si vous vous en servez.")),
             GamingProfile.XboxApp => (
                 T("Profil 2 : j'utilise l'app Xbox ou le Game Pass"),
-                T("Profil Game Pass détecté : la superposition peut rester, seul l'enregistrement en arrière-plan est coupé. " +
+                T("La superposition peut rester, seul l'enregistrement en arrière-plan est coupé. " +
                 "L'app Xbox et les Services de jeu ne sont jamais modifiés.")),
             _ => (
                 T("Profil 1 : je n'utilise ni l'app Xbox ni le Game Pass"),

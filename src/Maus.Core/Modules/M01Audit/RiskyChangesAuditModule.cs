@@ -134,7 +134,7 @@ public sealed partial class RiskyChangesAuditModule : IAuditModule
         findings.Add(Guard(DepCheck, () => DetectDep(context.Cim, bcd)));
         findings.Add(Guard(DriverSigningCheck, () => DetectDriverSigning(context.Registry, bcd)));
         findings.Add(Guard(TimerCheck, () => DetectTimerTweaks(bcd, context.IsElevated)));
-        findings.Add(Guard(SecureBootCheck, () => DetectSecureBoot(context.Registry, _startupMode.Read())));
+        findings.Add(Guard(SecureBootCheck, () => DetectSecureBoot(context.Registry, _startupMode.Read(), context.Hardware.IsVirtualMachine)));
 
         cancellationToken.ThrowIfCancellationRequested();
 

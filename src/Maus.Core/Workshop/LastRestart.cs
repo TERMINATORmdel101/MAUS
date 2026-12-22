@@ -117,7 +117,7 @@ public sealed record LastRestart(DateTime? RestartedAt, DateTime? FastStartedAt,
             : uint.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var number) && number == 1;
     }
 
-    /// <summary>Même lecture que le constat M05.fast-startup : sans veille prolongée, le réglage n'a pas d'effet. Valeur absente : non lu.</summary>
+    /// <summary>Même lecture que le constat M05.fast-startup : une stratégie peut le demander, et sans veille prolongée il n'a pas d'effet. Valeur absente : non lu.</summary>
     private static FastStartupSetting ReadSetting(IRegistryReader registry)
     {
         try
@@ -126,6 +126,7 @@ public sealed record LastRestart(DateTime? RestartedAt, DateTime? FastStartedAt,
             var hibernate = registry.GetDword(RegistryHive.LocalMachine, PowerModule.PowerKey, "HibernateEnabled");
             return hiberboot switch
             {
+                _ when PowerModule.IsFastStartupRequired(registry) => hibernate == 0 ? FastStartupSetting.Inactive : FastStartupSetting.Active,
                 null => FastStartupSetting.Unknown,
                 0 => FastStartupSetting.Inactive,
                 _ => hibernate == 0 ? FastStartupSetting.Inactive : FastStartupSetting.Active,

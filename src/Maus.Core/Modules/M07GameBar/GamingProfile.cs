@@ -22,7 +22,7 @@ internal sealed record GamingPackages(
     InstalledPackage? XboxApp,
     InstalledPackage? GamingServices)
 {
-    /// <summary>L'app Xbox ou les Services de jeu indiquent un usage du Game Pass.</summary>
+    /// <summary>L'app Xbox ou les Services de jeu sont installés : de quoi garder la superposition, pas la preuve qu'ils servent ni d'un abonnement.</summary>
     public bool UsesXboxApp => XboxApp is not null || GamingServices is not null;
 
     /// <summary>Lit l'inventaire ; <c>null</c> s'il est illisible (droits, API indisponible).</summary>

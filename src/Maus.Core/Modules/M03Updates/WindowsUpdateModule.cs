@@ -52,6 +52,13 @@ public sealed class WindowsUpdateModule : IAuditModule
     internal const string ServicesKey = @"SYSTEM\CurrentControlSet\Services";
 
     internal const int WarningDaysBeforeEndOfService = 60;
+
+    /// <summary>
+    /// Choix de MAUS : Microsoft annonce une nouvelle version de Windows 11 chaque second semestre
+    /// (https://learn.microsoft.com/windows/release-health/windows11-release-information). Un an après la sortie de la plus récente que
+    /// MAUS connaît, le conseil ne nomme plus de version.
+    /// </summary>
+    internal const int CatalogAdviceDays = 365;
     internal const int MaxInstallAgeDays = 45;
     internal const int MaxSearchAgeDays = 14;
     internal const int MaxSignatureAgeDays = 3;
@@ -109,16 +116,21 @@ public sealed class WindowsUpdateModule : IAuditModule
 
     private readonly IWindowsUpdateAgent _agent;
     private readonly TimeSpan _searchTimeout;
+    private readonly WindowsLifecycleCatalog _catalog;
 
     public WindowsUpdateModule()
         : this(new ComWindowsUpdateAgent(), DefaultSearchTimeout)
     {
     }
 
-    internal WindowsUpdateModule(IWindowsUpdateAgent agent, TimeSpan searchTimeout)
+    /// <param name="agent">Windows Update.</param>
+    /// <param name="searchTimeout">Durée laissée à la recherche.</param>
+    /// <param name="catalog">Versions de Windows ; par défaut, la liste livrée avec MAUS.</param>
+    internal WindowsUpdateModule(IWindowsUpdateAgent agent, TimeSpan searchTimeout, WindowsLifecycleCatalog? catalog = null)
     {
         _agent = agent;
         _searchTimeout = searchTimeout;
+        _catalog = catalog ?? Catalog.Value;
     }
 
     public string Id => "M03";
@@ -137,7 +149,7 @@ public sealed class WindowsUpdateModule : IAuditModule
         var today = DateOnly.FromDateTime(context.Now.LocalDateTime);
         var findings = new List<Finding>
         {
-            DetectSupport(context.Windows, context.Registry, today),
+            DetectSupport(_catalog, context.Windows, context.Registry, today),
             DetectServices(context),
             DetectAutomaticUpdates(context.Registry, context.Now, context.Hardware.IsManaged),
         };
@@ -170,14 +182,13 @@ public sealed class WindowsUpdateModule : IAuditModule
         return findings;
     }
 
-    private static Finding DetectSupport(WindowsInfo windows, IRegistryReader registry, DateOnly today)
+    private static Finding DetectSupport(WindowsLifecycleCatalog catalog, WindowsInfo windows, IRegistryReader registry, DateOnly today)
     {
         const string id = "M03.windows-support";
         var title = T("Prise en charge de la version de Windows");
         var explanation = T("Chaque version de Windows 11 reçoit des correctifs de sécurité pendant une durée limitée : "
             + "24 mois en Famille et Pro, 36 mois en Entreprise et Éducation. Passé cette date, Windows Update ne corrige plus "
             + "les failles découvertes dans cette version.");
-        var catalog = Catalog.Value;
         if (windows.Build <= 0)
         {
             return Finding.Unknown(id, title, T("Numéro de version de Windows illisible dans le registre."), VersionCategory);
@@ -233,7 +244,14 @@ public sealed class WindowsUpdateModule : IAuditModule
             var status = daysLeft < 0
                 ? T("Windows 11 {0} ne reçoit plus de correctifs de sécurité depuis le {1}.", release.Version, ShortDate(end))
                 : T("Windows 11 {0} ne recevra plus de correctifs de sécurité après le {1}.", release.Version, ShortDate(end));
-            if (RegistryReaderExtensions.OrNull(() => ReadSafeguardHold(registry))?.Held == true)
+
+            // Une version plus récente est sans doute sortie depuis : ni nom ni package, Windows Update proposera la bonne.
+            var newest = catalog.Releases.Where(r => !r.NewDevicesOnly).MaxBy(r => r.Build);
+            if (newest?.Released is { } newestReleased && newestReleased.AddDays(CatalogAdviceDays) <= today)
+            {
+                advice = T("{0} Installez la version suivante de Windows 11 dès qu'elle est proposée dans Paramètres > Windows Update.", status);
+            }
+            else if (RegistryReaderExtensions.OrNull(() => ReadSafeguardHold(registry))?.Held == true)
             {
                 // Retenue notée : ni package annoncé comme disponible, ni installation à la main (voir DetectSafeguardHold).
                 advised = catalog.Releases.Where(r => !r.NewDevicesOnly && r.Build > release.Build).MaxBy(r => r.Build);

@@ -225,9 +225,15 @@ public sealed class StartupAppsModule : Fixes.IFixableModule
         return !uncertain && IsOrphan(files, executable, windowsDirectory);
     }
 
-    /// <summary>Le nom seul suffit ici : au pire, la confirmation du moteur est posée pour un programme qui imite ce nom.</summary>
+    /// <summary>
+    /// Protection, gestionnaire de mots de passe ou VPN : la même confirmation. Le nom seul suffit ici : au pire, la confirmation du moteur
+    /// est posée pour un programme qui imite ce nom.
+    /// </summary>
     private static bool IsSecuritySoftware((StartupApp App, StartupFamily Family)? match) =>
-        match is { } known && known.Family.Id.Equals("security", StringComparison.OrdinalIgnoreCase);
+        match is { } known && (known.Family.Id.Equals("security", StringComparison.OrdinalIgnoreCase) || IsPrivacySoftware(known.Family));
+
+    /// <summary>Gestionnaires de mots de passe et VPN : on les ouvre quand on en a besoin, MAUS ne demande donc pas de les réactiver.</summary>
+    private static bool IsPrivacySoftware(StartupFamily family) => family.Id.Equals("privacy", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     /// Même question quand seul le programme est connu, et pas le nom de l'entrée ou de la tâche. Programme trouvé sur le disque : c'est lui
@@ -420,10 +426,11 @@ public sealed class StartupAppsModule : Fixes.IFixableModule
             match = null;
         }
 
-        // Service cloud (« à garder si utilisé ») : il s'installe aussi dans le profil, son dossier ne dit rien ; un fichier absent ou lu
-        // sans éditeur n'est pas reconnu. Si Windows a refusé la lecture, MAUS n'en sait rien : le nom reste, sans case pour le couper.
+        // Service cloud (« à garder si utilisé »), gestionnaire de mots de passe ou VPN : il s'installe aussi dans le profil, son dossier ne
+        // dit rien ; un fichier absent ou lu sans éditeur n'est pas reconnu. Si Windows a refusé la lecture, MAUS n'en sait rien : le nom
+        // reste, sans case pour couper un service cloud.
         var unread = isLocalPath && found is null;
-        if (match is { Family.Advice: StartupAdvice.KeepIfUsed } && entry.PackageName is null && string.IsNullOrWhiteSpace(company) && !unread)
+        if (match is { } personal && (personal.Family.Advice == StartupAdvice.KeepIfUsed || IsPrivacySoftware(personal.Family)) && entry.PackageName is null && string.IsNullOrWhiteSpace(company) && !unread)
         {
             match = null;
         }

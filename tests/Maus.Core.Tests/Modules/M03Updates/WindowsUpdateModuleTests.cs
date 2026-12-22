@@ -291,6 +291,58 @@ public class WindowsUpdateModuleTests
         Assert.Contains("30 jours", await Advice(30, Noon(10, 20)), StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// Un an après la sortie de la version la plus récente que MAUS connaît, le conseil ne la nomme plus : une autre est sans doute sortie.
+    /// Liste de versions propre à ce test, pour qu'une mise à jour du catalogue n'y change rien.
+    /// </summary>
+    [Fact]
+    public async Task An_old_catalog_no_longer_names_the_version_to_install()
+    {
+        const string General = "Installez la version suivante de Windows 11 dès qu'elle est proposée dans Paramètres > Windows Update.";
+        var catalog = new WindowsLifecycleCatalog
+        {
+            Releases =
+            [
+                new WindowsRelease { Build = 26300, Version = "26H2", Released = new DateOnly(2026, 9, 29), HomePro = new DateOnly(2028, 10, 10), EnterpriseEducation = new DateOnly(2029, 10, 9) },
+                new WindowsRelease
+                {
+                    Build = 26200, Version = "25H2", HomePro = new DateOnly(2027, 10, 12), EnterpriseEducation = new DateOnly(2028, 10, 10),
+                    EnablementPackage = "KB5121794", EnablementTarget = "26H2", EnablementMinimumUbr = 9550,
+                },
+            ],
+        };
+        async Task<Finding> Support(DateOnly day, FakeRegistry? registry = null) => Get(
+            await new WindowsUpdateModule(HealthyAgent(), TimeSpan.FromSeconds(5), catalog).DetectAsync(
+                TestContext.Create(
+                    registry ?? HealthyRegistry(),
+                    HealthyCim(),
+                    windows: new WindowsInfo("Windows 11 Famille", "Core", "25H2", 26200, 9711),
+                    now: new DateTimeOffset(day.ToDateTime(new TimeOnly(12, 0)), TimeSpan.FromHours(1)),
+                    elevated: false),
+                CancellationToken.None),
+            "M03.windows-support");
+
+        var recent = await Support(new DateOnly(2027, 9, 1));
+        Assert.Contains("KB5121794", recent.Advice, StringComparison.Ordinal);
+        Assert.Contains("26H2", (await Support(new DateOnly(2027, 9, 28))).Advice, StringComparison.Ordinal);
+
+        var old = await Support(new DateOnly(2027, 11, 1));
+        Assert.EndsWith(General, old.Advice, StringComparison.Ordinal);
+        Assert.DoesNotContain("KB", old.Advice, StringComparison.Ordinal);
+        Assert.DoesNotContain("26H2", old.Advice, StringComparison.Ordinal);
+        Assert.Equal(FindingStatus.Problem, old.Status);
+        Assert.Contains("12/10/2027", old.Current, StringComparison.Ordinal);
+        Assert.EndsWith(General, (await Support(new DateOnly(2027, 9, 29))).Advice, StringComparison.Ordinal);
+
+        // Une retenue notée ne change rien ; un délai imposé est toujours dit, la date de sortie de la version suivante étant inconnue.
+        Assert.Equal(old.Advice, (await Support(new DateOnly(2027, 11, 1), Hold("0"))).Advice);
+        var delayed = await Support(new DateOnly(2027, 11, 1), HealthyRegistry()
+            .Set(RegistryHive.LocalMachine, WindowsUpdateModule.PolicyKey, "DeferFeatureUpdates", 1)
+            .Set(RegistryHive.LocalMachine, WindowsUpdateModule.PolicyKey, "DeferFeatureUpdatesPeriodInDays", 30));
+        Assert.StartsWith(old.Advice!, delayed.Advice, StringComparison.Ordinal);
+        Assert.Contains("30 jours", delayed.Advice, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task Home_24H2_after_end_of_service_is_a_problem()
     {

@@ -646,15 +646,24 @@ public sealed class PowerModule : Fixes.IFixableModule
             : null,
     };
 
-    /// <summary>Le démarrage rapide n'agit que si le fichier de veille prolongée existe.</summary>
+    /// <summary>
+    /// Stratégie « Exiger l'utilisation du démarrage rapide » : le réglage du PC ne compte que si elle est désactivée ou non configurée
+    /// (https://learn.microsoft.com/windows/client-management/mdm/policy-csp-admx-wininit). MAUS ne la retire pas.
+    /// </summary>
+    internal static bool IsFastStartupRequired(IRegistryReader registry) =>
+        registry.GetDword(RegistryHive.LocalMachine, M04Privacy.PrivacyKeys.SystemPolicy, "HiberbootEnabled") == 1;
+
+    /// <summary>Le démarrage rapide n'agit que si le fichier de veille prolongée existe, même quand une stratégie le demande.</summary>
     private static Finding EvaluateFastStartup(IRegistryReader registry, PowerCapabilities? capabilities)
     {
         const string id = "M05.fast-startup";
         var title = T("Démarrage rapide de Windows");
         int? hiberboot;
         int? hibernateEnabled;
+        bool required;
         try
         {
+            required = IsFastStartupRequired(registry);
             hiberboot = registry.GetDword(RegistryHive.LocalMachine, SessionPowerKey, "HiberbootEnabled");
             hibernateEnabled = registry.GetDword(RegistryHive.LocalMachine, PowerKey, "HibernateEnabled");
         }
@@ -664,13 +673,13 @@ public sealed class PowerModule : Fixes.IFixableModule
         }
 
         var hibernationAvailable = capabilities?.HiberFilePresent ?? (hibernateEnabled is null ? (bool?)null : hibernateEnabled != 0);
-        var enabled = hiberboot != 0;
+        var enabled = required || hiberboot != 0;
         var effective = enabled && hibernationAvailable != false;
         var current = (enabled, hibernationAvailable) switch
         {
             (false, _) => T("désactivé"),
             (true, false) => T("activé, mais sans effet (veille prolongée désactivée)"),
-            (true, true) => hiberboot is null ? T("activé (réglage Windows par défaut)") : T("activé"),
+            (true, true) => hiberboot is null && !required ? T("activé (réglage Windows par défaut)") : T("activé"),
             _ => T("activé (veille prolongée non vérifiée)"),
         };
 
@@ -682,10 +691,17 @@ public sealed class PowerModule : Fixes.IFixableModule
             Status = effective ? FindingStatusExtensions.ForDeviation(Severity.Low) : FindingStatus.Ok,
             Severity = Severity.Low,
             Current = current,
+
+            // Une marque « voulu » posée avant que MAUS lise la stratégie tient toujours.
+            FormerCurrent = required && hiberboot is null ? T("activé (réglage Windows par défaut)") : null,
             Expected = T("désactivé"),
-            Explanation = T("Actif, le démarrage rapide recharge à chaque allumage le noyau et les pilotes figés dans le fichier hiberfil.sys : ils ne repartent pas de zéro, et la mesure du temps de démarrage est faussée. Il n'agit que si la veille prolongée est disponible."),
-            Advice = effective ? T("Désactiver le démarrage rapide, sans toucher à la veille prolongée. Sa désactivation peut rendre l'allumage un peu plus lent.") : null,
-            Fixable = effective,
+            Explanation = T("Actif, le démarrage rapide recharge à chaque allumage le noyau et les pilotes figés dans le fichier hiberfil.sys : ils ne repartent pas de zéro, et la mesure du temps de démarrage est faussée. Il n'agit que si la veille prolongée est disponible.")
+                + (required && !effective ? T(" Une stratégie de ce PC demande le démarrage rapide.") : string.Empty),
+            // Le conseil cite lui-même la stratégie : l'accueil simple ne montre que lui et la première phrase de l'explication.
+            Advice = !effective ? null
+                : required ? T("Une stratégie de ce PC demande le démarrage rapide : il se change par elle, pas dans les Options d'alimentation. MAUS ne propose donc pas de le couper.")
+                : T("Désactiver le démarrage rapide, sans toucher à la veille prolongée. Sa désactivation peut rendre l'allumage un peu plus lent."),
+            Fixable = effective && !required,
         };
     }
 

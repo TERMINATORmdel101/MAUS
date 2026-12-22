@@ -222,14 +222,32 @@ public class GameBarModuleTests
 
         var profile = Single(findings, "M07.profile");
         Assert.Equal(FindingStatus.Info, profile.Status);
-        Assert.StartsWith("Profil 2", profile.Current, StringComparison.Ordinal);
-        Assert.Contains("Profil Game Pass détecté : la superposition peut rester", profile.Explanation, StringComparison.Ordinal);
+        Assert.StartsWith("Profil 2 : app Xbox ou Services de jeu installés (", profile.Current, StringComparison.Ordinal);
+        Assert.Contains("MAUS ne sait pas si vous vous en servez", profile.Explanation, StringComparison.Ordinal);
+
+        // Une application installée ne dit ni un abonnement, ni ce que fait la personne.
+        Assert.DoesNotContain("Game Pass", profile.Current + profile.Explanation, StringComparison.Ordinal);
+        Assert.DoesNotContain("j'utilise", profile.Current, StringComparison.Ordinal);
 
         var captures = Single(findings, "M07.captures");
         Assert.Equal(FindingStatus.Info, captures.Status);
         Assert.Equal("inchangé si vous utilisez l'app Xbox ou le Game Pass", captures.Expected);
         Assert.False(captures.Fixable);
         Assert.Equal(FindingStatus.Info, Single(findings, "M07.controller-button").Status);
+    }
+
+    /// <summary>Profil 2 choisi à la main, sans l'app Xbox ni les Services de jeu : MAUS ne dit pas qu'il a détecté quelque chose.</summary>
+    [Fact]
+    public async Task A_profile_chosen_by_the_user_is_not_called_detected()
+    {
+        var context = TestContext.Create(DefaultRegistry(), packages: new FakePackages().Add(GameBarPackage))
+            .WithPreferences(Maus.Core.Preferences.UserPreferences.Default with { GameBarProfile = 2 });
+
+        var profile = Single(await new GameBarModule().DetectAsync(context, CancellationToken.None), "M07.profile");
+
+        Assert.Equal("Profil 2 : j'utilise l'app Xbox ou le Game Pass (app Xbox : absente ; Services de jeu : absents)", profile.Current);
+        Assert.StartsWith("La superposition peut rester", profile.Explanation, StringComparison.Ordinal);
+        Assert.DoesNotContain("détecté", profile.Title + profile.Explanation, StringComparison.Ordinal);
     }
 
     [Fact]

@@ -3036,6 +3036,25 @@ public sealed class MainViewModelTests
         Assert.False(bench.ViewModel.IsCreatingRestorePoint);
     });
 
+    /// <summary>L'espace lu est celui de toutes les copies de Windows : il peut être occupé sans un seul point de restauration.</summary>
+    [Theory]
+    [InlineData(20L << 30)]
+    [InlineData(null)]
+    public void The_space_shown_is_the_one_of_every_copy_made_by_windows(long? max) => UiThread.Run(async () =>
+    {
+        using var bench = new TestBench();
+        bench.Fake.Answers["ReadRestorePointsAsync"] = _ => new RestorePointsReading(ProtectionState.Enabled, [], 5L << 30, max);
+
+        bench.ViewModel.ShowRestorePointsCommand.Execute(null);
+        await Until(() => bench.ViewModel.RestorePointsText.Contains("Aucun point de restauration.", StringComparison.Ordinal));
+
+        var text = TestBench.Shown(bench.ViewModel.RestorePointsText);
+        Assert.Contains(TestBench.Shown("Espace utilisé par les copies de Windows (points de restauration et restauration de tout le PC), tous disques : "), text, StringComparison.Ordinal);
+        Assert.DoesNotContain("réservés", text, StringComparison.Ordinal);
+        Assert.Equal(max is not null, text.Contains(TestBench.Shown("Go au plus."), StringComparison.Ordinal));
+        Assert.Equal(max is not null, text.Contains("efface les copies les plus anciennes", StringComparison.Ordinal));
+    });
+
     [Fact]
     public void The_home_card_says_the_fixes_can_be_undone_unless_stated_otherwise() => UiThread.Run(async () =>
     {

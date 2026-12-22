@@ -16,6 +16,10 @@ public class GpuDriverModuleTests
     private const string Rtx4070 = @"PCI\VEN_10DE&DEV_2786&SUBSYS_00000000&REV_A1\4&1&0&0008";
     private const string Rx6800 = @"PCI\VEN_1002&DEV_73BF&SUBSYS_00000000&REV_C1\6&1&0&00000019";
     private const string Uhd630 = @"PCI\VEN_8086&DEV_3E92&SUBSYS_00000000&REV_00\3&11583659&0&10";
+
+    // Cartes simulées de VMware et de VirtualBox : https://pci-ids.ucw.cz, 15AD:0405 et 80EE:BEEF.
+    private const string VmwareSvga = @"PCI\VEN_15AD&DEV_0405&SUBSYS_040515AD&REV_00\3&61AAA01&0&78";
+    private const string VirtualBoxDisplay = @"PCI\VEN_80EE&DEV_BEEF&SUBSYS_040515AD&REV_00\3&267A616A&0&10";
     private const string AmdDriverKey = @"SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}\0002";
 
     private static readonly DateTime Recent = new(2026, 9, 17);
@@ -185,6 +189,54 @@ public class GpuDriverModuleTests
 
         Assert.Equal(FindingStatus.Unknown, Get(findings, "M09.gpu").Status);
         Assert.DoesNotContain(findings, f => f.Status == FindingStatus.Problem);
+    }
+
+    /// <summary>Machine virtuelle sans bus PCI : son affichage simulé est une information. Rien de lu, ou un vrai PC : toujours indéterminé.</summary>
+    [Theory]
+    [InlineData("Virtual Machine", true, FindingStatus.Info)]
+    [InlineData("Virtual Machine", false, FindingStatus.Unknown)]
+    [InlineData("Surface Laptop 7", true, FindingStatus.Unknown)]
+    public async Task The_simulated_display_of_a_virtual_machine_is_only_information(string model, bool listed, FindingStatus expected)
+    {
+        var cim = listed
+            ? new FakeCim().Answer(VideoControllerQuery, Controller("Microsoft Hyper-V Video", @"VMBUS\{00000000-0000-0000-0000-000000000000}", "10.0.26100.1", Recent, "wvmbusvideo.inf"))
+            : new FakeCim().Throw(VideoControllerQuery, new MausAccessDeniedException("refusé"));
+        var context = TestContext.Create(cim: cim, hardware: new HardwareProfile { Manufacturer = "Microsoft Corporation", Model = model });
+
+        var gpu = Get(await Detect(context, new FakeScheduling()), "M09.gpu");
+
+        Assert.Equal(expected, gpu.Status);
+        Assert.Equal(expected == FindingStatus.Info, gpu.Explanation.Contains("machine virtuelle", StringComparison.Ordinal));
+    }
+
+    /// <summary>Carte simulée sur le bus PCI, avec ou sans son pilote : la même information. Une vraie carte confiée à la machine garde ses contrôles.</summary>
+    [Theory]
+    [InlineData("VMware, Inc.", "VMware20,1", "VMware SVGA 3D", VmwareSvga, "oem3.inf")]
+    [InlineData("innotek GmbH", "VirtualBox", "Carte graphique de base Microsoft", VirtualBoxDisplay, "display.inf")]
+    public async Task A_simulated_card_on_the_pci_bus_is_only_information(string maker, string model, string name, string pnp, string inf)
+    {
+        var simulated = Controller(name, pnp, "10.0.26100.1", new DateTime(2006, 6, 21), inf);
+        var hardware = new HardwareProfile { Manufacturer = maker, Model = model };
+
+        var findings = await Detect(TestContext.Create(cim: new FakeCim().Answer(VideoControllerQuery, simulated), hardware: hardware), new FakeScheduling());
+
+        var gpu = Get(findings, "M09.gpu");
+        Assert.Equal((FindingStatus.Info, null), (gpu.Status, gpu.Advice));
+        Assert.Contains("machine virtuelle", gpu.Explanation, StringComparison.Ordinal);
+        Assert.DoesNotContain(findings, f => f.Id == "M09.basic-display-driver" || f.Id.StartsWith("M09.driver.", StringComparison.Ordinal));
+        Assert.DoesNotContain(findings, f => f.Advice?.Contains("microsoft.com/windows", StringComparison.Ordinal) == true);
+
+        var real = Controller("Carte graphique de base Microsoft", Rtx4070, "10.0.26100.1", new DateTime(2006, 6, 21), "display.inf");
+        var both = await Detect(TestContext.Create(cim: new FakeCim().Answer(VideoControllerQuery, simulated, real), hardware: hardware), new FakeScheduling());
+
+        Assert.DoesNotContain(both, f => f.Id == "M09.gpu");
+        var basic = Get(both, "M09.basic-display-driver");
+        Assert.Equal(FindingStatus.Problem, basic.Status);
+        Assert.Contains("NVIDIA", basic.Current, StringComparison.Ordinal);
+
+        // Sur un vrai PC, une carte d'un autre fabricant reste contrôlée.
+        var physical = await Detect(TestContext.Create(cim: new FakeCim().Answer(VideoControllerQuery, simulated)), new FakeScheduling());
+        Assert.DoesNotContain(physical, f => f.Id == "M09.gpu");
     }
 
     [Fact]

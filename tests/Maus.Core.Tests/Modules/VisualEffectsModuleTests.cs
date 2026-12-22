@@ -69,6 +69,27 @@ public class VisualEffectsModuleTests
         Assert.DoesNotContain(findings, f => f.Status is FindingStatus.Problem or FindingStatus.Warning);
     }
 
+    /// <summary>Les navigateurs et d'autres logiciels suivent ce seul réglage : la correction le dit, les autres n'ont rien à dire.</summary>
+    [Fact]
+    public async Task Turning_off_window_animations_says_that_sites_and_other_programs_follow()
+    {
+        var parameters = new FakeSystemParameters { MinimizeAnimation = true };
+        foreach (var action in new[] { SpiGet.ClientAreaAnimation, SpiGet.MenuAnimation, SpiGet.CursorShadow })
+        {
+            parameters.Values[action] = true;
+        }
+
+        var context = TestContext.Create(parameters: parameters);
+        var module = new VisualEffectsModule();
+        var plan = module.Plan(context, await module.DetectAsync(context, CancellationToken.None));
+
+        var animations = plan.Single(c => c.Id == "M06.client-animation");
+        Assert.True(animations.Recommended);
+        Assert.Contains("sites web", animations.Risk, StringComparison.Ordinal);
+        Assert.Contains("MAUS", animations.Risk, StringComparison.Ordinal);
+        Assert.All(plan.Where(c => c.Id is "M06.menu-animation" or "M06.cursor-shadow" or "M06.minimize-animation"), c => Assert.Null(c.Risk));
+    }
+
     [Fact]
     public async Task Tuned_settings_are_compliant()
     {

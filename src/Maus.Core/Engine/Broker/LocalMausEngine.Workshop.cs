@@ -537,7 +537,11 @@ public sealed partial class LocalMausEngine
     public async Task<RestorePointOutcome> CreateDriverRestorePointAsync(CancellationToken cancellationToken) =>
         await ToTheEndAsync(() => CreatePoint(T("MAUS : avant la suppression du pilote graphique")), cancellationToken).ConfigureAwait(false);
 
-    /// <summary>Espace des points de restauration : classe WMI Win32_ShadowStorage (UsedSpace, MaxSpace, en octets).</summary>
+    /// <summary>
+    /// Espace de toutes les copies de Windows, tous disques : classe WMI Win32_ShadowStorage (UsedSpace, MaxSpace, en octets). Les points de
+    /// restauration le partagent avec la restauration à un instant donné ; MaxSpace est une limite, pas un espace mis de côté, et les copies
+    /// les plus anciennes sont effacées quand elle est atteinte : https://learn.microsoft.com/windows/configuration/point-in-time-restore
+    /// </summary>
     internal const string ShadowStorageQuery = "SELECT UsedSpace, MaxSpace FROM Win32_ShadowStorage";
 
     public Task<RestorePointsReading> ReadRestorePointsAsync(CancellationToken cancellationToken) => Task.Run(() =>

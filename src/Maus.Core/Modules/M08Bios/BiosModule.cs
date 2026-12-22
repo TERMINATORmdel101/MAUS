@@ -114,7 +114,8 @@ public sealed class BiosModule : IAuditModule
         }
 
         cancellationToken.ThrowIfCancellationRequested();
-        var (secureBootFinding, secureBootEnabled) = DetectSecureBoot(context.Registry, _startupMode.Read());
+        var startupMode = _startupMode.Read();
+        var (secureBootFinding, secureBootEnabled) = DetectSecureBoot(context.Registry, startupMode);
         var servicing = ReadServicing(context.Registry);
         var (servicingEvents, waitsForBitLocker) = DetectServicingEvents(context, secureBootEnabled, target);
         findings.Add(DetectCertificateStatus(servicing, secureBootEnabled, waitsForBitLocker || servicing.StoppedByBitLocker, target));
@@ -132,10 +133,16 @@ public sealed class BiosModule : IAuditModule
 
         // Secure Boot à réactiver : même encadré que pour une mise à jour du BIOS, avec une introduction qui parle de ce réglage.
         findings.Add(secureBootEnabled == false && secureBootFinding.Status != FindingStatus.Info
-            ? secureBootFinding with { Callout = bitLocker.BiosSettingCallout }
+            ? secureBootFinding with { Callout = bitLocker.BiosSettingCallout(context.Hardware.IsVirtualMachine) }
             : secureBootFinding);
         findings.Add(DetectBitLocker(bitLocker));
         findings.Add(DetectBoard(board, boardRow, target));
+        if (context.Hardware.IsVirtualMachine)
+        {
+            // Pas de BIOS à mettre à jour ici : l'encadré d'avant une mise à jour n'a pas lieu d'être, celui de Secure Boot reste.
+            return Task.FromResult<IReadOnlyList<Finding>>([.. findings.Select(f => InVirtualMachine(f, startupMode, PageAdvice(target)))]);
+        }
+
         findings.Add(DescribeUpdateMethod(context, target));
 
         // L'encadré va dans le constat BitLocker et partout où MAUS parle de mettre à jour le BIOS.
@@ -144,6 +151,51 @@ public sealed class BiosModule : IAuditModule
         return Task.FromResult<IReadOnlyList<Finding>>(
             [.. findings.Select(f => f.Id == BitLockerId || f.Advice?.Contains(warning, StringComparison.Ordinal) == true ? f with { Callout = callout } : f)]);
     }
+
+    /// <summary>
+    /// Machine virtuelle : ni carte mère, ni page de fabricant, ni BIOS à mettre à jour ici. Les états et les textes « Constaté » ne changent
+    /// pas, sauf l'âge du BIOS, qui n'est plus qu'une information.
+    /// </summary>
+    /// <param name="pageAdvice">Renvoi vers le fabricant, à retirer de tous les conseils du module.</param>
+    private static Finding InVirtualMachine(Finding finding, int? startupMode, string pageAdvice) => finding.Id switch
+    {
+        "M08.bios-age" when finding.Status is FindingStatus.Ok or FindingStatus.Info => finding with
+        {
+            Status = FindingStatus.Info,
+            Severity = Severity.Info,
+            Expected = null,
+            Explanation = T("Ce PC est une machine virtuelle : son BIOS est simulé par le logiciel de virtualisation, son âge ne dit rien du matériel réel."),
+            Advice = null,
+        },
+        "M08.bios-age" => finding with { Advice = null },
+        "M08.board" => finding with
+        {
+            Title = T("Carte mère"),
+            Explanation = T("Ce PC est une machine virtuelle : ce modèle est celui que le logiciel de virtualisation annonce, il n'y a pas de BIOS à télécharger."),
+            Advice = null,
+        },
+        SecureBootId when finding.Status == FindingStatus.Warning => finding with
+        {
+            Advice = StartupMode.BeforeChanging(startupMode) + " " + StartupMode.InVirtualMachine,
+        },
+
+        // Secure Boot n'est une information qu'en mode hérité.
+        SecureBootId when finding.Status == FindingStatus.Info => finding with { Advice = StartupMode.LegacyAdvice(isVirtualMachine: true) },
+        _ when finding.Advice?.Contains(pageAdvice, StringComparison.Ordinal) != true => finding,
+        "M08.intel-microcode" => finding with
+        {
+            Advice = T("Ce PC est une machine virtuelle : le microcode se met à jour sur le PC qui l'héberge. Lancez MAUS sur ce PC pour le vérifier."),
+        },
+        "M08.dbdefault" => finding with
+        {
+            Advice = T("Ne restaurez pas les clés Secure Boot par défaut dans les paramètres de cette machine virtuelle : Windows pourrait ne plus démarrer."),
+        },
+        _ => finding with
+        {
+            Advice = T("Ce PC est une machine virtuelle : son micrologiciel est fourni par le logiciel de virtualisation. Installez les mises à jour de Windows dans cette machine virtuelle, " +
+                "et gardez le logiciel de virtualisation à jour sur le PC qui l'héberge. Ne désactivez pas Secure Boot."),
+        },
+    };
 
     private static Finding DetectBiosAge(CimQuery bios, BiosTarget target, AuditContext context)
     {
@@ -331,7 +383,7 @@ public sealed class BiosModule : IAuditModule
                 Current = StartupMode.LegacyCurrent,
                 FormerCurrent = value == 0 ? T("désactivé") : T("non renseigné"),
                 Explanation = explanation + " " + StartupMode.LegacyExplanation,
-                Advice = StartupMode.LegacyAdvice,
+                Advice = StartupMode.LegacyAdvice(isVirtualMachine: false),
             },
             1 => new Finding
             {

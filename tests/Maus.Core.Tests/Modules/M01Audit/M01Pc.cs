@@ -140,6 +140,10 @@ internal sealed class M01Pc
 
     public bool HardwareManaged { get; set; }
 
+    public string Manufacturer { get; set; } = string.Empty;
+
+    public string Model { get; set; } = string.Empty;
+
     /// <summary>1 = BIOS hérité, 2 = UEFI, <c>null</c> = illisible.</summary>
     public int? StartupMode { get; set; } = 2;
 
@@ -190,7 +194,7 @@ internal sealed class M01Pc
             Registry,
             Cim,
             Commands,
-            hardware: new HardwareProfile { FormFactor = FormFactor.Desktop, IsManaged = HardwareManaged, ManagementUnknown = ManagementUnknown },
+            hardware: new HardwareProfile { FormFactor = FormFactor.Desktop, Manufacturer = Manufacturer, Model = Model, IsManaged = HardwareManaged, ManagementUnknown = ManagementUnknown },
             windows: Windows,
             elevated: Elevated,
             now: Now,

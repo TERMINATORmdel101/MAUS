@@ -5,7 +5,9 @@
 // KeepIfUsed (garder si utilisé), Keep (garder), AlwaysKeep (toujours garder).
 // Sources relevées le 22/12/2026 : prise en main à distance, noms de fichiers et de services de lolrmm.io, conseil de la fiche « L'arnaque
 // au faux support technique » (cybermalveillance.gouv.fr) ; Riot Vanguard, support.riotgames.com, « What is Vanguard? » ; applications de
-// Windows, noms affichés par Windows 11 en français pour ces paquets ; Avira et McAfee, pages techloris.com, file.net et bleepingcomputer.com (« mcui_exe », « Avira SystrayStartTrigger »).
+// Windows, noms affichés par Windows 11 en français pour ces paquets ; Avira et McAfee, pages techloris.com, file.net et bleepingcomputer.com (« mcui_exe », « Avira SystrayStartTrigger ») ; Firefox lancé
+// à l'ouverture de session, début du nom de sa valeur Run : searchfox.org/firefox-main/source/toolkit/modules/launchonlogin/WindowsLaunchOnLogin.sys.mjs. Brave : « BraveSoftware » seul est le nom de son outil de
+// mise à jour (« BraveSoftware Update », github.com/brave/omaha, omaha/main.scons), pas du navigateur : il reste non répertorié.
 // Avira et McAfee : seulement les noms de l'antivirus. Leurs autres outils (McAfee Security Scan Plus, simple outil de diagnostic d'après
 // techdows.com…) ne sont pas une protection à « toujours garder ».
 {
@@ -49,6 +51,14 @@
       "advice": "BrowserSettings",
       "loses": "le navigateur s'ouvre un peu plus lentement la première fois",
       "recommendation": "Désactiver dans les réglages du navigateur : « Boost de démarrage » dans Edge (Système et performances), « Continuer à exécuter les applications en arrière-plan » dans Chrome."
+    },
+    {
+      "id": "browsers-other",
+      "label": "Autres navigateurs",
+      "item": "navigateur",
+      "advice": "DependsOnUse",
+      "loses": "le navigateur s'ouvre un peu plus lentement la première fois",
+      "recommendation": "À désactiver si vous ne voulez pas que ce navigateur se lance avec Windows : il s'ouvre toujours quand vous cliquez dessus."
     },
     {
       "id": "windows-apps",
@@ -99,6 +109,14 @@
       "recommendation": "À garder : ce composant accompagne un pilote de votre matériel."
     },
     {
+      "id": "privacy",
+      "label": "Mots de passe et VPN",
+      "item": "mots de passe ou VPN",
+      "advice": "DependsOnUse",
+      "loses": "le remplissage des mots de passe ou la connexion VPN attendent que vous ouvriez l'application",
+      "recommendation": "À garder si vous voulez que ce soit prêt dès l'ouverture de session, par exemple un VPN qui doit toujours être actif."
+    },
+    {
       "id": "security",
       "label": "Sécurité",
       "item": "sécurité",
@@ -133,8 +151,9 @@
     { "name": "Deezer", "family": "media", "names": [ "Deezer" ], "executables": [ "Deezer.exe" ], "packages": [ "Deezer." ] },
     { "name": "Microsoft Edge (Boost de démarrage)", "family": "browsers", "names": [ "MicrosoftEdgeAutoLaunch" ] },
     { "name": "Google Chrome (applications en arrière-plan)", "family": "browsers", "names": [ "GoogleChromeAutoLaunch" ] },
-    { "name": "Opera", "family": "browsers", "names": [ "Opera Browser Assistant", "Opera GX", "Opera Stable" ], "executables": [ "browser_assistant.exe" ] },
-    { "name": "Brave", "family": "browsers", "names": [ "BraveSoftware", "BraveAutoLaunch" ] },
+    { "name": "Opera", "family": "browsers-other", "names": [ "Opera Browser Assistant", "Opera GX", "Opera Stable" ], "executables": [ "browser_assistant.exe" ] },
+    { "name": "Brave", "family": "browsers-other", "names": [ "BraveAutoLaunch" ] },
+    { "name": "Mozilla Firefox", "family": "browsers-other", "names": [ "Mozilla-Firefox-" ] },
     { "name": "Mobile connecté", "family": "windows-apps", "packages": [ "Microsoft.YourPhone" ] },
     { "name": "Appareils mobiles", "family": "windows-apps", "packages": [ "MicrosoftWindows.CrossDevice" ] },
     { "name": "Terminal Windows", "family": "windows-apps", "packages": [ "Microsoft.WindowsTerminal" ] },
@@ -180,14 +199,14 @@
     { "name": "Kaspersky", "family": "security", "names": [ "Kaspersky" ], "executables": [ "avpui.exe" ] },
     { "name": "Norton", "family": "security", "names": [ "Norton" ], "executables": [ "NortonUI.exe" ] },
     { "name": "ESET", "family": "security", "names": [ "ESET Security", "ESET Main" ], "executables": [ "egui.exe" ] },
-    { "name": "Bitwarden", "family": "security", "names": [ "Bitwarden" ], "executables": [ "Bitwarden.exe" ] },
-    { "name": "1Password", "family": "security", "names": [ "1Password" ], "executables": [ "1Password.exe" ] },
-    { "name": "KeePass", "family": "security", "names": [ "KeePass" ], "executables": [ "KeePass.exe", "KeePassXC.exe" ] },
-    { "name": "Dashlane", "family": "security", "names": [ "Dashlane" ], "executables": [ "Dashlane.exe" ] },
-    { "name": "NordVPN", "family": "security", "names": [ "NordVPN" ], "executables": [ "NordVPN.exe" ] },
-    { "name": "Proton VPN", "family": "security", "names": [ "ProtonVPN", "Proton VPN" ], "executables": [ "ProtonVPN.exe" ] },
-    { "name": "ExpressVPN", "family": "security", "names": [ "ExpressVPN" ], "executables": [ "ExpressVPN.exe" ] },
-    { "name": "Surfshark", "family": "security", "names": [ "Surfshark" ], "executables": [ "Surfshark.exe" ] },
-    { "name": "Mullvad VPN", "family": "security", "names": [ "Mullvad" ], "executables": [ "Mullvad VPN.exe" ] }
+    { "name": "Bitwarden", "family": "privacy", "names": [ "Bitwarden" ], "executables": [ "Bitwarden.exe" ] },
+    { "name": "1Password", "family": "privacy", "names": [ "1Password" ], "executables": [ "1Password.exe" ] },
+    { "name": "KeePass", "family": "privacy", "names": [ "KeePass" ], "executables": [ "KeePass.exe", "KeePassXC.exe" ] },
+    { "name": "Dashlane", "family": "privacy", "names": [ "Dashlane" ], "executables": [ "Dashlane.exe" ] },
+    { "name": "NordVPN", "family": "privacy", "names": [ "NordVPN" ], "executables": [ "NordVPN.exe" ] },
+    { "name": "Proton VPN", "family": "privacy", "names": [ "ProtonVPN", "Proton VPN" ], "executables": [ "ProtonVPN.exe" ] },
+    { "name": "ExpressVPN", "family": "privacy", "names": [ "ExpressVPN" ], "executables": [ "ExpressVPN.exe" ] },
+    { "name": "Surfshark", "family": "privacy", "names": [ "Surfshark" ], "executables": [ "Surfshark.exe" ] },
+    { "name": "Mullvad VPN", "family": "privacy", "names": [ "Mullvad" ], "executables": [ "Mullvad VPN.exe" ] }
   ]
 }
