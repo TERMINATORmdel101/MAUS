@@ -531,8 +531,8 @@ public sealed partial class LocalMausEngine
         return protector.IsTrustedTree(folder);
     }
 
-    public Task<RestorePointOutcome> CreateDriverRestorePointAsync(CancellationToken cancellationToken) =>
-        Task.Run(() => CreatePoint(T("MAUS : avant la suppression du pilote graphique")), cancellationToken);
+    public async Task<RestorePointOutcome> CreateDriverRestorePointAsync(CancellationToken cancellationToken) =>
+        await ToTheEndAsync(() => CreatePoint(T("MAUS : avant la suppression du pilote graphique")), cancellationToken).ConfigureAwait(false);
 
     /// <summary>Espace des points de restauration : classe WMI Win32_ShadowStorage (UsedSpace, MaxSpace, en octets).</summary>
     internal const string ShadowStorageQuery = "SELECT UsedSpace, MaxSpace FROM Win32_ShadowStorage";
@@ -561,8 +561,8 @@ public sealed partial class LocalMausEngine
         return new RestorePointsReading(restore.GetProtectionState(drive), points, used, max);
     }, cancellationToken);
 
-    public Task<RestorePointOutcome> CreateRestorePointAsync(CancellationToken cancellationToken) =>
-        Task.Run(() => CreatePoint(T("MAUS : point créé à la main")), cancellationToken);
+    public async Task<RestorePointOutcome> CreateRestorePointAsync(CancellationToken cancellationToken) =>
+        await ToTheEndAsync(() => CreatePoint(T("MAUS : point créé à la main")), cancellationToken).ConfigureAwait(false);
 
     /// <summary>Le <c>try</c> couvre aussi la préparation du contexte, qui peut lever hors de la création du point.</summary>
     private RestorePointOutcome CreatePoint(string description)

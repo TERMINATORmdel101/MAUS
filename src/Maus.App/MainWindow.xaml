@@ -438,10 +438,12 @@
                                     <controls:RingGauge Value="14" Thickness="16" Track="Transparent" Stroke="{DynamicResource MausAccent}" IsHitTestVisible="False"
                                                         appearance:Motion.Spin="{Binding IsRunning, Mode=OneWay}"
                                                         Visibility="{Binding IsRunning, Converter={StaticResource BoolToVisibility}}" />
-                                    <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
+                                    <!-- Un peu plus haut que le centre, là où l'anneau est plus large ; un mot trop long pour lui est réduit. -->
+                                    <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Margin="0,0,0,20">
                                         <TextBlock appearance:Motion.RollingText="{Binding ScoreText}" FontSize="46" FontWeight="Bold" HorizontalAlignment="Center" Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
                                         <!-- Avant le premier audit : couleur du texte du thème (suit un changement de thème) ; ensuite, couleur du score. -->
-                                        <TextBlock Text="{Binding ScoreWord}" FontWeight="SemiBold" HorizontalAlignment="Center">
+                                        <Viewbox StretchDirection="DownOnly" MaxWidth="124" HorizontalAlignment="Center">
+                                        <TextBlock Text="{Binding ScoreWord}" FontWeight="SemiBold">
                                             <TextBlock.Style>
                                                 <Style TargetType="TextBlock" BasedOn="{StaticResource MausText}">
                                                     <Style.Triggers>
@@ -452,7 +454,10 @@
                                                 </Style>
                                             </TextBlock.Style>
                                         </TextBlock>
-                                        <TextBlock Text="{x:Static app:Ui.HealthCaption}" FontSize="{StaticResource FontSizeNote}" Opacity="{DynamicResource MutedOpacity}" HorizontalAlignment="Center" />
+                                        </Viewbox>
+                                        <Viewbox StretchDirection="DownOnly" MaxWidth="112" HorizontalAlignment="Center">
+                                            <TextBlock Text="{x:Static app:Ui.HealthCaption}" FontSize="{StaticResource FontSizeNote}" Opacity="{DynamicResource MutedOpacity}" />
+                                        </Viewbox>
                                     </StackPanel>
                                 </Grid>
                                 <!-- Après des corrections : l'anneau avance et la différence s'affiche. -->

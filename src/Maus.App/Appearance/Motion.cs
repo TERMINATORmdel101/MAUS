@@ -29,7 +29,6 @@ public static partial class Motion
     /// <summary>Animations autorisées (réglé par <see cref="AppearanceManager"/>).</summary>
     public static bool IsEnabled { get; set; } = true;
 
-    /// <summary>Anime le contenu d'un <see cref="TabControl"/> quand l'onglet choisi change.</summary>
     /// <summary>Quand la valeur passe à vrai, la page défile jusqu'à cet élément (carte choisie depuis un autre onglet).</summary>
     public static readonly DependencyProperty BringIntoViewWhenProperty = DependencyProperty.RegisterAttached(
         "BringIntoViewWhen", typeof(bool), typeof(Motion), new PropertyMetadata(false, OnBringIntoViewWhenChanged));
@@ -88,6 +87,7 @@ public static partial class Motion
     /// <summary>Hauteur du début d'une réponse ramené à l'écran.</summary>
     private const double AnswerStart = 200;
 
+    /// <summary>Anime le contenu d'un <see cref="TabControl"/> quand l'onglet choisi change.</summary>
     public static readonly DependencyProperty AnimateSelectionProperty = DependencyProperty.RegisterAttached(
         "AnimateSelection", typeof(bool), typeof(Motion), new PropertyMetadata(false, OnAnimateSelectionChanged));
 

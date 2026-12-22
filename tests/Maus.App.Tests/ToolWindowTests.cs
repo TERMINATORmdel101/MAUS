@@ -108,6 +108,30 @@ public sealed class ToolWindowTests
         Assert.Contains("SFC : aucun fichier abîmé.", bench.ViewModel.FixReport, StringComparison.Ordinal);
     });
 
+    [Fact]
+    public void The_repair_says_that_its_window_can_be_closed_but_not_maus_nor_the_pc() => UiThread.Run(() =>
+    {
+        using var bench = new TestBench { Answer = (_, _) => false };
+        bench.ViewModel.RepairWindowsCommand.Execute(null);
+
+        var question = Assert.Single(bench.Questions).Message;
+        var intro = Maus.Core.Modules.M02Repair.RepairConsole.Intro;
+        foreach (var text in new[] { question, intro })
+        {
+            Assert.DoesNotContain("ne fermez pas", text, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("ne quittez pas MAUS", text, StringComparison.Ordinal);
+        }
+
+        Assert.Contains("la réparation continuera", question, StringComparison.Ordinal);
+        Assert.Contains("la réparation continue", intro, StringComparison.Ordinal);
+        Assert.Contains("n'éteignez pas le PC", intro, StringComparison.Ordinal);
+
+        // Le bouton nommé est bien celui de la page Corrections.
+        Assert.Contains("« " + Ui.ReviewRepair + " »", intro, StringComparison.Ordinal);
+        Assert.DoesNotContain("RunToolAsync", bench.Fake.Calls);
+        return Task.CompletedTask;
+    });
+
     /// <summary>La réparation peut finir pendant des corrections : leur compte rendu ne doit pas faire disparaître son résultat.</summary>
     [Fact]
     public void The_result_of_a_repair_that_ends_during_fixes_stays_in_their_report() => UiThread.Run(async () =>

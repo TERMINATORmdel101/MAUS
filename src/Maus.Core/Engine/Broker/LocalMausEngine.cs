@@ -21,7 +21,7 @@ public sealed partial class LocalMausEngine : IMausEngine
     /// <summary>MAUS se ferme (<see cref="FinishBeforeClosing"/>) : plus aucune correction ne commence.</summary>
     private readonly CancellationTokenSource _closing = new();
 
-    /// <summary>Opérations en cours qui ne se coupent pas : corrections, annulation, retrait puis redétection d'une carte graphique.</summary>
+    /// <summary>Opérations en cours qui ne se coupent pas : corrections, annulation, création d'un point de restauration, retrait puis redétection d'une carte graphique.</summary>
     private readonly List<Task> _unfinished = [];
     private AuditContext? _context;
     private IReadOnlyList<ModuleResult> _results = [];
@@ -298,8 +298,9 @@ public sealed partial class LocalMausEngine : IMausEngine
 
     /// <summary>
     /// MAUS lancé en administrateur se ferme : son moteur vit dans le même processus, qui ne doit pas s'arrêter au milieu d'une
-    /// écriture. La correction commencée va au bout et les suivantes ne sont pas faites ; une annulation, ou une carte graphique
-    /// retirée, va au bout elle aussi. L'attente est bornée, comme pour le moteur séparé (<see cref="EngineServer.DrainTimeout"/>).
+    /// écriture. La correction commencée va au bout et les suivantes ne sont pas faites ; une annulation, un point de restauration
+    /// en cours de création ou une carte graphique retirée va au bout aussi. L'attente est bornée, comme pour le moteur séparé
+    /// (<see cref="EngineServer.DrainTimeout"/>).
     /// </summary>
     /// <returns><c>false</c> si une opération est toujours en cours après <paramref name="limit"/>.</returns>
     public bool FinishBeforeClosing(TimeSpan limit)

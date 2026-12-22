@@ -330,7 +330,7 @@ public partial class App : Application
         var watch = new Maus.Core.Platform.FinishingWatch(tryTakeLock, () => Maus.Core.Platform.SingleInstance.IsAnotherFinishing());
         var waited = Views.QuestionWindow.WaitWhile(
             Texts.T("MAUS finit avant de se fermer"),
-            Texts.T("Le MAUS fermé il y a un instant termine ce qu'il avait commencé : une correction, une annulation ou la redétection d'une carte graphique. Celui-ci s'ouvrira tout seul dès que ce sera fini, en moins de deux minutes."),
+            Texts.T("Le MAUS fermé il y a un instant termine ce qu'il avait commencé : une correction, une annulation, un point de restauration ou la redétection d'une carte graphique. Celui-ci s'ouvrira tout seul dès que ce sera fini, en moins de deux minutes."),
             Texts.T("Ne pas attendre"),
             watch.KeepWaiting);
         return watch.Taken ? true : waited ? null : false;
@@ -597,16 +597,16 @@ public partial class App : Application
         }
     }
 
-    /// <summary>
-    /// Audit hebdomadaire lancé par le Planificateur de tâches : lecture seule, score gardé dans l'historique (sauf score
-    /// partiel), résumé gardé pour la carte « Dernier audit », notification seulement s'il y a un problème rouge, avec les
-    /// modules non vérifiés. Rien n'est envoyé.
-    /// </summary>
     /// <summary>Sans droits, le fichier protégé ne se lit pas : ses choix sont recopiés dans celui de l'utilisateur à chaque enregistrement.</summary>
     private static UserPreferences ScheduledAuditPreferences() => ProcessElevation.IsElevated()
         ? FilePreferencesStore.CreateDefault().Load()
         : new FilePreferencesStore(FilePreferencesStore.UserDirectory, new UserDirectoryProtector()).Load();
 
+    /// <summary>
+    /// Audit hebdomadaire lancé par le Planificateur de tâches : lecture seule, score gardé dans l'historique (sauf score
+    /// partiel), résumé gardé pour la carte « Dernier audit », notification seulement s'il y a un problème rouge, avec les
+    /// modules non vérifiés. Rien n'est envoyé.
+    /// </summary>
     private async Task RunScheduledAuditAsync()
     {
         try

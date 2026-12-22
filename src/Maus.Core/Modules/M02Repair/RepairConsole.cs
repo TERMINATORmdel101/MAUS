@@ -14,7 +14,7 @@ public static class RepairConsole
     private static readonly string[] DismArguments = ["/Online", "/Cleanup-Image", "/RestoreHealth"];
     private static readonly string[] SfcArguments = ["/scannow"];
 
-    public static string Intro => T("Réparation des fichiers de Windows par les outils de Microsoft : DISM puis SFC. Ne fermez pas cette fenêtre : cela prend souvent 10 à 30 minutes.");
+    public static string Intro => T("Réparation des fichiers de Windows par les outils de Microsoft : DISM puis SFC. Cela prend souvent 10 à 30 minutes. Vous pouvez fermer cette fenêtre : la réparation continue, et « Revoir l'avancement », dans Corrections, la rouvre. D'ici la fin, n'éteignez pas le PC et ne quittez pas MAUS.");
 
     /// <param name="run">Lance un outil de System32 : nom du fichier, arguments, encodage de sa sortie, qui reçoit ses lignes ; rend son code de sortie.</param>
     /// <param name="line">Reçoit le texte à afficher.</param>

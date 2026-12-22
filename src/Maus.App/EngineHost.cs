@@ -27,8 +27,8 @@ public static class EngineHost
 
     /// <summary>
     /// Fin de MAUS : le moteur rend ce qu'il tient (mesure de latence, capteurs). L'attente est bornée : une bibliothèque de
-    /// capteurs bloquée ne doit jamais garder le processus en vie sans fenêtre. MAUS lancé en administrateur : la correction ou
-    /// l'annulation commencée finit d'abord, avec la même limite que le moteur séparé.
+    /// capteurs bloquée ne doit jamais garder le processus en vie sans fenêtre. MAUS lancé en administrateur : la correction,
+    /// l'annulation ou le point de restauration commencé finit d'abord, avec la même limite que le moteur séparé.
     /// </summary>
     /// <param name="windowsIsEnding">Windows s'arrête : il ne laisse que quelques secondes, l'attente reste courte.</param>
     internal static void Close(bool windowsIsEnding = false)

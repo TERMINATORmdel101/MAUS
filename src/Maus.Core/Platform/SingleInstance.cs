@@ -12,8 +12,8 @@ public static partial class SingleInstance
     private const string FinishingSignal = @"Local\MAUS.FinEnCours";
 
     /// <summary>
-    /// MAUS n'a plus de fenêtre mais finit une correction, une annulation ou la redétection d'une carte graphique : le MAUS suivant
-    /// le sait, l'attend et ne propose pas de le fermer. À libérer à la fin ; <c>null</c> si Windows refuse le signal.
+    /// MAUS n'a plus de fenêtre mais finit une correction, une annulation, un point de restauration ou la redétection d'une carte
+    /// graphique : le MAUS suivant le sait, l'attend et ne propose pas de le fermer. À libérer à la fin ; <c>null</c> si Windows refuse le signal.
     /// </summary>
     public static IDisposable? AnnounceFinishing(string name = FinishingSignal)
     {

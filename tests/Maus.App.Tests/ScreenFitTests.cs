@@ -162,6 +162,30 @@ public sealed class ScreenFitTests
         return Task.CompletedTask;
     });
 
+    [Fact]
+    public void The_question_of_the_engine_is_never_taller_than_the_screen() => UiThread.Run(() =>
+    {
+        var window = new Views.EngineConfirmationWindow("Essai", "Une question.", new Maus.Core.Engine.Broker.EngineConfirmationGate(() => TimeSpan.Zero));
+
+        Assert.Equal(SizeToContent.Height, window.SizeToContent);
+        Assert.Equal(SystemParameters.WorkArea.Height, window.MaxHeight);
+        Assert.True(window.Topmost);
+        return Task.CompletedTask;
+    });
+
+    [Fact]
+    public void The_acceptance_of_the_warnings_wraps_and_keeps_its_name() => UiThread.Run(() =>
+    {
+        var box = Views.WelcomeWindow.AcceptBox();
+
+        var text = Assert.IsType<TextBlock>(box.Content);
+        Assert.Equal(TextWrapping.Wrap, text.TextWrapping);
+        Assert.Equal(Maus.Core.Legal.Disclaimer.Acceptance, text.Text);
+        Assert.Equal(text.Text, System.Windows.Automation.AutomationProperties.GetName(box));
+        Assert.NotEqual(true, box.IsChecked);
+        return Task.CompletedTask;
+    });
+
     /// <summary>Parent des fenêtres qui ne reçoivent que des messages (<c>HWND_MESSAGE</c>, winuser.h) : jamais affichées.</summary>
     private static readonly IntPtr MessageOnly = new(-3);
 }

@@ -118,6 +118,9 @@ internal sealed class EngineConfirmationWindow : Window
         _text = new ScrollViewer { Content = body, MaxHeight = Controls.ScreenFit.TextHeight(420), VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false };
         layout.Children.Add(_text);
         Content = layout;
+
+        // Quoi que dise la question, la fenêtre ne dépasse pas l'écran : seul son texte se réduit et défile.
+        Controls.ScreenFit.Apply(this);
         Controls.ScreenFit.RiseWhenGrowing(this);
 
         _timer = new DispatcherTimer(DispatcherPriority.Normal, Dispatcher) { Interval = RefreshEvery };

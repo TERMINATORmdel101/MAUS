@@ -485,7 +485,7 @@ public sealed partial class MainViewModel
         var message = T("MAUS va lancer deux outils officiels de Microsoft et afficher leur progression :") + Environment.NewLine
             + T("• DISM répare la copie de référence de Windows en la comparant à Windows Update (connexion Internet conseillée) ;") + Environment.NewLine
             + T("• SFC remplace ensuite les fichiers système abîmés par une copie saine.") + Environment.NewLine + Environment.NewLine
-            + T("Vos fichiers, vos applications et vos réglages ne sont pas touchés. Comptez 10 à 30 minutes : ne fermez pas la fenêtre, gardez le PC branché, puis redémarrez-le.");
+            + T("Vos fichiers, vos applications et vos réglages ne sont pas touchés. Comptez 10 à 30 minutes. Vous pourrez fermer la fenêtre qui montre l'avancement : la réparation continuera. Gardez le PC branché et allumé et ne quittez pas MAUS avant la fin, puis redémarrez le PC.");
         if (_results.SelectMany(r => r.Findings).Any(f => f.Id == "M02.pending-reboot" && f.Status is FindingStatus.Warning or FindingStatus.Problem))
         {
             message += Environment.NewLine + Environment.NewLine

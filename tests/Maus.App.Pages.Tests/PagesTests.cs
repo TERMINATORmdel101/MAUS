@@ -110,6 +110,74 @@ public sealed class PagesTests(HiddenMaus maus) : IClassFixture<HiddenMaus>
         await FinishAsync();
     });
 
+    /// <summary>1080p agrandi à 200 % : 960 x 492 utiles. Le bouton « Fermer » reste dans la fenêtre, et le texte garde sa place.</summary>
+    [Fact]
+    public Task Text_windows_keep_their_close_button_on_a_small_screen() => maus.RunAsync(async () =>
+    {
+        Window[] windows = [new DisclaimerWindow(), new HelpSummaryWindow("Mon problème :\nrésumé", "Rien n'est envoyé."), new ScoreWindow(HealthScore.Explain([Result("M06")]))];
+        foreach (var window in windows)
+        {
+            var name = window.GetType().Name;
+            Controls.ScreenFit.Apply(window, new Size(960, 492));
+            var height = double.IsNaN(window.Height) ? window.MaxHeight : window.Height;
+            Assert.InRange(height, 0, 492);
+
+            // Sans le titre ni les bords que Windows ajoute, comptés larges.
+            var inside = new Size(window.Width - 16, height - 40);
+            await ShowAsync(window, name, inside);
+            var content = (FrameworkElement)window.Content;
+            var close = Find<Button>(content).Single(b => b.IsCancel);
+            Assert.InRange(content.RenderSize.Height, 0, inside.Height);
+            Assert.True(new Rect(content.RenderSize).Contains(close.TransformToAncestor(content).TransformBounds(new Rect(close.RenderSize))), name + " : bouton coupé");
+            Assert.True(Find<ScrollViewer>(content).Max(s => s.ViewportHeight) > 120, name + " : texte écrasé");
+        }
+
+        await FinishAsync();
+    });
+
+    private static readonly string[] Languages = ["fr", "en", "es", "de", "pt-BR"];
+    private static readonly string[] ScoreWords = ["partiel", "excellent", "bon", "à améliorer", "à corriger en priorité", "dernier audit", "audit en cours", "lancez l'audit"];
+
+    [Fact]
+    public Task The_words_under_the_score_never_touch_the_ring() => maus.RunAsync(async () =>
+    {
+        HiddenMaus.UseMode(technician: true);
+        var (window, _) = HiddenMaus.Open();
+        var content = (FrameworkElement)window.Content;
+        await ShowAsync(window, "accueil complet");
+        var word = Find<TextBlock>(content).Single(t => BindingOperations.GetBinding(t, TextBlock.TextProperty)?.Path.Path == nameof(MainViewModel.ScoreWord));
+        var caption = Find<TextBlock>(content).Single(t => t.Text == Ui.HealthCaption);
+        var ring = Find<Controls.RingGauge>(content).First(r => r is { Halo: true, ActualWidth: > 100 });
+        var free = (ring.ActualWidth / 2) - ring.Thickness;
+        foreach (var language in Languages)
+        {
+            var translations = Maus.Core.Localization.Texts.Load(language);
+            string In(string french) => language == "fr" ? french : translations[french];
+            caption.SetCurrentValue(TextBlock.TextProperty, In("santé du PC · sur 100"));
+            foreach (var shown in ScoreWords.Select(In))
+            {
+                word.SetCurrentValue(TextBlock.TextProperty, shown);
+                content.UpdateLayout();
+                Assert.InRange(FarthestCorner(word, ring), 1, free);
+                Assert.InRange(FarthestCorner(caption, ring), 1, free);
+
+                // Réduit au besoin, mais toujours lisible : jamais sous 10.
+                Assert.InRange(word.FontSize * word.TransformToVisual(ring).TransformBounds(new Rect(0, 0, 1, 1)).Height, 10, 14);
+                Assert.InRange(caption.FontSize * caption.TransformToVisual(ring).TransformBounds(new Rect(0, 0, 1, 1)).Height, 10, 11);
+            }
+        }
+
+        await FinishAsync();
+    });
+
+    /// <summary>Distance entre le centre de l'anneau et le coin du texte le plus éloigné.</summary>
+    private static double FarthestCorner(TextBlock text, Controls.RingGauge ring)
+    {
+        var box = text.TransformToVisual(ring).TransformBounds(new Rect(text.RenderSize));
+        var center = new Point(ring.ActualWidth / 2, ring.ActualHeight / 2);
+        return new[] { box.TopLeft, box.TopRight, box.BottomLeft, box.BottomRight }.Max(corner => (corner - center).Length);
+    }
+
     [Fact]
     public Task No_window_can_appear_on_the_pc_that_runs_these_tests() => maus.RunAsync(() =>
     {
@@ -258,9 +326,10 @@ public sealed class PagesTests(HiddenMaus maus) : IClassFixture<HiddenMaus>
     }
 
     /// <summary>Mesure et place le contenu de la fenêtre, comme à l'écran mais sans l'afficher, puis laisse WPF finir.</summary>
-    private async Task ShowAsync(Window window, string what)
+    private Task ShowAsync(Window window, string what) => ShowAsync(window, what, new Size(1240, 960));
+
+    private async Task ShowAsync(Window window, string what, Size size)
     {
-        var size = new Size(1240, 960);
         var content = (FrameworkElement)window.Content;
         try
         {

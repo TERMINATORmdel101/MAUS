@@ -17,7 +17,7 @@ public sealed class WelcomeWindow : Window
     /// <param name="DontAskAgain">Ne plus proposer le choix du mode à l'ouverture.</param>
     public sealed record Answer(bool Accepted, bool? AllFeatures, bool DontAskAgain);
 
-    private readonly CheckBox _accept = new() { Margin = new Thickness(0, 10, 0, 0) };
+    private readonly CheckBox _accept = AcceptBox();
     private readonly CheckBox _dontAsk = ElevationOfferWindow.DontAskBox();
     private readonly List<Button> _continueButtons = [];
     private bool? _allFeatures;
@@ -50,8 +50,6 @@ public sealed class WelcomeWindow : Window
         full.SetResourceReference(StyleProperty, "SoftButton");
         full.Click += (_, _) => new DisclaimerWindow() { Owner = this }.ShowDialog();
         warnings.Children.Add(full);
-        _accept.Content = Maus.Core.Legal.Disclaimer.Acceptance;
-        AutomationProperties.SetName(_accept, Maus.Core.Legal.Disclaimer.Acceptance);
         _accept.Checked += (_, _) => RefreshButtons();
         _accept.Unchecked += (_, _) => RefreshButtons();
         warnings.Children.Add(_accept);
@@ -91,6 +89,15 @@ public sealed class WelcomeWindow : Window
         layout.Children.Add(buttons);
         Content = layout;
         RefreshButtons();
+    }
+
+    /// <summary>Case d'acceptation des avertissements ; son texte passe à la ligne si la fenêtre est étroite.</summary>
+    internal static CheckBox AcceptBox()
+    {
+        var text = Maus.Core.Legal.Disclaimer.Acceptance;
+        var box = new CheckBox { Content = new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap }, Margin = new Thickness(0, 10, 0, 0) };
+        AutomationProperties.SetName(box, text);
+        return box;
     }
 
     private Button Continue(string label, bool? allFeatures, bool primary)

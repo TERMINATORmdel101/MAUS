@@ -780,6 +780,32 @@ public sealed class EngineChannelTests
         Assert.Equal("Action annulée : rien n'a changé.", outcome.Message);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task An_administrator_window_that_closes_waits_for_the_restore_point_and_starts_no_other(bool beforeDriver)
+    {
+        var registry = new FakeRegistry();
+        using var release = new ManualResetEventSlim();
+        var restore = new FakeSystemRestore { CreateHang = release };
+        var audit = TestContext.Create(registry, elevated: true);
+        using var local = new LocalMausEngine(new AuditEngine([]), () => audit, context => TestFixContext.Create(context, registry, restore: restore), new MemoryPreferencesStore(), new InMemoryJournalStore());
+        Task<RestorePointOutcome> Create() => beforeDriver ? local.CreateDriverRestorePointAsync(CancellationToken.None) : local.CreateRestorePointAsync(CancellationToken.None);
+
+        var point = Create();
+        Assert.True(await Eventually(() => restore.CreateCalls == 1));
+        Assert.False(local.FinishBeforeClosing(TimeSpan.FromMilliseconds(50)));
+        release.Set();
+
+        // La fréquence que MAUS pose à 0 pendant la création est remise, elle aussi.
+        Assert.True(local.FinishBeforeClosing(Patience));
+        Assert.True((await point).Succeeded);
+        Assert.Null(registry.GetDword(RegistryHive.LocalMachine, @"SOFTWARE\Microsoft\Windows NT\CurrentVersion\SystemRestore", "SystemRestorePointCreationFrequency"));
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(Create);
+        Assert.Equal(1, restore.CreateCalls);
+    }
+
     [Fact]
     public async Task An_administrator_window_that_closes_finishes_the_whole_undo()
     {
