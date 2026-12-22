@@ -3,6 +3,7 @@ using Maus.Core.Follow;
 using Maus.Core.Hardware;
 using Maus.Core.Platform;
 using Maus.Core.Workshop;
+using Maus.Core.Workshop.Benchmark;
 using Maus.Core.Workshop.Memory;
 
 namespace Maus.App.Pages.Tests;
@@ -68,6 +69,44 @@ internal static class InventedPc
     /// <summary>Les pièces de la fiche « J'ai changé une pièce ».</summary>
     public static IReadOnlyList<HardwarePart> Parts { get; } = [new(PartKind.Screen, "ecran-essai", Screen), new(PartKind.Graphics, "carte-essai", Graphics)];
 
+    /// <summary>
+    /// Trois passes du benchmark : une d'une autre édition, puis deux qui se comparent, avec un pilote changé entre elles. La
+    /// dernière a un test de chaque sorte et ses capteurs.
+    /// </summary>
+    public static IReadOnlyList<BenchmarkReport> BenchmarkRuns { get; } =
+    [
+        Run(1, 9000) with { Version = "0.8.5", Edition = 0 },
+        Run(2, 10000),
+        Run(3, 10500) with { GpuDriver = "2.0", RayTracingScore = 9000 },
+    ];
+
+    /// <summary>Deux résultats du même test, de quoi montrer une courbe et ses lignes.</summary>
+    public static IReadOnlyList<BenchmarkEntry> Scores { get; } =
+    [
+        new("cpu-single", 100, true, new DateTimeOffset(2026, 1, 3, 12, 0, 0, TimeSpan.Zero)),
+        new("cpu-single", 110, true, new DateTimeOffset(2026, 1, 4, 12, 0, 0, TimeSpan.Zero), "détail d'essai"),
+    ];
+
+    /// <summary>Un lecteur analysé, avec une ligne de chaque sorte : dossier connu, gros fichier, petits fichiers, dossier illisible.</summary>
+    public static SpaceReport Space()
+    {
+        var pagefile = new SpaceFile(@"X:\pagefile.sys", "pagefile.sys", 2L << 30);
+        var root = new SpaceNode { Path = @"X:\", Name = "X:", Bytes = 6L << 30, OtherBytes = 1L << 30, OtherFiles = 12 };
+        root.Folders.Add(new SpaceNode { Path = @"X:\Windows.old", Name = "Windows.old", Bytes = 3L << 30, Parent = root });
+        root.Folders.Add(new SpaceNode { Path = @"X:\Essai", Name = "Essai", Inaccessible = true, Parent = root });
+        root.BigFiles.Add(pagefile);
+        return new SpaceReport(root, [pagefile], 13, 2, 1, TimeSpan.FromSeconds(1));
+    }
+
+    /// <summary>Une ligne de plantage et une qui n'en est pas une, une source lue et une qui ne l'est pas.</summary>
+    public static CrashTimeline Crashes { get; } = new(
+        [
+            new(new DateTime(2026, 1, 4, 12, 0, 0), true, CrashTimelineKind.BlueScreen, "Code d'arrêt d'essai"),
+            new(new DateTime(2026, 1, 3), false, CrashTimelineKind.Update, "Correctif d'essai"),
+        ],
+        [new("Écrans bleus", CrashTimelineState.Found, 1), new("Corrections de MAUS", CrashTimelineState.NotRead)],
+        new DateTime(2026, 1, 5));
+
     public static SensorReading Sensors() => new(
         new SensorSnapshot
         {
@@ -84,4 +123,32 @@ internal static class InventedPc
             Readings = [new HardwareReading("Processeur d'essai", ReadingGroup.Cpu, "Température", ReadingKind.Temperature, 50)],
         },
         new SensorState(PawnIoInstalled: true, "1.0", EngineElevated: true, Failure: null, IsStalled: false, CpuMaxC: 100));
+
+    private static BenchmarkReport Run(int day, double points)
+    {
+        var sensors = new BenchmarkSensorSummary { Samples = 10, MaxTemperatureC = 60, AverageClockMhz = 1500, AveragePowerWatts = 100, LimitTemperatureC = 90, ThermalSlowdownPercent = 0, HardwareBrakePercent = 0 };
+        return new BenchmarkReport
+        {
+            Date = new DateTimeOffset(2026, 1, day, 12, 0, 0, TimeSpan.Zero),
+            Edition = BenchmarkScoring.CurrentEdition,
+            Api = "Direct3D 12",
+            Gpu = Graphics,
+            Cpu = "Processeur d'essai",
+            GpuDriver = "1.0",
+            WindowsBuild = "26200.1000",
+            Threads = 16,
+            RenderResolution = "1920×1080",
+            Tests =
+            [
+                new BenchmarkTestResult("fractal", "gpu", 60, "images par seconde", points, 40) { Sensors = sensors },
+                new BenchmarkTestResult("galaxy", "gpu", 30, "images par seconde", points / 2, 20) { Sensors = sensors },
+                new BenchmarkTestResult("cpu-render", "cpu", 100, "millions de rayons par seconde", points) { Sensors = sensors },
+                new BenchmarkTestResult("raytracing", "rt", 30, "images par seconde", 9000, 20) { Sensors = sensors },
+            ],
+            GpuScore = points,
+            CpuScore = points,
+            OverallScore = points,
+            Completed = true,
+        };
+    }
 }

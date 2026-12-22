@@ -27,15 +27,17 @@ using Maus.Core.Modules.M20Software;
 using Maus.Core.Preferences;
 using Maus.Core.Reporting;
 using Maus.Core.Simple;
+using Maus.Core.Workshop.Benchmark;
 
 namespace Maus.App.Pages.Tests;
 
 /// <summary>
 /// Chaque page de MAUS se charge, avec ses vraies ressources : une ressource hors de portée, une valeur du mauvais type ou une
 /// liaison mal écrite se voit ici, et non à l'ouverture de la page chez l'utilisateur. Les listes du matériel, des mesures, des
-/// processus, des pilotes et des barrettes montrent un PC inventé (<see cref="InventedPc"/>). Ne sont pas contrôlées les lignes des
-/// listes remplies par une action (test, benchmark, analyse de l'espace, diagnostic, chronologie des plantages). Les
-/// lecteurs et les cartes graphiques à choisir (Tests, Stockage) restent ceux de ce PC, lus sans rien modifier et pas jugés.
+/// processus, des pilotes et des barrettes montrent un PC inventé (<see cref="InventedPc"/>). Les listes qu'une action remplit (test,
+/// benchmark, analyse de l'espace, diagnostic, chronologie des plantages) ont chacune leur essai, sans que l'action soit faite :
+/// aucun test, aucun benchmark et aucune analyse ne tourne. Les lecteurs et les cartes graphiques à choisir (Tests, Stockage)
+/// restent ceux de ce PC, lus sans rien modifier et pas jugés.
 /// </summary>
 public sealed class PagesTests(HiddenMaus maus) : IClassFixture<HiddenMaus>
 {
@@ -67,6 +69,146 @@ public sealed class PagesTests(HiddenMaus maus) : IClassFixture<HiddenMaus>
 
         // L'audit a rangé ses résultats là où ce processus a son profil.
         Assert.True(File.Exists(Path.Combine(maus.DataFolder, "audit-snapshots.json")));
+        await FinishAsync();
+    });
+
+    /// <summary>
+    /// Benchmark : le classement, la comparaison, l'historique et le détail d'une carte de score, comme après trois passes. Elles sont
+    /// écrites dans le profil emprunté et relues par la page elle-même.
+    /// </summary>
+    [Fact]
+    public Task The_benchmark_page_shows_every_line_of_its_lists() => maus.RunAsync(async () =>
+    {
+        HiddenMaus.UseMode(technician: true);
+        var store = BenchmarkHistoryStore.CreateDefault();
+        Assert.StartsWith(maus.DataFolder, store.FilePath, StringComparison.OrdinalIgnoreCase);
+        try
+        {
+            foreach (var run in InventedPc.BenchmarkRuns)
+            {
+                store.Add(run);
+            }
+
+            var (window, model) = HiddenMaus.Open();
+            var workshop = model.Workshop;
+            model.GoToCommand.Execute(MainViewModel.TabBenchmark);
+            await UntilAsync(() => workshop.HasBenchmark, "Benchmark, lecture de l'historique");
+            workshop.BenchmarkRanking.Single(r => r.CanCompare).Compare.Execute(null);
+            await ShowAsync(window, "Benchmark rempli");
+
+            // La passe d'une autre édition est dans l'historique, sous son titre, et pas dans le classement.
+            AssertRows(window, "Workshop.BenchmarkRanking", 2);
+            AssertRows(window, "Workshop.BenchmarkRuns", 3);
+            Assert.Contains(workshop.BenchmarkRuns, r => r.HasMarker);
+            Assert.Contains(workshop.BenchmarkRuns, r => r.HasEditionHeading);
+
+            Assert.NotEmpty(workshop.BenchmarkCompareRows);
+            AssertRows(window, "Workshop.BenchmarkCompareRows", workshop.BenchmarkCompareRows.Count);
+
+            Find<Button>((DependencyObject)window.Content).Single(b => Equals(b.Tag, "gpu")).RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            await ShowAsync(window, "détail de la carte graphique");
+            AssertRows(window, window.BenchmarkOverlay.DetailRows.ItemsSource, "détail de la carte graphique, tests");
+            AssertRows(window, window.BenchmarkOverlay.DetailChips.ItemsSource, "détail de la carte graphique, capteurs");
+            await FinishAsync();
+        }
+        finally
+        {
+            File.Delete(store.FilePath);
+        }
+    });
+
+    /// <summary>Stockage : les dossiers, les petits fichiers et les plus gros fichiers, comme après une analyse.</summary>
+    [Fact]
+    public Task The_storage_page_shows_every_line_of_an_analysis() => maus.RunAsync(async () =>
+    {
+        HiddenMaus.UseMode(technician: false);
+        maus.Bench.Fake.Answers["ScanSpaceAsync"] = _ => InventedPc.Space();
+        var (window, model) = HiddenMaus.Open();
+        var workshop = model.Workshop;
+        model.GoToCommand.Execute(30 + WorkshopViewModel.SectionStorage);
+
+        // Un lecteur inventé, choisi juste avant : la liste des vrais lecteurs peut arriver ensuite, elle ne change plus rien.
+        var drive = new TestOption<string>("X:", @"X:\");
+        workshop.Drives.Add(drive);
+        workshop.Drive = drive;
+        workshop.ScanCommand.Execute(null);
+        await UntilAsync(() => workshop.HasLargestFiles && workshop.IsNotScanning, "Stockage, fin de l'analyse");
+        await ShowAsync(window, "Stockage après une analyse");
+
+        AssertRows(window, "Workshop.SpaceEntries", 4);
+        AssertRows(window, "Workshop.LargestFiles", 1);
+        Assert.Equal(2, workshop.SpaceEntries.Count(e => e.HasHint));
+        await FinishAsync();
+    });
+
+    /// <summary>Processus : les causes d'un diagnostic, avec et sans module à ouvrir. La minute de mesure n'est pas faite.</summary>
+    [Fact]
+    public Task The_processes_page_shows_every_cause_of_a_diagnosis() => maus.RunAsync(async () =>
+    {
+        HiddenMaus.UseMode(technician: false);
+        var (window, model) = HiddenMaus.Open();
+        var causes = model.Workshop.ProcessList.Causes;
+        causes.Add(new CauseViewModel("Cause d'essai", "Explication d'essai", "Voir le module d'essai", new AsyncCommand(() => { })));
+        causes.Add(new CauseViewModel("Autre cause d'essai", "Explication d'essai", string.Empty));
+        model.GoToCommand.Execute(30 + WorkshopViewModel.SectionProcesses);
+        await ShowAsync(window, "Processus après un diagnostic");
+
+        AssertRows(window, "Workshop.ProcessList.Causes", 2);
+        await FinishAsync();
+    });
+
+    /// <summary>
+    /// Tests : les lignes du bilan complet, les pastilles des cœurs et les résultats précédents. Ces derniers sont écrits dans le profil
+    /// emprunté et relus par la page elle-même.
+    /// </summary>
+    [Fact]
+    public Task The_tests_page_shows_every_line_of_its_results() => maus.RunAsync(async () =>
+    {
+        // Les pastilles des cœurs sont dans une carte du mode technicien.
+        HiddenMaus.UseMode(technician: true);
+        var (window, model) = HiddenMaus.Open();
+        var workshop = model.Workshop;
+        try
+        {
+            foreach (var score in InventedPc.Scores)
+            {
+                workshop.ScoreHistory.Add(score);
+            }
+
+            workshop.FullCheckLines.Add("Processeur : ligne d'essai");
+            workshop.FullCheckLines.Add("Mémoire : ligne d'essai");
+            workshop.CoreChips.Add(new CoreChipViewModel("Cœur 0 · stable", Tone.Mint));
+            workshop.CoreChips.Add(new CoreChipViewModel("Cœur 1 · figé", Tone.Rose));
+            model.GoToCommand.Execute(30 + WorkshopViewModel.SectionTests);
+            await UntilAsync(() => workshop.HasScores, "Tests, lecture des résultats précédents");
+            workshop.ScoreKind = workshop.ScoreKinds.Single(k => k.Value == "cpu-single");
+            await ShowAsync(window, "Tests avec des résultats");
+
+            AssertRows(window, "Workshop.FullCheckLines", 2);
+            AssertRows(window, "Workshop.CoreChips", 2);
+            AssertRows(window, "Workshop.ScoreLines", 2);
+            await FinishAsync();
+        }
+        finally
+        {
+            File.Delete(Path.Combine(maus.DataFolder, "benchmarks.json"));
+        }
+    });
+
+    /// <summary>Suivi : la carte « Mon PC a planté » après sa lecture. Les journaux de ce PC ne sont pas ouverts.</summary>
+    [Fact]
+    public Task The_follow_page_shows_every_line_of_the_crash_timeline() => maus.RunAsync(async () =>
+    {
+        HiddenMaus.UseMode(technician: false);
+        var (window, model) = HiddenMaus.Open();
+        model.CrashTimelineSource = _ => InventedPc.Crashes;
+        model.GoToCommand.Execute(MainViewModel.TabFollow);
+        model.ReadCrashTimelineCommand.Execute(null);
+        await UntilAsync(() => model.HasCrashTimelineLines, "Suivi, lecture de la ligne du temps");
+        await ShowAsync(window, "Suivi avec la ligne du temps");
+
+        AssertRows(window, nameof(MainViewModel.CrashTimelineSections), 2);
+        AssertRows(window, nameof(MainViewModel.CrashTimelineRows), 2);
         await FinishAsync();
     });
 
@@ -986,6 +1128,21 @@ public sealed class PagesTests(HiddenMaus maus) : IClassFixture<HiddenMaus>
     {
         var shown = Find<ItemsControl>((DependencyObject)window.Content).FirstOrDefault(c => ReferenceEquals(c.ItemsSource, list));
         Assert.True(shown?.ItemContainerGenerator.ContainerFromIndex(0) is FrameworkElement { ActualHeight: > 0 }, $"{what} : liste vide ou pas affichée ({list.GetType()})");
+    }
+
+    /// <summary>
+    /// Toutes les lignes de la liste liée à ce chemin sont construites, avec leur modèle. La liste est cherchée par sa liaison : MAUS
+    /// refait certaines listes à chaque lecture, comme le classement du benchmark.
+    /// </summary>
+    private static void AssertRows(MainWindow window, string path, int count)
+    {
+        var shown = Find<ItemsControl>((DependencyObject)window.Content).Where(c => BindingOperations.GetBinding(c, ItemsControl.ItemsSourceProperty)?.Path.Path == path).ToList();
+        Assert.True(shown.Count == 1, $"{shown.Count} liste(s) de la page affichée ont « {path} » pour ItemsSource, au lieu d'une");
+        Assert.True(shown[0].Items.Count == count, $"« {path} » : {shown[0].Items.Count} ligne(s) au lieu de {count}");
+        for (var i = 0; i < count; i++)
+        {
+            Assert.True(shown[0].ItemContainerGenerator.ContainerFromIndex(i) is FrameworkElement { ActualHeight: > 0 }, $"« {path} » : la ligne {i} n'est pas construite, la liste est cachée ou hors de la page");
+        }
     }
 
     /// <summary>Mesure et place le contenu de la fenêtre, comme à l'écran mais sans l'afficher, puis laisse WPF finir.</summary>
