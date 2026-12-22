@@ -3,7 +3,7 @@ using System.Text.Json;
 
 namespace Maus.Bench.Render;
 
-/// <summary>Matière d'un modèle glTF (PBR « métal-rugosité » du format, chemins des images sur le disque).</summary>
+/// <summary>Matière d'un modèle glTF (PBR « métal-rugosité » du format, noms des images livrées, voir <see cref="SceneFiles"/>).</summary>
 internal sealed record GltfMaterial(
     string Name,
     string? BaseColor,
@@ -41,15 +41,15 @@ internal sealed class GltfModel
 
     public Vector3 Max { get; private set; } = new(float.MinValue);
 
-    public static GltfModel Load(string path)
+    public static GltfModel Load(string name)
     {
-        var folder = Path.GetDirectoryName(path)!;
-        using var document = JsonDocument.Parse(File.ReadAllText(path));
+        var folder = name[..(name.LastIndexOf('/') + 1)];
+        using var document = JsonDocument.Parse(SceneFiles.Read(name));
         var root = document.RootElement;
-        var buffers = root.GetProperty("buffers").EnumerateArray().Select(b => File.ReadAllBytes(Path.Combine(folder, b.GetProperty("uri").GetString()!))).ToArray();
+        var buffers = root.GetProperty("buffers").EnumerateArray().Select(b => SceneFiles.Read(folder + b.GetProperty("uri").GetString())).ToArray();
         var views = root.GetProperty("bufferViews").EnumerateArray().ToArray();
         var accessors = root.GetProperty("accessors").EnumerateArray().ToArray();
-        var images = root.TryGetProperty("images", out var imageList) ? imageList.EnumerateArray().Select(i => Path.Combine(folder, i.GetProperty("uri").GetString()!)).ToArray() : [];
+        var images = root.TryGetProperty("images", out var imageList) ? imageList.EnumerateArray().Select(i => folder + i.GetProperty("uri").GetString()).ToArray() : [];
         var textures = root.TryGetProperty("textures", out var textureList) ? textureList.EnumerateArray().Select(t => t.GetProperty("source").GetInt32()).ToArray() : [];
         string? Image(JsonElement owner, string name) =>
             owner.TryGetProperty(name, out var reference) && reference.TryGetProperty("index", out var index) ? images[textures[index.GetInt32()]] : null;

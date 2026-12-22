@@ -1,7 +1,8 @@
 # La Terre vue de l'orbite : note technique
 
 Benchmark 2.0, 96 s. Au catalogue (`BenchmarkSuite`) : en démonstration, sans score, dans la suite livrée ; notée dans la suite
-nouvelle, avec une référence encore provisoire ; ou seule, par `--scene terre`. Quatre images de la NASA (domaine public) sont embarquées ; tout le reste est calculé.
+nouvelle, avec une référence encore provisoire ; ou seule, par `--scene terre`. Quatre images de la NASA (domaine public) sont livrées à
+côté de MAUS.exe, dans `Assets/Terre` ; tout le reste est calculé.
 
 ## Ce que la scène montre
 
@@ -50,7 +51,7 @@ Unités : kilomètres, centre de la Terre à l'origine, pôle nord en +y, longit
 | `TerreScene.cs` | Route d'une image, constantes b1, réglages de travail et d'essai |
 | `TerreCamera.cs`, `TerreLook.cs` | Orbite, soleil, lune et regard ; exposition, étalonnage, éclat des sources |
 | `TerreAtmosphere.cs` | Coefficients de l'air, table de transmittance |
-| `TerreTextures.cs`, `Assets/` | Images de la NASA et leurs niveaux, texture de détail calculée |
+| `TerreTextures.cs`, `Assets/` | Images de la NASA et leurs niveaux, texture de détail calculée ; fichiers lus et contrôlés par `Render/SceneFiles.cs` |
 | `TerreLensFilm.cs` | Objectif et film |
 | `Cpu/TerreWeather.cs`, `Cpu/TerreCpuThread.cs` | Vent, orages, éclairs ; fil du processeur |
 | `Shaders/terre_common.hlsli`, `terre_orbit.hlsl` | Constantes, ressources, lois de diffusion ; les deux passes |

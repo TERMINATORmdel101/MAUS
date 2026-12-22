@@ -2,6 +2,7 @@ using System.IO.Compression;
 using System.Numerics;
 using System.Runtime.InteropServices;
 using Maus.Bench.Gpu;
+using Maus.Bench.Render;
 
 namespace Maus.Bench.Scenes.Montagne;
 
@@ -18,6 +19,9 @@ internal sealed class MontagneRelief
     public const float Cell = 16.886f;
 
     public const float HalfExtent = Size * Cell * 0.5f;
+
+    /// <summary>Le relief livré à côté de MAUS.exe, dans Assets/Montagne.</summary>
+    public const string FileName = "Montagne/montagne_relief.r16.gz";
 
     private static readonly Lazy<MontagneRelief> Shared = new(Load);
 
@@ -103,8 +107,7 @@ internal sealed class MontagneRelief
 
     private static MontagneRelief Load()
     {
-        using var stream = typeof(MontagneRelief).Assembly.GetManifestResourceStream("Maus.Bench.Montagne.montagne_relief.r16.gz")
-            ?? throw new InvalidOperationException("montagne : relief absent de Maus.Bench.dll");
+        using var stream = SceneFiles.Open(FileName);
         using var gzip = new GZipStream(stream, CompressionMode.Decompress);
         var raw = new byte[Size * Size * 2];
         gzip.ReadExactly(raw);

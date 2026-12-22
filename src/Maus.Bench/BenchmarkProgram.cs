@@ -53,27 +53,18 @@ public static partial class BenchmarkProgram
         }
 
         Maus.Core.Localization.Texts.Use(options.Language);
+        return Start(options, SceneFiles.Folder, options.CaptureFolder is null ? Pass : Capture);
+    }
+
+    /// <summary>Contrôle les fichiers des scènes, puis fait la passe ou les captures ; une panne avant la fin rend un code que l'Atelier explique.</summary>
+    /// <param name="sceneFolder"><see cref="SceneFiles.Folder"/> ; un autre dossier seulement dans les tests.</param>
+    /// <param name="work"><see cref="Pass"/> ou <see cref="Capture"/> : ni fenêtre ni carte graphique avant elle.</param>
+    internal static int Start(BenchOptions options, string sceneFolder, Func<BenchOptions, int> work)
+    {
         try
         {
-            if (options.CaptureFolder is not null)
-            {
-                return Capture(options);
-            }
-
-            BenchmarkReport report;
-            int exitCode;
-            using (var runner = new BenchmarkRunner(options))
-            {
-                report = runner.Run();
-                exitCode = ExitCode(runner.StoppedForSafety, runner.DeviceWasLost, runner.Interrupted, report.Error);
-            }
-
-            if (options.ResultFile is { } file)
-            {
-                File.WriteAllText(file, BenchmarkHistoryStore.Serialize(report));
-            }
-
-            return exitCode;
+            CheckFiles(options, sceneFolder);
+            return work(options);
         }
         catch (Exception ex) when (StartFailureCode(ex) is { } code)
         {
@@ -85,15 +76,35 @@ public static partial class BenchmarkProgram
         }
     }
 
+    /// <summary>La passe, dans sa fenêtre en plein écran.</summary>
+    private static int Pass(BenchOptions options)
+    {
+        BenchmarkReport report;
+        int exitCode;
+        using (var runner = new BenchmarkRunner(options))
+        {
+            report = runner.Run();
+            exitCode = ExitCode(runner.StoppedForSafety, runner.DeviceWasLost, runner.Interrupted, report.Error);
+        }
+
+        if (options.ResultFile is { } file)
+        {
+            File.WriteAllText(file, BenchmarkHistoryStore.Serialize(report));
+        }
+
+        return exitCode;
+    }
+
     /// <summary>
-    /// Code de sortie d'une panne avant la passe : 3 = carte perdue, 7 = aucune carte graphique utilisable, 4 = autre refus de Direct3D ou de
-    /// Windows ; <c>null</c> : une erreur du programme, laissée à Windows.
+    /// Code de sortie d'une panne avant la passe : 3 = carte perdue, 7 = aucune carte graphique utilisable, 8 = image des
+    /// scènes absente, illisible ou abîmée, 4 = autre refus de Direct3D ou de Windows ; <c>null</c> : une erreur du programme, laissée à Windows.
     /// </summary>
     internal static int? StartFailureCode(Exception exception) => exception switch
     {
         DeviceLostException => 3,
         SharpGen.Runtime.SharpGenException ex when DeviceLost.IsLoss(ex) => 3,
         NoGraphicsCardException => BenchmarkOutcome.NoGraphicsCard,
+        SceneFileException => BenchmarkOutcome.MissingFiles,
         SharpGen.Runtime.SharpGenException or InvalidOperationException or IOException or UnauthorizedAccessException => 4,
         _ => null,
     };
@@ -153,6 +164,24 @@ public static partial class BenchmarkProgram
     internal static IReadOnlyList<BenchScene> CreateScenes(IReadOnlyCollection<string> only) => only.Count == 0
         ? ScenesOf(BenchmarkSuite.Current.Scored)
         : [.. AllScenes.Where(s => only.Contains(s.Id)).Select(s => s.Create())];
+
+    /// <summary>Les scènes de la passe demandée, avant de savoir si la carte gère le lancer de rayons.</summary>
+    internal static IReadOnlyList<BenchScene> ScenesFor(BenchOptions options) => options.Only == "cpu" ? []
+        : options.Demonstration ? ScenesOf(BenchmarkSuite.Current.Demonstrations)
+        : CreateScenes(options.Scenes);
+
+    /// <summary>Avant la première image : les fichiers des scènes demandées sont tous là et entiers, sinon rien ne commence.</summary>
+    /// <exception cref="SceneFileException">Un fichier est absent, illisible ou abîmé.</exception>
+    private static void CheckFiles(BenchOptions options, string sceneFolder)
+    {
+        foreach (var scene in options.CaptureFolder is null ? ScenesFor(options) : CreateScenes(options.Scenes))
+        {
+            using (scene)
+            {
+                SceneFiles.Check(sceneFolder, scene.Files);
+            }
+        }
+    }
 
     /// <summary>Les scènes de ces fiches, dans leur ordre ; les calculs du processeur sont faits à part (<see cref="CreateCpuTests"/>).</summary>
     internal static IReadOnlyList<BenchScene> ScenesOf(IEnumerable<BenchmarkItem> items) =>

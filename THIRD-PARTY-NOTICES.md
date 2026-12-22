@@ -40,9 +40,9 @@ MAUS (GPL-3.0-only) utilise les bibliothèques libres suivantes, sans les modifi
 | `carved_wooden_elephant` (1K) | Modèle : éléphant en bois sculpté | Greg Zaal |
 | `antique_katana_01` (1K) | Modèle : katana ancien | Tal Swicegood |
 
-**Images de la Terre de la NASA** (domaine public : les images produites par la NASA ne sont pas protégées par le droit d'auteur aux États-Unis ; utilisation et redistribution libres, la NASA demande d'être citée comme source et que son nom ne serve pas à suggérer un soutien ; https://www.nasa.gov/nasa-brand-center/images-and-media/). La scène « La Terre vue de l'orbite » (benchmark 2.0, hors de la passe normale) embarque dans Maus.Bench.dll quatre images réduites et réencodées en JPEG (36,2 Mo en tout) à partir de ces originaux, téléchargés le 4/11/2026 depuis les pages de Visible Earth et de NASA Earth Observatory, aujourd'hui servies par science.nasa.gov (les adresses visibleearth.nasa.gov et earthobservatory.nasa.gov y renvoient) :
+**Images de la Terre de la NASA** (domaine public : les images produites par la NASA ne sont pas protégées par le droit d'auteur aux États-Unis ; utilisation et redistribution libres, la NASA demande d'être citée comme source et que son nom ne serve pas à suggérer un soutien ; https://www.nasa.gov/nasa-brand-center/images-and-media/). La scène « La Terre vue de l'orbite » (benchmark 2.0, hors de la passe normale) utilise quatre images réduites et réencodées en JPEG, dans le dossier `Assets/Terre` livré à côté de MAUS.exe (36,2 Mo en tout), à partir de ces originaux, téléchargés le 4/11/2026 depuis les pages de Visible Earth et de NASA Earth Observatory, aujourd'hui servies par science.nasa.gov (les adresses visibleearth.nasa.gov et earthobservatory.nasa.gov y renvoient) :
 
-| Fichier embarqué | Original (taille) | Source exacte | Crédit |
+| Fichier livré | Original (taille) | Source exacte | Crédit |
 |---|---|---|---|
 | `terre_surface.jpg` (16 384 × 8 192, 21,7 Mo) | `world.200407.3x21600x10800.jpg` (21 125 326 octets) | https://assets.science.nasa.gov/content/dam/science/esd/eo/images/bmng/bmng-base/july/world.200407.3x21600x10800.jpg | NASA Earth Observatory, Reto Stöckli, Blue Marble Next Generation (juillet 2004) |
 | `terre_relief.jpg` (16 384 × 8 192, 10,5 Mo ; terres et fonds marins réunis) | `gebco_08_rev_elev_21600x10800.jpg` (14 107 764 octets) | https://assets.science.nasa.gov/content/dam/science/esd/eo/images/bmng/topography/gebco_08_rev_elev_21600x10800.jpg | NASA Earth Observatory, d'après GEBCO_08 (Blue Marble Next Generation, topographie) |
@@ -52,7 +52,7 @@ MAUS (GPL-3.0-only) utilise les bibliothèques libres suivantes, sans les modifi
 
 Rien d'autre n'a été téléchargé (ni programme ni script). Le relief, la mer, les nuages en volume, l'atmosphère, la lueur de l'air, les étoiles et les éclairs sont calculés par MAUS (diffusion de Rayleigh et Mie de Bruneton et Neyret, paramétrage de la transmittance de Bruneton 2017, phase de Cornette et Shanks, diffusion multiple des nuages par octaves de Wrenninge, pentes de la mer de Cox et Munk, tourbillons de Lamb et Oseen).
 
-**Benchmark 2.0, « Aube en montagne »** (`src/Maus.Bench/Scenes/Montagne/Assets`, embarqués dans `Maus.Bench.dll`, 14,0 Mo) : le code et les shaders sont écrits pour MAUS ; le relief et six matières viennent de sources libres, sans texte ni marque dans l'image.
+**Benchmark 2.0, « Aube en montagne »** (`src/Maus.Bench/Scenes/Montagne/Assets`, livrés à côté de MAUS.exe dans `Assets/Montagne`, 14,0 Mo) : le code et les shaders sont écrits pour MAUS ; le relief et six matières viennent de sources libres, sans texte ni marque dans l'image.
 
 | Fichier | Source et adresse | Licence |
 |---|---|---|

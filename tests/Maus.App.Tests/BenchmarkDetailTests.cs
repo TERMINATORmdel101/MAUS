@@ -223,6 +223,7 @@ public sealed class BenchmarkDetailTests
         Assert.Equal(WorkshopViewModel.FailureText(null, startedAt), End(4));
         Assert.Equal(WorkshopViewModel.SafetyStopText(null, startedAt), End(5));
         Assert.Equal(WorkshopViewModel.InterruptedText(null, startedAt), End(BenchmarkOutcome.Interrupted));
+        Assert.Equal("Le benchmark n'a pas démarré. " + BenchmarkTexts.MissingFiles, End(BenchmarkOutcome.MissingFiles));
         Assert.Contains("ne donne pas de score", WorkshopViewModel.EndText(new BenchmarkOutcome(0), () => null, startedAt, demonstration: true), StringComparison.Ordinal);
         Assert.Equal(BenchmarkTexts.DemonstrationInterrupted, WorkshopViewModel.EndText(new BenchmarkOutcome(BenchmarkOutcome.Interrupted), () => null, startedAt, demonstration: true));
         Assert.Contains("(code 42)", End(42), StringComparison.Ordinal);

@@ -1,7 +1,7 @@
 # Aube en montagne : note technique
 
 Benchmark 2.0, 96 s. Au catalogue (`BenchmarkSuite`) : en démonstration, sans score, dans la suite livrée ; notée dans la suite
-nouvelle, avec une référence encore provisoire ; ou seule, par `--scene montagne`. Un relief réel et neuf photographies libres sont embarqués (14,0 Mo, sources dans `THIRD-PARTY-NOTICES.md`) ; tout le reste est
+nouvelle, avec une référence encore provisoire ; ou seule, par `--scene montagne`. Un relief réel et neuf photographies libres sont livrés à côté de MAUS.exe, dans `Assets/Montagne` (14,0 Mo, sources dans `THIRD-PARTY-NOTICES.md`) ; tout le reste est
 calculé. Longueurs en mètres : x vers l'est, z vers le nord, y l'altitude.
 
 ## Ce que la scène montre
@@ -67,7 +67,7 @@ cases, numéros, arbres), t13 couverture de la forêt, t14 pied des arbres, t15 
 | `MontagneScene.cs` | Trajet, étalonnage, route d'une image, envoi de la forêt, réglages d'essai |
 | `MontagneSky.cs` | Soleil, chauffage des pentes, vent, d'après le temps |
 | `MontagneRelief.cs` | Relief réel, 2 048 × 2 048 altitudes à 16,9 m (34,6 km de côté), replié en miroir au bord |
-| `MontagneImages.cs`, `Assets/` | Neuf photographies en six textures ; fichiers embarqués |
+| `MontagneImages.cs`, `Assets/` | Neuf photographies en six textures ; fichiers lus et contrôlés par `Render/SceneFiles.cs` |
 | `Cpu/MontagneAir.cs`, `Cpu/MontagneCpuThread.cs` | Mer de nuages et neige soufflée ; fil du processeur |
 | `Cpu/MontagneForest.cs`, `Cpu/MontagneSoil.cs` | Forêt placée arbre par arbre ; le sol du shader, refait sur le processeur |
 | `Shaders/montagne.hlsl` | Toutes les passes, sauf le flou du lointain ; inclut les deux suivants |
@@ -111,7 +111,7 @@ plus vif, étoiles 0,03 au plus ; seuil du halo 1,4. Albédo : neige fraîche 0,
   (l'espace en tête évite que le signe moins passe pour une option).
 - Mode léger (`--resolution 720p`, `MAUS_LIGHT`) : moitié moins de pas environ, arbres jusqu'à 6 km, photographies deux fois moins
   fines.
-- `MontagneSceneTests` vérifie aussi, sans carte graphique : shaders préparés avec MAUS en mode normal et léger, images embarquées, caméra à 200 m au moins
+- `MontagneSceneTests` vérifie aussi, sans carte graphique : shaders préparés avec MAUS en mode normal et léger, images livrées, caméra à 200 m au moins
   au-dessus du relief et sans secousse, rayons à moins d'un centième de pixel du calcul en double, soleil sur les sommets avant
   les vallées, règles des arbres.
 

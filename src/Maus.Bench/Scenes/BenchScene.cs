@@ -140,6 +140,9 @@ internal abstract class BenchScene : IDisposable
     /// <summary>Durée mesurée, en secondes (1 min 36 par scène), la même que sur sa fiche (<see cref="Maus.Core.Workshop.Benchmark.BenchmarkSuite"/>).</summary>
     public virtual double Duration => 96;
 
+    /// <summary>Fichiers livrés que la scène lit dans <see cref="Load"/> (<see cref="SceneFiles"/>) : contrôlés avant la passe.</summary>
+    public virtual IReadOnlyList<string> Files => [];
+
     /// <summary>Vrai si la scène dessine aussi des effets transparents après l'anticrénelage (feu, fumée).</summary>
     public virtual bool HasOverlay => false;
 

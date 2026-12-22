@@ -84,9 +84,7 @@ internal sealed class BenchmarkRunner : IDisposable
 
     public BenchmarkReport Run()
     {
-        IReadOnlyList<BenchScene> scenes = _options.Only == "cpu" ? []
-            : _options.Demonstration ? BenchmarkProgram.ScenesOf(BenchmarkSuite.Current.Demonstrations)
-            : KeepRayTracingIfPossible(BenchmarkProgram.CreateScenes(_options.Scenes));
+        var scenes = KeepRayTracingIfPossible(BenchmarkProgram.ScenesFor(_options));
         IReadOnlyList<CpuBenchTest> cpuTests = _options.Only == "gpu" || _options.Demonstration ? [] : BenchmarkProgram.CreateCpuTests(_options.Scenes);
         var total = scenes.Count + cpuTests.Count;
         _plan = [.. scenes.Select(s => (s.Id, s.Title)), .. cpuTests.Select(c => (c.Id, c.Title))];

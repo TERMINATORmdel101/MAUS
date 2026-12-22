@@ -4,7 +4,7 @@ using Maus.Bench.Render;
 namespace Maus.Bench.Scenes.Terre;
 
 /// <summary>
-/// Images de la Terre embarquées dans Maus.Bench.dll (NASA, domaine public, liste et sources : THIRD-PARTY-NOTICES.md), en
+/// Images de la Terre livrées à côté de MAUS.exe, dans Assets/Terre (NASA, domaine public, liste et sources : THIRD-PARTY-NOTICES.md), en
 /// projection équirectangulaire (longitude −180° à gauche, pôle nord en haut) : surface de juillet (Blue Marble Next Generation),
 /// relief (GEBCO : 0 à 40 = profondeur de la mer, 72 à 255 = altitude des terres), lumières de nuit (Black Marble 2016), nuages
 /// (Blue Marble). Décodées par WIC, réduites en niveaux de détail sur le processeur, puis envoyées à la carte. Mode léger : les
@@ -13,29 +13,25 @@ namespace Maus.Bench.Scenes.Terre;
 /// </summary>
 internal static class TerreTextures
 {
-    public const string Surface = "terre_surface.jpg";
-    public const string Relief = "terre_relief.jpg";
-    public const string Lights = "terre_lumieres.jpg";
-    public const string Clouds = "terre_nuages.jpg";
+    public const string Surface = "Terre/terre_surface.jpg";
+    public const string Relief = "Terre/terre_relief.jpg";
+    public const string Lights = "Terre/terre_lumieres.jpg";
+    public const string Clouds = "Terre/terre_nuages.jpg";
     public const int DetailSize = 1024;
 
     /// <summary>Valeur du relief au-dessous de laquelle c'est la mer (sur 255).</summary>
     public const float SeaBelow = 56f;
 
-    public static Stream Open(string name) =>
-        typeof(TerreTextures).Assembly.GetManifestResourceStream("Maus.Bench.Terre." + name)
-        ?? throw new InvalidOperationException("image de la Terre absente de Maus.Bench.dll : " + name);
-
     /// <summary>Image en niveaux de gris, un octet par pixel, lue directement ainsi : en quatre canaux, le relief seul prendrait 512 Mo.</summary>
     public static (byte[] Pixels, int Width, int Height) LoadGray(string name)
     {
-        using var stream = Open(name);
+        using var stream = SceneFiles.Open(name);
         return ImageFile.LoadGray(stream);
     }
 
     public static ITexture LoadColor(IGpuDevice device, string name, int skip)
     {
-        using var stream = Open(name);
+        using var stream = SceneFiles.Open(name);
         var (pixels, width, height) = ImageFile.LoadRgba(stream);
         var levels = ImageAssets.MipChain(pixels, width, height, ImageRole.Color);
         return Upload(device, levels, 4, PixelFormat.Rgba8UnormSrgb, "Terre : " + name, skip);

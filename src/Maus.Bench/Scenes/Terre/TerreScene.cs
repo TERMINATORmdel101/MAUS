@@ -49,6 +49,8 @@ internal sealed class TerreScene : BenchScene
     /// <summary>Capture seulement : chaque image attend le pas exact du processeur. Jamais pendant une mesure, où le rendu n'attend rien.</summary>
     internal bool WaitForCpu { get; init; } = VilleDevelopment.IsCapture && !TerreDevelopment.IsRemoved("attente");
 
+    public override IReadOnlyList<string> Files => [TerreTextures.Surface, TerreTextures.Relief, TerreTextures.Lights, TerreTextures.Clouds];
+
     public override void Load(SceneContext context)
     {
         _captureTurn = VilleDevelopment.TakeCaptureTurn();

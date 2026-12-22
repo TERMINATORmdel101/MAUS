@@ -47,6 +47,10 @@ public static class BenchmarkTexts
     public static string DemonstrationInterrupted =>
         T("La démonstration s'est arrêtée avant la fin : elle a été interrompue pendant plus de {0:0} secondes (mise en veille du PC, par exemple). Vous pouvez la relancer.", MeasureGap.Limit.TotalSeconds);
 
+    /// <summary>Un fichier des scènes est absent, illisible ou différent de celui livré avec MAUS.</summary>
+    public static string MissingFiles =>
+        T("Des images du benchmark manquent, sont abîmées ou ne peuvent pas être lues dans le dossier de MAUS. Que faire : réessayez ; si cela continue, réinstallez MAUS.");
+
     /// <summary>Phrase du bilan : à quelle édition appartiennent ces points.</summary>
     public static string EditionNote(BenchmarkReport report) =>
         BenchmarkScoring.EditionOf(report) < BenchmarkScoring.CurrentEdition

@@ -241,12 +241,12 @@ public class TerreSceneTests
     }
 
     [Fact]
-    public void The_nasa_images_are_embedded_and_stay_under_50_mb()
+    public void The_nasa_images_are_shipped_and_stay_under_50_mb()
     {
         long total = 0;
         foreach (var name in new[] { TerreTextures.Surface, TerreTextures.Relief, TerreTextures.Lights, TerreTextures.Clouds })
         {
-            using var stream = TerreTextures.Open(name);
+            using var stream = SceneFiles.Open(name);
             Assert.True(stream.Length > 100_000, name);
             total += stream.Length;
         }
@@ -258,7 +258,7 @@ public class TerreSceneTests
     public void The_grey_images_are_read_on_one_channel_with_the_same_values()
     {
         // Un JPEG à un canal se lit tel quel : les octets sont ceux de la lecture en quatre canaux.
-        using (var stream = TerreTextures.Open(TerreTextures.Clouds))
+        using (var stream = SceneFiles.Open(TerreTextures.Clouds))
         {
             var (rgba, width, height) = ImageFile.LoadRgba(stream);
             var before = GC.GetAllocatedBytesForCurrentThread();
@@ -350,7 +350,7 @@ public class TerreSceneTests
     /// <summary>Canaux de couleur d'un JPEG, lus dans son en-tête de trame (segments SOF0 à SOF2).</summary>
     private static int JpegChannels(string name)
     {
-        using var stream = TerreTextures.Open(name);
+        using var stream = SceneFiles.Open(name);
         using var reader = new BinaryReader(stream);
         Assert.Equal(0xD8FF, reader.ReadUInt16());
         while (true)

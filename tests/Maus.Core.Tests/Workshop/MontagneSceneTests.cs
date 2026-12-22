@@ -33,15 +33,15 @@ public class MontagneSceneTests
         Assert.NotEmpty(shaders.Get(file, entry, "ps_5_0", ("MAUS_LIGHT", "1")).Bytecode.ToArray());
     }
 
-    /// <summary>Les photographies chargées sont exactement celles que la bibliothèque embarque : aucune ne manque, aucune ne reste sans emploi.</summary>
+    /// <summary>Les photographies chargées sont exactement celles livrées avec MAUS : aucune ne manque, aucune ne reste sans emploi.</summary>
     [Fact]
-    public void The_photographs_loaded_are_exactly_the_ones_embedded()
+    public void The_photographs_loaded_are_exactly_the_ones_shipped()
     {
-        var embedded = typeof(MontagneScene).Assembly.GetManifestResourceNames()
-            .Where(n => n.StartsWith("Maus.Bench.Montagne.", StringComparison.Ordinal) && n.EndsWith(".jpg", StringComparison.Ordinal))
-            .Select(n => n["Maus.Bench.Montagne.".Length..])
+        var shipped = SceneFiles.Shipped.Keys
+            .Where(n => n.StartsWith("Montagne/", StringComparison.Ordinal) && n.EndsWith(".jpg", StringComparison.Ordinal))
+            .Select(n => n["Montagne/".Length..])
             .Order(StringComparer.Ordinal);
-        Assert.Equal(MontagneImages.Files.Order(StringComparer.Ordinal), embedded);
+        Assert.Equal(MontagneImages.Files.Order(StringComparer.Ordinal), shipped);
 
         // Chaque image garde sa taille d'origine et descend jusqu'au niveau d'un seul point.
         var levels = MontagneImages.Levels("affleurements_normale.jpg", ImageRole.Normal);

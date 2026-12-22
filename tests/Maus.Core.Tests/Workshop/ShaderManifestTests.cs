@@ -32,7 +32,7 @@ public class ShaderManifestTests(ITestOutputHelper output)
     /// <summary>
     /// Chaque scène de MAUS, trouvée dans le code et non dans une liste, est chargée en mode normal et en mode léger par le rendu logiciel de
     /// Windows : ses demandes sont exactement celles de <see cref="ShaderManifest"/>. Une image, dessinée en mode léger seulement (plus court),
-    /// montre que rien d'autre n'est demandé après le chargement.
+    /// montre que rien d'autre n'est demandé après le chargement. De même pour les fichiers d'images : ceux que la scène annonce, dans Load.
     /// </summary>
     [WarpFact]
     public void The_list_is_exactly_what_the_scenes_ask_for() => Warp.Run(
@@ -40,10 +40,20 @@ public class ShaderManifestTests(ITestOutputHelper output)
         {
             var asked = new HashSet<string>(StringComparer.Ordinal);
             var missing = new List<string>();
+            var opened = new SortedSet<string>(StringComparer.Ordinal);
+            void Note(string file) => opened.Add(file);
             var scenes = typeof(BenchScene).Assembly.GetTypes().Where(t => t.IsSubclassOf(typeof(BenchScene)) && !t.IsAbstract).ToList();
             Assert.True(scenes.Count >= 12, "Les scènes n'ont pas été trouvées : cet essai ne vérifie plus rien.");
-            LoadAll(light: false);
-            LoadAll(light: true);
+            SceneFiles.Opened += Note;
+            try
+            {
+                LoadAll(light: false);
+                LoadAll(light: true);
+            }
+            finally
+            {
+                SceneFiles.Opened -= Note;
+            }
 
             Assert.True(missing.Count == 0, "À ajouter à ShaderManifest :\n" + string.Join("\n", missing));
             var unused = ShaderManifest.All.Where(s => !asked.Contains(ShaderCompiler.Key(ShaderLibrary.Resolve(s.File, 0), s.Entry, s.Profile, s.Defines))).ToList();
@@ -68,7 +78,9 @@ public class ShaderManifestTests(ITestOutputHelper output)
                     var context = new SceneContext(device, shaders, post) { Light = light };
                     using var scene = (BenchScene)Activator.CreateInstance(type, nonPublic: true)!;
                     device.BeginFrame();
+                    opened.Clear();
                     scene.Load(context);
+                    var read = opened.ToList();
                     device.Present();
                     device.WaitIdle();
                     var loaded = watch.Elapsed;
@@ -80,6 +92,9 @@ public class ShaderManifestTests(ITestOutputHelper output)
                         device.WaitIdle();
                     }
 
+                    // Le relief de la montagne n'est lu qu'une fois par processus : un autre essai a pu le demander avant.
+                    Assert.Equal(scene.Files.Order(StringComparer.Ordinal), read.Union(scene.Files.Where(f => f == Maus.Bench.Scenes.Montagne.MontagneRelief.FileName)).Order(StringComparer.Ordinal));
+                    Assert.Equal(read, opened);
                     Assert.True(askedByLoad.Count == shaders.Requested.Count, $"{type.Name} demande un shader en dessinant : tout demander dans Load, avant la mesure.");
                     asked.UnionWith(askedByLoad);
                     output.WriteLine($"{type.Name}{(light ? ", mode léger" : "")} : chargée en {loaded.TotalSeconds:0.0} s, dessinée en {(watch.Elapsed - loaded).TotalSeconds:0.0} s");

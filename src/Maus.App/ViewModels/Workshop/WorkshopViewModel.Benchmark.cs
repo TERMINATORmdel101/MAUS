@@ -699,6 +699,7 @@ public sealed partial class WorkshopViewModel
         BenchmarkOutcome.Interrupted when demonstration => BenchmarkTexts.DemonstrationInterrupted,
         BenchmarkOutcome.Interrupted => InterruptedText(outcome.Report ?? lastRun(), startedAt),
         BenchmarkOutcome.NoGraphicsCard => T("Le benchmark n'a pas démarré : MAUS n'a trouvé aucune carte graphique utilisable. Le pilote de la carte manque peut-être : installez celui du fabricant de la carte ou du PC, puis relancez le benchmark. Le test du processeur seul en a besoin aussi, pour s'afficher."),
+        BenchmarkOutcome.MissingFiles => T("Le benchmark n'a pas démarré. {0}", BenchmarkTexts.MissingFiles),
         var code => T("Le benchmark s'est arrêté sur une erreur (code {0}). Le détail est dans l'Observateur d'événements de Windows, journal Application, source « .NET Runtime ».", code),
     };
 

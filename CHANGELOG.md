@@ -17,6 +17,7 @@ Déjà écrit, pas encore publié.
 - **Le benchmark démarre plus vite.** Ses programmes pour la carte graphique (shaders) sont préparés en fabriquant MAUS, au lieu d'être compilés sur votre PC. En mode complet, ils l'étaient à chaque passe. Il reste la courte préparation faite par le pilote de la carte.
 - **Il ne laisse plus de shaders compilés dans votre profil.** Le dossier `%LOCALAPPDATA%\MAUS\bench-shaders` des versions précédentes est vidé à la première passe enregistrée, puis retiré s'il ne contient rien d'autre.
 - **Aucune carte graphique utilisable** (pilote manquant, par exemple) : le benchmark ne donne plus un score qui serait celui du processeur. La page dit qu'il n'a pas démarré, et conseille d'installer le pilote de la carte.
+- **Images du benchmark manquantes ou abîmées** : elles sont maintenant des fichiers à côté de MAUS, contrôlés avant de commencer. S'il en manque une, la page le dit, avec quoi faire, au lieu de s'arrêter au milieu d'une passe. Une mise à jour par l'installateur retire les anciennes.
 - **Mémoire pleine** : si la mémoire du PC se remplit pendant une passe, les résultats déjà mesurés sont gardés, et MAUS dit pourquoi la passe s'est arrêtée au lieu de se fermer sans rien dire.
 
 ## 0.8.9 — 25/12/2026 — la version corrigée : plusieurs centaines de corrections, dans toutes les pages

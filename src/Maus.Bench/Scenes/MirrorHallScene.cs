@@ -108,6 +108,10 @@ internal sealed class MirrorHallScene : BenchScene
         : device.RayTracing is null ? T("carte ou pilote sans DXR 1.1")
         : null;
 
+    /// <summary>La forme des statues seulement : leurs images ne servent pas ici.</summary>
+    public override IReadOnlyList<string> Files =>
+        [.. Statues.Select(s => s.Model).Distinct().SelectMany(SceneFiles.OfPolyHaven).Where(name => !name.EndsWith(".jpg", StringComparison.Ordinal))];
+
     public override void Load(SceneContext context)
     {
         var device = context.Device;
@@ -517,8 +521,7 @@ internal sealed class MirrorHallScene : BenchScene
         {
             if (!meshes.TryGetValue(statue.Model, out var entry))
             {
-                var folder = System.IO.Path.Combine(MaterialsScene.AssetsFolder, statue.Model);
-                var model = GltfModel.Load(Directory.EnumerateFiles(folder, "*.gltf").First());
+                var model = GltfModel.Load(SceneFiles.Model(statue.Model));
                 var mesh = new HallMesh();
                 mesh.Append(model);
                 meshes[statue.Model] = entry = (hall.Add("Statue : " + statue.Model, (mesh, Material.StatueMarble)), model.Min, model.Max);

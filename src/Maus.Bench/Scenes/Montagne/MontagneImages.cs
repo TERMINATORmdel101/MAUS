@@ -10,7 +10,7 @@ namespace Maus.Bench.Scenes.Montagne;
 /// </summary>
 internal static class MontagneImages
 {
-    /// <summary>Les images embarquées, pour les tests.</summary>
+    /// <summary>Les photographies livrées à côté de MAUS.exe, dans Assets/Montagne.</summary>
     internal static readonly string[] Files =
     [
         "roche_couleur.jpg", "roche_normale.jpg", "eboulis_couleur.jpg", "eboulis_normale.jpg", "neige_normale.jpg",
@@ -93,11 +93,10 @@ internal static class MontagneImages
         return levels;
     }
 
-    /// <summary>Une image embarquée et tous ses niveaux de détail.</summary>
+    /// <summary>Une image livrée et tous ses niveaux de détail.</summary>
     internal static List<(byte[] Pixels, int Width, int Height)> Levels(string file, ImageRole role)
     {
-        using var stream = typeof(MontagneImages).Assembly.GetManifestResourceStream("Maus.Bench.Montagne." + file)
-            ?? throw new InvalidOperationException("montagne : image absente de Maus.Bench.dll : " + file);
+        using var stream = SceneFiles.Open("Montagne/" + file);
         var (pixels, width, height) = ImageFile.LoadRgba(stream);
         return ImageAssets.MipChain(pixels, width, height, role);
     }

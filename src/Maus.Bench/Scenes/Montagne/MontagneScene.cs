@@ -70,6 +70,8 @@ internal sealed class MontagneScene : BenchScene
     /// <summary>Capture seulement : chaque image attend le pas exact du processeur (MAUS_MONTAGNE_SANS=attente l'enlève, pour le chronomètre).</summary>
     internal bool WaitForCpu { get; init; } = VilleDevelopment.IsCapture && !MontagneDevelopment.IsRemoved("attente");
 
+    public override IReadOnlyList<string> Files => [MontagneRelief.FileName, .. MontagneImages.Files.Select(file => "Montagne/" + file)];
+
     public override void Load(SceneContext context)
     {
         // Une capture à la fois sur la machine : même verrou que la ville et le désert.

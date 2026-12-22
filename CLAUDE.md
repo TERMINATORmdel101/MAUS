@@ -6,7 +6,7 @@ Mémoire de Claude entre les sessions : à lire en entier avant de travailler. G
 
 **Ce dépôt est public** : n'y écris ni faille, ni contenu privé, ni détail personnel. Les analyses privées restent hors dépôt : demande au porteur où elles sont avant toute session sur la sécurité ou l'architecture.
 
-**Guides pas à pas**, à lire avant le travail correspondant : [ajouter une correction](docs/guides/ajouter-une-correction.md), [ajouter une règle](docs/guides/ajouter-une-regle.md) (constat, module), [changer un texte](docs/guides/changer-un-texte.md), [traduire](docs/guides/traduire.md), [entretien](docs/entretien.md) (chaque mois, chaque trimestre, liens, nouveau processeur, .NET). Ici les règles, là-bas les détails : garder les deux justes.
+**Guides pas à pas**, à lire avant le travail correspondant : [ajouter une correction](docs/guides/ajouter-une-correction.md), [ajouter une règle](docs/guides/ajouter-une-regle.md) (constat, module), [changer un texte](docs/guides/changer-un-texte.md), [traduire](docs/guides/traduire.md), [benchmark](docs/guides/benchmark.md), [entretien](docs/entretien.md) (chaque mois, chaque trimestre, liens, nouveau processeur, .NET). Ici les règles, là-bas les détails : garder les deux justes.
 
 ## Le porteur du projet
 
@@ -121,5 +121,4 @@ Non codé : nommer le pilote probablement en cause d'un écran bleu (minidumps, 
 - **PowerShell 5.1** : pas de `&&` ; lit un `.ps1` UTF-8 sans BOM comme de l'ANSI (l'enregistrer avec BOM). Chemins de plus de 260 caractères = erreurs.
 - WPF : un pinceau rangé dans `Application.Resources` est figé (`Pastel.Apply` y met des copies). Le thème Fluent pose lui-même le fond de la fenêtre : ne pas faire `ClearValue` dessus.
 - Ne jamais mettre `ThrowIfNull` sur un paramètre `T?` (`SettingsAccessor.Write(key, null)` = supprimer).
-- Benchmark : nouveau point d'entrée HLSL (modèle 5.0) = une ligne dans `Gpu/ShaderManifest.cs` ; `tools/ShaderPack` le compile en fabriquant MAUS (`src/Maus.Bench/obj/dxbc`, seuls les shaders changés sont refaits ; la première fois, plusieurs minutes), et `ShaderManifestTests` donne les lignes qui manquent ou ne servent plus.
-- Benchmark : `BenchmarkSuite.Chosen` est la seule ligne qui choisit la suite livrée. Scène ou référence changée = nouvelle édition dans la fiche de cette suite (`BenchmarkSuite.cs`). Une scène neuve reste dans `BenchReference.Provisional` jusqu'à ses quatre mesures : `BenchmarkSuiteTests` refuse de livrer une suite qui la note avant. Une scène prépare ses données dans `Load`, à l'intérieur d'une image ; en HLSL 2018, `a ? b : c` évalue b et c.
+- **Benchmark** : le guide dit tout (suite livrée = `BenchmarkSuite.Chosen`, éditions et références, scène neuve, shaders préparés à la fabrication, images livrées en fichiers, codes de sortie). Jamais de référence inventée.
