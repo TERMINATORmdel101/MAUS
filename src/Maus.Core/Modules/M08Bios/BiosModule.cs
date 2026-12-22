@@ -308,7 +308,7 @@ public sealed class BiosModule : IAuditModule
                 Status = FindingStatusExtensions.ForDeviation(Severity.Medium),
                 Severity = Severity.Medium,
                 Current = T("désactivé"),
-                Expected = T("actif"),
+                Expected = T("activé"),
                 Explanation = explanation + T(" Certains jeux en ligne (anti-triche) l'exigent aussi."),
                 Advice = T("Secure Boot se réactive dans le BIOS (menu Boot ou Security ; le mode UEFI doit être actif et le CSM désactivé). " +
                     "Si un autre système (Linux par exemple) démarre sur ce PC, vérifiez d'abord qu'il est compatible avec Secure Boot."),

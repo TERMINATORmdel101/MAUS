@@ -6,6 +6,9 @@ using Maus.Core.Modules.M04Privacy;
 using Maus.Core.Modules.M06Visual;
 using Maus.Core.Modules.M07GameBar;
 using Maus.Core.Modules.M08Bios;
+using Maus.Core.Modules.M11Health;
+using Maus.Core.Modules.M12Startup;
+using Maus.Core.Modules.M20Software;
 using Maus.Core.Platform;
 using Maus.Core.Preferences;
 using Maus.Core.Rules;
@@ -251,6 +254,116 @@ public sealed class FormerCurrentTextsTests
         var renewed = UserPreferences.Default.Acknowledge(Read("EnableActivityFeed"), DateTimeOffset.UnixEpoch);
         Assert.NotNull(renewed.AcknowledgementFor(Read("EnableActivityFeed")));
         Assert.Null(renewed.AcknowledgementFor(Read("UploadUserActivities")));
+    }
+
+    /// <summary>Le compte s'écrivait « tâche(s) » : la marque vaut toujours pour les mêmes tâches, et pour elles seules.</summary>
+    [Theory]
+    [InlineData("fr", "1 tâche(s) à vérifier : Vendeur\\Maj (maj.exe)")]
+    [InlineData("en", "1 task(s) to check: Vendeur\\Maj (maj.exe)")]
+    [InlineData("es", "1 tarea(s) que comprobar: Vendeur\\Maj (maj.exe)")]
+    [InlineData("de", "1 Aufgabe(n) zu prüfen: Vendeur\\Maj (maj.exe)")]
+    [InlineData("pt-BR", "1 tarefa(s) a verificar: Vendeur\\Maj (maj.exe)")]
+    public Task A_mark_on_the_former_count_of_tasks_still_holds(string language, string former) => InLanguageAsync(language, async () =>
+    {
+        static Dictionary<string, object?> Task(string name) => new()
+        {
+            ["TaskPath"] = @"\Vendeur\",
+            ["TaskName"] = name,
+            ["State"] = 3u,
+            ["Triggers"] = Array.Empty<CimRow>(),
+            ["Actions"] = new[] { new CimRow(new Dictionary<string, object?> { ["Execute"] = $@"C:\Users\Bob\AppData\Local\Temp\{name.ToLowerInvariant()}.exe" }) },
+        };
+        async Task<Finding> Read(params string[] names) => (await AuditAsync(
+            new StartupAppsModule(new Modules.M12Startup.FakeStartupEnvironment()),
+            new FakeRegistry(),
+            StartupAppsModule.SuspiciousTasksId,
+            former,
+            language,
+            new FakeCim().Answer(StartupAppsModule.TasksQuery, StartupAppsModule.TaskSchedulerScope, [.. names.Select(Task)]))).Finding;
+
+        Assert.DoesNotContain("(s)", (await Read("Maj")).Current, StringComparison.Ordinal);
+        Assert.Equal(FindingStatus.Warning, (await Read("Maj")).AcknowledgedFrom);
+        Assert.Null((await Read("Maj", "Autre")).AcknowledgedFrom);
+    });
+
+    [Theory]
+    [InlineData("fr", "2 logiciel(s) : ")]
+    [InlineData("en", "2 program(s): ")]
+    [InlineData("es", "2 programa(s): ")]
+    [InlineData("de", "2 Programm(e): ")]
+    [InlineData("pt-BR", "2 programa(s): ")]
+    public Task A_mark_on_the_former_count_of_programs_still_holds(string language, string start) => InLanguageAsync(language, async () =>
+    {
+        const string Folder = @"C:\Program Files\WindowsApps\Microsoft.DesktopAppInstaller_1.24.0.0_x64__8wekyb3d8bbwe";
+        var packages = new FakePackages();
+        packages.Packages.Add(new InstalledPackage("Microsoft.DesktopAppInstaller", "Microsoft.DesktopAppInstaller_8wekyb3d8bbwe", "1.24.0.0", "CN=Microsoft", Folder));
+        var context = TestContext.Create(
+            commands: new FakeCommands().Answer($@"{Folder}\winget.exe {string.Join(' ', Winget.ListArguments)}", Modules.M20Software.WingetParserTests.French),
+            packages: packages,
+            files: new FakeFiles().AddFile(Folder + @"\winget.exe", string.Empty),
+            elevated: false);
+
+        var finding = Assert.Single(await new SoftwareUpdatesModule(@"C:\Program Files").DetectAsync(context, CancellationToken.None));
+
+        Assert.DoesNotContain("(s)", finding.Current, StringComparison.Ordinal);
+        var ending = finding.Current![(finding.Current!.IndexOf(": ", StringComparison.Ordinal) + 2)..];
+        Assert.NotNull(Marked(finding.Id, start + ending, language).AcknowledgementFor(finding));
+        Assert.Null(Marked(finding.Id, start + "Git", language).AcknowledgementFor(finding));
+    });
+
+    /// <summary>« version Windows » nommait le numéro que Windows donne au pilote : même pilote, même date (ou la veille), la marque vaut toujours.</summary>
+    [Theory]
+    [InlineData("fr", "535.98 (version Windows {0}), du 01/06/2023", "535.98 (numéro du pilote dans Windows : {0}), du 01/06/2023")]
+    [InlineData("en", "535.98 (Windows version {0}), from 6/1/2023", "535.98 (driver number in Windows: {0}), from 6/1/2023")]
+    [InlineData("es", "535.98 (versión de Windows {0}), del 1/6/2023", "535.98 (número del controlador en Windows: {0}), del 1/6/2023")]
+    [InlineData("de", "535.98 (Windows-Version {0}), vom 01.06.2023", "535.98 (Treibernummer in Windows: {0}), vom 01.06.2023")]
+    [InlineData("pt-BR", "535.98 (versão Windows {0}), de 01/06/2023", "535.98 (número do driver no Windows: {0}), de 01/06/2023")]
+    public Task A_mark_on_the_former_name_of_the_driver_number_still_holds(string language, string former, string now) => InLanguageAsync(language, () =>
+    {
+        const string Installed = "31.0.15.3598";
+        string With(string text, string number) => text.Replace("{0}", number, StringComparison.Ordinal);
+        Assert.Contains(Texts.T(" (numéro du pilote dans Windows : {0})", Installed), With(now, Installed), StringComparison.Ordinal);
+        var finding = new Finding { Id = "M09.driver.nvidia", Title = "t", Status = FindingStatus.Improvable, Current = With(now, Installed), Explanation = "e" };
+
+        Assert.NotNull(Marked(finding.Id, With(former, Installed), language).AcknowledgementFor(finding));
+        Assert.Null(Marked(finding.Id, With(former, "31.0.15.3599"), language).AcknowledgementFor(finding));
+
+        // Date écrite la veille par une version plus ancienne : les deux différences ensemble.
+        Assert.NotNull(Marked(finding.Id, With(former, Installed), language).AcknowledgementFor(finding with { Current = "autre jour", FormerCurrent = finding.Current }));
+        return Task.CompletedTask;
+    });
+
+    /// <summary>Le type de disque s'écrivait en français dans toutes les langues.</summary>
+    [Theory]
+    [InlineData("fr", "SSD NVMe")]
+    [InlineData("en", "NVMe SSD")]
+    [InlineData("es", "SSD NVMe")]
+    [InlineData("de", "NVMe-SSD")]
+    [InlineData("pt-BR", "SSD NVMe")]
+    public Task A_mark_on_the_French_name_of_a_disk_still_holds(string language, string label) => InLanguageAsync(language, async () =>
+    {
+        Task<(Finding Finding, IReadOnlyList<string> Plan)> Read(string mark, ushort health = 1) => AuditAsync(
+            new HardwareHealthModule(new NoNvme()),
+            new FakeRegistry(),
+            "M11.disk-0-health",
+            mark,
+            language,
+            new FakeCim().Answer(HardwareHealthModule.DiskQuery, CimScopes.Storage, new Dictionary<string, object?>
+            {
+                ["DeviceId"] = "0", ["FriendlyName"] = "Disque", ["MediaType"] = (ushort)4, ["BusType"] = (ushort)17, ["HealthStatus"] = health, ["Size"] = 500_107_862_016UL, ["SpindleSpeed"] = 0u,
+            }));
+
+        var current = (await Read("-")).Finding.Current!;
+        Assert.Contains($" · {label} · ", current, StringComparison.Ordinal);
+
+        var former = current.Replace(label, "SSD NVMe", StringComparison.Ordinal);
+        Assert.NotNull((await Read(former)).Finding.AcknowledgedFrom);
+        Assert.Null((await Read(former, health: 2)).Finding.AcknowledgedFrom);
+    });
+
+    private sealed class NoNvme : INvmeHealthReader
+    {
+        public NvmeHealthLog? Read(int diskNumber) => null;
     }
 
     /// <summary>Le même mot existe en espagnol et en portugais : une marque reste liée à la langue où elle a été posée.</summary>

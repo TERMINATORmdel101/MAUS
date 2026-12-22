@@ -61,8 +61,10 @@ internal static class GameBarPlanner
 
         if (Deviates("M07.gamedvr-policy") && profile == GamingProfile.X3D)
         {
-            Add("M07.gamedvr-policy", T("Retirer la stratégie qui bloque la Game Bar (Ryzen X3D)"),
-                T("La Game Bar redevient pleinement active pour placer vos jeux sur les cœurs dotés du V-Cache."),
+            Add("M07.gamedvr-policy", T("Retirer la stratégie qui bloque la Game Bar"),
+                context.Hardware.Cpu.IsAsymmetricDualCcdX3D
+                    ? T("La Game Bar redevient pleinement active pour placer vos jeux sur le bon groupe de cœurs de votre processeur, celui qui a le V-Cache (plus de mémoire rapide).")
+                    : T("La Game Bar redevient pleinement active, comme dans le profil de jeu que vous avez choisi."),
                 Recording, new SettingWrite(SettingKey.Registry("HKLM", GameDvrPolicy, "AllowGameDVR"), null));
         }
         else if (Deviates("M07.gamedvr-policy") && profile != GamingProfile.NoXbox)
@@ -81,7 +83,7 @@ internal static class GameBarPlanner
             {
                 Id = "M07.gamedvr-policy",
                 ModuleId = moduleId,
-                Title = T("Verrouiller l'enregistrement des jeux pour tous les comptes (AllowGameDVR = 0)"),
+                Title = T("Verrouiller l'enregistrement des jeux pour tous les comptes"),
                 Description = T("Verrou facultatif, sans l'app Xbox ni le Game Pass : la stratégie interdit l'enregistrement des jeux pour tous les utilisateurs de ce PC."),
                 Category = Recording,
                 Recommended = false,

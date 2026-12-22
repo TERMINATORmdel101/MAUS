@@ -24,6 +24,31 @@ internal static class FixCommands
         return anotherAccount ? [.. plan.Where(c => !c.IsUserScoped)] : plan;
     }
 
+    /// <summary>Corrections demandées que MAUS ne propose pas, avec la raison ; sous un autre compte, celles du profil sont mises de côté, pas « déjà conformes ».</summary>
+    /// <param name="anotherAccount">
+    /// Un identifiant peut alors venir du profil de la personne (un programme de son démarrage) et manquer dans celui qui a été lu : on ne
+    /// le dit pas « déjà conforme ».
+    /// </param>
+    public static void PrintNotProposed(IEnumerable<string> wanted, IReadOnlyList<PlannedChange> plan, IReadOnlyList<ModuleResult> results, bool anotherAccount, TextWriter output)
+    {
+        var findings = results.SelectMany(r => r.Findings).ToList();
+        var setAside = findings.Where(FixEngine.IsSetAside).Select(f => f.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var known = findings.Select(f => f.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        if (anotherAccount)
+        {
+            output.WriteLine(T("Réglages de votre profil mis de côté : MAUS a été ouvert avec un autre compte administrateur que le vôtre."));
+        }
+
+        foreach (var id in wanted.Except(plan.Select(c => c.Id), StringComparer.OrdinalIgnoreCase))
+        {
+            output.WriteLine(setAside.Contains(id)
+                ? T("Mis de côté : {0} (réglage du profil).", id)
+                : anotherAccount && !known.Contains(id)
+                ? T("Non proposé : {0}. Si c'est un réglage de votre profil, MAUS ne peut pas le voir depuis un autre compte administrateur.", id)
+                : T("Ignoré : {0} (déjà conforme, ou identifiant inconnu).", id));
+        }
+    }
+
     /// <param name="privacy">Masque les textes affichés, jamais l'identifiant : <c>--apply</c> l'attend tel quel. <c>null</c> : rien n'est masqué.</param>
     public static void PrintPlan(IReadOnlyList<PlannedChange> plan, TextWriter output, PrivacyFilter? privacy = null)
     {
@@ -44,7 +69,7 @@ internal static class FixCommands
             {
                 var mark = change.Advanced ? T("[avancé]") : change.Recommended ? T("[recommandé]") : T("[au choix]");
                 output.WriteLine($"  {change.Id,-34} {mark} {Shown(titles[change.Id])}");
-                output.WriteLine($"      {Shown(change.Description)}");
+                output.WriteLine($"      {Shown(change.Description).ReplaceLineEndings(Environment.NewLine + "      ")}");
                 if (!string.IsNullOrEmpty(change.Gain))
                 {
                     output.WriteLine("      " + T("Gain : {0}", Shown(change.Gain)));
@@ -112,7 +137,7 @@ internal static class FixCommands
 
         if (selected.Count == 0)
         {
-            output.WriteLine(T("Aucune correction ne correspond à la sélection (déjà conforme, ou identifiant inconnu : voir maus --plan)."));
+            output.WriteLine(T("Aucune correction à appliquer dans la sélection (voir maus --plan)."));
             return (1, null);
         }
 

@@ -477,12 +477,12 @@ public sealed class EngineBrokerTests
         var fromProfile = new[] { "M12.hkcu-run-", "M12.hkcu-runonce-", "M12.store-" };
 
         var own = await FindingsAsync(audit, registry, another: false, module);
-        Assert.StartsWith("2 lancement(s) actif(s) sur 4 entrée(s)", own["M12.summary"].Current, StringComparison.Ordinal);
+        Assert.StartsWith("2 lancements actifs sur 4,", own["M12.summary"].Current, StringComparison.Ordinal);
         Assert.DoesNotContain("autre compte", own["M12.summary"].Explanation, StringComparison.Ordinal);
         Assert.All(fromProfile, prefix => Assert.NotNull(own.Values.Single(f => f.Id.StartsWith(prefix, StringComparison.Ordinal)).Current));
 
         var other = await FindingsAsync(audit, registry, another: true, module);
-        Assert.StartsWith("1 lancement(s) actif(s) sur 1 entrée(s)", other["M12.summary"].Current, StringComparison.Ordinal);
+        Assert.StartsWith("1 lancement actif sur 1,", other["M12.summary"].Current, StringComparison.Ordinal);
         Assert.Contains("MAUS tourne sous un autre compte", other["M12.summary"].Explanation, StringComparison.Ordinal);
         Assert.All(fromProfile, prefix => Assert.Equal(FindingStatus.Unknown, other.Values.Single(f => f.Id.StartsWith(prefix, StringComparison.Ordinal)).Status));
         Assert.Equal(own["M12.hklm-run-commun"].Current, other["M12.hklm-run-commun"].Current);

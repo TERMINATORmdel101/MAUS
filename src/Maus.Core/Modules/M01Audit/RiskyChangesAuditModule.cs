@@ -103,7 +103,7 @@ public sealed partial class RiskyChangesAuditModule : IAuditModule
         findings.Add(Catalog("M01.wu-auto-update", context));
         findings.Add(Guard(WsusCheck, () => DetectWsus(context.Registry, managed)).OfferFix(context));
         findings.Add(Guard(PauseCheck, () => DetectUpdatePause(context)).OfferFix(context));
-        findings.Add(Guard(TargetVersionCheck, () => DetectTargetVersion(context.Registry, managed)).OfferFix(context));
+        findings.Add(Guard(TargetVersionCheck, () => DetectTargetVersion(context)));
         findings.Add(Guard(UpdateTasksCheck, () => DetectUpdateTasks(context)));
 
         cancellationToken.ThrowIfCancellationRequested();
@@ -166,9 +166,14 @@ public sealed partial class RiskyChangesAuditModule : IAuditModule
         }
 
         finding = finding with { Explanation = finding.Explanation + AdviceTexts.InRegistry([rule.Name, .. rule.Fix?.AlsoDelete ?? []]) };
-        return context.Hardware.IsManaged && IsPolicyKey(rule.Path)
-            ? OrganisationPolicy(finding)
-            : finding.OfferFix(context) with { Fixable = finding.Severity == Severity.Critical && rule.Fix is { Advanced: false } fix && fix.ToWrites(rule) is { Count: > 0 } };
+        if (IsPolicyKey(rule.Path) && context.Hardware.IsManaged)
+        {
+            return OrganisationPolicy(finding);
+        }
+
+        // La première phrase du conseil est la seule que montre la carte de l'accueil : pour une stratégie, elle dit déjà qui peut la retirer.
+        var advised = IsPolicyKey(rule.Path) ? finding with { Advice = PolicyRemovalAdvice(context) + " " + finding.Advice } : finding.OfferFix(context);
+        return advised with { Fixable = finding.Severity == Severity.Critical && rule.Fix is { Advanced: false } fix && fix.ToWrites(rule) is { Count: > 0 } };
     }
 
     /// <summary>Clé où Windows range les stratégies (de groupe, ou posées par une gestion à distance).</summary>
@@ -187,7 +192,9 @@ public sealed partial class RiskyChangesAuditModule : IAuditModule
     {
         { IsManaged: true } => ManagedPolicyAdvice,
         { ManagementUnknown: true } => T("MAUS n'a pas pu lire si ce PC est géré par une entreprise ou une école : par prudence, il n'y corrige rien. S'il est géré, voyez avec son service informatique. Sinon, redémarrez le PC, puis relancez l'audit."),
-        _ => T("Retirer ce réglage.") + AdviceTexts.OfferText(context) + T(" Sur un PC géré par une entreprise ou une école, voyez plutôt avec son service informatique."),
+        _ => (context.IsElevated
+            ? T("Retirer ce réglage : MAUS peut le faire pour vous.")
+            : T("Retirer ce réglage : MAUS peut le faire pour vous, une fois l'audit relancé avec les droits administrateur.")) + T(" Sur un PC géré par une entreprise ou une école, voyez plutôt avec son service informatique."),
     };
 
     /// <summary>Écart dû à une stratégie, sur un PC géré : information, sans correction ni page des Paramètres.</summary>

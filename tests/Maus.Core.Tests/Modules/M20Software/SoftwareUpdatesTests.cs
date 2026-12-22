@@ -201,7 +201,7 @@ public class SoftwareUpdatesModuleTests
         var finding = await Detect(Answer(WingetParserTests.English));
 
         Assert.Equal(FindingStatus.Warning, finding.Status);
-        Assert.StartsWith("4 logiciel(s) : Mozilla Firefox (x64 fr) (129.0.1 → 130.0), 7-Zip", finding.Current, StringComparison.Ordinal);
+        Assert.StartsWith("4 logiciels : Mozilla Firefox (x64 fr) (129.0.1 → 130.0), 7-Zip", finding.Current, StringComparison.Ordinal);
         Assert.Contains("Mozilla Firefox (x64 fr), 7-Zip 23.01 (x64)", finding.Advice, StringComparison.Ordinal);
     }
 

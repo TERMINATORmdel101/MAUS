@@ -56,6 +56,14 @@ public class StartupFixTests
         Assert.Contains("n'est plus à l'endroit indiqué", gone.EngineQuestion, StringComparison.Ordinal);
         Assert.DoesNotContain("protéger", gone.EngineQuestion, StringComparison.Ordinal);
         Assert.DoesNotContain("Vous perdez", gone.Description, StringComparison.Ordinal);
+        Assert.Contains("n'existe plus sur le disque", gone.Description, StringComparison.Ordinal);
+        Assert.Contains("sans gain de vitesse", gone.Gain, StringComparison.Ordinal);
+
+        // Programme inconnu de MAUS : pré-coché seulement s'il n'existe plus, et la description dit pourquoi et ce qui serait perdu.
+        const string unknown = @"C:\Program Files\Contoso\outil.exe";
+        var orphan = await PlanFor(new FakeFiles().AddFile(@"C:\Windows\explorer.exe"), $"\"{unknown}\"");
+        Assert.True(orphan.Recommended);
+        Assert.Contains("la désactiver ne vous fait rien perdre", orphan.Description, StringComparison.Ordinal);
 
         // Lecture refusée : rien ne prouve l'absence, la mise en garde ne change pas.
         var unread = await PlanFor(new FakeFiles().AddFile(@"C:\Windows\explorer.exe").Refuse(exe));

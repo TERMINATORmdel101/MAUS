@@ -178,7 +178,7 @@ public sealed partial class WorkshopViewModel
             if (CoolingResult.From(idle, load, after) is not { } cooling)
             {
                 Report(errors > 0 || HasErrors(hardwareErrors) ? TestOutcome.Problem : TestOutcome.Incomplete);
-                CoolingStatus = ((errors > 0 ? T("INSTABLE : {0} erreur(s) de calcul. Revenez aux réglages d'origine du BIOS (surcadençage, tension) et vérifiez le refroidissement.", errors) : string.Empty)
+                CoolingStatus = ((errors > 0 ? T("INSTABLE : {0} erreur(s) de calcul. Revenez aux réglages d'origine du BIOS (overclocking, tension) et vérifiez le refroidissement.", errors) : string.Empty)
                     + HardwareErrorsNote(hardwareErrors) + (errors > 0 ? string.Empty : HardwareErrorsAdvice(hardwareErrors))
                     + " " + T("MAUS n'a pas pu lire la température pendant la charge : pas de résultat.")).TrimStart();
                 return;
@@ -280,7 +280,7 @@ public sealed partial class WorkshopViewModel
             + " " + (cooling.BackInSeconds is { } back ? T("Revenu au calme en {0:0} s.", back) : T("Pas revenu au calme en 2 minutes."));
         if (cpu.Errors > 0)
         {
-            return (TestOutcome.Problem, T("INSTABLE : {0} erreur(s) de calcul. Revenez aux réglages d'origine du BIOS (surcadençage, tension) et vérifiez le refroidissement.", cpu.Errors) + note + " " + measured);
+            return (TestOutcome.Problem, T("INSTABLE : {0} erreur(s) de calcul. Revenez aux réglages d'origine du BIOS (overclocking, tension) et vérifiez le refroidissement.", cpu.Errors) + note + " " + measured);
         }
 
         if (HasErrors(hardwareErrors))

@@ -133,11 +133,16 @@ public sealed class StartupAppsModule : Fixes.IFixableModule
                 Id = finding.Id,
                 ModuleId = Id,
                 Title = T("Ne plus lancer au démarrage : {0}", finding.Title),
-                Description = T("Désactive l'entrée comme le Gestionnaire des tâches, sans rien désinstaller : l'application se lance toujours quand vous l'ouvrez.") +
-                              // Un service cloud reconnu ne se désactive pas ici : à cet endroit, l'entrée n'en porte que le nom, ou son programme n'existe plus.
-                              (match is { Family.Advice: not StartupAdvice.KeepIfUsed } known && !orphan ? T(" Vous perdez : {0}.", T(known.Family.Loses)) : string.Empty),
+                // Programme effacé : pré-cochée même si MAUS ne connaît pas ce programme, la correction dit donc pourquoi, et ce qui serait perdu.
+                Description = orphan
+                    ? T("Le programme que cette entrée devait lancer n'existe plus sur le disque : elle ne lance plus rien, et la désactiver ne vous fait rien perdre.")
+                    : T("Le programme ne se lance plus tout seul à l'ouverture de session, comme avec « Désactiver » dans le Gestionnaire des tâches. Rien n'est désinstallé : vous pouvez toujours l'ouvrir vous-même.") +
+                      // Un service cloud reconnu ne se désactive pas ici : à cet endroit, l'entrée n'en porte que le nom.
+                      (match is { Family.Advice: not StartupAdvice.KeepIfUsed } known ? T(" Vous perdez : {0}.", T(known.Family.Loses)) : string.Empty),
                 Category = finding.Category,
-                Gain = T("Ouverture de session plus rapide, moins de mémoire occupée en arrière-plan."),
+                Gain = orphan
+                    ? T("Liste de démarrage plus claire, sans gain de vitesse.")
+                    : T("Ouverture de session plus rapide, moins de mémoire occupée en arrière-plan."),
                 Recommended = finding.Status == FindingStatus.Improvable,
                 EngineQuestion = !IsSecuritySoftware(match) && !LaunchesSecuritySoftware(context.Files, entry.Command) ? null
                     : orphan ? T("Ne plus lancer au démarrage : {0} ? Cette entrée porte le nom d'un logiciel de sécurité, mais le programme qu'elle doit lancer n'est plus à l'endroit indiqué : elle ne lance plus rien.", Fixes.SensitiveSettings.Shown(finding.Title))
@@ -187,7 +192,8 @@ public sealed class StartupAppsModule : Fixes.IFixableModule
                 ModuleId = "M12",
                 FindingId = findingId,
                 Title = T("Désactiver la tâche planifiée : {0}", t.Name),
-                Description = T("Désactive la tâche dans le Planificateur de tâches, sans la supprimer : elle ne se lance plus à l'ouverture de session. Commande lancée : {0}.", t.Command ?? T("action non exécutable")),
+                Description = T("Désactive la tâche dans le Planificateur de tâches, sans la supprimer : elle ne se lance plus à l'ouverture de session.")
+                    + Environment.NewLine + T("Commande lancée : {0}", t.Command ?? T("action non exécutable")),
                 Gain = T("Ouverture de session un peu plus rapide, un programme de moins en arrière-plan."),
                 Risk = T("Si la tâche sert aux mises à jour automatiques d'un logiciel, celui-ci ne se mettra plus à jour seul."),
                 Category = finding.Category,
@@ -443,7 +449,9 @@ public sealed class StartupAppsModule : Fixes.IFixableModule
             : uncertain ? T("programme non vérifié")
             : company ?? (isStore ? T("application du Store") : executable is null ? null : T("éditeur inconnu"));
 
-        var explanation = T("Source : {0}. Commande : {1}.", entry.SourceLabel, entry.Command);
+        // L'essentiel d'abord ; la source et la commande, pour un technicien, à la fin.
+        var facts = T("Source : {0}. Commande : {1}.", entry.SourceLabel, entry.Command);
+        var explanation = string.Empty;
         string? reason = null;
         if (match is { } known)
         {
@@ -451,7 +459,7 @@ public sealed class StartupAppsModule : Fixes.IFixableModule
             reason = orphan ? null : T(" En le désactivant, vous perdez : {0}.", T(known.Family.Loses));
             explanation += reason;
         }
-        else
+        else if (!orphan)
         {
             explanation += T(" Cette entrée ne figure pas dans le catalogue de MAUS : vérifiez l'éditeur et le chemin avant de décider.");
         }
@@ -504,7 +512,7 @@ public sealed class StartupAppsModule : Fixes.IFixableModule
             // Ce programme était autrefois dit introuvable : une marque « voulu » posée sur ce texte tient toujours.
             FormerCurrent = uncertain ? $"{state} · {T("programme introuvable")}" : null,
             Expected = expected,
-            Explanation = explanation,
+            Explanation = $"{explanation} {facts}".TrimStart(),
             Reason = reason?.Trim(),
             ExplanationHasPcData = true,
             Advice = advice,
@@ -574,10 +582,10 @@ public sealed class StartupAppsModule : Fixes.IFixableModule
         var active = entries.Count(e => e.Approval.Enabled && !e.RunOnce);
         var improvable = entryFindings.Count(f => f.Status == FindingStatus.Improvable);
         var suspicious = entryFindings.Count(f => f.Status == FindingStatus.Warning);
-        var current = T("{0} lancement(s) actif(s) sur {1} entrée(s), dont {2} à désactiver sans problème", active, entries.Count, improvable);
+        var current = T("{0} sur {1}, dont {2} à désactiver sans problème", Plural(active, T("{0} lancement actif"), T("{0} lancements actifs")), entries.Count, improvable);
         if (suspicious > 0)
         {
-            current += T(" et {0} suspecte(s)", suspicious);
+            current += Plural(suspicious, T(" et {0} suspect"), T(" et {0} suspects"));
         }
 
         return new Finding
@@ -770,8 +778,9 @@ public sealed class StartupAppsModule : Fixes.IFixableModule
                 if (StartupParsers.TaskSuspicionReason(executable, arguments, TaskPublisher(context.Files, executable)) is { } reason)
                 {
                     // Le résumé d'audit garde « Constaté » : le nom, sans identifiant de compte, et le fichier lancé, jamais la commande entière.
-                    names.Add($"{Follow.WhatChanged.KeptTasks([task.Name])![0].Name} ({StartupParsers.FileNameOf(executable)})");
-                    details.Add($"{task.Name} ({$"{action.Executable} {action.Arguments}".Trim()}) : {reason}");
+                    var name = WithoutAccountId(task.Name);
+                    names.Add($"{name} ({StartupParsers.FileNameOf(executable)})");
+                    details.Add($"{name} ({$"{action.Executable} {action.Arguments}".Trim()}) : {reason}");
                     break;
                 }
             }
@@ -792,12 +801,13 @@ public sealed class StartupAppsModule : Fixes.IFixableModule
 
                 // Sans droits, la liste est partielle : rien vu ne veut pas dire conforme.
                 Status = context.IsElevated ? FindingStatus.Ok : FindingStatus.Info,
-                Current = T("aucune tâche à vérifier ({0} lue(s))", tasks.Count),
+                Current = Plural(tasks.Count, T("aucune tâche à vérifier ({0} lue)"), T("aucune tâche à vérifier ({0} lues)")),
                 Expected = T("aucune tâche à vérifier"),
                 Explanation = explanation,
             };
         }
 
+        var found = string.Join(ListSeparator, names);
         return new Finding
         {
             Id = SuspiciousTasksId,
@@ -805,14 +815,23 @@ public sealed class StartupAppsModule : Fixes.IFixableModule
             Category = OtherSourcesCategory,
             Status = FindingStatusExtensions.ForDeviation(Severity.Medium),
             Severity = Severity.Medium,
-            Current = T("{0} tâche(s) à vérifier : {1}", names.Count, string.Join(ListSeparator, names)),
+            Current = T("{0} : {1}", Plural(names.Count, T("{0} tâche à vérifier"), T("{0} tâches à vérifier")), found),
+
+            // Le compte s'écrivait « tâche(s) » : une marque « voulu » posée sur ce texte tient toujours.
+            FormerCurrent = T("{0} tâche(s) à vérifier : {1}", names.Count, found),
             Expected = T("aucune tâche à vérifier"),
-            Explanation = explanation + T(" À vérifier : {0}.", string.Join(ListSeparator, details)),
+
+            // Ce qui a été trouvé d'abord ; l'accueil simple garde l'explication générale.
+            Explanation = T(" À vérifier : {0}.", string.Join(ListSeparator, details)).TrimStart() + " " + explanation,
+            Reason = explanation,
             ExplanationHasPcData = true,
             Advice = T("Vérifiez que vous reconnaissez chaque tâche. Si elle est voulue, cliquez sur « C'est voulu » sous ce constat, sur la page Constats de MAUS. En cas de doute, "
                 + "lancez une analyse antivirus complète et désactivez la tâche dans le Planificateur de tâches, sans la supprimer."),
         };
     }
+
+    /// <summary>Nom d'une tâche tel qu'il s'affiche : sans l'identifiant de compte que certaines portent à la fin.</summary>
+    private static string WithoutAccountId(string taskName) => Follow.WhatChanged.KeptTasks([taskName])![0].Name;
 
     /// <summary>Éditeur du fichier lancé par une tâche ; « ? » si le fichier n'a pas pu être lu, car MAUS ne sait alors pas s'il en a un.</summary>
     private static string? TaskPublisher(IFileSystemReader files, string executable) =>
@@ -824,7 +843,10 @@ public sealed class StartupAppsModule : Fixes.IFixableModule
     private static Finding DetectLogonTasks(AuditContext context, IReadOnlyList<CimRow> rows)
     {
         var tasks = rows.Select(StartupParsers.ParseLogonTask).OfType<LogonTaskInfo>().ToList();
-        var found = tasks.Select(t => $"{t.Name} ({t.Command ?? T("action non exécutable")})").ToList();
+        var explanation = T("Certains programmes se lancent par le Planificateur de tâches plutôt que par la liste de démarrage : ils n'apparaissent "
+            + "pas dans le Gestionnaire des tâches. Les tâches de Windows (dossier Microsoft) sont exclues ; sans droits administrateur, "
+            + "les tâches d'autres comptes peuvent manquer.");
+        var found = tasks.Select(t => $"{WithoutAccountId(t.Name)} ({t.Command ?? T("action non exécutable")})").ToList();
 
         return new Finding
         {
@@ -832,11 +854,9 @@ public sealed class StartupAppsModule : Fixes.IFixableModule
             Title = LogonTasksTitle,
             Category = OtherSourcesCategory,
             Status = found.Count == 0 ? FindingStatus.Ok : FindingStatus.Info,
-            Current = found.Count == 0 ? T("aucune tâche tierce") : T("{0} tâche(s)", found.Count),
-            Explanation = T("Certains programmes se lancent par le Planificateur de tâches plutôt que par la liste de démarrage : ils n'apparaissent "
-                + "pas dans le Gestionnaire des tâches. Les tâches de Windows (dossier Microsoft) sont exclues ; sans droits administrateur, "
-                + "les tâches d'autres comptes peuvent manquer.")
-                + (found.Count == 0 ? string.Empty : T(" Tâches trouvées : ") + string.Join(ListSeparator, found) + "."),
+            Current = found.Count == 0 ? T("aucune tâche tierce") : Plural(found.Count, T("{0} tâche"), T("{0} tâches")),
+            Explanation = found.Count == 0 ? explanation : T(" Tâches trouvées : ").TrimStart() + string.Join(ListSeparator, found) + ". " + explanation,
+            Reason = explanation,
             Advice = found.Count == 0 ? null : T("Si une de ces tâches ne vous sert pas, désactivez-la dans le Planificateur de tâches, sans la supprimer.")
                 + Fixes.AdviceTexts.OfferText(context, T(" MAUS peut aussi le faire pour vous, une tâche à la fois ; « Annuler » la réactive.")),
             Fixable = found.Count > 0,
@@ -906,7 +926,7 @@ public sealed class StartupAppsModule : Fixes.IFixableModule
             Title = title,
             Category = OtherSourcesCategory,
             Status = FindingStatus.Info,
-            Current = T("{0} service(s) tiers en démarrage automatique", services.Count),
+            Current = Plural(services.Count, T("{0} service tiers en démarrage automatique"), T("{0} services tiers en démarrage automatique")),
             Explanation = T("Services installés par d'autres éditeurs que Microsoft (pilotes, antivirus, outils de mise à jour, anti-triche) : "
                 + "ils démarrent avec Windows, avant même l'ouverture de session.")
                 + (services.Count == 0 ? string.Empty : $" {list}{(services.Count > shown ? T(", et {0} autre(s)", services.Count - shown) : string.Empty)}.")

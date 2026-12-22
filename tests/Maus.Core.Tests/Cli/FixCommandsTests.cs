@@ -9,14 +9,14 @@ using Microsoft.Win32;
 
 namespace Maus.Core.Tests.Cli;
 
-/// <summary>
-/// La ligne de commande applique et annule de vraies corrections : ses codes de sortie sont son interface pour un script, et
-/// sa confirmation est la seule protection de celui qui la lance.
-/// </summary>
 /// <summary>Les tests qui remplacent l'entrée de la console ne tournent jamais en même temps : elle est commune à tout le processus.</summary>
 [CollectionDefinition(nameof(ConsoleInput), DisableParallelization = true)]
 public sealed class ConsoleInput;
 
+/// <summary>
+/// La ligne de commande applique et annule de vraies corrections : ses codes de sortie sont son interface pour un script, et
+/// sa confirmation est la seule protection de celui qui la lance.
+/// </summary>
 [Collection(nameof(ConsoleInput))]
 public sealed class FixCommandsTests
 {
@@ -71,6 +71,25 @@ public sealed class FixCommandsTests
         var taskView = shown.Single().Findings.Single(f => f.Id == "M06.taskview");
         Assert.Equal((FindingStatus.Unknown, (string?)null), (taskView.Status, taskView.Current));
         Assert.Equal(["M06.widgets"], plan.Select(c => c.Id));
+
+        // Une correction de profil demandée par son nom : mise de côté, pas « déjà conforme ».
+        var output = new StringWriter();
+        FixCommands.PrintNotProposed(["m06.taskview", "M06.widgets", "M12.hkcu-run-exemple"], plan, shown, anotherAccount: true, output);
+        Assert.Equal(
+            ["Réglages de votre profil mis de côté : MAUS a été ouvert avec un autre compte administrateur que le vôtre.",
+             "Mis de côté : m06.taskview (réglage du profil).",
+             "Non proposé : M12.hkcu-run-exemple. Si c'est un réglage de votre profil, MAUS ne peut pas le voir depuis un autre compte administrateur."],
+            output.ToString().Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries));
+
+        // Rien à mettre de côté dans ce qui a été lu : le profil de la personne n'a pas été vu pour autant.
+        var nothingRead = new StringWriter();
+        FixCommands.PrintNotProposed([], [], [], anotherAccount: true, nothingRead);
+        Assert.StartsWith("Réglages de votre profil mis de côté", nothingRead.ToString(), StringComparison.Ordinal);
+
+        // Sans autre compte, rien n'est dit du profil.
+        var usual = new StringWriter();
+        FixCommands.PrintNotProposed(["M99.autre"], FixCommands.Plan(engine, results, context, anotherAccount: false), results, anotherAccount: false, usual);
+        Assert.Equal("Ignoré : M99.autre (déjà conforme, ou identifiant inconnu)." + Environment.NewLine, usual.ToString());
     }
 
     [Fact]
@@ -125,6 +144,16 @@ public sealed class FixCommandsTests
         Assert.Contains("ATTENTION : Lisez ceci", text, StringComparison.Ordinal);
         Assert.Contains("Risque : Risque connu", text, StringComparison.Ordinal);
         Assert.Contains(ValueName, text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Plan_aligns_a_description_of_several_lines()
+    {
+        var output = new StringWriter();
+
+        FixCommands.PrintPlan([Change() with { Description = "Première ligne" + Environment.NewLine + "Seconde ligne" }], output);
+
+        Assert.Contains($"      Première ligne{Environment.NewLine}      Seconde ligne{Environment.NewLine}", output.ToString(), StringComparison.Ordinal);
     }
 
     /// <summary>L'aperçu montre la même mise en garde que <c>--apply</c>, masquée comme le reste de l'aperçu.</summary>

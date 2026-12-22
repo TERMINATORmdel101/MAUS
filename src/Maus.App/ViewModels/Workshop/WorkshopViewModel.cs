@@ -1328,7 +1328,7 @@ public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
 
         if (!result.Stable)
         {
-            return (TestOutcome.Problem, T("INSTABLE : {0} erreur(s) de calcul. Revenez aux réglages d'origine du BIOS (surcadençage, tension) et vérifiez le refroidissement.", result.Errors) + note);
+            return (TestOutcome.Problem, T("INSTABLE : {0} erreur(s) de calcul. Revenez aux réglages d'origine du BIOS (overclocking, tension) et vérifiez le refroidissement.", result.Errors) + note);
         }
 
         var instructions = " " + T("Instructions : {0}", CpuStress.Instructions(result.Mode)) + ".";
@@ -1442,7 +1442,7 @@ public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
     /// </summary>
     private static (string Name, string Advice)? CrashedTest(string test)
     {
-        var cpu = T("Le processeur n'a peut-être pas tenu la charge : revenez aux réglages d'origine du BIOS si vous les avez changés (surcadençage, tension), et vérifiez le refroidissement et l'alimentation.");
+        var cpu = T("Le processeur n'a peut-être pas tenu la charge : revenez aux réglages d'origine du BIOS si vous les avez changés (overclocking, tension), et vérifiez le refroidissement et l'alimentation.");
         var disk = T("MAUS ne peut pas dire ce qui est en cause. Lancez un audit pour voir l'état de vos disques, et gardez une sauvegarde à jour de vos fichiers.");
         return test switch
         {
@@ -1543,7 +1543,7 @@ public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
     private static string HardwareErrorsAdvice(WheaCount? count) => count is null
         ? " " + T("Le journal des erreurs matérielles (WHEA) n'a pas pu être lu : regardez-le dans l'Observateur d'événements avant de conclure.")
         : ProcessorErrors(count.Processor, count) > 0
-            ? " " + T("Revenez aux réglages d'origine du BIOS si vous les avez changés (surcadençage, tension), vérifiez le refroidissement, puis refaites le test.")
+            ? " " + T("Revenez aux réglages d'origine du BIOS si vous les avez changés (overclocking, tension), vérifiez le refroidissement, puis refaites le test.")
             : string.Empty;
 
     private async Task LoadGpuAdaptersAsync()
@@ -1624,7 +1624,7 @@ public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
                     ? T("Aucune erreur sur {0:0.0} Go de mémoire vidéo. Débit de relecture vers le processeur : {1:0.0} Go/s.", result.TestedBytes / 1073741824.0, result.ReadbackGigabytesPerSecond)
                         + (result.CardWasFull ? " " + T("La carte n'avait plus de place libre : seule la mémoire disponible a été testée.") : string.Empty)
                         + " " + T("(La mémoire déjà utilisée par l'affichage n'est pas couverte : une erreur est un signal fort, l'absence d'erreur n'est pas une preuve absolue.)")
-                    : T("ERREURS : {0} valeur(s) relue(s) différente(s) dans la mémoire vidéo. Revenez aux fréquences d'origine de la carte (outil de surcadençage, voir Module 15), vérifiez sa température, puis refaites le test ; si les erreurs restent, la carte est probablement défaillante.", result.Errors);
+                    : T("ERREURS : {0} valeur(s) relue(s) différente(s) dans la mémoire vidéo. Revenez aux fréquences d'origine de la carte (logiciel d'overclocking, voir Module 15), vérifiez sa température, puis refaites le test ; si les erreurs restent, la carte est probablement défaillante.", result.Errors);
         }, failure: ex => T("Direct3D ne répond pas sur ce PC : {0}", Maus.Core.Diagnostics.ErrorText.For(ex)), graphics: true);
     }
 

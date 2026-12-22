@@ -45,8 +45,8 @@ public class StartupAppsModuleTests
         Assert.True(steam.Fixable);
         Assert.Contains("mises à jour des jeux", steam.Explanation, StringComparison.Ordinal);
 
-        // L'accueil simple donne ce que la personne perd, pas la source ni la commande par lesquelles l'explication commence.
-        Assert.StartsWith("Source : ", steam.Explanation, StringComparison.Ordinal);
+        // L'essentiel d'abord ; la source et la commande sont à la fin.
+        Assert.True(steam.Explanation.IndexOf("Source : ", StringComparison.Ordinal) > steam.Explanation.IndexOf("vous perdez", StringComparison.Ordinal), steam.Explanation);
         Assert.StartsWith("En le désactivant, vous perdez : les mises à jour des jeux", Maus.Core.Simple.SimpleVerdict.WhyOf(steam), StringComparison.Ordinal);
         Assert.Null(steam.SettingsPage);
         Assert.Contains("1 à désactiver sans problème", findings.Single(f => f.Id == "M12.summary").Current, StringComparison.Ordinal);
@@ -69,7 +69,7 @@ public class StartupAppsModuleTests
         Assert.StartsWith($"désactivé le {DisabledOn.ToLocalTime():dd/MM/yyyy}", steam.Current, StringComparison.Ordinal);
         Assert.False(steam.Fixable);
         Assert.False(steam.Enabled);
-        Assert.StartsWith("0 lancement(s) actif(s) sur 1 entrée(s)", findings.Single(f => f.Id == "M12.summary").Current, StringComparison.Ordinal);
+        Assert.StartsWith("0 lancement actif sur 1,", findings.Single(f => f.Id == "M12.summary").Current, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -200,6 +200,7 @@ public class StartupAppsModuleTests
         Assert.StartsWith("Le programme visé n'existe plus", Maus.Core.Simple.SimpleVerdict.WhyOf(entry), StringComparison.Ordinal);
         Assert.Equal("activé · programme introuvable", entry.Current);
         Assert.Equal("ms-settings:startupapps", entry.SettingsPage);
+        Assert.DoesNotContain("ne figure pas dans le catalogue", entry.Explanation, StringComparison.Ordinal);
     }
 
     /// <summary>L'extension dit où finit le chemin : un tiret dans un nom de dossier, ou un commutateur après elle, n'y change rien.</summary>
@@ -290,7 +291,7 @@ public class StartupAppsModuleTests
         Assert.Equal("ms-settings:startupapps", entry.SettingsPage);
         Assert.False(entry.Fixable);
         Assert.Same(entry, findings[0]);
-        Assert.Contains("1 suspecte(s)", findings.Single(f => f.Id == "M12.summary").Current, StringComparison.Ordinal);
+        Assert.Contains("1 suspect", findings.Single(f => f.Id == "M12.summary").Current, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -335,7 +336,7 @@ public class StartupAppsModuleTests
         Assert.Equal((native.Title, native.Status, native.Current, native.Advice, native.Fixable), (entry.Title, entry.Status, entry.Current, entry.Advice, entry.Fixable));
         Assert.Contains(@"programmes 32 bits (WOW6432Node\RunOnce)", entry.Explanation, StringComparison.Ordinal);
         Assert.Empty(module.Plan(context, findings));
-        Assert.StartsWith("0 lancement(s) actif(s) sur 2 entrée(s)", findings.Single(f => f.Id == "M12.summary").Current, StringComparison.Ordinal);
+        Assert.StartsWith("0 lancement actif sur 2,", findings.Single(f => f.Id == "M12.summary").Current, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -482,7 +483,9 @@ public class StartupAppsModuleTests
 
         var tasks = findings.Single(f => f.Id == "M12.logon-tasks");
         Assert.Equal(FindingStatus.Info, tasks.Status);
-        Assert.Equal("1 tâche(s)", tasks.Current);
+        Assert.Equal("1 tâche", tasks.Current);
+        Assert.StartsWith("Tâches trouvées : ", tasks.Explanation, StringComparison.Ordinal);
+        Assert.StartsWith("Certains programmes se lancent par le Planificateur", Maus.Core.Simple.SimpleVerdict.WhyOf(tasks), StringComparison.Ordinal);
         Assert.Contains(@"MSIAfterburner (C:\Program Files (x86)\MSI Afterburner\MSIAfterburner.exe /s)", tasks.Explanation, StringComparison.Ordinal);
         Assert.DoesNotContain("CreateObjectTask", tasks.Explanation, StringComparison.Ordinal);
         Assert.True(tasks.Fixable);
@@ -522,9 +525,14 @@ public class StartupAppsModuleTests
         Assert.Equal(FindingStatus.Warning, tasks.Status);
         Assert.Equal(Severity.Medium, tasks.Severity);
         Assert.False(tasks.Fixable);
-        Assert.Equal(@"2 tâche(s) à vérifier : Copie-… (wscript) ; Vendeur\Maj (maj.exe)", tasks.Current);
+        Assert.Equal(@"2 tâches à vérifier : Copie-… (wscript) ; Vendeur\Maj (maj.exe)", tasks.Current);
         Assert.Contains(@"Vendeur\Maj (C:\Users\Bob\AppData\Local\Temp\maj.exe /quiet) : le programme est lancé depuis un dossier temporaire", tasks.Explanation, StringComparison.Ordinal);
         Assert.True(tasks.ExplanationHasPcData);
+
+        // Ce qui a été trouvé d'abord, sans l'identifiant de compte ; l'accueil simple garde l'explication générale.
+        Assert.StartsWith("À vérifier : Copie-… (", tasks.Explanation, StringComparison.Ordinal);
+        Assert.DoesNotContain("S-1-5-21", tasks.Explanation, StringComparison.Ordinal);
+        Assert.DoesNotContain("À vérifier", Maus.Core.Simple.SimpleVerdict.WhyOf(tasks), StringComparison.Ordinal);
 
         // La liste suivie des tâches d'ouverture de session ne change pas.
         var logon = findings.Single(f => f.Id == "M12.logon-tasks");
@@ -544,7 +552,7 @@ public class StartupAppsModuleTests
         var denied = (await Detect(cim: new FakeCim().Throw(StartupAppsModule.TasksQuery, new MausAccessDeniedException("refusé"), StartupAppsModule.TaskSchedulerScope))).Single(f => f.Id == StartupAppsModule.SuspiciousTasksId);
 
         Assert.Equal(FindingStatus.Ok, full.Status);
-        Assert.Equal("aucune tâche à vérifier (1 lue(s))", full.Current);
+        Assert.Equal("aucune tâche à vérifier (1 lue)", full.Current);
         Assert.Equal(FindingStatus.Info, partial.Status);
         Assert.Equal(FindingStatus.Unknown, empty.Status);
         Assert.Equal(FindingStatus.Unknown, denied.Status);
@@ -599,7 +607,7 @@ public class StartupAppsModuleTests
 
         var services = findings.Single(f => f.Id == "M12.third-party-services");
         Assert.Equal(FindingStatus.Info, services.Status);
-        Assert.Equal("2 service(s) tiers en démarrage automatique", services.Current);
+        Assert.Equal("2 services tiers en démarrage automatique", services.Current);
         Assert.Contains("Vendor Service (Vendor Inc.)", services.Explanation, StringComparison.Ordinal);
         Assert.Contains("Other Agent", services.Explanation, StringComparison.Ordinal);
         Assert.DoesNotContain("Click-to-Run", services.Explanation, StringComparison.Ordinal);
@@ -618,7 +626,7 @@ public class StartupAppsModuleTests
         var services = (await Detect(cim: cim, files: new FakeFiles().SetVersionInfo(remote, "TeamViewer Germany GmbH"))).Single(f => f.Id == "M12.third-party-services");
 
         Assert.Equal(FindingStatus.Info, services.Status);
-        Assert.Equal("15 service(s) tiers en démarrage automatique", services.Current);
+        Assert.Equal("15 services tiers en démarrage automatique", services.Current);
         Assert.Contains("Prise en main à distance : TeamViewer. Permet à quelqu'un", services.Explanation, StringComparison.Ordinal);
     }
 
@@ -637,7 +645,7 @@ public class StartupAppsModuleTests
     {
         var findings = await Detect();
 
-        Assert.Equal("0 lancement(s) actif(s) sur 0 entrée(s), dont 0 à désactiver sans problème", findings.Single(f => f.Id == "M12.summary").Current);
+        Assert.Equal("0 lancement actif sur 0, dont 0 à désactiver sans problème", findings.Single(f => f.Id == "M12.summary").Current);
         Assert.DoesNotContain(findings, f => f.Status is FindingStatus.Problem or FindingStatus.Warning or FindingStatus.Improvable);
         Assert.Equal(findings.Count, findings.Select(f => f.Id).Distinct().Count());
     }

@@ -61,6 +61,21 @@ public class PowerFixTests
         var scheme = module.Plan(audit, findings).Single(c => c.Id == "M05.power-plan");
         Assert.False(scheme.Recommended);
         Assert.Equal(PowerSchemes.Balanced.ToString("D"), scheme.Writes.Single().Value!.Data);
+        Assert.Contains("MAUS propose d'en changer", finding.Explanation, StringComparison.Ordinal);
+
+        // PC géré, ou mode imposé par une stratégie : MAUS ne propose rien, l'explication ne parle pas d'un choix qui n'existe pas.
+        var managed = TestContext.Create(registry, hardware: Laptop with { IsManaged = true });
+        var policy = TestContext.Create(
+            new FakeRegistry()
+                .Set(RegistryHive.LocalMachine, $@"{PowerModule.SchemesKey}\{custom:D}", "FriendlyName", "Mode du fabricant")
+                .Set(RegistryHive.LocalMachine, PowerModule.PowerPolicyKey, "ActivePowerScheme", custom.ToString("D")),
+            hardware: Laptop);
+        foreach (var context in new[] { managed, policy })
+        {
+            var locked = (await module.DetectAsync(context, CancellationToken.None)).Single(f => f.Id == "M05.power-plan");
+            Assert.Contains("fabricant du PC", locked.Explanation, StringComparison.Ordinal);
+            Assert.DoesNotContain("MAUS propose d'en changer", locked.Explanation, StringComparison.Ordinal);
+        }
     }
 
     [Fact]

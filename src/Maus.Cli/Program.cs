@@ -227,10 +227,7 @@ if (fixMode)
     var selected = Has("--apply-recommended")
         ? plan.Where(FixProfile.Recommended.Selects).ToList()
         : plan.Where(c => applyIds.Contains(c.Id)).ToList();
-    foreach (var ignored in applyIds.Except(plan.Select(c => c.Id), StringComparer.OrdinalIgnoreCase))
-    {
-        Console.WriteLine(T("Ignoré : {0} (déjà conforme, ou identifiant inconnu).", ignored));
-    }
+    FixCommands.PrintNotProposed(applyIds, plan, audit, anotherAccount, Console.Out);
 
     if (selected.Count == 0 && Has("--apply-recommended"))
     {

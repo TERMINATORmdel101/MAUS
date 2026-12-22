@@ -34,6 +34,157 @@ public class RiskyChangesFixTests
 
     private static readonly string[] OtherServices = ["UsoSvc", "WaaSMedicSvc", "BITS", "TrustedInstaller", "Audiosrv", "WSearch", "WinDefend", "mpssvc"];
 
+    private static async Task<IReadOnlyList<PlannedChange>> PlanAsync(M01Pc pc)
+    {
+        var audit = pc.CreateContext();
+        return pc.Module.Plan(audit, await pc.Module.DetectAsync(audit, CancellationToken.None));
+    }
+
+    /// <summary>Un titre se comprend sans connaître Windows : le nom du service est dans la description, celui de la valeur dans « Plus de détails ».</summary>
+    [Fact]
+    public async Task Titles_are_in_plain_words_and_each_fix_says_its_own_gain()
+    {
+        var pc = Debloated();
+        foreach (var name in OtherServices)
+        {
+            pc.Services[name] = 4;
+        }
+
+        var plan = await PlanAsync(pc);
+        var services = plan.Where(c => c.FindingId is "M01.wu-services" or "M01.core-services").ToList();
+
+        Assert.Equal(10, services.Count);
+        Assert.Equal(10, services.Select(c => c.Title).Distinct(StringComparer.Ordinal).Count());
+        Assert.Equal("Réactiver un service de Windows : Windows Update", plan.Single(c => c.Id == "M01.wu-services.wuauserv").Title);
+        Assert.All(services, c =>
+        {
+            var name = c.Id[(c.Id.LastIndexOf('.') + 1)..];
+            Assert.StartsWith("Réactiver un service de Windows : ", c.Title, StringComparison.Ordinal);
+            Assert.DoesNotContain(name, c.Title, StringComparison.Ordinal);
+            Assert.Contains(name, c.Description, StringComparison.Ordinal);
+        });
+        Assert.Equal("Réactiver la demande d'autorisation de Windows (UAC)", plan.Single(c => c.Id == "M01.uac").Title);
+        Assert.StartsWith("Rétablir Microsoft Defender", plan.Single(c => c.Id == "M01.defender-policy").Title, StringComparison.Ordinal);
+        Assert.All(plan.SelectMany(c => c.Writes.Select(w => (c.Title, w.Key.Name))), x => Assert.DoesNotContain(x.Name!, x.Title, StringComparison.Ordinal));
+
+        Assert.All(plan, c => Assert.False(string.IsNullOrWhiteSpace(c.Gain), c.Id));
+        Assert.All(plan.Where(c => c.Gain!.Contains("mises à jour", StringComparison.Ordinal)),
+            c => Assert.True(c.Id.StartsWith("M01.wu-", StringComparison.Ordinal) || c.Id == "M01.core-services.TrustedInstaller", c.Id));
+    }
+
+    /// <summary>Des valeurs présentes mais inactives ne bloquaient rien : la correction n'annonce pas la fin d'un blocage.</summary>
+    [Fact]
+    public async Task Inactive_update_values_are_leftovers_and_the_fix_says_so()
+    {
+        const string Leftover = "Il ne reste plus de trace de ce blocage.";
+        var inactive = new M01Pc();
+        inactive.Registry
+            .Set(Hklm, M01Pc.WuPolicy, "WUServer", "http://127.0.0.1:8530")
+            .Set(Hklm, M01Pc.WuPolicy, "TargetReleaseVersionInfo", "24H2");
+        var active = new M01Pc();
+        active.Registry
+            .Set(Hklm, M01Pc.WuPolicy, "WUServer", "http://127.0.0.1:8530")
+            .Set(Hklm, M01Pc.WuPolicy + @"\AU", "UseWUServer", 1)
+            .Set(Hklm, M01Pc.WuPolicy, "TargetReleaseVersionInfo", "24H2")
+            .Set(Hklm, M01Pc.WuPolicy, "TargetReleaseVersion", 1);
+
+        var leftovers = await PlanAsync(inactive);
+        var blocks = await PlanAsync(active);
+
+        Assert.Equal(["M01.wu-server", "M01.wu-target-version"], leftovers.Select(c => c.Id).Order(StringComparer.Ordinal));
+        Assert.All(leftovers, c => Assert.Equal(Leftover, c.Gain));
+        Assert.All(leftovers, c => Assert.EndsWith("Seules, elles sont inactives.", c.Description, StringComparison.Ordinal));
+        Assert.Equal("Les mises à jour ne dépendent plus de ce serveur.", blocks.Single(c => c.Id == "M01.wu-server").Gain);
+        Assert.Equal("Les nouvelles versions de Windows peuvent de nouveau s'installer.", blocks.Single(c => c.Id == "M01.wu-target-version").Gain);
+
+        // Les écritures ne changent pas : seuls les mots suivent ce qui a été lu.
+        foreach (var change in leftovers)
+        {
+            Assert.Equal(blocks.Single(c => c.Id == change.Id).Writes, change.Writes);
+        }
+    }
+
+    /// <summary>Durée de pause allongée sans pause en cours : les mises à jour n'étaient pas retenues, la correction ne dit pas le contraire.</summary>
+    [Theory]
+    [InlineData(null, false)]
+    [InlineData("2026-01-01T10:00:00Z", false)]
+    [InlineData("2026-10-04T10:00:00Z", true)]
+    public async Task The_pause_fix_speaks_of_held_updates_only_during_a_pause(string? expiry, bool paused)
+    {
+        var pc = new M01Pc();
+        pc.Registry.Set(Hklm, M01Pc.UxSettings, "FlightSettingsMaxPauseDays", 7300);
+        if (expiry is not null)
+        {
+            pc.Registry.Set(Hklm, M01Pc.UxSettings, "PauseUpdatesExpiryTime", expiry);
+        }
+
+        var change = Assert.Single(await PlanAsync(pc));
+
+        Assert.Equal(paused ? "Les correctifs de sécurité ne sont plus retenus par cette pause." : "Une pause des mises à jour ne peut plus dépasser la durée prévue par Windows.", change.Gain);
+        Assert.Equal(paused, change.Title == "Reprendre les mises à jour");
+        Assert.Equal(paused, change.Description.Contains("pause en cours", StringComparison.Ordinal));
+    }
+
+    /// <summary>La valeur peut être présente sans rien couper : ni le gain ni le titre ne disent alors qu'elle coupait Defender.</summary>
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    public async Task The_defender_fixes_stay_true_whatever_the_value_read(int value)
+    {
+        var pc = new M01Pc();
+        pc.Registry
+            .Set(Hklm, @"SOFTWARE\Policies\Microsoft\Windows Defender", "DisableAntiSpyware", value)
+            .Set(Hklm, @"SOFTWARE\Policies\Microsoft\Windows Defender\Real-Time Protection", "DisableRealtimeMonitoring", value);
+        pc.Cim.Answer(Maus.Core.Modules.M01Audit.RiskyChangesAuditModule.DefenderStatusQuery, Maus.Core.Platform.CimScopes.Defender,
+            new Dictionary<string, object?> { ["RealTimeProtectionEnabled"] = false, ["IsTamperProtected"] = true });
+
+        var plan = await PlanAsync(pc);
+
+        var realtime = plan.Single(c => c.Id == "M01.defender-realtime");
+        Assert.All([realtime, plan.Single(c => c.Id == "M01.defender-policy")], c =>
+        {
+            Assert.EndsWith("se règle dans Sécurité Windows.", c.Gain, StringComparison.Ordinal);
+            Assert.DoesNotContain("coupe", c.Gain, StringComparison.Ordinal);
+        });
+        Assert.Equal(value == 1, realtime.Title.Contains("coupe", StringComparison.Ordinal));
+    }
+
+    /// <summary>Un programme que l'écran de connexion peut ouvrir a son propre avertissement, sans l'exemple du Gestionnaire des tâches.</summary>
+    [Theory]
+    [InlineData("sethc.exe", true, "sethc.exe (touches rémanentes) est")]
+    [InlineData("Utilman.exe", true, "Utilman.exe est")]
+    [InlineData("taskmgr.exe", false, "taskmgr.exe est")]
+    public async Task A_replaced_sign_in_program_has_a_firmer_warning(string program, bool signIn, string description)
+    {
+        var pc = new M01Pc();
+        pc.Registry.Set(Hklm, M01Pc.Ifeo + @"\" + program, "Debugger", @"C:\Tools\other.exe");
+
+        var change = Assert.Single(await PlanAsync(pc));
+
+        Assert.False(change.Recommended);
+        Assert.Equal(description + @" actuellement remplacé par : C:\Tools\other.exe", change.Description);
+        Assert.Equal(signIn, change.Warning!.Contains("écran de connexion", StringComparison.Ordinal));
+        Assert.Equal(signIn, change.Warning.Contains("analyse antivirus complète", StringComparison.Ordinal));
+        Assert.Equal(!signIn, change.Warning.Contains("Gestionnaire des tâches", StringComparison.Ordinal));
+    }
+
+    /// <summary>Ouverture de session et fichier chargé partout : la carte montre ce qui a été trouvé, dans la correction qui le retire.</summary>
+    [Fact]
+    public async Task The_fix_shows_what_was_found_on_this_pc()
+    {
+        var pc = new M01Pc();
+        pc.Registry
+            .Set(Hklm, M01Pc.Winlogon, "Shell", @"explorer.exe, C:\Tools\one.exe")
+            .Set(RegistryHive.CurrentUser, M01Pc.Winlogon, "Shell", @"C:\Tools\two.exe")
+            .Set(Hklm, M01Pc.AppInit, "AppInit_DLLs", @"C:\Tools\three.dll");
+
+        var plan = await PlanAsync(pc);
+
+        Assert.EndsWith(@"Trouvé sur ce PC : explorer.exe, C:\Tools\one.exe", plan.Single(c => c.Id == "M01.winlogon").Description, StringComparison.Ordinal);
+        Assert.EndsWith(@"Trouvé sur ce PC : C:\Tools\two.exe", plan.Single(c => c.Id == "M01.winlogon.profile").Description, StringComparison.Ordinal);
+        Assert.EndsWith(@"Trouvé sur ce PC : C:\Tools\three.dll", plan.Single(c => c.Id == "M01.appinit").Description, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task Every_kind_of_fix_round_trips_and_only_writes_allowed_keys()
     {

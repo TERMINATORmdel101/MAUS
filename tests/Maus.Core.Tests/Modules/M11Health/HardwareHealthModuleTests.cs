@@ -641,6 +641,18 @@ public class HardwareHealthModuleTests
         Assert.Null(three.AcknowledgementFor(await AlertsAsync(6, 1)));
     }
 
+    /// <summary>Un seul défaut s'écrit au singulier, sans « (s) ».</summary>
+    [Theory]
+    [InlineData(1UL, "1 erreur de lecture que le disque n'a pas pu corriger")]
+    [InlineData(3UL, "3 erreurs de lecture que le disque n'a pas pu corriger")]
+    public async Task Read_errors_agree_with_their_count(ulong errors, string expected)
+    {
+        var row = Row(("DeviceId", "0"), ("Wear", (byte)3), ("Temperature", (byte)38), ("ReadErrorsUncorrected", errors), ("PowerOnHours", 12000u));
+        var finding = (await Detect(Context(NvmeDisk(), trimOutput: FrenchTrimOn, reliability: row))).Single(f => f.Id == "M11.disk-0-reliability");
+
+        Assert.Contains(expected, finding.Advice, StringComparison.OrdinalIgnoreCase);
+    }
+
     private static Maus.Core.Preferences.UserPreferences Marked(Finding finding)
     {
         Assert.True(finding.Status is FindingStatus.Improvable or FindingStatus.Warning or FindingStatus.Problem);

@@ -306,8 +306,28 @@ public class WindowsHealthModuleTests
         Assert.Contains("2 arrêts sans cause notée", shutdowns.Current, StringComparison.Ordinal);
         Assert.DoesNotContain("coupure", shutdowns.Current, StringComparison.Ordinal);
         Assert.Contains("ce peut être une coupure de courant", shutdowns.Explanation, StringComparison.Ordinal);
-        Assert.Contains("surcadençage, la mémoire et la surchauffe", shutdowns.Explanation, StringComparison.Ordinal);
+        Assert.Contains("l'overclocking, la mémoire et la surchauffe", shutdowns.Explanation, StringComparison.Ordinal);
+        Assert.StartsWith("Un arrêt brutal peut faire perdre le travail en cours", Maus.Core.Simple.SimpleVerdict.WhyOf(shutdowns), StringComparison.Ordinal);
+        Assert.StartsWith("Si le PC s'éteint seul", shutdowns.Advice, StringComparison.Ordinal);
         Assert.Equal(FindingStatus.Ok, Get(findings, "M02.bluescreens").Status);
+    }
+
+    /// <summary>Tous les arrêts viennent du bouton : le texte et le conseil suivent cette cause, « Constaté » ne change pas.</summary>
+    [Fact]
+    public async Task Shutdowns_by_the_power_button_only_say_so()
+    {
+        var logs = new FakeEventLogs()
+            .Add(SystemLog, WindowsHealthModule.KernelPowerProvider, 41, DaysAgo(2), new() { ["BugcheckCode"] = "0", ["PowerButtonTimestamp"] = "134335132494732934" })
+            .Add(SystemLog, WindowsHealthModule.KernelPowerProvider, 41, DaysAgo(3), new() { ["BugcheckCode"] = "0", ["PowerButtonTimestamp"] = "134335132494732000" });
+
+        var shutdowns = Get(await Detect(logs), "M02.unexpected-shutdowns");
+
+        Assert.Equal(FindingStatus.Warning, shutdowns.Status);
+        Assert.Contains("2 arrêts forcés", shutdowns.Current, StringComparison.Ordinal);
+        Assert.StartsWith("Le PC a été éteint de force, par un appui long", shutdowns.Explanation, StringComparison.Ordinal);
+        Assert.StartsWith("Le PC a été éteint en gardant le bouton d'alimentation appuyé", Maus.Core.Simple.SimpleVerdict.WhyOf(shutdowns), StringComparison.Ordinal);
+        Assert.StartsWith("Si le PC était figé : vérifiez les températures", shutdowns.Advice, StringComparison.Ordinal);
+        Assert.DoesNotContain("multiprise", shutdowns.Advice, StringComparison.Ordinal);
     }
 
     [Fact]

@@ -163,7 +163,7 @@ public sealed class VisualEffectsModule : IFixableModule
         {
             changes.Add(Change(
                 "M06.widgets",
-                T("Désactiver les Widgets (stratégie AllowNewsAndInterests)"),
+                T("Désactiver les Widgets"),
                 T("Coupe tout le panneau Widgets, bouton de la barre des tâches compris. Le réglage de la barre des tâches est protégé par Windows (UCPD) : MAUS passe par la stratégie officielle, sans jamais toucher à cette protection."),
                 T("Barre des tâches"),
                 new SettingWrite(SettingKey.Registry("HKLM", @"SOFTWARE\Policies\Microsoft\Dsh", "AllowNewsAndInterests"), SettingValue.Dword(0))) with

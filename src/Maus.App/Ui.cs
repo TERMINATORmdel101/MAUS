@@ -673,7 +673,7 @@ public static class Ui
 
     public static string CpuTestTitle => T("Processeur : stabilité et performance");
 
-    public static string CpuTestIntro => T("Tous les cœurs calculent des résultats connus d'avance : la moindre erreur trahit un processeur instable (surcadençage, tension trop basse, surchauffe). Le score se compare à vos mesures précédentes.");
+    public static string CpuTestIntro => T("Tous les cœurs calculent des résultats connus d'avance : la moindre erreur trahit un processeur instable (overclocking, tension trop basse, surchauffe). Le score se compare à vos mesures précédentes.");
 
     public static string RamTestTitle => T("Mémoire vive : recherche d'erreurs");
 
@@ -681,7 +681,7 @@ public static class Ui
 
     public static string VramTestTitle => T("Mémoire de la carte graphique");
 
-    public static string VramTestIntro => T("MAUS remplit la mémoire de la carte graphique de motifs, puis les relit par Direct3D (déjà présent dans Windows). Une seule erreur trahit une mémoire vidéo instable (surcadençage, chaleur) ou défaillante.");
+    public static string VramTestIntro => T("MAUS remplit la mémoire de la carte graphique de motifs, puis les relit par Direct3D (déjà présent dans Windows). Une seule erreur trahit une mémoire vidéo instable (overclocking, chaleur) ou défaillante.");
 
     public static string CardLabel => T("Carte :");
 

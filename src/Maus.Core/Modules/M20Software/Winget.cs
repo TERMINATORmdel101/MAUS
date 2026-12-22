@@ -178,7 +178,9 @@ public static partial class Winget
 
         if (left > 0)
         {
-            line.Append(" & echo. & echo ").Append(RepairConsoleEscape(T("Encore {0} logiciel(s) à mettre à jour : relancez la mise à jour depuis MAUS une fois celle-ci finie.", left)));
+            line.Append(" & echo. & echo ").Append(RepairConsoleEscape(Plural(left,
+                T("Encore {0} logiciel à mettre à jour : relancez la mise à jour depuis MAUS une fois celle-ci finie."),
+                T("Encore {0} logiciels à mettre à jour : relancez la mise à jour depuis MAUS une fois celle-ci finie."))));
         }
 
         return line.Append(" & echo. & echo ").Append(RepairConsoleEscape(UpgradeDone)).Append('"').ToString();

@@ -64,7 +64,7 @@
     "severity": "Low",
     "explanation": "Les miniatures aident à reconnaître images et vidéos ; cet effet fait partie des 4 conservés.",
     "advice": "Réactiver l'affichage des miniatures.",
-    "fix": { "title": "Réafficher les miniatures au lieu des icônes", "effect": "ExplorerRestart" }
+    "fix": { "title": "Réafficher les miniatures au lieu des icônes", "gain": "Images et vidéos plus faciles à reconnaître, sans gain de vitesse.", "effect": "ExplorerRestart" }
   },
   {
     "id": "M06.keep.selection",
@@ -81,7 +81,7 @@
     "severity": "Low",
     "explanation": "Le rectangle translucide rend la sélection lisible ; cet effet fait partie des 4 conservés.",
     "advice": "Réactiver le rectangle de sélection translucide.",
-    "fix": { "title": "Réactiver le rectangle de sélection translucide", "effect": "ExplorerRestart" }
+    "fix": { "title": "Réactiver le rectangle de sélection translucide", "gain": "Sélection plus facile à voir, sans gain de vitesse.", "effect": "ExplorerRestart" }
   },
   {
     "id": "M06.taskbar-animations",
@@ -97,7 +97,7 @@
     "severity": "Low",
     "explanation": "Ces animations retardent légèrement l'affichage des éléments de la barre des tâches.",
     "advice": "Désactiver les animations de la barre des tâches.",
-    "fix": { "title": "Désactiver les animations de la barre des tâches", "effect": "ExplorerRestart" }
+    "fix": { "title": "Désactiver les animations de la barre des tâches", "gain": "Barre des tâches plus sobre ; le reste du PC n'est pas plus rapide.", "effect": "ExplorerRestart" }
   },
   {
     "id": "M06.icon-shadow",
@@ -113,7 +113,7 @@
     "severity": "Low",
     "explanation": "Effet purement décoratif sur le Bureau.",
     "advice": "Désactiver l'ombre des icônes du Bureau.",
-    "fix": { "title": "Désactiver l'ombre sous le nom des icônes", "effect": "ExplorerRestart" }
+    "fix": { "title": "Désactiver l'ombre sous le nom des icônes", "gain": "Bureau plus sobre, sans gain de vitesse.", "effect": "ExplorerRestart" }
   },
   {
     "id": "M06.peek",
@@ -129,7 +129,7 @@
     "severity": "Low",
     "explanation": "Peek rend les fenêtres transparentes au survol du coin de la barre des tâches ; effet décoratif.",
     "advice": "Désactiver Peek.",
-    "fix": { "title": "Désactiver l'aperçu du Bureau (Peek)", "effect": "SignOut" }
+    "fix": { "title": "Désactiver l'aperçu du Bureau (Peek)", "gain": "Les fenêtres ne deviennent plus transparentes au survol, sans gain de vitesse.", "effect": "SignOut" }
   },
   {
     "id": "M06.thumbnail-cache",
@@ -146,6 +146,6 @@
     "severity": "Low",
     "explanation": "Garder ces miniatures en mémoire n'apporte rien au quotidien.",
     "advice": "Ne pas enregistrer les miniatures de la barre des tâches.",
-    "fix": { "title": "Ne plus conserver les miniatures de la barre des tâches", "effect": "SignOut" }
+    "fix": { "title": "Ne plus conserver les miniatures de la barre des tâches", "gain": "Moins de miniatures gardées par Windows, sans gain de vitesse.", "effect": "SignOut" }
   }
 ]

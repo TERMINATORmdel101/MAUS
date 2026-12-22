@@ -147,11 +147,29 @@ public class RiskyChangesAuditModuleTests
         Assert.Equal(FindingStatus.Ok, (await pc.RunAsync("M01.auto-logon")).Status);
     }
 
-    [Fact]
-    public async Task Smartscreen_policy_expects_only_what_was_read()
+    /// <summary>Seule la stratégie est lue : l'attendu parle d'elle, sans laisser croire que la protection devrait être absente.</summary>
+    [Theory]
+    [InlineData("M01.smartscreen")]
+    [InlineData("M01.defender-policy")]
+    public async Task A_policy_that_turns_a_protection_off_expects_no_imposed_setting(string id)
     {
-        // Seule la stratégie est lue : l'attendu parle d'elle, pas de l'état de SmartScreen.
-        Assert.Equal("absente", (await new M01Pc().RunAsync("M01.smartscreen")).Expected);
+        Assert.Equal("aucun réglage imposé", (await new M01Pc().RunAsync(id)).Expected);
+    }
+
+    /// <summary>Une protection « désactivée » attend « activée » : les deux valeurs se répondent.</summary>
+    [Fact]
+    public async Task A_protection_that_is_off_is_expected_on()
+    {
+        var pc = new M01Pc();
+        pc.Cim.Answer(RiskyChangesAuditModule.DefenderStatusQuery, CimScopes.Defender, new Dictionary<string, object?> { ["RealTimeProtectionEnabled"] = false, ["IsTamperProtected"] = false });
+
+        var findings = await pc.RunAsync();
+
+        foreach (var id in new[] { "M01.defender-realtime", "M01.defender-tamper" })
+        {
+            var finding = findings.Single(f => f.Id == id);
+            Assert.Equal(("désactivée", "activée"), (finding.Current, finding.Expected));
+        }
     }
 
     [Fact]
@@ -296,7 +314,7 @@ public class RiskyChangesAuditModuleTests
         Assert.Equal("Microsoft Defender est coupé par un réglage imposé à Windows.", Maus.Core.Simple.SimpleVerdict.WhyOf(findings.Single(f => f.Id == "M01.defender-realtime")));
 
         var updates = findings.Single(f => f.Id == "M01.wu-auto-update");
-        Assert.Equal(("mises à jour automatiques bloquées", "mises à jour automatiques autorisées (stratégie absente)"), (updates.Current, updates.Expected));
+        Assert.Equal(("mises à jour automatiques bloquées", "mises à jour automatiques autorisées (aucun réglage imposé)"), (updates.Current, updates.Expected));
         Assert.Equal("coupé pour : réseau public (café, hôtel) (réglage imposé à Windows)", findings.Single(f => f.Id == "M01.firewall").Current);
         Assert.True(findings.Single(f => f.Id == "M01.defender-realtime").Fixable);
         Assert.False(findings.Single(f => f.Id == "M01.defender-tamper").Fixable);
@@ -1164,7 +1182,7 @@ public class RiskyChangesAuditModuleTests
         Assert.Equal(why, Maus.Core.Simple.SimpleVerdict.WhyOf(finding));
         Assert.EndsWith(Policy + " = 1.", finding.Explanation, StringComparison.Ordinal);
         Assert.DoesNotContain(Policy, finding.Advice, StringComparison.Ordinal);
-        Assert.Equal("Retirer ce réglage. MAUS peut faire ce changement pour vous. Sur un PC géré par une entreprise ou une école, voyez plutôt avec son service informatique."
+        Assert.Equal("Retirer ce réglage : MAUS peut le faire pour vous. Sur un PC géré par une entreprise ou une école, voyez plutôt avec son service informatique."
             + (active ? string.Empty : " Si la protection reste coupée ensuite, réactivez-la dans Sécurité Windows > Protection contre les virus et menaces."), finding.Advice);
         Assert.Contains(pc.Module.Plan(pc.CreateContext(), findings), c => c.Id == "M01.defender-realtime");
     }
@@ -1244,7 +1262,7 @@ public class RiskyChangesAuditModuleTests
         Assert.Equal(FindingStatus.Problem, finding.Status);
         Assert.DoesNotContain("EnableFirewall", finding.Advice, StringComparison.Ordinal);
         Assert.Contains("Sécurité Windows > Pare-feu et protection du réseau", finding.Advice, StringComparison.Ordinal);
-        Assert.Equal(policy, finding.Advice!.Contains("MAUS peut faire ce changement pour vous.", StringComparison.Ordinal));
+        Assert.Equal(policy, finding.Advice!.Contains("Retirer ce réglage : MAUS peut le faire pour vous.", StringComparison.Ordinal));
         Assert.Equal(policy, pc.Module.Plan(pc.CreateContext(), findings).Any(c => c.Id == "M01.firewall"));
     }
 

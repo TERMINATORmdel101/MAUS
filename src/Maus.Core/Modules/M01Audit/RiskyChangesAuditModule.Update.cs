@@ -136,11 +136,7 @@ public sealed partial class RiskyChangesAuditModule
         var names = AdviceTexts.InRegistry("FlightSettingsMaxPauseDays");
         var maxDays = context.Registry.GetDword(Hklm, WuUxSettingsKey, "FlightSettingsMaxPauseDays");
 
-        // Les deux dates de fin que lit aussi le Module 3 : la plus lointaine fait foi.
-        var expiries = PauseEndValues
-            .Select(name => context.Registry.GetString(Hklm, WuUxSettingsKey, name))
-            .Where(IsSet)
-            .ToList();
+        var expiries = ReadPauseEnds(context.Registry);
 
         if (maxDays > MaxPauseDays)
         {
@@ -152,7 +148,7 @@ public sealed partial class RiskyChangesAuditModule
             return PauseCheck.Compliant(T("aucune pause"), expected, explanation);
         }
 
-        if (expiries.Select(M03Updates.UpdateParsers.ParseIsoDate).Max() is not { } until)
+        if (LatestPauseEnd(expiries) is not { } until)
         {
             return PauseCheck.Unknown(T("Date de fin de pause illisible : {0}", expiries[0]));
         }
@@ -177,12 +173,19 @@ public sealed partial class RiskyChangesAuditModule
             PauseCheck.SettingsPage);
     }
 
-    private static Finding DetectTargetVersion(IRegistryReader registry, bool managed)
+    /// <summary>Les dates de fin de pause que lit aussi le Module 3.</summary>
+    private static List<string> ReadPauseEnds(IRegistryReader registry) =>
+        PauseEndValues.Select(name => registry.GetString(Hklm, WuUxSettingsKey, name)).OfType<string>().Where(IsSet).ToList();
+
+    /// <summary>La date de fin la plus lointaine fait foi ; <c>null</c> si aucune ne se lit.</summary>
+    private static DateTimeOffset? LatestPauseEnd(IEnumerable<string> expiries) => expiries.Select(M03Updates.UpdateParsers.ParseIsoDate).Max();
+
+    private static Finding DetectTargetVersion(AuditContext context)
     {
+        var registry = context.Registry;
         var explanation = T("Cette stratégie bloque Windows sur une version précise et empêche les mises à jour de fonctionnalités. " +
             "Quand cette version n'est plus prise en charge par Microsoft, le PC ne reçoit plus aucun correctif de sécurité.");
         var expected = T("non figée");
-        var advice = T("Retirer ce réglage pour laisser Windows passer aux versions prises en charge.");
         var names = AdviceTexts.InRegistry("TargetReleaseVersion", "TargetReleaseVersionInfo", "ProductVersion");
         var enabled = registry.GetDword(Hklm, WuPolicyKey, "TargetReleaseVersion") == 1;
         var version = registry.GetString(Hklm, WuPolicyKey, "TargetReleaseVersionInfo");
@@ -198,7 +201,7 @@ public sealed partial class RiskyChangesAuditModule
             label = T("version non précisée");
         }
 
-        if (managed)
+        if (context.Hardware.IsManaged)
         {
             return TargetVersionCheck.Neutral(
                 T("figée sur {0}", label),
@@ -206,8 +209,10 @@ public sealed partial class RiskyChangesAuditModule
                 T("Sur un PC géré, figer la version de Windows est un choix courant du service informatique, qui la fait évoluer lui-même."));
         }
 
+        // Comme pour les stratégies du catalogue : la première phrase, seule montrée par la carte de l'accueil, dit déjà qui peut le retirer.
+        var advice = PolicyRemovalAdvice(context);
         return enabled
-            ? TargetVersionCheck.Deviation(T("figée sur {0}", label), expected, explanation + names, advice)
+            ? TargetVersionCheck.Deviation(T("figée sur {0}", label), expected, explanation + names, advice + " " + T("Une fois ce réglage retiré, Windows peut passer aux versions prises en charge."))
             : TargetVersionCheck.Deviation(T("valeurs inactives : {0}", label), expected, T("Ces valeurs sont inactives (TargetReleaseVersion n'est pas à 1), mais restent une trace de blocage. ") + explanation + names, advice, Severity.Low);
     }
 

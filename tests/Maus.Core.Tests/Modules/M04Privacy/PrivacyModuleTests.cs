@@ -98,15 +98,16 @@ public class PrivacyModuleTests
             ("M04.start-recommendations", "ms-settings:personalization-start"),
             ("M04.search-highlights", "ms-settings:search-permissions"),
             ("M04.copilot", "ms-settings:appsfeatures"),
+            ("M04.delivery-optimization", "ms-settings:delivery-optimization"),
         })
         {
             Assert.Equal(page, Single(findings, id).SettingsPage);
         }
 
-        // Stratégies, service, tâches planifiées, page « Rechercher » sans adresse documentée, mode 1 laissé au choix, corrections de MAUS : aucun bouton.
+        // Stratégies, service, tâches planifiées, page « Rechercher » sans adresse documentée, corrections de MAUS : aucun bouton.
         foreach (var id in new[]
         {
-            "M04.diagtrack", "M04.diagnostic-logs", "M04.ceip-tasks", "M04.web-search", "M04.delivery-optimization",
+            "M04.diagtrack", "M04.diagnostic-logs", "M04.ceip-tasks", "M04.web-search",
             "M04.recall", "M04.error-reporting", "M04.activity-history",
         })
         {
@@ -456,7 +457,7 @@ public class PrivacyModuleTests
     [Theory]
     [InlineData(0, FindingStatus.Ok, null, false)]
     [InlineData(99, FindingStatus.Ok, null, false)]
-    [InlineData(1, FindingStatus.Improvable, null, false)]
+    [InlineData(1, FindingStatus.Improvable, "ms-settings:delivery-optimization", false)]
     [InlineData(2, FindingStatus.Improvable, "ms-settings:delivery-optimization", true)]
     [InlineData(3, FindingStatus.Improvable, "ms-settings:delivery-optimization", true)]
     [InlineData(100, FindingStatus.Improvable, null, true)]
@@ -472,8 +473,36 @@ public class PrivacyModuleTests
         Assert.StartsWith(PrivacySystemChecks.DescribeDownloadMode(mode), finding.Current, StringComparison.Ordinal);
         Assert.EndsWith("(choisi dans Paramètres)", finding.Current, StringComparison.Ordinal);
 
+        // Le numéro du mode n'est écrit que dans « Constaté ».
+        Assert.DoesNotContain("mode", finding.Explanation + finding.Advice, StringComparison.OrdinalIgnoreCase);
+
         // Lot K7 : « corrigeable » seulement quand le Plan pré-coche la correction ; le mode 1 reste au choix.
         Assert.Equal(fixable, finding.Fixable);
+    }
+
+    /// <summary>Un réglage imposé ne se change pas dans Paramètres : ni bouton vers la page, ni conseil d'y couper l'interrupteur.</summary>
+    [Theory]
+    [InlineData(1, 5, "imposé par stratégie")]
+    [InlineData(2, 5, "imposé par stratégie")]
+    [InlineData(3, 7, "imposé par la gestion à distance")]
+    [InlineData(100, 5, "imposé par stratégie")]
+    public void An_imposed_delivery_optimization_mode_is_not_sent_to_Settings(byte mode, int provider, string source)
+    {
+        var cim = new FakeCim().Answer(DeliveryOptimizationQuery, DeliveryOptimizationScope,
+            Row(("DownloadMode", mode), ("DownloadModeProvider", provider)));
+        var unavailable = new FakeCim().Throw(DeliveryOptimizationQuery, new DataSourceUnavailableException("absent"), DeliveryOptimizationScope);
+        var policy = new FakeRegistry().Set(Hklm, DeliveryOptimizationPolicy, "DODownloadMode", (int)mode);
+
+        var read = PrivacySystemChecks.DeliveryOptimization(cim, new FakeRegistry(), Pro);
+        Assert.Equal($"{PrivacySystemChecks.DescribeDownloadMode(mode)} ({source})", read.Current);
+
+        foreach (var finding in new[] { read, PrivacySystemChecks.DeliveryOptimization(unavailable, policy, Pro) })
+        {
+            Assert.Equal(FindingStatus.Improvable, finding.Status);
+            Assert.Null(finding.SettingsPage);
+            Assert.Contains("il ne se change pas dans Paramètres", finding.Advice, StringComparison.Ordinal);
+            Assert.DoesNotContain("Options avancées", finding.Advice, StringComparison.Ordinal);
+        }
     }
 
     [Fact]

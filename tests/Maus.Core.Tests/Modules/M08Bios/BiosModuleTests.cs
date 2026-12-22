@@ -243,6 +243,7 @@ public class BiosModuleTests
         var findings = await Detect(Context(MsiDesktop, registry: registry, events: events));
 
         Assert.Equal(FindingStatus.Warning, Single(findings, "M08.secure-boot").Status);
+        Assert.Equal(("désactivé", "activé"), (Single(findings, "M08.secure-boot").Current, Single(findings, "M08.secure-boot").Expected));
         Assert.Equal(FindingStatus.Info, Single(findings, "M08.ca2023-status").Status);
         Assert.Equal(FindingStatus.Info, Single(findings, "M08.secure-boot-events").Status);
     }

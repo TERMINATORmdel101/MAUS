@@ -20,6 +20,10 @@ internal static class PrivacySystemChecks
     internal const long FeatureDisabled = 2;
     internal const long FeatureAbsent = 3;
 
+    /// <summary>Valeurs de <c>DownloadModeProvider</c> pour un mode imposé : stratégie, gestion à distance.</summary>
+    private const long PolicyProvider = 5;
+    private const long RemoteManagementProvider = 7;
+
     /// <summary>Mesure interne du constat M04.delivery-optimization : le mode lu.</summary>
     internal const string DownloadModeMeasure = "download-mode";
 
@@ -85,7 +89,7 @@ internal static class PrivacySystemChecks
         var title = T("Partage des mises à jour avec d'autres PC (pair-à-pair)");
         return Guard(id, title, Downloads, () =>
         {
-            var (mode, source, denied) = ReadDeliveryOptimizationMode(cim, registry);
+            var (mode, source, imposed, denied) = ReadDeliveryOptimizationMode(cim, registry);
             if (mode is null)
             {
                 return denied
@@ -96,16 +100,16 @@ internal static class PrivacySystemChecks
             var current = DescribeDownloadMode(mode.Value) + (source is null ? string.Empty : $" ({source})");
             var finding = Choice(id, title, Downloads, mode is 0 or 99, current, T("0 : téléchargement depuis Microsoft uniquement (HTTP)"),
                 T("L'optimisation de la distribution peut télécharger des morceaux de mises à jour depuis d'autres PC et envoyer les vôtres en retour. " +
-                "En mode 3, votre connexion sert aussi à des PC inconnus sur Internet."),
-                mode switch
+                "Si le partage est ouvert aux PC d'Internet, votre connexion sert aussi à des PC inconnus."),
+                imposed ? ImposedDownloadModeAdvice(mode.Value) : mode switch
                 {
-                    1 => T("Le mode 0 (HTTP seul) est recommandé. Gardez le mode 1 si plusieurs PC de la maison se partagent les mises à jour."),
-                    100 => T("Le mode 100 (contournement) est obsolète : choisir le mode 0."),
+                    1 => T("Ce PC partage les mises à jour avec ceux de votre réseau local : gardez ce réglage si vous avez plusieurs PC à la maison. Sinon, coupez « Autoriser les téléchargements à partir d'autres PC » dans Paramètres > Windows Update > Options avancées > Optimisation de la distribution."),
+                    100 => ObsoleteDownloadModeAdvice,
                     _ => T("Couper « Autoriser les téléchargements à partir d'autres PC » dans Paramètres > Windows Update > Options avancées > Optimisation de la distribution, " +
-                         "ou le limiter aux PC du réseau local (mode 1) si vous avez plusieurs PC."),
+                         "ou le limiter aux PC du réseau local si vous avez plusieurs PC."),
                 },
-                // Seul le conseil par défaut renvoie vers Paramètres ; ceux des modes 1 (choix valable) et 100 (contournement) n'y renvoient pas.
-                mode is 1 or 100 ? null : DeliveryOptimizationPage);
+                // Le conseil renvoie vers Paramètres, sauf pour le mode 100 (contournement) et pour un réglage imposé, que Paramètres ne change pas.
+                imposed || mode == 100 ? null : DeliveryOptimizationPage);
 
             // Mesure interne : le plan relit le mode ici, jamais dans le texte affiché.
             return finding with
@@ -115,6 +119,16 @@ internal static class PrivacySystemChecks
             };
         });
     }
+
+    /// <summary>Conseil pour un mode imposé (stratégie ou gestion à distance) : il ne renvoie pas vers un interrupteur que la personne ne peut pas changer.</summary>
+    private static string ImposedDownloadModeAdvice(long mode) => mode switch
+    {
+        1 => T("Ce PC partage les mises à jour avec ceux de votre réseau local : gardez ce réglage si vous avez plusieurs PC à la maison."),
+        100 => ObsoleteDownloadModeAdvice,
+        _ => T("Recommandé : des mises à jour téléchargées depuis Microsoft, ou partagées seulement avec les PC de votre réseau local."),
+    } + T(" Ce réglage est imposé à Windows : il ne se change pas dans Paramètres. Sur un PC géré par une entreprise ou une école, voyez avec son service informatique.");
+
+    private static string ObsoleteDownloadModeAdvice => T("Ce réglage ancien (« contournement ») est obsolète. Recommandé : des mises à jour téléchargées depuis Microsoft uniquement, sans échange avec d'autres PC.");
 
     public static string DescribeDownloadMode(long mode) => mode switch
     {
@@ -236,8 +250,11 @@ internal static class PrivacySystemChecks
         });
     }
 
-    /// <summary>Mode lu par WMI, sinon dans le registre ; <c>Denied</c> signale un refus d'accès WMI sans repli possible.</summary>
-    private static (long? Mode, string? Source, bool Denied) ReadDeliveryOptimizationMode(ICimReader cim, IRegistryReader registry)
+    /// <summary>
+    /// Mode lu par WMI, sinon dans le registre ; <c>Imposed</c> : posé par une stratégie ou une gestion à distance ; <c>Denied</c> signale un
+    /// refus d'accès WMI sans repli possible.
+    /// </summary>
+    private static (long? Mode, string? Source, bool Imposed, bool Denied) ReadDeliveryOptimizationMode(ICimReader cim, IRegistryReader registry)
     {
         var denied = false;
         try
@@ -245,7 +262,8 @@ internal static class PrivacySystemChecks
             var config = FirstRow(cim.Query(DeliveryOptimizationQuery, DeliveryOptimizationScope));
             if (config?.GetInt64("DownloadMode") is { } mode)
             {
-                return (mode, DescribeProvider(config.GetInt64("DownloadModeProvider")), false);
+                var provider = config.GetInt64("DownloadModeProvider");
+                return (mode, DescribeProvider(provider), provider is PolicyProvider or RemoteManagementProvider, false);
             }
         }
         catch (MausAccessDeniedException)
@@ -259,23 +277,23 @@ internal static class PrivacySystemChecks
 
         if (registry.GetDword(RegistryHive.LocalMachine, DeliveryOptimizationPolicy, "DODownloadMode") is { } policy)
         {
-            return (policy, T("imposé par stratégie"), false);
+            return (policy, T("imposé par stratégie"), true, false);
         }
 
         if (registry.GetDword(RegistryHive.LocalMachine, DeliveryOptimizationConfig, "DODownloadMode") is { } local)
         {
-            return (local, null, false);
+            return (local, null, false, false);
         }
 
-        return (null, null, denied);
+        return (null, null, false, denied);
     }
 
     private static CimRow? FirstRow(IReadOnlyList<CimRow> rows) => rows.FirstOrNull();
 
     private static string? DescribeProvider(long? provider) => provider switch
     {
-        5 => T("imposé par stratégie"),
-        7 => T("imposé par la gestion à distance"),
+        PolicyProvider => T("imposé par stratégie"),
+        RemoteManagementProvider => T("imposé par la gestion à distance"),
         8 => T("choisi dans Paramètres"),
         9 => T("réglé par un administrateur"),
         99 => T("réglage par défaut"),

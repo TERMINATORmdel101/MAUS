@@ -111,14 +111,14 @@ public sealed class SoftwareUpdatesModule : IAuditModule
     {
         var exposed = updates.Where(IsExposed).ToList();
         var severity = exposed.Count > 0 ? Severity.Medium : Severity.Low;
-        var listed = exposed.Concat(updates.Except(exposed)).Take(10)
-            .Select(u => T("{0} ({1} → {2})", u.Name, u.Version, u.Available));
+        var listed = string.Join(", ", exposed.Concat(updates.Except(exposed)).Take(10)
+            .Select(u => T("{0} ({1} → {2})", u.Name, u.Version, u.Available))) + (updates.Count > 10 ? "…" : string.Empty);
 
         // winget garde à part les logiciels qu'il ne met à jour que s'ils sont nommés (Winget.Parse ne les lit pas) : la phrase ne
         // parle donc que de sa liste normale.
         var current = updates.Count == 0
             ? T("winget ne propose aucune mise à jour dans sa liste normale")
-            : T("{0} logiciel(s) : {1}", updates.Count, string.Join(", ", listed)) + (updates.Count > 10 ? "…" : string.Empty);
+            : T("{0} : {1}", Plural(updates.Count, T("{0} logiciel"), T("{0} logiciels")), listed);
         return new Finding
         {
             Id = id,
@@ -127,6 +127,9 @@ public sealed class SoftwareUpdatesModule : IAuditModule
             Status = updates.Count == 0 ? FindingStatus.Ok : FindingStatusExtensions.ForDeviation(severity),
             Severity = severity,
             Current = current,
+
+            // Le compte s'écrivait « logiciel(s) » : une marque « voulu » posée sur ce texte tient toujours.
+            FormerCurrent = updates.Count == 0 ? null : T("{0} logiciel(s) : {1}", updates.Count, listed),
             Expected = T("à jour"),
             Explanation = T("Les mises à jour des logiciels corrigent surtout des failles de sécurité et des bugs ; elles ne rendent pas le PC "
                 + "plus rapide. Les plus importantes concernent ce qui ouvre des pages ou des fichiers venus d'Internet : navigateurs, "
@@ -137,7 +140,7 @@ public sealed class SoftwareUpdatesModule : IAuditModule
                 : (exposed.Count > 0
                     ? T("À faire en priorité : {0}. ", string.Join(", ", exposed.Select(u => u.Name)))
                     : string.Empty)
-                  + T("Page Corrections de MAUS, dans « Autres outils et réglages », « Mettre à jour les logiciels » : vous choisissez lesquels, winget les installe dans une "
+                  + T("Page Corrections de MAUS, dans « Autres outils et réglages », « Mettre à jour les logiciels » : vous choisissez lesquels, winget, l'outil d'installation de Microsoft, les installe dans une "
                     + "fenêtre visible. Fermez d'abord les logiciels concernés. Certains (navigateurs, Steam, Discord) se mettent aussi à jour tout seuls.")
                   + Fixes.AdviceTexts.FromSimpleHome,
         };

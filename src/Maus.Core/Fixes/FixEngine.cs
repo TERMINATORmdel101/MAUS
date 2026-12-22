@@ -68,6 +68,15 @@ public sealed class FixEngine
     /// <summary>Ce que la personne doit savoir quand MAUS tourne sous un autre compte que le sien (fenêtre et ligne de commande).</summary>
     public static string AnotherAccountNotice => T("MAUS a été ouvert avec un autre compte administrateur que le vôtre (par exemple en tapant son mot de passe). Depuis ce compte, MAUS voit le profil de cet autre compte, pas le vôtre : les réglages de profil à corriger (effets visuels, confidentialité, Game Bar, programmes de la session) sont marqués « Indéterminé » et ne sont pas proposés. Les autres corrections (sécurité, mises à jour, alimentation…) restent possibles. Pour votre profil, réglez ces points vous-même dans Paramètres ; si votre compte est administrateur, fermez MAUS et rouvrez-le normalement.");
 
+    /// <summary>Constat mis à part par <see cref="SetAsideProfileOfAnotherAccount"/> : lu dans le profil d'un autre compte.</summary>
+    public static bool IsSetAside(Finding finding)
+    {
+        ArgumentNullException.ThrowIfNull(finding);
+        return finding.Status == FindingStatus.Unknown && string.Equals(finding.Explanation, SetAsideExplanation, StringComparison.Ordinal);
+    }
+
+    private static string SetAsideExplanation => T("Lu dans le profil du compte administrateur qui a ouvert MAUS, pas dans le vôtre : MAUS ne le juge pas et ne le corrige pas ici.");
+
     private static Finding ReadInAnotherProfile(Finding finding) => finding with
     {
         Status = FindingStatus.Unknown,
@@ -76,7 +85,7 @@ public sealed class FixEngine
         Expected = null,
         Fixable = false,
         Measures = null,
-        Explanation = T("Lu dans le profil du compte administrateur qui a ouvert MAUS, pas dans le vôtre : MAUS ne le juge pas et ne le corrige pas ici."),
+        Explanation = SetAsideExplanation,
         Reason = null,
         ExplanationHasPcData = false,
         Advice = T("Pour votre propre profil, vérifiez ce réglage dans Paramètres. Si votre compte est administrateur, fermez MAUS et rouvrez-le normalement depuis votre session."),

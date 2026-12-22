@@ -65,7 +65,7 @@ public sealed class GameBarModule : IFixableModule
         });
         findings.Add(DetectCaptures(registry, profile));
         findings.Add(DetectControllerButton(registry, profile));
-        findings.Add(DetectRecordingPolicy(registry, context.Windows, profile, fromApps).OfferFix(context));
+        findings.Add(DetectRecordingPolicy(registry, context.Windows, profile, fromApps, cpuNeedsGameBar: x3d).OfferFix(context));
 
         return Task.FromResult<IReadOnlyList<Finding>>(findings);
     }
@@ -202,7 +202,7 @@ public sealed class GameBarModule : IFixableModule
                 "des notifications de redémarrage pendant la partie. MAUS le laisse activé dans tous les cas.");
             if (x3d)
             {
-                explanation += T(" Sur un Ryzen X3D à deux CCD, il aide aussi la Game Bar à placer le jeu sur les cœurs dotés du V-Cache.");
+                explanation += T(" Votre processeur a deux groupes de cœurs : le Mode Jeu aide aussi la Game Bar à placer le jeu sur le bon, celui qui a le V-Cache (plus de mémoire rapide).");
             }
 
             return new Finding
@@ -387,16 +387,20 @@ public sealed class GameBarModule : IFixableModule
         });
     }
 
-    /// <summary>Nom complet de la stratégie dans Windows, pour un technicien ; son nom court est dans le titre du constat.</summary>
-    private static string PolicyName => T(" Nom de cette stratégie dans Windows : « Active ou désactive l'enregistrement et la diffusion de jeux Windows ».");
+    /// <summary>Nom complet de la stratégie dans Windows et nom de sa valeur, pour un technicien.</summary>
+    private static string PolicyName => T(" Nom de cette stratégie dans Windows : « Active ou désactive l'enregistrement et la diffusion de jeux Windows » (AllowGameDVR).");
 
     /// <summary>Stratégie <c>AllowGameDVR</c> : verrou optionnel du profil 1, à ne jamais poser sur un Ryzen X3D à deux CCD.</summary>
     /// <param name="fromApps">Profil de jeu déduit des applications du compte lu : il ne vaut que pour ce compte.</param>
-    private static Finding DetectRecordingPolicy(IRegistryReader registry, WindowsInfo windows, GamingProfile? profile, bool fromApps)
+    /// <param name="cpuNeedsGameBar">Ryzen X3D à deux CCD ; faux si son profil a été choisi à la main sur un autre processeur.</param>
+    private static Finding DetectRecordingPolicy(IRegistryReader registry, WindowsInfo windows, GamingProfile? profile, bool fromApps, bool cpuNeedsGameBar)
     {
         var x3d = profile == GamingProfile.X3D;
         const string id = "M07.gamedvr-policy";
-        var title = T("Stratégie d'enregistrement des jeux (AllowGameDVR)");
+        var title = T("Stratégie d'enregistrement des jeux");
+        var x3dExpected = cpuNeedsGameBar
+            ? T("enregistrement autorisé (votre processeur a besoin de la Game Bar)")
+            : T("enregistrement autorisé (votre profil de jeu garde la Game Bar complète)");
         return Guard(id, title, Recording, () =>
         {
             var value = registry.GetDword(Hklm, GameDvrPolicy, "AllowGameDVR");
@@ -410,8 +414,8 @@ public sealed class GameBarModule : IFixableModule
                     Status = FindingStatus.Ok,
                     Severity = Severity.Info,
                     Current = value is null ? T("non configurée (enregistrement autorisé)") : T("enregistrement autorisé"),
-                    Expected = x3d ? T("non configurée (votre processeur a besoin de la Game Bar)") : T("non configurée, ou 0 si vous n'utilisez ni l'app Xbox ni le Game Pass"),
-                    Explanation = T("Cette stratégie peut interdire l'enregistrement des jeux pour tous les utilisateurs. Elle n'est pas posée."),
+                    Expected = x3d ? x3dExpected : T("non configurée, ou 0 si vous n'utilisez ni l'app Xbox ni le Game Pass"),
+                    Explanation = T("Cette stratégie peut interdire l'enregistrement des jeux pour tous les utilisateurs. Elle n'est pas posée.") + PolicyName,
                 };
             }
 
@@ -425,10 +429,14 @@ public sealed class GameBarModule : IFixableModule
                     Status = FindingStatusExtensions.ForDeviation(Severity.Medium),
                     Severity = Severity.Medium,
                     Current = T("enregistrement interdit (0)"),
-                    Expected = T("non configurée (votre processeur a besoin de la Game Bar)"),
-                    Explanation =
-                        T("Cette stratégie coupe les fonctions de jeu de la Game Bar. Sur un Ryzen X3D à deux CCD, la Game Bar doit rester " +
-                        "pleinement active pour placer les jeux sur les cœurs dotés du V-Cache.") + PolicyName,
+                    Expected = x3dExpected,
+                    Explanation = (cpuNeedsGameBar
+                        ? T("Un réglage de Windows (une stratégie) coupe les fonctions de jeu de la Game Bar. Votre processeur a deux groupes de cœurs, et la Game Bar " +
+                            "place les jeux sur le bon : celui qui a le V-Cache (plus de mémoire rapide).")
+                        : T("Un réglage de Windows (une stratégie) coupe les fonctions de jeu de la Game Bar. Le profil de jeu que vous avez choisi garde la Game Bar complète.")) + PolicyName,
+                    Reason = cpuNeedsGameBar
+                        ? T("Votre processeur a deux groupes de cœurs, et la Game Bar place les jeux sur le bon : ce réglage la bloque en partie.")
+                        : T("Le profil de jeu que vous avez choisi garde la Game Bar complète : ce réglage la bloque en partie."),
                     Advice = T("Retirer ce blocage pour que la Game Bar redevienne pleinement active."),
                     Fixable = true,
                 };
@@ -461,7 +469,7 @@ public sealed class GameBarModule : IFixableModule
 
         Finding Locked()
         {
-            var explanation = T("Verrou facultatif, sans l'app Xbox ni le Game Pass : l'enregistrement des jeux est interdit pour tous les utilisateurs de ce PC.");
+            var explanation = T("Verrou facultatif, sans l'app Xbox ni le Game Pass : l'enregistrement des jeux est interdit pour tous les utilisateurs de ce PC.") + PolicyName;
             if (windows.IsHomeEdition)
             {
                 explanation += T(" Sur Windows Famille, cette stratégie n'est pas garantie.");

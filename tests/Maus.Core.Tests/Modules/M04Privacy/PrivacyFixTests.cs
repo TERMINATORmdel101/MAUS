@@ -25,6 +25,22 @@ public class PrivacyFixTests
         Assert.Equal("1", plan.Single(c => c.Id == "M04.diagnostic-data").Writes.Single().Value!.Data);
     }
 
+    /// <summary>Chaque correction dit son gain, sans promettre de vitesse ; le nom de la valeur reste dans « Plus de détails ».</summary>
+    [Fact]
+    public async Task Every_fix_says_its_gain_without_promising_speed()
+    {
+        var registry = WindowsDefaults();
+        var cim = new FakeCim().Answer(PrivacyKeys.RecallQuery, new Dictionary<string, object?> { ["Name"] = "Recall", ["InstallState"] = 1u });
+        var audit = TestContext.Create(registry, cim);
+
+        var plan = new PrivacyModule().Plan(audit, await new PrivacyModule().DetectAsync(audit, CancellationToken.None));
+
+        Assert.All(plan, c => Assert.True(c.Gain is { } gain && (gain.Contains("sans gain de vitesse", StringComparison.Ordinal) || gain.StartsWith("Aucun gain de vitesse", StringComparison.Ordinal)), $"{c.Id} : {c.Gain}"));
+        Assert.StartsWith("Si les données facultatives sont activées, ", plan.Single(c => c.Id == "M04.diagnostic-logs").Gain, StringComparison.Ordinal);
+        Assert.Equal("Moins d'interruptions, sans gain de vitesse.", plan.Single(c => c.Id == "M04.feedback-frequency").Gain);
+        Assert.All(plan, c => Assert.All(c.Writes, w => Assert.DoesNotContain(w.Key.Name!, c.Title, StringComparison.Ordinal)));
+    }
+
     [Fact]
     public async Task Home_edition_round_trip_returns_to_the_initial_state_and_warns_about_the_policies()
     {

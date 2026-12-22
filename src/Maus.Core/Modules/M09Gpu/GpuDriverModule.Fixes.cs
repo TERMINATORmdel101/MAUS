@@ -34,7 +34,7 @@ public sealed partial class GpuDriverModule
             {
                 Id = updates.Id,
                 ModuleId = Id,
-                Title = T("Empêcher Windows Update d'installer des pilotes (ExcludeWUDriversInQualityUpdate)"),
+                Title = T("Empêcher Windows Update d'installer des pilotes"),
                 Description = T("Windows Update ne remplace plus votre pilote graphique installé à la main."),
                 Category = UpdateCategory,
                 Recommended = false,

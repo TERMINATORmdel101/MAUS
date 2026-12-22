@@ -29,7 +29,7 @@ public sealed record CpuTestResult(int Threads, TimeSpan Duration, long Rounds, 
 /// Test de stabilité et de performance du processeur, lancé uniquement par l'utilisateur. Chaque tour enchaîne un
 /// hachage SHA-256, un calcul de matrices et un crible de nombres premiers (mode automatique), ou une charge vectorielle
 /// AVX / AVX-512 (voir <see cref="CpuStress"/>), et compare le résultat à une référence calculée au début : un résultat
-/// différent trahit une instabilité (surcadençage, tension trop basse, surchauffe).
+/// différent trahit une instabilité (overclocking, tension trop basse, surchauffe).
 /// </summary>
 public static class CpuTest
 {

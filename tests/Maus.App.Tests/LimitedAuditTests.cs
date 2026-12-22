@@ -790,7 +790,7 @@ public sealed class LimitedAuditTests
         var changed = new List<string?>();
         model.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
         await model.RefreshWeeklyAuditAsync();
-        Assert.Empty(changed);
+        Assert.DoesNotContain(changed, n => n is not nameof(MainViewModel.HasRestartPending)); // relu une fois, seul, peu après l'ouverture
 
         bench.AddKept(new AuditSnapshot(Day, "1", AuditSnapshot.NoScore, [Kept("M01.rouge", FindingStatus.Problem)], Weekly: true));
         await model.RefreshWeeklyAuditAsync();

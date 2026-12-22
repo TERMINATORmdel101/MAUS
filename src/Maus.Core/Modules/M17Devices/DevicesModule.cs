@@ -130,7 +130,7 @@ public sealed partial class DevicesModule : IAuditModule
         Expected = T("aucun périphérique en erreur"),
         Explanation = T("Un périphérique en erreur (point d'exclamation dans le Gestionnaire de périphériques) ne fonctionne pas, ou mal : son, Wi-Fi, Bluetooth, webcam, ports USB, lecteur de cartes… Chaque appareil est détaillé ci-dessous avec son code d'erreur expliqué.")
             + (waiting.Count > 0 ? " " + T("En attente d'un redémarrage ou d'une réinitialisation : {0}.", string.Join(", ", waiting.Select(d => d.Name))) : string.Empty)
-            + (disabled.Count > 0 ? " " + T("{0} appareil(s) désactivé(s), listé(s) à part.", disabled.Count) : string.Empty),
+            + (disabled.Count > 0 ? " " + Plural(disabled.Count, T("{0} appareil désactivé, listé à part."), T("{0} appareils désactivés, listés à part.")) : string.Empty),
         Advice = failing.Count == 0 ? null : T("Préférez Windows Update (Paramètres > Windows Update > Options avancées > Mises à jour facultatives > Pilotes) ou le site du fabricant du PC. Évitez les logiciels « de mise à jour de pilotes » : ils installent parfois des pilotes inadaptés."),
         SettingsPage = failing.Count == 0 ? null : OptionalUpdatesPage,
     };

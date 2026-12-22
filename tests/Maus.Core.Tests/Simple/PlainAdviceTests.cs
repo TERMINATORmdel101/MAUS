@@ -23,6 +23,7 @@ namespace Maus.Core.Tests.Simple;
 public class PlainAdviceTests
 {
     private const string Offer = "MAUS peut faire ce changement pour vous.";
+    private const string PolicyOffer = "Retirer ce réglage : MAUS peut le faire pour vous.";
     private const RegistryHive Hklm = RegistryHive.LocalMachine;
 
     public static TheoryData<string> Scenarios => [.. FixableScenarios.All.Keys];
@@ -43,7 +44,7 @@ public class PlainAdviceTests
                 Assert.DoesNotContain(name, finding.Advice, StringComparison.Ordinal);
             }
 
-            Assert.False(finding.Advice!.Contains(Offer, StringComparison.Ordinal) && changes.Count == 0, $"{finding.Id} : aucune correction derrière ce conseil.");
+            Assert.False((finding.Advice!.Contains(Offer, StringComparison.Ordinal) || finding.Advice.Contains(PolicyOffer, StringComparison.Ordinal)) && changes.Count == 0, $"{finding.Id} : aucune correction derrière ce conseil.");
         }
     }
 
@@ -70,12 +71,27 @@ public class PlainAdviceTests
     [Theory]
     [InlineData("M01.defender-policy", "DisableAntiSpyware")]
     [InlineData("M01.smartscreen", "EnableSmartScreen, ShellSmartScreenLevel")]
+    [InlineData("M01.wu-auto-update", "NoAutoUpdate")]
+    [InlineData("M01.wu-target-version", "TargetReleaseVersion, TargetReleaseVersionInfo, ProductVersion")]
+    public async Task The_first_sentence_about_an_imposed_setting_says_who_can_remove_it(string id, string names)
+    {
+        var (module, context) = FixableScenarios.All["m01-debloque"]();
+
+        var finding = (await module.DetectAsync(context, CancellationToken.None)).Single(f => f.Id == id);
+        var withoutRights = (await module.DetectAsync(context with { IsElevated = false }, CancellationToken.None)).Single(f => f.Id == id);
+
+        // La carte de l'accueil simple ne montre que cette phrase.
+        Assert.Equal(PolicyOffer, Maus.Core.Simple.SimpleVerdict.FirstSentence(finding.Advice!));
+        Assert.EndsWith("une fois l'audit relancé avec les droits administrateur.", Maus.Core.Simple.SimpleVerdict.FirstSentence(withoutRights.Advice!), StringComparison.Ordinal);
+        Assert.Contains(" Une fois ce réglage retiré, ", finding.Advice, StringComparison.Ordinal);
+        Assert.Contains(names, finding.Explanation, StringComparison.Ordinal);
+    }
+
+    [Theory]
     [InlineData("M01.uac", "EnableLUA")]
     [InlineData("M01.uac-prompt", "ConsentPromptBehaviorAdmin, PromptOnSecureDesktop")]
-    [InlineData("M01.wu-auto-update", "NoAutoUpdate")]
     [InlineData("M01.wu-server", "WUServer, WUStatusServer, DoNotConnectToWindowsUpdateInternetLocations, UseWUServer")]
     [InlineData("M01.wu-pause", "PauseUpdatesExpiryTime")]
-    [InlineData("M01.wu-target-version", "TargetReleaseVersion, TargetReleaseVersionInfo, ProductVersion")]
     [InlineData("M01.ifeo-debugger", "Debugger")]
     [InlineData("M01.winlogon", "Userinit")]
     [InlineData("M01.appinit", "AppInit_DLLs")]
@@ -312,7 +328,7 @@ public class PlainAdviceTests
 
         Assert.StartsWith("Retirer ce blocage", finding.Advice, StringComparison.Ordinal);
         Assert.Equal(offered, finding.Advice!.EndsWith(Offer, StringComparison.Ordinal));
-        Assert.Contains("AllowGameDVR", finding.Title, StringComparison.Ordinal);
+        Assert.Contains("AllowGameDVR", finding.Explanation, StringComparison.Ordinal);
         Assert.Contains("« Active ou désactive l'enregistrement et la diffusion de jeux Windows »", finding.Explanation, StringComparison.Ordinal);
     }
 

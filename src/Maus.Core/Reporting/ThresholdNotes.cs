@@ -48,7 +48,7 @@ public static class ThresholdNotes
         ("M18.wifi", () => Chosen(T("signal Wi-Fi sous {0} %", NetworkModule.WeakSignalPercent))),
         ("M18.ethernet.*", () => Chosen(T("liaison sous {0} Gb/s ; orange à {1} Mb/s ou moins", NetworkModule.Gigabit / 1_000_000_000, NetworkModule.VerySlowLink / 1_000_000))),
         ("M19.restore-points", () => Chosen(T("point de restauration de moins de {0} jours", BackupModule.RecentRestorePointDays))),
-        ("M20.software-updates", () => T("Logiciels « exposés » (navigateurs, PDF, compression, lecteurs, messageries, Java) : liste choisie par MAUS, sans source publiée.")),
+        ("M20.software-updates", () => T("Logiciels à mettre à jour en priorité (navigateurs, PDF, compression, lecteurs, messageries, Java) : liste choisie par MAUS, sans source publiée.")),
     ];
 
     public static IEnumerable<string> Keys => Notes.Select(n => n.Key);

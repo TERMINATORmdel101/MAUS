@@ -191,7 +191,7 @@ public sealed class WorkshopModule : IAuditModule
             Explanation = level switch
             {
                 SafetyLevel.Dangerous => T("Cette tension dépasse le maximum absolu de la norme : risque d'usure prématurée des barrettes et d'instabilité."),
-                SafetyLevel.Elevated => T("Cette tension dépasse le repère publié ci-dessous : c'est souvent le signe d'un surcadençage manuel, ou d'un kit très rapide. Surveillez la stabilité et la température."),
+                SafetyLevel.Elevated => T("Cette tension dépasse le repère publié ci-dessous : c'est souvent le signe d'un overclocking manuel, ou d'un kit très rapide. Surveillez la stabilité et la température."),
                 _ => T("La tension des barrettes est dans la plage normale."),
             } + " " + T("Source : {0}", T(limit.Source)),
             Advice = level == SafetyLevel.Normal
@@ -256,7 +256,7 @@ public sealed class WorkshopModule : IAuditModule
         var current = T("{0:0} W appliqués, {1:0} W par défaut", applied, standard);
         var (status, explanation) = ratio switch
         {
-            > 1.02 => (FindingStatus.Info, T("La limite de puissance a été relevée au-dessus de la valeur d'origine ({0:0} % de plus) : la carte est surcadencée. Elle chauffe et consomme davantage.", (ratio - 1) * 100)),
+            > 1.02 => (FindingStatus.Info, T("La limite de puissance a été relevée au-dessus de la valeur d'origine ({0:0} % de plus) : la carte est overclockée. Elle chauffe et consomme davantage.", (ratio - 1) * 100)),
             < 0.9 => (FindingStatus.Info, T("La carte est limitée à {0:0} % de sa puissance d'origine (réglage d'économie, portable, ou sous-cadençage volontaire).", ratio * 100)),
             _ => (FindingStatus.Ok, T("La carte utilise sa limite de puissance d'origine.")),
         };

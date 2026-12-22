@@ -30,6 +30,10 @@ internal static class PrivacyPlanner
         return plan.Changes;
     }
 
+    private static string PrivacyGain => T("Plus de confidentialité, sans gain de vitesse.");
+
+    private static string FewerOffersGain => T("Moins de contenus proposés par Windows, sans gain de vitesse.");
+
     /// <summary>Stratégies posées aussi sur Famille (décision du 31/10/2026) : la correction le dit.</summary>
     private static string HomeNote(PlanBuilder plan) =>
         plan.Windows.IsHomeEdition ? T(" Sur Windows Famille, l'effet de ces stratégies n'est pas garanti.") : string.Empty;
@@ -43,6 +47,7 @@ internal static class PrivacyPlanner
             plan.Add("M04.diagnostic-data",
                 level == 0 ? T("Couper les données de diagnostic (niveau 0)") : T("Limiter les données de diagnostic à « Requises » (niveau 1)"),
                 PrivacyRegistryChecks.DiagnosticDataExplanation + HomeNote(plan),
+                PrivacyGain,
                 Diagnostic,
                 [Hklm(DataCollectionPolicy, "AllowTelemetry", level)],
                 c => level == 0
@@ -62,8 +67,13 @@ internal static class PrivacyPlanner
 
         if (plan.Deviates("M04.diagnostic-logs") && plan.Policies)
         {
+            // Policy CSP System/LimitDiagnosticLogCollection (« diagnostic logs won't be collected ») et System/LimitDumpCollection
+            // (« limited to sending kernel mini dumps and user mode triage dumps »), Microsoft Learn : de petites copies peuvent encore partir.
             plan.Add("M04.diagnostic-logs", T("Limiter les journaux et vidages mémoire facultatifs"),
-                T("Garde-fou : si les données facultatives sont réactivées un jour, journaux et vidages mémoire ne partent toujours pas."),
+                T("Après un plantage, Windows peut envoyer à Microsoft des journaux et une copie de la mémoire du PC, si les données facultatives sont activées. " +
+                "Avec cette correction, les journaux ne partent plus, et seules de petites copies partielles peuvent encore partir."),
+                // Sans effet au niveau « Requises », comme le dit le constat : le gain ne vaut que si les données facultatives sont activées.
+                T("Si les données facultatives sont activées, moins d'informations partent après un plantage, sans gain de vitesse."),
                 Diagnostic,
                 [Hklm(DataCollectionPolicy, "LimitDiagnosticLogCollection", 1), Hklm(DataCollectionPolicy, "LimitDumpCollection", 1)]);
         }
@@ -76,7 +86,8 @@ internal static class PrivacyPlanner
                 writes.Add(Hklm(DataCollectionPolicy, "DoNotShowFeedbackNotifications", 1));
             }
 
-            plan.Add("M04.feedback-frequency", T("Ne plus demander de commentaires"), T("Windows n'affiche plus de questionnaires pour recueillir votre avis."), Diagnostic, writes);
+            plan.Add("M04.feedback-frequency", T("Ne plus demander de commentaires"), T("Windows n'affiche plus de questionnaires pour recueillir votre avis."),
+                T("Moins d'interruptions, sans gain de vitesse."), Diagnostic, writes);
         }
     }
 
@@ -92,7 +103,7 @@ internal static class PrivacyPlanner
             }
 
             plan.Add("M04.tailored-experiences", T("Couper les expériences personnalisées"),
-                T("Microsoft ne se sert plus de vos données de diagnostic pour personnaliser astuces, publicités et recommandations."), Offers, writes);
+                T("Microsoft ne se sert plus de vos données de diagnostic pour personnaliser astuces, publicités et recommandations."), PrivacyGain, Offers, writes);
         }
 
         if (plan.Deviates("M04.advertising-id"))
@@ -104,7 +115,7 @@ internal static class PrivacyPlanner
             }
 
             plan.Add("M04.advertising-id", T("Couper l'identifiant de publicité"),
-                T("Les applications ne peuvent plus personnaliser leurs publicités d'après votre usage. Les publicités restent, sans ciblage."), Offers, writes);
+                T("Les applications ne peuvent plus personnaliser leurs publicités d'après votre usage. Les publicités restent, sans ciblage."), PrivacyGain, Offers, writes);
         }
 
         plan.AddContentDelivery("M04.settings-suggestions", T("Couper le contenu suggéré dans Paramètres"),
@@ -121,16 +132,19 @@ internal static class PrivacyPlanner
         if (plan.Deviates("M04.start-recommendations"))
         {
             plan.Add("M04.start-recommendations", T("Couper les recommandations du menu Démarrer"),
-                T("Le menu Démarrer ne recommande plus astuces, nouvelles applications ni sites web."), Tips,
+                T("Le menu Démarrer ne recommande plus astuces, nouvelles applications ni sites web."), FewerOffersGain, Tips,
                 [Hkcu(ExplorerAdvanced, "Start_IrisRecommendations", 0)],
                 c => c with { Effect = ChangeEffect.ExplorerRestart });
         }
 
         if (plan.Deviates("M04.web-search"))
         {
-            plan.Add("M04.web-search", T("Couper les suggestions web de la recherche (stratégie DisableSearchBoxSuggestions)"),
-                T("Pose la stratégie qui coupe les suggestions de la zone de recherche. Microsoft ne la documente que pour l'historique de l'Explorateur ; " +
-                "son effet sur les résultats web est rapporté par la presse spécialisée (Tom's Hardware, Pureinfotech). L'interrupteur « Recherches sur le web » de Paramètres reste la méthode préférée.") + HomeNote(plan),
+            // Stratégie documentée par Microsoft pour l'historique de l'Explorateur seulement ; son effet sur les résultats web est rapporté
+            // par la presse spécialisée (Tom's Hardware, Pureinfotech).
+            plan.Add("M04.web-search", T("Couper les suggestions web de la recherche"),
+                T("La recherche de Windows ne devrait plus proposer de résultats du web, mais Microsoft ne garantit pas cet effet. " +
+                "Si Paramètres propose l'interrupteur « Recherches sur le web », préférez-le.") + HomeNote(plan),
+                FewerOffersGain,
                 Search,
                 [Hkcu(ExplorerPolicy, "DisableSearchBoxSuggestions", 1)],
                 c => c with
@@ -150,7 +164,7 @@ internal static class PrivacyPlanner
             }
 
             plan.Add("M04.search-highlights", T("Couper les points forts de la recherche"),
-                T("La recherche n'affiche plus d'illustrations ni de tendances chargées depuis Internet."), Search, writes,
+                T("La recherche n'affiche plus d'illustrations ni de tendances chargées depuis Internet."), FewerOffersGain, Search, writes,
                 c => c with { Effect = ChangeEffect.ExplorerRestart });
         }
 
@@ -158,6 +172,7 @@ internal static class PrivacyPlanner
         {
             plan.Add("M04.activity-history", T("Couper l'historique des activités"),
                 T("Windows n'enregistre plus la trace des applications, fichiers et pages ouverts, et ne l'envoie plus.") + HomeNote(plan),
+                PrivacyGain,
                 Search,
                 [Hklm(SystemPolicy, "EnableActivityFeed", 0), Hklm(SystemPolicy, "PublishUserActivities", 0), Hklm(SystemPolicy, "UploadUserActivities", 0)]);
         }
@@ -170,7 +185,8 @@ internal static class PrivacyPlanner
         {
             var sharesOnLanOnly = plan.Finding("M04.delivery-optimization").Measures?.GetValueOrDefault(PrivacySystemChecks.DownloadModeMeasure) == 1;
             plan.Add("M04.delivery-optimization", T("Ne plus échanger les mises à jour avec d'autres PC (pair-à-pair)"),
-                T("Votre connexion ne sert plus à envoyer des morceaux de mises à jour à d'autres PC."), Downloads,
+                T("Votre connexion ne sert plus à envoyer des morceaux de mises à jour à d'autres PC."),
+                T("Moins de données envoyées par votre PC, sans gain de vitesse."), Downloads,
                 [Hklm(DeliveryOptimizationPolicy, "DODownloadMode", 0)],
                 c => c with
                 {
@@ -191,14 +207,14 @@ internal static class PrivacyPlanner
             return;
         }
 
-        plan.Add("M04.recall", T("Bloquer les instantanés de Recall (stratégie DisableAIDataAnalysis)"),
+        plan.Add("M04.recall", T("Bloquer les instantanés de Recall"),
             T("Pose la stratégie officielle de Microsoft qui empêche Recall d'enregistrer des instantanés de l'écran. Recall reste installé ; « Annuler » retire la stratégie."),
+            T("Aucun gain de vitesse : Windows n'enregistre plus d'instantanés de l'écran."),
             Ai,
             [Hklm(WindowsAiPolicy, "DisableAIDataAnalysis", 1)],
             c => c with
             {
                 Recommended = false,
-                Gain = T("Aucun gain de vitesse : Windows n'enregistre plus d'instantanés de l'écran."),
                 Warning = T("Les instantanés déjà enregistrés par Recall seront supprimés (documentation de la stratégie, Microsoft Learn). " +
                     "« Annuler » permet à Recall d'enregistrer de nouveau, mais ne rend pas les instantanés effacés."),
             });
@@ -222,7 +238,8 @@ internal static class PrivacyPlanner
 
         public bool Deviates(string id) => _byId.TryGetValue(id, out var f) && f.Status is FindingStatus.Improvable or FindingStatus.Warning;
 
-        public void Add(string id, string title, string description, string category, IEnumerable<SettingWrite> writes, Func<PlannedChange, PlannedChange>? tune = null)
+        /// <param name="gain">Vrai pour cette correction seule, sans promesse de vitesse.</param>
+        public void Add(string id, string title, string description, string gain, string category, IEnumerable<SettingWrite> writes, Func<PlannedChange, PlannedChange>? tune = null)
         {
             var change = new PlannedChange
             {
@@ -231,7 +248,7 @@ internal static class PrivacyPlanner
                 Title = title,
                 Description = description,
                 Category = category,
-                Gain = T("Moins de collecte de données et de publicités ; gain de vitesse faible."),
+                Gain = gain,
                 Writes = writes.ToList(),
             };
             change = tune is null ? change : tune(change);
@@ -242,9 +259,9 @@ internal static class PrivacyPlanner
         {
             if (Deviates(id))
             {
-                Add(id, title, _byId[id].Explanation, category,
+                Add(id, title, _byId[id].Explanation, FewerOffersGain, category,
                     names.Select(name => Hkcu(ContentDelivery, name, 0)),
-                    c => c with { Risk = T("Valeurs non documentées par Microsoft, relevées sur Windows 11 : leur effet est vérifié après correction.") });
+                    c => c with { Risk = T("Microsoft ne documente pas ces réglages, relevés sur Windows 11 : une mise à jour peut en changer l'effet. Après la correction, MAUS vérifie qu'ils sont bien en place.") });
             }
         }
     }

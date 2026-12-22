@@ -258,7 +258,8 @@ public sealed record UserPreferences
         }
 
         return string.Equals(mark.Current, current, StringComparison.Ordinal)
-            || (finding.FormerCurrent is { } former && string.Equals(mark.Current, Acknowledgement.Bounded(former), StringComparison.Ordinal))
+            || (finding.FormerCurrent is { } former
+                && (string.Equals(mark.Current, Acknowledgement.Bounded(former), StringComparison.Ordinal) || FormerCurrentTexts.Match(mark, Acknowledgement.Bounded(former))))
             || FormerCurrentTexts.Match(mark, current);
     }
 

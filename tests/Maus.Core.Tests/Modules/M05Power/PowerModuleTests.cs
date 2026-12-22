@@ -302,6 +302,7 @@ public class PowerModuleTests
         Assert.Equal(FindingStatus.Info, Get(findings, "M05.power-mode-ac").Status);
         Assert.DoesNotContain(findings, f => f.Id == "M05.power-mode-dc");
         Assert.Equal("PC fixe, Ryzen X3D à deux CCD", Get(findings, "M05.profile").Current);
+        Assert.StartsWith("Votre processeur a deux groupes de cœurs", Get(findings, "M05.power-mode-ac").Explanation, StringComparison.Ordinal);
     }
 
     [Fact]

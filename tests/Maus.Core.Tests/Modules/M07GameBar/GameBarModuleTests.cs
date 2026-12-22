@@ -273,6 +273,16 @@ public class GameBarModuleTests
         var x3d = Single(await Detect(registry, packages, X3DDesktop), "M07.gamedvr-policy");
         Assert.Equal(FindingStatus.Warning, x3d.Status);
         Assert.True(x3d.Fixable);
+        Assert.Equal(("enregistrement interdit (0)", "enregistrement autorisé (votre processeur a besoin de la Game Bar)"), (x3d.Current, x3d.Expected));
+        Assert.StartsWith("Votre processeur a deux groupes de cœurs", Maus.Core.Simple.SimpleVerdict.WhyOf(x3d), StringComparison.Ordinal);
+
+        // Le même profil choisi à la main sur un autre processeur : rien n'est affirmé de ce processeur.
+        var chosen = (await new GameBarModule().DetectAsync(
+            TestContext.Create(registry, packages: packages).WithPreferences(Maus.Core.Preferences.UserPreferences.Default with { GameBarProfile = 3 }),
+            CancellationToken.None)).Single(f => f.Id == "M07.gamedvr-policy");
+        Assert.Equal(FindingStatus.Warning, chosen.Status);
+        Assert.Contains("votre profil de jeu", chosen.Expected, StringComparison.Ordinal);
+        Assert.DoesNotContain("processeur", chosen.Expected + chosen.Explanation + chosen.Reason, StringComparison.OrdinalIgnoreCase);
 
         // Avec l'app Xbox (profil 2), le verrou du profil 1 n'a pas lieu d'être : il se retire.
         var xbox = Single(await Detect(registry, new FakePackages().Add(GameBarPackage).Add(XboxAppPackage)), "M07.gamedvr-policy");

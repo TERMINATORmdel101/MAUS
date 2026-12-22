@@ -35,8 +35,8 @@ internal sealed record PhysicalDiskInfo(
     public string MediaLabel => (IsHdd, IsSsd, BusType) switch
     {
         (true, _, _) => T("disque dur (HDD)"),
-        (_, true, 17) => "SSD NVMe",
-        (_, true, 11) => "SSD SATA",
+        (_, true, 17) => T("SSD NVMe"),
+        (_, true, 11) => T("SSD SATA"),
         (_, true, _) => "SSD",
         _ => T("type de disque inconnu"),
     };
@@ -49,7 +49,7 @@ internal sealed record PhysicalDiskInfo(
         8 => "RAID",
         10 => "SAS",
         11 => "SATA",
-        12 => "carte SD",
+        12 => T("carte SD"),
         13 => "MMC",
         16 => T("Espaces de stockage"),
         17 => "NVMe",

@@ -24,6 +24,13 @@ internal static class FormerCurrentTexts
         // 0.8.8.1, espagnol : interrupteur jamais réglé, et groupe d'interrupteurs dont une partie est activée.
         ("es", new Regex(@"^(activad[oa]s?) \(predeterminado\)$", RegexOptions.CultureInvariant), "$1 (por defecto)"),
         ("es", new Regex(@"^activas \(([0-9]+) de ([0-9]+)\)$", RegexOptions.CultureInvariant), "activadas ($1 de $2)"),
+
+        // Après 0.8.8.1 : le numéro du pilote graphique vu par Windows, écrit jusque-là « version Windows » (GpuDriverModule).
+        ("fr", DriverNumber("version Windows"), "(numéro du pilote dans Windows : $1)"),
+        ("en", DriverNumber("Windows version"), "(driver number in Windows: $1)"),
+        ("es", DriverNumber("versión de Windows"), "(número del controlador en Windows: $1)"),
+        ("de", DriverNumber("Windows-Version"), "(Treibernummer in Windows: $1)"),
+        ("pt-BR", DriverNumber("versão Windows"), "(número do driver no Windows: $1)"),
     ];
 
     /// <summary>
@@ -38,6 +45,8 @@ internal static class FormerCurrentTexts
             && Changes.Any(change => change.Language == language && change.Former.IsMatch(former)
                 && string.Equals(change.Former.Replace(former, change.Now), current, StringComparison.Ordinal));
     }
+
+    private static Regex DriverNumber(string label) => new(@"(?<=^\S.* )\(" + Regex.Escape(label) + @" ([0-9.]+)\)", RegexOptions.CultureInvariant);
 
     private static Regex Exact(string text) => new("^" + Regex.Escape(text) + "$", RegexOptions.CultureInvariant);
 }

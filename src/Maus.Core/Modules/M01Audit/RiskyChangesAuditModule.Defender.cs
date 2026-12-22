@@ -90,7 +90,7 @@ public sealed partial class RiskyChangesAuditModule
         {
             return RealtimeCheck.Deviation(
                 T("coupée par un réglage imposé à Windows"),
-                expected,
+                T("activée"),
                 T("Microsoft Defender est coupé par un réglage imposé à Windows. Votre PC n'a plus de protection en temps réel. ") + explanation + policyName,
                 fixesBlocked ? policyAdvice : policyAdvice + " " + T("Si la protection reste coupée ensuite, réactivez-la dans Sécurité Windows > Protection contre les virus et menaces.")) with
             {
@@ -111,7 +111,7 @@ public sealed partial class RiskyChangesAuditModule
             case false:
                 return Planned(RealtimeCheck.Deviation(
                     T("désactivée"),
-                    expected,
+                    T("activée"),
                     explanation,
                     T("Réactiver la protection en temps réel dans Sécurité Windows > Protection contre les virus et menaces > Gérer les paramètres.")));
         }
@@ -205,7 +205,7 @@ public sealed partial class RiskyChangesAuditModule
         {
             return TamperCheck.Deviation(
                 T("désactivée"),
-                T("active"),
+                T("activée"),
                 explanation,
                 T("Ouvrir Sécurité Windows > Protection contre les virus et menaces > Gérer les paramètres, puis activer « Protection contre les falsifications ». " +
                 "Ce réglage ne peut pas être changé par un programme."));

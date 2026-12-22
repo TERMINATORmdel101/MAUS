@@ -42,7 +42,7 @@ internal static class PrivacyRegistryChecks
     /// <summary>Ce que sont les données de diagnostic, pour le constat et pour sa correction.</summary>
     internal static string DiagnosticDataExplanation => T("Windows envoie à Microsoft des données de diagnostic sur l'état du PC. Le niveau « Requises » se limite à ce qui " +
         "garde Windows sûr et à jour ; « Facultatives » y ajoute des informations sur votre usage (sites visités, applications, " +
-        "saisie). Le gain de vitesse est faible : le bénéfice est surtout moins de collecte.");
+        "saisie). Limiter cet envoi ne rend presque pas le PC plus rapide : l'intérêt est surtout la confidentialité.");
 
     /// <summary>
     /// Niveau des données de diagnostic : la stratégie prime sur l'état choisi dans Paramètres, sauf sur Famille où son effet n'est
@@ -128,7 +128,7 @@ internal static class PrivacyRegistryChecks
             }
 
             return Choice(id, title, Diagnostic, logs == 1 && dumps == 1, current, expected,
-                T("Ces stratégies empêchent l'envoi des journaux de diagnostic et des vidages mémoire facultatifs. Elles n'ont pas d'effet " +
+                T("Deux réglages peuvent limiter ce que Windows envoie à Microsoft après un problème : des journaux de diagnostic et des copies de la mémoire (vidages) facultatifs. Ils n'ont pas d'effet " +
                 "au niveau « Requises », mais servent de garde-fou si les données facultatives sont réactivées un jour.") + AdviceTexts.InRegistry("LimitDiagnosticLogCollection", "LimitDumpCollection"),
                 T("Limiter l'envoi des journaux de diagnostic et des vidages mémoire, même si les données facultatives sont réactivées."));
         });
@@ -344,7 +344,9 @@ internal static class PrivacyRegistryChecks
             var current = byPolicy ? T("désactivés (imposé par stratégie)") : DescribeToggle(enabled, T("désactivés"), T("activés"));
             return Choice(id, title, Search, byPolicy || enabled == 0, current, T("désactivés"),
                 T("Les points forts de la recherche affichent dans Rechercher des illustrations, des événements du jour et des tendances chargés depuis Internet."),
-                T("Couper « Afficher les points forts de la recherche » dans Paramètres > Confidentialité et sécurité > Autorisations de recherche."),
+                // Page « Search permissions », réunie peu à peu avec « Searching Windows » sous Confidentialité et sécurité > Rechercher
+                // (notes de Microsoft pour la préversion 27919 de Windows).
+                T("Couper « Afficher les points forts de la recherche » dans Paramètres > Confidentialité et sécurité > Autorisations de recherche (ou Rechercher, selon la version de Windows)."),
                 SearchPermissionsPage) with { ReadInProfile = !byPolicy };
         });
     }

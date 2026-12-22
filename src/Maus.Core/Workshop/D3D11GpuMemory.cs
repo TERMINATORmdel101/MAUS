@@ -304,6 +304,6 @@ internal static unsafe class Com
     public static int Check(int hr) => hr >= 0
         ? 0
         : throw new GpuMemoryException(hr is DeviceRemoved or DeviceReset or DeviceHung
-            ? T("La carte graphique a cessé de répondre pendant le test (pilote réinitialisé) : c'est un signe d'instabilité (surcadençage, température ou alimentation).")
+            ? T("La carte graphique a cessé de répondre pendant le test (pilote réinitialisé) : c'est un signe d'instabilité (overclocking, température ou alimentation).")
             : T("La carte graphique a refusé l'opération (code 0x{0:X8}).", hr));
 }

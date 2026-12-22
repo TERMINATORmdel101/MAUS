@@ -380,6 +380,8 @@ public sealed partial class WindowsHealthModule : IAuditModule
             details.Add(Plural(cuts, T("arrêt sans cause notée"), T("arrêts sans cause notée")));
         }
 
+        // Tous les arrêts viennent d'un appui long : la cause est connue, l'explication et le conseil la suivent.
+        var onlyForced = forced > 0 && cuts == 0;
         return new Finding
         {
             Id = id,
@@ -391,11 +393,20 @@ public sealed partial class WindowsHealthModule : IAuditModule
                 ? T("aucun en {0} jours", LookbackDays)
                 : T("{0} en {1} jours : {2}", Plural(shutdowns.Count, T("arrêt brutal"), T("arrêts brutaux")), LookbackDays, string.Join(", ", details)),
             Expected = T("aucun"),
-            Explanation = T("L'événement Kernel-Power 41 signale un redémarrage sans arrêt propre. Sans code d'erreur ni appui long noté, "
-                + "Windows n'en donne pas la cause. D'après Microsoft, ce peut être une coupure de courant, une alimentation trop faible "
-                + "ou défaillante, ou un PC figé éteint de force ; Microsoft conseille aussi de vérifier le surcadençage, la mémoire et la surchauffe."),
+            Explanation = onlyForced
+                ? T("Le PC a été éteint de force, par un appui long sur le bouton d'alimentation : Windows n'a pas pu se fermer normalement (événement Kernel-Power 41). "
+                    + "On le fait en général quand le PC est figé.")
+                : T("Un arrêt brutal, c'est un PC qui s'éteint ou redémarre sans que Windows se ferme normalement (événement Kernel-Power 41). Sans code d'erreur ni appui long noté, "
+                    + "Windows n'en donne pas la cause. D'après Microsoft, ce peut être une coupure de courant, une alimentation trop faible "
+                    + "ou défaillante, ou un PC figé éteint de force ; Microsoft conseille aussi de vérifier l'overclocking, la mémoire et la surchauffe."),
+            Reason = onlyForced
+                ? T("Le PC a été éteint en gardant le bouton d'alimentation appuyé : le travail non enregistré a pu être perdu.")
+                : T("Un arrêt brutal peut faire perdre le travail en cours, et peut venir d'un problème d'alimentation, de chaleur ou de mémoire."),
             Advice = shutdowns.Count == 0
                 ? null
+                : onlyForced
+                ? T("Si le PC était figé : vérifiez les températures, puis pensez à l'overclocking ou au profil mémoire (Modules 10 et 15). "
+                    + "Si vous l'avez éteint exprès alors qu'il marchait : rien à réparer, mais passez plutôt par le menu Démarrer.")
                 : T("Si le PC s'éteint seul : vérifiez le bloc d'alimentation, la multiprise et les températures. "
                     + "S'il se fige avant l'arrêt : pensez à l'overclocking ou au profil mémoire (Modules 10 et 15)."),
         };

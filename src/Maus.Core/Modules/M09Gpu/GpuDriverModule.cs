@@ -196,7 +196,7 @@ public sealed partial class GpuDriverModule : Fixes.IFixableModule
         var current = versions.InstalledLabel ?? T("version illisible");
         if (versions.WindowsVersion is { } windowsVersion && !string.Equals(windowsVersion, versions.InstalledLabel, StringComparison.Ordinal))
         {
-            current += T(" (version Windows {0})", windowsVersion);
+            current += T(" (numéro du pilote dans Windows : {0})", windowsVersion);
         }
 
         string? formerCurrent = null;

@@ -69,7 +69,7 @@ public class GpuDriverModuleTests
         Assert.Equal(FindingStatus.Ok, Get(findings, "M09.basic-display-driver").Status);
         var driver = Get(findings, "M09.driver.nvidia");
         Assert.Equal(FindingStatus.Ok, driver.Status);
-        Assert.StartsWith($"{GameReady.LatestVersion} (version Windows {NvidiaWindowsVersion(GameReady.LatestVersion)})", driver.Current, StringComparison.Ordinal);
+        Assert.StartsWith($"{GameReady.LatestVersion} (numéro du pilote dans Windows : {NvidiaWindowsVersion(GameReady.LatestVersion)})", driver.Current, StringComparison.Ordinal);
         Assert.Equal(FindingStatus.Ok, Get(findings, "M09.pcie-link.nvidia").Status);
         Assert.Equal(FindingStatus.Ok, Get(findings, "M09.hags").Status);
         Assert.Null(Get(findings, "M09.hags").SettingsPage);
@@ -421,7 +421,7 @@ public class GpuDriverModuleTests
 
         var driver = Get(findings, "M09.driver.amd");
         Assert.Equal(FindingStatus.Improvable, driver.Status);
-        Assert.StartsWith("25.11.1 (version Windows 32.0.21001.9024)", driver.Current, StringComparison.Ordinal);
+        Assert.StartsWith("25.11.1 (numéro du pilote dans Windows : 32.0.21001.9024)", driver.Current, StringComparison.Ordinal);
         Assert.StartsWith(Frozen.Branches[1].LatestVersion, driver.Expected, StringComparison.Ordinal);
         Assert.Contains("amd.com", driver.Advice, StringComparison.Ordinal);
 

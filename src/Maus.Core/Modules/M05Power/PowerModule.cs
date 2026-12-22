@@ -1,4 +1,5 @@
-﻿using Maus.Core.Hardware;
+﻿using Maus.Core.Fixes;
+using Maus.Core.Hardware;
 using Maus.Core.Platform;
 using Maus.Core.Preferences;
 using Microsoft.Win32;
@@ -91,7 +92,7 @@ public sealed class PowerModule : Fixes.IFixableModule
         var overlays = ReadOverlays(registry);
         var effectiveMode = await ReadEffectiveModeAsync(cancellationToken).ConfigureAwait(false);
 
-        var planFinding = EvaluatePlan(plan, profile, overlays, HasPlanPolicy(registry), !string.IsNullOrWhiteSpace(context.Hardware.Cpu.Name), HighPerformanceAvailable(registry, listed), powerPage);
+        var planFinding = EvaluatePlan(plan, profile, overlays, HasPlanPolicy(registry), !string.IsNullOrWhiteSpace(context.Hardware.Cpu.Name), HighPerformanceAvailable(registry, listed), powerPage, AdviceTexts.FixesThisPc(context));
         if (planFinding.Fixable)
         {
             // Lot K7 : sans droits, l'accueil simple range le constat d'après Fixable ; il ne dit « corrigeable » que si le Plan
@@ -335,7 +336,7 @@ public sealed class PowerModule : Fixes.IFixableModule
             && ReadActivePlan(registry, listed: null)?.Kind != SchemeKind.Other;
     }
 
-    private static Finding EvaluatePlan(ActivePlan? plan, PowerProfile profile, OverlayState? overlays, bool imposedByPolicy, bool cpuKnown, bool? highPerformanceAvailable, string powerPage)
+    private static Finding EvaluatePlan(ActivePlan? plan, PowerProfile profile, OverlayState? overlays, bool imposedByPolicy, bool cpuKnown, bool? highPerformanceAvailable, string powerPage, bool fixesThisPc)
     {
         const string id = "M05.power-plan";
         var title = T("Mode de gestion de l'alimentation");
@@ -408,7 +409,7 @@ public sealed class PowerModule : Fixes.IFixableModule
             PowerProfile.DesktopX3D => (
                 plan.Kind == SchemeKind.Balanced,
                 T("Utilisation normale"),
-                T("Nous gardons le mode Utilisation normale pour placer vos jeux sur les bons cœurs. Sur un Ryzen X3D à deux CCD, ce mode laisse le pilote AMD et la Game Bar mettre en sommeil les cœurs sans V-Cache pendant un jeu ; « Haute performance » empêche ce tri (voir aussi le Module 7)."),
+                T("Nous gardons le mode Utilisation normale pour placer vos jeux sur les bons cœurs. Votre processeur a deux groupes de cœurs, dont un seul a le V-Cache (plus de mémoire rapide) : ce mode laisse le pilote AMD et la Game Bar mettre l'autre groupe en sommeil pendant un jeu ; « Haute performance » empêche ce tri (voir aussi le Module 7)."),
                 T("Revenir au mode « Utilisation normale » (Panneau de configuration > Options d'alimentation). Vous pouvez garder « Haute performance » si vous le préférez, en sachant que vos jeux risquent de tourner sur les cœurs sans V-Cache.")),
             PowerProfile.DesktopHybrid => (
                 plan.Kind == SchemeKind.Balanced || fasterPlanActive,
@@ -447,10 +448,13 @@ public sealed class PowerModule : Fixes.IFixableModule
             explanation += T(" « Performances optimales » est une option experte : gain négligeable par rapport à « Haute performance » (à mesurer, voir Module 11) et consommation au repos plus élevée.");
         }
 
-        // Mode personnalisé : il peut venir du fabricant du PC ; la correction est proposée sans être pré-cochée (voir Plan).
+        // Mode personnalisé : il peut venir du fabricant du PC ; la correction est proposée sans être pré-cochée (voir Plan), sauf là où
+        // MAUS n'en propose aucune : mode imposé, PC géré ou gestion illisible.
         if (plan.Kind == SchemeKind.Other && !compliant)
         {
-            explanation += T(" Ce mode personnalisé peut venir du fabricant du PC ou d'un logiciel qui s'en sert : MAUS propose d'en changer, sans le pré-cocher.");
+            explanation += fixesThisPc && !imposedByPolicy
+                ? T(" Ce mode personnalisé peut venir du fabricant du PC ou d'un logiciel qui s'en sert : MAUS propose d'en changer, sans le pré-cocher.")
+                : T(" Ce mode personnalisé peut venir du fabricant du PC ou d'un logiciel qui s'en sert.");
         }
 
         var finding = new Finding
@@ -507,7 +511,7 @@ public sealed class PowerModule : Fixes.IFixableModule
                 Category = ModeCategory,
                 Status = FindingStatus.Info,
                 Current = current,
-                Explanation = T("Sur un Ryzen X3D à deux CCD, l'intérêt de « Meilleures performances » plutôt qu'« Équilibré » reste à valider : MAUS n'en fait pas une recommandation."),
+                Explanation = T("Votre processeur a deux groupes de cœurs : l'intérêt de « Meilleures performances » plutôt qu'« Équilibré » reste à valider, et MAUS n'en fait pas une recommandation."),
             };
         }
 
@@ -691,7 +695,7 @@ public sealed class PowerModule : Fixes.IFixableModule
             Severity = Severity.Low,
             Current = rows.Count == 0 ? T("absent") : running ? T("en cours d'exécution") : T("installé mais arrêté"),
             Expected = T("installé et en cours d'exécution"),
-            Explanation = T("Sur un Ryzen X3D à deux CCD, ce service du pilote chipset AMD travaille avec la Game Bar et le mode « Utilisation normale » pour placer les jeux sur les cœurs dotés du V-Cache."),
+            Explanation = T("Votre processeur a deux groupes de cœurs, dont un seul a le V-Cache (plus de mémoire rapide). Ce service du pilote chipset AMD travaille avec la Game Bar et le mode « Utilisation normale » pour placer les jeux sur ce groupe."),
             Advice = running ? null : T("Installer le dernier pilote chipset AMD depuis le site officiel d'AMD, puis redémarrer. Le service doit apparaître sous le nom « AMD 3D V-Cache Performance Optimizer Service »."),
         };
     }

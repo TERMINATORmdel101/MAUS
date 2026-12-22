@@ -213,6 +213,7 @@ public sealed class HardwareHealthModule : IAuditModule
             _ => (FindingStatus.Unknown, T("état non communiqué"), null),
         };
 
+        var current = $"{label} · {disk.MediaLabel}{bus}{size}";
         return new Finding
         {
             Id = id,
@@ -220,7 +221,11 @@ public sealed class HardwareHealthModule : IAuditModule
             Category = StorageCategory,
             Status = status,
             Severity = disk.HealthStatus switch { 1 => Severity.Medium, 2 => Severity.Critical, _ => Severity.High },
-            Current = $"{label} · {disk.MediaLabel}{bus}{size}",
+            Current = current,
+
+            // Ces trois mots s'écrivaient en français dans toutes les langues : une marque « voulu » posée alors tient toujours.
+            FormerCurrent = current.Replace(T("SSD NVMe"), "SSD NVMe", StringComparison.Ordinal).Replace(T("SSD SATA"), "SSD SATA", StringComparison.Ordinal)
+                .Replace(T("carte SD"), "carte SD", StringComparison.Ordinal),
             MeasuredItem = disk.MeasuredItem,
             Expected = T("sain"),
             Explanation = T("État de santé global que Windows attribue au disque d'après ses propres diagnostics (SMART). "
@@ -451,7 +456,9 @@ public sealed class HardwareHealthModule : IAuditModule
             shown.Add(readErrors == 0 ? T("aucune erreur de lecture non corrigée") : T("{0} erreur(s) de lecture non corrigée(s)", readErrors));
             if (readErrors > 0)
             {
-                problems.Add(T("{0} erreur(s) de lecture que le disque n'a pas pu corriger", readErrors));
+                problems.Add(readErrors == 1
+                    ? T("1 erreur de lecture que le disque n'a pas pu corriger")
+                    : T("{0} erreurs de lecture que le disque n'a pas pu corriger", readErrors));
             }
         }
 
