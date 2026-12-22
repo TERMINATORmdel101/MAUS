@@ -302,7 +302,7 @@ internal sealed class BenchmarkRunner : IDisposable
 
             _ui.Text("MAUS BENCHMARK", cx, _ui.Height * 0.47f, 74 * s, UiColors.White(fade), bold: true, TextAlign.Center, glow: 0.35f);
             _ui.Text(duration, cx, _ui.Height * 0.47f + (96 * s), 26 * s, UiColors.Grey(fade), align: TextAlign.Center);
-            var api = ApiName;
+            var api = BenchmarkTexts.Api(ApiName);
             _ui.Text($"{_device.AdapterName}  ·  {api}  ·  {_cpuName}", cx, _ui.Height * 0.47f + (150 * s), 20 * s, UiColors.Blue(fade), align: TextAlign.Center);
             _ui.Text(T("Ne touchez à rien pendant la mesure. Échap pour arrêter."), cx, _ui.Height - (90 * s), 19 * s, UiColors.Grey(0.8f * fade), align: TextAlign.Center);
             _ui.Flush(cmd);
@@ -776,7 +776,7 @@ internal sealed class BenchmarkRunner : IDisposable
         _ui.Rect(margin, barY, (float)((_ui.Width - (2 * margin)) * progress), 6 * s, gpu ? UiColors.Blue() : UiColors.Mint(), 3 * s);
         var state = warmup ? T("Mise en route (non mesurée)") : T("Mesure en cours");
         _ui.Text(T("Test {0} sur {1}", index, total) + "  ·  " + state, margin, barY - (28 * s), 16 * s, UiColors.Grey());
-        var hardware = gpu ? _device.AdapterName + "  ·  " + ApiName : _cpuName;
+        var hardware = gpu ? _device.AdapterName + "  ·  " + BenchmarkTexts.Api(ApiName) : _cpuName;
         _ui.Text(hardware, right, barY - (28 * s), 16 * s, UiColors.Grey(), align: TextAlign.Right);
 
         // Temps des 180 dernières images : une barre par image, les à-coups sautent aux yeux.
@@ -875,11 +875,12 @@ internal sealed class BenchmarkRunner : IDisposable
             var warnings = new[] { ShortWarning([.. gpuTests, .. rtTests], "gpu"), ShortWarning(cpuTests, "cpu") }.OfType<string>().ToList();
             for (var w = 0; w < warnings.Count; w++)
             {
-                _ui.Text(warnings[w], cx, bottom - (44 * s) - ((warnings.Count - 1 - w) * 28 * s), 18 * s, UiColors.Rose(0.95f), align: TextAlign.Center);
+                _ui.Text(warnings[w], cx, bottom - (64 * s) - ((warnings.Count - 1 - w) * 28 * s), 18 * s, UiColors.Rose(0.95f), align: TextAlign.Center);
             }
 
             if (strongest is not null && weakest is not null && strongest.Id != weakest.Id)
             {
+                _ui.Text(T("Face aux autres tests du même composant :"), cx, bottom - (24 * s), 15 * s, UiColors.Grey(0.85f), align: TextAlign.Center);
                 _ui.Text(T("Le plus rapide : {0}", BenchmarkTexts.Name(strongest.Id)), cx, bottom, 22 * s, UiColors.Mint(), bold: true, TextAlign.Center);
                 _ui.Text(T("Le moins rapide : {0}", BenchmarkTexts.Name(weakest.Id)), cx, bottom + (34 * s), 22 * s, UiColors.Sand(), bold: true, TextAlign.Center);
             }

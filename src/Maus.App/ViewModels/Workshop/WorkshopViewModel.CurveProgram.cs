@@ -268,7 +268,7 @@ public sealed partial class WorkshopViewModel
                 .Where(p => p.CpuPercent >= 2 && p.Pid != Environment.ProcessId && p.Pid > 4 && p.SessionId != 0)
                 .OrderByDescending(p => p.CpuPercent)
                 .Take(6)
-                .Select(p => string.Create(System.Globalization.CultureInfo.CurrentCulture, $"{p.Name} ({p.CpuPercent:0} %)"))
+                .Select(p => $"{p.Name} ({T("{0:0} %", p.CpuPercent)})")
                 .ToList();
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)

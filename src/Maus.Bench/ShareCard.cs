@@ -173,7 +173,7 @@ internal static class ShareCard
 
         // En-tête.
         ui.Text("MAUS BENCHMARK", 168, 34, 46, UiColors.White(), bold: true, glow: 0.25f);
-        var subtitle = string.Join("  ·  ", report.Date.ToLocalTime().ToString("g", culture), resolutionName, report.Api, "MAUS " + report.Version);
+        var subtitle = string.Join("  ·  ", report.Date.ToLocalTime().ToString("g", culture), resolutionName, BenchmarkTexts.Api(report.Api), "MAUS " + report.Version);
         ui.Text(subtitle, 170, 92, 21, UiColors.Grey());
         if (!report.Completed)
         {
@@ -196,8 +196,9 @@ internal static class ShareCard
         var (strongest, weakest) = BenchmarkScoring.Extremes(report.Tests);
         if (strongest is not null && weakest is not null)
         {
-            ui.Text(T("Le plus rapide : {0}", BenchmarkTexts.Name(strongest.Id)), 60, y + 8, 20, UiColors.Mint(), bold: true);
-            ui.Text(T("Le moins rapide : {0}", BenchmarkTexts.Name(weakest.Id)), 60, y + 40, 20, UiColors.Sand(), bold: true);
+            ui.Text(T("Face aux autres tests du même composant :"), 60, y + 6, 15, UiColors.Grey(0.9f));
+            ui.Text(T("Le plus rapide : {0}", BenchmarkTexts.Name(strongest.Id)), 60, y + 32, 20, UiColors.Mint(), bold: true);
+            ui.Text(T("Le moins rapide : {0}", BenchmarkTexts.Name(weakest.Id)), 60, y + 64, 20, UiColors.Sand(), bold: true);
         }
 
         // Légendes des vignettes : nom du test, points, mesure.

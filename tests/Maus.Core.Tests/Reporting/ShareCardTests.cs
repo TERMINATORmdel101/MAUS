@@ -107,7 +107,7 @@ public sealed class ShareCardTests
         Assert.Equal("MAUS Benchmark", score.Title);
         Assert.Equal(BenchmarkTexts.Points(12345), score.Points);
         Assert.Equal("points · score combiné", score.Caption);
-        Assert.Equal(Day.ToLocalTime().ToString("d", Maus.Core.Localization.Texts.Culture) + " · 1920×1080 · Direct3D 12", score.Details);
+        Assert.Equal(Day.ToLocalTime().ToString("d", Maus.Core.Localization.Texts.Culture) + " · 1920×1080 · DirectX 12", score.Details);
         Assert.Equal(["Carte graphique", "Processeur", "Lancer de rayons (score à part)"], score.Parts.Select(p => p.Label));
     }
 

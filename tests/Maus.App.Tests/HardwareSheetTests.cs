@@ -75,8 +75,42 @@ public sealed class HardwareSheetTests
         Assert.Equal("non lu", lines["Type de barrette"]);
         Assert.Equal("non lu", lines["Rangs"]);
         Assert.Equal("annoncée non lu · appliquée non lu", lines["Vitesse (selon le BIOS)"]);
-        Assert.Equal("non lu : pilote PawnIO et droits administrateur", lines["Fabricant des puces (puce SPD)"]);
+        Assert.Equal("non lu : il faut le pilote PawnIO et les droits administrateur", lines["Fabricant des puces (puce SPD)"]);
         Assert.Equal("non lu", lines["Révision des puces (code SPD)"]);
+    }
+
+    [Theory]
+    [InlineData(SpdAccess.NeedsDriver, "le pilote PawnIO et les droits administrateur")]
+    [InlineData(SpdAccess.NeedsRights, "les droits administrateur")]
+    [InlineData(SpdAccess.Blocked, "la carte mère bloque peut-être l'accès")]
+    [InlineData(SpdAccess.Failed, "la lecture des puces a échoué")]
+    public void Unread_memory_chips_say_what_is_missing(SpdAccess access, string expected)
+    {
+        var card = ComponentCardViewModel.From(Inventory([Module()]), SafetyLimits.Load(), _ => { }, technician: true, access: access).Single(c => c.Letter == "R");
+        var lines = Lines(card);
+
+        foreach (var line in new[] { lines["Fabricant des puces (puce SPD)"], lines["Profils XMP / EXPO"] })
+        {
+            Assert.Contains(expected, line, StringComparison.Ordinal);
+            Assert.Equal(access == SpdAccess.NeedsDriver, line.Contains("PawnIO", StringComparison.Ordinal));
+        }
+    }
+
+    [Fact]
+    public void Letters_that_only_come_from_a_french_word_are_icons_and_keep_their_color()
+    {
+        var details = new MachineDetails(
+            new SystemIdentity("Marque", "PC", FormFactor.Desktop, new Maus.Core.Platform.WindowsInfo("Windows 11 Pro", "Professional", "25H2", 26200, 1000), "64 bits", null, null, FirmwareKind.Uefi, true, null, false),
+            null, [new DisplayIdentity("Écran d'essai", null, "HDMI", 1920, 1080, 60, null, null, null, null, null)], [], []);
+        var cards = ComponentCardViewModel.From(Inventory([Module()], [Nvidia()]), SafetyLimits.Load(), _ => { }, details: details);
+
+        Assert.All(cards.Where(c => c.Letter is "C" or "E"), c => Assert.InRange(Assert.Single(c.Tile), '\uE000', '\uF8FF'));
+        Assert.Equal(2, cards.Count(c => c.Tile != c.Letter));
+
+        // Le nom de Windows dit déjà l'édition ; son nom interne (« Professional », « Core ») n'est pas affiché.
+        var windows = Lines(cards.Single(c => c.Letter == "W"));
+        Assert.Equal("25H2 · build 26200.1000", windows["Version de Windows"]);
+        Assert.Contains("Démarrage sécurisé (Secure Boot)", windows.Keys);
     }
 
     [Fact]
@@ -127,6 +161,68 @@ public sealed class HardwareSheetTests
     });
 
     [Theory]
+    [InlineData(true, true, "bloque peut-être l'accès")]
+    [InlineData(true, false, "non lu : il faut les droits administrateur")]
+    [InlineData(false, false, "non lu : il faut le pilote PawnIO et les droits administrateur")]
+    public void The_memory_cards_give_the_reason_the_engine_saw(bool installed, bool read, string expected) => UiThread.Run(async () =>
+    {
+        var saved = AppearanceManager.Current;
+        try
+        {
+            AppearanceManager.Remember(saved with { TechnicianMode = true });
+            var engine = DispatchProxy.Create<IMausEngine, FakeEngine>();
+            ((FakeEngine)(object)engine).Answers["ReadInventoryAsync"] = args => (bool)args[0]!
+                ? new InventoryReading(Inventory([Module()]), null, null, SpdRead: true, PawnIoInstalled: installed)
+                : new InventoryReading(Inventory([Module()]), null, null, SpdRead: false, SpdPending: read, PawnIoInstalled: installed);
+            EngineHost.Current = engine;
+            using var workshop = new WorkshopViewModel((_, _) => true, new MemoryPreferencesStore()) { Section = WorkshopViewModel.SectionPc };
+
+            workshop.IsActive = true;
+            await Until(() => workshop.Components.Any(c => c.Letter == "R" && Lines(c)["Fabricant des puces (puce SPD)"].Contains(expected, StringComparison.Ordinal)));
+            await Until(() => workshop.InventoryStatus.Contains(read ? expected : "« " + Ui.SearchSheet + " »", StringComparison.Ordinal));
+        }
+        finally
+        {
+            AppearanceManager.Remember(saved);
+        }
+    });
+
+    /// <summary>Un autre programme garde le bus des barrettes : la raison est celle de la page Mémoire, jamais la carte mère.</summary>
+    [Fact]
+    public void A_failed_chip_read_gives_its_reason_and_is_tried_again_on_the_next_visit() => UiThread.Run(async () =>
+    {
+        var saved = AppearanceManager.Current;
+        try
+        {
+            AppearanceManager.Remember(saved with { TechnicianMode = true });
+            var engine = DispatchProxy.Create<IMausEngine, FakeEngine>();
+            var fake = (FakeEngine)(object)engine;
+            fake.Answers["ReadInventoryAsync"] = args => (bool)args[0]!
+                ? new InventoryReading(Inventory([Module()]), null, null, SpdRead: true, PawnIoInstalled: true, SpdFailure: "Le bus est occupé.")
+                : new InventoryReading(Inventory([Module()]), null, null, SpdRead: false, SpdPending: true, PawnIoInstalled: true);
+            EngineHost.Current = engine;
+            using var workshop = new WorkshopViewModel((_, _) => true, new MemoryPreferencesStore()) { Section = WorkshopViewModel.SectionPc };
+
+            workshop.IsActive = true;
+            await Until(() => workshop.InventoryStatus.StartsWith("Puces SPD illisibles", StringComparison.Ordinal));
+
+            Assert.Contains("Le bus est occupé.", workshop.InventoryStatus, StringComparison.Ordinal);
+            Assert.DoesNotContain("carte mère", workshop.InventoryStatus, StringComparison.Ordinal);
+            var lines = Lines(workshop.Components.Single(c => c.Letter == "R"));
+            Assert.Equal("non lu : la lecture des puces a échoué", lines["Fabricant des puces (puce SPD)"]);
+            Assert.Equal("non lus : la lecture des puces a échoué", lines["Profils XMP / EXPO"]);
+
+            workshop.IsActive = false;
+            workshop.IsActive = true;
+            await Until(() => fake.Calls.Count(c => c == "ReadInventoryAsync") == 4);
+        }
+        finally
+        {
+            AppearanceManager.Remember(saved);
+        }
+    });
+
+    [Theory]
     [InlineData(1, 3, true)]
     [InlineData(3, 3, false)]
     [InlineData(null, 3, false)]
@@ -137,8 +233,11 @@ public sealed class HardwareSheetTests
 
         var link = Lines(Cards(Inventory(gpus: [gpu]), technician: false).Single(c => c.Letter == "G"))["Lien PCIe"];
 
-        Assert.StartsWith($"Gen {current}/{max} · x16/16", link, StringComparison.Ordinal);
+        Assert.StartsWith($"Gen {current?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "?"} sur {max} · 16 lignes sur 16", link, StringComparison.Ordinal);
         Assert.Equal(explained, link.Contains("peut être normal au repos", StringComparison.Ordinal));
+
+        var unread = gpu with { Nvidia = gpu.Nvidia! with { PcieGeneration = null, PcieWidth = null } };
+        Assert.Equal("non lu", Lines(Cards(Inventory(gpus: [unread]), technician: false).Single(c => c.Letter == "G"))["Lien PCIe"]);
     }
 
     [Theory]
@@ -203,6 +302,8 @@ public sealed class HardwareSheetTests
 
         var technician = Lines(Cards(Inventory(gpus: [Nvidia(max: 320)]), technician: true).Single(c => c.Letter == "G"));
 
+        // La ligne à trois valeurs contient déjà la limite appliquée.
+        Assert.DoesNotContain("Limite de puissance appliquée", technician.Keys);
         Assert.Equal("250 W / 250 W / 320 W", technician["Limites de puissance (par défaut / appliquée / maximale)"]);
         Assert.StartsWith("250 W, d'après la page officielle de NVIDIA lue le ", technician["Puissance de référence (NVIDIA)"], StringComparison.Ordinal);
         Assert.Equal("+28 % par rapport à la référence", technician["Limite maximale comparée à la référence"]);

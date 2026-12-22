@@ -110,6 +110,9 @@ public sealed partial class WorkshopViewModel
 
     public bool CanGoUp => _current?.Parent is not null;
 
+    /// <summary>Avant une analyse, aucun dossier n'est ouvert : ni « Remonter » ni « Ouvrir dans l'Explorateur » n'ont de sens.</summary>
+    public bool HasCurrentFolder => _current is not null;
+
     public ICommand ScanCommand { get; }
 
     public ICommand StopScanCommand { get; }
@@ -247,6 +250,8 @@ public sealed partial class WorkshopViewModel
         _current = null;
         OnPropertyChanged(nameof(CurrentPath));
         OnPropertyChanged(nameof(CanGoUp));
+        OnPropertyChanged(nameof(HasCurrentFolder));
+        string end;
         try
         {
             ScanStatus = T("Analyse en cours…");
@@ -263,23 +268,27 @@ public sealed partial class WorkshopViewModel
             OnPropertyChanged(nameof(HasLargestFiles));
 
             Show(report.Root);
-            ScanStatus = T("{0:N0} fichiers dans {1:N0} dossiers, analysés en {2:0} s.", report.Files, report.Folders, report.Duration.TotalSeconds)
-                + (report.Inaccessible > 0 ? " " + T("{0} dossier(s) illisible(s) ou réservé(s) à un autre compte, non comptés.", report.Inaccessible) : string.Empty)
-                + " " + T("MAUS ne supprime rien : pour libérer de la place sans risque, utilisez l'Assistant de stockage de Windows.");
+
+            // Pour le lecteur d'écran, le résultat seulement : le conseil se lit sur la page.
+            end = T("{0:N0} fichiers dans {1:N0} dossiers, analysés en {2:0} s.", report.Files, report.Folders, report.Duration.TotalSeconds)
+                + (report.Inaccessible > 0 ? " " + T("{0} dossier(s) illisible(s) ou réservé(s) à un autre compte, non comptés.", report.Inaccessible) : string.Empty);
+            ScanStatus = end + " " + T("MAUS ne supprime rien : pour libérer de la place sans risque, utilisez l'Assistant de stockage de Windows.");
         }
         catch (OperationCanceledException)
         {
-            ScanStatus = T("Analyse arrêtée.");
+            end = ScanStatus = T("Analyse arrêtée.");
         }
         catch (Exception ex)
         {
-            ScanStatus = T("L'analyse n'a pas pu aboutir : {0}", Maus.Core.Diagnostics.ErrorText.For(ex));
+            end = ScanStatus = T("L'analyse n'a pas pu aboutir : {0}", Maus.Core.Diagnostics.ErrorText.For(ex));
         }
         finally
         {
             _stopScan = null;
             IsScanning = false;
         }
+
+        SayEnd(end);
     }
 
     private void Show(SpaceNode node)
@@ -302,6 +311,7 @@ public sealed partial class WorkshopViewModel
 
         OnPropertyChanged(nameof(CurrentPath));
         OnPropertyChanged(nameof(CanGoUp));
+        OnPropertyChanged(nameof(HasCurrentFolder));
     }
 
     private void Open(SpaceEntryViewModel entry)

@@ -108,7 +108,7 @@ public static class HtmlReport
         }
 
         html.Append(CultureInfo.InvariantCulture, $"<div class=\"who\"><h1>{E(title)}</h1><p class=\"sub\">{E(after.CreatedAt.ToLocalTime().ToString("f", Culture))}</p>")
-            .Append(CultureInfo.InvariantCulture, $"<p>{E(T("{0} {1} (build {2}), édition {3}", after.Windows.ProductName, after.Windows.DisplayVersion, after.Windows.FullBuild, after.Windows.EditionId))}</p>")
+            .Append(CultureInfo.InvariantCulture, $"<p>{E(T("{0} {1} (build {2})", after.Windows.ProductName, after.Windows.DisplayVersion, after.Windows.FullBuild))}</p>")
             .Append(CultureInfo.InvariantCulture, $"<p>{E($"{Labels.Of(after.Hardware.FormFactor)} · {after.Hardware.Cpu.DisplayName}")}")
             .Append(after.Hardware.Gpus.Count > 0 ? E(" · " + string.Join(", ", after.Hardware.Gpus.Select(g => g.Name))) : string.Empty)
             .Append("</p>");

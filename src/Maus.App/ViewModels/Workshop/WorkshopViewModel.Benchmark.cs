@@ -282,7 +282,7 @@ public sealed partial class WorkshopViewModel
     public bool HasBenchmarkRayTracingNote => BenchmarkRayTracingNote.Length > 0;
 
     public string BenchmarkWhen => LastBenchmark is { } last
-        ? last.Date.ToLocalTime().ToString("g", Texts.Culture) + " · " + last.Api + " · " + last.RenderResolution + (last.Completed ? "" : T(" (mesure incomplète, score partiel)")) + BatteryNote(last)
+        ? last.Date.ToLocalTime().ToString("g", Texts.Culture) + " · " + BenchmarkTexts.Api(last.Api) + " · " + last.RenderResolution + (last.Completed ? "" : T(" (mesure incomplète, score partiel)")) + BatteryNote(last)
         : "";
 
     /// <summary>Un fait, sans conclusion : le PC était sur batterie. Vide si ce n'est pas le cas, ou si ce n'est pas connu.</summary>
@@ -307,20 +307,15 @@ public sealed partial class WorkshopViewModel
 
     public bool HasBenchmarkCpuWarning => BenchmarkCpuWarning.Length > 0;
 
-    public string BenchmarkVerdict
-    {
-        get
-        {
-            if (LastBenchmark is not { } last)
-            {
-                return "";
-            }
+    public string BenchmarkVerdict => LastBenchmark is { } last ? Verdict(last) : "";
 
-            var (strongest, weakest) = BenchmarkScoring.Extremes(last.Tests);
-            return strongest is not null && weakest is not null
-                ? T("Le plus rapide : {0} · Le moins rapide : {1}", BenchmarkTexts.Name(strongest.Id), BenchmarkTexts.Name(weakest.Id))
-                : last.Tests.Count(t => t.Score > 0) >= 2 ? T("Machine équilibrée : aucun test ne s'écarte de plus de 10 % des autres.") : "";
-        }
+    /// <summary>Chaque test est jugé face à ceux de son composant : le dire, car le score combiné mêle deux échelles.</summary>
+    internal static string Verdict(BenchmarkReport last)
+    {
+        var (strongest, weakest) = BenchmarkScoring.Extremes(last.Tests);
+        return strongest is not null && weakest is not null
+            ? T("Face aux autres tests du même composant, le plus rapide : {0} · le moins rapide : {1}", BenchmarkTexts.Name(strongest.Id), BenchmarkTexts.Name(weakest.Id))
+            : last.Tests.Count(t => t.Score > 0) >= 2 ? T("Machine équilibrée : aucun test ne s'écarte de plus de 10 % des autres.") : "";
     }
 
     /// <summary>Détail d'une carte de score, ou <c>null</c> s'il n'y a pas encore de résultat.</summary>
@@ -367,8 +362,7 @@ public sealed partial class WorkshopViewModel
             []);
     }
 
-    /// <summary>Scores combinés des passes complètes, pour la courbe de l'historique.</summary>
-    /// <summary>Évolution du score combiné : seulement les passes complètes comparables à la dernière (même édition, même résolution).</summary>
+    /// <summary>Évolution du score combiné, pour la courbe de l'historique : seulement les passes complètes comparables à la dernière (même édition, même résolution).</summary>
     public IReadOnlyList<double> BenchmarkTrend => [.. TrendRuns.Select(r => r.OverallScore)];
 
     private List<BenchmarkReport> TrendRuns => LastBenchmark is not { } latest
@@ -412,7 +406,7 @@ public sealed partial class WorkshopViewModel
         var shown = runs.TakeLast(12).ToList();
         var rows = shown.Select((r, i) => new BenchmarkRunRow(
             r.Date.ToLocalTime().ToString("g", Texts.Culture),
-            T("{0} · {1} · {2} : {3} points (carte graphique {4}, processeur {5})", r.Api, r.RenderResolution, r.Gpu, BenchmarkTexts.Points(r.OverallScore), BenchmarkTexts.Points(r.GpuScore), BenchmarkTexts.Points(r.CpuScore))
+            T("{0} · {1} · {2} : {3} points (carte graphique {4}, processeur {5})", BenchmarkTexts.Api(r.Api), r.RenderResolution, r.Gpu, BenchmarkTexts.Points(r.OverallScore), BenchmarkTexts.Points(r.GpuScore), BenchmarkTexts.Points(r.CpuScore))
                 + (r.Completed ? "" : " ·" + T(" (mesure incomplète, score partiel)")) + BatteryNote(r),
             i > 0 ? BenchmarkMarkers.Between(shown[i - 1], r)?.Text ?? "" : "",
             EditionHeading(i < shown.Count - 1 ? shown[i + 1] : null, r))).ToList();
@@ -446,7 +440,7 @@ public sealed partial class WorkshopViewModel
                 run.Date.ToLocalTime().ToString("g", Texts.Culture),
                 BenchmarkTexts.Points(run.OverallScore),
                 index == 0 ? T("meilleure") : T("{0:0.0} % de moins", (best - run.OverallScore) / best * 100),
-                T("{0} · {1}", run.Api, run.RenderResolution) + (ReferenceEquals(run, latest) ? " · " + T("dernière mesure") : OtherParts(run, latest)) + BatteryNote(run),
+                T("{0} · {1}", BenchmarkTexts.Api(run.Api), run.RenderResolution) + (ReferenceEquals(run, latest) ? " · " + T("dernière mesure") : OtherParts(run, latest)) + BatteryNote(run),
                 !ReferenceEquals(run, latest),
                 new AsyncCommand(() =>
                 {
@@ -492,7 +486,7 @@ public sealed partial class WorkshopViewModel
     public bool HasBenchmarkComparison => Compared is not null;
 
     public string BenchmarkCompareTitle => _compared is { } other
-        ? T("Comparé à : {0} · {1} ({2}, {3}, {4})", other.Gpu, other.Cpu, other.RenderResolution, other.Api, other.Date.ToLocalTime().ToString("d", Texts.Culture))
+        ? T("Comparé à : {0} · {1} ({2}, {3}, {4})", other.Gpu, other.Cpu, other.RenderResolution, BenchmarkTexts.Api(other.Api), other.Date.ToLocalTime().ToString("d", Texts.Culture))
         : "";
 
     /// <summary>Tout ce qui empêche ou limite la comparaison (édition, résolution, interface, passe interrompue, tests).</summary>
@@ -514,7 +508,7 @@ public sealed partial class WorkshopViewModel
             },
             BenchmarkTexts.Points(r.Mine),
             BenchmarkTexts.Points(r.Theirs),
-            r.Difference is { } d ? (d > 0 ? "+" : "") + d.ToString("0.0", Texts.Culture) + " %" : "—"))]
+            r.Difference is { } d ? T("{0} %", (d > 0 ? "+" : "") + d.ToString("0.0", Texts.Culture)) : "—"))]
         : [];
 
     public ICommand CompareBenchmarkCommand => _compareBenchmark ??= new AsyncCommand(() =>
@@ -861,7 +855,7 @@ public sealed partial class WorkshopViewModel
             text.AppendLine(T("PC sur batterie au début ou à la fin de la mesure"));
         }
 
-        text.AppendLine(T("Score combiné : {0} ({1}, {2})", BenchmarkTexts.Points(report.OverallScore), report.RenderResolution, report.Api));
+        text.AppendLine(T("Score combiné : {0} ({1}, {2})", BenchmarkTexts.Points(report.OverallScore), report.RenderResolution, BenchmarkTexts.Api(report.Api)));
         text.AppendLine(T("Carte graphique : {0} points ({1})", BenchmarkTexts.Points(report.GpuScore), report.Gpu));
         AppendSensors(text, report, "gpu");
         text.AppendLine(T("Processeur : {0} points ({1})", BenchmarkTexts.Points(report.CpuScore), report.Cpu));

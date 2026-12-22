@@ -269,7 +269,7 @@ public static class BenchmarkComparison
 
         if (!string.Equals(mine.Api, theirs.Api, StringComparison.Ordinal))
         {
-            notes.Add(Localization.Texts.T("Interfaces différentes ({0} contre {1}) : la même carte peut aller plus ou moins vite selon l'interface.", mine.Api, theirs.Api));
+            notes.Add(Localization.Texts.T("Interfaces différentes ({0} contre {1}) : la même carte peut aller plus ou moins vite selon l'interface.", BenchmarkTexts.Api(mine.Api), BenchmarkTexts.Api(theirs.Api)));
         }
 
         if (!SameTests(mine, theirs))

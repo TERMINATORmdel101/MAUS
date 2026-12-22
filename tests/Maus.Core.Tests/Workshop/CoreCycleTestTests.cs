@@ -50,15 +50,48 @@ public class CoreCycleTestTests
             var file = new FileCoreTestCheckpoint(path);
             file.Save(new CoreTestCheckpoint(DateTimeOffset.UnixEpoch, -1, 0, 0, Test: TestTrace.Ram));
             Assert.Equal(TestTrace.Ram, file.Load()?.Test);
+            Assert.InRange(file.Load()?.Uptime ?? -1, 1, Environment.TickCount64);
+            Assert.Equal(Maus.Core.Platform.SessionUser.OpenedAt(), file.Load()?.SessionOpenedAt);
 
             File.WriteAllText(path, """{"StartedAt":"2026-11-01T12:00:00+00:00","Core":3,"Position":0,"CoreCount":8,"Phase":1}""");
             Assert.Equal(3, file.Load()?.Core);
             Assert.Null(file.Load()?.Test);
+            Assert.Null(file.Load()?.Uptime);
+            Assert.Null(file.Load()?.SessionOpenedAt);
         }
         finally
         {
             Directory.Delete(folder, recursive: true);
         }
+    }
+
+    /// <summary>Dates en heures comptées depuis le début du test ; durées de marche en heures.</summary>
+    [Theory]
+    // Horloge juste : redémarrage, puis MAUS fermé sans redémarrage, puis session fermée et rouverte sans redémarrage.
+    [InlineData(5, 2, -2, 1, 1, true)]
+    [InlineData(5, 9, -2, 1, 1, true)]
+    [InlineData(5, 6, -2, -2, -5, false)]
+    [InlineData(5, 7, -2, 1, -5, false)]
+    // Horloge avancée pendant que Windows tourne : la même session le dit ; sans elle, rien ne tranche.
+    [InlineData(5, 6, -2, -2, 48, false)]
+    [InlineData(null, 6, null, -2, 48, null)]
+    // Horloge en retard au démarrage, remise à l'heure ensuite : la durée de marche ou l'autre session le disent.
+    [InlineData(5, 1, -2, -9000, 1, true)]
+    [InlineData(5, 9, -2, -9000, 1, true)]
+    [InlineData(null, 1, null, -9000, 1, null)]
+    // Horloge restée en retard, et PC allumé plus longtemps qu'au moment du test : rien ne tranche.
+    [InlineData(5, 9, -2, -9000, -9001, null)]
+    // Trace plus ancienne, ou session illisible : le démarrage calculé répond.
+    [InlineData(null, 1, null, 1, 1, true)]
+    [InlineData(null, 6, null, -2, -5, false)]
+    [InlineData(5, 9, -2, null, 1, true)]
+    [InlineData(5, 9, -2, null, -5, false)]
+    public void A_restart_is_told_from_a_clock_that_moved(int? uptimeThen, int uptime, int? sessionThen, int? session, int boot, bool? expected)
+    {
+        var started = new DateTimeOffset(2026, 11, 1, 12, 0, 0, TimeSpan.Zero);
+        var trace = new CoreTestCheckpoint(started, 3, 0, 8, Uptime: uptimeThen * 3_600_000L, SessionOpenedAt: sessionThen is { } then ? started.AddHours(then) : null);
+
+        Assert.Equal(expected, trace.RestartedSince(started.AddHours(boot), session is { } now ? started.AddHours(now) : null, uptime * 3_600_000L));
     }
 
     [Fact]

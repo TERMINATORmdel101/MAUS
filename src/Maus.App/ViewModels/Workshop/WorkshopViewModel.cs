@@ -133,9 +133,11 @@ public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
             new(T("4 heures (idéal pour une nuit)"), TimeSpan.FromHours(4)),
         ];
         _coreDuration = CoreDurations[1];
-        var (trace, bootedAt) = (Checkpoint.Load(), DateTimeOffset.Now - TimeSpan.FromMilliseconds(Environment.TickCount64));
-        _crashNotice = DescribeCrash(trace, bootedAt);
-        CrashTitle = CrashTitleOf(trace, bootedAt);
+
+        var trace = Checkpoint.Load();
+        var restarted = trace?.RestartedSince(SessionUser.LastBoot(), SessionUser.OpenedAt(), Environment.TickCount64);
+        _crashNotice = DescribeCrash(trace, restarted);
+        CrashTitle = CrashTitleOf(restarted);
         PropertyChanged += OnTestValueChanged;
         EngineHost.ElevationChanged += OnElevationChanged;
 
@@ -788,7 +790,7 @@ public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
 
         if (_shownInventory is { } shown)
         {
-            ShowInventory(shown.Inventory, shown.Limits, shown.Spd);
+            ShowInventory(shown.Inventory, shown.Limits, shown.Spd, shown.Access);
         }
     }
 
@@ -895,7 +897,7 @@ public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
             var reading = await EngineHost.Current.ReadInventoryAsync(memoryChips: false, CancellationToken.None);
             _details = reading.Details;
             var limits = SafetyLimits.Load();
-            ShowInventory(reading.Inventory, limits, reading.SpdPending ? [] : reading.Spd);
+            ShowInventory(reading.Inventory, limits, reading.SpdPending ? [] : reading.Spd, AccessOf(reading));
             InventoryStatus = reading.SpdPending
                 ? T("Fiche affichée. Lecture des puces des barrettes de mémoire en cours : leurs cartes se compléteront ensuite.")
                 : InventoryDone(reading);
@@ -908,8 +910,14 @@ public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
             if (reading.SpdPending)
             {
                 var chips = await EngineHost.Current.ReadInventoryAsync(memoryChips: true, CancellationToken.None);
-                ShowMemoryChips(chips.Spd);
+                ShowMemoryChips(chips.Spd, AccessOf(chips));
                 InventoryStatus = InventoryDone(chips);
+
+                // Lecture des puces en échec : le prochain passage sur la page la retente, comme une fiche qui a échoué.
+                if (chips.SpdFailure is not null)
+                {
+                    _inventoryLoaded = false;
+                }
             }
         }
         catch (Exception ex)
@@ -926,32 +934,41 @@ public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
 
     /// <summary>Phrase au-dessus de la fiche : d'où vient ce qui est affiché.</summary>
     private static string InventoryDone(Maus.Core.Engine.Broker.InventoryReading reading) => !reading.SpdRead
-        ? T("Lu directement dans le matériel et le BIOS, sans pilote. « Rechercher la fiche » ouvre votre navigateur ; MAUS n'envoie rien de lui-même.")
+        ? T("Lu sur ce PC, sans rien installer. « Rechercher ce modèle sur le web » ouvre votre navigateur ; MAUS n'envoie rien de lui-même.")
+        : reading.SpdFailure is { } failure
+            ? T("Puces SPD illisibles : {0}", failure) + " " + T("Pour relancer cette lecture, quittez cette page puis revenez-y. Le reste de la fiche ne dépend pas de ces puces.")
         : reading.Spd is null
-            ? T("Profils XMP / EXPO illisibles : la carte mère bloque peut-être l'accès au bus SMBus. Le reste de la fiche est lu sans pilote.")
+            ? T("Profils XMP / EXPO illisibles : la carte mère bloque peut-être l'accès aux puces des barrettes. Le reste de la fiche ne dépend pas de ces puces.")
             : T("Lu dans le matériel et le BIOS ; profils XMP / EXPO lus dans la puce SPD de chaque barrette par PawnIO, sans rien modifier.");
 
-    private void ShowInventory(HardwareInventory inventory, SafetyLimits limits, IReadOnlyList<SpdModule>? spd)
+    /// <summary>Ce qui manque pour lire les puces des barrettes, quand elles ne le sont pas : les cartes de mémoire le disent.</summary>
+    private static SpdAccess AccessOf(Maus.Core.Engine.Broker.InventoryReading reading) =>
+        reading.SpdFailure is not null ? SpdAccess.Failed
+        : reading.SpdRead ? SpdAccess.Blocked
+        : reading.PawnIoInstalled ? SpdAccess.NeedsRights
+        : SpdAccess.NeedsDriver;
+
+    private void ShowInventory(HardwareInventory inventory, SafetyLimits limits, IReadOnlyList<SpdModule>? spd, SpdAccess access)
     {
         // Gardé pour refaire les cartes sans relire le matériel quand le mode technicien change (0.8.8).
-        _shownInventory = (inventory, limits, spd);
+        _shownInventory = (inventory, limits, spd, access);
         Components.Clear();
-        foreach (var card in Cards(inventory, limits, spd))
+        foreach (var card in Cards(inventory, limits, spd, access))
         {
             Components.Add(card);
         }
     }
 
     /// <summary>Puces des barrettes lues après la fiche : seules les cartes de mémoire changent, les autres gardent ce qu'elles montrent.</summary>
-    private void ShowMemoryChips(IReadOnlyList<SpdModule>? spd)
+    private void ShowMemoryChips(IReadOnlyList<SpdModule>? spd, SpdAccess access)
     {
         if (_shownInventory is not { } shown)
         {
             return;
         }
 
-        _shownInventory = shown with { Spd = spd };
-        var cards = Cards(shown.Inventory, shown.Limits, spd);
+        _shownInventory = shown with { Spd = spd, Access = access };
+        var cards = Cards(shown.Inventory, shown.Limits, spd, access);
         for (var i = 0; i < cards.Count && i < Components.Count; i++)
         {
             if (cards[i].Letter == ComponentCardViewModel.MemoryLetter && Components[i].Letter == ComponentCardViewModel.MemoryLetter)
@@ -961,11 +978,11 @@ public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
         }
     }
 
-    private IReadOnlyList<ComponentCardViewModel> Cards(HardwareInventory inventory, SafetyLimits limits, IReadOnlyList<SpdModule>? spd) =>
+    private IReadOnlyList<ComponentCardViewModel> Cards(HardwareInventory inventory, SafetyLimits limits, IReadOnlyList<SpdModule>? spd, SpdAccess access) =>
         ComponentCardViewModel.From(inventory, limits, reference => OpenSearch(WebSearch.ForComponent(reference)), spd, _details,
-            batteryReport: OpenBatteryReportAsync, batteryHistory: ReadBatteryHistoryAsync, technician: _technicianShown);
+            batteryReport: OpenBatteryReportAsync, batteryHistory: ReadBatteryHistoryAsync, technician: _technicianShown, access: access);
 
-    private (HardwareInventory Inventory, SafetyLimits Limits, IReadOnlyList<SpdModule>? Spd)? _shownInventory;
+    private (HardwareInventory Inventory, SafetyLimits Limits, IReadOnlyList<SpdModule>? Spd, SpdAccess Access)? _shownInventory;
 
     /// <summary>Mode technicien choisi dans les Paramètres (lu à chaque fois : il change à chaud).</summary>
     private static bool IsTechnician => Appearance.AppearanceManager.Current.TechnicianMode;
@@ -999,6 +1016,8 @@ public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
                 Maus.Core.Diagnostics.Breadcrumbs.Add($"mesures en direct rétablies après {failures} échec(s)");
             }
 
+            // L'état du pilote avant l'affichage : la tuile de la température dit ce qui manque dès la première mesure.
+            CheckAdvancedSensors();
             Live.Add(snapshot);
             if (IsTesting && _watchdog.Notice() is { } notice)
             {
@@ -1007,7 +1026,6 @@ public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
 
             OnRecordedSample(snapshot);
             Sampled?.Invoke(this, snapshot);
-            CheckAdvancedSensors();
             if (DateTime.UtcNow - started > TimeSpan.FromMilliseconds(700))
             {
                 Maus.Core.Diagnostics.Breadcrumbs.Add($"mesure en direct lente : {(DateTime.UtcNow - started).TotalSeconds:0.0} s");
@@ -1125,7 +1143,7 @@ public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
             .OrderByDescending(p => ProcessRules.TrustOf(p, folders) == ProcessTrust.Unusual)
             .Take(MaxProcessRows)
             .ToList();
-        ProcessListNote = all.Count > MaxProcessRows ? T("{0} processus sur {1} : cherchez par nom pour voir les autres.", MaxProcessRows, all.Count) : string.Empty;
+        ProcessListNote = all.Count > MaxProcessRows ? T("{0} processus sur {1} : filtrez par nom pour voir les autres.", MaxProcessRows, all.Count) : string.Empty;
         ProcessList.Show(samples, _catalog, folders);
         SelectedProcess = ProcessList.Rows.FirstOrDefault(r => r.Pid == selected);
     }
@@ -1391,12 +1409,16 @@ public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
 
     /// <summary>
     /// Message d'un test resté inachevé. Un gel finit toujours par un redémarrage : si le PC n'a pas redémarré depuis le début
-    /// du test (<paramref name="bootedAt"/>), c'est MAUS qui s'est fermé, et cela ne dit rien du réglage.
+    /// du test, c'est MAUS qui s'est fermé, et cela ne dit rien du réglage.
     /// </summary>
-    internal static string? DescribeCrash(CoreTestCheckpoint? trace, DateTimeOffset bootedAt) => trace switch
+    /// <param name="trace">Trace du test inachevé ; <c>null</c> s'il n'y en a pas.</param>
+    /// <param name="restarted">Ce que <see cref="CoreTestCheckpoint.RestartedSince"/> a répondu ; <c>null</c> : rien ne le dit, l'avis non plus.</param>
+    internal static string? DescribeCrash(CoreTestCheckpoint? trace, bool? restarted) => trace switch
     {
         null => null,
-        _ when trace.StartedAt > bootedAt => T("Le dernier test, lancé le {0:g}, ne s'est pas terminé : MAUS s'est fermé pendant le test, sans que le PC redémarre. Cela ne dit rien de vos réglages.", trace.StartedAt.ToLocalTime()),
+        _ when restarted is null => T("Le dernier test, lancé le {0:g}, ne s'est pas terminé. L'horloge du PC a changé depuis : MAUS ne peut pas dire si le PC a redémarré.", trace.StartedAt.ToLocalTime())
+            + " " + T("S'il a gelé ou redémarré pendant ce test, un réglage poussé (surcadençage, undervolt, Curve Optimizer, profil XMP ou EXPO) est peut-être en cause : revenez au réglage d'origine, puis refaites le test."),
+        _ when restarted == false => T("Le dernier test, lancé le {0:g}, ne s'est pas terminé : MAUS s'est fermé pendant le test, sans que le PC redémarre. Cela ne dit rien de vos réglages.", trace.StartedAt.ToLocalTime()),
         { Test: { } test } => CrashedTest(test) is (var name, var advice)
             ? T("Le dernier test ({0}), lancé le {1:g}, s'est arrêté brutalement : le PC a gelé ou redémarré.", name, trace.StartedAt.ToLocalTime()) + " " + advice
                 + " " + T("Si le courant a été coupé, ou si vous avez éteint le PC vous-même, refaites simplement le test.")
@@ -1407,8 +1429,12 @@ public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
     };
 
     /// <summary>Titre du bandeau : le PC n'a gelé que s'il a redémarré depuis le début du test, comme dans <see cref="DescribeCrash"/>.</summary>
-    internal static string CrashTitleOf(CoreTestCheckpoint? trace, DateTimeOffset bootedAt) =>
-        trace?.StartedAt > bootedAt ? T("MAUS s'est fermé pendant le dernier test") : Ui.CrashTitle;
+    internal static string CrashTitleOf(bool? restarted) => restarted switch
+    {
+        null => T("Le dernier test ne s'est pas terminé"),
+        false => T("MAUS s'est fermé pendant le dernier test"),
+        true => Ui.CrashTitle,
+    };
 
     /// <summary>
     /// Nom affiché du test et conseil propre à ce qu'il charge : le Curve Optimizer ne concerne que les tests de cœurs.

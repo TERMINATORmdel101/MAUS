@@ -111,7 +111,7 @@ public sealed class FileCoreTestCheckpoint(string path) : ICoreTestCheckpoint
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            Platform.AtomicFile.WriteAllText(path, JsonSerializer.Serialize(state));
+            Platform.AtomicFile.WriteAllText(path, JsonSerializer.Serialize(state with { Uptime = Environment.TickCount64, SessionOpenedAt = Platform.SessionUser.OpenedAt() }));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {

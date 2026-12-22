@@ -14,10 +14,16 @@ public sealed class SmallViewModelsTests
         var started = new DateTimeOffset(2026, 11, 1, 12, 0, 0, TimeSpan.Zero);
         var trace = new Maus.Core.Workshop.CoreTestCheckpoint(started, 3, 0, 8);
 
-        Assert.Null(WorkshopViewModel.DescribeCrash(null, started));
-        Assert.Contains("sans que le PC redémarre", WorkshopViewModel.DescribeCrash(trace, started.AddHours(-1)), StringComparison.Ordinal);
-        Assert.Contains("le PC a gelé ou redémarré", WorkshopViewModel.DescribeCrash(trace, started.AddHours(1)), StringComparison.Ordinal);
-        Assert.Contains("Curve Optimizer", WorkshopViewModel.DescribeCrash(trace, started.AddHours(1)), StringComparison.Ordinal);
+        Assert.Null(WorkshopViewModel.DescribeCrash(null, null));
+        Assert.Contains("sans que le PC redémarre", WorkshopViewModel.DescribeCrash(trace, restarted: false), StringComparison.Ordinal);
+        Assert.Contains("le PC a gelé ou redémarré", WorkshopViewModel.DescribeCrash(trace, restarted: true), StringComparison.Ordinal);
+        Assert.Contains("Curve Optimizer", WorkshopViewModel.DescribeCrash(trace, restarted: true), StringComparison.Ordinal);
+
+        // Rien ne dit si le PC a redémarré : ni l'un ni l'autre n'est affirmé, et le conseil reste au conditionnel.
+        var unsure = WorkshopViewModel.DescribeCrash(trace, restarted: null);
+        Assert.Contains("MAUS ne peut pas dire si le PC a redémarré", unsure, StringComparison.Ordinal);
+        Assert.Contains("S'il a gelé ou redémarré pendant ce test", unsure, StringComparison.Ordinal);
+        Assert.DoesNotContain("Cela ne dit rien de vos réglages", unsure, StringComparison.Ordinal);
     }
 
     private static Maus.Core.Fixes.JournalSession SessionWith(params Maus.Core.Fixes.EntryState[] states) => new()
@@ -129,12 +135,12 @@ public sealed class SmallViewModelsTests
         var started = new DateTimeOffset(2026, 11, 1, 12, 0, 0, TimeSpan.Zero);
         var trace = new Maus.Core.Workshop.CoreTestCheckpoint(started, -1, 0, 0, Test: test);
 
-        var restarted = WorkshopViewModel.DescribeCrash(trace, started.AddHours(1));
+        var restarted = WorkshopViewModel.DescribeCrash(trace, restarted: true);
         Assert.Contains("Le dernier test (" + name, restarted, StringComparison.Ordinal);
         Assert.Contains("le PC a gelé ou redémarré", restarted, StringComparison.Ordinal);
         Assert.Contains("Si le courant a été coupé", restarted, StringComparison.Ordinal);
         Assert.DoesNotContain("Curve Optimizer", restarted, StringComparison.Ordinal);
-        Assert.Contains("sans que le PC redémarre", WorkshopViewModel.DescribeCrash(trace, started.AddHours(-1)), StringComparison.Ordinal);
+        Assert.Contains("sans que le PC redémarre", WorkshopViewModel.DescribeCrash(trace, restarted: false), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -143,11 +149,12 @@ public sealed class SmallViewModelsTests
         var started = new DateTimeOffset(2026, 11, 1, 12, 0, 0, TimeSpan.Zero);
         var trace = new Maus.Core.Workshop.CoreTestCheckpoint(started, 3, 0, 8);
 
-        Assert.Equal("Le PC a gelé pendant le dernier test", WorkshopViewModel.CrashTitleOf(trace, started.AddHours(1)));
-        Assert.Equal("MAUS s'est fermé pendant le dernier test", WorkshopViewModel.CrashTitleOf(trace, started.AddHours(-1)));
+        Assert.Equal("Le PC a gelé pendant le dernier test", WorkshopViewModel.CrashTitleOf(restarted: true));
+        Assert.Equal("MAUS s'est fermé pendant le dernier test", WorkshopViewModel.CrashTitleOf(restarted: false));
+        Assert.Equal("Le dernier test ne s'est pas terminé", WorkshopViewModel.CrashTitleOf(restarted: null));
 
         // Un test que cette version ne connaît pas : aucune explication plutôt qu'une fausse.
-        Assert.Null(WorkshopViewModel.DescribeCrash(trace with { Test = "inconnu" }, started.AddHours(1)));
+        Assert.Null(WorkshopViewModel.DescribeCrash(trace with { Test = "inconnu" }, restarted: true));
     }
 
     private sealed class MemoryCheckpoint : Maus.Core.Workshop.ICoreTestCheckpoint
@@ -264,7 +271,7 @@ public sealed class SmallViewModelsTests
             [new("Carte de test", null, Maus.Core.Workshop.DriverGroup.Other, "PCI\\TEST", "1.0", null, "Test", "Test", "oem1.inf", true, "Test")], new Maus.Core.Hardware.HardwareProfile());
         var drivers = await End("LoadDriversAsync");
         Assert.StartsWith(workshop.DriversSummary, drivers, StringComparison.Ordinal);
-        Assert.StartsWith("1 pilotes · tous signés", drivers, StringComparison.Ordinal);
+        Assert.StartsWith("1 pilote · tous signés", drivers, StringComparison.Ordinal);
         bench.Fake.Answers["ReadDriversAsync"] = _ => new TimeoutException("essai");
         Assert.StartsWith("La lecture des pilotes a échoué", await End("LoadDriversAsync"), StringComparison.Ordinal);
 
@@ -278,6 +285,17 @@ public sealed class SmallViewModelsTests
         Assert.Contains("second.sys", workshop.LatencyStatus, StringComparison.Ordinal);
         bench.Fake.Answers["MeasureLatencyAsync"] = _ => new Maus.Core.Engine.Broker.EngineException("trace refusée.");
         Assert.Contains("trace refusée", await End("RunLatencyAsync"), StringComparison.Ordinal);
+
+        // Espace disque : le résultat sans le conseil, puis la raison d'un échec.
+        Assert.False(workshop.HasCurrentFolder);
+        workshop.Drive = new TestOption<string>("X:", @"X:\");
+        bench.Fake.Answers["ScanSpaceAsync"] = _ => new Maus.Core.Workshop.SpaceReport(new() { Path = @"X:\", Name = "X:" }, [], 12, 3, 1, TimeSpan.FromSeconds(2));
+        Assert.Equal("12 fichiers dans 3 dossiers, analysés en 2 s. 1 dossier(s) illisible(s) ou réservé(s) à un autre compte, non comptés.", await End("ScanAsync"));
+        Assert.Contains("MAUS ne supprime rien", workshop.ScanStatus, StringComparison.Ordinal);
+        Assert.True(workshop.HasCurrentFolder);
+        bench.Fake.Answers["ScanSpaceAsync"] = _ => new Maus.Core.Engine.Broker.EngineException("essai.");
+        Assert.StartsWith("L'analyse n'a pas pu aboutir", await End("ScanAsync"), StringComparison.Ordinal);
+        Assert.False(workshop.HasCurrentFolder);
 
         // Connexion, arrêtée en route.
         said.Clear();
@@ -1369,7 +1387,8 @@ public sealed class SmallViewModelsTests
         var live = new LiveViewModel();
         live.Add(Reading(10, new Maus.Core.Workshop.DiskActivity("0 C:", 100), new Maus.Core.Workshop.DiskActivity("1 D:", 0)).Snapshot);
         Assert.Equal("100 %", live.Disk.Value);
-        Assert.Contains("le plus occupé : C:", live.Disk.Detail, StringComparison.Ordinal);
+        Assert.StartsWith("lecture ", live.Disk.Detail, StringComparison.Ordinal);
+        Assert.EndsWith(" · le plus occupé : C:", live.Disk.Detail, StringComparison.Ordinal);
 
         live.Add(Reading(10, new Maus.Core.Workshop.DiskActivity("0 C:", 100)).Snapshot);
         Assert.DoesNotContain("le plus occupé", live.Disk.Detail, StringComparison.Ordinal);
@@ -1422,6 +1441,13 @@ public sealed class SmallViewModelsTests
         window.Close();
         return Task.CompletedTask;
     });
+
+    [Fact]
+    public void The_mouse_rate_is_given_only_once_the_mouse_has_moved()
+    {
+        Assert.Equal("Souris : bougez-la vite pour mesurer son rythme.", InputTestWindow.RateText(0));
+        Assert.Equal("Souris : elle envoie sa position jusqu'à 125 fois par seconde.", InputTestWindow.RateText(125));
+    }
 
     [Fact]
     public void The_mouse_test_counts_its_five_buttons_apart() =>
@@ -1493,6 +1519,29 @@ public sealed class SmallViewModelsTests
         Assert.Contains("n'a pas pu être lue", workshop.DriversStatus, StringComparison.Ordinal);
     });
 
+    /// <summary>Un écran virtuel vient après les cartes et porte son nom ; les codes restent en mode technicien, sauf « non signé ».</summary>
+    [Fact]
+    public void The_driver_cards_put_the_real_card_first_and_keep_the_codes_apart() => UiThread.Run(async () =>
+    {
+        using var bench = new TestBench();
+        bench.Fake.Answers["ReadDriversAsync"] = _ => new Maus.Core.Engine.Broker.DriversReading(
+            [
+                new("Affichage d'essai", "DISPLAY", Maus.Core.Workshop.DriverGroup.Graphics, @"ROOT\DISPLAY\0000", "1.0", null, "Test", "Test", "oem2.inf", false, null),
+                new("Carte d'essai", "DISPLAY", Maus.Core.Workshop.DriverGroup.Graphics, @"PCI\ESSAI", "1.0", new DateTime(2017, 7, 20), "Test", "Test", "oem1.inf", true, "Test"),
+            ],
+            new Maus.Core.Hardware.HardwareProfile());
+        using var workshop = new WorkshopViewModel((_, _) => true, bench.Store);
+        await Call(workshop, "LoadDriversAsync");
+
+        Assert.Equal(["Carte d'essai", "Affichage d'essai (écran virtuel, créé par un logiciel)"], workshop.GraphicsDrivers.Select(d => d.Title));
+        Assert.Equal(["Écrans virtuels", "Cartes graphiques"], workshop.DriverRows.Select(r => r.Group));
+        Assert.Equal(["Version du pilote", "Date du pilote", "Éditeur"], workshop.GraphicsDrivers[0].Lines.Select(l => l.Label));
+        Assert.Equal(["Fabricant", "Paquet du pilote", "Signature", "Identifiant du périphérique"], workshop.GraphicsDrivers[0].TechnicianLines.Select(l => l.Label));
+        Assert.Contains(workshop.GraphicsDrivers[1].Lines, l => l is { Label: "Signature", Value: "non signé" });
+        Assert.StartsWith("2 pilotes · ", workshop.DriversSummary, StringComparison.Ordinal);
+        Assert.EndsWith("l'âge seul n'est pas un défaut", workshop.DriversSummary, StringComparison.Ordinal);
+    });
+
     private sealed class FakeWifi : Maus.Core.Modules.M18Network.IWifiSource
     {
         public Maus.Core.Modules.M18Network.WifiReading Read() => new(new(80, 100, 100, 8, 36), [], false);
@@ -1512,11 +1561,13 @@ public sealed class SmallViewModelsTests
     public void The_wifi_walk_and_the_battery_measure_can_be_stopped() => UiThread.Run(async () =>
     {
         using var bench = new TestBench();
+        List<string> said = [];
         using var workshop = new WorkshopViewModel((_, _) => true, bench.Store)
         {
             WifiSignal = new FakeWifi(),
             ReadGateway = () => null,
             ReadBattery = () => new(true, true, 80),
+            TestEnded = said.Add,
         };
 
         // Le bouton « Arrêter » répond pendant la mesure, puis « Démarrer » revient.
@@ -1533,6 +1584,7 @@ public sealed class SmallViewModelsTests
         await Until(() => workshop.IsNotWifiWalking && workshop.IsNotBatteryMeasuring);
         Assert.Equal("Balade terminée.", workshop.WifiWalkStatus);
         Assert.Equal("Mesure arrêtée.", workshop.BatteryStatus);
+        Assert.Equal(["Mesure arrêtée."], said);
         Assert.True(workshop.StartWifiWalkCommand.CanExecute(null));
 
         // Fenêtre fermée ou langue changée : rien ne continue derrière.
@@ -1620,6 +1672,14 @@ public sealed class SmallViewModelsTests
 
     private static Maus.Core.Workshop.ProcessSample Process(int pid, double cpu, DateTime start, string? path = null) =>
         new(pid, "p" + pid.ToString(System.Globalization.CultureInfo.InvariantCulture), path, cpu, 0, 1048576, 0, null, 1, start);
+
+    /// <summary>Une barre trop courte ne serait qu'un point à côté du chiffre : sous 10 %, le chiffre suffit.</summary>
+    [Theory]
+    [InlineData(3.2, 0)]
+    [InlineData(50, 30)]
+    [InlineData(150, 60)]
+    public void The_processor_bar_of_a_process_is_never_a_dot(double cpu, double width) =>
+        Assert.Equal(width, new ProcessRowViewModel(Process(1, cpu, default), Maus.Core.Workshop.ProcessCatalog.Default, Maus.Core.Workshop.SystemFolders.Current).CpuBar);
 
     [Fact]
     public void A_process_read_again_keeps_its_row_and_only_its_values_change()

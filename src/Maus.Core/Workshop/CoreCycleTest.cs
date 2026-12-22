@@ -22,8 +22,43 @@ public interface ICoreTopology
 /// <paramref name="Phase"/> : 0 = test cœur par cœur, 1 = programme complet phase cœur par cœur, 2 = programme complet phase
 /// de transitoires (tous les cœurs à la fois, <paramref name="Core"/> vaut alors −1). <paramref name="Test"/> : nom du test
 /// (<see cref="TestTrace"/>) ; absent pour les deux tests de cœurs, que la phase et le cœur désignent déjà.
+/// <paramref name="Uptime"/> (durée de marche de Windows, en millisecondes) et <paramref name="SessionOpenedAt"/> (ouverture de la
+/// session) : notés à l'écriture du fichier, absents d'une trace plus ancienne.
 /// </summary>
-public sealed record CoreTestCheckpoint(DateTimeOffset StartedAt, int Core, int Position, int CoreCount, int Phase = 0, string? Test = null);
+public sealed record CoreTestCheckpoint(DateTimeOffset StartedAt, int Core, int Position, int CoreCount, int Phase = 0, string? Test = null, long? Uptime = null, DateTimeOffset? SessionOpenedAt = null)
+{
+    /// <summary>
+    /// Le PC a-t-il redémarré depuis cette trace ? <c>null</c> si l'horloge a changé et que rien ne permet de le dire. Une durée de marche
+    /// plus courte le prouve ; la même session prouve le contraire, car un redémarrage en ouvre toujours une autre. Sinon, le démarrage
+    /// calculé répond, sauf si l'ouverture de la session le contredit.
+    /// </summary>
+    /// <param name="lastBoot">Démarrage calculé de Windows (<see cref="Platform.SessionUser.LastBoot"/>) : il se déplace avec l'horloge.</param>
+    /// <param name="opened">Ouverture de la session en cours (<see cref="Platform.SessionUser.OpenedAt"/>) ; <c>null</c> si elle est illisible.</param>
+    /// <param name="uptime">Durée de marche de Windows, en millisecondes.</param>
+    public bool? RestartedSince(DateTimeOffset lastBoot, DateTimeOffset? opened, long uptime)
+    {
+        if (uptime < Uptime)
+        {
+            return true;
+        }
+
+        if (opened is not null && opened == SessionOpenedAt)
+        {
+            return false;
+        }
+
+        var bootedAfter = lastBoot >= StartedAt;
+        if (opened is null || opened >= StartedAt)
+        {
+            return bootedAfter;
+        }
+
+        // Session datée d'avant le test. Une autre session que celle du test n'a pu s'ouvrir qu'après lui : l'horloge a reculé, et un
+        // démarrage daté d'avant ne prouve rien. Session du test inconnue : c'est un démarrage daté d'après qui ne prouve rien.
+        var otherSession = SessionOpenedAt is not null;
+        return bootedAfter == otherSession ? bootedAfter : null;
+    }
+}
 
 /// <summary>Noms des tests dans la trace : écrits dans le fichier, jamais affichés, donc jamais traduits.</summary>
 public static class TestTrace

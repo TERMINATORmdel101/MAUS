@@ -35,6 +35,21 @@ public class DriverTests
         Assert.Null(drivers[1].Date);
     }
 
+    [Theory]
+    [InlineData(@"ROOT\DISPLAY\0000", true)]
+    [InlineData(@"SWD\REMOTEDISPLAYENUM\RDPIDD", true)]
+    [InlineData(@"ACPI\QCOM0C36\1", false)]
+    [InlineData(@"USB\VID_17E9&PID_4301\1", false)]
+    [InlineData(NvidiaId, false)]
+    public void A_display_made_by_a_program_is_not_a_graphics_card(string id, bool isVirtual)
+    {
+        var driver = Gpu(id: id);
+
+        Assert.Equal(isVirtual, driver.IsVirtualDisplay);
+        Assert.Equal(isVirtual ? "Écrans virtuels" : "Cartes graphiques", DriverInventoryReader.FamilyName(driver));
+        Assert.False((driver with { Group = DriverGroup.Audio }).IsVirtualDisplay);
+    }
+
     [Fact]
     public void Unreadable_driver_list_is_empty_not_an_error()
     {

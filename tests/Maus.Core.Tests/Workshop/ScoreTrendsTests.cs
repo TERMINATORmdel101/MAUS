@@ -76,6 +76,29 @@ public class ScoreTrendsTests
         Assert.EndsWith(expected, text, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("measure:disk:wear", 0)]
+    [InlineData("measure:cpu:temperature", 70)]
+    public void A_measure_that_did_not_move_says_so_in_words(string kind, double value)
+    {
+        var text = ScoreTrends.Describe([new(kind, value, true, Day), new(kind, value, true, Day.AddDays(30))]);
+
+        Assert.EndsWith(". Aucun changement depuis le " + Day.LocalDateTime.ToString("d", Maus.Core.Localization.Texts.Culture) + ".", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("→", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_measure_back_to_its_first_value_does_not_hide_what_happened_in_between()
+    {
+        BenchmarkEntry At(double celsius, int day) => new("measure:cpu:temperature", celsius, true, Day.AddDays(day));
+
+        var text = ScoreTrends.Describe([At(70, 0), At(88, 9), At(70, 19)]);
+
+        Assert.DoesNotContain("Aucun changement", text, StringComparison.Ordinal);
+        Assert.EndsWith(". Même valeur que le " + Day.LocalDateTime.ToString("d", Maus.Core.Localization.Texts.Culture) + ", mais elle a varié entre-temps.", text, StringComparison.Ordinal);
+        Assert.Contains("Aucun changement", ScoreTrends.Describe([At(70, 0), At(70.02, 9), At(70, 19)]), StringComparison.Ordinal);
+    }
+
     [Fact]
     public void The_change_of_a_score_ignores_tests_made_in_other_conditions()
     {

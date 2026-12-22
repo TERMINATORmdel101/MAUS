@@ -158,6 +158,7 @@ public sealed partial class WorkshopViewModel
         finally
         {
             SetBatteryStop(null);
+            SayEnd(BatteryStatus);
         }
     }
 

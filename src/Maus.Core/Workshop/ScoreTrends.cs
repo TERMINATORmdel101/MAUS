@@ -237,6 +237,14 @@ public static class ScoreTrends
         {
             // Un écart entre deux notes, deux pourcentages ou deux températures se dit en points ou en degrés : 2 % puis 3 % d'usure, c'est un point.
             var gap = Math.Round(last.Score - first.Score, 1);
+            if (gap == 0 && MeasureHistory.IsMeasure(last.Kind))
+            {
+                // Entre les deux dates, la mesure a pu monter puis redescendre : « aucun changement » demande que toutes soient égales.
+                var steady = series.Where(e => BenchmarkHistory.AreComparable(e, last)).All(e => Math.Round(last.Score - e.Score, 1) == 0);
+                var since = first.At.LocalDateTime.ToString("d", Culture);
+                return text + ". " + (steady ? T("Aucun changement depuis le {0}.", since) : T("Même valeur que le {0}, mais elle a varié entre-temps.", since));
+            }
+
             return text + T(" · {0:0.#} → {1:0.#} depuis le {2:d} ({3})", first.Score, last.Score, first.At.LocalDateTime,
                 unit == "°C" ? Follow.HealthLogSummary.Degrees(gap) : Follow.HealthLogSummary.Points(gap));
         }

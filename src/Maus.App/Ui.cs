@@ -119,7 +119,7 @@ public static class Ui
 
     public static string LatencyTitle => T("Latence des pilotes (craquements audio, micro-saccades)");
 
-    public static string LatencyIntro => T("MAUS écoute la trace du noyau de Windows quelques secondes, sans rien modifier, et nomme les pilotes qui ont gardé le processeur le plus longtemps d'affilée. Droits administrateur nécessaires.");
+    public static string LatencyIntro => T("MAUS observe Windows pendant la durée choisie, sans rien modifier, et nomme les pilotes qui ont gardé le processeur le plus longtemps d'affilée. Droits administrateur nécessaires.");
 
     public static string OverlayShow => T("Afficher le compteur au-dessus du jeu pendant la mesure");
 
@@ -494,7 +494,7 @@ public static class Ui
 
     public static string RestoreDriverBackup => T("Réinstaller une sauvegarde…");
 
-    public static string DriversGpuTitle => T("Carte graphique : son pilote");
+    public static string DriversGpuTitle => T("Pilotes graphiques");
 
     public static string DriversIntro => T("Redémarrer le pilote répare souvent une image figée, un écran noir ou qui clignote. Chaque action demande votre accord et s'ouvre dans une fenêtre visible.");
 
@@ -540,6 +540,9 @@ public static class Ui
 
     public static string DriverUpdates => T("Mises à jour de pilotes (Windows Update)");
 
+    /// <summary>Le même bouton, à droite de l'étiquette « Windows Update : ».</summary>
+    public static string DriverUpdatesOpen => T("Voir les pilotes proposés");
+
     public static string DriverUpdatesTip => T("Ouvre la page des mises à jour facultatives de Windows, où Windows propose des pilotes : cochez seulement ceux dont vous avez besoin.");
 
     public static string ShowUnsignedDrivers => T("Voir les pilotes non signés");
@@ -564,14 +567,12 @@ public static class Ui
 
     public static string SessionTitle => T("Relevé pendant une partie");
 
-    public static string Record => T("Enregistrer");
-
     public static string ExportCsv => T("Enregistrer en CSV");
 
     /// <summary>« Historique » seul désigne la page des annulations (0.8.7) : ici, les résultats gardés des tests.</summary>
     public static string ScoreHistoryTitle => T("Mes résultats précédents");
 
-    public static string ScoreHistoryIntro => T("Chaque test réussi est gardé sur ce PC (rien n'est envoyé) : la courbe montre l'effet d'un réglage, d'un nettoyage ou d'une mise à jour. Un écart de quelques pour cent d'une mesure à l'autre est normal.");
+    public static string ScoreHistoryIntro => T("Chaque test réussi est gardé sur ce PC (rien n'est envoyé), avec quelques mesures des audits (usure des disques, batterie, températures) : la courbe montre l'effet d'un réglage, d'un nettoyage ou d'une mise à jour. Entre deux tests, un écart de quelques pour cent est normal.");
 
     public static string WeeklyAudit => T("Audit automatique :");
 
@@ -585,7 +586,7 @@ public static class Ui
 
     public static string NotificationTitle => T("MAUS a trouvé un problème");
 
-    public static string GaugeOrangeZone => T("zone orange à 10 °C de la limite (choix de MAUS)");
+    public static string GaugeOrangeZone(int from) => T("zone orange dès {0} °C (choix de MAUS)", from);
 
     /// <summary>Sépare un libellé de sa valeur, selon la typographie de la langue (espace avant les deux-points en français).</summary>
     public static string LabelSeparator => T("{0} : {1}", string.Empty, string.Empty);
@@ -616,7 +617,7 @@ public static class Ui
 
     public static string CopyFailed => T("Le presse-papiers est occupé : réessayez, ou sélectionnez le texte (Ctrl+A) puis copiez-le (Ctrl+C).");
 
-    public static string WorkshopSubtitle => T("Votre matériel, en direct, comparé à ses limites de sécurité");
+    public static string WorkshopSubtitle => T("Votre matériel : sa fiche, ses mesures en direct et des tests pour le vérifier");
 
     public static string SectionPc => T("Mon PC");
 
@@ -628,7 +629,7 @@ public static class Ui
 
     public static string SectionTests => T("Tests");
 
-    public static string SearchSheet => T("Rechercher la fiche");
+    public static string SearchSheet => T("Rechercher ce modèle sur le web");
 
     public static string CopySheet => T("Copier la fiche");
 
@@ -640,7 +641,7 @@ public static class Ui
 
     public static string FilterLabel => T("Filtrer :");
 
-    public static string SearchWith => T("Recherche avec :");
+    public static string SearchWith => T("Recherche sur le web avec :");
 
     public static string ColumnProcess => T("Processus");
 
@@ -652,7 +653,7 @@ public static class Ui
 
     public static string ColumnGpu => T("GPU");
 
-    public static string ColumnTrust => T("Confiance");
+    public static string ColumnTrust => T("Provenance");
 
     public static string SearchWeb => T("Rechercher sur le web");
 
@@ -694,7 +695,7 @@ public static class Ui
 
     public static string StopTest => T("Arrêter le test");
 
-    public static string TestSafety => T("Pendant un test, MAUS surveille les températures lisibles : il s'arrête de lui-même au seuil de danger, et par prudence si ses mesures cessent de répondre ou si une température suivie n'est plus lue. Fermez les jeux et programmes lourds pour un résultat fiable.");
+    public static string TestSafety => T("Pendant un test, MAUS surveille les températures que le PC lui donne : il arrête le test au seuil de danger, et par prudence si ses mesures cessent de répondre ou si une température suivie n'est plus lue. Fermez les jeux et programmes lourds pour un résultat fiable, sauf pour la latence des pilotes.");
 
     public static string CoreTestTitle => T("Processeur : test cœur par cœur (Curve Optimizer, undervolt)");
 
@@ -1003,7 +1004,7 @@ public static class Ui
 
     public static string BenchmarkRankingTitle => T("Mon classement");
 
-    public static string BenchmarkRankingIntro => T("Vos mesures qui se comparent à la dernière (même édition, même résolution). Changez un réglage, relancez le benchmark, et comparez.");
+    public static string BenchmarkRankingIntro => T("Vos mesures qui se comparent à la dernière (même version du benchmark, même résolution). Changez un réglage, relancez le benchmark, et comparez.");
 
     public static string BenchmarkRankingCompare => T("Comparer à la dernière");
 }

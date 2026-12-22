@@ -84,6 +84,11 @@ public enum ProcessTrust
     Installed,
     UserFolder,
     Unusual,
+
+    /// <summary>Emplacement lu, mais ni celui de Windows, ni un dossier d'installation habituel, ni un dossier à surveiller.</summary>
+    Elsewhere,
+
+    /// <summary>Emplacement non lu.</summary>
     Unknown,
 }
 
@@ -172,7 +177,7 @@ public static partial class ProcessRules
             return ProcessTrust.Unusual;
         }
 
-        return path.Contains(@"\AppData\", StringComparison.OrdinalIgnoreCase) ? ProcessTrust.UserFolder : ProcessTrust.Unknown;
+        return path.Contains(@"\AppData\", StringComparison.OrdinalIgnoreCase) ? ProcessTrust.UserFolder : ProcessTrust.Elsewhere;
     }
 
     /// <summary>Composants de Windows et de Defender rangés dans la famille « Sécurité » du catalogue, avec les anti-triche.</summary>
@@ -202,7 +207,8 @@ public static partial class ProcessRules
         ProcessTrust.Installed => T("Programme installé"),
         ProcessTrust.UserFolder => T("Programme installé pour votre compte"),
         ProcessTrust.Unusual => T("Emplacement inhabituel : à vérifier"),
-        _ => T("Emplacement inconnu"),
+        ProcessTrust.Elsewhere => T("Autre emplacement"),
+        _ => T("Emplacement non lu"),
     };
 
     /// <summary>

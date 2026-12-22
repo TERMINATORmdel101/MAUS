@@ -82,7 +82,7 @@ public sealed class MonitorRowViewModel(string name, MonitorKind kind) : Observa
         MonitorKind.Temperature => value.ToString("0", CultureInfo.CurrentCulture) + " °C",
         MonitorKind.Power => value.ToString(value < 10 ? "0.0" : "0", CultureInfo.CurrentCulture) + " W",
         MonitorKind.Clock => value.ToString("0", CultureInfo.CurrentCulture) + " MHz",
-        MonitorKind.Load => value.ToString("0", CultureInfo.CurrentCulture) + " %",
+        MonitorKind.Load => T("{0} %", value.ToString("0", CultureInfo.CurrentCulture)),
         MonitorKind.Fan => value.ToString("0", CultureInfo.CurrentCulture) + " " + T("tr/min"),
         _ => value.ToString("0.##", CultureInfo.CurrentCulture),
     };
@@ -425,9 +425,9 @@ public sealed partial class MonitorViewModel : ObservableObject, IDisposable
     private void UpdateStatus(SensorSnapshot? snapshot = null)
     {
         var interval = _workshop.RefreshInterval.TotalSeconds.ToString("0.#", CultureInfo.CurrentCulture);
-        Status = snapshot is { Readings.Count: 0 }
-            ? T("Mesures toutes les {0} s. Sans le pilote PawnIO (ou sans les droits administrateur), la température et la consommation du processeur ne sont pas lisibles.", interval)
-            : T("Mesures toutes les {0} s (vitesse réglable dans les paramètres).", interval);
+        Status = Maus.Core.Reporting.ShownText.For(snapshot is { Readings.Count: 0 }
+            ? T("Temps entre deux mesures : {0} s. Sans le pilote PawnIO (ou sans les droits administrateur), la température et la consommation du processeur ne sont pas lisibles.", interval)
+            : T("Temps entre deux mesures : {0} s (réglable dans les paramètres).", interval))!;
     }
 
     private async Task ReadErrorsAsync()

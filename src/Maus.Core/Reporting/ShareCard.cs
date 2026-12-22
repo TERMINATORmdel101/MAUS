@@ -250,7 +250,7 @@ public static partial class ShareCard
             parts.Add(new(T("Lancer de rayons (score à part)"), BenchmarkTexts.Points(run.RayTracingScore)));
         }
 
-        var details = string.Join(" · ", new[] { run.Date.ToLocalTime().ToString("d", Culture), Clean(run.RenderResolution), Clean(run.Api) }.Where(s => !string.IsNullOrEmpty(s)));
+        var details = string.Join(" · ", new[] { run.Date.ToLocalTime().ToString("d", Culture), Clean(run.RenderResolution), Clean(BenchmarkTexts.Api(run.Api)) }.Where(s => !string.IsNullOrEmpty(s)));
         return new("MAUS Benchmark", BenchmarkTexts.Points(MainPoints(run)), caption, privacy.Mask(details), parts);
     }
 

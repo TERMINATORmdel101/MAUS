@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.Runtime.InteropServices;
+using Maus.Core.Engine.Broker;
 using static Maus.Core.Localization.Texts;
 
 namespace Maus.Core.Workshop;
@@ -82,7 +83,7 @@ public sealed partial class EtwDriverLatencyTracer : IDriverLatencyTracer
     {
         if (!OperatingSystem.IsWindows())
         {
-            throw new InvalidOperationException(T("La mesure de latence des pilotes n'existe que sous Windows."));
+            throw new EngineException(T("La mesure de latence des pilotes n'existe que sous Windows."));
         }
 
         await Gate.WaitAsync(cancellationToken).ConfigureAwait(false);
@@ -121,19 +122,9 @@ public sealed partial class EtwDriverLatencyTracer : IDriverLatencyTracer
                 status = StartTrace(out session, KernelLoggerName, properties);
             }
 
-            if (status == AlreadyExists)
-            {
-                throw new InvalidOperationException(T("La trace du noyau de Windows est déjà utilisée par un autre outil (LatencyMon, Process Monitor, enregistreur de performances…) ou par une mesure de MAUS interrompue. Fermez cet outil ou redémarrez le PC, puis relancez la mesure."));
-            }
-
-            if (status == AccessDenied)
-            {
-                throw new InvalidOperationException(T("La mesure de latence des pilotes demande les droits administrateur."));
-            }
-
             if (status != 0)
             {
-                throw new InvalidOperationException(T("La trace du noyau n'a pas pu démarrer (code {0}).", status));
+                throw StartFailure(status);
             }
 
             NoteSessionOpen();
@@ -143,7 +134,7 @@ public sealed partial class EtwDriverLatencyTracer : IDriverLatencyTracer
             trace = OpenTrace(logFile);
             if (trace == ulong.MaxValue)
             {
-                throw new InvalidOperationException(T("La trace du noyau n'a pas pu être lue (code {0}).", Marshal.GetLastPInvokeError()));
+                throw new EngineException(T("La trace du noyau n'a pas pu être lue (code {0}).", Marshal.GetLastPInvokeError()));
             }
 
             var opened = trace;
@@ -167,7 +158,7 @@ public sealed partial class EtwDriverLatencyTracer : IDriverLatencyTracer
             // Une lecture qui échoue dès le départ ne rend rien : ce n'est pas une mesure sans latence.
             if (result.Events == 0 && readStatus is not (0 or Cancelled))
             {
-                throw new InvalidOperationException(T("La trace du noyau n'a pas pu être lue (code {0}).", readStatus));
+                throw new EngineException(T("La trace du noyau n'a pas pu être lue (code {0}).", readStatus));
             }
 
             return result;
@@ -191,6 +182,14 @@ public sealed partial class EtwDriverLatencyTracer : IDriverLatencyTracer
             NativeMemory.Free(properties);
         }
     }
+
+    /// <summary>Pourquoi la trace n'a pas démarré. Une erreur de MAUS, et non de .NET : la page montre son texte tel quel.</summary>
+    internal static EngineException StartFailure(int status) => new(status switch
+    {
+        AlreadyExists => T("La trace du noyau de Windows est déjà utilisée par un autre outil (LatencyMon, Process Monitor, enregistreur de performances…) ou par une mesure de MAUS interrompue. Fermez cet outil ou redémarrez le PC, puis relancez la mesure."),
+        AccessDenied => T("La mesure de latence des pilotes demande les droits administrateur."),
+        _ => T("La trace du noyau n'a pas pu démarrer (code {0}).", status),
+    });
 
     /// <summary>La session est ouverte : si le processus disparaît maintenant, le lancement suivant saura qu'elle est à MAUS.</summary>
     private static void NoteSessionOpen()

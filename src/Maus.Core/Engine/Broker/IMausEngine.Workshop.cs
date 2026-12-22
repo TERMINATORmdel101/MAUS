@@ -8,7 +8,9 @@ namespace Maus.Core.Engine.Broker;
 /// <summary>Fiche du matériel lue par le moteur : composants, détails du PC, puces SPD des barrettes (si PawnIO).</summary>
 /// <param name="SpdRead">Une lecture SPD a été tentée (PawnIO installé, moteur administrateur).</param>
 /// <param name="SpdPending">Les puces SPD sont accessibles, mais cette lecture ne les demandait pas : une seconde lecture peut les donner.</param>
-public sealed record InventoryReading(HardwareInventory Inventory, MachineDetails? Details, IReadOnlyList<SpdModule>? Spd, bool SpdRead, bool SpdPending = false);
+/// <param name="PawnIoInstalled">Le pilote PawnIO est installé : si les puces SPD ne sont pas lisibles, il ne manque que les droits administrateur.</param>
+/// <param name="SpdFailure">La lecture SPD tentée a échoué (message) ; <c>null</c> si elle est allée au bout, même sans trouver de puce.</param>
+public sealed record InventoryReading(HardwareInventory Inventory, MachineDetails? Details, IReadOnlyList<SpdModule>? Spd, bool SpdRead, bool SpdPending = false, bool PawnIoInstalled = false, string? SpdFailure = null);
 
 /// <summary>Pilotes installés et profil matériel (pour relier chaque carte graphique à la page de son fabricant).</summary>
 public sealed record DriversReading(IReadOnlyList<DriverEntry> Drivers, Hardware.HardwareProfile Hardware);

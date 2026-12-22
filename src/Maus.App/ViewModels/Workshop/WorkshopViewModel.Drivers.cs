@@ -20,7 +20,7 @@ public sealed record DriverRowViewModel(string Group, string Device, string Vers
     {
         ArgumentNullException.ThrowIfNull(driver);
         return new(
-        DriverInventoryReader.GroupName(driver.Group),
+        DriverInventoryReader.FamilyName(driver),
         driver.Device,
         driver.Version ?? "—",
         driver.Date?.ToString("d", Culture) ?? "—",
@@ -60,14 +60,20 @@ public sealed class GraphicsDriverCardViewModel
         ArgumentNullException.ThrowIfNull(driver);
 
         Driver = driver;
+        var signature = new InfoLine(T("Signature"), driver.IsSigned == true ? driver.Signer ?? T("signé") : driver.IsSigned == false ? T("non signé") : "—");
+        var unsigned = driver.IsSigned == false;
         Lines =
         [
             new(T("Version du pilote"), driver.Version ?? "—"),
             new(T("Date du pilote"), driver.Date?.ToString("d", Culture) ?? "—"),
             new(T("Éditeur"), driver.Provider ?? "—"),
+            .. unsigned ? [signature] : Array.Empty<InfoLine>(),
+        ];
+        TechnicianLines =
+        [
             new(T("Fabricant"), driver.Manufacturer ?? "—"),
             new(T("Paquet du pilote"), driver.InfName ?? "—"),
-            new(T("Signature"), driver.IsSigned == true ? driver.Signer ?? T("signé") : driver.IsSigned == false ? T("non signé") : "—"),
+            .. unsigned ? Array.Empty<InfoLine>() : [signature],
             new(T("Identifiant du périphérique"), driver.InstanceId),
         ];
         CanBackupOrRemove = GraphicsDriverActions.CanBackupOrRemove(driver);
@@ -88,9 +94,16 @@ public sealed class GraphicsDriverCardViewModel
 
     public DriverEntry Driver { get; }
 
-    public string Title => Driver.Device;
+    public string Title => Driver.IsVirtualDisplay ? T("{0} (écran virtuel, créé par un logiciel)", Driver.Device) : Driver.Device;
 
+    /// <summary>Lettre de la tuile : G pour une carte graphique, le dessin d'un écran pour un écran virtuel.</summary>
+    public string Letter => Driver.IsVirtualDisplay ? "\uE7F4" : "G";
+
+    /// <summary>L'essentiel, montré à tous ; un pilote non signé y est dit.</summary>
     public IReadOnlyList<InfoLine> Lines { get; }
+
+    /// <summary>Codes et noms de paquets, en mode technicien seulement (MainWindow.xaml).</summary>
+    public IReadOnlyList<InfoLine> TechnicianLines { get; }
 
     /// <summary>Pilote tiers (oem#.inf) : sauvegarde et suppression possibles ; un pilote de Windows ne se supprime pas ici.</summary>
     public bool CanBackupOrRemove { get; }
@@ -213,9 +226,9 @@ public sealed partial class WorkshopViewModel
         }
 
         var text = new System.Text.StringBuilder(T("Pilotes relevés par MAUS {0} le {1}", AppVersion.Display, DateTime.Now.ToString("g", Culture))).AppendLine();
-        foreach (var group in _drivers.GroupBy(d => d.Group))
+        foreach (var group in _drivers.GroupBy(DriverInventoryReader.FamilyName))
         {
-            text.AppendLine().AppendLine(DriverInventoryReader.GroupName(group.Key));
+            text.AppendLine().AppendLine(group.Key);
             foreach (var driver in group)
             {
                 var row = DriverRowViewModel.From(driver);
@@ -282,7 +295,10 @@ public sealed partial class WorkshopViewModel
             OnPropertyChanged(nameof(HasUnsignedDrivers));
             DriversStatus = _drivers.Count == 0
                 ? T("Windows n'a pas donné la liste des pilotes (service WMI indisponible ?).")
-                : T("{0} pilotes, lus dans Windows sans rien modifier. Les actions sur la carte graphique demandent toujours votre accord.", _drivers.Count);
+                : Plural(
+                    _drivers.Count,
+                    T("{0} pilote, lu dans Windows sans rien modifier. Les actions sur la carte graphique demandent toujours votre accord."),
+                    T("{0} pilotes, lus dans Windows sans rien modifier. Les actions sur la carte graphique demandent toujours votre accord."));
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
@@ -311,7 +327,7 @@ public sealed partial class WorkshopViewModel
     {
         GraphicsDrivers.Clear();
         var catalog = GpuDriverCatalog.Default;
-        foreach (var driver in _drivers.Where(d => d.Group == DriverGroup.Graphics))
+        foreach (var driver in _drivers.Where(d => d.Group == DriverGroup.Graphics).OrderBy(d => d.IsVirtualDisplay))
         {
             // Page officielle : celle de la branche du catalogue du Module 9, sinon celle du fabricant.
             var gpu = hardware.Gpus.FirstOrDefault(g => string.Equals(g.PnpDeviceId, driver.InstanceId, StringComparison.OrdinalIgnoreCase));
@@ -424,14 +440,14 @@ public sealed partial class WorkshopViewModel
     /// <summary>Résumé : nombre de pilotes, pilotes non signés, pilote de fabricant le plus ancien (sans seuil « trop vieux »).</summary>
     private static string Summary(IReadOnlyList<DriverEntry> drivers)
     {
-        var parts = new List<string> { T("{0} pilotes", drivers.Count) };
+        var parts = new List<string> { Plural(drivers.Count, T("{0} pilote"), T("{0} pilotes")) };
         var unsigned = DriverAge.UnsignedCount(drivers);
         parts.Add(unsigned == 0
             ? T("tous signés")
             : T("{0} non signé(s) : Windows ne leur voit pas de signature numérique, vérifiez qu'ils viennent bien du fabricant", unsigned));
         if (DriverAge.OldestVendorDriver(drivers) is { Date: { } date } oldest)
         {
-            parts.Add(T("pilote de fabricant le plus ancien : {0} ({1}, {2})", oldest.Device, date.ToString("d", Culture), DriverAge.Describe(oldest, DateTime.Today)));
+            parts.Add(T("pilote de fabricant le plus ancien : {0} ({1}, {2}) ; l'âge seul n'est pas un défaut", oldest.Device, date.ToString("d", Culture), DriverAge.Describe(oldest, DateTime.Today)));
         }
 
         return string.Join(" · ", parts);

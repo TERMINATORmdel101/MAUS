@@ -12,7 +12,6 @@ public sealed partial class WorkshopViewModel
 {
     private SessionRecording? _recording;
 
-    /// <summary>Images par seconde (PresentMon) pendant le relevé ; <c>null</c> si indisponible.</summary>
     /// <summary>PresentMon tourne dans le moteur pendant le relevé (session « MAUS_Releve »).</summary>
     private bool _frameCapture;
     private const string RecordingSession = "MAUS_Releve";

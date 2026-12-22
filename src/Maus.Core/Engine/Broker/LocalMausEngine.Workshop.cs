@@ -75,22 +75,25 @@ public sealed partial class LocalMausEngine
         }
 
         // Profils XMP / EXPO des barrettes : puce SPD, lisible seulement avec PawnIO et en administrateur (lecture seule).
-        var spdReadable = PawnIo.State(context.Registry).Installed && Environment.IsPrivilegedProcess;
+        var pawnIo = PawnIo.State(context.Registry).Installed;
+        var spdReadable = pawnIo && Environment.IsPrivilegedProcess;
         var spdRead = spdReadable && memoryChips;
-        return new InventoryReading(inventory, details, spdRead ? ReadSpdModules() : null, spdRead, spdReadable && !memoryChips);
+        var (spd, spdFailure) = spdRead ? ReadSpdModules(new PawnIoSpdSource()) : (null, null);
+        return new InventoryReading(inventory, details, spd, spdRead, spdReadable && !memoryChips, pawnIo, spdFailure);
     }, cancellationToken);
 
-    private static List<SpdModule>? ReadSpdModules()
+    /// <summary>Barrettes lues, ou <c>null</c> : avec la raison si la lecture a échoué, sans raison si aucune puce n'a répondu.</summary>
+    internal static (List<SpdModule>? Modules, string? Failure) ReadSpdModules(ISpdSource source)
     {
         try
         {
-            var modules = new PawnIoSpdSource().ReadAll().Select(SpdDecoder.Decode).OfType<SpdModule>().ToList();
-            return modules.Count > 0 ? modules : null;
+            var modules = source.ReadAll().Select(SpdDecoder.Decode).OfType<SpdModule>().ToList();
+            return (modules.Count > 0 ? modules : null, null);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             Breadcrumbs.Add("Mon PC : puces SPD illisibles (" + ex.GetType().Name + ")");
-            return null;
+            return (null, ex.Message);
         }
     }
 
@@ -670,10 +673,10 @@ public sealed partial class LocalMausEngine
         return process.ExitCode;
     }
 
-    /// <summary>Fermeture du moteur : mesure de latence, capteurs, liste des processus et mesures PresentMon rendus à Windows.</summary>
     /// <summary>Le moteur se ferme : une capture qui finit de démarrer est arrêtée aussitôt.</summary>
     private bool _framesClosed;
 
+    /// <summary>Fermeture du moteur : mesure de latence, capteurs, liste des processus et mesures PresentMon rendus à Windows.</summary>
     private void DisposeWorkshop()
     {
         StopLatencyRuns();

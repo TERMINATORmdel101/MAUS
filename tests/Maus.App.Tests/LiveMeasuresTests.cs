@@ -45,11 +45,87 @@ public sealed class LiveMeasuresTests
         Assert.Equal("—", live.Gpu.Value);
         Assert.Equal("AMD Radeon RX 7800 XT", live.Gpu.Detail);
         Assert.Equal("80 °C", live.GpuTemperature.Value);
-        Assert.Equal("AMD Radeon RX 7800 XT · ventilateur 1500 tr/min", live.GpuTemperature.Detail);
+        Assert.Equal("ventilateur 1500 tr/min · AMD Radeon RX 7800 XT", live.GpuTemperature.Detail);
         Assert.Equal([80.0], live.GpuTemperature.Series);
 
         live.Add(Sample(Card("AMD Radeon RX 7800 XT", 50, 81)));
         Assert.Empty(live.GpuTemperature.Detail);
+        return Task.CompletedTask;
+    });
+
+    [Fact]
+    public void Without_a_processor_temperature_the_page_says_what_is_missing() => UiThread.Run(() =>
+    {
+        var live = new LiveViewModel();
+        Assert.Empty(live.ThermalNote);
+
+        (string Tile, string Note) Shown(bool installed, bool rights, double? zone = null)
+        {
+            live.Sensors = new SensorState(installed, null, rights, null, false, null);
+            live.Add(Sample() with { ThermalZoneC = zone });
+            return (live.CpuTemperature.Detail, live.ThermalNote);
+        }
+
+        var absent = Shown(installed: false, rights: false);
+        Assert.Equal("pilote PawnIO requis", absent.Tile);
+        Assert.Contains("Installez le pilote PawnIO", absent.Note, StringComparison.Ordinal);
+
+        var limited = Shown(installed: true, rights: false);
+        Assert.Equal("droits administrateur requis", limited.Tile);
+        Assert.Contains("« Activer les capteurs avancés »", limited.Note, StringComparison.Ordinal);
+
+        var unread = Shown(installed: true, rights: true, zone: 42);
+        Assert.Equal("température non lue", unread.Tile);
+        Assert.Contains("42 °C (indication approximative", unread.Note, StringComparison.Ordinal);
+        Assert.Contains("en ce moment", unread.Note, StringComparison.Ordinal);
+
+        Assert.All(new[] { limited, unread }, shown => Assert.DoesNotContain("Installez", shown.Note, StringComparison.Ordinal));
+        return Task.CompletedTask;
+    });
+
+    /// <summary>Le chemin complet : ce que le moteur dit du pilote arrive sur la page dès la première mesure.</summary>
+    [Fact]
+    public void The_first_reading_already_says_that_only_the_rights_are_missing() => UiThread.Run(async () =>
+    {
+        var engine = DispatchProxy.Create<IMausEngine, FakeEngine>();
+        ((FakeEngine)(object)engine).Answers["SampleSensorsAsync"] = _ => new SensorReading(Sample(), new SensorState(PawnIoInstalled: true, "2.0", EngineElevated: false, null, false, null));
+        EngineHost.Current = engine;
+        using var workshop = new WorkshopViewModel((_, _) => true, new MemoryPreferencesStore()) { Section = WorkshopViewModel.SectionLive };
+        var first = new TaskCompletionSource<(string Tile, string Note)>();
+        workshop.Sampled += (_, _) => first.TrySetResult((workshop.Live.CpuTemperature.Detail, workshop.Live.ThermalNote));
+
+        workshop.IsActive = true;
+        var (tile, note) = await first.Task.WaitAsync(TimeSpan.FromSeconds(20));
+        workshop.IsActive = false;
+
+        Assert.Equal("droits administrateur requis", tile);
+        Assert.Contains("« Activer les capteurs avancés »", note, StringComparison.Ordinal);
+    });
+
+    [Fact]
+    public void The_disk_tile_keeps_the_room_of_a_long_detail_only_with_several_disks() => UiThread.Run(() =>
+    {
+        var live = new LiveViewModel();
+
+        live.Add(Sample() with { Disks = [new DiskActivity("0 C:", 5)] });
+        Assert.False(live.Disk.HasLongDetail);
+
+        live.Add(Sample() with { Disks = [new DiskActivity("0 C:", 5), new DiskActivity("1 D:", 1)] });
+        Assert.True(live.Disk.HasLongDetail);
+        Assert.All(live.Metrics.Where(m => m != live.Disk), m => Assert.False(m.HasLongDetail));
+        return Task.CompletedTask;
+    });
+
+    [Fact]
+    public void The_orange_zone_gives_the_temperature_where_it_starts() => UiThread.Run(() =>
+    {
+        var live = new LiveViewModel { CpuMaxC = 95 };
+
+        live.Add(Sample(new GpuSensor("Carte", 10, 50, null, null, null, null, null, null, 91)) with { CpuTemperatureC = 60 });
+
+        Assert.Equal("ralentit à 91 °C · zone orange dès 81 °C (choix de MAUS)", live.GpuTemperature.Gauge!.Legend);
+        Assert.Equal(81, live.GpuTemperature.Gauge.Elevated);
+        Assert.EndsWith("zone orange dès 85 °C (choix de MAUS)", live.CpuTemperature.Gauge!.Legend, StringComparison.Ordinal);
         return Task.CompletedTask;
     });
 
@@ -61,6 +137,7 @@ public sealed class LiveMeasuresTests
         using var monitor = new MonitorViewModel(workshop);
 
         monitor.Show(Sample(Card("Carte", 10, 50)));
+        Assert.StartsWith("Temps entre deux mesures\u00A0: ", monitor.Status, StringComparison.Ordinal);
         var processor = monitor.Groups[0];
         var renamed = new List<string?>();
         processor.PropertyChanged += (_, e) => renamed.Add(e.PropertyName);

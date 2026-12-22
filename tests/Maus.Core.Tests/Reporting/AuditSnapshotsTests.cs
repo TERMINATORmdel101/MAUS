@@ -268,6 +268,7 @@ public sealed class AuditSnapshotsTests : IDisposable
         var first = MeasureHistory.FromAudit(results, [], Day);
         Assert.Equal(2, first.Count);
         Assert.Contains(first, e => e.Kind == "measure:disk:wear" && e.Score == 12);
+        Assert.EndsWith(" (usure)", first.Single(e => e.Kind == "measure:disk:wear").Detail, StringComparison.Ordinal);
         Assert.Empty(MeasureHistory.FromAudit(results, first, Day.AddHours(1)));
         Assert.Equal(2, MeasureHistory.FromAudit(results, first, Day.AddDays(1)).Count);
 

@@ -27,6 +27,13 @@ public static class BenchmarkTexts
         _ => T("images par seconde"),
     };
 
+    /// <summary>« DirectX 12 », le nom du réglage sur la page ; le résultat gardé dit « Direct3D 12 », comme les codes de partage.</summary>
+    public static string Api(string api)
+    {
+        ArgumentNullException.ThrowIfNull(api);
+        return api.Replace("Direct3D", "DirectX", StringComparison.Ordinal);
+    }
+
     public static string Points(double score) => score > 0 ? score.ToString("N0", Culture) : "—";
 
     /// <summary>Phrase du bilan : à quelle édition appartiennent ces points.</summary>

@@ -203,8 +203,13 @@ public sealed class InputTestWindow : Window
         return 0;
     }
 
+    /// <summary>Rythme de la souris : rien n'est annoncé tant qu'elle n'a pas bougé.</summary>
+    internal static string RateText(int best) => best > 0
+        ? T("Souris : elle envoie sa position jusqu'à {0} fois par seconde.", best)
+        : T("Souris : bougez-la vite pour mesurer son rythme.");
+
     private void ShowMouse() => _mouse.Text =
-        T("Souris : {0} mesures par seconde au mieux.", Math.Max(0, _rate.Best)) + "\n"
+        RateText(_rate.Best) + "\n"
         + T("Clics : gauche {0}, droit {1}, milieu {2}, boutons de côté {3} et {4}. Molette : {5}.", _buttons[0], _buttons[1], _buttons[2], _buttons[3], _buttons[4], _wheel) + "\n"
         + T("Doubles clics involontaires : {0} (deux clics en moins de {1} ms, seuil choisi par MAUS).", _bounce.Count, ClickBounce.LimitMilliseconds);
 }

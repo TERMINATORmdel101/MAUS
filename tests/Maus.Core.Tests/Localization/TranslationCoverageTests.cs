@@ -113,6 +113,14 @@ public partial class TranslationCoverageTests
         public string ToString(string? format, IFormatProvider? formatProvider) => "x";
     }
 
+    /// <summary>L'espace avant « % » dépend de la langue : une mesure passe par le texte traduit « {0} % ».</summary>
+    [Fact]
+    public void The_percent_sign_is_never_added_by_hand()
+    {
+        Assert.Equal("{0}%", Texts.Load("en")["{0} %"]);
+        Assert.DoesNotContain(SourceFiles().SelectMany(File.ReadLines), line => HandWrittenPercent().IsMatch(line));
+    }
+
     [Fact]
     public void A_wrong_template_never_breaks_the_screen()
     {
@@ -252,6 +260,10 @@ public partial class TranslationCoverageTests
     /// <summary>Une chaîne simple (coupée ou non) ou des noms (a.B ?? c.D), puis la fin du premier argument.</summary>
     [GeneratedRegex(@"\G\s*(?:""(?:[^""\\]|\\.)*""(?:\s*\+\s*""(?:[^""\\]|\\.)*"")*|[A-Za-z_][\w.]*(?:\s*\?\?\s*[A-Za-z_][\w.]*)*)\s*[,)]")]
     private static partial Regex ReadableText();
+
+    /// <summary>Le signe ajouté à un nombre, ou derrière un nombre dans un texte à trous qui n'est pas traduit.</summary>
+    [GeneratedRegex(@"\+ "" ?%""|\$""[^""]*\} ?%[)""]")]
+    private static partial Regex HandWrittenPercent();
 
     [GeneratedRegex(@"\{\d+(?::[^}]*)?\}")]
     private static partial Regex PlaceholderPattern();

@@ -39,6 +39,13 @@ public sealed partial record DriverEntry(
     /// <summary>Pilote ajouté au magasin de pilotes (<c>oem#.inf</c>) : sauvegardable et supprimable par <c>pnputil</c>.</summary>
     public bool IsThirdPartyPackage => InfName is not null && OemInf().IsMatch(InfName);
 
+    /// <summary>
+    /// Affichage créé par un logiciel (casque, bureau à distance…), pas une carte : Windows le range pourtant parmi les cartes
+    /// graphiques. Une vraie carte n'est pas toujours sur le bus PCI (puce ARM, adaptateur USB) : seuls ROOT et SWD désignent un logiciel.
+    /// </summary>
+    public bool IsVirtualDisplay => Group == DriverGroup.Graphics
+        && (InstanceId.StartsWith(@"ROOT\", StringComparison.OrdinalIgnoreCase) || InstanceId.StartsWith(@"SWD\", StringComparison.OrdinalIgnoreCase));
+
     [GeneratedRegex(@"\Aoem\d{1,5}\.inf\z", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     internal static partial Regex OemInf();
 }
@@ -114,6 +121,13 @@ public static class DriverInventoryReader
         "SYSTEM" or "PROCESSOR" or "FIRMWARE" or "SECURITYDEVICES" => DriverGroup.Chipset,
         _ => DriverGroup.Other,
     };
+
+    /// <summary>Famille affichée d'un pilote : un écran virtuel n'est pas rangé avec les cartes graphiques.</summary>
+    public static string FamilyName(DriverEntry driver)
+    {
+        ArgumentNullException.ThrowIfNull(driver);
+        return driver.IsVirtualDisplay ? T("Écrans virtuels") : GroupName(driver.Group);
+    }
 
     public static string GroupName(DriverGroup group) => group switch
     {

@@ -114,7 +114,7 @@ public static class PcFile
             new(T("Modèle"), model.Length > 0 ? model : T("non lu")),
             new(T("Type"), system is null ? T("non lu") : Labels.Of(system.FormFactor)),
             new(T("Version de Windows"), input.Windows is { Build: > 0 } windows
-                ? T("{0} {1} · build {2} · édition {3}", windows.ProductName, windows.DisplayVersion, windows.FullBuild, windows.EditionId)
+                ? T("{0} {1} · build {2}", windows.ProductName, windows.DisplayVersion, windows.FullBuild)
                 : T("non lu")),
         ]);
     }
@@ -206,7 +206,7 @@ public static class PcFile
             new(T("Capacité"), disk.SizeBytes is { } size ? HealthParsers.FormatGigabytes(size) : T("non lu")),
 
             // Comme l'audit (M11) : un disque dur à plateaux répond souvent 0 %, ce qui ne dit rien de son usure.
-            new(T("Usure"), disk.Media == "HDD" ? T("sans objet pour un disque dur") : disk.WearPercent is { } wear ? $"{wear} %" : NotRead(input)),
+            new(T("Usure"), disk.Media == "HDD" ? T("sans objet pour un disque dur") : disk.WearPercent is { } wear ? T("{0} %", wear) : NotRead(input)),
             new(T("Température au moment du relevé"), disk.TemperatureC is { } temperature ? $"{temperature} °C" : NotRead(input)),
             new(T("Heures de fonctionnement"), disk.PowerOnHours?.ToString("N0", Culture) ?? NotRead(input)),
             new(T("Micrologiciel"), disk.Firmware ?? T("non lu")),

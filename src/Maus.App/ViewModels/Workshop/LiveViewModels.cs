@@ -15,6 +15,7 @@ public sealed class MetricViewModel(string title, Brush stroke, double maximum =
     private string _detail = string.Empty;
     private IReadOnlyList<double> _series = [];
     private GaugeInfo? _gauge;
+    private bool _hasLongDetail;
 
     public string Title { get; } = title;
 
@@ -62,6 +63,13 @@ public sealed class MetricViewModel(string title, Brush stroke, double maximum =
     }
 
     public bool HasGauge => Gauge is not null;
+
+    /// <summary>Le détail peut passer à la ligne sous la valeur : la place de trois lignes est gardée, même quand il est plus court.</summary>
+    public bool HasLongDetail
+    {
+        get => _hasLongDetail;
+        set => SetProperty(ref _hasLongDetail, value);
+    }
 
     public void Update(string value, string detail, IReadOnlyList<double> series, GaugeInfo? gauge = null)
     {
@@ -119,6 +127,9 @@ public sealed class LiveViewModel : ObservableObject
     /// <summary>AMD le dit conçu pour monter jusqu'à cette limite en forte charge (Ryzen 7000 sans 3D V-Cache et certains Ryzen 5000, catalogue des seuils).</summary>
     public bool CpuHeldByDesign { get; set; }
 
+    /// <summary>Pilote PawnIO et droits administrateur vus par le moteur ; <c>null</c> avant la première mesure.</summary>
+    public Maus.Core.Engine.Broker.SensorState? Sensors { get; set; }
+
     /// <summary>Toutes les mesures du pilote PawnIO, prêtes à afficher (vide sans pilote).</summary>
     public ObservableCollection<ReadingRowViewModel> Readings { get; } = [];
 
@@ -142,11 +153,28 @@ public sealed class LiveViewModel : ObservableObject
 
     public string ThermalNote => _history.Latest switch
     {
+        null => string.Empty,
         { CpuTemperatureC: not null } => T("Température, tension et puissance du processeur lues par le pilote PawnIO."),
+        { ThermalZoneC: { } zone } when Sensors is { PawnIoInstalled: true } =>
+            T("Zone thermique de la carte mère : {0:0} °C (indication approximative, ce n'est pas le capteur interne du processeur).", zone) + " " + InstalledNote,
+        _ when Sensors is { PawnIoInstalled: true } => InstalledNote,
         { ThermalZoneC: { } c } => T("Zone thermique de la carte mère : {0:0} °C (indication approximative, ce n'est pas le capteur interne du processeur). "
             + "Installez le pilote PawnIO (ci-dessous) pour lire la vraie température du processeur.", c),
         _ => T("La température interne du processeur ne se lit qu'avec un pilote : MAUS ne l'affiche pas plutôt que de l'inventer. "
             + "Installez le pilote PawnIO (ci-dessous) pour la lire."),
+    };
+
+    /// <summary>Pilote installé, température non lue : ce qui manque vraiment.</summary>
+    private string InstalledNote => Sensors is { EngineElevated: true }
+        ? T("Le pilote PawnIO est installé, mais MAUS ne lit pas la température interne du processeur en ce moment.")
+        : T("Le pilote PawnIO est installé : cliquez sur « Activer les capteurs avancés » (ci-dessous) pour lire la température interne du processeur.");
+
+    /// <summary>La même raison en deux ou trois mots, à côté du tiret de la tuile.</summary>
+    private string MissingCpuTemperature => Sensors switch
+    {
+        { PawnIoInstalled: true, EngineElevated: true } => T("température non lue"),
+        { PawnIoInstalled: true } => T("droits administrateur requis"),
+        _ => T("pilote PawnIO requis"),
     };
 
     public void Add(SensorSnapshot snapshot)
@@ -172,21 +200,27 @@ public sealed class LiveViewModel : ObservableObject
 
         CpuTemperature.Update(
             snapshot.CpuTemperatureC is { } cpuC ? $"{cpuC:0} °C" : "—",
-            snapshot.CpuTemperatureC is null ? T("pilote PawnIO requis") : string.Join(" · ", details),
+            snapshot.CpuTemperatureC is null ? MissingCpuTemperature : string.Join(" · ", details),
             _history.Series(s => s.CpuTemperatureC),
             snapshot.CpuTemperatureC is { } cpuValue && cpuMax is { } limit
-                ? new GaugeInfo(T("Température"), 20, limit + 10, limit - 10, limit, cpuValue, T("limite du fabricant : {0} °C", limit) + " · " + Ui.GaugeOrangeZone)
+                ? new GaugeInfo(T("Température"), 20, limit + 10, limit - 10, limit, cpuValue, T("limite du fabricant : {0} °C", limit) + " · " + Ui.GaugeOrangeZone(limit - 10))
                 : null);
         Memory.Update(snapshot.MemoryUsedBytes is { } used ? Gb(used) : "—", snapshot.MemoryTotalBytes is { } total ? "/ " + Gb(total) : string.Empty, _history.Series(s => s.MemoryPercent));
 
         var gpu = snapshot.MainGpu();
         Gpu.Update(gpu is null ? "—" : Percent(gpu.UtilizationPercent), gpu is null ? T("aucune carte lisible") : Watts(gpu) + gpu.Name, _history.Series(s => s.Gpus.Select(g => g.UtilizationPercent).Max()));
         var temperature = gpu?.TemperatureC;
-        // Plusieurs cartes : la température dit de laquelle elle vient, et la courbe suit la même.
-        var gpuDetails = snapshot.Gpus.Count > 1 && gpu is not null ? new List<string> { gpu.Name } : [];
+        // Plusieurs cartes : la température dit de laquelle elle vient, et la courbe suit la même. Le ventilateur d'abord : le nom
+        // est déjà dans la tuile voisine.
+        var gpuDetails = new List<string>();
         if (gpu?.FanRpm is { } rpm)
         {
             gpuDetails.Add(T("ventilateur {0} tr/min", rpm));
+        }
+
+        if (snapshot.Gpus.Count > 1 && gpu is not null)
+        {
+            gpuDetails.Add(gpu.Name);
         }
 
         GpuTemperature.Update(
@@ -194,11 +228,12 @@ public sealed class LiveViewModel : ObservableObject
             string.Join(" · ", gpuDetails),
             _history.Series(s => s.MainGpu()?.TemperatureC),
             temperature is { } value && gpu?.SlowdownTemperatureC is { } slow
-                ? new GaugeInfo(T("Température"), 20, slow + 10, slow - 10, slow, value, T("ralentit à {0} °C", slow) + " · " + Ui.GaugeOrangeZone)
+                ? new GaugeInfo(T("Température"), 20, slow + 10, slow - 10, slow, value, T("ralentit à {0} °C", slow) + " · " + Ui.GaugeOrangeZone(slow - 10))
                 : null);
-        // Plusieurs disques : la charge est celle du plus occupé, nommé ; les débits restent ceux de tous les disques.
-        var busiest = snapshot.Disks.Count > 1 ? T("le plus occupé : {0}", snapshot.Disks.MaxBy(d => d.ActivePercent)!.Label()) + " · " : string.Empty;
-        Disk.Update(Percent(snapshot.DiskActivePercent), busiest + T("lecture {0} · écriture {1}", Rate(snapshot.DiskReadBytesPerSecond), Rate(snapshot.DiskWriteBytesPerSecond)), _history.Series(s => s.DiskActivePercent));
+        // Plusieurs disques : la charge est celle du plus occupé, nommé à la fin ; les débits restent ceux de tous les disques.
+        var busiest = snapshot.Disks.Count > 1 ? " · " + T("le plus occupé : {0}", snapshot.Disks.MaxBy(d => d.ActivePercent)!.Label()) : string.Empty;
+        Disk.HasLongDetail = snapshot.Disks.Count > 1;
+        Disk.Update(Percent(snapshot.DiskActivePercent), T("lecture {0} · écriture {1}", Rate(snapshot.DiskReadBytesPerSecond), Rate(snapshot.DiskWriteBytesPerSecond)) + busiest, _history.Series(s => s.DiskActivePercent));
         Network.Update(Rate(snapshot.NetworkBytesPerSecond), string.Empty, _history.Series(s => s.NetworkBytesPerSecond));
 
         ShowReadings(snapshot.Readings);
@@ -242,7 +277,7 @@ public sealed class LiveViewModel : ObservableObject
     /// <summary>Au moins une alarme vient d'un seuil (et non d'une erreur de mesure) : la note sur les marges s'affiche.</summary>
     public bool HasSensorAlarms { get; private set; }
 
-    private static string Percent(double? value) => value is { } v ? v.ToString("0", Culture) + " %" : "—";
+    private static string Percent(double? value) => value is { } v ? T("{0} %", v.ToString("0", Culture)) : "—";
 
     private static string Gb(long bytes) => (bytes / 1073741824.0).ToString("0.0 ", Culture) + T("Go");
 
@@ -286,7 +321,7 @@ public sealed class ReadingRowViewModel(HardwareReading reading) : ObservableObj
         ReadingKind.Power => reading.Value.ToString("0.0 ", Culture) + "W",
         ReadingKind.Fan => reading.Value.ToString("0 ", Culture) + T("tr/min"),
         ReadingKind.Clock => reading.Value.ToString("0 ", Culture) + "MHz",
-        ReadingKind.Load => reading.Value.ToString("0 ", Culture) + "%",
+        ReadingKind.Load => T("{0} %", reading.Value.ToString("0", Culture)),
         ReadingKind.Current => reading.Value.ToString("0.00 ", Culture) + "A",
         _ => reading.Value.ToString("0.##", Culture),
     };

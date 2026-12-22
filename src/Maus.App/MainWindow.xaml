@@ -28,7 +28,7 @@
             <WrapPanel />
         </ItemsPanelTemplate>
         <ItemsPanelTemplate x:Key="TwoColumns">
-            <UniformGrid Columns="2" />
+            <controls:RowsGrid Columns="2" />
         </ItemsPanelTemplate>
         <ItemsPanelTemplate x:Key="ThreeColumns">
             <UniformGrid Columns="3" />
@@ -1285,7 +1285,7 @@
                                                 <DockPanel>
                                                     <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
                                                         <controls:LetterTile DockPanel.Dock="Left" Width="40" Height="40" Margin="0,0,12,0"
-                                                                             Text="{Binding Letter}" Fill="{Binding Letter, Converter={StaticResource LetterToBrush}}" />
+                                                                             Text="{Binding Tile}" Fill="{Binding Letter, Converter={StaticResource LetterToBrush}}" />
                                                         <StackPanel VerticalAlignment="Center">
                                                             <TextBlock Text="{Binding Title}" Style="{StaticResource SectionLabel}" />
                                                             <TextBlock Text="{Binding Subtitle}" Style="{StaticResource CardTitle}" />
@@ -1369,20 +1369,32 @@
                                             <Border Style="{StaticResource SoftCard}" Margin="6" MinHeight="140"
                                                     Background="{Binding Stroke, Converter={StaticResource Pastel}}"
                                                     BorderBrush="{Binding Stroke, Converter={StaticResource Pastel}, ConverterParameter=Stroke}">
-                                                <StackPanel>
-                                                    <TextBlock Text="{Binding Title}" Style="{StaticResource SectionLabel}" TextWrapping="Wrap" />
-                                                    <TextBlock Margin="0,4,0,6" TextTrimming="CharacterEllipsis" ToolTip="{Binding Detail, Mode=OneWay}">
+                                                <!-- La courbe prend la place qui reste : son zéro est toujours au bas de la carte. Le texte passe à la ligne, et
+                                                     la place de deux lignes est gardée, trois avec plusieurs disques : la carte ne saute pas quand un débit s'allonge. -->
+                                                <DockPanel>
+                                                    <TextBlock DockPanel.Dock="Top" Text="{Binding Title}" Style="{StaticResource SectionLabel}" TextWrapping="Wrap" />
+                                                    <TextBlock DockPanel.Dock="Top" Margin="0,4,0,6" TextWrapping="Wrap">
+                                                        <TextBlock.Style>
+                                                            <Style TargetType="TextBlock" BasedOn="{StaticResource MausText}">
+                                                                <Setter Property="MinHeight" Value="52" />
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding HasLongDetail, Mode=OneWay}" Value="True">
+                                                                        <Setter Property="MinHeight" Value="68" />
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </TextBlock.Style>
                                                         <Run Text="{Binding Value, Mode=OneWay}" FontSize="{StaticResource FontSizeMetric}" FontWeight="Bold" />
                                                         <Run Text="{Binding Detail, Mode=OneWay}" FontSize="{StaticResource FontSizeSmall}" />
                                                     </TextBlock>
-                                                    <controls:Sparkline Height="48" Values="{Binding Series, Mode=OneWay}" Maximum="{Binding Maximum, Mode=OneWay}" Stroke="{Binding Stroke, Converter={StaticResource Pastel}, ConverterParameter=Ink}" />
-                                                    <StackPanel Visibility="{Binding HasGauge, Converter={StaticResource BoolToVisibility}}" Margin="0,6,0,0">
+                                                    <StackPanel DockPanel.Dock="Bottom" Visibility="{Binding HasGauge, Converter={StaticResource BoolToVisibility}}" Margin="0,6,0,0">
                                                         <controls:SafetyGauge Height="16" ToolTip="{x:Static app:Ui.TipSafetyGauge}" Minimum="{Binding Gauge.Minimum, Mode=OneWay}" Maximum="{Binding Gauge.Maximum, Mode=OneWay}"
                                                                               Elevated="{Binding Gauge.Elevated, Mode=OneWay}" Danger="{Binding Gauge.Danger, Mode=OneWay}"
                                                                               Value="{Binding Gauge.Value, Mode=OneWay}" />
                                                         <TextBlock Text="{Binding Gauge.Legend}" FontSize="{StaticResource FontSizeNote}" Style="{StaticResource Muted}" Margin="0,4,0,0" TextWrapping="Wrap" />
                                                     </StackPanel>
-                                                </StackPanel>
+                                                    <controls:Sparkline MinHeight="48" Values="{Binding Series, Mode=OneWay}" Maximum="{Binding Maximum, Mode=OneWay}" Stroke="{Binding Stroke, Converter={StaticResource Pastel}, ConverterParameter=Ink}" />
+                                                </DockPanel>
                                             </Border>
                                         </DataTemplate>
                                     </ItemsControl.ItemTemplate>
@@ -1401,14 +1413,14 @@
                                                 <ComboBox AutomationProperties.Name="{x:Static app:Ui.DurationLabel}" MinWidth="180" Margin="0,0,12,4" ItemsSource="{Binding Workshop.SessionDurations, Mode=OneWay}" SelectedItem="{Binding Workshop.SessionDuration}"
                                                           DisplayMemberPath="Label" appearance:WhyDisabled.Explain="True" IsEnabled="{Binding Workshop.IsNotRecording, Mode=OneWay}" />
                                             </DockPanel>
-                                            <Button Style="{StaticResource PrimaryButton}" Padding="16,6" Margin="0,0,8,4" Content="{x:Static app:Ui.Record}"
+                                            <Button Style="{StaticResource PrimaryButton}" Padding="16,6" Margin="0,0,8,4" Content="{x:Static app:Ui.StartRecording}"
                                                     Command="{Binding Workshop.StartSessionCommand}" Visibility="{Binding Workshop.IsNotRecording, Converter={StaticResource BoolToVisibility}}" />
                                             <Button Style="{StaticResource DangerButton}" Padding="16,6" Margin="0,0,8,4" Content="{x:Static app:Ui.Stop}"
                                                     Command="{Binding Workshop.StopSessionCommand}" Visibility="{Binding Workshop.IsRecording, Converter={StaticResource BoolToVisibility}}" />
                                             <Button Style="{StaticResource SoftButton}" Margin="0,0,8,4" Content="{x:Static app:Ui.ExportCsv}" Command="{Binding Workshop.ExportSessionCommand}"
                                                     Visibility="{Binding Workshop.HasSessionSummary, Converter={StaticResource BoolToVisibility}}" />
                                         </WrapPanel>
-                                        <TextBox Text="{Binding Workshop.SessionSummary, Mode=OneWay}" IsReadOnly="True" BorderThickness="0" Background="Transparent" TextWrapping="Wrap"
+                                        <TextBox Text="{Binding Workshop.SessionSummary, Mode=OneWay}" IsReadOnly="True" BorderThickness="0" Background="Transparent" Padding="0" TextWrapping="Wrap"
                                                  Margin="0,8,0,0" Visibility="{Binding Workshop.HasSessionSummary, Converter={StaticResource BoolToVisibility}}" />
                                     </StackPanel>
                                 </Border>
@@ -1547,7 +1559,7 @@
                                         </DataGridTemplateColumn.CellTemplate>
                                     </DataGridTemplateColumn>
                                     <DataGridTextColumn Header="{x:Static app:Ui.ColumnMemory}" Binding="{Binding Memory, Mode=OneWay}" Width="*" MinWidth="112" SortMemberPath="Sample.PrivateBytes" ElementStyle="{StaticResource GridCell}" />
-                                    <DataGridTextColumn Header="{x:Static app:Ui.ColumnIo}" Binding="{Binding Io, Mode=OneWay}" Width="Auto" MinWidth="134" SortMemberPath="Sample.IoBytesPerSecond" ElementStyle="{StaticResource GridCell}" />
+                                    <DataGridTextColumn Header="{x:Static app:Ui.ColumnIo}" Binding="{Binding Io, Mode=OneWay}" Width="Auto" MinWidth="112" SortMemberPath="Sample.IoBytesPerSecond" ElementStyle="{StaticResource GridCell}" />
                                     <DataGridTextColumn Header="{x:Static app:Ui.ColumnGpu}" Binding="{Binding Gpu, Mode=OneWay}" Width="0.7*" MinWidth="56" SortMemberPath="Sample.GpuPercent" ElementStyle="{StaticResource GridCell}" />
                                     <DataGridTemplateColumn Header="{x:Static app:Ui.ColumnTrust}" Width="1.7*" MinWidth="130" SortMemberPath="Trust">
                                         <DataGridTemplateColumn.CellTemplate>
@@ -1859,7 +1871,7 @@
                                                         Command="{Binding Workshop.StopNetTestCommand}" Visibility="{Binding Workshop.IsNetTesting, Converter={StaticResource BoolToVisibility}}" />
                                             </WrapPanel>
                                             <ProgressBar AutomationProperties.Name="{x:Static app:Ui.ProgressLabel}" Height="6" Margin="0,8,0,0" Maximum="100" Visibility="{Binding Workshop.NetProgress, Converter={StaticResource PositiveToVisibility}}" Value="{Binding Workshop.NetProgress, Mode=OneWay}" />
-                                            <TextBox Text="{Binding Workshop.NetStatus, Mode=OneWay}" IsReadOnly="True" BorderThickness="0" Background="Transparent"
+                                            <TextBox Text="{Binding Workshop.NetStatus, Mode=OneWay}" IsReadOnly="True" BorderThickness="0" Background="Transparent" Padding="0"
                                                      TextWrapping="Wrap" Margin="0,8,0,0" />
                                         </StackPanel>
                                     </Border>
@@ -1879,7 +1891,7 @@
                                                     Content="{x:Static app:Ui.Start}" Command="{Binding Workshop.StartLatencyCommand}" appearance:WhyDisabled.Explain="True" IsEnabled="{Binding Workshop.IsNotLatencyRunning, Mode=OneWay}" />
                                         </WrapPanel>
                                         <ProgressBar AutomationProperties.Name="{x:Static app:Ui.ProgressLabel}" IsIndeterminate="True" Height="4" Margin="0,8,0,0" Visibility="{Binding Workshop.IsLatencyRunning, Converter={StaticResource BoolToVisibility}}" />
-                                        <TextBox Text="{Binding Workshop.LatencyStatus, Mode=OneWay}" IsReadOnly="True" BorderThickness="0" Background="Transparent"
+                                        <TextBox Text="{Binding Workshop.LatencyStatus, Mode=OneWay}" IsReadOnly="True" BorderThickness="0" Background="Transparent" Padding="0"
                                                  TextWrapping="Wrap" Margin="0,8,0,0" AutomationProperties.Name="{x:Static app:Ui.LatencyTitle}" />
                                     </StackPanel>
                                 </Border>
@@ -2014,7 +2026,7 @@
                                 <Button Style="{StaticResource SoftButton}" Padding="12,5" Margin="0,0,8,4" Content="{x:Static app:Ui.StorageSense}" Command="{Binding Workshop.StorageSettingsCommand}" />
                             </WrapPanel>
                             <TextBlock DockPanel.Dock="Top" Text="{Binding Workshop.ScanStatus}" Style="{StaticResource MutedStatusLine}" Margin="0,0,0,8" />
-                            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+                            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8" Visibility="{Binding Workshop.HasCurrentFolder, Converter={StaticResource BoolToVisibility}}">
                                 <Button DockPanel.Dock="Left" Style="{StaticResource SoftButton}" Padding="12,4" Content="{x:Static app:Ui.GoUp}" Command="{Binding Workshop.UpCommand}" appearance:WhyDisabled.Explain="True" IsEnabled="{Binding Workshop.CanGoUp, Mode=OneWay}" />
                                 <Button DockPanel.Dock="Right" Style="{StaticResource SoftButton}" Padding="12,4" Content="{x:Static app:Ui.OpenInExplorer}" Command="{Binding Workshop.OpenCurrentFolderCommand}" />
                                 <TextBlock Text="{Binding Workshop.CurrentPath}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="12,0" TextTrimming="CharacterEllipsis" />
@@ -2210,24 +2222,26 @@
                                                 <DataTemplate DataType="{x:Type ws:GraphicsDriverCardViewModel}">
                                                     <Border Style="{StaticResource Card}" Margin="0,0,0,4" appearance:Motion.EnterOnLoad="True">
                                                         <StackPanel>
+                                                            <StackPanel.Resources>
+                                                                <DataTemplate DataType="{x:Type ws:InfoLine}">
+                                                                    <Grid Margin="0,1">
+                                                                        <Grid.ColumnDefinitions>
+                                                                            <ColumnDefinition Width="220" />
+                                                                            <ColumnDefinition Width="*" />
+                                                                        </Grid.ColumnDefinitions>
+                                                                        <TextBlock Text="{Binding Label}" FontSize="{StaticResource FontSizeSmall}" Style="{StaticResource Muted}" Margin="0,0,8,0" />
+                                                                        <TextBlock Grid.Column="1" Text="{Binding Value}" FontSize="{StaticResource FontSizeSmall}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                                                    </Grid>
+                                                                </DataTemplate>
+                                                            </StackPanel.Resources>
                                                             <DockPanel Margin="0,0,0,10">
-                                                                <controls:LetterTile DockPanel.Dock="Left" Width="40" Height="40" Margin="0,0,12,0" Text="G" Fill="{StaticResource MausRed}" />
+                                                                <controls:LetterTile DockPanel.Dock="Left" Width="40" Height="40" Margin="0,0,12,0" Text="{Binding Letter, Mode=OneWay}" Fill="{StaticResource MausRed}" />
                                                                 <TextBlock Text="{Binding Title}" Style="{StaticResource CardTitle}" VerticalAlignment="Center" TextWrapping="Wrap" />
                                                             </DockPanel>
-                                                            <ItemsControl Focusable="False" ItemsSource="{Binding Lines}">
-                                                                <ItemsControl.ItemTemplate>
-                                                                    <DataTemplate DataType="{x:Type ws:InfoLine}">
-                                                                        <Grid Margin="0,1">
-                                                                            <Grid.ColumnDefinitions>
-                                                                                <ColumnDefinition Width="220" />
-                                                                                <ColumnDefinition Width="*" />
-                                                                            </Grid.ColumnDefinitions>
-                                                                            <TextBlock Text="{Binding Label}" FontSize="{StaticResource FontSizeSmall}" Style="{StaticResource Muted}" Margin="0,0,8,0" />
-                                                                            <TextBlock Grid.Column="1" Text="{Binding Value}" FontSize="{StaticResource FontSizeSmall}" FontWeight="SemiBold" TextWrapping="Wrap" />
-                                                                        </Grid>
-                                                                    </DataTemplate>
-                                                                </ItemsControl.ItemTemplate>
-                                                            </ItemsControl>
+                                                            <ItemsControl Focusable="False" ItemsSource="{Binding Lines}" />
+                                                            <!-- Codes et noms de paquets : mode technicien seulement, comme la note dessous. -->
+                                                            <ItemsControl Focusable="False" ItemsSource="{Binding TechnicianLines}"
+                                                                          Visibility="{Binding Source={x:Static vm:DisplayMode.Current}, Path=IsTechnician, Mode=OneWay, Converter={StaticResource BoolToVisibility}}" />
                                                             <TextBlock Text="{Binding PackageNote}" FontSize="{StaticResource FontSizeSmall}" Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,8,0,0"
                                                                        Visibility="{Binding Source={x:Static vm:DisplayMode.Current}, Path=IsTechnician, Mode=OneWay, Converter={StaticResource BoolToVisibility}}" />
                                                             <WrapPanel Margin="0,8,0,0">
@@ -2280,16 +2294,16 @@
                                             <TextBlock Text="{x:Static app:Ui.DriversDateNote}" TextWrapping="Wrap" FontSize="{StaticResource FontSizeSmall}" Style="{StaticResource Muted}" />
                                         </Expander>
                                         <DataGrid AutomationProperties.Name="{x:Static app:Ui.SectionDrivers}" ItemsSource="{Binding Workshop.DriverRows}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column"
-                                                  CanUserAddRows="False" CanUserDeleteRows="False" GridLinesVisibility="None" Height="440" BorderThickness="0" controls:WheelChain.PassAtEdge="True"
+                                                  CanUserAddRows="False" CanUserDeleteRows="False" GridLinesVisibility="Horizontal" HorizontalGridLinesBrush="{DynamicResource PastelBlueStroke}" Height="440" BorderThickness="0" controls:WheelChain.PassAtEdge="True"
                                                   Background="{DynamicResource CardBackgroundFillColorDefaultBrush}" RowBackground="Transparent">
                                             <DataGrid.Columns>
                                                 <DataGridTextColumn Header="{x:Static app:Ui.ColumnFamily}" Binding="{Binding Group, Mode=OneWay}" Width="1.2*" MinWidth="76" ElementStyle="{StaticResource GridCell}" />
-                                                <DataGridTextColumn Header="{x:Static app:Ui.ColumnDevice}" Binding="{Binding Device, Mode=OneWay}" Width="2.6*" MinWidth="150" FontWeight="SemiBold" ElementStyle="{StaticResource GridCell}" />
+                                                <DataGridTextColumn Header="{x:Static app:Ui.ColumnDevice}" Binding="{Binding Device, Mode=OneWay}" Width="2.2*" MinWidth="150" FontWeight="SemiBold" ElementStyle="{StaticResource GridCell}" />
                                                 <DataGridTextColumn Header="{x:Static app:Ui.ColumnVersion}" Binding="{Binding Version, Mode=OneWay}" Width="1.2*" MinWidth="94" ElementStyle="{StaticResource GridCell}" />
                                                 <DataGridTextColumn Header="{x:Static app:Ui.ColumnDate}" Binding="{Binding Date, Mode=OneWay}" SortMemberPath="DateValue" Width="0.9*" MinWidth="84" ElementStyle="{StaticResource GridCell}" />
                                                 <DataGridTextColumn Header="{x:Static app:Ui.ColumnAge}" Binding="{Binding Age, Mode=OneWay}" SortMemberPath="DateValue" Width="0.9*" MinWidth="88" ElementStyle="{StaticResource GridCell}" />
                                                 <DataGridTextColumn Header="{x:Static app:Ui.ColumnProvider}" Binding="{Binding Provider, Mode=OneWay}" Width="1.4*" MinWidth="94" ElementStyle="{StaticResource GridCell}" />
-                                                <DataGridTextColumn Header="{x:Static app:Ui.ColumnPackage}" Binding="{Binding Package, Mode=OneWay}" Width="0.9*" MinWidth="76" ElementStyle="{StaticResource GridCell}" />
+                                                <DataGridTextColumn Header="{x:Static app:Ui.ColumnPackage}" Binding="{Binding Package, Mode=OneWay}" Width="1.3*" MinWidth="76" ElementStyle="{StaticResource GridCell}" />
                                                 <DataGridTextColumn Header="{x:Static app:Ui.ColumnSignature}" Binding="{Binding Signature, Mode=OneWay}" Width="1.4*" MinWidth="90" ElementStyle="{StaticResource GridCell}" />
                                             </DataGrid.Columns>
                                         </DataGrid>
@@ -2333,7 +2347,7 @@
                                             </WrapPanel>
                                             <TextBlock Grid.Row="2" Text="{x:Static app:Ui.DriversUpdateLabel}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,14,6" />
                                             <WrapPanel Grid.Row="2" Grid.Column="1">
-                                                <Button Style="{StaticResource SoftButton}" Margin="0,0,8,6" Content="{x:Static app:Ui.DriverUpdates}" ToolTip="{x:Static app:Ui.DriverUpdatesTip}" Command="{Binding Workshop.OpenDriverUpdatesCommand}" />
+                                                <Button Style="{StaticResource SoftButton}" Margin="0,0,8,6" Content="{x:Static app:Ui.DriverUpdatesOpen}" ToolTip="{x:Static app:Ui.DriverUpdatesTip}" Command="{Binding Workshop.OpenDriverUpdatesCommand}" />
                                             </WrapPanel>
                                         </Grid>
                                         <!-- La même réponse qu'en haut de la page, à côté des boutons qui l'écrivent. -->
@@ -2682,7 +2696,7 @@
                                                 <TextBlock DockPanel.Dock="Left" Width="30" Text="{Binding Rank, Mode=OneWay}" FontWeight="SemiBold" VerticalAlignment="Center" />
                                                 <TextBlock DockPanel.Dock="Left" Width="150" Text="{Binding When, Mode=OneWay}" Style="{StaticResource Muted}" VerticalAlignment="Center" />
                                                 <TextBlock DockPanel.Dock="Left" Width="80" Text="{Binding Points, Mode=OneWay}" FontWeight="SemiBold" VerticalAlignment="Center" />
-                                                <TextBlock DockPanel.Dock="Left" Width="110" Text="{Binding Gap, Mode=OneWay}" VerticalAlignment="Center" />
+                                                <TextBlock DockPanel.Dock="Left" Width="130" Text="{Binding Gap, Mode=OneWay}" VerticalAlignment="Center" />
                                                 <TextBlock Text="{Binding Settings, Mode=OneWay}" Style="{StaticResource Muted}" TextWrapping="Wrap" VerticalAlignment="Center" />
                                             </DockPanel>
                                         </DataTemplate>

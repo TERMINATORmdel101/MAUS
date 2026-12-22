@@ -197,7 +197,7 @@ public sealed partial class MonitorViewModel
         FpsAverage = frames.LiveFps.ToString("0", Culture);
         FpsLow1 = frames.HasLows ? frames.Low1Fps.ToString("0", Culture) : "—";
         FpsLow01 = frames.Low01Fps is { } low01 ? low01.ToString("0", Culture) : "—";
-        FpsGpu = frames.GpuBusyShare is { } busy ? (busy * 100).ToString("0", Culture) + " %" : "—";
+        FpsGpu = frames.GpuBusyShare is { } busy ? T("{0} %", (busy * 100).ToString("0", Culture)) : "—";
         FpsAdvice = string.Join(Environment.NewLine + Environment.NewLine, [.. FrameAdvice.Explain(frames, _refreshHz), FrameAdvice.ThresholdNote]);
     }
 

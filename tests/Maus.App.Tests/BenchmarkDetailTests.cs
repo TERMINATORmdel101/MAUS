@@ -52,6 +52,16 @@ public sealed class BenchmarkDetailTests
     }
 
     [Fact]
+    public void The_verdict_says_what_the_fastest_and_the_slowest_are_compared_with()
+    {
+        var report = new BenchmarkReport { Tests = [Test("fractal", "gpu", 9500), Test("galaxy", "gpu", 9600), Test("cpu-vector", "cpu", 50000), Test("cpu-render", "cpu", 32000)] };
+
+        Assert.Equal(
+            "Face aux autres tests du même composant, le plus rapide : Calcul vectoriel · le moins rapide : Rendu sur tous les cœurs",
+            WorkshopViewModel.Verdict(report));
+    }
+
+    [Fact]
     public void A_safety_stop_tells_the_reason_written_with_this_pass_and_never_an_older_one()
     {
         var startedAt = new DateTimeOffset(2026, 11, 2, 12, 0, 0, TimeSpan.Zero);
@@ -155,6 +165,14 @@ public sealed class BenchmarkDetailTests
         Assert.EndsWith(" · " + battery, WorkshopViewModel.RunRows([Pass(1, "1", "a") with { OnBattery = true }])[0].Summary, StringComparison.Ordinal);
         Assert.DoesNotContain("batterie", WorkshopViewModel.RunRows([Pass(1, "1", "a")])[0].Summary, StringComparison.Ordinal);
         Assert.Contains(battery, WorkshopViewModel.Summary(Pass(1, "1", "a") with { OnBattery = true }), StringComparison.Ordinal);
+    }
+
+    /// <summary>La page et le résultat nomment le réglage pareil ; la valeur gardée ne change pas.</summary>
+    [Fact]
+    public void A_pass_names_directx_like_the_setting_of_the_page()
+    {
+        Assert.StartsWith("DirectX 12 · ", WorkshopViewModel.RunRows([Pass(1, "1", "a")])[0].Summary, StringComparison.Ordinal);
+        Assert.Contains("DirectX 12)", WorkshopViewModel.Summary(Pass(1, "1", "a")), StringComparison.Ordinal);
     }
 
     [Fact]

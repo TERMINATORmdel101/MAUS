@@ -16,7 +16,7 @@ public static class TextReport
         string Shown(string text) => privacy?.Mask(text) ?? text;
 
         writer.WriteLine(T("MAUS {0} — audit en lecture seule, aucune modification", report.MausVersion));
-        writer.WriteLine(T("{0} {1} (build {2}), édition {3}", report.Windows.ProductName, report.Windows.DisplayVersion, report.Windows.FullBuild, report.Windows.EditionId));
+        writer.WriteLine(T("{0} {1} (build {2})", report.Windows.ProductName, report.Windows.DisplayVersion, report.Windows.FullBuild));
         writer.WriteLine(Shown($"{Labels.Of(report.Hardware.FormFactor)} · {report.Hardware.Cpu.DisplayName} · {string.Join(", ", report.Hardware.Gpus.Select(g => g.Name))}"));
         if (!report.IsElevated)
         {

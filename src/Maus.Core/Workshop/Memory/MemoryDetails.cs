@@ -72,7 +72,7 @@ public static class MemoryDetails
 
         if (modules.Count == 0 && !spdFailed)
         {
-            notes.Add(T("Aucune puce SPD lue : certaines cartes mères bloquent l'accès au bus SMBus, ou le pilote PawnIO n'est pas installé."));
+            notes.Add(T("Aucune puce SPD lue : la carte mère bloque peut-être l'accès aux puces des barrettes."));
         }
 
         var memoryType = modules.Count > 0 ? modules[0].MemoryType : windowsMemoryType;
@@ -99,7 +99,7 @@ public static class MemoryDetails
                 live = ZenMemoryController.ReadTimings(smn, ddr5);
                 if (live is null)
                 {
-                    notes.Add(T("Timings réels illisibles : processeur non reconnu, ou pilote PawnIO absent."));
+                    notes.Add(T("Timings réels illisibles : MAUS ne reconnaît pas le contrôleur mémoire de ce processeur."));
                 }
                 else
                 {

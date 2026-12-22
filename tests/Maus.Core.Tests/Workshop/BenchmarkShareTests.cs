@@ -73,7 +73,7 @@ public sealed class BenchmarkShareTests
         Assert.Contains(BenchmarkComparison.Differences(mine, older), n => n.Contains("Versions du benchmark", StringComparison.Ordinal));
         Assert.Contains(BenchmarkComparison.Differences(mine, gpuOnly), n => n.Contains("mêmes tests", StringComparison.Ordinal));
         Assert.DoesNotContain(BenchmarkComparison.Compare(mine, gpuOnly), r => r.Id == "overall");
-        Assert.Contains(BenchmarkComparison.Differences(mine, Sample() with { Api = "Direct3D 11" }), n => n.Contains("Interfaces", StringComparison.Ordinal));
+        Assert.Contains(BenchmarkComparison.Differences(mine, Sample() with { Api = "Direct3D 11" }), n => n.Contains("Interfaces différentes (DirectX 12 contre DirectX 11)", StringComparison.Ordinal));
         Assert.Contains(BenchmarkComparison.Differences(mine, Sample() with { Completed = false }), n => n.Contains("incomplète", StringComparison.Ordinal));
     }
 

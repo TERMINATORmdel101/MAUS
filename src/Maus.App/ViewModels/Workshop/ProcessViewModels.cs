@@ -63,9 +63,10 @@ public sealed class ProcessRowViewModel(ProcessSample sample, ProcessCatalog cat
 
     public string Name => Sample.Name;
 
-    public string Cpu => Sample.CpuPercent.ToString("0.0", Culture) + " %";
+    public string Cpu => T("{0} %", Sample.CpuPercent.ToString("0.0", Culture));
 
-    public double CpuBar => Math.Min(60, Sample.CpuPercent * 0.6);
+    /// <summary>Largeur de la barre ; rien sous 10 % : elle ne serait qu'un point à côté du chiffre.</summary>
+    public double CpuBar => Sample.CpuPercent < 10 ? 0 : Math.Min(60, Sample.CpuPercent * 0.6);
 
     public string Memory => Sample.PrivateBytes >= 1073741824
         ? (Sample.PrivateBytes / 1073741824.0).ToString("0.0 ", Culture) + T("Go")
@@ -75,7 +76,7 @@ public sealed class ProcessRowViewModel(ProcessSample sample, ProcessCatalog cat
         ? T("{0:0.0} Mo/s", Sample.IoBytesPerSecond / 1_048_576)
         : Sample.IoBytesPerSecond > 0 ? T("{0:0} Ko/s", Sample.IoBytesPerSecond / 1024) : "—";
 
-    public string Gpu => Sample.GpuPercent is { } g ? g.ToString("0", Culture) + " %" : "—";
+    public string Gpu => Sample.GpuPercent is { } g ? T("{0} %", g.ToString("0", Culture)) : "—";
 
     public ProcessTrust Trust { get; private set; } = ProcessRules.TrustOf(sample, folders);
 

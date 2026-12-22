@@ -108,13 +108,20 @@ public class ProcessTests
     [InlineData(@"C:\Users\x\AppData\Local\Discord\app-1.0\Discord.exe", ProcessTrust.UserFolder)]
     [InlineData(@"C:\Users\x\AppData\Local\Temp\a1b2\run.exe", ProcessTrust.Unusual)]
     [InlineData(@"C:\Users\x\Downloads\setup.exe", ProcessTrust.Unusual)]
-    [InlineData(@"D:\Jeux\game.exe", ProcessTrust.Unknown)]
+    [InlineData(@"D:\Jeux\game.exe", ProcessTrust.Elsewhere)]
     [InlineData(@"C:\Windows\Temp\svchost.exe", ProcessTrust.Unusual)]
     [InlineData(@"C:\Windows\System32\Tasks\update.exe", ProcessTrust.Unusual)]
     [InlineData(@"C:\Windows\tracing\x.exe", ProcessTrust.Unusual)]
     public void Trust_depends_on_location(string path, ProcessTrust expected)
     {
         Assert.Equal(expected, ProcessRules.TrustOf(Sample("x.exe", path), Folders));
+    }
+
+    [Fact]
+    public void A_location_that_was_read_is_never_said_unread()
+    {
+        Assert.Equal("Autre emplacement", ProcessRules.Describe(ProcessRules.TrustOf(Sample("x.exe", @"D:\Jeux\game.exe"), Folders)));
+        Assert.Equal("Emplacement non lu", ProcessRules.Describe(ProcessRules.TrustOf(Sample("x.exe", null), Folders)));
     }
 
     [Theory]

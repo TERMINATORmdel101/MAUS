@@ -75,6 +75,7 @@ public sealed partial class WorkshopViewModel
             return;
         }
 
+        Live.Sensors = state;
         Live.CpuMaxC = state.CpuMaxC;
         Live.CpuHeldAtLimit = state.CpuHeldAtLimit;
         Live.CpuHeldByDesign = state.CpuHeldByDesign;

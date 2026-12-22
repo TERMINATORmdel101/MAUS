@@ -643,6 +643,39 @@ public class MemoryDetailsTests
         Assert.Contains(lowPower.Notes, n => n.Contains("LPDDR5", StringComparison.Ordinal));
     }
 
+    [Fact]
+    public void Chips_that_do_not_answer_give_the_same_reason_as_the_pc_sheet()
+    {
+        var note = Assert.Single(MemoryDetails.Read(new FakeSpd(), null, null, windowsMemoryType: null).Notes, n => n.StartsWith("Aucune puce SPD lue", StringComparison.Ordinal));
+
+        Assert.Contains("la carte mère bloque peut-être l'accès", note, StringComparison.Ordinal);
+        Assert.DoesNotContain("installé", note, StringComparison.Ordinal);
+    }
+
+    /// <summary>Contrôleur qui répond, mais où MAUS ne reconnaît aucun canal.</summary>
+    private sealed class SilentSmn : ISmnReader
+    {
+        public uint Read(uint address) => 0;
+    }
+
+    [Fact]
+    public void An_unknown_memory_controller_is_not_blamed_on_the_driver()
+    {
+        var report = MemoryDetails.Read(new FakeSpd(), new SilentSmn(), null, windowsMemoryType: "DDR5");
+
+        Assert.Null(report.Live);
+        var note = Assert.Single(report.Notes, n => n.StartsWith("Timings réels illisibles", StringComparison.Ordinal));
+        Assert.Contains("ne reconnaît pas le contrôleur mémoire", note, StringComparison.Ordinal);
+        Assert.DoesNotContain("PawnIO", note, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void The_pc_sheet_tells_a_failed_read_from_chips_that_do_not_answer()
+    {
+        Assert.Equal((null, "bus occupé"), Maus.Core.Engine.Broker.LocalMausEngine.ReadSpdModules(new FailingSpd()));
+        Assert.Equal((null, null), Maus.Core.Engine.Broker.LocalMausEngine.ReadSpdModules(new FakeSpd()));
+    }
+
     private sealed class FailingSpd : ISpdSource
     {
         public IReadOnlyList<SpdImage> ReadAll() => throw new SmbusBusyException("bus occupé");

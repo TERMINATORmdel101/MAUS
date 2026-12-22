@@ -11,6 +11,22 @@ public sealed record InfoLine(string Label, string Value)
     public override string ToString() => Label;
 }
 
+/// <summary>Pourquoi les puces SPD des barrettes ne sont pas lues ; ne sert que dans ce cas.</summary>
+public enum SpdAccess
+{
+    /// <summary>Le pilote PawnIO n'est pas installé ; il demande aussi les droits administrateur.</summary>
+    NeedsDriver,
+
+    /// <summary>Le pilote est installé : il ne manque que les droits administrateur.</summary>
+    NeedsRights,
+
+    /// <summary>Le pilote et les droits sont là, mais aucune puce n'a répondu.</summary>
+    Blocked,
+
+    /// <summary>La lecture a échoué (bus occupé par un autre programme, par exemple) : la phrase au-dessus de la fiche dit pourquoi.</summary>
+    Failed,
+}
+
 /// <summary>Jauge de sécurité d'une fiche (valeur actuelle et zones normale, élevée, dangereuse).</summary>
 public sealed record GaugeInfo(string Caption, double Minimum, double Maximum, double Elevated, double Danger, double Value, string Legend);
 
@@ -112,6 +128,17 @@ public sealed class ComponentCardViewModel
 
     public string Letter { get; }
 
+    /// <summary>
+    /// Ce que montre la tuile : la lettre, ou une icône quand la lettre ne vient que d'un mot français (carte mère, écran). La
+    /// lettre continue de choisir la couleur. Icônes de « Segoe Fluent Icons » (Microsoft Learn) : Component et TVMonitor.
+    /// </summary>
+    public string Tile => Letter switch
+    {
+        "C" => "\uE950",
+        "E" => "\uE7F4",
+        _ => Letter,
+    };
+
     public string Title { get; }
 
     public string Subtitle { get; }
@@ -151,7 +178,7 @@ public sealed class ComponentCardViewModel
     /// <summary>Valeur absente : dite telle quelle, jamais devinée (0.8.8).</summary>
     private static string NotRead => T("non lu");
 
-    /// <param name="spd">Puces SPD lues par PawnIO, ou <c>null</c> si elles ne sont pas lisibles (pilote absent, pas d'administrateur).</param>
+    /// <param name="spd">Puces SPD lues par PawnIO, ou <c>null</c> si elles ne sont pas lisibles (la raison est dans <paramref name="access"/>).</param>
     /// <param name="details">Windows, écrans, réseau, son et emplacements mémoire, ou <c>null</c> s'ils n'ont pas été lus.</param>
     /// <param name="batteryReport">Ouvre le rapport de batterie de Windows (bouton de la carte « Batterie »).</param>
     /// <param name="batteryHistory">Lit la capacité passée dans le rapport de Windows (bouton de la première carte « Batterie » : l'historique vaut pour tout le PC).</param>
@@ -159,7 +186,8 @@ public sealed class ComponentCardViewModel
     /// Mode technicien (0.8.8) : puces des barrettes et profils XMP / EXPO, limites de puissance de la carte graphique comparées à
     /// la référence publiée, et le guide sur la limite de puissance.
     /// </param>
-    public static IReadOnlyList<ComponentCardViewModel> From(HardwareInventory inventory, SafetyLimits limits, Action<string> search, IReadOnlyList<SpdModule>? spd = null, MachineDetails? details = null, DateTime? now = null, Func<Task>? batteryReport = null, Func<Task<BatteryHistoryResult>>? batteryHistory = null, bool technician = false)
+    /// <param name="access">Ce qui manque pour lire les puces SPD, quand <paramref name="spd"/> est <c>null</c>.</param>
+    public static IReadOnlyList<ComponentCardViewModel> From(HardwareInventory inventory, SafetyLimits limits, Action<string> search, IReadOnlyList<SpdModule>? spd = null, MachineDetails? details = null, DateTime? now = null, Func<Task>? batteryReport = null, Func<Task<BatteryHistoryResult>>? batteryHistory = null, bool technician = false, SpdAccess access = SpdAccess.NeedsDriver)
     {
         ArgumentNullException.ThrowIfNull(inventory);
         ArgumentNullException.ThrowIfNull(limits);
@@ -176,7 +204,7 @@ public sealed class ComponentCardViewModel
         for (var index = 0; index < inventory.Memory.Count; index++)
         {
             var chip = spd is null ? null : MemoryDetails.MatchModule(spd, partNumbers, index);
-            cards.Add(MemoryCard(inventory.Memory[index], chip, spd is not null, limits, search, technician));
+            cards.Add(MemoryCard(inventory.Memory[index], chip, spd is null ? access : null, limits, search, technician));
         }
 
         // Le guide une seule fois, sur la première carte NVIDIA ou AMD : il vaut pour toutes.
@@ -243,7 +271,7 @@ public sealed class ComponentCardViewModel
     /// sans droits et dits « selon le BIOS » (ou « puce SPD » quand PawnIO l'a lue). En mode technicien : fabricant et révision
     /// des puces (code brut de la puce SPD, jamais un nom commercial sans source du fabricant) et profils XMP / EXPO.
     /// </summary>
-    private static ComponentCardViewModel MemoryCard(MemoryModuleInfo module, SpdModule? chip, bool spdRead, SafetyLimits limits, Action<string> search, bool technician)
+    private static ComponentCardViewModel MemoryCard(MemoryModuleInfo module, SpdModule? chip, SpdAccess? missing, SafetyLimits limits, Action<string> search, bool technician)
     {
         var limit = limits.ForMemory(module.Generation);
         var gauge = module.ConfiguredMillivolts is { } mv && limit is not null
@@ -265,9 +293,16 @@ public sealed class ComponentCardViewModel
         };
         if (technician)
         {
-            lines.Add(new(T("Fabricant des puces (puce SPD)"), chip?.DramManufacturer ?? (spdRead ? NotRead : T("non lu : pilote PawnIO et droits administrateur"))));
+            lines.Add(new(T("Fabricant des puces (puce SPD)"), chip?.DramManufacturer ?? missing switch
+            {
+                SpdAccess.NeedsDriver => T("non lu : il faut le pilote PawnIO et les droits administrateur"),
+                SpdAccess.NeedsRights => T("non lu : il faut les droits administrateur"),
+                SpdAccess.Blocked => T("non lu : la carte mère bloque peut-être l'accès"),
+                SpdAccess.Failed => T("non lu : la lecture des puces a échoué"),
+                _ => NotRead,
+            }));
             lines.Add(new(T("Révision des puces (code SPD)"), chip?.DramStepping is { } stepping ? T("0x{0:X2} (code brut, sans nom commercial)", stepping) : NotRead));
-            lines.AddRange(ProfileLines(chip, spdRead));
+            lines.AddRange(ProfileLines(chip, missing));
         }
 
         return new ComponentCardViewModel(MemoryLetter, T("Mémoire vive · {0}", module.SlotText),
@@ -301,7 +336,7 @@ public sealed class ComponentCardViewModel
     /// <summary>
     /// Carte graphique (0.8.8). Pour tous : mémoire vidéo, pilote, version du BIOS de la carte (NVML, sinon la valeur que le pilote
     /// inscrit dans le registre) et limite de puissance appliquée (NVIDIA seulement : pas de lecture sûre et sans droits ailleurs).
-    /// En mode technicien : limites par défaut, appliquée et maximale, et la maximale comparée à la puissance de référence publiée
+    /// En mode technicien, à la place de cette limite : limites par défaut, appliquée et maximale, et la maximale comparée à la puissance de référence publiée
     /// par NVIDIA (catalogue <c>gpu-reference-power.json</c>). Rien n'est réglé : lecture seule.
     /// </summary>
     private static ComponentCardViewModel GpuCard(GpuIdentity gpu, Action<string> search, bool technician, bool guide)
@@ -315,20 +350,25 @@ public sealed class ComponentCardViewModel
             new(T("Version du BIOS de la carte"), nvidia?.VbiosVersion is { Length: > 0 } vbios ? vbios
                 : gpu.BiosString is { } bios ? T("{0} (selon le pilote)", bios)
                 : NotRead),
-            new(T("Limite de puissance appliquée"), nvidia is null
-                ? T("non lue : MAUS ne sait la lire que sur une carte NVIDIA")
-                : Watts(nvidia.PowerLimitWatts)),
         };
         if (technician)
         {
             lines.AddRange(PowerLines(gpu));
+        }
+        else
+        {
+            lines.Add(new(T("Limite de puissance appliquée"), nvidia is null
+                ? T("non lue : MAUS ne sait la lire que sur une carte NVIDIA")
+                : Watts(nvidia.PowerLimitWatts)));
         }
 
         GaugeInfo? gauge = null;
         if (nvidia is not null)
         {
             lines.Add(new(T("Fréquence max (GPU / mémoire)"), $"{nvidia.MaxGraphicsClockMhz?.ToString(CultureInfo.InvariantCulture) ?? "—"} / {nvidia.MaxMemoryClockMhz?.ToString(CultureInfo.InvariantCulture) ?? "—"} MHz"));
-            var link = $"Gen {nvidia.PcieGeneration}/{nvidia.PcieMaxGeneration} · x{nvidia.PcieWidth}/{nvidia.PcieMaxWidth}";
+            var link = nvidia is { PcieGeneration: null, PcieWidth: null }
+                ? NotRead
+                : T("Gen {0} sur {1} · {2} lignes sur {3}", OrUnknown(nvidia.PcieGeneration), OrUnknown(nvidia.PcieMaxGeneration), OrUnknown(nvidia.PcieWidth), OrUnknown(nvidia.PcieMaxWidth));
             lines.Add(new(T("Lien PCIe"), nvidia.PcieGeneration < nvidia.PcieMaxGeneration
                 ? T("{0} (« Gen » sous son maximum : peut être normal au repos, pour économiser l'énergie)", link)
                 : link));
@@ -336,7 +376,7 @@ public sealed class ComponentCardViewModel
             {
                 var shutdown = nvidia.ShutdownTemperatureC ?? slow + 5;
                 gauge = new GaugeInfo(T("Température"), 20, shutdown + 5, slow - 10, slow, t,
-                    (nvidia.ShutdownTemperatureC is null ? T("{0} °C · ralentit à {1} °C", t, slow) : T("{0} °C · ralentit à {1} °C · s'éteint à {2} °C", t, slow, shutdown)) + " · " + Ui.GaugeOrangeZone);
+                    (nvidia.ShutdownTemperatureC is null ? T("{0} °C · ralentit à {1} °C", t, slow) : T("{0} °C · ralentit à {1} °C · s'éteint à {2} °C", t, slow, shutdown)) + " · " + Ui.GaugeOrangeZone(slow - 10));
             }
         }
 
@@ -381,11 +421,14 @@ public sealed class ComponentCardViewModel
         yield return new(T("Limite maximale comparée à la référence"), comparison.Marked
             ? T("{0} : nettement au-dessus de la référence. C'est le cas de certaines cartes d'usine haut de gamme comme d'un BIOS modifié ; MAUS ne peut pas savoir lequel.", Percent(comparison.Percent))
             : T("{0} par rapport à la référence", Percent(comparison.Percent)));
-        yield return new(T("Seuil"), T("au-delà de +{0} %, MAUS le signale par une phrase neutre : seuil choisi par MAUS, pas une norme", comparison.ThresholdPercent));
+        yield return new(T("Seuil"), T("au-delà de +{0} %, MAUS le signale : seuil choisi par MAUS, pas une norme", comparison.ThresholdPercent));
         yield return new(T("Source"), reference.Source);
     }
 
-    private static string Percent(int percent) => (percent > 0 ? "+" : string.Empty) + percent.ToString(Culture) + " %";
+    private static string Percent(int percent) => T("{0} %", (percent > 0 ? "+" : string.Empty) + percent.ToString(Culture));
+
+    /// <summary>Un nombre au milieu d'une mesure : « ? » s'il n'est pas lu.</summary>
+    private static string OrUnknown(int? value) => value?.ToString(CultureInfo.InvariantCulture) ?? "?";
 
     private static string Date(string isoDate) =>
         DateTime.TryParseExact(isoDate, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date) ? date.ToString("d", Culture) : isoDate;
@@ -420,7 +463,7 @@ public sealed class ComponentCardViewModel
             new(T("Type"), $"{disk.Media ?? "?"} · {disk.Bus ?? "?"}"),
             new(T("Capacité"), disk.SizeBytes is { } size ? Gb(size) : "—"),
             new(T("Température"), disk.TemperatureC is { } c ? $"{c} °C" : "—"),
-            new(T("Usure"), disk.WearPercent is { } w ? $"{w} %" : "—"),
+            new(T("Usure"), disk.WearPercent is { } w ? T("{0} %", w) : "—"),
             new(T("Heures de fonctionnement"), disk.PowerOnHours?.ToString("N0", Culture) ?? "—"),
             new(T("Micrologiciel"), disk.Firmware ?? "—"),
         ], disk.Model, search);
@@ -455,7 +498,7 @@ public sealed class ComponentCardViewModel
                 Maus.Core.Hardware.FormFactor.Desktop => T("PC fixe"),
                 _ => "—",
             }),
-            new(T("Version de Windows"), T("{0} · build {1} · édition {2}", windows.DisplayVersion, windows.FullBuild, windows.EditionId)),
+            new(T("Version de Windows"), T("{0} · build {1}", windows.DisplayVersion, windows.FullBuild)),
             new(T("Architecture"), system.Architecture ?? "—"),
 
             // InstallDate peut changer lors d'une mise à niveau majeure de Windows (souvent constaté, non documenté par Microsoft) :
@@ -472,7 +515,7 @@ public sealed class ComponentCardViewModel
                 FirmwareKind.LegacyBios => T("BIOS hérité (CSM)"),
                 _ => "—",
             }),
-            new("Secure Boot", system.SecureBoot switch
+            new(T("Démarrage sécurisé (Secure Boot)"), system.SecureBoot switch
             {
                 true => T("activé"),
                 false => T("désactivé"),
@@ -600,11 +643,17 @@ public sealed class ComponentCardViewModel
     private static string V(int millivolts) => (millivolts / 1000.0).ToString("0.00 V", Culture);
 
     /// <summary>Profils XMP / EXPO de la barrette (vitesse, timings principaux, tension), lus dans sa puce SPD.</summary>
-    private static IEnumerable<InfoLine> ProfileLines(SpdModule? module, bool spdRead)
+    private static IEnumerable<InfoLine> ProfileLines(SpdModule? module, SpdAccess? missing)
     {
-        if (!spdRead)
+        if (missing is { } access)
         {
-            return [new(T("Profils XMP / EXPO"), T("lisibles avec le pilote PawnIO, dans l'onglet Mémoire"))];
+            return [new(T("Profils XMP / EXPO"), access switch
+            {
+                SpdAccess.NeedsRights => T("lisibles avec les droits administrateur, dans l'onglet Mémoire"),
+                SpdAccess.Blocked => T("non lus : la carte mère bloque peut-être l'accès"),
+                SpdAccess.Failed => T("non lus : la lecture des puces a échoué"),
+                _ => T("lisibles avec le pilote PawnIO et les droits administrateur, dans l'onglet Mémoire"),
+            })];
         }
 
         if (module is null)

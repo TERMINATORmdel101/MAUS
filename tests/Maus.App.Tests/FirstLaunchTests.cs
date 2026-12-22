@@ -73,6 +73,24 @@ public sealed class FirstLaunchTests
         Assert.Equal(columns, FittingGrid.ColumnsFor(items, width, 160));
 
     [Fact]
+    public void A_tall_card_only_stretches_its_neighbour() => UiThread.Run(() =>
+    {
+        var rows = new RowsGrid { Columns = 2 };
+        foreach (var height in new[] { 50.0, 400, 30, 60, 20 })
+        {
+            rows.Children.Add(new System.Windows.Controls.Border { MinHeight = height });
+        }
+
+        rows.Measure(new System.Windows.Size(601, double.PositiveInfinity));
+        rows.Arrange(new System.Windows.Rect(0, 0, 601, rows.DesiredSize.Height));
+
+        Assert.Equal(480, rows.DesiredSize.Height);
+        Assert.Equal([400, 400, 60, 60, 20], rows.Children.Cast<System.Windows.UIElement>().Select(c => c.RenderSize.Height));
+        Assert.All(rows.Children.Cast<System.Windows.UIElement>(), c => Assert.Equal(300.5, c.RenderSize.Width));
+        return Task.CompletedTask;
+    });
+
+    [Fact]
     public void A_hidden_tile_leaves_no_hole() => UiThread.Run(() =>
     {
         // Le lancer de rayons n'a pas de score sur toutes les cartes : sa tuile est alors cachée.

@@ -124,6 +124,24 @@ public class MachineDetailsTests
     }
 
     [Fact]
+    public void A_wifi_chip_with_several_interfaces_is_one_line_and_two_identical_sockets_stay_two()
+    {
+        static Dictionary<string, object?> Adapter(string name, string description, long medium, long state) =>
+            new() { ["Name"] = name, ["InterfaceDescription"] = description, ["MediaConnectState"] = state, ["NdisPhysicalMedium"] = medium, ["HardwareInterface"] = true };
+        var cim = new FakeCim().Answer(MachineDetailsReader.NetworkQuery, CimScopes.StandardCimv2,
+            Adapter("Wi-Fi", "Carte Wi-Fi 7", 9, 2),
+            Adapter("Wi-Fi 2", "Carte Wi-Fi 7", 9, 1),
+            Adapter("Wi-Fi 3", "Carte Wi-Fi 7", 9, 2),
+            Adapter("Ethernet", "Prise réseau", 14, 2),
+            Adapter("Ethernet 2", "Prise réseau", 14, 2));
+
+        var network = MachineDetailsReader.ReadNetwork(cim);
+
+        Assert.Equal(["Wi-Fi 2", "Ethernet", "Ethernet 2"], network.Select(a => a.Name));
+        Assert.True(network[0].Connected);
+    }
+
+    [Fact]
     public void Audio_devices_are_listed_once()
     {
         var audio = MachineDetailsReader.ReadAudio(Machine());

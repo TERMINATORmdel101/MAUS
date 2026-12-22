@@ -97,7 +97,6 @@ public sealed class RefreshRateTrial(IDisplayModeWriter writer, RefreshTarget ta
     };
 }
 
-/// <summary>Écrans du dernier audit : retrouve l'écran d'un constat <c>M14.refresh.display-N</c> (même ordre que le module).</summary>
 /// <summary>
 /// Retour à l'ancienne fréquence d'un écran, depuis l'Historique : « Garder » n'est plus définitif (décision du porteur,
 /// 0.8.6). Comme pour une correction, un réglage changé entre-temps n'est pas écrasé.

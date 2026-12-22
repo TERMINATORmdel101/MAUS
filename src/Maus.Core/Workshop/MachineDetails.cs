@@ -272,6 +272,9 @@ public static class MachineDetailsReader
                 a.GetInt64("ReceiveLinkSpeed") is > 0 and var speed ? speed : null))
             .OrderByDescending(a => a.Connected)
             .ThenBy(a => a.Name, StringComparer.CurrentCultureIgnoreCase)
+
+            // Une puce Wi-Fi peut se présenter en plusieurs interfaces de même description : une seule ligne, la connectée (triée avant).
+            .DistinctBy(a => a.Kind == NetworkKind.WiFi ? a.Description : a.Name)
             .ToList();
 
     internal static IReadOnlyList<AudioDeviceIdentity> ReadAudio(ICimReader cim) =>

@@ -52,6 +52,14 @@ public class DriverLatencyTests
         Assert.Contains("événements perdus", aggregator.Result(TimeSpan.FromSeconds(10), lostEvents: 12).Describe(), StringComparison.Ordinal);
     }
 
+    /// <summary>La page passe chaque erreur par <see cref="Maus.Core.Diagnostics.ErrorText"/> : la raison doit arriver jusqu'à l'écran.</summary>
+    [Theory]
+    [InlineData(183, "déjà utilisée par un autre outil")]
+    [InlineData(5, "demande les droits administrateur")]
+    [InlineData(87, "(code 87)")]
+    public void A_trace_that_does_not_start_keeps_its_own_reason(int status, string reason) =>
+        Assert.Contains(reason, Maus.Core.Diagnostics.ErrorText.For(EtwDriverLatencyTracer.StartFailure(status)), StringComparison.Ordinal);
+
     private sealed class WaitingTracer : IDriverLatencyTracer
     {
         public bool Closed { get; private set; }

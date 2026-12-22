@@ -52,10 +52,11 @@ internal static class InventedPc
         [Spd],
         SpdRead: true);
 
-    /// <summary>Un pilote tiers de carte graphique, et un pilote sans signature.</summary>
+    /// <summary>Un pilote tiers de carte graphique, un écran virtuel et un pilote sans signature.</summary>
     public static DriversReading Drivers { get; } = new(
         [
             new DriverEntry(Graphics, "DISPLAY", DriverGroup.Graphics, GraphicsId, "1.0", new DateTime(2026, 1, 2), "Marque d'essai", "Marque d'essai", "oem1.inf", true, "Marque d'essai"),
+            new DriverEntry("Écran virtuel d'essai", "DISPLAY", DriverGroup.Graphics, @"ROOT\DISPLAY\0000", "1.0", null, "Marque d'essai", "Marque d'essai", "oem2.inf", true, "Marque d'essai"),
             new DriverEntry("Périphérique d'essai", null, DriverGroup.Other, @"ROOT\ESSAI", null, null, null, null, null, false, null),
         ],
         new HardwareProfile { Gpus = [Inventory.Inventory.Gpus[0].Info] });

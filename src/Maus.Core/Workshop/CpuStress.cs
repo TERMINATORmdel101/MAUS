@@ -63,7 +63,7 @@ public static class CpuStress
         CpuStressMode.Fma => T("AVX2 et FMA (256 bits)"),
         CpuStressMode.Avx512 => T("AVX-512 (512 bits)"),
         CpuStressMode.Memory => Vector256.IsHardwareAccelerated ? T("vecteurs 256 bits sur un tableau de 8 Mo par fil (caches et mémoire vive)") : T("SSE2 sur un tableau de 8 Mo par fil (caches et mémoire vive)"),
-        _ => T("mélange : SHA-256, matrices, nombres premiers"),
+        _ => T("SHA-256, matrices et nombres premiers"),
     };
 
     /// <summary>Calcul d'un tour pour ce mode (le mélange du test processeur pour <see cref="CpuStressMode.Automatic"/>).</summary>
