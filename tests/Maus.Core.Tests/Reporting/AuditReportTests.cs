@@ -27,6 +27,7 @@ public class AuditReportTests
                         Explanation = "e",
                         Followed = [new FollowedItem("Imprimante de Marie", "1.0")],
                         FormerCurrent = "ancien texte",
+                        ShortCurrent = "texte court",
                         State = new WantedState("situation"),
                         Measures = new Dictionary<string, double> { ["count"] = 1 },
                     },
@@ -38,6 +39,7 @@ public class AuditReportTests
         Assert.DoesNotContain("Imprimante de Marie", json, StringComparison.Ordinal);
         Assert.DoesNotContain("Followed", json, StringComparison.Ordinal);
         Assert.DoesNotContain("ancien texte", json, StringComparison.Ordinal);
+        Assert.DoesNotContain("texte court", json, StringComparison.Ordinal);
         Assert.DoesNotContain("situation", json, StringComparison.Ordinal);
         Assert.Contains("Pilotes hors Microsoft", json, StringComparison.Ordinal);
 

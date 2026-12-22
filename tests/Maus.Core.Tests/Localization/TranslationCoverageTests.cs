@@ -24,6 +24,37 @@ public partial class TranslationCoverageTests
         Assert.True(missing.Count == 0, $"{missing.Count} texte(s) sans traduction « {language} » :\n" + string.Join("\n", missing.Take(40)));
     }
 
+    /// <summary>
+    /// L'outil et le test précédent ne lisent que les textes écrits en entier dans l'appel : une condition, une chaîne $"…" ou un
+    /// bout de phrase ajouté s'afficherait en français dans toutes les langues.
+    /// </summary>
+    [Fact]
+    public void Every_translated_text_can_be_read_in_the_code()
+    {
+        var wrong = SourceFiles().SelectMany(file => UnreadableCalls(File.ReadAllText(file)).Select(call => Path.GetFileName(file) + " : " + call)).ToList();
+
+        Assert.True(wrong.Count == 0, "Écrire T(\"…\"), T(\"… {0}\", valeur) ou condition ? T(\"…\") : T(\"…\") :\n" + string.Join("\n", wrong));
+    }
+
+    [Theory]
+    [InlineData("""T("Un texte.")""", true)]
+    [InlineData("""T("Un texte " + "coupé.")""", true)]
+    [InlineData("""T("{0} sur 100", score)""", true)]
+    [InlineData("""Texts.T(rule.Title)""", true)]
+    [InlineData("""T(fix.Title ?? rule.Advice ?? rule.Title)""", true)]
+    [InlineData("""ok ? T("Oui") : T("Non")""", true)]
+    [InlineData("""T(ok ? "Oui" : "Non")""", false)]
+    [InlineData("""T(ok ? oui : non)""", false)]
+    [InlineData("""T($"Score : {score}")""", false)]
+    [InlineData("""T(@"Dossier")""", false)]
+    [InlineData("""T("Début " + suite)""", false)]
+    [InlineData("""T("Début " + (ok ? "oui" : "non"))""", false)]
+    [InlineData("""T(titre + " fin")""", false)]
+    [InlineData("""T(titre ?? "Sans titre")""", false)]
+    [InlineData("""T(string.Join(" ", mots))""", false)]
+    public void Only_whole_texts_and_named_values_can_be_translated(string code, bool readable) =>
+        Assert.Equal(readable, !UnreadableCalls(code).Any());
+
     [Theory]
     [MemberData(nameof(Languages))]
     public void Translations_keep_the_same_placeholders(string language)
@@ -110,15 +141,10 @@ public partial class TranslationCoverageTests
     /// </summary>
     internal static HashSet<string> SourceTexts([CallerFilePath] string here = "")
     {
-        var root = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(here)!, "..", "..", "..", "src"));
+        var root = SourceFolder(here);
         var texts = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var file in Directory.EnumerateFiles(root, "*.cs", SearchOption.AllDirectories))
+        foreach (var file in SourceFiles(here))
         {
-            if (file.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal))
-            {
-                continue;
-            }
-
             foreach (Match match in TCall().Matches(File.ReadAllText(file)))
             {
                 texts.Add(Regex.Unescape(string.Concat(match.Groups["piece"].Captures.Select(c => c.Value))));
@@ -138,6 +164,21 @@ public partial class TranslationCoverageTests
 
         return texts;
     }
+
+    private static string SourceFolder(string here) => Path.GetFullPath(Path.Combine(Path.GetDirectoryName(here)!, "..", "..", "..", "src"));
+
+    private static IEnumerable<string> SourceFiles([CallerFilePath] string here = "") =>
+        Directory.EnumerateFiles(SourceFolder(here), "*.cs", SearchOption.AllDirectories)
+            .Where(file => !file.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal));
+
+    /// <summary>
+    /// Appels de T( dont le texte n'est ni une chaîne simple entière, ni une valeur nommée (texte d'un catalogue, relevé à part). La
+    /// déclaration de T elle-même et sa mention dans un commentaire ne sont pas des appels.
+    /// </summary>
+    private static IEnumerable<string> UnreadableCalls(string code) =>
+        AnyTCall().Matches(code)
+            .Where(call => !ReadableText().IsMatch(code, call.Index + call.Length))
+            .Select(call => code[call.Index..Math.Min(code.Length, call.Index + 80)].ReplaceLineEndings(" "));
 
     private static readonly string[] RuleFields =
         ["[].title", "[].explanation", "[].advice", "[].category", "[].expectedLabel", "[].labels.0", "[].labels.1", "[].fix.title", "[].fix.gain", "[].fix.risk", "[].fix.warning"];
@@ -191,6 +232,13 @@ public partial class TranslationCoverageTests
 
     [GeneratedRegex(@"(?:(?<![\w.])|(?<=Texts\.))T\(\s*""(?<piece>(?:[^""\\]|\\.)*)""(?:\s*\+\s*""(?<piece>(?:[^""\\]|\\.)*)"")*")]
     private static partial Regex TCall();
+
+    [GeneratedRegex(@"(?:(?<![\w.])(?<!static string )|(?<=Texts\.))T\(")]
+    private static partial Regex AnyTCall();
+
+    /// <summary>Une chaîne simple (coupée ou non) ou des noms (a.B ?? c.D), puis la fin du premier argument.</summary>
+    [GeneratedRegex(@"\G\s*(?:""(?:[^""\\]|\\.)*""(?:\s*\+\s*""(?:[^""\\]|\\.)*"")*|[A-Za-z_][\w.]*(?:\s*\?\?\s*[A-Za-z_][\w.]*)*)\s*[,)]")]
+    private static partial Regex ReadableText();
 
     [GeneratedRegex(@"\{\d+(?::[^}]*)?\}")]
     private static partial Regex PlaceholderPattern();

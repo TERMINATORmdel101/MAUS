@@ -90,6 +90,12 @@ public sealed record Finding
     /// </summary>
     public WantedState? State { get; init; }
 
+    /// <summary>
+    /// <see cref="Current"/> sans la marque ni le modèle du matériel (« SSD NVMe »), pour la configuration du résumé « Demander de l'aide » ;
+    /// <c>null</c> : <see cref="Current"/> convient. Jamais exporté.
+    /// </summary>
+    public string? ShortCurrent { get; init; }
+
     /// <summary>Valeur attendue ou recommandée.</summary>
     public string? Expected { get; init; }
 

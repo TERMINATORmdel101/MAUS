@@ -39,6 +39,11 @@ internal static class FixCommands
                     output.WriteLine(T("      ATTENTION : {0}", Shown(change.Warning)));
                 }
 
+                if (change.EngineQuestion is not null)
+                {
+                    output.WriteLine(T("      ATTENTION : {0}", Shown(change.EngineQuestion)));
+                }
+
                 if (change.Risk is not null)
                 {
                     output.WriteLine(T("      Risque : {0}", Shown(change.Risk)));

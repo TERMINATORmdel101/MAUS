@@ -118,7 +118,8 @@ public sealed class PreferencesTests : IDisposable
         var finding = results.Single().Findings.Single(f => f.Id == "M06.taskview");
         Assert.Equal(FindingStatus.Info, finding.Status);
         Assert.Equal(FindingStatus.Improvable, finding.AcknowledgedFrom);
-        Assert.Contains("voulu", finding.Advice, StringComparison.Ordinal);
+        // Ce conseil est recopié dans les rapports : il reste vrai pour une autre personne que celle qui a posé la marque.
+        Assert.StartsWith("Marqué « voulu » sur ce PC le ", finding.Advice, StringComparison.Ordinal);
         Assert.DoesNotContain(FixEngine.Plan(engine, results, wanted), c => c.Id == "M06.taskview");
     }
 

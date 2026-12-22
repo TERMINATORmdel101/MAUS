@@ -1144,6 +1144,45 @@ public class RiskyChangesAuditModuleTests
         Assert.Equal(FindingStatus.Ok, findings.Single(f => f.Id == "M01.defender-realtime").Status);
     }
 
+    /// <summary>Le nom de la stratégie reste dans l'explication ; la valeur constatée, la première phrase et le conseil s'en passent.</summary>
+    [Theory]
+    [InlineData(true, FindingStatus.Warning, "active, mais un réglage imposé à Windows demande de la couper", "Un réglage imposé à Windows demande de couper la protection en temps réel, mais Microsoft Defender indique qu'elle reste active.")]
+    [InlineData(false, FindingStatus.Problem, "coupée par un réglage imposé à Windows", "Microsoft Defender est coupé par un réglage imposé à Windows.")]
+    public async Task A_policy_against_realtime_protection_is_said_in_plain_words(bool active, FindingStatus status, string current, string why)
+    {
+        const string Policy = "DisableRealtimeMonitoring";
+        var pc = new M01Pc();
+        pc.Registry.Set(Hklm, @"SOFTWARE\Policies\Microsoft\Windows Defender\Real-Time Protection", Policy, 1);
+        pc.Cim.Answer(RiskyChangesAuditModule.DefenderStatusQuery, CimScopes.Defender, new Dictionary<string, object?> { ["RealTimeProtectionEnabled"] = active, ["IsTamperProtected"] = true });
+
+        var findings = await pc.RunAsync();
+        var finding = findings.Single(f => f.Id == "M01.defender-realtime");
+
+        Assert.Equal((status, current), (finding.Status, finding.Current));
+        Assert.Equal(why, Maus.Core.Simple.SimpleVerdict.WhyOf(finding));
+        Assert.EndsWith(Policy + " = 1.", finding.Explanation, StringComparison.Ordinal);
+        Assert.DoesNotContain(Policy, finding.Advice, StringComparison.Ordinal);
+        Assert.Contains("onglet Corrections", finding.Advice, StringComparison.Ordinal);
+        Assert.Contains(pc.Module.Plan(pc.CreateContext(), findings), c => c.Id == "M01.defender-realtime");
+    }
+
+    /// <summary>MAUS ne corrige rien sur un PC géré : le conseil n'annonce pas de correction. Le constat, lui, reste le même.</summary>
+    [Theory]
+    [InlineData(true, FindingStatus.Warning, "active, mais un réglage imposé à Windows demande de la couper")]
+    [InlineData(false, FindingStatus.Problem, "coupée par un réglage imposé à Windows")]
+    public async Task On_a_managed_pc_the_realtime_policy_advice_points_to_the_it_department(bool active, FindingStatus status, string current)
+    {
+        var pc = new M01Pc { HardwareManaged = true };
+        pc.Registry.Set(Hklm, @"SOFTWARE\Policies\Microsoft\Windows Defender\Real-Time Protection", "DisableRealtimeMonitoring", 1);
+        pc.Cim.Answer(RiskyChangesAuditModule.DefenderStatusQuery, CimScopes.Defender, new Dictionary<string, object?> { ["RealTimeProtectionEnabled"] = active, ["IsTamperProtected"] = true });
+
+        var finding = await pc.RunAsync("M01.defender-realtime");
+
+        Assert.Equal((status, current), (finding.Status, finding.Current));
+        Assert.DoesNotContain("onglet Corrections", finding.Advice, StringComparison.Ordinal);
+        Assert.Equal("Si personne ne l'a voulu, signalez-le au service informatique qui gère ce PC.", finding.Advice);
+    }
+
     [Theory]
     [InlineData(false, false, true)]
     [InlineData(true, false, false)] // Déjà active : ne pas conseiller de l'activer.

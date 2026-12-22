@@ -184,6 +184,7 @@ public sealed class HardwareHealthModule : IAuditModule
             Status = disk.IsHdd ? FindingStatusExtensions.ForDeviation(Severity.Medium) : FindingStatus.Ok,
             Severity = Severity.Medium,
             Current = $"{disk.MediaLabel} ({disk.Name})",
+            ShortCurrent = disk.MediaLabel,
             Expected = "SSD",
             Explanation = T("Le lecteur {0}: contient Windows. Sur un disque dur, le démarrage, les mises à jour et l'ouverture des applications "
                 + "sont plusieurs fois plus lents que sur un SSD.", systemLetter),

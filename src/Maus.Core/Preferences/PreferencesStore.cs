@@ -381,19 +381,20 @@ public static class Acknowledgements
 
             if (preferences.AcknowledgementFor(finding) is { } mark)
             {
+                // Les rapports recopient ce conseil : il ne dit pas « par vous » à la personne qui les reçoit.
                 return finding with
                 {
                     Status = FindingStatus.Info,
                     AcknowledgedFrom = finding.Status,
                     Fixable = false,
-                    Advice = T("Marqué « voulu » par vous le {0:d}. MAUS le signalera de nouveau si la situation change.", mark.At.ToLocalTime()),
+                    Advice = T("Marqué « voulu » sur ce PC le {0:d}. MAUS le signalera de nouveau si la situation change.", mark.At.ToLocalTime()),
                 };
             }
 
             // Marque posée dans une autre langue : la valeur ne peut pas être comparée, le constat reste signalé et le dit.
             if (preferences.OtherLanguageMarkFor(finding) is { } other)
             {
-                var note = T("Vous l'aviez marqué « voulu » le {0:d}, quand MAUS était dans une autre langue : MAUS ne peut pas vérifier que la situation est restée la même. Si c'est toujours voulu, marquez-le de nouveau.", other.At.ToLocalTime());
+                var note = T("Marqué « voulu » sur ce PC le {0:d}, quand MAUS était dans une autre langue : MAUS ne peut pas vérifier que la situation est restée la même. Si c'est toujours voulu, marquez-le de nouveau.", other.At.ToLocalTime());
                 return finding with { Advice = finding.Advice is { } advice ? note + " " + advice : note };
             }
 

@@ -107,6 +107,17 @@ public sealed class FixCommandsTests
         Assert.Contains(ValueName, text, StringComparison.Ordinal);
     }
 
+    /// <summary>L'aperçu montre la même mise en garde que <c>--apply</c>, masquée comme le reste de l'aperçu.</summary>
+    [Fact]
+    public void Plan_shows_the_question_of_the_engine()
+    {
+        var output = new StringWriter();
+
+        FixCommands.PrintPlan([Change() with { EngineQuestion = "Logiciel de sécurité d'Alex : lisez ceci." }], output, new PrivacyFilter("Alex", null, null));
+
+        Assert.Contains("ATTENTION : Logiciel de sécurité d'[utilisateur] : lisez ceci.", output.ToString(), StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Plan_masks_the_profile_and_the_sid_but_never_the_identifier_that_apply_expects()
     {

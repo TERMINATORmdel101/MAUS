@@ -21,9 +21,13 @@ public static class ScoreTrends
 
     /// <summary>
     /// Score de l'audit de la semaine (0.8.6) : sans réseau, la liste des logiciels à mettre à jour lui manque. Sa courbe est à
-    /// part, pour ne pas faire croire à une amélioration à côté de ceux des audits lancés à la main.
+    /// part, pour ne pas faire croire à une amélioration à côté de ceux des audits lancés à la main. Il porte le même numéro de
+    /// barème que <see cref="HealthKind"/>.
     /// </summary>
-    public const string WeeklyHealthKind = "health-weekly";
+    public const string WeeklyHealthKind = "health-weekly-v4";
+
+    /// <summary>Score de l'audit de la semaine selon le barème de la 0.8.6 à la 0.8.8.1.</summary>
+    public const string PreviousWeeklyHealthKind = "health-weekly";
 
     /// <summary>Ancien barème (un problème = 12 points, un point à surveiller = 5), avant le 29/09/2026.</summary>
     public const string LegacyHealthKind = "health";
@@ -47,10 +51,21 @@ public static class ScoreTrends
             string.Join('/', findings.Count(f => f.Status == FindingStatus.Problem), findings.Count(f => f.Status == FindingStatus.Warning), findings.Count(f => f.Status == FindingStatus.Improvable)));
     }
 
+    /// <summary>Vrai pour un score de l'audit de la semaine, quel que soit son barème (chaque barème a sa courbe).</summary>
+    public static bool IsWeeklyHealth(string kind) => kind is WeeklyHealthKind or PreviousWeeklyHealthKind;
+
+    /// <summary>
+    /// Types de score qui ont une courbe, dans l'ordre de l'historique. Le premier s'affiche d'office : l'audit de la semaine selon le
+    /// barème précédent, dont la courbe ne bouge plus, passe donc en dernier.
+    /// </summary>
+    public static IReadOnlyList<string> Kinds(IEnumerable<BenchmarkEntry> entries) =>
+        entries.Where(e => e.Stable).Select(e => e.Kind).Distinct(StringComparer.Ordinal).OrderBy(kind => kind == PreviousWeeklyHealthKind).ToList();
+
     public static string Label(string kind) => kind switch
     {
         HealthKind => T("Score de santé"),
         WeeklyHealthKind => T("Score de santé (audit de la semaine, sans réseau)"),
+        PreviousWeeklyHealthKind => T("Score de santé (audit de la semaine, barème précédent)"),
         PreviousHealthKind => T("Score de santé (barème précédent)"),
         OlderHealthKind or LegacyHealthKind => T("Score de santé (ancien barème)"),
         "cpu-multi" => T("Processeur (tous les cœurs)"),
@@ -94,7 +109,8 @@ public static class ScoreTrends
     public static string Unit(string kind) => kind switch
     {
         _ when MeasureHistory.IsMeasure(kind) => MeasureHistory.Unit(kind),
-        HealthKind or PreviousHealthKind or OlderHealthKind or LegacyHealthKind or WeeklyHealthKind => "/100",
+        HealthKind or PreviousHealthKind or OlderHealthKind or LegacyHealthKind => "/100",
+        _ when IsWeeklyHealth(kind) => "/100",
         "ram" or "vram" => T("Go/s"),
         "disk-read" => T("Mo/s"),
         _ when kind.StartsWith(VramKindPrefix, StringComparison.Ordinal) => T("Go/s"),
@@ -108,7 +124,8 @@ public static class ScoreTrends
         ArgumentNullException.ThrowIfNull(kind);
         return kind switch
         {
-            HealthKind or PreviousHealthKind or OlderHealthKind or LegacyHealthKind or WeeklyHealthKind => Platform.StoredValues.IsWithin(score, 0, 100),
+            HealthKind or PreviousHealthKind or OlderHealthKind or LegacyHealthKind => Platform.StoredValues.IsWithin(score, 0, 100),
+            _ when IsWeeklyHealth(kind) => Platform.StoredValues.IsWithin(score, 0, 100),
             _ when MeasureHistory.IsMeasure(kind) => Platform.StoredValues.IsWithin(score, -100, 1000),
             _ => Platform.StoredValues.IsWithin(score, 0, 1e12),
         };

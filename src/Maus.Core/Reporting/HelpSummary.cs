@@ -175,6 +175,13 @@ public static partial class HelpSummary
             Line(T("- Vitesse de la mémoire : {0}", speed));
         }
 
+        // Le type du disque sans son modèle, et la place libre : ce qui n'a pas été lu n'est pas écrit.
+        string?[] windowsDisk = [Value(report, "M11.system-disk", privacy), Value(report, "M11.free-space", privacy) ?? Value(report, "M02.disk-space", privacy)];
+        if (windowsDisk.Any(part => part is not null))
+        {
+            Line(T("- Disque de Windows : {0}", string.Join(", ", windowsDisk.Where(part => part is not null))));
+        }
+
         foreach (var gpu in report.Hardware.Gpus)
         {
             Line(gpu.DriverVersion is { Length: > 0 } driver
@@ -301,7 +308,8 @@ public static partial class HelpSummary
     }
 
     private static string? Value(AuditReport report, string findingId, PrivacyFilter? privacy = null) =>
-        report.Modules.SelectMany(m => m.Findings).FirstOrDefault(f => f.Id == findingId && f.Status != FindingStatus.Unknown) is { Current: { } current }
+        report.Modules.SelectMany(m => m.Findings).FirstOrDefault(f => f.Id == findingId && f.Status != FindingStatus.Unknown) is { Current: { } full } finding
+            && (finding.ShortCurrent ?? full) is var current
             ? Shorten(privacy?.Mask(current) ?? current)
             : null;
 

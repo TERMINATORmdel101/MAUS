@@ -80,7 +80,7 @@ public sealed partial class RiskyChangesAuditModule : IAuditModule
         cancellationToken.ThrowIfCancellationRequested();
 
         // Defender
-        findings.Add(Guard(RealtimeCheck, () => DetectRealtimeProtection(context.Registry, defender, antivirus)));
+        findings.Add(Guard(RealtimeCheck, () => DetectRealtimeProtection(context.Registry, defender, antivirus, managed)));
         findings.Add(Catalog("M01.defender-policy", context.Registry, managed));
         findings.Add(Guard(TamperCheck, () => DetectTamperProtection(defender, antivirus)));
         if (DetectDefenderParts(context.Cim, defender, antivirus, managed) is { } parts)

@@ -63,6 +63,7 @@ public class HardwareHealthModuleTests
         var system = findings.Single(f => f.Id == "M11.system-disk");
         Assert.Equal(FindingStatus.Warning, system.Status);
         Assert.StartsWith("disque dur (HDD)", system.Current, StringComparison.Ordinal);
+        Assert.Equal("disque dur (HDD)", system.ShortCurrent);
         Assert.NotNull(system.Advice);
     }
 

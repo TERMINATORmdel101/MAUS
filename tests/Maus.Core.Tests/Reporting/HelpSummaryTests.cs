@@ -47,6 +47,21 @@ public class HelpSummaryTests
         Assert.DoesNotContain("M06.ok", text, StringComparison.Ordinal);
     }
 
+    /// <summary>Le type du disque et la place libre, jamais le modèle ; une lecture impossible n'écrit rien à la place.</summary>
+    [Fact]
+    public void Configuration_gives_the_type_of_the_windows_disk_and_its_free_space()
+    {
+        var type = F("M11.system-disk", FindingStatus.Ok, "SSD NVMe (Modèle 500)") with { ShortCurrent = "SSD NVMe" };
+        var space = F("M11.free-space", FindingStatus.Ok, "125 Go libres sur 465 Go (26 %)");
+        string Lines(params Finding[] findings) => string.Join('|', HelpSummary.Build(Report(findings), Privacy).Split(Environment.NewLine).Where(l => l.Contains("Disque de Windows", StringComparison.Ordinal)));
+
+        Assert.Equal("- Disque de Windows : SSD NVMe, 125 Go libres sur 465 Go (26 %)", Lines(type, space));
+        Assert.Equal("- Disque de Windows : 125 Go libres sur 465 Go (26 %)", Lines(type with { Status = FindingStatus.Unknown }, space));
+        Assert.Equal("- Disque de Windows : SSD NVMe", Lines(type, space with { Status = FindingStatus.Unknown }));
+        Assert.Equal("- Disque de Windows : SSD NVMe, 125 Go libres sur 465 Go (C:)", Lines(type, F("M02.disk-space", FindingStatus.Ok, "125 Go libres sur 465 Go (C:)")));
+        Assert.Empty(Lines(type with { Status = FindingStatus.Unknown }));
+    }
+
     [Fact]
     public void Unread_controls_of_an_audit_with_rights_are_said_next_to_the_score()
     {

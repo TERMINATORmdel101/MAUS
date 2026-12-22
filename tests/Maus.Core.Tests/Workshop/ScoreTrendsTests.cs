@@ -155,6 +155,42 @@ public class ScoreTrendsTests
         Assert.False(ScoreTrends.IsPossible(ScoreTrends.OlderHealthKind, 150));
     }
 
+    /// <summary>L'audit de la semaine suit la même règle : une courbe par barème, et les scores déjà gardés restent lisibles.</summary>
+    [Fact]
+    public void Each_scale_of_the_weekly_audit_has_its_own_curve()
+    {
+        BenchmarkEntry[] entries = [new("health-weekly", 85, true, Day), new(ScoreTrends.WeeklyHealthKind, 92, true, Day.AddDays(7))];
+
+        Assert.Equal([92.0], ScoreTrends.Series(entries, ScoreTrends.WeeklyHealthKind).Select(e => e.Score));
+        Assert.Equal([85.0], ScoreTrends.Series(entries, ScoreTrends.PreviousWeeklyHealthKind).Select(e => e.Score));
+        Assert.All(entries, e => Assert.True(ScoreTrends.IsWeeklyHealth(e.Kind)));
+        Assert.All(entries, e => Assert.Equal("/100", ScoreTrends.Unit(e.Kind)));
+        Assert.All(entries, e => Assert.False(ScoreTrends.IsPossible(e.Kind, 150)));
+        Assert.False(ScoreTrends.IsWeeklyHealth(ScoreTrends.HealthKind));
+        Assert.Equal("Score de santé (audit de la semaine, sans réseau)", ScoreTrends.Label(ScoreTrends.WeeklyHealthKind));
+        Assert.Equal("Score de santé (audit de la semaine, barème précédent)", ScoreTrends.Label(ScoreTrends.PreviousWeeklyHealthKind));
+
+        // Un nouveau barème change les deux numéros ensemble.
+        Assert.Equal(ScoreTrends.WeeklyHealthKind, ScoreTrends.HealthKind.Replace("health-", "health-weekly-", StringComparison.Ordinal));
+    }
+
+    /// <summary>La première courbe s'affiche d'office : celle du barème précédent, qui ne bouge plus, vient après toutes les autres.</summary>
+    [Fact]
+    public void The_weekly_curve_of_the_previous_scale_is_listed_last()
+    {
+        BenchmarkEntry[] entries =
+        [
+            new(ScoreTrends.PreviousWeeklyHealthKind, 85, true, Day),
+            new(ScoreTrends.PreviousWeeklyHealthKind, 86, true, Day.AddDays(7)),
+            new(ScoreTrends.WeeklyHealthKind, 92, true, Day.AddDays(14)),
+            new("vram", 10, false, Day),
+            new("ram", 20, true, Day),
+        ];
+
+        Assert.Equal([ScoreTrends.WeeklyHealthKind, "ram", ScoreTrends.PreviousWeeklyHealthKind], ScoreTrends.Kinds(entries));
+        Assert.Equal([ScoreTrends.PreviousWeeklyHealthKind], ScoreTrends.Kinds(entries.Take(2)));
+    }
+
     [Fact]
     public void Each_disk_and_graphics_card_has_its_own_curve()
     {

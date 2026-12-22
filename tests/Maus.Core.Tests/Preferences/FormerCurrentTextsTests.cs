@@ -31,9 +31,9 @@ public sealed class FormerCurrentTextsTests
         UserPreferences.Default with { Acknowledged = [new Acknowledgement(id, former, DateTimeOffset.UnixEpoch, language)] };
 
     /// <summary>Audit d'un module avec une marque posée par une version précédente, puis le plan qui en découle.</summary>
-    private static async Task<(Finding Finding, IReadOnlyList<string> Plan)> AuditAsync(IAuditModule module, FakeRegistry registry, string id, string former, string? language)
+    private static async Task<(Finding Finding, IReadOnlyList<string> Plan)> AuditAsync(IAuditModule module, FakeRegistry registry, string id, string former, string? language, FakeCim? cim = null)
     {
-        var context = TestContext.Create(registry).WithPreferences(Marked(id, former, language));
+        var context = TestContext.Create(registry, cim).WithPreferences(Marked(id, former, language));
         var engine = new AuditEngine([module]);
         var results = await engine.RunAsync(context);
         return (results.Single().Findings.Single(f => f.Id == id), [.. FixEngine.Plan(engine, results, context).Select(c => c.Id)]);
@@ -187,6 +187,25 @@ public sealed class FormerCurrentTextsTests
 
         // Un réseau de plus sans pare-feu : ce n'est plus la situation marquée.
         Assert.Null((await AuditAsync(new RiskyChangesAuditModule(), Registry("PublicProfile", "PrivateProfile"), "M01.firewall", firewall, language)).Finding.AcknowledgedFrom);
+    });
+
+    [Theory]
+    [InlineData("fr", "stratégie présente, mais protection active d'après Defender")]
+    [InlineData("en", "policy present, but protection active according to Defender")]
+    [InlineData("es", "directiva presente, pero protección activa según Defender")]
+    [InlineData("de", "Richtlinie vorhanden, aber Schutz laut Defender aktiv")]
+    [InlineData("pt-BR", "política presente, mas proteção ativa segundo o Defender")]
+    public Task A_mark_on_the_former_text_of_an_active_protection_with_a_policy_still_holds(string language, string former) => InLanguageAsync(language, async () =>
+    {
+        const string Id = "M01.defender-realtime";
+        var registry = new FakeRegistry().Set(RegistryHive.LocalMachine, @"SOFTWARE\Policies\Microsoft\Windows Defender\Real-Time Protection", "DisableRealtimeMonitoring", 1);
+        FakeCim Defender(bool active) => new FakeCim().Answer(RiskyChangesAuditModule.DefenderStatusQuery, CimScopes.Defender,
+            new Dictionary<string, object?> { ["RealTimeProtectionEnabled"] = active, ["IsTamperProtected"] = true });
+
+        Assert.Equal(FindingStatus.Warning, (await AuditAsync(new RiskyChangesAuditModule(), registry, Id, former, language, Defender(true))).Finding.AcknowledgedFrom);
+
+        // Protection coupée pour de bon : ce n'est plus la situation marquée.
+        Assert.Null((await AuditAsync(new RiskyChangesAuditModule(), registry, Id, former, language, Defender(false))).Finding.AcknowledgedFrom);
     });
 
     [Fact]

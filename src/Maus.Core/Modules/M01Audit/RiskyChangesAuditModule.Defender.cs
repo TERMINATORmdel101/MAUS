@@ -43,7 +43,8 @@ public sealed partial class RiskyChangesAuditModule
         "les constats restent affichés, mais MAUS ne proposera aucune correction sur ce PC."),
         T("En cas de doute, adressez-vous au service informatique qui gère ce PC."));
 
-    private static Finding DetectRealtimeProtection(IRegistryReader registry, CimQueryResult defender, IReadOnlyList<SecurityProduct>? antivirus)
+    /// <summary>Sur un PC géré, MAUS ne corrige rien : le conseil sur la stratégie renvoie alors au service informatique, sans annoncer de correction.</summary>
+    private static Finding DetectRealtimeProtection(IRegistryReader registry, CimQueryResult defender, IReadOnlyList<SecurityProduct>? antivirus, bool managed)
     {
         var explanation = T("La protection en temps réel analyse chaque fichier au moment où il est ouvert ou téléchargé. " +
             "Sans elle, un logiciel malveillant peut s'exécuter sans être arrêté.");
@@ -51,6 +52,10 @@ public sealed partial class RiskyChangesAuditModule
         var policy = registry.GetDword(Hklm, RealtimePolicyKey, "DisableRealtimeMonitoring") == 1;
         var realtime = defender.First?.GetBool("RealTimeProtectionEnabled");
         var thirdParty = SecurityProduct.ActiveThirdParty(antivirus);
+        var policyName = T(" Réglage en cause : la stratégie DisableRealtimeMonitoring = 1.");
+        var policyAdvice = managed
+            ? ManagedPolicyAdvice
+            : T("Retirer ce réglage : MAUS le propose dans l'onglet Corrections. Sur un PC géré par une entreprise ou une école, voyez plutôt avec son service informatique.");
 
         if (thirdParty is not null && realtime != true)
         {
@@ -58,17 +63,21 @@ public sealed partial class RiskyChangesAuditModule
                 T("assurée par {0}", thirdParty.Name),
                 T("un antivirus actif"),
                 T("Un autre antivirus ({0}) protège ce PC : Microsoft Defender se met alors en retrait. C'est le fonctionnement normal.", thirdParty.Name),
-                policy ? T("La stratégie DisableRealtimeMonitoring est aussi présente : pensez à la supprimer si vous désinstallez un jour cet antivirus.") : null);
+                policy ? T("Un réglage imposé à Windows demande aussi de couper Microsoft Defender (stratégie DisableRealtimeMonitoring). Si vous désinstallez un jour cet antivirus, relancez un audit pour savoir s'il faut retirer ce réglage.") : null);
         }
 
         if (policy && realtime == true)
         {
             return RealtimeCheck.Deviation(
-                T("stratégie présente, mais protection active d'après Defender"),
+                T("active, mais un réglage imposé à Windows demande de la couper"),
                 expected,
-                T("La stratégie DisableRealtimeMonitoring est présente, mais Defender indique que la protection reste active. Mieux vaut retirer cette stratégie. ") + explanation,
-                T("Supprimer la valeur DisableRealtimeMonitoring."),
-                Severity.Medium);
+                T("Un réglage imposé à Windows demande de couper la protection en temps réel, mais Microsoft Defender indique qu'elle reste active. Mieux vaut retirer ce réglage. ") + explanation + policyName,
+                policyAdvice,
+                Severity.Medium) with
+            {
+                // Texte de la 0.8.8 : les marques « voulu » posées dessus valent toujours.
+                FormerCurrent = T("stratégie présente, mais protection active d'après Defender"),
+            };
         }
 
         if (policy)
@@ -76,9 +85,8 @@ public sealed partial class RiskyChangesAuditModule
             return RealtimeCheck.Deviation(
                 T("coupée par un réglage imposé à Windows"),
                 expected,
-                T("Microsoft Defender est coupé par un réglage imposé à Windows. Votre PC n'a plus de protection en temps réel. ") + explanation
-                    + T(" Réglage en cause : la stratégie DisableRealtimeMonitoring = 1."),
-                T("Supprimer la valeur DisableRealtimeMonitoring, puis réactiver la protection dans Sécurité Windows > Protection contre les virus et menaces.")) with
+                T("Microsoft Defender est coupé par un réglage imposé à Windows. Votre PC n'a plus de protection en temps réel. ") + explanation + policyName,
+                managed ? policyAdvice : policyAdvice + " " + T("Si la protection reste coupée ensuite, réactivez-la dans Sécurité Windows > Protection contre les virus et menaces.")) with
             {
                 // Texte de la 0.8.8 : les marques « voulu » posées dessus valent toujours.
                 FormerCurrent = T("coupée par une stratégie (DisableRealtimeMonitoring = 1)"),
