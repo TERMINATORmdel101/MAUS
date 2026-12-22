@@ -43,19 +43,6 @@ public static class BenchmarkTexts
     public static string MeasureInterrupted =>
         T("La mesure a été interrompue pendant plus de {0:0} secondes (mise en veille du PC, par exemple) : ce test n'est pas compté. Relancez le benchmark.", MeasureGap.Limit.TotalSeconds);
 
-    /// <summary>
-    /// À côté de la durée annoncée, qui ne compte pas cette attente : les tests longs à préparer (<see cref="BenchmarkItem.LongPreparation"/>).
-    /// <c>null</c> s'il n'y en a pas ; à faire suivre de <see cref="FixedScreen"/>.
-    /// </summary>
-    public static string? LongPreparation(IEnumerable<BenchmarkItem> items)
-    {
-        var names = string.Join(", ", items.Where(i => i.LongPreparation).Select(i => Name(i.Id)));
-        return names.Length > 0 ? T("Comptez en plus la préparation de « {0} », qui peut prendre plusieurs minutes.", names) : null;
-    }
-
-    /// <summary>Pendant une longue préparation, rien n'est dessiné et aucune touche n'est lue.</summary>
-    public static string FixedScreen => T("L'écran reste fixe pendant cette préparation, et Échap n'agit qu'ensuite.");
-
     /// <summary>Phrase du bilan : à quelle édition appartiennent ces points.</summary>
     public static string EditionNote(BenchmarkReport report) =>
         BenchmarkScoring.EditionOf(report) < BenchmarkScoring.CurrentEdition

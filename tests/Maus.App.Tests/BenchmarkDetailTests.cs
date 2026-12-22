@@ -423,15 +423,13 @@ public sealed class BenchmarkDetailTests
         bench.Fake.Answers["RunBenchmarkAsync"] = args =>
         {
             launches.Add((Maus.Core.Engine.Broker.BenchmarkLaunch)args[0]!);
-            Assert.EndsWith(BenchmarkTexts.FixedScreen, workshop.BenchmarkStatus, StringComparison.Ordinal);
             return new BenchmarkOutcome(0);
         };
 
         Assert.True(workshop.HasBenchmarkDemonstration);
         Assert.StartsWith("Démonstration, sans score : Ville sous la pluie", workshop.BenchmarkDemonstrationText, StringComparison.Ordinal);
         Assert.Contains("Environ 5 minutes", workshop.BenchmarkDemonstrationText, StringComparison.Ordinal);
-        Assert.Contains("Comptez en plus la préparation de « Ville sous la pluie", workshop.BenchmarkDemonstrationText, StringComparison.Ordinal);
-        Assert.EndsWith(BenchmarkTexts.FixedScreen, workshop.BenchmarkDemonstrationText, StringComparison.Ordinal);
+        Assert.EndsWith("rien n'est ajouté à l'historique.", workshop.BenchmarkDemonstrationText, StringComparison.Ordinal);
 
         typeof(WorkshopViewModel).GetProperty(nameof(workshop.IsLatencyRunning))!.SetValue(workshop, true);
         workshop.StartBenchmarkDemonstrationCommand.Execute(null);

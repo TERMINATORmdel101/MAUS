@@ -16,15 +16,7 @@ public enum BenchmarkItemState
 /// <param name="MeasuredSeconds">Durée de la mesure.</param>
 /// <param name="LoadSeconds">Préparation avant l'image, arrondie, pour la durée annoncée seulement.</param>
 /// <param name="State">Noté, ou en démonstration.</param>
-public sealed record BenchmarkItem(string Id, string Device, double MeasuredSeconds, double LoadSeconds, BenchmarkItemState State = BenchmarkItemState.Scored)
-{
-    /// <summary>
-    /// La carte n'a pas encore ses programmes (shaders) : les compiler peut prendre plusieurs minutes, écran fixe. La durée annoncée ne
-    /// les compte pas, la page et les écrans le disent (<see cref="BenchmarkTexts.LongPreparation"/>). À retirer d'une fiche le jour où
-    /// MAUS est livré avec ses programmes déjà compilés.
-    /// </summary>
-    public bool LongPreparation { get; init; }
-}
+public sealed record BenchmarkItem(string Id, string Device, double MeasuredSeconds, double LoadSeconds, BenchmarkItemState State = BenchmarkItemState.Scored);
 
 /// <summary>
 /// Une suite du benchmark : ses tests, dans l'ordre de la passe, et son édition. Deux suites existent, jamais mélangées.
@@ -47,9 +39,9 @@ public sealed class BenchmarkSuite
     private static readonly BenchmarkItem Battle = new("battle", "gpu", 96, 2);
     private static readonly BenchmarkItem MirrorHall = new("raytracing", "rt", 64, 2);
 
-    // Préparations relevées pendant des captures, arrondies vers le haut, une fois les programmes de la carte (shaders) déjà compilés.
-    // Ceux de la ville ont demandé 292 s sur le PC du projet : au premier lancement, et à chaque lancement avec les droits administrateur.
-    private static readonly BenchmarkItem City = new("ville", "gpu", 96, 10) { LongPreparation = true };
+    // Préparations relevées pendant des captures. Les programmes de la carte (shaders) sont livrés déjà compilés, mais le pilote les finit
+    // à la première passe : pour la ville, 8 à 16 s sur les deux cartes du PC du projet (RTX 2080 Ti et puce AMD intégrée), 3 s ensuite.
+    private static readonly BenchmarkItem City = new("ville", "gpu", 96, 10);
     private static readonly BenchmarkItem Earth = new("terre", "gpu", 96, 4);
     private static readonly BenchmarkItem Mountain = new("montagne", "gpu", 96, 7);
 

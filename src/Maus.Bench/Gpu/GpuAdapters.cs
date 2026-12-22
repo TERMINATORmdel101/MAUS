@@ -81,7 +81,8 @@ internal static class GpuAdapters
             adapter.Dispose();
         }
 
-        throw new InvalidOperationException($"Aucune carte graphique du PC ne porte le nom « {card} ». Cartes trouvées : {(names.Count > 0 ? string.Join(", ", names) : "aucune")}.");
+        // Un écran virtuel (casque, partage d'écran) fait voir deux fois la même carte à Windows.
+        throw new InvalidOperationException($"Aucune carte graphique du PC ne porte le nom « {card} ». Cartes trouvées : {(names.Count > 0 ? string.Join(", ", names.Distinct()) : "aucune")}.");
     }
 
     /// <summary>

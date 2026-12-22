@@ -282,18 +282,6 @@ public sealed class BenchmarkSuiteTests
         Completed = true,
     };
 
-    /// <summary>Une préparation de plusieurs minutes n'est pas dans la durée annoncée : elle est nommée à côté, et seulement si le test est lancé.</summary>
-    [Fact]
-    public void A_long_preparation_is_told_beside_the_duration()
-    {
-        Assert.Equal(["ville"], Suites.SelectMany(s => s.Items).Where(i => i.LongPreparation).Select(i => i.Id).Distinct());
-        Assert.Null(BenchmarkTexts.LongPreparation(BenchmarkSuite.Former.Scored));
-        foreach (var items in new[] { BenchmarkSuite.Former.Demonstrations, BenchmarkSuite.New.Scored })
-        {
-            Assert.Equal("Comptez en plus la préparation de « Ville sous la pluie (reflets) », qui peut prendre plusieurs minutes.", BenchmarkTexts.LongPreparation(items));
-        }
-    }
-
     /// <summary>Durée annoncée : mesures, chargements et mises en route des tests lancés, rien d'autre.</summary>
     [Fact]
     public void The_announced_duration_comes_from_the_catalog()

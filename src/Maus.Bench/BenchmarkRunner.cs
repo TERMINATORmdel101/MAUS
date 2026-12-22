@@ -97,7 +97,7 @@ internal sealed class BenchmarkRunner : IDisposable
         _startedOnBattery = Maus.Core.Workshop.BatteryProbe.Read().OnBattery == true;
         try
         {
-            if (!Intro(minutes, BenchmarkTexts.LongPreparation(items), scenes.Count > 0, cpuTests.Count > 0))
+            if (!Intro(minutes, scenes.Count > 0, cpuTests.Count > 0))
             {
                 return Report(false, null);
             }
@@ -313,7 +313,7 @@ internal sealed class BenchmarkRunner : IDisposable
         };
     }
 
-    private bool Intro(int minutes, string? longPreparation, bool gpu, bool cpu)
+    private bool Intro(int minutes, bool gpu, bool cpu)
     {
         var duration = _options.Demonstration
             ? T("Démonstration des nouvelles scènes, sans score, environ {0} minutes", minutes)
@@ -345,12 +345,6 @@ internal sealed class BenchmarkRunner : IDisposable
             _ui.Text(duration, cx, _ui.Height * 0.47f + (96 * s), 26 * s, UiColors.Grey(fade), align: TextAlign.Center);
             var api = BenchmarkTexts.Api(ApiName);
             _ui.Text($"{_device.AdapterName}  ·  {api}  ·  {_cpuName}", cx, _ui.Height * 0.47f + (150 * s), 20 * s, UiColors.Blue(fade), align: TextAlign.Center);
-            if (longPreparation is not null)
-            {
-                _ui.Text(longPreparation, cx, _ui.Height * 0.47f + (200 * s), 20 * s, UiColors.Grey(fade), align: TextAlign.Center);
-                _ui.Text(BenchmarkTexts.FixedScreen, cx, _ui.Height * 0.47f + (230 * s), 20 * s, UiColors.Grey(fade), align: TextAlign.Center);
-            }
-
             _ui.Text(_options.Demonstration ? T("Échap pour arrêter") : T("Ne touchez à rien pendant la mesure. Échap pour arrêter."), cx, _ui.Height - (90 * s), 19 * s, UiColors.Grey(0.8f * fade), align: TextAlign.Center);
             _ui.Flush(cmd);
             _device.Present();
@@ -364,7 +358,7 @@ internal sealed class BenchmarkRunner : IDisposable
         // Chargement (non mesuré), à l'intérieur d'une image : une scène peut y préparer ses données par la carte. Il peut durer plus
         // que la limite de MeasureGap : une veille pendant ce temps ne se distingue pas d'une longue préparation, elle n'est pas cherchée.
         var context = new SceneContext(_device, _shaders, _post) { Light = _options.Light };
-        if (!Interlude(scene.Title, scene.Subtitle, index, total, gpu: true, () => scene.Load(context), ItemOf(scene.Id, scene.Device, scene.Duration).LongPreparation))
+        if (!Interlude(scene.Title, scene.Subtitle, index, total, gpu: true, () => scene.Load(context)))
         {
             return false;
         }
@@ -637,10 +631,9 @@ internal sealed class BenchmarkRunner : IDisposable
 
     /// <summary>
     /// Entre deux tests (rien n'est mesuré ici) : le titre du test qui arrive, les tests déjà passés avec leur image et leur score.
-    /// L'écran arrive en une seconde, puis reste affiché pendant le chargement, qui bloque le dessin et les touches : s'il peut être long
-    /// (<paramref name="longPreparation"/>), l'écran le dit.
+    /// L'écran arrive en une seconde, puis reste affiché pendant le chargement, qui bloque le dessin et les touches.
     /// </summary>
-    private bool Interlude(string title, string subtitle, int index, int total, bool gpu, Action? during, bool longPreparation = false)
+    private bool Interlude(string title, string subtitle, int index, int total, bool gpu, Action? during)
     {
         var pictures = new Dictionary<string, ITexture>();
         var length = 1.1 * Math.Min(1, _options.DurationScale * 4);
@@ -659,7 +652,7 @@ internal sealed class BenchmarkRunner : IDisposable
                 ThrowIfTooHot();
                 _device.BeginFrame();
                 LoadPictures(pictures);
-                DrawInterlude(title, subtitle, index, total, gpu, longPreparation, (float)((_clock.Elapsed.TotalSeconds - start) / length), pictures);
+                DrawInterlude(title, subtitle, index, total, gpu, (float)((_clock.Elapsed.TotalSeconds - start) / length), pictures);
                 _device.Present();
                 Thread.Sleep(10);
             }
@@ -672,7 +665,7 @@ internal sealed class BenchmarkRunner : IDisposable
             _device.BeginFrame();
             during?.Invoke();
             LoadPictures(pictures);
-            DrawInterlude(title, subtitle, index, total, gpu, longPreparation, 1f, pictures);
+            DrawInterlude(title, subtitle, index, total, gpu, 1f, pictures);
             Screenshot("chargement-" + index.ToString(CultureInfo.InvariantCulture), true);
             _device.Present();
             return true;
@@ -701,7 +694,7 @@ internal sealed class BenchmarkRunner : IDisposable
         }
     }
 
-    private void DrawInterlude(string title, string subtitle, int index, int total, bool gpu, bool longPreparation, float progress, Dictionary<string, ITexture> pictures)
+    private void DrawInterlude(string title, string subtitle, int index, int total, bool gpu, float progress, Dictionary<string, ITexture> pictures)
     {
         var cmd = _device.Commands;
         cmd.Clear(_device.BackBuffer, new ColorF(0.014f, 0.018f, 0.03f, 1f));
@@ -746,8 +739,7 @@ internal sealed class BenchmarkRunner : IDisposable
             }
         }
 
-        var preparation = longPreparation ? T("Préparation du test : elle peut prendre plusieurs minutes.") + " " + BenchmarkTexts.FixedScreen : T("Préparation du test…");
-        _ui.Text(preparation, cx, barY + (18 * s), 18 * s, UiColors.Grey(0.85f * ease), align: TextAlign.Center);
+        _ui.Text(T("Préparation du test…"), cx, barY + (18 * s), 18 * s, UiColors.Grey(0.85f * ease), align: TextAlign.Center);
 
         // Les tests du déroulé : image et score de ceux qui sont passés, le nom seul pour les autres.
         const float Margin = 60f;
@@ -782,11 +774,7 @@ internal sealed class BenchmarkRunner : IDisposable
 
         // Bas de l'écran : le matériel et ce que lisent les capteurs pendant la pause.
         var bottom = _ui.Height - (58 * s);
-        if (!longPreparation)
-        {
-            _ui.Text(T("Échap pour arrêter"), Margin * s, bottom, 16 * s, UiColors.Grey(0.7f * ease));
-        }
-
+        _ui.Text(T("Échap pour arrêter"), Margin * s, bottom, 16 * s, UiColors.Grey(0.7f * ease));
         var hardware = gpu ? _device.AdapterName : _cpuName;
         if (BenchmarkSensorText.Live(_sensors.Latest, gpu ? "gpu" : "cpu") is { } live)
         {

@@ -158,41 +158,25 @@ public sealed partial class WorkshopViewModel
     {
         get
         {
-            var items = LaunchedItems(BenchmarkScope.Value);
-            return T("Durée : environ {0} minutes", BenchmarkSuite.Minutes(items).ToString("0", Texts.Culture)) + (LongPreparation(items) is { } note ? ". " + note : "");
+            var scope = BenchmarkScope.Value;
+            var rayTracing = BenchmarkIncludeRayTracing && BenchmarkApi.Value == "d3d12";
+            var items = BenchmarkSuite.Current.Scored.Where(i => i.Device switch
+            {
+                "cpu" => scope != "gpu",
+                "rt" => scope != "cpu" && rayTracing,
+                _ => scope != "cpu",
+            });
+            return T("Durée : environ {0} minutes", BenchmarkSuite.Minutes(items).ToString("0", Texts.Culture));
         }
     }
-
-    /// <summary>Les tests que ces réglages lancent.</summary>
-    private List<BenchmarkItem> LaunchedItems(string scope)
-    {
-        if (scope == BenchmarkSuite.DemonstrationScope)
-        {
-            return [.. BenchmarkSuite.Current.Demonstrations];
-        }
-
-        var rayTracing = BenchmarkIncludeRayTracing && BenchmarkApi.Value == "d3d12";
-        return [.. BenchmarkSuite.Current.Scored.Where(i => i.Device switch
-        {
-            "cpu" => scope != "gpu",
-            "rt" => scope != "cpu" && rayTracing,
-            _ => scope != "cpu",
-        })];
-    }
-
-    /// <summary>Ce que la durée ne compte pas, et pourquoi l'écran reste fixe ; <c>null</c> si aucun de ces tests n'est long à préparer.</summary>
-    private static string? LongPreparation(IEnumerable<BenchmarkItem> items) =>
-        BenchmarkTexts.LongPreparation(items) is { } note ? note + " " + BenchmarkTexts.FixedScreen : null;
 
     /// <summary>La suite livrée a des scènes à regarder sans score : leur bouton se montre.</summary>
     public bool HasBenchmarkDemonstration { get; } = BenchmarkSuite.Current.Demonstrations.Any();
 
-    public string BenchmarkDemonstrationText { get; } = Appearance.Announcer.Join(
-        T(
-            "Démonstration, sans score : {0}. Environ {1} minutes en plein écran ; rien n'est ajouté à l'historique.",
-            string.Join(", ", BenchmarkSuite.Current.Demonstrations.Select(i => BenchmarkTexts.Name(i.Id))),
-            BenchmarkSuite.Minutes(BenchmarkSuite.Current.Demonstrations).ToString("0", Texts.Culture)),
-        LongPreparation(BenchmarkSuite.Current.Demonstrations));
+    public string BenchmarkDemonstrationText { get; } = T(
+        "Démonstration, sans score : {0}. Environ {1} minutes en plein écran ; rien n'est ajouté à l'historique.",
+        string.Join(", ", BenchmarkSuite.Current.Demonstrations.Select(i => BenchmarkTexts.Name(i.Id))),
+        BenchmarkSuite.Minutes(BenchmarkSuite.Current.Demonstrations).ToString("0", Texts.Culture));
 
     public bool IsBenchmarkRunning
     {
@@ -674,9 +658,6 @@ public sealed partial class WorkshopViewModel
             {
                 BenchmarkStatus = T("Benchmark lancé en mode limité : la température du processeur n'est pas suivie (elle demande toutes les fonctionnalités). Échap l'arrête à tout moment.");
             }
-
-            // Une longue préparation est la seule exception à « Échap l'arrête à tout moment ».
-            BenchmarkStatus = Appearance.Announcer.Join(BenchmarkStatus, LongPreparation(LaunchedItems(scope)));
 
             // Lancé par le moteur, qui vérifie les réglages : il lit aussi la température du processeur pour le rapport. Avec ses
             // droits, le benchmark n'écrit rien dans le profil : il rend sa passe, que cette fenêtre garde elle-même, sans droits.
