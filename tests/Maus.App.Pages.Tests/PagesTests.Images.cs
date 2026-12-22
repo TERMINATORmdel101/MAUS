@@ -412,7 +412,7 @@ public sealed partial class PagesTests
         double.IsNaN(window.Width) ? Math.Min(window.MaxWidth, 640) : window.Width - 16,
         double.IsNaN(window.Height) || window.SizeToContent is SizeToContent.Height or SizeToContent.WidthAndHeight ? double.PositiveInfinity : window.Height - 39);
 
-    /// <summary>Ce que MAUS lit lui-même, sans passer par le moteur : lecteurs, cartes graphiques, batterie et version de Windows sont inventés.</summary>
+    /// <summary>Ce que MAUS lit lui-même, sans passer par le moteur : lecteurs, Corbeille, cartes graphiques, batterie et version de Windows sont inventés.</summary>
     private static void UseInventedPc(MainViewModel model)
     {
         model.ReadHasBattery = () => true;
@@ -420,6 +420,7 @@ public sealed partial class PagesTests
         const BindingFlags any = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
         var workshop = model.Workshop;
         typeof(WorkshopViewModel).GetProperty(nameof(WorkshopViewModel.ReadDrives), any)!.SetValue(workshop, InventedPc.Drives);
+        typeof(WorkshopViewModel).GetProperty(nameof(WorkshopViewModel.ReadRecycleBin), any)!.SetValue(workshop, InventedPc.RecycleBin);
         typeof(WorkshopViewModel).GetProperty(nameof(WorkshopViewModel.GpuProvider), any)!.SetValue(workshop, new InventedPc.GraphicsMemory());
         typeof(WorkshopViewModel).GetField("<HasBattery>k__BackingField", any)!.SetValue(workshop, true);
     }
@@ -440,6 +441,7 @@ public sealed partial class PagesTests
                 await UntilAsync(() => workshop.Drive is not null, "Stockage, lecture des lecteurs");
                 workshop.ScanCommand.Execute(null);
                 await UntilAsync(() => workshop.HasLargestFiles && workshop.IsNotScanning, "Stockage, fin de l'analyse");
+                await UntilAsync(() => workshop.SpaceLines[0].Size != Texts.T("Taille : pas encore lue."), "Stockage, lecture de la Corbeille");
                 break;
             default:
                 break;
