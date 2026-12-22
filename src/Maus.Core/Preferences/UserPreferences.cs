@@ -60,7 +60,8 @@ public enum OverlayCorner
 /// de MAUS à ce moment-là : si la situation change, MAUS le signale de nouveau.
 /// </summary>
 /// <param name="State">Situation comparée à la place du texte quand le constat en donne une (<see cref="Finding.State"/>) ; <c>null</c> sinon, et pour une marque plus ancienne.</param>
-public sealed record Acknowledgement(string FindingId, string? Current, DateTimeOffset At, string? Language = null, WantedState? State = null)
+/// <param name="Item">Appareil sur lequel la marque a été posée (<see cref="Finding.MeasuredItem"/>) : elle ne vaut pas pour un autre à la même place ; <c>null</c> si le constat n'en nomme pas, et pour une marque plus ancienne.</param>
+public sealed record Acknowledgement(string FindingId, string? Current, DateTimeOffset At, string? Language = null, WantedState? State = null, string? Item = null)
 {
     /// <summary>Longueur la plus grande d'une valeur gardée, celle que le moteur accepte (<c>prefs.save</c>).</summary>
     public const int MaxCurrentLength = 2000;
@@ -225,7 +226,7 @@ public sealed record UserPreferences
         ArgumentNullException.ThrowIfNull(finding);
         return this with
     {
-        Acknowledged = [.. Acknowledged.Where(a => a.FindingId != finding.Id), new Acknowledgement(finding.Id, Acknowledgement.Bounded(finding.Current), now, Localization.Texts.Language, StateOf(finding) is { } state ? state with { Gap = WantedGap.AnyIncrease } : null)],
+        Acknowledged = [.. Acknowledged.Where(a => a.FindingId != finding.Id), new Acknowledgement(finding.Id, Acknowledgement.Bounded(finding.Current), now, Localization.Texts.Language, StateOf(finding) is { } state ? state with { Gap = WantedGap.AnyIncrease } : null, Acknowledgement.Bounded(finding.MeasuredItem))],
     };
     }
 
@@ -240,7 +241,7 @@ public sealed record UserPreferences
     /// situation est la même, le constat est de nouveau signalé (<see cref="OtherLanguageMarkFor"/>) jusqu'à ce que
     /// l'utilisateur le marque de nouveau, avec la confirmation du moteur. Quand la marque et le constat donnent leur
     /// situation (<see cref="Finding.State"/>), c'est elle qui est comparée, dans toutes les langues ; à situation de même nature, le
-    /// même verdict écrit mot pour mot tient toujours.
+    /// même verdict écrit mot pour mot tient toujours. Quand la marque et le constat nomment chacun leur appareil, il doit être le même.
     /// </summary>
     public Acknowledgement? AcknowledgementFor(Finding finding)
     {
@@ -248,8 +249,16 @@ public sealed record UserPreferences
         return Acknowledged.FirstOrDefault(a => a.FindingId == finding.Id && IsSameSituation(a, finding));
     }
 
+    private static bool IsOtherItem(Acknowledgement mark, Finding finding) =>
+        mark.Item is { } marked && Acknowledgement.Bounded(finding.MeasuredItem) is { } item && !string.Equals(marked, item, StringComparison.Ordinal);
+
     private static bool IsSameSituation(Acknowledgement mark, Finding finding)
     {
+        if (IsOtherItem(mark, finding))
+        {
+            return false;
+        }
+
         var current = Acknowledgement.Bounded(finding.Current);
         if (mark.State is { } marked && StateOf(finding) is { } state)
         {
@@ -272,7 +281,7 @@ public sealed record UserPreferences
     {
         ArgumentNullException.ThrowIfNull(finding);
         return AcknowledgementFor(finding) is null
-            ? Acknowledged.FirstOrDefault(a => a.FindingId == finding.Id && IsOtherLanguage(a))
+            ? Acknowledged.FirstOrDefault(a => a.FindingId == finding.Id && IsOtherLanguage(a) && !IsOtherItem(a, finding))
             : null;
     }
 

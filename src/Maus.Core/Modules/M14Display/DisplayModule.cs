@@ -20,6 +20,9 @@ public sealed class DisplayModule : IAuditModule
     internal const string AdvancedDisplayPage = "ms-settings:display-advanced";
     internal const string GraphicsPage = "ms-settings:display-advancedgraphics";
 
+    /// <summary>À partir de cette part de la fréquence maximale, l'écart n'est qu'une information (choisi par MAUS, annoncé par ThresholdNotes).</summary>
+    internal const double SmallRefreshGap = 0.9;
+
     private readonly IDisplayConfigReader _reader;
 
     public DisplayModule()
@@ -183,6 +186,25 @@ public sealed class DisplayModule : IAuditModule
                 Current = $"{Hz(current)} Hz",
                 Expected = T("{0} Hz (maximum en {1})", max, resolution),
                 Explanation = explanation,
+            };
+        }
+
+        // Fréquence d'origine d'un écran qui en propose une un peu plus haute : le bouton d'essai reste, sans rien demander.
+        if (current >= max * SmallRefreshGap)
+        {
+            return new Finding
+            {
+                Id = id,
+                Title = title,
+                Category = screen.Category,
+                Status = FindingStatus.Info,
+                Severity = Severity.Info,
+                Current = $"{Hz(current)} Hz",
+                Expected = T("{0} Hz (maximum en {1})", max, resolution),
+                Explanation = T("Votre écran propose {0} Hz et tourne à {1} Hz : l'écart est faible et peut être un choix (fréquence d'origine de l'écran).", max, Hz(current)),
+                Advice = T("Rien d'obligatoire : le bouton « Essayer la fréquence maximale » permet de comparer."),
+                SettingsPage = AdvancedDisplayPage,
+                Fixable = true,
             };
         }
 

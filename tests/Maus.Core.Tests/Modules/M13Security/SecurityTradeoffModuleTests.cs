@@ -393,8 +393,31 @@ public class SecurityTradeoffModuleTests
     [InlineData(8L, 3L, "Strengthened")]
     [InlineData(72L, 3L, "Strengthened")]
     [InlineData(8264L, 3L, "Strengthened")]
+    [InlineData(8396872L, 3L, "Strengthened")]
+    [InlineData(16777280L, 3L, "Strengthened")]
+    [InlineData(67108928L, 3L, "Strengthened")]
+    [InlineData(4L, 3L, "Unrecognized")]
+    [InlineData(76L, 3L, "Unrecognized")]
+    [InlineData(8L, null, "Unrecognized")]
+    [InlineData(8L, 0L, "Unrecognized")]
+    [InlineData(7L, 3L, "Disabled")]
     public void Mitigation_overrides_are_interpreted(long? overrideValue, long? mask, string expected) =>
         Assert.Equal(Enum.Parse<MitigationState>(expected), CpuMitigationOverrides.Evaluate(overrideValue, mask));
+
+    [Fact]
+    public async Task An_unrecognised_mitigation_value_is_only_an_information()
+    {
+        var registry = new FakeRegistry()
+            .Set(RegistryHive.LocalMachine, SecurityTradeoffModule.MemoryManagementKey, "FeatureSettingsOverride", 4)
+            .Set(RegistryHive.LocalMachine, SecurityTradeoffModule.MemoryManagementKey, "FeatureSettingsOverrideMask", 3);
+
+        var finding = Get(await Run(registry), "M13.cpu-mitigations");
+
+        Assert.Equal(FindingStatus.Info, finding.Status);
+        Assert.StartsWith("valeur non reconnue, sans demande connue de désactivation (", finding.Current, StringComparison.Ordinal);
+        Assert.False(finding.Fixable);
+        Assert.Null(finding.Advice);
+    }
 
     [Fact]
     public void Registry_numbers_are_parsed_from_every_value_type()

@@ -30,6 +30,7 @@ public sealed class ThresholdNotesTests
     [InlineData("M09.driver.nvidia-rtx-4070")]
     [InlineData("M11.disk-0-reliability")]
     [InlineData("M11.disk-0-nvme")]
+    [InlineData("M14.refresh.display-1")]
     [InlineData("M18.wifi")]
     [InlineData("M02.whea-corrected")]
     [InlineData("M02.storage-resets")]

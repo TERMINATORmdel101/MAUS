@@ -86,6 +86,22 @@ public class CheckedPreferencesTests
         Assert.Same(marked, EngineServer.CheckedPreferences(marked));
     }
 
+    /// <summary>L'appareil gardé avec une marque limite ce qu'elle cache : le changer demande la confirmation du moteur.</summary>
+    [Fact]
+    public void A_mark_for_another_device_is_asked_again_and_its_length_is_bounded()
+    {
+        var old = Wanted("M14.refresh.display-1") with { Item = "ZX27" };
+
+        Assert.True(LocalMausEngine.IsKnownAcknowledgement(old with { Item = "ZX27" }, [old]));
+        Assert.False(LocalMausEngine.IsKnownAcknowledgement(old with { Item = "QW32" }, [old]));
+        Assert.False(LocalMausEngine.IsKnownAcknowledgement(old with { Item = null }, [old]));
+        Assert.Throws<EngineException>(() => EngineServer.CheckedPreferences(UserPreferences.Default with { Acknowledged = [old with { Item = new string('v', 2001) }] }));
+
+        var marked = UserPreferences.Default.Acknowledge(
+            new Finding { Id = "M99.x", Title = "t", Status = FindingStatus.Warning, Current = "c", Explanation = "e", MeasuredItem = new string('v', 5000) }, DateTimeOffset.UnixEpoch);
+        Assert.Same(marked, EngineServer.CheckedPreferences(marked));
+    }
+
     [Fact]
     public void Undefined_enumerations_and_profiles_are_refused()
     {

@@ -227,6 +227,26 @@ public sealed class PreferencesTests : IDisposable
         Assert.Null(preferences.AcknowledgementFor(finding with { Status = FindingStatus.Problem }));
     }
 
+    /// <summary>Le nom de l'appareil fait l'aller-retour du fichier, et un nom trop long y est borné sans rendre le fichier « abîmé ».</summary>
+    [Theory]
+    [InlineData(10)]
+    [InlineData(5000)]
+    public void The_device_of_a_mark_survives_the_file(int length)
+    {
+        Finding On(string device) => new() { Id = "M99.x", Title = "t", Status = FindingStatus.Warning, Current = "60 Hz", Explanation = "e", MeasuredItem = device };
+        var device = new string('a', length);
+        var marked = UserPreferences.Default.Acknowledge(On(device), DateTimeOffset.Now);
+        new FilePreferencesStore(_directory, new Protector()).Save(marked with { Acknowledged = [marked.Acknowledged[0] with { Item = device }] });
+        var store = new FilePreferencesStore(_directory, new Protector());
+
+        var read = store.Load();
+
+        Assert.Equal(PreferencesFileState.Read, store.State);
+        Assert.Same(read, Maus.Core.Engine.Broker.EngineServer.CheckedPreferences(read));
+        Assert.NotNull(read.AcknowledgementFor(On(device)));
+        Assert.Null(read.AcknowledgementFor(On(device + "b")));
+    }
+
     /// <summary>La 0.8.5 gardait la valeur sans limite : une seule marque longue ne doit pas faire refuser tous les choix par le moteur.</summary>
     [Fact]
     public void A_long_mark_of_0_8_5_is_bounded_at_read_and_stays_valid_for_the_same_value()

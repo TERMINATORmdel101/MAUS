@@ -116,7 +116,7 @@ public sealed class BackupModule : IAuditModule
                 Severity = Severity.Low,
                 Current = T("activée sur C: · {0}", points),
                 Expected = T("activée, avec un point récent"),
-                Explanation = T("Un point de restauration permet de revenir à l'état d'avant une mise à jour, un pilote ou un réglage qui pose problème, sans toucher à vos documents. Windows en crée lors des mises à jour importantes, et MAUS avant chacune de ses corrections.")
+                Explanation = T("Un point de restauration permet de revenir à l'état d'avant une mise à jour, un pilote ou un réglage qui pose problème, sans toucher à vos documents. Windows en crée lors des mises à jour importantes, et MAUS en propose un avant ses corrections.")
                     + " " + PointInTimeNote
                     + " " + T("Les deux restaurations partagent la même place sur le disque : quand elle manque, les points les plus anciens partent d'abord, ceux de MAUS compris."),
                 Advice = noRecentPoint

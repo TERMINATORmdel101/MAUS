@@ -463,6 +463,9 @@ public static class NewPartView
     {
         // Le titre entier : le nom d'une pièce peut être le début de celui d'une autre (« 4070 » et « 4070 Ti »).
         bool Titled(PartCheck c, params string[] titles) => name.Length > 0 && titles.Any(title => string.Equals(c.Title.Trim(), title.Trim(), StringComparison.OrdinalIgnoreCase));
+
+        // Deux disques du même nom : leur numéro suit le nom, entre parenthèses (PhysicalDiskInfo.TitleName).
+        bool TitledDisk(PartCheck c, params string[] titles) => Titled(c, titles) || (name.Length > 0 && titles.Any(title => c.Title.StartsWith(title.Trim() + " (", StringComparison.OrdinalIgnoreCase)));
         switch (kind)
         {
             case PartKind.Screen:
@@ -472,7 +475,7 @@ public static class NewPartView
             case PartKind.Graphics:
                 return checks.Where(c => (c.Id.StartsWith("M09.driver.", StringComparison.Ordinal) && Titled(c, T("Pilote : {0}", name), T("Version du pilote : {0}", name))) || (c.Id == "M09.basic-display-driver" && NeedsAction(c)));
             default:
-                return checks.Where(c => (c.Id.StartsWith("M11.disk-", StringComparison.Ordinal) && Titled(c, T("Santé du disque {0}", name), T("Journal de santé NVMe : {0}", name),
+                return checks.Where(c => (c.Id.StartsWith("M11.disk-", StringComparison.Ordinal) && TitledDisk(c, T("Santé du disque {0}", name), T("Journal de santé NVMe : {0}", name),
                     T("Erreurs et température du disque {0}", name), T("Usure, erreurs et température du disque {0}", name))) || c.Id == "M11.trim");
         }
     }

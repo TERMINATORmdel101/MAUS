@@ -621,7 +621,7 @@ public sealed partial class EngineServer(IMausEngine engine, string pipeName, in
             && kept.Count <= MaxIds && kept.All(k => k is { SourceName.Length: <= MaxIdLength, Label.Length: <= MaxIdLength })
             && acknowledged.Count <= MaxIds
             && acknowledged.All(a => a is { FindingId: { Length: > 0 and <= MaxIdLength } id } && !id.Any(char.IsControl)
-                && (a.Current?.Length ?? 0) <= MaxTextLength && (a.State?.Key?.Length ?? 0) <= MaxTextLength && double.IsFinite(a.State?.Value ?? 0) && (a.Language is null || Texts.Languages.Any(l => l.Code == a.Language)))
+                && (a.Current?.Length ?? 0) <= MaxTextLength && (a.State?.Key?.Length ?? 0) <= MaxTextLength && (a.Item?.Length ?? 0) <= MaxTextLength && double.IsFinite(a.State?.Value ?? 0) && (a.Language is null || Texts.Languages.Any(l => l.Code == a.Language)))
             && Enum.IsDefined(preferences.LaptopPower)
             && Enum.IsDefined(preferences.WeeklyNotification)
             && Enum.IsDefined(preferences.Theme)

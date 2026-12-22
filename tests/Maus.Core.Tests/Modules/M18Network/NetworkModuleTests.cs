@@ -1,5 +1,6 @@
 using Maus.Core.Modules.M18Network;
 using Maus.Core.Platform;
+using Maus.Core.Preferences;
 
 namespace Maus.Core.Tests.Modules.M18Network;
 
@@ -45,6 +46,15 @@ public class NetworkModuleTests
 
         Assert.Equal(FindingStatus.Improvable, finding.Status);
         Assert.Contains("câble", finding.Advice, StringComparison.Ordinal);
+
+        // Le câble n'est pas la seule cause possible.
+        Assert.Contains("vient souvent d'un câble", finding.Explanation, StringComparison.Ordinal);
+        Assert.Contains("vitesse imposée dans les propriétés avancées de la carte", finding.Explanation, StringComparison.Ordinal);
+
+        // L'accueil ne montre que la première phrase de l'explication : le conseil cite donc aussi cette cause.
+        Assert.Contains("sauf si une vitesse est imposée", finding.Advice, StringComparison.Ordinal);
+        Assert.Contains("propriétés avancées", finding.Advice, StringComparison.Ordinal);
+        Assert.Contains("négociation automatique", finding.Advice, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -70,6 +80,54 @@ public class NetworkModuleTests
         Assert.Equal(FindingStatus.Improvable, finding.Status);
         Assert.Contains("carte Wi-Fi du PC ou de la box", finding.Advice, StringComparison.Ordinal);
         Assert.DoesNotContain("améliore nettement", finding.Advice, StringComparison.Ordinal);
+        Assert.Equal("Wi-Fi 4 ou plus récent", finding.Expected);
+        Assert.Equal("La liaison utilise une norme Wi-Fi ancienne, plus lente.", finding.Reason);
+    }
+
+    /// <summary>« Attendu » parle de ce qui cause l'écart : le signal, la norme, ou les deux.</summary>
+    [Theory]
+    [InlineData(35, 7, "signal de 50 % ou plus", false)]
+    [InlineData(35, 6, "signal de 50 % ou plus, en Wi-Fi 4 ou plus récent", true)]
+    [InlineData(80, 7, "signal de 50 % ou plus", false)]
+    public async Task What_is_expected_matches_the_reason_of_the_gap(int signal, int phy, string expected, bool reason)
+    {
+        var finding = Assert.Single(await Detect(Adapters(Adapter("Wi-Fi", 9, 54_000_000)), new WifiLink(signal, 54, 54, phy, 6)));
+
+        Assert.Equal(expected, finding.Expected);
+        Assert.Equal(reason, finding.Reason is not null);
+    }
+
+    /// <summary>Le signal et le débit bougent à chaque audit : la marque tient tant que le signal n'est pas tombé à la moitié.</summary>
+    [Fact]
+    public async Task A_wanted_weak_signal_holds_until_it_halves_or_the_standard_changes()
+    {
+        async Task<Finding> At(int signal, int mbps = 300, int phy = 8) => Assert.Single(await Detect(Adapters(Adapter("Wi-Fi", 9, 300_000_000)), new WifiLink(signal, mbps, mbps, phy, 36)));
+
+        var marked = UserPreferences.Default.Acknowledge(await At(42), DateTimeOffset.UnixEpoch);
+
+        Assert.NotNull(marked.AcknowledgementFor(await At(44, 270)));
+        Assert.NotNull(marked.AcknowledgementFor(await At(38)));
+        Assert.Null(marked.AcknowledgementFor(await At(20)));
+        Assert.Null(marked.AcknowledgementFor(await At(42, phy: 4)));
+
+        // Enregistrée chez les utilisateurs : cette clé ne change plus. Rien à garder sans écart.
+        Assert.Equal("Improvable|faible|recente", Assert.Single(marked.Acknowledged).State!.Key);
+        Assert.Null((await At(80)).State);
+    }
+
+    /// <summary>Réseau mobile (8), Bluetooth (10) ou type non déclaré (0) : la liaison existe, MAUS le dit sans la juger.</summary>
+    [Theory]
+    [InlineData(8)]
+    [InlineData(10)]
+    [InlineData(0)]
+    public async Task Another_kind_of_link_is_said_to_be_connected(long medium)
+    {
+        var finding = Assert.Single(await Detect(Adapters(Adapter("Liaison", medium, 50_000_000), Adapter("Ethernet", 14, 0, connected: false))));
+
+        Assert.Equal("M18.connection", finding.Id);
+        Assert.Equal(FindingStatus.Info, finding.Status);
+        Assert.Equal("connecté par une autre liaison (Liaison)", finding.Current);
+        Assert.EndsWith("MAUS ne juge pas cette liaison.", finding.Explanation, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -91,6 +149,7 @@ public class NetworkModuleTests
 
         Assert.Equal("M18.connection", finding.Id);
         Assert.Equal(FindingStatus.Info, finding.Status);
+        Assert.Equal("aucune carte réseau physique connectée", finding.Current);
     }
 
     [Theory]

@@ -311,6 +311,22 @@ public sealed class NewPartTests : IDisposable
         Assert.Equal(["M11.disk-0-health", "M11.disk-0-nvme", "M11.disk-0-reliability", "M11.trim"], Shown(PartKind.Disk, "SSD 990 PRO"));
     }
 
+    /// <summary>Deux disques du même nom : leur numéro suit le nom dans le titre, et la pièce montre les deux.</summary>
+    [Fact]
+    public void Disks_told_apart_by_their_number_are_still_recognised_by_their_name()
+    {
+        var checks = new List<PartCheck>
+        {
+            new("M11.disk-0-health", "M11", "Santé du disque SSD 990 (disque 0, lecteur C:)", FindingStatus.Ok),
+            new("M11.disk-1-health", "M11", "Santé du disque SSD 990 (disque 1 dans Gestion des disques)", FindingStatus.Problem),
+            new("M11.disk-2-health", "M11", "Santé du disque SSD 990 PRO", FindingStatus.Ok),
+        };
+
+        Assert.Equal(["M11.disk-0-health", "M11.disk-1-health"], NewPartView.Select(PartKind.Disk, "SSD 990", checks).Select(c => c.Id));
+        Assert.Equal(["M11.disk-2-health"], NewPartView.Select(PartKind.Disk, "SSD 990 PRO", checks).Select(c => c.Id));
+        Assert.Empty(NewPartView.Select(PartKind.Disk, string.Empty, checks));
+    }
+
     [Fact]
     public void A_part_added_then_gone_keeps_its_date_without_advice_or_button()
     {

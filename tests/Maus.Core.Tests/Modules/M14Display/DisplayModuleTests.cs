@@ -1,5 +1,6 @@
 using Maus.Core.Hardware;
 using Maus.Core.Modules.M14Display;
+using Maus.Core.Preferences;
 using Microsoft.Win32;
 
 namespace Maus.Core.Tests.Modules.M14Display;
@@ -81,6 +82,56 @@ public class DisplayModuleTests
         Assert.Equal(FindingStatus.Ok, Get(findings, "M14.bit-depth.display-1").Status);
         Assert.Equal("activé", Get(findings, "M14.hdr.display-1").Current);
         Assert.Equal("ms-settings:display", Get(findings, "M14.hdr.display-1").SettingsPage);
+    }
+
+    /// <summary>Un écran laissé à sa fréquence d'origine, tout près de son maximum : une information, HDR ou non ; le bouton d'essai reste.</summary>
+    [Theory]
+    [InlineData(165, 170, false, FindingStatus.Info)]
+    [InlineData(165, 170, true, FindingStatus.Info)]
+    [InlineData(144, 155, false, FindingStatus.Info)]
+    [InlineData(144, 165, false, FindingStatus.Warning)]
+    [InlineData(144, 165, true, FindingStatus.Improvable)]
+    [InlineData(60, 75, false, FindingStatus.Warning)]
+    [InlineData(59.94, 60, false, FindingStatus.Ok)]
+    public async Task A_small_refresh_gap_is_only_an_information(double current, int maximum, bool hdr, FindingStatus expected)
+    {
+        var monitor = Monitor(refresh: current, color: new AdvancedColorInfo(true, hdr, ColorEncoding.Rgb, 10)) with { Modes = [new DisplayMode(3440, 1440, 60), new DisplayMode(3440, 1440, maximum)] };
+
+        var refresh = Get(await Detect(DesktopWithDedicatedGpu, monitor), "M14.refresh.display-1");
+
+        Assert.Equal(expected, refresh.Status);
+        Assert.Equal(expected != FindingStatus.Ok, refresh.Fixable);
+        if (expected == FindingStatus.Info)
+        {
+            Assert.Equal(current + " Hz", refresh.Current);
+            Assert.StartsWith($"Votre écran propose {maximum} Hz et tourne à {current} Hz : l'écart est faible", refresh.Explanation, StringComparison.Ordinal);
+            Assert.StartsWith("Rien d'obligatoire", refresh.Advice, StringComparison.Ordinal);
+            Assert.EndsWith("Rien à signaler.", Maus.Core.Follow.NewPartView.Line(new("M14.refresh.display-1", "M14", refresh.Title, refresh.Status, refresh.Current)), StringComparison.Ordinal);
+        }
+    }
+
+    /// <summary>L'identifiant ne dit que la place de l'écran : une marque « voulu » ne vaut que pour l'écran sur lequel elle a été posée.</summary>
+    [Fact]
+    public async Task A_wanted_mark_is_kept_for_its_screen_and_not_for_another_one_at_the_same_place()
+    {
+        async Task<Finding> At60(string? name, bool hdr = false) => Get(
+            await Detect(DesktopWithDedicatedGpu, Monitor(refresh: 60, color: new AdvancedColorInfo(true, hdr, ColorEncoding.Rgb, 10)) with { MonitorName = name! }), "M14.refresh.display-1");
+
+        var marked = UserPreferences.Default.Acknowledge(await At60("ZX27"), DateTimeOffset.UnixEpoch);
+
+        Assert.NotNull(marked.AcknowledgementFor(await At60("ZX27")));
+        Assert.NotNull(marked.AcknowledgementFor(await At60("ZX27", hdr: true)));
+        Assert.Null(marked.AcknowledgementFor(await At60("QW32")));
+
+        // Posée dans une autre langue, elle n'invite pas non plus à marquer de nouveau un autre écran.
+        var english = marked with { Acknowledged = [marked.Acknowledged[0] with { Language = "en", Current = "other" }] };
+        Assert.NotNull(english.OtherLanguageMarkFor(await At60("ZX27")));
+        Assert.Null(english.OtherLanguageMarkFor(await At60("QW32")));
+
+        // Un nom qui manque, dans la marque (plus ancienne) ou dans le constat, ne prouve pas que l'écran a changé.
+        var older = marked with { Acknowledged = [marked.Acknowledged[0] with { Item = null }] };
+        Assert.NotNull(older.AcknowledgementFor(await At60("QW32")));
+        Assert.NotNull(marked.AcknowledgementFor(await At60(null)));
     }
 
     [Fact]

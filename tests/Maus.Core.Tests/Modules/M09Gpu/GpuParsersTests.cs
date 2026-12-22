@@ -206,6 +206,23 @@ public class GpuParsersTests
     }
 
     [Theory]
+    [InlineData("13C0")] // Ryzen 9000 de bureau.
+    [InlineData("164E")] // Ryzen 7000 de bureau.
+    [InlineData("1506")] // Radeon 610M des portables.
+    [InlineData("1681")] // Radeon 660M et 680M.
+    public void Radeon_graphics_without_a_number_is_sorted_by_the_pci_identifier(string device)
+    {
+        const string name = "AMD Radeon(TM) Graphics";
+        var catalog = GpuDriverCatalog.Default;
+
+        Assert.Equal("amd-adrenalin-rdna1-2", catalog.FindBranch(HardwareVendor.Amd, name, $@"PCI\VEN_1002&DEV_{device}&SUBSYS_00000000&REV_C1\4&1&0&0041")?.Id);
+        Assert.Null(catalog.FindBranch(HardwareVendor.Amd, name));
+
+        // Même nom, puce Vega : absente de la liste, elle reste sans branche.
+        Assert.Null(catalog.FindBranch(HardwareVendor.Amd, name, @"PCI\VEN_1002&DEV_1638&SUBSYS_00000000&REV_C1\4&1&0&0041"));
+    }
+
+    [Theory]
     [InlineData(HardwareVendor.Intel, "Intel(R) HD Graphics 500", "intel-7-10")]
     [InlineData(HardwareVendor.Intel, "Intel(R) HD Graphics 505", "intel-7-10")]
     [InlineData(HardwareVendor.Intel, "Intel(R) HD Graphics 620", "intel-7-10")]

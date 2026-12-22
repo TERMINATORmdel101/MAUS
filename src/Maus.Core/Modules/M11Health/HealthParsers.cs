@@ -17,6 +17,12 @@ internal sealed record PhysicalDiskInfo(
     /// <summary>Windows ne donne pas de nom : <see cref="Name"/> est alors « sans nom », traduit pour l'affichage seulement.</summary>
     public bool Unnamed { get; init; }
 
+    /// <summary>Ce qui distingue ce disque d'un autre du même nom, dans les titres seulement ; <c>null</c> pour un nom unique.</summary>
+    public string? Mark { get; init; }
+
+    /// <summary>Nom affiché dans les titres. « Nouvelle pièce » le reconnaît à la parenthèse qui suit le nom (<see cref="Follow.NewPartView"/>).</summary>
+    public string TitleName => Mark is null ? Name : $"{Name} ({Mark})";
+
     /// <summary>
     /// Ce qui désigne le disque dans le carnet de santé et la comparaison des audits (<see cref="Finding.MeasuredItem"/>) : son nom,
     /// jamais « sans nom » traduit, qui changerait avec la langue de MAUS et ferait recommencer sa courbe.

@@ -248,8 +248,8 @@ public sealed class FilePreferencesStore(string directory, IDirectoryProtector p
     /// marque longue bloquerait tous les choix. Bornée ici, elle vaut toujours pour la même valeur. Ce n'est pas un fichier abîmé.
     /// </summary>
     private static IReadOnlyList<Acknowledgement> BoundedMarks(IReadOnlyList<Acknowledgement> marks) =>
-        marks.Any(mark => mark.Current?.Length > Acknowledgement.MaxCurrentLength)
-            ? [.. marks.Select(mark => mark with { Current = Acknowledgement.Bounded(mark.Current) })]
+        marks.Any(mark => mark.Current?.Length > Acknowledgement.MaxCurrentLength || mark.Item?.Length > Acknowledgement.MaxCurrentLength)
+            ? [.. marks.Select(mark => mark with { Current = Acknowledgement.Bounded(mark.Current), Item = Acknowledgement.Bounded(mark.Item) })]
             : marks;
 
     private static bool IsPossible(Acknowledgement mark) => mark.FindingId is { Length: > 0 } && StoredValues.IsPossibleDate(mark.At) && double.IsFinite(mark.State?.Value ?? 0);

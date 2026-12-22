@@ -43,6 +43,10 @@ public sealed class HardwareHealthModule : IAuditModule
     /// <summary>Bus NVMe dans <c>MSFT_PhysicalDisk.BusType</c>.</summary>
     private const long NvmeBus = 17;
 
+    /// <summary>RAID et Espaces de stockage, même source.</summary>
+    private const long RaidBus = 8;
+    private const long StorageSpacesBus = 16;
+
     /// <summary>Alerte NVMe « sauvegarde de la mémoire volatile en panne », dans la situation gardée par une marque « voulu ».</summary>
     private const string BackupCode = "backup";
 
@@ -135,7 +139,7 @@ public sealed class HardwareHealthModule : IAuditModule
                 return null;
             }
 
-            return disks;
+            return WithMarks(cim, disks);
         }
         catch (MausAccessDeniedException)
         {
@@ -147,6 +151,49 @@ public sealed class HardwareHealthModule : IAuditModule
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// Deux disques du même nom : leur numéro et leurs lecteurs disent lequel est lequel. Le numéro n'est celui de Gestion des disques et les
+    /// lettres ne sont celles du disque que si une partition le confirme ; jamais pour un RAID ou des Espaces de stockage, où Windows montre
+    /// un disque réuni.
+    /// </summary>
+    private static List<PhysicalDiskInfo> WithMarks(ICimReader cim, List<PhysicalDiskInfo> disks)
+    {
+        var repeated = disks.GroupBy(d => d.Name, StringComparer.OrdinalIgnoreCase).Where(g => g.Count() > 1).Select(g => g.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        if (repeated.Count == 0)
+        {
+            return disks;
+        }
+
+        ILookup<string, char?>? partitions = null;
+        try
+        {
+            partitions = cim.Query(PartitionQuery, CimScopes.Storage)
+                .ToLookup(row => row.GetInt64("DiskNumber")?.ToString(CultureInfo.InvariantCulture) ?? string.Empty, row => HealthParsers.DriveLetterOf(row["DriveLetter"]));
+        }
+        catch (Exception ex) when (ex is MausAccessDeniedException or DataSourceUnavailableException)
+        {
+            // Le numéro seul distingue déjà les disques.
+        }
+
+        return [.. disks.Select(d => repeated.Contains(d.Name) && d.DeviceId != "?" ? d with { Mark = MarkOf(d, partitions) } : d)];
+    }
+
+    private static string MarkOf(PhysicalDiskInfo disk, ILookup<string, char?>? partitions)
+    {
+        if (disk.BusType is RaidBus or StorageSpacesBus || partitions is null || !partitions.Contains(disk.DeviceId))
+        {
+            return T("disque {0}", disk.DeviceId);
+        }
+
+        var letters = partitions[disk.DeviceId].OfType<char>().Distinct().Order().Select(letter => letter + ":").ToList();
+        return letters.Count switch
+        {
+            0 => T("disque {0} dans Gestion des disques", disk.DeviceId),
+            1 => T("disque {0}, lecteur {1}", disk.DeviceId, letters[0]),
+            _ => T("disque {0}, lecteurs {1}", disk.DeviceId, string.Join(", ", letters.SkipLast(1)) + T(" et ") + letters[^1]),
+        };
     }
 
     /// <summary>Le disque qui porte la lettre du dossier Windows : sur un disque dur, tout le système ralentit.</summary>
@@ -201,7 +248,7 @@ public sealed class HardwareHealthModule : IAuditModule
     private static Finding DetectDiskHealth(PhysicalDiskInfo disk)
     {
         var id = $"M11.disk-{Slug(disk.DeviceId)}-health";
-        var title = T("Santé du disque {0}", disk.Name);
+        var title = T("Santé du disque {0}", disk.TitleName);
         var size = disk.SizeBytes is > 0 ? $" · {HealthParsers.FormatGigabytes(disk.SizeBytes.Value)}" : string.Empty;
         var bus = disk.MediaLabel.Contains(disk.BusLabel, StringComparison.Ordinal) ? string.Empty : $" ({disk.BusLabel})";
         var (status, label, advice) = disk.HealthStatus switch
@@ -345,7 +392,7 @@ public sealed class HardwareHealthModule : IAuditModule
         return new Finding
         {
             Id = $"M11.disk-{Slug(disk.DeviceId)}-nvme",
-            Title = T("Journal de santé NVMe : {0}", disk.Name),
+            Title = T("Journal de santé NVMe : {0}", disk.TitleName),
             Category = StorageCategory,
             Status = status,
             Severity = failing ? Severity.Critical : status == FindingStatus.Problem ? Severity.High : Severity.Medium,
@@ -415,7 +462,7 @@ public sealed class HardwareHealthModule : IAuditModule
     private static Finding DetectDiskReliability(PhysicalDiskInfo disk, CimRow? row, bool wearInNvmeLog)
     {
         var id = ReliabilityId(disk);
-        var title = wearInNvmeLog ? T("Erreurs et température du disque {0}", disk.Name) : T("Usure, erreurs et température du disque {0}", disk.Name);
+        var title = wearInNvmeLog ? T("Erreurs et température du disque {0}", disk.TitleName) : T("Usure, erreurs et température du disque {0}", disk.TitleName);
         if (row is null)
         {
             return Finding.Unknown(id, title, T("Ce disque ne transmet pas ses compteurs de fiabilité (fréquent pour les disques USB ou derrière un contrôleur RAID)."), StorageCategory);

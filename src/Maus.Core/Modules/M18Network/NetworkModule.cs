@@ -63,6 +63,19 @@ public sealed class NetworkModule : IAuditModule
             findings.Add(DescribeWifi(connected.First(a => a.GetInt64("NdisPhysicalMedium") == Wireless)));
         }
 
+        if (findings.Count == 0 && connected.Count > 0)
+        {
+            findings.Add(new Finding
+            {
+                Id = "M18.connection",
+                Title = T("Connexion réseau"),
+                Category = Category,
+                Status = FindingStatus.Info,
+                Current = T("connecté par une autre liaison ({0})", string.Join(", ", connected.Select(a => a.GetString("Name") ?? a.GetString("InterfaceDescription") ?? "?"))),
+                Explanation = T("Une carte réseau est connectée, mais Windows ne la donne ni comme Ethernet ni comme Wi-Fi (réseau mobile, Bluetooth, partage d'un téléphone ou type non déclaré) : MAUS ne juge pas cette liaison."),
+            });
+        }
+
         if (findings.Count == 0)
         {
             findings.Add(new Finding
@@ -96,9 +109,9 @@ public sealed class NetworkModule : IAuditModule
             Severity = severity,
             Current = speed == 0 ? T("vitesse non communiquée") : Rate(speed),
             Expected = T("1 Gb/s ou plus (carte gigabit)"),
-            Explanation = T("C'est la vitesse négociée entre la carte réseau et la box ou le commutateur. Presque toutes les cartes depuis 2010 montent à 1 Gb/s : un lien à 100 Mb/s trahit un câble abîmé ou de catégorie trop ancienne (4 fils au lieu de 8), une prise mal enfoncée ou un port limité. Cela ne gêne que si votre connexion Internet dépasse 100 Mb/s, ou pour les copies entre PC.")
+            Explanation = T("C'est la vitesse négociée entre la carte réseau et la box ou le commutateur. Presque toutes les cartes depuis 2010 montent à 1 Gb/s : un lien à 100 Mb/s vient souvent d'un câble abîmé ou de catégorie trop ancienne (4 fils au lieu de 8), d'une prise mal enfoncée, d'un port limité ou d'une vitesse imposée dans les propriétés avancées de la carte. Cela ne gêne que si votre connexion Internet dépasse 100 Mb/s, ou pour les copies entre PC.")
                 + (adapter.GetString("InterfaceDescription") is { } description ? " " + T("Carte : {0}.", description) : string.Empty),
-            Advice = slow ? T("Essayez un autre câble (catégorie 5e ou 6, les plus courants aujourd'hui), enfoncez bien les deux prises, puis un autre port de la box. Le lien se renégocie tout seul.") : null,
+            Advice = slow ? T("Essayez un autre câble (catégorie 5e ou 6, les plus courants aujourd'hui), enfoncez bien les deux prises, puis un autre port de la box. Le lien se renégocie tout seul, sauf si une vitesse est imposée à la carte réseau. Si rien ne change, regardez dans les propriétés avancées de cette carte : le réglage habituel est la négociation automatique.") : null,
         };
     }
 
@@ -167,7 +180,17 @@ public sealed class NetworkModule : IAuditModule
             Status = weak || old ? FindingStatusExtensions.ForDeviation(Severity.Low) : FindingStatus.Ok,
             Severity = Severity.Low,
             Current = string.Join(" · ", details),
-            Expected = T("signal de 50 % ou plus"),
+
+            // Signal et débit bougent à chaque audit. Clé enregistrée avec les marques « voulu » : ne plus la changer, et n'y mettre ni
+            // texte traduit, ni nom de réseau, ni canal, ni bande.
+            State = weak || old ? new WantedState((weak ? "faible" : "bon") + "|" + (old ? "ancienne" : "recente"), link.SignalPercent, WantedGap.Halved) : null,
+            Expected = (weak, old) switch
+            {
+                (true, true) => T("signal de 50 % ou plus, en Wi-Fi 4 ou plus récent"),
+                (false, true) => T("Wi-Fi 4 ou plus récent"),
+                _ => T("signal de 50 % ou plus"),
+            },
+            Reason = old ? T("La liaison utilise une norme Wi-Fi ancienne, plus lente.") : null,
             Explanation = T("Un signal faible fait chuter le débit et monter la latence (le « ping » en jeu). Pour jouer en ligne, un câble Ethernet reste plus stable que le meilleur Wi-Fi.")
                 + DescribeNearby(link, reading.Nearby),
             Advice = advice.Count == 0 ? null : string.Join(" ", advice),

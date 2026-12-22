@@ -25,7 +25,7 @@ public enum WantedGap
     /// <summary>Aucun écart admis : dès que la valeur monte.</summary>
     AnyIncrease,
 
-    /// <summary>La valeur est tombée à la moitié ou moins (place libre).</summary>
+    /// <summary>La valeur est tombée à la moitié ou moins (place libre, signal Wi-Fi).</summary>
     Halved,
 
     /// <summary>La valeur a au moins doublé (nombre d'alertes).</summary>

@@ -227,18 +227,25 @@ public sealed class WorkshopModule : IAuditModule
             thresholds.Add(T("s'éteint à {0} °C", shutdown));
         }
 
-        var hot = state.SlowdownTemperatureC is { } limit && temperature >= limit - limits.GpuIdleHotMarginC && state.UtilizationPercent < GpuIdlePercent;
+        var nearLimit = state.SlowdownTemperatureC is { } limit && temperature >= limit - limits.GpuIdleHotMarginC;
+        var hot = nearLimit && state.UtilizationPercent < GpuIdlePercent;
+
+        // Sans seuil, ou près du seuil sans savoir si la carte est au repos, rien n'est comparé : ni vert ni écart.
+        var notJudged = state.SlowdownTemperatureC is null || (nearLimit && state.UtilizationPercent is null);
         return new Finding
         {
             Id = id,
             Title = title,
             Category = T("Carte graphique"),
             MeasuredItem = gpu.Info.Name,
-            Status = hot ? FindingStatusExtensions.ForDeviation(Severity.Medium) : FindingStatus.Ok,
+            Status = hot ? FindingStatusExtensions.ForDeviation(Severity.Medium) : notJudged ? FindingStatus.Info : FindingStatus.Ok,
             Severity = hot ? Severity.Medium : Severity.Info,
             Current = state.UtilizationPercent is { } utilization ? T("{0} °C (utilisation {1} %)", temperature, utilization) : T("{0} °C", temperature),
             Expected = thresholds.Count == 0 ? null : T("seuils donnés par la carte : {0}", string.Join(", ", thresholds)),
-            Explanation = T("Les seuils viennent de la carte elle-même (NVML, pilote NVIDIA) : au-delà, elle baisse ses fréquences, puis s'éteint pour se protéger."),
+            Explanation = state.SlowdownTemperatureC is null
+                ? T("La carte ne donne pas son seuil de ralentissement : MAUS montre la température sans la juger.")
+                : T("Les seuils viennent de la carte elle-même (NVML, pilote NVIDIA) : au-delà, elle baisse ses fréquences, puis s'éteint pour se protéger.")
+                    + (notJudged ? " " + T("La carte ne donne pas son utilisation : MAUS ne sait pas si elle est au repos.") : string.Empty),
             Advice = hot
                 ? T("Au repos, la carte est déjà proche de son seuil de ralentissement : dépoussiérez-la, vérifiez que ses ventilateurs tournent et que le boîtier est bien aéré.")
                 : null,

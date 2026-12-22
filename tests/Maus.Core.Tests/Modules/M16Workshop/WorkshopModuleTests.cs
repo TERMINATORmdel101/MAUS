@@ -96,6 +96,25 @@ public class WorkshopModuleTests
         Assert.Contains("20", power.Explanation, StringComparison.Ordinal);
     }
 
+    /// <summary>Sans seuil, ou près du seuil sans connaître l'utilisation, rien n'est comparé : jamais « conforme ».</summary>
+    [Theory]
+    [InlineData(95, null, 3, FindingStatus.Info)]
+    [InlineData(45, 90, null, FindingStatus.Ok)]
+    [InlineData(82, 90, null, FindingStatus.Info)]
+    [InlineData(82, 90, 60, FindingStatus.Ok)]
+    public async Task A_temperature_that_cannot_be_compared_is_shown_without_a_verdict(int temperature, int? slowdown, int? utilization, FindingStatus expected)
+    {
+        var hardware = new HardwareProfile { Gpus = [new GpuInfo("NVIDIA GeForce RTX 4070", HardwareVendor.Nvidia, "1", null, "PCI\\X", IsIntegrated: false)] };
+        var state = new NvidiaGpuState { Name = "NVIDIA GeForce RTX 4070", TemperatureC = temperature, SlowdownTemperatureC = slowdown, UtilizationPercent = utilization };
+
+        var finding = (await Run(new FakeCim(), hardware, state)).Single(f => f.Id == "M16.gpu-temperature.0");
+
+        Assert.Equal(expected, finding.Status);
+        Assert.Equal(slowdown is null, finding.Explanation == "La carte ne donne pas son seuil de ralentissement : MAUS montre la température sans la juger.");
+        Assert.Equal(expected == FindingStatus.Info && slowdown is not null, finding.Explanation.EndsWith("MAUS ne sait pas si elle est au repos.", StringComparison.Ordinal));
+        Assert.Null(finding.Advice);
+    }
+
     [Fact]
     public async Task Worn_battery_is_reported_without_an_unsourced_threshold_and_disabled_virtualization_too()
     {

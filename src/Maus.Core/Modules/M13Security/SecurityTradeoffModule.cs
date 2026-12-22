@@ -168,6 +168,7 @@ public sealed class SecurityTradeoffModule : Fixes.IFixableModule
         {
             MitigationState.Disabled => Severity.High,
             MitigationState.DisabledWithoutMask => Severity.Medium,
+            MitigationState.Unrecognized => Severity.Info,
             _ => Severity.High,
         };
         var deviating = state is MitigationState.Disabled or MitigationState.DisabledWithoutMask;
@@ -176,13 +177,14 @@ public sealed class SecurityTradeoffModule : Fixes.IFixableModule
             Id = id,
             Title = title,
             Category = category,
-            Status = deviating ? FindingStatusExtensions.ForDeviation(severity) : FindingStatus.Ok,
+            Status = deviating ? FindingStatusExtensions.ForDeviation(severity) : state == MitigationState.Unrecognized ? FindingStatus.Info : FindingStatus.Ok,
             Severity = severity,
             Current = state switch
             {
                 MitigationState.Disabled => T("désactivées : {0} ({1})", CpuMitigationOverrides.DescribeDisabled(overrideValue!.Value), values),
                 MitigationState.DisabledWithoutMask => T("demande de désactivation incomplète, probablement sans effet ({0})", values),
                 MitigationState.Strengthened => T("renforcées par le registre ({0})", values),
+                MitigationState.Unrecognized => T("valeur non reconnue, sans demande connue de désactivation ({0})", values),
                 _ => overrideValue is null ? T("non désactivées par le registre (réglage Windows par défaut)") : T("non désactivées par le registre ({0})", values),
             },
             Expected = T("non désactivées (valeurs absentes, ou sans bit de désactivation)"),

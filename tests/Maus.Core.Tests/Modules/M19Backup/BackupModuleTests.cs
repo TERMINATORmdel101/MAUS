@@ -28,6 +28,9 @@ public class BackupModuleTests
         Assert.Equal(FindingStatus.Ok, finding.Status);
         Assert.Contains("1 point", finding.Current, StringComparison.Ordinal);
         Assert.Null(finding.SettingsPage);
+
+        // Le point de restauration se décoche : il est proposé, pas garanti.
+        Assert.Contains("MAUS en propose un avant ses corrections.", finding.Explanation, StringComparison.Ordinal);
     }
 
     [Fact]

@@ -128,6 +128,37 @@ public class HardwareHealthModuleTests
         Assert.Equal(FindingStatus.Info, Status(findings, "M11.trim"));
     }
 
+    /// <summary>Deux disques du même modèle : les titres disent lequel est lequel, d'après ses partitions quand elles sont lues.</summary>
+    [Theory]
+    [InlineData(17, true, "0, lecteur C:", "1, lecteurs D: et E:", "2 dans Gestion des disques", "3")]
+    [InlineData(17, false, "0", "1", "2", "3")]
+    [InlineData(8, true, "0", "1", "2", "3")]
+    [InlineData(16, true, "0", "1", "2", "3")]
+    public async Task Disks_of_the_same_model_are_told_apart_in_the_titles(int bus, bool partitionsRead, params string[] marks)
+    {
+        Dictionary<string, object?> Disk(int number, string name) =>
+            Row(("DeviceId", number.ToString(System.Globalization.CultureInfo.InvariantCulture)), ("FriendlyName", name), ("MediaType", (ushort)4), ("BusType", (ushort)bus), ("HealthStatus", (ushort)0));
+        var cim = BaseCim(Disk(0, "Modele A"))
+            .Answer(HardwareHealthModule.DiskQuery, CimScopes.Storage, [.. Enumerable.Range(0, 4).Select(i => Disk(i, "Modele A")), Disk(4, "Modele B")]);
+        cim = partitionsRead
+            ? cim.Answer(HardwareHealthModule.PartitionQuery, CimScopes.Storage,
+                Row(("DiskNumber", 0u), ("DriveLetter", '\0')), Row(("DiskNumber", 0u), ("DriveLetter", 'C')),
+                Row(("DiskNumber", 1u), ("DriveLetter", 'E')), Row(("DiskNumber", 1u), ("DriveLetter", 'D')), Row(("DiskNumber", 2u), ("DriveLetter", '\0')))
+            : cim.Throw(HardwareHealthModule.PartitionQuery, new MausAccessDeniedException("refusé"), CimScopes.Storage);
+
+        var findings = await Detect(TestContext.Create(cim: cim, commands: Trim(FrenchTrimOn), files: Drive()));
+
+        for (var i = 0; i < marks.Length; i++)
+        {
+            var health = findings.Single(f => f.Id == $"M11.disk-{i}-health");
+            Assert.Equal($"Santé du disque Modele A (disque {marks[i]})", health.Title);
+            Assert.Equal("Modele A", health.MeasuredItem);
+            Assert.EndsWith($" Modele A (disque {marks[i]})", findings.Single(f => f.Id == $"M11.disk-{i}-reliability").Title, StringComparison.Ordinal);
+        }
+
+        Assert.Equal("Santé du disque Modele B", findings.Single(f => f.Id == "M11.disk-4-health").Title);
+    }
+
     [Fact]
     public async Task A_disk_without_a_name_is_not_followed_under_a_translated_word()
     {
