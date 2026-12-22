@@ -462,6 +462,44 @@ public sealed class PagesTests(HiddenMaus maus) : IClassFixture<HiddenMaus>
         await FinishAsync();
     });
 
+    /// <summary>La liste « Portable » fermée montre en entier le choix retenu, dans les cinq langues.</summary>
+    [Fact]
+    public Task The_choice_for_a_laptop_is_shown_whole_in_every_language() => maus.RunAsync(async () =>
+    {
+        HiddenMaus.UseMode(technician: true);
+        var (window, model) = HiddenMaus.Open();
+        var content = (FrameworkElement)window.Content;
+        Prepare(model);
+        await maus.Engine.EnsureElevatedAsync(CancellationToken.None);
+        Assert.True(await model.RunAuditAsync(), model.StatusText);
+        model.GoToCommand.Execute(MainViewModel.TabFixes);
+        await ShowAsync(window, "corrections");
+        var list = Find<ComboBox>(content).Single(c => ReferenceEquals(c.ItemsSource, model.LaptopOptions));
+        var limit = list.MaxWidth;
+        list.SetCurrentValue(UIElement.VisibilityProperty, Visibility.Visible);
+        foreach (var language in Languages)
+        {
+            var translations = Maus.Core.Localization.Texts.Load(language);
+            foreach (var option in model.LaptopOptions)
+            {
+                var label = language == "fr" ? option.Label : translations[option.Label];
+                list.SetCurrentValue(ItemsControl.ItemsSourceProperty, new[] { option with { Label = label } });
+                list.SetCurrentValue(Selector.SelectedIndexProperty, 0);
+
+                // La largeur qu'il lui faudrait, puis celle que la page lui donne.
+                list.SetCurrentValue(FrameworkElement.MaxWidthProperty, double.PositiveInfinity);
+                list.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+                var needed = list.DesiredSize.Width;
+                list.SetCurrentValue(FrameworkElement.MaxWidthProperty, limit);
+                content.UpdateLayout();
+                Assert.Contains(Find<TextBlock>(list), t => t.Text == label);
+                Assert.True(needed <= list.ActualWidth + 0.5, $"{language} : « {label} » demande {needed:0} de large, la liste en a {list.ActualWidth:0}.");
+            }
+        }
+
+        await FinishAsync();
+    });
+
     /// <summary>La liste des langues et les boutons ronds : au même niveau en haut à droite, et à leur place dans la barre de gauche.</summary>
     [Fact]
     public Task The_language_list_and_the_round_buttons_share_one_line() => maus.RunAsync(async () =>

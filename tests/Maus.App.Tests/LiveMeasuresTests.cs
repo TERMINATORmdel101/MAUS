@@ -124,6 +124,9 @@ public sealed class LiveMeasuresTests
         live.Add(Sample(new GpuSensor("Carte", 10, 50, null, null, null, null, null, null, 91)) with { CpuTemperatureC = 60 });
 
         Assert.Equal("ralentit à 91 °C · zone orange dès 81 °C (choix de MAUS)", live.GpuTemperature.Gauge!.Legend);
+
+        // À l'écran, un nombre ne se sépare pas de son unité ; la fiche copiée garde les espaces ordinaires.
+        Assert.Equal("ralentit à 91\u00A0°C · zone orange dès 81\u00A0°C (choix de MAUS)", live.GpuTemperature.Gauge.ShownLegend);
         Assert.Equal(81, live.GpuTemperature.Gauge.Elevated);
         Assert.EndsWith("zone orange dès 85 °C (choix de MAUS)", live.CpuTemperature.Gauge!.Legend, StringComparison.Ordinal);
         return Task.CompletedTask;

@@ -31,8 +31,17 @@ public sealed partial class WorkshopViewModel
     public IReadOnlyList<double> ScoreSeries
     {
         get => _scoreSeries;
-        private set => SetProperty(ref _scoreSeries, value);
+        private set
+        {
+            if (SetProperty(ref _scoreSeries, value))
+            {
+                OnPropertyChanged(nameof(HasScoreCurve));
+            }
+        }
     }
+
+    /// <summary>Une courbe demande deux résultats : avant, sa place n'est pas gardée.</summary>
+    public bool HasScoreCurve => ScoreSeries.Count > 1;
 
     public string ScoreTrend
     {

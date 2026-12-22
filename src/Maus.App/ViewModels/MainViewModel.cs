@@ -244,9 +244,9 @@ public sealed partial class MainViewModel : ObservableObject
         private set => SetProperty(ref _systemSummary, value);
     }
 
-    /// <summary>Pied de page ; une espace insécable garde le numéro à côté du mot « version ».</summary>
+    /// <summary>Pied de page ; des espaces insécables gardent le numéro à côté du mot « version », et chaque « · » en fin de ligne.</summary>
     public string About { get; } = T("Conçu et codé avec Claude, une IA d'Anthropic, sous la direction de son auteur, technicien de maintenance en informatique · Logiciel libre sous licence GPL-3.0, fourni sans garantie · version {0}",
-        AppVersion.Display).Replace(" " + AppVersion.Display, "\u00A0" + AppVersion.Display, StringComparison.Ordinal);
+        AppVersion.Display).Replace(" " + AppVersion.Display, "\u00A0" + AppVersion.Display, StringComparison.Ordinal).Replace(" · ", "\u00A0· ", StringComparison.Ordinal);
 
     /// <summary>
     /// Lance l'audit. Renvoie vrai quand de nouveaux résultats remplacent les précédents : sinon (audit en échec), les

@@ -415,6 +415,15 @@ public sealed class FixCommandsTests
         Assert.Equal(0, FixCommands.PrintJournal(context.Journal, output));
         Assert.Contains(result!.Session!.Id, output.ToString(), StringComparison.Ordinal);
         Assert.Contains("M06.taskview", output.ToString(), StringComparison.Ordinal);
+        Assert.Contains("  annulable  (", output.ToString(), StringComparison.Ordinal);
+
+        // Un réglage du profil d'un autre compte ne s'annule pas d'ici : la ligne le dit une fois, à la place de « annulable ».
+        var session = result.Session!;
+        context.Journal.Save(new JournalSession { Id = session.Id, CreatedAt = session.CreatedAt, UserSid = "S-1-5-21-1", Entries = session.Entries });
+        var theirs = new StringWriter();
+        Assert.Equal(0, FixCommands.PrintJournal(context.Journal, theirs, "S-1-5-21-2"));
+        Assert.DoesNotContain("annulable", theirs.ToString(), StringComparison.Ordinal);
+        Assert.Equal(2, theirs.ToString().Split("faite par un autre compte").Length);
     }
 
     /// <summary>La même règle que l'Historique : une attente finie, ou une valeur annulée, n'a plus sa note.</summary>

@@ -130,7 +130,12 @@ public sealed class SimpleHomeTests
             Assert.DoesNotContain(texts, t => t.Contains("« Plus d'outils »", StringComparison.Ordinal));
         }
 
-        Assert.Equal("Vous pourrez encore annuler plus tard, dans « Historique ».", model.UndoLaterText);
+        Assert.Equal(TestBench.Shown("Vous pourrez encore annuler plus tard, dans « Historique »."), model.UndoLaterText);
+
+        // Un guillemet ne reste jamais seul en bout de ligne.
+        Assert.All(
+            [model.UndoLaterText, new SimpleHomeViewModel().UndoLaterText, SimpleHomeViewModel.RestorePointText, SimpleHomeViewModel.DoItYourselfWhere, SimpleHomeViewModel.ChangeReminderText],
+            text => Assert.Equal(TestBench.Shown(text), text));
         return Task.CompletedTask;
     });
 
@@ -608,7 +613,7 @@ public sealed class SimpleHomeTests
         model.OptimizeCommand.Execute(null);
         var (texts, buttons) = Render(model);
         Assert.Contains("Faire 3 optimisations", texts);
-        Assert.Contains("Avant, MAUS essaie de créer un point de restauration de Windows et vous prévient s'il n'y arrive pas. Ce qui est marqué « annulable » peut être défait ensuite.", texts);
+        Assert.Contains(TestBench.Shown("Avant, MAUS essaie de créer un point de restauration de Windows et vous prévient s'il n'y arrive pas. Ce qui est marqué « annulable » peut être défait ensuite."), texts);
         Assert.Contains("annulable", texts);
         Assert.Equal(AllChecked, Checks);
         Assert.Equal(AllTitles, model.ConfirmLines.Select(l => l.Title));
@@ -651,7 +656,7 @@ public sealed class SimpleHomeTests
         Assert.Contains("Effet après redémarrage du PC.", texts);
         Assert.Contains("Avis sur les stratégies.", texts);
         Assert.Contains(SimpleHomeViewModel.ChangeReminderText, texts);
-        Assert.StartsWith("Rappel : MAUS est fourni sans garantie.", SimpleHomeViewModel.ChangeReminderText, StringComparison.Ordinal);
+        Assert.StartsWith(TestBench.Shown("Rappel : MAUS est fourni sans garantie."), SimpleHomeViewModel.ChangeReminderText, StringComparison.Ordinal);
 
         // Un lecteur d'écran entend la même chose sous le titre de la ligne.
         Assert.Equal(TestBench.Shown("Parce que À savoir : ceci. Attention à ceci. Effet après redémarrage du PC."), model.ConfirmLines[0].Help);
@@ -741,7 +746,7 @@ public sealed class SimpleHomeTests
         Assert.Same(model.RetestCommand, buttons.Single(b => Equals(b.Content, "Refaire le test")).Command);
         Assert.Same(model.UndoCommand, buttons.Single(b => Equals(b.Content, "Annuler ces réparations")).Command);
         Assert.Same(model.SaveReportCommand, buttons.Single(b => Equals(b.Content, "Enregistrer le rapport (HTML)")).Command);
-        Assert.Contains("Vous pourrez encore annuler plus tard : « Plus d'outils », puis « Historique ».", texts);
+        Assert.Contains(TestBench.Shown("Vous pourrez encore annuler plus tard : « Plus d'outils », puis « Historique »."), texts);
         Assert.DoesNotContain(buttons, b => Equals(b.Content, "Redémarrer l'Explorateur"));
 
         // L'Explorateur à redémarrer : la phrase et le bouton, sans rien retirer à la réussite.

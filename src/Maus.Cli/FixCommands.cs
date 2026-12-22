@@ -332,8 +332,9 @@ internal static class FixCommands
         foreach (var session in sessions)
         {
             var values = session.Entries.Count(e => e.State is EntryState.Applied or EntryState.Reverted or EntryState.RevertSkipped);
-            output.WriteLine(T("{0}  {1:g}  {2}  ({3} valeur(s))", session.Id, session.CreatedAt.ToLocalTime(), session.StateLabel, values));
-            if (session.IsFromAnotherAccount(accountSid))
+            var state = session.StateFor(accountSid);
+            output.WriteLine(T("{0}  {1:g}  {2}  ({3} valeur(s))", session.Id, session.CreatedAt.ToLocalTime(), state ?? T("faite par un autre compte"), values));
+            if (state is not null && session.IsFromAnotherAccount(accountSid))
             {
                 output.WriteLine("    " + T("faite par un autre compte"));
             }

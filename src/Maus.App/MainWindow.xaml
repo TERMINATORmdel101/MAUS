@@ -708,7 +708,7 @@
                             <Border Style="{StaticResource SoftCard}" Margin="0,10,0,0" Padding="16,10"
                                     Visibility="{Binding ShowDriverCard, Converter={StaticResource BoolToVisibility}}">
                                 <DockPanel>
-                                    <Button DockPanel.Dock="Right" Style="{StaticResource SoftButton}" Content="{x:Static app:Ui.OpenWebPage}" Padding="12,3" FontSize="{StaticResource FontSizeSmall}" Margin="8,0,0,0" VerticalAlignment="Center"
+                                    <Button DockPanel.Dock="Right" Style="{StaticResource SoftButton}" Background="{DynamicResource CardBackgroundFillColorDefaultBrush}" Content="{x:Static app:Ui.OpenWebPage}" Padding="12,3" FontSize="{StaticResource FontSizeSmall}" Margin="8,0,0,0" VerticalAlignment="Center"
                                             ToolTip="{Binding DriverPage, Mode=OneWay}" Command="{Binding OpenDriverPageCommand}"
                                             Visibility="{Binding HasDriverPage, Converter={StaticResource BoolToVisibility}}" />
                                     <TextBlock Text="{Binding DriverLine}" FontWeight="SemiBold" FontSize="{StaticResource FontSizeSmall}" TextWrapping="Wrap" VerticalAlignment="Center" />
@@ -1169,12 +1169,12 @@
                                     <RowDefinition Height="Auto" />
                                 </Grid.RowDefinitions>
                                 <TextBlock Text="{x:Static app:Ui.GameBarProfile}" VerticalAlignment="Center" Margin="0,0,12,6" />
-                                <ComboBox AutomationProperties.Name="{x:Static app:Ui.GameBarProfile}" Grid.Column="1" Margin="0,0,0,6" MaxWidth="520" HorizontalAlignment="Left"
+                                <ComboBox AutomationProperties.Name="{x:Static app:Ui.GameBarProfile}" Grid.Column="1" Margin="0,0,0,6" MaxWidth="600" HorizontalAlignment="Left"
                                           ItemsSource="{Binding GameBarOptions}" SelectedItem="{Binding GameBarChoice}" DisplayMemberPath="Label" />
                                 <TextBlock Grid.Row="1" Grid.Column="1" Text="{x:Static app:Ui.GameBarProfileNote}" FontSize="{StaticResource FontSizeSmall}" Opacity="{DynamicResource MutedOpacity}" TextWrapping="Wrap" MaxWidth="520" HorizontalAlignment="Left" Margin="0,0,0,8" />
                                 <TextBlock Grid.Row="2" Text="{x:Static app:Ui.LaptopPower}" VerticalAlignment="Center" Margin="0,0,12,6"
                                            Visibility="{Binding IsLaptop, Converter={StaticResource BoolToVisibility}}" />
-                                <ComboBox AutomationProperties.Name="{x:Static app:Ui.LaptopPower}" Grid.Row="2" Grid.Column="1" Margin="0,0,0,6" MaxWidth="520" HorizontalAlignment="Left"
+                                <ComboBox AutomationProperties.Name="{x:Static app:Ui.LaptopPower}" Grid.Row="2" Grid.Column="1" Margin="0,0,0,6" MaxWidth="600" HorizontalAlignment="Left"
                                           ItemsSource="{Binding LaptopOptions}" SelectedItem="{Binding LaptopChoice}" DisplayMemberPath="Label"
                                           Visibility="{Binding IsLaptop, Converter={StaticResource BoolToVisibility}}" />
                                 <TextBlock Grid.Row="3" Grid.Column="1" Text="{x:Static app:Ui.LaptopPowerNote}" FontSize="{StaticResource FontSizeSmall}" Opacity="{DynamicResource MutedOpacity}" TextWrapping="Wrap" MaxWidth="520" HorizontalAlignment="Left" Margin="0,0,0,8"
@@ -1332,7 +1332,7 @@
                                                         <controls:SafetyGauge Height="18" ToolTip="{x:Static app:Ui.TipSafetyGauge}" Minimum="{Binding Gauge.Minimum, Mode=OneWay}" Maximum="{Binding Gauge.Maximum, Mode=OneWay}"
                                                                               Elevated="{Binding Gauge.Elevated, Mode=OneWay}" Danger="{Binding Gauge.Danger, Mode=OneWay}"
                                                                               Value="{Binding Gauge.Value, Mode=OneWay}" />
-                                                        <TextBlock Text="{Binding Gauge.Legend}" FontSize="{StaticResource FontSizeNote}" Style="{StaticResource Muted}" Margin="0,4,0,0" TextWrapping="Wrap" />
+                                                        <TextBlock Text="{Binding Gauge.ShownLegend}" FontSize="{StaticResource FontSizeNote}" Style="{StaticResource Muted}" Margin="0,4,0,0" TextWrapping="Wrap" />
                                                     </StackPanel>
                                                     <ItemsControl Focusable="False" ItemsSource="{Binding Lines}">
                                                         <ItemsControl.ItemTemplate>
@@ -1393,7 +1393,7 @@
                                                         <controls:SafetyGauge Height="16" ToolTip="{x:Static app:Ui.TipSafetyGauge}" Minimum="{Binding Gauge.Minimum, Mode=OneWay}" Maximum="{Binding Gauge.Maximum, Mode=OneWay}"
                                                                               Elevated="{Binding Gauge.Elevated, Mode=OneWay}" Danger="{Binding Gauge.Danger, Mode=OneWay}"
                                                                               Value="{Binding Gauge.Value, Mode=OneWay}" />
-                                                        <TextBlock Text="{Binding Gauge.Legend}" FontSize="{StaticResource FontSizeNote}" Style="{StaticResource Muted}" Margin="0,4,0,0" TextWrapping="Wrap" />
+                                                        <TextBlock Text="{Binding Gauge.ShownLegend}" FontSize="{StaticResource FontSizeNote}" Style="{StaticResource Muted}" Margin="0,4,0,0" TextWrapping="Wrap" />
                                                     </StackPanel>
                                                     <controls:Sparkline MinHeight="48" Values="{Binding Series, Mode=OneWay}" Maximum="{Binding Maximum, Mode=OneWay}" Stroke="{Binding Stroke, Converter={StaticResource Pastel}, ConverterParameter=Ink}" />
                                                 </DockPanel>
@@ -1951,7 +1951,7 @@
                                             <Button Style="{StaticResource DangerButton}" Padding="16,6" Margin="0,10,8,0" Content="{x:Static app:Ui.Stop}"
                                                     Command="{Binding Workshop.StopWifiWalkCommand}" Visibility="{Binding Workshop.IsWifiWalking, Converter={StaticResource BoolToVisibility}}" />
                                         </WrapPanel>
-                                        <controls:Sparkline Height="50" Margin="0,8,0,0" Values="{Binding Workshop.WifiSeries, Mode=OneWay}" Maximum="100" Stroke="{DynamicResource PastelRoseInk}" />
+                                        <controls:Sparkline Height="50" Margin="0,8,0,0" Values="{Binding Workshop.WifiSeries, Mode=OneWay}" Maximum="100" Stroke="{DynamicResource PastelRoseInk}" Visibility="{Binding Workshop.HasWifiCurve, Converter={StaticResource BoolToVisibility}}" />
                                         <TextBlock Text="{Binding Workshop.WifiWalkStatus}" Style="{StaticResource StatusLine}" Margin="0,6,0,0" />
                                     </StackPanel>
                                 </Border>
@@ -2001,7 +2001,7 @@
                                         <TextBlock Text="{x:Static app:Ui.ScoreHistoryIntro}" FontSize="{StaticResource FontSizeSmall}" Style="{StaticResource Muted}" TextWrapping="Wrap" />
                                         <ComboBox AutomationProperties.Name="{x:Static app:Ui.ScoreHistoryTitle}" MinWidth="260" Margin="0,10,0,4" HorizontalAlignment="Left" ItemsSource="{Binding Workshop.ScoreKinds}" SelectedItem="{Binding Workshop.ScoreKind}"
                                                   DisplayMemberPath="Label" Visibility="{Binding Workshop.HasScores, Converter={StaticResource BoolToVisibility}}" />
-                                        <controls:Sparkline Height="60" Margin="0,8,0,0" Values="{Binding Workshop.ScoreSeries, Mode=OneWay}" Maximum="0" Stroke="{DynamicResource PastelBlueInk}" />
+                                        <controls:Sparkline Height="60" Margin="0,8,0,0" Values="{Binding Workshop.ScoreSeries, Mode=OneWay}" Maximum="0" Stroke="{DynamicResource PastelBlueInk}" Visibility="{Binding Workshop.HasScoreCurve, Converter={StaticResource BoolToVisibility}}" />
                                         <TextBlock Text="{Binding Workshop.ScoreTrend}" TextWrapping="Wrap" Margin="0,6,0,0" FontWeight="SemiBold" />
                                         <ItemsControl Focusable="False" ItemsSource="{Binding Workshop.ScoreLines}" Margin="0,6,0,0">
                                             <ItemsControl.ItemTemplate>
@@ -2341,19 +2341,19 @@
                                             </Grid.RowDefinitions>
                                             <TextBlock Text="{x:Static app:Ui.DriversListLabel}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,14,6" />
                                             <WrapPanel Grid.Column="1">
-                                                <Button Style="{StaticResource SoftButton}" Margin="0,0,8,6" Content="{x:Static app:Ui.RefreshList}" Command="{Binding Workshop.RefreshDriversCommand}" />
-                                                <Button Style="{StaticResource SoftButton}" Margin="0,0,8,6" Content="{x:Static app:Ui.CopyList}" ToolTip="{x:Static app:Ui.CopySheetTip}" Command="{Binding Workshop.CopyDriversCommand}" />
+                                                <Button Style="{StaticResource SoftButton}" Background="{DynamicResource CardBackgroundFillColorDefaultBrush}" Margin="0,0,8,6" Content="{x:Static app:Ui.RefreshList}" Command="{Binding Workshop.RefreshDriversCommand}" />
+                                                <Button Style="{StaticResource SoftButton}" Background="{DynamicResource CardBackgroundFillColorDefaultBrush}" Margin="0,0,8,6" Content="{x:Static app:Ui.CopyList}" ToolTip="{x:Static app:Ui.CopySheetTip}" Command="{Binding Workshop.CopyDriversCommand}" />
                                             </WrapPanel>
                                             <TextBlock Grid.Row="1" Text="{x:Static app:Ui.DriversBackupsLabel}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,14,6"
                                                        Visibility="{Binding Source={x:Static vm:DisplayMode.Current}, Path=IsTechnician, Mode=OneWay, Converter={StaticResource BoolToVisibility}}" />
                                             <WrapPanel Grid.Row="1" Grid.Column="1" appearance:WhyDisabled.Explain="True" IsEnabled="{Binding Source={x:Static vm:ElevationState.Current}, Path=IsFull, Mode=OneWay}"
                                                        Visibility="{Binding Source={x:Static vm:DisplayMode.Current}, Path=IsTechnician, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
-                                                <Button Style="{StaticResource SoftButton}" Margin="0,0,8,6" Content="{x:Static app:Ui.DriverBackupsFolder}" Command="{Binding Workshop.OpenDriverBackupsCommand}" />
-                                                <Button Style="{StaticResource SoftButton}" Margin="0,0,8,6" Content="{x:Static app:Ui.RestoreDriverBackup}" Command="{Binding Workshop.RestoreDriverBackupCommand}" />
+                                                <Button Style="{StaticResource SoftButton}" Background="{DynamicResource CardBackgroundFillColorDefaultBrush}" Margin="0,0,8,6" Content="{x:Static app:Ui.DriverBackupsFolder}" Command="{Binding Workshop.OpenDriverBackupsCommand}" />
+                                                <Button Style="{StaticResource SoftButton}" Background="{DynamicResource CardBackgroundFillColorDefaultBrush}" Margin="0,0,8,6" Content="{x:Static app:Ui.RestoreDriverBackup}" Command="{Binding Workshop.RestoreDriverBackupCommand}" />
                                             </WrapPanel>
                                             <TextBlock Grid.Row="2" Text="{x:Static app:Ui.DriversUpdateLabel}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,14,6" />
                                             <WrapPanel Grid.Row="2" Grid.Column="1">
-                                                <Button Style="{StaticResource SoftButton}" Margin="0,0,8,6" Content="{x:Static app:Ui.DriverUpdatesOpen}" ToolTip="{x:Static app:Ui.DriverUpdatesTip}" Command="{Binding Workshop.OpenDriverUpdatesCommand}" />
+                                                <Button Style="{StaticResource SoftButton}" Background="{DynamicResource CardBackgroundFillColorDefaultBrush}" Margin="0,0,8,6" Content="{x:Static app:Ui.DriverUpdatesOpen}" ToolTip="{x:Static app:Ui.DriverUpdatesTip}" Command="{Binding Workshop.OpenDriverUpdatesCommand}" />
                                             </WrapPanel>
                                         </Grid>
                                         <!-- La même réponse qu'en haut de la page, à côté des boutons qui l'écrivent. -->
@@ -2637,9 +2637,9 @@
                                     <TextBlock Text="{x:Static app:Ui.BenchmarkImageTitle}" FontWeight="SemiBold" FontSize="{StaticResource FontSizeLead}" />
                                     <TextBlock Text="{x:Static app:Ui.BenchmarkImageDetail}" TextWrapping="Wrap" Style="{StaticResource Muted}" Margin="0,4,0,12" />
                                     <WrapPanel>
-                                        <Button Style="{StaticResource SoftButton}" Content="{x:Static app:Ui.BenchmarkImageCopy}" Command="{Binding Workshop.CopyBenchmarkImageCommand}" Margin="0,0,8,6" Padding="14,6" />
-                                        <Button Style="{StaticResource SoftButton}" Content="{x:Static app:Ui.BenchmarkImageOpen}" Command="{Binding Workshop.OpenBenchmarkImageCommand}" Margin="0,0,8,6" Padding="14,6" />
-                                        <Button Style="{StaticResource SoftButton}" Content="{x:Static app:Ui.BenchmarkImageFolder}" Command="{Binding Workshop.ShowBenchmarkImageCommand}" Margin="0,0,8,6" Padding="14,6" />
+                                        <Button Style="{StaticResource SoftButton}" Background="{DynamicResource CardBackgroundFillColorDefaultBrush}" Content="{x:Static app:Ui.BenchmarkImageCopy}" Command="{Binding Workshop.CopyBenchmarkImageCommand}" Margin="0,0,8,6" Padding="14,6" />
+                                        <Button Style="{StaticResource SoftButton}" Background="{DynamicResource CardBackgroundFillColorDefaultBrush}" Content="{x:Static app:Ui.BenchmarkImageOpen}" Command="{Binding Workshop.OpenBenchmarkImageCommand}" Margin="0,0,8,6" Padding="14,6" />
+                                        <Button Style="{StaticResource SoftButton}" Background="{DynamicResource CardBackgroundFillColorDefaultBrush}" Content="{x:Static app:Ui.BenchmarkImageFolder}" Command="{Binding Workshop.ShowBenchmarkImageCommand}" Margin="0,0,8,6" Padding="14,6" />
                                     </WrapPanel>
                                     <TextBlock Text="{Binding Workshop.BenchmarkImageStatus, Mode=OneWay}" TextWrapping="Wrap" Visibility="{Binding Workshop.HasBenchmarkImageStatus, Converter={StaticResource BoolToVisibility}}" />
                                 </StackPanel>
@@ -2653,7 +2653,7 @@
                                 <TextBox Text="{Binding Workshop.BenchmarkCompareText, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" TextWrapping="Wrap" Height="64"
                                          VerticalScrollBarVisibility="Auto" AutomationProperties.Name="{x:Static app:Ui.BenchmarkCompareHeading}" />
                                 <WrapPanel Margin="0,8,0,0">
-                                    <Button Style="{StaticResource SoftButton}" Content="{x:Static app:Ui.BenchmarkCompareButton}" Command="{Binding Workshop.CompareBenchmarkCommand}" Margin="0,0,8,6" Padding="14,6" />
+                                    <Button Style="{StaticResource SoftButton}" Background="{DynamicResource CardBackgroundFillColorDefaultBrush}" Content="{x:Static app:Ui.BenchmarkCompareButton}" Command="{Binding Workshop.CompareBenchmarkCommand}" Margin="0,0,8,6" Padding="14,6" />
                                 </WrapPanel>
                                 <TextBlock Text="{Binding Workshop.BenchmarkCompareStatus, Mode=OneWay}" Style="{StaticResource MutedStatusLine}" />
                                 <StackPanel Margin="0,8,0,0" Visibility="{Binding Workshop.HasBenchmarkComparison, Converter={StaticResource BoolToVisibility}}">
@@ -2703,7 +2703,7 @@
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate>
                                             <DockPanel Margin="0,3">
-                                                <Button DockPanel.Dock="Right" Style="{StaticResource SoftButton}" Content="{x:Static app:Ui.BenchmarkRankingCompare}" Padding="10,2" FontSize="{StaticResource FontSizeSmall}" Margin="8,0,0,0"
+                                                <Button DockPanel.Dock="Right" Style="{StaticResource SoftButton}" Background="{DynamicResource CardBackgroundFillColorDefaultBrush}" Content="{x:Static app:Ui.BenchmarkRankingCompare}" Padding="10,2" FontSize="{StaticResource FontSizeSmall}" Margin="8,0,0,0"
                                                         Command="{Binding Compare, Mode=OneWay}" Visibility="{Binding CanCompare, Mode=OneWay, Converter={StaticResource BoolToVisibility}}" AutomationProperties.Name="{Binding When, Mode=OneWay}" />
                                                 <TextBlock DockPanel.Dock="Left" Width="30" Text="{Binding Rank, Mode=OneWay}" FontWeight="SemiBold" VerticalAlignment="Center" />
                                                 <TextBlock DockPanel.Dock="Left" Width="150" Text="{Binding When, Mode=OneWay}" Style="{StaticResource Muted}" VerticalAlignment="Center" />
@@ -2721,7 +2721,7 @@
                         <Expander Style="{StaticResource QuietExpander}" Header="{x:Static app:Ui.BenchmarkHistoryTitle}" Margin="0,16,0,0">
                             <Border Style="{StaticResource SoftCard}" Margin="0,8,0,4">
                                 <StackPanel>
-                                    <Border Background="Transparent" ToolTip="{Binding Workshop.BenchmarkTrendMarksText, Mode=OneWay}" AutomationProperties.HelpText="{Binding Workshop.BenchmarkTrendMarksText, Mode=OneWay}">
+                                    <Border Background="Transparent" ToolTip="{Binding Workshop.BenchmarkTrendMarksText, Mode=OneWay}" AutomationProperties.HelpText="{Binding Workshop.BenchmarkTrendMarksText, Mode=OneWay}" Visibility="{Binding Workshop.HasBenchmarkCurve, Converter={StaticResource BoolToVisibility}}">
                                         <controls:Sparkline Height="70" Values="{Binding Workshop.BenchmarkTrend, Mode=OneWay}" Marks="{Binding Workshop.BenchmarkTrendMarks, Mode=OneWay}" Maximum="0" Stroke="{DynamicResource PastelRoseInk}" />
                                     </Border>
                                     <TextBlock Text="{x:Static app:Ui.BenchmarkMarkersNote}" Style="{StaticResource Muted}" FontSize="{StaticResource FontSizeSmall}" TextWrapping="Wrap" Margin="0,8,0,0" Visibility="{Binding Workshop.HasBenchmarkMarkers, Mode=OneWay, Converter={StaticResource BoolToVisibility}}" />

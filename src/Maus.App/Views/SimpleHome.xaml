@@ -100,6 +100,8 @@
                             <!-- Grisé par les couleurs, pas par la transparence : le texte reste lisible (4,5:1). -->
                             <Trigger Property="IsEnabled" Value="False">
                                 <Setter TargetName="Bd" Property="Background" Value="{DynamicResource PastelGrey}" />
+                                <Setter TargetName="Sheen" Property="BorderBrush" Value="{DynamicResource PastelGreyStroke}" />
+                                <Setter TargetName="Sheen" Property="BorderThickness" Value="1" />
                                 <Setter TargetName="Label" Property="TextElement.Foreground" Value="{DynamicResource MausDisabledText}" />
                                 <Setter TargetName="Arrow" Property="Foreground" Value="{DynamicResource MausDisabledText}" />
                                 <Setter TargetName="Glow" Property="Visibility" Value="Collapsed" />

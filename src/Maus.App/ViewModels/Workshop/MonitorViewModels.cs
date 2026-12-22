@@ -145,9 +145,11 @@ public sealed partial class MonitorViewModel : ObservableObject, IDisposable
     private bool _readingErrors;
     private string _hardwareErrors = "—";
     private string _hardwareDetail = string.Empty;
-    private Brush _hardwareBrush = Views.ScoreToBrushConverter.ThemeText();
+
+    // Pas encore lu : le gris de l'indéterminé, pas la couleur du texte.
+    private Brush _hardwareBrush = Controls.Palette.Grey;
     private string _windowsErrors = "—";
-    private Brush _windowsBrush = Views.ScoreToBrushConverter.ThemeText();
+    private Brush _windowsBrush = Controls.Palette.Grey;
     private string _status = string.Empty;
     private string _errorsStatus = string.Empty;
 

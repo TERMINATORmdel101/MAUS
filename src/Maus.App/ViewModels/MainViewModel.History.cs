@@ -473,7 +473,7 @@ public sealed partial class MainViewModel
                     lines.AddRange(LinesOf(session, result));
                     if (result.Error is { } error)
                     {
-                        failure = T("Arrêt à la séance du {0} : {1}", session.Header, error);
+                        failure = T("Arrêt à la séance du {0} : {1}", session.When, error);
                         lines.Add(failure);
                         stopped = true;
                         break;
@@ -482,7 +482,7 @@ public sealed partial class MainViewModel
                     // Les séances plus anciennes reposent sur celle qui n'a pas pu être défaite entièrement.
                     if (result.Entries.Any(e => e.Status == RevertStatus.Failed))
                     {
-                        failure = T("Arrêt à la séance du {0} : une valeur n'a pas pu être remise, les séances plus anciennes restent en place.", session.Header);
+                        failure = T("Arrêt à la séance du {0} : une valeur n'a pas pu être remise, les séances plus anciennes restent en place.", session.When);
                         lines.Add(failure);
                         stopped = true;
                         break;
@@ -632,7 +632,7 @@ public sealed partial class MainViewModel
         }
 
         var what = changeId is null
-            ? T("MAUS va remettre les valeurs d'origine de la séance du {0}.", session.Header)
+            ? T("MAUS va remettre les valeurs d'origine de la séance du {0}.", session.When)
             : T("MAUS va remettre les valeurs d'origine de la correction « {0} ».", SessionViewModel.TitleOf(session.Session, session.Session.Entries.First(e => e.ChangeId == changeId)));
         if (session.IsFromAnotherAccount)
         {

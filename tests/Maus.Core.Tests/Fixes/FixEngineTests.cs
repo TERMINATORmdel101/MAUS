@@ -564,7 +564,7 @@ public class FixEngineTests
         var left = journal.Load(applied.Session.Id)!;
         Assert.Empty(SensitiveSettings.OrdinaryChanges(left));
         Assert.True(left.IsOnlyChangedSince);
-        Assert.Equal("modifiée depuis", left.StateLabel);
+        Assert.Equal("modifiée depuis", left.StateFor(null));
 
         // La personne remet la valeur de la correction : « Annuler » la prend de nouveau.
         Assert.True(left.CanRevert);

@@ -706,7 +706,7 @@ public sealed class MainViewModelTests
 
         Assert.Equal(expected, model.PriorityFindings.Select(f => f.Id).Order(StringComparer.Ordinal));
         Assert.Contains($"({expected.Length})", model.PriorityTitle, StringComparison.Ordinal);
-        Assert.Equal(expected.Length, model.ScoreDetail.Split('·').Sum(part => int.Parse(part.Trim().Split('\u00A0')[0], System.Globalization.CultureInfo.InvariantCulture)));
+        Assert.Equal(expected.Length, model.ScoreDetail.Split(Environment.NewLine).Sum(part => int.Parse(part.Trim().Split('\u00A0')[0], System.Globalization.CultureInfo.InvariantCulture)));
         Assert.StartsWith(expected.Length + (expected.Length == 1 ? " chose" : " choses") + " à réparer", model.SimpleHome.Verdict, StringComparison.Ordinal);
         Assert.Equal(expected, Maus.Core.Reporting.HealthScore.OncePerSubject(bench.Results.SelectMany(r => r.Findings).Where(f => f.Status is FindingStatus.Problem or FindingStatus.Warning)).Select(f => f.Id).Order(StringComparer.Ordinal));
     });
@@ -832,12 +832,14 @@ public sealed class MainViewModelTests
         Assert.True(vm.IsFromAnotherAccount);
         Assert.Contains("autre compte", vm.Header, StringComparison.Ordinal);
         Assert.False(vm.CanRevert);
+        Assert.DoesNotContain("annulable", vm.Header, StringComparison.Ordinal);
         Assert.False(vm.Changes.Single().CanRevert);
         Assert.Contains("autre compte", vm.Changes.Single().Note, StringComparison.Ordinal);
 
         var own = new SessionViewModel(profile, (_, _) => Task.CompletedTask, Other);
         Assert.False(own.IsFromAnotherAccount);
         Assert.DoesNotContain("autre compte", own.Header, StringComparison.Ordinal);
+        Assert.EndsWith("  ·  annulable", own.Header, StringComparison.Ordinal);
         Assert.True(own.CanRevert);
 
         // Séance d'avant la 0.8.6, sans compte noté : comme avant.
@@ -2382,6 +2384,40 @@ public sealed class MainViewModelTests
         back.IsSelected = false;
         bench.ViewModel.RecheckComeBackCommand.Execute(null);
         Assert.True(back.IsSelected);
+    });
+
+    /// <summary>La question et le compte rendu d'une annulation nomment la séance par sa date seule, sans l'état de son titre.</summary>
+    [Theory]
+    [InlineData(true, "  ·  n'est plus en place")]
+    [InlineData(false, "  ·  annulable")]
+    public void The_sentences_of_an_undo_name_the_session_by_its_date(bool comeBack, string state) => UiThread.Run(async () =>
+    {
+        using var bench = comeBack ? Audited(TestBench.Change("M06.a")) : new TestBench();
+        var day = DateTimeOffset.Now.AddDays(-1);
+        bench.Sessions.Add(Session("hier", day));
+        await bench.ViewModel.RunAuditAsync();
+        var session = bench.ViewModel.Sessions.Single();
+        var date = day.ToLocalTime().ToString("f", Maus.Core.Localization.Texts.Culture);
+        Assert.Equal(date + state, session.Header);
+        bench.Answer = (_, _) => false;
+
+        session.RevertCommand.Execute(null);
+        await Until(() => bench.Questions.Count > 0);
+
+        var asked = Assert.Single(bench.Questions).Message;
+        Assert.StartsWith($"MAUS va remettre les valeurs d'origine de la séance du {date}." + Environment.NewLine, asked, StringComparison.Ordinal);
+        Assert.DoesNotContain("annulable", asked, StringComparison.Ordinal);
+        Assert.DoesNotContain("n'est plus en place", asked, StringComparison.Ordinal);
+
+        // « Tout annuler » s'arrête : le moteur refuse la séance, ou une de ses valeurs ne peut pas être remise.
+        bench.Answer = (_, _) => true;
+        bench.Fake.Answers["RevertAsync"] = _ => new RevertResult(null, [], "Séance illisible");
+        await bench.ViewModel.RevertEverythingAsync();
+        Assert.Contains($"Arrêt à la séance du {date} : Séance illisible", bench.ViewModel.FixReport, StringComparison.Ordinal);
+
+        bench.Fake.Answers["RevertAsync"] = _ => new RevertResult(null, [new RevertOutcome("M06.a", "Corriger M06.a", "réglage", RevertStatus.Failed, "refusée")]);
+        await bench.ViewModel.RevertEverythingAsync();
+        Assert.Contains($"Arrêt à la séance du {date} : une valeur n'a pas pu être remise", bench.ViewModel.FixReport, StringComparison.Ordinal);
     });
 
     /// <summary>

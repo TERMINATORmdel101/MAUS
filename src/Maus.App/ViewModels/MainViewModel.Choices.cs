@@ -34,7 +34,7 @@ public sealed partial class MainViewModel
         new(T("Pas encore choisi (proposition : performance sur secteur, Équilibré sur batterie)"), LaptopPowerChoice.NotChosen),
         new(T("Performance sur secteur, Équilibré sur batterie (recommandé)"), LaptopPowerChoice.Performance),
         new(T("Performance partout (autonomie réduite)"), LaptopPowerChoice.PerformanceEverywhere),
-        new(T("Autonomie (Équilibré sur secteur, économie sur batterie)"), LaptopPowerChoice.Battery),
+        new(T("Autonomie (Équilibré sur secteur, Meilleure efficacité énergétique sur batterie)"), LaptopPowerChoice.Battery),
     ];
 
     /// <summary>Langues proposées, chacune écrite dans sa propre langue.</summary>

@@ -150,35 +150,34 @@ public sealed class JournalSession
     public static string AnotherAccountNotice =>
         T("Cette séance a été faite par un autre compte de ce PC. Seuls les réglages communs à tout le PC seront remis : ceux de son profil ne peuvent être annulés que depuis ce compte.");
 
-    /// <summary>État de la séance, tel qu'il s'affiche dans l'historique et dans <c>maus --journal</c>.</summary>
-    [System.Text.Json.Serialization.JsonIgnore]
-    public string StateLabel
+    /// <summary>
+    /// État de la séance pour ce compte, tel qu'il s'affiche dans l'historique et dans <c>maus --journal</c> ; <c>null</c> si elle ne
+    /// s'annule que depuis un autre compte : « annulable » y serait faux.
+    /// </summary>
+    public string? StateFor(string? currentSid)
     {
-        get
+        if (HasFailedRollback)
         {
-            if (HasFailedRollback)
-            {
-                return T("à reprendre : un retour arrière a échoué");
-            }
-
-            if (RevertedAt is not null)
-            {
-                return T("annulée");
-            }
-
-            // MAUS ou le PC s'est arrêté pendant l'écriture : la valeur est peut-être en place, seul « Annuler » le vérifie.
-            if (Entries.Any(e => e.State == EntryState.Pending))
-            {
-                return T("interrompue : à vérifier");
-            }
-
-            if (IsOnlyChangedSince)
-            {
-                return T("modifiée depuis");
-            }
-
-            return CanRevert ? T("active") : T("rien à annuler");
+            return T("à reprendre : un retour arrière a échoué");
         }
+
+        if (RevertedAt is not null)
+        {
+            return T("annulée");
+        }
+
+        // MAUS ou le PC s'est arrêté pendant l'écriture : la valeur est peut-être en place, seul « Annuler » le vérifie.
+        if (Entries.Any(e => e.State == EntryState.Pending))
+        {
+            return T("interrompue : à vérifier");
+        }
+
+        if (IsOnlyChangedSince)
+        {
+            return T("modifiée depuis");
+        }
+
+        return CanRevertAs(currentSid) ? T("annulable") : CanRevert ? null : T("rien à annuler");
     }
 
     /// <summary>Identifiant lisible et triable : date, heure, puis suffixe aléatoire.</summary>

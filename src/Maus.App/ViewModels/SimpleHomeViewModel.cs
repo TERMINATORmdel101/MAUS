@@ -273,7 +273,7 @@ public sealed class SimpleHomeViewModel : ObservableObject
 
     public static string SeeDetailsText => T("Voir tout le détail");
 
-    public static string RestorePointText => T("Avant, MAUS essaie de créer un point de restauration de Windows et vous prévient s'il n'y arrive pas. Ce qui est marqué « annulable » peut être défait ensuite.");
+    public static string RestorePointText => ShownText.For(T("Avant, MAUS essaie de créer un point de restauration de Windows et vous prévient s'il n'y arrive pas. Ce qui est marqué « annulable » peut être défait ensuite."))!;
 
     /// <summary>« peut » : droits déjà ouverts, Windows ne demande rien. « modifier Windows » : la même phrase sert pour Optimiser.</summary>
     public static string PermissionText => T("Windows peut vous demander l'autorisation : c'est normal, MAUS en a besoin pour modifier Windows.");
@@ -292,9 +292,9 @@ public sealed class SimpleHomeViewModel : ObservableObject
     public static string SeeRemainingText => T("Voir ce qu'il reste");
 
     /// <summary>Où annuler plus tard. La barre revenue, « Historique » y est déjà, et le bouton « Plus d'outils » n'est plus là.</summary>
-    public string UndoLaterText => MoreToolsShown
+    public string UndoLaterText => ShownText.For(MoreToolsShown
         ? T("Vous pourrez encore annuler plus tard, dans « Historique ».")
-        : T("Vous pourrez encore annuler plus tard : « Plus d'outils », puis « Historique ».");
+        : T("Vous pourrez encore annuler plus tard : « Plus d'outils », puis « Historique »."))!;
 
     public static string DoItYourselfTitle => T("À faire vous-même");
 
@@ -308,7 +308,7 @@ public sealed class SimpleHomeViewModel : ObservableObject
     public static string DoItYourselfBand => T("Ces points demandent votre décision ou votre geste. La liste dit ce que MAUS a vu, et ce que vous pouvez faire.");
 
     /// <summary>Sous la liste : où se trouvent la page et le bouton que citent certains conseils, la barre de gauche étant cachée ici. Sans les droits, ce bouton est gris.</summary>
-    public static string DoItYourselfWhere => T("« Voir tout le détail » ouvre la page Constats, avec le bouton « C'est voulu » sous chaque point. La page Corrections est alors dans la barre de gauche. Si « C'est voulu » est grisé, cliquez d'abord sur « Toutes les fonctionnalités », en haut de la fenêtre.");
+    public static string DoItYourselfWhere => ShownText.For(T("« Voir tout le détail » ouvre la page Constats, avec le bouton « C'est voulu » sous chaque point. La page Corrections est alors dans la barre de gauche. Si « C'est voulu » est grisé, cliquez d'abord sur « Toutes les fonctionnalités », en haut de la fenêtre."))!;
 
     public static string FixExistsText => T("MAUS a une correction pour ce point. Elle n'est pas cochée d'avance : c'est à vous de décider.");
 
@@ -741,7 +741,7 @@ public sealed class SimpleHomeViewModel : ObservableObject
     public ObservableCollection<SimpleRow> ConfirmLines { get; } = [];
 
     /// <summary>Le rappel légal des corrections : la feuille est la seule confirmation, elle le porte donc.</summary>
-    public static string ChangeReminderText => Maus.Core.Legal.Disclaimer.ChangeReminder;
+    public static string ChangeReminderText => ShownText.For(Maus.Core.Legal.Disclaimer.ChangeReminder)!;
 
     /// <summary>À dire avant d'appliquer quand une correction pose une stratégie de Windows ; <c>null</c> sinon.</summary>
     public string? ConfirmPolicyNotice { get; private set; }

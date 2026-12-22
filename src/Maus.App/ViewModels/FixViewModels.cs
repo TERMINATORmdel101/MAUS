@@ -167,10 +167,19 @@ public sealed class SessionViewModel
     /// <summary>Il reste quelque chose que ce compte peut remettre (les réglages du profil d'un autre compte n'en font pas partie).</summary>
     public bool CanRevert => Session.CanRevertAs(_accountSid);
 
-    public string Header =>
-        $"{Session.CreatedAt.ToLocalTime().ToString("f", Culture)}  ·  " +
-        Session.StateLabel +
-        (IsFromAnotherAccount ? "  ·  " + T("faite par un autre compte") : string.Empty);
+    /// <summary>D'après le dernier audit, plus aucune correction de la séance n'est en place : « annulable » contredirait la ligne du dessous.</summary>
+    private bool NothingLeftInPlace => _notInPlace.Count > 0
+        && Session.Entries.Where(e => e.State.IsOutstanding()).All(e => e.State is EntryState.RevertSkipped || (e.State is EntryState.Applied && _notInPlace.Contains(e.ChangeId)));
+
+    /// <summary>Date de la séance, seule : dans une phrase, l'état de <see cref="Header"/> dirait autre chose qu'elle.</summary>
+    public string When => Session.CreatedAt.ToLocalTime().ToString("f", Culture);
+
+    public string Header => string.Join("  ·  ", new[]
+    {
+        When,
+        NothingLeftInPlace ? T("n'est plus en place") : Session.StateFor(_accountSid),
+        IsFromAnotherAccount ? T("faite par un autre compte") : null,
+    }.OfType<string>());
 
     public string Summary
     {
@@ -195,9 +204,9 @@ public sealed class SessionViewModel
                     ? Part(applied, T("{0} valeur en place"), T("{0} valeurs en place"))
                     : Part(applied, T("{0} autre valeur en place"), T("{0} autres valeurs en place")),
                 Part(written, T("{0} valeur écrite"), T("{0} valeurs écrites")),
-                Part(reverted, T("{0} restaurée"), T("{0} restaurées")),
+                Part(reverted, T("{0} valeur restaurée"), T("{0} valeurs restaurées")),
                 interrupted == 0 ? null : T("{0} à vérifier", interrupted),
-                Part(changedSince, T("{0} modifiée depuis"), T("{0} modifiées depuis")),
+                Part(changedSince, T("{0} valeur modifiée depuis"), T("{0} valeurs modifiées depuis")),
             }.OfType<string>().ToList();
             return (parts.Count == 0 ? Plural(0, T("{0} valeur en place"), T("{0} valeurs en place")) : string.Join(", ", parts)) + " · " + point;
         }

@@ -28,7 +28,11 @@ public enum SpdAccess
 }
 
 /// <summary>Jauge de sécurité d'une fiche (valeur actuelle et zones normale, élevée, dangereuse).</summary>
-public sealed record GaugeInfo(string Caption, double Minimum, double Maximum, double Elevated, double Danger, double Value, string Legend);
+public sealed record GaugeInfo(string Caption, double Minimum, double Maximum, double Elevated, double Danger, double Value, string Legend)
+{
+    /// <summary>La légende à l'écran : un nombre ne se sépare jamais de son unité en fin de ligne.</summary>
+    public string ShownLegend => Legend.Replace(" °C", "\u00A0°C", StringComparison.Ordinal);
+}
 
 /// <summary>
 /// Capacité passée de la batterie sur la carte « Batterie » : rien n'est lu avant le clic. Le relevé s'affiche sur la carte, avec

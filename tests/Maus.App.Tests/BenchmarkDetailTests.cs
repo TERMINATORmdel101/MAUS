@@ -288,6 +288,12 @@ public sealed class BenchmarkDetailTests
         Assert.Contains("1 → 2", workshop.BenchmarkTrendMarksText, StringComparison.Ordinal);
         Assert.True(workshop.HasBenchmarkMarkers);
         Assert.Equal([9001, 9002, 9003], workshop.BenchmarkTrend);
+        Assert.True(workshop.HasBenchmarkCurve);
+
+        // Une seule passe ne fait pas une courbe : sa place n'est pas gardée.
+        workshop.UseBenchmarkHistory([Pass(1, "1", "a")]);
+        Assert.Single(workshop.BenchmarkTrend);
+        Assert.False(workshop.HasBenchmarkCurve);
 
         return Task.CompletedTask;
     });

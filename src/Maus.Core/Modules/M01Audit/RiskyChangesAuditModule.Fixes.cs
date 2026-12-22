@@ -151,7 +151,7 @@ public sealed partial class RiskyChangesAuditModule : IFixableModule
         if (plan.Deviates("M01.firewall", out var firewall))
         {
             plan.Add(firewall, T("Supprimer les stratégies qui coupent le pare-feu"),
-                T("Rend la main à Sécurité Windows. Si un profil reste coupé ensuite, réactivez-le dans Sécurité Windows > Pare-feu et protection du réseau."),
+                T("Rend la main à Sécurité Windows. Si le pare-feu reste coupé ensuite, réactivez-le dans Sécurité Windows > Pare-feu et protection du réseau."),
                 T("Ce réglage ne coupe plus le pare-feu de Windows."),
                 FirewallPolicyProfiles.Select(p => p.Key).Distinct(StringComparer.Ordinal)
                     .Where(key => registry.GetDword(Microsoft.Win32.RegistryHive.LocalMachine, FirewallPolicyKey + key, "EnableFirewall") == 0)

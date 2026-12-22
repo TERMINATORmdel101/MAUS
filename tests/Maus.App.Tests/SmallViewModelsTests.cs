@@ -50,13 +50,14 @@ public sealed class SmallViewModelsTests
     {
         var row = new SessionViewModel(SessionWith(Maus.Core.Fixes.EntryState.Applied, Maus.Core.Fixes.EntryState.Applied, Maus.Core.Fixes.EntryState.Pending), (_, _) => Task.CompletedTask);
 
-        Assert.Contains("interrompue", row.Session.StateLabel, StringComparison.Ordinal);
+        Assert.Contains("interrompue", row.Session.StateFor(null), StringComparison.Ordinal);
         Assert.Contains("interrompue", row.Header, StringComparison.Ordinal);
         Assert.StartsWith("2 valeurs en place, 1 à vérifier ·", row.Summary, StringComparison.Ordinal);
         Assert.True(row.CanRevert);
 
         var plain = new SessionViewModel(SessionWith(Maus.Core.Fixes.EntryState.Applied), (_, _) => Task.CompletedTask);
-        Assert.Equal("active", plain.Session.StateLabel);
+        Assert.Equal("annulable", plain.Session.StateFor(null));
+        Assert.EndsWith("  ·  annulable", plain.Header, StringComparison.Ordinal);
         Assert.DoesNotContain("vérifier", plain.Summary, StringComparison.Ordinal);
     }
 
@@ -67,7 +68,9 @@ public sealed class SmallViewModelsTests
         static string Summary(params Maus.Core.Fixes.EntryState[] states) => new SessionViewModel(SessionWith(states), (_, _) => Task.CompletedTask).Summary;
 
         Assert.StartsWith("1 valeur en place ·", Summary(Maus.Core.Fixes.EntryState.Applied), StringComparison.Ordinal);
-        Assert.StartsWith("1 restaurée ·", Summary(Maus.Core.Fixes.EntryState.Reverted), StringComparison.Ordinal);
+        Assert.StartsWith("1 valeur restaurée ·", Summary(Maus.Core.Fixes.EntryState.Reverted), StringComparison.Ordinal);
+        Assert.StartsWith("2 valeurs restaurées ·", Summary(Maus.Core.Fixes.EntryState.Reverted, Maus.Core.Fixes.EntryState.Reverted), StringComparison.Ordinal);
+        Assert.StartsWith("1 valeur modifiée depuis ·", Summary(Maus.Core.Fixes.EntryState.RevertSkipped), StringComparison.Ordinal);
         Assert.StartsWith("1 à vérifier ·", Summary(Maus.Core.Fixes.EntryState.Pending), StringComparison.Ordinal);
         Assert.StartsWith("0 valeur en place ·", Summary(), StringComparison.Ordinal);
     }
@@ -2595,9 +2598,18 @@ public sealed class SmallViewModelsTests
             RunCpuLoad = (options, _, _, _) => Task.FromResult(new Maus.Core.Workshop.CpuTestResult(1, options.Duration, 6000, 0, false, null)),
         };
         workshop.CpuQuick = true;
+        Assert.False(workshop.HasScoreCurve);
         await Call(workshop, "RunCpuLevelAsync");
         Assert.DoesNotContain("omparaison", workshop.CpuStatus, StringComparison.Ordinal);
+
+        // Un seul résultat ne fait pas une courbe : sa place n'est gardée qu'à partir du deuxième.
+        Assert.Single(workshop.ScoreSeries);
+        Assert.False(workshop.HasScoreCurve);
+        List<string?> changed = [];
+        workshop.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
         await Call(workshop, "RunCpuLevelAsync");
+        Assert.True(workshop.HasScoreCurve);
+        Assert.Contains(nameof(workshop.HasScoreCurve), changed);
         Assert.Contains("% par rapport à vos mesures précédentes", workshop.CpuStatus, StringComparison.Ordinal);
 
         unplugged = true;
@@ -2824,6 +2836,10 @@ public sealed class SmallViewModelsTests
         using var cancellation = new CancellationTokenSource();
         await Call(workshop, "StartTestAsync", cancellation, Maus.Core.Workshop.TestTrace.Ram, false);
         using var monitor = new MonitorViewModel(workshop, new FakeLogs());
+
+        // Tant que les journaux ne sont pas lus : le gris de l'indéterminé.
+        Assert.Same(Controls.Palette.Grey, monitor.HardwareBrush);
+        Assert.Same(Controls.Palette.Grey, monitor.WindowsBrush);
         Assert.False(monitor.IsRecording);
 
         await monitor.StartAsync();
@@ -3152,9 +3168,11 @@ public sealed class SmallViewModelsTests
         };
 
         // Le bouton « Arrêter » répond pendant la mesure, puis « Démarrer » revient.
+        Assert.False(workshop.HasWifiCurve);
         workshop.StartWifiWalkCommand.Execute(null);
         workshop.StartBatteryCommand.Execute(null);
         await Until(() => workshop.WifiSeries.Length > 0);
+        Assert.Equal(workshop.WifiSeries.Length > 1, workshop.HasWifiCurve);
         Assert.True(workshop.IsWifiWalking);
         Assert.True(workshop.IsBatteryMeasuring);
         Assert.True(workshop.StopWifiWalkCommand.CanExecute(null));
@@ -3463,12 +3481,12 @@ public sealed class SmallViewModelsTests
             (_, _) => Task.CompletedTask,
             comeBack: comeBack.ToHashSet(StringComparer.Ordinal)).Summary;
 
-        Assert.StartsWith("3 valeurs en place, 1 restaurée ·", Summary(), StringComparison.Ordinal);
-        Assert.StartsWith("1 correction n'est plus en place, 2 autres valeurs en place, 1 restaurée ·", Summary("M06.0"), StringComparison.Ordinal);
-        Assert.StartsWith("3 corrections ne sont plus en place, 1 restaurée ·", Summary("M06.0", "M06.1", "M06.2"), StringComparison.Ordinal);
+        Assert.StartsWith("3 valeurs en place, 1 valeur restaurée ·", Summary(), StringComparison.Ordinal);
+        Assert.StartsWith("1 correction n'est plus en place, 2 autres valeurs en place, 1 valeur restaurée ·", Summary("M06.0"), StringComparison.Ordinal);
+        Assert.StartsWith("3 corrections ne sont plus en place, 1 valeur restaurée ·", Summary("M06.0", "M06.1", "M06.2"), StringComparison.Ordinal);
 
         // Une valeur déjà annulée n'est pas comptée deux fois.
-        Assert.StartsWith("3 valeurs en place, 1 restaurée ·", Summary("M06.3"), StringComparison.Ordinal);
+        Assert.StartsWith("3 valeurs en place, 1 valeur restaurée ·", Summary("M06.3"), StringComparison.Ordinal);
 
         // Une correction de trois valeurs compte pour une : l'audit ne dit pas lesquelles sont revenues.
         var three = SessionWith(Maus.Core.Fixes.EntryState.Applied, Maus.Core.Fixes.EntryState.Applied, Maus.Core.Fixes.EntryState.Applied);
@@ -3483,6 +3501,19 @@ public sealed class SmallViewModelsTests
             comeBack: new HashSet<string>(StringComparer.Ordinal) { "M06.0" });
         Assert.StartsWith("1 correction n'est plus en place ·", one.Summary, StringComparison.Ordinal);
     }
+
+    /// <summary>Le titre d'une séance ne dit pas « annulable » au-dessus d'une ligne qui dit que plus rien n'est en place. Ce qui reste à vérifier passe avant.</summary>
+    [Theory]
+    [InlineData("annulable", new[] { Maus.Core.Fixes.EntryState.Applied, Maus.Core.Fixes.EntryState.Applied }, new string[0])]
+    [InlineData("annulable", new[] { Maus.Core.Fixes.EntryState.Applied, Maus.Core.Fixes.EntryState.Applied }, new[] { "M06.0" })]
+    [InlineData("n'est plus en place", new[] { Maus.Core.Fixes.EntryState.Applied, Maus.Core.Fixes.EntryState.Applied }, new[] { "M06.0", "M06.1" })]
+    [InlineData("n'est plus en place", new[] { Maus.Core.Fixes.EntryState.Applied, Maus.Core.Fixes.EntryState.Reverted }, new[] { "M06.0", "M06.1" })]
+    [InlineData("n'est plus en place", new[] { Maus.Core.Fixes.EntryState.Applied, Maus.Core.Fixes.EntryState.RevertSkipped }, new[] { "M06.0" })]
+    [InlineData("modifiée depuis", new[] { Maus.Core.Fixes.EntryState.RevertSkipped }, new[] { "M06.0" })]
+    [InlineData("interrompue : à vérifier", new[] { Maus.Core.Fixes.EntryState.Applied, Maus.Core.Fixes.EntryState.Pending }, new[] { "M06.0", "M06.1" })]
+    [InlineData("à reprendre : un retour arrière a échoué", new[] { Maus.Core.Fixes.EntryState.Applied, Maus.Core.Fixes.EntryState.RollbackFailed }, new[] { "M06.0", "M06.1" })]
+    public void The_title_of_a_session_agrees_with_the_last_audit(string state, Maus.Core.Fixes.EntryState[] entries, string[] comeBack) =>
+        Assert.EndsWith("  ·  " + state, new SessionViewModel(SessionWith(entries), (_, _) => Task.CompletedTask, comeBack: comeBack.ToHashSet(StringComparer.Ordinal)).Header, StringComparison.Ordinal);
 
     [Fact]
     public void A_copied_text_keeps_ordinary_spaces() => Assert.Equal("Usure : 12 %", ClipboardText.Plain(TestBench.Shown("Usure : 12 %")));

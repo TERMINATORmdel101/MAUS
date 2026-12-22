@@ -903,8 +903,7 @@ public sealed partial class WindowsHealthModule : IAuditModule
                     : string.Empty),
             Advice = good
                 ? null
-                : T("Ouvrez le Moniteur de fiabilité (tapez « fiabilité » dans Démarrer) pour voir les incidents récents, "
-                    + "puis consultez les autres constats de ce module."),
+                : T("Ouvrez le Moniteur de fiabilité (tapez « fiabilité » dans Démarrer) pour voir les incidents récents."),
         };
     }
 

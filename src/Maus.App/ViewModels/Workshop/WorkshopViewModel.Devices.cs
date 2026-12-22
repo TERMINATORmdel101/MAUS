@@ -134,8 +134,17 @@ public sealed partial class WorkshopViewModel
     public double[] WifiSeries
     {
         get => _wifiSeries;
-        private set => SetProperty(ref _wifiSeries, value);
+        private set
+        {
+            if (SetProperty(ref _wifiSeries, value))
+            {
+                OnPropertyChanged(nameof(HasWifiCurve));
+            }
+        }
     }
+
+    /// <summary>Une courbe demande deux mesures : avant, sa place n'est pas gardée.</summary>
+    public bool HasWifiCurve => WifiSeries.Length > 1;
 
     private void Play(bool left, bool right, string question)
     {

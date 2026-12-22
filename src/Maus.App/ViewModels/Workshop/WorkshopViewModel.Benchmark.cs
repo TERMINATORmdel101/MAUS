@@ -366,6 +366,9 @@ public sealed partial class WorkshopViewModel
     /// <summary>Évolution du score combiné, pour la courbe de l'historique : seulement les passes complètes comparables à la dernière (même édition, même résolution).</summary>
     public IReadOnlyList<double> BenchmarkTrend => [.. TrendRuns.Select(r => r.OverallScore)];
 
+    /// <summary>Une courbe demande deux passes comparables : avant, sa place n'est pas gardée.</summary>
+    public bool HasBenchmarkCurve => TrendRuns.Count > 1;
+
     private List<BenchmarkReport> TrendRuns => LastBenchmark is not { } latest
         ? []
         : [.. VisualRuns.Where(r => r.OverallScore > 0 && r.Completed && BenchmarkComparison.Comparable(latest, r)).TakeLast(20)];
@@ -722,7 +725,7 @@ public sealed partial class WorkshopViewModel
         {
             nameof(HasBenchmark), nameof(HasNoBenchmark), nameof(BenchmarkOverall), nameof(BenchmarkGpu), nameof(BenchmarkCpu),
             nameof(BenchmarkWhen), nameof(BenchmarkGpuName), nameof(BenchmarkCpuName), nameof(BenchmarkVerdict), nameof(BenchmarkOldEdition), nameof(HasBenchmarkOldEdition),
-            nameof(BenchmarkTrend), nameof(BenchmarkTrendMarks), nameof(BenchmarkTrendMarksText), nameof(HasBenchmarkMarkers), nameof(BenchmarkRuns), nameof(BenchmarkRanking), nameof(HasBenchmarkRanking),
+            nameof(BenchmarkTrend), nameof(HasBenchmarkCurve), nameof(BenchmarkTrendMarks), nameof(BenchmarkTrendMarksText), nameof(HasBenchmarkMarkers), nameof(BenchmarkRuns), nameof(BenchmarkRanking), nameof(HasBenchmarkRanking),
             nameof(BenchmarkGpuWarning), nameof(HasBenchmarkGpuWarning), nameof(BenchmarkCpuWarning), nameof(HasBenchmarkCpuWarning),
             nameof(HasBenchmarkImage), nameof(BenchmarkImageSource),
             nameof(BenchmarkRayTracing), nameof(HasBenchmarkRayTracing), nameof(BenchmarkRayTracingNote), nameof(HasBenchmarkRayTracingNote),

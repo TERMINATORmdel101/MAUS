@@ -49,7 +49,7 @@ public static class Ui
 
     public static string BenchmarkIntro => T("Une douzaine de minutes en plein écran : cinq scènes calculées image par image (DirectX 11 ou 12), un test de lancer de rayons (DirectX 12, score à part), puis le processeur. Deux fois plus de points = deux fois plus rapide. La carte et le processeur chauffent comme dans un jeu très exigeant ; Échap arrête tout.");
 
-    public static string BenchmarkSafetyNote => T("Arrêt de sécurité sur la chaleur : pour la carte graphique, NVIDIA seulement ; pour le processeur, uniquement si la température lue dépasse nettement la limite que MAUS connaît (avec PawnIO et les droits administrateur). Sur Intel et sur les Ryzen, la lecture ne dépasse normalement pas cette limite : cet arrêt n'y joue donc pas. Les pièces comptent alors sur leurs propres protections.");
+    public static string BenchmarkSafetyNote => T("Arrêt de sécurité sur la chaleur : MAUS arrête le test si une carte graphique NVIDIA atteint la température où elle ralentit, quand la carte donne cette limite. Pour le processeur et les autres cartes graphiques, ne comptez pas sur cet arrêt : ils ont leurs propres protections. En détail : pour le processeur, il ne joue que si la température lue (avec le pilote PawnIO, au choix, et les droits administrateur) dépasse nettement la limite que MAUS connaît, ce qui n'arrive normalement pas sur Intel ni sur les Ryzen.");
 
     public static string BenchmarkRayTracingOption => T("Lancer de rayons (DirectX 12, score à part)");
 
@@ -275,7 +275,7 @@ public static class Ui
 
     public static string LaptopQuestion => T("Comment voulez-vous utiliser votre portable ?");
 
-    public static string LaptopIntro => T("MAUS adapte ses conseils d'alimentation à votre choix. Vous pourrez en changer à tout moment sur la page Corrections.") + Maus.Core.Fixes.AdviceTexts.FromSimpleHome;
+    public static string LaptopIntro => T("MAUS adapte ses conseils d'alimentation à votre choix. Vous pourrez en changer à tout moment sur la page Corrections.") + ShownText.For(Maus.Core.Fixes.AdviceTexts.FromSimpleHome);
 
     public static string LaptopPerformance => T("Performance sur secteur, Équilibré sur batterie (recommandé)");
 
@@ -290,7 +290,7 @@ public static class Ui
 
     public static string LaptopBattery => T("Autonomie et silence");
 
-    public static string LaptopBatteryDetail => T("Équilibré sur secteur, économie d'énergie sur batterie : plus frais, plus silencieux, un peu moins réactif.");
+    public static string LaptopBatteryDetail => T("Équilibré sur secteur, Meilleure efficacité énergétique sur batterie : plus frais, plus silencieux, un peu moins réactif.");
 
     public static string Later => T("Plus tard");
 
@@ -872,7 +872,7 @@ public static class Ui
 
     public static string TipSaveCheck => T("Une page qui réunit le dernier audit, les résultats des tests et les corrections faites depuis l'ouverture de MAUS, pratique pour acheter ou vendre un PC. Noms du compte et du PC masqués ; un nom donné à un appareil peut rester : relisez avant d'envoyer.");
 
-    public static string TipNeedsAudit => T("Disponible après le premier audit. Lancez-le depuis l'accueil.");
+    public static string TipNeedsAudit => T("Disponible après un audit. Lancez-le depuis l'accueil.");
 
     public static string MoreDetails => T("Plus de détails");
 

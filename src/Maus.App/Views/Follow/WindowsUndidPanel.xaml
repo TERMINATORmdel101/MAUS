@@ -44,9 +44,9 @@
                        Visibility="{Binding HasWindowsUndidNextStep, Converter={StaticResource BoolToVisibility}}" />
             <WrapPanel Margin="0,10,0,0">
                 <!-- Le même chemin que dans la page Corrections : recocher, rien de plus. L'utilisateur décide ensuite. -->
-                <Button Style="{StaticResource SoftButton}" Content="{Binding RecheckComeBackLabel}" Command="{Binding WindowsUndidRecheckCommand}" Padding="12,4" Margin="0,0,10,6"
+                <Button Style="{StaticResource SoftButton}" Background="{DynamicResource CardBackgroundFillColorDefaultBrush}" Content="{Binding RecheckComeBackLabel}" Command="{Binding WindowsUndidRecheckCommand}" Padding="12,4" Margin="0,0,10,6"
                         Visibility="{Binding HasComeBackChanges, Converter={StaticResource BoolToVisibility}}" />
-                <Button Style="{StaticResource SoftButton}" Content="{Binding HomeAuditLabel}" Command="{Binding RunAuditCommand}" Padding="12,4" Margin="0,0,10,6"
+                <Button Style="{StaticResource SoftButton}" Background="{DynamicResource CardBackgroundFillColorDefaultBrush}" Content="{Binding HomeAuditLabel}" Command="{Binding RunAuditCommand}" Padding="12,4" Margin="0,0,10,6"
                         Visibility="{Binding WindowsUndidCanAudit, Converter={StaticResource BoolToVisibility}}" />
                 <!-- La demande d'autorisation de Windows ne vient que de ce clic. -->
                 <Button Style="{StaticResource PrimaryButton}" Content="{x:Static app:Ui.EnableAllFeatures}" ToolTip="{x:Static app:Ui.TipAllFeatures}" Padding="14,4" Margin="0,0,10,6"

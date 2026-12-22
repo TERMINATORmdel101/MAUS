@@ -31,8 +31,8 @@
         <Border Style="{StaticResource SoftCard}" Padding="10,8">
         <DockPanel>
         <WrapPanel DockPanel.Dock="Top" Margin="4,0,0,6">
-            <Button Style="{StaticResource SoftButton}" Content="{x:Static app:Ui.CheckAll}" Padding="10,3" Margin="0,0,8,0" Click="OnCheckAll" />
-            <Button Style="{StaticResource SoftButton}" Content="{x:Static app:Ui.UncheckAll}" Padding="10,3" Click="OnUncheckAll" />
+            <Button Style="{StaticResource SoftButton}" Background="{DynamicResource CardBackgroundFillColorDefaultBrush}" Content="{x:Static app:Ui.CheckAll}" Padding="10,3" Margin="0,0,8,0" Click="OnCheckAll" />
+            <Button Style="{StaticResource SoftButton}" Background="{DynamicResource CardBackgroundFillColorDefaultBrush}" Content="{x:Static app:Ui.UncheckAll}" Padding="10,3" Click="OnUncheckAll" />
         </WrapPanel>
         <ScrollViewer controls:PageScroll.Enabled="True" VerticalScrollBarVisibility="Auto">
         <ItemsControl Focusable="False" ItemsSource="{Binding Choices}" AutomationProperties.Name="{x:Static app:Ui.SoftwareTitle}">

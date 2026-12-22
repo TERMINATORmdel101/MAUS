@@ -535,7 +535,9 @@ public sealed partial class MainViewModel
         RefreshGlance();
 
         // Même règle que les cartes de l'onglet Constats : un sujet signalé plusieurs fois compte une fois.
-        ScoreDetail = CountsText([.. HealthScore.OncePerSubject(_results.SelectMany(r => r.Findings).Where(f => IsPriority(f.Status))).Select(f => f.Status)]);
+        // Un compte par ligne : la colonne est étroite, et un « · » resterait seul en bout de ligne.
+        ScoreDetail = CountsText([.. HealthScore.OncePerSubject(_results.SelectMany(r => r.Findings).Where(f => IsPriority(f.Status))).Select(f => f.Status)])
+            .Replace(" · ", Environment.NewLine, StringComparison.Ordinal);
         ScorePartialNote = string.Join(" ", new[] { IsLimitedAudit ? HealthScore.LimitedNote(_results) : null, HealthScore.PartialNote(_breakdown) }.OfType<string>());
         RefreshFindingLists();
         RefreshHomeInsights();

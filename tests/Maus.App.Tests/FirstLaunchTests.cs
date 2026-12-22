@@ -56,12 +56,16 @@ public sealed class FirstLaunchTests
     {
         using var bench = new TestBench();
         Assert.EndsWith("version\u00A0" + AppVersion.Display, bench.ViewModel.About, StringComparison.Ordinal);
+
+        // Une ligne du pied de page ne commence jamais par le point de séparation.
+        Assert.Contains("\u00A0· ", bench.ViewModel.About, StringComparison.Ordinal);
+        Assert.DoesNotContain(" · ", bench.ViewModel.About, StringComparison.Ordinal);
         return Task.CompletedTask;
     });
 
     [Fact]
     public void The_laptop_question_says_how_to_reach_the_corrections_from_the_simple_home() =>
-        Assert.EndsWith(Maus.Core.Fixes.AdviceTexts.FromSimpleHome, Ui.LaptopIntro, StringComparison.Ordinal);
+        Assert.EndsWith(TestBench.Shown(Maus.Core.Fixes.AdviceTexts.FromSimpleHome), Ui.LaptopIntro, StringComparison.Ordinal);
 
     [Theory]
     [InlineData(4, 660, 4)]

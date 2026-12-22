@@ -580,6 +580,60 @@ public partial class XamlConsistencyTests
     }
 
     [Fact]
+    public void A_secondary_button_does_not_take_the_grey_of_its_card()
+    {
+        // Le fond par défaut du bouton est celui de la carte grise : sans un autre fond, il se lit comme du texte en gras.
+        static bool IsGreyCard(XElement e) => Attribute(e, "Style") == "{StaticResource SoftCard}" && Attribute(e, "Background") is null or "{DynamicResource PastelGrey}";
+        static bool HasItsOwnBackground(XElement e) => Attribute(e, "Style") == "{StaticResource SoftCard}" || Attribute(e, "Background") is not null;
+
+        var offenders = XamlFiles()
+            .SelectMany(f => XDocument.Load(f).Descendants()
+                .Where(e => Attribute(e, "Style") == "{StaticResource SoftButton}" && Attribute(e, "Background") is null
+                    && e.Ancestors().FirstOrDefault(HasItsOwnBackground) is { } card && IsGreyCard(card))
+                .Select(e => $"{Path.GetFileName(f)} : {Attribute(e, "Content")}"))
+            .ToList();
+
+        Assert.True(offenders.Count == 0, "Boutons gris sur une carte grise : " + string.Join(" | ", offenders));
+    }
+
+    [Theory]
+    [InlineData("Maus.xaml")]
+    [InlineData("SimpleHome.xaml")]
+    public void A_main_button_keeps_an_outline_while_it_is_greyed(string file)
+    {
+        var template = Element(file, e => e.Name.LocalName == "ControlTemplate" && e.Descendants().Any(d => Attribute(d, "Name") == "Sheen"));
+        var greyed = template.Descendants().Single(e => e.Name.LocalName == "Trigger" && Attribute(e, "Property") == "IsEnabled" && Attribute(e, "Value") == "False");
+
+        Assert.Contains(greyed.Elements(), s => Attribute(s, "Property") == "BorderBrush" && Attribute(s, "Value") == "{DynamicResource PastelGreyStroke}");
+        Assert.Contains(greyed.Elements(), s => Attribute(s, "Property") == "BorderThickness" && Attribute(s, "Value") == "1");
+    }
+
+    [Theory]
+    [InlineData("WifiSeries", "HasWifiCurve")]
+    [InlineData("ScoreSeries", "HasScoreCurve")]
+    [InlineData("BenchmarkTrend", "HasBenchmarkCurve")]
+    public void An_empty_curve_takes_no_room(string values, string shown)
+    {
+        var curve = Element("MainWindow.xaml", e => e.Name.LocalName == "Sparkline" && Attribute(e, "Values") == $"{{Binding Workshop.{values}, Mode=OneWay}}");
+
+        Assert.Contains(new[] { curve, curve.Parent! }, e => Attribute(e, "Visibility")?.StartsWith($"{{Binding Workshop.{shown},", StringComparison.Ordinal) == true);
+    }
+
+    [Fact]
+    public void A_button_beside_a_text_keeps_its_own_height()
+    {
+        var stretched = Elements("MonitorWindow.xaml")
+            .Where(e => e.Name.LocalName == "Button" && Attribute(e, "DockPanel.Dock") == "Right" && Attribute(e, "VerticalAlignment") is null)
+            .Select(e => Attribute(e, "Content"));
+
+        Assert.Empty(stretched);
+    }
+
+    [Fact]
+    public void The_legend_of_a_gauge_is_shown_with_its_numbers_beside_their_unit() =>
+        Assert.DoesNotContain("Gauge.Legend}", File.ReadAllText(Path.Combine(AppFolder(), "MainWindow.xaml")), StringComparison.Ordinal);
+
+    [Fact]
     public void A_core_chip_takes_its_background_and_its_text_from_the_same_tone()
     {
         var chip = Element("MainWindow.xaml", e => e.Name.LocalName == "DataTemplate" && Attribute(e, "DataType") == "{x:Type ws:CoreChipViewModel}").Elements().Single();
