@@ -10,6 +10,7 @@ public partial class SettingsWindow : Window
     public SettingsWindow(SettingsViewModel model)
     {
         InitializeComponent();
+        Controls.ScreenFit.Apply(this);
         DataContext = model;
         Loaded += (_, _) => Motion.Enter(Page, offset: 16);
     }

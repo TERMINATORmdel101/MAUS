@@ -23,6 +23,7 @@ public partial class ScoreWindow : Window
         ArgumentNullException.ThrowIfNull(breakdown);
 
         InitializeComponent();
+        Controls.ScreenFit.Apply(this);
         ScoreValue.Text = breakdown.Score.ToString(CultureInfo.CurrentCulture);
         ScoreWord.Text = HealthScore.Describe(breakdown.Score);
         Summary.Text = breakdown.Points <= 0

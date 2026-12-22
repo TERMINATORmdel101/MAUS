@@ -55,6 +55,39 @@ public static partial class Motion
         }
     }
 
+    /// <summary>
+    /// À chaque réponse, comptée par la valeur liée, la page défile jusqu'au début de cet élément s'il est dans la page affichée
+    /// (réponse écrite loin du bouton cliqué). Compter les réponses, sans comparer leurs textes, montre aussi une réponse identique
+    /// à la précédente. Zéro, à la création de la page, ne fait rien bouger.
+    /// </summary>
+    public static readonly DependencyProperty BringIntoViewOnChangeProperty = DependencyProperty.RegisterAttached(
+        "BringIntoViewOnChange", typeof(int), typeof(Motion), new PropertyMetadata(0, OnBringIntoViewOnChangeChanged));
+
+    public static int GetBringIntoViewOnChange(DependencyObject element)
+    {
+        ArgumentNullException.ThrowIfNull(element);
+        return (int)element.GetValue(BringIntoViewOnChangeProperty);
+    }
+
+    public static void SetBringIntoViewOnChange(DependencyObject element, int value)
+    {
+        ArgumentNullException.ThrowIfNull(element);
+        element.SetValue(BringIntoViewOnChangeProperty, value);
+    }
+
+    private static void OnBringIntoViewOnChangeChanged(DependencyObject element, DependencyPropertyChangedEventArgs e)
+    {
+        if (e.NewValue is > 0 && element is FrameworkElement { IsLoaded: true } target)
+        {
+            // Une fois le texte mis en place : avant, l'élément était peut-être caché, donc sans position. Seulement son début : d'un
+            // texte plus haut que la page, WPF montrerait la fin.
+            target.Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () => target.BringIntoView(new Rect(0, 0, target.ActualWidth, Math.Min(target.ActualHeight, AnswerStart))));
+        }
+    }
+
+    /// <summary>Hauteur du début d'une réponse ramené à l'écran.</summary>
+    private const double AnswerStart = 200;
+
     public static readonly DependencyProperty AnimateSelectionProperty = DependencyProperty.RegisterAttached(
         "AnimateSelection", typeof(bool), typeof(Motion), new PropertyMetadata(false, OnAnimateSelectionChanged));
 

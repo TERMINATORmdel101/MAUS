@@ -4,6 +4,18 @@
              xmlns:app="clr-namespace:Maus.App"
              xmlns:appearance="clr-namespace:Maus.App.Appearance"
              xmlns:vm="clr-namespace:Maus.App.ViewModels">
+    <UserControl.Resources>
+        <DataTemplate x:Key="FixRow" DataType="{x:Type vm:WindowsUndidRow}">
+            <StackPanel Margin="0,6,0,0">
+                <DockPanel>
+                    <TextBlock DockPanel.Dock="Left" Text="{Binding State}" FontSize="{StaticResource FontSizeNote}" FontWeight="SemiBold" Margin="0,0,8,0" VerticalAlignment="Center"
+                               Foreground="{Binding Tone, Converter={StaticResource Pastel}, ConverterParameter=Ink}" />
+                    <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                </DockPanel>
+                <TextBlock Text="{Binding Detail}" FontSize="{StaticResource FontSizeSmall}" Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,2,0,0" />
+            </StackPanel>
+        </DataTemplate>
+    </UserControl.Resources>
     <Border Style="{StaticResource SoftCard}">
         <StackPanel>
             <TextBlock Text="{x:Static app:Ui.WindowsUndidTitle}" Style="{StaticResource CardTitle}" />
@@ -21,20 +33,12 @@
             <TextBlock Text="{Binding WindowsUndidNotice}" TextWrapping="Wrap" Margin="0,4,0,0" Foreground="{DynamicResource PastelSandInk}"
                        Visibility="{Binding HasWindowsUndidNotice, Converter={StaticResource BoolToVisibility}}" />
 
-            <ItemsControl Focusable="False" ItemsSource="{Binding WindowsUndidRows}" Margin="0,6,0,0">
-                <ItemsControl.ItemTemplate>
-                    <DataTemplate DataType="{x:Type vm:WindowsUndidRow}">
-                        <StackPanel Margin="0,6,0,0">
-                            <DockPanel>
-                                <TextBlock DockPanel.Dock="Left" Text="{Binding State}" FontSize="{StaticResource FontSizeNote}" FontWeight="SemiBold" Margin="0,0,8,0" VerticalAlignment="Center"
-                                           Foreground="{Binding Tone, Converter={StaticResource Pastel}, ConverterParameter=Ink}" />
-                                <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap" />
-                            </DockPanel>
-                            <TextBlock Text="{Binding Detail}" FontSize="{StaticResource FontSizeSmall}" Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,2,0,0" />
-                        </StackPanel>
-                    </DataTemplate>
-                </ItemsControl.ItemTemplate>
-            </ItemsControl>
+            <!-- Ce qui n'est plus en place ou n'a pas été contrôlé reste toujours visible ; seules les corrections en place se replient. -->
+            <ItemsControl Focusable="False" ItemsSource="{Binding WindowsUndidRows}" ItemTemplate="{StaticResource FixRow}" Margin="0,6,0,0" />
+            <Expander Style="{StaticResource QuietExpander}" Header="{x:Static app:Ui.MoreDetails}" Margin="0,6,0,0"
+                      Visibility="{Binding HasWindowsUndidInPlaceRows, Converter={StaticResource BoolToVisibility}}">
+                <ItemsControl Focusable="False" ItemsSource="{Binding WindowsUndidInPlaceRows}" ItemTemplate="{StaticResource FixRow}" />
+            </Expander>
 
             <TextBlock Text="{Binding WindowsUndidNextStep}" TextWrapping="Wrap" Margin="0,10,0,0" FontSize="{StaticResource FontSizeSmall}" Style="{StaticResource Muted}"
                        Visibility="{Binding HasWindowsUndidNextStep, Converter={StaticResource BoolToVisibility}}" />

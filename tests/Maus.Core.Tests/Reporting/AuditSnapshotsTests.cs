@@ -129,6 +129,40 @@ public sealed class AuditSnapshotsTests : IDisposable
     }
 
     [Fact]
+    public void The_last_audit_of_each_earlier_month_stays_when_newer_audits_fill_the_list()
+    {
+        var store = new AuditSnapshotStore(Path.Combine(_folder, "audit-snapshots.json"));
+        var may = new DateTimeOffset(2026, 5, 2, 12, 0, 0, TimeSpan.Zero);
+        store.Add(new AuditSnapshot(may, "1", 40, []));
+        store.Add(new AuditSnapshot(may.AddDays(10), "1", 50, []));
+        for (var i = 0; i < 14; i++)
+        {
+            store.Add(new AuditSnapshot(Day.AddDays(i), "1", i, []));
+        }
+
+        // Mai garde son dernier audit ; juin, déjà présent dans les douze derniers, n'en garde pas un de plus.
+        var kept = store.Load();
+        Assert.Equal(13, kept.Count);
+        Assert.Equal(50, kept[0].Score);
+        Assert.Equal(2, kept[1].Score);
+    }
+
+    [Fact]
+    public void Earlier_months_are_kept_for_a_year_at_most()
+    {
+        var store = new AuditSnapshotStore(Path.Combine(_folder, "audit-snapshots.json"));
+        for (var i = 0; i < 30; i++)
+        {
+            store.Add(new AuditSnapshot(new DateTimeOffset(2024, 1, 15, 12, 0, 0, TimeSpan.Zero).AddMonths(i), "1", i, []));
+        }
+
+        // Un audit par mois : les douze derniers, puis les douze mois d'avant.
+        var kept = store.Load();
+        Assert.Equal(24, kept.Count);
+        Assert.Equal(6, kept[0].Score);
+    }
+
+    [Fact]
     public void Weekly_summaries_never_push_out_the_audits_to_compare()
     {
         var store = new AuditSnapshotStore(Path.Combine(_folder, "audit-snapshots.json"));

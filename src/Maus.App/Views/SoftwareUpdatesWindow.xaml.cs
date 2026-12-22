@@ -80,6 +80,7 @@ public partial class SoftwareUpdatesWindow : Window
     public SoftwareUpdatesWindow(IEnumerable<SoftwareUpdate> updates)
     {
         InitializeComponent();
+        Controls.ScreenFit.Apply(this);
         _selection = new SoftwareSelection(updates);
         DataContext = _selection;
     }

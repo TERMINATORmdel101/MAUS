@@ -743,6 +743,14 @@
                                 <TextBlock Text="{x:Static app:Ui.ReportTitle}" />
                             </StackPanel>
                         </Button>
+                        <!-- Utile à tout moment, même sans correction : la barre des tâches peut se figer. Même confirmation que l'accueil simple. -->
+                        <Button Style="{StaticResource SoftButton}" Margin="0,0,8,6" Command="{Binding RestartStuckExplorerCommand}" ToolTip="{x:Static app:Ui.RestartStuckExplorerTip}"
+                                Background="{DynamicResource PastelBlue}" BorderBrush="{DynamicResource PastelBlueStroke}" AutomationProperties.Name="{x:Static app:Ui.RestartExplorer}">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Style="{StaticResource NavIcon}" Text="&#xE72C;" Foreground="{DynamicResource PastelBlueInk}" Margin="0,0,8,0" />
+                                <TextBlock Text="{x:Static app:Ui.RestartExplorer}" />
+                            </StackPanel>
+                        </Button>
                     </WrapPanel>
                     </StackPanel>
                     <!-- Accueil simple : « Que se passe-t-il ? » (0.8.6), chaque ligne ouvre un outil qui existe déjà ; ce n'est pas un diagnostic.
@@ -765,6 +773,9 @@
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
                     </StackPanel>
+                    <!-- Réponse au redémarrage de l'Explorateur, sous le bouton de l'accueil complet et sous la liste de l'accueil simple. -->
+                    <TextBlock Text="{Binding ExplorerRestartAnswer, Mode=OneWay}" TextWrapping="Wrap" Margin="0,8,0,0" appearance:Motion.BringIntoViewOnChange="{Binding ExplorerRestartAnswers, Mode=OneWay}"
+                               Visibility="{Binding HasExplorerRestartAnswer, Converter={StaticResource BoolToVisibility}}" />
                 </StackPanel>
             </ScrollViewer>
         </TabItem>
@@ -1260,7 +1271,7 @@
                                                     <StackPanel DockPanel.Dock="Bottom" Margin="0,10,0,0" Visibility="{Binding History.HasLines, Converter={StaticResource BoolToVisibility}, FallbackValue=Collapsed}">
                                                         <TextBlock Text="{Binding HistoryLabel, Mode=OneTime}" Style="{StaticResource SectionLabel}" Margin="0,0,0,4" />
                                                         <controls:Sparkline Height="44" Margin="0,0,0,6" Maximum="0" Values="{Binding History.Curve, Mode=OneWay}" Marks="{Binding History.Marks, Mode=OneWay}"
-                                                                            Stroke="{StaticResource MausBlue}" Visibility="{Binding History.HasCurve, Converter={StaticResource BoolToVisibility}, FallbackValue=Collapsed}" />
+                                                                            Stroke="{Binding Letter, Converter={StaticResource Pastel}, ConverterParameter=Ink}" Visibility="{Binding History.HasCurve, Converter={StaticResource BoolToVisibility}, FallbackValue=Collapsed}" />
                                                         <ItemsControl Focusable="False" ItemsSource="{Binding History.Lines, Mode=OneWay}">
                                                             <ItemsControl.ItemTemplate>
                                                                 <DataTemplate>
@@ -1319,7 +1330,7 @@
                                                         <Run Text="{Binding Value, Mode=OneWay}" FontSize="{StaticResource FontSizeMetric}" FontWeight="Bold" />
                                                         <Run Text="{Binding Detail, Mode=OneWay}" FontSize="{StaticResource FontSizeSmall}" />
                                                     </TextBlock>
-                                                    <controls:Sparkline Height="48" Values="{Binding Series, Mode=OneWay}" Maximum="{Binding Maximum, Mode=OneWay}" Stroke="{Binding Stroke}" />
+                                                    <controls:Sparkline Height="48" Values="{Binding Series, Mode=OneWay}" Maximum="{Binding Maximum, Mode=OneWay}" Stroke="{Binding Stroke, Converter={StaticResource Pastel}, ConverterParameter=Ink}" />
                                                     <StackPanel Visibility="{Binding HasGauge, Converter={StaticResource BoolToVisibility}}" Margin="0,6,0,0">
                                                         <controls:SafetyGauge Height="16" ToolTip="{x:Static app:Ui.TipSafetyGauge}" Minimum="{Binding Gauge.Minimum, Mode=OneWay}" Maximum="{Binding Gauge.Maximum, Mode=OneWay}"
                                                                               Elevated="{Binding Gauge.Elevated, Mode=OneWay}" Danger="{Binding Gauge.Danger, Mode=OneWay}"
@@ -1440,7 +1451,7 @@
                                         <StackPanel DataContext="{Binding Workshop.SelectedProcess}">
                                             <TextBlock Text="{Binding Name}" Style="{StaticResource CardTitle}" FontSize="{StaticResource FontSizeSectionTitle}" />
                                             <Border Style="{StaticResource Chip}" HorizontalAlignment="Left" Background="{Binding Trust, Converter={StaticResource TrustToBrush}}">
-                                                <TextBlock Text="{Binding TrustLabel}" Foreground="{DynamicResource OnAccentText}" FontSize="{StaticResource FontSizeSmall}" FontWeight="SemiBold" />
+                                                <TextBlock Text="{Binding TrustLabel}" Foreground="{Binding Trust, Converter={StaticResource TrustToBrush}, ConverterParameter=Ink}" FontSize="{StaticResource FontSizeSmall}" FontWeight="SemiBold" />
                                             </Border>
                                             <TextBlock Text="{Binding Category}" Style="{StaticResource SectionLabel}" Margin="0,8,0,2" />
                                             <TextBlock Text="{Binding What}" TextWrapping="Wrap" />
@@ -1490,7 +1501,7 @@
                                             <DataTemplate DataType="{x:Type ws:ProcessRowViewModel}">
                                                 <Border Style="{StaticResource Chip}" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="0,2"
                                                         Background="{Binding Trust, Converter={StaticResource TrustToBrush}}">
-                                                    <TextBlock Text="{Binding TrustLabel}" Foreground="{DynamicResource OnAccentText}" FontSize="{StaticResource FontSizeNote}" FontWeight="SemiBold" />
+                                                    <TextBlock Text="{Binding TrustLabel}" Foreground="{Binding Trust, Converter={StaticResource TrustToBrush}, ConverterParameter=Ink}" FontSize="{StaticResource FontSizeNote}" FontWeight="SemiBold" />
                                                 </Border>
                                             </DataTemplate>
                                         </DataGridTemplateColumn.CellTemplate>
@@ -1851,7 +1862,7 @@
                                             <Button Style="{StaticResource DangerButton}" Padding="16,6" Margin="0,10,8,0" Content="{x:Static app:Ui.Stop}"
                                                     Command="{Binding Workshop.StopWifiWalkCommand}" Visibility="{Binding Workshop.IsWifiWalking, Converter={StaticResource BoolToVisibility}}" />
                                         </WrapPanel>
-                                        <controls:Sparkline Height="50" Margin="0,8,0,0" Values="{Binding Workshop.WifiSeries, Mode=OneWay}" Maximum="100" Stroke="{StaticResource MausBlue}" />
+                                        <controls:Sparkline Height="50" Margin="0,8,0,0" Values="{Binding Workshop.WifiSeries, Mode=OneWay}" Maximum="100" Stroke="{DynamicResource PastelRoseInk}" />
                                         <TextBlock Text="{Binding Workshop.WifiWalkStatus}" TextWrapping="Wrap" Margin="0,6,0,0" />
                                     </StackPanel>
                                 </Border>
@@ -1901,7 +1912,7 @@
                                         <TextBlock Text="{x:Static app:Ui.ScoreHistoryIntro}" FontSize="{StaticResource FontSizeSmall}" Style="{StaticResource Muted}" TextWrapping="Wrap" />
                                         <ComboBox AutomationProperties.Name="{x:Static app:Ui.ScoreHistoryTitle}" MinWidth="260" Margin="0,10,0,4" HorizontalAlignment="Left" ItemsSource="{Binding Workshop.ScoreKinds}" SelectedItem="{Binding Workshop.ScoreKind}"
                                                   DisplayMemberPath="Label" Visibility="{Binding Workshop.HasScores, Converter={StaticResource BoolToVisibility}}" />
-                                        <controls:Sparkline Height="60" Margin="0,8,0,0" Values="{Binding Workshop.ScoreSeries, Mode=OneWay}" Maximum="0" Stroke="{StaticResource MausBlue}" />
+                                        <controls:Sparkline Height="60" Margin="0,8,0,0" Values="{Binding Workshop.ScoreSeries, Mode=OneWay}" Maximum="0" Stroke="{DynamicResource PastelBlueInk}" />
                                         <TextBlock Text="{Binding Workshop.ScoreTrend}" TextWrapping="Wrap" Margin="0,6,0,0" FontWeight="SemiBold" />
                                         <ItemsControl Focusable="False" ItemsSource="{Binding Workshop.ScoreLines}" Margin="0,6,0,0">
                                             <ItemsControl.ItemTemplate>
@@ -2265,9 +2276,11 @@
 
         <!-- Onglet 3 : historique et annulation -->
         <TabItem Style="{StaticResource NavTab}" AutomationProperties.AcceleratorKey="Ctrl+5" AutomationProperties.Name="{x:Static app:Ui.TabHistory}" Header="{x:Static app:Ui.TabHistory}" Tag="&#xE81C;" Background="{StaticResource MausGrey}">
-            <DockPanel>
-                <TextBlock DockPanel.Dock="Top" Text="{x:Static app:Ui.TabHistory}" Style="{StaticResource PageTitle}" Margin="0,0,0,10" />
-                <Border DockPanel.Dock="Top" Style="{StaticResource SoftCard}" Margin="0,0,0,14" Background="{DynamicResource PastelLilac}" BorderBrush="{DynamicResource PastelLilacStroke}">
+            <!-- Toute la page défile : une longue liste de points de restauration ne prend pas la place des séances. -->
+            <ScrollViewer controls:PageScroll.Enabled="True" VerticalScrollBarVisibility="Auto">
+                <StackPanel>
+                <TextBlock Text="{x:Static app:Ui.TabHistory}" Style="{StaticResource PageTitle}" Margin="0,0,0,10" />
+                <Border Style="{StaticResource SoftCard}" Margin="0,0,0,14" Background="{DynamicResource PastelLilac}" BorderBrush="{DynamicResource PastelLilacStroke}">
                     <DockPanel>
                         <Button DockPanel.Dock="Right" Style="{StaticResource SoftButton}" Content="{Binding RevertTodayLabel}" Margin="12,0,0,0" VerticalAlignment="Center"
                                 Command="{Binding RevertTodayCommand}" ToolTip="{x:Static app:Ui.RevertTodayTip}" appearance:WhyDisabled.Explain="True" IsEnabled="{Binding Source={x:Static vm:ElevationState.Current}, Path=IsFull, Mode=OneWay}"
@@ -2282,7 +2295,7 @@
                     </DockPanel>
                 </Border>
                 <!-- Fréquences d'écran gardées après un essai (0.8.6) : hors du journal, mais annulables ici. -->
-                <Border DockPanel.Dock="Top" Style="{StaticResource SoftCard}" Margin="0,0,0,14" Background="{DynamicResource PastelBlue}" BorderBrush="{DynamicResource PastelBlueStroke}"
+                <Border Style="{StaticResource SoftCard}" Margin="0,0,0,14" Background="{DynamicResource PastelBlue}" BorderBrush="{DynamicResource PastelBlueStroke}"
                         Visibility="{Binding HasKeptRefreshRates, Converter={StaticResource BoolToVisibility}}">
                     <StackPanel>
                         <TextBlock Text="{x:Static app:Ui.KeptRefreshTitle}" Style="{StaticResource CardTitle}" Foreground="{DynamicResource PastelBlueInk}" />
@@ -2301,7 +2314,7 @@
                 </Border>
 
                 <!-- Points de restauration de Windows (0.8.2) -->
-                <Border DockPanel.Dock="Top" Style="{StaticResource SoftCard}" Margin="0,0,0,14" Background="{DynamicResource PastelMint}" BorderBrush="{DynamicResource PastelMintStroke}">
+                <Border Style="{StaticResource SoftCard}" Margin="0,0,0,14" Background="{DynamicResource PastelMint}" BorderBrush="{DynamicResource PastelMintStroke}">
                     <StackPanel>
                         <TextBlock Text="{x:Static app:Ui.RestorePointsTitle}" Style="{StaticResource CardTitle}" Foreground="{DynamicResource PastelMintInk}" />
                         <TextBlock Text="{Binding RestorePointsText}" TextWrapping="Wrap" Margin="0,6,0,10" />
@@ -2312,10 +2325,10 @@
                         </WrapPanel>
                     </StackPanel>
                 </Border>
-                <ScrollViewer controls:PageScroll.Enabled="True" VerticalScrollBarVisibility="Auto">
-                    <StackPanel>
-                    <TextBox Text="{Binding FixReport, Mode=OneWay}" IsReadOnly="True" BorderThickness="0" Background="Transparent" TextWrapping="Wrap" Margin="0,0,0,10" MaxHeight="220"
-                             VerticalScrollBarVisibility="Auto" AutomationProperties.Name="{x:Static app:Ui.HistoryReportName}" Visibility="{Binding HasFixReport, Converter={StaticResource BoolToVisibility}}" />
+                    <!-- Le compte rendu d'une annulation est au-dessus des séances : la page y revient à chaque réponse, et il s'affiche en entier. -->
+                    <TextBox appearance:Motion.BringIntoViewOnChange="{Binding RevertAnswers, Mode=OneWay}"
+                             Text="{Binding FixReport, Mode=OneWay}" IsReadOnly="True" BorderThickness="0" Background="Transparent" TextWrapping="Wrap" Margin="0,0,0,10"
+                             AutomationProperties.Name="{x:Static app:Ui.HistoryReportName}" Visibility="{Binding HasFixReport, Converter={StaticResource BoolToVisibility}}" />
                     <!-- Après une annulation, le même bouton que sur la page Corrections. -->
                     <Button Style="{StaticResource SoftButton}" Content="{x:Static app:Ui.RestartExplorer}" Margin="0,0,0,10" HorizontalAlignment="Left" Command="{Binding RestartExplorerCommand}"
                             Visibility="{Binding NeedsExplorerRestart, Converter={StaticResource BoolToVisibility}}"
@@ -2364,9 +2377,8 @@
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
-                    </StackPanel>
-                </ScrollViewer>
-            </DockPanel>
+                </StackPanel>
+            </ScrollViewer>
         </TabItem>
 
         <!-- Benchmark : lancement (processus séparé en plein écran), dernier résultat détaillé, historique des passes. -->
@@ -2422,7 +2434,7 @@
                                 <TextBlock Text="{x:Static app:Ui.BenchmarkLast}" Style="{StaticResource ZoneTitle}" FontSize="{StaticResource FontSizeCardTitle}" />
                                 <TextBlock Text="{Binding Workshop.BenchmarkWhen, Mode=OneWay}" Style="{StaticResource Muted}" FontSize="{StaticResource FontSizeSmall}" Margin="0,-4,0,0" />
                                 <TextBlock Text="{Binding Workshop.BenchmarkOldEdition, Mode=OneWay}" FontSize="{StaticResource FontSizeNote}" TextWrapping="Wrap" Margin="0,6,12,0" FontWeight="SemiBold"
-                                           Foreground="{StaticResource MausRed}" Visibility="{Binding Workshop.HasBenchmarkOldEdition, Converter={StaticResource BoolToVisibility}}" />
+                                           Foreground="{DynamicResource PastelRoseInk}" Visibility="{Binding Workshop.HasBenchmarkOldEdition, Converter={StaticResource BoolToVisibility}}" />
                             </StackPanel>
                         </DockPanel>
                         <UniformGrid Rows="1" Margin="-6,0,-6,0">
@@ -2436,7 +2448,9 @@
                                         </Border>
                                         <TextBlock Text="{x:Static app:Ui.BenchmarkCombined}" Foreground="{DynamicResource PastelLilacInk}" FontWeight="SemiBold" TextWrapping="Wrap" VerticalAlignment="Center" />
                                     </DockPanel>
-                                    <TextBlock appearance:Motion.RollingText="{Binding Workshop.BenchmarkOverall, Mode=OneWay}" FontSize="38" FontWeight="Bold" />
+                                    <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left">
+                                        <TextBlock appearance:Motion.RollingText="{Binding Workshop.BenchmarkOverall, Mode=OneWay}" FontSize="38" FontWeight="Bold" />
+                                    </Viewbox>
                                     <TextBlock Text="{Binding Workshop.BenchmarkVerdict, Mode=OneWay}" Style="{StaticResource Muted}" FontSize="{StaticResource FontSizeNote}" TextWrapping="Wrap" Margin="0,2,0,0" />
                                 </StackPanel>
                             </Button>
@@ -2450,10 +2464,12 @@
                                         </Border>
                                         <TextBlock Text="{x:Static app:Ui.GpuLabel}" Foreground="{DynamicResource PastelBlueInk}" FontWeight="SemiBold" TextWrapping="Wrap" VerticalAlignment="Center" />
                                     </DockPanel>
-                                    <TextBlock appearance:Motion.RollingText="{Binding Workshop.BenchmarkGpu, Mode=OneWay}" FontSize="38" FontWeight="Bold" />
+                                    <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left">
+                                        <TextBlock appearance:Motion.RollingText="{Binding Workshop.BenchmarkGpu, Mode=OneWay}" FontSize="38" FontWeight="Bold" />
+                                    </Viewbox>
                                     <TextBlock Text="{Binding Workshop.BenchmarkGpuName, Mode=OneWay}" Style="{StaticResource Muted}" FontSize="{StaticResource FontSizeNote}" TextWrapping="Wrap" Margin="0,2,0,0" />
                                     <TextBlock Text="{Binding Workshop.BenchmarkGpuWarning, Mode=OneWay}" FontSize="{StaticResource FontSizeNote}" TextWrapping="Wrap" Margin="0,6,0,0" FontWeight="SemiBold"
-                                               Foreground="{StaticResource MausRed}" Visibility="{Binding Workshop.HasBenchmarkGpuWarning, Converter={StaticResource BoolToVisibility}}" />
+                                               Foreground="{DynamicResource PastelRoseInk}" Visibility="{Binding Workshop.HasBenchmarkGpuWarning, Converter={StaticResource BoolToVisibility}}" />
                                 </StackPanel>
                             </Button>
                             <Button Style="{StaticResource ActionCard}" Margin="6" Tag="cpu" Click="OnBenchmarkDetail" ToolTip="{x:Static app:Ui.BenchmarkTileHint}" AutomationProperties.Name="{x:Static app:Ui.CpuLabel}"
@@ -2466,10 +2482,12 @@
                                         </Border>
                                         <TextBlock Text="{x:Static app:Ui.CpuLabel}" Foreground="{DynamicResource PastelMintInk}" FontWeight="SemiBold" TextWrapping="Wrap" VerticalAlignment="Center" />
                                     </DockPanel>
-                                    <TextBlock appearance:Motion.RollingText="{Binding Workshop.BenchmarkCpu, Mode=OneWay}" FontSize="38" FontWeight="Bold" />
+                                    <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left">
+                                        <TextBlock appearance:Motion.RollingText="{Binding Workshop.BenchmarkCpu, Mode=OneWay}" FontSize="38" FontWeight="Bold" />
+                                    </Viewbox>
                                     <TextBlock Text="{Binding Workshop.BenchmarkCpuName, Mode=OneWay}" Style="{StaticResource Muted}" FontSize="{StaticResource FontSizeNote}" TextWrapping="Wrap" Margin="0,2,0,0" />
                                     <TextBlock Text="{Binding Workshop.BenchmarkCpuWarning, Mode=OneWay}" FontSize="{StaticResource FontSizeNote}" TextWrapping="Wrap" Margin="0,6,0,0" FontWeight="SemiBold"
-                                               Foreground="{StaticResource MausRed}" Visibility="{Binding Workshop.HasBenchmarkCpuWarning, Converter={StaticResource BoolToVisibility}}" />
+                                               Foreground="{DynamicResource PastelRoseInk}" Visibility="{Binding Workshop.HasBenchmarkCpuWarning, Converter={StaticResource BoolToVisibility}}" />
                                 </StackPanel>
                             </Button>
                             <Button Style="{StaticResource ActionCard}" Margin="6" Tag="rt" Click="OnBenchmarkDetail" ToolTip="{x:Static app:Ui.BenchmarkTileHint}" AutomationProperties.Name="{x:Static app:Ui.BenchmarkRayTracingTitle}"
@@ -2482,7 +2500,9 @@
                                         </Border>
                                         <TextBlock Text="{x:Static app:Ui.BenchmarkRayTracingTitle}" Foreground="{DynamicResource PastelSandInk}" FontWeight="SemiBold" TextWrapping="Wrap" VerticalAlignment="Center" />
                                     </DockPanel>
-                                    <TextBlock appearance:Motion.RollingText="{Binding Workshop.BenchmarkRayTracing, Mode=OneWay}" FontSize="38" FontWeight="Bold" />
+                                    <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left">
+                                        <TextBlock appearance:Motion.RollingText="{Binding Workshop.BenchmarkRayTracing, Mode=OneWay}" FontSize="38" FontWeight="Bold" />
+                                    </Viewbox>
                                     <TextBlock Text="{Binding Workshop.BenchmarkGpuName, Mode=OneWay}" Style="{StaticResource Muted}" FontSize="{StaticResource FontSizeNote}" TextWrapping="Wrap" Margin="0,2,0,0" />
                                 </StackPanel>
                             </Button>
@@ -2509,6 +2529,7 @@
                                         <Button Style="{StaticResource SoftButton}" Content="{x:Static app:Ui.BenchmarkImageOpen}" Command="{Binding Workshop.OpenBenchmarkImageCommand}" Margin="0,0,8,6" Padding="14,6" />
                                         <Button Style="{StaticResource SoftButton}" Content="{x:Static app:Ui.BenchmarkImageFolder}" Command="{Binding Workshop.ShowBenchmarkImageCommand}" Margin="0,0,8,6" Padding="14,6" />
                                     </WrapPanel>
+                                    <TextBlock Text="{Binding Workshop.BenchmarkImageStatus, Mode=OneWay}" TextWrapping="Wrap" Visibility="{Binding Workshop.HasBenchmarkImageStatus, Converter={StaticResource BoolToVisibility}}" />
                                 </StackPanel>
                             </DockPanel>
                         </Border>
@@ -2525,7 +2546,7 @@
                                 <TextBlock Text="{Binding Workshop.BenchmarkCompareStatus, Mode=OneWay}" TextWrapping="Wrap" Style="{StaticResource Muted}" />
                                 <StackPanel Margin="0,8,0,0" Visibility="{Binding Workshop.HasBenchmarkComparison, Converter={StaticResource BoolToVisibility}}">
                                     <TextBlock Text="{Binding Workshop.BenchmarkCompareTitle, Mode=OneWay}" TextWrapping="Wrap" FontWeight="SemiBold" />
-                                    <TextBlock Text="{Binding Workshop.BenchmarkCompareWarning, Mode=OneWay}" TextWrapping="Wrap" Foreground="{StaticResource MausRed}" Margin="0,4,0,0"
+                                    <TextBlock Text="{Binding Workshop.BenchmarkCompareWarning, Mode=OneWay}" TextWrapping="Wrap" Foreground="{DynamicResource PastelRoseInk}" Margin="0,4,0,0"
                                                Visibility="{Binding Workshop.HasBenchmarkCompareWarning, Converter={StaticResource BoolToVisibility}}" />
                                     <Grid Margin="0,10,0,4">
                                         <Grid.ColumnDefinitions>
@@ -2589,7 +2610,7 @@
                             <Border Style="{StaticResource SoftCard}" Margin="0,8,0,4">
                                 <StackPanel>
                                     <Border Background="Transparent" ToolTip="{Binding Workshop.BenchmarkTrendMarksText, Mode=OneWay}" AutomationProperties.HelpText="{Binding Workshop.BenchmarkTrendMarksText, Mode=OneWay}">
-                                        <controls:Sparkline Height="70" Values="{Binding Workshop.BenchmarkTrend, Mode=OneWay}" Marks="{Binding Workshop.BenchmarkTrendMarks, Mode=OneWay}" Maximum="0" Stroke="{StaticResource MausRed}" />
+                                        <controls:Sparkline Height="70" Values="{Binding Workshop.BenchmarkTrend, Mode=OneWay}" Marks="{Binding Workshop.BenchmarkTrendMarks, Mode=OneWay}" Maximum="0" Stroke="{DynamicResource PastelRoseInk}" />
                                     </Border>
                                     <TextBlock Text="{x:Static app:Ui.BenchmarkMarkersNote}" Style="{StaticResource Muted}" FontSize="{StaticResource FontSizeSmall}" TextWrapping="Wrap" Margin="0,8,0,0" Visibility="{Binding Workshop.HasBenchmarkMarkers, Mode=OneWay, Converter={StaticResource BoolToVisibility}}" />
                                     <ItemsControl Focusable="False" ItemsSource="{Binding Workshop.BenchmarkRuns, Mode=OneWay}" Margin="0,10,0,0">

@@ -21,12 +21,17 @@ public partial class MainWindow : Window
         }
     }
 
-    private void OnBenchmarkPicture(object sender, RoutedEventArgs e) =>
-        BenchmarkOverlay.ShowPicture((DataContext as ViewModels.MainViewModel)?.Workshop?.BenchmarkFullImage() ?? BenchmarkPicture.Source);
+    private void OnBenchmarkPicture(object sender, RoutedEventArgs e)
+    {
+        var workshop = (DataContext as ViewModels.MainViewModel)?.Workshop;
+        workshop?.ClearBenchmarkImageStatus();
+        BenchmarkOverlay.ShowPicture(workshop?.BenchmarkFullImage() ?? BenchmarkPicture.Source);
+    }
 
     public MainWindow()
     {
         InitializeComponent();
+        Controls.ScreenFit.Apply(this);
         ((FrameworkElement)Content).LayoutTransform = _zoom;
         ShowZoom();
         AppearanceManager.Changed += OnAppearanceChanged;
@@ -75,12 +80,9 @@ public partial class MainWindow : Window
         ShowZoom();
     }
 
-    /// <summary>Remet la fenêtre à sa dernière place, si elle reste visible (écran débranché, fichier modifié à la main).</summary>
+    /// <summary>Remet la fenêtre à sa dernière place, si elle reste visible (écran débranché, fichier modifié à la main) ; voir <see cref="Controls.ScreenFit.Reopen"/>.</summary>
     private void RestorePlacement()
     {
-        // Première ouverture sur un petit écran : la barre de titre ne doit pas sortir par le haut.
-        Width = Math.Min(Width, Math.Max(MinWidth, SystemParameters.WorkArea.Width));
-        Height = Math.Min(Height, Math.Max(MinHeight, SystemParameters.WorkArea.Height));
         if (Maus.App.Appearance.AppearanceManager.Current.MainWindow is not { } saved
             || !double.IsFinite(saved.Left) || !double.IsFinite(saved.Top) || !double.IsFinite(saved.Width) || !double.IsFinite(saved.Height))
         {
@@ -94,15 +96,19 @@ public partial class MainWindow : Window
 
         // Le rectangle englobant a des trous quand les écrans sont de tailles différentes : le titre doit être sur un vrai écran.
         var scale = VisualTreeHelper.GetDpi(this);
-        if (inside && Maus.Core.Platform.ScreenLocator.IsOnAScreen((int)((saved.Left + 100) * scale.DpiScaleX), (int)((saved.Top + 16) * scale.DpiScaleY)))
-        {
-            WindowStartupLocation = WindowStartupLocation.Manual;
-            Left = saved.Left;
-            Top = saved.Top;
-        }
-
-        Width = Maus.Core.Preferences.WindowPlacement.FitSize(saved.Width, Math.Max(MinWidth, 640), SystemParameters.VirtualScreenWidth);
-        Height = Maus.Core.Preferences.WindowPlacement.FitSize(saved.Height, Math.Max(MinHeight, 480), SystemParameters.VirtualScreenHeight);
+        var title = Controls.ScreenFit.TitlePoint(saved);
+        var place = Controls.ScreenFit.Reopen(
+            saved,
+            inside && Maus.Core.Platform.ScreenLocator.IsOnAScreen((int)(title.X * scale.DpiScaleX), (int)(title.Y * scale.DpiScaleY)),
+            new Size(Math.Max(MinWidth, 640), Math.Max(MinHeight, 480)),
+            SystemParameters.WorkArea,
+            new Size(SystemParameters.PrimaryScreenWidth, SystemParameters.PrimaryScreenHeight),
+            new Size(SystemParameters.VirtualScreenWidth, SystemParameters.VirtualScreenHeight));
+        WindowStartupLocation = WindowStartupLocation.Manual;
+        Left = place.Left;
+        Top = place.Top;
+        Width = place.Width;
+        Height = place.Height;
         if (saved.Maximized)
         {
             WindowState = WindowState.Maximized;

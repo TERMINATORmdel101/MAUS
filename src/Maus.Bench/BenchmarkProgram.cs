@@ -103,7 +103,7 @@ public static partial class BenchmarkProgram
                 Maus.Core.Localization.Texts.T("Un calcul du benchmark s'est arrêté sur une erreur. Que faire : relancez le benchmark ; si cela continue, réinstallez MAUS."),
             // Une image des scènes illisible arrive aussi par là : d'où la réinstallation.
             SharpGen.Runtime.SharpGenException or InvalidOperationException =>
-                Maus.Core.Localization.Texts.T("Direct3D ou Windows a refusé une opération. Que faire : essayez l'autre interface (DirectX 11 / DirectX 12) ou une résolution plus basse ; si cela continue, réinstallez MAUS."),
+                Maus.Core.Localization.Texts.T("Direct3D ou Windows a refusé une opération. Que faire : essayez l'autre version de DirectX (11 ou 12) ou une résolution plus basse ; si cela continue, réinstallez MAUS."),
             _ => Maus.Core.Diagnostics.ErrorText.For(first),
         };
     }

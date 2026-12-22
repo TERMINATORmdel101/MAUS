@@ -178,8 +178,26 @@ public sealed class FollowCrashTimelineTests
 
         Assert.Equal(MainViewModel.TabFollow, model.SelectedTab);
         Assert.Equal("Voir", row.ActionLabel);
+        Assert.Equal(1, model.CrashCardRequests);
+
+        // Chaque demande compte : la page a pu être descendue entre-temps.
+        model.SelectedTab = MainViewModel.TabHome;
+        row.Action.Execute(null);
+        Assert.Equal(2, model.CrashCardRequests);
         return Task.CompletedTask;
     });
+
+    [Fact]
+    public void The_card_the_symptom_announces_is_the_first_of_the_page()
+    {
+        var page = System.Xml.Linq.XDocument.Load(FollowFile("FollowPage.xaml"));
+
+        Assert.Equal("CrashTimelinePanel", page.Descendants().First(e => e.Name.LocalName.EndsWith("Panel", StringComparison.Ordinal) && e.Name.NamespaceName.Contains("Views.Follow", StringComparison.Ordinal)).Name.LocalName);
+        Assert.Equal("{Binding CrashCardRequests, Mode=OneWay}", page.Descendants().Single(e => e.Name.LocalName == "ScrollViewer").Attributes().Single(a => a.Name.LocalName == "PageScroll.TopOnChange").Value);
+    }
+
+    private static string FollowFile(string name, [CallerFilePath] string here = "") =>
+        Path.GetFullPath(Path.Combine(Path.GetDirectoryName(here)!, "..", "..", "src", "Maus.App", "Views", "Follow", name));
 
     private sealed class BindingErrors : TraceListener
     {
@@ -199,10 +217,9 @@ public sealed class FollowCrashTimelineTests
     }
 
     /// <summary>Le panneau tel qu'il est écrit, dans une fenêtre hors écran. Les styles du thème sont remplacés par des vides : c'est leurs liaisons qu'on regarde.</summary>
-    private static Window Render(MainViewModel model, [CallerFilePath] string here = "")
+    private static Window Render(MainViewModel model)
     {
-        var path = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(here)!, "..", "..", "src", "Maus.App", "Views", "Follow", "CrashTimelinePanel.xaml"));
-        var xaml = File.ReadAllText(path)
+        var xaml = File.ReadAllText(FollowFile("CrashTimelinePanel.xaml"))
             .Replace("x:Class=\"Maus.App.Views.Follow.CrashTimelinePanel\"", string.Empty, StringComparison.Ordinal)
             .Replace("clr-namespace:Maus.App.ViewModels", "clr-namespace:Maus.App.ViewModels;assembly=" + typeof(MainViewModel).Assembly.GetName().Name, StringComparison.Ordinal)
             .Replace(

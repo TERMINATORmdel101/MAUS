@@ -654,9 +654,29 @@ public sealed partial class MainViewModel
 
     private ICommand? _restartStuckExplorer;
 
+    private string _explorerRestartAnswer = string.Empty;
+
+    /// <summary>Résultat du dernier redémarrage de l'Explorateur demandé depuis l'accueil ; effacé quand on change de page.</summary>
+    public string ExplorerRestartAnswer
+    {
+        get => _explorerRestartAnswer;
+        private set
+        {
+            if (SetProperty(ref _explorerRestartAnswer, value))
+            {
+                OnPropertyChanged(nameof(HasExplorerRestartAnswer));
+            }
+        }
+    }
+
+    public bool HasExplorerRestartAnswer => ExplorerRestartAnswer.Length > 0;
+
+    /// <summary>Résultats donnés : l'accueil défile jusqu'à la réponse à chacun, même identique au précédent.</summary>
+    public int ExplorerRestartAnswers { get; private set; }
+
     /// <summary>
     /// Même redémarrage qu'après les corrections, avec sa limite dite avant : la barre qui revient ne prouve pas que le souci est
-    /// réglé. Le résultat s'affiche à l'accueil, où se trouve la ligne.
+    /// réglé. Le résultat s'affiche à l'accueil, juste sous le bouton (accueil complet) ou sous la liste (accueil simple).
     /// </summary>
     internal async Task RestartStuckExplorerAsync()
     {
@@ -668,6 +688,9 @@ public sealed partial class MainViewModel
         var restart = NewExplorerRestart();
         var result = await Task.Run(() => restart.RunAsync(ExplorerRestartReason.Unresponsive));
         StatusText = result.Message;
+        ExplorerRestartAnswer = result.Message;
+        ExplorerRestartAnswers++;
+        OnPropertyChanged(nameof(ExplorerRestartAnswers));
         if (result.Succeeded)
         {
             // Des corrections de la barre des tâches attendaient ce redémarrage : il vient d'avoir lieu.

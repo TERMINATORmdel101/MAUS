@@ -449,7 +449,7 @@ public sealed partial class MonitorViewModel : ObservableObject, IDisposable
 
             HardwareErrors = result.Hardware.ToString(CultureInfo.CurrentCulture);
             HardwareDetail = T("dont PCI Express : {0}", result.PciExpress);
-            HardwareBrush = result.Hardware > 0 ? Palette.Red : Palette.Green;
+            HardwareBrush = result.Hardware > 0 ? Appearance.Pastel.Ink(Appearance.Tone.Rose) : Palette.Green;
             WindowsErrors = result.Windows.ToString(CultureInfo.CurrentCulture);
             WindowsBrush = result.Windows > 0 ? Appearance.Pastel.Ink(Appearance.Tone.Sand) : Palette.Green;
             ErrorsStatus = result.Incomplete ? T("Un journal de Windows n'a pas pu être lu : les compteurs peuvent être incomplets.") : string.Empty;

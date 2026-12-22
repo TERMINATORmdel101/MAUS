@@ -31,7 +31,7 @@
                                            Visibility="{Binding HasUnread, Converter={StaticResource BoolToVisibility}}" />
                             </StackPanel>
                             <controls:Sparkline Grid.Column="1" Width="180" Height="44" Margin="14,4,0,0" VerticalAlignment="Top" Maximum="0"
-                                                Values="{Binding Values, Mode=OneWay}" Stroke="{StaticResource MausBlue}"
+                                                Values="{Binding Values, Mode=OneWay}" Stroke="{DynamicResource PastelMintInk}"
                                                 Visibility="{Binding HasCurve, Converter={StaticResource BoolToVisibility}}" />
                         </Grid>
                     </DataTemplate>

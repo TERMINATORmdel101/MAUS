@@ -97,6 +97,7 @@ public sealed partial class MainViewModel
             {
                 NotifyNavBar();
                 Workshop.IsActive = value == TabWorkshop;
+                ExplorerRestartAnswer = string.Empty;
                 if (value == TabHome)
                 {
                     Maus.Core.Diagnostics.BackgroundTasks.Forget(CelebrateThreeMonthsIfShownAsync(), "carte des 3 mois : première apparition");

@@ -147,7 +147,7 @@ public sealed class ThreeMonthsCardTests
 
         Assert.Equal(
             [
-                $"3 audits gardés sur ce PC depuis le premier, celui du {ShortDate(0)}.",
+                $"3 audits gardés sur ce PC, le plus ancien du {ShortDate(0)}.",
                 $"1 constat réglé entre l'audit du {FullDate(0)} et le dernier, celui du {FullDate(7)} : il demandait une action et n'en demande plus.",
             ],
             bench.ViewModel.ThreeMonthsLines);
@@ -215,7 +215,7 @@ public sealed class ThreeMonthsCardTests
         var lines = bench.ViewModel.ThreeMonthsLines;
         var last = bench.KeptSnapshots[^1].At.LocalDateTime.ToString("g", Culture);
         Assert.Equal(3, lines.Count);
-        Assert.Equal($"3 audits gardés sur ce PC depuis le premier, celui du {ShortDate(0)}.", lines[0]);
+        Assert.Equal($"3 audits gardés sur ce PC, le plus ancien du {ShortDate(0)}.", lines[0]);
         Assert.Equal($"2 constats réglés entre l'audit du {FullDate(0)} et le dernier, celui du {last} : ils demandaient une action et n'en demandent plus.", lines[1]);
         Assert.Equal($"1 correction faite par MAUS toujours en place au dernier audit, celui du {last}.", lines[2]);
         Assert.DoesNotContain(nameof(Maus.Core.Engine.Broker.IMausEngine.ApplyAsync), bench.Fake.Calls);

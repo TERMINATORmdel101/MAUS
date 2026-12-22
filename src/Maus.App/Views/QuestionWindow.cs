@@ -77,7 +77,7 @@ public sealed partial class QuestionWindow : Window
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 10, 0, 0) };
         DockPanel.SetDock(buttons, Dock.Bottom);
         text.Children.Add(buttons);
-        text.Children.Add(new ScrollViewer { Content = body, MaxHeight = 440, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
+        text.Children.Add(new ScrollViewer { Content = body, MaxHeight = Controls.ScreenFit.TextHeight(440), VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
 
         Button main;
         var accept = new Button { Content = yes, Style = TryFindResource(no is null || yesIsDefault ? "PrimaryButton" : "SoftButton") as Style };

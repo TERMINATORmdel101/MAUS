@@ -11,6 +11,7 @@ public partial class HelpSummaryWindow : Window
     public HelpSummaryWindow(string summary, string anonymization)
     {
         InitializeComponent();
+        Controls.ScreenFit.Apply(this);
         Summary.Text = summary;
         Anonymization.Text = anonymization;
         Loaded += (_, _) =>

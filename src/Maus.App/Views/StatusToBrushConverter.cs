@@ -86,17 +86,28 @@ public sealed class LetterToBrushConverter : IValueConverter
         throw new NotSupportedException();
 }
 
-/// <summary>Couleur de la pastille « confiance » d'un processus : vert pour Windows et les programmes installés, or pour un emplacement inhabituel.</summary>
+/// <summary>Pastille « confiance » d'un processus, fond et encre de la même teinte : verte pour Windows et les programmes installés, dorée pour un emplacement inhabituel.</summary>
 public sealed class TrustToBrushConverter : IValueConverter
 {
-    // Contraste élevé : fond et texte de la pastille viennent de la même paire de Windows ; le verdict reste écrit dans le texte.
-    public object Convert(object value, Type targetType, object parameter, CultureInfo culture) => System.Windows.SystemParameters.HighContrast ? System.Windows.SystemColors.HighlightBrush : value switch
+    /// <param name="parameter"><c>Ink</c> : couleur du texte de la pastille ; sinon, son fond.</param>
+    public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
     {
-        Maus.Core.Workshop.ProcessTrust.Windows or Maus.Core.Workshop.ProcessTrust.Installed => Palette.Green,
-        Maus.Core.Workshop.ProcessTrust.UserFolder => Palette.Blue,
-        Maus.Core.Workshop.ProcessTrust.Unusual => Palette.Gold,
-        _ => Palette.Grey,
-    };
+        var ink = parameter is "Ink";
+        if (System.Windows.SystemParameters.HighContrast)
+        {
+            // Contraste élevé : fond et texte de la pastille viennent de la même paire de Windows ; le verdict reste écrit dans le texte.
+            return ink ? System.Windows.SystemColors.HighlightTextBrush : System.Windows.SystemColors.HighlightBrush;
+        }
+
+        var tone = value switch
+        {
+            Maus.Core.Workshop.ProcessTrust.Windows or Maus.Core.Workshop.ProcessTrust.Installed => Tone.Mint,
+            Maus.Core.Workshop.ProcessTrust.UserFolder => Tone.Blue,
+            Maus.Core.Workshop.ProcessTrust.Unusual => Tone.Sand,
+            _ => Tone.Grey,
+        };
+        return ink ? Pastel.Ink(tone) : Pastel.Fill(tone);
+    }
 
     public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) =>
         throw new NotSupportedException();

@@ -8,5 +8,9 @@ namespace Maus.App.Views;
 /// </summary>
 public partial class DisclaimerWindow : Window
 {
-    public DisclaimerWindow() => InitializeComponent();
+    public DisclaimerWindow()
+    {
+        InitializeComponent();
+        Controls.ScreenFit.Apply(this);
+    }
 }

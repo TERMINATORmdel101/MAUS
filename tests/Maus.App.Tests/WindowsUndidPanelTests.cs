@@ -150,7 +150,7 @@ public sealed partial class WindowsUndidPanelTests
         Assert.False(bench.ViewModel.HasWindowsUndidPlainBuildNote);
         Assert.Contains("26200.900", bench.ViewModel.WindowsUndidBuildNote, StringComparison.Ordinal);
         Assert.Contains(Build, bench.ViewModel.WindowsUndidBuildNote, StringComparison.Ordinal);
-        Assert.Equal("En place", Assert.Single(bench.ViewModel.WindowsUndidRows).State);
+        Assert.Equal("En place", Assert.Single(bench.ViewModel.WindowsUndidInPlaceRows).State);
     });
 
     [Fact]
@@ -190,9 +190,10 @@ public sealed partial class WindowsUndidPanelTests
         // Le bouton lance l'audit : la carte se met à jour d'elle-même, à la fin.
         Assert.True(await bench.ViewModel.RunAuditAsync());
 
-        var rows = bench.ViewModel.WindowsUndidRows;
-        Assert.Equal(["Plus en place", "En place"], rows.Select(r => r.State));
-        Assert.Contains("Windows, une mise à jour, un autre programme ou vous-même", rows[0].Detail, StringComparison.Ordinal);
+        var row = Assert.Single(bench.ViewModel.WindowsUndidRows);
+        Assert.Equal("Plus en place", row.State);
+        Assert.Contains("Windows, une mise à jour, un autre programme ou vous-même", row.Detail, StringComparison.Ordinal);
+        Assert.Equal("En place", Assert.Single(bench.ViewModel.WindowsUndidInPlaceRows).State);
         Assert.Contains("1 en place, 1 plus en place, 0 non contrôlée", bench.ViewModel.WindowsUndidSummary, StringComparison.Ordinal);
         Assert.True(bench.ViewModel.HasComeBackChanges);
         Assert.Contains("Rien n'est réappliqué", bench.ViewModel.WindowsUndidNextStep, StringComparison.Ordinal);
@@ -218,7 +219,7 @@ public sealed partial class WindowsUndidPanelTests
         await bench.ViewModel.ShowWindowsUndidAsync();
 
         Assert.Empty(bench.Fake.Calls);
-        Assert.Single(bench.ViewModel.WindowsUndidRows);
+        Assert.Single(bench.ViewModel.WindowsUndidInPlaceRows);
         Assert.True(bench.ViewModel.WindowsUndidNeedsRights);
         Assert.Contains("dernière lecture du journal", bench.ViewModel.WindowsUndidNextStep, StringComparison.Ordinal);
     });
@@ -239,6 +240,29 @@ public sealed partial class WindowsUndidPanelTests
         Assert.Equal("Plus en place", row.State);
         Assert.False(bench.ViewModel.HasComeBackChanges);
         Assert.Contains("Relancez l'audit", bench.ViewModel.WindowsUndidNextStep, StringComparison.Ordinal);
+    });
+
+    [Fact]
+    public void Only_the_fixes_in_place_are_folded_away() => UiThread.Run(async () =>
+    {
+        string[] ids = [.. Enumerable.Range(0, 21).Select(i => $"M06.f{i:00}")];
+        using var bench = Bench(Kept(Build, [.. ids.Take(20).Select((id, i) => (id, i < 17 ? FindingStatus.Ok : FindingStatus.Problem))]));
+        bench.Sessions.Add(Session(Yesterday, ids));
+
+        await bench.ViewModel.ShowWindowsUndidAsync();
+
+        // La 21e n'a pas été relue par l'audit : non contrôlée, elle reste visible avec les trois qui ne sont plus en place.
+        Assert.Equal(3, bench.ViewModel.WindowsUndidRows.Count(r => r.State == "Plus en place"));
+        Assert.Equal(1, bench.ViewModel.WindowsUndidRows.Count(r => r.State == "Non contrôlée"));
+        Assert.Equal(4, bench.ViewModel.WindowsUndidRows.Count);
+        Assert.Equal(17, bench.ViewModel.WindowsUndidInPlaceRows.Count);
+        Assert.All(bench.ViewModel.WindowsUndidInPlaceRows, r => Assert.Equal("En place", r.State));
+        Assert.True(bench.ViewModel.HasWindowsUndidInPlaceRows);
+        Assert.Contains("17 en place, 3 plus en place", bench.ViewModel.WindowsUndidSummary, StringComparison.Ordinal);
+
+        var folded = System.Xml.Linq.XDocument.Load(PanelPath()).Descendants().Single(e => e.Name.LocalName == "Expander").Descendants()
+            .Select(e => e.Attribute("ItemsSource")?.Value).OfType<string>();
+        Assert.Equal("{Binding WindowsUndidInPlaceRows}", Assert.Single(folded));
     });
 
     [Fact]

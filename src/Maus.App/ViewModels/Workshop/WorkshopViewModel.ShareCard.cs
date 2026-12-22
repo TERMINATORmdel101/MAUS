@@ -7,7 +7,7 @@ using Maus.Core.Workshop.Benchmark;
 namespace Maus.App.ViewModels.Workshop;
 
 /// <summary>
-/// « Créer une image à partager » (0.8.8), sur la fiche « Mon PC » et sous le résultat du benchmark : une image du PC et de son
+/// « Créer la carte de mon PC » (0.8.8), sur la fiche « Mon PC » et sous le résultat du benchmark : une image du PC et de son
 /// dernier score, faite avec ce que MAUS a déjà lu. Aucune opération du moteur, aucun réseau ; l'aperçu s'ouvre avant tout
 /// enregistrement.
 /// </summary>

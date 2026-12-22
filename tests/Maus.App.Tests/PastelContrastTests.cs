@@ -1,4 +1,9 @@
+using System.Globalization;
+using System.Windows;
+using System.Windows.Media;
 using Maus.App.Appearance;
+using Maus.App.Views;
+using Maus.Core.Workshop;
 
 namespace Maus.App.Tests;
 
@@ -52,6 +57,38 @@ public sealed class PastelContrastTests
         Assert.True(Contrast(Pastel.DisabledText, 0xF3F3F3) >= Minimum);
         Assert.True(Contrast(Pastel.DarkDisabledText, 0x202020) >= Minimum);
         Assert.True(Contrast(Pastel.DarkDisabledText, 0x2B2B2B) >= Minimum);
+    }
+
+    [Fact]
+    public void Warnings_and_curves_stay_readable_on_the_cards_that_carry_them()
+    {
+        // Avertissements du benchmark (cartes bleue, verte et grise, fond de la page) et courbes posées sur une carte grise.
+        (Tone Ink, Tone Fill)[] pairs = [(Tone.Rose, Tone.Blue), (Tone.Rose, Tone.Mint), (Tone.Rose, Tone.Grey), (Tone.Blue, Tone.Grey)];
+        foreach (var (ink, fill) in pairs)
+        {
+            var (inks, fills) = (Pastel.Colors[ink], Pastel.Colors[fill]);
+            Assert.True(Contrast(inks.Ink, fills.Fill) >= Minimum, $"{ink} sur {fill}, thème clair : {Contrast(inks.Ink, fills.Fill):0.00}");
+            Assert.True(Contrast(inks.DarkInk, fills.DarkFill) >= Minimum, $"{ink} sur {fill}, thème sombre : {Contrast(inks.DarkInk, fills.DarkFill):0.00}");
+        }
+
+        Assert.True(Contrast(Pastel.Colors[Tone.Rose].Ink, 0xF3F3F3) >= Minimum);
+        Assert.True(Contrast(Pastel.Colors[Tone.Rose].DarkInk, 0x202020) >= Minimum);
+    }
+
+    [Theory]
+    [InlineData(ProcessTrust.Windows, Tone.Mint)]
+    [InlineData(ProcessTrust.Installed, Tone.Mint)]
+    [InlineData(ProcessTrust.UserFolder, Tone.Blue)]
+    [InlineData(ProcessTrust.Unusual, Tone.Sand)]
+    public void The_trust_badge_takes_its_background_and_its_text_from_the_same_tone(ProcessTrust trust, Tone tone)
+    {
+        var converter = new TrustToBrushConverter();
+        var background = converter.Convert(trust, typeof(Brush), null!, CultureInfo.InvariantCulture);
+        var text = converter.Convert(trust, typeof(Brush), "Ink", CultureInfo.InvariantCulture);
+
+        // Contraste élevé : les deux viennent de la même paire de Windows.
+        Assert.Same(SystemParameters.HighContrast ? SystemColors.HighlightBrush : Pastel.Fill(tone), background);
+        Assert.Same(SystemParameters.HighContrast ? SystemColors.HighlightTextBrush : Pastel.Ink(tone), text);
     }
 
     [Fact]

@@ -645,6 +645,8 @@ public sealed class LimitedAuditTests
         Assert.Equal(1, bench.Shell.Stops);
         Assert.Equal(calls, bench.Fake.Calls.Count);
         Assert.Contains("L'Explorateur a redémarré", model.StatusText, StringComparison.Ordinal);
+        Assert.Equal(model.StatusText, model.ExplorerRestartAnswer);
+        Assert.Equal(1, model.ExplorerRestartAnswers);
         Assert.Contains("ne prouve pas", model.StatusText, StringComparison.Ordinal);
         Assert.DoesNotContain("corrections", model.StatusText, StringComparison.Ordinal);
     });
@@ -660,6 +662,14 @@ public sealed class LimitedAuditTests
         Assert.Equal(0, bench.Shell.Stops);
         Assert.Contains("AutoRestartShell = 0", bench.ViewModel.StatusText, StringComparison.Ordinal);
         Assert.DoesNotContain("corrections", bench.ViewModel.StatusText, StringComparison.Ordinal);
+
+        // Un échec se lit près du bouton, et un second échec identique est montré aussi ; une autre page l'efface.
+        await bench.ViewModel.RestartStuckExplorerAsync();
+        Assert.Equal(bench.ViewModel.StatusText, bench.ViewModel.ExplorerRestartAnswer);
+        Assert.True(bench.ViewModel.HasExplorerRestartAnswer);
+        Assert.Equal(2, bench.ViewModel.ExplorerRestartAnswers);
+        bench.ViewModel.SelectedTab = MainViewModel.TabHistory;
+        Assert.False(bench.ViewModel.HasExplorerRestartAnswer);
     });
 
     /// <summary>0.8.7.2 : la ligne « Mon PC est lent » dit que la mesure donne aussi le dernier vrai redémarrage.</summary>

@@ -200,6 +200,16 @@ public sealed partial class MainViewModel
         }
     }
 
+    /// <summary>Réponses données à une annulation demandée (faite, refusée ou à refaire plus tard) : l'Historique revient au compte rendu à chacune.</summary>
+    public int RevertAnswers { get; private set; }
+
+    private void AnswerRevert(string report)
+    {
+        FixReport = report;
+        RevertAnswers++;
+        OnPropertyChanged(nameof(RevertAnswers));
+    }
+
     /// <summary>Écritures en cours : corrections ou annulation. Fermer MAUS à ce moment-là pose la question.</summary>
     public bool IsWriting => IsApplying || _reverting;
 
@@ -423,7 +433,7 @@ public sealed partial class MainViewModel
             // Recompté d'après le journal relu : une valeur a pu être trouvée modifiée pendant cette annulation.
             lines.AddRange(new[] { sensitiveNote, ChangedSinceNote(today) }.OfType<string>());
 
-            FixReport = AfterUndo(string.Join(Environment.NewLine, lines), undone);
+            AnswerRevert(AfterUndo(string.Join(Environment.NewLine, lines), undone));
             _onlyVerifying = true;
             if (!await RunAuditAsync())
             {
@@ -433,12 +443,12 @@ public sealed partial class MainViewModel
         catch (Maus.Core.Engine.Broker.EngineDeclinedException declined)
         {
             KeepReadingIfUntouched();
-            FixReport = AfterUndo(string.Join(Environment.NewLine, lines) + Environment.NewLine + declined.Message, undone);
+            AnswerRevert(AfterUndo(string.Join(Environment.NewLine, lines) + Environment.NewLine + declined.Message, undone));
         }
         catch (Exception ex)
         {
             Maus.Core.Diagnostics.CrashLog.Write(ex, "annulation");
-            FixReport = AfterUndo(string.Join(Environment.NewLine, lines) + Environment.NewLine + T("L'annulation a échoué : {0}", Maus.Core.Diagnostics.ErrorText.For(ex)), undone);
+            AnswerRevert(AfterUndo(string.Join(Environment.NewLine, lines) + Environment.NewLine + T("L'annulation a échoué : {0}", Maus.Core.Diagnostics.ErrorText.For(ex)), undone));
         }
         finally
         {
@@ -469,8 +479,8 @@ public sealed partial class MainViewModel
 
     /// <summary>
     /// Corrections, autre annulation ou audit en cours : une annulation lancée maintenant aurait un audit de vérification
-    /// refusé (un audit tourne déjà), donc un compte rendu « échec » inexact. Le dit sans effacer le compte rendu affiché,
-    /// et renvoie vrai.
+    /// refusé (un audit tourne déjà), donc un compte rendu « échec » inexact. Le dit en tête du compte rendu affiché, sans
+    /// l'effacer, et renvoie vrai.
     /// </summary>
     private bool SaysBusyBeforeRevert()
     {
@@ -478,9 +488,11 @@ public sealed partial class MainViewModel
             : _reverting ? T("Annulation en cours : attendez qu'elle soit finie avant d'en lancer une autre.")
             : IsRunning ? T("Audit en cours : attendez qu'il soit fini avant d'annuler.")
             : null;
-        if (busy is not null && !FixReport.EndsWith(busy, StringComparison.Ordinal))
+        if (busy is not null)
         {
-            AddToFixReport(busy);
+            AnswerRevert(FixReport.StartsWith(busy, StringComparison.Ordinal) ? FixReport
+                : FixReport.Length == 0 ? busy
+                : busy + Environment.NewLine + Environment.NewLine + FixReport);
         }
 
         return busy is not null;
@@ -531,7 +543,7 @@ public sealed partial class MainViewModel
             }
 
             undone = result.Entries;
-            FixReport = AfterUndo(string.Join(Environment.NewLine, report), undone);
+            AnswerRevert(AfterUndo(string.Join(Environment.NewLine, report), undone));
 
             // Sans attendre l'audit de vérification : la liste dit tout de suite ce qui vient d'être annulé.
             await TryRefreshJournalAsync();
@@ -547,12 +559,12 @@ public sealed partial class MainViewModel
         catch (Maus.Core.Engine.Broker.EngineDeclinedException declined)
         {
             KeepReadingIfUntouched();
-            FixReport = declined.Message;
+            AnswerRevert(declined.Message);
         }
         catch (Exception ex)
         {
             Maus.Core.Diagnostics.CrashLog.Write(ex, "annulation");
-            FixReport = T("L'annulation a échoué : {0}", Maus.Core.Diagnostics.ErrorText.For(ex));
+            AnswerRevert(T("L'annulation a échoué : {0}", Maus.Core.Diagnostics.ErrorText.For(ex)));
         }
         finally
         {

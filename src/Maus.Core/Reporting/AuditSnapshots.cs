@@ -179,6 +179,9 @@ public sealed class AuditSnapshotStore(string path, Action<TimeSpan>? wait = nul
     /// <summary>Constats lus au plus dans un résumé : bien plus que ce qu'un audit produit, un fichier retouché ne fige pas la page.</summary>
     private const int MostFindings = 2000;
 
+    /// <summary>Mois plus anciens dont le dernier audit est gardé, en plus : de quoi comparer avec « il y a un mois », même après plusieurs audits le même jour.</summary>
+    private const int KeepMonths = 12;
+
     /// <summary>Audits de la semaine gardés, en plus : ils ne doivent pas pousser dehors les audits à comparer.</summary>
     public const int KeepWeekly = 4;
 
@@ -196,7 +199,7 @@ public sealed class AuditSnapshotStore(string path, Action<TimeSpan>? wait = nul
         list => !list.Exists(s => s?.Findings is null || s.Findings.Any(f => f?.Id is null || f.ModuleId is null || !Enum.IsDefined(f.Status))),
 
         // Les audits de la semaine sont comptés à part : ils ne poussent pas dehors les audits à comparer.
-        all => all.Where(s => !s.Weekly).TakeLast(Keep).Concat(all.Where(s => s.Weekly).TakeLast(KeepWeekly)).OrderBy(s => s.At),
+        all => ToCompare([.. all.Where(s => !s.Weekly)]).Concat(all.Where(s => s.Weekly).TakeLast(KeepWeekly)).OrderBy(s => s.At),
         Clean);
 
     public static AuditSnapshotStore CreateDefault() =>
@@ -208,6 +211,15 @@ public sealed class AuditSnapshotStore(string path, Action<TimeSpan>? wait = nul
     /// <exception cref="IOException">Fichier momentanément illisible (laissé intact) ou écriture impossible.</exception>
     /// <exception cref="UnauthorizedAccessException">Écriture refusée.</exception>
     public IReadOnlyList<AuditSnapshot> Add(AuditSnapshot snapshot) => _file.Add(snapshot);
+
+    /// <summary>Les derniers audits, et avant eux le dernier de chaque mois qu'ils ne couvrent pas ; <paramref name="audits"/> est trié.</summary>
+    private static IEnumerable<AuditSnapshot> ToCompare(IReadOnlyList<AuditSnapshot> audits)
+    {
+        static (int Year, int Month) MonthOf(AuditSnapshot audit) => (audit.At.LocalDateTime.Year, audit.At.LocalDateTime.Month);
+        var recent = audits.TakeLast(Keep).ToList();
+        var covered = recent.Select(MonthOf).ToHashSet();
+        return audits.SkipLast(Keep).Where(s => !covered.Contains(MonthOf(s))).GroupBy(MonthOf).Select(month => month.Last()).TakeLast(KeepMonths).Concat(recent);
+    }
 
     /// <summary>
     /// Fichier modifiable par un programme du même compte. Un audit à une date impossible n'est pas montré : daté de 2090, il resterait

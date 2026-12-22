@@ -59,6 +59,7 @@ public sealed partial class WorkshopViewModel
 {
     private bool _isBenchmarkRunning;
     private string? _benchmarkStatus;
+    private string? _benchmarkImageStatus;
     private TestOption<string>? _benchmarkApi;
     private TestOption<string>? _benchmarkResolution;
     private TestOption<string>? _benchmarkScope;
@@ -178,12 +179,30 @@ public sealed partial class WorkshopViewModel
 
     public bool IsNotBenchmarkRunning => !IsBenchmarkRunning;
 
-    /// <summary>Message du moment (benchmark en cours, erreur, copie), sous le bouton de lancement.</summary>
+    /// <summary>Message du moment (benchmark en cours, erreur, copie du résultat), sous le bouton de lancement.</summary>
     public string BenchmarkStatus
     {
         get => _benchmarkStatus ?? "";
         private set => SetProperty(ref _benchmarkStatus, value);
     }
+
+    /// <summary>Réponse à « Copier l'image », écrite près de ce bouton.</summary>
+    public string BenchmarkImageStatus
+    {
+        get => _benchmarkImageStatus ?? "";
+        internal set
+        {
+            if (SetProperty(ref _benchmarkImageStatus, value))
+            {
+                OnPropertyChanged(nameof(HasBenchmarkImageStatus));
+            }
+        }
+    }
+
+    public bool HasBenchmarkImageStatus => BenchmarkImageStatus.Length > 0;
+
+    /// <summary>L'image s'ouvre en grand : la réponse d'une copie d'avant ne vaut plus, le presse-papiers a pu changer.</summary>
+    internal void ClearBenchmarkImageStatus() => BenchmarkImageStatus = "";
 
     /// <summary>
     /// La première lecture se fait à côté : le fichier et l'image de la dernière passe ne ralentissent plus l'ouverture de MAUS.
@@ -526,7 +545,7 @@ public sealed partial class WorkshopViewModel
     {
         if (BenchmarkImagePath is { } path && LoadImage(path, null) is { } image)
         {
-            BenchmarkStatus = ClipboardText.TryCopyImage(image)
+            BenchmarkImageStatus = ClipboardText.TryCopyImage(image)
                 ? T("Image copiée : collez-la où vous voulez (Discord, forum, message).")
                 : ClipboardText.Busy;
         }
@@ -574,6 +593,7 @@ public sealed partial class WorkshopViewModel
         }
 
         IsBenchmarkRunning = true;
+        BenchmarkImageStatus = "";
         var startedAt = DateTimeOffset.Now;
         BenchmarkStatus = T("Benchmark en cours dans sa propre fenêtre plein écran. Échap l'arrête à tout moment.");
         try
@@ -636,7 +656,7 @@ public sealed partial class WorkshopViewModel
     /// </summary>
     internal static string FailureText(BenchmarkReport? last, DateTimeOffset startedAt) => ReasonOf(last, startedAt) is { } reason
         ? T("Le benchmark s'est arrêté avant la fin. {0}", reason)
-        : T("Le benchmark s'est arrêté sur une erreur. Que faire : essayez l'autre interface (DirectX 11 / DirectX 12) ou une résolution plus basse ; si cela continue, réinstallez MAUS.");
+        : T("Le benchmark s'est arrêté sur une erreur. Que faire : essayez l'autre version de DirectX (11 ou 12) ou une résolution plus basse ; si cela continue, réinstallez MAUS.");
 
     /// <summary>La raison écrite avec la passe qui vient de s'arrêter, jamais celle d'une passe plus ancienne.</summary>
     private static string? ReasonOf(BenchmarkReport? last, DateTimeOffset startedAt) =>

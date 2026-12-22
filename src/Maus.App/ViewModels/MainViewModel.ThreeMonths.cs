@@ -113,7 +113,7 @@ public sealed partial class MainViewModel
         if (review.FirstAudit is { } first)
         {
             lines.Add(review.AuditCount > 1
-                ? T("{0} audits gardés sur ce PC depuis le premier, celui du {1:d}.", review.AuditCount, first.LocalDateTime)
+                ? T("{0} audits gardés sur ce PC, le plus ancien du {1:d}.", review.AuditCount, first.LocalDateTime)
                 : T("Un audit gardé sur ce PC, celui du {0:d}.", first.LocalDateTime));
         }
 

@@ -49,7 +49,7 @@ public static class Ui
 
     public static string BenchmarkRayTracingTitle => T("Lancer de rayons (score à part)");
 
-    public static string ApiLabel => T("Interface graphique");
+    public static string ApiLabel => T("Version de DirectX");
 
     public static string ResolutionLabel => T("Résolution");
 
@@ -224,6 +224,9 @@ public static class Ui
     public static string RestartExplorer => T("Redémarrer l'Explorateur");
 
     public static string RestartExplorerTip => T("Applique les corrections de la barre des tâches sans fermer la session");
+
+    /// <summary>« La barre des tâches ne répond plus » (accueil simple) et le bouton de l'accueil complet : à tout moment, sans lien avec les corrections.</summary>
+    public static string RestartStuckExplorerTip => T("Redémarre l'Explorateur de Windows (barre des tâches et Bureau), après confirmation. Les fenêtres de dossiers ouvertes se ferment.");
 
     public static string TechnicalDetails => T("Détails techniques");
 
@@ -611,7 +614,7 @@ public static class Ui
 
     public static string CopySheetTip => T("Copie toute la fiche en texte, pour un forum ou un signalement. Le nom d'utilisateur, le nom du PC et les e-mails sont masqués ; MAUS n'envoie rien.");
 
-    public static string ShareImage => T("Créer une image à partager");
+    public static string ShareImage => T("Créer la carte de mon PC");
 
     public static string ShareImageTip => T("Une image de votre PC et de son dernier score du benchmark, avec le nom de MAUS, à poster où vous voulez. Vous la voyez avant de l'enregistrer ; ni nom d'utilisateur, ni nom du PC, ni numéro de série. MAUS n'envoie rien.");
 

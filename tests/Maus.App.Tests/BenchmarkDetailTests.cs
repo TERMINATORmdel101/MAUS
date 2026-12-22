@@ -8,6 +8,20 @@ public sealed class BenchmarkDetailTests
     private static BenchmarkTestResult Test(string id, string device, double score) => new(id, device, score / 100, "u", score);
 
     [Fact]
+    public void Opening_the_picture_forgets_the_answer_of_an_older_copy() => UiThread.Run(() =>
+    {
+        using var bench = new TestBench();
+        var workshop = bench.ViewModel.Workshop;
+        workshop.BenchmarkImageStatus = "Image copiée";
+        Assert.True(workshop.HasBenchmarkImageStatus);
+
+        workshop.ClearBenchmarkImageStatus();
+
+        Assert.False(workshop.HasBenchmarkImageStatus);
+        return Task.CompletedTask;
+    });
+
+    [Fact]
     public void The_longest_bar_is_the_best_score_of_the_list()
     {
         var report = new BenchmarkReport { Tests = [Test("a", "gpu", 10000), Test("b", "gpu", 5000), Test("c", "cpu", 40000)] };

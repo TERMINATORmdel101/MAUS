@@ -29,12 +29,13 @@ internal sealed class EngineConfirmationWindow : Window
     private readonly Button _yes;
     private readonly Button _no;
     private readonly TextBlock _covered;
+    private readonly ScrollViewer _text;
     private readonly DispatcherTimer _timer;
     private readonly string _yesText = T("Oui");
     private readonly string _noText = T("Non");
     private bool _closing;
 
-    private EngineConfirmationWindow(string title, string message, EngineConfirmationGate gate)
+    internal EngineConfirmationWindow(string title, string message, EngineConfirmationGate gate)
     {
         _gate = gate;
 
@@ -75,15 +76,14 @@ internal sealed class EngineConfirmationWindow : Window
         AutomationProperties.SetHelpText(_yes, T("Au clavier, « Oui » répond à Espace ou à Entrée 2 secondes après la dernière touche pressée."));
         _no = AnswerButton(_noText);
         _no.Margin = new Thickness(10, 0, 0, 0);
-        _covered = new TextBlock { TextWrapping = TextWrapping.Wrap, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 14, 0, 0), Visibility = Visibility.Collapsed };
+        _covered = new TextBlock { TextWrapping = TextWrapping.Wrap, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 14), Visibility = Visibility.Collapsed };
         _yes.Click += (_, _) =>
         {
             // Une fenêtre d'un autre programme posée sur la question : ce clic a pu viser un leurre (Z1a-01). Il ne répond pas ; la
             // question repasse devant, et ses boutons attendent de nouveau 2 secondes.
             if (_gate.ButtonsEnabled && CoveredBy() is { } other)
             {
-                _covered.Text = T("Une fenêtre d'un autre programme ({0}) était posée sur cette question : MAUS n'a pas pris ce clic. La question est revenue devant : relisez-la, puis répondez de nouveau.", other);
-                _covered.Visibility = Visibility.Visible;
+                ShowCovered(other);
                 EngineConfirmationCover.BringToTop(new WindowInteropHelper(this).Handle);
                 _gate.Activated();
                 Refresh();
@@ -105,18 +105,20 @@ internal sealed class EngineConfirmationWindow : Window
         buttons.Children.Add(_yes);
         buttons.Children.Add(_no);
 
+        // Le message d'une fenêtre posée dessus est en haut du texte qui défile : quand il apparaît, les boutons restent à l'écran.
         var body = new StackPanel();
+        body.Children.Add(_covered);
         body.Children.Add(question);
         body.Children.Add(notice);
         var layout = new DockPanel { Margin = new Thickness(24, 20, 24, 20) };
         DockPanel.SetDock(heading, Dock.Top);
         DockPanel.SetDock(buttons, Dock.Bottom);
-        DockPanel.SetDock(_covered, Dock.Bottom);
         layout.Children.Add(heading);
         layout.Children.Add(buttons);
-        layout.Children.Add(_covered);
-        layout.Children.Add(new ScrollViewer { Content = body, MaxHeight = 420, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false });
+        _text = new ScrollViewer { Content = body, MaxHeight = Controls.ScreenFit.TextHeight(420), VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false };
+        layout.Children.Add(_text);
         Content = layout;
+        Controls.ScreenFit.RiseWhenGrowing(this);
 
         _timer = new DispatcherTimer(DispatcherPriority.Normal, Dispatcher) { Interval = RefreshEvery };
         _timer.Tick += (_, _) => Refresh();
@@ -174,6 +176,14 @@ internal sealed class EngineConfirmationWindow : Window
         }
 
         return gate.Answer == true;
+    }
+
+    /// <summary>Dit pourquoi le clic n'a pas compté, en haut du texte, et y ramène le défilement.</summary>
+    internal void ShowCovered(string other)
+    {
+        _covered.Text = T("Une fenêtre d'un autre programme ({0}) était posée sur cette question : MAUS n'a pas pris ce clic. La question est revenue devant : relisez-la, puis répondez de nouveau.", other);
+        _covered.Visibility = Visibility.Visible;
+        _text.ScrollToTop();
     }
 
     /// <summary>

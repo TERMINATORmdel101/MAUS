@@ -26,8 +26,8 @@ public sealed partial class MainViewModel
         new(T("Mon PC est lent"), T("Mesure pendant une minute ce qui occupe votre PC, puis donne la date du dernier vrai redémarrage de Windows."), T("Mesurer"), SlowPcCommand),
         FromAudit(T("Mon PC démarre lentement"), T("Ouvre les constats du démarrage : sa durée et les programmes lancés à l'ouverture de session."), new ParameterCommand(_ => ShowModuleFindings("M12"))),
         FromAudit(T("Mon PC se réveille la nuit"), T("Ouvre les constats de l'alimentation : ce qui peut le réveiller."), new ParameterCommand(_ => ShowModuleFindings("M05"))),
-        new(T("Mon PC a planté ou s'est éteint tout seul"), T("Ouvre la page Suivi : la carte « Mon PC a planté » montre les 30 derniers jours sur une seule liste."), T("Voir"), new ParameterCommand(_ => SelectedTab = TabFollow)),
-        new(T("La barre des tâches ne répond plus"), T("Redémarre l'Explorateur de Windows (barre des tâches et Bureau), après confirmation. Les fenêtres de dossiers ouvertes se ferment."), T("Redémarrer l'Explorateur"), RestartStuckExplorerCommand),
+        new(T("Mon PC a planté ou s'est éteint tout seul"), T("Ouvre la page Suivi : la carte « Mon PC a planté » montre les 30 derniers jours sur une seule liste."), T("Voir"), new ParameterCommand(_ => ShowCrashCard())),
+        new(T("La barre des tâches ne répond plus"), Ui.RestartStuckExplorerTip, T("Redémarrer l'Explorateur"), RestartStuckExplorerCommand),
         new(T("Je n'ai plus de place sur le disque"), T("Ouvre l'analyse de l'espace disque."), T("Voir"), Open(WorkshopViewModel.SectionStorage)),
         new(T("Internet rame"), T("Ouvre la page Tests sur la tuile Réseau : le test de connexion."), T("Voir"), OpenTests(WorkshopViewModel.FamilyNet)),
         new(T("Le son craque ou les jeux saccadent"), T("Ouvre la page Tests sur la tuile Processeur : le test de latence des pilotes, avec les droits administrateur."), T("Voir"), OpenTests(WorkshopViewModel.FamilyCpu)),
@@ -39,6 +39,16 @@ public sealed partial class MainViewModel
     private SymptomRow FromAudit(string title, string detail, ICommand action) => HasAudit
         ? new(title, detail, T("Voir"), action)
         : new(title, T("La réponse vient de l'audit, pas encore lancé dans cette fenêtre. Il ne modifie rien."), HomeAuditLabel, RunAuditCommand);
+
+    /// <summary>Demandes de la carte « Mon PC a planté », la première de la page Suivi : chacune ramène cette page en haut.</summary>
+    public int CrashCardRequests { get; private set; }
+
+    private void ShowCrashCard()
+    {
+        SelectedTab = TabFollow;
+        CrashCardRequests++;
+        OnPropertyChanged(nameof(CrashCardRequests));
+    }
 
     private ParameterCommand Open(int section) => new(_ => GoToCommand.Execute(30 + section));
 

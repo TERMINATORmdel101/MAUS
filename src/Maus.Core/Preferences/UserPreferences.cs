@@ -37,6 +37,13 @@ public sealed record WindowPlacement(double Left, double Top, double Width, doub
 {
     /// <summary>Taille à rétablir : le minimum gagne, même sur un bureau plus petit que lui (écran à 200 %, bureau à distance).</summary>
     public static double FitSize(double saved, double minimum, double screen) => Math.Clamp(saved, minimum, Math.Max(screen, minimum));
+
+    /// <summary>
+    /// Largeur ou hauteur d'ouverture : jamais plus que la place utile de l'écran, et le minimum la suit, pour que la barre de titre
+    /// et les boutons du bas restent à l'écran sur un petit portable ou avec un affichage agrandi.
+    /// </summary>
+    public static (double Size, double Minimum) FitOpening(double wanted, double minimum, double available) =>
+        (Math.Min(wanted, available), Math.Min(minimum, available));
 }
 
 /// <summary>Coin de l'écran principal où s'affiche le compteur d'images par seconde au-dessus du jeu.</summary>

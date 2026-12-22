@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
 using Maus.App.ViewModels;
@@ -12,11 +13,30 @@ public partial class BeforeAfterPanel : UserControl
     {
         InitializeComponent();
         IsVisibleChanged += OnVisibleChanged;
+        Loaded += (_, _) => ElevationState.Current.PropertyChanged += OnElevationChanged;
+        Unloaded += (_, _) => ElevationState.Current.PropertyChanged -= OnElevationChanged;
     }
 
     private void OnVisibleChanged(object sender, DependencyPropertyChangedEventArgs e)
     {
-        if (e.NewValue is true && DataContext is MainViewModel viewModel)
+        if (e.NewValue is true)
+        {
+            Refresh();
+        }
+    }
+
+    /// <summary>Droits ouverts ou refermés pendant que la carte est affichée : le journal devient lisible, ou ne l'est plus.</summary>
+    private void OnElevationChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(ElevationState.IsFull) && IsVisible)
+        {
+            Refresh();
+        }
+    }
+
+    private void Refresh()
+    {
+        if (DataContext is MainViewModel viewModel)
         {
             viewModel.RefreshBeforeAfterAsync().Forget("avant et après : lecture");
         }

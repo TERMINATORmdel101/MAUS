@@ -255,6 +255,103 @@ public partial class XamlConsistencyTests
     }
 
     [Fact]
+    public void The_history_page_scrolls_as_a_whole_and_comes_back_to_its_report()
+    {
+        // Titre, cartes et points de restauration défilent avec les séances : une longue liste de points ne cache aucun bouton « Annuler ».
+        var page = Element("MainWindow.xaml", e => e.Name.LocalName == "TabItem" && Attribute(e, "Header") == "{x:Static app:Ui.TabHistory}").Elements().Single();
+
+        Assert.Equal("ScrollViewer", page.Name.LocalName);
+        Assert.Equal("True", Attribute(page, "PageScroll.Enabled"));
+        Assert.DoesNotContain(page.Descendants(), e => e.Name.LocalName == "ScrollViewer");
+        foreach (var binding in new[] { "{Binding RevertEverythingLabel}", "{Binding RestorePointsText}", "{Binding Sessions}" })
+        {
+            Assert.Contains(page.Descendants(), e => e.Attributes().Any(a => a.Value == binding));
+        }
+
+        var report = page.Descendants().Single(e => Attribute(e, "Text") == "{Binding FixReport, Mode=OneWay}");
+        Assert.Equal("{Binding RevertAnswers, Mode=OneWay}", Attribute(report, "Motion.BringIntoViewOnChange"));
+        Assert.Null(Attribute(report, "MaxHeight"));
+    }
+
+    [Fact]
+    public void A_tall_window_fits_the_screen_before_it_opens()
+    {
+        // 1080p : 672 de haut utile à 150 %, 492 à 200 %. La fenêtre de surveillance règle elle-même sa place et sa hauteur.
+        var offenders = XamlFiles()
+            .Where(f => WindowHeight().Match(File.ReadAllText(f)) is { Success: true } m && int.Parse(m.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture) > 480)
+            .Where(f => Path.GetFileName(f) != "MonitorWindow.xaml" && !FitsBeforeOpening().IsMatch(File.ReadAllText(f + ".cs")))
+            .Select(Path.GetFileName)
+            .ToList();
+
+        Assert.True(offenders.Count == 0, "Fenêtres qui peuvent dépasser de l'écran : " + string.Join(", ", offenders));
+
+        // Celle-ci se règle sur son contenu : pas de hauteur fixe à lire.
+        Assert.Matches(FitsBeforeOpening(), File.ReadAllText(Path.Combine(AppFolder(), "Views", "DisclaimerWindow.xaml.cs")));
+        foreach (var question in new[] { "QuestionWindow.cs", "EngineConfirmationWindow.cs" })
+        {
+            Assert.Contains("MaxHeight = Controls.ScreenFit.TextHeight(", File.ReadAllText(Path.Combine(AppFolder(), "Views", question)), StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public void Long_options_wrap_and_big_scores_shrink_instead_of_being_cut()
+    {
+        // Le texte donné tel quel à une case à cocher ne passe jamais à la ligne.
+        var boxes = Document("SettingsWindow.xaml").Descendants().Where(e => e.Name.LocalName == "CheckBox").ToList();
+        Assert.Equal(4, boxes.Count);
+        Assert.All(boxes, box =>
+        {
+            Assert.Null(Attribute(box, "Content"));
+            Assert.Equal("Wrap", Attribute(Assert.Single(box.Elements()), "TextWrapping"));
+        });
+
+        foreach (var score in new[] { "BenchmarkOverall", "BenchmarkGpu", "BenchmarkCpu", "BenchmarkRayTracing" })
+        {
+            var box = Element("MainWindow.xaml", e => Attribute(e, "Motion.RollingText") == $"{{Binding Workshop.{score}, Mode=OneWay}}").Parent!;
+            Assert.Equal("Viewbox", box.Name.LocalName);
+            Assert.Equal("DownOnly", Attribute(box, "StretchDirection"));
+        }
+    }
+
+    [Fact]
+    public void No_text_and_no_curve_takes_the_dark_blue_or_red_of_the_logo()
+    {
+        // Ces deux couleurs ne changent pas avec le thème : sur une carte sombre, elles se confondent avec le fond.
+        var offenders = XamlFiles()
+            .SelectMany(f => XDocument.Load(f).Descendants().Select(e => (File: Path.GetFileName(f), Element: e.Name.LocalName, Color: e.Name.LocalName == "Sparkline" ? Attribute(e, "Stroke") : e.Name.LocalName == "TextBlock" ? Attribute(e, "Foreground") : null)))
+            .Where(x => x.Color is "{StaticResource MausRed}" or "{StaticResource MausBlue}" or "{Binding Stroke}")
+            .ToList();
+
+        Assert.True(offenders.Count == 0, "Couleurs du logo sur un texte ou une courbe : " + string.Join(", ", offenders));
+    }
+
+    [Fact]
+    public void Copying_from_the_benchmark_answers_next_to_the_button()
+    {
+        var overlay = Document("BenchmarkOverlay.xaml");
+        Assert.Contains(overlay.Descendants(), e => Attribute(e, "Text") == "{Binding Workshop.BenchmarkStatus, Mode=OneWay}");
+        foreach (var file in new[] { "BenchmarkOverlay.xaml", "MainWindow.xaml" })
+        {
+            Assert.Contains(Document(file).Descendants(), e => Attribute(e, "Text") == "{Binding Workshop.BenchmarkImageStatus, Mode=OneWay}");
+        }
+
+        // L'image s'ouvre en grand sans la réponse d'une copie d'avant.
+        Assert.Matches(@"ClearBenchmarkImageStatus\(\);\s+BenchmarkOverlay\.ShowPicture\(", File.ReadAllText(Path.Combine(AppFolder(), "MainWindow.xaml.cs")));
+    }
+
+    private static XDocument Document(string file) => XDocument.Load(XamlFiles().Single(f => Path.GetFileName(f) == file));
+
+    private static XElement Element(string file, Func<XElement, bool> wanted) => Document(file).Descendants().Single(wanted);
+
+    private static string? Attribute(XElement element, string name) => element.Attributes().SingleOrDefault(a => a.Name.LocalName == name)?.Value;
+
+    [GeneratedRegex(@"^<Window\b[^>]*?\sHeight=""(\d+)""", RegexOptions.Singleline)]
+    private static partial Regex WindowHeight();
+
+    [GeneratedRegex(@"InitializeComponent\(\);\s+Controls\.ScreenFit\.Apply\(this\);")]
+    private static partial Regex FitsBeforeOpening();
+
+    [Fact]
     public void Background_tasks_are_never_discarded_silently()
     {
         // « _ = XxxAsync() » perdait l'erreur de la tâche sans rien afficher (liste des audits hebdomadaires qui montrait un

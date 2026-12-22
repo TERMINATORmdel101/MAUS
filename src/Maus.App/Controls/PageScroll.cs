@@ -19,6 +19,14 @@ public static class PageScroll
 
     public static void SetEnabled(DependencyObject element, bool value) => element.SetValue(EnabledProperty, value);
 
+    /// <summary>Chaque nouvelle valeur ramène la page en haut, même si elle n'est pas encore à l'écran (elle garde sinon sa position d'avant).</summary>
+    public static readonly DependencyProperty TopOnChangeProperty = DependencyProperty.RegisterAttached(
+        "TopOnChange", typeof(int), typeof(PageScroll), new PropertyMetadata(0, (element, _) => (element as ScrollViewer)?.ScrollToTop()));
+
+    public static int GetTopOnChange(DependencyObject element) => (int)element.GetValue(TopOnChangeProperty);
+
+    public static void SetTopOnChange(DependencyObject element, int value) => element.SetValue(TopOnChangeProperty, value);
+
     private static void OnEnabledChanged(DependencyObject element, DependencyPropertyChangedEventArgs e)
     {
         if (element is not ScrollViewer viewer)

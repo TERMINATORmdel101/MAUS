@@ -1319,6 +1319,8 @@ public sealed class MainViewModelTests
         Assert.Equal(audits, bench.Fake.Calls.Count(c => c == "RunAuditAsync"));
         var wait = Maus.Core.Localization.Texts.T("Annulation en cours : attendez qu'elle soit finie avant d'en lancer une autre.");
         Assert.Equal(1, bench.ViewModel.FixReport.Split(wait).Length - 1);
+        Assert.StartsWith(wait, bench.ViewModel.FixReport, StringComparison.Ordinal);
+        Assert.Equal(2, bench.ViewModel.RevertAnswers);
 
         first.SetResult(new RevertResult(null, []));
         for (var i = 0; i < 200 && bench.ViewModel.IsWriting; i++)
@@ -1329,6 +1331,28 @@ public sealed class MainViewModelTests
         Assert.False(bench.ViewModel.IsWriting);
         Assert.StartsWith(Maus.Core.Localization.Texts.T("Annulation :"), bench.ViewModel.FixReport, StringComparison.Ordinal);
         Assert.DoesNotContain(Maus.Core.Localization.Texts.T("L'audit de vérification a échoué : les constats affichés sont encore ceux d'avant l'annulation. Relancez l'audit pour voir l'état actuel."), bench.ViewModel.FixReport, StringComparison.Ordinal);
+    });
+
+    [Fact]
+    public void Every_answer_to_an_undo_counts_even_when_it_repeats_the_previous_one() => UiThread.Run(async () =>
+    {
+        using var bench = new TestBench();
+        bench.Sessions.Add(Session("a", DateTimeOffset.Now));
+        await bench.ViewModel.RunAuditAsync();
+        bench.Fake.Answers["RevertAsync"] = _ => new Maus.Core.Engine.Broker.EngineDeclinedException("autorisation refusée");
+        bench.Answer = (_, _) => true;
+
+        for (var attempt = 1; attempt <= 2; attempt++)
+        {
+            bench.ViewModel.Sessions[0].RevertCommand.Execute(null);
+            for (var i = 0; i < 200 && (bench.ViewModel.RevertAnswers < attempt || bench.ViewModel.IsWriting); i++)
+            {
+                await Task.Delay(10);
+            }
+
+            Assert.Equal(attempt, bench.ViewModel.RevertAnswers);
+            Assert.Equal("autorisation refusée", bench.ViewModel.FixReport);
+        }
     });
 
     [Fact]

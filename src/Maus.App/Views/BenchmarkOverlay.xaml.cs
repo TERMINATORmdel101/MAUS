@@ -55,6 +55,7 @@ public partial class BenchmarkOverlay : UserControl
         DetailTrend.Visibility = detail.Trend.Count >= 2 ? Visibility.Visible : Visibility.Collapsed;
         DetailNote.Text = detail.Note;
         CopyDetail.Visibility = detail.Kind == "all" ? Visibility.Visible : Visibility.Collapsed;
+        DetailStatus.Visibility = Visibility.Collapsed;
         Open(DetailShadow, PicturePanel, CloseDetail);
     }
 
@@ -104,6 +105,9 @@ public partial class BenchmarkOverlay : UserControl
     }
 
     private void OnClose(object sender, RoutedEventArgs e) => Close();
+
+    /// <summary>Le message du moment peut dater d'avant l'ouverture du détail : il ne se montre qu'en réponse au clic.</summary>
+    private void OnCopyDetail(object sender, RoutedEventArgs e) => DetailStatus.Visibility = Visibility.Visible;
 
     private void OnBackdropClick(object sender, MouseButtonEventArgs e) => Close();
 

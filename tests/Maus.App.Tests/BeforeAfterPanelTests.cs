@@ -115,6 +115,10 @@ public sealed partial class BeforeAfterPanelTests
         Assert.DoesNotContain("BrowseJournalAsync", bench.Fake.Calls);
         Assert.Empty(bench.ViewModel.BeforeAfterRows);
         Assert.Contains("sans droits", bench.ViewModel.BeforeAfterMessage, StringComparison.Ordinal);
+
+        // Le bouton est sur cette même page, et la carte se relit à l'ouverture des droits : personne n'est renvoyé à l'accueil.
+        Assert.DoesNotContain("depuis l'accueil", bench.ViewModel.BeforeAfterMessage, StringComparison.Ordinal);
+        Assert.Contains("ElevationState.Current.PropertyChanged += OnElevationChanged", await File.ReadAllTextAsync(PanelFile() + ".cs"), StringComparison.Ordinal);
     });
 
     [Fact]

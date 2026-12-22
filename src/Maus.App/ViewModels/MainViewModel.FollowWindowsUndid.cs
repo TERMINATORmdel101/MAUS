@@ -23,7 +23,13 @@ public sealed partial class MainViewModel
 {
     private bool _windowsUndidShown;
 
+    /// <summary>Corrections plus en place ou non contrôlées : toujours visibles.</summary>
     public ObservableCollection<WindowsUndidRow> WindowsUndidRows { get; } = [];
+
+    /// <summary>Corrections en place, comptées dans le résumé : leur liste est repliée.</summary>
+    public ObservableCollection<WindowsUndidRow> WindowsUndidInPlaceRows { get; } = [];
+
+    public bool HasWindowsUndidInPlaceRows => WindowsUndidInPlaceRows.Count > 0;
 
     public string WindowsUndidSummary { get; private set; } = string.Empty;
 
@@ -100,9 +106,10 @@ public sealed partial class MainViewModel
         var report = FixHolds(build);
 
         WindowsUndidRows.Clear();
+        WindowsUndidInPlaceRows.Clear();
         foreach (var fix in report.Fixes)
         {
-            WindowsUndidRows.Add(RowOf(fix, report.CheckedAt));
+            (fix.State == FixHoldState.InPlace ? WindowsUndidInPlaceRows : WindowsUndidRows).Add(RowOf(fix, report.CheckedAt));
         }
 
         WindowsUndidNeedsRights = !canRead;
@@ -113,7 +120,7 @@ public sealed partial class MainViewModel
         WindowsUndidNextStep = NextStepOf(report, canRead, planKnown);
         foreach (var name in new[]
         {
-            nameof(WindowsUndidNeedsRights), nameof(WindowsUndidCanAudit), nameof(WindowsUndidNotice), nameof(HasWindowsUndidNotice),
+            nameof(HasWindowsUndidInPlaceRows), nameof(WindowsUndidNeedsRights), nameof(WindowsUndidCanAudit), nameof(WindowsUndidNotice), nameof(HasWindowsUndidNotice),
             nameof(WindowsUndidBuildNote), nameof(HasWindowsUndidBuildChange), nameof(HasWindowsUndidPlainBuildNote),
             nameof(WindowsUndidSummary), nameof(WindowsUndidNextStep), nameof(HasWindowsUndidNextStep),
         })

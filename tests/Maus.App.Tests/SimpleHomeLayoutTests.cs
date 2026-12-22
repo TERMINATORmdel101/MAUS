@@ -113,6 +113,24 @@ public sealed class SimpleHomeLayoutTests
         Assert.Single(System.Text.RegularExpressions.Regex.Matches(xaml, "Command=\"\\{Binding OpenSettingsCommand\\}\""));
     }
 
+    [Fact]
+    public void The_full_home_can_restart_the_explorer_at_any_time()
+    {
+        // La liste « Que se passe-t-il ? » n'existe que sur l'accueil simple : le mode technicien a son propre bouton, toujours visible.
+        var xaml = MainWindowXaml();
+        var tools = xaml.IndexOf("{x:Static app:Ui.HomeTools}", StringComparison.Ordinal);
+        var symptoms = xaml.IndexOf("{Binding ShowSymptoms, ", StringComparison.Ordinal);
+        var button = xaml.IndexOf("Command=\"{Binding RestartStuckExplorerCommand}\"", StringComparison.Ordinal);
+
+        Assert.InRange(button, tools, symptoms);
+        Assert.DoesNotContain("Visibility", xaml[button..xaml.IndexOf('>', button)], StringComparison.Ordinal);
+
+        // Sa réponse s'écrit en bas de la page, sous la rangée d'outils, et la page y défile.
+        var answer = xaml.IndexOf("Text=\"{Binding ExplorerRestartAnswer, Mode=OneWay}\"", StringComparison.Ordinal);
+        Assert.InRange(answer, symptoms, xaml.IndexOf("</ScrollViewer>", symptoms, StringComparison.Ordinal));
+        Assert.Contains("Motion.BringIntoViewOnChange=\"{Binding ExplorerRestartAnswers, Mode=OneWay}\"", xaml[answer..xaml.IndexOf("/>", answer, StringComparison.Ordinal)], StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData(1184, 560)]
     [InlineData(968, 420)]
