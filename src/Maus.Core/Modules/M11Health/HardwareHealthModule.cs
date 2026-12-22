@@ -679,7 +679,7 @@ public sealed class HardwareHealthModule : IAuditModule
         var gigabytesPerSecond = channels * mts * 8 / 1000d;
         var capacity = modules.Sum(m => m.GetInt64("Capacity") ?? 0);
         var type = modules.Select(m => Maus.Core.Modules.M10Memory.MemorySpeeds.TypeName(m.GetInt64("SMBIOSMemoryType"))).FirstOrDefault(t => t is not null);
-        var description = T("{0} barrette(s)", modules.Count)
+        var description = Plural(modules.Count, T("{0} barrette"), T("{0} barrettes"))
             + (capacity > 0 ? T(", {0} au total", HealthParsers.FormatGigabytes(capacity)) : string.Empty)
             + (type is null ? string.Empty : $" ({type})");
 
@@ -690,8 +690,8 @@ public sealed class HardwareHealthModule : IAuditModule
             Category = MemoryCategory,
             Status = FindingStatus.Info,
             Current = T("{0:0.0} Go/s", gigabytesPerSecond),
-            Explanation = T("Calcul : {0} canal(aux){1} × {2} MT/s × 8 octets. {3}. "
-                + "C'est un plafond théorique : le test de la mémoire vive de l'Atelier mesure le débit réel, à comparer à cette valeur.", channels, (estimated ? T(" (estimation)") : string.Empty), mts, description),
+            Explanation = T("Calcul : {0}{1} × {2} MT/s × 8 octets. {3}. "
+                + "C'est un plafond théorique : le test de la mémoire vive de l'Atelier mesure le débit réel, à comparer à cette valeur.", Plural(channels, T("{0} canal"), T("{0} canaux")), (estimated ? T(" (estimation)") : string.Empty), mts, description),
             Advice = T("Nombre de canaux et profil XMP/EXPO : voir Module 10."),
         };
     }

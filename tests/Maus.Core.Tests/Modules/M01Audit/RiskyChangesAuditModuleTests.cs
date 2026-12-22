@@ -786,11 +786,53 @@ public class RiskyChangesAuditModuleTests
         missing.Registry.Set(Hkcu, M01Pc.HkcuRun, "Sauvegarde", script + " /auto");
         var unknown = await missing.RunAsync("M01.unsigned-startup");
         Assert.Equal(FindingStatus.Info, unknown.Status);
-        Assert.Contains("1 chemin(s) non reconnu(s) : Sauvegarde", unknown.Current, StringComparison.Ordinal);
+        Assert.Contains("1 chemin non reconnu : Sauvegarde", unknown.Current, StringComparison.Ordinal);
         Assert.DoesNotContain("sans danger", unknown.Explanation, StringComparison.Ordinal);
     }
 
+    /// <summary>Windows lance outil.exe pour un chemin écrit sans « .exe » : c'est ce programme qui est jugé, comme dans le Module 12.</summary>
     [Theory]
+    [InlineData("\"C:\\Program Files\\Outil\\outil\" /tray")]
+    [InlineData(@"C:\Program Files\Outil\outil /tray")]
+    public async Task A_startup_path_written_without_its_extension_is_the_program_that_windows_starts(string command)
+    {
+        const string tool = @"C:\Program Files\Outil\outil.exe";
+        async Task<Finding> Run(bool present, SignatureStatus status = SignatureStatus.Signed)
+        {
+            var pc = new M01Pc();
+            pc.Registry.Set(Hkcu, M01Pc.HkcuRun, "Outil", command);
+            pc.Signatures.Statuses[tool] = status;
+            if (present)
+            {
+                pc.Files.AddFile(tool);
+            }
+
+            return await pc.RunAsync("M01.unsigned-startup");
+        }
+
+        Assert.Equal("3 programmes, tous signés", (await Run(present: true)).Current);
+        Assert.Equal($"1 programme non signé : Outil ({tool})", (await Run(present: true, SignatureStatus.Unsigned)).Current);
+
+        // Absent : entre guillemets, le chemin est sûr ; sans guillemets, MAUS ne sait pas où il finit.
+        Assert.Equal(command[0] == '"' ? "1 entrée sans programme : Outil" : $"2 signés, 1 chemin non reconnu : Outil ({command})", (await Run(present: false)).Current);
+    }
+
+    [Theory]
+    [InlineData("outil.cmd", @"C:\Windows\System32\outil.cmd")]
+    [InlineData("outil.cmd /x", @"C:\Windows\outil.cmd")]
+    [InlineData("outil.v2", @"C:\Windows\System32\outil.v2.exe")]
+    public async Task A_startup_name_that_has_the_extension_of_a_program_is_looked_for_as_written(string command, string file)
+    {
+        var pc = new M01Pc();
+        pc.Registry.Set(Hkcu, M01Pc.HkcuRun, "Outil", command);
+        pc.Files.AddFile(file);
+        pc.Signatures.Statuses[file] = SignatureStatus.Unsigned;
+
+        Assert.Equal($"1 programme non signé : Outil ({file})", (await pc.RunAsync("M01.unsigned-startup")).Current);
+    }
+
+    [Theory]
+    [InlineData("\"C:\\Windows\\System32\\wscript\" a.vbs")]
     [InlineData("wscript a.vbs")]
     [InlineData("wscript.exe a.vbs")]
     [InlineData(@"rundll32 C:\Outil\outil.exe")]
@@ -819,7 +861,7 @@ public class RiskyChangesAuditModuleTests
         pc.Files.AddFile(tool).AddFile(script).AddFile(screenSaver).AddFile(oldTool).AddFile(shortcut).AddFile(target);
         pc.Startup.Shortcuts[shortcut] = target;
 
-        Assert.Equal("7 programme(s), tous signés", (await pc.RunAsync("M01.unsigned-startup")).Current);
+        Assert.Equal("7 programmes, tous signés", (await pc.RunAsync("M01.unsigned-startup")).Current);
 
         pc.Signatures.Statuses[tool] = SignatureStatus.Unsigned;
         pc.Signatures.Statuses[script] = SignatureStatus.Unsigned;
@@ -860,7 +902,7 @@ public class RiskyChangesAuditModuleTests
         // Signature que Windows ne sait pas juger pour ce format : ni « tous signés », ni « non signé ».
         var unknown = await Run(SignatureStatus.Unknown);
         Assert.Equal(FindingStatus.Info, unknown.Status);
-        Assert.Equal($"2 signé(s), 1 non vérifié(s) : {name[1..]} ({script})", unknown.Current);
+        Assert.Equal($"2 signés, 1 non vérifié : {name[1..]} ({script})", unknown.Current);
     }
 
     [Fact]
@@ -888,7 +930,7 @@ public class RiskyChangesAuditModuleTests
 
             var missing = await Run(command, present: false);
             Assert.Equal(FindingStatus.Info, missing.Status);
-            Assert.Equal($"2 signé(s), 1 chemin(s) non reconnu(s) : Outil ({command})", missing.Current);
+            Assert.Equal($"2 signés, 1 chemin non reconnu : Outil ({command})", missing.Current);
             Assert.DoesNotContain("sans danger", missing.Explanation, StringComparison.Ordinal);
             Assert.DoesNotContain("n'existe plus", missing.Explanation, StringComparison.Ordinal);
         }
@@ -897,6 +939,7 @@ public class RiskyChangesAuditModuleTests
     [Theory]
     [InlineData(@"\\nas\outils\app.exe /x", @"\\nas\outils\app.exe")]
     [InlineData(@"\\nas\outils\app.cmd", @"\\nas\outils\app.cmd")]
+    [InlineData("\"\\\\nas\\outils\\app\" /x", @"\\nas\outils\app")]
     [InlineData(@"\\nas\mes outils\app.cmd /x", @"\\nas\mes outils\app.cmd")]
     [InlineData(@"\\nas\v1.2 outils\app.cmd /x", @"\\nas\v1.2 outils\app.cmd")]
     [InlineData(@"\\nas\mes outils\app.py /x", @"\\nas\mes outils\app.py")]
@@ -952,7 +995,7 @@ public class RiskyChangesAuditModuleTests
         var finding = await pc.RunAsync("M01.unsigned-startup");
 
         Assert.Equal(FindingStatus.Ok, finding.Status);
-        Assert.Equal("2 programme(s), tous signés", finding.Current);
+        Assert.Equal("2 programmes, tous signés", finding.Current);
     }
 
     [Fact]
@@ -974,7 +1017,7 @@ public class RiskyChangesAuditModuleTests
 
         var unreadable = await Run(target: null);
         Assert.Equal(FindingStatus.Info, unreadable.Status);
-        Assert.Equal("2 signé(s), 1 non vérifié(s) : Outil.lnk", unreadable.Current);
+        Assert.Equal("2 signés, 1 non vérifié : Outil.lnk", unreadable.Current);
 
         var interpreter = await Run(@"C:\Windows\System32\cmd.exe", @"/c C:\Outils\copie.cmd");
         Assert.Equal(FindingStatus.Warning, interpreter.Status);
@@ -1003,7 +1046,7 @@ public class RiskyChangesAuditModuleTests
         var finding = await pc.RunAsync("M01.unsigned-startup");
 
         Assert.Equal(FindingStatus.Info, finding.Status);
-        Assert.Equal($"2 signé(s), 2 non vérifié(s) : Outil ({target}) ; Outil.lnk ({target})", finding.Current);
+        Assert.Equal($"2 signés, 2 non vérifiés : Outil ({target}) ; Outil.lnk ({target})", finding.Current);
         Assert.DoesNotContain("n'existe plus", finding.Explanation, StringComparison.Ordinal);
     }
 
@@ -1056,7 +1099,7 @@ public class RiskyChangesAuditModuleTests
             .Set(Hklm, approved + @"\StartupFolder", "copie.cmd", off);
         var partly = await pc.RunAsync("M01.unsigned-startup");
         Assert.Equal(FindingStatus.Warning, partly.Status);
-        Assert.StartsWith($"1 programme non signé : Steam ({steam}) ; 3 entrée(s) désactivée(s), non comptée(s) : ", partly.Current, StringComparison.Ordinal);
+        Assert.StartsWith($"1 programme non signé : Steam ({steam}) ; 3 entrées désactivées, non comptées : ", partly.Current, StringComparison.Ordinal);
         Assert.Contains($"Outil ({tool})", partly.Current, StringComparison.Ordinal);
         Assert.NotNull(marked.AcknowledgementFor(partly));
 
@@ -1075,7 +1118,7 @@ public class RiskyChangesAuditModuleTests
         pc.Registry.Set(Hkcu, approved + @"\Run", "Steam", off);
         var none = await pc.RunAsync("M01.unsigned-startup");
         Assert.Equal(FindingStatus.Ok, none.Status);
-        Assert.Contains("5 entrée(s) désactivée(s), non comptée(s) : ", none.Current, StringComparison.Ordinal);
+        Assert.Contains("5 entrées désactivées, non comptées : ", none.Current, StringComparison.Ordinal);
         Assert.Contains("ne se lancent plus", none.Explanation, StringComparison.Ordinal);
     }
 
@@ -1097,6 +1140,9 @@ public class RiskyChangesAuditModuleTests
     [InlineData("nom seul signé", "Outil", true)]
     [InlineData("nom seul non signé", "Outil", false)]
     [InlineData("nom seul non signé et désactivé", "Outil", true)]
+    [InlineData("chemin sans extension, signé", "Outil", true)]
+    [InlineData("chemin sans extension, non signé", "Outil", false)]
+    [InlineData("script nommé, signé", "Outil", true)]
     [InlineData("disque débranché", "Outil", true)]
     public async Task A_mark_of_the_previous_version_holds_until_another_unsigned_program_starts(string situation, string? orphan, bool holds)
     {
@@ -1112,7 +1158,14 @@ public class RiskyChangesAuditModuleTests
             pc.Signatures.Statuses[file] = SignatureStatus.Unsigned;
         }
 
-        if (situation.Contains("script", StringComparison.Ordinal))
+        if (situation.StartsWith("chemin sans extension", StringComparison.Ordinal) || situation.StartsWith("script nommé", StringComparison.Ordinal))
+        {
+            var program = situation.StartsWith("chemin", StringComparison.Ordinal) ? @"C:\Program Files\Outil\outil.exe" : @"C:\Windows\System32\outil.cmd";
+            pc.Files.AddFile(program);
+            pc.Signatures.Statuses[program] = situation.EndsWith("non signé", StringComparison.Ordinal) ? SignatureStatus.Unsigned : SignatureStatus.Signed;
+            pc.Registry.Set(Hkcu, M01Pc.HkcuRun, "Outil", situation.StartsWith("chemin", StringComparison.Ordinal) ? "\"C:\\Program Files\\Outil\\outil\" /tray" : "outil.cmd");
+        }
+        else if (situation.Contains("script", StringComparison.Ordinal))
         {
             // Windows ne sait pas juger la signature de ce format : le script se lance quand même.
             var script = M12Startup.FakeStartupEnvironment.UserFolder + (situation == "script actif" ? @"\outil.vbs" : @"\outil.hta");
@@ -1182,6 +1235,46 @@ public class RiskyChangesAuditModuleTests
         };
 
         Assert.Equal(holds, marked.AcknowledgementFor(await pc.RunAsync("M01.unsigned-startup")) is not null);
+    }
+
+    /// <summary>Les comptes s'écrivaient « entrée(s) », « signature(s) »… : une marque posée sur chacun de ces textes tient toujours, et tombe dès qu'une entrée change.</summary>
+    [Theory]
+    [InlineData("non signé", "1 programme(s) non signé(s) : Steam (C:\\Program Files (x86)\\Steam\\steam.exe) ; 1 entrée(s) sans programme : Ancien ; 1 signature(s) non vérifiée(s) : Copie (C:\\Outils\\copie.exe) ; 1 chemin(s) non reconnu(s) : Lance (C:\\Mes outils\\lance /x)")]
+    [InlineData("sans programme", "1 entrée(s) sans programme : Ancien ; 1 signature(s) non vérifiée(s) : Copie (C:\\Outils\\copie.exe) ; 1 chemin(s) non reconnu(s) : Lance (C:\\Mes outils\\lance /x)")]
+    [InlineData("non vérifié", "2 signé(s), 1 non vérifié(s) : Copie (C:\\Outils\\copie.exe) ; 1 chemin(s) non reconnu(s) : Lance (C:\\Mes outils\\lance /x)")]
+    [InlineData("non reconnu", "2 signé(s), 1 chemin(s) non reconnu(s) : Lance (C:\\Mes outils\\lance /x)")]
+    public async Task Marks_on_the_former_startup_counts_hold(string situation, string former)
+    {
+        var pc = new M01Pc();
+        pc.Registry.Set(Hkcu, M01Pc.HkcuRun, "Lance", @"C:\Mes outils\lance /x");
+        if (situation != "non reconnu")
+        {
+            pc.Files.AddFile(@"C:\Outils\copie.exe");
+            pc.Signatures.Statuses[@"C:\Outils\copie.exe"] = SignatureStatus.Unknown;
+            pc.Registry.Set(Hkcu, M01Pc.HkcuRun, "Copie", @"C:\Outils\copie.exe");
+        }
+
+        if (situation is "non signé" or "sans programme")
+        {
+            pc.Registry.Set(Hkcu, M01Pc.HkcuRun, "Ancien", @"C:\Outils\ancien.exe");
+        }
+
+        if (situation == "non signé")
+        {
+            pc.Signatures.Statuses[@"C:\Program Files (x86)\Steam\steam.exe"] = SignatureStatus.Unsigned;
+        }
+
+        var marked = Maus.Core.Preferences.UserPreferences.Default with
+        {
+            Acknowledged = [new Maus.Core.Preferences.Acknowledgement("M01.unsigned-startup", former, DateTimeOffset.UnixEpoch, "fr")],
+        };
+        var finding = await pc.RunAsync("M01.unsigned-startup");
+
+        Assert.DoesNotContain("(s)", finding.Current, StringComparison.Ordinal);
+        Assert.NotNull(marked.AcknowledgementFor(finding));
+
+        pc.Registry.Set(Hkcu, M01Pc.HkcuRun, "Lance", @"C:\Mes outils\autre /x");
+        Assert.Null(marked.AcknowledgementFor(await pc.RunAsync("M01.unsigned-startup")));
     }
 
     [Fact]
@@ -1258,7 +1351,7 @@ public class RiskyChangesAuditModuleTests
         var finding = await pc.RunAsync("M01.unsigned-startup");
 
         Assert.Equal(FindingStatus.Info, finding.Status);
-        Assert.StartsWith("1 signé(s), 1 non vérifié(s) : Steam", finding.Current, StringComparison.Ordinal);
+        Assert.StartsWith("1 signé, 1 non vérifié : Steam", finding.Current, StringComparison.Ordinal);
         Assert.DoesNotContain("tous signés", finding.Current, StringComparison.Ordinal);
     }
 

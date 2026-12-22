@@ -178,7 +178,7 @@ public static class BeforeAfter
 
     private static string Title(JournalSession session, List<JournalEntry> entries)
     {
-        var titles = entries.DistinctBy(e => e.ChangeId).Select(e => e.ChangeTitle).ToList();
+        var titles = entries.DistinctBy(e => e.ChangeId).Select(e => Localization.KeptTitles.InTodaysLanguage(e, session)).ToList();
         var shown = string.Join(", ", titles.Take(TitlesShown));
         var named = titles.Count > TitlesShown ? T("{0} et {1}", shown, Plural(titles.Count - TitlesShown, T("{0} autre"), T("{0} autres"))) : shown;
         return T("Séance du {0} : {1}", Day(session.CreatedAt), named);

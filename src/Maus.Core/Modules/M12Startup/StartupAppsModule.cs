@@ -127,7 +127,9 @@ public sealed class StartupAppsModule : Fixes.IFixableModule
             }
 
             var match = Catalog.Value.Match(entry.MatchName, entry.Executable is null ? null : StartupParsers.FileNameOf(entry.Executable), entry.PackageName);
-            var orphan = !entry.ProgramUncertain && IsOrphan(context.Files, entry.Executable, windowsDirectory);
+            var absent = IsOrphan(context.Files, entry.Executable, windowsDirectory);
+            var orphan = absent && !entry.ProgramUncertain;
+            match = match is { } named && IsAnotherProgram(named, entry, absent) ? null : match;
             changes.Add(new Fixes.PlannedChange
             {
                 Id = finding.Id,
@@ -426,9 +428,14 @@ public sealed class StartupAppsModule : Fixes.IFixableModule
             match = null;
         }
 
+        var absent = IsOrphan(files, executable, windowsDirectory);
+        if (match is { } named && IsAnotherProgram(named, entry, absent))
+        {
+            match = null;
+        }
+
         var suspicion = executable is null ? null : StartupParsers.SuspicionReason(executable, entry.Arguments, company);
 
-        var absent = IsOrphan(files, executable, windowsDirectory);
         var orphan = absent && !entry.ProgramUncertain;
         var uncertain = absent && entry.ProgramUncertain;
         var displayName = match is { } catalogued
@@ -525,6 +532,16 @@ public sealed class StartupAppsModule : Fixes.IFixableModule
             ReadInProfile = entry.InProfile,
         };
     }
+
+    /// <summary>
+    /// Familles « à désactiver », cochées d'avance : le nom ne suffit pas non plus, « Sauvegarde Steam.cmd » n'est pas Steam. Seul un fichier
+    /// du catalogue, ou une application du Store, est ce logiciel. Un programme lu absent garde le nom de son entrée ; un disque débranché ne
+    /// prouve pas cette absence.
+    /// </summary>
+    /// <param name="absent">Le programme est lu absent sur un lecteur présent (<see cref="IsOrphan"/>).</param>
+    private static bool IsAnotherProgram((StartupApp App, StartupFamily Family) match, StartupEntry entry, bool absent) =>
+        match.Family.Advice == StartupAdvice.Disable && entry.PackageName is null && !absent
+        && !match.App.Executables.Contains(StartupParsers.FileNameOf(entry.Executable ?? string.Empty), StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
     /// Verdict d'une entrée. La page des Paramètres n'est renseignée que lorsque le conseil y renvoie (texte <see cref="SettingsAdvice"/>) :

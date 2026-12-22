@@ -434,7 +434,9 @@ public sealed partial class RiskyChangesAuditModule
         var unrecognized = Of(StartupVerdict.Unrecognized);
         var signedCount = items.Count(i => i.Verdict == StartupVerdict.Signed);
         var disabled = items.Where(i => i.Disabled && i.Verdict != StartupVerdict.Signed).Select(i => i.Text).ToList();
-        var disabledNote = disabled.Count > 0 ? T(" ; {0} entrée(s) désactivée(s), non comptée(s) : {1}", disabled.Count, Join(disabled, 3)) : string.Empty;
+        static string Counted(List<string> entries, string one, string many, int shown = 5) => T("{0} : {1}", Plural(entries.Count, one, many), Join(entries, shown));
+        static string Note(List<string> entries, string one, string many) => entries.Count > 0 ? ListSeparator + Counted(entries, one, many, 3) : string.Empty;
+        var disabledNote = Note(disabled, T("{0} entrée désactivée, non comptée"), T("{0} entrées désactivées, non comptées"));
         var disabledExplanation = disabled.Count > 0
             ? " " + T("Les entrées désactivées ne se lancent plus à l'ouverture de session : MAUS les cite sans les compter. Vérifiez-les avant de les réactiver.")
             : string.Empty;
@@ -443,57 +445,70 @@ public sealed partial class RiskyChangesAuditModule
             : string.Empty;
         var closing = disabledExplanation + (unread.Count > 0 ? " " + unreadExplanation : string.Empty);
 
-        var orphanNote = orphans.Count > 0 ? T(" ; {0} entrée(s) sans programme : {1}", orphans.Count, Join(orphans, 3)) : string.Empty;
-        var unverifiedNote = unverified.Count > 0 ? T(" ; {0} signature(s) non vérifiée(s) : {1}", unverified.Count, Join(unverified, 3)) : string.Empty;
+        var orphanNote = Note(orphans, T("{0} entrée sans programme"), T("{0} entrées sans programme"));
         var unverifiedExplanation = T("La signature de certains programmes n'a pas pu être vérifiée (certificat expiré, chaîne de certificats incomplète, " +
             "fichier illisible, disque débranché ou format inconnu) : MAUS ne peut dire ni qu'ils sont signés, ni qu'ils ne le sont pas.");
 
         // Noms seuls introuvables et chemins ambigus sans fichier correspondant : ni signés, ni non signés, ni « sans programme ».
-        var unrecognizedNote = unrecognized.Count > 0 ? T(" ; {0} chemin(s) non reconnu(s) : {1}", unrecognized.Count, Join(unrecognized, 3)) : string.Empty;
+        var unrecognizedNote = Note(unrecognized, T("{0} chemin non reconnu"), T("{0} chemins non reconnus"));
         var unrecognizedExplanation = T("MAUS n'a pas trouvé le fichier de certaines entrées (nom seul, sans dossier, ou chemin avec des espaces et sans guillemets) : " +
             "il ne sait pas quel programme elles lancent.");
-        var uncertainNote = unverifiedNote + unrecognizedNote;
+        var uncertainNote = Note(unverified, T("{0} signature non vérifiée"), T("{0} signatures non vérifiées")) + unrecognizedNote;
         var uncertainExplanation = string.Join(" ", new[] { unverified.Count > 0 ? unverifiedExplanation : null, unrecognized.Count > 0 ? unrecognizedExplanation : null }.OfType<string>());
+        var signed = Plural(signedCount, T("{0} signé"), T("{0} signés"));
+
+        // Textes jusqu'à la 0.8.8.1, dans chaque verdict qui a pu être marqué « voulu » : ces marques valent toujours.
+        var formerUnrecognizedNote = unrecognized.Count > 0 ? T(" ; {0} chemin(s) non reconnu(s) : {1}", unrecognized.Count, Join(unrecognized, 3)) : string.Empty;
+        var formerUncertainNote = (unverified.Count > 0 ? T(" ; {0} signature(s) non vérifiée(s) : {1}", unverified.Count, Join(unverified, 3)) : string.Empty) + formerUnrecognizedNote;
         if (unsigned.Count > 0)
         {
+            var formerOrphanNote = orphans.Count > 0 ? T(" ; {0} entrée(s) sans programme : {1}", orphans.Count, Join(orphans, 3)) : string.Empty;
             return StartupCheck.Deviation(
-                T("{0} : {1}", Plural(unsigned.Count, T("{0} programme non signé"), T("{0} programmes non signés")), Join(unsigned, 4)) + orphanNote + uncertainNote + disabledNote,
+                Counted(unsigned, T("{0} programme non signé"), T("{0} programmes non signés"), 4) + orphanNote + uncertainNote + disabledNote,
                 expected,
                 (uncertainExplanation.Length > 0 ? explanation + " " + uncertainExplanation : explanation) + closing,
                 T("Vérifier que vous reconnaissez chaque programme listé ; sinon, le désactiver (voir Module 12) et lancer une analyse antivirus.")) with
             {
-                // Texte jusqu'à la 0.8.8.1 : les marques « voulu » posées dessus valent toujours.
-                FormerCurrent = T("{0} programme(s) non signé(s) : {1}{2}", unsigned.Count, Join(unsigned, 4), orphanNote) + uncertainNote + disabledNote,
+                FormerCurrent = T("{0} programme(s) non signé(s) : {1}{2}", unsigned.Count, Join(unsigned, 4), formerOrphanNote) + formerUncertainNote,
             };
         }
 
         if (orphans.Count > 0)
         {
             return StartupCheck.Deviation(
-                T("{0} entrée(s) sans programme : {1}", orphans.Count, Join(orphans)) + uncertainNote + disabledNote,
+                Counted(orphans, T("{0} entrée sans programme"), T("{0} entrées sans programme")) + uncertainNote + disabledNote,
                 expected,
                 T("Ces entrées lancent un programme qui n'existe plus : elles sont inutiles mais sans danger.") + (uncertainExplanation.Length > 0 ? " " + uncertainExplanation : string.Empty) + closing,
                 T("Retirer ces entrées orphelines (voir Module 12)."),
-                Severity.Low);
+                Severity.Low) with
+            {
+                FormerCurrent = T("{0} entrée(s) sans programme : {1}", orphans.Count, Join(orphans)) + formerUncertainNote,
+            };
         }
 
         // « Tous signés » seulement si chaque signature a été vérifiée.
         if (unverified.Count > 0)
         {
             return StartupCheck.Neutral(
-                T("{0} signé(s), {1} non vérifié(s) : {2}", signedCount, unverified.Count, Join(unverified, 4)) + unrecognizedNote + disabledNote,
+                signed + ", " + Counted(unverified, T("{0} non vérifié"), T("{0} non vérifiés"), 4) + unrecognizedNote + disabledNote,
                 expected,
                 uncertainExplanation + " " + explanation + closing,
-                T("Vérifier que vous reconnaissez ces programmes : clic droit sur le fichier, Propriétés, onglet « Signatures numériques »."));
+                T("Vérifier que vous reconnaissez ces programmes : clic droit sur le fichier, Propriétés, onglet « Signatures numériques ».")) with
+            {
+                FormerCurrent = T("{0} signé(s), {1} non vérifié(s) : {2}", signedCount, unverified.Count, Join(unverified, 4)) + formerUnrecognizedNote,
+            };
         }
 
         if (unrecognized.Count > 0)
         {
             return StartupCheck.Neutral(
-                T("{0} signé(s), {1} chemin(s) non reconnu(s) : {2}", signedCount, unrecognized.Count, Join(unrecognized, 4)) + disabledNote,
+                signed + ", " + Counted(unrecognized, T("{0} chemin non reconnu"), T("{0} chemins non reconnus"), 4) + disabledNote,
                 expected,
                 unrecognizedExplanation + " " + explanation + closing,
-                T("Vérifier que vous reconnaissez ces entrées (voir Module 12) ; sinon, les désactiver et lancer une analyse antivirus."));
+                T("Vérifier que vous reconnaissez ces entrées (voir Module 12) ; sinon, les désactiver et lancer une analyse antivirus.")) with
+            {
+                FormerCurrent = T("{0} signé(s), {1} chemin(s) non reconnu(s) : {2}", signedCount, unrecognized.Count, Join(unrecognized, 4)),
+            };
         }
 
         // Rien à signaler, mais une clé ou un dossier n'a pas pu être lu : indéterminé, pas « tous signés ».
@@ -506,17 +521,18 @@ public sealed partial class RiskyChangesAuditModule
         }
 
         return StartupCheck.Compliant(
-            (signedCount == 0 ? T("aucun programme") : T("{0} programme(s), tous signés", signedCount)) + disabledNote,
+            (signedCount == 0 ? T("aucun programme") : Plural(signedCount, T("{0} programme signé"), T("{0} programmes, tous signés"))) + disabledNote,
             expected,
             explanation + closing);
     }
 
     /// <summary>
-    /// Chemin complet de l'exécutable d'une commande Run : variables développées, nom seul cherché dans System32 puis dans le dossier Windows. Chemin
-    /// ambigu (sans guillemets ni « .exe », avec des espaces) : le premier découpage qui désigne un fichier existant. Nom seul introuvable, ou
-    /// aucun découpage : <paramref name="unrecognized"/> est vrai, car MAUS ne sait pas quel programme est lancé.
+    /// Chemin complet de l'exécutable d'une commande Run : variables développées, nom seul cherché dans System32 puis dans le dossier Windows,
+    /// « .exe » ajouté comme le fait Windows (<see cref="WithExe"/>). Chemin ambigu (sans guillemets ni « .exe », avec des espaces) : le premier
+    /// découpage qui désigne un fichier existant. Nom seul introuvable, ou aucun découpage : <paramref name="unrecognized"/> est vrai, car MAUS
+    /// ne sait pas quel programme est lancé.
     /// </summary>
-    /// <param name="former">Verdict de l'entrée dans une marque « voulu » plus ancienne, quand il est différent (nom seul absent de System32) ; <c>null</c> sinon.</param>
+    /// <param name="former">Verdict de l'entrée dans une marque « voulu » plus ancienne, quand il est différent (fichier que MAUS n'y cherchait pas) ; <c>null</c> sinon.</param>
     private string? ResolveStartupExecutable(string? command, IFileSystemReader files, out bool unrecognized, out StartupVerdict? former)
     {
         unrecognized = false;
@@ -539,41 +555,56 @@ public sealed partial class RiskyChangesAuditModule
                 ?? given;
         }
 
-        var withoutFolder = !Path.IsPathRooted(given);
-        bool OutsideSystem32(string path) => withoutFolder && !path.StartsWith(_windowsDirectory + @"\System32\", StringComparison.OrdinalIgnoreCase);
-        executable = ResolvePath(executable, files);
         if (candidates.Count == 0)
         {
             // Un nom seul peut être trouvé par le PATH : introuvable ici ne prouve pas que le programme n'existe plus.
-            unrecognized = withoutFolder && !files.FileExists(executable);
-            former = unrecognized || OutsideSystem32(executable) ? StartupVerdict.Orphan : null;
-            return executable;
+            var resolved = ResolvePath(given, files);
+            unrecognized = !Path.IsPathRooted(given) && !files.FileExists(resolved);
+            former = unrecognized || resolved != FormerPath(given) ? StartupVerdict.Orphan : null;
+            return resolved;
         }
 
-        foreach (var candidate in candidates.Select(c => ResolvePath(c, files)).Prepend(executable))
+        foreach (var candidate in candidates.Select(Environment.ExpandEnvironmentVariables))
         {
-            if (files.FileExists(candidate))
+            // Une variable peut mener à un partage : la question se pose pour chaque découpage, avant toute lecture.
+            if (FinalPath.IsRemote(candidate))
             {
-                former = OutsideSystem32(candidate) ? StartupVerdict.Unrecognized : null;
                 return candidate;
+            }
+
+            var resolved = ResolvePath(candidate, files);
+            if (files.FileExists(resolved))
+            {
+                former = resolved != FormerPath(candidate) ? StartupVerdict.Unrecognized : null;
+                return resolved;
             }
         }
 
         unrecognized = true;
-        return executable;
+        return ResolvePath(given, files);
     }
 
+    /// <param name="executable">Chemin ou nom seul, variables développées, jamais un chemin réseau.</param>
     private string ResolvePath(string executable, IFileSystemReader files)
     {
-        executable = Environment.ExpandEnvironmentVariables(executable);
         if (Path.IsPathRooted(executable))
         {
-            return executable;
+            return WithExe(executable, files);
         }
 
-        var name = executable.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? executable : executable + ".exe";
+        var name = StartupFolderPrograms.Contains(Path.GetExtension(executable), StringComparer.OrdinalIgnoreCase) ? executable : executable + ".exe";
         var inSystem = Path.Combine(_windowsDirectory, "System32", name);
         var inWindows = Path.Combine(_windowsDirectory, name);
         return !files.FileExists(inSystem) && files.FileExists(inWindows) ? inWindows : inSystem;
     }
+
+    /// <summary>Chemin complet sans extension : Windows lance <c>outil.exe</c> pour <c>"C:\Outil\outil" /tray</c>, comme le lit aussi le Module 12.</summary>
+    private static string WithExe(string path, IFileSystemReader files) =>
+        Path.IsPathFullyQualified(path) && Path.GetExtension(path).Length == 0 && !path.EndsWith('.') && files.FileExists(path + ".exe") ? path + ".exe" : path;
+
+    /// <summary>Le seul fichier que cherchait la 0.8.8.1 : un nom seul dans System32, toujours avec « .exe » ; un chemin complet tel quel.</summary>
+    private string FormerPath(string executable) =>
+        Path.IsPathRooted(executable)
+            ? executable
+            : Path.Combine(_windowsDirectory, "System32", executable.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? executable : executable + ".exe");
 }

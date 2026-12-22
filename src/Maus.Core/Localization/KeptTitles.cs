@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using Maus.Core.Fixes;
 
 namespace Maus.Core.Localization;
 
@@ -84,6 +85,14 @@ public static class KeptTitles
     /// <param name="writtenWith">Les titres écrits en même temps, lui compris : ensemble, ils disent leur langue (<see cref="LanguageOf"/>).</param>
     public static string InTodaysLanguage(string title, IReadOnlyCollection<string> writtenWith) =>
         LanguageOf(writtenWith) is { } written && written != Texts.Language && FrenchOf(title, written) is { } french ? Translate(french) : title;
+
+    /// <summary>Titre d'une correction du journal, écrit dans la langue du jour où elle a été faite, dans celle d'aujourd'hui.</summary>
+    public static string InTodaysLanguage(JournalEntry entry, JournalSession session)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        ArgumentNullException.ThrowIfNull(session);
+        return InTodaysLanguage(entry.ChangeTitle, [.. session.Entries.Select(e => e.ChangeTitle).Distinct(StringComparer.Ordinal)]);
+    }
 
     /// <summary>
     /// Langue d'un audit gardé qui ne la note pas : celle où le plus de ses titres se retrouvent, d'abord celle d'aujourd'hui, sans lire les

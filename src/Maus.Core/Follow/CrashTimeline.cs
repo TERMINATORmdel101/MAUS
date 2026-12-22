@@ -433,13 +433,13 @@ public static partial class CrashTimelineReader
             var written = session.Entries.Where(e => e.AppliedAt is not null).ToList();
             if (written.Count > 0 && written.Min(e => e.AppliedAt!.Value).LocalDateTime is var applied && applied >= since)
             {
-                lines.Add(new CrashTimelineLine(applied, true, CrashTimelineKind.MausFix, OneFix(written) ? T("Appliquée : {0}", Titles(written)) : T("Appliquées : {0}", Titles(written))));
+                lines.Add(new CrashTimelineLine(applied, true, CrashTimelineKind.MausFix, OneFix(written) ? T("Appliquée : {0}", Titles(session, written)) : T("Appliquées : {0}", Titles(session, written))));
             }
 
             var undone = session.Entries.Where(e => e.RevertedAt is not null).ToList();
             if (undone.Count > 0 && undone.Max(e => e.RevertedAt!.Value).LocalDateTime is var reverted && reverted >= since)
             {
-                lines.Add(new CrashTimelineLine(reverted, true, CrashTimelineKind.MausFix, OneFix(undone) ? T("Annulée : {0}", Titles(undone)) : T("Annulées : {0}", Titles(undone))));
+                lines.Add(new CrashTimelineLine(reverted, true, CrashTimelineKind.MausFix, OneFix(undone) ? T("Annulée : {0}", Titles(session, undone)) : T("Annulées : {0}", Titles(session, undone))));
             }
         }
 
@@ -448,7 +448,8 @@ public static partial class CrashTimelineReader
 
     private static bool OneFix(List<JournalEntry> entries) => entries.Select(e => e.ChangeTitle).Distinct(StringComparer.Ordinal).Count() == 1;
 
-    private static string Titles(List<JournalEntry> entries) => string.Join(", ", entries.Select(e => e.ChangeTitle).Distinct(StringComparer.Ordinal));
+    private static string Titles(JournalSession session, List<JournalEntry> entries) =>
+        string.Join(", ", entries.DistinctBy(e => e.ChangeTitle, StringComparer.Ordinal).Select(e => Localization.KeptTitles.InTodaysLanguage(e, session)));
 
     private static CrashTimelineSection MausSection(CrashTimelineJournal journal, int count)
     {

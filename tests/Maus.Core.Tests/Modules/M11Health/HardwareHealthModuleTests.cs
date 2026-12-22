@@ -50,7 +50,8 @@ public class HardwareHealthModuleTests
         var memory = findings.Single(f => f.Id == "M11.ram-bandwidth");
         Assert.Equal(FindingStatus.Info, memory.Status);
         Assert.Equal("55,5 Go/s", memory.Current);
-        Assert.Contains("2 canal(aux) × 3467 MT/s", memory.Explanation, StringComparison.Ordinal);
+        Assert.Contains("2 canaux × 3467 MT/s", memory.Explanation, StringComparison.Ordinal);
+        Assert.DoesNotContain("(s)", memory.Explanation, StringComparison.Ordinal);
         Assert.Contains("DDR4", memory.Explanation, StringComparison.Ordinal);
     }
 
@@ -71,8 +72,8 @@ public class HardwareHealthModuleTests
 
     /// <summary>Même réponse que le Module 10 : le nombre de canaux du processeur l'emporte sur les noms donnés par le BIOS.</summary>
     [Theory]
-    [InlineData("Intel(R) N100", "25,6 Go/s", "1 canal(aux) ×")]
-    [InlineData("Intel(R) Core(TM) i7-8700K CPU @ 3.70GHz", "51,2 Go/s", "2 canal(aux) ×")]
+    [InlineData("Intel(R) N100", "25,6 Go/s", "1 canal ×")]
+    [InlineData("Intel(R) Core(TM) i7-8700K CPU @ 3.70GHz", "51,2 Go/s", "2 canaux ×")]
     public async Task Memory_bandwidth_follows_the_channels_of_the_processor(string cpu, string expected, string channels)
     {
         static Dictionary<string, object?> Dimm(string slot) =>

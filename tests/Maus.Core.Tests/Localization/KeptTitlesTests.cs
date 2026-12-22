@@ -184,7 +184,7 @@ public sealed class KeptTitlesTests : IDisposable
         }
     }
 
-    /// <summary>Le journal garde les titres de la langue du jour de la correction : la carte du Suivi les montre dans celle d'aujourd'hui.</summary>
+    /// <summary>Le journal garde les titres de la langue du jour de la correction : le Suivi et le rapport les montrent dans celle d'aujourd'hui.</summary>
     [Fact]
     public void A_fix_made_in_another_language_is_named_in_the_language_of_today()
     {
@@ -195,6 +195,7 @@ public sealed class KeptTitlesTests : IDisposable
             ChangeTitle = title,
             Key = Maus.Core.Fixes.SettingKey.Registry("HKLM", @"Software\Essai", id),
             State = Maus.Core.Fixes.EntryState.Applied,
+            AppliedAt = Day,
         };
 
         Texts.Use("de");
@@ -206,6 +207,14 @@ public sealed class KeptTitlesTests : IDisposable
             var titles = Maus.Core.Follow.WindowsUndid.Compare([session], null, null, null, null).Fixes.ToDictionary(f => f.ChangeId, f => f.Title);
             Assert.Equal(Texts.T("Couper l'historique des activités"), titles["a"]);
             Assert.Equal("Ein alter Titel", titles["b"]);
+
+            var shown = Texts.T("Couper l'historique des activités") + ", Ein alter Titel";
+            Assert.EndsWith(shown, Assert.Single(Maus.Core.Follow.BeforeAfter.Build([session], []).Rows).Title, StringComparison.Ordinal);
+            var timeline = Maus.Core.Follow.CrashTimelineReader.Read(new FakeEventLogs(), new FakeCim(), new Maus.Core.Follow.CrashTimelineJournal([session]), Day.AddDays(1));
+            Assert.EndsWith(shown, Assert.Single(timeline.Lines).What, StringComparison.Ordinal);
+            var report = new AuditReport(Day, "0.0", new Maus.Core.Platform.WindowsInfo("Windows 11", "Core", "25H2", 26200, 1000), new Maus.Core.Hardware.HardwareProfile(), true, []);
+            var html = HtmlReport.Build(new HtmlReportInput { After = report, Session = session });
+            Assert.Contains("<td>" + Texts.T("Couper l'historique des activités") + "</td>", System.Net.WebUtility.HtmlDecode(html), StringComparison.Ordinal);
         }
     }
 

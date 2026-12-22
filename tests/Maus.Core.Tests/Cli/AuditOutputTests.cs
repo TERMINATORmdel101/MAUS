@@ -1,5 +1,7 @@
 using Maus.Cli;
 using Maus.Core.Engine;
+using Maus.Core.Fixes;
+using Maus.Core.Platform;
 using Maus.Core.Reporting;
 
 namespace Maus.Core.Tests.Cli;
@@ -78,6 +80,25 @@ public sealed class AuditOutputTests : IDisposable
         {
             File.SetAttributes(path, FileAttributes.Normal);
         }
+    }
+
+    /// <summary>Un rapport écrit par cet outil dit la commande qui annule : la personne l'a sous la main.</summary>
+    [Fact]
+    public void A_report_written_by_the_command_line_names_its_undo_command()
+    {
+        Directory.CreateDirectory(_folder);
+        var path = Path.Combine(_folder, "rapport.html");
+        var report = new AuditReport(DateTimeOffset.UnixEpoch, "0.0", new WindowsInfo("Windows 11 Famille", "Core", "25H2", 26200, 1000), new Maus.Core.Hardware.HardwareProfile(), true, []);
+        var session = new JournalSession
+        {
+            Id = "s1",
+            CreatedAt = DateTimeOffset.UnixEpoch,
+            Entries = { new JournalEntry { ChangeId = "a", ModuleId = "M06", ChangeTitle = "A", Key = SettingKey.Registry("HKCU", @"Software\X", "a"), State = EntryState.Applied } },
+        };
+
+        Assert.True(HtmlReportFile.Write(path, new HtmlReportInput { After = report, Session = session }, new StringWriter(), new StringWriter()));
+
+        Assert.Contains("maus --revert s1", File.ReadAllText(path), StringComparison.Ordinal);
     }
 
     [Fact]

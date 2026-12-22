@@ -1191,7 +1191,8 @@ public sealed class SimpleRepairTests
 
         Assert.Contains("a pas eu lieu. Le score et les constats", html, StringComparison.Ordinal);
         Assert.Contains("<td>Corriger M06.panne</td>", html, StringComparison.Ordinal);
-        Assert.Contains("maus --revert s1", html, StringComparison.Ordinal);
+        Assert.Contains("Comment tout annuler", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("--revert", html, StringComparison.Ordinal);
         Assert.DoesNotContain("Rapport avant/après MAUS", html, StringComparison.Ordinal);
         Assert.DoesNotContain("Aucun verdict", html, StringComparison.Ordinal);
 
@@ -1320,8 +1321,8 @@ public sealed class SimpleRepairTests
 
         var html = await File.ReadAllTextAsync(bench.ReportPath);
         Assert.Contains("<td>Corriger M06.panne</td><td>Valeur illisible.</td>", html, StringComparison.Ordinal);
-        Assert.DoesNotContain("maus --revert s1", html, StringComparison.Ordinal);
-        Assert.Contains("maus --revert s2", html, StringComparison.Ordinal);
+        Assert.Contains("<td>Corriger M06.mieux</td>", html, StringComparison.Ordinal);
+        Assert.Single(System.Text.RegularExpressions.Regex.Matches(html, "Comment tout annuler"));
     });
 
     /// <summary>Le test se fait, mais les corrections ne peuvent pas être préparées : la raison est dite, et « Réparer » refait le test.</summary>

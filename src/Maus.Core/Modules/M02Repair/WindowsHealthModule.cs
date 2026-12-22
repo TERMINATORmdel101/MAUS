@@ -67,7 +67,15 @@ public sealed partial class WindowsHealthModule : IAuditModule
     /// <summary>Erreurs, graves ou corrigées, dont Windows écrit le composant « mémoire » (même source que les listes ci-dessus).</summary>
     internal static readonly int[] WheaMemoryIds = [22, 23, 46, 47, 48, 49];
 
-    internal static readonly int[] DiskIds = [7, 51, 153];
+    /// <summary>
+    /// Texte de Windows pour ces événements (IoLogMsg.dll, le fichier de messages de la source « disk », lu le 22/12/2026) : « comporte un bloc
+    /// défectueux » (7), « lors d'une opération de pagination » (51), « tentée à nouveau » (153), « a échoué en raison d'une erreur
+    /// matérielle » (154). Le 11, « erreur du contrôleur », n'est pas compté : rien ne dit à partir de combien il compte.
+    /// </summary>
+    internal static readonly int[] DiskIds = [7, 51, 153, 154];
+
+    /// <summary>Texte de Windows (même source) : « a prédit une défaillance. Faites immédiatement une sauvegarde de vos données et remplacez votre disque dur ».</summary>
+    internal static readonly int[] DiskFailureIds = [52];
 
     /// <summary>
     /// Le disque n'a pas répondu à temps et Windows réinitialise la liaison. L'événement nomme le contrôleur, pas le disque
@@ -163,6 +171,9 @@ public sealed partial class WindowsHealthModule : IAuditModule
         var wer = SystemLogQuery.Run(logs, WerProvider, WerIds, since);
         var volmgr = SystemLogQuery.Run(logs, VolmgrProvider, VolmgrIds, since);
         var disk = SystemLogQuery.Run(logs, DiskProvider, DiskIds, since);
+
+        // À part, comme les erreurs WHEA graves : des centaines de lectures relancées ne doivent pas masquer une panne annoncée.
+        var diskFailure = SystemLogQuery.Run(logs, DiskProvider, DiskFailureIds, since);
         var ntfs = SystemLogQuery.Run(logs, NtfsProvider, NtfsIds, since);
         var ahci = SystemLogQuery.Run(logs, AhciProvider, StorageResetIds, since);
         var nvme = SystemLogQuery.Run(logs, NvmeProvider, StorageResetIds, since);
@@ -193,7 +204,7 @@ public sealed partial class WindowsHealthModule : IAuditModule
             DetectUnexpectedShutdowns(kernelPower),
             RecentEvents.Detect(context, blueScreens, unexpectedShutdowns, HardwareCategory),
             DetectMemoryTest(memory, instability),
-            DetectDiskErrors(disk, ntfs, context.Cim),
+            DetectDiskErrors(disk, diskFailure, ntfs, context.Cim),
             DetectStorageResets(ahci, nvme),
             DetectDirtyVolume(context),
             DetectPendingReboot(context.Registry),
@@ -462,16 +473,17 @@ public sealed partial class WindowsHealthModule : IAuditModule
         };
     }
 
-    private static Finding DetectDiskErrors(SystemLogQuery disk, SystemLogQuery ntfs, ICimReader cim)
+    private static Finding DetectDiskErrors(SystemLogQuery disk, SystemLogQuery diskFailure, SystemLogQuery ntfs, ICimReader cim)
     {
         const string id = "M02.disk-errors";
         var title = T("Erreurs de disque dans le journal");
-        if (SystemLogQuery.FirstFailure(id, title, DiskCategory, disk, ntfs) is { } failure)
+        if (SystemLogQuery.FirstFailure(id, title, DiskCategory, disk, diskFailure, ntfs) is { } failure)
         {
             return failure;
         }
 
-        var total = disk.Events.Count + ntfs.Events.Count;
+        List<EventRecordInfo> events = [.. diskFailure.Events, .. disk.Events];
+        var total = events.Count + ntfs.Events.Count;
         if (total == 0)
         {
             return new Finding
@@ -487,7 +499,7 @@ public sealed partial class WindowsHealthModule : IAuditModule
             };
         }
 
-        var kinds = disk.Events.GroupBy(e => e.Id).OrderBy(g => g.Key)
+        var kinds = events.GroupBy(e => e.Id).OrderBy(g => g.Key)
             .Select(g => $"{DiskEventLabel(g.Key)} ×{g.Count()}")
             .ToList();
         if (ntfs.Events.Count > 0)
@@ -495,32 +507,39 @@ public sealed partial class WindowsHealthModule : IAuditModule
             kinds.Add(T("structure du système de fichiers endommagée (Ntfs 55) ×{0}", ntfs.Events.Count));
         }
 
-        var devices = disk.Events
+        var devices = events
             .Select(DeviceOf)
             .OfType<string>()
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .Take(3)
             .ToList();
-        var current = T("{0} en {1} jours : {2}", CountText(total, disk.Truncated || ntfs.Truncated, T("événement"), T("événements")), LookbackDays, string.Join(", ", kinds));
+        var current = T("{0} en {1} jours : {2}", CountText(total, disk.Truncated || diskFailure.Truncated || ntfs.Truncated, T("événement"), T("événements")), LookbackDays, string.Join(", ", kinds));
         if (devices.Count > 0)
         {
             current += T(" ; {0} : {1}", devices.Count == 1 ? T("périphérique") : T("périphériques"), string.Join(", ", devices));
         }
 
+        // Une panne que le disque annonce lui-même : rouge, et la sauvegarde d'abord.
+        var failing = diskFailure.Events.Count > 0;
+        var severity = failing ? Severity.High : Severity.Medium;
         return new Finding
         {
             Id = id,
             Title = title,
             Category = DiskCategory,
-            Status = FindingStatusExtensions.ForDeviation(Severity.Medium),
-            Severity = Severity.Medium,
+            Status = FindingStatusExtensions.ForDeviation(severity),
+            Severity = severity,
             Current = current,
             Expected = T("aucune"),
-            Explanation = DiskExplanation + CurrentDiskNames(disk.Events, cim),
-            Advice = T("Sauvegardez vos données importantes, puis regardez ce que le Module 11 dit du disque. "
-                + "Sur un disque dur, il ne lit pas les secteurs abîmés : « sain » ne suffit donc pas à écarter un disque fatigué. "
-                + "L'outil de diagnostic du fabricant du disque, quand il en propose un, peut le tester en entier. "
-                + "Un disque externe ou une clé USB mal branchés produisent aussi ces erreurs.")
+            Explanation = DiskExplanation + CurrentDiskNames(events, cim),
+            Advice = (failing
+                ? T("Sauvegardez vos données importantes dès maintenant : un disque a annoncé à Windows une panne prochaine. "
+                    + "Windows conseille de remplacer ce disque. Le Module 11 montre l'état de chaque disque, mais « sain » n'écarte pas cette annonce. "
+                    + "L'outil de diagnostic du fabricant du disque, quand il en propose un, peut le tester en entier.")
+                : T("Sauvegardez vos données importantes, puis regardez ce que le Module 11 dit du disque. "
+                    + "Sur un disque dur, il ne lit pas les secteurs abîmés : « sain » ne suffit donc pas à écarter un disque fatigué. "
+                    + "L'outil de diagnostic du fabricant du disque, quand il en propose un, peut le tester en entier. "
+                    + "Un disque externe ou une clé USB mal branchés produisent aussi ces erreurs."))
                 + (ntfs.Events.Count > 0 ? T(" Le système de fichiers se vérifie avec la commande chkdsk de Windows.") : string.Empty),
         };
     }
@@ -619,7 +638,9 @@ public sealed partial class WindowsHealthModule : IAuditModule
     {
         7 => T("secteur défectueux (disk 7)"),
         51 => T("erreur pendant une pagination (disk 51)"),
+        52 => T("panne annoncée par le disque (disk 52)"),
         153 => T("lecture ou écriture relancée (disk 153)"),
+        154 => T("lecture ou écriture échouée, erreur matérielle (disk 154)"),
         _ => $"disk {id}",
     };
 

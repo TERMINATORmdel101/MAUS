@@ -56,6 +56,7 @@ public class HtmlReportTests
             Before = Report(FindingStatus.Improvable, "1"),
             After = Report(FindingStatus.Ok, "0"),
             Session = session,
+            FromCommandLine = true,
         });
 
         Assert.StartsWith("<!DOCTYPE html>", html, StringComparison.Ordinal);
@@ -108,6 +109,7 @@ public class HtmlReportTests
             After = Report(FindingStatus.Ok, "0"),
             EarlierSessions = [new(first, [new(new("Première", "Première", ChangeStatus.Applied, "fait"), EffectCheck.Confirmed, "Relue une fois")])],
             Session = second,
+            FromCommandLine = true,
         });
 
         foreach (var session in new[] { first, second })
@@ -141,10 +143,16 @@ public class HtmlReportTests
         Assert.DoesNotContain("Comment tout annuler", nothing, StringComparison.Ordinal);
         Assert.DoesNotContain("--revert", nothing, StringComparison.Ordinal);
 
-        var both = HtmlReport.Build(new HtmlReportInput { After = Report(FindingStatus.Ok, "0"), Session = mixed, Outcomes = [Refused("b")] });
+        var both = HtmlReport.Build(new HtmlReportInput { After = Report(FindingStatus.Ok, "0"), Session = mixed, Outcomes = [Refused("b")], FromCommandLine = true });
         Assert.Contains("<td>Faite</td>", both, StringComparison.Ordinal);
         Assert.Contains("<td>Titre b</td><td>Valeur illisible.</td>", both, StringComparison.Ordinal);
         Assert.Contains("maus --revert mixte", both, StringComparison.Ordinal);
+
+        // L'outil en ligne de commande n'est pas livré avec MAUS : le rapport de la fenêtre n'en parle pas.
+        var fromTheWindow = HtmlReport.Build(new HtmlReportInput { After = Report(FindingStatus.Ok, "0"), Session = mixed, EarlierSessions = [new(mixed, [])] });
+        Assert.Contains("page « Historique »", fromTheWindow, StringComparison.Ordinal);
+        Assert.DoesNotContain("--revert", fromTheWindow, StringComparison.Ordinal);
+        Assert.DoesNotContain("ligne de commande", fromTheWindow, StringComparison.Ordinal);
 
         // Rien d'écrit et rien à en dire : aucune partie vide.
         Assert.DoesNotContain("<h2>Corrections", HtmlReport.Build(new HtmlReportInput { After = Report(FindingStatus.Ok, "0"), Session = empty }), StringComparison.Ordinal);

@@ -39,6 +39,71 @@ public class StartupFixTests
         Assert.Equal(2, applied.AppliedCount);
     }
 
+    /// <summary>Le nom d'un logiciel connu ne suffit pas à cocher d'avance : c'est le fichier lancé qui dit de quel programme il s'agit.</summary>
+    [Theory]
+    [InlineData("Sauvegarde Steam.cmd", null, "Sauvegarde Steam.cmd (non répertorié)", false)]
+    [InlineData("Sauvegarde Steam.lnk", null, "Sauvegarde Steam.lnk (non répertorié)", false)]
+    [InlineData("Steam.lnk", @"C:\Outils\outil.exe", "Steam.lnk (non répertorié)", false)]
+    [InlineData("Mon jeu.lnk", SteamExe, "Steam (lanceur de jeux)", true)]
+    public async Task Another_program_named_after_a_known_one_is_left_to_the_user(string file, string? target, string title, bool recommended)
+    {
+        var path = FakeStartupEnvironment.UserFolder + "\\" + file;
+        var environment = new FakeStartupEnvironment();
+        var files = new FakeFiles().AddFile(path);
+        if (target is not null)
+        {
+            environment.Shortcuts[path] = target;
+            files.AddFile(target);
+        }
+
+        var audit = TestContext.Create(new FakeRegistry(), files: files);
+        var module = new StartupAppsModule(environment);
+        var findings = await module.DetectAsync(audit, CancellationToken.None);
+        var change = Assert.Single(module.Plan(audit, findings));
+
+        var entry = findings.Single(f => f.Id == change.Id);
+        Assert.Equal(title, entry.Title);
+        Assert.Equal(recommended ? FindingStatus.Improvable : FindingStatus.Info, entry.Status);
+        Assert.Equal(recommended, change.Recommended);
+        Assert.Equal(recommended, change.Description.Contains("Vous perdez", StringComparison.Ordinal));
+    }
+
+    /// <summary>Un disque débranché ne prouve pas que le programme a disparu : là aussi, seul le fichier visé dit de quel programme il s'agit.</summary>
+    [Theory]
+    [InlineData(@"E:\Sauvegardes\copie.cmd", true, "Sauvegarde Steam.lnk (non répertorié)", false)]
+    [InlineData(@"E:\Sauvegardes\copie.cmd", false, "Sauvegarde Steam (non répertorié)", false)]
+    [InlineData(@"E:\Mes sauvegardes\copie /tout", false, "Sauvegarde Steam (non répertorié)", false)]
+    [InlineData(@"E:\Jeux\Steam\steam.exe", true, "Steam (lanceur de jeux)", true)]
+    [InlineData(@"E:\Jeux\Steam\steam.exe", false, "Steam (lanceur de jeux)", true)]
+    public async Task A_program_on_an_unplugged_disk_is_known_only_by_its_file(string target, bool shortcut, string title, bool recommended)
+    {
+        const string link = FakeStartupEnvironment.UserFolder + @"\Sauvegarde Steam.lnk";
+        var environment = new FakeStartupEnvironment();
+        var registry = new FakeRegistry();
+        var files = new FakeFiles().AddFile(@"C:\Windows\explorer.exe");
+        if (shortcut)
+        {
+            environment.Shortcuts[link] = target;
+            files.AddFile(link);
+        }
+        else
+        {
+            registry.Set(RegistryHive.CurrentUser, Run, "Sauvegarde Steam", target);
+        }
+
+        var audit = TestContext.Create(registry, files: files);
+        var module = new StartupAppsModule(environment);
+        var findings = await module.DetectAsync(audit, CancellationToken.None);
+        var change = Assert.Single(module.Plan(audit, findings));
+
+        var entry = findings.Single(f => f.Id == change.Id);
+        Assert.Equal(title, entry.Title);
+        Assert.Equal(recommended ? FindingStatus.Improvable : FindingStatus.Info, entry.Status);
+        Assert.Equal(recommended, change.Recommended);
+        Assert.Equal(recommended, change.Description.Contains("Vous perdez", StringComparison.Ordinal));
+        Assert.DoesNotContain("n'existe plus", entry.Explanation, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task The_question_for_security_software_says_when_its_program_is_gone()
     {

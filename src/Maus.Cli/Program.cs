@@ -1,6 +1,7 @@
 using System.Text;
 using Maus.Cli;
 using Maus.Core;
+using Maus.Core.Diagnostics;
 using Maus.Core.Engine;
 using Maus.Core.Fixes;
 using Maus.Core.Platform;
@@ -32,15 +33,15 @@ if (Environment.IsPrivilegedProcess)
 
 var windowsProtections = ProcessElevation.IsElevated() ? ProcessHardening.HardenEngine() : ProcessHardening.HardenInterface();
 
+// Journal de diagnostic d'un processus élevé : dans le dossier réservé aux administrateurs, jamais dans le profil (voir CrashLog).
+if (ProcessElevation.IsElevated())
+{
+    CrashLog.UseProtectedFolder();
+}
+
 // Benchmark visuel (essais) : même code que MAUS.exe --benchmark, sans l'interface WPF.
 if (args.Length > 0 && args[0].Equals("--benchmark", StringComparison.OrdinalIgnoreCase))
 {
-    if (ProcessElevation.IsElevated())
-    {
-        // Comme MAUS.exe : avec les droits administrateur, le journal de diagnostic ne va jamais dans le profil.
-        _ = Maus.Core.Diagnostics.CrashLog.UseProtectedFolder();
-    }
-
     return Maus.Bench.BenchmarkProgram.Run(args[1..]);
 }
 

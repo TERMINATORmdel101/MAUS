@@ -5,13 +5,16 @@ namespace Maus.Core.Diagnostics;
 
 /// <summary>
 /// Journal des erreurs imprévues, dans <c>%LOCALAPPDATA%\MAUS\logs\erreur-AAAAMMJJ-HHMMSS.txt</c> : la version de MAUS,
-/// ce qui était en cours, l'erreur complète et les dernières actions (<see cref="Breadcrumbs"/>). Local, jamais envoyé.
-/// Un processus élevé (moteur, benchmark lancé par le moteur, fenêtre lancée en administrateur, audit planifié d'une ancienne
+/// ce qui était en cours, l'erreur (noms du compte, du PC et du domaine masqués) et les dernières actions (<see cref="Breadcrumbs"/>). Local, jamais envoyé.
+/// Un processus élevé (moteur, ligne de commande, benchmark lancé par le moteur, fenêtre lancée en administrateur, audit planifié d'une ancienne
 /// tâche) écrit le sien dans <c>%ProgramData%\MAUS\logs</c>, réservé aux administrateurs (<see cref="UseProtectedFolder"/>,
 /// 0.8.6), et nulle part sur le disque si ce dossier ne peut pas être protégé.
 /// </summary>
 public static class CrashLog
 {
+    /// <summary>Plusieurs modules de l'audit peuvent échouer en même temps : chacun son tour, aucune erreur ne se perd.</summary>
+    private static readonly Lock Gate = new();
+
     private static string? s_folder;
 
     /// <summary>Processus élevé sans dossier protégé : les traces restent en mémoire, rien n'est écrit sur le disque.</summary>
@@ -83,7 +86,7 @@ public static class CrashLog
                 .Append("MAUS ").Append(AppVersion.Full).Append(" · ").AppendLine(now.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture))
                 .AppendLine(what)
                 .AppendLine()
-                .AppendLine(exception.ToString())
+                .AppendLine(WithoutPersonalData(exception.ToString()))
                 .AppendLine()
                 .AppendLine("Dernières actions :");
             foreach (var step in Breadcrumbs.Snapshot())
@@ -92,12 +95,21 @@ public static class CrashLog
             }
 
             // Ajouté à la suite : deux erreurs dans la même seconde restent lisibles toutes les deux.
-            File.AppendAllText(path, text.AppendLine().ToString());
+            lock (Gate)
+            {
+                File.AppendAllText(path, text.AppendLine().ToString());
+            }
+
             return path;
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException or ArgumentException)
+        // InvalidOperationException : Windows n'a pas donné le domaine du compte (Environment.UserDomainName) ; rien ne s'écrit sans masque.
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException or ArgumentException or InvalidOperationException)
         {
             return null;
         }
     }
+
+    /// <summary>Le message d'une erreur cite souvent un fichier : noms du compte, du PC et du domaine, et dossiers des comptes sont masqués, par le même filtre que le rapport.</summary>
+    private static string WithoutPersonalData(string text) =>
+        Reporting.PrivacyFilter.ForCurrentUser().Mask(text);
 }

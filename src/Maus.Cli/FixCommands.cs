@@ -264,7 +264,7 @@ internal static class FixCommands
 
             foreach (var entry in session.Entries)
             {
-                output.WriteLine($"    [{Labels.Of(entry.State)}] {entry.ChangeId} · {entry.ChangeTitle} : {entry.Key} {SettingValue.Display(entry.Before)} -> {SettingValue.Display(entry.After)}");
+                output.WriteLine($"    [{Labels.Of(entry.State)}] {entry.ChangeId} · {Maus.Core.Localization.KeptTitles.InTodaysLanguage(entry, session)} : {entry.Key} {SettingValue.Display(entry.Before)} -> {SettingValue.Display(entry.After)}");
                 // Un réglage du profil d'un autre compte attend la session de ce compte-là, que celle-ci ne dit pas.
                 var opened = session.IsInAnotherProfile(entry, accountSid) ? null : sessionOpened;
                 if (FixVerification.NoteOf(entry, session.CreatedAt, lastBoot, opened) is { } note)

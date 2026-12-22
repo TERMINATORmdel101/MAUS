@@ -60,7 +60,7 @@ internal static class HtmlReportFile
     {
         try
         {
-            File.WriteAllText(path, HtmlReport.Build(input with { Privacy = PrivacyFilter.ForCurrentUser() }), new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+            File.WriteAllText(path, HtmlReport.Build(input with { Privacy = PrivacyFilter.ForCurrentUser(), FromCommandLine = true }), new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
             output.WriteLine(T("Rapport HTML enregistré : {0}", Path.GetFullPath(path)));
             return true;
         }

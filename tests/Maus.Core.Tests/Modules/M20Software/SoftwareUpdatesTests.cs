@@ -164,6 +164,15 @@ public class SoftwareUpdatesModuleTests
         return Assert.Single(findings);
     }
 
+    [Theory]
+    [InlineData("Daum.PotPlayer", true)]
+    [InlineData("Giorgiotani.Peazip", true)]
+    [InlineData("M2Team.NanaZip", true)]
+    [InlineData("Mozilla.Thunderbird", true)]
+    [InlineData("Contoso.Memo", false)]
+    public void Software_that_opens_files_from_the_internet_comes_first(string id, bool exposed) =>
+        Assert.Equal(exposed, SoftwareUpdatesModule.IsExposed(new SoftwareUpdate("Logiciel", id, "1.0", "2.0")));
+
     /// <summary>
     /// winget est un outil propre au compte de l'utilisateur : un audit avec les droits administrateur (moteur, fenêtre lancée
     /// en administrateur) ne le lance pas, et dit pourquoi. La liste simulée prouve qu'il n'a pas été lancé : elle donnerait un orange.

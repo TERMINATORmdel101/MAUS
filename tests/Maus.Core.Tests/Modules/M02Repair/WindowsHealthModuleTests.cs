@@ -413,6 +413,46 @@ public class WindowsHealthModuleTests
         Assert.False(disk.Fixable);
     }
 
+    /// <summary>Une panne annoncée par le disque passe avant tout, même noyée dans des centaines de lectures relancées.</summary>
+    [Theory]
+    [InlineData(0, "1 événement en 30 jours : panne annoncée par le disque (disk 52) ×1 ; périphérique : \\Device\\Harddisk1\\DR1")]
+    [InlineData(600, "au moins 501 événements en 30 jours : panne annoncée par le disque (disk 52) ×1, lecture ou écriture relancée (disk 153) ×500 ; périphérique : \\Device\\Harddisk1\\DR1")]
+    public async Task A_failure_announced_by_the_disk_is_red_and_asks_for_a_backup_first(int retried, string current)
+    {
+        var logs = new FakeEventLogs().Add(SystemLog, WindowsHealthModule.DiskProvider, 52, DaysAgo(9), new() { ["Data0"] = @"\Device\Harddisk1\DR1" }, level: 3);
+        for (var i = 0; i < retried; i++)
+        {
+            logs.Add(SystemLog, WindowsHealthModule.DiskProvider, 153, DaysAgo(1), level: 3);
+        }
+
+        var disk = Get(await Detect(logs), "M02.disk-errors");
+
+        Assert.Equal(FindingStatus.Problem, disk.Status);
+        Assert.Equal(Severity.High, disk.Severity);
+        Assert.Equal(current, disk.Current);
+        Assert.StartsWith("Sauvegardez vos données importantes dès maintenant : un disque a annoncé à Windows une panne prochaine.", disk.Advice, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_read_or_write_that_failed_is_counted_and_the_other_disk_texts_do_not_move()
+    {
+        var failed = Get(await Detect(new FakeEventLogs().Add(SystemLog, WindowsHealthModule.DiskProvider, 154, DaysAgo(1))), "M02.disk-errors");
+        Assert.Equal(FindingStatus.Warning, failed.Status);
+        Assert.Equal("1 événement en 30 jours : lecture ou écriture échouée, erreur matérielle (disk 154) ×1", failed.Current);
+
+        // Le contrôleur (11) n'est pas compté ; le texte des trois autres garde les marques « voulu ».
+        var known = new FakeEventLogs().Add(SystemLog, WindowsHealthModule.DiskProvider, 11, DaysAgo(1));
+        foreach (var id in new[] { 7, 51, 153 })
+        {
+            known.Add(SystemLog, WindowsHealthModule.DiskProvider, id, DaysAgo(1));
+        }
+
+        Assert.Equal(
+            "3 événements en 30 jours : secteur défectueux (disk 7) ×1, erreur pendant une pagination (disk 51) ×1, lecture ou écriture relancée (disk 153) ×1",
+            Get(await Detect(known), "M02.disk-errors").Current);
+        Assert.Contains("7, 51, 52, 153, 154", Maus.Core.Reporting.ThresholdNotes.For("M02.disk-errors"), StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task Disk_numbered_by_windows_is_named_only_for_the_current_start()
     {

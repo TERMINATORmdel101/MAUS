@@ -12,7 +12,7 @@ public sealed partial class RiskyChangesAuditModule
     private const string FirewallPolicyKey = @"SOFTWARE\Policies\Microsoft\WindowsFirewall\";
     internal const string FirewallProfileQuery = "SELECT Name, Enabled FROM MSFT_NetFirewallProfile";
 
-    private static Check UacPromptCheck => new("M01.uac-prompt", T("Demande de confirmation de l'UAC"), DefensesCategory, Severity.High, Fixable: true);
+    private static Check UacPromptCheck => new("M01.uac-prompt", T("Demande d'autorisation de Windows (UAC)"), DefensesCategory, Severity.High, Fixable: true);
 
     private static Check FirewallCheck => new("M01.firewall", T("Pare-feu Windows"), DefensesCategory, Severity.Critical, Fixable: true, SettingsPage: WindowsSecurityPage);
 

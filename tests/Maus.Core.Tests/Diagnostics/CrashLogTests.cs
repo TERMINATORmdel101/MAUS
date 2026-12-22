@@ -35,6 +35,17 @@ public sealed class CrashLogTests : IDisposable
         Assert.Contains(marker, text, StringComparison.Ordinal);
     }
 
+    /// <summary>Sur un PC d'entreprise, le domaine est masqué aussi ; ailleurs, Windows donne le nom du PC à sa place.</summary>
+    [Fact]
+    public void The_log_hides_the_same_names_as_the_report()
+    {
+        var message = $@"Accès refusé : \\{Environment.UserDomainName}\partage\{Environment.UserName}\fichier sur {Environment.MachineName}";
+
+        var text = File.ReadAllText(CrashLog.Write(_folder, new InvalidOperationException(message), "essai", Now)!);
+
+        Assert.Contains(Maus.Core.Reporting.PrivacyFilter.ForCurrentUser().Mask(message), text, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Two_errors_in_the_same_second_are_both_kept()
     {
@@ -106,6 +117,45 @@ public sealed class CrashLogTests : IDisposable
             var path = CrashLog.Write(new InvalidOperationException("boum"), "test");
             Assert.NotNull(path);
             Assert.Equal(_folder, Path.GetDirectoryName(path));
+        }
+        finally
+        {
+            Restore(before);
+        }
+    }
+
+    private sealed class FailingModule(string id, Exception error) : IAuditModule
+    {
+        public string Id => id;
+
+        public string Title => id;
+
+        public int Order => 10;
+
+        public TimeSpan Timeout => TimeSpan.FromSeconds(30);
+
+        public Task<IReadOnlyList<Finding>> DetectAsync(AuditContext context, CancellationToken cancellationToken) => throw error;
+    }
+
+    /// <summary>L'écran garde son message ; le journal dit quel module, quel type d'erreur et où. Plusieurs modules à la fois : aucun ne manque.</summary>
+    [Fact]
+    public async Task An_unexpected_error_in_an_audit_module_leaves_a_trace_without_personal_data()
+    {
+        var before = CrashLog.Folder;
+        try
+        {
+            CrashLog.UseFolder(_folder);
+            var file = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "essai.txt");
+            var modules = Enumerable.Range(1, 8).Select(i => new FailingModule("X" + i, new InvalidOperationException("boum " + file)));
+
+            var results = await new Maus.Core.Engine.AuditEngine(modules).RunAsync(TestContext.Create());
+
+            Assert.All(results, r => Assert.Contains("boum", r.Error, StringComparison.Ordinal));
+            var log = string.Concat(Directory.GetFiles(_folder).Select(File.ReadAllText));
+            Assert.All(results, r => Assert.Contains("audit du module " + r.ModuleId + Environment.NewLine, log, StringComparison.Ordinal));
+            Assert.Contains("System.InvalidOperationException: boum %USERPROFILE%", log, StringComparison.Ordinal);
+            Assert.Contains(nameof(FailingModule), log, StringComparison.Ordinal);
+            Assert.DoesNotContain(file, log, StringComparison.OrdinalIgnoreCase);
         }
         finally
         {

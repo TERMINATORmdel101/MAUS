@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Reflection;
+using Maus.Core.Diagnostics;
 using static Maus.Core.Localization.Texts;
 
 namespace Maus.Core.Engine;
@@ -82,10 +83,14 @@ public sealed class AuditEngine
         }
         catch (Exception ex) when (ex is TimeoutException or OperationCanceledException)
         {
+            Breadcrumbs.Add("audit : " + module.Id + ", délai dépassé");
             return new ModuleResult(module.Id, module.Title, [], stopwatch.Elapsed, T("Délai dépassé ({0:0} s).", module.Timeout.TotalSeconds));
         }
         catch (Exception ex)
         {
+            // L'écran ne montre que le message : le type de l'erreur et l'endroit vont dans le journal de diagnostic.
+            Breadcrumbs.Add("audit : " + module.Id + " a échoué (" + ex.GetType().Name + ")");
+            CrashLog.Write(ex, "audit du module " + module.Id);
             return new ModuleResult(module.Id, module.Title, [], stopwatch.Elapsed, T("Erreur inattendue : {0}", ex.Message));
         }
     }

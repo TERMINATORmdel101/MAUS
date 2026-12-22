@@ -802,6 +802,11 @@ public sealed class PowerModule : Fixes.IFixableModule
             _ => T("PC fixe"),
         };
         var explanation = T("MAUS adapte ses propositions d'alimentation au type de PC, reconnu par deux indices sur trois : type de châssis, type de système et présence d'une batterie.");
+        if (profile == PowerProfile.DesktopX3D)
+        {
+            explanation += T(" Ryzen X3D à deux CCD : un processeur AMD à deux groupes de cœurs, dont un seul a le V-Cache (plus de mémoire rapide).");
+        }
+
         var batteryIsUps = capabilities is { UpsPresent: true } or { BatteriesAreShortTerm: true };
         if (hardware.FormFactor == FormFactor.Desktop && (hardware.HasBattery || batteryIsUps))
         {

@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using Maus.Core.Fixes;
+using Maus.Core.Localization;
 using static Maus.Core.Localization.Texts;
 
 namespace Maus.Core.Reporting;
@@ -34,6 +35,9 @@ public sealed record HtmlReportInput
     /// chemins…). L'application et <c>maus --html</c> passent <see cref="PrivacyFilter.ForCurrentUser"/> ; sans filtre, rien n'est masqué.
     /// </summary>
     public PrivacyFilter? Privacy { get; init; }
+
+    /// <summary>Rapport écrit par l'outil en ligne de commande : lui seul dit la commande qui annule, l'outil n'est pas livré avec MAUS.</summary>
+    public bool FromCommandLine { get; init; }
 }
 
 /// <summary>Une séance de corrections et ce que le nouvel audit en a dit.</summary>
@@ -177,12 +181,12 @@ public static class HtmlReport
 
         foreach (var earlier in input.EarlierSessions)
         {
-            AppendSession(html, earlier.Session, earlier.Outcomes, dated: true);
+            AppendSession(html, earlier.Session, earlier.Outcomes, dated: true, input.FromCommandLine);
         }
 
         if (input.Session is { } session)
         {
-            AppendSession(html, session, input.Outcomes, dated: input.EarlierSessions.Count > 0);
+            AppendSession(html, session, input.Outcomes, dated: input.EarlierSessions.Count > 0, input.FromCommandLine);
         }
 
         if (input.Before is not null)
@@ -337,7 +341,7 @@ public static class HtmlReport
     }
 
     /// <param name="dated">Plusieurs séances dans le rapport : l'heure de chacune la distingue des autres.</param>
-    private static void AppendSession(StringBuilder html, JournalSession session, IReadOnlyList<VerifiedOutcome> outcomes, bool dated)
+    private static void AppendSession(StringBuilder html, JournalSession session, IReadOnlyList<VerifiedOutcome> outcomes, bool dated, bool fromCommandLine)
     {
         if (session.Entries.Count == 0 && outcomes.Count == 0)
         {
@@ -369,7 +373,7 @@ public static class HtmlReport
                     _ => first.State.ToString(),
                 };
             var values = string.Join("<br>", change.Select(e => $"<code>{E(e.Key.Describe())}</code> : {E(SettingValue.Display(e.Before))} → {E(SettingValue.Display(e.After))}"));
-            html.Append(CultureInfo.InvariantCulture, $"<tr><td>{E(first.ChangeTitle)}</td><td>{E(result)}</td><td>{values}</td></tr>");
+            html.Append(CultureInfo.InvariantCulture, $"<tr><td>{E(KeptTitles.InTodaysLanguage(first, session))}</td><td>{E(result)}</td><td>{values}</td></tr>");
         }
 
         // Ce qui n'a pas pu être fait n'a rien écrit dans le journal : dit quand même, avec sa raison.
@@ -387,8 +391,12 @@ public static class HtmlReport
         }
 
         html.Append(CultureInfo.InvariantCulture, $"<h3>{E(T("Comment tout annuler"))}</h3><ul>")
-            .Append(CultureInfo.InvariantCulture, $"<li>{E(T("Dans MAUS : page « Historique », bouton « Annuler cette séance » (ou une seule correction)."))}</li>")
-            .Append(CultureInfo.InvariantCulture, $"<li>{E(T("En ligne de commande (administrateur) :"))} <code>maus --revert {E(session.Id)}</code></li>");
+            .Append(CultureInfo.InvariantCulture, $"<li>{E(T("Dans MAUS : page « Historique », bouton « Annuler cette séance » (ou une seule correction)."))}</li>");
+        if (fromCommandLine)
+        {
+            html.Append(CultureInfo.InvariantCulture, $"<li>{E(T("En ligne de commande (administrateur) :"))} <code>maus --revert {E(session.Id)}</code></li>");
+        }
+
         if (session.RestorePoint is { } rp)
         {
             html.Append(CultureInfo.InvariantCulture, $"<li>{E(T("En dernier recours : Restauration du système (rstrui.exe), point n° {0}.", rp.SequenceNumber))}</li>");

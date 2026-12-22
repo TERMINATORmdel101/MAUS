@@ -15,13 +15,15 @@ public sealed class SoftwareUpdatesModule : IAuditModule
     /// <summary>
     /// Logiciels qui ouvrent des pages ou des fichiers venus d'Internet : navigateurs, lecteurs PDF, compression, lecteurs
     /// multimédia, messageries, Java. Leurs failles sont les plus exploitées : leurs mises à jour passent en orange.
+    /// Débuts d'identifiants winget, chacun relu le 22/12/2026 dans https://github.com/microsoft/winget-pkgs/tree/master/manifests
+    /// (dossier de l'éditeur, puis du logiciel).
     /// </summary>
     internal static readonly string[] ExposedPrefixes =
     [
         "Mozilla.Firefox", "Google.Chrome", "Microsoft.Edge", "Brave.Brave", "Opera.", "Vivaldi.Vivaldi", "TorProject.",
         "Adobe.Acrobat", "Foxit.", "SumatraPDF.",
-        "7zip.", "RARLab.WinRAR", "Giorgiosarcinelli.NanaZip", "PeaZip.",
-        "VideoLAN.VLC", "PotPlayer.", "Microsoft.Teams", "Zoom.Zoom", "Discord.Discord", "Telegram.", "OpenWhisperSystems.Signal",
+        "7zip.", "RARLab.WinRAR", "M2Team.NanaZip", "Giorgiotani.Peazip",
+        "VideoLAN.VLC", "Daum.PotPlayer", "Mozilla.Thunderbird", "Microsoft.Teams", "Zoom.Zoom", "Discord.Discord", "Telegram.", "OpenWhisperSystems.Signal",
         "Oracle.JavaRuntimeEnvironment", "Oracle.JDK", "EclipseAdoptium.", "Notepad++.Notepad++", "Microsoft.Office", "TheDocumentFoundation.LibreOffice",
     ];
 

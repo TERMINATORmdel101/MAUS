@@ -164,7 +164,7 @@ public static class QuietWeek
         if (withMaus.Count > 0)
         {
             notes.Add(T("Verdict changé en même temps que la version de MAUS, non compté (la règle a pu changer avec MAUS, sans que le PC bouge) : {0}.",
-                string.Join(", ", withMaus.Take(QuietWeekSummary.ShownPoints).Select(title => T(title)))));
+                string.Join(", ", withMaus.Take(QuietWeekSummary.ShownPoints))));
         }
 
         notes.Add(T("Seuls les audits où tous les modules ont pu être vérifiés sont comptés."));

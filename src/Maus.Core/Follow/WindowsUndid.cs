@@ -105,7 +105,7 @@ public static class WindowsUndid
         var (state, reason) = own.Count == 0
             ? (FixHoldState.NotChecked, NotCheckedReason.OtherAccount)
             : StateOf(latest, last, lastAudit, plan);
-        var title = Localization.KeptTitles.InTodaysLanguage(latest.Entry.ChangeTitle, [.. latest.Session.Entries.Select(e => e.ChangeTitle).Distinct(StringComparer.Ordinal)]);
+        var title = Localization.KeptTitles.InTodaysLanguage(latest.Entry, latest.Session);
         return new(latest.Entry.ChangeId, title, latest.AppliedOn, state, reason, note);
     }
 
