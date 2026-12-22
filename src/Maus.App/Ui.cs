@@ -577,7 +577,7 @@ public static class Ui
 
     public static string HelpTitle => T("Demander de l'aide");
 
-    public static string HelpDetail => T("Un résumé de votre PC à coller sur un forum, sans données personnelles.");
+    public static string HelpDetail => T("Un résumé de votre PC à coller sur un forum : noms du compte et du PC masqués, à relire avant de l'envoyer.");
 
     public static string HelpWindowTitle => T("Résumé pour demander de l'aide");
 
@@ -837,7 +837,7 @@ public static class Ui
 
     public static string SaveCheck => T("Enregistrer le contrôle technique");
 
-    public static string TipSaveCheck => T("Une page qui réunit le dernier audit et les résultats des tests, sans donnée personnelle : pratique pour acheter ou vendre un PC.");
+    public static string TipSaveCheck => T("Une page qui réunit le dernier audit et les résultats des tests, pratique pour acheter ou vendre un PC. Noms du compte et du PC masqués ; un nom donné à un appareil peut rester : relisez avant d'envoyer.");
 
     public static string TipNeedsAudit => T("Disponible après le premier audit. Lancez-le depuis l'accueil.");
 

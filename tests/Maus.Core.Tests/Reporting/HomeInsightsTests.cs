@@ -1,3 +1,4 @@
+using System.Globalization;
 using Maus.Core;
 using Maus.Core.Reporting;
 using Maus.Core.Workshop.Benchmark;
@@ -89,7 +90,7 @@ public class HomeInsightsTests
     {
         var report = new AuditReport(DateTimeOffset.Now, "1", null!, null!, false, [Module("M01", Costly(title, FindingStatus.Warning, Severity.Medium))]);
 
-        var csv = FindingsCsv.Build(report, new PrivacyFilter(null, null, null));
+        var csv = FindingsCsv.Build(report, new PrivacyFilter(null, null, null), CultureInfo.InvariantCulture);
 
         Assert.Contains("\"'" + title + "\"", csv, StringComparison.Ordinal);
         Assert.DoesNotContain("\"" + title + "\"", csv, StringComparison.Ordinal);
@@ -101,11 +102,34 @@ public class HomeInsightsTests
         var finding = Costly("a", FindingStatus.Warning, Severity.Medium) with { Current = "C:\\Users\\Alex\\x \"y\"\r\nz" };
         var report = new AuditReport(DateTimeOffset.Now, "1", null!, null!, false, [Module("M01", finding)]);
 
-        var csv = FindingsCsv.Build(report, new PrivacyFilter("Alex", "PC-ALEX", "C:\\Users\\Alex"));
+        var csv = FindingsCsv.Build(report, new PrivacyFilter("Alex", "PC-ALEX", "C:\\Users\\Alex"), CultureInfo.InvariantCulture);
 
         Assert.Equal(2, csv.Split("\r\n", StringSplitOptions.RemoveEmptyEntries).Length);
         Assert.DoesNotContain("Alex", csv, StringComparison.Ordinal);
         Assert.Contains("\"\"y\"\"", csv, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("en-US", ",")]
+    [InlineData("fr-FR", ";")]
+    public void Csv_uses_the_list_separator_of_the_regional_format(string culture, string separator)
+    {
+        var report = new AuditReport(DateTimeOffset.Now, "1", null!, null!, false, [Module("M01", Costly("M01.a", FindingStatus.Warning, Severity.Medium))]);
+
+        var csv = FindingsCsv.Build(report, new PrivacyFilter(null, null, null), CultureInfo.GetCultureInfo(culture));
+
+        Assert.All(csv.Split("\r\n", StringSplitOptions.RemoveEmptyEntries), row => Assert.Equal(8, row.Split("\"" + separator + "\"").Length));
+    }
+
+    [Fact]
+    public void Csv_says_what_a_wanted_finding_was()
+    {
+        var wanted = Costly("M01.a", FindingStatus.Info, Severity.High) with { AcknowledgedFrom = FindingStatus.Problem };
+        var report = new AuditReport(DateTimeOffset.Now, "1", null!, null!, false, [Module("M01", wanted)]);
+
+        var csv = FindingsCsv.Build(report, new PrivacyFilter(null, null, null), CultureInfo.InvariantCulture);
+
+        Assert.Contains("\"Voulu (était : Problème)\"", csv, StringComparison.Ordinal);
     }
 
     [Fact]

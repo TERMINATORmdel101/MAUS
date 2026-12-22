@@ -53,6 +53,11 @@ public static class TextReport
                     _ => string.Empty,
                 };
                 writer.WriteLine(Shown(values));
+                if (finding.AcknowledgedFrom is not null)
+                {
+                    writer.WriteLine($"        {Labels.Of(finding)}");
+                }
+
                 if (finding.Status is FindingStatus.Improvable or FindingStatus.Warning or FindingStatus.Problem or FindingStatus.Unknown)
                 {
                     writer.WriteLine($"        {Shown(finding.Explanation)}");

@@ -10,8 +10,8 @@ using static Maus.Core.Localization.Texts;
 
 namespace Maus.App.ViewModels;
 
-/// <summary>Une ligne de la carte « Votre PC en un coup d'œil » : composant, nom lu par l'audit et couleur d'état.</summary>
-public sealed record GlanceItem(string Label, string Value, Tone Tone, string Icon)
+/// <summary>Une ligne de la carte « Votre PC en un coup d'œil » : composant, nom lu par l'audit et état des constats qui le concernent.</summary>
+public sealed record GlanceItem(string Label, string Value, FindingStatus Status, string Icon)
 {
     public override string ToString() => AccessibleName;
 
@@ -22,14 +22,7 @@ public sealed record GlanceItem(string Label, string Value, Tone Tone, string Ic
 
     public string StateIcon => StatusGlyphs.Of(Status);
 
-    private FindingStatus Status => Tone switch
-    {
-        Tone.Rose => FindingStatus.Problem,
-        Tone.Sand => FindingStatus.Warning,
-        Tone.Blue => FindingStatus.Improvable,
-        Tone.Mint => FindingStatus.Ok,
-        _ => FindingStatus.Unknown,
-    };
+    public Tone Tone => Pastel.OfStatus(Status);
 }
 
 /// <summary>Une correction proposée sous le score : ce qu'elle rapporte, et le bouton qui la coche.</summary>
@@ -281,37 +274,58 @@ public sealed partial class MainViewModel
     {
         if (!string.IsNullOrWhiteSpace(hardware.Cpu.Name) && hardware.Cpu != Maus.Core.Hardware.CpuInfo.Unknown)
         {
-            yield return new(T("Processeur"), hardware.Cpu.Name.Trim(), ToneOf(findings, "M16.cpu", "M08.intel-microcode"), "");
+            yield return new(T("Processeur"), hardware.Cpu.Name.Trim(), StatusOf(Concerning(findings, "M16.cpu", "M08.intel-microcode")), "");
         }
 
         var gpu = hardware.Gpus.FirstOrDefault(g => !g.IsIntegrated) ?? (hardware.Gpus.Count > 0 ? hardware.Gpus[0] : null);
         if (gpu is not null)
         {
-            yield return new(T("Carte graphique"), gpu.Name.Trim(), ToneOf(findings, "M09.", "M14.", "M16.gpu"), "");
+            // Les écrans ne comptent ici que pour un écart : un HDR illisible ou un écran conforme ne dit rien de la carte.
+            yield return new(T("Carte graphique"), gpu.Name.Trim(), StatusOf(Concerning(findings, "M09.", "M16.gpu").Concat(Concerning(findings, "M14.").Where(IsDeviation))), "");
         }
 
         if (findings.FirstOrDefault(f => f.Id == "M10.capacity")?.Current is { Length: > 0 } memory)
         {
-            yield return new(T("Mémoire"), memory, ToneOf(findings, "M10."), "");
+            // La tension des barrettes (module 16) ne compte ici que pour un écart : un BIOS peut ne pas la donner.
+            yield return new(T("Mémoire"), memory, StatusOf(Concerning(findings, "M10.").Concat(Concerning(findings, "M16.memory-voltage").Where(IsDeviation))), "");
         }
 
-        if (findings.FirstOrDefault(f => f.Id == "M11.disks")?.Current is { Length: > 0 } disks)
+        // M11.disks n'existe que si la liste des disques n'a pas pu être lue. Le bridage du processeur (M11.firmware-throttling) n'est pas un disque.
+        if (findings.FirstOrDefault(f => f.Id is "M11.system-disk" or "M11.disks") is { } disk)
         {
-            yield return new(T("Disques"), disks, ToneOf(findings, "M11.disk", "M11.system-disk", "M11.free-space", "M11.trim", "M11.firmware"), "");
+            var disks = Concerning(findings, "M11.disk", "M11.system-disk", "M11.free-space", "M11.trim").ToList();
+            yield return new(T("Disques"), DisksValue(disk, disks), StatusOf(disks), "");
         }
     }
 
-    /// <summary>Couleur du plus grave des constats concernés ; gris si rien n'a pu être lu.</summary>
-    private static Tone ToneOf(IReadOnlyList<Finding> findings, params string[] prefixes)
+    /// <summary>
+    /// Le disque de Windows, puis les contrôles qui donnent son état à la ligne : elle juge tous les disques du PC, et l'écart
+    /// d'un autre disque ne doit pas se lire comme celui du disque de Windows.
+    /// </summary>
+    private static string DisksValue(Finding windowsDisk, List<Finding> disks)
     {
-        var related = findings.Where(f => prefixes.Any(p => f.Id.StartsWith(p, StringComparison.Ordinal))).Select(f => f.Status).ToList();
-        return related switch
-        {
-            _ when related.Contains(FindingStatus.Problem) => Tone.Rose,
-            _ when related.Contains(FindingStatus.Warning) => Tone.Sand,
-            _ when related.Contains(FindingStatus.Improvable) => Tone.Blue,
-            _ when related.Any(s => s is FindingStatus.Ok or FindingStatus.Info) => Tone.Mint,
-            _ => Tone.Grey,
-        };
+        var value = T("Disque de Windows : {0}", windowsDisk.Current ?? T("non lu"));
+        var status = StatusOf(disks);
+        var causes = string.Join(" · ", disks.Where(f => f.Status == status && (f != windowsDisk || f.Current is not null)).Select(f => f.Title));
+        return causes.Length == 0 ? value
+            : status == FindingStatus.Unknown ? value + " · " + T("Non lu : {0}", causes)
+            : disks.Any(IsDeviation) ? value + " · " + T("À vérifier : {0}", causes)
+            : value;
+    }
+
+    private static bool IsDeviation(Finding finding) => finding.Status is FindingStatus.Problem or FindingStatus.Warning or FindingStatus.Improvable;
+
+    private static IEnumerable<Finding> Concerning(IReadOnlyList<Finding> findings, params string[] prefixes) =>
+        findings.Where(f => prefixes.Any(p => f.Id.StartsWith(p, StringComparison.Ordinal)));
+
+    /// <summary>
+    /// État du plus grave des constats concernés. « Conforme » demande un vrai conforme et rien d'indéterminé : une simple fiche
+    /// d'identité reste une information, et ce qui n'a pas pu être lu est dit indéterminé.
+    /// </summary>
+    private static FindingStatus StatusOf(IEnumerable<Finding> related)
+    {
+        var statuses = related.Select(f => f.Status).ToList();
+        var worst = statuses.Count == 0 ? FindingStatus.Unknown : statuses.MaxBy(s => s.Rank());
+        return worst == FindingStatus.Info && statuses.Contains(FindingStatus.Ok) ? FindingStatus.Ok : worst;
     }
 }

@@ -34,6 +34,16 @@ public class PcFileTests
     }
 
     [Fact]
+    public void The_page_does_not_say_who_made_the_record()
+    {
+        var text = PcFile.Build(Input(), Privacy()).ToText();
+
+        Assert.Contains("sur ce PC.", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("propriétaire", text, StringComparison.Ordinal);
+        Assert.Contains("il ne prouve rien", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Nothing_that_identifies_the_person_or_the_pc_reaches_the_page()
     {
         var disk = new DiskIdentity(@"Disque d'Alex, serial number : WD-ABC123 C:\Users\Alex alex@exemple.fr", "NVMe", "SSD", 1L << 40, "AA:BB:CC:DD:EE:FF", null, null, null);

@@ -15,6 +15,13 @@ public static class Labels
         _ => T("Indéterminé"),
     };
 
+    /// <summary>État d'un constat ; marqué « voulu », il dit aussi ce qu'il était : le même texte à l'écran et dans les rapports.</summary>
+    public static string Of(Finding finding)
+    {
+        ArgumentNullException.ThrowIfNull(finding);
+        return finding.AcknowledgedFrom is { } was ? T("Voulu (était : {0})", Of(was)) : Of(finding.Status);
+    }
+
     /// <summary>État d'une écriture du journal, en quelques mots.</summary>
     public static string Of(Fixes.EntryState state) => state switch
     {

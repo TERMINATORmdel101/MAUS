@@ -120,7 +120,7 @@ public sealed class FindingViewModel
         _ => T("Tout va bien ici."),
     };
 
-    public string StatusLabel => finding.AcknowledgedFrom is { } was ? T("Voulu (était : {0})", Labels.Of(was)) : Labels.Of(finding.Status);
+    public string StatusLabel => Labels.Of(finding);
 
     /// <summary>Un écart peut être marqué « voulu » : il ne sera plus signalé tant que la situation ne change pas.</summary>
     public bool CanAcknowledge => finding.Status is FindingStatus.Improvable or FindingStatus.Warning or FindingStatus.Problem;

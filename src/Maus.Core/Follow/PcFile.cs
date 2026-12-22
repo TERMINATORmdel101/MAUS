@@ -94,7 +94,7 @@ public static class PcFile
             privacy.Mask(T("Dossier du PC")),
             privacy.Mask(T("Relevé par MAUS, non certifié")),
             [
-                privacy.Mask(T("Relevé le {0} avec MAUS {1}, sur ce PC, par son propriétaire.", Date(input.At, "f"), AppVersion.Display)),
+                privacy.Mask(T("Relevé le {0} avec MAUS {1}, sur ce PC.", Date(input.At, "f"), AppVersion.Display)),
                 privacy.Mask(T("Ce fichier peut être modifié à la main : il ne prouve rien, et MAUS ne garantit pas ce PC.")),
             ],
             [.. sections.Select(section => new HtmlPageSection(

@@ -38,7 +38,7 @@ public sealed record HtmlPageInput(string Title, string Notice, IReadOnlyList<st
 
 /// <summary>
 /// Rapport avant/après en une page HTML autonome (sans script ni ressource externe), à enregistrer ou à imprimer.
-/// Aucun nom d'utilisateur, nom de PC ni numéro de série.
+/// Les noms du compte et du PC sont masqués ; un nom donné à un appareil peut rester, le pied de page le dit.
 /// </summary>
 public static class HtmlReport
 {
@@ -98,7 +98,15 @@ public static class HtmlReport
             .Append(CultureInfo.InvariantCulture, $"<p>{E(T("{0} {1} (build {2}), édition {3}", after.Windows.ProductName, after.Windows.DisplayVersion, after.Windows.FullBuild, after.Windows.EditionId))}</p>")
             .Append(CultureInfo.InvariantCulture, $"<p>{E($"{Labels.Of(after.Hardware.FormFactor)} · {after.Hardware.Cpu.DisplayName}")}")
             .Append(after.Hardware.Gpus.Count > 0 ? E(" · " + string.Join(", ", after.Hardware.Gpus.Select(g => g.Name))) : string.Empty)
-            .Append("</p></div></header>");
+            .Append("</p>");
+
+        // Le modèle du PC ne monte pas en tête : il reste avec les constats du BIOS, plus bas.
+        if (after.Modules.SelectMany(m => m.Findings).FirstOrDefault(f => f.Id == "M10.capacity")?.Current is { Length: > 0 } memory)
+        {
+            html.Append(CultureInfo.InvariantCulture, $"<p>{E(T("{0} : {1}", T("Mémoire"), memory))}</p>");
+        }
+
+        html.Append("</div></header>");
 
         var breakdown = HealthScore.Explain(after.Modules);
         var score = breakdown.Score;
@@ -119,6 +127,11 @@ public static class HtmlReport
             html.Append(CultureInfo.InvariantCulture, $"<p class=\"was\">{E(unknown)}</p>");
         }
 
+        if (HealthScore.WantedNote(after.Modules) is { } wanted)
+        {
+            html.Append(CultureInfo.InvariantCulture, $"<p class=\"was\">{E(wanted)}</p>");
+        }
+
         AppendScoreDetail(html, breakdown);
         html.Append("</div></div><div class=\"cards\">");
         foreach (var status in Order.Take(4))
@@ -135,6 +148,7 @@ public static class HtmlReport
         }
 
         html.Append("</div></section>");
+        AppendToDo(html, after);
 
         if (input.TestLines.Count > 0)
         {
@@ -170,23 +184,10 @@ public static class HtmlReport
 
             foreach (var finding in module.Findings.OrderBy(f => Array.IndexOf(Order, f.Status)))
             {
-                html.Append(CultureInfo.InvariantCulture, $"<div class=\"finding s-{Css(finding.Status)}\"><div class=\"ft\"><b>{E(finding.Title)}</b><span class=\"tag\">{E(Labels.Of(finding.Status))}</span></div>");
-                if (finding.Current is not null)
-                {
-                    html.Append(CultureInfo.InvariantCulture, $"<div class=\"val\">{E(finding.Expected is null ? T("Constaté : {0}", finding.Current) : T("Constaté : {0}   ·   Attendu : {1}", finding.Current, finding.Expected))}</div>");
-                }
-
+                AppendTitle(html, finding);
+                AppendValue(html, finding);
                 html.Append(CultureInfo.InvariantCulture, $"<p>{E(finding.Explanation)}</p>");
-                if (finding.Advice is not null)
-                {
-                    html.Append(CultureInfo.InvariantCulture, $"<p class=\"adv\">→ {E(finding.Advice)}</p>");
-                }
-
-                // Encadré (à faire avant le BIOS) et note : comme à l'écran. ScreenOnlyNote n'est jamais écrite ici.
-                if (finding.Callout is { Length: > 0 } callout)
-                {
-                    html.Append(CultureInfo.InvariantCulture, $"<p class=\"adv\">{E(callout).Replace("\n", "<br>", StringComparison.Ordinal)}</p>");
-                }
+                AppendAdvice(html, finding);
 
                 if (finding.SideNote is { Length: > 0 } sideNote)
                 {
@@ -201,9 +202,62 @@ public static class HtmlReport
 
         html.Append("</section>")
             .Append(CultureInfo.InvariantCulture, $"<footer>MAUS {E(after.MausVersion)} · {E(T("Logiciel libre (GPL-3.0) conçu et codé avec Claude, une IA d'Anthropic, sous la direction de son auteur, technicien de maintenance en informatique."))} ")
-            .Append(E(T("Ce rapport ne contient ni nom d'utilisateur, ni nom de PC, ni numéro de série.")))
+            .Append(E(T("Noms du compte et du PC masqués ; un nom donné à un appareil peut rester : relisez avant d'envoyer.")))
             .Append("</footer></main></body></html>");
         return html.ToString();
+    }
+
+    /// <summary>
+    /// « À traiter » : les rouges, puis les orange, avec valeur et conseil. Un sujet signalé par deux modules n'y est qu'une fois ;
+    /// un constat marqué « voulu », passé en information, n'y est pas. Rien à traiter : pas de partie vide.
+    /// </summary>
+    private static void AppendToDo(StringBuilder html, AuditReport report)
+    {
+        var todo = HealthScore.OncePerSubject(report.Modules.SelectMany(m => m.Findings).Where(f => f.Status is FindingStatus.Problem or FindingStatus.Warning))
+            .OrderBy(f => Array.IndexOf(Order, f.Status))
+            .ThenByDescending(HealthScore.GravityOf)
+            .ToList();
+        if (todo.Count == 0)
+        {
+            return;
+        }
+
+        html.Append(CultureInfo.InvariantCulture, $"<section><h2>{E(T("À traiter"))}</h2>");
+        foreach (var finding in todo)
+        {
+            AppendTitle(html, finding);
+            AppendValue(html, finding);
+            AppendAdvice(html, finding);
+            html.Append("</div>");
+        }
+
+        html.Append("</section>");
+    }
+
+    /// <summary>Ouvre le bloc d'un constat, avec son titre et son état ; l'appelant le ferme.</summary>
+    private static void AppendTitle(StringBuilder html, Finding finding) =>
+        html.Append(CultureInfo.InvariantCulture, $"<div class=\"finding s-{Css(finding.Status)}\"><div class=\"ft\"><b>{E(finding.Title)}</b><span class=\"tag\">{E(Labels.Of(finding))}</span></div>");
+
+    private static void AppendValue(StringBuilder html, Finding finding)
+    {
+        if (finding.Current is not null)
+        {
+            html.Append(CultureInfo.InvariantCulture, $"<div class=\"val\">{E(finding.Expected is null ? T("Constaté : {0}", finding.Current) : T("Constaté : {0}   ·   Attendu : {1}", finding.Current, finding.Expected))}</div>");
+        }
+    }
+
+    /// <summary>Le conseil, puis l'encadré (à faire avant le BIOS) : jamais l'un sans l'autre. ScreenOnlyNote n'est jamais écrite ici.</summary>
+    private static void AppendAdvice(StringBuilder html, Finding finding)
+    {
+        if (finding.Advice is not null)
+        {
+            html.Append(CultureInfo.InvariantCulture, $"<p class=\"adv\">→ {E(finding.Advice)}</p>");
+        }
+
+        if (finding.Callout is { Length: > 0 } callout)
+        {
+            html.Append(CultureInfo.InvariantCulture, $"<p class=\"adv\">{E(callout).Replace("\n", "<br>", StringComparison.Ordinal)}</p>");
+        }
     }
 
     /// <summary>

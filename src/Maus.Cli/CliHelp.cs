@@ -15,7 +15,8 @@ internal static class CliHelp
         output.WriteLine(T("  --html FICHIER                          rapport HTML enregistré dans ce fichier (noms, chemins et SID masqués)"));
         output.WriteLine(T("  --module Mxx                            limite l'audit à ce module ; se répète (liste ci-dessous)"));
         output.WriteLine(T("  --lang fr|en|es|de|pt-BR                langue des textes (par défaut : celle de l'application, sinon de Windows)"));
-        output.WriteLine(T("  --summary                               résumé à coller sur un forum pour demander de l'aide (sans données personnelles)"));
+        output.WriteLine(T("  --summary                               résumé à coller sur un forum pour demander de l'aide"));
+        output.WriteLine(T("                                          noms du compte et du PC masqués ; un nom donné à un appareil peut rester : relisez avant d'envoyer"));
         output.WriteLine(T("  --version                               version de MAUS"));
         output.WriteLine();
         output.WriteLine(T("Corrections (droits administrateur requis pour appliquer ou annuler) :"));

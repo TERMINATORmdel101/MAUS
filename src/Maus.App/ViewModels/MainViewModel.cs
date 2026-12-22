@@ -84,7 +84,7 @@ public sealed partial class MainViewModel : ObservableObject
     /// <summary>Le moteur (audit, corrections, journal) ; remplaçable pour les tests.</summary>
     public IMausEngine Engine { get; init; } = EngineHost.Current;
 
-    /// <summary>Contrôle technique du PC : le dernier audit et les résultats du bilan complet, sur une page sans donnée personnelle.</summary>
+    /// <summary>Contrôle technique du PC : le dernier audit et les résultats du bilan complet, sur une page où le nom du compte et celui du PC sont masqués.</summary>
     private async Task SaveCheckReportAsync()
     {
         if (_lastContext is not { } context || Workshop.FullCheckLines.Count == 0)
@@ -473,7 +473,7 @@ public sealed partial class MainViewModel : ObservableObject
                 var isCsv = extension.Equals(".csv", StringComparison.OrdinalIgnoreCase);
 
                 // CSV avec marque UTF-8 : sans elle, Excel affiche mal les accents.
-                await File.WriteAllTextAsync(path, isCsv ? FindingsCsv.Build(after, privacy) : after.ToJson(privacy), new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: isCsv));
+                await File.WriteAllTextAsync(path, isCsv ? FindingsCsv.Build(after, privacy, RegionalCulture) : after.ToJson(privacy), new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: isCsv));
                 StatusText = T("Constats enregistrés : {0}", path);
                 return;
             }

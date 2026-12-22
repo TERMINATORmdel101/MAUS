@@ -140,6 +140,105 @@ public class HtmlReportTests
     }
 
     [Fact]
+    public void A_wanted_finding_says_what_it_was_and_the_score_says_it_does_not_count()
+    {
+        var report = Report(FindingStatus.Ok, "0") with
+        {
+            Modules =
+            [
+                new ModuleResult("M04", "Protection",
+                    [new Finding { Id = "M04.a", Title = "Réglage choisi", Status = FindingStatus.Info, AcknowledgedFrom = FindingStatus.Problem, Explanation = "e" }], TimeSpan.Zero),
+            ],
+        };
+
+        var html = HtmlReport.Build(new HtmlReportInput { After = report });
+
+        Assert.Contains("<span class=\"tag\">Voulu (était : Problème)</span>", html, StringComparison.Ordinal);
+        Assert.Contains("<p class=\"was\">1 constat marqué « voulu » ne compte pas dans ce score.</p>", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("À traiter", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("ne compte pas dans ce score", HtmlReport.Build(new HtmlReportInput { After = Report(FindingStatus.Ok, "0") }), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void The_header_gives_the_memory_and_never_the_model_of_the_pc()
+    {
+        var report = Report(FindingStatus.Ok, "0") with
+        {
+            Modules =
+            [
+                new ModuleResult("M08", "BIOS", [new Finding { Id = "M08.board", Title = "PC", Status = FindingStatus.Info, Current = "Modèle d'essai", Explanation = "e" }], TimeSpan.Zero),
+                new ModuleResult("M10", "Mémoire", [new Finding { Id = "M10.capacity", Title = "Quantité", Status = FindingStatus.Info, Current = "16 Go au total", Explanation = "e" }], TimeSpan.Zero),
+            ],
+        };
+
+        var html = HtmlReport.Build(new HtmlReportInput { After = report });
+
+        var header = html[..html.IndexOf("En résumé", StringComparison.Ordinal)];
+        Assert.Contains("<p>Mémoire : 16 Go au total</p>", header, StringComparison.Ordinal);
+        Assert.DoesNotContain("Modèle d&#39;essai", header, StringComparison.Ordinal);
+        Assert.DoesNotContain("Numéro-secret-123", html, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void What_needs_attention_comes_first_red_then_orange_once_per_subject()
+    {
+        static Finding Found(string id, FindingStatus status) => new()
+        {
+            Id = id, Title = "Titre " + id, Status = status, Current = "Valeur " + id, Advice = "Conseil " + id, Callout = "Avant " + id, Explanation = "e",
+        };
+        var report = Report(FindingStatus.Ok, "0") with
+        {
+            Modules =
+            [
+                new ModuleResult("M01", "Sécurité", [Found("M01.secure-boot", FindingStatus.Warning), Found("M01.bleu", FindingStatus.Improvable)], TimeSpan.Zero),
+                new ModuleResult("M08", "BIOS", [Found("M08.secure-boot", FindingStatus.Problem), Found("M08.orange", FindingStatus.Warning)], TimeSpan.Zero),
+            ],
+        };
+
+        var html = HtmlReport.Build(new HtmlReportInput { After = report });
+
+        var start = html.IndexOf("<h2>À traiter</h2>", StringComparison.Ordinal);
+        Assert.True(start > html.IndexOf("En résumé", StringComparison.Ordinal));
+        var todo = html[start..html.IndexOf("Constats détaillés", StringComparison.Ordinal)];
+        var red = todo.IndexOf("Titre M08.secure-boot", StringComparison.Ordinal);
+        Assert.True(red > 0 && red < todo.IndexOf("Titre M08.orange", StringComparison.Ordinal));
+        Assert.Contains("Constaté : Valeur M08.orange", todo, StringComparison.Ordinal);
+        Assert.Contains("→ Conseil M08.orange", todo, StringComparison.Ordinal);
+        Assert.Contains("Avant M08.orange", todo, StringComparison.Ordinal);
+        Assert.DoesNotContain("M01.secure-boot", todo, StringComparison.Ordinal);
+        Assert.DoesNotContain("M01.bleu", todo, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void What_needs_attention_shows_a_subject_of_several_groups_only_once()
+    {
+        static Finding Found(string id, FindingStatus status) => new() { Id = id, Title = "Titre " + id, Status = status, Explanation = "e" };
+        var report = Report(FindingStatus.Ok, "0") with
+        {
+            Modules =
+            [
+                new ModuleResult("M01", "Sécurité", [Found("M01.wu-auto-update", FindingStatus.Problem)], TimeSpan.Zero),
+                new ModuleResult("M03", "Mises à jour", [Found("M03.automatic-updates", FindingStatus.Warning)], TimeSpan.Zero),
+            ],
+        };
+
+        var html = HtmlReport.Build(new HtmlReportInput { After = report });
+
+        var todo = html[html.IndexOf("<h2>À traiter</h2>", StringComparison.Ordinal)..html.IndexOf("Constats détaillés", StringComparison.Ordinal)];
+        Assert.Contains("Titre M01.wu-auto-update", todo, StringComparison.Ordinal);
+        Assert.DoesNotContain("M03.automatic-updates", todo, StringComparison.Ordinal);
+        Assert.Equal("M01.wu-auto-update", Assert.Single(HealthScore.Explain(report.Modules).Lines).FindingId);
+    }
+
+    [Fact]
+    public void The_footer_asks_to_read_the_report_before_sending_it()
+    {
+        var html = HtmlReport.Build(new HtmlReportInput { After = Report(FindingStatus.Ok, "0") });
+
+        Assert.Contains("un nom donné à un appareil peut rester : relisez avant d&#39;envoyer.", html, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void The_score_fills_a_ring_and_each_module_shows_its_counts()
     {
         var html = HtmlReport.Build(new HtmlReportInput { After = Report(FindingStatus.Problem, "0") });

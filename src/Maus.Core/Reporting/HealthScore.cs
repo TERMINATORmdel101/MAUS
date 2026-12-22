@@ -98,6 +98,23 @@ public static class HealthScore
     public static string? SubjectOf(string findingId) =>
         SameSubject.FirstOrDefault(group => group.Contains(findingId, StringComparer.Ordinal))?[0];
 
+    /// <summary>
+    /// Les constats, chaque sujet une seule fois, dans l'ordre reçu : seul le plus grave de chaque groupe reste. Un constat peut être
+    /// dans plusieurs groupes, et tous comptent. Règle commune au score et à la partie « À traiter » du rapport.
+    /// </summary>
+    public static IReadOnlyList<Finding> OncePerSubject(IEnumerable<Finding> findings)
+    {
+        ArgumentNullException.ThrowIfNull(findings);
+        var kept = findings.ToList();
+        foreach (var group in SameSubject)
+        {
+            var duplicates = kept.Where(f => group.Contains(f.Id, StringComparer.Ordinal)).OrderByDescending(GravityOf).Skip(1).ToList();
+            kept.RemoveAll(duplicates.Contains);
+        }
+
+        return kept;
+    }
+
     /// <summary>Points retirés par un constat selon sa gravité retenue.</summary>
     public static double PointsFor(Severity gravity) => gravity switch
     {
@@ -195,6 +212,16 @@ public static class HealthScore
             : Plural(count, T("{0} contrôle non lu ne compte pas dans ce score."), T("{0} contrôles non lus ne comptent pas dans ce score."));
     }
 
+    /// <summary>Constats marqués « voulus » : ils ne retirent aucun point, et le rapport le dit près du score. <c>null</c> s'il n'y en a aucun.</summary>
+    public static string? WantedNote(IEnumerable<ModuleResult> results)
+    {
+        ArgumentNullException.ThrowIfNull(results);
+        var count = results.SelectMany(r => r.Findings).Count(f => f.AcknowledgedFrom is not null);
+        return count == 0
+            ? null
+            : Plural(count, T("{0} constat marqué « voulu » ne compte pas dans ce score."), T("{0} constats marqués « voulus » ne comptent pas dans ce score."));
+    }
+
     /// <summary>
     /// Détail d'un score partiel pour « Pourquoi ce score ? » : la phrase de <see cref="PartialNote"/>, chaque module non
     /// vérifié avec sa raison, puis ce que cela change ; <c>null</c> quand tous les modules ont été vérifiés.
@@ -220,17 +247,10 @@ public static class HealthScore
     public static ScoreBreakdown Explain(IEnumerable<ModuleResult> results)
     {
         var all = results.ToList();
-        var costly = all.SelectMany(r => r.Findings)
-            .Select(f => (Finding: f, Gravity: GravityOf(f)))
-            .Where(x => x.Gravity > Severity.Info)
-            .ToList();
-
         // Même sujet vu par deux modules : on garde le constat le plus grave, une seule fois.
-        foreach (var group in SameSubject)
-        {
-            var duplicates = costly.Where(x => group.Contains(x.Finding.Id, StringComparer.Ordinal)).OrderByDescending(x => x.Gravity).Skip(1).ToList();
-            costly.RemoveAll(x => duplicates.Contains(x));
-        }
+        var costly = OncePerSubject(all.SelectMany(r => r.Findings).Where(f => GravityOf(f) > Severity.Info))
+            .Select(f => (Finding: f, Gravity: GravityOf(f)))
+            .ToList();
 
         var lines = costly.Where(x => x.Gravity >= Severity.Medium)
             .Select(x => new ScoreLine(x.Finding.Id, x.Finding.Title, x.Gravity, PointsFor(x.Gravity)))

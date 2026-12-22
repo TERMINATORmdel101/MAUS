@@ -17,6 +17,11 @@
     <ProjectReference Include="..\..\src\Maus.App\Maus.App.csproj" />
   </ItemGroup>
 
+  <!-- Les faux lecteurs des tests de Maus.Core : l'accueil se vérifie avec les constats d'un vrai module. -->
+  <ItemGroup>
+    <Compile Include="..\Maus.Core.Tests\Fakes.cs" Link="Fakes.cs" />
+  </ItemGroup>
+
   <ItemGroup>
     <Using Include="System.IO" />
     <Using Include="Xunit" />
