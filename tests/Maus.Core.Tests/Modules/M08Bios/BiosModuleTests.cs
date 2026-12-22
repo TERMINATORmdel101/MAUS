@@ -429,11 +429,38 @@ public class BiosModuleTests
 
         Assert.Equal((status, "en cours (InProgress)"), (finding.Status, finding.Current));
         Assert.Contains(advice, finding.Advice, StringComparison.Ordinal);
-        Assert.Equal(advice == "dernier BIOS", finding.Advice!.Contains("BIOS", StringComparison.Ordinal));
+        Assert.Equal(advice == "dernier BIOS", finding.Advice!.Contains("dernier BIOS", StringComparison.Ordinal));
+        Assert.Equal(status == FindingStatus.Info, finding.Advice!.Contains("Le fabricant peut aussi proposer une mise à jour du BIOS", StringComparison.Ordinal));
 
         // Certificats déjà en place : cet avis ne change rien.
         registry.Set(RegistryHive.LocalMachine, BiosModule.ServicingKey, "UEFICA2023Status", "Updated");
         Assert.Equal(FindingStatus.Ok, Single(await Detect(Context(MsiDesktop, registry: registry)), "M08.ca2023-status").Status);
+    }
+
+    /// <summary>Déploiement mis en pause par Microsoft : l'événement 1802 en donne la raison, les trois lignes sont des informations. Tout autre échec reste orange.</summary>
+    [Theory]
+    [InlineData("Temporarily Paused", 1802, FindingStatus.Info, FindingStatus.Info)]
+    [InlineData("Temporarily Paused", 1795, FindingStatus.Info, FindingStatus.Warning)]
+    [InlineData("Temporarily Paused", 1796, FindingStatus.Info, FindingStatus.Warning)]
+    [InlineData("Temporarily Paused", 1803, FindingStatus.Info, FindingStatus.Warning)]
+    [InlineData("High Confidence", 1802, FindingStatus.Warning, FindingStatus.Warning)]
+    public async Task A_known_issue_is_informative_only_while_microsoft_pauses_the_rollout(string confidence, int eventId, FindingStatus certificates, FindingStatus failure)
+    {
+        var registry = Registry(status: "InProgress", capable: 1, error: 0x80070015)
+            .Set(RegistryHive.LocalMachine, BiosModule.ServicingKey, "UEFICA2023ErrorEvent", eventId)
+            .Set(RegistryHive.LocalMachine, BiosModule.ServicingKey, "ConfidenceLevel", confidence);
+
+        var findings = await Detect(Context(MsiDesktop, registry: registry, events: Events((eventId, 10))));
+
+        Assert.Equal(certificates, Single(findings, "M08.ca2023-status").Status);
+        Assert.Equal((failure, "code 0x80070015"), (Single(findings, "M08.ca2023-error").Status, Single(findings, "M08.ca2023-error").Current));
+        var journal = Single(findings, "M08.secure-boot-events");
+        Assert.Equal(failure, journal.Status);
+        Assert.StartsWith($"événement {eventId} (", journal.Current, StringComparison.Ordinal);
+
+        var ids = new[] { "M08.ca2023-status", "M08.ca2023-error", "M08.secure-boot-events" };
+        var verdict = Maus.Core.Simple.SimpleVerdict.From([new ModuleResult("M08", "BIOS", findings, TimeSpan.Zero, null)], null);
+        Assert.Equal(failure != FindingStatus.Info, verdict.Repair.Concat(verdict.DoItYourself).Any(l => ids.Contains(l.FindingId)));
     }
 
     [Fact]

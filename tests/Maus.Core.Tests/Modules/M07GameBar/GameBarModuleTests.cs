@@ -321,6 +321,12 @@ public class GameBarModuleTests
         var allowed = Single(await Detect(DefaultRegistry().Set(Hklm, GameDvrPolicy, "AllowGameDVR", 1), packages), "M07.gamedvr-policy");
         Assert.Equal(FindingStatus.Ok, allowed.Status);
         Assert.Equal("enregistrement autorisé", allowed.Current);
+        Assert.Contains("elle l'autorise", allowed.Explanation, StringComparison.Ordinal);
+        Assert.DoesNotContain("n'est pas posée", allowed.Explanation, StringComparison.Ordinal);
+
+        var absent = Single(await Detect(DefaultRegistry(), packages), "M07.gamedvr-policy");
+        Assert.Equal((FindingStatus.Ok, "non configurée (enregistrement autorisé)"), (absent.Status, absent.Current));
+        Assert.Contains("n'est pas posée", absent.Explanation, StringComparison.Ordinal);
     }
 
     [Fact]

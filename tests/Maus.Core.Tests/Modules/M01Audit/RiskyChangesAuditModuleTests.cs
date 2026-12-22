@@ -662,6 +662,33 @@ public class RiskyChangesAuditModuleTests
         // Lot K7 : la correction reste proposée, non pré-cochée (écart Moyen) ; le constat n'est donc pas « corrigeable » d'emblée.
         Assert.False(finding.Fixable);
         Assert.False(pc.Module.Plan(audit, findings).Single(c => c.Id == "M01.wu-server").Recommended);
+
+        // Le conseil ne parle d'un serveur imposé que s'il l'est.
+        Assert.StartsWith("Retirer ces restes d'un ancien réglage", finding.Advice, StringComparison.Ordinal);
+        Assert.DoesNotContain("serveur imposé", finding.Advice, StringComparison.Ordinal);
+        pc.Registry.Set(Hklm, M01Pc.WuPolicy + @"\AU", "UseWUServer", 1);
+        Assert.StartsWith("Retirer ce serveur imposé", (await pc.RunAsync("M01.wu-server")).Advice, StringComparison.Ordinal);
+    }
+
+    /// <summary>Durée de pause allongée : « Reprendre les mises à jour » seulement si une pause est en cours, comme dans la correction.</summary>
+    [Theory]
+    [InlineData(null, false)]
+    [InlineData("2026-01-01T10:00:00Z", false)]
+    [InlineData("pas une date", false)]
+    [InlineData("2026-10-04T10:00:00Z", true)]
+    public async Task The_pause_advice_speaks_of_resuming_only_during_a_pause(string? expiry, bool paused)
+    {
+        var pc = new M01Pc();
+        pc.Registry.Set(Hklm, M01Pc.UxSettings, "FlightSettingsMaxPauseDays", 7300);
+        if (expiry is not null)
+        {
+            pc.Registry.Set(Hklm, M01Pc.UxSettings, "PauseUpdatesExpiryTime", expiry);
+        }
+
+        var finding = await pc.RunAsync("M01.wu-pause");
+
+        Assert.Equal((FindingStatus.Problem, "durée maximale de pause portée à 7300 jours"), (finding.Status, finding.Current));
+        Assert.StartsWith(paused ? "Reprendre les mises à jour" : "Remettre la durée de pause prévue par Windows", finding.Advice, StringComparison.Ordinal);
     }
 
     [Fact]

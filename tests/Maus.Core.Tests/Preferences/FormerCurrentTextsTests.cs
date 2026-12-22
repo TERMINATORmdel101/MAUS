@@ -312,6 +312,41 @@ public sealed class FormerCurrentTextsTests
         Assert.Null(Marked(finding.Id, start + "Git", language).AcknowledgementFor(finding));
     });
 
+    /// <summary>La 0.8.8.1 ne mettait pas ces quatre logiciels en tête de liste : la marque posée sur son texte vaut toujours pour la même liste, et pour elle seule.</summary>
+    [Theory]
+    [InlineData("Mozilla Thunderbird", "Mozilla.Thunderbird")]
+    [InlineData("NanaZip", "M2Team.NanaZip")]
+    [InlineData("PeaZip", "Giorgiotani.Peazip")]
+    [InlineData("PotPlayer", "Daum.PotPlayer")]
+    public async Task A_mark_on_the_former_order_of_programs_still_holds(string name, string package)
+    {
+        const string Folder = @"C:\Program Files\WindowsApps\Microsoft.DesktopAppInstaller_1.24.0.0_x64__8wekyb3d8bbwe";
+        async Task<Finding> Read(string available)
+        {
+            string Row(string app, string id, string from, string to) => $"{app,-35}{id,-22}{from,-10}{to,-11}winget\r\n";
+            var list = Row("Nom", "ID", "Version", "Disponible").Replace("winget", "Source", StringComparison.Ordinal) + new string('-', 86) + "\r\n"
+                + Row("Audacity", "Audacity.Audacity", "3.5.1", "3.6.0")
+                + Row("Mozilla Firefox", "Mozilla.Firefox", "129.0", "130.0")
+                + Row(name, package, "1.0", available)
+                + "3 mises à niveau disponibles.\r\n";
+            var packages = new FakePackages();
+            packages.Packages.Add(new InstalledPackage("Microsoft.DesktopAppInstaller", "Microsoft.DesktopAppInstaller_8wekyb3d8bbwe", "1.24.0.0", "CN=Microsoft", Folder));
+            var context = TestContext.Create(
+                commands: new FakeCommands().Answer($@"{Folder}\winget.exe {string.Join(' ', Winget.ListArguments)}", list),
+                packages: packages,
+                files: new FakeFiles().AddFile(Folder + @"\winget.exe", string.Empty),
+                elevated: false);
+            return Assert.Single(await new SoftwareUpdatesModule(@"C:\Program Files").DetectAsync(context, CancellationToken.None));
+        }
+
+        var finding = await Read("2.0");
+        var marked = Marked(finding.Id, $"3 logiciel(s) : Mozilla Firefox (129.0 → 130.0), Audacity (3.5.1 → 3.6.0), {name} (1.0 → 2.0)", "fr");
+
+        Assert.Equal($"3 logiciels : Mozilla Firefox (129.0 → 130.0), {name} (1.0 → 2.0), Audacity (3.5.1 → 3.6.0)", finding.Current);
+        Assert.NotNull(marked.AcknowledgementFor(finding));
+        Assert.Null(marked.AcknowledgementFor(await Read("2.1")));
+    }
+
     /// <summary>Le compte des programmes non signés s'écrivait « programme(s) non signé(s) » : la marque vaut toujours pour les mêmes programmes, et pour eux seuls.</summary>
     [Theory]
     [InlineData("fr", "1 programme(s) non signé(s) : ", "1 programme non signé : ")]

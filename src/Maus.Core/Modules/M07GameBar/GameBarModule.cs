@@ -424,7 +424,9 @@ public sealed class GameBarModule : IFixableModule
                     Severity = Severity.Info,
                     Current = value is null ? T("non configurée (enregistrement autorisé)") : T("enregistrement autorisé"),
                     Expected = x3d ? x3dExpected : T("non configurée, ou 0 si vous n'utilisez ni l'app Xbox ni le Game Pass"),
-                    Explanation = T("Cette stratégie peut interdire l'enregistrement des jeux pour tous les utilisateurs. Elle n'est pas posée.") + PolicyName,
+                    Explanation = (value is null
+                        ? T("Cette stratégie peut interdire l'enregistrement des jeux pour tous les utilisateurs. Elle n'est pas posée.")
+                        : T("Cette stratégie peut interdire l'enregistrement des jeux pour tous les utilisateurs. Ici, elle l'autorise.")) + PolicyName,
                 };
             }
 

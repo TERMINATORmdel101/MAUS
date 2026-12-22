@@ -451,7 +451,8 @@ public sealed partial class RiskyChangesAuditModule
             return JudgeStartup(seen, labels, cause, context.IsElevated, context.Hardware.IsManaged) with
             {
                 // Une marque posée depuis garde les entrées citées et le nombre de celles qui se lancent : elle tient quand l'une d'elles est
-                // désactivée, et tombe quand une autre s'ajoute ou qu'une entrée désactivée se relance.
+                // désactivée, et tombe quand une autre s'ajoute ou quand plus d'entrées se lancent qu'au jour de la marque. Une entrée citée
+                // qui se relance pendant qu'une autre est désactivée laisse le même nombre : la marque tient.
                 State = new WantedState(
                     string.Join('|', toReport.Select(i => $"{i.Verdict}:{i.Key}").Order(StringComparer.Ordinal)),
                     toReport.Count(i => !i.Disabled)),

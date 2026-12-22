@@ -287,6 +287,10 @@ public class SecurityTradeoffModuleTests
 
         Assert.Equal("Riot Vanguard", Get(findings, "M13.anti-cheat").Current);
         Assert.Contains("Riot Vanguard est installé : si un jeu protégé refuse de se lancer, activez-la.", Get(findings, "M13.memory-integrity").Advice, StringComparison.Ordinal);
+
+        // Rien à garder active : seul le constat de l'intégrité de la mémoire dit quoi faire. État non lu : le conseil reste.
+        Assert.Null(Get(findings, "M13.anti-cheat").Advice);
+        Assert.StartsWith("Gardez l'intégrité de la mémoire active", Get(await Run(registry), "M13.anti-cheat").Advice, StringComparison.Ordinal);
     }
 
     [Fact]

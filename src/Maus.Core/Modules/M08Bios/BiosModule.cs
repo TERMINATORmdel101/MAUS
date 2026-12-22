@@ -39,7 +39,10 @@ public sealed class BiosModule : IAuditModule
     internal const int SecureBootPending = 1801;
 
     /// <summary>Échecs de la mise à jour (voir <see cref="SecureBootUpdated"/>) : 1795, 1796, 1802, 1803.</summary>
-    internal static readonly int[] SecureBootFailures = [1795, 1796, 1802, 1803];
+    internal static readonly int[] SecureBootFailures = [1795, 1796, SecureBootKnownIssue, 1803];
+
+    /// <summary>Mise à jour bloquée par un problème connu du microprogramme (voir <see cref="SecureBootUpdated"/>).</summary>
+    internal const int SecureBootKnownIssue = 1802;
 
     /// <summary>
     /// Windows n'a pas appliqué une mise à jour de Secure Boot, car elle ferait passer BitLocker en récupération : ni un échec du
@@ -117,7 +120,7 @@ public sealed class BiosModule : IAuditModule
         var startupMode = _startupMode.Read();
         var (secureBootFinding, secureBootEnabled) = DetectSecureBoot(context.Registry, startupMode);
         var servicing = ReadServicing(context.Registry);
-        var (servicingEvents, waitsForBitLocker) = DetectServicingEvents(context, secureBootEnabled, target);
+        var (servicingEvents, waitsForBitLocker) = DetectServicingEvents(context, secureBootEnabled, servicing.IsPaused, target);
         findings.Add(DetectCertificateStatus(servicing, secureBootEnabled, waitsForBitLocker || servicing.StoppedByBitLocker, target));
         findings.Add(DetectFirmwareError(servicing, secureBootEnabled, target));
         findings.Add(servicingEvents);
@@ -507,13 +510,15 @@ public sealed class BiosModule : IAuditModule
         };
 
         // En pause : Microsoft écrit « No action is needed », la mise à jour reprendra seule (https://support.microsoft.com/help/5087130).
-        if (servicing.ConfidenceIs("Temporarily Paused"))
+        // Une mise à jour du micrologiciel peut aussi lever le problème (https://support.microsoft.com/help/5016061, lue le 22/12/2026).
+        if (servicing.IsPaused)
         {
             return finding with
             {
                 Status = FindingStatus.Info,
                 Severity = Severity.Info,
-                Advice = T("Microsoft a mis ce déploiement en pause pour ce modèle de PC à cause d'un problème connu ; il reprendra seul. Vous n'avez rien à faire."),
+                Advice = T("Microsoft a mis ce déploiement en pause pour ce modèle de PC à cause d'un problème connu ; il reprendra seul. " +
+                    "Le fabricant peut aussi proposer une mise à jour du BIOS qui corrige ce problème."),
                 SettingsPage = null,
             };
         }
@@ -567,7 +572,7 @@ public sealed class BiosModule : IAuditModule
             };
         }
 
-        var severity = secureBootEnabled == true ? Severity.Medium : Severity.Info;
+        var severity = secureBootEnabled == true && !(servicing.IsPaused && servicing.ErrorEvent == SecureBootKnownIssue) ? Severity.Medium : Severity.Info;
         return new Finding
         {
             Id = id,
@@ -585,7 +590,7 @@ public sealed class BiosModule : IAuditModule
         };
     }
 
-    private static (Finding Finding, bool WaitsForBitLocker) DetectServicingEvents(AuditContext context, bool? secureBootEnabled, BiosTarget target)
+    private static (Finding Finding, bool WaitsForBitLocker) DetectServicingEvents(AuditContext context, bool? secureBootEnabled, bool paused, BiosTarget target)
     {
         const string id = "M08.secure-boot-events";
         var title = T("Journal Système : mise à jour Secure Boot");
@@ -624,10 +629,11 @@ public sealed class BiosModule : IAuditModule
         var lastFailure = events.Where(e => SecureBootFailures.Contains(e.Id) && SinceSuccess(e)).OrderByDescending(e => e.TimeCreated).FirstOrDefault();
         if (lastFailure is not null && !waits.Any(w => w.TimeCreated > lastFailure.TimeCreated && (w.Id == SecureBootBitLocker || boot is not null)))
         {
-            var severity = secureBootEnabled == true ? Severity.Medium : Severity.Info;
+            // Pendant une pause décidée par Microsoft, 1802 en donne la raison (KB5016061) : une information. Tout autre échec reste à signaler.
+            var severity = secureBootEnabled == true && !(paused && lastFailure.Id == SecureBootKnownIssue) ? Severity.Medium : Severity.Info;
             var (what, advice) = lastFailure.Id switch
             {
-                1802 => (T("mise à jour bloquée par un problème connu du firmware"),
+                SecureBootKnownIssue => (T("mise à jour bloquée par un problème connu du firmware"),
                     T("Windows indique que la mise à jour est bloquée par un problème connu du firmware : vérifiez auprès du fabricant de l'appareil s'il existe une mise à jour du BIOS qui le corrige. ")),
                 1803 => (T("clé KEK de l'appareil introuvable"),
                     T("Windows ne trouve pas de clé KEK signée pour cet appareil : vérifiez auprès du fabricant de l'appareil que cette clé est bien fournie. ")),
@@ -1026,6 +1032,9 @@ public sealed class BiosModule : IAuditModule
     private sealed record ServicingState(string? Status, int? Capable, int? Error, int? ErrorEvent, string? Confidence, bool Denied)
     {
         public bool StoppedByBitLocker => Error is not (null or 0) && ErrorEvent == SecureBootBitLocker;
+
+        /// <summary>Microsoft a mis le déploiement en pause pour ce modèle de PC, et les certificats ne sont pas encore en place.</summary>
+        public bool IsPaused => ConfidenceIs("Temporarily Paused") && !string.Equals(Status, "Updated", StringComparison.OrdinalIgnoreCase);
 
         /// <summary>Compare le début seulement : le tiret qui précède la suite (« Known Limitation », « More Data Needed ») n'est pas toujours le même.</summary>
         public bool ConfidenceIs(string start) => Confidence?.StartsWith(start, StringComparison.OrdinalIgnoreCase) == true;

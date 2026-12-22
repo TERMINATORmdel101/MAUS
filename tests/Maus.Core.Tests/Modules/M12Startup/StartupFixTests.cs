@@ -39,6 +39,26 @@ public class StartupFixTests
         Assert.Equal(2, applied.AppliedCount);
     }
 
+    /// <summary>EA app se lance par l'un ou l'autre de ces fichiers, sous la même valeur Run.</summary>
+    [Theory]
+    [InlineData("EADesktop.exe")]
+    [InlineData("EALauncher.exe")]
+    public async Task Ea_app_is_known_by_each_of_its_files(string file)
+    {
+        var exe = @"C:\Program Files\Electronic Arts\EA Desktop\EA Desktop\" + file;
+        var audit = TestContext.Create(
+            new FakeRegistry().Set(RegistryHive.CurrentUser, Run, "EADM", $"\"{exe}\" -silent"),
+            files: new FakeFiles().AddFile(exe).SetVersionInfo(exe, "Electronic Arts", "EA app"));
+        var module = new StartupAppsModule(new FakeStartupEnvironment());
+
+        var findings = await module.DetectAsync(audit, CancellationToken.None);
+        var change = Assert.Single(module.Plan(audit, findings));
+
+        var entry = findings.Single(f => f.Id == change.Id);
+        Assert.Equal(("EA app (lanceur de jeux)", FindingStatus.Improvable), (entry.Title, entry.Status));
+        Assert.True(change.Recommended);
+    }
+
     /// <summary>Le nom d'un logiciel connu ne suffit pas à cocher d'avance : c'est le fichier lancé qui dit de quel programme il s'agit.</summary>
     [Theory]
     [InlineData("Sauvegarde Steam.cmd", null, "Sauvegarde Steam.cmd (non répertorié)", false)]

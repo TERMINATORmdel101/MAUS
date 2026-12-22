@@ -84,7 +84,7 @@ public sealed class SecurityTradeoffModule : Fixes.IFixableModule
             EvaluateCpuMitigations(registry).OfferFix(context),
             EvaluateDriverBlocklist(registry, deviceGuard?.IsMemoryIntegrityRunning == true),
             EvaluateMemoryIntegrity(deviceGuard, deviceGuardDenied, configuration, antiCheats),
-            DescribeAntiCheats(antiCheats),
+            DescribeAntiCheats(antiCheats, deviceGuard?.IsMemoryIntegrityRunning != false),
             DescribeModeBasedExecution(deviceGuard, deviceGuardDenied),
             DescribeVbs(deviceGuard, deviceGuardDenied),
             DescribeUefiLock(configuration),
@@ -316,7 +316,8 @@ public sealed class SecurityTradeoffModule : Fixes.IFixableModule
         };
     }
 
-    private static Finding DescribeAntiCheats(List<string>? antiCheats)
+    /// <param name="mayBeRunning">Faux quand l'intégrité de la mémoire ne tourne pas : son propre constat dit alors quoi faire.</param>
+    private static Finding DescribeAntiCheats(List<string>? antiCheats, bool mayBeRunning)
     {
         const string id = "M13.anti-cheat";
         var title = T("Anti-triche noyau (Riot Vanguard, FACEIT)");
@@ -335,7 +336,7 @@ public sealed class SecurityTradeoffModule : Fixes.IFixableModule
             Status = FindingStatus.Info,
             Current = detected ? string.Join(", ", antiCheats) : T("aucun détecté"),
             Explanation = T("Riot Vanguard (Valorant) et FACEIT surveillent le noyau de Windows. Ils peuvent refuser de fonctionner si l'intégrité de la mémoire ou la VBS est coupée."),
-            Advice = detected
+            Advice = detected && mayBeRunning
                 ? T("Gardez l'intégrité de la mémoire active : la couper risque d'empêcher vos jeux de se lancer. MAUS ne bloque rien, le choix vous revient.")
                 : null,
         };

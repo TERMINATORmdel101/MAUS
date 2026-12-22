@@ -27,6 +27,9 @@ public sealed class SoftwareUpdatesModule : IAuditModule
         "Oracle.JavaRuntimeEnvironment", "Oracle.JDK", "EclipseAdoptium.", "Notepad++.Notepad++", "Microsoft.Office", "TheDocumentFoundation.LibreOffice",
     ];
 
+    /// <summary>Débuts d'identifiants que la 0.8.8.1 ne mettait pas en tête de liste : ils ne servent qu'à redonner son texte (<see cref="Finding.FormerCurrent"/>).</summary>
+    private static readonly string[] ExposedSince089 = ["M2Team.NanaZip", "Giorgiotani.Peazip", "Daum.PotPlayer", "Mozilla.Thunderbird"];
+
     private readonly string _programFiles;
 
     public SoftwareUpdatesModule()
@@ -113,14 +116,15 @@ public sealed class SoftwareUpdatesModule : IAuditModule
     {
         var exposed = updates.Where(IsExposed).ToList();
         var severity = exposed.Count > 0 ? Severity.Medium : Severity.Low;
-        var listed = string.Join(", ", exposed.Concat(updates.Except(exposed)).Take(10)
+        string Listed(IReadOnlyList<SoftwareUpdate> first) => string.Join(", ", first.Concat(updates.Except(first)).Take(10)
             .Select(u => T("{0} ({1} → {2})", u.Name, u.Version, u.Available))) + (updates.Count > 10 ? "…" : string.Empty);
+        var formerlyExposed = exposed.Where(u => !ExposedSince089.Any(prefix => u.Id.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))).ToList();
 
         // winget garde à part les logiciels qu'il ne met à jour que s'ils sont nommés (Winget.Parse ne les lit pas) : la phrase ne
         // parle donc que de sa liste normale.
         var current = updates.Count == 0
             ? T("winget ne propose aucune mise à jour dans sa liste normale")
-            : T("{0} : {1}", Plural(updates.Count, T("{0} logiciel"), T("{0} logiciels")), listed);
+            : T("{0} : {1}", Plural(updates.Count, T("{0} logiciel"), T("{0} logiciels")), Listed(exposed));
         return new Finding
         {
             Id = id,
@@ -130,8 +134,8 @@ public sealed class SoftwareUpdatesModule : IAuditModule
             Severity = severity,
             Current = current,
 
-            // Le compte s'écrivait « logiciel(s) » : une marque « voulu » posée sur ce texte tient toujours.
-            FormerCurrent = updates.Count == 0 ? null : T("{0} logiciel(s) : {1}", updates.Count, listed),
+            // Le compte s'écrivait « logiciel(s) », et quatre logiciels n'étaient pas encore mis en tête : une marque « voulu » posée sur ce texte tient toujours.
+            FormerCurrent = updates.Count == 0 ? null : T("{0} logiciel(s) : {1}", updates.Count, Listed(formerlyExposed)),
             Expected = T("à jour"),
             Explanation = T("Les mises à jour des logiciels corrigent surtout des failles de sécurité et des bugs ; elles ne rendent pas le PC "
                 + "plus rapide. Les plus importantes concernent ce qui ouvre des pages ou des fichiers venus d'Internet : navigateurs, "

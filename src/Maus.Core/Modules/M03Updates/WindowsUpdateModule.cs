@@ -174,7 +174,7 @@ public sealed class WindowsUpdateModule : IAuditModule
         var lastInstall = DetectLastInstall(context.Cim, today);
         var defender = DetectDefenderSignatures(context.Cim);
         var latestToggle = DetectLatestUpdatesToggle(context.Registry);
-        var source = DetectUpdateSource(context.Registry);
+        var source = DetectUpdateSource(context.Registry, context.Hardware.IsManaged);
         var hold = DetectSafeguardHold(context.Registry);
         var history = await readingHistory.ConfigureAwait(false);
         var search = await searching.ConfigureAwait(false);
@@ -289,8 +289,25 @@ public sealed class WindowsUpdateModule : IAuditModule
                 advice = T("{0} Installez la version suivante de Windows 11 dès qu'elle est proposée dans Paramètres > Windows Update.", status);
             }
 
+            // Version visée par une stratégie : le délai imposé ne joue plus. Égale à la version installée ou plus ancienne, elle garde celle-ci ;
+            // plus récente, Windows la propose. Absente du catalogue, elle peut être plus récente que lui : rien n'est affirmé.
+            var pinned = TargetRelease(registry);
+            var pinnedRelease = catalog.Releases.FirstOrDefault(r => string.Equals(r.Version, pinned, StringComparison.OrdinalIgnoreCase));
+            if (pinnedRelease?.Build <= release.Build)
+            {
+                advice += T(" Sur ce PC, un réglage imposé à Windows le garde en version {0} : tant qu'il est en place, la version suivante peut ne pas "
+                    + "apparaître dans Windows Update.", release.Version);
+                explanation += AdviceTexts.InRegistry("TargetReleaseVersion", "TargetReleaseVersionInfo");
+            }
+
+            // Windows propose la version visée, pas celle que MAUS nommerait : aucun nom, aucun package.
+            else if (pinnedRelease?.Build < advised?.Build)
+            {
+                advice = T("{0} Installez la version suivante de Windows 11 dès qu'elle est proposée dans Paramètres > Windows Update.", status);
+            }
+
             // Le délai court depuis la sortie de la version : une fois écoulé, il n'explique plus une absence dans Windows Update.
-            if (FeatureUpdateDeferralDays(registry) is { } delay && (advised?.Released is not { } released || released.AddDays(delay) > today))
+            else if (pinned is null && FeatureUpdateDeferralDays(registry) is { } delay && (advised?.Released is not { } released || released.AddDays(delay) > today))
             {
                 advice += T(" Sur ce PC, un réglage imposé à Windows retarde les nouvelles versions de Windows de {0} après leur sortie : "
                     + "celle-ci peut donc ne pas encore apparaître dans Windows Update.", Plural(delay, T("jour"), T("jours")));
@@ -326,6 +343,27 @@ public sealed class WindowsUpdateModule : IAuditModule
             return registry.GetDword(RegistryHive.LocalMachine, PolicyKey, "DeferFeatureUpdates") == 1
                 && registry.GetDword(RegistryHive.LocalMachine, PolicyKey, "DeferFeatureUpdatesPeriodInDays") is { } days and >= 1 and <= 365
                     ? days
+                    : null;
+        }
+        catch (MausAccessDeniedException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Version de Windows visée par une stratégie (<c>TargetReleaseVersion</c> = 1) ; <c>null</c> sans version visée ou si la clé est illisible.
+    /// Une version visée plus ancienne que la version installée, ou une valeur non valide, arrête les mises à jour de fonctionnalités
+    /// tant que la stratégie n'est pas changée ; « When you specify target version policy, feature update deferrals won't be in effect » :
+    /// https://learn.microsoft.com/windows/deployment/update/waas-wufb-group-policy (lue le 22/12/2026).
+    /// </summary>
+    private static string? TargetRelease(IRegistryReader registry)
+    {
+        try
+        {
+            return registry.GetDword(RegistryHive.LocalMachine, PolicyKey, "TargetReleaseVersion") == 1
+                && registry.GetString(RegistryHive.LocalMachine, PolicyKey, "TargetReleaseVersionInfo")?.Trim() is { Length: > 0 } version
+                    ? version
                     : null;
         }
         catch (MausAccessDeniedException)
@@ -1148,20 +1186,26 @@ public sealed class WindowsUpdateModule : IAuditModule
         };
     }
 
-    private static Finding DetectUpdateSource(IRegistryReader registry)
+    /// <summary>Même distinction que le Module 1 (M01.wu-server) : seul un PC géré a un serveur « de l'organisation ».</summary>
+    private static Finding DetectUpdateSource(IRegistryReader registry, bool isManaged)
     {
         const string id = "M03.update-source";
         var title = T("Source des mises à jour");
+        bool imposed;
         string? server;
         try
         {
-            server = registry.GetDword(RegistryHive.LocalMachine, AuPolicyKey, "UseWUServer") == 1
-                ? registry.GetString(RegistryHive.LocalMachine, PolicyKey, "WUServer")
-                : null;
+            imposed = registry.GetDword(RegistryHive.LocalMachine, AuPolicyKey, "UseWUServer") == 1;
+            server = imposed ? registry.GetString(RegistryHive.LocalMachine, PolicyKey, "WUServer") : null;
         }
         catch (MausAccessDeniedException)
         {
             return Finding.AdminRequired(id, title, UpdateCategory);
+        }
+
+        if (string.IsNullOrWhiteSpace(server))
+        {
+            server = null;
         }
 
         return new Finding
@@ -1170,9 +1214,15 @@ public sealed class WindowsUpdateModule : IAuditModule
             Title = title,
             Category = UpdateCategory,
             Status = FindingStatus.Info,
-            Current = string.IsNullOrWhiteSpace(server) ? T("Windows Update (serveurs Microsoft)") : T("serveur de l'organisation (WSUS) : {0}", server),
-            Explanation = T("Les mises à jour viennent des serveurs de Microsoft, ou d'un serveur interne (WSUS) sur les PC d'entreprise. "
-                + "Dans ce cas, l'organisation choisit les mises à jour publiées."),
+            Current = !imposed ? T("Windows Update (serveurs Microsoft)")
+                : isManaged ? T("serveur de l'organisation (WSUS) : {0}", server ?? T("non précisé"))
+                : server is null ? T("UseWUServer = 1 sans adresse de serveur")
+                : T("serveur imposé : {0}", server),
+            Explanation = imposed && !isManaged
+                ? T("Un PC personnel reçoit ses mises à jour directement des serveurs de Microsoft. Certains scripts détournent Windows Update "
+                    + "vers un serveur d'entreprise (WSUS) inexistant pour bloquer toutes les mises à jour, y compris celles de sécurité.")
+                : T("Les mises à jour viennent des serveurs de Microsoft, ou d'un serveur interne (WSUS) sur les PC d'entreprise. "
+                    + "Dans ce cas, l'organisation choisit les mises à jour publiées."),
         };
     }
 

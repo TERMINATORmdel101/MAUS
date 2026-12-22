@@ -266,6 +266,90 @@ public class WindowsUpdateModuleTests
         Assert.Null((await Support(Delayed(1, 365), Pro25H2)).Advice);
     }
 
+    /// <summary>Windows gardé sur sa version par une stratégie : le conseil le dit, à la place du délai, qui ne joue plus.</summary>
+    [Fact]
+    public async Task A_policy_that_keeps_the_installed_version_is_said_in_the_advice()
+    {
+        const string Kept = "le garde en version 24H2";
+        const string Delay = "retarde les nouvelles versions";
+        async Task<Finding> Support(int? enabled, string? target, WindowsInfo? pc = null, bool denied = false, bool delay = true)
+        {
+            var registry = HealthyRegistry()
+                .Set(RegistryHive.LocalMachine, WindowsUpdateModule.PolicyKey, "DeferFeatureUpdates", delay ? 1 : 0)
+                .Set(RegistryHive.LocalMachine, WindowsUpdateModule.PolicyKey, "DeferFeatureUpdatesPeriodInDays", 365);
+            if (enabled is { } value)
+            {
+                registry.Set(RegistryHive.LocalMachine, WindowsUpdateModule.PolicyKey, "TargetReleaseVersion", value);
+            }
+
+            if (target is not null)
+            {
+                registry.Set(RegistryHive.LocalMachine, WindowsUpdateModule.PolicyKey, "TargetReleaseVersionInfo", target);
+            }
+
+            return Get(
+                await Detect(
+                    registry: denied ? registry.Deny(RegistryHive.LocalMachine, WindowsUpdateModule.PolicyKey) : registry,
+                    windows: pc ?? new WindowsInfo("Windows 11 Pro", "Professional", "24H2", 26100, 9711)),
+                "M03.windows-support");
+        }
+
+        // Version visée égale à la version installée ou plus ancienne, avec et sans délai.
+        foreach (var (target, delay) in new[] { ("24H2", true), (" 24h2 ", true), ("23H2", true), ("23H2", false) })
+        {
+            var kept = await Support(1, target, delay: delay);
+            Assert.Equal(FindingStatus.Warning, kept.Status);
+            Assert.Contains(Kept, kept.Advice, StringComparison.Ordinal);
+            Assert.DoesNotContain(Delay, kept.Advice, StringComparison.Ordinal);
+            Assert.DoesNotContain("TargetReleaseVersion", kept.Advice, StringComparison.Ordinal);
+            Assert.Contains("TargetReleaseVersion, TargetReleaseVersionInfo", kept.Explanation, StringComparison.Ordinal);
+            Assert.DoesNotContain("DeferFeatureUpdates", kept.Explanation, StringComparison.Ordinal);
+        }
+
+        // Version visée plus récente : Windows la propose, et le délai ne joue pas non plus.
+        var newer = await Support(1, "26H2");
+        Assert.DoesNotContain("un réglage imposé à Windows", newer.Advice, StringComparison.Ordinal);
+        Assert.Contains("26H2", newer.Advice, StringComparison.Ordinal);
+
+        // Version absente du catalogue : elle peut être plus récente que lui, rien n'est affirmé.
+        Assert.Equal(newer.Advice, (await Support(1, "99H9")).Advice);
+
+        // Version visée non activée ou non précisée : seul le délai est dit.
+        foreach (var delayed in new[] { await Support(0, "24H2"), await Support(null, "24H2"), await Support(1, null) })
+        {
+            Assert.DoesNotContain(Kept, delayed.Advice, StringComparison.Ordinal);
+            Assert.Contains(Delay, delayed.Advice, StringComparison.Ordinal);
+        }
+
+        Assert.Equal(newer.Advice, (await Support(1, "24H2", denied: true)).Advice);
+
+        // Version encore maintenue : rien n'est conseillé.
+        Assert.Null((await Support(1, "25H2", Pro25H2)).Advice);
+    }
+
+    /// <summary>Windows propose la version visée par la stratégie : le conseil n'en nomme pas une autre, avec ou sans délai.</summary>
+    [Theory]
+    [InlineData("24H2", 26100, "25H2", 0)]
+    [InlineData("24H2", 26100, "25H2", 1)]
+    [InlineData("23H2", 22631, "24H2", 0)]
+    public async Task A_policy_that_targets_an_intermediate_version_leaves_the_advice_without_a_name(string version, int build, string target, int deferred)
+    {
+        var finding = Get(
+            await Detect(
+                registry: HealthyRegistry()
+                    .Set(RegistryHive.LocalMachine, WindowsUpdateModule.PolicyKey, "DeferFeatureUpdates", deferred)
+                    .Set(RegistryHive.LocalMachine, WindowsUpdateModule.PolicyKey, "DeferFeatureUpdatesPeriodInDays", 365)
+                    .Set(RegistryHive.LocalMachine, WindowsUpdateModule.PolicyKey, "TargetReleaseVersion", 1)
+                    .Set(RegistryHive.LocalMachine, WindowsUpdateModule.PolicyKey, "TargetReleaseVersionInfo", target),
+                windows: new WindowsInfo("Windows 11 Pro", "Professional", version, build, 4000)),
+            "M03.windows-support");
+
+        Assert.StartsWith($"Windows 11 {version} ne ", finding.Advice, StringComparison.Ordinal);
+        Assert.EndsWith("Installez la version suivante de Windows 11 dès qu'elle est proposée dans Paramètres > Windows Update.", finding.Advice, StringComparison.Ordinal);
+        Assert.DoesNotContain("26H2", finding.Advice, StringComparison.Ordinal);
+        Assert.DoesNotContain("KB", finding.Advice, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData("23H2", 22631)]
     [InlineData("24H2", 26100)]
@@ -1004,9 +1088,32 @@ public class WindowsUpdateModuleTests
             .Set(RegistryHive.LocalMachine, WindowsUpdateModule.AuPolicyKey, "UseWUServer", 1)
             .Set(RegistryHive.LocalMachine, WindowsUpdateModule.PolicyKey, "WUServer", "http://wsus.contoso.local:8530");
 
-        var finding = Get(await Detect(registry: registry), "M03.update-source");
+        var finding = Get(await Detect(registry: registry, hardware: new HardwareProfile { IsManaged = true }), "M03.update-source");
 
         Assert.Equal("serveur de l'organisation (WSUS) : http://wsus.contoso.local:8530", finding.Current);
+    }
+
+    /// <summary>Un serveur imposé n'est celui d'une organisation que sur un PC géré ; sans adresse, rien ne dit que la source est Microsoft.</summary>
+    [Theory]
+    [InlineData(true, 1, "http://exemple.invalid", "serveur de l'organisation (WSUS) : http://exemple.invalid")]
+    [InlineData(true, 1, null, "serveur de l'organisation (WSUS) : non précisé")]
+    [InlineData(false, 1, "http://exemple.invalid", "serveur imposé : http://exemple.invalid")]
+    [InlineData(false, 1, null, "UseWUServer = 1 sans adresse de serveur")]
+    [InlineData(false, 1, " ", "UseWUServer = 1 sans adresse de serveur")]
+    [InlineData(true, 0, "http://exemple.invalid", "Windows Update (serveurs Microsoft)")]
+    [InlineData(false, 0, "http://exemple.invalid", "Windows Update (serveurs Microsoft)")]
+    public async Task The_update_source_says_organisation_only_on_a_managed_pc(bool managed, int useServer, string? server, string current)
+    {
+        var registry = HealthyRegistry().Set(RegistryHive.LocalMachine, WindowsUpdateModule.AuPolicyKey, "UseWUServer", useServer);
+        if (server is not null)
+        {
+            registry.Set(RegistryHive.LocalMachine, WindowsUpdateModule.PolicyKey, "WUServer", server);
+        }
+
+        var finding = Get(await Detect(registry: registry, hardware: new HardwareProfile { IsManaged = managed }), "M03.update-source");
+
+        Assert.Equal((FindingStatus.Info, current), (finding.Status, finding.Current));
+        Assert.Equal(managed || useServer == 0, finding.Explanation.Contains("organisation", StringComparison.Ordinal));
     }
 
     [Theory]

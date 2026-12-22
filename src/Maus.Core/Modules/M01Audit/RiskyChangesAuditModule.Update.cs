@@ -144,7 +144,7 @@ public sealed partial class RiskyChangesAuditModule
             T("valeurs résiduelles : {0}", Join(traces)),
             expected,
             T("Ces valeurs ne sont pas actives seules (UseWUServer est absent), mais ce sont des traces d'un blocage de Windows Update. ") + explanation + names,
-            advice,
+            T("Retirer ces restes d'un ancien réglage : seuls, ils sont inactifs."),
             Severity.Medium);
     }
 
@@ -161,7 +161,9 @@ public sealed partial class RiskyChangesAuditModule
 
         if (maxDays > MaxPauseDays)
         {
-            return PauseCheck.Deviation(T("durée maximale de pause portée à {0} jours", maxDays), expected, explanation + names, advice);
+            // Sans date de fin à venir, rien n'est en pause : il n'y a rien à reprendre, comme le dit aussi la correction.
+            var limit = LatestPauseEnd(expiries) > context.Now ? advice : T("Remettre la durée de pause prévue par Windows : 5 semaines au plus.");
+            return PauseCheck.Deviation(T("durée maximale de pause portée à {0} jours", maxDays), expected, explanation + names, limit);
         }
 
         if (expiries.Count == 0)

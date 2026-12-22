@@ -5,7 +5,7 @@
 // KeepIfUsed (garder si utilisé), Keep (garder), AlwaysKeep (toujours garder).
 // Sources relevées le 22/12/2026 : prise en main à distance, noms de fichiers et de services de lolrmm.io, conseil de la fiche « L'arnaque
 // au faux support technique » (cybermalveillance.gouv.fr) ; Riot Vanguard, support.riotgames.com, « What is Vanguard? » ; applications de
-// Windows, noms affichés par Windows 11 en français pour ces paquets ; Avira et McAfee, pages techloris.com, file.net et bleepingcomputer.com (« mcui_exe », « Avira SystrayStartTrigger ») ; Firefox lancé
+// Windows, noms affichés par Windows 11 en français pour ces paquets ; EA app (« EALauncher.exe »), page file.net ; Avira et McAfee, pages techloris.com, file.net et bleepingcomputer.com (« mcui_exe », « Avira SystrayStartTrigger ») ; Firefox lancé
 // à l'ouverture de session, début du nom de sa valeur Run : searchfox.org/firefox-main/source/toolkit/modules/launchonlogin/WindowsLaunchOnLogin.sys.mjs. Brave : « BraveSoftware » seul est le nom de son outil de
 // mise à jour (« BraveSoftware Update », github.com/brave/omaha, omaha/main.scons), pas du navigateur : il reste non répertorié.
 // Avira et McAfee : seulement les noms de l'antivirus. Leurs autres outils (McAfee Security Scan Plus, simple outil de diagnostic d'après
@@ -128,7 +128,7 @@
   "apps": [
     { "name": "Steam", "family": "games", "names": [ "Steam" ], "executables": [ "steam.exe" ] },
     { "name": "Epic Games Launcher", "family": "games", "names": [ "EpicGamesLauncher", "Epic Games" ], "executables": [ "EpicGamesLauncher.exe" ] },
-    { "name": "EA app", "family": "games", "names": [ "EA Desktop" ], "exactNames": [ "EADM", "Origin" ], "executables": [ "EADesktop.exe", "Origin.exe" ] },
+    { "name": "EA app", "family": "games", "names": [ "EA Desktop" ], "exactNames": [ "EADM", "Origin" ], "executables": [ "EADesktop.exe", "EALauncher.exe", "Origin.exe" ] },
     { "name": "Ubisoft Connect", "family": "games", "names": [ "Ubisoft", "Uplay" ], "executables": [ "upc.exe", "UbisoftConnect.exe" ] },
     { "name": "Battle.net", "family": "games", "names": [ "Battle.net" ], "executables": [ "Battle.net.exe", "Battle.net Launcher.exe" ] },
     { "name": "GOG Galaxy", "family": "games", "names": [ "GOG Galaxy", "GOGGalaxy" ], "executables": [ "GalaxyClient.exe" ] },
