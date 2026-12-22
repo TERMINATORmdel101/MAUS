@@ -353,7 +353,7 @@ public sealed partial class MainViewModel
             var ids = selected.Select(c => c.Id).ToList();
             var options = new ApplyOptions { CreateRestorePoint = CreateRestorePoint, EnableProtectionIfNeeded = EnableProtection };
             ForgetJournalReading();
-            var result = await Engine.ApplyAsync(ids, options, CancellationToken.None);
+            var result = await WriteAsync(() => Engine.ApplyAsync(ids, options, CancellationToken.None));
             _untouchedReading = false;
 
             // Protection simplement coupée : le bon choix est proposé avant de renoncer au point de restauration.
@@ -362,14 +362,14 @@ public sealed partial class MainViewModel
                     T("Elle occupe en général 3 à 5 % du disque. « Annuler » ne la recoupera pas : elle se règle ensuite dans les paramètres de Windows.")))
             {
                 options = options with { EnableProtectionIfNeeded = true };
-                result = await Engine.ApplyAsync(ids, options, CancellationToken.None);
+                result = await WriteAsync(() => Engine.ApplyAsync(ids, options, CancellationToken.None));
             }
 
             if (result.Blocked && result.RestorePoint is { Succeeded: false } point &&
                 Confirm(T("Point de restauration impossible"), point.Message + Environment.NewLine + Environment.NewLine +
                     T("Continuer sans point de restauration ? Le journal de MAUS permettra quand même d'annuler chaque correction.")))
             {
-                result = await Engine.ApplyAsync(ids, options with { CreateRestorePoint = false, ProceedWithoutRestorePoint = true }, CancellationToken.None);
+                result = await WriteAsync(() => Engine.ApplyAsync(ids, options with { CreateRestorePoint = false, ProceedWithoutRestorePoint = true }, CancellationToken.None));
             }
 
             if (result.Blocked)
@@ -379,6 +379,8 @@ public sealed partial class MainViewModel
                 end = [result.RestorePoint?.Message, result.BlockedReason];
                 return;
             }
+
+            _notReadAgain = true;
 
             // Le moteur refait son plan avant d'appliquer : ce qu'il ne propose plus n'a pas été touché, et le compte rendu le nomme.
             var answered = result.Changes.Select(c => c.ChangeId).ToHashSet(StringComparer.Ordinal);
@@ -528,6 +530,7 @@ public sealed partial class MainViewModel
 
         _repairResult = outcome.Message ?? T("L'outil n'a pas pu démarrer.");
         AddToFixReport(_repairResult);
+        Announce(Announcer.Join(_repairResult.ReplaceLineEndings("\n").Split('\n')));
     });
 
     /// <summary>
@@ -607,6 +610,7 @@ public sealed partial class MainViewModel
             if (!listing.WingetFound)
             {
                 StatusText = T("winget est absent : réinstallez « Programme d'installation d'application » depuis le Microsoft Store.");
+                Announce(Announcer.Join(StatusText));
                 return;
             }
 
@@ -615,6 +619,7 @@ public sealed partial class MainViewModel
         catch (Exception ex) when (ex is DataSourceUnavailableException or MausAccessDeniedException or InvalidOperationException or EngineException)
         {
             StatusText = T("La liste des mises à jour n'a pas pu être lue : {0}", Maus.Core.Diagnostics.ErrorText.For(ex));
+            Announce(Announcer.Join(StatusText));
             return;
         }
         finally
@@ -625,9 +630,11 @@ public sealed partial class MainViewModel
         if (updates.Count == 0)
         {
             StatusText = T("winget ne propose aucune mise à jour dans sa liste normale.");
+            Announce(Announcer.Join(StatusText));
             return;
         }
 
+        // La liste à cocher s'ouvre et se lit d'elle-même : pas d'annonce avant le choix.
         StatusText = Plural(updates.Count, T("{0} logiciel peut être mis à jour."), T("{0} logiciels peuvent être mis à jour."));
         if (PickSoftwareUpdates(updates) is not { Count: > 0 } chosen)
         {
@@ -635,9 +642,11 @@ public sealed partial class MainViewModel
         }
 
         var outcome = await Task.Run(() => Maus.Core.Modules.M20Software.SoftwareConsole.Upgrade(chosen));
-        AddToFixReport(outcome.Ran
+        var result = outcome.Ran
             ? Plural(chosen.Count, T("Mise à jour de {0} logiciel lancée dans une fenêtre de commande. Quand elle est terminée, relancez l'audit."), T("Mise à jour de {0} logiciels lancée dans une fenêtre de commande. Quand elle est terminée, relancez l'audit."))
-            : outcome.Message ?? T("La fenêtre de commande n'a pas pu s'ouvrir."));
+            : outcome.Message ?? T("La fenêtre de commande n'a pas pu s'ouvrir.");
+        AddToFixReport(result);
+        Announce(Announcer.Join(result));
     }
 
     /// <summary>Le résultat, aussi ajouté au compte rendu ; <c>null</c> si la personne a renoncé.</summary>
@@ -715,31 +724,59 @@ public sealed partial class MainViewModel
         }
     }
 
-    /// <summary>Le redémarrage attendu a eu lieu si le PC a démarré après les corrections. Une date à venir (fichier retouché) n'en réclamerait un pour toujours.</summary>
-    internal static bool IsRestartStillDue(DateTimeOffset? since, DateTimeOffset lastBoot) => since is { } date && date > lastBoot && Maus.Core.Platform.StoredValues.IsPastDate(date);
+    /// <summary>
+    /// Le redémarrage attendu a eu lieu si Windows tourne depuis moins longtemps qu'au moment des corrections, ou si le PC a démarré après
+    /// elles et qu'une autre session s'est ouverte : une horloge remise à l'heure déplace le démarrage calculé, sans ouvrir de session.
+    /// Une date à venir (fichier retouché) n'en réclamerait un pour toujours.
+    /// </summary>
+    /// <param name="opened">Ouverture de la session en cours ; <c>null</c> si elle est inconnue : le démarrage calculé décide seul.</param>
+    /// <param name="openedThen">Ouverture de la session au moment des corrections ; <c>null</c> si elle n'a pas été notée : les dates se comparent.</param>
+    /// <param name="uptimeThen">Durée de marche de Windows au moment des corrections ; <c>null</c> si elle n'a pas été notée.</param>
+    internal static bool IsRestartStillDue(DateTimeOffset? since, DateTimeOffset lastBoot, DateTimeOffset? opened = null, DateTimeOffset? openedThen = null, long uptime = long.MaxValue, long? uptimeThen = null)
+    {
+        if (since is not { } date || !StoredValues.IsPastDate(date) || uptime < uptimeThen)
+        {
+            return false;
+        }
 
-    private static DateTimeOffset LastBoot => DateTimeOffset.Now - TimeSpan.FromMilliseconds(Environment.TickCount64);
+        var sameSession = opened is { } session && (openedThen is { } then ? session == then : session < date);
+        return date > lastBoot || sameSession;
+    }
+
+    /// <summary>Le démarrage calculé de Windows, qui se déplace avec l'horloge du PC.</summary>
+    private static DateTimeOffset LastBoot => SessionUser.LastBoot();
+
+    private DateTimeOffset? SessionOpened => _sessionOpening.IsCompletedSuccessfully ? _sessionOpening.Result : null;
+
+    /// <summary>L'ouverture de la session Windows en cours : lue une fois, hors du fil de la fenêtre.</summary>
+    private readonly Task<DateTimeOffset?> _sessionOpening;
 
     /// <summary>Le rappel du compte rendu se perd à la fermeture de MAUS, et un audit peut dire « Confirmé » avant que l'effet soit là.</summary>
-    public bool HasRestartPending => IsRestartStillDue(_restartPendingSince, LastBoot);
+    public bool HasRestartPending =>
+        IsRestartStillDue(_restartPendingSince, LastBoot, SessionOpened, _restartPendingSession, Environment.TickCount64, _restartPendingUptime);
 
     public string RestartPendingNote => _restartPendingSince is { } since
         ? T("Redémarrage à faire : les corrections ou annulations du {0} ne prennent tout leur effet qu'après un redémarrage du PC. Jusque-là, ce que dit un audit peut ne pas correspondre à l'effet réel.", since.ToLocalTime().ToString("d", Culture))
         : string.Empty;
 
     private DateTimeOffset? _restartPendingSince = AppearanceManager.Current.RestartPendingSince;
+    private DateTimeOffset? _restartPendingSession = AppearanceManager.Current.RestartPendingSession;
+    private long? _restartPendingUptime = AppearanceManager.Current.RestartPendingUptime;
 
     private void RememberRestart(DateTimeOffset? since)
     {
-        _restartPendingSince = since;
-        AppearanceManager.Apply(AppearanceManager.Current with { RestartPendingSince = since });
+        DateTimeOffset? opened = since is null ? null : SessionOpened;
+        long? uptime = since is null ? null : Environment.TickCount64;
+        UserPreferences Noted(UserPreferences p) => p with { RestartPendingSince = since, RestartPendingSession = opened, RestartPendingUptime = uptime };
+        (_restartPendingSince, _restartPendingSession, _restartPendingUptime) = (since, opened, uptime);
+        AppearanceManager.Apply(Noted(AppearanceManager.Current));
         OnPropertyChanged(nameof(HasRestartPending));
         OnPropertyChanged(nameof(RestartPendingNote));
         Task.Run(() =>
         {
             try
             {
-                PreferencesStore.Update(p => p with { RestartPendingSince = since });
+                PreferencesStore.Update(Noted);
             }
             catch (Exception ex) when (ex is Maus.Core.Fixes.JournalUnsafeException or System.IO.IOException or UnauthorizedAccessException or Maus.Core.Engine.Broker.EngineException)
             {
@@ -750,21 +787,25 @@ public sealed partial class MainViewModel
 
     /// <summary>
     /// Après une annulation : le rappel s'efface si le journal, relu en entier, ne contient plus rien qui attende un redémarrage.
-    /// Journal non relu, ou en partie seulement, ou annulation qui demande elle-même un redémarrage : le rappel reste.
+    /// Journal non relu, ou en partie seulement, ou annulation qui demande elle-même un redémarrage : le rappel reste. De même si une seule
+    /// des deux dates possibles du dernier redémarrage laisse une correction en attente.
     /// </summary>
     private void ForgetRestartIfUndone(IReadOnlyList<RevertOutcome> undone)
     {
         if (undone.Count > 0 && RevertNeeds.Of(undone, LastBoot).Effect != ChangeEffect.Restart
             && _restartPendingSince is not null && _journalRead && _journalListing is { Unreadable: 0, Untrusted: 0 }
-            && !RevertNeeds.RestartStillDue(Sessions.Select(s => s.Session), LastBoot))
+            && !RevertNeeds.RestartStillDue(Sessions.Select(s => s.Session), LastBoot)
+            && !RevertNeeds.RestartStillDue(Sessions.Select(s => s.Session), SessionUser.LastRestart(SessionOpened, LastBoot)))
         {
             RememberRestart(null);
         }
     }
 
-    /// <summary>À l'ouverture : le PC a redémarré depuis, plus rien à rappeler.</summary>
-    private void ForgetRestartIfDone()
+    /// <summary>À l'ouverture : le PC a redémarré depuis, plus rien à rappeler. Pas avant de connaître l'heure de la session.</summary>
+    private async Task ForgetRestartIfDoneAsync()
     {
+        await _sessionOpening;
+        OnPropertyChanged(nameof(HasRestartPending));
         if (_restartPendingSince is not null && !HasRestartPending)
         {
             RememberRestart(null);

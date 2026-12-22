@@ -596,6 +596,7 @@ public sealed partial class WorkshopViewModel
         BenchmarkImageStatus = "";
         var startedAt = DateTimeOffset.Now;
         BenchmarkStatus = T("Benchmark en cours dans sa propre fenêtre plein écran. Échap l'arrête à tout moment.");
+        string end;
         try
         {
             // Avec PawnIO, la température du processeur (arrêt de sécurité) se lit avec les droits administrateur. En mode limité,
@@ -625,16 +626,42 @@ public sealed partial class WorkshopViewModel
                 var code => T("Le benchmark s'est arrêté sur une erreur (code {0}). Le détail est dans l'Observateur d'événements de Windows, journal Application, source « .NET Runtime ».", code),
             };
             BenchmarkStatus = notKept is null ? ended : ended.Length == 0 ? notKept : ended + " " + notKept;
+            end = Appearance.Announcer.Join(outcome.ExitCode == 0 ? BenchmarkEnd(outcome.Report ?? ReloadedLastRun(), startedAt) : null, BenchmarkStatus);
         }
         catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or Maus.Core.Engine.Broker.EngineException)
         {
             BenchmarkStatus = T("Le benchmark n'a pas pu démarrer : {0}", Maus.Core.Diagnostics.ErrorText.For(ex));
+            end = BenchmarkStatus;
         }
         finally
         {
             IsBenchmarkRunning = false;
             RefreshBenchmark();
         }
+
+        SayEnd(end);
+    }
+
+    /// <summary>
+    /// La fin d'une passe sans panne, pour le lecteur d'écran : les scores qui viennent d'apparaître sur la page. Jamais ceux d'une passe
+    /// plus ancienne, ni les scores partiels d'une passe arrêtée avant la fin.
+    /// </summary>
+    internal static string BenchmarkEnd(BenchmarkReport? last, DateTimeOffset startedAt)
+    {
+        if (last is null || last.Date < startedAt)
+        {
+            // Arrêt avant le premier résultat, ou passe finie que l'historique n'a pas gardée : rien ici ne dit laquelle des deux.
+            return T("Le benchmark s'est fermé sans nouveau résultat enregistré.");
+        }
+
+        if (!last.Completed)
+        {
+            return T("Benchmark arrêté avant la fin.");
+        }
+
+        (string Label, double Score)[] scores = [(Ui.BenchmarkCombined, last.OverallScore), (Ui.GpuLabel, last.GpuScore), (Ui.CpuLabel, last.CpuScore)];
+        return Appearance.Announcer.Join(
+            [T("Benchmark terminé."), .. scores.Where(s => s.Score > 0).Select(s => T("{0} : {1}", s.Label, BenchmarkTexts.Points(s.Score)))]);
     }
 
     private BenchmarkReport? ReloadedLastRun()

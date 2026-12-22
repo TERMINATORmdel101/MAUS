@@ -62,6 +62,9 @@ public class QuietWeekPanelTests
 
         // Le bouton des droits n'est pas dans cette fenêtre : une phrase dit où il est.
         Assert.Contains("Ui.WeeklyAuditNeedsRights}", settings, StringComparison.Ordinal);
+
+        // Vraie aussi quand la barre de gauche est revenue : « Plus d'outils » n'est proposé que si le bouton des droits n'est pas là.
+        Assert.Contains(TestBench.Shown("S'il n'y est pas, cliquez d'abord sur « Plus d'outils »"), Ui.WeeklyAuditNeedsRights, StringComparison.Ordinal);
     }
 
     [Fact]

@@ -115,7 +115,7 @@ if (Has("--journal"))
         return 3;
     }
 
-    return FixCommands.PrintJournal(FileJournalStore.CreateDefault(), Console.Out, Maus.Core.Platform.SessionUser.Sid());
+    return FixCommands.PrintJournal(FileJournalStore.CreateDefault(), Console.Out, Maus.Core.Platform.SessionUser.Sid(), Maus.Core.Platform.SessionUser.LastBoot(), Maus.Core.Platform.SessionUser.OpenedAt());
 }
 
 if (Has("--revert"))

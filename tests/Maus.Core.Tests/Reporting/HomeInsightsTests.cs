@@ -109,6 +109,18 @@ public class HomeInsightsTests
         Assert.Contains("\"\"y\"\"", csv, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void Csv_starts_with_the_notice_of_the_report()
+    {
+        var report = new AuditReport(DateTimeOffset.Now, "1", null!, null!, false, [Module("M01", Costly("M01.a", FindingStatus.Warning, Severity.Medium))]) { Notice = AuditReport.NotReadAgainNote };
+
+        var rows = FindingsCsv.Build(report, new PrivacyFilter(null, null, null), CultureInfo.InvariantCulture).Split("\r\n", StringSplitOptions.RemoveEmptyEntries);
+
+        Assert.Equal(3, rows.Length);
+        Assert.Contains("n'a pas pu être relu", rows[1], StringComparison.Ordinal);
+        Assert.All(rows, row => Assert.Equal(8, row.Split("\",\"").Length));
+    }
+
     [Theory]
     [InlineData("en-US", ",")]
     [InlineData("fr-FR", ";")]

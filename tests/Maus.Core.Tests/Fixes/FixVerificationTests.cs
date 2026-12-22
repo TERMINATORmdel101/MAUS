@@ -110,12 +110,12 @@ public class FixVerificationTests
 
     /// <summary>Les textes déjà écrits dans des journaux, dans les cinq langues : les changer demande de garder ceux-ci reconnus.</summary>
     [Theory]
-    [InlineData("Appliqué : effet après redémarrage du PC.", "Appliqué : effet à la prochaine ouverture de session.")]
-    [InlineData("Applied: effect after restarting the PC.", "Applied: effect at the next sign-in.")]
-    [InlineData("Aplicado: efecto tras reiniciar el PC.", "Aplicado: efecto en el próximo inicio de sesión.")]
-    [InlineData("Angewendet: wirksam nach Neustart des PCs.", "Angewendet: wirksam ab der nächsten Anmeldung.")]
-    [InlineData("Aplicado: efeito após reiniciar o PC.", "Aplicado: efeito no próximo logon.")]
-    public void A_waiting_note_is_recognised_in_every_language(string restart, string signOut)
+    [InlineData("Appliqué : effet après redémarrage du PC.", "Appliqué : effet à la prochaine ouverture de session.", "Appliqué : effet complet après redémarrage de l'Explorateur.")]
+    [InlineData("Applied: effect after restarting the PC.", "Applied: effect at the next sign-in.", "Applied: full effect after restarting Explorer.")]
+    [InlineData("Aplicado: efecto tras reiniciar el PC.", "Aplicado: efecto en el próximo inicio de sesión.", "Aplicado: efecto completo tras reiniciar el Explorador.")]
+    [InlineData("Angewendet: wirksam nach Neustart des PCs.", "Angewendet: wirksam ab der nächsten Anmeldung.", "Angewendet: voll wirksam nach Neustart des Explorers.")]
+    [InlineData("Aplicado: efeito após reiniciar o PC.", "Aplicado: efeito no próximo logon.", "Aplicado: efeito completo após reiniciar o Explorador.")]
+    public void A_waiting_note_is_recognised_in_every_language(string restart, string signOut, string explorer)
     {
         var written = new DateTimeOffset(2026, 12, 1, 10, 0, 0, TimeSpan.Zero);
         var (before, after) = (written.AddHours(-1), written.AddHours(1));
@@ -127,6 +127,12 @@ public class FixVerificationTests
         Assert.False(FixVerification.IsNoteOver(restart, written, after, null));
         Assert.False(FixVerification.IsNoteOver(signOut, written, before, before));
         Assert.False(FixVerification.IsNoteOver(restart, written, null, null));
+
+        // Ouvrir une session lance l'Explorateur, avec ou sans vrai redémarrage du PC.
+        Assert.True(FixVerification.IsNoteOver(explorer, written, after, after));
+        Assert.True(FixVerification.IsNoteOver(explorer, written, before, after));
+        Assert.False(FixVerification.IsNoteOver(explorer, written, after, before));
+        Assert.False(FixVerification.IsNoteOver(explorer, written, after, null));
         Assert.False(FixVerification.IsNoteOver(restart + " ", written, after, after));
         Assert.False(FixVerification.IsNoteOver(null, written, after, after));
     }
@@ -146,6 +152,7 @@ public class FixVerificationTests
     [Theory]
     [InlineData(ChangeEffect.Restart)]
     [InlineData(ChangeEffect.SignOut)]
+    [InlineData(ChangeEffect.ExplorerRestart)]
     public void The_waiting_note_written_today_is_the_one_recognised(ChangeEffect effect)
     {
         var change = Change("M04.a", @"SOFTWARE\Essai", effect);

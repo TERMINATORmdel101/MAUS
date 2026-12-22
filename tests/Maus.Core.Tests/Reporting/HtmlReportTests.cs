@@ -74,6 +74,23 @@ public class HtmlReportTests
         File.WriteAllText(Path.Combine(Path.GetTempPath(), "maus-rapport-exemple.html"), html);
     }
 
+    /// <summary>Sans nouvel audit, l'« après » est encore l'audit d'avant : le rapport le dit et ne compare rien.</summary>
+    [Fact]
+    public void A_report_without_a_verification_audit_says_so_and_compares_nothing()
+    {
+        var old = Report(FindingStatus.Improvable, "1");
+
+        var html = HtmlReport.Build(new HtmlReportInput { Before = old, After = old, NotReadAgain = true });
+
+        Assert.Contains("n&#39;a pas pu être relu", html, StringComparison.Ordinal);
+        Assert.True(html.IndexOf("a pas pu être relu", StringComparison.Ordinal) < html.IndexOf("santé du PC", StringComparison.Ordinal));
+        Assert.Contains("Rapport d&#39;audit MAUS", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("Ce qui a changé", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("Aucun verdict", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("avant : ", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("a pas pu être relu", HtmlReport.Build(new HtmlReportInput { Before = old, After = old }), StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Several_sessions_each_have_their_part_in_order_with_their_time()
     {

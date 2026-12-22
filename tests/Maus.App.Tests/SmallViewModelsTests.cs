@@ -244,6 +244,73 @@ public sealed class SmallViewModelsTests
         Assert.Equal([text], said);
     });
 
+    /// <summary>Les opérations longues qui ne sont pas des tests : une annonce à la fin de chacune, avec le résultat ou la raison de l'échec.</summary>
+    [Fact]
+    public void The_end_of_a_long_operation_is_said_once_with_its_result_or_its_reason() => UiThread.Run(async () =>
+    {
+        using var bench = new TestBench();
+        List<string> said = [];
+        using var workshop = new WorkshopViewModel((_, _) => true, bench.Store) { TestEnded = said.Add, Pinger = new FakePinger(), ReadGateway = () => null };
+        workshop.Stop(); // aucune mesure du vrai PC pendant ce test
+        async Task<string> End(string method)
+        {
+            said.Clear();
+            await Call(workshop, method);
+            return Assert.Single(said);
+        }
+
+        // Pilotes.
+        bench.Fake.Answers["ReadDriversAsync"] = _ => new Maus.Core.Engine.Broker.DriversReading(
+            [new("Carte de test", null, Maus.Core.Workshop.DriverGroup.Other, "PCI\\TEST", "1.0", null, "Test", "Test", "oem1.inf", true, "Test")], new Maus.Core.Hardware.HardwareProfile());
+        var drivers = await End("LoadDriversAsync");
+        Assert.StartsWith(workshop.DriversSummary, drivers, StringComparison.Ordinal);
+        Assert.StartsWith("1 pilotes · tous signés", drivers, StringComparison.Ordinal);
+        bench.Fake.Answers["ReadDriversAsync"] = _ => new TimeoutException("essai");
+        Assert.StartsWith("La lecture des pilotes a échoué", await End("LoadDriversAsync"), StringComparison.Ordinal);
+
+        // Latence : le pilote en tête, sans le conseil général.
+        bench.Fake.Answers["MeasureLatencyAsync"] = _ => new Maus.Core.Workshop.DriverLatencyResult(TimeSpan.FromSeconds(30), 12,
+            [new("premier.sys", 3, 400, 900), new("second.sys", 2, 100, 150)], 0);
+        var latency = await End("RunLatencyAsync");
+        Assert.Contains("premier.sys : jusqu'à 400 µs", latency, StringComparison.Ordinal);
+        Assert.DoesNotContain("second.sys", latency, StringComparison.Ordinal);
+        Assert.DoesNotContain("•", latency, StringComparison.Ordinal);
+        Assert.Contains("second.sys", workshop.LatencyStatus, StringComparison.Ordinal);
+        bench.Fake.Answers["MeasureLatencyAsync"] = _ => new Maus.Core.Engine.Broker.EngineException("trace refusée.");
+        Assert.Contains("trace refusée", await End("RunLatencyAsync"), StringComparison.Ordinal);
+
+        // Connexion, arrêtée en route.
+        said.Clear();
+        var net = Call(workshop, "RunNetTestAsync");
+        await Task.Delay(400);
+        workshop.StopNetTestCommand.Execute(null);
+        await net;
+        Assert.StartsWith("Test arrêté : résultats partiels. Connexion stable.", Assert.Single(said), StringComparison.Ordinal);
+
+        // Benchmark refusé.
+        bench.Fake.Answers["RunBenchmarkAsync"] = _ => new Maus.Core.Engine.Broker.EngineException("essai.");
+        Assert.StartsWith("Le benchmark n'a pas pu démarrer", await End("RunBenchmarkAsync"), StringComparison.Ordinal);
+    });
+
+    private sealed class FakePinger : Maus.Core.Workshop.IPinger
+    {
+        public Task<double?> PingAsync(System.Net.IPAddress address, TimeSpan timeout, CancellationToken cancellationToken) => Task.FromResult<double?>(12);
+    }
+
+    [Fact]
+    public void A_benchmark_only_says_the_scores_of_a_run_that_just_ended()
+    {
+        var start = new DateTimeOffset(2026, 6, 1, 12, 0, 0, TimeSpan.Zero);
+        var run = new Maus.Core.Workshop.Benchmark.BenchmarkReport { Date = start.AddMinutes(10), Completed = true, OverallScore = 950, GpuScore = 900, CpuScore = 0 };
+
+        Assert.Equal("Benchmark terminé. Score combiné : 950. Carte graphique : 900.", WorkshopViewModel.BenchmarkEnd(run, start));
+        Assert.Equal("Benchmark arrêté avant la fin.", WorkshopViewModel.BenchmarkEnd(run with { Completed = false }, start));
+
+        // Fermé avant le premier test mesuré : rien de neuf, donc jamais « terminé ».
+        Assert.Equal("Le benchmark s'est fermé sans nouveau résultat enregistré.", WorkshopViewModel.BenchmarkEnd(run with { Date = start.AddDays(-1) }, start));
+        Assert.Equal("Le benchmark s'est fermé sans nouveau résultat enregistré.", WorkshopViewModel.BenchmarkEnd(null, start));
+    }
+
     [Fact]
     public void A_core_program_is_only_good_when_everything_was_checked()
     {
@@ -574,13 +641,21 @@ public sealed class SmallViewModelsTests
         using var bench = new TestBench();
         var calls = 0;
         bench.Fake.Answers["SampleSensorsAsync"] = _ => ++calls > 2 ? new TimeoutException("essai") : Reading();
-        using var workshop = new WorkshopViewModel((_, _) => true, bench.Store) { DiagnosisStep = TimeSpan.FromMilliseconds(50) };
+        List<string> said = [];
+        using var workshop = new WorkshopViewModel((_, _) => true, bench.Store) { DiagnosisStep = TimeSpan.FromMilliseconds(50), TestEnded = said.Add };
 
         await Call(workshop, "DiagnoseAsync");
 
         Assert.DoesNotContain(workshop.ProcessList.Causes, c => c.Title.Contains("Aucune surcharge", StringComparison.Ordinal));
         Assert.Contains("Mesures ratées", workshop.DiagnosisStatus, StringComparison.Ordinal);
         Assert.Contains("MAUS n'a pu mesurer que", workshop.DiagnosisStatus, StringComparison.Ordinal);
+
+        // Le lecteur d'écran l'entend une seule fois, avec les causes et sans les seuils.
+        var end = Assert.Single(said);
+        Assert.StartsWith("Diagnostic terminé", end, StringComparison.Ordinal);
+        Assert.Contains("MAUS n'a pu mesurer que", end, StringComparison.Ordinal);
+        Assert.All(workshop.ProcessList.Causes, c => Assert.Contains(c.Title, end, StringComparison.Ordinal));
+        Assert.DoesNotContain("Seuils de ce diagnostic", end, StringComparison.Ordinal);
     });
 
     /// <summary>Une lecture ratée de la liste des processus n'arrête pas les suivantes tant que le diagnostic dure.</summary>
@@ -900,6 +975,50 @@ public sealed class SmallViewModelsTests
         var (stopped, stoppedText) = WorkshopViewModel.CombinedVerdict(cpu with { Aborted = true, AbortReason = "essai" }, verified, new(1, 0));
         Assert.Equal(TestOutcome.Stopped, stopped);
         Assert.Contains("le processeur est à la limite", stoppedText, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_combined_load_where_the_processor_verified_nothing_is_incomplete()
+    {
+        var nothing = new Maus.Core.Workshop.CpuTestResult(8, TimeSpan.FromMinutes(5), 0, 0, false, null);
+        var complete = new Maus.Core.Workshop.VramTestResult("Carte de test", 1L << 30, 0, 10, TimeSpan.FromSeconds(3), false, null, false);
+        var refused = new Maus.Core.Workshop.VramTestResult("Carte de test", 0, 0, null, TimeSpan.Zero, true, "Direct3D refuse", false);
+        Maus.Core.Workshop.CombinedVramTally Memory(Maus.Core.Workshop.VramTestResult round)
+        {
+            var tally = new Maus.Core.Workshop.CombinedVramTally();
+            tally.Add(round, stopping: false);
+            return tally;
+        }
+
+        foreach (var (round, said) in new[] { (complete, "Mémoire vidéo : sans erreur."), (refused, "Mémoire vidéo : non testée (Direct3D refuse).") })
+        {
+            var (outcome, text) = WorkshopViewModel.CombinedVerdict(nothing, Memory(round), new(0, 0));
+            Assert.Equal(TestOutcome.Incomplete, outcome);
+            Assert.StartsWith("Le processeur n'a vérifié aucun calcul", text, StringComparison.Ordinal);
+            Assert.Contains(said, text, StringComparison.Ordinal);
+            Assert.DoesNotContain("avec erreurs", text, StringComparison.Ordinal);
+        }
+
+        // La carte a refusé de continuer après un passage complet : dit, avec le nombre et la raison.
+        var partial = Memory(complete);
+        partial.Add(refused, stopping: false);
+        var (partly, partlyText) = WorkshopViewModel.CombinedVerdict(nothing, partial, new(0, 0));
+        Assert.Equal(TestOutcome.Incomplete, partly);
+        Assert.StartsWith("Le processeur n'a vérifié aucun calcul", partlyText, StringComparison.Ordinal);
+        Assert.Contains("la carte graphique a refusé de continuer 1 fois (Direct3D refuse)", partlyText, StringComparison.Ordinal);
+
+        // Ce qui a vraiment été vu reste un problème : la mémoire vidéo en erreur, ou une erreur matérielle notée par Windows.
+        var (vram, vramText) = WorkshopViewModel.CombinedVerdict(nothing, Memory(complete with { Errors = 1 }), new(0, 0));
+        Assert.Equal(TestOutcome.Problem, vram);
+        Assert.Contains("processeur non vérifié, mémoire vidéo avec erreurs", vramText, StringComparison.Ordinal);
+        var (noted, notedText) = WorkshopViewModel.CombinedVerdict(nothing, Memory(complete), new(2, 0));
+        Assert.Equal(TestOutcome.Problem, noted);
+        Assert.Contains("le processeur est à la limite", notedText, StringComparison.Ordinal);
+        Assert.DoesNotContain("Aucune erreur", notedText, StringComparison.Ordinal);
+
+        var (unread, unreadText) = WorkshopViewModel.CombinedVerdict(nothing, Memory(complete), null);
+        Assert.Equal(TestOutcome.Incomplete, unread);
+        Assert.Contains("n'a pas pu être lu ", unreadText, StringComparison.Ordinal);
     }
 
     /// <summary>La charge combinée lit le journal une seule fois, et l'erreur notée par Windows se voit en haut de la page.</summary>
@@ -1742,6 +1861,7 @@ public sealed class SmallViewModelsTests
         Assert.DoesNotContain("Markdown", help, StringComparison.Ordinal);
         Assert.Contains("Ui.CopyText}", help, StringComparison.Ordinal);
         Assert.Contains("les numéros de série quand il les reconnaît", Ui.HelpIntro, StringComparison.Ordinal);
+        Assert.DoesNotContain("aucun numéro de série", Ui.HelpIntro, StringComparison.Ordinal);
 
         // Accueil simple : plus de ligne de boutons des familles ; « Pourquoi mon PC est lent ? » n'a plus qu'une carte (accueil complet).
         Assert.Equal(1, Count(main, "Command=\"{Binding SlowPcCommand}\""));

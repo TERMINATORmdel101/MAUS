@@ -2,6 +2,7 @@ using Maus.App.ViewModels;
 using Maus.Core;
 using Maus.Core.Engine.Broker;
 using Maus.Core.Fixes;
+using Maus.Core.Modules.M20Software;
 using Maus.Core.Preferences;
 using Maus.Core.Simple;
 
@@ -1341,6 +1342,65 @@ public sealed class MainViewModelTests
         Assert.StartsWith("1 correction appliquée.", Assert.Single(said), StringComparison.Ordinal);
     });
 
+    [Fact]
+    public void The_end_of_a_repair_of_windows_is_said_once() => UiThread.Run(async () =>
+    {
+        using var bench = new TestBench();
+        bench.Fake.Answers["RunToolAsync"] = _ => new ToolOutcome(true, "Les outils ont fini." + Environment.NewLine + "SFC : aucun fichier abîmé");
+        var said = Announcements(bench.ViewModel);
+
+        bench.ViewModel.RepairWindowsCommand.Execute(null);
+        await Until(() => said.Count > 0);
+
+        Assert.Equal("Les outils ont fini. SFC : aucun fichier abîmé.", Assert.Single(said));
+
+        // Question refusée : rien n'a eu lieu, rien ne se dit.
+        said.Clear();
+        bench.Answer = (_, _) => false;
+        bench.ViewModel.RepairWindowsCommand.Execute(null);
+        await Task.Delay(50);
+        Assert.Empty(said);
+    });
+
+    [Fact]
+    public void The_end_of_a_software_update_is_said_once_but_not_before_the_choice() => UiThread.Run(async () =>
+    {
+        using var bench = new TestBench();
+        var said = Announcements(bench.ViewModel);
+        async Task<string> End()
+        {
+            said.Clear();
+            bench.ViewModel.UpdateSoftwareCommand.Execute(null);
+            await Until(() => said.Count > 0);
+            return Assert.Single(said);
+        }
+
+        Assert.StartsWith("winget ne propose aucune mise à jour", await End(), StringComparison.Ordinal);
+        bench.SoftwareList = () => new(false, []);
+        Assert.StartsWith("winget est absent", await End(), StringComparison.Ordinal);
+        bench.SoftwareList = () => throw new InvalidOperationException("essai");
+        Assert.StartsWith("La liste des mises à jour n'a pas pu être lue", await End(), StringComparison.Ordinal);
+
+        // Un logiciel que winget ne sait pas viser : aucune fenêtre de commande ne s'ouvre, et la raison est dite.
+        SoftwareUpdate untargeted = new("Logiciel de test", string.Empty, "1.0", "2.0");
+        bench.SoftwareList = () => new(true, [untargeted]);
+        bench.PickSoftware = updates => updates;
+        Assert.Equal("Aucun logiciel de la liste n'a été choisi.", await End());
+
+        // Renoncer dans la liste ne lance rien : rien à dire de plus.
+        said.Clear();
+        var asked = false;
+        bench.PickSoftware = _ =>
+        {
+            asked = true;
+            return null;
+        };
+        bench.ViewModel.UpdateSoftwareCommand.Execute(null);
+        await Until(() => asked);
+        await Task.Delay(50);
+        Assert.Empty(said);
+    });
+
     private static void WithoutReminder(Func<Task> test) => UiThread.Run(async () =>
     {
         // Le rappel vient des préférences d'affichage, communes à tous les essais.
@@ -1390,6 +1450,49 @@ public sealed class MainViewModelTests
 
         Assert.False(bench.ViewModel.HasRestartPending);
         Assert.DoesNotContain("Redémarrez le PC", bench.ViewModel.FixReport, StringComparison.Ordinal);
+    });
+
+    /// <summary>
+    /// La correction date d'avant le démarrage calculé. Une session ouverte depuis : le PC a redémarré. Aucune : c'est l'horloge qui a
+    /// avancé, le rappel reste. Heure de session inconnue : le démarrage calculé décide seul.
+    /// </summary>
+    [Theory]
+    [InlineData(1, false)]
+    [InlineData(-1, true)]
+    [InlineData(null, false)]
+    public void The_restart_reminder_only_ends_with_a_new_windows_session(int? sessionOpenedAfterHours, bool stays) => WithoutReminder(async () =>
+    {
+        var fixes = DateTimeOffset.Now.AddYears(-1);
+        using var bench = new TestBench();
+        Maus.App.Appearance.AppearanceManager.Apply(Maus.App.Appearance.AppearanceManager.Current with { RestartPendingSince = fixes });
+        var thread = Environment.CurrentManagedThreadId;
+        var readers = new System.Collections.Concurrent.ConcurrentBag<int>();
+        var read = new TaskCompletionSource();
+        using var answer = new ManualResetEventSlim();
+        var model = bench.Reopen(sessionOpened: () =>
+        {
+            readers.Add(Environment.CurrentManagedThreadId);
+            answer.Wait();
+            return sessionOpenedAfterHours is { } hours ? fixes.AddHours(hours) : null;
+        });
+        model.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(MainViewModel.HasRestartPending))
+            {
+                read.TrySetResult();
+            }
+        };
+
+        // Tant que l'heure de la session n'est pas lue, le rappel n'est pas effacé.
+        Assert.Equal(fixes, Maus.App.Appearance.AppearanceManager.Current.RestartPendingSince);
+        answer.Set();
+        await read.Task;
+        await model.RunAuditAsync();
+        await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.Background);
+
+        Assert.Equal(stays, model.HasRestartPending);
+        Assert.Equal(stays ? fixes : null, Maus.App.Appearance.AppearanceManager.Current.RestartPendingSince);
+        Assert.NotEqual(thread, Assert.Single(readers));
     });
 
     [Fact]
@@ -1730,6 +1833,42 @@ public sealed class MainViewModelTests
         Assert.False(MainViewModel.IsRestartStillDue(DateTimeOffset.MinValue, fixes));
     }
 
+    /// <summary>La session et la durée de marche notées avec le rappel disent si le PC a redémarré, même quand l'horloge a changé.</summary>
+    [Fact]
+    public void A_restart_reminder_follows_the_session_and_the_uptime_when_the_clock_has_changed()
+    {
+        var fixes = new DateTimeOffset(2026, 11, 2, 9, 50, 0, TimeSpan.Zero);
+        var (before, after) = (fixes.AddHours(-1), fixes.AddMinutes(10));
+
+        // Horloge avancée après les corrections : même session, le PC n'a pas redémarré.
+        Assert.True(MainViewModel.IsRestartStillDue(fixes, after, opened: before, openedThen: before, uptime: 200, uptimeThen: 100));
+
+        // Horloge en retard à l'ouverture de la nouvelle session, puis remise à l'heure : le PC a redémarré.
+        Assert.False(MainViewModel.IsRestartStillDue(fixes, after, opened: before, openedThen: before.AddDays(-1), uptime: 200, uptimeThen: 100));
+
+        // Horloge en avance au moment des corrections : une durée de marche plus courte suffit.
+        Assert.False(MainViewModel.IsRestartStillDue(fixes, before, opened: before, openedThen: before.AddDays(-1), uptime: 50, uptimeThen: 100));
+
+        // Une autre session sans redémarrage ne suffit pas.
+        Assert.True(MainViewModel.IsRestartStillDue(fixes, before, opened: after, openedThen: before, uptime: 200, uptimeThen: 100));
+    }
+
+    [Fact]
+    public void The_restart_reminder_keeps_the_session_and_the_uptime_of_the_fix() => WithoutReminder(async () =>
+    {
+        var opened = DateTimeOffset.Now.AddHours(-1);
+        using var bench = Audited(TestBench.Change("M09.hags") with { Effect = ChangeEffect.Restart });
+        bench.Fake.Answers["ApplyAsync"] = _ => new ApplyResult(null, [new ChangeOutcome("M09.hags", "Planification graphique", ChangeStatus.Applied, "fait", ChangeEffect.Restart)], null);
+        var model = bench.Reopen(sessionOpened: () => opened);
+        await model.RunAuditAsync();
+        await model.ApplyAsync();
+
+        var kept = Maus.App.Appearance.AppearanceManager.Current;
+        Assert.NotNull(kept.RestartPendingSince);
+        Assert.Equal(opened, kept.RestartPendingSession);
+        Assert.InRange(kept.RestartPendingUptime!.Value, 1, Environment.TickCount64);
+    });
+
     [Fact]
     public void Undoing_today_stops_at_the_first_failure() => UiThread.Run(async () =>
     {
@@ -1870,6 +2009,189 @@ public sealed class MainViewModelTests
         {
         }
     }
+
+    private const string NotSaved = "Votre choix n'a pas pu être enregistré";
+
+    private sealed class RefusingChoices : IPreferencesStore
+    {
+        private UserPreferences _kept = UserPreferences.Default;
+
+        public bool Refuses { get; set; } = true;
+
+        public Exception Failure { get; init; } = new IOException("disque plein");
+
+        public UserPreferences Load() => _kept;
+
+        public void Save(UserPreferences preferences) => _kept = Refuses ? throw Failure : preferences;
+    }
+
+    /// <summary>La fenêtre est recréée : c'est la nouvelle qui dit que la langue n'est pas enregistrée, après son audit s'il est refait.</summary>
+    [Fact]
+    public void A_language_that_could_not_be_saved_is_said_on_the_simple_home_even_in_the_new_window() => WithoutReminder(async () =>
+    {
+        Maus.App.Appearance.AppearanceManager.Apply(Maus.App.Appearance.AppearanceManager.Current with { TechnicianMode = false });
+        using var bench = new TestBench();
+        var left = bench.Reopen(preferences: new RefusingChoices());
+        left.LanguageChoice = left.LanguageOptions.First(o => o.Value != Maus.Core.Localization.Texts.Language);
+        await Until(() => bench.LanguageSwitches.Count > 0);
+
+        Assert.Single(bench.LanguageSwitches);
+        Assert.StartsWith(NotSaved, left.StatusText, StringComparison.Ordinal);
+        Assert.StartsWith(NotSaved, left.SimpleHome.Notice, StringComparison.Ordinal);
+
+        var opened = bench.Reopen();
+        opened.SayRefusedLanguageOf(left);
+        Assert.StartsWith(NotSaved, opened.SimpleHome.Notice, StringComparison.Ordinal);
+
+        var audited = bench.Reopen();
+        var home = audited.SimpleHome;
+        var audit = new TaskCompletionSource<AuditRun>();
+        bench.Fake.Answers["RunAuditAsync"] = _ => audit.Task;
+        var test = home.StartTest!();
+        audited.SayRefusedLanguageOf(left);
+        Assert.Null(home.Notice);
+        audit.SetResult(new AuditRun(bench.Snapshot, []));
+        await test;
+        Assert.Equal(SimpleStep.Results, home.Step);
+        Assert.StartsWith(NotSaved, home.Notice, StringComparison.Ordinal);
+
+        // Un choix enregistré ensuite : le bandeau ne parle plus du refus.
+        audited.WeeklyNotificationChoice = audited.WeeklyNotificationOptions.First(o => o != audited.WeeklyNotificationChoice);
+        await Until(() => home.Notice is null);
+        Assert.Null(home.Notice);
+
+        // Rien à redire quand la langue a bien été enregistrée.
+        var fine = bench.Reopen();
+        fine.SayRefusedLanguageOf(opened);
+        Assert.Null(fine.SimpleHome.Notice);
+    });
+
+    /// <summary>Le test qui suit le changement de langue échoue ou s'arrête : le refus se lit quand même, et ne revient pas au test d'après.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_refused_choice_is_said_when_the_test_does_not_finish(bool stopped) => WithoutReminder(async () =>
+    {
+        Maus.App.Appearance.AppearanceManager.Apply(Maus.App.Appearance.AppearanceManager.Current with { TechnicianMode = false });
+        using var bench = new TestBench();
+        var left = bench.Reopen(preferences: new RefusingChoices());
+        left.LanguageChoice = left.LanguageOptions.First(o => o.Value != Maus.Core.Localization.Texts.Language);
+        await Until(() => bench.LanguageSwitches.Count > 0);
+
+        var model = bench.Reopen();
+        var home = model.SimpleHome;
+        var full = bench.Fake.Answers["RunAuditAsync"];
+        var audit = new TaskCompletionSource<AuditRun>();
+        bench.Fake.Answers["RunAuditAsync"] = args =>
+        {
+            ((CancellationToken)args[1]!).Register(() => audit.TrySetCanceled());
+            return audit.Task;
+        };
+        var test = home.StartTest!();
+        model.SayRefusedLanguageOf(left);
+
+        // Tests lancés en administrateur : un audit ne s'arrête pas en route, il échoue.
+        var canStop = stopped && model.CanStopAudit;
+        if (canStop)
+        {
+            model.StopAudit();
+        }
+        else
+        {
+            audit.SetException(new IOException("essai"));
+        }
+
+        await test;
+        Assert.StartsWith((canStop ? "Test arrêté : rien n'a été changé." : "L'audit a échoué"), home.Notice, StringComparison.Ordinal);
+        Assert.Contains(Environment.NewLine + NotSaved, home.Notice, StringComparison.Ordinal);
+
+        bench.Fake.Answers["RunAuditAsync"] = full;
+        await home.StartTest!();
+        Assert.Null(home.Notice);
+    });
+
+    /// <summary>Accueil complet : la phrase d'état suit l'avancement de l'audit, et le refus s'y lit à la fin. Une erreur de MAUS, écrite dans l'autre langue, n'est pas recopiée.</summary>
+    [Fact]
+    public void A_refused_choice_is_said_after_the_audit_on_the_full_home() => WithoutReminder(async () =>
+    {
+        Maus.App.Appearance.AppearanceManager.Apply(Maus.App.Appearance.AppearanceManager.Current with { TechnicianMode = true });
+        using var bench = new TestBench();
+        bench.Results.Add(new("M06", "Effets visuels", [], TimeSpan.Zero));
+        var left = bench.Reopen(preferences: new RefusingChoices { Failure = new EngineException("raison d'essai") });
+        left.LanguageChoice = left.LanguageOptions.First(o => o.Value != Maus.Core.Localization.Texts.Language);
+        await Until(() => bench.LanguageSwitches.Count > 0);
+        Assert.Contains("raison d'essai", left.StatusText, StringComparison.Ordinal);
+
+        var model = bench.Reopen();
+        var audit = model.RunAuditAsync(forLanguage: true);
+        model.SayRefusedLanguageOf(left);
+        await audit;
+
+        Assert.StartsWith("Audit terminé", model.StatusText, StringComparison.Ordinal);
+        Assert.EndsWith(NotSaved + ".", model.StatusText, StringComparison.Ordinal);
+    });
+
+    /// <summary>Un choix refusé se lit après la phrase permanente du bandeau, sans la remplacer ; un choix enregistré la laisse seule.</summary>
+    [Fact]
+    public void A_refused_choice_never_hides_the_standing_sentence() => WithoutReminder(async () =>
+    {
+        const string reason = "Aucune correction sur ce PC.";
+        Maus.App.Appearance.AppearanceManager.Apply(Maus.App.Appearance.AppearanceManager.Current with { TechnicianMode = false });
+        using var bench = new TestBench();
+        bench.Snapshot = bench.Snapshot with { Hardware = new Maus.Core.Hardware.HardwareProfile { FormFactor = Maus.Core.Hardware.FormFactor.Desktop, IsManaged = true }, BlockingReason = reason };
+        var choices = new RefusingChoices();
+        var model = bench.Reopen(preferences: choices);
+        var home = model.SimpleHome;
+        await home.StartTest!();
+        Assert.Equal(reason, home.Notice);
+
+        model.WeeklyNotificationChoice = model.WeeklyNotificationOptions.First(o => o.Value != choices.Load().WeeklyNotification);
+        await Until(() => home.Notice != reason);
+        Assert.StartsWith(reason + Environment.NewLine + NotSaved, home.Notice, StringComparison.Ordinal);
+
+        choices.Refuses = false;
+        model.WeeklyNotificationChoice = model.WeeklyNotificationOptions.First(o => o.Value != choices.Load().WeeklyNotification);
+        await Until(() => home.Notice == reason);
+        Assert.Equal(reason, home.Notice);
+    });
+
+    [Fact]
+    public void A_language_change_that_fails_is_said_on_the_simple_home() => WithoutReminder(async () =>
+    {
+        Maus.App.Appearance.AppearanceManager.Apply(Maus.App.Appearance.AppearanceManager.Current with { TechnicianMode = false });
+        using var bench = new TestBench();
+        var model = bench.Reopen(switchLanguage: _ => throw new InvalidOperationException("essai"));
+        model.LanguageChoice = model.LanguageOptions.First(o => o.Value != Maus.Core.Localization.Texts.Language);
+        await Until(() => model.SimpleHome.HasNotice);
+
+        Assert.StartsWith("La langue n'a pas pu être changée", model.SimpleHome.Notice, StringComparison.Ordinal);
+        Assert.StartsWith("La langue n'a pas pu être changée", model.StatusText, StringComparison.Ordinal);
+    });
+
+    /// <summary>Le refus se lit avec l'avis du journal, sans le cacher, et s'en va quand le choix est enregistré.</summary>
+    [Fact]
+    public void A_choice_that_could_not_be_saved_is_said_on_the_simple_home_until_one_is_saved() => WithoutReminder(async () =>
+    {
+        Maus.App.Appearance.AppearanceManager.Apply(Maus.App.Appearance.AppearanceManager.Current with { TechnicianMode = false });
+        using var bench = new TestBench();
+        bench.Sessions.Add(With("coupée", DateTimeOffset.Now.AddDays(-1), EntryState.Pending));
+        var choices = new RefusingChoices();
+        var model = bench.Reopen(preferences: choices);
+        var home = model.SimpleHome;
+        await home.StartTest!();
+        var alert = model.JournalAlert;
+        Assert.NotNull(alert);
+        Assert.Equal(alert, home.Notice);
+
+        model.WeeklyNotificationChoice = model.WeeklyNotificationOptions.First(o => o.Value != choices.Load().WeeklyNotification);
+        await Until(() => home.Notice != alert);
+        Assert.StartsWith(alert + Environment.NewLine + NotSaved, home.Notice, StringComparison.Ordinal);
+
+        choices.Refuses = false;
+        model.WeeklyNotificationChoice = model.WeeklyNotificationOptions.First(o => o.Value != choices.Load().WeeklyNotification);
+        await Until(() => home.Notice == alert);
+        Assert.Equal(alert, home.Notice);
+    });
 
     [Fact]
     public void The_language_waits_for_the_end_of_a_session_recording() => UiThread.Run(async () =>

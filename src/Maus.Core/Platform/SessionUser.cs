@@ -78,6 +78,21 @@ public static partial class SessionUser
         }
     }
 
+    /// <summary>
+    /// Dernier démarrage de Windows, calculé depuis l'heure actuelle : il se déplace avec l'horloge du PC, si on la remet à l'heure.
+    /// </summary>
+    public static DateTimeOffset LastBoot() => DateTimeOffset.Now - TimeSpan.FromMilliseconds(Environment.TickCount64);
+
+    /// <summary>
+    /// La plus ancienne date possible du dernier redémarrage. Un redémarrage ouvre aussi une nouvelle session, dont l'heure ne bouge plus.
+    /// Une session plus ancienne que le démarrage calculé montre que l'horloge a changé, sans dire quand : les deux dates restent possibles,
+    /// et qui s'en sert choisit la plus prudente. Heure de session inconnue : le démarrage calculé, seul.
+    /// </summary>
+    /// <param name="opened">Ce que <see cref="OpenedAt"/> a répondu.</param>
+    /// <param name="lastBoot">Ce que <see cref="LastBoot"/> a calculé.</param>
+    public static DateTimeOffset LastRestart(DateTimeOffset? opened, DateTimeOffset lastBoot) =>
+        opened is { } session && session < lastBoot ? session : lastBoot;
+
     private static string? Query(int infoClass)
     {
         if (!WTSQuerySessionInformationW(0, CurrentSession, infoClass, out var buffer, out _) || buffer == 0)

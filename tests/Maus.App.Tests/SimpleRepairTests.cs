@@ -1132,6 +1132,141 @@ public sealed class SimpleRepairTests
         Assert.Contains("<td>Corriger M06.panne</td>", await File.ReadAllTextAsync(bench.ReportPath), StringComparison.Ordinal);
     });
 
+    /// <summary>L'audit d'après les corrections a échoué : le rapport reste possible, dit que rien n'a été relu et ne compare rien.</summary>
+    [Fact]
+    public void After_a_failed_verification_the_report_says_so_until_the_next_audit() => OnSimpleHome(async () =>
+    {
+        using var bench = Bench(new Rights { Open = true });
+        Answer(bench, id => Done(id));
+        var apply = bench.Fake.Answers["ApplyAsync"];
+        var audit = bench.Fake.Answers["RunAuditAsync"];
+        bench.Fake.Answers["ApplyAsync"] = args =>
+        {
+            bench.Fake.Answers["RunAuditAsync"] = _ => new InvalidOperationException("audit en échec");
+            return apply(args);
+        };
+        await FixAsync(bench, SimpleFamily.Repair);
+        bench.ReportPath = Path.Combine(bench.Folder, "rapport.html");
+
+        var html = await SaveAsync(bench);
+
+        Assert.Contains("a pas eu lieu. Le score et les constats", html, StringComparison.Ordinal);
+        Assert.Contains("<td>Corriger M06.panne</td>", html, StringComparison.Ordinal);
+        Assert.Contains("maus --revert s1", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("Rapport avant/après MAUS", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("Aucun verdict", html, StringComparison.Ordinal);
+
+        // Un nouvel audit réussi : l'avant/après est de retour, sans cette phrase.
+        bench.Fake.Answers["RunAuditAsync"] = audit;
+        await bench.ViewModel.RunAuditAsync();
+        html = await SaveAsync(bench);
+        Assert.Contains("Rapport avant/après MAUS", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("Le score et les constats de ce document", html, StringComparison.Ordinal);
+
+        // Une annulation dont la vérification échoue : même phrase.
+        bench.Fake.Answers["RevertAsync"] = _ => new RevertResult(null, []);
+        bench.Fake.Answers["RunAuditAsync"] = _ => new InvalidOperationException("audit en échec");
+        await bench.ViewModel.RevertEverythingAsync();
+        html = await SaveAsync(bench);
+        Assert.Contains("Le score et les constats de ce document", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("Rapport avant/après MAUS", html, StringComparison.Ordinal);
+    });
+
+    /// <summary>Droits refermés pendant les corrections : la vérification sans droits voit moins de choses, elle ne se compare pas.</summary>
+    [Fact]
+    public void A_verification_without_rights_is_not_compared_with_the_audit_before() => OnSimpleHome(async () =>
+    {
+        using var bench = Bench(new Rights { Open = true });
+        Answer(bench, id => Done(id));
+        var apply = bench.Fake.Answers["ApplyAsync"];
+        bench.Fake.Answers["ApplyAsync"] = args =>
+        {
+            bench.Snapshot = bench.Snapshot with { IsElevated = false };
+            return apply(args);
+        };
+        await FixAsync(bench, SimpleFamily.Repair);
+        bench.ReportPath = Path.Combine(bench.Folder, "rapport.html");
+
+        var html = await SaveAsync(bench);
+
+        Assert.Contains("<td>Corriger M06.panne</td>", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("Rapport avant/après MAUS", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("Le score et les constats de ce document", html, StringComparison.Ordinal);
+    });
+
+    /// <summary>JSON et CSV viennent du même bouton : ils disent la même chose, et la réponse à l'écran aussi.</summary>
+    [Theory]
+    [InlineData("constats.json")]
+    [InlineData("constats.csv")]
+    public void The_saved_findings_also_say_that_nothing_was_read_again(string name) => OnSimpleHome(async () =>
+    {
+        const string note = "Le score et les constats de ce document";
+        using var bench = Bench(new Rights { Open = true });
+        Answer(bench, id => Done(id));
+        await bench.ViewModel.RunAuditAsync();
+        bench.ReportPath = Path.Combine(bench.Folder, name);
+        Assert.DoesNotContain(note, await SaveAsync(bench), StringComparison.Ordinal);
+        Assert.DoesNotContain(note, bench.ViewModel.StatusText, StringComparison.Ordinal);
+
+        var apply = bench.Fake.Answers["ApplyAsync"];
+        bench.Fake.Answers["ApplyAsync"] = args =>
+        {
+            bench.Fake.Answers["RunAuditAsync"] = _ => new InvalidOperationException("audit en échec");
+            return apply(args);
+        };
+        await bench.ViewModel.ApplyAsync();
+
+        Assert.Contains(note, await SaveAsync(bench), StringComparison.Ordinal);
+        Assert.StartsWith("Constats enregistrés", bench.ViewModel.StatusText, StringComparison.Ordinal);
+        Assert.Contains(note, bench.ViewModel.StatusText, StringComparison.Ordinal);
+    });
+
+    /// <summary>Des corrections coupées en route n'ont pas d'audit de vérification : le rapport dit que rien n'a été relu.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Fixes_cut_short_are_not_read_again(bool mayHaveWritten) => OnSimpleHome(async () =>
+    {
+        using var bench = Bench(new Rights { Open = true });
+        bench.Fake.Answers["ApplyAsync"] = _ => mayHaveWritten ? new EngineException("moteur arrêté") : new EngineDeclinedException("refusé");
+        await bench.ViewModel.RunAuditAsync();
+        await bench.ViewModel.ApplyAsync();
+        bench.ReportPath = Path.Combine(bench.Folder, "rapport.html");
+
+        Assert.Equal(mayHaveWritten, (await SaveAsync(bench)).Contains("Le score et les constats de ce document", StringComparison.Ordinal));
+        await bench.ViewModel.RunAuditAsync();
+        Assert.DoesNotContain("Le score et les constats de ce document", await SaveAsync(bench), StringComparison.Ordinal);
+    });
+
+    /// <summary>« Tout annuler » arrêté après une première séance : ce qui a été remis n'a pas été relu.</summary>
+    [Fact]
+    public void An_undo_stopped_after_a_first_session_is_not_read_again() => OnSimpleHome(async () =>
+    {
+        using var bench = Bench(new Rights { Open = true });
+        Answer(bench, id => Done(id));
+        await FixAsync(bench, SimpleFamily.Repair);
+        await FixAsync(bench, SimpleFamily.Optimize);
+        bench.ReportPath = Path.Combine(bench.Folder, "rapport.html");
+        Assert.Contains("Rapport avant/après MAUS", await SaveAsync(bench), StringComparison.Ordinal);
+
+        var asked = 0;
+        bench.Fake.Answers["RevertAsync"] = _ => ++asked == 1
+            ? new RevertResult(null, [new RevertOutcome("M06.mieux", "Corriger M06.mieux", "réglage", RevertStatus.Reverted, "Valeur d'origine remise.")])
+            : new EngineDeclinedException("refusé");
+        await bench.ViewModel.RevertEverythingAsync();
+
+        Assert.Equal(2, asked);
+        var html = await SaveAsync(bench);
+        Assert.Contains("Le score et les constats de ce document", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("Rapport avant/après MAUS", html, StringComparison.Ordinal);
+    });
+
+    private static async Task<string> SaveAsync(TestBench bench)
+    {
+        await bench.ViewModel.SimpleHome.SaveReport!();
+        return await File.ReadAllTextAsync(bench.ReportPath!);
+    }
+
     /// <summary>Une séance qui n'a rien écrit n'est pas dans le journal : le rapport dit ce qui n'a pas pu être fait, sans proposer de l'annuler.</summary>
     [Fact]
     public void The_report_names_what_could_not_be_done_and_offers_no_undo_for_it() => OnSimpleHome(async () =>

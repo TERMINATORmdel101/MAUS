@@ -296,7 +296,7 @@ public sealed partial class MainViewModel
         if (_lastContext is { } context)
         {
             var privacy = PrivacyFilter.ForCurrentUser();
-            var summary = HelpSummary.Build(CurrentReport(context), privacy);
+            var summary = HelpSummary.Build(CurrentReport(context), privacy, _notReadAgain);
             ShowHelpSummary(summary, HelpSummary.AnonymizationNote(privacy));
         }
     });

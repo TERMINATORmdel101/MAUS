@@ -293,6 +293,8 @@ public sealed partial class WorkshopViewModel
         {
             IsReadingDrivers = false;
         }
+
+        SayEnd(_driversLoaded && _drivers.Count > 0 ? DriversSummary : DriversStatus);
     }
 
     private void ShowDriverRows()
@@ -406,6 +408,7 @@ public sealed partial class WorkshopViewModel
             DriversStatus = outcome.Ran
                 ? T("{0} Cliquez sur « Actualiser la liste ».", outcome.Message ?? string.Empty)
                 : outcome.Message ?? T("L'outil n'a pas pu démarrer.");
+            SayEnd(DriversStatus);
         }
         finally
         {
@@ -475,5 +478,6 @@ public sealed partial class WorkshopViewModel
         var outcome = await Views.ToolWindow.RunAsync(T("Pilote graphique"), progress => EngineHost.Current.RunToolAsync(
             new Maus.Core.Engine.Broker.ToolRequest(Maus.Core.Engine.Broker.ToolKind.DriverRestore, Backup: chosen), progress, CancellationToken.None));
         DriversStatus = outcome.Message ?? T("L'outil n'a pas pu démarrer.");
+        SayEnd(DriversStatus);
     }
 }

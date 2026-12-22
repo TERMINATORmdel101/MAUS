@@ -84,7 +84,9 @@ public sealed record RevertResult(JournalSession? Session, IReadOnlyList<RevertO
 public sealed record RevertNeeds(ChangeEffect Effect, bool Explorer, bool Unknown)
 {
     /// <param name="lastBoot">
-    /// Dernier démarrage du PC : une correction qui demandait un redémarrage, écrite depuis, n'avait pas encore agi. L'annuler n'en demande donc pas.
+    /// Démarrage calculé de Windows (<see cref="Platform.SessionUser.LastBoot"/>) : une correction qui demandait un redémarrage, écrite depuis,
+    /// n'avait pas encore agi. L'annuler n'en demande donc pas. Jamais une date plus ancienne : un redémarrage de trop est sans danger, un
+    /// redémarrage oublié laisse le réglage en place.
     /// </param>
     public static RevertNeeds Of(IEnumerable<RevertOutcome> outcomes, DateTimeOffset lastBoot)
     {

@@ -129,6 +129,12 @@ public sealed record UserPreferences
     /// <summary>Date des dernières corrections (ou annulations) qui demandent un redémarrage ; effacée dès que le PC a redémarré depuis, ou que plus rien ne l'attend.</summary>
     public DateTimeOffset? RestartPendingSince { get; init; }
 
+    /// <summary>Ouverture de la session Windows à ce moment-là : après un redémarrage, elle est différente, quelle que soit l'horloge du PC.</summary>
+    public DateTimeOffset? RestartPendingSession { get; init; }
+
+    /// <summary>Durée de marche de Windows à ce moment-là, en millisecondes : une durée plus courte prouve un redémarrage.</summary>
+    public long? RestartPendingUptime { get; init; }
+
     /// <summary>Lancer l'audit dès que l'utilisateur a accepté les droits administrateur (jamais de demande d'autorisation pour autant).</summary>
     public bool AuditWhenElevated { get; init; }
 

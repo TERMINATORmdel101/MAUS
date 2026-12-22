@@ -154,7 +154,7 @@ public sealed partial class WorkshopViewModel
     /// <summary>Choisit la tuile affichée (une ligne de « Que se passe-t-il ? » mène ainsi au bon test).</summary>
     public void ShowTestFamily(int family) => ShowFamily(true, family);
 
-    /// <summary>La fin d'un test, ou de toute la série du bilan, en une annonce : pour le lecteur d'écran.</summary>
+    /// <summary>La fin d'un test, de toute la série du bilan ou d'une autre opération longue, en une annonce : pour le lecteur d'écran.</summary>
     public Action<string>? TestEnded { get; init; }
 
     /// <summary>Un bon résultat tient dans sa première phrase ; un autre est dit en entier : ce qui ne va pas vient souvent plus loin.</summary>
@@ -165,6 +165,15 @@ public sealed partial class WorkshopViewModel
             TestEnded?.Invoke(_outcome is TestOutcome.Problem or TestOutcome.Incomplete or TestOutcome.Stopped
                 ? Appearance.Announcer.Join(OutcomeText)
                 : Maus.Core.Simple.SimpleVerdict.FirstSentence(OutcomeText));
+        }
+    }
+
+    /// <summary>La fin d'une opération qui n'est pas un test (<see cref="IsTesting"/>) : pilotes, connexion, latence, benchmark, diagnostic.</summary>
+    private void SayEnd(params string?[] sentences)
+    {
+        if (Appearance.Announcer.Join(sentences) is { Length: > 0 } text)
+        {
+            TestEnded?.Invoke(text);
         }
     }
 

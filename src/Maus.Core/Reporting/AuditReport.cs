@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using Maus.Core.Hardware;
 using Maus.Core.Platform;
+using static Maus.Core.Localization.Texts;
 
 namespace Maus.Core.Reporting;
 
@@ -22,6 +23,12 @@ public sealed record AuditReport(
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
         Converters = { new JsonStringEnumConverter() },
     };
+
+    /// <summary>Ce qu'il faut savoir avant de lire ces constats, en une phrase ; <c>null</c>, et absent des fichiers, sinon.</summary>
+    public string? Notice { get; init; }
+
+    /// <summary>À dire en tête d'un document quand rien n'a été relu depuis les dernières écritures (audit de vérification en échec, ou jamais lancé).</summary>
+    public static string NotReadAgainNote => T("L'état du PC après les dernières corrections ou annulations n'a pas pu être relu : l'audit de vérification a échoué ou n'a pas eu lieu. Le score et les constats de ce document sont ceux de l'audit d'avant. Relancez l'audit dans MAUS pour voir l'état actuel.");
 
     /// <param name="privacy">Masque chaque valeur de texte, jamais les noms de champs ni les états ; <c>null</c> : rien n'est masqué.</param>
     public string ToJson(PrivacyFilter? privacy = null)

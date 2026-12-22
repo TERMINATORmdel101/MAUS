@@ -13,6 +13,12 @@ public sealed record HtmlReportInput
     /// <summary>Audit d'avant les corrections ; <c>null</c> pour un simple rapport d'audit.</summary>
     public AuditReport? Before { get; init; }
 
+    /// <summary>
+    /// L'audit de vérification a échoué : <see cref="After"/> date d'avant les dernières corrections ou annulations. Le rapport le dit en
+    /// tête et ne compare rien, même si <see cref="Before"/> est donné.
+    /// </summary>
+    public bool NotReadAgain { get; init; }
+
     public JournalSession? Session { get; init; }
 
     public IReadOnlyList<VerifiedOutcome> Outcomes { get; init; } = [];
@@ -86,6 +92,7 @@ public static class HtmlReport
 
     private static string BuildCore(HtmlReportInput input)
     {
+        input = input.NotReadAgain ? input with { Before = null } : input;
         var after = input.TestLines.Count > 0 ? WithoutTestsNotice(input.After) : input.After;
         var html = new StringBuilder();
         var title = input.TestLines.Count > 0 ? T("Contrôle technique du PC") : input.Before is null ? T("Rapport d'audit MAUS") : T("Rapport avant/après MAUS");
@@ -118,6 +125,7 @@ public static class HtmlReport
         var score = breakdown.Score;
         html.Append(CultureInfo.InvariantCulture, $"<section><h2>{E(T("En résumé"))}</h2><div class=\"overview\">")
             .Append(CultureInfo.InvariantCulture, $"<div class=\"ring s-{Css(ScoreTone(score))}\" style=\"--p:{score}\"><span><b>{score}</b>/100</span></div><div class=\"verdict\">")
+            .Append(input.NotReadAgain ? $"<p class=\"err\">{E(AuditReport.NotReadAgainNote)}</p>" : string.Empty)
             .Append(CultureInfo.InvariantCulture, $"<p class=\"score\">{E(T("santé du PC : {0}", HealthScore.Describe(score)))}</p>");
         if (HealthScore.PartialNote(breakdown) is { } partial)
         {

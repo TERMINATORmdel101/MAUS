@@ -508,6 +508,22 @@ public class FixEngineTests
         Assert.False(RevertNeeds.RestartStillDue(journal.List(), lastBoot));
     }
 
+    /// <summary>
+    /// Session ouverte avant la correction, démarrage calculé après elle : l'horloge du PC a changé. Rien ne dit si c'est après la correction
+    /// (le PC n'a pas redémarré) ou après un redémarrage (elle a déjà agi) : la correction reste en attente, et l'annuler demande de redémarrer.
+    /// </summary>
+    [Fact]
+    public void After_a_clock_change_the_prudent_side_is_taken()
+    {
+        var (engine, _, _, journal, _, _) = Setup();
+        var applied = engine.Apply([Change("M09.hags", new SettingWrite(TaskView, SettingValue.Dword(0))) with { Effect = ChangeEffect.Restart }], new ApplyOptions());
+        var (opened, shiftedBoot) = (applied.Session!.CreatedAt.AddMinutes(-29), applied.Session.CreatedAt.AddMinutes(90));
+        var lastRestart = Maus.Core.Platform.SessionUser.LastRestart(opened, shiftedBoot);
+
+        Assert.True(RevertNeeds.RestartStillDue(journal.List(), lastRestart));
+        Assert.Contains("Redémarrez le PC", RevertNeeds.Of(engine.Revert(applied.Session.Id).Entries, shiftedBoot).Text, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void A_value_that_was_not_put_back_asks_for_no_restart()
     {

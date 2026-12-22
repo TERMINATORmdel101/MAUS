@@ -1,5 +1,6 @@
 using Maus.Core;
 using Maus.Core.Fixes;
+using Maus.Core.Platform;
 using Maus.Core.Reporting;
 using static Maus.Core.Localization.Texts;
 
@@ -195,7 +196,9 @@ internal static class FixCommands
     }
 
     /// <param name="accountSid">Compte de cette session Windows : le journal est commun à tout le PC.</param>
-    public static int PrintJournal(IJournalStore journal, TextWriter output, string? accountSid = null)
+    /// <param name="lastBoot">Dernier démarrage de Windows : une note qui l'attendait n'est plus montrée, comme dans l'Historique.</param>
+    /// <param name="sessionOpened">Ouverture de la session Windows en cours, pour la même raison.</param>
+    public static int PrintJournal(IJournalStore journal, TextWriter output, string? accountSid = null, DateTimeOffset? lastBoot = null, DateTimeOffset? sessionOpened = null)
     {
         var listing = journal.Browse();
         var sessions = listing.Sessions;
@@ -222,9 +225,11 @@ internal static class FixCommands
             foreach (var entry in session.Entries)
             {
                 output.WriteLine($"    [{Labels.Of(entry.State)}] {entry.ChangeId} · {entry.ChangeTitle} : {entry.Key} {SettingValue.Display(entry.Before)} -> {SettingValue.Display(entry.After)}");
-                if (entry.EffectNote is not null)
+                // Un réglage du profil d'un autre compte attend la session de ce compte-là, que celle-ci ne dit pas.
+                var opened = session.IsInAnotherProfile(entry, accountSid) ? null : sessionOpened;
+                if (FixVerification.NoteOf(entry, session.CreatedAt, lastBoot, opened) is { } note)
                 {
-                    output.WriteLine($"        {entry.EffectNote}");
+                    output.WriteLine($"        {note}");
                 }
             }
         }
@@ -287,7 +292,7 @@ internal static class FixCommands
             output.WriteLine(T("Des valeurs ont changé depuis la correction et ont été laissées telles quelles. --force les remet quand même à leur valeur d'origine."));
         }
 
-        if (RevertNeeds.Of(result.Entries, DateTimeOffset.Now - TimeSpan.FromMilliseconds(Environment.TickCount64)).Text is { } needs)
+        if (RevertNeeds.Of(result.Entries, SessionUser.LastBoot()).Text is { } needs)
         {
             output.WriteLine(needs);
         }

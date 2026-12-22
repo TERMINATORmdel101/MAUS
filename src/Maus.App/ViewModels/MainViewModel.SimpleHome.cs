@@ -216,11 +216,12 @@ public sealed partial class MainViewModel
     /// <summary>La phrase qui accompagne l'avis du journal dans ce bandeau (pourquoi rien n'est proposé, ce qu'il reste à faire).</summary>
     private string? _homeStanding;
 
-    /// <summary>L'avis du journal, puis <paramref name="standing"/> : aucun des deux ne cache l'autre.</summary>
+    /// <summary>L'avis du journal, puis <paramref name="standing"/>, puis le choix refusé : aucun ne cache les autres.</summary>
     private void ShowBanner(SimpleHomeViewModel home, string? standing)
     {
         _homeStanding = standing;
-        _homeBanner = JournalAlert is { } alert && standing is not null ? alert + Environment.NewLine + standing : JournalAlert ?? standing;
+        var parts = new[] { JournalAlert, standing, _refusedChoice }.OfType<string>().ToList();
+        _homeBanner = parts.Count == 0 ? null : string.Join(Environment.NewLine, parts);
         home.Notice = _homeBanner;
     }
 
@@ -243,6 +244,65 @@ public sealed partial class MainViewModel
         else if (shown == BlockingReason)
         {
             ShowBanner(home, BlockingReason);
+        }
+        else
+        {
+            ShowRefusal(home);
+        }
+    }
+
+    /// <summary>
+    /// Un choix refusé : il reste dans le bandeau jusqu'à ce qu'un choix soit enregistré, ou jusqu'au prochain test ou travail. Refusé
+    /// pendant l'un d'eux, il attend sa fin.
+    /// </summary>
+    private string? _refusedChoice;
+
+    /// <summary>Le choix refusé, à la suite de ce que le bandeau montre déjà (test arrêté, compte rendu, consigne) ; sans refus, rien ne change.</summary>
+    private void ShowRefusal(SimpleHomeViewModel home)
+    {
+        if (_refusedChoice is not null)
+        {
+            ShowBanner(home, home.LastingNotice == _homeBanner ? _homeStanding : home.LastingNotice);
+        }
+    }
+
+    /// <summary>Un travail de l'accueil simple commence : le bandeau se vide, et un refus d'avant n'a plus à y revenir.</summary>
+    private void BeginHomeWork(SimpleHomeViewModel home, string text)
+    {
+        _refusedChoice = null;
+        home.BeginWork(text);
+    }
+
+    /// <summary>
+    /// Un choix que MAUS n'a pas pu enregistrer ou suivre : dans la phrase d'état et, l'accueil simple ne la montrant pas, dans son
+    /// bandeau, sans rien y cacher. Pendant un audit, dont l'avancement prend la place de cette phrase, il se dit aussi à la fin.
+    /// </summary>
+    private void SayRefusedChoice(string text)
+    {
+        StatusText = text;
+        if (IsRunning || _simpleBusy)
+        {
+            _refusedChoice = text;
+        }
+        else if (IsSimpleHomeShown)
+        {
+            _refusedChoice = text;
+            ShowRefusal(SimpleHome);
+        }
+    }
+
+    /// <summary>Un choix vient d'être enregistré : le bandeau ne dit plus que le précédent ne l'a pas été.</summary>
+    private void ForgetRefusedChoice()
+    {
+        if (_refusedChoice is null)
+        {
+            return;
+        }
+
+        _refusedChoice = null;
+        if (_simpleHome is { LastingNotice: { } shown } home && shown == _homeBanner)
+        {
+            ShowBanner(home, _homeStanding);
         }
     }
 
@@ -270,6 +330,7 @@ public sealed partial class MainViewModel
                     if (AuditWasStopped)
                     {
                         home.BackToResults(StatusText);
+                        ShowRefusal(home);
                     }
                     else if (HasAudit)
                     {
@@ -280,6 +341,7 @@ public sealed partial class MainViewModel
                     else
                     {
                         home.Reset(StatusText);
+                        ShowRefusal(home);
                     }
                 }
 
@@ -399,7 +461,8 @@ public sealed partial class MainViewModel
         // Test refusé ou échoué : le constat d'avant reste, et la raison est dite (l'arrêt demandé le dit déjà).
         if (!await RunAuditAsync() && !AuditWasStopped && _simpleHome is { } home)
         {
-            home.BackToResults(StatusText);
+            home.BackToResults(_auditEnd);
+            ShowRefusal(home);
         }
     }
 
@@ -414,7 +477,7 @@ public sealed partial class MainViewModel
         _simpleBusy = true;
         try
         {
-            home.BeginWork(SimpleHomeViewModel.LookingText);
+            BeginHomeWork(home, SimpleHomeViewModel.LookingText);
             var refused = await PrepareFullAuditAsync();
             if (HasAudit)
             {
@@ -448,7 +511,7 @@ public sealed partial class MainViewModel
         _simpleBusy = true;
         try
         {
-            home.BeginWork(family == SimpleFamily.Repair ? T("MAUS prépare les réparations…") : T("MAUS prépare les optimisations…"));
+            BeginHomeWork(home, family == SimpleFamily.Repair ? T("MAUS prépare les réparations…") : T("MAUS prépare les optimisations…"));
             var ready = await PrepareSimpleRepairAsync(family);
             if (HasAudit)
             {
@@ -516,7 +579,7 @@ public sealed partial class MainViewModel
         _simpleBusy = true;
         try
         {
-            home.BeginWork(family == SimpleFamily.Repair ? T("Réparation en cours…") : T("Optimisation en cours…"));
+            BeginHomeWork(home, family == SimpleFamily.Repair ? T("Réparation en cours…") : T("Optimisation en cours…"));
             await ApplySimpleRepairAsync();
             if (_simpleRepairApplied is { } applied && SimpleRepairDoneCount + SimpleRepairFailedCount + applied.NoEffect > 0)
             {
@@ -617,7 +680,7 @@ public sealed partial class MainViewModel
             var summary = await RevertAsync(session, null, confirmed: () =>
             {
                 started = true;
-                home.BeginWork(T("Annulation en cours…"));
+                BeginHomeWork(home, T("Annulation en cours…"));
             });
             if (!started)
             {
@@ -636,6 +699,7 @@ public sealed partial class MainViewModel
             }
 
             home.BackToResults(summary ?? (FixReport != reportBefore ? FixReport : T("Rien n'a été changé.")));
+            ShowRefusal(home);
         }
         finally
         {

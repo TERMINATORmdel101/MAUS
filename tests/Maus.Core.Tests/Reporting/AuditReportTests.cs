@@ -43,6 +43,10 @@ public class AuditReportTests
         Assert.DoesNotContain("situation", json, StringComparison.Ordinal);
         Assert.Contains("Pilotes hors Microsoft", json, StringComparison.Ordinal);
 
+        // L'avis n'a son champ que s'il y a quelque chose à dire.
+        Assert.DoesNotContain("\"Notice\"", json, StringComparison.Ordinal);
+        Assert.Contains("n'a pas pu être relu", (report with { Notice = AuditReport.NotReadAgainNote }).ToJson(new PrivacyFilter(null, null, null)), StringComparison.Ordinal);
+
         // Le rapport lui-même garde sa liste : elle sert au résumé de l'audit et à la comparaison suivante.
         Assert.NotNull(report.Modules[0].Findings[0].Followed);
     }

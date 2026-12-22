@@ -371,6 +371,45 @@ public class ProcessTests
         Assert.Equal(0, SlownessDiagnosis.Analyze(With(Card("Carte B", null)), [], ProcessCatalog.Default).Single().Weight);
     }
 
+    private static List<SensorSnapshot> CardsMinute(Func<int, IEnumerable<(string Name, double? Load)>> cards) =>
+        [.. Enumerable.Range(0, 60).Select(i => new SensorSnapshot
+        {
+            At = DateTimeOffset.UnixEpoch.AddSeconds(i),
+            CpuPercent = 5,
+            DiskActivePercent = 2,
+            Gpus = [.. cards(i).Select(c => new GpuSensor(c.Name, c.Load, null, null, null, null, null, null, null, null))],
+        })];
+
+    [Fact]
+    public void A_busy_graphics_card_is_named_even_beside_an_idle_one()
+    {
+        static SlownessCause Cause(Func<int, IEnumerable<(string, double?)>> cards) => SlownessDiagnosis.Analyze(CardsMinute(cards), [], ProcessCatalog.Default).Single();
+
+        Assert.Equal("La carte graphique Carte B est à pleine charge (100 %)", Cause(_ => [("Carte A", 0), ("Carte B", 100)]).Title);
+
+        // Une seule carte : inutile de la nommer.
+        Assert.Equal("La carte graphique est à pleine charge (100 %)", Cause(_ => [("Carte A", 100)]).Title);
+
+        // Deux cartes identiques : l'une à pleine charge, l'autre au repos, ne font pas deux cartes à moitié occupées.
+        Assert.Equal("La carte graphique Carte A est à pleine charge (100 %)", Cause(_ => [("Carte A", 0), ("Carte A", 100)]).Title);
+    }
+
+    [Fact]
+    public void A_graphics_card_is_judged_on_its_own_average_of_the_minute()
+    {
+        static double Weight(Func<int, IEnumerable<(string, double?)>> cards) => SlownessDiagnosis.Analyze(CardsMinute(cards), [], ProcessCatalog.Default).Single().Weight;
+
+        // L'une puis l'autre, une seconde sur deux : chacune n'est occupée que la moitié du temps.
+        Assert.Equal(0, Weight(i => [("Carte A", i % 2 == 0 ? 100 : 0), ("Carte A", i % 2 == 0 ? 0 : 100)]));
+
+        // Une carte absente d'une mesure ne fait pas de l'autre une troisième carte, jugée sur cette seule mesure.
+        Assert.Equal(0, Weight(i => i == 30 ? [("Carte B", 100)] : [("Carte A", 0), ("Carte B", 10)]));
+
+        // Une charge non lue ne compte ni comme du repos, ni comme une charge.
+        Assert.Equal(100, Weight(i => [("Carte A", null), ("Carte B", i % 2 == 0 ? 100 : null)]));
+        Assert.Equal(0, Weight(_ => [("Carte A", null), ("Carte B", 10)]));
+    }
+
     [Fact]
     public void Without_any_measure_the_diagnosis_never_says_that_all_is_well()
     {

@@ -1166,6 +1166,7 @@ public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
         IsDiagnosing = true;
         var asked = DateTimeOffset.Now;
         _missedInDiagnosis = 0;
+        string?[] end;
         ProcessList.Causes.Clear();
         LastRestartText = string.Empty;
         OnPropertyChanged(nameof(HasCauses));
@@ -1204,21 +1205,27 @@ public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
                 LastRestartText = T("La date du dernier vrai redémarrage de Windows n'a pas pu être lue.");
             }
 
-            DiagnosisStatus = T("Diagnostic terminé : voici les causes principales, de la plus importante à la moins importante.")
+            var ending = T("Diagnostic terminé : voici les causes principales, de la plus importante à la moins importante.")
                 + (SlownessDiagnosis.IncompleteNote(samples, ended) is { } incomplete ? " " + incomplete : string.Empty)
                 + (missed > 0 ? " " + T("Mesures ratées, absentes du bilan : {0}.", missed) : string.Empty)
-                + (SlownessDiagnosis.UnreadGraphicsNote(samples) is { } unread ? " " + unread : string.Empty)
-                + " " + SlownessDiagnosis.ThresholdNote;
+                + (SlownessDiagnosis.UnreadGraphicsNote(samples) is { } unread ? " " + unread : string.Empty);
+            DiagnosisStatus = ending + " " + SlownessDiagnosis.ThresholdNote;
+
+            // Pour le lecteur d'écran, le nom de chaque cause : les explications et les seuils se lisent sur la page.
+            end = [ending, .. causes.Select(c => c.Title)];
         }
         catch (Exception ex)
         {
             DiagnosisStatus = T("Le diagnostic n'a pas pu aboutir : {0}", Maus.Core.Diagnostics.ErrorText.For(ex));
+            end = [DiagnosisStatus];
         }
         finally
         {
             IsDiagnosing = false;
             await RefreshActivityAsync();
         }
+
+        SayEnd(end);
     }
 
     private Task<bool> RunCpuTestAsync() => RunCpuTestAsync(confirmed: false);

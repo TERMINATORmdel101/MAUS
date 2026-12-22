@@ -7,6 +7,7 @@ using Maus.Core.Diagnostics;
 using Maus.Core.Engine.Broker;
 using Maus.Core.Fixes;
 using Maus.Core.Hardware;
+using Maus.Core.Modules.M20Software;
 using Maus.Core.Platform;
 using Maus.Core.Preferences;
 using Maus.Core.Reporting;
@@ -147,11 +148,7 @@ internal sealed class TestBench : IDisposable
                 RefreshUndoThreads.Add(Environment.CurrentManagedThreadId);
                 return new Maus.Core.Modules.M14Display.RefreshRateUndo.Outcome(true, kept.Label + " : fait");
             },
-            Confirm = (title, message) =>
-            {
-                Questions.Add((title, message));
-                return Answer(title, message);
-            },
+            Confirm = Ask,
             // Jamais la vraie boîte d'enregistrement : elle attendrait un clic. Sans dossier prévu, l'utilisateur renonce.
             PickCheckReportPath = suggested =>
             {
@@ -159,6 +156,14 @@ internal sealed class TestBench : IDisposable
                 return CheckReportPath;
             },
             PickReportPath = _ => ReportPath,
+
+            // Jamais le vrai winget ni la vraie liste à cocher.
+            ListSoftwareUpdates = async _ =>
+            {
+                await Task.Yield();
+                return SoftwareList();
+            },
+            PickSoftwareUpdates = updates => PickSoftware(updates),
             AskLaptopChoice = () =>
             {
                 LaptopQuestions++;
@@ -166,16 +171,35 @@ internal sealed class TestBench : IDisposable
             },
 
             // Jamais la vraie fenêtre recréée dans un test : le changement de langue est seulement noté.
-            SwitchLanguage = (code, _) =>
-            {
-                LanguageSwitches.Add(code);
-                return !RefuseWindowChange;
-            },
+            SwitchLanguage = (code, _) => NoteLanguage(code),
         };
     }
 
     /// <summary>MAUS fermé puis rouvert : une autre fenêtre, sur les mêmes fichiers.</summary>
-    public MainViewModel Reopen(MissedAlertNote? missed = null) => new(_histories with { MissedAlert = missed }) { Engine = Engine, PreferencesStore = Store };
+    /// <param name="sessionOpened">Ouverture de la session Windows à faire lire ; par défaut, la vraie.</param>
+    /// <param name="preferences">Choix enregistrés ailleurs que dans <see cref="Store"/> (un magasin qui refuse, par exemple).</param>
+    /// <param name="switchLanguage">Ce que fait un changement de langue ; par défaut, il est seulement noté.</param>
+    public MainViewModel Reopen(MissedAlertNote? missed = null, Func<DateTimeOffset?>? sessionOpened = null, IPreferencesStore? preferences = null, Func<string, bool>? switchLanguage = null) =>
+        new(_histories with { MissedAlert = missed }, sessionOpened)
+        {
+            Engine = Engine,
+            PreferencesStore = preferences ?? Store,
+            Confirm = Ask,
+            SwitchLanguage = (code, _) => (switchLanguage ?? NoteLanguage)(code),
+        };
+
+    /// <summary>Jamais la vraie fenêtre de question : elle attendrait un clic.</summary>
+    private bool Ask(string title, string message)
+    {
+        Questions.Add((title, message));
+        return Answer(title, message);
+    }
+
+    private bool NoteLanguage(string code)
+    {
+        LanguageSwitches.Add(code);
+        return !RefuseWindowChange;
+    }
 
     /// <summary>Fils sur lesquels un retour de fréquence d'écran a été demandé.</summary>
     public System.Collections.Concurrent.ConcurrentBag<int> RefreshUndoThreads { get; } = [];
@@ -194,6 +218,12 @@ internal sealed class TestBench : IDisposable
 
     /// <summary>Emplacement choisi pour le rapport d'audit ; <c>null</c> = l'utilisateur renonce.</summary>
     public string? ReportPath { get; set; }
+
+    /// <summary>Liste que winget est censé donner ; vide par défaut.</summary>
+    public Func<SoftwareListing> SoftwareList { get; set; } = () => new(true, []);
+
+    /// <summary>Choix dans la liste à cocher ; <c>null</c> = l'utilisateur renonce.</summary>
+    public Func<IReadOnlyList<SoftwareUpdate>, IReadOnlyList<SoftwareUpdate>?> PickSoftware { get; set; } = _ => null;
 
     /// <summary>Dossier temporaire de ce test.</summary>
     public string Folder => _folder;

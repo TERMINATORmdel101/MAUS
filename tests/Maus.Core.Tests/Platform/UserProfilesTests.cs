@@ -93,4 +93,15 @@ public class UserProfilesTests
             Assert.True(opened >= DateTimeOffset.Now - TimeSpan.FromMilliseconds(Environment.TickCount64) - TimeSpan.FromMinutes(5));
         }
     }
+
+    /// <summary>Une horloge avancée déplace le démarrage calculé, jamais l'ouverture de session : la plus ancienne des deux dates compte.</summary>
+    [Fact]
+    public void The_last_restart_is_never_later_than_the_session()
+    {
+        var boot = new DateTimeOffset(2026, 12, 1, 9, 30, 0, TimeSpan.Zero);
+
+        Assert.Equal(boot, SessionUser.LastRestart(boot.AddMinutes(1), boot));
+        Assert.Equal(boot.AddMinutes(1), SessionUser.LastRestart(boot.AddMinutes(1), boot.AddHours(2)));
+        Assert.Equal(boot, SessionUser.LastRestart(null, boot));
+    }
 }

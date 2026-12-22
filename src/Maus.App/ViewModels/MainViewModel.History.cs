@@ -93,7 +93,7 @@ public sealed partial class MainViewModel
                 : Sessions.Count == 0 && _journalNotice is null
                 ? T("Aucune séance dans le journal des corrections.")
                 : T("Chaque séance, ou chaque correction, peut être annulée : MAUS remet les valeurs d'origine enregistrées avant d'écrire. Une valeur que vous (ou Windows) avez changée depuis est laissée telle quelle.");
-            return string.Join("\n", new[] { summary, _journalNotice, _journalListing?.SetAsideNotice, _journalRead ? ChangedSinceNote(today: false) : null }.Where(t => t is not null));
+            return ShownText.WithSignsKept(string.Join("\n", new[] { summary, _journalNotice, _journalListing?.SetAsideNotice, _journalRead ? ChangedSinceNote(today: false) : null }.Where(t => t is not null)))!;
         }
     }
 
@@ -245,7 +245,7 @@ public sealed partial class MainViewModel
         // Le journal est commun au PC : chaque séance est lue par rapport au compte de cette session Windows.
         _accountSid ??= await Task.Run(Maus.Core.Platform.SessionUser.Sid);
 
-        var opened = await Task.Run(Maus.Core.Platform.SessionUser.OpenedAt);
+        var opened = await _sessionOpening;
 
         var comeBack = MarkComeBack(sessions);
         Sessions.Clear();
@@ -410,8 +410,9 @@ public sealed partial class MainViewModel
                 ForgetJournalReading();
                 foreach (var changeId in requests)
                 {
-                    var result = await Engine.RevertAsync(session.Session.Id, changeId, force: false, CancellationToken.None);
+                    var result = await WriteAsync(() => Engine.RevertAsync(session.Session.Id, changeId, force: false, CancellationToken.None));
                     _untouchedReading = false;
+                    _notReadAgain |= result.Entries.Count > 0;
                     undone.AddRange(result.Entries);
                     lines.AddRange(result.Entries.Select(e => $"• [{Labels.Of(e.Status)}] " + T("{0} : {1}", e.Title, e.Message)));
                     if (result.Error is { } error)
@@ -584,8 +585,9 @@ public sealed partial class MainViewModel
         {
             _reverting = true;
             ForgetJournalReading();
-            var result = await Engine.RevertAsync(session.Session.Id, changeId, force: false, CancellationToken.None);
+            var result = await WriteAsync(() => Engine.RevertAsync(session.Session.Id, changeId, force: false, CancellationToken.None));
             _untouchedReading = false;
+            _notReadAgain |= result.Entries.Count > 0;
             var report = result.Entries.Select(e => $"• [{Labels.Of(e.Status)}] " + T("{0} : {1}", e.Title, e.Message)).ToList();
             if (result.Error is null || report.Count > 0)
             {

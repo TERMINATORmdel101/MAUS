@@ -60,20 +60,27 @@ public sealed partial class WorkshopViewModel
         IsLatencyRunning = true;
         var duration = LatencyDuration.Value;
         LatencyStatus = T("Mesure en cours ({0:0} s)… continuez d'utiliser le PC normalement.", duration.TotalSeconds);
+        string end;
         try
         {
             var result = await EngineHost.Current.MeasureLatencyAsync(duration, CancellationToken.None);
             LatencyStatus = result.Describe()
                 + Environment.NewLine + Environment.NewLine
                 + T("Un pilote qui garde le processeur longtemps d'affilée peut retarder le son et les images (craquements, micro-saccades). Si un nom revient en tête quand le problème se produit, cherchez une mise à jour de ce pilote (fabricant de la carte mère, de la carte son, de la carte réseau ou de la carte graphique).");
+
+            // Pour le lecteur d'écran, le premier pilote seulement, sans la puce : la liste et le conseil se lisent sur la page.
+            end = result.Describe(top: 1).Replace("• ", string.Empty, StringComparison.Ordinal);
         }
         catch (Exception ex) when (ex is InvalidOperationException or Maus.Core.Engine.Broker.EngineException)
         {
             LatencyStatus = Maus.Core.Diagnostics.ErrorText.For(ex);
+            end = LatencyStatus;
         }
         finally
         {
             IsLatencyRunning = false;
         }
+
+        SayEnd(end);
     }
 }

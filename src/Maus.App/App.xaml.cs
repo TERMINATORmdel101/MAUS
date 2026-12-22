@@ -797,6 +797,12 @@ public partial class App : Application
             model.RerunAuditForLanguageCommand.Execute(null);
         }
 
+        // Après le départ de cet audit : il vide le bandeau de l'accueil simple et remplace la phrase d'état, et le refus se lira à sa fin.
+        if (old is MainWindow { DataContext: ViewModels.MainViewModel left } && window.DataContext is ViewModels.MainViewModel opened)
+        {
+            opened.SayRefusedLanguageOf(left);
+        }
+
         // La carte « MAUS a 3 mois » reste dans la nouvelle fenêtre ; sa fête, déjà jouée, ne revient pas.
         if (window.DataContext is ViewModels.MainViewModel thanked)
         {

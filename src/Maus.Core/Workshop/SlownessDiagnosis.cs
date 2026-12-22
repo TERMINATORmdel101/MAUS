@@ -52,8 +52,11 @@ public static class SlownessDiagnosis
             .Select(g => new DiskActivity(g.Key, g.Sum(d => d.ActivePercent) / perDisk.Count)).ToList();
         var busiest = disks.MaxBy(d => d.ActivePercent);
         var disk = busiest?.ActivePercent ?? Average(samples, s => s.DiskActivePercent);
-        // Une charge non lue n'est pas une carte au repos : elle ne compte pas, et UnreadGraphicsNote le dit.
-        var gpu = samples.SelectMany(s => s.Gpus).Average(g => g.UtilizationPercent);
+        // Même principe pour les cartes graphiques. Une charge non lue n'est pas une carte au repos : elle ne compte pas, et
+        // UnreadGraphicsNote le dit.
+        var cards = GraphicsCards(samples);
+        var busiestCard = cards.Select(c => (c.Name, Load: c.Loads.Average())).OrderByDescending(c => c.Load).FirstOrDefault();
+        var gpu = busiestCard.Load;
 
         var topCpu = processes.Where(p => p.Pid != 0).OrderByDescending(p => p.CpuPercent).FirstOrDefault();
         if (cpu is >= CpuBusyPercent)
@@ -90,7 +93,10 @@ public static class SlownessDiagnosis
 
         if (gpu is >= GpuBusyPercent)
         {
-            causes.Add(new(T("La carte graphique est à pleine charge ({0:0} %)", gpu), T("Normal pendant un jeu ; sinon, un programme utilise la carte graphique en arrière-plan."), "M09", gpu.Value));
+            var title = cards.Count > 1
+                ? T("La carte graphique {0} est à pleine charge ({1:0} %)", busiestCard.Name, gpu)
+                : T("La carte graphique est à pleine charge ({0:0} %)", gpu);
+            causes.Add(new(title, T("Normal pendant un jeu ; sinon, un programme utilise la carte graphique en arrière-plan."), "M09", gpu.Value));
         }
 
         if (causes.Count == 0 && (cpu is null || disk is null))
@@ -137,16 +143,25 @@ public static class SlownessDiagnosis
     {
         ArgumentNullException.ThrowIfNull(samples);
 
-        // Le rang compte aussi : deux cartes identiques ont le même nom.
-        var cards = samples.SelectMany(s => s.Gpus.Select((g, rank) => (g.Name, Rank: rank, Load: g.UtilizationPercent))).GroupBy(g => (g.Name, g.Rank)).ToList();
+        var cards = GraphicsCards(samples);
         if (cards.Count == 0)
         {
             return T("La charge de la carte graphique n'a pas pu être lue : ce diagnostic ne la juge pas.");
         }
 
-        var unread = cards.Where(c => c.All(g => g.Load is null)).Select(c => c.Key.Name).ToList();
+        var unread = cards.Where(c => c.Loads.All(l => l is null)).Select(c => c.Name).ToList();
         return unread.Count == 0 ? null : T("Charge non lue, donc pas jugée par ce diagnostic : {0}.", string.Join(", ", unread));
     }
+
+    /// <summary>
+    /// Les charges de chaque carte graphique pendant la minute (<c>null</c> : non lue). Le rang compte aussi, parmi les cartes du même
+    /// nom : deux cartes identiques restent deux cartes, et une carte absente d'une mesure ne décale pas les autres.
+    /// </summary>
+    private static List<(string Name, IReadOnlyList<double?> Loads)> GraphicsCards(IReadOnlyCollection<SensorSnapshot> samples) =>
+        [.. samples
+            .SelectMany(s => s.Gpus.GroupBy(g => g.Name, StringComparer.Ordinal).SelectMany(same => same.Select((g, rank) => (g.Name, Rank: rank, Load: g.UtilizationPercent))))
+            .GroupBy(g => (g.Name, g.Rank))
+            .Select(c => (c.Key.Name, (IReadOnlyList<double?>)[.. c.Select(g => g.Load)]))];
 
     private static SlownessCause Unreadable() => new(T("Processeur ou disque illisibles"),
         T("Pendant cette minute, MAUS n'a pas pu lire le processeur ou le disque : il ne peut pas dire s'ils étaient surchargés."),

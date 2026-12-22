@@ -143,7 +143,8 @@ public static partial class HelpSummary
 
     private const int MaxValueLength = 140;
 
-    public static string Build(AuditReport report, PrivacyFilter privacy)
+    /// <param name="notReadAgain">Les résultats datent d'avant les dernières corrections ou annulations : le résumé le dit.</param>
+    public static string Build(AuditReport report, PrivacyFilter privacy, bool notReadAgain = false)
     {
         ArgumentNullException.ThrowIfNull(privacy);
         ArgumentNullException.ThrowIfNull(report);
@@ -154,6 +155,11 @@ public static partial class HelpSummary
         Line(T("Mon problème : (décrivez-le ici : ce qui se passe, depuis quand, dans quel jeu ou logiciel)"));
         Line();
         Line(T("Configuration (relevée par MAUS {0}, le {1}) :", report.MausVersion, report.CreatedAt.ToString("d", Culture)));
+        if (notReadAgain)
+        {
+            Line("- " + AuditReport.NotReadAgainNote);
+        }
+
         Line(T("- Windows : {0} {1} (build {2})", report.Windows.ProductName, report.Windows.DisplayVersion, report.Windows.FullBuild));
         Line(T("- PC : {0}", Machine(report)));
         if (Value(report, "M08.bios-age", privacy) is { } bios)

@@ -94,8 +94,8 @@ public static class FixVerification
     }
 
     /// <summary>
-    /// La note du journal n'a plus lieu d'être : elle annonçait un effet après un redémarrage, ou à la prochaine ouverture de session, et
-    /// cela a eu lieu depuis. Une note inconnue ou une date illisible ne prouve rien : faux.
+    /// La note du journal n'a plus lieu d'être : elle annonçait un effet après un redémarrage du PC ou de l'Explorateur, ou à la prochaine
+    /// ouverture de session, et cela a eu lieu depuis (ouvrir une session lance aussi l'Explorateur). Une note inconnue ou une date illisible ne prouve rien : faux.
     /// </summary>
     /// <param name="note">Texte gardé dans le journal, dans la langue de MAUS ce jour-là.</param>
     /// <param name="writtenAt">Date de la correction.</param>
@@ -109,7 +109,15 @@ public static class FixVerification
         // Un redémarrage ferme aussi la session : sans session ouverte depuis, il n'a pas eu lieu. Les dates passent d'abord : elles
         // évitent de lire les traductions pour rien.
         return note is not null && writtenAt < sessionOpened && PendingNotes.Value.TryGetValue(note, out var effect)
-            && (effect == ChangeEffect.SignOut || writtenAt < lastBoot);
+            && (effect != ChangeEffect.Restart || writtenAt < lastBoot);
+    }
+
+    /// <summary>La note à montrer pour une valeur du journal ; <c>null</c> si elle est annulée, ou si l'attente annoncée est finie.</summary>
+    /// <param name="createdAt">Date de la séance, pour une valeur qui n'a pas la sienne.</param>
+    public static string? NoteOf(JournalEntry entry, DateTimeOffset createdAt, DateTimeOffset? lastBoot, DateTimeOffset? sessionOpened)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        return entry.State == EntryState.Reverted || IsNoteOver(entry.EffectNote, entry.AppliedAt ?? createdAt, lastBoot, sessionOpened) ? null : entry.EffectNote;
     }
 
     /// <summary>Notes d'attente reconnues, dans les cinq langues : le journal garde le texte de la langue du jour.</summary>
@@ -123,6 +131,7 @@ public static class FixVerification
             string Applied(string effect) => In("Appliqué : {0}.").Replace("{0}", In(effect), StringComparison.Ordinal);
             notes[Applied("effet après redémarrage du PC")] = ChangeEffect.Restart;
             notes[Applied("effet à la prochaine ouverture de session")] = ChangeEffect.SignOut;
+            notes[Applied("effet complet après redémarrage de l'Explorateur")] = ChangeEffect.ExplorerRestart;
         }
 
         return notes;

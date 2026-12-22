@@ -4,6 +4,7 @@ using System.Windows;
 using System.Windows.Input;
 using Maus.App.Views;
 using Maus.Core;
+using Maus.Core.Diagnostics;
 using Maus.Core.Engine;
 using Maus.Core.Engine.Broker;
 using Maus.Core.Fixes;
@@ -34,6 +35,11 @@ public sealed partial class MainViewModel : ObservableObject
     private int _completed;
     /// <summary>Ce que le moteur a dit du PC au dernier audit ; <c>null</c> avant le premier.</summary>
     private EngineSnapshot? _lastContext;
+    /// <summary>
+    /// Le moteur a écrit, ou a pu écrire (corrections, annulation), et aucun audit n'a réussi depuis : les résultats gardés sont encore
+    /// ceux d'avant. Un audit réussi l'efface.
+    /// </summary>
+    private bool _notReadAgain;
     /// <summary>L'heure à laquelle cet audit s'est terminé.</summary>
     private DateTimeOffset _auditAt;
     private bool _laptopQuestionAsked;
@@ -46,9 +52,11 @@ public sealed partial class MainViewModel : ObservableObject
         NewPartStore = Maus.Core.Follow.PartsCardStore.CreateDefault();
     }
 
-    internal MainViewModel(AuditHistories histories)
+    /// <param name="readSessionOpened">Lecture de l'ouverture de la session Windows ; remplaçable pour les tests.</param>
+    internal MainViewModel(AuditHistories histories, Func<DateTimeOffset?>? readSessionOpened = null)
     {
         _histories = histories;
+        _sessionOpening = Task.Run(readSessionOpened ?? Maus.Core.Platform.SessionUser.OpenedAt);
         Modules = new ObservableCollection<ModuleViewModel>(_engine.Modules.Select(m => new ModuleViewModel(m, this)));
         SelectedModule = Modules.FirstOrDefault();
         // Pas d'audit lancé par le bouton pendant les corrections ou une annulation : elles relancent elles-mêmes l'audit de vérification.
@@ -69,7 +77,7 @@ public sealed partial class MainViewModel : ObservableObject
         MoveScheduleCommand = new AsyncCommand(MoveScheduleAsync);
         HookAppearance();
         HookSimpleLayout();
-        ForgetRestartIfDone();
+        ForgetRestartIfDoneAsync().Forget("rappel de redémarrage : ouverture");
 
         // Mode limité ou fichier des choix illisible au démarrage : l'utilisateur le sait dès l'ouverture.
         if (PreferencesStore.Notice is { } notice)
@@ -108,7 +116,7 @@ public sealed partial class MainViewModel : ObservableObject
 
         try
         {
-            var html = HtmlReport.Build(new HtmlReportInput { After = CurrentReport(context), TestLines = [.. Workshop.FullCheckLines], Privacy = PrivacyFilter.ForCurrentUser() });
+            var html = HtmlReport.Build(new HtmlReportInput { After = CurrentReport(context), NotReadAgain = _notReadAgain, TestLines = [.. Workshop.FullCheckLines], Privacy = PrivacyFilter.ForCurrentUser() });
             await File.WriteAllTextAsync(path, html, new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
             Workshop.ShowCheckHint(T("Rapport enregistré : {0} (ouvrez-le avec votre navigateur).", path));
         }
@@ -205,7 +213,7 @@ public sealed partial class MainViewModel : ObservableObject
         private set => SetProperty(ref _statusText, value);
     }
 
-    /// <summary>La fin d'un audit, de corrections, d'une annulation ou d'un test, en une phrase, pour le lecteur d'écran seul ; vide avant la première.</summary>
+    /// <summary>La fin d'un audit, de corrections, d'une annulation, d'un test ou d'une autre opération longue, en une phrase, pour le lecteur d'écran seul ; vide avant la première.</summary>
     public string Announcement { get; private set; } = string.Empty;
 
     private void Announce(string text)
@@ -263,6 +271,12 @@ public sealed partial class MainViewModel : ObservableObject
         _auditStop = stop;
         _auditStopped = false;
         CanStopAudit = !EngineHost.IsElevated;
+        if (!_simpleBusy)
+        {
+            // Un refus d'avant cet audit a été lu. Pendant un travail de l'accueil simple, c'est le début de ce travail qui compte.
+            _refusedChoice = null;
+        }
+
         IsRunning = true;
         Completed = 0;
         _findingsSeen = false;
@@ -373,8 +387,17 @@ public sealed partial class MainViewModel : ObservableObject
         {
             _auditStop = null;
             CanStopAudit = false;
+            _notReadAgain = !fresh && (_notReadAgain || _onlyVerifying);
             IsRunning = false;
             StopAuditClock();
+
+            // Un choix refusé pendant cet audit : l'accueil simple le dit dans son bandeau ; ailleurs, la phrase d'état ne montrait
+            // que l'avancement.
+            _auditEnd = StatusText;
+            if (_refusedChoice is { } refusal && !IsSimpleHomeShown)
+            {
+                StatusText += " " + refusal;
+            }
 
             // Audit de vérification : c'est la fin des corrections ou de l'annulation qui se dit.
             if (!_onlyVerifying && !forLanguage)
@@ -385,6 +408,26 @@ public sealed partial class MainViewModel : ObservableObject
 
         return fresh;
     }
+
+    /// <summary>
+    /// Demande une écriture au moteur. Une panne en route a pu laisser une partie de l'écriture faite : les résultats gardés datent alors
+    /// d'avant elle. Autorisation refusée ou moteur injoignable : rien n'a été envoyé, ils valent toujours.
+    /// </summary>
+    private async Task<TResult> WriteAsync<TResult>(Func<Task<TResult>> write)
+    {
+        try
+        {
+            return await write();
+        }
+        catch (Exception ex) when (ex is not (EngineDeclinedException or EngineUnavailableException))
+        {
+            _notReadAgain = true;
+            throw;
+        }
+    }
+
+    /// <summary>La phrase d'état à la fin du dernier audit, sans le refus d'un choix qui la suit parfois.</summary>
+    private string _auditEnd = string.Empty;
 
     private CancellationTokenSource? _auditStop;
     private bool _auditStopped;
@@ -524,8 +567,9 @@ public sealed partial class MainViewModel : ObservableObject
                 var isCsv = extension.Equals(".csv", StringComparison.OrdinalIgnoreCase);
 
                 // CSV avec marque UTF-8 : sans elle, Excel affiche mal les accents.
-                await File.WriteAllTextAsync(path, isCsv ? FindingsCsv.Build(after, privacy, RegionalCulture) : after.ToJson(privacy), new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: isCsv));
-                Say(T("Constats enregistrés : {0}", path));
+                var findings = after with { Notice = _notReadAgain ? AuditReport.NotReadAgainNote : null };
+                await File.WriteAllTextAsync(path, isCsv ? FindingsCsv.Build(findings, privacy, RegionalCulture) : findings.ToJson(privacy), new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: isCsv));
+                Say(T("Constats enregistrés : {0}", path) + (findings.Notice is { } notice ? Environment.NewLine + notice : string.Empty));
                 return;
             }
 
@@ -542,8 +586,10 @@ public sealed partial class MainViewModel : ObservableObject
 
             var input = new HtmlReportInput
             {
-                Before = applied.Count > 0 ? applied[0].Before : null,
+                // Vérification faite sans droits : elle non plus ne se compare pas à l'audit d'avant.
+                Before = applied.Count > 0 && !IsLimitedAudit ? applied[0].Before : null,
                 After = after,
+                NotReadAgain = _notReadAgain,
                 EarlierSessions = [.. sessions.SkipLast(1)],
                 Session = sessions.LastOrDefault()?.Session,
                 Outcomes = sessions.LastOrDefault()?.Outcomes ?? [],

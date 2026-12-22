@@ -129,6 +129,8 @@ public class HelpSummaryTests
         report = report with { Modules = [.. report.Modules, new ModuleResult("M03", "Mises à jour Windows", [], TimeSpan.FromSeconds(180), "Délai dépassé (180 s).")] };
 
         var text = HelpSummary.Build(report, Privacy);
+        Assert.DoesNotContain("n'a pas pu être relu", text, StringComparison.Ordinal);
+        Assert.Contains("n'a pas pu être relu", HelpSummary.Build(report, Privacy, notReadAgain: true), StringComparison.Ordinal);
 
         Assert.Contains("- Score partiel : 1 module n'a pas pu être vérifié (Mises à jour Windows).", text, StringComparison.Ordinal);
         Assert.DoesNotContain("Score partiel", HelpSummary.Build(Report(F("M06.ok", FindingStatus.Ok)), Privacy), StringComparison.Ordinal);

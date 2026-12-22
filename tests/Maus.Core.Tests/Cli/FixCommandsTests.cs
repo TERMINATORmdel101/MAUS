@@ -364,6 +364,44 @@ public sealed class FixCommandsTests
         Assert.Contains("M06.taskview", output.ToString(), StringComparison.Ordinal);
     }
 
+    /// <summary>La même règle que l'Historique : une attente finie, ou une valeur annulée, n'a plus sa note.</summary>
+    [Fact]
+    public void Journal_no_longer_shows_a_wait_that_is_over()
+    {
+        const string Restart = "Appliqué : effet après redémarrage du PC.";
+        var (context, _, _) = Setup();
+        var (_, result) = FixCommands.Apply(context, [Change() with { Effect = ChangeEffect.Restart }], new ApplyOptions(), assumeYes: true, new StringWriter());
+        var session = context.Journal.Load(result!.Session!.Id)!;
+        session.Entries.Single().EffectNote = Restart;
+        context.Journal.Save(session);
+        var written = session.Entries.Single().AppliedAt!.Value;
+        var (before, after) = (written.AddHours(-1), written.AddHours(1));
+        string Printed(DateTimeOffset? lastBoot, DateTimeOffset? opened, string? account = null)
+        {
+            var output = new StringWriter();
+            Assert.Equal(0, FixCommands.PrintJournal(context.Journal, output, account, lastBoot, opened));
+            return output.ToString();
+        }
+
+        Assert.Contains(Restart, Printed(before, before), StringComparison.Ordinal);
+        Assert.Contains(Restart, Printed(null, null), StringComparison.Ordinal);
+        Assert.DoesNotContain(Restart, Printed(after, after), StringComparison.Ordinal);
+
+        // Réglage du profil d'un autre compte : l'ouverture de cette session-ci ne dit rien de la sienne.
+        const string Explorer = "Appliqué : effet complet après redémarrage de l'Explorateur.";
+        session.Entries.Single().EffectNote = Explorer;
+        var theirs = new JournalSession { Id = session.Id, CreatedAt = session.CreatedAt, UserSid = "S-1-5-21-1", Entries = session.Entries };
+        context.Journal.Save(theirs);
+        Assert.DoesNotContain(Explorer, Printed(after, after, "S-1-5-21-1"), StringComparison.Ordinal);
+        Assert.Contains(Explorer, Printed(after, after, "S-1-5-21-2"), StringComparison.Ordinal);
+        session.Entries.Single().EffectNote = Restart;
+
+        session.Entries.Single().State = EntryState.Reverted;
+        context.Journal.Save(session);
+        Assert.DoesNotContain(Restart, Printed(before, before), StringComparison.Ordinal);
+        Assert.Equal(Restart, context.Journal.Load(session.Id)!.Entries.Single().EffectNote);
+    }
+
     private sealed class LeftOutJournal : IJournalStore
     {
         public void Save(JournalSession session)

@@ -573,8 +573,8 @@ public static class Ui
 
     public static string WeeklyAuditTip => T("Un audit en lecture seule chaque semaine, sans fenêtre ; MAUS se signale selon votre choix (par défaut : seulement un problème rouge). Rien n'est envoyé.");
 
-    /// <summary>Le bandeau et son bouton sont dans la fenêtre principale, et cachés sur l'accueil simple.</summary>
-    public static string WeeklyAuditNeedsRights => T("Ce réglage demande « Toutes les fonctionnalités » : ce bouton est en haut de la fenêtre principale de MAUS. Sur l'accueil simple, cliquez d'abord sur « Plus d'outils ».");
+    /// <summary>Le bandeau et son bouton sont dans la fenêtre principale, cachés sur l'accueil simple tant que la barre de gauche n'est pas revenue.</summary>
+    public static string WeeklyAuditNeedsRights => T("Ce réglage demande « Toutes les fonctionnalités » : ce bouton est en haut de la fenêtre principale de MAUS. S'il n'y est pas, cliquez d'abord sur « Plus d'outils », sur l'accueil.");
 
     public static string NotificationTitle => T("MAUS a trouvé un problème");
 

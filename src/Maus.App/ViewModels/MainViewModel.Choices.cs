@@ -73,7 +73,7 @@ public sealed partial class MainViewModel
                 return;
             }
 
-            ChangeLanguageAsync(value.Value).Forget("changement de langue", ex => StatusText = T("La langue n'a pas pu être changée : {0}", Maus.Core.Diagnostics.ErrorText.For(ex)));
+            ChangeLanguageAsync(value.Value).Forget("changement de langue", ex => SayRefusedChoice(T("La langue n'a pas pu être changée : {0}", Maus.Core.Diagnostics.ErrorText.For(ex))));
         }
     }
 
@@ -110,9 +110,27 @@ public sealed partial class MainViewModel
         }
     }
 
+    /// <summary>
+    /// Pourquoi le dernier changement de langue n'a pas été enregistré ; la fenêtre qui remplace celle-ci le redit, dans sa langue. Une
+    /// erreur propre à MAUS garde le texte de la langue d'avant : la nouvelle fenêtre dit alors le refus sans sa raison.
+    /// </summary>
+    private Exception? _languageNotSaved;
+
+    /// <summary>Changement de langue : la nouvelle fenêtre dit elle-même que le choix n'a pas été enregistré, l'ancienne n'est plus là pour le dire.</summary>
+    internal void SayRefusedLanguageOf(MainViewModel replaced)
+    {
+        if (replaced._languageNotSaved is { } refusal)
+        {
+            SayRefusedChoice(refusal is JournalUnsafeException or Maus.Core.Engine.Broker.EngineException
+                ? T("Votre choix n'a pas pu être enregistré.")
+                : T("Votre choix n'a pas pu être enregistré : {0}", Maus.Core.Diagnostics.ErrorText.For(refusal)));
+        }
+    }
+
     private async Task ChangeLanguageAsync(string code)
     {
         await Task.Yield();
+        _languageNotSaved = null;
         string? previous = null;
         var saved = false;
         try
@@ -127,7 +145,8 @@ public sealed partial class MainViewModel
         catch (Exception ex) when (ex is JournalUnsafeException or Maus.Core.Engine.Broker.EngineException or System.IO.IOException or UnauthorizedAccessException)
         {
             // La langue change quand même pour cette ouverture de MAUS.
-            StatusText = T("Votre choix n'a pas pu être enregistré : {0}", Maus.Core.Diagnostics.ErrorText.For(ex));
+            _languageNotSaved = ex;
+            SayRefusedChoice(T("Votre choix n'a pas pu être enregistré : {0}", Maus.Core.Diagnostics.ErrorText.For(ex)));
         }
 
         // Une opération a pu commencer pendant l'enregistrement : la fenêtre reste, dans sa langue, et le choix précédent revient.
@@ -313,9 +332,11 @@ public sealed partial class MainViewModel
         }
         catch (Exception ex) when (ex is JournalUnsafeException or Maus.Core.Engine.Broker.EngineException or System.IO.IOException or UnauthorizedAccessException)
         {
-            StatusText = T("Votre choix n'a pas pu être enregistré : {0}", Maus.Core.Diagnostics.ErrorText.For(ex));
+            SayRefusedChoice(T("Votre choix n'a pas pu être enregistré : {0}", Maus.Core.Diagnostics.ErrorText.For(ex)));
             return false;
         }
+
+        ForgetRefusedChoice();
 
         if (_lastContext is not null)
         {

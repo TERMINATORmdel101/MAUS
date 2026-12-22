@@ -373,7 +373,8 @@ public sealed partial class WorkshopViewModel
     /// <summary>
     /// Verdict de la charge combinée (0.8.8) : une mémoire vidéo qui n'a pas pu être testée le dit, et ne vaut ni réussite ni
     /// erreur ; avant, un passage refusé par la carte comptait comme réussi, et une carte pleine comme une erreur. Une erreur matérielle
-    /// notée par Windows suit les règles du test du processeur (<see cref="CpuVerdict"/>).
+    /// notée par Windows suit les règles du test du processeur (<see cref="CpuVerdict"/>). Un processeur qui n'a vérifié aucun calcul
+    /// n'est ni réussi ni en erreur : le résultat est incomplet.
     /// </summary>
     /// <param name="hardwareErrors"><c>null</c> si le journal n'a pas pu être lu.</param>
     internal static (TestOutcome Outcome, string Text) CombinedVerdict(CpuTestResult cpu, CombinedVramTally memory, WheaCount? hardwareErrors)
@@ -388,15 +389,25 @@ public sealed partial class WorkshopViewModel
             return (TestOutcome.Stopped, T("Test interrompu : {0}", cpu.AbortReason) + ErrorsBeforeStop(cpu.Errors + memory.Errors) + note);
         }
 
+        var vram = memory.State switch
+        {
+            CombinedVramState.Errors => T("avec erreurs"),
+            CombinedVramState.NotTested => T("non testée ({0})", failure),
+            _ => T("sans erreur"),
+        };
+        if (!cpu.Verified && memory.State != CombinedVramState.Errors)
+        {
+            var seen = memory.State == CombinedVramState.Partial
+                ? T("Le processeur n'a vérifié aucun calcul pendant la charge combinée : pas de verdict. Mémoire vidéo sans erreur, mais la carte graphique a refusé de continuer {0} fois ({1}). Relancez le test.", memory.Failures, failure)
+                : T("Le processeur n'a vérifié aucun calcul pendant la charge combinée : pas de verdict. Mémoire vidéo : {0}. Relancez le test.", vram);
+            return (HasErrors(hardwareErrors) ? TestOutcome.Problem : TestOutcome.Incomplete,
+                seen + note + HardwareErrorsAdvice(hardwareErrors));
+        }
+
         if (!cpu.Stable || memory.State == CombinedVramState.Errors)
         {
-            var vram = memory.State switch
-            {
-                CombinedVramState.Errors => T("avec erreurs"),
-                CombinedVramState.NotTested => T("non testée ({0})", failure),
-                _ => T("sans erreur"),
-            };
-            return (TestOutcome.Problem, T("ERREURS pendant la charge combinée : processeur {0}, mémoire vidéo {1}. Revenez aux réglages d'origine et vérifiez le refroidissement et l'alimentation.", cpu.Stable ? T("sans erreur") : T("avec erreurs"), vram) + note);
+            var processor = !cpu.Verified ? T("non vérifié") : cpu.Stable ? T("sans erreur") : T("avec erreurs");
+            return (TestOutcome.Problem, T("ERREURS pendant la charge combinée : processeur {0}, mémoire vidéo {1}. Revenez aux réglages d'origine et vérifiez le refroidissement et l'alimentation.", processor, vram) + note);
         }
 
         if (HasErrors(hardwareErrors))
