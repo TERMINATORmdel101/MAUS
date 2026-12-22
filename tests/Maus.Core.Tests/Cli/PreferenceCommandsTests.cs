@@ -115,8 +115,11 @@ public sealed class PreferenceCommandsTests
         Assert.Equal(0, PreferenceCommands.Acknowledge(store, TestContext.Create(), Results(Warning()), "m01.X", assumeYes: true, new StringWriter()));
         Assert.Equal("M01.x", store.Load().Acknowledged.Single().FindingId);
 
-        Assert.Equal(0, PreferenceCommands.Unacknowledge(store, "M01.x", new StringWriter()));
+        // Sans annoncer que le constat sera signalé : un réglage laissé au choix, marqué autrefois, ne l'est plus.
+        var output = new StringWriter();
+        Assert.Equal(0, PreferenceCommands.Unacknowledge(store, "M01.x", output));
         Assert.Empty(store.Load().Acknowledged);
+        Assert.Contains("MAUS jugera de nouveau ce constat au prochain audit.", output.ToString(), StringComparison.Ordinal);
     }
 
     [Fact]

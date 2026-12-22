@@ -141,8 +141,7 @@ public sealed partial class MainViewModel
         {
             var fixable = _engine.Modules.OfType<IFixableModule>().Select(m => m.Id).ToHashSet(StringComparer.Ordinal);
             return _results.Where(r => fixable.Contains(r.ModuleId)).Any(r => r.Error is not null
-                || r.Findings.Any(f => f.Fixable && f.AcknowledgedFrom is null
-                    && (f.Status is FindingStatus.Problem or FindingStatus.Warning or FindingStatus.Improvable || f.Id == Maus.Core.Follow.WhatChanged.TasksFindingId)));
+                || r.Findings.Any(f => f.Fixable && (f.IsDeviation || (f.AcknowledgedFrom is null && f.Id == Maus.Core.Follow.WhatChanged.TasksFindingId))));
         }
     }
 
@@ -237,7 +236,7 @@ public sealed partial class MainViewModel
         private set => SetProperty(ref _needsExplorerRestart, value);
     }
 
-    /// <summary>Recalcule les corrections (par le moteur) en gardant les cases que l'utilisateur a déjà cochées ou décochées.</summary>
+    /// <summary>Recalcule les corrections (par le moteur) en gardant les cases que l'utilisateur a déjà cochées ou décochées (<see cref="ChoiceFor"/>).</summary>
     private async Task ReplanAsync()
     {
         if (_lastContext is null)
@@ -272,7 +271,10 @@ public sealed partial class MainViewModel
         foreach (var change in plan)
         {
             var item = new ChangeViewModel(change, Modules.FirstOrDefault(m => m.Id == change.ModuleId)?.Header);
-            item.IsSelected = ChoiceFor(change, previous) ?? item.IsSelected;
+
+            // Une correction qui en accompagne d'autres, toutes laissées au choix, reste avec celles qui sont cochées. Le plan la donne après elles.
+            item.IsSelected = ChoiceFor(change, previous)
+                ?? (item.IsSelected || (change.IsChoice && change.Follows.Any(id => Changes.Any(c => c.IsSelected && c.Change.Id == id))));
 
             item.PropertyChanged += OnChangeSelected;
             Changes.Add(item);
@@ -295,14 +297,16 @@ public sealed partial class MainViewModel
     /// <summary>
     /// La case cochée ou décochée pour cette correction avant le nouveau plan ; <c>null</c> si elle n'y était pas. L'identifiant ne suffit
     /// pas : celui d'une tâche planifiée peut passer à une autre tâche au nom très proche, que personne n'a choisie. La même écriture
-    /// d'abord, puis le même identifiant, s'il écrit au moins un des mêmes réglages.
+    /// d'abord, puis le même identifiant, s'il écrit au moins un des mêmes réglages. <c>null</c> aussi quand la correction est devenue un choix,
+    /// ou une recommandation : l'ancienne case répondait à une autre proposition, celle du nouveau plan compte.
     /// </summary>
     internal static bool? ChoiceFor(PlannedChange change, IReadOnlyList<(PlannedChange Change, bool Selected)> before)
     {
         var settings = change.Writes.Select(w => w.Key.Identity).ToHashSet(StringComparer.Ordinal);
         var same = before.Where(b => b.Change.ModuleId == change.ModuleId && WritesTheSame(b.Change, change)).OrderByDescending(b => b.Change.Id == change.Id)
             .Concat(before.Where(b => b.Change.Id == change.Id && b.Change.Writes.Any(w => settings.Contains(w.Key.Identity))));
-        return same.Select(b => (bool?)b.Selected).FirstOrDefault();
+        return same.Take(1).Where(b => b.Change.Recommended == change.Recommended && b.Change.IsChoice == change.IsChoice)
+            .Select(b => (bool?)b.Selected).FirstOrDefault();
     }
 
     private static bool WritesTheSame(PlannedChange one, PlannedChange other) => one.Writes.Count > 0 && one.Writes.Count == other.Writes.Count

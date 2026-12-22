@@ -377,7 +377,7 @@ public static class Acknowledgements
 
         Finding Marked(Finding finding)
         {
-            if (finding.Status is not (FindingStatus.Improvable or FindingStatus.Warning or FindingStatus.Problem))
+            if (!finding.IsDeviation)
             {
                 return finding;
             }
@@ -388,14 +388,17 @@ public static class Acknowledgements
                 return finding with
                 {
                     Status = FindingStatus.Info,
-                    AcknowledgedFrom = finding.Status,
+                    AcknowledgedFrom = finding.IsChoice ? FindingStatus.Improvable : finding.Status,
                     Fixable = false,
-                    Advice = T("Marqué « voulu » sur ce PC le {0:d}. MAUS le signalera de nouveau si la situation change.", mark.At.ToLocalTime()),
+                    Advice = finding.IsChoice
+                        ? T("Marqué « voulu » sur ce PC le {0:d}. MAUS ne propose pas de le changer.", mark.At.ToLocalTime())
+                        : T("Marqué « voulu » sur ce PC le {0:d}. MAUS le signalera de nouveau si la situation change.", mark.At.ToLocalTime()),
                 };
             }
 
-            // Marque posée dans une autre langue : la valeur ne peut pas être comparée, le constat reste signalé et le dit.
-            if (preferences.OtherLanguageMarkFor(finding) is { } other)
+            // Marque posée dans une autre langue : la valeur ne peut pas être comparée, le constat reste signalé et le dit. Un réglage laissé
+            // au choix n'est pas signalé : il n'y a rien à marquer de nouveau.
+            if (!finding.IsChoice && preferences.OtherLanguageMarkFor(finding) is { } other)
             {
                 var note = T("Marqué « voulu » sur ce PC le {0:d}, quand MAUS était dans une autre langue : MAUS ne peut pas vérifier que la situation est restée la même. Si c'est toujours voulu, marquez-le de nouveau.", other.At.ToLocalTime());
                 return finding with { Advice = finding.Advice is { } advice ? note + " " + advice : note };

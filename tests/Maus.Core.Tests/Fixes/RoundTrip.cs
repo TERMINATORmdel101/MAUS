@@ -31,7 +31,7 @@ public static class RoundTrip
         foreach (var change in plan)
         {
             var finding = after.Single(f => f.Id == (change.FindingId ?? change.Id));
-            Assert.True(finding.Status is FindingStatus.Ok or FindingStatus.Info, $"{change.Id} : {finding.Id} reste {finding.Status} après correction");
+            Assert.True(finding.Status is FindingStatus.Ok or FindingStatus.Info && !finding.IsChoice, $"{change.Id} : {finding.Id} reste {finding.Status} après correction");
         }
 
         Assert.Empty(module.Plan(audit, after));

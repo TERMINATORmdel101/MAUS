@@ -46,6 +46,16 @@ Déjà écrit, pas encore publié.
 - Un rapport enregistré après un audit sans droits administrateur dit que des corrections du jour manquent peut-être, et comment les y mettre. Rien n'est demandé à Windows. Si le journal n'a pas pu être lu, il suffit d'enregistrer de nouveau : MAUS le relit.
 - **« Afficher dans le dossier »** : après l'enregistrement d'un rapport ou du contrôle technique, un bouton ouvre l'Explorateur sur le fichier. S'il a été déplacé, MAUS ouvre le dossier où il était, ou dit qu'il ne le retrouve plus. Si MAUS est lancé en administrateur, il n'y a pas de bouton : la réponse donne l'emplacement.
 
+### Ce qui n'est plus compté comme un défaut
+
+- **Une affaire de goût n'est pas un défaut.** Les animations, les ombres, la transparence, les Widgets, le bouton Vue des tâches et l'aperçu du Bureau ne retirent plus de point au score et ne sont plus dans les cartes de l'accueil. Leurs corrections restent sur la page Corrections, décochées. Le lissage des polices et les trois autres effets que MAUS conseille de garder restent signalés s'ils sont coupés.
+- **Captures de jeu** : MAUS ne coche plus d'avance leur coupure parce que l'app Xbox n'est pas installée. Il ne les juge que si vous avez choisi vous-même le profil « je n'utilise ni l'app Xbox ni le Game Pass ». Même chose pour l'ouverture de la Game Bar par la manette. Changer de profil de jeu remet les cases de la page Corrections d'accord avec ce profil.
+- **Alimentation** : « Utilisation normale » sur un PC fixe ordinaire et le démarrage rapide de Windows sont de simples informations. Un mode plus rapide reste proposé, décoché. MAUS dit que couper le démarrage rapide n'apporte aucun gain de vitesse et peut ralentir un peu l'allumage. « Économie d'énergie » et « Meilleure efficacité énergétique » restent signalés.
+- **Portables** : si un utilitaire du constructeur (Armoury Crate, Lenovo Vantage…) peut régler le mode d'alimentation et que vous n'avez rien choisi dans MAUS, un mode différent est une simple information. Sur un portable Ryzen X3D à deux groupes de cœurs, MAUS ne propose plus « Meilleures performances » sur secteur tant que vous n'avez rien choisi : son intérêt reste à valider.
+- Le profil « Joueur » de la page Corrections ne touche plus aux effets visuels : il règle la sécurité, la Game Bar et la carte graphique.
+- Vos marques « voulu » déjà posées sur ces réglages restent valables ; leur bouton s'appelle maintenant « Retirer la marque ».
+- **Votre score peut monter sans que votre PC ait changé.** MAUS le dit, et ne l'annonce pas comme une hausse. Un profil de jeu choisi dans MAUS n'est plus présenté comme un changement du PC entre deux audits.
+
 ## 0.8.9 — 25/12/2026 — la version corrigée : plusieurs centaines de corrections, dans toutes les pages
 
 Pas de grande nouveauté : MAUS a été relu en entier par Claude (une IA d'Anthropic), page par page et contrôle par contrôle, et ce qui était faux, flou ou coupé a été corrigé. Trois idées reviennent partout : MAUS n'affirme que ce qu'il a lu, il dit ce qui s'est passé quand quelque chose échoue, et le même problème n'est compté qu'une fois. Si vous venez de la 0.8.8, les corrections de la 0.8.8.1 sont comprises. Le moteur administrateur garde ses 31 opérations.

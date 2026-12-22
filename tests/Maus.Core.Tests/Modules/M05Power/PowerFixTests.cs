@@ -40,7 +40,13 @@ public class PowerFixTests
         var scheme = plan.Single(c => c.Id == "M05.power-plan");
         Assert.True(scheme.Recommended);
         Assert.Equal(PowerSchemes.Balanced.ToString("D"), scheme.Writes.Single().Value!.Data);
-        Assert.Contains(plan, c => c.Id == "M05.fast-startup");
+
+        // Proposé, jamais coché d'avance : l'allumage peut en être ralenti. Le gain ne promet pas de vitesse.
+        var fastStartup = plan.Single(c => c.Id == "M05.fast-startup");
+        Assert.Equal((false, true), (fastStartup.Recommended, fastStartup.IsChoice));
+        Assert.EndsWith("À choisir seulement si vous préférez un démarrage complet à chaque allumage.", fastStartup.Description, StringComparison.Ordinal);
+        Assert.Equal("Démarrages plus propres, sans gain de vitesse.", fastStartup.Gain);
+        Assert.Equal("L'allumage peut être un peu plus lent.", fastStartup.Risk);
         Assert.Equal(PowerSchemes.HighPerformance, platform.ActiveScheme);
     }
 
@@ -85,12 +91,58 @@ public class PowerFixTests
         var audit = TestContext.Create(RegistryWithHighPerformance(), hardware: Desktop);
         var module = new PowerModule(platform);
 
-        var plan = module.Plan(audit, await module.DetectAsync(audit, CancellationToken.None));
+        var findings = await module.DetectAsync(audit, CancellationToken.None);
+        var plan = module.Plan(audit, findings);
 
         var scheme = plan.Single(c => c.Id == "M05.power-plan");
-        Assert.False(scheme.Recommended);
+        Assert.Equal((false, true), (scheme.Recommended, scheme.IsChoice));
+        Assert.Equal(findings.Single(f => f.Id == scheme.Id).Explanation, scheme.Description);
         Assert.Equal(PowerModule.FasterModeNote, scheme.Risk);
         Assert.Equal(PowerSchemes.HighPerformance.ToString("D"), scheme.Writes.Single().Value!.Data);
+    }
+
+    /// <summary>Fixe tel que Windows le règle : aucun point perdu, rien de coché, et les deux corrections choisies se font puis s'annulent.</summary>
+    [Fact]
+    public async Task A_new_desktop_loses_no_point_for_its_power_settings_and_both_fixes_can_be_undone()
+    {
+        var registry = RegistryWithHighPerformance().Set(RegistryHive.LocalMachine, SessionPower, "HiberbootEnabled", 1);
+        var platform = new FakePowerPlatform { ActiveScheme = PowerSchemes.Balanced, Capabilities = FakePowerPlatform.Caps(hiberFile: true) };
+        var audit = TestContext.Create(registry, hardware: Desktop);
+        var engine = new Maus.Core.Engine.AuditEngine([new PowerModule(platform)]);
+
+        var results = await engine.RunAsync(audit);
+        Assert.Equal(100, Maus.Core.Reporting.HealthScore.Compute(results));
+        Assert.Equal(["M05.fast-startup", "M05.power-plan"], results.SelectMany(r => r.Findings).Where(f => f.IsChoice).Select(f => f.Id).Order(StringComparer.Ordinal));
+        var offered = Maus.Core.Fixes.FixEngine.Plan(engine, results, audit);
+        var verdict = Maus.Core.Simple.SimpleVerdict.From(results, offered);
+        Assert.Empty(verdict.Optimize);
+        Assert.Empty(verdict.DoItYourself);
+
+        var (plan, _) = await Fixes.RoundTrip.AssertAsync(new PowerModule(platform), audit, registry, power: platform);
+        Assert.Equal(2, plan.Count);
+        Assert.All(plan, c => Assert.Equal((false, true), (c.Recommended, c.IsChoice)));
+        Assert.Equal(PowerSchemes.Balanced, platform.ActiveScheme);
+    }
+
+    /// <summary>Marques « voulu » posées quand MAUS comptait ces réglages comme des optimisations.</summary>
+    [Theory]
+    [InlineData("M05.power-plan", "Utilisation normale (mode Équilibré)")]
+    [InlineData("M05.fast-startup", "activé")]
+    public async Task An_earlier_mark_still_holds_and_its_fix_is_not_offered(string id, string text)
+    {
+        var registry = RegistryWithHighPerformance().Set(RegistryHive.LocalMachine, SessionPower, "HiberbootEnabled", 1);
+        var platform = new FakePowerPlatform { ActiveScheme = PowerSchemes.Balanced, Capabilities = FakePowerPlatform.Caps(hiberFile: true) };
+        var mark = new Maus.Core.Preferences.Acknowledgement(id, text, new DateTimeOffset(2026, 12, 1, 12, 0, 0, TimeSpan.Zero), "fr", null);
+        var audit = TestContext.Create(registry, hardware: Desktop)
+            .WithPreferences(Maus.Core.Preferences.UserPreferences.Default with { Acknowledged = [mark] });
+        var engine = new Maus.Core.Engine.AuditEngine([new PowerModule(platform)]);
+
+        var results = await engine.RunAsync(audit);
+
+        Assert.Equal(FindingStatus.Improvable, results.Single().Findings.Single(f => f.Id == id).AcknowledgedFrom);
+        var plan = Maus.Core.Fixes.FixEngine.Plan(engine, results, audit);
+        Assert.DoesNotContain(plan, c => c.Id == id);
+        Assert.Single(plan);
     }
 
     [Fact]

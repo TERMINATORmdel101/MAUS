@@ -56,13 +56,14 @@ public class GameBarModuleTests
         Assert.Equal(FindingStatus.Ok, Single(findings, "M07.gamedvr-policy").Status);
 
         var captures = Single(findings, "M07.captures");
-        Assert.Equal(FindingStatus.Improvable, captures.Status);
+        Assert.True(captures.IsChoice);
         Assert.Equal("activées", captures.Current);
         Assert.True(captures.Fixable);
         Assert.Equal("ms-settings:gaming-gamedvr", captures.SettingsPage);
 
         var controller = Single(findings, "M07.controller-button");
-        Assert.Equal(FindingStatus.Improvable, controller.Status);
+        Assert.True(controller.IsChoice);
+        Assert.DoesNotContain("sont coupés", Single(findings, "M07.profile").Explanation, StringComparison.Ordinal);
         Assert.Equal("activée (par défaut)", controller.Current);
         Assert.NotNull(controller.Advice);
         Assert.Equal("ms-settings:gaming-gamebar", controller.SettingsPage);
@@ -282,7 +283,7 @@ public class GameBarModuleTests
         var finding = Single(await Detect(registry, new FakePackages().Add(GameBarPackage)), "M07.captures");
 
         Assert.Equal(current, finding.Current);
-        Assert.Equal(current == "désactivées" ? FindingStatus.Ok : FindingStatus.Improvable, finding.Status);
+        Assert.Equal((current == "désactivées" ? FindingStatus.Ok : FindingStatus.Info, current != "désactivées"), (finding.Status, finding.IsChoice));
     }
 
     [Fact]

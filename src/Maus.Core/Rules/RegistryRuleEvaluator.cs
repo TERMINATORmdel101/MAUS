@@ -25,7 +25,7 @@ public static class RegistryRuleEvaluator
 
         var compliant = IsCompliant(rule, current);
         var label = current is null ? null : Optional(rule.Labels?.GetValueOrDefault(current));
-        return new Finding
+        var finding = new Finding
         {
             Id = rule.Id,
             Title = T(rule.Title),
@@ -44,6 +44,7 @@ public static class RegistryRuleEvaluator
             Fixable = !compliant && rule.Fix is not null,
             ReadInProfile = rule.ParsedHive == Microsoft.Win32.RegistryHive.CurrentUser,
         };
+        return rule.Taste && !compliant ? finding.AsChoice() : finding;
     }
 
     public static bool IsCompliant(RegistryRule rule, string? current)

@@ -272,9 +272,12 @@ public sealed record UserPreferences
             || FormerCurrentTexts.Match(mark, current);
     }
 
-    /// <summary>Situation du constat, verdict compris : passer d'orange à rouge n'est jamais la même situation.</summary>
+    /// <summary>
+    /// Situation du constat, verdict compris : passer d'orange à rouge n'est jamais la même situation. Un réglage laissé au choix garde le
+    /// verdict qu'il avait quand il se marquait, « optimisation ».
+    /// </summary>
     private static WantedState? StateOf(Finding finding) =>
-        finding.State is { } state ? state with { Key = Acknowledgement.Bounded(finding.Status + "|" + state.Key)! } : null;
+        finding.State is { } state ? state with { Key = Acknowledgement.Bounded((finding.IsChoice ? FindingStatus.Improvable : finding.Status) + "|" + state.Key)! } : null;
 
     /// <summary>Marque de ce constat posée dans une autre langue de MAUS, qui ne s'applique pas à la valeur lue ; sinon <c>null</c>.</summary>
     public Acknowledgement? OtherLanguageMarkFor(Finding finding)

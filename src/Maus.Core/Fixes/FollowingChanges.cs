@@ -17,8 +17,8 @@ public static class FollowingChanges
     }
 
     /// <summary>
-    /// Après une case cochée ou décochée : la première correction accompagnée coche aussi celle qui la suit (si MAUS la recommande), la
-    /// dernière décochée la décoche. Entre les deux, la case qui suit reste au choix de l'utilisateur.
+    /// Après une case cochée ou décochée : la première correction accompagnée coche aussi celle qui la suit (si MAUS la recommande, ou si elle
+    /// n'accompagne que des choix), la dernière décochée la décoche. Entre les deux, la case qui suit reste au choix de l'utilisateur.
     /// </summary>
     public static void Sync<T>(IReadOnlyCollection<T> all, T clicked, Func<T, PlannedChange?> changeOf, Func<T, bool> isChosen, Action<T, bool> choose)
     {
@@ -46,7 +46,7 @@ public static class FollowingChanges
             }
             else if (accompanied == 1 && isChosen(clicked))
             {
-                choose(following, change is { Recommended: true, Advanced: false });
+                choose(following, (change.Recommended || change.IsChoice) && !change.Advanced);
             }
         }
     }

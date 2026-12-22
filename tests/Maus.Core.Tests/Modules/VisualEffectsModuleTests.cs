@@ -48,7 +48,7 @@ public class VisualEffectsModuleTests
     }
 
     [Fact]
-    public async Task Default_windows_settings_are_reported_as_optimisations()
+    public async Task Default_windows_settings_are_left_to_the_user()
     {
         var parameters = new FakeSystemParameters { MinimizeAnimation = true };
         foreach (var action in new[] { SpiGet.DragFullWindows, SpiGet.FontSmoothing, SpiGet.ClientAreaAnimation, SpiGet.MenuAnimation, SpiGet.DropShadow })
@@ -58,15 +58,12 @@ public class VisualEffectsModuleTests
 
         var findings = await new VisualEffectsModule().DetectAsync(TestContext.Create(parameters: parameters, packages: WithWidgets()), CancellationToken.None);
 
-        Assert.Equal(FindingStatus.Improvable, findings.Single(f => f.Id == "M06.taskview").Status);
-        Assert.Equal(FindingStatus.Improvable, findings.Single(f => f.Id == "M06.widgets").Status);
+        Assert.All(findings.Where(f => f.Id is "M06.taskview" or "M06.widgets" or "M06.minimize-animation" or "M06.menu-animation"), f => Assert.True(f.IsChoice, f.Id));
         Assert.Equal("ms-settings:taskbar", findings.Single(f => f.Id == "M06.widgets").SettingsPage);
-        Assert.Equal(FindingStatus.Improvable, findings.Single(f => f.Id == "M06.minimize-animation").Status);
         Assert.Null(findings.Single(f => f.Id == "M06.minimize-animation").SettingsPage);
-        Assert.Equal(FindingStatus.Improvable, findings.Single(f => f.Id == "M06.menu-animation").Status);
         Assert.Equal(FindingStatus.Ok, findings.Single(f => f.Id == "M06.keep.fonts").Status);
         Assert.Equal(FindingStatus.Ok, findings.Single(f => f.Id == "M06.keep.thumbnails").Status);
-        Assert.DoesNotContain(findings, f => f.Status is FindingStatus.Problem or FindingStatus.Warning);
+        Assert.DoesNotContain(findings, f => f.Status is FindingStatus.Problem or FindingStatus.Warning or FindingStatus.Improvable);
     }
 
     /// <summary>Les navigateurs et d'autres logiciels suivent ce seul réglage : la correction le dit, les autres n'ont rien à dire.</summary>
@@ -84,7 +81,7 @@ public class VisualEffectsModuleTests
         var plan = module.Plan(context, await module.DetectAsync(context, CancellationToken.None));
 
         var animations = plan.Single(c => c.Id == "M06.client-animation");
-        Assert.True(animations.Recommended);
+        Assert.False(animations.Recommended);
         Assert.Contains("sites web", animations.Risk, StringComparison.Ordinal);
         Assert.Contains("MAUS", animations.Risk, StringComparison.Ordinal);
         Assert.All(plan.Where(c => c.Id is "M06.menu-animation" or "M06.cursor-shadow" or "M06.minimize-animation"), c => Assert.Null(c.Risk));
@@ -211,20 +208,22 @@ public class VisualEffectsFixTests
     public async Task On_the_simple_home_the_mode_comes_last_with_the_other_effects_of_its_window()
     {
         var module = new VisualEffectsModule();
-        var audit = TestContext.Create(parameters: WindowsDefaults(), packages: new FakePackages().Add("MicrosoftWindows.Client.WebExperience"));
+        var parameters = WindowsDefaults();
+        parameters.Values[SpiGet.FontSmoothing] = false;
+        var audit = TestContext.Create(parameters: parameters, packages: new FakePackages().Add("MicrosoftWindows.Client.WebExperience"));
         var findings = await module.DetectAsync(audit, CancellationToken.None);
         ModuleResult[] results = [new("M06", module.Title, findings, TimeSpan.Zero)];
         var plan = module.Plan(audit, findings);
 
         var verdict = Maus.Core.Simple.SimpleVerdict.From(results, plan);
-        Assert.Equal("M06.visualfx-mode", verdict.OptimizeChanges[^1].Id);
+        Assert.Equal(["M06.keep.fonts", "M06.visualfx-mode"], verdict.OptimizeChanges.Select(c => c.Id));
         Assert.DoesNotContain(verdict.Optimize, l => l.FindingId == "M06.visualfx-mode");
         Assert.DoesNotContain(verdict.RepairChanges, c => c.Id == "M06.visualfx-mode");
 
-        // Rien de cette fenêtre à corriger : ni ligne, ni correction de mode.
-        var onlyTransparency = findings.Select(f => f.Status == FindingStatus.Improvable && f.Id != "M06.transparency" ? f with { Status = FindingStatus.Ok } : f).ToList();
-        var alone = Maus.Core.Simple.SimpleVerdict.From([new("M06", module.Title, onlyTransparency, TimeSpan.Zero)], module.Plan(audit, onlyTransparency));
-        Assert.Equal(["M06.transparency"], alone.OptimizeChanges.Select(c => c.Id));
+        // Rien de cette fenêtre à optimiser : ni ligne, ni correction de mode.
+        var onlyChoices = findings.Where(f => f.Id != "M06.keep.fonts").ToList();
+        var none = Maus.Core.Simple.SimpleVerdict.From([new("M06", module.Title, onlyChoices, TimeSpan.Zero)], module.Plan(audit, onlyChoices));
+        Assert.Empty(none.OptimizeChanges);
     }
 
     [Fact]

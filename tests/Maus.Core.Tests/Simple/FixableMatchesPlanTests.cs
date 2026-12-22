@@ -18,6 +18,8 @@ public class FixableMatchesPlanTests
     /// est cette correction, absente des six relevés.
     /// Module 1 : trois empreintes reprises quand Winlogon a donné deux corrections, tout le PC et profil ; les écritures sont les mêmes.
     /// Modules 6, 7, 9 et 13 : empreintes prises à l'ajout de ces scénarios, pour la 0.8.9 (et non sur le code d'avant le lot K7).
+    /// Modules 6 et 7 : empreintes reprises quand les réglages de goût n'ont plus été cochés d'avance ; leurs écritures sont restées les mêmes.
+    /// Module 5 : deux empreintes reprises quand le démarrage rapide n'a plus été coché d'avance ; les écritures sont restées les mêmes.
     /// « E3B0C442… » est l'empreinte d'un relevé vide (aucune correction).
     /// </summary>
     private static readonly Dictionary<string, string> PlanBeforeK7 = new(StringComparer.Ordinal)
@@ -49,8 +51,8 @@ public class FixableMatchesPlanTests
         ["m05-fixe-liste-avec-haute"] = "DB8DB387C988D7EF29EE95F340ACC684499463B59F8AF6A55B99A9B5E0F64802",
         ["m05-fixe-liste-sans-haute-economie"] = "67F6E0BB03D969AF249F511917C19F9E2FE8A9F6B56AEBDA831CA3EFB45091C1",
         ["m05-fixe-veille-moderne-economie"] = "67F6E0BB03D969AF249F511917C19F9E2FE8A9F6B56AEBDA831CA3EFB45091C1",
-        ["m05-fixe-api-en-panne"] = "9D6D07C85507BF7D2386F937FA44F405FF6DBAD5B1095B0F8C1B072189EA3186",
-        ["m05-portable-haute"] = "9D6D07C85507BF7D2386F937FA44F405FF6DBAD5B1095B0F8C1B072189EA3186",
+        ["m05-fixe-api-en-panne"] = "7D8C3A714C0F3A3185AF9C2BDD42024352A8E99BFBFFF08A6F3CA20F425D23D5",
+        ["m05-portable-haute"] = "7D8C3A714C0F3A3185AF9C2BDD42024352A8E99BFBFFF08A6F3CA20F425D23D5",
         ["m05-portable-perso"] = "12CEA182FEF82EE92EFC9709860F6BDE8A145FCD29D0DB4F62517ABCA7E5799B",
         ["m05-portable-economie-strategie"] = "E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855",
         ["m05-x3d-haute"] = "67F6E0BB03D969AF249F511917C19F9E2FE8A9F6B56AEBDA831CA3EFB45091C1",
@@ -58,14 +60,14 @@ public class FixableMatchesPlanTests
         ["m05-fixe-processeur-inconnu"] = "E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855",
         ["m05-forme-inconnue"] = "E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855",
         ["m06-regle"] = "E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855",
-        ["m06-tout-affiche"] = "0B3BC5208F2B193929772D338FC4342DDD7BBA89E8DD79D94807A0CB12945FCA",
-        ["m06-tout-affiche-sans-droits"] = "0B3BC5208F2B193929772D338FC4342DDD7BBA89E8DD79D94807A0CB12945FCA",
-        ["m06-neuf-sans-droits"] = "26E0E36396FE26AE8967172F71D0E42656497179B1797A31574DD1F1A4371DD5",
-        ["m06-famille-sans-droits"] = "EFB0A26BBF155390F62356F302F9C28BF163F886645B8567355ADC08FCCA2D3C",
+        ["m06-tout-affiche"] = "FC9F46820C8E78D61EDB7CABD0CB4336D0EC44619629D0884D7DE548568009C3",
+        ["m06-tout-affiche-sans-droits"] = "FC9F46820C8E78D61EDB7CABD0CB4336D0EC44619629D0884D7DE548568009C3",
+        ["m06-neuf-sans-droits"] = "EAAA91A717A60DE183D34CE70324796813721243EF4A046DD7A7AA2F13D876E5",
+        ["m06-famille-sans-droits"] = "4D2C47D33994FC8FB601C672169D6F596117EF89E8295EF844D4767DE3AE68FA",
         ["m06-effets-conserves-coupes-sans-droits"] = "D30D103136061C37FCA3AD47B163269F54EEED00CCFCA98824DA6A9575AA0305",
         ["m07-sans-xbox-regle"] = "649490F2317271F4C235423D85E924DCD9B4CBFDDCEB5BA375F44BA0EC402D89",
-        ["m07-sans-xbox-ecarts"] = "2414DE5A93D4C6DF9E96FF18BA5815B5356505D44D6619C7B0C22E08E650BEB7",
-        ["m07-sans-xbox-ecarts-sans-droits"] = "2414DE5A93D4C6DF9E96FF18BA5815B5356505D44D6619C7B0C22E08E650BEB7",
+        ["m07-sans-xbox-ecarts"] = "9AD16CBED0CFC39AB2AD24198B821B29CE9F593A11900938EC2778C5109946F3",
+        ["m07-sans-xbox-ecarts-sans-droits"] = "9AD16CBED0CFC39AB2AD24198B821B29CE9F593A11900938EC2778C5109946F3",
         ["m07-xbox-regle"] = "E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855",
         ["m07-xbox-ecarts"] = "4CAF3FBEA3B43EFFF4073F1781D196E58A6C0635E373706EE47FA3762A775ACA",
         ["m07-xbox-ecarts-sans-droits"] = "4CAF3FBEA3B43EFFF4073F1781D196E58A6C0635E373706EE47FA3762A775ACA",
@@ -178,15 +180,16 @@ public class FixableMatchesPlanTests
     [InlineData("m04-entreprise-mode3-sans-droits", "M04.web-search", false, "proposée")]
     [InlineData("m04-entreprise-mode3-sans-droits", "M04.delivery-optimization", true, "pré-cochée")]
     // B5 : seul le passage à « Utilisation normale », depuis un mode non personnalisé, est pré-coché ; une stratégie bloque tout.
+    // « Utilisation normale » sur un fixe est laissé au choix : « corrigeable » dit alors que « Haute performance » est proposé.
     [InlineData("m05-fixe-normal-sans-haute", "M05.power-plan", false, "aucune")]
-    [InlineData("m05-fixe-normal-avec-haute", "M05.power-plan", false, "proposée")]
+    [InlineData("m05-fixe-normal-avec-haute", "M05.power-plan", true, "proposée")]
     [InlineData("m05-fixe-economie-sans-haute", "M05.power-plan", true, "pré-cochée")]
     [InlineData("m05-fixe-economie-avec-haute", "M05.power-plan", false, "proposée")]
     [InlineData("m05-fixe-perso-avec-haute", "M05.power-plan", false, "proposée")]
     [InlineData("m05-fixe-perso-sans-haute", "M05.power-plan", false, "proposée")]
     [InlineData("m05-fixe-economie-strategie", "M05.power-plan", false, "aucune")]
     [InlineData("m05-fixe-normal-avec-haute-strategie", "M05.power-plan", false, "aucune")]
-    [InlineData("m05-fixe-liste-avec-haute", "M05.power-plan", false, "proposée")]
+    [InlineData("m05-fixe-liste-avec-haute", "M05.power-plan", true, "proposée")]
     [InlineData("m05-fixe-liste-sans-haute-economie", "M05.power-plan", true, "pré-cochée")]
     [InlineData("m05-fixe-veille-moderne-economie", "M05.power-plan", true, "pré-cochée")]
     [InlineData("m05-fixe-api-en-panne", "M05.power-plan", true, "pré-cochée")]
@@ -229,6 +232,24 @@ public class FixableMatchesPlanTests
             .ToList();
 
         Assert.True(mismatches.Count == 0, $"Scénario {scenario} : « corrigeable » ne dit pas ce que le Plan pré-coche pour {string.Join(", ", mismatches)}");
+    }
+
+    /// <summary>Un réglage laissé au choix dit « corrigeable » si et seulement si le Plan propose sa correction, qui n'est jamais pré-cochée.</summary>
+    [Theory]
+    [MemberData(nameof(Scenarios))]
+    public async Task A_choice_is_offered_but_never_preselected(string scenario)
+    {
+        var (module, context) = FixableScenarios.All[scenario]();
+        var findings = await module.DetectAsync(context, CancellationToken.None);
+        var plan = module.Plan(context, findings);
+
+        foreach (var choice in findings.Where(f => f.IsChoice))
+        {
+            Assert.Equal((FindingStatus.Info, Severity.Info), (choice.Status, choice.Severity));
+            var changes = plan.Where(c => (c.FindingId ?? c.Id) == choice.Id).ToList();
+            Assert.True(choice.Fixable == (changes.Count > 0), choice.Id);
+            Assert.All(changes, c => Assert.True(c is { IsChoice: true, Recommended: false }, c.Id));
+        }
     }
 
     /// <summary>

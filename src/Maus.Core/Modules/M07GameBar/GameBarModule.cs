@@ -63,8 +63,8 @@ public sealed class GameBarModule : IFixableModule
             ReadInProfile = packages is not null,
             WithoutProfile = packages is null || fromApps ? null : DescribeProfile(context, profile, null, chosen),
         });
-        findings.Add(DetectCaptures(registry, profile));
-        findings.Add(DetectControllerButton(registry, profile));
+        findings.Add(DetectCaptures(registry, profile, chosen));
+        findings.Add(DetectControllerButton(registry, profile, chosen));
         findings.Add(DetectRecordingPolicy(registry, context.Windows, profile, fromApps, cpuNeedsGameBar: x3d).OfferFix(context));
 
         return Task.FromResult<IReadOnlyList<Finding>>(findings);
@@ -290,6 +290,10 @@ public sealed class GameBarModule : IFixableModule
                 T("Profil 2 : j'utilise l'app Xbox ou le Game Pass"),
                 T("La superposition peut rester, seul l'enregistrement en arrière-plan est coupé. " +
                 "L'app Xbox et les Services de jeu ne sont jamais modifiés.")),
+            _ when !chosenByUser => (
+                T("Profil 1 : je n'utilise ni l'app Xbox ni le Game Pass"),
+                T("Ni l'app Xbox ni les Services de jeu ne sont installés : MAUS conseille seulement de couper l'enregistrement en arrière-plan. " +
+                "Couper aussi les captures et l'ouverture par la manette reste au choix : MAUS ne sait pas si vous vous en servez.")),
             _ => (
                 T("Profil 1 : je n'utilise ni l'app Xbox ni le Game Pass"),
                 T("Captures, enregistrement en arrière-plan et ouverture par la manette sont coupés. Aucun interrupteur global n'est " +
@@ -313,8 +317,8 @@ public sealed class GameBarModule : IFixableModule
         };
     }
 
-    /// <summary>Captures de jeu : coupées en profil 1 seulement ; inchangées dans les autres profils.</summary>
-    private static Finding DetectCaptures(IRegistryReader registry, GamingProfile? profile)
+    /// <summary>Captures de jeu : jugées seulement si la personne a choisi elle-même le profil 1 (seulement déduit, il les laisse au choix) ; inchangées dans les autres profils.</summary>
+    private static Finding DetectCaptures(IRegistryReader registry, GamingProfile? profile, bool chosen)
     {
         const string id = "M07.captures";
         var title = T("Captures de jeu (clips et captures d'écran)");
@@ -335,7 +339,7 @@ public sealed class GameBarModule : IFixableModule
             if (profile == GamingProfile.NoXbox)
             {
                 var compliant = disabledCount == 2;
-                return new Finding
+                var finding = new Finding
                 {
                     Id = id,
                     Title = title,
@@ -350,14 +354,18 @@ public sealed class GameBarModule : IFixableModule
                     SettingsPage = compliant ? null : CapturesPage,
                     Fixable = !compliant,
                 };
+
+                // L'absence de l'app Xbox ne prouve pas que personne n'enregistre ses parties avec Win+G.
+                return compliant || chosen ? finding : finding.AsChoice(
+                    Finding.TasteAdvice + T(" Pour couper les captures : Paramètres > Jeux > Captures, ou la Game Bar (Win+G > Paramètres > Captures)."));
             }
 
             return Unchanged(id, title, Recording, current, profile, explanation);
         });
     }
 
-    /// <summary>Ouverture par le bouton Xbox de la manette : absente, la valeur vaut activé.</summary>
-    private static Finding DetectControllerButton(IRegistryReader registry, GamingProfile? profile)
+    /// <summary>Ouverture par le bouton Xbox de la manette : absente, la valeur vaut activé. Jugée comme les captures.</summary>
+    private static Finding DetectControllerButton(IRegistryReader registry, GamingProfile? profile, bool chosen)
     {
         const string id = "M07.controller-button";
         var title = T("Ouverture de la Game Bar par le bouton Xbox de la manette");
@@ -375,7 +383,7 @@ public sealed class GameBarModule : IFixableModule
 
             if (profile == GamingProfile.NoXbox)
             {
-                return new Finding
+                var finding = new Finding
                 {
                     Id = id,
                     Title = title,
@@ -390,6 +398,8 @@ public sealed class GameBarModule : IFixableModule
                     SettingsPage = on ? GameBarPage : null,
                     Fixable = on,
                 };
+                return !on || chosen ? finding : finding.AsChoice(
+                    Finding.TasteAdvice + T(" Pour la couper : « Autorisez votre manette à ouvrir la Game Bar », dans Paramètres > Jeux > Game Bar."));
             }
 
             return Unchanged(id, title, Overlay, current, profile, explanation);

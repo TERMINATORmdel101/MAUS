@@ -684,6 +684,42 @@ public sealed class MainViewModelTests
         Assert.Equal(["Titre de M06.fix"], vm.PriorityFindings.Select(f => f.Title));
     });
 
+    /// <summary>Un réglage de goût n'est pas « à traiter » : il est dans le reste, son bouton mène à la correction, décochée jusque-là.</summary>
+    [Fact]
+    public void A_matter_of_taste_is_not_to_handle_and_its_fix_waits_unticked() => UiThread.Run(async () =>
+    {
+        using var bench = new TestBench();
+        bench.Results.Add(new("M06", "Effets visuels", [TestBench.Finding("M06.gout").AsChoice(), TestBench.Finding("M06.fix")], TimeSpan.Zero));
+        bench.Plan.AddRange([TestBench.Change("M06.gout").AsChoice(), TestBench.Change("M06.fix")]);
+        var vm = bench.ViewModel;
+        await vm.RunAuditAsync();
+
+        Assert.Equal(["M06.fix"], vm.PriorityFindings.Select(f => f.Id));
+        Assert.Equal("Corriger", vm.PriorityFindings[0].FixLabel);
+        var choice = vm.OtherFindings.Single(f => f.Id == "M06.gout");
+        Assert.True(choice.CanFix);
+        Assert.False(choice.CanAcknowledge);
+        Assert.Equal("Voir la correction", choice.FixLabel);
+        Assert.Equal(["M06.gout"], vm.MoreChanges.Select(c => c.Change.Id));
+        Assert.False(vm.MoreChanges[0].IsSelected);
+        Assert.Contains("affaire de goût", vm.MoreChanges[0].Description, StringComparison.Ordinal);
+
+        choice.FixCommand.Execute(null);
+
+        Assert.True(vm.MoreChanges[0].IsSelected);
+    });
+
+    /// <summary>Le plan n'a rien pour un réglage de goût qui se corrige : MAUS ne dit pas que tout est en ordre.</summary>
+    [Fact]
+    public void A_choice_without_its_fix_is_not_said_to_be_in_order() => UiThread.Run(async () =>
+    {
+        using var bench = new TestBench();
+        bench.Results.Add(new("M06", "Effets visuels", [TestBench.Finding("M06.gout").AsChoice()], TimeSpan.Zero));
+        await bench.ViewModel.RunAuditAsync();
+
+        Assert.Contains("n'a pas pu être préparée", bench.ViewModel.ChangesSummary, StringComparison.Ordinal);
+    });
+
     [Fact]
     public void Marking_a_finding_asks_first_and_warns_about_a_red_problem() => UiThread.Run(async () =>
     {
@@ -2583,7 +2619,93 @@ public sealed class MainViewModelTests
         // Une correction qui n'a plus que certains de ses réglages à écrire reste la même.
         Assert.False(MainViewModel.ChoiceFor(Change("a", "un"), [(Change("a", "un", "deux"), false)]));
         Assert.Null(MainViewModel.ChoiceFor(Change("a", "un"), []));
+
+        // Devenue un choix, ou une recommandation, elle n'hérite de rien : la case du nouveau plan compte.
+        Assert.Null(MainViewModel.ChoiceFor(Change("a", "un").AsChoice(), [(Change("a", "un"), true)]));
+        Assert.Null(MainViewModel.ChoiceFor(Change("a", "un"), [(Change("a", "un").AsChoice(), false)]));
+        Assert.True(MainViewModel.ChoiceFor(Change("a", "un").AsChoice(), [(Change("a", "un").AsChoice(), true)]));
     }
+
+    /// <summary>
+    /// Profil de jeu quitté ou choisi : une correction devenue une affaire de goût n'est plus cochée, une correction devenue recommandée
+    /// l'est. Une case cochée à la main sur une correction qui n'a pas changé de nature reste comme elle est.
+    /// </summary>
+    [Fact]
+    public void A_new_profile_ticks_what_it_recommends_and_nothing_it_leaves_to_taste() => UiThread.Run(async () =>
+    {
+        var captures = TestBench.Change("M07.captures") with { ModuleId = "M07" };
+        var other = TestBench.Change("M07.autre", recommended: false) with { ModuleId = "M07" };
+        using var bench = new TestBench();
+        bench.Results.Add(new("M07", "Game Bar", [TestBench.Finding("M07.captures")], TimeSpan.Zero));
+        bench.Plan.AddRange([captures, other]);
+        var vm = bench.ViewModel;
+        await vm.RunAuditAsync();
+        vm.Changes.Single(c => c.Change.Id == "M07.autre").IsSelected = true;
+        bool Ticked(string id) => vm.Changes.Single(c => c.Change.Id == id).IsSelected;
+        Assert.True(Ticked("M07.captures"));
+
+        async Task ChooseAsync(int? profile, PlannedChange now)
+        {
+            bench.Plan[0] = now;
+            vm.GameBarChoice = vm.GameBarOptions.First(o => o.Value == profile);
+            await Until(() => vm.Changes.Count == 2 && ReferenceEquals(vm.Changes[0].Change, now));
+        }
+
+        await ChooseAsync(2, captures.AsChoice());
+        Assert.False(Ticked("M07.captures"));
+        Assert.True(Ticked("M07.autre"));
+
+        await ChooseAsync(1, captures);
+        Assert.True(Ticked("M07.captures"));
+        Assert.Contains("M07.captures", vm.ImportantChanges.Select(c => c.Change.Id));
+
+        await ChooseAsync(null, captures.AsChoice());
+        Assert.False(Ticked("M07.captures"));
+        Assert.True(Ticked("M07.autre"));
+    });
+
+    /// <summary>
+    /// Lissage des polices marqué « voulu » : le mode des effets visuels n'accompagne plus que des choix. Il n'est jamais coché seul, et reste
+    /// coché avec un effet que la personne a choisi.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void The_visual_mode_is_not_left_ticked_alone_after_a_wanted_mark(bool animationTicked) => UiThread.Run(async () =>
+    {
+        var mode = TestBench.Change("M06.visualfx-mode") with { Follows = ["M06.keep.fonts", "M06.menu-animation"] };
+        var animation = TestBench.Change("M06.menu-animation").AsChoice();
+        var fonts = TestBench.Finding("M06.keep.fonts");
+        using var bench = new TestBench();
+        bench.Results.Add(new("M06", "Effets visuels", [fonts], TimeSpan.Zero));
+        bench.Plan.AddRange([TestBench.Change("M06.keep.fonts"), animation, mode]);
+        var vm = bench.ViewModel;
+        await vm.RunAuditAsync();
+        ChangeViewModel One(string id) => vm.Changes.Single(c => c.Change.Id == id);
+        One("M06.menu-animation").IsSelected = animationTicked;
+        Assert.True(One("M06.visualfx-mode").IsSelected);
+
+        bench.Plan.Clear();
+        bench.Plan.AddRange([animation, mode with { Follows = ["M06.menu-animation"], Recommended = false, IsChoice = true }]);
+        await ((IFindingActions)vm).AcknowledgeAsync("M06", fonts, true);
+
+        Assert.Equal(2, vm.Changes.Count);
+        Assert.Equal((animationTicked, animationTicked), (One("M06.menu-animation").IsSelected, One("M06.visualfx-mode").IsSelected));
+    });
+
+    /// <summary>Une marque « voulu » d'avant, sur un réglage de goût : le bouton la retire, sans annoncer que MAUS le signalera.</summary>
+    [Fact]
+    public void The_button_that_removes_a_mark_does_not_announce_a_report_for_a_matter_of_taste() => UiThread.Run(async () =>
+    {
+        static Finding Marked(Finding finding) => finding with { Status = FindingStatus.Info, AcknowledgedFrom = FindingStatus.Improvable, Fixable = false };
+        using var bench = new TestBench();
+        bench.Results.Add(new("M06", "Effets visuels", [Marked(TestBench.Finding("M06.gout").AsChoice()), Marked(TestBench.Finding("M06.fix"))], TimeSpan.Zero));
+        await bench.ViewModel.RunAuditAsync();
+
+        var labels = bench.ViewModel.OtherFindings.ToDictionary(f => f.Id, f => f.UnacknowledgeLabel);
+        Assert.Equal("Retirer la marque", labels["M06.gout"]);
+        Assert.Equal("Signaler de nouveau", labels["M06.fix"]);
+    });
 
     /// <summary>Une liste vide ne dit « tout est en ordre » que si tous les modules qui savent corriger ont été lus, et qu'aucun écart corrigeable ne reste.</summary>
     [Theory]

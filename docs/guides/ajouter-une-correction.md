@@ -39,7 +39,7 @@ Writes = [new SettingWrite(SettingKey.Registry("HKLM", CodeIntegrityConfigKey, "
 5. **Liste blanche.** Ajoute la clé **et** le nom exact de la valeur dans `SettingAllowlist.cs`, au plus étroit. Sans cela, le moteur refuse d'écrire. Garde : `SettingAllowlistTests`.
 6. **Clé HKLM.** Elle lance un programme ou touche à une protection : `SensitiveSettings.cs`. Sinon : `OrdinaryOnPurpose`, dans `tests/Maus.Core.Tests/Fixes/SensitiveSettingsTests.cs`. Un doute : demande à l'auteur. Ne retire jamais une ligne de `SensitiveSettings.cs`.
 7. **Document du Store.** Ajoute la ligne, en anglais, au paragraphe 3.1 de `docs/store-security-design.md`. Microsoft le lit. Garde : `SettingAllowlistTests`.
-8. **Ce qui est dit.** `Effect` = quand l'effet se voit (`Immediate`, `ExplorerRestart`, `SignOut`, `Restart`). `Recommended` = sans danger connu, donc cochée d'avance. Un inconvénient sérieux : `Recommended = false`, avec `Risk`, `Advanced` ou `Warning`. Les profils (`src/Maus.Core/Fixes/FixProfiles.cs`) prennent des modules entiers : relis leurs listes.
+8. **Ce qui est dit.** `Effect` = quand l'effet se voit (`Immediate`, `ExplorerRestart`, `SignOut`, `Restart`). `Recommended` = sans danger connu, donc cochée d'avance. Un inconvénient sérieux : `Recommended = false`, avec `Risk`, `Advanced` ou `Warning`. Une affaire de goût ou d'usage : dans `Plan`, teste `finding.IsDeviation` (jamais `Status == Improvable`, qui oublie les choix), puis termine par `change.AsChoice()` quand `finding.IsChoice` est vrai ; la case est décochée et une phrase dit pourquoi. Un catalogue avec `"taste": true` le fait seul. Les profils (`src/Maus.Core/Fixes/FixProfiles.cs`) prennent des modules entiers : relis leurs listes.
 9. **Stratégies** (clés `Policies`). Pour en retirer une, écris `null` : la valeur est supprimée. Pour en poser une, passe le risque par `PlannedChange.WithPolicyRisk`. Sur Windows Famille, l'effet n'est pas garanti : dis-le.
 10. **Textes.** `Title`, `Description`, `Gain` et `Risk` dans `T("…")`, avec un gain réaliste. Ne nomme pas la valeur de registre dans `Description`, `Risk` ou `Advice` : sa place est dans `Explanation`. Garde : `PlainAdviceTests`.
 11. **Aller-retour.** Un essai avec `RoundTrip.AssertAsync` : après la correction, le constat est vert ; après l'annulation, le registre est identique à l'original.
@@ -68,7 +68,7 @@ Writes = [new SettingWrite(SettingKey.Registry("HKLM", CodeIntegrityConfigKey, "
 
 ## Pièges
 
-- Le corrigeable (`Fixable`) et le plan doivent dire la même chose : `Fixable` à vrai = une correction cochée d'avance existe.
+- Le corrigeable (`Fixable`) et le plan doivent dire la même chose : `Fixable` à vrai = une correction cochée d'avance existe. Une exception : un réglage laissé au choix (`Finding.IsChoice`) a `Fixable` à vrai et une correction proposée, jamais cochée.
 - Un constat gris, vert ou « voulu » ne produit jamais de correction.
 - `SettingsAccessor.Write(key, null)` supprime la valeur : ne mets pas `ThrowIfNull` sur ce paramètre.
 - Un champ ajouté au journal (`src/Maus.Core/Fixes/Journal.cs`) est facultatif : les anciens journaux doivent rester lisibles.

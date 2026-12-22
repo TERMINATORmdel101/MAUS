@@ -81,7 +81,7 @@ public class PowerModuleTests
     }
 
     [Fact]
-    public async Task Desktop_on_balanced_is_improvable_and_shows_the_power_mode()
+    public async Task Desktop_on_balanced_is_left_to_choice_and_shows_the_power_mode()
     {
         var registry = new FakeRegistry()
             .Set(RegistryHive.LocalMachine, $@"{PowerModule.SchemesKey}\{PowerSchemes.HighPerformance:D}", "FriendlyName", "Haute performance");
@@ -90,16 +90,38 @@ public class PowerModuleTests
         var findings = await Run(platform, registry: registry);
 
         var plan = Get(findings, "M05.power-plan");
-        Assert.Equal(FindingStatus.Improvable, plan.Status);
-        Assert.Equal(Severity.Low, plan.Severity);
+        Assert.Equal((FindingStatus.Info, true, "au choix de l'utilisateur"), (plan.Status, plan.IsChoice, plan.Expected));
+        Assert.StartsWith("Si vous voulez un mode plus rapide", plan.Advice, StringComparison.Ordinal);
 
-        // Lot K7 : sur un fixe, le Plan vise « Haute performance », proposé sans être coché : pas « corrigeable » d'emblée.
-        Assert.False(plan.Fixable);
+        // Sur un fixe, le Plan vise « Haute performance », proposé sans être coché.
+        Assert.True(plan.Fixable);
         Assert.Equal("Utilisation normale (mode Équilibré)", plan.Current); // Les marques « voulu » se comparent à ce texte, mot pour mot.
         Assert.Contains("« Utilisation normale » est déjà un bon choix", plan.Explanation, StringComparison.Ordinal);
         Assert.EndsWith(FasterModeNote, plan.Advice, StringComparison.Ordinal);
         Assert.Null(plan.SettingsPage); // Le mode de gestion se choisit dans le Panneau de configuration, sans adresse ms-settings.
         Assert.DoesNotContain(findings, f => f.Id == "M05.power-mode-ac");
+    }
+
+    /// <summary>Fixe ordinaire en « Utilisation normale » : au choix, sauf sur le mode d'alimentation le plus économe, qui reste signalé et le dit.</summary>
+    [Theory]
+    [InlineData("961cc777-2547-4f9d-8174-7d86181b8a7a", false, "Utilisation normale (mode Meilleure efficacité énergétique)")]
+    [InlineData("00000000-0000-0000-0000-000000000000", true, "Utilisation normale (mode Équilibré)")]
+    [InlineData("3af9b8d9-7c97-431d-ad78-34a8bfea439f", true, null)]
+    public async Task Desktop_on_balanced_with_the_most_economical_mode_stays_reported(string mode, bool choice, string? current)
+    {
+        var registry = new FakeRegistry()
+            .Set(RegistryHive.LocalMachine, $@"{PowerModule.SchemesKey}\{PowerSchemes.HighPerformance:D}", "FriendlyName", "Haute performance")
+            .Set(RegistryHive.LocalMachine, PowerModule.SchemesKey, "ActiveOverlayAcPowerScheme", mode);
+
+        var plan = Get(await Run(new FakePowerPlatform { ActiveScheme = PowerSchemes.Balanced }, registry: registry), "M05.power-plan");
+
+        Assert.Equal((choice ? FindingStatus.Info : FindingStatus.Improvable, choice), (plan.Status, plan.IsChoice));
+        Assert.Equal(!choice, plan.Explanation.StartsWith("Le mode d'alimentation « Meilleure efficacité énergétique » économise l'énergie", StringComparison.Ordinal));
+        Assert.StartsWith("Si vous voulez un mode plus rapide", plan.Advice, StringComparison.Ordinal);
+        if (current is not null)
+        {
+            Assert.Equal(current, plan.Current);
+        }
     }
 
     /// <summary>Windows nomme sa page d'alimentation autrement sur un PC sans batterie.</summary>
@@ -248,12 +270,12 @@ public class PowerModuleTests
         var findings = await Run(platform, registry: registry);
 
         var plan = Get(findings, "M05.power-plan");
-        Assert.Equal(FindingStatus.Improvable, plan.Status);
+        Assert.Equal((FindingStatus.Info, true), (plan.Status, plan.IsChoice));
         Assert.False(plan.Fixable);
         Assert.Contains("stratégie", plan.Explanation, StringComparison.Ordinal);
 
         // « Utilisation normale » est déjà actif : seul le mode d'alimentation reste à choisir, sans toucher à la stratégie.
-        Assert.Contains("prenez « Meilleures performances » dans Paramètres > Système > Marche/Arrêt", plan.Advice, StringComparison.Ordinal);
+        Assert.Contains("si vous voulez un mode plus rapide, prenez « Meilleures performances » dans Paramètres > Système > Marche/Arrêt", plan.Advice, StringComparison.Ordinal);
         Assert.Contains("ne se change pas dans les Options d'alimentation", plan.Advice, StringComparison.Ordinal);
         Assert.DoesNotContain("gpedit", plan.Advice, StringComparison.Ordinal);
         Assert.EndsWith(FasterModeNote, plan.Advice, StringComparison.Ordinal);
@@ -412,6 +434,103 @@ public class PowerModuleTests
         Assert.Equal(FindingStatus.Improvable, dc.Status);
         Assert.Equal("Meilleures performances", dc.Current);
         Assert.Equal("ms-settings:powersleep", dc.SettingsPage);
+    }
+
+    /// <summary>
+    /// Portable avec un utilitaire constructeur, qui peut avoir réglé le mode lui-même : tant que la personne n'a rien choisi dans MAUS, c'est
+    /// une information. Son choix, une fois fait et contredit, reste signalé.
+    /// </summary>
+    [Theory]
+    [InlineData(LaptopPowerChoice.NotChosen, true)]
+    [InlineData(LaptopPowerChoice.NotChosen, true, "B9ECED6F.ArmouryCrate", "Armoury Crate (ASUS)")]
+    [InlineData(LaptopPowerChoice.Performance, false)]
+    [InlineData(LaptopPowerChoice.PerformanceEverywhere, false)]
+    [InlineData(LaptopPowerChoice.Battery, false)]
+    public async Task Laptop_modes_are_left_to_the_manufacturer_utility_until_the_person_chooses(LaptopPowerChoice choice, bool left, string package = "E046963F.LenovoCompanion", string name = "Lenovo Vantage")
+    {
+        // « Performances accrues » : aucun des choix ne l'attend, les deux constats sont en écart.
+        var better = PowerSchemes.OverlayBetterPerformance.ToString("D");
+        var registry = new FakeRegistry()
+            .Set(RegistryHive.LocalMachine, PowerModule.SchemesKey, "ActiveOverlayAcPowerScheme", better)
+            .Set(RegistryHive.LocalMachine, PowerModule.SchemesKey, "ActiveOverlayDcPowerScheme", better);
+        var platform = new FakePowerPlatform { ActiveScheme = PowerSchemes.Balanced };
+
+        var findings = await Run(platform, Laptop, registry, packages: new FakePackages().Add(package), choice: choice);
+        var without = await Run(platform, Laptop, registry, choice: choice);
+
+        foreach (var id in new[] { "M05.power-mode-ac", "M05.power-mode-dc" })
+        {
+            var mode = Get(findings, id);
+            Assert.Equal((left ? FindingStatus.Info : FindingStatus.Improvable, left), (mode.Status, mode.IsChoice));
+            Assert.Equal(left, mode.Advice!.Contains($"Un utilitaire du constructeur peut aussi le changer : {name}. Pour un autre mode", StringComparison.Ordinal));
+            Assert.Contains("Paramètres > Système > Batterie et alimentation", mode.Advice, StringComparison.Ordinal);
+
+            // Sans utilitaire, l'écart est signalé ; « Constaté » est le même texte dans les deux cas.
+            Assert.Equal((FindingStatus.Improvable, false, mode.Current), (Get(without, id).Status, Get(without, id).IsChoice, Get(without, id).Current));
+        }
+
+        Assert.Equal(left || choice == LaptopPowerChoice.Performance, Get(findings, "M05.power-mode-ac").Advice!.EndsWith(FasterModeNote, StringComparison.Ordinal)
+            && !Get(findings, "M05.power-mode-dc").Advice!.EndsWith(FasterModeNote, StringComparison.Ordinal));
+    }
+
+    /// <summary>Un mode que MAUS conseille déjà reste conforme, utilitaire constructeur ou non ; un mode illisible reste indéterminé.</summary>
+    [Fact]
+    public async Task A_manufacturer_utility_changes_neither_a_compliant_nor_an_unreadable_mode()
+    {
+        var registry = new FakeRegistry()
+            .Set(RegistryHive.LocalMachine, PowerModule.SchemesKey, "ActiveOverlayAcPowerScheme", PowerSchemes.OverlayBestPerformance.ToString("D"))
+            .Set(RegistryHive.LocalMachine, PowerModule.SchemesKey, "ActiveOverlayDcPowerScheme", "???");
+
+        var findings = await Run(new FakePowerPlatform { ActiveScheme = PowerSchemes.Balanced }, Laptop, registry, packages: new FakePackages().Add("E046963F.LenovoCompanion"));
+
+        Assert.Equal(FindingStatus.Ok, Get(findings, "M05.power-mode-ac").Status);
+        Assert.Equal(FindingStatus.Unknown, Get(findings, "M05.power-mode-dc").Status);
+    }
+
+    /// <summary>Portable à deux groupes de cœurs X3D : sans choix de la personne, MAUS ne conseille pas de mode sur secteur, comme sur un fixe.</summary>
+    [Theory]
+    [InlineData("AMD Ryzen 9 9955HX3D 16-Core Processor")]
+    [InlineData("AMD Ryzen 9 7945HX3D with Radeon Graphics")]
+    public async Task X3D_laptop_gets_the_same_information_as_the_desktop_until_the_person_chooses(string cpu)
+    {
+        var laptop = Laptop with { Cpu = new CpuInfo(cpu, HardwareVendor.Amd, 16, 32) };
+        var platform = new FakePowerPlatform { ActiveScheme = PowerSchemes.Balanced };
+
+        var ac = Get(await Run(platform, laptop), "M05.power-mode-ac");
+        Assert.Equal((FindingStatus.Info, (string?)null, (string?)null), (ac.Status, ac.Advice, ac.Expected));
+        Assert.Equal(Get(await Run(platform, X3DDesktop), "M05.power-mode-ac").Explanation, ac.Explanation);
+        Assert.Equal("Équilibré (réglage par défaut)", ac.Current);
+
+        Assert.Equal(FindingStatus.Improvable, Get(await Run(platform, laptop, choice: LaptopPowerChoice.Performance), "M05.power-mode-ac").Status);
+        Assert.Equal(FindingStatus.Ok, Get(await Run(platform, laptop, choice: LaptopPowerChoice.Battery), "M05.power-mode-ac").Status);
+        Assert.Equal(FindingStatus.Improvable, Get(await Run(new FakePowerPlatform { ActiveScheme = PowerSchemes.HighPerformance }, laptop), "M05.power-plan").Status);
+    }
+
+    /// <summary>
+    /// Le même portable, sans choix : aucun constat du module ne propose « Meilleures performances » sur secteur. « Constaté » n'est pas relu ici :
+    /// celui du choix du portable nomme la réponse présentée par la fenêtre, et ne change pas.
+    /// </summary>
+    [Fact]
+    public async Task X3D_laptop_without_a_choice_is_offered_no_mode_on_ac_anywhere()
+    {
+        var laptop = Laptop with { Cpu = new CpuInfo("AMD Ryzen 9 9955HX3D 16-Core Processor", HardwareVendor.Amd, 16, 32) };
+        var packages = new FakePackages().Add("B9ECED6F.ArmouryCrate");
+        string[] offers = ["propose « Meilleures performances »", "« Meilleures performances » sur secteur", "(proposé)", "« Performance »", "Choisir « Meilleures performances »"];
+        string[] sameFound = ["M05.power-plan", "M05.laptop-choice", "M05.oem-utility", "M05.profile"];
+        static string Said(Finding finding) => finding.Expected + " " + finding.Explanation + " " + finding.Advice;
+
+        foreach (var scheme in new[] { PowerSchemes.Balanced, PowerSchemes.PowerSaver, PowerSchemes.HighPerformance })
+        {
+            var platform = new FakePowerPlatform { ActiveScheme = scheme };
+            var findings = await Run(platform, laptop, packages: packages);
+            Assert.All(findings, f => Assert.DoesNotContain(offers, o => Said(f).Contains(o, StringComparison.Ordinal)));
+
+            // Même « Constaté » qu'un autre portable, et les propositions reviennent avec un choix ou un autre processeur.
+            var ordinary = await Run(platform, Laptop, packages: packages);
+            Assert.All(sameFound, id => Assert.Equal(Get(ordinary, id).Current, Get(findings, id).Current));
+            Assert.Contains(ordinary, f => offers.Any(o => Said(f).Contains(o, StringComparison.Ordinal)));
+            Assert.Contains("« Performance »", Get(await Run(platform, laptop, packages: packages, choice: LaptopPowerChoice.Performance), "M05.oem-utility").Advice, StringComparison.Ordinal);
+        }
     }
 
     [Fact]
@@ -658,8 +777,38 @@ public class PowerModuleTests
         Assert.Equal(expected.Select(f => (f.Id, f.Explanation, f.Advice)), findings.Select(f => (f.Id, f.Explanation, f.Advice)));
     }
 
+    /// <summary>Ce qui reste un écart : « Économie d'énergie » ou un mode personnalisé sur un fixe, et « Utilisation normale » n'y est un choix que sur un fixe ordinaire.</summary>
     [Fact]
-    public async Task Fast_startup_with_hibernation_is_improvable()
+    public async Task Only_balanced_on_an_ordinary_desktop_is_left_to_choice()
+    {
+        var listed = new FakeCommands().Answer("powercfg /list", FrenchList);
+        async Task<Finding> PlanOf(Guid scheme, HardwareProfile hardware, int classes = 1) =>
+            Get(await Run(new FakePowerPlatform { ActiveScheme = scheme, EfficiencyClasses = classes }, hardware, commands: listed), "M05.power-plan");
+
+        Assert.True((await PlanOf(PowerSchemes.Balanced, Desktop)).IsChoice);
+        foreach (var plan in new[]
+        {
+            await PlanOf(PowerSchemes.PowerSaver, Desktop),
+            await PlanOf(new Guid("0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0"), Desktop),
+            await PlanOf(PowerSchemes.HighPerformance, X3DDesktop),
+            await PlanOf(PowerSchemes.PowerSaver, HybridDesktop, classes: 2),
+            await PlanOf(PowerSchemes.HighPerformance, Laptop),
+        })
+        {
+            Assert.Equal((FindingStatus.Improvable, false), (plan.Status, plan.IsChoice));
+        }
+
+        // Processeur Intel hybride et veille moderne : « Équilibré » sur secteur garde son verdict.
+        var hybrid = await Run(new FakePowerPlatform { ActiveScheme = PowerSchemes.Balanced, EfficiencyClasses = 2 }, HybridDesktop, commands: listed, packages: new FakePackages().Add("B9ECED6F.ArmouryCrate"));
+        Assert.Equal((FindingStatus.Improvable, false), (Get(hybrid, "M05.power-mode-ac").Status, Get(hybrid, "M05.power-mode-ac").IsChoice));
+        var standby = await Run(
+            new FakePowerPlatform { ActiveScheme = PowerSchemes.Balanced, Capabilities = FakePowerPlatform.Caps(aoAc: true, s3: false) }, Desktop,
+            commands: new FakeCommands().Answer("powercfg /list", EnglishBalancedOnlyList));
+        Assert.Equal((FindingStatus.Improvable, false), (Get(standby, "M05.power-mode-ac").Status, Get(standby, "M05.power-mode-ac").IsChoice));
+    }
+
+    [Fact]
+    public async Task Fast_startup_with_hibernation_is_left_to_choice()
     {
         var registry = new FakeRegistry().Set(RegistryHive.LocalMachine, PowerModule.SessionPowerKey, "HiberbootEnabled", 1);
         var platform = new FakePowerPlatform { ActiveScheme = PowerSchemes.HighPerformance, Capabilities = FakePowerPlatform.Caps(hiberFile: true) };
@@ -667,8 +816,9 @@ public class PowerModuleTests
         var findings = await Run(platform, registry: registry);
 
         var fastStartup = Get(findings, "M05.fast-startup");
-        Assert.Equal(FindingStatus.Improvable, fastStartup.Status);
+        Assert.Equal((FindingStatus.Info, true, "au choix de l'utilisateur"), (fastStartup.Status, fastStartup.IsChoice, fastStartup.Expected));
         Assert.True(fastStartup.Fixable);
+        Assert.StartsWith("Ce n'est pas un défaut", fastStartup.Advice, StringComparison.Ordinal);
         Assert.Equal("activé", fastStartup.Current);
         Assert.Contains("plus lent", fastStartup.Advice, StringComparison.Ordinal);
         Assert.Null(fastStartup.SettingsPage);
@@ -695,7 +845,7 @@ public class PowerModuleTests
         var findings = await Run(platform, registry: registry);
 
         var fastStartup = Get(findings, "M05.fast-startup");
-        Assert.Equal(FindingStatus.Improvable, fastStartup.Status);
+        Assert.True(fastStartup.IsChoice);
         Assert.Equal("activé (réglage Windows par défaut)", fastStartup.Current);
     }
 
@@ -742,7 +892,8 @@ public class PowerModuleTests
 
         var fastStartup = Get(findings, "M05.fast-startup");
         Assert.Equal((current, fixable), (fastStartup.Current, fastStartup.Fixable));
-        Assert.Equal(deviates ? FindingStatus.Improvable : FindingStatus.Ok, fastStartup.Status);
+        Assert.Equal((deviates ? FindingStatus.Info : FindingStatus.Ok, deviates), (fastStartup.Status, fastStartup.IsChoice));
+        Assert.Equal(!deviates ? "désactivé" : fixable ? "au choix de l'utilisateur" : null, fastStartup.Expected);
 
         // La stratégie est citée une fois : dans le conseil, que l'accueil simple montre seul, ou dans l'explication s'il n'y a pas de conseil.
         const string cited = "Une stratégie de ce PC demande le démarrage rapide";

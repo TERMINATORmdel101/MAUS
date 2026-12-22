@@ -54,6 +54,11 @@ public sealed record RegistryRule
     /// </summary>
     public IReadOnlyDictionary<string, string>? Labels { get; init; }
 
+    /// <summary>
+    /// Affaire de goût : l'écart est une simple information, sa correction reste proposée mais décochée (<see cref="Finding.IsChoice"/>).
+    /// </summary>
+    public bool Taste { get; init; }
+
     /// <summary>Correction réversible proposée en cas d'écart (V0.2) ; <c>null</c> si la règle se contente de signaler.</summary>
     public RuleFix? Fix { get; init; }
 

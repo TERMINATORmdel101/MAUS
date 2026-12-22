@@ -203,6 +203,9 @@ public static class WindowsUndid
                 // Simple information seulement quand la valeur n'est plus celle de MAUS (sinon le constat est conforme).
                 FindingStatus.Info when id == "M06.visualfx-mode" => (FixHoldState.NotInPlace, NotCheckedReason.None),
 
+                // Réglage laissé au choix : simple information, mais seulement quand la valeur n'est plus celle de MAUS.
+                FindingStatus.Info when finding.IsChoice => StillDeviating(id, values, plan),
+
                 // Fonction abandonnée par Microsoft : l'audit ne juge plus ces stratégies sur les nouvelles versions de Windows.
                 FindingStatus.Info when id == "M04.activity-history" && IsActivityHistoryDiscontinued(lastAudit.Build) => (FixHoldState.NotChecked, NotCheckedReason.ValueNotRead),
                 FindingStatus.Ok or FindingStatus.Info => (FixHoldState.InPlace, NotCheckedReason.None),

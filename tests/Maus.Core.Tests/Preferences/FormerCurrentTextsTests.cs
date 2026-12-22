@@ -73,7 +73,7 @@ public sealed class FormerCurrentTextsTests
         var (changed, changedPlan) = await AuditAsync(
             new VisualEffectsModule(), new FakeRegistry().Set(RegistryHive.CurrentUser, PersonalizeKey, "EnableTransparency", 1), "M06.transparency", former, language);
         Assert.Null(changed.AcknowledgedFrom);
-        Assert.Equal(FindingStatus.Improvable, changed.Status);
+        Assert.True(changed.IsChoice);
         Assert.Contains("M06.transparency", changedPlan);
     });
 

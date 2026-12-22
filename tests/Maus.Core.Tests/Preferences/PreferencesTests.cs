@@ -135,7 +135,7 @@ public sealed class PreferencesTests : IDisposable
         registry.Set(RegistryHive.CurrentUser, Advanced, "ShowTaskViewButton", 2);
         var finding = (await engine.RunAsync(wanted)).Single().Findings.Single(f => f.Id == "M06.taskview");
 
-        Assert.Equal(FindingStatus.Improvable, finding.Status);
+        Assert.True(finding.IsDeviation);
         Assert.Null(finding.AcknowledgedFrom);
     }
 

@@ -92,6 +92,7 @@ public sealed class FixEngine
         Current = null,
         Expected = null,
         Fixable = false,
+        IsChoice = false,
         Measures = null,
         Explanation = SetAsideExplanation,
         Reason = null,

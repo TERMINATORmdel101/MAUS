@@ -43,6 +43,23 @@ public class RegistryRuleEvaluatorTests
         Assert.Equal("Conseil", finding.Advice);
     }
 
+    /// <summary>Règle « taste » : l'écart est une information au choix de la personne, ce qui est constaté ne change pas ; la règle respectée reste conforme.</summary>
+    [Fact]
+    public void A_taste_rule_reports_a_choice_and_never_a_defect()
+    {
+        var rule = Rule(RuleExpectation.EqualTo, "0", severity: Severity.Low) with { Taste = true };
+        var registry = new FakeRegistry().Set(RegistryHive.LocalMachine, @"SOFTWARE\Test", "Value", 1);
+
+        var choice = RegistryRuleEvaluator.Evaluate(rule, registry);
+
+        Assert.Equal((FindingStatus.Info, Severity.Info, true, "1"), (choice.Status, choice.Severity, choice.IsChoice, choice.Current));
+        Assert.Equal((Finding.TasteAdvice, "au choix de l'utilisateur"), (choice.Advice, choice.Expected));
+
+        registry.Set(RegistryHive.LocalMachine, @"SOFTWARE\Test", "Value", 0);
+        var ok = RegistryRuleEvaluator.Evaluate(rule, registry);
+        Assert.Equal((FindingStatus.Ok, false), (ok.Status, ok.IsChoice));
+    }
+
     [Theory]
     [InlineData(1, true)]
     [InlineData(0, false)]

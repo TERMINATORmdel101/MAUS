@@ -173,6 +173,9 @@ public class ScoreTrendsTests
         Assert.Equal(OtherUnread, ScoreTrends.DescribeHealth([At(80, 0, 0, "1"), At(84, 1, 1, "1")]));
         Assert.Equal(NewVersion, ScoreTrends.DescribeHealth([At(80, 0, 0, "1"), At(76, 1, 0, "2")]));
 
+        // Des réglages de goût ne comptent plus dans la version suivante : le score monte, le PC n'a pas changé, aucune hausse n'est annoncée.
+        Assert.Equal(NewVersion, ScoreTrends.DescribeHealth([At(84, 0, 0, "0.8.9"), At(99, 1, 0, "1.0.0")]));
+
         // Un score noté avant que MAUS ne garde sa version compte comme une autre version.
         Assert.Equal(NewVersion, ScoreTrends.DescribeHealth([At(80, 0, null, null), At(76, 1, 0, "2")]));
         Assert.Equal($"En baisse de 4 points depuis le {Date(0)}.", ScoreTrends.DescribeHealth([At(80, 0, null, null), At(76, 1, null, null)]));

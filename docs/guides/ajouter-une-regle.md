@@ -16,6 +16,7 @@ S'il faut aussi corriger : lis ensuite [ajouter-une-correction.md](ajouter-une-c
 2. **Lire.** Passe toujours par `AuditContext` (`context.Registry`, `context.Files`, `context.Cim`, `context.Commands`…). L'exemple lit la place libre par `context.Files`.
 3. **Lecture impossible.** Rends `Finding.Unknown(id, titre, raison, catégorie)`, ou `Finding.AdminRequired` s'il manque les droits. Jamais un rouge, jamais un vert.
 4. **Constat.** Remplis au moins `Id`, `Title`, `Category`, `Status`, `Severity`, `Current` (« Constaté »), `Expected` (« Attendu ») et `Explanation`. Mets un `Advice` seulement en cas d'écart. Ne mets `Fixable` que si une correction existe.
+   **Une affaire de goût n'est pas un défaut** (animation, transparence, bouton de la barre des tâches) : construis le constat comme un écart, puis rends `finding.AsChoice()`, ou `finding.AsChoice(conseil)` pour un conseil à toi. Il devient une simple information, sans point retiré et hors de l'accueil ; « Constaté » ne change pas, donc les marques « voulu » tiennent. Dans un catalogue, `"taste": true` fait la même chose. Un réglage que la personne a choisi dans MAUS, puis contredit, reste un écart.
 5. **Couleur.** Écart = `FindingStatusExtensions.ForDeviation(gravité)` : `Critical` et `High` en rouge, `Medium` en orange, `Low` en bleu.
 6. **Seuil choisi par MAUS.** Ajoute une ligne dans `src/Maus.Core/Reporting/ThresholdNotes.cs` : `Chosen(…)` sans source, `Sourced(…)` avec une source. Un seuil est une constante nommée (`MinimumFreeBytes`), reprise dans le texte, jamais recopiée à la main.
 7. **Identifiant.** `Mxx.nom-en-kebab`, définitif. Un nouvel identifiant et ses textes « Constaté » s'ajoutent aux listes publiées par cette commande (PowerShell, racine du dépôt) :
@@ -57,6 +58,7 @@ Ils sont dans `tests/Maus.Core.Tests/Modules/M02Repair/WindowsHealthModuleTests.
 - Un fabricant, une langue de Windows ou une édition que tu n'as pas prévue donne « indéterminé », pas un écart.
 - Ne reconnais jamais une sortie de Windows par un texte passé dans `T` : il change avec la langue.
 - Un champ ajouté à un catalogue JSON est refusé par `CatalogFilesTests` tant que le code ne le lit pas.
+- Un constat laissé au choix pour une valeur et compté comme un écart pour une autre (modèle : `M05.power-plan`) s'ajoute à l'exception de `AuditComparison.Compare`, dans `src/Maus.Core/Reporting/AuditSnapshots.cs`. Sinon, un vrai changement du PC ne se verrait pas d'un audit à l'autre.
 - Un champ de texte d'un catalogue se déclare à deux endroits : `CatalogTexts` dans `tools/i18n.cs`, et `Catalogs` dans `TranslationCoverageTests.cs`. Il se traduit au moment où il sert : `T(rule.Title)`.
 - Dans un catalogue, `labels` donne un texte aux valeurs connues seulement. Une valeur inconnue s'affiche telle quelle.
 - `Detect` ne lance aucun programme hors de `context.Commands`, et n'ouvre aucune clé en écriture : `SecurityGuardTests` le vérifie.

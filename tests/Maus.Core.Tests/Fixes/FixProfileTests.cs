@@ -33,6 +33,10 @@ public class FixProfileTests
         Assert.True(FixProfile.Gamer.Selects(Change("M07")));
         Assert.False(FixProfile.Gamer.Selects(Change("M04")));
         Assert.False(FixProfile.Gamer.Selects(Change("M07", recommended: false)));
+
+        // Son texte ne parle plus des effets visuels, affaire de goût : il n'y touche pas.
+        Assert.False(FixProfile.Gamer.Selects(Change("M06")));
+        Assert.DoesNotContain("visuel", FixProfile.Gamer.Description, StringComparison.Ordinal);
     }
 
     [Fact]

@@ -1,5 +1,6 @@
 // Module 6 — Interface et effets visuels : réglages lus dans le registre de l'utilisateur.
 // Les cases gérées par SystemParametersInfo sont contrôlées directement dans VisualEffectsModule.
+// « taste » : affaire de goût ; l'écart est une simple information, sa correction reste proposée mais décochée.
 // « fix » : correction réversible proposée en V0.2 (valeur attendue écrite en DWORD).
 [
   {
@@ -14,8 +15,8 @@
     "expectedLabel": "masqué",
     "labels": { "0": "masqué", "1": "affiché" },
     "severity": "Low",
+    "taste": true,
     "explanation": "Le bouton Vue des tâches occupe la barre des tâches pour une fonction accessible aussi par Win+Tab.",
-    "advice": "Masquer le bouton ; Win+Tab reste disponible.",
     "fix": { "title": "Masquer le bouton Vue des tâches", "gain": "Barre des tâches allégée ; Win+Tab reste disponible.", "effect": "ExplorerRestart" }
   },
   {
@@ -30,8 +31,8 @@
     "expectedLabel": "désactivés",
     "labels": { "0": "désactivés", "1": "activés" },
     "severity": "Low",
+    "taste": true,
     "explanation": "La transparence demande un peu de travail graphique en permanence, sans utilité pratique.",
-    "advice": "Désactiver la transparence : gain surtout ressenti sur les petites configurations.",
     "fix": { "title": "Désactiver les effets de transparence", "gain": "Un peu moins de travail graphique en permanence." }
   },
   {
@@ -95,8 +96,8 @@
     "expectedLabel": "désactivées",
     "labels": { "0": "désactivées", "1": "activées" },
     "severity": "Low",
+    "taste": true,
     "explanation": "Ces animations retardent légèrement l'affichage des éléments de la barre des tâches.",
-    "advice": "Désactiver les animations de la barre des tâches.",
     "fix": { "title": "Désactiver les animations de la barre des tâches", "gain": "Barre des tâches plus sobre ; le reste du PC n'est pas plus rapide.", "effect": "ExplorerRestart" }
   },
   {
@@ -111,8 +112,8 @@
     "expectedLabel": "désactivée",
     "labels": { "0": "désactivée", "1": "activée" },
     "severity": "Low",
+    "taste": true,
     "explanation": "Effet purement décoratif sur le Bureau.",
-    "advice": "Désactiver l'ombre des icônes du Bureau.",
     "fix": { "title": "Désactiver l'ombre sous le nom des icônes", "gain": "Bureau plus sobre, sans gain de vitesse.", "effect": "ExplorerRestart" }
   },
   {
@@ -127,8 +128,8 @@
     "expectedLabel": "désactivé",
     "labels": { "0": "désactivé", "1": "activé" },
     "severity": "Low",
+    "taste": true,
     "explanation": "Peek rend les fenêtres transparentes au survol du coin de la barre des tâches ; effet décoratif.",
-    "advice": "Désactiver Peek.",
     "fix": { "title": "Désactiver l'aperçu du Bureau (Peek)", "gain": "Les fenêtres ne deviennent plus transparentes au survol, sans gain de vitesse.", "effect": "SignOut" }
   },
   {
@@ -144,8 +145,8 @@
     "expectedLabel": "miniatures non conservées (0 ou absente)",
     "labels": { "0": "miniatures non conservées", "1": "miniatures conservées" },
     "severity": "Low",
+    "taste": true,
     "explanation": "Garder ces miniatures en mémoire n'apporte rien au quotidien.",
-    "advice": "Ne pas enregistrer les miniatures de la barre des tâches.",
     "fix": { "title": "Ne plus conserver les miniatures de la barre des tâches", "gain": "Moins de miniatures gardées par Windows, sans gain de vitesse.", "effect": "SignOut" }
   }
 ]

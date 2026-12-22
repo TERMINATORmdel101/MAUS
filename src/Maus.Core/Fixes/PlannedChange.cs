@@ -65,6 +65,12 @@ public sealed record PlannedChange
     /// <summary>Case pré-cochée dans l'interface (valeur recommandée). L'utilisateur garde toujours le dernier mot.</summary>
     public bool Recommended { get; init; } = true;
 
+    /// <summary>
+    /// Répond à un réglage laissé au choix (<see cref="Finding.IsChoice"/>) : proposée, jamais cochée d'avance. Se pose par
+    /// <see cref="AsChoice"/>.
+    /// </summary>
+    public bool IsChoice { get; init; }
+
     /// <summary>Réglage « Avancé » : jamais inclus dans un profil standard, demande une case dédiée.</summary>
     public bool Advanced { get; init; }
 
@@ -77,6 +83,15 @@ public sealed record PlannedChange
     /// sécurité lancé au démarrage) ; <c>null</c> pour une correction ordinaire.
     /// </summary>
     public string? EngineQuestion { get; init; }
+
+    /// <summary>Cette correction, décochée, avec une phrase qui dit pourquoi elle est laissée au choix.</summary>
+    /// <param name="note">Phrase à ajouter à la description ; <c>null</c> : celle des affaires de goût.</param>
+    public PlannedChange AsChoice(string? note = null) => this with
+    {
+        Recommended = false,
+        IsChoice = true,
+        Description = Description + (note ?? Localization.Texts.T(" C'est une affaire de goût : à choisir seulement si vous le préférez.")),
+    };
 
     /// <summary>Au moins une écriture vise le profil de l'utilisateur de la session.</summary>
     public bool IsUserScoped => Writes.Any(w => w.Key.IsUserScoped);

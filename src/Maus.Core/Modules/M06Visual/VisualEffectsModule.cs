@@ -8,7 +8,8 @@ namespace Maus.Core.Modules.M06Visual;
 
 /// <summary>
 /// Module 6 — Interface et effets visuels. Garde 4 effets utiles (miniatures, contenu des fenêtres déplacées,
-/// sélection translucide, lissage des polices) et signale les autres comme optimisations possibles.
+/// sélection translucide, lissage des polices) et laisse les autres au choix : une affaire de goût (<see cref="Finding.IsChoice"/>),
+/// jamais un défaut.
 /// </summary>
 public sealed class VisualEffectsModule : IFixableModule
 {
@@ -106,21 +107,26 @@ public sealed class VisualEffectsModule : IFixableModule
         foreach (var effect in SpiEffects)
         {
             var current = context.SystemParameters.GetBool(effect.Action);
-            findings.Add(current is null
-                ? Finding.Unknown(effect.Id, effect.Title, T("Lecture du paramètre système impossible."), Category)
-                : new Finding
-                {
-                    Id = effect.Id,
-                    Title = effect.Title,
-                    Category = effect.Id.StartsWith("M06.keep", StringComparison.Ordinal) ? T("Effets conservés") : Category,
-                    Status = current == effect.Expected ? FindingStatus.Ok : FindingStatus.Improvable,
-                    Severity = Severity.Low,
-                    Current = OnOff(current.Value),
-                    Expected = OnOff(effect.Expected),
-                    Explanation = effect.Explanation,
-                    Fixable = current != effect.Expected,
-                    ReadInProfile = true,
-                });
+            if (current is null)
+            {
+                findings.Add(Finding.Unknown(effect.Id, effect.Title, T("Lecture du paramètre système impossible."), Category));
+                continue;
+            }
+
+            var finding = new Finding
+            {
+                Id = effect.Id,
+                Title = effect.Title,
+                Category = IsKept(effect.Id) ? T("Effets conservés") : Category,
+                Status = current == effect.Expected ? FindingStatus.Ok : FindingStatus.Improvable,
+                Severity = Severity.Low,
+                Current = OnOff(current.Value),
+                Expected = OnOff(effect.Expected),
+                Explanation = effect.Explanation,
+                Fixable = current != effect.Expected,
+                ReadInProfile = true,
+            };
+            findings.Add(finding.IsDeviation && !IsKept(effect.Id) ? finding.AsChoice() : finding);
         }
 
         return Task.FromResult<IReadOnlyList<Finding>>(findings);
@@ -135,17 +141,17 @@ public sealed class VisualEffectsModule : IFixableModule
         ArgumentNullException.ThrowIfNull(context);
 
         var byId = findings.ToDictionary(f => f.Id, StringComparer.Ordinal);
-        bool Deviates(string id) => byId.TryGetValue(id, out var f) && f.Status == FindingStatus.Improvable;
+        bool Deviates(string id) => byId.TryGetValue(id, out var f) && f.IsDeviation;
 
         var changes = new List<PlannedChange>();
         foreach (var effect in SpiEffects.Where(e => Deviates(e.Id)))
         {
             var (set, uiParam) = SpiSetters[effect.Action];
-            changes.Add(Change(
+            var change = Change(
                 effect.Id,
                 ActionTitles[effect.Id],
                 effect.Explanation,
-                effect.Id.StartsWith("M06.keep", StringComparison.Ordinal) ? T("Effets conservés") : Category,
+                IsKept(effect.Id) ? T("Effets conservés") : Category,
                 new SettingWrite(SettingKey.Spi(effect.Action, set, uiParam), SettingValue.Bool(effect.Expected))) with
             {
                 // Les navigateurs transmettent ce réglage aux sites (prefers-reduced-motion), MAUS le suit aussi :
@@ -153,7 +159,8 @@ public sealed class VisualEffectsModule : IFixableModule
                 Risk = effect.Action == SpiGet.ClientAreaAnimation
                     ? T("Des sites web et d'autres logiciels suivent ce réglage : leurs animations peuvent s'arrêter aussi, celles de MAUS comprises.")
                     : null,
-            });
+            };
+            changes.Add(byId[effect.Id].IsChoice ? change.AsChoice() : change);
         }
 
         if (Deviates("M06.minimize-animation"))
@@ -163,12 +170,12 @@ public sealed class VisualEffectsModule : IFixableModule
                 T("Désactiver l'animation de réduction et d'agrandissement"),
                 T("Les fenêtres réduites ou agrandies apparaissent instantanément."),
                 Category,
-                new SettingWrite(SettingKey.MinimizeAnimation, SettingValue.Bool(false))));
+                new SettingWrite(SettingKey.MinimizeAnimation, SettingValue.Bool(false))).AsChoice());
         }
 
         if (Deviates("M06.widgets") && !context.Windows.IsHomeEdition)
         {
-            changes.Add(Change(
+            changes.Add((Change(
                 "M06.widgets",
                 T("Désactiver les Widgets"),
                 T("Coupe tout le panneau Widgets, bouton de la barre des tâches compris. Le réglage de la barre des tâches est protégé par Windows (UCPD) : MAUS passe par la stratégie officielle, sans jamais toucher à cette protection."),
@@ -183,12 +190,12 @@ public sealed class VisualEffectsModule : IFixableModule
                 Risk = PlannedChange.WithPolicyRisk(
                     T("Tant que cette correction est en place, les Widgets ne reviennent pas par Paramètres : elle s'applique à toute l'expérience Widgets, barre des tâches comprise (source : Microsoft Learn)."),
                     setsPolicy: true),
-            });
+            }).AsChoice());
         }
 
         var fromRules = RegistryRulePlanner.Plan(Id, Rules.Value, findings);
         changes.AddRange(fromRules);
-        var inPerformanceOptions = changes.Select(c => c.Id).Where(IsInPerformanceOptions).ToList();
+        var inPerformanceOptions = changes.Where(c => IsInPerformanceOptions(c.Id)).ToList();
         if (VisualEffectDefaults.Plan(Id, context.Registry, context.SystemParameters, SpiSetters, findings) is { } defaults)
         {
             changes.Add(defaults);
@@ -200,8 +207,10 @@ public sealed class VisualEffectsModule : IFixableModule
             var deviation = mode with { Status = FindingStatus.Improvable };
             if (context.Preferences.AcknowledgementFor(deviation) is null)
             {
+                // Le mode suit ce qu'il accompagne : cochée d'avance, sa case serait seule à l'être quand les autres effets sont tous au choix.
+                var onlyChoices = inPerformanceOptions.TrueForAll(c => c.IsChoice);
                 changes.AddRange(RegistryRulePlanner.Plan(Id, Rules.Value.Where(r => r.Id == ModeId), [deviation])
-                    .Select(change => change with { Follows = inPerformanceOptions }));
+                    .Select(change => change with { Follows = [.. inPerformanceOptions.Select(c => c.Id)], Recommended = !onlyChoices, IsChoice = onlyChoices }));
             }
         }
 
@@ -211,6 +220,9 @@ public sealed class VisualEffectsModule : IFixableModule
     private static Finding ModeAsInformation(Finding finding) => finding.Id == ModeId && finding.Status == FindingStatus.Improvable
         ? finding with { Status = FindingStatus.Info, Severity = Severity.Info, Expected = null, Fixable = false }
         : finding;
+
+    /// <summary>Un des quatre effets que MAUS conseille de garder : coupé, il gêne vraiment et reste une optimisation.</summary>
+    private static bool IsKept(string id) => id.StartsWith("M06.keep", StringComparison.Ordinal);
 
     /// <summary>Case de la fenêtre « Options de performances » : ni les boutons de la barre des tâches, ni la transparence (Paramètres > Couleurs).</summary>
     private static bool IsInPerformanceOptions(string changeId) => changeId is not ("M06.widgets" or "M06.taskview" or "M06.transparency");
@@ -250,10 +262,13 @@ public sealed class VisualEffectsModule : IFixableModule
                 Expected = T("désactivés"),
                 Explanation = T("Le panneau Widgets charge du contenu en ligne en arrière-plan (actualités, météo, publicités).")
                     + (disabled || windows.IsHomeEdition ? string.Empty : AdviceTexts.InRegistry("AllowNewsAndInterests")),
-                Advice = disabled ? null : T("Désactiver les Widgets dans Paramètres > Personnalisation > Barre des tâches."),
                 SettingsPage = disabled ? null : TaskbarSettingsPage,
                 Fixable = !disabled && !windows.IsHomeEdition,
             };
+            if (!disabled)
+            {
+                finding = finding.AsChoice(Finding.TasteAdvice + T(" Pour couper les Widgets : Paramètres > Personnalisation > Barre des tâches."));
+            }
 
             // Le bouton et le paquet sont ceux du compte lu ; la stratégie, elle, vaut pour tout le PC. Actifs, elle n'est pas posée : le
             // constat reste, avec sa correction, là où MAUS sait la poser, mais sans dire que les Widgets sont actifs dans les autres profils.
@@ -296,21 +311,25 @@ public sealed class VisualEffectsModule : IFixableModule
         const string id = "M06.minimize-animation";
         var title = T("Animation de réduction et d'agrandissement");
         var current = parameters.GetMinimizeAnimation();
-        return current is null
-            ? Finding.Unknown(id, title, T("Lecture du paramètre système impossible."), Category)
-            : new Finding
-            {
-                Id = id,
-                Title = title,
-                Category = Category,
-                Status = current.Value ? FindingStatus.Improvable : FindingStatus.Ok,
-                Severity = Severity.Low,
-                Current = OnOff(current.Value),
-                Expected = OnOff(false),
-                Fixable = current.Value,
-                ReadInProfile = true,
-                Explanation = T("L'animation retarde l'apparition des fenêtres réduites ou agrandies."),
-            };
+        if (current is null)
+        {
+            return Finding.Unknown(id, title, T("Lecture du paramètre système impossible."), Category);
+        }
+
+        var finding = new Finding
+        {
+            Id = id,
+            Title = title,
+            Category = Category,
+            Status = current.Value ? FindingStatus.Improvable : FindingStatus.Ok,
+            Severity = Severity.Low,
+            Current = OnOff(current.Value),
+            Expected = OnOff(false),
+            Fixable = current.Value,
+            ReadInProfile = true,
+            Explanation = T("L'animation retarde l'apparition des fenêtres réduites ou agrandies."),
+        };
+        return current.Value ? finding.AsChoice() : finding;
     }
 
     private static string OnOff(bool value) => value ? T("activé") : T("désactivé");

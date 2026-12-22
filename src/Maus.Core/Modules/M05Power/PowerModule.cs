@@ -10,7 +10,8 @@ namespace Maus.Core.Modules.M05Power;
 /// <summary>
 /// Module 5 — Alimentation. Compare le mode de gestion actif et les modes d'alimentation (secteur, batterie)
 /// au réglage proposé pour le profil du PC : fixe, fixe Ryzen X3D à deux CCD, fixe Intel hybride ou portable.
-/// Vérifie aussi le démarrage rapide, la veille moderne et les utilitaires constructeur.
+/// Vérifie aussi le démarrage rapide, la veille moderne et les utilitaires constructeur. Le démarrage rapide, « Utilisation normale » sur un
+/// fixe ordinaire et le mode qu'un utilitaire constructeur peut avoir réglé sont laissés au choix (<see cref="Finding.IsChoice"/>).
 /// </summary>
 public sealed class PowerModule : Fixes.IFixableModule
 {
@@ -90,19 +91,23 @@ public sealed class PowerModule : Fixes.IFixableModule
         var profile = DetermineProfile(context.Hardware, isIntelHybrid, capabilities, listed);
         // Un choix de portable resté enregistré ne compte pas sur un PC fixe.
         var laptopChoice = profile == PowerProfile.Laptop ? context.Preferences.LaptopPower : LaptopPowerChoice.NotChosen;
+
+        // Portable Ryzen X3D à deux CCD sans choix de la personne : MAUS ne conseille aucun mode sur secteur, comme sur un fixe.
+        var noAdviceOnAc = profile == PowerProfile.Laptop && context.Hardware.Cpu.IsAsymmetricDualCcdX3D && laptopChoice == LaptopPowerChoice.NotChosen;
         var plan = ReadActivePlan(registry, listed);
         var highPerformanceMissing = IsHighPerformanceMissing(capabilities, listed) && plan?.Kind is not (SchemeKind.HighPerformance or SchemeKind.UltimatePerformance);
         var overlays = ReadOverlays(registry);
         var effectiveMode = await ReadEffectiveModeAsync(cancellationToken).ConfigureAwait(false);
 
-        var planFinding = EvaluatePlan(plan, profile, laptopChoice, overlays, HasPlanPolicy(registry), !string.IsNullOrWhiteSpace(context.Hardware.Cpu.Name), HighPerformanceAvailable(registry, listed), highPerformanceMissing, powerPage, AdviceTexts.FixesThisPc(context));
-        if (planFinding.Fixable)
+        var planFinding = EvaluatePlan(plan, profile, laptopChoice, noAdviceOnAc, overlays, HasPlanPolicy(registry), !string.IsNullOrWhiteSpace(context.Hardware.Cpu.Name), HighPerformanceAvailable(registry, listed), highPerformanceMissing, powerPage, AdviceTexts.FixesThisPc(context));
+        if (planFinding.Fixable && !planFinding.IsChoice)
         {
             // Lot K7 : sans droits, l'accueil simple range le constat d'après Fixable ; il ne dit « corrigeable » que si le Plan
-            // pré-coche sa correction.
+            // pré-coche sa correction. Laissé au choix, il n'est pas sur l'accueil, et sa correction est toujours proposée.
             planFinding = planFinding with { Fixable = PlanPreselectsFix(context.Hardware, isIntelHybrid, capabilities, listed, registry) };
         }
 
+        var oemUtilities = OemPowerUtilities.Detect(context);
         var findings = new List<Finding>
         {
             // Mesure interne pour l'étape Plan : ce que powercfg a listé, absente si powercfg n'a pas répondu.
@@ -112,10 +117,10 @@ public sealed class PowerModule : Fixes.IFixableModule
         };
         if (plan?.Kind == SchemeKind.Balanced && profile is PowerProfile.Laptop or PowerProfile.DesktopX3D or PowerProfile.DesktopHybrid or PowerProfile.DesktopModernStandby)
         {
-            findings.Add(EvaluateAcMode(overlays, profile, context.Preferences.LaptopPower, powerPage));
+            findings.Add(EvaluateAcMode(overlays, profile, noAdviceOnAc, context.Preferences.LaptopPower, oemUtilities, powerPage));
             if (profile == PowerProfile.Laptop)
             {
-                findings.Add(EvaluateDcMode(overlays, context.Preferences.LaptopPower, powerPage));
+                findings.Add(EvaluateDcMode(overlays, context.Preferences.LaptopPower, oemUtilities, powerPage));
             }
         }
 
@@ -125,7 +130,7 @@ public sealed class PowerModule : Fixes.IFixableModule
             findings.Add(EvaluateX3DOptimizer(context.Cim));
         }
 
-        findings.Add(DescribeOemUtilities(OemPowerUtilities.Detect(context), laptopChoice));
+        findings.Add(DescribeOemUtilities(oemUtilities, laptopChoice, noAdviceOnAc));
         findings.Add(DescribeEffectiveMode(effectiveMode));
         findings.Add(DescribeModernStandby(capabilities));
         findings.Add(WakeReport.Detect(context, StartupCategory));
@@ -137,17 +142,18 @@ public sealed class PowerModule : Fixes.IFixableModule
 
         if (profile == PowerProfile.Laptop)
         {
-            findings.Add(DescribeLaptopChoice(context.Preferences.LaptopPower, context));
+            findings.Add(DescribeLaptopChoice(context.Preferences.LaptopPower, noAdviceOnAc, context));
         }
 
-        findings.Add(DescribeProfile(context.Hardware, profile, capabilities, context.Preferences.LaptopPower));
+        findings.Add(DescribeProfile(context.Hardware, profile, capabilities, context.Preferences.LaptopPower, noAdviceOnAc));
         return findings;
     }
 
     /// <summary>
     /// Étape Plan : mode de gestion (API documentée <c>PowerSetActiveScheme</c>) et démarrage rapide.
     /// Les modes secteur et batterie passent par des fonctions non documentées : ils restent guidés vers Paramètres pour l'instant.
-    /// Passer un fixe en « Haute performance » augmente la consommation au repos : proposé, jamais pré-coché.
+    /// Passer un fixe en « Haute performance » augmente la consommation au repos : proposé, jamais pré-coché. Couper le démarrage rapide non plus :
+    /// l'allumage peut en être ralenti.
     /// </summary>
     public IReadOnlyList<Fixes.PlannedChange> Plan(AuditContext context, IReadOnlyList<Finding> findings)
     {
@@ -158,7 +164,7 @@ public sealed class PowerModule : Fixes.IFixableModule
 
         // Lot K7 : ce verrou lisait plan.Fixable, qui valait exactement « à améliorer et pas de stratégie » pour ce constat. Fixable
         // ne dit plus que « correction pré-cochée » : la stratégie est relue ici, par la même fonction que l'audit.
-        if (byId.TryGetValue("M05.power-plan", out var plan) && plan.Status == FindingStatus.Improvable && !HasPlanPolicy(context.Registry))
+        if (byId.TryGetValue("M05.power-plan", out var plan) && plan.IsDeviation && !HasPlanPolicy(context.Registry))
         {
             var capabilities = CallPlatform(_platform.GetCapabilities);
             var hybrid = context.Hardware.Cpu.Vendor == HardwareVendor.Intel && CallPlatform(() => _platform.GetEfficiencyClassCount()) > 1;
@@ -179,7 +185,7 @@ public sealed class PowerModule : Fixes.IFixableModule
             // Rien à proposer si la cible est déjà le mode actif : la correction n'aurait aucun effet.
             if (CallPlatform(_platform.GetActiveScheme) != target)
             {
-                changes.Add(new Fixes.PlannedChange
+                var change = new Fixes.PlannedChange
                 {
                     Id = plan.Id,
                     ModuleId = Id,
@@ -192,11 +198,14 @@ public sealed class PowerModule : Fixes.IFixableModule
                     Risk = toHighPerformance || activeKind == SchemeKind.PowerSaver ? FasterModeNote : null,
                     Recommended = !toHighPerformance && !fromCustom,
                     Writes = [new Fixes.SettingWrite(Fixes.SettingKey.ActivePowerScheme, Fixes.SettingValue.Text(target.ToString("D")))],
-                });
+                };
+
+                // L'explication, reprise dans la description, dit déjà que « Utilisation normale » est un bon choix.
+                changes.Add(plan.IsChoice ? change.AsChoice(string.Empty) : change);
             }
         }
 
-        if (byId.TryGetValue("M05.fast-startup", out var fastStartup) && fastStartup.Fixable && fastStartup.Status == FindingStatus.Improvable)
+        if (byId.TryGetValue("M05.fast-startup", out var fastStartup) && fastStartup.Fixable && fastStartup.IsDeviation)
         {
             changes.Add(new Fixes.PlannedChange
             {
@@ -205,10 +214,10 @@ public sealed class PowerModule : Fixes.IFixableModule
                 Title = T("Désactiver le démarrage rapide"),
                 Description = T("Le noyau et les pilotes repartent de zéro à chaque allumage ; la veille prolongée n'est pas touchée."),
                 Category = StartupCategory,
-                Gain = T("Démarrages plus propres et mesure fiable du temps de démarrage (Module 12)."),
+                Gain = T("Démarrages plus propres, sans gain de vitesse."),
                 Risk = T("L'allumage peut être un peu plus lent."),
                 Writes = [new Fixes.SettingWrite(Fixes.SettingKey.Registry("HKLM", SessionPowerKey, "HiberbootEnabled"), Fixes.SettingValue.Dword(0))],
-            });
+            }.AsChoice(T(" À choisir seulement si vous préférez un démarrage complet à chaque allumage.")));
         }
 
         return changes;
@@ -346,7 +355,7 @@ public sealed class PowerModule : Fixes.IFixableModule
             && ReadActivePlan(registry, listed: null)?.Kind != SchemeKind.Other;
     }
 
-    private static Finding EvaluatePlan(ActivePlan? plan, PowerProfile profile, LaptopPowerChoice laptopChoice, OverlayState? overlays, bool imposedByPolicy, bool cpuKnown, bool? highPerformanceAvailable, bool highPerformanceMissing, string powerPage, bool fixesThisPc)
+    private static Finding EvaluatePlan(ActivePlan? plan, PowerProfile profile, LaptopPowerChoice laptopChoice, bool noAdviceOnAc, OverlayState? overlays, bool imposedByPolicy, bool cpuKnown, bool? highPerformanceAvailable, bool highPerformanceMissing, string powerPage, bool fixesThisPc)
     {
         const string id = "M05.power-plan";
         var title = T("Mode de gestion de l'alimentation");
@@ -445,6 +454,7 @@ public sealed class PowerModule : Fixes.IFixableModule
                 {
                     LaptopPowerChoice.Battery => T("Sur un portable, MAUS propose « Utilisation normale » avec, selon votre choix (autonomie), le mode « Équilibré » sur secteur et « Meilleure efficacité énergétique » sur batterie : moins de chaleur et de bruit sur secteur, un PC un peu moins réactif sur batterie. Ces modes d'alimentation n'existent qu'avec « Utilisation normale » ou un mode qui en dérive."),
                     LaptopPowerChoice.PerformanceEverywhere => T("Sur un portable, MAUS propose « Utilisation normale » avec, selon votre choix (performance partout), le mode « Meilleures performances » sur secteur et sur batterie : plus de chaleur et de bruit, autonomie réduite. Ces modes d'alimentation n'existent qu'avec « Utilisation normale » ou un mode qui en dérive."),
+                    _ when noAdviceOnAc => T("Sur un portable, MAUS propose « Utilisation normale », avec le mode « Équilibré » sur batterie. Sur secteur, il ne recommande aucun mode : votre processeur a deux groupes de cœurs, et l'intérêt de « Meilleures performances » reste à valider. Ces modes d'alimentation n'existent qu'avec « Utilisation normale » ou un mode qui en dérive."),
                     _ => T("Sur un portable, MAUS propose « Utilisation normale » avec le mode « Meilleures performances » sur secteur et « Équilibré » sur batterie : plus de chaleur et de bruit sur secteur, autonomie préservée sur batterie. Sur secteur, le PC peut consommer un peu plus, et vous ne remarquerez peut-être aucune différence. Ces modes d'alimentation n'existent qu'avec « Utilisation normale » ou un mode qui en dérive."),
                 },
                 T("Revenir au mode « Utilisation normale » (Panneau de configuration > Options d'alimentation), puis régler le mode d'alimentation dans {0}. Le choix final vous revient.", powerPage)),
@@ -479,8 +489,16 @@ public sealed class PowerModule : Fixes.IFixableModule
 
         // Stratégie qui impose le mode de gestion : l'écart d'« Utilisation normale » ne vient que du mode d'alimentation, qui se choisit à part.
         // Windows le propose dès que ce mode de gestion est actif (Microsoft Learn, « Customize the Windows performance power slider »,
-        // « Slider availability », lu le 22/12/2026) ; la page ne parle pas des stratégies, d'où « si Windows vous le propose ».
+        // « Slider availability », lu le 22/12/2026) ; la page ne parle pas des stratégies, d'où « s'il y est proposé ».
         var onlyPowerMode = plan.Kind == SchemeKind.Balanced;
+
+        // Fixe ordinaire réglé sur le mode le plus économe : c'est lui l'écart, pas « Utilisation normale ».
+        var economyMode = profile == PowerProfile.Desktop && !compliant && onlyPowerMode && overlays?.Ac.Guid == PowerSchemes.OverlayBestEfficiency;
+        if (economyMode)
+        {
+            explanation = T("Le mode d'alimentation « Meilleure efficacité énergétique » économise l'énergie et rend ce PC un peu moins réactif.") + " " + explanation;
+        }
+
         var finding = new Finding
         {
             Id = id,
@@ -492,7 +510,7 @@ public sealed class PowerModule : Fixes.IFixableModule
             Expected = expected,
             Explanation = explanation + policyNote,
             Advice = compliant ? null
-                : imposedByPolicy && onlyPowerMode ? T("Une stratégie impose ce mode de gestion : il ne se change pas dans les Options d'alimentation. Le mode d'alimentation se choisit à part : prenez « Meilleures performances » dans {0}, si Windows vous le propose.", powerPage)
+                : imposedByPolicy && onlyPowerMode ? T("Une stratégie impose ce mode de gestion : il ne se change pas dans les Options d'alimentation. Le mode d'alimentation se choisit à part : si vous voulez un mode plus rapide, prenez « Meilleures performances » dans {0}, s'il y est proposé.", powerPage)
                 : imposedByPolicy ? T("Une stratégie impose ce mode : il ne se change pas dans les Options d'alimentation. Si vous voulez en changer, retirez cette stratégie avec l'outil qui l'a posée ou, sur Windows Pro et plus, dans l'Éditeur de stratégie de groupe (tapez « gpedit.msc » dans le menu Démarrer).")
                     + T(" Sur un PC géré par une entreprise ou une école, voyez plutôt avec son service informatique.")
                 : advice,
@@ -503,7 +521,7 @@ public sealed class PowerModule : Fixes.IFixableModule
         var aboutFasterMode = profile switch
         {
             PowerProfile.Laptop when laptopChoice == LaptopPowerChoice.PerformanceEverywhere => true,
-            PowerProfile.Laptop when laptopChoice != LaptopPowerChoice.Battery => false,
+            PowerProfile.Laptop when laptopChoice != LaptopPowerChoice.Battery && !noAdviceOnAc => false,
             PowerProfile.DesktopHybrid or PowerProfile.DesktopModernStandby => true,
             PowerProfile.Desktop when highPerformanceAvailable == true || plan.Kind is SchemeKind.HighPerformance or SchemeKind.UltimatePerformance => true,
             _ => plan.Kind == SchemeKind.PowerSaver,
@@ -511,7 +529,11 @@ public sealed class PowerModule : Fixes.IFixableModule
 
         // Conseil qui ne parle que de la stratégie : aucun mode plus rapide n'y est cité.
         var onlyAboutPolicy = imposedByPolicy && !compliant && !onlyPowerMode;
-        return aboutFasterMode && !onlyAboutPolicy ? WithFasterModeNote(finding) : finding;
+        finding = aboutFasterMode && !onlyAboutPolicy ? WithFasterModeNote(finding) : finding;
+
+        // Fixe ordinaire en « Utilisation normale » : un bon choix, pas un défaut ; un mode plus rapide reste proposé (décision du porteur du
+        // 22/12/2026). « Économie d'énergie », le mode d'alimentation le plus économe et un mode personnalisé restent un écart.
+        return profile == PowerProfile.Desktop && !compliant && onlyPowerMode && !economyMode ? finding.AsChoice(finding.Advice) : finding;
     }
 
     /// <summary>Ajoute <see cref="FasterModeNote"/> au conseil, ou à l'explication s'il n'y a rien à conseiller : une seule fois par constat.</summary>
@@ -519,7 +541,15 @@ public sealed class PowerModule : Fixes.IFixableModule
         ? finding with { Advice = advice + " " + FasterModeNote }
         : finding with { Explanation = finding.Explanation + " " + FasterModeNote };
 
-    private static Finding EvaluateAcMode(OverlayState? overlays, PowerProfile profile, LaptopPowerChoice choice, string powerPage)
+    /// <summary>
+    /// Mode d'un portable que la personne n'a pas choisi dans MAUS, sur un PC où un utilitaire constructeur peut l'avoir réglé : laissé au choix.
+    /// </summary>
+    private static Finding LeftToOemUtility(Finding finding, LaptopPowerChoice choice, IReadOnlyList<string> oemUtilities, string powerPage) =>
+        finding.IsDeviation && choice == LaptopPowerChoice.NotChosen && oemUtilities.Count > 0
+            ? finding.AsChoice(T("Ce n'est pas un défaut : rien à faire si ce mode vous convient. Un utilitaire du constructeur peut aussi le changer : {0}. Pour un autre mode, commencez par lui, puis voyez {1}.", string.Join(", ", oemUtilities), powerPage))
+            : finding;
+
+    private static Finding EvaluateAcMode(OverlayState? overlays, PowerProfile profile, bool noAdviceOnAc, LaptopPowerChoice choice, IReadOnlyList<string> oemUtilities, string powerPage)
     {
         const string id = "M05.power-mode-ac";
         var title = T("Mode d'alimentation sur secteur");
@@ -534,7 +564,7 @@ public sealed class PowerModule : Fixes.IFixableModule
         }
 
         var current = Describe(overlays.Ac);
-        if (profile == PowerProfile.DesktopX3D)
+        if (profile == PowerProfile.DesktopX3D || noAdviceOnAc)
         {
             return new Finding
             {
@@ -566,7 +596,7 @@ public sealed class PowerModule : Fixes.IFixableModule
         }
 
         var compliant = overlays.Ac.Guid == PowerSchemes.OverlayBestPerformance;
-        return WithFasterModeNote(new Finding
+        var finding = new Finding
         {
             Id = id,
             Title = title,
@@ -579,10 +609,11 @@ public sealed class PowerModule : Fixes.IFixableModule
             Explanation = T("« Équilibré » est un bon choix aussi ; « Meilleures performances » fait passer la vitesse avant les économies d'énergie quand le PC est branché. Le mode d'alimentation se règle dans {0} et ajuste « Utilisation normale ».", powerPage),
             Advice = compliant ? null : T("Choisir « Meilleures performances » pour « Branché » dans {0}. Plus de chaleur et de bruit sur secteur.", powerPage),
             SettingsPage = compliant ? null : PowerSettingsPage,
-        });
+        };
+        return WithFasterModeNote(profile == PowerProfile.Laptop ? LeftToOemUtility(finding, choice, oemUtilities, powerPage) : finding);
     }
 
-    private static Finding EvaluateDcMode(OverlayState? overlays, LaptopPowerChoice choice, string powerPage)
+    private static Finding EvaluateDcMode(OverlayState? overlays, LaptopPowerChoice choice, IReadOnlyList<string> oemUtilities, string powerPage)
     {
         const string id = "M05.power-mode-dc";
         var title = T("Mode d'alimentation sur batterie");
@@ -629,11 +660,11 @@ public sealed class PowerModule : Fixes.IFixableModule
             Advice = compliant ? null : advice,
             SettingsPage = compliant ? null : PowerSettingsPage,
         };
-        return choice == LaptopPowerChoice.PerformanceEverywhere ? WithFasterModeNote(finding) : finding;
+        return choice == LaptopPowerChoice.PerformanceEverywhere ? WithFasterModeNote(finding) : LeftToOemUtility(finding, choice, oemUtilities, powerPage);
     }
 
     /// <summary>Décision du projet : sur un portable, l'utilisateur choisit au premier lancement ; la proposition par défaut est pré-sélectionnée.</summary>
-    private static Finding DescribeLaptopChoice(LaptopPowerChoice choice, AuditContext context) => new()
+    private static Finding DescribeLaptopChoice(LaptopPowerChoice choice, bool noAdviceOnAc, AuditContext context) => new()
     {
         Id = "M05.laptop-choice",
         Title = T("Votre choix pour l'alimentation du portable"),
@@ -647,7 +678,12 @@ public sealed class PowerModule : Fixes.IFixableModule
             _ => T("pas encore choisi (proposition par défaut : performance sur secteur, Équilibré sur batterie)"),
         },
         Expected = T("au choix de l'utilisateur"),
-        Explanation = T("Trois réglages sont possibles : performance sur secteur et Équilibré sur batterie (proposé) ; performance partout (autonomie réduite) ; " +
+        Explanation = noAdviceOnAc
+            ? T("Trois réglages sont possibles : performance sur secteur et Équilibré sur batterie ; performance partout (autonomie réduite) ; " +
+                "autonomie (Équilibré sur secteur, Meilleure efficacité énergétique sur batterie). " +
+                "Sur secteur, MAUS ne recommande aucun mode : votre processeur a deux groupes de cœurs, et l'intérêt de « Meilleures performances » reste à valider. " +
+                "Avec la performance, le PC peut consommer un peu plus, et vous ne remarquerez peut-être aucune différence.")
+            : T("Trois réglages sont possibles : performance sur secteur et Équilibré sur batterie (proposé) ; performance partout (autonomie réduite) ; " +
                       "autonomie (Équilibré sur secteur, Meilleure efficacité énergétique sur batterie). " +
                       "Avec la performance, le PC peut consommer un peu plus, et vous ne remarquerez peut-être aucune différence."),
         Advice = Fixes.AdviceTexts.WhereToChoose(context) is { Length: > 0 } where
@@ -692,7 +728,7 @@ public sealed class PowerModule : Fixes.IFixableModule
             _ => T("activé (veille prolongée non vérifiée)"),
         };
 
-        return new Finding
+        var finding = new Finding
         {
             Id = id,
             Title = title,
@@ -709,9 +745,14 @@ public sealed class PowerModule : Fixes.IFixableModule
             // Le conseil cite lui-même la stratégie : l'accueil simple ne montre que lui et la première phrase de l'explication.
             Advice = !effective ? null
                 : required ? T("Une stratégie de ce PC demande le démarrage rapide : il se change par elle, pas dans les Options d'alimentation. MAUS ne propose donc pas de le couper.")
-                : T("Désactiver le démarrage rapide, sans toucher à la veille prolongée. Sa désactivation peut rendre l'allumage un peu plus lent."),
+                : T("Ce n'est pas un défaut : rien à faire si votre PC s'allume bien. Désactiver le démarrage rapide ne touche pas à la veille prolongée, et peut rendre l'allumage un peu plus lent."),
             Fixable = effective && !required,
         };
+
+        // Réglage d'usage, pas un défaut (décision du porteur du 22/12/2026). Demandé par une stratégie, il n'est pas dit « au choix ».
+        return !effective ? finding
+            : required ? finding.AsChoice(finding.Advice) with { Expected = null }
+            : finding.AsChoice(finding.Advice);
     }
 
     private static Finding EvaluateX3DOptimizer(ICimReader cim)
@@ -748,7 +789,7 @@ public sealed class PowerModule : Fixes.IFixableModule
         };
     }
 
-    private static Finding DescribeOemUtilities(IReadOnlyList<string> utilities, LaptopPowerChoice choice) => new()
+    private static Finding DescribeOemUtilities(IReadOnlyList<string> utilities, LaptopPowerChoice choice, bool noAdviceOnAc) => new()
     {
         Id = "M05.oem-utility",
         Title = T("Utilitaire constructeur de gestion d'énergie"),
@@ -760,6 +801,7 @@ public sealed class PowerModule : Fixes.IFixableModule
             ? null
             : choice == LaptopPowerChoice.Battery
                 ? T("MAUS n'écrase pas leurs réglages : choisissez le profil silencieux ou économe (ou équivalent) dans l'utilitaire.")
+                : noAdviceOnAc ? T("MAUS n'écrase pas leurs réglages : choisissez dans l'utilitaire le profil qui vous convient.")
                 : T("MAUS n'écrase pas leurs réglages : choisissez le profil « Performance » (ou équivalent) dans l'utilitaire."),
     };
 
@@ -834,7 +876,7 @@ public sealed class PowerModule : Fixes.IFixableModule
         Advice = T("Microcode du processeur : voir le Module 8."),
     };
 
-    private static Finding DescribeProfile(HardwareProfile hardware, PowerProfile profile, PowerCapabilities? capabilities, LaptopPowerChoice choice)
+    private static Finding DescribeProfile(HardwareProfile hardware, PowerProfile profile, PowerCapabilities? capabilities, LaptopPowerChoice choice, bool noAdviceOnAc)
     {
         var current = profile switch
         {
@@ -865,7 +907,9 @@ public sealed class PowerModule : Fixes.IFixableModule
             Status = FindingStatus.Info,
             Current = current,
             Explanation = explanation,
-            Advice = profile == PowerProfile.Laptop && choice == LaptopPowerChoice.NotChosen ? T("Au premier lancement, vous choisirez vos préférences : MAUS propose « Meilleures performances » sur secteur et « Équilibré » sur batterie.") + " " + FasterModeNote : null,
+            Advice = profile != PowerProfile.Laptop || choice != LaptopPowerChoice.NotChosen ? null
+                : noAdviceOnAc ? T("Au premier lancement, vous choisirez vos préférences : MAUS propose « Équilibré » sur batterie, et ne recommande aucun mode sur secteur pour ce processeur.")
+                : T("Au premier lancement, vous choisirez vos préférences : MAUS propose « Meilleures performances » sur secteur et « Équilibré » sur batterie.") + " " + FasterModeNote,
         };
     }
 

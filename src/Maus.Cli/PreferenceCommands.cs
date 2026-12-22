@@ -94,7 +94,7 @@ internal static class PreferenceCommands
             return 1;
         }
 
-        return Save(store, preferences.Unacknowledge(id), output, T("Marque retirée : le constat sera de nouveau signalé."));
+        return Save(store, preferences.Unacknowledge(id), output, T("Marque retirée : MAUS jugera de nouveau ce constat au prochain audit."));
     }
 
     private static int Save(IPreferencesStore store, UserPreferences preferences, TextWriter output, string message)

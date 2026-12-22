@@ -201,7 +201,7 @@
                         </Expander.ContentTemplate>
                     </Expander>
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,8,0,0">
-                        <Button Style="{StaticResource PrimaryButton}" Content="{x:Static app:Ui.FixThis}" Padding="14,4" FontSize="{StaticResource FontSizeSmall}" Margin="0,0,6,0"
+                        <Button Style="{StaticResource PrimaryButton}" Content="{Binding FixLabel, Mode=OneWay}" Padding="14,4" FontSize="{StaticResource FontSizeSmall}" Margin="0,0,6,0"
                                 ToolTip="{x:Static app:Ui.FixThisTip}" Command="{Binding FixCommand}"
                                 Visibility="{Binding CanFix, Converter={StaticResource BoolToVisibility}}" />
                         <Button Style="{StaticResource PrimaryButton}" Content="{x:Static app:Ui.TryMaxRefresh}" Padding="14,4" FontSize="{StaticResource FontSizeSmall}" Margin="0,0,6,0"
@@ -217,7 +217,7 @@
                                 ToolTip="{x:Static app:Ui.WantedTip}"
                                 Command="{Binding AcknowledgeCommand}" appearance:WhyDisabled.Explain="True" IsEnabled="{Binding Source={x:Static vm:ElevationState.Current}, Path=IsFull, Mode=OneWay}"
                                 Visibility="{Binding CanAcknowledge, Converter={StaticResource BoolToVisibility}}" />
-                        <Button Style="{StaticResource SoftButton}" Content="{x:Static app:Ui.ReportAgain}" Padding="12,3" FontSize="{StaticResource FontSizeSmall}"
+                        <Button Style="{StaticResource SoftButton}" Content="{Binding UnacknowledgeLabel, Mode=OneWay}" Padding="12,3" FontSize="{StaticResource FontSizeSmall}"
                                 Command="{Binding UnacknowledgeCommand}" appearance:WhyDisabled.Explain="True" IsEnabled="{Binding Source={x:Static vm:ElevationState.Current}, Path=IsFull, Mode=OneWay}"
                                 Visibility="{Binding IsAcknowledged, Converter={StaticResource BoolToVisibility}}" />
                     </StackPanel>

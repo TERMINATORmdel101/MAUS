@@ -14,7 +14,8 @@ internal static class GameBarPlanner
     public static IReadOnlyList<PlannedChange> Plan(string moduleId, AuditContext context, IReadOnlyList<Finding> findings)
     {
         var byId = findings.ToDictionary(f => f.Id, StringComparer.Ordinal);
-        bool Deviates(string id) => byId.TryGetValue(id, out var f) && f.Fixable && f.Status is FindingStatus.Improvable or FindingStatus.Warning;
+        bool Deviates(string id) => byId.TryGetValue(id, out var f) && f.Fixable && f.IsDeviation;
+        bool IsChoice(string id) => byId[id].IsChoice;
 
         var (profile, _) = GamingPackages.Choose(context.Hardware.Cpu.IsAsymmetricDualCcdX3D, GamingPackages.TryRead(context.Packages), context.Preferences.GameBarProfile);
         var changes = new List<PlannedChange>();
@@ -43,20 +44,24 @@ internal static class GameBarPlanner
                 GameMode, Hkcu(GameBarUser, "AutoGameModeEnabled", 1));
         }
 
-        // Ces deux corrections ne sont proposées que pour ce profil : la description le dit avec ses mots, pas par son numéro.
+        // Ces deux corrections ne sont proposées que pour ce profil : choisi, la description le dit avec ses mots, pas par son numéro ; seulement
+        // déduit des applications, elles restent au choix.
         var withoutXbox = T(" À choisir si vous n'utilisez ni l'app Xbox ni le Game Pass.");
         if (Deviates("M07.captures"))
         {
             Add("M07.captures", T("Couper les captures de jeu"),
-                T("Clips et captures d'écran de la Game Bar désactivés. Win+G ouvre encore la Game Bar, qui reste installée.") + withoutXbox,
+                T("Clips et captures d'écran de la Game Bar désactivés. Win+G ouvre encore la Game Bar, qui reste installée.")
+                    + (IsChoice("M07.captures") ? T(" Gardez les captures si vous enregistrez vos parties avec Win+G.") : withoutXbox),
                 Recording, Hkcu(GameConfigStore, "GameDVR_Enabled", 0), Hkcu(GameDvrUser, "AppCaptureEnabled", 0));
+            changes[^1] = IsChoice("M07.captures") ? changes[^1].AsChoice() : changes[^1];
         }
 
         if (Deviates("M07.controller-button"))
         {
             Add("M07.controller-button", T("Ne plus ouvrir la Game Bar avec le bouton Xbox de la manette"),
-                T("Évite les ouvertures par erreur en pleine partie.") + withoutXbox,
+                T("Évite les ouvertures par erreur en pleine partie.") + (IsChoice("M07.controller-button") ? string.Empty : withoutXbox),
                 Overlay, Hkcu(GameBarUser, "UseNexusForGameBarEnabled", 0));
+            changes[^1] = IsChoice("M07.controller-button") ? changes[^1].AsChoice() : changes[^1];
         }
 
         if (Deviates("M07.gamedvr-policy") && profile == GamingProfile.X3D)

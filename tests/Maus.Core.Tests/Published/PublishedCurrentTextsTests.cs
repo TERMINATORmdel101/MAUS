@@ -33,7 +33,7 @@ public sealed class PublishedCurrentTextsTests
         return lines;
     }
 
-    /// <summary>Les constats marquables de chaque PC simulé, dans la langue active.</summary>
+    /// <summary>Les constats marquables de chaque PC simulé, et ceux laissés au choix, marquables autrefois, dans la langue active.</summary>
     private static async Task<List<(string Scenario, Finding Finding)>> ReadAsync()
     {
         var read = new List<(string, Finding)>();
@@ -41,7 +41,7 @@ public sealed class PublishedCurrentTextsTests
         {
             var (module, context) = create();
             var findings = await module.DetectAsync(context, CancellationToken.None);
-            read.AddRange(findings.Where(f => f.Current is not null && f.Status is FindingStatus.Improvable or FindingStatus.Warning or FindingStatus.Problem).Select(f => (scenario, f)));
+            read.AddRange(findings.Where(f => f.Current is not null && f.IsDeviation).Select(f => (scenario, f)));
         }
 
         return read;

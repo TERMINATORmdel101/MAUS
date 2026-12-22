@@ -72,8 +72,13 @@ public static class FixVerification
                 return new VerifiedOutcome(outcome, EffectCheck.NotChecked, T("Appliqué ; l'effet n'a pas pu être relu par le nouvel audit."));
             }
 
+            // Un réglage laissé au choix et le mode des effets visuels restent une information même quand la valeur n'a pas tenu, et sont
+            // conformes sinon (voir aussi WindowsUndid) : pour eux, une information n'est pas une confirmation.
+            var settled = finding.Status == FindingStatus.Ok
+                || (finding.Status == FindingStatus.Info && !finding.IsChoice && finding.Id != "M06.visualfx-mode");
+
             // Le constat ne fait que relire la valeur écrite : il ne confirme pas l'effet, quelle que soit l'édition de Windows.
-            if (change.UnreadableEffect is { } unreadable && finding.Status is FindingStatus.Ok or FindingStatus.Info)
+            if (change.UnreadableEffect is { } unreadable && settled)
             {
                 return new VerifiedOutcome(outcome, EffectCheck.NotChecked, unreadable);
             }
@@ -82,12 +87,12 @@ public static class FixVerification
 
             // Sur Famille, une stratégie posée devient une simple information (son effet n'est pas garanti, l'état réel n'est pas lu) :
             // ce n'est pas une confirmation.
-            if (finding.Status == FindingStatus.Info && windows.IsHomeEdition && policy)
+            if (settled && finding.Status == FindingStatus.Info && windows.IsHomeEdition && policy)
             {
                 return new VerifiedOutcome(outcome, EffectCheck.NotChecked, T("Écrit ; sur Windows Famille, l'effet de cette stratégie n'est pas garanti et MAUS ne peut pas le relire. Vous pouvez l'annuler depuis l'Historique."));
             }
 
-            if (finding.Status is FindingStatus.Ok or FindingStatus.Info)
+            if (settled)
             {
                 return new VerifiedOutcome(outcome, EffectCheck.Confirmed, T("Appliqué et confirmé par le nouvel audit."));
             }

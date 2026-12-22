@@ -148,6 +148,22 @@ public sealed record Finding
     public bool Fixable { get; init; }
 
     /// <summary>
+    /// Réglage laissé au choix (affaire de goût ou d'usage) qui diffère de ce que MAUS sait faire : une simple information, jamais comptée
+    /// ni dans le score ni sur l'accueil. Sa correction reste proposée, jamais cochée d'avance (<see cref="Fixes.PlannedChange.IsChoice"/>).
+    /// Reste vrai sous une marque « voulu ». Se pose par <see cref="AsChoice"/>.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool IsChoice { get; init; }
+
+    /// <summary>
+    /// La valeur n'est pas celle que MAUS sait poser, et la personne ne l'a pas marquée « voulu » : l'étape Plan propose sa correction, que
+    /// le constat soit un défaut ou un choix. Un constat gris n'a rien lu : jamais.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool IsDeviation => AcknowledgedFrom is null
+        && ((IsChoice && Status == FindingStatus.Info) || Status is FindingStatus.Improvable or FindingStatus.Warning or FindingStatus.Problem);
+
+    /// <summary>
     /// Ce contrôle lit le profil de l'utilisateur : quand le moteur tourne sous un autre compte, il a lu le profil de ce compte-là, et le
     /// constat est mis à part (<see cref="Fixes.FixEngine.SetAsideProfileOfAnotherAccount"/>), même sans correction. Sert dans le moteur seulement.
     /// </summary>
@@ -182,6 +198,23 @@ public sealed record Finding
     /// comparent pas deux appareils différents (<see cref="Reporting.AuditComparison"/>).
     /// </summary>
     public string? MeasuredItem { get; init; }
+
+    /// <summary>
+    /// Cet écart, laissé au choix de la personne (<see cref="IsChoice"/>). Ce qui a été constaté ne change pas : une marque « voulu » posée
+    /// quand MAUS le comptait comme une optimisation vaut toujours.
+    /// </summary>
+    /// <param name="advice">Conseil propre à ce choix ; <c>null</c> : la phrase commune aux affaires de goût.</param>
+    public Finding AsChoice(string? advice = null) => this with
+    {
+        Status = FindingStatus.Info,
+        Severity = Severity.Info,
+        IsChoice = true,
+        Expected = T("au choix de l'utilisateur"),
+        Advice = advice ?? TasteAdvice,
+    };
+
+    /// <summary>Conseil d'un réglage de goût : rien n'est à corriger.</summary>
+    public static string TasteAdvice => T("C'est une affaire de goût, pas un défaut : rien à faire si cela vous convient.");
 
     public static Finding Unknown(string id, string title, string reason, string? category = null) => new()
     {

@@ -16,13 +16,13 @@ public static class RegistryRulePlanner
         {
             if (rule.Fix is not { } fix
                 || !byId.TryGetValue(rule.Id, out var finding)
-                || finding.Status is FindingStatus.Ok or FindingStatus.Info or FindingStatus.Unknown
+                || !finding.IsDeviation
                 || fix.ToWrites(rule) is not { Count: > 0 } writes)
             {
                 continue;
             }
 
-            changes.Add(new PlannedChange
+            var change = new PlannedChange
             {
                 Id = rule.Id,
                 ModuleId = moduleId,
@@ -36,7 +36,8 @@ public static class RegistryRulePlanner
                 Advanced = fix.Advanced,
                 Recommended = fix.Recommended && !fix.Advanced,
                 Writes = writes,
-            });
+            };
+            changes.Add(finding.IsChoice ? change.AsChoice() : change);
         }
 
         return changes;

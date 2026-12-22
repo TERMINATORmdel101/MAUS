@@ -19,7 +19,11 @@ namespace Maus.Core.Reporting;
 /// en français, titre qui n'est pas un texte de MAUS (un programme au démarrage), ou résumé écrit avant ce champ.
 /// </param>
 /// <param name="HasOwnCause">Voir <see cref="Finding.HasOwnCause"/> ; <c>false</c> aussi pour un résumé écrit avant ce champ.</param>
-public sealed record SnapshotFinding(string Id, string ModuleId, string Title, FindingStatus Status, [property: JsonIgnore] string? Current = null, bool Acknowledged = false, bool? Enabled = null, string? Item = null, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? French = null, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool HasOwnCause = false);
+/// <param name="IsChoice">
+/// Voir <see cref="Finding.IsChoice"/> : <paramref name="Status"/> est alors une simple information, marque « voulu » ou non, mais la valeur n'est
+/// pas celle que MAUS pose. <c>false</c> aussi pour un résumé écrit avant ce champ, où un tel réglage était encore une optimisation.
+/// </param>
+public sealed record SnapshotFinding(string Id, string ModuleId, string Title, FindingStatus Status, [property: JsonIgnore] string? Current = null, bool Acknowledged = false, bool? Enabled = null, string? Item = null, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? French = null, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool HasOwnCause = false, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool IsChoice = false);
 
 /// <summary>Résumé d'un audit gardé sur ce PC, pour le comparer aux suivants et le retrouver à l'ouverture (0.8.6).</summary>
 /// <param name="Score">Score sur 100, ou <see cref="NoScore"/> pour un audit de la semaine sans droits.</param>
@@ -49,7 +53,7 @@ public sealed record AuditSnapshot(DateTimeOffset At, string Build, int Score, I
     {
         ArgumentNullException.ThrowIfNull(results);
         return new(at, build, HealthScore.Compute(results),
-            [.. results.SelectMany(r => r.Findings.Select(f => new SnapshotFinding(f.Id, r.ModuleId, f.Title, f.AcknowledgedFrom ?? f.Status, f.Current, f.AcknowledgedFrom is not null, f.Enabled, f.MeasuredItem, FrenchTitle(f), f.HasOwnCause)))],
+            [.. results.SelectMany(r => r.Findings.Select(f => new SnapshotFinding(f.Id, r.ModuleId, f.Title, f.IsChoice ? f.Status : f.AcknowledgedFrom ?? f.Status, f.Current, f.AcknowledgedFrom is not null, f.Enabled, f.MeasuredItem, FrenchTitle(f), f.HasOwnCause, f.IsChoice)))],
             HealthScore.Explain([.. results]).IsPartial,
             MausVersion: AppVersion.Display,
             Tasks: Followed(results, Follow.WhatChanged.TasksFindingId),
@@ -164,6 +168,13 @@ public static class AuditComparison
                     continue;
                 }
 
+                // Le même écart, laissé au choix dans un seul des deux audits : c'est un choix fait dans MAUS, ou la règle de MAUS, qui a
+                // changé, pas le PC. Le mode de gestion de l'alimentation est à part : lui passe de l'un à l'autre quand sa valeur change.
+                if (now.IsChoice != then.IsChoice && NeedsAction(now.IsChoice ? then.Status : now.Status) && id != PowerPlanId)
+                {
+                    continue;
+                }
+
                 // Conforme et Info ne demandent rien : passer de l'un à l'autre n'est ni une aggravation ni un progrès.
                 if (now.Status != FindingStatus.Unknown && then.Status != FindingStatus.Unknown && now.Status.Rank() != then.Status.Rank()
                     && (NeedsAction(now.Status) || NeedsAction(then.Status)))
@@ -209,6 +220,9 @@ public static class AuditComparison
                 .MaxBy(s => s.At)
             : null;
     }
+
+    /// <summary>Le seul constat laissé au choix pour une valeur (« Utilisation normale » sur un fixe) et compté pour une autre.</summary>
+    private const string PowerPlanId = "M05.power-plan";
 
     private static bool NeedsAction(FindingStatus status) => status is FindingStatus.Problem or FindingStatus.Warning or FindingStatus.Improvable;
 }

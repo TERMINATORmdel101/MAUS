@@ -11,7 +11,7 @@ public sealed record FixProfile(string Id, Func<string> NameSource, Func<string>
     /// <summary>Sécurité et retour aux valeurs par défaut : toujours utiles, quel que soit l'usage.</summary>
     private static readonly HashSet<string> SecurityModules = new(StringComparer.Ordinal) { "M01", "M13" };
 
-    private static readonly HashSet<string> GamingModules = new(StringComparer.Ordinal) { "M06", "M07", "M09" };
+    private static readonly HashSet<string> GamingModules = new(StringComparer.Ordinal) { "M07", "M09" };
 
     /// <summary>Nom du profil dans la langue courante : traduit à chaque lecture, jamais figé dans la langue du premier accès.</summary>
     public string Name => NameSource();
@@ -28,7 +28,7 @@ public sealed record FixProfile(string Id, Func<string> NameSource, Func<string>
     public static FixProfile Gamer { get; } = new(
         "gamer",
         () => T("Joueur"),
-        () => T("Sécurité rétablie, effets visuels allégés, Game Bar et carte graphique réglées pour le jeu."),
+        () => T("Sécurité rétablie, Game Bar et carte graphique réglées pour le jeu."),
         c => c.Recommended && !c.Advanced && (SecurityModules.Contains(c.ModuleId) || GamingModules.Contains(c.ModuleId)));
 
     public static FixProfile PrivacyMax { get; } = new(

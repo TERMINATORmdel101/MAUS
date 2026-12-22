@@ -133,6 +133,12 @@ public sealed class FindingViewModel
     /// <summary>MAUS sait corriger ce constat : bouton « Corriger » (coche la correction et ouvre l'onglet Corrections).</summary>
     public bool CanFix { get; }
 
+    /// <summary>Le nom du bouton qui mène à la correction : un réglage laissé au choix n'est pas à « corriger ».</summary>
+    public string FixLabel => finding.IsChoice ? SimpleHomeViewModel.SeeFixText : Ui.FixThis;
+
+    /// <summary>Le nom du bouton qui retire la marque « voulu » : un réglage laissé au choix n'est pas « signalé », avec ou sans marque.</summary>
+    public string UnacknowledgeLabel => finding.IsChoice ? T("Retirer la marque") : Ui.ReportAgain;
+
     public ICommand FixCommand { get; }
 
     public ICommand AcknowledgeCommand { get; }

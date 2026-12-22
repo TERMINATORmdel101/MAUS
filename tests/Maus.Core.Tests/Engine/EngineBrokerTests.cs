@@ -76,10 +76,10 @@ public sealed class EngineBrokerTests
 
             var run = await remote.RunAuditAsync(new SyncProgress<ModuleResult>(r => progressed.Add(r.ModuleId)), CancellationToken.None);
             Assert.Equal(["M06"], progressed);
-            Assert.Contains(run.Results.Single().Findings, f => f.Id == "M06.taskview" && f.Status == FindingStatus.Improvable);
+            Assert.Contains(run.Results.Single().Findings, f => f.Id == "M06.taskview" && f.IsChoice);
 
             var plan = await remote.PlanAsync(CancellationToken.None);
-            Assert.Contains(plan, c => c.Id == "M06.taskview");
+            Assert.True(plan.Single(c => c.Id == "M06.taskview").IsChoice);
 
             var applied = await remote.ApplyAsync(["M06.taskview"], new ApplyOptions { CreateRestorePoint = false }, CancellationToken.None);
             Assert.Equal(ChangeStatus.Applied, applied.Changes.Single().Status);
@@ -121,11 +121,18 @@ public sealed class EngineBrokerTests
             var taskView = findings.Single(f => f.Id == "M06.taskview");
             Assert.Equal(FindingStatus.Unknown, taskView.Status);
             Assert.False(taskView.Fixable);
+            Assert.False(taskView.IsChoice);
             Assert.Null(taskView.Current);
             Assert.Contains("pas dans le vôtre", taskView.Explanation, StringComparison.Ordinal);
             Assert.Equal(FindingStatus.Unknown, findings.Single(f => f.Id == "M06.minimize-animation").Status);
-            Assert.Equal(FindingStatus.Improvable, findings.Single(f => f.Id == "M06.widgets").Status);
+            Assert.True(findings.Single(f => f.Id == "M06.widgets").IsChoice);
         }
+
+        // Rien n'est préparé d'après un constat gris, avant même que les corrections de profil soient écartées.
+        var prepared = FixEngine.Plan(new AuditEngine([new VisualEffectsModule()]), run.Results, audit).Select(c => c.Id).ToList();
+        Assert.Contains("M06.widgets", prepared);
+        Assert.DoesNotContain("M06.taskview", prepared);
+        Assert.DoesNotContain("M06.minimize-animation", prepared);
 
         var plan = await engine.PlanAsync(CancellationToken.None);
         Assert.DoesNotContain(plan, c => c.IsUserScoped);
@@ -385,7 +392,7 @@ public sealed class EngineBrokerTests
         var audit = TestContext.Create(registry, windows: new WindowsInfo("Windows 11 Famille", "Core", "25H2", 26200, 1000),
             packages: new FakePackages().Add("MicrosoftWindows.Client.WebExperience"));
 
-        Assert.Equal(FindingStatus.Improvable, (await FindingsAsync(audit, registry, another: false, new VisualEffectsModule()))["M06.widgets"].Status);
+        Assert.True((await FindingsAsync(audit, registry, another: false, new VisualEffectsModule()))["M06.widgets"].IsChoice);
         Assert.Equal(FindingStatus.Unknown, (await FindingsAsync(audit, registry, another: true, new VisualEffectsModule()))["M06.widgets"].Status);
     }
 
@@ -398,9 +405,9 @@ public sealed class EngineBrokerTests
 
         var own = (await FindingsAsync(audit, registry, another: false, new VisualEffectsModule()))["M06.widgets"];
         var other = (await FindingsAsync(audit, registry, another: true, new VisualEffectsModule()))["M06.widgets"];
-        Assert.Equal((FindingStatus.Improvable, "actifs", true), (own.Status, own.Current, own.Fixable));
+        Assert.Equal((true, "actifs", true), (own.IsChoice, own.Current, own.Fixable));
         Assert.DoesNotContain("autre compte", own.Explanation, StringComparison.Ordinal);
-        Assert.Equal((FindingStatus.Improvable, "non coupés pour tout le PC", true), (other.Status, other.Current, other.Fixable));
+        Assert.Equal((true, "non coupés pour tout le PC", true), (other.IsChoice, other.Current, other.Fixable));
         Assert.Contains("il n'a pas lu le bouton des Widgets de votre profil", other.Explanation, StringComparison.Ordinal);
 
         var marked = audit.WithPreferences(Maus.Core.Preferences.UserPreferences.Default.Acknowledge(own, DateTimeOffset.UnixEpoch));
