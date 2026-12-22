@@ -75,6 +75,30 @@ public sealed class SmallViewModelsTests
         Assert.StartsWith("0 valeur en place ·", Summary(), StringComparison.Ordinal);
     }
 
+    /// <summary>« Sans effet » ne s'efface que pour une correction en place dont le constat est conforme ; une autre note reste toujours.</summary>
+    [Fact]
+    public void A_no_effect_note_goes_only_for_a_fix_in_place_whose_finding_is_right()
+    {
+        const string NoEffect = "Écrit, mais Windows n'en tient pas compte pour l'instant (un autre réglage ou une application le remplace peut-être). Vous pouvez l'annuler depuis l'Historique.";
+        var session = SessionWith(Maus.Core.Fixes.EntryState.Applied, Maus.Core.Fixes.EntryState.Applied, Maus.Core.Fixes.EntryState.Applied, Maus.Core.Fixes.EntryState.Applied);
+        foreach (var entry in session.Entries.Take(3))
+        {
+            entry.EffectNote = NoEffect;
+        }
+
+        var row = new SessionViewModel(
+            session,
+            (_, _) => Task.CompletedTask,
+            comeBack: new HashSet<string>(StringComparer.Ordinal) { "M06.1" },
+            notChecked: new HashSet<string>(StringComparer.Ordinal) { "M06.2" },
+            isConform: id => id != "M06.3");
+
+        Assert.Equal([null, NoEffect, NoEffect, "effet après redémarrage"], row.Changes.Select(c => c.Note));
+
+        // Sans audit à consulter, la note reste.
+        Assert.All(new SessionViewModel(session, (_, _) => Task.CompletedTask).Changes.Take(3), c => Assert.Equal(NoEffect, c.Note));
+    }
+
     /// <summary>Ce que le dernier audit n'a pas contrôlé se dit « faite » : la correction a eu lieu, rien ne dit qu'elle tient encore.</summary>
     [Fact]
     public void A_fix_the_audit_did_not_check_is_not_said_to_be_in_place()

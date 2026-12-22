@@ -107,6 +107,12 @@ public sealed class SlowPcAnswer
                     unread.Add(T("les programmes lancés avec votre session"));
                 }
 
+                // Une source du démarrage (registre, dossier, applications du Store) que Windows n'a pas laissé lire : le décompte ne l'a pas.
+                if (findings.Exists(f => f.Id.StartsWith(StartupAppsModule.SourceUnreadPrefix, StringComparison.Ordinal) && f is { Status: FindingStatus.Unknown, AcknowledgedFrom: null }))
+                {
+                    unread.Add(T("une partie des programmes lancés avec Windows"));
+                }
+
                 startup.Add((summary.ProfileSetAside ? T("Programmes lancés avec Windows pour tous les comptes : {0}.", count) : T("Programmes lancés avec Windows : {0}.", count))
                     + (_optionalAtStartup ? T(" Ils peuvent expliquer une ouverture de session lente.") : string.Empty));
                 break;

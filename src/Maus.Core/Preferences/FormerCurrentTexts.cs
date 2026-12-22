@@ -31,6 +31,19 @@ internal static class FormerCurrentTexts
         ("es", DriverNumber("versión de Windows"), "(número del controlador en Windows: $1)"),
         ("de", DriverNumber("Windows-Version"), "(Treibernummer in Windows: $1)"),
         ("pt-BR", DriverNumber("versão Windows"), "(número do driver no Windows: $1)"),
+
+        // 0.8.8, pare-feu coupé par une stratégie pour le seul réseau privé (seul, ou avec le réseau d'entreprise) : le même constat, écrit comme
+        // depuis la 0.8.8.1. Les réseaux cités restent les mêmes, rien d'autre n'est rapproché (M01.firewall).
+        ("fr", Exact("coupé sur le(s) profil(s) : privé (par une stratégie)"), "coupé pour : réseau privé (maison) (réglage imposé à Windows)"),
+        ("fr", Exact("coupé sur le(s) profil(s) : domaine, privé (par une stratégie)"), "coupé pour : réseau d'entreprise (domaine), réseau privé (maison) (réglage imposé à Windows)"),
+        ("en", Exact("off for profile(s): private (by a policy)"), "off for: private network (home) (setting imposed on Windows)"),
+        ("en", Exact("off for profile(s): domain, private (by a policy)"), "off for: company network (domain), private network (home) (setting imposed on Windows)"),
+        ("es", Exact("desactivado en el/los perfil(es): privado (por una directiva)"), "desactivado para: red privada (casa) (ajuste impuesto a Windows)"),
+        ("es", Exact("desactivado en el/los perfil(es): dominio, privado (por una directiva)"), "desactivado para: red de empresa (dominio), red privada (casa) (ajuste impuesto a Windows)"),
+        ("de", Exact("deaktiviert in Profil(en): privat (durch eine Richtlinie)"), "deaktiviert für: privates Netzwerk (Zuhause) (für Windows erzwungene Einstellung)"),
+        ("de", Exact("deaktiviert in Profil(en): Domäne, privat (durch eine Richtlinie)"), "deaktiviert für: Firmennetzwerk (Domäne), privates Netzwerk (Zuhause) (für Windows erzwungene Einstellung)"),
+        ("pt-BR", Exact("desativado no(s) perfil(is): privado (por uma política)"), "desativado para: rede privada (casa) (configuração imposta ao Windows)"),
+        ("pt-BR", Exact("desativado no(s) perfil(is): domínio, privado (por uma política)"), "desativado para: rede corporativa (domínio), rede privada (casa) (configuração imposta ao Windows)"),
     ];
 
     /// <summary>

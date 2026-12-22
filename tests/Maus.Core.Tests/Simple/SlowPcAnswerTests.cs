@@ -170,4 +170,21 @@ public class SlowPcAnswerTests
         Assert.Equal(someForWholePc, seen.Lines[0] == "Programmes lancés avec Windows pour tous les comptes : 1 lancement actif sur 1, dont 0 à désactiver sans problème.");
         Assert.Equal(someForWholePc ? 2 : 1, seen.Lines.Count);
     }
+
+    /// <summary>Une source du démarrage que Windows n'a pas laissé lire : le décompte du reste est donné, et il est dit qu'une partie manque.</summary>
+    [Theory]
+    [InlineData("M12.source-hklm-run", FindingStatus.Unknown, false, true)]
+    [InlineData("M12.source-store", FindingStatus.Unknown, false, true)]
+    [InlineData("M12.source-user-folder", FindingStatus.Unknown, true, false)]
+    [InlineData("M12.hklm-run-outil", FindingStatus.Unknown, false, false)]
+    [InlineData("M12.source-hklm-run", FindingStatus.Info, false, false)]
+    public void A_startup_source_that_could_not_be_read_is_said_missing_from_the_count(string id, FindingStatus status, bool wanted, bool said)
+    {
+        var source = Of(id, status) with { AcknowledgedFrom = wanted ? FindingStatus.Unknown : null };
+
+        var seen = Seen(Boot, Summary, Launcher, source);
+
+        Assert.Equal(said, seen.Lines.Any(line => line.StartsWith("Pas lu par ce test : ", StringComparison.Ordinal) && line.Contains("une partie des programmes lancés avec Windows", StringComparison.Ordinal)));
+        Assert.Contains(seen.Lines, line => line.Contains("Programmes lancés avec Windows : ", StringComparison.Ordinal));
+    }
 }

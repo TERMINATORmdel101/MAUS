@@ -283,7 +283,7 @@ public sealed partial class MainViewModel
         {
             HashSet<string> In(Maus.Core.Follow.FixHoldState state) =>
                 states.Where(s => s.Key.SessionId == session.Id && s.Value == state).Select(s => s.Key.ChangeId).ToHashSet(StringComparer.Ordinal);
-            Sessions.Add(new SessionViewModel(session, (undone, changeId) => RevertAsync(undone, changeId), _accountSid, In(Maus.Core.Follow.FixHoldState.NotInPlace), LastBoot, opened, In(Maus.Core.Follow.FixHoldState.NotChecked)));
+            Sessions.Add(new SessionViewModel(session, (undone, changeId) => RevertAsync(undone, changeId), _accountSid, In(Maus.Core.Follow.FixHoldState.NotInPlace), LastBoot, opened, In(Maus.Core.Follow.FixHoldState.NotChecked), IsConform));
         }
 
         // Seulement ici : un journal jamais lu (autorisation refusée, moteur tombé) ne doit pas passer pour un journal vide.

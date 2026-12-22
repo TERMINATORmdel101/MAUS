@@ -5633,6 +5633,7 @@
   "un script (.vbs, .js, .ps1…) est lancé directement": "ein Skript (.vbs, .js, .ps1…) wird direkt ausgeführt",
   "un script est lancé en arrière-plan par l'hôte de scripts de Windows": "ein Skript wird vom Windows Script Host im Hintergrund gestartet",
   "une commande PowerShell est lancée cachée ou encodée": "ein PowerShell-Befehl wird versteckt oder codiert gestartet",
+  "une partie des programmes lancés avec Windows": "ein Teil der mit Windows gestarteten Programme",
   "une sortie de la carte graphique dédiée": "ein Ausgang der dedizierten Grafikkarte",
   "usure": "Verschleiß",
   "usure < {0} %, aucune erreur non corrigée": "Verschleiß < {0} %, kein nicht korrigierter Fehler",

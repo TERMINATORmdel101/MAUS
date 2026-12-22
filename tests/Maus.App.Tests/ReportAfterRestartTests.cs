@@ -317,6 +317,26 @@ public sealed class ReportAfterRestartTests
         Assert.Contains($"<td>Corriger M06.panne</td><td>{(kept ? Note : "Appliqué")}</td>", html, StringComparison.Ordinal);
     });
 
+    /// <summary>L'Historique dit comme le rapport : « sans effet » ne vaut plus quand le dernier audit trouve le constat conforme.</summary>
+    [Theory]
+    [InlineData(FindingStatus.Ok, false)]
+    [InlineData(FindingStatus.Unknown, true)]
+    public void The_history_drops_a_no_effect_note_when_the_audit_finds_the_setting_right(FindingStatus found, bool kept) => UiThread.Run(async () =>
+    {
+        const string Note = "Écrit, mais Windows n'en tient pas compte pour l'instant (un autre réglage ou une application le remplace peut-être). Vous pouvez l'annuler depuis l'Historique.";
+        using var bench = Reopened(Before());
+        bench.Sessions[0].Entries[0].EffectNote = Note;
+        bench.Results[0] = Module(found);
+        await bench.ViewModel.RunAuditAsync();
+        await SaveAsync(bench);
+
+        var row = Assert.Single(bench.ViewModel.Sessions, s => s.Session.Id == "matin").Changes.Single();
+
+        Assert.Equal(kept, row.HasNote);
+        Assert.Equal(kept ? Note : null, row.Note);
+        Assert.Equal(Note, bench.Sessions[0].Entries[0].EffectNote);
+    });
+
     /// <summary>« Afficher dans le dossier » ouvre le document qui vient d'être enregistré, quel que soit son format, et part avec l'audit suivant.</summary>
     [Theory]
     [InlineData("rapport.html")]

@@ -5633,6 +5633,7 @@
   "un script (.vbs, .js, .ps1…) est lancé directement": "a script (.vbs, .js, .ps1…) is launched directly",
   "un script est lancé en arrière-plan par l'hôte de scripts de Windows": "a script is launched in the background by the Windows Script Host",
   "une commande PowerShell est lancée cachée ou encodée": "a PowerShell command is launched hidden or encoded",
+  "une partie des programmes lancés avec Windows": "some of the programs started with Windows",
   "une sortie de la carte graphique dédiée": "an output of the dedicated graphics card",
   "usure": "wear",
   "usure < {0} %, aucune erreur non corrigée": "wear < {0}%, no uncorrected error",

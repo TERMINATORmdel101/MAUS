@@ -38,6 +38,9 @@ public sealed class StartupAppsModule : Fixes.IFixableModule
     internal const string SummaryId = "M12.summary";
     internal const string BootTimeId = "M12.boot-time";
 
+    /// <summary>Début de l'identifiant d'un constat « Lecture : … » : une source du démarrage n'a pas pu être lue (« M12.source-hkcu-run », « M12.source-store »).</summary>
+    internal const string SourceUnreadPrefix = "M12.source-";
+
     private static string SummaryCategory => T("Vue d'ensemble");
     private static string UnknownCategory => T("Inconnu");
     private static string SuspiciousCategory => T("Suspect");

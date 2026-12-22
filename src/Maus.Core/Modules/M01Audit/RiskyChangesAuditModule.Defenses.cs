@@ -22,8 +22,9 @@ public sealed partial class RiskyChangesAuditModule
     private const string PublicProfile = "PUBLIC";
 
     /// <summary>
-    /// Clés de stratégie, et le réseau sous lequel le constat les cite. « StandardProfile », l'ancienne clé, est citée sous le réseau privé ;
-    /// les réseaux où Windows l'applique sont dits dans <see cref="FirewallOnByPolicy"/>.
+    /// Clés de stratégie, et le réseau sous lequel le constat les cite. « StandardProfile », l'ancienne clé, est citée sous le réseau privé,
+    /// et sous le réseau public quand elle est seule (<see cref="StandardProfileAlone"/>) ; les réseaux où Windows l'applique quand elle
+    /// allume le pare-feu sont dits dans <see cref="FirewallOnByPolicy"/>.
     /// </summary>
     private static readonly (string Key, string Profile)[] FirewallPolicyProfiles =
     [
@@ -156,6 +157,17 @@ public sealed partial class RiskyChangesAuditModule
             }
         }
 
+        // Les réseaux cités par les versions précédentes, pour reconnaître leurs marques « voulu » (FormerCurrent).
+        var formerOff = off.ToList();
+
+        // Seule, l'ancienne clé coupe aussi le réseau public ([MS-GPFAS]) : le constat le dit.
+        var publicAdded = false;
+        if (StandardProfileAlone(context))
+        {
+            publicAdded = off.Add(PublicProfile);
+            offByPolicy.Add(PublicProfile);
+        }
+
         if (off.Count == 0)
         {
             if (profiles.Rows is not { Count: > 0 })
@@ -168,8 +180,12 @@ public sealed partial class RiskyChangesAuditModule
 
         var current = T("coupé pour : {0}", string.Join(", ", off.Select(FirewallNetworkLabel))) + (byPolicy ? T(" (réglage imposé à Windows)") : string.Empty);
 
-        // Texte de la 0.8.8 : les marques « voulu » posées dessus valent toujours.
-        var former = T("coupé sur le(s) profil(s) : {0}{1}", string.Join(", ", off.Select(FirewallProfileLabel)), (byPolicy ? T(" (par une stratégie)") : string.Empty));
+        // Texte de la 0.8.8 : les marques « voulu » posées dessus valent toujours. Quand l'ancienne clé coupe le réseau public sans que rien
+        // d'autre ne le coupe, c'est le texte de la 0.8.8.1, qui ne citait pas ce réseau : une marque ne vaut alors que pour cette
+        // situation, et tombe si le réseau public est coupé d'une autre façon (les marques de la 0.8.8 y sont rapprochées par FormerCurrentTexts).
+        var former = publicAdded
+            ? T("coupé pour : {0}", string.Join(", ", formerOff.Select(FirewallNetworkLabel))) + T(" (réglage imposé à Windows)")
+            : T("coupé sur le(s) profil(s) : {0}{1}", string.Join(", ", formerOff.Select(FirewallProfileLabel)), (byPolicy ? T(" (par une stratégie)") : string.Empty));
         if (SecurityProduct.ActiveThirdParty(firewalls) is { } thirdParty)
         {
             return FirewallCheck.Neutral(
@@ -238,6 +254,15 @@ public sealed partial class RiskyChangesAuditModule
 
         return on;
     }
+
+    /// <summary>
+    /// « StandardProfile » coupe le pare-feu des réseaux privé et public, sauf si la clé de l'un des deux existe : Windows l'ignore alors
+    /// ([MS-GPFAS], Per-Profile Policy Configuration Options). Dans ce doute, le constat ne cite que le réseau privé, et l'alerte reste.
+    /// </summary>
+    private static bool StandardProfileAlone(AuditContext context) =>
+        context.Registry.GetDword(Hklm, FirewallPolicyKey + "StandardProfile", "EnableFirewall") == 0
+        && !context.Registry.KeyExists(Hklm, FirewallPolicyKey + "PrivateProfile")
+        && !context.Registry.KeyExists(Hklm, FirewallPolicyKey + "PublicProfile");
 
     private static string FirewallNetworkLabel(string code) => code switch
     {

@@ -926,6 +926,10 @@ public class RiskyChangesAuditModuleTests
     [InlineData("Domain", "StandardProfile+", "coupé pour : réseau d'entreprise (domaine)")]
     [InlineData("Private", "StandardProfile+ PublicProfile+", "coupé pour : réseau privé (maison)")] // Ancienne clé ignorée par Windows.
     [InlineData("Public", "StandardProfile+ PrivateProfile=", "coupé pour : réseau public (café, hôtel)")]
+    [InlineData("", "StandardProfile-", "coupé pour : réseau privé (maison), réseau public (café, hôtel) (réglage imposé à Windows)")] // Ancienne clé seule : elle coupe les réseaux privé et public.
+    [InlineData("Public", "StandardProfile-", "coupé pour : réseau privé (maison), réseau public (café, hôtel) (réglage imposé à Windows)")]
+    [InlineData("Domain", "StandardProfile-", "coupé pour : réseau d'entreprise (domaine), réseau privé (maison), réseau public (café, hôtel) (réglage imposé à Windows)")]
+    [InlineData("", "StandardProfile- PublicProfile=", "coupé pour : réseau privé (maison) (réglage imposé à Windows)")] // Une clé d'un des deux réseaux existe : Windows ignore l'ancienne, le doute garde l'alerte.
     public async Task A_policy_that_turns_the_firewall_on_wins_over_the_local_setting(string offLocally, string policies, string? expected)
     {
         var pc = FirewallPc(offLocally, policies);

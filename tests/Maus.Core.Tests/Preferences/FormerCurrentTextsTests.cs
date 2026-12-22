@@ -221,6 +221,64 @@ public sealed class FormerCurrentTextsTests
         Assert.Null((await AuditAsync(new RiskyChangesAuditModule(), Registry("PublicProfile", "PrivateProfile"), "M01.firewall", firewall, language)).Finding.AcknowledgedFrom);
     });
 
+    /// <summary>
+    /// Seule, l'ancienne clé de stratégie coupe aussi le réseau public : les marques posées sur les textes d'avant, qui ne citaient que le réseau
+    /// privé (0.8.8 puis 0.8.8.1), valent pour cette situation et pour elle seule. Dès que le réseau public est coupé d'une autre façon, elles tombent.
+    /// </summary>
+    [Theory]
+    [InlineData("fr", "coupé pour : réseau privé (maison) (réglage imposé à Windows)", "coupé pour : réseau d'entreprise (domaine), réseau privé (maison) (réglage imposé à Windows)", "coupé sur le(s) profil(s) : privé (par une stratégie)", "coupé sur le(s) profil(s) : domaine, privé (par une stratégie)")]
+    [InlineData("en", "off for: private network (home) (setting imposed on Windows)", "off for: company network (domain), private network (home) (setting imposed on Windows)", "off for profile(s): private (by a policy)", "off for profile(s): domain, private (by a policy)")]
+    [InlineData("es", "desactivado para: red privada (casa) (ajuste impuesto a Windows)", "desactivado para: red de empresa (dominio), red privada (casa) (ajuste impuesto a Windows)", "desactivado en el/los perfil(es): privado (por una directiva)", "desactivado en el/los perfil(es): dominio, privado (por una directiva)")]
+    [InlineData("de", "deaktiviert für: privates Netzwerk (Zuhause) (für Windows erzwungene Einstellung)", "deaktiviert für: Firmennetzwerk (Domäne), privates Netzwerk (Zuhause) (für Windows erzwungene Einstellung)", "deaktiviert in Profil(en): privat (durch eine Richtlinie)", "deaktiviert in Profil(en): Domäne, privat (durch eine Richtlinie)")]
+    [InlineData("pt-BR", "desativado para: rede privada (casa) (configuração imposta ao Windows)", "desativado para: rede corporativa (domínio), rede privada (casa) (configuração imposta ao Windows)", "desativado no(s) perfil(is): privado (por uma política)", "desativado no(s) perfil(is): domínio, privado (por uma política)")]
+    public Task Marks_on_the_firewall_texts_naming_only_the_private_network_hold_for_the_old_key_alone_and_fall_with_the_public_network(
+        string language, string privateOnly, string withDomain, string privateOnly088, string withDomain088) => InLanguageAsync(language, async () =>
+    {
+        const string Id = "M01.firewall";
+        const string Policies = @"SOFTWARE\Policies\Microsoft\WindowsFirewall\";
+        FakeRegistry Registry(params string[] profiles)
+        {
+            var registry = new FakeRegistry();
+            foreach (var profile in profiles)
+            {
+                registry.Set(RegistryHive.LocalMachine, Policies + profile, "EnableFirewall", 0);
+            }
+
+            return registry;
+        }
+
+        FakeCim Cim(string domain, string @public) => new FakeCim().Answer(RiskyChangesAuditModule.FirewallProfileQuery, CimScopes.StandardCimv2,
+            Modules.M01Audit.M01Pc.Profile("Domain", domain == "off" ? (ushort)0 : (ushort)1), Modules.M01Audit.M01Pc.Profile("Private", 1), Modules.M01Audit.M01Pc.Profile("Public", @public == "off" ? (ushort)0 : (ushort)1));
+
+        // L'ancienne clé seule : la marque du texte de la 0.8.8.1 et celle du texte de la 0.8.8 tiennent, et la correction reste proposée.
+        foreach (var mark in new[] { privateOnly, privateOnly088 })
+        {
+            var (alone, plan) = await AuditAsync(new RiskyChangesAuditModule(), Registry("StandardProfile"), Id, mark, language);
+            Assert.NotNull(alone.AcknowledgedFrom);
+            Assert.DoesNotContain(Id, plan);
+        }
+
+        foreach (var mark in new[] { withDomain, withDomain088 })
+        {
+            Assert.NotNull((await AuditAsync(new RiskyChangesAuditModule(), Registry("StandardProfile"), Id, mark, language, Cim("off", "on"))).Finding.AcknowledgedFrom);
+        }
+
+        // La clé du réseau privé, seule, dit la même chose que ces marques.
+        Assert.NotNull((await AuditAsync(new RiskyChangesAuditModule(), Registry("PrivateProfile"), Id, privateOnly, language)).Finding.AcknowledgedFrom);
+
+        // Le réseau public coupé de plus, par sa clé ou à la main : ce n'est plus la situation marquée, l'alerte revient.
+        foreach (var mark in new[] { privateOnly, privateOnly088, withDomain, withDomain088 })
+        {
+            Assert.Null((await AuditAsync(new RiskyChangesAuditModule(), Registry("PrivateProfile", "PublicProfile"), Id, mark, language)).Finding.AcknowledgedFrom);
+            Assert.Null((await AuditAsync(new RiskyChangesAuditModule(), Registry("PrivateProfile"), Id, mark, language, Cim("on", "off"))).Finding.AcknowledgedFrom);
+            Assert.Null((await AuditAsync(new RiskyChangesAuditModule(), Registry("StandardProfile"), Id, mark, language, Cim("on", "off"))).Finding.AcknowledgedFrom);
+            Assert.Null((await AuditAsync(new RiskyChangesAuditModule(), Registry("StandardProfile", "PublicProfile"), Id, mark, language)).Finding.AcknowledgedFrom);
+        }
+
+        // Le réseau public coupé seul n'est pas la situation marquée.
+        Assert.Null((await AuditAsync(new RiskyChangesAuditModule(), Registry("PublicProfile"), Id, privateOnly, language)).Finding.AcknowledgedFrom);
+    });
+
     [Theory]
     [InlineData("fr", "stratégie présente, mais protection active d'après Defender")]
     [InlineData("en", "policy present, but protection active according to Defender")]

@@ -798,7 +798,7 @@ public sealed partial class MainViewModel : ObservableObject
                     ? session.UndoneElsewhereAt(journal, change.Key, _accountSid) is null ? NoLongerInPlace(note) : T("Annulé depuis")
 
                     // En place, et le constat du même nom est maintenant conforme : « sans effet » ne vaut plus.
-                    : FixVerification.IsNoEffectNote(note) && _results.SelectMany(r => r.Findings).Any(f => f.Id == change.Key && f.Status == FindingStatus.Ok) ? null
+                    : FixVerification.IsNoEffectNote(note) && IsConform(change.Key) ? null
                     : note;
             if (text is not null)
             {
@@ -808,6 +808,9 @@ public sealed partial class MainViewModel : ObservableObject
 
         return notes;
     }
+
+    /// <summary>Le dernier audit de cette fenêtre trouve conforme le constat de ce nom.</summary>
+    private bool IsConform(string findingId) => _results.SelectMany(r => r.Findings).Any(f => f.Id == findingId && f.Status == FindingStatus.Ok);
 
     /// <summary>Le contrôle est daté : après un audit sans droits, c'est celui du dernier audit complet.</summary>
     private string NoLongerInPlace(string? note) => WithNote(

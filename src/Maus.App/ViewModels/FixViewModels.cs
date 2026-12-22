@@ -137,7 +137,8 @@ public sealed class SessionViewModel
     /// <param name="lastBoot">Dernier vrai démarrage de Windows ; <c>null</c> s'il est inconnu.</param>
     /// <param name="sessionOpened">Ouverture de la session Windows en cours ; <c>null</c> si elle est inconnue.</param>
     /// <param name="notChecked">Corrections que le dernier audit gardé n'a pas contrôlées : « en place » ne serait pas vérifié.</param>
-    public SessionViewModel(JournalSession session, Func<SessionViewModel, string?, Task> revert, string? accountSid = null, IReadOnlySet<string>? comeBack = null, DateTimeOffset? lastBoot = null, DateTimeOffset? sessionOpened = null, IReadOnlySet<string>? notChecked = null)
+    /// <param name="isConform">Dit si le dernier audit trouve conforme le constat de ce nom : une note « sans effet » ne vaut alors plus. <c>null</c> : aucun audit à consulter.</param>
+    public SessionViewModel(JournalSession session, Func<SessionViewModel, string?, Task> revert, string? accountSid = null, IReadOnlySet<string>? comeBack = null, DateTimeOffset? lastBoot = null, DateTimeOffset? sessionOpened = null, IReadOnlySet<string>? notChecked = null, Func<string, bool>? isConform = null)
     {
         ArgumentNullException.ThrowIfNull(session);
 
@@ -154,7 +155,7 @@ public sealed class SessionViewModel
         RevertCommand = new AsyncCommand(() => revert(this, null));
         Changes = session.Entries
             .GroupBy(e => e.ChangeId)
-            .Select(g => new SessionChangeViewModel(g.ToList(), () => revert(this, g.Key), session, accountSid, _notInPlace.Contains(g.Key), lastBoot, sessionOpened, _notChecked.Contains(g.Key)))
+            .Select(g => new SessionChangeViewModel(g.ToList(), () => revert(this, g.Key), session, accountSid, _notInPlace.Contains(g.Key), lastBoot, sessionOpened, _notChecked.Contains(g.Key), isConform))
             .ToList();
     }
 
@@ -234,9 +235,11 @@ public sealed class SessionChangeViewModel
     private readonly bool _notChecked;
     private readonly DateTimeOffset? _lastBoot;
     private readonly DateTimeOffset? _sessionOpened;
+    private readonly Func<string, bool>? _isConform;
 
-    public SessionChangeViewModel(IReadOnlyList<JournalEntry> entries, Func<Task> revert, JournalSession session, string? accountSid = null, bool comeBack = false, DateTimeOffset? lastBoot = null, DateTimeOffset? sessionOpened = null, bool notChecked = false)
+    public SessionChangeViewModel(IReadOnlyList<JournalEntry> entries, Func<Task> revert, JournalSession session, string? accountSid = null, bool comeBack = false, DateTimeOffset? lastBoot = null, DateTimeOffset? sessionOpened = null, bool notChecked = false, Func<string, bool>? isConform = null)
     {
+        _isConform = isConform;
         _entries = entries;
         _session = session;
         _accountSid = accountSid;
@@ -273,10 +276,16 @@ public sealed class SessionChangeViewModel
         _ => T("en partie annulée"),
     };
 
-    /// <summary>Note gardée par le journal, sauf une attente finie depuis (redémarrage du PC ou de l'Explorateur, ouverture de session).</summary>
+    /// <summary>
+    /// Note gardée par le journal, sauf une attente finie depuis (redémarrage du PC ou de l'Explorateur, ouverture de session), et sauf
+    /// « sans effet » quand la correction est en place et que le dernier audit trouve son constat conforme (comme dans le rapport).
+    /// </summary>
     public string? Note => WaitsForItsAccount
         ? JournalSession.InAnotherProfileNotice
-        : _entries.Select(e => FixVerification.NoteOf(e, _session.CreatedAt, _lastBoot, _sessionOpened)).FirstOrDefault(n => n is not null);
+        : NoEffectIsOver(_entries.Select(e => FixVerification.NoteOf(e, _session.CreatedAt, _lastBoot, _sessionOpened)).FirstOrDefault(n => n is not null));
+
+    private string? NoEffectIsOver(string? note) =>
+        FixVerification.IsNoEffectNote(note) && !_comeBack && !_notChecked && _isConform?.Invoke(_entries[0].ChangeId) == true ? null : note;
 
     public bool HasNote => Note is not null;
 

@@ -52,6 +52,9 @@ Déjà écrit, pas encore publié.
 - **Portable avec un utilitaire du constructeur** (Armoury Crate, Lenovo Vantage…), déjà en « Haute performance » ou en « Économie d'énergie » : le retour à « Utilisation normale » est proposé, mais n'est plus coché d'avance.
 - « La batterie se vide vite » n'apparaît plus sur un PC fixe dont la « batterie » est un onduleur USB, ni quand Windows ne sait pas dire s'il y a une batterie. La mesure d'autonomie ne s'arrête plus à tort dans ce dernier cas.
 - Après l'ajout d'un disque, la carte « Nouvelle pièce » dit pourquoi l'Explorateur ne le montre peut-être pas encore.
+- **Pare-feu coupé par une ancienne stratégie** : quand elle est seule, elle coupe le réseau public en plus du réseau privé, et le constat cite maintenant les deux.
+- « Pourquoi mon PC est lent ? » le dit quand une partie des programmes lancés avec Windows n'a pas pu être lue.
+- L'Historique ne dit plus « Windows n'en tient pas compte » d'une correction en place que le dernier audit trouve conforme.
 
 ### Atelier
 
