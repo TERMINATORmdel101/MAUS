@@ -144,6 +144,16 @@ public class MemoryExtrasTests
         Assert.Contains("2 erreur(s) matérielle(s) (WHEA) pendant le relevé, sur la liaison PCI Express", onlyPciExpress, StringComparison.Ordinal);
         Assert.DoesNotContain("réglage", onlyPciExpress, StringComparison.Ordinal);
 
+        // Mémoire vive : elle est nommée, seule ou avec d'autres erreurs, avec quoi vérifier.
+        var onlyMemory = recording.Summary(2, 0, 0, memoryErrors: 2);
+        Assert.Contains("2 erreur(s) de la mémoire vive", onlyMemory, StringComparison.Ordinal);
+        Assert.Contains("XMP", onlyMemory, StringComparison.Ordinal);
+        Assert.DoesNotContain("PCI Express", onlyMemory, StringComparison.Ordinal);
+        var mixed = recording.Summary(3, 1, 0, memoryErrors: 1);
+        Assert.Contains("3 erreur(s) matérielle(s) (WHEA) pendant le relevé, dont 1 du bus PCI Express", mixed, StringComparison.Ordinal);
+        Assert.Contains("Dont erreurs de la mémoire vive : 1.", mixed, StringComparison.Ordinal);
+        Assert.DoesNotContain("mémoire vive", recording.Summary(3, 1, 0), StringComparison.Ordinal);
+
         var csv = recording.ToCsv(CultureInfo.GetCultureInfo("fr-FR")).Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries);
         Assert.Equal(3, csv.Length);
         Assert.Contains("Intel Core i7-8700K · CPU Package (°C)", csv[0], StringComparison.Ordinal);

@@ -245,11 +245,13 @@ public sealed partial class MainViewModel
         // Le journal est commun au PC : chaque séance est lue par rapport au compte de cette session Windows.
         _accountSid ??= await Task.Run(Maus.Core.Platform.SessionUser.Sid);
 
+        var opened = await Task.Run(Maus.Core.Platform.SessionUser.OpenedAt);
+
         var comeBack = MarkComeBack(sessions);
         Sessions.Clear();
         foreach (var session in sessions)
         {
-            Sessions.Add(new SessionViewModel(session, (undone, changeId) => RevertAsync(undone, changeId), _accountSid, comeBack));
+            Sessions.Add(new SessionViewModel(session, (undone, changeId) => RevertAsync(undone, changeId), _accountSid, comeBack, LastBoot, opened));
         }
 
         // Seulement ici : un journal jamais lu (autorisation refusée, moteur tombé) ne doit pas passer pour un journal vide.

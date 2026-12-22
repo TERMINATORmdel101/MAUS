@@ -155,7 +155,8 @@ public sealed class MonitorTracker
 public sealed record WatchedEvent(DateTime Time, string Log, string Provider, int Id, string? Message, bool Hardware, bool PciExpress);
 
 /// <summary>Erreurs relevées depuis l'ouverture de la fenêtre de surveillance.</summary>
-public sealed record ErrorWatchResult(int Hardware, int PciExpress, int Windows, IReadOnlyList<WatchedEvent> Events, bool Incomplete);
+/// <param name="Memory">Part de <paramref name="Hardware"/> que Windows attribue à la mémoire vive.</param>
+public sealed record ErrorWatchResult(int Hardware, int PciExpress, int Windows, IReadOnlyList<WatchedEvent> Events, bool Incomplete, int Memory);
 
 /// <summary>
 /// Erreurs matérielles signalées par le processeur et le chipset (WHEA-Logger, dont les erreurs PCI Express) et erreurs de
@@ -210,8 +211,12 @@ public static class ErrorWatch
             events.Count(e => e.PciExpress),
             events.Count(e => !e.Hardware),
             events,
-            incomplete);
+            incomplete,
+            events.Count(IsMemory));
     }
+
+    /// <summary>Erreur matérielle que Windows attribue à la mémoire vive, reconnue à son numéro.</summary>
+    internal static bool IsMemory(WatchedEvent e) => e.Hardware && WindowsHealthModule.WheaMemoryIds.Contains(e.Id);
 
     /// <summary>Événement WHEA surveillé : erreur matérielle signalée par le processeur ou le chipset.</summary>
     internal static bool IsWhea(string provider, int id) =>
@@ -241,6 +246,7 @@ public sealed class ErrorWatchTail(IEventLogReader logs, DateTime since)
     private int _hardware;
     private int _pciExpress;
     private int _windows;
+    private int _memory;
 
     /// <summary>Compteurs depuis le début du relevé et, dans <see cref="ErrorWatchResult.Events"/>, les seuls nouveaux événements, du plus récent au plus ancien.</summary>
     public ErrorWatchResult Poll()
@@ -252,8 +258,9 @@ public sealed class ErrorWatchTail(IEventLogReader logs, DateTime since)
         _hardware += events.Count(e => e.Hardware);
         _pciExpress += events.Count(e => e.PciExpress);
         _windows += events.Count(e => !e.Hardware);
+        _memory += events.Count(ErrorWatch.IsMemory);
         events.Sort((a, b) => b.Time.CompareTo(a.Time));
-        return new ErrorWatchResult(_hardware, _pciExpress, _windows, events, incomplete);
+        return new ErrorWatchResult(_hardware, _pciExpress, _windows, events, incomplete, _memory);
     }
 
     private bool ReadInto(List<WatchedEvent> events, EventLogCursor cursor, bool system)

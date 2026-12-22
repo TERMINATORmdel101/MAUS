@@ -60,6 +60,69 @@ public sealed class BenchmarkOutputTests : IDisposable
         Assert.StartsWith("Windows a refusé l'accès.", BenchmarkProgram.FailureText(new AggregateException(new UnauthorizedAccessException())), StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// Une erreur dans un fil de calcul du test « Rendu » arrête ce test et revient à celui qui l'a lancé. Ici, les images n'ont pas été
+    /// réservées : le premier point calculé échoue.
+    /// </summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void An_error_in_a_rendering_thread_only_fails_its_test(bool singleCore)
+    {
+        using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var test = new Maus.Bench.Cpu.PathTracerTest(singleCore);
+
+        var error = Assert.Throws<AggregateException>(() => test.Run(limit.Token));
+
+        Assert.IsType<IndexOutOfRangeException>(Assert.Single(error.InnerExceptions));
+        Assert.False(limit.IsCancellationRequested);
+        Assert.Equal(0, test.Work);
+    }
+
+    /// <summary>Un fil de calcul qui ne peut pas démarrer fait échouer le test, et ceux qui tournaient déjà sont arrêtés avant.</summary>
+    [Fact]
+    public void A_rendering_thread_that_cannot_start_stops_the_others()
+    {
+        using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var started = new List<Thread>();
+        var test = new Maus.Bench.Cpu.PathTracerTest(singleCore: false)
+        {
+            StartWorker = worker =>
+            {
+                if (started.Count > 0)
+                {
+                    throw new InvalidOperationException("essai");
+                }
+
+                worker.Start();
+                started.Add(worker);
+            },
+        };
+        test.Prepare();
+
+        Assert.Throws<InvalidOperationException>(() => test.Run(limit.Token));
+
+        Assert.False(limit.IsCancellationRequested);
+        Assert.False(Assert.Single(started).IsAlive);
+    }
+
+    /// <summary>Le nom des tests sans résultat arrive jusqu'à la page ; une passe qui n'en dit rien, ou dont la liste est abîmée, reste lisible.</summary>
+    [Fact]
+    public void The_tests_without_a_result_come_back_with_the_pass()
+    {
+        BenchmarkReport? Back(string json) => BenchmarkOutput.ParseReport(System.Text.Encoding.UTF8.GetBytes(json));
+        var json = BenchmarkHistoryStore.Serialize(Pass() with { Completed = false, Error = "raison", FailedTests = ["cpu-render"] });
+        var older = System.Text.Json.Nodes.JsonNode.Parse(json)!.AsObject();
+        Assert.True(older.Remove("failedTests"));
+
+        Assert.Equal(["cpu-render"], Back(json)!.FailedTests);
+        Assert.Empty(Back(older.ToJsonString())!.FailedTests);
+        older["failedTests"] = null;
+        Assert.Empty(Back(older.ToJsonString())!.FailedTests);
+        older["failedTests"] = new System.Text.Json.Nodes.JsonArray(null, "cpu-single");
+        Assert.Equal(["cpu-single"], Back(older.ToJsonString())!.FailedTests);
+    }
+
     [Fact]
     public void Errors_grouped_by_a_calculation_on_several_cores_are_read_one_by_one()
     {

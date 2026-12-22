@@ -52,7 +52,8 @@ public static class SlownessDiagnosis
             .Select(g => new DiskActivity(g.Key, g.Sum(d => d.ActivePercent) / perDisk.Count)).ToList();
         var busiest = disks.MaxBy(d => d.ActivePercent);
         var disk = busiest?.ActivePercent ?? Average(samples, s => s.DiskActivePercent);
-        var gpu = samples.SelectMany(s => s.Gpus).Select(g => g.UtilizationPercent).OfType<double>().DefaultIfEmpty(0).Average();
+        // Une charge non lue n'est pas une carte au repos : elle ne compte pas, et UnreadGraphicsNote le dit.
+        var gpu = samples.SelectMany(s => s.Gpus).Average(g => g.UtilizationPercent);
 
         var topCpu = processes.Where(p => p.Pid != 0).OrderByDescending(p => p.CpuPercent).FirstOrDefault();
         if (cpu is >= CpuBusyPercent)
@@ -87,9 +88,9 @@ public static class SlownessDiagnosis
                 T("À sa limite, le processeur baisse sa fréquence pour se protéger : tout ralentit. Certains modèles récents y montent volontairement en pleine charge ; au repos, vérifiez le refroidissement."), "M11", 90));
         }
 
-        if (gpu >= GpuBusyPercent)
+        if (gpu is >= GpuBusyPercent)
         {
-            causes.Add(new(T("La carte graphique est à pleine charge ({0:0} %)", gpu), T("Normal pendant un jeu ; sinon, un programme utilise la carte graphique en arrière-plan."), "M09", gpu));
+            causes.Add(new(T("La carte graphique est à pleine charge ({0:0} %)", gpu), T("Normal pendant un jeu ; sinon, un programme utilise la carte graphique en arrière-plan."), "M09", gpu.Value));
         }
 
         if (causes.Count == 0 && (cpu is null || disk is null))
@@ -129,6 +130,22 @@ public static class SlownessDiagnosis
 
         return measured >= EnoughToConclude ? null
             : T("MAUS n'a pu mesurer que {0:0} s de cette minute.", Math.Max(0, measured.TotalSeconds));
+    }
+
+    /// <summary>Dit quelles cartes graphiques n'ont donné leur charge à aucune mesure : le diagnostic ne les juge pas. <c>null</c> si toutes ont été lues.</summary>
+    public static string? UnreadGraphicsNote(IReadOnlyCollection<SensorSnapshot> samples)
+    {
+        ArgumentNullException.ThrowIfNull(samples);
+
+        // Le rang compte aussi : deux cartes identiques ont le même nom.
+        var cards = samples.SelectMany(s => s.Gpus.Select((g, rank) => (g.Name, Rank: rank, Load: g.UtilizationPercent))).GroupBy(g => (g.Name, g.Rank)).ToList();
+        if (cards.Count == 0)
+        {
+            return T("La charge de la carte graphique n'a pas pu être lue : ce diagnostic ne la juge pas.");
+        }
+
+        var unread = cards.Where(c => c.All(g => g.Load is null)).Select(c => c.Key.Name).ToList();
+        return unread.Count == 0 ? null : T("Charge non lue, donc pas jugée par ce diagnostic : {0}.", string.Join(", ", unread));
     }
 
     private static SlownessCause Unreadable() => new(T("Processeur ou disque illisibles"),

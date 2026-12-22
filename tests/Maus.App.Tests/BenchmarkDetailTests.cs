@@ -139,7 +139,7 @@ public sealed class BenchmarkDetailTests
     [Fact]
     public void A_stopped_pass_says_so_in_the_history_and_in_the_copied_text()
     {
-        const string stopped = "(mesure arrêtée avant la fin, score partiel)";
+        const string stopped = "(mesure incomplète, score partiel)";
 
         Assert.EndsWith(" · " + stopped, WorkshopViewModel.RunRows([Pass(1, "1", "a", completed: false)])[0].Summary, StringComparison.Ordinal);
         Assert.DoesNotContain(stopped, WorkshopViewModel.RunRows([Pass(1, "1", "a")])[0].Summary, StringComparison.Ordinal);
@@ -178,6 +178,22 @@ public sealed class BenchmarkDetailTests
             Assert.DoesNotContain("a cessé de répondre", text, StringComparison.Ordinal);
             Assert.DoesNotContain("pilote", text, StringComparison.Ordinal);
         });
+    }
+
+    [Fact]
+    public void A_test_without_a_result_is_named_and_the_pass_is_not_said_to_have_stopped()
+    {
+        var startedAt = new DateTimeOffset(2026, 11, 2, 12, 0, 0, TimeSpan.Zero);
+        var failed = new BenchmarkReport { Date = startedAt.AddMinutes(12), Completed = false, Error = "raison de cette passe", FailedTests = ["cpu-render"] };
+
+        var one = WorkshopViewModel.FailureText(failed, startedAt);
+        var two = WorkshopViewModel.FailureText(failed with { FailedTests = ["cpu-render", "cpu-vector"] }, startedAt);
+
+        Assert.StartsWith("Pas de résultat pour : Rendu sur tous les cœurs. ", one, StringComparison.Ordinal);
+        Assert.StartsWith("Pas de résultat pour : Rendu sur tous les cœurs, Calcul vectoriel. ", two, StringComparison.Ordinal);
+        Assert.EndsWith("raison de cette passe", one, StringComparison.Ordinal);
+        Assert.DoesNotContain("arrêté avant la fin", one, StringComparison.Ordinal);
+        Assert.StartsWith("Le benchmark s'est arrêté avant la fin. ", WorkshopViewModel.FailureText(failed with { FailedTests = [] }, startedAt), StringComparison.Ordinal);
     }
 
     private static BenchmarkReport Scored(int day, double points, bool completed = true) => Pass(day, "1", "a", completed) with

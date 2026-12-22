@@ -118,7 +118,9 @@ public sealed class SessionViewModel
     /// <param name="revert">Annulation de la séance, ou d'une correction.</param>
     /// <param name="accountSid">Compte de cette session Windows : le journal est commun à tout le PC.</param>
     /// <param name="comeBack">Corrections que le dernier plan propose de nouveau : elles ne sont plus « en place ».</param>
-    public SessionViewModel(JournalSession session, Func<SessionViewModel, string?, Task> revert, string? accountSid = null, IReadOnlySet<string>? comeBack = null)
+    /// <param name="lastBoot">Dernier vrai démarrage de Windows ; <c>null</c> s'il est inconnu.</param>
+    /// <param name="sessionOpened">Ouverture de la session Windows en cours ; <c>null</c> si elle est inconnue.</param>
+    public SessionViewModel(JournalSession session, Func<SessionViewModel, string?, Task> revert, string? accountSid = null, IReadOnlySet<string>? comeBack = null, DateTimeOffset? lastBoot = null, DateTimeOffset? sessionOpened = null)
     {
         ArgumentNullException.ThrowIfNull(session);
 
@@ -127,7 +129,7 @@ public sealed class SessionViewModel
         RevertCommand = new AsyncCommand(() => revert(this, null));
         Changes = session.Entries
             .GroupBy(e => e.ChangeId)
-            .Select(g => new SessionChangeViewModel(g.ToList(), () => revert(this, g.Key), session, accountSid, comeBack?.Contains(g.Key) == true))
+            .Select(g => new SessionChangeViewModel(g.ToList(), () => revert(this, g.Key), session, accountSid, comeBack?.Contains(g.Key) == true, lastBoot, sessionOpened))
             .ToList();
     }
 
@@ -176,13 +178,17 @@ public sealed class SessionChangeViewModel
     private readonly JournalSession _session;
     private readonly string? _accountSid;
     private readonly bool _comeBack;
+    private readonly DateTimeOffset? _lastBoot;
+    private readonly DateTimeOffset? _sessionOpened;
 
-    public SessionChangeViewModel(IReadOnlyList<JournalEntry> entries, Func<Task> revert, JournalSession session, string? accountSid = null, bool comeBack = false)
+    public SessionChangeViewModel(IReadOnlyList<JournalEntry> entries, Func<Task> revert, JournalSession session, string? accountSid = null, bool comeBack = false, DateTimeOffset? lastBoot = null, DateTimeOffset? sessionOpened = null)
     {
         _entries = entries;
         _session = session;
         _accountSid = accountSid;
         _comeBack = comeBack;
+        _lastBoot = lastBoot;
+        _sessionOpened = sessionOpened;
         RevertCommand = new AsyncCommand(revert);
     }
 
@@ -207,9 +213,11 @@ public sealed class SessionChangeViewModel
         _ => T("en partie annulée"),
     };
 
+    /// <summary>Note gardée par le journal, sauf une attente finie depuis (redémarrage, ouverture de session).</summary>
     public string? Note => WaitsForItsAccount
         ? T("Séance faite par un autre compte : ce réglage est dans son profil. Ouvrez MAUS depuis ce compte pour l'annuler.")
-        : _entries.Where(e => e.State != EntryState.Reverted).Select(e => e.EffectNote).FirstOrDefault(n => n is not null);
+        : _entries.Where(e => e.State != EntryState.Reverted && !FixVerification.IsNoteOver(e.EffectNote, e.AppliedAt ?? _session.CreatedAt, _lastBoot, _sessionOpened))
+            .Select(e => e.EffectNote).FirstOrDefault(n => n is not null);
 
     public bool HasNote => Note is not null;
 

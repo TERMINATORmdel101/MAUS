@@ -62,6 +62,60 @@ public sealed class SmallViewModelsTests
         Assert.False(rows[1].HasNote);
     }
 
+    /// <summary>« Effet après redémarrage » disparaît une fois le PC redémarré ; toute autre note reste, et le journal n'est pas touché.</summary>
+    [Fact]
+    public void A_note_that_waits_for_a_restart_goes_away_once_the_pc_has_restarted()
+    {
+        var written = new DateTimeOffset(2026, 12, 1, 10, 0, 0, TimeSpan.Zero);
+        const string Restart = "Appliqué : effet après redémarrage du PC.";
+        const string SignOut = "Appliqué : effet à la prochaine ouverture de session.";
+        SessionChangeViewModel Row(string note, DateTimeOffset? boot, DateTimeOffset? opened, DateTimeOffset? applied = null)
+        {
+            var session = new Maus.Core.Fixes.JournalSession
+            {
+                Id = "s",
+                CreatedAt = written,
+                Entries =
+                [
+                    new()
+                    {
+                        ChangeId = "M06.a",
+                        ModuleId = "M06",
+                        ChangeTitle = "Correction",
+                        Key = Maus.Core.Fixes.SettingKey.Registry("HKCU", @"Software\Essai", "Valeur"),
+                        State = Maus.Core.Fixes.EntryState.Applied,
+                        AppliedAt = applied,
+                        EffectNote = note,
+                    },
+                ],
+            };
+            var row = new SessionViewModel(session, (_, _) => Task.CompletedTask, lastBoot: boot, sessionOpened: opened).Changes.Single();
+            _ = row.Note;
+            Assert.Equal(note, session.Entries[0].EffectNote);
+            return row;
+        }
+
+        var (before, after) = (written.AddHours(-1), written.AddHours(1));
+        Assert.True(Row(Restart, before, before).HasNote);
+        Assert.False(Row(Restart, after, after).HasNote);
+
+        // Arrêt avec démarrage rapide : nouvelle session, mais pas de vrai redémarrage.
+        Assert.Equal(Restart, Row(Restart, before, after).Note);
+        Assert.False(Row(SignOut, before, after).HasNote);
+        Assert.True(Row(SignOut, before, before).HasNote);
+
+        // Démarrage calculé plus récent, mais session ouverte avant la correction : c'est l'horloge qui a changé, pas le PC.
+        Assert.Equal(Restart, Row(Restart, after, before).Note);
+        Assert.Equal(SignOut, Row(SignOut, after, before).Note);
+
+        // Dates inconnues, valeur écrite depuis le démarrage, ou note qui n'attend rien : elle reste.
+        Assert.True(Row(Restart, null, null).HasNote);
+        Assert.True(Row(Restart, after, null).HasNote);
+        Assert.True(Row(SignOut, after, null).HasNote);
+        Assert.True(Row(Restart, after, after, applied: after.AddMinutes(5)).HasNote);
+        Assert.Equal("Écrit, mais sans effet.", Row("Écrit, mais sans effet.", after, after).Note);
+    }
+
     [Theory]
     [InlineData(Maus.Core.Workshop.TestTrace.Cpu, "Processeur")]
     [InlineData(Maus.Core.Workshop.TestTrace.Ram, "Mémoire vive")]
@@ -558,16 +612,16 @@ public sealed class SmallViewModelsTests
         Maus.Core.Follow.HealthLogEntry Before(string? load, bool? limit) => new(at) { Cooling = new(30, 40, 70, 20, Load: load, AtLimit: limit) };
         var comparable = Before(Maus.Core.Follow.HealthLogCooling.AutomaticLoad, false);
 
-        var (good, goodText) = WorkshopViewModel.CoolingVerdict(new(40, 70, 20), cpu, 95, comparable);
+        var (good, goodText) = WorkshopViewModel.CoolingVerdict(new(40, 70, 20), cpu, 95, comparable, new(0, 0));
         Assert.Equal(TestOutcome.Good, good);
         Assert.Contains("La dernière fois", goodText, StringComparison.Ordinal);
         Assert.DoesNotContain("ne connaît pas la limite", goodText, StringComparison.Ordinal);
 
-        var (errors, errorsText) = WorkshopViewModel.CoolingVerdict(new(40, 70, 20), cpu with { Errors = 3 }, 95, comparable);
+        var (errors, errorsText) = WorkshopViewModel.CoolingVerdict(new(40, 70, 20), cpu with { Errors = 3 }, 95, comparable, new(0, 0));
         Assert.Equal(TestOutcome.Problem, errors);
         Assert.Contains("3 erreur(s) de calcul", errorsText, StringComparison.Ordinal);
 
-        var (limit, limitText) = WorkshopViewModel.CoolingVerdict(new(50, 94, 20), cpu, 95, comparable);
+        var (limit, limitText) = WorkshopViewModel.CoolingVerdict(new(50, 94, 20), cpu, 95, comparable, new(0, 0));
         Assert.Equal(TestOutcome.Incomplete, limit);
         Assert.Contains("94 °C sur 95 °C", limitText, StringComparison.Ordinal);
         Assert.DoesNotContain("La dernière fois", limitText, StringComparison.Ordinal);
@@ -575,7 +629,7 @@ public sealed class SmallViewModelsTests
         // Test d'avant à la limite, ou noté sans ce détail : pas de comparaison, et c'est dit.
         foreach (var before in new[] { Before(Maus.Core.Follow.HealthLogCooling.AutomaticLoad, true), Before(null, null) })
         {
-            var (outcome, text) = WorkshopViewModel.CoolingVerdict(new(40, 70, 20), cpu, 95, before);
+            var (outcome, text) = WorkshopViewModel.CoolingVerdict(new(40, 70, 20), cpu, 95, before, new(0, 0));
             Assert.Equal(TestOutcome.Good, outcome);
             Assert.DoesNotContain("La dernière fois", text, StringComparison.Ordinal);
             Assert.Contains("ne se compare pas à celui-ci", text, StringComparison.Ordinal);
@@ -583,12 +637,100 @@ public sealed class SmallViewModelsTests
 
         // Limite inconnue au test d'avant, connue depuis : son pic est jugé avec elle.
         Maus.Core.Follow.HealthLogEntry Unjudged(double peak) => new(at) { Cooling = new(peak - 50, 50, peak, 20, Load: Maus.Core.Follow.HealthLogCooling.AutomaticLoad) };
-        Assert.Contains("ne se compare pas à celui-ci", WorkshopViewModel.CoolingVerdict(new(40, 88, 20), cpu, 95, Unjudged(95)).Text, StringComparison.Ordinal);
-        Assert.Contains("La dernière fois", WorkshopViewModel.CoolingVerdict(new(40, 88, 20), cpu, 95, Unjudged(80)).Text, StringComparison.Ordinal);
+        Assert.Contains("ne se compare pas à celui-ci", WorkshopViewModel.CoolingVerdict(new(40, 88, 20), cpu, 95, Unjudged(95), new(0, 0)).Text, StringComparison.Ordinal);
+        Assert.Contains("La dernière fois", WorkshopViewModel.CoolingVerdict(new(40, 88, 20), cpu, 95, Unjudged(80), new(0, 0)).Text, StringComparison.Ordinal);
 
         // Limite inconnue : le dire.
-        Assert.Contains("ne connaît pas la limite", WorkshopViewModel.CoolingVerdict(new(40, 95, null), cpu, null, null).Text, StringComparison.Ordinal);
+        Assert.Contains("ne connaît pas la limite", WorkshopViewModel.CoolingVerdict(new(40, 95, null), cpu, null, null, new(0, 0)).Text, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void The_cooling_test_counts_the_hardware_errors_noted_by_windows()
+    {
+        var cpu = new Maus.Core.Workshop.CpuTestResult(8, TimeSpan.FromMinutes(5), 1000, 0, false, null);
+        (TestOutcome Outcome, string Text) Verdict(Maus.Core.Workshop.WheaCount? count, double peak = 70, int errors = 0) =>
+            WorkshopViewModel.CoolingVerdict(new(40, peak, 20), cpu with { Errors = errors }, 95, null, count);
+
+        Assert.Equal(TestOutcome.Good, Verdict(new(0, 0)).Outcome);
+
+        var (processor, processorText) = Verdict(new(2, 0));
+        Assert.Equal(TestOutcome.Problem, processor);
+        Assert.Contains("le processeur est à la limite", processorText, StringComparison.Ordinal);
+        Assert.Contains("réglages d'origine du BIOS", processorText, StringComparison.Ordinal);
+        Assert.Contains("pic à 70 °C", processorText, StringComparison.Ordinal);
+
+        var (memory, memoryText) = Verdict(new(1, 0, Memory: 1));
+        Assert.Equal(TestOutcome.Problem, memory);
+        Assert.Contains("1 erreur(s) de la mémoire vive", memoryText, StringComparison.Ordinal);
+        Assert.DoesNotContain("processeur", memoryText, StringComparison.Ordinal);
+
+        var (link, linkText) = Verdict(new(0, 1), peak: 94);
+        Assert.Equal(TestOutcome.Problem, link);
+        Assert.Contains("liaison PCI Express", linkText, StringComparison.Ordinal);
+
+        // Journal illisible : ni coche verte ni fausse alerte, et la mesure reste affichée, même à la limite de température.
+        foreach (var peak in new[] { 70.0, 94.0 })
+        {
+            var (unread, unreadText) = Verdict(null, peak);
+            Assert.Equal(TestOutcome.Incomplete, unread);
+            Assert.Contains("n'a pas pu être lu", unreadText, StringComparison.Ordinal);
+            Assert.StartsWith("Au repos", unreadText, StringComparison.Ordinal);
+        }
+
+        var (both, bothText) = Verdict(new(1, 0), errors: 3);
+        Assert.Equal(TestOutcome.Problem, both);
+        Assert.StartsWith("INSTABLE", bothText, StringComparison.Ordinal);
+        Assert.Contains("1 erreur(s) matérielle(s) WHEA", bothText, StringComparison.Ordinal);
+    }
+
+    /// <summary>Le journal est lu une seule fois par test, depuis son début, et l'erreur n'est annoncée qu'une fois.</summary>
+    [Fact]
+    public void The_cooling_test_reads_the_hardware_log_once() => UiThread.Run(async () =>
+    {
+        using var bench = new TestBench();
+        bench.Fake.Answers["SampleSensorsAsync"] = _ => Reading() is var reading ? reading with { Snapshot = reading.Snapshot with { CpuTemperatureC = 45 } } : null!;
+        Maus.Core.Workshop.WheaCount? hardware = new(1, 0);
+        var reads = 0;
+        var aborted = true;
+        var loadStarted = DateTimeOffset.MaxValue;
+        using var workshop = new WorkshopViewModel((_, _) => true, bench.Store)
+        {
+            Checkpoint = new MemoryCheckpoint(),
+            CoolingRest = TimeSpan.FromMilliseconds(500),
+            ReadHardwareErrors = since =>
+            {
+                Assert.True(since <= loadStarted);
+                reads++;
+                return hardware;
+            },
+            RunCpuLoad = (options, _, _, _) =>
+            {
+                loadStarted = DateTimeOffset.Now;
+                return Task.FromResult(new Maus.Core.Workshop.CpuTestResult(1, options.Duration, 100, 0, aborted, aborted ? "essai" : null));
+            },
+        };
+
+        // Arrêté : l'erreur notée par Windows reste annoncée.
+        await Call(workshop, "RunCoolingTestAsync");
+        Assert.Equal(1, reads);
+        Assert.StartsWith("Test interrompu : essai", workshop.CoolingStatus, StringComparison.Ordinal);
+        Assert.Equal(2, workshop.CoolingStatus.Split("erreur(s) matérielle(s) WHEA").Length);
+        Assert.False(workshop.OutcomeGood);
+        Assert.False(workshop.OutcomeNeutral);
+
+        // Charge finie sans température lue : pas de résultat, mais l'erreur est un problème.
+        aborted = false;
+        await Call(workshop, "RunCoolingTestAsync");
+        Assert.Equal(2, reads);
+        Assert.Equal(2, workshop.CoolingStatus.Split("erreur(s) matérielle(s) WHEA").Length);
+        Assert.EndsWith("pas de résultat.", workshop.CoolingStatus, StringComparison.Ordinal);
+        Assert.False(workshop.OutcomeNeutral);
+
+        hardware = new(0, 0);
+        await Call(workshop, "RunCoolingTestAsync");
+        Assert.Equal("MAUS n'a pas pu lire la température pendant la charge : pas de résultat.", workshop.CoolingStatus);
+        Assert.True(workshop.OutcomeNeutral);
+    });
 
     [Fact]
     public void Drives_are_read_again_at_each_visit_and_the_chosen_one_stays() => UiThread.Run(async () =>
@@ -700,22 +842,92 @@ public sealed class SmallViewModelsTests
         partial.Add(complete, stopping: false);
         partial.Add(refused, stopping: false);
 
-        var (noVerdict, noVerdictText) = WorkshopViewModel.CombinedVerdict(cpuGood, untested);
+        var (noVerdict, noVerdictText) = WorkshopViewModel.CombinedVerdict(cpuGood, untested, new(0, 0));
         Assert.Equal(TestOutcome.Incomplete, noVerdict);
         Assert.Contains("n'a pas pu être testée (Direct3D refuse)", noVerdictText, StringComparison.Ordinal);
         Assert.DoesNotContain("Aucune erreur", noVerdictText, StringComparison.Ordinal);
 
-        var (cpuProblem, cpuProblemText) = WorkshopViewModel.CombinedVerdict(cpuBad, untested);
+        var (cpuProblem, cpuProblemText) = WorkshopViewModel.CombinedVerdict(cpuBad, untested, new(0, 0));
         Assert.Equal(TestOutcome.Problem, cpuProblem);
         Assert.Contains("processeur avec erreurs, mémoire vidéo non testée", cpuProblemText, StringComparison.Ordinal);
 
-        Assert.Equal(TestOutcome.Good, WorkshopViewModel.CombinedVerdict(cpuGood, verified).Outcome);
-        var (partly, partlyText) = WorkshopViewModel.CombinedVerdict(cpuGood, partial);
+        Assert.Equal(TestOutcome.Good, WorkshopViewModel.CombinedVerdict(cpuGood, verified, new(0, 0)).Outcome);
+        var (partly, partlyText) = WorkshopViewModel.CombinedVerdict(cpuGood, partial, new(0, 0));
         Assert.Equal(TestOutcome.Incomplete, partly);
         Assert.Contains("refusé de continuer 1 fois", partlyText, StringComparison.Ordinal);
-        Assert.Equal(TestOutcome.Stopped, WorkshopViewModel.CombinedVerdict(cpuGood with { Aborted = true, AbortReason = "trop chaud" }, verified).Outcome);
-        Assert.Contains("2 erreur(s) trouvée(s) avant l'arrêt", WorkshopViewModel.CombinedVerdict(cpuBad with { Aborted = true, AbortReason = "trop chaud" }, verified).Text, StringComparison.Ordinal);
+        Assert.Equal(TestOutcome.Stopped, WorkshopViewModel.CombinedVerdict(cpuGood with { Aborted = true, AbortReason = "trop chaud" }, verified, new(0, 0)).Outcome);
+        Assert.Contains("2 erreur(s) trouvée(s) avant l'arrêt", WorkshopViewModel.CombinedVerdict(cpuBad with { Aborted = true, AbortReason = "trop chaud" }, verified, new(0, 0)).Text, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void The_combined_load_counts_the_hardware_errors_noted_by_windows()
+    {
+        var cpu = new Maus.Core.Workshop.CpuTestResult(8, TimeSpan.FromMinutes(5), 1000, 0, false, null);
+        var refused = new Maus.Core.Workshop.VramTestResult("Carte de test", 0, 0, null, TimeSpan.Zero, true, "Direct3D refuse", false);
+        var complete = new Maus.Core.Workshop.VramTestResult("Carte de test", 1L << 30, 0, 10, TimeSpan.FromSeconds(3), false, null, false);
+        var untested = new Maus.Core.Workshop.CombinedVramTally();
+        untested.Add(refused, stopping: false);
+        var verified = new Maus.Core.Workshop.CombinedVramTally();
+        verified.Add(complete, stopping: false);
+        var partial = new Maus.Core.Workshop.CombinedVramTally();
+        partial.Add(complete, stopping: false);
+        partial.Add(refused, stopping: false);
+
+        foreach (var memory in new[] { untested, verified, partial })
+        {
+            var (processor, processorText) = WorkshopViewModel.CombinedVerdict(cpu, memory, new(2, 0));
+            Assert.Equal(TestOutcome.Problem, processor);
+            Assert.StartsWith("Aucune erreur de calcul du processeur", processorText, StringComparison.Ordinal);
+            Assert.Contains("le processeur est à la limite", processorText, StringComparison.Ordinal);
+            Assert.Contains("réglages d'origine du BIOS", processorText, StringComparison.Ordinal);
+            Assert.Equal(memory == untested, processorText.Contains("n'a pas pu être testée", StringComparison.Ordinal));
+
+            var (link, linkText) = WorkshopViewModel.CombinedVerdict(cpu, memory, new(0, 1));
+            Assert.Equal(TestOutcome.Problem, link);
+            Assert.Contains("liaison PCI Express", linkText, StringComparison.Ordinal);
+
+            // Journal illisible : ni coche verte ni fausse alerte.
+            var (unread, unreadText) = WorkshopViewModel.CombinedVerdict(cpu, memory, null);
+            Assert.Equal(TestOutcome.Incomplete, unread);
+            Assert.Contains("n'a pas pu être lu ", unreadText, StringComparison.Ordinal);
+        }
+
+        var (ram, ramText) = WorkshopViewModel.CombinedVerdict(cpu, verified, new(1, 0, Memory: 1));
+        Assert.Equal(TestOutcome.Problem, ram);
+        Assert.Contains("1 erreur(s) de la mémoire vive", ramText, StringComparison.Ordinal);
+        Assert.DoesNotContain("réglages d'origine du BIOS", ramText, StringComparison.Ordinal);
+
+        var (stopped, stoppedText) = WorkshopViewModel.CombinedVerdict(cpu with { Aborted = true, AbortReason = "essai" }, verified, new(1, 0));
+        Assert.Equal(TestOutcome.Stopped, stopped);
+        Assert.Contains("le processeur est à la limite", stoppedText, StringComparison.Ordinal);
+    }
+
+    /// <summary>La charge combinée lit le journal une seule fois, et l'erreur notée par Windows se voit en haut de la page.</summary>
+    [Fact]
+    public void The_combined_load_reads_the_hardware_log_once() => UiThread.Run(async () =>
+    {
+        using var bench = new TestBench();
+        bench.Fake.Answers["SampleSensorsAsync"] = _ => Reading();
+        var reads = 0;
+        using var workshop = new WorkshopViewModel((_, _) => true, bench.Store)
+        {
+            Checkpoint = new MemoryCheckpoint(),
+            ReadHardwareErrors = _ =>
+            {
+                reads++;
+                return new(1, 0);
+            },
+            RunCpuLoad = (options, _, _, _) => Task.FromResult(new Maus.Core.Workshop.CpuTestResult(1, options.Duration, 100, 0, false, null)),
+        };
+        workshop.VramAdapter = new("Carte d'essai", new(99, "Carte d'essai", 4L << 30));
+
+        await Call(workshop, "RunCombinedTestAsync");
+        Assert.Equal(1, reads);
+        Assert.Equal(2, workshop.CombinedStatus.Split("erreur(s) matérielle(s) WHEA").Length);
+        Assert.True(workshop.HasOutcome);
+        Assert.False(workshop.OutcomeGood);
+        Assert.False(workshop.OutcomeNeutral);
+    });
 
     [Fact]
     public void The_full_check_is_only_good_when_every_test_gave_a_good_result()

@@ -51,6 +51,9 @@ internal sealed class PathTracerTest : CpuBenchTest
 
     public override double Duration => _singleCore ? 35 : 50;
 
+    /// <summary>Démarre un fil de calcul ; remplacé dans les tests.</summary>
+    internal Action<Thread> StartWorker { get; init; } = worker => worker.Start();
+
     public override void Run(CancellationToken token)
     {
         Threads = _singleCore ? 1 : Environment.ProcessorCount;
@@ -58,33 +61,65 @@ internal sealed class PathTracerTest : CpuBenchTest
         var tilesY = (Height + TileSize - 1) / TileSize;
         var tileCount = tilesX * tilesY;
         var next = -1L;
-        var workers = new Thread[Threads];
-        for (var w = 0; w < Threads; w++)
+
+        // Une erreur dans un fil arrête les autres, puis ce test : laissée dans son fil, elle fermerait le programme entier.
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(token);
+        var stopped = stop.Token;
+        Exception? failure = null;
+        var workers = new List<Thread>(Threads);
+        try
         {
-            var seed = (uint)(w * 7919) + 17u;
-            workers[w] = new Thread(() =>
+            for (var w = 0; w < Threads; w++)
             {
-                var random = new FastRandom(seed);
-                while (!token.IsCancellationRequested)
+                var seed = (uint)(w * 7919) + 17u;
+                var worker = new Thread(() =>
                 {
-                    // Les tuiles tournent en spirale depuis le centre : l'image se dessine comme dans un logiciel de rendu.
-                    var index = Interlocked.Increment(ref next);
-                    var tile = SpiralOrder(index % tileCount, tilesX, tilesY);
-                    var rays = RenderTile(tile % tilesX * TileSize, tile / tilesX * TileSize, ref random);
-                    AddWork(rays);
-                }
-            })
+                    try
+                    {
+                        var random = new FastRandom(seed);
+                        while (!stopped.IsCancellationRequested)
+                        {
+                            // Les tuiles tournent en spirale depuis le centre : l'image se dessine comme dans un logiciel de rendu.
+                            var index = Interlocked.Increment(ref next);
+                            var tile = SpiralOrder(index % tileCount, tilesX, tilesY);
+                            var rays = RenderTile(tile % tilesX * TileSize, tile / tilesX * TileSize, ref random);
+                            AddWork(rays);
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        Interlocked.CompareExchange(ref failure, ex, null);
+                        stop.Cancel();
+                    }
+                })
+                {
+                    IsBackground = true,
+                    Priority = ThreadPriority.BelowNormal,
+                    Name = "MAUS rendu " + w,
+                };
+                StartWorker(worker);
+                workers.Add(worker);
+            }
+        }
+        catch
+        {
+            // Un fil n'a pas pu démarrer : ceux qui tournent déjà s'arrêtent aussi.
+            stop.Cancel();
+            throw;
+        }
+        finally
+        {
+            // Toujours attendus : ils se servent de « stop » et des images, libérés après ce test.
+            foreach (var worker in workers)
             {
-                IsBackground = true,
-                Priority = ThreadPriority.BelowNormal,
-                Name = "MAUS rendu " + w,
-            };
-            workers[w].Start();
+                worker.Join();
+            }
         }
 
-        foreach (var worker in workers)
+        if (failure is not null)
         {
-            worker.Join();
+            // Groupée, comme les erreurs des autres calculs faits sur plusieurs cœurs (voir BenchmarkProgram.FailureText).
+            throw new AggregateException(failure);
         }
     }
 

@@ -92,4 +92,39 @@ public static class FixVerification
             return new VerifiedOutcome(outcome, EffectCheck.NoEffect, message);
         }).ToList();
     }
+
+    /// <summary>
+    /// La note du journal n'a plus lieu d'être : elle annonçait un effet après un redémarrage, ou à la prochaine ouverture de session, et
+    /// cela a eu lieu depuis. Une note inconnue ou une date illisible ne prouve rien : faux.
+    /// </summary>
+    /// <param name="note">Texte gardé dans le journal, dans la langue de MAUS ce jour-là.</param>
+    /// <param name="writtenAt">Date de la correction.</param>
+    /// <param name="lastBoot">
+    /// Dernier vrai démarrage de Windows : un arrêt avec démarrage rapide n'en est pas un. Cette date se calcule depuis l'heure actuelle :
+    /// elle avance avec l'horloge du PC, si on la remet à l'heure.
+    /// </param>
+    /// <param name="sessionOpened">Ouverture de la session Windows en cours : une date notée par Windows, qui ne bouge plus.</param>
+    public static bool IsNoteOver(string? note, DateTimeOffset writtenAt, DateTimeOffset? lastBoot, DateTimeOffset? sessionOpened)
+    {
+        // Un redémarrage ferme aussi la session : sans session ouverte depuis, il n'a pas eu lieu. Les dates passent d'abord : elles
+        // évitent de lire les traductions pour rien.
+        return note is not null && writtenAt < sessionOpened && PendingNotes.Value.TryGetValue(note, out var effect)
+            && (effect == ChangeEffect.SignOut || writtenAt < lastBoot);
+    }
+
+    /// <summary>Notes d'attente reconnues, dans les cinq langues : le journal garde le texte de la langue du jour.</summary>
+    private static readonly Lazy<Dictionary<string, ChangeEffect>> PendingNotes = new(() =>
+    {
+        var notes = new Dictionary<string, ChangeEffect>(StringComparer.Ordinal);
+        foreach (var (code, _) in Languages)
+        {
+            var texts = Load(code);
+            string In(string french) => texts.GetValueOrDefault(french, french);
+            string Applied(string effect) => In("Appliqué : {0}.").Replace("{0}", In(effect), StringComparison.Ordinal);
+            notes[Applied("effet après redémarrage du PC")] = ChangeEffect.Restart;
+            notes[Applied("effet à la prochaine ouverture de session")] = ChangeEffect.SignOut;
+        }
+
+        return notes;
+    });
 }

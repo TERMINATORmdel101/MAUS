@@ -124,11 +124,15 @@ public sealed partial class WorkshopViewModel
         var (idle, load) = (new List<double>(), new List<double>());
         var after = new List<(double Seconds, double C)>();
         var errors = 0;
+        var started = DateTimeOffset.Now;
+
+        // Lu une seule fois par test, à sa fin ou à son arrêt.
+        Task<WheaCount?> HardwareErrorsAsync() => Task.Run(() => ReadHardwareErrors(started));
         try
         {
             await StartTestAsync(cancellation, TestTrace.Cooling);
             CoolingStatus = T("Mesure au repos…");
-            await Collect(idle, TimeSpan.FromSeconds(30), cancellation.Token);
+            await Collect(idle, CoolingRest, cancellation.Token);
             if (idle.Count == 0)
             {
                 Report(TestOutcome.Incomplete);
@@ -139,7 +143,7 @@ public sealed partial class WorkshopViewModel
             CoolingStatus = T("Charge en cours : 5 minutes…");
             var progress = new Progress<CpuTestProgress>(p => CpuProgress = Math.Min(100, 100 * p.Elapsed.TotalSeconds / CoolingLoad.TotalSeconds));
             // Toujours la charge « Automatique » : deux tests ne se comparent qu'à la même charge.
-            var running = CpuTest.RunAsync(new CpuTestOptions(CoolingLoad, Environment.ProcessorCount, CpuStressMode.Automatic), progress, _watchdog.AbortReason, cancellation.Token);
+            var running = RunCpuLoad(new CpuTestOptions(CoolingLoad, Environment.ProcessorCount, CpuStressMode.Automatic), progress, _watchdog.AbortReason, cancellation.Token);
             while (!running.IsCompleted)
             {
                 await Collect(load, TimeSpan.FromSeconds(2), CancellationToken.None);
@@ -149,8 +153,9 @@ public sealed partial class WorkshopViewModel
             errors = result.Errors;
             if (result.Aborted)
             {
-                Report(TestOutcome.Stopped, errorsFound: errors > 0);
-                CoolingStatus = T("Test interrompu : {0}", result.AbortReason) + ErrorsBeforeStop(errors);
+                var noted = await HardwareErrorsAsync();
+                Report(TestOutcome.Stopped, errorsFound: errors > 0 || HasErrors(noted));
+                CoolingStatus = T("Test interrompu : {0}", result.AbortReason) + ErrorsBeforeStop(errors) + HardwareErrorsNote(noted);
                 return;
             }
 
@@ -169,11 +174,13 @@ public sealed partial class WorkshopViewModel
                 }
             }
 
+            var hardwareErrors = await HardwareErrorsAsync();
             if (CoolingResult.From(idle, load, after) is not { } cooling)
             {
-                Report(errors > 0 ? TestOutcome.Problem : TestOutcome.Incomplete);
-                CoolingStatus = (errors > 0 ? T("INSTABLE : {0} erreur(s) de calcul. Revenez aux réglages d'origine du BIOS (surcadençage, tension) et vérifiez le refroidissement.", errors) + " " : string.Empty)
-                    + T("MAUS n'a pas pu lire la température pendant la charge : pas de résultat.");
+                Report(errors > 0 || HasErrors(hardwareErrors) ? TestOutcome.Problem : TestOutcome.Incomplete);
+                CoolingStatus = ((errors > 0 ? T("INSTABLE : {0} erreur(s) de calcul. Revenez aux réglages d'origine du BIOS (surcadençage, tension) et vérifiez le refroidissement.", errors) : string.Empty)
+                    + HardwareErrorsNote(hardwareErrors) + (errors > 0 ? string.Empty : HardwareErrorsAdvice(hardwareErrors))
+                    + " " + T("MAUS n'a pas pu lire la température pendant la charge : pas de résultat.")).TrimStart();
                 return;
             }
 
@@ -194,15 +201,16 @@ public sealed partial class WorkshopViewModel
                     return false;
                 }
             });
-            var (outcome, text) = CoolingVerdict(cooling, result, limit, previous);
+            var (outcome, text) = CoolingVerdict(cooling, result, limit, previous, hardwareErrors);
             Report(outcome);
             CoolingStatus = text
                 + (kept ? string.Empty : " " + T("Ce résultat n'a pas pu être noté dans le carnet de santé."));
         }
         catch (OperationCanceledException)
         {
-            Report(TestOutcome.Stopped, errorsFound: errors > 0);
-            CoolingStatus = T("Test interrompu.") + ErrorsBeforeStop(errors);
+            var noted = await HardwareErrorsAsync();
+            Report(TestOutcome.Stopped, errorsFound: errors > 0 || HasErrors(noted));
+            CoolingStatus = T("Test interrompu.") + ErrorsBeforeStop(errors) + HardwareErrorsNote(noted);
         }
         finally
         {
@@ -238,6 +246,9 @@ public sealed partial class WorkshopViewModel
     /// <summary>Attente la plus longue de la température, après la première mesure ; remplaçable pour les tests.</summary>
     internal TimeSpan CoolingWait { get; init; } = ThermalWatchdog.Grace;
 
+    /// <summary>Mesure au repos avant la charge ; remplaçable pour les tests.</summary>
+    internal TimeSpan CoolingRest { get; init; } = TimeSpan.FromSeconds(30);
+
     /// <summary>Dernier refus affiché faute de température.</summary>
     private string? _coolingRefusal;
 
@@ -247,38 +258,49 @@ public sealed partial class WorkshopViewModel
         : T("MAUS ne lit pas la température du processeur en ce moment : ce test ne peut rien mesurer. Regardez l'état des capteurs avancés dans l'onglet En direct, puis recommencez.");
 
     /// <summary>
-    /// Verdict du refroidissement : une erreur de calcul est un problème. Un processeur monté à sa limite de température ne vaut ni
-    /// réussite ni problème : c'est normal en pleine charge sur certains modèles, et l'écart mesuré est alors plafonné.
+    /// Verdict du refroidissement : une erreur de calcul est un problème, et une erreur matérielle notée par Windows suit les règles du test
+    /// du processeur (<see cref="CpuVerdict"/>). Un processeur monté à sa limite de température ne vaut ni réussite ni problème : c'est
+    /// normal en pleine charge sur certains modèles, et l'écart mesuré est alors plafonné.
     /// </summary>
     /// <param name="limitC">Limite de température du processeur, si elle est connue.</param>
     /// <param name="previous">Dernier test noté avant celui-ci.</param>
-    internal static (TestOutcome Outcome, string Text) CoolingVerdict(CoolingResult cooling, CpuTestResult cpu, int? limitC, HealthLogEntry? previous)
+    /// <param name="hardwareErrors"><c>null</c> si le journal n'a pas pu être lu.</param>
+    internal static (TestOutcome Outcome, string Text) CoolingVerdict(CoolingResult cooling, CpuTestResult cpu, int? limitC, HealthLogEntry? previous, WheaCount? hardwareErrors)
     {
         ArgumentNullException.ThrowIfNull(cooling);
         ArgumentNullException.ThrowIfNull(cpu);
 
+        var note = HardwareErrorsNote(hardwareErrors);
         if (!cpu.Verified)
         {
-            return (TestOutcome.Incomplete, T("Le test n'a rien vérifié (durée trop courte, ou arrêt dès le début) : pas de verdict."));
+            return (HasErrors(hardwareErrors) ? TestOutcome.Problem : TestOutcome.Incomplete, T("Le test n'a rien vérifié (durée trop courte, ou arrêt dès le début) : pas de verdict.") + note);
         }
 
         var measured = T("Au repos {0:0} °C, pic à {1:0} °C : +{2:0} °C.", cooling.IdleC, cooling.PeakC, cooling.RiseC)
             + " " + (cooling.BackInSeconds is { } back ? T("Revenu au calme en {0:0} s.", back) : T("Pas revenu au calme en 2 minutes."));
         if (cpu.Errors > 0)
         {
-            return (TestOutcome.Problem, T("INSTABLE : {0} erreur(s) de calcul. Revenez aux réglages d'origine du BIOS (surcadençage, tension) et vérifiez le refroidissement.", cpu.Errors) + " " + measured);
+            return (TestOutcome.Problem, T("INSTABLE : {0} erreur(s) de calcul. Revenez aux réglages d'origine du BIOS (surcadençage, tension) et vérifiez le refroidissement.", cpu.Errors) + note + " " + measured);
         }
 
+        if (HasErrors(hardwareErrors))
+        {
+            return (TestOutcome.Problem, T("Aucune erreur de calcul en {0:0} s.", cpu.Duration.TotalSeconds) + note + HardwareErrorsAdvice(hardwareErrors) + " " + measured);
+        }
+
+        // Journal illisible : la mesure reste affichée, sans coche verte ni fausse alerte.
+        var unread = hardwareErrors is null ? HardwareErrorsAdvice(null) : string.Empty;
         if (cooling.AtLimit(limitC) == true)
         {
-            return (TestOutcome.Incomplete, measured + " " + T("Le processeur est monté à sa limite de température ({0:0} °C sur {1} °C) : il ralentit alors de lui-même pour se protéger. C'est normal en pleine charge pour certains modèles récents ; sinon, vérifiez le ventilateur et la poussière. À cette limite, l'écart ne dit plus si le refroidissement est bon : MAUS ne donne pas de verdict et ne compare pas ce test aux autres.", cooling.PeakC, limitC));
+            return (TestOutcome.Incomplete, measured + " " + T("Le processeur est monté à sa limite de température ({0:0} °C sur {1} °C) : il ralentit alors de lui-même pour se protéger. C'est normal en pleine charge pour certains modèles récents ; sinon, vérifiez le ventilateur et la poussière. À cette limite, l'écart ne dit plus si le refroidissement est bon : MAUS ne donne pas de verdict et ne compare pas ce test aux autres.", cooling.PeakC, limitC) + unread);
         }
 
         var again = T("Refaites ce test plus tard : c'est la comparaison qui parle.");
         var comparison = previous is not { Cooling: { } last } ? again
             : last.JudgedWith(limitC).IsComparable ? T("La dernière fois, le {0:d} : +{1:0} °C.", previous.At.LocalDateTime, last.RiseC) + " " + T("La température de la pièce compte aussi.")
             : T("Le test du {0:d} ne se compare pas à celui-ci : il avait atteint la limite de température, ou MAUS ne notait pas encore ce détail.", previous.At.LocalDateTime) + " " + again;
-        return (TestOutcome.Good, measured + " " + comparison + (limitC is null ? " " + HealthLogSummary.UnknownLimitNote : string.Empty));
+        return (hardwareErrors is null ? TestOutcome.Incomplete : TestOutcome.Good,
+            measured + " " + comparison + (limitC is null ? " " + HealthLogSummary.UnknownLimitNote : string.Empty) + unread);
     }
 
     private async Task Collect(List<double> into, TimeSpan during, CancellationToken cancellationToken)
@@ -321,8 +343,9 @@ public sealed partial class WorkshopViewModel
         await RunGuardedTestAsync(TestTrace.Combined, status => CombinedStatus = status, async cancellationToken =>
         {
             CombinedStatus = T("Charge combinée en cours : 5 minutes…");
+            var started = DateTimeOffset.Now;
             var progress = new Progress<CpuTestProgress>(p => CpuProgress = Math.Min(100, 100 * p.Elapsed.TotalSeconds / CoolingLoad.TotalSeconds));
-            var cpu = CpuTest.RunAsync(new CpuTestOptions(CoolingLoad, Environment.ProcessorCount, CpuMode.Value), progress, _watchdog.AbortReason, cancellationToken);
+            var cpu = RunCpuLoad(new CpuTestOptions(CoolingLoad, Environment.ProcessorCount, CpuMode.Value), progress, _watchdog.AbortReason, cancellationToken);
             var memory = new CombinedVramTally();
             while (!cpu.IsCompleted)
             {
@@ -340,25 +363,29 @@ public sealed partial class WorkshopViewModel
             }
 
             var result = await cpu;
-            var (outcome, text) = CombinedVerdict(result, memory);
-            Report(outcome, errorsFound: result.Errors + memory.Errors > 0);
+            var hardwareErrors = await Task.Run(() => ReadHardwareErrors(started));
+            var (outcome, text) = CombinedVerdict(result, memory, hardwareErrors);
+            Report(outcome, errorsFound: result.Errors + memory.Errors > 0 || HasErrors(hardwareErrors));
             CombinedStatus = text;
         });
     }
 
     /// <summary>
     /// Verdict de la charge combinée (0.8.8) : une mémoire vidéo qui n'a pas pu être testée le dit, et ne vaut ni réussite ni
-    /// erreur ; avant, un passage refusé par la carte comptait comme réussi, et une carte pleine comme une erreur.
+    /// erreur ; avant, un passage refusé par la carte comptait comme réussi, et une carte pleine comme une erreur. Une erreur matérielle
+    /// notée par Windows suit les règles du test du processeur (<see cref="CpuVerdict"/>).
     /// </summary>
-    internal static (TestOutcome Outcome, string Text) CombinedVerdict(CpuTestResult cpu, CombinedVramTally memory)
+    /// <param name="hardwareErrors"><c>null</c> si le journal n'a pas pu être lu.</param>
+    internal static (TestOutcome Outcome, string Text) CombinedVerdict(CpuTestResult cpu, CombinedVramTally memory, WheaCount? hardwareErrors)
     {
         ArgumentNullException.ThrowIfNull(cpu);
         ArgumentNullException.ThrowIfNull(memory);
 
         var failure = memory.Failure ?? "?";
+        var note = HardwareErrorsNote(hardwareErrors);
         if (cpu.Aborted)
         {
-            return (TestOutcome.Stopped, T("Test interrompu : {0}", cpu.AbortReason) + ErrorsBeforeStop(cpu.Errors + memory.Errors));
+            return (TestOutcome.Stopped, T("Test interrompu : {0}", cpu.AbortReason) + ErrorsBeforeStop(cpu.Errors + memory.Errors) + note);
         }
 
         if (!cpu.Stable || memory.State == CombinedVramState.Errors)
@@ -369,13 +396,26 @@ public sealed partial class WorkshopViewModel
                 CombinedVramState.NotTested => T("non testée ({0})", failure),
                 _ => T("sans erreur"),
             };
-            return (TestOutcome.Problem, T("ERREURS pendant la charge combinée : processeur {0}, mémoire vidéo {1}. Revenez aux réglages d'origine et vérifiez le refroidissement et l'alimentation.", cpu.Stable ? T("sans erreur") : T("avec erreurs"), vram));
+            return (TestOutcome.Problem, T("ERREURS pendant la charge combinée : processeur {0}, mémoire vidéo {1}. Revenez aux réglages d'origine et vérifiez le refroidissement et l'alimentation.", cpu.Stable ? T("sans erreur") : T("avec erreurs"), vram) + note);
         }
 
+        if (HasErrors(hardwareErrors))
+        {
+            var calculated = memory.State switch
+            {
+                CombinedVramState.NotTested => T("Aucune erreur de calcul du processeur. La mémoire vidéo n'a pas pu être testée ({0}).", failure),
+                CombinedVramState.Partial => T("Aucune erreur de calcul du processeur ni de la mémoire vidéo, mais la carte graphique a refusé de continuer {0} fois ({1}).", memory.Failures, failure),
+                _ => T("Aucune erreur de calcul du processeur ni de la mémoire vidéo."),
+            };
+            return (TestOutcome.Problem, calculated + note + HardwareErrorsAdvice(hardwareErrors));
+        }
+
+        var unread = hardwareErrors is null ? HardwareErrorsAdvice(null) : string.Empty;
         return memory.State switch
         {
-            CombinedVramState.NotTested => (TestOutcome.Incomplete, T("Processeur sans erreur, mais la mémoire vidéo n'a pas pu être testée ({0}) : la charge n'a pas été combinée, donc pas de verdict. Fermez les jeux et applications 3D, puis relancez le test.", failure)),
-            CombinedVramState.Partial => (TestOutcome.Incomplete, T("Processeur et mémoire vidéo sans erreur, mais la carte graphique a refusé de continuer {0} fois ({1}) : la charge n'a été combinée qu'une partie du temps, donc pas de verdict complet. Si l'écran est devenu noir un instant, le pilote a été réinitialisé, ce qui peut venir d'une instabilité sous charge : relancez le test, et si cela se répète, revenez aux réglages d'origine.", memory.Failures, failure)),
+            CombinedVramState.NotTested => (TestOutcome.Incomplete, T("Processeur sans erreur, mais la mémoire vidéo n'a pas pu être testée ({0}) : la charge n'a pas été combinée, donc pas de verdict. Fermez les jeux et applications 3D, puis relancez le test.", failure) + unread),
+            CombinedVramState.Partial => (TestOutcome.Incomplete, T("Processeur et mémoire vidéo sans erreur, mais la carte graphique a refusé de continuer {0} fois ({1}) : la charge n'a été combinée qu'une partie du temps, donc pas de verdict complet. Si l'écran est devenu noir un instant, le pilote a été réinitialisé, ce qui peut venir d'une instabilité sous charge : relancez le test, et si cela se répète, revenez aux réglages d'origine.", memory.Failures, failure) + unread),
+            _ when hardwareErrors is null => (TestOutcome.Incomplete, T("Aucune erreur de calcul du processeur ni de la mémoire vidéo.") + unread),
             _ => (TestOutcome.Good, T("Aucune erreur en 5 minutes de charge combinée.")),
         };
     }

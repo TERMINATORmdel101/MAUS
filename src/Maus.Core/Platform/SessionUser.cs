@@ -11,6 +11,13 @@ public static partial class SessionUser
 {
     private const int UserName = 5;
     private const int DomainName = 7;
+    private const int SessionInfo = 24;
+
+    /// <summary>
+    /// Place de <c>LogonTime</c> dans <c>WTSINFOW</c> (wtsapi32.h) : huit nombres de 4 octets, trois textes de 32, 17 et 21 caractères
+    /// de 2 octets, 4 octets d'alignement, puis trois dates de 8 octets.
+    /// </summary>
+    private const int LogonTimeOffset = 200;
     private const uint CurrentSession = uint.MaxValue;
 
     /// <summary>Vrai si le compte du processus diffère de l'utilisateur de la session ; faux si c'est le même ou si c'est illisible.</summary>
@@ -47,6 +54,28 @@ public static partial class SessionUser
 
         using var self = WindowsIdentity.GetCurrent();
         return self.User?.Value;
+    }
+
+    /// <summary>
+    /// Ouverture de la session Windows en cours, ou <c>null</c> si elle est illisible. Microsoft Learn, WTSINFOW : « The time that the user
+    /// logged on to the session » (https://learn.microsoft.com/windows/win32/api/wtsapi32/ns-wtsapi32-wtsinfow).
+    /// </summary>
+    public static DateTimeOffset? OpenedAt()
+    {
+        if (!WTSQuerySessionInformationW(0, CurrentSession, SessionInfo, out var buffer, out var bytes) || buffer == 0)
+        {
+            return null;
+        }
+
+        try
+        {
+            var time = bytes >= LogonTimeOffset + sizeof(long) ? Marshal.ReadInt64(buffer, LogonTimeOffset) : 0;
+            return time > 0 && time <= DateTimeOffset.Now.ToFileTime() ? DateTimeOffset.FromFileTime(time) : null;
+        }
+        finally
+        {
+            WTSFreeMemory(buffer);
+        }
     }
 
     private static string? Query(int infoClass)

@@ -161,6 +161,22 @@ public class MonitorTests
     }
 
     [Fact]
+    public void Error_watch_counts_the_memory_errors_apart()
+    {
+        var since = new DateTime(2026, 9, 26, 14, 0, 0);
+        var logs = new FakeEventLogs()
+            .Add("System", "Microsoft-Windows-WHEA-Logger", 47, since.AddMinutes(1), level: 3)
+            .Add("System", "Microsoft-Windows-WHEA-Logger", 19, since.AddMinutes(2), level: 3)
+            .Add("Application", "Some App", 47, since.AddMinutes(3), level: 2);
+
+        Assert.Equal((2, 1), (ErrorWatch.Read(logs, since).Hardware, ErrorWatch.Read(logs, since).Memory));
+        var tail = new ErrorWatchTail(logs, since);
+        Assert.Equal(1, tail.Poll().Memory);
+        logs.Add("System", "Microsoft-Windows-WHEA-Logger", 46, since.AddMinutes(4), level: 2);
+        Assert.Equal(2, tail.Poll().Memory);
+    }
+
+    [Fact]
     public void Tail_reads_only_what_is_new_and_adds_up_the_counters()
     {
         var since = new DateTime(2026, 9, 26, 14, 0, 0);

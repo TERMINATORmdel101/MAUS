@@ -218,7 +218,7 @@ public static partial class ShareCard
         }
         else if (!ReferenceEquals(shown, runs[^1]))
         {
-            yield return T("La dernière passe n'est pas sur l'image (arrêtée avant la fin, ou faite avec une version précédente du benchmark) : l'image montre la passe complète du {0:d}.", shown.Date.LocalDateTime);
+            yield return T("La dernière passe n'est pas sur l'image (incomplète, ou faite avec une version précédente du benchmark) : l'image montre la passe complète du {0:d}.", shown.Date.LocalDateTime);
         }
     }
 

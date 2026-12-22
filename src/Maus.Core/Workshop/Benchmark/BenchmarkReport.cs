@@ -78,10 +78,16 @@ public sealed record BenchmarkReport
     /// <summary>Pourquoi le lancer de rayons n'a pas été mesuré (interface ou carte qui ne le gère pas) ; absent sinon.</summary>
     public string? RayTracingNote { get; init; }
 
-    /// <summary>Faux si la passe a été arrêtée (Échap) ou interrompue par une erreur : les scores sont alors partiels.</summary>
+    /// <summary>Faux si la passe a été arrêtée (Échap), interrompue par une erreur, ou si un test n'a pas donné de résultat : les scores sont alors partiels.</summary>
     public bool Completed { get; init; }
 
     public string? Error { get; init; }
+
+    /// <summary>
+    /// Identifiants des tests en panne, sans résultat, après lesquels la passe a continué : <see cref="Error"/> donne alors la raison du
+    /// premier. Vide si aucun, ou si une autre panne a arrêté la passe. Hors du code de partage.
+    /// </summary>
+    public IReadOnlyList<string> FailedTests { get; init; } = [];
 
     /// <summary>Image du résultat à partager (PNG : scores, vignettes des scènes, matériel ; aucune donnée personnelle).</summary>
     public string? Image { get; init; }
@@ -344,6 +350,7 @@ public sealed class BenchmarkHistoryStore(string path, Action<TimeSpan>? wait = 
             DisplayResolution = StoredValues.Text(report.DisplayResolution, LongestText),
             RayTracingNote = Optional(report.RayTracingNote),
             Error = Optional(report.Error),
+            FailedTests = [.. (report.FailedTests ?? []).OfType<string>().Select(id => StoredValues.Text(id, LongestText))],
             Tests = [.. tests.Select(t => t with { Id = StoredValues.Text(t.Id, LongestText), Unit = StoredValues.Text(t.Unit, LongestText), Sensors = Readable(t.Sensors) })],
         };
     }

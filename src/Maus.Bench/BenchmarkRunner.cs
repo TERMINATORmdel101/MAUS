@@ -106,11 +106,13 @@ internal sealed class BenchmarkRunner : IDisposable
             {
                 if (!RunCpuTest(test, ++index, total))
                 {
-                    return Finish(false, null);
+                    return Finish(false, _cpuFailure);
                 }
             }
 
-            completed = true;
+            // Un calcul en panne n'arrête pas les tests suivants, mais la passe n'est pas complète : son score ne se compare pas.
+            error = _cpuFailure;
+            completed = error is null;
         }
         catch (DeviceLostException ex)
         {
@@ -133,6 +135,12 @@ internal sealed class BenchmarkRunner : IDisposable
             // Toute autre panne : les résultats déjà mesurés restent gardés, avec la raison de l'arrêt.
             Maus.Core.Diagnostics.CrashLog.Write(ex, "benchmark");
             error = BenchmarkProgram.FailureText(ex);
+        }
+
+        // Une autre panne a arrêté la passe : sa raison ne doit pas être mise sur le compte d'un test passé avant.
+        if (!ReferenceEquals(error, _cpuFailure))
+        {
+            _failedTests.Clear();
         }
 
         return Finish(completed, error);
@@ -262,6 +270,7 @@ internal sealed class BenchmarkRunner : IDisposable
             RayTracingNote = _rayTracingNote,
             Completed = completed,
             Error = error,
+            FailedTests = [.. _failedTests],
         };
     }
 
@@ -410,6 +419,13 @@ internal sealed class BenchmarkRunner : IDisposable
         return true;
     }
 
+    /// <summary>Raison du premier test du processeur en panne ; <c>null</c> si aucun.</summary>
+    private string? _cpuFailure;
+
+    /// <summary>Tests du processeur en panne, sans résultat.</summary>
+    private readonly List<string> _failedTests = [];
+
+    /// <returns>Faux si l'utilisateur a arrêté le benchmark. Un calcul en panne ne donne pas de résultat, et la suite continue.</returns>
     private bool RunCpuTest(CpuBenchTest test, int index, int total)
     {
         if (!Interlude(test.Title, test.Subtitle, index, total, gpu: false, null))
@@ -443,6 +459,13 @@ internal sealed class BenchmarkRunner : IDisposable
                 }
 
                 ThrowIfTooHot();
+
+                // Le calcul ne finit seul que sur une erreur : inutile d'attendre la fin de la durée prévue.
+                if (worker.IsCompleted)
+                {
+                    break;
+                }
+
                 var elapsed = _clock.Elapsed.TotalSeconds - start;
                 if (!measured && elapsed >= measureFrom)
                 {
@@ -488,7 +511,18 @@ internal sealed class BenchmarkRunner : IDisposable
             var seconds = _clock.Elapsed.TotalSeconds - start - measureFrom;
             cancel.Cancel();
             var sensors = _sensors.EndSegment("cpu");
-            worker.Wait();
+            try
+            {
+                worker.Wait();
+            }
+            catch (AggregateException ex)
+            {
+                Maus.Core.Diagnostics.CrashLog.Write(ex, "benchmark");
+                _cpuFailure ??= BenchmarkProgram.FailureText(ex);
+                _failedTests.Add(test.Id);
+                finished = false;
+            }
+
             _device.WaitIdle();
             picture.Dispose();
             if (finished && measured && seconds > 0)

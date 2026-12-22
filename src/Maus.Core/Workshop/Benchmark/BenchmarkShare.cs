@@ -264,7 +264,7 @@ public static class BenchmarkComparison
 
         if (!mine.Completed || !theirs.Completed)
         {
-            notes.Add(Localization.Texts.T("Une des mesures a été interrompue : ses scores sont partiels."));
+            notes.Add(Localization.Texts.T("Une des mesures est incomplète : ses scores sont partiels."));
         }
 
         if (!string.Equals(mine.Api, theirs.Api, StringComparison.Ordinal))

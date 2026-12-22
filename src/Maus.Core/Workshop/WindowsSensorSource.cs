@@ -59,7 +59,7 @@ public sealed class WindowsSensorSource : ISensorSource
         var cards = nvidia.ToList();
         foreach (var adapter in perf)
         {
-            var match = TakeCard(cards, adapter.Name);
+            var match = TakeCard(cards, adapter.Name, perf.Select(a => a.Name));
             gpus.Add(new GpuSensor(
                 adapter.Name,
                 (double?)match?.UtilizationPercent ?? (perf.Count == 1 ? gpuPercent : null),
@@ -113,13 +113,15 @@ public sealed class WindowsSensorSource : ISensorSource
     internal static bool NeedsGpuEngineCounter(IReadOnlyList<GpuSensor> gpus) => gpus.Count == 1 && gpus[0].UtilizationPercent is null;
 
     /// <summary>
-    /// Carte NVML d'un adaptateur : nom exact d'abord, sinon morceau de nom, et chaque carte ne sert qu'une fois (une RTX 4070 et
-    /// une RTX 4070 Ti dans le même PC gardent chacune leurs mesures).
+    /// Carte NVML d'un adaptateur, avec la règle de « Mon PC » (<see cref="HardwareInventoryReader"/>) : le nom entier d'abord, sinon un
+    /// morceau de nom, sauf si la mesure porte le nom entier d'une autre carte du PC. Chaque carte ne sert qu'une fois.
     /// </summary>
-    internal static NvidiaGpuState? TakeCard(List<NvidiaGpuState> cards, string adapter)
+    /// <param name="adapters">Noms de tous les adaptateurs du PC, même ceux qui ont déjà leur carte.</param>
+    internal static NvidiaGpuState? TakeCard(List<NvidiaGpuState> cards, string adapter, IEnumerable<string> adapters)
     {
-        var match = cards.FirstOrDefault(n => string.Equals(WithoutBrand(n.Name), WithoutBrand(adapter), StringComparison.OrdinalIgnoreCase))
-            ?? cards.FirstOrDefault(n => adapter.Contains(WithoutBrand(n.Name), StringComparison.OrdinalIgnoreCase));
+        var match = cards.FirstOrDefault(n => Reporting.ShareCard.SamePart(n.Name, adapter))
+            ?? cards.FirstOrDefault(n => WithoutBrand(n.Name) is { Length: > 0 } part && adapter.Contains(part, StringComparison.OrdinalIgnoreCase)
+                && !adapters.Any(a => Reporting.ShareCard.SamePart(n.Name, a)));
         if (match is not null)
         {
             cards.Remove(match);

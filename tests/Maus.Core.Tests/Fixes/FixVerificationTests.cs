@@ -108,6 +108,56 @@ public class FixVerificationTests
         Assert.Null(journal.Load(applied.Session.Id)!.Entries.Single().EffectNote);
     }
 
+    /// <summary>Les textes déjà écrits dans des journaux, dans les cinq langues : les changer demande de garder ceux-ci reconnus.</summary>
+    [Theory]
+    [InlineData("Appliqué : effet après redémarrage du PC.", "Appliqué : effet à la prochaine ouverture de session.")]
+    [InlineData("Applied: effect after restarting the PC.", "Applied: effect at the next sign-in.")]
+    [InlineData("Aplicado: efecto tras reiniciar el PC.", "Aplicado: efecto en el próximo inicio de sesión.")]
+    [InlineData("Angewendet: wirksam nach Neustart des PCs.", "Angewendet: wirksam ab der nächsten Anmeldung.")]
+    [InlineData("Aplicado: efeito após reiniciar o PC.", "Aplicado: efeito no próximo logon.")]
+    public void A_waiting_note_is_recognised_in_every_language(string restart, string signOut)
+    {
+        var written = new DateTimeOffset(2026, 12, 1, 10, 0, 0, TimeSpan.Zero);
+        var (before, after) = (written.AddHours(-1), written.AddHours(1));
+
+        Assert.True(FixVerification.IsNoteOver(restart, written, after, after));
+        Assert.False(FixVerification.IsNoteOver(restart, written, before, after));
+        Assert.True(FixVerification.IsNoteOver(signOut, written, before, after));
+        Assert.False(FixVerification.IsNoteOver(signOut, written, after, null));
+        Assert.False(FixVerification.IsNoteOver(restart, written, after, null));
+        Assert.False(FixVerification.IsNoteOver(signOut, written, before, before));
+        Assert.False(FixVerification.IsNoteOver(restart, written, null, null));
+        Assert.False(FixVerification.IsNoteOver(restart + " ", written, after, after));
+        Assert.False(FixVerification.IsNoteOver(null, written, after, after));
+    }
+
+    /// <summary>Windows démarre à 9 h 30, la correction est faite à 10 h, puis l'horloge avance de deux heures : le PC n'a pas redémarré.</summary>
+    [Fact]
+    public void A_clock_put_right_is_not_a_restart()
+    {
+        var written = new DateTimeOffset(2026, 12, 1, 10, 0, 0, TimeSpan.Zero);
+        var (opened, shiftedBoot) = (written.AddMinutes(-29), written.AddMinutes(90));
+
+        Assert.False(FixVerification.IsNoteOver("Appliqué : effet après redémarrage du PC.", written, shiftedBoot, opened));
+        Assert.False(FixVerification.IsNoteOver("Appliqué : effet à la prochaine ouverture de session.", written, shiftedBoot, opened));
+        Assert.True(FixVerification.IsNoteOver("Appliqué : effet après redémarrage du PC.", written, shiftedBoot, shiftedBoot.AddMinutes(1)));
+    }
+
+    [Theory]
+    [InlineData(ChangeEffect.Restart)]
+    [InlineData(ChangeEffect.SignOut)]
+    public void The_waiting_note_written_today_is_the_one_recognised(ChangeEffect effect)
+    {
+        var change = Change("M04.a", @"SOFTWARE\Essai", effect);
+        var applied = new ApplyResult(null, [new ChangeOutcome("M04.a", "a", ChangeStatus.Applied, "ok", effect)], null);
+        var after = new[] { new ModuleResult("M04", "t", [Found("M04.a", FindingStatus.Improvable)], TimeSpan.Zero) };
+
+        var outcome = FixVerification.CompareWithAudit([change], applied, after, Pro).Single();
+
+        Assert.Equal(EffectCheck.PendingRestart, outcome.Check);
+        Assert.True(FixVerification.IsNoteOver(outcome.Message, DateTimeOffset.Now.AddHours(-1), DateTimeOffset.Now, DateTimeOffset.Now));
+    }
+
     [Fact]
     public void Failed_verification_keeps_the_message_of_changes_that_were_not_applied()
     {

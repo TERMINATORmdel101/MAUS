@@ -282,7 +282,7 @@ public sealed partial class WorkshopViewModel
     public bool HasBenchmarkRayTracingNote => BenchmarkRayTracingNote.Length > 0;
 
     public string BenchmarkWhen => LastBenchmark is { } last
-        ? last.Date.ToLocalTime().ToString("g", Texts.Culture) + " · " + last.Api + " · " + last.RenderResolution + (last.Completed ? "" : T(" (mesure arrêtée avant la fin, score partiel)")) + BatteryNote(last)
+        ? last.Date.ToLocalTime().ToString("g", Texts.Culture) + " · " + last.Api + " · " + last.RenderResolution + (last.Completed ? "" : T(" (mesure incomplète, score partiel)")) + BatteryNote(last)
         : "";
 
     /// <summary>Un fait, sans conclusion : le PC était sur batterie. Vide si ce n'est pas le cas, ou si ce n'est pas connu.</summary>
@@ -413,7 +413,7 @@ public sealed partial class WorkshopViewModel
         var rows = shown.Select((r, i) => new BenchmarkRunRow(
             r.Date.ToLocalTime().ToString("g", Texts.Culture),
             T("{0} · {1} · {2} : {3} points (carte graphique {4}, processeur {5})", r.Api, r.RenderResolution, r.Gpu, BenchmarkTexts.Points(r.OverallScore), BenchmarkTexts.Points(r.GpuScore), BenchmarkTexts.Points(r.CpuScore))
-                + (r.Completed ? "" : " ·" + T(" (mesure arrêtée avant la fin, score partiel)")) + BatteryNote(r),
+                + (r.Completed ? "" : " ·" + T(" (mesure incomplète, score partiel)")) + BatteryNote(r),
             i > 0 ? BenchmarkMarkers.Between(shown[i - 1], r)?.Text ?? "" : "",
             EditionHeading(i < shown.Count - 1 ? shown[i + 1] : null, r))).ToList();
         rows.Reverse();
@@ -651,11 +651,13 @@ public sealed partial class WorkshopViewModel
         ReasonOf(last, startedAt) ?? T("Benchmark arrêté par sécurité : la carte graphique ou le processeur a atteint sa limite de température, ou cette température n'est plus lue. Vérifiez le refroidissement (ventilation du boîtier, poussière) avant de recommencer.");
 
     /// <summary>
-    /// Une panne qui n'est pas une carte perdue : la raison écrite avec cette passe ; à défaut (panne avant le premier résultat, ou
-    /// passe non gardée), une phrase qui n'accuse ni la carte ni son pilote.
+    /// Une panne qui n'est pas une carte perdue : la raison écrite avec cette passe, et le nom des tests sans résultat quand la passe a
+    /// continué après eux ; à défaut (panne avant le premier résultat, ou passe non gardée), une phrase qui n'accuse ni la carte ni son pilote.
     /// </summary>
     internal static string FailureText(BenchmarkReport? last, DateTimeOffset startedAt) => ReasonOf(last, startedAt) is { } reason
-        ? T("Le benchmark s'est arrêté avant la fin. {0}", reason)
+        ? last is { FailedTests: { Count: > 0 } failed }
+            ? T("Pas de résultat pour : {0}. Le score de cette passe est partiel : il ne compte que les tests mesurés. {1}", string.Join(", ", failed.Select(BenchmarkTexts.Name)), reason)
+            : T("Le benchmark s'est arrêté avant la fin. {0}", reason)
         : T("Le benchmark s'est arrêté sur une erreur. Que faire : essayez l'autre version de DirectX (11 ou 12) ou une résolution plus basse ; si cela continue, réinstallez MAUS.");
 
     /// <summary>La raison écrite avec la passe qui vient de s'arrêter, jamais celle d'une passe plus ancienne.</summary>
@@ -824,7 +826,7 @@ public sealed partial class WorkshopViewModel
         text.AppendLine(T("MAUS Benchmark {0} : {1}", report.Version, report.Date.ToLocalTime().ToString("g", Texts.Culture)));
         if (!report.Completed)
         {
-            text.AppendLine(T(" (mesure arrêtée avant la fin, score partiel)").Trim());
+            text.AppendLine(T(" (mesure incomplète, score partiel)").Trim());
         }
 
         if (report.OnBattery == true)

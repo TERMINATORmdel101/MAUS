@@ -27,10 +27,27 @@ public class ProcessTests
         var plain = new NvidiaGpuState { Name = "NVIDIA GeForce RTX 4070" };
         var ti = new NvidiaGpuState { Name = "NVIDIA GeForce RTX 4070 Ti" };
         List<NvidiaGpuState> cards = [plain, ti];
+        string[] adapters = ["NVIDIA GeForce RTX 4070 Ti", "NVIDIA GeForce RTX 4070"];
 
-        Assert.Same(ti, WindowsSensorSource.TakeCard(cards, "NVIDIA GeForce RTX 4070 Ti"));
-        Assert.Same(plain, WindowsSensorSource.TakeCard(cards, "NVIDIA GeForce RTX 4070"));
-        Assert.Null(WindowsSensorSource.TakeCard(cards, "NVIDIA GeForce RTX 4070"));
+        Assert.Same(ti, WindowsSensorSource.TakeCard(cards, "NVIDIA GeForce RTX 4070 Ti", adapters));
+        Assert.Same(plain, WindowsSensorSource.TakeCard(cards, "NVIDIA GeForce RTX 4070", adapters));
+        Assert.Null(WindowsSensorSource.TakeCard(cards, "NVIDIA GeForce RTX 4070", adapters));
+    }
+
+    /// <summary>Le pilote ne décrit qu'une des deux cartes : ses mesures ne passent pas à l'autre, même listée la première par Windows.</summary>
+    [Fact]
+    public void The_measures_of_a_card_never_go_to_another_one()
+    {
+        var plain = new NvidiaGpuState { Name = "NVIDIA GeForce RTX 3080" };
+        List<NvidiaGpuState> cards = [plain];
+        string[] adapters = ["NVIDIA GeForce RTX 3080 Ti", "NVIDIA GeForce RTX 3080"];
+
+        Assert.Null(WindowsSensorSource.TakeCard(cards, adapters[0], adapters));
+        Assert.Same(plain, WindowsSensorSource.TakeCard(cards, adapters[1], adapters));
+
+        // Nom écrit autrement par Windows : le morceau de nom suffit encore, mais un nom vide ne désigne aucune carte.
+        Assert.Same(plain, WindowsSensorSource.TakeCard([plain], "NVIDIA GeForce RTX 3080 (essai)", ["NVIDIA GeForce RTX 3080 (essai)"]));
+        Assert.Null(WindowsSensorSource.TakeCard([new NvidiaGpuState { Name = "NVIDIA " }], "Carte d'essai", ["Carte d'essai"]));
     }
 
     [Fact]
@@ -332,6 +349,26 @@ public class ProcessTests
 
         Assert.Equal([new("0 C:", 100), new("1 D: E:", 0), new("2", 0)], disks);
         Assert.Equal(["C:", "D: E:", "n° 2"], disks.Select(d => d.Label()));
+    }
+
+    [Fact]
+    public void An_unread_graphics_load_is_said_and_never_counts_as_an_idle_card()
+    {
+        static GpuSensor Card(string name, double? load) => new(name, load, null, null, null, null, null, null, null, null);
+        static SensorSnapshot[] With(params GpuSensor[] cards) =>
+            [new SensorSnapshot { At = DateTimeOffset.UnixEpoch, CpuPercent = 5, DiskActivePercent = 2, Gpus = cards }];
+
+        Assert.Contains("n'a pas pu être lue", SlownessDiagnosis.UnreadGraphicsNote(With()), StringComparison.Ordinal);
+        Assert.Null(SlownessDiagnosis.UnreadGraphicsNote(With(Card("Carte A", 3))));
+        var note = SlownessDiagnosis.UnreadGraphicsNote(With(Card("Carte A", 3), Card("Carte B", null)));
+        Assert.EndsWith(": Carte B.", note, StringComparison.Ordinal);
+
+        // Une mesure manquée de temps en temps ne fait pas passer la carte pour non lue.
+        Assert.Null(SlownessDiagnosis.UnreadGraphicsNote([.. With(Card("Carte A", null)), .. With(Card("Carte A", 3))]));
+
+        // Une carte non lue ne cache pas celle qui est à pleine charge, et ne crée pas de cause à elle seule.
+        Assert.Equal("M09", SlownessDiagnosis.Analyze(With(Card("Carte A", 100), Card("Carte B", null)), [], ProcessCatalog.Default).Single().ModuleId);
+        Assert.Equal(0, SlownessDiagnosis.Analyze(With(Card("Carte B", null)), [], ProcessCatalog.Default).Single().Weight);
     }
 
     [Fact]

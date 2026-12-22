@@ -1207,6 +1207,7 @@ public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
             DiagnosisStatus = T("Diagnostic terminé : voici les causes principales, de la plus importante à la moins importante.")
                 + (SlownessDiagnosis.IncompleteNote(samples, ended) is { } incomplete ? " " + incomplete : string.Empty)
                 + (missed > 0 ? " " + T("Mesures ratées, absentes du bilan : {0}.", missed) : string.Empty)
+                + (SlownessDiagnosis.UnreadGraphicsNote(samples) is { } unread ? " " + unread : string.Empty)
                 + " " + SlownessDiagnosis.ThresholdNote;
         }
         catch (Exception ex)
@@ -1311,13 +1312,8 @@ public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
             return (TestOutcome.Good, T("Stable : aucune erreur de calcul en {0:0} s. Score : {1:0.0} tours par seconde.", result.Duration.TotalSeconds, result.Score) + comparison + instructions);
         }
 
-        var advice = hardwareErrors is null
-            ? " " + T("Le journal des erreurs matérielles (WHEA) n'a pas pu être lu : regardez-le dans l'Observateur d'événements avant de conclure.")
-            : ProcessorErrors(hardwareErrors.Processor, hardwareErrors) > 0
-                ? " " + T("Revenez aux réglages d'origine du BIOS si vous les avez changés (surcadençage, tension), vérifiez le refroidissement, puis refaites le test.")
-                : string.Empty;
         return (hardwareErrors is null ? TestOutcome.Incomplete : TestOutcome.Problem,
-            T("Aucune erreur de calcul en {0:0} s.", result.Duration.TotalSeconds) + note + advice
+            T("Aucune erreur de calcul en {0:0} s.", result.Duration.TotalSeconds) + note + HardwareErrorsAdvice(hardwareErrors)
                 + " " + T("Score : {0:0.0} tours par seconde.", result.Score) + comparison + instructions);
     }
 
@@ -1506,6 +1502,16 @@ public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
             + (count is { Memory: > 0 } ? " " + T("{0} erreur(s) de la mémoire vive notée(s) par Windows pendant le test : c'est la mémoire qui est à vérifier. Si un profil XMP ou EXPO est activé, revenez au profil mémoire d'origine dans le BIOS, puis refaites le test ; si les erreurs reviennent, une barrette est peut-être défaillante.", count.Memory) : string.Empty)
             + (count is { PciExpress: > 0 } ? " " + T("{0} erreur(s) matérielle(s) sur la liaison PCI Express pendant le test : une carte, un SSD ou un câble peut être en cause.", count.PciExpress) : string.Empty);
     }
+
+    /// <summary>
+    /// Que faire après un test sans erreur de calcul : revenir aux réglages d'origine si le processeur est en cause, ou regarder le journal
+    /// s'il n'a pas pu être lu. La mémoire vive et la liaison PCI Express ont déjà leur conseil dans <see cref="HardwareErrorsNote"/>.
+    /// </summary>
+    private static string HardwareErrorsAdvice(WheaCount? count) => count is null
+        ? " " + T("Le journal des erreurs matérielles (WHEA) n'a pas pu être lu : regardez-le dans l'Observateur d'événements avant de conclure.")
+        : ProcessorErrors(count.Processor, count) > 0
+            ? " " + T("Revenez aux réglages d'origine du BIOS si vous les avez changés (surcadençage, tension), vérifiez le refroidissement, puis refaites le test.")
+            : string.Empty;
 
     private async Task LoadGpuAdaptersAsync()
     {

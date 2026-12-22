@@ -93,7 +93,8 @@ public sealed class MonitorRecording(DateTimeOffset start)
     /// les erreurs relevées pendant le relevé (erreurs WHEA et erreurs de Windows depuis son début). Une mesure approchée n'est
     /// citée que si le relevé n'a aucune mesure du pilote de la même sorte.
     /// </summary>
-    public string Summary(int hardwareErrors, int pciExpressErrors, int windowsErrors, bool incomplete = false)
+    /// <param name="memoryErrors">Part de <paramref name="hardwareErrors"/> que Windows attribue à la mémoire vive : elle est nommée, avec son conseil.</param>
+    public string Summary(int hardwareErrors, int pciExpressErrors, int windowsErrors, bool incomplete = false, int memoryErrors = 0)
     {
         var text = new StringBuilder();
         text.AppendLine(T("Relevé de {0:hh\\:mm\\:ss}, {1} mesures.", Elapsed, Count));
@@ -130,7 +131,15 @@ public sealed class MonitorRecording(DateTimeOffset start)
                 : T("Aucune erreur matérielle (WHEA) pendant le relevé : bon signe de stabilité.")
             : hardwareErrors == pciExpressErrors
                 ? T("{0} erreur(s) matérielle(s) (WHEA) pendant le relevé, sur la liaison PCI Express, qui relie les cartes et les SSD : vérifiez la carte graphique, les SSD et leurs câbles.", hardwareErrors)
+            : hardwareErrors == memoryErrors
+                ? T("{0} erreur(s) de la mémoire vive notée(s) par Windows pendant le relevé : c'est la mémoire qui est à vérifier. Si un profil XMP ou EXPO est activé, revenez au profil mémoire d'origine dans le BIOS, puis refaites le relevé ; si les erreurs reviennent, une barrette est peut-être défaillante.", memoryErrors)
             : T("{0} erreur(s) matérielle(s) (WHEA) pendant le relevé, dont {1} du bus PCI Express : le PC n'est pas stable dans ces conditions (réglage trop poussé, température, alimentation ou matériel à vérifier).", hardwareErrors, pciExpressErrors));
+        if (memoryErrors > 0 && memoryErrors < hardwareErrors)
+        {
+            text.AppendLine();
+            text.Append(T("Dont erreurs de la mémoire vive : {0}. Si un profil XMP ou EXPO est activé, revenez au profil mémoire d'origine dans le BIOS, puis refaites le relevé ; si les erreurs reviennent, une barrette est peut-être défaillante.", memoryErrors));
+        }
+
         if (windowsErrors > 0)
         {
             text.AppendLine();

@@ -334,7 +334,7 @@ public sealed partial class MonitorViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(IsRecording));
         OnPropertyChanged(nameof(IsNotRecording));
         var errors = await Task.Run(() => ErrorWatch.Read(_logs, recording.Start.LocalDateTime));
-        RecordingSummary = await Task.Run(() => recording.Summary(errors.Hardware, errors.PciExpress, errors.Windows, errors.Incomplete));
+        RecordingSummary = await Task.Run(() => recording.Summary(errors.Hardware, errors.PciExpress, errors.Windows, errors.Incomplete, errors.Memory));
         RecordingStatus = T("Relevé terminé à {0:T}.", DateTime.Now);
     }
 
