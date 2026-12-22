@@ -136,6 +136,7 @@ public class GlanceTests
                 Row(("DeviceId", "0"), ("FriendlyName", "Disque Un"), ("MediaType", (ushort)4), ("BusType", (ushort)17), ("HealthStatus", (ushort)0)),
                 Row(("DeviceId", "1"), ("FriendlyName", "Disque Deux"), ("MediaType", (ushort)3), ("BusType", (ushort)11), ("HealthStatus", otherHealth)))
             .Answer(HardwareHealthModule.PartitionQuery, CimScopes.Storage, Row(("DiskNumber", 0u), ("DriveLetter", 'C')))
+            .Answer(DiskSetup.DiskQuery, CimScopes.Storage, Row(("Number", 0u), ("BusType", (ushort)17), ("Size", 500_107_862_016UL), ("IsBoot", true)))
             .Answer(HardwareHealthModule.ReliabilityQuery, CimScopes.Storage, [.. counters]);
         var context = TestContext.Create(
             cim: cim,

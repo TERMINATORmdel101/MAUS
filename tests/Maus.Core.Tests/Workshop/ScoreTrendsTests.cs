@@ -324,43 +324,12 @@ public class ScoreTrendsTests
 
     }
 
-    private static BenchmarkEntry Card(double celsius, int day, string? name) =>
-        MeasureHistory.Peak("gpu", "Carte graphique : température maximale", celsius, Day.AddDays(day), name);
-
-    /// <summary>Courbes des cartes graphiques : libellé, puis températures.</summary>
-    private static List<string> Curves(params BenchmarkEntry[] entries)
-    {
-        var cards = MeasureHistory.PerCard(entries);
-        return ScoreTrends.Kinds(cards).Select(kind =>
-        {
-            Assert.Equal("°C", ScoreTrends.Unit(kind));
-            Assert.DoesNotContain("autre pièce", ScoreTrends.DescribeCurve(cards, kind), StringComparison.Ordinal);
-            return MeasureHistory.Label(cards.Last(e => e.Kind == kind)) + " = " + string.Join(' ', ScoreTrends.Series(cards, kind).Select(e => e.Score));
-        }).ToList();
-    }
-
-    [Fact]
-    public void Two_cards_keep_their_own_curve_whichever_is_the_hottest()
-    {
-        const string label = "Carte graphique : température maximale";
-
-        Assert.Equal([label + " · Carte A = 70 60 75", label + " · Carte B = 50 65 55"],
-            Curves(Card(70, 0, "Carte A"), Card(50, 0, "Carte B"), Card(60, 1, "Carte A"), Card(65, 1, "Carte B"), Card(75, 2, "Carte A"), Card(55, 2, "Carte B")));
-
-        // Notées sans nom : elles suivent la première carte nommée, même remplacée plus tard.
-        Assert.Equal([label + " · Carte A = 70 72", label + " · Carte B = 60"], Curves(Card(70, 0, null), Card(72, 1, "Carte A"), Card(60, 2, "Carte B")));
-
-        // Deux cartes nommées le même jour : rien ne dit laquelle les anciennes mesures concernent.
-        Assert.Equal([label + " = 70 71", label + " · Carte A = 72", label + " · Carte B = 40"],
-            Curves(Card(70, 0, null), Card(71, 1, null), Card(72, 2, "Carte A"), Card(40, 2, "Carte B")));
-        Assert.Equal([label + " = 70 71"], Curves(Card(70, 0, null), Card(71, 1, null)));
-    }
-
     [Fact]
     public void A_curve_names_its_piece_once()
     {
         Assert.Equal("Santé : SSD A (usure)", MeasureHistory.Label(Wear(1, 0, "SSD A", "Santé : SSD A (usure)")));
-        Assert.Equal("Processeur : température maximale", MeasureHistory.Label(MeasureHistory.Peak("cpu", "Processeur : température maximale", 80, Day)));
+        Assert.Equal("Santé d'un disque · SSD A", MeasureHistory.Label(Wear(1, 0, "SSD A", "Santé d'un disque")));
+        Assert.Equal("Santé d'un disque", MeasureHistory.Label(Wear(1, 0, null, "Santé d'un disque")));
     }
 
     [Fact]

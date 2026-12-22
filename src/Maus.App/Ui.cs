@@ -577,7 +577,7 @@ public static class Ui
     /// <summary>« Historique » seul désigne la page des annulations (0.8.7) : ici, les résultats gardés des tests.</summary>
     public static string ScoreHistoryTitle => T("Mes résultats précédents");
 
-    public static string ScoreHistoryIntro => T("Les scores des tests terminés sans erreur sont gardés sur ce PC (rien n'est envoyé), avec quelques mesures des audits (usure des disques, batterie, températures) : la courbe montre l'effet d'un réglage, d'un nettoyage ou d'une mise à jour. Un test qui a trouvé une erreur n'y figure pas. Entre deux tests, un écart de quelques pour cent est normal.");
+    public static string ScoreHistoryIntro => T("Les scores des tests terminés sans erreur sont gardés sur ce PC (rien n'est envoyé), avec quelques mesures des audits (usure et température des disques, capacité de la batterie) : la courbe montre l'effet d'un réglage, d'un nettoyage ou d'une mise à jour. Un test qui a trouvé une erreur n'y figure pas. Entre deux tests, un écart de quelques pour cent est normal.");
 
     public static string WeeklyAudit => T("Audit automatique :");
 

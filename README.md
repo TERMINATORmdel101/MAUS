@@ -145,7 +145,8 @@ Version actuelle : **0.8.9** (25 décembre 2026), en **alpha** : à essayer d'ab
 - l'accueil simple de bout en bout (test, réparation en un bouton, annulation), la plupart des nouveautés de la 0.8.8 et des corrections de la 0.8.9 ;
 - la réparation DISM puis SFC avec sa progression, une mise à jour de logiciel par winget menée jusqu'au bout, une action sur le pilote graphique, PawnIO installé ou retiré sans droits, le bouton « Remettre en place », l'annulation de corrections après avoir réinstallé MAUS ;
 - une passe du benchmark lancée avec les droits administrateur, le benchmark complet en 1080p et en 720p ;
-- la capacité passée de la batterie sur un vrai portable, la fiche mémoire détaillée et le test Curve Optimizer sur un processeur AMD, les cartes graphiques AMD dédiées et Intel.
+- la capacité passée de la batterie sur un vrai portable, la fiche mémoire détaillée et le test Curve Optimizer sur un processeur AMD, les cartes graphiques AMD dédiées et Intel ;
+- l'information sur un disque interne que l'Explorateur ne montre pas (jamais initialisé, hors connexion ou sans lettre).
 
 Dernières versions (toutes sont dans [CHANGELOG.md](CHANGELOG.md)) :
 

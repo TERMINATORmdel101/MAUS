@@ -6,8 +6,8 @@ using static Maus.Core.Localization.Texts;
 namespace Maus.Core.Workshop;
 
 /// <summary>
-/// Mesures déjà lues par l'audit (usure et température des disques, capacité de la batterie) ou par l'atelier (température
-/// maximale), gardées pour une courbe sur plusieurs semaines (0.8.6). Une mesure d'audit par jour au plus.
+/// Mesures déjà lues par l'audit (usure et température des disques, capacité de la batterie), gardées pour une courbe sur
+/// plusieurs semaines (0.8.6). Une mesure par jour au plus.
 /// </summary>
 public static class MeasureHistory
 {
@@ -57,26 +57,11 @@ public static class MeasureHistory
         return entries;
     }
 
-    /// <summary>Température la plus haute vue pendant cette ouverture de l'atelier.</summary>
-    /// <param name="item">Nom de la pièce, quand le capteur le donne.</param>
-    public static BenchmarkEntry Peak(string component, string label, double celsius, DateTimeOffset at, string? item = null) =>
-        new(Prefix + component + ":" + Temperature, celsius, true, at, label, Item: item);
-
-    private const string GpuPeak = Prefix + "gpu:" + Temperature;
-
     /// <summary>
-    /// Donne sa courbe à chaque carte graphique : un PC peut en avoir plusieurs, toutes mesurées à chaque ouverture. Les températures
-    /// notées avant que MAUS ne garde le nom suivent la première carte nommée. Si plusieurs l'ont été ce jour-là, rien ne dit
-    /// laquelle elles concernent : elles gardent leur propre courbe, entière et sans nom.
+    /// Faux pour les températures les plus hautes du processeur et de la carte graphique, notées à la fermeture de l'atelier par des
+    /// versions précédentes : un PC au repos et un PC en jeu ne se comparent pas. Elles restent dans le fichier, sans courbe.
     /// </summary>
-    public static IReadOnlyList<BenchmarkEntry> PerCard(IReadOnlyList<BenchmarkEntry> entries)
-    {
-        ArgumentNullException.ThrowIfNull(entries);
-
-        var first = entries.Where(e => e.Kind == GpuPeak && e.Item is not null).GroupBy(e => e.At).MinBy(g => g.Key)?.ToList();
-        var unnamed = first is [var only] ? only.Item : null;
-        return entries.Select(e => e.Kind == GpuPeak && (e.Item ?? unnamed) is { } card ? e with { Kind = Prefix + "gpu:" + card + ":" + Temperature } : e).ToList();
-    }
+    public static bool HasCurve(string kind) => kind is not (Prefix + "cpu:" + Temperature or Prefix + "gpu:" + Temperature);
 
     /// <summary>Libellé de la courbe qui finit par cette mesure, avec le nom de la pièce s'il n'y est pas déjà.</summary>
     public static string Label(BenchmarkEntry last)

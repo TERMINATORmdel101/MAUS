@@ -183,11 +183,14 @@ public class PcFileTests
     [Fact]
     public void A_check_that_could_not_be_read_stays_not_read()
     {
-        var audit = new AuditSnapshot(At, "1", 80, [new("M11.disk-reliability", "M11", "Usure des disques", FindingStatus.Unknown)]);
+        var audit = new AuditSnapshot(At, "1", 80, [new("M11.disk-reliability", "M11", "Usure des disques", FindingStatus.Unknown), new("M11.disk-setup", "M11", "Disques non montrés", FindingStatus.Info)]);
 
         var text = PcFile.Build(Input() with { Audits = [audit] }, Privacy()).ToText();
 
         Assert.Contains("Usure des disques : non lu", text, StringComparison.Ordinal);
+
+        // Un disque absent de l'Explorateur ne dit rien de sa santé.
+        Assert.DoesNotContain("Disques non montrés", text, StringComparison.Ordinal);
     }
 
     [Fact]

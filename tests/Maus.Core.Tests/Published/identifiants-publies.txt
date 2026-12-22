@@ -164,6 +164,7 @@ M11.disk-*-health
 M11.disk-*-nvme
 M11.disk-*-reliability
 M11.disk-reliability
+M11.disk-setup
 M11.disks
 M11.firmware-throttling
 M11.free-space

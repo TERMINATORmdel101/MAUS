@@ -41,7 +41,7 @@ Ils sont dans `tests/Maus.Core.Tests/Modules/M02Repair/WindowsHealthModuleTests.
 1. Lance l'essai, et regarde-le échouer avant d'écrire la règle.
 2. `dotnet test tests/Maus.Core.Tests --filter "FullyQualifiedName~WindowsHealthModuleTests"`
 3. Les gardes : `dotnet test tests/Maus.Core.Tests --filter "FullyQualifiedName~EverythingRefusedTests|FullyQualifiedName~ThresholdNotesTests|FullyQualifiedName~CatalogFilesTests|FullyQualifiedName~SettingAllowlistTests|FullyQualifiedName~Published"`
-4. Les quatre PC inventés : `dotnet test tests/Maus.Core.Tests --filter "FullyQualifiedName~PcImaginaireTests"`. Ils tombent : c'est normal, la nouvelle règle dit quelque chose d'eux. Lance la commande du message, puis relis chaque ligne changée dans `tests/Maus.Core.Tests/Simple/Releves`.
+4. Les quatre PC inventés : `dotnet test tests/Maus.Core.Tests --filter "FullyQualifiedName~PcImaginaireTests"`. Ils tombent : c'est normal, la nouvelle règle dit quelque chose d'eux. Lance la commande du message, puis relis chaque ligne changée dans `tests/Maus.Core.Tests/Simple/Releves`. Une nouvelle question posée à Windows (WMI) doit recevoir une réponse dans `PcImaginaire.cs`, sinon ces PC la refusent.
 5. Tout : `powershell -NoProfile -ExecutionPolicy Bypass -File tools/verifier.ps1`
 6. En vrai, sans rien changer au PC : `dotnet run --project src/Maus.Cli -- --module M02`
 

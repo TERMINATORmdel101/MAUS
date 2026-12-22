@@ -21,7 +21,10 @@ public sealed partial class RiskyChangesAuditModule
     private const string PrivateProfile = "PRIVATE";
     private const string PublicProfile = "PUBLIC";
 
-    /// <summary>Clés de stratégie par profil ; « StandardProfile » est l'ancien nom du profil privé.</summary>
+    /// <summary>
+    /// Clés de stratégie, et le réseau sous lequel le constat les cite. « StandardProfile », l'ancienne clé, est citée sous le réseau privé ;
+    /// les réseaux où Windows l'applique sont dits dans <see cref="FirewallOnByPolicy"/>.
+    /// </summary>
     private static readonly (string Key, string Profile)[] FirewallPolicyProfiles =
     [
         ("DomainProfile", DomainProfile),
@@ -127,6 +130,9 @@ public sealed partial class RiskyChangesAuditModule
 
         var off = new SortedSet<string>(StringComparer.Ordinal);
         var offByPolicy = new SortedSet<string>(StringComparer.Ordinal);
+
+        // Une stratégie à 0 garde toujours l'alerte, même dans l'ancienne clé quand Windows l'ignore : la prudence est voulue, et la
+        // correction retire cette valeur.
         foreach (var (key, profile) in FirewallPolicyProfiles)
         {
             if (context.Registry.GetDword(Hklm, FirewallPolicyKey + key, "EnableFirewall") == 0)
@@ -137,14 +143,16 @@ public sealed partial class RiskyChangesAuditModule
         }
 
         var byPolicy = offByPolicy.Count > 0;
+        var onByPolicy = FirewallOnByPolicy(context);
 
         var profiles = CimQueryResult.Run(context.Cim, FirewallProfileQuery, CimScopes.StandardCimv2);
         foreach (var row in profiles.Rows ?? [])
         {
-            // Enabled vaut 0 (non), 1 (oui) ou 2 (non configuré, donc actif par défaut).
-            if (row.GetBool("Enabled") == false)
+            // Enabled vaut 0 (non), 1 (oui) ou 2 (non configuré, donc actif par défaut). C'est le réglage local : une stratégie l'emporte.
+            var name = row.GetString("Name")?.Trim().ToUpperInvariant() ?? string.Empty;
+            if (row.GetBool("Enabled") == false && !onByPolicy.Contains(name))
             {
-                off.Add(row.GetString("Name")?.Trim().ToUpperInvariant() ?? string.Empty);
+                off.Add(name);
             }
         }
 
@@ -202,6 +210,33 @@ public sealed partial class RiskyChangesAuditModule
         // L'étape Plan ne fait que supprimer les stratégies EnableFirewall = 0 : un profil coupé hors stratégie se réactive dans
         // Sécurité Windows, MAUS ne le répare pas seul.
         return deviation with { Fixable = deviation.Fixable && byPolicy, FormerCurrent = former };
+    }
+
+    /// <summary>
+    /// Profils dont une stratégie allume le pare-feu : elle l'emporte sur le réglage local (EnableFirewall, Firewall CSP, Microsoft Learn).
+    /// « StandardProfile » vaut pour les réseaux privé et public, et Windows l'ignore dès que la clé de l'un des deux existe ([MS-GPFAS],
+    /// Per-Profile Policy Configuration Options). Aucun sur Windows Famille, où l'effet d'une stratégie n'est pas garanti, ni si l'édition
+    /// est illisible : l'alerte reste.
+    /// </summary>
+    private static HashSet<string> FirewallOnByPolicy(AuditContext context)
+    {
+        var on = new HashSet<string>(StringComparer.Ordinal);
+        if (context.Windows.IsHomeEdition || context.Windows.EditionId.Length == 0)
+        {
+            return on;
+        }
+
+        var registry = context.Registry;
+        bool IsOn(string key) => registry.GetDword(Hklm, FirewallPolicyKey + key, "EnableFirewall") == 1;
+        on.UnionWith(FirewallPolicyProfiles.Where(p => p.Key != "StandardProfile" && IsOn(p.Key)).Select(p => p.Profile));
+        if (IsOn("StandardProfile")
+            && !registry.KeyExists(Hklm, FirewallPolicyKey + "PrivateProfile")
+            && !registry.KeyExists(Hklm, FirewallPolicyKey + "PublicProfile"))
+        {
+            on.UnionWith([PrivateProfile, PublicProfile]);
+        }
+
+        return on;
     }
 
     private static string FirewallNetworkLabel(string code) => code switch

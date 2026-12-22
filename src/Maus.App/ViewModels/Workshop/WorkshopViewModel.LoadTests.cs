@@ -459,7 +459,8 @@ public sealed partial class WorkshopViewModel
             CombinedVramState.NotTested => (TestOutcome.Incomplete, T("Processeur sans erreur, mais la mémoire vidéo n'a pas pu être testée ({0}) : la charge n'a pas été combinée, donc pas de verdict. Fermez les jeux et applications 3D, puis relancez le test.", failure) + unread),
             CombinedVramState.Partial => (TestOutcome.Incomplete, T("Processeur et mémoire vidéo sans erreur, mais la carte graphique a refusé de continuer {0} fois ({1}) : la charge n'a été combinée qu'une partie du temps, donc pas de verdict complet. Si l'écran est devenu noir un instant, le pilote a été réinitialisé, ce qui peut venir d'une instabilité sous charge : relancez le test, et si cela se répète, revenez aux réglages d'origine.", memory.Failures, failure) + unread),
             _ when hardwareErrors is null => (TestOutcome.Incomplete, T("Aucune erreur de calcul du processeur ni de la mémoire vidéo.") + unread),
-            _ => (TestOutcome.Good, T("Aucune erreur en 5 minutes de charge combinée.")),
+            // VramTest n'envoie à la carte que des copies par le bus : ce verdict ne dit rien de sa puissance de calcul.
+            _ => (TestOutcome.Good, T("Aucune erreur en 5 minutes de charge combinée.") + " " + T("La carte graphique n'a fait que des copies de mémoire : pour l'éprouver, lancez aussi le benchmark.")),
         };
     }
 

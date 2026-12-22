@@ -57,13 +57,13 @@ public sealed partial class WorkshopViewModel
         [
             .. ScoreHistory.Load(),
             .. BenchmarkHistory.CreateHealth().Load().Where(e => ScoreTrends.IsWeeklyHealth(e.Kind)),
-            .. MeasureHistory.PerCard(BenchmarkHistory.CreateMeasures().Load()),
+            .. BenchmarkHistory.CreateMeasures().Load().Where(e => MeasureHistory.HasCurve(e.Kind)),
         ];
         var selected = ScoreKind?.Value;
         ScoreKinds.Clear();
         foreach (var kind in ScoreTrends.Kinds(_scoreEntries))
         {
-            // Une mesure (disque, batterie, température) porte son nom dans sa dernière entrée.
+            // Une mesure (disque, batterie) porte son nom dans sa dernière entrée.
             var label = MeasureHistory.IsMeasure(kind) ? MeasureHistory.Label(_scoreEntries.Last(e => e.Kind == kind)) : ScoreTrends.Label(kind);
             ScoreKinds.Add(new TestOption<string>(label, kind));
         }

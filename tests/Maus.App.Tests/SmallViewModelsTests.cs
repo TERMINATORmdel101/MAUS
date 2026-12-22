@@ -439,31 +439,55 @@ public sealed class SmallViewModelsTests
         Assert.Contains(workshop.SpaceEntries, e => e.Name == "ferme (illisible)");
     });
 
+    /// <summary>
+    /// Au repos ou en jeu, la température la plus haute d'une ouverture ne se compare pas : MAUS ne la note plus. Un fichier qui en
+    /// contient se relit, garde toutes ses lignes et ne montre que les courbes des disques et de la batterie.
+    /// </summary>
     [Fact]
-    public void Each_card_keeps_its_own_highest_temperature()
+    public void The_highest_temperatures_have_no_curve_and_an_older_file_is_still_read() => UiThread.Run(() =>
     {
-        static Maus.Core.Workshop.SensorSnapshot Cards(double? first, double? second) => new()
-        {
-            At = DateTimeOffset.Now,
-            Gpus =
+        var path = Path.Combine(Maus.Core.Platform.UserData.Folder, "measures-history.json");
+        var before = File.Exists(path) ? File.ReadAllBytes(path) : null;
+        const string older = """
             [
-                new Maus.Core.Workshop.GpuSensor("Carte A", null, first, null, null, null, null, null, null, null),
-                new Maus.Core.Workshop.GpuSensor("Carte B", null, second, null, null, null, null, null, null, null),
-            ],
-        };
-        UiThread.Run(() =>
+              { "Kind": "measure:cpu:temperature", "Score": 88, "Stable": true, "At": "2026-11-20T18:00:00+01:00", "Detail": "Processeur : température maximale" },
+              { "Kind": "measure:gpu:temperature", "Score": 45, "Stable": true, "At": "2026-11-20T18:00:00+01:00", "Detail": "Carte graphique : température maximale" },
+              { "Kind": "measure:gpu:temperature", "Score": 71, "Stable": true, "At": "2026-11-21T18:00:00+01:00", "Detail": "Carte graphique : température maximale", "Item": "Carte A" },
+              { "Kind": "measure:M11.disk-0-nvme:temperature", "Score": 41, "Stable": true, "At": "2026-11-21T18:00:00+01:00", "Detail": "Santé : SSD A (température)", "Item": "SSD A" },
+              { "Kind": "measure:M11.disk-0-nvme:wear", "Score": 3, "Stable": true, "At": "2026-11-21T18:00:00+01:00", "Detail": "Santé : SSD A (usure)", "Item": "SSD A" }
+            ]
+            """;
+        try
         {
-            var live = new LiveViewModel();
-            live.Add(Cards(null, null));
-            Assert.Empty(live.TakePeakGpus());
-            live.Add(Cards(50, 71));
-            live.Add(Cards(60, 40));
-            live.Add(Cards(null, null));
-            Assert.Equal(new Dictionary<string, double> { ["Carte A"] = 60, ["Carte B"] = 71 }, live.TakePeakGpus());
-            Assert.Empty(live.TakePeakGpus());
-            return Task.CompletedTask;
-        });
-    }
+            File.WriteAllText(path, older);
+            using var bench = new TestBench();
+            using (var workshop = new WorkshopViewModel((_, _) => true, bench.Store))
+            {
+                _ = Call(workshop, "LoadScoreHistory");
+                Assert.Equal(["Santé : SSD A (température)", "Santé : SSD A (usure)"],
+                    workshop.ScoreKinds.Where(k => k.Value.StartsWith(Maus.Core.Workshop.MeasureHistory.Prefix, StringComparison.Ordinal)).Select(k => k.Label));
+                workshop.Live.Add(new Maus.Core.Workshop.SensorSnapshot
+                {
+                    At = DateTimeOffset.Now,
+                    CpuTemperatureC = 92,
+                    Gpus = [new Maus.Core.Workshop.GpuSensor("Carte A", null, 80, null, null, null, null, null, null, null)],
+                });
+            }
+
+            Assert.Equal(older, File.ReadAllText(path));
+            Assert.Equal(5, Maus.Core.Workshop.BenchmarkHistory.CreateMeasures().Load().Count);
+        }
+        finally
+        {
+            File.Delete(path);
+            if (before is not null)
+            {
+                File.WriteAllBytes(path, before);
+            }
+        }
+
+        return Task.CompletedTask;
+    });
 
     private sealed class FakePinger : Maus.Core.Workshop.IPinger
     {
@@ -1593,7 +1617,10 @@ public sealed class SmallViewModelsTests
         Assert.Equal(TestOutcome.Problem, cpuProblem);
         Assert.Contains("processeur avec erreurs, mémoire vidéo non testée", cpuProblemText, StringComparison.Ordinal);
 
-        Assert.Equal(TestOutcome.Good, WorkshopViewModel.CombinedVerdict(cpuGood, verified, new(0, 0)).Outcome);
+        // La réussite dit aussi ce que la carte graphique n'a pas fait.
+        var (good, goodText) = WorkshopViewModel.CombinedVerdict(cpuGood, verified, new(0, 0));
+        Assert.Equal(TestOutcome.Good, good);
+        Assert.Equal("Aucune erreur en 5 minutes de charge combinée. La carte graphique n'a fait que des copies de mémoire : pour l'éprouver, lancez aussi le benchmark.", goodText);
         var (partly, partlyText) = WorkshopViewModel.CombinedVerdict(cpuGood, partial, new(0, 0));
         Assert.Equal(TestOutcome.Incomplete, partly);
         Assert.Contains("refusé de continuer 1 fois", partlyText, StringComparison.Ordinal);

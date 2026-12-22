@@ -272,6 +272,7 @@ internal sealed class PcImaginaire
             .Answer(HardwareHealthModule.DiskQuery, CimScopes.Storage, disk)
             .Answer(HardwareInventoryReader.DiskQuery, CimScopes.Storage, disk)
             .Answer(HardwareHealthModule.PartitionQuery, CimScopes.Storage, Row(("DiskNumber", 0u), ("DriveLetter", 'C')))
+            .Answer(DiskSetup.DiskQuery, CimScopes.Storage, Row(("Number", 0u), ("BusType", (ushort)17), ("Size", 1_000_204_886_016UL), ("IsBoot", true)))
             .Answer(HardwareHealthModule.ReliabilityQuery, CimScopes.Storage, Row(
                 ("DeviceId", "0"), ("Wear", (byte)3), ("Temperature", (byte)38), ("TemperatureMax", (byte)70), ("ReadErrorsUncorrected", 0UL), ("ReadLatencyMax", 20u), ("PowerOnHours", 1200u)))
             .Answer(HardwareProfileBuilder.VideoControllerQuery, Row(

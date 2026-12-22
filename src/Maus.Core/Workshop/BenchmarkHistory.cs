@@ -38,7 +38,7 @@ public sealed class BenchmarkHistory(string path, Action<TimeSpan>? wait = null,
     public static BenchmarkHistory CreateHealth() =>
         new(Path.Combine(UserData.Folder, "health-history.json"));
 
-    /// <summary>Mesures gardées dans le temps (disques, batterie, températures), à part : elles sont plus nombreuses.</summary>
+    /// <summary>Mesures gardées dans le temps (disques, batterie), à part : elles sont plus nombreuses.</summary>
     public static BenchmarkHistory CreateMeasures() =>
         new(Path.Combine(UserData.Folder, "measures-history.json"), maxEntries: 2000);
 

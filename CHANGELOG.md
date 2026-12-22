@@ -28,6 +28,16 @@ Déjà écrit, pas encore publié.
 - Quand un relevé vient de s'arrêter, MAUS attend que son bilan soit complet avant de changer de langue.
 - L'alerte de l'audit de la semaine restée sans réponse ne disparaît plus si vous changez de langue avant d'avoir fait un audit.
 
+### Audit et constats
+
+- **Un disque interne que l'Explorateur ne montre pas** est maintenant signalé, comme simple information, avec la raison : jamais initialisé, hors connexion, sans volume, sans lettre, ou avec seulement des partitions de démarrage ou de récupération. MAUS rappelle d'abord qu'initialiser ou formater un disque efface tout, et n'en prépare aucun lui-même.
+- **Pare-feu allumé par un réglage imposé à Windows** (PC géré, modèle de sécurité) : MAUS ne l'annonce plus coupé quand seul le réglage local est sur « coupé ». Un réseau vraiment coupé reste signalé, et rien ne change sur Windows Famille.
+
+### Atelier
+
+- **Charge combinée** : quand le test réussit, MAUS rappelle que la carte graphique n'a fait que des copies de mémoire. Pour l'éprouver, il faut aussi lancer le benchmark.
+- **Mes résultats précédents** : les courbes de température maximale du processeur et de la carte graphique sont retirées. Elles mélangeaient des moments de repos et de jeu, et ne permettaient aucune conclusion. L'usure et la température des disques et la capacité de la batterie gardent leur courbe.
+
 ## 0.8.9 — 25/12/2026 — la version corrigée : plusieurs centaines de corrections, dans toutes les pages
 
 Pas de grande nouveauté : MAUS a été relu en entier par Claude (une IA d'Anthropic), page par page et contrôle par contrôle, et ce qui était faux, flou ou coupé a été corrigé. Trois idées reviennent partout : MAUS n'affirme que ce qu'il a lu, il dit ce qui s'est passé quand quelque chose échoue, et le même problème n'est compté qu'une fois. Si vous venez de la 0.8.8, les corrections de la 0.8.8.1 sont comprises. Le moteur administrateur garde ses 31 opérations.

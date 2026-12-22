@@ -128,6 +128,19 @@ public class HardwareHealthModuleTests
         Assert.Equal(FindingStatus.Info, Status(findings, "M11.trim"));
     }
 
+    /// <summary>Un second disque jamais préparé : « sain », et une information dit pourquoi l'Explorateur ne le montre pas.</summary>
+    [Fact]
+    public async Task A_disk_missing_from_file_explorer_is_an_information()
+    {
+        var cim = BaseCim(NvmeDisk()).Answer(DiskSetup.DiskQuery, CimScopes.Storage,
+            Row(("Number", 1u), ("FriendlyName", "Modele B"), ("PartitionStyle", (ushort)0), ("IsOffline", false), ("NumberOfPartitions", 0u), ("Size", 2_000_398_934_016UL), ("BusType", (ushort)11), ("IsBoot", false)));
+
+        var findings = await Detect(TestContext.Create(cim: cim, commands: Trim(FrenchTrimOn), files: Drive()));
+
+        Assert.Equal(FindingStatus.Info, Status(findings, "M11.disk-setup"));
+        Assert.DoesNotContain(await Detect(Context(NvmeDisk(), trimOutput: FrenchTrimOn)), f => f.Id == "M11.disk-setup");
+    }
+
     /// <summary>Deux disques du même modèle : les titres disent lequel est lequel, d'après ses partitions quand elles sont lues.</summary>
     [Theory]
     [InlineData(17, true, "0, lecteur C:", "1, lecteurs D: et E:", "2 dans Gestion des disques", "3")]
@@ -792,6 +805,7 @@ public class HardwareHealthModuleTests
         .Answer(HardwareHealthModule.PartitionQuery, CimScopes.Storage,
             Row(("DiskNumber", 0u), ("DriveLetter", '\0')),
             Row(("DiskNumber", 0u), ("DriveLetter", 'C')))
+        .Answer(DiskSetup.DiskQuery, CimScopes.Storage, Row(("Number", 0u), ("BusType", (ushort)17), ("Size", 500_107_862_016UL), ("IsBoot", true)))
         .Answer(HardwareHealthModule.MemoryQuery,
             Row(("Capacity", 8_589_934_592UL), ("ConfiguredClockSpeed", 3467u), ("Speed", 3467u), ("DeviceLocator", "ChannelA-DIMM1"), ("BankLabel", "BANK 1"), ("SMBIOSMemoryType", 26u)),
             Row(("Capacity", 8_589_934_592UL), ("ConfiguredClockSpeed", 3467u), ("Speed", 3467u), ("DeviceLocator", "ChannelB-DIMM1"), ("BankLabel", "BANK 3"), ("SMBIOSMemoryType", 26u)));

@@ -87,6 +87,10 @@ public sealed class HardwareHealthModule : IAuditModule
             var covered = nvme.Select(x => ReliabilityId(x.Disk)).ToHashSet(StringComparer.Ordinal);
             findings.AddRange(DetectReliability(context.Cim, disks, covered).Where(f => f.Status != FindingStatus.Unknown || !covered.Contains(f.Id)));
             findings.AddRange(nvme.Select(x => x.Finding!));
+            if (DiskSetup.Detect(context.Cim) is { } setup)
+            {
+                findings.Add(setup);
+            }
         }
 
         findings.Add(await DetectTrimAsync(context.Commands, disks, cancellationToken).ConfigureAwait(false));

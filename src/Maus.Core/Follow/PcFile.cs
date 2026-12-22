@@ -231,7 +231,8 @@ public static class PcFile
                 : T("D'après l'audit du {0}, fait sans droits administrateur.", Date(audit.At, "d")));
     }
 
-    private static bool IsDiskFinding(SnapshotFinding finding) => finding.Id.StartsWith(DiskFindingPrefix, StringComparison.Ordinal);
+    /// <summary>Un disque absent de l'Explorateur ne dit rien de sa santé.</summary>
+    private static bool IsDiskFinding(SnapshotFinding finding) => finding.Id.StartsWith(DiskFindingPrefix, StringComparison.Ordinal) && finding.Id != DiskSetup.FindingId;
 
     private static HtmlPageSection Battery(PcFileInput input)
     {

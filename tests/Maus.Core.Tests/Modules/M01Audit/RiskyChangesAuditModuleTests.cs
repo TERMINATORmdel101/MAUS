@@ -753,6 +753,83 @@ public class RiskyChangesAuditModuleTests
         Assert.Contains("EnableFirewall = 0", byPolicy.Explanation, StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// Une stratégie qui allume le pare-feu l'emporte sur le réglage local (Firewall CSP) ; tout autre réseau coupé reste signalé.
+    /// « + » : allumé par la stratégie, « - » : coupé par la stratégie, « = » : clé présente sans EnableFirewall.
+    /// </summary>
+    [Theory]
+    [InlineData("Public", "PublicProfile+", null)]
+    [InlineData("Domain Private Public", "DomainProfile+ PrivateProfile+ PublicProfile+", null)]
+    [InlineData("Private Public", "PublicProfile+", "coupé pour : réseau privé (maison)")]
+    [InlineData("Domain", "PublicProfile+", "coupé pour : réseau d'entreprise (domaine)")]
+    [InlineData("Public", "PublicProfile-", "coupé pour : réseau public (café, hôtel) (réglage imposé à Windows)")]
+    [InlineData("", "PublicProfile-", "coupé pour : réseau public (café, hôtel) (réglage imposé à Windows)")]
+    [InlineData("Private", "PrivateProfile+ StandardProfile-", "coupé pour : réseau privé (maison) (réglage imposé à Windows)")] // Prudence voulue : une ancienne clé à 0 garde l'alerte, même quand Windows l'ignore.
+    [InlineData("", "PrivateProfile+ StandardProfile-", "coupé pour : réseau privé (maison) (réglage imposé à Windows)")] // De même, réglage local allumé.
+    [InlineData("Private", "PrivateProfile- StandardProfile+", "coupé pour : réseau privé (maison) (réglage imposé à Windows)")]
+    [InlineData("Private Public", "StandardProfile+", null)] // Ancienne clé seule : elle vaut pour les réseaux privé et public.
+    [InlineData("Domain", "StandardProfile+", "coupé pour : réseau d'entreprise (domaine)")]
+    [InlineData("Private", "StandardProfile+ PublicProfile+", "coupé pour : réseau privé (maison)")] // Ancienne clé ignorée par Windows.
+    [InlineData("Public", "StandardProfile+ PrivateProfile=", "coupé pour : réseau public (café, hôtel)")]
+    public async Task A_policy_that_turns_the_firewall_on_wins_over_the_local_setting(string offLocally, string policies, string? expected)
+    {
+        var pc = FirewallPc(offLocally, policies);
+
+        var findings = await pc.RunAsync();
+        var finding = findings.Single(f => f.Id == "M01.firewall");
+
+        Assert.Equal(expected ?? "activé pour tous les réseaux", finding.Current);
+        Assert.Equal(expected is null, finding.Status == FindingStatus.Ok);
+
+        // La correction ne retire que les stratégies qui coupent le pare-feu, jamais celles qui l'allument.
+        var removed = pc.Module.Plan(pc.CreateContext(), findings).Where(c => c.Id == "M01.firewall").SelectMany(c => c.Writes).Select(w => w.Key.Path!.Split('\\')[^1]);
+        Assert.Equal(policies.Split(' ').Where(p => p.EndsWith('-')).Select(p => p[..^1]), removed);
+    }
+
+    /// <summary>L'effet des stratégies n'est pas garanti sur Windows Famille, ni connu si l'édition est illisible : l'alerte reste.</summary>
+    [Theory]
+    [InlineData("Core")]
+    [InlineData("CoreSingleLanguage")]
+    [InlineData("")]
+    public async Task On_windows_home_a_firewall_off_locally_stays_flagged_despite_a_policy(string edition)
+    {
+        var pc = FirewallPc("Public", "PublicProfile+");
+        pc.Windows = pc.Windows with { EditionId = edition };
+
+        var finding = await pc.RunAsync("M01.firewall");
+
+        Assert.Equal(FindingStatus.Problem, finding.Status);
+        Assert.Equal("coupé pour : réseau public (café, hôtel)", finding.Current);
+    }
+
+    /// <summary>Réglage local illisible : une stratégie qui allume le pare-feu d'un réseau ne suffit pas à dire « conforme ».</summary>
+    [Fact]
+    public async Task An_unreadable_firewall_stays_unknown_despite_a_policy()
+    {
+        var pc = FirewallPc(string.Empty, "PublicProfile+");
+        pc.Cim.Throw(RiskyChangesAuditModule.FirewallProfileQuery, new MausAccessDeniedException("refusé"), CimScopes.StandardCimv2);
+
+        Assert.Equal(FindingStatus.Unknown, (await pc.RunAsync("M01.firewall")).Status);
+    }
+
+    private static M01Pc FirewallPc(string offLocally, string policies)
+    {
+        var pc = new M01Pc();
+        Dictionary<string, object?> Local(string name) => M01Pc.Profile(name, (ushort)(offLocally.Contains(name, StringComparison.Ordinal) ? 0 : 1));
+        pc.Cim.Answer(RiskyChangesAuditModule.FirewallProfileQuery, CimScopes.StandardCimv2, Local("Domain"), Local("Private"), Local("Public"));
+        foreach (var policy in policies.Split(' '))
+        {
+            var path = @"SOFTWARE\Policies\Microsoft\WindowsFirewall\" + policy[..^1];
+            pc.Registry.EnsureKey(Hklm, path);
+            if (policy[^1] != '=')
+            {
+                pc.Registry.Set(Hklm, path, "EnableFirewall", policy[^1] == '+' ? 1 : 0);
+            }
+        }
+
+        return pc;
+    }
+
     [Fact]
     public async Task Uac_prompt_without_secure_desktop_is_a_warning()
     {

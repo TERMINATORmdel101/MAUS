@@ -733,35 +733,10 @@ public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
     /// <summary>Fermeture : comme <see cref="Stop"/>, qui rend aussi les ressources de Windows (pilote, requêtes PDH).</summary>
     public void Dispose() => Stop();
 
-    /// <summary>Note la température la plus haute vue en direct, pour la courbe sur plusieurs semaines. Un échec est sans conséquence.</summary>
-    private void RecordPeakTemperatures()
-    {
-        try
-        {
-            var history = BenchmarkHistory.CreateMeasures();
-            var now = DateTimeOffset.Now;
-            if (Live.TakePeakCpu() is { } cpu)
-            {
-                history.Add(MeasureHistory.Peak("cpu", T("Processeur : température maximale"), cpu, now));
-            }
-
-            // La même date pour toutes les cartes de cette ouverture : MeasureHistory.PerCard s'y fie.
-            foreach (var (card, celsius) in Live.TakePeakGpus())
-            {
-                history.Add(MeasureHistory.Peak("gpu", T("Carte graphique : température maximale"), celsius, now, card));
-            }
-        }
-        catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException)
-        {
-            Maus.Core.Diagnostics.Breadcrumbs.Add("températures maximales non enregistrées");
-        }
-    }
-
     /// <summary>Arrête les mesures et un test en cours (fermeture de la fenêtre, changement de langue).</summary>
     public void Stop()
     {
         _stopped = true;
-        RecordPeakTemperatures();
         _isActive = false;
         _monitorOpen = false;
         if (_stopTest is not null)
