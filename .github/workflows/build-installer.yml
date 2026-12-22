@@ -8,6 +8,15 @@ name: Installateur
 
 on:
   workflow_dispatch:
+    inputs:
+      panne:
+        description: "Panne provoquée après l'installation, pour vérifier que le travail « essai » échoue bien"
+        type: choice
+        default: aucune
+        options:
+          - aucune
+          - fichier-manquant
+          - boite-erreur
   push:
     branches: [main]
     paths:
@@ -94,3 +103,33 @@ jobs:
             artifacts/installer/MAUS-*-installation.exe.sha256
             artifacts/installer/MAUS-*-programme.sha256
           if-no-files-found: error
+
+  # Une machine neuve installe le fichier fabriqué et ouvre MAUS avant les gens. Seul l'écran de bienvenue est prouvé, avec les
+  # droits administrateur, sur Windows Server : ni la fenêtre principale, ni Windows 11 (tools/essai-installation.ps1).
+  essai:
+    needs: installateur
+    # Même image fixe que ci-dessus.
+    runs-on: windows-2025
+    timeout-minutes: 15
+    # Au début, un échec se voit sur la page du passage mais ne bloque rien. À retirer après quelques passages identiques, et
+    # après avoir vu les deux pannes provoquées échouer (« Run workflow », choix « panne »).
+    continue-on-error: true
+    permissions:
+      contents: read
+    steps:
+      - name: Code du dépôt
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Installateur fabriqué ci-dessus
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: MAUS-installation
+          path: artifacts/installer
+
+      - name: Installer, ouvrir, fermer, désinstaller
+        shell: pwsh
+        env:
+          PANNE: ${{ inputs.panne }}
+        run: ./tools/essai-installation.ps1 -Dossier artifacts/installer -Panne $env:PANNE

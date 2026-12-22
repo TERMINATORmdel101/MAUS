@@ -254,7 +254,7 @@ L'application graphique (`src/Maus.App`) s'ouvre sans droits administrateur et l
 | `docs` | Document de conception de la sécurité du moteur, guides pour modifier MAUS (`docs/guides`), entretien (`docs/entretien.md`), captures d'écran |
 | `assets` | Logo |
 | `licenses` | Textes de la LGPL-2.1 (modules PawnIO) et de l'Apache-2.0 (HidSharp) |
-| `.github` | Fabrication de l'installateur et du paquet du Store, tests, analyse CodeQL, rappel mensuel des catalogues, Dependabot, modèles de tickets |
+| `.github` | Fabrication de l'installateur (puis essai sur une machine neuve : installer, ouvrir, désinstaller) et du paquet du Store, tests, analyse CodeQL, rappel mensuel des catalogues, Dependabot, modèles de tickets |
 | `third-party` | PresentMon (outil d'Intel, licence MIT, qui mesure les images par seconde) et sa licence, livrés avec MAUS |
 
 ## Contribuer

@@ -132,7 +132,7 @@ Attends la fiche du fabricant. Cinq endroits :
 
 - .NET 10 est corrigé jusqu'au **14/11/2028**. .NET 11 s'arrête **le même jour** : le sauter. Passer à .NET 12 entre janvier et octobre 2028 (dates lues le 22/12/2026 dans `releases-index.json` ; à relire).
 - La version est écrite dans `global.json`, dans sept projets (`net10.0-windows…` : `src/Maus.Core`, `Maus.App`, `Maus.Bench`, `Maus.Cli` et les trois de `tests`), dans `installer/msix/msix-tools.csproj`, et dans `dotnet-version` de `build-installer.yml`, `build-msix.yml`, `codeql.yml` et `tests.yml`.
-- Après le changement : `dotnet restore Maus.slnx --force-evaluate`, contrôle complet, puis essai de l'installateur sur un PC propre.
+- Après le changement : `dotnet restore Maus.slnx --force-evaluate`, contrôle complet, puis essai de l'installateur sur un PC propre. Le travail « essai » du workflow « Installateur » installe et ouvre déjà MAUS sur une machine de GitHub, mais il ne prouve que l'écran de bienvenue, sur Windows Server.
 
 ## Le reste, chaque trimestre
 

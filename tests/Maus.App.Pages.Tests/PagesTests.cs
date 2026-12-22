@@ -408,6 +408,9 @@ public sealed class PagesTests(HiddenMaus maus) : IClassFixture<HiddenMaus>
         {
             var window = new WelcomeWindow(offerModes);
             await ShowAsync(window, nameof(WelcomeWindow), new Size(640, 1000));
+
+            // L'essai d'installation de GitHub reconnaît MAUS à ce titre exact (InstallationTrialTests).
+            Assert.Equal("Bienvenue dans MAUS", window.Title);
             var content = (FrameworkElement)window.Content;
 
             // Aussi loin du bord à droite qu'à gauche, même après le passage de PageScroll.
