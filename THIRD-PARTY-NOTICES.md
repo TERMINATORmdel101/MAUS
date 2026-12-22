@@ -44,7 +44,7 @@ MAUS (GPL-3.0-only) utilise les bibliothèques libres suivantes, sans les modifi
 
 **Inno Setup 7** (Jordan Russell et Martijn Laan, https://jrsoftware.org/isinfo.php) : fabrique l'installateur publié sur GitHub, que winget utilise aussi. Son programme de désinstallation (`unins000.exe`) reste dans le dossier de MAUS. Le paquet du Microsoft Store n'en contient pas.
 
-Le texte de la MPL-2.0 : https://mozilla.org/MPL/2.0/. Les fichiers couverts par la MPL-2.0 restent sous cette licence ; MAUS n'en modifie aucun. Le texte de l'Apache-2.0, licence de HidSharp (Copyright 2010-2025 James F. Bellinger) : https://www.apache.org/licenses/LICENSE-2.0.
+Le texte de la MPL-2.0 : https://mozilla.org/MPL/2.0/. Les fichiers couverts par la MPL-2.0 restent sous cette licence ; MAUS n'en modifie aucun. Le texte de l'Apache-2.0, licence de HidSharp (Copyright 2010-2025 James F. Bellinger), est dans `licenses/Apache-2.0.txt`, livré avec MAUS ; c'est le fichier `LICENSE.txt` du paquet HidSharp, sans modification.
 
 **Pilote PawnIO** (namazso, https://github.com/namazso/PawnIO) : il n'est **pas** distribué avec MAUS. L'utilisateur l'installe s'il le souhaite, par winget (`namazso.PawnIO`), depuis l'Atelier, et peut le retirer de la même façon. Les modules PawnIO signés livrés avec MAUS sont les douze inclus dans LibreHardwareMonitorLib (même projet PawnIO.Modules et même licence LGPL-2.1-or-later que les suivants), plus les cinq modules officiels ci-dessous.
 

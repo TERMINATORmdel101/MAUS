@@ -1,0 +1,304 @@
+using System.Collections;
+using System.Globalization;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Data;
+using System.Windows.Interop;
+using System.Windows.Markup;
+using System.Windows.Media;
+using System.Windows.Threading;
+using Maus.App.Appearance;
+using Maus.App.Tests;
+using Maus.App.ViewModels;
+using Maus.App.ViewModels.Workshop;
+using Maus.App.Views;
+using Maus.Core;
+using Maus.Core.Fixes;
+using Maus.Core.Modules.M20Software;
+using Maus.Core.Preferences;
+using Maus.Core.Reporting;
+
+namespace Maus.App.Pages.Tests;
+
+/// <summary>
+/// Chaque page de MAUS se charge, avec ses vraies ressources : une ressource hors de portée, une valeur du mauvais type ou une
+/// liaison mal écrite se voit ici, et non à l'ouverture de la page chez l'utilisateur. Les listes du matériel, des mesures, des
+/// processus, des pilotes et des barrettes montrent un PC inventé (<see cref="InventedPc"/>). Ne sont pas contrôlées les lignes des
+/// listes remplies par une action (test, benchmark, analyse de l'espace, diagnostic, chronologie des plantages). Les
+/// lecteurs et les cartes graphiques à choisir (Tests, Stockage) restent ceux de ce PC, lus sans rien modifier et pas jugés.
+/// </summary>
+public sealed class PagesTests(HiddenMaus maus) : IClassFixture<HiddenMaus>
+{
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public Task Every_page_of_the_main_window_loads(bool technician) => maus.RunAsync(async () =>
+    {
+        HiddenMaus.UseMode(technician);
+        var (window, model) = HiddenMaus.Open();
+
+        await VisitAsync(window, model, technician, "avant l'audit");
+
+        Prepare(model);
+        await maus.Engine.EnsureElevatedAsync(CancellationToken.None);
+        Assert.True(await model.RunAuditAsync(), model.StatusText);
+        Assert.NotEmpty(model.Changes);
+        await VisitAsync(window, model, technician, "après l'audit");
+
+        // La page Suivi parle des pièces inventées, pas de celles du PC qui lance ce test.
+        Assert.Contains(InventedPc.Screen, model.NewPartList, StringComparison.Ordinal);
+        if (!technician)
+        {
+            model.SimpleHome.MoreToolsCommand.Execute(null);
+            await ShowAsync(window, "accueil après « Plus d'outils »");
+            Assert.True(model.ShowSymptoms);
+            AssertRows(window, Find<ItemsControl>((DependencyObject)window.Content).Select(c => c.ItemsSource).OfType<IReadOnlyList<SymptomRow>>().First(), "« Que se passe-t-il ? »");
+        }
+
+        // L'audit a rangé ses résultats là où ce processus a son profil.
+        Assert.True(File.Exists(Path.Combine(maus.DataFolder, "audit-snapshots.json")));
+        await FinishAsync();
+    });
+
+    [Fact]
+    public Task Every_other_window_loads() => maus.RunAsync(async () =>
+    {
+        HiddenMaus.UseMode(technician: true);
+        var workshop = HiddenMaus.Open().Model.Workshop;
+        Func<Window>[] windows =
+        [
+            () => new AboutWindow(),
+            () => new DisclaimerWindow(),
+            () => new HelpSummaryWindow("Mon problème :\nrésumé", "Rien n'est envoyé."),
+            () => new LaptopChoiceWindow(),
+            () => new MonitorWindow(new MonitorViewModel(workshop), onTop: false, _ => { }),
+            () => new NotificationWindow("Titre", "Message"),
+            () => new ScoreWindow(HealthScore.Explain([Result("M06")])),
+            () => new SettingsWindow(new SettingsViewModel(new MemoryPreferencesStore())),
+            () => new SoftwareUpdatesWindow([new SoftwareUpdate("Logiciel", "Editeur.Logiciel", "1.0", "1.1")]),
+        ];
+        var known = new HashSet<Type> { typeof(MainWindow) };
+        foreach (var create in windows)
+        {
+            var window = create();
+            known.Add(window.GetType());
+            await ShowAsync(window, window.GetType().Name);
+        }
+
+        // Une fenêtre ajoutée à MAUS doit l'être ici.
+        Assert.DoesNotContain(typeof(MainWindow).Assembly.GetTypes(), t => t.IsSubclassOf(typeof(Window)) && t.IsAssignableTo(typeof(IComponentConnector)) && !known.Contains(t));
+        await FinishAsync();
+    });
+
+    [Fact]
+    public Task No_window_can_appear_on_the_pc_that_runs_these_tests() => maus.RunAsync(() =>
+    {
+        // Loin de l'écran et sans prendre la main, pour le jour où ce refus ne marcherait plus.
+        DisclaimerWindow Window() => new() { WindowStartupLocation = WindowStartupLocation.Manual, Left = -4000, ShowActivated = false, ShowInTaskbar = false };
+
+        Assert.Throws<WindowRefusedException>(() => Window().Show());
+        Assert.Throws<WindowRefusedException>(() => Window().ShowDialog());
+
+        // Une question refusée ne doit pas non plus devenir un message de Windows.
+        Assert.Throws<WindowRefusedException>(() => QuestionWindow.Ask("Titre", "Message", QuestionTone.Question));
+        Assert.Throws<WindowRefusedException>(() => QuestionWindow.Inform("Titre", "Message", QuestionTone.Information));
+
+        // Chaque refus est aussi noté : une page qui voudrait ouvrir une fenêtre échouerait même si MAUS attrapait l'erreur.
+        var refused = maus.Errors.Count;
+        maus.Errors.Clear();
+        Assert.Equal(4, refused);
+        return FinishAsync();
+    });
+
+    [Theory]
+    [InlineData(null, false)]
+    [InlineData(-4.0, true)]
+    [InlineData(Visibility.Visible, true)]
+    public Task A_value_the_property_cannot_use_is_reported_and_an_absent_one_is_not(object? value, bool reported) => maus.RunAsync(async () =>
+    {
+        var text = new TextBlock();
+        text.SetBinding(TextBlock.FontSizeProperty, new Binding("Tag") { Source = new Border { Tag = "lu" }, Converter = new Always(value) });
+        await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+
+        var errors = maus.Errors.ToList();
+        maus.Errors.Clear();
+        Assert.Equal(reported, errors.Count > 0);
+        await FinishAsync();
+    });
+
+    /// <summary>Convertisseur qui rend toujours la même valeur.</summary>
+    private sealed class Always(object? value) : IValueConverter
+    {
+        public object? Convert(object? source, Type targetType, object? parameter, CultureInfo culture) => value;
+
+        public object ConvertBack(object? source, Type targetType, object? parameter, CultureInfo culture) => throw new NotSupportedException();
+    }
+
+    /// <summary>Un audit qui remplit les pages : un constat de chaque état par module, des corrections et une séance à annuler.</summary>
+    private void Prepare(MainViewModel model)
+    {
+        var bench = maus.Bench;
+        bench.Results.Clear();
+        bench.Results.AddRange(model.Modules.Select(m => Result(m.Id)));
+        bench.Plan.Clear();
+        bench.Plan.AddRange([TestBench.Change("M06.a"), TestBench.Change("M06.b", recommended: false), TestBench.Change("M06.c", advanced: true, warning: "Avertissement")]);
+        bench.Sessions.Clear();
+        bench.Sessions.Add(new JournalSession
+        {
+            Id = "seance",
+            CreatedAt = DateTimeOffset.Now,
+            Entries =
+            [
+                new JournalEntry
+                {
+                    ChangeId = "M06.a",
+                    ModuleId = "M06",
+                    ChangeTitle = "Corriger M06.a",
+                    Key = SettingKey.Registry("HKCU", @"Software\Essai", "Valeur"),
+                    State = EntryState.Applied,
+                },
+            ],
+        });
+    }
+
+    private static ModuleResult Result(string module) =>
+        new(module, "Module " + module, [.. Enum.GetValues<FindingStatus>().Select(s => TestBench.Finding($"{module}.{s}", s))], TimeSpan.Zero);
+
+    /// <summary>Les sept parties de la fenêtre, puis chaque sous-partie de l'Atelier.</summary>
+    private async Task VisitAsync(MainWindow window, MainViewModel model, bool technician, string when)
+    {
+        for (var tab = MainViewModel.TabHome; tab <= MainViewModel.TabFollow; tab++)
+        {
+            model.GoToCommand.Execute(tab);
+            await ShowAsync(window, $"partie {tab}, {when}");
+            Assert.Equal(tab, model.SelectedTab);
+        }
+
+        for (var section = WorkshopViewModel.SectionPc; section <= WorkshopViewModel.SectionDrivers; section++)
+        {
+            var what = $"Atelier, sous-partie {section}, {when}";
+            model.GoToCommand.Execute(30 + section);
+            Assert.Equal(WorkshopViewModel.Reachable(section, technician), model.Workshop.Section);
+            var lists = await FillAsync(model.Workshop, what);
+            await ShowAsync(window, what);
+            Assert.All(lists, list => AssertRows(window, list, what));
+        }
+
+        model.GoToCommand.Execute(MainViewModel.TabHome);
+    }
+
+    /// <summary>Attend les lectures de la sous-partie affichée et rend ses listes, qui doivent montrer le PC inventé.</summary>
+    private static async Task<IReadOnlyList<IEnumerable>> FillAsync(WorkshopViewModel workshop, string what)
+    {
+        switch (workshop.Section)
+        {
+            case WorkshopViewModel.SectionPc:
+                await UntilAsync(() => workshop.Components.Count > 0, what);
+                return [workshop.Components];
+            case WorkshopViewModel.SectionLive:
+                await UntilAsync(() => workshop.Live.Samples.Count > 0, what);
+                return [workshop.Live.Metrics];
+            case WorkshopViewModel.SectionProcesses:
+                await UntilAsync(() => workshop.ProcessList.Rows.Count > 0, what);
+                workshop.SelectedProcess = workshop.ProcessList.Rows[0];
+                return [workshop.ProcessList.Rows];
+            case WorkshopViewModel.SectionDrivers:
+                await UntilAsync(() => workshop.DriverRows.Count > 0, what);
+                workshop.DriversListOpen = true;
+                return [workshop.DriverRows, workshop.GraphicsDrivers];
+            case WorkshopViewModel.SectionMemory:
+                // « Lire la mémoire » commence par lire ce PC et demande un pilote : les barrettes sont données directement à la page.
+                if (workshop.MemoryModules.Count == 0)
+                {
+                    workshop.MemoryModules.Add(new MemoryModuleViewModel(InventedPc.Spd));
+                    workshop.LiveTimingBlocks.Add(new TimingBlockViewModel("Timings", null, InventedPc.Spd.Profiles[0].Timings));
+                }
+
+                return [workshop.MemoryModules, workshop.LiveTimingBlocks];
+            default:
+                return [];
+        }
+    }
+
+    private static async Task UntilAsync(Func<bool> ready, string what)
+    {
+        var limit = DateTime.UtcNow + TimeSpan.FromSeconds(30);
+        while (!ready())
+        {
+            Assert.True(DateTime.UtcNow < limit, what + " : rien n'est arrivé");
+            await Task.Delay(20);
+        }
+    }
+
+    /// <summary>La première ligne de cette liste est construite, avec son modèle.</summary>
+    private static void AssertRows(MainWindow window, IEnumerable list, string what)
+    {
+        var shown = Find<ItemsControl>((DependencyObject)window.Content).FirstOrDefault(c => ReferenceEquals(c.ItemsSource, list));
+        Assert.True(shown?.ItemContainerGenerator.ContainerFromIndex(0) is FrameworkElement { ActualHeight: > 0 }, $"{what} : liste vide ou pas affichée ({list.GetType()})");
+    }
+
+    /// <summary>Mesure et place le contenu de la fenêtre, comme à l'écran mais sans l'afficher, puis laisse WPF finir.</summary>
+    private async Task ShowAsync(Window window, string what)
+    {
+        var size = new Size(1240, 960);
+        var content = (FrameworkElement)window.Content;
+        try
+        {
+            for (var pass = 0; pass < 2; pass++)
+            {
+                content.Measure(size);
+                content.Arrange(new Rect(size));
+                content.UpdateLayout();
+                foreach (var folded in Find<Expander>(content).ToList())
+                {
+                    folded.SetCurrentValue(Expander.IsExpandedProperty, true);
+                }
+
+                await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+            }
+        }
+        catch (Exception ex)
+        {
+            Assert.Fail(what + " : " + ex);
+        }
+
+        var errors = string.Join(Environment.NewLine, maus.Errors.Distinct());
+        maus.Errors.Clear();
+        Assert.True(errors.Length == 0, what + " : " + errors);
+
+        // La page demandée est vraiment construite, pas seulement choisie.
+        foreach (var tabs in Find<TabControl>(content))
+        {
+            if (tabs.SelectedItem is TabItem { Content: FrameworkElement page })
+            {
+                Assert.True(VisualTreeHelper.GetParent(page) is not null && page.ActualHeight > 0, what + " : page vide");
+            }
+        }
+    }
+
+    /// <summary>Windows n'a créé aucune fenêtre : tout est resté dans la mémoire de ce processus.</summary>
+    private async Task FinishAsync()
+    {
+        await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+        Assert.Empty(maus.Errors);
+        Assert.DoesNotContain(Application.Current.Windows.OfType<Window>(), w => new WindowInteropHelper(w).Handle != IntPtr.Zero);
+    }
+
+    private static IEnumerable<T> Find<T>(DependencyObject parent)
+        where T : DependencyObject
+    {
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(parent); i++)
+        {
+            var child = VisualTreeHelper.GetChild(parent, i);
+            if (child is T found)
+            {
+                yield return found;
+            }
+
+            foreach (var inner in Find<T>(child))
+            {
+                yield return inner;
+            }
+        }
+    }
+}

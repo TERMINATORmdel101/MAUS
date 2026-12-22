@@ -24,6 +24,7 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="Maus.App.Tests" />
+    <InternalsVisibleTo Include="Maus.App.Pages.Tests" />
   </ItemGroup>
 
   <ItemGroup>
@@ -53,11 +54,12 @@
     </ItemGroup>
   </Target>
 
-  <!-- Licences livrées avec l'application : celle de MAUS, les composants tiers et le texte de la LGPL-2.1 des modules PawnIO. -->
+  <!-- Licences livrées avec l'application : celle de MAUS, les composants tiers et les textes de la LGPL-2.1 (modules PawnIO) et de l'Apache-2.0 (HidSharp). -->
   <ItemGroup>
     <None Include="..\..\LICENSE" Link="licenses\LICENSE.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Include="..\..\THIRD-PARTY-NOTICES.md" Link="licenses\THIRD-PARTY-NOTICES.md" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Include="..\..\licenses\LGPL-2.1.txt" Link="licenses\LGPL-2.1.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Include="..\..\licenses\Apache-2.0.txt" Link="licenses\Apache-2.0.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Include="..\..\TRADEMARKS.md" Link="licenses\TRADEMARKS.md" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <!-- PresentMon (Intel, licence MIT) : images par seconde pendant le relevé de partie. Binaire signé par Intel, lancé
          seulement si son empreinte SHA-256 est celle de third-party/PresentMon (voir PresentMonCapture). -->

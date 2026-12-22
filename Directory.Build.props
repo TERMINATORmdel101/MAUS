@@ -15,9 +15,11 @@
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <!-- Verrouillage des bibliothèques (0.8.4) : packages.lock.json garde la version exacte et l'empreinte (SHA-512) de
          chaque paquet NuGet, dépendances comprises. Sur GitHub Actions, la restauration refuse tout paquet différent du
-         fichier ; win-x64 y figure aussi pour la publication autonome (installateur, Microsoft Store). -->
+         fichier ; win-x64 y figure aussi pour la publication autonome (installateur, Microsoft Store). Exception : le
+         robot Dependabot, qui doit pouvoir changer une version pour la proposer (il pose DEPENDABOT=true dans sa propre
+         machine, jamais dans nos fabrications ; voir .github/dependabot.yml). -->
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
     <RuntimeIdentifiers>win-x64</RuntimeIdentifiers>
-    <RestoreLockedMode Condition="'$(GITHUB_ACTIONS)' == 'true'">true</RestoreLockedMode>
+    <RestoreLockedMode Condition="'$(GITHUB_ACTIONS)' == 'true' and '$(DEPENDABOT)' != 'true'">true</RestoreLockedMode>
   </PropertyGroup>
 </Project>

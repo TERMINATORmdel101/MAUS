@@ -81,11 +81,11 @@ en.MausComment=Audit, repair and optimization of Windows 11
 es.MausComment=Auditoría, reparación y optimización de Windows 11
 de.MausComment=Audit, Reparatur und Optimierung von Windows 11
 ptbr.MausComment=Auditoria, reparo e otimização do Windows 11
-fr.MausDeleteData=Supprimer aussi les sauvegardes de pilotes, les journaux de diagnostic et les fichiers temporaires de MAUS (%%ProgramData%%\MAUS) ?%n%nLes sauvegardes de pilotes peuvent peser plusieurs Go, mais elles ne pourront plus servir à remettre un pilote. Le journal des corrections est gardé dans tous les cas.
-en.MausDeleteData=Also delete the driver backups, diagnostic logs and temporary files of MAUS (%%ProgramData%%\MAUS)?%n%nDriver backups can take several GB, but they can then no longer be used to restore a driver. The journal of fixes is kept in any case.
-es.MausDeleteData=¿Eliminar también las copias de seguridad de controladores, los registros de diagnóstico y los archivos temporales de MAUS (%%ProgramData%%\MAUS)?%n%nLas copias de controladores pueden ocupar varios GB, pero ya no servirán para restaurar un controlador. El registro de correcciones se conserva en cualquier caso.
-de.MausDeleteData=Auch die Treibersicherungen, die Diagnoseprotokolle und die temporären Dateien von MAUS (%%ProgramData%%\MAUS) löschen?%n%nTreibersicherungen können mehrere GB belegen, danach kann aber kein Treiber mehr damit wiederhergestellt werden. Das Korrekturprotokoll bleibt in jedem Fall erhalten.
-ptbr.MausDeleteData=Excluir também os backups de drivers, os logs de diagnóstico e os arquivos temporários do MAUS (%%ProgramData%%\MAUS)?%n%nOs backups de drivers podem ocupar vários GB, mas depois não poderão mais ser usados para restaurar um driver. O registro de correções é mantido em qualquer caso.
+fr.MausDeleteData=Supprimer aussi les sauvegardes de pilotes, les journaux de diagnostic et les fichiers temporaires de MAUS (%ProgramData%\MAUS) ?%n%nLes sauvegardes de pilotes peuvent peser plusieurs Go, mais elles ne pourront plus servir à remettre un pilote. Le journal des corrections est gardé dans tous les cas.
+en.MausDeleteData=Also delete the driver backups, diagnostic logs and temporary files of MAUS (%ProgramData%\MAUS)?%n%nDriver backups can take several GB, but they can then no longer be used to restore a driver. The journal of fixes is kept in any case.
+es.MausDeleteData=¿Eliminar también las copias de seguridad de controladores, los registros de diagnóstico y los archivos temporales de MAUS (%ProgramData%\MAUS)?%n%nLas copias de controladores pueden ocupar varios GB, pero ya no servirán para restaurar un controlador. El registro de correcciones se conserva en cualquier caso.
+de.MausDeleteData=Auch die Treibersicherungen, die Diagnoseprotokolle und die temporären Dateien von MAUS (%ProgramData%\MAUS) löschen?%n%nTreibersicherungen können mehrere GB belegen, danach kann aber kein Treiber mehr damit wiederhergestellt werden. Das Korrekturprotokoll bleibt in jedem Fall erhalten.
+ptbr.MausDeleteData=Excluir também os backups de drivers, os logs de diagnóstico e os arquivos temporários do MAUS (%ProgramData%\MAUS)?%n%nOs backups de drivers podem ocupar vários GB, mas depois não poderão mais ser usados para restaurar um driver. O registro de correções é mantido em qualquer caso.
 fr.MausPawnIoStays=Le pilote PawnIO, installé à votre demande pour les mesures avancées, reste sur ce PC. Pour le retirer : Paramètres > Applications > Applications installées > PawnIO.
 en.MausPawnIoStays=The PawnIO driver, installed at your request for advanced measurements, stays on this PC. To remove it: Settings > Apps > Installed apps > PawnIO.
 es.MausPawnIoStays=El controlador PawnIO, instalado a petición suya para las mediciones avanzadas, sigue en este PC. Para quitarlo: Configuración > Aplicaciones > Aplicaciones instaladas > PawnIO.
@@ -94,11 +94,13 @@ ptbr.MausPawnIoStays=O driver PawnIO, instalado a seu pedido para as medições 
 
 [Messages]
 ; Le journal reste après la désinstallation, mais c'est MAUS qui sait remettre les réglages : à dire avant, pas après.
-fr.ConfirmUninstall=Voulez-vous vraiment désinstaller %1 ?%n%nPour retrouver vos réglages d'origine, annulez d'abord les corrections dans MAUS > Historique > « Tout annuler ».
-en.ConfirmUninstall=Do you really want to uninstall %1?%n%nTo get your original settings back, first undo the fixes in MAUS > History > "Undo everything".
-es.ConfirmUninstall=¿Seguro que desea desinstalar %1?%n%nPara recuperar sus ajustes originales, deshaga primero las correcciones en MAUS > Historial > «Deshacer todo».
-de.ConfirmUninstall=Möchten Sie %1 wirklich deinstallieren?%n%nUm Ihre ursprünglichen Einstellungen zurückzuerhalten, machen Sie zuerst die Korrekturen in MAUS > Verlauf > „Alles rückgängig machen“ rückgängig.
-ptbr.ConfirmUninstall=Deseja realmente desinstalar %1?%n%nPara recuperar suas configurações originais, desfaça primeiro as correções em MAUS > Histórico > “Desfazer tudo”.
+; Les noms des boutons sont ceux de l'écran, dans chaque langue (InstallerTextsTests). « Tout annuler » d'abord : avec des
+; corrections d'hier et d'aujourd'hui, l'autre bouton est affiché aussi et laisserait celles d'hier.
+fr.ConfirmUninstall=Voulez-vous vraiment désinstaller %1 ?%n%nPour retrouver vos réglages d'origine, annulez d'abord vos corrections dans MAUS : « Plus d'outils » > « Historique » > « Toutes les fonctionnalités » > « Actualiser », puis « Tout annuler » ou, s'il n'est pas affiché, « Tout annuler d'aujourd'hui ».%n%nSi l'un des premiers boutons n'est pas affiché, passez au suivant.
+en.ConfirmUninstall=Do you really want to uninstall %1?%n%nTo get your original settings back, first undo your fixes in MAUS: "More tools" > "History" > "All features" > "Refresh", then "Undo everything" or, if it is not shown, "Undo all of today".%n%nIf one of the first buttons is not shown, go on to the next one.
+es.ConfirmUninstall=¿Seguro que desea desinstalar %1?%n%nPara recuperar sus ajustes originales, deshaga primero sus correcciones en MAUS: «Más herramientas» > «Historial» > «Todas las funciones» > «Actualizar», y luego «Deshacer todo» o, si no aparece, «Deshacer todo lo de hoy».%n%nSi uno de los primeros botones no aparece, pase al siguiente.
+de.ConfirmUninstall=Möchten Sie %1 wirklich deinstallieren?%n%nUm Ihre ursprünglichen Einstellungen zurückzuerhalten, machen Sie zuerst Ihre Korrekturen in MAUS rückgängig: „Weitere Werkzeuge“ > „Verlauf“ > „Alle Funktionen“ > „Aktualisieren“, dann „Alles rückgängig machen“ oder, falls nicht angezeigt, „Alles von heute rückgängig machen“.%n%nWird eine der ersten Schaltflächen nicht angezeigt, gehen Sie zur nächsten über.
+ptbr.ConfirmUninstall=Deseja realmente desinstalar %1?%n%nPara recuperar suas configurações originais, desfaça primeiro suas correções no MAUS: “Mais ferramentas” > “Histórico” > “Todos os recursos” > “Atualizar” e, em seguida, “Desfazer tudo” ou, se não aparecer, “Desfazer tudo de hoje”.%n%nSe um dos primeiros botões não aparecer, passe para o próximo.
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked

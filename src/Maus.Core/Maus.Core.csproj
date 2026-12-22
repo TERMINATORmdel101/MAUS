@@ -19,6 +19,7 @@
   <ItemGroup>
     <InternalsVisibleTo Include="Maus.Core.Tests" />
     <InternalsVisibleTo Include="Maus.App.Tests" />
+    <InternalsVisibleTo Include="Maus.App.Pages.Tests" />
   </ItemGroup>
 
   <ItemGroup>

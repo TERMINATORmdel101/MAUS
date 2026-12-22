@@ -2,7 +2,8 @@
 # C'est ce que demande la SignPath Foundation pour signer gratuitement : un fichier produit par un système
 # de compilation automatique (« origin verification »), jamais un fichier fabriqué sur un PC personnel.
 # Même recette que sur le PC du porteur : installer/build-installer.ps1 (application autonome + Inno Setup 7).
-# La signature (étape SignPath) sera ajoutée quand la demande à la SignPath Foundation sera acceptée.
+# La signature (étape SignPath) sera ajoutée si la SignPath Foundation accepte une prochaine demande : la première a été
+# refusée en octobre 2026 (projet encore trop récent et peu connu).
 name: Installateur
 
 on:
@@ -18,6 +19,9 @@ on:
       - 'LICENSE'
       - 'THIRD-PARTY-NOTICES.md'
       - 'PRIVACY'
+      - 'TRADEMARKS.md'
+      - 'licenses/**'
+      - 'global.json'
       - '.github/workflows/build-installer.yml'
 
 permissions:
@@ -32,7 +36,7 @@ concurrency:
 
 jobs:
   installateur:
-    # Image fixe, et non « windows-latest » : GitHub peut changer celle-ci sans prévenir (équivalent aujourd'hui).
+    # Image fixe, et non « windows-latest », que GitHub fait passer d'une version à l'autre (équivalent au 21/12/2026).
     runs-on: windows-2025
     timeout-minutes: 30
     steps:

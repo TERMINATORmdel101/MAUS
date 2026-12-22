@@ -12,7 +12,8 @@ public class FixableMatchesPlanTests
 {
     /// <summary>
     /// Empreinte SHA-256 du relevé du plan (<see cref="FixableScenarios.Dump"/>) de chaque scénario, prise sur le code d'avant le lot K7
-    /// (commit c42fccb). Une empreinte qui change veut dire qu'une correction a changé : c'est interdit par ce lot.
+    /// (commit c42fccb). Une empreinte qui change veut dire qu'une correction a changé. Si ce n'est pas voulu, corriger le code. Si
+    /// c'est voulu, relire ligne par ligne le plan affiché par le test, puis recopier ici l'empreinte qu'il donne.
     /// « E3B0C442… » est l'empreinte d'un relevé vide (aucune correction).
     /// </summary>
     private static readonly Dictionary<string, string> PlanBeforeK7 = new(StringComparer.Ordinal)
@@ -72,7 +73,9 @@ public class FixableMatchesPlanTests
 
         var dump = FixableScenarios.Dump(module.Plan(context, findings));
 
-        Assert.True(PlanBeforeK7[scenario] == Hash(dump), $"Le plan du scénario {scenario} a changé :\n{dump}");
+        Assert.True(
+            PlanBeforeK7[scenario] == Hash(dump),
+            $"Le plan du scénario {scenario} a changé :\n{dump}\nSi c'est voulu : relire ce plan ligne par ligne, puis recopier la nouvelle empreinte : {Hash(dump)}");
     }
 
     /// <summary>

@@ -2,10 +2,11 @@
 # alertes de GitHub ne couvrent pas les actions épinglées par empreinte. Rien n'est fusionné seul. Les montées de version
 # majeure restent des demandes à part, à relire une par une. Une nouvelle version d'un paquet NuGet doit aussi être
 # reportée dans packages.lock.json : sinon les tests de GitHub refusent la demande (restauration verrouillée).
-# Au 21/12/2026, aucune proposition NuGet n'est encore arrivée. Cause probable : Directory.Build.props verrouille la
-# restauration sous GitHub Actions, et Dependabot abandonne alors sans le dire (correction proposée à ses développeurs, pas
-# encore acceptée : dependabot/dependabot-core, n° 16636). En attendant, regarder les nouvelles versions à la main (marche à
-# suivre : version à changer dans le .csproj, puis « dotnet restore Maus.slnx », qui réécrit packages.lock.json).
+# Au 21/12/2026, aucune proposition NuGet n'était encore arrivée. Cause probable : Directory.Build.props verrouillait la
+# restauration chez Dependabot aussi, et il abandonnait alors sans le dire (dependabot/dependabot-core, n° 16636). Il en est
+# maintenant dispensé ; pour vérifier qu'il passe : Insights > Dependency graph > Dependabot. Si rien n'arrive, regarder les
+# nouvelles versions à la main (version à changer dans le .csproj, puis « dotnet restore Maus.slnx --force-evaluate », qui
+# réécrit packages.lock.json).
 # Vortice peut changer les mesures du benchmark : le mettre à jour à part.
 version: 2
 updates:

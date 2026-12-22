@@ -27,7 +27,7 @@
   "  maus --revert SEANCE [--change ID] [--force] [--yes]": "  maus --revert SESSÃO [--change ID] [--force] [--yes]",
   "  maus --set alimentation=performance|partout|autonomie|auto": "  maus --set energia=desempenho|sempre|bateria|auto",
   "  maus --set gamebar=1|2|3|auto           profil Game Bar": "  maus --set gamebar=1|2|3|auto           perfil da Game Bar",
-  "  sans option                             rapport à l'écran, avec les vrais noms et chemins : ne le collez pas tel quel": "  sem opção                               relatório na tela, com os nomes e caminhos reais: não o cole como está",
+  "  sans option                             rapport à l'écran (noms, chemins et SID masqués ; relisez-le avant de le partager)": "  sem opção                               relatório na tela (nomes, caminhos e SID anonimizados; releia-o antes de compartilhá-lo)",
   "  {0} (valeur : {1}, le {2:d})": "  {0} (valor: {1}, em {2:d})",
   "  {0} : {1} MT/s, {2}{3}": "  {0}: {1} MT/s, {2}{3}",
   "  … encore en cours : {0}. Le premier lancement peut être long, MAUS n'est pas bloqué.": "  … ainda em andamento: {0}. A primeira execução pode demorar, o MAUS não está travado.",

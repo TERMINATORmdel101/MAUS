@@ -20,15 +20,39 @@ public partial class XamlConsistencyTests
         .Select(File.ReadAllText));
 
     [Fact]
-    public void Every_static_resource_is_defined()
+    public void Every_static_resource_is_within_reach()
     {
-        var files = XamlFiles().ToList();
-        var keys = files.SelectMany(f => Key().Matches(File.ReadAllText(f)).Select(m => m.Groups[1].Value)).ToHashSet(StringComparer.Ordinal);
-        var missing = files.SelectMany(f => StaticResource().Matches(File.ReadAllText(f)).Select(m => (File: Path.GetFileName(f), Key: m.Groups[1].Value)))
-            .Where(r => !keys.Contains(r.Key))
-            .ToList();
+        var missing = OutOfReach(XamlFiles().ToDictionary(f => Path.GetRelativePath(AppFolder(), f).Replace('\\', '/'), File.ReadAllText, StringComparer.Ordinal));
 
-        Assert.True(missing.Count == 0, "Ressources statiques absentes : " + string.Join(", ", missing));
+        Assert.True(missing.Count == 0, "Ressources statiques hors de portée : " + string.Join(", ", missing));
+    }
+
+    [Fact]
+    public void A_resource_of_another_window_is_out_of_reach()
+    {
+        var files = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["App.xaml"] = """<Converter x:Key="Shared" />""",
+            ["Themes/Maus.xaml"] = """<Style x:Key="Card" />""",
+            ["MainWindow.xaml"] = """<DataTemplate x:Key="Row" /><Border Style="{StaticResource Card}" Tag="{StaticResource Row}" />""",
+            ["Views/Panel.xaml"] = """<Border Style="{StaticResource Card}" Tag="{StaticResource Row}" Uid="{StaticResource Shared}" />""",
+        };
+
+        Assert.Equal([("Views/Panel.xaml", "Row")], OutOfReach(files));
+    }
+
+    /// <summary>
+    /// WPF cherche une ressource statique dans le fichier lui-même, puis dans celles de l'application (<c>App.xaml</c> et le thème
+    /// qu'il charge), jamais dans une autre fenêtre : la page planterait à son ouverture.
+    /// </summary>
+    private static List<(string File, string Key)> OutOfReach(Dictionary<string, string> files)
+    {
+        static IEnumerable<string> Keys(string xaml) => Key().Matches(xaml).Select(m => m.Groups[1].Value);
+
+        var shared = Keys(files["App.xaml"]).Concat(Keys(files["Themes/Maus.xaml"])).ToHashSet(StringComparer.Ordinal);
+        return files
+            .SelectMany(f => StaticResource().Matches(f.Value).Select(m => m.Groups[1].Value).Except(Keys(f.Value)).Except(shared).Select(key => (f.Key, key)))
+            .ToList();
     }
 
     [Fact]

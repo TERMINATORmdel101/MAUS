@@ -842,6 +842,18 @@ public sealed class MainViewModelTests
         Assert.Contains(now.AddDays(-2).ToLocalTime().ToString("d", Maus.Core.Localization.Texts.Culture), asked, StringComparison.Ordinal);
     });
 
+    /// <summary>Un seul bouton pour la même action : la question de désinstallation cite donc les deux noms (InstallerTextsTests).</summary>
+    [Fact]
+    public void With_only_sessions_of_today_a_single_group_undo_is_offered() => UiThread.Run(async () =>
+    {
+        using var bench = new TestBench();
+        bench.Sessions.Add(Session("midi", new DateTimeOffset(DateTime.Today.AddHours(12))));
+        await bench.ViewModel.RunAuditAsync();
+
+        Assert.True(bench.ViewModel.HasRevertibleToday);
+        Assert.False(bench.ViewModel.HasRevertibleEarlier);
+    });
+
     [Fact]
     public void A_fix_proposed_again_says_it_had_already_been_applied() => UiThread.Run(async () =>
     {

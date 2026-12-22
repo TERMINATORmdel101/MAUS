@@ -47,8 +47,6 @@ public sealed partial class MainViewModel
     private string _simpleRepairReport = "";
     private int _simpleRepairDoneCount;
     private int _simpleRepairFailedCount;
-    private ICommand? _prepareRepair;
-    private ICommand? _prepareOptimize;
     private ICommand? _confirmSimpleRepair;
     private ICommand? _cancelSimpleRepair;
 
@@ -108,10 +106,6 @@ public sealed partial class MainViewModel
     public string SimpleRepairGoLabel => _simpleFamily == SimpleFamily.Repair ? T("Réparer maintenant") : T("Optimiser maintenant");
 
     public bool CanConfirmSimpleRepair => IsSimpleRepairConfirming && !IsSimpleRepairWorking && SimpleRepairSelectedCount > 0;
-
-    public ICommand PrepareRepairCommand => _prepareRepair ??= new AsyncCommand(() => PrepareSimpleRepairAsync(SimpleFamily.Repair));
-
-    public ICommand PrepareOptimizeCommand => _prepareOptimize ??= new AsyncCommand(() => PrepareSimpleRepairAsync(SimpleFamily.Optimize));
 
     public ICommand ConfirmSimpleRepairCommand => _confirmSimpleRepair ??= new AsyncCommand(ApplySimpleRepairAsync);
 

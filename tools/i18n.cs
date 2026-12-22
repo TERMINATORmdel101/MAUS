@@ -4,7 +4,11 @@
 //
 //   dotnet run tools/i18n.cs -- missing en            textes source sans traduction anglaise (JSON)
 //   dotnet run tools/i18n.cs -- merge es fichier.json  ajoute des traductions (clé française -> texte)
-//   dotnet run tools/i18n.cs -- prune en               retire les traductions dont le texte source a disparu
+//   dotnet run tools/i18n.cs -- prune en               retire les traductions dont le texte source a disparu, et les affiche
+//   dotnet run tools/i18n.cs -- rename fichier.json    garde les quatre traductions d'un texte retouché (ancien texte -> nouveau)
+//
+// « rename » sert aux petites retouches (faute, ponctuation, mot plus juste) : à lancer avant « prune », puis relire les
+// traductions affichées. Un texte « Constaté » (Finding.Current) demande en plus de faire reconnaître l'ancien (CLAUDE.md).
 //
 // Langues : en, es, de, pt-BR (comme Texts.Languages, le français étant la source). Une autre langue est refusée : chaque
 // fichier de i18n/ est embarqué dans MAUS, une faute de frappe (« pt », « de-DE ») ne doit pas en créer un de plus.
@@ -15,13 +19,13 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 
 string[] languages = ["en", "es", "de", "pt-BR"];
-if (args.Length < 2 || args[0] is not ("missing" or "merge" or "prune") || (args[0] == "merge" && args.Length < 3))
+if (args.Length < 2 || args[0] is not ("missing" or "merge" or "prune" or "rename") || (args[0] == "merge" && args.Length < 3))
 {
-    Console.Error.WriteLine("Usage : dotnet run tools/i18n.cs -- missing|prune <langue> | merge <langue> <fichier.json>");
+    Console.Error.WriteLine("Usage : dotnet run tools/i18n.cs -- missing|prune <langue> | merge <langue> <fichier.json> | rename <fichier.json>");
     return 2;
 }
 
-if (!languages.Contains(args[1], StringComparer.Ordinal))
+if (args[0] != "rename" && !languages.Contains(args[1], StringComparer.Ordinal))
 {
     Console.Error.WriteLine("Langue inconnue : " + args[1] + ". Langues : " + string.Join(", ", languages) + ".");
     return 2;
@@ -29,6 +33,12 @@ if (!languages.Contains(args[1], StringComparer.Ordinal))
 
 var root = FindRoot(Directory.GetCurrentDirectory());
 var i18n = Path.Combine(root, "src", "Maus.Core", "Localization", "i18n");
+Console.OutputEncoding = new UTF8Encoding(false);
+if (args[0] == "rename")
+{
+    return Rename(root, i18n, languages, args[1]);
+}
+
 var (command, lang) = (args[0], args[1]);
 var data = Load(Path.Combine(i18n, lang + ".json"));
 switch (command)
@@ -36,7 +46,6 @@ switch (command)
     case "missing":
         var missing = Sources(root).Where(t => !data.ContainsKey(t)).ToList();
         missing.Sort(CodePointComparer.Instance);
-        Console.OutputEncoding = new UTF8Encoding(false);
         Console.Out.Write(JsonList(missing) + "\n");
         break;
     case "merge":
@@ -56,7 +65,12 @@ switch (command)
         break;
     default:
         var keep = Sources(root);
+        var removed = data.Where(p => !keep.Contains(p.Key)).ToDictionary(p => p.Key, p => p.Value, StringComparer.Ordinal);
         Save(Path.Combine(i18n, lang + ".json"), data.Where(p => keep.Contains(p.Key)).ToDictionary(p => p.Key, p => p.Value, StringComparer.Ordinal));
+
+        // Sur la sortie normale, au format de « merge » : rangées dans un fichier, elles se remettent telles quelles.
+        Console.Error.WriteLine(lang + " : " + removed.Count + " traduction(s) retirée(s).");
+        Console.Out.Write(JsonObject(removed));
         break;
 }
 
@@ -74,6 +88,96 @@ static string FindRoot(string start)
 
     throw new InvalidOperationException("Lancez l'outil depuis le dépôt de MAUS (Maus.slnx introuvable).");
 }
+
+// Range les traductions de chaque ancien texte sous son nouveau texte, dans les quatre langues. À la première erreur, rien n'est
+// écrit, dans aucune langue. Un ancien texte encore dans le code (retouche pas encore faite, ou texte utilisé ailleurs) garde
+// aussi les siennes.
+static int Rename(string root, string i18n, string[] languages, string path)
+{
+    if (!File.Exists(path))
+    {
+        Console.Error.WriteLine("Fichier introuvable : " + path);
+        return 2;
+    }
+
+    var renamed = Load(path);
+    var files = languages.ToDictionary(l => l, l => Load(Path.Combine(i18n, l + ".json")), StringComparer.Ordinal);
+    var sources = Sources(root);
+    var errors = new List<string>();
+    foreach (var (before, after) in renamed)
+    {
+        // Ni l'un ni l'autre : le nouveau texte est mal recopié, ses traductions seraient rangées sous une clé inutilisée.
+        if (!sources.Contains(before) && !sources.Contains(after))
+        {
+            errors.Add("Ni l'ancien texte ni le nouveau ne sont dans le code (faute de frappe ?) : " + Quote(after));
+        }
+
+        if (!Placeholders(before).SetEquals(Placeholders(after)))
+        {
+            errors.Add("Emplacements {0} différents : " + Quote(before));
+        }
+
+        if (renamed.Values.Count(v => v == after) > 1)
+        {
+            errors.Add("Même nouveau texte pour plusieurs anciens : " + Quote(after));
+        }
+
+        foreach (var (lang, data) in files)
+        {
+            if (!data.ContainsKey(before))
+            {
+                errors.Add(lang + ", ancien texte sans traduction : " + Quote(before));
+            }
+
+            if (data.ContainsKey(after))
+            {
+                errors.Add(lang + ", nouveau texte déjà traduit : " + Quote(after));
+            }
+        }
+    }
+
+    if (errors.Count > 0)
+    {
+        Console.Error.WriteLine("Rien n'a été changé :\n" + string.Join("\n", errors));
+        return 1;
+    }
+
+    foreach (var (before, after) in renamed)
+    {
+        Console.Out.WriteLine(Quote(before) + "\n  devient " + Quote(after));
+        foreach (var (lang, data) in files)
+        {
+            data[after] = data[before];
+            Console.Out.WriteLine("  " + lang + " : " + Quote(data[after]));
+            if (!sources.Contains(before))
+            {
+                data.Remove(before);
+            }
+        }
+
+        if (sources.Contains(before))
+        {
+            Console.Out.WriteLine("  Attention : l'ancien texte est encore dans le code, ses traductions sont gardées aussi.");
+        }
+
+        if (!sources.Contains(after))
+        {
+            Console.Out.WriteLine("  Attention : le nouveau texte n'est pas dans le code, « prune » retirerait ses traductions.");
+        }
+    }
+
+    foreach (var (lang, data) in files)
+    {
+        Save(Path.Combine(i18n, lang + ".json"), data);
+    }
+
+    Console.Out.WriteLine(renamed.Count + " texte(s) renommé(s). Relire les traductions ci-dessus : le sens doit rester le même.");
+    return 0;
+}
+
+// Emplacements {0}, {1:0.0}… : même règle que tests/Maus.Core.Tests/Localization/TranslationCoverageTests.cs.
+static HashSet<string> Placeholders(string text) =>
+    [.. Regex.Matches(text, @"\{\d+(?::[^}]*)?\}").Select(m => m.Value)];
 
 // Textes passés à T("…") dans le code (morceaux "a" + "b" recollés), plus les champs traduits des catalogues JSON.
 static HashSet<string> Sources(string root)
@@ -184,7 +288,9 @@ static Dictionary<string, string> Load(string path)
 }
 
 // Même écriture qu'avant : clés triées par point de code, accents gardés tels quels, deux espaces, fin de ligne finale.
-static void Save(string path, Dictionary<string, string> data)
+static void Save(string path, Dictionary<string, string> data) => File.WriteAllText(path, JsonObject(data), new UTF8Encoding(false));
+
+static string JsonObject(Dictionary<string, string> data)
 {
     var keys = data.Keys.ToList();
     keys.Sort(CodePointComparer.Instance);
@@ -204,7 +310,7 @@ static void Save(string path, Dictionary<string, string> data)
         text.Append('}');
     }
 
-    File.WriteAllText(path, text.Append('\n').ToString(), new UTF8Encoding(false));
+    return text.Append('\n').ToString();
 }
 
 static string JsonList(List<string> items) =>

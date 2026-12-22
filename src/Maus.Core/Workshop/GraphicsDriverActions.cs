@@ -32,8 +32,6 @@ public static partial class GraphicsDriverActions
     /// <summary>Dossier des sauvegardes de pilotes (protégé comme le journal, sous <c>%ProgramData%\MAUS</c>).</summary>
     public static string BackupRoot => Path.Combine(Maus.Core.Platform.SystemPaths.MausData, "pilotes");
 
-    public static string PnpUtilPath => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "pnputil.exe");
-
     /// <summary>
     /// Identifiant d'instance acceptable : lettres, chiffres et <c>\ &amp; _ . - # { }</c>
     /// seulement (forme des identifiants PCI et USB). Tout autre caractère (guillemet, %, !, espace…) est refusé.

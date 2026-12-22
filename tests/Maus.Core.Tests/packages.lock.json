@@ -2,12 +2,6 @@
   "version": 1,
   "dependencies": {
     "net10.0-windows10.0.22621": {
-      "coverlet.collector": {
-        "type": "Direct",
-        "requested": "[6.0.4, )",
-        "resolved": "6.0.4",
-        "contentHash": "lkhqpF8Pu2Y7IiN7OntbsTtdbpR1syMsm2F3IgX6ootA4ffRqWL5jF7XipHuZQTdVuWG/gVAAcf8mjk8Tz0xPg=="
-      },
       "Microsoft.NET.Test.Sdk": {
         "type": "Direct",
         "requested": "[17.14.1, )",
@@ -355,14 +349,14 @@
       "maus": {
         "type": "Project",
         "dependencies": {
-          "Maus.Bench": "[0.8.6, )",
-          "Maus.Core": "[0.8.6, )"
+          "Maus.Bench": "[0.8.8.1, )",
+          "Maus.Core": "[0.8.8.1, )"
         }
       },
       "maus.bench": {
         "type": "Project",
         "dependencies": {
-          "Maus.Core": "[0.8.6, )",
+          "Maus.Core": "[0.8.8.1, )",
           "Vortice.D3DCompiler": "[3.8.3, )",
           "Vortice.DXGI": "[3.8.3, )",
           "Vortice.Direct2D1": "[3.8.3, )",

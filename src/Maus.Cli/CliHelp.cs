@@ -10,7 +10,7 @@ internal static class CliHelp
     {
         output.WriteLine(T("Usage : maus [--json | --html FICHIER] [--module Mxx]..."));
         output.WriteLine(T("Audit en lecture seule : MAUS ne modifie rien sur ce PC."));
-        output.WriteLine(T("  sans option                             rapport à l'écran, avec les vrais noms et chemins : ne le collez pas tel quel"));
+        output.WriteLine(T("  sans option                             rapport à l'écran (noms, chemins et SID masqués ; relisez-le avant de le partager)"));
         output.WriteLine(T("  --json                                  rapport en JSON sur la sortie standard (noms, chemins et SID masqués)"));
         output.WriteLine(T("  --html FICHIER                          rapport HTML enregistré dans ce fichier (noms, chemins et SID masqués)"));
         output.WriteLine(T("  --module Mxx                            limite l'audit à ce module ; se répète (liste ci-dessous)"));
