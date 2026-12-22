@@ -231,6 +231,12 @@ public sealed partial class MainViewModel
         }
 
         ShowMoreChanges |= MoreChanges.Any(c => c.IsSelected);
+        if (_journalRead)
+        {
+            // Ces cartes sont neuves : ce que le journal disait des précédentes vaut aussi pour elles.
+            MarkComeBack([.. Sessions.Select(s => s.Session)]);
+        }
+
         NotifyPlan();
     }
 
@@ -255,6 +261,8 @@ public sealed partial class MainViewModel
         OnPropertyChanged(nameof(ShowBlockingBanner));
         OnPropertyChanged(nameof(HasMoreChanges));
         OnPropertyChanged(nameof(MoreChangesLabel));
+        OnPropertyChanged(nameof(HasComeBackChanges));
+        OnPropertyChanged(nameof(RecheckComeBackLabel));
         OnSelectionChanged();
         OnPropertyChanged(nameof(ChangesSummary));
     }
@@ -356,7 +364,7 @@ public sealed partial class MainViewModel
             message.AppendLine().AppendLine(PlannedChange.PolicyNotice);
         }
 
-        if (!confirmedOnSheet && !Confirm(T("Appliquer les corrections ?"), Maus.Core.Reporting.ConfirmationText.Build(message.ToString(),
+        if (!confirmedOnSheet && !ConfirmWriting(T("Appliquer les corrections ?"), Maus.Core.Reporting.ConfirmationText.Build(message.ToString(),
                 undo: T("chaque valeur d'origine est enregistrée ; la page « Historique » annule une correction ou toute la séance, sauf mention contraire."),
                 reminder: Maus.Core.Legal.Disclaimer.ChangeReminder)))
         {
@@ -368,10 +376,12 @@ public sealed partial class MainViewModel
         if (IsWriting || IsRunning)
         {
             FixReport = AboveFixReport(OtherWorkText);
+            ForgetRepairResultOnceShown();
             return true;
         }
 
         IsApplying = true;
+        _mayHaveWritten = false;
         string?[] end = [];
         SetApplyStep(2);
         FixReport = T("Corrections en cours… (la création du point de restauration peut prendre une minute)");
@@ -411,7 +421,7 @@ public sealed partial class MainViewModel
                 return true;
             }
 
-            _notReadAgain = true;
+            _notReadAgain = _mayHaveWritten = true;
 
             // Le moteur refait son plan avant d'appliquer : ce qu'il ne propose plus n'a pas été touché, et le compte rendu le nomme.
             var answered = result.Changes.Select(c => c.ChangeId).ToHashSet(StringComparer.Ordinal);
@@ -488,7 +498,7 @@ public sealed partial class MainViewModel
         {
             Maus.Core.Diagnostics.CrashLog.Write(ex, "corrections");
             SetApplyStep(0);
-            FixReport = T("Les corrections ont été interrompues : {0}. Consultez la page « Historique » pour annuler ce qui a été fait.", Maus.Core.Diagnostics.ErrorText.For(ex));
+            FixReport = T("Les corrections ont été interrompues : {0}. Consultez la page « Historique » pour annuler ce qui a été fait.", Maus.Core.Diagnostics.ErrorText.For(ex)) + NoNewAuditNote();
             end = [FixReport];
         }
         finally
@@ -564,18 +574,61 @@ public sealed partial class MainViewModel
             Maus.Core.Platform.KeepAwake.End();
         }
 
-        _repairResult = outcome.Message ?? T("L'outil n'a pas pu démarrer.");
-        AddToFixReport(_repairResult);
-        Announce(Announcer.Join(_repairResult.ReplaceLineEndings("\n").Split('\n')));
+        var ended = outcome.Message ?? T("L'outil n'a pas pu démarrer.");
+        _repairResult = ended;
+        AddToFixReport(ended);
+        ForgetRepairResultOnceShown();
+        Announce(Announcer.Join(ended.ReplaceLineEndings("\n").Split('\n')));
     });
 
     /// <summary>
-    /// Dernier résultat de la réparation de Windows : elle peut finir pendant des corrections ou une annulation, dont le compte rendu
-    /// remplace tout le texte affiché.
+    /// Résultat d'une réparation de Windows que personne n'a encore pu lire : finie pendant des corrections, une annulation ou leur
+    /// question, dont le compte rendu remplace tout le texte affiché, ou pendant qu'une autre page est ouverte. <c>null</c> dès que
+    /// Corrections ou Historique l'a montré : le compte rendu suivant n'a pas à le redire.
     /// </summary>
     private string? _repairResult;
 
-    /// <summary>Fin d'un compte rendu de corrections ou d'annulation : le résultat de la réparation est remis à la suite, une seule fois.</summary>
+    /// <summary>« Appliquer les corrections ? » ou « Annuler ? » est ouverte : « Oui » remplacera le compte rendu qui est derrière.</summary>
+    private bool _askingToWrite;
+
+    /// <summary>Les deux pages qui montrent <see cref="FixReport"/>.</summary>
+    private bool ShowsFixReport => SelectedTab is TabFixes or TabHistory;
+
+    /// <summary>La question avant des corrections ou une annulation. Répondre non laisse le compte rendu affiché, avec tout ce qu'il dit.</summary>
+    private bool ConfirmWriting(string title, string message)
+    {
+        bool confirmed;
+        _askingToWrite = true;
+        try
+        {
+            confirmed = Confirm(title, message);
+        }
+        finally
+        {
+            _askingToWrite = false;
+        }
+
+        if (!confirmed)
+        {
+            ForgetRepairResultOnceShown();
+        }
+
+        return confirmed;
+    }
+
+    /// <summary>Compte rendu affiché, et que rien n'est en train de remplacer : le résultat de la réparation n'est plus à garder.</summary>
+    private void ForgetRepairResultOnceShown()
+    {
+        if (ShowsFixReport && !IsWriting && !_askingToWrite)
+        {
+            _repairResult = null;
+        }
+    }
+
+    /// <summary>
+    /// Fin d'un compte rendu de corrections ou d'annulation : le résultat de la réparation est remis à la suite, une seule fois. Il reste
+    /// gardé si une autre page est affichée.
+    /// </summary>
     private void RestoreRepairResult()
     {
         if (_repairResult is { } repair && !FixReport.Contains(repair, StringComparison.Ordinal))
@@ -583,7 +636,10 @@ public sealed partial class MainViewModel
             AddToFixReport(repair);
         }
 
-        _repairResult = null;
+        if (ShowsFixReport)
+        {
+            _repairResult = null;
+        }
     }
 
     /// <summary>Fenêtre de suivi de la réparation, fermée par l'utilisateur avant la fin : elle attend, cachée.</summary>

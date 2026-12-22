@@ -726,7 +726,8 @@ public sealed partial class MainViewModel
         _simpleBusy = true;
         try
         {
-            var reportBefore = FixReport;
+            // Compté, et non comparé au compte rendu : deux refus de suite s'écrivent avec la même phrase.
+            var answersBefore = RevertAnswers;
             var started = false;
             var summary = await RevertAsync(session, null, confirmed: () =>
             {
@@ -736,7 +737,7 @@ public sealed partial class MainViewModel
             if (!started)
             {
                 // Une autre opération est en cours : le compte rendu vient de le dire. Question refusée : il n'y a rien à ajouter.
-                if (FixReport != reportBefore)
+                if (RevertAnswers != answersBefore)
                 {
                     home.Notice = FixReport;
                 }
@@ -749,7 +750,7 @@ public sealed partial class MainViewModel
                 ShowSimpleResults(home);
             }
 
-            home.BackToResults(summary ?? (FixReport != reportBefore ? FixReport : T("Rien n'a été changé.")));
+            home.BackToResults(summary ?? (RevertAnswers != answersBefore ? FixReport : T("Rien n'a été changé.")));
             ShowRefusal(home);
         }
         finally

@@ -793,6 +793,97 @@ public sealed class MainViewModelTests
         Assert.Equal(2, bench.ViewModel.FixReport.Split(Verdict).Length);
     });
 
+    /// <summary>Une réparation finie hors de toute annulation a déjà rendu son résultat : le compte rendu suivant ne le reprend pas.</summary>
+    [Fact]
+    public void The_result_of_a_repair_already_shown_does_not_come_back_in_the_next_report() => UiThread.Run(async () =>
+    {
+        const string Verdict = "SFC : aucun fichier abîmé.";
+        using var bench = new TestBench();
+        bench.Sessions.Add(Session("mine", DateTime.Today.AddHours(12)));
+        AnswerReverts(bench);
+        bench.Fake.Answers["RunToolAsync"] = _ => new ToolOutcome(true, Verdict);
+        await bench.ViewModel.RunAuditAsync();
+        bench.ViewModel.SelectedTab = MainViewModel.TabFixes;
+        bench.ViewModel.RepairWindowsCommand.Execute(null);
+        await Until(() => bench.ViewModel.FixReport.Contains(Verdict, StringComparison.Ordinal));
+        Assert.Contains(Verdict, bench.ViewModel.FixReport, StringComparison.Ordinal);
+
+        await bench.ViewModel.RevertTodayAsync();
+
+        Assert.StartsWith("Annulation", bench.ViewModel.FixReport, StringComparison.Ordinal);
+        Assert.DoesNotContain(Verdict, bench.ViewModel.FixReport, StringComparison.Ordinal);
+    });
+
+    /// <summary>
+    /// La réparation peut finir pendant que « Annuler ? » est ouverte. « Oui » : le compte rendu de l'annulation garde son résultat.
+    /// « Non » : le compte rendu resté à l'écran l'a montré, et le suivant ne le reprend pas.
+    /// </summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void The_result_of_a_repair_that_ends_during_the_undo_question_is_not_lost(bool accepted) => UiThread.Run(async () =>
+    {
+        const string Verdict = "SFC : aucun fichier abîmé.";
+        using var bench = new TestBench();
+        bench.Sessions.Add(Session("mine", DateTime.Today.AddHours(12)));
+        AnswerReverts(bench);
+        var repair = new TaskCompletionSource<ToolOutcome>();
+        bench.Fake.Answers["RunToolAsync"] = _ => repair.Task;
+        await bench.ViewModel.RunAuditAsync();
+        bench.ViewModel.SelectedTab = MainViewModel.TabHistory;
+        bench.ViewModel.RepairWindowsCommand.Execute(null);
+        bench.Answer = (_, _) =>
+        {
+            // Une vraie question laisse la fenêtre continuer son travail derrière elle.
+            repair.SetResult(new ToolOutcome(true, Verdict));
+            System.Windows.Threading.Dispatcher.CurrentDispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+            Assert.False(bench.ViewModel.IsWriting);
+            Assert.Contains(Verdict, bench.ViewModel.FixReport, StringComparison.Ordinal);
+            return accepted;
+        };
+
+        await bench.ViewModel.RevertTodayAsync();
+
+        Assert.Equal(accepted, bench.ViewModel.FixReport.StartsWith("Annulation", StringComparison.Ordinal));
+        Assert.Equal(2, bench.ViewModel.FixReport.Split(Verdict).Length);
+
+        bench.Answer = (_, _) => true;
+        await bench.ViewModel.RevertTodayAsync();
+
+        Assert.StartsWith("Annulation", bench.ViewModel.FixReport, StringComparison.Ordinal);
+        Assert.DoesNotContain(Verdict, bench.ViewModel.FixReport, StringComparison.Ordinal);
+    });
+
+    /// <summary>Réparation finie pendant que l'accueil est affiché : son résultat attend que Corrections ou Historique l'ait montré.</summary>
+    [Fact]
+    public void The_result_of_a_repair_that_ends_away_from_its_page_waits_until_it_is_shown() => UiThread.Run(async () =>
+    {
+        const string Verdict = "SFC : aucun fichier abîmé.";
+        using var bench = new TestBench();
+        bench.Sessions.Add(Session("mine", DateTime.Today.AddHours(12)));
+        AnswerReverts(bench);
+        bench.Fake.Answers["RunToolAsync"] = _ => new ToolOutcome(true, Verdict);
+        await bench.ViewModel.RunAuditAsync();
+        Assert.Equal(MainViewModel.TabHome, bench.ViewModel.SelectedTab);
+        bench.ViewModel.RepairWindowsCommand.Execute(null);
+        await Until(() => bench.ViewModel.FixReport.Contains(Verdict, StringComparison.Ordinal));
+
+        for (var i = 0; i < 2; i++)
+        {
+            await bench.ViewModel.RevertTodayAsync();
+
+            Assert.StartsWith("Annulation", bench.ViewModel.FixReport, StringComparison.Ordinal);
+            Assert.Equal(2, bench.ViewModel.FixReport.Split(Verdict).Length);
+        }
+
+        bench.ViewModel.SelectedTab = MainViewModel.TabHistory;
+        bench.ViewModel.SelectedTab = MainViewModel.TabHome;
+        await bench.ViewModel.RevertTodayAsync();
+
+        Assert.StartsWith("Annulation", bench.ViewModel.FixReport, StringComparison.Ordinal);
+        Assert.DoesNotContain(Verdict, bench.ViewModel.FixReport, StringComparison.Ordinal);
+    });
+
     [Fact]
     public void A_weekly_task_of_another_account_is_shown_and_never_changed_without_asking() => UiThread.Run(async () =>
     {
@@ -1846,6 +1937,35 @@ public sealed class MainViewModelTests
         }
     });
 
+    /// <summary>« Les constats affichés datent d'avant » ne se dit que si cette annulation a pu écrire : un refus immédiat garde son texte, mot pour mot.</summary>
+    [Fact]
+    public void Only_an_undo_that_may_have_written_says_the_findings_are_from_before() => UiThread.Run(async () =>
+    {
+        const string Note = "Aucun nouvel audit n'a eu lieu";
+        using var bench = new TestBench();
+        bench.Sessions.Add(Session("a", DateTimeOffset.Now));
+        await bench.ViewModel.RunAuditAsync();
+        bench.Answer = (_, _) => true;
+        async Task<string> UndoAsync(Exception stop)
+        {
+            bench.Fake.Answers["RevertAsync"] = _ => stop;
+            var answers = bench.ViewModel.RevertAnswers;
+            bench.ViewModel.Sessions[0].RevertCommand.Execute(null);
+            await Until(() => bench.ViewModel.RevertAnswers > answers && !bench.ViewModel.IsWriting);
+            return bench.ViewModel.FixReport;
+        }
+
+        Assert.Equal("autorisation refusée", await UndoAsync(new EngineDeclinedException("autorisation refusée")));
+        var cut = await UndoAsync(new EngineException("moteur arrêté"));
+        Assert.StartsWith("L'annulation a échoué", cut, StringComparison.Ordinal);
+        Assert.Contains(Note, cut, StringComparison.Ordinal);
+
+        // Le refus suivant n'a rien écrit : il ne reprend pas la phrase de l'annulation coupée d'avant.
+        Assert.Equal("autorisation refusée", await UndoAsync(new EngineDeclinedException("autorisation refusée")));
+        await bench.ViewModel.RevertEverythingAsync();
+        Assert.EndsWith("autorisation refusée", bench.ViewModel.FixReport, StringComparison.Ordinal);
+    });
+
     [Fact]
     public void An_undo_during_an_audit_waits_for_its_end() => UiThread.Run(async () =>
     {
@@ -1974,11 +2094,89 @@ public sealed class MainViewModelTests
         Assert.True(bench.ViewModel.HasComeBackChanges);
         var session = bench.ViewModel.Sessions.Single();
         Assert.Equal("n'est plus en place", session.Changes.Single().State);
-        Assert.StartsWith("1 correction n'est plus en place, 0 autre valeur en place, 0 restaurée", session.Summary, StringComparison.Ordinal);
+        Assert.StartsWith("1 correction n'est plus en place ·", session.Summary, StringComparison.Ordinal);
         Assert.Contains("n'est plus en place", back.ComeBackNote, StringComparison.Ordinal);
         back.IsSelected = false;
         bench.ViewModel.RecheckComeBackCommand.Execute(null);
         Assert.True(back.IsSelected);
+    });
+
+    /// <summary>« Voulu » refait les cartes des corrections : la mention « déjà appliquée » et le bouton qui la concerne restent justes.</summary>
+    [Fact]
+    public void Marking_another_finding_keeps_what_the_journal_says_of_a_proposed_fix() => UiThread.Run(async () =>
+    {
+        using var bench = Audited(TestBench.Change("M06.a"), TestBench.Change("M06.b"));
+        bench.Sessions.Add(Session("matin", DateTimeOffset.Now.AddDays(-1)));
+        await bench.ViewModel.RunAuditAsync();
+        var card = bench.ViewModel.Changes.Single(c => c.Change.Id == "M06.a");
+        var note = card.ComeBackNote;
+        Assert.True(card.HasComeBack);
+        bench.Answer = (_, _) => true;
+        List<string?> changed = [];
+        bench.ViewModel.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+
+        bench.Plan.RemoveAll(c => c.Id == "M06.b");
+        await ((IFindingActions)bench.ViewModel).AcknowledgeAsync("M06", TestBench.Finding("M06.b"), true);
+
+        var after = Assert.Single(bench.ViewModel.Changes);
+        Assert.NotSame(card, after);
+        Assert.Equal((true, note), (after.HasComeBack, after.ComeBackNote));
+        Assert.True(bench.ViewModel.HasComeBackChanges);
+
+        // La correction déjà appliquée quitte le plan : le bouton qui la recoche s'en va avec elle.
+        bench.Plan.Clear();
+        changed.Clear();
+        await ((IFindingActions)bench.ViewModel).AcknowledgeAsync("M06", TestBench.Finding("M06.a"), true);
+        Assert.False(bench.ViewModel.HasComeBackChanges);
+        Assert.Contains(nameof(MainViewModel.HasComeBackChanges), changed);
+        Assert.Contains(nameof(MainViewModel.RecheckComeBackLabel), changed);
+    });
+
+    /// <summary>Un choix qui ne touche aucun module (le niveau de l'alerte, ici) ne refait ni l'audit ni le plan.</summary>
+    [Fact]
+    public void A_choice_that_concerns_no_module_reads_nothing_again() => UiThread.Run(async () =>
+    {
+        using var bench = Audited(TestBench.Change("M06.a"));
+        await bench.ViewModel.RunAuditAsync();
+        var plans = bench.Fake.Calls.Count(c => c == nameof(IMausEngine.PlanAsync));
+        var card = Assert.Single(bench.ViewModel.Changes);
+
+        bench.ViewModel.WeeklyNotificationChoice = bench.ViewModel.WeeklyNotificationOptions.First(o => o != bench.ViewModel.WeeklyNotificationChoice);
+        await Until(() => bench.ViewModel.StatusText.StartsWith("Choix enregistré", StringComparison.Ordinal));
+
+        Assert.EndsWith("il compte à partir du prochain audit.", bench.ViewModel.StatusText, StringComparison.Ordinal);
+        Assert.Equal(plans, bench.Fake.Calls.Count(c => c == nameof(IMausEngine.PlanAsync)));
+        Assert.DoesNotContain(nameof(IMausEngine.RunModuleAsync), bench.Fake.Calls);
+        Assert.Same(card, Assert.Single(bench.ViewModel.Changes));
+    });
+
+    /// <summary>Le journal garde le titre dans la langue du jour de la correction : l'Historique le montre dans celle d'aujourd'hui.</summary>
+    [Fact]
+    public void A_title_kept_in_another_language_is_shown_in_the_language_of_today() => UiThread.Run(async () =>
+    {
+        const string Kept = "Echtzeitschutz des Virenschutzprogramms";
+        const string Today = "Protection en temps réel de l'antivirus";
+        using var bench = new TestBench();
+        bench.Sessions.Add(new JournalSession
+        {
+            Id = "coupée",
+            CreatedAt = DateTimeOffset.Now,
+            Entries = [new JournalEntry { ChangeId = "M01.a", ModuleId = "M01", ChangeTitle = Kept, Key = SettingKey.Registry("HKCU", @"Software\Essai", "Valeur"), State = EntryState.Pending }],
+        });
+        bench.Fake.Answers["RevertAsync"] = _ => new RevertResult(null, [new RevertOutcome("M01.a", Kept, "réglage", RevertStatus.Reverted, "Valeur d'origine remise.")]);
+        bench.Answer = (_, _) => true;
+
+        await bench.ViewModel.RunAuditAsync();
+
+        var change = Assert.Single(Assert.Single(bench.ViewModel.Sessions).Changes);
+        Assert.Equal(Today, change.Title);
+        Assert.Contains(Today, bench.ViewModel.JournalAlert, StringComparison.Ordinal);
+
+        change.RevertCommand.Execute(null);
+        await Until(() => bench.ViewModel.RevertAnswers > 0 && !bench.ViewModel.IsWriting);
+        Assert.Contains(Today, Assert.Single(bench.Questions).Message, StringComparison.Ordinal);
+        Assert.Contains(Today, bench.ViewModel.FixReport, StringComparison.Ordinal);
+        Assert.DoesNotContain(Kept, bench.ViewModel.FixReport, StringComparison.Ordinal);
     });
 
     /// <summary>L'audit de vérification a échoué : le plan affiché date d'avant ces corrections, il ne dit rien d'elles.</summary>
@@ -1999,8 +2197,8 @@ public sealed class MainViewModelTests
 
         Assert.Contains("L'audit de vérification a échoué", bench.ViewModel.FixReport, StringComparison.Ordinal);
         var done = bench.ViewModel.Sessions.Single();
-        Assert.StartsWith("1 valeur en place, 0 restaurée ·", done.Summary, StringComparison.Ordinal);
-        Assert.Equal("en place", done.Changes.Single().State);
+        Assert.StartsWith("1 valeur écrite ·", done.Summary, StringComparison.Ordinal);
+        Assert.Equal("faite", done.Changes.Single().State);
         Assert.False(bench.ViewModel.Changes.Single().HasComeBack);
         Assert.False(bench.ViewModel.HasComeBackChanges);
     });
@@ -2017,8 +2215,8 @@ public sealed class MainViewModelTests
 
         var theirs = bench.ViewModel.Sessions.Single();
         Assert.True(theirs.IsFromAnotherAccount);
-        Assert.StartsWith("1 valeur en place, 0 restaurée ·", theirs.Summary, StringComparison.Ordinal);
-        Assert.Equal("en place", theirs.Changes.Single().State);
+        Assert.StartsWith("1 valeur écrite ·", theirs.Summary, StringComparison.Ordinal);
+        Assert.Equal("faite", theirs.Changes.Single().State);
         Assert.False(bench.ViewModel.HasComeBackChanges);
 
         // La même correction faite aussi par ce compte : seule la sienne se dit « plus en place ».
@@ -2027,7 +2225,7 @@ public sealed class MainViewModelTests
 
         Assert.True(bench.ViewModel.Changes.Single().HasComeBack);
         Assert.Equal("n'est plus en place", bench.ViewModel.Sessions.Single(s => s.Session.Id == "mine").Changes.Single().State);
-        Assert.Equal("en place", bench.ViewModel.Sessions.Single(s => s.Session.Id == "other").Changes.Single().State);
+        Assert.Equal("faite", bench.ViewModel.Sessions.Single(s => s.Session.Id == "other").Changes.Single().State);
     });
 
     [Fact]
@@ -2196,6 +2394,34 @@ public sealed class MainViewModelTests
         bench.ViewModel.LanguageChoice = bench.ViewModel.LanguageOptions.First(o => o.Value != Maus.Core.Localization.Texts.Language);
         Assert.StartsWith("Attendez la fin", bench.ViewModel.StatusText, StringComparison.Ordinal);
         Assert.Null(home.Notice);
+    });
+
+    /// <summary>La phrase d'état se lit sur toutes les pages : le refus la quitte avec l'opération, sauf si une autre s'y est écrite.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void The_refused_language_change_leaves_the_status_when_the_operation_ends(bool said) => UiThread.Run(async () =>
+    {
+        using var bench = new TestBench();
+        await bench.ViewModel.RunAuditAsync();
+        var before = bench.ViewModel.StatusText;
+        var finish = new TaskCompletionSource<ToolOutcome>();
+        var tool = Views.ToolWindow.RunAsync("Réparation de Windows", _ => finish.Task);
+        var other = bench.ViewModel.LanguageOptions.First(o => o.Value != Maus.Core.Localization.Texts.Language);
+        bench.ViewModel.LanguageChoice = other;
+        bench.ViewModel.LanguageChoice = other;
+        Assert.StartsWith("Attendez la fin", bench.ViewModel.StatusText, StringComparison.Ordinal);
+        if (said)
+        {
+            bench.ViewModel.WeeklyNotificationChoice = bench.ViewModel.WeeklyNotificationOptions.First(o => o != bench.ViewModel.WeeklyNotificationChoice);
+            await Until(() => bench.ViewModel.StatusText.StartsWith("Choix enregistré", StringComparison.Ordinal));
+        }
+
+        finish.SetResult(new ToolOutcome(true));
+        await tool;
+        await Until(() => bench.ViewModel.StatusText == before);
+
+        Assert.StartsWith(said ? "Choix enregistré" : before, bench.ViewModel.StatusText, StringComparison.Ordinal);
     });
 
     /// <summary>Le refus de changer de langue passe : l'avis du journal revient dès que l'opération est finie, sans changer d'étape.</summary>
@@ -2589,9 +2815,14 @@ public sealed class MainViewModelTests
         await Until(() => workshop.IsBatteryMeasuring);
         Assert.True(bench.ViewModel.IsBusyForLanguageChange);
 
+        // Fermer MAUS perdrait la mesure : la question le dit, sauf si Windows s'arrête.
+        Assert.Contains("vous n'aurez pas son bilan", Assert.Single(bench.ViewModel.ClosingQuestions(windowsIsEnding: false)), StringComparison.Ordinal);
+        Assert.Empty(bench.ViewModel.ClosingQuestions(windowsIsEnding: true));
+
         workshop.StopBatteryCommand.Execute(null);
         await Until(() => workshop.IsNotBatteryMeasuring);
         Assert.False(bench.ViewModel.IsBusyForLanguageChange);
+        Assert.Empty(bench.ViewModel.ClosingQuestions(windowsIsEnding: false));
     });
 
     [Fact]
@@ -2627,6 +2858,22 @@ public sealed class MainViewModelTests
 
         Assert.Empty(bench.LanguageSwitches);
         Assert.Contains("Attendez la fin", bench.ViewModel.StatusText, StringComparison.Ordinal);
+    });
+
+    /// <summary>Le point existe : une liste qui ne se relit pas ensuite n'efface pas cette réponse.</summary>
+    [Fact]
+    public void A_restore_point_created_is_said_even_when_the_list_cannot_be_read_again() => UiThread.Run(async () =>
+    {
+        using var bench = new TestBench();
+        bench.Fake.Answers["CreateRestorePointAsync"] = _ => new RestorePointOutcome(RestorePointStatus.Created, null, "Point de restauration créé et vérifié.");
+        bench.Fake.Answers["ReadRestorePointsAsync"] = _ => new EngineException("lecture impossible");
+
+        bench.ViewModel.CreateManualRestorePointCommand.Execute(null);
+        await Until(() => bench.ViewModel.RestorePointsText.Contains("lecture impossible", StringComparison.Ordinal));
+
+        Assert.StartsWith("Point de restauration créé et vérifié.", bench.ViewModel.RestorePointsText, StringComparison.Ordinal);
+        Assert.Contains("La liste des points de restauration n'a pas pu être relue", bench.ViewModel.RestorePointsText, StringComparison.Ordinal);
+        Assert.False(bench.ViewModel.IsCreatingRestorePoint);
     });
 
     [Fact]

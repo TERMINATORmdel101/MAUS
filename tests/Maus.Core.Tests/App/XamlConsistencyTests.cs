@@ -176,6 +176,19 @@ public partial class XamlConsistencyTests
         Assert.All(reports, tag => Assert.Contains(" Padding=\"0\"", tag, StringComparison.Ordinal));
     }
 
+    /// <summary>Un texte à sélectionner, sans cadre, s'aligne sur les textes voisins : sans marge à lui, il ne paraît pas décalé.</summary>
+    [Fact]
+    public void Read_only_text_without_a_border_has_no_padding()
+    {
+        var plain = XamlFiles()
+            .SelectMany(file => InputElement().Matches(File.ReadAllText(file)).Select(m => (File: Path.GetFileName(file), Tag: Regex.Replace(m.Value, @"\s+", " "))))
+            .Where(x => x.Tag.StartsWith("<TextBox ", StringComparison.Ordinal) && x.Tag.Contains("IsReadOnly=\"True\"", StringComparison.Ordinal) && x.Tag.Contains("BorderThickness=\"0\"", StringComparison.Ordinal))
+            .ToList();
+
+        Assert.NotEmpty(plain);
+        Assert.Empty(plain.Where(x => !x.Tag.Contains("Padding=\"0\"", StringComparison.Ordinal)).Select(x => x.File + " : " + x.Tag));
+    }
+
     [Fact]
     public void Inputs_have_a_name_for_screen_readers()
     {

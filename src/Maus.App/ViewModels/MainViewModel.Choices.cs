@@ -26,7 +26,7 @@ public sealed partial class MainViewModel
         new(T("Automatique : le profil détecté par MAUS"), null),
         new(T("Profil 1 : je n'utilise ni l'app Xbox ni le Game Pass"), 1),
         new(T("Profil 2 : j'utilise l'app Xbox ou le Game Pass"), 2),
-        new(T("Profil 3 : Game Bar complète (recommandé sur Ryzen X3D)"), 3),
+        new(T("Profil 3 : Game Bar complète (recommandé sur Ryzen X3D à deux groupes de cœurs)"), 3),
     ];
 
     public IReadOnlyList<ChoiceOption<LaptopPowerChoice>> LaptopOptions { get; } =
@@ -81,9 +81,33 @@ public sealed partial class MainViewModel
 
     private void RefuseLanguageChange()
     {
-        Say(T("Attendez la fin de l'opération en cours pour changer de langue."), duringStep: true);
+        var (refusal, before) = (T("Attendez la fin de l'opération en cours pour changer de langue."), StatusText);
+        Say(refusal, duringStep: true);
         OnPropertyChanged(nameof(LanguageChoice));
         EndRefusalWhenFreeAsync().Forget("refus du changement de langue");
+        if (before != refusal)
+        {
+            EndRefusedStatusWhenFreeAsync(refusal, before).Forget("refus du changement de langue : phrase d'état");
+        }
+    }
+
+    /// <summary>La phrase d'état, lue sur toutes les pages : à la fin de l'opération, celle d'avant le refus revient si rien d'autre ne s'y est écrit.</summary>
+    private async Task EndRefusedStatusWhenFreeAsync(string refusal, string before)
+    {
+        if (!IsBusyForLanguageChange)
+        {
+            return;
+        }
+
+        while (IsBusyForLanguageChange && StatusText == refusal)
+        {
+            await Task.Delay(500);
+        }
+
+        if (StatusText == refusal)
+        {
+            StatusText = before;
+        }
     }
 
     private bool _refusalShown;
@@ -382,7 +406,7 @@ public sealed partial class MainViewModel
             _lastContext = _lastContext with { Preferences = updated };
             await RefreshModulesAsync(moduleIds);
             RefreshSimpleResults();
-            StatusText = IsLimitedAudit ? T("Choix enregistré : il compte à partir du prochain audit.") : T("Choix enregistré : les constats et les corrections sont mis à jour.");
+            StatusText = IsLimitedAudit || moduleIds.Length == 0 ? T("Choix enregistré : il compte à partir du prochain audit.") : T("Choix enregistré : les constats et les corrections sont mis à jour.");
         }
 
         return true;

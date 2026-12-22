@@ -12,6 +12,7 @@ public partial class HelpSummaryWindow : Window
     {
         InitializeComponent();
         Controls.ScreenFit.Apply(this);
+        Controls.DialogLayer.Apply(this);
         Summary.Text = summary;
         Anonymization.Text = anonymization;
         Loaded += (_, _) =>

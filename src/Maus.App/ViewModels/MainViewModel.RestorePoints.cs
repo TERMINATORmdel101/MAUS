@@ -48,11 +48,15 @@ public sealed partial class MainViewModel
         {
             RestorePointsText = Describe(await Engine.ReadRestorePointsAsync(CancellationToken.None));
         }
-        catch (Exception ex) when (ex is Maus.Core.Engine.Broker.EngineException or System.IO.IOException or UnauthorizedAccessException or InvalidOperationException or System.Runtime.InteropServices.COMException)
+        catch (Exception ex) when (IsRestorePointFailure(ex))
         {
             RestorePointsText = Maus.Core.Diagnostics.ErrorText.For(ex);
         }
     }
+
+    /// <summary>Moteur ou Restauration du système en échec : l'écran dit pourquoi, au lieu d'une erreur imprévue.</summary>
+    private static bool IsRestorePointFailure(Exception ex) =>
+        ex is Maus.Core.Engine.Broker.EngineException or System.IO.IOException or UnauthorizedAccessException or InvalidOperationException or System.Runtime.InteropServices.COMException;
 
     private async Task CreateManualRestorePointAsync()
     {
@@ -69,10 +73,21 @@ public sealed partial class MainViewModel
         {
             var outcome = await Engine.CreateRestorePointAsync(CancellationToken.None);
             IsCreatingRestorePoint = false;
-            var reading = await Engine.ReadRestorePointsAsync(CancellationToken.None);
-            RestorePointsText = outcome.Message + Environment.NewLine + Environment.NewLine + Describe(reading);
+            RestorePointsText = outcome.Message;
+            string list;
+            try
+            {
+                list = Describe(await Engine.ReadRestorePointsAsync(CancellationToken.None));
+            }
+            catch (Exception ex) when (IsRestorePointFailure(ex))
+            {
+                // La création a déjà répondu : une liste qui ne se relit pas n'y change rien.
+                list = T("La liste des points de restauration n'a pas pu être relue : {0}", Maus.Core.Diagnostics.ErrorText.For(ex));
+            }
+
+            RestorePointsText = outcome.Message + Environment.NewLine + Environment.NewLine + list;
         }
-        catch (Exception ex) when (ex is Maus.Core.Engine.Broker.EngineException or System.IO.IOException or UnauthorizedAccessException or InvalidOperationException or System.Runtime.InteropServices.COMException)
+        catch (Exception ex) when (IsRestorePointFailure(ex))
         {
             RestorePointsText = Maus.Core.Diagnostics.ErrorText.For(ex);
         }

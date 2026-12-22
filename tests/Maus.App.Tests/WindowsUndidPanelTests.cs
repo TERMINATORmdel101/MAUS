@@ -250,6 +250,7 @@ public sealed partial class WindowsUndidPanelTests
     [Theory]
     [InlineData(FindingStatus.Problem, "N'est plus en place", "n'est plus en place")]
     [InlineData(FindingStatus.Ok, "En place", "en place")]
+    [InlineData(FindingStatus.Unknown, "Non contrôlée", "faite")]
     public void The_history_says_the_same_as_the_card_without_a_new_audit(FindingStatus kept, string card, string history) => UiThread.Run(async () =>
     {
         using var bench = Bench(Kept(Build, ("M06.a", kept)));

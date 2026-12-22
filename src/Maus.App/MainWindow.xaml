@@ -108,7 +108,7 @@
 <StackPanel>
                                                 <TextBlock Text="{Binding Gain}" Margin="0,4,0,0" TextWrapping="Wrap" FontSize="{StaticResource FontSizeSmall}" Style="{StaticResource Muted}"
                                                            Visibility="{Binding HasGain, Converter={StaticResource BoolToVisibility}}" />
-                                                    <TextBox Text="{Binding Technical, Mode=OneWay}" IsReadOnly="True" BorderThickness="0" Background="Transparent"
+                                                    <TextBox Text="{Binding Technical, Mode=OneWay}" IsReadOnly="True" BorderThickness="0" Background="Transparent" Padding="0"
                                                              FontFamily="Consolas" FontSize="{StaticResource FontSizeSmall}" TextWrapping="Wrap" />
 </StackPanel>
                                                 </Expander>
@@ -2459,7 +2459,7 @@
                                                                 </TextBlock>
                                                                 <TextBlock Text="{Binding Note}" FontSize="{StaticResource FontSizeSmall}" Foreground="{DynamicResource PastelSandInk}" TextWrapping="Wrap"
                                                                            Visibility="{Binding HasNote, Converter={StaticResource BoolToVisibility}}" />
-                                                                <TextBox Text="{Binding Details, Mode=OneWay}" IsReadOnly="True" BorderThickness="0" Background="Transparent"
+                                                                <TextBox Text="{Binding Details, Mode=OneWay}" IsReadOnly="True" BorderThickness="0" Background="Transparent" Padding="0"
                                                                          FontFamily="Consolas" FontSize="{StaticResource FontSizeSmall}" TextWrapping="Wrap" />
                                                             </StackPanel>
                                                         </DockPanel>

@@ -985,9 +985,12 @@ public sealed class SimpleRepairTests
         bench.Fake.Answers["RevertAsync"] = _ => new EngineDeclinedException("Autorisation refusée : rien n'a été annulé.");
         var home = await FixAsync(bench, SimpleFamily.Repair);
 
-        await home.Undo!();
-
-        Assert.Equal("Autorisation refusée : rien n'a été annulé.", home.Notice);
+        // Deux fois de suite : la seconde réponse, identique, garde sa raison.
+        for (var attempt = 0; attempt < 2; attempt++)
+        {
+            await home.Undo!();
+            Assert.Equal("Autorisation refusée : rien n'a été annulé.", home.Notice);
+        }
     });
 
     [Fact]
@@ -1273,6 +1276,8 @@ public sealed class SimpleRepairTests
         await bench.ViewModel.ApplyAsync();
         bench.ReportPath = Path.Combine(bench.Folder, "rapport.html");
 
+        // Le compte rendu le dit aussi, sauf après un refus immédiat : rien n'a été écrit.
+        Assert.Equal(mayHaveWritten, bench.ViewModel.FixReport.Contains("Aucun nouvel audit n'a eu lieu", StringComparison.Ordinal));
         Assert.Equal(mayHaveWritten, (await SaveAsync(bench)).Contains("Le score et les constats de ce document", StringComparison.Ordinal));
         await bench.ViewModel.RunAuditAsync();
         Assert.DoesNotContain("Le score et les constats de ce document", await SaveAsync(bench), StringComparison.Ordinal);
@@ -1296,6 +1301,7 @@ public sealed class SimpleRepairTests
         await bench.ViewModel.RevertEverythingAsync();
 
         Assert.Equal(2, asked);
+        Assert.Contains("Aucun nouvel audit n'a eu lieu : les constats affichés sont encore ceux d'avant.", TestBench.Shown(bench.ViewModel.FixReport).Replace('\u00A0', ' '), StringComparison.Ordinal);
         var html = await SaveAsync(bench);
         Assert.Contains("Le score et les constats de ce document", html, StringComparison.Ordinal);
         Assert.DoesNotContain("Rapport avant/après MAUS", html, StringComparison.Ordinal);

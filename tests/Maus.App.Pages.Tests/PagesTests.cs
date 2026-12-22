@@ -357,6 +357,10 @@ public sealed class PagesTests(HiddenMaus maus) : IClassFixture<HiddenMaus>
             return sentences;
         }
 
+        // Le clavier appartient à tout le PC : une autre fenêtre peut le prendre pendant ce test, et Keyboard.FocusedElement devient vide.
+        // La page garde l'élément qu'elle a choisi, celui qui reprendra le clavier : c'est lui qui est vérifié.
+        IInputElement Focused() => FocusManager.GetFocusedElement(FocusManager.GetFocusScope(viewer));
+
         Assert.Empty(await SaidAsync());
         model.BeginTest(canStop: true);
         Assert.Equal(["MAUS regarde votre PC…"], await SaidAsync());
@@ -373,7 +377,8 @@ public sealed class PagesTests(HiddenMaus maus) : IClassFixture<HiddenMaus>
 
         model.DoItYourselfCommand.Execute(null);
         Assert.Empty(await SaidAsync());
-        var title = Assert.IsType<TextBlock>(Keyboard.FocusedElement);
+        Keyboard.ClearFocus();
+        var title = Assert.IsType<TextBlock>(Focused());
         Assert.Equal(SimpleHomeViewModel.DoItYourselfTitle, title.Text);
 
         // La page s'ouvre par son début : le titre se voit, « Retour » reste plus bas.
@@ -383,10 +388,10 @@ public sealed class PagesTests(HiddenMaus maus) : IClassFixture<HiddenMaus>
 
         // Tab part du titre vers le premier bouton de la page ; Maj+Tab ne revient pas sur le titre.
         title.MoveFocus(new TraversalRequest(FocusNavigationDirection.Next));
-        var first = Assert.IsType<Button>(Keyboard.FocusedElement);
+        var first = Assert.IsType<Button>(Focused());
         Assert.Equal(Ui.OpenInWindows, first.Content);
         first.MoveFocus(new TraversalRequest(FocusNavigationDirection.Previous));
-        Assert.NotSame(title, Keyboard.FocusedElement);
+        Assert.NotSame(title, Focused());
         await FinishAsync();
     });
 

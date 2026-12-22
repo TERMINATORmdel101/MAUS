@@ -56,6 +56,7 @@ public sealed partial class QuestionWindow : Window
             WindowStartupLocation = WindowStartupLocation.CenterScreen;
         }
 
+        Controls.DialogLayer.Apply(this);
         SetResourceReference(ForegroundProperty, "TextFillColorPrimaryBrush");
         AutomationProperties.SetName(this, title);
         AutomationProperties.SetHelpText(this, string.Join(" ", paragraphs));

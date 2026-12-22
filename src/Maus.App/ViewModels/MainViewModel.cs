@@ -440,10 +440,13 @@ public sealed partial class MainViewModel : ObservableObject
         }
         catch (Exception ex) when (ex is not (EngineDeclinedException or EngineUnavailableException))
         {
-            _notReadAgain = true;
+            _notReadAgain = _mayHaveWritten = true;
             throw;
         }
     }
+
+    /// <summary>Les corrections ou l'annulation en cours ont pu écrire quelque chose ; faux après un refus immédiat, même si des résultats plus anciens n'ont pas été relus.</summary>
+    private bool _mayHaveWritten;
 
     /// <summary>La phrase d'état à la fin du dernier audit, sans le refus d'un choix qui la suit parfois.</summary>
     private string _auditEnd = string.Empty;
@@ -541,8 +544,9 @@ public sealed partial class MainViewModel : ObservableObject
     /// <summary>Relance un seul module (après un choix de l'utilisateur) et met à jour l'affichage et les corrections.</summary>
     private async Task RefreshModulesAsync(params string[] moduleIds)
     {
-        // Audit sans droits : relancer un module passerait par le moteur, et mêlerait ses résultats à ceux de cet audit.
-        if (_lastContext is null || IsLimitedAudit)
+        // Audit sans droits : relancer un module passerait par le moteur, et mêlerait ses résultats à ceux de cet audit. Aucun module nommé :
+        // ce choix ne change ni les constats ni les corrections affichés.
+        if (_lastContext is null || IsLimitedAudit || moduleIds.Length == 0)
         {
             return;
         }

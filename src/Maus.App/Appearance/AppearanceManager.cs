@@ -303,6 +303,9 @@ public static class AppearanceManager
         // Contraste élevé : les boutons principaux et la sélection prennent la couleur de sélection de Windows (0.8.6).
         resources["MausAccent"] = highContrast ? SystemColors.HighlightBrush : Frozen(new SolidColorBrush(ToColor(dark ? variants.Light1 : primary)));
         resources["MausAccentStrong"] = highContrast ? SystemColors.HighlightBrush : Frozen(new SolidColorBrush(ToColor(variants.Dark1)));
+
+        // Contours posés sur le fond de la page (focus clavier, tuile choisie) : au moins 3:1 dans les deux thèmes (WCAG 2.1, 1.4.11).
+        resources["MausAccentRing"] = highContrast ? SystemColors.HighlightBrush : Frozen(new SolidColorBrush(ToColor(dark ? variants.Light1 : variants.Dark1)));
         resources["MausAccentSoft"] = highContrast ? Brushes.Transparent : Frozen(new SolidColorBrush(WithAlpha(ToColor(primary), 0x26)));
         resources["MausSidebarTint"] = highContrast
             ? Brushes.Transparent

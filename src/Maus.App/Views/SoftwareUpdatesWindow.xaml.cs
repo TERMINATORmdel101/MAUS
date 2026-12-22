@@ -81,6 +81,7 @@ public partial class SoftwareUpdatesWindow : Window
     {
         InitializeComponent();
         Controls.ScreenFit.Apply(this);
+        Controls.DialogLayer.Apply(this);
         _selection = new SoftwareSelection(updates);
         DataContext = _selection;
     }

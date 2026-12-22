@@ -1,3 +1,4 @@
+using System.Globalization;
 using Maus.Core.Fixes;
 using Maus.Core.Hardware;
 using Maus.Core.Localization;
@@ -19,6 +20,37 @@ public sealed class LanguageSwitch;
 [Collection(nameof(LanguageSwitch))]
 public class LanguageSwitchTests
 {
+    /// <summary>La langue de Windows reste celle de Windows, même une fois que MAUS parle une autre langue.</summary>
+    [Fact]
+    public void The_language_of_windows_does_not_follow_the_one_of_maus()
+    {
+        var windows = Texts.FromWindows();
+        var cultures = (CultureInfo.CurrentCulture, CultureInfo.CurrentUICulture, CultureInfo.DefaultThreadCurrentCulture, CultureInfo.DefaultThreadCurrentUICulture);
+        try
+        {
+            foreach (var language in new[] { "de", "es" })
+            {
+                Texts.UseWithCulture(language);
+                Assert.Equal(windows, Texts.FromWindows());
+            }
+        }
+        finally
+        {
+            Texts.Use("fr");
+            (CultureInfo.CurrentCulture, CultureInfo.CurrentUICulture, CultureInfo.DefaultThreadCurrentCulture, CultureInfo.DefaultThreadCurrentUICulture) = cultures;
+        }
+    }
+
+    /// <summary>Windows en anglais avec les dates et les nombres français : c'est la langue de ses menus qui compte.</summary>
+    [Fact]
+    public void The_display_language_counts_before_the_format_of_dates()
+    {
+        var (english, french) = (CultureInfo.GetCultureInfo("en-US"), CultureInfo.GetCultureInfo("fr-FR"));
+
+        Assert.Same(english, Texts.DisplayCulture(english, french));
+        Assert.Same(french, Texts.DisplayCulture(CultureInfo.InvariantCulture, french));
+    }
+
     [Theory]
     [InlineData("en", "Widgets", "Disabled effects", "Task view button", "Interface and visual effects")]
     [InlineData("es", "Widgets", "Efectos desactivados", "Botón Vista de tareas", "Interfaz y efectos visuales")]

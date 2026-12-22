@@ -16,7 +16,7 @@
             <TextBlock Text="{Binding PcFileStatus}" Style="{StaticResource MutedStatusLine}" Margin="0,8,0,0" />
             <ScrollViewer MaxHeight="320" VerticalScrollBarVisibility="Auto" Margin="0,8,0,0"
                           Visibility="{Binding HasPcFilePreview, Converter={StaticResource BoolToVisibility}}">
-                <TextBox Text="{Binding PcFilePreview, Mode=OneWay}" IsReadOnly="True" BorderThickness="0" Background="Transparent" TextWrapping="Wrap"
+                <TextBox Text="{Binding PcFilePreview, Mode=OneWay}" IsReadOnly="True" BorderThickness="0" Background="Transparent" Padding="0" TextWrapping="Wrap"
                          AutomationProperties.Name="{Binding PcFilePreviewName}" />
             </ScrollViewer>
         </StackPanel>

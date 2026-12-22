@@ -24,6 +24,22 @@ public class AppearanceTests
         Assert.True(variants.Light3.Luminance() >= variants.Light1.Luminance() && variants.Dark3.Luminance() <= variants.Dark1.Luminance());
     }
 
+    /// <summary>Contour du focus et de la tuile choisie : la nuance claire en thème sombre, la foncée en thème clair (WCAG 2.1, 1.4.11, 3:1).</summary>
+    [Theory]
+    [MemberData(nameof(Hues))]
+    [InlineData("#000080")]
+    [InlineData("#FFFF00")]
+    public void The_outline_of_the_focus_is_seen_in_both_themes(string hex)
+    {
+        var variants = AccentVariants.From(Rgb.Parse(hex));
+
+        // Fonds de page et de carte de Windows 11 : #202020 et #2B2B2B, #F3F3F3 et #FFFFFF.
+        string[] dark = ["#202020", "#2B2B2B"];
+        string[] light = ["#F3F3F3", "#FFFFFF"];
+        Assert.All(dark, page => Assert.True(variants.Light1.ContrastWith(Rgb.Parse(page)) >= 3, $"{hex} : {variants.Light1} sur {page}"));
+        Assert.All(light, page => Assert.True(variants.Dark1.ContrastWith(Rgb.Parse(page)) >= 3, $"{hex} : {variants.Dark1} sur {page}"));
+    }
+
     [Fact]
     public void Contrast_matches_the_wcag_reference_values()
     {

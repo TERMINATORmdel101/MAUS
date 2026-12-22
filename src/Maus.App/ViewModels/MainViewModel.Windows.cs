@@ -118,9 +118,11 @@ public sealed partial class MainViewModel
             yield return T("Un point de restauration est en cours de création. Si vous fermez MAUS, vous ne saurez pas s'il a réussi. Fermer quand même ?");
         }
 
-        if (Workshop.IsTesting || Workshop.IsRecording || _monitorWindow is { IsRecordingByHand: true })
+        // Pas la balade Wi-Fi : elle n'a ni fin ni bilan.
+        if (Workshop.IsTesting || Workshop.IsRecording || _monitorWindow is { IsRecordingByHand: true }
+            || Workshop.IsBatteryMeasuring || Workshop.IsNetTesting || Workshop.IsScanning || Workshop.IsDiagnosing)
         {
-            yield return T("Un test ou un relevé de mesures est en cours. Si vous fermez MAUS, il s'arrêtera et vous n'aurez pas son bilan. Fermer quand même ?");
+            yield return T("Un test, une analyse ou un relevé de mesures est en cours. Si vous fermez MAUS, ce travail s'arrêtera et vous n'aurez pas son bilan. Fermer quand même ?");
         }
     }
 

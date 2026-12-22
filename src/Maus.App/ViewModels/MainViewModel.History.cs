@@ -114,6 +114,11 @@ public sealed partial class MainViewModel
     private static string AuditFailedNote() =>
         Environment.NewLine + Environment.NewLine + T("L'audit de vérification a échoué : les constats affichés sont encore ceux d'avant l'annulation. Relancez l'audit pour voir l'état actuel.");
 
+    /// <summary>Corrections ou annulation coupées en route, donc sans audit de vérification ; vide si rien n'a pu être écrit, ou si tout a été relu depuis.</summary>
+    private string NoNewAuditNote() => _mayHaveWritten && _notReadAgain
+        ? Environment.NewLine + Environment.NewLine + T("Aucun nouvel audit n'a eu lieu : les constats affichés sont encore ceux d'avant. Relancez l'audit pour voir l'état actuel.")
+        : string.Empty;
+
     /// <summary>Séances du journal qui n'ont pas pu être lues (laissées intactes), ou journal illisible.</summary>
     private string? _journalNotice;
 
@@ -159,7 +164,7 @@ public sealed partial class MainViewModel
         var interrupted = sessions
             .SelectMany(s => s.Entries
                 .Where(e => e.State == EntryState.Pending && !s.IsInAnotherProfile(e, accountSid) && !IsRedoneSince(sessions, s, e, accountSid))
-                .Select(e => (s.CreatedAt, e.ChangeTitle)))
+                .Select(e => (s.CreatedAt, ChangeTitle: SessionViewModel.TitleOf(s, e))))
             .FirstOrDefault();
         return interrupted.ChangeTitle is null
             ? null
@@ -181,6 +186,11 @@ public sealed partial class MainViewModel
     private void SetReverting(bool value)
     {
         _reverting = value;
+        if (value)
+        {
+            _mayHaveWritten = false;
+        }
+
         OnPropertyChanged(nameof(CanApply));
     }
 
@@ -255,11 +265,11 @@ public sealed partial class MainViewModel
 
         var opened = await _sessionOpening;
 
-        var comeBack = MarkComeBack(sessions);
+        var (comeBack, notChecked) = MarkComeBack(sessions);
         Sessions.Clear();
         foreach (var session in sessions)
         {
-            Sessions.Add(new SessionViewModel(session, (undone, changeId) => RevertAsync(undone, changeId), _accountSid, comeBack, LastBoot, opened));
+            Sessions.Add(new SessionViewModel(session, (undone, changeId) => RevertAsync(undone, changeId), _accountSid, comeBack, LastBoot, opened, notChecked));
         }
 
         // Seulement ici : un journal jamais lu (autorisation refusée, moteur tombé) ne doit pas passer pour un journal vide.
@@ -299,9 +309,9 @@ public sealed partial class MainViewModel
     /// </summary>
     /// <returns>
     /// Leurs identifiants, et ceux des corrections que le dernier audit gardé ne voit plus en place : sans audit depuis l'ouverture de MAUS,
-    /// il n'y a pas de plan, et l'Historique dit la même chose que la page Suivi.
+    /// il n'y a pas de plan, et l'Historique dit la même chose que la page Suivi. À part, celles que cet audit n'a pas contrôlées.
     /// </returns>
-    private HashSet<string> MarkComeBack(IReadOnlyList<JournalSession> sessions)
+    private (HashSet<string> ComeBack, HashSet<string> NotChecked) MarkComeBack(IReadOnlyList<JournalSession> sessions)
     {
         var applied = sessions
             .SelectMany(s => s.Entries.GroupBy(e => e.ChangeId, StringComparer.Ordinal).Where(g => !g.Any(e => s.IsInAnotherProfile(e, _accountSid)))
@@ -318,10 +328,11 @@ public sealed partial class MainViewModel
             }
         }
 
-        comeBack.UnionWith(FixHolds(sessions).Fixes.Where(f => f.State == Maus.Core.Follow.FixHoldState.NotInPlace).Select(f => f.ChangeId));
+        var holds = FixHolds(sessions).Fixes.ToLookup(f => f.State, f => f.ChangeId);
+        comeBack.UnionWith(holds[Maus.Core.Follow.FixHoldState.NotInPlace]);
         OnPropertyChanged(nameof(HasComeBackChanges));
         OnPropertyChanged(nameof(RecheckComeBackLabel));
-        return comeBack;
+        return (comeBack, holds[Maus.Core.Follow.FixHoldState.NotChecked].ToHashSet(StringComparer.Ordinal));
     }
 
     public bool HasComeBackChanges => Changes.Any(c => c.HasComeBack);
@@ -403,7 +414,7 @@ public sealed partial class MainViewModel
         var sessions = RevertibleSessions(today);
         var sensitiveNote = SensitiveLeftOutNote(today);
         var leftOut = string.Join(Environment.NewLine, new[] { sensitiveNote, ChangedSinceNote(today) }.Where(t => t is not null));
-        if (sessions.Count == 0 || !Confirm(T("Annuler ?"), RevertQuestion(sessions, today) + Environment.NewLine + (leftOut.Length == 0 ? string.Empty : leftOut + Environment.NewLine) + T("Continuer ?")))
+        if (sessions.Count == 0 || !ConfirmWriting(T("Annuler ?"), RevertQuestion(sessions, today) + Environment.NewLine + (leftOut.Length == 0 ? string.Empty : leftOut + Environment.NewLine) + T("Continuer ?")))
         {
             return;
         }
@@ -411,7 +422,7 @@ public sealed partial class MainViewModel
         var lines = new List<string> { T("Annulation :") };
         var undone = new List<RevertOutcome>();
         string? failure = null;
-        var audited = true;
+        var note = string.Empty;
         SetReverting(true);
         try
         {
@@ -427,9 +438,9 @@ public sealed partial class MainViewModel
                 {
                     var result = await WriteAsync(() => Engine.RevertAsync(session.Session.Id, changeId, force: false, CancellationToken.None));
                     _untouchedReading = false;
-                    _notReadAgain |= result.Entries.Count > 0;
+                    NoteWritten(result);
                     undone.AddRange(result.Entries);
-                    lines.AddRange(result.Entries.Select(e => $"• [{Labels.Of(e.Status)}] " + T("{0} : {1}", e.Title, e.Message)));
+                    lines.AddRange(LinesOf(session, result));
                     if (result.Error is { } error)
                     {
                         failure = T("Arrêt à la séance du {0} : {1}", session.Header, error);
@@ -457,23 +468,25 @@ public sealed partial class MainViewModel
 
             AnswerRevert(AfterUndo(string.Join(Environment.NewLine, lines), undone));
             _onlyVerifying = true;
-            audited = await RunAuditAsync();
-            if (!audited)
+            if (!await RunAuditAsync())
             {
-                FixReport += AuditFailedNote();
+                note = AuditFailedNote();
+                FixReport += note;
             }
         }
         catch (Maus.Core.Engine.Broker.EngineDeclinedException declined)
         {
             KeepReadingIfUntouched();
             failure = declined.Message;
-            AnswerRevert(AfterUndo(string.Join(Environment.NewLine, lines) + Environment.NewLine + declined.Message, undone));
+            note = NoNewAuditNote();
+            AnswerRevert(AfterUndo(string.Join(Environment.NewLine, lines) + Environment.NewLine + declined.Message, undone) + note);
         }
         catch (Exception ex)
         {
             Maus.Core.Diagnostics.CrashLog.Write(ex, "annulation");
             failure = T("L'annulation a échoué : {0}", Maus.Core.Diagnostics.ErrorText.For(ex));
-            AnswerRevert(AfterUndo(string.Join(Environment.NewLine, lines) + Environment.NewLine + failure, undone));
+            note = NoNewAuditNote();
+            AnswerRevert(AfterUndo(string.Join(Environment.NewLine, lines) + Environment.NewLine + failure, undone) + note);
         }
         finally
         {
@@ -484,12 +497,24 @@ public sealed partial class MainViewModel
 
         await TryRefreshJournalAsync();
         ForgetRestartIfUndone(undone);
-        AnnounceUndone(undone, failure, audited);
+        AnnounceUndone(undone, failure, note);
     }
 
+    /// <summary>Une réponse du moteur à une annulation : une valeur au moins a pu être remise, et les constats affichés datent d'avant.</summary>
+    private void NoteWritten(RevertResult result)
+    {
+        _notReadAgain |= result.Entries.Count > 0;
+        _mayHaveWritten |= result.Entries.Count > 0;
+    }
+
+    /// <summary>Une ligne de compte rendu par valeur ; son titre vient du journal, gardé dans la langue du jour de la correction.</summary>
+    private static IEnumerable<string> LinesOf(SessionViewModel session, RevertResult result) =>
+        result.Entries.Select(e => $"• [{Labels.Of(e.Status)}] " + T("{0} : {1}", SessionViewModel.TodaysTitle(session.Session, e.Title), e.Message));
+
     /// <summary>La fin d'une annulation pour le lecteur d'écran : combien de réglages, ce qui l'a arrêtée, ce qu'il reste à faire.</summary>
-    private void AnnounceUndone(IReadOnlyList<RevertOutcome> undone, string? failure, bool audited) =>
-        AnnounceWorkEnd(RevertCounts(undone), failure, RevertNeeds.Of(undone, LastBoot).Text, audited ? null : AuditFailedNote());
+    /// <param name="note">Ce que l'écran dit des constats affichés, s'ils datent d'avant l'annulation ; vide sinon.</param>
+    private void AnnounceUndone(IReadOnlyList<RevertOutcome> undone, string? failure, string note) =>
+        AnnounceWorkEnd(RevertCounts(undone), failure, RevertNeeds.Of(undone, LastBoot).Text, note);
 
     /// <summary>
     /// Comme après des corrections : le compte rendu dit s'il faut redémarrer, le bouton de l'Explorateur apparaît et le rappel de
@@ -536,7 +561,7 @@ public sealed partial class MainViewModel
     /// Le compte rendu d'une annulation, en une phrase pour l'accueil simple : combien de réglages, puis ce qu'il faut encore savoir. Une
     /// ligne par réglage reste dans <see cref="FixReport"/>, affiché dans l'Historique. <c>null</c> si aucun réglage n'a été traité.
     /// </summary>
-    private string? RevertSummary(IReadOnlyList<RevertOutcome> undone, string? error, bool audited)
+    private string? RevertSummary(IReadOnlyList<RevertOutcome> undone, string? error, string note)
     {
         if (RevertCounts(undone) is not { } counts)
         {
@@ -545,7 +570,7 @@ public sealed partial class MainViewModel
 
         var sentence = counts + " " + (_moreTools ? T("Le détail est dans « Historique ».") : T("Le détail est dans « Plus d'outils », puis « Historique »."));
         var needs = RevertNeeds.Of(undone, LastBoot).Text;
-        return string.Join(Environment.NewLine, new[] { sentence, error, needs }.OfType<string>()) + (audited ? string.Empty : AuditFailedNote());
+        return string.Join(Environment.NewLine, new[] { sentence, error, needs }.OfType<string>()) + note;
     }
 
     /// <summary>« 2 réglages remis, 1 réglage laissé tel quel. » ; <c>null</c> si aucun réglage n'a été traité.</summary>
@@ -578,7 +603,7 @@ public sealed partial class MainViewModel
 
         var what = changeId is null
             ? T("MAUS va remettre les valeurs d'origine de la séance du {0}.", session.Header)
-            : T("MAUS va remettre les valeurs d'origine de la correction « {0} ».", session.Session.Entries.First(e => e.ChangeId == changeId).ChangeTitle);
+            : T("MAUS va remettre les valeurs d'origine de la correction « {0} ».", SessionViewModel.TitleOf(session.Session, session.Session.Entries.First(e => e.ChangeId == changeId)));
         if (session.IsFromAnotherAccount)
         {
             what += Environment.NewLine + JournalSession.AnotherAccountNotice;
@@ -590,7 +615,7 @@ public sealed partial class MainViewModel
             what += Environment.NewLine + SensitiveSettings.Question(sensitive);
         }
 
-        if (!session.CanRevert || !Confirm(T("Annuler ?"), what + Environment.NewLine + T("Continuer ?")))
+        if (!session.CanRevert || !ConfirmWriting(T("Annuler ?"), what + Environment.NewLine + T("Continuer ?")))
         {
             return null;
         }
@@ -599,15 +624,15 @@ public sealed partial class MainViewModel
         IReadOnlyList<RevertOutcome> undone = [];
         string? summary = null;
         string? failure = null;
-        var audited = true;
+        var note = string.Empty;
         try
         {
             SetReverting(true);
             ForgetJournalReading();
             var result = await WriteAsync(() => Engine.RevertAsync(session.Session.Id, changeId, force: false, CancellationToken.None));
             _untouchedReading = false;
-            _notReadAgain |= result.Entries.Count > 0;
-            var report = result.Entries.Select(e => $"• [{Labels.Of(e.Status)}] " + T("{0} : {1}", e.Title, e.Message)).ToList();
+            NoteWritten(result);
+            var report = LinesOf(session, result).ToList();
             if (result.Error is null || report.Count > 0)
             {
                 report.Insert(0, T("Annulation :"));
@@ -629,25 +654,27 @@ public sealed partial class MainViewModel
             SayWorkStep(T("Vérification par un nouvel audit"));
 
             // Audit en échec : les constats affichés sont encore ceux d'avant l'annulation, il faut le dire.
-            audited = await RunAuditAsync();
-            if (!audited)
+            if (!await RunAuditAsync())
             {
-                FixReport += AuditFailedNote();
+                note = AuditFailedNote();
+                FixReport += note;
             }
 
-            summary = RevertSummary(undone, result.Error, audited);
+            summary = RevertSummary(undone, result.Error, note);
         }
         catch (Maus.Core.Engine.Broker.EngineDeclinedException declined)
         {
             KeepReadingIfUntouched();
             failure = declined.Message;
-            AnswerRevert(failure);
+            note = NoNewAuditNote();
+            AnswerRevert(failure + note);
         }
         catch (Exception ex)
         {
             Maus.Core.Diagnostics.CrashLog.Write(ex, "annulation");
             failure = T("L'annulation a échoué : {0}", Maus.Core.Diagnostics.ErrorText.For(ex));
-            AnswerRevert(failure);
+            note = NoNewAuditNote();
+            AnswerRevert(failure + note);
         }
         finally
         {
@@ -659,7 +686,7 @@ public sealed partial class MainViewModel
         // Même si l'audit qui suit échoue, la liste des séances doit dire ce qui vient d'être annulé.
         await TryRefreshJournalAsync();
         ForgetRestartIfUndone(undone);
-        AnnounceUndone(undone, failure, audited);
+        AnnounceUndone(undone, failure, note);
         return summary;
     }
 

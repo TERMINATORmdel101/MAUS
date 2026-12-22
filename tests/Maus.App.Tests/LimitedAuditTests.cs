@@ -640,6 +640,7 @@ public sealed class LimitedAuditTests
         await bench.ViewModel.RunAuditAsync();
         Assert.Contains("aucun changement d'état", bench.ViewModel.BuildNotice, StringComparison.Ordinal);
         Assert.False(bench.ViewModel.CanSeeUpdateComparison);
+        Assert.EndsWith("0 aggravé, 0 amélioré", bench.ViewModel.ComparisonTitle, StringComparison.Ordinal);
 
         await bench.ViewModel.RunAuditAsync();
         Assert.False(bench.ViewModel.HasBuildNotice);
@@ -657,6 +658,7 @@ public sealed class LimitedAuditTests
         Assert.DoesNotContain("mise à jour de Windows a changé", bench.ViewModel.ComparisonTitle, StringComparison.Ordinal);
         Assert.Contains("Windows est passé du build ancien", bench.ViewModel.ComparisonTitle, StringComparison.Ordinal);
         Assert.DoesNotContain("1 aggravé", bench.ViewModel.ComparisonTitle, StringComparison.Ordinal);
+        Assert.Contains("0 amélioré, 1 à ne pas comparer", bench.ViewModel.ComparisonTitle, StringComparison.Ordinal);
         var row = Assert.Single(bench.ViewModel.AuditChanges);
         Assert.Equal(Maus.App.Appearance.Tone.Grey, row.Tone);
         Assert.Contains("MAUS a changé de version", row.Detail, StringComparison.Ordinal);

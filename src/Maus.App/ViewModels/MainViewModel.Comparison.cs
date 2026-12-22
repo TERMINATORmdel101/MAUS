@@ -346,12 +346,14 @@ public sealed partial class MainViewModel
 
             var worse = AuditChanges.Count(c => c.Tone == Tone.Rose);
             var better = AuditChanges.Count(c => c.Tone == Tone.Mint);
+            var grey = AuditChanges.Count - worse - better;
+            var rest = Plural(better, T("{0} amélioré"), T("{0} améliorés")) + (grey == 0 ? string.Empty : ", " + T("{0} à ne pas comparer", grey));
             var when = older.At.LocalDateTime;
             ComparisonTitle = !string.Equals(older.Build, current.Build, StringComparison.Ordinal)
-                ? T("Ce qui a changé depuis l'audit du {0:g} (entre-temps, Windows est passé du build {1} au build {2}) : {3}, {4}", when, older.Build, current.Build, Plural(worse, T("{0} aggravé"), T("{0} aggravés")), Plural(better, T("{0} amélioré"), T("{0} améliorés")))
+                ? T("Ce qui a changé depuis l'audit du {0:g} (entre-temps, Windows est passé du build {1} au build {2}) : {3}, {4}", when, older.Build, current.Build, Plural(worse, T("{0} aggravé"), T("{0} aggravés")), rest)
                 : AuditChanges.Count == 0
                     ? T("Aucun changement d'état depuis l'audit du {0:g}", when)
-                    : T("Depuis l'audit du {0:g} : {1}, {2}", when, Plural(worse, T("{0} aggravé"), T("{0} aggravés")), Plural(better, T("{0} amélioré"), T("{0} améliorés")));
+                    : T("Depuis l'audit du {0:g} : {1}, {2}", when, Plural(worse, T("{0} aggravé"), T("{0} aggravés")), rest);
         }
 
         foreach (var name in new[] { nameof(HasComparison), nameof(ComparisonTitle) })

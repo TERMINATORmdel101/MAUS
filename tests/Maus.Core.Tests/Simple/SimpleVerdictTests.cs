@@ -397,6 +397,21 @@ public class SimpleVerdictTests
         Assert.EndsWith("…", longWhy, StringComparison.Ordinal);
     }
 
+    /// <summary>Une espace insécable après un point ne finit pas une phrase : l'allemand écrit ainsi ses dates et ses rangs.</summary>
+    [Fact]
+    public void A_date_written_in_german_does_not_end_the_sentence()
+    {
+        Assert.Equal("Sie laufen am 19.\u00A0Oktober 2026 ab.", SimpleVerdict.FirstSentence("Sie laufen am 19.\u00A0Oktober 2026 ab. Danach folgt mehr."));
+
+        var german = Maus.Core.Localization.Texts.Load("de");
+        string[] starts = ["Les certificats Microsoft de 2011 ", "Les Core i5, i7 et i9 de bureau de 13e et 14e génération peuvent se dégrader "];
+        Assert.All(starts, start =>
+        {
+            var text = german.Single(t => t.Key.StartsWith(start, StringComparison.Ordinal)).Value;
+            Assert.DoesNotMatch(@"\d\.$", SimpleVerdict.FirstSentence(text));
+        });
+    }
+
     [Fact]
     public void The_first_sentences_stay_whole_and_stop_at_the_limit()
     {

@@ -15,6 +15,7 @@
          (Appearance/AppearanceManager.cs). Elle ne sert jamais aux couleurs d'état ci-dessus. -->
     <SolidColorBrush x:Key="MausAccent" Color="#1F4FBF" />
     <SolidColorBrush x:Key="MausAccentStrong" Color="#1F4FBF" />
+    <SolidColorBrush x:Key="MausAccentRing" Color="#1F4FBF" />
     <SolidColorBrush x:Key="MausAccentSoft" Color="#261F4FBF" />
     <SolidColorBrush x:Key="MausSidebarTint" Color="Transparent" />
 
@@ -112,7 +113,7 @@
         <Setter Property="Control.Template">
             <Setter.Value>
                 <ControlTemplate>
-                    <Border Margin="-3" CornerRadius="10" BorderThickness="2" BorderBrush="{DynamicResource MausAccentStrong}" SnapsToDevicePixels="True" />
+                    <Border Margin="-3" CornerRadius="10" BorderThickness="2" BorderBrush="{DynamicResource MausAccentRing}" SnapsToDevicePixels="True" />
                 </ControlTemplate>
             </Setter.Value>
         </Setter>
@@ -123,7 +124,7 @@
         <Setter Property="Control.Template">
             <Setter.Value>
                 <ControlTemplate>
-                    <Border Margin="-3,-3,3,-3" CornerRadius="18" BorderThickness="2" BorderBrush="{DynamicResource MausAccentStrong}" SnapsToDevicePixels="True" />
+                    <Border Margin="-3,-3,3,-3" CornerRadius="18" BorderThickness="2" BorderBrush="{DynamicResource MausAccentRing}" SnapsToDevicePixels="True" />
                 </ControlTemplate>
             </Setter.Value>
         </Setter>
@@ -307,7 +308,7 @@
                             <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource MausAccent}" />
                         </Trigger>
                         <Trigger Property="IsChecked" Value="True">
-                            <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource MausAccentStrong}" />
+                            <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource MausAccentRing}" />
                             <Setter TargetName="Bd" Property="BorderThickness" Value="2" />
                         </Trigger>
                     </ControlTemplate.Triggers>

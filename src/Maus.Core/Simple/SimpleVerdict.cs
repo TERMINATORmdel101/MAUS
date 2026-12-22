@@ -308,12 +308,15 @@ public sealed class SimpleVerdict
         return kept == 0 ? FirstSentence(text) : text[..kept];
     }
 
-    /// <summary>Où finit la phrase qui commence à <paramref name="start"/>, ponctuation comprise ; la fin du texte s'il n'y en a pas d'autre.</summary>
+    /// <summary>
+    /// Où finit la phrase qui commence à <paramref name="start"/>, ponctuation comprise ; la fin du texte s'il n'y en a pas d'autre. Une
+    /// espace insécable après un point ne finit pas une phrase : l'allemand écrit ainsi ses dates (« am 19. Oktober »).
+    /// </summary>
     private static int EndOfSentence(string text, int start)
     {
         for (var i = start + MinimumSentence; i < text.Length - 1; i++)
         {
-            if (text[i] is '.' or '!' or '?' && char.IsWhiteSpace(text[i + 1]))
+            if (text[i] is '.' or '!' or '?' && char.IsWhiteSpace(text[i + 1]) && text[i + 1] != '\u00A0')
             {
                 return i + 1;
             }

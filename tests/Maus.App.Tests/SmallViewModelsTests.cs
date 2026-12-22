@@ -51,12 +51,38 @@ public sealed class SmallViewModelsTests
 
         Assert.Contains("interrompue", row.Session.StateLabel, StringComparison.Ordinal);
         Assert.Contains("interrompue", row.Header, StringComparison.Ordinal);
-        Assert.StartsWith("2 valeurs en place, 0 restaurée, 1 à vérifier", row.Summary, StringComparison.Ordinal);
+        Assert.StartsWith("2 valeurs en place, 1 à vérifier ·", row.Summary, StringComparison.Ordinal);
         Assert.True(row.CanRevert);
 
         var plain = new SessionViewModel(SessionWith(Maus.Core.Fixes.EntryState.Applied), (_, _) => Task.CompletedTask);
         Assert.Equal("active", plain.Session.StateLabel);
         Assert.DoesNotContain("vérifier", plain.Summary, StringComparison.Ordinal);
+    }
+
+    /// <summary>L'en-tête ne garde que les comptes qui disent quelque chose ; sans aucun, il en reste un.</summary>
+    [Fact]
+    public void A_session_header_leaves_out_the_counts_at_zero()
+    {
+        static string Summary(params Maus.Core.Fixes.EntryState[] states) => new SessionViewModel(SessionWith(states), (_, _) => Task.CompletedTask).Summary;
+
+        Assert.StartsWith("1 valeur en place ·", Summary(Maus.Core.Fixes.EntryState.Applied), StringComparison.Ordinal);
+        Assert.StartsWith("1 restaurée ·", Summary(Maus.Core.Fixes.EntryState.Reverted), StringComparison.Ordinal);
+        Assert.StartsWith("1 à vérifier ·", Summary(Maus.Core.Fixes.EntryState.Pending), StringComparison.Ordinal);
+        Assert.StartsWith("0 valeur en place ·", Summary(), StringComparison.Ordinal);
+    }
+
+    /// <summary>Ce que le dernier audit n'a pas contrôlé se dit « faite » : la correction a eu lieu, rien ne dit qu'elle tient encore.</summary>
+    [Fact]
+    public void A_fix_the_audit_did_not_check_is_not_said_to_be_in_place()
+    {
+        var row = new SessionViewModel(
+            SessionWith(Maus.Core.Fixes.EntryState.Applied, Maus.Core.Fixes.EntryState.Applied, Maus.Core.Fixes.EntryState.Applied),
+            (_, _) => Task.CompletedTask,
+            comeBack: new HashSet<string>(StringComparer.Ordinal) { "M06.2" },
+            notChecked: new HashSet<string>(StringComparer.Ordinal) { "M06.1", "M06.2" });
+
+        Assert.Equal(["en place", "faite", "n'est plus en place"], row.Changes.Select(c => c.State));
+        Assert.StartsWith("1 correction n'est plus en place, 1 autre valeur en place, 1 valeur écrite ·", row.Summary, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -2373,7 +2399,7 @@ public sealed class SmallViewModelsTests
 
         Assert.StartsWith("3 valeurs en place, 1 restaurée ·", Summary(), StringComparison.Ordinal);
         Assert.StartsWith("1 correction n'est plus en place, 2 autres valeurs en place, 1 restaurée ·", Summary("M06.0"), StringComparison.Ordinal);
-        Assert.StartsWith("3 corrections ne sont plus en place, 0 autre valeur en place, 1 restaurée ·", Summary("M06.0", "M06.1", "M06.2"), StringComparison.Ordinal);
+        Assert.StartsWith("3 corrections ne sont plus en place, 1 restaurée ·", Summary("M06.0", "M06.1", "M06.2"), StringComparison.Ordinal);
 
         // Une valeur déjà annulée n'est pas comptée deux fois.
         Assert.StartsWith("3 valeurs en place, 1 restaurée ·", Summary("M06.3"), StringComparison.Ordinal);
@@ -2389,7 +2415,7 @@ public sealed class SmallViewModelsTests
             },
             (_, _) => Task.CompletedTask,
             comeBack: new HashSet<string>(StringComparer.Ordinal) { "M06.0" });
-        Assert.StartsWith("1 correction n'est plus en place, 0 autre valeur en place, 0 restaurée ·", one.Summary, StringComparison.Ordinal);
+        Assert.StartsWith("1 correction n'est plus en place ·", one.Summary, StringComparison.Ordinal);
     }
 
     [Fact]

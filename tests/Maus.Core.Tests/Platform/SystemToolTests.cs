@@ -23,7 +23,7 @@ public class SystemToolTests
         await SystemTool.RunAsync(SystemTool.PathOf("pnputil.exe"), ["/enum-devices", "/class", "Display"], OemEncoding.Ansi, lines.Add, CancellationToken.None);
 
         // Lue dans la page OEM, sa sortie donne « DÚbut » et « instanceá » (constaté le 1/11/2026) : aucun des deux n'existe en français.
-        if (CultureInfo.InstalledUICulture.TwoLetterISOLanguageName == "fr")
+        if (Maus.Core.Localization.Texts.FromWindows() == "fr")
         {
             Assert.DoesNotContain(lines, line => line.Contains('Ú', StringComparison.Ordinal) || line.Contains('á', StringComparison.Ordinal));
         }

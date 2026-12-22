@@ -12,5 +12,6 @@ public partial class DisclaimerWindow : Window
     {
         InitializeComponent();
         Controls.ScreenFit.Apply(this);
+        Controls.DialogLayer.Apply(this);
     }
 }

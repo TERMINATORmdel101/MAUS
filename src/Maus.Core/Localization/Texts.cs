@@ -50,8 +50,21 @@ public static class Texts
         RegionalCulture = CultureInfo.ReadOnly(culture);
     }
 
+    /// <summary>
+    /// Langue d'affichage de Windows, relevée au premier usage de cette classe : <see cref="UseWithCulture"/> remplace ensuite
+    /// <see cref="CultureInfo.CurrentUICulture"/> par celle de MAUS.
+    /// </summary>
+    private static readonly string s_windowsLanguage = DisplayCulture(CultureInfo.CurrentUICulture, CultureInfo.InstalledUICulture).TwoLetterISOLanguageName;
+
+    /// <summary>
+    /// <see cref="CultureInfo.InstalledUICulture"/> est, malgré son nom, le format des dates et des nombres choisi par l'utilisateur
+    /// (github.com/dotnet/runtime, v10.0.0, CultureInfo.cs) : il ne sert que si .NET n'a pas pu donner la langue d'affichage, qui est alors
+    /// la culture invariante, sans nom.
+    /// </summary>
+    internal static CultureInfo DisplayCulture(CultureInfo display, CultureInfo format) => display.Name.Length == 0 ? format : display;
+
     /// <summary>Langue de Windows si MAUS la parle, sinon l'anglais (le portugais du Portugal reçoit celui du Brésil, plus proche que l'anglais).</summary>
-    public static string FromWindows() => FromLanguage(CultureInfo.InstalledUICulture.TwoLetterISOLanguageName);
+    public static string FromWindows() => FromLanguage(s_windowsLanguage);
 
     /// <summary>Langue de MAUS pour un code de langue ISO 639-1 (« pt » : portugais du Brésil ; inconnu : anglais).</summary>
     internal static string FromLanguage(string twoLetters) => twoLetters switch
