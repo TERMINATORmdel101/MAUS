@@ -1,30 +1,20 @@
 using Maus.Core.Engine;
 using Maus.Core.Hardware;
 using Maus.Core.Modules.M01Audit;
-using Maus.Core.Modules.M02Repair;
 using Maus.Core.Modules.M03Updates;
-using Maus.Core.Modules.M04Privacy;
-using Maus.Core.Modules.M05Power;
-using Maus.Core.Modules.M06Visual;
-using Maus.Core.Modules.M07GameBar;
 using Maus.Core.Modules.M08Bios;
 using Maus.Core.Modules.M09Gpu;
-using Maus.Core.Modules.M10Memory;
 using Maus.Core.Modules.M11Health;
 using Maus.Core.Modules.M12Startup;
-using Maus.Core.Modules.M13Security;
 using Maus.Core.Modules.M14Display;
-using Maus.Core.Modules.M15Overclocking;
-using Maus.Core.Modules.M16Workshop;
-using Maus.Core.Modules.M17Devices;
 using Maus.Core.Modules.M18Network;
-using Maus.Core.Modules.M19Backup;
-using Maus.Core.Modules.M20Software;
 using Maus.Core.Platform;
+using Maus.Core.Simple;
 using Maus.Core.Tests.Modules.M05Power;
 using Maus.Core.Tests.Modules.M08Bios;
 using Maus.Core.Tests.Modules.M09Gpu;
 using Maus.Core.Tests.Modules.M12Startup;
+using Maus.Core.Tests.Simple;
 using Maus.Core.Workshop;
 
 namespace Maus.Core.Tests.Engine;
@@ -71,33 +61,28 @@ public sealed class EverythingRefusedTests
         WifiReading IWifiSource.Read() => WifiReading.None;
     }
 
-    private static List<IAuditModule> Modules(Func<Exception> failure)
+    private static IReadOnlyList<IAuditModule> Modules(Func<Exception> failure)
     {
         var broken = new Broken(failure);
-        var startupMode = new FakeStartupMode(null);
-        return
-        [
-            new RiskyChangesAuditModule(broken, @"C:\Windows", broken, new FakeStartupEnvironment(), startupMode),
-            new WindowsHealthModule(@"C:\Windows", imageHealth: null),
-            new WindowsUpdateModule(broken, TimeSpan.FromSeconds(5)),
-            new PrivacyModule(),
-            new PowerModule(new FakePowerPlatform { Failure = new DllNotFoundException("powrprof.dll") }),
-            new VisualEffectsModule(),
-            new GameBarModule(),
-            new BiosModule(broken, startupMode),
-            new GpuDriverModule(new GpuDriverModuleTests.FakeScheduling(null), startupMode: startupMode),
-            new MemoryModule(),
-            new HardwareHealthModule(broken),
-            new StartupAppsModule(new FakeStartupEnvironment()),
-            new SecurityTradeoffModule(),
-            new DisplayModule(broken),
-            new OverclockingModule(),
-            new WorkshopModule(broken, broken),
-            new DevicesModule(),
-            new NetworkModule(broken),
-            new BackupModule(),
-            new SoftwareUpdatesModule(@"C:\Program Files"),
-        ];
+        return new ModuleReaders
+        {
+            Signatures = broken,
+            Proxy = broken,
+            Startup = new FakeStartupEnvironment(),
+            StartupMode = new FakeStartupMode(null),
+            ImageHealth = null,
+            Updates = broken,
+            Lifecycle = null,
+            Power = new FakePowerPlatform { Failure = new DllNotFoundException("powrprof.dll") },
+            Firmware = broken,
+            Scheduling = new GpuDriverModuleTests.FakeScheduling(null),
+            Drivers = null,
+            Nvme = broken,
+            Displays = broken,
+            CpuId = broken,
+            Nvml = broken,
+            Wifi = broken,
+        }.CreateModules();
     }
 
     [Theory]
@@ -123,29 +108,26 @@ public sealed class EverythingRefusedTests
             IsElevated = elevated,
             Now = new DateTimeOffset(2026, 9, 24, 12, 0, 0, TimeSpan.FromHours(2)),
         };
-        var modules = Modules(Failure);
-        Assert.Equal(AuditEngine.CreateWithBuiltInModules().Modules.Select(m => m.Id), modules.Select(m => m.Id));
-
-        var wrong = new List<string>();
-        foreach (var module in modules)
-        {
-            try
-            {
-                var findings = await module.DetectAsync(context, CancellationToken.None);
-                wrong.AddRange(findings
-                    .Where(f => f.Status is not (FindingStatus.Unknown or FindingStatus.Info) && !Justified.ContainsKey(f.Id))
-                    .Select(f => $"{f.Id} : {f.Status}, « {f.Current} »"));
-            }
-            catch (Exception ex) when (ex is MausAccessDeniedException or DataSourceUnavailableException)
-            {
-                wrong.Add($"{module.Id} : le module entier s'arrête ({ex.GetType().Name})");
-            }
-        }
+        var results = await new AuditEngine(Modules(Failure)).RunAsync(context, maxParallelism: 1);
+        List<string> wrong =
+        [
+            .. results.Where(r => r.Error is not null).Select(r => $"{r.ModuleId} : le module entier s'arrête ({r.Error})"),
+            .. results.SelectMany(r => r.Findings)
+                .Where(f => f.Status is not (FindingStatus.Unknown or FindingStatus.Info) && !Justified.ContainsKey(f.Id))
+                .Select(f => $"{f.Id} : {f.Status}, « {f.Current} »"),
+        ];
 
         Assert.True(
             wrong.Count == 0,
             "Windows a refusé toutes les lectures, et pourtant MAUS annonce un verdict. Une lecture impossible donne « indéterminé » (Finding.Unknown ou Finding.AdminRequired) : corriger le "
             + "contrôle dans src/Maus.Core/Modules. Un verdict qui ne dépend d'aucune lecture refusée (matériel ou version de Windows donnés par l'essai) s'ajoute à Justified, dans ce fichier, "
             + "avec sa raison ; en cas de doute, demander à l'auteur.\n" + string.Join("\n", wrong));
+
+        // L'accueil non plus : rien de vu n'est pas « tout va bien ».
+        var home = SimpleVerdict.From(results, changes: null);
+        Assert.True(home.NotCheckedCount > 0);
+
+        // Sans réponse de WMI, le seul constat à réparer est justement celui-là (M02.wmi, voir Justified).
+        Assert.Equal(accessDenied ? "Rien à réparer dans ce que MAUS a pu vérifier." : "1 chose à réparer", home.Verdict);
     }
 }

@@ -243,10 +243,19 @@ public sealed class FakeCim : ICimReader
     /// <summary>Requêtes reçues, pour vérifier qu'un module interroge ce qu'il faut.</summary>
     public List<string> Received { get; } = [];
 
+    /// <summary>Questions et méthodes sans réponse prévue. Elles rendent une liste vide, sans erreur : seul un essai qui lit cette liste les refuse (<c>PcImaginaire</c>).</summary>
+    public System.Collections.Concurrent.ConcurrentQueue<string> Unanswered { get; } = new();
+
     public IReadOnlyList<CimRow> Query(string wql, string scope = CimScopes.Default)
     {
         Received.Add(wql);
-        return _answers.TryGetValue($"{scope}|{wql}", out var answer) ? answer() : [];
+        if (_answers.TryGetValue($"{scope}|{wql}", out var answer))
+        {
+            return answer();
+        }
+
+        Unanswered.Enqueue($"{wql} ({scope})");
+        return [];
     }
 
     /// <summary>Méthodes appelées, pour vérifier qu'un module n'appelle que ce qu'il doit.</summary>
@@ -262,7 +271,13 @@ public sealed class FakeCim : ICimReader
             return byParameters(parameters) is { } output ? new CimRow(output) : null;
         }
 
-        return _answers.TryGetValue($"{scope}|{wql}|{method}", out var answer) && answer() is { Count: > 0 } rows ? rows[0] : null;
+        if (_answers.TryGetValue($"{scope}|{wql}|{method}", out var answer))
+        {
+            return answer() is { Count: > 0 } rows ? rows[0] : null;
+        }
+
+        Unanswered.Enqueue($"{method} sur {wql} ({scope})");
+        return null;
     }
 
     /// <summary>Réponse qui dépend des paramètres d'entrée de la méthode.</summary>
@@ -306,7 +321,19 @@ public sealed class FakeSystemParameters : ISystemParametersReader, ISystemParam
     /// <summary>Appels reçus (code SET, valeur, passage par uiParam).</summary>
     public List<(uint Action, bool Value, bool UiParam)> Writes { get; } = [];
 
-    public bool? GetBool(uint action) => Values.GetValueOrDefault(action);
+    /// <summary>Paramètres demandés sans valeur prévue : lus comme illisibles, sans erreur (voir <see cref="FakeCim.Unanswered"/>).</summary>
+    public System.Collections.Concurrent.ConcurrentQueue<uint> Unanswered { get; } = new();
+
+    public bool? GetBool(uint action)
+    {
+        if (Values.TryGetValue(action, out var value))
+        {
+            return value;
+        }
+
+        Unanswered.Enqueue(action);
+        return null;
+    }
 
     public bool? GetMinimizeAnimation() => MinimizeAnimation;
 
@@ -512,6 +539,9 @@ public sealed class FakeCommands : ICommandRunner
 {
     private readonly Dictionary<string, CommandResult> _results = new(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>Commandes sans réponse prévue : un module peut avaler l'erreur levée (voir <see cref="FakeCim.Unanswered"/>).</summary>
+    public System.Collections.Concurrent.ConcurrentQueue<string> Unanswered { get; } = new();
+
     public FakeCommands Answer(string commandLine, string stdout, int exitCode = 0)
     {
         _results[commandLine] = new CommandResult(exitCode, stdout, string.Empty, false);
@@ -521,9 +551,13 @@ public sealed class FakeCommands : ICommandRunner
     public Task<CommandResult> RunAsync(string executable, IReadOnlyList<string> arguments, TimeSpan timeout, CancellationToken cancellationToken)
     {
         var line = $"{executable} {string.Join(' ', arguments)}".Trim();
-        return _results.TryGetValue(line, out var result)
-            ? Task.FromResult(result)
-            : throw new DataSourceUnavailableException($"Pas de réponse simulée pour : {line}");
+        if (_results.TryGetValue(line, out var result))
+        {
+            return Task.FromResult(result);
+        }
+
+        Unanswered.Enqueue(line);
+        throw new DataSourceUnavailableException($"Pas de réponse simulée pour : {line}");
     }
 }
 
@@ -764,8 +798,19 @@ public sealed class FakeFiles : IFileSystemReader
         return _versions.TryGetValue(path, out var info) ? info : (null, null, null);
     }
 
-    public (long FreeBytes, long TotalBytes)? GetDriveSpace(string root) =>
-        _drives.TryGetValue(root, out var space) ? space : null;
+    /// <summary>Lecteurs dont la place est demandée sans réponse prévue (voir <see cref="FakeCim.Unanswered"/>).</summary>
+    public System.Collections.Concurrent.ConcurrentQueue<string> Unanswered { get; } = new();
+
+    public (long FreeBytes, long TotalBytes)? GetDriveSpace(string root)
+    {
+        if (_drives.TryGetValue(root, out var space))
+        {
+            return space;
+        }
+
+        Unanswered.Enqueue(root);
+        return null;
+    }
 }
 
 public static class TestContext
