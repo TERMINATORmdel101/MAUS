@@ -26,8 +26,8 @@ public enum CpuTemperatureWatch
     CappedAtLimit,
 
     /// <summary>
-    /// Température lue avec la limite du catalogue, sur un modèle qui ralentit en pleine charge pour ne pas la dépasser (Ryzen 5000,
-    /// 7000 et 9000 : <c>heldAtLimit</c> dans hw-safety-limits.json). La lecture ne dépasse donc pas la limite et l'arrêt « au-delà de
+    /// Température lue avec la limite du catalogue, sur un modèle qui ralentit en pleine charge pour ne pas la dépasser (les Ryzen
+    /// de bureau du catalogue : <c>heldAtLimit</c> dans hw-safety-limits.json). La lecture ne dépasse donc pas la limite et l'arrêt « au-delà de
     /// la limite » ne joue presque jamais : comme pour <see cref="CappedAtLimit"/>, le test s'arrête s'il y reste trop longtemps
     /// (<see cref="ThermalWatchdog.AtLimitTime"/>).
     /// </summary>
@@ -65,7 +65,7 @@ public enum CpuTemperatureWatch
 /// heure, jamais d'après une alarme figée :
 /// <list type="bullet">
 /// <item>alarme « danger » dans la dernière mesure réussie : arrêt ;</item>
-/// <item>processeur dont la lecture s'arrête à sa limite (Intel) ou qui ralentit pour ne pas la dépasser (Ryzen 5000, 7000 et 9000),
+/// <item>processeur dont la lecture s'arrête à sa limite (Intel) ou qui ralentit pour ne pas la dépasser (Ryzen du catalogue),
 /// resté à cette limite pendant <see cref="AtLimitTime"/> : arrêt ;</item>
 /// <item>aucune mesure réussie depuis <see cref="Grace"/> (mesures en échec ou bloquées) : arrêt par prudence, plus rien ne
 /// surveille la chaleur ;</item>

@@ -6,7 +6,6 @@ namespace Maus.Core.Workshop;
 /// <summary>Repères de tension d'une génération de RAM ; <see cref="DangerAboveMv"/> est absent quand aucune source n'en publie.</summary>
 public sealed record MemoryVoltageLimit(int Generation, int NominalMv, int ElevatedAboveMv, int? DangerAboveMv, string Source);
 
-/// <param name="Verified">Faux quand la fiche du fabricant n'a pas pu être relue : la valeur s'affiche alors comme non vérifiée.</param>
 /// <param name="HeldAtLimit">
 /// En pleine charge, le modèle ralentit pour ne pas dépasser sa limite (d'après la source citée) : sa température lue ne la
 /// dépasse pas (<see cref="CpuTemperatureWatch.HeldAtLimit"/>).
@@ -15,7 +14,7 @@ public sealed record MemoryVoltageLimit(int Generation, int NominalMv, int Eleva
 /// En plus, le fabricant dit le modèle conçu pour monter jusqu'à cette limite en forte charge (Ryzen 7000 sans 3D V-Cache et
 /// certains Ryzen 5000, <see cref="CpuTemperatureWatch.HeldByDesign"/>) : l'écran le dit, sans rien affirmer de tel pour les autres modèles.
 /// </param>
-public sealed record CpuTemperatureLimit(string Pattern, int MaxC, string Source, bool Verified = true, bool HeldAtLimit = false, bool HeldByDesign = false);
+public sealed record CpuTemperatureLimit(string Pattern, int MaxC, string Source, bool HeldAtLimit = false, bool HeldByDesign = false);
 
 /// <summary>Seuils de sécurité par famille de composant (catalogue <c>hw-safety-limits.json</c>).</summary>
 public sealed record SafetyLimits

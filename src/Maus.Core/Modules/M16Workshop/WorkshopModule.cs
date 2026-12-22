@@ -91,11 +91,7 @@ public sealed class WorkshopModule : IAuditModule
             Category = T("Processeur"),
             Status = FindingStatus.Info,
             Current = string.Join(" · ", details.Where(d => d.Length > 0)),
-            Expected = limit is null
-                ? null
-                : limit.Verified
-                    ? T("température maximale prévue par le fabricant : {0} °C", limit.MaxC)
-                    : T("température maximale, valeur non vérifiée : {0} °C", limit.MaxC),
+            Expected = limit is null ? null : T("température maximale prévue par le fabricant : {0} °C", limit.MaxC),
             Explanation = T("Identité lue directement dans le processeur (instruction CPUID) : elle ne dépend ni de Windows ni du BIOS.") +
                           (limit is null ? string.Empty : " " + T("Source du seuil de température : {0}.", T(limit.Source))),
             Advice = T("La tension et la température réelles du processeur ne se lisent qu'avec un pilote : MAUS ne les invente pas."),

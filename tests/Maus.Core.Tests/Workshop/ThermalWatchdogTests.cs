@@ -105,7 +105,10 @@ public class ThermalWatchdogTests
     [InlineData("AMD Ryzen 9 5950X 16-Core Processor", 90)]
     [InlineData("AMD Ryzen 5 5600X 6-Core Processor", 95)]
     [InlineData("AMD Ryzen 7 5800X3D 8-Core Processor", 90)]
-    public void A_Ryzen_5000_held_at_its_catalog_limit_stops_the_test(string cpu, int degrees)
+    [InlineData("AMD Ryzen 9 5900X 12-Core Processor", 90)]
+    [InlineData("AMD Ryzen 5 3600 6-Core Processor", 95)]
+    [InlineData("AMD Ryzen 7 2700X Eight-Core Processor", 85)]
+    public void A_Ryzen_held_at_its_catalog_limit_stops_the_test(string cpu, int degrees)
     {
         var limit = SafetyLimits.Load().ForCpu(cpu);
         Assert.NotNull(limit);

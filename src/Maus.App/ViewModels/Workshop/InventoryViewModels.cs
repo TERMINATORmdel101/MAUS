@@ -248,7 +248,7 @@ public sealed class ComponentCardViewModel
             new(T("Microcode"), details?.Microcode ?? "—"),
             new(T("Instructions"), cpu.InstructionSets.Count == 0 ? "—" : string.Join(", ", cpu.InstructionSets)),
             new(T("Architecture hybride"), cpu.Hybrid ? T("oui") : T("non")),
-            new(T("Température maximale prévue"), cpuLimit is null ? T("non répertoriée") : cpuLimit.Verified ? $"{cpuLimit.MaxC} °C" : T("{0} °C (valeur non vérifiée)", cpuLimit.MaxC)),
+            new(T("Température maximale prévue"), cpuLimit is null ? T("non répertoriée") : $"{cpuLimit.MaxC} °C"),
         ], cpu.Name, search);
     }
 

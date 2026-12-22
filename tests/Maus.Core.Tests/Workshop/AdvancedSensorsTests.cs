@@ -138,14 +138,38 @@ public class AdvancedSensorsTests
     [InlineData("AMD Ryzen 5 5600X 6-Core Processor", 95)]
     [InlineData("AMD Ryzen 7 5800X3D 8-Core Processor", 90)]
     [InlineData("Intel(R) Core(TM) Ultra 9 285K", 105)]
-    [InlineData("AMD Ryzen 9 5900X 12-Core Processor", null)]
+    [InlineData("AMD Ryzen 9 5900X 12-Core Processor", 90)]
+    [InlineData("AMD Ryzen 5 5600 6-Core Processor", 90)]
+    [InlineData("AMD Ryzen 7 5700X 8-Core Processor", 90)]
+    [InlineData("AMD Ryzen 7 5700X3D 8-Core Processor", 90)]
+    [InlineData("AMD Ryzen 7 5800XT 8-Core Processor", 90)]
+    [InlineData("AMD Ryzen 5 5600G with Radeon Graphics", 95)]
+    [InlineData("AMD Ryzen 5 5600XT 6-Core Processor", 95)]
+    [InlineData("AMD Ryzen 7 5700G with Radeon Graphics", 95)]
+    [InlineData("AMD Ryzen 7 5700 8-Core Processor", 95)]
+    [InlineData("AMD Ryzen 5 4500 6-Core Processor", 95)]
+    [InlineData("AMD Ryzen 5 3600 6-Core Processor", 95)]
+    [InlineData("AMD Ryzen 9 3900X 12-Core Processor", 95)]
+    [InlineData("AMD Ryzen 5 2600 Six-Core Processor", 95)]
+    [InlineData("AMD Ryzen 7 2700X Eight-Core Processor", 85)]
+    [InlineData("AMD Ryzen 5 7500F 6-Core Processor", 95)]
+    [InlineData("AMD Ryzen 5 7600X3D 6-Core Processor", 89)]
+    [InlineData("AMD Ryzen 7 8700G w/ Radeon 780M Graphics", 95)]
+    [InlineData("AMD Ryzen 5 8400F 6-Core Processor", 95)]
+    [InlineData("AMD Ryzen 7 9850X3D 8-Core Processor", 95)]
+    [InlineData("AMD Ryzen 9 9950X3D2 16-Core Processor", 95)]
+    [InlineData("AMD Ryzen 3 3300X 4-Core Processor", null)]
+    [InlineData("AMD Ryzen 7 1700X Eight-Core Processor", null)]
+    [InlineData("AMD Ryzen 7 5800H with Radeon Graphics", null)]
+    [InlineData("AMD Ryzen 5 5500U with Radeon Graphics", null)]
+    [InlineData("AMD Ryzen 7 5700U with Radeon Graphics", null)]
+    [InlineData("AMD Ryzen 9 7945HX3D 16-Core Processor", null)]
+    [InlineData("AMD Ryzen 9 9955HX 16-Core Processor", null)]
+    [InlineData("AMD Ryzen AI 9 HX 370 w/ Radeon 890M", null)]
     [InlineData("13th Gen Intel(R) Core(TM) i9-13900K", null)]
     [InlineData("AMD Ryzen 7 7840HS w/ Radeon 780M Graphics", null)]
-    public void Only_verified_models_have_a_catalog_limit(string cpu, int? expected)
-    {
+    public void Only_verified_models_have_a_catalog_limit(string cpu, int? expected) =>
         Assert.Equal(expected, SafetyLimits.Load().ForCpu(cpu)?.MaxC);
-        Assert.NotEqual(false, SafetyLimits.Load().ForCpu(cpu)?.Verified);
-    }
 
     [Theory]
     [InlineData("AMD Ryzen 9 9900X3D 12-Core Processor", true)]
@@ -181,6 +205,7 @@ public class AdvancedSensorsTests
     [Theory]
     [InlineData("AMD Ryzen 5 5600X 6-Core Processor", true)]
     [InlineData("AMD Ryzen 7 5800X 8-Core Processor", true)]
+    [InlineData("AMD Ryzen 9 5900X 12-Core Processor", true)]
     [InlineData("AMD Ryzen 9 5950X 16-Core Processor", true)]
     [InlineData("AMD Ryzen 7 5800X3D 8-Core Processor", false)]
     [InlineData("AMD Ryzen 9 7950X 16-Core Processor", true)]
@@ -205,12 +230,17 @@ public class AdvancedSensorsTests
         }
     }
 
+    /// <summary>Deux motifs qui prennent le même processeur : le premier gagnerait sans que personne ne le voie.</summary>
     [Fact]
-    public void A_limit_that_could_not_be_checked_says_so()
+    public void A_processor_matches_a_single_limit_of_the_catalog()
     {
-        var limit = SafetyLimits.Load().ForCpu("AMD Ryzen 7 5700X 8-Core Processor");
-
-        Assert.NotNull(limit);
-        Assert.False(limit.Verified);
+        string[] ryzen =
+        [
+            "3 2200G", "7 2700X", "5 3600", "5 3600XT", "9 3950X", "3 4100", "5 4600G", "5 5500", "5 5500GT", "5 5500X3D", "5 5600", "5 5600X", "5 5600X3D", "7 5700X",
+            "7 5700X3D", "7 5800X", "7 5800X3D", "7 5800XT", "9 5900X", "9 5900XT", "9 5950X", "5 7500F", "5 7600", "5 7600X3D", "7 7700X3D", "7 7800X3D", "9 7950X", "5 8600G",
+            "5 9500F", "5 9600X", "7 9700F", "7 9800X3D", "7 9850X3D", "9 9950X", "9 9950X3D", "9 9950X3D2", "AI 7 450G",
+        ];
+        Assert.All(ryzen, model => Assert.Single(SafetyLimits.Load().CpuMaxTemperature,
+            l => System.Text.RegularExpressions.Regex.IsMatch($"AMD Ryzen {model} 8-Core Processor", l.Pattern)));
     }
 }

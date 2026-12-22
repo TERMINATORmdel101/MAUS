@@ -121,7 +121,7 @@ public sealed class LiveViewModel : ObservableObject
     /// <summary>Température maximale du processeur selon le catalogue des seuils (nom du modèle), si connue.</summary>
     public int? CpuMaxC { get; set; }
 
-    /// <summary>En pleine charge, le processeur ralentit pour ne pas dépasser cette limite (Ryzen 5000, 7000 et 9000, catalogue des seuils).</summary>
+    /// <summary>En pleine charge, le processeur ralentit pour ne pas dépasser cette limite (Ryzen du catalogue des seuils).</summary>
     public bool CpuHeldAtLimit { get; set; }
 
     /// <summary>AMD le dit conçu pour monter jusqu'à cette limite en forte charge (Ryzen 7000 sans 3D V-Cache et certains Ryzen 5000, catalogue des seuils).</summary>
