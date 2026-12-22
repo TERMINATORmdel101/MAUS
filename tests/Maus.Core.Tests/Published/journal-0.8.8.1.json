@@ -1,0 +1,371 @@
+{
+  "id": "20261221-191500-318941",
+  "createdAt": "2026-12-21T20:15:00.6234567+01:00",
+  "mausVersion": "0.8.8",
+  "windowsBuild": 26200,
+  "userSid": "S-1-5-21-1-1001",
+  "restorePoint": {
+    "sequenceNumber": 42,
+    "description": "MAUS : avant corrections",
+    "createdAt": "2026-12-21T19:14:52+00:00"
+  },
+  "entries": [
+    {
+      "changeId": "M06.taskview",
+      "moduleId": "M06",
+      "changeTitle": "Masquer le bouton Vue des t\u00E2ches",
+      "key": {
+        "kind": "Registry",
+        "hive": "HKCU",
+        "path": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+        "name": "ShowTaskViewButton",
+        "spiGet": 0,
+        "spiSet": 0,
+        "spiUseUiParam": false
+      },
+      "before": {
+        "kind": "DWord",
+        "data": "1"
+      },
+      "containerExisted": true,
+      "after": {
+        "kind": "DWord",
+        "data": "0"
+      },
+      "state": "Applied",
+      "appliedAt": "2026-12-21T20:15:00.8734567+01:00"
+    },
+    {
+      "changeId": "M06.widgets",
+      "moduleId": "M06",
+      "changeTitle": "D\u00E9sactiver les Widgets (strat\u00E9gie AllowNewsAndInterests)",
+      "key": {
+        "kind": "Registry",
+        "hive": "HKLM",
+        "path": "SOFTWARE\\Policies\\Microsoft\\Dsh",
+        "name": "AllowNewsAndInterests",
+        "spiGet": 0,
+        "spiSet": 0,
+        "spiUseUiParam": false
+      },
+      "containerExisted": false,
+      "after": {
+        "kind": "DWord",
+        "data": "0"
+      },
+      "state": "Applied",
+      "appliedAt": "2026-12-21T20:15:01.1234567+01:00",
+      "effectNote": "\u00C9crit, mais sans effet sur votre \u00E9dition : Windows Famille ignore cette strat\u00E9gie. Vous pouvez l\u0027annuler depuis l\u0027Historique."
+    },
+    {
+      "changeId": "M04.diagnostic-logs",
+      "moduleId": "M04",
+      "changeTitle": "Limiter les journaux et vidages m\u00E9moire facultatifs",
+      "key": {
+        "kind": "Registry",
+        "hive": "HKLM",
+        "path": "SOFTWARE\\Policies\\Microsoft\\Windows\\DataCollection",
+        "name": "LimitDiagnosticLogCollection",
+        "spiGet": 0,
+        "spiSet": 0,
+        "spiUseUiParam": false
+      },
+      "containerExisted": false,
+      "after": {
+        "kind": "DWord",
+        "data": "1"
+      },
+      "state": "Applied",
+      "appliedAt": "2026-12-21T20:15:01.3734567+01:00"
+    },
+    {
+      "changeId": "M04.diagnostic-logs",
+      "moduleId": "M04",
+      "changeTitle": "Limiter les journaux et vidages m\u00E9moire facultatifs",
+      "key": {
+        "kind": "Registry",
+        "hive": "HKLM",
+        "path": "SOFTWARE\\Policies\\Microsoft\\Windows\\DataCollection",
+        "name": "LimitDumpCollection",
+        "spiGet": 0,
+        "spiSet": 0,
+        "spiUseUiParam": false
+      },
+      "containerExisted": false,
+      "after": {
+        "kind": "DWord",
+        "data": "1"
+      },
+      "state": "Applied",
+      "appliedAt": "2026-12-21T20:15:01.6234567+01:00"
+    },
+    {
+      "changeId": "M01.wu-services.wuauserv",
+      "moduleId": "M01",
+      "changeTitle": "R\u00E9activer le service wuauserv (manuel)",
+      "key": {
+        "kind": "Registry",
+        "hive": "HKLM",
+        "path": "SYSTEM\\CurrentControlSet\\Services\\wuauserv",
+        "name": "Start",
+        "spiGet": 0,
+        "spiSet": 0,
+        "spiUseUiParam": false
+      },
+      "before": {
+        "kind": "DWord",
+        "data": "4"
+      },
+      "containerExisted": true,
+      "after": {
+        "kind": "DWord",
+        "data": "3"
+      },
+      "state": "Applied",
+      "appliedAt": "2026-12-21T20:15:01.8734567+01:00",
+      "effectNote": "Appliqu\u00E9 : effet apr\u00E8s red\u00E9marrage du PC."
+    },
+    {
+      "changeId": "M01.wu-server",
+      "moduleId": "M01",
+      "changeTitle": "Revenir aux serveurs de mises \u00E0 jour de Microsoft",
+      "key": {
+        "kind": "Registry",
+        "hive": "HKLM",
+        "path": "SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsUpdate",
+        "name": "WUServer",
+        "spiGet": 0,
+        "spiSet": 0,
+        "spiUseUiParam": false
+      },
+      "before": {
+        "kind": "MultiString",
+        "data": "http://wsus.example\u0000http://wsus2.example"
+      },
+      "containerExisted": true,
+      "state": "Applied",
+      "appliedAt": "2026-12-21T20:15:02.1234567+01:00"
+    },
+    {
+      "changeId": "M01.wu-server",
+      "moduleId": "M01",
+      "changeTitle": "Revenir aux serveurs de mises \u00E0 jour de Microsoft",
+      "key": {
+        "kind": "Registry",
+        "hive": "HKLM",
+        "path": "SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsUpdate",
+        "name": "WUStatusServer",
+        "spiGet": 0,
+        "spiSet": 0,
+        "spiUseUiParam": false
+      },
+      "before": {
+        "kind": "None",
+        "data": "01AB"
+      },
+      "containerExisted": true,
+      "state": "Applied",
+      "appliedAt": "2026-12-21T20:15:02.3734567+01:00"
+    },
+    {
+      "changeId": "M01.wu-target-version",
+      "moduleId": "M01",
+      "changeTitle": "Ne plus figer la version de Windows",
+      "key": {
+        "kind": "Registry",
+        "hive": "HKLM",
+        "path": "SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsUpdate",
+        "name": "TargetReleaseVersion",
+        "spiGet": 0,
+        "spiSet": 0,
+        "spiUseUiParam": false
+      },
+      "before": {
+        "kind": "QWord",
+        "data": "1"
+      },
+      "containerExisted": true,
+      "state": "Applied",
+      "appliedAt": "2026-12-21T20:15:02.6234567+01:00"
+    },
+    {
+      "changeId": "M01.wu-target-version",
+      "moduleId": "M01",
+      "changeTitle": "Ne plus figer la version de Windows",
+      "key": {
+        "kind": "Registry",
+        "hive": "HKLM",
+        "path": "SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsUpdate",
+        "name": "TargetReleaseVersionInfo",
+        "spiGet": 0,
+        "spiSet": 0,
+        "spiUseUiParam": false
+      },
+      "before": {
+        "kind": "ExpandString",
+        "data": "%VERSION%"
+      },
+      "containerExisted": true,
+      "state": "Applied",
+      "appliedAt": "2026-12-21T20:15:02.8734567+01:00"
+    },
+    {
+      "changeId": "M01.wu-target-version",
+      "moduleId": "M01",
+      "changeTitle": "Ne plus figer la version de Windows",
+      "key": {
+        "kind": "Registry",
+        "hive": "HKLM",
+        "path": "SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsUpdate",
+        "name": "ProductVersion",
+        "spiGet": 0,
+        "spiSet": 0,
+        "spiUseUiParam": false
+      },
+      "before": {
+        "kind": "String",
+        "data": "Windows 11"
+      },
+      "containerExisted": true,
+      "state": "Applied",
+      "appliedAt": "2026-12-21T20:15:03.1234567+01:00"
+    },
+    {
+      "changeId": "M12.hkcu-run-exemple",
+      "moduleId": "M12",
+      "changeTitle": "Ne plus lancer au d\u00E9marrage : Exemple",
+      "key": {
+        "kind": "Registry",
+        "hive": "HKCU",
+        "path": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StartupApproved\\Run",
+        "name": "Exemple",
+        "spiGet": 0,
+        "spiSet": 0,
+        "spiUseUiParam": false
+      },
+      "before": {
+        "kind": "Binary",
+        "data": "020000000000000000000000"
+      },
+      "containerExisted": true,
+      "after": {
+        "kind": "Binary",
+        "data": "030000000000000000000000"
+      },
+      "state": "Applied",
+      "appliedAt": "2026-12-21T20:15:03.3734567+01:00"
+    },
+    {
+      "changeId": "M06.keep.drag",
+      "moduleId": "M06",
+      "changeTitle": "R\u00E9afficher le contenu des fen\u00EAtres pendant leur d\u00E9placement",
+      "key": {
+        "kind": "SystemParameter",
+        "spiGet": 38,
+        "spiSet": 37,
+        "spiUseUiParam": true
+      },
+      "before": {
+        "kind": "DWord",
+        "data": "0"
+      },
+      "containerExisted": true,
+      "after": {
+        "kind": "DWord",
+        "data": "1"
+      },
+      "state": "Applied",
+      "appliedAt": "2026-12-21T20:15:03.6234567+01:00"
+    },
+    {
+      "changeId": "M06.menu-animation",
+      "moduleId": "M06",
+      "changeTitle": "D\u00E9sactiver l\u0027animation des menus",
+      "key": {
+        "kind": "SystemParameter",
+        "spiGet": 4098,
+        "spiSet": 4099,
+        "spiUseUiParam": false
+      },
+      "before": {
+        "kind": "DWord",
+        "data": "1"
+      },
+      "containerExisted": true,
+      "after": {
+        "kind": "DWord",
+        "data": "0"
+      },
+      "state": "Applied",
+      "appliedAt": "2026-12-21T20:15:03.8734567+01:00"
+    },
+    {
+      "changeId": "M06.minimize-animation",
+      "moduleId": "M06",
+      "changeTitle": "D\u00E9sactiver l\u0027animation de r\u00E9duction et d\u0027agrandissement",
+      "key": {
+        "kind": "MinimizeAnimation",
+        "spiGet": 0,
+        "spiSet": 0,
+        "spiUseUiParam": false
+      },
+      "before": {
+        "kind": "DWord",
+        "data": "1"
+      },
+      "containerExisted": true,
+      "after": {
+        "kind": "DWord",
+        "data": "0"
+      },
+      "state": "Applied",
+      "appliedAt": "2026-12-21T20:15:04.1234567+01:00"
+    },
+    {
+      "changeId": "M05.power-plan",
+      "moduleId": "M05",
+      "changeTitle": "Passer au mode de gestion \u00AB Haute performance \u00BB",
+      "key": {
+        "kind": "ActivePowerScheme",
+        "spiGet": 0,
+        "spiSet": 0,
+        "spiUseUiParam": false
+      },
+      "before": {
+        "kind": "String",
+        "data": "381b4222-f694-41f0-9685-ff5bb260df2e"
+      },
+      "containerExisted": true,
+      "after": {
+        "kind": "String",
+        "data": "8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c"
+      },
+      "state": "Applied",
+      "appliedAt": "2026-12-21T20:15:04.3734567+01:00"
+    },
+    {
+      "changeId": "M12.logon-task-exemple-mise-a-jour",
+      "moduleId": "M12",
+      "changeTitle": "D\u00E9sactiver la t\u00E2che planifi\u00E9e : \\Exemple\\Mise \u00E0 jour",
+      "key": {
+        "kind": "ScheduledTask",
+        "path": "\\Exemple\\",
+        "name": "Mise \u00E0 jour",
+        "spiGet": 0,
+        "spiSet": 0,
+        "spiUseUiParam": false
+      },
+      "before": {
+        "kind": "DWord",
+        "data": "1"
+      },
+      "containerExisted": true,
+      "after": {
+        "kind": "DWord",
+        "data": "0"
+      },
+      "state": "Applied",
+      "appliedAt": "2026-12-21T20:15:04.6234567+01:00"
+    }
+  ]
+}

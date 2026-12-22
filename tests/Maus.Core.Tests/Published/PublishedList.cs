@@ -25,6 +25,9 @@ internal static class PublishedList
     public static IReadOnlyList<string> Read(string file) =>
         [.. File.ReadAllLines(PathOf(file)).Where(line => line.Length > 0 && line[0] != '#')];
 
+    /// <summary>Le contenu exact d'un fichier écrit par une version publiée (journal des corrections) : il ne se modifie jamais.</summary>
+    public static string ReadText(string file) => File.ReadAllText(PathOf(file));
+
     /// <summary>Réécrit le fichier : ses commentaires, puis les lignes données, triées.</summary>
     public static void Write(string file, IEnumerable<string> lines)
     {

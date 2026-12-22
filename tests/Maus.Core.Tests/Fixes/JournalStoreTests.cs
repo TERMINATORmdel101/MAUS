@@ -1,5 +1,7 @@
+using System.Text.Json.Nodes;
 using Maus.Core.Fixes;
 using Maus.Core.Platform;
+using Maus.Core.Tests.Published;
 using Microsoft.Win32;
 
 namespace Maus.Core.Tests.Fixes;
@@ -145,6 +147,204 @@ public sealed class JournalStoreTests : IDisposable
         Assert.Equal(1, registry.GetDword(RegistryHive.CurrentUser, Advanced, "ShowTaskViewButton"));
         Assert.False(registry.KeyExists(RegistryHive.LocalMachine, Dsh));
         Assert.False(store.Load(session.Id)!.CanRevert);
+    }
+
+    /// <summary>
+    /// Journaux écrits par le code de la 0.8.8.1 sur un PC simulé, puis recopiés tels quels : une correction par sorte de réglage et
+    /// par type de valeur ; et une séance où MAUS s'est arrêté pendant une écriture, puis où une correction a été annulée. C'est ce qui
+    /// est sur le disque des utilisateurs : ces fichiers ne se modifient jamais, c'est le code qui doit continuer à les lire.
+    /// </summary>
+    private const string Session0881 = "journal-0.8.8.1.json";
+
+    private const string Interrupted0881 = "journal-0.8.8.1-interrompu.json";
+    private const string Account0881 = "S-1-5-21-1-1001";
+
+    private const string AdvancedKey = @"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced";
+    private const string StartupKey = @"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
+    private const string ThemesKey = @"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize";
+    private const string GameBarKey = @"Software\Microsoft\GameBar";
+    private const string UpdateKey = @"SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate";
+    private const string UpdateServiceKey = @"SYSTEM\CurrentControlSet\Services\wuauserv";
+    private const string FastStartupKey = @"SYSTEM\CurrentControlSet\Control\Session Manager\Power";
+
+    /// <summary>Range un journal publié dans le dossier du test, sous le nom que MAUS lui avait donné.</summary>
+    private (FileJournalStore Store, JournalSession Session) OpenPublished(string file)
+    {
+        var text = PublishedList.ReadText(file);
+        var id = JsonNode.Parse(text)!["id"]!.GetValue<string>();
+        Directory.CreateDirectory(_directory);
+        File.WriteAllText(Path.Combine(_directory, id + ".json"), text);
+        var store = new FileJournalStore(_directory, new Protector());
+        var session = store.Load(id);
+        Assert.True(session is not null, $"{file} n'est plus lisible : les corrections déjà faites chez les utilisateurs ne pourraient plus être annulées.");
+        return (store, session!);
+    }
+
+    /// <summary>Ce que le journal publié contient et que la relecture a perdu ou changé. Un champ en plus n'est pas une perte.</summary>
+    private static IEnumerable<string> Lost(JsonNode? published, JsonNode? now, string at) => (published, now) switch
+    {
+        (JsonObject before, JsonObject after) => before.SelectMany(field => Lost(field.Value, after[field.Key], $"{at}.{field.Key}")),
+        (JsonArray before, JsonArray after) when before.Count == after.Count => before.SelectMany((item, i) => Lost(item, after[i], $"{at}[{i}]")),
+        _ => JsonNode.DeepEquals(published, now) ? [] : [at],
+    };
+
+    [Theory]
+    [InlineData(Session0881)]
+    [InlineData(Interrupted0881)]
+    public void Everything_written_by_0_8_8_1_is_read_and_kept(string file)
+    {
+        var (store, session) = OpenPublished(file);
+
+        store.Save(session);
+
+        var kept = File.ReadAllText(Path.Combine(_directory, session.Id + ".json"));
+        var lost = Lost(JsonNode.Parse(PublishedList.ReadText(file)), JsonNode.Parse(kept), "séance").ToList();
+        Assert.True(lost.Count == 0, "Un champ du journal publié n'est plus relu. Garder son nom et son sens ; ne pas modifier le fichier publié.\n" + string.Join("\n", lost));
+    }
+
+    /// <summary>Le PC simulé de <see cref="Session0881"/>, avant ou après les corrections de cette séance.</summary>
+    private sealed class PcOfSession0881 : IPowerSchemeAccessor
+    {
+        private static readonly Guid Balanced = new("381b4222-f694-41f0-9685-ff5bb260df2e");
+        private static readonly Guid HighPerformance = new("8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c");
+        private static readonly string[] UpdateServers = ["http://wsus.example", "http://wsus2.example"];
+        private Guid _scheme;
+
+        public PcOfSession0881(bool corrected)
+        {
+            byte[] startup = [corrected ? (byte)3 : (byte)2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+            Registry
+                .Set(RegistryHive.CurrentUser, AdvancedKey, "ShowTaskViewButton", corrected ? 0 : 1)
+                .Set(RegistryHive.CurrentUser, StartupKey, "Exemple", startup)
+                .Set(RegistryHive.LocalMachine, UpdateServiceKey, "Start", corrected ? 3 : 4)
+                .EnsureKey(RegistryHive.LocalMachine, UpdateKey);
+            if (corrected)
+            {
+                Registry
+                    .Set(RegistryHive.LocalMachine, @"SOFTWARE\Policies\Microsoft\Dsh", "AllowNewsAndInterests", 0)
+                    .Set(RegistryHive.LocalMachine, @"SOFTWARE\Policies\Microsoft\Windows\DataCollection", "LimitDiagnosticLogCollection", 1)
+                    .Set(RegistryHive.LocalMachine, @"SOFTWARE\Policies\Microsoft\Windows\DataCollection", "LimitDumpCollection", 1);
+            }
+            else
+            {
+                Registry
+                    .SetTyped(RegistryHive.LocalMachine, UpdateKey, "WUServer", UpdateServers, RegistryValueKind.MultiString)
+                    .SetTyped(RegistryHive.LocalMachine, UpdateKey, "WUStatusServer", new byte[] { 0x01, 0xAB }, RegistryValueKind.None)
+                    .SetTyped(RegistryHive.LocalMachine, UpdateKey, "TargetReleaseVersion", 1L, RegistryValueKind.QWord)
+                    .SetTyped(RegistryHive.LocalMachine, UpdateKey, "TargetReleaseVersionInfo", "%VERSION%", RegistryValueKind.ExpandString)
+                    .Set(RegistryHive.LocalMachine, UpdateKey, "ProductVersion", "Windows 11");
+            }
+
+            Parameters.Values[SpiGet.DragFullWindows] = corrected;
+            Parameters.Values[SpiGet.MenuAnimation] = !corrected;
+            Parameters.MinimizeAnimation = !corrected;
+            _scheme = corrected ? HighPerformance : Balanced;
+            Tasks = new FakeScheduledTasks(new Dictionary<string, object?> { ["TaskPath"] = @"\Exemple\", ["TaskName"] = "Mise à jour", ["State"] = corrected ? 1L : 3L });
+        }
+
+        public FakeRegistry Registry { get; } = new();
+
+        public FakeSystemParameters Parameters { get; } = new();
+
+        public FakeScheduledTasks Tasks { get; }
+
+        public Guid? GetActiveScheme() => _scheme;
+
+        public bool SetActiveScheme(Guid scheme)
+        {
+            _scheme = scheme;
+            return true;
+        }
+
+        public FixEngine EngineFor(IJournalStore journal, string? account) => new(TestFixContext.Create(
+            TestContext.Create(Registry, parameters: Parameters), Registry, Parameters, journal, power: this, tasks: Tasks, userSid: account));
+
+        /// <summary>Réglages du profil de la personne.</summary>
+        public IReadOnlyList<string> Profile() =>
+        [
+            .. Registry.Snapshot().Where(line => line.StartsWith("HKCU", StringComparison.Ordinal)),
+            $"fenêtres {Parameters.GetBool(SpiGet.DragFullWindows)}, menus {Parameters.GetBool(SpiGet.MenuAnimation)}, réduction {Parameters.MinimizeAnimation}",
+        ];
+
+        /// <summary>Réglages communs à tout le PC.</summary>
+        public IReadOnlyList<string> Machine() =>
+        [
+            .. Registry.Snapshot().Where(line => line.StartsWith("HKLM", StringComparison.Ordinal)),
+            $"alimentation {_scheme}, tâche {Tasks.IsEnabled(@"\Exemple\", "Mise à jour")}",
+        ];
+    }
+
+    [Fact]
+    public void A_session_written_by_0_8_8_1_is_undone_for_every_kind_of_setting()
+    {
+        var (store, session) = OpenPublished(Session0881);
+        var pc = new PcOfSession0881(corrected: true);
+        var original = new PcOfSession0881(corrected: false);
+
+        var reverted = pc.EngineFor(store, Account0881).Revert(session.Id);
+
+        Assert.True(reverted.Completed, string.Join(" ; ", reverted.Entries.Select(e => e.Message)));
+        Assert.Equal(16, reverted.Entries.Count);
+        Assert.All(reverted.Entries, entry => Assert.True(entry.Status == RevertStatus.Reverted, $"{entry.Setting} : {entry.Message}"));
+        Assert.Equal(original.Profile(), pc.Profile());
+        Assert.Equal(original.Machine(), pc.Machine());
+        Assert.False(store.Load(session.Id)!.CanRevert);
+    }
+
+    [Fact]
+    public void Another_account_undoes_only_the_settings_of_the_whole_pc_in_a_session_written_by_0_8_8_1()
+    {
+        var (store, session) = OpenPublished(Session0881);
+        var pc = new PcOfSession0881(corrected: true);
+        var corrected = new PcOfSession0881(corrected: true);
+        var original = new PcOfSession0881(corrected: false);
+
+        var byAnother = pc.EngineFor(store, "S-1-5-21-1-1002").Revert(session.Id);
+
+        // Le profil de la personne qui a fait la séance n'est pas touché, et reste annulable depuis son compte seulement.
+        Assert.Equal(11, byAnother.Entries.Count(entry => entry.Status == RevertStatus.Reverted));
+        Assert.Equal(5, byAnother.Entries.Count(entry => entry.Status == RevertStatus.WrongAccount));
+        Assert.Equal(corrected.Profile(), pc.Profile());
+        Assert.Equal(original.Machine(), pc.Machine());
+        var left = store.Load(session.Id)!;
+        Assert.False(left.CanRevertAs("S-1-5-21-1-1002"));
+        Assert.True(left.CanRevertAs(Account0881));
+
+        var byOwner = pc.EngineFor(store, Account0881).Revert(session.Id);
+
+        Assert.All(byOwner.Entries, entry => Assert.Equal(RevertStatus.Reverted, entry.Status));
+        Assert.Equal(original.Profile(), pc.Profile());
+        Assert.Equal(original.Machine(), pc.Machine());
+        Assert.False(store.Load(session.Id)!.CanRevert);
+    }
+
+    [Fact]
+    public void An_interrupted_session_written_by_0_8_8_1_is_finished_by_undo()
+    {
+        var (store, session) = OpenPublished(Interrupted0881);
+        Assert.Equal(
+            [EntryState.Reverted, EntryState.RevertSkipped, EntryState.Failed, EntryState.RollbackFailed, EntryState.Failed, EntryState.Applied, EntryState.Pending],
+            session.Entries.Select(e => e.State));
+        var registry = new FakeRegistry()
+            .Set(RegistryHive.CurrentUser, AdvancedKey, "ShowTaskViewButton", 1)
+            .Set(RegistryHive.CurrentUser, ThemesKey, "EnableTransparency", 2)
+            .Set(RegistryHive.CurrentUser, GameBarKey, "UseNexusForGameBarEnabled", 1)
+            .EnsureKey(RegistryHive.LocalMachine, UpdateKey)
+            .Set(RegistryHive.LocalMachine, UpdateKey + @"\AU", "UseWUServer", 1)
+            .Set(RegistryHive.LocalMachine, FastStartupKey, "HiberbootEnabled", 0)
+            .Set(RegistryHive.LocalMachine, UpdateServiceKey, "Start", 3);
+
+        var reverted = new FixEngine(TestFixContext.Create(TestContext.Create(registry), registry, journal: store, userSid: Account0881)).Revert(session.Id);
+
+        // Du dernier au premier : l'écriture interrompue, la correction en place et le retour arrière raté sont remis ; la valeur changée depuis reste.
+        Assert.Equal(
+            [("Start", RevertStatus.Reverted), ("HiberbootEnabled", RevertStatus.Reverted), ("WUServer", RevertStatus.Reverted), ("EnableTransparency", RevertStatus.ChangedSince)],
+            reverted.Entries.Select(e => (e.Setting.Split('\\')[^1], e.Status)));
+        Assert.Equal(4, registry.GetDword(RegistryHive.LocalMachine, UpdateServiceKey, "Start"));
+        Assert.Equal(1, registry.GetDword(RegistryHive.LocalMachine, FastStartupKey, "HiberbootEnabled"));
+        Assert.Equal("http://wsus.example", registry.GetString(RegistryHive.LocalMachine, UpdateKey, "WUServer"));
+        Assert.Equal(2, registry.GetDword(RegistryHive.CurrentUser, ThemesKey, "EnableTransparency"));
+        Assert.True(store.Load(session.Id)!.IsOnlyChangedSince);
     }
 
     [Fact]

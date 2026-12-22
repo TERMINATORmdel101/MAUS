@@ -1,0 +1,178 @@
+{
+  "id": "20261221-191504-5b3375",
+  "createdAt": "2026-12-21T20:15:05.1234567+01:00",
+  "mausVersion": "0.8.8",
+  "windowsBuild": 26200,
+  "userSid": "S-1-5-21-1-1001",
+  "restorePointNote": "Point de restauration non demand\u00E9 par l\u0027utilisateur.",
+  "entries": [
+    {
+      "changeId": "M06.taskview",
+      "moduleId": "M06",
+      "changeTitle": "Masquer le bouton Vue des t\u00E2ches",
+      "key": {
+        "kind": "Registry",
+        "hive": "HKCU",
+        "path": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+        "name": "ShowTaskViewButton",
+        "spiGet": 0,
+        "spiSet": 0,
+        "spiUseUiParam": false
+      },
+      "before": {
+        "kind": "DWord",
+        "data": "1"
+      },
+      "containerExisted": true,
+      "after": {
+        "kind": "DWord",
+        "data": "0"
+      },
+      "state": "Reverted",
+      "appliedAt": "2026-12-21T20:15:05.3734567+01:00",
+      "revertedAt": "2026-12-21T20:15:06.6234567+01:00"
+    },
+    {
+      "changeId": "M06.transparency",
+      "moduleId": "M06",
+      "changeTitle": "D\u00E9sactiver les effets de transparence",
+      "key": {
+        "kind": "Registry",
+        "hive": "HKCU",
+        "path": "Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",
+        "name": "EnableTransparency",
+        "spiGet": 0,
+        "spiSet": 0,
+        "spiUseUiParam": false
+      },
+      "before": {
+        "kind": "DWord",
+        "data": "1"
+      },
+      "containerExisted": true,
+      "after": {
+        "kind": "DWord",
+        "data": "0"
+      },
+      "state": "RevertSkipped",
+      "appliedAt": "2026-12-21T20:15:05.6234567+01:00"
+    },
+    {
+      "changeId": "M07.controller-button",
+      "moduleId": "M07",
+      "changeTitle": "Ne plus ouvrir la Game Bar avec le bouton Xbox de la manette (profil 1)",
+      "key": {
+        "kind": "Registry",
+        "hive": "HKCU",
+        "path": "Software\\Microsoft\\GameBar",
+        "name": "UseNexusForGameBarEnabled",
+        "spiGet": 0,
+        "spiSet": 0,
+        "spiUseUiParam": false
+      },
+      "before": {
+        "kind": "DWord",
+        "data": "1"
+      },
+      "containerExisted": true,
+      "after": {
+        "kind": "DWord",
+        "data": "0"
+      },
+      "state": "Failed",
+      "error": "\u00E9criture refus\u00E9e"
+    },
+    {
+      "changeId": "M01.wu-server",
+      "moduleId": "M01",
+      "changeTitle": "Revenir aux serveurs de mises \u00E0 jour de Microsoft",
+      "key": {
+        "kind": "Registry",
+        "hive": "HKLM",
+        "path": "SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsUpdate",
+        "name": "WUServer",
+        "spiGet": 0,
+        "spiSet": 0,
+        "spiUseUiParam": false
+      },
+      "before": {
+        "kind": "String",
+        "data": "http://wsus.example"
+      },
+      "containerExisted": true,
+      "state": "RollbackFailed",
+      "appliedAt": "2026-12-21T20:15:05.8734567+01:00",
+      "error": "retour arri\u00E8re refus\u00E9 : \u00E9criture refus\u00E9e"
+    },
+    {
+      "changeId": "M01.wu-server",
+      "moduleId": "M01",
+      "changeTitle": "Revenir aux serveurs de mises \u00E0 jour de Microsoft",
+      "key": {
+        "kind": "Registry",
+        "hive": "HKLM",
+        "path": "SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsUpdate\\AU",
+        "name": "UseWUServer",
+        "spiGet": 0,
+        "spiSet": 0,
+        "spiUseUiParam": false
+      },
+      "before": {
+        "kind": "DWord",
+        "data": "1"
+      },
+      "containerExisted": true,
+      "state": "Failed",
+      "error": "\u00E9criture refus\u00E9e"
+    },
+    {
+      "changeId": "M05.fast-startup",
+      "moduleId": "M05",
+      "changeTitle": "D\u00E9sactiver le d\u00E9marrage rapide",
+      "key": {
+        "kind": "Registry",
+        "hive": "HKLM",
+        "path": "SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Power",
+        "name": "HiberbootEnabled",
+        "spiGet": 0,
+        "spiSet": 0,
+        "spiUseUiParam": false
+      },
+      "before": {
+        "kind": "DWord",
+        "data": "1"
+      },
+      "containerExisted": true,
+      "after": {
+        "kind": "DWord",
+        "data": "0"
+      },
+      "state": "Applied",
+      "appliedAt": "2026-12-21T20:15:06.1234567+01:00"
+    },
+    {
+      "changeId": "M01.wu-services.wuauserv",
+      "moduleId": "M01",
+      "changeTitle": "R\u00E9activer le service wuauserv (manuel)",
+      "key": {
+        "kind": "Registry",
+        "hive": "HKLM",
+        "path": "SYSTEM\\CurrentControlSet\\Services\\wuauserv",
+        "name": "Start",
+        "spiGet": 0,
+        "spiSet": 0,
+        "spiUseUiParam": false
+      },
+      "before": {
+        "kind": "DWord",
+        "data": "4"
+      },
+      "containerExisted": true,
+      "after": {
+        "kind": "DWord",
+        "data": "3"
+      },
+      "state": "Pending"
+    }
+  ]
+}
