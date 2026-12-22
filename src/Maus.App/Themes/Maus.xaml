@@ -445,14 +445,14 @@
         <Setter Property="Margin" Value="0,0,12,0" />
     </Style>
 
-    <!-- Onglet de la barre de gauche : Header = titre, Tag = glyphe, Background = fond de la pastille. -->
+    <!-- Onglet de la barre de gauche : Header = titre, Tag = glyphe, Background = fond de la pastille. Le demi-gras est sur le titre seul :
+         posé sur l'onglet, il passerait à toute la page qu'il contient. -->
     <Style x:Key="NavTab" TargetType="TabItem">
         <Setter Property="appearance:Motion.HoverNudge" Value="True" />
         <Setter Property="appearance:Motion.PopIcon" Value="True" />
         <Setter Property="FocusVisualStyle" Value="{StaticResource MausFocusVisual}" />
         <Setter Property="Cursor" Value="Hand" />
         <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
-        <Setter Property="FontWeight" Value="SemiBold" />
         <Setter Property="HeaderTemplate">
             <Setter.Value>
                 <DataTemplate>
@@ -460,7 +460,7 @@
                         <Border Style="{StaticResource NavIconBox}" Background="{Binding Background, RelativeSource={RelativeSource AncestorType=TabItem}}">
                             <TextBlock Style="{StaticResource NavIcon}" Text="{Binding Tag, RelativeSource={RelativeSource AncestorType=TabItem}}" />
                         </Border>
-                        <TextBlock Text="{Binding}" VerticalAlignment="Center" />
+                        <TextBlock Text="{Binding}" FontWeight="SemiBold" VerticalAlignment="Center" />
                     </StackPanel>
                 </DataTemplate>
             </Setter.Value>

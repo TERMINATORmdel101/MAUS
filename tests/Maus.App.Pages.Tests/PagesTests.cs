@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
+using System.Windows.Documents;
 using System.Windows.Interop;
 using System.Windows.Markup;
 using System.Windows.Media;
@@ -57,6 +58,25 @@ public sealed class PagesTests(HiddenMaus maus) : IClassFixture<HiddenMaus>
 
         // L'audit a rangé ses résultats là où ce processus a son profil.
         Assert.True(File.Exists(Path.Combine(maus.DataFolder, "audit-snapshots.json")));
+        await FinishAsync();
+    });
+
+    [Fact]
+    public Task The_menu_titles_are_semi_bold_and_the_text_of_the_pages_is_not() => maus.RunAsync(async () =>
+    {
+        HiddenMaus.UseMode(technician: true);
+        var (window, model) = HiddenMaus.Open();
+
+        for (var tab = MainViewModel.TabHome; tab <= MainViewModel.TabFollow; tab++)
+        {
+            model.GoToCommand.Execute(tab);
+            await ShowAsync(window, $"partie {tab}");
+            var entry = (TabItem)Find<TabControl>((DependencyObject)window.Content).First().SelectedItem;
+
+            Assert.Equal(FontWeights.Normal, TextElement.GetFontWeight((DependencyObject)entry.Content));
+            Assert.Equal(FontWeights.SemiBold, Find<TextBlock>(entry).First(t => Equals(t.Text, entry.Header)).FontWeight);
+        }
+
         await FinishAsync();
     });
 
