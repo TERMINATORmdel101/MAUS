@@ -22,4 +22,10 @@
     <RuntimeIdentifiers>win-x64</RuntimeIdentifiers>
     <RestoreLockedMode Condition="'$(GITHUB_ACTIONS)' == 'true' and '$(DEPENDABOT)' != 'true'">true</RestoreLockedMode>
   </PropertyGroup>
+
+  <!-- Séries de tests : « dotnet test » échoue si aucun test ne tourne, au lieu de répondre « réussi ». Pour lancer un seul
+       essai (option « filter »), viser son projet et non la solution : une série sans essai qui correspond compte comme un échec. -->
+  <PropertyGroup Condition="$(MSBuildProjectName.EndsWith('.Tests'))">
+    <RunSettingsFilePath>$(MSBuildThisFileDirectory)tests\essais.runsettings</RunSettingsFilePath>
+  </PropertyGroup>
 </Project>

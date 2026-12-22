@@ -1,13 +1,14 @@
 # Propose chaque semaine les nouvelles versions, regroupées en une seule demande par famille (actions GitHub, NuGet) : les
 # alertes de GitHub ne couvrent pas les actions épinglées par empreinte. Rien n'est fusionné seul. Les montées de version
-# majeure restent des demandes à part, à relire une par une. Une nouvelle version d'un paquet NuGet doit aussi être
-# reportée dans packages.lock.json : sinon les tests de GitHub refusent la demande (restauration verrouillée).
+# majeure restent des demandes à part, à relire une par une, sauf dans le groupe « benchmark », qui les réunit exprès.
+# Une nouvelle version d'un paquet NuGet doit aussi être reportée dans packages.lock.json : sinon les tests de GitHub refusent la demande (restauration verrouillée).
 # Au 21/12/2026, aucune proposition NuGet n'était encore arrivée. Cause probable : Directory.Build.props verrouillait la
 # restauration chez Dependabot aussi, et il abandonnait alors sans le dire (dependabot/dependabot-core, n° 16636). Il en est
 # maintenant dispensé ; pour vérifier qu'il passe : Insights > Dependency graph > Dependabot. Si rien n'arrive, regarder les
 # nouvelles versions à la main (version à changer dans le .csproj, puis « dotnet restore Maus.slnx --force-evaluate », qui
 # réécrit packages.lock.json).
-# Vortice peut changer les mesures du benchmark : le mettre à jour à part.
+# Groupe « benchmark » : les paquets Vortice bougent ensemble, et une nouvelle version peut changer les mesures. Ne prendre sa
+# demande qu'avec des mesures avant et après, et une nouvelle édition du score s'il bouge (BenchmarkScoring.CurrentEdition).
 version: 2
 updates:
   - package-ecosystem: github-actions
@@ -28,7 +29,19 @@ updates:
       - /installer/msix
     schedule:
       interval: weekly
+    # LibreHardwareMonitorLib reste en 0.9.6 : la suite embarque un pilote Windows
+    # (https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/pull/2666), et MAUS n'en livre aucun
+    # (docs/store-security-design.md). En changer est une décision de l'auteur. Dependabot ne propose donc plus aucune version
+    # de cette bibliothèque : une alerte de sécurité se lit dans l'onglet Security de GitHub.
+    ignore:
+      - dependency-name: "LibreHardwareMonitorLib"
     groups:
+      # À garder en premier : une bibliothèque va dans le premier groupe qui la reconnaît.
+      benchmark:
+        patterns:
+          - "Vortice*"
+          - "SharpGen*"
+          - "Microsoft.Direct3D.DXC"
       bibliotheques-nuget:
         patterns:
           - "*"

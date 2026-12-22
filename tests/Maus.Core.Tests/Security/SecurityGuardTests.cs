@@ -58,6 +58,23 @@ public partial class SecurityGuardTests
     /// <summary>Le dossier de la personne ne se demande qu'à <see cref="UserData"/> ; M19 y cherche l'Historique des fichiers de Windows.</summary>
     private static readonly string[] ProfileReaders = ["Maus.Core/Modules/M19Backup/BackupModule.cs", "Maus.Core/Platform/UserData.cs"];
 
+    /// <summary>Ouverture du registre : le lecteur et l'écrivain communs, plus trois lectures d'une seule valeur, faites sans <c>AuditContext</c>.</summary>
+    private static readonly string[] RegistryOpeners =
+    [
+        "Maus.App/Appearance/AppearanceManager.cs", // thème clair ou sombre de Windows
+        "Maus.Bench/BenchmarkRunner.cs", // nom du processeur, pour la fiche du résultat
+        "Maus.Core/Platform/IRegistryWriter.cs", "Maus.Core/Platform/SystemPaths.cs", "Maus.Core/Platform/WindowsRegistryReader.cs",
+    ];
+
+    /// <summary>Méthodes de WMI, qui peuvent agir sur Windows : seulement celles-ci, relues une par une.</summary>
+    private static readonly string[] WmiMethodCallers =
+    [
+        "Maus.Core/Fixes/WmiSystemRestore.cs", // point de restauration : l'activer, le créer
+        "Maus.Core/Modules/M08Bios/BitLockerState.cs", // état de BitLocker, en lecture seule
+        "Maus.Core/Modules/M09Gpu/GpuDriverModule.cs", // propriétés d'un appareil (GetDeviceProperties), en lecture seule
+        "Maus.Core/Platform/ICimReader.cs", "Maus.Core/Platform/WmiCimReader.cs", // le passage commun aux deux précédents
+    ];
+
     [Theory]
     [InlineData("/k title MAUS", "/d /k title MAUS")]
     [InlineData("/s /k \"title MAUS\"", "/d /s /k \"title MAUS\"")]
@@ -139,12 +156,13 @@ public partial class SecurityGuardTests
         Assert.Empty(FilesMatching(forbidden));
     }
 
-    private static void OnlyIn(Regex pattern, string[] allowed, string what)
+    private static void OnlyIn(
+        Regex pattern, string[] allowed, string what, string todo = "Passer par un des fichiers déjà permis, ou demander à l'auteur avant d'en ajouter un à la liste de ce test.")
     {
         var found = FilesMatching(pattern);
         Assert.True(found.Count > 0, $"{what} : aucun fichier trouvé, le motif de recherche est sans doute faux");
         var unexpected = found.Except(allowed, StringComparer.Ordinal).ToList();
-        Assert.True(unexpected.Count == 0, $"{what} hors des fichiers relus : {string.Join(", ", unexpected)}");
+        Assert.True(unexpected.Count == 0, $"{what} hors des fichiers relus : {string.Join(", ", unexpected)}. {todo}");
     }
 
     [Fact]
@@ -212,6 +230,70 @@ public partial class SecurityGuardTests
     [Fact]
     public void Format_templates_are_only_formatted_where_they_are_written_in_the_code() =>
         OnlyIn(FormatCall(), FormatCallers, "string.Format");
+
+    /// <summary>« Rien n'est modifié sans confirmation » : seul le moteur de corrections écrit, et il passe par <see cref="IRegistryWriter"/>.</summary>
+    [Fact]
+    public void Only_the_shared_writer_can_change_the_registry()
+    {
+        OnlyIn(RegistryOpening(), RegistryOpeners, "Ouverture du registre",
+            "Pour lire, employer context.Registry ; pour écrire, décrire une correction (SettingWrite). Sinon, demander à l'auteur.");
+        OnlyIn(RegistryWriting(), ["Maus.Core/Platform/IRegistryWriter.cs"], "Écriture dans le registre",
+            "Décrire une correction (SettingWrite) : le moteur la confirme, la journalise et sait l'annuler. Ne pas ajouter de fichier à la liste.");
+        OnlyIn(SharedRegistryWriter(), ["Maus.Core/Fixes/FixContext.cs", "Maus.Core/Fixes/SettingsAccessor.cs", "Maus.Core/Platform/IRegistryWriter.cs"],
+            "Emploi de l'écrivain du registre",
+            "Il est réservé au moteur de corrections. Décrire une correction (SettingWrite) : le moteur la confirme, la journalise et sait l'annuler. Ne pas ajouter de fichier à la liste.");
+    }
+
+    [Fact]
+    public void Windows_management_methods_are_called_only_from_reviewed_files() =>
+        OnlyIn(WmiMethodCall(), WmiMethodCallers, "Méthode de WMI",
+            "Une telle méthode peut modifier Windows : pour lire, employer une requête de context.Cim. Sinon, demander à l'auteur.");
+
+    /// <summary>
+    /// MAUS n'ouvre lui-même aucune connexion, sauf le ping du test de connexion et la recherche de Windows Update, tous deux
+    /// annoncés dans PRIVACY. winget, DISM et les pages ouvertes dans le navigateur sont des programmes lancés : voir
+    /// <see cref="Programs_are_started_only_from_reviewed_files"/>.
+    /// </summary>
+    [Fact]
+    public void Maus_opens_no_other_network_connection_than_those_told_in_privacy()
+    {
+        const string AskFirst = "Nouvel accès réseau : demander à l'auteur, puis l'écrire dans PRIVACY avant de l'ajouter.";
+
+        OnlyIn(NetworkPing(), ["Maus.Core/Workshop/ConnectionTest.cs"], "Ping", AskFirst);
+        OnlyIn(OnlineUpdateSearch(), ["Maus.Core/Modules/M03Updates/ComWindowsUpdateAgent.cs"], "Recherche de Windows Update en ligne", AskFirst);
+        var found = FilesMatching(NetworkConnection());
+        Assert.True(found.Count == 0, $"Connexion à Internet dans {string.Join(", ", found)}. {AskFirst}");
+    }
+
+    /// <summary>Les motifs ci-dessus reconnaissent bien ce qu'ils surveillent, et laissent passer les lectures ordinaires.</summary>
+    [Fact]
+    public void Registry_management_and_network_patterns_see_a_forbidden_line()
+    {
+        (Regex Pattern, string[] Seen, string[] Ignored)[] cases =
+        [
+            (RegistryOpening(),
+                ["using var root = RegistryKey.OpenBaseKey(hive, view);", "Registry.CurrentUser.OpenSubKey(chemin)", "Microsoft.Win32.Registry.LocalMachine.OpenSubKey(chemin)", "Registry.GetValue(cle, nom, null)", "Registry.SetValue(cle, nom, 1)"],
+                ["context.Registry.GetValue(hive, cle, nom)", "context.Registry.GetValueNames(hive, cle)", "RegistryHive.CurrentUser"]),
+            (RegistryWriting(),
+                ["root.CreateSubKey(chemin)", "root.DeleteSubKeyTree(chemin)", "root.OpenSubKey(chemin, writable: true)", "root.OpenSubKey(chemin, true)", "RegistryKeyPermissionCheck.ReadWriteSubTree", "Registry.SetValue(cle, nom, 1)", "RegSetValueEx(cle, nom)", "RegCreateKeyEx(cle)"],
+                ["root.OpenSubKey(chemin, writable: false)", "root.OpenSubKey(chemin)", "element.SetValue(propriete, valeur)"]),
+            (SharedRegistryWriter(),
+                ["new WindowsRegistryWriter().SetValue(hive, cle, nom, 1, RegistryValueKind.DWord)", "WindowsRegistryWriter ecrivain = new();", "IRegistryWriter ecrivain"],
+                ["new WindowsRegistryReader()", "IRegistryReader lecteur"]),
+            (WmiMethodCall(), ["objet.InvokeMethod(\"Nom\", null)"], ["cim.Query(requete)", "commande.Invoke()"]),
+            (NetworkPing(), ["using var ping = new Ping();", "Ping ping = new();", "ping.SendPingAsync(adresse, delai)"], ["new PingStats(nom, adresse)", "PingAsync(adresse)"]),
+            (OnlineUpdateSearch(), ["searcher.Online = true;", "searcher.Online=en_ligne;"], ["if (searcher.Online == true)", "searcher.Online"]),
+            (NetworkConnection(),
+                ["using var client = new HttpClient();", "HttpClient client = new();", "new TcpClient(nom, 80)", "new UdpClient()", "new Socket(famille, type, protocole)", "new ClientWebSocket()", "new SmtpClient()", "new HttpRequestMessage()", "WebRequest.Create(adresse)", "new WebClient()", "Dns.GetHostEntry(nom)", "WinHttpOpen(agent)", "InternetOpenUrl(session)", "URLDownloadToFile(adresse)"],
+                ["ex is System.Net.Http.HttpRequestException or System.Net.Sockets.SocketException or System.Net.WebException", "new WinHttpProxyReader()", "WinHttpGetDefaultProxyConfiguration(ref info)", "string? Socket,", "IPAddress.TryParse(texte, out var adresse)"]),
+        ];
+
+        foreach (var (pattern, seen, ignored) in cases)
+        {
+            Assert.All(seen, line => Assert.True(pattern.IsMatch(line), $"Ligne non reconnue : {line} (motif {pattern})"));
+            Assert.All(ignored, line => Assert.False(pattern.IsMatch(line), $"Ligne permise signalée à tort : {line} (motif {pattern})"));
+        }
+    }
 
     /// <summary>Une adresse écrite ailleurs échapperait aux tests, qui écriraient de nouveau dans le suivi du PC qui les lance.</summary>
     [Fact]
@@ -300,6 +382,30 @@ public partial class SecurityGuardTests
 
     [GeneratedRegex(@"\b[Ss]tring\.Format\(")]
     private static partial Regex FormatCall();
+
+    [GeneratedRegex(@"RegistryKey\.Open(Base|RemoteBase)Key\(|(?<!context\.)\bRegistry\.((CurrentUser|LocalMachine|Users|ClassesRoot|CurrentConfig)\b|(Get|Set)Value\()")]
+    private static partial Regex RegistryOpening();
+
+    [GeneratedRegex(@"CreateSubKey|DeleteSubKey|writable: true|OpenSubKey\([^;]*,\s*true\s*\)|ReadWriteSubTree|(?<!context\.)\bRegistry\.SetValue\(|RegSetValue|RegSetKeyValue|RegCreateKey|RegDelete(Key|Value|Tree)")]
+    private static partial Regex RegistryWriting();
+
+    /// <summary>La classe qui écrit dans le registre, ou son interface : la nommer suffit pour s'en servir.</summary>
+    [GeneratedRegex(@"\b(I|Windows)RegistryWriter\b")]
+    private static partial Regex SharedRegistryWriter();
+
+    [GeneratedRegex(@"\bInvokeMethod(Async)?\(")]
+    private static partial Regex WmiMethodCall();
+
+    [GeneratedRegex(@"\bnew Ping\(|\bPing \w+ = new\(|\bSendPing(Async)?\(")]
+    private static partial Regex NetworkPing();
+
+    /// <summary>Le réglage de l'agent Windows Update qui permet de demander la liste à Microsoft, et non au PC seul.</summary>
+    [GeneratedRegex(@"\.Online\s*=(?![=>])")]
+    private static partial Regex OnlineUpdateSearch();
+
+    /// <summary>Classes de .NET et fonctions de Windows qui ouvrent une connexion ; le nom d'une erreur ou la lecture du proxy n'en font pas partie.</summary>
+    [GeneratedRegex(@"\b(HttpClient|HttpClientHandler|SocketsHttpHandler|HttpRequestMessage|HttpListener|TcpClient|TcpListener|UdpClient|ClientWebSocket|SmtpClient|WebClient)\b|\bnew Socket\(|\bSocket \w+ = new\(|HttpClientFactory|WebRequest\.Create|\bDns\.(Get|Begin)|WinHttp(Open|Connect|SendRequest)|InternetOpen|URLDownloadTo")]
+    private static partial Regex NetworkConnection();
 
     [GeneratedRegex(@"SpecialFolder\.(LocalApplicationData|ApplicationData)\b")]
     private static partial Regex LocalProfile();
