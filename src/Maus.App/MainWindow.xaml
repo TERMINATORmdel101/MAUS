@@ -2149,9 +2149,11 @@
                                                                 </DataTemplate>
                                                             </ItemsControl.ItemTemplate>
                                                         </ItemsControl>
-                                                        <Button Style="{StaticResource SoftButton}" Content="{Binding Button, Mode=OneWay}" Command="{Binding Command, Mode=OneWay}"
+                                                        <Button Style="{StaticResource SoftButton}" Command="{Binding Command, Mode=OneWay}"
                                                                 AutomationProperties.Name="{Binding ButtonName, Mode=OneWay}" Padding="12,3" Margin="0,4,0,0" HorizontalAlignment="Left"
-                                                                Visibility="{Binding HasButton, Converter={StaticResource BoolToVisibility}}" />
+                                                                Visibility="{Binding HasButton, Converter={StaticResource BoolToVisibility}}">
+                                                            <TextBlock Text="{Binding Button, Mode=OneWay}" TextWrapping="Wrap" />
+                                                        </Button>
                                                     </StackPanel>
                                                 </DataTemplate>
                                             </ItemsControl.ItemTemplate>
