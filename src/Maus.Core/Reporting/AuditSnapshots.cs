@@ -18,7 +18,8 @@ namespace Maus.Core.Reporting;
 /// Titre français, la langue source de MAUS, d'un audit fait dans une autre langue : il se traduit dans n'importe laquelle. <c>null</c> : audit
 /// en français, titre qui n'est pas un texte de MAUS (un programme au démarrage), ou résumé écrit avant ce champ.
 /// </param>
-public sealed record SnapshotFinding(string Id, string ModuleId, string Title, FindingStatus Status, [property: JsonIgnore] string? Current = null, bool Acknowledged = false, bool? Enabled = null, string? Item = null, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? French = null);
+/// <param name="HasOwnCause">Voir <see cref="Finding.HasOwnCause"/> ; <c>false</c> aussi pour un résumé écrit avant ce champ.</param>
+public sealed record SnapshotFinding(string Id, string ModuleId, string Title, FindingStatus Status, [property: JsonIgnore] string? Current = null, bool Acknowledged = false, bool? Enabled = null, string? Item = null, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? French = null, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool HasOwnCause = false);
 
 /// <summary>Résumé d'un audit gardé sur ce PC, pour le comparer aux suivants et le retrouver à l'ouverture (0.8.6).</summary>
 /// <param name="Score">Score sur 100, ou <see cref="NoScore"/> pour un audit de la semaine sans droits.</param>
@@ -48,7 +49,7 @@ public sealed record AuditSnapshot(DateTimeOffset At, string Build, int Score, I
     {
         ArgumentNullException.ThrowIfNull(results);
         return new(at, build, HealthScore.Compute(results),
-            [.. results.SelectMany(r => r.Findings.Select(f => new SnapshotFinding(f.Id, r.ModuleId, f.Title, f.AcknowledgedFrom ?? f.Status, f.Current, f.AcknowledgedFrom is not null, f.Enabled, f.MeasuredItem, FrenchTitle(f))))],
+            [.. results.SelectMany(r => r.Findings.Select(f => new SnapshotFinding(f.Id, r.ModuleId, f.Title, f.AcknowledgedFrom ?? f.Status, f.Current, f.AcknowledgedFrom is not null, f.Enabled, f.MeasuredItem, FrenchTitle(f), f.HasOwnCause)))],
             HealthScore.Explain([.. results]).IsPartial,
             MausVersion: AppVersion.Display,
             Tasks: Followed(results, Follow.WhatChanged.TasksFindingId),

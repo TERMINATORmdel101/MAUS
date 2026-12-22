@@ -277,7 +277,8 @@ public static partial class HelpSummary
             }
         }
 
-        var improvable = findings.Count(f => f.Status == FindingStatus.Improvable);
+        var improvable = HealthScore.OncePerSubject(findings.Where(f => f.Status is FindingStatus.Problem or FindingStatus.Warning or FindingStatus.Improvable))
+            .Count(f => f.Status == FindingStatus.Improvable);
         var unknown = findings.Count(f => f.Status == FindingStatus.Unknown);
         if (improvable > 0 || unknown > 0)
         {

@@ -235,5 +235,8 @@ public class ScheduledAuditTests
         var problems = ScheduledAudit.WorthNotifying([Red("M01", "M01.wu-services", "M01.autre"), Red("M03", "M03.update-services")]);
 
         Assert.Equal(["M01.wu-services", "M01.autre"], problems.Select(p => p.Id));
+
+        // Deux problèmes de même identifiant (deux disques) comptent chacun, comme sur l'accueil et dans l'onglet Constats.
+        Assert.Equal(2, ScheduledAudit.WorthNotifying([Red("M11", "M11.disque", "M11.disque")]).Count);
     }
 }

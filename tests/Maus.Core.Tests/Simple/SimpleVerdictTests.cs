@@ -203,6 +203,77 @@ public class SimpleVerdictTests
     }
 
     [Fact]
+    public void Automatic_updates_blocked_by_a_policy_are_one_line_the_one_maus_can_fix()
+    {
+        // La même valeur lue par le Module 1, qui la corrige, et par le Module 3 : avec ou sans corrections préparées, une seule ligne.
+        var policy = Found("M01.wu-auto-update", FindingStatus.Problem, Severity.High, fixable: true);
+        var automatic = Found("M03.automatic-updates", FindingStatus.Warning);
+        foreach (var changes in new PlannedChange[]?[] { [Change("M01.wu-auto-update")], null })
+        {
+            var verdict = SimpleVerdict.From([Module("M01", policy, Found("M01.wu-pause", FindingStatus.Ok)), Module("M03", automatic)], changes);
+            Assert.Equal(["M01.wu-auto-update"], verdict.Repair.Select(l => l.FindingId));
+            Assert.Empty(verdict.DoItYourself);
+        }
+
+        // Avec une longue pause : deux réglages que MAUS corrige, donc deux lignes, celles du Module 1, dans un ordre ou dans l'autre.
+        var pause = Found("M01.wu-pause", FindingStatus.Problem, Severity.High, fixable: true);
+        PlannedChange[] both = [Change("M01.wu-pause"), Change("M01.wu-auto-update")];
+        foreach (var results in new ModuleResult[][] { [Module("M01", policy, pause), Module("M03", automatic)], [Module("M03", automatic), Module("M01", pause, policy)] })
+        {
+            var verdict = SimpleVerdict.From(results, both);
+            Assert.Equal(["M01.wu-auto-update", "M01.wu-pause"], verdict.Repair.Select(l => l.FindingId).Order(StringComparer.Ordinal));
+            Assert.Empty(verdict.DoItYourself);
+        }
+
+        // Seul le constat du Module 3 (Module 1 non choisi, ou constat marqué « voulu ») : il est montré.
+        var wanted = policy with { Status = FindingStatus.Info, AcknowledgedFrom = FindingStatus.Problem };
+        Assert.Equal(["M03.automatic-updates"], SimpleVerdict.From([Module("M01", wanted), Module("M03", automatic)], []).DoItYourself.Select(l => l.FindingId));
+    }
+
+    /// <summary>L'accueil, la partie « À traiter » du rapport, le score et l'alerte de la semaine comptent les mêmes sujets, dans tous les états possibles.</summary>
+    [Fact]
+    public void Every_place_counts_the_same_subjects()
+    {
+        FindingStatus[] states = [FindingStatus.Problem, FindingStatus.Warning, FindingStatus.Improvable, FindingStatus.Info, FindingStatus.Unknown, FindingStatus.Ok];
+        static bool Wrong(FindingStatus s) => s is FindingStatus.Problem or FindingStatus.Warning;
+        foreach (var pause in states)
+        {
+            foreach (var policy in states)
+            {
+                foreach (var automatic in states)
+                {
+                    foreach (var ownCause in new[] { false, true })
+                    {
+                        Finding[] findings =
+                        [
+                            Found("M01.wu-pause", pause),
+                            Found("M01.wu-auto-update", policy),
+                            Found("M03.automatic-updates", automatic) with { HasOwnCause = ownCause },
+                            Found("M11.disk", FindingStatus.Problem),
+                            Found("M11.disk", FindingStatus.Problem),
+                        ];
+                        var state = $"{pause}, {policy}, {automatic}, {ownCause}";
+                        ModuleResult[] results = [Module("M01", findings[..2]), Module("M03", findings[2]), Module("M11", findings[3..])];
+                        var shown = SimpleVerdict.From(results, []).DoItYourself;
+                        var report = Maus.Core.Reporting.HealthScore.OncePerSubject(findings.Where(f => Wrong(f.Status)));
+
+                        Assert.True(shown.Count(l => Wrong(l.Status)) == report.Count, state);
+                        Assert.True(shown.Count == Maus.Core.Reporting.HealthScore.OncePerSubject(findings.Where(f => Wrong(f.Status) || f.Status == FindingStatus.Improvable)).Count, state);
+                        Assert.True(shown.Count(l => l.Status == FindingStatus.Problem) == Maus.Core.Engine.ScheduledAudit.WorthNotifying(results).Count, state);
+
+                        // Les deux constats du Module 1 ne se remplacent jamais ; celui du Module 3 ne manque que si l'un d'eux est montré.
+                        var ids = report.Select(f => f.Id).ToList();
+                        Assert.True(!Wrong(pause) || ids.Contains("M01.wu-pause") || (!ownCause && ids.Contains("M03.automatic-updates")), state);
+                        Assert.True(!Wrong(policy) || ids.Contains("M01.wu-auto-update") || (!ownCause && ids.Contains("M03.automatic-updates")), state);
+                        Assert.True(!(Wrong(pause) && Wrong(policy)) || ids.Count >= 4, state);
+                        Assert.True(!Wrong(automatic) || ids.Contains("M03.automatic-updates") || (!ownCause && (Wrong(pause) || Wrong(policy))), state);
+                    }
+                }
+            }
+        }
+    }
+
+    [Fact]
     public void The_line_kept_for_a_subject_is_the_one_maus_can_fix_but_never_hides_a_problem()
     {
         // Services de Windows Update : M01 sait les réparer, M03 ne fait que les signaler, même plus gravement.

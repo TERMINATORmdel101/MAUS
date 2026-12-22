@@ -463,10 +463,8 @@ public sealed partial class MainViewModel
             : T("Score : {0} sur 100.", last.Score);
 
         // Même sujet vu par deux modules : une seule ligne, comme dans l'onglet Constats. Un constat « voulu » n'est plus signalé.
-        var kept = last.Findings
-            .Where(f => !f.Acknowledged)
-            .OrderByDescending(f => f.Status.Rank())
-            .DistinctBy(f => HealthScore.SubjectOf(f.Id) ?? f.Id, StringComparer.Ordinal)
+        var kept = HealthScore.PerSubject(last.Findings.Where(f => !f.Acknowledged).OrderByDescending(f => f.Status.Rank()), f => (f.Id, f.Status, f.HasOwnCause))
+            .Select(subject => subject[0])
             .ToList();
         LastAuditCounts = CountsText([.. kept.Select(f => f.Status)]);
         if (kept.Count(f => f.Status == FindingStatus.Unknown) is > 0 and var unread)

@@ -369,21 +369,20 @@ public sealed partial class MainViewModel
 
     /// <summary>
     /// Un même sujet signalé par plusieurs modules forme une seule carte : la marque vaut pour tous, sans quoi le constat
-    /// suivant, jusque-là caché, prendrait aussitôt la place de la carte qu'on vient de marquer.
+    /// suivant, jusque-là caché, prendrait aussitôt la place de la carte qu'on vient de marquer. Elle ne couvre ni une autre carte, ni un
+    /// constat plus grave que celui que la question a nommé. La retirer signale de nouveau cette carte, telle qu'elle était avant les
+    /// marques : une autre carte, marquée à part, garde la sienne.
     /// </summary>
     private List<(string ModuleId, Finding Finding)> FindingsOfSameSubject(string moduleId, Finding finding, bool acknowledge)
     {
         List<(string ModuleId, Finding Finding)> related = [(moduleId, finding)];
-        if (Maus.Core.Reporting.HealthScore.SubjectOf(finding.Id) is { } subject)
-        {
-            related.AddRange(_results
-                .SelectMany(r => r.Findings.Select(f => (r.ModuleId, Finding: f)))
-                .Where(x => x.Finding.Id != finding.Id
-                    && string.Equals(Maus.Core.Reporting.HealthScore.SubjectOf(x.Finding.Id), subject, StringComparison.Ordinal)
-                    && (!acknowledge || IsPriority(x.Finding.Status))));
-        }
-
+        var all = _results.SelectMany(r => r.Findings.Select(f => (r.ModuleId, Finding: f)));
+        var card = Maus.Core.Reporting.HealthScore.PerSubject(all.Where(x => IsPriority(StatusOf(x.Finding))), x => (x.Finding.Id, StatusOf(x.Finding), x.Finding.HasOwnCause))
+            .FirstOrDefault(subject => subject.Any(x => x.Finding.Id == finding.Id)) ?? [];
+        related.AddRange(card.Where(x => x.Finding.Id != finding.Id && (!acknowledge || x.Finding.Status.Rank() <= finding.Status.Rank())));
         return related;
+
+        FindingStatus StatusOf(Finding f) => acknowledge ? f.Status : f.AcknowledgedFrom ?? f.Status;
     }
 
     /// <summary>Enregistre un choix et relance les modules concernés.</summary>

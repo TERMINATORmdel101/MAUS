@@ -154,6 +154,21 @@ public class HealthScoreTests
     }
 
     [Fact]
+    public void A_finding_with_its_own_cause_counts_next_to_its_subject()
+    {
+        // Longue pause, et une stratégie que seul le Module 3 lit : deux causes, dans le score comme dans « À traiter ».
+        var pause = Costly("M01.wu-pause", FindingStatus.Problem, Severity.High);
+        var automatic = Costly("M03.automatic-updates", FindingStatus.Warning, Severity.Medium);
+        ModuleResult[] results = [new("M01", "M01", [pause], TimeSpan.Zero), new("M03", "M03", [automatic with { HasOwnCause = true }], TimeSpan.Zero)];
+        Assert.Equal(["M01.wu-pause", "M03.automatic-updates"], HealthScore.Explain(results).Lines.Select(l => l.FindingId));
+
+        // Lever la pause ne lève pas la stratégie : le gain annoncé la compte encore.
+        Assert.Equal(HealthScore.Compute([results[1]]) - HealthScore.Compute(results), Assert.Single(HealthScore.BestGains(results, f => f.Id == "M01.wu-pause")).Points);
+
+        Assert.Equal("M01.wu-pause", Assert.Single(HealthScore.OncePerSubject([automatic, pause])).Id);
+    }
+
+    [Fact]
     public void Low_free_space_seen_by_two_modules_costs_points_once()
     {
         var score = HealthScore.Explain(

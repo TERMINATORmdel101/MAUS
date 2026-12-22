@@ -533,8 +533,9 @@ public sealed partial class MainViewModel
         Score = _breakdown.Score;
         AnimateScore(Score);
         RefreshGlance();
-        var findings = _results.SelectMany(r => r.Findings).ToList();
-        ScoreDetail = CountsText([.. findings.Select(f => f.Status)]);
+
+        // Même règle que les cartes de l'onglet Constats : un sujet signalé plusieurs fois compte une fois.
+        ScoreDetail = CountsText([.. HealthScore.OncePerSubject(_results.SelectMany(r => r.Findings).Where(f => IsPriority(f.Status))).Select(f => f.Status)]);
         ScorePartialNote = string.Join(" ", new[] { IsLimitedAudit ? HealthScore.LimitedNote(_results) : null, HealthScore.PartialNote(_breakdown) }.OfType<string>());
         RefreshFindingLists();
         RefreshHomeInsights();

@@ -78,7 +78,7 @@ public sealed record SimpleLine(
 /// correction), comme partout dans MAUS. Les constats marqués « voulus » ne comptent nulle part. Une simple information n'est pas un
 /// point vérifié ; un constat « indéterminé » (ou un module en panne) est compté à part, jamais comme conforme. Deux constats de même
 /// identifiant comptent chacun, comme dans le compte d'un module : aucun n'est caché. Un même sujet signalé par plusieurs contrôles
-/// (<see cref="HealthScore.SubjectOf"/>) ne fait qu'une ligne, comme dans l'onglet Constats et dans le score, sauf si l'un d'eux a vu une cause que les autres ne
+/// (<see cref="HealthScore.PerSubject{T}"/>) ne fait qu'une ligne, comme dans l'onglet Constats et dans le score, sauf si l'un d'eux a vu une cause que les autres ne
 /// signalent pas (<see cref="Finding.HasOwnCause"/>). Rien n'est appliqué ici.
 /// </summary>
 public sealed class SimpleVerdict
@@ -334,8 +334,7 @@ public sealed class SimpleVerdict
     /// </summary>
     private static List<SimpleLine> OnePerSubject(List<SimpleLine> lines) =>
     [
-        .. lines
-            .GroupBy(l => (l.Finding.HasOwnCause ? null : (object?)HealthScore.SubjectOf(l.FindingId)) ?? new object())
+        .. HealthScore.PerSubject(lines, l => (l.FindingId, l.Status, l.Finding.HasOwnCause))
             .Select(subject => subject
                 .OrderByDescending(l => IsWrong(l.Status))
                 .ThenByDescending(l => l.Family != SimpleFamily.DoItYourself)

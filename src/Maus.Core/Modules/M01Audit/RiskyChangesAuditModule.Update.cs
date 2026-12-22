@@ -148,6 +148,16 @@ public sealed partial class RiskyChangesAuditModule
             Severity.Medium);
     }
 
+    /// <summary>Pause plus longue que ce que Paramètres permet, avec un jour de marge.</summary>
+    private static bool IsLongPause(DateTimeOffset until, DateTimeOffset now) => until > now.AddDays(MaxPauseDays + 1);
+
+    /// <summary>
+    /// Ce module signale cette pause en cours : elle est longue, ou la durée permise a été allongée. Une courte pause n'est chez lui qu'une
+    /// information, alors que le Module 3 la signale.
+    /// </summary>
+    internal static bool ReportsPause(IRegistryReader registry, DateTimeOffset until, DateTimeOffset now) =>
+        IsLongPause(until, now) || registry.GetDword(Hklm, WuUxSettingsKey, "FlightSettingsMaxPauseDays") > MaxPauseDays;
+
     private static Finding DetectUpdatePause(AuditContext context)
     {
         var explanation = T("Paramètres > Windows Update permet de suspendre les mises à jour 5 semaines au plus. " +
@@ -183,7 +193,7 @@ public sealed partial class RiskyChangesAuditModule
 
         // Date courte dans la langue de MAUS (04/10/2026 en français, 10/4/2026 en anglais) : jamais un format figé.
         var date = until.ToOffset(context.Now.Offset).ToString("d", Culture);
-        if (until > context.Now.AddDays(MaxPauseDays + 1))
+        if (IsLongPause(until, context.Now))
         {
             return PauseCheck.Deviation(T("en pause jusqu'au {0}", date), expected, explanation + AdviceTexts.InRegistry(PauseEndValues), advice);
         }

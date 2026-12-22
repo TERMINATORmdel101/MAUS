@@ -47,6 +47,24 @@ public class HelpSummaryTests
         Assert.DoesNotContain("M06.ok", text, StringComparison.Ordinal);
     }
 
+    /// <summary>Un sujet vu par deux modules n'est compté qu'une fois, comme sur l'accueil : ni deux optimisations, ni une de plus à côté d'un point à surveiller.</summary>
+    [Theory]
+    [InlineData(FindingStatus.Improvable, "1 optimisation(s) possible(s)")]
+    [InlineData(FindingStatus.Warning, null)]
+    public void Summary_counts_an_improvement_once_per_subject(FindingStatus other, string? expected)
+    {
+        var text = HelpSummary.Build(Report(F("M01.secure-boot", other), F("M08.secure-boot", FindingStatus.Improvable)), Privacy);
+
+        if (expected is null)
+        {
+            Assert.DoesNotContain("optimisation(s) possible(s)", text, StringComparison.Ordinal);
+        }
+        else
+        {
+            Assert.Contains(expected, text, StringComparison.Ordinal);
+        }
+    }
+
     /// <summary>Le type du disque et la place libre, jamais le modèle ; une lecture impossible n'écrit rien à la place.</summary>
     [Fact]
     public void Configuration_gives_the_type_of_the_windows_disk_and_its_free_space()

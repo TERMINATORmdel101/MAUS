@@ -691,6 +691,88 @@ public sealed class MainViewModelTests
         Assert.Equal(questions, bench.Questions.Count);
     });
 
+    /// <summary>La stratégie qui bloque les mises à jour, lue par les modules 1 et 3, avec ou sans longue pause, et avec ou sans une cause que seul le Module 3 lit.</summary>
+    [Theory]
+    [InlineData(false, false, new[] { "M01.wu-auto-update" })]
+    [InlineData(true, false, new[] { "M01.wu-auto-update", "M01.wu-pause" })]
+    [InlineData(false, true, new[] { "M01.wu-auto-update", "M03.automatic-updates" })]
+    [InlineData(true, true, new[] { "M01.wu-auto-update", "M01.wu-pause", "M03.automatic-updates" })]
+    public void The_home_the_findings_page_and_the_report_count_the_same_things(bool paused, bool ownCause, string[] expected) => UiThread.Run(async () =>
+    {
+        using var bench = new TestBench();
+        AddBlockedUpdates(bench, paused, ownCause);
+        await bench.ViewModel.RunAuditAsync();
+        var model = bench.ViewModel;
+
+        Assert.Equal(expected, model.PriorityFindings.Select(f => f.Id).Order(StringComparer.Ordinal));
+        Assert.Contains($"({expected.Length})", model.PriorityTitle, StringComparison.Ordinal);
+        Assert.Equal(expected.Length, model.ScoreDetail.Split('·').Sum(part => int.Parse(part.Trim().Split('\u00A0')[0], System.Globalization.CultureInfo.InvariantCulture)));
+        Assert.StartsWith(expected.Length + (expected.Length == 1 ? " chose" : " choses") + " à réparer", model.SimpleHome.Verdict, StringComparison.Ordinal);
+        Assert.Equal(expected, Maus.Core.Reporting.HealthScore.OncePerSubject(bench.Results.SelectMany(r => r.Findings).Where(f => f.Status is FindingStatus.Problem or FindingStatus.Warning)).Select(f => f.Id).Order(StringComparer.Ordinal));
+    });
+
+    [Theory]
+    [InlineData("M01.wu-auto-update", false, false, new[] { "M01.wu-auto-update", "M03.automatic-updates" })]
+    [InlineData("M01.wu-pause", true, false, new[] { "M01.wu-pause", "M03.automatic-updates" })]
+    [InlineData("M01.wu-auto-update", true, false, new[] { "M01.wu-auto-update" })]
+    [InlineData("M01.wu-auto-update", false, true, new[] { "M01.wu-auto-update" })]
+    [InlineData("M03.automatic-updates", true, true, new[] { "M03.automatic-updates" })]
+    [InlineData("M03.automatic-updates", false, false, new[] { "M03.automatic-updates" })]
+    public void A_wanted_mark_covers_its_card_and_nothing_else(string id, bool paused, bool ownCause, string[] expected) => UiThread.Run(async () =>
+    {
+        using var bench = new TestBench();
+        AddBlockedUpdates(bench, paused, ownCause);
+        await bench.ViewModel.RunAuditAsync();
+        IFindingActions actions = bench.ViewModel;
+        var finding = bench.Results.SelectMany(r => r.Findings).Single(f => f.Id == id);
+
+        await actions.AcknowledgeAsync(id[..3], finding, true);
+        Assert.Equal(expected, bench.Store.Load().Acknowledged.Select(a => a.FindingId).Order(StringComparer.Ordinal));
+
+        await actions.AcknowledgeAsync(id[..3], finding, false);
+        Assert.Empty(bench.Store.Load().Acknowledged);
+    });
+
+    /// <summary>Deux cartes marquées par deux confirmations : en signaler une de nouveau laisse l'autre marquée.</summary>
+    [Theory]
+    [InlineData(false, true, "M01.wu-auto-update", "M03.automatic-updates", new[] { "M03.automatic-updates" })]
+    [InlineData(false, true, "M03.automatic-updates", "M01.wu-auto-update", new[] { "M01.wu-auto-update" })]
+    [InlineData(true, false, "M01.wu-auto-update", "M01.wu-pause", new[] { "M01.wu-pause", "M03.automatic-updates" })]
+    [InlineData(true, false, "M01.wu-pause", "M01.wu-auto-update", new[] { "M01.wu-auto-update" })]
+    public void Reporting_a_card_again_leaves_the_other_marked_cards(bool paused, bool ownCause, string again, string other, string[] kept) => UiThread.Run(async () =>
+    {
+        using var bench = new TestBench();
+        AddBlockedUpdates(bench, paused, ownCause);
+        await bench.ViewModel.RunAuditAsync();
+        IFindingActions actions = bench.ViewModel;
+        Finding Shown(string id) => bench.Results.SelectMany(r => r.Findings).Single(f => f.Id == id);
+
+        await actions.AcknowledgeAsync(again[..3], Shown(again), true);
+        await actions.AcknowledgeAsync(other[..3], Shown(other), true);
+        Assert.Equal(2, bench.Questions.Count);
+
+        // L'audit suivant rend les constats marqués, sans couleur.
+        var marked = bench.Store.Load().Acknowledged.Select(a => a.FindingId).ToHashSet(StringComparer.Ordinal);
+        for (var i = 0; i < bench.Results.Count; i++)
+        {
+            bench.Results[i] = bench.Results[i] with { Findings = [.. bench.Results[i].Findings.Select(f => marked.Contains(f.Id) ? f with { Status = FindingStatus.Info, AcknowledgedFrom = f.Status } : f)] };
+        }
+
+        await bench.ViewModel.RunAuditAsync();
+        Assert.Empty(bench.ViewModel.PriorityFindings);
+
+        await actions.AcknowledgeAsync(again[..3], Shown(again), false);
+        Assert.Equal(kept, bench.Store.Load().Acknowledged.Select(a => a.FindingId).Order(StringComparer.Ordinal));
+    });
+
+    private static void AddBlockedUpdates(TestBench bench, bool paused, bool ownCause)
+    {
+        bench.Results.Add(new("M01", "Audit", [TestBench.Finding("M01.wu-pause", paused ? FindingStatus.Problem : FindingStatus.Ok), TestBench.Finding("M01.wu-auto-update", FindingStatus.Problem)], TimeSpan.Zero));
+        bench.Results.Add(new("M03", "Mises à jour", [TestBench.Finding("M03.automatic-updates", FindingStatus.Warning, fixable: false) with { HasOwnCause = ownCause }], TimeSpan.Zero));
+        bench.Plan.Add(TestBench.Change("M01.wu-auto-update"));
+        bench.Plan.Add(TestBench.Change("M01.wu-pause"));
+    }
+
     [Fact]
     public void Marking_a_finding_updates_the_simple_home_without_moving_it_or_dating_a_new_test() => UiThread.Run(async () =>
     {

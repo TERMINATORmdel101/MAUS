@@ -109,8 +109,8 @@ public sealed record Finding
     public string? Reason { get; init; }
 
     /// <summary>
-    /// Ce contrôle a vu une cause qu'aucun autre contrôle du même sujet ne signale (<see cref="Reporting.HealthScore.SubjectOf"/>) :
-    /// l'accueil simple lui garde sa ligne, même quand une autre ligne du sujet se corrige.
+    /// Ce contrôle a vu une cause qu'aucun autre contrôle du même sujet ne signale (<see cref="Reporting.HealthScore.PerSubject{T}"/>) :
+    /// il garde sa ligne partout, même quand une autre ligne du sujet se corrige.
     /// </summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     public bool HasOwnCause { get; init; }

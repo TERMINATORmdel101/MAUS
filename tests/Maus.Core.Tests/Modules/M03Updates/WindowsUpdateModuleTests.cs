@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using Maus.Core.Hardware;
+using Maus.Core.Modules.M01Audit;
 using Maus.Core.Modules.M03Updates;
 using Maus.Core.Platform;
 using Microsoft.Win32;
@@ -716,6 +717,7 @@ public class WindowsUpdateModuleTests
 
         Assert.Equal(FindingStatus.Warning, finding.Status);
         Assert.Contains("AUOptions = 2", finding.Current, StringComparison.Ordinal);
+        Assert.Contains("gpedit.msc", finding.Advice, StringComparison.Ordinal);
     }
 
     /// <summary>La pause et NoAutoUpdate ont aussi leur constat dans le Module 1 ; les autres stratégies ne se lisent qu'ici.</summary>
@@ -733,6 +735,58 @@ public class WindowsUpdateModuleTests
 
         Assert.Equal(FindingStatus.Warning, finding.Status);
         Assert.Equal(expected, finding.HasOwnCause);
+    }
+
+    /// <summary>Le Module 1 ne signale qu'une longue pause : une courte garde sa ligne ici, à côté de la stratégie qu'il corrige.</summary>
+    [Theory]
+    [InlineData("2026-10-08T09:30:00Z", null, true)]
+    [InlineData("2026-10-08T09:30:00Z", 7300, false)]
+    [InlineData("2030-01-01T00:00:00Z", null, false)]
+    public async Task A_short_pause_that_module_1_does_not_report_is_a_cause_of_its_own(string until, int? longest, bool expected)
+    {
+        var registry = HealthyRegistry()
+            .Set(RegistryHive.LocalMachine, WindowsUpdateModule.AuPolicyKey, "NoAutoUpdate", 1)
+            .Set(RegistryHive.LocalMachine, WindowsUpdateModule.UxSettingsKey, "PauseUpdatesExpiryTime", until);
+        if (longest is { } days)
+        {
+            registry.Set(RegistryHive.LocalMachine, WindowsUpdateModule.UxSettingsKey, "FlightSettingsMaxPauseDays", days);
+        }
+
+        var finding = Get(await Detect(registry: registry), "M03.automatic-updates");
+
+        Assert.Equal(FindingStatus.Warning, finding.Status);
+        Assert.Equal(expected, finding.HasOwnCause);
+    }
+
+    /// <summary>MAUS retire NoAutoUpdate par le Module 1 : les deux constats donnent le même conseil. L'éditeur de stratégie n'est cité que pour ce que MAUS ne retire pas.</summary>
+    [Theory]
+    [InlineData(null, false, false)]
+    [InlineData("2026-10-08T09:30:00Z", false, false)]
+    [InlineData("2026-10-08T09:30:00Z", true, false)]
+    [InlineData("2026-10-08T09:30:00Z", false, true)]
+    [InlineData(null, false, true)]
+    public async Task The_blocked_installation_gets_the_same_advice_as_in_module_1(string? pausedUntil, bool managementUnknown, bool accessBlocked)
+    {
+        var registry = HealthyRegistry().Set(RegistryHive.LocalMachine, WindowsUpdateModule.AuPolicyKey, "NoAutoUpdate", 1);
+        if (pausedUntil is not null)
+        {
+            registry.Set(RegistryHive.LocalMachine, WindowsUpdateModule.UxSettingsKey, "PauseUpdatesExpiryTime", pausedUntil);
+        }
+
+        if (accessBlocked)
+        {
+            registry.Set(RegistryHive.LocalMachine, WindowsUpdateModule.PolicyKey, "DisableWindowsUpdateAccess", 1);
+        }
+
+        var hardware = new HardwareProfile { FormFactor = FormFactor.Desktop, ManagementUnknown = managementUnknown };
+        var advice = Get(await Detect(registry: registry, hardware: hardware), "M03.automatic-updates").Advice!;
+
+        var sameAdvice = RiskyChangesAuditModule.PolicyRemovalAdvice(TestContext.Create(registry, hardware: hardware, elevated: false));
+        Assert.Contains(managementUnknown ? "il n'y corrige rien" : "MAUS peut le faire pour vous", sameAdvice, StringComparison.Ordinal);
+        Assert.EndsWith("L'installation automatique est bloquée par un réglage imposé à Windows. " + sameAdvice, advice, StringComparison.Ordinal);
+        Assert.Equal(pausedUntil is not null, advice.StartsWith("Reprenez les mises à jour", StringComparison.Ordinal));
+        Assert.Equal(accessBlocked, advice.Contains("gpedit", StringComparison.Ordinal));
+        Assert.Equal(accessBlocked, advice.Contains("limite l'accès à Windows Update, et MAUS ne le retire pas", StringComparison.Ordinal));
     }
 
     /// <summary>Un service de mise à jour bloqué ne fait perdre que ce qu'il devait donner, pas tout le module.</summary>

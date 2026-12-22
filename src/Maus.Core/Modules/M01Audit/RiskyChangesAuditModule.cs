@@ -191,7 +191,7 @@ public sealed partial class RiskyChangesAuditModule : IAuditModule
     /// Conseil pour un réglage imposé que MAUS sait retirer. La correction n'est annoncée que là où MAUS corrige : ni sur un PC
     /// géré, ni quand la gestion du PC n'a pas pu être lue (<see cref="AdviceTexts.OfferText"/>).
     /// </summary>
-    private static string PolicyRemovalAdvice(AuditContext context) => context.Hardware switch
+    internal static string PolicyRemovalAdvice(AuditContext context) => context.Hardware switch
     {
         { IsManaged: true } => ManagedPolicyAdvice,
         { ManagementUnknown: true } => T("MAUS n'a pas pu lire si ce PC est géré par une entreprise ou une école : par prudence, il n'y corrige rien. S'il est géré, voyez avec son service informatique. Sinon, redémarrez le PC, puis relancez l'audit."),

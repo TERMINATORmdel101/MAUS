@@ -24,7 +24,7 @@ public sealed partial class MainViewModel : IFindingActions
     private bool _showOthers;
     private int _priorityTotal;
 
-    /// <summary>Constats fondus dans la carte d'un même sujet : ils comptent dans le score, pas dans les cartes.</summary>
+    /// <summary>Constats fondus dans la carte d'un même sujet : la liste par module les montre, les cartes et le score les comptent une fois.</summary>
     private int _priorityMerged;
     private bool _prioritySerious;
     private string _findingSearch = string.Empty;
@@ -109,7 +109,7 @@ public sealed partial class MainViewModel : IFindingActions
         ? T("À traiter d'abord ({0})", _priorityTotal)
         : T("À traiter d'abord ({0} sur {1})", PriorityFindings.Count, _priorityTotal);
 
-    /// <summary>Pourquoi « À traiter » compte moins de points que le score ne compte de constats : un même sujet ne fait qu'une carte.</summary>
+    /// <summary>Pourquoi « À traiter » compte moins de points que les modules n'ont de constats : un même sujet ne fait qu'une carte.</summary>
     public string PriorityMergedNote => _priorityMerged == 0
         ? string.Empty
         : _priorityTotal > 1
@@ -242,40 +242,28 @@ public sealed partial class MainViewModel : IFindingActions
         _priorityTotal = 0;
         _priorityMerged = 0;
         _prioritySerious = all.Exists(f => f.Status is FindingStatus.Problem or FindingStatus.Warning);
-        var subjects = new Dictionary<string, FindingViewModel>(StringComparer.Ordinal);
-        var cards = new List<(FindingViewModel Card, List<string> ModuleIds)>();
-        foreach (var finding in all)
+        foreach (var finding in all.Where(f => !IsPriority(f.Status) && Maus.Core.Reporting.FindingSearch.Matches(f.Finding, FindingSearch)))
         {
-            if (!IsPriority(finding.Status))
+            OtherFindings.Add(finding);
+        }
+
+        // Même sujet signalé plusieurs fois (Secure Boot dans M01 et M08, certificats 2023 lus trois fois par M08) : une seule carte,
+        // la plus grave. « Aussi signalé par » ne nomme que les autres modules.
+        var cards = new List<(FindingViewModel Card, List<string> ModuleIds)>();
+        foreach (var subject in Maus.Core.Reporting.HealthScore.PerSubject(all.Where(f => IsPriority(f.Status)), f => (f.Id, f.Status, f.Finding.HasOwnCause)))
+        {
+            var card = subject[0];
+            foreach (var other in subject.Skip(1))
             {
-                if (Maus.Core.Reporting.FindingSearch.Matches(finding.Finding, FindingSearch))
+                if (!string.Equals(card.ModuleId, other.ModuleId, StringComparison.Ordinal))
                 {
-                    OtherFindings.Add(finding);
+                    card.AddAlsoIn(other.Module);
                 }
 
-                continue;
+                _priorityMerged++;
             }
 
-            // Même sujet signalé plusieurs fois (Secure Boot dans M01 et M08, certificats 2023 lus trois fois par M08) : une seule carte,
-            // la plus grave. « Aussi signalé par » ne nomme que les autres modules.
-            if (Maus.Core.Reporting.HealthScore.SubjectOf(finding.Id) is { } subject)
-            {
-                if (subjects.TryGetValue(subject, out var first))
-                {
-                    if (!string.Equals(first.ModuleId, finding.ModuleId, StringComparison.Ordinal))
-                    {
-                        first.AddAlsoIn(finding.Module);
-                    }
-
-                    cards.First(c => c.Card == first).ModuleIds.Add(finding.ModuleId);
-                    _priorityMerged++;
-                    continue;
-                }
-
-                subjects[subject] = finding;
-            }
-
-            cards.Add((finding, [finding.ModuleId]));
+            cards.Add((card, [.. subject.Select(f => f.ModuleId)]));
         }
 
         // Après la boucle : une carte fondue reste dans chaque famille que l'un de ses modules concerne.

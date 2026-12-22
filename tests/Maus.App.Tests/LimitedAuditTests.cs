@@ -477,6 +477,34 @@ public sealed class LimitedAuditTests
     });
 
     [Fact]
+    public void The_card_counts_a_subject_once_like_the_findings_page() => UiThread.Run(() =>
+    {
+        // La stratégie qui bloque les mises à jour, lue par deux modules : un problème, celui du Module 1.
+        AuditSnapshot Audit(bool ownCause, FindingStatus pause) => AuditSnapshot.From(
+        [
+            new("M01", "Audit", [TestBench.Finding("M01.wu-pause", pause), TestBench.Finding("M01.wu-auto-update", FindingStatus.Problem)], TimeSpan.Zero),
+            new("M03", "Mises à jour", [TestBench.Finding("M03.automatic-updates", FindingStatus.Warning) with { HasOwnCause = ownCause }], TimeSpan.Zero),
+        ], "1", Day);
+
+        using (var bench = new TestBench(Audit(ownCause: false, FindingStatus.Ok)))
+        {
+            Assert.Equal(["Titre de M01.wu-auto-update"], bench.ViewModel.LastAuditRows.Select(r => r.Title));
+        }
+
+        using (var bench = new TestBench(Audit(ownCause: false, FindingStatus.Problem)))
+        {
+            Assert.Equal(["Titre de M01.wu-pause", "Titre de M01.wu-auto-update"], bench.ViewModel.LastAuditRows.Select(r => r.Title));
+        }
+
+        using (var bench = new TestBench(Audit(ownCause: true, FindingStatus.Ok)))
+        {
+            Assert.Equal(["Titre de M01.wu-auto-update", "Titre de M03.automatic-updates"], bench.ViewModel.LastAuditRows.Select(r => r.Title));
+        }
+
+        return Task.CompletedTask;
+    });
+
+    [Fact]
     public void A_new_audit_replaces_the_card() => UiThread.Run(async () =>
     {
         using var bench = new TestBench(new AuditSnapshot(Day, "1", 40, [Kept("M06.a", FindingStatus.Problem)]));

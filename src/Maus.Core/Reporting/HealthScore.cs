@@ -93,27 +93,48 @@ public static class HealthScore
     ];
 
     /// <summary>
-    /// Sujet commun d'un constat signalé par plusieurs modules (le premier identifiant du groupe), ou <c>null</c>. L'onglet
-    /// Constats n'en montre qu'une carte, comme le score n'en compte qu'un.
+    /// Sujet commun d'un constat signalé par plusieurs modules (le premier identifiant du groupe), ou <c>null</c>. Pour ranger des
+    /// constats affichés, voir <see cref="PerSubject{T}"/>, qui tient compte de ceux qui sont là.
     /// </summary>
     public static string? SubjectOf(string findingId) =>
         SameSubject.FirstOrDefault(group => group.Contains(findingId, StringComparer.Ordinal))?[0];
 
+    /// <summary>Ces deux constats peuvent décrire le même sujet.</summary>
+    public static bool ShareSubject(string findingId, string otherId) =>
+        Array.Exists(SameSubject, group => group.Contains(findingId, StringComparer.Ordinal) && group.Contains(otherId, StringComparer.Ordinal));
+
     /// <summary>
-    /// Les constats, chaque sujet une seule fois, dans l'ordre reçu : seul le plus grave de chaque groupe reste. Un constat peut être
-    /// dans plusieurs groupes, et tous comptent. Règle commune au score et à la partie « À traiter » du rapport.
+    /// Les constats rangés par sujet, dans l'ordre reçu. Règle commune à l'accueil, à l'onglet Constats, à la carte « Dernier audit », au
+    /// rapport, à l'alerte de la semaine et au score : tous comptent la même chose. Un constat de plusieurs groupes rejoint celui dont un
+    /// autre constat est là (le plus grave, s'il y en a plusieurs) : les autres groupes gardent leur ligne. Un constat qui a sa propre
+    /// cause (<see cref="Finding.HasOwnCause"/>) reste seul.
     /// </summary>
+    public static IReadOnlyList<IReadOnlyList<T>> PerSubject<T>(IEnumerable<T> items, Func<T, (string Id, FindingStatus Status, bool HasOwnCause)> read)
+    {
+        ArgumentNullException.ThrowIfNull(items);
+        ArgumentNullException.ThrowIfNull(read);
+
+        var all = items.Select(item => (Item: item, Finding: read(item))).ToList();
+        return [.. all.GroupBy(x => SubjectAmong(x.Finding) ?? new object()).Select(g => (IReadOnlyList<T>)[.. g.Select(x => x.Item)])];
+
+        // Le groupe lui-même sert de clé ; null : ce constat reste seul.
+        object? SubjectAmong((string Id, FindingStatus Status, bool HasOwnCause) finding) => finding.HasOwnCause
+            ? null
+            : SameSubject.Where(group => group.Contains(finding.Id, StringComparer.Ordinal))
+                .MaxBy(group => all.Where(x => !x.Finding.HasOwnCause && x.Finding.Id != finding.Id && group.Contains(x.Finding.Id, StringComparer.Ordinal))
+                    .Select(x => x.Finding.Status.Rank()).DefaultIfEmpty(-1).Max());
+    }
+
+    /// <inheritdoc cref="PerSubject{T}"/>
+    public static IReadOnlyList<IReadOnlyList<Finding>> PerSubject(IEnumerable<Finding> findings) => PerSubject(findings, f => (f.Id, f.Status, f.HasOwnCause));
+
+    /// <summary>Les constats, chaque sujet une seule fois (<see cref="PerSubject{T}"/>), dans l'ordre reçu : seul le plus grave de chaque sujet reste.</summary>
     public static IReadOnlyList<Finding> OncePerSubject(IEnumerable<Finding> findings)
     {
         ArgumentNullException.ThrowIfNull(findings);
-        var kept = findings.ToList();
-        foreach (var group in SameSubject)
-        {
-            var duplicates = kept.Where(f => group.Contains(f.Id, StringComparer.Ordinal)).OrderByDescending(GravityOf).Skip(1).ToList();
-            kept.RemoveAll(duplicates.Contains);
-        }
-
-        return kept;
+        var all = findings.ToList();
+        var kept = PerSubject(all).Select(subject => subject.MaxBy(GravityOf)!).ToHashSet<Finding>(ReferenceEqualityComparer.Instance);
+        return [.. all.Where(kept.Contains)];
     }
 
     /// <summary>Points retirés par un constat selon sa gravité retenue.</summary>
@@ -334,11 +355,10 @@ public static class HealthScore
 
     private static List<ModuleResult> Without(IReadOnlyList<ModuleResult> results, Finding finding)
     {
-        // Un constat peut appartenir à plusieurs groupes : tous comptent.
-        var sameSubject = SameSubject.Where(group => group.Contains(finding.Id, StringComparer.Ordinal)).SelectMany(group => group).ToHashSet(StringComparer.Ordinal);
+        // Un constat peut appartenir à plusieurs groupes : tous comptent. Celui qui a sa propre cause reste : cette correction ne la lève pas.
         return results.Select(r => r with
         {
-            Findings = r.Findings.Where(f => f.Id != finding.Id && !sameSubject.Contains(f.Id)).ToList(),
+            Findings = r.Findings.Where(f => f.Id != finding.Id && (f.HasOwnCause || !ShareSubject(f.Id, finding.Id))).ToList(),
         }).ToList();
     }
 

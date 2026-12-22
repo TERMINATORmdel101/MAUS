@@ -161,7 +161,7 @@ public sealed class WindowsUpdateModule : IAuditModule
         {
             DetectSupport(_catalog, context.Windows, context.Registry, today),
             DetectServices(context),
-            DetectAutomaticUpdates(context.Registry, context.Now, context.Hardware.IsManaged),
+            DetectAutomaticUpdates(context),
         };
 
         // Lu avant notre propre recherche, pour refléter l'activité de Windows et non celle de MAUS.
@@ -449,24 +449,28 @@ public sealed class WindowsUpdateModule : IAuditModule
         };
     }
 
-    private static Finding DetectAutomaticUpdates(IRegistryReader registry, DateTimeOffset now, bool isManaged)
+    private static Finding DetectAutomaticUpdates(AuditContext context)
     {
+        var (registry, now, isManaged) = (context.Registry, context.Now, context.Hardware.IsManaged);
         const string id = "M03.automatic-updates";
         var title = T("Installation automatique des mises à jour");
         var reasons = new List<string>();
         var paused = false;
         var byPolicy = false;
+        var noAutoUpdate = false;
 
         var accessRemoved = false;
 
-        // AUOptions, DisableWindowsUpdateAccess et SetDisableUXWUAccess ne sont lues qu'ici : le Module 1 signale la pause et NoAutoUpdate, pas elles.
+        // AUOptions, DisableWindowsUpdateAccess et SetDisableUXWUAccess ne sont lues qu'ici : le Module 1 signale une longue pause et NoAutoUpdate, pas elles.
         var hasOwnCause = false;
+        var otherPolicy = false;
         try
         {
             if (registry.GetDword(RegistryHive.LocalMachine, AuPolicyKey, "NoAutoUpdate") == 1)
             {
                 reasons.Add(T("désactivée par une stratégie (NoAutoUpdate)"));
                 byPolicy = true;
+                noAutoUpdate = true;
             }
             else if (registry.GetDword(RegistryHive.LocalMachine, AuPolicyKey, "AUOptions") == 2)
             {
@@ -493,6 +497,7 @@ public sealed class WindowsUpdateModule : IAuditModule
                 hasOwnCause = true;
             }
 
+            otherPolicy = hasOwnCause;
             var pausedUntil = PauseValueNames
                 .Select(name => UpdateParsers.ParseIsoDate(registry.GetString(RegistryHive.LocalMachine, UxSettingsKey, name)))
                 .OfType<DateTimeOffset>()
@@ -502,6 +507,9 @@ public sealed class WindowsUpdateModule : IAuditModule
             if (pausedUntil != default)
             {
                 paused = true;
+
+                // Une courte pause n'est signalée qu'ici : elle garde sa ligne à côté de NoAutoUpdate, que corrige le Module 1.
+                hasOwnCause |= !RiskyChangesAuditModule.ReportsPause(registry, pausedUntil, now);
                 reasons.Add(T("en pause jusqu'au {0}", ShortDate(DateOnly.FromDateTime(pausedUntil.LocalDateTime))));
             }
         }
@@ -517,7 +525,17 @@ public sealed class WindowsUpdateModule : IAuditModule
                 + "Une courte pause pour attendre les premiers retours sur une mise à jour est un choix qui se défend ; une longue pause laisse ouvertes les failles corrigées entre-temps."));
         }
 
-        if (byPolicy)
+        if (noAutoUpdate && !isManaged)
+        {
+            // MAUS sait retirer NoAutoUpdate (Module 1) : même conseil que là-bas. Les autres stratégies, il ne les retire pas.
+            if (otherPolicy)
+            {
+                advice.Add(T("Un réglage imposé à Windows limite l'accès à Windows Update, et MAUS ne le retire pas. Si vous ne l'avez pas voulu, retirez-le avec l'outil qui l'a posé ou, sur Windows Pro et plus, dans l'Éditeur de stratégie de groupe (tapez « gpedit.msc » dans le menu Démarrer)."));
+            }
+
+            advice.Add(T("L'installation automatique est bloquée par un réglage imposé à Windows.") + " " + RiskyChangesAuditModule.PolicyRemovalAdvice(context));
+        }
+        else if (byPolicy)
         {
             advice.Add(isManaged
                 ? T("Ce PC est géré par une organisation : ces stratégies relèvent de son service informatique.")
@@ -543,7 +561,7 @@ public sealed class WindowsUpdateModule : IAuditModule
             Advice = advice.Count == 0 ? null : string.Join(' ', advice),
             HasOwnCause = hasOwnCause,
 
-            // Seule la pause se lève dans les Paramètres ; une stratégie se retire ailleurs (gpedit.msc, outil qui l'a posée).
+            // Seule la pause se lève dans les Paramètres ; une stratégie se retire ailleurs (Module 1, gpedit.msc, outil qui l'a posée).
             SettingsPage = paused ? WindowsUpdatePage : null,
         };
     }
