@@ -140,7 +140,7 @@ internal sealed class BenchmarkRunner : IDisposable
         catch (MeasureInterruptedException ex)
         {
             Maus.Core.Diagnostics.CrashLog.Write(ex, "benchmark : mesure interrompue");
-            error = BenchmarkTexts.MeasureInterrupted;
+            error = _options.Demonstration ? BenchmarkTexts.DemonstrationInterrupted : BenchmarkTexts.MeasureInterrupted;
             Interrupted = true;
         }
         catch (SharpGen.Runtime.SharpGenException ex) when (DeviceLost.IsLoss(ex))
@@ -201,24 +201,25 @@ internal sealed class BenchmarkRunner : IDisposable
         _window.Dispose();
     }
 
-    /// <summary>Arrêt de sécurité (voir <see cref="BenchmarkSafetyStop"/>) : la mesure en cours est abandonnée.</summary>
-    private void ThrowIfTooHot()
+    /// <summary>
+    /// À chaque tour de boucle, en démonstration aussi. Le trou passe avant la chaleur (<see cref="BenchmarkSafetyStop"/>), qui dirait
+    /// seulement que la température n'est plus lue.
+    /// </summary>
+    internal static void ThrowIfMustStop(MeasureGap gap, BenchmarkSafetyStop safety, BenchmarkSensorSample? sample)
     {
-        if (_safety.Check(_sensors.Latest) is { } reason)
+        ThrowIfInterrupted(gap);
+        if (safety.Check(sample) is { } reason)
         {
             throw new SafetyStopException(reason);
         }
     }
 
-    /// <summary>
-    /// Le PC s'est arrêté pendant la mesure (<see cref="MeasureGap"/>) : ce test n'est pas compté, les précédents sont gardés. À appeler
-    /// avant <see cref="ThrowIfTooHot"/>, qui dirait seulement que la température n'est plus lue. Une démonstration ne mesure rien.
-    /// </summary>
-    private void ThrowIfInterrupted()
+    /// <summary>Le PC s'est arrêté pendant un test (<see cref="MeasureGap"/>) : ce test n'est pas compté, les précédents sont gardés.</summary>
+    private static void ThrowIfInterrupted(MeasureGap gap)
     {
-        if (_gap.Check() is { } gap && !_options.Demonstration)
+        if (gap.Check() is { } length)
         {
-            throw new MeasureInterruptedException(gap);
+            throw new MeasureInterruptedException(length);
         }
     }
 
@@ -357,6 +358,7 @@ internal sealed class BenchmarkRunner : IDisposable
     {
         // Chargement (non mesuré), à l'intérieur d'une image : une scène peut y préparer ses données par la carte. Il peut durer plus
         // que la limite de MeasureGap : une veille pendant ce temps ne se distingue pas d'une longue préparation, elle n'est pas cherchée.
+        // Rien n'est mesuré à ce moment : la scène commence ensuite normalement.
         var context = new SceneContext(_device, _shaders, _post) { Light = _options.Light };
         if (!Interlude(scene.Title, scene.Subtitle, index, total, gpu: true, () => scene.Load(context)))
         {
@@ -366,6 +368,10 @@ internal sealed class BenchmarkRunner : IDisposable
         _device.WaitIdle();
         _post.ResetHistory();
         _builder.Reset();
+
+        // Après une veille pendant le chargement, la température n'a pas encore été relue. Si elle ne revient pas, elle est vraiment
+        // perdue : l'arrêt de sécurité joue comme d'habitude.
+        _sensors.WaitForReading(BenchmarkSensorSampler.MaxAge);
 
         var duration = scene.Duration * _options.DurationScale;
         var start = _clock.Elapsed.TotalSeconds;
@@ -383,8 +389,7 @@ internal sealed class BenchmarkRunner : IDisposable
                 return false;
             }
 
-            ThrowIfInterrupted();
-            ThrowIfTooHot();
+            ThrowIfMustStop(_gap, _safety, _sensors.Latest);
             var now = _clock.Elapsed.TotalSeconds;
             var elapsed = now - start;
             if (elapsed >= WarmupSeconds + duration)
@@ -446,7 +451,7 @@ internal sealed class BenchmarkRunner : IDisposable
         }
 
         _device.WaitIdle();
-        ThrowIfInterrupted();
+        ThrowIfInterrupted(_gap);
         var seconds = _clock.Elapsed.TotalSeconds - measuredStart;
         var fps = measuredFrames > 1 ? (measuredFrames - 1) / seconds : 0;
         if (snapped)
@@ -532,8 +537,7 @@ internal sealed class BenchmarkRunner : IDisposable
                 }
 
                 // La fin de la mesure est décidée dans le même tour : rien à contrôler de plus après la boucle.
-                ThrowIfInterrupted();
-                ThrowIfTooHot();
+                ThrowIfMustStop(_gap, _safety, _sensors.Latest);
 
                 // Le calcul ne finit seul que sur une erreur : inutile d'attendre la fin de la durée prévue.
                 if (worker.IsCompleted)
@@ -648,8 +652,7 @@ internal sealed class BenchmarkRunner : IDisposable
                     return false;
                 }
 
-                ThrowIfInterrupted();
-                ThrowIfTooHot();
+                ThrowIfMustStop(_gap, _safety, _sensors.Latest);
                 _device.BeginFrame();
                 LoadPictures(pictures);
                 DrawInterlude(title, subtitle, index, total, gpu, (float)((_clock.Elapsed.TotalSeconds - start) / length), pictures);

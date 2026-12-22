@@ -688,7 +688,7 @@ public sealed partial class WorkshopViewModel
 
     /// <summary>Ce que la page dit d'une passe qui s'est fermée, d'après son code de sortie ; vide si elle n'a pas eu de panne.</summary>
     /// <param name="lastRun">La dernière passe de l'historique, relue seulement si la raison de l'arrêt s'y trouve.</param>
-    /// <param name="demonstration">Les scènes en démonstration viennent de finir : aucun score n'est attendu.</param>
+    /// <param name="demonstration">La passe montrait les scènes en démonstration : aucun score n'est attendu.</param>
     internal static string EndText(BenchmarkOutcome outcome, Func<BenchmarkReport?> lastRun, DateTimeOffset startedAt, bool demonstration = false) => outcome.ExitCode switch
     {
         0 when demonstration => T("Démonstration terminée ou arrêtée : elle ne donne pas de score et n'ajoute rien à l'historique."),
@@ -696,6 +696,7 @@ public sealed partial class WorkshopViewModel
         3 => T("La carte graphique a cessé de répondre pendant le benchmark (pilote réinitialisé par Windows). Une carte stable ne devrait jamais le faire : vérifiez sa température, son alimentation et ses réglages d'overclocking."),
         5 => SafetyStopText(outcome.Report ?? lastRun(), startedAt),
         4 => FailureText(outcome.Report ?? lastRun(), startedAt),
+        BenchmarkOutcome.Interrupted when demonstration => BenchmarkTexts.DemonstrationInterrupted,
         BenchmarkOutcome.Interrupted => InterruptedText(outcome.Report ?? lastRun(), startedAt),
         BenchmarkOutcome.NoGraphicsCard => T("Le benchmark n'a pas démarré : MAUS n'a trouvé aucune carte graphique utilisable. Le pilote de la carte manque peut-être : installez celui du fabricant de la carte ou du PC, puis relancez le benchmark. Le test du processeur seul en a besoin aussi, pour s'afficher."),
         var code => T("Le benchmark s'est arrêté sur une erreur (code {0}). Le détail est dans l'Observateur d'événements de Windows, journal Application, source « .NET Runtime ».", code),

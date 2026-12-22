@@ -10,7 +10,7 @@ Déjà écrit, pas encore publié.
 
 - **« Voir les nouvelles scènes »** : ce bouton de la page Benchmark montre en plein écran une ville sous la pluie, la Terre vue de l'orbite et une aube en montagne. C'est une démonstration : pas de score, et rien n'est ajouté à l'historique. Les tests notés et leurs scores ne changent pas.
 - **La durée annoncée est calculée** d'après les tests choisis ; la page et l'écran de présentation disent la même.
-- **PC mis en veille pendant une mesure** : MAUS le dit clairement et propose de relancer. Le test interrompu n'est pas compté, les tests déjà finis sont gardés.
+- **PC mis en veille pendant une mesure ou une démonstration** : MAUS le dit clairement et propose de relancer, au lieu de parler de température. Le test interrompu n'est pas compté, les tests déjà finis sont gardés. Une veille pendant le chargement d'une scène n'arrête plus rien.
 - **La touche « é » ne fait plus perdre une passe** : pendant une vraie mesure, elle n'agit qu'au tout début de chaque scène.
 - Sous la comparaison de deux résultats, MAUS rappelle qu'un écart de quelques pour cent d'une mesure à l'autre est normal.
 - Lecteur d'écran : les tuiles du benchmark disent leur score, et les boutons « Comparer à la dernière » et « Corriger » disent de quoi il s'agit.

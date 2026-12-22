@@ -43,6 +43,10 @@ public static class BenchmarkTexts
     public static string MeasureInterrupted =>
         T("La mesure a été interrompue pendant plus de {0:0} secondes (mise en veille du PC, par exemple) : ce test n'est pas compté. Relancez le benchmark.", MeasureGap.Limit.TotalSeconds);
 
+    /// <summary>La même interruption pendant une démonstration, qui ne mesure et ne garde rien : rien à dire d'un test ni d'un score.</summary>
+    public static string DemonstrationInterrupted =>
+        T("La démonstration s'est arrêtée avant la fin : elle a été interrompue pendant plus de {0:0} secondes (mise en veille du PC, par exemple). Vous pouvez la relancer.", MeasureGap.Limit.TotalSeconds);
+
     /// <summary>Phrase du bilan : à quelle édition appartiennent ces points.</summary>
     public static string EditionNote(BenchmarkReport report) =>
         BenchmarkScoring.EditionOf(report) < BenchmarkScoring.CurrentEdition
