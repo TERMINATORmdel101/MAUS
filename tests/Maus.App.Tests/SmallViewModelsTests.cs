@@ -1585,9 +1585,12 @@ public sealed class SmallViewModelsTests
     {
         var view = View(TestBench.Finding("M11.x"));
 
-        Assert.Equal("Constaté : valeur lue   ·   Attendu : valeur attendue", view.Values);
+        Assert.Equal(TestBench.Shown("Constaté : valeur lue   ·   Attendu : valeur attendue"), view.Values);
         Assert.Contains("M11.x", view.Identity, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void A_copied_text_keeps_ordinary_spaces() => Assert.Equal("Usure : 12 %", ClipboardText.Plain(TestBench.Shown("Usure : 12 %")));
 
     [Fact]
     public void Only_a_deviation_is_introduced_by_why_it_matters()

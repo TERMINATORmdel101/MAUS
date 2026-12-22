@@ -49,7 +49,7 @@ public sealed class ChangeViewModel(PlannedChange change, string? group = null) 
 
     private bool _isHighlighted;
 
-    public string Title => Change.Title;
+    public string Title => ShownText.WithSignsKept(Change.Title)!;
 
     public string Description => ShownText.For(Change.Description)!;
 

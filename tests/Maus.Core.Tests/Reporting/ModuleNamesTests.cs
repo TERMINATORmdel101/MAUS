@@ -56,9 +56,17 @@ public partial class ModuleNamesTests
     public void A_quotation_mark_never_leaves_its_word_at_the_end_of_a_line()
     {
         Assert.Equal("Activer «\u00A0Mode Jeu\u00A0» (voir Module «\u00A0BIOS\u00A0»).", ShownText.For("Activer « Mode Jeu » (voir Module 8)."));
-        Assert.Equal("Page officielle : www.msi.com.", ShownText.WithShortLinks("Page officielle : https://www.msi.com/search/Z390."));
-        Assert.Equal("Page : https://www.msi.com/x", ShownText.For("Page : https://www.msi.com/x"));
+        Assert.Equal("Page officielle\u00A0: www.msi.com.", ShownText.WithShortLinks("Page officielle : https://www.msi.com/search/Z390."));
+        Assert.Equal("Page\u00A0: https://www.msi.com/x", ShownText.For("Page : https://www.msi.com/x"));
     }
+
+    [Theory]
+    [InlineData("Prêt ? Oui !", "Prêt\u00A0? Oui\u00A0!")]
+    [InlineData("Usure : 12 % ; reste : 88 %", "Usure\u00A0: 12\u00A0%\u00A0; reste\u00A0: 88\u00A0%")]
+    [InlineData("Ready? Yes: 12%.", "Ready? Yes: 12%.")]
+    [InlineData(@"C:\Program Files\x.exe /a", @"C:\Program Files\x.exe /a")]
+    [InlineData("Barrette 1, voir Module 8", "Barrette 1, voir Module 8")] // Lu sur le PC, peut-être : aucun mot n'est remplacé.
+    public void A_sign_never_starts_a_line_alone(string text, string shown) => Assert.Equal(shown, ShownText.WithSignsKept(text));
 
     /// <summary>Tous les textes de MAUS qui renvoient à un module, tels qu'ils s'affichent dans les cinq langues.</summary>
     [Theory]

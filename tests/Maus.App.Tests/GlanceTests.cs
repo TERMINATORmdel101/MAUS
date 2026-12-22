@@ -118,7 +118,7 @@ public class GlanceTests
 
         var row = Assert.Single(home.UrgentLines);
         Assert.StartsWith("Sauvegardez vos données importantes sans attendre", row.Advice, StringComparison.Ordinal);
-        Assert.StartsWith("Constaté : ", row.Why, StringComparison.Ordinal);
+        Assert.StartsWith(TestBench.Shown("Constaté : "), row.Why, StringComparison.Ordinal);
     }
 
     /// <summary>Vrais constats du module 11, avec de faux lecteurs : Windows sur un SSD NVMe sain, et un second disque.</summary>

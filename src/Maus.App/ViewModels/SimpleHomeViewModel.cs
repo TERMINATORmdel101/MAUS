@@ -28,9 +28,9 @@ public sealed class SimpleRow(string title, string why, bool undoable = false, o
 
     public override string ToString() => Title;
 
-    public string Title { get; } = title;
+    public string Title { get; } = ShownText.WithSignsKept(title)!;
 
-    public string Why { get; } = why;
+    public string Why { get; } = ShownText.WithSignsKept(why)!;
 
     public bool HasWhy => !string.IsNullOrWhiteSpace(Why);
 
@@ -41,7 +41,7 @@ public sealed class SimpleRow(string title, string why, bool undoable = false, o
     public object? Tag { get; } = tag;
 
     /// <summary>Ce que la personne peut faire elle-même (conseil du constat).</summary>
-    public string? Advice { get; } = advice;
+    public string? Advice { get; } = ShownText.WithSignsKept(advice);
 
     public bool HasAdvice => !string.IsNullOrWhiteSpace(Advice);
 
@@ -91,12 +91,12 @@ public sealed class SimpleRow(string title, string why, bool undoable = false, o
     }
 
     /// <summary>Ce que la correction peut faire perdre (« À savoir : … ») ; <c>null</c> sans risque connu.</summary>
-    public string? Risk { get; } = risk;
+    public string? Risk { get; } = ShownText.WithSignsKept(risk);
 
     public bool HasRisk => !string.IsNullOrWhiteSpace(Risk);
 
     /// <summary>Ce qu'il faut lire avant de laisser la ligne cochée (l'avertissement de la correction). La feuille est la seule confirmation.</summary>
-    public string? Warning { get; } = warning;
+    public string? Warning { get; } = ShownText.WithSignsKept(warning);
 
     public bool HasWarning => !string.IsNullOrWhiteSpace(Warning);
 

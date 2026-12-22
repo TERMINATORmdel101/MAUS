@@ -488,11 +488,11 @@ public sealed class SimpleRepairTests
 
         var line = home.ConfirmLines.Single(l => l.Title == "Corriger M06.panne");
         Assert.Equal("Pourquoi", line.Why);
-        Assert.Equal("À savoir : " + slower, line.Risk);
+        Assert.Equal(TestBench.Shown("À savoir : " + slower), line.Risk);
         Assert.Contains(slower, line.Help, StringComparison.Ordinal);
 
         // L'avis sur les stratégies de Windows est donné une fois, en bas de la feuille : une ligne ne garde que son risque propre.
-        Assert.Equal("À savoir : L'historique disparaît.", home.ConfirmLines.Single(l => l.Title == "Corriger M06.veille.service").Risk);
+        Assert.Equal(TestBench.Shown("À savoir : L'historique disparaît."), home.ConfirmLines.Single(l => l.Title == "Corriger M06.veille.service").Risk);
         Assert.False(home.ConfirmLines.Single(l => l.Title == "Corriger M04.strategie").HasRisk);
         Assert.True(home.HasConfirmPolicyNotice);
     });

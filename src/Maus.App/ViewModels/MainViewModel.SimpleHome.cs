@@ -4,6 +4,7 @@ using Maus.App.Views;
 using Maus.Core;
 using Maus.Core.Fixes;
 using Maus.Core.Preferences;
+using Maus.Core.Reporting;
 using Maus.Core.Simple;
 using static Maus.Core.Localization.Texts;
 
@@ -465,9 +466,9 @@ public sealed partial class MainViewModel
             // l'effet, stratégies de Windows ; le rappel légal est écrit sur la feuille), et le « À savoir » de l'onglet Corrections.
             home.OpenConfirm(
                 family,
-                SimpleRepairChoices.Select(c => new SimpleRow(c.Title, c.Why, undoable: true, tag: c, warning: WarningOf(c.Change),
+                SimpleRepairChoices.Select(c => new SimpleRow(c.Title, ShownText.For(c.Why)!, undoable: true, tag: c, warning: ShownText.For(WarningOf(c.Change)),
                     effect: c.Change.Effect == ChangeEffect.Immediate ? null : Maus.Core.Reporting.Labels.Of(c.Change.Effect),
-                    risk: c.Change.RiskWithoutPolicy() is { } risk ? T("À savoir : {0}", risk) : null)),
+                    risk: c.Change.RiskWithoutPolicy() is { } risk ? T("À savoir : {0}", ShownText.For(risk)) : null)),
                 policyNotice: SimpleRepairChoices.Any(c => c.Change.SetsPolicy) ? PlannedChange.PolicyNotice : null,
                 accountNotice: OtherAccountNotice);
             ShowJournalAlert(home);

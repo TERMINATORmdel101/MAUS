@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using Maus.Core.Reporting;
 using static Maus.Core.Localization.Texts;
 
 namespace Maus.App.Views;
@@ -53,7 +54,7 @@ public sealed class ElevationOfferWindow : MausDialog
 
     internal static string LimitedTitle => T("Mode limité, sans droits administrateur");
 
-    internal static string LimitedText => T("Vous voyez votre matériel, les mesures en direct, les processus et l'espace disque, et l'audit marche, avec un score partiel. Les options qui ont besoin des droits administrateur sont grisées : le bouton « Toutes les fonctionnalités », en haut de la fenêtre, les active à tout moment.");
+    internal static string LimitedText => ShownText.For(T("Vous voyez votre matériel, les mesures en direct, les processus et l'espace disque, et l'audit marche, avec un score partiel. Les options qui ont besoin des droits administrateur sont grisées : le bouton « Toutes les fonctionnalités », en haut de la fenêtre, les active à tout moment."))!;
 
     internal static string FullTitle => T("Toutes les fonctionnalités, avec les droits administrateur");
 

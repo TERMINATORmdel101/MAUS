@@ -220,7 +220,7 @@ public sealed class WhatChangedPanelTests
 
         var text = bench.ViewModel.WhatChangedText();
 
-        Assert.Contains("Qu'est-ce qui a changé ?", text, StringComparison.Ordinal);
+        Assert.Contains("Qu'est-ce qui a changé ?", ClipboardText.Plain(text), StringComparison.Ordinal);
         Assert.Contains("Titre de M12.hkcu-run-a", text, StringComparison.Ordinal);
         Assert.Contains(Date(1), text, StringComparison.Ordinal);
         Assert.Contains("Tâches planifiées", text, StringComparison.Ordinal);
@@ -250,7 +250,7 @@ public sealed class WhatChangedPanelTests
         var texts = Texts(window).ToList();
         window.Close();
 
-        Assert.Contains("Qu'est-ce qui a changé ?", texts);
+        Assert.Contains(Ui.WhatChangedTitle, texts);
         Assert.Contains("Titre de M12.hkcu-run-a", texts);
         Assert.Contains("Nouveau programme au démarrage", texts);
         Assert.Contains(bench.ViewModel.WhatChangedSummary, texts);

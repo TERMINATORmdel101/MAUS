@@ -1,10 +1,16 @@
-using static Maus.Core.Localization.Texts;
+using Maus.Core.Localization;
+using Maus.Core.Reporting;
 
 namespace Maus.App;
 
 /// <summary>Textes fixes de l'interface (XAML : <c>{x:Static app:Ui.Nom}</c>), traduits dans la langue active.</summary>
 public static class Ui
 {
+    /// <summary>Le texte dans la langue active, tel que l'écran le montre.</summary>
+    private static string T(string french) => ShownText.For(Texts.T(french))!;
+
+    private static string T(string french, params object?[] args) => ShownText.For(Texts.T(french, args))!;
+
     public static string WindowTitle => T("MAUS {0} — Audit et corrections de Windows", Maus.Core.AppVersion.Display);
 
     public static string Tagline => T("MAUS audite d'abord sans rien modifier. Les corrections ne s'appliquent qu'avec votre accord, et chacune peut être annulée.");

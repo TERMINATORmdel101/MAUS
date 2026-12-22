@@ -366,8 +366,8 @@ public sealed class SimpleHomeTests
 
         var title = texts.IndexOf("Santé du disque Essai");
         Assert.InRange(title, 0, texts.IndexOf("À optimiser (1)") - 1);
-        Assert.Equal("Constaté : défaillant   ·   Attendu : sain", texts[title + 1]);
-        Assert.Equal("Sauvegardez immédiatement vos données : Windows considère ce disque comme défaillant.", texts[title + 2]);
+        Assert.Equal(TestBench.Shown("Constaté : défaillant   ·   Attendu : sain"), texts[title + 1]);
+        Assert.Equal(TestBench.Shown("Sauvegardez immédiatement vos données : Windows considère ce disque comme défaillant."), texts[title + 2]);
         Assert.DoesNotContain("À surveiller seulement", texts);
 
         // Nommé en haut, compté une seule fois : le titre et la bande du bas ne changent pas.
@@ -401,7 +401,7 @@ public sealed class SimpleHomeTests
 
         Assert.False(model.UrgentLines[0].HasWhy);
         Assert.Equal("Pourquoi", model.UrgentLines[0].Advice);
-        Assert.Equal("Constaté : valeur lue", model.UrgentLines[1].Why);
+        Assert.Equal(TestBench.Shown("Constaté : valeur lue"), model.UrgentLines[1].Why);
 
         var (texts, _) = Render(model);
         Assert.Contains("Problème 1", texts);
@@ -446,12 +446,12 @@ public sealed class SimpleHomeTests
         model.DoItYourselfCommand.Execute(null);
         var (texts, buttons) = Render(model);
 
-        Assert.Contains(texts, t => t.StartsWith("Constaté : valeur lue", StringComparison.Ordinal) && t.EndsWith("Pourquoi", StringComparison.Ordinal));
+        Assert.Contains(texts, t => t.StartsWith(TestBench.Shown("Constaté : valeur lue"), StringComparison.Ordinal) && t.EndsWith("Pourquoi", StringComparison.Ordinal));
         Assert.Contains("Pourquoi", texts);
 
         // L'encadré se lit avant le conseil ; les adresses sont réduites au nom du site, chacune avec son bouton.
-        var callout = texts.IndexOf("À lire avant. Clé : learn.microsoft.com");
-        var advice = texts.IndexOf("Voyez la page officielle : www.example.com.");
+        var callout = texts.IndexOf(TestBench.Shown("À lire avant. Clé : learn.microsoft.com"));
+        var advice = texts.IndexOf(TestBench.Shown("Voyez la page officielle : www.example.com."));
         Assert.InRange(callout, 0, advice - 1);
         Assert.Single(buttons, b => Equals(b.Content, "Ouvrir dans Windows"));
         Assert.Equal(2, buttons.Count(b => Equals(b.Content, "Ouvrir la page web")));
@@ -553,7 +553,7 @@ public sealed class SimpleHomeTests
         var (texts, _) = Render(model);
 
         // Ce qu'elle peut faire perdre, l'avertissement de la correction, le moment de son effet, l'avis sur les stratégies de Windows et le rappel légal.
-        Assert.Contains("À savoir : ceci.", texts);
+        Assert.Contains(TestBench.Shown("À savoir : ceci."), texts);
         Assert.Contains("Attention à ceci.", texts);
         Assert.Contains("effet après redémarrage du PC", texts);
         Assert.Contains("Avis sur les stratégies.", texts);
@@ -561,7 +561,7 @@ public sealed class SimpleHomeTests
         Assert.StartsWith("Rappel : MAUS est fourni sans garantie.", SimpleHomeViewModel.ChangeReminderText, StringComparison.Ordinal);
 
         // Un lecteur d'écran entend la même chose sous le titre de la ligne.
-        Assert.Equal("Parce que À savoir : ceci. Attention à ceci. effet après redémarrage du PC", model.ConfirmLines[0].Help);
+        Assert.Equal(TestBench.Shown("Parce que À savoir : ceci. Attention à ceci. effet après redémarrage du PC"), model.ConfirmLines[0].Help);
         Assert.Equal("Parce que", model.ConfirmLines[1].Help);
 
         // Sans stratégie ni avertissement : le rappel reste, l'avis disparaît.

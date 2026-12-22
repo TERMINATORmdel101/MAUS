@@ -77,7 +77,7 @@ public sealed class FindingViewModel
         });
     }
 
-    public string Title => finding.Title;
+    public string Title => ShownText.WithSignsKept(finding.Title)!;
 
     public string Id => finding.Id;
 
@@ -148,12 +148,12 @@ public sealed class FindingViewModel
 
     public ICommand OpenSettingsPageCommand { get; }
 
-    public string Values => finding switch
+    public string Values => ShownText.WithSignsKept(finding switch
     {
         { Current: not null, Expected: not null } => T("Constaté : {0}   ·   Attendu : {1}", finding.Current, finding.Expected),
         { Current: not null } => T("Constaté : {0}", finding.Current),
         _ => string.Empty,
-    };
+    })!;
 
     public bool HasValues => finding.Current is not null;
 

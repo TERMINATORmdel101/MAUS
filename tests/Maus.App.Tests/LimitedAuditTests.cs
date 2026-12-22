@@ -93,8 +93,8 @@ public sealed class LimitedAuditTests
     [Fact]
     public void Reassuring_banners_are_limited_to_what_was_read() => UiThread.Run(async () =>
     {
-        Assert.StartsWith("Dans ce qui a pu être lu : ", Ui.NothingToHandleInRead, StringComparison.Ordinal);
-        Assert.StartsWith("Dans ce qui a pu être lu : ", Ui.OnlyOptionalLeftInRead, StringComparison.Ordinal);
+        Assert.StartsWith(TestBench.Shown("Dans ce qui a pu être lu : "), Ui.NothingToHandleInRead, StringComparison.Ordinal);
+        Assert.StartsWith(TestBench.Shown("Dans ce qui a pu être lu : "), Ui.OnlyOptionalLeftInRead, StringComparison.Ordinal);
 
         // Audit limité (sans droits) : un contrôle non lu.
         using var limited = new TestBench();

@@ -8,6 +8,7 @@ using System.Windows.Media;
 using System.Windows.Media.Effects;
 using System.Windows.Threading;
 using Maus.App.Appearance;
+using Maus.Core.Reporting;
 using static Maus.Core.Localization.Texts;
 
 namespace Maus.App.Views;
@@ -62,16 +63,16 @@ public sealed partial class QuestionWindow : Window
         var body = new StackPanel();
         foreach (var paragraph in paragraphs)
         {
-            body.Children.Add(new TextBlock { Text = paragraph, TextWrapping = TextWrapping.Wrap, LineHeight = 20, Margin = new Thickness(0, 0, 0, 10) });
+            body.Children.Add(new TextBlock { Text = ShownText.WithSignsKept(paragraph), TextWrapping = TextWrapping.Wrap, LineHeight = 20, Margin = new Thickness(0, 0, 0, 10) });
         }
 
         if (question is not null)
         {
-            body.Children.Add(new TextBlock { Text = question, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 6) });
+            body.Children.Add(new TextBlock { Text = ShownText.WithSignsKept(question), FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 6) });
         }
 
         var text = new DockPanel();
-        var heading = new TextBlock { Text = title, FontSize = 18, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 10) };
+        var heading = new TextBlock { Text = ShownText.WithSignsKept(title), FontSize = 18, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 10) };
         DockPanel.SetDock(heading, Dock.Top);
         text.Children.Add(heading);
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 10, 0, 0) };

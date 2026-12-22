@@ -20,7 +20,7 @@ public static class ClipboardText
     {
         try
         {
-            Clipboard.SetText(mask ? PrivacyFilter.ForCurrentUser().Mask(text) : text);
+            Clipboard.SetText(Plain(mask ? PrivacyFilter.ForCurrentUser().Mask(text) : text));
             return true;
         }
         catch (ExternalException)
@@ -28,6 +28,9 @@ public static class ClipboardText
             return false;
         }
     }
+
+    /// <summary>Un texte collé ailleurs garde des espaces ordinaires : les insécables ne servent qu'à l'écran de MAUS.</summary>
+    internal static string Plain(string text) => text.Replace('\u00A0', ' ');
 
     /// <returns>Faux si le presse-papiers est occupé.</returns>
     public static bool TryCopyImage(BitmapSource image)

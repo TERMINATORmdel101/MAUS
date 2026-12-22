@@ -196,7 +196,7 @@ public sealed class DirectEngineLaunchTests
         var text = Ui.ElevatedWindowRefused;
 
         Assert.StartsWith("Windows n'a pas mis en place une protection dont MAUS a besoin pour travailler avec les droits administrateur.", text, StringComparison.Ordinal);
-        Assert.Contains("ouvrez-le normalement (sans « Exécuter en tant qu'administrateur »)", text, StringComparison.Ordinal);
+        Assert.Contains(TestBench.Shown("ouvrez-le normalement (sans « Exécuter en tant qu'administrateur »)"), text, StringComparison.Ordinal);
         Assert.EndsWith("il fonctionnera en mode limité.", text, StringComparison.Ordinal);
     }
 }

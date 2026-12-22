@@ -247,6 +247,9 @@ internal sealed class TestBench : IDisposable
     /// <summary>Réponse aux demandes de confirmation ; par défaut, oui.</summary>
     public Func<string, string, bool> Answer { get; set; } = (_, _) => true;
 
+    /// <summary>Le texte tel que l'écran le montre : un signe ne se retrouve jamais seul en début de ligne.</summary>
+    public static string Shown(string text) => ShownText.WithSignsKept(text)!;
+
     public static Finding Finding(string id, FindingStatus status = FindingStatus.Improvable, bool fixable = true) => new()
     {
         Id = id,
