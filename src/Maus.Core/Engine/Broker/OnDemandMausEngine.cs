@@ -123,6 +123,13 @@ public sealed partial class OnDemandMausEngine(
         return Acknowledgements.Apply(await SoftwareRelay.ReadSafelyAsync(_readSoftware, result, cancellationToken).ConfigureAwait(false), choices.Preferences);
     }
 
+    /// <summary>
+    /// Un module relu dans ce processus, sans droits et sans rien demander, même si le moteur administrateur tourne : pour un point d'un
+    /// audit fait sans droits, dont toutes les lectures restent de même nature. <c>null</c> : ce processus n'a pas fait d'audit.
+    /// </summary>
+    public Task<ModuleResult?> RunModuleWithoutRightsAsync(string moduleId, CancellationToken cancellationToken) =>
+        limited.RunModuleAsync(moduleId, cancellationToken);
+
     public async Task<IReadOnlyList<PlannedChange>> PlanAsync(CancellationToken cancellationToken) =>
         await (await AuditedAsync(cancellationToken).ConfigureAwait(false)).PlanAsync(cancellationToken).ConfigureAwait(false);
 

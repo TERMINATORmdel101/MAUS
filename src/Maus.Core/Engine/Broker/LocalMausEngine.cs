@@ -1,4 +1,6 @@
 using Maus.Core.Fixes;
+using Maus.Core.Hardware;
+using Maus.Core.Platform;
 using Maus.Core.Preferences;
 using static Maus.Core.Localization.Texts;
 
@@ -128,8 +130,16 @@ public sealed partial class LocalMausEngine : IMausEngine
                 return null;
             }
 
-            // Les choix de l'utilisateur ont pu changer (c'est souvent la raison de la relance) : relus avant le module.
-            _context = _context.WithPreferences(_preferences.Load());
+            // Les choix de l'utilisateur ont pu changer (c'est souvent la raison de la relance) : relus avant le module. Le matériel, Windows
+            // et l'heure aussi : la photo prise au début de l'audit date d'avant le geste de la personne (un pilote installé, par exemple), et
+            // le module relancé répondrait sur elle.
+            var kept = _context.WithPreferences(_preferences.Load());
+            _context = await Task.Run(() => kept with
+            {
+                Hardware = HardwareProfileBuilder.Build(kept.Cim, kept.Registry),
+                Windows = WindowsInfo.Read(kept.Registry),
+                Now = DateTimeOffset.Now,
+            }, cancellationToken).ConfigureAwait(false);
             var result = await AuditEngine.RunModuleAsync(module, _context, cancellationToken).ConfigureAwait(false);
             if (_anotherAccount)
             {

@@ -4,6 +4,7 @@ using Maus.App.Views;
 using Maus.Core;
 using Maus.Core.Diagnostics;
 using Maus.Core.Fixes;
+using Maus.Core.Platform;
 using Maus.Core.Preferences;
 using Maus.Core.Reporting;
 using Maus.Core.Simple;
@@ -165,6 +166,7 @@ public sealed partial class MainViewModel
                 SeeFixFromSimpleHome(finding);
                 return Task.CompletedTask;
             },
+            Recheck = RecheckFromSimpleHomeAsync,
             MoreTools = () =>
             {
                 ShowMoreTools();
@@ -633,6 +635,101 @@ public sealed partial class MainViewModel
         {
             StatusText += " " + T("Les autres corrections ont été décochées.");
         }
+    }
+
+    /// <summary>« C'est fait, vérifiez » est en train de relire un point : un second clic attend la fin du premier.</summary>
+    private bool _rechecking;
+
+    /// <summary>Windows attend un redémarrage, d'après le registre lu maintenant sans droits ; les essais mettent leur propre réponse.</summary>
+    internal Func<bool> WindowsWaitsForRestart { get; init; } = () => FindingRecheck.WindowsWaitsForRestart(new WindowsRegistryReader());
+
+    /// <summary>
+    /// « C'est fait, vérifiez » (« À faire vous-même ») : seul le module du point est relu, avec les mêmes droits que le test dont vient la
+    /// liste, et la réponse tient en une phrase dans le bandeau. Rien n'est écrit, rien n'est demandé à Windows : si les droits du test sont
+    /// refermés, MAUS le dit au lieu de les redemander. Les résultats ne changent que si le point a vraiment été relu.
+    /// </summary>
+    private async Task RecheckFromSimpleHomeAsync(SimpleLine line)
+    {
+        if (_rechecking || _simpleBusy || _simpleHome is not { } home || _lastContext is null || SaysBusyOnHome())
+        {
+            return;
+        }
+
+        var withoutRights = IsLimitedAudit;
+        var rightsClosed = withoutRights ? _auditReadWithRights : EngineHost.OnDemand is { WillAuditBeforeFixing: true };
+        if (rightsClosed)
+        {
+            SayRecheck(home, new RecheckAnswer(RecheckKind.NotRead, Reason: T("Les droits administrateur du test sont refermés : MAUS ne peut pas relire ce point sans les redemander. Refaites le test.")), line.Finding, restartPending: false);
+            return;
+        }
+
+        _rechecking = true;
+        var testedAt = _auditAt;
+        try
+        {
+            home.SayDuringStep(T("MAUS relit « {0} »…", line.Title));
+            RecheckAnswer answer;
+            ModuleResult? read = null;
+            try
+            {
+                read = await ReadModuleAgainAsync(line.ModuleId, withoutRights);
+                answer = FindingRecheck.Judge(line.Finding, read);
+            }
+            catch (Maus.Core.Engine.Broker.EngineException ex)
+            {
+                answer = new RecheckAnswer(RecheckKind.NotRead, Reason: T("La relecture a échoué : {0}", ErrorText.For(ex)));
+            }
+
+            // Un test ou des corrections ont commencé pendant la lecture : leur fin parle, pas celle-ci.
+            if (SomethingElseStarted(testedAt))
+            {
+                return;
+            }
+
+            // Un point qui n'a pas été relu laisse le test tel qu'il était : rien n'y est mêlé.
+            if (read is not null && answer.Kind != RecheckKind.NotRead)
+            {
+                ShowModuleResult(read);
+                if (withoutRights)
+                {
+                    RefreshDashboard();
+                }
+                else
+                {
+                    await ShowRefreshedModulesAsync();
+                }
+
+                RefreshSimpleResults();
+            }
+
+            // Le geste a pu mettre un redémarrage en attente depuis le test : relu maintenant, seulement quand l'écart reste.
+            var restartPending = answer.Kind == RecheckKind.Still && line.Finding.Id != "M02.pending-reboot"
+                && await Task.Run(WindowsWaitsForRestart);
+
+            // Les corrections ont été préparées de nouveau, et la lecture du redémarrage a attendu : un travail a pu commencer entre-temps.
+            if (SomethingElseStarted(testedAt))
+            {
+                return;
+            }
+
+            SayRecheck(home, answer, line.Finding, restartPending);
+        }
+        finally
+        {
+            _rechecking = false;
+            home.EndStepNotice();
+        }
+    }
+
+    /// <summary>Un nouveau test, des corrections ou un travail de l'accueil ont commencé, ou fini, depuis le test relu : ils parlent à leur tour.</summary>
+    private bool SomethingElseStarted(DateTimeOffset testedAt) => _auditAt != testedAt || IsRunning || IsWriting || _simpleBusy;
+
+    /// <summary>La réponse de « C'est fait, vérifiez », en haut de l'écran ; la même phrase redite est de nouveau lue.</summary>
+    private void SayRecheck(SimpleHomeViewModel home, RecheckAnswer answer, Finding before, bool restartPending)
+    {
+        home.EndStepNotice();
+        home.Notice = null;
+        Say(ShownText.WithSignsKept(FindingRecheck.Sentence(answer, before, restartPending))!);
     }
 
     /// <summary>« Réparer maintenant » : seules les lignes restées cochées partent, par le chemin habituel.</summary>

@@ -1,0 +1,377 @@
+using Maus.App.Appearance;
+using Maus.App.ViewModels;
+using Maus.Core;
+using Maus.Core.Engine.Broker;
+using Maus.Core.Fixes;
+using Maus.Core.Reporting;
+using Maus.Core.Simple;
+using Maus.Tests;
+
+namespace Maus.App.Tests;
+
+/// <summary>
+/// « C'est fait, vérifiez » sur « À faire vous-même » : le module du point est relu avec les droits du test dont vient la liste, sans
+/// rien demander à Windows, et « C'est réglé » n'est dit que sur un vrai « conforme ».
+/// </summary>
+public sealed class RecheckTests
+{
+    private const string Title = "À la main";
+
+    private static Finding ByHand(string id = "M06.main", FindingStatus status = FindingStatus.Problem) =>
+        TestBench.Finding(id, status, fixable: false) with { Title = Title, Severity = Severity.High };
+
+    private static ModuleResult Module(params Finding[] findings) => new("M06", "Effets visuels", findings, TimeSpan.Zero);
+
+    private static TestBench Bench(bool elevated, params Finding[] findings)
+    {
+        var bench = new TestBench();
+        bench.Results.Add(Module(findings));
+        bench.Snapshot = bench.Snapshot with { IsElevated = elevated };
+        return bench;
+    }
+
+    /// <summary>Accueil simple affiché : les préférences d'affichage sont communes à tous les essais.</summary>
+    private static void OnSimpleHome(Func<Task> test) => UiThread.Run(async () =>
+    {
+        var before = AppearanceManager.Current;
+        AppearanceManager.Apply(before with { TechnicianMode = false, RestartPendingSince = null });
+        try
+        {
+            await test();
+        }
+        finally
+        {
+            AppearanceManager.Apply(before);
+        }
+    });
+
+    /// <summary>Ce qui passe par le moteur, hors lecture de la tâche de la semaine : elle ne demande jamais d'autorisation.</summary>
+    private static List<string> Asked(TestBench bench) => [.. bench.Fake.Calls.Where(c => c != nameof(IMausEngine.GetScheduleAsync))];
+
+    /// <summary>Clique « C'est fait, vérifiez » sur la ligne, et attend la fin de la relecture.</summary>
+    private static async Task<SimpleHomeViewModel> ClickAsync(TestBench bench)
+    {
+        var home = bench.ViewModel.SimpleHome;
+        var command = home.DoItYourselfLines.Single(l => l.Title == Title).RecheckCommand!;
+        command.Execute(null);
+        for (var i = 0; i < 300 && !command.CanExecute(null); i++)
+        {
+            await Task.Delay(10);
+        }
+
+        Assert.True(command.CanExecute(null));
+        return home;
+    }
+
+    private static void SetRead(TestBench bench, params Finding[] findings) => bench.Fake.Answers["RunModuleAsync"] = _ => Module(findings);
+
+    [Fact]
+    public void A_point_read_conforming_again_is_settled_and_leaves_the_list() => OnSimpleHome(async () =>
+    {
+        using var bench = Bench(elevated: false, ByHand(), ByHand("M06.autre") with { Title = "Une autre" });
+        await bench.ViewModel.RunAuditAsync();
+        Assert.Equal(2, bench.ViewModel.SimpleHome.DoItYourselfLines.Count);
+        bench.Fake.Calls.Clear();
+        SetRead(bench, ByHand() with { Status = FindingStatus.Ok, Current = "valeur voulue" }, ByHand("M06.autre") with { Title = "Une autre" });
+
+        var home = await ClickAsync(bench);
+
+        Assert.Equal(["RunModuleAsync"], Asked(bench));
+        Assert.Equal(TestBench.Shown("C'est réglé : « À la main » est maintenant comme MAUS l'attend."), home.Notice);
+        Assert.Equal(["M06.autre"], home.DoItYourselfLines.Select(l => ((SimpleLine)l.Tag!).FindingId));
+        Assert.True(bench.ViewModel.IsLimitedAudit);
+    });
+
+    [Fact]
+    public void The_same_value_is_said_again_and_the_point_stays() => OnSimpleHome(async () =>
+    {
+        using var bench = Bench(elevated: false, ByHand());
+        await bench.ViewModel.RunAuditAsync();
+        SetRead(bench, ByHand());
+
+        var home = await ClickAsync(bench);
+
+        Assert.Equal(TestBench.Shown("MAUS voit encore la même chose pour « À la main » : valeur lue"), home.Notice);
+        Assert.Single(home.DoItYourselfLines);
+    });
+
+    [Fact]
+    public void Another_value_is_said_to_be_different_from_before() => OnSimpleHome(async () =>
+    {
+        using var bench = Bench(elevated: false, ByHand());
+        await bench.ViewModel.RunAuditAsync();
+        SetRead(bench, ByHand() with { Current = "autre valeur" });
+
+        var home = await ClickAsync(bench);
+
+        Assert.Equal(TestBench.Shown("MAUS voit encore un écart pour « À la main », différent de tout à l'heure : autre valeur"), home.Notice);
+        Assert.Equal(TestBench.Shown("Constaté : autre valeur"), home.UrgentLines.Single().Why.Split('\n')[0].Trim());
+    });
+
+    /// <summary>Un résultat indéterminé ne dit rien du point : les résultats du test ne bougent pas.</summary>
+    [Fact]
+    public void An_undetermined_reading_changes_nothing() => OnSimpleHome(async () =>
+    {
+        using var bench = Bench(elevated: false, ByHand());
+        await bench.ViewModel.RunAuditAsync();
+        var score = bench.ViewModel.Score;
+        SetRead(bench, ByHand() with { Status = FindingStatus.Unknown, Explanation = "Lecture impossible ce jour-là." });
+
+        var home = await ClickAsync(bench);
+
+        Assert.StartsWith(TestBench.Shown("« À la main » : pas pu être relu. "), home.Notice, StringComparison.Ordinal);
+        Assert.Single(home.DoItYourselfLines);
+        Assert.Equal(score, bench.ViewModel.Score);
+    });
+
+    /// <summary>
+    /// Un point devenu une simple information a été lu avec succès : l'ancien constat ne reste pas affiché, et MAUS dit la valeur lue sans dire
+    /// que tout est réglé.
+    /// </summary>
+    [Fact]
+    public void A_point_that_became_information_leaves_the_list_and_is_said_without_saying_settled() => OnSimpleHome(async () =>
+    {
+        using var bench = Bench(elevated: false, ByHand(), ByHand("M06.autre") with { Title = "Une autre" });
+        await bench.ViewModel.RunAuditAsync();
+        SetRead(bench, ByHand() with { Status = FindingStatus.Info, Current = "sauvegarde détectée" }, ByHand("M06.autre") with { Title = "Une autre" });
+
+        var home = await ClickAsync(bench);
+
+        Assert.Equal(TestBench.Shown("MAUS ne voit plus d'écart pour « À la main » (sauvegarde détectée). Il ne peut pas dire que tout est réglé."), home.Notice);
+        Assert.Equal(["M06.autre"], home.DoItYourselfLines.Select(l => ((SimpleLine)l.Tag!).FindingId));
+    });
+
+    /// <summary>Un constat qui n'existe que tant que le défaut est là : lu sans erreur, il n'y est plus. La ligne part, sans « réglé ».</summary>
+    [Fact]
+    public void A_point_that_the_new_reading_no_longer_reports_leaves_the_list_without_being_called_settled() => OnSimpleHome(async () =>
+    {
+        using var bench = Bench(elevated: false, ByHand(), ByHand("M06.autre") with { Title = "Une autre" });
+        await bench.ViewModel.RunAuditAsync();
+        SetRead(bench, ByHand("M06.autre") with { Title = "Une autre" });
+
+        var home = await ClickAsync(bench);
+
+        Assert.Equal(TestBench.Shown("MAUS ne voit plus « À la main » dans la nouvelle lecture."), home.Notice);
+        Assert.Equal(["M06.autre"], home.DoItYourselfLines.Select(l => ((SimpleLine)l.Tag!).FindingId));
+    });
+
+    /// <summary>Un appareil réparé : son constat disparaît, et le résumé relu « conforme » permet de dire « réglé ».</summary>
+    [Fact]
+    public void A_device_that_works_again_is_settled_when_the_summary_reads_conforming() => OnSimpleHome(async () =>
+    {
+        var device = TestBench.Finding("M17.device.pci-1a2b", FindingStatus.Warning, fixable: false) with { Title = Title, Severity = Severity.Medium };
+        using var bench = Bench(elevated: false, device);
+        await bench.ViewModel.RunAuditAsync();
+        SetRead(bench, TestBench.Finding("M17.devices", FindingStatus.Ok, fixable: false));
+
+        var home = await ClickAsync(bench);
+
+        Assert.Equal(TestBench.Shown("C'est réglé : « À la main » est maintenant comme MAUS l'attend."), home.Notice);
+        Assert.Empty(home.DoItYourselfLines);
+    });
+
+    /// <summary>Le point n'a pas pu être relu : MAUS le dit, et les résultats du test restent tels quels.</summary>
+    [Fact]
+    public void A_module_that_fails_is_never_called_settled() => OnSimpleHome(async () =>
+    {
+        using var bench = Bench(elevated: false, ByHand());
+        await bench.ViewModel.RunAuditAsync();
+
+        bench.Fake.Answers["RunModuleAsync"] = _ => new ModuleResult("M06", "Effets visuels", [], TimeSpan.Zero, "Délai dépassé (30 s).");
+        var home = await ClickAsync(bench);
+        Assert.Equal(TestBench.Shown("« À la main » : pas pu être relu. Délai dépassé (30 s)."), home.Notice);
+
+        bench.Fake.Answers["RunModuleAsync"] = _ => new EngineUnavailableException("canal fermé");
+        await ClickAsync(bench);
+        Assert.StartsWith(TestBench.Shown("« À la main » : pas pu être relu. La relecture a échoué"), home.Notice, StringComparison.Ordinal);
+
+        bench.Fake.Answers["RunModuleAsync"] = _ => null;
+        await ClickAsync(bench);
+        Assert.Contains("pas pu relancer", home.Notice, StringComparison.Ordinal);
+        Assert.Single(home.DoItYourselfLines);
+    });
+
+    /// <summary>Après un test avec les droits, le moteur lit : la liste des corrections suit, comme après un choix de la personne.</summary>
+    [Fact]
+    public void After_a_test_with_rights_the_engine_reads_again_and_the_fixes_follow() => OnSimpleHome(async () =>
+    {
+        using var bench = Bench(elevated: true, ByHand());
+        await bench.ViewModel.RunAuditAsync();
+        Assert.False(bench.ViewModel.IsLimitedAudit);
+        bench.Fake.Calls.Clear();
+        SetRead(bench, ByHand() with { Status = FindingStatus.Ok });
+
+        var home = await ClickAsync(bench);
+
+        Assert.Equal(["RunModuleAsync", "PlanAsync"], Asked(bench));
+        Assert.StartsWith(TestBench.Shown("C'est réglé"), home.Notice, StringComparison.Ordinal);
+        Assert.Empty(home.DoItYourselfLines);
+    });
+
+    /// <summary>
+    /// Un redémarrage en attente : dit, sans conclure, seulement quand l'écart reste. Il est relu au moment de répondre : le test n'en
+    /// montrait aucun, et c'est le geste de la personne qui l'a mis en attente.
+    /// </summary>
+    [Fact]
+    public void A_pending_restart_is_read_when_answering_and_added_to_a_difference_that_remains() => OnSimpleHome(async () =>
+    {
+        using var bench = Bench(elevated: false, ByHand());
+        await bench.ViewModel.RunAuditAsync();
+        SetRead(bench, ByHand());
+
+        var home = await ClickAsync(bench);
+        Assert.DoesNotContain("redémarrage", home.Notice, StringComparison.Ordinal);
+
+        bench.RestartPending = true;
+        await ClickAsync(bench);
+        Assert.EndsWith(TestBench.Shown("Windows attendait un redémarrage : le changement ne compte peut-être qu'après."), home.Notice, StringComparison.Ordinal);
+
+        // Réglé : le redémarrage n'est pas mentionné.
+        SetRead(bench, ByHand() with { Status = FindingStatus.Ok });
+        await ClickAsync(bench);
+        Assert.DoesNotContain("redémarrage", home.Notice, StringComparison.Ordinal);
+    });
+
+    /// <summary>Un ancien plantage ne se règle pas : aucun bouton, ni sur la page, ni dans le bloc rouge.</summary>
+    [Fact]
+    public void A_dated_fact_gets_no_button() => OnSimpleHome(async () =>
+    {
+        using var bench = Bench(elevated: false, ByHand("M02.bluescreens"), ByHand("M06.main"));
+        await bench.ViewModel.RunAuditAsync();
+
+        var home = bench.ViewModel.SimpleHome;
+
+        Assert.Equal(2, home.DoItYourselfLines.Count);
+        Assert.All(home.DoItYourselfLines.Where(l => ((SimpleLine)l.Tag!).FindingId == "M02.bluescreens"), l => Assert.False(l.HasRecheck));
+        Assert.All(home.DoItYourselfLines.Where(l => ((SimpleLine)l.Tag!).FindingId == "M06.main"), l => Assert.True(l.HasRecheck));
+        Assert.All(home.UrgentLines.Where(l => ((SimpleLine)l.Tag!).FindingId == "M02.bluescreens"), l => Assert.False(l.HasRecheck));
+    });
+
+    /// <summary>
+    /// Test sans droits : la relecture se fait dans ce processus, sans droits, même si le moteur administrateur tourne ; il n'est jamais lancé
+    /// pour elle. Deux sortes de lectures ne se mêlent pas dans un même test.
+    /// </summary>
+    [Fact]
+    public void A_test_without_rights_is_read_again_without_rights_and_never_starts_the_engine() => OnSimpleHome(async () =>
+    {
+        using var bench = Bench(elevated: false, ByHand());
+        var started = 0;
+        using var onDemand = new OnDemandMausEngine(bench.Engine, _ =>
+        {
+            started++;
+            throw new EngineDeclinedException("autorisation demandée");
+        });
+        EngineHost.Current = onDemand;
+        await bench.ViewModel.RunAuditAsync();
+        bench.Fake.Calls.Clear();
+        SetRead(bench, ByHand() with { Status = FindingStatus.Ok });
+
+        var home = await ClickAsync(bench);
+
+        Assert.Equal(0, started);
+        Assert.False(onDemand.IsElevatedRunning);
+        Assert.Equal(["RunModuleAsync"], Asked(bench));
+        Assert.StartsWith(TestBench.Shown("C'est réglé"), home.Notice, StringComparison.Ordinal);
+    });
+
+    /// <summary>Droits refermés depuis un test avec les droits : relire sans eux mêlerait deux sortes de lectures, et avec eux demanderait Windows. MAUS le dit.</summary>
+    [Fact]
+    public void Rights_closed_since_a_test_with_rights_are_said_not_asked_again() => OnSimpleHome(async () =>
+    {
+        using var bench = Bench(elevated: true, ByHand());
+        var started = 0;
+        using var onDemand = new OnDemandMausEngine(bench.Engine, _ =>
+        {
+            started++;
+            throw new EngineDeclinedException("autorisation demandée");
+        });
+        EngineHost.Current = onDemand;
+        bench.ViewModel.CanReadJournalSilently = () => false;
+        await bench.ViewModel.RunAuditAsync();
+        Assert.True(bench.ViewModel.IsLimitedAudit);
+        bench.Fake.Calls.Clear();
+        SetRead(bench, ByHand() with { Status = FindingStatus.Ok });
+
+        var home = await ClickAsync(bench);
+
+        Assert.Equal(0, started);
+        Assert.Empty(Asked(bench));
+        Assert.StartsWith(TestBench.Shown("« À la main » : pas pu être relu. Les droits administrateur du test sont refermés"), home.Notice, StringComparison.Ordinal);
+        Assert.Single(home.DoItYourselfLines);
+
+        // Le moteur arrêté depuis un test avec les droits, sans que le test ait été refermé : même réponse, même silence envers Windows.
+        bench.ViewModel.CanReadJournalSilently = () => true;
+        await bench.ViewModel.RunAuditAsync();
+        Assert.False(bench.ViewModel.IsLimitedAudit);
+        bench.Fake.Calls.Clear();
+
+        await ClickAsync(bench);
+
+        Assert.Equal(0, started);
+        Assert.Empty(Asked(bench));
+        Assert.Contains("Les droits administrateur du test sont refermés", home.Notice, StringComparison.Ordinal);
+    });
+
+    /// <summary>Un nouveau test démarré pendant la relecture parle à sa place : la réponse d'avant ne vient pas la couvrir.</summary>
+    [Fact]
+    public void A_new_test_started_during_the_reading_speaks_instead() => OnSimpleHome(async () =>
+    {
+        using var bench = Bench(elevated: false, ByHand());
+        await bench.ViewModel.RunAuditAsync();
+        var gate = new TaskCompletionSource<ModuleResult?>();
+        bench.Fake.Answers["RunModuleAsync"] = _ => gate.Task;
+        var command = bench.ViewModel.SimpleHome.DoItYourselfLines.Single().RecheckCommand!;
+        command.Execute(null);
+
+        await bench.ViewModel.RunAuditAsync();
+        gate.SetResult(Module(ByHand() with { Status = FindingStatus.Ok }));
+        for (var i = 0; i < 300 && !command.CanExecute(null); i++)
+        {
+            await Task.Delay(10);
+        }
+
+        var home = bench.ViewModel.SimpleHome;
+        Assert.DoesNotContain("C'est réglé", home.Notice ?? string.Empty, StringComparison.Ordinal);
+        Assert.Single(home.DoItYourselfLines);
+    });
+
+    /// <summary>
+    /// Après un test avec les droits, les corrections sont préparées de nouveau : un nouveau test terminé pendant cette attente parle à sa
+    /// place, la réponse d'avant ne vient pas la couvrir.
+    /// </summary>
+    [Fact]
+    public void A_new_test_finished_while_the_fixes_are_prepared_again_speaks_instead() => OnSimpleHome(async () =>
+    {
+        using var bench = Bench(elevated: true, ByHand());
+        await bench.ViewModel.RunAuditAsync();
+        var gate = new TaskCompletionSource<IReadOnlyList<PlannedChange>>();
+        var held = false;
+        bench.Fake.Answers["PlanAsync"] = _ =>
+        {
+            if (held)
+            {
+                return (IReadOnlyList<PlannedChange>)bench.Plan;
+            }
+
+            held = true;
+            return gate.Task;
+        };
+        SetRead(bench, ByHand() with { Status = FindingStatus.Ok });
+        var command = bench.ViewModel.SimpleHome.DoItYourselfLines.Single().RecheckCommand!;
+        command.Execute(null);
+        for (var i = 0; i < 300 && !held; i++)
+        {
+            await Task.Delay(10);
+        }
+
+        Assert.True(held);
+        await bench.ViewModel.RunAuditAsync();
+        gate.SetResult(bench.Plan);
+        for (var i = 0; i < 300 && !command.CanExecute(null); i++)
+        {
+            await Task.Delay(10);
+        }
+
+        Assert.DoesNotContain("C'est réglé", bench.ViewModel.SimpleHome.Notice ?? string.Empty, StringComparison.Ordinal);
+    });
+}

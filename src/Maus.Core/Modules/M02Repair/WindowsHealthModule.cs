@@ -731,7 +731,7 @@ public sealed partial class WindowsHealthModule : IAuditModule
         };
     }
 
-    private static Finding DetectPendingReboot(IRegistryReader registry)
+    internal static Finding DetectPendingReboot(IRegistryReader registry)
     {
         const string id = "M02.pending-reboot";
         var title = T("Redémarrage en attente");

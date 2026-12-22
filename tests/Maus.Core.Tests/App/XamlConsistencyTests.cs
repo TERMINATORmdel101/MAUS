@@ -269,11 +269,13 @@ public partial class XamlConsistencyTests
             (window, "Content=\"{x:Static app:Ui.BackupDriver}\"", "BackupName", 1),
             (window, "Content=\"{x:Static app:Ui.RemoveDriver}\"", "RemoveName", 1),
             (window, "Content=\"{x:Static app:Ui.DriverPage}\"", "DownloadName", 1),
-            // « À faire vous-même » de l'accueil simple : les mêmes boutons, pour les mêmes constats.
-            (simple, "ToolTip=\"{Binding Link, Mode=OneWay}\"", "OpenLinkName", 1),
+            // Accueil simple, bloc rouge et « À faire vous-même » : les mêmes boutons, pour les mêmes constats.
+            (simple, "ToolTip=\"{Binding Link, Mode=OneWay}\"", "OpenLinkName", 2),
             (simple, "ToolTip=\"{Binding CalloutLink, Mode=OneWay}\"", "OpenCalloutLinkName", 1),
-            (simple, "Content=\"{x:Static app:Ui.OpenInWindows}\"", "OpenSettingsPageName", 1),
-            (simple, "Content=\"{x:Static vm:SimpleHomeViewModel.SeeFixText}\"", "SeeFixName", 1),
+            (simple, "Content=\"{x:Static app:Ui.OpenInWindows}\"", "OpenSettingsPageName", 2),
+            (simple, "Content=\"{x:Static vm:SimpleHomeViewModel.SeeFixText}\"", "SeeFixName", 2),
+            (simple, "Content=\"{x:Static vm:SimpleHomeViewModel.ReadFirstText}\"", "ReadFirstName", 1),
+            (simple, "Content=\"{x:Static vm:SimpleHomeViewModel.RecheckText}\"", "RecheckName", 2),
         ];
 
         foreach (var (where, content, name, count) in repeated)

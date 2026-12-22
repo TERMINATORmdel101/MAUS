@@ -37,6 +37,11 @@ public sealed partial class MainViewModel : ObservableObject
     /// <summary>Ce que le moteur a dit du PC au dernier audit ; <c>null</c> avant le premier.</summary>
     private EngineSnapshot? _lastContext;
     /// <summary>
+    /// Le dernier audit a été lu avec les droits administrateur, même si le moteur s'est refermé depuis (<see cref="IsLimitedAudit"/> le dit
+    /// alors sans droits) : relire un point sans droits mêlerait deux sortes de lectures.
+    /// </summary>
+    private bool _auditReadWithRights;
+    /// <summary>
     /// Le moteur a écrit, ou a pu écrire (corrections, annulation), et aucun audit n'a réussi depuis : les résultats gardés sont encore
     /// ceux d'avant. Un audit réussi l'efface.
     /// </summary>
@@ -314,6 +319,7 @@ public sealed partial class MainViewModel : ObservableObject
             OnPropertyChanged(nameof(SelectedModule));
 
             _lastContext = context;
+            _auditReadWithRights = run.Snapshot.IsElevated;
             _auditAt = DateTimeOffset.Now;
             fresh = true;
             ForgetMissedAlert();
@@ -544,7 +550,8 @@ public sealed partial class MainViewModel : ObservableObject
     private async Task RefreshModulesAsync(params string[] moduleIds)
     {
         // Audit sans droits : relancer un module passerait par le moteur, et mêlerait ses résultats à ceux de cet audit. Aucun module nommé :
-        // ce choix ne change ni les constats ni les corrections affichés.
+        // ce choix ne change ni les constats ni les corrections affichés. « C'est fait, vérifiez » (RecheckFromSimpleHomeAsync) relit,
+        // lui, un point d'un audit sans droits, sans droits aussi.
         if (_lastContext is null || IsLimitedAudit || moduleIds.Length == 0)
         {
             return;
@@ -557,10 +564,30 @@ public sealed partial class MainViewModel : ObservableObject
                 continue;
             }
 
-            _results = [.. _results.Where(r => r.ModuleId != id), result];
-            Modules.FirstOrDefault(m => m.Id == id)?.SetResult(result);
+            ShowModuleResult(result);
         }
 
+        await ShowRefreshedModulesAsync();
+    }
+
+    /// <summary>
+    /// Le module relu remplace son résultat dans l'audit affiché. <paramref name="withoutRights"/> : relu dans ce processus, sans droits
+    /// et sans rien demander, ce qui ne se fait que sur un audit lui-même fait sans droits (jamais deux sortes de lectures dans un même audit).
+    /// </summary>
+    private Task<ModuleResult?> ReadModuleAgainAsync(string moduleId, bool withoutRights) =>
+        withoutRights && EngineHost.OnDemand is { } onDemand
+            ? onDemand.RunModuleWithoutRightsAsync(moduleId, CancellationToken.None)
+            : Engine.RunModuleAsync(moduleId, CancellationToken.None);
+
+    private void ShowModuleResult(ModuleResult result)
+    {
+        _results = [.. _results.Where(r => r.ModuleId != result.ModuleId), result];
+        Modules.FirstOrDefault(m => m.Id == result.ModuleId)?.SetResult(result);
+    }
+
+    /// <summary>Après un audit avec droits : les corrections, les marques et le tableau de bord suivent le module relu.</summary>
+    private async Task ShowRefreshedModulesAsync()
+    {
         OnPropertyChanged(nameof(SelectedModule));
         var keepMarks = RefreshComparedMarksAsync();
         await ReplanAsync();

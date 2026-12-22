@@ -60,7 +60,7 @@ Ce qui se voit doit aussi s'entendre avec un lecteur d'écran. Exemple : une lig
 
 ## Ajouter un bouton ou un titre
 
-- Un bouton qui se répète (une carte, une ligne, une correction de l'Historique) porte un nom pour le lecteur d'écran : le texte du bouton, puis ce dont il parle, `T("{0} : {1}", libellé, titre)`. Exemples : `FixName` et `AcknowledgeName` dans `FindingViewModel`, `RevertName` dans `SessionViewModel`. Ajoute ce nom à la liste de l'essai `The_repeated_buttons_say_what_they_are_about` (`XamlConsistencyTests`).
+- Un bouton qui se répète (une carte, une ligne, une correction de l'Historique) porte un nom pour le lecteur d'écran : le texte du bouton, puis ce dont il parle, `T("{0} : {1}", libellé, titre)`. Exemples : `FixName` et `AcknowledgeName` dans `FindingViewModel`, `RevertName` dans `SessionViewModel`, `RecheckName` dans `SimpleRow`. Ajoute ce nom à la liste de l'essai `The_repeated_buttons_say_what_they_are_about` (`XamlConsistencyTests`).
 - Un titre de page, de zone ou de carte prend le style `PageTitle`, `ZoneTitle` ou `CardTitle` (niveaux 1, 2 et 3). Un titre écrit à la main reçoit `AutomationProperties.HeadingLevel`.
 
 ## Pièges

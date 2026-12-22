@@ -194,6 +194,9 @@ internal sealed class TestBench : IDisposable
     private readonly string _folder = Directory.CreateTempSubdirectory("maus-vm-").FullName;
     private readonly AuditHistories _histories;
 
+    /// <summary>Windows attend un redémarrage au moment où « C'est fait, vérifiez » le relit.</summary>
+    public bool RestartPending { get; set; }
+
     /// <param name="kept">Audits déjà gardés sur ce PC à l'ouverture de la fenêtre.</param>
     public TestBench(params AuditSnapshot[] kept)
     {
@@ -228,6 +231,9 @@ internal sealed class TestBench : IDisposable
 
             // Jamais le vrai Explorateur arrêté par un test : un faux, qui revient tout de suite.
             NewExplorerRestart = () => new ExplorerRestart(Shell, (_, _) => Task.CompletedTask),
+
+            // Jamais le vrai registre du PC : le redémarrage en attente est celui que le test décide.
+            WindowsWaitsForRestart = () => RestartPending,
 
             // Jamais le vrai écran changé par un test : le retour de fréquence est seulement noté, avec son fil.
             UndoRefreshRate = kept =>

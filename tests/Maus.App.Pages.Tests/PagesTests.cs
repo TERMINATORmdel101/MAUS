@@ -969,8 +969,11 @@ public sealed class PagesTests(HiddenMaus maus) : IClassFixture<HiddenMaus>
         var repair = Find<Button>(screen).Single(b => b.IsVisible && ReferenceEquals(b.Command, model.RepairCommand));
         Assert.True(Top(repair) > viewer.Height, "le bouton est déjà en vue : ce test ne prouve rien");
 
-        // Tab mène ensuite au premier bouton.
+        // Tab mène ensuite au premier bouton : celui du point rouge, puis « Réparer ».
+        var recheck = Find<Button>(screen).Single(b => b.IsVisible && Equals(b.Content, SimpleHomeViewModel.RecheckText));
         verdict.MoveFocus(new TraversalRequest(FocusNavigationDirection.Next));
+        Assert.Same(recheck, Focused());
+        recheck.MoveFocus(new TraversalRequest(FocusNavigationDirection.Next));
         Assert.Same(repair, Focused());
 
         // Réponse d'un bouton du bas : la page remonte jusqu'à elle ; une phrase qui s'en va ne la fait pas bouger.
@@ -986,6 +989,88 @@ public sealed class PagesTests(HiddenMaus maus) : IClassFixture<HiddenMaus>
         model.Notice = null;
         await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
         Assert.Equal(viewer.ScrollableHeight, viewer.VerticalOffset, 1);
+        await FinishAsync();
+    });
+
+    /// <summary>
+    /// Un point rouge a le bouton de sa page dans le bloc du haut. Le clavier arrive quand même sur le verdict, jamais sur ce bouton :
+    /// une touche Entrée de trop n'ouvre aucune page. Tab y mène, puis à « C'est fait, vérifiez », puis à « Réparer ».
+    /// </summary>
+    [Fact]
+    public Task A_red_block_button_never_takes_the_keyboard_on_arrival() => maus.RunAsync(async () =>
+    {
+        HiddenMaus.UseMode(technician: false);
+        var model = new SimpleHomeViewModel();
+        var screen = new SimpleHome { DataContext = model, Say = _ => { } };
+        var viewer = new ScrollViewer { Width = 900, Height = 300, Content = screen };
+        using var page = new HwndSource(new HwndSourceParameters("essai") { WindowStyle = 0, ParentWindow = new IntPtr(-3) }) { RootVisual = viewer };
+        IInputElement Focused() => FocusManager.GetFocusedElement(FocusManager.GetFocusScope(viewer));
+        await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+        model.BeginTest(canStop: true);
+        await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+
+        Finding[] findings =
+        [
+            TestBench.Finding("M06.ecran", FindingStatus.Problem, fixable: false) with { Title = "Écran", SettingsPage = "ms-settings:display" },
+            TestBench.Finding("M06.r1", FindingStatus.Problem) with { Title = "Réparation 1" },
+        ];
+        model.ShowResults(SimpleVerdict.From([new ModuleResult("M06", "Module", findings, TimeSpan.Zero)], null), string.Empty, DateTimeOffset.Now, estimated: true);
+        await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+
+        var verdict = Assert.IsType<TextBlock>(Focused());
+        Assert.Equal(model.Verdict, verdict.Text);
+        var red = Find<Button>(screen).Single(b => b.IsVisible && Equals(b.Content, Ui.OpenInWindows));
+        Assert.Equal("Ouvrir dans Windows : Écran", AutomationProperties.GetName(red));
+        var recheck = Find<Button>(screen).Single(b => b.IsVisible && Equals(b.Content, SimpleHomeViewModel.RecheckText));
+        Assert.Equal("C'est fait, vérifiez : Écran", AutomationProperties.GetName(recheck));
+        var repair = Find<Button>(screen).Single(b => b.IsVisible && ReferenceEquals(b.Command, model.RepairCommand));
+
+        verdict.MoveFocus(new TraversalRequest(FocusNavigationDirection.Next));
+        Assert.Same(red, Focused());
+        red.MoveFocus(new TraversalRequest(FocusNavigationDirection.Next));
+        Assert.Same(recheck, Focused());
+        recheck.MoveFocus(new TraversalRequest(FocusNavigationDirection.Next));
+        Assert.Same(repair, Focused());
+        await FinishAsync();
+    });
+
+    /// <summary>
+    /// « C'est fait, vérifiez » refait les lignes sur place : le bouton qui avait le clavier n'existe plus, et le clavier revient au titre de
+    /// la page, au lieu de se perdre.
+    /// </summary>
+    [Fact]
+    public Task The_keyboard_returns_to_the_title_when_a_recheck_rebuilds_the_lines() => maus.RunAsync(async () =>
+    {
+        HiddenMaus.UseMode(technician: false);
+        var model = new SimpleHomeViewModel();
+        var screen = new SimpleHome { DataContext = model, Say = _ => { } };
+        var viewer = new ScrollViewer { Width = 900, Height = 600, Content = screen };
+        using var page = new HwndSource(new HwndSourceParameters("essai") { WindowStyle = 0, ParentWindow = new IntPtr(-3) }) { RootVisual = viewer };
+        IInputElement Focused() => FocusManager.GetFocusedElement(FocusManager.GetFocusScope(viewer));
+        await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+        model.BeginTest(canStop: true);
+        await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+
+        Finding[] findings =
+        [
+            TestBench.Finding("M06.p1", FindingStatus.Warning, fixable: false) with { Title = "Premier" },
+            TestBench.Finding("M06.p2", FindingStatus.Warning, fixable: false) with { Title = "Second" },
+        ];
+        model.ShowResults(SimpleVerdict.From([new ModuleResult("M06", "Module", findings, TimeSpan.Zero)], null), string.Empty, DateTimeOffset.Now, estimated: true);
+        model.DoItYourselfCommand.Execute(null);
+        await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+
+        var recheck = Find<Button>(screen).First(b => b.IsVisible && Equals(b.Content, SimpleHomeViewModel.RecheckText));
+        recheck.Focus();
+        Assert.Same(recheck, Focused());
+
+        // Le premier point est réglé : les lignes sont refaites, sans changer d'étape.
+        model.ShowResults(SimpleVerdict.From([new ModuleResult("M06", "Module", [findings[1]], TimeSpan.Zero)], null), string.Empty, DateTimeOffset.Now, estimated: true, stay: true);
+        await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+
+        Assert.Equal(SimpleStep.DoItYourself, model.Step);
+        var title = Assert.IsType<TextBlock>(Focused());
+        Assert.Equal(SimpleHomeViewModel.DoItYourselfTitle, title.Text);
         await FinishAsync();
     });
 

@@ -67,8 +67,8 @@ public sealed class SimpleRow(string title, string why, bool undoable = false, o
     public ICommand OpenLinkCommand => new AsyncCommand(() => OpenLink(Link));
 
     /// <summary>
-    /// Le nom des boutons de la ligne pour un lecteur d'écran : le texte du bouton, puis le constat (comme sur sa carte). Sans lui,
-    /// chaque ligne de « À faire vous-même » répète « Ouvrir dans Windows, bouton ».
+    /// Le nom des boutons de la ligne pour un lecteur d'écran, dans le bloc rouge comme dans « À faire vous-même » : le texte du bouton,
+    /// puis le constat (comme sur sa carte). Sans lui, chaque ligne répète « Ouvrir dans Windows, bouton ».
     /// </summary>
     public string OpenLinkName => T("{0} : {1}", Ui.OpenWebPage, Title);
 
@@ -77,6 +77,10 @@ public sealed class SimpleRow(string title, string why, bool undoable = false, o
     public string OpenSettingsPageName => T("{0} : {1}", Ui.OpenInWindows, Title);
 
     public string SeeFixName => T("{0} : {1}", SimpleHomeViewModel.SeeFixText, Title);
+
+    public string ReadFirstName => T("{0} : {1}", SimpleHomeViewModel.ReadFirstText, Title);
+
+    public string RecheckName => T("{0} : {1}", SimpleHomeViewModel.RecheckText, Title);
 
     /// <summary>Un bouton « Lire la page de Microsoft » par numéro KB, comme sur la carte du constat.</summary>
     public IReadOnlyList<UpdatePageLink> UpdatePages => UpdatePageLink.For(Finding);
@@ -98,6 +102,30 @@ public sealed class SimpleRow(string title, string why, bool undoable = false, o
     public ICommand? SeeFixCommand { get; init; }
 
     public bool HasFix => SeeFixCommand is not null;
+
+    /// <summary>
+    /// Bloc rouge : la première adresse du conseil se trouve dans la partie du conseil que le bloc montre. Sinon, la personne verrait
+    /// « Ouvrir la page web » sans rien lire qui dise quelle page s'ouvre : le bouton reste à la page « À faire vous-même ».
+    /// </summary>
+    public bool LinkIsShown { get; init; } = true;
+
+    /// <summary>
+    /// Bloc rouge : un point qui a un encadré à lire avant d'agir (BitLocker avant une mise à jour du BIOS) n'ouvre ni la page de Windows
+    /// ni la page web d'ici, puisque l'encadré n'y est pas montré ; <see cref="ReadFirstCommand"/> mène à la page qui le montre.
+    /// </summary>
+    public bool ShowsWebPageButton => HasLink && LinkIsShown && !HasCallout;
+
+    public bool ShowsSettingsPageButton => HasSettingsPage && !HasCallout;
+
+    /// <summary>Bloc rouge, point avec encadré : ouvre la page « À faire vous-même », où l'encadré précède le conseil ; <c>null</c> ailleurs.</summary>
+    public ICommand? ReadFirstCommand { get; init; }
+
+    public bool HasReadFirst => ReadFirstCommand is not null && HasCallout;
+
+    /// <summary>« C'est fait, vérifiez » : relit ce point seul, sans rien changer ; <c>null</c> sur un point qui ne se relit pas (un fait daté).</summary>
+    public ICommand? RecheckCommand { get; init; }
+
+    public bool HasRecheck => RecheckCommand is not null;
 
     private static void OpenLink(Uri? link)
     {
@@ -347,6 +375,14 @@ public sealed class SimpleHomeViewModel : ObservableObject
 
     public static string SeeFixText => T("Voir la correction");
 
+    public static string RecheckText => T("C'est fait, vérifiez");
+
+    public static string ReadFirstText => T("Lire avant d'agir");
+
+    public static string ReadFirstTip => T("Ouvre la page « {0} » : ce qu'il faut lire avant d'agir y est écrit en haut de ce point.", DoItYourselfTitle);
+
+    public static string RecheckTip => T("MAUS relit seulement ce point, sans rien changer, et dit en une phrase ce qu'il voit.");
+
     public static string BackText => T("Retour");
 
     // Actions branchées sur MainViewModel. Sans elles, les boutons ne font rien : jamais de correction appliquée d'ici.
@@ -383,6 +419,9 @@ public sealed class SimpleHomeViewModel : ObservableObject
 
     /// <summary>« Voir la correction » : l'onglet Corrections, avec celle de ce constat cochée ; rien n'est appliqué.</summary>
     public Func<Finding, Task>? SeeFix { get; set; }
+
+    /// <summary>« C'est fait, vérifiez » : MAUS relit le point et le dit dans le bandeau ; rien n'est modifié.</summary>
+    public Func<SimpleLine, Task>? Recheck { get; set; }
 
     public Func<Task>? MoreTools { get; set; }
 
@@ -1006,7 +1045,7 @@ public sealed class SimpleHomeViewModel : ObservableObject
     /// <summary>
     /// Le constat, rangé par <see cref="SimpleVerdict"/>. Avant l'ouverture des droits, les cartes sont une estimation (indication
     /// « corrigeable » des constats) ; la feuille de confirmation, préparée après le test avec droits, donne la liste exacte.
-    /// <paramref name="stay"/> : les listes sont remplies de nouveau sans changer d'étape (un choix vient d'être fait sur une autre page).
+    /// <paramref name="stay"/> : les listes sont remplies de nouveau sans changer d'étape (un choix vient d'être fait sur une autre page, ou un point vient d'être relu).
     /// </summary>
     public void ShowResults(SimpleVerdict verdict, string scoreText, DateTimeOffset at, bool estimated, int? score = null, bool stay = false)
     {
@@ -1018,7 +1057,7 @@ public sealed class SimpleHomeViewModel : ObservableObject
         _repairFixCount = verdict.RepairChanges.Count;
         _optimizeFixCount = verdict.OptimizeChanges.Count;
         Fill(DoItYourselfLines, verdict.DoItYourself.Select(ToDoRow));
-        Fill(UrgentLines, verdict.DoItYourself.Where(line => line.Status == FindingStatus.Problem).Select(line => UrgentRow(line, verdict.DoItYourselfText)));
+        Fill(UrgentLines, verdict.DoItYourself.Where(line => line.Status == FindingStatus.Problem).Select(UrgentRow));
         _verdict = verdict.Headline;
         _verdictIcon = verdict.HasSomethingWrong ? WrongGlyph : FineGlyph;
         _fineText = verdict.FineText;
@@ -1046,7 +1085,19 @@ public sealed class SimpleHomeViewModel : ObservableObject
         {
             Step = SimpleStep.Results;
         }
+
+        if (stay)
+        {
+            ListsRefilled++;
+            OnPropertyChanged(nameof(ListsRefilled));
+        }
     }
+
+    /// <summary>
+    /// Nombre de fois où les listes ont été refaites sans changer d'étape : la ligne dont le bouton vient d'être pressé n'existe plus, et
+    /// l'écran remet le clavier sur le titre.
+    /// </summary>
+    public int ListsRefilled { get; private set; }
 
     /// <summary>Sous le titre d'une ligne de carte : l'état constaté et l'état visé quand ils lèvent un doute, puis la raison.</summary>
     private static string CardWhy(SimpleLine line) => (line.State is null ? string.Empty : line.State + Environment.NewLine) + ShownText.For(line.Why);
@@ -1054,27 +1105,50 @@ public sealed class SimpleHomeViewModel : ObservableObject
     /// <summary>
     /// Un problème à régler soi-même, montré avant les cartes : son état, et le conseil, limité à ses premières phrases s'il est long
     /// (sans conseil, la raison). Après un test sans droits, c'est le conseil qui dit que MAUS peut faire le changement. Quand MAUS a une
-    /// correction, non cochée d'avance, la ligne le dit à la place du conseil, avec le chemin : le bouton de la bande
-    /// (<paramref name="listButton"/>), puis « Voir la correction » ; la raison reste alors affichée sous l'état, puisque le conseil ne
-    /// l'est pas.
+    /// correction, non cochée d'avance, la ligne le dit à la place du conseil, et son bouton « Voir la correction » est là, sous le
+    /// texte ; la raison reste alors affichée sous l'état, puisque le conseil ne l'est pas. Les boutons sont une partie de ceux de la
+    /// page « À faire vous-même » (<see cref="ToDoRow"/>) : la page de Windows, la page web (si son adresse est dans le conseil montré),
+    /// la correction, « C'est fait, vérifiez ». Les boutons des pages de Microsoft (numéros KB) et celui de l'encadré restent à cette page :
+    /// un point avec encadré n'ouvre rien d'ici, il mène à la page qui montre l'encadré avant le conseil.
     /// </summary>
-    private static SimpleRow UrgentRow(SimpleLine line, string? listButton) => new(
-        line.Title,
-        string.Join(Environment.NewLine, new[]
+    private SimpleRow UrgentRow(SimpleLine line)
+    {
+        var advice = line.HasOtherFix ? FixExistsText
+            : ShownText.WithShortLinks(line.Finding.Advice) is { Length: > 0 } text ? SimpleVerdict.FirstSentences(text) : ShownText.For(line.Why);
+
+        // Le nom du site remplace l'adresse dans le texte montré : il y est, ou l'adresse est dans la partie coupée.
+        var link = LinkText.FirstLink(line.Finding.Advice);
+        return new SimpleRow(
+            line.Title,
+            string.Join(Environment.NewLine, new[]
+            {
+                line.State ?? (line.Finding.Current is { } current ? T("Constaté : {0}", current) : null),
+                line.HasOtherFix ? ShownText.For(line.Why) : null,
+            }.Where(part => !string.IsNullOrEmpty(part))),
+            tag: line,
+            advice: advice)
         {
-            line.State ?? (line.Finding.Current is { } current ? T("Constaté : {0}", current) : null),
-            line.HasOtherFix ? ShownText.For(line.Why) : null,
-        }.Where(part => !string.IsNullOrEmpty(part))),
-        tag: line,
-        advice: line.HasOtherFix ? FixExistsText + " " + T("Pour la voir : cliquez sur « {0} », plus bas, puis sur « {1} ».", listButton, SeeFixText)
-            : ShownText.WithShortLinks(line.Finding.Advice) is { Length: > 0 } advice ? SimpleVerdict.FirstSentences(advice) : ShownText.For(line.Why));
+            Finding = line.Finding,
+            SeeFixCommand = SeeFixOf(line),
+            RecheckCommand = RecheckOf(line),
+            ReadFirstCommand = DoItYourselfCommand,
+            LinkIsShown = !line.HasOtherFix && link is not null && advice is not null && advice.Contains(link.Host, StringComparison.Ordinal),
+        };
+    }
 
     /// <summary>Une ligne « À faire vous-même » : l'état, la raison, le conseil, et ce que la carte du constat propose d'ouvrir.</summary>
     private SimpleRow ToDoRow(SimpleLine line) => new(line.Title, CardWhy(line), tag: line, advice: ShownText.WithShortLinks(line.Finding.Advice))
     {
         Finding = line.Finding,
-        SeeFixCommand = line.HasOtherFix ? new AsyncCommand(() => SeeFix is null ? Task.CompletedTask : SeeFix(line.Finding)) : null,
+        SeeFixCommand = SeeFixOf(line),
+        RecheckCommand = RecheckOf(line),
     };
+
+    /// <summary>Le bouton « Voir la correction » d'une ligne que MAUS sait corriger au choix de la personne : il ouvre la page Corrections, rien n'est appliqué.</summary>
+    private AsyncCommand? SeeFixOf(SimpleLine line) => line.HasOtherFix ? new AsyncCommand(() => SeeFix is null ? Task.CompletedTask : SeeFix(line.Finding)) : null;
+
+    /// <summary>Le bouton « C'est fait, vérifiez » d'une ligne que la personne peut avoir réglée : jamais sur un fait daté (<see cref="FindingRecheck.CanRecheck"/>).</summary>
+    private AsyncCommand? RecheckOf(SimpleLine line) => FindingRecheck.CanRecheck(line.Finding) ? new AsyncCommand(() => Recheck is null ? Task.CompletedTask : Recheck(line)) : null;
 
     /// <summary>Travail en cours (préparation, réparation, annulation) : l'anneau, rien d'autre à cliquer.</summary>
     public void BeginWork(string text)

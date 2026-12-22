@@ -358,6 +358,21 @@
                                             <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap" />
                                             <TextBlock Text="{Binding Why}" TextWrapping="Wrap" Visibility="{Binding HasWhy, Converter={StaticResource BoolToVisibility}}" />
                                             <TextBlock Text="{Binding Advice}" TextWrapping="Wrap" Visibility="{Binding HasAdvice, Converter={StaticResource BoolToVisibility}}" />
+                                            <!-- Une partie des boutons de « À faire vous-même » (ni les pages de Microsoft, ni l'encadré) : le même libellé revient sur chaque ligne,
+                                                 le lecteur d'écran y ajoute le titre du point. La page web n'est là que si son adresse est dans le conseil montré. Un point avec encadré
+                                                 n'ouvre rien d'ici : « Lire avant d'agir » mène à la page, où l'encadré précède le conseil. -->
+                                            <WrapPanel>
+                                                <Button Style="{StaticResource SoftButton}" Content="{x:Static vm:SimpleHomeViewModel.SeeFixText}" ToolTip="{x:Static app:Ui.FixThisTip}" Command="{Binding SeeFixCommand}" AutomationProperties.Name="{Binding SeeFixName, Mode=OneWay}"
+                                                        Margin="0,6,8,0" Visibility="{Binding HasFix, Converter={StaticResource BoolToVisibility}}" />
+                                                <Button Style="{StaticResource SoftButton}" Content="{x:Static app:Ui.OpenInWindows}" Command="{Binding OpenSettingsPageCommand}" AutomationProperties.Name="{Binding OpenSettingsPageName, Mode=OneWay}"
+                                                        Margin="0,6,8,0" Visibility="{Binding ShowsSettingsPageButton, Converter={StaticResource BoolToVisibility}}" />
+                                                <Button Style="{StaticResource SoftButton}" Content="{x:Static app:Ui.OpenWebPage}" ToolTip="{Binding Link, Mode=OneWay}" Command="{Binding OpenLinkCommand}" AutomationProperties.Name="{Binding OpenLinkName, Mode=OneWay}"
+                                                        Margin="0,6,8,0" Visibility="{Binding ShowsWebPageButton, Converter={StaticResource BoolToVisibility}}" />
+                                                <Button Style="{StaticResource SoftButton}" Content="{x:Static vm:SimpleHomeViewModel.ReadFirstText}" ToolTip="{x:Static vm:SimpleHomeViewModel.ReadFirstTip}" Command="{Binding ReadFirstCommand}" AutomationProperties.Name="{Binding ReadFirstName, Mode=OneWay}"
+                                                        Margin="0,6,8,0" Visibility="{Binding HasReadFirst, Converter={StaticResource BoolToVisibility}}" />
+                                                <Button Style="{StaticResource SoftButton}" Content="{x:Static vm:SimpleHomeViewModel.RecheckText}" ToolTip="{x:Static vm:SimpleHomeViewModel.RecheckTip}" Command="{Binding RecheckCommand}" AutomationProperties.Name="{Binding RecheckName, Mode=OneWay}"
+                                                        Margin="0,6,8,0" Visibility="{Binding HasRecheck, Converter={StaticResource BoolToVisibility}}" />
+                                            </WrapPanel>
                                         </StackPanel>
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
@@ -569,6 +584,9 @@
                                                 Visibility="{Binding HasSettingsPage, Converter={StaticResource BoolToVisibility}}" />
                                         <Button Style="{StaticResource SoftButton}" Content="{x:Static app:Ui.OpenWebPage}" AutomationProperties.Name="{Binding OpenLinkName, Mode=OneWay}" ToolTip="{Binding Link, Mode=OneWay}" Command="{Binding OpenLinkCommand}" Margin="0,4,8,0"
                                                 Visibility="{Binding HasLink, Converter={StaticResource BoolToVisibility}}" />
+                                        <!-- Après le geste fait dans Windows : MAUS relit ce point seul, et répond dans le bandeau, en haut de la page. -->
+                                        <Button Style="{StaticResource SoftButton}" Content="{x:Static vm:SimpleHomeViewModel.RecheckText}" ToolTip="{x:Static vm:SimpleHomeViewModel.RecheckTip}" Command="{Binding RecheckCommand}" AutomationProperties.Name="{Binding RecheckName, Mode=OneWay}"
+                                                Margin="0,4,8,0" Visibility="{Binding HasRecheck, Converter={StaticResource BoolToVisibility}}" />
                                     </WrapPanel>
                                     <StackPanel Margin="0,6,0,0" Visibility="{Binding HasUpdatePages, Converter={StaticResource BoolToVisibility}}">
                                         <ItemsControl Focusable="False" ItemsSource="{Binding UpdatePages}">

@@ -69,6 +69,11 @@ public partial class SimpleHome : UserControl
                 Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () => NoticePanel.BringIntoView());
             }
         }
+        else if (e.PropertyName == nameof(SimpleHomeViewModel.ListsRefilled) && _model.Step is SimpleStep.Results or SimpleStep.DoItYourself)
+        {
+            // Les lignes ont été refaites sur place (« C'est fait, vérifiez ») : le bouton qui avait le clavier n'existe plus, le clavier revient au titre.
+            Dispatcher.BeginInvoke(DispatcherPriority.Input, FocusCurrentStep);
+        }
         else if (e.PropertyName == nameof(SimpleHomeViewModel.WorkingDetail))
         {
             AnnounceLater(ref _detailChanged);
@@ -118,7 +123,8 @@ public partial class SimpleHome : UserControl
             return;
         }
 
-        // Le constat : son premier bouton est au bas d'une carte, et la page défilerait jusqu'à lui en cachant le verdict.
+        // Le constat : son premier bouton est celui d'un point rouge (il ouvre une page de Windows ou du web, et une touche Entrée de trop
+        // l'ouvrirait), ou sinon au bas d'une carte, et la page défilerait jusqu'à lui en cachant le verdict.
         if (_model.Step == SimpleStep.Results)
         {
             VerdictHeading.Focus();

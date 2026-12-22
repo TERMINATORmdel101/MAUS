@@ -2,6 +2,7 @@ using System.IO;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Markup;
 using System.Windows.Media;
@@ -480,7 +481,7 @@ public sealed class SimpleHomeTests
         return Task.CompletedTask;
     });
 
-    /// <summary>Un problème rouge que MAUS sait corriger au choix de la personne : le bloc du haut le dit, avec le chemin, et ne répète pas le titre de la bande.</summary>
+    /// <summary>Un problème rouge que MAUS sait corriger au choix de la personne : le bloc du haut le dit, avec son bouton, et ne répète pas le titre de la bande.</summary>
     [Fact]
     public void A_red_problem_with_a_fix_left_to_the_user_says_where_to_find_it() => UiThread.Run(() =>
     {
@@ -491,15 +492,19 @@ public sealed class SimpleHomeTests
 
         var (texts, buttons) = Render(model);
 
-        Assert.Equal(
-            TestBench.Shown(SimpleHomeViewModel.FixExistsText + " Pour la voir : cliquez sur « 2 choses à faire vous-même », plus bas, puis sur « Voir la correction »."),
-            model.UrgentLines.Single(l => l.Title == "Au choix").Advice);
+        Assert.Equal(TestBench.Shown(SimpleHomeViewModel.FixExistsText), model.UrgentLines.Single(l => l.Title == "Au choix").Advice);
+        Assert.DoesNotContain("Pour la voir", model.UrgentLines.Single(l => l.Title == "Au choix").Advice, StringComparison.Ordinal);
         Assert.Equal("Faites ceci.", model.UrgentLines.Single(l => l.Title == "Sans correction").Advice);
 
         // Le conseil n'est pas là : la raison se lit sous l'état. Sinon, le conseil suffit.
         Assert.Equal(TestBench.Shown("Constaté : valeur lue\nAttendu : valeur attendue" + Environment.NewLine + "Pourquoi"), model.UrgentLines.Single(l => l.Title == "Au choix").Why);
         Assert.DoesNotContain("Pourquoi", model.UrgentLines.Single(l => l.Title == "Sans correction").Why, StringComparison.Ordinal);
         Assert.Single(buttons, b => Equals(b.Content, "2 choses à faire vous-même"));
+
+        // Le bouton est là, dans le bloc rouge, pour le seul point qui a une correction ; son nom dit de quel point il s'agit.
+        var seeFix = Assert.Single(buttons, b => Equals(b.Content, "Voir la correction"));
+        Assert.Equal("Voir la correction : Au choix", AutomationProperties.GetName(seeFix));
+        Assert.Same(model.UrgentLines.Single(l => l.Title == "Au choix").SeeFixCommand, seeFix.Command);
         Assert.Contains("À faire vous-même en priorité", texts);
         Assert.DoesNotContain(SimpleHomeViewModel.DoItYourselfTitle, texts);
         Assert.Contains(SimpleHomeViewModel.DoItYourselfBand, texts);
@@ -511,6 +516,158 @@ public sealed class SimpleHomeTests
         Assert.Contains("Retirer ce réglage.", texts);
         Assert.Contains(SimpleHomeViewModel.DoItYourselfWhere, texts);
         Assert.Single(buttons, b => Equals(b.Content, "Voir la correction"));
+        return Task.CompletedTask;
+    });
+
+    /// <summary>
+    /// Chaque ligne rouge a le bouton de sa page, nommé avec le titre du point ; une ligne sans page n'a aucun bouton vide ; « Voir la
+    /// correction » ouvre seulement la page Corrections du point.
+    /// </summary>
+    [Fact]
+    public void Each_red_problem_has_the_button_of_its_page_named_with_its_title() => UiThread.Run(() =>
+    {
+        var choice = TestBench.Finding("M06.choix", FindingStatus.Problem) with { Title = "Au choix", Severity = Severity.Critical };
+        var windows = TestBench.Finding("M06.fenetre", FindingStatus.Problem, fixable: false) with { Title = "Dans Windows", SettingsPage = "ms-settings:display", Severity = Severity.High };
+        var web = TestBench.Finding("M06.web", FindingStatus.Problem, fixable: false) with { Title = "Sur le web", Advice = "Lisez la page https://example.org/aide pour la suite." };
+        var bare = TestBench.Finding("M06.rien", FindingStatus.Problem, fixable: false) with { Title = "Sans page", Advice = "Faites ceci." };
+        var model = new SimpleHomeViewModel();
+        Finding? seen = null;
+        model.SeeFix = finding =>
+        {
+            seen = finding;
+            return Task.CompletedTask;
+        };
+        model.ShowResults(SimpleVerdict.From([new ModuleResult("M06", "Essai", [choice, windows, web, bare], TimeSpan.Zero)], [TestBench.Change("M06.choix", recommended: false)]), string.Empty, Day, estimated: false);
+
+        var (texts, buttons) = Render(model);
+        var names = buttons.Select(b => (Content: b.Content as string, Name: AutomationProperties.GetName(b))).ToList();
+
+        // Trois lignes sont nommées en haut ; chacune a son bouton, aucune n'a un bouton de plus.
+        Assert.Equal(3, model.UrgentPreview.Count());
+        Assert.Contains(("Voir la correction", "Voir la correction : Au choix"), names);
+        Assert.Contains(("Ouvrir dans Windows", "Ouvrir dans Windows : Dans Windows"), names);
+        Assert.Contains(("Ouvrir la page web", "Ouvrir la page web : Sur le web"), names);
+        Assert.Single(buttons, b => Equals(b.Content, "Voir la correction"));
+        Assert.Single(buttons, b => Equals(b.Content, "Ouvrir dans Windows"));
+        Assert.Single(buttons, b => Equals(b.Content, "Ouvrir la page web"));
+
+        // Les points sans page n'ont aucune commande à lancer.
+        Assert.False(model.UrgentLines.Single(l => l.Title == "Sans page").HasFix);
+        Assert.False(model.UrgentLines.Single(l => l.Title == "Sans page").HasSettingsPage);
+        Assert.False(model.UrgentLines.Single(l => l.Title == "Sans page").HasLink);
+
+        // Le bouton de la correction mène à la page Corrections du bon constat, sans rien appliquer d'autre.
+        model.UrgentLines.Single(l => l.Title == "Au choix").SeeFixCommand!.Execute(null);
+        Assert.Same(choice, seen);
+        return Task.CompletedTask;
+    });
+
+    /// <summary>
+    /// Un point rouge qui a un encadré à lire avant d'agir (BitLocker avant une mise à jour du BIOS) n'ouvre ni la page de Windows ni la page
+    /// web depuis le bloc du haut, où l'encadré n'est pas montré : son bouton mène à la page « À faire vous-même », où l'encadré précède le conseil.
+    /// </summary>
+    [Fact]
+    public void A_red_problem_with_a_callout_leads_to_the_page_that_shows_it_instead_of_opening_a_page() => UiThread.Run(() =>
+    {
+        var bios = TestBench.Finding("M08.essai-bios", FindingStatus.Problem, fixable: false) with
+        {
+            Title = "Mise à jour du BIOS",
+            Severity = Severity.High,
+            SettingsPage = "ms-settings:windowsupdate",
+            Advice = "Mettez à jour le BIOS dès que possible. Page officielle : https://example.org/bios",
+            Callout = "À faire avant de mettre à jour le BIOS : notez votre clé BitLocker.",
+        };
+        var web = TestBench.Finding("M06.web", FindingStatus.Problem, fixable: false) with { Title = "Sur le web", Advice = "Lisez la page https://example.org/aide pour la suite." };
+        var model = new SimpleHomeViewModel();
+        model.ShowResults(SimpleVerdict.From([new ModuleResult("M08", "Essai", [bios, web], TimeSpan.Zero)], null), string.Empty, Day, estimated: false);
+
+        var (_, buttons) = Render(model);
+        var names = buttons.Select(b => (Content: b.Content as string, Name: AutomationProperties.GetName(b))).ToList();
+
+        Assert.Contains(("Lire avant d'agir", "Lire avant d'agir : Mise à jour du BIOS"), names);
+        Assert.DoesNotContain(("Ouvrir dans Windows", "Ouvrir dans Windows : Mise à jour du BIOS"), names);
+        Assert.DoesNotContain(("Ouvrir la page web", "Ouvrir la page web : Mise à jour du BIOS"), names);
+
+        // Le point sans encadré garde son bouton web, et n'a pas celui-ci.
+        Assert.Contains(("Ouvrir la page web", "Ouvrir la page web : Sur le web"), names);
+        Assert.Single(buttons, b => Equals(b.Content, "Lire avant d'agir"));
+
+        // Le bouton ouvre la page, où l'encadré précède le conseil ; rien n'y est appliqué.
+        model.UrgentLines.Single(l => l.Title == "Mise à jour du BIOS").ReadFirstCommand!.Execute(null);
+        Assert.Equal(SimpleStep.DoItYourself, model.Step);
+        Assert.True(model.DoItYourselfLines.Single(l => l.Title == "Mise à jour du BIOS").HasCallout);
+        return Task.CompletedTask;
+    });
+
+    /// <summary>
+    /// Le bloc rouge ne montre que les premières phrases du conseil : l'adresse qui n'y est pas ne donne pas un bouton dont le texte
+    /// ne dit pas quelle page s'ouvre. Le bouton reste à la page « À faire vous-même », qui montre le conseil entier.
+    /// </summary>
+    [Fact]
+    public void A_red_problem_whose_address_is_in_the_cut_part_of_the_advice_keeps_its_web_button_for_the_page() => UiThread.Run(() =>
+    {
+        var cut = TestBench.Finding("M02.essai", FindingStatus.Problem, fixable: false) with
+        {
+            Title = "Écrans bleus répétés",
+            Severity = Severity.High,
+            Advice = "Revenez aux réglages d'origine " + string.Concat(Enumerable.Repeat("de chaque composant ", 14)) + "avant de continuer. Voir la liste : https://example.org/liste",
+        };
+        var model = new SimpleHomeViewModel();
+        model.ShowResults(SimpleVerdict.From([new ModuleResult("M06", "Essai", [cut], TimeSpan.Zero)], null), string.Empty, Day, estimated: false);
+
+        var line = model.UrgentLines.Single();
+        Assert.True(line.HasLink);
+        Assert.False(line.LinkIsShown);
+        Assert.False(line.ShowsWebPageButton);
+        Assert.DoesNotContain("example.org", line.Advice, StringComparison.Ordinal);
+
+        var (_, buttons) = Render(model);
+        Assert.DoesNotContain(buttons, b => Equals(b.Content, "Ouvrir la page web"));
+
+        // Sur la page, le conseil entier est là, avec son bouton.
+        Assert.True(model.DoItYourselfLines.Single().HasLink);
+        model.DoItYourselfCommand.Execute(null);
+        (_, buttons) = Render(model);
+        Assert.Single(buttons, b => Equals(b.Content, "Ouvrir la page web"));
+        return Task.CompletedTask;
+    });
+
+    /// <summary>
+    /// « C'est fait, vérifiez » est sur chaque ligne que la personne peut avoir réglée, dans le bloc rouge comme sur la page « À faire vous-même »,
+    /// avec le titre du point dans son nom ; un ancien plantage, que rien ne règle, n'en a pas.
+    /// </summary>
+    [Fact]
+    public void Each_point_to_do_by_hand_can_be_checked_again_except_a_dated_fact() => UiThread.Run(() =>
+    {
+        var byHand = TestBench.Finding("M06.main", FindingStatus.Problem, fixable: false) with { Title = "À la main", SettingsPage = "ms-settings:display", Severity = Severity.High };
+        var dated = TestBench.Finding("M02.bluescreens", FindingStatus.Problem, fixable: false) with { Title = "Écrans bleus", Severity = Severity.Critical };
+        var orange = TestBench.Finding("M06.orange", FindingStatus.Warning, fixable: false) with { Title = "À surveiller" };
+        var model = new SimpleHomeViewModel();
+        SimpleLine? asked = null;
+        model.Recheck = line =>
+        {
+            asked = line;
+            return Task.CompletedTask;
+        };
+        model.ShowResults(SimpleVerdict.From([new ModuleResult("M06", "Essai", [byHand, dated, orange], TimeSpan.Zero)], null), string.Empty, Day, estimated: false);
+
+        Assert.True(model.UrgentLines.Single(l => l.Title == "À la main").HasRecheck);
+        Assert.False(model.UrgentLines.Single(l => l.Title == "Écrans bleus").HasRecheck);
+        Assert.Equal("C'est fait, vérifiez : À la main", model.UrgentLines.Single(l => l.Title == "À la main").RecheckName);
+
+        // Dans le bloc rouge : un seul bouton, pour le seul point qui se règle à la main ; il relit ce point, sans rien d'autre.
+        var (_, buttons) = Render(model);
+        var red = Assert.Single(buttons, b => Equals(b.Content, "C'est fait, vérifiez"));
+        Assert.Equal("C'est fait, vérifiez : À la main", AutomationProperties.GetName(red));
+        red.Command.Execute(null);
+        Assert.Equal("M06.main", asked!.FindingId);
+        Assert.Equal("M06", asked.ModuleId);
+
+        // Sur la page : un bouton par ligne qui se relit, jamais sur le fait daté.
+        model.DoItYourselfCommand.Execute(null);
+        (_, buttons) = Render(model);
+        var names = buttons.Where(b => Equals(b.Content, "C'est fait, vérifiez")).Select(AutomationProperties.GetName).Order().ToList();
+        Assert.Equal(["C'est fait, vérifiez : À la main", "C'est fait, vérifiez : À surveiller"], names);
         return Task.CompletedTask;
     });
 
