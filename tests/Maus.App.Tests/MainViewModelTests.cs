@@ -668,6 +668,30 @@ public sealed class MainViewModelTests
         Assert.Equal(questions, bench.Questions.Count);
     });
 
+    [Fact]
+    public void Marking_a_finding_updates_the_simple_home_without_moving_it_or_dating_a_new_test() => UiThread.Run(async () =>
+    {
+        using var bench = new TestBench();
+        var finding = TestBench.Finding("M06.a");
+        bench.Results.Add(new("M06", "Effets visuels", [finding, TestBench.Finding("M06.b", FindingStatus.Warning, fixable: false)], TimeSpan.Zero));
+        bench.Plan.Add(TestBench.Change("M06.a"));
+        await bench.ViewModel.RunAuditAsync();
+        var home = bench.ViewModel.SimpleHome;
+        var tested = home.LastTest;
+        Assert.Single(home.OptimizeLines);
+        home.Step = SimpleStep.DoItYourself;
+
+        // Le module relancé rend le constat marqué, et plus aucune correction.
+        bench.Plan.Clear();
+        bench.Results[0] = new("M06", "Effets visuels", [finding with { Status = FindingStatus.Info, AcknowledgedFrom = FindingStatus.Improvable }, TestBench.Finding("M06.b", FindingStatus.Warning, fixable: false)], TimeSpan.Zero);
+        await ((IFindingActions)bench.ViewModel).AcknowledgeAsync("M06", finding, true);
+
+        Assert.Empty(home.OptimizeLines);
+        Assert.Equal("1 chose à réparer", home.Verdict);
+        Assert.Equal(tested, home.LastTest);
+        Assert.Equal(SimpleStep.DoItYourself, home.Step);
+    });
+
     private static JournalSession Session(string id, DateTimeOffset created) => new()
     {
         Id = id,

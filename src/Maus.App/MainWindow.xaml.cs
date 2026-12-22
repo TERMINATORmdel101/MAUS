@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media;
 using Maus.App.Appearance;
+using Maus.Core.Diagnostics;
 using static Maus.Core.Localization.Texts;
 
 namespace Maus.App;
@@ -41,6 +42,9 @@ public partial class MainWindow : Window
             (DataContext as ViewModels.MainViewModel)?.Shutdown();
         };
         SourceInitialized += (_, _) => RestorePlacement();
+
+        // « Ouvrir MAUS » de l'alerte de la semaine ramène cette fenêtre si elle est déjà ouverte : elle montre alors ce que l'alerte annonce.
+        Activated += (_, _) => (DataContext as ViewModels.MainViewModel)?.RefreshWeeklyAuditAsync().Forget("accueil : audit de la semaine");
         Loaded += (_, _) => (DataContext as ViewModels.MainViewModel)?.RestoreView(Maus.App.Appearance.AppearanceManager.Current);
     }
 

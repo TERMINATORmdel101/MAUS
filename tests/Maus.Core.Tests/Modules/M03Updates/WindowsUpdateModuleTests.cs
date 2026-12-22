@@ -487,6 +487,22 @@ public class WindowsUpdateModuleTests
         Assert.Contains("AUOptions = 2", finding.Current, StringComparison.Ordinal);
     }
 
+    /// <summary>La pause et NoAutoUpdate ont aussi leur constat dans le Module 1 ; les deux autres stratégies ne se lisent qu'ici.</summary>
+    [Theory]
+    [InlineData(WindowsUpdateModule.AuPolicyKey, "NoAutoUpdate", 1, false)]
+    [InlineData(WindowsUpdateModule.AuPolicyKey, "AUOptions", 2, true)]
+    [InlineData(WindowsUpdateModule.PolicyKey, "DisableWindowsUpdateAccess", 1, true)]
+    public async Task A_policy_that_no_other_module_reads_is_a_cause_of_its_own(string key, string name, int value, bool expected)
+    {
+        var paused = HealthyRegistry().Set(RegistryHive.LocalMachine, WindowsUpdateModule.UxSettingsKey, "PauseUpdatesExpiryTime", "2030-01-01T00:00:00Z");
+        Assert.False(Get(await Detect(registry: paused), "M03.automatic-updates").HasOwnCause);
+
+        var finding = Get(await Detect(registry: paused.Set(RegistryHive.LocalMachine, key, name, value)), "M03.automatic-updates");
+
+        Assert.Equal(FindingStatus.Warning, finding.Status);
+        Assert.Equal(expected, finding.HasOwnCause);
+    }
+
     [Fact]
     public async Task Unreadable_update_settings_need_admin()
     {

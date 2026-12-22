@@ -34,6 +34,8 @@ public sealed partial class MainViewModel : ObservableObject
     private int _completed;
     /// <summary>Ce que le moteur a dit du PC au dernier audit ; <c>null</c> avant le premier.</summary>
     private EngineSnapshot? _lastContext;
+    /// <summary>L'heure à laquelle cet audit s'est terminé.</summary>
+    private DateTimeOffset _auditAt;
     private bool _laptopQuestionAsked;
 
     public MainViewModel()
@@ -264,7 +266,9 @@ public sealed partial class MainViewModel : ObservableObject
             OnPropertyChanged(nameof(SelectedModule));
 
             _lastContext = context;
+            _auditAt = DateTimeOffset.Now;
             fresh = true;
+            ForgetMissedAlert();
 
             OnPropertyChanged(nameof(HasAudit));
             OnPropertyChanged(nameof(IsFirstAudit));
@@ -272,6 +276,7 @@ public sealed partial class MainViewModel : ObservableObject
             context = await WithCurrentChoicesAsync(_lastContext);
             LoadChoices(context);
             await RefreshNewPartAsync(null, afterAudit: true);
+            await RememberTestAsync(_auditAt);
 
             // « Refermer les droits » après la fin de l'audit : la suite passerait par le moteur, et ferait revenir l'invite de
             // Windows juste après la fermeture demandée. Cet audit finit donc comme un audit sans droits ; un clic le refera.

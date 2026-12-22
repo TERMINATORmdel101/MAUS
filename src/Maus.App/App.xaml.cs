@@ -645,21 +645,20 @@ public partial class App : Application
                 });
             }
 
-            // La notification mène à ce résumé : marqué « semaine » (sans réseau), il ne se compare pas aux audits lancés à la main.
-            if (Maus.Core.Reporting.AuditSnapshot.ForWeeklyAudit(results, context.Windows.FullBuild, DateTimeOffset.Now, complete) is { } summary)
+            // La notification mène à ce résumé, même si un module n'a pas pu être vérifié : marqué « semaine » (sans réseau), il ne se
+            // compare pas aux audits lancés à la main.
+            var summary = Maus.Core.Reporting.AuditSnapshot.ForWeeklyAudit(results, context.Windows.FullBuild, DateTimeOffset.Now, complete);
+            await Task.Run(() =>
             {
-                await Task.Run(() =>
+                try
                 {
-                    try
-                    {
-                        Maus.Core.Reporting.AuditSnapshotStore.CreateDefault().Add(summary);
-                    }
-                    catch (Exception ex) when (ex is not OutOfMemoryException)
-                    {
-                        // Résumé non écrit : la notification dit quand même ce qu'elle a trouvé.
-                    }
-                });
-            }
+                    Maus.Core.Reporting.AuditSnapshotStore.CreateDefault().Add(summary);
+                }
+                catch (Exception ex) when (ex is not OutOfMemoryException)
+                {
+                    // Résumé non écrit : la notification dit quand même ce qu'elle a trouvé.
+                }
+            });
 
             await Task.Run(() => attempts.Finish(startedAt, DateTimeOffset.Now, [.. Maus.Core.Reporting.HealthScore.UncheckedModules(results).Select(m => m.Title)]));
 

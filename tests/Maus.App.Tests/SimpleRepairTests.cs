@@ -63,7 +63,7 @@ public sealed class SimpleRepairTests
 
         Assert.Equal(["M06.panne", "M06.veille.service"], Ids(bench));
         Assert.All(bench.ViewModel.SimpleRepairChoices, c => Assert.True(c.IsSelected));
-        Assert.Equal("Titre de M06.veille", bench.ViewModel.SimpleRepairChoices[1].Why);
+        Assert.Equal("Pourquoi", bench.ViewModel.SimpleRepairChoices[1].Why);
         Assert.True(bench.ViewModel.IsSimpleRepairConfirming);
         Assert.True(bench.ViewModel.CanConfirmSimpleRepair);
         Assert.Equal("Réparer 2 choses", bench.ViewModel.SimpleRepairTitle);
@@ -428,6 +428,56 @@ public sealed class SimpleRepairTests
         Assert.Equal(1, Count(bench, nameof(IMausEngine.ApplyAsync)));
         Assert.DoesNotContain(bench.Questions, q => q.Title == "Appliquer les corrections ?");
         Assert.Equal(SimpleStep.Done, home.Step);
+    });
+
+    [Fact]
+    public void Each_line_of_the_sheet_says_why_and_what_the_fix_can_cost() => UiThread.Run(async () =>
+    {
+        const string slower = "L'allumage peut être un peu plus lent.";
+        SettingWrite[] policy = [new(SettingKey.Registry("HKLM", @"SOFTWARE\Policies\Exemple", "Valeur"), SettingValue.Dword(1))];
+        using var bench = Bench(new Rights { Open = true });
+        bench.Results.Add(new("M04", "Vie privée", [TestBench.Finding("M04.strategie", FindingStatus.Problem)], TimeSpan.Zero));
+        bench.Plan[bench.Plan.FindIndex(c => c.Id == "M06.panne")] = TestBench.Change("M06.panne") with { Risk = slower };
+        bench.Plan[bench.Plan.FindIndex(c => c.Id == "M06.veille.service")] = TestBench.Change("M06.veille.service") with
+        {
+            FindingId = "M06.veille", Writes = policy, Risk = PlannedChange.WithPolicyRisk("L'historique disparaît.", setsPolicy: true),
+        };
+        bench.Plan.Add(TestBench.Change("M04.strategie") with { Writes = policy, Risk = PlannedChange.WithPolicyRisk(null, setsPolicy: true) });
+        await bench.ViewModel.RunAuditAsync();
+        var home = bench.ViewModel.SimpleHome;
+
+        await home.Prepare!(SimpleFamily.Repair);
+
+        var line = home.ConfirmLines.Single(l => l.Title == "Corriger M06.panne");
+        Assert.Equal("Pourquoi", line.Why);
+        Assert.Equal("À savoir : " + slower, line.Risk);
+        Assert.Contains(slower, line.Help, StringComparison.Ordinal);
+
+        // L'avis sur les stratégies de Windows est donné une fois, en bas de la feuille : une ligne ne garde que son risque propre.
+        Assert.Equal("À savoir : L'historique disparaît.", home.ConfirmLines.Single(l => l.Title == "Corriger M06.veille.service").Risk);
+        Assert.False(home.ConfirmLines.Single(l => l.Title == "Corriger M04.strategie").HasRisk);
+        Assert.True(home.HasConfirmPolicyNotice);
+    });
+
+    [Fact]
+    public void See_the_fix_shows_that_one_alone_checked_and_applies_nothing() => UiThread.Run(async () =>
+    {
+        using var bench = Bench(new Rights { Open = true });
+        await bench.ViewModel.RunAuditAsync();
+        var home = bench.ViewModel.SimpleHome;
+        Assert.True(bench.ViewModel.SelectedCount > 1);
+
+        home.DoItYourselfLines.Single(l => l.Title == "Titre de M06.expert").SeeFixCommand!.Execute(null);
+
+        Assert.Equal(MainViewModel.TabFixes, bench.ViewModel.SelectedTab);
+        Assert.Equal(["M06.expert"], bench.ViewModel.Changes.Where(c => c.IsSelected).Select(c => c.Change.Id));
+        Assert.EndsWith("Les autres corrections ont été décochées.", bench.ViewModel.StatusText, StringComparison.Ordinal);
+        Assert.Equal(0, Count(bench, nameof(IMausEngine.ApplyAsync)));
+        Assert.Empty(bench.Questions);
+
+        // La feuille de l'accueil simple garde son propre choix.
+        Assert.True(await bench.ViewModel.PrepareSimpleRepairAsync(SimpleFamily.Repair));
+        Assert.Equal(["M06.panne", "M06.veille.service"], Ids(bench));
     });
 
     [Fact]

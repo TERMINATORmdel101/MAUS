@@ -294,6 +294,7 @@ public sealed partial class MainViewModel
         {
             _lastContext = _lastContext with { Preferences = updated };
             await RefreshModulesAsync(moduleIds);
+            RefreshSimpleResults();
             StatusText = IsLimitedAudit ? T("Choix enregistré : il compte à partir du prochain audit.") : T("Choix enregistré : les constats et les corrections sont mis à jour.");
         }
 

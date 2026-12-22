@@ -53,13 +53,14 @@ public sealed record AuditSnapshot(DateTimeOffset At, string Build, int Score, I
         results.SelectMany(r => r.Findings).FirstOrDefault(f => f.Id == findingId)?.Followed;
 
     /// <summary>
-    /// Résumé de l'audit de la semaine ; <c>null</c> pour un score partiel (module en erreur ou en délai dépassé). Sans droits
-    /// (le cas normal : la tâche n'en a pas), des contrôles restent gris : le résumé garde les constats lus, pas de chiffre.
+    /// Résumé de l'audit de la semaine. Sans droits (le cas normal : la tâche n'en a pas), des contrôles restent gris : le résumé garde
+    /// les constats lus, pas de chiffre. Un module en erreur ou en délai dépassé le rend partiel (<see cref="IsPartial"/>) : il est gardé
+    /// quand même, l'alerte de cet audit y mène.
     /// </summary>
-    public static AuditSnapshot? ForWeeklyAudit(IReadOnlyCollection<ModuleResult> results, string build, DateTimeOffset at, bool elevated)
+    public static AuditSnapshot ForWeeklyAudit(IReadOnlyCollection<ModuleResult> results, string build, DateTimeOffset at, bool elevated)
     {
         var summary = From(results, build, at);
-        return summary.IsPartial ? null : summary with { Score = elevated ? summary.Score : NoScore, Weekly = true };
+        return summary with { Score = elevated ? summary.Score : NoScore, Weekly = true };
     }
 }
 
@@ -198,12 +199,29 @@ public sealed class AuditSnapshotStore(string path, Action<TimeSpan>? wait = nul
         // JSON valide mais vidé de son contenu : traité comme un fichier illisible.
         list => !list.Exists(s => s?.Findings is null || s.Findings.Any(f => f?.Id is null || f.ModuleId is null || !Enum.IsDefined(f.Status))),
 
-        // Les audits de la semaine sont comptés à part : ils ne poussent pas dehors les audits à comparer.
-        all => ToCompare([.. all.Where(s => !s.Weekly)]).Concat(all.Where(s => s.Weekly).TakeLast(KeepWeekly)).OrderBy(s => s.At),
+        // Les audits de la semaine sont comptés à part : ils ne poussent pas dehors les audits à comparer. Un audit de la semaine partiel
+        // ne sert qu'à montrer ce que le dernier a trouvé : un seul est gardé, en plus des complets.
+        all => ToCompare([.. all.Where(s => !s.Weekly)])
+            .Concat(all.Where(s => s is { Weekly: true, IsPartial: false }).TakeLast(KeepWeekly))
+            .Concat(all.Where(s => s is { Weekly: true, IsPartial: true }).TakeLast(1))
+            .OrderBy(s => s.At),
         Clean);
 
     public static AuditSnapshotStore CreateDefault() =>
         new(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MAUS", "audit-snapshots.json"));
+
+    /// <summary>Date de la dernière écriture du fichier, pour ne le relire que s'il a changé ; <c>null</c> si elle ne se lit pas.</summary>
+    public DateTime? WrittenAt()
+    {
+        try
+        {
+            return File.GetLastWriteTimeUtc(path);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
 
     /// <summary>Audits gardés, du plus ancien au plus récent ; vide si le fichier est absent ou illisible.</summary>
     public IReadOnlyList<AuditSnapshot> Load() => _file.Load();

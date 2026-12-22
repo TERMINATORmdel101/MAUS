@@ -73,6 +73,7 @@ public sealed class FixEngine
         Fixable = false,
         Measures = null,
         Explanation = T("Lu dans le profil du compte administrateur qui a ouvert MAUS, pas dans le vôtre : MAUS ne le juge pas et ne le corrige pas ici."),
+        Reason = null,
         ExplanationHasPcData = false,
         Advice = T("Pour votre propre profil, vérifiez ce réglage dans Paramètres. Si votre compte est administrateur, fermez MAUS et rouvrez-le normalement depuis votre session."),
     };

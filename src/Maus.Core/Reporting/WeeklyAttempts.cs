@@ -11,9 +11,8 @@ public sealed record WeeklyAttempt(DateTimeOffset At, IReadOnlyList<string>? Unc
 
 /// <summary>
 /// Trace des audits de la semaine qui ne sont pas allés au bout : notée au début, retirée si tout a été lu. Un résumé incomplet
-/// n'est pas gardé avec les autres (<see cref="AuditSnapshot.ForWeeklyAudit"/>) : comparé, il cacherait une nouveauté, et il
-/// prendrait la place d'un audit complet. Cette trace n'a donc ni constat ni score. Elle ne sert qu'à la page Suivi, aucune décision
-/// n'en dépend, et une erreur d'écriture n'empêche jamais l'audit.
+/// (<see cref="AuditSnapshot.IsPartial"/>) n'est pas comparé aux autres : il cacherait une nouveauté. Cette trace n'a ni constat ni
+/// score. Elle ne sert qu'à la page Suivi, aucune décision n'en dépend, et une erreur d'écriture n'empêche jamais l'audit.
 /// </summary>
 public sealed class WeeklyAttempts(string path, Action<TimeSpan>? wait = null)
 {

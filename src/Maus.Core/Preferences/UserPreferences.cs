@@ -170,6 +170,12 @@ public sealed record UserPreferences
     /// <summary>Dernière fois que la carte « Les audits de la semaine » de la page Suivi a vraiment été vue ; <c>null</c> avant. Sert à l'affichage seulement.</summary>
     public DateTimeOffset? LastFollowVisit { get; init; }
 
+    /// <summary>
+    /// Fin du dernier test lancé par la personne, avec ou sans droits, pour « Dernier test : … » ; <c>null</c> avant. Un test sans droits
+    /// peut ne laisser aucune autre trace. Sert à l'affichage seulement.
+    /// </summary>
+    public DateTimeOffset? LastTestAt { get; init; }
+
     /// <summary>Carte « MAUS a 3 mois » déjà apparue : sa petite fête ne se rejoue pas. Sert à l'affichage seulement.</summary>
     public bool ThreeMonthsCardSeen { get; init; }
 

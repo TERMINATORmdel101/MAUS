@@ -165,6 +165,88 @@ public class SimpleVerdictTests
         Assert.Equal(1, verdict.ToRepairCount);
     }
 
+    [Fact]
+    public void One_subject_seen_by_two_modules_is_one_thing_to_repair()
+    {
+        // Secure Boot coupé, lu par M01 et par M08 : une seule cause, une seule ligne, comme dans l'onglet Constats.
+        var verdict = SimpleVerdict.From([Module("M01", Found("M01.secure-boot", FindingStatus.Warning)), Module("M08", Found("M08.secure-boot", FindingStatus.Warning))], []);
+        Assert.Equal("1 chose à réparer", verdict.Headline);
+        Assert.Single(verdict.DoItYourself);
+
+        // Certificats 2023, lus trois fois par M08 : la ligne la plus grave reste, à côté d'un autre problème.
+        verdict = SimpleVerdict.From(
+            [Module("M08", Found("M08.ca2023-status", FindingStatus.Improvable, Severity.Low), Found("M08.ca2023-error", FindingStatus.Warning), Found("M08.secure-boot-events", FindingStatus.Improvable, Severity.Low), Found("M08.dbdefault", FindingStatus.Warning))],
+            []);
+        Assert.Equal(["M08.ca2023-error", "M08.dbdefault"], verdict.DoItYourself.Select(l => l.FindingId));
+        Assert.Equal(2, verdict.ToRepairCount);
+        Assert.Equal(0, verdict.ToOptimizeCount);
+    }
+
+    [Fact]
+    public void A_finding_with_its_own_cause_keeps_its_line_next_to_the_repair_of_the_same_subject()
+    {
+        // Longue pause, que MAUS lève : le Module 3 ne dit rien de plus, une seule ligne.
+        var pause = Found("M01.wu-pause", FindingStatus.Problem, Severity.High, fixable: true);
+        var automatic = Found("M03.automatic-updates", FindingStatus.Warning);
+        var verdict = SimpleVerdict.From([Module("M01", pause), Module("M03", automatic)], [Change("M01.wu-pause")]);
+        Assert.Equal(["M01.wu-pause"], verdict.Repair.Select(l => l.FindingId));
+        Assert.Empty(verdict.DoItYourself);
+
+        // Et, en plus, une stratégie que lui seul signale : lever la pause n'y change rien, la personne doit le savoir.
+        ModuleResult[] both = [Module("M01", pause), Module("M03", automatic with { HasOwnCause = true })];
+        foreach (var changes in new PlannedChange[]?[] { [Change("M01.wu-pause")], null })
+        {
+            verdict = SimpleVerdict.From(both, changes);
+            Assert.Equal(["M01.wu-pause"], verdict.Repair.Select(l => l.FindingId));
+            Assert.Equal(["M03.automatic-updates"], verdict.DoItYourself.Select(l => l.FindingId));
+            Assert.Equal(2, verdict.ToRepairCount);
+        }
+    }
+
+    [Fact]
+    public void The_line_kept_for_a_subject_is_the_one_maus_can_fix_but_never_hides_a_problem()
+    {
+        // Services de Windows Update : M01 sait les réparer, M03 ne fait que les signaler, même plus gravement.
+        ModuleResult[] results =
+        [
+            Module("M01", Found("M01.wu-services", FindingStatus.Warning)),
+            Module("M03", Found("M03.update-services", FindingStatus.Problem)),
+        ];
+        var verdict = SimpleVerdict.From(results, [Change("M01.wu-services.wuauserv", "M01.wu-services")]);
+        Assert.Equal(["M01.wu-services"], verdict.Repair.Select(l => l.FindingId));
+        Assert.Single(verdict.RepairChanges);
+        Assert.Empty(verdict.DoItYourself);
+
+        // Sans correction préparée : la plus grave.
+        Assert.Equal(["M03.update-services"], SimpleVerdict.From(results, []).DoItYourself.Select(l => l.FindingId));
+
+        // Une optimisation, même corrigeable, ne prend jamais la place de ce qui ne va pas.
+        verdict = SimpleVerdict.From(
+            [Module("M01", Found("M01.wu-services", FindingStatus.Improvable)), Module("M03", Found("M03.update-services", FindingStatus.Problem))],
+            [Change("M01.wu-services.wuauserv", "M01.wu-services")]);
+        Assert.Equal(1, verdict.ToRepairCount);
+        Assert.Equal(["M03.update-services"], verdict.DoItYourself.Select(l => l.FindingId));
+
+        // Un constat marqué « voulu » ne cache pas l'autre.
+        var wanted = Found("M01.secure-boot", FindingStatus.Info) with { AcknowledgedFrom = FindingStatus.Warning };
+        Assert.Equal(1, SimpleVerdict.From([Module("M01", wanted), Module("M08", Found("M08.secure-boot", FindingStatus.Warning))], []).ToRepairCount);
+    }
+
+    [Fact]
+    public void The_points_left_to_the_user_say_what_they_weigh_in_the_total()
+    {
+        Finding[] findings = [Found("M01.a", FindingStatus.Problem), Found("M01.b", FindingStatus.Improvable), Found("M01.c", FindingStatus.Improvable), Found("M01.d", FindingStatus.Warning)];
+        var verdict = SimpleVerdict.From([Module("M01", findings)], [Change("M01.a"), Change("M01.b")]);
+
+        Assert.Equal("2 choses à réparer, 2 à optimiser", verdict.Verdict);
+        Assert.Equal("Déjà dans le total du haut : 1 chose à réparer, 1 à optimiser.", verdict.DoItYourselfShareText);
+        Assert.Equal("Déjà dans le total du haut : 1 à optimiser.", SimpleVerdict.From([Module("M01", findings)], [Change("M01.a"), Change("M01.b"), Change("M01.d")]).DoItYourselfShareText);
+
+        // Rien à faire soi-même, ou un titre sans nombre (« Votre PC va bien ») : rien à expliquer.
+        Assert.Null(SimpleVerdict.From([Module("M01", findings[0])], [Change("M01.a")]).DoItYourselfShareText);
+        Assert.Null(SimpleVerdict.From([Module("M01", findings[1])], []).DoItYourselfShareText);
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
@@ -204,11 +286,13 @@ public class SimpleVerdictTests
             Assert.Equal(2, verdict.ToRepairCount);
         }
 
-        // MAUS ne répare pas ces services (constat absent, « voulu », ou aucune correction permise) : le point reste à faire soi-même.
+        // MAUS ne répare pas ces services (constat absent ou « voulu ») : le point reste à faire soi-même.
         var wanted = Module("M01", Found("M01.wu-services", FindingStatus.Info) with { AcknowledgedFrom = FindingStatus.Problem });
         Assert.Contains(SimpleVerdict.From([same], plan).DoItYourself, l => l.FindingId == "M03.update-services");
         Assert.Contains(SimpleVerdict.From([wanted, same], plan).DoItYourself, l => l.FindingId == "M03.update-services");
-        Assert.Contains(SimpleVerdict.From([repaired, same], plan, fixesBlocked: true).DoItYourself, l => l.FindingId == "M03.update-services");
+
+        // Aucune correction permise sur ce PC : le sujet reste à faire soi-même, dit une seule fois.
+        Assert.Equal(["M01.wu-services", "M03.defender-signatures"], SimpleVerdict.From([repaired, same], plan, fixesBlocked: true).DoItYourself.Select(l => l.FindingId));
     }
 
     [Fact]

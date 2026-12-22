@@ -259,9 +259,13 @@ public static class ScheduledAudit
 
     public static IReadOnlyList<string> QueryArguments() => ["/Query", "/TN", TaskName];
 
-    /// <summary>Problèmes rouges qui justifient de déranger l'utilisateur (les constats « voulus » n'en font plus partie).</summary>
+    /// <summary>
+    /// Problèmes rouges qui justifient de déranger l'utilisateur (les constats « voulus » n'en font plus partie). Un même sujet vu par
+    /// deux modules compte une fois, comme sur la carte que l'alerte ouvre.
+    /// </summary>
     public static IReadOnlyList<Finding> WorthNotifying(IEnumerable<ModuleResult> results) =>
-        results.SelectMany(r => r.Findings).Where(f => f.Status == FindingStatus.Problem).ToList();
+        results.SelectMany(r => r.Findings).Where(f => f.Status == FindingStatus.Problem)
+            .DistinctBy(f => Reporting.HealthScore.SubjectOf(f.Id) ?? f.Id, StringComparer.Ordinal).ToList();
 
     /// <summary>
     /// Résumé d'un audit sans problème rouge, pour qui a choisi d'être prévenu à chaque fois. Sans score (le cas normal : la tâche

@@ -44,6 +44,10 @@ public class StartupAppsModuleTests
         Assert.Equal("désactivé", steam.Expected);
         Assert.True(steam.Fixable);
         Assert.Contains("mises à jour des jeux", steam.Explanation, StringComparison.Ordinal);
+
+        // L'accueil simple donne ce que la personne perd, pas la source ni la commande par lesquelles l'explication commence.
+        Assert.StartsWith("Source : ", steam.Explanation, StringComparison.Ordinal);
+        Assert.StartsWith("En le désactivant, vous perdez : les mises à jour des jeux", Maus.Core.Simple.SimpleVerdict.WhyOf(steam), StringComparison.Ordinal);
         Assert.Null(steam.SettingsPage);
         Assert.Contains("1 à désactiver sans problème", findings.Single(f => f.Id == "M12.summary").Current, StringComparison.Ordinal);
         Assert.Equal("ms-settings:startupapps", findings.Single(f => f.Id == "M12.summary").SettingsPage);
@@ -193,6 +197,7 @@ public class StartupAppsModuleTests
         var entry = findings.Single(f => f.Id == "M12.hkcu-run-oldtool");
         Assert.Equal(FindingStatus.Improvable, entry.Status);
         Assert.Contains("n'existe plus", entry.Explanation, StringComparison.Ordinal);
+        Assert.StartsWith("Le programme visé n'existe plus", Maus.Core.Simple.SimpleVerdict.WhyOf(entry), StringComparison.Ordinal);
         Assert.Equal("activé · programme introuvable", entry.Current);
         Assert.Equal("ms-settings:startupapps", entry.SettingsPage);
     }
@@ -215,6 +220,11 @@ public class StartupAppsModuleTests
         Assert.Equal(Severity.Medium, entry.Severity);
         Assert.Equal("Suspect", entry.Category);
         Assert.Contains(reason, entry.Explanation, StringComparison.Ordinal);
+
+        // « À faire vous-même » dit le motif, pas la source de l'entrée.
+        var why = Maus.Core.Simple.SimpleVerdict.WhyOf(entry);
+        Assert.StartsWith("Signal d'alerte : ", why, StringComparison.Ordinal);
+        Assert.Contains(reason, why, StringComparison.Ordinal);
         Assert.Contains("Module 1", entry.Advice, StringComparison.Ordinal);
         Assert.Equal("ms-settings:startupapps", entry.SettingsPage);
         Assert.False(entry.Fixable);

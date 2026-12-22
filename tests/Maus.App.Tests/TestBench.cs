@@ -104,6 +104,7 @@ internal sealed class FakeShell : IShellProcesses
 internal sealed class TestBench : IDisposable
 {
     private readonly string _folder = Directory.CreateTempSubdirectory("maus-vm-").FullName;
+    private readonly AuditHistories _histories;
 
     /// <param name="kept">Audits déjà gardés sur ce PC à l'ouverture de la fenêtre.</param>
     public TestBench(params AuditSnapshot[] kept)
@@ -126,12 +127,13 @@ internal sealed class TestBench : IDisposable
         Fake.Answers["RunModuleAsync"] = args => Results.Find(r => r.ModuleId == (string)args[0]!);
         Fake.Answers["BrowseJournalAsync"] = _ => new JournalListing(Sessions, 0);
         Fake.Answers["GetScheduleAsync"] = _ => new ScheduleState(null, null);
-        ViewModel = new MainViewModel(new AuditHistories(
+        _histories = new AuditHistories(
             new BenchmarkHistory(Path.Combine(_folder, "health.json")),
             new BenchmarkHistory(Path.Combine(_folder, "measures.json")),
             snapshots,
             HealthLog: new Maus.Core.Follow.HealthLogStore(HealthLogPath),
-            HealthNotes: new Maus.Core.Follow.HealthNoteStore(HealthNotesPath)))
+            HealthNotes: new Maus.Core.Follow.HealthNoteStore(HealthNotesPath));
+        ViewModel = new MainViewModel(_histories)
         {
             Engine = engine,
             PreferencesStore = Store,
@@ -171,6 +173,9 @@ internal sealed class TestBench : IDisposable
         };
     }
 
+    /// <summary>MAUS fermé puis rouvert : une autre fenêtre, sur les mêmes fichiers.</summary>
+    public MainViewModel Reopen(MissedAlertNote? missed = null) => new(_histories with { MissedAlert = missed }) { Engine = Engine, PreferencesStore = Store };
+
     /// <summary>Fils sur lesquels un retour de fréquence d'écran a été demandé.</summary>
     public System.Collections.Concurrent.ConcurrentBag<int> RefreshUndoThreads { get; } = [];
 
@@ -204,6 +209,9 @@ internal sealed class TestBench : IDisposable
 
     /// <summary>Fichiers d'historique écrits : scores, mesures, résumés d'audit.</summary>
     public IEnumerable<string> HistoryFiles => Directory.GetFiles(_folder).Select(Path.GetFileName)!;
+
+    /// <summary>L'audit de la semaine se fait dans un autre processus : il écrit son résumé pendant que cette fenêtre est ouverte.</summary>
+    public void AddKept(AuditSnapshot snapshot) => new AuditSnapshotStore(Path.Combine(_folder, "snapshots.json")).Add(snapshot);
 
     public IReadOnlyList<AuditSnapshot> KeptSnapshots => new AuditSnapshotStore(Path.Combine(_folder, "snapshots.json")).Load();
 

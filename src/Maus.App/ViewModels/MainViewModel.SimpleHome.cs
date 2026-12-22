@@ -1,7 +1,9 @@
 using System.ComponentModel;
 using System.Windows;
 using Maus.App.Views;
+using Maus.Core;
 using Maus.Core.Fixes;
+using Maus.Core.Preferences;
 using Maus.Core.Simple;
 using static Maus.Core.Localization.Texts;
 
@@ -84,6 +86,7 @@ public sealed partial class MainViewModel
 
     private SimpleHomeViewModel CreateSimpleHome()
     {
+        var lastTest = LastTestStarted();
         var home = new SimpleHomeViewModel
         {
             UnsignedNote = ElevationOfferWindow.IsUnsignedCopy(Environment.ProcessPath)
@@ -103,6 +106,11 @@ public sealed partial class MainViewModel
                 SelectedTab = TabFindings;
                 return Task.CompletedTask;
             },
+            SeeFix = finding =>
+            {
+                SeeFixFromSimpleHome(finding);
+                return Task.CompletedTask;
+            },
             MoreTools = () =>
             {
                 ShowMoreTools();
@@ -111,7 +119,8 @@ public sealed partial class MainViewModel
         };
         home.NeedsPermission = !ElevationState.Current.IsFull;
         home.MoreToolsShown = _moreTools;
-        home.LastTest = _lastAudit?.At;
+        home.LastTest = lastTest;
+        ShowWeeklyProblems(home, lastTest);
         PropertyChanged += OnMainChangedForSimpleHome;
 
         // Un audit déjà fait dans cette ouverture (mode technicien quitté, par exemple) : son constat, pas l'écran de départ.
@@ -198,7 +207,8 @@ public sealed partial class MainViewModel
     }
 
     /// <summary>Le constat de l'écran simple, d'après le dernier audit (et ses corrections, s'il s'est fait avec les droits).</summary>
-    private void ShowSimpleResults(SimpleHomeViewModel home)
+    /// <param name="stay">Remplir de nouveau les listes sans changer d'étape : le test n'a pas été refait, l'écran n'a pas à bouger.</param>
+    private void ShowSimpleResults(SimpleHomeViewModel home, bool stay = false)
     {
         // PC géré par une organisation (ou gestion illisible) : le moteur refuse toute correction. L'écran ne promet donc rien, ne
         // montre ni « Réparer » ni « Optimiser », et dit pourquoi.
@@ -208,10 +218,41 @@ public sealed partial class MainViewModel
             : IsScorePartial ? T("Score : {0} sur 100 (audit partiel).", Score)
             : T("Score : {0} sur 100.", Score);
         home.NeedsPermission = !ElevationState.Current.IsFull;
-        home.ShowResults(verdict, scoreText, DateTimeOffset.Now, estimated: IsLimitedAudit, score: HasScore ? Score : null);
-        if (blocked)
+        home.WantedNote = WantedNote();
+        home.ShowResults(verdict, scoreText, _auditAt, estimated: IsLimitedAudit, score: HasScore ? Score : null, stay);
+        ShowWeeklyProblems(home, _auditAt);
+        if (blocked && !stay)
         {
             home.BackToResults(BlockingReason);
+        }
+    }
+
+    /// <summary>La carte des problèmes de l'audit de la semaine : seulement s'il est le dernier audit gardé et qu'aucun test n'a été fait depuis.</summary>
+    private void ShowWeeklyProblems(SimpleHomeViewModel home, DateTimeOffset? lastTest)
+    {
+        home.WeeklyProblemsTitle = LastAuditTitle;
+        home.WeeklyProblems = _lastAudit is { Weekly: true } audit && (lastTest is null || lastTest < audit.At) ? _lastAuditProblems : [];
+    }
+
+    /// <summary>
+    /// Un test sans droits ne relit pas les marques « voulu » : la copie de l'utilisateur sert seulement à dire pourquoi un point marqué
+    /// revient, jamais à le cacher.
+    /// </summary>
+    private string? WantedNote() =>
+        IsLimitedAudit && _lastContext is { } context
+            && _results.SelectMany(r => r.Findings).Any(f => IsPriority(f.Status) && context.Preferences.Acknowledged.Any(a => a.FindingId == f.Id))
+            ? T("Un point que vous avez marqué « voulu » peut revenir ici : MAUS ne relit vos marques qu'avec votre autorisation.")
+            : null;
+
+    /// <summary>
+    /// Un choix fait ailleurs (« voulu », profil…) vient de changer les constats : l'écran simple suit. Pendant un test ou une réparation,
+    /// rien : la fin de ce travail remplit l'écran.
+    /// </summary>
+    private void RefreshSimpleResults()
+    {
+        if (_simpleHome is { HasResults: true } home && HasAudit && !IsRunning && !_simpleBusy)
+        {
+            ShowSimpleResults(home, stay: true);
         }
     }
 
@@ -254,16 +295,37 @@ public sealed partial class MainViewModel
             }
 
             // La feuille est la seule confirmation : elle reprend ce que disait la fenêtre habituelle (avertissements, moment de
-            // l'effet, stratégies de Windows ; le rappel légal est écrit sur la feuille).
+            // l'effet, stratégies de Windows ; le rappel légal est écrit sur la feuille), et le « À savoir » de l'onglet Corrections.
             home.OpenConfirm(
                 family,
                 SimpleRepairChoices.Select(c => new SimpleRow(c.Title, c.Why, undoable: true, tag: c, warning: WarningOf(c.Change),
-                    effect: c.Change.Effect == ChangeEffect.Immediate ? null : Maus.Core.Reporting.Labels.Of(c.Change.Effect))),
+                    effect: c.Change.Effect == ChangeEffect.Immediate ? null : Maus.Core.Reporting.Labels.Of(c.Change.Effect),
+                    risk: c.Change.RiskWithoutPolicy() is { } risk ? T("À savoir : {0}", risk) : null)),
                 policyNotice: SimpleRepairChoices.Any(c => c.Change.SetsPolicy) ? PlannedChange.PolicyNotice : null);
         }
         finally
         {
             _simpleBusy = false;
+        }
+    }
+
+    /// <summary>
+    /// « Voir la correction » (« À faire vous-même ») : le chemin de « Corriger » dans les Constats, qui n'applique rien. La personne
+    /// vient pour cette correction-là : les autres, cochées d'avance dans l'onglet, sont décochées et la phrase d'état le dit, pour
+    /// que « Appliquer la sélection » ne prenne que ce qu'elle a choisi.
+    /// </summary>
+    private void SeeFixFromSimpleHome(Finding finding)
+    {
+        var others = Changes.Except(ChangesFor(finding)).Where(c => c.IsSelected).ToList();
+        foreach (var change in others)
+        {
+            change.IsSelected = false;
+        }
+
+        ((IFindingActions)this).Fix(finding);
+        if (others.Count > 0)
+        {
+            StatusText += " " + T("Les autres corrections ont été décochées.");
         }
     }
 
@@ -341,12 +403,41 @@ public sealed partial class MainViewModel
         }
     }
 
-    /// <summary>Le dernier audit gardé, pour « Dernier test : … » dès l'ouverture (jamais présenté comme l'état actuel).</summary>
-    private void ShowLastTestOnSimpleHome()
+    /// <summary>
+    /// Le dernier audit lancé par la personne, pour « Dernier test : … » dès l'ouverture ; jamais celui de la semaine. Un test sans droits
+    /// ne laisse pas de résumé, et pas toujours une ligne du carnet de santé : sa date est aussi gardée avec les choix d'affichage. La plus
+    /// récente des trois dates compte.
+    /// </summary>
+    private DateTimeOffset? LastTestStarted()
     {
-        if (_simpleHome is { } home && _lastAudit is { } last)
+        var kept = _snapshots.LastOrDefault(s => !s.Weekly)?.At;
+        var noted = _histories.HealthLog?.Load().LastOrDefault(e => !e.Weekly && e.Cooling is null)?.At;
+        return new[] { kept, noted, RememberedTest() }.Max();
+    }
+
+    private DateTimeOffset? RememberedTest()
+    {
+        try
         {
-            home.LastTest ??= last.At;
+            // Fichier modifiable : une date à venir n'est pas celle d'un test.
+            return PreferencesStore.Load().LastTestAt is { } at && Maus.Core.Platform.StoredValues.IsPastDate(at) ? at : null;
+        }
+        catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException or InvalidOperationException or JournalUnsafeException or Maus.Core.Engine.Broker.EngineException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>Garde la date de ce test avec les choix d'affichage. Un échec est sans conséquence : l'écran dira une date plus ancienne à la prochaine ouverture.</summary>
+    private async Task RememberTestAsync(DateTimeOffset at)
+    {
+        try
+        {
+            await Task.Run(() => PreferencesStore.Update(p => p with { LastTestAt = at }));
+        }
+        catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException or InvalidOperationException or JournalUnsafeException or Maus.Core.Engine.Broker.EngineException)
+        {
+            Maus.Core.Diagnostics.Breadcrumbs.Add("date du dernier test non enregistrée");
         }
     }
 }

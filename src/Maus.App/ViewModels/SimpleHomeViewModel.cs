@@ -1,6 +1,8 @@
 using System.Collections.ObjectModel;
 using System.Windows.Input;
+using Maus.Core;
 using Maus.Core.Fixes;
+using Maus.Core.Reporting;
 using Maus.Core.Simple;
 using static Maus.Core.Localization.Texts;
 
@@ -19,7 +21,7 @@ public enum SimpleStep
 }
 
 /// <summary>Une ligne de l'écran simple : un titre court, le « pourquoi » et, pour « À faire vous-même », la marche à suivre.</summary>
-public sealed class SimpleRow(string title, string why, bool undoable = false, object? tag = null, string? advice = null, string? warning = null, string? effect = null) : ObservableObject
+public sealed class SimpleRow(string title, string why, bool undoable = false, object? tag = null, string? advice = null, string? warning = null, string? effect = null, string? risk = null) : ObservableObject
 {
     private bool _isChecked = true;
 
@@ -42,6 +44,56 @@ public sealed class SimpleRow(string title, string why, bool undoable = false, o
 
     public bool HasAdvice => !string.IsNullOrWhiteSpace(Advice);
 
+    /// <summary>Le constat d'une ligne « À faire vous-même » : son encadré et ses pages à ouvrir ; <c>null</c> pour les autres lignes.</summary>
+    public Finding? Finding { get; init; }
+
+    /// <summary>Encadré à lire avant d'agir (BitLocker avant une mise à jour du BIOS), comme sur la carte du constat.</summary>
+    public string? Callout => LinkText.Shorten(Finding?.Callout);
+
+    public bool HasCallout => !string.IsNullOrWhiteSpace(Callout);
+
+    public Uri? CalloutLink => LinkText.FirstLink(Finding?.Callout);
+
+    public bool HasCalloutLink => CalloutLink is not null;
+
+    public ICommand OpenCalloutLinkCommand => new AsyncCommand(() => OpenLink(CalloutLink));
+
+    /// <summary>Première adresse web du conseil : comme sur la carte du constat, jamais une adresse venue de l'explication.</summary>
+    public Uri? Link => LinkText.FirstLink(Finding?.Advice);
+
+    public bool HasLink => Link is not null;
+
+    public ICommand OpenLinkCommand => new AsyncCommand(() => OpenLink(Link));
+
+    public bool HasSettingsPage => Finding?.SettingsPage is not null;
+
+    /// <summary>Ouvre la page des Paramètres de Windows du constat : aucun réglage n'est écrit.</summary>
+    public ICommand OpenSettingsPageCommand => new AsyncCommand(() =>
+    {
+        if (Finding?.SettingsPage is { } page)
+        {
+            ShellLauncher.OpenSettings(page);
+        }
+    });
+
+    /// <summary>MAUS a une correction pour ce point, non cochée d'avance : la montrer dans l'onglet Corrections ; <c>null</c> sans correction.</summary>
+    public ICommand? SeeFixCommand { get; init; }
+
+    public bool HasFix => SeeFixCommand is not null;
+
+    private static void OpenLink(Uri? link)
+    {
+        if (link is not null)
+        {
+            ShellLauncher.OpenUrl(link);
+        }
+    }
+
+    /// <summary>Ce que la correction peut faire perdre (« À savoir : … ») ; <c>null</c> sans risque connu.</summary>
+    public string? Risk { get; } = risk;
+
+    public bool HasRisk => !string.IsNullOrWhiteSpace(Risk);
+
     /// <summary>Ce qu'il faut lire avant de laisser la ligne cochée (l'avertissement de la correction). La feuille est la seule confirmation.</summary>
     public string? Warning { get; } = warning;
 
@@ -52,8 +104,8 @@ public sealed class SimpleRow(string title, string why, bool undoable = false, o
 
     public bool HasEffect => !string.IsNullOrWhiteSpace(Effect);
 
-    /// <summary>Tout ce que la ligne dit sous son titre, pour un lecteur d'écran : la raison, l'avertissement, le moment de l'effet.</summary>
-    public string Help => string.Join(" ", new[] { Why, Warning, Effect }.Where(part => !string.IsNullOrWhiteSpace(part)));
+    /// <summary>Tout ce que la ligne dit sous son titre, pour un lecteur d'écran : la raison, ce qu'il faut savoir, l'avertissement, le moment de l'effet.</summary>
+    public string Help => string.Join(" ", new[] { Why, Risk, Warning, Effect }.Where(part => !string.IsNullOrWhiteSpace(part)));
 
     /// <summary>Coché d'avance dans la feuille de confirmation ; la personne peut décocher.</summary>
     public bool IsChecked
@@ -131,6 +183,10 @@ public sealed class SimpleHomeViewModel : ObservableObject
     private string? _fineText;
     private string? _notCheckedText;
     private string? _doItYourselfText;
+    private string? _doItYourselfShareText;
+    private string? _wantedNote;
+    private IReadOnlyList<string> _weeklyProblems = [];
+    private string _weeklyProblemsTitle = string.Empty;
     private string _scoreText = string.Empty;
     private int? _scoreValue;
     private bool _isVerdictWrong;
@@ -187,11 +243,12 @@ public sealed class SimpleHomeViewModel : ObservableObject
 
     public static string StopText => T("Arrêter");
 
-    public static string RepairHeading => T("À réparer");
+    /// <summary>Le titre de la carte et son nombre de lignes : la carte n'en montre que <see cref="PreviewCount"/>.</summary>
+    public string RepairHeading => T("À réparer ({0})", RepairLines.Count);
 
     public static string RepairSubtitle => T("Ce qui ne va pas");
 
-    public static string OptimizeHeading => T("À optimiser");
+    public string OptimizeHeading => T("À optimiser ({0})", OptimizeLines.Count);
 
     public static string OptimizeSubtitle => T("Ça marche, mais ça peut aller un peu mieux");
 
@@ -210,7 +267,12 @@ public sealed class SimpleHomeViewModel : ObservableObject
 
     public static string DoItYourselfTitle => T("À faire vous-même");
 
-    public static string DoItYourselfIntro => T("MAUS ne peut pas faire ces points seul. Voici ce qu'il a vu, et ce que vous pouvez faire.");
+    /// <summary>Pas « MAUS ne peut pas » : pour certains de ces points, une correction existe, à choisir soi-même.</summary>
+    public static string DoItYourselfIntro => T("Ces points demandent votre décision ou votre geste. Voici ce que MAUS a vu, et ce que vous pouvez faire.");
+
+    public static string FixExistsText => T("MAUS a une correction pour ce point. Elle n'est pas cochée d'avance : c'est à vous de décider.");
+
+    public static string SeeFixText => T("Voir la correction");
 
     public static string BackText => T("Retour");
 
@@ -228,6 +290,9 @@ public sealed class SimpleHomeViewModel : ObservableObject
     public Func<Task>? Undo { get; set; }
 
     public Func<Task>? SeeDetails { get; set; }
+
+    /// <summary>« Voir la correction » : l'onglet Corrections, avec celle de ce constat cochée ; rien n'est appliqué.</summary>
+    public Func<Finding, Task>? SeeFix { get; set; }
 
     public Func<Task>? MoreTools { get; set; }
 
@@ -263,7 +328,7 @@ public sealed class SimpleHomeViewModel : ObservableObject
             if (SetProperty(ref _step, value))
             {
                 Refresh(nameof(IsReady), nameof(IsTesting), nameof(IsResults), nameof(IsConfirm), nameof(IsWorking), nameof(IsDone), nameof(IsDoItYourself), nameof(ShowStop), nameof(ShowConfetti),
-                    nameof(ShowGoFurther), nameof(ShowSmallMoreTools));
+                    nameof(ShowGoFurther), nameof(ShowSmallMoreTools), nameof(ShowWeeklyProblems));
             }
         }
     }
@@ -315,6 +380,41 @@ public sealed class SimpleHomeViewModel : ObservableObject
 
     /// <summary>Le petit bouton « Plus d'outils » de l'accueil et du constat : là où l'invitation n'est pas montrée.</summary>
     public bool ShowSmallMoreTools => !ShowGoFurther;
+
+    /// <summary>
+    /// Les problèmes de l'audit de la semaine, quand aucun test n'a été fait depuis : c'est ici que mène « Ouvrir MAUS » de son alerte. Vide sinon.
+    /// </summary>
+    public IReadOnlyList<string> WeeklyProblems
+    {
+        get => _weeklyProblems;
+        set
+        {
+            if (SetProperty(ref _weeklyProblems, value))
+            {
+                Refresh(nameof(HasWeeklyProblems), nameof(ShowWeeklyProblems), nameof(WeeklyProblemsPreview), nameof(HasWeeklyProblemsMore), nameof(WeeklyProblemsMoreText));
+            }
+        }
+    }
+
+    public bool HasWeeklyProblems => WeeklyProblems.Count > 0;
+
+    /// <summary>Sur l'accueil, et au-dessus d'un constat plus ancien que cet audit (MAUS resté ouvert) ; jamais pendant un travail ou une question.</summary>
+    public bool ShowWeeklyProblems => HasWeeklyProblems && (IsReady || IsResults);
+
+    public IEnumerable<string> WeeklyProblemsPreview => WeeklyProblems.Take(PreviewCount);
+
+    /// <summary>« Dernier audit : audit de la semaine du… » : daté, jamais présenté comme l'état actuel.</summary>
+    public string WeeklyProblemsTitle
+    {
+        get => _weeklyProblemsTitle;
+        set => SetProperty(ref _weeklyProblemsTitle, value);
+    }
+
+    public static string WeeklyProblemsIntro => T("Ce jour-là, MAUS a trouvé ceci. Testez votre PC pour voir où il en est maintenant.");
+
+    public bool HasWeeklyProblemsMore => WeeklyProblems.Count > PreviewCount;
+
+    public string WeeklyProblemsMoreText => More(WeeklyProblems.Count - PreviewCount);
 
     public string LastTestText => LastTest is { } at ? T("Dernier test : {0:g}", at.LocalDateTime) : T("Dernier test : jamais");
 
@@ -399,6 +499,26 @@ public sealed class SimpleHomeViewModel : ObservableObject
     public bool HasDoItYourself => DoItYourselfLines.Count > 0;
 
     public string? DoItYourselfText => _doItYourselfText;
+
+    /// <summary>Ce que ces points pèsent dans le total du titre (<see cref="SimpleVerdict.DoItYourselfShareText"/>).</summary>
+    public string? DoItYourselfShareText => _doItYourselfShareText;
+
+    public bool HasDoItYourselfShareText => _doItYourselfShareText is not null;
+
+    /// <summary>Test sans droits alors que des points sont marqués « voulu » : pourquoi ils reviennent dans les listes ; <c>null</c> sinon.</summary>
+    public string? WantedNote
+    {
+        get => _wantedNote;
+        set
+        {
+            if (SetProperty(ref _wantedNote, value))
+            {
+                OnPropertyChanged(nameof(HasWantedNote));
+            }
+        }
+    }
+
+    public bool HasWantedNote => WantedNote is not null;
 
     public string? FineText => _fineText;
 
@@ -548,35 +668,51 @@ public sealed class SimpleHomeViewModel : ObservableObject
     /// <summary>
     /// Le constat, rangé par <see cref="SimpleVerdict"/>. Avant l'ouverture des droits, les cartes sont une estimation (indication
     /// « corrigeable » des constats) ; la feuille de confirmation, préparée après le test avec droits, donne la liste exacte.
+    /// <paramref name="stay"/> : les listes sont remplies de nouveau sans changer d'étape (un choix vient d'être fait sur une autre page).
     /// </summary>
-    public void ShowResults(SimpleVerdict verdict, string scoreText, DateTimeOffset at, bool estimated, int? score = null)
+    public void ShowResults(SimpleVerdict verdict, string scoreText, DateTimeOffset at, bool estimated, int? score = null, bool stay = false)
     {
         ArgumentNullException.ThrowIfNull(verdict);
 
         IsEstimate = estimated;
         Fill(RepairLines, verdict.Repair.Select(line => new SimpleRow(line.Heading, CardWhy(line), tag: line)));
         Fill(OptimizeLines, verdict.Optimize.Select(line => new SimpleRow(line.Heading, CardWhy(line), tag: line)));
-        Fill(DoItYourselfLines, verdict.DoItYourself.Select(line => new SimpleRow(line.Title, line.Why, tag: line, advice: line.Finding.Advice)));
+        Fill(DoItYourselfLines, verdict.DoItYourself.Select(ToDoRow));
         _verdict = verdict.Verdict;
         _verdictIcon = verdict.HasSomethingWrong ? WrongGlyph : FineGlyph;
         _fineText = verdict.FineText;
         _notCheckedText = verdict.NotCheckedText;
         _doItYourselfText = verdict.DoItYourselfText;
+        _doItYourselfShareText = verdict.DoItYourselfShareText;
         _scoreText = scoreText;
         _scoreValue = score is { } value ? Math.Clamp(value, 0, 100) : null;
         _isVerdictWrong = verdict.HasSomethingWrong;
         ReportProgress(CheckSteps.Count, 100);
         LastTest = at;
+
+        // Ce constat répond à l'audit de la semaine ; s'il est plus ancien que lui, l'appelant remet la carte.
+        WeeklyProblems = [];
         Refresh(nameof(RepairPreview), nameof(OptimizePreview), nameof(HasRepair), nameof(HasOptimize), nameof(HasRepairMore), nameof(HasOptimizeMore),
             nameof(RepairMoreText), nameof(OptimizeMoreText), nameof(RepairButtonText), nameof(OptimizeButtonText), nameof(HasDoItYourself),
+            nameof(RepairHeading), nameof(OptimizeHeading), nameof(DoItYourselfShareText), nameof(HasDoItYourselfShareText),
             nameof(DoItYourselfText), nameof(FineText), nameof(HasFineText), nameof(NotCheckedText), nameof(HasNotCheckedText), nameof(ScoreText),
             nameof(HasScore), nameof(Verdict), nameof(VerdictIcon), nameof(ShowFixActions), nameof(ShowGoFurther), nameof(ShowSmallMoreTools), nameof(IsEstimate), nameof(ShowEstimateNote),
             nameof(ScoreValue), nameof(ScoreForColor), nameof(ScoreNumber), nameof(HasScoreRing), nameof(IsVerdictWrong));
-        Step = SimpleStep.Results;
+        if (!stay || (IsDoItYourself && !HasDoItYourself))
+        {
+            Step = SimpleStep.Results;
+        }
     }
 
     /// <summary>Sous le titre d'une ligne de carte : l'état constaté et l'état visé quand ils lèvent un doute, puis la raison.</summary>
     private static string CardWhy(SimpleLine line) => line.State is null ? line.Why : line.State + Environment.NewLine + line.Why;
+
+    /// <summary>Une ligne « À faire vous-même » : l'état, la raison, le conseil, et ce que la carte du constat propose d'ouvrir.</summary>
+    private SimpleRow ToDoRow(SimpleLine line) => new(line.Title, CardWhy(line), tag: line, advice: LinkText.Shorten(line.Finding.Advice))
+    {
+        Finding = line.Finding,
+        SeeFixCommand = line.HasOtherFix ? new AsyncCommand(() => SeeFix is null ? Task.CompletedTask : SeeFix(line.Finding)) : null,
+    };
 
     /// <summary>Travail en cours (préparation, réparation, annulation) : l'anneau, rien d'autre à cliquer.</summary>
     public void BeginWork(string text)

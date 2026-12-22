@@ -275,6 +275,19 @@ public class QuietWeekTests
     }
 
     [Fact]
+    public void An_audit_with_a_module_not_checked_neither_counts_nor_breaks_the_comparison()
+    {
+        var partial = Weekly(7) with { IsPartial = true };
+
+        // Le constat aggravé d'un audit complet à l'autre se voit, même si l'audit entre les deux n'a pas lu son module.
+        var summary = QuietWeek.Build([Weekly(14, Finding("a")), partial, Weekly(1, Finding("a", FindingStatus.Problem))], null, On, Now);
+        Assert.Equal(QuietWeekState.News, summary.State);
+        Assert.Equal(2, summary.Audits);
+
+        Assert.Equal(QuietWeekState.Waiting, QuietWeek.Build([partial], null, On, Now).State);
+    }
+
+    [Fact]
     public void A_damaged_file_shows_nothing_false()
     {
         var path = Path.Combine(Directory.CreateTempSubdirectory("maus-quiet-").FullName, "snapshots.json");

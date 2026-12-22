@@ -113,6 +113,14 @@ public class PrivacyFixTests
         Assert.False(With(new Maus.Core.Fixes.SettingWrite(plain, Maus.Core.Fixes.SettingValue.Dword(0))).SetsPolicy);
         Assert.Null(Maus.Core.Fixes.PlannedChange.WithPolicyRisk(null, setsPolicy: false));
         Assert.StartsWith("Risque.", Maus.Core.Fixes.PlannedChange.WithPolicyRisk("Risque.", setsPolicy: true), StringComparison.Ordinal);
+
+        // Le risque propre d'une correction se relit seul, là où l'avis général sur les stratégies est déjà donné.
+        foreach (var risk in new[] { null, "Risque." })
+        {
+            var change = new Maus.Core.Fixes.PlannedChange { Id = "M04.x", ModuleId = "M04", Title = "x", Description = "x", Writes = [], Risk = Maus.Core.Fixes.PlannedChange.WithPolicyRisk(risk, setsPolicy: true) };
+            Assert.Equal(risk, change.RiskWithoutPolicy());
+            Assert.Equal(risk, (change with { Risk = risk }).RiskWithoutPolicy());
+        }
     }
 
     [Fact]

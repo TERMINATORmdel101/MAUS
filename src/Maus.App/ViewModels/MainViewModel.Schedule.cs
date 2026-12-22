@@ -152,6 +152,14 @@ public sealed partial class MainViewModel
         }
     }
 
+    /// <summary>Un audit vient de se faire, avec ou sans droits : l'alerte de la semaine a eu sa réponse.</summary>
+    private void ForgetMissedAlert()
+    {
+        MissedAlert = string.Empty;
+        OnPropertyChanged(nameof(MissedAlert));
+        OnPropertyChanged(nameof(HasMissedAlert));
+    }
+
     /// <summary>
     /// À l'ouverture, version du Store seulement : lit la tâche sans rien recréer ni rien demander.
     /// Celui qui a choisi l'audit automatique pour ne plus y penser apprend ainsi qu'il ne se lance plus.

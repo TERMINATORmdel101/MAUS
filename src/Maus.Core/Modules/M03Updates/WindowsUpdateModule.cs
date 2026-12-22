@@ -360,6 +360,9 @@ public sealed class WindowsUpdateModule : IAuditModule
         var reasons = new List<string>();
         var paused = false;
         var byPolicy = false;
+
+        // Ces deux stratégies ne sont lues qu'ici : le Module 1 signale la pause et NoAutoUpdate, pas elles.
+        var hasOwnCause = false;
         try
         {
             if (registry.GetDword(RegistryHive.LocalMachine, AuPolicyKey, "NoAutoUpdate") == 1)
@@ -371,12 +374,14 @@ public sealed class WindowsUpdateModule : IAuditModule
             {
                 reasons.Add(T("simple notification, sans téléchargement (stratégie AUOptions = 2)"));
                 byPolicy = true;
+                hasOwnCause = true;
             }
 
             if (registry.GetDword(RegistryHive.LocalMachine, PolicyKey, "DisableWindowsUpdateAccess") == 1)
             {
                 reasons.Add(T("accès à Windows Update bloqué par une stratégie (DisableWindowsUpdateAccess)"));
                 byPolicy = true;
+                hasOwnCause = true;
             }
 
             var pausedUntil = PauseValueNames
@@ -425,6 +430,7 @@ public sealed class WindowsUpdateModule : IAuditModule
             Explanation = T("Windows installe seul les correctifs de sécurité publiés chaque mois. Une pause ou une stratégie qui "
                 + "bloque cette installation laisse le PC exposé aux failles connues."),
             Advice = advice.Count == 0 ? null : string.Join(' ', advice),
+            HasOwnCause = hasOwnCause,
 
             // Seule la pause se lève dans les Paramètres ; une stratégie se retire ailleurs (gpedit.msc, outil qui l'a posée).
             SettingsPage = paused ? WindowsUpdatePage : null,

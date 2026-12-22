@@ -375,9 +375,11 @@ public sealed class StartupAppsModule : Fixes.IFixableModule
             : company ?? (isStore ? T("application du Store") : executable is null ? null : T("éditeur inconnu"));
 
         var explanation = T("Source : {0}. Commande : {1}.", entry.SourceLabel, entry.Command);
+        string? reason = null;
         if (match is { } known)
         {
-            explanation += T(" En le désactivant, vous perdez : {0}.", T(known.Family.Loses));
+            reason = T(" En le désactivant, vous perdez : {0}.", T(known.Family.Loses));
+            explanation += reason;
         }
         else
         {
@@ -388,7 +390,8 @@ public sealed class StartupAppsModule : Fixes.IFixableModule
             Verdict(entry, match?.Family, suspicion, orphan, enabled, isStore);
         if (suspicion is not null)
         {
-            explanation += T(" Signal d'alerte : {0}.", suspicion);
+            reason = T(" Signal d'alerte : {0}.", suspicion);
+            explanation += reason;
         }
 
         if (entry.UnreadableShortcut)
@@ -398,7 +401,11 @@ public sealed class StartupAppsModule : Fixes.IFixableModule
 
         if (orphan)
         {
-            explanation += T(" Le programme visé n'existe plus sur le disque : l'entrée ne sert plus à rien.");
+            var gone = T(" Le programme visé n'existe plus sur le disque : l'entrée ne sert plus à rien.");
+            explanation += gone;
+
+            // Le signal d'alerte reste la raison, comme il reste le verdict.
+            reason = suspicion is null ? gone : reason;
         }
         else if (unread)
         {
@@ -419,6 +426,7 @@ public sealed class StartupAppsModule : Fixes.IFixableModule
             Current = publisher is null ? state : $"{state} · {publisher}",
             Expected = expected,
             Explanation = explanation,
+            Reason = reason?.Trim(),
             ExplanationHasPcData = true,
             Advice = advice,
             SettingsPage = settingsPage,

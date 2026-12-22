@@ -97,6 +97,19 @@ public sealed record Finding
     public required string Explanation { get; init; }
 
     /// <summary>
+    /// La raison en une phrase, pour l'accueil simple, quand l'explication commence par des faits techniques (commande d'un programme) ;
+    /// <c>null</c> : la première phrase de l'explication suffit.
+    /// </summary>
+    public string? Reason { get; init; }
+
+    /// <summary>
+    /// Ce contrôle a vu une cause qu'aucun autre contrôle du même sujet ne signale (<see cref="Reporting.HealthScore.SubjectOf"/>) :
+    /// l'accueil simple lui garde sa ligne, même quand une autre ligne du sujet se corrige.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool HasOwnCause { get; init; }
+
+    /// <summary>
     /// L'explication cite un texte lu sur le PC (commande d'un programme, nom d'un appareil) : elle s'affiche à l'identique.
     /// </summary>
     public bool ExplanationHasPcData { get; init; }

@@ -17,7 +17,7 @@ public enum QuietWeekState
     /// <summary>La tâche tourne pour un autre compte : ses résumés sont dans le profil de cet autre compte.</summary>
     OtherAccount,
 
-    /// <summary>Activé, aucun résumé lisible pour l'instant.</summary>
+    /// <summary>Activé, aucun résumé complet pour l'instant.</summary>
     Waiting,
 
     /// <summary>La tâche existe mais ne se lance plus (désactivée, ou programme introuvable), et aucun résumé à montrer.</summary>
@@ -88,7 +88,9 @@ public static class QuietWeek
         // Commencé depuis peu et pas fini : il tourne peut-être encore, rien à en dire. Il le sera à la visite suivante, donc c'est sa
         // fin, ou la dernière heure où il pouvait encore tourner, qui se compare à la visite précédente : jamais son début.
         var incomplete = (attempts ?? []).Where(a => a.At <= now && (since is null || LatestEnd(a) > since) && (a.Unchecked is not null || LatestEnd(a) <= now)).OrderBy(a => a.At).ToList();
-        var weekly = kept.Where(s => s.Weekly && s.At <= now).OrderBy(s => s.At).ToList();
+
+        // Un audit où un module n'a pas pu être vérifié romprait la comparaison : ce qui a changé dans ce module passerait inaperçu.
+        var weekly = kept.Where(s => s is { Weekly: true, IsPartial: false } && s.At <= now).OrderBy(s => s.At).ToList();
         if (weekly.Count == 0)
         {
             if (incomplete.Count > 0)
@@ -103,7 +105,7 @@ public static class QuietWeek
 
             return schedule is null
                 ? Without(QuietWeekState.Unread, T("L'état de l'audit de la semaine n'a pas pu être lu pour l'instant : cette carte ne peut rien en dire."))
-                : Without(QuietWeekState.Waiting, T("L'audit de la semaine est activé, et aucun résumé lisible n'est gardé pour l'instant. Le prochain apparaîtra ici, après son passage."));
+                : Without(QuietWeekState.Waiting, T("L'audit de la semaine est activé, et aucun résumé complet n'est gardé pour l'instant. Le prochain apparaîtra ici, après son passage."));
         }
 
         var recent = since is { } date ? weekly.FindAll(s => s.At > date) : weekly;
@@ -165,7 +167,7 @@ public static class QuietWeek
                 string.Join(", ", withMaus.Take(QuietWeekSummary.ShownPoints).Select(title => T(title)))));
         }
 
-        notes.Add(T("Seuls les audits allés au bout sont gardés et comptés."));
+        notes.Add(T("Seuls les audits où tous les modules ont pu être vérifiés sont comptés."));
         return new(points.Count == 0 ? QuietWeekState.Quiet : QuietWeekState.News, $"{count}, {NewsText(points.Count)}{ScopeText(latest, recent.Count)}.", recent.Count, [.. points.Take(QuietWeekSummary.ShownPoints)], notes);
     }
 
@@ -218,8 +220,8 @@ public static class QuietWeek
     {
         var last = incomplete[^1];
         var text = incomplete.Count == 1
-            ? T("L'audit de la semaine du {0:d} n'est pas allé au bout : il n'est ni gardé ni comparé.", last.At.LocalDateTime)
-            : T("{0} audits de la semaine ne sont pas allés au bout, le dernier le {1:d} : ils ne sont ni gardés ni comparés.", incomplete.Count, last.At.LocalDateTime);
+            ? T("L'audit de la semaine du {0:d} n'est pas allé au bout : il n'est pas comparé aux autres.", last.At.LocalDateTime)
+            : T("{0} audits de la semaine ne sont pas allés au bout, le dernier le {1:d} : ils ne sont pas comparés aux autres.", incomplete.Count, last.At.LocalDateTime);
         var why = last.Unchecked is null
             ? T("Cause possible : le PC s'est éteint pendant l'audit.")
             : Engine.ScheduledAudit.UncheckedText([.. last.Unchecked.Select(title => T(title))]);

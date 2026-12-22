@@ -217,4 +217,15 @@ public class ScheduledAuditTests
         Assert.Contains("Disque en fin de vie", ScheduledAudit.NotificationText(problems), StringComparison.Ordinal);
         Assert.Equal(["/Delete", "/TN", ScheduledAudit.TaskName, "/F"], ScheduledAudit.DeleteArguments());
     }
+
+    [Fact]
+    public void One_subject_seen_by_two_modules_is_announced_once()
+    {
+        static ModuleResult Red(string module, params string[] ids) => new(module, "t",
+            [.. ids.Select(id => new Finding { Id = id, Title = "Titre de " + id, Status = FindingStatus.Problem, Severity = Severity.High, Explanation = "e" })], TimeSpan.Zero);
+
+        var problems = ScheduledAudit.WorthNotifying([Red("M01", "M01.wu-services", "M01.autre"), Red("M03", "M03.update-services")]);
+
+        Assert.Equal(["M01.wu-services", "M01.autre"], problems.Select(p => p.Id));
+    }
 }

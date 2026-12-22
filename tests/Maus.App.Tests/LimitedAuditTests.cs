@@ -566,6 +566,191 @@ public sealed class LimitedAuditTests
         Assert.Contains("MAUS a changé de version", row.Detail, StringComparison.Ordinal);
     });
 
+    // ----- Accueil simple : dernier test, marques « voulu », audit de la semaine -----
+
+    private static ModuleResult Disk() => new("M11", "Disques",
+    [
+        TestBench.Finding("M11.disk-0-nvme", FindingStatus.Ok) with { MeasuredItem = "SSD A", Measures = new Dictionary<string, double> { [MeasureHistory.Wear] = 3 } },
+    ], TimeSpan.Zero);
+
+    [Fact]
+    public void A_test_without_rights_is_the_last_test_when_MAUS_opens_again() => UiThread.Run(async () =>
+    {
+        using var bench = Limited();
+        bench.Results.Add(Disk());
+        Assert.Null(bench.ViewModel.SimpleHome.LastTest);
+        var before = DateTimeOffset.Now;
+
+        await bench.ViewModel.RunAuditAsync();
+        var home = bench.Reopen().SimpleHome;
+
+        Assert.Empty(bench.KeptSnapshots);
+        Assert.InRange(home.LastTest!.Value, before, DateTimeOffset.Now);
+        Assert.True(home.ShowGoFurther);
+    });
+
+    [Fact]
+    public void A_test_without_rights_that_leaves_no_line_in_the_health_log_is_still_the_last_test() => UiThread.Run(async () =>
+    {
+        // Rien de ce que garde le carnet (disque, batterie, démarrage) n'a été lu ; l'audit de la semaine d'avant avait un problème.
+        using var bench = Limited();
+        bench.AddKept(new AuditSnapshot(Day, "1", AuditSnapshot.NoScore, [Kept("M01.rouge", FindingStatus.Problem)], Weekly: true));
+        Assert.True(bench.Reopen().SimpleHome.HasWeeklyProblems);
+        var before = DateTimeOffset.Now;
+
+        await bench.ViewModel.RunAuditAsync();
+        var home = bench.Reopen().SimpleHome;
+
+        Assert.False(File.Exists(bench.HealthLogPath));
+        Assert.InRange(home.LastTest!.Value, before, DateTimeOffset.Now);
+        Assert.Equal(bench.ViewModel.SimpleHome.LastTest, home.LastTest);
+        Assert.True(home.ShowGoFurther);
+        Assert.False(home.HasWeeklyProblems);
+
+        // Fichier retouché : une date à venir n'est pas celle d'un test.
+        bench.Store.Update(p => p with { LastTestAt = DateTimeOffset.Now.AddYears(5) });
+        Assert.Null(bench.Reopen().SimpleHome.LastTest);
+    });
+
+    [Fact]
+    public void A_failed_test_does_not_become_the_last_test() => UiThread.Run(async () =>
+    {
+        using var bench = Limited();
+        bench.Fake.Answers["RunAuditAsync"] = _ => new IOException("disque plein");
+
+        Assert.False(await bench.ViewModel.RunAuditAsync());
+
+        Assert.Null(bench.Store.Load().LastTestAt);
+    });
+
+    [Fact]
+    public void The_last_test_is_the_latest_one_started_by_hand_never_the_weekly_audit() => UiThread.Run(() =>
+    {
+        using var bench = new TestBench(
+            new AuditSnapshot(Day, "1", 81, []),
+            new AuditSnapshot(Day.AddDays(2), "1", AuditSnapshot.NoScore, [], Weekly: true));
+        var log = new Maus.Core.Follow.HealthLogStore(bench.HealthLogPath);
+        log.AddAudit([Disk()], Day.AddDays(2), weekly: true, elevated: false);
+        Assert.Equal(Day, bench.Reopen().SimpleHome.LastTest);
+
+        // Un test sans droits plus récent, puis un test de refroidissement : seul le premier est un test du PC.
+        log.AddAudit([Disk()], Day.AddDays(1), weekly: false, elevated: false);
+        log.AddCooling(new CoolingResult(40, 60, null), Day.AddDays(2));
+        Assert.Equal(Day.AddDays(1), bench.Reopen().SimpleHome.LastTest);
+
+        // Seulement des audits de la semaine : la personne n'a encore rien testé.
+        using var weeklyOnly = new TestBench(new AuditSnapshot(Day, "1", AuditSnapshot.NoScore, [], Weekly: true));
+        Assert.Null(weeklyOnly.ViewModel.SimpleHome.LastTest);
+        return Task.CompletedTask;
+    });
+
+    [Fact]
+    public void A_test_without_rights_says_why_a_marked_point_comes_back() => UiThread.Run(async () =>
+    {
+        using var bench = Limited();
+        await bench.ViewModel.RunAuditAsync();
+        Assert.Null(bench.ViewModel.SimpleHome.WantedNote);
+
+        // La marque enregistrée explique le retour du point, elle ne le cache pas.
+        bench.Store.Save(UserPreferences.Default with { Acknowledged = [new Acknowledgement("M06.a", "valeur lue", DateTimeOffset.Now, "fr")] });
+        await bench.ViewModel.RunAuditAsync();
+        var home = bench.ViewModel.SimpleHome;
+        Assert.Contains("« voulu »", home.WantedNote, StringComparison.Ordinal);
+        Assert.Equal("Titre de M06.a", Assert.Single(home.OptimizeLines).Title);
+
+        // Une marque sur un point que ce test ne signale pas : rien à expliquer.
+        bench.Store.Save(UserPreferences.Default with { Acknowledged = [new Acknowledgement("M06.autre", "valeur lue", DateTimeOffset.Now, "fr")] });
+        await bench.ViewModel.RunAuditAsync();
+        Assert.Null(home.WantedNote);
+    });
+
+    [Fact]
+    public void The_problems_of_the_weekly_audit_open_the_simple_home_until_a_newer_test() => UiThread.Run(() =>
+    {
+        using var bench = new TestBench(new AuditSnapshot(Day, "1", AuditSnapshot.NoScore,
+            [Kept("M01.rouge", FindingStatus.Problem), Kept("M01.orange", FindingStatus.Warning), Kept("M01.voulu", FindingStatus.Problem, wanted: true)], Weekly: true));
+        var home = bench.ViewModel.SimpleHome;
+
+        Assert.True(home.IsReady);
+        Assert.Equal(["Titre de M01.rouge"], home.WeeklyProblems);
+        Assert.Contains("audit de la semaine", home.WeeklyProblemsTitle, StringComparison.Ordinal);
+
+        // Un test plus récent, même sans droits : la carte a fait son temps.
+        new Maus.Core.Follow.HealthLogStore(bench.HealthLogPath).AddAudit([Disk()], Day.AddDays(1), weekly: false, elevated: false);
+        Assert.False(bench.Reopen().SimpleHome.HasWeeklyProblems);
+
+        // Un audit de la semaine sans problème, ou un audit lancé à la main : pas de carte ici.
+        using var calm = new TestBench(new AuditSnapshot(Day, "1", AuditSnapshot.NoScore, [Kept("M01.orange", FindingStatus.Warning)], Weekly: true));
+        Assert.False(calm.ViewModel.SimpleHome.HasWeeklyProblems);
+        using var byHand = new TestBench(new AuditSnapshot(Day, "1", 40, [Kept("M01.rouge", FindingStatus.Problem)]));
+        Assert.False(byHand.ViewModel.SimpleHome.HasWeeklyProblems);
+        return Task.CompletedTask;
+    });
+
+    [Fact]
+    public void A_weekly_audit_with_a_module_not_checked_is_the_one_shown() => UiThread.Run(() =>
+    {
+        using var bench = new TestBench(
+            new AuditSnapshot(Day, "1", AuditSnapshot.NoScore, [Kept("M01.ancien", FindingStatus.Problem)], Weekly: true),
+            new AuditSnapshot(Day.AddDays(1), "1", AuditSnapshot.NoScore, [Kept("M01.rouge", FindingStatus.Problem)], IsPartial: true, Weekly: true));
+
+        Assert.Equal(["Titre de M01.rouge"], bench.ViewModel.SimpleHome.WeeklyProblems);
+        Assert.Contains("des modules n'ont pas pu être vérifiés", bench.ViewModel.LastAuditScore, StringComparison.Ordinal);
+        return Task.CompletedTask;
+    });
+
+    [Fact]
+    public void A_window_already_open_shows_the_weekly_audit_when_it_comes_back_to_the_front() => UiThread.Run(async () =>
+    {
+        using var bench = new TestBench();
+        var model = bench.ViewModel;
+        var home = model.SimpleHome;
+        var changed = new List<string?>();
+        model.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+        await model.RefreshWeeklyAuditAsync();
+        Assert.Empty(changed);
+
+        bench.AddKept(new AuditSnapshot(Day, "1", AuditSnapshot.NoScore, [Kept("M01.rouge", FindingStatus.Problem)], Weekly: true));
+        await model.RefreshWeeklyAuditAsync();
+        Assert.True(home.ShowWeeklyProblems);
+        Assert.Equal(["Titre de M01.rouge"], home.WeeklyProblems);
+        Assert.Contains("audit de la semaine", home.WeeklyProblemsTitle, StringComparison.Ordinal);
+        Assert.True(model.ShowLastAudit);
+        Assert.Contains(nameof(MainViewModel.LastAuditRows), changed);
+
+        // Un test plus récent : la carte part, et le fichier relu ne la ramène pas.
+        bench.Results.Add(new("M06", "Effets visuels", [TestBench.Finding("M06.a")], TimeSpan.Zero));
+        await model.RunAuditAsync();
+        var detail = model.ScoreDetail;
+        await model.RefreshWeeklyAuditAsync();
+        Assert.False(home.HasWeeklyProblems);
+
+        // MAUS resté ouvert plus longtemps encore : le nouvel audit se montre au-dessus du constat, dont le score ne bouge pas.
+        bench.AddKept(new AuditSnapshot(DateTimeOffset.Now.AddMinutes(1), "1", AuditSnapshot.NoScore, [Kept("M01.neuf", FindingStatus.Problem)], Weekly: true));
+        await model.RefreshWeeklyAuditAsync();
+        Assert.True(home.IsResults);
+        Assert.True(home.ShowWeeklyProblems);
+        Assert.Equal(["Titre de M01.neuf"], home.WeeklyProblems);
+        Assert.Equal(detail, model.ScoreDetail);
+        Assert.False(model.ShowLastAudit);
+    });
+
+    [Fact]
+    public void Any_finished_test_answers_the_missed_weekly_alert() => UiThread.Run(async () =>
+    {
+        using var bench = Limited();
+        var file = Path.Combine(bench.LogFolder, "alerte.txt");
+        var note = new MissedAlertNote(file);
+        note.Write(Day, 1);
+        var model = bench.Reopen(note);
+        Assert.True(model.HasMissedAlert);
+
+        await model.RunAuditAsync();
+
+        Assert.True(model.IsLimitedAudit);
+        Assert.False(model.HasMissedAlert);
+    });
+
     // ----- Que se passe-t-il ? -----
 
     private static SymptomRow Row(MainViewModel model, string title) => model.Symptoms.Single(s => s.Title == title);

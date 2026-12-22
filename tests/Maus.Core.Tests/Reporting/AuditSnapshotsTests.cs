@@ -205,18 +205,33 @@ public sealed class AuditSnapshotsTests : IDisposable
         var read = Module(Finding("a", FindingStatus.Problem));
 
         var withoutRights = AuditSnapshot.ForWeeklyAudit([read], "1", Day, elevated: false);
-        Assert.True(withoutRights!.Weekly);
+        Assert.True(withoutRights.Weekly);
+        Assert.False(withoutRights.IsPartial);
         Assert.False(withoutRights.HasScore);
         Assert.Equal("a", Assert.Single(withoutRights.Findings).Id);
 
         var withRights = AuditSnapshot.ForWeeklyAudit([read], "1", Day, elevated: true);
-        Assert.True(withRights!.Weekly);
+        Assert.True(withRights.Weekly);
         Assert.True(withRights.HasScore);
 
-        // Un module en erreur : aucun résumé.
+        // Un module en erreur : ce qui a été lu est gardé, et le résumé se dit partiel.
         var failed = new ModuleResult("M02", "En panne", [], TimeSpan.Zero, "délai dépassé");
-        Assert.Null(AuditSnapshot.ForWeeklyAudit([read, failed], "1", Day, elevated: true));
-        Assert.Null(AuditSnapshot.ForWeeklyAudit([read, failed], "1", Day, elevated: false));
+        var partial = AuditSnapshot.ForWeeklyAudit([read, failed], "1", Day, elevated: false);
+        Assert.True(partial is { Weekly: true, IsPartial: true, HasScore: false });
+        Assert.Equal("a", Assert.Single(partial.Findings).Id);
+        Assert.True(AuditSnapshot.ForWeeklyAudit([read, failed], "1", Day, elevated: true).IsPartial);
+    }
+
+    [Fact]
+    public void Only_the_latest_partial_weekly_summary_is_kept_beside_the_complete_ones()
+    {
+        var store = new AuditSnapshotStore(Path.Combine(_folder, "audit-snapshots.json"));
+        for (var i = 0; i < 8; i++)
+        {
+            store.Add(new AuditSnapshot(Day.AddDays(i), "1", AuditSnapshot.NoScore, [], IsPartial: i % 2 == 1, Weekly: true));
+        }
+
+        Assert.Equal([0, 2, 4, 6, 7], store.Load().Select(s => (s.At - Day).Days));
     }
 
     [Fact]

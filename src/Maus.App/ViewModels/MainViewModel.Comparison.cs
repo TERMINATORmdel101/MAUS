@@ -37,6 +37,10 @@ public sealed record ReadinessRow(string Icon, Tone Tone, string Text, string? A
 public sealed partial class MainViewModel
 {
     private List<AuditSnapshot> _snapshots = [];
+
+    /// <summary>Date du fichier des audits gardés à sa dernière lecture.</summary>
+    private DateTime? _snapshotsWrittenAt;
+    private bool _refreshingWeekly;
     private AuditSnapshot? _currentSnapshot;
     private ChoiceOption<AuditSnapshot>? _comparisonChoice;
     private bool _isComparisonOpen;
@@ -75,6 +79,7 @@ public sealed partial class MainViewModel
 
     private void LoadSnapshots()
     {
+        _snapshotsWrittenAt = _histories.Snapshots.WrittenAt();
         _snapshots = [.. _histories.Snapshots.Load()];
         ShowLastAuditCard();
         RefreshWhatChangedChoices();
@@ -96,6 +101,66 @@ public sealed partial class MainViewModel
         catch (Exception ex) when (ex is MausAccessDeniedException or System.IO.IOException or UnauthorizedAccessException or DataSourceUnavailableException)
         {
             Maus.Core.Diagnostics.Breadcrumbs.Add("version de Windows illisible à l'ouverture");
+        }
+    }
+
+    /// <summary>
+    /// La fenêtre revient devant : un audit de la semaine a pu se faire pendant qu'elle était ouverte. Le fichier n'est relu que s'il a
+    /// changé, et rien ne bouge à l'écran si le dernier audit gardé n'est pas celui de la semaine. Aucune lecture de Windows.
+    /// </summary>
+    internal async Task RefreshWeeklyAuditAsync()
+    {
+        if (IsRunning || _refreshingWeekly)
+        {
+            return;
+        }
+
+        _refreshingWeekly = true;
+        try
+        {
+            var (store, known) = (_histories.Snapshots, _snapshotsWrittenAt);
+            var (written, kept) = await Task.Run(() =>
+            {
+                var at = store.WrittenAt();
+                return (at, at == known ? null : store.Load());
+            });
+
+            // Audit lancé entre-temps : la prochaine fois que la fenêtre revient devant.
+            if (kept is null || IsRunning)
+            {
+                return;
+            }
+
+            _snapshotsWrittenAt = written;
+            var last = _snapshots.LastOrDefault()?.At;
+            var added = kept.Where(s => s.Weekly && (last is null || s.At > last)).ToList();
+            if (added.Count == 0)
+            {
+                return;
+            }
+
+            _snapshots = [.. _snapshots, .. added];
+            ShowLastAuditCard();
+            RefreshWhatChangedChoices();
+            foreach (var name in new[]
+            {
+                nameof(ShowLastAudit), nameof(LastAuditTitle), nameof(LastAuditScore), nameof(LastAuditCounts), nameof(LastAuditRows), nameof(LastAuditMore),
+                nameof(HasLastAuditMore), nameof(IsPastScore), nameof(DisplayedScore), nameof(ScoreText), nameof(ScoreWord), nameof(ScoreDetail), nameof(HomeAuditLabel),
+                nameof(Symptoms),
+            })
+            {
+                OnPropertyChanged(name);
+            }
+
+            NotifyJourney();
+            if (_simpleHome is { } home)
+            {
+                ShowWeeklyProblems(home, HasAudit ? _auditAt : LastTestStarted());
+            }
+        }
+        finally
+        {
+            _refreshingWeekly = false;
         }
     }
 
@@ -130,9 +195,6 @@ public sealed partial class MainViewModel
         BuildNotice = string.Empty;
         OnPropertyChanged(nameof(BuildNotice));
         OnPropertyChanged(nameof(HasBuildNotice));
-        MissedAlert = string.Empty;
-        OnPropertyChanged(nameof(MissedAlert));
-        OnPropertyChanged(nameof(HasMissedAlert));
 
         _loadingComparison = true;
         ComparisonOptions.Clear();
@@ -212,6 +274,9 @@ public sealed partial class MainViewModel
     private const int LastAuditRowsShown = 6;
 
     private AuditSnapshot? _lastAudit;
+
+    /// <summary>Titres des constats rouges de ce dernier audit, sans ceux marqués « voulu ».</summary>
+    private IReadOnlyList<string> _lastAuditProblems = [];
     private int _pastScore = AuditSnapshot.NoScore;
 
     /// <summary>Aucun audit depuis l'ouverture, mais un audit gardé : sa carte s'affiche, datée, jamais comme l'état actuel.</summary>
@@ -249,10 +314,10 @@ public sealed partial class MainViewModel
         }
 
         _lastAudit = last;
-        ShowLastTestOnSimpleHome();
         var at = last.At.LocalDateTime;
         LastAuditTitle = last.Weekly ? T("Dernier audit : audit de la semaine du {0:g}", at) : T("Dernier audit : le {0:g}", at);
-        LastAuditScore = !last.HasScore ? T("Pas de score : cet audit s'est fait sans droits administrateur, certains contrôles n'ont pas été lus.")
+        LastAuditScore = last is { HasScore: false, IsPartial: true } ? T("Pas de score : cet audit s'est fait sans droits administrateur, et des modules n'ont pas pu être vérifiés.")
+            : !last.HasScore ? T("Pas de score : cet audit s'est fait sans droits administrateur, certains contrôles n'ont pas été lus.")
             : last.IsPartial ? T("Score : {0} sur 100 (audit partiel).", last.Score)
             : T("Score : {0} sur 100.", last.Score);
 
@@ -269,8 +334,15 @@ public sealed partial class MainViewModel
         }
 
         var important = kept.Where(f => f.Status is FindingStatus.Problem or FindingStatus.Warning).ToList();
+        _lastAuditProblems = [.. important.Where(f => f.Status == FindingStatus.Problem).Select(f => T(f.Title))];
         LastAuditRows = [.. important.Take(LastAuditRowsShown).Select(f => new LastAuditRow(f.Status == FindingStatus.Problem ? Tone.Rose : Tone.Sand, Labels.Of(f.Status), T(f.Title)))];
         LastAuditMore = important.Count > LastAuditRowsShown ? Plural(important.Count - LastAuditRowsShown, T("… et {0} autre."), T("… et {0} autres.")) : string.Empty;
+
+        // Un audit s'est fait dans cette fenêtre : l'anneau montre le sien.
+        if (HasAudit)
+        {
+            return;
+        }
 
         // L'anneau garde le dernier score connu, avec sa date : l'audit de la semaine sans droits n'en a pas.
         if (_snapshots.LastOrDefault(s => s.HasScore) is not { } scored)

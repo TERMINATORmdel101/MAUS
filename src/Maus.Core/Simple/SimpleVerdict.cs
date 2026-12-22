@@ -1,5 +1,6 @@
 using Maus.Core.Fixes;
 using Maus.Core.Modules.M14Display;
+using Maus.Core.Reporting;
 using static Maus.Core.Localization.Texts;
 
 namespace Maus.Core.Simple;
@@ -21,7 +22,7 @@ public enum SimpleFamily
 }
 
 /// <summary>
-/// Une ligne de l'accueil simple : le titre court du constat et le « pourquoi » (première phrase de son explication).
+/// Une ligne de l'accueil simple : le titre court du constat et le « pourquoi » (<see cref="SimpleVerdict.WhyOf"/>).
 /// </summary>
 /// <param name="Finding">Le constat d'origine, pour « Voir tout le détail ».</param>
 /// <param name="ModuleId">Module qui a produit le constat.</param>
@@ -32,7 +33,8 @@ public enum SimpleFamily
 /// quand les corrections ne sont pas encore préparées (audit sans droits).
 /// </param>
 /// <param name="HasOtherFix">
-/// Une correction existe, mais avancée ou non recommandée : MAUS ne l'applique pas seul, elle reste dans l'interface complète.
+/// Une correction existe, mais avancée ou non recommandée : MAUS ne l'applique pas seul, elle se choisit dans l'onglet Corrections.
+/// Toujours faux quand les corrections ne sont pas préparées (audit sans droits) ou que MAUS n'en applique aucune sur ce PC.
 /// </param>
 public sealed record SimpleLine(
     Finding Finding,
@@ -75,19 +77,14 @@ public sealed record SimpleLine(
 /// famille (<see cref="SimpleFamily"/>). Un constat est relié à sa correction par l'identifiant (<c>FindingId ?? Id</c> de la
 /// correction), comme partout dans MAUS. Les constats marqués « voulus » ne comptent nulle part. Une simple information n'est pas un
 /// point vérifié ; un constat « indéterminé » (ou un module en panne) est compté à part, jamais comme conforme. Deux constats de même
-/// identifiant comptent chacun, comme dans le compte d'un module : aucun n'est caché. Seule exception : les services de Windows Update,
-/// lus par deux modules, ne sont pas aussi « à faire vous-même » quand ils sont déjà dans « À réparer ». Rien n'est appliqué ici.
+/// identifiant comptent chacun, comme dans le compte d'un module : aucun n'est caché. Un même sujet signalé par plusieurs contrôles
+/// (<see cref="HealthScore.SubjectOf"/>) ne fait qu'une ligne, comme dans l'onglet Constats et dans le score, sauf si l'un d'eux a vu une cause que les autres ne
+/// signalent pas (<see cref="Finding.HasOwnCause"/>). Rien n'est appliqué ici.
 /// </summary>
 public sealed class SimpleVerdict
 {
     private const int MinimumSentence = 12;
     private const int MaximumWhy = 240;
-
-    /// <summary>Services de Windows Update désactivés : la correction de ce constat (Module 1) remet aussi ceux que lit le Module 3.</summary>
-    private const string RepairedServices = "M01.wu-services";
-
-    /// <summary>Le même sujet, lu par le Module 3, qui ne corrige rien.</summary>
-    private const string SameServices = "M03.update-services";
 
     private readonly IReadOnlyList<PlannedChange> _following;
 
@@ -161,6 +158,30 @@ public sealed class SimpleVerdict
         : null;
 
     /// <summary>
+    /// Ce que les points à faire soi-même pèsent dans le titre, qui compte tout : sans cette ligne, les nombres des cartes ne redonnent
+    /// pas celui du titre. <c>null</c> sans point à faire soi-même, ou quand le titre ne donne aucun nombre (rien à réparer).
+    /// </summary>
+    public string? DoItYourselfShareText
+    {
+        get
+        {
+            if (!HasSomethingWrong || DoItYourself.Count == 0)
+            {
+                return null;
+            }
+
+            var wrong = DoItYourself.Count(l => IsWrong(l.Status));
+            var better = DoItYourself.Count - wrong;
+            var parts = new[]
+            {
+                wrong > 0 ? Plural(wrong, T("{0} chose à réparer"), T("{0} choses à réparer")) : null,
+                better > 0 ? T("{0} à optimiser", better) : null,
+            }.OfType<string>().ToList();
+            return T("Déjà dans le total du haut : {0}.", parts.Count == 2 ? T("{0}, {1}", parts[0], parts[1]) : parts[0]);
+        }
+    }
+
+    /// <summary>
     /// Le titre du constat en une phrase : « 3 choses à réparer, 5 à optimiser » ; sans rien à réparer, <see cref="Headline"/> seul (la
     /// carte « À optimiser » dit le reste).
     /// </summary>
@@ -181,9 +202,7 @@ public sealed class SimpleVerdict
         ArgumentNullException.ThrowIfNull(results);
 
         var byFinding = changes?.GroupBy(c => c.FindingId ?? c.Id, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.ToList(), StringComparer.Ordinal);
-        var repair = new List<SimpleLine>();
-        var optimize = new List<SimpleLine>();
-        var doItYourself = new List<SimpleLine>();
+        var lines = new List<SimpleLine>();
         var fine = 0;
         var notChecked = 0;
         foreach (var result in results)
@@ -224,31 +243,23 @@ public sealed class SimpleVerdict
                 var automatic = !fixesBlocked
                     && (byFinding is null ? finding.Fixable && !RefreshRateTargets.IsRefreshFinding(finding.Id) : recommended.Count > 0);
                 var family = !automatic ? SimpleFamily.DoItYourself : IsWrong(finding.Status) ? SimpleFamily.Repair : SimpleFamily.Optimize;
-                var line = new SimpleLine(finding, result.ModuleId, family, WhyOf(finding), family == SimpleFamily.DoItYourself ? [] : recommended, HasOtherFix: all.Count > recommended.Count);
-                (family switch
-                {
-                    SimpleFamily.Repair => repair,
-                    SimpleFamily.Optimize => optimize,
-                    _ => doItYourself,
-                }).Add(line);
+                lines.Add(new SimpleLine(finding, result.ModuleId, family, WhyOf(finding), family == SimpleFamily.DoItYourself ? [] : recommended, HasOtherFix: !fixesBlocked && all.Count > recommended.Count));
             }
         }
 
-        if (repair.Exists(l => l.FindingId == RepairedServices))
-        {
-            doItYourself.RemoveAll(l => l.FindingId == SameServices);
-        }
-
         var following = changes?.Where(c => c.Follows.Count > 0 && FixProfile.Recommended.Selects(c)).ToList() ?? [];
-        return new SimpleVerdict(following, Ordered(repair), Ordered(optimize), Ordered(doItYourself), fine, notChecked);
+        var shown = OnePerSubject(lines);
+        return new SimpleVerdict(following, Of(SimpleFamily.Repair), Of(SimpleFamily.Optimize), Of(SimpleFamily.DoItYourself), fine, notChecked);
+
+        List<SimpleLine> Of(SimpleFamily family) => Ordered(shown.Where(l => l.Family == family));
     }
 
-    /// <summary>La première phrase de l'explication, bornée ; l'explication entière si elle n'a qu'une phrase.</summary>
+    /// <summary>La raison donnée par le constat (<see cref="Finding.Reason"/>), sinon la première phrase de son explication ; bornée.</summary>
     public static string WhyOf(Finding finding)
     {
         ArgumentNullException.ThrowIfNull(finding);
 
-        var text = finding.Explanation.Trim();
+        var text = (finding.Reason ?? finding.Explanation).Trim();
         var end = -1;
         for (var i = MinimumSentence; i < text.Length - 1; i++)
         {
@@ -265,7 +276,24 @@ public sealed class SimpleVerdict
 
     private static bool IsWrong(FindingStatus status) => status is FindingStatus.Problem or FindingStatus.Warning;
 
-    private static List<SimpleLine> Ordered(List<SimpleLine> lines) =>
+    /// <summary>
+    /// Une seule ligne par sujet. Ce qui ne va pas passe avant une optimisation : il n'est jamais remplacé par elle. Puis la ligne que
+    /// MAUS corrige seul (services de Windows Update : réparés d'après le Module 1, seulement signalés par le Module 3), puis la plus grave.
+    /// Un constat qui a sa propre cause garde sa ligne : la réparation d'un autre ne la lèverait pas.
+    /// </summary>
+    private static List<SimpleLine> OnePerSubject(List<SimpleLine> lines) =>
+    [
+        .. lines
+            .GroupBy(l => (l.Finding.HasOwnCause ? null : (object?)HealthScore.SubjectOf(l.FindingId)) ?? new object())
+            .Select(subject => subject
+                .OrderByDescending(l => IsWrong(l.Status))
+                .ThenByDescending(l => l.Family != SimpleFamily.DoItYourself)
+                .ThenByDescending(l => l.Status.Rank())
+                .ThenByDescending(l => l.Finding.Severity)
+                .First()),
+    ];
+
+    private static List<SimpleLine> Ordered(IEnumerable<SimpleLine> lines) =>
         [.. lines.OrderByDescending(l => l.Status.Rank()).ThenByDescending(l => l.Finding.Severity)];
 
     private List<PlannedChange> ChangesOf(IEnumerable<SimpleLine> lines)

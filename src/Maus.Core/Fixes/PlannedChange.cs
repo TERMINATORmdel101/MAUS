@@ -97,4 +97,12 @@ public sealed record PlannedChange
     /// <summary>Le risque d'une correction, complété par <see cref="PolicyRisk"/> si elle pose une stratégie.</summary>
     public static string? WithPolicyRisk(string? risk, bool setsPolicy) =>
         !setsPolicy ? risk : risk is null ? PolicyRisk : risk + " " + PolicyRisk;
+
+    /// <summary>
+    /// Le risque propre à cette correction, sans <see cref="PolicyRisk"/> : une liste qui donne déjà <see cref="PolicyNotice"/> ne le
+    /// répète pas à chaque ligne. Rappel non reconnu (langue changée depuis le plan) : le risque reste entier, rien n'est perdu.
+    /// </summary>
+    public string? RiskWithoutPolicy() =>
+        Risk is null || !Risk.EndsWith(PolicyRisk, StringComparison.Ordinal) ? Risk
+            : Risk[..^PolicyRisk.Length].TrimEnd() is { Length: > 0 } own ? own : null;
 }
