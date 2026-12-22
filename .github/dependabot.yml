@@ -8,7 +8,7 @@
 # nouvelles versions à la main (version à changer dans le .csproj, puis « dotnet restore Maus.slnx --force-evaluate », qui
 # réécrit packages.lock.json).
 # Groupe « benchmark » : les paquets Vortice bougent ensemble, et une nouvelle version peut changer les mesures. Ne prendre sa
-# demande qu'avec des mesures avant et après, et une nouvelle édition du score s'il bouge (BenchmarkScoring.CurrentEdition).
+# demande qu'avec des mesures avant et après, et une nouvelle édition du score s'il bouge (BenchmarkSuite.cs).
 version: 2
 updates:
   - package-ecosystem: github-actions

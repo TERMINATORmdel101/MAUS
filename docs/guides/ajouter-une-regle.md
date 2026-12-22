@@ -52,6 +52,15 @@ Ils sont dans `tests/Maus.Core.Tests/Modules/M02Repair/WindowsHealthModuleTests.
 2. Ajoute-la à `HealthScore.Families`, `ModuleNames.Of`, `SimpleStepModules` (`src/Maus.App/ViewModels/MainViewModel.SimpleHome.cs`) et `ModuleReaders.CreateModules` (`tests/Maus.Core.Tests/Simple/PcImaginaire.cs`, la seule fabrique des essais qui prennent tous les modules).
 3. S'il corrige : ajoute aussi ses PC simulés ([ajouter-une-correction.md](ajouter-une-correction.md), point 12).
 
+## Un programme lancé au démarrage
+
+Tout est dans `src/Maus.Core/Catalog/m12-startup-catalog.json`. Le haut du fichier explique les champs et garde les sources : ajoute les tiennes.
+
+1. **Un programme** : une ligne dans `apps`, avec une famille qui existe. `names` : un morceau du nom de l'entrée. `exactNames` : ce nom entier, pour un nom court que d'autres noms contiennent. `executables` : le nom exact du fichier, obligatoire dans une famille `Disable`. `packages` : le début du nom d'un paquet du Store. La première ligne qui correspond l'emporte.
+2. **Une famille** : une entrée dans `families`. `advice` vaut `Disable` (coché d'avance), `DependsOnUse` (proposé, décoché), `BrowserSettings`, `KeepIfUsed`, `Keep` ou `AlwaysKeep` (aucune correction). `loses` complète « vous perdez : » : commence par un nom, pas par une phrase.
+3. Traduis le nom du programme, même s'il reste le même, et les quatre textes de la famille ([traduire.md](traduire.md)).
+4. Lance `dotnet test tests/Maus.Core.Tests --filter "FullyQualifiedName~StartupAppsModuleTests"`. L'essai `Catalog_is_consistent_and_matches_known_apps` compte les familles : change le nombre si tu en ajoutes une. Ajoute-lui un exemple de ton programme.
+
 ## Pièges
 
 - N'ajoute jamais une clé à `SettingAllowlist` pour un point que MAUS lit seulement : cette liste donne le droit d'écrire. `SettingAllowlistTests` la réclame pour chaque règle d'un catalogue, même sans bloc `fix` : sors alors la règle du catalogue, et écris une méthode.
@@ -59,7 +68,9 @@ Ils sont dans `tests/Maus.Core.Tests/Modules/M02Repair/WindowsHealthModuleTests.
 - Ne reconnais jamais une sortie de Windows par un texte passé dans `T` : il change avec la langue.
 - Un champ ajouté à un catalogue JSON est refusé par `CatalogFilesTests` tant que le code ne le lit pas.
 - Un constat laissé au choix pour une valeur et compté comme un écart pour une autre (modèle : `M05.power-plan`) s'ajoute à l'exception de `AuditComparison.Compare`, dans `src/Maus.Core/Reporting/AuditSnapshots.cs`. Sinon, un vrai changement du PC ne se verrait pas d'un audit à l'autre.
+- Un constat qui compte des faits passés (journal de Windows, écrans bleus) s'ajoute à `PastFacts`, dans `src/Maus.Core/Simple/FindingRecheck.cs`. Sinon, il reçoit le bouton « C'est fait, vérifiez », dont la réponse ne changerait pas. Aucun essai ne le voit.
 - Un champ de texte d'un catalogue se déclare à deux endroits : `CatalogTexts` dans `tools/i18n.cs`, et `Catalogs` dans `TranslationCoverageTests.cs`. Il se traduit au moment où il sert : `T(rule.Title)`.
+- Un titre qui contient un nom lu sur le PC (`T("Santé du disque {0}", nom)`) s'ajoute à `WithName`, dans `src/Maus.Core/Localization/KeptTitles.cs`. Sinon, il reste dans l'ancienne langue dans les audits gardés. Aucun essai ne le voit.
 - Dans un catalogue, `labels` donne un texte aux valeurs connues seulement. Une valeur inconnue s'affiche telle quelle.
 - `Detect` ne lance aucun programme hors de `context.Commands`, et n'ouvre aucune clé en écriture : `SecurityGuardTests` le vérifie.
 - Des pages Paramètres (`SettingsPage`) : l'adresse va dans ce champ, jamais dans un texte affiché.

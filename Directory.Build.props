@@ -6,14 +6,14 @@
        a) travailler sur une branche à part ;
        b) changer la version partout où elle est écrite : global.json ; les sept projets src/Maus.Core, src/Maus.App, src/Maus.Bench,
           src/Maus.Cli, tests/Maus.Core.Tests, tests/Maus.App.Tests et tests/Maus.App.Pages.Tests (TargetFramework, avec la version
-          minimale de Windows, SupportedOSPlatformVersion : les deux ensemble) ; installer/msix/msix-tools.csproj ; dotnet-version dans
+          minimale de Windows, SupportedOSPlatformVersion : les deux ensemble) ; tools/ShaderPack/ShaderPack.csproj et installer/msix/msix-tools.csproj ; dotnet-version dans
           .github/workflows/build-installer.yml, build-msix.yml, codeql.yml et tests.yml ;
        c) la bibliothèque graphique du benchmark (Vortice, dans src/Maus.Bench) : si sa version actuelle ne suit pas, chercher la
           suivante avant de continuer ;
        d) dotnet restore Maus.slnx avec l'option force-evaluate (puis installer/msix/msix-tools.csproj à part), pour réécrire les packages.lock.json ;
        e) compilation sans aucun avertissement, puis tous les essais (tools/verifier.ps1) ;
        f) regarder toutes les pages à l'écran, en clair et en sombre : le thème Fluent change d'une version de .NET à l'autre ;
-       g) refaire les scores de référence du benchmark et augmenter BenchmarkScoring.CurrentEdition : un changement de .NET peut
+       g) refaire les scores de référence du benchmark et changer l'édition de la suite livrée (BenchmarkSuite.cs) : un changement de .NET peut
           modifier une scène sans qu'aucun fichier du benchmark change ;
        h) mettre à jour README.md, THIRD-PARTY-NOTICES.md et installer/msix/README.md là où .NET 10 est nommé ;
        i) comparer la liste des fichiers livrés avant et après, puis essayer l'installateur sur un PC propre.

@@ -282,7 +282,7 @@ public sealed partial class PagesTests
         await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
     }
 
-    /// <summary>Les fenêtres qui portent du texte. Celles des tests d'écran et du compteur d'images ne montrent que des formes.</summary>
+    /// <summary>Dix des vingt fenêtres de MAUS ; `docs/guides/images-des-pages.md` nomme celles qui ne sont pas dessinées.</summary>
     private async Task DrawOtherWindowsAsync(PageImages images)
     {
         // La surveillance montre les mesures de l'Atelier et des journaux de Windows vides : aucun n'est lu sur ce PC.

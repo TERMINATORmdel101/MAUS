@@ -34,12 +34,12 @@ public class FindingRecheckTests
         Assert.All(FindingRecheck.PastFactIds, id => Assert.False(FindingRecheck.CanRecheck(Of(id, FindingStatus.Problem)), id));
     }
 
-    /// <summary>Un identifiant de la liste qui ne serait plus celui d'un module ne protégerait plus rien.</summary>
     /// <summary>Le bridage du processeur compte les alertes des 30 derniers jours : nettoyer la ventilation ne les efface pas.</summary>
     [Fact]
     public void The_throttling_count_over_thirty_days_is_a_dated_fact() =>
         Assert.False(FindingRecheck.CanRecheck(Of("M11.firmware-throttling", FindingStatus.Warning, "12 alerte(s) en 30 jours")));
 
+    /// <summary>Un identifiant de la liste qui ne serait plus celui d'un module ne protégerait plus rien.</summary>
     [Fact]
     public void Every_dated_fact_is_an_identifier_that_modules_publish()
     {

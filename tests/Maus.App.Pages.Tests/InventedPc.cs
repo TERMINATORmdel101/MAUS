@@ -142,9 +142,10 @@ internal static class InventedPc
 
     public static DateTimeOffset LastTest { get; } = new(new DateTime(2026, 1, 5, 12, 0, 0, DateTimeKind.Local));
 
-    /// <summary>Le seul lecteur du PC inventé.</summary>
+    /// <summary>La Corbeille du PC inventé : 2 Go, 40 éléments.</summary>
     public static Func<RecycleBinContent?> RecycleBin { get; } = () => new RecycleBinContent(2L << 30, 40);
 
+    /// <summary>Le seul lecteur du PC inventé.</summary>
     public static Func<IReadOnlyList<WorkshopViewModel.DriveProbe>> Drives { get; } = () => [new(@"X:\", DriveType.Fixed, () => (400L << 30, 930L << 30))];
 
     /// <summary>

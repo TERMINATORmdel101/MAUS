@@ -19,16 +19,16 @@ Pour l'IA (ou la personne) qui reprend MAUS. Le dessin est dans `src/Maus.Bench`
 
 ## Quelle suite est livrée
 
-Une seule ligne le dit : `BenchmarkSuite.Chosen`, dans `BenchmarkSuite.cs`. `Former` est l'édition 4, `New` l'édition 5. La page, la passe, les points et la durée annoncée la suivent.
+Une seule ligne le dit : `BenchmarkSuite.Chosen`, dans `BenchmarkSuite.cs`. `Former` est l'édition 4, `New` l'édition 5 : ce nombre est écrit au début de chaque suite, et `BenchmarkScoring.CurrentEdition` le suit. La page, la passe, les points et la durée annoncée la suivent.
 
 Une scène neuve reste dans `BenchReference.Provisional` (`BenchmarkRunner.cs`) tant qu'elle n'a pas ses quatre mesures : 720p, 1080p, 1440p et 4K. Tant qu'elle y est, `BenchmarkSuiteTests` refuse de livrer une suite qui la note.
 
 ## Ajouter une scène, ou un test
 
 1. Sa fiche dans `BenchmarkSuite.cs`, en démonstration d'abord (`State = BenchmarkItemState.Demonstration`).
-2. Sa classe dans `src/Maus.Bench/Scenes`, et sa ligne dans `AllScenes` (`BenchmarkProgram.cs`).
-3. Ses textes dans `BenchmarkTexts` et `ShareCard`, puis les traductions.
-4. Lance `dotnet test tests/Maus.Core.Tests --filter "FullyQualifiedName~BenchmarkSuiteTests"` : il nomme ce qui manque.
+2. Une scène : sa classe dans `src/Maus.Bench/Scenes`, et sa ligne dans `AllScenes` (`BenchmarkProgram.cs`). Un calcul du processeur : sa classe dans `src/Maus.Bench/Cpu`, et sa place dans `CreateCpuTests` (même fichier).
+3. Ses textes dans `BenchmarkTexts` et `ShareCard` (celui de `src/Maus.Bench`), puis les traductions.
+4. Lance `dotnet test tests/Maus.Core.Tests --filter "FullyQualifiedName~BenchmarkSuiteTests"` : il nomme ce qui manque. La liste des scènes, leur nombre, les éditions et la durée annoncée y sont écrits : mets-les à jour.
 
 Une scène prépare ses données dans `Load`, à l'intérieur d'une image. Rien de long ailleurs : le temps passé serait compté dans la mesure.
 
@@ -36,6 +36,7 @@ Une scène prépare ses données dans `Load`, à l'intérieur d'une image. Rien 
 
 - Ils sont compilés en fabriquant MAUS par `tools/ShaderPack`, et gardés dans `src/Maus.Bench/obj/dxbc`. La première fois prend plusieurs minutes ; ensuite, seuls les shaders changés sont refaits.
 - Un nouveau point d'entrée (modèle 5.0) demande une ligne dans `Gpu/ShaderManifest.cs`. `ShaderManifestTests` donne celles qui manquent et celles qui ne servent plus.
+- Une scène neuve range les siens dans `Scenes/<Nom>/Shaders`. Ce dossier demande ses lignes `EmbeddedResource` dans `Maus.Bench.csproj` (`*.hlsl`, et `*.hlsli` s'il y en a).
 - En HLSL 2018, `a ? b : c` calcule b **et** c : pour éviter un calcul, écris un `if`.
 
 ## Images, modèles et relief
@@ -49,6 +50,7 @@ Une scène prépare ses données dans `Load`, à l'intérieur d'une image. Rien 
 | Code | Ce qui s'est passé |
 |---|---|
 | 0 | la passe est finie, ou arrêtée par la personne |
+| 2 | une option de la commande est refusée |
 | 3 | la carte a cessé de répondre |
 | 4 | une autre panne (DirectX, Windows) |
 | 5 | arrêt de sécurité (température) |

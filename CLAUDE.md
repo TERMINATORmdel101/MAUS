@@ -47,9 +47,9 @@ Dossiers : `README.md`, « Organisation du code ».
 |---|---|
 | `src/Maus.Core/Platform` | Lecteurs **en lecture seule** (commandes par `ReadOnlyCommandRunner` et sa liste blanche) et ce qui agit (`ProcessHardening`, tâches planifiées, pilotes graphiques ; `VisibleConsole` et winget, sans droits). `UserData.Folder` : seule adresse des données de la personne (`%LOCALAPPDATA%\MAUS`), que les tests remplacent |
 | `src/Maus.Core/Engine/Broker` | Moteur administrateur : `IMausEngine` (liste fermée de 31 opérations), canal nommé signé ; détail : `docs/store-security-design.md` |
-| `src/Maus.Core/Preferences` | Deux `preferences.json` : affichage (`UserData.Folder\settings`) ; choix qui guident l'audit et les corrections (`%ProgramData%\MAUS\settings`, protégé, lu et écrit par le moteur) |
+| `src/Maus.Core/Preferences` | Deux `preferences.json` : affichage (`UserData.Folder\settings`) ; choix qui guident l'audit et les corrections (`%ProgramData%\MAUS\settings`, protégé, lu et écrit par le moteur). Choix nouveau : liste `Display` ou `Protected` de `SplitPreferencesStoreTests` |
 | `src/Maus.App` | Interface WPF (thème Fluent + `Themes/Maus.xaml`, textes fixes dans `Ui.cs`), manifeste **`asInvoker`**, **aucun moteur au démarrage** : `EngineHost.cs` lance `MAUS.exe --engine` (`runas`) à la première action administrateur. Plantages : `%LOCALAPPDATA%\MAUS\logs`, ou `%ProgramData%\MAUS\logs` pour un processus élevé |
-| `tests/` | `Maus.Core.Tests` : xUnit avec faux (`Fakes.cs`, `TestContext.Create`). `Maus.App.Tests` : interface sur un vrai fil WPF (`TestBench.cs` : `UiThread.Run`, `FakeEngine`). `Maus.App.Pages.Tests` : chaque page et chaque fenêtre construites sans rien montrer (`HiddenMaus.cs`, `PagesTests.cs` : y ajouter toute nouvelle fenêtre), et dessinées si `MAUS_PAGES_IMAGES` donne un dossier (`PagesTests.Images.cs`, même ajout) |
+| `tests/` | `Maus.Core.Tests` : xUnit avec faux (`Fakes.cs`, `TestContext.Create`). `Maus.App.Tests` : interface sur un vrai fil WPF (`TestBench.cs` : `UiThread.Run`, `FakeEngine` ; PC fixe par défaut, `Snapshot`). `Maus.App.Pages.Tests` : chaque page et chaque fenêtre construites sans rien montrer (`HiddenMaus.cs`, `PagesTests.cs` : y ajouter toute nouvelle fenêtre), et dessinées (sauf quelques fenêtres) si `MAUS_PAGES_IMAGES` donne un dossier (`PagesTests.Images.cs`, même ajout) |
 | `assets/logo/` | `maus-logo.jpg` : logo du porteur (hors GPL, ne pas le redessiner) |
 
 Règles de code :
@@ -106,7 +106,7 @@ GitHub et winget : seulement avec l'accord du porteur.
 
 - **Version de ce code** : 0.8.9. Avant elle : 0.8.8.1 (21/12/2026) sur GitHub seulement, 0.8.8 sur winget et au Store.
 - **Prochaine version** : partir de `main` (`git fetch` d'abord). Si une branche locale non fusionnée est plus récente que `main`, hors `bench2/*`, demander au porteur avant de commencer.
-- Catalogue `m09-gpu-drivers.json` : **à revérifier chaque mois** (passé 45 jours, MAUS ne dit plus « à jour »). Marche à suivre et dates de chaque liste : `docs/entretien.md`.
+- Catalogue `m09-gpu-drivers.json` : **à revérifier chaque mois** (`docs/entretien.md`).
 
 À valider (en plus de `README.md`, « Pas encore essayé en vrai ») :
 - Windows Sandbox : corrections réelles (`--apply-recommended`, point de restauration, journal, `--revert`). Fiche mémoire sur AMD (comparer avec ZenTimings), en DDR5 et sur les autres familles Intel (comparer avec CPU-Z, puis `verifiedOnHardware` à `true`) ; Wi-Fi, Recall.
@@ -121,4 +121,4 @@ Non codé : nommer le pilote probablement en cause d'un écran bleu (minidumps, 
 - **PowerShell 5.1** : pas de `&&` ; lit un `.ps1` UTF-8 sans BOM comme de l'ANSI (l'enregistrer avec BOM). Chemins de plus de 260 caractères = erreurs.
 - WPF : un pinceau rangé dans `Application.Resources` est figé (`Pastel.Apply` y met des copies). Le thème Fluent pose lui-même le fond de la fenêtre : ne pas faire `ClearValue` dessus.
 - Ne jamais mettre `ThrowIfNull` sur un paramètre `T?` (`SettingsAccessor.Write(key, null)` = supprimer).
-- **Benchmark** : le guide dit tout (suite livrée = `BenchmarkSuite.Chosen`, éditions et références, scène neuve, shaders préparés à la fabrication, images livrées en fichiers, codes de sortie). Jamais de référence inventée.
+- **Benchmark** : le guide dit tout (suite livrée = `BenchmarkSuite.Chosen`, éditions et références, scène neuve, codes de sortie). Jamais de référence inventée.

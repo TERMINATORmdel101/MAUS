@@ -42,7 +42,7 @@ Quand une personne clique « C'est voulu », MAUS garde ce texte mot pour mot. S
 Exemple : une valeur absente s'écrivait « absente ». Elle s'écrit « réglage de Windows par défaut ».
 
 1. Le texte est fixe : ajoute la paire exacte ancien → nouveau, **dans chaque langue changée**, dans `src/Maus.Core/Preferences/FormerCurrentTexts.cs`. L'exemple y a cinq lignes. N'enlève aucune paire ancienne.
-2. Le texte se calcule (une date, une liste) : remplis `FormerCurrent` dans le constat, avec le texte tel que l'ancienne version l'écrivait. Modèle : `M05.fast-startup`, dans `src/Maus.Core/Modules/M05Power/PowerModule.cs`.
+2. Le texte se calcule (une date, une liste) : remplis `FormerCurrent` dans le constat, avec le texte tel que l'ancienne version l'écrivait. Modèle : `M05.fast-startup`, dans `src/Maus.Core/Modules/M05Power/PowerModule.cs`. `FormerCurrent` ne garde qu'un ancien texte : mets-y le plus récent, et relie-lui les plus anciens par des paires dans `FormerCurrentTexts.cs` (modèle : `M01.firewall`).
 3. Ajoute un essai dans `tests/Maus.Core.Tests/Preferences/FormerCurrentTextsTests.cs`, sur le modèle de `A_mark_on_a_missing_value_still_holds_and_gets_no_correction` : la marque tient dans la même situation, et saute dans une autre.
 4. Ajoute le nouveau texte à la liste publiée. L'essai `Every_text_read_today_is_in_the_published_list` échoue et donne la commande (la même que l'étape 7 de [ajouter-une-regle.md](ajouter-une-regle.md)). N'enlève aucune ligne de `constates-publies.tsv`.
 5. Limite : cette liste ne connaît que les textes qu'un PC simulé affiche. Pour un cas rare, l'étape 3 est ta seule garde.
@@ -62,6 +62,7 @@ Ce qui se voit doit aussi s'entendre avec un lecteur d'écran. Exemple : une lig
 
 - Un bouton qui se répète (une carte, une ligne, une correction de l'Historique) porte un nom pour le lecteur d'écran : le texte du bouton, puis ce dont il parle, `T("{0} : {1}", libellé, titre)`. Exemples : `FixName` et `AcknowledgeName` dans `FindingViewModel`, `RevertName` dans `SessionViewModel`, `RecheckName` dans `SimpleRow`. Ajoute ce nom à la liste de l'essai `The_repeated_buttons_say_what_they_are_about` (`XamlConsistencyTests`).
 - Un titre de page, de zone ou de carte prend le style `PageTitle`, `ZoneTitle` ou `CardTitle` (niveaux 1, 2 et 3). Un titre écrit à la main reçoit `AutomationProperties.HeadingLevel`.
+- Un bouton au texte long, dans `MainWindow.xaml`, prend `ContentTemplate="{StaticResource WrappedText}"` : son texte passe à la ligne quand la place manque, par exemple avec le texte de Windows agrandi à 150 %.
 
 ## Pièges
 
@@ -72,7 +73,7 @@ Ce qui se voit doit aussi s'entendre avec un lecteur d'écran. Exemple : une lig
 - Un pluriel : `Texts.Plural`. « 0 » est au singulier en français et en portugais, au pluriel ailleurs.
 - L'adresse d'une page Paramètres ne s'affiche pas : dis le nom de la page, l'adresse va dans `SettingsPage`.
 - À l'écran, un texte passe par `ShownText.For`, ou `ShownText.WithSignsKept` s'il contient un nom lu sur le PC. Ce qui est gardé, comparé ou écrit dans un fichier reste l'original.
-- Changer de langue rouvre la fenêtre. Un résultat que MAUS garde en mémoire (test, relevé, séance de corrections) y est repris par `KeepMoreToolsOf` ou `WorkshopViewModel.KeepResultsOf` : ajoute-le là, sinon il est effacé.
+- Changer de langue rouvre la fenêtre. Un résultat que MAUS garde en mémoire (test, relevé, séance de corrections) y est repris par `KeepMoreToolsOf` ou `WorkshopViewModel.KeepResultsOf` : ajoute-le là, sinon il est effacé. S'il ne peut pas être repris, nomme-le dans `LostWithLanguage` (`MainViewModel.Choices.cs`) : MAUS demande alors avant de l'effacer.
 - Ne décide jamais rien d'après un texte affiché : il change avec la langue. Compare un identifiant.
 - Un bouton renommé : cherche son ancien nom avec `git grep` (aussi dans `README.md`, `docs` et `.github/ISSUE_TEMPLATE`) et corrige chaque phrase qui le cite, dans les cinq langues. `TranslationQualityTests` le vérifie pour les traductions.
 - L'outil s'arrête sur NU1903 : cette alerte vient du SDK de .NET. En PowerShell, `$env:NuGetAudit='false'` pour cette commande seulement, puis `$env:NuGetAudit=$null`.

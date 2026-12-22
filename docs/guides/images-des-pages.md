@@ -32,7 +32,7 @@ Un sous-dossier par choix, par exemple `fr-sombre-1240x820`. Refaire la même co
 
 | Fichiers | Contenu |
 |---|---|
-| `accueil….png` | l'accueil à chaque étape : première fois, test, constat, réparations, fin |
+| `accueil….png` | l'accueil à chaque étape : première fois, test, constat, réparations, points à faire soi-même, fin ; et l'accueil complet |
 | `constats`, `corrections`, `historique`, `benchmark`, `suivi` | les autres pages |
 | `atelier-….png` | une image par sous-partie de l'Atelier, et une par famille de tests : `atelier-tests-disque.png` |
 | `technicien-….png` | les mêmes, en mode technicien |
@@ -45,7 +45,8 @@ Un sous-dossier par choix, par exemple `fr-sombre-1240x820`. Refaire la même co
 
 ## Ce que les images ne montrent pas
 
-- La barre de titre, les info-bulles, les listes ouvertes, les animations, et les fenêtres des tests d'écran et du compteur d'images.
+- La barre de titre, les info-bulles, les listes ouvertes et les animations.
+- Dix fenêtres, construites par les essais mais pas dessinées : `ChoiceWindow`, `EngineConfirmationWindow`, `FpsOverlayWindow`, `HelpSummaryWindow`, `InputTestWindow`, `NotificationWindow`, `RefreshTrialWindow`, `ScreenTestWindow`, `ShareCardWindow` et `ToolWindow`. Pour en relire une, ajoute-la d'abord à `DrawOtherWindowsAsync`.
 - La couleur tirée du PC : les images ont toujours le bleu de MAUS.
 - Les droits administrateur : le bandeau « Mode limité » est normal ici.
 - L'habillage des images de `docs/captures` (fond et légende) : celles-ci servent au README et sont faites autrement. Celles d'ici servent à relire.
@@ -59,6 +60,8 @@ Avant d'écrire une image, l'essai cherche dans ses textes le nom du compte, le 
 Tout est dans `tests/Maus.App.Pages.Tests`. Les contrôles : `PageChecks.cs`. L'écriture des images : `PageImages.cs`. La liste des pages : `PagesTests.Images.cs`.
 
 - Une page de la fenêtre principale : une ligne dans `Parts`.
-- Une sous-partie de l'Atelier : son nom dans `Sections`, à la place de son numéro.
+- Une sous-partie de l'Atelier : son nom dans `Sections`, à la place de son numéro, et la fin de la boucle dans `DrawMainWindowAsync` si elle vient après la dernière.
+- Une page ou une sous-partie ajoutée après la dernière : change aussi la fin des deux boucles de `VisitAsync` (`PagesTests.cs`), sinon cet essai ne la construit pas.
 - Une famille de tests : son nom dans `TestFamilies`, à la place de son numéro, et la fin de la boucle dans `DrawMainWindowAsync` si elle vient après la dernière.
 - Une fenêtre : une ligne dans `DrawOtherWindowsAsync` ; ses onglets sont trouvés seuls. Donne-lui des données inventées, et ne l'affiche jamais.
+- Une donnée que MAUS lit lui-même sur le PC, sans passer par le moteur (lecteurs, Corbeille, cartes graphiques, batterie, version de Windows) : donne sa réponse inventée dans `UseInventedPc`. La recherche faite avant d'écrire une image ne connaît que des noms : elle ne verrait pas une taille.
