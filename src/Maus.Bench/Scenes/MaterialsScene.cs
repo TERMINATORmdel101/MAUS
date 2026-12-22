@@ -100,8 +100,11 @@ internal sealed class MaterialsScene : BenchScene
 
     public override bool HasOverlay => true;
 
-    /// <summary>Dossier des modèles, textures et ciel de Poly Haven (CC0), livrés avec MAUS.</summary>
-    public static string AssetsFolder => System.IO.Path.Combine(AppContext.BaseDirectory, "Assets", "PolyHaven");
+    private static IEnumerable<string> Models => Table.Select(p => p.Model).Concat(PlinthModels).Distinct();
+
+    /// <summary>Modèles, textures et ciel de Poly Haven (CC0), livrés avec MAUS.</summary>
+    public override IReadOnlyList<string> Files =>
+        [.. SceneFiles.OfPolyHaven("ballroom"), .. SceneFiles.OfPolyHaven("rosewood_veneer1"), .. SceneFiles.OfPolyHaven("herringbone_parquet"), .. Models.SelectMany(SceneFiles.OfPolyHaven)];
 
     public override void Load(SceneContext context)
     {
@@ -111,7 +114,7 @@ internal sealed class MaterialsScene : BenchScene
         _shadowSize = _light ? 1536 : 2048;
 
         // Ciel HDR : texture du fond, éclairage diffus (harmoniques sphériques), direction de la fenêtre.
-        var (sky, skyWidth, skyHeight) = ImageAssets.LoadHdr(System.IO.Path.Combine(AssetsFolder, "ballroom", "ballroom_2k.hdr"));
+        var (sky, skyWidth, skyHeight) = ImageAssets.LoadHdr(Asset("ballroom", "ballroom_2k.hdr"));
         _sh = ImageAssets.IrradianceSh(Downsample(sky, skyWidth, skyHeight, 8, out var smallWidth, out var smallHeight), smallWidth, smallHeight);
         var dominant = ImageAssets.DominantDirection(_sh);
         var flat = Vector3.Normalize(new Vector3(dominant.X, 0f, dominant.Z) + new Vector3(1e-4f, 0f, 0f));
@@ -122,7 +125,7 @@ internal sealed class MaterialsScene : BenchScene
         _flatNormal = OnePixel(device, 128, 128, 255, 255, PixelFormat.Rgba8Unorm, "Normale plate");
         _defaultSurface = OnePixel(device, 255, 255, 255, 255, PixelFormat.Rgba8Unorm, "Surface");
 
-        foreach (var name in Table.Select(p => p.Model).Concat(PlinthModels).Distinct())
+        foreach (var name in Models)
         {
             _models[name] = LoadModel(device, name);
         }
@@ -308,7 +311,7 @@ internal sealed class MaterialsScene : BenchScene
         base.Dispose(disposing);
     }
 
-    private static string Asset(string folder, string file) => System.IO.Path.Combine(AssetsFolder, folder, file);
+    private static string Asset(string folder, string file) => SceneFiles.PolyHaven(folder, file);
 
     private SceneConstants BaseConstants(FrameConstants frame)
     {
@@ -483,9 +486,7 @@ internal sealed class MaterialsScene : BenchScene
 
     private ModelGpu LoadModel(IGpuDevice device, string name)
     {
-        var folder = System.IO.Path.Combine(AssetsFolder, name);
-        var file = Directory.EnumerateFiles(folder, "*.gltf").First();
-        var model = GltfModel.Load(file);
+        var model = GltfModel.Load(SceneFiles.Model(name));
         var gpu = new ModelGpu(model.Min, model.Max);
         foreach (var m in model.Materials)
         {

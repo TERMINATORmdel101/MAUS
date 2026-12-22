@@ -40,6 +40,32 @@ MAUS (GPL-3.0-only) utilise les bibliothèques libres suivantes, sans les modifi
 | `carved_wooden_elephant` (1K) | Modèle : éléphant en bois sculpté | Greg Zaal |
 | `antique_katana_01` (1K) | Modèle : katana ancien | Tal Swicegood |
 
+**Images de la Terre de la NASA** (domaine public : les images produites par la NASA ne sont pas protégées par le droit d'auteur aux États-Unis ; utilisation et redistribution libres, la NASA demande d'être citée comme source et que son nom ne serve pas à suggérer un soutien ; https://www.nasa.gov/nasa-brand-center/images-and-media/). La scène « La Terre vue de l'orbite » (benchmark 2.0, hors de la passe normale) utilise quatre images réduites et réencodées en JPEG, dans le dossier `Assets/Terre` livré à côté de MAUS.exe (36,2 Mo en tout), à partir de ces originaux, téléchargés le 4/11/2026 depuis les pages de Visible Earth et de NASA Earth Observatory, aujourd'hui servies par science.nasa.gov (les adresses visibleearth.nasa.gov et earthobservatory.nasa.gov y renvoient) :
+
+| Fichier livré | Original (taille) | Source exacte | Crédit |
+|---|---|---|---|
+| `terre_surface.jpg` (16 384 × 8 192, 21,7 Mo) | `world.200407.3x21600x10800.jpg` (21 125 326 octets) | https://assets.science.nasa.gov/content/dam/science/esd/eo/images/bmng/bmng-base/july/world.200407.3x21600x10800.jpg | NASA Earth Observatory, Reto Stöckli, Blue Marble Next Generation (juillet 2004) |
+| `terre_relief.jpg` (16 384 × 8 192, 10,5 Mo ; terres et fonds marins réunis) | `gebco_08_rev_elev_21600x10800.jpg` (14 107 764 octets) | https://assets.science.nasa.gov/content/dam/science/esd/eo/images/bmng/topography/gebco_08_rev_elev_21600x10800.jpg | NASA Earth Observatory, d'après GEBCO_08 (Blue Marble Next Generation, topographie) |
+| (même fichier) | `gebco_08_rev_bath_5400x2700.jpg` (2 940 609 octets) | https://assets.science.nasa.gov/content/dam/science/esd/eo/images/bmng/bathymetry/gebco_08_rev_bath_5400x2700.jpg | NASA Earth Observatory, d'après GEBCO_08 (Blue Marble Next Generation, bathymétrie) |
+| `terre_lumieres.jpg` (13 500 × 6 750, 3,1 Mo) | `BlackMarble_2016_3km_gray.jpg` (3 064 569 octets) | https://assets.science.nasa.gov/content/dam/science/esd/eo/images/imagerecords/144000/144897/BlackMarble_2016_3km_gray.jpg | NASA Earth Observatory, Joshua Stevens, d'après Suomi NPP VIIRS (Miguel Román, NASA GSFC), Black Marble 2016 |
+| `terre_nuages.jpg` (2 048 × 1 024, 0,9 Mo) | `cloud_combined_2048.jpg` (829 367 octets) | https://assets.science.nasa.gov/content/dam/science/esd/eo/content-feature/bluemarble/images/cloud_combined_2048.jpg | NASA Goddard Space Flight Center, Reto Stöckli, Blue Marble (nuages, MODIS) |
+
+Rien d'autre n'a été téléchargé (ni programme ni script). Le relief, la mer, les nuages en volume, l'atmosphère, la lueur de l'air, les étoiles et les éclairs sont calculés par MAUS (diffusion de Rayleigh et Mie de Bruneton et Neyret, paramétrage de la transmittance de Bruneton 2017, phase de Cornette et Shanks, diffusion multiple des nuages par octaves de Wrenninge, pentes de la mer de Cox et Munk, tourbillons de Lamb et Oseen).
+
+**Benchmark 2.0, « Aube en montagne »** (`src/Maus.Bench/Scenes/Montagne/Assets`, livrés à côté de MAUS.exe dans `Assets/Montagne`, 14,0 Mo) : le code et les shaders sont écrits pour MAUS ; le relief et six matières viennent de sources libres, sans texte ni marque dans l'image.
+
+| Fichier | Source et adresse | Licence |
+|---|---|---|
+| `montagne_relief.r16.gz` (5,3 Mo) | Altitudes du massif de l'Everest (Khumbu, Népal), 64 tuiles « Terrarium » de niveau 13 du jeu « Terrain Tiles » du registre AWS Open Data (https://registry.opendata.aws/terrain-tiles/), `https://s3.amazonaws.com/elevation-tiles-prod/terrarium/13/{x}/{y}.png` pour x de 6068 à 6075 et y de 3430 à 3437 (3,2 Mo téléchargés le 4 novembre 2026), décodées, assemblées en 2048 × 2048 altitudes au quart de mètre, puis compressées | Données d'altitude SRTM (NASA, USGS), GMTED2010 (USGS) et ETOPO1 (NOAA) : domaine public ; liste des sources par région : https://github.com/tilezen/joerd/blob/master/docs/attribution.md |
+| `roche_couleur.jpg`, `roche_normale.jpg` | Poly Haven « Rock Face 03 » (Dario Barresi, photographie ; Rico Cilliers, traitement), `https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/rock_face_03/rock_face_03_diff_1k.jpg` et `..._nor_gl_1k.jpg` | CC0 1.0 |
+| `eboulis_couleur.jpg`, `eboulis_normale.jpg` | Poly Haven « Aerial Rocks 02 » (Rob Tuytel), `https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/aerial_rocks_02/aerial_rocks_02_diff_1k.jpg` et `..._nor_gl_1k.jpg` | CC0 1.0 |
+| `neige_normale.jpg` | Poly Haven « Snow 02 » (Rob Tuytel), `https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/snow_02/snow_02_nor_gl_1k.jpg` | CC0 1.0 |
+| `pelouse_couleur.jpg` | Poly Haven « Aerial Grass Rock » (Rob Tuytel), `https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/aerial_grass_rock/aerial_grass_rock_diff_1k.jpg` | CC0 1.0 |
+| `affleurements_couleur.jpg`, `affleurements_normale.jpg` | Poly Haven « Aerial Rocks 04 » (Rob Tuytel), `https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/aerial_rocks_04/aerial_rocks_04_diff_1k.jpg` et `..._nor_dx_1k.jpg` | CC0 1.0 |
+| `pre_couleur.jpg` | Poly Haven « Rocky Terrain 02 » (Amal Kumar), `https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/rocky_terrain_02/rocky_terrain_02_diff_1k.jpg` | CC0 1.0 |
+
+Les neuf images Poly Haven sont reprises sans modification (1 024 × 1 024, 8,7 Mo en tout) ; le programme les regroupe en mémoire au chargement, sans toucher aux fichiers. Les coefficients de l'air (Rayleigh, Mie, ozone) sont ceux publiés par Bruneton et Neyret (2008) et Hillaire (2020).
+
 **DirectX Shader Compiler (DXC)** (Microsoft, paquet NuGet `Microsoft.Direct3D.DXC` 1.9.2609.5, https://github.com/microsoft/DirectXShaderCompiler) : utilisé seulement **pendant la fabrication** de MAUS, comme outil, pour compiler les shaders du lancer de rayons (modèle 6.5, que le compilateur de Windows ne connaît pas). Il n'est **pas** livré avec MAUS ; le code compilé (DXIL) embarqué dans `Maus.Bench.dll` vient des shaders de MAUS (GPL-3.0, `src/Maus.Bench/Shaders/Dxil`).
 
 **Inno Setup 7** (Jordan Russell et Martijn Laan, https://jrsoftware.org/isinfo.php) : fabrique l'installateur publié sur GitHub, que winget utilise aussi. Son programme de désinstallation (`unins000.exe`) reste dans le dossier de MAUS. Le paquet du Microsoft Store n'en contient pas.

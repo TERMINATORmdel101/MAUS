@@ -67,6 +67,18 @@ float3 RayDirection(float2 uv)
     return normalize(farPoint.xyz / farPoint.w - CameraPos);
 }
 
+// Même rayon tiré de la seule rotation de la vue et de la projection : RayDirection passe par InvViewProj, inversée en float, et
+// l'erreur d'arrondi change à chaque image (l'image sautait d'environ un pixel dans la ville). Ni position ni profondeur ici.
+#ifndef MAUS_VIEW_RAY_DIRECTION
+#define MAUS_VIEW_RAY_DIRECTION
+float3 ViewRayDirection(float2 uv)
+{
+    float2 ndc = uv * float2(2.0, -2.0) + float2(-1.0, 1.0);
+    float3 local = float3((ndc.x + Proj[2][0]) / Proj[0][0], (ndc.y + Proj[2][1]) / Proj[1][1], -1.0);
+    return normalize(mul(float4(local, 0.0), InvView).xyz);
+}
+#endif
+
 // Mouvement à l'écran d'un point du monde entre l'image précédente et celle-ci (en coordonnées de texture).
 float2 ScreenVelocity(float3 worldPos)
 {

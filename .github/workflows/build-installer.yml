@@ -21,6 +21,8 @@ on:
     branches: [main]
     paths:
       - 'src/**'
+      # Fabrique les shaders livrés dans Maus.Bench.dll.
+      - 'tools/ShaderPack/**'
       - 'installer/**'
       - 'Directory.Build.props'
       - 'nuget.config'

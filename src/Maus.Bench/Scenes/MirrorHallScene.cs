@@ -94,6 +94,8 @@ internal sealed class MirrorHallScene : BenchScene
 
     public override string Title => T("Galerie des glaces");
 
+    public override string Device => "rt";
+
     public override string Subtitle => T("Lancer de rayons matériel (DXR) : reflets à l'infini, verre et cristal, ombres douces et lumière calculées rayon par rayon");
 
     /// <summary>Un peu plus d'une minute : le test vient en plus des cinq scènes et a son propre score.</summary>
@@ -105,6 +107,10 @@ internal sealed class MirrorHallScene : BenchScene
         : ShaderLibrary.Precompiled("raytracing.TracePS") is null ? T("absent de cette version de MAUS")
         : device.RayTracing is null ? T("carte ou pilote sans DXR 1.1")
         : null;
+
+    /// <summary>La forme des statues seulement : leurs images ne servent pas ici.</summary>
+    public override IReadOnlyList<string> Files =>
+        [.. Statues.Select(s => s.Model).Distinct().SelectMany(SceneFiles.OfPolyHaven).Where(name => !name.EndsWith(".jpg", StringComparison.Ordinal))];
 
     public override void Load(SceneContext context)
     {
@@ -515,8 +521,7 @@ internal sealed class MirrorHallScene : BenchScene
         {
             if (!meshes.TryGetValue(statue.Model, out var entry))
             {
-                var folder = System.IO.Path.Combine(MaterialsScene.AssetsFolder, statue.Model);
-                var model = GltfModel.Load(Directory.EnumerateFiles(folder, "*.gltf").First());
+                var model = GltfModel.Load(SceneFiles.Model(statue.Model));
                 var mesh = new HallMesh();
                 mesh.Append(model);
                 meshes[statue.Model] = entry = (hall.Add("Statue : " + statue.Model, (mesh, Material.StatueMarble)), model.Min, model.Max);

@@ -567,7 +567,7 @@
                                             <DataTemplate DataType="{x:Type vm:BestFixRow}">
                                                 <DockPanel Margin="0,3">
                                                     <Button DockPanel.Dock="Right" Style="{StaticResource SoftButton}" Content="{x:Static app:Ui.FixThis}" Padding="10,2" FontSize="{StaticResource FontSizeSmall}" Margin="8,0,0,0" VerticalAlignment="Center"
-                                                            Command="{Binding Fix}" AutomationProperties.Name="{Binding Title}" />
+                                                            Command="{Binding Fix}" AutomationProperties.Name="{Binding FixName, Mode=OneWay}" />
                                                     <StackPanel>
                                                         <TextBlock Text="{Binding Title}" FontSize="{StaticResource FontSizeSmall}" TextWrapping="Wrap" />
                                                         <TextBlock Text="{Binding Gain}" FontSize="{StaticResource FontSizeNote}" Style="{StaticResource Muted}" TextWrapping="Wrap" />
@@ -2635,6 +2635,11 @@
                                         Command="{Binding Workshop.StartBenchmarkCommand}" appearance:WhyDisabled.Explain="True" IsEnabled="{Binding Workshop.IsNotBenchmarkRunning, Mode=OneWay}" />
                                 <TextBlock Text="{Binding Workshop.BenchmarkDuration, Mode=OneWay}" VerticalAlignment="Center" Style="{StaticResource Muted}" />
                             </WrapPanel>
+                            <DockPanel Margin="0,8,0,0" Visibility="{Binding Workshop.HasBenchmarkDemonstration, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
+                                <Button Style="{StaticResource SoftButton}" Padding="14,6" Margin="0,0,14,4" VerticalAlignment="Center" Content="{x:Static app:Ui.BenchmarkDemonstrationStart}"
+                                        Command="{Binding Workshop.StartBenchmarkDemonstrationCommand}" appearance:WhyDisabled.Explain="True" IsEnabled="{Binding Workshop.IsNotBenchmarkRunning, Mode=OneWay}" />
+                                <TextBlock Text="{Binding Workshop.BenchmarkDemonstrationText, Mode=OneWay}" VerticalAlignment="Center" TextWrapping="Wrap" FontSize="{StaticResource FontSizeSmall}" Style="{StaticResource Muted}" />
+                            </DockPanel>
                             <ProgressBar AutomationProperties.Name="{x:Static app:Ui.ProgressLabel}" IsIndeterminate="True" Height="4" Margin="0,10,0,0" Visibility="{Binding Workshop.IsBenchmarkRunning, Converter={StaticResource BoolToVisibility}}" />
                                 <UniformGrid Rows="1" Height="72" Margin="0,8,0,0" Visibility="{Binding Workshop.IsBenchmarkRunning, Converter={StaticResource BoolToVisibility}}">
                                     <Border Style="{StaticResource Skeleton}" />
@@ -2664,7 +2669,7 @@
                         </DockPanel>
                         <!-- Quatre tuiles côte à côte, deux par deux dans une petite fenêtre : un titre n'y est plus coupé au milieu d'un mot. -->
                         <controls:FittingGrid MinItemWidth="190" Margin="-6,0,-6,0">
-                            <Button Style="{StaticResource ActionCard}" Margin="6" Tag="all" Click="OnBenchmarkDetail" ToolTip="{x:Static app:Ui.BenchmarkTileHint}" AutomationProperties.Name="{x:Static app:Ui.BenchmarkCombined}"
+                            <Button Style="{StaticResource ActionCard}" Margin="6" Tag="all" Click="OnBenchmarkDetail" ToolTip="{x:Static app:Ui.BenchmarkTileHint}" AutomationProperties.Name="{Binding Workshop.BenchmarkOverallTile, Mode=OneWay}"
                                     Background="{DynamicResource PastelLilac}" BorderBrush="{DynamicResource PastelLilacStroke}">
                                 <StackPanel>
                                     <DockPanel Margin="0,0,0,8">
@@ -2680,7 +2685,7 @@
                                     <TextBlock Text="{Binding Workshop.BenchmarkVerdict, Mode=OneWay}" Style="{StaticResource Muted}" FontSize="{StaticResource FontSizeNote}" TextWrapping="Wrap" Margin="0,2,0,0" />
                                 </StackPanel>
                             </Button>
-                            <Button Style="{StaticResource ActionCard}" Margin="6" Tag="gpu" Click="OnBenchmarkDetail" ToolTip="{x:Static app:Ui.BenchmarkTileHint}" AutomationProperties.Name="{x:Static app:Ui.GpuLabel}"
+                            <Button Style="{StaticResource ActionCard}" Margin="6" Tag="gpu" Click="OnBenchmarkDetail" ToolTip="{x:Static app:Ui.BenchmarkTileHint}" AutomationProperties.Name="{Binding Workshop.BenchmarkGpuTile, Mode=OneWay}"
                                     Background="{DynamicResource PastelBlue}" BorderBrush="{DynamicResource PastelBlueStroke}">
                                 <StackPanel>
                                     <DockPanel Margin="0,0,0,8">
@@ -2698,7 +2703,7 @@
                                                Foreground="{DynamicResource PastelRoseInk}" Visibility="{Binding Workshop.HasBenchmarkGpuWarning, Converter={StaticResource BoolToVisibility}}" />
                                 </StackPanel>
                             </Button>
-                            <Button Style="{StaticResource ActionCard}" Margin="6" Tag="cpu" Click="OnBenchmarkDetail" ToolTip="{x:Static app:Ui.BenchmarkTileHint}" AutomationProperties.Name="{x:Static app:Ui.CpuLabel}"
+                            <Button Style="{StaticResource ActionCard}" Margin="6" Tag="cpu" Click="OnBenchmarkDetail" ToolTip="{x:Static app:Ui.BenchmarkTileHint}" AutomationProperties.Name="{Binding Workshop.BenchmarkCpuTile, Mode=OneWay}"
                                     Background="{DynamicResource PastelMint}" BorderBrush="{DynamicResource PastelMintStroke}">
                                 <StackPanel>
                                     <DockPanel Margin="0,0,0,8">
@@ -2716,7 +2721,7 @@
                                                Foreground="{DynamicResource PastelRoseInk}" Visibility="{Binding Workshop.HasBenchmarkCpuWarning, Converter={StaticResource BoolToVisibility}}" />
                                 </StackPanel>
                             </Button>
-                            <Button Style="{StaticResource ActionCard}" Margin="6" Tag="rt" Click="OnBenchmarkDetail" ToolTip="{x:Static app:Ui.BenchmarkTileHint}" AutomationProperties.Name="{x:Static app:Ui.BenchmarkRayTracingTitle}"
+                            <Button Style="{StaticResource ActionCard}" Margin="6" Tag="rt" Click="OnBenchmarkDetail" ToolTip="{x:Static app:Ui.BenchmarkTileHint}" AutomationProperties.Name="{Binding Workshop.BenchmarkRayTracingTile, Mode=OneWay}"
                                     Background="{DynamicResource PastelSand}" BorderBrush="{DynamicResource PastelSandStroke}" Visibility="{Binding Workshop.HasBenchmarkRayTracing, Converter={StaticResource BoolToVisibility}}">
                                 <StackPanel>
                                     <DockPanel Margin="0,0,0,8">
@@ -2804,6 +2809,7 @@
                                             </DataTemplate>
                                         </ItemsControl.ItemTemplate>
                                     </ItemsControl>
+                                    <TextBlock Text="{x:Static app:Ui.BenchmarkCompareNote}" Style="{StaticResource Muted}" FontSize="{StaticResource FontSizeSmall}" TextWrapping="Wrap" Margin="0,8,0,0" />
                                 </StackPanel>
                             </StackPanel>
                         </Border>
@@ -2818,7 +2824,7 @@
                                         <DataTemplate>
                                             <DockPanel Margin="0,3">
                                                 <Button DockPanel.Dock="Right" Style="{StaticResource SoftButton}" Background="{DynamicResource CardBackgroundFillColorDefaultBrush}" Content="{x:Static app:Ui.BenchmarkRankingCompare}" Padding="10,2" FontSize="{StaticResource FontSizeSmall}" Margin="8,0,0,0"
-                                                        Command="{Binding Compare, Mode=OneWay}" Visibility="{Binding CanCompare, Mode=OneWay, Converter={StaticResource BoolToVisibility}}" AutomationProperties.Name="{Binding When, Mode=OneWay}" />
+                                                        Command="{Binding Compare, Mode=OneWay}" Visibility="{Binding CanCompare, Mode=OneWay, Converter={StaticResource BoolToVisibility}}" AutomationProperties.Name="{Binding CompareName, Mode=OneWay}" />
                                                 <TextBlock DockPanel.Dock="Left" Width="30" Text="{Binding Rank, Mode=OneWay}" FontWeight="SemiBold" VerticalAlignment="Center" />
                                                 <TextBlock DockPanel.Dock="Left" Width="150" Text="{Binding When, Mode=OneWay}" Style="{StaticResource Muted}" VerticalAlignment="Center" />
                                                 <TextBlock DockPanel.Dock="Left" Width="80" Text="{Binding Points, Mode=OneWay}" FontWeight="SemiBold" VerticalAlignment="Center" />

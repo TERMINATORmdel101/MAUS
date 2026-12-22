@@ -30,10 +30,10 @@ public sealed class ShareCardTests
 
     private static readonly WindowsInfo Windows11 = new("Windows 11 Pro", "Professional", "25H2", 26200, 7000);
 
-    private static BenchmarkReport Run(DateTimeOffset date, double overall = 12345, bool completed = true, int edition = BenchmarkScoring.CurrentEdition) => new()
+    private static BenchmarkReport Run(DateTimeOffset date, double overall = 12345, bool completed = true, int? edition = null) => new()
     {
         Date = date,
-        Edition = edition,
+        Edition = edition ?? BenchmarkScoring.CurrentEdition,
         Api = "Direct3D 12",
         Gpu = "AMD Radeon RX 7800 XT",
         Cpu = "Intel(R) Core(TM) i5-13600K",

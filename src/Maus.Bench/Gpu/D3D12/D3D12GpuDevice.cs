@@ -42,10 +42,11 @@ internal sealed unsafe class D3D12GpuDevice : IGpuDevice
     private bool _recording;
 
     /// <param name="window">Fenêtre à remplir, ou zéro pour un rendu hors écran (captures de contrôle).</param>
-    public D3D12GpuDevice(nint window, int width, int height)
+    /// <param name="card">Carte voulue (<see cref="GpuAdapters.Choose"/>) ; par défaut, la plus performante.</param>
+    public D3D12GpuDevice(nint window, int width, int height, string? card = null)
     {
         _factory = DXGI.CreateDXGIFactory2<IDXGIFactory4>(false);
-        _adapter = GpuAdapters.Preferred(_factory);
+        _adapter = GpuAdapters.Choose(_factory, card);
         var description = _adapter.Description1;
         AdapterName = description.Description.Trim();
         DriverVersion = GpuAdapters.DriverVersion(_adapter);

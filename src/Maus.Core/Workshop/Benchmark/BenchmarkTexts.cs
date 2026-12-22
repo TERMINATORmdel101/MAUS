@@ -13,6 +13,9 @@ public static class BenchmarkTexts
         "ring" => T("Anneau de la géante (géométrie)"),
         "battle" => T("Champ de bataille (effets)"),
         "raytracing" => T("Galerie des glaces (lancer de rayons)"),
+        "ville" => T("Ville sous la pluie (reflets)"),
+        "terre" => T("La Terre vue de l'orbite (atmosphère)"),
+        "montagne" => T("Aube en montagne (relief)"),
         "cpu-render" => T("Rendu sur tous les cœurs"),
         "cpu-single" => T("Rendu sur un seul cœur"),
         "cpu-vector" => T("Calcul vectoriel"),
@@ -35,6 +38,18 @@ public static class BenchmarkTexts
     }
 
     public static string Points(double score) => score > 0 ? score.ToString("N0", Culture) : "—";
+
+    /// <summary>Un test que la veille du PC a interrompu (<see cref="MeasureGap"/>) : écrite avec la passe, et dite par la page si rien n'a été gardé.</summary>
+    public static string MeasureInterrupted =>
+        T("La mesure a été interrompue pendant plus de {0:0} secondes (mise en veille du PC, par exemple) : ce test n'est pas compté. Relancez le benchmark.", MeasureGap.Limit.TotalSeconds);
+
+    /// <summary>La même interruption pendant une démonstration, qui ne mesure et ne garde rien : rien à dire d'un test ni d'un score.</summary>
+    public static string DemonstrationInterrupted =>
+        T("La démonstration s'est arrêtée avant la fin : elle a été interrompue pendant plus de {0:0} secondes (mise en veille du PC, par exemple). Vous pouvez la relancer.", MeasureGap.Limit.TotalSeconds);
+
+    /// <summary>Un fichier des scènes est absent, illisible ou différent de celui livré avec MAUS.</summary>
+    public static string MissingFiles =>
+        T("Des images du benchmark manquent, sont abîmées ou ne peuvent pas être lues dans le dossier de MAUS. Que faire : réessayez ; si cela continue, réinstallez MAUS.");
 
     /// <summary>Phrase du bilan : à quelle édition appartiennent ces points.</summary>
     public static string EditionNote(BenchmarkReport report) =>

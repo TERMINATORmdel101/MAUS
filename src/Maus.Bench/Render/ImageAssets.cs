@@ -22,16 +22,16 @@ internal static class ImageAssets
 {
     private static readonly float[] SrgbToLinear = [.. Enumerable.Range(0, 256).Select(i => Linear(i / 255f))];
 
-    /// <summary>Charge une image et tous ses niveaux de détail ; <paramref name="skipLevels"/> saute les plus fins (mode léger).</summary>
-    public static ITexture LoadTexture(IGpuDevice device, string path, ImageRole role, int skipLevels = 0)
+    /// <summary>Charge une image livrée (<see cref="SceneFiles"/>) et tous ses niveaux de détail ; <paramref name="skipLevels"/> saute les plus fins (mode léger).</summary>
+    public static ITexture LoadTexture(IGpuDevice device, string name, ImageRole role, int skipLevels = 0)
     {
-        using var stream = File.OpenRead(path);
+        using var stream = SceneFiles.Open(name);
         var (pixels, width, height) = ImageFile.LoadRgba(stream);
         var levels = MipChain(pixels, width, height, role);
         skipLevels = Math.Clamp(skipLevels, 0, levels.Count - 1);
         var format = role == ImageRole.Color ? PixelFormat.Rgba8UnormSrgb : PixelFormat.Rgba8Unorm;
         var first = levels[skipLevels];
-        var texture = device.CreateTexture(TextureDesc.Image(first.Width, first.Height, format, Path.GetFileName(path), levels.Count - skipLevels));
+        var texture = device.CreateTexture(TextureDesc.Image(first.Width, first.Height, format, Path.GetFileName(name), levels.Count - skipLevels));
         for (var i = skipLevels; i < levels.Count; i++)
         {
             device.UploadTexture(texture, i - skipLevels, levels[i].Pixels, levels[i].Width * 4);
@@ -100,9 +100,9 @@ internal static class ImageAssets
     }
 
     /// <summary>Lit un ciel HDR Radiance (.hdr, RGBE avec ou sans compression par plages) en lumière linéaire RVB.</summary>
-    public static (Vector3[] Pixels, int Width, int Height) LoadHdr(string path)
+    public static (Vector3[] Pixels, int Width, int Height) LoadHdr(string name)
     {
-        var bytes = File.ReadAllBytes(path);
+        var bytes = SceneFiles.Read(name);
         var position = 0;
         string Line()
         {

@@ -1,0 +1,550 @@
+// Benchmark MAUS, ville : mobilier (module VilleProps). Pièces du Kit, matières par KitMaterial : lampadaires, bordures, câbles, plaques,
+// panneaux, feux, distributeurs, vélos, casiers, plantes, cônes, chevalets. La vasque d'un lampadaire, les feux et la vitrine d'un
+// distributeur sont des matières allumées (KitLit) ; leur lumière sur la rue vient du module Lumières. Les textes sont de vrais signes
+// (ville_kit_text.hlsli, carte posée en t1 par VilleProps), jamais de faux caractères.
+#include "ville_kit.hlsli"
+#include "ville_kit_text.hlsli"
+
+// Lignes de la carte des textes : mêmes numéros que VilleProps.Labels.
+static const float LabelDigits = 0.0;   // 0123456789
+static const float LabelHot = 1.0;      // ホット
+static const float LabelCoffee = 2.0;   // コーヒー
+static const float LabelCoffeeV = 3.0;  // コーヒー, vertical
+static const float LabelSakeV = 4.0;    // 酒, vertical
+static const float LabelRamenV = 5.0;   // ラーメン, vertical
+static const float LabelBarV = 6.0;     // バー, vertical
+static const float LabelYen = 7.0;      // 円
+static const float LabelCake = 8.0;     // ケーキ
+static const float LabelHours = 9.0;    // 8-20
+static const float LabelRamen = 10.0;   // ラーメン
+
+// Dessins peints d'après Params.z (Extra.x) sur la matière RoadSign.
+static const float PaintSpeed = 1.0;
+static const float PaintHours = 2.0;
+static const float PaintMenu = 3.0;
+
+// Distributeur : bas des rangées d'échantillons (VillePropMeshes.VendingRows), largeur d'une case.
+static const float3 VendingRows = float3(0.87, 1.132, 1.394);
+static const float VendingSlot = 0.11;
+
+float RoundRect(float2 p, float2 lo, float2 hi, float radius)
+{
+    float2 c = (lo + hi) * 0.5;
+    float2 e = (hi - lo) * 0.5 - radius;
+    float2 d = abs(p - c) - e;
+    float dist = length(max(d, 0.0)) + min(max(d.x, d.y), 0.0) - radius;
+    float blur = max(fwidth(dist), 1e-4);
+    return saturate(0.5 - dist / blur);
+}
+
+// Boisson d'une case : x = famille (0 café, 1 thé, 2 eau, 3 soda, 4 boisson sportive), y et z = tirages, w = chaude (rangée du bas).
+float4 VendingDrink(float seed, float index)
+{
+    float3 h = Hash33(float3(seed, index, 17.0));
+    float row = floor(index / 8.0);
+    float family = row == 0.0 ? (h.x < 0.7 ? 0.0 : 1.0) : floor(h.x * 4.999);
+    return float4(family, h.y, h.z, row == 0.0 ? 1.0 : 0.0);
+}
+
+// Couleurs d'une étiquette : fond (rgb), bande (rgb).
+void DrinkColors(float4 drink, out float3 baseColor, out float3 band)
+{
+    float pick = drink.y;
+    if (drink.x == 0.0)
+    {
+        baseColor = pick < 0.4 ? float3(0.12, 0.07, 0.04) : (pick < 0.7 ? float3(0.75, 0.6, 0.35) : float3(0.08, 0.1, 0.2));
+        band = pick < 0.4 ? float3(0.8, 0.62, 0.3) : float3(0.95, 0.93, 0.88);
+    }
+    else if (drink.x == 1.0)
+    {
+        baseColor = pick < 0.5 ? float3(0.2, 0.45, 0.15) : float3(0.75, 0.82, 0.55);
+        band = float3(0.92, 0.9, 0.8);
+    }
+    else if (drink.x == 2.0)
+    {
+        baseColor = float3(0.75, 0.85, 0.95);
+        band = pick < 0.5 ? float3(0.1, 0.35, 0.8) : float3(0.2, 0.6, 0.85);
+    }
+    else if (drink.x == 3.0)
+    {
+        baseColor = pick < 0.35 ? float3(0.8, 0.08, 0.06) : (pick < 0.65 ? float3(0.95, 0.5, 0.05) : float3(0.95, 0.85, 0.15));
+        band = float3(0.95, 0.95, 0.92);
+    }
+    else
+    {
+        baseColor = float3(0.15, 0.4, 0.85);
+        band = float3(0.92, 0.94, 0.96);
+    }
+}
+
+// Échantillon allumé : étiquette (fond, bande, motif clair), bouteille transparente au-dessus, bouchon, couvercle de métal. Éclairé par les
+// tubes de la vitrine, plus fort en face, avec le reflet étroit du tube sur la courbe.
+float3 VendingSampleColor(KitPixel p)
+{
+    float u = p.UV.x;
+    float index = floor(u / 4.0);
+    float piece = fmod(floor(u), 4.0);
+    float around = frac(u);
+    float4 drink = VendingDrink(p.Seed, index);
+    float3 baseColor;
+    float3 band;
+    DrinkColors(drink, baseColor, band);
+    // Tour : 0 regarde la vitre (axe z de la machine).
+    float facing = 0.5 + 0.5 * saturate(cos(around * TAU));
+    float glint = exp(-pow((frac(around - 0.09 + 0.5) - 0.5) / 0.025, 2.0));
+    float3 color;
+    if (piece == 0.0)
+    {
+        // Corps : étiquette avec une bande et une forme claire (fruit, feuille, goutte), sans texte ni marque.
+        float v = p.UV.y;
+        float bandMask = smoothstep(0.004, 0.0, abs(v - lerp(0.045, 0.08, drink.z)) - 0.012);
+        float2 spot = float2((frac(around + 0.5) - 0.5) * 6.0, (v - 0.06) * 18.0);
+        float shape = smoothstep(1.0, 0.85, length(spot)) * step(0.5, drink.z);
+        color = lerp(baseColor, band, saturate(bandMask + shape * 0.7));
+        color = drink.x == 2.0 ? lerp(color, float3(0.85, 0.92, 1.0), 0.4) : color;
+    }
+    else if (piece == 1.0)
+    {
+        // Épaule d'une bouteille (plastique clair sur la boisson) ou bord embouti d'une canette.
+        color = drink.x == 2.0 || drink.x == 4.0 ? float3(0.7, 0.8, 0.9) : lerp(baseColor, 0.6.xxx, 0.5);
+    }
+    else if (piece == 2.0)
+    {
+        color = lerp(baseColor * 0.6, float3(0.8, 0.85, 0.9), 0.5);
+    }
+    else
+    {
+        color = drink.x == 3.0 ? band : (drink.x == 0.0 ? float3(0.55, 0.55, 0.57) : lerp(band, float3(0.9, 0.9, 0.9), 0.5));
+    }
+
+    return color * facing + glint * 0.35;
+}
+
+// Vitrine, bandeau, réglettes, afficheur, boutons : tout ce qui est allumé sur la face. uv = coordonnées de la machine (décalées, voir
+// VillePropMeshes.Vending). light = lumière de la vitrine, ink = couleur de la caisse.
+float3 VendingLitColor(KitPixel p, float3 ink)
+{
+    float2 uv = p.UV;
+    float3 h = Hash33(float3(p.Seed, 3.0, 5.0));
+    if (uv.x >= 39.5)
+    {
+        // Bouton d'une case : bleu pour le froid, rouge pour le chaud ; un sur dix éteint (épuisé).
+        float index = floor((uv.x - 40.0) * 8.0);
+        float4 drink = VendingDrink(p.Seed, index);
+        float off = step(Hash31(float3(p.Seed, index, 61.0)), 0.1);
+        float3 lamp = drink.w > 0.5 ? float3(1.0, 0.2, 0.12) : float3(0.25, 0.55, 1.0);
+        return lerp(lamp * 1.2, float3(0.04, 0.04, 0.045), off);
+    }
+
+    if (uv.x >= 29.5)
+    {
+        // Afficheur à cristaux : vert sombre, le crédit à zéro en chiffres clairs.
+        float2 q = (uv - float2(30.821, 0.804)) / 0.024;
+        float digits = KitInk(KitNumberDistance(q, LabelDigits, 0.0, 3.0, 0.5), q, 0.05);
+        return lerp(float3(0.02, 0.05, 0.03), float3(0.35, 1.0, 0.45), digits) * 0.6;
+    }
+
+    if (uv.x >= 19.5)
+    {
+        // Réglette d'une rangée : fond gris clair, étiquette blanche et prix noir sous chaque case, bande « ホット » rouge sous les chaudes.
+        float mu = uv.x - 20.0;
+        float row = uv.y < VendingRows.y - 0.06 ? 0.0 : (uv.y < VendingRows.z - 0.06 ? 1.0 : 2.0);
+        float y0 = row == 0.0 ? VendingRows.x : (row == 1.0 ? VendingRows.y : VendingRows.z);
+        float slot = clamp(floor((mu - 0.06) / VendingSlot), 0.0, 7.0);
+        float index = row * 8.0 + slot;
+        float4 drink = VendingDrink(p.Seed, index);
+        float lx = mu - 0.06 - slot * VendingSlot;
+        float ly = uv.y - (y0 - 0.058);
+        float3 color = float3(0.55, 0.56, 0.58);
+        float label = RoundRect(float2(lx, ly), float2(0.012, 0.03), float2(0.098, 0.058), 0.003);
+        float price = drink.w > 0.5 ? 130.0 : (drink.x == 2.0 ? 110.0 : (drink.x == 3.0 ? 160.0 : 150.0));
+        float2 q = (float2(lx, ly) - float2(0.03, 0.033)) / 0.024;
+        float digits = KitInk(KitNumberDistance(q, LabelDigits, price, 3.0, 0.5), q, 0.055);
+        float3 tag = drink.w > 0.5 ? float3(0.9, 0.12, 0.08) : float3(0.95, 0.95, 0.93);
+        color = lerp(color, tag, label);
+        color = lerp(color, drink.w > 0.5 ? float3(1.0, 0.95, 0.9) : float3(0.05, 0.05, 0.06), digits * label);
+        return color;
+    }
+
+    if (uv.y >= 1.645)
+    {
+        // Bandeau allumé (et tube au plafond du creux) : dégradé de la couleur de la caisse, vague claire, pastilles ; sans texte ni marque.
+        float y = (uv.y - 1.655) / 0.145;
+        if (uv.y < 1.656)
+        {
+            return float3(1.1, 1.12, 1.15);
+        }
+
+        float3 tint = lerp(ink, float3(0.95, 0.95, 0.92), 0.08);
+        float wave = smoothstep(0.035, 0.0, abs(y - 0.45 - 0.18 * sin(uv.x * 9.0 + h.x * 6.0)) - 0.04);
+        return (lerp(tint * 0.6, tint, y) + wave * 0.5) * 0.6;
+    }
+
+    // Fond de la vitrine : plaque blanche éclairée par un tube en haut de chaque rangée, ombre portée sous chaque tablette.
+    float y = uv.y;
+    float row = y < VendingRows.y ? 0.0 : (y < VendingRows.z ? 1.0 : 2.0);
+    float top = row == 0.0 ? VendingRows.y : (row == 1.0 ? VendingRows.z : 1.645);
+    float bottom = row == 0.0 ? VendingRows.x : (row == 1.0 ? VendingRows.y : VendingRows.z);
+    float rise = saturate((y - bottom) / max(top - bottom, 0.01));
+    float3 back = lerp(float3(0.22, 0.24, 0.27), float3(0.62, 0.63, 0.66), rise * rise);
+    back *= lerp(0.7, 1.0, saturate(1.0 - abs(uv.x - 0.5) * 1.6));
+
+    // Reflet de la rue dans la vitre : une large bande oblique plus claire, à peine.
+    float sheen = smoothstep(0.0, 0.12, 0.1 - abs(frac(uv.x * 0.8 + uv.y * 0.9 + h.z) - 0.5));
+    return back + sheen * 0.04;
+}
+
+// Usure d'une tôle laquée sous la pluie : voile de crasse en nuages, coulures sous les arêtes, quelques éclats, gouttes accrochées
+// (lentilles brillantes qui coulent lentement, comme sur une vitre).
+void VendingWeathering(inout VilleMaterial m, KitPixel p)
+{
+    float3 w = p.World;
+    float cloud = ValueNoise(w * 3.1 + p.Seed);
+    m.Albedo *= lerp(0.78, 1.04, cloud);
+    float streak = smoothstep(0.55, 0.9, ValueNoise(float3(w.x * 38.0 + w.z * 38.0, w.y * 1.2, p.Seed + 4.0)));
+    m.Albedo = lerp(m.Albedo, m.Albedo * 0.7 + float3(0.012, 0.011, 0.01), streak * 0.5 * (1.0 - abs(p.Normal.y)));
+    // Éclats rares, au pied seulement, couleur d'apprêt plutôt que métal clair.
+    float chip = smoothstep(0.93, 0.96, ValueNoise(w * 55.0 + p.Seed * 0.7)) * smoothstep(0.35, 0.1, w.y - 0.14);
+    m.Albedo = lerp(m.Albedo, float3(0.1, 0.1, 0.095), chip * 0.7);
+    if (abs(p.Normal.y) < 0.5)
+    {
+        MatFrame f = MatMakeFrame(w, p.Normal);
+        float3 drops = MatDropLayer(f.P + p.Seed * 0.13, Time, 0.018, 3.0);
+        m.Normal = normalize(m.Normal + (f.Along * drops.x + f.Up * drops.y) * Weather.x * 0.8);
+        m.Roughness = lerp(m.Roughness, 0.03, drops.z);
+        m.Albedo *= lerp(1.0, 0.85, drops.z);
+    }
+}
+
+// Bas de la porte, peint : laque de la caisse, réclame (vague et « コーヒー »), pastille des pièces acceptées, autocollants usés à demi
+// arrachés, rayures, crasse du pied. uv = coordonnées de la machine.
+VilleMaterial VendingPanelMaterial(KitPixel p)
+{
+    float2 uv = p.UV;
+    float3 h = Hash33(float3(p.Seed, 7.0, 3.0));
+    float3 lacquer = p.Trim.rgb;
+    float3 accent = h.x < 0.5 ? float3(0.85, 0.42, 0.06) : float3(0.08, 0.18, 0.5);
+    float3 color = lacquer;
+    bool front = abs(p.Normal.y) < 0.5 && uv.x > 0.0 && uv.x < 1.0;
+    if (front)
+    {
+        // Réclame : une large vague de la couleur d'accent sur la moitié gauche, au-dessus de la trappe.
+        float wave = 0.5 + 0.06 * sin(uv.x * 7.0 + h.y * 6.0);
+        float band = saturate((uv.y - wave) / max(fwidth(uv.y), 1e-4) + 0.5) * saturate((0.82 - uv.y) / max(fwidth(uv.y), 1e-4) + 0.5) * step(uv.x, 0.72);
+        color = lerp(color, accent, band);
+        float2 q = (uv - float2(0.08, 0.66)) / 0.1;
+        float word = KitLabelInk(q, LabelCoffee, 4.0, 1.0, false, 0.07) * band;
+        color = lerp(color, float3(0.96, 0.95, 0.9), word);
+
+        // Pièces acceptées : pastille blanche, quatre ronds (10, 50, 100, 500) au-dessus du monnayeur.
+        float sticker = RoundRect(uv, float2(0.76, 0.42), float2(0.93, 0.48), 0.008);
+        color = lerp(color, float3(0.9, 0.9, 0.86), sticker);
+        [unroll]
+        for (int k = 0; k < 4; k++)
+        {
+            float2 c = float2(0.785 + k * 0.04, 0.45);
+            float coin = RoundRect(uv, c - 0.016, c + 0.016, 0.016);
+            float3 metal = k == 0 ? float3(0.6, 0.35, 0.2) : float3(0.62, 0.62, 0.6);
+            color = lerp(color, metal, coin * sticker);
+            float value = k == 0 ? 10.0 : (k == 1 ? 50.0 : (k == 2 ? 100.0 : 500.0));
+            float n = k < 2 ? 2.0 : 3.0;
+            float2 dq = (uv - c + float2((1.0 + n) * 0.0045, 0.009)) / 0.018;
+            color = lerp(color, float3(0.1, 0.1, 0.1), KitInk(KitNumberDistance(dq, LabelDigits, value, n, 0.5), dq, 0.06) * coin);
+        }
+
+        // Autocollants usés : rectangles pâlis, bords déchirés, l'un arraché à moitié (colle grise).
+        float2 s0 = float2(0.06 + 0.12 * h.y, 0.39);
+        float tear = ValueNoise(float3(uv * 24.0, p.Seed));
+        float paper = RoundRect(uv, s0, s0 + float2(0.16, 0.07), 0.004) * step(0.3 + 0.4 * saturate((uv.x - s0.x) / 0.16), tear + 0.35);
+        color = lerp(color, float3(0.82, 0.8, 0.7), paper * 0.85);
+        float2 s1 = float2(0.6, 0.6 + 0.08 * h.z);
+        float glue = RoundRect(uv, s1, s1 + float2(0.1, 0.06), 0.004) * smoothstep(0.3, 0.7, tear);
+        color = lerp(color, lerp(color, float3(0.55, 0.53, 0.5), 0.45), glue * 0.7);
+        float hot = RoundRect(uv, float2(0.6, 0.72), float2(0.72, 0.775), 0.01);
+        color = lerp(color, float3(0.8, 0.07, 0.05), hot);
+        float2 hq = (uv - float2(0.606, 0.7295)) / 0.036;
+        color = lerp(color, float3(0.97, 0.95, 0.9), KitLabelInk(hq, LabelHot, 3.0, 1.0, false, 0.08) * hot);
+    }
+
+    // Rayures fines, crasse du pied et éclaboussures.
+    float scratch = smoothstep(0.93, 0.98, ValueNoise(float3(uv.x * 400.0, uv.y * 8.0, p.Seed)));
+    color = lerp(color, color * 1.25 + 0.04, scratch * 0.5);
+    float foot = smoothstep(0.08, 0.36, uv.y + (ValueNoise(p.World * 11.0) - 0.5) * 0.12);
+    color *= lerp(0.45, 1.0, foot);
+    VilleMaterial m = KitFlat(p, color, lerp(0.22, 0.4, 1.0 - foot), 0.0, 0.0);
+    float runs = smoothstep(0.62, 0.95, ValueNoise(float3(p.World.x * 31.0 + p.World.z * 31.0, p.World.y * 1.5 + Time * 0.4, p.Seed)));
+    m.Roughness = lerp(m.Roughness, 0.06, runs);
+    m.Wet = max(m.Wet, 0.55 * Weather.y);
+    VendingWeathering(m, p);
+    return m;
+}
+
+// Habillage d'un flanc, comme une photo publicitaire sans marque : fond en dégradé avec la lumière du studio, une grande canette
+// ombrée (reflets du métal, couvercle, gouttes de condensation), « コーヒー » en vertical, une pastille de prix. s : mètres dans l'image
+// (0,58 × 1,12), lu de gauche à droite vu de dehors.
+float3 VendingPrint(float2 s, float seed, float3 inkA, float3 inkB, float blur)
+{
+    float3 color = lerp(inkA * 0.3, inkA * 1.05, saturate(s.y / 1.12));
+    color += inkA * 0.7 * exp(-dot(s - float2(0.34, 0.6), s - float2(0.34, 0.6)) / 0.05);
+    [unroll]
+    for (int i = 0; i < 5; i++)
+    {
+        float3 h = Hash33(float3(seed, i, 21.0));
+        float2 c = float2(h.x * 0.58, 0.3 + h.y * 0.75);
+        float r = lerp(0.04, 0.09, h.z);
+        color += lerp(float3(0.9, 0.9, 0.85), inkB, 0.6) * 0.07 * saturate((r - length(s - c)) / 0.03) * step(0.4, h.z);
+    }
+
+    const float cx = 0.36;
+    const float hw = 0.13;
+    const float bottom = 0.2;
+    const float top = 0.8;
+    float u = (s.x - cx) / hw;
+    if (abs(u) < 1.0)
+    {
+        float bulge = sqrt(saturate(1.0 - u * u));
+        float e = 0.032 * bulge;
+        float shade = 0.28 + 0.72 * bulge;
+        float spec = exp(-pow((u + 0.48) / 0.09, 2.0)) * 0.85 + exp(-pow((u - 0.64) / 0.05, 2.0)) * 0.3;
+        if (s.y > bottom - e && s.y < top - e)
+        {
+            float3 can = inkB;
+            float wave = 0.47 + 0.045 * sin(u * 2.3 + seed);
+            can = lerp(can, float3(0.92, 0.92, 0.88), KitStroke(abs(s.y - wave), 0.022, blur));
+            float metal = step(top - e - 0.03, s.y) + step(s.y, bottom - e + 0.025);
+            can = lerp(can, float3(0.55, 0.56, 0.58), saturate(metal));
+            can = can * shade + spec;
+            float n = ValueNoise(float3(s * 95.0, seed + 5.0));
+            float drop = smoothstep(0.74, 0.8, n);
+            can = lerp(can, can * 0.85, drop) + smoothstep(0.84, 0.9, n) * 0.3;
+            color = can;
+        }
+        else if (abs(s.y - top) < e)
+        {
+            float back = (s.y - top) / max(e, 1e-4);
+            float3 lid = lerp(float3(0.62, 0.63, 0.64), float3(0.32, 0.33, 0.35), back * 0.5 + 0.5);
+            float ring = KitStroke(abs(length(float2(u, back)) - 0.78), 0.06, 0.08);
+            color = lerp(lid, lid * 0.6, ring);
+        }
+    }
+
+    // « コーヒー » en vertical, grand, à gauche de la canette ; pastille de prix ronde en bas à droite, « 130 ».
+    float2 q = float2((s.x - 0.04) / 0.13, (1.06 - s.y) / 0.13);
+    color = lerp(color, float3(0.97, 0.96, 0.92), KitLabelInk(q, LabelCoffeeV, 4.0, 1.0, true, 0.065));
+    float badge = KitStroke(length(s - float2(0.48, 0.12)), 0.07, blur);
+    color = lerp(color, float3(0.85, 0.08, 0.06), badge);
+    float2 pq = (s - float2(0.432, 0.096)) / 0.048;
+    color = lerp(color, float3(0.97, 0.95, 0.9), badge * KitInk(KitNumberDistance(pq, LabelDigits, 130.0, 3.0, 0.5), pq, 0.07));
+    return color;
+}
+
+// Caisse : tôle laquée (Trim). Flancs : habillage imprimé, étiquette de consignes pâlie (lignes sans texte lisible), crasse au pied ;
+// l'eau (MatRainOnTop) vient en dernier, sur l'habillage comme sur la tôle (flancs de 0,55 m : la porte est à part). u au-delà de 10 : laque nue (montants) ; au-delà de 50 : trappe en plastique fumé.
+VilleMaterial VendingCaseMaterial(KitPixel p)
+{
+    if (p.UV.x >= 59.5)
+    {
+        // Inox brossé : stries fines dans un sens, un peu de crasse dans les creux.
+        float brush = ValueNoise(float3(p.World.x * 3.0 + p.World.z * 3.0, p.World.y * 900.0, p.Seed));
+        VilleMaterial steel = KitFlat(p, lerp(0.42, 0.62, brush).xxx, lerp(0.22, 0.34, brush), 1.0, 0.0);
+        steel.Wet = max(steel.Wet, 0.4 * Weather.y);
+        return steel;
+    }
+
+    if (p.UV.x >= 49.5)
+    {
+        VilleMaterial flap = KitFlat(p, float3(0.035, 0.035, 0.04), 0.12, 0.0, 0.0);
+        flap.Wet = max(flap.Wet, 0.5 * Weather.y);
+        return flap;
+    }
+
+    // Tôle sèche : l'habillage imprimé ne doit pas effacer l'eau, posée à la fin.
+    VilleMaterial m;
+    m.Albedo = p.Trim.rgb;
+    m.Roughness = 0.28;
+    m.Normal = p.Normal;
+    m.Wet = 0.0;
+    m.Metallic = 0.0;
+    m.Emissive = 0.0;
+    float2 q = p.UV;
+    float height = p.World.y - 0.14;
+    if (abs(p.Normal.y) < 0.5 && q.x < 5.0)
+    {
+        float3 h = Hash33(float3(p.Seed, 5.0, 9.0));
+        float3 inkA = h.x < 0.34 ? float3(0.05, 0.08, 0.2) : (h.x < 0.67 ? float3(0.04, 0.14, 0.42) : float3(0.05, 0.22, 0.1));
+        float3 inkB = h.y < 0.5 ? float3(0.9, 0.42, 0.04) : (h.y < 0.8 ? float3(0.75, 0.06, 0.08) : float3(0.1, 0.55, 0.85));
+        float2 blur2 = max(fwidth(q), 1e-4);
+        float blur = max(blur2.x, blur2.y);
+        float2 inside2 = saturate((min(q - float2(0.04, 0.62), float2(0.51, 1.74) - q)) / blur2 + 0.5);
+        float inside = inside2.x * inside2.y;
+        float3 print = VendingPrint((q - float2(0.04, 0.62)) * float2(1.234, 1.0), p.Seed, inkA, inkB, blur * 1.234);
+        print *= 0.9 + 0.1 * ValueNoise(float3(q * 70.0, p.Seed));
+        print = lerp(print, Luminance(print).xxx * 1.05, 0.12 * saturate(q.y - 0.8));
+        float worn = smoothstep(0.75, 0.95, ValueNoise(float3(q * 18.0, p.Seed + 3.0))) * (1.0 - min(inside2.x, inside2.y));
+        m.Albedo = lerp(m.Albedo, print, inside * (1.0 - worn * 0.6));
+        m.Roughness = lerp(m.Roughness, 0.16, inside);
+
+        // Étiquette de consignes, pâlie par le soleil : lignes grises floues, pictogramme rond du tri.
+        float label = RoundRect(q, float2(0.1, 0.28), float2(0.42, 0.44), 0.006);
+        float lines = step(0.5, frac((q.y - 0.29) / 0.03)) * step(0.3, q.y) * step(q.y, 0.42) * step(q.x, 0.36 - 0.1 * step(q.y, 0.33)) * step(0.12, q.x);
+        float fade = ValueNoise(float3(q * 40.0, p.Seed + 9.0));
+        float3 paper = lerp(float3(0.8, 0.78, 0.7), float3(0.45, 0.45, 0.45), lines * 0.6 * fade);
+        m.Albedo = lerp(m.Albedo, paper, label * smoothstep(0.2, 0.35, fade + 0.15));
+        float recycle = KitStroke(abs(length(q - float2(0.47, 0.36)) - 0.04), 0.008, blur);
+        m.Albedo = lerp(m.Albedo, float3(0.85, 0.85, 0.82), recycle);
+    }
+
+    float foot = smoothstep(0.02, 0.32, height + (ValueNoise(p.World * 9.0) - 0.5) * 0.12);
+    m.Albedo *= lerp(0.45, 1.0, foot);
+    MatRainOnTop(m, p.World, 0.0);
+    VendingWeathering(m, p);
+    return m;
+}
+
+// Papier d'une lanterne (instance en matière Signal, Extra.x = 1) : côtes de bambou tous les 3,5 cm, papier plus épais et plus sombre
+// vers les cerclages, un vrai mot peint de chaque côté, face au trottoir qui arrive et à celui qui part : « 酒 » en grand, ou « ラーメン »
+// en colonne. Centre à 2,3 m (VilleLayout.Lanterns) ; UV.x fait le tour, 0 et 0,5 le long de la rue.
+float LanternPaper(KitPixel p)
+{
+    float y = p.World.y - 2.3;
+    float ribs = 0.8 + 0.2 * smoothstep(0.0, 0.35, abs(frac(y / 0.035) - 0.5));
+    float glow = 0.55 + 0.45 * saturate(1.0 - (y * y) / 0.09);
+    float around = (frac(p.UV.x * 2.0 + 0.5) - 0.5) * 0.63;
+    bool sake = Hash31(float3(p.Seed, 2.0, 9.0)) < 0.55;
+    float ink = sake
+        ? KitLabelInk(float2(around / 0.3 + 0.5, (0.15 - y) / 0.3), LabelSakeV, 1.0, 1.0, true, 0.06)
+        : KitLabelInk(float2(around / 0.125 + 0.5, (0.25 - y) / 0.125), LabelRamenV, 4.0, 1.0, true, 0.075);
+    return ribs * glow * (1.0 - 0.9 * ink);
+}
+
+// Faces peintes de la matière RoadSign (Extra.x) : panneau de vitesse (rouge cerclé, chiffres bleus), panonceau d'horaires, ardoise.
+float3 PaintedFace(KitPixel p, out float roughness)
+{
+    float code = p.Extra.x;
+    float2 uv = p.UV;
+    roughness = 0.35;
+    if (code == PaintSpeed)
+    {
+        float2 q = (uv - float2(0.185, 0.29)) / 0.42;
+        float digits = KitInk(KitNumberDistance(q, LabelDigits, p.Extra.y, 2.0, 0.5), q, 0.075);
+        return lerp(float3(0.75, 0.75, 0.72), float3(0.03, 0.12, 0.45), digits);
+    }
+
+    if (code == PaintHours)
+    {
+        // Panonceau de 42 × 16 cm (VilleProps.Signs).
+        float2 q = (uv * float2(0.42, 0.16) - float2(0.06, 0.02)) / 0.12;
+        float text = KitLabelInk(q, LabelHours, 4.0, 0.5, false, 0.06);
+        return lerp(float3(0.78, 0.78, 0.75), float3(0.05, 0.05, 0.06), text);
+    }
+
+    // Ardoise : craie blanche et jaune, mal effacée.
+    roughness = 0.75;
+    float3 slate = float3(0.035, 0.04, 0.038) * (0.8 + 0.4 * ValueNoise(float3(uv * 9.0, p.Seed)));
+    float smear = smoothstep(0.55, 0.9, ValueNoise(float3(uv.x * 4.0, uv.y * 14.0, p.Seed + 3.0)));
+    slate += smear * 0.05;
+    float chalk = 0.6 + 0.4 * ValueNoise(float3(uv * 180.0, p.Seed));
+    float title = KitLabelInk((uv - float2(0.05, 0.56)) / 0.1, LabelRamen, 4.0, 1.0, false, 0.07);
+    float line1 = KitInk(KitNumberDistance((uv - float2(0.12, 0.44)) / 0.07, LabelDigits, 800.0, 3.0, 0.5), (uv - float2(0.12, 0.44)) / 0.07, 0.07);
+    line1 = max(line1, KitLabelInk((uv - float2(0.235, 0.44)) / 0.07, LabelYen, 1.0, 1.0, false, 0.07));
+    float line2 = KitLabelInk((uv - float2(0.05, 0.28)) / 0.075, LabelCoffee, 4.0, 1.0, false, 0.07);
+    float line3 = KitInk(KitNumberDistance((uv - float2(0.12, 0.18)) / 0.07, LabelDigits, 350.0, 3.0, 0.5), (uv - float2(0.12, 0.18)) / 0.07, 0.07);
+    line3 = max(line3, KitLabelInk((uv - float2(0.235, 0.18)) / 0.07, LabelYen, 1.0, 1.0, false, 0.07));
+    float rule = KitStroke(abs(uv.y - 0.53), 0.003, max(fwidth(uv.y), 1e-4)) * step(0.06, uv.x) * step(uv.x, 0.38);
+    float3 color = lerp(slate, float3(0.85, 0.85, 0.8), saturate(title + line2 + rule) * chalk);
+    return lerp(color, float3(0.9, 0.8, 0.35), saturate(line1 + line3) * chalk);
+}
+
+// Feuillage : feuilles serrées (taches claires et sombres à deux échelles), nervure au milieu d'une lame, relief qui suit les taches.
+VilleMaterial FoliageMaterial(KitPixel p)
+{
+    float n1 = ValueNoise(p.World * 38.0 + p.Seed);
+    float n2 = ValueNoise(p.World * 110.0 + p.Seed * 0.3);
+    float leaf = saturate(n1 * 0.6 + n2 * 0.4);
+    float3 albedo = p.Color.rgb * lerp(0.6, 1.15, leaf);
+    float vein = smoothstep(0.08, 0.0, abs(p.UV.x - 0.5)) * step(p.UV.y, 0.95);
+    albedo = lerp(albedo, albedo * 1.3 + 0.01, vein * 0.35);
+    VilleMaterial m = KitFlat(p, albedo, lerp(0.62, 0.48, leaf), 0.0, 0.3);
+    float3 bump = float3(ValueNoise(p.World * 60.0 + 3.0), ValueNoise(p.World * 60.0 + 11.0), ValueNoise(p.World * 60.0 + 23.0)) - 0.5;
+    m.Normal = normalize(m.Normal + bump * 0.3);
+    m.Wet = 0.15 * Weather.y;
+    return m;
+}
+
+// Vitre d'un distributeur, devant l'affiche lumineuse et les échantillons : verre lisse, gouttes qui glissent. Mouillé à 0,6 au moins,
+// c'est du verre pour la passe des reflets à l'écran, qui y pose la rue et le lampadaire selon l'angle (Fresnel du verre) : sans elle,
+// la façade lumineuse faisait image imprimée.
+VilleMaterial VendingGlass(KitPixel p)
+{
+    VilleMaterial m = KitMaterial(p);
+    MatFrame f = MatMakeFrame(p.World, p.Normal);
+    float3 drops = MatDropLayer(f.P, Time, 0.03, 3.0);
+    m.Roughness = lerp(0.04, 0.12, drops.z);
+    m.Normal = normalize(f.N + (f.Along * drops.x + f.Up * drops.y) * Weather.x);
+    m.Wet = lerp(0.6, 0.8, drops.z);
+    // Une goutte sur la vitre fait loupe : la lumière derrière elle est un peu plus vive.
+    m.Emissive *= 1.0 + 0.3 * drops.z * Weather.x;
+    return m;
+}
+
+VilleMaterial PropMaterial(KitPixel input)
+{
+    KitPixel p = input;
+    int material = (int)(input.Material + 0.5);
+    if (material == MAT_VENDING)
+    {
+        p.Color.rgb = input.Color.rgb * VendingLitColor(input, input.Trim.rgb);
+        return VendingGlass(p);
+    }
+    else if (material == MAT_VENDINGSAMPLE)
+    {
+        p.Color.rgb = input.Color.rgb * 0.55 * VendingSampleColor(input);
+        return VendingGlass(p);
+    }
+    else if (material == MAT_VENDINGCASE)
+    {
+        return VendingCaseMaterial(input);
+    }
+    else if (material == MAT_VENDINGPANEL)
+    {
+        return VendingPanelMaterial(input);
+    }
+    else if (material == MAT_FOLIAGE)
+    {
+        return FoliageMaterial(input);
+    }
+    else if (material == MAT_SIGNAL && input.Extra.x > 0.5)
+    {
+        p.Color.rgb = input.Color.rgb * LanternPaper(input);
+    }
+    else if (material == MAT_ROADSIGN && input.Extra.x > 0.5)
+    {
+        float roughness;
+        p.Color.rgb = PaintedFace(input, roughness);
+        VilleMaterial painted = KitFlat(p, p.Color.rgb, roughness, 0.0, 0.0);
+        painted.Wet = max(painted.Wet, 0.5 * Weather.y);
+        return painted;
+    }
+
+    return KitMaterial(p);
+}
+
+GBufferOut OpaquePS(KitPixel input)
+{
+    VilleMaterial m = PropMaterial(input);
+    return PackMaterial(m, input.World);
+}
+
+float4 MirrorPS(KitPixel input) : SV_Target
+{
+    VilleMaterial m = PropMaterial(input);
+
+    // La vasque d'un lampadaire (seule pièce en matière Emissive du mobilier) ne rayonne pas dans l'image du sol : son reflet est fait
+    // source par source en passe 6 (ville_reflections_lamps.hlsl), sinon elle se refléterait deux fois et clignoterait au loin.
+    if ((int)(input.Material + 0.5) == MAT_EMISSIVE)
+    {
+        m.Emissive = 0.0;
+    }
+
+    return float4(KitMirrorColor(m, input.World), 1.0);
+}

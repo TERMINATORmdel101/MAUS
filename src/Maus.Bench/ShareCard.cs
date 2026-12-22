@@ -77,10 +77,13 @@ internal static class ShareCard
     private const int Columns = 3;
     private const int Rows = 2;
 
+    /// <summary>Places pour les vignettes : une suite n'a pas plus de scènes notées, sinon l'une d'elles manquerait à l'image.</summary>
+    internal const int Cells = Columns * Rows;
+
     /// <summary>Dessine l'image (dans une image en cours de la carte) et la rend en RVBA 8 bits.</summary>
     public static byte[] Render(IGpuDevice device, UiRenderer ui, ITexture? logo, BenchmarkReport report, IReadOnlyList<SharePicture> pictures, string resolutionName)
     {
-        var cells = pictures.Where(p => File.Exists(p.File)).Take(Columns * Rows).ToList();
+        var cells = Shown(pictures);
         ITexture? atlas = null;
         if (cells.Count > 0)
         {
@@ -120,6 +123,9 @@ internal static class ShareCard
         atlas?.Dispose();
         return pixels;
     }
+
+    /// <summary>Les vignettes de l'image, dans l'ordre de la passe : les premières, tant qu'il reste une place.</summary>
+    internal static List<SharePicture> Shown(IEnumerable<SharePicture> pictures) => pictures.Where(p => File.Exists(p.File)).Take(Cells).ToList();
 
     private static void DrawBackground(UiRenderer ui)
     {
@@ -270,7 +276,7 @@ internal static class ShareCard
 
 
     /// <summary>Nom court d'un test sur sa vignette (le titre de la scène).</summary>
-    private static string ShortName(string id) => id switch
+    internal static string ShortName(string id) => id switch
     {
         "ring" => T("Anneau de la géante"),
         "battle" => T("Champ de bataille"),
@@ -278,11 +284,14 @@ internal static class ShareCard
         "fractal" => T("Forge fractale"),
         "materials" => T("Cabinet de curiosités"),
         "raytracing" => T("Galerie des glaces"),
+        "ville" => T("Ville sous la pluie"),
+        "terre" => T("La Terre vue de l'orbite"),
+        "montagne" => T("Aube en montagne"),
         _ => BenchmarkTexts.Name(id),
     };
 
     /// <summary>Ce que le test sollicite, sous sa vignette.</summary>
-    private static string Capability(string id) => id switch
+    internal static string Capability(string id) => id switch
     {
         "ring" => T("Géométrie"),
         "battle" => T("Effets"),
@@ -290,7 +299,10 @@ internal static class ShareCard
         "fractal" => T("Calcul"),
         "materials" => T("Textures"),
         "raytracing" => T("Lancer de rayons"),
-        _ => T("Processeur"),
+        "ville" => T("Reflets"),
+        "terre" => T("Atmosphère"),
+        "montagne" => T("Relief"),
+        _ => id.StartsWith("cpu-", StringComparison.Ordinal) ? T("Processeur") : T("Carte graphique"),
     };
 
     /// <summary>Vignettes réduites et réunies dans une seule image (trois colonnes, deux lignes).</summary>

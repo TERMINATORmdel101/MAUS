@@ -326,6 +326,24 @@ public sealed class BenchmarkSensorSampler : IDisposable
         }
     }
 
+    /// <summary>
+    /// Après un long chargement : si la dernière mesure est trop vieille, attend la suivante, au plus
+    /// <paramref name="limit"/>. Quand le PC sort de veille, les relevés reprennent en une seconde environ : la température n'est pas
+    /// perdue. Sans aucune mesure depuis le début, il n'y a rien à attendre.
+    /// </summary>
+    public void WaitForReading(TimeSpan limit)
+    {
+        lock (_gate)
+        {
+            if (_latest is null)
+            {
+                return;
+            }
+        }
+
+        SpinWait.SpinUntil(() => Latest is not null, limit);
+    }
+
     /// <summary>Début de la mesure d'un test : les mesures suivantes lui sont attribuées.</summary>
     public void BeginSegment()
     {

@@ -67,6 +67,17 @@
     <None Include="..\..\third-party\PresentMon\LICENSE.txt" Link="licenses\PresentMon-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 
+  <!-- Images des scènes du benchmark : chacune est dans ce qui vient d'être publié, avec les mêmes octets. Sinon la publication échoue,
+       et avec elle l'installateur et le paquet du Store, faits tous les deux de ce dossier. -->
+  <Target Name="CheckPublishedSceneFiles" AfterTargets="Publish">
+    <MSBuild Projects="..\Maus.Bench\Maus.Bench.csproj" Targets="GetSceneFiles" RemoveProperties="RuntimeIdentifier;SelfContained;PublishDir">
+      <Output TaskParameter="TargetOutputs" ItemName="_PublishedSceneFile" />
+    </MSBuild>
+    <Error Condition="'@(_PublishedSceneFile)' == ''" Text="Liste des images du benchmark vide : rien n'a été contrôlé." />
+    <Error Condition="!Exists('$(PublishDir)%(_PublishedSceneFile.Link)')" Text="Image du benchmark absente de la publication : %(_PublishedSceneFile.Link)" />
+    <VerifyFileHash File="$(PublishDir)%(_PublishedSceneFile.Link)" Hash="%(_PublishedSceneFile.FileHash)" />
+  </Target>
+
   <!-- Sans Visual C++, la publication échoue : jamais de paquet avec le lanceur standard. -->
   <Target Name="BuildMausHost" BeforeTargets="ResolveFrameworkReferences"
           Condition="'$(SelfContained)' == 'true' and !$(MSBuildProjectName.EndsWith('_wpftmp'))"

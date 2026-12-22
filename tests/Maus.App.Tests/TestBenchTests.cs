@@ -9,6 +9,14 @@ namespace Maus.App.Tests;
 /// <summary>Le banc d'essai lui-même : une erreur de MAUS fait échouer l'essai avec sa raison, sans ouvrir de fenêtre ni arrêter les autres.</summary>
 public sealed class TestBenchTests
 {
+    /// <summary>Un essai qui ouvre une vraie fenêtre la fait dessiner par le processeur, jamais par la carte graphique du PC.</summary>
+    [Fact]
+    public void The_windows_of_the_tests_never_use_the_graphics_card() => UiThread.Run(() =>
+    {
+        Assert.Equal(System.Windows.Interop.RenderMode.SoftwareOnly, System.Windows.Media.RenderOptions.ProcessRenderMode);
+        return Task.CompletedTask;
+    });
+
     [Fact]
     public void An_error_in_the_action_of_a_button_fails_the_test_with_its_reason()
     {

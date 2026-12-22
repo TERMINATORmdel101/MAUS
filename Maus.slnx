@@ -10,4 +10,7 @@
     <Project Path="tests/Maus.App.Tests/Maus.App.Tests.csproj" />
     <Project Path="tests/Maus.Core.Tests/Maus.Core.Tests.csproj" />
   </Folder>
+  <Folder Name="/tools/">
+    <Project Path="tools/ShaderPack/ShaderPack.csproj" />
+  </Folder>
 </Solution>

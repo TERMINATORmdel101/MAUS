@@ -104,6 +104,22 @@ Déjà écrit, pas encore publié.
 - **Sans compte GitHub** : « Demander de l'aide » a un bouton « Par e-mail, sans compte ». Il copie le résumé que vous avez relu et ouvre le site d'aide, où se trouve l'adresse. MAUS n'envoie rien lui-même. L'autre bouton s'appelle maintenant « Sur GitHub (compte nécessaire) ».
 - Version du Microsoft Store : « À propos » a un bouton « Donner un avis sur le Store ». MAUS ne le demande jamais de lui-même.
 
+## À venir : 0.9.0, le nouveau benchmark
+
+Déjà écrit, pas encore publié.
+
+- **« Voir les nouvelles scènes »** : ce bouton de la page Benchmark montre en plein écran une ville sous la pluie, la Terre vue de l'orbite et une aube en montagne. C'est une démonstration : pas de score, et rien n'est ajouté à l'historique. Les tests notés et leurs scores ne changent pas.
+- **La durée annoncée est calculée** d'après les tests choisis ; la page et l'écran de présentation disent la même.
+- **PC mis en veille pendant une mesure ou une démonstration** : MAUS le dit clairement et propose de relancer, au lieu de parler de température. Le test interrompu n'est pas compté, les tests déjà finis sont gardés. Une veille pendant le chargement d'une scène n'arrête plus rien.
+- **La touche « é » ne fait plus perdre une passe** : pendant une vraie mesure, elle n'agit qu'au tout début de chaque scène.
+- Sous la comparaison de deux résultats, MAUS rappelle qu'un écart de quelques pour cent d'une mesure à l'autre est normal.
+- Lecteur d'écran : les tuiles du benchmark disent leur score, et les boutons « Comparer à la dernière » et « Corriger » disent de quoi il s'agit.
+- **Le benchmark démarre plus vite.** Ses programmes pour la carte graphique (shaders) sont préparés en fabriquant MAUS, au lieu d'être compilés sur votre PC. En mode complet, ils l'étaient à chaque passe. Il reste la courte préparation faite par le pilote de la carte.
+- **Il ne laisse plus de shaders compilés dans votre profil.** Le dossier `%LOCALAPPDATA%\MAUS\bench-shaders` des versions précédentes est vidé à la première passe enregistrée, puis retiré s'il ne contient rien d'autre.
+- **Aucune carte graphique utilisable** (pilote manquant, par exemple) : le benchmark ne donne plus un score qui serait celui du processeur. La page dit qu'il n'a pas démarré, et conseille d'installer le pilote de la carte.
+- **Images du benchmark manquantes ou abîmées** : elles sont maintenant des fichiers à côté de MAUS, contrôlés avant de commencer. S'il en manque une, la page le dit, avec quoi faire, au lieu de s'arrêter au milieu d'une passe. Une mise à jour par l'installateur retire les anciennes.
+- **Mémoire pleine** : si la mémoire du PC se remplit pendant une passe, les résultats déjà mesurés sont gardés, et MAUS dit pourquoi la passe s'est arrêtée au lieu de se fermer sans rien dire.
+
 ## 0.8.9 — 25/12/2026 — la version corrigée : plusieurs centaines de corrections, dans toutes les pages
 
 Pas de grande nouveauté : MAUS a été relu en entier par Claude (une IA d'Anthropic), page par page et contrôle par contrôle, et ce qui était faux, flou ou coupé a été corrigé. Trois idées reviennent partout : MAUS n'affirme que ce qu'il a lu, il dit ce qui s'est passé quand quelque chose échoue, et le même problème n'est compté qu'une fois. Si vous venez de la 0.8.8, les corrections de la 0.8.8.1 sont comprises. Le moteur administrateur garde ses 31 opérations.

@@ -6,7 +6,7 @@ Mémoire de Claude entre les sessions : à lire en entier avant de travailler. G
 
 **Ce dépôt est public** : n'y écris ni faille, ni contenu privé, ni détail personnel. Les analyses privées restent hors dépôt : demande au porteur où elles sont avant toute session sur la sécurité ou l'architecture.
 
-**Guides pas à pas**, à lire avant le travail correspondant : [ajouter une correction](docs/guides/ajouter-une-correction.md), [ajouter une règle](docs/guides/ajouter-une-regle.md) (constat, module), [changer un texte](docs/guides/changer-un-texte.md), [traduire](docs/guides/traduire.md), [entretien](docs/entretien.md) (chaque mois, chaque trimestre, liens, nouveau processeur, .NET). Ici les règles, là-bas les détails : garder les deux justes.
+**Guides pas à pas**, à lire avant le travail correspondant : [ajouter une correction](docs/guides/ajouter-une-correction.md), [ajouter une règle](docs/guides/ajouter-une-regle.md) (constat, module), [changer un texte](docs/guides/changer-un-texte.md), [traduire](docs/guides/traduire.md), [benchmark](docs/guides/benchmark.md), [entretien](docs/entretien.md) (chaque mois, chaque trimestre, liens, nouveau processeur, .NET). Ici les règles, là-bas les détails : garder les deux justes.
 
 ## Le porteur du projet
 
@@ -84,7 +84,7 @@ dotnet publish src/Maus.App -c Release -o publish/MAUS   # copie d'essai, sans l
 - Identité Git des commits : `TERMINATORmdel101 <213405999+TERMINATORmdel101@users.noreply.github.com>`. Jamais d'adresse personnelle : GitHub refuse le push.
 - **Ne jamais lancer MAUS élevé ni une commande qui modifie le PC du porteur sans son accord explicite** ; ne jamais fermer un MAUS qu'il a ouvert. Corrections, PawnIO, tâche planifiée et pilotes s'essaient d'abord dans **Windows Sandbox**. Sans accord particulier : compilation, tests, `maus` (audit), `maus --plan`, `maus --summary`.
 - Tester l'interface : copie d'essai, lancée par `explorer.exe` (sans droits), puis lire les journaux de plantage. Elle écrit dans les vraies préférences : les sauver et les remettre.
-- Jamais de `new App()` dans un test : il lancerait le vrai démarrage. Benchmark : préférer `maus --benchmark --capture DOSSIER --scene ID --times 5,30` (hors écran) aux passes en plein écran.
+- Jamais de `new App()` dans un test : il lancerait le vrai démarrage. Aucun test ne se sert de la vraie carte graphique (`GraphicsCardAccess`, refusée par `tests/UserDataOfTests.cs`) : dessiner avec `Warp` (`Maus.Core.Tests/Workshop/Warp.cs`, rendu logiciel de Windows), en petites tailles. Benchmark : préférer `maus --benchmark --capture DOSSIER --scene ID --times 5,30` (hors écran) aux passes en plein écran ; `--card AMD` ou `--card warp` y choisit la carte.
 - **Bibliothèque NuGet** (verrouillée) : version dans le `.csproj`, `dotnet restore Maus.slnx --force-evaluate` (`installer/msix/msix-tools.csproj` à part), version dans `THIRD-PARTY-NOTICES.md`, contrôle, puis commiter avec les `packages.lock.json`. **Rester en LibreHardwareMonitorLib 0.9.6** : la suite embarque un pilote Windows, en changer est une décision du porteur. Demandes de Dependabot : voir `.github/dependabot.yml`.
 - **Erreurs NU1901 à NU1904** : avis de sécurité sur une bibliothèque, pas une faute du code. Changer sa version ou demander au porteur, sans masquer l'alerte. Exception : le NU1903 de `tools/i18n.cs`, qui vient du SDK et abîme sa liste : `$env:NuGetAudit='false'` pour cette commande seulement.
 - Sous Linux (cloud) : compilation seulement. N'y commite jamais `src/Maus.App/packages.lock.json`, qu'elle réécrit.
@@ -121,4 +121,4 @@ Non codé : nommer le pilote probablement en cause d'un écran bleu (minidumps, 
 - **PowerShell 5.1** : pas de `&&` ; lit un `.ps1` UTF-8 sans BOM comme de l'ANSI (l'enregistrer avec BOM). Chemins de plus de 260 caractères = erreurs.
 - WPF : un pinceau rangé dans `Application.Resources` est figé (`Pastel.Apply` y met des copies). Le thème Fluent pose lui-même le fond de la fenêtre : ne pas faire `ClearValue` dessus.
 - Ne jamais mettre `ThrowIfNull` sur un paramètre `T?` (`SettingsAccessor.Write(key, null)` = supprimer).
-- Benchmark : scène ou référence changée = augmenter `BenchmarkScoring.CurrentEdition`. Une scène prépare ses données dans `Load`, à l'intérieur d'une image ; en HLSL 2018, `a ? b : c` évalue b et c.
+- **Benchmark** : le guide dit tout (suite livrée = `BenchmarkSuite.Chosen`, éditions et références, scène neuve, shaders préparés à la fabrication, images livrées en fichiers, codes de sortie). Jamais de référence inventée.

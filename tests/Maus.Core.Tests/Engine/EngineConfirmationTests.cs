@@ -4,6 +4,7 @@ using Maus.Core.Fixes;
 using Maus.Core.Localization;
 using Maus.Core.Modules.M06Visual;
 using Maus.Core.Preferences;
+using Maus.Core.Workshop.Benchmark;
 using Microsoft.Win32;
 
 namespace Maus.Core.Tests.Engine;
@@ -186,6 +187,15 @@ public class EngineConfirmationTests
     {
         using var engine = Guarded();
         await Assert.ThrowsAsync<EngineException>(() => engine.RunBenchmarkAsync(launch, CancellationToken.None));
+    }
+
+    /// <summary>Une suite dont toutes les scènes sont notées n'a rien à montrer sans score : le moteur ne lance pas une fenêtre vide.</summary>
+    [Fact]
+    public async Task A_demonstration_is_refused_when_the_suite_has_none()
+    {
+        using var suite = BenchmarkSuite.Try(BenchmarkSuite.New);
+        using var engine = Guarded();
+        await Assert.ThrowsAsync<EngineException>(() => engine.RunBenchmarkAsync(new BenchmarkLaunch("d3d12", "1080p", BenchmarkSuite.DemonstrationScope, true, "fr"), CancellationToken.None));
     }
 
     [Fact]

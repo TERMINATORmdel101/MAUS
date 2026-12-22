@@ -1,6 +1,8 @@
 using System.Collections.Concurrent;
 using System.Reflection;
 using System.Runtime.ExceptionServices;
+using System.Windows.Interop;
+using System.Windows.Media;
 using System.Windows.Threading;
 using Maus.App.ViewModels;
 using Maus.App.Views;
@@ -83,6 +85,9 @@ internal static class UiThread
         var thread = new Thread(() =>
         {
             var dispatcher = Dispatcher.CurrentDispatcher;
+
+            // WPF dessine par la carte graphique dès qu'une fenêtre s'ouvre : ici, seulement avec le processeur.
+            RenderOptions.ProcessRenderMode = RenderMode.SoftwareOnly;
 
             // Erreur d'une minuterie ou d'un BeginInvoke : notée, sans arrêter tous les essais. Celui-ci va au bout, pour ranger derrière lui.
             dispatcher.UnhandledException += (_, e) =>

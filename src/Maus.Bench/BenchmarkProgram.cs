@@ -8,6 +8,12 @@ using Maus.Bench.Gpu.D3D11;
 using Maus.Bench.Gpu.D3D12;
 using Maus.Bench.Render;
 using Maus.Bench.Scenes;
+using Maus.Bench.Scenes.TrouNoir;
+using Maus.Bench.Scenes.Desert;
+using Maus.Bench.Scenes.Terre;
+using Maus.Bench.Scenes.Montagne;
+using Maus.Bench.Scenes.Gouttes;
+using Maus.Bench.Scenes.Ville;
 using Maus.Core.Workshop.Benchmark;
 
 namespace Maus.Bench;
@@ -16,10 +22,13 @@ namespace Maus.Bench;
 /// Point d'entrée du benchmark visuel (MAUS.exe --benchmark, ou maus --benchmark pour les essais) :
 ///   --api d3d11|d3d12        interface graphique (par défaut : Direct3D 12)
 ///   --resolution 720p|1080p|1440p|4k   résolution de calcul (par défaut : 1080p)
-///   --only gpu|cpu           seulement la carte graphique ou le processeur
+///   --only gpu|cpu|demo      seulement la carte graphique, le processeur, ou les scènes en démonstration (sans score)
 ///   --raytracing off         sans le test du lancer de rayons (Direct3D 12, cartes compatibles)
 ///   --scene ID[,ID]          seulement ces scènes
 ///   --capture DOSSIER        rendu hors écran de quelques images (--times 5,20,40 ; --size 1920x1080) en PNG
+///   --sequence N             avec --capture : N images consécutives à chaque instant, dans le même historique, pour voir le scintillement
+///   --card NOM               avec --capture seulement : la carte graphique dont le nom contient NOM (« --card AMD »), au lieu de la plus
+///                            performante ; « --card warp » : le rendu logiciel de Windows, sans carte, pour savoir si un défaut vient du pilote
 ///   --duration-scale X       durées multipliées par X (essais rapides)
 ///   --result FICHIER         résultats en JSON
 ///   --output DOSSIER         dossier de sortie créé par le moteur : la passe (report.json) et son image (share.png), rien d'autre
@@ -28,6 +37,9 @@ namespace Maus.Bench;
 /// </summary>
 public static partial class BenchmarkProgram
 {
+    /// <summary>E_OUTOFMEMORY (learn.microsoft.com, « Common HRESULT Values ») : Direct3D ou Windows n'a pas pu réserver la mémoire demandée.</summary>
+    private const int OutOfMemory = unchecked((int)0x8007000E);
+
     public static int Run(string[] args)
     {
         _ = SetProcessDpiAwarenessContext(-4);
@@ -41,61 +53,75 @@ public static partial class BenchmarkProgram
         }
 
         Maus.Core.Localization.Texts.Use(options.Language);
+        return Start(options, SceneFiles.Folder, options.CaptureFolder is null ? Pass : Capture);
+    }
+
+    /// <summary>Contrôle les fichiers des scènes, puis fait la passe ou les captures ; une panne avant la fin rend un code que l'Atelier explique.</summary>
+    /// <param name="sceneFolder"><see cref="SceneFiles.Folder"/> ; un autre dossier seulement dans les tests.</param>
+    /// <param name="work"><see cref="Pass"/> ou <see cref="Capture"/> : ni fenêtre ni carte graphique avant elle.</param>
+    internal static int Start(BenchOptions options, string sceneFolder, Func<BenchOptions, int> work)
+    {
         try
         {
-            if (options.CaptureFolder is not null)
-            {
-                return Capture(options);
-            }
-
-            BenchmarkReport report;
-            int exitCode;
-            using (var runner = new BenchmarkRunner(options))
-            {
-                report = runner.Run();
-                exitCode = ExitCode(runner.StoppedForSafety, runner.DeviceWasLost, report.Error);
-            }
-
-            if (options.ResultFile is { } file)
-            {
-                File.WriteAllText(file, BenchmarkHistoryStore.Serialize(report));
-            }
-
-            return exitCode;
+            CheckFiles(options, sceneFolder);
+            return work(options);
         }
-        catch (DeviceLostException ex)
+        catch (Exception ex) when (StartFailureCode(ex) is { } code)
         {
+            // Un code de sortie que l'Atelier explique, au lieu d'un plantage muet. MAUS.exe n'a pas de console : la raison va aussi
+            // dans le journal.
             Maus.Core.Diagnostics.CrashLog.Write(ex, "démarrage du benchmark");
-            Console.Error.WriteLine(ex.Message);
-            return 3;
-        }
-        catch (SharpGen.Runtime.SharpGenException ex) when (DeviceLost.IsLoss(ex))
-        {
-            Maus.Core.Diagnostics.CrashLog.Write(ex, "démarrage du benchmark");
-            Console.Error.WriteLine(DeviceLost.From(ex).Message);
-            return 3;
-        }
-        catch (Exception ex) when (ex is SharpGen.Runtime.SharpGenException or InvalidOperationException or IOException or UnauthorizedAccessException)
-        {
-            // Autre refus de Direct3D ou de Windows : un code de sortie à part, que l'Atelier explique, au lieu d'un plantage muet.
-            // MAUS.exe n'a pas de console : la raison va aussi dans le journal.
-            Maus.Core.Diagnostics.CrashLog.Write(ex, "démarrage du benchmark");
-            Console.Error.WriteLine(ex.Message);
-            return 4;
+            Console.Error.WriteLine(ex is SharpGen.Runtime.SharpGenException lost && DeviceLost.IsLoss(lost) ? DeviceLost.From(lost).Message : ex.Message);
+            return code;
         }
     }
 
+    /// <summary>La passe, dans sa fenêtre en plein écran.</summary>
+    private static int Pass(BenchOptions options)
+    {
+        BenchmarkReport report;
+        int exitCode;
+        using (var runner = new BenchmarkRunner(options))
+        {
+            report = runner.Run();
+            exitCode = ExitCode(runner.StoppedForSafety, runner.DeviceWasLost, runner.Interrupted, report.Error);
+        }
+
+        if (options.ResultFile is { } file)
+        {
+            File.WriteAllText(file, BenchmarkHistoryStore.Serialize(report));
+        }
+
+        return exitCode;
+    }
+
+    /// <summary>
+    /// Code de sortie d'une panne avant la passe : 3 = carte perdue, 7 = aucune carte graphique utilisable, 8 = image des
+    /// scènes absente, illisible ou abîmée, 4 = autre refus de Direct3D ou de Windows ; <c>null</c> : une erreur du programme, laissée à Windows.
+    /// </summary>
+    internal static int? StartFailureCode(Exception exception) => exception switch
+    {
+        DeviceLostException => 3,
+        SharpGen.Runtime.SharpGenException ex when DeviceLost.IsLoss(ex) => 3,
+        NoGraphicsCardException => BenchmarkOutcome.NoGraphicsCard,
+        SceneFileException => BenchmarkOutcome.MissingFiles,
+        SharpGen.Runtime.SharpGenException or InvalidOperationException or IOException or UnauthorizedAccessException => 4,
+        _ => null,
+    };
+
     /// <summary>
     /// Code de sortie d'une passe : 5 = arrêt de sécurité (chaleur, ou température qui n'est plus lue), 3 = carte perdue, et elle
-    /// seule, 4 = toute autre panne (la raison est dans la passe), 0 = passe finie ou arrêtée par Échap.
+    /// seule, 6 = mesure interrompue (PC mis en veille, par exemple), 4 = toute autre panne (la raison est dans la passe),
+    /// 0 = passe finie ou arrêtée par Échap.
     /// </summary>
-    internal static int ExitCode(bool stoppedForSafety, bool deviceLost, string? error) =>
-        stoppedForSafety ? 5 : deviceLost ? 3 : error is null ? 0 : 4;
+    internal static int ExitCode(bool stoppedForSafety, bool deviceLost, bool interrupted, string? error) =>
+        stoppedForSafety ? 5 : deviceLost ? 3 : interrupted ? BenchmarkOutcome.Interrupted : error is null ? 0 : 4;
 
     /// <summary>
     /// La raison d'une panne ordinaire, gardée avec la passe et montrée par la page Benchmark : une phrase traduite, sans message
     /// technique ni chemin (le détail est dans le journal des plantages). Un calcul fait sur plusieurs cœurs (test du processeur,
     /// surtout) rend ses erreurs groupées : la première compte, et Direct3D n'est cité que si l'erreur est la sienne.
+    /// Une mémoire pleine se dit pareil, qu'elle vienne de .NET, de Direct3D ou du lecteur d'images de Windows.
     /// </summary>
     internal static string FailureText(Exception exception)
     {
@@ -103,6 +129,8 @@ public static partial class BenchmarkProgram
         var first = grouped?.Flatten().InnerExceptions.FirstOrDefault() ?? exception;
         return first switch
         {
+            SharpGen.Runtime.SharpGenException { ResultCode.Code: OutOfMemory } =>
+                Maus.Core.Localization.Texts.T("Plus assez de mémoire. Que faire : fermez des programmes puis réessayez."),
             InvalidOperationException when grouped is not null =>
                 Maus.Core.Localization.Texts.T("Un calcul du benchmark s'est arrêté sur une erreur. Que faire : relancez le benchmark ; si cela continue, réinstallez MAUS."),
             // Une image des scènes illisible arrive aussi par là : d'où la réinstallation.
@@ -112,22 +140,52 @@ public static partial class BenchmarkProgram
         };
     }
 
-    internal static IReadOnlyList<BenchScene> CreateScenes(IReadOnlyCollection<string> only)
+    /// <summary>
+    /// Toutes les scènes du programme : celles des deux suites (<see cref="BenchmarkSuite"/>), et celles qui ne viennent que si on les
+    /// demande par leur nom (--scene) : une scène sortie d'une suite, le trou noir, le désert et les gouttes d'eau.
+    /// </summary>
+    private static readonly (string Id, Func<BenchScene> Create)[] AllScenes =
+    [
+        ("ring", () => new RingScene()),
+        ("battle", () => new BattleScene()),
+        ("galaxy", () => new GalaxyScene()),
+        ("materials", () => new MaterialsScene()),
+        ("fractal", () => new FractalScene()),
+        (VilleScene.SceneId, () => new VilleScene()),
+        (TerreScene.SceneId, () => new TerreScene()),
+        (MontagneScene.SceneId, () => new MontagneScene()),
+        ("raytracing", () => new MirrorHallScene()),
+        (TrouNoirScene.SceneId, () => new TrouNoirScene()),
+        (DesertScene.SceneId, () => new DesertScene()),
+        (GouttesScene.SceneId, () => new GouttesScene()),
+    ];
+
+    /// <summary>Les scènes demandées par leur nom ; sans nom, les scènes notées de la suite en service, dans son ordre.</summary>
+    internal static IReadOnlyList<BenchScene> CreateScenes(IReadOnlyCollection<string> only) => only.Count == 0
+        ? ScenesOf(BenchmarkSuite.Current.Scored)
+        : [.. AllScenes.Where(s => only.Contains(s.Id)).Select(s => s.Create())];
+
+    /// <summary>Les scènes de la passe demandée, avant de savoir si la carte gère le lancer de rayons.</summary>
+    internal static IReadOnlyList<BenchScene> ScenesFor(BenchOptions options) => options.Only == "cpu" ? []
+        : options.Demonstration ? ScenesOf(BenchmarkSuite.Current.Demonstrations)
+        : CreateScenes(options.Scenes);
+
+    /// <summary>Avant la première image : les fichiers des scènes demandées sont tous là et entiers, sinon rien ne commence.</summary>
+    /// <exception cref="SceneFileException">Un fichier est absent, illisible ou abîmé.</exception>
+    private static void CheckFiles(BenchOptions options, string sceneFolder)
     {
-        BenchScene[] all = [new RingScene(), new BattleScene(), new GalaxyScene(), new MaterialsScene(), new FractalScene(), new MirrorHallScene()];
-        if (only.Count == 0)
+        foreach (var scene in options.CaptureFolder is null ? ScenesFor(options) : CreateScenes(options.Scenes))
         {
-            return all;
+            using (scene)
+            {
+                SceneFiles.Check(sceneFolder, scene.Files);
+            }
         }
-
-        // Les scènes écartées sont libérées tout de suite.
-        foreach (var scene in all.Where(s => !only.Contains(s.Id)))
-        {
-            scene.Dispose();
-        }
-
-        return all.Where(s => only.Contains(s.Id)).ToArray();
     }
+
+    /// <summary>Les scènes de ces fiches, dans leur ordre ; les calculs du processeur sont faits à part (<see cref="CreateCpuTests"/>).</summary>
+    internal static IReadOnlyList<BenchScene> ScenesOf(IEnumerable<BenchmarkItem> items) =>
+        [.. items.Where(i => i.Device != "cpu").Select(i => AllScenes.First(s => s.Id == i.Id).Create())];
 
     internal static IReadOnlyList<CpuBenchTest> CreateCpuTests(IReadOnlyCollection<string> only)
     {
@@ -135,16 +193,17 @@ public static partial class BenchmarkProgram
         return only.Count == 0 ? all : all.Where(t => only.Contains(t.Id)).ToArray();
     }
 
-    internal static IGpuDevice CreateDevice(GpuApi api, nint window, int width, int height) => api switch
+    /// <param name="card">Carte voulue (<see cref="GpuAdapters.Choose"/>) ; par défaut, la plus performante.</param>
+    internal static IGpuDevice CreateDevice(GpuApi api, nint window, int width, int height, string? card = null) => api switch
     {
-        GpuApi.Direct3D11 => new D3D11GpuDevice(window, width, height),
-        _ => new D3D12GpuDevice(window, width, height),
+        GpuApi.Direct3D11 => new D3D11GpuDevice(window, width, height, card),
+        _ => new D3D12GpuDevice(window, width, height, card),
     };
 
     /// <summary>Rendu hors écran de quelques instants de chaque scène (contrôle visuel, sans fenêtre).</summary>
     private static int Capture(BenchOptions options)
     {
-        using var device = CreateDevice(options.Api, 0, options.OutputWidth, options.OutputHeight);
+        using var device = CreateDevice(options.Api, 0, options.OutputWidth, options.OutputHeight, options.Card);
         Console.WriteLine($"{device.Api} : {device.AdapterName} ({device.DedicatedVideoMemory / (1024 * 1024)} Mo)");
         var shaders = new ShaderLibrary();
         using var post = new PostProcess(device, shaders, options.RenderSize);
@@ -179,13 +238,22 @@ public static partial class BenchmarkProgram
                         }
                     }
 
-                    var pixels = device.CaptureBackBuffer(out var w, out var h);
-                    device.Present();
-                    device.WaitIdle();
-                    var file = Path.Combine(options.CaptureFolder!, $"{scene.Id}-{device.Api}-{time:000}.png");
-                    ImageFile.SavePng(file, pixels, w, h);
                     var median = gpu.Skip(4).Order().ElementAt((gpu.Count - 4) / 2);
-                    Console.WriteLine(string.Create(CultureInfo.InvariantCulture, $"  t = {time} s : {file} (carte : {median:0.0} ms par image)"));
+                    for (var image = 0; image < options.Sequence; image++)
+                    {
+                        if (image > 0)
+                        {
+                            RenderFrame(device, context, post, builder, scene, time + (image / 60.0), options.CameraOverride);
+                        }
+
+                        var pixels = device.CaptureBackBuffer(out var w, out var h);
+                        device.Present();
+                        device.WaitIdle();
+                        var suffix = options.Sequence > 1 ? $"-{image:000}" : string.Empty;
+                        var file = Path.Combine(options.CaptureFolder!, $"{scene.Id}-{device.Api}-{time:000}{suffix}.png");
+                        ImageFile.SavePng(file, pixels, w, h);
+                        Console.WriteLine(string.Create(CultureInfo.InvariantCulture, $"  t = {time} s : {file} ({median:0.0} ms par image, attente comprise)"));
+                    }
                 }
             }
         }
@@ -238,6 +306,12 @@ internal sealed record BenchOptions
 
     public IReadOnlyList<double> Times { get; init; } = [10];
 
+    /// <summary>Images consécutives capturées à chaque instant (1/60 s d'écart, même historique), au moins une.</summary>
+    public int Sequence { get; init; } = 1;
+
+    /// <summary>Carte graphique des captures, par une partie de son nom, ou « warp » ; <c>null</c> pour la plus performante.</summary>
+    public string? Card { get; init; }
+
     public int OutputWidth { get; init; } = 1920;
 
     public int OutputHeight { get; init; } = 1080;
@@ -254,8 +328,11 @@ internal sealed record BenchOptions
 
     public string? Language { get; init; }
 
-    /// <summary>« gpu » : seulement les scènes de la carte graphique ; « cpu » : seulement les tests du processeur.</summary>
+    /// <summary>« gpu » : seulement les scènes de la carte graphique ; « cpu » : seulement les tests du processeur ; « demo » : <see cref="Demonstration"/>.</summary>
     public string? Only { get; init; }
+
+    /// <summary>Les scènes de la suite qui se regardent sans score : aucun résultat, donc ni bilan, ni historique, ni image à partager.</summary>
+    public bool Demonstration => Only == BenchmarkSuite.DemonstrationScope;
 
     /// <summary>Bilan fermé tout seul après 4 secondes (essais automatiques).</summary>
     public bool AutoClose { get; init; }
@@ -263,8 +340,8 @@ internal sealed record BenchOptions
     /// <summary>Test du lancer de rayons (Direct3D 12, cartes compatibles, score à part) : oui, sauf avec « --raytracing off ».</summary>
     public bool RayTracing { get; init; } = true;
 
-    /// <summary>Passe d'essai (accélérée ou fermée automatiquement) : rien n'est gardé dans l'historique de l'utilisateur.</summary>
-    public bool IsTrial => DurationScale < 1 || AutoClose || Scenes.Count > 0;
+    /// <summary>Passe d'essai (accélérée, fermée automatiquement ou en démonstration) : rien n'est gardé dans l'historique de l'utilisateur.</summary>
+    public bool IsTrial => DurationScale < 1 || AutoClose || Scenes.Count > 0 || Demonstration;
 
     /// <summary>Dossier des captures de contrôle prises pendant une vraie passe (une par test et le bilan).</summary>
     public string? ScreenshotFolder { get; init; }
@@ -324,6 +401,12 @@ internal sealed record BenchOptions
             return Maus.Core.Localization.Texts.T("Avec les droits administrateur ou un dossier de sortie, le benchmark n'écrit nulle part ailleurs : --result, --screenshots et --capture sont refusés.");
         }
 
+        // Une passe mesurée se fait toujours sur la carte la plus performante : son score ne se comparerait pas.
+        if (Card is not null && (string.IsNullOrWhiteSpace(Card) || Card.StartsWith("--", StringComparison.Ordinal) || CaptureFolder is null))
+        {
+            return Maus.Core.Localization.Texts.T("L'option --card demande le nom d'une carte graphique et ne sert qu'avec --capture.");
+        }
+
         return null;
     }
 
@@ -354,6 +437,16 @@ internal sealed record BenchOptions
         if (Value("--times") is { } times)
         {
             options = options with { Times = times.Split(',').Select(t => double.Parse(t, CultureInfo.InvariantCulture)).ToArray() };
+        }
+
+        if (Value("--sequence") is { } sequence)
+        {
+            options = options with { Sequence = Math.Max(1, int.Parse(sequence, CultureInfo.InvariantCulture)) };
+        }
+
+        if (args.Contains("--card", StringComparer.OrdinalIgnoreCase))
+        {
+            options = options with { Card = Value("--card") ?? string.Empty };
         }
 
         if (Value("--size") is { } size && size.Split('x') is [var w, var h])

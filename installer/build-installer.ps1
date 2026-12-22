@@ -24,6 +24,10 @@ $out = Join-Path $root 'artifacts\installer'
 $files = Join-Path $out "fichiers-$version"
 if (Test-Path $files) { Remove-Item -Recurse -Force $files }
 
+# Benchmark : pas d'installateur si la suite livrée attend encore des références mesurées. Un essai introuvable arrête aussi.
+dotnet test (Join-Path $root 'tests\Maus.Core.Tests\Maus.Core.Tests.csproj') -c Release --disable-build-servers --filter 'FullyQualifiedName~BenchmarkSuiteTests.The_shipped_suite_has_every_reference' -- 'RunConfiguration.TreatNoTestsAsError=true'
+if ($LASTEXITCODE -ne 0) { throw "Références du benchmark incomplètes, ou essai en échec (code $LASTEXITCODE) : pas d'installateur" }
+
 # Application autonome : l'utilisateur n'a pas à installer .NET.
 dotnet publish (Join-Path $root 'src\Maus.App\Maus.App.csproj') -c Release -r win-x64 --self-contained true -o $files --disable-build-servers -nologo
 if ($LASTEXITCODE -ne 0) { throw "dotnet publish a échoué (code $LASTEXITCODE)" }

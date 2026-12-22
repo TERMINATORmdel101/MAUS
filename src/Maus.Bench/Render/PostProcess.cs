@@ -110,6 +110,9 @@ internal sealed class PostProcess : IDisposable
     /// <summary>Profondeur commune aux scènes rastérisées.</summary>
     public ITexture Depth { get; }
 
+    /// <summary>Image finale de la dernière passe, à la taille de calcul (lue par l'interface pour l'éblouissement).</summary>
+    public ITexture FinalImage => _output;
+
     /// <summary>Oublie l'image précédente (changement de plan, nouvelle scène).</summary>
     public void ResetHistory() => _historyValid = false;
 

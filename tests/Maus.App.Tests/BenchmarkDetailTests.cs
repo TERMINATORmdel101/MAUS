@@ -198,6 +198,37 @@ public sealed class BenchmarkDetailTests
         });
     }
 
+    /// <summary>Sans carte graphique utilisable, ni l'autre version de DirectX ni une réinstallation de MAUS n'aident : seul le pilote compte.</summary>
+    [Fact]
+    public void Without_a_usable_graphics_card_the_page_talks_about_its_driver()
+    {
+        var text = WorkshopViewModel.EndText(new BenchmarkOutcome(BenchmarkOutcome.NoGraphicsCard), () => throw new InvalidOperationException("rien à relire"), DateTimeOffset.Now);
+
+        Assert.StartsWith("Le benchmark n'a pas démarré : ", text, StringComparison.Ordinal);
+        Assert.Contains("pilote", text, StringComparison.Ordinal);
+        Assert.Contains("processeur seul", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("DirectX", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("réinstallez MAUS", text, StringComparison.Ordinal);
+    }
+
+    /// <summary>Les autres fins gardent leur phrase : celle de la passe, ou celle de la panne.</summary>
+    [Fact]
+    public void Each_exit_code_keeps_its_own_sentence()
+    {
+        var startedAt = new DateTimeOffset(2026, 11, 2, 12, 0, 0, TimeSpan.Zero);
+        string End(int code) => WorkshopViewModel.EndText(new BenchmarkOutcome(code), () => null, startedAt);
+
+        Assert.Equal("", End(0));
+        Assert.Contains("a cessé de répondre", End(3), StringComparison.Ordinal);
+        Assert.Equal(WorkshopViewModel.FailureText(null, startedAt), End(4));
+        Assert.Equal(WorkshopViewModel.SafetyStopText(null, startedAt), End(5));
+        Assert.Equal(WorkshopViewModel.InterruptedText(null, startedAt), End(BenchmarkOutcome.Interrupted));
+        Assert.Equal("Le benchmark n'a pas démarré. " + BenchmarkTexts.MissingFiles, End(BenchmarkOutcome.MissingFiles));
+        Assert.Contains("ne donne pas de score", WorkshopViewModel.EndText(new BenchmarkOutcome(0), () => null, startedAt, demonstration: true), StringComparison.Ordinal);
+        Assert.Equal(BenchmarkTexts.DemonstrationInterrupted, WorkshopViewModel.EndText(new BenchmarkOutcome(BenchmarkOutcome.Interrupted), () => null, startedAt, demonstration: true));
+        Assert.Contains("(code 42)", End(42), StringComparison.Ordinal);
+    }
+
     [Fact]
     public void A_test_without_a_result_is_named_and_the_pass_is_not_said_to_have_stopped()
     {
@@ -238,6 +269,31 @@ public sealed class BenchmarkDetailTests
             [workshop.BenchmarkCompareRows[0].Mine, workshop.BenchmarkCompareRows[0].Theirs, workshop.BenchmarkCompareRows[0].Difference]);
         Assert.Empty(workshop.BenchmarkCompareWarning);
 
+        return Task.CompletedTask;
+    });
+
+    /// <summary>Au lecteur d'écran, un bouton commence par son texte visible, puis dit de quoi il parle ; une tuile dit son score.</summary>
+    [Fact]
+    public void The_buttons_and_the_tiles_say_what_they_are_about() => UiThread.Run(() =>
+    {
+        using var bench = new TestBench();
+        var workshop = bench.ViewModel.Workshop;
+        var changed = new List<string?>();
+        workshop.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+        workshop.UseBenchmarkHistory([Scored(1, 9000), Scored(2, 10000)]);
+
+        Assert.Equal("Score combiné : " + BenchmarkTexts.Points(10000), workshop.BenchmarkOverallTile);
+        Assert.Equal("Carte graphique : " + BenchmarkTexts.Points(10000), workshop.BenchmarkGpuTile);
+        Assert.Equal("Processeur : " + BenchmarkTexts.Points(10000), workshop.BenchmarkCpuTile);
+        Assert.Equal("Lancer de rayons (score à part) : —", workshop.BenchmarkRayTracingTile);
+        Assert.Superset(
+            new HashSet<string?> { nameof(workshop.BenchmarkOverallTile), nameof(workshop.BenchmarkGpuTile), nameof(workshop.BenchmarkCpuTile), nameof(workshop.BenchmarkRayTracingTile) },
+            changed.ToHashSet());
+
+        var row = workshop.BenchmarkRanking.Single(r => r.CanCompare);
+        Assert.Equal("Comparer à la dernière : " + row.When, row.CompareName);
+        Assert.Equal("Corriger : Titre", new Maus.App.ViewModels.BestFixRow("Titre", "", row.Compare).FixName);
+        Assert.Contains("Command=\"{Binding Fix}\" AutomationProperties.Name=\"{Binding FixName, Mode=OneWay}\"", Maus.Tests.MainWindowPages.Text(), StringComparison.Ordinal);
         return Task.CompletedTask;
     });
 
@@ -356,6 +412,74 @@ public sealed class BenchmarkDetailTests
         Assert.All(rows.Take(11), r => Assert.True(r.HasMarker));
         Assert.False(rows[^1].HasMarker);
     }
+
+    /// <summary>Le bouton de la démonstration lance ses scènes seules, dit qu'elles n'ont pas de score, et laisse l'historique tel quel.</summary>
+    [Fact]
+    public void The_demonstration_has_its_own_button_and_leaves_the_history_alone() => UiThread.Run(async () =>
+    {
+        using var suite = BenchmarkSuite.Try(BenchmarkSuite.Former);
+        using var bench = new TestBench();
+        var said = new List<string>();
+        var launches = new List<Maus.Core.Engine.Broker.BenchmarkLaunch>();
+        using var workshop = new WorkshopViewModel((_, _) => true, bench.Store) { ReadDrives = () => [], TestEnded = said.Add };
+        bench.Fake.Answers["RunBenchmarkAsync"] = args =>
+        {
+            launches.Add((Maus.Core.Engine.Broker.BenchmarkLaunch)args[0]!);
+            return new BenchmarkOutcome(0);
+        };
+
+        Assert.True(workshop.HasBenchmarkDemonstration);
+        Assert.StartsWith("Démonstration, sans score : Ville sous la pluie", workshop.BenchmarkDemonstrationText, StringComparison.Ordinal);
+        Assert.Contains("Environ 5 minutes", workshop.BenchmarkDemonstrationText, StringComparison.Ordinal);
+        Assert.EndsWith("rien n'est ajouté à l'historique.", workshop.BenchmarkDemonstrationText, StringComparison.Ordinal);
+
+        typeof(WorkshopViewModel).GetProperty(nameof(workshop.IsLatencyRunning))!.SetValue(workshop, true);
+        workshop.StartBenchmarkDemonstrationCommand.Execute(null);
+        Assert.Equal("Une opération est en cours : attendez sa fin.", workshop.BenchmarkStatus);
+        Assert.Empty(launches);
+        typeof(WorkshopViewModel).GetProperty(nameof(workshop.IsLatencyRunning))!.SetValue(workshop, false);
+
+        workshop.StartBenchmarkDemonstrationCommand.Execute(null);
+        for (var wait = 0; wait < 200 && said.Count == 0; wait++)
+        {
+            await Task.Delay(20);
+        }
+
+        Assert.Equal("demo", Assert.Single(launches).Scope);
+        Assert.Equal("Démonstration terminée ou arrêtée : elle ne donne pas de score et n'ajoute rien à l'historique.", workshop.BenchmarkStatus);
+        Assert.Equal(workshop.BenchmarkStatus, Assert.Single(said));
+        Assert.True(workshop.IsNotBenchmarkRunning);
+        Assert.Empty(BenchmarkHistoryStore.CreateDefault().Load());
+    });
+
+    [Fact]
+    public void A_suite_without_demonstration_has_no_button() => UiThread.Run(() =>
+    {
+        using var suite = BenchmarkSuite.Try(BenchmarkSuite.New);
+        using var bench = new TestBench();
+        Assert.False(bench.ViewModel.Workshop.HasBenchmarkDemonstration);
+        return Task.CompletedTask;
+    });
+
+    /// <summary>La durée affichée suit les réglages, d'après les fiches de la suite.</summary>
+    [Fact]
+    public void The_announced_duration_follows_the_settings() => UiThread.Run(() =>
+    {
+        using var suite = BenchmarkSuite.Try(BenchmarkSuite.Former);
+        using var bench = new TestBench();
+        var workshop = bench.ViewModel.Workshop;
+        Assert.Equal("Durée : environ 12 minutes", workshop.BenchmarkDuration);
+
+        workshop.BenchmarkScope = workshop.BenchmarkScopes.Single(s => s.Value == "cpu");
+        Assert.Equal("Durée : environ 2 minutes", workshop.BenchmarkDuration);
+
+        workshop.BenchmarkScope = workshop.BenchmarkScopes.Single(s => s.Value == "gpu");
+        var withRays = workshop.BenchmarkDuration;
+        workshop.BenchmarkApi = workshop.BenchmarkApis.Single(a => a.Value == "d3d11");
+        Assert.Equal("Durée : environ 10 minutes", withRays);
+        Assert.Equal("Durée : environ 9 minutes", workshop.BenchmarkDuration);
+        return Task.CompletedTask;
+    });
 
     [Fact]
     public void The_list_separates_the_runs_of_another_edition()

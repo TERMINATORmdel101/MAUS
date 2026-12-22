@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using Maus.Core.Platform;
 using static Maus.Core.Localization.Texts;
 
 namespace Maus.Core.Workshop;
@@ -57,6 +58,7 @@ public sealed unsafe partial class D3D11GpuMemoryProvider : IGpuMemoryProvider
     public IGpuMemory Open(GpuAdapterInfo adapter)
     {
         ArgumentNullException.ThrowIfNull(adapter);
+        GraphicsCardAccess.ThrowIfRefused();
 
         var factory = CreateFactory();
         nint dxgiAdapter = 0;
