@@ -1,12 +1,11 @@
 using Maus.Bench.Gpu;
-using Maus.Bench.Gpu.D3D11;
-using Maus.Bench.Render;
 using Maus.Bench.Scenes.Ville;
 using Vortice.D3DCompiler;
 
 namespace Maus.Core.Tests.Workshop;
 
-/// <summary>Vérifie le vrai code HLSL de la ville, exécuté par la carte, hors écran (aucune fenêtre).</summary>
+/// <summary>Vérifie le vrai code HLSL de la ville, exécuté par le rendu logiciel de Windows, hors écran (aucune fenêtre).</summary>
+[Collection(WarpAlone.Name)]
 public class VilleShaderTests
 {
     /// <summary>Un pixel par direction de la sphère : rouge si la normale ne revient pas identique après codage et décodage.</summary>
@@ -114,62 +113,23 @@ public class VilleShaderTests
         }
         """;
 
-    [Fact]
+    [WarpFact]
     public void The_film_sharpening_keeps_flat_colors_and_hues_and_stays_bounded()
     {
-        if (!OperatingSystem.IsWindows())
-        {
-            return;
-        }
-
         const int Size = 16;
-        var source = ShaderLibrary.Resolve("ville_lens_film.hlsl", 0) + SharpenShader;
-        var flags = ShaderFlags.OptimizationLevel3 | ShaderFlags.PackMatrixRowMajor;
-        var vs = new ShaderCode("vs", Compiler.Compile(source, "FullscreenVS", "test", "vs_5_0", flags).ToArray());
-        var ps = new ShaderCode("ps", Compiler.Compile(source, "CheckPS", "test", "ps_5_0", flags).ToArray());
+        var pixels = Warp.Draw(ShaderLibrary.Resolve("ville_lens_film.hlsl", 0) + SharpenShader, Size, Size);
 
-        using var device = new D3D11GpuDevice(0, Size, Size);
-        using var pipeline = device.CreatePipeline(PostProcess.Fullscreen("Netteté", vs, ps, PixelFormat.Rgba8Unorm, BlendMode.Opaque));
-        device.BeginFrame();
-        var cmd = device.Commands;
-        cmd.SetRenderTarget(device.BackBuffer);
-        cmd.SetPipeline(pipeline);
-        cmd.Draw(3);
-        var pixels = device.ReadTexture(device.BackBuffer);
-        device.Present();
-        device.WaitIdle();
-
-        Assert.Equal(Size * Size * 4, pixels.Length);
         for (var x = 0; x < Size; x++)
         {
             Assert.True(pixels[x * 4] == 0 && pixels[(x * 4) + 3] == 255, $"cas {x}");
         }
     }
 
-    [Fact]
+    [WarpFact]
     public void The_sign_flicker_is_the_same_in_csharp_and_in_the_shader()
     {
-        if (!OperatingSystem.IsWindows())
-        {
-            return;
-        }
-
         const int Size = 256;
-        var source = ShaderLibrary.Resolve("ville_common.hlsli", 0) + FlickerShader;
-        var flags = ShaderFlags.OptimizationLevel3 | ShaderFlags.PackMatrixRowMajor;
-        var vs = new ShaderCode("vs", Compiler.Compile(source, "FullscreenVS", "test", "vs_5_0", flags).ToArray());
-        var ps = new ShaderCode("ps", Compiler.Compile(source, "CheckPS", "test", "ps_5_0", flags).ToArray());
-
-        using var device = new D3D11GpuDevice(0, Size, Size);
-        using var pipeline = device.CreatePipeline(PostProcess.Fullscreen("Clignotement", vs, ps, PixelFormat.Rgba8Unorm, BlendMode.Opaque));
-        device.BeginFrame();
-        var cmd = device.Commands;
-        cmd.SetRenderTarget(device.BackBuffer);
-        cmd.SetPipeline(pipeline);
-        cmd.Draw(3);
-        var pixels = device.ReadTexture(device.BackBuffer);
-        device.Present();
-        device.WaitIdle();
+        var pixels = Warp.Draw(ShaderLibrary.Resolve("ville_common.hlsli", 0) + FlickerShader, Size, Size);
 
         var dips = 0;
         for (var y = 0; y < Size; y++)
@@ -210,32 +170,12 @@ public class VilleShaderTests
         Assert.Equal(typeof(VilleMat).GetFields().Length - 1, numbers.Count);
     }
 
-    [Fact]
+    [WarpFact]
     public void Normals_come_back_identical_in_every_direction()
     {
-        if (!OperatingSystem.IsWindows())
-        {
-            return;
-        }
-
         const int Size = 256;
-        var source = ShaderLibrary.Resolve("ville_common.hlsli", 0) + RoundTrip;
-        var flags = ShaderFlags.OptimizationLevel3 | ShaderFlags.PackMatrixRowMajor;
-        var vs = new ShaderCode("vs", Compiler.Compile(source, "FullscreenVS", "test", "vs_5_0", flags).ToArray());
-        var ps = new ShaderCode("ps", Compiler.Compile(source, "CheckPS", "test", "ps_5_0", flags).ToArray());
+        var pixels = Warp.Draw(ShaderLibrary.Resolve("ville_common.hlsli", 0) + RoundTrip, Size, Size);
 
-        using var device = new D3D11GpuDevice(0, Size, Size);
-        using var pipeline = device.CreatePipeline(PostProcess.Fullscreen("Normales", vs, ps, PixelFormat.Rgba8Unorm, BlendMode.Opaque));
-        device.BeginFrame();
-        var cmd = device.Commands;
-        cmd.SetRenderTarget(device.BackBuffer);
-        cmd.SetPipeline(pipeline);
-        cmd.Draw(3);
-        var pixels = device.ReadTexture(device.BackBuffer);
-        device.Present();
-        device.WaitIdle();
-
-        Assert.Equal(Size * Size * 4, pixels.Length);
         var wrong = 0;
         var drawn = 0;
         for (var i = 0; i < pixels.Length; i += 4)

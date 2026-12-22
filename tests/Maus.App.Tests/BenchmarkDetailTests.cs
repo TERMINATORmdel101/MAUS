@@ -198,6 +198,35 @@ public sealed class BenchmarkDetailTests
         });
     }
 
+    /// <summary>Sans carte graphique utilisable, ni l'autre version de DirectX ni une réinstallation de MAUS n'aident : seul le pilote compte.</summary>
+    [Fact]
+    public void Without_a_usable_graphics_card_the_page_talks_about_its_driver()
+    {
+        var text = WorkshopViewModel.EndText(new BenchmarkOutcome(BenchmarkOutcome.NoGraphicsCard), () => throw new InvalidOperationException("rien à relire"), DateTimeOffset.Now);
+
+        Assert.StartsWith("Le benchmark n'a pas démarré : ", text, StringComparison.Ordinal);
+        Assert.Contains("pilote", text, StringComparison.Ordinal);
+        Assert.Contains("processeur seul", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("DirectX", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("réinstallez MAUS", text, StringComparison.Ordinal);
+    }
+
+    /// <summary>Les autres fins gardent leur phrase : celle de la passe, ou celle de la panne.</summary>
+    [Fact]
+    public void Each_exit_code_keeps_its_own_sentence()
+    {
+        var startedAt = new DateTimeOffset(2026, 11, 2, 12, 0, 0, TimeSpan.Zero);
+        string End(int code) => WorkshopViewModel.EndText(new BenchmarkOutcome(code), () => null, startedAt);
+
+        Assert.Equal("", End(0));
+        Assert.Contains("a cessé de répondre", End(3), StringComparison.Ordinal);
+        Assert.Equal(WorkshopViewModel.FailureText(null, startedAt), End(4));
+        Assert.Equal(WorkshopViewModel.SafetyStopText(null, startedAt), End(5));
+        Assert.Equal(WorkshopViewModel.InterruptedText(null, startedAt), End(BenchmarkOutcome.Interrupted));
+        Assert.Contains("ne donne pas de score", WorkshopViewModel.EndText(new BenchmarkOutcome(0), () => null, startedAt, demonstration: true), StringComparison.Ordinal);
+        Assert.Contains("(code 42)", End(42), StringComparison.Ordinal);
+    }
+
     [Fact]
     public void A_test_without_a_result_is_named_and_the_pass_is_not_said_to_have_stopped()
     {

@@ -249,7 +249,7 @@ L'application graphique (`src/Maus.App`) s'ouvre sans droits administrateur et l
 | `src/Maus.App/Host` | Lanceur natif du `MAUS.exe` publié (C++) |
 | `tests` | Tests automatiques avec registre, WMI et matériel simulés |
 | `installer` | Installateur (Inno Setup), paquet du Microsoft Store (MSIX) ; les fiches winget sont dans [microsoft/winget-pkgs](https://github.com/microsoft/winget-pkgs/tree/master/manifests/t/TERMINATORmdel101/MAUS) |
-| `tools` | Vérification complète avant d'enregistrer (`verifier.ps1`), outil des traductions, images de l'application |
+| `tools` | Vérification complète avant d'enregistrer (`verifier.ps1`), outil des traductions, images de l'application, préparation des shaders du benchmark (`ShaderPack`, lancé par la compilation : plusieurs minutes la première fois) |
 | `docs` | Captures d'écran et document de conception de la sécurité du moteur |
 | `assets` | Logo |
 | `licenses` | Textes de la LGPL-2.1 (modules PawnIO) et de l'Apache-2.0 (HidSharp) |

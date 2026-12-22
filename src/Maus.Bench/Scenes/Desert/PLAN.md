@@ -123,7 +123,7 @@ Pas fixe de 1/30 s. Tout le calcul sert l'image : il n'y a aucune charge de mesu
   processeur, pour le chronomètre seulement (images non reproductibles).
 - Mode léger (`--resolution 720p`, `MAUS_LIGHT`) : air à la moitié de la définition, 20, 24 et 6 pas au lieu de 44, 72 et 16, sol
   en 140 et 24 pas, sans paillettes, 0,21 million de grains. Jamais capturé.
-- `DesertSceneTests` vérifie aussi, sans carte graphique : compilation de chaque shader, profil des dunes, grille cuite contre
+- `DesertSceneTests` vérifie aussi, sans carte graphique : chaque shader préparé avec MAUS, en mode normal et léger, profil des dunes, grille cuite contre
   formule, caméra au-dessus du sable, tempête qui approche ; il affiche la durée d'un pas. `DesertRayTests` : rayons à moins d'un
   centième de pixel du calcul en double.
 

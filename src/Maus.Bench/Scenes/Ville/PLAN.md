@@ -79,10 +79,10 @@ cd src/Maus.Cli/bin/Release/net10.0-windows10.0.22621.0
   fin de la carte.
 - **Une seule capture à la fois** sur un PC, pour les six scènes : un verrou (`VilleDevelopment.TakeCaptureTurn`) fait attendre
   les autres, et la console le dit. Après 10 minutes, la capture part quand même : ses temps sont alors sans valeur.
-- **Shaders compilés au lancement** par `d3dcompiler_47.dll`, puis gardés dans `%LOCALAPPDATA%\MAUS\bench-shaders` (sans cache
-  avec les droits administrateur). `dotnet build` ne voit pas une erreur HLSL, et les tests ne compilent qu'une partie des
-  shaders : refaire une capture après chaque changement. Changer un fichier commun de la ville coûte plusieurs minutes au
-  chargement suivant (190 à 799 s mesurées).
+- **Shaders compilés en fabriquant MAUS** (`tools/ShaderPack`, liste dans `Gpu/ShaderManifest.cs`) : une erreur HLSL arrête la
+  compilation et donne le fichier et le point d'entrée. Seuls les shaders changés sont refaits ; changer un fichier commun de la ville
+  coûte plusieurs minutes. Un nouveau point d'entrée s'ajoute à la liste ; oublié, il est compilé au lancement et noté au journal, et
+  `ShaderManifestTests` le dit. Refaire une capture après chaque changement, pour voir l'image.
 - En capture, chaque image attend le pas exact du processeur : mêmes fichiers d'un lancement à l'autre avec la même liste
   d'instants (vérifié à t = 30 et 60 ; une autre liste change les images, cause non cherchée), mais **le temps affiché compte
   cette attente**. Si la console écrit « partie sans son pas exact », refaire l'image, ne pas la juger.

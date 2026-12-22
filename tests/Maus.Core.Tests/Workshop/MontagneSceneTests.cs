@@ -20,7 +20,7 @@ public class MontagneSceneTests
         scene.Dispose();
     }
 
-    /// <summary>Chaque point d'entrée compile, en mode normal et léger, sans carte graphique (compilateur de Windows seulement).</summary>
+    /// <summary>Chaque point d'entrée a son shader, en mode normal et léger, sans carte graphique.</summary>
     [Theory]
     [InlineData("montagne.hlsl", "MountainPS")]
     [InlineData("montagne.hlsl", "GroundBakePS")]
@@ -28,7 +28,7 @@ public class MontagneSceneTests
     [InlineData("montagne_lens.hlsl", "ComposePS")]
     public void The_shaders_compile(string file, string entry)
     {
-        var shaders = new ShaderLibrary(useCache: false);
+        var shaders = new ShaderLibrary();
         Assert.NotEmpty(shaders.Get(file, entry, "ps_5_0").Bytecode.ToArray());
         Assert.NotEmpty(shaders.Get(file, entry, "ps_5_0", ("MAUS_LIGHT", "1")).Bytecode.ToArray());
     }
@@ -223,7 +223,7 @@ public class MontagneSceneTests
     [Fact]
     public void The_tree_bases_compile_for_the_compute_pass()
     {
-        var shaders = new ShaderLibrary(useCache: false);
+        var shaders = new ShaderLibrary();
         Assert.NotEmpty(shaders.Get("montagne.hlsl", "ForestBaseCS", "cs_5_0").Bytecode.ToArray());
         Assert.NotEmpty(shaders.Get("montagne.hlsl", "ForestBaseCS", "cs_5_0", ("MAUS_LIGHT", "1")).Bytecode.ToArray());
     }

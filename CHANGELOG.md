@@ -14,6 +14,9 @@ Déjà écrit, pas encore publié.
 - **La touche « é » ne fait plus perdre une passe** : pendant une vraie mesure, elle n'agit qu'au tout début de chaque scène.
 - Sous la comparaison de deux résultats, MAUS rappelle qu'un écart de quelques pour cent d'une mesure à l'autre est normal.
 - Lecteur d'écran : les tuiles du benchmark disent leur score, et les boutons « Comparer à la dernière » et « Corriger » disent de quoi il s'agit.
+- **Le benchmark démarre plus vite.** Ses programmes pour la carte graphique (shaders) sont préparés en fabriquant MAUS, au lieu d'être compilés sur votre PC. En mode complet, ils l'étaient à chaque passe. Il reste la courte préparation faite par le pilote de la carte.
+- **Il ne laisse plus de shaders compilés dans votre profil.** Le dossier `%LOCALAPPDATA%\MAUS\bench-shaders` des versions précédentes est vidé à la première passe enregistrée, puis retiré s'il ne contient rien d'autre.
+- **Aucune carte graphique utilisable** (pilote manquant, par exemple) : le benchmark ne donne plus un score qui serait celui du processeur. La page dit qu'il n'a pas démarré, et conseille d'installer le pilote de la carte.
 - **Mémoire pleine** : si la mémoire du PC se remplit pendant une passe, les résultats déjà mesurés sont gardés, et MAUS dit pourquoi la passe s'est arrêtée au lieu de se fermer sans rien dire.
 
 ## 0.8.9 — 25/12/2026 — la version corrigée : plusieurs centaines de corrections, dans toutes les pages

@@ -1,13 +1,12 @@
 using System.Numerics;
 using Maus.Bench.Gpu;
-using Maus.Bench.Gpu.D3D11;
 using Maus.Bench.Render;
 using Maus.Bench.Scenes.Ville;
-using Vortice.D3DCompiler;
 
 namespace Maus.Core.Tests.Workshop;
 
-/// <summary>Les reflets de la ville : le vrai HLSL du module, exécuté par la carte, hors écran (aucune fenêtre).</summary>
+/// <summary>Les reflets de la ville : le vrai HLSL du module, exécuté par le rendu logiciel de Windows, hors écran (aucune fenêtre).</summary>
+[Collection(WarpAlone.Name)]
 public class VilleRefletsTests
 {
     /// <summary>Un cas par colonne de pixels : rouge si le cas échoue. Table des reflets et Fresnel de l'eau (PLAN.md, « Le sol mouillé »).</summary>
@@ -135,33 +134,23 @@ public class VilleRefletsTests
         }
     }
 
-    [Fact]
+    [WarpFact]
     public void Water_fresnel_and_streak_lengths_follow_the_table_of_the_plan()
     {
-        if (!OperatingSystem.IsWindows())
-        {
-            return;
-        }
-
         const int Size = 16;
-        var pixels = Run(TableShader, Size, default);
+        var pixels = Warp.Draw(ShaderLibrary.Resolve("ville_reflections_common.hlsli", 0) + TableShader, Size, Size);
         for (var x = 0; x < Size; x++)
         {
             Assert.True(pixels[x * 4] == 0 && pixels[(x * 4) + 3] == 255, $"cas {x}");
         }
     }
 
-    [Theory]
+    [WarpTheory]
     [InlineData(5.0)]
     [InlineData(60.0)]
     [InlineData(90.0)]
     public void The_horizon_the_streak_direction_and_the_projection_hold_for_a_real_camera(double time)
     {
-        if (!OperatingSystem.IsWindows())
-        {
-            return;
-        }
-
         const int Width = 192;
         const int Height = 108;
         var pose = VilleCamera.At(time);
@@ -182,7 +171,7 @@ public class VilleRefletsTests
             InvResolution = new Vector2(1f / Width, 1f / Height),
         };
 
-        var pixels = Run(CameraShader, Width, constants, Height);
+        var pixels = Warp.Draw(ShaderLibrary.Resolve("ville_reflections_common.hlsli", 0) + CameraShader, Width, Height, constants);
         var wrong = 0;
         for (var i = 0; i < pixels.Length; i += 4)
         {
@@ -190,28 +179,5 @@ public class VilleRefletsTests
         }
 
         Assert.Equal(0, wrong);
-    }
-
-    private static byte[] Run(string check, int width, FrameConstants constants, int height = 0)
-    {
-        height = height == 0 ? width : height;
-        var source = ShaderLibrary.Resolve("ville_reflections_common.hlsli", 0) + check;
-        var flags = ShaderFlags.OptimizationLevel3 | ShaderFlags.PackMatrixRowMajor;
-        var vs = new ShaderCode("vs", Compiler.Compile(source, "FullscreenVS", "test", "vs_5_0", flags).ToArray());
-        var ps = new ShaderCode("ps", Compiler.Compile(source, "CheckPS", "test", "ps_5_0", flags).ToArray());
-
-        using var device = new D3D11GpuDevice(0, width, height);
-        using var pipeline = device.CreatePipeline(PostProcess.Fullscreen("Reflets", vs, ps, PixelFormat.Rgba8Unorm, BlendMode.Opaque));
-        device.BeginFrame();
-        var cmd = device.Commands;
-        cmd.SetRenderTarget(device.BackBuffer);
-        cmd.SetPipeline(pipeline);
-        cmd.SetConstants(0, constants);
-        cmd.Draw(3);
-        var pixels = device.ReadTexture(device.BackBuffer);
-        device.Present();
-        device.WaitIdle();
-        Assert.Equal(width * height * 4, pixels.Length);
-        return pixels;
     }
 }

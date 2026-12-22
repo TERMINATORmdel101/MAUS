@@ -318,6 +318,36 @@ public sealed class BenchmarkHistoryStore(string path, Action<TimeSpan>? wait = 
         }
     }
 
+    /// <summary>
+    /// Efface les shaders compilés que les versions jusqu'à la 0.8.9 gardaient à côté de l'historique (bench-shaders, un seul niveau) : ils
+    /// sont maintenant livrés dans MAUS. Seulement les *.cso et *.cso.tmp, puis le dossier s'il est vide.
+    /// </summary>
+    public void RemoveCompiledShaders()
+    {
+        var folder = Path.Combine(Path.GetDirectoryName(FilePath)!, "bench-shaders");
+        try
+        {
+            if (!Directory.Exists(folder))
+            {
+                return;
+            }
+
+            foreach (var file in Directory.GetFiles(folder, "*.cso").Concat(Directory.GetFiles(folder, "*.cso.tmp")))
+            {
+                File.Delete(file);
+            }
+
+            if (!Directory.EnumerateFileSystemEntries(folder).Any())
+            {
+                Directory.Delete(folder);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Un fichier ouvert ailleurs s'effacera à la prochaine passe.
+        }
+    }
+
     public IReadOnlyList<BenchmarkReport> Load() => _file.Load();
 
     /// <summary>

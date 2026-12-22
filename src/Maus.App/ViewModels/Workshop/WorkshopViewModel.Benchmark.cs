@@ -684,16 +684,7 @@ public sealed partial class WorkshopViewModel
                 new Maus.Core.Engine.Broker.BenchmarkLaunch(BenchmarkApi.Value, BenchmarkResolution.Value, scope, BenchmarkIncludeRayTracing, Texts.Language),
                 CancellationToken.None);
             var notKept = await Task.Run(() => BenchmarkOutput.Keep(outcome, BenchmarkHistoryStore.CreateDefault(), IsPrivileged()));
-            var ended = outcome.ExitCode switch
-            {
-                0 when scope == BenchmarkSuite.DemonstrationScope => T("Démonstration terminée ou arrêtée : elle ne donne pas de score et n'ajoute rien à l'historique."),
-                0 => "",
-                3 => T("La carte graphique a cessé de répondre pendant le benchmark (pilote réinitialisé par Windows). Une carte stable ne devrait jamais le faire : vérifiez sa température, son alimentation et ses réglages d'overclocking."),
-                5 => SafetyStopText(outcome.Report ?? ReloadedLastRun(), startedAt),
-                4 => FailureText(outcome.Report ?? ReloadedLastRun(), startedAt),
-                6 => InterruptedText(outcome.Report ?? ReloadedLastRun(), startedAt),
-                var code => T("Le benchmark s'est arrêté sur une erreur (code {0}). Le détail est dans l'Observateur d'événements de Windows, journal Application, source « .NET Runtime ».", code),
-            };
+            var ended = EndText(outcome, ReloadedLastRun, startedAt, scope == BenchmarkSuite.DemonstrationScope);
             BenchmarkStatus = notKept is null ? ended : ended.Length == 0 ? notKept : ended + " " + notKept;
             end = Appearance.Announcer.Join(outcome.ExitCode == 0 && scope != BenchmarkSuite.DemonstrationScope ? BenchmarkEnd(outcome.Report ?? ReloadedLastRun(), startedAt) : null, BenchmarkStatus);
         }
@@ -713,6 +704,21 @@ public sealed partial class WorkshopViewModel
 
         SayEnd(end);
     }
+
+    /// <summary>Ce que la page dit d'une passe qui s'est fermée, d'après son code de sortie ; vide si elle n'a pas eu de panne.</summary>
+    /// <param name="lastRun">La dernière passe de l'historique, relue seulement si la raison de l'arrêt s'y trouve.</param>
+    /// <param name="demonstration">Les scènes en démonstration viennent de finir : aucun score n'est attendu.</param>
+    internal static string EndText(BenchmarkOutcome outcome, Func<BenchmarkReport?> lastRun, DateTimeOffset startedAt, bool demonstration = false) => outcome.ExitCode switch
+    {
+        0 when demonstration => T("Démonstration terminée ou arrêtée : elle ne donne pas de score et n'ajoute rien à l'historique."),
+        0 => "",
+        3 => T("La carte graphique a cessé de répondre pendant le benchmark (pilote réinitialisé par Windows). Une carte stable ne devrait jamais le faire : vérifiez sa température, son alimentation et ses réglages d'overclocking."),
+        5 => SafetyStopText(outcome.Report ?? lastRun(), startedAt),
+        4 => FailureText(outcome.Report ?? lastRun(), startedAt),
+        BenchmarkOutcome.Interrupted => InterruptedText(outcome.Report ?? lastRun(), startedAt),
+        BenchmarkOutcome.NoGraphicsCard => T("Le benchmark n'a pas démarré : MAUS n'a trouvé aucune carte graphique utilisable. Le pilote de la carte manque peut-être : installez celui du fabricant de la carte ou du PC, puis relancez le benchmark. Le test du processeur seul en a besoin aussi, pour s'afficher."),
+        var code => T("Le benchmark s'est arrêté sur une erreur (code {0}). Le détail est dans l'Observateur d'événements de Windows, journal Application, source « .NET Runtime ».", code),
+    };
 
     /// <summary>
     /// La fin d'une passe sans panne, pour le lecteur d'écran : les scores qui viennent d'apparaître sur la page. Jamais ceux d'une passe

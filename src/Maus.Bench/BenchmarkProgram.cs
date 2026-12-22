@@ -27,6 +27,8 @@ namespace Maus.Bench;
 ///   --scene ID[,ID]          seulement ces scènes
 ///   --capture DOSSIER        rendu hors écran de quelques images (--times 5,20,40 ; --size 1920x1080) en PNG
 ///   --sequence N             avec --capture : N images consécutives à chaque instant, dans le même historique, pour voir le scintillement
+///   --card NOM               avec --capture seulement : la carte graphique dont le nom contient NOM (« --card AMD »), au lieu de la plus
+///                            performante ; « --card warp » : le rendu logiciel de Windows, sans carte, pour savoir si un défaut vient du pilote
 ///   --duration-scale X       durées multipliées par X (essais rapides)
 ///   --result FICHIER         résultats en JSON
 ///   --output DOSSIER         dossier de sortie créé par le moteur : la passe (report.json) et son image (share.png), rien d'autre
@@ -73,27 +75,28 @@ public static partial class BenchmarkProgram
 
             return exitCode;
         }
-        catch (DeviceLostException ex)
+        catch (Exception ex) when (StartFailureCode(ex) is { } code)
         {
+            // Un code de sortie que l'Atelier explique, au lieu d'un plantage muet. MAUS.exe n'a pas de console : la raison va aussi
+            // dans le journal.
             Maus.Core.Diagnostics.CrashLog.Write(ex, "démarrage du benchmark");
-            Console.Error.WriteLine(ex.Message);
-            return 3;
-        }
-        catch (SharpGen.Runtime.SharpGenException ex) when (DeviceLost.IsLoss(ex))
-        {
-            Maus.Core.Diagnostics.CrashLog.Write(ex, "démarrage du benchmark");
-            Console.Error.WriteLine(DeviceLost.From(ex).Message);
-            return 3;
-        }
-        catch (Exception ex) when (ex is SharpGen.Runtime.SharpGenException or InvalidOperationException or IOException or UnauthorizedAccessException)
-        {
-            // Autre refus de Direct3D ou de Windows : un code de sortie à part, que l'Atelier explique, au lieu d'un plantage muet.
-            // MAUS.exe n'a pas de console : la raison va aussi dans le journal.
-            Maus.Core.Diagnostics.CrashLog.Write(ex, "démarrage du benchmark");
-            Console.Error.WriteLine(ex.Message);
-            return 4;
+            Console.Error.WriteLine(ex is SharpGen.Runtime.SharpGenException lost && DeviceLost.IsLoss(lost) ? DeviceLost.From(lost).Message : ex.Message);
+            return code;
         }
     }
+
+    /// <summary>
+    /// Code de sortie d'une panne avant la passe : 3 = carte perdue, 7 = aucune carte graphique utilisable, 4 = autre refus de Direct3D ou de
+    /// Windows ; <c>null</c> : une erreur du programme, laissée à Windows.
+    /// </summary>
+    internal static int? StartFailureCode(Exception exception) => exception switch
+    {
+        DeviceLostException => 3,
+        SharpGen.Runtime.SharpGenException ex when DeviceLost.IsLoss(ex) => 3,
+        NoGraphicsCardException => BenchmarkOutcome.NoGraphicsCard,
+        SharpGen.Runtime.SharpGenException or InvalidOperationException or IOException or UnauthorizedAccessException => 4,
+        _ => null,
+    };
 
     /// <summary>
     /// Code de sortie d'une passe : 5 = arrêt de sécurité (chaleur, ou température qui n'est plus lue), 3 = carte perdue, et elle
@@ -101,7 +104,7 @@ public static partial class BenchmarkProgram
     /// 0 = passe finie ou arrêtée par Échap.
     /// </summary>
     internal static int ExitCode(bool stoppedForSafety, bool deviceLost, bool interrupted, string? error) =>
-        stoppedForSafety ? 5 : deviceLost ? 3 : interrupted ? 6 : error is null ? 0 : 4;
+        stoppedForSafety ? 5 : deviceLost ? 3 : interrupted ? BenchmarkOutcome.Interrupted : error is null ? 0 : 4;
 
     /// <summary>
     /// La raison d'une panne ordinaire, gardée avec la passe et montrée par la page Benchmark : une phrase traduite, sans message
@@ -161,16 +164,17 @@ public static partial class BenchmarkProgram
         return only.Count == 0 ? all : all.Where(t => only.Contains(t.Id)).ToArray();
     }
 
-    internal static IGpuDevice CreateDevice(GpuApi api, nint window, int width, int height) => api switch
+    /// <param name="card">Carte voulue (<see cref="GpuAdapters.Choose"/>) ; par défaut, la plus performante.</param>
+    internal static IGpuDevice CreateDevice(GpuApi api, nint window, int width, int height, string? card = null) => api switch
     {
-        GpuApi.Direct3D11 => new D3D11GpuDevice(window, width, height),
-        _ => new D3D12GpuDevice(window, width, height),
+        GpuApi.Direct3D11 => new D3D11GpuDevice(window, width, height, card),
+        _ => new D3D12GpuDevice(window, width, height, card),
     };
 
     /// <summary>Rendu hors écran de quelques instants de chaque scène (contrôle visuel, sans fenêtre).</summary>
     private static int Capture(BenchOptions options)
     {
-        using var device = CreateDevice(options.Api, 0, options.OutputWidth, options.OutputHeight);
+        using var device = CreateDevice(options.Api, 0, options.OutputWidth, options.OutputHeight, options.Card);
         Console.WriteLine($"{device.Api} : {device.AdapterName} ({device.DedicatedVideoMemory / (1024 * 1024)} Mo)");
         var shaders = new ShaderLibrary();
         using var post = new PostProcess(device, shaders, options.RenderSize);
@@ -276,6 +280,9 @@ internal sealed record BenchOptions
     /// <summary>Images consécutives capturées à chaque instant (1/60 s d'écart, même historique), au moins une.</summary>
     public int Sequence { get; init; } = 1;
 
+    /// <summary>Carte graphique des captures, par une partie de son nom, ou « warp » ; <c>null</c> pour la plus performante.</summary>
+    public string? Card { get; init; }
+
     public int OutputWidth { get; init; } = 1920;
 
     public int OutputHeight { get; init; } = 1080;
@@ -365,6 +372,12 @@ internal sealed record BenchOptions
             return Maus.Core.Localization.Texts.T("Avec les droits administrateur ou un dossier de sortie, le benchmark n'écrit nulle part ailleurs : --result, --screenshots et --capture sont refusés.");
         }
 
+        // Une passe mesurée se fait toujours sur la carte la plus performante : son score ne se comparerait pas.
+        if (Card is not null && (string.IsNullOrWhiteSpace(Card) || Card.StartsWith("--", StringComparison.Ordinal) || CaptureFolder is null))
+        {
+            return Maus.Core.Localization.Texts.T("L'option --card demande le nom d'une carte graphique et ne sert qu'avec --capture.");
+        }
+
         return null;
     }
 
@@ -400,6 +413,11 @@ internal sealed record BenchOptions
         if (Value("--sequence") is { } sequence)
         {
             options = options with { Sequence = Math.Max(1, int.Parse(sequence, CultureInfo.InvariantCulture)) };
+        }
+
+        if (args.Contains("--card", StringComparer.OrdinalIgnoreCase))
+        {
+            options = options with { Card = Value("--card") ?? string.Empty };
         }
 
         if (Value("--size") is { } size && size.Split('x') is [var w, var h])

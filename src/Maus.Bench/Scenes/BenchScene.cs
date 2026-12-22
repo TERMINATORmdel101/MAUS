@@ -94,7 +94,7 @@ internal sealed class SceneContext(IGpuDevice device, ShaderLibrary shaders, Pos
     public bool Light { get; init; }
 
     /// <summary>Définitions de compilation des shaders : MAUS_LIGHT en mode léger.</summary>
-    public (string Name, string Value)[] Defines => Light ? [("MAUS_LIGHT", "1")] : [];
+    public (string Name, string Value)[] Defines => Light ? ShaderManifest.LightDefines : [];
 
     /// <summary>Constantes de l'image en cours (registre b0), déjà envoyées avant <see cref="BenchScene.Render"/>.</summary>
     public FrameConstants Frame { get; set; }

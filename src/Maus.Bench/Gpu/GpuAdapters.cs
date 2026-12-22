@@ -1,3 +1,4 @@
+using Maus.Core.Platform;
 using SharpGen.Runtime;
 using Vortice.DXGI;
 
@@ -6,11 +7,30 @@ namespace Maus.Bench.Gpu;
 /// <summary>Choix de la carte graphique et détection de sa perte (pilote réinitialisé par Windows).</summary>
 internal static class GpuAdapters
 {
+    /// <summary>Nom qui demande le rendu logiciel de Windows (WARP), fait par le processeur : les essais automatiques.</summary>
+    public const string Warp = "warp";
+
+    /// <param name="card">
+    /// <c>null</c> : la carte la plus performante, comme dans toute passe du benchmark ; <see cref="Warp"/> : le rendu logiciel de
+    /// Windows (IDXGIFactory4.EnumWarpAdapter) ; sinon une partie du nom de la carte voulue, sans tenir compte des majuscules.
+    /// </param>
+    public static IDXGIAdapter1 Choose(IDXGIFactory2 factory, string? card)
+    {
+        if (string.Equals(card, Warp, StringComparison.OrdinalIgnoreCase))
+        {
+            using var factory4 = factory.QueryInterface<IDXGIFactory4>();
+            return factory4.EnumWarpAdapter<IDXGIAdapter1>();
+        }
+
+        GraphicsCardAccess.ThrowIfRefused();
+        return card is null ? Preferred(factory) : Named(factory, card);
+    }
+
     /// <summary>
     /// La carte la plus performante (IDXGIFactory6.EnumAdapterByGpuPreference, préférence « haute performance » : la carte
     /// dédiée d'un portable), en écartant le rendu logiciel de Microsoft (WARP).
     /// </summary>
-    public static IDXGIAdapter1 Preferred(IDXGIFactory2 factory)
+    private static IDXGIAdapter1 Preferred(IDXGIFactory2 factory)
     {
         using (var factory6 = factory.QueryInterfaceOrNull<IDXGIFactory6>())
         {
@@ -38,7 +58,30 @@ internal static class GpuAdapters
             adapter.Dispose();
         }
 
-        throw new InvalidOperationException("Aucune carte graphique compatible avec Direct3D n'a été trouvée.");
+        throw new NoGraphicsCardException();
+    }
+
+    /// <summary>La première carte dont le nom contient <paramref name="card"/> ; sinon une erreur qui donne les noms lus, jamais une autre carte.</summary>
+    private static IDXGIAdapter1 Named(IDXGIFactory2 factory, string card)
+    {
+        var names = new List<string>();
+        for (uint i = 0; factory.EnumAdapters1(i, out var adapter).Success; i++)
+        {
+            var name = adapter.Description1.Description.Trim();
+            if (!IsSoftware(adapter))
+            {
+                if (name.Contains(card, StringComparison.OrdinalIgnoreCase))
+                {
+                    return adapter;
+                }
+
+                names.Add(name);
+            }
+
+            adapter.Dispose();
+        }
+
+        throw new InvalidOperationException($"Aucune carte graphique du PC ne porte le nom « {card} ». Cartes trouvées : {(names.Count > 0 ? string.Join(", ", names) : "aucune")}.");
     }
 
     /// <summary>
@@ -57,7 +100,19 @@ internal static class GpuAdapters
         }
     }
 
-    private static bool IsSoftware(IDXGIAdapter1 adapter) => (adapter.Description1.Flags & AdapterFlags.Software) != 0;
+    private static bool IsSoftware(IDXGIAdapter1 adapter)
+    {
+        var description = adapter.Description1;
+        return IsSoftware(description.Flags, description.VendorId, description.DeviceId);
+    }
+
+    /// <summary>
+    /// Rendu logiciel de Microsoft (« Microsoft Basic Render Driver », fabricant 0x1414, carte 0x8C). Sans pilote graphique, la carte
+    /// principale de Windows peut être celle-là, sans le drapeau « logiciel » : elle se reconnaît à ses deux numéros
+    /// (learn.microsoft.com, « DXGI overview », « New info about enumerating adapters for Windows 8 »).
+    /// </summary>
+    internal static bool IsSoftware(AdapterFlags flags, uint vendorId, uint deviceId) =>
+        (flags & AdapterFlags.Software) != 0 || (vendorId == 0x1414 && deviceId == 0x8C);
 }
 
 /// <summary>Benchmark arrêté par sécurité : température au-delà du seuil donné par la carte ou le processeur, ou température qui n'est plus lue.</summary>
@@ -67,6 +122,11 @@ public sealed class SafetyStopException(string message) : Exception(message)
 
 /// <summary>Le PC s'est arrêté pendant la mesure (mise en veille, par exemple) : le test en cours n'est pas compté. La durée va dans le journal.</summary>
 public sealed class MeasureInterruptedException(TimeSpan gap) : Exception(FormattableString.Invariant($"mesure interrompue pendant {gap.TotalSeconds:0} s"))
+{
+}
+
+/// <summary>Windows ne propose que son rendu de secours, fait par le processeur : le pilote de la carte graphique manque, par exemple.</summary>
+public sealed class NoGraphicsCardException() : Exception("Aucune carte graphique compatible avec Direct3D n'a été trouvée.")
 {
 }
 

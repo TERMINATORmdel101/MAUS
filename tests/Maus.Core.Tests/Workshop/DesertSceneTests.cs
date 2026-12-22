@@ -37,7 +37,7 @@ public class DesertSceneTests(ITestOutputHelper output)
         scene.Dispose();
     }
 
-    /// <summary>Chaque point d'entrée compile, en mode normal et léger, sans carte graphique (compilateur de Windows seulement).</summary>
+    /// <summary>Chaque point d'entrée a son shader, en mode normal et léger, sans carte graphique.</summary>
     [Theory]
     [InlineData("desert_ground.hlsl", "GroundPS", "ps_5_0")]
     [InlineData("desert_air.hlsl", "MarchPS", "ps_5_0")]
@@ -48,7 +48,7 @@ public class DesertSceneTests(ITestOutputHelper output)
     [InlineData("desert_grains.hlsl", "GrainPS", "ps_5_0")]
     public void The_shaders_compile(string file, string entry, string profile)
     {
-        var shaders = new ShaderLibrary(useCache: false);
+        var shaders = new ShaderLibrary();
         Assert.NotEmpty(shaders.Get(file, entry, profile).Bytecode.ToArray());
         Assert.NotEmpty(shaders.Get(file, entry, profile, ("MAUS_LIGHT", "1")).Bytecode.ToArray());
     }

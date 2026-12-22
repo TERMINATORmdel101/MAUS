@@ -18,10 +18,10 @@ public sealed class BenchmarkFilesTests
     [Fact]
     public void A_complete_shader_is_kept_and_a_truncated_or_foreign_file_is_compiled_again()
     {
-        Assert.True(ShaderLibrary.IsCompleteBytecode(Container(64, 64)));
-        Assert.False(ShaderLibrary.IsCompleteBytecode(Container(64, 40)));
-        Assert.False(ShaderLibrary.IsCompleteBytecode(Container(64, 64, "XXXX")));
-        Assert.False(ShaderLibrary.IsCompleteBytecode([]));
+        Assert.True(ShaderCompiler.IsCompleteBytecode(Container(64, 64)));
+        Assert.False(ShaderCompiler.IsCompleteBytecode(Container(64, 40)));
+        Assert.False(ShaderCompiler.IsCompleteBytecode(Container(64, 64, "XXXX")));
+        Assert.False(ShaderCompiler.IsCompleteBytecode([]));
     }
 
     [Fact]

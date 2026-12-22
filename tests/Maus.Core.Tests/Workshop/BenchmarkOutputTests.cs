@@ -48,6 +48,20 @@ public sealed class BenchmarkOutputTests : IDisposable
     public void Only_a_lost_card_gives_the_lost_card_code(bool stoppedForSafety, bool deviceLost, bool interrupted, string? error, int code) =>
         Assert.Equal(code, BenchmarkProgram.ExitCode(stoppedForSafety, deviceLost, interrupted, error));
 
+    /// <summary>Un PC sans carte graphique utilisable a son propre code : les conseils d'une panne de Direct3D ne lui serviraient à rien.</summary>
+    [Fact]
+    public void A_benchmark_that_cannot_start_says_why_by_its_code()
+    {
+        Assert.Equal(BenchmarkOutcome.NoGraphicsCard, BenchmarkProgram.StartFailureCode(new Maus.Bench.Gpu.NoGraphicsCardException()));
+        Assert.Equal(3, BenchmarkProgram.StartFailureCode(new Maus.Bench.Gpu.DeviceLostException("carte perdue")));
+        Assert.Equal(3, BenchmarkProgram.StartFailureCode(new SharpGen.Runtime.SharpGenException(new SharpGen.Runtime.Result(unchecked((int)0x887A0005)))));
+        Assert.Equal(4, BenchmarkProgram.StartFailureCode(new SharpGen.Runtime.SharpGenException(new SharpGen.Runtime.Result(unchecked((int)0x80070057)))));
+        Assert.Equal(4, BenchmarkProgram.StartFailureCode(new InvalidOperationException()));
+        Assert.Equal(4, BenchmarkProgram.StartFailureCode(new FileNotFoundException()));
+        Assert.Equal(4, BenchmarkProgram.StartFailureCode(new UnauthorizedAccessException()));
+        Assert.Null(BenchmarkProgram.StartFailureCode(new ArgumentException()));
+    }
+
     [Fact]
     public void The_reason_of_a_failure_is_a_plain_sentence_without_a_path()
     {
@@ -432,6 +446,45 @@ public sealed class BenchmarkOutputTests : IDisposable
 
         Assert.Contains("administrateur", notKept, StringComparison.Ordinal);
         Assert.False(Directory.Exists(Path.GetDirectoryName(store.FilePath)));
+    }
+
+    /// <summary>Shaders compilés gardés par les versions précédentes : effacés à la première passe gardée, par un processus sans droits, et eux seuls.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Shaders_compiled_by_an_earlier_version_are_removed_with_the_first_pass_kept(bool byTheWindow)
+    {
+        var store = Store();
+        var shaders = Path.Combine(Path.GetDirectoryName(store.FilePath)!, "bench-shaders");
+        Directory.CreateDirectory(shaders);
+        string[] old = [Path.Combine(shaders, "a.cso"), Path.Combine(shaders, "b.cso.tmp")];
+        var other = Path.Combine(shaders, "note.txt");
+        foreach (var file in old.Append(other))
+        {
+            File.WriteAllText(file, "essai");
+        }
+
+        Assert.NotNull(BenchmarkOutput.Keep(new BenchmarkOutcome(0, Pass()), store, elevated: true));
+        Assert.All(old, file => Assert.True(File.Exists(file)));
+
+        KeepOne();
+        Assert.Equal([other], Directory.GetFiles(shaders));
+
+        File.Delete(other);
+        KeepOne();
+        Assert.False(Directory.Exists(shaders));
+
+        void KeepOne()
+        {
+            if (byTheWindow)
+            {
+                Assert.Null(BenchmarkOutput.Keep(new BenchmarkOutcome(0, Pass()), store, elevated: false));
+            }
+            else
+            {
+                Assert.Equal(BenchmarkRecord.Kept, new BenchmarkRecorder(null, elevated: false, trial: false, screenshotFolder: null, () => store).Record(Pass()));
+            }
+        }
     }
 
     [Fact]

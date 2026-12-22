@@ -83,6 +83,7 @@ public sealed class BenchmarkRecorder(string? outputFolder, bool elevated, bool 
             var store = history();
             store.Add(report);
             store.PruneImages();
+            store.RemoveCompiledShaders();
             return BenchmarkRecord.Kept;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
