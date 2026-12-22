@@ -32,6 +32,8 @@
                             Background="{DynamicResource PastelRose}" BorderBrush="{DynamicResource PastelRoseStroke}" />
                     <!-- Caché pour une installation par le Microsoft Store, qui fait lui-même les mises à jour (0.8.7). -->
                     <Button x:Name="NewVersionButton" Style="{StaticResource SoftButton}" Content="{x:Static app:Ui.CheckNewVersion}" ToolTip="{x:Static app:Ui.CheckNewVersionTip}" Margin="0,0,8,4" Click="OnLatestRelease" />
+                    <!-- Seulement pour une installation par le Microsoft Store : jamais de rappel ni de carte qui le demande. -->
+                    <Button x:Name="StoreReviewButton" Style="{StaticResource SoftButton}" Content="{x:Static app:Ui.StoreReview}" ToolTip="{x:Static app:Ui.StoreReviewTip}" Margin="0,0,8,4" Click="OnStoreReview" />
                     <Button Style="{StaticResource SoftButton}" Content="{x:Static app:Ui.ProjectPage}" Margin="0,0,8,4" Click="OnProject"
                             Background="{DynamicResource PastelBlue}" BorderBrush="{DynamicResource PastelBlueStroke}" />
                     <Button Style="{StaticResource SoftButton}" Content="{x:Static app:Ui.LicensesFolder}" Margin="0,0,8,4" Click="OnLicenses" />

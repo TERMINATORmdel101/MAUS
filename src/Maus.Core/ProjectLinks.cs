@@ -22,6 +22,13 @@ public static class ProjectLinks
     /// <summary>Page de MAUS sur le Microsoft Store (celle du README).</summary>
     public static Uri StorePage { get; } = new("https://apps.microsoft.com/detail/" + StoreId);
 
+    /// <summary>
+    /// Page « écrire un avis » de MAUS dans l'application Microsoft Store. Adresse documentée par Microsoft :
+    /// https://learn.microsoft.com/en-us/windows/apps/develop/launch/launch-store-app (« ms-windows-store://review/?ProductId=… »).
+    /// Ouverte seulement par le bouton de « À propos » de la version du Store, jamais d'elle-même.
+    /// </summary>
+    public static Uri StoreReview { get; } = new("ms-windows-store://review/?ProductId=" + StoreId);
+
     /// <summary>La même adresse sans « https:// », écrite en texte sur l'image à partager (0.8.8) : aucun lien, aucun code à scanner.</summary>
     public static string StorePageShort => StorePage.Host + StorePage.AbsolutePath;
 

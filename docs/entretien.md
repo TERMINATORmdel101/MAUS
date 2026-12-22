@@ -13,10 +13,10 @@ Trois règles :
 
 | Quand | Quoi |
 |---|---|
-| Chaque version | Relire les pilotes le jour même. Passé 45 jours après `checkedOn`, MAUS ne dit plus « à jour » |
+| Chaque version | Relire les pilotes le jour même (`tools/verifier-publication.ps1 -Dossier …` le contrôle avant la page). Passé 45 jours après `checkedOn`, MAUS ne dit plus « à jour » |
 | Chaque mois, de préférence entre le 9 et le 15 | Suivre le ticket que GitHub ouvre le 1er (voir « Le mois ») |
-| Janvier, avril, juillet, octobre | Les liens ; les bibliothèques de lecture de la mémoire ; les processeurs AMD du catalogue ; Inno Setup, PresentMon, PawnIO ; une copie du dépôt hors du PC |
-| Vers février | Les nouvelles cartes graphiques |
+| Janvier, avril, juillet, octobre | Les liens ; les bibliothèques de lecture de la mémoire ; les processeurs AMD du catalogue ; le microcode Intel ; les chiffres du matériel ; une copie du dépôt hors du PC |
+| Février | Les nouvelles cartes graphiques |
 | Juin | Les programmes inconnus : `processes.json` et `m12-startup-catalog.json` |
 | Septembre à novembre | La nouvelle version de Windows 11 |
 | 14/08/2027 | La 25H2 Famille et Pro passe à l'orange dans MAUS, à moins de 60 jours de sa fin (12/10/2027) |
@@ -30,17 +30,20 @@ Publier plus vite, avec l'accord de l'auteur : un défaut grave, une faille, ou 
 
 ## Le mois
 
-1. **Pilotes** : `src/Maus.Core/Catalog/m09-gpu-drivers.json`. Ouvre les pages dans un vrai navigateur.
+1. **Pilotes** : `src/Maus.Core/Catalog/m09-gpu-drivers.json`. Seules les pages d'AMD demandent un vrai navigateur. Le ticket donne aussi l'adresse du service de recherche de NVIDIA (non documentée : si elle se tait, la page ordinaire).
    - NVIDIA : https://www.nvidia.com/fr-fr/drivers/ (les séries récentes, puis la série 10, qui a sa propre branche).
    - AMD : https://www.amd.com/fr/support/download/drivers.html (la version « Recommended », pas « Optional »).
    - Intel : les adresses `downloadUrl` du catalogue.
    - Change la version, sa date et le commentaire des sources. `checkedOn` seulement si **toutes** les branches ont été lues.
    - Aucun essai à toucher. Une carte change de branche chez son fabricant : adapte aussi `GpuParsersTests`.
 2. **Windows** : https://learn.microsoft.com/en-us/windows/release-health/windows11-release-information. Compare avec `m03-windows-lifecycle.json`, change `reviewed`. Les dates et la dernière build sont aussi dans `WindowsUpdateModuleTests` : change les deux ensemble. Ouvre aussi les pages `knownIssues` du catalogue : si Microsoft renvoie vers la page générale, retire ce champ de la version concernée.
-3. **.NET** : https://raw.githubusercontent.com/dotnet/core/main/release-notes/releases-index.json, bloc `"channel-version": "10.0"`. Lis les notes de la version, et trie comme ci-dessus. MAUS se fabrique toujours sur GitHub, qui prend le dernier .NET 10.
-4. **Fonctions retirées de Windows** : https://learn.microsoft.com/en-us/windows/whats-new/deprecated-features. MAUS en conseille-t-il encore une ?
-5. **Signalements** : les tickets ouverts par les utilisateurs, et l'onglet « Security ».
-6. Du nouveau : prépare une version, puis demande l'accord. Ferme le ticket une fois tout fait : ouvert, il empêche la liste neuve du mois suivant.
+3. **.NET** : https://raw.githubusercontent.com/dotnet/core/main/release-notes/releases-index.json, bloc `"channel-version": "10.0"`. Le ticket recopie, sans conclure, les lignes « CVE- » des versions sorties jusqu'à son jour : regarde aussi celles sorties depuis, et trie comme ci-dessus. MAUS se fabrique toujours sur GitHub, qui prend le dernier .NET 10.
+4. **Annonces de Windows** : fonctions abandonnées (https://learn.microsoft.com/en-us/windows/whats-new/deprecated-features) et retirées (https://learn.microsoft.com/en-us/windows/whats-new/removed-features), puis problèmes connus de la version en cours (https://learn.microsoft.com/en-us/windows/release-health/). MAUS en conseille-t-il encore une ? Cherche dans `src` chaque nom ajouté depuis le dernier ticket. N'ajoute à MAUS qu'une explication qui restera vraie, lue chez Microsoft.
+5. **Outils** : Inno Setup, PresentMon, modules et pilote PawnIO (adresses dans le ticket). Note la dernière version ; ne change que pour une faille ou un défaut qui touche MAUS, avec l'accord de l'auteur, et refais les empreintes. Dependabot ne les suit pas.
+6. **Signalements** : les tickets ouverts par les utilisateurs, et l'onglet « Security ».
+7. Du nouveau : prépare une version, puis demande l'accord. Ferme le ticket une fois tout fait : ouvert, la liste du mois suivant s'y ajoute en commentaire.
+
+Pour lire le texte d'un mois sans toucher aux tickets : onglet « Actions », « Rappel du catalogue des pilotes », « Run workflow », champ « mois » (01 à 12). Il s'écrit dans le résumé du travail.
 
 ## Les listes et leur dernière lecture (au 22/12/2026)
 
@@ -104,7 +107,7 @@ Rien ne presse : un processeur absent des listes s'affiche « inconnu », et MAU
 2. Un Ryzen porte toujours `"heldAtLimit": true`. Mets `heldByDesign` seulement si AMD l'écrit pour ce modèle.
 3. Essais : `ThermalWatchdogTests` et `CatalogFilesTests`.
 
-**Modules PawnIO** (`src/Maus.Core/Workshop/Memory/PawnIo/*.bin`) : ne les change que si un processeur le demande, et avec l'accord de l'auteur. Lis avant ce que la nouvelle version sait écrire, puis mets à jour `docs/store-security-design.md` et les empreintes de `THIRD-PARTY-NOTICES.md`.
+**Modules PawnIO** (`src/Maus.Core/Workshop/Memory/PawnIo/*.bin`) : ne les change que si un processeur le demande, et avec l'accord de l'auteur. Lis avant ce que la nouvelle version sait écrire, puis mets à jour `docs/store-security-design.md` et les empreintes de `THIRD-PARTY-NOTICES.md` : l'essai `The_pawnio_modules_shipped_match_the_notices` tombe tant que les deux ne concordent pas. Au 22/12/2026, entre la 0.2.11 livrée et la 0.2.12, seul IntelMSR change, et il y gagne des écritures : rien ne presse.
 
 ## Une nouvelle carte graphique
 
@@ -136,9 +139,9 @@ Attends la fiche du fabricant. Cinq endroits :
 
 ## Le reste, chaque trimestre
 
-- **Mémoire** : du nouveau dans ZenStates-Core ou dans les modules PawnIO ? Note-le, n'agis que pour un processeur demandé.
+- **Mémoire** : du nouveau dans `PowerTable.cs` et `Ddr5Timings.cs` de ZenStates-Core, ou dans `get_code_name` de `IntelMCHBAR.p` ? Note-le, n'agis que pour un processeur demandé.
 - **Processeurs AMD** : relis dans le tableau d'AMD ceux qui portent `heldAtLimit`.
 - **Intel** : dernier microcode conseillé pour les 13e et 14e générations, https://www.intel.com/content/www/us/en/support/articles/000102331/processors.html (0x12F au 22/12/2026).
 - **LibreHardwareMonitorLib** : reste en 0.9.6. La suite embarque un pilote Windows : en changer est une décision de l'auteur.
-- **Inno Setup, PresentMon** : note la nouvelle version. Change-la avec l'accord de l'auteur, et refais les empreintes.
+- **Chiffres du matériel** : températures et tensions (`hw-safety-limits.json`, source dans chaque entrée), vitesses de mémoire (`MemorySpeeds.cs`, normes JEDEC JESD79-3, -4 et -5), prises d'écran (`DisplayModule.cs`), Intel XTU. Sans le texte officiel lu dans un vrai navigateur, ne change rien.
 - **Dependabot** : ses règles sont dans `.github/dependabot.yml`. Une demande se vérifie par le contrôle complet, jamais fusionnée d'office.

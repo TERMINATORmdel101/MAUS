@@ -366,7 +366,19 @@ public static class Ui
 
     public static string LicensesFolder => T("Licences et sources");
 
-    public static string ReportOnGitHub => T("Signaler sur GitHub");
+    public static string ReportOnGitHub => T("Sur GitHub (compte nécessaire)");
+
+    public static string ReportByEmail => T("Par e-mail, sans compte");
+
+    public static string ReportByEmailTip => T("Copie ce résumé, puis ouvre le site d'aide du projet, où se trouve l'adresse e-mail. Aucun compte n'est nécessaire. MAUS n'envoie rien lui-même.");
+
+    public static string EmailPaste => T("Résumé copié. L'adresse e-mail est sur la page du site d'aide qui vient de s'ouvrir : écrivez-y depuis votre messagerie, puis collez le résumé (Ctrl+V).");
+
+    public static string EmailCopyFailed => T("Le presse-papiers est occupé : le résumé n'est pas copié. Sélectionnez-le (Ctrl+A) et copiez-le (Ctrl+C) vous-même. L'adresse e-mail est sur la page du site d'aide qui vient de s'ouvrir.");
+
+    public static string StoreReview => T("Donner un avis sur le Store");
+
+    public static string StoreReviewTip => T("Ouvre la page d'avis de MAUS dans le Microsoft Store. Écrire un avis est votre choix : MAUS n'envoie rien et ne le demande jamais.");
 
     public static string ReportOnGitHubTip => T("Copie ce résumé, puis ouvre la page de signalement du projet sur GitHub, où vous le collez (compte GitHub gratuit nécessaire). MAUS n'envoie rien lui-même.");
 

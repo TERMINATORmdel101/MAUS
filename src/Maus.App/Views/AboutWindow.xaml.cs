@@ -49,6 +49,7 @@ public partial class AboutWindow : Window
         Controls.OwnedWindow.Apply(this);
         Controls.DialogLayer.Apply(this);
         NewVersionButton.Visibility = OffersNewVersionPage(TaskSchedulerClient.Executable) ? Visibility.Visible : Visibility.Collapsed;
+        StoreReviewButton.Visibility = OffersStoreReview(TaskSchedulerClient.Executable) ? Visibility.Visible : Visibility.Collapsed;
         Loaded += (_, _) => Appearance.Motion.Enter(Page, offset: 12);
     }
 
@@ -58,11 +59,16 @@ public partial class AboutWindow : Window
     /// </summary>
     internal static bool OffersNewVersionPage(string executable) => !ScheduledAudit.IsInStoreFolder(executable);
 
+    /// <summary>« Donner un avis sur le Store » : seulement dans la version du Store, l'inverse de « Y a-t-il une nouvelle version ? ».</summary>
+    internal static bool OffersStoreReview(string executable) => ScheduledAudit.IsInStoreFolder(executable);
+
     private void OnClose(object sender, RoutedEventArgs e) => Close();
 
     private void OnProject(object sender, RoutedEventArgs e) => ShellLauncher.OpenUrl(Maus.Core.ProjectLinks.Repository);
 
     private void OnLatestRelease(object sender, RoutedEventArgs e) => ShellLauncher.OpenUrl(Maus.Core.ProjectLinks.LatestRelease);
+
+    private void OnStoreReview(object sender, RoutedEventArgs e) => ShellLauncher.OpenStoreReview();
 
     private void OnReport(object sender, RoutedEventArgs e) => ShellLauncher.OpenUrl(Maus.Core.ProjectLinks.NewIssue);
 

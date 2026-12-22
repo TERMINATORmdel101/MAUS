@@ -21,6 +21,12 @@ public static class ShellLauncher
         Start($"\"{url.AbsoluteUri}\"");
     }
 
+    /// <summary>
+    /// Ouvre la page « écrire un avis » de MAUS dans l'application Microsoft Store. Sans paramètre : l'adresse est fixe
+    /// (<see cref="Maus.Core.ProjectLinks.StoreReview"/>), et <see cref="OpenUrl"/> reste limité à http et https.
+    /// </summary>
+    public static void OpenStoreReview() => Start($"\"{Maus.Core.ProjectLinks.StoreReview.AbsoluteUri}\"");
+
     /// <summary>Ouvre une page des Paramètres de Windows (adresse « ms-settings: »).</summary>
     public static void OpenSettings(string page)
     {

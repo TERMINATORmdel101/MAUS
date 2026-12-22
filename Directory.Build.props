@@ -1,4 +1,23 @@
 <Project>
+  <!-- Changer de version de .NET. MAUS livre son propre .NET : Windows Update ne le corrige pas, seule une nouvelle version de MAUS le met
+       à jour chez les gens. .NET 10 est corrigé jusqu'au 14/11/2028, et .NET 11 jusqu'à la même date : sauter .NET 11 et passer à
+       .NET 12 entre janvier et octobre 2028 (dates lues le 22/12/2026 dans la liste de Microsoft, releases-index.json : à relire avant
+       de commencer). Dans l'ordre, avec l'accord de l'auteur :
+       a) travailler sur une branche à part ;
+       b) changer la version partout où elle est écrite : global.json ; les sept projets src/Maus.Core, src/Maus.App, src/Maus.Bench,
+          src/Maus.Cli, tests/Maus.Core.Tests, tests/Maus.App.Tests et tests/Maus.App.Pages.Tests (TargetFramework, avec la version
+          minimale de Windows, SupportedOSPlatformVersion : les deux ensemble) ; installer/msix/msix-tools.csproj ; dotnet-version dans
+          .github/workflows/build-installer.yml, build-msix.yml, codeql.yml et tests.yml ;
+       c) la bibliothèque graphique du benchmark (Vortice, dans src/Maus.Bench) : si sa version actuelle ne suit pas, chercher la
+          suivante avant de continuer ;
+       d) dotnet restore Maus.slnx avec l'option force-evaluate (puis installer/msix/msix-tools.csproj à part), pour réécrire les packages.lock.json ;
+       e) compilation sans aucun avertissement, puis tous les essais (tools/verifier.ps1) ;
+       f) regarder toutes les pages à l'écran, en clair et en sombre : le thème Fluent change d'une version de .NET à l'autre ;
+       g) refaire les scores de référence du benchmark et augmenter BenchmarkScoring.CurrentEdition : un changement de .NET peut
+          modifier une scène sans qu'aucun fichier du benchmark change ;
+       h) mettre à jour README.md, THIRD-PARTY-NOTICES.md et installer/msix/README.md là où .NET 10 est nommé ;
+       i) comparer la liste des fichiers livrés avant et après, puis essayer l'installateur sur un PC propre.
+       Le détail du suivi mensuel de .NET est dans docs/entretien.md. -->
   <PropertyGroup>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>

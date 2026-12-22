@@ -184,7 +184,7 @@ Si Windows bloque le fichier sans proposer « Exécuter quand même » (Contrôl
 ## Aide et signalements
 
 - **Aide, questions** : [site d'aide de MAUS](https://sites.google.com/view/maus-help/accueil).
-- **Un défaut, une idée** : ouvrez une [issue](https://github.com/TERMINATORmdel101/MAUS/issues) (compte GitHub gratuit nécessaire) ; le bouton « Signaler sur GitHub » de MAUS, dans « Demander de l'aide », copie un résumé de votre PC à y coller. Sans compte, écrivez à l'adresse donnée sur le site d'aide, avec votre version de MAUS.
+- **Un défaut, une idée** : ouvrez une [issue](https://github.com/TERMINATORmdel101/MAUS/issues) (compte GitHub gratuit nécessaire) ; le bouton « Sur GitHub (compte nécessaire) » de MAUS, dans « Demander de l'aide », copie un résumé de votre PC à y coller. Sans compte, le bouton « Par e-mail, sans compte » copie le même résumé et ouvre le site d'aide, où se trouve l'adresse ; indiquez votre version de MAUS.
 - **MAUS s'est arrêté sur une erreur** : joignez le fichier `erreur-…` le plus récent (`interface-bloquee.txt` si MAUS s'était figé). Collez `%LocalAppData%\MAUS\logs` dans la barre d'adresse de l'Explorateur, ou suivez le chemin donné par le message de MAUS. Relisez ce fichier d'abord : une issue est publique.
 - **Une faille de sécurité** : en privé seulement, voir [SECURITY.md](SECURITY.md).
 

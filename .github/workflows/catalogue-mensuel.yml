@@ -1,7 +1,15 @@
 # Rappel mensuel : le catalogue des pilotes graphiques (src/Maus.Core/Catalog/m09-gpu-drivers.json) doit être revérifié
 # chaque mois sur les pages officielles ; passé 45 jours, MAUS ne dit plus « à jour » et le signale. Le 1er de chaque mois,
-# un ticket est ouvert, ou un commentaire est ajouté au précédent s'il n'est pas encore fermé. Aucun code n'est lancé, aucune
-# action extérieure n'est utilisée.
+# un ticket est ouvert, ou un commentaire est ajouté au précédent s'il n'est pas encore fermé. Le même texte sert aux deux :
+# les cases du mois (trimestre, février, juin, automne) y sont, sinon elles se perdraient. La marche à suivre des cases
+# principales est dans docs/entretien.md.
+# Aucun code de MAUS n'est lancé et aucune action extérieure n'est utilisée. Le rappel lit, chez GitHub : la date de la dernière
+# version publiée de MAUS ; et trois adresses publiques de Microsoft pour .NET 10 (releases-index.json et les notes de version,
+# sur raw.githubusercontent.com/dotnet/core ; releases.json, sur builds.dotnet.microsoft.com). Il recopie les lignes « CVE- » des
+# notes de .NET sans en tirer de conclusion. Une page illisible est écrite « non lue » : rien n'est deviné. La liste de .NET s'arrête
+# au jour où le ticket est écrit : sa date de lecture est écrite dedans, et le ticket dit de regarder aussi les versions sorties depuis.
+# Lancement à la main : le champ « mois » (01 à 12) écrit le texte de ce mois dans le journal du travail, sans ouvrir ni
+# commenter aucun ticket. Sans ce champ, un lancement à la main ouvre le ticket comme le 1er du mois.
 # GitHub coupe les tâches planifiées d'un dépôt public après 60 jours sans activité : les réactiver dans l'onglet Actions
 # (« Enable workflow »).
 name: Rappel du catalogue des pilotes
@@ -10,6 +18,12 @@ on:
   schedule:
     - cron: "0 7 1 * *"
   workflow_dispatch:
+    inputs:
+      mois:
+        description: "Essai : écrire le texte de ce mois (01 à 12) dans le journal, sans toucher aux tickets. Vide : comme le 1er du mois."
+        required: false
+        default: ""
+        type: string
 
 permissions:
   contents: read
@@ -24,29 +38,217 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
+          MOIS_ESSAI: ${{ github.event.inputs.mois }}
         run: |
-          title="Vérifier le catalogue des pilotes graphiques ($(date -u +%Y-%m))"
-          already=$(gh issue list --state open --search "Vérifier le catalogue des pilotes graphiques in:title" --json number --jq '.[0].number // empty')
-          checked=$(gh api "repos/$GH_REPO/contents/src/Maus.Core/Catalog/m09-gpu-drivers.json" --jq .content | base64 -d | grep -o '"checkedOn": "[0-9-]*"' | cut -d'"' -f4 || true)
-          if [ -n "$already" ]; then
-            gh issue comment "$already" --body "Rappel automatique de $(date -u +%Y-%m) : ce ticket est encore ouvert. Reprendre toute la liste avec les versions du moment, puis le fermer. Dernière vérification inscrite dans le catalogue : ${checked:-inconnue}."
-            exit 0
+          essai=""
+          mois="$(date -u +%m)"
+          if [ -n "$MOIS_ESSAI" ]; then
+            case "$MOIS_ESSAI" in
+              01|02|03|04|05|06|07|08|09|10|11|12) mois="$MOIS_ESSAI"; essai="oui" ;;
+              *) echo "Le champ « mois » doit valoir 01 à 12 (reçu : $MOIS_ESSAI)."; exit 1 ;;
+            esac
           fi
-          gh issue create --title "$title" --body "Rappel mensuel automatique.
+          annee="$(date -u +%Y)"
+          dossier="$(mktemp -d)"
 
-          Le catalogue \`src/Maus.Core/Catalog/m09-gpu-drivers.json\` doit être revérifié sur les pages officielles (au-delà de 45 jours, MAUS ne dit plus « à jour »). Ouvrir ces pages dans un vrai navigateur : celles de NVIDIA et d'AMD ne montrent pas leurs versions à un outil automatique. Une version non lue ne se devine pas.
+          # --- Correctifs de .NET 10 : les lignes « CVE- » des notes de chaque version sortie depuis la dernière version de MAUS ---
+          # Rien n'est conclu ici : la règle pour décider est dans docs/entretien.md.
+          index_url="https://raw.githubusercontent.com/dotnet/core/main/release-notes/releases-index.json"
+          lu_le="$(date -u +%F)"
+          depuis=""
+          depuis_nom=""
+          lu=$(gh release list --limit 1 --json publishedAt,tagName --jq '.[0] // empty | "\(.publishedAt[0:10]) \(.tagName)"' 2>/dev/null || true)
+          if [ -n "$lu" ]; then
+            depuis="${lu%% *}"
+            depuis_nom="${lu#* }"
+          fi
+          : > "$dossier/dotnet.md"
+          index=$(curl -fsSL --max-time 30 "$index_url" 2>/dev/null || true)
+          releases_url=$(printf '%s' "$index" | jq -r '."releases-index"[]? | select(."channel-version" == "10.0") | ."releases.json"' 2>/dev/null || true)
+          fin_support=$(printf '%s' "$index" | jq -r '."releases-index"[]? | select(."channel-version" == "10.0") | ."eol-date"' 2>/dev/null || true)
+          liste=""
+          if [ -n "$releases_url" ]; then
+            liste=$(curl -fsSL --max-time 60 "$releases_url" 2>/dev/null || true)
+          fi
+          # Une réponse que jq ne sait pas lire (autre format, page HTML) ou sans aucune version est une liste non lue, pas « rien de neuf ».
+          if [ -n "$liste" ] && ! printf '%s' "$liste" | jq -e '(.releases | length) > 0' > /dev/null 2>&1; then
+            liste=""
+          fi
+          versions=""
+          if [ -n "$liste" ]; then
+            if [ -n "$depuis" ]; then
+              versions=$(printf '%s' "$liste" | jq -r --arg depuis "$depuis" '.releases[]? | select(."release-date" >= $depuis) | [."release-version", ."release-date", ."release-notes"] | @tsv' 2>/dev/null || true)
+            else
+              versions=$(printf '%s' "$liste" | jq -r '.releases[:3][]? | [."release-version", ."release-date", ."release-notes"] | @tsv' 2>/dev/null || true)
+            fi
+          fi
+          if [ -z "$liste" ]; then
+            echo "Liste des versions de .NET 10 non lue : ouvrir https://dotnet.microsoft.com/download/dotnet/10.0 et lire les notes de chaque version sortie depuis la dernière version de MAUS." >> "$dossier/dotnet.md"
+          elif [ -z "$depuis" ]; then
+            echo "Date de la dernière version de MAUS non lue : voici les trois dernières versions de .NET 10. Liste lue le $lu_le." >> "$dossier/dotnet.md"
+          else
+            echo "Versions de .NET 10 sorties depuis la dernière version de MAUS ($depuis_nom, $depuis). Liste lue le $lu_le." >> "$dossier/dotnet.md"
+          fi
+          if [ -n "$liste" ] && [ -z "$versions" ]; then
+            echo "Lu le $lu_le : aucune version de .NET 10 n'est sortie depuis." >> "$dossier/dotnet.md"
+          fi
+          if [ -n "$versions" ]; then
+            : > "$dossier/cve.txt"
+            : > "$dossier/lignes.txt"
+            non_lues=0
+            while IFS=$'\t' read -r version date notes; do
+              [ -n "$version" ] || continue
+              notes_brutes="${notes/github.com\/dotnet\/core\/blob\//raw.githubusercontent.com/dotnet/core/}"
+              echo "== $version ($date)" >> "$dossier/lignes.txt"
+              texte=$(curl -fsSL --max-time 30 "$notes_brutes" 2>/dev/null || true)
+              if [ -z "$texte" ]; then
+                echo "Notes non lues : $notes" >> "$dossier/lignes.txt"
+                non_lues=$((non_lues + 1))
+                continue
+              fi
+              printf '%s\n' "$texte" | { grep 'CVE-' || true; } | sed -E 's/^\* \[//; s/\]\([^)]*\)//' | tr -d '`@#' | cut -c1-200 > "$dossier/une-version.txt"
+              if [ ! -s "$dossier/une-version.txt" ]; then
+                echo "Aucune ligne « CVE- » dans les notes : $notes" >> "$dossier/lignes.txt"
+              fi
+              cat "$dossier/une-version.txt" >> "$dossier/cve.txt"
+              cat "$dossier/une-version.txt" >> "$dossier/lignes.txt"
+            done <<< "$versions"
+            total=$(wc -l < "$dossier/cve.txt" | tr -d ' ')
+            autres=$({ grep -viE 'ASP\.NET Core|Linux' "$dossier/cve.txt" || true; } | wc -l | tr -d ' ')
+            {
+              echo "Failles corrigées, recopiées des notes de Microsoft : $total lignes, dont $autres ne parlent ni d'ASP.NET Core ni de Linux."
+              if [ "$non_lues" -gt 0 ]; then
+                echo "Attention : les notes de $non_lues version(s) n'ont pas pu être lues, ce compte est incomplet. Ouvrir ces notes à la main."
+              fi
+              echo
+              echo '```text'
+              head -n 60 "$dossier/lignes.txt"
+              echo '```'
+              if [ "$(wc -l < "$dossier/lignes.txt")" -gt 60 ]; then
+                echo
+                echo "Coupé à 60 lignes : la suite est dans les notes de chaque version, https://github.com/dotnet/core/tree/main/release-notes/10.0"
+              fi
+            } >> "$dossier/dotnet.md"
+          fi
+          if [ -n "$fin_support" ]; then
+            echo >> "$dossier/dotnet.md"
+            echo "Fin des corrections de .NET 10 : $fin_support (lue dans la liste de Microsoft le $lu_le)." >> "$dossier/dotnet.md"
+          fi
 
-          - [ ] NVIDIA Game Ready et pilote de sécurité R580 (Maxwell, Pascal, Volta) : https://www.nvidia.com/fr-fr/drivers/
-          - [ ] AMD Adrenalin (RX 5000 à RX 9000) et Polaris / Vega : https://www.amd.com/fr/support/download/drivers.html
-          - [ ] Intel Arc et Core Ultra : https://www.intel.com/content/www/us/en/download/785597/intel-arc-graphics-windows.html
+          checked=$(gh api "repos/$GH_REPO/contents/src/Maus.Core/Catalog/m09-gpu-drivers.json" --jq .content 2>/dev/null | base64 -d 2>/dev/null | grep -o '"checkedOn": "[0-9-]*"' | cut -d'"' -f4 || true)
+
+          # --- Le corps : chaque mois, puis les cases du mois, puis la fin. Même texte pour le ticket et pour le commentaire ---
+          {
+            echo "## Chaque mois"
+            echo
+            cat <<'FIN'
+          - [ ] Pilotes graphiques (`src/Maus.Core/Catalog/m09-gpu-drivers.json`) : seules les pages d'AMD demandent un vrai navigateur. Une version non lue ne se devine pas.
+          - [ ] NVIDIA Game Ready et pilote de sécurité R580 (Maxwell, Pascal, Volta) : https://www.nvidia.com/fr-fr/drivers/ . Le service de recherche de pilotes de NVIDIA donne la version et la date sans navigateur, pour les RTX (https://gfwsl.geforce.com/services_toolkit/services/com/nvidia/services/AjaxDriverService.php?func=DriverManualLookup&psid=127&pfid=1001&osID=135&languageCode=1033&beta=0&isWHQL=1&dltype=-1&dch=1&upCRD=0&sort1=0&numberOfResults=1) et pour la série 10 (même adresse avec `psid=101&pfid=815`). Ce service n'est pas documenté par NVIDIA : s'il se tait, passer par la page ordinaire.
+          - [ ] AMD Adrenalin (RX 5000 à RX 9000) et Polaris / Vega : https://www.amd.com/fr/support/download/drivers.html (vrai navigateur obligatoire ; la version « Recommended », pas « Optional »).
+          - [ ] Intel Arc et Core Ultra : https://www.intel.com/content/www/us/en/download/785597/intel-arc-graphics-windows.html (la page se lit sans navigateur).
           - [ ] Intel 11e à 14e génération : https://www.intel.com/content/www/us/en/download/864990/intel-11th-14th-gen-processor-graphics-windows.html
           - [ ] Intel 7e à 10e génération : https://www.intel.com/content/www/us/en/download/776137/intel-7th-10th-gen-processor-graphics-windows.html
-          - [ ] Mettre à jour \`checkedOn\`, les versions, les dates et le commentaire des sources (les tests de M09 ont leur propre liste : rien à y changer).
-          - [ ] Versions de Windows 11 (\`src/Maus.Core/Catalog/m03-windows-lifecycle.json\`) : https://learn.microsoft.com/windows/release-health/windows11-release-information
-          - [ ] Correctifs de .NET 10 : https://dotnet.microsoft.com/download/dotnet/10.0
-          - [ ] Outils livrés ou employés pour fabriquer MAUS : Inno Setup (https://github.com/jrsoftware/issrc/releases), PresentMon (https://github.com/GameTechDev/PresentMon/releases), modules PawnIO.Modules (https://github.com/namazso/PawnIO.Modules/releases). Pilote PawnIO, non livré, installé par winget si la personne le veut : https://github.com/namazso/PawnIO.Setup/releases. Versions employées par MAUS : \`THIRD-PARTY-NOTICES.md\` et \`.github/workflows/build-installer.yml\` (Inno Setup). Noter la dernière version, ne changer que pour un défaut qui touche MAUS ou une faille.
+          - [ ] Mettre à jour `checkedOn`, les versions, les dates et le commentaire des sources, seulement si toutes les branches ont été lues (les tests de M09 ont leur propre liste : rien à y changer).
+          - [ ] Versions de Windows 11 (`src/Maus.Core/Catalog/m03-windows-lifecycle.json`) : https://learn.microsoft.com/windows/release-health/windows11-release-information
+          - [ ] Annonces de Windows, fonctions abandonnées (https://learn.microsoft.com/en-us/windows/whats-new/deprecated-features) et retirées (https://learn.microsoft.com/en-us/windows/whats-new/removed-features) : chercher dans `src` chaque nom ajouté depuis le dernier ticket.
+          - [ ] Problèmes connus de la version de Windows 11 en cours : https://learn.microsoft.com/en-us/windows/release-health/ . N'ajouter à MAUS qu'une explication qui restera vraie. Une nouveauté non vérifiée dans la documentation de Microsoft ne va pas dans MAUS.
+          - [ ] Correctifs de .NET 10 : https://dotnet.microsoft.com/download/dotnet/10.0 . La liste plus bas s'arrête au jour du ticket (sa date de lecture y est écrite) : regarder aussi sur cette page les versions sorties depuis. Les failles des versions récentes y sont recopiées, sans conclusion : pour décider s'il faut publier plus vite, voir `docs/entretien.md`.
+          - [ ] Outils livrés ou employés pour fabriquer MAUS : Inno Setup (https://github.com/jrsoftware/issrc/releases), PresentMon (https://github.com/GameTechDev/PresentMon/releases), modules PawnIO.Modules (https://github.com/namazso/PawnIO.Modules/releases). Pilote PawnIO, non livré, installé par winget si la personne le veut : https://github.com/namazso/PawnIO.Setup/releases. Versions employées par MAUS : `THIRD-PARTY-NOTICES.md` et `.github/workflows/build-installer.yml` (Inno Setup). Noter la dernière version, ne changer que pour un défaut qui touche MAUS ou une faille. PresentMon : version et empreinte changent aussi dans le code et dans la description pour Microsoft. Modules PawnIO : seulement si un processeur le demande, après avoir lu ce que chaque module sait écrire.
           - [ ] LibreHardwareMonitorLib : rester en 0.9.6. La suite embarque un pilote : en changer est une décision de l'auteur. Dependabot ne la propose plus : regarder les alertes dans l'onglet Security.
+          FIN
+            echo
+            echo "## Correctifs de .NET 10"
+            echo
+            cat "$dossier/dotnet.md"
+            case "$mois" in
+              01|04|07|10)
+                echo
+                echo "## Ce trimestre (janvier, avril, juillet, octobre)"
+                echo
+                cat <<'FIN'
+          - [ ] Liens : la commande de `docs/entretien.md`, « Vérifier les liens ». Les sites qui refusent les robots s'ouvrent à la main.
+          - [ ] Mémoire : nouveaux processeurs dans `PowerTable.cs` et `Ddr5Timings.cs` de ZenStates-Core (https://github.com/irusanov/ZenStates-Core), dans `get_code_name` de `IntelMCHBAR.p` (https://github.com/namazso/PawnIO.Modules) ; nouvelle version de LibreHardwareMonitorLib (la 0.9.6 reste). Ne mettre à jour les modules PawnIO que si un processeur le demande : lire d'abord ce que chaque module sait écrire et compléter `docs/store-security-design.md`.
+          - [ ] Processeurs AMD qui portent `heldAtLimit` dans `hw-safety-limits.json` : https://www.amd.com/en/products/specifications/processors.html (vrai navigateur ; ne rien deviner).
+          - [ ] Microcode Intel conseillé pour les 13e et 14e générations : https://www.intel.com/content/www/us/en/support/articles/000102331/processors.html . Comparer avec `src/Maus.Core/Modules/M08Bios/MicrocodeRevision.cs`.
+          - [ ] Chiffres du matériel, chacun dans un vrai navigateur, sans rien deviner : températures et tensions (`hw-safety-limits.json`, source citée dans chaque entrée) ; vitesses de mémoire (`src/Maus.Core/Modules/M10Memory/MemorySpeeds.cs` : normes JEDEC JESD79-3, -4 et -5, aucune adresse écrite dans le fichier) ; prises d'écran HDMI et DisplayPort (`src/Maus.Core/Modules/M14Display/DisplayModule.cs` : aucune adresse écrite non plus). Pour ces deux derniers, sans le texte officiel lu, ne rien changer ; Intel XTU (https://www.intel.com/content/www/us/en/download/17881/intel-extreme-tuning-utility-intel-xtu.html).
+          - [ ] Une copie du dépôt hors du PC de l'auteur.
+          FIN
+                ;;
+            esac
+            case "$mois" in
+              02)
+                echo
+                echo "## Ce mois-ci : février"
+                echo
+                echo '- [ ] Nouvelles cartes graphiques sorties depuis le dernier ticket : `docs/entretien.md`, « Une nouvelle carte graphique ». Attendre la fiche du fabricant.'
+                ;;
+              06)
+                echo
+                echo "## Ce mois-ci : juin"
+                echo
+                echo '- [ ] Programmes inconnus : `src/Maus.Core/Catalog/processes.json` et `src/Maus.Core/Catalog/m12-startup-catalog.json`.'
+                ;;
+              09|10|11)
+                echo
+                echo "## Ce mois-ci : automne"
+                echo
+                echo '- [ ] Nouvelle version de Windows 11 : attendre sa sortie officielle, puis suivre `docs/entretien.md`, « Une nouvelle version de Windows 11 ».'
+                ;;
+            esac
+            if [ "$annee" = "2028" ]; then
+              case "$mois" in
+                01|02|03|04|05|06|07|08|09|10)
+                  echo
+                  echo "## Cette année : .NET 12"
+                  echo
+                  echo '- [ ] Passer à .NET 12 avant le 14/11/2028, date de fin des corrections de .NET 10 et de .NET 11 : marche à suivre en tête de `Directory.Build.props`, et `docs/entretien.md`, « .NET ».'
+                  ;;
+              esac
+            fi
+            echo
+            echo "## À la fin"
+            echo
+            cat <<'FIN'
           - [ ] S'il y a du nouveau, publier une version : les catalogues et .NET sont livrés dans MAUS, rien n'arrive aux utilisateurs autrement.
-          - [ ] Fermer ce ticket une fois tout fait : tant qu'il reste ouvert, le rappel du mois suivant s'ajoute ici en commentaire, sans nouvelle liste à cocher.
+          - [ ] Fermer ce ticket une fois tout fait : tant qu'il reste ouvert, le rappel du mois suivant s'ajoute ici en commentaire, avec la liste de son mois.
+          FIN
+          } > "$dossier/corps.md"
 
-          Dernière vérification inscrite dans le catalogue : ${checked:-inconnue}."
+          derniere="Dernière vérification inscrite dans le catalogue des pilotes : ${checked:-inconnue}."
+          title="Vérifier le catalogue des pilotes graphiques et l'entretien ($annee-$mois)"
+
+          if [ -n "$essai" ]; then
+            {
+              echo "# Essai du mois $mois (aucun ticket touché)"
+              echo
+              echo "Titre : $title"
+              echo
+              cat "$dossier/corps.md"
+              echo
+              echo "$derniere"
+            } | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          already=$(gh issue list --state open --search "Vérifier le catalogue des pilotes graphiques in:title" --json number --jq '.[0].number // empty')
+          if [ -n "$already" ]; then
+            {
+              echo "Rappel automatique de $annee-$mois : ce ticket est encore ouvert. Reprendre toute la liste avec les versions du moment, puis le fermer."
+              echo
+              cat "$dossier/corps.md"
+              echo
+              echo "$derniere"
+            } > "$dossier/commentaire.md"
+            gh issue comment "$already" --body-file "$dossier/commentaire.md"
+            exit 0
+          fi
+          {
+            echo "Rappel mensuel automatique."
+            echo
+            echo 'Le catalogue `src/Maus.Core/Catalog/m09-gpu-drivers.json` doit être revérifié sur les pages officielles (au-delà de 45 jours, MAUS ne dit plus « à jour »). La marche à suivre des cases principales est dans `docs/entretien.md`. Ouvrir dans un vrai navigateur les pages qui ne répondent pas à un outil automatique. Une version non lue ne se devine pas.'
+            echo
+            cat "$dossier/corps.md"
+            echo
+            echo "$derniere"
+          } > "$dossier/ticket.md"
+          gh issue create --title "$title" --body-file "$dossier/ticket.md"

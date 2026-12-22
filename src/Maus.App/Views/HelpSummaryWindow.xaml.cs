@@ -34,9 +34,26 @@ public partial class HelpSummaryWindow : Window
     private void OnGitHub(object sender, RoutedEventArgs e)
     {
         var copied = Copy();
-        ShellLauncher.OpenUrl(Maus.Core.ProjectLinks.NewIssue);
+        ShellLauncher.OpenUrl(GitHubDoor);
         CopyStatus.Text = copied ? Ui.GitHubPaste : Ui.CopyFailed;
     }
+
+    /// <summary>
+    /// Sans compte : le résumé relu par l'utilisateur est copié, puis le site d'aide du projet s'ouvre dans le navigateur,
+    /// où se trouve l'adresse e-mail. Cette adresse n'est pas dans MAUS, qui n'envoie rien lui-même.
+    /// </summary>
+    private void OnEmail(object sender, RoutedEventArgs e)
+    {
+        var copied = Copy();
+        ShellLauncher.OpenUrl(HelpSiteDoor);
+        CopyStatus.Text = copied ? Ui.EmailPaste : Ui.EmailCopyFailed;
+    }
+
+    /// <summary>Adresse ouverte par « Par e-mail, sans compte ».</summary>
+    internal static Uri HelpSiteDoor => Maus.Core.ProjectLinks.HelpSite;
+
+    /// <summary>Adresse ouverte par « Sur GitHub (compte nécessaire) ».</summary>
+    internal static Uri GitHubDoor => Maus.Core.ProjectLinks.NewIssue;
 
     private bool Copy() => Copy(Summary.Text);
 

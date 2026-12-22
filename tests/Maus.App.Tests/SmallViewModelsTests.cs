@@ -4024,6 +4024,129 @@ public sealed class SmallViewModelsTests
     public void The_new_version_page_is_not_offered_to_a_store_installation(string executable, bool offered) =>
         Assert.Equal(offered, AboutWindow.OffersNewVersionPage(executable));
 
+    /// <summary>« Donner un avis sur le Store » : l'inverse exact de « Y a-t-il une nouvelle version ? ».</summary>
+    [Theory]
+    [InlineData(@"C:\Program Files\WindowsApps\Editeur.MAUS_0.8.7.0_x64__6c0b8wp3bzq1y\MAUS.exe", true)]
+    [InlineData(@"C:\Program Files\MAUS\MAUS.exe", false)]
+    public void The_store_review_button_is_only_offered_to_a_store_installation(string executable, bool offered)
+    {
+        Assert.Equal(offered, AboutWindow.OffersStoreReview(executable));
+        Assert.NotEqual(AboutWindow.OffersNewVersionPage(executable), AboutWindow.OffersStoreReview(executable));
+    }
+
+    [Fact]
+    public void Each_way_to_write_opens_its_exact_address()
+    {
+        Assert.Equal("ms-windows-store://review/?ProductId=9NXNPZX2LFQF", Maus.Core.ProjectLinks.StoreReview.AbsoluteUri);
+        Assert.Equal("https://sites.google.com/view/maus-help/accueil", HelpSummaryWindow.HelpSiteDoor.AbsoluteUri);
+        Assert.Equal("https://github.com/TERMINATORmdel101/MAUS/issues/new?template=probleme.md", HelpSummaryWindow.GitHubDoor.AbsoluteUri);
+
+        // Chaque bouton est relié à sa seule porte, et aucune adresse e-mail n'est écrite dans le programme.
+        var folder = AppContext.BaseDirectory;
+        while (!File.Exists(Path.Combine(folder, "Maus.slnx")))
+        {
+            folder = Path.GetDirectoryName(folder)!;
+        }
+
+        string Read(params string[] parts) => File.ReadAllText(Path.Combine(new[] { folder, "src" }.Concat(parts).ToArray()));
+
+        // Le corps d'une méthode : du début de sa ligne jusqu'à l'accolade fermante de même retrait.
+        static string Body(string code, string signature)
+        {
+            var from = code.IndexOf(signature, StringComparison.Ordinal);
+            Assert.True(from >= 0, $"{signature} manque.");
+            var to = code.IndexOf("\n    }", from, StringComparison.Ordinal);
+            Assert.True(to > from, $"{signature} : fin introuvable.");
+            return code[from..to];
+        }
+
+        // L'élément <Button …/> qui porte ce texte.
+        static string ButtonOf(string xaml, string content)
+        {
+            var at = xaml.IndexOf(content, StringComparison.Ordinal);
+            Assert.True(at >= 0, $"{content} manque.");
+            var from = xaml.LastIndexOf("<Button", at, StringComparison.Ordinal);
+            var to = xaml.IndexOf("/>", at, StringComparison.Ordinal);
+            Assert.True(from >= 0 && to > at, $"{content} : bouton introuvable.");
+            return xaml[from..to];
+        }
+
+        var help = Read("Maus.App", "Views", "HelpSummaryWindow.xaml");
+        var helpCode = Read("Maus.App", "Views", "HelpSummaryWindow.xaml.cs");
+        var email = Body(helpCode, "private void OnEmail");
+        var gitHub = Body(helpCode, "private void OnGitHub");
+        Assert.Contains("ShellLauncher.OpenUrl(HelpSiteDoor)", email, StringComparison.Ordinal);
+        Assert.DoesNotContain("GitHubDoor", email, StringComparison.Ordinal);
+        Assert.Contains("ShellLauncher.OpenUrl(GitHubDoor)", gitHub, StringComparison.Ordinal);
+        Assert.DoesNotContain("HelpSiteDoor", gitHub, StringComparison.Ordinal);
+        Assert.Contains("Click=\"OnEmail\"", ButtonOf(help, "Content=\"{x:Static app:Ui.ReportByEmail}\""), StringComparison.Ordinal);
+        Assert.Contains("Click=\"OnGitHub\"", ButtonOf(help, "Content=\"{x:Static app:Ui.ReportOnGitHub}\""), StringComparison.Ordinal);
+
+        var about = Read("Maus.App", "Views", "AboutWindow.xaml");
+        var aboutCode = Read("Maus.App", "Views", "AboutWindow.xaml.cs");
+        Assert.Contains("OpenStoreReview()", Body(aboutCode, "private void OnStoreReview"), StringComparison.Ordinal);
+        Assert.Contains("Click=\"OnStoreReview\"", ButtonOf(about, "Content=\"{x:Static app:Ui.StoreReview}\""), StringComparison.Ordinal);
+        // Le bouton n'est montré que si l'installation vient du Store : sans cette ligne, il serait toujours visible.
+        Assert.Contains("StoreReviewButton.Visibility = OffersStoreReview(TaskSchedulerClient.Executable) ? Visibility.Visible : Visibility.Collapsed;", aboutCode, StringComparison.Ordinal);
+        Assert.Contains("x:Name=\"StoreReviewButton\"", ButtonOf(about, "Content=\"{x:Static app:Ui.StoreReview}\""), StringComparison.Ordinal);
+
+        // Aucune adresse e-mail, ni lien « mailto: », dans les sources de l'interface ni dans les adresses du projet.
+        var mailAddress = new System.Text.RegularExpressions.Regex(@"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+\.[A-Za-z]{2,}");
+        var sources = Directory.EnumerateFiles(Path.Combine(folder, "src", "Maus.App"), "*.*", SearchOption.AllDirectories)
+            .Where(f => (f.EndsWith(".cs", StringComparison.Ordinal) || f.EndsWith(".xaml", StringComparison.Ordinal))
+                && !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal)
+                && !f.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.Ordinal))
+            .Append(Path.Combine(folder, "src", "Maus.Core", "ProjectLinks.cs"));
+        foreach (var file in sources)
+        {
+            var text = File.ReadAllText(file);
+            Assert.False(text.Contains("mailto:", StringComparison.OrdinalIgnoreCase), $"{Path.GetFileName(file)} contient un lien mailto:.");
+            Assert.False(mailAddress.IsMatch(text), $"{Path.GetFileName(file)} contient une adresse e-mail.");
+        }
+    }
+
+    /// <summary>Quatre boutons sur une ligne ne tiennent pas à la largeur minimale : la seconde ligne ne touche pas la première.</summary>
+    [Fact]
+    public void The_help_buttons_keep_a_gap_when_they_wrap()
+    {
+        var folder = AppContext.BaseDirectory;
+        while (!File.Exists(Path.Combine(folder, "Maus.slnx")))
+        {
+            folder = Path.GetDirectoryName(folder)!;
+        }
+
+        var xaml = File.ReadAllText(Path.Combine(folder, "src", "Maus.App", "Views", "HelpSummaryWindow.xaml"));
+        var wrap = xaml[xaml.IndexOf("<WrapPanel", StringComparison.Ordinal)..xaml.IndexOf("</WrapPanel>", StringComparison.Ordinal)];
+        var buttons = wrap.Split("<Button", StringSplitOptions.RemoveEmptyEntries).Skip(1).ToList();
+        Assert.Equal(4, buttons.Count);
+        foreach (var button in buttons)
+        {
+            var margin = System.Text.RegularExpressions.Regex.Match(button, "Margin=\"[^\",]*,[^\",]*,[^\",]*,(?<bottom>[^\",]*)\"");
+            Assert.True(margin.Success && margin.Groups["bottom"].Value != "0", $"Un bouton n'a pas de marge sous lui : {button.Trim()[..60]}");
+        }
+    }
+
+    /// <summary>Un seul bouton, dans « À propos » : aucune fenêtre, carte d'accueil ni rappel ne demande jamais un avis.</summary>
+    [Fact]
+    public void The_store_review_is_never_asked_for_by_anything_but_its_button()
+    {
+        var folder = AppContext.BaseDirectory;
+        while (!File.Exists(Path.Combine(folder, "Maus.slnx")))
+        {
+            folder = Path.GetDirectoryName(folder)!;
+        }
+
+        var users = Directory.EnumerateFiles(Path.Combine(folder, "src"), "*.*", SearchOption.AllDirectories)
+            .Where(f => f.EndsWith(".cs", StringComparison.Ordinal) || f.EndsWith(".xaml", StringComparison.Ordinal))
+            .Where(f => !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal))
+            .Where(f => File.ReadAllText(f).Contains("OpenStoreReview", StringComparison.Ordinal) || File.ReadAllText(f).Contains("StoreReview", StringComparison.Ordinal))
+            .Select(f => Path.GetFileName(f))
+            .Order(StringComparer.Ordinal)
+            .ToList();
+
+        Assert.Equal(["AboutWindow.xaml", "AboutWindow.xaml.cs", "ProjectLinks.cs", "ShellLauncher.cs", "Ui.cs"], users);
+    }
+
     /// <summary>0.8.7 : une seule porte par chose, sans retirer la chose elle-même.</summary>
     [Fact]
     public void Duplicate_doors_are_gone_and_one_door_stays()

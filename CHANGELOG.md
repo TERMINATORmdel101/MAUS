@@ -97,6 +97,11 @@ Déjà écrit, pas encore publié.
 - **Ctrl avec « + » ou « - »** change la taille de l'affichage, comme Ctrl + molette. « Taille de l'affichage » propose aussi 150 %.
 - **Lecteur d'écran** : la touche H du Narrateur va de titre en titre ; les boutons qui se répètent (« Corriger », « C'est voulu », « Annuler »…) disent de quoi ils parlent ; « Détails techniques » est annoncé « développé » ou « réduit ».
 
+### Écrire à l'auteur
+
+- **Sans compte GitHub** : « Demander de l'aide » a un bouton « Par e-mail, sans compte ». Il copie le résumé que vous avez relu et ouvre le site d'aide, où se trouve l'adresse. MAUS n'envoie rien lui-même. L'autre bouton s'appelle maintenant « Sur GitHub (compte nécessaire) ».
+- Version du Microsoft Store : « À propos » a un bouton « Donner un avis sur le Store ». MAUS ne le demande jamais de lui-même.
+
 ## 0.8.9 — 25/12/2026 — la version corrigée : plusieurs centaines de corrections, dans toutes les pages
 
 Pas de grande nouveauté : MAUS a été relu en entier par Claude (une IA d'Anthropic), page par page et contrôle par contrôle, et ce qui était faux, flou ou coupé a été corrigé. Trois idées reviennent partout : MAUS n'affirme que ce qu'il a lu, il dit ce qui s'est passé quand quelque chose échoue, et le même problème n'est compté qu'une fois. Si vous venez de la 0.8.8, les corrections de la 0.8.8.1 sont comprises. Le moteur administrateur garde ses 31 opérations.
