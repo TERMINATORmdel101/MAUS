@@ -35,14 +35,16 @@ public partial class ScoreWindow : Window
             : breakdown.Cap is { } limit
                 ? T("Les constats retirent {0} points au total, mais chaque point de plus pèse un peu moins : cela donnerait {1} sur 100. Le score est plafonné à {2} à cause d'un constat de gravité {3}.",
                     Format(breakdown.Points), HealthScore.Uncapped(breakdown.Points), limit, HealthScore.GravityName(limit == HealthScore.CriticalCap ? Severity.Critical : Severity.High))
-                : T("Les constats retirent {0} points au total, mais chaque point de plus pèse un peu moins : cela donne {1} sur 100.", Format(breakdown.Points), breakdown.Score);
+                : breakdown.Points == 1
+                    ? T("Les constats retirent 1 point au total : cela donne {0} sur 100.", breakdown.Score)
+                    : T("Les constats retirent {0} points au total, mais chaque point de plus pèse un peu moins : cela donne {1} sur 100.", Format(breakdown.Points), breakdown.Score);
 
         var rows = breakdown.Lines
             .Select(l => new ScoreRow("−" + Format(l.Points), l.Title, T("gravité {0} · {1}", HealthScore.GravityName(l.Gravity), l.FindingId), BrushOf(l.Gravity)))
             .ToList();
         if (breakdown.OptimisationCount > 0)
         {
-            rows.Add(new ScoreRow("−" + Format(breakdown.OptimisationPoints), T("{0} optimisations possibles", breakdown.OptimisationCount),
+            rows.Add(new ScoreRow("−" + Format(breakdown.OptimisationPoints), breakdown.OptimisationCount == 1 ? T("1 optimisation possible") : T("{0} optimisations possibles", breakdown.OptimisationCount),
                 T("gravité faible · 1 point chacune, {0} points au plus pour l'ensemble", Format(HealthScore.OptimisationCap)), BrushOf(Severity.Low)));
         }
 

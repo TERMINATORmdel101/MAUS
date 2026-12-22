@@ -23,7 +23,7 @@ Pas de grande nouveauté : MAUS a été relu en entier par Claude (une IA d'Anth
   - « Tester mon PC » ne désigne plus que le grand bouton de l'accueil ; les tests poussés de l'Atelier s'appellent « Tester le matériel » ;
   - « Créer une image à partager » devient « Créer la carte de mon PC » ;
   - le module 11 s'appelle « Santé du matériel » ; « Demande de confirmation de l'UAC » devient « Demande d'autorisation de Windows (UAC) » ;
-  - une correction défaite depuis est dite « n'est plus en place » ; les modules sont cités par leur nom, plus par un code comme « M05 ».
+  - une correction défaite depuis est dite « n'est plus en place » ; dans l'Historique, une séance est « annulable » au lieu d'« active » ; les modules sont cités par leur nom, plus par un code comme « M05 ».
 - **Ce qui a changé de place** : le réglage de l'audit de la semaine est aussi dans Paramètres, onglet « Comportement » ; « Mon PC a planté » est la première carte de la page Suivi ; en mode technicien, « Redémarrer l'Explorateur » est sur l'accueil.
 - **À vérifier de votre côté** :
   - si vous n'aviez jamais choisi de langue, MAUS s'ouvre maintenant dans la langue d'affichage de Windows, et non dans celle du format des dates : les marques posées dans une autre langue sont alors à refaire ;
@@ -34,7 +34,7 @@ Pas de grande nouveauté : MAUS a été relu en entier par Claude (une IA d'Anth
 - **« Votre PC va bien » seulement si tout a été vérifié.** Sinon, MAUS écrit « Rien à réparer dans ce que MAUS a pu vérifier », et « Vérifier aussi ces points » refait le test avec votre autorisation, sans rien modifier.
 - **Un problème grave que MAUS ne corrige pas d'office** est nommé en haut, sous « À faire vous-même en priorité », avec le premier geste à faire (sauvegarder, pour un disque).
 - **« À faire vous-même »** montre l'état constaté, l'état attendu et le bouton qui ouvre la bonne page. Quand MAUS a une correction, « Voir la correction » y mène ; rien n'est appliqué sans votre accord. Ce que MAUS ne sait pas corriger seul (fin de support de Windows, définitions de Defender trop anciennes) n'est plus annoncé comme réparable.
-- **Un problème, une ligne** : vu par deux contrôles (mises à jour bloquées, Secure Boot), il n'est montré et compté qu'une fois, de l'accueil au rapport. Le bouton d'une carte et la feuille qu'il ouvre annoncent le même nombre de corrections. La feuille dit pourquoi chacune est proposée et ce qu'elle peut changer pour vous.
+- **Un problème, une ligne** : vu par deux contrôles (mises à jour bloquées, Secure Boot), il n'est montré et compté qu'une fois, de l'accueil au rapport. Le bouton d'une carte et la feuille qu'il ouvre annoncent le même nombre de corrections. La feuille dit pourquoi chacune est proposée et ce qu'elle peut changer pour vous ; si elle en compte plus que la carte n'a de lignes, elle l'explique : un même point peut demander plusieurs corrections.
 - **À la fin**, chaque correction en échec ou sans effet est nommée avec sa raison, et le redémarrage à faire est rappelé. « Voir ce qu'il reste », l'annulation et un rapport avant et après sont à portée de main.
 - **Pendant le test**, chaque étape se coche dès qu'elle est finie, et MAUS dit quand il attend la réponse de Windows Update ou votre autorisation. Sans droits administrateur, le test peut finir plus vite : MAUS n'interroge plus BitLocker, car Windows refuse toujours de répondre dans ce cas.
 - **« Envie d'aller plus loin ? »** : après un premier test, une carte présente les autres outils et porte le bouton « Plus d'outils ». Elle laisse la place tant qu'il reste, à l'écran, des corrections à faire ou un problème urgent.
@@ -46,6 +46,8 @@ Pas de grande nouveauté : MAUS a été relu en entier par Claude (une IA d'Anth
 - **« Annuler »** dit s'il faut redémarrer, rouvrir la session ou relancer l'Explorateur. « Tout annuler » laisse de côté les valeurs que vous avez changées vous-même depuis.
 - **Page Historique** : la liste s'ouvre d'elle-même dès que les droits sont ouverts ; sans droits, un bouton « Voir mes corrections » les demande. Une liste vide ou illisible n'est plus présentée comme « rien n'a été modifié ».
 - **« En place », « n'est plus en place », « non contrôlée »** : MAUS ne le dit que si un audit l'a vraiment relu, et une correction que vous avez annulée n'est plus dite défaite par Windows.
+- **Page Corrections** : chaque carte dit d'abord si la correction est recommandée ou au choix. Les corrections repliées ne sont plus toutes dites « facultatives » : MAUS compte celles qui répondent à un problème.
+- **Demande d'autorisation de Windows (UAC)** : si l'UAC et sa demande sont tous les deux coupés, MAUS dit qu'il faut les deux corrections pour que Windows demande de nouveau votre accord.
 - **Des titres en français courant**, par exemple « Réactiver un service de Windows : son ». Le nom technique reste dans les détails.
 - **Couper un antivirus, un gestionnaire de mots de passe ou un VPN au démarrage** demande toujours une confirmation de plus. MAUS ne le coche pas d'avance, sauf si le programme n'existe plus.
 - **Compte d'un autre administrateur** : MAUS ne juge plus les réglages du profil de ce compte à la place des vôtres ; ils sont en gris, avec la raison. Les réglages communs au PC restent vérifiés.
@@ -108,7 +110,8 @@ Pas de grande nouveauté : MAUS a été relu en entier par Claude (une IA d'Anth
 
 ### Affichage, accessibilité et langues
 
-- **Petits écrans et affichage agrandi** : les fenêtres tiennent dans l'écran et leurs boutons restent visibles. « Constaté » et « Attendu » se lisent sous le titre de chaque constat.
+- **Petits écrans et affichage agrandi** : les fenêtres tiennent dans l'écran et leurs boutons restent visibles. « Constaté » et « Attendu » se lisent sous le titre de chaque constat, et les valeurs attendues n'ont presque plus de chiffres internes de Windows.
+- **Thème clair** : les boutons grisés et ceux posés sur une carte grise se voient mieux.
 - **Lecteur d'écran et clavier** : la fin d'un test, d'une correction ou d'une réparation est annoncée en une phrase ; l'élément choisi au clavier se voit mieux. Les contrastes sont corrigés en thème sombre et en contraste élevé.
 - **Langues** : textes relus dans les cinq langues avec Claude, et noms des pages et des outils de Windows accordés à ceux que Windows affiche. Les quatre traductions n'ont toujours pas été relues par des personnes dont c'est la langue.
 

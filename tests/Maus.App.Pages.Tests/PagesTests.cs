@@ -292,6 +292,14 @@ public sealed class PagesTests(HiddenMaus maus) : IClassFixture<HiddenMaus>
         await ShowAsync(second, nameof(ScoreWindow));
         Assert.EndsWith($"chaque point de plus pèse un peu moins : cela donne {plain.Score} sur 100.", Find<TextBlock>((DependencyObject)second.Content).Single(t => t.Name == "Summary").Text, StringComparison.Ordinal);
         await FinishAsync();
+
+        // Un seul point, une seule optimisation : au singulier.
+        var single = HealthScore.Explain([new ModuleResult("M06", "Module", [TestBench.Finding("M06.c", FindingStatus.Improvable) with { Severity = Severity.Low }], TimeSpan.Zero)]);
+        var third = new ScoreWindow(single);
+        await ShowAsync(third, nameof(ScoreWindow));
+        Assert.Equal($"Les constats retirent 1 point au total : cela donne {single.Score} sur 100.", Find<TextBlock>((DependencyObject)third.Content).Single(t => t.Name == "Summary").Text);
+        Assert.Contains(Find<TextBlock>((DependencyObject)third.Content), t => t.Text == "1 optimisation possible");
+        await FinishAsync();
     });
 
     [Fact]

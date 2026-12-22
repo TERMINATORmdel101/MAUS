@@ -276,7 +276,7 @@ public sealed class SimpleHomeViewModel : ObservableObject
     public static string RestorePointText => ShownText.For(T("Avant, MAUS essaie de créer un point de restauration de Windows et vous prévient s'il n'y arrive pas. Ce qui est marqué « annulable » peut être défait ensuite."))!;
 
     /// <summary>« peut » : droits déjà ouverts, Windows ne demande rien. « modifier Windows » : la même phrase sert pour Optimiser.</summary>
-    public static string PermissionText => T("Windows peut vous demander l'autorisation : c'est normal, MAUS en a besoin pour modifier Windows.");
+    public static string PermissionText => ShownText.For(T("Windows peut vous demander l'autorisation : c'est normal, MAUS en a besoin pour modifier Windows."))!;
 
     /// <summary>« Certains » : d'autres points restent non vérifiés même avec l'autorisation (matériel absent, lecture impossible).</summary>
     public static string CheckRestIntro => T("Certains points ne se lisent qu'avec l'autorisation de Windows, qui peut vous être demandée. MAUS refait alors le test, sans rien modifier.");
