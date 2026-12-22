@@ -59,10 +59,10 @@ Déjà écrit, pas encore publié.
 - **Pare-feu coupé par une ancienne stratégie** : quand elle est seule, elle coupe le réseau public en plus du réseau privé, et le constat cite maintenant les deux.
 - « Pourquoi mon PC est lent ? » le dit quand une partie des programmes lancés avec Windows n'a pas pu être lue.
 - L'Historique ne dit plus « Windows n'en tient pas compte » d'une correction en place que le dernier audit trouve conforme.
-- - **Un « voulu » posé ou retiré pendant un audit n'est plus oublié à la fin de cet audit.** MAUS le dit tout de suite, garde sa réponse affichée, puis relit ce seul point. Si l'audit est parti sans les droits administrateur, il dit que le choix compte à partir du prochain. Même chose pour le profil Game Bar et le choix du portable.
+- **Un « voulu » posé ou retiré pendant un audit n'est plus oublié à la fin de cet audit.** MAUS le dit tout de suite, garde sa réponse affichée, puis relit ce seul point. Si l'audit est parti sans les droits administrateur, il dit que le choix compte à partir du prochain. Même chose pour le profil Game Bar et le choix du portable.
 - - Marquer « voulu » un point pendant que MAUS le corrige ne fait plus dire « Confirmé » à une correction qui n'a pas pris.
 - - Si le moteur administrateur s'arrête juste après un « voulu », MAUS le dit dans la page, sans fenêtre d'erreur. Le choix reste enregistré.
-- - **Aides pour voir, lire et écrire** : au démarrage, MAUS reconnaît des lecteurs d'écran, des loupes, des logiciels de dictée et d'aide à l'écriture (NVDA, JAWS, ZoomText, Fusion, SuperNova, Dragon, Read&Write, ClaroRead, Antidote, Grammarly). Il dit ce que l'on perd en les coupant et ne les coche pas d'avance, sauf si le programme n'existe plus.
+- **Aides pour voir, lire et écrire** : au démarrage, MAUS reconnaît des lecteurs d'écran, des loupes, des logiciels de dictée et d'aide à l'écriture (NVDA, JAWS, ZoomText, Fusion, SuperNova, Dragon, Read&Write, ClaroRead, Antidote, Grammarly). Il dit ce que l'on perd en les coupant et ne les coche pas d'avance, sauf si le programme n'existe plus.
 
 ### Atelier
 
@@ -103,7 +103,7 @@ Déjà écrit, pas encore publié.
 - **Des lignes plus courtes** : les cartes des Constats et des Corrections ne dépassent plus une largeur facile à lire. Les plus petits textes grandissent un peu (de 11 à 12). Le risque, la note « peut revenir » et le conseil ne sont plus en italique.
 - **Ctrl avec « + » ou « - »** change la taille de l'affichage, comme Ctrl + molette. « Taille de l'affichage » propose aussi 150 %.
 - **Lecteur d'écran** : la touche H du Narrateur va de titre en titre ; les boutons qui se répètent (« Corriger », « C'est voulu », « Annuler »…) disent de quoi ils parlent ; « Détails techniques » est annoncé « développé » ou « réduit ».
-- - **Affichage à 150 %** : l'accueil complet, la page Stockage, la liste des modules et le classement du benchmark passent à la ligne au lieu de couper les mots.
+- **Affichage à 150 %** : l'accueil complet, la page Stockage, la liste des modules et le classement du benchmark passent à la ligne au lieu de couper les mots.
 
 ### Écrire à l'auteur
 
