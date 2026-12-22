@@ -236,10 +236,12 @@ public sealed partial class MemoryModule : IAuditModule
                 T("Mémoire LPDDR soudée : sa répartition entre canaux est fixée par le fabricant du PC."));
         }
 
-        if (dimms.Count == 1 && hardware.Cpu.Vendor == HardwareVendor.Intel && SingleChannelIntelCpu().IsMatch(hardware.Cpu.Name))
+        var singleChannelCpu = hardware.Cpu.Vendor == HardwareVendor.Intel && SingleChannelIntelCpu().IsMatch(hardware.Cpu.Name);
+        Finding SingleChannelByDesign(string current) => Channel(FindingStatus.Info, Severity.Info, current, null,
+            T("Le processeur de ce PC ne gère qu'un seul canal de mémoire, d'après la fiche d'Intel : le simple canal est normal. Il n'y a rien à régler."));
+        if (dimms.Count == 1 && singleChannelCpu)
         {
-            return Channel(FindingStatus.Info, Severity.Info, T("1 barrette ({0}) : simple canal", slots), null,
-                T("Le processeur de ce PC ne gère qu'un seul canal de mémoire, d'après la fiche d'Intel : le simple canal est normal. Il n'y a rien à régler."));
+            return SingleChannelByDesign(T("1 barrette ({0}) : simple canal", slots));
         }
 
         // Nombre d'emplacements inconnu, ou deux et plus : le conseil d'ajouter une barrette reste.
@@ -264,13 +266,19 @@ public sealed partial class MemoryModule : IAuditModule
         var channels = dimms.Select(d => d.Channel).ToList();
         if (channels.Any(c => c is null))
         {
+            var unknownLayout = T("{0} barrettes ({1})", dimms.Count, slots);
+            if (singleChannelCpu)
+            {
+                return SingleChannelByDesign(unknownLayout);
+            }
+
             return new Finding
             {
                 Id = ChannelId,
                 Title = ChannelTitle,
                 Category = LayoutCategory,
                 Status = FindingStatus.Unknown,
-                Current = T("{0} barrettes ({1})", dimms.Count, slots),
+                Current = unknownLayout,
                 Expected = T("réparties sur deux canaux"),
                 Explanation = T("Le nom des emplacements publié par le BIOS ne permet pas de savoir sur quel canal se trouve chaque barrette."),
             };
@@ -279,19 +287,32 @@ public sealed partial class MemoryModule : IAuditModule
         var distinct = channels.Distinct(StringComparer.Ordinal).Count();
         if (distinct == 1)
         {
-            return Channel(FindingStatus.Warning, Severity.Medium, T("{0} barrettes sur le même canal ({1})", dimms.Count, slots), T("réparties sur deux canaux"),
+            var current = T("{0} barrettes sur le même canal ({1})", dimms.Count, slots);
+            if (singleChannelCpu)
+            {
+                return SingleChannelByDesign(current);
+            }
+
+            return Channel(FindingStatus.Warning, Severity.Medium, current, T("réparties sur deux canaux"),
                 explanation,
                 T("Déplacez une barrette vers l'autre canal en suivant le manuel de la carte mère (en général les emplacements A2 et B2, " +
                 "soit le 2e et le 4e en partant du processeur). Éteignez et débranchez le PC avant de manipuler la mémoire."));
         }
 
+        // Le BIOS peut nommer deux canaux alors que le processeur n'en a qu'un : la fiche du processeur l'emporte.
+        var spread = T("{0} barrettes sur {1} canaux ({2})", dimms.Count, distinct, slots);
+        if (singleChannelCpu)
+        {
+            return SingleChannelByDesign(spread);
+        }
+
         if (dimms.Count % 2 == 1)
         {
-            return Channel(FindingStatus.Info, Severity.Info, T("{0} barrettes sur {1} canaux ({2})", dimms.Count, distinct, slots), T("nombre pair de barrettes"),
+            return Channel(FindingStatus.Info, Severity.Info, spread, T("nombre pair de barrettes"),
                 T("Avec un nombre impair de barrettes, une partie de la mémoire fonctionne en simple canal."));
         }
 
-        return Channel(FindingStatus.Ok, Severity.Medium, T("{0} barrettes sur {1} canaux ({2})", dimms.Count, distinct, slots), T("réparties sur deux canaux"), explanation);
+        return Channel(FindingStatus.Ok, Severity.Medium, spread, T("réparties sur deux canaux"), explanation);
     }
 
     private static Finding? DetectMixedKit(List<Dimm> dimms)

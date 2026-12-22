@@ -1458,6 +1458,8 @@
                                             </Border>
                                             <TextBlock Text="{Binding Category}" Style="{StaticResource SectionLabel}" Margin="0,8,0,2" />
                                             <TextBlock Text="{Binding What}" TextWrapping="Wrap" />
+                                            <TextBlock Text="{x:Static app:Ui.PublisherLabel}" Style="{StaticResource SectionLabel}" TextWrapping="Wrap" Margin="0,10,0,2" />
+                                            <TextBlock Text="{Binding Publisher, IsAsync=True, FallbackValue=…}" TextWrapping="Wrap" FontSize="{StaticResource FontSizeSmall}" />
                                             <TextBlock Text="{x:Static app:Ui.LocationLabel}" Style="{StaticResource SectionLabel}" Margin="0,10,0,2" />
                                             <TextBox Text="{Binding Location, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap" FontSize="{StaticResource FontSizeSmall}" />
                                             <TextBlock FontSize="{StaticResource FontSizeSmall}" Style="{StaticResource Muted}" Margin="0,8,0,0">

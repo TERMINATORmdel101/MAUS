@@ -116,6 +116,7 @@ public sealed class StartupAppsModule : Fixes.IFixableModule
             }
 
             var match = Catalog.Value.Match(entry.MatchName, entry.Executable is null ? null : StartupParsers.FileNameOf(entry.Executable), entry.PackageName);
+            var orphan = !entry.ProgramUncertain && IsOrphan(context.Files, entry.Executable, windowsDirectory);
             changes.Add(new Fixes.PlannedChange
             {
                 Id = finding.Id,
@@ -123,11 +124,13 @@ public sealed class StartupAppsModule : Fixes.IFixableModule
                 Title = T("Ne plus lancer au démarrage : {0}", finding.Title),
                 Description = T("Désactive l'entrée comme le Gestionnaire des tâches, sans rien désinstaller : l'application se lance toujours quand vous l'ouvrez.") +
                               // Un service cloud reconnu ne se désactive pas ici : à cet endroit, l'entrée n'en porte que le nom, ou son programme n'existe plus.
-                              (match is { Family.Advice: not StartupAdvice.KeepIfUsed } known ? T(" Vous perdez : {0}.", T(known.Family.Loses)) : string.Empty),
+                              (match is { Family.Advice: not StartupAdvice.KeepIfUsed } known && !orphan ? T(" Vous perdez : {0}.", T(known.Family.Loses)) : string.Empty),
                 Category = finding.Category,
                 Gain = T("Ouverture de session plus rapide, moins de mémoire occupée en arrière-plan."),
                 Recommended = finding.Status == FindingStatus.Improvable,
-                EngineQuestion = IsSecuritySoftware(match) ? T("Ne plus lancer au démarrage : {0} ? C'est un logiciel de sécurité : il peut ne plus vous protéger dès l'ouverture de session.", Fixes.SensitiveSettings.Shown(finding.Title)) : null,
+                EngineQuestion = !IsSecuritySoftware(match) ? null
+                    : orphan ? T("Ne plus lancer au démarrage : {0} ? Cette entrée porte le nom d'un logiciel de sécurité, mais le programme qu'elle doit lancer n'est plus à l'endroit indiqué : elle ne lance plus rien.", Fixes.SensitiveSettings.Shown(finding.Title))
+                    : T("Ne plus lancer au démarrage : {0} ? C'est un logiciel de sécurité : il peut ne plus vous protéger dès l'ouverture de session.", Fixes.SensitiveSettings.Shown(finding.Title)),
                 Writes =
                 [
                     new Fixes.SettingWrite(
@@ -226,11 +229,19 @@ public sealed class StartupAppsModule : Fixes.IFixableModule
                 var approval = source.ApprovedKey is null
                     ? new ApprovalState(true, null)
                     : StartupParsers.ParseApproval(ReadApproval(registry, source.Hive, source.ApprovedKey, name));
-                var (executable, arguments) = StartupParsers.SplitCommand(_environment.Expand(command), path => SafeExists(files, path) == true);
+                var expanded = _environment.Expand(command);
+                var refused = false;
+                var (executable, arguments) = StartupParsers.SplitCommand(expanded, path =>
+                {
+                    var present = SafeExists(files, path);
+                    refused |= present is null;
+                    return present == true;
+                });
                 entries.Add(new StartupEntry(source.Id, source.Label, name, name, command, executable, arguments, approval, source.ApprovedKey is null, null, null)
                 {
                     ApprovalHive = source.Hive,
                     ApprovalKey = source.ApprovedKey,
+                    ProgramUncertain = refused || StartupParsers.IsAmbiguous(expanded, executable),
                 });
             }
         }
@@ -240,7 +251,8 @@ public sealed class StartupAppsModule : Fixes.IFixableModule
         }
     }
 
-    private static byte[]? ReadApproval(IRegistryReader registry, RegistryHive hive, string approvedKey, string name) =>
+    /// <summary>Valeur <c>StartupApproved</c> d'une entrée, lue aussi par le Module 1 ; <c>null</c> si elle est absente ou illisible (entrée active).</summary>
+    internal static byte[]? ReadApproval(IRegistryReader registry, RegistryHive hive, string approvedKey, string name) =>
         RegistryReaderExtensions.OrNull(() => registry.GetBinary(hive, $@"{ApprovedPath}\{approvedKey}", name));
 
     private void ReadFolderSource(AuditContext context, string id, string label, string? folder, RegistryHive approvalHive, List<StartupEntry> entries, List<Finding> findings)
@@ -329,7 +341,7 @@ public sealed class StartupAppsModule : Fixes.IFixableModule
     {
         var executable = string.IsNullOrWhiteSpace(entry.Executable) ? null : entry.Executable;
         var fileName = executable is null ? null : StartupParsers.FileNameOf(executable);
-        var isLocalPath = executable is not null && Path.IsPathFullyQualified(executable) && !Maus.Core.Platform.FinalPath.IsRemote(executable);
+        var isLocalPath = IsLocalPath(executable);
         bool? found = isLocalPath ? SafeExists(files, executable!) : null;
         var (company, product, _) = found == true ? SafeVersionInfo(files, executable!) : (null, null, null);
         company = string.IsNullOrWhiteSpace(company) ? entry.Publisher : company.Trim();
@@ -353,8 +365,7 @@ public sealed class StartupAppsModule : Fixes.IFixableModule
 
         var suspicion = executable is null ? null : StartupParsers.SuspicionReason(executable, entry.Arguments, company);
 
-        // Orphelin seulement si le fichier est lu absent sur un lecteur présent : erreur de lecture ou disque débranché ne prouvent rien.
-        var orphan = found == false && !IsUnder(executable!, windowsDirectory) && SafeRootExists(files, executable!);
+        var orphan = IsOrphan(files, executable, windowsDirectory);
         var displayName = match is { } catalogued
             ? T(catalogued.App.Name)
             : string.IsNullOrWhiteSpace(product) ? entry.PackageName ?? entry.Name : product.Trim();
@@ -815,6 +826,13 @@ public sealed class StartupAppsModule : Fixes.IFixableModule
         };
     }
 
+    private static bool IsLocalPath([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] string? executable) =>
+        executable is not null && Path.IsPathFullyQualified(executable) && !FinalPath.IsRemote(executable);
+
+    /// <summary>Orphelin seulement si le fichier est lu absent sur un lecteur présent : erreur de lecture ou disque débranché ne prouvent rien.</summary>
+    private static bool IsOrphan(IFileSystemReader files, string? executable, string windowsDirectory) =>
+        IsLocalPath(executable) && SafeExists(files, executable) == false && !IsUnder(executable, windowsDirectory) && SafeRootExists(files, executable);
+
     /// <summary>Le fichier existe-t-il ? <c>null</c> si la lecture a échoué : ce n'est pas une absence.</summary>
     private static bool? SafeExists(IFileSystemReader files, string path)
     {
@@ -910,5 +928,11 @@ public sealed class StartupAppsModule : Fixes.IFixableModule
 
         /// <summary>Raccourci dont la cible n'a pas pu être lue : MAUS ne peut pas dire ce qu'il lance.</summary>
         public bool UnreadableShortcut { get; init; }
+
+        /// <summary>
+        /// Commande sans guillemets que rien ne permet de découper sûrement, ou chemin que Windows a refusé de lire : si le programme retenu
+        /// est absent, cela ne prouve pas que celui de l'entrée l'est.
+        /// </summary>
+        public bool ProgramUncertain { get; init; }
     }
 }

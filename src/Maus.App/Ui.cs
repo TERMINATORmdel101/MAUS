@@ -651,6 +651,8 @@ public static class Ui
 
     public static string StartedLabel => T("Démarré le");
 
+    public static string PublisherLabel => T("Éditeur indiqué par le fichier, non vérifié");
+
     public static string LocationLabel => T("Emplacement");
 
     public static string CpuTestTitle => T("Processeur : stabilité et performance");

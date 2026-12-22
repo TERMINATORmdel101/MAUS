@@ -842,6 +842,84 @@ public class RiskyChangesAuditModuleTests
         Assert.Contains(@"\\serveur\profil\Startup", redirected.Current, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task A_disabled_startup_entry_is_quoted_but_no_longer_counted()
+    {
+        const string approved = @"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved";
+        const string steam = @"C:\Program Files (x86)\Steam\steam.exe";
+        const string tool = @"C:\Outils\outil.exe";
+        const string old = @"C:\Outils\ancien.exe";
+        const string script = M12Startup.FakeStartupEnvironment.CommonFolder + @"\copie.cmd";
+        byte[] off = [0x03, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+        var pc = new M01Pc();
+        pc.Files.AddFile(tool).AddFile(old).AddFile(script);
+        pc.Registry.Set(Hkcu, M01Pc.HkcuRun, "Outil", tool)
+            .Set(Hklm, @"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Run", "Ancien", old);
+        foreach (var file in new[] { steam, tool, old, script })
+        {
+            pc.Signatures.Statuses[file] = SignatureStatus.Unsigned;
+        }
+
+        var before = await pc.RunAsync("M01.unsigned-startup");
+        Assert.StartsWith("4 programme(s) non signé(s) : ", before.Current, StringComparison.Ordinal);
+        Assert.Null(before.FormerCurrent);
+        var marked = Maus.Core.Preferences.UserPreferences.Default.Acknowledge(before, DateTimeOffset.UnixEpoch);
+
+        // Trois entrées désactivées, chacune dans la sous-clé que lit aussi le Module 12.
+        pc.Registry.Set(Hkcu, approved + @"\Run", "Outil", off)
+            .Set(Hklm, approved + @"\Run32", "Ancien", off)
+            .Set(Hklm, approved + @"\StartupFolder", "copie.cmd", off);
+        var partly = await pc.RunAsync("M01.unsigned-startup");
+        Assert.Equal(FindingStatus.Warning, partly.Status);
+        Assert.StartsWith($"1 programme(s) non signé(s) : Steam ({steam}) ; 3 entrée(s) désactivée(s), non comptée(s) : ", partly.Current, StringComparison.Ordinal);
+        Assert.Contains($"Outil ({tool})", partly.Current, StringComparison.Ordinal);
+        Assert.NotNull(marked.AcknowledgementFor(partly));
+
+        // Un programme de plus n'est pas la situation marquée.
+        pc.Registry.Set(Hkcu, M01Pc.HkcuRun, "Autre", tool);
+        Assert.Null(marked.AcknowledgementFor(await pc.RunAsync("M01.unsigned-startup")));
+        pc.Registry.Set(Hkcu, approved + @"\Run", "Autre", off);
+
+        // Plus rien d'actif à signaler : conforme, et les entrées désactivées restent citées.
+        pc.Registry.Set(Hkcu, approved + @"\Run", "Steam", off);
+        var none = await pc.RunAsync("M01.unsigned-startup");
+        Assert.Equal(FindingStatus.Ok, none.Status);
+        Assert.Contains("5 entrée(s) désactivée(s), non comptée(s) : ", none.Current, StringComparison.Ordinal);
+        Assert.Contains("ne se lancent plus", none.Explanation, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_startup_entry_whose_state_is_unreadable_still_counts()
+    {
+        const string approved = @"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
+        var pc = new M01Pc();
+        pc.Signatures.Statuses[@"C:\Program Files (x86)\Steam\steam.exe"] = SignatureStatus.Unsigned;
+        pc.Registry.Set(Hkcu, approved, "Steam", new byte[] { 0x03, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }).Deny(Hkcu, approved);
+
+        var finding = await pc.RunAsync("M01.unsigned-startup");
+
+        Assert.Equal(FindingStatus.Warning, finding.Status);
+        Assert.DoesNotContain("désactivée", finding.Current, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task An_unread_startup_key_is_named_and_never_gives_all_signed()
+    {
+        var pc = new M01Pc();
+        pc.Registry.Deny(Hklm, M01Pc.HklmRun);
+
+        var clean = await pc.RunAsync("M01.unsigned-startup");
+        Assert.Equal(FindingStatus.Unknown, clean.Status);
+        Assert.Contains("registre de la machine (Run)", clean.Explanation, StringComparison.Ordinal);
+
+        // Un programme à signaler le reste, avec le même « Constaté » : seule l'explication dit ce qui manque.
+        pc.Signatures.Statuses[@"C:\Program Files (x86)\Steam\steam.exe"] = SignatureStatus.Unsigned;
+        var unsigned = await pc.RunAsync("M01.unsigned-startup");
+        Assert.Equal(FindingStatus.Warning, unsigned.Status);
+        Assert.Equal(@"1 programme(s) non signé(s) : Steam (C:\Program Files (x86)\Steam\steam.exe)", unsigned.Current);
+        Assert.Contains("registre de la machine (Run)", unsigned.Explanation, StringComparison.Ordinal);
+    }
+
     private sealed class UnreadableFolder(FakeFiles files, string folder, Exception error) : IFileSystemReader
     {
         public bool FileExists(string path) => files.FileExists(path);

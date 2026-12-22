@@ -231,6 +231,42 @@ public class MemoryModuleTests
         Assert.Contains("même canal", channel.Current);
     }
 
+    [Theory]
+    [InlineData("Intel(R) N100")]
+    [InlineData("Intel(R) Core(TM) i3-N305")]
+    public async Task Two_modules_on_the_same_channel_are_normal_with_a_single_channel_processor(string cpu)
+    {
+        var miniPc = IntelDesktop with { Cpu = new CpuInfo(cpu, HardwareVendor.Intel, 4, 4), Gpus = [] };
+
+        var channel = Single(await Detect(miniPc,
+            Dimm("ChannelA-DIMM0", "BANK 0", "CMK16GX4M2B3200C16", 3200, 3200),
+            Dimm("ChannelA-DIMM1", "BANK 1", "CMK16GX4M2B3200C16", 3200, 3200)), "M10.dual-channel");
+
+        Assert.Equal(FindingStatus.Info, channel.Status);
+        Assert.Equal("2 barrettes sur le même canal (ChannelA-DIMM0, ChannelA-DIMM1)", channel.Current);
+        Assert.Null(channel.Advice);
+        Assert.Null(channel.Expected);
+        Assert.Contains("un seul canal", channel.Explanation, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("DIMM 0", "DIMM 1", "2 barrettes (DIMM 0, DIMM 1)")]
+    [InlineData("DIMM_A1", "DIMM_B1", "2 barrettes sur 2 canaux (DIMM_A1, DIMM_B1)")]
+    public async Task A_single_channel_processor_is_never_expected_to_use_two_channels(string first, string second, string current)
+    {
+        var miniPc = IntelDesktop with { Cpu = new CpuInfo("Intel(R) N100", HardwareVendor.Intel, 4, 4), Gpus = [] };
+
+        var channel = Single(await Detect(miniPc,
+            Dimm(first, "BANK 0", "CMK16GX4M2B3200C16", 3200, 3200),
+            Dimm(second, "BANK 1", "CMK16GX4M2B3200C16", 3200, 3200)), "M10.dual-channel");
+
+        Assert.Equal(FindingStatus.Info, channel.Status);
+        Assert.Equal(current, channel.Current);
+        Assert.Null(channel.Expected);
+        Assert.Null(channel.Advice);
+        Assert.Contains("un seul canal", channel.Explanation, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task Four_modules_on_two_channels_are_compliant()
     {

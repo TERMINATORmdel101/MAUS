@@ -159,6 +159,19 @@ public class GpuParsersTests
     }
 
     [Theory]
+    [InlineData("46D0")] // N200, i3-N300 et i3-N305.
+    [InlineData("46D1")] // N100.
+    [InlineData("46D2")] // N95.
+    public void Uhd_graphics_without_a_number_is_sorted_by_the_pci_identifier(string device)
+    {
+        const string name = "Intel(R) UHD Graphics";
+        var catalog = GpuDriverCatalog.Default;
+
+        Assert.Equal("intel-11-14", catalog.FindBranch(HardwareVendor.Intel, name, $@"PCI\VEN_8086&DEV_{device}&SUBSYS_00000000&REV_00\3&11583659&0&10")?.Id);
+        Assert.Null(catalog.FindBranch(HardwareVendor.Intel, name));
+    }
+
+    [Theory]
     [InlineData(HardwareVendor.Intel, "Intel(R) HD Graphics 500", "intel-7-10")]
     [InlineData(HardwareVendor.Intel, "Intel(R) HD Graphics 505", "intel-7-10")]
     [InlineData(HardwareVendor.Intel, "Intel(R) HD Graphics 620", "intel-7-10")]

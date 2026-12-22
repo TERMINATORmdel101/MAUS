@@ -189,7 +189,7 @@ public sealed class DisplayModule : IAuditModule
         // En HDR avec des couleurs complètes, une fréquence plus basse peut être un choix délibéré pour éviter le 4:2:2.
         var deliberateHdr = color is { HdrActive: true } && !DisplayParsers.IsChromaSubsampled(color.Encoding);
         var severity = deliberateHdr ? Severity.Low : Severity.Medium;
-        var advice = T("Paramètres > Système > Écran > Écran avancé (ms-settings:display-advanced) : choisissez {0} Hz. " +
+        var advice = T("Paramètres > Système > Écran > Écran avancé : choisissez {0} Hz. " +
                      "Si l'écran ne propose pas cette valeur, vérifiez le câble (DisplayPort ou HDMI certifié) et le menu de l'écran.", max);
         if (deliberateHdr)
         {

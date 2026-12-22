@@ -72,7 +72,12 @@ public static class GpuClassifier
 
     /// <summary>
     /// Estimation par le nom : iGPU Intel (sauf Arc A et B dédiées), « Radeon Graphics » sans numéro de modèle chez AMD
-    /// (la Radeon VII et la Radeon Pro VII sont des cartes dédiées).
+    /// (la Radeon VII et la Radeon Pro VII sont des cartes dédiées). « Radeon RX Vega » tout court est le nom des Vega 56 et 64, et
+    /// « Radeon HD 7900 Series » celui des HD 7900 (liste amdgpu.ids du projet Mesa, 687F et 6798 à 679B ; mêmes noms sous Windows dans la
+    /// base de pilotes de Treexy, lues le 22/12/2026). Les puces intégrées portent un numéro après « Vega » (« Vega 8 Graphics »).
+    /// Même liste pour les HD 7700, 7800 et 8500 à 8900, les R5, R7 et R9 « M » des portables, les FirePro W et S et la Vega Frontier
+    /// Edition. Un D ou un G après le numéro (HD 8670D, HD 8650G) désigne une puce intégrée (fiches Notebookcheck, lues le 22/12/2026).
+    /// La RX Vega M a ses 4 Go de mémoire à elle, à côté de la puce Intel intégrée (fiche Intel du i7-8809G et TechRadar, lues le 22/12/2026).
     /// </summary>
     public static bool IsLikelyIntegrated(HardwareVendor vendor, string? name)
     {
@@ -81,7 +86,8 @@ public static class GpuClassifier
         {
             HardwareVendor.Nvidia => false,
             HardwareVendor.Intel => !Regex.IsMatch(text, @"Arc(\(TM\))?\s+(Pro\s+)?[AB]\d{2,3}", RegexOptions.IgnoreCase),
-            HardwareVendor.Amd => !Regex.IsMatch(text, @"\b(RX|R[579]|Pro\s+WX?)\s*\d|\bRX\s+Vega\s+(56|64)\b|\bRadeon(\(TM\)|™)?\s+(Pro\s+)?VII\b", RegexOptions.IgnoreCase),
+            HardwareVendor.Amd => !Regex.IsMatch(text, @"\b(RX|R[579]|Pro\s+WX?)\s*\d|\bR[579]\s+M\d|\bRX\s+Vega(\s+(56|64)\b|\s*$)|\bVega\s+(M\s+G[HL]|Frontier)\b" +
+                @"|\bHD\s*(7[789]|8[5-9])\d0(?![DG])|\bFirePro\s+[WS]\d|\bRadeon(\(TM\)|™)?\s+(Pro\s+)?VII\b", RegexOptions.IgnoreCase),
             _ => false,
         };
     }

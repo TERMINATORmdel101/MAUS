@@ -11,6 +11,8 @@
   // « deviceIds » : identifiants PCI essayés avant le nom, car « Intel(R) Graphics » tout court désigne plusieurs familles. Lus le 22/12/2026
   // sur les fiches d'Intel : 46D3 (N250, Core 3 N350 et N355), 46D4 (N150), A7AC (Core 5 120U), A7AD (Core 3 100U). La page du pilote 11e-14e
   // cite leurs familles (Twin Lake, Raptor Lake-U Refresh), celle du pilote Arc et Core Ultra ne les cite pas.
+  // Même jour, même source, pour les puces nommées « Intel(R) UHD Graphics » sans numéro : 46D0 (N200, i3-N300 et i3-N305), 46D1 (N100),
+  // 46D2 (N95). Leur famille, Alder Lake-N, est citée par la page du pilote 11e-14e.
   // GeForce 920M : puce Kepler, dans la liste 470.xx de NVIDIA (nvidia.com, « Legacy GPU ») ; la 920MX est dans la liste 580.xx.
   // Intel 7e à 10e génération : la page du pilote ne cite ni la 5e, ni la 6e génération (HD Graphics 510 à 530, 5300 à 6000, Iris Pro) ; elle
   // cite Apollo Lake, dont les puces sont les HD Graphics 500 et 505 (fiches d'Intel des Celeron N3350 et Pentium N4200).
@@ -90,7 +92,7 @@
       "vendor": "Intel",
       "label": "Intel 11e à 14e génération (maintenance trimestrielle)",
       "namePattern": "Iris\\(R\\)\\s*Xe|Iris\\s*Xe|UHD\\s*Graphics\\s*(7[1-7]0|P7\\d0)",
-      "deviceIds": [ "46D3", "46D4", "A7AC", "A7AD" ],
+      "deviceIds": [ "46D0", "46D1", "46D2", "46D3", "46D4", "A7AC", "A7AD" ],
       "scheme": "WindowsDriver",
       "latestVersion": "32.0.101.7095",
       "latestDriverVersion": "32.0.101.7095",

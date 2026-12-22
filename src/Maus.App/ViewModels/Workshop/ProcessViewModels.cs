@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Globalization;
+using Maus.Core.Platform;
 using Maus.Core.Workshop;
 using static Maus.Core.Localization.Texts;
 
@@ -9,6 +10,8 @@ namespace Maus.App.ViewModels.Workshop;
 public sealed class ProcessRowViewModel(ProcessSample sample, ProcessCatalog catalog, SystemFolders folders) : ObservableObject
 {
     public override string ToString() => Name;
+
+    private static readonly LocalFileSystemReader Files = new();
 
     private (string Category, string What) _explained = catalog.Explain(sample, folders);
 
@@ -51,6 +54,7 @@ public sealed class ProcessRowViewModel(ProcessSample sample, ProcessCatalog cat
             OnPropertyChanged(nameof(Category));
             OnPropertyChanged(nameof(What));
             OnPropertyChanged(nameof(Location));
+            OnPropertyChanged(nameof(Publisher));
         }
     }
 
@@ -79,6 +83,9 @@ public sealed class ProcessRowViewModel(ProcessSample sample, ProcessCatalog cat
     public string Category => _explained.Category;
 
     public string What => _explained.What;
+
+    /// <summary>Lu dans le fichier à la demande : seule la fiche du processus choisi l'affiche.</summary>
+    public string Publisher => ProcessRules.DeclaredPublisher(Sample.Path, Files);
 
     public string Location => Sample.Path ?? T("emplacement protégé (processus système)");
 

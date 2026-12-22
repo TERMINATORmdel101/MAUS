@@ -346,6 +346,9 @@ public class WindowsHealthModuleTests
         Assert.Contains("Ntfs 55", disk.Current, StringComparison.Ordinal);
         Assert.Contains(@"\Device\Harddisk1\DR6", disk.Current, StringComparison.Ordinal);
         Assert.Contains("Module 11", disk.Advice, StringComparison.Ordinal);
+
+        // Le Module 11 le dit aussi : il ne lit pas les secteurs d'un disque dur.
+        Assert.Contains("Sur un disque dur, il ne lit pas les secteurs", disk.Advice, StringComparison.Ordinal);
         Assert.False(disk.Fixable);
     }
 
@@ -406,6 +409,7 @@ public class WindowsHealthModuleTests
         Assert.Equal(FindingStatus.Warning, repeated.Status);
         Assert.Equal("3 réinitialisations en 30 jours : storahci ×1, stornvme ×2", repeated.Current);
         Assert.Contains("Module 11", repeated.Advice, StringComparison.Ordinal);
+        Assert.Contains("Pour un disque dur, « sain » ne suffit pas", repeated.Advice, StringComparison.Ordinal);
         Assert.False(repeated.Fixable);
         Assert.Equal(FindingStatus.Ok, Get(findings, "M02.disk-errors").Status);
     }
@@ -684,7 +688,8 @@ public class WindowsHealthModuleTests
         Assert.Equal("0x0000BEEF", HealthParsers.DescribeBugcheck(0xBEEF));
         Assert.Contains("Module 15", HealthParsers.BugcheckHint(0x124), StringComparison.Ordinal);
         Assert.Null(HealthParsers.BugcheckHint(0xBEEF));
-        Assert.Contains("Module 11", HealthParsers.BugcheckHint(0x7A), StringComparison.Ordinal);
+        Assert.All([0x24, 0x77, 0x7A], code =>
+            Assert.Contains("Module 11 ; pour un disque dur, « sain » ne suffit pas", HealthParsers.BugcheckHint(code), StringComparison.Ordinal));
         Assert.DoesNotContain("disque", HealthParsers.BugcheckHint(0x154), StringComparison.Ordinal);
         Assert.Equal("0x0000007A", HealthParsers.DescribeBugcheck(0x7A));
         Assert.Equal("0x0000007A (KERNEL_DATA_INPAGE_ERROR)", HealthParsers.DescribeBugcheckInFull(0x7A));

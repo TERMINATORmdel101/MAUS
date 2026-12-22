@@ -64,6 +64,7 @@ public class DisplayModuleTests
         Assert.Contains("accepte 165 Hz mais tourne à 60 Hz", refresh.Explanation, StringComparison.Ordinal);
         Assert.True(refresh.Fixable);
         Assert.Equal("ms-settings:display-advanced", refresh.SettingsPage);
+        Assert.StartsWith("Paramètres > Système > Écran > Écran avancé : choisissez 165 Hz.", refresh.Advice, StringComparison.Ordinal);
         Assert.Null(Get(findings, "M14.hdr.display-1").SettingsPage);
     }
 

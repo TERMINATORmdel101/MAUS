@@ -14,6 +14,12 @@ public interface IFileSystemReader
     /// </summary>
     bool? IsFilePresent(string path) => FileExists(path);
 
+    /// <summary>
+    /// Le contenu du fichier se laisse-t-il ouvrir en lecture ? <see cref="GetVersionInfo"/> rend le même résultat vide pour un fichier
+    /// refusé et pour un fichier sans éditeur : ceci les distingue.
+    /// </summary>
+    bool CanReadContent(string path) => true;
+
     bool DirectoryExists(string path);
 
     /// <exception cref="MausAccessDeniedException">Lecture refusée.</exception>
@@ -53,6 +59,19 @@ public sealed class LocalFileSystemReader : IFileSystemReader
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
         {
             return null;
+        }
+    }
+
+    public bool CanReadContent(string path)
+    {
+        try
+        {
+            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            return false;
         }
     }
 

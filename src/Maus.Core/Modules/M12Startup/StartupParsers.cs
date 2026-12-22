@@ -130,6 +130,17 @@ internal static partial class StartupParsers
         return SplitCommand(command);
     }
 
+    /// <summary>
+    /// Vrai si la commande, sans guillemets et avec des espaces, a été coupée sans extension de programme reconnue : l'exécutable retenu peut
+    /// n'être que le début du chemin (« C:\Program »). À n'utiliser que si cet exécutable est absent.
+    /// </summary>
+    public static bool IsAmbiguous(string? command, string executable)
+    {
+        var text = command?.Trim() ?? string.Empty;
+        return text.Length > 0 && text[0] != '"' && text.Contains(' ', StringComparison.Ordinal)
+            && (text.Length > MaxCommandLength || !UnquotedExecutable().IsMatch(executable));
+    }
+
     /// <summary>Nom de fichier d'un chemin, sans lever d'exception sur les caractères invalides.</summary>
     public static string FileNameOf(string path)
     {

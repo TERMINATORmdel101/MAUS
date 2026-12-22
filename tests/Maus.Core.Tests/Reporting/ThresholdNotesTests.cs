@@ -47,6 +47,9 @@ public sealed class ThresholdNotesTests
         Assert.Contains("35 jours", ThresholdNotes.For("M01.wu-pause"), StringComparison.Ordinal);
         Assert.Contains("defrag", ThresholdNotes.For("M11.free-space"), StringComparison.Ordinal);
         Assert.Contains("15 %", ThresholdNotes.For("M11.free-space"), StringComparison.Ordinal);
+
+        // La règle de defrag vise les disques durs : pour un SSD, le même seuil est un choix de MAUS.
+        Assert.Contains("Pour un SSD, c'est une valeur choisie par MAUS", ThresholdNotes.For("M11.free-space"), StringComparison.Ordinal);
     }
 
     [Theory]

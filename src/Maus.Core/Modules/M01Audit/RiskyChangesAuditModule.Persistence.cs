@@ -23,14 +23,15 @@ public sealed partial class RiskyChangesAuditModule
         @"SOFTWARE\WOW6432Node\Microsoft\Windows NT\CurrentVersion\Windows",
     ];
 
-    private static readonly (RegistryHive Hive, string Path)[] RunKeys =
+    /// <summary>Clés de démarrage, sous-clé <c>StartupApproved</c> qui dit si l'entrée est désactivée (comme le Module 12 ; RunOnce n'en a pas) et nom affiché.</summary>
+    private static (RegistryHive Hive, string Path, string? ApprovedKey, string Label)[] RunKeys =>
     [
-        (Hklm, @"SOFTWARE\Microsoft\Windows\CurrentVersion\Run"),
-        (Hklm, @"SOFTWARE\Microsoft\Windows\CurrentVersion\RunOnce"),
-        (Hklm, @"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Run"),
-        (Hklm, @"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\RunOnce"),
-        (Hkcu, @"Software\Microsoft\Windows\CurrentVersion\Run"),
-        (Hkcu, @"Software\Microsoft\Windows\CurrentVersion\RunOnce"),
+        (Hklm, @"SOFTWARE\Microsoft\Windows\CurrentVersion\Run", "Run", T("registre de la machine (Run)")),
+        (Hklm, @"SOFTWARE\Microsoft\Windows\CurrentVersion\RunOnce", null, T("exécution unique de la machine (RunOnce)")),
+        (Hklm, @"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Run", "Run32", T("registre de la machine, programmes 32 bits (WOW6432Node\\Run)")),
+        (Hklm, @"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\RunOnce", null, T("exécution unique de la machine, programmes 32 bits (WOW6432Node\\RunOnce)")),
+        (Hkcu, @"Software\Microsoft\Windows\CurrentVersion\Run", "Run", T("registre de l'utilisateur (Run)")),
+        (Hkcu, @"Software\Microsoft\Windows\CurrentVersion\RunOnce", null, T("exécution unique de l'utilisateur (RunOnce)")),
     ];
 
     /// <summary>Dossiers Démarrage : seuls les programmes que Windows lance directement et les fichiers de commandes sont vérifiés, pas un document posé là.</summary>
@@ -184,19 +185,25 @@ public sealed partial class RiskyChangesAuditModule
             : AppInitCheck.Compliant(T("liste vide"), expected, explanation);
     }
 
+    private enum StartupVerdict
+    {
+        Signed,
+        Unsigned,
+        Unverified,
+        Orphan,
+        Unrecognized,
+    }
+
+    /// <summary>Une entrée de démarrage examinée : ce que MAUS en sait, son texte affiché, et si la personne l'a désactivée.</summary>
+    private sealed record StartupItem(StartupVerdict Verdict, string Text, bool Disabled);
+
     private Finding DetectUnsignedStartup(AuditContext context)
     {
-        var explanation = T("Une signature numérique garantit l'éditeur d'un programme et qu'il n'a pas été modifié. Un programme non signé lancé à chaque démarrage " +
-            "n'est pas forcément dangereux (petits logiciels gratuits), mais c'est aussi l'emplacement préféré des logiciels malveillants.");
-        var expected = T("programmes signés par leur éditeur");
-        var unsigned = new List<string>();
-        var unverified = new List<string>();
-        var orphans = new List<string>();
-        var unrecognized = new List<string>();
-        var signedCount = 0;
+        var items = new List<StartupItem>();
+        var unread = new List<string>();
         var readable = false;
         Exception? unreadFolder = null;
-        foreach (var (hive, path) in RunKeys)
+        foreach (var (hive, path, approvedKey, label) in RunKeys)
         {
             IReadOnlyList<string> names;
             try
@@ -206,6 +213,7 @@ public sealed partial class RiskyChangesAuditModule
             }
             catch (MausAccessDeniedException)
             {
+                unread.Add(label);
                 continue;
             }
 
@@ -218,16 +226,25 @@ public sealed partial class RiskyChangesAuditModule
                     continue;
                 }
 
-                Examine(name, command!.Trim(), executable, StartupCommandParser.HasArguments(command), pathUnrecognized);
+                Examine(name, command!.Trim(), executable, StartupCommandParser.HasArguments(command), pathUnrecognized, IsDisabled(hive, approvedKey, name));
             }
         }
 
-        foreach (var folder in new[] { _startup.UserStartupFolder, _startup.CommonStartupFolder }.OfType<string>())
+        foreach (var (folder, hive, label) in new[]
         {
+            (_startup.UserStartupFolder, Hkcu, T("dossier Démarrage de l'utilisateur")),
+            (_startup.CommonStartupFolder, Hklm, T("dossier Démarrage commun")),
+        })
+        {
+            if (folder is null)
+            {
+                continue;
+            }
+
             // Dossier redirigé sur un partage réseau : jamais parcouru ici, et dit « non vérifié ».
             if (FinalPath.IsRemote(folder))
             {
-                unverified.Add(folder);
+                items.Add(new StartupItem(StartupVerdict.Unverified, folder, Disabled: false));
                 continue;
             }
 
@@ -238,6 +255,7 @@ public sealed partial class RiskyChangesAuditModule
             }
             catch (Exception ex) when (ex is MausAccessDeniedException or IOException)
             {
+                unread.Add(label);
                 unreadFolder ??= ex;
                 continue;
             }
@@ -250,36 +268,42 @@ public sealed partial class RiskyChangesAuditModule
                 var target = isShortcut ? shortcut?.Target : file;
                 if (target is null || !Path.IsPathFullyQualified(target))
                 {
-                    unverified.Add(name);
+                    items.Add(new StartupItem(StartupVerdict.Unverified, name, IsDisabled(hive, "StartupFolder", name)));
                 }
                 else if (StartupFolderPrograms.Contains(Path.GetExtension(target), StringComparer.OrdinalIgnoreCase))
                 {
                     var arguments = shortcut?.Arguments ?? string.Empty;
-                    Examine(name, $"{target} {arguments}".Trim(), target, arguments.Length > 0, pathUnrecognized: false);
+                    Examine(name, $"{target} {arguments}".Trim(), target, arguments.Length > 0, pathUnrecognized: false, IsDisabled(hive, "StartupFolder", name));
                 }
             }
         }
 
-        void Examine(string name, string command, string executable, bool hasArguments, bool pathUnrecognized)
+        // Même lecture que le Module 12 : un état absent ou illisible laisse l'entrée active.
+        bool IsDisabled(RegistryHive hive, string? approvedKey, string name) =>
+            approvedKey is not null && !StartupParsers.ParseApproval(StartupAppsModule.ReadApproval(context.Registry, hive, approvedKey, name)).Enabled;
+
+        void Examine(string name, string command, string executable, bool hasArguments, bool pathUnrecognized, bool disabled)
         {
+            void Add(StartupVerdict verdict, string text) => items.Add(new StartupItem(verdict, text, disabled));
+
             // Un interpréteur signé qui lance un contenu externe ne passe pas pour « signé » : la ligne entière est à examiner.
             if (hasArguments && DefenderExclusionClassifier.IsBroadProcess(Path.GetFileName(executable)))
             {
-                unsigned.Add(T("{0} (lancé par un interpréteur : {1})", name, command));
+                Add(StartupVerdict.Unsigned, T("{0} (lancé par un interpréteur : {1})", name, command));
                 return;
             }
 
             // Programme lancé depuis un partage réseau : signalé sans y toucher, l'audit n'ouvre aucune connexion pour le vérifier.
             if (FinalPath.IsRemote(executable))
             {
-                unsigned.Add($"{name} ({executable})");
+                Add(StartupVerdict.Unsigned, $"{name} ({executable})");
                 return;
             }
 
             if (pathUnrecognized)
             {
                 // Ni « programme qui n'existe plus » ni « sans danger » : MAUS ne sait pas ce que lance cette entrée.
-                unrecognized.Add($"{name} ({command})");
+                Add(StartupVerdict.Unrecognized, $"{name} ({command})");
                 return;
             }
 
@@ -287,35 +311,64 @@ public sealed partial class RiskyChangesAuditModule
             var present = context.Files.IsFilePresent(executable);
             if (present == false && Path.GetPathRoot(executable) is { Length: > 0 } root && context.Files.DirectoryExists(root))
             {
-                orphans.Add(name);
+                Add(StartupVerdict.Orphan, name);
                 return;
             }
 
             if (present != true)
             {
-                unverified.Add($"{name} ({executable})");
+                Add(StartupVerdict.Unverified, $"{name} ({executable})");
                 return;
             }
 
             // Signature au résultat inconnu (certificat expiré, chaîne incomplète, fichier illisible…) : ni signé ni non signé.
-            switch (_signatures.Verify(executable))
-            {
-                case SignatureStatus.Signed:
-                    signedCount++;
-                    break;
-                case SignatureStatus.Unknown:
-                    unverified.Add($"{name} ({executable})");
-                    break;
-                default:
-                    unsigned.Add($"{name} ({executable})");
-                    break;
-            }
+            Add(
+                _signatures.Verify(executable) switch
+                {
+                    SignatureStatus.Signed => StartupVerdict.Signed,
+                    SignatureStatus.Unknown => StartupVerdict.Unverified,
+                    _ => StartupVerdict.Unsigned,
+                },
+                $"{name} ({executable})");
         }
 
         if (!readable)
         {
             return StartupCheck.AdminRequired();
         }
+
+        var finding = JudgeStartup(items, unread, unreadFolder, context.IsElevated);
+
+        // Une entrée désactivée comptait autrefois comme les autres : une marque « voulu » posée sur ce texte tient toujours.
+        return items.Any(i => i.Disabled)
+            ? finding with { FormerCurrent = JudgeStartup([.. items.Select(i => i with { Disabled = false })], unread, unreadFolder, context.IsElevated).Current }
+            : finding;
+    }
+
+    /// <summary>
+    /// Verdict des entrées examinées. Une entrée désactivée qui serait à signaler ne se lance plus : elle est citée, sans compter.
+    /// Ce qui n'a pas pu être lu est dit, et rien n'est alors déclaré conforme.
+    /// </summary>
+    private static Finding JudgeStartup(List<StartupItem> items, List<string> unread, Exception? unreadFolder, bool isElevated)
+    {
+        var explanation = T("Une signature numérique garantit l'éditeur d'un programme et qu'il n'a pas été modifié. Un programme non signé lancé à chaque démarrage " +
+            "n'est pas forcément dangereux (petits logiciels gratuits), mais c'est aussi l'emplacement préféré des logiciels malveillants.");
+        var expected = T("programmes signés par leur éditeur");
+        List<string> Of(StartupVerdict verdict) => [.. items.Where(i => !i.Disabled && i.Verdict == verdict).Select(i => i.Text)];
+        var unsigned = Of(StartupVerdict.Unsigned);
+        var unverified = Of(StartupVerdict.Unverified);
+        var orphans = Of(StartupVerdict.Orphan);
+        var unrecognized = Of(StartupVerdict.Unrecognized);
+        var signedCount = items.Count(i => i.Verdict == StartupVerdict.Signed);
+        var disabled = items.Where(i => i.Disabled && i.Verdict != StartupVerdict.Signed).Select(i => i.Text).ToList();
+        var disabledNote = disabled.Count > 0 ? T(" ; {0} entrée(s) désactivée(s), non comptée(s) : {1}", disabled.Count, Join(disabled, 3)) : string.Empty;
+        var disabledExplanation = disabled.Count > 0
+            ? " " + T("Les entrées désactivées ne se lancent plus à l'ouverture de session : MAUS les cite sans les compter. Vérifiez-les avant de les réactiver.")
+            : string.Empty;
+        var unreadExplanation = unread.Count > 0
+            ? T("MAUS n'a pas pu lire tous les emplacements de démarrage : {0}. Des programmes lancés à l'ouverture de session peuvent donc manquer ici.", Join(unread, 8))
+            : string.Empty;
+        var closing = disabledExplanation + (unread.Count > 0 ? " " + unreadExplanation : string.Empty);
 
         var orphanNote = orphans.Count > 0 ? T(" ; {0} entrée(s) sans programme : {1}", orphans.Count, Join(orphans, 3)) : string.Empty;
         var unverifiedNote = unverified.Count > 0 ? T(" ; {0} signature(s) non vérifiée(s) : {1}", unverified.Count, Join(unverified, 3)) : string.Empty;
@@ -331,18 +384,18 @@ public sealed partial class RiskyChangesAuditModule
         if (unsigned.Count > 0)
         {
             return StartupCheck.Deviation(
-                T("{0} programme(s) non signé(s) : {1}{2}", unsigned.Count, Join(unsigned, 4), orphanNote) + uncertainNote,
+                T("{0} programme(s) non signé(s) : {1}{2}", unsigned.Count, Join(unsigned, 4), orphanNote) + uncertainNote + disabledNote,
                 expected,
-                uncertainExplanation.Length > 0 ? explanation + " " + uncertainExplanation : explanation,
+                (uncertainExplanation.Length > 0 ? explanation + " " + uncertainExplanation : explanation) + closing,
                 T("Vérifier que vous reconnaissez chaque programme listé ; sinon, le désactiver (voir Module 12) et lancer une analyse antivirus."));
         }
 
         if (orphans.Count > 0)
         {
             return StartupCheck.Deviation(
-                T("{0} entrée(s) sans programme : {1}", orphans.Count, Join(orphans)) + uncertainNote,
+                T("{0} entrée(s) sans programme : {1}", orphans.Count, Join(orphans)) + uncertainNote + disabledNote,
                 expected,
-                T("Ces entrées lancent un programme qui n'existe plus : elles sont inutiles mais sans danger.") + (uncertainExplanation.Length > 0 ? " " + uncertainExplanation : string.Empty),
+                T("Ces entrées lancent un programme qui n'existe plus : elles sont inutiles mais sans danger.") + (uncertainExplanation.Length > 0 ? " " + uncertainExplanation : string.Empty) + closing,
                 T("Retirer ces entrées orphelines (voir Module 12)."),
                 Severity.Low);
         }
@@ -351,31 +404,34 @@ public sealed partial class RiskyChangesAuditModule
         if (unverified.Count > 0)
         {
             return StartupCheck.Neutral(
-                T("{0} signé(s), {1} non vérifié(s) : {2}", signedCount, unverified.Count, Join(unverified, 4)) + unrecognizedNote,
+                T("{0} signé(s), {1} non vérifié(s) : {2}", signedCount, unverified.Count, Join(unverified, 4)) + unrecognizedNote + disabledNote,
                 expected,
-                uncertainExplanation + " " + explanation,
+                uncertainExplanation + " " + explanation + closing,
                 T("Vérifier que vous reconnaissez ces programmes : clic droit sur le fichier, Propriétés, onglet « Signatures numériques »."));
         }
 
         if (unrecognized.Count > 0)
         {
             return StartupCheck.Neutral(
-                T("{0} signé(s), {1} chemin(s) non reconnu(s) : {2}", signedCount, unrecognized.Count, Join(unrecognized, 4)),
+                T("{0} signé(s), {1} chemin(s) non reconnu(s) : {2}", signedCount, unrecognized.Count, Join(unrecognized, 4)) + disabledNote,
                 expected,
-                unrecognizedExplanation + " " + explanation,
+                unrecognizedExplanation + " " + explanation + closing,
                 T("Vérifier que vous reconnaissez ces entrées (voir Module 12) ; sinon, les désactiver et lancer une analyse antivirus."));
         }
 
-        // Rien à signaler, mais un dossier Démarrage n'a pas pu être lu : indéterminé, pas « tous signés ».
-        if (unreadFolder is not null)
+        // Rien à signaler, mais une clé ou un dossier n'a pas pu être lu : indéterminé, pas « tous signés ».
+        if (unread.Count > 0)
         {
-            return unreadFolder is MausAccessDeniedException ? StartupCheck.AdminRequired() : StartupCheck.Unknown(T("Lecture impossible : {0}", unreadFolder.Message));
+            var cause = unreadFolder is IOException
+                ? " " + T("Lecture impossible : {0}", unreadFolder.Message)
+                : isElevated ? string.Empty : " " + StartupCheck.AdminRequired().Explanation;
+            return StartupCheck.Unknown(unreadExplanation + cause);
         }
 
         return StartupCheck.Compliant(
-            signedCount == 0 ? T("aucun programme") : T("{0} programme(s), tous signés", signedCount),
+            (signedCount == 0 ? T("aucun programme") : T("{0} programme(s), tous signés", signedCount)) + disabledNote,
             expected,
-            explanation);
+            explanation + closing);
     }
 
     /// <summary>

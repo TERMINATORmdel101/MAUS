@@ -40,9 +40,9 @@ internal static partial class HealthParsers
     private static Dictionary<long, (string Name, string Hint)> OtherBugchecks => new()
     {
         [0x1E] = ("KMODE_EXCEPTION_NOT_HANDLED", T("un pilote, ou un problème de matériel, de mémoire vive ou de BIOS")),
-        [0x24] = ("NTFS_FILE_SYSTEM", T("un disque ou un système de fichiers abîmé : sauvegardez d'abord vos fichiers, puis vérifiez le disque (Module 11)")),
-        [0x77] = ("KERNEL_STACK_INPAGE_ERROR", T("un disque, son câble ou la mémoire vive : sauvegardez d'abord vos fichiers, puis vérifiez le disque (Module 11) et la mémoire (Module 10)")),
-        [0x7A] = ("KERNEL_DATA_INPAGE_ERROR", T("un disque, son câble ou la mémoire vive : sauvegardez d'abord vos fichiers, puis vérifiez le disque (Module 11) et la mémoire (Module 10)")),
+        [0x24] = ("NTFS_FILE_SYSTEM", T("un disque ou un système de fichiers abîmé : sauvegardez d'abord vos fichiers, puis vérifiez le disque (Module 11 ; pour un disque dur, « sain » ne suffit pas à écarter une panne)")),
+        [0x77] = ("KERNEL_STACK_INPAGE_ERROR", T("un disque, son câble ou la mémoire vive : sauvegardez d'abord vos fichiers, puis vérifiez le disque (Module 11 ; pour un disque dur, « sain » ne suffit pas à écarter une panne) et la mémoire (Module 10)")),
+        [0x7A] = ("KERNEL_DATA_INPAGE_ERROR", T("un disque, son câble ou la mémoire vive : sauvegardez d'abord vos fichiers, puis vérifiez le disque (Module 11 ; pour un disque dur, « sain » ne suffit pas à écarter une panne) et la mémoire (Module 10)")),
         [0x7F] = ("UNEXPECTED_KERNEL_MODE_TRAP", T("du matériel défaillant, surtout la mémoire vive (Module 10), ou un overclocking (Module 15)")),
         [0x8E] = ("KERNEL_MODE_EXCEPTION_NOT_HANDLED", T("un pilote, ou un problème de matériel, de mémoire vive ou de BIOS")),
         [0xC2] = ("BAD_POOL_CALLER", T("souvent un pilote ou la mémoire vive")),

@@ -891,6 +891,7 @@ public sealed class SmallViewModelsTests
         Assert.Contains("votre antivirus", row.What, StringComparison.Ordinal);
         Assert.Contains(nameof(row.What), changed);
         Assert.Contains(nameof(row.Category), changed);
+        Assert.Contains(nameof(row.Publisher), changed);
     }
 
     [Theory]

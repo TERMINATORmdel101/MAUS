@@ -499,7 +499,9 @@ public sealed partial class WindowsHealthModule : IAuditModule
             Current = current,
             Expected = T("aucune"),
             Explanation = DiskExplanation + CurrentDiskNames(disk.Events, cim),
-            Advice = T("Sauvegardez vos données importantes, puis vérifiez la santé du disque avec le Module 11. "
+            Advice = T("Sauvegardez vos données importantes, puis regardez ce que le Module 11 dit du disque. "
+                + "Sur un disque dur, il ne lit pas les secteurs abîmés : « sain » ne suffit donc pas à écarter un disque fatigué. "
+                + "L'outil de diagnostic du fabricant du disque, quand il en propose un, peut le tester en entier. "
                 + "Un disque externe ou une clé USB mal branchés produisent aussi ces erreurs.")
                 + (ntfs.Events.Count > 0 ? T(" Le système de fichiers se vérifie avec la commande chkdsk de Windows.") : string.Empty),
         };
@@ -589,6 +591,7 @@ public sealed partial class WindowsHealthModule : IAuditModule
                 : total < StorageResetWarningCount
                     ? T("Une seule réinitialisation en {0} jours : rien à faire. Si d'autres suivent, MAUS le signalera au prochain audit.", LookbackDays)
                     : T("Sauvegardez vos données importantes, puis vérifiez la santé des disques avec le Module 11. "
+                        + "Pour un disque dur, « sain » ne suffit pas à écarter une panne : ce module ne lit pas ses secteurs abîmés. "
                         + "Vérifiez aussi leur branchement, et cherchez chez leur fabricant une mise à jour de leur micrologiciel."),
         };
     }

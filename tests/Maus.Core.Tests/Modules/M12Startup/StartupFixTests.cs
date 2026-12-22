@@ -40,6 +40,47 @@ public class StartupFixTests
     }
 
     [Fact]
+    public async Task The_question_for_security_software_says_when_its_program_is_gone()
+    {
+        const string exe = @"C:\Program Files\Avast Software\Avast\AvastUI.exe";
+        async Task<Maus.Core.Fixes.PlannedChange> PlanFor(FakeFiles files, string command = $"\"{exe}\" /gui")
+        {
+            var audit = TestContext.Create(new FakeRegistry().Set(RegistryHive.CurrentUser, Run, "AvastUI.exe", command), files: files);
+            var module = new StartupAppsModule(new FakeStartupEnvironment());
+            return Assert.Single(module.Plan(audit, await module.DetectAsync(audit, CancellationToken.None)));
+        }
+
+        // Dossier présent, programme absent : la confirmation reste, sans parler d'une protection qui n'est plus là.
+        var gone = await PlanFor(new FakeFiles().AddFile(@"C:\Windows\explorer.exe"));
+        Assert.True(gone.Recommended);
+        Assert.Contains("n'est plus à l'endroit indiqué", gone.EngineQuestion, StringComparison.Ordinal);
+        Assert.DoesNotContain("protéger", gone.EngineQuestion, StringComparison.Ordinal);
+        Assert.DoesNotContain("Vous perdez", gone.Description, StringComparison.Ordinal);
+
+        // Lecture refusée : rien ne prouve l'absence, la mise en garde ne change pas.
+        var unread = await PlanFor(new FakeFiles().AddFile(@"C:\Windows\explorer.exe").Refuse(exe));
+        Assert.Contains("il peut ne plus vous protéger", unread.EngineQuestion, StringComparison.Ordinal);
+        Assert.Contains("Vous perdez", unread.Description, StringComparison.Ordinal);
+
+        // Commande sans guillemets ni extension, ou chemin refusé : MAUS ne sait pas quel programme est lancé, la mise en garde ne change pas.
+        const string bare = @"C:\Program Files\Avast Software\Avast\AvastUI";
+        foreach (var uncertain in new[]
+        {
+            await PlanFor(new FakeFiles().AddFile(@"C:\Windows\explorer.exe").Refuse(exe), $"{bare} /gui"),
+            await PlanFor(new FakeFiles().AddFile(@"C:\Windows\explorer.exe").Refuse(exe), $"\"{bare}\" /gui"),
+            await PlanFor(new FakeFiles().AddFile(@"C:\Windows\explorer.exe"), $"{bare} /gui"),
+        })
+        {
+            Assert.Contains("il peut ne plus vous protéger", uncertain.EngineQuestion, StringComparison.Ordinal);
+            Assert.Contains("Vous perdez", uncertain.Description, StringComparison.Ordinal);
+        }
+
+        // Sans guillemets, mais l'extension dit où finit le chemin : l'absence est sûre.
+        var plain = await PlanFor(new FakeFiles().AddFile(@"C:\Windows\explorer.exe"), $"{exe} /gui");
+        Assert.Contains("n'est plus à l'endroit indiqué", plain.EngineQuestion, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Third_party_logon_tasks_are_disabled_one_by_one_never_windows_ones_and_reenabled_on_revert()
     {
         static Dictionary<string, object?> Task(string path, string name, string exe) => new()

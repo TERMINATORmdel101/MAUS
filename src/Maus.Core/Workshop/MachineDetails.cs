@@ -30,7 +30,10 @@ public sealed record SystemIdentity(
     TpmIdentity? Tpm,
     bool TpmNeedsAdministrator);
 
-/// <summary>Emplacements mémoire de la carte mère (SMBIOS, <c>Win32_PhysicalMemoryArray</c>).</summary>
+/// <summary>
+/// Emplacements mémoire de la carte mère (SMBIOS, <c>Win32_PhysicalMemoryArray</c>). Un total est <c>null</c> dès qu'un groupe d'emplacements
+/// ne publie pas sa part : la somme des autres serait trop petite.
+/// </summary>
 public sealed record MemorySlots(int? Total, long? MaxCapacityBytes);
 
 /// <summary>Un écran actif : nom, carte qui le pilote, connecteur, définition, fréquence et HDR.</summary>
@@ -203,11 +206,28 @@ public static class MachineDetailsReader
             return null;
         }
 
-        var total = arrays.Sum(r => r.GetInt64("MemoryDevices") ?? 0);
+        var total = SumIfAllKnown(arrays.Select(r => r.GetInt64("MemoryDevices")));
 
         // Capacité en kilo-octets ; MaxCapacityEx prend le relais au-delà de 2 To (valeur 0x80000000 dans MaxCapacity).
-        var maxKb = arrays.Sum(r => r.GetInt64("MaxCapacityEx") is > 0 and var ex ? ex : r.GetInt64("MaxCapacity") is > 0 and < 0x80000000 and var max ? max : 0);
-        return new MemorySlots(total > 0 ? (int)total : null, maxKb > 0 ? maxKb * 1024 : null);
+        var maxKb = SumIfAllKnown(arrays.Select(r => r.GetInt64("MaxCapacityEx") is > 0 and var ex ? ex : r.GetInt64("MaxCapacity") is > 0 and < 0x80000000 and var max ? max : (long?)null));
+        return new MemorySlots((int?)total, maxKb * 1024);
+    }
+
+    /// <summary>Somme des valeurs, ou <c>null</c> si l'une d'elles manque ou vaut zéro (non publiée par le BIOS).</summary>
+    private static long? SumIfAllKnown(IEnumerable<long?> values)
+    {
+        var sum = 0L;
+        foreach (var value in values)
+        {
+            if (value is not > 0)
+            {
+                return null;
+            }
+
+            sum += value.Value;
+        }
+
+        return sum;
     }
 
     internal static IReadOnlyList<DisplayIdentity> ReadDisplays(IDisplayConfigReader reader)

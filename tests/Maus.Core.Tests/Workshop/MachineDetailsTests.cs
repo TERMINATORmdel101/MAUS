@@ -97,6 +97,21 @@ public class MachineDetailsTests
         Assert.Equal(64L * 1024 * 1024 * 1024, slots.MaxCapacityBytes);
     }
 
+    [Theory]
+    [InlineData(2L, 1024L, 4, 2048L)]
+    [InlineData(null, 1024L, null, 2048L)]
+    [InlineData(0L, 1024L, null, 2048L)]
+    [InlineData(2L, null, 4, null)]
+    public void Memory_slots_give_no_total_when_a_group_does_not_publish_its_part(long? devices, long? capacity, int? total, long? maxKilobytes)
+    {
+        var slots = MachineDetailsReader.ReadSlots(new FakeCim().Answer(MachineDetailsReader.MemoryArrayQuery,
+            new Dictionary<string, object?> { ["MemoryDevices"] = 2L, ["MaxCapacity"] = 1024L, ["Use"] = 3L },
+            new Dictionary<string, object?> { ["MemoryDevices"] = devices, ["MaxCapacity"] = capacity, ["Use"] = 3L }))!;
+
+        Assert.Equal(total, slots.Total);
+        Assert.Equal(maxKilobytes * 1024, slots.MaxCapacityBytes);
+    }
+
     [Fact]
     public void Only_physical_network_adapters_are_listed_connected_first_without_addresses()
     {

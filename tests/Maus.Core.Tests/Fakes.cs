@@ -632,6 +632,7 @@ public sealed class FakeFiles : IFileSystemReader
     private readonly Dictionary<string, (string? Company, string? Product, string? Version)> _versions = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, (long, long)> _drives = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> _refused = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> _refusedContent = new(StringComparer.OrdinalIgnoreCase);
 
     public FakeFiles AddFile(string path, string content = "")
     {
@@ -647,6 +648,15 @@ public sealed class FakeFiles : IFileSystemReader
     }
 
     public bool? IsFilePresent(string path) => _refused.Contains(path) ? null : FileExists(path);
+
+    /// <summary>Le fichier se voit, mais Windows refuse d'ouvrir son contenu.</summary>
+    public FakeFiles RefuseContent(string path)
+    {
+        _refusedContent.Add(path);
+        return this;
+    }
+
+    public bool CanReadContent(string path) => !_refusedContent.Contains(path);
 
     public FakeFiles SetVersionInfo(string path, string? company, string? product = null, string? version = null)
     {

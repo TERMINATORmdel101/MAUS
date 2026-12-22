@@ -154,6 +154,42 @@ public class ProcessTests
     }
 
     [Fact]
+    public void The_declared_publisher_is_shown_and_an_unread_file_is_not_called_without_publisher()
+    {
+        var files = new FakeFiles()
+            .AddFile(@"C:\Outils\a.exe").SetVersionInfo(@"C:\Outils\a.exe", " Éditeur SA ")
+            .AddFile(@"C:\Outils\b.exe").SetVersionInfo(@"C:\Outils\b.exe", "  ")
+            .AddFile(@"C:\Outils\d.exe").RefuseContent(@"C:\Outils\d.exe")
+            .AddFile(@"\\nas\outils\c.exe").SetVersionInfo(@"\\nas\outils\c.exe", "Réseau");
+
+        Assert.Equal("Éditeur SA", ProcessRules.DeclaredPublisher(@"C:\Outils\a.exe", files));
+        Assert.Equal("non renseigné", ProcessRules.DeclaredPublisher(@"C:\Outils\b.exe", files));
+        Assert.Equal("non lu", ProcessRules.DeclaredPublisher(@"C:\Outils\absent.exe", files));
+        Assert.Equal("non lu", ProcessRules.DeclaredPublisher(@"\\nas\outils\c.exe", files));
+        Assert.Equal("non lu", ProcessRules.DeclaredPublisher(@"C:\Outils\d.exe", files));
+        Assert.Equal("non lu", ProcessRules.DeclaredPublisher(null, files));
+    }
+
+    [Fact]
+    public void A_real_file_that_cannot_be_opened_is_not_read()
+    {
+        var files = new Maus.Core.Platform.LocalFileSystemReader();
+        var file = Path.GetTempFileName();
+        try
+        {
+            Assert.Equal("non renseigné", ProcessRules.DeclaredPublisher(file, files));
+
+            // Ouvert ailleurs sans partage : le fichier se voit, son contenu est refusé.
+            using var locked = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.None);
+            Assert.Equal("non lu", ProcessRules.DeclaredPublisher(file, files));
+        }
+        finally
+        {
+            File.Delete(file);
+        }
+    }
+
+    [Fact]
     public void Catalog_explains_known_processes_with_or_without_extension()
     {
         var catalog = ProcessCatalog.Default;

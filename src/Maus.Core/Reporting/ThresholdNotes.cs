@@ -42,7 +42,7 @@ public static class ThresholdNotes
         ("M10.xmp", () => Chosen(T("écart toléré de {0} MT/s entre deux vitesses", MemorySpeeds.Tolerance))),
         ("M11.disk-*-reliability", () => Chosen(T("usure à partir de {0} % (pour un SSD NVMe, MAUS se fie à l'usure donnée par le disque lui-même) ; une lecture de plus de {1} s n'est qu'une information", HardwareHealthModule.WearWarningPercent, HardwareHealthModule.ReadLatencyProblemMs / 1000))),
         ("M11.disk-*-nvme", () => Chosen(T("dès la première erreur de données non corrigée (les autres alertes viennent du disque lui-même)"))),
-        ("M11.free-space", () => Sourced(T("moins de {0:0} % d'espace libre", HardwareHealthModule.FreeSpaceWarningRatio * 100), T("Microsoft Learn, commande defrag : il en faut au moins 15 % pour défragmenter complètement un volume"))),
+        ("M11.free-space", () => T("Seuil : moins de {0:0} % d'espace libre. Microsoft demande au moins cette place pour défragmenter complètement un volume (Microsoft Learn, commande defrag), ce qui concerne surtout les disques durs. Pour un SSD, c'est une valeur choisie par MAUS, sans source publiée.", HardwareHealthModule.FreeSpaceWarningRatio * 100)),
         ("M11.firmware-throttling", () => Chosen(T("événement {0} sur {1} jours", HardwareHealthModule.FirmwareThrottlingEventId, HardwareHealthModule.FirmwareThrottlingDays))),
         ("M16.gpu-temperature.*", () => Chosen(T("{0} °C sous le seuil de ralentissement de la carte, au repos (moins de {1} % d'utilisation)", 15, WorkshopModule.GpuIdlePercent))),
         ("M18.wifi", () => Chosen(T("signal Wi-Fi sous {0} %", NetworkModule.WeakSignalPercent))),

@@ -205,6 +205,34 @@ public static partial class ProcessRules
         _ => T("Emplacement inconnu"),
     };
 
+    /// <summary>
+    /// Éditeur écrit dans le fichier du programme (CompanyName), à l'identique : n'importe quel fichier peut en porter un, ce n'est pas
+    /// une signature. Un fichier introuvable, protégé ou sur le réseau est dit « non lu », jamais « sans éditeur ».
+    /// </summary>
+    public static string DeclaredPublisher(string? path, Maus.Core.Platform.IFileSystemReader files)
+    {
+        ArgumentNullException.ThrowIfNull(files);
+        try
+        {
+            if (path is not { Length: > 0 } || !Path.IsPathFullyQualified(path) || Maus.Core.Platform.FinalPath.IsRemote(path) || files.IsFilePresent(path) != true)
+            {
+                return T("non lu");
+            }
+
+            if (files.GetVersionInfo(path).Company is { } company && !string.IsNullOrWhiteSpace(company))
+            {
+                return Fixes.SensitiveSettings.Shown(company.Trim());
+            }
+
+            // Windows rend un éditeur vide aussi quand le contenu est refusé : il faut l'avoir ouvert pour dire « non renseigné ».
+            return files.CanReadContent(path) ? T("non renseigné") : T("non lu");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or Maus.Core.Platform.MausAccessDeniedException)
+        {
+            return T("non lu");
+        }
+    }
+
     /// <summary>Peut-on proposer d'arrêter ce processus ? Sinon, la raison, en clair.</summary>
     /// <param name="session">Session de MAUS : un service (session 0) ou le programme d'une autre session ne s'arrête pas ici.</param>
     /// <param name="folders">Dossiers de Windows ; par défaut ceux de ce PC.</param>
