@@ -1,0 +1,74 @@
+using System.Globalization;
+using System.Text.RegularExpressions;
+using Maus.Bench.Gpu;
+using Maus.Bench.Scenes.Ville;
+using Vortice.D3DCompiler;
+
+namespace Maus.Core.Tests.Workshop;
+
+/// <summary>Matériaux de la ville (module materiaux) : le sol et les murs compilent, et le sol tient les mêmes places que le plan et le processeur.</summary>
+public class VilleMateriauxTests
+{
+    /// <summary>Murs, coulures sous les baies, néon éteint : assez pour compiler toutes les fonctions des murs.</summary>
+    private const string WallShader = """
+
+        float4 CheckPS(FullscreenOut input) : SV_Target
+        {
+            float3 w = float3(8.0, input.UV.y * 20.0, input.UV.x * 20.0);
+            float3 n = float3(-1.0, 0.0, 0.0);
+            VilleMaterial m = MatPlaster(w, n, 3.0, 20.0, 0.5, float3(0.9, 0.8, 0.7));
+            VilleMaterial t = MatTile(w, n, 5.0, 20.0, 0.4, float3(0.6, 0.3, 0.2));
+            VilleMaterial b = MatBrick(w, float3(0.0, 1.0, 0.0), 7.0, 20.0, 0.6);
+            VilleMaterial neon = MatNeon(n, float3(0.0, 1.0, 0.0), input.UV.x, float3(1.0, 0.2, 0.4), 8.0, 0.0);
+            MatOpenings g;
+            if (MatReadOpenings(float3(2.6, 3.1, 34.2), float2(12.0, -115.14), g))
+            {
+                MatOpeningStreaks(m, w, n, g, 3.0, 20.0, 0.5);
+            }
+
+            return float4(m.Albedo + t.Albedo + b.Albedo + neon.Albedo, 1.0);
+        }
+        """;
+
+    [Fact]
+    public void The_street_and_the_walls_compile()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        var flags = ShaderFlags.OptimizationLevel3 | ShaderFlags.PackMatrixRowMajor;
+        var street = ShaderLibrary.Resolve("ville_street.hlsl", 0);
+        Assert.NotEmpty(Compiler.Compile(street, "BoxVS", "test", "vs_5_0", flags).ToArray());
+        Assert.NotEmpty(Compiler.Compile(street, "OpaquePS", "test", "ps_5_0", flags).ToArray());
+
+        var walls = ShaderLibrary.Resolve("ville_materials.hlsli", 0) + WallShader;
+        Assert.NotEmpty(Compiler.Compile(walls, "CheckPS", "test", "ps_5_0", flags).ToArray());
+    }
+
+    [Fact]
+    public void The_street_marks_and_grates_sit_where_the_plan_and_the_water_put_them()
+    {
+        var source = ShaderLibrary.Resolve("ville_street.hlsl", 0);
+        var crossings = Regex.Match(source, @"StreetCrossings = float2\(([\d.]+), ([\d.]+)\)");
+        Assert.True(crossings.Success);
+        float[] fromShader = [Number(crossings.Groups[1].Value), Number(crossings.Groups[2].Value)];
+        Assert.Equal(VilleLayout.CrossStreets, fromShader);
+        Assert.Equal(VilleLayout.RoadHalfWidth, Constant(source, "StreetCrossHalf"));
+        Assert.Equal(VilleLayout.CrossStreetWidth / 2f, Constant(source, "StreetCrossBand"));
+        Assert.Equal(VilleCpuGround.GrateX, Constant(source, "StreetDrainX"));
+        Assert.Equal(VilleCpuGround.GrateStart, Constant(source, "StreetDrainFirst"));
+        Assert.Equal(VilleCpuGround.GrateSpacing, Constant(source, "StreetDrainStep"));
+        Assert.Equal(VilleLayout.RoadHalfWidth, Constant(source, "MatRoadHalf"));
+    }
+
+    private static float Constant(string source, string name)
+    {
+        var match = Regex.Match(source, $@"static const float {name} = ([\d.]+);");
+        Assert.True(match.Success, name);
+        return Number(match.Groups[1].Value);
+    }
+
+    private static float Number(string text) => float.Parse(text, CultureInfo.InvariantCulture);
+}

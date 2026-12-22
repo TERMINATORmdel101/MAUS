@@ -8,6 +8,12 @@ using Maus.Bench.Gpu.D3D11;
 using Maus.Bench.Gpu.D3D12;
 using Maus.Bench.Render;
 using Maus.Bench.Scenes;
+using Maus.Bench.Scenes.TrouNoir;
+using Maus.Bench.Scenes.Desert;
+using Maus.Bench.Scenes.Terre;
+using Maus.Bench.Scenes.Montagne;
+using Maus.Bench.Scenes.Gouttes;
+using Maus.Bench.Scenes.Ville;
 using Maus.Core.Workshop.Benchmark;
 
 namespace Maus.Bench;
@@ -20,6 +26,7 @@ namespace Maus.Bench;
 ///   --raytracing off         sans le test du lancer de rayons (Direct3D 12, cartes compatibles)
 ///   --scene ID[,ID]          seulement ces scènes
 ///   --capture DOSSIER        rendu hors écran de quelques images (--times 5,20,40 ; --size 1920x1080) en PNG
+///   --sequence N             avec --capture : N images consécutives à chaque instant, dans le même historique, pour voir le scintillement
 ///   --duration-scale X       durées multipliées par X (essais rapides)
 ///   --result FICHIER         résultats en JSON
 ///   --output DOSSIER         dossier de sortie créé par le moteur : la passe (report.json) et son image (share.png), rien d'autre
@@ -120,6 +127,42 @@ public static partial class BenchmarkProgram
             return all;
         }
 
+        // La ville (benchmark 2.0) reste hors de la passe normale : seulement si on la demande par son nom.
+        if (only.Contains(VilleScene.SceneId))
+        {
+            all = [.. all, new VilleScene()];
+        }
+
+        // Le trou noir (benchmark 2.0) aussi.
+        if (only.Contains(TrouNoirScene.SceneId))
+        {
+            all = [.. all, new TrouNoirScene()];
+        }
+
+        // Le désert (benchmark 2.0, scène n° 6) aussi : seulement par son nom.
+        if (only.Contains(DesertScene.SceneId))
+        {
+            all = [.. all, new DesertScene()];
+        }
+
+        // La Terre vue de l'orbite (benchmark 2.0) aussi.
+        if (only.Contains(TerreScene.SceneId))
+        {
+            all = [.. all, new TerreScene()];
+        }
+
+        // L'aube en montagne (benchmark 2.0), de même : hors de la passe normale.
+        if (only.Contains(MontagneScene.SceneId))
+        {
+            all = [.. all, new MontagneScene()];
+        }
+
+        // Les gouttes d'eau (benchmark 2.0) aussi.
+        if (only.Contains(GouttesScene.SceneId))
+        {
+            all = [.. all, new GouttesScene()];
+        }
+
         // Les scènes écartées sont libérées tout de suite.
         foreach (var scene in all.Where(s => !only.Contains(s.Id)))
         {
@@ -179,13 +222,22 @@ public static partial class BenchmarkProgram
                         }
                     }
 
-                    var pixels = device.CaptureBackBuffer(out var w, out var h);
-                    device.Present();
-                    device.WaitIdle();
-                    var file = Path.Combine(options.CaptureFolder!, $"{scene.Id}-{device.Api}-{time:000}.png");
-                    ImageFile.SavePng(file, pixels, w, h);
                     var median = gpu.Skip(4).Order().ElementAt((gpu.Count - 4) / 2);
-                    Console.WriteLine(string.Create(CultureInfo.InvariantCulture, $"  t = {time} s : {file} (carte : {median:0.0} ms par image)"));
+                    for (var image = 0; image < options.Sequence; image++)
+                    {
+                        if (image > 0)
+                        {
+                            RenderFrame(device, context, post, builder, scene, time + (image / 60.0), options.CameraOverride);
+                        }
+
+                        var pixels = device.CaptureBackBuffer(out var w, out var h);
+                        device.Present();
+                        device.WaitIdle();
+                        var suffix = options.Sequence > 1 ? $"-{image:000}" : string.Empty;
+                        var file = Path.Combine(options.CaptureFolder!, $"{scene.Id}-{device.Api}-{time:000}{suffix}.png");
+                        ImageFile.SavePng(file, pixels, w, h);
+                        Console.WriteLine(string.Create(CultureInfo.InvariantCulture, $"  t = {time} s : {file} (carte : {median:0.0} ms par image)"));
+                    }
                 }
             }
         }
@@ -237,6 +289,9 @@ internal sealed record BenchOptions
     public string? CaptureFolder { get; init; }
 
     public IReadOnlyList<double> Times { get; init; } = [10];
+
+    /// <summary>Images consécutives capturées à chaque instant (1/60 s d'écart, même historique), au moins une.</summary>
+    public int Sequence { get; init; } = 1;
 
     public int OutputWidth { get; init; } = 1920;
 
@@ -354,6 +409,11 @@ internal sealed record BenchOptions
         if (Value("--times") is { } times)
         {
             options = options with { Times = times.Split(',').Select(t => double.Parse(t, CultureInfo.InvariantCulture)).ToArray() };
+        }
+
+        if (Value("--sequence") is { } sequence)
+        {
+            options = options with { Sequence = Math.Max(1, int.Parse(sequence, CultureInfo.InvariantCulture)) };
         }
 
         if (Value("--size") is { } size && size.Split('x') is [var w, var h])

@@ -30,6 +30,25 @@
   <ItemGroup>
     <EmbeddedResource Include="Shaders\*.hlsl" LogicalName="Maus.Bench.Shaders.%(Filename)%(Extension)" />
     <EmbeddedResource Include="Shaders\*.hlsli" LogicalName="Maus.Bench.Shaders.%(Filename)%(Extension)" />
+    <!-- Ville sous la pluie (benchmark 2.0) : ses shaders restent avec sa scène ; même espace de noms que les autres. -->
+    <EmbeddedResource Include="Scenes\Ville\Shaders\*.hlsl" LogicalName="Maus.Bench.Shaders.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Scenes\Ville\Shaders\*.hlsli" LogicalName="Maus.Bench.Shaders.%(Filename)%(Extension)" />
+    <!-- Trou noir (benchmark 2.0) : de même. -->
+    <EmbeddedResource Include="Scenes\TrouNoir\Shaders\*.hlsl" LogicalName="Maus.Bench.Shaders.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Scenes\TrouNoir\Shaders\*.hlsli" LogicalName="Maus.Bench.Shaders.%(Filename)%(Extension)" />
+    <!-- Désert et tempête de sable (benchmark 2.0) : de même. -->
+    <EmbeddedResource Include="Scenes\Desert\Shaders\*.hlsl" LogicalName="Maus.Bench.Shaders.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Scenes\Desert\Shaders\*.hlsli" LogicalName="Maus.Bench.Shaders.%(Filename)%(Extension)" />
+    <!-- La Terre vue de l'orbite (benchmark 2.0) : ses shaders, et ses images de la NASA (domaine public, voir THIRD-PARTY-NOTICES.md). -->
+    <EmbeddedResource Include="Scenes\Terre\Shaders\*.hlsl" LogicalName="Maus.Bench.Shaders.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Scenes\Terre\Shaders\*.hlsli" LogicalName="Maus.Bench.Shaders.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Scenes\Terre\Assets\*.jpg" LogicalName="Maus.Bench.Terre.%(Filename)%(Extension)" />
+    <!-- Aube en montagne (benchmark 2.0) : ses shaders, un relief réel (domaine public) et des textures CC0 (voir THIRD-PARTY-NOTICES.md). -->
+    <EmbeddedResource Include="Scenes\Montagne\Shaders\*.hlsl" LogicalName="Maus.Bench.Shaders.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Scenes\Montagne\Assets\*" LogicalName="Maus.Bench.Montagne.%(Filename)%(Extension)" />
+    <!-- Gouttes d'eau (benchmark 2.0) : de même. -->
+    <EmbeddedResource Include="Scenes\Gouttes\Shaders\*.hlsl" LogicalName="Maus.Bench.Shaders.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Scenes\Gouttes\Shaders\*.hlsli" LogicalName="Maus.Bench.Shaders.%(Filename)%(Extension)" />
     <!-- Logo de MAUS fourni par le porteur (écran de présentation du benchmark). -->
     <EmbeddedResource Include="..\Maus.App\Assets\maus-logo-512.png" LogicalName="Maus.Bench.logo.png" />
   </ItemGroup>

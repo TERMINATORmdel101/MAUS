@@ -38,6 +38,10 @@ internal sealed class BenchmarkRunner : IDisposable
 
     /// <summary>Ce que la passe est devenue (historique, dossier de sortie du moteur, rien) ; <c>null</c> avant la fin.</summary>
     private BenchmarkRecord? _record;
+    private readonly Dazzle _dazzle = new();
+
+    // Éblouissement pendant la mesure : son dessin s'ajoute au travail de la carte, la passe devient un essai non enregistré.
+    private bool _dazzledWhileMeasuring;
 
     /// <summary>Le benchmark s'est arrêté par sécurité : chaleur, ou température qui n'est plus lue (code de sortie à part pour l'Atelier).</summary>
     public bool StoppedForSafety { get; private set; }
@@ -243,7 +247,9 @@ internal sealed class BenchmarkRunner : IDisposable
         }
 
         _recordDone = true;
-        _record = _recorder.Record(report);
+
+        // Éblouissement pendant la mesure : la passe est un essai, elle n'est gardée nulle part.
+        _record = _dazzledWhileMeasuring ? BenchmarkRecord.Skipped : _recorder.Record(report);
     }
 
     private BenchmarkReport Report(bool completed, string? error)
@@ -350,6 +356,11 @@ internal sealed class BenchmarkRunner : IDisposable
                 break;
             }
 
+            if (_window.DazzlePressed)
+            {
+                _dazzle.Trigger(now);
+            }
+
             var frameSeconds = now - last;
             last = now;
             _fps = (_fps * 0.9) + (0.1 / Math.Max(frameSeconds, 1e-4));
@@ -388,6 +399,12 @@ internal sealed class BenchmarkRunner : IDisposable
                 DrawHud(scene.Title, scene.Subtitle, index, total, progress, warmup: false, gpu: true);
             }
             _ui.Flush(_device.Commands);
+            if (_dazzle.At(now) is { Active: true } look)
+            {
+                _dazzledWhileMeasuring |= elapsed >= WarmupSeconds;
+                DrawDazzle(look);
+            }
+
             Screenshot(scene.Id, progress >= 0.5);
             _device.Present();
         }
@@ -724,6 +741,33 @@ internal sealed class BenchmarkRunner : IDisposable
         _ui.Text(T("Mise en route (non mesurée)"), cx, cy + (82 * s), 16 * s, UiColors.Grey(alpha * 0.7f), align: TextAlign.Center);
     }
 
+    /// <summary>
+    /// Éblouissement par-dessus l'image affichée : quatre copies décalées de l'image finale (flou en croix, à poids égaux
+    /// avec l'image nette), puis un voile blanc. Rien n'est changé au rendu de la scène.
+    /// </summary>
+    private void DrawDazzle(DazzleLook look)
+    {
+        var image = _post.FinalImage;
+        var scale = MathF.Min(_ui.Width / image.Desc.Width, _ui.Height / image.Desc.Height);
+        var w = image.Desc.Width * scale;
+        var h = image.Desc.Height * scale;
+        var x = (_ui.Width - w) / 2;
+        var y = (_ui.Height - h) / 2;
+        var radius = 7f * _ui.Scale * look.Blur;
+        if (radius >= 0.5f)
+        {
+            ReadOnlySpan<Vector2> offsets = [new(-1, 0), new(1, 0), new(0, -1), new(0, 1)];
+            for (var i = 0; i < offsets.Length; i++)
+            {
+                // Opacité 1/(i+2) : chaque copie pèse autant que celles déjà posées.
+                _ui.Image(image, x + (offsets[i].X * radius), y + (offsets[i].Y * radius), w, h, look.Blur / (i + 2));
+            }
+        }
+
+        _ui.Rect(0, 0, _ui.Width, _ui.Height, UiColors.White(look.Veil));
+        _ui.Flush(_device.Commands);
+    }
+
     private void RememberFrame(double seconds)
     {
         _recentFrames.Enqueue((float)(seconds * 1000));
@@ -892,6 +936,8 @@ internal sealed class BenchmarkRunner : IDisposable
 
             var hint = _record == BenchmarkRecord.Failed
                 ? T("Entrée pour fermer. L'historique de MAUS est illisible : ces résultats n'y ont pas été enregistrés.")
+                : _dazzledWhileMeasuring
+                ? T("Entrée pour fermer. Passe d'essai : ces résultats ne sont pas enregistrés.")
                 : _record == BenchmarkRecord.NotKept
                 ? T("Entrée pour fermer. Avec les droits administrateur, ces résultats ne sont pas enregistrés : lancez le benchmark depuis MAUS pour les garder.")
                 : _options.OutputFolder is not null
@@ -914,7 +960,11 @@ internal sealed class BenchmarkRunner : IDisposable
     /// </summary>
     private string? SaveShareImage(BenchmarkReport report)
     {
-        var path = _recorder.ImagePathFor(report.Date);
+        // Éblouissement pendant une vraie passe : elle devient un essai, son image ne va que dans le dossier des captures
+        // s'il y en a un (jamais avec les droits administrateur, jamais dans le dossier de sortie du moteur).
+        var path = _dazzledWhileMeasuring && !_options.IsTrial
+            ? (Environment.IsPrivilegedProcess || _options.OutputFolder is not null || _options.ScreenshotFolder is not { } folder ? null : Path.Combine(folder, "share.png"))
+            : _recorder.ImagePathFor(report.Date);
         if (report.Tests.Count == 0 || path is null)
         {
             return null;

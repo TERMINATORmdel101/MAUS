@@ -17,6 +17,7 @@ public sealed unsafe partial class BenchWindow : IDisposable
     private const uint WmDestroy = 0x0002;
     private const uint WmClose = 0x0010;
     private const uint WmKeyDown = 0x0100;
+    private const uint WmChar = 0x0102;
     private const uint WmSysKeyDown = 0x0104;
     private const uint WmQuit = 0x0012;
     private const uint PmRemove = 0x0001;
@@ -85,6 +86,12 @@ public sealed unsafe partial class BenchWindow : IDisposable
     /// <summary>Entrée ou Espace (écran des résultats : fermer).</summary>
     public bool ConfirmPressed { get; private set; }
 
+    /// <summary>
+    /// Caractère « é » tapé (message WM_CHAR, donc seulement sur les claviers qui l'ont) : éblouissement pendant une
+    /// scène. La répétition d'une touche tenue est ignorée.
+    /// </summary>
+    public bool DazzlePressed { get; private set; }
+
     public void HideCursor()
     {
         if (!_cursorHidden)
@@ -98,6 +105,7 @@ public sealed unsafe partial class BenchWindow : IDisposable
     public bool Pump()
     {
         ConfirmPressed = false;
+        DazzlePressed = false;
         Msg msg;
         while (PeekMessage(&msg, 0, 0, 0, PmRemove))
         {
@@ -148,6 +156,14 @@ public sealed unsafe partial class BenchWindow : IDisposable
                 else if (wParam is VkReturn or VkSpace)
                 {
                     window.ConfirmPressed = true;
+                }
+
+                break;
+            case WmChar when window is not null:
+                // Bit 30 : la touche était déjà enfoncée (répétition automatique).
+                if (wParam == 'é' && (lParam & (1 << 30)) == 0)
+                {
+                    window.DazzlePressed = true;
                 }
 
                 break;
