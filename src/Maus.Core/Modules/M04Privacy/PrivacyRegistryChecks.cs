@@ -154,7 +154,7 @@ internal static class PrivacyRegistryChecks
             return Choice(id, title, Diagnostic, byPolicy || perPeriod == 0, current, T("jamais"),
                 T("Windows affiche de temps en temps des questionnaires pour recueillir votre avis. Les couper évite ces interruptions, sans aucun effet sur le fonctionnement du PC."),
                 T("Régler « Fréquence des commentaires » sur « Jamais » dans Paramètres > Confidentialité et sécurité > Diagnostics et commentaires."),
-                FeedbackPage);
+                FeedbackPage) with { ReadInProfile = !byPolicy };
         });
     }
 
@@ -205,7 +205,7 @@ internal static class PrivacyRegistryChecks
                 T("Microsoft peut se servir de vos données de diagnostic pour vous proposer des astuces, des publicités et des recommandations personnalisées.")
                     + (policiesHonored ? AdviceTexts.InRegistry("DisableTailoredExperiencesWithDiagnosticData") : string.Empty),
                 T("Couper les expériences (ou offres) personnalisées dans Paramètres > Confidentialité et sécurité > Diagnostics et commentaires."),
-                FeedbackPage);
+                FeedbackPage) with { ReadInProfile = true };
         });
     }
 
@@ -228,7 +228,7 @@ internal static class PrivacyRegistryChecks
                 T("L'identifiant de publicité permet aux applications de vous montrer des publicités ciblées d'après votre usage. " +
                 "Le couper ne supprime pas les publicités, mais elles ne sont plus personnalisées."),
                 T("Couper « Autoriser les applications à me montrer des publicités personnalisées à l'aide de mon identifiant de publicité » dans Paramètres > Confidentialité et sécurité > Recommandations et offres."),
-                GeneralPrivacyPage);
+                GeneralPrivacyPage) with { ReadInProfile = !byPolicy };
         });
     }
 
@@ -280,7 +280,7 @@ internal static class PrivacyRegistryChecks
             return Choice(id, title, Tips, byPolicy || iris == 0, current, T("désactivées"),
                 T("Le menu Démarrer peut recommander des astuces, des raccourcis, de nouvelles applications et des sites web."),
                 T("Couper « Afficher les recommandations d'astuces, de raccourcis, de nouvelles applications et plus » dans Paramètres > Personnalisation > Démarrer."),
-                StartPage);
+                StartPage) with { ReadInProfile = true };
         });
     }
 
@@ -296,31 +296,34 @@ internal static class PrivacyRegistryChecks
         var title = T("Résultats web dans Rechercher");
         return Guard(id, title, Search, () =>
         {
-            var suggestionsOff = registry.GetDword(Hkcu, ExplorerPolicy, "DisableSearchBoxSuggestions") == 1
-                || registry.GetDword(Hklm, ExplorerPolicy, "DisableSearchBoxSuggestions") == 1;
+            var suggestionsOffInProfile = registry.GetDword(Hkcu, ExplorerPolicy, "DisableSearchBoxSuggestions") == 1;
+            var suggestionsOff = registry.GetDword(Hklm, ExplorerPolicy, "DisableSearchBoxSuggestions") == 1;
             var connectedOff = windows.IsEnterpriseOrEducation && registry.GetDword(Hklm, SearchPolicy, "ConnectedSearchUseWeb") == 0;
             var bing = registry.GetDword(Hkcu, SearchUser, "BingSearchEnabled");
             var explanation = T("Ce que vous tapez dans la recherche de Windows part vers Bing pour afficher des résultats web. " +
                 "Les couper garde la recherche sur le PC : elle est plus rapide et plus discrète.");
             var advice = T("Couper « Recherches sur le web » dans Paramètres > Confidentialité et sécurité > Rechercher.");
 
-            if (suggestionsOff || connectedOff)
+            if (suggestionsOffInProfile || suggestionsOff || connectedOff)
             {
-                return Choice(id, title, Search, true, T("désactivés (imposé par stratégie)"), T("désactivés"), explanation, advice);
+                return Choice(id, title, Search, true, T("désactivés (imposé par stratégie)"), T("désactivés"), explanation, advice) with
+                {
+                    ReadInProfile = !suggestionsOff && !connectedOff,
+                };
             }
 
             if (bing == 0)
             {
                 return Info(id, title, Search, T("probablement désactivés (BingSearchEnabled = 0)"), T("désactivés"),
                     explanation + T(" L'ancien réglage BingSearchEnabled est coupé, mais il n'est plus garanti sur les versions récentes de Windows."),
-                    T("Vérifier l'interrupteur « Recherches sur le web » dans Paramètres > Confidentialité et sécurité > Rechercher."));
+                    T("Vérifier l'interrupteur « Recherches sur le web » dans Paramètres > Confidentialité et sécurité > Rechercher.")) with { ReadInProfile = true };
             }
 
             // La stratégie DisableSearchBoxSuggestions n'est qu'un repli : le Plan la propose sans la pré-cocher, le constat n'est donc
             // pas « corrigeable » d'emblée (lot K7). L'interrupteur de Paramètres reste la méthode conseillée.
             return Choice(id, title, Search, false, T("activés"), T("désactivés"),
                 explanation + T(" L'interrupteur « Recherches sur le web » arrive peu à peu avec la mise à jour KB5120998.") + AdviceTexts.InRegistry("DisableSearchBoxSuggestions"),
-                advice) with { Fixable = false };
+                advice) with { Fixable = false, ReadInProfile = true };
         });
     }
 
@@ -342,7 +345,7 @@ internal static class PrivacyRegistryChecks
             return Choice(id, title, Search, byPolicy || enabled == 0, current, T("désactivés"),
                 T("Les points forts de la recherche affichent dans Rechercher des illustrations, des événements du jour et des tendances chargés depuis Internet."),
                 T("Couper « Afficher les points forts de la recherche » dans Paramètres > Confidentialité et sécurité > Autorisations de recherche."),
-                SearchPermissionsPage);
+                SearchPermissionsPage) with { ReadInProfile = !byPolicy };
         });
     }
 
@@ -413,7 +416,7 @@ internal static class PrivacyRegistryChecks
             var current = active == 0
                 ? T("désactivées")
                 : T("actives ({0} sur {1})", active.ToString(CultureInfo.InvariantCulture), names.Length.ToString(CultureInfo.InvariantCulture));
-            return Choice(id, title, category, active == 0, current, T("désactivées"), explanation, advice, settingsPage);
+            return Choice(id, title, category, active == 0, current, T("désactivées"), explanation, advice, settingsPage) with { ReadInProfile = true };
         });
 
     private static string DescribeToggle(int? value, string off, string on) => value switch
@@ -427,14 +430,14 @@ internal static class PrivacyRegistryChecks
     private static bool IsUndocumented(int? value) => value is not null and not 0 and not 1;
 
     /// <summary>
-    /// Valeur hors de 0 et 1 : simple information, pour ne jamais signaler à tort une optimisation.
+    /// Interrupteur du profil hors de 0 et 1 : simple information, pour ne jamais signaler à tort une optimisation.
     /// <paramref name="settingsPage"/> : page de Confidentialité et sécurité qui porte l'interrupteur, seulement s'il s'y trouve vraiment.
     /// </summary>
     private static Finding Undocumented(string id, string title, string category, int value, string expected, string? settingsPage = null) =>
         Info(id, title, category, T("valeur {0} non documentée", value.ToString(CultureInfo.InvariantCulture)), expected,
             T("La valeur lue dans le registre n'est pas documentée par Microsoft : MAUS ne peut pas dire si ce réglage est actif."),
             T("Vérifier l'interrupteur correspondant dans Paramètres > Confidentialité et sécurité."),
-            settingsPage: settingsPage);
+            settingsPage: settingsPage) with { ReadInProfile = true };
 
     private static string DescribeLimit(int? value) => value switch
     {

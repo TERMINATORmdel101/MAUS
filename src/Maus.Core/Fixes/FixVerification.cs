@@ -55,8 +55,20 @@ public static class FixVerification
                 return new VerifiedOutcome(outcome, EffectCheck.NotChecked, outcome.Message);
             }
 
-            if (!findings.TryGetValue(change.FindingId ?? change.Id, out var finding) || finding.Status == FindingStatus.Unknown)
+            if (!findings.TryGetValue(change.FindingId ?? change.Id, out var finding))
             {
+                return new VerifiedOutcome(outcome, EffectCheck.NotChecked, T("Appliqué ; l'effet n'a pas pu être relu par le nouvel audit."));
+            }
+
+            if (finding.Status == FindingStatus.Unknown)
+            {
+                // Constat gris, par exemple parce qu'il dépend aussi du profil d'un autre compte. La valeur, commune à tout le PC, a été relue
+                // après l'écriture, et son effet attend de toute façon une ouverture de session ou un redémarrage : c'est ce qui est dit.
+                if (!change.IsUserScoped && change.Effect is ChangeEffect.SignOut or ChangeEffect.Restart)
+                {
+                    return new VerifiedOutcome(outcome, EffectCheck.PendingRestart, T("Appliqué : {0}.", Reporting.Labels.Of(change.Effect)));
+                }
+
                 return new VerifiedOutcome(outcome, EffectCheck.NotChecked, T("Appliqué ; l'effet n'a pas pu être relu par le nouvel audit."));
             }
 

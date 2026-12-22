@@ -1164,7 +1164,8 @@ public class RiskyChangesAuditModuleTests
         Assert.Equal(why, Maus.Core.Simple.SimpleVerdict.WhyOf(finding));
         Assert.EndsWith(Policy + " = 1.", finding.Explanation, StringComparison.Ordinal);
         Assert.DoesNotContain(Policy, finding.Advice, StringComparison.Ordinal);
-        Assert.Contains("onglet Corrections", finding.Advice, StringComparison.Ordinal);
+        Assert.Equal("Retirer ce réglage. MAUS peut faire ce changement pour vous. Sur un PC géré par une entreprise ou une école, voyez plutôt avec son service informatique."
+            + (active ? string.Empty : " Si la protection reste coupée ensuite, réactivez-la dans Sécurité Windows > Protection contre les virus et menaces."), finding.Advice);
         Assert.Contains(pc.Module.Plan(pc.CreateContext(), findings), c => c.Id == "M01.defender-realtime");
     }
 
@@ -1181,7 +1182,7 @@ public class RiskyChangesAuditModuleTests
         var finding = await pc.RunAsync("M01.defender-realtime");
 
         Assert.Equal((status, current), (finding.Status, finding.Current));
-        Assert.DoesNotContain("onglet Corrections", finding.Advice, StringComparison.Ordinal);
+        Assert.DoesNotContain("MAUS peut", finding.Advice, StringComparison.Ordinal);
         Assert.Equal("Si personne ne l'a voulu, signalez-le au service informatique qui gère ce PC.", finding.Advice);
         Assert.DoesNotContain("retirer ce réglage", finding.Explanation, StringComparison.Ordinal);
     }
@@ -1203,7 +1204,7 @@ public class RiskyChangesAuditModuleTests
 
         Assert.True(finding.Status is FindingStatus.Warning or FindingStatus.Problem);
         Assert.StartsWith("MAUS n'a pas pu lire si ce PC est géré", finding.Advice, StringComparison.Ordinal);
-        Assert.DoesNotContain("onglet Corrections", finding.Advice, StringComparison.Ordinal);
+        Assert.DoesNotContain("MAUS peut", finding.Advice, StringComparison.Ordinal);
         Assert.DoesNotContain("retirer ce réglage", finding.Explanation, StringComparison.Ordinal);
     }
 
@@ -1221,10 +1222,10 @@ public class RiskyChangesAuditModuleTests
 
         Assert.StartsWith("MAUS n'a pas pu lire si ce PC est géré", finding.Advice, StringComparison.Ordinal);
         Assert.Equal(shown, finding.Advice!.EndsWith("réactivez-le dans Sécurité Windows > Pare-feu et protection du réseau.", StringComparison.Ordinal));
-        Assert.DoesNotContain("onglet Corrections", finding.Advice, StringComparison.Ordinal);
+        Assert.DoesNotContain("MAUS peut", finding.Advice, StringComparison.Ordinal);
     }
 
-    /// <summary>Le conseil du pare-feu se passe du nom technique et n'annonce l'onglet Corrections que si MAUS a une correction à y proposer.</summary>
+    /// <summary>Le conseil du pare-feu se passe du nom technique et n'annonce une correction que si MAUS en a une à proposer.</summary>
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
@@ -1243,7 +1244,7 @@ public class RiskyChangesAuditModuleTests
         Assert.Equal(FindingStatus.Problem, finding.Status);
         Assert.DoesNotContain("EnableFirewall", finding.Advice, StringComparison.Ordinal);
         Assert.Contains("Sécurité Windows > Pare-feu et protection du réseau", finding.Advice, StringComparison.Ordinal);
-        Assert.Equal(policy, finding.Advice!.Contains("onglet Corrections", StringComparison.Ordinal));
+        Assert.Equal(policy, finding.Advice!.Contains("MAUS peut faire ce changement pour vous.", StringComparison.Ordinal));
         Assert.Equal(policy, pc.Module.Plan(pc.CreateContext(), findings).Any(c => c.Id == "M01.firewall"));
     }
 

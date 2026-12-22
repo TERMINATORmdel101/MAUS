@@ -131,7 +131,7 @@ public sealed class WindowsUpdateModule : IAuditModule
         var findings = new List<Finding>
         {
             DetectSupport(context.Windows, context.Registry, today),
-            DetectServices(context.Registry),
+            DetectServices(context),
             DetectAutomaticUpdates(context.Registry, context.Now, context.Hardware.IsManaged),
         };
 
@@ -293,8 +293,9 @@ public sealed class WindowsUpdateModule : IAuditModule
         }
     }
 
-    private static Finding DetectServices(IRegistryReader registry)
+    private static Finding DetectServices(AuditContext context)
     {
+        var registry = context.Registry;
         const string id = "M03.update-services";
         var title = T("Services de Windows Update");
         var disabled = new List<string>();
@@ -350,8 +351,13 @@ public sealed class WindowsUpdateModule : IAuditModule
                 + "Certains outils d'« optimisation » les désactivent : le PC ne reçoit alors plus aucun correctif de sécurité."),
             Advice = details.Count == 0
                 ? null
-                : T("Si un outil tiers a désactivé ces services, annulez ce réglage dans cet outil. "
-                    + "MAUS peut remettre le démarrage d'origine : correction « Services de Windows Update », page Corrections."),
+                : T("Si un outil tiers a désactivé ou supprimé ces services, annulez ce réglage dans cet outil.")
+
+                    // La correction est celle du Module 1 : elle réactive un service désactivé, sans recréer un service absent.
+                    + (disabled.Count == 0 ? string.Empty : AdviceTexts.OfferText(
+                        context,
+                        T(" MAUS peut aussi réactiver ceux qui sont désactivés (voir Module 1)."),
+                        withoutRights: T(" MAUS peut aussi réactiver ceux qui sont désactivés, une fois l'audit relancé avec les droits administrateur."))),
         };
     }
 

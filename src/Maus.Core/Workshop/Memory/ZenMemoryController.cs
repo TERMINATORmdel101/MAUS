@@ -112,21 +112,25 @@ public static class ZenMemoryController
         new(0x5021C, "tPPD", TimingGroup.Tertiary, 2, 0),
     ];
 
-    /// <summary>Canaux mémoire actifs : numéro, décalage de leur bloc de registres, emplacements garnis.</summary>
-    public static IReadOnlyList<(int Index, uint Offset, bool Dimm1, bool Dimm2)> Channels(ISmnReader smn)
+    /// <summary>
+    /// Canaux mémoire actifs : numéro, décalage de leur bloc de registres, rangs utilisés (0 et 1 dans le premier emplacement, 2 et 3 dans le
+    /// second). Un rang est utilisé si le bit 0 de son registre BaseAddr (0x50000 + 4 × rang) ou BaseAddrSec (0x50010 + 4 × rang) est à 1.
+    /// ZenStates-Core (BaseDramTimings.cs), le noyau Linux (drivers/edac/amd64_edac.h et .c) et illumos (sys/amdzen/umc.h) concordent, relevé
+    /// le 22/12/2026.
+    /// </summary>
+    public static IReadOnlyList<(int Index, uint Offset, IReadOnlyList<bool> Ranks)> Channels(ISmnReader smn)
     {
         ArgumentNullException.ThrowIfNull(smn);
 
-        var channels = new List<(int, uint, bool, bool)>();
+        var channels = new List<(int, uint, IReadOnlyList<bool>)>();
         for (var i = 0; i < MaxChannels; i++)
         {
             var offset = (uint)i << 20;
             var disabled = ((smn.Read(offset | 0x50DF0) >> 19) & 1) != 0;
-            var dimm1 = (smn.Read(offset | 0x50000) & 1) != 0;
-            var dimm2 = (smn.Read(offset | 0x50008) & 1) != 0;
-            if (!disabled && (dimm1 || dimm2))
+            bool[] ranks = [.. new uint[] { 0x50000, 0x50004, 0x50008, 0x5000C }.Select(r => ((smn.Read(offset | r) | smn.Read(offset | (r + 0x10))) & 1) != 0)];
+            if (!disabled && ranks.Contains(true))
             {
-                channels.Add((i, offset, dimm1, dimm2));
+                channels.Add((i, offset, ranks));
             }
         }
 
@@ -144,7 +148,7 @@ public static class ZenMemoryController
             return null;
         }
 
-        var (_, offset, dimm1, dimm2) = channels[0];
+        var (_, offset, usedRanks) = channels[0];
         uint Reg(uint register) => smn.Read(offset | register);
         var ratioRegister = Reg(0x50200);
         // Rapport × BCLK (100 MHz supposés) : DDR5 en centièmes, DDR4 en tiers.
@@ -170,21 +174,21 @@ public static class ZenMemoryController
         timings.Add(new MemoryTiming("tRDPRE", TimingGroup.Tertiary, rdpreRaw < 2 ? rdpreRaw + 1 : rdpreRaw));
 
         // Rafraîchissement : en DDR5, un registre par rang de barrette (rangs 0 et 1 dans le premier emplacement, 2 et 3 dans le second).
-        // Celui d'un rang inutilisé peut contenir autre chose que sa valeur par défaut : le registre du premier emplacement garni fait foi,
+        // Celui d'un rang inutilisé peut contenir autre chose que sa valeur par défaut : le registre du premier rang utilisé fait foi,
         // et le premier registre rempli ne sert qu'à défaut (ZenStates-Core, Ddr5Timings.cs et BaseDramTimings.cs, relevé le 22/12/2026).
-        uint OfPopulatedSlot(uint[] ranks, uint unset = 0) =>
-            dimm1 && ranks[0] != 0 ? ranks[0] : dimm2 && ranks[2] != 0 ? ranks[2] : ranks.FirstOrDefault(v => v != 0 && v != unset);
+        uint OfFirstUsedRank(uint[] ranks, uint unset = 0) =>
+            ranks.Where((v, rank) => v != 0 && usedRanks[rank]).FirstOrDefault(ranks.FirstOrDefault(v => v != 0 && v != unset));
         double Ns(int clocks) => Math.Round(clocks * 1000.0 / mclk, 1);
         if (ddr5)
         {
-            var rfc = OfPopulatedSlot([Reg(0x50260), Reg(0x50264), Reg(0x50268), Reg(0x5026C)], unset: 0x00C00138);
+            var rfc = OfFirstUsedRank([Reg(0x50260), Reg(0x50264), Reg(0x50268), Reg(0x5026C)], unset: 0x00C00138);
             if (rfc != 0)
             {
                 timings.Add(new MemoryTiming("tRFC", TimingGroup.Secondary, (int)Bits(rfc, 15, 0), Ns((int)Bits(rfc, 15, 0))));
                 timings.Add(new MemoryTiming("tRFC2", TimingGroup.Secondary, (int)Bits(rfc, 31, 16), Ns((int)Bits(rfc, 31, 16))));
             }
 
-            var rfcsb = (int)OfPopulatedSlot([.. new uint[] { Reg(0x502C0), Reg(0x502C4), Reg(0x502C8), Reg(0x502CC) }.Select(v => Bits(v, 10, 0))]);
+            var rfcsb = (int)OfFirstUsedRank([.. new uint[] { Reg(0x502C0), Reg(0x502C4), Reg(0x502C8), Reg(0x502CC) }.Select(v => Bits(v, 10, 0))]);
             if (rfcsb != 0)
             {
                 timings.Add(new MemoryTiming("tRFCsb", TimingGroup.Secondary, rfcsb, Ns(rfcsb)));
@@ -192,8 +196,10 @@ public static class ZenMemoryController
         }
         else
         {
-            // En DDR4, un registre par emplacement, choisi de la même façon (ZenStates-Core, Ddr4Timings.cs, relevé le 22/12/2026).
-            var rfc = OfPopulatedSlot([Reg(0x50260), 0, Reg(0x50264)], unset: 0x21060138);
+            // En DDR4, un registre par emplacement, donc pour deux rangs, choisi de la même façon (ZenStates-Core, Ddr4Timings.cs, relevé le
+            // 22/12/2026).
+            var (first, second) = (Reg(0x50260), Reg(0x50264));
+            var rfc = OfFirstUsedRank([first, first, second, second], unset: 0x21060138);
             if (rfc != 0)
             {
                 timings.Add(new MemoryTiming("tRFC", TimingGroup.Secondary, (int)Bits(rfc, 10, 0), Ns((int)Bits(rfc, 10, 0))));

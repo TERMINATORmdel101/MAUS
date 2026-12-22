@@ -1,6 +1,8 @@
 using Maus.Cli;
+using Maus.Core.Engine;
 using Maus.Core.Fixes;
 using Maus.Core.Hardware;
+using Maus.Core.Modules.M06Visual;
 using Maus.Core.Platform;
 using Maus.Core.Reporting;
 using Microsoft.Win32;
@@ -51,6 +53,24 @@ public sealed class FixCommandsTests
         {
             Console.SetIn(input);
         }
+    }
+
+    /// <summary>Console ouverte avec un autre compte : comme dans la fenêtre, le profil lu n'est ni jugé ni corrigé ; ce qui vaut pour tout le PC reste.</summary>
+    [Fact]
+    public async Task Under_another_account_the_command_line_sets_its_profile_aside_too()
+    {
+        var registry = new FakeRegistry().Set(RegistryHive.CurrentUser, Advanced, ValueName, 1);
+        var context = TestContext.Create(registry, packages: new FakePackages().Add("MicrosoftWindows.Client.WebExperience"));
+        var engine = new AuditEngine([new VisualEffectsModule()]);
+        var results = await engine.RunAsync(context);
+        Assert.Contains(FixCommands.Plan(engine, results, context, anotherAccount: false), c => c.Id == "M06.taskview");
+
+        var shown = FixCommands.SetAside(engine, results, context);
+        var plan = FixCommands.Plan(engine, shown, context, anotherAccount: true);
+
+        var taskView = shown.Single().Findings.Single(f => f.Id == "M06.taskview");
+        Assert.Equal((FindingStatus.Unknown, (string?)null), (taskView.Status, taskView.Current));
+        Assert.Equal(["M06.widgets"], plan.Select(c => c.Id));
     }
 
     [Fact]

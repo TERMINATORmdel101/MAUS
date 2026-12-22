@@ -372,7 +372,10 @@ public static class Acknowledgements
             return result;
         }
 
-        var findings = result.Findings.Select(finding =>
+        // La partie qui vaut pour tout le PC est comparée à la marque à part, avec son propre texte.
+        return result with { Findings = [.. result.Findings.Select(f => Marked(f) with { WithoutProfile = f.WithoutProfile is { } forWholePc ? Marked(forWholePc) : null })] };
+
+        Finding Marked(Finding finding)
         {
             if (finding.Status is not (FindingStatus.Improvable or FindingStatus.Warning or FindingStatus.Problem))
             {
@@ -399,7 +402,6 @@ public static class Acknowledgements
             }
 
             return finding;
-        }).ToList();
-        return result with { Findings = findings };
+        }
     }
 }

@@ -3,8 +3,12 @@ using System.Text.Json;
 using Maus.Core.Engine;
 using Maus.Core.Engine.Broker;
 using Maus.Core.Fixes;
+using Maus.Core.Hardware;
 using Maus.Core.Modules.M01Audit;
+using Maus.Core.Modules.M04Privacy;
 using Maus.Core.Modules.M06Visual;
+using Maus.Core.Modules.M07GameBar;
+using Maus.Core.Modules.M12Startup;
 using Maus.Core.Modules.M14Display;
 using Maus.Core.Modules.M19Backup;
 using Maus.Core.Platform;
@@ -225,6 +229,286 @@ public sealed class EngineBrokerTests
         Assert.DoesNotContain("Profil", other["M01.unsigned-startup"].Current, StringComparison.Ordinal);
         Assert.Equal(FindingStatus.Info, other["M19.personal-files"].Status);
         Assert.Contains("Macrium Reflect", other["M19.personal-files"].Current, StringComparison.Ordinal);
+    }
+
+    /// <summary>Ouverture de session changée pour tout le PC et dans le profil : la correction de tout le PC reste proposée, sans toucher au profil.</summary>
+    [Fact]
+    public async Task Under_another_account_the_whole_pc_part_of_the_sign_in_fix_stays_and_applies()
+    {
+        const string winlogon = Modules.M01Audit.M01Pc.Winlogon;
+        var pc = new Modules.M01Audit.M01Pc();
+        pc.Registry.Set(RegistryHive.LocalMachine, winlogon, "Shell", "explorer.exe, commun.exe")
+            .Set(RegistryHive.CurrentUser, winlogon, "Shell", "profil.exe");
+        var audit = pc.CreateContext();
+
+        using (var own = EngineFor(audit, pc.Registry, another: false, pc.Module))
+        {
+            await own.RunAuditAsync(null, CancellationToken.None);
+            var both = (await own.PlanAsync(CancellationToken.None)).Where(c => (c.FindingId ?? c.Id) == "M01.winlogon").Select(c => c.Id);
+            Assert.Equal(["M01.winlogon", "M01.winlogon.profile"], both);
+        }
+
+        using var engine = EngineFor(audit, pc.Registry, another: true, pc.Module);
+        var run = await engine.RunAuditAsync(null, CancellationToken.None);
+        var finding = run.Results.Single().Findings.Single(f => f.Id == "M01.winlogon");
+        Assert.Equal(FindingStatus.Problem, finding.Status);
+        Assert.Contains("MAUS peut faire ce changement pour vous.", finding.Advice, StringComparison.Ordinal);
+
+        var plan = await engine.PlanAsync(CancellationToken.None);
+        Assert.Equal("M01.winlogon", plan.Single(c => (c.FindingId ?? c.Id) == "M01.winlogon").Id);
+        var applied = await engine.ApplyAsync(["M01.winlogon"], new ApplyOptions { CreateRestorePoint = false }, CancellationToken.None);
+        Assert.Equal(ChangeStatus.Applied, applied.Changes.Single().Status);
+        Assert.Equal("explorer.exe", pc.Registry.GetString(RegistryHive.LocalMachine, winlogon, "Shell"));
+        Assert.Equal("profil.exe", pc.Registry.GetString(RegistryHive.CurrentUser, winlogon, "Shell"));
+
+        // Le constat devient gris, car il dépend aussi du profil de l'autre compte : la correction attend l'ouverture de session.
+        var after = await engine.RunAuditAsync(null, CancellationToken.None);
+        Assert.Equal(FindingStatus.Unknown, after.Results.Single().Findings.Single(f => f.Id == "M01.winlogon").Status);
+        var verified = FixVerification.CompareWithAudit(plan, applied, after.Results, audit.Windows).Single();
+        Assert.Equal((EffectCheck.PendingRestart, "Appliqué : effet à la prochaine ouverture de session."), (verified.Check, verified.Message));
+    }
+
+    /// <summary>Ouverture de session remise pour tout le PC, encore changée dans le profil : la première correction est toujours en place.</summary>
+    [Fact]
+    public async Task The_sign_in_fix_of_the_whole_pc_stays_in_place_while_only_the_profile_deviates()
+    {
+        const string winlogon = Modules.M01Audit.M01Pc.Winlogon;
+        var pc = new Modules.M01Audit.M01Pc();
+        pc.Registry.Set(RegistryHive.LocalMachine, winlogon, "Shell", "explorer.exe, commun.exe")
+            .Set(RegistryHive.CurrentUser, winlogon, "Shell", "profil.exe");
+        using var engine = EngineFor(pc.CreateContext(), pc.Registry, another: false, pc.Module);
+        await engine.RunAuditAsync(null, CancellationToken.None);
+        var applied = await engine.ApplyAsync(["M01.winlogon"], new ApplyOptions { CreateRestorePoint = false }, CancellationToken.None);
+
+        var after = await engine.RunAuditAsync(null, CancellationToken.None);
+        var plan = await engine.PlanAsync(CancellationToken.None);
+        var audited = applied.Session!.Entries.Max(e => e.AppliedAt ?? applied.Session.CreatedAt).AddMinutes(1);
+        var snapshot = new Maus.Core.Reporting.AuditSnapshot(audited, "26200.1000", 80,
+            [.. after.Results.SelectMany(r => r.Findings.Select(f => new Maus.Core.Reporting.SnapshotFinding(f.Id, r.ModuleId, f.Title, f.Status)))]);
+
+        Assert.Equal(FindingStatus.Problem, after.Results.Single().Findings.Single(f => f.Id == "M01.winlogon").Status);
+        var fix = Assert.Single(Maus.Core.Follow.WindowsUndid.Compare([applied.Session], snapshot, plan, null, null).Fixes);
+        Assert.Equal(("M01.winlogon", Maus.Core.Follow.FixHoldState.InPlace), (fix.ChangeId, fix.State));
+    }
+
+    /// <summary>
+    /// Confidentialité, effets visuels et Game Bar : un réglage conforme ou sans correction, lu dans le profil d'un autre compte, n'est pas
+    /// jugé. Pour son propre compte, rien ne change.
+    /// </summary>
+    [Fact]
+    public async Task Under_another_account_a_correct_setting_of_its_profile_is_not_judged()
+    {
+        const RegistryHive user = RegistryHive.CurrentUser;
+        var registry = new FakeRegistry()
+            .Set(user, PrivacyKeys.SiufRules, "NumberOfSIUFInPeriod", 0)
+            .Set(user, PrivacyKeys.PrivacyUser, "TailoredExperiencesWithDiagnosticDataEnabled", 0)
+            .Set(user, PrivacyKeys.AdvertisingUser, "Enabled", 0)
+            .Set(user, PrivacyKeys.ExplorerAdvanced, "Start_IrisRecommendations", 5)
+            .Set(user, PrivacyKeys.SearchUser, "BingSearchEnabled", 0)
+            .Set(user, PrivacyKeys.SearchSettingsUser, "IsDynamicSearchBoxEnabled", 0)
+            .Set(user, Advanced, "TaskbarDa", 0)
+            .Set(user, GameBarKeys.GameBarUser, "UseNexusForGameBarEnabled", 0)
+            .Set(user, GameBarKeys.GameConfigStore, "GameDVR_Enabled", 0)
+            .Set(user, GameBarKeys.GameDvrUser, "AppCaptureEnabled", 0);
+        foreach (var name in PrivacyRegistryChecks.SettingsSuggestionValues.Concat(PrivacyRegistryChecks.TipsAndSilentAppsValues).Concat(PrivacyRegistryChecks.LockScreenTipsValues))
+        {
+            registry.Set(user, PrivacyKeys.ContentDelivery, name, 0);
+        }
+
+        var parameters = new FakeSystemParameters { MinimizeAnimation = false };
+        parameters.Values[SpiGet.MenuAnimation] = false;
+        var audit = TestContext.Create(registry, parameters: parameters, packages: new FakePackages()
+            .Add("MicrosoftWindows.Client.WebExperience").Add(GameBarKeys.GameBarPackage));
+
+        var own = await FindingsAsync(audit, registry, another: false, new PrivacyModule(), new VisualEffectsModule(), new GameBarModule());
+        var other = await FindingsAsync(audit, registry, another: true, new PrivacyModule(), new VisualEffectsModule(), new GameBarModule());
+
+        foreach (var id in new[]
+        {
+            "M04.feedback-frequency", "M04.tailored-experiences", "M04.advertising-id", "M04.settings-suggestions", "M04.tips-silent-apps",
+            "M04.lockscreen-tips", "M04.start-recommendations", "M04.web-search", "M04.search-highlights", "M04.copilot",
+            "M06.widgets", "M06.minimize-animation", "M06.menu-animation",
+            "M07.background-recording", "M07.game-mode", "M07.gamebar-package", "M07.captures", "M07.controller-button", "M07.profile",
+        })
+        {
+            Assert.True(own[id].Status is FindingStatus.Ok or FindingStatus.Info, $"{id} : {own[id].Status}");
+            Assert.NotNull(own[id].Current);
+            Assert.True(other[id].Status == FindingStatus.Unknown, $"{id} : {other[id].Status}");
+            Assert.Null(other[id].Current);
+            Assert.Contains("pas dans le vôtre", other[id].Explanation, StringComparison.Ordinal);
+        }
+
+        // Lus pour tout le PC : les mêmes constats dans les deux cas.
+        foreach (var id in new[] { "M04.diagnostic-data", "M04.diagnostic-logs", "M04.activity-history", "M04.recall", "M04.error-reporting", "M07.gamedvr-policy" })
+        {
+            Assert.Equal((own[id].Status, own[id].Current, own[id].Explanation), (other[id].Status, other[id].Current, other[id].Explanation));
+        }
+    }
+
+    /// <summary>Une stratégie posée pour tout le PC décide pour tous les comptes : le constat reste jugé.</summary>
+    [Fact]
+    public async Task Under_another_account_a_policy_for_the_whole_pc_is_still_judged()
+    {
+        const RegistryHive machine = RegistryHive.LocalMachine;
+        var registry = new FakeRegistry()
+            .Set(machine, PrivacyKeys.DataCollectionPolicy, "DoNotShowFeedbackNotifications", 1)
+            .Set(machine, PrivacyKeys.AdvertisingPolicy, "DisabledByGroupPolicy", 1)
+            .Set(machine, PrivacyKeys.ExplorerPolicy, "DisableSearchBoxSuggestions", 1)
+            .Set(machine, PrivacyKeys.SearchPolicy, "EnableDynamicContentInWSB", 0)
+            .Set(machine, @"SOFTWARE\Policies\Microsoft\Dsh", "AllowNewsAndInterests", 0);
+        var audit = TestContext.Create(registry);
+
+        var own = await FindingsAsync(audit, registry, another: false, new PrivacyModule(), new VisualEffectsModule());
+        var other = await FindingsAsync(audit, registry, another: true, new PrivacyModule(), new VisualEffectsModule());
+
+        foreach (var id in new[] { "M04.feedback-frequency", "M04.advertising-id", "M04.web-search", "M04.search-highlights" })
+        {
+            Assert.Equal(FindingStatus.Ok, own[id].Status);
+            Assert.Equal((own[id].Status, own[id].Current), (other[id].Status, other[id].Current));
+        }
+
+        // Le paquet manque dans le seul compte lu : la stratégie, elle, coupe les Widgets pour tous.
+        Assert.Equal((FindingStatus.Ok, "non installés"), (own["M06.widgets"].Status, own["M06.widgets"].Current));
+        Assert.Equal((FindingStatus.Ok, "désactivés"), (other["M06.widgets"].Status, other["M06.widgets"].Current));
+    }
+
+    /// <summary>Sur Famille, MAUS ne pose pas la stratégie des Widgets : le bouton lu dans le profil d'un autre compte ne dit rien du vôtre.</summary>
+    [Fact]
+    public async Task Under_another_account_widgets_without_a_fix_for_the_whole_pc_are_set_aside()
+    {
+        var registry = new FakeRegistry();
+        var audit = TestContext.Create(registry, windows: new WindowsInfo("Windows 11 Famille", "Core", "25H2", 26200, 1000),
+            packages: new FakePackages().Add("MicrosoftWindows.Client.WebExperience"));
+
+        Assert.Equal(FindingStatus.Improvable, (await FindingsAsync(audit, registry, another: false, new VisualEffectsModule()))["M06.widgets"].Status);
+        Assert.Equal(FindingStatus.Unknown, (await FindingsAsync(audit, registry, another: true, new VisualEffectsModule()))["M06.widgets"].Status);
+    }
+
+    /// <summary>Widgets actifs dans le profil lu, sans stratégie : sous un autre compte, seul l'état de tout le PC est dit, et une marque « voulu » vaut toujours.</summary>
+    [Fact]
+    public async Task Under_another_account_widgets_say_only_what_is_known_for_the_whole_pc()
+    {
+        var registry = new FakeRegistry();
+        var audit = TestContext.Create(registry, packages: new FakePackages().Add("MicrosoftWindows.Client.WebExperience"));
+
+        var own = (await FindingsAsync(audit, registry, another: false, new VisualEffectsModule()))["M06.widgets"];
+        var other = (await FindingsAsync(audit, registry, another: true, new VisualEffectsModule()))["M06.widgets"];
+        Assert.Equal((FindingStatus.Improvable, "actifs", true), (own.Status, own.Current, own.Fixable));
+        Assert.DoesNotContain("autre compte", own.Explanation, StringComparison.Ordinal);
+        Assert.Equal((FindingStatus.Improvable, "non coupés pour tout le PC", true), (other.Status, other.Current, other.Fixable));
+        Assert.Contains("il n'a pas lu le bouton des Widgets de votre profil", other.Explanation, StringComparison.Ordinal);
+
+        var marked = audit.WithPreferences(Maus.Core.Preferences.UserPreferences.Default.Acknowledge(own, DateTimeOffset.UnixEpoch));
+        foreach (var another in new[] { false, true })
+        {
+            var finding = (await FindingsAsync(marked, registry, another, new VisualEffectsModule()))["M06.widgets"];
+            Assert.Equal((FindingStatus.Info, (FindingStatus?)FindingStatus.Improvable), (finding.Status, finding.AcknowledgedFrom));
+        }
+    }
+
+    /// <summary>Instantanés de Recall bloqués dans le seul profil lu : pour les autres comptes, Recall est installé et son blocage reste proposé.</summary>
+    [Fact]
+    public async Task Under_another_account_recall_blocked_in_that_profile_only_is_described_for_the_whole_pc()
+    {
+        var registry = new FakeRegistry().Set(RegistryHive.CurrentUser, PrivacyKeys.WindowsAiPolicy, "DisableAIDataAnalysis", 1);
+        var cim = new FakeCim().Answer(PrivacyKeys.RecallQuery, new Dictionary<string, object?> { ["Name"] = "Recall", ["InstallState"] = PrivacySystemChecks.FeatureEnabled });
+        var audit = TestContext.Create(registry, cim);
+
+        Assert.Equal(FindingStatus.Ok, (await FindingsAsync(audit, registry, another: false, new PrivacyModule()))["M04.recall"].Status);
+
+        using var engine = EngineFor(audit, registry, another: true, new PrivacyModule());
+        var run = await engine.RunAuditAsync(null, CancellationToken.None);
+        var recall = run.Results.Single().Findings.Single(f => f.Id == "M04.recall");
+        Assert.Equal((FindingStatus.Info, "installé, activation au choix"), (recall.Status, recall.Current));
+        Assert.Contains("MAUS peut aussi le faire pour vous", recall.Advice, StringComparison.Ordinal);
+        Assert.Contains(await engine.PlanAsync(CancellationToken.None), c => c.Id == "M04.recall" && !c.Recommended);
+    }
+
+    /// <summary>Profil de jeu : ce qui dépend des applications du compte est mis à part ; le processeur et le choix de l'utilisateur valent pour tout le PC.</summary>
+    [Fact]
+    public async Task Under_another_account_the_gaming_profile_keeps_only_what_the_whole_pc_says()
+    {
+        var registry = new FakeRegistry().Set(RegistryHive.LocalMachine, GameBarKeys.GameDvrPolicy, "AllowGameDVR", 0);
+        var packages = new FakePackages().Add(GameBarKeys.XboxAppPackage);
+        var audit = TestContext.Create(registry, packages: packages);
+
+        Assert.Equal(FindingStatus.Improvable, (await FindingsAsync(audit, registry, another: false, new GameBarModule()))["M07.gamedvr-policy"].Status);
+        var other = await FindingsAsync(audit, registry, another: true, new GameBarModule());
+        Assert.Equal((FindingStatus.Info, "enregistrement interdit (0)"), (other["M07.gamedvr-policy"].Status, other["M07.gamedvr-policy"].Current));
+        Assert.Equal(FindingStatus.Unknown, other["M07.profile"].Status);
+
+        // Aucune app Xbox dans l'autre compte : le verrou de tout le PC, prévu pour qui ne s'en sert pas, n'est pas proposé d'après lui.
+        var free = new FakeRegistry();
+        var noXbox = TestContext.Create(free, packages: new FakePackages().Add(GameBarKeys.GameBarPackage));
+        foreach (var another in new[] { false, true })
+        {
+            using var engine = EngineFor(noXbox, free, another, new GameBarModule());
+            await engine.RunAuditAsync(null, CancellationToken.None);
+            Assert.Equal(!another, (await engine.PlanAsync(CancellationToken.None)).Any(c => c.Id == "M07.gamedvr-policy"));
+        }
+
+        var x3d = TestContext.Create(registry, packages: packages, hardware: new HardwareProfile
+        {
+            FormFactor = FormFactor.Desktop,
+            Cpu = new CpuInfo("AMD Ryzen 9 7950X3D 16-Core Processor", HardwareVendor.Amd, 16, 32),
+        });
+        var onX3D = await FindingsAsync(x3d, registry, another: true, new GameBarModule());
+        Assert.Equal("Profil 3 : Ryzen X3D à deux CCD", onX3D["M07.profile"].Current);
+        Assert.EndsWith("; Game Bar : inconnue ; Mode Jeu : inconnu", onX3D["M07.x3d-vcache"].Current, StringComparison.Ordinal);
+        Assert.StartsWith("Recommandé : garder la Game Bar", onX3D["M07.x3d-vcache"].Advice, StringComparison.Ordinal);
+        Assert.Equal(FindingStatus.Warning, onX3D["M07.gamedvr-policy"].Status);
+    }
+
+    /// <summary>Programmes au démarrage : ceux du profil de l'autre compte ne sont pas jugés ; ceux de tout le PC restent jugés et comptés.</summary>
+    [Fact]
+    public async Task Under_another_account_startup_programs_of_its_profile_are_set_aside()
+    {
+        const string app = @"C:\Outils\app.exe";
+        const string family = StartupAppsModule.StoreTasksPath + @"\Editeur.App_8wekyb3d8bbwe\Demarrage";
+        var registry = new FakeRegistry()
+            .Set(RegistryHive.CurrentUser, StartupAppsModule.RunPath, "Profil", app)
+            .Set(RegistryHive.CurrentUser, StartupAppsModule.RunOncePath, "Unique", app)
+            .Set(RegistryHive.CurrentUser, StartupAppsModule.ApprovedPath + @"\Run", "Profil", new byte[] { 0x03, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 })
+            .Set(RegistryHive.CurrentUser, family, "State", 2)
+            .Set(RegistryHive.LocalMachine, StartupAppsModule.RunPath, "Commun", app);
+        var files = new FakeFiles().AddFile(app).SetVersionInfo(app, "Éditeur");
+        var audit = TestContext.Create(registry, files: files);
+        var module = new StartupAppsModule(new Modules.M12Startup.FakeStartupEnvironment());
+        var fromProfile = new[] { "M12.hkcu-run-", "M12.hkcu-runonce-", "M12.store-" };
+
+        var own = await FindingsAsync(audit, registry, another: false, module);
+        Assert.StartsWith("2 lancement(s) actif(s) sur 4 entrée(s)", own["M12.summary"].Current, StringComparison.Ordinal);
+        Assert.DoesNotContain("autre compte", own["M12.summary"].Explanation, StringComparison.Ordinal);
+        Assert.All(fromProfile, prefix => Assert.NotNull(own.Values.Single(f => f.Id.StartsWith(prefix, StringComparison.Ordinal)).Current));
+
+        var other = await FindingsAsync(audit, registry, another: true, module);
+        Assert.StartsWith("1 lancement(s) actif(s) sur 1 entrée(s)", other["M12.summary"].Current, StringComparison.Ordinal);
+        Assert.Contains("MAUS tourne sous un autre compte", other["M12.summary"].Explanation, StringComparison.Ordinal);
+        Assert.All(fromProfile, prefix => Assert.Equal(FindingStatus.Unknown, other.Values.Single(f => f.Id.StartsWith(prefix, StringComparison.Ordinal)).Status));
+        Assert.Equal(own["M12.hklm-run-commun"].Current, other["M12.hklm-run-commun"].Current);
+
+        // Rien pour tout le PC : il n'y a rien à compter.
+        var empty = TestContext.Create(files: files);
+        Assert.Equal(FindingStatus.Unknown, (await FindingsAsync(empty, new FakeRegistry(), another: true, module))["M12.summary"].Status);
+    }
+
+    private static LocalMausEngine EngineFor(AuditContext audit, FakeRegistry registry, bool another, params IAuditModule[] modules)
+    {
+        var journal = new InMemoryJournalStore();
+        return new LocalMausEngine(
+            new AuditEngine(modules),
+            () => audit,
+            context => TestFixContext.Create(context, registry, journal: journal, elevatedAsAnotherUser: another),
+            new MemoryPreferences(),
+            journal);
+    }
+
+    private static async Task<Dictionary<string, Finding>> FindingsAsync(AuditContext audit, FakeRegistry registry, bool another, params IAuditModule[] modules)
+    {
+        using var engine = EngineFor(audit, registry, another, modules);
+        var run = await engine.RunAuditAsync(null, CancellationToken.None);
+        Assert.All(run.Results, r => Assert.Null(r.Error));
+        return run.Results.SelectMany(r => r.Findings).ToDictionary(f => f.Id, StringComparer.Ordinal);
     }
 
     [Fact]

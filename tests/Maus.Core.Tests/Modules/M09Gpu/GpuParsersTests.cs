@@ -145,6 +145,8 @@ public class GpuParsersTests
     [Theory]
     [InlineData("46D3")] // N250, Core 3 N350 et N355.
     [InlineData("46D4")] // N150.
+    [InlineData("A7AA")] // Raptor Lake-P.
+    [InlineData("A7AB")] // Raptor Lake-P.
     [InlineData("A7AC")] // Core 5 120U.
     [InlineData("A7AD")] // Core 3 100U.
     public void Same_name_different_family_is_sorted_by_the_pci_identifier(string device)

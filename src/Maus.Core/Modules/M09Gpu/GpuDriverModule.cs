@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Management;
 using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
+using Maus.Core.Fixes;
 using Maus.Core.Hardware;
 using Maus.Core.Platform;
 using Microsoft.Win32;
@@ -578,7 +579,7 @@ public sealed partial class GpuDriverModule : Fixes.IFixableModule
                 ? T("Mettez vous-même à jour les pilotes de vos périphériques (carte graphique, Wi-Fi, audio, chipset) : voir aussi les Modules 3 et 8.")
                 : home
                     ? T("Sur l'édition Famille, seul le réglage « Paramètres d'installation de périphérique » limite les pilotes automatiques.")
-                    : T("Si Windows Update remplace votre pilote graphique, MAUS pourra bloquer ces pilotes à votre demande (blocage valable pour tous les périphériques)."),
+                    : T("Si Windows Update remplace votre pilote graphique, une stratégie de Windows peut l'empêcher d'installer des pilotes, pour tous les périphériques à la fois.") + AdviceTexts.OfferText(context),
             Fixable = !home,
         };
     }

@@ -91,11 +91,11 @@ internal static class VisualEffectDefaults
     }
 
     /// <summary>Constat des valeurs de Windows, lu une seule fois ; <c>null</c> si Windows n'en déclare aucune, constat gris si la lecture est refusée.</summary>
-    public static Finding? Detect(IRegistryReader registry, ISystemParametersReader parameters, IReadOnlyDictionary<uint, (uint Set, bool UiParam)> knownSpi)
+    public static Finding? Detect(AuditContext context, IReadOnlyDictionary<uint, (uint Set, bool UiParam)> knownSpi)
     {
         try
         {
-            return Read(registry, knownSpi) is { Count: > 0 } effects ? Describe(effects, registry, parameters) : null;
+            return Read(context.Registry, knownSpi) is { Count: > 0 } effects ? Describe(effects, context) : null;
         }
         catch (MausAccessDeniedException)
         {
@@ -103,10 +103,10 @@ internal static class VisualEffectDefaults
         }
     }
 
-    private static Finding Describe(IReadOnlyList<VisualEffectDefault> effects, IRegistryReader registry, ISystemParametersReader parameters)
+    private static Finding Describe(IReadOnlyList<VisualEffectDefault> effects, AuditContext context)
     {
-        var different = effects.Count(e => Differs(e, registry, parameters));
-        var widgetsPolicy = WidgetsBlockedByPolicy(registry);
+        var different = effects.Count(e => Differs(e, context.Registry, context.SystemParameters));
+        var widgetsPolicy = WidgetsBlockedByPolicy(context.Registry);
         var total = different + (widgetsPolicy ? 1 : 0);
         return new Finding
         {
@@ -121,10 +121,13 @@ internal static class VisualEffectDefaults
             Expected = T("au choix : vos réglages ou ceux de Windows"),
             Explanation = T("Windows déclare lui-même la valeur par défaut de chaque case de « Options de performances » ; MAUS la lit sur ce PC et la compare à vos réglages.")
                 + (widgetsPolicy ? T(" Une stratégie coupe aussi les Widgets.") : string.Empty),
-            Advice = total == 0
+            Advice = total == 0 || !AdviceTexts.FixesThisPc(context)
                 ? null
-                : T("Pour tout remettre comme Windows l'a prévu, cochez « Remettre les effets visuels aux valeurs de Windows » dans l'onglet Corrections (option avancée). « Annuler » rétablit vos réglages actuels."),
+                : context.IsElevated
+                    ? T("Pour tout remettre comme Windows l'a prévu, cochez « Remettre les effets visuels aux valeurs de Windows » sur la page Corrections de MAUS (option avancée). « Annuler » rétablit vos réglages actuels.") + AdviceTexts.FromSimpleHome
+                    : T("MAUS peut tout remettre comme Windows l'a prévu, une fois l'audit relancé avec les droits administrateur."),
             Fixable = total > 0,
+            ReadInProfile = true,
         };
     }
 

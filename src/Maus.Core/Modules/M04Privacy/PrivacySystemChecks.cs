@@ -162,11 +162,12 @@ internal static class PrivacySystemChecks
                     Current = T("non installée"),
                     Expected = T("au choix : conservée ou désinstallée"),
                     Explanation = explanation,
+                    ReadInProfile = true,
                 }
                 : Info(id, title, Ai, T("installée (version {0})", copilot.Version), T("au choix : conservée ou désinstallée"), explanation,
                     T("Si vous n'utilisez pas Copilot, désinstallez-la dans Paramètres > Applications > Applications installées ; elle se réinstalle depuis le Microsoft Store. " +
                     "MAUS ne la retire pas lui-même : Windows n'offre pas de stratégie officielle pour cela sur les éditions Famille et Pro."),
-                    settingsPage: "ms-settings:appsfeatures");
+                    settingsPage: "ms-settings:appsfeatures") with { ReadInProfile = true };
         });
     }
 
@@ -201,14 +202,21 @@ internal static class PrivacySystemChecks
             }
 
             var blocked = registry.GetDword(RegistryHive.LocalMachine, WindowsAiPolicy, "AllowRecallEnablement") == 0
-                || registry.GetDword(RegistryHive.LocalMachine, WindowsAiPolicy, "DisableAIDataAnalysis") == 1
-                || registry.GetDword(RegistryHive.CurrentUser, WindowsAiPolicy, "DisableAIDataAnalysis") == 1;
-            if (blocked)
+                || registry.GetDword(RegistryHive.LocalMachine, WindowsAiPolicy, "DisableAIDataAnalysis") == 1;
+            var blockedInProfile = registry.GetDword(RegistryHive.CurrentUser, WindowsAiPolicy, "DisableAIDataAnalysis") == 1;
+            if (blocked || blockedInProfile)
             {
-                return Inactive(T("installé, instantanés bloqués par stratégie"), T("Recall est présent, mais les stratégies de Windows l'empêchent d'enregistrer des instantanés."));
+                return Inactive(T("installé, instantanés bloqués par stratégie"), T("Recall est présent, mais les stratégies de Windows l'empêchent d'enregistrer des instantanés.")) with
+                {
+                    // Bloqué dans ce seul profil : pour le reste du PC, Recall est installé et chacun décide.
+                    ReadInProfile = !blocked,
+                    WithoutProfile = blocked ? null : NotBlocked(),
+                };
             }
 
-            return Info(id, title, Ai, T("installé, activation au choix"), expected,
+            return NotBlocked();
+
+            Finding NotBlocked() => Info(id, title, Ai, T("installé, activation au choix"), expected,
                 T("Recall enregistre régulièrement des instantanés de l'écran pour vous permettre de retrouver ce que vous avez vu. Il ne capture rien sans votre accord.")
                     + (windows.IsHomeEdition ? string.Empty : AdviceTexts.InRegistry("DisableAIDataAnalysis")),
                 T("Si vous n'utilisez pas Recall, arrêtez l'enregistrement des instantanés dans Paramètres > Confidentialité et sécurité > Recall et instantanés."),

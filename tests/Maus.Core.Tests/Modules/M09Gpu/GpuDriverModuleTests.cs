@@ -747,7 +747,7 @@ public class GpuDriverModuleTests
         Assert.Contains(plan, c => c.Id == "M09.hags");
     }
 
-    private sealed class FakeScheduling(params GpuSchedulingInfo[]? adapters) : IGpuSchedulingReader
+    internal sealed class FakeScheduling(params GpuSchedulingInfo[]? adapters) : IGpuSchedulingReader
     {
         public IReadOnlyList<GpuSchedulingInfo>? Read() => adapters;
     }

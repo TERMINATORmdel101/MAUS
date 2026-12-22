@@ -174,14 +174,26 @@ IReadOnlyCollection<string> skipped = only.Count > 0
     ? [.. engine.Modules.Select(m => m.Id).Where(id => !only.Contains(id))]
     : context.Preferences.SkippedModules;
 using var progress = json ? null : new ConsoleProgress(engine.Modules.Select(m => m.Id).Except(skipped, StringComparer.OrdinalIgnoreCase), Console.Error, ConsoleProgress.DefaultPatience);
-Task<IReadOnlyList<ModuleResult>> Audit(AuditContext auditContext) =>
-    engine.RunAsync(auditContext, progress, skip: skipped, cancellationToken: cancellation.Token);
+
+// Autre compte administrateur que celui de la session : le profil lu n'est pas celui de la personne devant l'écran, comme dans la fenêtre.
+var anotherAccount = SessionUser.IsElevatedAsAnotherUser();
+async Task<IReadOnlyList<ModuleResult>> Audit(AuditContext auditContext)
+{
+    var found = await engine.RunAsync(auditContext, progress, skip: skipped, cancellationToken: cancellation.Token);
+    return anotherAccount ? FixCommands.SetAside(engine, found, auditContext) : found;
+}
 
 // Refus avant l'audit, qui peut durer plusieurs minutes.
 if ((Has("--apply") || Has("--apply-recommended")) && new FixEngine(FixContext.CreateDefault(context)).GetBlockingReason() is { } blockedNow)
 {
     Console.Error.WriteLine(blockedNow);
     return 3;
+}
+
+// Sur la sortie des messages : la sortie normale peut être du JSON.
+if (anotherAccount)
+{
+    Console.Error.WriteLine(FixEngine.AnotherAccountNotice);
 }
 
 if (Has("--ack") && !context.IsElevated)
@@ -199,7 +211,7 @@ if (Has("--ack"))
 if (fixMode)
 {
     var audit = await Audit(context);
-    var plan = FixEngine.Plan(engine, audit, context);
+    var plan = FixCommands.Plan(engine, audit, context, anotherAccount);
     if (Has("--plan"))
     {
         if (!context.IsElevated)

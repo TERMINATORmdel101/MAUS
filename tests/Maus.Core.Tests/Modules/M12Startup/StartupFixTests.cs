@@ -118,6 +118,52 @@ public class StartupFixTests
         Assert.Contains(mayProtect, await QuestionFor(Windows(), exe, @"C:\Program Files\Avast Software\Avast\autre.exe"), StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// Nom d'entrée ou de tâche absent du catalogue, programme introuvable là où la commande le dit : si l'un des programmes possibles est un
+    /// logiciel de sécurité, sa question est posée. Un programme trouvé sur le disque est jugé seul, et un argument n'est pas un programme.
+    /// </summary>
+    [Theory]
+    [InlineData(@"C:\Program Files\Avast Software\Avast\AvastUI /gui", null, true)]
+    [InlineData(@"C:\Program Files\Avast Software\Avast\AvastUI", null, true)]
+    [InlineData(@"%ProgramFiles%\Avast Software\Avast\AvastUI /gui", null, true)]
+    [InlineData(@"C:\Program Files\Mullvad VPN\Mullvad VPN --quiet", null, true)]
+    [InlineData("\"C:\\Program Files\\Avast Software\\Avast\\AvastUI\" /gui", null, true)]
+    [InlineData("AvastUI /gui", null, true)]
+    [InlineData(@"C:\Program Files\Avast Software\Avast\AvastUI /gui", @"C:\Program Files\Avast Software\Avast\AvastUI.exe", true)]
+    [InlineData(@"C:\Program Files\Editeur\Un outil /gui", null, false)]
+    [InlineData(@"C:\Outils\copie.exe C:\Avast\AvastUI.exe", null, false)]
+    [InlineData(@"C:\Outils\copie C:\Avast\AvastUI", @"C:\Outils\copie.exe", false)]
+    [InlineData("copie C:\\Avast\\AvastUI.exe", null, false)]
+    public async Task Security_software_is_recognised_on_every_path_a_command_can_mean(string command, string? present, bool asked)
+    {
+        var row = new Dictionary<string, object?>
+        {
+            ["TaskPath"] = @"\",
+            ["TaskName"] = "Ouverture",
+            ["State"] = 3u,
+            ["Triggers"] = new[] { new Maus.Core.Platform.CimRow(new Dictionary<string, object?> { ["Enabled"] = true, ["UserId"] = "Bob" }) },
+            ["Actions"] = new[] { new Maus.Core.Platform.CimRow(new Dictionary<string, object?> { ["Execute"] = command, ["Arguments"] = null }) },
+        };
+        var files = new FakeFiles().AddFile(@"C:\Windows\explorer.exe");
+        if (present is not null)
+        {
+            files.AddFile(present);
+        }
+
+        var audit = TestContext.Create(
+            new FakeRegistry().Set(RegistryHive.CurrentUser, Run, "Ouverture", command),
+            new FakeCim().Answer(StartupAppsModule.TasksQuery, StartupAppsModule.TaskSchedulerScope, row),
+            files: files);
+        var module = new StartupAppsModule(new FakeStartupEnvironment());
+
+        var plan = module.Plan(audit, await module.DetectAsync(audit, CancellationToken.None));
+
+        foreach (var id in new[] { "M12.hkcu-run-ouverture", "M12.logon-task-ouverture" })
+        {
+            Assert.Equal((id, asked), (id, plan.Single(c => c.Id == id).EngineQuestion?.Contains("logiciel de sécurité", StringComparison.Ordinal) == true));
+        }
+    }
+
     [Fact]
     public async Task Third_party_logon_tasks_are_disabled_one_by_one_never_windows_ones_and_reenabled_on_revert()
     {

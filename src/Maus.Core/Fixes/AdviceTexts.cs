@@ -12,19 +12,39 @@ internal static class AdviceTexts
     /// Ajoute au conseil d'un écart que MAUS peut faire le changement (ou <paramref name="note"/>, quand il faut en dire plus). À
     /// n'appeler que pour un contrôle dont l'étape Plan propose toujours une correction. Rien n'est promis là où MAUS ne corrige
     /// rien : PC géré, ou gestion illisible (<see cref="FixEngine.GetBlockingReason"/>). Un audit sans droits administrateur ne prépare
-    /// aucune correction : le conseil dit alors ce qui manque.
+    /// aucune correction : le conseil dit alors ce qui manque. La partie du constat qui vaut pour tout le PC
+    /// (<see cref="Finding.WithoutProfile"/>) le dit de la même façon.
     /// </summary>
     public static Finding OfferFix(this Finding finding, AuditContext context, string? note = null) =>
+        finding.WithoutProfile is { } forWholePc
+            ? Offer(finding, context, note) with { WithoutProfile = Offer(forWholePc, context, note) }
+            : Offer(finding, context, note);
+
+    private static Finding Offer(Finding finding, AuditContext context, string? note) =>
         finding.Advice is { } advice
         && (finding.Fixable || finding.Status is FindingStatus.Improvable or FindingStatus.Warning or FindingStatus.Problem)
-        && context.Hardware is { IsManaged: false, ManagementUnknown: false }
-            ? finding with
-            {
-                Advice = advice + (context.IsElevated
-                    ? note ?? T(" MAUS peut faire ce changement pour vous.")
-                    : T(" MAUS peut faire ce changement pour vous, une fois l'audit relancé avec les droits administrateur.")),
-            }
+            ? finding with { Advice = advice + OfferText(context, note) }
             : finding;
+
+    /// <summary>MAUS corrige-t-il sur ce PC ? Non s'il est géré, ni si sa gestion n'a pas pu être lue.</summary>
+    public static bool FixesThisPc(AuditContext context) => context.Hardware is { IsManaged: false, ManagementUnknown: false };
+
+    /// <summary>La phrase d'<see cref="OfferFix"/>, seule : pour un conseil qui se compose autrement, ou pour une simple information.</summary>
+    /// <param name="withoutRights">Phrase d'un audit sans droits administrateur, quand MAUS ne ferait qu'une partie de ce que dit le conseil.</param>
+    public static string OfferText(AuditContext context, string? note = null, string? withoutRights = null) =>
+        !FixesThisPc(context) ? string.Empty
+        : context.IsElevated ? note ?? T(" MAUS peut faire ce changement pour vous.")
+        : withoutRights ?? T(" MAUS peut faire ce changement pour vous, une fois l'audit relancé avec les droits administrateur.");
+
+    /// <summary>Suite d'une phrase qui nomme la page Corrections : sur l'accueil simple, la barre qui y mène est d'abord cachée.</summary>
+    public static string FromSimpleHome => T(" Sur l'accueil simple, cliquez d'abord sur « Plus d'outils ».");
+
+    /// <summary>Où faire un choix qui guide les corrections (profil Game Bar, alimentation du portable). Même règle : rien là où MAUS ne corrige pas.</summary>
+    public static string WhereToChoose(AuditContext context) =>
+        !FixesThisPc(context) ? string.Empty
+        : (context.IsElevated
+            ? T(" Ce choix se fait à tout moment sur la page Corrections de MAUS, dans « Autres outils et réglages ».")
+            : T(" Ce choix se fait sur la page Corrections de MAUS, une fois l'audit relancé avec les droits administrateur.")) + FromSimpleHome;
 
     /// <summary>Fin d'explication : les noms des valeurs lues, pour un technicien.</summary>
     public static string InRegistry(params string[] names) => T(" Dans le Registre de Windows : {0}.", string.Join(", ", names));

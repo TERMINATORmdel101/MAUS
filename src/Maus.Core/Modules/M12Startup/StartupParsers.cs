@@ -81,7 +81,7 @@ internal static partial class StartupParsers
         }
 
         var space = text.IndexOf(' ', StringComparison.Ordinal);
-        var bareName = space > 0 && text.IndexOfAny(['\\', '/', ':'], 0, space) < 0 && Path.GetExtension(text[..space]).Length == 0;
+        var bareName = StartsWithBareName(text, space);
 
         // Texte que tout programme peut écrire dans le registre : la regex ne reçoit qu'une longueur raisonnable.
         var match = !bareName && text.Length <= MaxCommandLength ? UnquotedExecutable().Match(text) : Match.Empty;
@@ -92,6 +92,9 @@ internal static partial class StartupParsers
 
         return space < 0 ? (text, string.Empty) : (text[..space], text[(space + 1)..].Trim());
     }
+
+    private static bool StartsWithBareName(string text, int space) =>
+        space > 0 && text.IndexOfAny(['\\', '/', ':'], 0, space) < 0 && Path.GetExtension(text[..space]).Length == 0;
 
     /// <summary>
     /// Même découpage, mais une commande locale sans guillemets est d'abord essayée comme le fait Windows : coupe à chaque espace, en
@@ -144,6 +147,43 @@ internal static partial class StartupParsers
         var text = command?.Trim() ?? string.Empty;
         return text.Length > 0 && text[0] != '"' && text.Contains(' ', StringComparison.Ordinal)
             && (text.Length > MaxCommandLength || !UnquotedExecutable().IsMatch(executable) || SwitchInPath().IsMatch(executable));
+    }
+
+    /// <summary>
+    /// Noms de tous les programmes qu'une commande peut désigner, sans lire le disque : avec et sans « .exe » ajouté. Sans guillemets, une
+    /// coupe à chaque espace, comme le fait Windows (<see cref="SplitCommand(string?, Func{string, bool})"/>), jusqu'à la première
+    /// extension de programme : ce qui suit, ce sont des arguments.
+    /// </summary>
+    public static IReadOnlyList<string> PossibleProgramNames(string? command)
+    {
+        var text = command?.Trim() ?? string.Empty;
+        var names = new List<string>();
+        if (text.Length == 0)
+        {
+            return names;
+        }
+
+        text = text.Length <= MaxCommandLength ? text : text[..MaxCommandLength];
+        if (text[0] == '"' || StartsWithBareName(text, text.IndexOf(' ', StringComparison.Ordinal)))
+        {
+            Add(SplitCommand(text).Executable);
+            return names;
+        }
+
+        var end = UnquotedExecutable().Match(text) is { Success: true } known ? known.Groups["exe"].Length : text.Length;
+        for (var space = text.IndexOf(' ', 0, end); space >= 0; space = text.IndexOf(' ', space + 1, end - space - 1))
+        {
+            Add(text[..space]);
+        }
+
+        Add(text[..end]);
+        return names;
+
+        void Add(string path)
+        {
+            names.Add(FileNameOf(path));
+            names.Add(FileNameOf(path) + ".exe");
+        }
     }
 
     /// <summary>Nom de fichier d'un chemin, sans lever d'exception sur les caractères invalides.</summary>

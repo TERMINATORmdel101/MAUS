@@ -53,13 +53,19 @@ public sealed class GameBarModule : IFixableModule
 
         if (x3d)
         {
-            findings.Add(DetectX3DRecommendation(registry, context.Hardware.Cpu.Name, packages, profile));
+            findings.Add(DetectX3DRecommendation(context, packages, profile));
         }
 
-        findings.Add(DescribeProfile(profile, packages, chosen));
+        // Sans choix de l'utilisateur ni Ryzen X3D, le profil de jeu est déduit des applications du compte lu.
+        var fromApps = !chosen && !x3d && packages is not null;
+        findings.Add(DescribeProfile(context, profile, packages, chosen) with
+        {
+            ReadInProfile = packages is not null,
+            WithoutProfile = packages is null || fromApps ? null : DescribeProfile(context, profile, null, chosen),
+        });
         findings.Add(DetectCaptures(registry, profile));
         findings.Add(DetectControllerButton(registry, profile));
-        findings.Add(DetectRecordingPolicy(registry, context.Windows, profile).OfferFix(context));
+        findings.Add(DetectRecordingPolicy(registry, context.Windows, profile, fromApps).OfferFix(context));
 
         return Task.FromResult<IReadOnlyList<Finding>>(findings);
     }
@@ -101,6 +107,7 @@ public sealed class GameBarModule : IFixableModule
                     : null,
                 SettingsPage = on ? CapturesPage : null,
                 Fixable = on,
+                ReadInProfile = true,
             };
         });
     }
@@ -129,6 +136,7 @@ public sealed class GameBarModule : IFixableModule
                 Explanation =
                     T("La Game Bar (Win+G) est la superposition de jeu de Windows. MAUS ne la désinstalle jamais : sans elle, " +
                     "Windows affiche une fenêtre d'erreur quand un jeu ou le raccourci Win+G l'appelle."),
+                ReadInProfile = true,
             };
         }
 
@@ -144,6 +152,7 @@ public sealed class GameBarModule : IFixableModule
                 Current = T("absente"),
                 Explanation = T("La Game Bar (Microsoft.XboxGamingOverlay) est absente. Les éditions LTSC de Windows n'ont pas de Microsoft Store : " +
                     "MAUS n'en fait pas un écart et ne propose pas de la réinstaller par le Store."),
+                ReadInProfile = true,
             };
         }
 
@@ -174,6 +183,7 @@ public sealed class GameBarModule : IFixableModule
             Advice =
                 T("Réinstaller « Game Bar » depuis le Microsoft Store (identifiant {0}), ou avec la commande " +
                 "« winget install --id {0} --source msstore ».", GameBarStoreId),
+            ReadInProfile = true,
         };
     }
 
@@ -213,27 +223,32 @@ public sealed class GameBarModule : IFixableModule
                 Advice = off ? T("Activer « Mode Jeu » dans Paramètres > Jeux > Mode Jeu.") : null,
                 SettingsPage = off ? GameModePage : null,
                 Fixable = off,
+                ReadInProfile = true,
             };
         });
     }
 
     /// <summary>Décision du projet : sur un X3D à deux CCD asymétrique, Game Bar et Mode Jeu sont recommandés ; l'utilisateur peut refuser.</summary>
-    private static Finding DetectX3DRecommendation(IRegistryReader registry, string cpuName, GamingPackages? packages, GamingProfile? profile)
+    private static Finding DetectX3DRecommendation(AuditContext context, GamingPackages? packages, GamingProfile? profile)
     {
         const string id = "M07.x3d-vcache";
         var title = T("Ryzen X3D à deux CCD : garder la Game Bar et le Mode Jeu");
         return Guard(id, title, Profile, () =>
         {
             var gameBar = packages is null ? T("inconnue") : packages.GameBar is null ? T("absente") : T("installée");
-            var gameMode = registry.GetDword(Hkcu, GameBarUser, "AutoGameModeEnabled") == 0 ? T("désactivé") : T("activé");
-            return new Finding
+            var gameMode = context.Registry.GetDword(Hkcu, GameBarUser, "AutoGameModeEnabled") == 0 ? T("désactivé") : T("activé");
+
+            // Le processeur et la recommandation valent pour tout le PC ; l'application et le Mode Jeu, pour ce compte seulement.
+            return Describe(gameBar, gameMode) with { ReadInProfile = true, WithoutProfile = Describe(T("inconnue"), T("inconnu")) };
+
+            Finding Describe(string gameBar, string gameMode) => new()
             {
                 Id = id,
                 Title = title,
                 Category = Profile,
                 Status = FindingStatus.Info,
                 Severity = Severity.Info,
-                Current = T("{0} ; Game Bar : {1} ; Mode Jeu : {2}", cpuName, gameBar, gameMode),
+                Current = T("{0} ; Game Bar : {1} ; Mode Jeu : {2}", context.Hardware.Cpu.Name, gameBar, gameMode),
                 Expected = T("Game Bar installée, activée et à jour, avec le Mode Jeu (recommandé)"),
                 Explanation =
                     T("Sur ce processeur, un seul des deux blocs de cœurs (CCD) porte le cache 3D V-Cache. La Game Bar reconnaît les jeux " +
@@ -242,13 +257,13 @@ public sealed class GameBarModule : IFixableModule
                 Advice = profile is null or GamingProfile.X3D
                     ? T("Recommandé : garder la Game Bar et le Mode Jeu. Vous pouvez choisir de les couper après avertissement : " +
                       "vos jeux risquent alors de tourner sur le bloc de cœurs sans V-Cache.")
-                    : T("Vous avez choisi le profil {0} : vos jeux risquent de tourner sur le bloc de cœurs sans V-Cache. " +
-                      "Vous pouvez revenir au profil 3 à tout moment.", (int)profile.Value),
+                    : T("Vous avez choisi un autre profil que celui conseillé pour ce processeur : vos jeux risquent de tourner sur le bloc de cœurs sans V-Cache. " +
+                      "Le profil conseillé garde la Game Bar complète.") + AdviceTexts.WhereToChoose(context),
             };
         });
     }
 
-    private static Finding DescribeProfile(GamingProfile? profile, GamingPackages? packages, bool chosenByUser)
+    private static Finding DescribeProfile(AuditContext context, GamingProfile? profile, GamingPackages? packages, bool chosenByUser)
     {
         const string id = "M07.profile";
         var title = chosenByUser ? T("Profil de jeu choisi par vous") : T("Profil de jeu proposé");
@@ -284,9 +299,8 @@ public sealed class GameBarModule : IFixableModule
                 : T("{0} (app Xbox : {1} ; Services de jeu : {2})", label, (packages.XboxApp is null ? T("absente") : T("installée")), (packages.GamingServices is null ? T("absents") : T("installés"))),
             Expected = T("au choix de l'utilisateur"),
             Explanation = explanation,
-            Advice = chosenByUser
-                ? T("Vous avez choisi ce profil : MAUS s'y tient. Vous pouvez en changer à tout moment dans l'onglet Corrections.")
-                : T("Ce profil est seulement présélectionné : vous pouvez en choisir un autre dans l'onglet Corrections avant toute correction."),
+            Advice = (chosenByUser ? T("Vous avez choisi ce profil : MAUS s'y tient.") : T("Ce profil est seulement présélectionné : vous pouvez en préférer un autre."))
+                + AdviceTexts.WhereToChoose(context),
         };
     }
 
@@ -320,8 +334,9 @@ public sealed class GameBarModule : IFixableModule
                     Status = compliant ? FindingStatus.Ok : FindingStatusExtensions.ForDeviation(Severity.Low),
                     Severity = Severity.Low,
                     Current = current,
-                    Expected = T("désactivées (profil 1)"),
+                    Expected = T("désactivées si vous n'utilisez ni l'app Xbox ni le Game Pass"),
                     Explanation = explanation,
+                    ReadInProfile = true,
                     Advice = compliant ? null : T("Couper les captures dans Paramètres > Jeux > Captures, ou depuis la Game Bar (Win+G > Paramètres > Captures)."),
                     SettingsPage = compliant ? null : CapturesPage,
                     Fixable = !compliant,
@@ -359,8 +374,9 @@ public sealed class GameBarModule : IFixableModule
                     Status = on ? FindingStatusExtensions.ForDeviation(Severity.Low) : FindingStatus.Ok,
                     Severity = Severity.Low,
                     Current = current,
-                    Expected = T("désactivée (profil 1)"),
+                    Expected = T("désactivée si vous n'utilisez ni l'app Xbox ni le Game Pass"),
                     Explanation = explanation,
+                    ReadInProfile = true,
                     Advice = on ? T("Couper « Ouvrir la Game Bar avec ce bouton sur une manette » dans Paramètres > Jeux > Game Bar.") : null,
                     SettingsPage = on ? GameBarPage : null,
                     Fixable = on,
@@ -375,7 +391,8 @@ public sealed class GameBarModule : IFixableModule
     private static string PolicyName => T(" Nom de cette stratégie dans Windows : « Active ou désactive l'enregistrement et la diffusion de jeux Windows ».");
 
     /// <summary>Stratégie <c>AllowGameDVR</c> : verrou optionnel du profil 1, à ne jamais poser sur un Ryzen X3D à deux CCD.</summary>
-    private static Finding DetectRecordingPolicy(IRegistryReader registry, WindowsInfo windows, GamingProfile? profile)
+    /// <param name="fromApps">Profil de jeu déduit des applications du compte lu : il ne vaut que pour ce compte.</param>
+    private static Finding DetectRecordingPolicy(IRegistryReader registry, WindowsInfo windows, GamingProfile? profile, bool fromApps)
     {
         var x3d = profile == GamingProfile.X3D;
         const string id = "M07.gamedvr-policy";
@@ -432,9 +449,18 @@ public sealed class GameBarModule : IFixableModule
                     Explanation = T("Cette stratégie interdit l'enregistrement des jeux pour tous les utilisateurs de ce PC. Elle n'est utile que si vous n'utilisez ni l'app Xbox ni le Game Pass.") + PolicyName,
                     Advice = T("Retirer ce blocage : chacun choisit alors d'enregistrer ou non ses jeux, dans Paramètres > Jeux."),
                     Fixable = true,
+
+                    // La stratégie vaut pour tout le PC ; ce sont les applications de ce compte qui en font un écart.
+                    ReadInProfile = fromApps,
+                    WithoutProfile = fromApps ? Locked() : null,
                 };
             }
 
+            return Locked();
+        });
+
+        Finding Locked()
+        {
             var explanation = T("Verrou facultatif, sans l'app Xbox ni le Game Pass : l'enregistrement des jeux est interdit pour tous les utilisateurs de ce PC.");
             if (windows.IsHomeEdition)
             {
@@ -452,7 +478,7 @@ public sealed class GameBarModule : IFixableModule
                 Expected = T("non configurée, ou 0 si vous n'utilisez ni l'app Xbox ni le Game Pass"),
                 Explanation = explanation,
             };
-        });
+        }
     }
 
     private static Finding Unchanged(string id, string title, string category, string current, GamingProfile? profile, string explanation) => new()
@@ -465,11 +491,12 @@ public sealed class GameBarModule : IFixableModule
         Current = current,
         Expected = profile switch
         {
-            GamingProfile.XboxApp => T("inchangé (profil 2)"),
-            GamingProfile.X3D => T("inchangé (profil 3)"),
+            GamingProfile.XboxApp => T("inchangé si vous utilisez l'app Xbox ou le Game Pass"),
+            GamingProfile.X3D => T("inchangé (la Game Bar reste complète)"),
             _ => T("selon le profil choisi"),
         },
         Explanation = explanation,
+        ReadInProfile = true,
     };
 
     /// <summary>Jeux reconnus par Windows (sous-clés de <c>GameConfigStore\Children</c>), ou <c>null</c> si illisible.</summary>

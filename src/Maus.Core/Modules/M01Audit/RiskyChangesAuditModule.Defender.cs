@@ -1,4 +1,4 @@
-using Maus.Core.Hardware;
+using Maus.Core.Fixes;
 using Maus.Core.Platform;
 using static Maus.Core.Localization.Texts;
 
@@ -48,8 +48,9 @@ public sealed partial class RiskyChangesAuditModule
     /// Sur un PC géré, ou dont la gestion n'a pas pu être lue, MAUS ne corrige rien : ni l'explication ni le conseil n'y demandent
     /// de retirer la stratégie, et aucune correction n'est annoncée.
     /// </summary>
-    private static Finding DetectRealtimeProtection(IRegistryReader registry, CimQueryResult defender, IReadOnlyList<SecurityProduct>? antivirus, HardwareProfile hardware)
+    private static Finding DetectRealtimeProtection(AuditContext context, CimQueryResult defender, IReadOnlyList<SecurityProduct>? antivirus)
     {
+        var registry = context.Registry;
         var explanation = T("La protection en temps réel analyse chaque fichier au moment où il est ouvert ou téléchargé. " +
             "Sans elle, un logiciel malveillant peut s'exécuter sans être arrêté.");
         var expected = T("active");
@@ -57,8 +58,8 @@ public sealed partial class RiskyChangesAuditModule
         var realtime = defender.First?.GetBool("RealTimeProtectionEnabled");
         var thirdParty = SecurityProduct.ActiveThirdParty(antivirus);
         var policyName = T(" Réglage en cause : la stratégie DisableRealtimeMonitoring = 1.");
-        var policyAdvice = PolicyRemovalAdvice(hardware);
-        var fixesBlocked = hardware.IsManaged || hardware.ManagementUnknown;
+        var policyAdvice = PolicyRemovalAdvice(context);
+        var fixesBlocked = !AdviceTexts.FixesThisPc(context);
 
         if (thirdParty is not null && realtime != true)
         {

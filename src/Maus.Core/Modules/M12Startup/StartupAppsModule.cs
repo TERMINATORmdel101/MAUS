@@ -81,7 +81,7 @@ public sealed class StartupAppsModule : Fixes.IFixableModule
         var used = new HashSet<string>(StringComparer.Ordinal);
         var entryFindings = entries.Select(e => Describe(context.Files, e, windowsDirectory, used)).ToList();
 
-        findings.Add(Summary(entries, entryFindings));
+        findings.Add(Summary(context, entries, entryFindings) with { ReadInProfile = true, WithoutProfile = SummaryForWholePc(context, entries, entryFindings) });
         findings.AddRange(entryFindings);
         findings.Add(DetectBootTime(context));
         findings.AddRange(DetectTasks(context));
@@ -130,7 +130,7 @@ public sealed class StartupAppsModule : Fixes.IFixableModule
                 Category = finding.Category,
                 Gain = T("Ouverture de session plus rapide, moins de mémoire occupée en arrière-plan."),
                 Recommended = finding.Status == FindingStatus.Improvable,
-                EngineQuestion = !IsSecuritySoftware(match) ? null
+                EngineQuestion = !IsSecuritySoftware(match) && !LaunchesSecuritySoftware(context.Files, entry.Command) ? null
                     : orphan ? T("Ne plus lancer au démarrage : {0} ? Cette entrée porte le nom d'un logiciel de sécurité, mais le programme qu'elle doit lancer n'est plus à l'endroit indiqué : elle ne lance plus rien.", Fixes.SensitiveSettings.Shown(finding.Title))
                     : T("Ne plus lancer au démarrage : {0} ? C'est un logiciel de sécurité : il peut ne plus vous protéger dès l'ouverture de session.", Fixes.SensitiveSettings.Shown(finding.Title)),
                 Writes =
@@ -184,7 +184,7 @@ public sealed class StartupAppsModule : Fixes.IFixableModule
                 Category = finding.Category,
                 Effect = Fixes.ChangeEffect.SignOut,
                 Recommended = false,
-                EngineQuestion = !IsSecuritySoftware(Catalog.Value.Match(t.Name, t.Command is null ? null : StartupParsers.FileNameOf(StartupParsers.SplitCommand(t.Command).Executable), null)) ? null
+                EngineQuestion = !IsSecuritySoftware(Catalog.Value.Match(t.Name, t.Command is null ? null : StartupParsers.FileNameOf(StartupParsers.SplitCommand(t.Command).Executable), null)) && !LaunchesSecuritySoftware(context.Files, t.Command) ? null
                     : IsProgramGone(context.Files, t, windowsDirectory) ? T("Désactiver la tâche planifiée : {0} ? Elle porte le nom d'un logiciel de sécurité, mais le programme qu'elle doit lancer n'est plus à l'endroit indiqué : elle ne lance plus rien.", Fixes.SensitiveSettings.Shown(t.Name))
                     : T("Désactiver la tâche planifiée : {0} ? Elle appartient à un logiciel de sécurité : il peut ne plus vous protéger dès l'ouverture de session.", Fixes.SensitiveSettings.Shown(t.Name)),
                 Writes = [new Fixes.SettingWrite(Fixes.SettingKey.ScheduledTask(t.TaskPath, t.TaskName), Fixes.SettingValue.Bool(false))],
@@ -210,6 +210,24 @@ public sealed class StartupAppsModule : Fixes.IFixableModule
     /// <summary>Le nom seul suffit ici : au pire, la confirmation du moteur est posée pour un programme qui imite ce nom.</summary>
     private static bool IsSecuritySoftware((StartupApp App, StartupFamily Family)? match) =>
         match is { } known && known.Family.Id.Equals("security", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Même question quand seul le programme est connu, et pas le nom de l'entrée ou de la tâche. Programme trouvé sur le disque : c'est lui
+    /// qui compte. Sinon, chaque programme que la commande peut désigner est comparé au catalogue : au pire, la confirmation est posée pour rien.
+    /// </summary>
+    private bool LaunchesSecuritySoftware(IFileSystemReader files, string? command)
+    {
+        if (string.IsNullOrWhiteSpace(command))
+        {
+            return false;
+        }
+
+        var (executable, _, _) = ReadProgram(files, command);
+        var names = IsLocalPath(executable) && SafeExists(files, executable) == true
+            ? [StartupParsers.FileNameOf(executable)]
+            : StartupParsers.PossibleProgramNames(_environment.Expand(command));
+        return names.Any(name => IsSecuritySoftware(Catalog.Value.Match(string.Empty, name, null)));
+    }
 
     private List<StartupEntry> CollectEntries(AuditContext context, List<Finding> findings)
     {
@@ -251,6 +269,7 @@ public sealed class StartupAppsModule : Fixes.IFixableModule
                 {
                     ApprovalHive = source.Hive,
                     ApprovalKey = source.ApprovedKey,
+                    InProfile = source.Hive == RegistryHive.CurrentUser,
                     ProgramUncertain = uncertain,
                 });
             }
@@ -315,6 +334,7 @@ public sealed class StartupAppsModule : Fixes.IFixableModule
             {
                 ApprovalHive = approvalHive,
                 ApprovalKey = "StartupFolder",
+                InProfile = approvalHive == RegistryHive.CurrentUser,
                 UnreadableShortcut = isShortcut && target is null,
             });
         }
@@ -351,7 +371,10 @@ public sealed class StartupAppsModule : Fixes.IFixableModule
                     var approval = new ApprovalState(state is 2 or 4, null);
                     entries.Add(new StartupEntry(
                         "store", T("tâche de démarrage d'une application du Store"), taskId, taskId, $"{packageName} ({taskId})",
-                        null, string.Empty, approval, false, packageName, package is null ? null : StartupParsers.PublisherName(package.Publisher)));
+                        null, string.Empty, approval, false, packageName, package is null ? null : StartupParsers.PublisherName(package.Publisher))
+                    {
+                        InProfile = true,
+                    });
                 }
             }
         }
@@ -481,6 +504,7 @@ public sealed class StartupAppsModule : Fixes.IFixableModule
             // Lot K7 : le Plan écarte un nom de valeur trop long ou à caractère de contrôle ; MAUS ne le désactive donc pas seul.
             Fixable = fixable && IsSafeValueName(entry.Name),
             Enabled = enabled,
+            ReadInProfile = entry.InProfile,
         };
     }
 
@@ -536,7 +560,7 @@ public sealed class StartupAppsModule : Fixes.IFixableModule
         };
     }
 
-    private static Finding Summary(List<StartupEntry> entries, List<Finding> entryFindings)
+    private static Finding Summary(AuditContext context, List<StartupEntry> entries, List<Finding> entryFindings)
     {
         var active = entries.Count(e => e.Approval.Enabled && !e.RunOnce);
         var improvable = entryFindings.Count(f => f.Status == FindingStatus.Improvable);
@@ -559,8 +583,27 @@ public sealed class StartupAppsModule : Fixes.IFixableModule
                 + "mémoire ou un disque dur. Désactiver une entrée ne désinstalle rien : l'application se lance toujours quand vous l'ouvrez. "
                 + "MAUS indique l'éditeur et le chemin de chaque programme ; les programmes non signés sont signalés par le Module 1."),
             Advice = T("Pour désactiver une entrée : Paramètres > Applications > Démarrage, ou Gestionnaire des tâches > Applications de démarrage. "
-                + "Rien n'est supprimé et tout se réactive en un clic. MAUS le propose aussi dans l'onglet Corrections, familles « sans problème » pré-cochées."),
+                + "Rien n'est supprimé et tout se réactive en un clic.")
+                + (entryFindings.Any(f => f.Fixable)
+                    ? Fixes.AdviceTexts.OfferText(context, T(" MAUS peut aussi le faire pour vous, sur la page Corrections : ce qui se désactive sans problème y est coché d'avance.") + Fixes.AdviceTexts.FromSimpleHome)
+                    : string.Empty),
             SettingsPage = StartupAppsPage,
+        };
+    }
+
+    /// <summary>Le même décompte, limité à ce qui se lance pour tous les comptes ; <c>null</c> s'il n'y a rien.</summary>
+    private static Finding? SummaryForWholePc(AuditContext context, List<StartupEntry> entries, List<Finding> entryFindings)
+    {
+        var forWholePc = entries.Where(e => !e.InProfile).ToList();
+        if (forWholePc.Count == 0)
+        {
+            return null;
+        }
+
+        var summary = Summary(context, forWholePc, entryFindings.Where(f => !f.ReadInProfile).ToList());
+        return summary with
+        {
+            Explanation = summary.Explanation + T(" Seuls les programmes lancés pour tous les comptes de ce PC sont comptés ici, pas ceux de votre profil : MAUS tourne sous un autre compte."),
         };
     }
 
@@ -681,7 +724,7 @@ public sealed class StartupAppsModule : Fixes.IFixableModule
         try
         {
             var rows = context.Cim.Query(TasksQuery, TaskSchedulerScope);
-            return [DetectLogonTasks(rows), DetectSuspiciousTasks(context, rows)];
+            return [DetectLogonTasks(context, rows), DetectSuspiciousTasks(context, rows)];
         }
         catch (MausAccessDeniedException)
         {
@@ -769,7 +812,7 @@ public sealed class StartupAppsModule : Fixes.IFixableModule
             : "?";
 
     /// <summary>Tâches planifiées hors dossier \Microsoft\, activées et lancées à l'ouverture de session (MSFT_ScheduledTask).</summary>
-    private static Finding DetectLogonTasks(IReadOnlyList<CimRow> rows)
+    private static Finding DetectLogonTasks(AuditContext context, IReadOnlyList<CimRow> rows)
     {
         var tasks = rows.Select(StartupParsers.ParseLogonTask).OfType<LogonTaskInfo>().ToList();
         var found = tasks.Select(t => $"{t.Name} ({t.Command ?? T("action non exécutable")})").ToList();
@@ -785,7 +828,8 @@ public sealed class StartupAppsModule : Fixes.IFixableModule
                 + "pas dans le Gestionnaire des tâches. Les tâches de Windows (dossier Microsoft) sont exclues ; sans droits administrateur, "
                 + "les tâches d'autres comptes peuvent manquer.")
                 + (found.Count == 0 ? string.Empty : T(" Tâches trouvées : ") + string.Join(ListSeparator, found) + "."),
-            Advice = found.Count == 0 ? null : T("Onglet Corrections : chaque tâche peut être désactivée (jamais celles de Windows), puis réactivée avec « Annuler »."),
+            Advice = found.Count == 0 ? null : T("Si une de ces tâches ne vous sert pas, désactivez-la dans le Planificateur de tâches, sans la supprimer.")
+                + Fixes.AdviceTexts.OfferText(context, T(" MAUS peut aussi le faire pour vous, une tâche à la fois ; « Annuler » la réactive.")),
             Fixable = found.Count > 0,
             Followed = Follow.WhatChanged.KeptTasks(tasks.Select(t => t.Name)),
         };
@@ -961,6 +1005,9 @@ public sealed class StartupAppsModule : Fixes.IFixableModule
         public RegistryHive ApprovalHive { get; init; }
 
         public string? ApprovalKey { get; init; }
+
+        /// <summary>Entrée propre au profil du compte lu : elle ne dit rien des autres comptes du PC.</summary>
+        public bool InProfile { get; init; }
 
         /// <summary>Raccourci dont la cible n'a pas pu être lue : MAUS ne peut pas dire ce qu'il lance.</summary>
         public bool UnreadableShortcut { get; init; }

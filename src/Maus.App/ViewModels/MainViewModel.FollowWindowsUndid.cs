@@ -136,7 +136,7 @@ public sealed partial class MainViewModel
     private FixHoldReport FixHolds(string? build) => WindowsUndid.Compare(
         [.. Sessions.Select(s => s.Session)],
         WindowsUndid.LastAudit(_snapshots),
-        PlanKnown ? Changes.Select(c => c.Change.Id).ToHashSet(StringComparer.Ordinal) : null,
+        PlanKnown ? [.. Changes.Select(c => c.Change)] : null,
         _accountSid,
         build);
 

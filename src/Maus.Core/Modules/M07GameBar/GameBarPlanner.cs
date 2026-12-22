@@ -43,17 +43,19 @@ internal static class GameBarPlanner
                 GameMode, Hkcu(GameBarUser, "AutoGameModeEnabled", 1));
         }
 
+        // Ces deux corrections ne sont proposées que pour ce profil : la description le dit avec ses mots, pas par son numéro.
+        var withoutXbox = T(" À choisir si vous n'utilisez ni l'app Xbox ni le Game Pass.");
         if (Deviates("M07.captures"))
         {
-            Add("M07.captures", T("Couper les captures de jeu (profil 1)"),
-                T("Clips et captures d'écran de la Game Bar désactivés. Win+G ouvre encore la Game Bar, qui reste installée."),
+            Add("M07.captures", T("Couper les captures de jeu"),
+                T("Clips et captures d'écran de la Game Bar désactivés. Win+G ouvre encore la Game Bar, qui reste installée.") + withoutXbox,
                 Recording, Hkcu(GameConfigStore, "GameDVR_Enabled", 0), Hkcu(GameDvrUser, "AppCaptureEnabled", 0));
         }
 
         if (Deviates("M07.controller-button"))
         {
-            Add("M07.controller-button", T("Ne plus ouvrir la Game Bar avec le bouton Xbox de la manette (profil 1)"),
-                T("Évite les ouvertures par erreur en pleine partie."),
+            Add("M07.controller-button", T("Ne plus ouvrir la Game Bar avec le bouton Xbox de la manette"),
+                T("Évite les ouvertures par erreur en pleine partie.") + withoutXbox,
                 Overlay, Hkcu(GameBarUser, "UseNexusForGameBarEnabled", 0));
         }
 
@@ -70,8 +72,10 @@ internal static class GameBarPlanner
                 Recording, new SettingWrite(SettingKey.Registry("HKLM", GameDvrPolicy, "AllowGameDVR"), null));
         }
 
-        // Verrou optionnel du profil 1 : proposé non coché, jamais en profil 3.
-        if (profile == GamingProfile.NoXbox && !context.Windows.IsHomeEdition && ReadPolicy(context.Registry) != 0)
+        // Verrou optionnel du profil 1 : proposé non coché, jamais en profil 3. Il vaut pour tout le PC : pas proposé quand le profil de jeu est
+        // déduit des applications d'un autre compte que celui de la personne devant l'écran (constat mis à part, donc gris).
+        var profileKnown = !byId.TryGetValue("M07.profile", out var described) || described.Status != FindingStatus.Unknown;
+        if (profile == GamingProfile.NoXbox && profileKnown && !context.Windows.IsHomeEdition && ReadPolicy(context.Registry) != 0)
         {
             changes.Add(new PlannedChange
             {

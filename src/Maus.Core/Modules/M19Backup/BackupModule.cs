@@ -124,7 +124,11 @@ public sealed class BackupModule : IAuditModule
                 Current = T("désactivée sur C:"),
                 Expected = T("activée"),
                 Explanation = T("Sans protection du système, impossible de revenir en arrière après une mise à jour, un pilote ou un réglage qui pose problème. Certains outils d'« optimisation » la coupent pour gagner un peu de place sur le disque."),
-                Advice = T("Activez-la : Paramètres > Système > Informations système > Protection du système > Configurer > Activer, avec 3 à 5 % du disque. MAUS peut aussi l'activer, avec votre accord, avant sa première correction."),
+                Advice = T("Activez-la : Paramètres > Système > Informations système > Protection du système > Configurer > Activer, avec 3 à 5 % du disque.")
+                    + Fixes.AdviceTexts.OfferText(
+                        context,
+                        T(" MAUS peut aussi l'activer, avec votre accord, avant sa première correction."),
+                        withoutRights: T(" MAUS peut aussi l'activer, avec votre accord, avant sa première correction, une fois l'audit relancé avec les droits administrateur.")),
                 SettingsPage = AboutPage,
             },
             _ => Finding.Unknown(id, title, T("L'état de la protection du système n'a pas pu être lu."), Category),

@@ -155,7 +155,10 @@ public sealed partial class RiskyChangesAuditModule : IFixableModule
         }
     }
 
-    /// <summary>Shell et Userinit détournés à l'ouverture de session.</summary>
+    /// <summary>
+    /// Shell et Userinit détournés à l'ouverture de session. Deux corrections, car une correction qui écrit dans le profil est écartée en
+    /// entier quand MAUS tourne sous un autre compte (<see cref="PlannedChange.IsUserScoped"/>) : celle de tout le PC reste alors proposée.
+    /// </summary>
     private void PlanWinlogon(PlanBuilder plan, IRegistryReader registry)
     {
         if (plan.Deviates("M01.winlogon", out var winlogon))
@@ -167,22 +170,28 @@ public sealed partial class RiskyChangesAuditModule : IFixableModule
                 writes.Add(new SettingWrite(SettingKey.Registry("HKLM", WinlogonKey, "Shell"), SettingValue.Text("explorer.exe")));
             }
 
-            var userShell = registry.GetString(Microsoft.Win32.RegistryHive.CurrentUser, WinlogonKey, "Shell");
-            if (IsSet(userShell) && !IsDefaultWinlogonEntry(userShell, "explorer.exe", _windowsDirectory, _windowsDirectory))
-            {
-                writes.Add(new SettingWrite(SettingKey.Registry("HKCU", WinlogonKey, "Shell"), null));
-            }
-
             var userinit = registry.GetString(Microsoft.Win32.RegistryHive.LocalMachine, WinlogonKey, "Userinit");
             if (IsSet(userinit) && !IsDefaultWinlogonEntry(userinit, "userinit.exe", _windowsDirectory + @"\System32", _windowsDirectory))
             {
                 writes.Add(new SettingWrite(SettingKey.Registry("HKLM", WinlogonKey, "Userinit"), SettingValue.Text(_windowsDirectory + @"\system32\userinit.exe,")));
             }
 
-            plan.Add(winlogon, T("Remettre Shell et Userinit par défaut"),
-                T("Seuls le Bureau et le programme d'ouverture de session de Windows démarrent de nouveau à l'ouverture de session."),
+            var warning = T("Lancez aussi une analyse antivirus complète : un programme ajouté à ces valeurs est souvent malveillant.");
+            plan.Add(winlogon, T("Remettre Shell et Userinit par défaut pour tout le PC"),
+                T("Remet les programmes d'ouverture de session de Windows prévus pour tous les comptes. Un programme réglé dans un profil n'est pas touché."),
                 writes, effect: ChangeEffect.SignOut,
-                warning: T("Lancez aussi une analyse antivirus complète : un programme ajouté à ces valeurs est souvent malveillant."));
+                warning: warning);
+
+            var userShell = registry.GetString(Microsoft.Win32.RegistryHive.CurrentUser, WinlogonKey, "Shell");
+            if (IsSet(userShell) && !IsDefaultWinlogonEntry(userShell, "explorer.exe", _windowsDirectory, _windowsDirectory))
+            {
+                plan.Add(winlogon, T("Remettre Shell par défaut dans votre profil"),
+                    T("Retire la valeur Shell de votre profil : à l'ouverture de votre session, Windows lance de nouveau le programme prévu pour tous les comptes, normalement le Bureau."),
+                    [new SettingWrite(SettingKey.Registry("HKCU", WinlogonKey, "Shell"), null)],
+                    id: "M01.winlogon.profile",
+                    effect: ChangeEffect.SignOut,
+                    warning: warning);
+            }
         }
     }
 

@@ -16,20 +16,21 @@ public class FixableMatchesPlanTests
     /// c'est voulu, relire ligne par ligne le plan affiché par le test, puis recopier ici l'empreinte qu'il donne.
     /// Module 4 : empreintes reprises quand l'historique des activités est devenu une information à partir de la 24H2 ; la seule différence
     /// est cette correction, absente des six relevés.
+    /// Module 1 : trois empreintes reprises quand Winlogon a donné deux corrections, tout le PC et profil ; les écritures sont les mêmes.
     /// « E3B0C442… » est l'empreinte d'un relevé vide (aucune correction).
     /// </summary>
     private static readonly Dictionary<string, string> PlanBeforeK7 = new(StringComparer.Ordinal)
     {
         ["m01-propre"] = "E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855",
-        ["m01-debloque"] = "1D077EDD023EFECDC28D02F8518C17B2D064DC05EEE98A11FE9F7654474E90FE",
-        ["m01-debloque-sans-droits"] = "1D077EDD023EFECDC28D02F8518C17B2D064DC05EEE98A11FE9F7654474E90FE",
+        ["m01-debloque"] = "C5157D34B3EC438B51E0AF8D6CD5236FFE3DF7CB2AC18A9E1C8F41CF691FFA6C",
+        ["m01-debloque-sans-droits"] = "C5157D34B3EC438B51E0AF8D6CD5236FFE3DF7CB2AC18A9E1C8F41CF691FFA6C",
         ["m01-ecarts-moyens-sans-droits"] = "E24C6A787AF57C1D7BA1B571517272E66455A2550CE388B6C5F3CB655C8AA8A3",
         ["m01-rien-a-ecrire"] = "E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855",
         ["m01-rien-a-ecrire-sans-droits"] = "E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855",
         ["m01-temps-reel-coupe-valeur-0-sans-droits"] = "3973CADDEE8F610CC820F7962032C125ACBCF55AEC308896512BCE8A2CECE479",
         ["m01-aucun-antivirus-sans-droits"] = "E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855",
         ["m01-aucun-antivirus-valeur-0-sans-droits"] = "3973CADDEE8F610CC820F7962032C125ACBCF55AEC308896512BCE8A2CECE479",
-        ["m01-pc-gere"] = "AAD5D240CA3FBE32E1388ECBD5B020989F9908EE1DB70575DBE4CBD4151CA06D",
+        ["m01-pc-gere"] = "84D3F5262D9A076D4DC81F0807D5289F62CB533CB2F7A373070840A3B9FC59B9",
         ["m04-pro-neuf-mode1-sans-droits"] = "81AE54FB43D5291028421F53476DD11ED7DB0EAEE609B2739AE74ADBC6D97A71",
         ["m04-pro-mode3-sans-droits"] = "658C46454AAC652B71C157540F587B488C53320E4A215BC225ADCB7F20B74A35",
         ["m04-pro-mode100-sans-droits"] = "658C46454AAC652B71C157540F587B488C53320E4A215BC225ADCB7F20B74A35",

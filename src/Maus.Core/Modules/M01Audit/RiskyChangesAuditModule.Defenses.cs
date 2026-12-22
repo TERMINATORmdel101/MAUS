@@ -137,9 +137,9 @@ public sealed partial class RiskyChangesAuditModule
             explanation += T(" Il est coupé par une stratégie, un réglage imposé à Windows (EnableFirewall = 0).");
         }
 
-        // MAUS ne sait retirer que la stratégie : le conseil n'annonce l'onglet Corrections que dans ce cas.
+        // MAUS ne sait retirer que la stratégie : le conseil n'annonce une correction que dans ce cas.
         var advice = byPolicy
-            ? PolicyRemovalAdvice(context.Hardware)
+            ? PolicyRemovalAdvice(context)
             : T("Réactiver le pare-feu pour tous les réseaux dans Sécurité Windows > Pare-feu et protection du réseau.");
 
         // Gestion illisible : cette suite ne vaut que pour un réseau coupé hors stratégie, que la personne peut réactiver elle-même.

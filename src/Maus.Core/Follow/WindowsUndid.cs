@@ -64,6 +64,11 @@ public sealed record FixHoldReport(IReadOnlyList<FixHold> Fixes, DateTimeOffset?
 /// </summary>
 public static class WindowsUndid
 {
+    /// <summary>
+    /// Constats qui donnent plusieurs corrections, dont une porte leur identifiant : sans plan, un écart ne dit pas laquelle est en cause.
+    /// </summary>
+    internal static readonly IReadOnlySet<string> SharedFindings = new HashSet<string>(StringComparer.Ordinal) { "M01.winlogon" };
+
     /// <summary>Le dernier audit lancé à la main : comme ailleurs, l'audit de la semaine ne sert pas de base de comparaison.</summary>
     public static AuditSnapshot? LastAudit(IEnumerable<AuditSnapshot> kept)
     {
@@ -73,36 +78,38 @@ public static class WindowsUndid
 
     /// <param name="sessions">Séances du journal.</param>
     /// <param name="lastAudit">Dernier audit gardé, ou <c>null</c>.</param>
-    /// <param name="proposedAgain">Corrections que le plan de cet audit propose ; <c>null</c> si aucun plan n'est connu pour lui (audit d'une ouverture précédente).</param>
+    /// <param name="plan">Corrections que le plan de cet audit propose ; <c>null</c> si aucun plan n'est connu pour lui (audit d'une ouverture précédente).</param>
     /// <param name="accountSid">Compte de cette session Windows : le journal est commun à tout le PC.</param>
     /// <param name="currentBuild">Version actuelle de Windows, ou <c>null</c> si elle n'a pas pu être lue.</param>
-    public static FixHoldReport Compare(IReadOnlyList<JournalSession> sessions, AuditSnapshot? lastAudit, IReadOnlySet<string>? proposedAgain, string? accountSid, string? currentBuild)
+    public static FixHoldReport Compare(IReadOnlyList<JournalSession> sessions, AuditSnapshot? lastAudit, IReadOnlyList<PlannedChange>? plan, string? accountSid, string? currentBuild)
     {
         ArgumentNullException.ThrowIfNull(sessions);
         var fixes = sessions
             .SelectMany(s => s.Entries.Where(e => e.State == EntryState.Applied).Select(e => new Written(s, e)))
             .GroupBy(w => w.Entry.ChangeId, StringComparer.Ordinal)
-            .Select(g => Judge([.. g], lastAudit, proposedAgain, accountSid))
+            .Select(g => Judge([.. g], lastAudit, plan, accountSid))
             .OrderBy(f => f.State switch { FixHoldState.NotInPlace => 0, FixHoldState.NotChecked => 1, _ => 2 })
             .ThenBy(f => f.Title, StringComparer.CurrentCulture)
             .ToList();
         return new(fixes, lastAudit?.At, lastAudit?.Build, currentBuild);
     }
 
-    private static FixHold Judge(List<Written> written, AuditSnapshot? lastAudit, IReadOnlySet<string>? proposedAgain, string? accountSid)
+    private static FixHold Judge(List<Written> written, AuditSnapshot? lastAudit, IReadOnlyList<PlannedChange>? plan, string? accountSid)
     {
         // Faite par ce compte et par un autre : seule la sienne se lit ici.
         var own = written.Where(w => !w.Session.IsInAnotherProfile(w.Entry, accountSid)).ToList();
         var kept = own.Count > 0 ? own : written;
         var latest = kept.MaxBy(w => w.AppliedOn)!;
-        var note = kept.Where(w => ReferenceEquals(w.Session, latest.Session)).Select(w => w.Entry.EffectNote).FirstOrDefault(n => n is not null);
+        var last = kept.Where(w => ReferenceEquals(w.Session, latest.Session)).ToList();
+        var note = last.Select(w => w.Entry.EffectNote).FirstOrDefault(n => n is not null);
         var (state, reason) = own.Count == 0
             ? (FixHoldState.NotChecked, NotCheckedReason.OtherAccount)
-            : StateOf(latest, lastAudit, proposedAgain);
+            : StateOf(latest, last, lastAudit, plan);
         return new(latest.Entry.ChangeId, latest.Entry.ChangeTitle, latest.AppliedOn, state, reason, note);
     }
 
-    private static (FixHoldState State, NotCheckedReason Reason) StateOf(Written latest, AuditSnapshot? lastAudit, IReadOnlySet<string>? proposedAgain)
+    /// <param name="last">Valeurs écrites par cette correction dans la dernière séance qui l'a faite.</param>
+    private static (FixHoldState State, NotCheckedReason Reason) StateOf(Written latest, List<Written> last, AuditSnapshot? lastAudit, IReadOnlyList<PlannedChange>? plan)
     {
         if (lastAudit is null)
         {
@@ -121,7 +128,7 @@ public static class WindowsUndid
         }
 
         var id = latest.Entry.ChangeId;
-        if (proposedAgain?.Contains(id) == true)
+        if (plan?.Any(c => string.Equals(c.Id, id, StringComparison.Ordinal)) == true)
         {
             return (FixHoldState.NotInPlace, NotCheckedReason.None);
         }
@@ -139,14 +146,32 @@ public static class WindowsUndid
             {
                 FindingStatus.Unknown => (FixHoldState.NotChecked, NotCheckedReason.ValueNotRead),
                 FindingStatus.Ok or FindingStatus.Info => (FixHoldState.InPlace, NotCheckedReason.None),
-                _ => (FixHoldState.NotInPlace, NotCheckedReason.None),
+                _ => StillDeviating(id, last, plan),
             };
         }
 
         // Sans constat du même nom, seul le plan répond : module lu, et correction non proposée de nouveau.
-        return proposedAgain is null
+        return plan is null
             ? (FixHoldState.NotChecked, NotCheckedReason.NeedsNewAudit)
             : (FixHoldState.InPlace, NotCheckedReason.None);
+    }
+
+    /// <summary>
+    /// Le constat est toujours en écart, mais une autre correction peut en être la raison : le plan dit laquelle. Une valeur de celle-ci qu'il
+    /// faut récrire n'est plus en place, même si le plan la range aujourd'hui dans une autre correction.
+    /// </summary>
+    private static (FixHoldState State, NotCheckedReason Reason) StillDeviating(string id, List<Written> last, IReadOnlyList<PlannedChange>? plan)
+    {
+        if (plan is null)
+        {
+            return SharedFindings.Contains(id) ? (FixHoldState.NotChecked, NotCheckedReason.NeedsNewAudit) : (FixHoldState.NotInPlace, NotCheckedReason.None);
+        }
+
+        var others = plan.Where(c => string.Equals(c.FindingId, id, StringComparison.Ordinal)).ToList();
+        var values = last.Select(w => w.Entry.Key.Identity).ToHashSet(StringComparer.Ordinal);
+        return others.Count > 0 && !others.SelectMany(c => c.Writes).Any(w => values.Contains(w.Key.Identity))
+            ? (FixHoldState.InPlace, NotCheckedReason.None)
+            : (FixHoldState.NotInPlace, NotCheckedReason.None);
     }
 
     private sealed record Written(JournalSession Session, JournalEntry Entry)

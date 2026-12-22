@@ -98,7 +98,7 @@ public sealed class VisualEffectsModule : IFixableModule
             DetectMinimizeAnimation(context.SystemParameters),
         };
 
-        if (VisualEffectDefaults.Detect(context.Registry, context.SystemParameters, SpiSetters) is { } defaults)
+        if (VisualEffectDefaults.Detect(context, SpiSetters) is { } defaults)
         {
             findings.Add(defaults);
         }
@@ -119,6 +119,7 @@ public sealed class VisualEffectsModule : IFixableModule
                     Expected = OnOff(effect.Expected),
                     Explanation = effect.Explanation,
                     Fixable = current != effect.Expected,
+                    ReadInProfile = true,
                 });
         }
 
@@ -231,7 +232,7 @@ public sealed class VisualEffectsModule : IFixableModule
             var taskbar = registry.GetDword(RegistryHive.CurrentUser, @"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced", "TaskbarDa");
             var missing = IsWidgetsPackageMissing(packages);
             var disabled = policy == 0 || taskbar == 0 || missing;
-            return new Finding
+            var finding = new Finding
             {
                 Id = "M06.widgets",
                 Title = title,
@@ -245,6 +246,23 @@ public sealed class VisualEffectsModule : IFixableModule
                 Advice = disabled ? null : T("Désactiver les Widgets dans Paramètres > Personnalisation > Barre des tâches."),
                 SettingsPage = disabled ? null : TaskbarSettingsPage,
                 Fixable = !disabled && !windows.IsHomeEdition,
+            };
+
+            // Le bouton et le paquet sont ceux du compte lu ; la stratégie, elle, vaut pour tout le PC. Actifs, elle n'est pas posée : le
+            // constat reste, avec sa correction, là où MAUS sait la poser, mais sans dire que les Widgets sont actifs dans les autres profils.
+            return finding with
+            {
+                ReadInProfile = true,
+                WithoutProfile = policy == 0
+                    ? finding with { Current = T("désactivés") }
+                    : disabled || windows.IsHomeEdition ? null : finding with
+                    {
+                        Current = T("non coupés pour tout le PC"),
+
+                        // Une marque « voulu » posée depuis son propre compte vaut toujours.
+                        FormerCurrent = T("actifs"),
+                        Explanation = finding.Explanation + T(" MAUS tourne sous un autre compte : il n'a pas lu le bouton des Widgets de votre profil. Si vous les avez déjà coupés dans votre session, il n'y a rien à faire."),
+                    },
             };
         }
         catch (MausAccessDeniedException)
@@ -283,6 +301,7 @@ public sealed class VisualEffectsModule : IFixableModule
                 Current = OnOff(current.Value),
                 Expected = OnOff(false),
                 Fixable = current.Value,
+                ReadInProfile = true,
                 Explanation = T("L'animation retarde l'apparition des fenêtres réduites ou agrandies."),
             };
     }

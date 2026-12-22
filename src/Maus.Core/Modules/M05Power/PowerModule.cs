@@ -132,7 +132,7 @@ public sealed class PowerModule : Fixes.IFixableModule
 
         if (profile == PowerProfile.Laptop)
         {
-            findings.Add(DescribeLaptopChoice(context.Preferences.LaptopPower));
+            findings.Add(DescribeLaptopChoice(context.Preferences.LaptopPower, context));
         }
 
         findings.Add(DescribeProfile(context.Hardware, profile, capabilities));
@@ -597,7 +597,7 @@ public sealed class PowerModule : Fixes.IFixableModule
     }
 
     /// <summary>Décision du projet : sur un portable, l'utilisateur choisit au premier lancement ; la proposition par défaut est pré-sélectionnée.</summary>
-    private static Finding DescribeLaptopChoice(LaptopPowerChoice choice) => new()
+    private static Finding DescribeLaptopChoice(LaptopPowerChoice choice, AuditContext context) => new()
     {
         Id = "M05.laptop-choice",
         Title = T("Votre choix pour l'alimentation du portable"),
@@ -614,9 +614,9 @@ public sealed class PowerModule : Fixes.IFixableModule
         Explanation = T("Trois réglages sont possibles : performance sur secteur et Équilibré sur batterie (proposé) ; performance partout (autonomie réduite) ; " +
                       "autonomie (Équilibré sur secteur, Meilleure efficacité énergétique sur batterie). " +
                       "Avec la performance, le PC peut consommer un peu plus, et vous ne remarquerez peut-être aucune différence."),
-        Advice = choice == LaptopPowerChoice.NotChosen
-            ? T("Faites votre choix dans l'onglet Corrections de MAUS (ou maus --set alimentation=performance|partout|autonomie).")
-            : T("Vous pouvez changer d'avis à tout moment dans l'onglet Corrections."),
+        Advice = Fixes.AdviceTexts.WhereToChoose(context) is { Length: > 0 } where
+            ? where.TrimStart() + (choice == LaptopPowerChoice.NotChosen && context.IsElevated ? T(" En ligne de commande : maus --set alimentation=performance|partout|autonomie.") : string.Empty)
+            : null,
     };
 
     /// <summary>Le démarrage rapide n'agit que si le fichier de veille prolongée existe.</summary>

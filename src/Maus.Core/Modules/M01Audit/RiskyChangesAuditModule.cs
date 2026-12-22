@@ -82,7 +82,7 @@ public sealed partial class RiskyChangesAuditModule : IAuditModule
         cancellationToken.ThrowIfCancellationRequested();
 
         // Defender
-        findings.Add(Guard(RealtimeCheck, () => DetectRealtimeProtection(context.Registry, defender, antivirus, context.Hardware)));
+        findings.Add(Guard(RealtimeCheck, () => DetectRealtimeProtection(context, defender, antivirus)));
         findings.Add(Catalog("M01.defender-policy", context));
         findings.Add(Guard(TamperCheck, () => DetectTamperProtection(defender, antivirus)));
         if (DetectDefenderParts(context.Cim, defender, antivirus, managed) is { } parts)
@@ -180,14 +180,14 @@ public sealed partial class RiskyChangesAuditModule : IAuditModule
     private static string ManagedPolicyAdvice => T("Si personne ne l'a voulu, signalez-le au service informatique qui gère ce PC.");
 
     /// <summary>
-    /// Conseil pour un réglage imposé que MAUS sait retirer. L'onglet Corrections n'est annoncé que là où MAUS corrige : ni sur un PC
-    /// géré, ni quand la gestion du PC n'a pas pu être lue (<see cref="Fixes.FixEngine.GetBlockingReason"/>).
+    /// Conseil pour un réglage imposé que MAUS sait retirer. La correction n'est annoncée que là où MAUS corrige : ni sur un PC
+    /// géré, ni quand la gestion du PC n'a pas pu être lue (<see cref="AdviceTexts.OfferText"/>).
     /// </summary>
-    private static string PolicyRemovalAdvice(HardwareProfile hardware) => hardware switch
+    private static string PolicyRemovalAdvice(AuditContext context) => context.Hardware switch
     {
         { IsManaged: true } => ManagedPolicyAdvice,
         { ManagementUnknown: true } => T("MAUS n'a pas pu lire si ce PC est géré par une entreprise ou une école : par prudence, il n'y corrige rien. S'il est géré, voyez avec son service informatique. Sinon, redémarrez le PC, puis relancez l'audit."),
-        _ => T("Retirer ce réglage : MAUS le propose dans l'onglet Corrections. Sur un PC géré par une entreprise ou une école, voyez plutôt avec son service informatique."),
+        _ => T("Retirer ce réglage.") + AdviceTexts.OfferText(context) + T(" Sur un PC géré par une entreprise ou une école, voyez plutôt avec son service informatique."),
     };
 
     /// <summary>Écart dû à une stratégie, sur un PC géré : information, sans correction ni page des Paramètres.</summary>

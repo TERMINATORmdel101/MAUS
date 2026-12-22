@@ -65,6 +65,9 @@ public sealed class FixEngine
         bool FromProfile(Finding finding) => finding.ReadInProfile || profile.Contains(finding.Id);
     }
 
+    /// <summary>Ce que la personne doit savoir quand MAUS tourne sous un autre compte que le sien (fenêtre et ligne de commande).</summary>
+    public static string AnotherAccountNotice => T("MAUS a été ouvert avec un autre compte administrateur que le vôtre (par exemple en tapant son mot de passe). Depuis ce compte, MAUS voit le profil de cet autre compte, pas le vôtre : les réglages de profil à corriger (effets visuels, confidentialité, Game Bar, programmes de la session) sont marqués « Indéterminé » et ne sont pas proposés. Les autres corrections (sécurité, mises à jour, alimentation…) restent possibles. Pour votre profil, réglez ces points vous-même dans Paramètres ; si votre compte est administrateur, fermez MAUS et rouvrez-le normalement.");
+
     private static Finding ReadInAnotherProfile(Finding finding) => finding with
     {
         Status = FindingStatus.Unknown,

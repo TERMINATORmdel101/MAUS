@@ -112,8 +112,29 @@ public class GameBarProfileChoiceTests
         var findings = await module.DetectAsync(audit, CancellationToken.None);
         var plan = module.Plan(audit, findings);
 
-        Assert.Contains("profil 1", findings.Single(f => f.Id == "M07.x3d-vcache").Advice, StringComparison.Ordinal);
+        Assert.StartsWith("Vous avez choisi un autre profil que celui conseillé pour ce processeur", findings.Single(f => f.Id == "M07.x3d-vcache").Advice, StringComparison.Ordinal);
         Assert.NotNull(plan.Single(c => c.Id == "M07.gamedvr-policy").Warning);
+    }
+
+    /// <summary>Un numéro de profil ne se comprend que dans la liste de choix : le nom du profil, « Constaté », est le seul à le porter.</summary>
+    [Theory]
+    [InlineData(1, true)]
+    [InlineData(2, true)]
+    [InlineData(3, true)]
+    [InlineData(1, false)]
+    [InlineData(2, false)]
+    public async Task A_profile_is_said_in_words_never_by_its_number(int choice, bool x3d)
+    {
+        var audit = TestContext.Create(hardware: x3d ? X3D : null, packages: new FakePackages().Add("Microsoft.XboxGamingOverlay"))
+            .WithPreferences(Maus.Core.Preferences.UserPreferences.Default with { GameBarProfile = choice });
+        var module = new GameBarModule();
+        var findings = await module.DetectAsync(audit, CancellationToken.None);
+
+        var texts = findings.SelectMany(f => new[] { f.Title, f.Expected, f.Explanation, f.Advice })
+            .Concat(module.Plan(audit, findings).SelectMany(c => new[] { c.Title, c.Description, c.Risk, c.Warning }));
+
+        Assert.All(texts, text => Assert.DoesNotMatch("(?i)profil [0-9]", text ?? string.Empty));
+        Assert.StartsWith($"Profil {choice} : ", findings.Single(f => f.Id == "M07.profile").Current, StringComparison.Ordinal);
     }
 
     [Fact]

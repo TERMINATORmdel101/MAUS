@@ -61,7 +61,17 @@ public class RiskyChangesFixTests
         Assert.Equal(2, plan.Single(c => c.Id == "M01.ifeo-debugger.sethc.exe").Writes.Count);
         Assert.Contains(plan, c => c.Id == "M01.wu-pause");
         Assert.Contains(plan, c => c.Id == "M01.defender-realtime");
-        Assert.Equal(3, plan.Single(c => c.Id == "M01.winlogon").Writes.Count);
+
+        // Tout le PC d'un côté, le profil de l'autre : même constat, même avertissement, même effet.
+        var forWholePc = plan.Single(c => c.Id == "M01.winlogon");
+        var inProfile = plan.Single(c => c.Id == "M01.winlogon.profile");
+        Assert.Equal(["Shell", "Userinit"], forWholePc.Writes.Select(w => w.Key.Name));
+        Assert.False(forWholePc.IsUserScoped);
+        Assert.Equal("Shell", Assert.Single(inProfile.Writes).Key.Name);
+        Assert.True(inProfile.IsUserScoped);
+        Assert.Equal("M01.winlogon", inProfile.FindingId);
+        Assert.Equal((forWholePc.Warning, forWholePc.Effect, forWholePc.Recommended), (inProfile.Warning, inProfile.Effect, inProfile.Recommended));
+        Assert.DoesNotContain(plan, c => c.IsUserScoped && c.Writes.Any(w => !w.Key.IsUserScoped));
         Assert.All(OtherServices, name => Assert.Contains(plan, c => c.Id.EndsWith("." + name, StringComparison.Ordinal)));
         Assert.All(plan.SelectMany(c => c.Writes), w => Assert.True(SettingAllowlist.Allows(w.Key), w.Key.Describe()));
     }

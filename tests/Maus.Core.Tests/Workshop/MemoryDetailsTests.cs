@@ -392,6 +392,56 @@ public class MemoryDetailsTests
         Assert.Equal((rfc, rfc2, rfcsb), (T("tRFC"), T("tRFC2"), T("tRFCsb")));
     }
 
+    [Theory]
+    [InlineData(0x50000u, 0)]
+    [InlineData(0x50004u, 1)]
+    [InlineData(0x50008u, 2)]
+    [InlineData(0x5000Cu, 3)]
+    [InlineData(0x50010u, 0)]
+    [InlineData(0x50014u, 1)]
+    [InlineData(0x50018u, 2)]
+    [InlineData(0x5001Cu, 3)]
+    public void A_channel_is_active_as_soon_as_one_of_its_ranks_is_used(uint register, int rank)
+    {
+        var smn = new FakeSmn();
+        smn.Registers.Remove(0x50000);
+        smn.Registers.Remove(0x150000);
+        smn.Registers[0x100000 | register] = 1;
+
+        var channel = Assert.Single(ZenMemoryController.Channels(smn));
+        Assert.Equal((1, 0x100000u), (channel.Index, channel.Offset));
+        Assert.Equal(Enumerable.Range(0, 4).Select(r => r == rank), channel.Ranks);
+
+        smn.Registers[0x150DF0] = 1 << 19; // canal coupé
+        Assert.Empty(ZenMemoryController.Channels(smn));
+
+        smn.Registers.Remove(0x150DF0);
+        smn.Registers[0x100000 | register] = 0xFFFFFFFE; // une adresse, mais le bit 0 dit « inutilisé »
+        smn.Registers[0x150020] = 1; // masque d'adresse, pas une adresse de rang
+        Assert.Empty(ZenMemoryController.Channels(smn));
+    }
+
+    [Theory]
+    [InlineData(0x50004u, 700, 630)] // second rang du premier emplacement
+    [InlineData(0x50010u, 884, 630)] // premier rang, registre secondaire
+    [InlineData(0x5000Cu, 500, 560)] // second rang du second emplacement
+    public void Refresh_times_come_from_the_register_of_the_used_rank(uint register, int ddr5Rfc, int ddr4Rfc)
+    {
+        var smn = new FakeSmn();
+        smn.Registers.Remove(0x50000);
+        smn.Registers[register] = 1;
+        smn.Registers[0x50260] = 884;
+        smn.Registers[0x50264] = 700;
+        smn.Registers[0x50268] = 600;
+        smn.Registers[0x5026C] = 500;
+        Assert.Equal(ddr5Rfc, ZenMemoryController.ReadTimings(smn, ddr5: true)!.Timings.Single(t => t.Key == "tRFC").Clocks);
+
+        smn.Registers[0x50200] = 54;
+        smn.Registers[0x50260] = 630;
+        smn.Registers[0x50264] = 560;
+        Assert.Equal(ddr4Rfc, ZenMemoryController.ReadTimings(smn, ddr5: false)!.Timings.Single(t => t.Key == "tRFC").Clocks);
+    }
+
     [Fact]
     public void Ddr5_refresh_times_fall_back_to_the_first_programmed_register_when_the_slot_has_none()
     {

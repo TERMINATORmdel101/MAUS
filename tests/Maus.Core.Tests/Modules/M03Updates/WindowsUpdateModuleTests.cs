@@ -401,6 +401,50 @@ public class WindowsUpdateModuleTests
         Assert.False(finding.Fixable);
     }
 
+    /// <summary>MAUS réactive un service désactivé (Module 1), mais ne recrée pas un service absent ; il ne corrige rien sur un PC géré.</summary>
+    [Theory]
+    [InlineData(4, true, false, " MAUS peut aussi réactiver ceux qui sont désactivés (voir Module 1).")]
+    [InlineData(4, false, false, " MAUS peut aussi réactiver ceux qui sont désactivés, une fois l'audit relancé avec les droits administrateur.")]
+    [InlineData(4, true, true, "")]
+    [InlineData(null, true, false, "")]
+    public async Task The_services_advice_offers_only_what_maus_can_do(int? start, bool elevated, bool managed, string offer)
+    {
+        var registry = new FakeRegistry();
+        foreach (var (name, _) in WindowsUpdateModule.UpdateServices)
+        {
+            if (name != "BITS" || start is not null)
+            {
+                registry.Set(RegistryHive.LocalMachine, $@"{WindowsUpdateModule.ServicesKey}\{name}", "Start", name == "BITS" ? start!.Value : 3);
+            }
+        }
+
+        var context = TestContext.Create(registry, HealthyCim(), windows: Pro25H2, now: Now, elevated: elevated, hardware: new HardwareProfile { FormFactor = FormFactor.Desktop, IsManaged = managed });
+        var finding = Get(await new WindowsUpdateModule(HealthyAgent(), TimeSpan.FromSeconds(5)).DetectAsync(context, CancellationToken.None), "M03.update-services");
+
+        Assert.Equal("Si un outil tiers a désactivé ou supprimé ces services, annulez ce réglage dans cet outil." + offer, finding.Advice);
+    }
+
+    /// <summary>Un service désactivé et un autre absent : le conseil ne parle que de réactiver le premier, avec ou sans droits.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task With_a_missing_service_the_advice_offers_only_to_turn_the_disabled_one_back_on(bool elevated)
+    {
+        var registry = new FakeRegistry();
+        foreach (var (name, _) in WindowsUpdateModule.UpdateServices.Where(s => s.Name != "BITS"))
+        {
+            registry.Set(RegistryHive.LocalMachine, $@"{WindowsUpdateModule.ServicesKey}\{name}", "Start", name == "UsoSvc" ? 4 : 3);
+        }
+
+        var context = TestContext.Create(registry, HealthyCim(), windows: Pro25H2, now: Now, elevated: elevated, hardware: new HardwareProfile { FormFactor = FormFactor.Desktop });
+        var finding = Get(await new WindowsUpdateModule(HealthyAgent(), TimeSpan.FromSeconds(5)).DetectAsync(context, CancellationToken.None), "M03.update-services");
+
+        Assert.Contains("absents : ", finding.Current, StringComparison.Ordinal);
+        Assert.Contains(" MAUS peut aussi réactiver ceux qui sont désactivés", finding.Advice, StringComparison.Ordinal);
+        Assert.DoesNotContain("ce changement", finding.Advice, StringComparison.Ordinal);
+        Assert.Equal(!elevated, finding.Advice!.Contains("une fois l'audit relancé avec les droits administrateur", StringComparison.Ordinal));
+    }
+
     [Fact]
     public async Task Unreadable_services_need_admin()
     {

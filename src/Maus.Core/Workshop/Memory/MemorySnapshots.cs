@@ -31,8 +31,8 @@ public sealed record MemorySnapshot
 
     /// <summary>
     /// À augmenter quand la lecture d'une valeur change. 1 : décembre 2026, sur les Ryzen (<see cref="ZenMemoryController"/>) :
-    /// registres propres à la DDR5, tRFC et tRFCsb du premier emplacement garni en DDR5, largeurs de sept délais en DDR4, positions de
-    /// huit tables d'horloges.
+    /// registres propres à la DDR5, tRFC et tRFCsb du premier rang utilisé en DDR5, canaux reconnus par tous leurs rangs, largeurs de sept
+    /// délais en DDR4, positions de huit tables d'horloges.
     /// </summary>
     private const int CurrentReadingRules = 1;
 

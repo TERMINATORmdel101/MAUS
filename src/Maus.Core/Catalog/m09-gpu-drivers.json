@@ -19,6 +19,9 @@
   // 46B3, 46C3, A720, A721, A7A8, A7A9. La page du pilote 11e-14e cite toutes ces familles.
   // Puces que cette table nomme « Intel(R) Iris(R) Xe Graphics » (cartes DG1 à part) : 9A40, 9A49, 46A6, 46A8, 46AA, A7A0, A7A1. Windows peut
   // les afficher « Intel UHD Graphics » quand la mémoire est en simple canal (article 000059744 d'Intel, lu le 22/12/2026).
+  // Puces de 11e à 14e génération qu'elle nomme « Intel(R) Graphics » tout court : 46D3, 46D4, A7AC et A7AD (déjà citées), A7AA et A7AB,
+  // et aucune autre. Ces deux dernières sont des Raptor Lake-P dans la même table, dans pci.ids (« Raptor Lake-P [Intel Graphics] ») et
+  // dans le noyau Linux (include/drm/intel/pciids.h), lus le 22/12/2026.
   // GeForce 920M : puce Kepler, dans la liste 470.xx de NVIDIA (nvidia.com, « Legacy GPU ») ; la 920MX est dans la liste 580.xx.
   // Intel 7e à 10e génération : la page du pilote ne cite ni la 5e, ni la 6e génération (HD Graphics 510 à 530, 5300 à 6000, Iris Pro) ; elle
   // cite Apollo Lake, dont les puces sont les HD Graphics 500 et 505 (fiches d'Intel des Celeron N3350 et Pentium N4200).
@@ -102,7 +105,7 @@
         "9A40", "9A49", "9A60", "9A68", "9A70", "9A78",
         "4688", "468A", "468B", "A788", "A78A", "A78B",
         "4626", "4628", "462A", "46A3", "46A6", "46A8", "46AA", "46B3", "46C3",
-        "A720", "A721", "A7A0", "A7A1", "A7A8", "A7A9",
+        "A720", "A721", "A7A0", "A7A1", "A7A8", "A7A9", "A7AA", "A7AB",
         "46D0", "46D1", "46D2", "46D3", "46D4", "A7AC", "A7AD"
       ],
       "scheme": "WindowsDriver",

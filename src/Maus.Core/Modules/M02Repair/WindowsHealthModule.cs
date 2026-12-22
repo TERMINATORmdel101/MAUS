@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Management;
 using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
+using Maus.Core.Fixes;
 using Maus.Core.Modules.M11Health;
 using Maus.Core.Platform;
 using Maus.Core.Workshop;
@@ -903,10 +904,10 @@ public sealed partial class WindowsHealthModule : IAuditModule
                 + "d'altération noté par Windows, comme « DISM /CheckHealth » : c'est rapide, mais ce n'est pas une analyse complète."),
             Advice = health switch
             {
-                ImageHealth.Healthy => T("Si Windows plante ou que des mises à jour échouent malgré tout, la réparation DISM puis SFC "
-                    + "(onglet Corrections, « Réparer les fichiers de Windows ») fait l'analyse complète."),
-                ImageHealth.Repairable => T("Réparez avec les outils officiels de Microsoft : onglet Corrections, « Réparer les fichiers de Windows » "
-                    + "(DISM /RestoreHealth puis SFC /scannow, 10 à 30 minutes, connexion Internet conseillée). Vos fichiers et réglages ne sont pas touchés."),
+                ImageHealth.Healthy => T("Si Windows plante ou que des mises à jour échouent malgré tout, la réparation DISM puis SFC fait l'analyse complète : "
+                    + "page Corrections de MAUS, dans « Autres outils et réglages », « Réparer les fichiers de Windows ».") + AdviceTexts.FromSimpleHome,
+                ImageHealth.Repairable => T("Réparez avec les outils officiels de Microsoft : page Corrections de MAUS, dans « Autres outils et réglages », « Réparer les fichiers de Windows » "
+                    + "(DISM /RestoreHealth puis SFC /scannow, 10 à 30 minutes, connexion Internet conseillée). Vos fichiers et réglages ne sont pas touchés.") + AdviceTexts.FromSimpleHome,
                 _ => T("DISM ne peut pas réparer cette copie : une réinstallation sur place de Windows (elle garde fichiers, "
                     + "applications et réglages) est la solution. Paramètres > Système > Récupération propose de réinstaller la version "
                     + "actuelle de Windows par Windows Update (« Fix problems using Windows Update », Windows 11 22H2 et plus récent, "
@@ -914,7 +915,7 @@ public sealed partial class WindowsHealthModule : IAuditModule
                     + "Sauvegardez d'abord vos fichiers."),
             },
 
-            // Les deux autres cas renvoient à l'onglet Corrections de MAUS, pas aux Paramètres.
+            // Les deux autres cas renvoient à la page Corrections de MAUS, pas aux Paramètres.
             SettingsPage = health == ImageHealth.NotRepairable ? RecoveryPage : null,
         };
     }

@@ -1,4 +1,5 @@
 using Maus.Core;
+using Maus.Core.Engine;
 using Maus.Core.Fixes;
 using Maus.Core.Platform;
 using Maus.Core.Reporting;
@@ -9,6 +10,20 @@ namespace Maus.Cli;
 /// <summary>Commandes de corrections (V0.2) : aperçu, application après confirmation, journal, annulation.</summary>
 internal static class FixCommands
 {
+    /// <summary>
+    /// Console ouverte avec un autre compte administrateur que celui de la session : les constats lus dans le profil de ce compte sont mis à
+    /// part, comme dans la fenêtre (<see cref="FixEngine.SetAsideProfileOfAnotherAccount"/>).
+    /// </summary>
+    public static IReadOnlyList<ModuleResult> SetAside(AuditEngine engine, IReadOnlyList<ModuleResult> results, AuditContext context) =>
+        FixEngine.SetAsideProfileOfAnotherAccount(results, FixEngine.Plan(engine, results, context));
+
+    /// <summary>Corrections à proposer ; sous un autre compte, aucune n'écrit dans un profil.</summary>
+    public static IReadOnlyList<PlannedChange> Plan(AuditEngine engine, IReadOnlyList<ModuleResult> results, AuditContext context, bool anotherAccount)
+    {
+        var plan = FixEngine.Plan(engine, results, context);
+        return anotherAccount ? [.. plan.Where(c => !c.IsUserScoped)] : plan;
+    }
+
     /// <param name="privacy">Masque les textes affichés, jamais l'identifiant : <c>--apply</c> l'attend tel quel. <c>null</c> : rien n'est masqué.</param>
     public static void PrintPlan(IReadOnlyList<PlannedChange> plan, TextWriter output, PrivacyFilter? privacy = null)
     {

@@ -188,7 +188,7 @@ public class GameBarModuleTests
 
         Assert.StartsWith("Profil 3", Single(findings, "M07.profile").Current, StringComparison.Ordinal);
         Assert.Equal(FindingStatus.Info, Single(findings, "M07.captures").Status);
-        Assert.Equal("inchangé (profil 3)", Single(findings, "M07.captures").Expected);
+        Assert.Equal("inchangé (la Game Bar reste complète)", Single(findings, "M07.captures").Expected);
         Assert.Equal(FindingStatus.Info, Single(findings, "M07.controller-button").Status);
         Assert.DoesNotContain(findings, f => f.Status is FindingStatus.Problem or FindingStatus.Warning);
     }
@@ -216,7 +216,7 @@ public class GameBarModuleTests
 
         var captures = Single(findings, "M07.captures");
         Assert.Equal(FindingStatus.Info, captures.Status);
-        Assert.Equal("inchangé (profil 2)", captures.Expected);
+        Assert.Equal("inchangé si vous utilisez l'app Xbox ou le Game Pass", captures.Expected);
         Assert.False(captures.Fixable);
         Assert.Equal(FindingStatus.Info, Single(findings, "M07.controller-button").Status);
     }

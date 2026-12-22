@@ -32,6 +32,18 @@ public sealed class WindowsUndidTests
     private static AuditSnapshot Audit(params (string Id, FindingStatus Status)[] findings) =>
         new(Audited, "26200.1000", 80, [.. findings.Select(f => new SnapshotFinding(f.Id, "M06", "Titre", f.Status))]);
 
+    private static PlannedChange Change(string id, string? finding = null, params SettingKey[] writes) => new()
+    {
+        Id = id,
+        ModuleId = "M06",
+        FindingId = finding,
+        Title = "Corriger " + id,
+        Description = "Essai",
+        Writes = [.. writes.Select(key => new SettingWrite(key, null))],
+    };
+
+    private static IReadOnlyList<PlannedChange> Plan(params string[] ids) => [.. ids.Select(id => Change(id))];
+
     private static FixHold One(FixHoldReport report) => Assert.Single(report.Fixes);
 
     [Fact]
@@ -78,9 +90,46 @@ public sealed class WindowsUndidTests
     [Fact]
     public void A_fix_proposed_again_is_no_longer_in_place_even_without_its_finding()
     {
-        var fix = One(WindowsUndid.Compare([Session(Entry("a"))], Audit(("autre", FindingStatus.Ok)), new HashSet<string> { "a" }, null, null));
+        var fix = One(WindowsUndid.Compare([Session(Entry("a"))], Audit(("autre", FindingStatus.Ok)), Plan("a"), null, null));
 
         Assert.Equal(FixHoldState.NotInPlace, fix.State);
+    }
+
+    /// <summary>
+    /// Un constat, deux corrections : tout le PC et le profil. L'écart qui reste vient de l'autre correction ; une valeur de celle-ci à
+    /// récrire, même rangée ailleurs, n'est plus en place ; et sans plan, l'écart ne dit pas laquelle est en cause.
+    /// </summary>
+    [Fact]
+    public void A_deviation_explained_by_another_fix_of_the_same_finding_leaves_this_one_in_place()
+    {
+        const string id = "M01.winlogon";
+        var forWholePc = Entry(id);
+        var inProfile = Entry(id, hive: "HKCU");
+        var audit = Audit((id, FindingStatus.Problem));
+        IReadOnlyList<PlannedChange> other = [Change(id + ".profile", id, inProfile.Key)];
+
+        Assert.Equal(FixHoldState.InPlace, One(WindowsUndid.Compare([Session(forWholePc)], audit, other, null, null)).State);
+        Assert.Equal(FixHoldState.NotInPlace, One(WindowsUndid.Compare([Session(forWholePc, inProfile)], audit, other, null, null)).State);
+        Assert.Equal(FixHoldState.NotInPlace, One(WindowsUndid.Compare([Session(forWholePc)], audit, Plan(id), null, null)).State);
+        Assert.Equal(FixHoldState.NotInPlace, One(WindowsUndid.Compare([Session(forWholePc)], audit, Plan(), null, null)).State);
+
+        var withoutPlan = One(WindowsUndid.Compare([Session(forWholePc)], audit, null, null, null));
+        Assert.Equal((FixHoldState.NotChecked, NotCheckedReason.NeedsNewAudit), (withoutPlan.State, withoutPlan.Reason));
+    }
+
+    /// <summary>La liste des constats partagés suit les plans des modules : aucun constat de ce genre n'y manque.</summary>
+    [Fact]
+    public async Task Every_finding_shared_with_a_fix_of_its_own_name_is_listed()
+    {
+        var shared = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var scenario in Simple.FixableScenarios.All.Values)
+        {
+            var (module, context) = scenario();
+            var plan = module.Plan(context, await module.DetectAsync(context, CancellationToken.None));
+            shared.UnionWith(plan.Select(c => c.FindingId).OfType<string>().Where(id => plan.Any(c => c.Id == id)));
+        }
+
+        Assert.Equal(WindowsUndid.SharedFindings.Order(StringComparer.Ordinal), shared.Order(StringComparer.Ordinal));
     }
 
     [Fact]
@@ -90,7 +139,7 @@ public sealed class WindowsUndidTests
         var sessions = new[] { Session(Entry("a")) };
 
         var withoutPlan = One(WindowsUndid.Compare(sessions, audit, null, null, null));
-        var withPlan = One(WindowsUndid.Compare(sessions, audit, new HashSet<string>(), null, null));
+        var withPlan = One(WindowsUndid.Compare(sessions, audit, Plan(), null, null));
 
         Assert.Equal(NotCheckedReason.NeedsNewAudit, withoutPlan.Reason);
         Assert.Equal(FixHoldState.InPlace, withPlan.State);
@@ -101,7 +150,7 @@ public sealed class WindowsUndidTests
     {
         var otherModule = new AuditSnapshot(Audited, "26200.1000", 80, [new SnapshotFinding("x", "M99", "Titre", FindingStatus.Ok)]);
 
-        var fix = One(WindowsUndid.Compare([Session(Entry("a"))], otherModule, new HashSet<string>(), null, null));
+        var fix = One(WindowsUndid.Compare([Session(Entry("a"))], otherModule, Plan(), null, null));
 
         Assert.Equal(NotCheckedReason.ModuleNotRead, fix.Reason);
     }
@@ -111,7 +160,7 @@ public sealed class WindowsUndidTests
     {
         var late = Session(Audited.AddHours(1), null, Entry("a"));
 
-        var fix = One(WindowsUndid.Compare([late], Audit(("a", FindingStatus.Ok)), new HashSet<string> { "a" }, null, null));
+        var fix = One(WindowsUndid.Compare([late], Audit(("a", FindingStatus.Ok)), Plan("a"), null, null));
 
         Assert.Equal(NotCheckedReason.AppliedSinceAudit, fix.Reason);
     }
@@ -121,7 +170,7 @@ public sealed class WindowsUndidTests
     {
         var theirs = Session(Applied, "S-1-5-21-autre", Entry("a", hive: "HKCU"));
 
-        var fix = One(WindowsUndid.Compare([theirs], Audit(("a", FindingStatus.Improvable)), new HashSet<string> { "a" }, "S-1-5-21-moi", null));
+        var fix = One(WindowsUndid.Compare([theirs], Audit(("a", FindingStatus.Improvable)), Plan("a"), "S-1-5-21-moi", null));
 
         Assert.Equal(NotCheckedReason.OtherAccount, fix.Reason);
     }

@@ -1,8 +1,17 @@
 using Maus.Core.Hardware;
+using Maus.Core.Modules.M02Repair;
 using Maus.Core.Modules.M04Privacy;
+using Maus.Core.Modules.M05Power;
+using Maus.Core.Modules.M06Visual;
 using Maus.Core.Modules.M07GameBar;
+using Maus.Core.Modules.M09Gpu;
+using Maus.Core.Modules.M12Startup;
 using Maus.Core.Modules.M13Security;
+using Maus.Core.Modules.M19Backup;
+using Maus.Core.Modules.M20Software;
 using Maus.Core.Tests.Modules.M01Audit;
+using Maus.Core.Tests.Modules.M05Power;
+using Maus.Core.Tests.Modules.M12Startup;
 using Microsoft.Win32;
 
 namespace Maus.Core.Tests.Simple;
@@ -98,6 +107,121 @@ public class PlainAdviceTests
         Assert.Equal(FindingStatus.Problem, findings.Single(f => f.Id == "M01.uac").Status);
         Assert.StartsWith("Réactiver l'UAC", findings.Single(f => f.Id == "M01.uac").Advice, StringComparison.Ordinal);
         Assert.DoesNotContain(findings, f => f.Advice?.Contains(Offer, StringComparison.Ordinal) == true);
+    }
+
+    /// <summary>Même règle pour chaque module qui corrige, sur des PC qui ont tous quelque chose à corriger.</summary>
+    [Theory]
+    [InlineData(true, false, true)]
+    [InlineData(true, false, false)]
+    [InlineData(false, true, true)]
+    [InlineData(false, true, false)]
+    public async Task No_module_promises_a_fix_where_maus_changes_nothing(bool managed, bool unknown, bool elevated)
+    {
+        foreach (var (id, advice) in await AdvicesAsync(hardware => hardware with { IsManaged = managed, ManagementUnknown = unknown }, elevated))
+        {
+            Assert.False(advice.Contains("MAUS peut", StringComparison.Ordinal) || advice.Contains("MAUS pourra", StringComparison.Ordinal) || advice.Contains("Corrections", StringComparison.Ordinal), $"{id} : {advice}");
+        }
+    }
+
+    /// <summary>
+    /// Sur un PC que MAUS corrige : sans droits, chaque conseil qui annonce une correction dit qu'ils manquent ; et la page Corrections n'est
+    /// jamais nommée sans le chemin depuis l'accueil simple.
+    /// </summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task An_advice_that_offers_a_fix_says_how_to_reach_it(bool elevated)
+    {
+        var advices = await AdvicesAsync(hardware => hardware, elevated);
+
+        foreach (var (id, advice) in advices.Concat(await ToolAdvicesAsync()))
+        {
+            Assert.True(!advice.Contains("Corrections", StringComparison.Ordinal) || advice.Contains("Sur l'accueil simple, cliquez d'abord sur « Plus d'outils ».", StringComparison.Ordinal), $"{id} : {advice}");
+        }
+
+        foreach (var id in new[] { "M01.firewall", "M05.laptop-choice", "M06.windows-defaults", "M07.profile", "M07.x3d-vcache", "M09.windows-update-drivers", "M12.summary", "M12.logon-tasks", "M19.restore-points" })
+        {
+            var offers = advices.Where(a => a.Id == id && (a.Advice.Contains("MAUS peut", StringComparison.Ordinal) || a.Advice.Contains("Corrections", StringComparison.Ordinal))).ToList();
+            Assert.NotEmpty(offers);
+            Assert.All(offers, a => Assert.Equal(!elevated, a.Advice.Contains("une fois l'audit relancé avec les droits administrateur.", StringComparison.Ordinal)));
+        }
+    }
+
+    /// <summary>Rien à désactiver parmi les programmes au démarrage : le conseil dit où regarder, sans proposer l'aide de MAUS.</summary>
+    [Fact]
+    public async Task The_startup_summary_offers_nothing_when_there_is_nothing_to_turn_off()
+    {
+        var findings = await new StartupAppsModule(new FakeStartupEnvironment()).DetectAsync(TestContext.Create(), CancellationToken.None);
+
+        Assert.EndsWith("tout se réactive en un clic.", findings.Single(f => f.Id == "M12.summary").Advice, StringComparison.Ordinal);
+    }
+
+    /// <summary>Conseils de tous les PC simulés, y compris la partie d'un constat qui vaut pour tout le PC.</summary>
+    private static async Task<List<(string Id, string Advice)>> AdvicesAsync(Func<HardwareProfile, HardwareProfile> change, bool elevated)
+    {
+        const string effect = VisualEffectDefaults.Root + @"\TaskbarAnimations";
+        const string taskbar = @"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced";
+        var visual = new FakeRegistry()
+            .Set(Hklm, effect, "Type", "checkbox")
+            .Set(Hklm, effect, "DefaultValue", 1)
+            .Set(Hklm, effect, "RegPath", taskbar)
+            .Set(Hklm, effect, "ValueName", "TaskbarAnimations")
+            .Set(Hklm, effect, "CheckedValue", 1)
+            .Set(RegistryHive.CurrentUser, taskbar, "TaskbarAnimations", 0);
+        var x3d = new HardwareProfile { FormFactor = FormFactor.Desktop, Cpu = new CpuInfo("AMD Ryzen 9 7950X3D 16-Core Processor", HardwareVendor.Amd, 16, 32) };
+        var laptop = new HardwareProfile { FormFactor = FormFactor.Laptop, HasBattery = true, Cpu = new CpuInfo("AMD Ryzen 7 5800H with Radeon Graphics", HardwareVendor.Amd, 8, 16) };
+        AuditContext Choosing(AuditContext context, Maus.Core.Preferences.LaptopPowerChoice power = default, int? game = null) =>
+            context.WithPreferences(Maus.Core.Preferences.UserPreferences.Default with { LaptopPower = power, GameBarProfile = game });
+
+        List<(IAuditModule Module, AuditContext Context)> pcs =
+        [
+            .. FixableScenarios.All.Values.Select(scenario => scenario()).Select(s => ((IAuditModule)s.Module, s.Context)),
+            (new PowerModule(new FakePowerPlatform { ActiveScheme = PowerSchemes.Balanced, Capabilities = FakePowerPlatform.Caps() }), TestContext.Create(hardware: laptop)),
+            (new PowerModule(new FakePowerPlatform { ActiveScheme = PowerSchemes.Balanced, Capabilities = FakePowerPlatform.Caps() }), Choosing(TestContext.Create(hardware: laptop), Maus.Core.Preferences.LaptopPowerChoice.Battery)),
+            (new VisualEffectsModule(), TestContext.Create(visual)),
+            (new GameBarModule(), TestContext.Create(new FakeRegistry().Set(Hklm, GameBarKeys.GameDvrPolicy, "AllowGameDVR", 0), hardware: x3d)),
+            (new GameBarModule(), Choosing(TestContext.Create(hardware: x3d), game: 1)),
+            (new GameBarModule(), TestContext.Create()),
+            (new GpuDriverModule(new Modules.M09Gpu.GpuDriverModuleTests.FakeScheduling()), TestContext.Create()),
+            (new BackupModule(), TestContext.Create(new FakeRegistry().Set(Hklm, @"SOFTWARE\Microsoft\Windows NT\CurrentVersion\SPP\Clients", "{09F7EDC5-294E-4180-AF6A-FB0E6A0E9513}", Array.Empty<string>()))),
+            (new PrivacyModule(), TestContext.Create(cim: new FakeCim().Answer(PrivacyKeys.RecallQuery, new Dictionary<string, object?> { ["Name"] = "Recall", ["InstallState"] = 1u }))),
+            (new SecurityTradeoffModule(), TestContext.Create(new FakeRegistry()
+                .Set(Hklm, SecurityTradeoffModule.MemoryManagementKey, "FeatureSettingsOverride", 3)
+                .Set(Hklm, SecurityTradeoffModule.MemoryManagementKey, "FeatureSettingsOverrideMask", 3))),
+        ];
+
+        var advices = new List<(string Id, string Advice)>();
+        foreach (var (module, context) in pcs)
+        {
+            var findings = await module.DetectAsync(context with { Hardware = change(context.Hardware), IsElevated = elevated }, CancellationToken.None);
+            advices.AddRange(findings.SelectMany(f => new[] { f, f.WithoutProfile }).Where(f => f?.Advice is not null).Select(f => (f!.Id, f.Advice!)));
+        }
+
+        return advices;
+    }
+
+    /// <summary>Conseils qui mènent à un outil de MAUS (réparation de Windows, mise à jour des logiciels) : il reste disponible sur un PC géré.</summary>
+    private static async Task<List<(string Id, string Advice)>> ToolAdvicesAsync()
+    {
+        const string winget = @"C:\Program Files\WindowsApps\Microsoft.DesktopAppInstaller_1.24.0.0_x64__8wekyb3d8bbwe";
+        var packages = new FakePackages();
+        packages.Packages.Add(new Maus.Core.Platform.InstalledPackage("Microsoft.DesktopAppInstaller", "Microsoft.DesktopAppInstaller_8wekyb3d8bbwe", "1.24.0.0", "CN=Microsoft", winget));
+        var software = TestContext.Create(
+            commands: new FakeCommands().Answer($@"{winget}\winget.exe {string.Join(' ', Winget.ListArguments)}", Modules.M20Software.WingetParserTests.French),
+            packages: packages,
+            files: new FakeFiles().AddFile(winget + @"\winget.exe", string.Empty),
+            elevated: false);
+        List<Finding> findings =
+        [
+            .. await new WindowsHealthModule(@"C:\Windows", new Modules.M02Repair.FakeImageHealth(ImageHealth.Healthy)).DetectAsync(TestContext.Create(), CancellationToken.None),
+            .. await new WindowsHealthModule(@"C:\Windows", new Modules.M02Repair.FakeImageHealth(ImageHealth.Repairable)).DetectAsync(TestContext.Create(), CancellationToken.None),
+            .. await new SoftwareUpdatesModule(@"C:\Program Files").DetectAsync(software, CancellationToken.None),
+        ];
+
+        var tools = findings.Where(f => f.Id is "M02.component-store" or "M20.software-updates").Select(f => (f.Id, Advice: f.Advice ?? string.Empty)).ToList();
+        Assert.Equal(3, tools.Count);
+        Assert.All(tools, t => Assert.Contains("age Corrections de MAUS, dans « Autres outils et réglages »", t.Advice, StringComparison.Ordinal));
+        return tools;
     }
 
     /// <summary>Un audit sans droits administrateur ne prépare aucune correction : le conseil dit ce qui manque, sans promettre un bouton.</summary>
