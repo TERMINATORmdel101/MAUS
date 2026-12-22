@@ -174,6 +174,11 @@ public class DevicesModuleTests
         Assert.False(string.IsNullOrWhiteSpace(advice));
     }
 
+    /// <summary>Le module « BIOS » parle de la mise à jour du BIOS, pas de l'activation d'un appareil : le renvoi suit la mise à jour.</summary>
+    [Fact]
+    public void Missing_resources_point_to_the_bios_module_for_its_update() =>
+        Assert.Contains("mettez le BIOS à jour (Module 8)", DevicesModule.Explain(12).Advice, StringComparison.Ordinal);
+
     /// <summary>Code 44 : Microsoft conseille de redémarrer.</summary>
     [Fact]
     public async Task A_device_shut_down_by_a_program_asks_for_a_restart()

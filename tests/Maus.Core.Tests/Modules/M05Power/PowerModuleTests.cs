@@ -2,6 +2,7 @@ using System.Buffers.Binary;
 using Maus.Core.Hardware;
 using Maus.Core.Modules.M05Power;
 using Maus.Core.Platform;
+using Maus.Core.Preferences;
 using Microsoft.Win32;
 
 namespace Maus.Core.Tests.Modules.M05Power;
@@ -605,6 +606,58 @@ public class PowerModuleTests
         Assert.Contains("« Utilisation normale »", plan.Advice, StringComparison.Ordinal);
     }
 
+    /// <summary>Sur un portable, seule « Utilisation normale » est attendue : la page ne dit pas que l'autre mode convient aussi.</summary>
+    [Fact]
+    public async Task High_performance_is_not_said_to_suit_a_hybrid_laptop_told_to_leave_it()
+    {
+        var platform = new FakePowerPlatform { ActiveScheme = PowerSchemes.HighPerformance, EfficiencyClasses = 2 };
+
+        var findings = await Run(platform, HybridDesktop with { FormFactor = FormFactor.Laptop, HasBattery = true }, commands: new FakeCommands().Answer("powercfg /list", FrenchList));
+
+        Assert.Equal(FindingStatus.Improvable, Get(findings, "M05.power-plan").Status);
+        var hybrid = Get(findings, "M05.hybrid-cpu").Explanation;
+        Assert.DoesNotContain("Haute performance", hybrid, StringComparison.Ordinal);
+        Assert.Contains("« Utilisation normale »", hybrid, StringComparison.Ordinal);
+    }
+
+    /// <summary>Portable : les explications citent les modes du choix enregistré, comme les constats « sur secteur » et « sur batterie ».</summary>
+    [Theory]
+    [InlineData(LaptopPowerChoice.NotChosen, "« Meilleures performances » sur secteur et « Équilibré » sur batterie")]
+    [InlineData(LaptopPowerChoice.Performance, "« Meilleures performances » sur secteur et « Équilibré » sur batterie")]
+    [InlineData(LaptopPowerChoice.PerformanceEverywhere, "« Meilleures performances » sur secteur et sur batterie")]
+    [InlineData(LaptopPowerChoice.Battery, "« Équilibré » sur secteur et « Meilleure efficacité énergétique » sur batterie")]
+    public async Task Laptop_explanations_follow_the_choice_already_made(LaptopPowerChoice choice, string modes)
+    {
+        var laptop = HybridDesktop with { FormFactor = FormFactor.Laptop, HasBattery = true };
+        foreach (var scheme in new[] { PowerSchemes.Balanced, PowerSchemes.HighPerformance })
+        {
+            var findings = await Run(new FakePowerPlatform { ActiveScheme = scheme, EfficiencyClasses = 2 }, laptop, commands: new FakeCommands().Answer("powercfg /list", FrenchList), choice: choice);
+
+            var plan = Get(findings, "M05.power-plan");
+            Assert.Equal(scheme == PowerSchemes.Balanced ? FindingStatus.Ok : FindingStatus.Improvable, plan.Status);
+            Assert.Contains(modes, plan.Explanation, StringComparison.Ordinal);
+            var battery = choice == LaptopPowerChoice.Battery;
+            Assert.Equal(!battery, plan.Explanation.Contains("« Meilleures performances »", StringComparison.Ordinal));
+            Assert.Equal(!battery, (plan.Explanation + plan.Advice).Contains("consommer un peu plus", StringComparison.Ordinal));
+            var hybrid = Get(findings, "M05.hybrid-cpu").Explanation;
+            Assert.Equal(!battery, hybrid.Contains("« Meilleures performances »", StringComparison.Ordinal));
+            Assert.Contains("« Utilisation normale »", hybrid, StringComparison.Ordinal);
+        }
+    }
+
+    /// <summary>PC fixe : un choix de portable resté enregistré ne change aucune explication.</summary>
+    [Fact]
+    public async Task A_laptop_choice_left_on_a_desktop_changes_no_explanation()
+    {
+        var commands = new FakeCommands().Answer("powercfg /list", FrenchList);
+        var platform = new FakePowerPlatform { ActiveScheme = PowerSchemes.Balanced, EfficiencyClasses = 2 };
+
+        var expected = await Run(platform, HybridDesktop, commands: commands);
+        var findings = await Run(platform, HybridDesktop, commands: commands, choice: LaptopPowerChoice.Battery);
+
+        Assert.Equal(expected.Select(f => (f.Id, f.Explanation, f.Advice)), findings.Select(f => (f.Id, f.Explanation, f.Advice)));
+    }
+
     [Fact]
     public async Task Fast_startup_with_hibernation_is_improvable()
     {
@@ -714,6 +767,23 @@ public class PowerModuleTests
         Assert.Equal(FindingStatus.Info, oem.Status);
         Assert.Equal("Armoury Crate (ASUS), Alienware Command Center (Dell), OMEN Gaming Hub (HP)", oem.Current);
         Assert.NotNull(oem.Advice);
+    }
+
+    /// <summary>Le conseil suit le choix déjà fait ; sur un PC fixe, un choix de portable resté enregistré ne compte pas.</summary>
+    [Theory]
+    [InlineData(true, LaptopPowerChoice.NotChosen, "« Performance »")]
+    [InlineData(true, LaptopPowerChoice.Performance, "« Performance »")]
+    [InlineData(true, LaptopPowerChoice.PerformanceEverywhere, "« Performance »")]
+    [InlineData(true, LaptopPowerChoice.Battery, "silencieux ou économe")]
+    [InlineData(false, LaptopPowerChoice.Battery, "« Performance »")]
+    public async Task Oem_and_profile_advice_follow_the_choice_already_made(bool laptop, LaptopPowerChoice choice, string advised)
+    {
+        var platform = new FakePowerPlatform { ActiveScheme = PowerSchemes.Balanced };
+
+        var findings = await Run(platform, laptop ? Laptop : Desktop, packages: new FakePackages().Add("B9ECED6F.ArmouryCrate"), choice: choice);
+
+        Assert.Contains("choisissez le profil " + advised + " (ou équivalent)", Get(findings, "M05.oem-utility").Advice, StringComparison.Ordinal);
+        Assert.Equal(laptop && choice == LaptopPowerChoice.NotChosen, Get(findings, "M05.profile").Advice?.StartsWith("Au premier lancement", StringComparison.Ordinal) == true);
     }
 
     [Fact]
@@ -845,9 +915,10 @@ public class PowerModuleTests
         FakeRegistry? registry = null,
         FakeCommands? commands = null,
         FakeCim? cim = null,
-        FakePackages? packages = null) =>
+        FakePackages? packages = null,
+        LaptopPowerChoice choice = LaptopPowerChoice.NotChosen) =>
         new PowerModule(platform).DetectAsync(
-            TestContext.Create(registry, cim, commands, hardware: hardware ?? Desktop, packages: packages),
+            TestContext.Create(registry, cim, commands, hardware: hardware ?? Desktop, packages: packages).WithPreferences(UserPreferences.Default with { LaptopPower = choice }),
             CancellationToken.None);
 
     private static Finding Get(IReadOnlyList<Finding> findings, string id) => findings.Single(f => f.Id == id);

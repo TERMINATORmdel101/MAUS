@@ -239,6 +239,90 @@ public class GpuDriverModuleTests
         Assert.DoesNotContain(physical, f => f.Id == "M09.gpu");
     }
 
+    /// <summary>Une vraie carte confiée à une machine virtuelle : ses réglages sont ceux du PC qui l'héberge, rien n'est à faire ici.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_real_card_in_a_virtual_machine_gets_no_bios_nor_reseating_advice(bool virtualMachine)
+    {
+        var cim = new FakeCim().Answer(VideoControllerQuery, Controller("NVIDIA GeForce RTX 4070", Rtx4070, "32.0.16.2101", Recent, "oem157.inf"));
+        AnswerProperties(cim, Rtx4070, width: 8, maxWidth: 16, bus: 1);
+        var commands = new FakeCommands()
+            .Answer(NvidiaQuery, "00000000:01:00.0, 621.01, NVIDIA GeForce RTX 4070")
+            .Answer(NvidiaMemory, MemoryOutput("00000000:01:00.0", 256));
+        var hardware = virtualMachine
+            ? new HardwareProfile { FormFactor = FormFactor.Desktop, Manufacturer = "VMware, Inc.", Model = "VMware20,1" }
+            : new HardwareProfile { FormFactor = FormFactor.Desktop, Manufacturer = "ASUS", Model = "PRIME Z790-P" };
+
+        var findings = await Detect(TestContext.Create(cim: cim, commands: commands, hardware: hardware), new FakeScheduling());
+
+        var link = Get(findings, "M09.pcie-link.nvidia");
+        var bar = Get(findings, "M09.resizable-bar.nvidia");
+        Assert.StartsWith("x8, Gen1", link.Current, StringComparison.Ordinal);
+        Assert.Equal("inactif (fenêtre de 256 Mio)", bar.Current);
+        Assert.All(new[] { link, bar }, finding =>
+        {
+            Assert.Equal(virtualMachine ? FindingStatus.Info : FindingStatus.Improvable, finding.Status);
+            Assert.Equal(virtualMachine, finding.Advice == "Ce PC est une machine virtuelle : cela se règle sur le PC qui l'héberge, il n'y a rien à faire ici.");
+        });
+        Assert.Equal(!virtualMachine, link.Advice!.Contains("débranché", StringComparison.Ordinal));
+        Assert.Equal(!virtualMachine, bar.Advice!.Contains("BIOS", StringComparison.Ordinal));
+    }
+
+    /// <summary>Un conseil de slot ou de démontage déjà donné comme information n'a pas de sens non plus dans une machine virtuelle.</summary>
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(false, false)]
+    public async Task Link_information_in_a_virtual_machine_gives_no_slot_advice(bool nvidia, bool virtualMachine)
+    {
+        var cim = new FakeCim().Answer(VideoControllerQuery, nvidia
+            ? Controller("NVIDIA GeForce RTX 4070", Rtx4070, "32.0.16.2101", Recent, "oem157.inf")
+            : Controller("AMD Radeon RX 6800 XT", Rx6800, "32.0.21001.9024", Recent, "oem45.inf"));
+        AnswerProperties(cim, nvidia ? Rtx4070 : Rx6800, width: 8, maxWidth: 16, bus: 1);
+        var commands = new FakeCommands();
+        if (nvidia)
+        {
+            commands.Answer(NvidiaPcie, "00000000:01:00.0, 8, 8\r\n");
+        }
+
+        var hardware = virtualMachine
+            ? new HardwareProfile { FormFactor = FormFactor.Desktop, Manufacturer = "VMware, Inc.", Model = "VMware20,1" }
+            : new HardwareProfile { FormFactor = FormFactor.Desktop, Manufacturer = "ASUS", Model = "PRIME Z790-P" };
+
+        var findings = await Detect(TestContext.Create(cim: cim, commands: commands, hardware: hardware), new FakeScheduling());
+
+        var link = Get(findings, nvidia ? "M09.pcie-link.nvidia" : "M09.pcie-link.amd");
+        Assert.Equal(FindingStatus.Info, link.Status);
+        Assert.StartsWith("x8, Gen1", link.Current, StringComparison.Ordinal);
+        if (virtualMachine)
+        {
+            Assert.Equal("Ce PC est une machine virtuelle : cela se règle sur le PC qui l'héberge, il n'y a rien à faire ici.", link.Advice);
+        }
+        else
+        {
+            Assert.Contains(nvidia ? "un autre slot x16" : "avant de démonter", link.Advice, StringComparison.Ordinal);
+        }
+    }
+
+    /// <summary>Machine virtuelle en mode hérité : le conseil propre à ce cas reste affiché.</summary>
+    [Fact]
+    public async Task Resizable_bar_keeps_its_legacy_mode_advice_in_a_virtual_machine()
+    {
+        var cim = new FakeCim().Answer(VideoControllerQuery, Controller("NVIDIA GeForce RTX 4070", Rtx4070, "32.0.16.2101", Recent, "oem157.inf"));
+        AnswerProperties(cim, Rtx4070, width: 16, maxWidth: 16, bus: 1);
+        var commands = new FakeCommands()
+            .Answer(NvidiaQuery, "00000000:01:00.0, 621.01, NVIDIA GeForce RTX 4070")
+            .Answer(NvidiaMemory, MemoryOutput("00000000:01:00.0", 256));
+        var hardware = new HardwareProfile { FormFactor = FormFactor.Desktop, Manufacturer = "VMware, Inc.", Model = "VMware20,1" };
+
+        var bar = Get(await Detect(TestContext.Create(cim: cim, commands: commands, hardware: hardware), new FakeScheduling(), 1), "M09.resizable-bar.nvidia");
+
+        Assert.Equal(FindingStatus.Info, bar.Status);
+        Assert.Contains("Ne passez pas cette machine virtuelle en mode UEFI sans préparation", bar.Advice, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task Access_denied_on_wmi_is_unknown_not_a_problem()
     {
@@ -399,6 +483,8 @@ public class GpuDriverModuleTests
         Assert.Contains("CSM désactivé", bar.Advice, StringComparison.Ordinal);
         Assert.Contains("Notez d'abord votre clé de récupération BitLocker", bar.Advice, StringComparison.Ordinal);
         Assert.Contains("un processeur et une carte mère compatibles", bar.Advice, StringComparison.Ordinal);
+        Assert.Contains("jamais appliqués par MAUS. ", bar.Advice, StringComparison.Ordinal);
+        Assert.DoesNotContain("Module", bar.Advice, StringComparison.Ordinal);
         Assert.EndsWith("remettez le réglage d'avant dans le BIOS.", bar.Advice, StringComparison.Ordinal);
         Assert.Equal(mode is null, bar.Advice!.StartsWith("Vérifiez dans Informations système", StringComparison.Ordinal));
     }
@@ -604,6 +690,7 @@ public class GpuDriverModuleTests
         var wu = Get(findings, "M09.windows-update-drivers");
         Assert.Equal(FindingStatus.Info, wu.Status);
         Assert.StartsWith("exclus", wu.Current, StringComparison.Ordinal);
+        Assert.EndsWith("Modules 3 et 17.", wu.Advice, StringComparison.Ordinal);
         Assert.True(wu.Fixable);
     }
 

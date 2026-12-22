@@ -296,7 +296,7 @@ public sealed class SecurityTradeoffModule : Fixes.IFixableModule
                 Severity = Severity.Medium,
                 Current = T("activée dans les réglages, mais pas en cours d'exécution"),
                 Expected = T("en cours d'exécution"),
-                Explanation = MemoryIntegrityMessage + MemoryIntegrityRollout + T(" Elle est demandée mais ne tourne pas : redémarrage en attente, virtualisation coupée dans le BIOS (souvent après une mise à jour du BIOS, voir Module 8) ou pilote incompatible.") + policyNote,
+                Explanation = MemoryIntegrityMessage + MemoryIntegrityRollout + T(" Elle est demandée mais ne tourne pas : redémarrage en attente, virtualisation coupée dans le BIOS (voir Module 16 ; souvent après une mise à jour du BIOS) ou pilote incompatible.") + policyNote,
                 Advice = T("Redémarrer le PC. Si rien ne change, vérifier que la virtualisation (Intel VT-x ou AMD SVM) est activée dans le BIOS, puis consulter Sécurité Windows > Sécurité des appareils > Isolation du noyau."),
                 SettingsPage = WindowsSecurityPage,
             };

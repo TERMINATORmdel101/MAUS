@@ -132,7 +132,9 @@ public class WorkshopModuleTests
         Assert.Equal(FindingStatus.Info, battery.Status);
         Assert.StartsWith("70 % de la capacité d'origine (35000 / 50000 mWh), 412 cycles de charge", battery.Current, StringComparison.Ordinal);
         Assert.Null(battery.Expected);
-        Assert.Equal("désactivée dans le BIOS", findings.Single(f => f.Id == "M16.virtualization").Current);
+        var virtualization = findings.Single(f => f.Id == "M16.virtualization");
+        Assert.Equal("désactivée dans le BIOS", virtualization.Current);
+        Assert.EndsWith("« SVM Mode » (jamais modifié par MAUS).", virtualization.Advice, StringComparison.Ordinal);
         Assert.Equal("13th Gen Intel(R) Core(TM) i7-13700K", findings.Single(f => f.Id == "M16.cpu").Title);
         Assert.Contains("100 °C", findings.Single(f => f.Id == "M16.cpu").Expected, StringComparison.Ordinal);
     }

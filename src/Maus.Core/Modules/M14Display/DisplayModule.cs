@@ -220,7 +220,7 @@ public sealed class DisplayModule : IAuditModule
 
         if (hardware.IsLaptop && DisplayParsers.IsInternal(path.Output))
         {
-            advice += T(" Sur un portable, la fréquence maximale est conseillée sur secteur ; la fréquence dynamique (DRR) la baisse d'elle-même sur batterie (voir Module 5).");
+            advice += T(" Sur un portable, la fréquence maximale est conseillée sur secteur ; la fréquence dynamique (DRR) la baisse d'elle-même sur batterie.");
         }
 
         return new Finding

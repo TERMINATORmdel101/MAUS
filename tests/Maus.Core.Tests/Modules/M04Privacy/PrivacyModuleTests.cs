@@ -480,6 +480,7 @@ public class PrivacyModuleTests
         var finding = PrivacySystemChecks.CeipTasksState(ready);
         Assert.Equal(FindingStatus.Info, finding.Status);
         Assert.Equal("Consolidator : prête ; UsbCeip : désactivée", finding.Current);
+        Assert.EndsWith("La tâche Appraiser est conservée.", finding.Advice, StringComparison.Ordinal);
 
         var disabled = new FakeCim().Answer(CeipTasksQuery, TaskSchedulerScope, Task("Consolidator", 1), Task("UsbCeip", 1));
         Assert.Equal(FindingStatus.Ok, PrivacySystemChecks.CeipTasksState(disabled).Status);

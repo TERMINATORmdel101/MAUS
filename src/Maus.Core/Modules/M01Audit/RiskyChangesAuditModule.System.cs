@@ -109,7 +109,7 @@ public sealed partial class RiskyChangesAuditModule
             expected,
             T("Un seul indice ne suffit pas à conclure : il peut venir d'une manipulation ponctuelle. ") + explanation,
             onlyWinRe
-                ? T("Réactiver l'environnement de récupération (commande « reagentc /enable » en administrateur) ; s'il est introuvable, voir Module 2.")
+                ? T("Réactiver l'environnement de récupération (commande « reagentc /enable » en administrateur) ; s'il est introuvable, sauvegardez vos données, puis réparez ou réinstallez Windows avec l'outil officiel de Microsoft.")
                 : T("Vérifier l'origine de cette installation ; en cas de doute, réinstaller Windows avec l'outil officiel de Microsoft."),
             Severity.Medium);
     }

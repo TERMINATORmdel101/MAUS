@@ -107,16 +107,31 @@ public sealed partial class GpuDriverModule : Fixes.IFixableModule
                 : NvidiaSmiData.Empty;
 
             findings.AddRange(withDriver.Select(gpu => DetectDriverVersion(context, catalog, gpu, gpus, smi)));
-            findings.AddRange(withDriver.Where(g => !g.IsIntegrated).Select(gpu => DetectPcieLink(gpu, withDriver, smi, context.Hardware.IsLaptop)));
+            findings.AddRange(withDriver.Where(g => !g.IsIntegrated).Select(gpu => OnVirtualMachine(DetectPcieLink(gpu, withDriver, smi, context.Hardware.IsLaptop), context.Hardware.IsVirtualMachine)));
             findings.Add(DetectHags(context.Registry, catalog, withDriver));
             var startupMode = _startupMode.Read();
-            findings.AddRange(withDriver.Where(g => !g.IsIntegrated).Select(gpu => DetectResizableBar(context, catalog, gpu, gpus, smi, startupMode)));
+
+            // Mode hérité : ce constat a déjà son propre conseil pour une machine virtuelle (StartupMode.LegacyAdvice).
+            findings.AddRange(withDriver.Where(g => !g.IsIntegrated).Select(gpu => OnVirtualMachine(DetectResizableBar(context, catalog, gpu, gpus, smi, startupMode), context.Hardware.IsVirtualMachine && startupMode != StartupMode.Legacy)));
         }
 
         findings.Add(DetectWindowsUpdateDrivers(context));
         findings.Add(DetectDeviceInstallationSettings(context));
         return findings;
     }
+
+    /// <summary>
+    /// Vraie carte confiée à une machine virtuelle : ni BIOS ni slot à régler ici. Un écart devient une information, et le conseil de
+    /// matériel d'une information est remplacé aussi ; l'état « Constaté » ne change pas, et les autres verdicts restent tels quels.
+    /// </summary>
+    private static Finding OnVirtualMachine(Finding finding, bool isVirtualMachine) => isVirtualMachine && finding is { Status: FindingStatus.Improvable or FindingStatus.Info, Advice: not null }
+        ? finding with
+        {
+            Status = FindingStatus.Info,
+            Severity = Severity.Info,
+            Advice = T("Ce PC est une machine virtuelle : cela se règle sur le PC qui l'héberge, il n'y a rien à faire ici."),
+        }
+        : finding;
 
     /// <summary>Windows donne une carte graphique, et aucune sur le bus PCI. Faux si la lecture échoue : rien n'est alors affirmé.</summary>
     private static bool HasDisplayOutsidePci(ICimReader cim) =>
@@ -577,7 +592,7 @@ public sealed partial class GpuDriverModule : Fixes.IFixableModule
                 : laptop
                     ? T("Sur un portable, ce réglage dépend du fabricant : s'il n'apparaît pas dans le BIOS, il n'y a rien à régler.")
                     : StartupMode.BeforeChanging(startupMode) + " " + T("Resizable BAR s'active dans le BIOS : « Above 4G Decoding » et « Re-Size BAR Support » activés, CSM désactivé (démarrage UEFI). " +
-                      "Ces réglages sont guidés, jamais appliqués par MAUS : voir le Module 8.") +
+                      "Ces réglages sont guidés, jamais appliqués par MAUS.") +
                       " " + T("Il faut aussi un processeur et une carte mère compatibles, et certaines GeForce RTX 30 demandent une mise à jour du logiciel interne de la carte par son fabricant : " +
                       "si les réglages sont déjà faits et que cette ligne ne change pas, il n'y a rien d'autre à régler dans le BIOS.") +
                       " " + StartupMode.IfItNoLongerStarts,
@@ -616,7 +631,7 @@ public sealed partial class GpuDriverModule : Fixes.IFixableModule
                           "La stratégie ExcludeWUDriversInQualityUpdate (Pro, Entreprise et Éducation) exclut tous les pilotes de Windows Update : " +
                           "elle bloque donc aussi ceux de vos autres périphériques."),
             Advice = excluded
-                ? T("Mettez vous-même à jour les pilotes de vos périphériques (carte graphique, Wi-Fi, audio, chipset) : voir aussi les Modules 3 et 8.")
+                ? T("Mettez vous-même à jour les pilotes de vos périphériques (carte graphique, Wi-Fi, audio, chipset) : voir aussi les Modules 3 et 17.")
                 : home
                     ? T("Sur l'édition Famille, seul le réglage « Paramètres d'installation de périphérique » limite les pilotes automatiques.")
                     : T("Si Windows Update remplace votre pilote graphique, une stratégie de Windows peut l'empêcher d'installer des pilotes, pour tous les périphériques à la fois.") + AdviceTexts.OfferText(context),

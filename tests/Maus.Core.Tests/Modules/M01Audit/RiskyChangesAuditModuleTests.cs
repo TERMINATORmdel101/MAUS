@@ -1544,6 +1544,7 @@ public class RiskyChangesAuditModuleTests
         var single = await winRe.RunAsync("M01.modified-image");
         Assert.Equal(FindingStatus.Warning, single.Status);
         Assert.Contains("reagentc /enable", single.Advice, StringComparison.Ordinal);
+        Assert.EndsWith("sauvegardez vos données, puis réparez ou réinstallez Windows avec l'outil officiel de Microsoft.", single.Advice, StringComparison.Ordinal);
 
         var tiny11 = new M01Pc();
         tiny11.Services.Remove("WinDefend");

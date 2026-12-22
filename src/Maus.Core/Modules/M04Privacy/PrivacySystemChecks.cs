@@ -74,7 +74,7 @@ internal static class PrivacySystemChecks
                 : string.Join(ListSeparator, tasks.Select(task => T("{0} : {1}", task.Name, DescribeTaskState(task.State))));
             return InformationOnly(Choice(id, title, Diagnostic, tasks.All(task => task.State == TaskDisabled), current, T("désactivées"),
                 T("Les tâches planifiées Consolidator et UsbCeip rassemblent et envoient à Microsoft des statistiques d'utilisation du PC et des périphériques USB."),
-                T("Désactiver les deux tâches dans le Planificateur de tâches (Microsoft > Windows > Customer Experience Improvement Program). La tâche Appraiser est conservée (voir Module 3).")));
+                T("Désactiver les deux tâches dans le Planificateur de tâches (Microsoft > Windows > Customer Experience Improvement Program). La tâche Appraiser est conservée.")));
         });
     }
 

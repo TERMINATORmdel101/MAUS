@@ -1,11 +1,15 @@
 using Maus.Core.Hardware;
+using Maus.Core.Localization;
 using Maus.Core.Modules.M10Memory;
 using Maus.Core.Platform;
+using Maus.Core.Simple;
+using Maus.Core.Tests.Localization;
 
 namespace Maus.Core.Tests.Modules.M10Memory;
 
 public class MemoryModuleTests
 {
+    internal const string ErrorsFirst = "Si MAUS signale des erreurs de mémoire ou de matériel, réglez-les d'abord.";
     private const long EightGb = 8L * 1024 * 1024 * 1024;
     private const long SixteenGb = 16L * 1024 * 1024 * 1024;
 
@@ -207,7 +211,7 @@ public class MemoryModuleTests
         var speed = Single(findings, "M10.xmp");
         Assert.Equal(FindingStatus.Improvable, speed.Status);
         Assert.Equal("4800 MT/s (vitesse standard JEDEC)", speed.Current);
-        Assert.StartsWith("Activez le profil", speed.Advice, StringComparison.Ordinal);
+        Assert.StartsWith(ErrorsFirst + " Activez le profil", speed.Advice, StringComparison.Ordinal);
         Assert.Equal(warned, speed.Advice!.Contains("Avec quatre barrettes, AMD n'annonce que 3600 MT/s", StringComparison.Ordinal));
     }
 
@@ -484,5 +488,48 @@ public class MemoryModuleTests
         ["DeviceLocator"] = locator,
         ["BankLabel"] = bank,
         ["SMBIOSMemoryType"] = (uint)type,
+    };
+}
+
+/// <summary>Le conseil sur le profil de la mémoire, tel que l'accueil le montre, dans les cinq langues.</summary>
+[Collection(nameof(LanguageSwitch))]
+public sealed class MemoryProfileAdviceTests : IDisposable
+{
+    public void Dispose() => Texts.Use("fr");
+
+    /// <summary>L'accueil garde les phrases entières qui tiennent dans sa borne : la réserve et le geste y sont, avec les noms de profil les plus longs.</summary>
+    [Theory]
+    [InlineData("fr")]
+    [InlineData("en")]
+    [InlineData("es")]
+    [InlineData("de")]
+    [InlineData("pt-BR")]
+    public async Task The_home_page_shows_errors_first_then_the_profile(string language)
+    {
+        Texts.Use(language);
+        var ryzen = new HardwareProfile { FormFactor = FormFactor.Desktop, BoardManufacturer = "Gigabyte", Cpu = new CpuInfo("AMD Ryzen 7 7800X3D 8-Core Processor", HardwareVendor.Amd, 8, 16) };
+        foreach (var (generation, part, speed) in new[] { (34u, "F5-6000J3038F16G", 4800u), (26u, "F4-3600C16-8GTZNC", 2666u) })
+        {
+            var cim = new FakeCim().Answer(MemoryModule.MemoryQuery, Module("DIMM_A2", "P0 CHANNEL A", part, speed, generation), Module("DIMM_B2", "P0 CHANNEL B", part, speed, generation));
+
+            var findings = await new MemoryModule().DetectAsync(TestContext.Create(cim: cim, hardware: ryzen), CancellationToken.None);
+
+            var advice = findings.Single(f => f.Id == "M10.xmp").Advice!;
+            var profile = Texts.T("Activez le profil {0} dans le BIOS (emplacement du menu : voir le manuel de la carte mère).", MemoryModule.ProfileName(ryzen, generation == 34 ? 5 : 4));
+            Assert.StartsWith(Texts.T(MemoryModuleTests.ErrorsFirst) + " " + profile, advice, StringComparison.Ordinal);
+            Assert.Contains(profile, SimpleVerdict.FirstSentences(advice), StringComparison.Ordinal);
+        }
+    }
+
+    private static Dictionary<string, object?> Module(string locator, string bank, string part, uint speed, uint type) => new()
+    {
+        ["Capacity"] = 16UL * 1024 * 1024 * 1024,
+        ["Speed"] = speed,
+        ["ConfiguredClockSpeed"] = speed,
+        ["PartNumber"] = part,
+        ["Manufacturer"] = "G.Skill",
+        ["DeviceLocator"] = locator,
+        ["BankLabel"] = bank,
+        ["SMBIOSMemoryType"] = type,
     };
 }

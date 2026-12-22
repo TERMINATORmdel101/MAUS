@@ -199,7 +199,7 @@ public sealed partial class DevicesModule : IAuditModule
         10 => (T("le périphérique ne peut pas démarrer"),
             T("Débranchez et rebranchez l'appareil (autre port USB si possible), redémarrez, puis mettez à jour ou réinstallez son pilote."), null),
         12 or 16 or 29 or 33 or 34 or 35 or 36 => (T("ressources matérielles introuvables ou désactivées dans le BIOS"),
-            T("Vérifiez que l'appareil est activé dans le BIOS (Module 8) et mettez le BIOS à jour ; retirez les cartes d'extension inutilisées."), null),
+            T("Vérifiez que l'appareil est activé dans le BIOS et mettez le BIOS à jour (Module 8) ; retirez les cartes d'extension inutilisées."), null),
         18 or 39 or 41 => (T("pilote absent, endommagé ou incompatible"),
             T("Réinstallez le pilote : désinstallez l'appareil (en cochant la suppression du pilote si proposée), redémarrez, puis installez le pilote du fabricant."), null),
         21 => (T("Windows est en train de supprimer ce périphérique"), T("Attendez quelques secondes puis redémarrez si l'erreur reste affichée."), null),

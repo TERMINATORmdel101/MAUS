@@ -223,6 +223,7 @@ public class DisplayModuleTests
         Assert.DoesNotContain(findings, f => f.Id.StartsWith("M14.adapter", StringComparison.Ordinal));
         var refresh = Get(findings, "M14.refresh.display-1");
         Assert.Contains("secteur", refresh.Advice, StringComparison.Ordinal);
+        Assert.DoesNotContain("Module", refresh.Advice, StringComparison.Ordinal);
         Assert.Equal("Écran 1 : écran intégré", refresh.Category);
         Assert.Equal("dalle intégrée", Get(findings, "M14.connector.display-1").Current);
     }

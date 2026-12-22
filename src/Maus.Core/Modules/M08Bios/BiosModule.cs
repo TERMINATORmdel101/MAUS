@@ -918,7 +918,7 @@ public sealed class BiosModule : IAuditModule
 
     private static Finding DescribeUpdateMethod(AuditContext context, BiosTarget target)
     {
-        var checks = T("Après la mise à jour, revérifiez XMP/EXPO (Module 10), Resizable BAR (Module 9), la virtualisation et VBS (Module 13) " +
+        var checks = T("Après la mise à jour, revérifiez XMP/EXPO (Module 10), Resizable BAR (Module 9), la virtualisation (Module 16), VBS (Module 13) " +
             "et Secure Boot (Module 1).");
         if (context.Hardware.Cpu.Vendor == HardwareVendor.Amd)
         {

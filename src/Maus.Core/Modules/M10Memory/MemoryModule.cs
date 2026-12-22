@@ -202,7 +202,9 @@ public sealed partial class MemoryModule : IAuditModule
     private static string ProfileAdvice(HardwareProfile hardware, int generation, bool fourModules)
     {
         var amd = hardware.Cpu.Vendor == HardwareVendor.Amd;
-        var advice = T("Activez le profil {0} dans le BIOS (emplacement du menu : voir le manuel de la carte mère).", ProfileName(hardware, generation));
+        // La réserve vient d'abord : l'accueil ne montre que le début du conseil, et un PC qui a des erreurs se règle avant d'être accéléré.
+        var advice = T("Si MAUS signale des erreurs de mémoire ou de matériel, réglez-les d'abord.") + " " +
+            T("Activez le profil {0} dans le BIOS (emplacement du menu : voir le manuel de la carte mère).", ProfileName(hardware, generation));
         if (fourModules)
         {
             advice += T(" Avec quatre barrettes, AMD n'annonce que {0} MT/s : le profil peut être instable. S'il l'est, choisissez une vitesse plus basse.", MemorySpeeds.AmdFourModulesDdr5);

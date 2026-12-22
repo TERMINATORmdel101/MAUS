@@ -893,6 +893,7 @@ public class BiosModuleTests
         Assert.Contains("M-Flash", method.Current);
         Assert.Contains("Flash BIOS Button", method.Current);
         Assert.DoesNotContain("fTPM", method.Advice);
+        Assert.Contains("la virtualisation (Module 16), VBS (Module 13) et Secure Boot (Module 1)", method.Advice, StringComparison.Ordinal);
     }
 
     [Fact]

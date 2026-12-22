@@ -131,7 +131,7 @@ public sealed class WorkshopModule : IAuditModule
                 Current = enabled.Value ? T("activée") : T("désactivée dans le BIOS"),
                 Expected = T("au choix"),
                 Explanation = T("La virtualisation sert au Bac à sable Windows, à WSL2, aux machines virtuelles et à certaines protections de Windows (intégrité de la mémoire, voir Module 13)."),
-                Advice = enabled.Value ? null : T("Pour l'activer : BIOS, option « Intel Virtualization Technology » ou « SVM Mode » (guidé par le Module 8, jamais modifié par MAUS)."),
+                Advice = enabled.Value ? null : T("Pour l'activer : BIOS, option « Intel Virtualization Technology » ou « SVM Mode » (jamais modifié par MAUS)."),
             };
     }
 

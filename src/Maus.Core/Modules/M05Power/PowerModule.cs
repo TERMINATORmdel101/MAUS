@@ -88,12 +88,14 @@ public sealed class PowerModule : Fixes.IFixableModule
         var efficiencyClasses = CallPlatform(() => _platform.GetEfficiencyClassCount());
         var isIntelHybrid = context.Hardware.Cpu.Vendor == HardwareVendor.Intel && efficiencyClasses > 1;
         var profile = DetermineProfile(context.Hardware, isIntelHybrid, capabilities, listed);
+        // Un choix de portable resté enregistré ne compte pas sur un PC fixe.
+        var laptopChoice = profile == PowerProfile.Laptop ? context.Preferences.LaptopPower : LaptopPowerChoice.NotChosen;
         var plan = ReadActivePlan(registry, listed);
         var highPerformanceMissing = IsHighPerformanceMissing(capabilities, listed) && plan?.Kind is not (SchemeKind.HighPerformance or SchemeKind.UltimatePerformance);
         var overlays = ReadOverlays(registry);
         var effectiveMode = await ReadEffectiveModeAsync(cancellationToken).ConfigureAwait(false);
 
-        var planFinding = EvaluatePlan(plan, profile, overlays, HasPlanPolicy(registry), !string.IsNullOrWhiteSpace(context.Hardware.Cpu.Name), HighPerformanceAvailable(registry, listed), highPerformanceMissing, powerPage, AdviceTexts.FixesThisPc(context));
+        var planFinding = EvaluatePlan(plan, profile, laptopChoice, overlays, HasPlanPolicy(registry), !string.IsNullOrWhiteSpace(context.Hardware.Cpu.Name), HighPerformanceAvailable(registry, listed), highPerformanceMissing, powerPage, AdviceTexts.FixesThisPc(context));
         if (planFinding.Fixable)
         {
             // Lot K7 : sans droits, l'accueil simple range le constat d'après Fixable ; il ne dit « corrigeable » que si le Plan
@@ -123,13 +125,14 @@ public sealed class PowerModule : Fixes.IFixableModule
             findings.Add(EvaluateX3DOptimizer(context.Cim));
         }
 
-        findings.Add(DescribeOemUtilities(OemPowerUtilities.Detect(context)));
+        findings.Add(DescribeOemUtilities(OemPowerUtilities.Detect(context), laptopChoice));
         findings.Add(DescribeEffectiveMode(effectiveMode));
         findings.Add(DescribeModernStandby(capabilities));
         findings.Add(WakeReport.Detect(context, StartupCategory));
         if (isIntelHybrid)
         {
-            findings.Add(DescribeHybridCpu(context.Hardware.Cpu, highPerformanceMissing));
+            // Sur un portable, le mode attendu est toujours « Utilisation normale » (EvaluatePlan) : l'autre n'est pas cité.
+            findings.Add(DescribeHybridCpu(context.Hardware.Cpu, highPerformanceMissing || profile == PowerProfile.Laptop, laptopChoice));
         }
 
         if (profile == PowerProfile.Laptop)
@@ -137,7 +140,7 @@ public sealed class PowerModule : Fixes.IFixableModule
             findings.Add(DescribeLaptopChoice(context.Preferences.LaptopPower, context));
         }
 
-        findings.Add(DescribeProfile(context.Hardware, profile, capabilities));
+        findings.Add(DescribeProfile(context.Hardware, profile, capabilities, context.Preferences.LaptopPower));
         return findings;
     }
 
@@ -343,7 +346,7 @@ public sealed class PowerModule : Fixes.IFixableModule
             && ReadActivePlan(registry, listed: null)?.Kind != SchemeKind.Other;
     }
 
-    private static Finding EvaluatePlan(ActivePlan? plan, PowerProfile profile, OverlayState? overlays, bool imposedByPolicy, bool cpuKnown, bool? highPerformanceAvailable, bool highPerformanceMissing, string powerPage, bool fixesThisPc)
+    private static Finding EvaluatePlan(ActivePlan? plan, PowerProfile profile, LaptopPowerChoice laptopChoice, OverlayState? overlays, bool imposedByPolicy, bool cpuKnown, bool? highPerformanceAvailable, bool highPerformanceMissing, string powerPage, bool fixesThisPc)
     {
         const string id = "M05.power-plan";
         var title = T("Mode de gestion de l'alimentation");
@@ -438,7 +441,12 @@ public sealed class PowerModule : Fixes.IFixableModule
             PowerProfile.Laptop => (
                 plan.Kind == SchemeKind.Balanced,
                 T("Utilisation normale"),
-                T("Sur un portable, MAUS propose « Utilisation normale » avec le mode « Meilleures performances » sur secteur et « Équilibré » sur batterie : plus de chaleur et de bruit sur secteur, autonomie préservée sur batterie. Sur secteur, le PC peut consommer un peu plus, et vous ne remarquerez peut-être aucune différence. Ces modes d'alimentation n'existent qu'avec « Utilisation normale » ou un mode qui en dérive."),
+                laptopChoice switch
+                {
+                    LaptopPowerChoice.Battery => T("Sur un portable, MAUS propose « Utilisation normale » avec, selon votre choix (autonomie), le mode « Équilibré » sur secteur et « Meilleure efficacité énergétique » sur batterie : moins de chaleur et de bruit sur secteur, un PC un peu moins réactif sur batterie. Ces modes d'alimentation n'existent qu'avec « Utilisation normale » ou un mode qui en dérive."),
+                    LaptopPowerChoice.PerformanceEverywhere => T("Sur un portable, MAUS propose « Utilisation normale » avec, selon votre choix (performance partout), le mode « Meilleures performances » sur secteur et sur batterie : plus de chaleur et de bruit, autonomie réduite. Ces modes d'alimentation n'existent qu'avec « Utilisation normale » ou un mode qui en dérive."),
+                    _ => T("Sur un portable, MAUS propose « Utilisation normale » avec le mode « Meilleures performances » sur secteur et « Équilibré » sur batterie : plus de chaleur et de bruit sur secteur, autonomie préservée sur batterie. Sur secteur, le PC peut consommer un peu plus, et vous ne remarquerez peut-être aucune différence. Ces modes d'alimentation n'existent qu'avec « Utilisation normale » ou un mode qui en dérive."),
+                },
                 T("Revenir au mode « Utilisation normale » (Panneau de configuration > Options d'alimentation), puis régler le mode d'alimentation dans {0}. Le choix final vous revient.", powerPage)),
             // « Haute performance » absent de la liste de Windows, ou présence illisible : le constat attend ce que la correction sait faire.
             PowerProfile.Desktop when highPerformanceAvailable != true && plan.Kind is not (SchemeKind.HighPerformance or SchemeKind.UltimatePerformance) => (
@@ -491,10 +499,11 @@ public sealed class PowerModule : Fixes.IFixableModule
             Fixable = !compliant && !imposedByPolicy,
         };
 
-        // Le portable le dit déjà dans son explication ; quitter « Économie d'énergie » va toujours vers un mode plus rapide.
+        // La proposition par défaut du portable le dit déjà dans son explication ; quitter « Économie d'énergie » va toujours vers un mode plus rapide.
         var aboutFasterMode = profile switch
         {
-            PowerProfile.Laptop => false,
+            PowerProfile.Laptop when laptopChoice == LaptopPowerChoice.PerformanceEverywhere => true,
+            PowerProfile.Laptop when laptopChoice != LaptopPowerChoice.Battery => false,
             PowerProfile.DesktopHybrid or PowerProfile.DesktopModernStandby => true,
             PowerProfile.Desktop when highPerformanceAvailable == true || plan.Kind is SchemeKind.HighPerformance or SchemeKind.UltimatePerformance => true,
             _ => plan.Kind == SchemeKind.PowerSaver,
@@ -739,7 +748,7 @@ public sealed class PowerModule : Fixes.IFixableModule
         };
     }
 
-    private static Finding DescribeOemUtilities(IReadOnlyList<string> utilities) => new()
+    private static Finding DescribeOemUtilities(IReadOnlyList<string> utilities, LaptopPowerChoice choice) => new()
     {
         Id = "M05.oem-utility",
         Title = T("Utilitaire constructeur de gestion d'énergie"),
@@ -747,9 +756,11 @@ public sealed class PowerModule : Fixes.IFixableModule
         Status = FindingStatus.Info,
         Current = utilities.Count > 0 ? string.Join(", ", utilities) : T("aucun détecté"),
         Explanation = T("Les utilitaires des constructeurs (Armoury Crate, Lenovo Vantage, Legion Space, MSI Center, Alienware Command Center, OMEN Gaming Hub) pilotent aussi la puissance du processeur et de la carte graphique, et souvent les ventilateurs. Ils peuvent changer le mode d'alimentation de leur côté."),
-        Advice = utilities.Count > 0
-            ? T("MAUS n'écrase pas leurs réglages : choisissez le profil « Performance » (ou équivalent) dans l'utilitaire.")
-            : null,
+        Advice = utilities.Count == 0
+            ? null
+            : choice == LaptopPowerChoice.Battery
+                ? T("MAUS n'écrase pas leurs réglages : choisissez le profil silencieux ou économe (ou équivalent) dans l'utilitaire.")
+                : T("MAUS n'écrase pas leurs réglages : choisissez le profil « Performance » (ou équivalent) dans l'utilitaire."),
     };
 
     private async Task<EffectivePowerMode?> ReadEffectiveModeAsync(CancellationToken cancellationToken)
@@ -807,20 +818,23 @@ public sealed class PowerModule : Fixes.IFixableModule
             };
     }
 
-    private static Finding DescribeHybridCpu(CpuInfo cpu, bool highPerformanceMissing) => new()
+    private static Finding DescribeHybridCpu(CpuInfo cpu, bool onlyBalanced, LaptopPowerChoice laptopChoice) => new()
     {
         Id = "M05.hybrid-cpu",
         Title = T("Processeur Intel hybride"),
         Category = HardwareCategory,
         Status = FindingStatus.Info,
         Current = T("{0} : cœurs performants (P) et économes (E)", cpu.Name),
-        Explanation = highPerformanceMissing
+        // Autonomie choisie : « Meilleures performances » n'est conseillé ni sur secteur, ni sur batterie.
+        Explanation = laptopChoice == LaptopPowerChoice.Battery
+            ? T("Windows répartit les tâches entre cœurs P et E avec l'aide d'Intel Thread Director. Aucune consigne officielle d'Intel ne recommande un mode d'alimentation particulier : « Utilisation normale » convient.")
+            : onlyBalanced
             ? T("Windows répartit les tâches entre cœurs P et E avec l'aide d'Intel Thread Director. Aucune consigne officielle d'Intel ne recommande un mode d'alimentation particulier : « Utilisation normale » avec « Meilleures performances » convient.")
             : T("Windows répartit les tâches entre cœurs P et E avec l'aide d'Intel Thread Director. Aucune consigne officielle d'Intel ne recommande un mode d'alimentation particulier : « Utilisation normale » avec « Meilleures performances » ou « Haute performance » conviennent tous deux."),
         Advice = T("Microcode du processeur : voir le Module 8."),
     };
 
-    private static Finding DescribeProfile(HardwareProfile hardware, PowerProfile profile, PowerCapabilities? capabilities)
+    private static Finding DescribeProfile(HardwareProfile hardware, PowerProfile profile, PowerCapabilities? capabilities, LaptopPowerChoice choice)
     {
         var current = profile switch
         {
@@ -851,7 +865,7 @@ public sealed class PowerModule : Fixes.IFixableModule
             Status = FindingStatus.Info,
             Current = current,
             Explanation = explanation,
-            Advice = profile == PowerProfile.Laptop ? T("Au premier lancement, vous choisirez vos préférences : MAUS propose « Meilleures performances » sur secteur et « Équilibré » sur batterie.") + " " + FasterModeNote : null,
+            Advice = profile == PowerProfile.Laptop && choice == LaptopPowerChoice.NotChosen ? T("Au premier lancement, vous choisirez vos préférences : MAUS propose « Meilleures performances » sur secteur et « Équilibré » sur batterie.") + " " + FasterModeNote : null,
         };
     }
 

@@ -236,6 +236,7 @@ public class SecurityTradeoffModuleTests
         Assert.Equal(FindingStatus.Warning, hvci.Status);
         Assert.Equal(Severity.Medium, hvci.Severity);
         Assert.Contains("BIOS", hvci.Advice, StringComparison.Ordinal);
+        Assert.Contains("virtualisation coupée dans le BIOS (voir Module 16 ;", hvci.Explanation, StringComparison.Ordinal);
         Assert.Contains(MemoryIntegrityRollout, hvci.Explanation, StringComparison.Ordinal);
         Assert.Equal("ms-settings:windowsdefender", hvci.SettingsPage);
         Assert.Equal("activée, mais pas en cours d'exécution", Get(findings, "M13.vbs").Current);
