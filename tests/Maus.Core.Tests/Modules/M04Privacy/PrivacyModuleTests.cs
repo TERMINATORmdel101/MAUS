@@ -544,7 +544,7 @@ public class PrivacyModuleTests
         var available = PrivacySystemChecks.Recall(enabled, registry, Pro);
         Assert.Equal(FindingStatus.Info, available.Status);
         Assert.True(available.Fixable);
-        Assert.Contains("supprime les instantanés", available.Advice, StringComparison.Ordinal);
+        Assert.Contains("Recall et instantanés", available.Advice, StringComparison.Ordinal);
 
         var home = PrivacySystemChecks.Recall(enabled, registry, Home);
         Assert.Equal(FindingStatus.Info, home.Status);

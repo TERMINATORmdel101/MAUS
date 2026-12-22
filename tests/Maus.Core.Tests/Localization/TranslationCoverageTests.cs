@@ -55,6 +55,19 @@ public partial class TranslationCoverageTests
     public void Only_whole_texts_and_named_values_can_be_translated(string code, bool readable) =>
         Assert.Equal(readable, !UnreadableCalls(code).Any());
 
+    /// <summary>L'adresse d'une page des Paramètres sert au bouton « Ouvrir dans Windows » (Finding.SettingsPage) ; un texte affiché donne le chemin.</summary>
+    [Theory]
+    [MemberData(nameof(Languages))]
+    public void No_displayed_text_shows_the_address_of_a_settings_page(string language)
+    {
+        var translations = Texts.Load(language);
+        var wrong = SourceTexts().SelectMany(text => new[] { text, translations.GetValueOrDefault(text, string.Empty) })
+            .Where(text => text.Contains("ms-settings:", StringComparison.OrdinalIgnoreCase))
+            .ToList();
+
+        Assert.True(wrong.Count == 0, "Donner le chemin, pas l'adresse :\n" + string.Join("\n", wrong));
+    }
+
     [Theory]
     [MemberData(nameof(Languages))]
     public void Translations_keep_the_same_placeholders(string language)

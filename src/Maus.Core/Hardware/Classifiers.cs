@@ -78,6 +78,10 @@ public static class GpuClassifier
     /// Même liste pour les HD 7700, 7800 et 8500 à 8900, les R5, R7 et R9 « M » des portables, les FirePro W et S et la Vega Frontier
     /// Edition. Un D ou un G après le numéro (HD 8670D, HD 8650G) désigne une puce intégrée (fiches Notebookcheck, lues le 22/12/2026).
     /// La RX Vega M a ses 4 Go de mémoire à elle, à côté de la puce Intel intégrée (fiche Intel du i7-8809G et TechRadar, lues le 22/12/2026).
+    /// Même liste amdgpu.ids pour les Radeon 530, 540 et 550, les Radeon Pro 465, 580X et 5600M, les Radeon Pro Vega 16, 20 et 56, la R9 Fury,
+    /// les Radeon E8860 et E9xxx, et « Radeon RX Vega (mobile / OEM) » ; pci.ids pour les Radeon Pro Vega 48, 64 et 64X (lu le 22/12/2026).
+    /// amdgpu.ids nomme aussi les puces intégrées aux noms voisins : 610M, 660M, 680M, 740M à 780M, 820M à 890M, 8040S à 8060S, « E1 Graphics ».
+    /// « Radeon 610 », « 620 » ou « 630 » sans M, noms de cartes dédiées dans pci.ids, ne sont pas reconnus : trop proches de 610M.
     /// </summary>
     public static bool IsLikelyIntegrated(HardwareVendor vendor, string? name)
     {
@@ -86,8 +90,9 @@ public static class GpuClassifier
         {
             HardwareVendor.Nvidia => false,
             HardwareVendor.Intel => !Regex.IsMatch(text, @"Arc(\(TM\))?\s+(Pro\s+)?[AB]\d{2,3}", RegexOptions.IgnoreCase),
-            HardwareVendor.Amd => !Regex.IsMatch(text, @"\b(RX|R[579]|Pro\s+WX?)\s*\d|\bR[579]\s+M\d|\bRX\s+Vega(\s+(56|64)\b|\s*$)|\bVega\s+(M\s+G[HL]|Frontier)\b" +
-                @"|\bHD\s*(7[789]|8[5-9])\d0(?![DG])|\bFirePro\s+[WS]\d|\bRadeon(\(TM\)|™)?\s+(Pro\s+)?VII\b", RegexOptions.IgnoreCase),
+            HardwareVendor.Amd => !Regex.IsMatch(text, @"\b(RX|R[579]|Pro\s+WX?)\s*\d|\bR[579]\s+(M\d|Fury\b)|\bRX\s+Vega(\s+(56|64)\b|\s*\(|\s*$)|\bVega\s+(M\s+G[HL]|Frontier)\b" +
+                @"|\bHD\s*(7[789]|8[5-9])\d0(?![DG])|\bFirePro\s+[WS]\d" +
+                @"|\bRadeon\s*(\(TM\)|™)?\s+((Pro\s+)?VII|5[345]0X?|E(8860|9\d{3})|Pro\s+(\d{3,4}[MX]?|Vega\s+(16|20|48|56|64X?)))\b", RegexOptions.IgnoreCase),
             _ => false,
         };
     }

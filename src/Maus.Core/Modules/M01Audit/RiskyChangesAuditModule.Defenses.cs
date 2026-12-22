@@ -1,3 +1,4 @@
+using Maus.Core.Fixes;
 using Maus.Core.Platform;
 using static Maus.Core.Localization.Texts;
 
@@ -34,7 +35,8 @@ public sealed partial class RiskyChangesAuditModule
         var explanation = T("Quand un programme demande les droits administrateur, l'UAC affiche une fenêtre de confirmation sur un bureau sécurisé (écran assombri), " +
             "qu'aucun autre programme ne peut valider à votre place.");
         var expected = T("confirmation sur bureau sécurisé (5 et 1)");
-        var advice = T("Remettre ConsentPromptBehaviorAdmin à 5 et PromptOnSecureDesktop à 1 (curseur de l'UAC sur le niveau par défaut).");
+        var advice = T("Remettre le curseur de l'UAC sur le niveau par défaut : tapez « UAC » dans le menu Démarrer pour l'ouvrir.");
+        var names = AdviceTexts.InRegistry("ConsentPromptBehaviorAdmin", "PromptOnSecureDesktop");
         var consent = registry.GetDword(Hklm, UacKey, "ConsentPromptBehaviorAdmin");
         var secureDesktop = registry.GetDword(Hklm, UacKey, "PromptOnSecureDesktop");
         var current = T("{0} ; bureau sécurisé : {1}", ConsentLabel(consent), (secureDesktop == 0 ? T("non") : T("oui")));
@@ -44,7 +46,7 @@ public sealed partial class RiskyChangesAuditModule
             return UacPromptCheck.Deviation(
                 current,
                 expected,
-                T("Les programmes obtiennent les droits administrateur sans rien vous demander : un logiciel malveillant peut modifier Windows en silence. ") + explanation,
+                T("Les programmes obtiennent les droits administrateur sans rien vous demander : un logiciel malveillant peut modifier Windows en silence. ") + explanation + names,
                 advice);
         }
 
@@ -53,7 +55,7 @@ public sealed partial class RiskyChangesAuditModule
             return UacPromptCheck.Deviation(
                 current,
                 expected,
-                T("La fenêtre de confirmation s'affiche sans assombrir l'écran : un programme malveillant déjà présent pourrait la valider à votre place. ") + explanation,
+                T("La fenêtre de confirmation s'affiche sans assombrir l'écran : un programme malveillant déjà présent pourrait la valider à votre place. ") + explanation + names,
                 advice,
                 Severity.Medium);
         }
@@ -135,7 +137,16 @@ public sealed partial class RiskyChangesAuditModule
             explanation += T(" Il est coupé par une stratégie, un réglage imposé à Windows (EnableFirewall = 0).");
         }
 
-        var advice = T("Supprimer les stratégies EnableFirewall éventuelles, puis réactiver le pare-feu pour tous les profils dans Sécurité Windows > Pare-feu et protection du réseau.");
+        // MAUS ne sait retirer que la stratégie : le conseil n'annonce l'onglet Corrections que dans ce cas.
+        var advice = byPolicy
+            ? PolicyRemovalAdvice(context.Hardware)
+            : T("Réactiver le pare-feu pour tous les réseaux dans Sécurité Windows > Pare-feu et protection du réseau.");
+
+        // Gestion illisible : cette suite ne vaut que pour un réseau coupé hors stratégie, que la personne peut réactiver elle-même.
+        if (byPolicy && !context.Hardware.IsManaged && (!context.Hardware.ManagementUnknown || !off.IsSubsetOf(offByPolicy)))
+        {
+            advice += " " + T("Si le pare-feu reste coupé ensuite, réactivez-le dans Sécurité Windows > Pare-feu et protection du réseau.");
+        }
 
         // Le profil « domaine » ne sert que sur un réseau d'entreprise : coupé seul sur un PC personnel, le risque est limité.
         var onlyDomain = off.Count == 1 && off.Contains(DomainProfile);

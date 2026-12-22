@@ -89,7 +89,7 @@ internal static partial class PowerSchemes
         _ => T("Mode personnalisé"),
     };
 
-    /// <summary>Libellé d'un mode d'alimentation (surcouche), tel qu'affiché dans Paramètres > Système > Alimentation.</summary>
+    /// <summary>Libellé d'un mode d'alimentation (surcouche), tel qu'affiché dans la page d'alimentation des Paramètres.</summary>
     public static string OverlayLabel(Guid overlay)
     {
         if (overlay == OverlayBalanced)

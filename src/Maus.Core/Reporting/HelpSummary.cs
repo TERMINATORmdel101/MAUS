@@ -134,7 +134,7 @@ public sealed partial class PrivacyFilter
 
 /// <summary>
 /// Résumé court à coller sur un forum ou à envoyer à un proche pour demander de l'aide : configuration, Windows et points
-/// à régler. Sans numéro de série, nom d'utilisateur, nom du PC ni adresse e-mail ; l'utilisateur le relit avant de le copier.
+/// à régler. Ce que <see cref="PrivacyFilter"/> reconnaît en est retiré ; l'utilisateur le relit avant de le copier.
 /// </summary>
 public static partial class HelpSummary
 {
@@ -259,7 +259,7 @@ public static partial class HelpSummary
         }
 
         Line();
-        Line(T("Résumé préparé par MAUS (logiciel libre) : sans numéro de série, nom d'utilisateur, nom du PC ni adresse e-mail."));
+        Line(T("Résumé préparé par MAUS (logiciel libre) : le nom du compte, le nom du PC, les adresses e-mail et les numéros de série sont retirés quand MAUS les reconnaît. Relisez avant d'envoyer."));
         return text.ToString();
     }
 

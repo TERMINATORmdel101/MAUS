@@ -1,6 +1,8 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Management;
 using System.Runtime.InteropServices;
+using Maus.Core.Fixes;
+using Maus.Core.Hardware;
 using Maus.Core.Modules.M12Startup;
 using Maus.Core.Platform;
 using Maus.Core.Rules;
@@ -80,8 +82,8 @@ public sealed partial class RiskyChangesAuditModule : IAuditModule
         cancellationToken.ThrowIfCancellationRequested();
 
         // Defender
-        findings.Add(Guard(RealtimeCheck, () => DetectRealtimeProtection(context.Registry, defender, antivirus, managed)));
-        findings.Add(Catalog("M01.defender-policy", context.Registry, managed));
+        findings.Add(Guard(RealtimeCheck, () => DetectRealtimeProtection(context.Registry, defender, antivirus, context.Hardware)));
+        findings.Add(Catalog("M01.defender-policy", context));
         findings.Add(Guard(TamperCheck, () => DetectTamperProtection(defender, antivirus)));
         if (DetectDefenderParts(context.Cim, defender, antivirus, managed) is { } parts)
         {
@@ -91,17 +93,17 @@ public sealed partial class RiskyChangesAuditModule : IAuditModule
         findings.Add(Guard(ExclusionsCheck, () => DetectExclusions(context)));
 
         // Défenses
-        findings.Add(Catalog("M01.smartscreen", context.Registry, managed));
-        findings.Add(Catalog("M01.uac", context.Registry, managed));
-        findings.Add(Guard(UacPromptCheck, () => DetectUacPrompt(context.Registry)));
+        findings.Add(Catalog("M01.smartscreen", context));
+        findings.Add(Catalog("M01.uac", context));
+        findings.Add(Guard(UacPromptCheck, () => DetectUacPrompt(context.Registry)).OfferFix(context));
         findings.Add(Guard(FirewallCheck, () => DetectFirewall(context, firewalls)));
 
         // Windows Update
         findings.Add(Guard(UpdateServicesCheck, () => DetectUpdateServices(context.Registry)));
-        findings.Add(Catalog("M01.wu-auto-update", context.Registry, managed));
-        findings.Add(Guard(WsusCheck, () => DetectWsus(context.Registry, managed)));
-        findings.Add(Guard(PauseCheck, () => DetectUpdatePause(context)));
-        findings.Add(Guard(TargetVersionCheck, () => DetectTargetVersion(context.Registry, managed)));
+        findings.Add(Catalog("M01.wu-auto-update", context));
+        findings.Add(Guard(WsusCheck, () => DetectWsus(context.Registry, managed)).OfferFix(context));
+        findings.Add(Guard(PauseCheck, () => DetectUpdatePause(context)).OfferFix(context));
+        findings.Add(Guard(TargetVersionCheck, () => DetectTargetVersion(context.Registry, managed)).OfferFix(context));
         findings.Add(Guard(UpdateTasksCheck, () => DetectUpdateTasks(context)));
 
         cancellationToken.ThrowIfCancellationRequested();
@@ -134,9 +136,9 @@ public sealed partial class RiskyChangesAuditModule : IAuditModule
         cancellationToken.ThrowIfCancellationRequested();
 
         // Persistance
-        findings.Add(Guard(IfeoCheck, () => DetectIfeoDebuggers(context.Registry)));
-        findings.Add(Guard(WinlogonCheck, () => DetectWinlogon(context.Registry)));
-        findings.Add(Guard(AppInitCheck, () => DetectAppInit(context.Registry)));
+        findings.Add(Guard(IfeoCheck, () => DetectIfeoDebuggers(context.Registry)).OfferFix(context));
+        findings.Add(Guard(WinlogonCheck, () => DetectWinlogon(context.Registry)).OfferFix(context));
+        findings.Add(Guard(AppInitCheck, () => DetectAppInit(context.Registry)).OfferFix(context));
         findings.Add(Guard(StartupCheck, () => DetectUnsignedStartup(context)));
 
         // Système
@@ -154,18 +156,19 @@ public sealed partial class RiskyChangesAuditModule : IAuditModule
     /// à distance) relève de l'organisation : simple information, sans correction (<see cref="OrganisationPolicy"/>). Une valeur hors
     /// de cette clé (<c>EnableLUA</c>, que d'autres outils écrivent aussi) reste jugée, par prudence.
     /// </summary>
-    private static Finding Catalog(string id, IRegistryReader registry, bool managed)
+    private static Finding Catalog(string id, AuditContext context)
     {
         var rule = Rules.Value.Single(r => r.Id == id);
-        var finding = RegistryRuleEvaluator.Evaluate(rule, registry);
+        var finding = RegistryRuleEvaluator.Evaluate(rule, context.Registry);
         if (finding.Status is not (FindingStatus.Problem or FindingStatus.Warning or FindingStatus.Improvable))
         {
             return finding;
         }
 
-        return managed && IsPolicyKey(rule.Path)
+        finding = finding with { Explanation = finding.Explanation + AdviceTexts.InRegistry([rule.Name, .. rule.Fix?.AlsoDelete ?? []]) };
+        return context.Hardware.IsManaged && IsPolicyKey(rule.Path)
             ? OrganisationPolicy(finding)
-            : finding with { Fixable = finding.Severity == Severity.Critical && rule.Fix is { Advanced: false } fix && fix.ToWrites(rule) is { Count: > 0 } };
+            : finding.OfferFix(context) with { Fixable = finding.Severity == Severity.Critical && rule.Fix is { Advanced: false } fix && fix.ToWrites(rule) is { Count: > 0 } };
     }
 
     /// <summary>Clé où Windows range les stratégies (de groupe, ou posées par une gestion à distance).</summary>
@@ -175,6 +178,17 @@ public sealed partial class RiskyChangesAuditModule : IAuditModule
     private static string ManagedPolicyNote => T("Sur ce PC géré, ce réglage est posé par une stratégie : il relève du service informatique de votre organisation.");
 
     private static string ManagedPolicyAdvice => T("Si personne ne l'a voulu, signalez-le au service informatique qui gère ce PC.");
+
+    /// <summary>
+    /// Conseil pour un réglage imposé que MAUS sait retirer. L'onglet Corrections n'est annoncé que là où MAUS corrige : ni sur un PC
+    /// géré, ni quand la gestion du PC n'a pas pu être lue (<see cref="Fixes.FixEngine.GetBlockingReason"/>).
+    /// </summary>
+    private static string PolicyRemovalAdvice(HardwareProfile hardware) => hardware switch
+    {
+        { IsManaged: true } => ManagedPolicyAdvice,
+        { ManagementUnknown: true } => T("MAUS n'a pas pu lire si ce PC est géré par une entreprise ou une école : par prudence, il n'y corrige rien. S'il est géré, voyez avec son service informatique. Sinon, redémarrez le PC, puis relancez l'audit."),
+        _ => T("Retirer ce réglage : MAUS le propose dans l'onglet Corrections. Sur un PC géré par une entreprise ou une école, voyez plutôt avec son service informatique."),
+    };
 
     /// <summary>Écart dû à une stratégie, sur un PC géré : information, sans correction ni page des Paramètres.</summary>
     private static Finding OrganisationPolicy(Finding finding) => finding with

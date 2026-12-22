@@ -116,6 +116,8 @@ public sealed class FindingViewModel
         FindingStatus.Warning => T("À regarder : pas urgent, mais à ne pas oublier."),
         FindingStatus.Improvable => T("Tout marche, mais un réglage peut faire mieux."),
         FindingStatus.Unknown => T("MAUS n'a pas pu vérifier ce point."),
+        // Marqué « voulu », le conseil ne fait que rappeler la marque : il n'y a rien à faire.
+        FindingStatus.Info when finding.Advice is not null && !IsAcknowledged => T("Simple information, avec un conseil à lire."),
         FindingStatus.Info => T("Simple information, rien à faire."),
         _ => T("Tout va bien ici."),
     };

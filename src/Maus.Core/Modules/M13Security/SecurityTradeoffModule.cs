@@ -1,4 +1,5 @@
 using System.Globalization;
+using Maus.Core.Fixes;
 using Maus.Core.Platform;
 using Microsoft.Win32;
 using static Maus.Core.Localization.Texts;
@@ -73,7 +74,7 @@ public sealed class SecurityTradeoffModule : Fixes.IFixableModule
 
         IReadOnlyList<Finding> findings =
         [
-            EvaluateCpuMitigations(registry),
+            EvaluateCpuMitigations(registry).OfferFix(context),
             EvaluateDriverBlocklist(registry),
             EvaluateMemoryIntegrity(deviceGuard, deviceGuardDenied, configuration, antiCheats),
             DescribeAntiCheats(antiCheats),
@@ -103,7 +104,7 @@ public sealed class SecurityTradeoffModule : Fixes.IFixableModule
                         Id = finding.Id,
                         ModuleId = Id,
                         Title = T("Réactiver les atténuations Spectre et Meltdown"),
-                        Description = T("Supprime FeatureSettingsOverride et FeatureSettingsOverrideMask : Windows reprend ses protections par défaut."),
+                        Description = T("Windows reprend ses protections par défaut contre ces failles."),
                         Category = finding.Category,
                         Gain = T("Le PC redevient protégé contre la lecture de la mémoire du noyau par un programme malveillant."),
                         Risk = T("Quelques pour cent de performance en moins sur certains processeurs anciens."),
@@ -177,9 +178,10 @@ public sealed class SecurityTradeoffModule : Fixes.IFixableModule
                 _ => overrideValue is null ? T("non désactivées par le registre (réglage Windows par défaut)") : T("non désactivées par le registre ({0})", values),
             },
             Expected = T("non désactivées (valeurs absentes, ou sans bit de désactivation)"),
-            Explanation = T("Ces protections du processeur empêchent un programme de lire la mémoire du noyau ou d'autres programmes (failles Spectre et Meltdown). Des scripts d'optimisation les coupent pour gagner quelques pour cent : le PC devient alors vulnérable. Windows les active par défaut et MAUS ne propose jamais de les couper."),
+            Explanation = T("Ces protections du processeur empêchent un programme de lire la mémoire du noyau ou d'autres programmes (failles Spectre et Meltdown). Des scripts d'optimisation les coupent pour gagner quelques pour cent : le PC devient alors vulnérable. Windows les active par défaut et MAUS ne propose jamais de les couper.")
+                + (deviating ? Fixes.AdviceTexts.InRegistry(@"HKLM\" + MemoryManagementKey, "FeatureSettingsOverride", "FeatureSettingsOverrideMask") : string.Empty),
             Advice = deviating
-                ? T("Supprimer les valeurs FeatureSettingsOverride et FeatureSettingsOverrideMask sous HKLM\\{0}, puis redémarrer. Elles viennent le plus souvent d'un script d'optimisation (voir aussi le Module 1).", MemoryManagementKey)
+                ? T("Retirer ce réglage, puis redémarrer le PC. Il vient le plus souvent d'un script d'optimisation (voir aussi le Module 1).")
                 : null,
             Fixable = deviating,
         };

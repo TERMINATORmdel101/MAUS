@@ -1,3 +1,4 @@
+using Maus.Core.Fixes;
 using Maus.Core.Modules.M12Startup;
 using Maus.Core.Platform;
 using Microsoft.Win32;
@@ -77,8 +78,8 @@ public sealed partial class RiskyChangesAuditModule
             return IfeoCheck.Deviation(
                 T("à examiner : {0}", Join(found)),
                 expected,
-                explanation,
-                T("Examiner chaque entrée : si vous ne reconnaissez pas le programme indiqué après la flèche, supprimer la valeur Debugger correspondante et lancer une analyse antivirus."));
+                explanation + AdviceTexts.InRegistry("Debugger"),
+                T("Regardez le programme indiqué après chaque flèche : Windows l'ouvre à la place de l'autre. Si vous ne le reconnaissez pas, lancez une analyse antivirus, puis retirez ce remplacement."));
         }
 
         var current = protectedKeys > 0 ? T("aucun ({0} clé(s) protégée(s) non lue(s))", protectedKeys) : T("aucun");
@@ -132,7 +133,7 @@ public sealed partial class RiskyChangesAuditModule
                 Join(issues),
                 expected,
                 explanation,
-                T("Identifier le programme ajouté (analyse antivirus recommandée), puis remettre Shell à « explorer.exe » et Userinit à « C:\\Windows\\system32\\userinit.exe, »."));
+                T("Chercher quel programme a été ajouté, lancer une analyse antivirus complète, puis remettre l'ouverture de session d'origine de Windows."));
     }
 
     /// <summary>
@@ -172,7 +173,7 @@ public sealed partial class RiskyChangesAuditModule
         var explanation = T("Les bibliothèques listées dans AppInit_DLLs sont chargées dans presque tous les programmes qui s'ouvrent. " +
             "Ce mécanisme ancien sert surtout aux logiciels malveillants et publicitaires.");
         var expected = T("liste vide ; LoadAppInit_DLLs = 0");
-        var advice = T("Vider AppInit_DLLs et remettre LoadAppInit_DLLs à 0, après une analyse antivirus complète.");
+        var advice = T("Lancer une analyse antivirus complète, puis vider cette liste.");
         var active = new List<string>();
         var inactive = new List<string>();
         foreach (var key in AppInitKeys)

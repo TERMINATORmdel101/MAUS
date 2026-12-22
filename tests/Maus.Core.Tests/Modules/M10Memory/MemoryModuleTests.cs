@@ -63,6 +63,30 @@ public class MemoryModuleTests
     }
 
     [Fact]
+    public async Task Slots_with_the_same_name_are_told_apart_by_their_bank_and_the_marks_hold()
+    {
+        var findings = await Detect(Am5Desktop,
+            Dimm("DIMM 1", "P0 CHANNEL A", "F5-6000J3038F16G", 4800, 4800, type: 34),
+            Dimm("DIMM 1", "P0 CHANNEL B", "F5-6000J3038F16G", 4800, 4800, type: 34));
+
+        Assert.Equal("Barrette P0 CHANNEL A / DIMM 1", Single(findings, "M10.dimm-1").Title);
+        Assert.Equal("Barrette P0 CHANNEL B / DIMM 1", Single(findings, "M10.dimm-2").Title);
+        var channels = Single(findings, "M10.dual-channel");
+        Assert.Equal("2 barrettes sur 2 canaux (P0 CHANNEL A / DIMM 1, P0 CHANNEL B / DIMM 1)", channels.Current);
+
+        // Une marque « voulu » posée sur l'ancien texte, sans le banc, vaut toujours.
+        var marked = Maus.Core.Preferences.UserPreferences.Default.Acknowledge(
+            channels with { Current = "2 barrettes sur 2 canaux (DIMM 1, DIMM 1)", FormerCurrent = null }, DateTimeOffset.UnixEpoch);
+        Assert.NotNull(marked.AcknowledgementFor(channels));
+
+        var distinct = await Detect(Am5Desktop,
+            Dimm("DIMM_A2", "P0 CHANNEL A", "F5-6000J3038F16G", 4800, 4800, type: 34),
+            Dimm("DIMM_B2", "P0 CHANNEL B", "F5-6000J3038F16G", 4800, 4800, type: 34));
+        Assert.Equal("Barrette DIMM_A2", Single(distinct, "M10.dimm-1").Title);
+        Assert.Null(Single(distinct, "M10.dual-channel").FormerCurrent);
+    }
+
+    [Fact]
     public async Task Ddr4_kit_at_jedec_speed_on_intel_suggests_xmp_without_am5_training_note()
     {
         var findings = await Detect(IntelDesktop,

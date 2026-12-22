@@ -13,6 +13,12 @@
   // cite leurs familles (Twin Lake, Raptor Lake-U Refresh), celle du pilote Arc et Core Ultra ne les cite pas.
   // Même jour, même source, pour les puces nommées « Intel(R) UHD Graphics » sans numéro : 46D0 (N200, i3-N300 et i3-N305), 46D1 (N100),
   // 46D2 (N95). Leur famille, Alder Lake-N, est citée par la page du pilote 11e-14e.
+  // Même nom, autres familles : table des puces du pilote de calcul d'Intel (github.com/intel/compute-runtime, devices_base.inl), lue le
+  // 22/12/2026 ; seules les puces qu'elle nomme « Intel(R) UHD Graphics » tout court y sont prises. Tiger Lake : 9A60, 9A68, 9A70, 9A78.
+  // Alder Lake et Raptor Lake, S et HX : 4688, 468A, 468B, A788, A78A, A78B. Alder Lake et Raptor Lake, H, P et U : 4626, 4628, 462A, 46A3,
+  // 46B3, 46C3, A720, A721, A7A8, A7A9. La page du pilote 11e-14e cite toutes ces familles.
+  // Puces que cette table nomme « Intel(R) Iris(R) Xe Graphics » (cartes DG1 à part) : 9A40, 9A49, 46A6, 46A8, 46AA, A7A0, A7A1. Windows peut
+  // les afficher « Intel UHD Graphics » quand la mémoire est en simple canal (article 000059744 d'Intel, lu le 22/12/2026).
   // GeForce 920M : puce Kepler, dans la liste 470.xx de NVIDIA (nvidia.com, « Legacy GPU ») ; la 920MX est dans la liste 580.xx.
   // Intel 7e à 10e génération : la page du pilote ne cite ni la 5e, ni la 6e génération (HD Graphics 510 à 530, 5300 à 6000, Iris Pro) ; elle
   // cite Apollo Lake, dont les puces sont les HD Graphics 500 et 505 (fiches d'Intel des Celeron N3350 et Pentium N4200).
@@ -92,7 +98,13 @@
       "vendor": "Intel",
       "label": "Intel 11e à 14e génération (maintenance trimestrielle)",
       "namePattern": "Iris\\(R\\)\\s*Xe|Iris\\s*Xe|UHD\\s*Graphics\\s*(7[1-7]0|P7\\d0)",
-      "deviceIds": [ "46D0", "46D1", "46D2", "46D3", "46D4", "A7AC", "A7AD" ],
+      "deviceIds": [
+        "9A40", "9A49", "9A60", "9A68", "9A70", "9A78",
+        "4688", "468A", "468B", "A788", "A78A", "A78B",
+        "4626", "4628", "462A", "46A3", "46A6", "46A8", "46AA", "46B3", "46C3",
+        "A720", "A721", "A7A0", "A7A1", "A7A8", "A7A9",
+        "46D0", "46D1", "46D2", "46D3", "46D4", "A7AC", "A7AD"
+      ],
       "scheme": "WindowsDriver",
       "latestVersion": "32.0.101.7095",
       "latestDriverVersion": "32.0.101.7095",

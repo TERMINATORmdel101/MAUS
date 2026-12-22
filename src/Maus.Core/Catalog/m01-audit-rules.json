@@ -15,7 +15,7 @@
     "labels": { "0": "présente", "1": "présente" },
     "severity": "High",
     "explanation": "Cette stratégie servait à couper l'antivirus Microsoft Defender. Windows l'ignore sur les PC personnels depuis 2021, mais sa présence trahit le passage d'un script de « nettoyage » qui a pu toucher à d'autres réglages de sécurité.",
-    "advice": "Supprimer la valeur DisableAntiSpyware, puis vérifier les autres constats de la catégorie Defender.",
+    "advice": "Retirer ce réglage, puis regarder ce que l'audit dit d'autre sur Microsoft Defender.",
     "fix": { "title": "Supprimer la stratégie DisableAntiSpyware" }
   },
   {
@@ -32,7 +32,7 @@
     "labels": { "0": "désactivé", "1": "activé" },
     "severity": "Critical",
     "explanation": "L'UAC demande votre accord avant qu'un programme modifie Windows. Désactivé, tout programme lancé reçoit d'emblée les droits administrateur : un logiciel malveillant peut alors s'installer sans rien demander, et les applications du Store ne fonctionnent plus.",
-    "advice": "Remettre EnableLUA à 1, puis redémarrer le PC.",
+    "advice": "Réactiver l'UAC : tapez « UAC » dans le menu Démarrer, remontez le curseur au niveau par défaut, puis redémarrez le PC.",
     "fix": { "title": "Réactiver l'UAC (EnableLUA = 1)", "effect": "Restart" }
   },
   {
@@ -48,7 +48,7 @@
     "labels": { "0": "SmartScreen coupé", "1": "SmartScreen actif" },
     "severity": "High",
     "explanation": "SmartScreen vous avertit avant d'ouvrir un fichier téléchargé inconnu ou un site de hameçonnage. Coupé par une stratégie, il ne peut plus être réactivé depuis Sécurité Windows.",
-    "advice": "Supprimer les valeurs EnableSmartScreen et ShellSmartScreenLevel pour rendre la main à Sécurité Windows.",
+    "advice": "Retirer ce réglage : SmartScreen se règle alors de nouveau dans Sécurité Windows.",
     "fix": { "title": "Supprimer la stratégie qui coupe SmartScreen", "delete": true, "alsoDelete": ["ShellSmartScreenLevel"] }
   },
   {
@@ -63,8 +63,8 @@
     "expectedLabel": "mises à jour automatiques autorisées (stratégie absente)",
     "labels": { "0": "mises à jour automatiques autorisées", "1": "mises à jour automatiques bloquées" },
     "severity": "High",
-    "explanation": "NoAutoUpdate = 1 empêche Windows d'installer seul ses mises à jour : les correctifs de sécurité s'accumulent sans être appliqués.",
-    "advice": "Supprimer la valeur NoAutoUpdate pour que Windows Update reprenne son fonctionnement normal.",
+    "explanation": "Un réglage imposé à Windows peut l'empêcher d'installer seul ses mises à jour : les correctifs de sécurité s'accumulent alors sans être appliqués.",
+    "advice": "Retirer ce réglage pour que Windows installe de nouveau seul ses mises à jour.",
     "fix": { "title": "Supprimer la stratégie qui bloque les mises à jour automatiques", "delete": true }
   }
 ]

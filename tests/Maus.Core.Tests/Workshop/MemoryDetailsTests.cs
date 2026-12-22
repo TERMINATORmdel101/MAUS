@@ -406,6 +406,55 @@ public class MemoryDetailsTests
     }
 
     [Theory]
+    [InlineData(1u, 0u, 560, 416, 256)] // premier emplacement garni
+    [InlineData(0u, 1u, 630, 468, 288)] // second emplacement garni : le premier registre n'est pas le sien, même s'il est rempli
+    [InlineData(1u, 1u, 560, 416, 256)] // les deux
+    public void Ddr4_refresh_times_come_from_the_first_populated_slot(uint slot1, uint slot2, int rfc, int rfc2, int rfc4)
+    {
+        var smn = new FakeSmn();
+        smn.Registers[0x50200] = 54;
+        smn.Registers[0x50000] = slot1;
+        smn.Registers[0x50008] = slot2;
+        smn.Registers[0x50260] = 560 | (416 << 11) | (256 << 22);
+        smn.Registers[0x50264] = 630 | (468 << 11) | (288 << 22);
+
+        var timings = ZenMemoryController.ReadTimings(smn, ddr5: false)!.Timings;
+        int? T(string key) => timings.Single(t => t.Key == key).Clocks;
+        Assert.Equal((rfc, rfc2, rfc4), (T("tRFC"), T("tRFC2"), T("tRFC4")));
+    }
+
+    [Theory]
+    [InlineData(0x21060138u, 312)] // valeur par défaut, mais c'est bien celle de l'emplacement garni
+    [InlineData(0u, 630)] // registre vide : l'autre, à défaut
+    public void Ddr4_refresh_times_of_the_populated_slot_win_over_the_other_register(uint first, int rfc)
+    {
+        var smn = new FakeSmn();
+        smn.Registers[0x50200] = 54;
+        smn.Registers[0x50260] = first;
+        smn.Registers[0x50264] = 630 | (468 << 11) | (288 << 22);
+
+        Assert.Equal(rfc, ZenMemoryController.ReadTimings(smn, ddr5: false)!.Timings.Single(t => t.Key == "tRFC").Clocks);
+    }
+
+    [Theory]
+    [InlineData(0u, "normal")]
+    [InlineData(1u, "FGR 2x")]
+    [InlineData(2u, "FGR 4x")]
+    [InlineData(3u, "code 3 non reconnu")]
+    [InlineData(4u, "code 4 non reconnu")]
+    [InlineData(5u, "FGR 1x/2x")]
+    [InlineData(6u, "FGR 1x/4x")]
+    [InlineData(7u, "code 7 non reconnu")]
+    public void Ddr4_refresh_mode_names_only_the_known_codes(uint code, string expected)
+    {
+        var smn = new FakeSmn();
+        smn.Registers[0x50200] = 54;
+        smn.Registers[0x5012C] = code << 16;
+
+        Assert.Equal(expected, ZenMemoryController.ReadTimings(smn, ddr5: false)!.Settings.RefreshMode);
+    }
+
+    [Theory]
     [InlineData(0u, "normal")]
     [InlineData(1u << 16, "FGR")]
     [InlineData(1u << 1, "per-bank")]

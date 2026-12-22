@@ -1,4 +1,5 @@
 using System.Globalization;
+using Maus.Core.Fixes;
 using Maus.Core.Platform;
 using static Maus.Core.Localization.Texts;
 
@@ -73,7 +74,8 @@ public sealed partial class RiskyChangesAuditModule
         var explanation = T("Un PC personnel reçoit ses mises à jour directement des serveurs de Microsoft. Certains scripts détournent Windows Update " +
             "vers un serveur d'entreprise (WSUS) inexistant pour bloquer toutes les mises à jour, y compris celles de sécurité.");
         var expected = T("serveurs de Microsoft");
-        var advice = T("Supprimer WUServer, WUStatusServer, DoNotConnectToWindowsUpdateInternetLocations et UseWUServer pour revenir aux serveurs de Microsoft.");
+        var advice = T("Retirer ce serveur imposé pour que Windows reçoive de nouveau ses mises à jour de Microsoft.");
+        var names = AdviceTexts.InRegistry("WUServer", "WUStatusServer", "DoNotConnectToWindowsUpdateInternetLocations", "UseWUServer");
         var server = registry.GetString(Hklm, WuPolicyKey, "WUServer");
         var statusServer = registry.GetString(Hklm, WuPolicyKey, "WUStatusServer");
         var noInternet = registry.GetDword(Hklm, WuPolicyKey, "DoNotConnectToWindowsUpdateInternetLocations") == 1;
@@ -113,14 +115,14 @@ public sealed partial class RiskyChangesAuditModule
             return WsusCheck.Deviation(
                 IsSet(server) ? T("serveur imposé : {0}", server) : T("UseWUServer = 1 sans adresse de serveur"),
                 expected,
-                explanation,
+                explanation + names,
                 advice);
         }
 
         return WsusCheck.Deviation(
             T("valeurs résiduelles : {0}", Join(traces)),
             expected,
-            T("Ces valeurs ne sont pas actives seules (UseWUServer est absent), mais ce sont des traces d'un blocage de Windows Update. ") + explanation,
+            T("Ces valeurs ne sont pas actives seules (UseWUServer est absent), mais ce sont des traces d'un blocage de Windows Update. ") + explanation + names,
             advice,
             Severity.Medium);
     }
@@ -130,7 +132,8 @@ public sealed partial class RiskyChangesAuditModule
         var explanation = T("Paramètres > Windows Update permet de suspendre les mises à jour 5 semaines au plus. " +
             "Certains outils repoussent cette limite de plusieurs années : le PC ne reçoit alors plus aucun correctif de sécurité.");
         var expected = T("aucune pause, ou 5 semaines au plus");
-        var advice = T("Reprendre les mises à jour dans Paramètres > Windows Update, puis supprimer la valeur FlightSettingsMaxPauseDays si elle existe.");
+        var advice = T("Reprendre les mises à jour dans Paramètres > Windows Update, et revenir à une pause de 5 semaines au plus.");
+        var names = AdviceTexts.InRegistry("FlightSettingsMaxPauseDays");
         var maxDays = context.Registry.GetDword(Hklm, WuUxSettingsKey, "FlightSettingsMaxPauseDays");
 
         // Les deux dates de fin que lit aussi le Module 3 : la plus lointaine fait foi.
@@ -141,7 +144,7 @@ public sealed partial class RiskyChangesAuditModule
 
         if (maxDays > MaxPauseDays)
         {
-            return PauseCheck.Deviation(T("durée maximale de pause portée à {0} jours", maxDays), expected, explanation, advice);
+            return PauseCheck.Deviation(T("durée maximale de pause portée à {0} jours", maxDays), expected, explanation + names, advice);
         }
 
         if (expiries.Count == 0)
@@ -163,7 +166,7 @@ public sealed partial class RiskyChangesAuditModule
         var date = until.ToOffset(context.Now.Offset).ToString("d", Culture);
         if (until > context.Now.AddDays(MaxPauseDays + 1))
         {
-            return PauseCheck.Deviation(T("en pause jusqu'au {0}", date), expected, explanation, advice);
+            return PauseCheck.Deviation(T("en pause jusqu'au {0}", date), expected, explanation + AdviceTexts.InRegistry(PauseEndValues), advice);
         }
 
         return PauseCheck.Neutral(
@@ -179,7 +182,8 @@ public sealed partial class RiskyChangesAuditModule
         var explanation = T("Cette stratégie bloque Windows sur une version précise et empêche les mises à jour de fonctionnalités. " +
             "Quand cette version n'est plus prise en charge par Microsoft, le PC ne reçoit plus aucun correctif de sécurité.");
         var expected = T("non figée");
-        var advice = T("Supprimer TargetReleaseVersion, TargetReleaseVersionInfo et ProductVersion pour laisser Windows suivre les versions prises en charge.");
+        var advice = T("Retirer ce réglage pour laisser Windows passer aux versions prises en charge.");
+        var names = AdviceTexts.InRegistry("TargetReleaseVersion", "TargetReleaseVersionInfo", "ProductVersion");
         var enabled = registry.GetDword(Hklm, WuPolicyKey, "TargetReleaseVersion") == 1;
         var version = registry.GetString(Hklm, WuPolicyKey, "TargetReleaseVersionInfo");
         var product = registry.GetString(Hklm, WuPolicyKey, "ProductVersion");
@@ -203,8 +207,8 @@ public sealed partial class RiskyChangesAuditModule
         }
 
         return enabled
-            ? TargetVersionCheck.Deviation(T("figée sur {0}", label), expected, explanation, advice)
-            : TargetVersionCheck.Deviation(T("valeurs inactives : {0}", label), expected, T("Ces valeurs sont inactives (TargetReleaseVersion n'est pas à 1), mais restent une trace de blocage. ") + explanation, advice, Severity.Low);
+            ? TargetVersionCheck.Deviation(T("figée sur {0}", label), expected, explanation + names, advice)
+            : TargetVersionCheck.Deviation(T("valeurs inactives : {0}", label), expected, T("Ces valeurs sont inactives (TargetReleaseVersion n'est pas à 1), mais restent une trace de blocage. ") + explanation + names, advice, Severity.Low);
     }
 
     private static Finding DetectUpdateTasks(AuditContext context)

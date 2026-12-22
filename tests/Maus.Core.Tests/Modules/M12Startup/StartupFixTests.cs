@@ -81,6 +81,44 @@ public class StartupFixTests
     }
 
     [Fact]
+    public async Task The_question_for_a_security_task_says_when_its_program_is_gone()
+    {
+        const string exe = @"C:\Program Files\Avast Software\Avast\AvastUI.exe";
+        const string gone = "n'est plus à l'endroit indiqué";
+        const string mayProtect = "il peut ne plus vous protéger";
+        static FakeFiles Windows() => new FakeFiles().AddFile(@"C:\Windows\explorer.exe");
+        static async Task<string?> QuestionFor(FakeFiles files, params string[] programs)
+        {
+            var row = new Dictionary<string, object?>
+            {
+                ["TaskPath"] = @"\",
+                ["TaskName"] = "AvastUI.exe",
+                ["State"] = 3u,
+                ["Triggers"] = new[] { new Maus.Core.Platform.CimRow(new Dictionary<string, object?> { ["Enabled"] = true, ["UserId"] = "Bob" }) },
+                ["Actions"] = programs.Select(p => new Maus.Core.Platform.CimRow(new Dictionary<string, object?> { ["Execute"] = p, ["Arguments"] = "/gui" })).ToArray(),
+            };
+            var audit = TestContext.Create(cim: new FakeCim().Answer(StartupAppsModule.TasksQuery, StartupAppsModule.TaskSchedulerScope, row), files: files);
+            var module = new StartupAppsModule(new FakeStartupEnvironment());
+            var change = Assert.Single(module.Plan(audit, await module.DetectAsync(audit, CancellationToken.None)));
+            Assert.False(change.Recommended);
+            return change.EngineQuestion;
+        }
+
+        // La confirmation reste, sans parler d'une protection qui n'est plus là.
+        Assert.Contains(gone, await QuestionFor(Windows(), exe), StringComparison.Ordinal);
+        Assert.Contains(gone, await QuestionFor(Windows(), $"\"{exe}\""), StringComparison.Ordinal);
+
+        // Programme présent, lecture refusée, chemin sans extension, variable, disque absent ou seconde action : la mise en garde ne change pas.
+        Assert.Contains(mayProtect, await QuestionFor(Windows().AddFile(exe), exe), StringComparison.Ordinal);
+        Assert.Contains(mayProtect, await QuestionFor(Windows().Refuse(exe), exe), StringComparison.Ordinal);
+        Assert.Contains(mayProtect, await QuestionFor(Windows(), exe[..^4]), StringComparison.Ordinal);
+        Assert.Contains(mayProtect, await QuestionFor(Windows(), $"{exe[..^4]} --ouvre autre.exe"), StringComparison.Ordinal);
+        Assert.Contains(mayProtect, await QuestionFor(Windows(), @"%LOCALAPPDATA%\Avast\AvastUI.exe"), StringComparison.Ordinal);
+        Assert.Contains(mayProtect, await QuestionFor(Windows(), @"D:\Avast\AvastUI.exe"), StringComparison.Ordinal);
+        Assert.Contains(mayProtect, await QuestionFor(Windows(), exe, @"C:\Program Files\Avast Software\Avast\autre.exe"), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Third_party_logon_tasks_are_disabled_one_by_one_never_windows_ones_and_reenabled_on_revert()
     {
         static Dictionary<string, object?> Task(string path, string name, string exe) => new()

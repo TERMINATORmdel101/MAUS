@@ -13,7 +13,7 @@ public sealed class DisplayModule : IAuditModule
 {
     private static string GlobalCategory => T("Réglages graphiques de Windows");
     private const string DirectXPreferencesKey = @"Software\Microsoft\DirectX\UserGpuPreferences";
-    private static string SettingsLinks => T("Paramètres > Système > Écran (ms-settings:display) et Graphiques (ms-settings:display-advancedgraphics)");
+    private static string SettingsLinks => T("Paramètres > Système > Écran, et sa page « Graphiques »");
 
     // Pages des Paramètres ouvertes par le bouton « Ouvrir dans Windows » (Microsoft Learn, « Launch Windows Settings »).
     internal const string DisplayPage = "ms-settings:display";

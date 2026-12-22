@@ -31,9 +31,11 @@ public sealed class PrivacyModule : IFixableModule
 
         var findings = new List<Finding>
         {
-            PrivacyRegistryChecks.DiagnosticData(registry, windows),
+            windows.IsEnterpriseOrEducation
+                ? PrivacyRegistryChecks.DiagnosticData(registry, windows).OfferFix(context)
+                : PrivacyRegistryChecks.DiagnosticData(registry, windows),
             PrivacySystemChecks.DiagTrack(context.Cim),
-            PrivacyRegistryChecks.DiagnosticLogs(registry, windows),
+            PrivacyRegistryChecks.DiagnosticLogs(registry, windows).OfferFix(context),
         };
 
         cancellationToken.ThrowIfCancellationRequested();
@@ -50,13 +52,17 @@ public sealed class PrivacyModule : IFixableModule
         findings.Add(PrivacyRegistryChecks.TipsAndSilentApps(registry));
         findings.Add(PrivacyRegistryChecks.StartRecommendations(registry, windows));
         findings.Add(PrivacyRegistryChecks.LockScreenTips(registry));
-        findings.Add(PrivacyRegistryChecks.WebSearch(registry, windows));
+        findings.Add(PrivacyRegistryChecks.WebSearch(registry, windows).OfferFix(
+            context,
+            T(" Si ce réglage n'existe pas encore sur votre PC, MAUS peut couper les suggestions web d'une autre façon.")));
         findings.Add(PrivacyRegistryChecks.SearchHighlights(registry, policiesHonored));
         findings.Add(PrivacyRegistryChecks.ActivityHistory(registry, windows));
 
         cancellationToken.ThrowIfCancellationRequested();
         findings.Add(PrivacySystemChecks.Copilot(context.Packages));
-        findings.Add(PrivacySystemChecks.Recall(context.Cim, registry, windows));
+        findings.Add(PrivacySystemChecks.Recall(context.Cim, registry, windows).OfferFix(
+            context,
+            T(" MAUS peut aussi le faire pour vous. Attention : cela supprime les instantanés déjà enregistrés ; une confirmation est demandée.")));
 
         cancellationToken.ThrowIfCancellationRequested();
         findings.Add(PrivacySystemChecks.DeliveryOptimization(context.Cim, registry, windows));

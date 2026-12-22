@@ -50,7 +50,7 @@ public class SecurityTradeoffModuleTests
         Assert.Equal(Severity.High, mitigations.Severity);
         Assert.True(mitigations.Fixable);
         Assert.Contains("Spectre variante 2 et Meltdown", mitigations.Current, StringComparison.Ordinal);
-        Assert.Contains("Supprimer", mitigations.Advice, StringComparison.Ordinal);
+        Assert.StartsWith("Retirer ce réglage", mitigations.Advice, StringComparison.Ordinal);
     }
 
     [Fact]

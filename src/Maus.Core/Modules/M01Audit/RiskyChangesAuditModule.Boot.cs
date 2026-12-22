@@ -1,3 +1,4 @@
+using Maus.Core.Fixes;
 using Maus.Core.Platform;
 using static Maus.Core.Localization.Texts;
 
@@ -38,17 +39,34 @@ public sealed partial class RiskyChangesAuditModule
 
         if (alwaysOff)
         {
+            // Réglage déjà remis (OptIn, OptOut ou AlwaysOn) alors que le démarrage en cours est encore sans DEP : il ne reste qu'à redémarrer.
+            var restored = DepOnModes.Contains(nx, StringComparer.OrdinalIgnoreCase);
             return DepCheck.Deviation(
                 T("toujours désactivée (AlwaysOff)"),
                 expected,
                 explanation,
-                T("Rétablir la valeur OptIn dans la configuration de démarrage (bcdedit /set {current} nx OptIn), puis redémarrer."));
+                T("Remettre cette protection.") + " " + SuspendBitLockerFirst + (restored ? RestartOnly : BootCommands("bcdedit /set {current} nx OptIn")));
         }
 
         return policy is null && nx is null
             ? DepCheck.Unknown(T("Réglage de la DEP illisible."))
             : DepCheck.Compliant(DepLabel(policy, nx), expected, explanation);
     }
+
+    /// <summary>Valeurs de <c>nx</c> qui gardent la DEP active (Microsoft Learn, « BCDEdit /set »).</summary>
+    private static readonly string[] DepOnModes = ["OptIn", "OptOut", "AlwaysOn"];
+
+    /// <summary>
+    /// <c>nx</c>, <c>testsigning</c> et <c>nointegritychecks</c> font partie des réglages de démarrage que BitLocker contrôle par défaut
+    /// (Microsoft Learn, « BCD settings and BitLocker ») : les changer peut faire demander la clé de récupération au redémarrage. Les
+    /// réglages d'horloge n'en font pas partie.
+    /// </summary>
+    private static string SuspendBitLockerFirst => T("Si BitLocker chiffre le disque de Windows, suspendez-le d'abord (voir Module 8).");
+
+    private static string RestartOnly => T(" Le réglage est déjà remis pour le prochain démarrage : il ne reste qu'à redémarrer le PC.");
+
+    /// <summary>Un réglage de démarrage ne se change que par une commande : la marche à suivre, à la suite du conseil.</summary>
+    private static string BootCommands(params string[] commands) => AdviceTexts.AdminCommands(commands) + T(" Redémarrez ensuite le PC.");
 
     private static string DepLabel(long? policy, string? nx) => policy switch
     {
@@ -74,15 +92,19 @@ public sealed partial class RiskyChangesAuditModule
             return DriverSigningCheck.AdminRequired();
         }
 
+        // Élément encore actif dans ce démarrage, mais déjà retiré de la configuration : sa commande échouerait, il suffit de redémarrer.
         var issues = new List<string>();
+        var commands = new List<string>();
         if (tokens.Contains("TESTSIGNING") || (bcd is not null && BcdEditParser.IsYes(bcd, "testsigning")))
         {
             issues.Add(T("mode test (testsigning)"));
+            AddCommand("testsigning");
         }
 
         if (tokens.Contains("DISABLE_INTEGRITY_CHECKS") || (bcd is not null && BcdEditParser.IsYes(bcd, "nointegritychecks")))
         {
             issues.Add(T("contrôles d'intégrité désactivés (nointegritychecks)"));
+            AddCommand("nointegritychecks");
         }
 
         return issues.Count == 0
@@ -91,7 +113,15 @@ public sealed partial class RiskyChangesAuditModule
                 Join(issues),
                 expected,
                 explanation,
-                T("Supprimer testsigning et nointegritychecks de la configuration de démarrage (en suspendant BitLocker au préalable, voir Module 8), puis redémarrer."));
+                T("Remettre cette vérification.") + " " + SuspendBitLockerFirst + (commands.Count == 0 ? RestartOnly : BootCommands([.. commands])));
+
+        void AddCommand(string element)
+        {
+            if (bcd is null || BcdEditParser.ReadFlag(bcd, element) != false)
+            {
+                commands.Add("bcdedit /deletevalue " + element);
+            }
+        }
     }
 
     private static Finding DetectTimerTweaks(IReadOnlyDictionary<string, string>? bcd, bool elevated)
@@ -106,8 +136,8 @@ public sealed partial class RiskyChangesAuditModule
                 : TimerCheck.AdminRequired();
         }
 
-        var flags = TimerTweaks.Select(t => (t.Label, Value: BcdEditParser.ReadFlag(bcd, t.Element))).ToList();
-        var tweaks = flags.Where(f => f.Value == true).Select(f => f.Label).ToList();
+        var flags = TimerTweaks.Select(t => (t.Element, t.Label, Value: BcdEditParser.ReadFlag(bcd, t.Element))).ToList();
+        var tweaks = flags.Where(f => f.Value == true).ToList();
         var unrecognized = flags.Where(f => f.Value is null).Select(f => f.Label).ToList();
         if (tweaks.Count == 0 && unrecognized.Count > 0)
         {
@@ -118,10 +148,10 @@ public sealed partial class RiskyChangesAuditModule
         return tweaks.Count == 0
             ? TimerCheck.Compliant(expected, expected, explanation)
             : TimerCheck.Deviation(
-                Join(tweaks),
+                Join(tweaks.Select(f => f.Label)),
                 expected,
                 explanation,
-                T("Supprimer ces valeurs de la configuration de démarrage (bcdedit /deletevalue), puis redémarrer."));
+                T("Revenir aux réglages d'horloge de Windows.") + BootCommands([.. tweaks.Select(f => "bcdedit /deletevalue " + f.Element)]));
     }
 
     private static Finding DetectSecureBoot(IRegistryReader registry)

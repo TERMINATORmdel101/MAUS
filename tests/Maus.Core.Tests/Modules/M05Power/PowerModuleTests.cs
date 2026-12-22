@@ -101,6 +101,21 @@ public class PowerModuleTests
         Assert.DoesNotContain(findings, f => f.Id == "M05.power-mode-ac");
     }
 
+    /// <summary>Windows nomme sa page d'alimentation autrement sur un PC sans batterie.</summary>
+    [Theory]
+    [InlineData(FormFactor.Desktop, false, "Paramètres > Système > Marche/Arrêt")]
+    [InlineData(FormFactor.Desktop, true, "Paramètres > Système > Batterie et alimentation")]
+    [InlineData(FormFactor.Laptop, true, "Paramètres > Système > Batterie et alimentation")]
+    [InlineData(FormFactor.Laptop, false, "Paramètres > Système > Batterie et alimentation")]
+    public async Task Advice_names_the_power_page_as_windows_does(FormFactor formFactor, bool hasBattery, string expected)
+    {
+        var hardware = HybridDesktop with { FormFactor = formFactor, HasBattery = hasBattery };
+
+        var plan = Get(await Run(new FakePowerPlatform { ActiveScheme = PowerSchemes.PowerSaver, EfficiencyClasses = 2 }, hardware), "M05.power-plan");
+
+        Assert.Contains(expected, plan.Advice, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
@@ -465,6 +480,32 @@ public class PowerModuleTests
         Assert.Equal(FindingStatus.Ok, ultimate.Status);
         Assert.Contains("Performances optimales", ultimate.Expected, StringComparison.Ordinal); // Un mode accepté est cité dans ce qui est attendu.
         Assert.DoesNotContain("Performances optimales", balanced.Expected, StringComparison.Ordinal);
+    }
+
+    /// <summary>Un mode accepté est cité dans ce qui est attendu, et l'explication ne le dit pas absent.</summary>
+    [Theory]
+    [InlineData(true, false, "Haute performance")]
+    [InlineData(true, true, "Performances optimales")]
+    [InlineData(false, false, "Haute performance")]
+    [InlineData(false, true, "Performances optimales")]
+    public async Task Accepted_faster_plan_is_named_in_what_is_expected(bool hybrid, bool ultimate, string name)
+    {
+        // Veille moderne : le mode actif n'est pas celui que powercfg a listé.
+        var commands = new FakeCommands().Answer("powercfg /list", EnglishBalancedOnlyList);
+        var platform = new FakePowerPlatform
+        {
+            ActiveScheme = ultimate ? PowerSchemes.UltimatePerformance : PowerSchemes.HighPerformance,
+            EfficiencyClasses = hybrid ? 2 : 1,
+            Capabilities = FakePowerPlatform.Caps(aoAc: !hybrid, s3: hybrid),
+        };
+
+        var findings = await Run(platform, hybrid ? HybridDesktop : Desktop, commands: commands);
+
+        var plan = Get(findings, "M05.power-plan");
+        Assert.Equal(hybrid ? "PC fixe, processeur Intel hybride" : "PC fixe en veille moderne", Get(findings, "M05.profile").Current);
+        Assert.Equal(FindingStatus.Ok, plan.Status);
+        Assert.Contains(name, plan.Expected, StringComparison.Ordinal);
+        Assert.DoesNotContain("n'expose pas", plan.Explanation, StringComparison.Ordinal);
     }
 
     [Fact]

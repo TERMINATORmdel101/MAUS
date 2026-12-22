@@ -16,6 +16,7 @@ public sealed class StartupAppsModule : Fixes.IFixableModule
     internal const string RunPath = @"Software\Microsoft\Windows\CurrentVersion\Run";
     internal const string RunOncePath = @"Software\Microsoft\Windows\CurrentVersion\RunOnce";
     internal const string Wow64RunPath = @"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Run";
+    internal const string Wow64RunOncePath = @"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\RunOnce";
     internal const string ApprovedPath = @"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved";
     internal const string StoreTasksPath = @"Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppModel\SystemAppData";
     internal const string ServicesQuery = "SELECT Name, DisplayName, PathName, StartMode FROM Win32_Service WHERE StartMode = 'Auto'";
@@ -31,7 +32,7 @@ public sealed class StartupAppsModule : Fixes.IFixableModule
     private static string SuspiciousCategory => T("Suspect");
     private static string MeasureCategory => T("Mesure du démarrage");
     private static string OtherSourcesCategory => T("Autres lancements automatiques");
-    private static string SettingsAdvice => T("Réglage : Paramètres > Applications > Démarrage (ms-settings:startupapps).");
+    private static string SettingsAdvice => T("Réglage : Paramètres > Applications > Démarrage.");
 
     /// <summary>Page « Applications > Démarrage » des Paramètres (Microsoft Learn, « Launch Windows Settings »).</summary>
     internal const string StartupAppsPage = "ms-settings:startupapps";
@@ -44,6 +45,7 @@ public sealed class StartupAppsModule : Fixes.IFixableModule
         new("hklm-run32", T("registre de la machine, programmes 32 bits (WOW6432Node\\Run)"), RegistryHive.LocalMachine, Wow64RunPath, "Run32"),
         new("hkcu-runonce", T("exécution unique de l'utilisateur (RunOnce)"), RegistryHive.CurrentUser, RunOncePath, null),
         new("hklm-runonce", T("exécution unique de la machine (RunOnce)"), RegistryHive.LocalMachine, RunOncePath, null),
+        new("hklm-runonce32", T("exécution unique de la machine, programmes 32 bits (WOW6432Node\\RunOnce)"), RegistryHive.LocalMachine, Wow64RunOncePath, null),
     ];
 
     /// <summary>Sources des entrées de démarrage : l'identifiant d'une entrée commence par « M12.&lt;source&gt;- » (« M12.hkcu-run-… »).</summary>
@@ -140,7 +142,7 @@ public sealed class StartupAppsModule : Fixes.IFixableModule
             });
         }
 
-        changes.AddRange(PlanLogonTasks(context.Cim, byId));
+        changes.AddRange(PlanLogonTasks(context, windowsDirectory, byId));
         return changes;
     }
 
@@ -148,7 +150,7 @@ public sealed class StartupAppsModule : Fixes.IFixableModule
     /// Une correction par tâche tierce lancée à l'ouverture de session : la désactiver (jamais la supprimer), comme la case
     /// « Désactiver » du Planificateur de tâches. Jamais pré-cochée : MAUS ne sait pas à quoi sert la tâche (souvent une mise à jour).
     /// </summary>
-    private static List<Fixes.PlannedChange> PlanLogonTasks(ICimReader cim, Dictionary<string, Finding> byId)
+    private List<Fixes.PlannedChange> PlanLogonTasks(AuditContext context, string windowsDirectory, Dictionary<string, Finding> byId)
     {
         const string findingId = "M12.logon-tasks";
         if (!byId.TryGetValue(findingId, out var finding) || !finding.Fixable)
@@ -159,7 +161,7 @@ public sealed class StartupAppsModule : Fixes.IFixableModule
         IReadOnlyList<CimRow> rows;
         try
         {
-            rows = cim.Query(TasksQuery, TaskSchedulerScope);
+            rows = context.Cim.Query(TasksQuery, TaskSchedulerScope);
         }
         catch (Exception ex) when (ex is MausAccessDeniedException or DataSourceUnavailableException)
         {
@@ -182,12 +184,27 @@ public sealed class StartupAppsModule : Fixes.IFixableModule
                 Category = finding.Category,
                 Effect = Fixes.ChangeEffect.SignOut,
                 Recommended = false,
-                EngineQuestion = IsSecuritySoftware(Catalog.Value.Match(t.Name, t.Command is null ? null : StartupParsers.FileNameOf(StartupParsers.SplitCommand(t.Command).Executable), null))
-                    ? T("Désactiver la tâche planifiée : {0} ? Elle appartient à un logiciel de sécurité : il peut ne plus vous protéger dès l'ouverture de session.", Fixes.SensitiveSettings.Shown(t.Name))
-                    : null,
+                EngineQuestion = !IsSecuritySoftware(Catalog.Value.Match(t.Name, t.Command is null ? null : StartupParsers.FileNameOf(StartupParsers.SplitCommand(t.Command).Executable), null)) ? null
+                    : IsProgramGone(context.Files, t, windowsDirectory) ? T("Désactiver la tâche planifiée : {0} ? Elle porte le nom d'un logiciel de sécurité, mais le programme qu'elle doit lancer n'est plus à l'endroit indiqué : elle ne lance plus rien.", Fixes.SensitiveSettings.Shown(t.Name))
+                    : T("Désactiver la tâche planifiée : {0} ? Elle appartient à un logiciel de sécurité : il peut ne plus vous protéger dès l'ouverture de session.", Fixes.SensitiveSettings.Shown(t.Name)),
                 Writes = [new Fixes.SettingWrite(Fixes.SettingKey.ScheduledTask(t.TaskPath, t.TaskName), Fixes.SettingValue.Bool(false))],
             })
             .ToList();
+    }
+
+    /// <summary>
+    /// Même règle que pour une entrée de démarrage. Une tâche peut aussi avoir plusieurs actions, ou tourner sous un autre compte, pour qui
+    /// une variable (%LOCALAPPDATA%) désigne un autre dossier : dans ces cas, l'absence n'est pas sûre.
+    /// </summary>
+    private bool IsProgramGone(IFileSystemReader files, LogonTaskInfo task, string windowsDirectory)
+    {
+        if (!task.SingleAction || task.Command is not { } command || command.Contains('%', StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        var (executable, _, uncertain) = ReadProgram(files, command);
+        return !uncertain && IsOrphan(files, executable, windowsDirectory);
     }
 
     /// <summary>Le nom seul suffit ici : au pire, la confirmation du moteur est posée pour un programme qui imite ce nom.</summary>
@@ -229,19 +246,12 @@ public sealed class StartupAppsModule : Fixes.IFixableModule
                 var approval = source.ApprovedKey is null
                     ? new ApprovalState(true, null)
                     : StartupParsers.ParseApproval(ReadApproval(registry, source.Hive, source.ApprovedKey, name));
-                var expanded = _environment.Expand(command);
-                var refused = false;
-                var (executable, arguments) = StartupParsers.SplitCommand(expanded, path =>
-                {
-                    var present = SafeExists(files, path);
-                    refused |= present is null;
-                    return present == true;
-                });
+                var (executable, arguments, uncertain) = ReadProgram(files, command);
                 entries.Add(new StartupEntry(source.Id, source.Label, name, name, command, executable, arguments, approval, source.ApprovedKey is null, null, null)
                 {
                     ApprovalHive = source.Hive,
                     ApprovalKey = source.ApprovedKey,
-                    ProgramUncertain = refused || StartupParsers.IsAmbiguous(expanded, executable),
+                    ProgramUncertain = uncertain,
                 });
             }
         }
@@ -249,6 +259,20 @@ public sealed class StartupAppsModule : Fixes.IFixableModule
         {
             findings.Add(Finding.AdminRequired($"M12.source-{source.Id}", T("Lecture du {0}", source.Label), OtherSourcesCategory));
         }
+    }
+
+    /// <summary>Programme et arguments d'une commande, et si MAUS peut s'être trompé de programme (<see cref="StartupEntry.ProgramUncertain"/>).</summary>
+    private (string Executable, string Arguments, bool Uncertain) ReadProgram(IFileSystemReader files, string command)
+    {
+        var expanded = _environment.Expand(command);
+        var refused = false;
+        var (executable, arguments) = StartupParsers.SplitCommand(expanded, path =>
+        {
+            var present = SafeExists(files, path);
+            refused |= present is null;
+            return present == true;
+        });
+        return (executable, arguments, refused || StartupParsers.IsAmbiguous(expanded, executable));
     }
 
     /// <summary>Valeur <c>StartupApproved</c> d'une entrée, lue aussi par le Module 1 ; <c>null</c> si elle est absente ou illisible (entrée active).</summary>
@@ -365,7 +389,9 @@ public sealed class StartupAppsModule : Fixes.IFixableModule
 
         var suspicion = executable is null ? null : StartupParsers.SuspicionReason(executable, entry.Arguments, company);
 
-        var orphan = IsOrphan(files, executable, windowsDirectory);
+        var absent = IsOrphan(files, executable, windowsDirectory);
+        var orphan = absent && !entry.ProgramUncertain;
+        var uncertain = absent && entry.ProgramUncertain;
         var displayName = match is { } catalogued
             ? T(catalogued.App.Name)
             : string.IsNullOrWhiteSpace(product) ? entry.PackageName ?? entry.Name : product.Trim();
@@ -381,15 +407,16 @@ public sealed class StartupAppsModule : Fixes.IFixableModule
                     ? T("désactivé le {0}", date.ToLocalTime().ToString("d", Culture))
                     : T("désactivé");
         // Programme effacé : son éditeur ne peut plus être lu, et c'est le fait utile à montrer (l'entrée ne lance plus rien).
-        var publisher = orphan
-            ? T("programme introuvable")
+        var publisher = orphan ? T("programme introuvable")
+            : uncertain ? T("programme non vérifié")
             : company ?? (isStore ? T("application du Store") : executable is null ? null : T("éditeur inconnu"));
 
         var explanation = T("Source : {0}. Commande : {1}.", entry.SourceLabel, entry.Command);
         string? reason = null;
         if (match is { } known)
         {
-            reason = T(" En le désactivant, vous perdez : {0}.", T(known.Family.Loses));
+            // Une entrée qui ne lance plus rien ne fait rien perdre.
+            reason = orphan ? null : T(" En le désactivant, vous perdez : {0}.", T(known.Family.Loses));
             explanation += reason;
         }
         else
@@ -398,7 +425,7 @@ public sealed class StartupAppsModule : Fixes.IFixableModule
         }
 
         var (status, severity, expected, advice, fixable, category, settingsPage) =
-            Verdict(entry, match?.Family, suspicion, orphan, enabled, isStore);
+            Verdict(entry, uncertain ? null : match?.Family, suspicion, orphan, enabled, isStore);
         if (suspicion is not null)
         {
             reason = T(" Signal d'alerte : {0}.", suspicion);
@@ -418,6 +445,12 @@ public sealed class StartupAppsModule : Fixes.IFixableModule
             // Le signal d'alerte reste la raison, comme il reste le verdict.
             reason = suspicion is null ? gone : reason;
         }
+        else if (uncertain)
+        {
+            var unsure = T(" MAUS n'a pas trouvé le programme visé, mais il n'est pas sûr d'avoir bien lu son chemin : l'entrée peut encore servir.");
+            explanation += unsure;
+            reason = suspicion is null ? unsure : reason;
+        }
         else if (unread)
         {
             explanation += T(" MAUS n'a pas pu vérifier si le programme visé existe encore : Windows a refusé de lire son chemin.");
@@ -435,6 +468,9 @@ public sealed class StartupAppsModule : Fixes.IFixableModule
             Status = status,
             Severity = severity,
             Current = publisher is null ? state : $"{state} · {publisher}",
+
+            // Ce programme était autrefois dit introuvable : une marque « voulu » posée sur ce texte tient toujours.
+            FormerCurrent = uncertain ? $"{state} · {T("programme introuvable")}" : null,
             Expected = expected,
             Explanation = explanation,
             Reason = reason?.Trim(),

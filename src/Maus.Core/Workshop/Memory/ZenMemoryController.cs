@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using static Maus.Core.Localization.Texts;
 
 namespace Maus.Core.Workshop.Memory;
 
@@ -191,10 +192,8 @@ public static class ZenMemoryController
         }
         else
         {
-            // Un des deux registres porte la vraie valeur, l'autre la valeur par défaut.
-            var r0 = Reg(0x50260);
-            var r1 = Reg(0x50264);
-            var rfc = r0 != r1 ? (r0 != 0x21060138 ? r0 : r1) : r0;
+            // En DDR4, un registre par emplacement, choisi de la même façon (ZenStates-Core, Ddr4Timings.cs, relevé le 22/12/2026).
+            var rfc = OfPopulatedSlot([Reg(0x50260), 0, Reg(0x50264)], unset: 0x21060138);
             if (rfc != 0)
             {
                 timings.Add(new MemoryTiming("tRFC", TimingGroup.Secondary, (int)Bits(rfc, 10, 0), Ns((int)Bits(rfc, 10, 0))));
@@ -209,6 +208,8 @@ public static class ZenMemoryController
         var refresh = Reg(0x5012C);
         var fgr = Bits(refresh, 18, 16);
 
+        // DDR4 : mêmes codes que le champ A8:A6 du registre MR3 des barrettes ; 5 et 6 passent d'un rythme à l'autre en cours de route, les
+        // autres sont réservés. ZenStates-Core (Ddr4Timings.cs) et CoreFreq (x86_64/amd_reg.h, AutoRef_DDR4) concordent, relevé le 22/12/2026.
         // DDR5 : bit 1 = rafraîchissement par banque, bit 19 = rafraîchissement de toutes les banques gardé en plus (mode mixte).
         var refreshMode = ddr5
             ? (Bits(refresh, 1, 1), Bits(refresh, 19, 19)) switch
@@ -217,7 +218,15 @@ public static class ZenMemoryController
                 (_, 0) => "per-bank",
                 _ => "mixed",
             }
-            : fgr < 2 ? "normal" : fgr == 2 ? "FGR 2x" : "FGR 4x";
+            : fgr switch
+            {
+                0 => "normal",
+                1 => "FGR 2x",
+                2 => "FGR 4x",
+                5 => "FGR 1x/2x",
+                6 => "FGR 1x/4x",
+                _ => T("code {0} non reconnu", fgr),
+            };
 
         var settings = new ControllerSettings(
             GearDownMode: Bits(ratioRegister, ddr5 ? 18 : 11, ddr5 ? 18 : 11) == 1,

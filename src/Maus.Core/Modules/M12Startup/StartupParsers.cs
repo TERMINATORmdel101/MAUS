@@ -11,7 +11,11 @@ namespace Maus.Core.Modules.M12Startup;
 internal sealed record ApprovalState(bool Enabled, DateTime? DisabledOnUtc);
 
 /// <summary>Tâche planifiée tierce lancée à l'ouverture de session : chemin dans la bibliothèque et commande.</summary>
-internal sealed record LogonTaskInfo(string Name, string? Command, string TaskPath = @"\", string TaskName = "");
+internal sealed record LogonTaskInfo(string Name, string? Command, string TaskPath = @"\", string TaskName = "")
+{
+    /// <summary>La tâche ne fait rien d'autre que lancer <see cref="Command"/>.</summary>
+    public bool SingleAction { get; init; }
+}
 
 /// <summary>Tâche planifiée tierce activée, quel que soit son déclencheur, et chaque programme qu'elle lance avec ses arguments.</summary>
 internal sealed record TaskActionsInfo(string Name, IReadOnlyList<(string Executable, string Arguments)> Actions);
@@ -132,13 +136,14 @@ internal static partial class StartupParsers
 
     /// <summary>
     /// Vrai si la commande, sans guillemets et avec des espaces, a été coupée sans extension de programme reconnue : l'exécutable retenu peut
-    /// n'être que le début du chemin (« C:\Program »). À n'utiliser que si cet exécutable est absent.
+    /// n'être que le début du chemin (« C:\Program »). Vrai aussi si l'exécutable retenu contient un commutateur (« C:\Outil\lance --ouvre
+    /// outil.exe ») : l'extension reconnue peut être celle d'un argument. À n'utiliser que si cet exécutable est absent.
     /// </summary>
     public static bool IsAmbiguous(string? command, string executable)
     {
         var text = command?.Trim() ?? string.Empty;
         return text.Length > 0 && text[0] != '"' && text.Contains(' ', StringComparison.Ordinal)
-            && (text.Length > MaxCommandLength || !UnquotedExecutable().IsMatch(executable));
+            && (text.Length > MaxCommandLength || !UnquotedExecutable().IsMatch(executable) || SwitchInPath().IsMatch(executable));
     }
 
     /// <summary>Nom de fichier d'un chemin, sans lever d'exception sur les caractères invalides.</summary>
@@ -390,7 +395,7 @@ internal static partial class StartupParsers
 
         var taskName = task.GetString("TaskName") ?? string.Empty;
         var name = $"{path}{taskName}".TrimStart('\\');
-        return new LogonTaskInfo(name, string.IsNullOrEmpty(command) ? null : command, path, taskName);
+        return new LogonTaskInfo(name, string.IsNullOrEmpty(command) ? null : command, path, taskName) { SingleAction = task.GetRows("Actions").Count == 1 };
     }
 
     /// <summary>Instance <c>MSFT_ScheduledTask</c> : programmes lancés par une tâche activée hors dossier <c>\Microsoft\</c>, sinon <c>null</c>.</summary>
@@ -496,6 +501,9 @@ internal static partial class StartupParsers
 
     [GeneratedRegex(@"^(?<exe>.+?\.(?:exe|com|bat|cmd|vbs|vbe|js|jse|wsf|ps1|hta|scr|lnk))(?=[\s,]|$)(?<args>.*)$", RegexOptions.IgnoreCase)]
     private static partial Regex UnquotedExecutable();
+
+    [GeneratedRegex(@"\s(?:--?|/)\w")]
+    private static partial Regex SwitchInPath();
 
     [GeneratedRegex(@"^\{?[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\}?$", RegexOptions.IgnoreCase)]
     private static partial Regex GuidLike();

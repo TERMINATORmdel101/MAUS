@@ -485,7 +485,9 @@ public class RiskyChangesAuditModuleTests
         pc.Registry.Set(Hklm, @"SOFTWARE\Policies\Microsoft\WindowsFirewall\DomainProfile", "EnableFirewall", 0);
         pc.Cim.Answer(RiskyChangesAuditModule.FirewallProfileQuery, CimScopes.StandardCimv2, M01Pc.Profile("Domain", 1), M01Pc.Profile("Private", 0), M01Pc.Profile("Public", 1));
 
-        Assert.Equal(FindingStatus.Problem, (await pc.RunAsync("M01.firewall")).Status);
+        var finding = await pc.RunAsync("M01.firewall");
+        Assert.Equal(FindingStatus.Problem, finding.Status);
+        Assert.Equal("Si personne ne l'a voulu, signalez-le au service informatique qui gère ce PC.", finding.Advice);
     }
 
     [Fact]
@@ -1181,6 +1183,68 @@ public class RiskyChangesAuditModuleTests
         Assert.Equal((status, current), (finding.Status, finding.Current));
         Assert.DoesNotContain("onglet Corrections", finding.Advice, StringComparison.Ordinal);
         Assert.Equal("Si personne ne l'a voulu, signalez-le au service informatique qui gère ce PC.", finding.Advice);
+        Assert.DoesNotContain("retirer ce réglage", finding.Explanation, StringComparison.Ordinal);
+    }
+
+    /// <summary>Gestion du PC illisible : MAUS n'y corrige rien non plus, le conseil le dit au lieu d'annoncer une correction.</summary>
+    [Theory]
+    [InlineData("M01.defender-realtime", true)]
+    [InlineData("M01.defender-realtime", false)]
+    [InlineData("M01.firewall", true)]
+    public async Task When_the_management_of_the_pc_is_unknown_no_fix_is_announced(string id, bool active)
+    {
+        var pc = new M01Pc { ManagementUnknown = true };
+        pc.Registry
+            .Set(Hklm, @"SOFTWARE\Policies\Microsoft\Windows Defender\Real-Time Protection", "DisableRealtimeMonitoring", 1)
+            .Set(Hklm, @"SOFTWARE\Policies\Microsoft\WindowsFirewall\PublicProfile", "EnableFirewall", 0);
+        pc.Cim.Answer(RiskyChangesAuditModule.DefenderStatusQuery, CimScopes.Defender, new Dictionary<string, object?> { ["RealTimeProtectionEnabled"] = active, ["IsTamperProtected"] = true });
+
+        var finding = await pc.RunAsync(id);
+
+        Assert.True(finding.Status is FindingStatus.Warning or FindingStatus.Problem);
+        Assert.StartsWith("MAUS n'a pas pu lire si ce PC est géré", finding.Advice, StringComparison.Ordinal);
+        Assert.DoesNotContain("onglet Corrections", finding.Advice, StringComparison.Ordinal);
+        Assert.DoesNotContain("retirer ce réglage", finding.Explanation, StringComparison.Ordinal);
+    }
+
+    /// <summary>Gestion illisible : le réseau coupé hors stratégie se réactive dans Windows, le conseil dit où.</summary>
+    [Theory]
+    [InlineData(1, false)]
+    [InlineData(0, true)]
+    public async Task A_network_turned_off_by_hand_keeps_its_way_back_when_the_management_is_unknown(ushort publicNetwork, bool shown)
+    {
+        var pc = new M01Pc { ManagementUnknown = true };
+        pc.Registry.Set(Hklm, @"SOFTWARE\Policies\Microsoft\WindowsFirewall\DomainProfile", "EnableFirewall", 0);
+        pc.Cim.Answer(RiskyChangesAuditModule.FirewallProfileQuery, CimScopes.StandardCimv2, M01Pc.Profile("Domain", 0), M01Pc.Profile("Private", 1), M01Pc.Profile("Public", publicNetwork));
+
+        var finding = await pc.RunAsync("M01.firewall");
+
+        Assert.StartsWith("MAUS n'a pas pu lire si ce PC est géré", finding.Advice, StringComparison.Ordinal);
+        Assert.Equal(shown, finding.Advice!.EndsWith("réactivez-le dans Sécurité Windows > Pare-feu et protection du réseau.", StringComparison.Ordinal));
+        Assert.DoesNotContain("onglet Corrections", finding.Advice, StringComparison.Ordinal);
+    }
+
+    /// <summary>Le conseil du pare-feu se passe du nom technique et n'annonce l'onglet Corrections que si MAUS a une correction à y proposer.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task The_firewall_advice_is_said_in_plain_words(bool policy)
+    {
+        var pc = new M01Pc();
+        pc.Cim.Answer(RiskyChangesAuditModule.FirewallProfileQuery, CimScopes.StandardCimv2, M01Pc.Profile("Domain", 1), M01Pc.Profile("Private", 1), M01Pc.Profile("Public", 0));
+        if (policy)
+        {
+            pc.Registry.Set(Hklm, @"SOFTWARE\Policies\Microsoft\WindowsFirewall\PublicProfile", "EnableFirewall", 0);
+        }
+
+        var findings = await pc.RunAsync();
+        var finding = findings.Single(f => f.Id == "M01.firewall");
+
+        Assert.Equal(FindingStatus.Problem, finding.Status);
+        Assert.DoesNotContain("EnableFirewall", finding.Advice, StringComparison.Ordinal);
+        Assert.Contains("Sécurité Windows > Pare-feu et protection du réseau", finding.Advice, StringComparison.Ordinal);
+        Assert.Equal(policy, finding.Advice!.Contains("onglet Corrections", StringComparison.Ordinal));
+        Assert.Equal(policy, pc.Module.Plan(pc.CreateContext(), findings).Any(c => c.Id == "M01.firewall"));
     }
 
     [Theory]

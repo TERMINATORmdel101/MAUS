@@ -18,7 +18,7 @@ public sealed partial class GpuDriverModule
                 Id = hags.Id,
                 ModuleId = Id,
                 Title = T("Activer la planification GPU à accélération matérielle (HAGS)"),
-                Description = T("Requise pour DLSS Frame Generation sur votre carte. Valeur HwSchMode = 2, non documentée par Microsoft mais écrite par l'application Paramètres."),
+                Description = T("Requise pour DLSS Frame Generation sur votre carte. MAUS écrit la même valeur que l'application Paramètres ; Microsoft ne la documente pas."),
                 Category = SettingsCategory,
                 Gain = T("DLSS Frame Generation devient disponible dans les jeux compatibles."),
                 Effect = ChangeEffect.Restart,

@@ -84,6 +84,19 @@ public class HelpSummaryTests
         Assert.Contains("iPhone de [utilisateur], [nom-du-pc]", text, StringComparison.Ordinal);
     }
 
+    /// <summary>Un numéro de série n'est reconnu que s'il est annoncé : la dernière ligne ne promet pas qu'il n'en reste aucun.</summary>
+    [Fact]
+    public void Last_line_says_what_is_removed_and_asks_to_read_again()
+    {
+        var text = HelpSummary.Build(Report(F("M17.device", FindingStatus.Problem, "S/N : AB12CD34, clé EF56GH78")), Privacy);
+
+        Assert.DoesNotContain("AB12CD34", text, StringComparison.Ordinal);
+        Assert.Contains("EF56GH78", text, StringComparison.Ordinal);
+        var last = text.TrimEnd().Split(Environment.NewLine)[^1];
+        Assert.Contains("quand MAUS les reconnaît", last, StringComparison.Ordinal);
+        Assert.EndsWith("Relisez avant d'envoyer.", last, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Short_account_names_do_not_erase_ordinary_words()
     {

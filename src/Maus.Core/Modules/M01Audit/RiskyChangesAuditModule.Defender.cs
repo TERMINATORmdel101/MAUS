@@ -1,3 +1,4 @@
+using Maus.Core.Hardware;
 using Maus.Core.Platform;
 using static Maus.Core.Localization.Texts;
 
@@ -43,8 +44,11 @@ public sealed partial class RiskyChangesAuditModule
         "les constats restent affichés, mais MAUS ne proposera aucune correction sur ce PC."),
         T("En cas de doute, adressez-vous au service informatique qui gère ce PC."));
 
-    /// <summary>Sur un PC géré, MAUS ne corrige rien : le conseil sur la stratégie renvoie alors au service informatique, sans annoncer de correction.</summary>
-    private static Finding DetectRealtimeProtection(IRegistryReader registry, CimQueryResult defender, IReadOnlyList<SecurityProduct>? antivirus, bool managed)
+    /// <summary>
+    /// Sur un PC géré, ou dont la gestion n'a pas pu être lue, MAUS ne corrige rien : ni l'explication ni le conseil n'y demandent
+    /// de retirer la stratégie, et aucune correction n'est annoncée.
+    /// </summary>
+    private static Finding DetectRealtimeProtection(IRegistryReader registry, CimQueryResult defender, IReadOnlyList<SecurityProduct>? antivirus, HardwareProfile hardware)
     {
         var explanation = T("La protection en temps réel analyse chaque fichier au moment où il est ouvert ou téléchargé. " +
             "Sans elle, un logiciel malveillant peut s'exécuter sans être arrêté.");
@@ -53,9 +57,8 @@ public sealed partial class RiskyChangesAuditModule
         var realtime = defender.First?.GetBool("RealTimeProtectionEnabled");
         var thirdParty = SecurityProduct.ActiveThirdParty(antivirus);
         var policyName = T(" Réglage en cause : la stratégie DisableRealtimeMonitoring = 1.");
-        var policyAdvice = managed
-            ? ManagedPolicyAdvice
-            : T("Retirer ce réglage : MAUS le propose dans l'onglet Corrections. Sur un PC géré par une entreprise ou une école, voyez plutôt avec son service informatique.");
+        var policyAdvice = PolicyRemovalAdvice(hardware);
+        var fixesBlocked = hardware.IsManaged || hardware.ManagementUnknown;
 
         if (thirdParty is not null && realtime != true)
         {
@@ -71,7 +74,9 @@ public sealed partial class RiskyChangesAuditModule
             return RealtimeCheck.Deviation(
                 T("active, mais un réglage imposé à Windows demande de la couper"),
                 expected,
-                T("Un réglage imposé à Windows demande de couper la protection en temps réel, mais Microsoft Defender indique qu'elle reste active. Mieux vaut retirer ce réglage. ") + explanation + policyName,
+                (fixesBlocked
+                    ? T("Un réglage imposé à Windows demande de couper la protection en temps réel, mais Microsoft Defender indique qu'elle reste active. ")
+                    : T("Un réglage imposé à Windows demande de couper la protection en temps réel, mais Microsoft Defender indique qu'elle reste active. Mieux vaut retirer ce réglage. ")) + explanation + policyName,
                 policyAdvice,
                 Severity.Medium) with
             {
@@ -86,7 +91,7 @@ public sealed partial class RiskyChangesAuditModule
                 T("coupée par un réglage imposé à Windows"),
                 expected,
                 T("Microsoft Defender est coupé par un réglage imposé à Windows. Votre PC n'a plus de protection en temps réel. ") + explanation + policyName,
-                managed ? policyAdvice : policyAdvice + " " + T("Si la protection reste coupée ensuite, réactivez-la dans Sécurité Windows > Protection contre les virus et menaces.")) with
+                fixesBlocked ? policyAdvice : policyAdvice + " " + T("Si la protection reste coupée ensuite, réactivez-la dans Sécurité Windows > Protection contre les virus et menaces.")) with
             {
                 // Texte de la 0.8.8 : les marques « voulu » posées dessus valent toujours.
                 FormerCurrent = T("coupée par une stratégie (DisableRealtimeMonitoring = 1)"),

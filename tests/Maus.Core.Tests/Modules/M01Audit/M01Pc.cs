@@ -140,6 +140,9 @@ internal sealed class M01Pc
 
     public bool HardwareManaged { get; set; }
 
+    /// <summary>La gestion du PC (domaine, inscription) n'a pas pu être lue.</summary>
+    public bool ManagementUnknown { get; set; }
+
     public WindowsInfo Windows { get; set; } = new("Windows 11 Pro", "Professional", "25H2", 26200, 6584);
 
     public DateTimeOffset Now { get; } = new(2026, 9, 24, 12, 0, 0, TimeSpan.FromHours(2));
@@ -184,7 +187,7 @@ internal sealed class M01Pc
             Registry,
             Cim,
             Commands,
-            hardware: new HardwareProfile { FormFactor = FormFactor.Desktop, IsManaged = HardwareManaged },
+            hardware: new HardwareProfile { FormFactor = FormFactor.Desktop, IsManaged = HardwareManaged, ManagementUnknown = ManagementUnknown },
             windows: Windows,
             elevated: Elevated,
             now: Now,

@@ -1,4 +1,5 @@
 using System.Globalization;
+using Maus.Core.Fixes;
 using Maus.Core.Platform;
 using Microsoft.Win32;
 using static Maus.Core.Localization.Texts;
@@ -553,7 +554,8 @@ public sealed class HardwareHealthModule : IAuditModule
             Explanation = T("TRIM indique au SSD quels blocs sont libérés. Sans lui, le SSD ralentit en écriture au fil du temps et s'use plus vite."),
             Advice = enabled || !hasSsd
                 ? null
-                : T("Réactiver TRIM (commande fsutil behavior set DisableDeleteNotify 0), puis lancer une optimisation du lecteur."),
+                : T("Réactiver TRIM.") + AdviceTexts.AdminCommands("fsutil behavior set DisableDeleteNotify 0")
+                    + T(" Lancez ensuite l'optimisation du SSD : tapez « Défragmenter et optimiser les lecteurs » dans le menu Démarrer."),
         };
     }
 

@@ -49,16 +49,24 @@ public sealed partial class MemoryModule : IAuditModule
             return Result(NoData(SpeedId, SpeedTitle, SpeedCategory), NoData(ChannelId, ChannelTitle, LayoutCategory));
         }
 
-        var dimms = rows.Select((row, index) => Dimm.From(row, index + 1)).Where(d => d.CapacityBytes is not 0).ToList();
+        var repeated = Workshop.Memory.WindowsMemoryConfiguration.RepeatedSlots(rows);
+        var dimms = rows.Select((row, index) => Dimm.From(row, index + 1, repeated)).Where(d => d.CapacityBytes is not 0).ToList();
         if (dimms.Count == 0)
         {
             return Result(NoData(SpeedId, SpeedTitle, SpeedCategory), NoData(ChannelId, ChannelTitle, LayoutCategory));
         }
 
+        var channels = DetectChannels(dimms, context.Hardware, context.Cim);
+        if (dimms.Any(d => d.Slot != d.PlainSlot))
+        {
+            // Le « Constaté » citait autrefois l'emplacement sans son banc : une marque « voulu » posée sur ce texte tient toujours.
+            channels = channels with { FormerCurrent = DetectChannels([.. dimms.Select(d => d with { Slot = d.PlainSlot })], context.Hardware, context.Cim).Current };
+        }
+
         var findings = new List<Finding>
         {
             DetectSpeed(dimms, context.Hardware),
-            DetectChannels(dimms, context.Hardware, context.Cim),
+            channels,
         };
         if (DetectMixedKit(dimms) is { } mixed)
         {
@@ -478,10 +486,14 @@ public sealed partial class MemoryModule : IAuditModule
     [GeneratedRegex(@"^[0-9A-F]{4}$", RegexOptions.CultureInvariant)]
     private static partial Regex JedecCode();
 
-    /// <summary>Une barrette telle que la décrit <c>Win32_PhysicalMemory</c>, vitesses converties en MT/s.</summary>
+    /// <summary>
+    /// Une barrette telle que la décrit <c>Win32_PhysicalMemory</c>, vitesses converties en MT/s. <c>Slot</c> porte le banc quand la carte
+    /// mère nomme plusieurs emplacements pareil, comme dans « Mon PC » ; <c>PlainSlot</c>, jamais.
+    /// </summary>
     private sealed record Dimm(
         int Index,
         string Slot,
+        string PlainSlot,
         string? BankLabel,
         long? CapacityBytes,
         long? SmbiosType,
@@ -495,7 +507,7 @@ public sealed partial class MemoryModule : IAuditModule
     {
         public string TypeLabel => MemorySpeeds.TypeName(SmbiosType) ?? (SmbiosType is { } type ? T("type SMBIOS {0}", type) : T("type inconnu"));
 
-        public static Dimm From(CimRow row, int index)
+        public static Dimm From(CimRow row, int index, HashSet<string> repeated)
         {
             var locator = Clean(row.GetString("DeviceLocator"));
             var bank = Clean(row.GetString("BankLabel"));
@@ -506,6 +518,7 @@ public sealed partial class MemoryModule : IAuditModule
             var speeds = MemorySpeeds.FromRow(row, generation);
             return new Dimm(
                 index,
+                Workshop.Memory.WindowsMemoryConfiguration.SlotName(locator, bank, repeated) ?? $"n° {index}",
                 locator ?? bank ?? $"n° {index}",
                 bank,
                 row.GetInt64("Capacity"),

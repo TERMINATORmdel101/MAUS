@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Runtime.InteropServices;
+using Maus.Core.Fixes;
 using Maus.Core.Platform;
 using Microsoft.Win32;
 using static Maus.Core.Localization.Texts;
@@ -25,7 +26,7 @@ internal static class PrivacySystemChecks
     private static string DiagTrackExplanation => T("Le service « Expériences des utilisateurs connectés et télémétrie » (DiagTrack) gère l'envoi des événements et journaux de diagnostic. " +
         "Le désactiver doit couper cet envoi (à confirmer par une capture réseau) ; comme au niveau 0, les informations d'échec des mises à jour ne partent plus.");
 
-    private static string DiagTrackAdvice => T("Option avancée, que MAUS ne règle pas à votre place : le service se désactive dans services.msc. Microsoft ne recevra alors plus les informations d'échec de Windows Update (voir Module 3).");
+    private static string DiagTrackAdvice => T("Option avancée, que MAUS ne règle pas à votre place : le service se désactive dans l'application Services de Windows (tapez « services » dans le menu Démarrer). Microsoft ne recevra alors plus les informations d'échec de Windows Update (voir Module 3).");
 
     private static readonly string[] CeipTasks = ["Consolidator", "UsbCeip"];
 
@@ -208,10 +209,9 @@ internal static class PrivacySystemChecks
             }
 
             return Info(id, title, Ai, T("installé, activation au choix"), expected,
-                T("Recall enregistre régulièrement des instantanés de l'écran pour vous permettre de retrouver ce que vous avez vu. Il ne capture rien sans votre accord."),
-                windows.IsHomeEdition
-                    ? T("Si vous n'utilisez pas Recall, arrêtez l'enregistrement des instantanés dans Paramètres > Confidentialité et sécurité > Recall et instantanés.")
-                    : T("Si vous n'utilisez pas Recall, l'onglet Corrections peut bloquer ses instantanés (stratégie DisableAIDataAnalysis = 1). Attention : cela supprime les instantanés déjà enregistrés ; une confirmation est demandée."),
+                T("Recall enregistre régulièrement des instantanés de l'écran pour vous permettre de retrouver ce que vous avez vu. Il ne capture rien sans votre accord.")
+                    + (windows.IsHomeEdition ? string.Empty : AdviceTexts.InRegistry("DisableAIDataAnalysis")),
+                T("Si vous n'utilisez pas Recall, arrêtez l'enregistrement des instantanés dans Paramètres > Confidentialité et sécurité > Recall et instantanés."),
                 fixable: !windows.IsHomeEdition);
 
             Finding Inactive(string current, string explanation) => new()

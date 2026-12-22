@@ -1,4 +1,5 @@
 using System.Globalization;
+using Maus.Core.Fixes;
 using Maus.Core.Platform;
 using Microsoft.Win32;
 using static Maus.Core.Localization.Texts;
@@ -38,6 +39,11 @@ internal static class PrivacyRegistryChecks
     private static readonly string[] ActivityHistoryValues =
         ["EnableActivityFeed", "PublishUserActivities", "UploadUserActivities"];
 
+    /// <summary>Ce que sont les données de diagnostic, pour le constat et pour sa correction.</summary>
+    internal static string DiagnosticDataExplanation => T("Windows envoie à Microsoft des données de diagnostic sur l'état du PC. Le niveau « Requises » se limite à ce qui " +
+        "garde Windows sûr et à jour ; « Facultatives » y ajoute des informations sur votre usage (sites visités, applications, " +
+        "saisie). Le gain de vitesse est faible : le bénéfice est surtout moins de collecte.");
+
     /// <summary>
     /// Niveau des données de diagnostic : la stratégie prime sur l'état choisi dans Paramètres, sauf sur Famille où son effet n'est
     /// pas garanti (si les deux diffèrent, simple information). 0 n'est honoré que sur Entreprise, Éducation et Server ; ailleurs,
@@ -51,9 +57,6 @@ internal static class PrivacyRegistryChecks
         {
             var policy = registry.GetDword(Hklm, DataCollectionPolicy, "AllowTelemetry");
             var state = registry.GetDword(Hklm, DataCollectionState, "AllowTelemetry");
-            var explanation = T("Windows envoie à Microsoft des données de diagnostic sur l'état du PC. Le niveau « Requises » se limite à ce qui " +
-                "garde Windows sûr et à jour ; « Facultatives » y ajoute des informations sur votre usage (sites visités, applications, " +
-                "saisie). Le gain de vitesse est faible : le bénéfice est surtout moins de collecte.");
 
             // Sur Famille, l'effet de la stratégie n'est pas garanti : elle ne passe pas avant l'état choisi dans Paramètres. Si les deux
             // diffèrent (ou si l'état manque), MAUS ne sait pas quel niveau Windows applique : une information, jamais un vert.
@@ -62,7 +65,7 @@ internal static class PrivacyRegistryChecks
                 return Info(id, title, Diagnostic,
                     T("stratégie : {0} ; Paramètres : {1}", DescribeDiagnosticLevel(policy.Value), state is null ? T("non lu") : DescribeDiagnosticLevel(state.Value)),
                     T("1 (Requises), le minimum sur Famille et Pro"),
-                    explanation + " " + T("Sur Windows Famille, l'effet de la stratégie n'est pas garanti : MAUS ne peut pas dire quel niveau Windows applique."),
+                    DiagnosticDataExplanation + " " + T("Sur Windows Famille, l'effet de la stratégie n'est pas garanti : MAUS ne peut pas dire quel niveau Windows applique."),
                     T("Vérifier que « Envoyer des données de diagnostic facultatives » est désactivé dans Paramètres > Confidentialité et sécurité > Diagnostics et commentaires."),
                     settingsPage: FeedbackPage);
             }
@@ -79,8 +82,8 @@ internal static class PrivacyRegistryChecks
             {
                 // Le niveau 0 coupe aussi les informations d'échec des mises à jour : le Plan le propose sans le pré-cocher, le
                 // constat n'est donc pas « corrigeable » d'emblée (lot K7).
-                return Choice(id, title, Diagnostic, level <= 0, current, T("0 (diagnostic désactivé), possible sur Entreprise et Éducation"), explanation,
-                    T("Sur Entreprise et Éducation, le niveau 0 est honoré : il se règle par la stratégie AllowTelemetry = 0.")) with { Fixable = false };
+                return Choice(id, title, Diagnostic, level <= 0, current, T("0 (diagnostic désactivé), possible sur Entreprise et Éducation"), DiagnosticDataExplanation + AdviceTexts.InRegistry("AllowTelemetry"),
+                    T("Sur Entreprise et Éducation, l'envoi peut être coupé entièrement (niveau 0) : c'est un choix, pas une obligation.")) with { Fixable = false };
             }
 
             if (level <= 0)
@@ -90,7 +93,7 @@ internal static class PrivacyRegistryChecks
                     "La collecte est donc déjà au minimum possible."));
             }
 
-            return Choice(id, title, Diagnostic, level == 1, current, T("1 (Requises), le minimum sur Famille et Pro"), explanation,
+            return Choice(id, title, Diagnostic, level == 1, current, T("1 (Requises), le minimum sur Famille et Pro"), DiagnosticDataExplanation,
                 T("Désactiver « Envoyer des données de diagnostic facultatives » dans Paramètres > Confidentialité et sécurité > Diagnostics et commentaires."),
                 FeedbackPage);
         });
@@ -126,8 +129,8 @@ internal static class PrivacyRegistryChecks
 
             return Choice(id, title, Diagnostic, logs == 1 && dumps == 1, current, expected,
                 T("Ces stratégies empêchent l'envoi des journaux de diagnostic et des vidages mémoire facultatifs. Elles n'ont pas d'effet " +
-                "au niveau « Requises », mais servent de garde-fou si les données facultatives sont réactivées un jour."),
-                T("Poser les stratégies LimitDiagnosticLogCollection et LimitDumpCollection à 1."));
+                "au niveau « Requises », mais servent de garde-fou si les données facultatives sont réactivées un jour.") + AdviceTexts.InRegistry("LimitDiagnosticLogCollection", "LimitDumpCollection"),
+                T("Limiter l'envoi des journaux de diagnostic et des vidages mémoire, même si les données facultatives sont réactivées."));
         });
     }
 
@@ -199,10 +202,9 @@ internal static class PrivacyRegistryChecks
 
             var current = byPolicy ? T("désactivées (imposé par stratégie)") : DescribeToggle(enabled, T("désactivées"), T("activées"));
             return Choice(id, title, Offers, byPolicy || enabled == 0, current, T("désactivées"),
-                T("Microsoft peut se servir de vos données de diagnostic pour vous proposer des astuces, des publicités et des recommandations personnalisées."),
-                policiesHonored
-                    ? T("Couper les expériences (ou offres) personnalisées dans Paramètres > Confidentialité et sécurité > Diagnostics et commentaires, ou poser la stratégie DisableTailoredExperiencesWithDiagnosticData = 1.")
-                    : T("Couper les expériences (ou offres) personnalisées dans Paramètres > Confidentialité et sécurité > Diagnostics et commentaires (ms-settings:privacy-feedback)."),
+                T("Microsoft peut se servir de vos données de diagnostic pour vous proposer des astuces, des publicités et des recommandations personnalisées.")
+                    + (policiesHonored ? AdviceTexts.InRegistry("DisableTailoredExperiencesWithDiagnosticData") : string.Empty),
+                T("Couper les expériences (ou offres) personnalisées dans Paramètres > Confidentialité et sécurité > Diagnostics et commentaires."),
                 FeedbackPage);
         });
     }
@@ -300,8 +302,7 @@ internal static class PrivacyRegistryChecks
             var bing = registry.GetDword(Hkcu, SearchUser, "BingSearchEnabled");
             var explanation = T("Ce que vous tapez dans la recherche de Windows part vers Bing pour afficher des résultats web. " +
                 "Les couper garde la recherche sur le PC : elle est plus rapide et plus discrète.");
-            var advice = T("Couper « Recherches sur le web » dans Paramètres > Confidentialité et sécurité > Rechercher (mise à jour KB5120998, déployée progressivement). " +
-                "Sinon, MAUS peut poser la stratégie DisableSearchBoxSuggestions, qui coupe les suggestions web selon la presse spécialisée (Tom's Hardware, Pureinfotech).");
+            var advice = T("Couper « Recherches sur le web » dans Paramètres > Confidentialité et sécurité > Rechercher.");
 
             if (suggestionsOff || connectedOff)
             {
@@ -317,7 +318,9 @@ internal static class PrivacyRegistryChecks
 
             // La stratégie DisableSearchBoxSuggestions n'est qu'un repli : le Plan la propose sans la pré-cocher, le constat n'est donc
             // pas « corrigeable » d'emblée (lot K7). L'interrupteur de Paramètres reste la méthode conseillée.
-            return Choice(id, title, Search, false, T("activés"), T("désactivés"), explanation, advice) with { Fixable = false };
+            return Choice(id, title, Search, false, T("activés"), T("désactivés"),
+                explanation + T(" L'interrupteur « Recherches sur le web » arrive peu à peu avec la mise à jour KB5120998.") + AdviceTexts.InRegistry("DisableSearchBoxSuggestions"),
+                advice) with { Fixable = false };
         });
     }
 

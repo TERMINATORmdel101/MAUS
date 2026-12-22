@@ -593,7 +593,7 @@ public static class Ui
 
     public static string HelpWindowTitle => T("Résumé pour demander de l'aide");
 
-    public static string HelpIntro => T("Complétez la première ligne avec votre problème, relisez, puis copiez le texte et collez-le (Ctrl+V) sur un forum, un Discord ou dans un message. MAUS a retiré votre nom d'utilisateur, le nom du PC et les adresses e-mail ; aucun numéro de série n'y figure. Rien n'est envoyé par MAUS.");
+    public static string HelpIntro => T("Complétez la première ligne avec votre problème, relisez, puis copiez le texte et collez-le (Ctrl+V) sur un forum, un Discord ou dans un message. MAUS retire votre nom d'utilisateur, le nom du PC, les adresses e-mail et les numéros de série quand il les reconnaît. Rien n'est envoyé par MAUS.");
 
     public static string CopyText => T("Copier le texte");
 

@@ -246,7 +246,10 @@ public class WindowsUpdateModuleTests
         var delayed = await Support(Delayed(1, 365));
 
         Assert.StartsWith(plain.Advice!, delayed.Advice, StringComparison.Ordinal);
-        Assert.Contains("DeferFeatureUpdates", delayed.Advice, StringComparison.Ordinal);
+        Assert.Contains("un réglage imposé à Windows", delayed.Advice, StringComparison.Ordinal);
+        Assert.DoesNotContain("DeferFeatureUpdates", delayed.Advice, StringComparison.Ordinal);
+        Assert.Contains("DeferFeatureUpdates", delayed.Explanation, StringComparison.Ordinal);
+        Assert.DoesNotContain("DeferFeatureUpdates", plain.Explanation, StringComparison.Ordinal);
         Assert.Contains("365 jours", delayed.Advice, StringComparison.Ordinal);
         Assert.Equal(plain.Current, delayed.Current);
         Assert.Equal(plain.Status, delayed.Status);
@@ -285,7 +288,7 @@ public class WindowsUpdateModuleTests
         Assert.Equal(plain, await Advice(84, Noon(12, 22)));
         Assert.Contains("85 jours", await Advice(85, Noon(12, 22)), StringComparison.Ordinal);
         Assert.Contains("365 jours", await Advice(365, Noon(12, 22)), StringComparison.Ordinal);
-        Assert.Contains("DeferFeatureUpdates", await Advice(30, Noon(10, 20)), StringComparison.Ordinal);
+        Assert.Contains("30 jours", await Advice(30, Noon(10, 20)), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -822,7 +825,8 @@ public class WindowsUpdateModuleTests
 
         Assert.Equal(FindingStatus.Info, finding.Status);
         Assert.Equal("activée (stratégie AllowOptionalContent = 1)", finding.Current);
-        Assert.Contains("ms-settings:windowsupdate", finding.Advice, StringComparison.Ordinal);
+        Assert.Equal("Réglable dans Paramètres > Windows Update.", finding.Advice);
+        Assert.Equal("ms-settings:windowsupdate", finding.SettingsPage);
     }
 
     [Fact]

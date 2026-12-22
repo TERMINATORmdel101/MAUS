@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Management;
 using System.Runtime.InteropServices;
+using Maus.Core.Fixes;
 using Maus.Core.Platform;
 using Microsoft.Win32;
 using static Maus.Core.Localization.Texts;
@@ -250,8 +251,9 @@ public sealed class WindowsUpdateModule : IAuditModule
             // Le délai court depuis la sortie de la version : une fois écoulé, il n'explique plus une absence dans Windows Update.
             if (FeatureUpdateDeferralDays(registry) is { } delay && (advised?.Released is not { } released || released.AddDays(delay) > today))
             {
-                advice += T(" Sur ce PC, une stratégie (DeferFeatureUpdates) retarde les nouvelles versions de Windows de {0} après leur sortie : "
+                advice += T(" Sur ce PC, un réglage imposé à Windows retarde les nouvelles versions de Windows de {0} après leur sortie : "
                     + "celle-ci peut donc ne pas encore apparaître dans Windows Update.", Plural(delay, T("jour"), T("jours")));
+                explanation += AdviceTexts.InRegistry("DeferFeatureUpdates", "DeferFeatureUpdatesPeriodInDays");
             }
         }
 
@@ -412,7 +414,7 @@ public sealed class WindowsUpdateModule : IAuditModule
         {
             advice.Add(isManaged
                 ? T("Ce PC est géré par une organisation : ces stratégies relèvent de son service informatique.")
-                : T("Une stratégie bloque l'installation automatique : si vous ne l'avez pas voulue, supprimez-la (gpedit.msc ou l'outil qui l'a posée)."));
+                : T("Un réglage imposé à Windows bloque l'installation automatique. Si vous ne l'avez pas voulu, retirez-le avec l'outil qui l'a posé ou, sur Windows Pro et plus, dans l'Éditeur de stratégie de groupe (tapez « gpedit.msc » dans le menu Démarrer)."));
         }
 
         // PC géré, installation réglée par une stratégie seulement (sans pause) : un choix du service informatique, dit sans couleur.
@@ -1051,7 +1053,7 @@ public sealed class WindowsUpdateModule : IAuditModule
             Current = current,
             Explanation = T("Cette option installe plus tôt les nouveautés et les aperçus, sans changer le rythme des correctifs "
                 + "de sécurité, avec davantage de redémarrages. MAUS la lit sans la modifier."),
-            Advice = T("Réglable dans Paramètres > Windows Update (ms-settings:windowsupdate)."),
+            Advice = T("Réglable dans Paramètres > Windows Update."),
             SettingsPage = WindowsUpdatePage,
         };
     }

@@ -1468,6 +1468,21 @@ public sealed class SmallViewModelsTests
 
     private static FindingViewModel View(Finding finding) => new(finding, "M11", new NoActions());
 
+    [Theory]
+    [InlineData(null, false, "Simple information, rien à faire.")]
+    [InlineData("Un conseil.", false, "Simple information, avec un conseil à lire.")]
+    [InlineData("Marqué « voulu ».", true, "Simple information, rien à faire.")]
+    public void An_information_with_advice_does_not_say_there_is_nothing_to_do(string? advice, bool wanted, string help) =>
+        Assert.Equal(help, View(new Finding
+        {
+            Id = "M08.bios-age",
+            Title = "t",
+            Status = FindingStatus.Info,
+            Explanation = "e",
+            Advice = advice,
+            AcknowledgedFrom = wanted ? FindingStatus.Improvable : null,
+        }).StatusHelp);
+
     private static Maus.Core.Workshop.ProcessSample Process(int pid, double cpu, DateTime start, string? path = null) =>
         new(pid, "p" + pid.ToString(System.Globalization.CultureInfo.InvariantCulture), path, cpu, 0, 1048576, 0, null, 1, start);
 
@@ -1723,6 +1738,7 @@ public sealed class SmallViewModelsTests
         var help = Read(Path.Combine("Views", "HelpSummaryWindow.xaml"));
         Assert.DoesNotContain("Markdown", help, StringComparison.Ordinal);
         Assert.Contains("Ui.CopyText}", help, StringComparison.Ordinal);
+        Assert.Contains("les numéros de série quand il les reconnaît", Ui.HelpIntro, StringComparison.Ordinal);
 
         // Accueil simple : plus de ligne de boutons des familles ; « Pourquoi mon PC est lent ? » n'a plus qu'une carte (accueil complet).
         Assert.Equal(1, Count(main, "Command=\"{Binding SlowPcCommand}\""));

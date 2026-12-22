@@ -46,12 +46,12 @@ public static class WindowsMemoryConfiguration
     /// Nom de l'emplacement. Certaines cartes répètent « DIMM 1 » sur chaque canal : le nom du banc (« P0 CHANNEL A ») est alors
     /// ajouté, pour que chaque barrette garde le sien.
     /// </summary>
-    internal static string SlotName(CimRow row, HashSet<string> repeated)
-    {
-        var locator = Clean(row.GetString("DeviceLocator"));
-        var bank = Clean(row.GetString("BankLabel"));
-        return locator is not null && bank is not null && repeated.Contains(locator) ? $"{bank} / {locator}" : locator ?? bank ?? "?";
-    }
+    internal static string SlotName(CimRow row, HashSet<string> repeated) =>
+        SlotName(Clean(row.GetString("DeviceLocator")), Clean(row.GetString("BankLabel")), repeated) ?? "?";
+
+    /// <summary>Même règle, sur des noms déjà lus ; <c>null</c> si la carte mère n'en donne aucun.</summary>
+    internal static string? SlotName(string? locator, string? bank, HashSet<string> repeated) =>
+        locator is not null && bank is not null && repeated.Contains(locator) ? $"{bank} / {locator}" : locator ?? bank;
 
     /// <summary>Noms d'emplacement que la carte mère donne à plusieurs barrettes.</summary>
     internal static HashSet<string> RepeatedSlots(IEnumerable<CimRow> rows) =>

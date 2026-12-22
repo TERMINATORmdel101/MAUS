@@ -20,10 +20,18 @@ public sealed class PowerModule : Fixes.IFixableModule
     internal const string X3DServiceQuery = "SELECT Name, State FROM Win32_Service WHERE Name = 'amd3dvcacheSvc'";
 
     /// <summary>
-    /// Système > Alimentation (« Power &amp; sleep », Microsoft Learn « Launch Windows Settings ») : là où se choisit le mode d'alimentation.
+    /// Page d'alimentation des Paramètres (« Power &amp; sleep », Microsoft Learn « Launch Windows Settings ») : là où se choisit le mode d'alimentation.
     /// Le mode de gestion et le démarrage rapide se règlent dans le Panneau de configuration, qui n'a pas d'adresse ms-settings.
     /// </summary>
     internal const string PowerSettingsPage = "ms-settings:powersleep";
+
+    /// <summary>
+    /// Chemin de cette page, dont Windows 11 change le nom selon que le PC a une batterie ou non. Relevé le 22/12/2026 : textes de Windows 11
+    /// en français, support.microsoft.com (« Power settings in Windows 11 ») et elevenforum.com (« Change Power Mode in Windows 11 »).
+    /// </summary>
+    internal static string PowerSettingsPath(HardwareProfile hardware) => hardware.HasBattery || hardware.FormFactor == FormFactor.Laptop
+        ? T("Paramètres > Système > Batterie et alimentation")
+        : T("Paramètres > Système > Marche/Arrêt");
 
     private static string PlanCategory => T("Mode de gestion");
     private static string ModeCategory => T("Mode d'alimentation");
@@ -74,6 +82,7 @@ public sealed class PowerModule : Fixes.IFixableModule
 
         var registry = context.Registry;
         var listed = await ReadSchemeListAsync(context.Commands, cancellationToken).ConfigureAwait(false);
+        var powerPage = PowerSettingsPath(context.Hardware);
         var capabilities = CallPlatform(_platform.GetCapabilities);
         var efficiencyClasses = CallPlatform(() => _platform.GetEfficiencyClassCount());
         var isIntelHybrid = context.Hardware.Cpu.Vendor == HardwareVendor.Intel && efficiencyClasses > 1;
@@ -82,7 +91,7 @@ public sealed class PowerModule : Fixes.IFixableModule
         var overlays = ReadOverlays(registry);
         var effectiveMode = await ReadEffectiveModeAsync(cancellationToken).ConfigureAwait(false);
 
-        var planFinding = EvaluatePlan(plan, profile, overlays, HasPlanPolicy(registry), !string.IsNullOrWhiteSpace(context.Hardware.Cpu.Name), HighPerformanceAvailable(registry, listed));
+        var planFinding = EvaluatePlan(plan, profile, overlays, HasPlanPolicy(registry), !string.IsNullOrWhiteSpace(context.Hardware.Cpu.Name), HighPerformanceAvailable(registry, listed), powerPage);
         if (planFinding.Fixable)
         {
             // Lot K7 : sans droits, l'accueil simple range le constat d'après Fixable ; il ne dit « corrigeable » que si le Plan
@@ -99,10 +108,10 @@ public sealed class PowerModule : Fixes.IFixableModule
         };
         if (plan?.Kind == SchemeKind.Balanced && profile is PowerProfile.Laptop or PowerProfile.DesktopX3D or PowerProfile.DesktopHybrid or PowerProfile.DesktopModernStandby)
         {
-            findings.Add(EvaluateAcMode(overlays, profile, context.Preferences.LaptopPower));
+            findings.Add(EvaluateAcMode(overlays, profile, context.Preferences.LaptopPower, powerPage));
             if (profile == PowerProfile.Laptop)
             {
-                findings.Add(EvaluateDcMode(overlays, context.Preferences.LaptopPower));
+                findings.Add(EvaluateDcMode(overlays, context.Preferences.LaptopPower, powerPage));
             }
         }
 
@@ -174,7 +183,7 @@ public sealed class PowerModule : Fixes.IFixableModule
                     Category = PlanCategory,
                     Gain = toHighPerformance
                         ? T("Le processeur reste plus souvent à haute fréquence.")
-                        : T("Les modes secteur et batterie redeviennent disponibles dans Paramètres > Système > Alimentation."),
+                        : T("Les modes secteur et batterie redeviennent disponibles dans {0}.", PowerSettingsPath(context.Hardware)),
                     Risk = toHighPerformance || activeKind == SchemeKind.PowerSaver ? FasterModeNote : null,
                     Recommended = !toHighPerformance && !fromCustom,
                     Writes = [new Fixes.SettingWrite(Fixes.SettingKey.ActivePowerScheme, Fixes.SettingValue.Text(target.ToString("D")))],
@@ -326,7 +335,7 @@ public sealed class PowerModule : Fixes.IFixableModule
             && ReadActivePlan(registry, listed: null)?.Kind != SchemeKind.Other;
     }
 
-    private static Finding EvaluatePlan(ActivePlan? plan, PowerProfile profile, OverlayState? overlays, bool imposedByPolicy, bool cpuKnown, bool? highPerformanceAvailable)
+    private static Finding EvaluatePlan(ActivePlan? plan, PowerProfile profile, OverlayState? overlays, bool imposedByPolicy, bool cpuKnown, bool? highPerformanceAvailable, string powerPage)
     {
         const string id = "M05.power-plan";
         var title = T("Mode de gestion de l'alimentation");
@@ -388,6 +397,12 @@ public sealed class PowerModule : Fixes.IFixableModule
                 : Finding.Unknown(id, title, T("Valeur du mode d'alimentation illisible."), PlanCategory);
         }
 
+        // Un mode accepté est toujours cité dans ce qui est attendu.
+        var fasterModes = plan.Kind == SchemeKind.UltimatePerformance
+            ? T("Utilisation normale avec Meilleures performances, Haute performance ou Performances optimales")
+            : T("Utilisation normale avec Meilleures performances, ou Haute performance");
+        var fasterPlanActive = plan.Kind is SchemeKind.HighPerformance or SchemeKind.UltimatePerformance;
+
         var (compliant, expected, explanation, advice) = profile switch
         {
             PowerProfile.DesktopX3D => (
@@ -396,20 +411,22 @@ public sealed class PowerModule : Fixes.IFixableModule
                 T("Nous gardons le mode Utilisation normale pour placer vos jeux sur les bons cœurs. Sur un Ryzen X3D à deux CCD, ce mode laisse le pilote AMD et la Game Bar mettre en sommeil les cœurs sans V-Cache pendant un jeu ; « Haute performance » empêche ce tri (voir aussi le Module 7)."),
                 T("Revenir au mode « Utilisation normale » (Panneau de configuration > Options d'alimentation). Vous pouvez garder « Haute performance » si vous le préférez, en sachant que vos jeux risquent de tourner sur les cœurs sans V-Cache.")),
             PowerProfile.DesktopHybrid => (
-                plan.Kind is SchemeKind.Balanced or SchemeKind.HighPerformance or SchemeKind.UltimatePerformance,
-                T("Utilisation normale avec Meilleures performances, ou Haute performance"),
+                plan.Kind == SchemeKind.Balanced || fasterPlanActive,
+                fasterModes,
                 T("Sur un processeur Intel hybride (cœurs P et E), « Utilisation normale » avec le mode « Meilleures performances » laisse Windows répartir les tâches entre les deux types de cœurs ; « Haute performance » reste un choix valable. Aucune consigne officielle d'Intel ne tranche."),
-                T("Choisir « Utilisation normale » puis le mode « Meilleures performances » dans Paramètres > Système > Alimentation, ou « Haute performance » dans les Options d'alimentation.")),
+                T("Choisir « Utilisation normale » puis le mode « Meilleures performances » dans {0}, ou « Haute performance » dans les Options d'alimentation.", powerPage)),
             PowerProfile.DesktopModernStandby => (
-                plan.Kind is SchemeKind.Balanced or SchemeKind.HighPerformance or SchemeKind.UltimatePerformance,
-                T("Utilisation normale avec Meilleures performances"),
-                T("Ce PC en veille moderne n'expose pas le mode « Haute performance » : « Utilisation normale » avec le mode « Meilleures performances » est le réglage le plus rapide disponible."),
-                T("Choisir « Utilisation normale » dans les Options d'alimentation, puis le mode « Meilleures performances » dans Paramètres > Système > Alimentation.")),
+                plan.Kind == SchemeKind.Balanced || fasterPlanActive,
+                fasterPlanActive ? fasterModes : T("Utilisation normale avec Meilleures performances"),
+                fasterPlanActive
+                    ? T("Ce PC est en veille moderne : « Utilisation normale » avec le mode « Meilleures performances » lui convient. Le mode actuel reste un choix valable.")
+                    : T("Ce PC en veille moderne n'expose pas le mode « Haute performance » : « Utilisation normale » avec le mode « Meilleures performances » est le réglage le plus rapide disponible."),
+                T("Choisir « Utilisation normale » dans les Options d'alimentation, puis le mode « Meilleures performances » dans {0}.", powerPage)),
             PowerProfile.Laptop => (
                 plan.Kind == SchemeKind.Balanced,
                 T("Utilisation normale"),
                 T("Sur un portable, MAUS propose « Utilisation normale » avec le mode « Meilleures performances » sur secteur et « Équilibré » sur batterie : plus de chaleur et de bruit sur secteur, autonomie préservée sur batterie. Sur secteur, le PC peut consommer un peu plus, et vous ne remarquerez peut-être aucune différence. Ces modes d'alimentation n'existent qu'avec « Utilisation normale » ou un mode qui en dérive."),
-                T("Revenir au mode « Utilisation normale » (Panneau de configuration > Options d'alimentation), puis régler le mode d'alimentation dans Paramètres > Système > Alimentation. Le choix final vous revient.")),
+                T("Revenir au mode « Utilisation normale » (Panneau de configuration > Options d'alimentation), puis régler le mode d'alimentation dans {0}. Le choix final vous revient.", powerPage)),
             // « Haute performance » absent de la liste de Windows, ou présence illisible : le constat attend ce que la correction sait faire.
             PowerProfile.Desktop when highPerformanceAvailable != true && plan.Kind is not (SchemeKind.HighPerformance or SchemeKind.UltimatePerformance) => (
                 plan.Kind == SchemeKind.Balanced,
@@ -419,12 +436,10 @@ public sealed class PowerModule : Fixes.IFixableModule
                     : T("La liste des modes de gestion de ce PC n'a pas pu être lue : MAUS ne sait pas si « Haute performance » est disponible. Il conseille donc « Utilisation normale »."),
                 T("Choisir « Utilisation normale » dans Panneau de configuration > Options d'alimentation.")),
             _ => (
-                bestPerformanceMode || plan.Kind is SchemeKind.HighPerformance or SchemeKind.UltimatePerformance,
-                plan.Kind == SchemeKind.UltimatePerformance
-                    ? T("Utilisation normale avec Meilleures performances, Haute performance ou Performances optimales")
-                    : T("Utilisation normale avec Meilleures performances, ou Haute performance"),
+                bestPerformanceMode || fasterPlanActive,
+                fasterModes,
                 T("Sur un PC fixe, « Utilisation normale » est déjà un bon choix. Si vous le voulez, un mode plus rapide existe : « Haute performance », ou « Utilisation normale » avec le mode « Meilleures performances ». Le processeur reste alors plus souvent à haute fréquence."),
-                T("Si vous voulez un mode plus rapide, choisir « Utilisation normale » puis « Meilleures performances » dans Paramètres > Système > Alimentation, ou « Haute performance » dans Panneau de configuration > Options d'alimentation (rubrique « Afficher les modes supplémentaires » si besoin).")),
+                T("Si vous voulez un mode plus rapide, choisir « Utilisation normale » puis « Meilleures performances » dans {0}, ou « Haute performance » dans Panneau de configuration > Options d'alimentation (rubrique « Afficher les modes supplémentaires » si besoin).", powerPage)),
         };
 
         if (plan.Kind == SchemeKind.UltimatePerformance)
@@ -468,7 +483,7 @@ public sealed class PowerModule : Fixes.IFixableModule
         ? finding with { Advice = advice + " " + FasterModeNote }
         : finding with { Explanation = finding.Explanation + " " + FasterModeNote };
 
-    private static Finding EvaluateAcMode(OverlayState? overlays, PowerProfile profile, LaptopPowerChoice choice)
+    private static Finding EvaluateAcMode(OverlayState? overlays, PowerProfile profile, LaptopPowerChoice choice, string powerPage)
     {
         const string id = "M05.power-mode-ac";
         var title = T("Mode d'alimentation sur secteur");
@@ -509,7 +524,7 @@ public sealed class PowerModule : Fixes.IFixableModule
                 Current = current,
                 Expected = T("Équilibré (votre choix : autonomie)"),
                 Explanation = T("Vous avez choisi de privilégier l'autonomie et le silence : « Équilibré » sur secteur chauffe moins et fait moins de bruit."),
-                Advice = economical ? null : T("Choisir « Équilibré » pour « Branché » dans Paramètres > Système > Alimentation."),
+                Advice = economical ? null : T("Choisir « Équilibré » pour « Branché » dans {0}.", powerPage),
                 SettingsPage = economical ? null : PowerSettingsPage,
             };
         }
@@ -525,13 +540,13 @@ public sealed class PowerModule : Fixes.IFixableModule
             Current = current,
             Expected = PowerSchemes.OverlayLabel(PowerSchemes.OverlayBestPerformance) + (profile == PowerProfile.Laptop && choice != LaptopPowerChoice.NotChosen ? T(" (votre choix)") : string.Empty),
             // La première phrase est la seule que montre l'accueil simple : elle dit le choix, pas où il se règle.
-            Explanation = T("« Équilibré » est un bon choix aussi ; « Meilleures performances » fait passer la vitesse avant les économies d'énergie quand le PC est branché. Le mode d'alimentation se règle dans Paramètres > Système > Alimentation et ajuste « Utilisation normale »."),
-            Advice = compliant ? null : T("Choisir « Meilleures performances » pour « Branché » dans Paramètres > Système > Alimentation. Plus de chaleur et de bruit sur secteur."),
+            Explanation = T("« Équilibré » est un bon choix aussi ; « Meilleures performances » fait passer la vitesse avant les économies d'énergie quand le PC est branché. Le mode d'alimentation se règle dans {0} et ajuste « Utilisation normale ».", powerPage),
+            Advice = compliant ? null : T("Choisir « Meilleures performances » pour « Branché » dans {0}. Plus de chaleur et de bruit sur secteur.", powerPage),
             SettingsPage = compliant ? null : PowerSettingsPage,
         });
     }
 
-    private static Finding EvaluateDcMode(OverlayState? overlays, LaptopPowerChoice choice)
+    private static Finding EvaluateDcMode(OverlayState? overlays, LaptopPowerChoice choice, string powerPage)
     {
         const string id = "M05.power-mode-dc";
         var title = T("Mode d'alimentation sur batterie");
@@ -552,17 +567,17 @@ public sealed class PowerModule : Fixes.IFixableModule
                 dc == PowerSchemes.OverlayBestPerformance,
                 T("Meilleures performances (votre choix : performance partout)"),
                 T("Vous avez choisi la performance partout : « Meilleures performances » aussi sur batterie, au prix d'une autonomie réduite et de plus de chaleur."),
-                T("Choisir « Meilleures performances » pour « Sur batterie » dans Paramètres > Système > Alimentation.")),
+                T("Choisir « Meilleures performances » pour « Sur batterie » dans {0}.", powerPage)),
             LaptopPowerChoice.Battery => (
                 dc == PowerSchemes.OverlayBestEfficiency,
                 T("Meilleure efficacité énergétique (votre choix : autonomie)"),
                 T("Vous avez choisi l'autonomie : « Meilleure efficacité énergétique » allonge la durée sur batterie, le PC étant un peu moins réactif."),
-                T("Choisir « Meilleure efficacité énergétique » pour « Sur batterie » dans Paramètres > Système > Alimentation.")),
+                T("Choisir « Meilleure efficacité énergétique » pour « Sur batterie » dans {0}.", powerPage)),
             _ => (
                 dc == PowerSchemes.OverlayBalanced || dc == PowerSchemes.OverlayBestEfficiency,
                 T("Équilibré (ou Meilleure efficacité énergétique)"),
                 T("Sur batterie, « Équilibré » préserve l'autonomie sans trop brider le PC ; « Meilleure efficacité énergétique » est un choix d'économie encore plus poussé, proposé mais jamais imposé."),
-                T("Choisir « Équilibré » pour « Sur batterie » dans Paramètres > Système > Alimentation : le mode actuel réduit l'autonomie et chauffe davantage.")),
+                T("Choisir « Équilibré » pour « Sur batterie » dans {0} : le mode actuel réduit l'autonomie et chauffe davantage.", powerPage)),
         };
 
         var finding = new Finding

@@ -196,7 +196,7 @@ public class LaptopPowerChoiceTests
         foreach (var id in new[] { "M05.power-mode-ac", "M05.power-mode-dc" })
         {
             var mode = findings.Single(f => f.Id == id);
-            Assert.Contains("Paramètres > Système > Alimentation", mode.Advice, StringComparison.Ordinal);
+            Assert.Contains("Paramètres > Système > Batterie et alimentation", mode.Advice, StringComparison.Ordinal);
             Assert.Equal(PowerModule.PowerSettingsPage, mode.SettingsPage);
         }
 

@@ -162,6 +162,33 @@ public class GpuParsersTests
     [InlineData("46D0")] // N200, i3-N300 et i3-N305.
     [InlineData("46D1")] // N100.
     [InlineData("46D2")] // N95.
+    [InlineData("9A60")] // Tiger Lake.
+    [InlineData("9A68")] // Tiger Lake.
+    [InlineData("9A70")] // Tiger Lake.
+    [InlineData("9A78")] // Tiger Lake.
+    [InlineData("4688")] // Alder Lake et Raptor Lake, S et HX.
+    [InlineData("468A")] // Alder Lake et Raptor Lake, S et HX.
+    [InlineData("468B")] // Alder Lake et Raptor Lake, S et HX.
+    [InlineData("A788")] // Alder Lake et Raptor Lake, S et HX.
+    [InlineData("A78A")] // Alder Lake et Raptor Lake, S et HX.
+    [InlineData("A78B")] // Alder Lake et Raptor Lake, S et HX.
+    [InlineData("4626")] // Alder Lake et Raptor Lake, H, P et U.
+    [InlineData("4628")] // Alder Lake et Raptor Lake, H, P et U.
+    [InlineData("462A")] // Alder Lake et Raptor Lake, H, P et U.
+    [InlineData("46A3")] // Alder Lake et Raptor Lake, H, P et U.
+    [InlineData("46B3")] // Alder Lake et Raptor Lake, H, P et U.
+    [InlineData("46C3")] // Alder Lake et Raptor Lake, H, P et U.
+    [InlineData("A720")] // Alder Lake et Raptor Lake, H, P et U.
+    [InlineData("A721")] // Alder Lake et Raptor Lake, H, P et U.
+    [InlineData("A7A8")] // Alder Lake et Raptor Lake, H, P et U.
+    [InlineData("A7A9")] // Alder Lake et Raptor Lake, H, P et U.
+    [InlineData("9A40")] // Iris Xe, 11e génération, affichée « UHD Graphics » avec une mémoire en simple canal.
+    [InlineData("9A49")] // Iris Xe, 11e génération.
+    [InlineData("46A6")] // Iris Xe, 12e génération.
+    [InlineData("46A8")] // Iris Xe, 12e génération.
+    [InlineData("46AA")] // Iris Xe, 12e génération.
+    [InlineData("A7A0")] // Iris Xe, 13e génération.
+    [InlineData("A7A1")] // Iris Xe, 13e génération.
     public void Uhd_graphics_without_a_number_is_sorted_by_the_pci_identifier(string device)
     {
         const string name = "Intel(R) UHD Graphics";
@@ -169,6 +196,9 @@ public class GpuParsersTests
 
         Assert.Equal("intel-11-14", catalog.FindBranch(HardwareVendor.Intel, name, $@"PCI\VEN_8086&DEV_{device}&SUBSYS_00000000&REV_00\3&11583659&0&10")?.Id);
         Assert.Null(catalog.FindBranch(HardwareVendor.Intel, name));
+
+        // Comet Lake, 10e génération, même nom : une puce absente de la liste reste sans branche.
+        Assert.Null(catalog.FindBranch(HardwareVendor.Intel, name, @"PCI\VEN_8086&DEV_9B41&SUBSYS_00000000&REV_02\3&11583659&0&10"));
     }
 
     [Theory]

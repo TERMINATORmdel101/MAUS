@@ -59,7 +59,7 @@ public sealed class GameBarModule : IFixableModule
         findings.Add(DescribeProfile(profile, packages, chosen));
         findings.Add(DetectCaptures(registry, profile));
         findings.Add(DetectControllerButton(registry, profile));
-        findings.Add(DetectRecordingPolicy(registry, context.Windows, profile));
+        findings.Add(DetectRecordingPolicy(registry, context.Windows, profile).OfferFix(context));
 
         return Task.FromResult<IReadOnlyList<Finding>>(findings);
     }
@@ -97,7 +97,7 @@ public sealed class GameBarModule : IFixableModule
                     T("« Enregistrer ce qui s'est passé » filme la partie en continu pour pouvoir sauvegarder les dernières minutes après coup. " +
                     "C'est la partie de la Game Bar qui sollicite le plus la machine (carte graphique et disque)."),
                 Advice = on
-                    ? T("Couper « Enregistrer ce qui s'est passé » dans Paramètres > Jeux > Captures (ms-settings:gaming-gamedvr). Les captures manuelles restent possibles.")
+                    ? T("Couper « Enregistrer ce qui s'est passé » dans Paramètres > Jeux > Captures. Les captures manuelles restent possibles.")
                     : null,
                 SettingsPage = on ? CapturesPage : null,
                 Fixable = on,
@@ -210,7 +210,7 @@ public sealed class GameBarModule : IFixableModule
                 },
                 Expected = T("activé"),
                 Explanation = explanation,
-                Advice = off ? T("Activer « Mode Jeu » dans Paramètres > Jeux > Mode Jeu (ms-settings:gaming-gamemode).") : null,
+                Advice = off ? T("Activer « Mode Jeu » dans Paramètres > Jeux > Mode Jeu.") : null,
                 SettingsPage = off ? GameModePage : null,
                 Fixable = off,
             };
@@ -361,7 +361,7 @@ public sealed class GameBarModule : IFixableModule
                     Current = current,
                     Expected = T("désactivée (profil 1)"),
                     Explanation = explanation,
-                    Advice = on ? T("Couper « Ouvrir la Game Bar avec ce bouton sur une manette » dans Paramètres > Jeux > Game Bar (ms-settings:gaming-gamebar).") : null,
+                    Advice = on ? T("Couper « Ouvrir la Game Bar avec ce bouton sur une manette » dans Paramètres > Jeux > Game Bar.") : null,
                     SettingsPage = on ? GameBarPage : null,
                     Fixable = on,
                 };
@@ -370,6 +370,9 @@ public sealed class GameBarModule : IFixableModule
             return Unchanged(id, title, Overlay, current, profile, explanation);
         });
     }
+
+    /// <summary>Nom complet de la stratégie dans Windows, pour un technicien ; son nom court est dans le titre du constat.</summary>
+    private static string PolicyName => T(" Nom de cette stratégie dans Windows : « Active ou désactive l'enregistrement et la diffusion de jeux Windows ».");
 
     /// <summary>Stratégie <c>AllowGameDVR</c> : verrou optionnel du profil 1, à ne jamais poser sur un Ryzen X3D à deux CCD.</summary>
     private static Finding DetectRecordingPolicy(IRegistryReader registry, WindowsInfo windows, GamingProfile? profile)
@@ -408,8 +411,8 @@ public sealed class GameBarModule : IFixableModule
                     Expected = T("non configurée (votre processeur a besoin de la Game Bar)"),
                     Explanation =
                         T("Cette stratégie coupe les fonctions de jeu de la Game Bar. Sur un Ryzen X3D à deux CCD, la Game Bar doit rester " +
-                        "pleinement active pour placer les jeux sur les cœurs dotés du V-Cache."),
-                    Advice = T("Retirer la stratégie « Active ou désactive l'enregistrement et la diffusion de jeux Windows » (AllowGameDVR)."),
+                        "pleinement active pour placer les jeux sur les cœurs dotés du V-Cache.") + PolicyName,
+                    Advice = T("Retirer ce blocage pour que la Game Bar redevienne pleinement active."),
                     Fixable = true,
                 };
             }
@@ -426,8 +429,8 @@ public sealed class GameBarModule : IFixableModule
                     Severity = Severity.Low,
                     Current = T("enregistrement interdit (0)"),
                     Expected = T("non configurée, ou 0 si vous n'utilisez ni l'app Xbox ni le Game Pass"),
-                    Explanation = T("Cette stratégie interdit l'enregistrement des jeux pour tous les utilisateurs de ce PC. Elle n'est utile que si vous n'utilisez ni l'app Xbox ni le Game Pass."),
-                    Advice = T("Retirer la stratégie « Active ou désactive l'enregistrement et la diffusion de jeux Windows » (AllowGameDVR)."),
+                    Explanation = T("Cette stratégie interdit l'enregistrement des jeux pour tous les utilisateurs de ce PC. Elle n'est utile que si vous n'utilisez ni l'app Xbox ni le Game Pass.") + PolicyName,
+                    Advice = T("Retirer ce blocage : chacun choisit alors d'enregistrer ou non ses jeux, dans Paramètres > Jeux."),
                     Fixable = true,
                 };
             }

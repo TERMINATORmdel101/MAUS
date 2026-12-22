@@ -202,6 +202,67 @@ public class StartupAppsModuleTests
         Assert.Equal("ms-settings:startupapps", entry.SettingsPage);
     }
 
+    /// <summary>L'extension dit où finit le chemin : un tiret dans un nom de dossier, ou un commutateur après elle, n'y change rien.</summary>
+    [Theory]
+    [InlineData(@"C:\Program Files\Outil - Pro\outil.exe /tray")]
+    [InlineData(@"C:\Program Files\Outil\outil.exe --ouvre autre.exe")]
+    public async Task An_unquoted_path_that_ends_with_its_extension_is_surely_gone(string command)
+    {
+        var registry = new FakeRegistry().Set(RegistryHive.CurrentUser, Run, "Outil", command);
+
+        var entry = (await Detect(registry: registry, files: new FakeFiles().AddFile(@"C:\Windows\explorer.exe"))).Single(f => f.Id == "M12.hkcu-run-outil");
+
+        Assert.Equal("activé · programme introuvable", entry.Current);
+    }
+
+    [Fact]
+    public async Task A_known_entry_whose_program_is_gone_does_not_say_what_would_be_lost()
+    {
+        var registry = new FakeRegistry().Set(RegistryHive.CurrentUser, Run, "Steam", $"\"{SteamExe}\" -silent");
+
+        var steam = (await Detect(registry: registry, files: new FakeFiles().AddFile(@"C:\Windows\explorer.exe"))).Single(f => f.Id == "M12.hkcu-run-steam");
+
+        Assert.Equal("Steam (lanceur de jeux)", steam.Title);
+        Assert.Equal(FindingStatus.Improvable, steam.Status);
+        Assert.Contains("n'existe plus", steam.Explanation, StringComparison.Ordinal);
+        Assert.DoesNotContain("vous perdez", steam.Explanation, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// Commande sans guillemets ni extension : rien ne dit où finit le chemin, donc rien ne prouve que le programme manque, même quand un
+    /// argument finit par une extension de programme.
+    /// </summary>
+    [Theory]
+    [InlineData("Outil", @"C:\Program Files\Outil\lance /tray", "Outil (non répertorié)")]
+    [InlineData("Steam", @"C:\Program Files (x86)\Steam\steam -silent", "Steam (lanceur de jeux)")]
+    [InlineData("Outil", @"C:\Program Files\Outil\lance --ouvre outil.exe", "Outil (non répertorié)")]
+    [InlineData("Outil", @"C:\Program Files\Outil\lance /ouvre outil.exe", "Outil (non répertorié)")]
+    public async Task A_program_whose_absence_is_not_sure_is_left_to_the_user_and_the_marks_hold(string name, string command, string title)
+    {
+        var context = TestContext.Create(
+            registry: new FakeRegistry().Set(RegistryHive.CurrentUser, Run, name, command),
+            files: new FakeFiles().AddFile(@"C:\Windows\explorer.exe"),
+            elevated: false);
+        var module = new StartupAppsModule(new FakeStartupEnvironment());
+
+        var findings = await module.DetectAsync(context, CancellationToken.None);
+        var entry = findings.Single(f => f.Id.StartsWith("M12.hkcu-run-", StringComparison.Ordinal));
+
+        Assert.Equal(title, entry.Title);
+        Assert.Equal(FindingStatus.Info, entry.Status);
+        Assert.Equal("à vous de décider", entry.Expected);
+        Assert.Equal("activé · programme non vérifié", entry.Current);
+        Assert.Contains("pas sûr d'avoir bien lu son chemin", entry.Explanation, StringComparison.Ordinal);
+        Assert.DoesNotContain("n'existe plus", entry.Explanation, StringComparison.Ordinal);
+        Assert.False(Assert.Single(module.Plan(context, findings)).Recommended);
+
+        // Une marque « voulu » posée sur l'ancien texte vaut toujours, mais pas pour un programme que MAUS a lu.
+        var marked = Maus.Core.Preferences.UserPreferences.Default.Acknowledge(
+            entry with { Current = "activé · programme introuvable", FormerCurrent = null }, DateTimeOffset.UnixEpoch);
+        Assert.NotNull(marked.AcknowledgementFor(entry));
+        Assert.Null(marked.AcknowledgementFor(entry with { Current = "activé · éditeur inconnu", FormerCurrent = null }));
+    }
+
     [Theory]
     [InlineData(@"C:\Users\Bob\AppData\Local\Temp\x1.exe", "dossier temporaire")]
     [InlineData(@"wscript.exe //B C:\Users\Bob\AppData\Roaming\run.vbs", "hôte de scripts")]
@@ -258,6 +319,26 @@ public class StartupAppsModuleTests
     }
 
     [Fact]
+    public async Task Run_once_entries_of_32_bit_programs_get_the_same_treatment()
+    {
+        const string command = @"C:\Windows\SysWOW64\cleanup.exe /quiet";
+        var registry = new FakeRegistry()
+            .Set(RegistryHive.LocalMachine, RunOnce, "Setup", command)
+            .Set(RegistryHive.LocalMachine, StartupAppsModule.Wow64RunOncePath, "Setup", command);
+        var context = TestContext.Create(registry: registry, files: new FakeFiles(), elevated: false);
+        var module = new StartupAppsModule(new FakeStartupEnvironment());
+
+        var findings = await module.DetectAsync(context, CancellationToken.None);
+
+        var native = findings.Single(f => f.Id == "M12.hklm-runonce-setup");
+        var entry = findings.Single(f => f.Id == "M12.hklm-runonce32-setup");
+        Assert.Equal((native.Title, native.Status, native.Current, native.Advice, native.Fixable), (entry.Title, entry.Status, entry.Current, entry.Advice, entry.Fixable));
+        Assert.Contains(@"programmes 32 bits (WOW6432Node\RunOnce)", entry.Explanation, StringComparison.Ordinal);
+        Assert.Empty(module.Plan(context, findings));
+        Assert.StartsWith("0 lancement(s) actif(s) sur 2 entrée(s)", findings.Single(f => f.Id == "M12.summary").Current, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Startup_folder_shortcuts_are_resolved_and_use_the_folder_approval()
     {
         var shortcut = FakeStartupEnvironment.UserFolder + @"\Discord.lnk";
@@ -308,7 +389,7 @@ public class StartupAppsModuleTests
         Assert.Equal(FindingStatus.Improvable, spotify.Status);
         Assert.Equal("activé · application du Store", spotify.Current);
         Assert.False(spotify.Fixable);
-        Assert.Contains("ms-settings:startupapps", spotify.Advice, StringComparison.Ordinal);
+        Assert.EndsWith("Réglage : Paramètres > Applications > Démarrage.", spotify.Advice, StringComparison.Ordinal);
         Assert.Equal("ms-settings:startupapps", spotify.SettingsPage);
         var terminal = findings.Single(f => f.Id.StartsWith("M12.store-microsoft-windowsterminal", StringComparison.Ordinal));
         Assert.Equal(FindingStatus.Ok, terminal.Status);

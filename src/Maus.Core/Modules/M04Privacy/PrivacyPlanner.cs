@@ -42,7 +42,7 @@ internal static class PrivacyPlanner
             var level = plan.Windows.IsEnterpriseOrEducation ? 0 : 1;
             plan.Add("M04.diagnostic-data",
                 level == 0 ? T("Couper les données de diagnostic (niveau 0)") : T("Limiter les données de diagnostic à « Requises » (niveau 1)"),
-                plan.Finding("M04.diagnostic-data").Explanation + HomeNote(plan),
+                PrivacyRegistryChecks.DiagnosticDataExplanation + HomeNote(plan),
                 Diagnostic,
                 [Hklm(DataCollectionPolicy, "AllowTelemetry", level)],
                 c => level == 0
@@ -56,7 +56,7 @@ internal static class PrivacyPlanner
                         // Policy CSP System/AllowTelemetry (Microsoft Learn) : la valeur 1 désactive l'interrupteur des données
                         // facultatives dans Paramètres ; « Get started with the Windows Insider Program » (Microsoft Learn) : le
                         // programme peut demander de l'activer.
-                        Risk = T("Dans Paramètres, l'interrupteur « Envoyer des données de diagnostic facultatives » sera grisé (Microsoft Learn, Policy CSP System/AllowTelemetry). Le programme Windows Insider peut demander de l'activer (Microsoft Learn, « Get started with the Windows Insider Program ») : pour y entrer, annulez d'abord cette correction."),
+                        Risk = T("Dans Paramètres, l'interrupteur « Envoyer des données de diagnostic facultatives » sera grisé. Le programme Windows Insider peut demander de l'activer : pour y entrer, annulez d'abord cette correction (source : Microsoft Learn)."),
                     });
         }
 

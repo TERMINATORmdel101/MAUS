@@ -138,7 +138,8 @@ public class VisualEffectsFixTests
         var widgets = plan.Single(c => c.Id == "M06.widgets");
         Assert.True(widgets.SetsPolicy);
         Assert.Contains("gérés par votre organisation", widgets.Risk, StringComparison.Ordinal);
-        Assert.Contains("AllowNewsAndInterests", widgets.Risk, StringComparison.Ordinal);
+        Assert.Contains("ne reviennent pas par Paramètres", widgets.Risk, StringComparison.Ordinal);
+        Assert.DoesNotContain("AllowNewsAndInterests", widgets.Risk, StringComparison.Ordinal);
         Assert.DoesNotContain(plan, c => c.Id.StartsWith("M06.keep", StringComparison.Ordinal));
         Assert.Null(registry.GetValue(Microsoft.Win32.RegistryHive.LocalMachine, @"SOFTWARE\Policies\Microsoft\Dsh", "AllowNewsAndInterests"));
     }

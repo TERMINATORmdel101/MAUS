@@ -173,7 +173,7 @@ public sealed class VisualEffectsModule : IFixableModule
                 // Policy CSP NewsAndInterests/AllowNewsAndInterests (Microsoft Learn) : « applies to the entire widgets experience,
                 // including content on the taskbar ».
                 Risk = PlannedChange.WithPolicyRisk(
-                    T("Tant que la stratégie est posée, les Widgets ne reviennent pas par Paramètres : elle s'applique à toute l'expérience Widgets, barre des tâches comprise (Microsoft Learn, Policy CSP NewsAndInterests/AllowNewsAndInterests)."),
+                    T("Tant que cette correction est en place, les Widgets ne reviennent pas par Paramètres : elle s'applique à toute l'expérience Widgets, barre des tâches comprise (source : Microsoft Learn)."),
                     setsPolicy: true),
             });
         }
@@ -240,8 +240,9 @@ public sealed class VisualEffectsModule : IFixableModule
                 Severity = Severity.Low,
                 Current = missing ? T("non installés") : disabled ? T("désactivés") : T("actifs"),
                 Expected = T("désactivés"),
-                Explanation = T("Le panneau Widgets charge du contenu en ligne en arrière-plan (actualités, météo, publicités)."),
-                Advice = disabled ? null : T("Désactiver les Widgets par la stratégie AllowNewsAndInterests (Pro et plus) ou dans Paramètres > Barre des tâches."),
+                Explanation = T("Le panneau Widgets charge du contenu en ligne en arrière-plan (actualités, météo, publicités).")
+                    + (disabled || windows.IsHomeEdition ? string.Empty : AdviceTexts.InRegistry("AllowNewsAndInterests")),
+                Advice = disabled ? null : T("Désactiver les Widgets dans Paramètres > Personnalisation > Barre des tâches."),
                 SettingsPage = disabled ? null : TaskbarSettingsPage,
                 Fixable = !disabled && !windows.IsHomeEdition,
             };

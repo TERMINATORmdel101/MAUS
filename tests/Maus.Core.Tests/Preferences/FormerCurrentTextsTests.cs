@@ -147,6 +147,34 @@ public sealed class FormerCurrentTextsTests
         Assert.Contains(Id, changedPlan);
     });
 
+    /// <summary>Le mot qui dit la valeur s'accorde dans chaque langue ; une marque posée quand la valeur était écrite en chiffre vaut toujours.</summary>
+    [Theory]
+    [InlineData("fr", "m06-visual-rules.json", "M06.thumbnail-cache", "miniatures conservées")]
+    [InlineData("fr", "m04-privacy-rules.json", "M04.online-speech", "reconnaissance activée")]
+    [InlineData("fr", "m04-privacy-rules.json", "M04.language-list", "liste non transmise")]
+    [InlineData("en", "m06-visual-rules.json", "M06.thumbnail-cache", "thumbnails saved")]
+    [InlineData("en", "m04-privacy-rules.json", "M04.online-speech", "recognition on")]
+    [InlineData("en", "m04-privacy-rules.json", "M04.language-list", "list not shared")]
+    [InlineData("es", "m06-visual-rules.json", "M06.thumbnail-cache", "miniaturas conservadas")]
+    [InlineData("es", "m04-privacy-rules.json", "M04.online-speech", "reconocimiento activado")]
+    [InlineData("es", "m04-privacy-rules.json", "M04.language-list", "lista no transmitida")]
+    [InlineData("de", "m06-visual-rules.json", "M06.thumbnail-cache", "Miniaturansichten gespeichert")]
+    [InlineData("de", "m04-privacy-rules.json", "M04.online-speech", "Erkennung aktiviert")]
+    [InlineData("de", "m04-privacy-rules.json", "M04.language-list", "Liste nicht übermittelt")]
+    [InlineData("pt-BR", "m06-visual-rules.json", "M06.thumbnail-cache", "miniaturas salvas")]
+    [InlineData("pt-BR", "m04-privacy-rules.json", "M04.online-speech", "reconhecimento ativado")]
+    [InlineData("pt-BR", "m04-privacy-rules.json", "M04.language-list", "lista não compartilhada")]
+    public Task A_value_that_names_its_subject_keeps_the_marks_on_the_raw_value(string language, string catalog, string id, string expected) => InLanguageAsync(language, () =>
+    {
+        var rule = EmbeddedCatalog.LoadRegistryRules(catalog).Single(r => r.Id == id);
+        Finding Read(int value) => RegistryRuleEvaluator.Evaluate(rule, new FakeRegistry().Set(rule.ParsedHive, rule.Path, rule.Name, value));
+
+        Assert.Equal(expected, Read(1).Current);
+        Assert.NotNull(Marked(id, "1", language).AcknowledgementFor(Read(1)));
+        Assert.Null(Marked(id, "1", language).AcknowledgementFor(Read(0)));
+        return Task.CompletedTask;
+    });
+
     [Fact]
     public async Task A_new_mark_on_a_value_said_in_plain_words_holds_in_every_language_and_falls_with_the_value()
     {

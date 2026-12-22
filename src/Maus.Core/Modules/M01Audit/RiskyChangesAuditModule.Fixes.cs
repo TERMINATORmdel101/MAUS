@@ -122,7 +122,7 @@ public sealed partial class RiskyChangesAuditModule : IFixableModule
         if (plan.Deviates("M01.wu-pause", out var pause))
         {
             plan.Add(pause, T("Reprendre les mises à jour"),
-                T("Supprime la pause en cours et la durée de pause allongée (valeurs de la clé WindowsUpdate\\UX\\Settings lues par Paramètres)."),
+                T("Supprime la pause en cours et la durée de pause allongée."),
                 PauseValues.Select(name => Delete(WuUxSettingsKey, name)));
         }
     }
@@ -180,7 +180,7 @@ public sealed partial class RiskyChangesAuditModule : IFixableModule
             }
 
             plan.Add(winlogon, T("Remettre Shell et Userinit par défaut"),
-                T("Seuls le Bureau (explorer.exe) et userinit.exe démarrent de nouveau à l'ouverture de session."),
+                T("Seuls le Bureau et le programme d'ouverture de session de Windows démarrent de nouveau à l'ouverture de session."),
                 writes, effect: ChangeEffect.SignOut,
                 warning: T("Lancez aussi une analyse antivirus complète : un programme ajouté à ces valeurs est souvent malveillant."));
         }
