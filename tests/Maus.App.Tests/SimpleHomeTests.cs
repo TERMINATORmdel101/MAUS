@@ -1017,6 +1017,90 @@ public sealed class SimpleHomeTests
         return Task.CompletedTask;
     });
 
+    [Fact]
+    public void The_home_gives_the_date_of_the_last_fixes_with_a_way_to_the_history_and_only_there() => UiThread.Run(() =>
+    {
+        var model = new SimpleHomeViewModel();
+        var opened = 0;
+        model.SeeHistory = () =>
+        {
+            opened++;
+            return Task.CompletedTask;
+        };
+
+        // Aucune correction gardée : ni phrase, ni bouton.
+        var (texts, buttons) = Render(model);
+        Assert.False(model.ShowLastFix);
+        Assert.Equal(string.Empty, model.LastFixText);
+        Assert.DoesNotContain(texts, t => t.StartsWith("Dernières corrections", StringComparison.Ordinal));
+        Assert.DoesNotContain(buttons, b => Equals(b.Content, "Voir l'Historique"));
+
+        // La date, et le bouton qui mène à la page où l'on annule : il ne défait rien lui-même.
+        model.LastFix = Day;
+        var expected = "Dernières corrections : " + Day.LocalDateTime.ToString("g", Maus.Core.Localization.Texts.Culture);
+        Assert.Equal(expected, model.LastFixText);
+        (texts, buttons) = Render(model);
+        Assert.Contains(expected, texts);
+        var button = buttons.Single(b => Equals(b.Content, "Voir l'Historique"));
+        Assert.Same(model.SeeHistoryCommand, button.Command);
+        button.Command.Execute(null);
+        Assert.Equal(1, opened);
+
+        // Ni sur le constat, ni sur la fin d'une réparation : seulement sur l'accueil.
+        model.ShowResults(Verdict(1, 0), "Score : 72 sur 100.", Day, estimated: false);
+        (texts, buttons) = Render(model);
+        Assert.DoesNotContain(texts, t => t.StartsWith("Dernières corrections", StringComparison.Ordinal));
+        Assert.DoesNotContain(buttons, b => Equals(b.Content, "Voir l'Historique"));
+        model.ShowDone(SimpleFamily.Repair, 1, 0, canUndo: true);
+        Assert.False(model.ShowLastFix);
+        model.Reset();
+        Assert.True(model.ShowLastFix);
+
+        // Plus rien à annuler : la ligne disparaît.
+        model.LastFix = null;
+        (texts, buttons) = Render(model);
+        Assert.DoesNotContain(texts, t => t.StartsWith("Dernières corrections", StringComparison.Ordinal));
+        Assert.DoesNotContain(buttons, b => Equals(b.Content, "Voir l'Historique"));
+        return Task.CompletedTask;
+    });
+
+    [Fact]
+    public void The_end_lists_what_was_changed_open_up_to_five_lines_and_folded_beyond() => UiThread.Run(() =>
+    {
+        var model = new SimpleHomeViewModel();
+
+        // Rien de changé à nommer : pas de volet.
+        model.ShowDone(SimpleFamily.Repair, 0, 1, canUndo: false, details: ["Barre des tâches : accès refusé."]);
+        Assert.False(model.HasDoneChanged);
+        Assert.Equal(["Barre des tâches : accès refusé."], model.DoneDetails);
+
+        // Jusqu'à cinq lignes : dépliée, sous les échecs qui restent dans leur encadré.
+        string[] five = ["Une", "Deux", "Trois", "Quatre", "Cinq"];
+        model.ShowDone(SimpleFamily.Repair, 5, 1, canUndo: true, details: ["Barre des tâches : accès refusé."], changed: five);
+        Assert.True(model.HasDoneChanged);
+        Assert.Equal("Ce que MAUS a changé (5)", model.DoneChangedHeading);
+        Assert.Equal(five, model.DoneChanged);
+        Assert.True(model.DoneChangedOpen);
+        var (texts, _) = Render(model);
+        Assert.Contains("Ce que MAUS a changé (5)", texts);
+        Assert.All(five, line => Assert.Contains(line, texts));
+        Assert.True(texts.IndexOf("Barre des tâches : accès refusé.") < texts.IndexOf("Ce que MAUS a changé (5)"));
+
+        // Au-delà : repliée, avec son titre et son nombre.
+        string[] six = [.. five, "Six"];
+        model.ShowDone(SimpleFamily.Repair, 6, 0, canUndo: true, changed: six);
+        Assert.False(model.DoneChangedOpen);
+        (texts, _) = Render(model);
+        Assert.Contains("Ce que MAUS a changé (6)", texts);
+        Assert.DoesNotContain("Six", texts);
+
+        // Dépliée par la personne.
+        model.DoneChangedOpen = true;
+        (texts, _) = Render(model);
+        Assert.Contains("Six", texts);
+        return Task.CompletedTask;
+    });
+
     /// <summary>Les cases visibles du dernier rendu, cochées ou non.</summary>
     private static List<bool> Checks { get; set; } = [];
 
@@ -1097,6 +1181,7 @@ public sealed class SimpleHomeTests
                     <Style x:Key="CardTitle" TargetType="TextBlock" />
                     <Style x:Key="PageTitle" TargetType="TextBlock" />
                     <Style x:Key="Muted" TargetType="TextBlock" />
+                    <Style x:Key="QuietExpander" TargetType="Expander" />
                 </ContentControl.Resources>
             """
             + screen[screen.IndexOf("<UserControl", StringComparison.Ordinal)..]

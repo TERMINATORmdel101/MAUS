@@ -454,7 +454,7 @@ public sealed partial class MainViewModel
         }
 
         IsApplying = true;
-        _mayHaveWritten = false;
+        _mayHaveWritten = _engineAsked = false;
         string?[] end = [];
         SetApplyStep(2);
         FixReport = EngineHost.OnDemand is { WillAuditBeforeFixing: true }
@@ -469,7 +469,7 @@ public sealed partial class MainViewModel
             var ids = selected.Select(c => c.Id).ToList();
             var options = new ApplyOptions { CreateRestorePoint = CreateRestorePoint, EnableProtectionIfNeeded = EnableProtection };
             ForgetJournalReading();
-            var result = await WriteAsync(() => Engine.ApplyAsync(ids, options, CancellationToken.None));
+            var result = await ApplyViaEngineAsync(ids, options);
             _untouchedReading = false;
 
             // Protection simplement coupée : le bon choix est proposé avant de renoncer au point de restauration.
@@ -478,18 +478,19 @@ public sealed partial class MainViewModel
                     T("Elle occupe en général 3 à 5 % du disque. Annuler vos corrections ne la recoupera pas : elle se règle ensuite dans les paramètres de Windows.")))
             {
                 options = options with { EnableProtectionIfNeeded = true };
-                result = await WriteAsync(() => Engine.ApplyAsync(ids, options, CancellationToken.None));
+                result = await ApplyViaEngineAsync(ids, options);
             }
 
             if (result.Blocked && result.RestorePoint is { Succeeded: false } point &&
                 Confirm(T("Point de restauration impossible"), point.Message + Environment.NewLine + Environment.NewLine +
                     T("Continuer sans point de restauration ? Le journal de MAUS permettra quand même d'annuler chaque correction.")))
             {
-                result = await WriteAsync(() => Engine.ApplyAsync(ids, options with { CreateRestorePoint = false, ProceedWithoutRestorePoint = true }, CancellationToken.None));
+                result = await ApplyViaEngineAsync(ids, options with { CreateRestorePoint = false, ProceedWithoutRestorePoint = true });
             }
 
             if (result.Blocked)
             {
+                _engineAsked = false;
                 SetApplyStep(0);
                 FixReport = Describe(result, []);
                 end = [result.RestorePoint?.Message, result.BlockedReason];
@@ -497,6 +498,14 @@ public sealed partial class MainViewModel
             }
 
             _notReadAgain = _mayHaveWritten = true;
+
+            // Pour les retrouver le lendemain : l'accueil garde la date des corrections faites, d'où qu'elles viennent, tant que le journal
+            // propose encore de les annuler. Une séance qui a encore quelque chose à annuler la garde aussi sans résultat « fait » : un
+            // retour arrière échoué laisse peut-être la valeur modifiée en place.
+            if (result.Changes.Any(c => c.Status == ChangeStatus.Applied) || result.Session?.CanRevertAs(_accountSid) == true)
+            {
+                await RememberFixAsync(result.Session is { } written && Maus.Core.Platform.StoredValues.IsPastDate(written.CreatedAt) ? written.CreatedAt : DateTimeOffset.Now);
+            }
 
             // Le moteur refait son plan avant d'appliquer : ce qu'il ne propose plus n'a pas été touché, et le compte rendu le nomme.
             var answered = result.Changes.Select(c => c.ChangeId).ToHashSet(StringComparer.Ordinal);
@@ -572,6 +581,14 @@ public sealed partial class MainViewModel
         catch (Exception ex)
         {
             Maus.Core.Diagnostics.CrashLog.Write(ex, "corrections");
+
+            // Le moteur a reçu la demande puis s'est arrêté : les premières corrections sont peut-être écrites, et le journal les propose.
+            // Une relecture du journal, en entier, efface cette date s'il n'y a rien à annuler.
+            if (_engineAsked)
+            {
+                await RememberFixAsync(DateTimeOffset.Now);
+            }
+
             SetApplyStep(0);
             FixReport = T("Les corrections ont été interrompues : {0}. Consultez la page « Historique » pour annuler ce qui a été fait.", Maus.Core.Diagnostics.ErrorText.For(ex)) + NoNewAuditNote();
             end = [FixReport];
@@ -592,6 +609,29 @@ public sealed partial class MainViewModel
         }
 
         return true;
+    }
+
+    /// <summary>
+    /// La demande de corrections est partie au moteur et sa réponse n'est pas revenue : une fermeture de MAUS à ce moment-là laisse
+    /// peut-être des corrections écrites. Faux dès que le moteur a répondu, ou n'a rien écrit (demande bloquée).
+    /// </summary>
+    private bool _engineAsked;
+
+    private async Task<ApplyResult> ApplyViaEngineAsync(IReadOnlyList<string> ids, ApplyOptions options)
+    {
+        _engineAsked = true;
+        try
+        {
+            var result = await WriteAsync(() => Engine.ApplyAsync(ids, options, CancellationToken.None));
+            _engineAsked = false;
+            return result;
+        }
+        catch (Exception ex) when (ex is Maus.Core.Engine.Broker.EngineDeclinedException or Maus.Core.Engine.Broker.EngineUnavailableException)
+        {
+            // Refusée ou jamais arrivée au moteur : rien n'a été écrit.
+            _engineAsked = false;
+            throw;
+        }
     }
 
     /// <summary>Corrections confirmées pendant un autre travail : rien n'est envoyé au moteur.</summary>

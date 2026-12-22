@@ -290,6 +290,20 @@ public sealed partial class MainViewModel
         _journalRead = true;
         _journalFailure = null;
 
+        // L'accueil rappelle la date des corrections que le journal propose encore d'annuler. Lu en entier, c'est celle de la séance la
+        // plus récente qui a quelque chose à annuler, ou plus aucune : une séance annulée ne donne plus sa date. Lu en partie, la date
+        // gardée reste ; s'il n'y en a pas (corrections d'une version qui ne la notait pas, MAUS fermé pendant les corrections), celle d'une
+        // séance annulable la remplace.
+        var undoable = LastUndoableFixOf(sessions, _accountSid);
+        if (complete)
+        {
+            await RememberFixAsync(undoable);
+        }
+        else if (undoable is not null)
+        {
+            await RememberFixAsync(undoable, onlyIfNone: true);
+        }
+
         // Une séance qui n'a pas pu être lue cette fois est peut-être celle de l'avis : il reste, au lieu de passer pour réglé.
         JournalAlert = AlertOf(sessions, _accountSid) ?? (complete ? null : JournalAlert);
         if (JournalAlert is { } alert)

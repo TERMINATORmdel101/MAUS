@@ -764,6 +764,338 @@ public sealed class SimpleRepairTests
         Assert.Contains("Corriger M06.veille.service : Déjà en place : rien à modifier.", home.Notice, StringComparison.Ordinal);
     });
 
+    /// <summary>L'écran de fin nomme ce qui a été changé, avec le critère du nombre : ni en échec, ni sans effet, ni déjà en place.</summary>
+    [Fact]
+    public void The_end_names_each_repair_done_with_the_same_criterion_as_its_count() => OnSimpleHome(async () =>
+    {
+        // Déjà en place : ni comptée, ni nommée.
+        using (var bench = Bench(new Rights { Open = true }))
+        {
+            Answer(bench, id => id == "M06.panne" ? Done(id) : new ChangeOutcome(id, "Corriger " + id, ChangeStatus.Skipped, "Déjà en place : rien à modifier."));
+            var home = await FixAsync(bench, SimpleFamily.Repair);
+            Assert.Equal(SimpleStep.Done, home.Step);
+            Assert.Equal(1, home.DoneCount);
+            Assert.Equal(["Corriger M06.panne"], home.DoneChanged);
+            Assert.Equal("Ce que MAUS a changé (1)", home.DoneChangedHeading);
+            Assert.Empty(home.DoneDetails);
+        }
+
+        // Une réussie, une en échec : l'échec reste dit dans son encadré, la réussie dans la liste.
+        using (var bench = Bench(new Rights { Open = true }))
+        {
+            Answer(bench, id => id == "M06.panne"
+                ? new ChangeOutcome(id, "Corriger " + id, ChangeStatus.Failed, "Écriture refusée : valeurs d'origine remises.")
+                : Done(id));
+            var home = await FixAsync(bench, SimpleFamily.Repair);
+            Assert.Equal(["Corriger M06.veille.service"], home.DoneChanged);
+            Assert.Equal(home.DoneCount, home.DoneChanged.Count);
+            Assert.Equal(["Corriger M06.panne : Écriture refusée : valeurs d'origine remises."], home.DoneDetails);
+        }
+
+        // Écrite mais sans effet d'après le nouvel audit : dite dans l'encadré, jamais dans la liste. L'autre n'est pas relue : elle y est, sans dire « vérifiée ».
+        using (var bench = Bench(new Rights { Open = true }))
+        {
+            Answer(bench, id => Done(id), heal: false);
+            var home = await FixAsync(bench, SimpleFamily.Repair);
+            Assert.Equal(["Corriger M06.veille.service"], home.DoneChanged);
+            Assert.Equal(home.DoneCount, home.DoneChanged.Count);
+            Assert.StartsWith("Corriger M06.panne : Écrit, mais Windows n'en tient pas compte", Assert.Single(home.DoneDetails), StringComparison.Ordinal);
+        }
+    });
+
+    [Fact]
+    public void The_end_lists_every_repair_done_and_folds_the_list_beyond_five() => OnSimpleHome(async () =>
+    {
+        using (var bench = Bench(new Rights { Open = true }))
+        {
+            Answer(bench, id => Done(id));
+            var home = await FixAsync(bench, SimpleFamily.Repair);
+            Assert.Equal(["Corriger M06.panne", "Corriger M06.veille.service"], home.DoneChanged);
+            Assert.True(home.DoneChangedOpen);
+        }
+
+        using (var bench = Bench(new Rights { Open = true }))
+        {
+            foreach (var i in Enumerable.Range(1, 5))
+            {
+                bench.Plan.Add(TestBench.Change("M06.panne" + i) with { FindingId = "M06.panne" });
+            }
+
+            Answer(bench, id => Done(id));
+            var home = await FixAsync(bench, SimpleFamily.Repair);
+            Assert.Equal(7, home.DoneCount);
+            Assert.Equal(7, home.DoneChanged.Count);
+            Assert.False(home.DoneChangedOpen);
+        }
+    });
+
+    /// <summary>Le lendemain, l'accueil rappelle la date des dernières corrections tant que le journal, relu en entier, en propose une à annuler.</summary>
+    [Fact]
+    public void The_home_finds_the_last_fixes_again_until_nothing_can_be_undone() => OnSimpleHome(async () =>
+    {
+        using var bench = Bench(new Rights { Open = true });
+        Assert.Null(bench.Store.Load().LastFixAt);
+        Assert.Null(bench.Reopen().SimpleHome.LastFix);
+        Answer(bench, id => Done(id));
+        var before = DateTimeOffset.Now;
+
+        var home = await FixAsync(bench, SimpleFamily.Repair);
+
+        // Gardée avec les choix d'affichage : MAUS fermé puis rouvert la retrouve, sans droits et sans relire le journal.
+        var kept = bench.Store.Load().LastFixAt;
+        Assert.InRange(kept!.Value, before, DateTimeOffset.Now);
+        Assert.Equal(kept, home.LastFix);
+        var next = bench.Reopen().SimpleHome;
+        Assert.Equal(kept, next.LastFix);
+        Assert.True(next.ShowLastFix);
+        Assert.StartsWith("Dernières corrections : ", next.LastFixText, StringComparison.Ordinal);
+
+        // Tout est annulé, mais le journal n'a pas été relu en entier, ou pas du tout : la date reste.
+        var session = Assert.Single(bench.Sessions);
+        session.Entries.ForEach(e => e.State = EntryState.Reverted);
+        bench.Fake.Answers["BrowseJournalAsync"] = _ => new JournalListing(bench.Sessions, 1);
+        await bench.ViewModel.RefreshJournalAsync(withoutAsking: true);
+        Assert.Equal(kept, bench.Store.Load().LastFixAt);
+        bench.Fake.Answers["BrowseJournalAsync"] = _ => new IOException("occupé");
+        await bench.ViewModel.RefreshJournalAsync(withoutAsking: true);
+        Assert.Equal(kept, bench.Store.Load().LastFixAt);
+
+        // Lu en entier, la séance annulée ne donne plus sa date : celle d'une autre séance, encore à annuler, la remplace.
+        var other = new JournalSession { Id = "autre", CreatedAt = DateTimeOffset.Now };
+        other.Entries.Add(new JournalEntry
+        {
+            ChangeId = "M06.autre",
+            ModuleId = "M06",
+            ChangeTitle = "Corriger M06.autre",
+            Key = SettingKey.Registry("HKCU", @"Software\Essai", "autre"),
+            Before = SettingValue.Dword(1),
+            After = SettingValue.Dword(0),
+            State = EntryState.Applied,
+        });
+        bench.Sessions.Add(other);
+        bench.Fake.Answers["BrowseJournalAsync"] = _ => new JournalListing(bench.Sessions, 0);
+        await bench.ViewModel.RefreshJournalAsync(withoutAsking: true);
+        Assert.Equal(other.CreatedAt, bench.Store.Load().LastFixAt);
+
+        // Lu en entier, plus rien à annuler : la ligne disparaît, ici et à la prochaine ouverture.
+        other.Entries.ForEach(e => e.State = EntryState.Reverted);
+        await bench.ViewModel.RefreshJournalAsync(withoutAsking: true);
+        Assert.Null(bench.Store.Load().LastFixAt);
+        Assert.Null(home.LastFix);
+        Assert.False(home.ShowLastFix);
+        Assert.Null(bench.Reopen().SimpleHome.LastFix);
+    });
+
+    [Fact]
+    public void Undoing_everything_from_the_end_clears_the_date_of_the_last_fixes() => OnSimpleHome(async () =>
+    {
+        using var bench = Bench(new Rights { Open = true });
+        Answer(bench, id => Done(id));
+        bench.Fake.Answers["RevertAsync"] = args =>
+        {
+            var session = bench.Sessions.Single(s => s.Id == (string)args[0]!);
+            session.Entries.ForEach(e => e.State = EntryState.Reverted);
+            return new RevertResult(session, [.. session.Entries.Select(e => new RevertOutcome(e.ChangeId, e.ChangeTitle, "réglage", RevertStatus.Reverted, "Valeur d'origine remise."))]);
+        };
+        var home = await FixAsync(bench, SimpleFamily.Repair);
+        Assert.NotNull(bench.Store.Load().LastFixAt);
+
+        await home.Undo!();
+
+        Assert.Null(bench.Store.Load().LastFixAt);
+        Assert.Null(home.LastFix);
+        Assert.Null(bench.Reopen().SimpleHome.LastFix);
+    });
+
+    /// <summary>Une date de corrections ne vient que de corrections écrites : un refus, un échec ou « déjà en place » n'en laissent pas.</summary>
+    [Fact]
+    public void Nothing_written_leaves_no_date_of_fixes() => OnSimpleHome(async () =>
+    {
+        using (var bench = Bench(new Rights { Open = true }))
+        {
+            Answer(bench, id => new ChangeOutcome(id, "Corriger " + id, ChangeStatus.Failed, "Écriture refusée : valeurs d'origine remises."));
+            await FixAsync(bench, SimpleFamily.Repair);
+            Assert.Null(bench.Store.Load().LastFixAt);
+        }
+
+        using (var bench = Bench(new Rights { Open = true }))
+        {
+            Answer(bench, id => new ChangeOutcome(id, "Corriger " + id, ChangeStatus.Skipped, "Déjà en place : rien à modifier."));
+            await FixAsync(bench, SimpleFamily.Repair);
+            Assert.Null(bench.Store.Load().LastFixAt);
+            Assert.Null(bench.Reopen().SimpleHome.LastFix);
+        }
+    });
+
+    private static JournalSession SessionWith(string id, DateTimeOffset at, params EntryState[] states)
+    {
+        var session = new JournalSession { Id = id, CreatedAt = at };
+        session.Entries.AddRange(states.Select((state, i) => new JournalEntry
+        {
+            ChangeId = "M06.essai" + i,
+            ModuleId = "M06",
+            ChangeTitle = "Corriger M06.essai" + i,
+            Key = SettingKey.Registry("HKCU", @"Software\Essai", id + i),
+            Before = SettingValue.Dword(1),
+            After = SettingValue.Dword(0),
+            State = state,
+        }));
+        return session;
+    }
+
+    /// <summary>Le moteur s'arrête pendant les corrections : les premières sont écrites et notées, l'accueil les retrouve le lendemain, même sans journal lisible.</summary>
+    [Fact]
+    public void Fixes_cut_short_by_the_engine_still_leave_their_date() => OnSimpleHome(async () =>
+    {
+        using var bench = Bench(new Rights { Open = true });
+        bench.Fake.Answers["ApplyAsync"] = _ =>
+        {
+            bench.Sessions.Add(SessionWith("s1", DateTimeOffset.Now, EntryState.Applied));
+            return new IOException("moteur arrêté");
+        };
+        bench.Fake.Answers["BrowseJournalAsync"] = _ => new IOException("moteur arrêté");
+        var before = DateTimeOffset.Now;
+
+        await FixAsync(bench, SimpleFamily.Repair);
+
+        Assert.InRange(bench.Store.Load().LastFixAt!.Value, before, DateTimeOffset.Now);
+        Assert.NotNull(bench.Reopen().SimpleHome.LastFix);
+    });
+
+    /// <summary>Refusée avant d'arriver au moteur : aucune séance, aucune date.</summary>
+    [Fact]
+    public void Fixes_never_sent_to_the_engine_leave_no_date() => OnSimpleHome(async () =>
+    {
+        using var bench = Bench(new Rights { Open = true });
+        bench.Fake.Answers["ApplyAsync"] = _ => new Maus.Core.Engine.Broker.EngineUnavailableException("moteur arrêté");
+
+        await FixAsync(bench, SimpleFamily.Repair);
+
+        Assert.Null(bench.Store.Load().LastFixAt);
+        Assert.Null(bench.Reopen().SimpleHome.LastFix);
+    });
+
+    /// <summary>Une seule correction échoue et son retour arrière aussi : la valeur est peut-être encore en place, le journal la propose, la date aussi.</summary>
+    [Fact]
+    public void A_failed_rollback_still_leaves_the_date_of_the_fixes() => OnSimpleHome(async () =>
+    {
+        using var bench = Bench(new Rights { Open = true });
+        bench.Fake.Answers["ApplyAsync"] = args =>
+        {
+            var session = SessionWith("s1", DateTimeOffset.Now, EntryState.RollbackFailed);
+            bench.Sessions.Add(session);
+            return new ApplyResult(session, [.. ((IReadOnlyList<string>)args[0]!).Select(id => new ChangeOutcome(id, "Corriger " + id, ChangeStatus.Failed, "Écriture refusée."))], null);
+        };
+
+        await FixAsync(bench, SimpleFamily.Repair);
+
+        Assert.NotNull(bench.Store.Load().LastFixAt);
+        Assert.NotNull(bench.Reopen().SimpleHome.LastFix);
+    });
+
+    /// <summary>Corrections faites avec une version qui ne notait pas la date : le journal, lu, la redonne ; une lecture partielle ne remplace pas une date déjà là.</summary>
+    [Fact]
+    public void The_journal_gives_back_the_date_of_fixes_made_before_it_was_kept() => OnSimpleHome(async () =>
+    {
+        using var bench = Bench(new Rights { Open = true });
+        var early = DateTimeOffset.Now.AddDays(-9);
+        var recent = DateTimeOffset.Now.AddDays(-2);
+        bench.Sessions.Add(SessionWith("ancienne", early, EntryState.Applied));
+        bench.Sessions.Add(SessionWith("recente", recent, EntryState.Applied));
+        bench.Sessions.Add(SessionWith("annulee", DateTimeOffset.Now.AddDays(-1), EntryState.Reverted));
+        Assert.Null(bench.Store.Load().LastFixAt);
+
+        // Lecture partielle, aucune date gardée : celle de la séance annulable la plus récente.
+        bench.Fake.Answers["BrowseJournalAsync"] = _ => new JournalListing(bench.Sessions, 1);
+        await bench.ViewModel.RefreshJournalAsync(withoutAsking: true);
+        Assert.Equal(recent, bench.Store.Load().LastFixAt);
+        Assert.Equal(recent, bench.Reopen().SimpleHome.LastFix);
+
+        // Lecture partielle, une date déjà gardée : elle reste.
+        bench.Store.Save(bench.Store.Load() with { LastFixAt = early });
+        await bench.ViewModel.RefreshJournalAsync(withoutAsking: true);
+        Assert.Equal(early, bench.Store.Load().LastFixAt);
+
+        // Lecture complète : la date de la séance annulable la plus récente.
+        bench.Fake.Answers["BrowseJournalAsync"] = _ => new JournalListing(bench.Sessions, 0);
+        await bench.ViewModel.RefreshJournalAsync(withoutAsking: true);
+        Assert.Equal(recent, bench.Store.Load().LastFixAt);
+    });
+
+    /// <summary>Séance du 20 annulée, séance du 1er encore à annuler : l'accueil dit le 1er, pas une séance que l'Historique montre déjà annulée.</summary>
+    [Fact]
+    public void The_date_is_not_that_of_a_session_already_undone() => OnSimpleHome(async () =>
+    {
+        using var bench = Bench(new Rights { Open = true });
+        var older = DateTimeOffset.Now.AddDays(-20);
+        var newer = DateTimeOffset.Now.AddDays(-2);
+        bench.Sessions.Add(SessionWith("premiere", older, EntryState.Applied));
+        bench.Sessions.Add(SessionWith("seconde", newer, EntryState.Applied));
+        await bench.ViewModel.RefreshJournalAsync(withoutAsking: true);
+        Assert.Equal(newer, bench.Store.Load().LastFixAt);
+
+        bench.Sessions.Single(s => s.Id == "seconde").Entries.ForEach(e => e.State = EntryState.Reverted);
+        await bench.ViewModel.RefreshJournalAsync(withoutAsking: true);
+
+        Assert.Equal(older, bench.Store.Load().LastFixAt);
+        Assert.Equal(older, bench.ViewModel.SimpleHome.LastFix);
+        Assert.Equal(older, bench.Reopen().SimpleHome.LastFix);
+    });
+
+    /// <summary>MAUS fermé (question acceptée) pendant que le moteur écrit : la date est posée avant de quitter. Fermé à tout autre moment, rien n'est posé.</summary>
+    [Fact]
+    public void Closing_while_the_engine_writes_keeps_the_date_of_the_fixes() => OnSimpleHome(async () =>
+    {
+        using var bench = Bench(new Rights { Open = true });
+        var place = new Maus.Core.Preferences.WindowPlacement(10, 10, 800, 600, false);
+        bench.ViewModel.RememberView(place);
+        Assert.Null(bench.Store.Load().LastFixAt);
+
+        DateTimeOffset? whileWriting = null;
+        Answer(bench, id => Done(id));
+        var answer = bench.Fake.Answers["ApplyAsync"];
+        bench.Fake.Answers["ApplyAsync"] = args =>
+        {
+            bench.ViewModel.RememberView(place);
+            whileWriting = bench.Store.Load().LastFixAt;
+            return answer(args);
+        };
+
+        await FixAsync(bench, SimpleFamily.Repair);
+
+        Assert.NotNull(whileWriting);
+    });
+
+    /// <summary>Corrections faites depuis l'onglet Corrections : la date est gardée aussi, ce n'est pas propre à l'accueil simple.</summary>
+    [Fact]
+    public void Fixes_applied_from_the_fixes_page_note_the_date_too() => OnSimpleHome(async () =>
+    {
+        using var bench = Bench(new Rights { Open = true });
+        Answer(bench, id => Done(id));
+        await bench.ViewModel.RunAuditAsync();
+        foreach (var change in bench.ViewModel.Changes)
+        {
+            change.IsSelected = change.Change.Id == "M06.panne";
+        }
+
+        await bench.ViewModel.ApplyAsync();
+
+        Assert.NotNull(bench.Store.Load().LastFixAt);
+        Assert.NotNull(bench.Reopen().SimpleHome.LastFix);
+    });
+
+    [Fact]
+    public void The_history_button_of_the_home_opens_the_history_page() => OnSimpleHome(() =>
+    {
+        using var bench = Bench(new Rights { Open = true });
+        Assert.NotEqual(MainViewModel.TabHistory, bench.ViewModel.SelectedTab);
+
+        bench.ViewModel.SimpleHome.SeeHistoryCommand.Execute(null);
+
+        Assert.Equal(MainViewModel.TabHistory, bench.ViewModel.SelectedTab);
+        return Task.CompletedTask;
+    });
+
     [Theory]
     [InlineData(ChangeEffect.Restart, "Redémarrez le PC pour que toutes les corrections prennent effet.")]
     [InlineData(ChangeEffect.SignOut, "Fermez puis rouvrez votre session pour que toutes les corrections prennent effet.")]

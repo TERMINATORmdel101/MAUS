@@ -346,11 +346,15 @@ public sealed partial class MainViewModel
     public void RememberView(Maus.Core.Preferences.WindowPlacement placement)
     {
         var (tab, section, zoom) = (SelectedTab, Workshop.Section, Appearance.AppearanceManager.Current.UiZoomUsed);
+
+        // Fermé pendant que le moteur écrit des corrections (question acceptée) : les premières sont peut-être déjà écrites, et la réponse
+        // qui poserait la date n'arrivera pas. L'Historique, relu en entier, l'efface s'il n'y a rien à annuler.
+        var writing = _engineAsked ? DateTimeOffset.Now : (DateTimeOffset?)null;
         var save = Task.Run(() =>
         {
             try
             {
-                PreferencesStore.Update(p => p with { MainWindow = placement, LastTab = tab, LastWorkshopSection = section, UiZoom = zoom });
+                PreferencesStore.Update(p => p with { MainWindow = placement, LastTab = tab, LastWorkshopSection = section, UiZoom = zoom, LastFixAt = writing ?? p.LastFixAt });
             }
             catch (Exception ex) when (ex is Maus.Core.Fixes.JournalUnsafeException or Maus.Core.Engine.Broker.EngineException or System.IO.IOException or UnauthorizedAccessException)
             {

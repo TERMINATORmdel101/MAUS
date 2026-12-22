@@ -177,11 +177,15 @@ public sealed class SimpleHomeViewModel : ObservableObject
     /// <summary>Lignes montrées sur une carte avant « … et {0} autres ».</summary>
     public const int PreviewCount = 3;
 
+    /// <summary>Au-delà, la liste de ce qui a été changé reste repliée sur l'écran de fin ; les échecs, eux, sont toujours dits au-dessus.</summary>
+    public const int DoneChangedOpenUpTo = 5;
+
     private const string WrongGlyph = "";
     private const string FineGlyph = "";
 
     private SimpleStep _step = SimpleStep.Ready;
     private DateTimeOffset? _lastTest;
+    private DateTimeOffset? _lastFix;
     private bool _moreToolsShown;
     private double _progress;
     private string _verdict = string.Empty;
@@ -208,6 +212,8 @@ public sealed class SimpleHomeViewModel : ObservableObject
     private bool _isDoneVerified = true;
     private ChangeEffect _doneEffect;
     private IReadOnlyList<string> _doneDetails = [];
+    private IReadOnlyList<string> _doneChanged = [];
+    private bool _doneChangedOpen;
     private bool _canUndo;
     private bool _needsPermission = true;
     private bool _canStop;
@@ -236,6 +242,7 @@ public sealed class SimpleHomeViewModel : ObservableObject
         ShowSavedReportCommand = new AsyncCommand(() => Run(ShowSavedReport));
         RestartExplorerCommand = new AsyncCommand(() => Run(RestartExplorer));
         SeeDetailsCommand = new AsyncCommand(() => Run(SeeDetails));
+        SeeHistoryCommand = new AsyncCommand(() => Run(SeeHistory));
         MoreToolsCommand = new AsyncCommand(() => Run(MoreTools));
         SymptomsCommand = new AsyncCommand(() => Run(Symptoms));
         DoItYourselfCommand = new AsyncCommand(() => Step = SimpleStep.DoItYourself);
@@ -255,6 +262,9 @@ public sealed class SimpleHomeViewModel : ObservableObject
     public static string TestButtonText => T("Tester mon PC");
 
     public static string MoreToolsText => T("Plus d'outils");
+
+    /// <summary>Mène à la page où les corrections s'annulent ; il n'annule rien lui-même.</summary>
+    public static string SeeHistoryText => T("Voir l'Historique");
 
     /// <summary>Le chemin vers « Que se passe-t-il ? », la liste des symptômes, qui se trouve plus bas que l'écran.</summary>
     public static string SymptomsText => T("Un souci précis ?");
@@ -356,6 +366,9 @@ public sealed class SimpleHomeViewModel : ObservableObject
 
     public Func<Task>? SeeDetails { get; set; }
 
+    /// <summary>Ouvre la page Historique, où chaque correction ou chaque séance s'annule.</summary>
+    public Func<Task>? SeeHistory { get; set; }
+
     /// <summary>« Voir la correction » : l'onglet Corrections, avec celle de ce constat cochée ; rien n'est appliqué.</summary>
     public Func<Finding, Task>? SeeFix { get; set; }
 
@@ -392,6 +405,8 @@ public sealed class SimpleHomeViewModel : ObservableObject
 
     public ICommand SeeDetailsCommand { get; }
 
+    public ICommand SeeHistoryCommand { get; }
+
     public ICommand MoreToolsCommand { get; }
 
     public ICommand SymptomsCommand { get; }
@@ -408,7 +423,7 @@ public sealed class SimpleHomeViewModel : ObservableObject
             if (SetProperty(ref _step, value))
             {
                 EndStepNotice();
-                Refresh(nameof(IsReady), nameof(ShowSymptomsOnReady), nameof(IsTesting), nameof(IsResults), nameof(IsConfirm), nameof(IsWorking), nameof(IsDone), nameof(IsDoItYourself), nameof(ShowStop), nameof(ShowConfetti),
+                Refresh(nameof(IsReady), nameof(ShowSymptomsOnReady), nameof(ShowLastFix), nameof(IsTesting), nameof(IsResults), nameof(IsConfirm), nameof(IsWorking), nameof(IsDone), nameof(IsDoItYourself), nameof(ShowStop), nameof(ShowConfetti),
                     nameof(ShowGoFurther), nameof(ShowSmallMoreTools), nameof(ShowWeeklyProblems));
             }
         }
@@ -458,6 +473,27 @@ public sealed class SimpleHomeViewModel : ObservableObject
             }
         }
     }
+
+    /// <summary>
+    /// Fin des dernières corrections faites avec MAUS et pas encore toutes annulées, d'après ce que MAUS en a gardé ; <c>null</c> sinon.
+    /// Le journal reste la seule source de ce qui s'annule : cette date ne sert qu'à retrouver la page qui le montre.
+    /// </summary>
+    public DateTimeOffset? LastFix
+    {
+        get => _lastFix;
+        set
+        {
+            if (SetProperty(ref _lastFix, value))
+            {
+                Refresh(nameof(LastFixText), nameof(ShowLastFix));
+            }
+        }
+    }
+
+    public string LastFixText => LastFix is { } at ? T("Dernières corrections : {0:g}", at.LocalDateTime) : string.Empty;
+
+    /// <summary>Accueil seulement : le lendemain d'une correction, le chemin vers l'Historique n'est plus sous les yeux.</summary>
+    public bool ShowLastFix => IsReady && LastFix is not null;
 
     /// <summary>PC déjà testé : « Un souci précis ? » se montre aussi sur l'accueil. Avant, rien ne détourne de « Tester mon PC ».</summary>
     public bool ShowSymptomsOnReady => IsReady && LastTest is not null;
@@ -872,6 +908,23 @@ public sealed class SimpleHomeViewModel : ObservableObject
 
     public bool HasDoneDetails => _doneDetails.Count > 0;
 
+    /// <summary>
+    /// Ce que MAUS a changé, une ligne par correction : la même liste que le nombre « {0} réparations faites » (ni en échec, ni sans effet,
+    /// ni déjà en place). Chaque ligne dit ce qui a été fait, sans dire si cela a été vérifié.
+    /// </summary>
+    public IReadOnlyList<string> DoneChanged => _doneChanged;
+
+    public bool HasDoneChanged => _doneChanged.Count > 0;
+
+    public string DoneChangedHeading => T("Ce que MAUS a changé ({0})", _doneChanged.Count);
+
+    /// <summary>La liste est dépliée jusqu'à <see cref="DoneChangedOpenUpTo"/> lignes, repliée au-delà ; la personne peut la replier ou la déplier.</summary>
+    public bool DoneChangedOpen
+    {
+        get => _doneChangedOpen;
+        set => SetProperty(ref _doneChangedOpen, value);
+    }
+
     /// <summary>Ce que les corrections faites demandent encore : redémarrer le PC, rouvrir la session, redémarrer l'Explorateur.</summary>
     public ChangeEffect DoneEffect => _doneEffect;
 
@@ -1031,8 +1084,9 @@ public sealed class SimpleHomeViewModel : ObservableObject
     /// <param name="verified">Le nouvel audit a pu se faire.</param>
     /// <param name="effect">Ce que les corrections faites demandent encore, celles d'avant comprises.</param>
     /// <param name="details">Une ligne par correction qui n'a pas marché, avec sa raison.</param>
+    /// <param name="changed">Une ligne par correction faite : celles que compte <paramref name="done"/>.</param>
     public void ShowDone(SimpleFamily family, int done, int failed, bool canUndo, int leftOut = 0, int noEffect = 0, bool verified = true,
-        ChangeEffect effect = ChangeEffect.Immediate, IReadOnlyList<string>? details = null)
+        ChangeEffect effect = ChangeEffect.Immediate, IReadOnlyList<string>? details = null, IReadOnlyList<string>? changed = null)
     {
         _doneFamily = family;
         _doneCount = Math.Max(0, done);
@@ -1042,10 +1096,12 @@ public sealed class SimpleHomeViewModel : ObservableObject
         _isDoneVerified = verified;
         _doneEffect = effect;
         _doneDetails = details ?? [];
+        _doneChanged = [.. (changed ?? []).Select(line => ShownText.WithSignsKept(line)!)];
+        DoneChangedOpen = _doneChanged.Count <= DoneChangedOpenUpTo;
         WaitingText = null;
         CanUndo = canUndo;
         Refresh(nameof(DoneCount), nameof(FailedCount), nameof(DoneTitle), nameof(DoneText), nameof(FailedText), nameof(HasFailed), nameof(IsDoneGood), nameof(ShowConfetti), nameof(UndoText),
-            nameof(UndoLastText), nameof(DoneDetails), nameof(HasDoneDetails), nameof(CanSeeRemaining), nameof(MustRetest));
+            nameof(UndoLastText), nameof(DoneDetails), nameof(HasDoneDetails), nameof(DoneChanged), nameof(HasDoneChanged), nameof(DoneChangedHeading), nameof(CanSeeRemaining), nameof(MustRetest));
         RefreshDoneEffect();
         Step = SimpleStep.Done;
     }

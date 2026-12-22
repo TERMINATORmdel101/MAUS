@@ -183,6 +183,12 @@ public sealed record UserPreferences
     /// </summary>
     public DateTimeOffset? LastTestAt { get; init; }
 
+    /// <summary>
+    /// Fin des dernières corrections faites par la personne, pour « Dernières corrections : … » sur l'accueil ; <c>null</c> avant, ou quand le
+    /// journal, relu en entier, ne propose plus rien à annuler. Sert à l'affichage seulement : le journal reste la seule source de ce qui s'annule.
+    /// </summary>
+    public DateTimeOffset? LastFixAt { get; init; }
+
     /// <summary>Carte « MAUS a 3 mois » déjà apparue : sa petite fête ne se rejoue pas. Sert à l'affichage seulement.</summary>
     public bool ThreeMonthsCardSeen { get; init; }
 

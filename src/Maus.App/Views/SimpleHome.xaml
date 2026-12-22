@@ -219,6 +219,11 @@
                                 </StackPanel>
                             </Border>
                         </UniformGrid>
+                        <!-- Le lendemain d'une correction : la date, et le chemin vers la page où elle s'annule. Le bouton n'annule rien lui-même. -->
+                        <WrapPanel HorizontalAlignment="Center" Margin="0,20,0,0" Visibility="{Binding ShowLastFix, Converter={StaticResource BoolToVisibility}}">
+                            <TextBlock Text="{Binding LastFixText}" VerticalAlignment="Center" Margin="4" />
+                            <Button Style="{StaticResource SoftButton}" Content="{x:Static vm:SimpleHomeViewModel.SeeHistoryText}" Command="{Binding SeeHistoryCommand}" VerticalAlignment="Center" Margin="4" />
+                        </WrapPanel>
                     </StackPanel>
                 </ContentControl>
                 <Button Style="{StaticResource SoftButton}" Content="{x:Static vm:SimpleHomeViewModel.MoreToolsText}" Command="{Binding MoreToolsCommand}" HorizontalAlignment="Center" Margin="0,22,0,0"
@@ -743,6 +748,23 @@
                                             </DataTemplate>
                                         </ItemsControl.ItemTemplate>
                                     </ItemsControl>
+                                </DockPanel>
+                            </Border>
+                            <!-- Ce qui a été changé, sous les échecs : la même liste que le nombre en titre. Repliée au-delà de cinq lignes. -->
+                            <Border Style="{StaticResource SimpleTile}" Padding="12,10" Margin="0,16,0,0" Visibility="{Binding HasDoneChanged, Converter={StaticResource BoolToVisibility}}">
+                                <DockPanel>
+                                    <Border DockPanel.Dock="Left" Style="{StaticResource SimpleBadge}" Width="30" Height="30" CornerRadius="15" Background="{DynamicResource MausGreen}" VerticalAlignment="Top" Margin="0,0,12,0">
+                                        <TextBlock Text="&#xE73E;" Style="{StaticResource SimpleGlyphOnColor}" FontSize="14" />
+                                    </Border>
+                                    <Expander Style="{StaticResource QuietExpander}" Header="{Binding DoneChangedHeading}" IsExpanded="{Binding DoneChangedOpen}" VerticalAlignment="Center">
+                                        <ItemsControl Focusable="False" ItemsSource="{Binding DoneChanged}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <TextBlock Text="{Binding Mode=OneWay}" TextWrapping="Wrap" Margin="0,2" />
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </Expander>
                                 </DockPanel>
                             </Border>
                             <Border Style="{StaticResource SimpleTile}" Padding="12,10" Margin="0,16,0,0" Visibility="{Binding HasDoneEffect, Converter={StaticResource BoolToVisibility}}">

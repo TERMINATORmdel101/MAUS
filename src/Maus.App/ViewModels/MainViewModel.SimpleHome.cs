@@ -154,6 +154,11 @@ public sealed partial class MainViewModel
                 OpenWholeFindings();
                 return Task.CompletedTask;
             },
+            SeeHistory = () =>
+            {
+                SelectedTab = TabHistory;
+                return Task.CompletedTask;
+            },
             SeeFix = finding =>
             {
                 SeeFixFromSimpleHome(finding);
@@ -173,6 +178,7 @@ public sealed partial class MainViewModel
         home.NeedsPermission = !ElevationState.Current.IsFull;
         home.MoreToolsShown = _moreTools;
         home.LastTest = lastTest;
+        home.LastFix = RememberedFix();
         ShowWeeklyProblems(home, lastTest);
         PropertyChanged += OnMainChangedForSimpleHome;
 
@@ -656,7 +662,7 @@ public sealed partial class MainViewModel
             if (_simpleRepairApplied is { } applied && SimpleRepairDoneCount + SimpleRepairFailedCount + applied.NoEffect > 0)
             {
                 _homeSession = applied.Session;
-                home.ShowDone(family, SimpleRepairDoneCount, SimpleRepairFailedCount, CanUndoFromHome, applied.LeftOut, applied.NoEffect, applied.Audited, PendingEffect(applied.Effect), DetailsOf(applied));
+                home.ShowDone(family, SimpleRepairDoneCount, SimpleRepairFailedCount, CanUndoFromHome, applied.LeftOut, applied.NoEffect, applied.Audited, PendingEffect(applied.Effect), DetailsOf(applied), ChangedOf(applied));
                 ShowJournalAlert(home);
             }
             else
@@ -802,6 +808,66 @@ public sealed partial class MainViewModel
         catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException or InvalidOperationException or JournalUnsafeException or Maus.Core.Engine.Broker.EngineException)
         {
             return null;
+        }
+    }
+
+    /// <summary>
+    /// La date des dernières corrections gardée avec les choix d'affichage, pour « Dernières corrections : … » dès l'ouverture ; <c>null</c> si
+    /// elle manque, ou si le fichier, modifiable, en donne une à venir.
+    /// </summary>
+    private DateTimeOffset? RememberedFix()
+    {
+        try
+        {
+            return PreferencesStore.Load().LastFixAt is { } at && Maus.Core.Platform.StoredValues.IsPastDate(at) ? at : null;
+        }
+        catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException or InvalidOperationException or JournalUnsafeException or Maus.Core.Engine.Broker.EngineException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// La date des corrections que le journal propose encore d'annuler pour ce compte : celle de la séance la plus récente qui a quelque
+    /// chose à annuler. <c>null</c> s'il n'y en a pas, ou si leur date est impossible.
+    /// </summary>
+    internal static DateTimeOffset? LastUndoableFixOf(IEnumerable<Maus.Core.Fixes.JournalSession> sessions, string? accountSid) =>
+        sessions.Where(s => s.CanRevertAs(accountSid) && Maus.Core.Platform.StoredValues.IsPastDate(s.CreatedAt)).Select(s => (DateTimeOffset?)s.CreatedAt).Max();
+
+    /// <summary>
+    /// Garde la date des dernières corrections (<c>null</c> : plus rien à annuler) et la montre sur l'accueil. Un échec est sans conséquence :
+    /// l'accueil dira la date d'avant, ou rien, à la prochaine ouverture ; il ne change rien à ce que les corrections ont fait.
+    /// </summary>
+    /// <param name="onlyIfNone">Une date déjà gardée reste : la lecture du journal est partielle, elle ne dit pas laquelle est la plus récente.</param>
+    private async Task RememberFixAsync(DateTimeOffset? at, bool onlyIfNone = false)
+    {
+        try
+        {
+            var written = await Task.Run(() =>
+            {
+                // Rien à changer : le fichier n'est pas récrit à chaque lecture du journal.
+                var kept = PreferencesStore.Load().LastFixAt;
+                if (kept == at || (onlyIfNone && kept is not null))
+                {
+                    return kept == at;
+                }
+
+                PreferencesStore.Update(p => p with { LastFixAt = at });
+                return true;
+            });
+            if (!written)
+            {
+                return;
+            }
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            Maus.Core.Diagnostics.Breadcrumbs.Add("date des dernières corrections non enregistrée");
+        }
+
+        if (_simpleHome is { } home)
+        {
+            home.LastFix = at;
         }
     }
 

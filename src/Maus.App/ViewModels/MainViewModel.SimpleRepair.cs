@@ -274,7 +274,7 @@ public sealed partial class MainViewModel
             if (!ReferenceEquals(_lastApplied, appliedBefore) && _lastApplied is { } applied)
             {
                 _simpleRepairApplied = applied with { LeftOut = applied.LeftOut + missing };
-                SimpleRepairDoneCount = applied.Verified.Count(v => v.Outcome.Status == ChangeStatus.Applied) - applied.NoEffect;
+                SimpleRepairDoneCount = applied.Verified.Count(IsDone);
                 SimpleRepairFailedCount = applied.Verified.Count(NotDone);
                 SimpleRepairReport = family == SimpleFamily.Repair
                     ? Plural(SimpleRepairDoneCount, T("{0} réparation faite."), T("{0} réparations faites."))
@@ -314,6 +314,12 @@ public sealed partial class MainViewModel
         }
     }
 
+    /// <summary>
+    /// Une réparation faite : écrite, et pas « sans effet » d'après le nouvel audit. C'est ce que compte « {0} réparations faites » et ce que
+    /// nomme la liste de l'écran de fin ; une correction déjà en place n'en fait pas partie. « Non vérifié » en fait partie, sans le dire.
+    /// </summary>
+    private static bool IsDone(VerifiedOutcome verified) => verified.Outcome.Status == ChangeStatus.Applied && verified.Check != EffectCheck.NoEffect;
+
     /// <summary>Échec, ou correction qui n'a pas pu se faire ici (valeur illisible, autre compte) ; pas « déjà en place ».</summary>
     private static bool NotDone(VerifiedOutcome verified) => verified.Outcome.Status == ChangeStatus.Failed || verified.Outcome.NotAllowed;
 
@@ -333,6 +339,9 @@ public sealed partial class MainViewModel
 
         return lines;
     }
+
+    /// <summary>Ce que MAUS a changé, une ligne par réparation faite, dans l'ordre où le moteur les a appliquées.</summary>
+    private static List<string> ChangedOf(AppliedSession applied) => [.. applied.Verified.Where(IsDone).Select(v => v.Outcome.Title)];
 
     /// <summary>Attend la fin d'un audit déjà en cours (dix minutes au plus) : deux audits à la fois ne se font jamais.</summary>
     private async Task WaitForRunningAuditAsync()

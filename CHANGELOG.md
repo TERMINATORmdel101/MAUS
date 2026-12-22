@@ -16,6 +16,8 @@ Déjà écrit, pas encore publié.
 - **« Ouvrir MAUS », dans l'alerte de l'audit de la semaine, mène à l'accueil** même si MAUS était déjà ouvert sur une autre page. Si une mesure, un audit, une correction ou une question est en cours, la page ne bouge pas.
 - **La carte « Dernier audit » suit vos marques « voulu »** : un constat marqué après un audit n'y revient plus quand vous rouvrez MAUS, et il y revient si vous retirez la marque. En affichage complet, elle montre aussi l'audit de la semaine quand il est plus récent que celui fait dans la fenêtre.
 - Une explication trop longue s'arrête après un mot entier.
+- **Le lendemain d'une réparation, l'accueil rappelle « Dernières corrections »** avec leur date, et « Voir l'Historique » ouvre la page où elles s'annulent. La ligne disparaît quand il n'y a plus rien à annuler.
+- **L'écran de fin nomme ce que MAUS a changé** : « Ce que MAUS a changé (3) », avec le même compte que « 3 réparations faites ». La liste est repliée au-delà de cinq lignes.
 
 ### Droits administrateur et annulation
 
