@@ -21,7 +21,7 @@ public sealed class FamilyViewModel(FamilySummary summary, bool audited = true)
 
     public string Description => summary.Description;
 
-    public IReadOnlyList<ChipViewModel> Chips { get; } = audited ? BuildChips(summary) : [new(T("pas encore audité"), Tone.Grey)];
+    public IReadOnlyList<ChipViewModel> Chips { get; } = audited ? BuildChips(summary) : [new(T("à auditer"), Tone.Grey)];
 
     /// <summary>Nombre de points à voir (« 3 à voir », « en ordre », « — » avant l'audit), pour les lecteurs d'écran.</summary>
     public string CompactText { get; } = !audited ? "—"
@@ -303,7 +303,6 @@ public sealed partial class MainViewModel
 
     private ICommand? _helpSummary;
 
-    /// <summary>Fermeture de la fenêtre : plus aucune mesure ni aucun test ne doit tourner en arrière-plan.</summary>
     /// <summary>Rouvre l'atelier ou le benchmark, seuls onglets utiles sans audit ; les autres reviennent à l'accueil.</summary>
     public void RestoreView(Maus.Core.Preferences.UserPreferences preferences)
     {
@@ -418,6 +417,7 @@ public sealed partial class MainViewModel
         }), "choix protégés après les droits administrateur", _ => { });
     }
 
+    /// <summary>Fermeture de la fenêtre : plus aucune mesure ni aucun test ne doit tourner en arrière-plan.</summary>
     public void Shutdown()
     {
         EngineHost.ElevationChanged -= OnElevationChanged;
@@ -552,7 +552,7 @@ public sealed partial class MainViewModel
     }
 }
 
-/// <summary>Une étape du parcours de l'accueil : faite, en cours ou à venir.</summary>
+/// <summary>Une étape du parcours de l'accueil : faite, en cours ou à venir (un rond vide ; le point d'interrogation dit « indéterminé »).</summary>
 public sealed record JourneyStepRow(int Number, string Label, int CurrentStep)
 {
     public override string ToString() => AccessibleName;
@@ -561,7 +561,7 @@ public sealed record JourneyStepRow(int Number, string Label, int CurrentStep)
 
     public bool IsCurrent => Number == CurrentStep;
 
-    public string Icon => IsDone ? "\uE73E" : IsCurrent ? "\uE768" : "\uE9CE";
+    public string Icon => IsDone ? "\uE73E" : IsCurrent ? "\uE768" : "\uEA3A";
 
     public Tone Tone => IsDone ? Tone.Mint : IsCurrent ? Tone.Blue : Tone.Grey;
 

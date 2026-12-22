@@ -153,10 +153,10 @@ public sealed class SimpleVerdict
 
     /// <summary>
     /// Le compte des points conformes ; <c>null</c> s'il n'y en a aucun. « Le reste va bien » seulement si aucun point n'est resté non
-    /// vérifié, par choix ou non : lui aussi fait partie du reste.
+    /// vérifié, par choix ou non : lui aussi fait partie du reste ; et seulement si une autre ligne est montrée, sinon il n'y a pas de reste.
     /// </summary>
     public string? FineText => FineCount == 0 ? null
-        : NotCheckedCount > 0 || HasNotChosen
+        : NotCheckedCount > 0 || HasNotChosen || Repair.Count + Optimize.Count + DoItYourself.Count == 0
             ? Plural(FineCount, T("{0} point vérifié va bien."), T("{0} points vérifiés vont bien."))
             : Plural(FineCount, T("Le reste va bien : {0} point vérifié."), T("Le reste va bien : {0} points vérifiés."));
 
@@ -286,18 +286,40 @@ public sealed class SimpleVerdict
         ArgumentNullException.ThrowIfNull(text);
 
         text = text.Trim();
-        var end = -1;
-        for (var i = MinimumSentence; i < text.Length - 1; i++)
+        var sentence = text[..EndOfSentence(text, 0)];
+        return sentence.Length <= MaximumWhy ? sentence : sentence[..(MaximumWhy - 1)].TrimEnd() + "…";
+    }
+
+    /// <summary>
+    /// Le début d'un texte, en phrases entières : toutes celles qui tiennent dans la même borne que <see cref="FirstSentence"/>, au
+    /// moins la première. Un conseil court reste ainsi entier, avec la phrase qui dit comment faire.
+    /// </summary>
+    public static string FirstSentences(string text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+
+        text = text.Trim();
+        var kept = 0;
+        while (kept < text.Length && EndOfSentence(text, kept) is var end && end <= MaximumWhy)
+        {
+            kept = end;
+        }
+
+        return kept == 0 ? FirstSentence(text) : text[..kept];
+    }
+
+    /// <summary>Où finit la phrase qui commence à <paramref name="start"/>, ponctuation comprise ; la fin du texte s'il n'y en a pas d'autre.</summary>
+    private static int EndOfSentence(string text, int start)
+    {
+        for (var i = start + MinimumSentence; i < text.Length - 1; i++)
         {
             if (text[i] is '.' or '!' or '?' && char.IsWhiteSpace(text[i + 1]))
             {
-                end = i;
-                break;
+                return i + 1;
             }
         }
 
-        var sentence = end < 0 ? text : text[..(end + 1)];
-        return sentence.Length <= MaximumWhy ? sentence : sentence[..(MaximumWhy - 1)].TrimEnd() + "…";
+        return text.Length;
     }
 
     private static bool IsWrong(FindingStatus status) => status is FindingStatus.Problem or FindingStatus.Warning;

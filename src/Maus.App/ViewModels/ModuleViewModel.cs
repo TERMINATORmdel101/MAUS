@@ -294,7 +294,7 @@ public sealed class ModuleViewModel : ObservableObject
     {
         AuditState.Done => "\uE73E",
         AuditState.Running => "\uE768",
-        _ => "\uE9CE",
+        _ => "\uEA3A",
     };
 
     public string AuditStateLabel => AuditState switch

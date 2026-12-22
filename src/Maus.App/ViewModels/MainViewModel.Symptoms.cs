@@ -29,8 +29,8 @@ public sealed partial class MainViewModel
         new(T("Mon PC a planté ou s'est éteint tout seul"), T("Ouvre la page Suivi : la carte « Mon PC a planté » montre les 30 derniers jours sur une seule liste."), T("Voir"), new ParameterCommand(_ => ShowCrashCard())),
         new(T("La barre des tâches ne répond plus"), Ui.RestartStuckExplorerTip, T("Redémarrer l'Explorateur"), RestartStuckExplorerCommand),
         new(T("Je n'ai plus de place sur le disque"), T("Ouvre l'analyse de l'espace disque."), T("Voir"), Open(WorkshopViewModel.SectionStorage)),
-        new(T("Internet rame"), T("Ouvre la page Tests sur la tuile Réseau : le test de connexion."), T("Voir"), OpenTests(WorkshopViewModel.FamilyNet)),
-        new(T("Le son craque ou les jeux saccadent"), T("Ouvre la page Tests sur la tuile Processeur : le test de latence des pilotes, avec les droits administrateur."), T("Voir"), OpenTests(WorkshopViewModel.FamilyCpu)),
+        new(T("Internet rame"), T("Ouvre l'Atelier, onglet Tests, sur la tuile Réseau : le test de connexion."), T("Voir"), OpenTests(WorkshopViewModel.FamilyNet)),
+        new(T("Le son craque ou les jeux saccadent"), T("Ouvre l'Atelier, onglet Tests, sur la tuile Processeur : le test qui cherche si un pilote bloque le PC par moments (latence des pilotes), avec les droits administrateur."), T("Voir"), OpenTests(WorkshopViewModel.FamilyCpu)),
         FromAudit(T("Mon PC est-il bien protégé ?"), T("Ouvre les constats de la famille Sécurité."), new ParameterCommand(_ => ShowSecurityFindings())),
         FromAudit(T("Je veux demander de l'aide"), T("Prépare un résumé du dernier audit, à relire avant de le copier."), HelpSummaryCommand),
     ];

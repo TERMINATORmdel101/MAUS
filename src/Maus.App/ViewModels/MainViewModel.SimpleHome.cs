@@ -407,7 +407,7 @@ public sealed partial class MainViewModel
         var blocked = IsFixingBlockedHere;
         var verdict = SimpleVerdict.From(_results, IsLimitedAudit ? null : [.. Changes.Select(c => c.Change)], fixesBlocked: blocked);
         var scoreText = !HasScore ? string.Empty
-            : IsScorePartial ? T("Score : {0} sur 100 (audit partiel).", Score)
+            : IsScorePartial ? T("Score : {0} sur 100.", Score) + Environment.NewLine + T("Test partiel.")
             : T("Score : {0} sur 100.", Score);
         home.NeedsPermission = !ElevationState.Current.IsFull;
         home.WantedNote = WantedNote();
@@ -530,7 +530,7 @@ public sealed partial class MainViewModel
             home.OpenConfirm(
                 family,
                 SimpleRepairChoices.Select(c => new SimpleRow(c.Title, ShownText.For(c.Why)!, undoable: true, tag: c, warning: ShownText.For(WarningOf(c.Change)),
-                    effect: c.Change.Effect == ChangeEffect.Immediate ? null : Maus.Core.Reporting.Labels.Of(c.Change.Effect),
+                    effect: EffectSentence(c.Change.Effect),
                     risk: c.Change.RiskWithoutPolicy() is { } risk ? T("À savoir : {0}", ShownText.For(risk)) : null)),
                 policyNotice: SimpleRepairChoices.Any(c => c.Change.SetsPolicy) ? PlannedChange.PolicyNotice : null,
                 accountNotice: OtherAccountNotice);
@@ -540,6 +540,18 @@ public sealed partial class MainViewModel
         {
             _simpleBusy = false;
         }
+    }
+
+    /// <summary>Le moment de l'effet, en une phrase sur la ligne de la feuille ; <c>null</c> s'il est immédiat.</summary>
+    private static string? EffectSentence(ChangeEffect effect)
+    {
+        if (effect == ChangeEffect.Immediate)
+        {
+            return null;
+        }
+
+        var text = Labels.Of(effect);
+        return char.ToUpper(text[0], Culture) + text[1..] + ".";
     }
 
     /// <summary>

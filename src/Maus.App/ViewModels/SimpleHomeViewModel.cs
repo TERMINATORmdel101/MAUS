@@ -193,6 +193,8 @@ public sealed class SimpleHomeViewModel : ObservableObject
     private bool _isVerdictWrong;
     private SimpleFamily _confirmFamily;
     private SimpleFamily _doneFamily;
+    private int _repairFixCount;
+    private int _optimizeFixCount;
     private int _doneCount;
     private int _failedCount;
     private int _leftOutCount;
@@ -292,8 +294,17 @@ public sealed class SimpleHomeViewModel : ObservableObject
 
     public static string DoItYourselfTitle => T("À faire vous-même");
 
+    /// <summary>Le bloc rouge du constat : les points les plus graves, déjà comptés dans la bande « À faire vous-même ». Un titre à lui, pour ne pas la répéter.</summary>
+    public static string UrgentTitle => T("À faire vous-même en priorité");
+
     /// <summary>Pas « MAUS ne peut pas » : pour certains de ces points, une correction existe, à choisir soi-même.</summary>
     public static string DoItYourselfIntro => T("Ces points demandent votre décision ou votre geste. Voici ce que MAUS a vu, et ce que vous pouvez faire.");
+
+    /// <summary>La bande du constat : elle annonce la liste, qui s'ouvre avec son bouton.</summary>
+    public static string DoItYourselfBand => T("Ces points demandent votre décision ou votre geste. La liste dit ce que MAUS a vu, et ce que vous pouvez faire.");
+
+    /// <summary>Sous la liste : où se trouvent la page et le bouton que citent certains conseils, la barre de gauche étant cachée ici. Sans les droits, ce bouton est gris.</summary>
+    public static string DoItYourselfWhere => T("« Voir tout le détail » ouvre la page Constats, avec le bouton « C'est voulu » sous chaque point. La page Corrections est alors dans la barre de gauche. Si « C'est voulu » est grisé, cliquez d'abord sur « Toutes les fonctionnalités », en haut de la fenêtre.");
 
     public static string FixExistsText => T("MAUS a une correction pour ce point. Elle n'est pas cochée d'avance : c'est à vous de décider.");
 
@@ -579,10 +590,13 @@ public sealed class SimpleHomeViewModel : ObservableObject
 
     public string OptimizeMoreText => More(OptimizeLines.Count - PreviewCount);
 
-    /// <summary>Avant l'autorisation, le nombre n'est qu'une estimation : il n'est donné qu'une fois la liste exacte connue.</summary>
-    public string RepairButtonText => IsEstimate ? T("Réparer") : T("Réparer ({0})", RepairLines.Count);
+    /// <summary>
+    /// Le titre de la feuille que ce bouton ouvre, avec le même nombre : des corrections, un point pouvant en demander plusieurs. Avant
+    /// l'autorisation, ce nombre n'est pas connu : il n'est donné qu'une fois la liste exacte prête.
+    /// </summary>
+    public string RepairButtonText => IsEstimate || _repairFixCount == 0 ? T("Réparer") : SheetTitle(SimpleFamily.Repair, _repairFixCount);
 
-    public string OptimizeButtonText => IsEstimate ? T("Optimiser") : T("Optimiser ({0})", OptimizeLines.Count);
+    public string OptimizeButtonText => IsEstimate || _optimizeFixCount == 0 ? T("Optimiser") : SheetTitle(SimpleFamily.Optimize, _optimizeFixCount);
 
     /// <summary>
     /// Les cartes viennent d'un test sans droits : MAUS les range d'après l'indication « corrigeable » des constats, sans avoir pu
@@ -722,9 +736,12 @@ public sealed class SimpleHomeViewModel : ObservableObject
 
     private static PlannedChange? ChangeOf(SimpleRow row) => (row.Tag as SimpleRepairChoice)?.Change;
 
-    public string ConfirmTitle => ConfirmFamily == SimpleFamily.Repair
-        ? Plural(ConfirmCheckedCount, T("Réparer {0} chose"), T("Réparer {0} choses"))
-        : Plural(ConfirmCheckedCount, T("Optimiser {0} chose"), T("Optimiser {0} choses"));
+    public string ConfirmTitle => SheetTitle(ConfirmFamily, ConfirmCheckedCount);
+
+    /// <summary>« Faire 2 réparations » : la feuille compte des corrections, comme l'écran de fin (« 2 réparations faites »), pas les points des cartes.</summary>
+    internal static string SheetTitle(SimpleFamily family, int fixes) => family == SimpleFamily.Repair
+        ? Plural(fixes, T("Faire {0} réparation"), T("Faire {0} réparations"))
+        : Plural(fixes, T("Faire {0} optimisation"), T("Faire {0} optimisations"));
 
     public string ConfirmButtonText => ConfirmFamily == SimpleFamily.Repair ? T("Réparer maintenant") : T("Optimiser maintenant");
 
@@ -851,8 +868,10 @@ public sealed class SimpleHomeViewModel : ObservableObject
         IsEstimate = estimated;
         Fill(RepairLines, verdict.Repair.Select(line => new SimpleRow(line.Heading, CardWhy(line), tag: line)));
         Fill(OptimizeLines, verdict.Optimize.Select(line => new SimpleRow(line.Heading, CardWhy(line), tag: line)));
+        _repairFixCount = verdict.RepairChanges.Count;
+        _optimizeFixCount = verdict.OptimizeChanges.Count;
         Fill(DoItYourselfLines, verdict.DoItYourself.Select(ToDoRow));
-        Fill(UrgentLines, verdict.DoItYourself.Where(line => line.Status == FindingStatus.Problem).Select(UrgentRow));
+        Fill(UrgentLines, verdict.DoItYourself.Where(line => line.Status == FindingStatus.Problem).Select(line => UrgentRow(line, verdict.DoItYourselfText)));
         _verdict = verdict.Verdict;
         _verdictIcon = verdict.HasSomethingWrong ? WrongGlyph : FineGlyph;
         _fineText = verdict.FineText;
@@ -883,12 +902,18 @@ public sealed class SimpleHomeViewModel : ObservableObject
     /// <summary>Sous le titre d'une ligne de carte : l'état constaté et l'état visé quand ils lèvent un doute, puis la raison.</summary>
     private static string CardWhy(SimpleLine line) => (line.State is null ? string.Empty : line.State + Environment.NewLine) + ShownText.For(line.Why);
 
-    /// <summary>Un problème à régler soi-même, montré avant les cartes : son état, et la première phrase du conseil (sans conseil, la raison).</summary>
-    private static SimpleRow UrgentRow(SimpleLine line) => new(
+    /// <summary>
+    /// Un problème à régler soi-même, montré avant les cartes : son état, et le conseil, limité à ses premières phrases s'il est long
+    /// (sans conseil, la raison). Après un test sans droits, c'est le conseil qui dit que MAUS peut faire le changement. Quand MAUS a une
+    /// correction, non cochée d'avance, la ligne le dit à la place du conseil, avec le chemin : le bouton de la bande
+    /// (<paramref name="listButton"/>), puis « Voir la correction ».
+    /// </summary>
+    private static SimpleRow UrgentRow(SimpleLine line, string? listButton) => new(
         line.Title,
         line.State ?? (line.Finding.Current is { } current ? T("Constaté : {0}", current) : string.Empty),
         tag: line,
-        advice: ShownText.WithShortLinks(line.Finding.Advice) is { Length: > 0 } advice ? SimpleVerdict.FirstSentence(advice) : ShownText.For(line.Why));
+        advice: line.HasOtherFix ? FixExistsText + " " + T("Pour la voir : cliquez sur « {0} », plus bas, puis sur « {1} ».", listButton, SeeFixText)
+            : ShownText.WithShortLinks(line.Finding.Advice) is { Length: > 0 } advice ? SimpleVerdict.FirstSentences(advice) : ShownText.For(line.Why));
 
     /// <summary>Une ligne « À faire vous-même » : l'état, la raison, le conseil, et ce que la carte du constat propose d'ouvrir.</summary>
     private SimpleRow ToDoRow(SimpleLine line) => new(line.Title, CardWhy(line), tag: line, advice: ShownText.WithShortLinks(line.Finding.Advice))

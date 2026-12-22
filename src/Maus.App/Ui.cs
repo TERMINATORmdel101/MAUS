@@ -266,7 +266,7 @@ public static class Ui
 
     public static string LaptopQuestion => T("Comment voulez-vous utiliser votre portable ?");
 
-    public static string LaptopIntro => T("MAUS adapte ses conseils d'alimentation à votre choix. Vous pourrez en changer à tout moment dans l'onglet Corrections.");
+    public static string LaptopIntro => T("MAUS adapte ses conseils d'alimentation à votre choix. Vous pourrez en changer à tout moment dans l'onglet Corrections.") + Maus.Core.Fixes.AdviceTexts.FromSimpleHome;
 
     public static string LaptopPerformance => T("Performance sur secteur, Équilibré sur batterie (recommandé)");
 

@@ -327,8 +327,8 @@
                     </DockPanel>
                 </ContentControl>
 
-                <!-- Un problème que MAUS ne corrige pas seul (disque défaillant…) : nommé avant les cartes, avec son état et la première
-                     phrase du conseil. Trois au plus ; la bande « À faire vous-même », plus bas, les compte et ouvre la page entière. -->
+                <!-- Un problème que MAUS ne corrige pas seul (disque défaillant…) : nommé avant les cartes, avec son état et les premières
+                     phrases du conseil (ou la correction que MAUS laisse au choix). Trois au plus ; la bande « À faire vous-même », plus bas, les compte et ouvre la page entière. -->
                 <ContentControl x:Name="UrgentPanel" Style="{StaticResource SimpleGlass}" Background="{DynamicResource MausRed}" Padding="18,14" Margin="0,14,0,0"
                                 Visibility="{Binding HasUrgent, Converter={StaticResource BoolToVisibility}}">
                     <DockPanel>
@@ -336,7 +336,7 @@
                             <TextBlock Text="&#xE7BA;" Style="{StaticResource SimpleGlyphOnColor}" />
                         </Border>
                         <StackPanel VerticalAlignment="Center">
-                            <TextBlock Text="{x:Static vm:SimpleHomeViewModel.DoItYourselfTitle}" Style="{StaticResource CardTitle}" FontSize="{StaticResource FontSizeSectionTitle}" Foreground="{DynamicResource PastelRoseInk}" TextWrapping="Wrap" />
+                            <TextBlock Text="{x:Static vm:SimpleHomeViewModel.UrgentTitle}" Style="{StaticResource CardTitle}" FontSize="{StaticResource FontSizeSectionTitle}" Foreground="{DynamicResource PastelRoseInk}" TextWrapping="Wrap" />
                             <ItemsControl Focusable="False" ItemsSource="{Binding UrgentPreview}">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate DataType="{x:Type vm:SimpleRow}">
@@ -478,7 +478,7 @@
                         </Border>
                         <Button DockPanel.Dock="Right" Style="{StaticResource SoftButton}" Content="{Binding DoItYourselfText}" Command="{Binding DoItYourselfCommand}" VerticalAlignment="Center" Margin="12,0,0,0" />
                         <StackPanel VerticalAlignment="Center">
-                            <TextBlock Text="{x:Static vm:SimpleHomeViewModel.DoItYourselfIntro}" TextWrapping="Wrap" />
+                            <TextBlock Text="{x:Static vm:SimpleHomeViewModel.DoItYourselfBand}" TextWrapping="Wrap" />
                             <TextBlock Text="{Binding DoItYourselfShareText}" Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,2,0,0"
                                        Visibility="{Binding HasDoItYourselfShareText, Converter={StaticResource BoolToVisibility}}" />
                         </StackPanel>
@@ -560,7 +560,8 @@
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
-                <StackPanel Orientation="Horizontal" Margin="0,24,0,0">
+                <TextBlock Text="{x:Static vm:SimpleHomeViewModel.DoItYourselfWhere}" Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="4,16,4,0" />
+                <StackPanel Orientation="Horizontal" Margin="0,16,0,0">
                     <Button Style="{StaticResource PrimaryButton}" Content="{x:Static vm:SimpleHomeViewModel.BackText}" Command="{Binding BackCommand}" Padding="24,10" Margin="0,0,8,0" />
                     <Button Style="{StaticResource SoftButton}" Content="{x:Static vm:SimpleHomeViewModel.SeeDetailsText}" Command="{Binding SeeDetailsCommand}" VerticalAlignment="Center" />
                 </StackPanel>

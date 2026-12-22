@@ -51,9 +51,16 @@ public sealed partial class MainViewModel
         {
             if (value is not null && value != WeeklyNotificationChoice)
             {
-                SaveWeeklyNotificationAsync(value.Value).Forget("audit hebdomadaire : notification", ex => StatusText = Maus.Core.Diagnostics.ErrorText.For(ex));
+                SaveWeeklyNotificationAsync(value.Value).Forget("audit hebdomadaire : notification", ReportWeeklyNotificationError);
             }
         }
+    }
+
+    /// <summary>Erreur imprévue, à l'enregistrement ou à la relecture : dite aussi à côté de la liste et sur l'accueil simple.</summary>
+    private void ReportWeeklyNotificationError(Exception ex)
+    {
+        SayRefusedChoice(T("Votre choix n'a pas pu être enregistré ou relu : {0}", Maus.Core.Diagnostics.ErrorText.For(ex)));
+        ScheduleResult = StatusText;
     }
 
     private void ShowWeeklyNotification(Maus.Core.Preferences.WeeklyNotification level)

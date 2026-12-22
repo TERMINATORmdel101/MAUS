@@ -196,7 +196,7 @@ public sealed class BackupModule : IAuditModule
                     : string.Empty),
             Advice = detected
                 ? string.Join(' ', checks)
-                : T("Activez la sauvegarde des dossiers dans OneDrive (5 Go gratuits), ou l'Historique des fichiers sur un disque externe (Panneau de configuration > Historique des fichiers). Si vous utilisez un autre logiciel de sauvegarde, marquez ce constat « voulu »."),
+                : T("Activez la sauvegarde des dossiers dans OneDrive (5 Go gratuits), ou l'Historique des fichiers sur un disque externe (Panneau de configuration > Historique des fichiers). Si vous utilisez un autre logiciel de sauvegarde, cliquez sur « C'est voulu » sous ce constat, sur la page Constats de MAUS."),
         };
     }
 

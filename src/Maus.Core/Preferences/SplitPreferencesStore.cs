@@ -111,8 +111,19 @@ public sealed class SplitPreferencesStore(IPreferencesStore user, IMachinePrefer
                         machine.Save(preferences);
                     }
                 }
-                catch
+                catch (Exception ex)
                 {
+                    if (ex is PreferencesNotSavedException { Kept: var kept })
+                    {
+                        // Le moteur dit ce qu'il garde jusqu'à la fermeture de MAUS (fichier momentanément illisible) : c'est ce qui
+                        // compte pour l'audit, et ce que l'interface montre.
+                        lock (_gate)
+                        {
+                            _machine = kept;
+                            _saved++;
+                        }
+                    }
+
                     // Choix protégé refusé (confirmation déclinée, autorisation refusée) : il ne doit pas rester dans le fichier
                     // de l'utilisateur ; les choix d'affichage, eux, sont gardés.
                     TrySaveUser(WithMachineChoices(preferences, baseline));

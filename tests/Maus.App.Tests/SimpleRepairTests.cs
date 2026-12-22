@@ -78,11 +78,50 @@ public sealed class SimpleRepairTests
         Assert.Equal("Pourquoi", bench.ViewModel.SimpleRepairChoices[1].Why);
         Assert.True(bench.ViewModel.IsSimpleRepairConfirming);
         Assert.True(bench.ViewModel.CanConfirmSimpleRepair);
-        Assert.Equal("Réparer 2 choses", bench.ViewModel.SimpleRepairTitle);
+        Assert.Equal("Faire 2 réparations", bench.ViewModel.SimpleRepairTitle);
         Assert.Equal("Réparer maintenant", bench.ViewModel.SimpleRepairGoLabel);
         Assert.Equal(0, rights.Asked);
         Assert.Equal(0, Count(bench, nameof(IMausEngine.ApplyAsync)));
         Assert.Empty(bench.Questions);
+    });
+
+    /// <summary>Un point peut demander plusieurs corrections : la carte compte les points, son bouton annonce le nombre de la feuille qu'il ouvre.</summary>
+    [Fact]
+    public void The_button_of_a_card_gives_the_number_of_the_sheet_it_opens() => UiThread.Run(async () =>
+    {
+        using var bench = Bench(new Rights { Open = true });
+        bench.Plan.Add(TestBench.Change("M06.veille.autre") with { FindingId = "M06.veille" });
+        bench.Plan.Add(TestBench.Change("M06.mieux.autre") with { FindingId = "M06.mieux" });
+        await bench.ViewModel.RunAuditAsync();
+        var home = bench.ViewModel.SimpleHome;
+
+        Assert.Equal("À réparer (2)", home.RepairHeading);
+        Assert.Equal("Faire 3 réparations", home.RepairButtonText);
+        await home.Prepare!(SimpleFamily.Repair);
+        Assert.Equal(home.RepairButtonText, home.ConfirmTitle);
+        Assert.Equal(3, home.ConfirmLines.Count);
+
+        Assert.Equal("À optimiser (1)", home.OptimizeHeading);
+        Assert.Equal("Faire 2 optimisations", home.OptimizeButtonText);
+        home.NotNowCommand.Execute(null);
+        await home.Prepare!(SimpleFamily.Optimize);
+        Assert.Equal(home.OptimizeButtonText, home.ConfirmTitle);
+    });
+
+    /// <summary>Test sans droits : la mention tient sur sa ligne, avec le mot de l'écran, et aucun nombre de corrections n'est annoncé.</summary>
+    [Fact]
+    public void A_test_without_rights_is_said_partial_on_its_own_line() => UiThread.Run(async () =>
+    {
+        using var bench = Bench(new Rights(), elevatedAudit: false);
+        await bench.ViewModel.RunAuditAsync();
+        var home = bench.ViewModel.SimpleHome;
+
+        var lines = home.ScoreText.Split(Environment.NewLine);
+        Assert.Equal(2, lines.Length);
+        Assert.StartsWith("Score : ", lines[0], StringComparison.Ordinal);
+        Assert.Equal("Test partiel.", lines[1]);
+        Assert.Equal("Réparer", home.RepairButtonText);
+        Assert.Equal("Optimiser", home.OptimizeButtonText);
     });
 
     [Fact]
@@ -94,7 +133,7 @@ public sealed class SimpleRepairTests
         Assert.True(await bench.ViewModel.PrepareSimpleRepairAsync(SimpleFamily.Optimize));
 
         Assert.Equal(["M06.mieux"], Ids(bench));
-        Assert.Equal("Optimiser 1 chose", bench.ViewModel.SimpleRepairTitle);
+        Assert.Equal("Faire 1 optimisation", bench.ViewModel.SimpleRepairTitle);
         Assert.Equal("Optimiser maintenant", bench.ViewModel.SimpleRepairGoLabel);
     });
 
@@ -342,7 +381,7 @@ public sealed class SimpleRepairTests
 
         Assert.True(await bench.ViewModel.PrepareSimpleRepairAsync(SimpleFamily.Repair));
         bench.ViewModel.SimpleRepairChoices.Single(c => c.Change.Id == "M06.veille.service").IsSelected = false;
-        Assert.Equal("Réparer 1 chose", bench.ViewModel.SimpleRepairTitle);
+        Assert.Equal("Faire 1 réparation", bench.ViewModel.SimpleRepairTitle);
         await bench.ViewModel.ApplySimpleRepairAsync();
 
         Assert.Equal(["M06.panne"], applied);
@@ -453,7 +492,7 @@ public sealed class SimpleRepairTests
         Assert.Equal(SimpleStep.Confirm, home.Step);
         var warned = home.ConfirmLines.Single(l => l.Title == "Corriger M06.panne");
         Assert.Equal("L'écran clignote un instant.", warned.Warning);
-        Assert.Equal("effet après redémarrage du PC", warned.Effect);
+        Assert.Equal("Effet après redémarrage du PC.", warned.Effect);
         Assert.Null(home.ConfirmLines.Single(l => l.Title != "Corriger M06.panne").Warning);
         Assert.Contains("L'écran clignote un instant.", warned.Help, StringComparison.Ordinal);
         var plain = home.ConfirmLines.Single(l => l.Title == "Corriger M06.veille.service");

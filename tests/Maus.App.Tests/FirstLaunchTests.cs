@@ -23,6 +23,43 @@ public sealed class FirstLaunchTests
         Assert.Contains("Plus d'outils", Ui.HomeLayoutNote, StringComparison.Ordinal);
     }
 
+    /// <summary>Avant l'audit : la consigne ne se lit qu'une fois, et rien ne dit que le PC n'a jamais été audité.</summary>
+    [Fact]
+    public void The_full_home_says_what_to_do_once_before_the_audit() => UiThread.Run(() =>
+    {
+        using var bench = new TestBench();
+        var model = bench.ViewModel;
+
+        Assert.Empty(model.StatusText);
+        Assert.Contains("sans rien modifier", model.NextStepText, StringComparison.Ordinal);
+        Assert.All(model.Families, f => Assert.Equal("à auditer", Assert.Single(f.Chips).Text));
+        return Task.CompletedTask;
+    });
+
+    /// <summary>Le point d'interrogation est le signe d'un constat indéterminé : une étape ou un module qui attend a un rond vide.</summary>
+    [Fact]
+    public void What_is_still_to_come_has_an_empty_circle() => UiThread.Run(() =>
+    {
+        using var bench = new TestBench();
+        const string circle = "\uEA3A";
+
+        Assert.Equal(["\uE768", circle, circle], bench.ViewModel.JourneySteps.Select(s => s.Icon));
+        Assert.All(bench.ViewModel.Modules, m => Assert.Equal(circle, m.AuditStateIcon));
+        return Task.CompletedTask;
+    });
+
+    [Fact]
+    public void The_version_number_stays_next_to_its_word() => UiThread.Run(() =>
+    {
+        using var bench = new TestBench();
+        Assert.EndsWith("version\u00A0" + AppVersion.Display, bench.ViewModel.About, StringComparison.Ordinal);
+        return Task.CompletedTask;
+    });
+
+    [Fact]
+    public void The_laptop_question_says_how_to_reach_the_corrections_from_the_simple_home() =>
+        Assert.EndsWith(Maus.Core.Fixes.AdviceTexts.FromSimpleHome, Ui.LaptopIntro, StringComparison.Ordinal);
+
     [Theory]
     [InlineData(4, 660, 4)]
     [InlineData(4, 484, 2)]

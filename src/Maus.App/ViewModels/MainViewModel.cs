@@ -30,7 +30,8 @@ public sealed partial class MainViewModel : ObservableObject
     private List<ModuleResult> _results = [];
     private ModuleViewModel? _selectedModule;
     private bool _isRunning;
-    private string _statusText = T("Prêt. Lancez l'audit : MAUS lit votre configuration sans rien modifier.");
+    /// <summary>Vide à l'ouverture : la carte de l'accueil dit déjà quoi faire.</summary>
+    private string _statusText = string.Empty;
     private string _systemSummary = string.Empty;
     private int _completed;
     /// <summary>Ce que le moteur a dit du PC au dernier audit ; <c>null</c> avant le premier.</summary>
@@ -248,8 +249,9 @@ public sealed partial class MainViewModel : ObservableObject
         private set => SetProperty(ref _systemSummary, value);
     }
 
+    /// <summary>Pied de page ; une espace insécable garde le numéro à côté du mot « version ».</summary>
     public string About { get; } = T("Conçu et codé avec Claude, une IA d'Anthropic, sous la direction de son auteur, technicien de maintenance en informatique · Logiciel libre sous licence GPL-3.0, fourni sans garantie · version {0}",
-        AppVersion.Display);
+        AppVersion.Display).Replace(" " + AppVersion.Display, "\u00A0" + AppVersion.Display, StringComparison.Ordinal);
 
     /// <summary>
     /// Lance l'audit. Renvoie vrai quand de nouveaux résultats remplacent les précédents : sinon (audit en échec), les
@@ -304,7 +306,7 @@ public sealed partial class MainViewModel : ObservableObject
 
             var run = await Engine.RunAuditAsync(progress, CanStopAudit ? stop.Token : CancellationToken.None);
             var context = run.Snapshot;
-            SystemSummary = $"{context.Windows.ProductName} {context.Windows.DisplayVersion} (build {context.Windows.FullBuild}) · " +
+            SystemSummary = T("{0} {1} (build {2})", context.Windows.ProductName, context.Windows.DisplayVersion, context.Windows.FullBuild) + " · " +
                             $"{Labels.Of(context.Hardware.FormFactor)} · {context.Hardware.Cpu.DisplayName}";
             _results = [.. run.Results];
             // Les comptes sont déjà sous le score et dans « À traiter d'abord » : ici, seulement l'heure de l'audit.
@@ -361,7 +363,13 @@ public sealed partial class MainViewModel : ObservableObject
             // Sa réponse s'enregistre par le moteur : droits refermés entre-temps, la question attend le prochain audit.
             if (CanReadJournalSilently())
             {
+                var ended = StatusText;
                 await AskLaptopChoiceOnceAsync(context);
+                if (_refusedChoice is not null)
+                {
+                    // Le refus se dit une fois, après la fin de l'audit (plus bas).
+                    StatusText = ended;
+                }
             }
         }
         catch (Maus.Core.Engine.Broker.EngineDeclinedException declined)

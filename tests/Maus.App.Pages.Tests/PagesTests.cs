@@ -262,6 +262,74 @@ public sealed class PagesTests(HiddenMaus maus) : IClassFixture<HiddenMaus>
         await FinishAsync();
     });
 
+    /// <summary>Petite fenêtre, colonne de droite très haute : le score reste en haut de sa carte, visible sans faire défiler.</summary>
+    [Fact]
+    public Task The_score_stays_at_the_top_of_its_card_and_no_tile_leaves_a_hole() => maus.RunAsync(async () =>
+    {
+        HiddenMaus.UseMode(technician: true);
+        var (window, model) = HiddenMaus.Open();
+        var content = (FrameworkElement)window.Content;
+        Prepare(model);
+        await maus.Engine.EnsureElevatedAsync(CancellationToken.None);
+        var snapshot = maus.Bench.Snapshot;
+        var card = new Core.Hardware.GpuInfo("Carte graphique d'essai au nom assez long pour deux lignes", Core.Hardware.HardwareVendor.Nvidia, null, null, string.Empty, false);
+        maus.Bench.Snapshot = snapshot with { Hardware = snapshot.Hardware with { Cpu = new("Processeur d'essai", Core.Hardware.HardwareVendor.Amd, 8, 16), Gpus = [card, card, card] } };
+        maus.Bench.Results.Add(new("M10", "Mémoire", [TestBench.Finding("M10.capacity", FindingStatus.Info) with { Current = "32 Go" }], TimeSpan.Zero));
+        Assert.True(await model.RunAuditAsync(), model.StatusText);
+        maus.Bench.Snapshot = snapshot;
+        await ShowAsync(window, "petite fenêtre", new Size(960, 600));
+
+        var ring = Find<Controls.RingGauge>(content).First(r => r is { Halo: true, ActualWidth: > 100 });
+        var scoreCard = Ancestor<Border>(Ancestor<StackPanel>(ring));
+        Assert.True(scoreCard.ActualHeight > 600, "la colonne de droite n'est pas haute : ce test ne prouve rien");
+        Assert.InRange(ring.TranslatePoint(default, scoreCard).Y, 0, 40);
+
+        // Une tuile haute n'agrandit que sa voisine : chaque rangée a la hauteur de sa plus haute tuile.
+        foreach (var list in new object[] { model.Families, model.Glance })
+        {
+            var panel = Assert.Single(Find<Controls.RowsGrid>(content), g => ReferenceEquals(ItemsControl.GetItemsOwner(g).ItemsSource, list));
+            var tiles = panel.Children.Cast<FrameworkElement>().ToList();
+            Assert.True(tiles.Count > 2);
+            Assert.All(tiles.Chunk(2), row => Assert.Equal(row.Max(t => t.DesiredSize.Height), row[0].RenderSize.Height, 1.0));
+        }
+
+        await FinishAsync();
+    });
+
+    /// <summary>La liste des langues et les boutons ronds : au même niveau en haut à droite, et à leur place dans la barre de gauche.</summary>
+    [Fact]
+    public Task The_language_list_and_the_round_buttons_share_one_line() => maus.RunAsync(async () =>
+    {
+        HiddenMaus.UseMode(technician: false);
+        var (window, model) = HiddenMaus.Open();
+        var content = (FrameworkElement)window.Content;
+        await ShowAsync(window, "accueil simple");
+        var list = Find<ComboBox>(content).Single(c => ReferenceEquals(c.ItemsSource, model.LanguageOptions));
+        var settings = Find<Button>(content).Single(b => ReferenceEquals(b.Command, model.OpenSettingsCommand));
+        double Middle(FrameworkElement element) => element.TranslatePoint(new Point(0, element.ActualHeight / 2), content).Y;
+
+        Assert.True(model.ShowTopSettings);
+        Assert.Equal(Middle(list), Middle(settings), 0.6);
+
+        model.SimpleHome.MoreToolsCommand.Execute(null);
+        await ShowAsync(window, "accueil avec la barre");
+        Assert.False(model.ShowTopSettings);
+        Assert.Equal(960 - 16, settings.TranslatePoint(new Point(0, settings.ActualHeight), content).Y, 0.6);
+        await FinishAsync();
+    });
+
+    private static T Ancestor<T>(DependencyObject child)
+        where T : DependencyObject
+    {
+        var parent = VisualTreeHelper.GetParent(child);
+        while (parent is not T)
+        {
+            parent = VisualTreeHelper.GetParent(parent);
+        }
+
+        return (T)parent;
+    }
+
     /// <summary>Distance entre le centre de l'anneau et le coin du texte le plus éloigné.</summary>
     private static double FarthestCorner(TextBlock text, Controls.RingGauge ring)
     {

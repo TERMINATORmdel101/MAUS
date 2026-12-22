@@ -2020,9 +2020,24 @@ public sealed class MainViewModelTests
 
         public Exception Failure { get; init; } = new IOException("disque plein");
 
+        /// <summary>Fichier illisible : le choix n'est pas écrit, mais il vaut jusqu'à la fermeture de MAUS.</summary>
+        public bool KeepsInMemory { get; init; }
+
         public UserPreferences Load() => _kept;
 
-        public void Save(UserPreferences preferences) => _kept = Refuses ? throw Failure : preferences;
+        public void Save(UserPreferences preferences)
+        {
+            if (Refuses && !KeepsInMemory)
+            {
+                throw Failure;
+            }
+
+            _kept = preferences;
+            if (Refuses)
+            {
+                throw new PreferencesNotSavedException("fichier illisible", preferences);
+            }
+        }
     }
 
     /// <summary>La fenêtre est recréée : c'est la nouvelle qui dit que la langue n'est pas enregistrée, après son audit s'il est refait.</summary>
@@ -2166,6 +2181,111 @@ public sealed class MainViewModelTests
 
         Assert.StartsWith("La langue n'a pas pu être changée", model.SimpleHome.Notice, StringComparison.Ordinal);
         Assert.StartsWith("La langue n'a pas pu être changée", model.StatusText, StringComparison.Ordinal);
+    });
+
+    /// <summary>Une erreur imprévue pendant un choix se lit là où la personne regarde : l'accueil simple, et à côté de la liste des Paramètres.</summary>
+    [Fact]
+    public void An_unexpected_error_on_a_choice_is_said_on_the_simple_home_too() => WithoutReminder(async () =>
+    {
+        Maus.App.Appearance.AppearanceManager.Apply(Maus.App.Appearance.AppearanceManager.Current with { TechnicianMode = false });
+        using var bench = new TestBench();
+        var model = bench.Reopen(preferences: new RefusingChoices { Failure = new InvalidOperationException("essai") });
+        var home = model.SimpleHome;
+
+        model.GameBarChoice = model.GameBarOptions.First(o => o != model.GameBarChoice);
+        await Until(() => home.HasNotice);
+        Assert.StartsWith("Votre choix n'a pas pu être appliqué", home.Notice, StringComparison.Ordinal);
+        Assert.Null(model.GameBarChoice.Value);
+
+        model.WeeklyNotificationChoice = model.WeeklyNotificationOptions.First(o => o != model.WeeklyNotificationChoice);
+        await Until(() => model.HasScheduleResult);
+        Assert.StartsWith("Votre choix n'a pas pu être enregistré ou relu", model.ScheduleResult, StringComparison.Ordinal);
+        Assert.Equal(model.ScheduleResult, home.Notice);
+        Assert.Equal(model.ScheduleResult, model.StatusText);
+    });
+
+    /// <summary>La réponse à la question du portable n'a pas été enregistrée : la liste ne la montre pas comme faite, et le refus se dit une fois.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_laptop_answer_that_could_not_be_saved_is_not_shown_as_chosen(bool technician) => WithoutReminder(async () =>
+    {
+        Maus.App.Appearance.AppearanceManager.Apply(Maus.App.Appearance.AppearanceManager.Current with { TechnicianMode = technician });
+        using var bench = new TestBench();
+        bench.Snapshot = bench.Snapshot with { Hardware = new Maus.Core.Hardware.HardwareProfile { FormFactor = Maus.Core.Hardware.FormFactor.Laptop } };
+        var choices = new RefusingChoices();
+        var model = bench.Reopen(preferences: choices, laptopChoice: LaptopPowerChoice.Battery);
+        var home = model.SimpleHome;
+
+        Assert.True(await model.RunAuditAsync());
+
+        Assert.Equal(LaptopPowerChoice.NotChosen, model.LaptopChoice.Value);
+        Assert.StartsWith("Audit terminé", model.StatusText, StringComparison.Ordinal);
+        if (technician)
+        {
+            Assert.Single(System.Text.RegularExpressions.Regex.Matches(model.StatusText, NotSaved));
+        }
+        else
+        {
+            Assert.StartsWith(NotSaved, home.Notice, StringComparison.Ordinal);
+        }
+
+        choices.Refuses = false;
+        var next = bench.Reopen(preferences: choices, laptopChoice: LaptopPowerChoice.Battery);
+        Assert.True(await next.RunAuditAsync());
+        Assert.Equal(LaptopPowerChoice.Battery, next.LaptopChoice.Value);
+        Assert.Equal(LaptopPowerChoice.Battery, choices.Load().LaptopPower);
+    });
+
+    /// <summary>Une erreur imprévue sur la réponse du portable, à l'enregistrement ou juste après : l'audit reste dit terminé, et la liste montre ce qui est gardé.</summary>
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void An_unexpected_error_on_the_laptop_answer_never_says_that_the_audit_failed(bool technician, bool saved) => WithoutReminder(async () =>
+    {
+        Maus.App.Appearance.AppearanceManager.Apply(Maus.App.Appearance.AppearanceManager.Current with { TechnicianMode = technician });
+        using var bench = new TestBench();
+        bench.Snapshot = bench.Snapshot with { Hardware = new Maus.Core.Hardware.HardwareProfile { FormFactor = Maus.Core.Hardware.FormFactor.Laptop } };
+        bench.Fake.Answers["RunModuleAsync"] = _ => throw new InvalidOperationException("moteur arrêté");
+        var choices = new RefusingChoices { Refuses = !saved, Failure = new InvalidOperationException("essai") };
+        var model = bench.Reopen(preferences: choices, laptopChoice: LaptopPowerChoice.Battery);
+        var home = model.SimpleHome;
+
+        Assert.True(await model.RunAuditAsync());
+
+        const string refused = "Votre choix n'a pas pu être appliqué";
+        Assert.Equal(saved ? LaptopPowerChoice.Battery : LaptopPowerChoice.NotChosen, choices.Load().LaptopPower);
+        Assert.Equal(choices.Load().LaptopPower, model.LaptopChoice.Value);
+        Assert.StartsWith("Audit terminé", model.StatusText, StringComparison.Ordinal);
+        Assert.DoesNotContain("L'audit a échoué", model.StatusText, StringComparison.Ordinal);
+        Assert.Contains(refused, technician ? model.StatusText : home.Notice, StringComparison.Ordinal);
+    });
+
+    /// <summary>Fichier des choix illisible : le message dit que le choix vaut jusqu'à la fermeture, et les listes le montrent, au prochain audit aussi.</summary>
+    [Fact]
+    public void A_choice_kept_until_maus_closes_stays_shown() => WithoutReminder(async () =>
+    {
+        Maus.App.Appearance.AppearanceManager.Apply(Maus.App.Appearance.AppearanceManager.Current with { TechnicianMode = false });
+        using var bench = new TestBench();
+        bench.Snapshot = bench.Snapshot with { Hardware = new Maus.Core.Hardware.HardwareProfile { FormFactor = Maus.Core.Hardware.FormFactor.Laptop } };
+        var model = bench.Reopen(preferences: new RefusingChoices { KeepsInMemory = true }, laptopChoice: LaptopPowerChoice.Battery);
+        var home = model.SimpleHome;
+
+        Assert.True(await model.RunAuditAsync());
+        Assert.StartsWith(NotSaved, home.Notice, StringComparison.Ordinal);
+        Assert.Equal(LaptopPowerChoice.Battery, model.LaptopChoice.Value);
+
+        Assert.True(await model.RunAuditAsync());
+        Assert.Null(home.Notice);
+        Assert.Equal(LaptopPowerChoice.Battery, model.LaptopChoice.Value);
+
+        model.GameBarChoice = model.GameBarOptions.First(o => o.Value == 2);
+        await Until(() => home.HasNotice);
+        await Task.Delay(50);
+        Assert.StartsWith(NotSaved, home.Notice, StringComparison.Ordinal);
+        Assert.Equal(2, model.GameBarChoice.Value);
     });
 
     /// <summary>Le refus se lit avec l'avis du journal, sans le cacher, et s'en va quand le choix est enregistré.</summary>

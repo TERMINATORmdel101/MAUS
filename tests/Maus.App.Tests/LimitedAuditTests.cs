@@ -995,6 +995,9 @@ public sealed class LimitedAuditTests
         Assert.False(workshop.ShowNetTests);
         Assert.Contains("tuile Processeur", Row(model, "Le son craque ou les jeux saccadent").Detail, StringComparison.Ordinal);
         Assert.All(model.Symptoms, s => Assert.DoesNotContain("en bas de la page", s.Detail, StringComparison.Ordinal));
+
+        // Le menu n'a pas de page Tests : c'est un onglet de l'Atelier.
+        Assert.All([Row(model, "Internet rame"), Row(model, "Le son craque ou les jeux saccadent")], s => Assert.StartsWith("Ouvre l'Atelier, onglet Tests,", s.Detail, StringComparison.Ordinal));
         return Task.CompletedTask;
     });
 

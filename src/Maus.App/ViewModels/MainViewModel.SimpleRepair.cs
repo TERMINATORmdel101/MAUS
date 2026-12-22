@@ -111,10 +111,8 @@ public sealed partial class MainViewModel
 
     public int SimpleRepairSelectedCount => SimpleRepairChoices.Count(c => c.IsSelected);
 
-    /// <summary>Titre de la feuille : « Réparer 2 choses », « Optimiser 1 chose ».</summary>
-    public string SimpleRepairTitle => _simpleFamily == SimpleFamily.Repair
-        ? Plural(SimpleRepairSelectedCount, T("Réparer {0} chose"), T("Réparer {0} choses"))
-        : Plural(SimpleRepairSelectedCount, T("Optimiser {0} chose"), T("Optimiser {0} choses"));
+    /// <summary>Titre de la feuille : « Faire 2 réparations », « Faire 1 optimisation ».</summary>
+    public string SimpleRepairTitle => SimpleHomeViewModel.SheetTitle(_simpleFamily, SimpleRepairSelectedCount);
 
     public string SimpleRepairGoLabel => _simpleFamily == SimpleFamily.Repair ? T("Réparer maintenant") : T("Optimiser maintenant");
 

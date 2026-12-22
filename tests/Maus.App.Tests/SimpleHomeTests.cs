@@ -29,8 +29,11 @@ public sealed class SimpleHomeTests
 
     private static SimpleRow Row(string title) => new(title, "Parce que " + title, undoable: true);
 
-    /// <summary>Un constat rangé par SimpleVerdict, comme après un test sans droits (indication « corrigeable » des constats).</summary>
-    private static SimpleVerdict Verdict(int repair, int optimize, int doItYourself = 2, int ok = 40, FindingStatus doItYourselfStatus = FindingStatus.Improvable)
+    /// <summary>
+    /// Un constat rangé par SimpleVerdict, comme après un test sans droits (indication « corrigeable » des constats) ; avec
+    /// <paramref name="ready"/>, comme après un test avec droits : une correction prête par constat, du même titre.
+    /// </summary>
+    private static SimpleVerdict Verdict(int repair, int optimize, int doItYourself = 2, int ok = 40, FindingStatus doItYourselfStatus = FindingStatus.Improvable, bool ready = false)
     {
         var findings = new List<Finding>();
         findings.AddRange(Enumerable.Range(1, repair).Select(i => TestBench.Finding("M06.r" + i, FindingStatus.Problem) with { Title = "Réparation " + i }));
@@ -38,7 +41,8 @@ public sealed class SimpleHomeTests
         findings.AddRange(Enumerable.Range(1, doItYourself).Select(i =>
             TestBench.Finding("M06.d" + i, doItYourselfStatus, fixable: false) with { Title = "À la main " + i, Advice = "Faites ceci " + i }));
         findings.AddRange(Enumerable.Range(1, ok).Select(i => TestBench.Finding("M06.ok" + i, FindingStatus.Ok)));
-        return SimpleVerdict.From([new ModuleResult("M06", "Effets visuels", findings, TimeSpan.Zero)], null);
+        var changes = ready ? findings.Where(f => f.Fixable && f.Status != FindingStatus.Ok).Select(f => TestBench.Change(f.Id) with { Title = f.Title }).ToList() : null;
+        return SimpleVerdict.From([new ModuleResult("M06", "Effets visuels", findings, TimeSpan.Zero)], changes);
     }
 
     [Fact]
@@ -64,7 +68,7 @@ public sealed class SimpleHomeTests
     private static SimpleHomeViewModel WithResults(int repair, int optimize, int doItYourself = 2, int ok = 40, bool estimated = false, string? unsigned = null)
     {
         var model = new SimpleHomeViewModel { UnsignedNote = unsigned };
-        model.ShowResults(Verdict(repair, optimize, doItYourself, ok), "Score : 72 sur 100.", Day, estimated);
+        model.ShowResults(Verdict(repair, optimize, doItYourself, ok, ready: !estimated), "Score : 72 sur 100.", Day, estimated);
         return model;
     }
 
@@ -227,8 +231,8 @@ public sealed class SimpleHomeTests
         Assert.DoesNotContain("Réparation 4", texts);
         Assert.Contains("… et 2 autres", texts);
         Assert.Contains("Optimisation 2", texts);
-        Assert.Same(model.RepairCommand, buttons.Single(b => Equals(b.Content, "Réparer (5)")).Command);
-        Assert.Same(model.OptimizeCommand, buttons.Single(b => Equals(b.Content, "Optimiser (2)")).Command);
+        Assert.Same(model.RepairCommand, buttons.Single(b => Equals(b.Content, "Faire 5 réparations")).Command);
+        Assert.Same(model.OptimizeCommand, buttons.Single(b => Equals(b.Content, "Faire 2 optimisations")).Command);
         Assert.Same(model.DoItYourselfCommand, buttons.Single(b => Equals(b.Content, "2 choses à faire vous-même")).Command);
         Assert.Same(model.SeeDetailsCommand, buttons.Single(b => Equals(b.Content, "Voir tout le détail")).Command);
         Assert.Same(model.RetestCommand, buttons.Single(b => Equals(b.Content, "Refaire le test")).Command);
@@ -270,7 +274,7 @@ public sealed class SimpleHomeTests
         Assert.Contains(SimpleHomeViewModel.EstimateText, texts);
         Assert.Contains(buttons, b => Equals(b.Content, "Réparer"));
         Assert.Contains(buttons, b => Equals(b.Content, "Optimiser"));
-        Assert.DoesNotContain(buttons, b => Equals(b.Content, "Réparer (3)"));
+        Assert.DoesNotContain(buttons, b => b.Content is string text && text.StartsWith("Faire ", StringComparison.Ordinal));
         return Task.CompletedTask;
     });
 
@@ -282,7 +286,7 @@ public sealed class SimpleHomeTests
         var (texts, buttons) = Render(model);
 
         Assert.Contains("Votre PC va bien : rien à réparer.", texts);
-        Assert.Contains("Le reste va bien : 1 point vérifié.", texts);
+        Assert.Contains("1 point vérifié va bien.", texts);
         Assert.DoesNotContain(texts, t => t.StartsWith("À réparer", StringComparison.Ordinal));
         Assert.DoesNotContain(texts, t => t.StartsWith("À optimiser", StringComparison.Ordinal));
         Assert.DoesNotContain(texts, t => t.StartsWith("Déjà dans le total", StringComparison.Ordinal));
@@ -367,7 +371,7 @@ public sealed class SimpleHomeTests
         var title = texts.IndexOf("Santé du disque Essai");
         Assert.InRange(title, 0, texts.IndexOf("À optimiser (1)") - 1);
         Assert.Equal(TestBench.Shown("Constaté : défaillant   ·   Attendu : sain"), texts[title + 1]);
-        Assert.Equal(TestBench.Shown("Sauvegardez immédiatement vos données : Windows considère ce disque comme défaillant."), texts[title + 2]);
+        Assert.Equal(TestBench.Shown("Sauvegardez immédiatement vos données : Windows considère ce disque comme défaillant. Prévoyez son remplacement."), texts[title + 2]);
         Assert.DoesNotContain("À surveiller seulement", texts);
 
         // Nommé en haut, compté une seule fois : le titre et la bande du bas ne changent pas.
@@ -407,6 +411,60 @@ public sealed class SimpleHomeTests
         Assert.Contains("Problème 1", texts);
         Assert.DoesNotContain("Problème 2", texts);
         Assert.Contains("… et 2 autres", texts);
+        return Task.CompletedTask;
+    });
+
+    /// <summary>Un problème rouge que MAUS sait corriger au choix de la personne : le bloc du haut le dit, avec le chemin, et ne répète pas le titre de la bande.</summary>
+    [Fact]
+    public void A_red_problem_with_a_fix_left_to_the_user_says_where_to_find_it() => UiThread.Run(() =>
+    {
+        var choice = TestBench.Finding("M06.choix", FindingStatus.Problem) with { Title = "Au choix", Advice = "Retirer ce réglage." };
+        var alone = TestBench.Finding("M06.seul", FindingStatus.Problem, fixable: false) with { Title = "Sans correction", Advice = "Faites ceci." };
+        var model = new SimpleHomeViewModel();
+        model.ShowResults(SimpleVerdict.From([new ModuleResult("M06", "Essai", [choice, alone], TimeSpan.Zero)], [TestBench.Change("M06.choix", recommended: false)]), string.Empty, Day, estimated: false);
+
+        var (texts, buttons) = Render(model);
+
+        Assert.Equal(
+            TestBench.Shown(SimpleHomeViewModel.FixExistsText + " Pour la voir : cliquez sur « 2 choses à faire vous-même », plus bas, puis sur « Voir la correction »."),
+            model.UrgentLines.Single(l => l.Title == "Au choix").Advice);
+        Assert.Equal("Faites ceci.", model.UrgentLines.Single(l => l.Title == "Sans correction").Advice);
+        Assert.Single(buttons, b => Equals(b.Content, "2 choses à faire vous-même"));
+        Assert.Contains("À faire vous-même en priorité", texts);
+        Assert.DoesNotContain(SimpleHomeViewModel.DoItYourselfTitle, texts);
+        Assert.Contains(SimpleHomeViewModel.DoItYourselfBand, texts);
+
+        // La page garde son titre, et le conseil entier de chaque point.
+        model.DoItYourselfCommand.Execute(null);
+        (texts, buttons) = Render(model);
+        Assert.Contains(SimpleHomeViewModel.DoItYourselfTitle, texts);
+        Assert.Contains("Retirer ce réglage.", texts);
+        Assert.Contains(SimpleHomeViewModel.DoItYourselfWhere, texts);
+        Assert.Single(buttons, b => Equals(b.Content, "Voir la correction"));
+        return Task.CompletedTask;
+    });
+
+    /// <summary>Après un test sans droits, aucune correction n'est préparée : le bloc du haut garde la phrase du conseil qui dit que MAUS peut faire le changement.</summary>
+    [Fact]
+    public void A_red_problem_keeps_the_sentence_that_offers_the_fix_after_a_test_without_rights() => UiThread.Run(() =>
+    {
+        const string offer = " MAUS peut faire ce changement pour vous, une fois l'audit relancé avec les droits administrateur.";
+        var context = new AuditContext
+        {
+            Windows = new Maus.Core.Platform.WindowsInfo("Windows 11 Pro", "Professional", "25H2", 26200, 1000),
+            Hardware = new Maus.Core.Hardware.HardwareProfile { FormFactor = Maus.Core.Hardware.FormFactor.Desktop },
+            Cim = null!,
+            Registry = null!,
+            Commands = null!,
+            IsElevated = false,
+        };
+        var simple = (TestBench.Finding("M01.court", FindingStatus.Problem, fixable: false) with { Title = "Court", Advice = "Retirer ce réglage, puis refaire le test." }).OfferFix(context);
+        var wordy = TestBench.Finding("M01.long", FindingStatus.Problem, fixable: false) with { Title = "Long", Advice = "Retirer ce réglage." + offer + " " + new string('a', 200) + "." };
+        var model = new SimpleHomeViewModel();
+        model.ShowResults(SimpleVerdict.From([new ModuleResult("M01", "Essai", [simple, wordy], TimeSpan.Zero)], null), string.Empty, Day, estimated: true);
+
+        Assert.Equal("Retirer ce réglage, puis refaire le test." + offer, model.UrgentLines.Single(l => l.Title == "Court").Advice);
+        Assert.Equal("Retirer ce réglage." + offer, model.UrgentLines.Single(l => l.Title == "Long").Advice);
         return Task.CompletedTask;
     });
 
@@ -514,7 +572,7 @@ public sealed class SimpleHomeTests
 
         model.OptimizeCommand.Execute(null);
         var (texts, buttons) = Render(model);
-        Assert.Contains("Optimiser 3 choses", texts);
+        Assert.Contains("Faire 3 optimisations", texts);
         Assert.Contains("Avant, MAUS essaie de créer un point de restauration de Windows et vous prévient s'il n'y arrive pas. Ce qui est marqué « annulable » peut être défait ensuite.", texts);
         Assert.Contains("annulable", texts);
         Assert.Equal(AllChecked, Checks);
@@ -525,7 +583,7 @@ public sealed class SimpleHomeTests
 
         // Décocher une ligne la retire, et le titre suit.
         model.ConfirmLines[1].IsChecked = false;
-        Assert.Equal("Optimiser 2 choses", model.ConfirmTitle);
+        Assert.Equal("Faire 2 optimisations", model.ConfirmTitle);
         confirm.Command.Execute(null);
         Assert.NotNull(applied);
         Assert.Equal(SimpleFamily.Optimize, applied!.Value.Family);
@@ -542,7 +600,7 @@ public sealed class SimpleHomeTests
             model.OpenConfirm(
                 family,
                 [
-                    new SimpleRow("Réparation 1", "Parce que", undoable: true, warning: "Attention à ceci.", effect: "effet après redémarrage du PC", risk: "À savoir : ceci."),
+                    new SimpleRow("Réparation 1", "Parce que", undoable: true, warning: "Attention à ceci.", effect: "Effet après redémarrage du PC.", risk: "À savoir : ceci."),
                     new SimpleRow("Réparation 2", "Parce que", undoable: true),
                 ],
                 policyNotice: "Avis sur les stratégies.");
@@ -555,13 +613,13 @@ public sealed class SimpleHomeTests
         // Ce qu'elle peut faire perdre, l'avertissement de la correction, le moment de son effet, l'avis sur les stratégies de Windows et le rappel légal.
         Assert.Contains(TestBench.Shown("À savoir : ceci."), texts);
         Assert.Contains("Attention à ceci.", texts);
-        Assert.Contains("effet après redémarrage du PC", texts);
+        Assert.Contains("Effet après redémarrage du PC.", texts);
         Assert.Contains("Avis sur les stratégies.", texts);
         Assert.Contains(SimpleHomeViewModel.ChangeReminderText, texts);
         Assert.StartsWith("Rappel : MAUS est fourni sans garantie.", SimpleHomeViewModel.ChangeReminderText, StringComparison.Ordinal);
 
         // Un lecteur d'écran entend la même chose sous le titre de la ligne.
-        Assert.Equal(TestBench.Shown("Parce que À savoir : ceci. Attention à ceci. effet après redémarrage du PC"), model.ConfirmLines[0].Help);
+        Assert.Equal(TestBench.Shown("Parce que À savoir : ceci. Attention à ceci. Effet après redémarrage du PC."), model.ConfirmLines[0].Help);
         Assert.Equal("Parce que", model.ConfirmLines[1].Help);
 
         // Sans stratégie ni avertissement : le rappel reste, l'avis disparaît.
@@ -587,7 +645,7 @@ public sealed class SimpleHomeTests
 
         PrepareWith(model, 2);
         model.RepairCommand.Execute(null);
-        Assert.Equal("Réparer 2 choses", model.ConfirmTitle);
+        Assert.Equal("Faire 2 réparations", model.ConfirmTitle);
         foreach (var line in model.ConfirmLines)
         {
             line.IsChecked = false;
@@ -723,7 +781,7 @@ public sealed class SimpleHomeTests
         Assert.Equal("3 choses à réparer, 2 à optimiser.", model.StepAnnouncement);
 
         model.OpenConfirm(SimpleFamily.Repair, [Row("Une"), Row("Deux")]);
-        Assert.Equal("Réparer 2 choses.", model.StepAnnouncement);
+        Assert.Equal("Faire 2 réparations.", model.StepAnnouncement);
 
         model.BeginWork("Réparation en cours…");
         Assert.Equal("Réparation en cours…", model.StepAnnouncement);

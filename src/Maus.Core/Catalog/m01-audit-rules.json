@@ -15,7 +15,7 @@
     "labels": { "0": "présente", "1": "présente" },
     "severity": "High",
     "explanation": "Cette stratégie servait à couper l'antivirus Microsoft Defender. Windows l'ignore sur les PC personnels depuis 2021, mais sa présence trahit le passage d'un script de « nettoyage » qui a pu toucher à d'autres réglages de sécurité.",
-    "advice": "Retirer ce réglage, puis regarder ce que l'audit dit d'autre sur Microsoft Defender.",
+    "advice": "Retirer ce réglage, puis refaire le test : il dira si autre chose touche Microsoft Defender.",
     "fix": { "title": "Supprimer la stratégie DisableAntiSpyware" }
   },
   {

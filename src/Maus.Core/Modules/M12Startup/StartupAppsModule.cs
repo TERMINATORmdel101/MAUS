@@ -800,7 +800,7 @@ public sealed class StartupAppsModule : Fixes.IFixableModule
             Expected = T("aucune tâche à vérifier"),
             Explanation = explanation + T(" À vérifier : {0}.", string.Join(ListSeparator, details)),
             ExplanationHasPcData = true,
-            Advice = T("Vérifiez que vous reconnaissez chaque tâche. Si elle est voulue, vous pouvez marquer ce constat « voulu ». En cas de doute, "
+            Advice = T("Vérifiez que vous reconnaissez chaque tâche. Si elle est voulue, cliquez sur « C'est voulu » sous ce constat, sur la page Constats de MAUS. En cas de doute, "
                 + "lancez une analyse antivirus complète et désactivez la tâche dans le Planificateur de tâches, sans la supprimer."),
         };
     }

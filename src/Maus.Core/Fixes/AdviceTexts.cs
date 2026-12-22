@@ -6,7 +6,7 @@ namespace Maus.Core.Fixes;
 /// Phrases communes aux conseils : un conseil dit en français simple ce que la personne obtient ; le nom technique reste dans
 /// l'explication, pour un technicien.
 /// </summary>
-internal static class AdviceTexts
+public static class AdviceTexts
 {
     /// <summary>
     /// Ajoute au conseil d'un écart que MAUS peut faire le changement (ou <paramref name="note"/>, quand il faut en dire plus). À

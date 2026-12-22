@@ -54,6 +54,34 @@ public sealed class SplitPreferencesStoreTests : IDisposable
 
     private FilePreferencesStore UserFile() => new(_directory, new UserDirectoryProtector(), _ => { });
 
+    /// <summary>Fichier protégé illisible : le moteur garde le choix en mémoire et le dit.</summary>
+    private sealed class MemoryMachine : IMachinePreferences
+    {
+        private UserPreferences _kept = UserPreferences.Default;
+
+        public bool IsAvailable => true;
+
+        public UserPreferences Load() => _kept;
+
+        public void Save(UserPreferences preferences)
+        {
+            _kept = preferences;
+            throw new PreferencesNotSavedException("illisible", preferences);
+        }
+    }
+
+    [Fact]
+    public void A_choice_the_engine_keeps_until_maus_closes_is_the_one_shown()
+    {
+        var user = UserFile();
+        var store = new SplitPreferencesStore(user, new MemoryMachine());
+
+        Assert.Throws<PreferencesNotSavedException>(() => store.Update(p => p with { LaptopPower = LaptopPowerChoice.Battery }));
+
+        Assert.Equal(LaptopPowerChoice.Battery, store.Load().LaptopPower);
+        Assert.Equal(LaptopPowerChoice.NotChosen, user.Load().LaptopPower);
+    }
+
     [Fact]
     public void Unchanged_protected_choices_are_only_copied_and_a_change_is_saved()
     {

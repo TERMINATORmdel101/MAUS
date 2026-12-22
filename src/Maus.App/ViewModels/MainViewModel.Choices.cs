@@ -196,13 +196,12 @@ public sealed partial class MainViewModel
         get => _laptopChoice;
         set
         {
-            var previous = _laptopChoice;
             if (value is null || !SetProperty(ref _laptopChoice, value) || _loadingChoices)
             {
                 return;
             }
 
-            ChangeLaptopAsync(previous, value).Forget("choix de l'alimentation du portable", ReportChoiceError);
+            ChangeLaptopAsync(value).Forget("choix de l'alimentation du portable", ReportChoiceError);
         }
     }
 
@@ -227,7 +226,7 @@ public sealed partial class MainViewModel
     }
 
     /// <summary>Erreur imprévue pendant l'application d'un choix (la trace est déjà dans le journal).</summary>
-    private void ReportChoiceError(Exception ex) => StatusText = T("Votre choix n'a pas pu être appliqué : {0}", Maus.Core.Diagnostics.ErrorText.For(ex));
+    private void ReportChoiceError(Exception ex) => SayRefusedChoice(T("Votre choix n'a pas pu être appliqué : {0}", Maus.Core.Diagnostics.ErrorText.For(ex)));
 
     private async Task ChangeGameBarAsync(ChoiceOption<int?> previous, ChoiceOption<int?> chosen)
     {
@@ -243,27 +242,58 @@ public sealed partial class MainViewModel
             return;
         }
 
-        if (!await UpdatePreferencesAsync(p => p with { GameBarProfile = chosen.Value }, "M07"))
+        var saved = false;
+        try
         {
-            // Non enregistré : la liste reprend la valeur qui compte vraiment.
-            _loadingChoices = true;
-            GameBarChoice = previous;
-            _loadingChoices = false;
+            saved = await UpdatePreferencesAsync(p => p with { GameBarProfile = chosen.Value }, "M07");
+        }
+        finally
+        {
+            if (!saved)
+            {
+                // Refus ou erreur : la liste reprend la valeur qui compte vraiment, relue. Un choix gardé jusqu'à la fermeture y reste.
+                ShowGameBarChoice(await Task.Run(() => PreferencesStore.Load().GameBarProfile));
+            }
         }
     }
 
-    private async Task ChangeLaptopAsync(ChoiceOption<LaptopPowerChoice> previous, ChoiceOption<LaptopPowerChoice> chosen)
+    private async Task ChangeLaptopAsync(ChoiceOption<LaptopPowerChoice> chosen)
     {
         await Task.Yield();
-        if (!await UpdatePreferencesAsync(p => p with { LaptopPower = chosen.Value }, "M05"))
+        var saved = false;
+        try
         {
-            _loadingChoices = true;
-            LaptopChoice = previous;
-            _loadingChoices = false;
+            saved = await UpdatePreferencesAsync(p => p with { LaptopPower = chosen.Value }, "M05");
+        }
+        finally
+        {
+            if (!saved)
+            {
+                ShowLaptopChoice(await Task.Run(() => PreferencesStore.Load().LaptopPower));
+            }
         }
     }
 
-    /// <summary>Première ouverture sur un portable : la question du choix d'alimentation (décision du projet).</summary>
+    /// <summary>Montre ce choix dans la liste, sans rien enregistrer.</summary>
+    private void ShowGameBarChoice(int? profile)
+    {
+        _loadingChoices = true;
+        GameBarChoice = GameBarOptions.FirstOrDefault(o => o.Value == profile) ?? GameBarOptions[0];
+        _loadingChoices = false;
+    }
+
+    /// <inheritdoc cref="ShowGameBarChoice"/>
+    private void ShowLaptopChoice(LaptopPowerChoice choice)
+    {
+        _loadingChoices = true;
+        LaptopChoice = LaptopOptions.FirstOrDefault(o => o.Value == choice) ?? LaptopOptions[0];
+        _loadingChoices = false;
+    }
+
+    /// <summary>
+    /// Première ouverture sur un portable : la question du choix d'alimentation (décision du projet). L'audit est fini quand elle se
+    /// pose : une erreur sur ce choix se dit comme telle, jamais comme un audit en échec.
+    /// </summary>
     private async Task AskLaptopChoiceOnceAsync(Maus.Core.Engine.Broker.EngineSnapshot context)
     {
         if (_laptopQuestionAsked || !context.Hardware.IsLaptop || context.Preferences.LaptopPower != LaptopPowerChoice.NotChosen)
@@ -274,10 +304,17 @@ public sealed partial class MainViewModel
         _laptopQuestionAsked = true;
         if (AskLaptopChoice() is { } choice)
         {
-            _loadingChoices = true;
-            LaptopChoice = LaptopOptions.First(o => o.Value == choice);
-            _loadingChoices = false;
-            await UpdatePreferencesAsync(p => p with { LaptopPower = choice }, "M05");
+            // Non enregistré : la liste reprend « Pas encore choisi », et la question revient à la prochaine ouverture de MAUS.
+            ShowLaptopChoice(choice);
+            try
+            {
+                await ChangeLaptopAsync(LaptopChoice);
+            }
+            catch (Exception ex)
+            {
+                CrashLog.Write(ex, "choix de l'alimentation du portable");
+                ReportChoiceError(ex);
+            }
         }
     }
 
@@ -322,7 +359,7 @@ public sealed partial class MainViewModel
     }
 
     /// <summary>Enregistre un choix et relance les modules concernés.</summary>
-    /// <returns><c>false</c> si le choix n'a pas pu être enregistré : l'appelant remet l'affichage sur la valeur précédente.</returns>
+    /// <returns><c>false</c> si le choix n'a pas pu être enregistré : l'appelant remet l'affichage sur ce que le magasin a gardé.</returns>
     private async Task<bool> UpdatePreferencesAsync(Func<UserPreferences, UserPreferences> change, params string[] moduleIds)
     {
         UserPreferences updated;

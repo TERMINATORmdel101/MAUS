@@ -435,7 +435,8 @@
 
                         <!-- Score -->
                         <Border Style="{StaticResource Card}" ToolTip="{x:Static app:Ui.TipScore}">
-                            <StackPanel VerticalAlignment="Center">
+                            <!-- En haut de la carte, qui suit la hauteur de la colonne de droite : le score se voit sans faire défiler. -->
+                            <StackPanel VerticalAlignment="Top">
                                 <Grid Width="168" Height="168" HorizontalAlignment="Center">
                                     <!-- Score d'un audit passé : anneau gris, jamais la couleur d'un état actuel. -->
                                     <controls:RingGauge Value="{Binding DisplayedScore, Mode=OneWay}" Thickness="16" Halo="True">
@@ -516,8 +517,9 @@
                                         </ItemsControl.ItemTemplate>
                                     </ItemsControl>
                                 </StackPanel>
+                                <!-- Courbe grise : ce sont des scores passés, bons ou mauvais ; le vert dirait « conforme ». -->
                                 <StackPanel Visibility="{Binding HasHealthTrend, Converter={StaticResource BoolToVisibility}}" ToolTip="{Binding HealthTrendText}">
-                                    <controls:Sparkline Height="28" Values="{Binding HealthTrend, Mode=OneWay}" Maximum="100" Stroke="{StaticResource MausGreen}" />
+                                    <controls:Sparkline Height="28" Values="{Binding HealthTrend, Mode=OneWay}" Maximum="100" Stroke="{StaticResource MausGrey}" />
                                     <TextBlock Text="{Binding HealthTrendText}" FontSize="{StaticResource FontSizeNote}" Style="{StaticResource Muted}" TextAlignment="Center" TextWrapping="Wrap" />
                                 </StackPanel>
                             </StackPanel>
@@ -570,7 +572,7 @@
                                     </ItemsControl>
                                     <TextBlock Text="{Binding AuditElapsedText}" FontSize="{StaticResource FontSizeSmall}" Style="{StaticResource Muted}" Margin="0,4,0,0"
                                                Visibility="{Binding IsRunning, Converter={StaticResource BoolToVisibility}}" />
-                                    <TextBlock Text="{Binding StatusText}" FontSize="{StaticResource FontSizeSmall}" Style="{StaticResource Muted}" Margin="0,6,0,0" />
+                                    <TextBlock Text="{Binding StatusText}" FontSize="{StaticResource FontSizeSmall}" Style="{StaticResource MutedStatusLine}" Margin="0,6,0,0" />
                                 </StackPanel>
                             </Border>
 
@@ -606,7 +608,7 @@
                                           Visibility="{Binding IsHomeComplete, Converter={StaticResource BoolToVisibility}}">
                                 <ItemsControl.ItemsPanel>
                                     <ItemsPanelTemplate>
-                                        <UniformGrid Columns="2" />
+                                        <controls:RowsGrid Columns="2" />
                                     </ItemsPanelTemplate>
                                 </ItemsControl.ItemsPanel>
                                 <ItemsControl.ItemTemplate>
@@ -653,7 +655,7 @@
                                     <ItemsControl Focusable="False" ItemsSource="{Binding Glance}">
                                         <ItemsControl.ItemsPanel>
                                             <ItemsPanelTemplate>
-                                                <UniformGrid Columns="2" />
+                                                <controls:RowsGrid Columns="2" />
                                             </ItemsPanelTemplate>
                                         </ItemsControl.ItemsPanel>
                                         <ItemsControl.ItemTemplate>
@@ -1053,7 +1055,7 @@
                                       AutomationProperties.Name="{x:Static app:Ui.ApplyStepsTitle}"
                                       Visibility="{Binding ShowApplySteps, Converter={StaticResource BoolToVisibility}}" />
                         <!-- Réponses des boutons et des choix de cette page (winget, rapport, audit automatique) : visibles ici aussi. -->
-                        <TextBlock Text="{Binding StatusText}" FontSize="{StaticResource FontSizeSmall}" Margin="0,4,0,0" TextWrapping="Wrap" Style="{StaticResource Muted}" />
+                        <TextBlock Text="{Binding StatusText}" FontSize="{StaticResource FontSizeSmall}" Margin="0,4,0,0" TextWrapping="Wrap" Style="{StaticResource MutedStatusLine}" />
                         <ProgressBar AutomationProperties.Name="{x:Static app:Ui.ProgressLabel}" IsIndeterminate="True" Height="4" Margin="0,6,0,0" Visibility="{Binding IsCheckingSoftware, Converter={StaticResource BoolToVisibility}}" />
                                 <UniformGrid Rows="1" Height="72" Margin="0,8,0,0" Visibility="{Binding IsCheckingSoftware, Converter={StaticResource BoolToVisibility}}">
                                     <Border Style="{StaticResource Skeleton}" />
@@ -2709,7 +2711,7 @@
                 <Setter Property="Width" Value="232" />
                 <Setter Property="HorizontalAlignment" Value="Left" />
                 <Setter Property="VerticalAlignment" Value="Bottom" />
-                <Setter Property="Margin" Value="0,0,0,16" />
+                <Setter Property="Margin" Value="0,0,0,8" />
                 <Style.Triggers>
                     <DataTrigger Binding="{Binding ShowTopSettings, Mode=OneWay}" Value="True">
                         <Setter Property="Width" Value="NaN" />
@@ -2724,7 +2726,8 @@
         <!-- Langue sur toute la largeur (le nom de la langue était coupé à côté des boutons), puis les quatre boutons ronds. -->
         <ComboBox ItemsSource="{Binding LanguageOptions}" SelectedItem="{Binding LanguageChoice}" DisplayMemberPath="Label" Margin="14,0,14,8" MinWidth="160" VerticalAlignment="Center"
                   AutomationProperties.Name="Language / Langue / Idioma / Sprache" ToolTip="Language · Langue · Idioma · Sprache" />
-        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+        <!-- Même marge basse que la liste : côte à côte, en haut à droite, leurs centres sont sur la même ligne. -->
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,0,0,8">
             <Button Style="{StaticResource IconButton}" Content="&#xE9D9;" Margin="0,0,12,0"
                     Command="{Binding OpenMonitorCommand}" ToolTip="{x:Static app:Ui.MonitorTitle}" AutomationProperties.Name="{x:Static app:Ui.MonitorTitle}" />
             <Button Style="{StaticResource IconButton}" Content="&#xE897;" Margin="0,0,12,0"

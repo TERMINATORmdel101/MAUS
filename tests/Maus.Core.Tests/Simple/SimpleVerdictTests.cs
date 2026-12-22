@@ -328,7 +328,7 @@ public class SimpleVerdictTests
         var clean = SimpleVerdict.From([Module("M01", Found("M01.ok", FindingStatus.Ok))], []);
         Assert.Equal("Votre PC va bien : rien à réparer.", clean.Headline);
         Assert.Null(clean.OptimizeHeadline);
-        Assert.Equal("Le reste va bien : 1 point vérifié.", clean.FineText);
+        Assert.Equal("1 point vérifié va bien.", clean.FineText);
         Assert.Null(clean.NotCheckedText);
         Assert.Null(clean.DoItYourselfText);
 
@@ -344,6 +344,10 @@ public class SimpleVerdictTests
         Assert.Equal("2 choses à réparer", busy.Headline);
         Assert.Equal("1 à optimiser", busy.OptimizeHeadline);
         Assert.Equal("Le reste va bien : 2 points vérifiés.", busy.FineText);
+
+        // Une seule ligne montrée, même une optimisation à faire soi-même : il y a bien un reste.
+        var one = SimpleVerdict.From([Module("M01", Found("M01.c", FindingStatus.Improvable), Found("M01.d", FindingStatus.Ok))], []);
+        Assert.Equal("Le reste va bien : 1 point vérifié.", one.FineText);
     }
 
     [Theory]
@@ -392,5 +396,16 @@ public class SimpleVerdictTests
         var longWhy = SimpleVerdict.WhyOf(Found("M01.d", FindingStatus.Warning, explanation: new string('a', 400)));
         Assert.Equal(240, longWhy.Length);
         Assert.EndsWith("…", longWhy, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void The_first_sentences_stay_whole_and_stop_at_the_limit()
+    {
+        var filler = new string('a', 209) + ".";
+        Assert.Equal("Retirer ce réglage. MAUS peut le faire.", SimpleVerdict.FirstSentences(" Retirer ce réglage. MAUS peut le faire. "));
+        Assert.Equal("Retirer ce réglage. " + filler, SimpleVerdict.FirstSentences("Retirer ce réglage. " + filler + " Une phrase de plus."));
+        Assert.Equal("Retirer ce réglage.", SimpleVerdict.FirstSentences("Retirer ce réglage. " + filler + filler));
+        Assert.Equal(SimpleVerdict.FirstSentence(new string('a', 400)), SimpleVerdict.FirstSentences(new string('a', 400)));
+        Assert.Empty(SimpleVerdict.FirstSentences(" "));
     }
 }
