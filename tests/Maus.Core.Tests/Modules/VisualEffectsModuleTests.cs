@@ -130,13 +130,79 @@ public class VisualEffectsFixTests
 
         var (plan, _) = await Fixes.RoundTrip.AssertAsync(new VisualEffectsModule(), audit, registry, parameters);
 
+        // Mode affiché par « Options de performances » : à part et en dernier, parce que d'autres effets de cette fenêtre sont corrigés.
         Assert.Equal("M06.visualfx-mode", plan[^1].Id);
+        Assert.Equal("VisualFXSetting", Assert.Single(plan[^1].Writes).Key.Name);
+        Assert.Contains("M06.menu-animation", plan[^1].Follows);
+        Assert.DoesNotContain("M06.transparency", plan[^1].Follows);
         var widgets = plan.Single(c => c.Id == "M06.widgets");
         Assert.True(widgets.SetsPolicy);
         Assert.Contains("gérés par votre organisation", widgets.Risk, StringComparison.Ordinal);
         Assert.Contains("AllowNewsAndInterests", widgets.Risk, StringComparison.Ordinal);
         Assert.DoesNotContain(plan, c => c.Id.StartsWith("M06.keep", StringComparison.Ordinal));
         Assert.Null(registry.GetValue(Microsoft.Win32.RegistryHive.LocalMachine, @"SOFTWARE\Policies\Microsoft\Dsh", "AllowNewsAndInterests"));
+    }
+
+    /// <summary>Ce réglage ne change que l'affichage d'une fenêtre de Windows : seul, il n'est ni une optimisation ni une correction.</summary>
+    [Fact]
+    public async Task The_mode_alone_is_only_information_without_a_correction()
+    {
+        const string Advanced = @"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced";
+        var registry = new FakeRegistry()
+            .Set(RegistryHive.CurrentUser, Advanced, "TaskbarAnimations", 0)
+            .Set(RegistryHive.CurrentUser, Advanced, "ListviewShadow", 0)
+            .Set(RegistryHive.CurrentUser, @"Software\Microsoft\Windows\DWM", "EnableAeroPeek", 0);
+        var parameters = new FakeSystemParameters { MinimizeAnimation = false };
+        parameters.Values[SpiGet.DragFullWindows] = true;
+        parameters.Values[SpiGet.FontSmoothing] = true;
+        foreach (var action in new[] { SpiGet.ClientAreaAnimation, SpiGet.MenuAnimation, SpiGet.TooltipAnimation, SpiGet.SelectionFade, SpiGet.CursorShadow, SpiGet.DropShadow, SpiGet.ComboBoxAnimation, SpiGet.ListBoxSmoothScrolling })
+        {
+            parameters.Values[action] = false;
+        }
+
+        var audit = TestContext.Create(registry, parameters: parameters);
+        var module = new VisualEffectsModule();
+
+        var findings = await module.DetectAsync(audit, CancellationToken.None);
+        var mode = findings.Single(f => f.Id == "M06.visualfx-mode");
+        Assert.Equal(FindingStatus.Info, mode.Status);
+        Assert.False(mode.Fixable);
+
+        // Restent à régler la Vue des tâches et la transparence, qui ne sont pas dans « Options de performances ».
+        var plan = module.Plan(audit, findings).Select(c => c.Id).ToList();
+        Assert.Contains("M06.transparency", plan);
+        Assert.DoesNotContain("M06.visualfx-mode", plan);
+
+        // Une case de cette fenêtre est corrigée : le mode suit, sauf si l'utilisateur l'avait marqué « voulu ».
+        registry.Set(RegistryHive.CurrentUser, Advanced, "ListviewShadow", 1);
+        findings = await module.DetectAsync(audit, CancellationToken.None);
+        Assert.Equal("M06.visualfx-mode", module.Plan(audit, findings)[^1].Id);
+        var marked = audit.WithPreferences(Maus.Core.Preferences.UserPreferences.Default with
+        {
+            Acknowledged = [new("M06.visualfx-mode", "absente", DateTimeOffset.UnixEpoch, "fr")],
+        });
+        Assert.DoesNotContain(module.Plan(marked, findings), c => c.Id == "M06.visualfx-mode");
+    }
+
+    /// <summary>« Optimiser » sur l'accueil simple : le mode suit les effets corrigés, en dernier ; il ne vient jamais seul.</summary>
+    [Fact]
+    public async Task On_the_simple_home_the_mode_comes_last_with_the_other_effects_of_its_window()
+    {
+        var module = new VisualEffectsModule();
+        var audit = TestContext.Create(parameters: WindowsDefaults(), packages: new FakePackages().Add("MicrosoftWindows.Client.WebExperience"));
+        var findings = await module.DetectAsync(audit, CancellationToken.None);
+        ModuleResult[] results = [new("M06", module.Title, findings, TimeSpan.Zero)];
+        var plan = module.Plan(audit, findings);
+
+        var verdict = Maus.Core.Simple.SimpleVerdict.From(results, plan);
+        Assert.Equal("M06.visualfx-mode", verdict.OptimizeChanges[^1].Id);
+        Assert.DoesNotContain(verdict.Optimize, l => l.FindingId == "M06.visualfx-mode");
+        Assert.DoesNotContain(verdict.RepairChanges, c => c.Id == "M06.visualfx-mode");
+
+        // Rien de cette fenêtre à corriger : ni ligne, ni correction de mode.
+        var onlyTransparency = findings.Select(f => f.Status == FindingStatus.Improvable && f.Id != "M06.transparency" ? f with { Status = FindingStatus.Ok } : f).ToList();
+        var alone = Maus.Core.Simple.SimpleVerdict.From([new("M06", module.Title, onlyTransparency, TimeSpan.Zero)], module.Plan(audit, onlyTransparency));
+        Assert.Equal(["M06.transparency"], alone.OptimizeChanges.Select(c => c.Id));
     }
 
     [Fact]

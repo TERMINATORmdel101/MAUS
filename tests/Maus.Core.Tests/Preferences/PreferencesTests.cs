@@ -1,6 +1,7 @@
 using Maus.Core.Engine;
 using Maus.Core.Fixes;
 using Maus.Core.Modules.M06Visual;
+using Maus.Core.Modules.M11Health;
 using Maus.Core.Preferences;
 using Microsoft.Win32;
 
@@ -135,6 +136,94 @@ public sealed class PreferencesTests : IDisposable
 
         Assert.Equal(FindingStatus.Improvable, finding.Status);
         Assert.Null(finding.AcknowledgedFrom);
+    }
+
+    /// <summary>L'espace libre bouge sans arrêt : la marque tient tant que la place ne manque pas nettement plus.</summary>
+    [Fact]
+    public async Task A_mark_on_free_space_holds_when_the_figure_moves_and_ends_when_space_runs_out()
+    {
+        const long GiB = 1024L * 1024 * 1024;
+        var engine = new AuditEngine([new HardwareHealthModule()]);
+        async Task<Finding> SpaceAsync(double free, UserPreferences preferences)
+        {
+            var files = new FakeFiles().SetDrive(@"C:\", (long)(free * GiB), 1000 * GiB);
+            var results = await engine.RunAsync(TestContext.Create(files: files).WithPreferences(preferences));
+            return results.Single().Findings.Single(f => f.Id == "M11.free-space");
+        }
+
+        var marked = await SpaceAsync(100, UserPreferences.Default);
+        Assert.Equal(FindingStatus.Warning, marked.Status);
+        new FilePreferencesStore(_directory, new Protector()).Save(UserPreferences.Default.Acknowledge(marked, DateTimeOffset.Now));
+        var preferences = new FilePreferencesStore(_directory, new Protector()).Load();
+
+        Assert.Equal(FindingStatus.Warning, (await SpaceAsync(99.9, preferences)).AcknowledgedFrom);
+        Assert.Equal(FindingStatus.Warning, (await SpaceAsync(140, preferences)).AcknowledgedFrom);
+        Assert.Equal(FindingStatus.Warning, (await SpaceAsync(74.9, UserPreferences.Default.Acknowledge(await SpaceAsync(75.1, UserPreferences.Default), DateTimeOffset.Now))).AcknowledgedFrom);
+        var full = await SpaceAsync(30, preferences);
+        Assert.Null(full.AcknowledgedFrom);
+        Assert.Equal(FindingStatus.Warning, full.Status);
+
+        // Marque d'une version précédente, sans situation : elle vaut toujours pour le même texte, et pour lui seul.
+        var old = UserPreferences.Default with { Acknowledged = [new Acknowledgement(marked.Id, marked.Current, DateTimeOffset.Now, "fr")] };
+        Assert.NotNull((await SpaceAsync(100, old)).AcknowledgedFrom);
+        Assert.Null((await SpaceAsync(99, old)).AcknowledgedFrom);
+    }
+
+    [Fact]
+    public void A_mark_with_a_situation_ends_when_it_changes_or_gets_worse_and_holds_in_another_language()
+    {
+        var finding = new Finding { Id = "M99.x", Title = "t", Status = FindingStatus.Warning, Current = "12 h", Explanation = "e", State = new WantedState("a", 2) };
+        var preferences = UserPreferences.Default.Acknowledge(finding, DateTimeOffset.Now);
+
+        Assert.NotNull(preferences.AcknowledgementFor(finding with { Current = "13 h" }));
+        Assert.NotNull(preferences.AcknowledgementFor(finding with { State = new WantedState("a", 1) }));
+        Assert.Null(preferences.AcknowledgementFor(finding with { Current = "13 h", State = new WantedState("a", 3) }));
+        Assert.Null(preferences.AcknowledgementFor(finding with { State = new WantedState("b", 2) }));
+        Assert.Null(preferences.AcknowledgementFor(finding with { Status = FindingStatus.Problem }));
+
+        var english = preferences with { Acknowledged = [preferences.Acknowledged[0] with { Language = "en" }] };
+        Assert.NotNull(english.AcknowledgementFor(finding with { Current = "13 h" }));
+        Assert.Null(english.OtherLanguageMarkFor(finding with { Current = "13 h" }));
+    }
+
+    /// <summary>L'écart se compte depuis la valeur marquée : aucune limite fixe ne fait tomber une marque pour un mouvement minime.</summary>
+    [Theory]
+    [InlineData(WantedGap.Halved, 75.1, 74.9, true)]
+    [InlineData(WantedGap.Halved, 75.1, 500, true)]
+    [InlineData(WantedGap.Halved, 80, 41, true)]
+    [InlineData(WantedGap.Halved, 80, 40, false)]
+    [InlineData(WantedGap.Halved, 0, 0, true)]
+    [InlineData(WantedGap.Doubled, 3, 4, true)]
+    [InlineData(WantedGap.Doubled, 7, 8, true)]
+    [InlineData(WantedGap.Doubled, 3, 6, false)]
+    [InlineData(WantedGap.Doubled, 1, 2, false)]
+    [InlineData(WantedGap.OnePointLess, 3.02, 2.98, true)]
+    [InlineData(WantedGap.OnePointLess, 3, 2, false)]
+    [InlineData(WantedGap.TenPointsMore, 89, 90, true)]
+    [InlineData(WantedGap.TenPointsMore, 89, 99, false)]
+    [InlineData(WantedGap.AnyIncrease, 1, 0, true)]
+    [InlineData(WantedGap.AnyIncrease, 0, 1, false)]
+    public void The_gap_is_counted_from_the_marked_value(WantedGap gap, double marked, double now, bool holds)
+    {
+        Finding At(double value) => new() { Id = "M99.x", Title = "t", Status = FindingStatus.Warning, Current = "valeur " + value, Explanation = "e", State = new WantedState("a", value, gap) };
+        var preferences = UserPreferences.Default.Acknowledge(At(marked), DateTimeOffset.Now);
+        new FilePreferencesStore(_directory, new Protector()).Save(preferences);
+
+        Assert.Equal(holds, preferences.AcknowledgementFor(At(now)) is not null);
+        Assert.Equal(holds, new FilePreferencesStore(_directory, new Protector()).Load().AcknowledgementFor(At(now)) is not null);
+    }
+
+    /// <summary>L'écran affiche la même chose : la marque tient, sauf si le verdict ou la situation n'est plus le même.</summary>
+    [Fact]
+    public void The_same_text_with_the_same_verdict_keeps_the_mark()
+    {
+        var finding = new Finding { Id = "M99.x", Title = "t", Status = FindingStatus.Warning, Current = "0,0 Go libres", Explanation = "e", State = new WantedState("C:", 30, WantedGap.Halved) };
+        var preferences = UserPreferences.Default.Acknowledge(finding, DateTimeOffset.UnixEpoch);
+
+        Assert.NotNull(preferences.AcknowledgementFor(finding with { State = new WantedState("C:", 10, WantedGap.Halved) }));
+        Assert.Null(preferences.AcknowledgementFor(finding with { Current = "0,1 Go libres", State = new WantedState("C:", 10, WantedGap.Halved) }));
+        Assert.Null(preferences.AcknowledgementFor(finding with { State = new WantedState("D:", 30, WantedGap.Halved) }));
+        Assert.Null(preferences.AcknowledgementFor(finding with { Status = FindingStatus.Problem }));
     }
 
     /// <summary>La 0.8.5 gardait la valeur sans limite : une seule marque longue ne doit pas faire refuser tous les choix par le moteur.</summary>

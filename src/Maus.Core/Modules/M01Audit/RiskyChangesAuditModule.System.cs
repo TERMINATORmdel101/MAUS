@@ -10,6 +10,10 @@ public sealed partial class RiskyChangesAuditModule
     private const string PoliciesRoot = @"SOFTWARE\Policies\Microsoft";
     private const int MaxPolicyKeys = 3000;
 
+    /// <summary>Valeurs citées dans « Constaté », puis dans l'explication quand il y en a davantage.</summary>
+    private const int ShortPolicyList = 5;
+    private const int LongPolicyList = 60;
+
     /// <summary>Identifiant d'application de Windows dans <c>SoftwareLicensingProduct</c>.</summary>
     internal const string ActivationQuery =
         "SELECT Name, ProductKeyChannel, KeyManagementServiceMachine, DiscoveredKeyManagementServiceMachineName, LicenseStatus " +
@@ -185,14 +189,15 @@ public sealed partial class RiskyChangesAuditModule
         }
 
         residual.Sort(StringComparer.OrdinalIgnoreCase);
-        var current = T("{0} valeur(s) : {1}", residual.Count, Join(residual));
+        var current = T("{0} valeur(s) : {1}", residual.Count, Join(residual, ShortPolicyList));
+        var complete = residual.Count > ShortPolicyList;
         return managed
             ? ResidualPoliciesCheck.Neutral(current, expected, T("Sur un PC géré, ces stratégies sont normalement posées par l'organisation."))
             : ResidualPoliciesCheck.Deviation(
                 current,
                 expected,
-                explanation,
-                T("Passer en revue ces valeurs : MAUS ne les retire pas, car il ne peut pas savoir lesquelles vous avez choisies. Celles que vous ne reconnaissez pas se suppriment dans l'Éditeur du Registre, après une sauvegarde."));
+                complete ? explanation + T(" Valeurs relevées : {0}.", Join(residual, LongPolicyList)) : explanation,
+                T("Passer en revue ces valeurs : MAUS ne les retire pas, car il ne peut pas savoir lesquelles vous avez choisies. Celles que vous ne reconnaissez pas se suppriment dans l'Éditeur du Registre, après une sauvegarde.")) with { ExplanationHasPcData = complete };
     }
 
     internal static bool IsAcceptedPolicy(string relativePath) =>

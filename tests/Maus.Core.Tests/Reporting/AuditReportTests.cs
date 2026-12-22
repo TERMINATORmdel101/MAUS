@@ -26,6 +26,8 @@ public class AuditReportTests
                         Status = FindingStatus.Info,
                         Explanation = "e",
                         Followed = [new FollowedItem("Imprimante de Marie", "1.0")],
+                        FormerCurrent = "ancien texte",
+                        State = new WantedState("situation"),
                         Measures = new Dictionary<string, double> { ["count"] = 1 },
                     },
                 ], TimeSpan.Zero),
@@ -35,6 +37,8 @@ public class AuditReportTests
 
         Assert.DoesNotContain("Imprimante de Marie", json, StringComparison.Ordinal);
         Assert.DoesNotContain("Followed", json, StringComparison.Ordinal);
+        Assert.DoesNotContain("ancien texte", json, StringComparison.Ordinal);
+        Assert.DoesNotContain("situation", json, StringComparison.Ordinal);
         Assert.Contains("Pilotes hors Microsoft", json, StringComparison.Ordinal);
 
         // Le rapport lui-même garde sa liste : elle sert au résumé de l'audit et à la comparaison suivante.

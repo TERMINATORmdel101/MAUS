@@ -15,6 +15,10 @@ public class PrivacyModuleTests
     private static readonly WindowsInfo Home = new("Windows 11 Famille", "Core", "25H2", 26200, 1000);
     private static readonly WindowsInfo Enterprise = new("Windows 11 Entreprise", "Enterprise", "25H2", 26200, 1000);
 
+    /// <summary>Version sortie avant janvier 2024 : l'historique des activités y existe encore.</summary>
+    private static readonly WindowsInfo Pro23H2 = new("Windows 11 Pro", "Professional", "23H2", 22631, 1000);
+    private static readonly WindowsInfo Home23H2 = new("Windows 11 Famille", "Core", "23H2", 22631, 1000);
+
     [Fact]
     public void Module_metadata_follows_the_spec()
     {
@@ -42,7 +46,6 @@ public class PrivacyModuleTests
             "M04.tailored-experiences", "M04.advertising-id", "M04.settings-suggestions", "M04.language-list",
             "M04.app-launch-tracking", "M04.implicit-text", "M04.implicit-ink", "M04.tips-silent-apps",
             "M04.start-recommendations", "M04.lockscreen-tips", "M04.search-highlights",
-            "M04.activity-history",
         })
         {
             var finding = Single(findings, id);
@@ -94,7 +97,6 @@ public class PrivacyModuleTests
             ("M04.lockscreen-tips", "ms-settings:lockscreen"),
             ("M04.start-recommendations", "ms-settings:personalization-start"),
             ("M04.search-highlights", "ms-settings:search-permissions"),
-            ("M04.activity-history", "ms-settings:privacy-activityhistory"),
             ("M04.copilot", "ms-settings:appsfeatures"),
         })
         {
@@ -105,7 +107,7 @@ public class PrivacyModuleTests
         foreach (var id in new[]
         {
             "M04.diagtrack", "M04.diagnostic-logs", "M04.ceip-tasks", "M04.web-search", "M04.delivery-optimization",
-            "M04.recall", "M04.error-reporting",
+            "M04.recall", "M04.error-reporting", "M04.activity-history",
         })
         {
             Assert.Null(Single(findings, id).SettingsPage);
@@ -117,7 +119,7 @@ public class PrivacyModuleTests
     {
         var findings = await Detect(TunedRegistry(), TunedCim(), new FakePackages().Add("Microsoft.MicrosoftOfficeHub"));
 
-        Assert.All(findings, f => Assert.True(f.Status == FindingStatus.Ok, $"{f.Id} : {f.Status} ({f.Current})"));
+        Assert.All(findings, f => Assert.True(f.Status == (f.Id == "M04.activity-history" ? FindingStatus.Info : FindingStatus.Ok), $"{f.Id} : {f.Status} ({f.Current})"));
         Assert.All(findings, f => Assert.False(f.Fixable, f.Id));
         Assert.All(findings, f => Assert.Null(f.SettingsPage));
     }
@@ -229,15 +231,44 @@ public class PrivacyModuleTests
             .Set(Hklm, @"SOFTWARE\Policies\Microsoft\Windows\System", "PublishUserActivities", 0)
             .Set(Hklm, @"SOFTWARE\Policies\Microsoft\Windows\System", "UploadUserActivities", 0);
 
-        var home = PrivacyRegistryChecks.ActivityHistory(registry, Home);
-        var pro = PrivacyRegistryChecks.ActivityHistory(registry, Pro);
+        var home = PrivacyRegistryChecks.ActivityHistory(registry, Home23H2);
+        var pro = PrivacyRegistryChecks.ActivityHistory(registry, Pro23H2);
 
         Assert.Equal(FindingStatus.Info, home.Status);
         Assert.False(home.Fixable);
         Assert.Contains("effet non garanti", home.Current, StringComparison.Ordinal);
         Assert.DoesNotContain("relira", home.Explanation, StringComparison.Ordinal);
         Assert.Equal(FindingStatus.Ok, pro.Status);
-        Assert.Equal(FindingStatus.Improvable, PrivacyRegistryChecks.ActivityHistory(new FakeRegistry(), Home).Status);
+        var fresh = PrivacyRegistryChecks.ActivityHistory(new FakeRegistry(), Home23H2);
+        Assert.Equal(FindingStatus.Improvable, fresh.Status);
+        Assert.Equal("ms-settings:privacy-activityhistory", fresh.SettingsPage);
+        Assert.Contains("Famille", fresh.Explanation, StringComparison.Ordinal);
+    }
+
+    /// <summary>Fonction abandonnée dans les nouvelles versions de Windows : rien à régler, rien à corriger, sur toutes les éditions.</summary>
+    [Theory]
+    [InlineData("Professional", 26100)]
+    [InlineData("Core", 26200)]
+    [InlineData("Enterprise", 26200)]
+    public async Task Activity_history_is_only_information_on_recent_versions(string edition, int build)
+    {
+        var context = TestContext.Create(FreshRegistry(), FreshCim(), windows: new WindowsInfo("Windows 11", edition, "x", build, 1000));
+        var module = new PrivacyModule();
+
+        var findings = await module.DetectAsync(context, CancellationToken.None);
+        var finding = Single(findings, "M04.activity-history");
+
+        Assert.Equal(FindingStatus.Info, finding.Status);
+        Assert.False(finding.Fixable);
+        Assert.Null(finding.SettingsPage);
+        Assert.Null(finding.Advice);
+        Assert.DoesNotContain("Historique", finding.Explanation, StringComparison.Ordinal);
+        Assert.DoesNotContain(module.Plan(context, findings), c => c.Id == "M04.activity-history");
+
+        // Des stratégies déjà posées restent, et l'explication dit comment les retirer.
+        var set = PrivacyRegistryChecks.ActivityHistory(new FakeRegistry().Set(Hklm, SystemPolicy, "EnableActivityFeed", 0), context.Windows);
+        Assert.Equal(FindingStatus.Info, set.Status);
+        Assert.Contains("depuis l'Historique", set.Explanation, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -249,7 +280,6 @@ public class PrivacyModuleTests
 
         Assert.Equal(FindingStatus.Improvable, Single(findings, "M04.advertising-id").Status);
         Assert.Equal(FindingStatus.Info, Single(findings, "M04.diagnostic-logs").Status);
-        Assert.Contains("Famille", Single(findings, "M04.activity-history").Explanation, StringComparison.Ordinal);
     }
 
     [Theory]
@@ -355,10 +385,13 @@ public class PrivacyModuleTests
     {
         var registry = new FakeRegistry().Set(Hklm, SystemPolicy, "EnableActivityFeed", 0);
 
-        var finding = PrivacyRegistryChecks.ActivityHistory(registry, Pro);
+        var finding = PrivacyRegistryChecks.ActivityHistory(registry, Pro23H2);
 
         Assert.Equal(FindingStatus.Improvable, finding.Status);
-        Assert.Equal("EnableActivityFeed = 0, PublishUserActivities = absente, UploadUserActivities = absente", finding.Current);
+        Assert.Equal("coupé en partie (1 sur 3)", finding.Current);
+
+        var on = PrivacyRegistryChecks.ActivityHistory(new FakeRegistry().Set(Hklm, SystemPolicy, "EnableActivityFeed", 1), Pro23H2);
+        Assert.Equal("non coupé", on.Current);
     }
 
     [Fact]

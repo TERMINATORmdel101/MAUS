@@ -40,6 +40,9 @@ public sealed class HardwareHealthModule : IAuditModule
     /// <summary>Bus NVMe dans <c>MSFT_PhysicalDisk.BusType</c>.</summary>
     private const long NvmeBus = 17;
 
+    /// <summary>Alerte NVMe « sauvegarde de la mémoire volatile en panne », dans la situation gardée par une marque « voulu ».</summary>
+    private const string BackupCode = "backup";
+
     private readonly INvmeHealthReader _nvme;
 
     public HardwareHealthModule()
@@ -199,7 +202,8 @@ public sealed class HardwareHealthModule : IAuditModule
         var bus = disk.MediaLabel.Contains(disk.BusLabel, StringComparison.Ordinal) ? string.Empty : $" ({disk.BusLabel})";
         var (status, label, advice) = disk.HealthStatus switch
         {
-            0 => (FindingStatus.Ok, T("sain"), (string?)null),
+            0 when disk.MayBeHdd => (FindingStatus.Ok, T("sain selon Windows (secteurs réalloués et en attente non lus)"), (string?)null),
+            0 => (FindingStatus.Ok, T("sain"), null),
             1 => (FindingStatus.Warning, T("avertissement"),
                 T("Sauvegardez vos données importantes dès maintenant et surveillez ce disque : Windows y a détecté un début d'anomalie.")),
             2 => (FindingStatus.Problem, T("défaillant"),
@@ -213,20 +217,28 @@ public sealed class HardwareHealthModule : IAuditModule
             Title = title,
             Category = StorageCategory,
             Status = status,
-            Severity = disk.HealthStatus == 1 ? Severity.Medium : Severity.High,
+            Severity = disk.HealthStatus switch { 1 => Severity.Medium, 2 => Severity.Critical, _ => Severity.High },
             Current = $"{label} · {disk.MediaLabel}{bus}{size}",
             MeasuredItem = disk.MeasuredItem,
             Expected = T("sain"),
             Explanation = T("État de santé global que Windows attribue au disque d'après ses propres diagnostics (SMART). "
-                + "Un disque en avertissement ou défaillant peut perdre des données à tout moment."),
+                + "Un disque en avertissement ou défaillant peut perdre des données à tout moment.")
+                + (disk.IsHdd
+                    ? T(" Sur un disque dur, MAUS ne lit pas le nombre de secteurs réalloués ou en attente (des zones abîmées que le disque a remplacées ou qu'il surveille) : "
+                        + "il peut y en avoir alors que Windows dit encore le disque sain.")
+                    : disk.MayBeHdd
+                        ? T(" Si c'est un disque dur, MAUS ne lit pas le nombre de secteurs réalloués ou en attente (des zones abîmées que le disque a remplacées ou qu'il surveille) : "
+                            + "il peut y en avoir alors que Windows dit encore le disque sain.")
+                        : string.Empty),
             Advice = advice,
         };
     }
 
     /// <summary>
     /// Journal de santé NVMe, tel que le disque le déclare : avertissements critiques et seuil de réserve viennent du disque
-    /// (spécification NVMe, structure NVME_HEALTH_INFO_LOG de Microsoft Learn), aucun seuil n'est ajouté par MAUS. Rien si le
-    /// journal n'est pas accessible (pilote du fabricant, boîtier USB, RAID) : l'état global du disque reste affiché.
+    /// (spécification NVMe, structure NVME_HEALTH_INFO_LOG de Microsoft Learn). MAUS n'ajoute qu'un seuil : une erreur de données non
+    /// corrigée est à surveiller (voir ThresholdNotes). Rien si le journal n'est pas accessible (pilote du fabricant, boîtier USB,
+    /// RAID) : l'état global du disque reste affiché.
     /// </summary>
     private Finding? DetectNvmeHealth(PhysicalDiskInfo disk)
     {
@@ -251,32 +263,37 @@ public sealed class HardwareHealthModule : IAuditModule
         }
 
         var alerts = new List<string>();
+        var codes = new List<string>();
         if (log.ReadOnly)
         {
             alerts.Add(T("passé en lecture seule"));
+            codes.Add("read-only");
         }
 
         if (log.ReliabilityDegraded)
         {
             alerts.Add(T("fiabilité dégradée"));
+            codes.Add("degraded");
         }
 
         if (log.SpareBelowThreshold || log.AvailableSpare < log.AvailableSpareThreshold)
         {
             alerts.Add(T("réserve sous le seuil du fabricant"));
+            codes.Add("spare " + log.AvailableSpare.ToString(CultureInfo.InvariantCulture));
         }
 
         if (log.BackupDeviceFailed)
         {
             alerts.Add(T("sauvegarde de la mémoire volatile en panne"));
+            codes.Add(BackupCode);
         }
 
         var temperatureOnly = alerts.Count == 0 && log.TemperatureAlert;
         var status = alerts.Count > 0
             ? FindingStatus.Problem
-            : temperatureOnly
+            : temperatureOnly || log.MediaErrors > 0
                 ? FindingStatus.Warning
-                : log.MediaErrors > 0 || log.PercentageUsed >= 100 ? FindingStatus.Info : FindingStatus.Ok;
+                : log.PercentageUsed >= 100 ? FindingStatus.Info : FindingStatus.Ok;
 
         var current = T("réserve {0} % (seuil du fabricant {1} %) · usure estimée {2} % · {3} h d'utilisation · {4:0.##} To écrits · {5} erreur(s) de données non corrigée(s)",
             log.AvailableSpare, log.AvailableSpareThreshold, log.PercentageUsed, log.PowerOnHours, log.TerabytesWritten, log.MediaErrors);
@@ -289,14 +306,32 @@ public sealed class HardwareHealthModule : IAuditModule
             current = T("alerte de température du disque") + " · " + current;
         }
 
-        string? advice = status switch
+        var advice = new List<string>();
+        if (status == FindingStatus.Problem)
         {
-            FindingStatus.Problem => T("Sauvegardez vos données tout de suite : le disque lui-même signale un état critique. Prévoyez son remplacement (garantie du fabricant)."),
-            FindingStatus.Warning => T("Le disque signale une température hors de ses seuils : vérifiez sa ventilation (dissipateur de la carte mère, flux d'air du boîtier)."),
-            _ when log.MediaErrors > 0 => T("Des erreurs de données non corrigées ont déjà eu lieu : gardez une sauvegarde à jour et surveillez si ce nombre augmente."),
-            _ when log.PercentageUsed >= 100 => T("L'endurance garantie par le fabricant est atteinte : ce n'est pas une panne, mais gardez une sauvegarde à jour."),
-            _ => null,
-        };
+            advice.Add(T("Sauvegardez vos données tout de suite : le disque lui-même signale un état critique. Prévoyez son remplacement (garantie du fabricant)."));
+        }
+        else
+        {
+            if (log.MediaErrors > 0)
+            {
+                advice.Add(T("Des erreurs de données non corrigées ont déjà eu lieu : gardez une sauvegarde à jour et surveillez si ce nombre augmente."));
+            }
+
+            if (temperatureOnly)
+            {
+                advice.Add(T("Le disque signale une température hors de ses seuils : vérifiez sa ventilation (dissipateur de la carte mère, flux d'air du boîtier)."));
+            }
+
+            if (advice.Count == 0 && log.PercentageUsed >= 100)
+            {
+                advice.Add(T("L'endurance garantie par le fabricant est atteinte : ce n'est pas une panne, mais gardez une sauvegarde à jour."));
+            }
+        }
+
+        // La sauvegarde de la mémoire volatile ne concerne que les SSD qui ont ce dispositif (Microsoft Learn, NVME_HEALTH_INFO_LOG) :
+        // sa panne ne dit pas que le disque lui-même lâche.
+        var failing = codes.Any(code => code != BackupCode);
 
         return new Finding
         {
@@ -304,14 +339,18 @@ public sealed class HardwareHealthModule : IAuditModule
             Title = T("Journal de santé NVMe : {0}", disk.Name),
             Category = StorageCategory,
             Status = status,
-            Severity = status == FindingStatus.Problem ? Severity.High : Severity.Medium,
+            Severity = failing ? Severity.Critical : status == FindingStatus.Problem ? Severity.High : Severity.Medium,
             Current = current,
+
+            // Température, heures et quantité écrite bougent à chaque audit ; une alerte ou une erreur de plus est une autre situation.
+            // L'alerte de température va et vient : une marque posée avec elle tient encore sans elle, pas l'inverse.
+            State = DiskState(disk, [.. codes, "errors " + log.MediaErrors.ToString(CultureInfo.InvariantCulture)]) with { Value = temperatureOnly ? 1 : 0 },
             Measures = ReliabilityMeasures(log.PercentageUsed, log.TemperatureCelsius, (long)Math.Min(log.MediaErrors, long.MaxValue)),
             MeasuredItem = disk.MeasuredItem,
-            Expected = T("aucune alerte du disque, réserve au-dessus du seuil du fabricant"),
+            Expected = T("aucune alerte du disque, aucune erreur de données non corrigée, réserve au-dessus du seuil du fabricant"),
             Explanation = T("Un SSD NVMe tient lui-même un journal de santé : réserve de cellules de remplacement, usure estimée par le fabricant, heures d'utilisation, erreurs. "
                 + "L'usure estimée peut dépasser 100 % sans que le disque soit en panne : c'est la fin de l'endurance garantie."),
-            Advice = advice,
+            Advice = advice.Count > 0 ? string.Join(" ", advice) : null,
         };
     }
 
@@ -335,6 +374,10 @@ public sealed class HardwareHealthModule : IAuditModule
 
         return disks.Select(disk => DetectDiskReliability(disk, rows.FirstOrDefault(r => r.GetString("DeviceId") == disk.DeviceId), nvmeCovered.Contains(ReliabilityId(disk)))).ToList();
     }
+
+    /// <summary>Le modèle du disque en fait partie : l'identifiant du constat ne dit que sa place.</summary>
+    private static WantedState DiskState(PhysicalDiskInfo disk, IReadOnlyList<string> facts) =>
+        new((disk.MeasuredItem ?? string.Empty) + "|" + string.Join(", ", facts));
 
     private static string ReliabilityId(PhysicalDiskInfo disk) => $"M11.disk-{Slug(disk.DeviceId)}-reliability";
 
@@ -431,6 +474,14 @@ public sealed class HardwareHealthModule : IAuditModule
             return Finding.Unknown(id, title, T("Le disque renvoie des compteurs de fiabilité vides."), StorageCategory);
         }
 
+        // Un compteur d'erreurs absent est dit : une ligne qui n'en parle pas laisserait croire qu'il n'y en a aucune.
+        string? formerCurrent = null;
+        if (readErrors is null)
+        {
+            formerCurrent = string.Join(" · ", shown);
+            shown.Add(T("erreurs de lecture : non lues"));
+        }
+
         var severity = problems.Count > 0 ? Severity.High : warnings.Count > 0 ? Severity.Medium : Severity.High;
         var deviating = problems.Count > 0 || warnings.Count > 0;
         return new Finding
@@ -441,6 +492,12 @@ public sealed class HardwareHealthModule : IAuditModule
             Status = deviating ? FindingStatusExtensions.ForDeviation(severity) : notes.Count > 0 ? FindingStatus.Info : FindingStatus.Ok,
             Severity = severity,
             Current = string.Join(" · ", shown),
+            FormerCurrent = formerCurrent,
+
+            // Une erreur de lecture de plus, ou dix points d'usure de plus que le jour de la marque, est une autre situation, pas la
+            // température ni les heures. Une usure sous le seuil d'alerte compte pour zéro : la première alerte d'usure se voit toujours.
+            State = DiskState(disk, ["errors " + (readErrors ?? 0).ToString(CultureInfo.InvariantCulture)])
+                with { Value = wear >= WearWarningPercent ? wear.Value : 0, Gap = WantedGap.TenPointsMore },
             Measures = ReliabilityMeasures(wear, temperature, readErrors),
             MeasuredItem = disk.MeasuredItem,
             Expected = wearInNvmeLog
@@ -518,6 +575,7 @@ public sealed class HardwareHealthModule : IAuditModule
 
         var ratio = (double)drive.FreeBytes / drive.TotalBytes;
         var low = ratio < FreeSpaceWarningRatio;
+        string Describe(double shown) => T("{0} libres sur {1} ({2})", HealthParsers.FormatGigabytes(drive.FreeBytes), HealthParsers.FormatGigabytes(drive.TotalBytes), shown.ToString("0 %", Culture));
         return new Finding
         {
             Id = id,
@@ -525,7 +583,13 @@ public sealed class HardwareHealthModule : IAuditModule
             Category = StorageCategory,
             Status = low ? FindingStatusExtensions.ForDeviation(Severity.Medium) : FindingStatus.Ok,
             Severity = Severity.Medium,
-            Current = T("{0} libres sur {1} ({2})", HealthParsers.FormatGigabytes(drive.FreeBytes), HealthParsers.FormatGigabytes(drive.TotalBytes), ratio.ToString("0 %", Culture)),
+
+            // Arrondi vers le bas : 14,6 % ne s'écrit pas « 15 % » à côté de « au moins 15 % libres ».
+            Current = Describe((double)Math.Floor((decimal)drive.FreeBytes * 100 / drive.TotalBytes) / 100),
+            FormerCurrent = Describe(ratio),
+
+            // La place libre bouge sans arrêt : la marque tient tant qu'il en reste plus de la moitié.
+            State = new WantedState($"{systemLetter}:", drive.FreeBytes, WantedGap.Halved),
             Expected = T("au moins 15 % libres"),
             Explanation = T("Windows a besoin de place sur {0}: pour ses mises à jour, sa mémoire virtuelle et ses fichiers temporaires. "
                 + "Un SSD presque plein ralentit aussi en écriture.", systemLetter),
@@ -596,7 +660,7 @@ public sealed class HardwareHealthModule : IAuditModule
         IReadOnlyList<EventRecordInfo> events;
         try
         {
-            events = context.EventLogs.Query("System", ProcessorPowerProvider, [FirmwareThrottlingEventId], context.Now.DateTime.AddDays(-FirmwareThrottlingDays), maxEvents: 100);
+            events = context.EventLogs.Query("System", ProcessorPowerProvider, [FirmwareThrottlingEventId], context.Now.DateTime.AddDays(-FirmwareThrottlingDays), M02Repair.SystemLogQuery.MaxEvents);
         }
         catch (MausAccessDeniedException)
         {
@@ -609,6 +673,13 @@ public sealed class HardwareHealthModule : IAuditModule
 
         var laptop = context.Hardware.IsLaptop;
         var throttled = events.Count > 0;
+
+        // Windows écrit un événement par processeur logique (champs Group et Number de l'événement 37) : une seule limite en écrit autant
+        // que le PC a de processeurs logiques. Le compte affiché est celui du processeur logique le plus cité.
+        var alerts = events.GroupBy(e => (e.Data.GetValueOrDefault("Group"), e.Data.GetValueOrDefault("Number"))).Select(g => g.Count()).DefaultIfEmpty(0).Max();
+        string Describe(int count, bool atLeast) => atLeast
+            ? T("au moins {0} alerte(s) en 30 jours, la dernière le {1}", count, events.Max(e => e.TimeCreated).ToString("d", Culture))
+            : T("{0} alerte(s) en 30 jours, la dernière le {1}", count, events.Max(e => e.TimeCreated).ToString("d", Culture));
         return new Finding
         {
             Id = id,
@@ -617,10 +688,12 @@ public sealed class HardwareHealthModule : IAuditModule
             Status = !throttled ? FindingStatus.Ok : laptop ? FindingStatus.Info : FindingStatusExtensions.ForDeviation(Severity.Medium),
             Severity = Severity.Medium,
             Current = throttled
-                ? events.Count >= 100
-                    ? T("au moins {0} alerte(s) en 30 jours, la dernière le {1}", events.Count, events.Max(e => e.TimeCreated).ToString("d", Culture))
-                    : T("{0} alerte(s) en 30 jours, la dernière le {1}", events.Count, events.Max(e => e.TimeCreated).ToString("d", Culture))
+                ? Describe(alerts, atLeast: events.Count >= M02Repair.SystemLogQuery.MaxEvents)
                 : T("aucune alerte de bridage notée par Windows en 30 jours"),
+
+            // Jusqu'à la 0.8.8.1 : tous les événements, 100 lus au plus.
+            FormerCurrent = throttled ? Describe(Math.Min(events.Count, 100), atLeast: events.Count >= 100) : null,
+            State = new WantedState(string.Empty, alerts, WantedGap.Doubled),
             Expected = T("aucune alerte"),
             Explanation = T("Windows note (événement 37 de Kernel-Processor-Power) que le firmware limite la vitesse du processeur, sans en donner la cause : "
                 + "surchauffe, limite de puissance ou alimentation insuffisante sont des pistes. Aucune alerte ne prouve pas que le processeur "

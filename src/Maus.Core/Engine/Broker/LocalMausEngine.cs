@@ -239,7 +239,7 @@ public sealed partial class LocalMausEngine : IMausEngine
     /// a vue, et un texte d'une autre langue ne permet pas de dire que la situation est la même.
     /// </summary>
     internal static bool IsKnownAcknowledgement(Acknowledgement mark, IEnumerable<Acknowledgement> known) =>
-        known.Any(old => old.FindingId == mark.FindingId && old.Current == mark.Current && old.Language == mark.Language);
+        known.Any(old => old.FindingId == mark.FindingId && old.Current == mark.Current && old.Language == mark.Language && old.State == mark.State);
 
     public Task<PreferencesState> SavePreferencesAsync(UserPreferences preferences, CancellationToken cancellationToken) =>
         Task.Run(() =>

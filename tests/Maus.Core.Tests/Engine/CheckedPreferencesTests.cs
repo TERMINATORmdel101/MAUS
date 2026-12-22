@@ -65,6 +65,27 @@ public class CheckedPreferencesTests
         Assert.False(LocalMausEngine.IsKnownAcknowledgement(old with { Current = Acknowledgement.Bounded(value + "x") }, [old]));
     }
 
+    /// <summary>La situation gardée avec une marque décide de ce qui n'est plus signalé : la changer demande la confirmation du moteur, comme la valeur.</summary>
+    [Fact]
+    public void A_mark_with_another_situation_is_asked_again_and_its_length_is_bounded()
+    {
+        var old = Wanted("M11.free-space") with { State = new WantedState("Warning|C:", 0) };
+
+        Assert.True(LocalMausEngine.IsKnownAcknowledgement(old with { State = new WantedState("Warning|C:", 0) }, [old]));
+        Assert.False(LocalMausEngine.IsKnownAcknowledgement(old with { State = new WantedState("Warning|C:", 9) }, [old]));
+        Assert.False(LocalMausEngine.IsKnownAcknowledgement(old, [old with { State = null }]));
+        Assert.False(LocalMausEngine.IsKnownAcknowledgement(old with { State = null }, [old]));
+
+        var preferences = UserPreferences.Default with { Acknowledged = [old] };
+        Assert.Same(preferences, EngineServer.CheckedPreferences(preferences));
+        Assert.Throws<EngineException>(() => EngineServer.CheckedPreferences(UserPreferences.Default with { Acknowledged = [old with { State = new WantedState(new string('v', 2001)) }] }));
+        Assert.Throws<EngineException>(() => EngineServer.CheckedPreferences(UserPreferences.Default with { Acknowledged = [old with { State = new WantedState("Warning|C:", double.PositiveInfinity) }] }));
+
+        var marked = UserPreferences.Default.Acknowledge(
+            new Finding { Id = "M99.x", Title = "t", Status = FindingStatus.Warning, Current = "c", Explanation = "e", State = new WantedState(new string('v', 5000)) }, DateTimeOffset.UnixEpoch);
+        Assert.Same(marked, EngineServer.CheckedPreferences(marked));
+    }
+
     [Fact]
     public void Undefined_enumerations_and_profiles_are_refused()
     {

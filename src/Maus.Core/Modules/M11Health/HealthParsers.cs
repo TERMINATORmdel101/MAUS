@@ -29,6 +29,9 @@ internal sealed record PhysicalDiskInfo(
     /// <summary>Disque dur : <c>MediaType</c> 3, ou type non précisé avec une vitesse de rotation connue.</summary>
     public bool IsHdd => MediaType == 3 || (MediaType == 0 && BusType != 17 && SpindleSpeed is > 0 and < uint.MaxValue);
 
+    /// <summary>Disque dur, ou disque dont Windows ne dit pas le type (boîtier USB, contrôleur RAID) ; jamais une carte SD, une MMC ni une mémoire UFS.</summary>
+    public bool MayBeHdd => IsHdd || (!IsSsd && BusType is not (12 or 13 or 19));
+
     public string MediaLabel => (IsHdd, IsSsd, BusType) switch
     {
         (true, _, _) => T("disque dur (HDD)"),

@@ -19,6 +19,13 @@ internal static class PrivacyRegistryChecks
     /// <summary>Premier build où <c>HideRecommendedPersonalizedSites</c> existe (22H2, 22621.1928).</summary>
     private const int HideRecommendedSitesMinBuild = 22621;
 
+    /// <summary>
+    /// Premier build où l'historique des activités n'est qu'une information : 24H2, première version sortie après janvier 2024. D'après
+    /// Microsoft Learn (« Windows Essential Services and Connected Experiences Guide », page mise à jour le 01/12/2026), la fonction existe
+    /// dans les versions sorties avant cette date et elle est abandonnée (« discontinued ») dans les nouvelles.
+    /// </summary>
+    private const int ActivityHistoryDiscontinuedBuild = 26100;
+
     internal static readonly string[] SettingsSuggestionValues =
         ["SubscribedContent-338393Enabled", "SubscribedContent-353694Enabled", "SubscribedContent-353696Enabled"];
 
@@ -343,9 +350,22 @@ internal static class PrivacyRegistryChecks
         return Guard(id, title, Search, () =>
         {
             var values = ActivityHistoryValues.Select(name => (Name: name, Value: registry.GetDword(Hklm, SystemPolicy, name))).ToList();
-            var current = values.All(v => v.Value is null)
+            var configured = values.Any(v => v.Value is not null);
+            if (windows.Build >= ActivityHistoryDiscontinuedBuild)
+            {
+                return DiscontinuedActivityHistory(id, title, configured);
+            }
+
+            var offCount = values.Count(v => v.Value == 0);
+            var current = !configured
                 ? T("non configuré (historique enregistré sur l'appareil)")
-                : string.Join(", ", values.Select(v => $"{v.Name} = {DescribeRaw(v.Value)}"));
+                : offCount == 0
+                    ? T("non coupé")
+                    : T("coupé en partie ({0} sur {1})", offCount.ToString(CultureInfo.InvariantCulture), values.Count.ToString(CultureInfo.InvariantCulture));
+
+            // Texte de la 0.8.8 : les marques « voulu » posées dessus valent toujours. Une nouvelle marque garde les trois valeurs lues.
+            var former = configured ? string.Join(", ", values.Select(v => $"{v.Name} = {DescribeRaw(v.Value)}")) : null;
+            var state = new WantedState(string.Join(",", values.Select(v => v.Value?.ToString(CultureInfo.InvariantCulture) ?? "absent")));
             var explanation =
                 T("L'historique des activités garde la trace des applications, fichiers et pages que vous ouvrez. " +
                 "Les trois stratégies coupent son enregistrement et son envoi à Microsoft.");
@@ -363,9 +383,23 @@ internal static class PrivacyRegistryChecks
                 }
             }
 
-            return Choice(id, title, Search, off, current, T("désactivé (0, 0, 0)"), explanation, advice, ActivityHistoryPage);
+            return Choice(id, title, Search, off, off ? T("désactivé (0, 0, 0)") : current, T("désactivé (0, 0, 0)"), explanation, advice, ActivityHistoryPage) with
+            {
+                FormerCurrent = former,
+                State = state,
+            };
         });
     }
+
+    /// <summary>Fonction abandonnée par Microsoft : une information, sans correction ni page des Paramètres, sur toutes les éditions.</summary>
+    private static Finding DiscontinuedActivityHistory(string id, string title, bool configured) => Info(
+        id,
+        title,
+        Search,
+        T("abandonné par Microsoft dans les nouvelles versions de Windows"),
+        T("rien à régler"),
+        T("Cette fonction gardait la trace des applications, fichiers et pages ouverts. Microsoft indique qu'elle existe dans les versions de Windows sorties avant janvier 2024, et qu'elle est abandonnée dans les nouvelles.")
+            + (configured ? T(" Des stratégies liées à cet historique sont encore posées sur ce PC : elles peuvent rester. Si MAUS les a posées, vous pouvez annuler cette correction depuis l'Historique.") : string.Empty));
 
     /// <summary>Groupe de valeurs du ContentDeliveryManager : absente vaut 1 (activée), comme le défaut de Windows.</summary>
     private static Finding ContentDeliveryGroup(

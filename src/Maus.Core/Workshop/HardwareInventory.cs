@@ -135,7 +135,7 @@ public static class HardwareInventoryReader
             Clean(board?.GetString("Product")),
             Clean(bios?.GetString("Manufacturer")),
             Clean(bios?.GetString("SMBIOSBIOSVersion")),
-            bios?.GetDateTime("ReleaseDate"));
+            bios?.GetDay("ReleaseDate"));
     }
 
     internal static IReadOnlyList<MemoryModuleInfo> ReadMemory(ICimReader cim) =>

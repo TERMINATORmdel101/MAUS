@@ -252,7 +252,7 @@ public sealed class FilePreferencesStore(string directory, IDirectoryProtector p
             ? [.. marks.Select(mark => mark with { Current = Acknowledgement.Bounded(mark.Current) })]
             : marks;
 
-    private static bool IsPossible(Acknowledgement mark) => mark.FindingId is { Length: > 0 } && StoredValues.IsPossibleDate(mark.At);
+    private static bool IsPossible(Acknowledgement mark) => mark.FindingId is { Length: > 0 } && StoredValues.IsPossibleDate(mark.At) && double.IsFinite(mark.State?.Value ?? 0);
 
     private static bool IsPossible(KeptRefreshRate kept) =>
         kept is { SourceName: not null, Label: not null, Width: > 0 and <= MaxScreenSide, Height: > 0 and <= MaxScreenSide, FromHz: > 0 and <= MaxHz, ToHz: > 0 and <= MaxHz }

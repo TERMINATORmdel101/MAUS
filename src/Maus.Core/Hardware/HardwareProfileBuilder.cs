@@ -65,7 +65,7 @@ public static class HardwareProfileBuilder
         var name = row.GetString("Name")?.Trim() ?? T("GPU inconnu");
         var pnp = row.GetString("PNPDeviceID") ?? string.Empty;
         var vendor = GpuClassifier.VendorOf(pnp, name);
-        return new GpuInfo(name, vendor, row.GetString("DriverVersion"), row.GetDateTime("DriverDate"), pnp, GpuClassifier.IsLikelyIntegrated(vendor, name), row.GetString("InfFilename"));
+        return new GpuInfo(name, vendor, row.GetString("DriverVersion"), row.GetDay("DriverDate"), pnp, GpuClassifier.IsLikelyIntegrated(vendor, name), row.GetString("InfFilename"));
     }
 
     private const string EnrollmentsKey = @"SOFTWARE\Microsoft\Enrollments";

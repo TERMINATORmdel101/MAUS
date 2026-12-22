@@ -14,6 +14,8 @@ public class FixableMatchesPlanTests
     /// Empreinte SHA-256 du relevé du plan (<see cref="FixableScenarios.Dump"/>) de chaque scénario, prise sur le code d'avant le lot K7
     /// (commit c42fccb). Une empreinte qui change veut dire qu'une correction a changé. Si ce n'est pas voulu, corriger le code. Si
     /// c'est voulu, relire ligne par ligne le plan affiché par le test, puis recopier ici l'empreinte qu'il donne.
+    /// Module 4 : empreintes reprises quand l'historique des activités est devenu une information à partir de la 24H2 ; la seule différence
+    /// est cette correction, absente des six relevés.
     /// « E3B0C442… » est l'empreinte d'un relevé vide (aucune correction).
     /// </summary>
     private static readonly Dictionary<string, string> PlanBeforeK7 = new(StringComparer.Ordinal)
@@ -28,12 +30,12 @@ public class FixableMatchesPlanTests
         ["m01-aucun-antivirus-sans-droits"] = "E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855",
         ["m01-aucun-antivirus-valeur-0-sans-droits"] = "3973CADDEE8F610CC820F7962032C125ACBCF55AEC308896512BCE8A2CECE479",
         ["m01-pc-gere"] = "AAD5D240CA3FBE32E1388ECBD5B020989F9908EE1DB70575DBE4CBD4151CA06D",
-        ["m04-pro-neuf-mode1-sans-droits"] = "1772366EC1FB169DCBA6AB6825BB7632B4CD7ACEF2967463E358984C5B1F943F",
-        ["m04-pro-mode3-sans-droits"] = "E69A9C83D1F978F506B4C1455D5DCBB5BA910C92BD857BED9D62A1252BF7B2C2",
-        ["m04-pro-mode100-sans-droits"] = "E69A9C83D1F978F506B4C1455D5DCBB5BA910C92BD857BED9D62A1252BF7B2C2",
-        ["m04-famille-mode3-sans-droits"] = "D4C1914C65E2E0340EA6BA4963D83545D7102AF75329A1EFD3D46C896DFA4472",
-        ["m04-famille-mode1-sans-droits"] = "D4C1914C65E2E0340EA6BA4963D83545D7102AF75329A1EFD3D46C896DFA4472",
-        ["m04-entreprise-mode3-sans-droits"] = "80F10B4FF1385DA11A69B27259C45945DFA22293898D8DF9E8F16B7F02933228",
+        ["m04-pro-neuf-mode1-sans-droits"] = "81AE54FB43D5291028421F53476DD11ED7DB0EAEE609B2739AE74ADBC6D97A71",
+        ["m04-pro-mode3-sans-droits"] = "658C46454AAC652B71C157540F587B488C53320E4A215BC225ADCB7F20B74A35",
+        ["m04-pro-mode100-sans-droits"] = "658C46454AAC652B71C157540F587B488C53320E4A215BC225ADCB7F20B74A35",
+        ["m04-famille-mode3-sans-droits"] = "04754150E86FC1DC935770AD9E31EBB4007B9D3EA05D0018F124DA202097B224",
+        ["m04-famille-mode1-sans-droits"] = "04754150E86FC1DC935770AD9E31EBB4007B9D3EA05D0018F124DA202097B224",
+        ["m04-entreprise-mode3-sans-droits"] = "21B6B182E111EFF2ADC3529C2FE10D12AC000661F50F0D5F27EAE5F41D94A54E",
         ["m05-fixe-normal-sans-haute"] = "E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855",
         ["m05-fixe-normal-avec-haute"] = "DB8DB387C988D7EF29EE95F340ACC684499463B59F8AF6A55B99A9B5E0F64802",
         ["m05-fixe-economie-sans-haute"] = "67F6E0BB03D969AF249F511917C19F9E2FE8A9F6B56AEBDA831CA3EFB45091C1",

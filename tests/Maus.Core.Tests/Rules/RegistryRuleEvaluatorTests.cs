@@ -83,6 +83,32 @@ public class RegistryRuleEvaluatorTests
         Assert.Equal(FindingStatus.Improvable, finding.Status);
     }
 
+    [Theory]
+    [InlineData(1, "activés")]
+    [InlineData(0, "désactivés")]
+    [InlineData(2, "2")]
+    public void A_value_with_a_label_is_said_in_plain_words_and_any_other_value_as_it_is(int stored, string current)
+    {
+        var rule = EmbeddedCatalog.LoadRegistryRules("m06-visual-rules.json").Single(r => r.Id == "M06.transparency");
+        var registry = new FakeRegistry().Set(rule.ParsedHive, rule.Path, rule.Name, stored);
+
+        Assert.Equal(current, RegistryRuleEvaluator.Evaluate(rule, registry).Current);
+    }
+
+    [Theory]
+    [InlineData("m01-audit-rules.json")]
+    [InlineData("m04-privacy-rules.json")]
+    [InlineData("m06-visual-rules.json")]
+    public void Every_catalog_correction_has_a_title_and_labels_only_name_zero_and_one(string catalog)
+    {
+        var rules = EmbeddedCatalog.LoadRegistryRules(catalog);
+
+        Assert.All(rules.Where(r => r.Fix is not null), r => Assert.False(string.IsNullOrWhiteSpace(r.Fix!.Title), r.Id));
+
+        // Les traductions ne couvrent que ces deux valeurs (« [].labels.0 » et « [].labels.1 »).
+        Assert.All(rules.Where(r => r.Labels is not null), r => Assert.Equal(["0", "1"], r.Labels!.Keys.Order(StringComparer.Ordinal)));
+    }
+
     [Fact]
     public void Access_denied_becomes_unknown_admin_required()
     {

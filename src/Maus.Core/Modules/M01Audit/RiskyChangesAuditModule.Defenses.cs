@@ -76,7 +76,7 @@ public sealed partial class RiskyChangesAuditModule
     {
         var explanation = T("Le pare-feu filtre les connexions entrantes : il empêche un autre appareil du réseau (Wi-Fi public, box, PC infecté) " +
             "de joindre directement les services de votre PC.");
-        var expected = T("activé sur les 3 profils");
+        var expected = T("activé pour tous les réseaux");
 
         var off = new SortedSet<string>(StringComparer.Ordinal);
         var offByPolicy = new SortedSet<string>(StringComparer.Ordinal);
@@ -108,10 +108,13 @@ public sealed partial class RiskyChangesAuditModule
                 return profiles.AccessDenied ? FirewallCheck.AdminRequired() : FirewallCheck.Unknown(T("État du pare-feu illisible sur ce PC."));
             }
 
-            return FirewallCheck.Compliant(T("activé sur les 3 profils"), expected, explanation);
+            return FirewallCheck.Compliant(expected, expected, explanation);
         }
 
-        var current = T("coupé sur le(s) profil(s) : {0}{1}", string.Join(", ", off.Select(FirewallProfileLabel)), (byPolicy ? T(" (par une stratégie)") : string.Empty));
+        var current = T("coupé pour : {0}", string.Join(", ", off.Select(FirewallNetworkLabel))) + (byPolicy ? T(" (réglage imposé à Windows)") : string.Empty);
+
+        // Texte de la 0.8.8 : les marques « voulu » posées dessus valent toujours.
+        var former = T("coupé sur le(s) profil(s) : {0}{1}", string.Join(", ", off.Select(FirewallProfileLabel)), (byPolicy ? T(" (par une stratégie)") : string.Empty));
         if (SecurityProduct.ActiveThirdParty(firewalls) is { } thirdParty)
         {
             return FirewallCheck.Neutral(
@@ -127,6 +130,11 @@ public sealed partial class RiskyChangesAuditModule
             return FirewallCheck.Neutral(current, expected, explanation + " " + ManagedPolicyNote, ManagedPolicyAdvice);
         }
 
+        if (byPolicy)
+        {
+            explanation += T(" Il est coupé par une stratégie, un réglage imposé à Windows (EnableFirewall = 0).");
+        }
+
         var advice = T("Supprimer les stratégies EnableFirewall éventuelles, puis réactiver le pare-feu pour tous les profils dans Sécurité Windows > Pare-feu et protection du réseau.");
 
         // Le profil « domaine » ne sert que sur un réseau d'entreprise : coupé seul sur un PC personnel, le risque est limité.
@@ -137,8 +145,17 @@ public sealed partial class RiskyChangesAuditModule
 
         // L'étape Plan ne fait que supprimer les stratégies EnableFirewall = 0 : un profil coupé hors stratégie se réactive dans
         // Sécurité Windows, MAUS ne le répare pas seul.
-        return deviation with { Fixable = deviation.Fixable && byPolicy };
+        return deviation with { Fixable = deviation.Fixable && byPolicy, FormerCurrent = former };
     }
+
+    private static string FirewallNetworkLabel(string code) => code switch
+    {
+        DomainProfile => T("réseau d'entreprise (domaine)"),
+        PrivateProfile => T("réseau privé (maison)"),
+        PublicProfile => T("réseau public (café, hôtel)"),
+        "" => T("inconnu"),
+        _ => code,
+    };
 
     private static string FirewallProfileLabel(string code) => code switch
     {

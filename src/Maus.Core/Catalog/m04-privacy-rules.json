@@ -12,10 +12,11 @@
     "expect": "EqualTo",
     "value": "1",
     "expectedLabel": "non transmise (1)",
+    "labels": { "0": "transmise", "1": "non transmise" },
     "severity": "Low",
     "explanation": "Par défaut, Windows indique aux sites web la liste de vos langues pour leur permettre d'afficher un contenu local. Ce détail aide aussi à vous reconnaître d'un site à l'autre.",
     "advice": "Couper « Permettre aux sites web d'accéder à ma liste de langues » dans Paramètres > Confidentialité et sécurité > Recommandations et offres.",
-    "fix": {}
+    "fix": { "title": "Ne plus donner la liste de vos langues aux sites web" }
   },
   {
     "id": "M04.app-launch-tracking",
@@ -27,10 +28,11 @@
     "expect": "EqualTo",
     "value": "0",
     "expectedLabel": "désactivé (0)",
+    "labels": { "0": "désactivé", "1": "activé" },
     "severity": "Low",
     "explanation": "Windows note les applications que vous lancez pour personnaliser le menu Démarrer et la recherche. Le couper n'enlève rien d'essentiel ; seule la liste « Les plus utilisées » ne se remplit plus.",
     "advice": "Couper « Améliorer les résultats de Démarrer et de la recherche en suivant les lancements d'applications » dans les paramètres de confidentialité.",
-    "fix": {}
+    "fix": { "title": "Couper le suivi des lancements d'applications" }
   },
   {
     "id": "M04.online-speech",
@@ -43,10 +45,11 @@
     "value": "0",
     "absentIsOk": true,
     "expectedLabel": "désactivée (0 ou absente)",
+    "labels": { "0": "désactivée", "1": "activée" },
     "severity": "Low",
     "explanation": "La reconnaissance vocale en ligne envoie votre voix aux serveurs de Microsoft pour la transcrire. La reconnaissance intégrée à Windows, hors ligne, reste disponible.",
     "advice": "Couper « Reconnaissance vocale en ligne » dans Paramètres > Confidentialité et sécurité > Voix.",
-    "fix": {}
+    "fix": { "title": "Couper la reconnaissance vocale en ligne" }
   },
   {
     "id": "M04.implicit-text",
@@ -58,10 +61,11 @@
     "expect": "EqualTo",
     "value": "1",
     "expectedLabel": "limitée (1)",
+    "labels": { "0": "non limitée", "1": "limitée" },
     "severity": "Low",
     "explanation": "Windows peut mémoriser les mots que vous tapez pour enrichir son dictionnaire personnel et ses suggestions. Le limiter réduit ce qui est conservé sur vos habitudes de saisie.",
     "advice": "Couper « Dictionnaire personnel pour l'écriture manuscrite et la saisie » dans Paramètres > Confidentialité et sécurité > Personnalisation de l'écriture manuscrite et de la saisie.",
-    "fix": {}
+    "fix": { "title": "Limiter la collecte de ce que vous tapez" }
   },
   {
     "id": "M04.implicit-ink",
@@ -73,9 +77,10 @@
     "expect": "EqualTo",
     "value": "1",
     "expectedLabel": "limitée (1)",
+    "labels": { "0": "non limitée", "1": "limitée" },
     "severity": "Low",
     "explanation": "Windows peut analyser votre écriture au stylet pour mieux la reconnaître. Sans stylet, ce réglage ne sert à rien ; le limiter réduit ce qui est conservé.",
     "advice": "Couper « Dictionnaire personnel pour l'écriture manuscrite et la saisie » dans Paramètres > Confidentialité et sécurité > Personnalisation de l'écriture manuscrite et de la saisie.",
-    "fix": {}
+    "fix": { "title": "Limiter la collecte de l'écriture manuscrite" }
   }
 ]

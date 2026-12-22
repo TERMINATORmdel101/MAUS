@@ -29,10 +29,12 @@ public class PrivacyFixTests
     public async Task Home_edition_round_trip_returns_to_the_initial_state_and_warns_about_the_policies()
     {
         var registry = WindowsDefaults();
-        var audit = TestContext.Create(registry, windows: new WindowsInfo("Windows 11 Famille", "Core", "25H2", 26200, 1000));
+        // 23H2 : la dernière version où l'historique des activités a une correction.
+        var audit = TestContext.Create(registry, windows: new WindowsInfo("Windows 11 Famille", "Core", "23H2", 22631, 1000));
 
         var (plan, _) = await Fixes.RoundTrip.AssertAsync(new PrivacyModule(), audit, registry);
 
+        Assert.Contains(plan, c => c.Id == "M04.activity-history");
         Assert.All(plan.Where(c => c.Id is "M04.diagnostic-data" or "M04.web-search" or "M04.activity-history"),
             c => Assert.Contains("n'est pas garanti", c.Description, StringComparison.Ordinal));
         Assert.Contains(plan, c => c.Id == "M04.diagnostic-data");
@@ -87,7 +89,7 @@ public class PrivacyFixTests
     [InlineData("Core", "Windows 11 Famille")]
     public async Task Every_change_that_sets_a_policy_says_what_settings_will_show(string edition, string name)
     {
-        var audit = TestContext.Create(WindowsDefaults(), windows: new WindowsInfo(name, edition, "25H2", 26200, 1000));
+        var audit = TestContext.Create(WindowsDefaults(), windows: new WindowsInfo(name, edition, "23H2", 22631, 1000));
         var module = new PrivacyModule();
 
         var plan = module.Plan(audit, await module.DetectAsync(audit, CancellationToken.None));

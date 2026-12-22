@@ -94,7 +94,7 @@ public class ScoreTrendsTests
         Assert.Equal($"En baisse d'1 point depuis le {date}.", ScoreTrends.DescribeHealth([At(80, 0), At(79, 1)]));
     }
 
-    /// <summary>Le barème a changé en 0.8.6 : le même PC ne doit pas paraître « en hausse » à cause d'une version de MAUS.</summary>
+    /// <summary>Le barème a changé : le même PC ne doit pas paraître « en hausse » ni « en baisse » à cause d'une version de MAUS.</summary>
     [Fact]
     public void A_change_of_scale_is_not_told_as_a_progress_of_the_pc()
     {
@@ -111,6 +111,13 @@ public class ScoreTrendsTests
         Assert.Equal("Score de santé (barème précédent)", ScoreTrends.Label(ScoreTrends.PreviousHealthKind));
         Assert.Equal("/100", ScoreTrends.Unit(ScoreTrends.PreviousHealthKind));
         Assert.False(ScoreTrends.IsPossible(ScoreTrends.PreviousHealthKind, 150));
+
+        // Les scores déjà gardés par une version précédente restent lisibles, chacun avec son barème.
+        Assert.Equal(["health-v4", "health-v3", "health-v2"], [ScoreTrends.HealthKind, ScoreTrends.PreviousHealthKind, ScoreTrends.OlderHealthKind]);
+        Assert.Contains("barème a changé", ScoreTrends.DescribeHealthHistory([Before(85, 0) with { Kind = ScoreTrends.OlderHealthKind }]), StringComparison.Ordinal);
+        Assert.Equal("Score de santé (ancien barème)", ScoreTrends.Label(ScoreTrends.OlderHealthKind));
+        Assert.Equal("/100", ScoreTrends.Unit(ScoreTrends.OlderHealthKind));
+        Assert.False(ScoreTrends.IsPossible(ScoreTrends.OlderHealthKind, 150));
     }
 
     [Fact]

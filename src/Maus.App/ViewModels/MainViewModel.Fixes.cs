@@ -60,7 +60,10 @@ public sealed partial class MainViewModel
 
     public ICommand RestartExplorerCommand { get; }
 
-    public int SelectedCount => Changes.Count(c => c.IsSelected);
+    public int SelectedCount => ChosenChanges().Count;
+
+    /// <summary>Les corrections cochées, sans celles qui n'en accompagnent aucune autre (<see cref="FollowingChanges"/>).</summary>
+    private List<ChangeViewModel> ChosenChanges() => FollowingChanges.Kept(Changes.Where(c => c.IsSelected), c => c.Change);
 
     public bool CanApply => _lastContext is not null && !IsBlocked && !IsApplying && !IsRunning && SelectedCount > 0;
 
@@ -235,6 +238,11 @@ public sealed partial class MainViewModel
     {
         if (e.PropertyName == nameof(ChangeViewModel.IsSelected))
         {
+            if (sender is ChangeViewModel clicked)
+            {
+                FollowingChanges.Sync(Changes, clicked, c => c.Change, c => c.IsSelected, (c, selected) => c.IsSelected = selected);
+            }
+
             // Rien de coché ne reste caché : cette liste s'ouvre dès qu'une de ses corrections est choisie.
             ShowMoreChanges |= sender is ChangeViewModel { IsSelected: true } change && MoreChanges.Contains(change);
             OnSelectionChanged();
@@ -255,7 +263,7 @@ public sealed partial class MainViewModel
             change.IsSelected = profile.Selects(change.Change);
         }
 
-        var chosen = Changes.Where(c => c.IsSelected).ToList();
+        var chosen = ChosenChanges();
         StatusText = T("Profil « {0} » : {1}, dont {2} avec avertissement. Rien n'est appliqué avant votre confirmation.",
             profile.Name, Plural(chosen.Count, T("{0} correction cochée"), T("{0} corrections cochées")), chosen.Count(c => c.Change.Warning is not null));
     }
@@ -279,7 +287,7 @@ public sealed partial class MainViewModel
     /// </summary>
     private async Task ApplyCoreAsync(bool confirmedOnSheet)
     {
-        var selected = Changes.Where(c => c.IsSelected).Select(c => c.Change).ToList();
+        var selected = ChosenChanges().Select(c => c.Change).ToList();
         if (_lastContext is null || selected.Count == 0 || IsBlocked)
         {
             return;

@@ -128,7 +128,7 @@ public sealed class WmiCimReader : ICimReader
             // Les intervalles CIM se terminent par « :000 » ; les dates, par un décalage horaire.
             return text.EndsWith(":000", StringComparison.Ordinal)
                 ? ManagementDateTimeConverter.ToTimeSpan(text)
-                : ManagementDateTimeConverter.ToDateTime(text);
+                : CimDateTime.Parse(text, TimeZoneInfo.Local) is { } date ? date : ManagementDateTimeConverter.ToDateTime(text);
         }
         catch (ArgumentOutOfRangeException)
         {

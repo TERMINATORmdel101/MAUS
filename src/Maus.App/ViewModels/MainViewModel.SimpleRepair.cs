@@ -157,15 +157,15 @@ public sealed partial class MainViewModel
 
             // Le même tri que l'écran simple (SimpleVerdict) : les corrections recommandées, non avancées, des constats de la famille.
             var verdict = SimpleVerdict.From(_results, [.. Changes.Select(c => c.Change)]);
-            var seen = new HashSet<string>(StringComparer.Ordinal);
-            foreach (var line in family == SimpleFamily.Repair ? verdict.Repair : verdict.Optimize)
+            var lines = family == SimpleFamily.Repair ? verdict.Repair : verdict.Optimize;
+            foreach (var change in family == SimpleFamily.Repair ? verdict.RepairChanges : verdict.OptimizeChanges)
             {
-                foreach (var change in line.Changes.Where(c => seen.Add(c.Id)))
-                {
-                    var choice = new SimpleRepairChoice(change, line.Title);
-                    choice.PropertyChanged += OnSimpleChoiceSelected;
-                    SimpleRepairChoices.Add(choice);
-                }
+                // Une correction qui en accompagne d'autres ne répond à aucune ligne : son propre constat dit à quoi elle sert.
+                var why = lines.FirstOrDefault(l => l.Changes.Any(c => c.Id == change.Id))?.Title
+                    ?? (_results.SelectMany(r => r.Findings).FirstOrDefault(f => f.Id == (change.FindingId ?? change.Id)) is { } finding ? SimpleVerdict.WhyOf(finding) : change.Description);
+                var choice = new SimpleRepairChoice(change, why);
+                choice.PropertyChanged += OnSimpleChoiceSelected;
+                SimpleRepairChoices.Add(choice);
             }
 
             if (SimpleRepairChoices.Count == 0)

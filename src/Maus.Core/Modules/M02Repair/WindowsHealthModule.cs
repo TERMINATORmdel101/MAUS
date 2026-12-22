@@ -590,7 +590,7 @@ public sealed class WindowsHealthModule : IAuditModule
     private Finding DetectFreeSpace(IFileSystemReader files)
     {
         const string id = "M02.disk-space";
-        var title = T("Espace libre sur le disque système");
+        var title = T("Place pour réparer Windows");
         (long FreeBytes, long TotalBytes)? space;
         try
         {
@@ -615,6 +615,9 @@ public sealed class WindowsHealthModule : IAuditModule
             Status = enough ? FindingStatus.Ok : FindingStatusExtensions.ForDeviation(Severity.Medium),
             Severity = Severity.Medium,
             Current = T("{0} libres sur {1} ({2})", FormatGigabytes(drive.FreeBytes), FormatGigabytes(drive.TotalBytes), SystemRoot.TrimEnd('\\')),
+
+            // La place libre bouge sans arrêt : la marque tient tant qu'il en reste plus de la moitié.
+            State = new WantedState(SystemRoot.TrimEnd('\\'), drive.FreeBytes, WantedGap.Halved),
             Expected = T("au moins {0} (seuil choisi par MAUS)", FormatGigabytes(MinimumFreeBytes)),
             Explanation = T("Les réparations de Windows (DISM, mises à jour, réinstallation sur place) téléchargent et décompressent "
                 + "des fichiers : avec trop peu de place, elles risquent d'échouer. MAUS demande {0} libres, une marge qu'il a choisie lui-même.", FormatGigabytes(MinimumFreeBytes)),
@@ -676,6 +679,9 @@ public sealed class WindowsHealthModule : IAuditModule
             Status = good ? FindingStatus.Ok : counted ? FindingStatus.Info : FindingStatusExtensions.ForDeviation(Severity.Medium),
             Severity = Severity.Medium,
             Current = current,
+
+            // La note est recalculée chaque heure : la marque tient tant qu'elle n'a pas perdu un point depuis la note marquée.
+            State = double.IsFinite(index) ? new WantedState(string.Empty, index, WantedGap.OnePointLess) : null,
             Expected = T("au moins {0} / 10 (seuil choisi par MAUS)", MinimumStabilityIndex.ToString("0", Culture)),
             Explanation = T("Windows calcule chaque heure une note de stabilité de 1 à 10 à partir des plantages d'applications, "
                 + "des erreurs de Windows et des échecs d'installation. Une note basse résume une instabilité récente.")

@@ -140,7 +140,7 @@ public partial class TranslationCoverageTests
     }
 
     private static readonly string[] RuleFields =
-        ["[].title", "[].explanation", "[].advice", "[].category", "[].expectedLabel", "[].fix.title", "[].fix.gain", "[].fix.risk", "[].fix.warning"];
+        ["[].title", "[].explanation", "[].advice", "[].category", "[].expectedLabel", "[].labels.0", "[].labels.1", "[].fix.title", "[].fix.gain", "[].fix.risk", "[].fix.warning"];
 
     private static readonly Dictionary<string, string[]> Catalogs = new(StringComparer.Ordinal)
     {

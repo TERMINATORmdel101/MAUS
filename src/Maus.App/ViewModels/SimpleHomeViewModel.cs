@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Windows.Input;
+using Maus.Core.Fixes;
 using Maus.Core.Simple;
 using static Maus.Core.Localization.Texts;
 
@@ -472,7 +473,12 @@ public sealed class SimpleHomeViewModel : ObservableObject
 
     public bool HasConfirmPolicyNotice => !string.IsNullOrWhiteSpace(ConfirmPolicyNotice);
 
-    public int ConfirmCheckedCount => ConfirmLines.Count(l => l.IsChecked);
+    public int ConfirmCheckedCount => ConfirmChosen().Count;
+
+    /// <summary>Les lignes cochées, sans une correction qui n'en accompagne aucune autre (<see cref="FollowingChanges"/>).</summary>
+    private List<SimpleRow> ConfirmChosen() => FollowingChanges.Kept(ConfirmLines.Where(line => line.IsChecked), ChangeOf);
+
+    private static PlannedChange? ChangeOf(SimpleRow row) => (row.Tag as SimpleRepairChoice)?.Change;
 
     public string ConfirmTitle => ConfirmFamily == SimpleFamily.Repair
         ? Plural(ConfirmCheckedCount, T("Réparer {0} chose"), T("Réparer {0} choses"))
@@ -648,6 +654,11 @@ public sealed class SimpleHomeViewModel : ObservableObject
     {
         if (e.PropertyName == nameof(SimpleRow.IsChecked))
         {
+            if (sender is SimpleRow clicked)
+            {
+                FollowingChanges.Sync(ConfirmLines, clicked, ChangeOf, row => row.IsChecked, (row, isChecked) => row.IsChecked = isChecked);
+            }
+
             Refresh(nameof(ConfirmTitle), nameof(ConfirmCheckedCount), nameof(CanConfirm));
         }
     }
@@ -657,7 +668,7 @@ public sealed class SimpleHomeViewModel : ObservableObject
 
     private async Task ConfirmAsync()
     {
-        var chosen = ConfirmLines.Where(line => line.IsChecked).ToList();
+        var chosen = ConfirmChosen();
         if (chosen.Count == 0 || Apply is null)
         {
             return;

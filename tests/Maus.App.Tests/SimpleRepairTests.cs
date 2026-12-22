@@ -86,6 +86,78 @@ public sealed class SimpleRepairTests
         Assert.Equal("Optimiser maintenant", bench.ViewModel.SimpleRepairGoLabel);
     });
 
+    /// <summary>Une correction qui en accompagne d'autres : visible et décochable, jamais appliquée seule.</summary>
+    [Fact]
+    public void A_following_fix_is_on_the_sheet_and_never_goes_alone() => UiThread.Run(async () =>
+    {
+        using var bench = Bench(new Rights { Open = true });
+        bench.Results[0] = bench.Results[0] with { Findings = [.. bench.Results[0].Findings, TestBench.Finding("M06.suite", FindingStatus.Info)] };
+        bench.Plan.Add(TestBench.Change("M06.suite") with { Follows = ["M06.mieux"] });
+        List<IReadOnlyList<string>> applied = [];
+        bench.Fake.Answers["ApplyAsync"] = args =>
+        {
+            applied.Add([.. (IReadOnlyList<string>)args[0]!]);
+            return new ApplyResult(null, [.. applied[^1].Select(id => new ChangeOutcome(id, id, ChangeStatus.Applied, "fait"))], null);
+        };
+        await bench.ViewModel.RunAuditAsync();
+        var home = bench.ViewModel.SimpleHome;
+
+        await home.Prepare!(SimpleFamily.Optimize);
+        Assert.Equal(["M06.mieux", "M06.suite"], Ids(bench));
+        Assert.All(home.ConfirmLines, l => Assert.True(l.IsChecked));
+
+        // L'effet décoché emporte la correction qui le suit ; cochée seule à la main, elle ne compte pas.
+        var (effect, following) = (home.ConfirmLines[0], home.ConfirmLines[1]);
+        effect.IsChecked = false;
+        Assert.False(following.IsChecked);
+        following.IsChecked = true;
+        Assert.False(home.CanConfirm);
+        effect.IsChecked = true;
+        Assert.Equal(2, home.ConfirmCheckedCount);
+
+        // Décochée à la main, elle reste décochée et ne part pas.
+        following.IsChecked = false;
+        Assert.Equal(1, home.ConfirmCheckedCount);
+        await home.Apply!(SimpleFamily.Optimize, [.. home.ConfirmLines.Where(l => l.IsChecked)]);
+        Assert.Equal(["M06.mieux"], Assert.Single(applied));
+
+        // Réparer autre chose ne l'amène pas.
+        Assert.True(await bench.ViewModel.PrepareSimpleRepairAsync(SimpleFamily.Repair));
+        Assert.DoesNotContain("M06.suite", Ids(bench));
+    });
+
+    [Fact]
+    public void In_the_corrections_tab_a_following_fix_goes_with_the_others_only() => UiThread.Run(async () =>
+    {
+        using var bench = Bench(new Rights { Open = true });
+        bench.Plan.Add(TestBench.Change("M06.suite") with { Follows = ["M06.mieux", "M06.panne"] });
+        IReadOnlyList<string>? applied = null;
+        bench.Fake.Answers["ApplyAsync"] = args =>
+        {
+            applied = [.. (IReadOnlyList<string>)args[0]!];
+            return new ApplyResult(null, [.. applied.Select(id => new ChangeOutcome(id, id, ChangeStatus.Applied, "fait"))], null);
+        };
+        await bench.ViewModel.RunAuditAsync();
+        ChangeViewModel Tab(string id) => bench.ViewModel.Changes.Single(c => c.Change.Id == id);
+
+        Assert.True(Tab("M06.suite").IsSelected);
+        Tab("M06.mieux").IsSelected = false;
+        Assert.True(Tab("M06.suite").IsSelected);
+        Tab("M06.panne").IsSelected = false;
+        Assert.False(Tab("M06.suite").IsSelected);
+        Tab("M06.panne").IsSelected = true;
+        Assert.True(Tab("M06.suite").IsSelected);
+
+        foreach (var change in bench.ViewModel.Changes)
+        {
+            change.IsSelected = change.Change.Id is "M06.suite" or "M06.veille.service";
+        }
+
+        Assert.Equal(1, bench.ViewModel.SelectedCount);
+        await bench.ViewModel.ApplyAsync();
+        Assert.Equal(["M06.veille.service"], applied);
+    });
+
     [Fact]
     public void Without_rights_it_opens_them_then_audits_again_before_proposing() => UiThread.Run(async () =>
     {

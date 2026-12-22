@@ -18,6 +18,12 @@ public sealed class VisualEffectsModule : IFixableModule
     /// <summary>Paquet « Windows Web Experience Pack », qui porte les Widgets (nom relevé sur le PC du porteur le 1/11/2026).</summary>
     private const string WidgetsPackage = "MicrosoftWindows.Client.WebExperience";
 
+    /// <summary>
+    /// Choix affiché par la fenêtre « Options de performances » (<c>VisualFXSetting</c>), sans effet par lui-même : simple information,
+    /// corrigée seulement avec un autre effet de cette fenêtre, pour qu'elle affiche « Paramètres personnalisés ».
+    /// </summary>
+    private const string ModeId = "M06.visualfx-mode";
+
     private static string Category => T("Effets désactivés");
 
     /// <summary>Effets pilotés par SystemParametersInfo : code GET, libellé Windows, valeur attendue.</summary>
@@ -86,7 +92,7 @@ public sealed class VisualEffectsModule : IFixableModule
     {
         ArgumentNullException.ThrowIfNull(context);
 
-        var findings = new List<Finding>(RegistryRuleEvaluator.EvaluateAll(Rules.Value, context.Registry))
+        var findings = new List<Finding>(RegistryRuleEvaluator.EvaluateAll(Rules.Value, context.Registry).Select(ModeAsInformation))
         {
             DetectWidgets(context.Registry, context.Packages, context.Windows),
             DetectMinimizeAnimation(context.SystemParameters),
@@ -121,7 +127,7 @@ public sealed class VisualEffectsModule : IFixableModule
 
     /// <summary>
     /// Corrections : SPI par les mêmes API que Windows, registre par le catalogue, Widgets par la stratégie (Pro et plus).
-    /// Le mode « personnalisé » (<c>VisualFXSetting</c> = 3) passe en dernier, pour que la boîte de dialogue l'affiche.
+    /// Le mode « personnalisé » (<c>VisualFXSetting</c> = 3) passe en dernier, à part, et accompagne les corrections des autres effets de la même fenêtre.
     /// </summary>
     public IReadOnlyList<PlannedChange> Plan(AuditContext context, IReadOnlyList<Finding> findings)
     {
@@ -173,15 +179,33 @@ public sealed class VisualEffectsModule : IFixableModule
         }
 
         var fromRules = RegistryRulePlanner.Plan(Id, Rules.Value, findings);
-        changes.AddRange(fromRules.Where(c => c.Id != "M06.visualfx-mode"));
+        changes.AddRange(fromRules);
+        var inPerformanceOptions = changes.Select(c => c.Id).Where(IsInPerformanceOptions).ToList();
         if (VisualEffectDefaults.Plan(Id, context.Registry, context.SystemParameters, SpiSetters, findings) is { } defaults)
         {
             changes.Add(defaults);
         }
 
-        changes.AddRange(fromRules.Where(c => c.Id == "M06.visualfx-mode"));
+        if (inPerformanceOptions.Count > 0 && byId.TryGetValue(ModeId, out var mode) && mode.Status == FindingStatus.Info)
+        {
+            // Une marque « voulu » posée quand MAUS le comptait comme une optimisation est toujours respectée.
+            var deviation = mode with { Status = FindingStatus.Improvable };
+            if (context.Preferences.AcknowledgementFor(deviation) is null)
+            {
+                changes.AddRange(RegistryRulePlanner.Plan(Id, Rules.Value.Where(r => r.Id == ModeId), [deviation])
+                    .Select(change => change with { Follows = inPerformanceOptions }));
+            }
+        }
+
         return changes;
     }
+
+    private static Finding ModeAsInformation(Finding finding) => finding.Id == ModeId && finding.Status == FindingStatus.Improvable
+        ? finding with { Status = FindingStatus.Info, Severity = Severity.Info, Expected = null, Fixable = false }
+        : finding;
+
+    /// <summary>Case de la fenêtre « Options de performances » : ni les boutons de la barre des tâches, ni la transparence (Paramètres > Couleurs).</summary>
+    private static bool IsInPerformanceOptions(string changeId) => changeId is not ("M06.widgets" or "M06.taskview" or "M06.transparency");
 
     private PlannedChange Change(string id, string title, string description, string category, SettingWrite write) => new()
     {

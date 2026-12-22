@@ -150,6 +150,19 @@ public class HealthScoreTests
         Assert.Equal("M08.ca2023-status", HealthScore.SubjectOf("M08.secure-boot-events"));
         Assert.Null(HealthScore.SubjectOf("M08.dbdefault"));
         Assert.Equal("M01.wu-services", HealthScore.SubjectOf("M03.update-services"));
+        Assert.Equal("M02.disk-space", HealthScore.SubjectOf("M11.free-space"));
+    }
+
+    [Fact]
+    public void Low_free_space_seen_by_two_modules_costs_points_once()
+    {
+        var score = HealthScore.Explain(
+        [
+            new ModuleResult("M02", "M02", [Costly("M02.disk-space", FindingStatus.Warning, Severity.Medium)], TimeSpan.Zero),
+            new ModuleResult("M11", "M11", [Costly("M11.free-space", FindingStatus.Warning, Severity.Medium)], TimeSpan.Zero),
+        ]);
+
+        Assert.Equal(4, score.Points);
     }
 
     [Fact]

@@ -82,8 +82,11 @@ public sealed class SimpleVerdict
     private const int MinimumSentence = 12;
     private const int MaximumWhy = 240;
 
-    private SimpleVerdict(IReadOnlyList<SimpleLine> repair, IReadOnlyList<SimpleLine> optimize, IReadOnlyList<SimpleLine> doItYourself, int fineCount, int notCheckedCount)
+    private readonly IReadOnlyList<PlannedChange> _following;
+
+    private SimpleVerdict(IReadOnlyList<PlannedChange> following, IReadOnlyList<SimpleLine> repair, IReadOnlyList<SimpleLine> optimize, IReadOnlyList<SimpleLine> doItYourself, int fineCount, int notCheckedCount)
     {
+        _following = following;
         Repair = repair;
         Optimize = optimize;
         DoItYourself = doItYourself;
@@ -112,10 +115,13 @@ public sealed class SimpleVerdict
     /// <summary>Toutes les optimisations, que MAUS les applique seul ou non.</summary>
     public int ToOptimizeCount => Optimize.Count + DoItYourself.Count(l => l.Status == FindingStatus.Improvable);
 
-    /// <summary>Corrections recommandées pour la famille « Réparer », sans doublon, dans l'ordre des lignes.</summary>
+    /// <summary>
+    /// Corrections recommandées pour la famille « Réparer », sans doublon, dans l'ordre des lignes, puis celles qui les accompagnent
+    /// (<see cref="PlannedChange.Follows"/>), qui ne répondent à aucune ligne.
+    /// </summary>
     public IReadOnlyList<PlannedChange> RepairChanges => ChangesOf(Repair);
 
-    /// <summary>Corrections recommandées pour la famille « Optimiser », sans doublon, dans l'ordre des lignes.</summary>
+    /// <summary>Corrections recommandées pour la famille « Optimiser », dans le même ordre que <see cref="RepairChanges"/>.</summary>
     public IReadOnlyList<PlannedChange> OptimizeChanges => ChangesOf(Optimize);
 
     /// <summary>
@@ -221,7 +227,8 @@ public sealed class SimpleVerdict
             }
         }
 
-        return new SimpleVerdict(Ordered(repair), Ordered(optimize), Ordered(doItYourself), fine, notChecked);
+        var following = changes?.Where(c => c.Follows.Count > 0 && FixProfile.Recommended.Selects(c)).ToList() ?? [];
+        return new SimpleVerdict(following, Ordered(repair), Ordered(optimize), Ordered(doItYourself), fine, notChecked);
     }
 
     /// <summary>La première phrase de l'explication, bornée ; l'explication entière si elle n'a qu'une phrase.</summary>
@@ -249,9 +256,10 @@ public sealed class SimpleVerdict
     private static List<SimpleLine> Ordered(List<SimpleLine> lines) =>
         [.. lines.OrderByDescending(l => l.Status.Rank()).ThenByDescending(l => l.Finding.Severity)];
 
-    private static List<PlannedChange> ChangesOf(IEnumerable<SimpleLine> lines)
+    private List<PlannedChange> ChangesOf(IEnumerable<SimpleLine> lines)
     {
         var seen = new HashSet<string>(StringComparer.Ordinal);
-        return [.. lines.SelectMany(l => l.Changes).Where(c => seen.Add(c.Id))];
+        List<PlannedChange> answering = [.. lines.SelectMany(l => l.Changes).Where(c => seen.Add(c.Id))];
+        return [.. answering, .. _following.Where(c => c.Follows.Any(seen.Contains) && seen.Add(c.Id))];
     }
 }

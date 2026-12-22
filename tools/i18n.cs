@@ -209,7 +209,7 @@ static HashSet<string> Sources(string root)
 // Même liste dans tests/Maus.Core.Tests/Localization/TranslationCoverageTests.cs.
 static IEnumerable<string> CatalogTexts(string root)
 {
-    string[] rules = ["[].title", "[].explanation", "[].advice", "[].category", "[].expectedLabel", "[].fix.title", "[].fix.gain", "[].fix.risk", "[].fix.warning"];
+    string[] rules = ["[].title", "[].explanation", "[].advice", "[].category", "[].expectedLabel", "[].labels.0", "[].labels.1", "[].fix.title", "[].fix.gain", "[].fix.risk", "[].fix.warning"];
     var catalogs = new Dictionary<string, string[]>
     {
         ["processes.json"] = ["[].category", "[].what"],

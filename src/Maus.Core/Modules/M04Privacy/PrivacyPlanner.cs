@@ -9,7 +9,7 @@ namespace Maus.Core.Modules.M04Privacy;
 /// Étape Plan du Module 4 : lignes « Standard » de la fiche qui passent par le registre. Les stratégies d'appoint ne sont posées
 /// que sur Pro et plus ; ailleurs, MAUS écrit l'interrupteur de l'utilisateur, celui que change l'application Paramètres. Deux
 /// corrections n'ont qu'une stratégie et la posent aussi sur Famille (décision du 31/10/2026) : données de diagnostic et
-/// historique des activités. Toute correction qui pose une stratégie dit ce que Paramètres affichera ensuite
+/// historique des activités (avant la 24H2 : ensuite, simple information). Toute correction qui pose une stratégie dit ce que Paramètres affichera ensuite
 /// (<see cref="PlannedChange.PolicyRisk"/>).
 /// Recall : stratégie DisableAIDataAnalysis (Pro et plus). Copilot n'a pas de stratégie officielle sur Famille et Pro : renvoi vers Paramètres.
 /// Le service DiagTrack et les tâches planifiées CEIP n'ont pas de correction : leurs constats restent de simples informations.

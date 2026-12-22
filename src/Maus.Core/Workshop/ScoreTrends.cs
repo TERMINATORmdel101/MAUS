@@ -7,14 +7,17 @@ namespace Maus.Core.Workshop;
 public static class ScoreTrends
 {
     /// <summary>
-    /// Score de santé du barème de la 0.8.6 (un sujet vu par deux modules ne compte plus qu'une fois). Les scores des barèmes
-    /// précédents restent dans l'historique mais ne sont pas mélangés à la courbe : la même situation n'y vaut pas les mêmes
-    /// points, et une version de MAUS passerait pour un progrès du PC.
+    /// Score de santé du barème de décembre 2026 (un disque défaillant est critique, les erreurs de données d'un SSD NVMe comptent, la
+    /// place libre ne compte qu'une fois). Les scores des barèmes précédents restent dans l'historique mais ne sont pas mélangés à la
+    /// courbe : la même situation n'y vaut pas les mêmes points, et une version de MAUS passerait pour un changement du PC.
     /// </summary>
-    public const string HealthKind = "health-v3";
+    public const string HealthKind = "health-v4";
+
+    /// <summary>Barème de la 0.8.6 à la 0.8.8.1 (un sujet vu par deux modules ne compte plus qu'une fois).</summary>
+    public const string PreviousHealthKind = "health-v3";
 
     /// <summary>Barème selon la gravité, du 29/09/2026 à la 0.8.5.</summary>
-    public const string PreviousHealthKind = "health-v2";
+    public const string OlderHealthKind = "health-v2";
 
     /// <summary>
     /// Score de l'audit de la semaine (0.8.6) : sans réseau, la liste des logiciels à mettre à jour lui manque. Sa courbe est à
@@ -49,7 +52,7 @@ public static class ScoreTrends
         HealthKind => T("Score de santé"),
         WeeklyHealthKind => T("Score de santé (audit de la semaine, sans réseau)"),
         PreviousHealthKind => T("Score de santé (barème précédent)"),
-        LegacyHealthKind => T("Score de santé (ancien barème)"),
+        OlderHealthKind or LegacyHealthKind => T("Score de santé (ancien barème)"),
         "cpu-multi" => T("Processeur (tous les cœurs)"),
         "cpu-int" => T("Processeur (tous les cœurs, calculs entiers)"),
         "cpu-sse" => T("Processeur (tous les cœurs, SSE2)"),
@@ -91,7 +94,7 @@ public static class ScoreTrends
     public static string Unit(string kind) => kind switch
     {
         _ when MeasureHistory.IsMeasure(kind) => MeasureHistory.Unit(kind),
-        HealthKind or PreviousHealthKind or LegacyHealthKind or WeeklyHealthKind => "/100",
+        HealthKind or PreviousHealthKind or OlderHealthKind or LegacyHealthKind or WeeklyHealthKind => "/100",
         "ram" or "vram" => T("Go/s"),
         "disk-read" => T("Mo/s"),
         _ when kind.StartsWith(VramKindPrefix, StringComparison.Ordinal) => T("Go/s"),
@@ -105,7 +108,7 @@ public static class ScoreTrends
         ArgumentNullException.ThrowIfNull(kind);
         return kind switch
         {
-            HealthKind or PreviousHealthKind or LegacyHealthKind or WeeklyHealthKind => Platform.StoredValues.IsWithin(score, 0, 100),
+            HealthKind or PreviousHealthKind or OlderHealthKind or LegacyHealthKind or WeeklyHealthKind => Platform.StoredValues.IsWithin(score, 0, 100),
             _ when MeasureHistory.IsMeasure(kind) => Platform.StoredValues.IsWithin(score, -100, 1000),
             _ => Platform.StoredValues.IsWithin(score, 0, 1e12),
         };
@@ -149,7 +152,7 @@ public static class ScoreTrends
 
     /// <summary>
     /// Tendance de la courbe d'après tout l'historique : tant qu'elle ne compte pas deux scores, dit pourquoi elle repart alors
-    /// que des audits ont déjà été notés avec le barème précédent.
+    /// que des audits ont déjà été notés avec un barème précédent.
     /// </summary>
     public static string DescribeHealthHistory(IReadOnlyCollection<BenchmarkEntry> entries)
     {
@@ -157,8 +160,8 @@ public static class ScoreTrends
 
         var series = Series(entries, HealthKind);
         var text = DescribeHealth(series);
-        return series.Count < 2 && entries.Any(e => e.Kind == PreviousHealthKind && e.Stable)
-            ? text + " " + T("Le barème a changé avec la 0.8.6 : les scores d'avant ne se comparent pas.")
+        return series.Count < 2 && entries.Any(e => e.Kind is PreviousHealthKind or OlderHealthKind && e.Stable)
+            ? text + " " + T("Le barème a changé en décembre 2026 : les scores d'avant ne se comparent pas.")
             : text;
     }
 

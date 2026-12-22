@@ -19,6 +19,49 @@ internal static class FindingSlug
 /// <summary>Un objet suivi d'un audit à l'autre : un nom et une version, jamais un chemin ni une commande.</summary>
 public sealed record FollowedItem(string Name, string? Version = null);
 
+/// <summary>Écart à partir duquel une valeur qui bouge toute seule n'est plus celle que l'utilisateur a marquée « voulu ».</summary>
+public enum WantedGap
+{
+    /// <summary>Aucun écart admis : dès que la valeur monte.</summary>
+    AnyIncrease,
+
+    /// <summary>La valeur est tombée à la moitié ou moins (place libre).</summary>
+    Halved,
+
+    /// <summary>La valeur a au moins doublé (nombre d'alertes).</summary>
+    Doubled,
+
+    /// <summary>La valeur a perdu un point ou plus (note sur 10).</summary>
+    OnePointLess,
+
+    /// <summary>La valeur a pris dix points ou plus (pourcentage d'usure).</summary>
+    TenPointsMore,
+}
+
+/// <summary>
+/// Situation d'un constat dont le texte « Constaté » contient un chiffre qui bouge tout seul (espace libre, âge, heures d'un disque) :
+/// une marque « voulu » la garde et la compare à la place du texte. Ne dépend jamais de la langue. Comme le texte « Constaté », elle est
+/// enregistrée chez les utilisateurs : la calculer autrement fait sauter leurs marques.
+/// </summary>
+/// <param name="Key">Ce qui doit rester identique (alertes d'un disque, version du BIOS…), nombres qui ne font que s'aggraver compris.</param>
+/// <param name="Value">Valeur mesurée. La marque garde celle du jour où elle est posée : l'écart se compte depuis elle, jamais par tranches fixes.</param>
+/// <param name="Gap">Écart qui fait tomber la marque : décidé par le constat à chaque audit, jamais enregistré avec la marque.</param>
+public sealed record WantedState(
+    string Key,
+    double Value = 0,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] WantedGap Gap = WantedGap.AnyIncrease)
+{
+    /// <summary>La valeur de ce constat n'est pas nettement pire que <paramref name="marked"/>, celle du jour de la marque.</summary>
+    public bool HoldsSince(double marked) => Gap switch
+    {
+        WantedGap.Halved => Value >= marked || Value > marked / 2,
+        WantedGap.Doubled => Value <= marked || Value < marked * 2,
+        WantedGap.OnePointLess => Value > marked - 1,
+        WantedGap.TenPointsMore => Value < marked + 10,
+        _ => Value <= marked,
+    };
+}
+
 /// <summary>Un constat produit par un module : ce qui a été vu, ce qui est attendu, et pourquoi cela compte.</summary>
 public sealed record Finding
 {
@@ -34,6 +77,18 @@ public sealed record Finding
 
     /// <summary>Valeur constatée, en clair (par exemple « 60 Hz » ou « absente »).</summary>
     public string? Current { get; init; }
+
+    /// <summary>
+    /// Ce que les versions précédentes de MAUS écrivaient dans <see cref="Current"/> pour cette même situation, quand le texte a changé :
+    /// une marque « voulu » posée alors vaut toujours. Jamais affiché ni exporté.
+    /// </summary>
+    public string? FormerCurrent { get; init; }
+
+    /// <summary>
+    /// Situation à garder avec une marque « voulu », quand <see cref="Current"/> contient un chiffre qui bouge tout seul, ou dit en clair une
+    /// valeur lue. Jamais affichée ni exportée.
+    /// </summary>
+    public WantedState? State { get; init; }
 
     /// <summary>Valeur attendue ou recommandée.</summary>
     public string? Expected { get; init; }

@@ -33,6 +33,9 @@ public sealed record AuditContext
     /// <summary>Horloge injectée, pour tester les calculs d'âge (BIOS, pilotes).</summary>
     public DateTimeOffset Now { get; init; } = DateTimeOffset.Now;
 
+    /// <summary>Fuseau horaire du PC, injecté comme l'horloge.</summary>
+    public TimeZoneInfo TimeZone { get; init; } = TimeZoneInfo.Local;
+
     /// <summary>
     /// Audit sans aucun accès réseau (audit de la semaine, personne n'a cliqué) : Windows Update n'est pas interrogé, MAUS lit ce
     /// que Windows a trouvé lui-même lors de sa dernière recherche ; la liste winget n'est pas demandée.

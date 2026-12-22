@@ -136,7 +136,7 @@ public sealed class BiosModule : IAuditModule
         var row = bios.Rows[0];
         var version = row.GetString("SMBIOSBIOSVersion")?.Trim();
         var versionText = string.IsNullOrEmpty(version) ? T("version inconnue") : T("version {0}", version);
-        var date = row.GetDateTime("ReleaseDate");
+        var date = row.GetDay("ReleaseDate");
         if (date is null)
         {
             return new Finding
@@ -152,8 +152,9 @@ public sealed class BiosModule : IAuditModule
             };
         }
 
-        var ageDays = (context.Now.LocalDateTime.Date - date.Value.Date).TotalDays;
-        var months = Math.Max(0, (int)(ageDays / 30.44));
+        double AgeDays(DateTime day) => (context.Now.LocalDateTime.Date - day.Date).TotalDays;
+        string Describe(DateTime day) => T("{0}, du {1} ({2})", versionText, FormatDate(day), FormatAge(Math.Max(0, (int)(AgeDays(day) / 30.44))));
+        var ageDays = AgeDays(date.Value);
         var old = ageDays > OldBiosDays;
         return new Finding
         {
@@ -162,7 +163,11 @@ public sealed class BiosModule : IAuditModule
             Category = UpdateCategory,
             Status = old ? FindingStatusExtensions.ForDeviation(Severity.Low) : FindingStatus.Ok,
             Severity = Severity.Low,
-            Current = T("{0}, du {1} ({2})", versionText, FormatDate(date.Value), FormatAge(months)),
+            Current = Describe(date.Value),
+            FormerCurrent = Describe(CimDateTime.FormerDay(date.Value, context.TimeZone)),
+
+            // L'âge change tous les mois ; un autre BIOS est une autre situation.
+            State = new WantedState((version ?? string.Empty) + "|" + date.Value.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)),
             Expected = T("moins de 12 mois"),
             Explanation = T("Le BIOS est le micrologiciel de la carte mère. Ses mises à jour corrigent surtout la stabilité et la sécurité " +
                 "(microcode du processeur, certificats Secure Boot) ; le gain de performances est rarement mesurable."),

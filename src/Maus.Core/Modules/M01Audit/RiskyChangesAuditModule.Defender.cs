@@ -63,10 +63,15 @@ public sealed partial class RiskyChangesAuditModule
         if (policy)
         {
             return RealtimeCheck.Deviation(
-                T("coupée par une stratégie (DisableRealtimeMonitoring = 1)"),
+                T("coupée par un réglage imposé à Windows"),
                 expected,
-                T("Microsoft Defender est coupé par une stratégie. Votre PC n'a plus de protection en temps réel. ") + explanation,
-                T("Supprimer la valeur DisableRealtimeMonitoring, puis réactiver la protection dans Sécurité Windows > Protection contre les virus et menaces."));
+                T("Microsoft Defender est coupé par un réglage imposé à Windows. Votre PC n'a plus de protection en temps réel. ") + explanation
+                    + T(" Réglage en cause : la stratégie DisableRealtimeMonitoring = 1."),
+                T("Supprimer la valeur DisableRealtimeMonitoring, puis réactiver la protection dans Sécurité Windows > Protection contre les virus et menaces.")) with
+            {
+                // Texte de la 0.8.8 : les marques « voulu » posées dessus valent toujours.
+                FormerCurrent = T("coupée par une stratégie (DisableRealtimeMonitoring = 1)"),
+            };
         }
 
         // Protection coupée sans la stratégie : l'étape Plan ne sait que supprimer la valeur DisableRealtimeMonitoring, quelle

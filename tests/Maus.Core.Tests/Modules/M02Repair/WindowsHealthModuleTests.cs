@@ -359,6 +359,9 @@ public class WindowsHealthModuleTests
         var missing = Get(await Detect(files: new FakeFiles()), "M02.disk-space");
 
         Assert.Equal(FindingStatus.Warning, low.Status);
+        // Le module 11 a son propre contrôle, « Espace libre sur le disque système » : deux titres pour deux questions.
+        Assert.Equal("Place pour réparer Windows", low.Title);
+        Assert.Equal("Place pour réparer Windows", missing.Title);
         Assert.Equal("12,0 Go libres sur 256,0 Go (C:)", low.Current);
         Assert.Equal("au moins 20,0 Go (seuil choisi par MAUS)", low.Expected);
         Assert.Contains("choisie lui-même", low.Explanation, StringComparison.Ordinal);
@@ -366,6 +369,30 @@ public class WindowsHealthModuleTests
         Assert.Equal("ms-settings:storagerecommendations", low.SettingsPage);
         Assert.Equal(FindingStatus.Unknown, missing.Status);
         Assert.Null(missing.SettingsPage);
+    }
+
+    [Fact]
+    public async Task Marks_on_free_space_and_reliability_hold_until_it_gets_clearly_worse()
+    {
+        async Task<Finding> SpaceAsync(double gibibytes) =>
+            Get(await Detect(files: new FakeFiles().SetDrive(@"C:\", (long)(gibibytes * GiB), 256 * GiB)), "M02.disk-space");
+        async Task<Finding> IndexAsync(float index, double daysAgo) =>
+            Get(await Detect(cim: HealthyCim().Answer(
+                WindowsHealthModule.ReliabilityQuery(Now),
+                new Dictionary<string, object?> { ["SystemStabilityIndex"] = index, ["TimeGenerated"] = DaysAgo(daysAgo) })), "M02.reliability-index");
+        static Maus.Core.Preferences.UserPreferences Marked(Finding finding) => Maus.Core.Preferences.UserPreferences.Default.Acknowledge(finding, DateTimeOffset.UnixEpoch);
+
+        var space = Marked(await SpaceAsync(12));
+        Assert.NotNull(space.AcknowledgementFor(await SpaceAsync(11.8)));
+        Assert.NotNull(space.AcknowledgementFor(await SpaceAsync(9)));
+        Assert.Null(space.AcknowledgementFor(await SpaceAsync(6)));
+
+        var index = Marked(await IndexAsync(3.2f, 2));
+        Assert.NotNull(index.AcknowledgementFor(await IndexAsync(3.1f, 0.2)));
+        Assert.NotNull(index.AcknowledgementFor(await IndexAsync(4.5f, 0.2)));
+        Assert.NotNull(index.AcknowledgementFor(await IndexAsync(2.9f, 0.2)));
+        Assert.Null(index.AcknowledgementFor(await IndexAsync(2.1f, 0.2)));
+        Assert.NotNull(Marked(await IndexAsync(3.02f, 2)).AcknowledgementFor(await IndexAsync(2.98f, 0.2)));
     }
 
     [Fact]

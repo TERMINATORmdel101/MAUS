@@ -1,6 +1,7 @@
 using Maus.Core.Hardware;
 using Maus.Core.Modules.M11Health;
 using Maus.Core.Platform;
+using Maus.Core.Reporting;
 
 namespace Maus.Core.Tests.Modules.M11Health;
 
@@ -108,6 +109,19 @@ public class HardwareHealthModuleTests
         Assert.Equal("ms-settings:storagerecommendations", findings.Single(f => f.Id == "M11.free-space").SettingsPage);
     }
 
+    [Theory]
+    [InlineData(146, FindingStatus.Warning, "146,0 Go libres sur 1000,0 Go (14 %)")]
+    [InlineData(150, FindingStatus.Ok, "150,0 Go libres sur 1000,0 Go (15 %)")]
+    [InlineData(290, FindingStatus.Ok, "290,0 Go libres sur 1000,0 Go (29 %)")]
+    public async Task Free_space_never_shows_the_expected_percentage_when_it_is_not_reached(int free, FindingStatus status, string current)
+    {
+        var files = new FakeFiles().SetDrive(@"C:\", free * Gigabyte, 1000 * Gigabyte);
+        var finding = (await Detect(Context(NvmeDisk(), trimOutput: FrenchTrimOn, files: files))).Single(f => f.Id == "M11.free-space");
+
+        Assert.Equal(status, finding.Status);
+        Assert.Equal(current, finding.Current);
+    }
+
     [Fact]
     public async Task Failing_disk_is_a_problem_and_listed_first()
     {
@@ -118,6 +132,82 @@ public class HardwareHealthModuleTests
 
         Assert.Equal(FindingStatus.Problem, Status(findings, "M11.disk-1-health"));
         Assert.Equal(FindingStatus.Problem, findings[0].Status);
+        Assert.Equal(Severity.Critical, findings.Single(f => f.Id == "M11.disk-1-health").Severity);
+        Assert.InRange(ScoreOf(findings), 0, HealthScore.CriticalCap);
+    }
+
+    private static int ScoreOf(IReadOnlyList<Finding> findings) => HealthScore.Compute([new ModuleResult("M11", "M11", findings, TimeSpan.Zero)]);
+
+    [Fact]
+    public async Task A_hard_drive_says_what_was_not_read()
+    {
+        Dictionary<string, object?> Drive(ushort status) =>
+            Row(("DeviceId", "0"), ("FriendlyName", "HDD"), ("MediaType", (ushort)3), ("BusType", (ushort)11), ("HealthStatus", status));
+        var noErrorCounter = Row(("DeviceId", "0"), ("Temperature", (byte)35), ("PowerOnHours", 12000u));
+
+        var findings = await Detect(Context(Drive(0), trimOutput: FrenchTrimOn, reliability: noErrorCounter));
+
+        var health = findings.Single(f => f.Id == "M11.disk-0-health");
+        Assert.Equal(FindingStatus.Ok, health.Status);
+        Assert.StartsWith("sain selon Windows (secteurs réalloués et en attente non lus) · disque dur (HDD)", health.Current, StringComparison.Ordinal);
+        Assert.Contains("MAUS ne lit pas le nombre de secteurs", health.Explanation, StringComparison.Ordinal);
+        var reliability = findings.Single(f => f.Id == "M11.disk-0-reliability");
+        Assert.EndsWith("erreurs de lecture : non lues", reliability.Current, StringComparison.Ordinal);
+
+        var failing = (await Detect(Context(Drive(2), trimOutput: FrenchTrimOn))).Single(f => f.Id == "M11.disk-0-health");
+        Assert.StartsWith("défaillant · ", failing.Current, StringComparison.Ordinal);
+        var read = (await Detect(Context(Drive(0), trimOutput: FrenchTrimOn))).Single(f => f.Id == "M11.disk-0-reliability");
+        Assert.DoesNotContain("non lues", read.Current, StringComparison.Ordinal);
+    }
+
+    /// <summary>Boîtier USB : Windows ne dit ni le type ni la rotation. Une carte SD ou un SSD n'ont pas de secteurs à surveiller.</summary>
+    [Theory]
+    [InlineData(0, 7, uint.MaxValue, true)]
+    [InlineData(0, 8, uint.MaxValue, true)]
+    [InlineData(0, 12, uint.MaxValue, false)]
+    [InlineData(4, 7, 0u, false)]
+    public async Task A_drive_of_unknown_type_says_what_was_not_read(int mediaType, int busType, uint spindleSpeed, bool said)
+    {
+        var drive = Row(("DeviceId", "0"), ("FriendlyName", "Disque"), ("MediaType", (ushort)mediaType), ("BusType", (ushort)busType), ("SpindleSpeed", spindleSpeed), ("HealthStatus", (ushort)0));
+
+        var health = (await Detect(Context(drive, trimOutput: FrenchTrimOn))).Single(f => f.Id == "M11.disk-0-health");
+
+        Assert.Equal(FindingStatus.Ok, health.Status);
+        Assert.Equal(said, health.Current!.StartsWith("sain selon Windows (secteurs réalloués et en attente non lus) · type de disque inconnu", StringComparison.Ordinal));
+        Assert.Equal(said, health.Explanation.Contains("Si c'est un disque dur, MAUS ne lit pas", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Counters_that_are_all_missing_stay_unknown()
+    {
+        var findings = await Detect(Context(NvmeDisk(), trimOutput: FrenchTrimOn, reliability: Row(("DeviceId", "0"))));
+
+        Assert.Equal(FindingStatus.Unknown, Status(findings, "M11.disk-0-reliability"));
+    }
+
+    [Fact]
+    public async Task Marks_of_an_earlier_version_hold_when_only_the_wording_changed()
+    {
+        static Maus.Core.Preferences.UserPreferences Former(string id, string text) =>
+            Maus.Core.Preferences.UserPreferences.Default with { Acknowledged = [new(id, text, DateTimeOffset.UnixEpoch, "fr")] };
+
+        // Compteur d'erreurs absent : l'ancien texte n'en disait rien.
+        var worn = (await Detect(Context(NvmeDisk(), trimOutput: FrenchTrimOn, reliability: Row(("DeviceId", "0"), ("Wear", (byte)85))))).Single(f => f.Id == "M11.disk-0-reliability");
+        Assert.Equal(FindingStatus.Warning, worn.Status);
+        Assert.NotNull(Former(worn.Id, "usure 85 %").AcknowledgementFor(worn));
+        Assert.Null(Former(worn.Id, "usure 84 %").AcknowledgementFor(worn));
+
+        // Pourcentage arrondi vers le bas.
+        var space = (await Detect(Context(NvmeDisk(), trimOutput: FrenchTrimOn, files: new FakeFiles().SetDrive(@"C:\", 146 * Gigabyte, 1000 * Gigabyte)))).Single(f => f.Id == "M11.free-space");
+        Assert.NotNull(Former(space.Id, "146,0 Go libres sur 1000,0 Go (15 %)").AcknowledgementFor(space));
+        Assert.Null(Former(space.Id, "140,0 Go libres sur 1000,0 Go (14 %)").AcknowledgementFor(space));
+
+        // Alertes comptées par processeur logique, et non plus toutes ensemble.
+        var throttling = (await Detect(Context(NvmeDisk(), trimOutput: FrenchTrimOn, events: Throttling(processors: 20, times: 1)))).Single(f => f.Id == "M11.firmware-throttling");
+        Assert.NotNull(Former(throttling.Id, "20 alerte(s) en 30 jours, la dernière le 20/09/2026").AcknowledgementFor(throttling));
+        Assert.Null(Former(throttling.Id, "19 alerte(s) en 30 jours, la dernière le 20/09/2026").AcknowledgementFor(throttling));
+        var often = (await Detect(Context(NvmeDisk(), trimOutput: FrenchTrimOn, events: Throttling(processors: 20, times: 5)))).Single(f => f.Id == "M11.firmware-throttling");
+        Assert.NotNull(Former(often.Id, "au moins 100 alerte(s) en 30 jours, la dernière le 20/09/2026").AcknowledgementFor(often));
     }
 
     [Fact]
@@ -308,6 +398,31 @@ public class HardwareHealthModuleTests
         Assert.Equal(FindingStatus.Info, Status(laptop, "M11.firmware-throttling"));
     }
 
+    /// <summary>Chaque limite est écrite une fois par processeur logique, comme le fait Windows.</summary>
+    private static FakeEventLogs Throttling(int processors, int times)
+    {
+        var events = new FakeEventLogs();
+        for (var i = 0; i < processors * times; i++)
+        {
+            events.Add("System", HardwareHealthModule.ProcessorPowerProvider, HardwareHealthModule.FirmwareThrottlingEventId, Recent.AddHours(-(i / processors)),
+                new() { ["Group"] = "0", ["Number"] = (i % processors).ToString(System.Globalization.CultureInfo.InvariantCulture) });
+        }
+
+        return events;
+    }
+
+    [Theory]
+    [InlineData(20, 1, "1 alerte(s) en 30 jours, la dernière le 20/09/2026")]
+    [InlineData(20, 5, "5 alerte(s) en 30 jours, la dernière le 20/09/2026")]
+    [InlineData(20, 30, "au moins 25 alerte(s) en 30 jours, la dernière le 20/09/2026")]
+    public async Task Throttling_alerts_are_counted_per_logical_processor(int processors, int times, string expected)
+    {
+        var finding = (await Detect(Context(NvmeDisk(), trimOutput: FrenchTrimOn, events: Throttling(processors, times)))).Single(f => f.Id == "M11.firmware-throttling");
+
+        Assert.Equal(expected, finding.Current);
+        Assert.Equal(FindingStatus.Warning, finding.Status);
+    }
+
     [Theory]
     [InlineData(FrenchTrimOn, 0)]
     [InlineData(EnglishTrimOff, 1)]
@@ -390,7 +505,41 @@ public class HardwareHealthModuleTests
         var finding = (await Detect(Context(NvmeDisk(), "NTFS DisableDeleteNotify = 0"), Healthy with { CriticalWarning = warning })).Single(f => f.Id == "M11.disk-0-nvme");
 
         Assert.Equal(FindingStatus.Problem, finding.Status);
+        Assert.Equal(Severity.Critical, finding.Severity);
         Assert.Contains(expected, finding.Current, StringComparison.Ordinal);
+    }
+
+    /// <summary>Cette alerte ne vaut que pour les SSD qui ont ce dispositif : elle reste un problème, sans être critique à elle seule.</summary>
+    [Fact]
+    public async Task A_failed_volatile_memory_backup_alone_is_not_critical()
+    {
+        var backup = (await Detect(Context(NvmeDisk(), "NTFS DisableDeleteNotify = 0"), Healthy with { CriticalWarning = 0x10 })).Single(f => f.Id == "M11.disk-0-nvme");
+        var both = (await Detect(Context(NvmeDisk(), "NTFS DisableDeleteNotify = 0"), Healthy with { CriticalWarning = 0x18 })).Single(f => f.Id == "M11.disk-0-nvme");
+
+        Assert.Equal((FindingStatus.Problem, Severity.High), (backup.Status, backup.Severity));
+        Assert.Equal((FindingStatus.Problem, Severity.Critical), (both.Status, both.Severity));
+    }
+
+    [Fact]
+    public async Task Data_errors_noted_by_the_drive_are_a_warning_with_their_own_advice()
+    {
+        async Task<Finding> LogAsync(NvmeHealthLog log) =>
+            (await Detect(Context(NvmeDisk(), "NTFS DisableDeleteNotify = 0"), log)).Single(f => f.Id == "M11.disk-0-nvme");
+
+        var errors = await LogAsync(Healthy with { MediaErrors = 12 });
+        Assert.Equal((FindingStatus.Warning, Severity.Medium), (errors.Status, errors.Severity));
+        Assert.Contains("sauvegarde à jour", errors.Advice, StringComparison.Ordinal);
+        Assert.DoesNotContain("ventilation", errors.Advice, StringComparison.Ordinal);
+
+        var hotToo = await LogAsync(Healthy with { MediaErrors = 12, CriticalWarning = 0x02 });
+        Assert.Contains("sauvegarde à jour", hotToo.Advice, StringComparison.Ordinal);
+        Assert.Contains("ventilation", hotToo.Advice, StringComparison.Ordinal);
+
+        // Une alerte de température qui s'ajoute n'est plus la situation marquée ; une alerte qui passe ne la change pas.
+        Assert.Null(Marked(errors).AcknowledgementFor(hotToo));
+        Assert.NotNull(Marked(hotToo).AcknowledgementFor(errors));
+        Assert.NotNull(Marked(errors).AcknowledgementFor(await LogAsync(Healthy with { MediaErrors = 12, PowerOnHours = 900 })));
+        Assert.Null(Marked(errors).AcknowledgementFor(await LogAsync(Healthy with { MediaErrors = 13 })));
     }
 
     [Fact]
@@ -410,6 +559,87 @@ public class HardwareHealthModuleTests
         Assert.Equal(FindingStatus.Warning, hot.Status);
         Assert.Equal(FindingStatus.Info, worn.Status);
         Assert.Contains("pas une panne", worn.Advice, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_mark_on_the_nvme_log_ends_with_a_new_alert_or_a_new_error_only()
+    {
+        async Task<Finding> LogAsync(NvmeHealthLog log) =>
+            (await Detect(Context(NvmeDisk(), "NTFS DisableDeleteNotify = 0"), log)).Single(f => f.Id == "M11.disk-0-nvme");
+
+        var degraded = Healthy with { CriticalWarning = 0x04, MediaErrors = 2 };
+        var preferences = Marked(await LogAsync(degraded));
+
+        Assert.NotNull(preferences.AcknowledgementFor(await LogAsync(degraded with { TemperatureCelsius = 45, PowerOnHours = 900, DataUnitsWritten = 30_000_000, PercentageUsed = 4 })));
+        Assert.Null(preferences.AcknowledgementFor(await LogAsync(degraded with { MediaErrors = 3 })));
+        Assert.Null(preferences.AcknowledgementFor(await LogAsync(degraded with { CriticalWarning = 0x0C })));
+
+        var spare = Marked(await LogAsync(Healthy with { AvailableSpare = 8 }));
+        Assert.NotNull(spare.AcknowledgementFor(await LogAsync(Healthy with { AvailableSpare = 8, PowerOnHours = 900 })));
+        Assert.Null(spare.AcknowledgementFor(await LogAsync(Healthy with { AvailableSpare = 5 })));
+
+        var hot = Marked(await LogAsync(Healthy with { CriticalWarning = 0x02, TemperatureCelsius = 80 }));
+        Assert.NotNull(hot.AcknowledgementFor(await LogAsync(Healthy with { CriticalWarning = 0x02, TemperatureCelsius = 82 })));
+        Assert.Null(hot.AcknowledgementFor(await LogAsync(Healthy with { CriticalWarning = 0x06, TemperatureCelsius = 82 })));
+    }
+
+    [Fact]
+    public async Task A_mark_on_the_counters_of_a_disk_ends_with_a_new_error_more_wear_or_another_disk()
+    {
+        async Task<Finding> CountersAsync(byte wear, ulong errors, byte temperature, uint hours, string name = "CT500P2SSD8")
+        {
+            var disk = NvmeDisk();
+            disk["FriendlyName"] = name;
+            var row = Row(("DeviceId", "0"), ("Wear", wear), ("Temperature", temperature), ("ReadErrorsUncorrected", errors), ("PowerOnHours", hours));
+            return (await Detect(Context(disk, trimOutput: FrenchTrimOn, reliability: row))).Single(f => f.Id == "M11.disk-0-reliability");
+        }
+
+        var worn = Marked(await CountersAsync(82, 0, 38, 12000));
+        Assert.NotNull(worn.AcknowledgementFor(await CountersAsync(83, 0, 41, 12100)));
+        Assert.NotNull(worn.AcknowledgementFor(await CountersAsync(90, 0, 38, 12000)));
+        Assert.Null(worn.AcknowledgementFor(await CountersAsync(92, 0, 38, 12000)));
+        Assert.NotNull(Marked(await CountersAsync(89, 0, 38, 12000)).AcknowledgementFor(await CountersAsync(90, 0, 38, 12000)));
+        Assert.Null(worn.AcknowledgementFor(await CountersAsync(82, 1, 38, 12000)));
+        Assert.Null(worn.AcknowledgementFor(await CountersAsync(82, 0, 38, 12000, "Autre SSD")));
+
+        var errors = Marked(await CountersAsync(10, 3, 38, 12000));
+        Assert.NotNull(errors.AcknowledgementFor(await CountersAsync(11, 3, 45, 12500)));
+        Assert.Null(errors.AcknowledgementFor(await CountersAsync(10, 4, 38, 12000)));
+
+        // Première alerte d'usure en plus des erreurs marquées : elle se voit.
+        Assert.Null(errors.AcknowledgementFor(await CountersAsync(80, 3, 38, 12000)));
+    }
+
+    [Fact]
+    public async Task A_mark_on_processor_throttling_ends_when_alerts_double()
+    {
+        async Task<Finding> AlertsAsync(int count, int daysAgo)
+        {
+            var events = new FakeEventLogs();
+            for (var i = 0; i < count; i++)
+            {
+                events.Add("System", HardwareHealthModule.ProcessorPowerProvider, HardwareHealthModule.FirmwareThrottlingEventId, Recent.AddDays(-daysAgo).AddMinutes(-i));
+            }
+
+            return (await Detect(Context(NvmeDisk(), trimOutput: FrenchTrimOn, events: events))).Single(f => f.Id == "M11.firmware-throttling");
+        }
+
+        var preferences = Marked(await AlertsAsync(4, 3));
+
+        Assert.NotNull(preferences.AcknowledgementFor(await AlertsAsync(5, 1)));
+        Assert.NotNull(preferences.AcknowledgementFor(await AlertsAsync(2, 1)));
+        Assert.Null(preferences.AcknowledgementFor(await AlertsAsync(8, 1)));
+
+        var three = Marked(await AlertsAsync(3, 3));
+        Assert.NotNull(three.AcknowledgementFor(await AlertsAsync(4, 1)));
+        Assert.NotNull(three.AcknowledgementFor(await AlertsAsync(5, 1)));
+        Assert.Null(three.AcknowledgementFor(await AlertsAsync(6, 1)));
+    }
+
+    private static Maus.Core.Preferences.UserPreferences Marked(Finding finding)
+    {
+        Assert.True(finding.Status is FindingStatus.Improvable or FindingStatus.Warning or FindingStatus.Problem);
+        return Maus.Core.Preferences.UserPreferences.Default.Acknowledge(finding, DateTimeOffset.UnixEpoch);
     }
 
     [Fact]

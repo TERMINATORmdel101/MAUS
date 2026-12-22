@@ -48,6 +48,12 @@ public sealed record RegistryRule
     /// <summary>Texte affiché pour la valeur attendue.</summary>
     public required string ExpectedLabel { get; init; }
 
+    /// <summary>
+    /// Valeur lue, dite en clair : « 0 » et « 1 » seulement (par exemple « désactivés » et « activés »). Toute autre valeur s'affiche
+    /// telle quelle, comme toute valeur d'une règle sans libellé.
+    /// </summary>
+    public IReadOnlyDictionary<string, string>? Labels { get; init; }
+
     /// <summary>Correction réversible proposée en cas d'écart (V0.2) ; <c>null</c> si la règle se contente de signaler.</summary>
     public RuleFix? Fix { get; init; }
 

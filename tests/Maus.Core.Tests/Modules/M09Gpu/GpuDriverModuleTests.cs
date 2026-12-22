@@ -80,6 +80,33 @@ public class GpuDriverModuleTests
         Assert.Contains("Restaurer le pilote", driver.Advice, StringComparison.Ordinal);
     }
 
+    /// <summary>Une marque posée à l'ouest de Greenwich portait la veille de la date du pilote : elle vaut toujours pour ce pilote.</summary>
+    [Fact]
+    public async Task A_mark_with_the_day_before_still_holds_for_the_same_driver()
+    {
+        async Task<Finding> DriverAsync(DateTime date, int offset)
+        {
+            var cim = new FakeCim().Answer(VideoControllerQuery, Controller("NVIDIA GeForce RTX 2080 Ti", Rtx2080Ti, "31.0.15.3598", date, "oem12.inf"));
+            var now = new DateTimeOffset(2026, 9, 24, 12, 0, 0, TimeSpan.FromHours(offset));
+            var context = TestContext.Create(cim: cim, now: now) with
+            {
+                TimeZone = TimeZoneInfo.CreateCustomTimeZone("essai" + offset, TimeSpan.FromHours(offset), "essai", "essai"),
+            };
+            return Get(await Detect(context, new FakeScheduling()), "M09.driver.nvidia");
+        }
+
+        var west = await DriverAsync(new DateTime(2023, 6, 1), -3);
+        Assert.EndsWith(", du 01/06/2023", west.Current, StringComparison.Ordinal);
+        var old = Maus.Core.Preferences.UserPreferences.Default with
+        {
+            Acknowledged = [new(west.Id, west.Current!.Replace("01/06/2023", "31/05/2023", StringComparison.Ordinal), DateTimeOffset.UnixEpoch, "fr")],
+        };
+
+        Assert.NotNull(old.AcknowledgementFor(west));
+        Assert.Null(old.AcknowledgementFor(await DriverAsync(new DateTime(2023, 6, 1), 2)));
+        Assert.Null(old.AcknowledgementFor(await DriverAsync(new DateTime(2023, 6, 5), -3)));
+    }
+
     [Fact]
     public async Task Slightly_older_driver_is_only_informative()
     {

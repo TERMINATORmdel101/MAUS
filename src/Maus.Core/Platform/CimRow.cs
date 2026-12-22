@@ -2,6 +2,35 @@ using System.Globalization;
 
 namespace Maus.Core.Platform;
 
+/// <summary>Une date CIM : l'heure du PC, et le jour universel pour les dates qui n'ont pas d'heure (<see cref="CimRow.GetDay"/>).</summary>
+public sealed record CimDateTime(DateTime Local, DateTime UtcDay)
+{
+    /// <summary>
+    /// Lit une date au format CIM de Microsoft (« CIM_DATETIME », Microsoft Learn) : aaaammjjHHMMSS.mmmmmm, puis le décalage par
+    /// rapport à l'heure universelle, en minutes, avec son signe. <c>null</c> si elle est écrite autrement (parties remplacées par « * »).
+    /// </summary>
+    public static CimDateTime? Parse(string? text, TimeZoneInfo zone)
+    {
+        if (text is not { Length: 25 } || text[21] is not ('+' or '-')
+            || !DateTime.TryParseExact(text[..21], "yyyyMMddHHmmss.ffffff", CultureInfo.InvariantCulture, DateTimeStyles.None, out var time)
+            || !int.TryParse(text[21..], NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var minutes)
+            || time.Year is < 2 or > 9998)
+        {
+            return null;
+        }
+
+        var utc = DateTime.SpecifyKind(time.AddMinutes(-minutes), DateTimeKind.Utc);
+        return new CimDateTime(TimeZoneInfo.ConvertTimeFromUtc(utc, zone), DateTime.SpecifyKind(utc.Date, DateTimeKind.Unspecified));
+    }
+
+    /// <summary>
+    /// Jour que MAUS écrivait jusqu'à la 0.8.8.1 pour une date sans heure : minuit, heure universelle, converti en heure locale, avec
+    /// le décalage de cette date (heure d'été ou d'hiver), pas celui du jour de l'audit. Il ne sert qu'à reconnaître une marque « voulu » posée alors (<see cref="Finding.FormerCurrent"/>).
+    /// </summary>
+    public static DateTime FormerDay(DateTime day, TimeZoneInfo zone) =>
+        TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(day.Date, DateTimeKind.Utc), zone).Date;
+}
+
 /// <summary>Une instance CIM/WMI sous forme de propriétés nommées (insensibles à la casse).</summary>
 public sealed class CimRow
 {
@@ -33,7 +62,23 @@ public sealed class CimRow
         var other => ToInt64(other) is { } n ? n != 0 : null,
     };
 
-    public DateTime? GetDateTime(string name) => this[name] as DateTime?;
+    public DateTime? GetDateTime(string name) => this[name] switch
+    {
+        DateTime time => time,
+        CimDateTime time => time.Local,
+        _ => null,
+    };
+
+    /// <summary>
+    /// Jour d'une date sans heure (sortie du BIOS, date d'un pilote) : Windows la donne à minuit, heure universelle. Le jour est
+    /// gardé tel quel ; converti en heure locale, il serait la veille à l'ouest de Greenwich.
+    /// </summary>
+    public DateTime? GetDay(string name) => this[name] switch
+    {
+        DateTime time => time.Date,
+        CimDateTime time => time.UtcDay,
+        _ => null,
+    };
 
     /// <summary>Tableau d'entiers (par exemple <c>ChassisTypes</c> ou <c>SecurityServicesRunning</c>), vide si absent.</summary>
     public IReadOnlyList<long> GetInt64Array(string name) => this[name] switch

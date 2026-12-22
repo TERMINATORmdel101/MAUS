@@ -377,7 +377,7 @@ public static class Ui
         T("Un constat critique limite le score à 49 (« à corriger en priorité »), un constat de gravité importante à 74 (« à améliorer »)."),
         T("Un même sujet contrôlé par deux modules (Secure Boot) ne compte qu'une fois. Un constat indéterminé, informatif ou marqué « voulu » ne coûte rien."),
         T("Un module qui n'a pas pu être vérifié (erreur, délai dépassé) ne retire ni n'ajoute de points : le score est alors dit partiel et n'est pas gardé dans l'historique."),
-        T("C'est un repère de MAUS pour suivre votre PC dans le temps, pas une mesure officielle. Ce barème date de la 0.8.6 : les scores précédents ne se comparent pas, la courbe repart de là."),
+        T("C'est un repère de MAUS pour suivre votre PC dans le temps, pas une mesure officielle. Ce barème date de décembre 2026 : les scores précédents ne se comparent pas, la courbe repart de là."),
     ];
 
     public static string SlowPcTitle => T("Pourquoi mon PC est lent ?");

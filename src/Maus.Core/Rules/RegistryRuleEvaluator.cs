@@ -24,6 +24,7 @@ public static class RegistryRuleEvaluator
         }
 
         var compliant = IsCompliant(rule, current);
+        var label = current is null ? null : Optional(rule.Labels?.GetValueOrDefault(current));
         return new Finding
         {
             Id = rule.Id,
@@ -33,7 +34,10 @@ public static class RegistryRuleEvaluator
             Severity = rule.Severity,
             // Valeur absente et règle non respectée : c'est le réglage par défaut de Windows qui s'applique. « absente », lu après
             // « Constaté : », se comprenait « déjà retiré », donc à l'envers.
-            Current = current ?? (compliant ? T("absente") : T("réglage de Windows par défaut")),
+            Current = label ?? current ?? (compliant ? T("absente") : T("réglage de Windows par défaut")),
+            // Une marque « voulu » garde la valeur lue, pas son libellé : elle vaut dans toutes les langues, et tombe si la valeur change.
+            FormerCurrent = label is null ? null : current,
+            State = new WantedState(current is null ? "absent" : "=" + current),
             Expected = T(rule.ExpectedLabel),
             Explanation = T(rule.Explanation),
             Advice = compliant ? null : Optional(rule.Advice),

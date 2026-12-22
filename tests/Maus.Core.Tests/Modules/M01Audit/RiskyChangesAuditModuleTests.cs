@@ -204,7 +204,15 @@ public class RiskyChangesAuditModuleTests
         }
 
         Assert.Equal(Severity.Critical, findings.Single(f => f.Id == "M01.defender-realtime").Severity);
-        Assert.Contains("stratégie", findings.Single(f => f.Id == "M01.defender-realtime").Current, StringComparison.Ordinal);
+        Assert.Equal("coupée par un réglage imposé à Windows", findings.Single(f => f.Id == "M01.defender-realtime").Current);
+        Assert.EndsWith("DisableRealtimeMonitoring = 1.", findings.Single(f => f.Id == "M01.defender-realtime").Explanation, StringComparison.Ordinal);
+
+        // L'accueil simple n'affiche que la première phrase : sans nom technique.
+        Assert.Equal("Microsoft Defender est coupé par un réglage imposé à Windows.", Maus.Core.Simple.SimpleVerdict.WhyOf(findings.Single(f => f.Id == "M01.defender-realtime")));
+
+        var updates = findings.Single(f => f.Id == "M01.wu-auto-update");
+        Assert.Equal(("mises à jour automatiques bloquées", "mises à jour automatiques autorisées (stratégie absente)"), (updates.Current, updates.Expected));
+        Assert.Equal("coupé pour : réseau public (café, hôtel) (réglage imposé à Windows)", findings.Single(f => f.Id == "M01.firewall").Current);
         Assert.True(findings.Single(f => f.Id == "M01.defender-realtime").Fixable);
         Assert.False(findings.Single(f => f.Id == "M01.defender-tamper").Fixable);
         var exclusions = findings.Single(f => f.Id == "M01.defender-exclusions").Current!;
@@ -515,7 +523,8 @@ public class RiskyChangesAuditModuleTests
         policy.Registry.Set(Hklm, @"SOFTWARE\Policies\Microsoft\WindowsFirewall\StandardProfile", "EnableFirewall", 0);
         var byPolicy = await policy.RunAsync("M01.firewall");
         Assert.Equal(FindingStatus.Problem, byPolicy.Status);
-        Assert.Contains("stratégie", byPolicy.Current, StringComparison.Ordinal);
+        Assert.Contains("réglage imposé", byPolicy.Current, StringComparison.Ordinal);
+        Assert.Contains("EnableFirewall = 0", byPolicy.Explanation, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -790,6 +799,26 @@ public class RiskyChangesAuditModuleTests
         Assert.Equal(FindingStatus.Unknown, findings.Single(f => f.Id == "M01.wu-target-version").Status);
         Assert.Equal(FindingStatus.Unknown, findings.Single(f => f.Id == "M01.smartscreen").Status);
         Assert.Equal(34, findings.Count);
+    }
+
+    [Fact]
+    public async Task Residual_policies_to_review_are_all_listed()
+    {
+        var pc = new M01Pc();
+        var names = Enumerable.Range(1, 23).Select(i => $"Reglage{i:00}").ToList();
+        foreach (var name in names)
+        {
+            pc.Registry.Set(Hklm, M01Pc.Policies + @"\Windows\Explorer", name, 1);
+        }
+
+        var finding = await pc.RunAsync("M01.residual-policies");
+
+        Assert.All(names, name => Assert.Contains(@"Windows\Explorer\" + name, finding.Explanation, StringComparison.Ordinal));
+        Assert.True(finding.ExplanationHasPcData);
+
+        // « Constaté » garde les cinq premières : les marques « voulu » le comparent mot pour mot.
+        Assert.StartsWith("23 valeur(s) : ", finding.Current, StringComparison.Ordinal);
+        Assert.EndsWith("et 18 autre(s)", finding.Current, StringComparison.Ordinal);
     }
 
     [Fact]

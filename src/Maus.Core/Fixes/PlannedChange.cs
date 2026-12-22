@@ -33,6 +33,12 @@ public sealed record PlannedChange
     /// <summary>Constat corrigé, s'il diffère de <see cref="Id"/> (un constat peut donner plusieurs corrections, par exemple une par service).</summary>
     public string? FindingId { get; init; }
 
+    /// <summary>
+    /// Corrections que celle-ci accompagne (leurs <see cref="Id"/>) : sans aucune d'elles, elle ne sert à rien et n'est pas appliquée
+    /// (<see cref="FollowingChanges"/>). Vide pour une correction ordinaire.
+    /// </summary>
+    public IReadOnlyList<string> Follows { get; init; } = [];
+
     /// <summary>Libellé court de l'action (« Masquer le bouton Vue des tâches »).</summary>
     public required string Title { get; init; }
 

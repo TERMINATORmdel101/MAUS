@@ -191,8 +191,10 @@ public sealed partial class GpuDriverModule : Fixes.IFixableModule
             current += T(" (version Windows {0})", windowsVersion);
         }
 
+        string? formerCurrent = null;
         if (date is not null)
         {
+            formerCurrent = current + T(", du {0}", FormatDate(CimDateTime.FormerDay(date.Value, context.TimeZone)));
             current += T(", du {0}", FormatDate(date.Value));
         }
 
@@ -246,6 +248,7 @@ public sealed partial class GpuDriverModule : Fixes.IFixableModule
             Status = status,
             Severity = Severity.Low,
             Current = current,
+            FormerCurrent = formerCurrent,
             Expected = expected,
             Explanation = explanation,
             Advice = advice,

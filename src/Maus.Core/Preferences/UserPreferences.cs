@@ -52,7 +52,8 @@ public enum OverlayCorner
 /// Constat marqué « voulu » par l'utilisateur. Il est lié à la valeur constatée ce jour-là, écrite dans la langue
 /// de MAUS à ce moment-là : si la situation change, MAUS le signale de nouveau.
 /// </summary>
-public sealed record Acknowledgement(string FindingId, string? Current, DateTimeOffset At, string? Language = null)
+/// <param name="State">Situation comparée à la place du texte quand le constat en donne une (<see cref="Finding.State"/>) ; <c>null</c> sinon, et pour une marque plus ancienne.</param>
+public sealed record Acknowledgement(string FindingId, string? Current, DateTimeOffset At, string? Language = null, WantedState? State = null)
 {
     /// <summary>Longueur la plus grande d'une valeur gardée, celle que le moteur accepte (<c>prefs.save</c>).</summary>
     public const int MaxCurrentLength = 2000;
@@ -205,7 +206,7 @@ public sealed record UserPreferences
         ArgumentNullException.ThrowIfNull(finding);
         return this with
     {
-        Acknowledged = [.. Acknowledged.Where(a => a.FindingId != finding.Id), new Acknowledgement(finding.Id, Acknowledgement.Bounded(finding.Current), now, Localization.Texts.Language)],
+        Acknowledged = [.. Acknowledged.Where(a => a.FindingId != finding.Id), new Acknowledgement(finding.Id, Acknowledgement.Bounded(finding.Current), now, Localization.Texts.Language, StateOf(finding) is { } state ? state with { Gap = WantedGap.AnyIncrease } : null)],
     };
     }
 
@@ -218,14 +219,33 @@ public sealed record UserPreferences
     /// Marque valable pour ce constat, c'est-à-dire posée sur la même valeur constatée, mot pour mot. Une marque posée quand
     /// MAUS était dans une autre langue ne vaut donc pas pour une valeur écrite autrement : rien ne permet de dire que la
     /// situation est la même, le constat est de nouveau signalé (<see cref="OtherLanguageMarkFor"/>) jusqu'à ce que
-    /// l'utilisateur le marque de nouveau, avec la confirmation du moteur.
+    /// l'utilisateur le marque de nouveau, avec la confirmation du moteur. Quand la marque et le constat donnent leur
+    /// situation (<see cref="Finding.State"/>), c'est elle qui est comparée, dans toutes les langues ; à situation de même nature, le
+    /// même verdict écrit mot pour mot tient toujours.
     /// </summary>
     public Acknowledgement? AcknowledgementFor(Finding finding)
     {
         ArgumentNullException.ThrowIfNull(finding);
-        var current = Acknowledgement.Bounded(finding.Current);
-        return Acknowledged.FirstOrDefault(a => a.FindingId == finding.Id && string.Equals(a.Current, current, StringComparison.Ordinal));
+        return Acknowledged.FirstOrDefault(a => a.FindingId == finding.Id && IsSameSituation(a, finding));
     }
+
+    private static bool IsSameSituation(Acknowledgement mark, Finding finding)
+    {
+        var current = Acknowledgement.Bounded(finding.Current);
+        if (mark.State is { } marked && StateOf(finding) is { } state)
+        {
+            return string.Equals(marked.Key, state.Key, StringComparison.Ordinal)
+                && (state.HoldsSince(marked.Value) || (current is not null && string.Equals(mark.Current, current, StringComparison.Ordinal)));
+        }
+
+        return string.Equals(mark.Current, current, StringComparison.Ordinal)
+            || (finding.FormerCurrent is { } former && string.Equals(mark.Current, Acknowledgement.Bounded(former), StringComparison.Ordinal))
+            || FormerCurrentTexts.Match(mark, current);
+    }
+
+    /// <summary>Situation du constat, verdict compris : passer d'orange à rouge n'est jamais la même situation.</summary>
+    private static WantedState? StateOf(Finding finding) =>
+        finding.State is { } state ? state with { Key = Acknowledgement.Bounded(finding.Status + "|" + state.Key)! } : null;
 
     /// <summary>Marque de ce constat posée dans une autre langue de MAUS, qui ne s'applique pas à la valeur lue ; sinon <c>null</c>.</summary>
     public Acknowledgement? OtherLanguageMarkFor(Finding finding)

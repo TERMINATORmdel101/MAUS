@@ -66,7 +66,7 @@ internal static class PreferenceCommands
         }
 
         output.WriteLine($"{finding.Title} : {finding.Current} ({Labels.Of(finding.Status)})");
-        output.WriteLine(T("MAUS ne le signalera plus tant que cette valeur ne change pas."));
+        output.WriteLine(T("MAUS ne le signalera plus tant que la situation ne change pas."));
         // Comme la fenêtre et le moteur : toujours une question, sauf --yes.
         var question = finding.Status == FindingStatus.Problem
             ? T("C'est un problème de sécurité ou de fiabilité. Le marquer « voulu » quand même ? (o/N) ")

@@ -598,6 +598,32 @@ public class BiosModuleTests
 
     private static Finding Single(IReadOnlyList<Finding> findings, string id) => findings.Single(f => f.Id == id);
 
+    /// <summary>L'âge du BIOS change tous les mois sans que rien n'ait changé : la marque suit la version et la date.</summary>
+    [Fact]
+    public async Task A_mark_on_the_bios_age_holds_as_time_goes_by_and_ends_with_another_bios()
+    {
+        async Task<Finding> AgeAsync(DateTime date, int monthsLater, int offset = 2) => Single(await Detect(Context(MsiDesktop, biosDate: date) with
+        {
+            Now = new DateTimeOffset(2026, 9, 24, 12, 0, 0, TimeSpan.FromHours(offset)).AddMonths(monthsLater),
+            TimeZone = TimeZoneInfo.CreateCustomTimeZone("essai" + offset, TimeSpan.FromHours(offset), "essai", "essai"),
+        }), "M08.bios-age");
+        var date = new DateTime(2024, 6, 7);
+        var marked = await AgeAsync(date, 0);
+        var preferences = Maus.Core.Preferences.UserPreferences.Default.Acknowledge(marked, DateTimeOffset.UnixEpoch);
+        var later = await AgeAsync(date, 2);
+
+        Assert.NotEqual(marked.Current, later.Current);
+        Assert.NotNull(preferences.AcknowledgementFor(later));
+        Assert.Null(preferences.AcknowledgementFor(await AgeAsync(new DateTime(2024, 8, 1), 0)));
+
+        // Marque d'une version précédente, posée à l'ouest de Greenwich : elle portait la veille.
+        var old = Maus.Core.Preferences.UserPreferences.Default with { Acknowledged = [new("M08.bios-age", "version 1.D0, du 06/06/2024 (2 ans et 3 mois)", DateTimeOffset.UnixEpoch, "fr")] };
+        var west = await AgeAsync(date, 0, offset: -3);
+        Assert.Contains("07/06/2024", west.Current, StringComparison.Ordinal);
+        Assert.NotNull(old.AcknowledgementFor(west));
+        Assert.Null(old.AcknowledgementFor(await AgeAsync(date, 0)));
+    }
+
     private static AuditContext Context(
         HardwareProfile hardware,
         DateTime? biosDate = null,
