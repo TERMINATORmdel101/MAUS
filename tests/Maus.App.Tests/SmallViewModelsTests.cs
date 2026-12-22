@@ -336,6 +336,102 @@ public sealed class SmallViewModelsTests
         Assert.StartsWith("Le benchmark n'a pas pu démarrer", await End("RunBenchmarkAsync"), StringComparison.Ordinal);
     });
 
+    private static Maus.Core.Workshop.SpaceNode SpaceFolder(string name, long bytes, bool unreadable = false, bool online = false) =>
+        new() { Path = @"X:\" + name, Name = name, Bytes = bytes, Inaccessible = unreadable, Online = online };
+
+    [Fact]
+    public void A_long_folder_ends_with_the_sum_of_what_is_not_shown() => UiThread.Run(async () =>
+    {
+        using var bench = new TestBench();
+        using var workshop = new WorkshopViewModel((_, _) => true, bench.Store) { ReadDrives = () => [] };
+        workshop.Stop();
+        workshop.Drive = new TestOption<string>("X:", @"X:\");
+
+        async Task<IReadOnlyList<SpaceEntryViewModel>> Rows(int folders, long smallFiles, int unread = 0)
+        {
+            var root = new Maus.Core.Workshop.SpaceNode { Path = @"X:\", Name = "X:", OtherBytes = smallFiles, OtherFiles = smallFiles > 0 ? 12 : 0 };
+            root.Folders.AddRange(Enumerable.Range(1, folders).Select(i => SpaceFolder($"d{i}", (1L << 20) + i)));
+            root.Folders.AddRange(Enumerable.Range(1, unread).Select(i => SpaceFolder($"ferme{i}", 0, unreadable: true)));
+            root.Bytes = smallFiles + root.Folders.Sum(f => f.Bytes);
+            bench.Fake.Answers["ScanSpaceAsync"] = _ => new Maus.Core.Workshop.SpaceReport(root, [], 12, 3, 0, TimeSpan.FromSeconds(2));
+            await Call(workshop, "ScanAsync");
+            Assert.Equal(root.Bytes, workshop.SpaceEntries.Sum(e => e.Bytes));
+            return [.. workshop.SpaceEntries];
+        }
+
+        var rows = await Rows(250, 0);
+        Assert.Equal(201, rows.Count);
+        Assert.Equal("d250", rows[0].Name);
+        Assert.Equal("50 autres éléments, plus petits", rows[^1].Name);
+        Assert.False(rows[^1].CanOpen);
+
+        // Les petits fichiers gardent leur ligne, à son rang : en dernier avant le résumé, ou en tête s'ils pèsent le plus.
+        rows = await Rows(250, 10);
+        Assert.Equal("12 petits fichiers", rows[^2].Name);
+        Assert.Equal("50 autres éléments, plus petits", rows[^1].Name);
+        Assert.Equal("12 petits fichiers", (await Rows(250, 1L << 30))[0].Name);
+
+        Assert.Equal(201, (await Rows(201, 0)).Count(e => e.CanOpen));
+        Assert.Equal(200, (await Rows(200, 0)).Count);
+
+        // Un dossier non lu a une taille inconnue : il reste montré, jamais rangé parmi les plus petits.
+        rows = await Rows(250, 10, unread: 1);
+        Assert.Equal("ferme1 (illisible)", rows[^2].Name);
+        Assert.Equal("50 autres éléments, plus petits", rows[^1].Name);
+        rows = await Rows(250, 0, unread: 230);
+        Assert.Equal(200, rows.Count(e => e.Name.EndsWith("(illisible)", StringComparison.Ordinal)));
+        Assert.Equal("30 autres dossiers non comptés", rows[^2].Name);
+        Assert.Equal("50 autres éléments, plus petits", rows[^1].Name);
+    });
+
+    [Fact]
+    public void A_scan_says_what_it_did_not_count() => UiThread.Run(async () =>
+    {
+        using var bench = new TestBench();
+        using var workshop = new WorkshopViewModel((_, _) => true, bench.Store) { ReadDrives = () => [] };
+        workshop.Stop();
+        workshop.Drive = new TestOption<string>("X:", @"X:\");
+        var root = new Maus.Core.Workshop.SpaceNode { Path = @"X:\", Name = "X:", Bytes = 100L << 30, OtherBytes = 100L << 30, OtherFiles = 12 };
+        root.Folders.AddRange([SpaceFolder("ferme", 0, unreadable: true), SpaceFolder("nuage", 0, online: true)]);
+        const string store = @"X:\ProgramData\Microsoft\Windows\CapabilityAccessManager";
+        bench.Fake.Answers["ScanSpaceAsync"] = _ => new Maus.Core.Workshop.SpaceReport(root, [], 12, 3, 1, TimeSpan.FromSeconds(2), Online: 1, Used: 150L << 30, UnreadStore: store);
+
+        await Call(workshop, "ScanAsync");
+
+        Assert.Contains("1 dossier(s) synchronisé(s) non compté(s)", workshop.ScanStatus, StringComparison.Ordinal);
+        Assert.Contains("Compté : 100 Go. Occupé selon Windows : 150 Go. Les deux ne tombent jamais juste", workshop.ScanStatus, StringComparison.Ordinal);
+        Assert.Contains(store, workshop.ScanStatus, StringComparison.Ordinal);
+        Assert.Contains("MAUS ne supprime rien", workshop.ScanStatus, StringComparison.Ordinal);
+        Assert.Contains(workshop.SpaceEntries, e => e.Name == "nuage (synchronisé, non compté)");
+        Assert.Contains(workshop.SpaceEntries, e => e.Name == "ferme (illisible)");
+    });
+
+    [Fact]
+    public void Each_card_keeps_its_own_highest_temperature()
+    {
+        static Maus.Core.Workshop.SensorSnapshot Cards(double? first, double? second) => new()
+        {
+            At = DateTimeOffset.Now,
+            Gpus =
+            [
+                new Maus.Core.Workshop.GpuSensor("Carte A", null, first, null, null, null, null, null, null, null),
+                new Maus.Core.Workshop.GpuSensor("Carte B", null, second, null, null, null, null, null, null, null),
+            ],
+        };
+        UiThread.Run(() =>
+        {
+            var live = new LiveViewModel();
+            live.Add(Cards(null, null));
+            Assert.Empty(live.TakePeakGpus());
+            live.Add(Cards(50, 71));
+            live.Add(Cards(60, 40));
+            live.Add(Cards(null, null));
+            Assert.Equal(new Dictionary<string, double> { ["Carte A"] = 60, ["Carte B"] = 71 }, live.TakePeakGpus());
+            Assert.Empty(live.TakePeakGpus());
+            return Task.CompletedTask;
+        });
+    }
+
     private sealed class FakePinger : Maus.Core.Workshop.IPinger
     {
         public Task<double?> PingAsync(System.Net.IPAddress address, TimeSpan timeout, CancellationToken cancellationToken) => Task.FromResult<double?>(12);

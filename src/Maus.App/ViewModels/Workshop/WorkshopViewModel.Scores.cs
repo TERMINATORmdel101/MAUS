@@ -48,14 +48,14 @@ public sealed partial class WorkshopViewModel
         [
             .. ScoreHistory.Load(),
             .. BenchmarkHistory.CreateHealth().Load().Where(e => ScoreTrends.IsWeeklyHealth(e.Kind)),
-            .. BenchmarkHistory.CreateMeasures().Load(),
+            .. MeasureHistory.PerCard(BenchmarkHistory.CreateMeasures().Load()),
         ];
         var selected = ScoreKind?.Value;
         ScoreKinds.Clear();
         foreach (var kind in ScoreTrends.Kinds(_scoreEntries))
         {
             // Une mesure (disque, batterie, température) porte son nom dans sa dernière entrée.
-            var label = MeasureHistory.IsMeasure(kind) ? _scoreEntries.Last(e => e.Kind == kind).Detail ?? kind : ScoreTrends.Label(kind);
+            var label = MeasureHistory.IsMeasure(kind) ? MeasureHistory.Label(_scoreEntries.Last(e => e.Kind == kind)) : ScoreTrends.Label(kind);
             ScoreKinds.Add(new TestOption<string>(label, kind));
         }
 
@@ -76,7 +76,7 @@ public sealed partial class WorkshopViewModel
 
         var series = ScoreTrends.Series(_scoreEntries, kind.Value);
         ScoreSeries = series.Select(e => e.Score).ToList();
-        ScoreTrend = ScoreTrends.Describe(series);
+        ScoreTrend = ScoreTrends.DescribeCurve(_scoreEntries, kind.Value);
         foreach (var entry in series.AsEnumerable().Reverse().Take(10))
         {
             var detail = !MeasureHistory.IsMeasure(entry.Kind) && entry.Detail is { Length: > 0 } text ? " · " + text : string.Empty;

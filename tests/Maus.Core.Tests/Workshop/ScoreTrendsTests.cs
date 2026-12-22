@@ -1,3 +1,5 @@
+using Maus.Core.Modules.M11Health;
+using Maus.Core.Platform;
 using Maus.Core.Workshop;
 
 namespace Maus.Core.Tests.Workshop;
@@ -215,6 +217,124 @@ public class ScoreTrendsTests
 
         Assert.Equal([ScoreTrends.WeeklyHealthKind, "ram", ScoreTrends.PreviousWeeklyHealthKind], ScoreTrends.Kinds(entries));
         Assert.Equal([ScoreTrends.PreviousWeeklyHealthKind], ScoreTrends.Kinds(entries.Take(2)));
+    }
+
+    private static BenchmarkEntry Wear(double value, int day, string? item, string label) =>
+        new("measure:M11.disk-0-nvme:wear", value, true, Day.AddDays(day), label, Item: item);
+
+    [Fact]
+    public void A_replaced_disk_starts_its_own_curve()
+    {
+        BenchmarkEntry[] entries = [Wear(39, 0, "SSD A", "Santé : SSD A"), Wear(40, 1, "SSD A", "Santé : SSD A"), Wear(0, 2, "SSD B", "Santé : SSD B"), Wear(1, 30, "SSD B", "Santé : SSD B")];
+        var kind = entries[0].Kind;
+
+        Assert.Equal([0.0, 1.0], ScoreTrends.Series(entries, kind).Select(e => e.Score));
+        Assert.DoesNotContain("40", ScoreTrends.Describe(ScoreTrends.Series(entries, kind)), StringComparison.Ordinal);
+
+        // Le texte entier : une phrase finie, puis la note, avec une seule mesure du nouveau disque comme avec deux.
+        const string note = " D'autres mesures portent sur une autre pièce : elles ne sont ni montrées ni comparées.";
+        Assert.Equal($"0 % le {entries[2].At.LocalDateTime:d}." + note, ScoreTrends.DescribeCurve(entries[..3], kind));
+        Assert.EndsWith("(+1 point)." + note, ScoreTrends.DescribeCurve(entries, kind), StringComparison.Ordinal);
+        var steady = ScoreTrends.DescribeCurve([.. entries[..3], Wear(0, 30, "SSD B", "Santé : SSD B")], kind);
+        Assert.EndsWith($"Aucun changement depuis le {entries[2].At.LocalDateTime:d}." + note, steady, StringComparison.Ordinal);
+        Assert.False(BenchmarkHistory.AreComparable(entries[1], entries[2]));
+
+        // Le numéro revient au premier disque : sa courbe reprend où elle en était.
+        Assert.Equal([39.0, 40.0, 41.0], ScoreTrends.Series([.. entries, Wear(41, 31, "SSD A", "Santé : SSD A")], kind).Select(e => e.Score));
+        Assert.Equal(ScoreTrends.Describe(entries[..2]), ScoreTrends.DescribeCurve(entries[..2], kind));
+        Assert.Equal("Pas encore de résultat.", ScoreTrends.DescribeCurve([], kind));
+    }
+
+    [Fact]
+    public void A_measure_kept_without_a_name_is_judged_on_its_label()
+    {
+        // Même disque, noté dans une autre langue avant que MAUS ne garde son nom : la courbe continue.
+        Assert.Equal(2, ScoreTrends.Series([Wear(3, 0, null, "Health: SSD A (wear)"), Wear(4, 9, "SSD A", "Santé : SSD A (usure)")], Wear(0, 0, null, "").Kind).Count);
+
+        // Un autre disque, d'après le libellé.
+        Assert.Single(ScoreTrends.Series([Wear(40, 0, null, "Santé : SSD A (usure)"), Wear(0, 9, "SSD B", "Santé : SSD B (usure)")], Wear(0, 0, null, "").Kind));
+
+        // Aucun nom nulle part, ou nom que Windows ne donne plus : rien ne les sépare.
+        Assert.Equal(2, ScoreTrends.Series([Wear(3, 0, null, "Santé : SSD A"), Wear(4, 9, null, "Santé : sans nom")], Wear(0, 0, null, "").Kind).Count);
+        Assert.Equal(2, ScoreTrends.Series([Wear(3, 0, "SSD A", "Santé : SSD A"), Wear(4, 9, null, "Santé : sans nom")], Wear(0, 0, null, "").Kind).Count);
+
+    }
+
+    private static BenchmarkEntry Card(double celsius, int day, string? name) =>
+        MeasureHistory.Peak("gpu", "Carte graphique : température maximale", celsius, Day.AddDays(day), name);
+
+    /// <summary>Courbes des cartes graphiques : libellé, puis températures.</summary>
+    private static List<string> Curves(params BenchmarkEntry[] entries)
+    {
+        var cards = MeasureHistory.PerCard(entries);
+        return ScoreTrends.Kinds(cards).Select(kind =>
+        {
+            Assert.Equal("°C", ScoreTrends.Unit(kind));
+            Assert.DoesNotContain("autre pièce", ScoreTrends.DescribeCurve(cards, kind), StringComparison.Ordinal);
+            return MeasureHistory.Label(cards.Last(e => e.Kind == kind)) + " = " + string.Join(' ', ScoreTrends.Series(cards, kind).Select(e => e.Score));
+        }).ToList();
+    }
+
+    [Fact]
+    public void Two_cards_keep_their_own_curve_whichever_is_the_hottest()
+    {
+        const string label = "Carte graphique : température maximale";
+
+        Assert.Equal([label + " · Carte A = 70 60 75", label + " · Carte B = 50 65 55"],
+            Curves(Card(70, 0, "Carte A"), Card(50, 0, "Carte B"), Card(60, 1, "Carte A"), Card(65, 1, "Carte B"), Card(75, 2, "Carte A"), Card(55, 2, "Carte B")));
+
+        // Notées sans nom : elles suivent la première carte nommée, même remplacée plus tard.
+        Assert.Equal([label + " · Carte A = 70 72", label + " · Carte B = 60"], Curves(Card(70, 0, null), Card(72, 1, "Carte A"), Card(60, 2, "Carte B")));
+
+        // Deux cartes nommées le même jour : rien ne dit laquelle les anciennes mesures concernent.
+        Assert.Equal([label + " = 70 71", label + " · Carte A = 72", label + " · Carte B = 40"],
+            Curves(Card(70, 0, null), Card(71, 1, null), Card(72, 2, "Carte A"), Card(40, 2, "Carte B")));
+        Assert.Equal([label + " = 70 71"], Curves(Card(70, 0, null), Card(71, 1, null)));
+    }
+
+    [Fact]
+    public void A_curve_names_its_piece_once()
+    {
+        Assert.Equal("Santé : SSD A (usure)", MeasureHistory.Label(Wear(1, 0, "SSD A", "Santé : SSD A (usure)")));
+        Assert.Equal("Processeur : température maximale", MeasureHistory.Label(MeasureHistory.Peak("cpu", "Processeur : température maximale", 80, Day)));
+    }
+
+    [Fact]
+    public async Task A_disk_name_that_does_not_come_in_time_is_left_out()
+    {
+        Assert.Equal("SSD A", await MeasureHistory.WithinAsync(Task.FromResult<string?>("SSD A"), TimeSpan.FromSeconds(30)));
+        Assert.Null(await MeasureHistory.WithinAsync(new TaskCompletionSource<string?>().Task, TimeSpan.FromMilliseconds(20)));
+    }
+
+    [Fact]
+    public void Disk_speeds_of_different_test_sizes_or_disks_are_not_compared()
+    {
+        BenchmarkEntry Speed(double score, int day, long? gigabytes, string? disk = "SSD A") =>
+            new(ScoreTrends.DiskKind(@"C:\"), score, true, Day.AddDays(day), @"C:\", Item: disk, TestBytes: gigabytes << 30);
+
+        var sizes = ScoreTrends.Describe([Speed(3000, 0, 1), Speed(1000, 1, 4)]);
+        Assert.DoesNotContain("→", sizes, StringComparison.Ordinal);
+        Assert.Contains("n'ont pas la même taille", sizes, StringComparison.Ordinal);
+        Assert.Contains("3000 → 3100", ScoreTrends.Describe([Speed(3000, 0, 1), Speed(1000, 1, 4), Speed(3100, 2, 1)]), StringComparison.Ordinal);
+        Assert.Contains("→", ScoreTrends.Describe([Speed(3000, 0, null, null), Speed(3100, 1, 1)]), StringComparison.Ordinal);
+        Assert.Single(ScoreTrends.Series([Speed(500, 0, 1), Speed(3000, 1, 1, "SSD B")], ScoreTrends.DiskKind(@"C:\")));
+        Assert.Equal("4 Go", ScoreTrends.Conditions(Speed(1, 0, 4)));
+    }
+
+    [Fact]
+    public void The_disk_behind_a_letter_is_named_when_windows_says_it()
+    {
+        var cim = new FakeCim()
+            .Answer(HardwareHealthModule.PartitionQuery, CimScopes.Storage, Row(("DiskNumber", 0u), ("DriveLetter", 'C')), Row(("DiskNumber", 1u), ("DriveLetter", 'D')), Row(("DiskNumber", 7u), ("DriveLetter", 'E')))
+            .Answer(HardwareHealthModule.DiskQuery, CimScopes.Storage, Row(("DeviceId", "0"), ("FriendlyName", "SSD A ")), Row(("DeviceId", "1"), ("FriendlyName", " ")));
+
+        Assert.Equal("SSD A", MeasureHistory.DiskOf(@"C:\", cim));
+        Assert.Null(MeasureHistory.DiskOf(@"D:\", cim));
+        Assert.Null(MeasureHistory.DiskOf(@"E:\", cim));
+        Assert.Null(MeasureHistory.DiskOf(@"F:\", cim));
+        Assert.Null(MeasureHistory.DiskOf(@"C:\", new FakeCim()));
+
+        static Dictionary<string, object?> Row(params (string Name, object? Value)[] values) => values.ToDictionary(v => v.Name, v => v.Value);
     }
 
     [Fact]

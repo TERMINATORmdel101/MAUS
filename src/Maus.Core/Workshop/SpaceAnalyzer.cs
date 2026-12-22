@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Text.Json.Serialization;
+using Maus.Core.Platform;
 using static Maus.Core.Localization.Texts;
 
 namespace Maus.Core.Workshop;
@@ -41,13 +42,24 @@ public sealed class SpaceNode
     /// <summary>Dossier illisible (droits) : sa taille réelle est inconnue.</summary>
     [JsonInclude]
     public bool Inaccessible { get; internal set; }
+
+    /// <summary>Dossier synchronisé que MAUS n'ouvre pas : le lister pourrait interroger un service en ligne.</summary>
+    [JsonInclude]
+    public bool Online { get; internal set; }
+
+    /// <summary>Dossier non lu, quelle qu'en soit la raison : ses 0 octet ne sont pas une mesure.</summary>
+    [JsonIgnore]
+    public bool IsUnread => Inaccessible || Online;
 }
 
-public sealed record SpaceReport(SpaceNode Root, IReadOnlyList<SpaceFile> Largest, long Files, long Folders, int Inaccessible, TimeSpan Duration);
+/// <param name="Online">Dossiers synchronisés non lus (<see cref="SpaceNode.Online"/>).</param>
+/// <param name="Used">Place occupée selon Windows, lue dans la même analyse ; <c>null</c> si elle porte sur un dossier, ou si Windows ne répond pas.</param>
+/// <param name="UnreadStore">Dossier de la base des autorisations d'accès, quand il a refusé la lecture (<see cref="SpaceHints.GapNote"/>).</param>
+public sealed record SpaceReport(SpaceNode Root, IReadOnlyList<SpaceFile> Largest, long Files, long Folders, int Inaccessible, TimeSpan Duration, int Online = 0, long? Used = null, string? UnreadStore = null);
 
 /// <summary>
 /// « Qu'est-ce qui prend de la place ? » : parcours en lecture seule d'un lecteur ou d'un dossier. Les liens (jonctions) ne sont
-/// pas suivis, les fichiers OneDrive seulement en ligne comptent pour zéro, les dossiers illisibles sont signalés.
+/// pas suivis, un fichier seulement en ligne (OneDrive) compte pour la place qu'il prend sur le disque, les dossiers non lus sont signalés.
 /// </summary>
 public static class SpaceAnalyzer
 {
@@ -75,8 +87,64 @@ public static class SpaceAnalyzer
     /// <summary>Niveaux de dossiers transmis au plus : le JSON du canal s'arrête à 64 niveaux, et un dossier en prend deux.</summary>
     internal const int MaxChannelDepth = 25;
 
-    /// <summary>Attributs d'un fichier « à la demande » (OneDrive) : sa taille est en ligne, pas sur le disque.</summary>
-    private const FileAttributes CloudOnly = FileAttributes.Offline | (FileAttributes)0x40000 | (FileAttributes)0x400000;
+    /// <summary>
+    /// <c>FILE_ATTRIBUTE_RECALL_ON_OPEN</c> : l'élément n'existe pas sur le disque, l'ouvrir en ferait venir une partie. Cette valeur n'a ce
+    /// sens que dans la liste d'un dossier (Microsoft Learn, « File Attribute Constants »).
+    /// </summary>
+    private const FileAttributes RecallOnOpen = (FileAttributes)0x40000;
+
+    /// <summary><c>FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS</c> : lire ce fichier, ou lister ce dossier, en ferait venir une partie (même page).</summary>
+    private const FileAttributes RecallOnDataAccess = (FileAttributes)0x400000;
+
+    /// <summary>Attributs d'un fichier « à la demande » (OneDrive) : sa taille annoncée n'est pas celle qu'il prend sur le disque.</summary>
+    private const FileAttributes CloudOnly = FileAttributes.Offline | RecallOnOpen | RecallOnDataAccess;
+
+    /// <summary>
+    /// <c>IO_REPARSE_TAG_CLOUD</c> à <c>IO_REPARSE_TAG_CLOUD_F</c>, soit 0x9000001A à 0x9000F01A : « files managed by a sync engine such as
+    /// OneDrive » (Microsoft Learn, [MS-FSCC] « Reparse Tags »). Seuls les bits 12 à 15 changent de l'une à l'autre.
+    /// </summary>
+    private const uint CloudTag = 0x9000001A;
+    private const uint CloudTagMask = 0xFFFF0FFF;
+
+    /// <summary>
+    /// Bit « name surrogate » d'une étiquette : l'élément en désigne un autre (Microsoft Learn, « Reparse Point Tags »). C'est le cas du lien
+    /// symbolique (0xA000000C) et de la jonction (0xA0000003).
+    /// </summary>
+    private const uint NameSurrogate = 0x20000000;
+
+    /// <summary>Ce que l'analyse fait d'un dossier.</summary>
+    internal enum FolderKind
+    {
+        /// <summary>Dossier présent sur le disque : lu.</summary>
+        Local,
+
+        /// <summary>Lien ou jonction : jamais suivi, et rien à signaler, car son contenu est ailleurs.</summary>
+        Link,
+
+        /// <summary>Dossier que MAUS n'ouvre pas et signale : le lister pourrait interroger un service en ligne.</summary>
+        Online,
+    }
+
+    /// <param name="listed">Attributs donnés par la liste du dossier parent.</param>
+    /// <param name="now">Attributs et étiquette relus juste avant d'entrer ; <c>null</c> si Windows ne les donne pas.</param>
+    internal static FolderKind KindOf(FileAttributes listed, (FileAttributes Attributes, uint Tag)? now)
+    {
+        var current = now?.Attributes ?? listed;
+        if ((listed & RecallOnOpen) != 0 || ((listed | current) & RecallOnDataAccess) != 0)
+        {
+            return FolderKind.Online;
+        }
+
+        if (!current.HasFlag(FileAttributes.ReparsePoint))
+        {
+            return FolderKind.Local;
+        }
+
+        return now is not { Tag: var tag } ? FolderKind.Online
+            : (tag & NameSurrogate) != 0 ? FolderKind.Link
+            : (tag & CloudTagMask) == CloudTag ? FolderKind.Local
+            : FolderKind.Online;
+    }
 
     public static Task<SpaceReport> ScanAsync(string root, IProgress<long>? filesScanned = null, IReadOnlyCollection<string>? skip = null, CancellationToken cancellationToken = default) =>
         Task.Factory.StartNew(() => Scan(root, filesScanned, skip, cancellationToken), cancellationToken, TaskCreationOptions.LongRunning, TaskScheduler.Default);
@@ -109,14 +177,17 @@ public static class SpaceAnalyzer
     }
 
     /// <param name="skip">Dossiers à ne jamais lire (profils des autres comptes) : comptés comme illisibles.</param>
-    public static SpaceReport Scan(string root, IProgress<long>? filesScanned = null, IReadOnlyCollection<string>? skip = null, CancellationToken cancellationToken = default)
+    public static SpaceReport Scan(string root, IProgress<long>? filesScanned = null, IReadOnlyCollection<string>? skip = null, CancellationToken cancellationToken = default) =>
+        Scan(root, new FileProbe(), filesScanned, skip, cancellationToken);
+
+    internal static SpaceReport Scan(string root, IFileProbe probe, IProgress<long>? filesScanned = null, IReadOnlyCollection<string>? skip = null, CancellationToken cancellationToken = default)
     {
         var clock = Stopwatch.StartNew();
         var largest = new PriorityQueue<SpaceFile, long>();
-        var state = new ScanState(largest, filesScanned, cancellationToken) { Skip = skip ?? [] };
+        var state = new ScanState(largest, filesScanned, cancellationToken) { Skip = skip ?? [], Probe = probe };
         var full = Path.GetFullPath(root);
         var node = new SpaceNode { Path = full, Name = NameOf(full) };
-        Walk(node, state);
+        FileProbe.WithVisiblePlaceholders(() => Walk(node, state));
         var top = new List<SpaceFile>();
         while (largest.TryDequeue(out var file, out _))
         {
@@ -124,8 +195,32 @@ public static class SpaceAnalyzer
         }
 
         top.Reverse();
-        return new SpaceReport(node, top, state.Files, state.Folders, state.Inaccessible, clock.Elapsed);
+        return new SpaceReport(node, top, state.Files, state.Folders, state.Inaccessible, clock.Elapsed, state.Online, UsedOn(full), state.UnreadStore);
     }
+
+    /// <summary>Place occupée selon Windows sur un lecteur entier ; <c>null</c> pour un dossier.</summary>
+    internal static long? UsedOn(string root)
+    {
+        if (Path.GetPathRoot(root) != root)
+        {
+            return null;
+        }
+
+        try
+        {
+            // Quand les comptes ont un quota, DriveInfo donne la taille limitée au quota, mais la place libre de tout le disque : il ne sert
+            // que pour un lecteur dont Windows ne donne pas la taille entière.
+            var drive = new DriveInfo(root);
+            return FileProbe.VolumeSpace(root) is var (total, free) ? UsedOf(total, free) : UsedOf(drive.TotalSize, drive.TotalFreeSpace);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>Place occupée ; <c>null</c> si les deux mesures ne vont pas ensemble.</summary>
+    internal static long? UsedOf(long total, long free) => free >= 0 && total > free ? total - free : null;
 
     /// <summary>
     /// Profondeur de dossiers au plus (règle 1 : récursion bornée). Au-delà, le dossier est compté comme inaccessible : un
@@ -153,22 +248,48 @@ public static class SpaceAnalyzer
     /// <summary>
     /// Allège l'arbre avant de le passer par le canal du moteur : un lecteur ordinaire compte des centaines de milliers de
     /// dossiers, trop pour un seul message. Seuls les plus gros dossiers et fichiers restent ; les autres rejoignent « le
-    /// reste » de leur dossier parent, donc les tailles restent justes. Les dossiers illisibles restent signalés.
+    /// reste » de leur dossier parent, donc les tailles restent justes. Les dossiers non lus restent, avec ceux qui y mènent.
     /// </summary>
     public static void Compact(SpaceNode root, int maxEntries)
     {
         ArgumentNullException.ThrowIfNull(root);
         var threshold = BigFileBytes;
-        while (Visit(root, threshold, merge: false) > maxEntries && threshold < long.MaxValue / 2)
+        var leading = LeadingToUnread(root, maxEntries / 2);
+        while (Visit(root, threshold, leading, merge: false) > maxEntries && threshold < long.MaxValue / 2)
         {
             threshold *= 2;
         }
 
-        Visit(root, threshold, merge: true);
+        Visit(root, threshold, leading, merge: true);
+    }
+
+    /// <summary>
+    /// Dossiers qui en contiennent un non lu, à n'importe quel niveau. Aucun s'ils sont plus de <paramref name="max"/> : ils prendraient la
+    /// place des plus gros.
+    /// </summary>
+    private static HashSet<SpaceNode> LeadingToUnread(SpaceNode root, int max)
+    {
+        // Un parent vient toujours avant ses sous-dossiers : lue à l'envers, la liste donne les sous-dossiers d'abord.
+        var all = new List<SpaceNode> { root };
+        for (var i = 0; i < all.Count; i++)
+        {
+            all.AddRange(all[i].Folders);
+        }
+
+        var leading = new HashSet<SpaceNode>();
+        for (var i = all.Count - 1; i >= 0; i--)
+        {
+            if (all[i].Folders.Exists(f => f.IsUnread || leading.Contains(f)))
+            {
+                leading.Add(all[i]);
+            }
+        }
+
+        return leading.Count > max ? [] : leading;
     }
 
     /// <summary>Compte ce qui reste au seuil donné ; avec <paramref name="merge"/>, regroupe le reste dans le dossier parent.</summary>
-    private static long Visit(SpaceNode root, long threshold, bool merge)
+    private static long Visit(SpaceNode root, long threshold, HashSet<SpaceNode> leading, bool merge)
     {
         var kept = 0L;
         var pending = new Stack<(SpaceNode Node, int Depth)>();
@@ -176,7 +297,7 @@ public static class SpaceAnalyzer
         while (pending.Count > 0)
         {
             var (node, depth) = pending.Pop();
-            bool Keeps(SpaceNode folder) => depth < MaxChannelDepth && (folder.Bytes >= threshold || folder.Inaccessible);
+            bool Keeps(SpaceNode folder) => depth < MaxChannelDepth && (folder.Bytes >= threshold || folder.IsUnread || leading.Contains(folder));
             foreach (var folder in node.Folders)
             {
                 if (Keeps(folder))
@@ -236,31 +357,52 @@ public static class SpaceAnalyzer
         {
             node.Inaccessible = true;
             state.Inaccessible++;
+            state.UnreadStore ??= SpaceHints.IsAccessStore(node.Path) ? node.Path : null;
             return;
         }
 
         foreach (var entry in entries)
         {
-            // Liens et jonctions : jamais suivis ni comptés. Les fichiers en ligne de OneDrive, eux, ne sont pas des liens.
-            if (entry.LinkTarget is not null || (entry is DirectoryInfo && entry.Attributes.HasFlag(FileAttributes.ReparsePoint)))
-            {
-                continue;
-            }
-
+            var listed = entry.Attributes;
             if (entry is DirectoryInfo directory)
             {
-                var child = new SpaceNode { Path = directory.FullName, Name = directory.Name, Parent = node };
-                Walk(child, state, depth + 1);
+                // Relu juste avant d'entrer : sur un gros disque, la liste du parent peut dater de plusieurs minutes, et un dossier a pu
+                // devenir un lien entre-temps. Un dossier dont l'ouverture interrogerait un service en ligne n'est même pas relu.
+                var kind = KindOf(listed, listed.HasFlag(RecallOnOpen) ? null : state.Probe.Read(directory.FullName));
+                if (kind == FolderKind.Link)
+                {
+                    continue;
+                }
+
+                var child = new SpaceNode { Path = directory.FullName, Name = directory.Name, Parent = node, Online = kind == FolderKind.Online };
+                if (child.Online)
+                {
+                    state.Online++;
+                }
+                else
+                {
+                    Walk(child, state, depth + 1);
+                }
+
                 node.Folders.Add(child);
                 node.Bytes += child.Bytes;
                 node.Files += child.Files;
             }
             else if (entry is FileInfo file)
             {
+                // Un lien n'est ni suivi ni compté. LinkTarget ouvre le fichier : il n'est demandé que si la liste annonce un point de
+                // réanalyse, que tout lien porte.
+                if ((listed & (FileAttributes.ReparsePoint | RecallOnOpen)) == FileAttributes.ReparsePoint && file.LinkTarget is not null)
+                {
+                    continue;
+                }
+
                 long bytes;
                 try
                 {
-                    bytes = (file.Attributes & CloudOnly) != 0 ? 0 : file.Length;
+                    bytes = (listed & CloudOnly) == 0 ? file.Length
+                        : listed.HasFlag(RecallOnOpen) ? 0
+                        : state.Probe.BytesOnDisk(file.FullName) ?? 0;
                 }
                 catch (IOException)
                 {
@@ -310,17 +452,58 @@ public static class SpaceAnalyzer
 
         public IReadOnlyCollection<string> Skip { get; init; } = [];
 
+        public required IFileProbe Probe { get; init; }
+
         public long Files { get; set; }
 
         public long Folders { get; set; }
 
         public int Inaccessible { get; set; }
+
+        public int Online { get; set; }
+
+        public string? UnreadStore { get; set; }
     }
 }
 
 /// <summary>Explications des dossiers et fichiers volumineux bien connus : ce que c'est, et comment en libérer sans risque.</summary>
 public static class SpaceHints
 {
+    /// <summary>
+    /// Écart à partir duquel MAUS parle de la base des autorisations d'accès : 20 Go, valeur choisie par MAUS, sans source publiée. Un écart
+    /// plus petit est ordinaire (points de restauration, fichiers partagés).
+    /// </summary>
+    internal const long LargeGapBytes = 20L << 30;
+
+    /// <summary>
+    /// Dossier de <c>CapabilityAccessManager.db-wal</c>, qui peut atteindre des centaines de Go (PCWorld, « A Windows 11 bug can eat 500GB of
+    /// your storage », qui déconseille de supprimer le fichier et de retirer le service).
+    /// </summary>
+    internal static bool IsAccessStore(string path) =>
+        path.TrimEnd('\\').EndsWith(@"\ProgramData\Microsoft\Windows\CapabilityAccessManager", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Phrase à montrer sous le résultat quand la place occupée dépasse nettement ce qui a été compté et que la base des autorisations
+    /// d'accès n'a pas pu être lue ; <c>null</c> sinon. Elle ne conclut pas : MAUS ne connaît pas la taille de cette base.
+    /// </summary>
+    /// <param name="build">Numéro de Windows ; 0 s'il est inconnu, comme <paramref name="revision"/> : rien n'est alors dit des mises à jour.</param>
+    public static string? GapNote(SpaceReport report, int build, int revision)
+    {
+        ArgumentNullException.ThrowIfNull(report);
+        if (report is not { UnreadStore: { } store, Used: { } used } || used - report.Root.Bytes < LargeGapBytes)
+        {
+            return null;
+        }
+
+        var note = T("Plus de {0} Go occupés n'ont pas été comptés (seuil choisi par MAUS). Le dossier {1} peut être l'une des causes : MAUS ne peut pas le mesurer. Les points de restauration peuvent en être une autre. Ne supprimez rien dans ce dossier.", LargeGapBytes >> 30, store);
+
+        // « This update improves disk space usage for the CapabilityAccessManager.db-wal file » (support.microsoft.com, KB5095093, builds
+        // 26100.8737 et 26200.8737). Rien n'y est dit d'un fichier déjà gros, ni des autres versions de Windows.
+        return build is 26100 or 26200 && revision is > 0 and < 8737
+            ? note + " " + T("Il manque à ce PC une mise à jour de Windows qui améliore ce point. Elle ne réduit pas forcément un fichier déjà gros.")
+            : note;
+    }
+
     public static string? Describe(string path)
     {
         ArgumentNullException.ThrowIfNull(path);
@@ -344,6 +527,8 @@ public static class SpaceHints
             "steamapps" or "steamlibrary" => T("Jeux Steam. Désinstallez-les depuis Steam, jamais en supprimant le dossier."),
             "epic games" or "xboxgames" or "riot games" or "battle.net" or "ubisoft game launcher" or "ea games" => T("Jeux d'un lanceur. Désinstallez-les depuis le lanceur."),
             "installer" when lower.EndsWith(@"\windows\installer", StringComparison.Ordinal) => T("Copies des programmes installés, nécessaires pour les réparer ou les désinstaller. Ne rien supprimer à la main."),
+            "capabilityaccessmanager" or "capabilityaccessmanager.db-wal" when lower.Contains(@"\programdata\microsoft\windows\capabilityaccessmanager", StringComparison.Ordinal)
+                => T("Base de Windows pour les autorisations d'accès des applications. Elle peut devenir très grosse. Ne rien y supprimer, ne pas arrêter son service : installez les mises à jour de Windows."),
             "driverstore" => T("Réserve des pilotes de Windows. Ne rien supprimer à la main."),
             "onedrive" => T("Dossier OneDrive : les fichiers « disponibles en ligne seulement » ne prennent pas de place ici."),
             _ => null,

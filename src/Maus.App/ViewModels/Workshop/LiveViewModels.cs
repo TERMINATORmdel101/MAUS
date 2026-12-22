@@ -85,7 +85,7 @@ public sealed class LiveViewModel : ObservableObject
 {
     private readonly SensorHistory _history = new(90);
     private double? _peakCpu;
-    private double? _peakGpu;
+    private Dictionary<string, double> _peakGpus = new(StringComparer.Ordinal);
 
     /// <summary>Température la plus haute depuis le dernier appel, puis remise à zéro.</summary>
     public double? TakePeakCpu()
@@ -95,11 +95,12 @@ public sealed class LiveViewModel : ObservableObject
         return peak;
     }
 
-    public double? TakePeakGpu()
+    /// <summary>La même pour chaque carte graphique, d'après son nom (deux cartes du même nom partagent la plus haute).</summary>
+    public IReadOnlyDictionary<string, double> TakePeakGpus()
     {
-        var peak = _peakGpu;
-        _peakGpu = null;
-        return peak;
+        var peaks = _peakGpus;
+        _peakGpus = new(StringComparer.Ordinal);
+        return peaks;
     }
 
     public LiveViewModel()
@@ -183,8 +184,14 @@ public sealed class LiveViewModel : ObservableObject
 
         _history.Add(snapshot);
         _peakCpu = Math.Max(_peakCpu ?? double.MinValue, snapshot.CpuTemperatureC ?? double.MinValue) is var cpuPeak and > double.MinValue ? cpuPeak : null;
-        var gpuReading = snapshot.Gpus.Select(g => g.TemperatureC).Max();
-        _peakGpu = Math.Max(_peakGpu ?? double.MinValue, gpuReading ?? double.MinValue) is var gpuPeak and > double.MinValue ? gpuPeak : null;
+        foreach (var card in snapshot.Gpus)
+        {
+            if (card.TemperatureC is { } celsius && celsius > _peakGpus.GetValueOrDefault(card.Name, double.MinValue))
+            {
+                _peakGpus[card.Name] = celsius;
+            }
+        }
+
         Cpu.Update(Percent(snapshot.CpuPercent), snapshot.CpuMhz is { } mhz ? (mhz / 1000).ToString("0.00 ", Culture) + "GHz" : string.Empty, _history.Series(s => s.CpuPercent));
         var cpuMax = ThermalRules.CpuLimit(snapshot.CpuTjMaxC, CpuMaxC);
         var details = new List<string>();

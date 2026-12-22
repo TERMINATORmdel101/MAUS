@@ -132,9 +132,28 @@ public static class ScoreTrends
         };
     }
 
-    /// <summary>Scores d'un type, du plus ancien au plus récent (les 50 derniers).</summary>
-    public static IReadOnlyList<BenchmarkEntry> Series(IEnumerable<BenchmarkEntry> entries, string kind) =>
-        entries.Where(e => e.Kind == kind && e.Stable).OrderBy(e => e.At).TakeLast(50).ToList();
+    /// <summary>
+    /// Scores d'un type, du plus ancien au plus récent (les 50 derniers), pour la pièce mesurée en dernier : après un remplacement, la
+    /// courbe ne passe pas d'un disque à l'autre.
+    /// </summary>
+    public static IReadOnlyList<BenchmarkEntry> Series(IEnumerable<BenchmarkEntry> entries, string kind)
+    {
+        var all = AllOf(entries, kind);
+        return all.Where(e => BenchmarkHistory.IsSameItem(e, all[^1])).TakeLast(50).ToList();
+    }
+
+    private static List<BenchmarkEntry> AllOf(IEnumerable<BenchmarkEntry> entries, string kind) =>
+        entries.Where(e => e.Kind == kind && e.Stable).OrderBy(e => e.At).ToList();
+
+    /// <summary>Tendance de la courbe d'un type (<see cref="Describe"/>) ; dit aussi quand les mesures d'une autre pièce n'y sont pas.</summary>
+    public static string DescribeCurve(IReadOnlyCollection<BenchmarkEntry> entries, string kind)
+    {
+        var text = Describe(Series(entries, kind));
+        var all = AllOf(entries, kind);
+        return all.Exists(e => !BenchmarkHistory.IsSameItem(e, all[^1]))
+            ? (text.EndsWith('.') ? text : text + ".") + " " + T("D'autres mesures portent sur une autre pièce : elles ne sont ni montrées ni comparées.")
+            : text;
+    }
 
     /// <summary>
     /// Tendance du score de santé en une phrase simple, en points (et non en pourcentage) : « Score stable depuis le
@@ -182,7 +201,7 @@ public static class ScoreTrends
             : text;
     }
 
-    /// <summary>Durée et alimentation d'un test, quand elles sont notées : « 5 min · sur batterie » ; vide sinon.</summary>
+    /// <summary>Durée, taille et alimentation d'un test, quand elles sont notées : « 5 min · sur batterie » ; vide sinon.</summary>
     public static string Conditions(BenchmarkEntry entry)
     {
         ArgumentNullException.ThrowIfNull(entry);
@@ -191,6 +210,11 @@ public static class ScoreTrends
         if (entry.Duration is { } duration)
         {
             parts.Add(T("{0:0.#} min", duration.TotalMinutes));
+        }
+
+        if (entry.TestBytes is { } bytes)
+        {
+            parts.Add(T("{0:0.#} Go", bytes / 1073741824.0));
         }
 
         if (entry.OnBattery == true)

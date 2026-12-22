@@ -731,9 +731,10 @@ public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
                 history.Add(MeasureHistory.Peak("cpu", T("Processeur : température maximale"), cpu, now));
             }
 
-            if (Live.TakePeakGpu() is { } gpu)
+            // La même date pour toutes les cartes de cette ouverture : MeasureHistory.PerCard s'y fie.
+            foreach (var (card, celsius) in Live.TakePeakGpus())
             {
-                history.Add(MeasureHistory.Peak("gpu", T("Carte graphique : température maximale"), gpu, now));
+                history.Add(MeasureHistory.Peak("gpu", T("Carte graphique : température maximale"), celsius, now, card));
             }
         }
         catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException)

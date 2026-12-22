@@ -272,6 +272,13 @@ public sealed class AuditSnapshotsTests : IDisposable
         Assert.Empty(MeasureHistory.FromAudit(results, first, Day.AddHours(1)));
         Assert.Equal(2, MeasureHistory.FromAudit(results, first, Day.AddDays(1)).Count);
 
+        // Le nom de la pièce suit la mesure ; un disque remplacé le jour même est noté aussi.
+        ModuleResult[] Named(string item) => [results[0] with { Findings = [results[0].Findings[0] with { MeasuredItem = item, Title = item }] }];
+        var named = MeasureHistory.FromAudit(Named("SSD A"), [], Day);
+        Assert.All(named, e => Assert.Equal("SSD A", e.Item));
+        Assert.Empty(MeasureHistory.FromAudit(Named("SSD A"), named, Day.AddHours(1)));
+        Assert.Equal(2, MeasureHistory.FromAudit(Named("SSD B"), named, Day.AddHours(1)).Count);
+
         Assert.Equal("°C", ScoreTrends.Unit("measure:disk:temperature"));
         Assert.Equal("%", ScoreTrends.Unit("measure:disk:wear"));
     }

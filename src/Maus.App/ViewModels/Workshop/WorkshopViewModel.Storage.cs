@@ -279,8 +279,12 @@ public sealed partial class WorkshopViewModel
 
             // Pour le lecteur d'écran, le résultat seulement : le conseil se lit sur la page.
             end = T("{0:N0} fichiers dans {1:N0} dossiers, analysés en {2:0} s.", report.Files, report.Folders, report.Duration.TotalSeconds)
-                + (report.Inaccessible > 0 ? " " + T("{0} dossier(s) illisible(s) ou réservé(s) à un autre compte, non comptés.", report.Inaccessible) : string.Empty);
-            ScanStatus = end + " " + T("MAUS ne supprime rien : pour libérer de la place sans risque, utilisez l'Assistant de stockage de Windows.");
+                + (report.Inaccessible > 0 ? " " + T("{0} dossier(s) illisible(s) ou réservé(s) à un autre compte, non comptés.", report.Inaccessible) : string.Empty)
+                + (report.Online > 0 ? " " + T("{0} dossier(s) synchronisé(s) non compté(s) : MAUS ne les ouvre pas, pour ne rien faire télécharger.", report.Online) : string.Empty)
+                + (report.Used is { } used ? " " + T("Compté : {0}. Occupé selon Windows : {1}. Les deux ne tombent jamais juste : dossiers non lisibles, points de restauration, fichiers partagés ou compressés.", FormatSize(report.Root.Bytes), FormatSize(used)) : string.Empty);
+            var windows = report.UnreadStore is null ? null : ReadWindows();
+            var gap = SpaceHints.GapNote(report, windows?.Build ?? 0, windows?.Ubr ?? 0);
+            ScanStatus = end + (gap is null ? string.Empty : " " + gap) + " " + T("MAUS ne supprime rien : pour libérer de la place sans risque, utilisez l'Assistant de stockage de Windows.");
         }
         catch (OperationCanceledException)
         {
@@ -299,22 +303,47 @@ public sealed partial class WorkshopViewModel
         SayEnd(end);
     }
 
+    /// <summary>Dossiers et gros fichiers montrés un par un ; les autres tiennent sur une ligne, pour que le total du dossier se retrouve.</summary>
+    private const int MaxSpaceRows = 200;
+
     private void Show(SpaceNode node)
     {
         _current = node;
         SpaceEntries.Clear();
-        var entries = new List<SpaceEntryViewModel>();
-        entries.AddRange(node.Folders.Select(f => new SpaceEntryViewModel(
-            f.Inaccessible ? T("{0} (illisible)", f.Name) : f.Name, f.Path, f.Bytes, node.Bytes, true, SpaceHints.Describe(f.Path), Open)));
-        entries.AddRange(node.BigFiles.Select(f => new SpaceEntryViewModel(f.Name, f.Path, f.Bytes, node.Bytes, false, SpaceHints.Describe(f.Path), null)));
-        if (node.OtherFiles > 0)
+        SpaceEntryViewModel Folder(SpaceNode f) => new(
+            f.Inaccessible ? T("{0} (illisible)", f.Name) : f.Online ? T("{0} (synchronisé, non compté)", f.Name) : f.Name, f.Path, f.Bytes, node.Bytes, true, SpaceHints.Describe(f.Path), Open);
+
+        // Une seule ligne de trop : elle est montrée elle-même plutôt que résumée.
+        static (List<SpaceEntryViewModel> Shown, List<SpaceEntryViewModel> Others) Cut(List<SpaceEntryViewModel> rows)
         {
-            entries.Add(new SpaceEntryViewModel(T("{0:N0} petits fichiers", node.OtherFiles), node.Path, node.OtherBytes, node.Bytes, false, null, null));
+            var kept = rows.Count == MaxSpaceRows + 1 ? rows.Count : MaxSpaceRows;
+            return ([.. rows.Take(kept)], [.. rows.Skip(kept)]);
         }
 
-        foreach (var entry in entries.OrderByDescending(e => e.Bytes).Take(200))
+        // Un dossier non lu a une taille inconnue : il a sa propre coupe, car on ne peut pas le dire « plus petit ».
+        var (shown, others) = Cut([.. node.Folders.Where(f => !f.IsUnread).Select(Folder)
+            .Concat(node.BigFiles.Select(f => new SpaceEntryViewModel(f.Name, f.Path, f.Bytes, node.Bytes, false, SpaceHints.Describe(f.Path), null)))
+            .OrderByDescending(e => e.Bytes)]);
+        var (unread, moreUnread) = Cut([.. node.Folders.Where(f => f.IsUnread).Select(Folder)]);
+        if (node.OtherFiles > 0)
+        {
+            // Ajoutée après la coupe : cette ligne se voit toujours, à son rang.
+            shown.Add(new SpaceEntryViewModel(T("{0:N0} petits fichiers", node.OtherFiles), node.Path, node.OtherBytes, node.Bytes, false, null, null));
+        }
+
+        foreach (var entry in shown.OrderByDescending(e => e.Bytes).Concat(unread))
         {
             SpaceEntries.Add(entry);
+        }
+
+        if (moreUnread.Count > 0)
+        {
+            SpaceEntries.Add(new SpaceEntryViewModel(T("{0:N0} autres dossiers non comptés", moreUnread.Count), node.Path, 0, node.Bytes, false, null, null));
+        }
+
+        if (others.Count > 0)
+        {
+            SpaceEntries.Add(new SpaceEntryViewModel(T("{0:N0} autres éléments, plus petits", others.Count), node.Path, others.Sum(e => e.Bytes), node.Bytes, false, null, null));
         }
 
         OnPropertyChanged(nameof(CurrentPath));
@@ -395,7 +424,11 @@ public sealed partial class WorkshopViewModel
                 DiskProgress = p.Percent;
                 DiskStatus = T("{0} · {1:0} %", p.Step, p.Percent);
             });
-            var result = await DiskSpeedTest.RunAsync(folder, DiskSize.Value, progress, cancellationToken);
+            var size = DiskSize.Value;
+
+            // Lu pendant le test : le résultat s'affiche dès la fin, même si Windows tarde à donner ce nom.
+            var disk = Task.Run(() => MeasureHistory.DiskOf(root, new Maus.Core.Platform.WmiCimReader()));
+            var result = await DiskSpeedTest.RunAsync(folder, size, progress, cancellationToken);
             DiskProgress = result.Aborted ? DiskProgress : 100;
             if (result.Aborted)
             {
@@ -405,9 +438,10 @@ public sealed partial class WorkshopViewModel
             }
 
             Report(TestOutcome.Good);
-            SaveScore(new BenchmarkEntry(ScoreTrends.DiskKind(root), result.ReadMegabytesPerSecond ?? 0, true, DateTimeOffset.Now, root));
             DiskStatus = T("Écriture : {0:N0} Mo/s · lecture : {1:N0} Mo/s · accès aléatoires : {2:N0} par seconde ({3:0.00} ms chacun).", result.WriteMegabytesPerSecond, result.ReadMegabytesPerSecond, result.RandomReadsPerSecond, result.RandomLatencyMilliseconds)
                 + " " + T("Repères : disque dur 100 à 250 Mo/s et environ 100 accès par seconde ; SSD SATA 450 à 550 Mo/s ; SSD NVMe 2 000 à 7 000 Mo/s et plus, avec des milliers d'accès par seconde. Mesure simple : les chiffres des fabricants, obtenus avec beaucoup de demandes en parallèle, sont plus élevés. Ces repères sont choisis par MAUS, sans source publiée.");
+            var name = await MeasureHistory.WithinAsync(disk, TimeSpan.FromSeconds(3));
+            SaveScore(new BenchmarkEntry(ScoreTrends.DiskKind(root), result.ReadMegabytesPerSecond ?? 0, true, DateTimeOffset.Now, root, Item: name, TestBytes: size));
         });
     }
 }
