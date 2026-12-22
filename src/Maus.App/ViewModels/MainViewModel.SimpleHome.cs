@@ -73,8 +73,8 @@ public sealed partial class MainViewModel
     }
 
     /// <summary>
-    /// Changement de langue : la nouvelle fenêtre garde la barre que la personne avait fait revenir, et ce que l'accueil proposait encore
-    /// après des corrections (annuler les dernières, redémarrer l'Explorateur).
+    /// Changement de langue : la nouvelle fenêtre garde la barre que la personne avait fait revenir, ce que l'accueil proposait encore
+    /// après des corrections (annuler les dernières, redémarrer l'Explorateur), et la carte « Quoi de neuf » pas encore fermée.
     /// </summary>
     internal void KeepMoreToolsOf(MainViewModel replaced)
     {
@@ -84,6 +84,7 @@ public sealed partial class MainViewModel
         }
 
         NeedsExplorerRestart = replaced.NeedsExplorerRestart;
+        KeepWhatsNewOf(replaced);
 
         // Seulement ce que l'ancienne fenêtre proposait encore d'annuler : sans droits, celle-ci ne relit pas le journal.
         if (replaced.CanUndoFromHome)

@@ -165,6 +165,19 @@ public sealed partial class BeforeAfterPanelTests
     });
 
     [Fact]
+    public void A_journal_folder_that_is_not_safe_is_said() => UiThread.Run(async () =>
+    {
+        using var bench = new TestBench();
+        bench.Fake.Answers["BrowseJournalAsync"] = _ => new JournalUnsafeException("dossier non sûr");
+
+        await bench.ViewModel.RefreshBeforeAfterAsync();
+
+        Assert.Empty(bench.ViewModel.BeforeAfterRows);
+        Assert.Contains("n'a pas pu être lu", bench.ViewModel.BeforeAfterMessage, StringComparison.Ordinal);
+        Assert.Contains("dossier non sûr", bench.ViewModel.BeforeAfterMessage, StringComparison.Ordinal);
+    });
+
+    [Fact]
     public void Without_rights_it_says_so_and_never_asks_for_the_authorization() => UiThread.Run(async () =>
     {
         using var bench = new TestBench();

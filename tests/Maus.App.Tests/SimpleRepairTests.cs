@@ -1661,6 +1661,44 @@ public sealed class SimpleRepairTests
         Assert.Equal("1 correction n'a pas été appliquée : le nouveau contrôle ne la propose plus.", home.Notice);
     });
 
+    /// <summary>Une correction disparue de la liste entre la feuille et sa confirmation est dite à l'écran de fin, sans changer le reste du compte.</summary>
+    [Fact]
+    public void A_line_of_the_sheet_that_is_no_longer_offered_is_said_at_the_end() => OnSimpleHome(async () =>
+    {
+        using var bench = Bench(new Rights { Open = true });
+        Answer(bench, id => Done(id));
+        await bench.ViewModel.RunAuditAsync();
+        var home = bench.ViewModel.SimpleHome;
+        await home.Prepare!(SimpleFamily.Repair);
+        Assert.Equal(2, home.ConfirmLines.Count);
+        bench.ViewModel.Changes.Remove(bench.ViewModel.Changes.Single(c => c.Change.Id == "M06.veille.service"));
+
+        await home.Apply!(SimpleFamily.Repair, [.. home.ConfirmLines]);
+
+        const string Said = "1 correction n'a pas été appliquée : le nouveau contrôle ne la propose plus.";
+        Assert.Equal(SimpleStep.Done, home.Step);
+        Assert.Equal("1 réparation faite." + Environment.NewLine + Said, home.DoneText);
+        Assert.Equal(home.DoneText, bench.ViewModel.SimpleRepairReport);
+        Assert.Equal(0, home.FailedCount);
+    });
+
+    /// <summary>Rien de fait : la raison des corrections tentées reste dite, même quand une autre ligne de la feuille a disparu.</summary>
+    [Fact]
+    public void A_missing_line_never_hides_the_reason_of_another_one() => OnSimpleHome(async () =>
+    {
+        using var bench = Bench(new Rights { Open = true });
+        Answer(bench, id => new ChangeOutcome(id, "Corriger " + id, ChangeStatus.Skipped, "Déjà en place."), heal: false);
+        await bench.ViewModel.RunAuditAsync();
+        var home = bench.ViewModel.SimpleHome;
+        await home.Prepare!(SimpleFamily.Repair);
+        bench.ViewModel.Changes.Remove(bench.ViewModel.Changes.Single(c => c.Change.Id == "M06.veille.service"));
+
+        await home.Apply!(SimpleFamily.Repair, [.. home.ConfirmLines]);
+
+        Assert.Contains("Corriger M06.panne : Déjà en place.", bench.ViewModel.SimpleRepairReport, StringComparison.Ordinal);
+        Assert.Contains("1 correction n'a pas été appliquée", bench.ViewModel.SimpleRepairReport, StringComparison.Ordinal);
+    });
+
     [Fact]
     public void The_same_refusal_twice_is_said_twice() => OnSimpleHome(async () =>
     {

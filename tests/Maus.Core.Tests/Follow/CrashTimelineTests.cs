@@ -442,6 +442,22 @@ public class CrashTimelineTests
         Assert.Contains("2 séances", section.Text, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData(2, 0, true)]
+    [InlineData(29, 0, true)]
+    [InlineData(60, 0, false)]
+    [InlineData(2, 2, true)]
+    public void A_journal_folder_set_aside_during_these_30_days_makes_the_section_incomplete(int daysAgo, int unreadable, bool said)
+    {
+        var timeline = Read(journal: new CrashTimelineJournal([], unreadable, FolderSetAsideAt: Now.AddDays(-daysAgo)));
+        var section = timeline.Sections[4];
+
+        Assert.Equal(said ? CrashTimelineState.NotRead : CrashTimelineState.None, section.State);
+        Assert.Equal(said, section.Text.Contains("mis de côté", StringComparison.Ordinal));
+        Assert.Equal(unreadable > 0, section.Text.Contains("2 séances n'ont pas pu être lues.", StringComparison.Ordinal));
+        Assert.Equal(!said, timeline.Summary.StartsWith("Rien trouvé sur 30 jours", StringComparison.Ordinal));
+    }
+
     [Fact]
     public void Applied_and_reverted_fixes_are_lines_and_a_failed_or_old_one_is_not()
     {
@@ -457,6 +473,54 @@ public class CrashTimelineTests
         Assert.Equal("Annulée : Effets visuels", lines[0].What);
         Assert.Equal("Appliquée : Effets visuels", lines[1].What);
         Assert.All(lines, l => Assert.Equal(CrashTimelineKind.MausFix, l.Kind));
+    }
+
+    /// <summary>Écrite puis remise aussitôt, une correction n'a jamais été en place ; si elle n'a pas pu être remise, elle y est peut-être encore.</summary>
+    [Theory]
+    [InlineData(EntryState.Failed, false)]
+    [InlineData(EntryState.RollbackFailed, true)]
+    [InlineData(EntryState.RevertSkipped, true)]
+    public void A_fix_put_back_at_once_is_never_said_applied(EntryState state, bool shown)
+    {
+        var entry = Entry("Effets visuels", DaysAgo(2));
+        entry.State = state;
+
+        var timeline = Read(journal: new CrashTimelineJournal([Session(DaysAgo(2), entry)]));
+
+        Assert.Equal(shown ? ["Appliquée : Effets visuels"] : [], timeline.Lines.Select(l => l.What));
+        Assert.Equal(shown ? "Corrections de MAUS : 1 trouvé" : "Corrections de MAUS : aucun trouvé", timeline.Sections[4].Text);
+    }
+
+    /// <summary>Correction à deux valeurs : la première est remise, la seconde, sans date d'écriture, n'a pas pu l'être.</summary>
+    [Theory]
+    [InlineData(2, true)]
+    [InlineData(60, false)]
+    public void A_fix_perhaps_still_in_place_keeps_its_line_without_a_write_date(int daysAgo, bool shown)
+    {
+        var putBack = Entry("Effets visuels", DaysAgo(daysAgo).AddMinutes(1));
+        putBack.State = EntryState.Failed;
+        var perhapsInPlace = Entry("Effets visuels", null);
+        perhapsInPlace.State = EntryState.RollbackFailed;
+
+        var timeline = Read(journal: new CrashTimelineJournal([Session(DaysAgo(daysAgo), putBack, perhapsInPlace)]));
+
+        Assert.Equal(shown ? [(DaysAgo(daysAgo), "Appliquée : Effets visuels")] : [], timeline.Lines.Select(l => (l.When, l.What)));
+        Assert.Equal(shown ? "Corrections de MAUS : 1 trouvé" : "Corrections de MAUS : aucun trouvé", timeline.Sections[4].Text);
+    }
+
+    /// <summary>Une date d'écriture connue passe avant celle de la séance.</summary>
+    [Fact]
+    public void A_missing_write_date_does_not_move_the_line_of_the_session()
+    {
+        var applied = Entry("Effets visuels", DaysAgo(2).AddMinutes(5));
+        applied.State = EntryState.Applied;
+        var perhapsInPlace = Entry("Veille", null);
+        perhapsInPlace.State = EntryState.RollbackFailed;
+
+        var line = Assert.Single(Read(journal: new CrashTimelineJournal([Session(DaysAgo(2), applied, perhapsInPlace)])).Lines);
+
+        Assert.Equal(DaysAgo(2).AddMinutes(5), line.When);
+        Assert.Equal("Appliquées : Effets visuels, Veille", line.What);
     }
 
     // ----- La liste et sa copie -----

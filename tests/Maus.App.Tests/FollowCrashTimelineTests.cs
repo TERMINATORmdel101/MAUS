@@ -109,6 +109,59 @@ public sealed class FollowCrashTimelineTests
         Assert.True(model.HasCrashTimeline);
     });
 
+    /// <summary>Le journal n'est pas lisible ici, les journaux de Windows le sont : la ligne du temps s'affiche, et seule sa partie manque.</summary>
+    [Fact]
+    public void A_journal_folder_that_is_not_safe_only_leaves_its_own_section_unread() => UiThread.Run(async () =>
+    {
+        using var bench = new TestBench();
+        bench.Fake.Answers["BrowseJournalAsync"] = _ => new JournalUnsafeException("dossier non sûr");
+        var model = bench.ViewModel;
+        CrashTimelineJournal? asked = null;
+        model.CrashTimelineSource = journal =>
+        {
+            asked = journal;
+            return Timeline();
+        };
+
+        await model.ReadCrashTimelineAsync();
+
+        Assert.Contains("dossier non sûr", asked!.Error, StringComparison.Ordinal);
+        Assert.True(model.HasCrashTimeline);
+    });
+
+    [Fact]
+    public void The_date_of_a_journal_folder_set_aside_is_passed_on() => UiThread.Run(async () =>
+    {
+        using var bench = new TestBench();
+        var aside = DateTimeOffset.Now.AddDays(-2);
+        bench.Fake.Answers["BrowseJournalAsync"] = _ => new JournalListing([], 0, FolderSetAsideAt: aside);
+        var model = bench.ViewModel;
+        CrashTimelineJournal? asked = null;
+        model.CrashTimelineSource = journal =>
+        {
+            asked = journal;
+            return Timeline();
+        };
+
+        await model.ReadCrashTimelineAsync();
+        Assert.Equal(aside, asked!.FolderSetAsideAt);
+
+        // Droits refermés ensuite : ce que l'Historique a déjà lu garde cette date.
+        await model.RunAuditAsync();
+        model.SelectedTab = MainViewModel.TabHistory;
+        for (var i = 0; i < 200 && !model.JournalSummary.Contains("mis de côté", StringComparison.Ordinal); i++)
+        {
+            await Task.Delay(10);
+        }
+
+        asked = null;
+        using var onDemand = new OnDemandMausEngine(bench.Engine, _ => throw new EngineDeclinedException("autorisation demandée"));
+        EngineHost.Current = onDemand;
+        await model.ReadCrashTimelineAsync();
+        Assert.False(asked!.NoRights);
+        Assert.Equal(aside, asked.FolderSetAsideAt);
+    });
+
     [Fact]
     public void A_failed_reading_says_so_and_leaves_no_old_lines() => UiThread.Run(async () =>
     {

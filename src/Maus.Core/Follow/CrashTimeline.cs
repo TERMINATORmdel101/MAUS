@@ -87,7 +87,8 @@ public sealed record CrashTimelineSection(string Name, CrashTimelineState State,
 /// Le journal des corrections, tel que l'interface a pu l'obtenir. Il est réservé aux administrateurs : sans droits, il n'est
 /// jamais lu, et demander une autorisation pour un simple complément serait de trop.
 /// </summary>
-public sealed record CrashTimelineJournal(IReadOnlyList<JournalSession> Sessions, int Unreadable = 0, bool NoRights = false, string? Error = null)
+/// <param name="FolderSetAsideAt">Date à laquelle MAUS a mis de côté le dossier de son journal, s'il l'a fait (<see cref="JournalListing.FolderSetAsideAt"/>).</param>
+public sealed record CrashTimelineJournal(IReadOnlyList<JournalSession> Sessions, int Unreadable = 0, bool NoRights = false, string? Error = null, DateTimeOffset? FolderSetAsideAt = null)
 {
     public static CrashTimelineJournal WithoutRights { get; } = new([], NoRights: true);
 
@@ -273,7 +274,7 @@ public static partial class CrashTimelineReader
             new(T("Arrêts et redémarrages demandés"), State(requestLines.Count, requests), requestLines.Count, requests.Truncated, FirstError(requests)),
             new(T("Mises à jour installées"), updateState, updateCount, installed.Truncated, UpdateNote(installed, routine)),
             new(T("Pilotes installés par Windows Update"), State(driverLines.Count, installed), driverLines.Count, installed.Truncated, FirstError(installed)),
-            MausSection(journal, mausLines.Count),
+            MausSection(journal, mausLines.Count, since),
         ];
 
         // À heure égale, un plantage passe d'abord : il a été noté au redémarrage, donc après ce qui précède.
@@ -417,8 +418,10 @@ public static partial class CrashTimelineReader
         var lines = new List<CrashTimelineLine>();
         foreach (var session in journal.Sessions)
         {
-            var written = session.Entries.Where(e => e.AppliedAt is not null).ToList();
-            if (written.Count > 0 && written.Min(e => e.AppliedAt!.Value).LocalDateTime is var applied && applied >= since)
+            // Écrite, puis remise aussitôt à sa valeur d'origine (échec) : elle n'a jamais été en place. Retour arrière raté : elle
+            // l'est peut-être encore, même sans date d'écriture ; la ligne prend alors la date de la séance.
+            var written = session.Entries.Where(e => e.State == EntryState.RollbackFailed || (e.AppliedAt is not null && e.State != EntryState.Failed)).ToList();
+            if (written.Count > 0 && (written.Min(e => e.AppliedAt) ?? session.CreatedAt).LocalDateTime is var applied && applied >= since)
             {
                 lines.Add(new CrashTimelineLine(applied, true, CrashTimelineKind.MausFix, OneFix(written) ? T("Appliquée : {0}", Titles(session, written)) : T("Appliquées : {0}", Titles(session, written))));
             }
@@ -438,7 +441,7 @@ public static partial class CrashTimelineReader
     private static string Titles(JournalSession session, List<JournalEntry> entries) =>
         string.Join(", ", entries.DistinctBy(e => e.ChangeTitle, StringComparer.Ordinal).Select(e => Localization.KeptTitles.InTodaysLanguage(e, session)));
 
-    private static CrashTimelineSection MausSection(CrashTimelineJournal journal, int count)
+    private static CrashTimelineSection MausSection(CrashTimelineJournal journal, int count, DateTime since)
     {
         var name = T("Corrections de MAUS");
         if (journal.NoRights)
@@ -451,8 +454,13 @@ public static partial class CrashTimelineReader
             return new CrashTimelineSection(name, CrashTimelineState.NotRead, Note: error);
         }
 
-        return journal.Unreadable > 0
-            ? new CrashTimelineSection(name, CrashTimelineState.NotRead, count, Note: Plural(journal.Unreadable, T("{0} séance n'a pas pu être lue."), T("{0} séances n'ont pas pu être lues.")))
+        var unread = journal.Unreadable > 0 ? Plural(journal.Unreadable, T("{0} séance n'a pas pu être lue."), T("{0} séances n'ont pas pu être lues.")) : null;
+
+        // Dossier mis de côté avant ces 30 jours : rien de cette période n'y manque.
+        var aside = journal.FolderSetAsideAt is { } at && at.LocalDateTime >= since ? new JournalListing([], 0, FolderSetAsideAt: at).SetAsideNotice : null;
+        var missing = string.Join(" ", new[] { unread, aside }.OfType<string>());
+        return missing.Length > 0
+            ? new CrashTimelineSection(name, CrashTimelineState.NotRead, count, Note: missing)
             : new CrashTimelineSection(name, count > 0 ? CrashTimelineState.Found : CrashTimelineState.None, count);
     }
 

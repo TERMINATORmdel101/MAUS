@@ -49,14 +49,15 @@ public sealed partial class MainViewModel
     /// <summary>
     /// Une opération qu'un changement de langue couperait : la fenêtre est recréée, et l'ancienne emporterait en se fermant le
     /// suivi d'une réparation, d'une annulation ou d'un point de restauration (après la question « Fermer MAUS ? »), et un relevé de
-    /// mesures perdrait son bilan ; une mesure de batterie, un test de connexion, une analyse du disque ou un diagnostic, son résultat.
+    /// mesures perdrait son bilan ; une mesure de batterie ou de latence, un test de connexion, une analyse du disque ou un diagnostic,
+    /// son résultat. Un test qui se prépare poserait sa question, puis partirait, sans fenêtre pour le montrer ni l'arrêter.
     /// La fenêtre qui remplace celle-ci ne saurait plus qu'un benchmark tourne, et personne ne garderait sa passe.
     /// La balade Wi-Fi n'en fait pas partie : elle n'a pas de bilan.
     /// </summary>
     internal bool IsBusyForLanguageChange =>
-        IsRunning || IsWriting || _simpleBusy || Workshop.IsTestRunning || Workshop.IsRecording || _monitorWindow is { IsRecordingByHand: true }
-        || Workshop.IsBatteryMeasuring || Workshop.IsNetTesting || Workshop.IsScanning || Workshop.IsDiagnosing || Workshop.IsBenchmarkRunning
-        || Views.ToolWindow.IsRunning || IsCreatingRestorePoint || Workshop.IsCreatingRestorePoint;
+        IsRunning || IsWriting || _simpleBusy || Workshop.IsTestRunning || Workshop.IsPreparingTest || Workshop.IsRecording || _monitorWindow is { IsRecordingByHand: true }
+        || Workshop.IsBatteryMeasuring || Workshop.IsNetTesting || Workshop.IsScanning || Workshop.IsDiagnosing || Workshop.IsLatencyRunning
+        || Workshop.IsBenchmarkRunning || Views.ToolWindow.IsRunning || IsCreatingRestorePoint || Workshop.IsCreatingRestorePoint;
 
     public ChoiceOption<string> LanguageChoice
     {

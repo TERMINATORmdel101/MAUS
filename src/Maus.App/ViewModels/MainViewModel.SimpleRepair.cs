@@ -259,6 +259,11 @@ public sealed partial class MainViewModel
                 change.IsSelected = chosen.Contains(change.Change.Id);
             }
 
+            // Une ligne de la feuille que MAUS ne propose plus (constat marqué « voulu » entre-temps) : dite, comme celles que le moteur
+            // écarte. Comptée par identifiant : deux corrections peuvent porter le même.
+            var offered = ChosenChanges().Select(c => c.Change.Id).ToHashSet(StringComparer.Ordinal);
+            var missing = chosen.Count(id => !offered.Contains(id));
+
             // Le bouton simple ne renonce jamais seul au point de restauration.
             CreateRestorePoint = true;
 
@@ -266,19 +271,19 @@ public sealed partial class MainViewModel
             var said = await ApplyCoreAsync(confirmedOnSheet: true);
             if (!ReferenceEquals(_lastApplied, appliedBefore) && _lastApplied is { } applied)
             {
-                _simpleRepairApplied = applied;
+                _simpleRepairApplied = applied with { LeftOut = applied.LeftOut + missing };
                 SimpleRepairDoneCount = applied.Verified.Count(v => v.Outcome.Status == ChangeStatus.Applied) - applied.NoEffect;
                 SimpleRepairFailedCount = applied.Verified.Count(NotDone);
                 SimpleRepairReport = family == SimpleFamily.Repair
                     ? Plural(SimpleRepairDoneCount, T("{0} réparation faite."), T("{0} réparations faites."))
                     : Plural(SimpleRepairDoneCount, T("{0} optimisation faite."), T("{0} optimisations faites."));
-                if (applied.LeftOut > 0)
+                if (_simpleRepairApplied.LeftOut > 0)
                 {
-                    SimpleRepairReport += Environment.NewLine + SimpleHomeViewModel.LeftOutText(applied.LeftOut);
+                    SimpleRepairReport += Environment.NewLine + SimpleHomeViewModel.LeftOutText(_simpleRepairApplied.LeftOut);
                 }
 
-                // Rien de fait ni d'échoué : la raison de chacune (déjà en place, par exemple). Celles que MAUS ne propose plus, en fin
-                // de liste, viennent d'être dites.
+                // Rien de fait ni d'échoué : la raison de chacune (déjà en place, par exemple). Celles que le moteur ne propose plus, en
+                // fin de liste, viennent d'être dites ; celles qui manquaient dès la feuille n'y sont pas.
                 if (SimpleRepairDoneCount + SimpleRepairFailedCount + applied.NoEffect == 0)
                 {
                     SimpleRepairReport = string.Join(Environment.NewLine, applied.Verified.SkipLast(applied.LeftOut).Select(LineOf).Prepend(SimpleRepairReport));

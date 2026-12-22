@@ -135,7 +135,7 @@ public sealed partial class MainViewModel
                 return (listing.Sessions, listing.Notice);
             }
         }
-        catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException or EngineException)
+        catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException or JournalUnsafeException or EngineException)
         {
             return (null, T("Le journal des corrections n'a pas pu être lu : {0}", Maus.Core.Diagnostics.ErrorText.For(ex)));
         }

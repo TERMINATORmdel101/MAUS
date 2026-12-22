@@ -442,6 +442,13 @@ public sealed partial class MainViewModel
             return;
         }
 
+        // Regardé de nouveau après la question : un audit a pu commencer pendant qu'elle était ouverte.
+        if (SaysBusyBeforeRevert())
+        {
+            ForgetRepairResultOnceShown();
+            return;
+        }
+
         var lines = new List<string> { T("Annulation :") };
         var undone = new List<RevertOutcome>();
         string? failure = null;
@@ -640,6 +647,13 @@ public sealed partial class MainViewModel
 
         if (!session.CanRevert || !ConfirmWriting(T("Annuler ?"), what + Environment.NewLine + T("Continuer ?")))
         {
+            return null;
+        }
+
+        // Regardé de nouveau après la question : un audit a pu commencer pendant qu'elle était ouverte.
+        if (SaysBusyBeforeRevert())
+        {
+            ForgetRepairResultOnceShown();
             return null;
         }
 

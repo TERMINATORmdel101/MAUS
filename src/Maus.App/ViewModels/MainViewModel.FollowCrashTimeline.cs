@@ -138,17 +138,17 @@ public sealed partial class MainViewModel
         {
             if (await BrowseJournalIfRunningAsync() is { } listing)
             {
-                return new CrashTimelineJournal(listing.Sessions, listing.Unreadable + listing.Untrusted);
+                return new CrashTimelineJournal(listing.Sessions, listing.Unreadable + listing.Untrusted, FolderSetAsideAt: listing.FolderSetAsideAt);
             }
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or EngineException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or Maus.Core.Fixes.JournalUnsafeException or EngineException)
         {
             return CrashTimelineJournal.Failed(ErrorText.For(ex));
         }
 
         // Moteur arrêté : le relire demanderait une autorisation. Ce que l'Historique a déjà lu reste valable.
         return _journalRead && _journalNotice is null
-            ? new CrashTimelineJournal(Sessions.Select(s => s.Session).ToList(), _journalListing?.Untrusted ?? 0)
+            ? new CrashTimelineJournal(Sessions.Select(s => s.Session).ToList(), _journalListing?.Untrusted ?? 0, FolderSetAsideAt: _journalListing?.FolderSetAsideAt)
             : CrashTimelineJournal.WithoutRights;
     }
 }

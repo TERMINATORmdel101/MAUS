@@ -212,6 +212,9 @@ public sealed partial class MainViewModel
     private IReadOnlyList<Views.VersionNews> _whatsNew = [];
     private string? _whatsNewVersion;
 
+    /// <summary>Dernière version vue avant cette mise à jour, pour refaire la carte dans une autre langue.</summary>
+    private string? _whatsNewSince;
+
     /// <summary>Version à noter comme vue quand l'accueil aura montré sa carte ; <c>null</c> : rien à noter.</summary>
     private string? _whatsNewToRemember;
 
@@ -227,18 +230,37 @@ public sealed partial class MainViewModel
     /// </summary>
     public void ShowWhatsNewFor(string version, string? lastSeen)
     {
-        _whatsNewVersion = version;
-        _whatsNew = Views.VersionNotes.Since(lastSeen, version);
-        OnPropertyChanged(nameof(WhatsNew));
-        OnPropertyChanged(nameof(ShowWhatsNew));
-        OnPropertyChanged(nameof(WhatsNewTitle));
+        FillWhatsNew(version, lastSeen);
         _whatsNewToRemember = ShowWhatsNew ? version : null;
         Maus.Core.Diagnostics.BackgroundTasks.Forget(RememberNewsIfShownAsync(), "nouveautés : version vue");
     }
 
+    private void FillWhatsNew(string version, string? lastSeen)
+    {
+        _whatsNewVersion = version;
+        _whatsNewSince = lastSeen;
+        _whatsNew = Views.VersionNotes.Since(lastSeen, version);
+        OnPropertyChanged(nameof(WhatsNew));
+        OnPropertyChanged(nameof(ShowWhatsNew));
+        OnPropertyChanged(nameof(WhatsNewTitle));
+    }
+
+    /// <summary>
+    /// Changement de langue : la carte pas encore fermée est refaite, dans la nouvelle langue. Rien n'est noté ici, avant que la fenêtre
+    /// soit affichée : ce qui restait à noter l'est quand la personne ouvre l'accueil, ou clique « Compris ».
+    /// </summary>
+    private void KeepWhatsNewOf(MainViewModel replaced)
+    {
+        if (replaced is { ShowWhatsNew: true, _whatsNewVersion: { } version })
+        {
+            FillWhatsNew(version, replaced._whatsNewSince);
+            _whatsNewToRemember = replaced._whatsNewToRemember;
+        }
+    }
+
     /// <summary>
     /// La version n'est notée comme vue que quand l'accueil est affiché avec la carte : MAUS peut rouvrir sur l'Atelier ou le Benchmark, et la
-    /// carte doit alors attendre l'accueil, ou l'ouverture suivante. « Compris » n'a rien à noter : il ne se clique que sur l'accueil.
+    /// carte doit alors attendre l'accueil, ou l'ouverture suivante. « Compris », sur l'accueil, la note si ce n'est pas encore fait.
     /// </summary>
     private Task RememberNewsIfShownAsync()
     {
@@ -267,6 +289,7 @@ public sealed partial class MainViewModel
         _whatsNew = [];
         OnPropertyChanged(nameof(WhatsNew));
         OnPropertyChanged(nameof(ShowWhatsNew));
+        Maus.Core.Diagnostics.BackgroundTasks.Forget(RememberNewsIfShownAsync(), "nouveautés : version vue");
     });
 
     private ICommand? _dismissWhatsNew;

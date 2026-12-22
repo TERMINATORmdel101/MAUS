@@ -2149,6 +2149,38 @@ public sealed class MainViewModelTests
         Assert.False(bench.ViewModel.IsRunning);
     });
 
+    /// <summary>Audit parti derrière la question « Annuler ? » : la réponse « oui » ne lance rien, et l'audit en cours est dit, pas un échec.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void An_audit_started_behind_the_undo_question_is_waited_for(bool everything) => UiThread.Run(async () =>
+    {
+        using var bench = new TestBench();
+        bench.Sessions.Add(Session("a", DateTimeOffset.Now));
+        await bench.ViewModel.RunAuditAsync();
+        var audit = new TaskCompletionSource<AuditRun>();
+        bench.Fake.Answers["RunAuditAsync"] = _ => audit.Task;
+        Task<bool>? running = null;
+        bench.Answer = (_, _) =>
+        {
+            running = bench.ViewModel.RunAuditAsync();
+            return true;
+        };
+        var answers = bench.ViewModel.RevertAnswers;
+
+        (everything ? bench.ViewModel.RevertEverythingCommand : bench.ViewModel.Sessions[0].RevertCommand).Execute(null);
+        await Until(() => bench.ViewModel.RevertAnswers > answers);
+
+        Assert.Single(bench.Questions);
+        Assert.DoesNotContain("RevertAsync", bench.Fake.Calls);
+        Assert.StartsWith("Audit en cours", bench.ViewModel.FixReport, StringComparison.Ordinal);
+        Assert.DoesNotContain("a échoué", bench.ViewModel.FixReport, StringComparison.Ordinal);
+        Assert.False(bench.ViewModel.IsWriting);
+
+        audit.SetResult(new AuditRun(bench.Snapshot, [.. bench.Results]));
+        Assert.True(await running!);
+    });
+
     [Fact]
     public void Going_back_to_a_kept_refresh_rate_leaves_the_window_thread_free() => UiThread.Run(async () =>
     {
@@ -3184,6 +3216,53 @@ public sealed class MainViewModelTests
         await Until(() => workshop.IsNotBatteryMeasuring);
         Assert.False(bench.ViewModel.IsBusyForLanguageChange);
         Assert.Empty(bench.ViewModel.ClosingQuestions(windowsIsEnding: false));
+    });
+
+    [Fact]
+    public void The_language_waits_for_the_end_of_a_latency_measure() => UiThread.Run(async () =>
+    {
+        using var bench = new TestBench();
+        var measure = new TaskCompletionSource<Maus.Core.Workshop.DriverLatencyResult>();
+        bench.Fake.Answers["MeasureLatencyAsync"] = _ => measure.Task;
+        var workshop = bench.ViewModel.Workshop;
+        workshop.StartLatencyCommand.Execute(null);
+        await Until(() => workshop.IsLatencyRunning);
+
+        Assert.True(bench.ViewModel.IsBusyForLanguageChange);
+        Assert.Contains("vous n'aurez pas son bilan", Assert.Single(bench.ViewModel.ClosingQuestions(windowsIsEnding: false)), StringComparison.Ordinal);
+        Assert.Empty(bench.ViewModel.ClosingQuestions(windowsIsEnding: true));
+
+        // Même après un échec, rien ne reste bloqué.
+        measure.SetException(new EngineException("mesure impossible"));
+        await Until(() => workshop.IsNotLatencyRunning);
+        Assert.False(bench.ViewModel.IsBusyForLanguageChange);
+        Assert.Empty(bench.ViewModel.ClosingQuestions(windowsIsEnding: false));
+    });
+
+    /// <summary>« Démarrer » cliqué, question pas encore posée : la fenêtre qui la posera n'est pas remplacée entre-temps.</summary>
+    [Fact]
+    public void The_language_waits_while_a_test_gets_ready() => UiThread.Run(async () =>
+    {
+        using var bench = new TestBench();
+        var sample = new TaskCompletionSource<SensorReading>();
+        bench.Fake.Answers["SampleSensorsAsync"] = _ => sample.Task;
+        var workshop = bench.ViewModel.Workshop;
+        workshop.StartCoolingCommand.Execute(null);
+        await Until(() => workshop.IsPreparingTest);
+
+        Assert.False(workshop.IsTestRunning);
+        Assert.True(bench.ViewModel.IsBusyForLanguageChange);
+        bench.ViewModel.LanguageChoice = bench.ViewModel.LanguageOptions.First(o => o.Value != Maus.Core.Localization.Texts.Language);
+        await Task.Delay(50);
+        Assert.Empty(bench.LanguageSwitches);
+        Assert.StartsWith("Attendez la fin", bench.ViewModel.StatusText, StringComparison.Ordinal);
+
+        // Rien n'est encore commencé : MAUS peut se fermer sans question. Et même après un échec, rien ne reste bloqué.
+        Assert.Empty(bench.ViewModel.ClosingQuestions(windowsIsEnding: false));
+        sample.SetException(new EngineException("mesure impossible"));
+        await Until(() => !workshop.IsPreparingTest);
+        Assert.False(bench.ViewModel.IsBusyForLanguageChange);
+        Assert.Empty(bench.Questions);
     });
 
     [Fact]

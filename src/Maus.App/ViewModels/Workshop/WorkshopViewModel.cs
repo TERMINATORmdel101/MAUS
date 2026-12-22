@@ -544,6 +544,9 @@ public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
     /// <summary>Un test prépare son lancement (lecture des cœurs, des programmes actifs, confirmation) : aucun autre ne part.</summary>
     private bool _preparing;
 
+    /// <summary>Un test se prépare, et sa question n'est pas encore posée : la fenêtre qui la posera, puis suivra le test, doit rester.</summary>
+    public bool IsPreparingTest => _preparing;
+
     private bool TestOrBenchmark => IsTesting || _preparing || IsBenchmarkRunning;
 
     /// <summary>La mesure de latence compte aussi : la charge d'un test la fausserait, et son écoute du noyau prend du temps au test.</summary>
