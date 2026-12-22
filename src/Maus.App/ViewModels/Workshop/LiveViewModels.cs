@@ -215,7 +215,7 @@ public sealed class LiveViewModel : ObservableObject
         var gpuDetails = new List<string>();
         if (gpu?.FanRpm is { } rpm)
         {
-            gpuDetails.Add(T("ventilateur {0} tr/min", rpm));
+            gpuDetails.Add(T("ventilateur {0}", rpm + "\u00A0" + T("tr/min")));
         }
 
         if (snapshot.Gpus.Count > 1 && gpu is not null)

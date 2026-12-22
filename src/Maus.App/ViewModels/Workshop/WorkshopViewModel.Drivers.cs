@@ -405,6 +405,12 @@ public sealed partial class WorkshopViewModel
                 {
                     point = await EngineHost.Current.CreateDriverRestorePointAsync(CancellationToken.None);
                 }
+                catch
+                {
+                    // Autorisation refusée ou moteur arrêté : la fenêtre du message dit pourquoi, la page ne reste pas sur « en cours ».
+                    DriversStatus = T("Suppression annulée : aucun pilote n'a été touché.");
+                    throw;
+                }
                 finally
                 {
                     IsCreatingRestorePoint = false;

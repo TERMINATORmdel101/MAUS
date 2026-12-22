@@ -39,8 +39,8 @@ public static class BenchmarkTexts
     /// <summary>Phrase du bilan : à quelle édition appartiennent ces points.</summary>
     public static string EditionNote(BenchmarkReport report) =>
         BenchmarkScoring.EditionOf(report) < BenchmarkScoring.CurrentEdition
-            ? T("Édition {0} du benchmark, une version précédente : ses points ne se comparent pas à ceux de l'édition actuelle ({1}).", BenchmarkScoring.EditionOf(report), BenchmarkScoring.CurrentEdition)
-            : T("Édition {0} du benchmark : ses points ne se comparent pas à ceux des éditions précédentes.", BenchmarkScoring.EditionOf(report));
+            ? T("Version {0} du benchmark, plus ancienne : ses points ne se comparent pas à ceux de la version actuelle ({1}).", BenchmarkScoring.EditionOf(report), BenchmarkScoring.CurrentEdition)
+            : T("Version {0} du benchmark : ses points ne se comparent pas à ceux des versions précédentes.", BenchmarkScoring.EditionOf(report));
 
     /// <summary>Avertissement sous le dernier résultat, quand il vient d'une version précédente du benchmark ; vide sinon.</summary>
     public static string OldEditionWarning(BenchmarkReport report)

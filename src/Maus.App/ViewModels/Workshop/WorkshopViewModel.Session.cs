@@ -19,6 +19,9 @@ public sealed partial class WorkshopViewModel
     private TimeSpan? _recordLimit;
     private int _missedSamples;
 
+    /// <summary>Le bilan des images du relevé précédent, encore en route : le suivant l'attend, sinon sa ligne irait dans le mauvais bilan.</summary>
+    private Task _finishingFrames = Task.CompletedTask;
+
     /// <summary>
     /// Plafond de « jusqu'à l'arrêt », choisi par MAUS et annoncé dans la liste : le moteur garde en mémoire chaque image de tous
     /// les programmes, et les mesures aussi ; un relevé oublié ne doit pas remplir la mémoire.
@@ -85,6 +88,8 @@ public sealed partial class WorkshopViewModel
 
     public ICommand StartSessionCommand => _startSession ??= new AsyncCommand(async () =>
     {
+        // WhenAny : une erreur de cet arrêt, déjà notée, n'empêche pas de démarrer.
+        await Task.WhenAny(_finishingFrames);
         _recording = new SessionRecording(DateTimeOffset.Now);
         _recordLimit = SessionDuration.Value ?? LongestSession;
         _missedSamples = 0;
@@ -160,7 +165,8 @@ public sealed partial class WorkshopViewModel
         if (_frameCapture)
         {
             _frameCapture = false;
-            FinishFramesAsync().Forget("relevé : images par seconde");
+            _finishingFrames = FinishFramesAsync();
+            _finishingFrames.Forget("relevé : images par seconde");
         }
 
         if (recording.Count < 5)

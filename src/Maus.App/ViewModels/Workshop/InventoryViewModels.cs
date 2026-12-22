@@ -229,7 +229,7 @@ public sealed class ComponentCardViewModel
 
         if (details is { Audio.Count: > 0 })
         {
-            cards.Add(new ComponentCardViewModel("S", T("Son"), T("{0} périphériques audio", details.Audio.Count),
+            cards.Add(new ComponentCardViewModel("S", T("Son"), Plural(details.Audio.Count, T("{0} périphérique audio"), T("{0} périphériques audio")),
                 details.Audio.Select(d => new InfoLine(d.Name, d.Manufacturer ?? "—")).ToList(), null, search));
         }
 
@@ -329,7 +329,7 @@ public sealed class ComponentCardViewModel
         _ => T("{0} rangs", count),
     };
 
-    private static string Mts(int? speed) => speed is { } value ? value.ToString(CultureInfo.InvariantCulture) + " MT/s" : NotRead;
+    private static string Mts(int? speed) => speed is { } value ? value.ToString(CultureInfo.InvariantCulture) + "\u00A0MT/s" : NotRead;
 
     private static string Watts(double? watts) => watts is { } value ? value.ToString("0", Culture) + " W" : NotRead;
 

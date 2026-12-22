@@ -64,6 +64,11 @@ public sealed partial class WorkshopViewModel
     /// <summary>Lecture de la batterie ; remplaçable pour les tests.</summary>
     internal Func<BatteryProbe.State> ReadBattery { get; init; } = BatteryProbe.Read;
 
+    /// <summary>Heure et pause de la mesure de la batterie ; remplaçables pour les tests.</summary>
+    internal Func<DateTimeOffset> BatteryClock { get; init; } = () => DateTimeOffset.Now;
+
+    internal Func<TimeSpan, CancellationToken, Task> BatteryPause { get; init; } = Task.Delay;
+
     /// <summary>Lecture du signal Wi-Fi ; remplaçable pour les tests.</summary>
     internal IWifiSource WifiSignal { get; init; } = new WindowsWifiSource();
 
@@ -132,13 +137,20 @@ public sealed partial class WorkshopViewModel
 
         using var stop = new CancellationTokenSource();
         SetBatteryStop(stop);
-        var began = DateTimeOffset.Now;
+        var began = BatteryClock();
         try
         {
-            while (DateTimeOffset.Now - began < BatteryDuration)
+            while (BatteryClock() - began < BatteryDuration)
             {
-                BatteryStatus = T("Mesure en cours : {0:0} s sur {1:0} s. Utilisez le PC normalement.", (DateTimeOffset.Now - began).TotalSeconds, BatteryDuration.TotalSeconds);
-                await Task.Delay(TimeSpan.FromSeconds(5), stop.Token);
+                BatteryStatus = T("Mesure en cours : {0:0} s sur {1:0} s. Utilisez le PC normalement.", (BatteryClock() - began).TotalSeconds, BatteryDuration.TotalSeconds);
+                var before = BatteryClock();
+                await BatteryPause(TimeSpan.FromSeconds(5), stop.Token);
+                if (SleptBetween(before, BatteryClock()))
+                {
+                    BatteryStatus = T("Le PC s'est mis en veille : mesure arrêtée. Relancez-la.");
+                    return;
+                }
+
                 if (ReadBattery().OnBattery != true)
                 {
                     BatteryStatus = T("Le chargeur a été rebranché : mesure arrêtée.");
@@ -147,7 +159,7 @@ public sealed partial class WorkshopViewModel
             }
 
             var last = ReadBattery().Percent ?? first;
-            BatteryStatus = BatteryProbe.Remaining(first, last, DateTimeOffset.Now - began) is { } left
+            BatteryStatus = BatteryProbe.Remaining(first, last, BatteryClock() - began) is { } left
                 ? T("{0} % → {1} % en 10 minutes. Autonomie restante estimée : {2:0.0} h, au même rythme.", first, last, left.TotalHours)
                 : T("La batterie n'a pas assez baissé en 10 minutes pour estimer l'autonomie.");
         }
@@ -161,6 +173,9 @@ public sealed partial class WorkshopViewModel
             SayEnd(BatteryStatus);
         }
     }
+
+    /// <summary>Une pause de 5 secondes qui en a duré plus de 60 : le PC dormait, l'autonomie calculée serait fausse.</summary>
+    internal static bool SleptBetween(DateTimeOffset before, DateTimeOffset after) => after - before > TimeSpan.FromMinutes(1);
 
     private async Task WalkWifiAsync()
     {

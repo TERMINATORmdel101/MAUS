@@ -163,6 +163,19 @@ public partial class XamlConsistencyTests
         Assert.True(offenders.Count == 0, "Liaisons bidirectionnelles vers une propriété sans « set » : " + string.Join(", ", offenders));
     }
 
+    /// <summary>Le compte rendu des corrections et des annulations commence au même endroit que le reste de sa carte.</summary>
+    [Fact]
+    public void The_fix_reports_have_no_margin_of_their_own()
+    {
+        var reports = XamlFiles().SelectMany(file => InputElement().Matches(File.ReadAllText(file)))
+            .Select(match => match.Value)
+            .Where(tag => tag.Contains("{Binding FixReport", StringComparison.Ordinal))
+            .ToList();
+
+        Assert.Equal(2, reports.Count);
+        Assert.All(reports, tag => Assert.Contains(" Padding=\"0\"", tag, StringComparison.Ordinal));
+    }
+
     [Fact]
     public void Inputs_have_a_name_for_screen_readers()
     {

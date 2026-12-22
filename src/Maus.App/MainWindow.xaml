@@ -1073,7 +1073,7 @@
                                 Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
                                 Visibility="{Binding HasFixReport, Converter={StaticResource BoolToVisibility}}">
                             <ScrollViewer MaxHeight="150" VerticalScrollBarVisibility="Auto">
-                                <TextBox Text="{Binding FixReport, Mode=OneWay}" IsReadOnly="True" BorderThickness="0" Background="Transparent"
+                                <TextBox Text="{Binding FixReport, Mode=OneWay}" IsReadOnly="True" BorderThickness="0" Background="Transparent" Padding="0"
                                          TextWrapping="Wrap" />
                             </ScrollViewer>
                         </Border>
@@ -2419,7 +2419,7 @@
                 </Border>
                     <!-- Le compte rendu d'une annulation est au-dessus des séances : la page y revient à chaque réponse, et il s'affiche en entier. -->
                     <TextBox appearance:Motion.BringIntoViewOnChange="{Binding RevertAnswers, Mode=OneWay}"
-                             Text="{Binding FixReport, Mode=OneWay}" IsReadOnly="True" BorderThickness="0" Background="Transparent" TextWrapping="Wrap" Margin="0,0,0,10"
+                             Text="{Binding FixReport, Mode=OneWay}" IsReadOnly="True" BorderThickness="0" Background="Transparent" Padding="0" TextWrapping="Wrap" Margin="0,0,0,10"
                              AutomationProperties.Name="{x:Static app:Ui.HistoryReportName}" Visibility="{Binding HasFixReport, Converter={StaticResource BoolToVisibility}}" />
                     <!-- Après une annulation, le même bouton que sur la page Corrections. -->
                     <Button Style="{StaticResource SoftButton}" Content="{x:Static app:Ui.RestartExplorer}" Margin="0,0,0,10" HorizontalAlignment="Left" Command="{Binding RestartExplorerCommand}"

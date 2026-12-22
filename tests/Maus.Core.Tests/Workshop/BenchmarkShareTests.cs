@@ -149,8 +149,11 @@ public sealed class BenchmarkShareTests
         Assert.Contains("ancienne version", BenchmarkTexts.OldEditionWarning(older), StringComparison.Ordinal);
         Assert.Contains("4 fois trop", BenchmarkTexts.OldEditionWarning(older), StringComparison.Ordinal);
         Assert.DoesNotContain("4 fois trop", BenchmarkTexts.OldEditionWarning(older with { Edition = BenchmarkScoring.CpuRecalibratedEdition }), StringComparison.Ordinal);
-        Assert.Contains("éditions précédentes", BenchmarkTexts.EditionNote(current), StringComparison.Ordinal);
-        Assert.Contains("l'édition actuelle (4)", BenchmarkTexts.EditionNote(older), StringComparison.Ordinal);
+        Assert.Contains("versions précédentes", BenchmarkTexts.EditionNote(current), StringComparison.Ordinal);
+        Assert.Contains("la version actuelle (4)", BenchmarkTexts.EditionNote(older), StringComparison.Ordinal);
+
+        // Un seul mot pour la même chose, comme sur la page.
+        Assert.All(new[] { current, older }, r => Assert.DoesNotContain("dition", BenchmarkTexts.EditionNote(r), StringComparison.Ordinal));
     }
 
     [Fact]

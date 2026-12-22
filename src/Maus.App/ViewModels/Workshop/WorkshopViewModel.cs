@@ -1381,6 +1381,7 @@ public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
         await RunGuardedTestAsync(TestTrace.Ram, status => RamStatus = status, async cancellationToken =>
         {
             RamStatus = T("Test en cours…");
+            var started = DateTimeOffset.Now;
             var progress = new Progress<MemoryTestProgress>(p =>
             {
                 RamProgress = p.Percent;
@@ -1388,23 +1389,58 @@ public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
             });
             var result = await RunMemoryLoad(new MemoryTestOptions(bytes), progress, _watchdog.AbortReason, cancellationToken);
             RamProgress = result.Aborted ? RamProgress : 100;
+
+            // Lu avant de garder le score, comme pour le processeur.
+            var noted = await Task.Run(() => ReadHardwareErrors(started));
             if (!result.Aborted && result.Verified)
             {
-                SaveScore(new BenchmarkEntry("ram", result.CopyGigabytesPerSecond ?? 0, result.Stable, DateTimeOffset.Now,
+                SaveScore(new BenchmarkEntry("ram", result.CopyGigabytesPerSecond ?? 0, result.Stable && noted is not { Processor: > 0 }, DateTimeOffset.Now,
                     result.LatencyNanoseconds?.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)));
             }
 
-            Report(result.Aborted ? TestOutcome.Stopped : !result.Verified ? TestOutcome.Incomplete : result.Stable ? TestOutcome.Good : TestOutcome.Problem, errorsFound: result.Errors > 0);
-            RamStatus = result.Aborted
-                ? (result.AbortReason is { } reason ? T("Test interrompu : {0}", reason) : T("Test interrompu.")) + ErrorsBeforeStop(result.Errors)
-                : !result.Verified
-                    ? T("Le test n'a rien vérifié (durée trop courte, ou arrêt dès le début) : pas de verdict.")
-                : result.Stable
-                    ? T("Aucune erreur sur {0:0.0} Go. Débit de copie : {1:0.0} Go/s · latence : {2:0.0} ns. (Un test sous Windows ne couvre pas la mémoire déjà utilisée, et un réglage poussé, comme un profil XMP ou EXPO, peut ne montrer d'erreur qu'après des heures : une erreur est un signal fort, l'absence d'erreur n'est pas une preuve absolue. Le Diagnostic de mémoire Windows, lancé au redémarrage, teste toute la mémoire.)", result.TestedBytes / 1073741824.0, result.CopyGigabytesPerSecond, result.LatencyNanoseconds)
-                    : T("ERREURS : {0} valeur(s) relue(s) différente(s). Revenez au profil mémoire d'origine dans le BIOS (voir Module 10), puis refaites le test ; si les erreurs restent, une barrette est probablement défaillante.", result.Errors);
+            // « Tout tester » annonce ces erreurs une seule fois, à la fin ou à son arrêt, pour tous ses tests.
+            var hardwareErrors = _seriesConfirmed ? new WheaCount(0, 0) : noted;
+            var (outcome, text) = MemoryVerdict(result, hardwareErrors);
+            Report(outcome, errorsFound: result.Errors > 0 || HasErrors(hardwareErrors));
+            RamStatus = text;
         }, failure: ex => ex is OutOfMemoryException
             ? T("Windows n'a pas pu réserver cette quantité de mémoire : fermez des applications ou choisissez une quantité plus petite.")
             : null);
+    }
+
+    /// <summary>
+    /// Verdict du test de la mémoire vive, avec les règles du test du processeur (<see cref="CpuVerdict"/>) : une erreur matérielle notée
+    /// par Windows pendant le test est un problème, même si toutes les valeurs relues sont justes ; journal illisible : ni réussite ni problème.
+    /// </summary>
+    /// <param name="hardwareErrors"><c>null</c> si le journal n'a pas pu être lu.</param>
+    internal static (TestOutcome Outcome, string Text) MemoryVerdict(MemoryTestResult result, WheaCount? hardwareErrors)
+    {
+        ArgumentNullException.ThrowIfNull(result);
+
+        var note = HardwareErrorsNote(hardwareErrors);
+        if (result.Aborted)
+        {
+            return (TestOutcome.Stopped, (result.AbortReason is { } reason ? T("Test interrompu : {0}", reason) : T("Test interrompu.")) + ErrorsBeforeStop(result.Errors) + note);
+        }
+
+        if (!result.Verified)
+        {
+            return (HasErrors(hardwareErrors) ? TestOutcome.Problem : TestOutcome.Incomplete, T("Le test n'a rien vérifié (durée trop courte, ou arrêt dès le début) : pas de verdict.") + note);
+        }
+
+        if (!result.Stable)
+        {
+            return (TestOutcome.Problem, T("ERREURS : {0} valeur(s) relue(s) différente(s). Revenez au profil mémoire d'origine dans le BIOS (voir Module 10), puis refaites le test ; si les erreurs restent, une barrette est probablement défaillante.", result.Errors) + note);
+        }
+
+        if (HasErrors(hardwareErrors))
+        {
+            return (TestOutcome.Problem, T("Toutes les valeurs relues sur {0:0.0} Go sont justes, mais Windows a noté des erreurs matérielles.", result.TestedBytes / 1073741824.0) + note + HardwareErrorsAdvice(hardwareErrors));
+        }
+
+        return (hardwareErrors is null ? TestOutcome.Incomplete : TestOutcome.Good,
+            T("Aucune erreur sur {0:0.0} Go. Débit de copie : {1:0.0} Go/s · latence : {2:0.0} ns. (Un test sous Windows ne couvre pas la mémoire déjà utilisée, et un réglage poussé, comme un profil XMP ou EXPO, peut ne montrer d'erreur qu'après des heures : une erreur est un signal fort, l'absence d'erreur n'est pas une preuve absolue. Le Diagnostic de mémoire Windows, lancé au redémarrage, teste toute la mémoire.)", result.TestedBytes / 1073741824.0, result.CopyGigabytesPerSecond, result.LatencyNanoseconds)
+                + (hardwareErrors is null ? HardwareErrorsAdvice(null) : string.Empty));
     }
 
     /// <summary>
@@ -1506,7 +1542,8 @@ public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
             var pinning = result.Cores.Any(c => !c.Pinned) ? " " + T("Windows a refusé de fixer le test sur certains cœurs : le résultat par cœur est moins fiable.") : string.Empty;
             Report(CoreCycleVerdict(result, hardwareErrors?.PciExpress ?? 0), errorsFound: failing.Count > 0 || HasErrors(hardwareErrors));
             CoreStatus = result.Aborted
-                ? T("Test interrompu : {0}", result.AbortReason) + whea
+                ? T("Test interrompu : {0}", result.AbortReason)
+                    + (failing.Count > 0 ? " " + T("Cœur(s) instable(s) trouvé(s) avant l'arrêt : {0}.", string.Join(", ", failing)) : string.Empty) + whea
                 : failing.Count > 0
                     ? T("Cœur(s) instable(s) : {0}. Remontez le Curve Optimizer de ce(s) cœur(s) de 2 ou 3 points (par exemple de −15 à −12) ou réduisez l'undervolt, puis refaites le test. Si rien ne change, revenez aux réglages d'origine du BIOS.", string.Join(", ", failing)) + whea + pinning
                     : ProcessorErrors(result.WheaEvents, hardwareErrors) > 0
@@ -1654,6 +1691,8 @@ public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
         }
         finally
         {
+            // Une charge restée en route après une erreur (charge combinée) : arrêtée, plus rien ne la surveillerait.
+            cancellation.Cancel();
             await StopTestAsync();
         }
     }
@@ -1728,12 +1767,12 @@ public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(TestLoad));
         OnPropertyChanged(nameof(TestTemperature));
         // Avant la première mesure du test, qui compte déjà ; même état de la température qu'à la confirmation.
-        _watchdog.Begin(graphics ? ThermalTarget.Gpu : ThermalTarget.Cpu, CpuTemperatureState());
+        _watchdog.Begin(graphics ? ThermalTarget.Gpu : ThermalTarget.Cpu, CpuTemperatureState(), graphicsToo: test == TestTrace.Combined);
         IsTesting = true;
         await RefreshActivityAsync();
     }
 
-    private async Task StopTestAsync()
+    private Task StopTestAsync()
     {
         _watchdog.End();
         // Fin du test, même interrompu ou en échec : seule une vraie coupure laisse la trace.
@@ -1742,7 +1781,10 @@ public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
         _stopTest = null;
         KeepAwake.End();
         LoadScoreHistory();
-        await RefreshActivityAsync();
+
+        // Sans attendre : un disque endormi laisserait la seconde partie du test long en suspens, boutons actifs.
+        RefreshActivity();
+        return Task.CompletedTask;
     }
 
     /// <summary>

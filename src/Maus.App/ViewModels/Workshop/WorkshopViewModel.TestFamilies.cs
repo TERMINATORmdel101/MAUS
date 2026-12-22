@@ -395,7 +395,16 @@ public sealed partial class WorkshopViewModel
             return;
         }
 
-        await SampleBeforeTestAsync();
+        await WithPreparingAsync(async () =>
+        {
+            // Première visite : la liste des lecteurs peut ne pas être encore lue, et rien ne la relit pendant la série.
+            if (Drive is null)
+            {
+                await ReadDrivesAsync();
+            }
+
+            await SampleLiveAsync();
+        });
         if (!_confirm(T("Lancer le bilan complet du PC ?"), Maus.Core.Reporting.ConfirmationText.Build(
             T("MAUS va enchaîner quatre tests : le processeur (1 minute, tous les cœurs à 100 %), la mémoire vive, la mémoire vidéo et la vitesse du disque (1 Go écrit puis supprimé)."),
             T("Le PC chauffera et ses ventilateurs accéléreront. Le bilan s'arrête tout seul si une température devient trop haute, et le bouton d'arrêt reste à portée de main.") + HeavyWarning(CpuMode) + TemperatureCaveat())))

@@ -365,6 +365,37 @@ public class ThermalWatchdogTests
         Assert.StartsWith("La température de la carte graphique n'est plus lue depuis 16 s", watchdog.AbortReason(), StringComparison.Ordinal);
     }
 
+    /// <summary>Charge combinée : la carte graphique chauffe aussi, sa température doit rester lue une fois qu'elle l'a été.</summary>
+    [Theory]
+    [InlineData(true, true, true)]
+    [InlineData(false, true, false)]
+    [InlineData(true, false, false)]
+    public void The_combined_load_stops_when_the_card_temperature_is_no_longer_read(bool graphicsToo, bool readAtFirst, bool stops)
+    {
+        var clock = new FakeClock();
+        var watchdog = new ThermalWatchdog(clock.Now);
+        watchdog.Begin(ThermalTarget.Cpu, CpuTemperatureWatch.NoDriver, graphicsToo);
+        watchdog.Record(readAtFirst ? Sample(gpuC: 70, gpuSlowdown: 90) : Sample(), Limit, pawnIoInstalled: false);
+        clock.Advance(14);
+        watchdog.Record(Sample(), Limit, pawnIoInstalled: false);
+        Assert.Null(watchdog.AbortReason());
+
+        clock.Advance(2);
+        watchdog.Record(Sample(), Limit, pawnIoInstalled: false);
+        if (stops)
+        {
+            Assert.StartsWith("La température de la carte graphique n'est plus lue depuis 16 s", watchdog.AbortReason(), StringComparison.Ordinal);
+        }
+        else
+        {
+            Assert.Null(watchdog.AbortReason());
+        }
+
+        // Le test suivant repart sans ce souvenir.
+        watchdog.Begin(ThermalTarget.Cpu, CpuTemperatureWatch.NoDriver);
+        Assert.Null(watchdog.AbortReason());
+    }
+
     [Fact]
     public void Begin_forgets_the_previous_test()
     {

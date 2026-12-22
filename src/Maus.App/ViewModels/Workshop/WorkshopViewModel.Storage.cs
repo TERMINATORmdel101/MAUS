@@ -241,6 +241,13 @@ public sealed partial class WorkshopViewModel
             return;
         }
 
+        if (!IsIdle)
+        {
+            // L'analyse fausserait la mesure en cours, surtout celle du disque. Un test qui se prépare et un bilan complet entre deux étapes comptent aussi.
+            ScanStatus = T("Un test est en cours : attendez la fin ou arrêtez-le.");
+            return;
+        }
+
         using var cancellation = new CancellationTokenSource();
         _stopScan = cancellation.Cancel;
         IsScanning = true;
@@ -332,8 +339,27 @@ public sealed partial class WorkshopViewModel
 
     private async Task RunDiskTestAsync()
     {
-        if (Busy || Drive is not { Value: var root })
+        if (Busy)
         {
+            return;
+        }
+
+        if (IsScanning)
+        {
+            // Les deux liraient le même disque : le débit serait trop bas, et gardé dans la courbe.
+            DiskStatus = T("L'analyse du disque est en cours : attendez la fin ou arrêtez-la.");
+            return;
+        }
+
+        // Liste pas encore lue (disque lent à répondre, bilan parti tout de suite) : relue ici, comme pour la clé USB.
+        if (Drive is null)
+        {
+            await WithPreparingAsync(ReadDrivesAsync);
+        }
+
+        if (Drive is not { Value: var root })
+        {
+            DiskStatus = T("Aucun disque n'a répondu : le test de vitesse n'a pas été lancé. Réessayez dans quelques secondes.");
             return;
         }
 

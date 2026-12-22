@@ -48,7 +48,7 @@ public sealed class HardwareSheetTests
         Assert.Equal("G.Skill · F5-6000J3038F16G", lines["Marque et référence (selon le BIOS)"]);
         Assert.Equal("DIMM (selon le BIOS)", lines["Type de barrette"]);
         Assert.Equal("2 rangs, souvent dit « double face » (selon le BIOS)", lines["Rangs"]);
-        Assert.Equal("annoncée 6000 MT/s · appliquée 4800 MT/s", lines["Vitesse (selon le BIOS)"]);
+        Assert.Equal("annoncée 6000\u00A0MT/s · appliquée 4800\u00A0MT/s", lines["Vitesse (selon le BIOS)"]);
         Assert.Contains("DDR5", card.Subtitle, StringComparison.Ordinal);
 
         // Puces et profils : mode technicien seulement.
@@ -111,6 +111,19 @@ public sealed class HardwareSheetTests
         var windows = Lines(cards.Single(c => c.Letter == "W"));
         Assert.Equal("25H2 · build 26200.1000", windows["Version de Windows"]);
         Assert.Contains("Démarrage sécurisé (Secure Boot)", windows.Keys);
+    }
+
+    [Theory]
+    [InlineData(1, "1 périphérique audio")]
+    [InlineData(2, "2 périphériques audio")]
+    public void The_number_of_audio_devices_agrees_with_its_word(int count, string expected)
+    {
+        var details = new MachineDetails(
+            new SystemIdentity("Marque", "PC", FormFactor.Desktop, new Maus.Core.Platform.WindowsInfo("Windows 11 Pro", "Professional", "25H2", 26200, 1000), "64 bits", null, null, FirmwareKind.Uefi, true, null, false),
+            null, [], [], [.. Enumerable.Range(1, count).Select(i => new AudioDeviceIdentity("Sortie " + i, null))]);
+        var cards = ComponentCardViewModel.From(Inventory([Module()]), SafetyLimits.Load(), _ => { }, details: details);
+
+        Assert.Equal(expected, cards.Single(c => c.Letter == "S").Subtitle);
     }
 
     [Fact]

@@ -45,7 +45,7 @@ public sealed class LiveMeasuresTests
         Assert.Equal("—", live.Gpu.Value);
         Assert.Equal("AMD Radeon RX 7800 XT", live.Gpu.Detail);
         Assert.Equal("80 °C", live.GpuTemperature.Value);
-        Assert.Equal("ventilateur 1500 tr/min · AMD Radeon RX 7800 XT", live.GpuTemperature.Detail);
+        Assert.Equal("ventilateur 1500\u00A0tr/min · AMD Radeon RX 7800 XT", live.GpuTemperature.Detail);
         Assert.Equal([80.0], live.GpuTemperature.Series);
 
         live.Add(Sample(Card("AMD Radeon RX 7800 XT", 50, 81)));

@@ -99,6 +99,8 @@ public sealed class ThermalWatchdog
     private TimeSpan _startedAt;
     private TimeSpan? _lastSampleAt;
     private TimeSpan? _lastWatchedAt;
+    private bool _graphicsToo;
+    private TimeSpan? _lastGraphicsAt;
     private string? _danger;
     private TimeSpan? _atLimitSince;
     private string? _lastFailure;
@@ -160,7 +162,11 @@ public sealed class ThermalWatchdog
     /// Début d'un test, avant sa première mesure. <paramref name="cpuAtStart"/> : ce que l'utilisateur a lu à la confirmation
     /// (<see cref="Assess"/>). Température lue au départ : elle doit le rester, le délai de grâce court dès maintenant.
     /// </summary>
-    public void Begin(ThermalTarget target, CpuTemperatureWatch cpuAtStart)
+    /// <param name="graphicsToo">
+    /// Le test charge aussi la carte graphique : dès que sa température a été lue une fois pendant le test, elle doit le rester. Une carte
+    /// jamais lue n'arrête rien.
+    /// </param>
+    public void Begin(ThermalTarget target, CpuTemperatureWatch cpuAtStart, bool graphicsToo = false)
     {
         lock (_gate)
         {
@@ -176,6 +182,8 @@ public sealed class ThermalWatchdog
             _cpuWatch = cpuAtStart;
             _lastWatchedAt = target == ThermalTarget.Cpu && IsRead(cpuAtStart) ? now : null;
             _pending = target == ThermalTarget.Cpu && cpuAtStart == CpuTemperatureWatch.Pending;
+            _graphicsToo = graphicsToo;
+            _lastGraphicsAt = null;
         }
     }
 
@@ -215,6 +223,11 @@ public sealed class ThermalWatchdog
             if (_target == ThermalTarget.Cpu ? IsRead(cpuWatch) : gpuWatched)
             {
                 _lastWatchedAt = now;
+            }
+
+            if (_graphicsToo && gpuWatched)
+            {
+                _lastGraphicsAt = now;
             }
 
             return failures;
@@ -265,12 +278,15 @@ public sealed class ThermalWatchdog
             {
                 return _target == ThermalTarget.Cpu
                     ? T("La température du processeur n'est plus lue depuis {0:0} s : le test s'est arrêté par prudence, car sans elle sa protection contre la surchauffe ne peut plus jouer. Le pilote PawnIO ne répond peut-être plus (un autre logiciel de surveillance du matériel l'occupe parfois) : fermez les autres logiciels de surveillance, puis relancez le test.", (now - seen).TotalSeconds)
-                    : T("La température de la carte graphique n'est plus lue depuis {0:0} s : le test s'est arrêté par prudence, car sans elle sa protection contre la surchauffe ne peut plus jouer. Relancez le test.", (now - seen).TotalSeconds);
+                    : GraphicsLost(now - seen);
             }
 
-            return null;
+            return _lastGraphicsAt is { } card && now - card > Grace ? GraphicsLost(now - card) : null;
         }
     }
+
+    private static string GraphicsLost(TimeSpan since) =>
+        T("La température de la carte graphique n'est plus lue depuis {0:0} s : le test s'est arrêté par prudence, car sans elle sa protection contre la surchauffe ne peut plus jouer. Relancez le test.", since.TotalSeconds);
 
     /// <summary>
     /// Avertissement pendant un test dont la température du processeur était attendue (<see cref="CpuTemperatureWatch.Pending"/> :
