@@ -265,7 +265,7 @@ public sealed class SpacePlanViewModelTests
     {
         var xaml = MainWindowPages.Text();
         var title = xaml.IndexOf("Text=\"{x:Static app:Ui.SpacePlanTitle}\"", StringComparison.Ordinal);
-        var column = xaml.LastIndexOf("<ScrollViewer DockPanel.Dock=\"Right\"", title, StringComparison.Ordinal);
+        var column = xaml.LastIndexOf("<ScrollViewer Grid.Column=\"1\"", title, StringComparison.Ordinal);
         var largest = xaml.IndexOf("Text=\"{x:Static app:Ui.LargestTitle}\"", title, StringComparison.Ordinal);
         var end = xaml.IndexOf("ItemsSource=\"{Binding Workshop.SpaceEntries}\"", title, StringComparison.Ordinal);
 

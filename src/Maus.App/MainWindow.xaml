@@ -27,6 +27,10 @@
         <ItemsPanelTemplate x:Key="WrapItems">
             <WrapPanel />
         </ItemsPanelTemplate>
+        <!-- Le texte d'un bouton long passe à la ligne quand la place manque (texte agrandi). -->
+        <DataTemplate x:Key="WrappedText">
+            <TextBlock Text="{Binding}" TextWrapping="Wrap" />
+        </DataTemplate>
         <ItemsPanelTemplate x:Key="TwoColumns">
             <controls:RowsGrid Columns="2" MinItemWidth="260" />
         </ItemsPanelTemplate>
@@ -598,10 +602,8 @@
                                     <ItemsControl Focusable="False" ItemsSource="{Binding JourneySteps}" Margin="0,0,0,10" AutomationProperties.Name="{x:Static app:Ui.JourneyTitle}"
                                                   Visibility="{Binding ShowJourney, Converter={StaticResource BoolToVisibility}}" ItemTemplate="{StaticResource StepChip}" ItemsPanel="{StaticResource WrapItems}" />
                                     <WrapPanel>
-                                        <Button Style="{StaticResource PrimaryButton}" Command="{Binding GoToCommand}" CommandParameter="2" Margin="0,0,10,6"
-                                                Visibility="{Binding ShowFixNowButton, Converter={StaticResource BoolToVisibility}}">
-                                            <TextBlock Text="{Binding FixNowLabel}" TextWrapping="Wrap" />
-                                        </Button>
+                                        <Button Style="{StaticResource PrimaryButton}" Content="{Binding FixNowLabel}" ContentTemplate="{StaticResource WrappedText}" Command="{Binding GoToCommand}" CommandParameter="2" Margin="0,0,10,6"
+                                                Visibility="{Binding ShowFixNowButton, Converter={StaticResource BoolToVisibility}}" />
                                         <Button Style="{StaticResource PrimaryButton}" Content="{Binding HomeAuditLabel}" Command="{Binding RunAuditCommand}" Margin="0,0,10,6"
                                                 Visibility="{Binding IsFirstAudit, Converter={StaticResource BoolToVisibility}}" />
                                         <Button Style="{StaticResource PrimaryButton}" Content="{x:Static app:Ui.SeeFindings}" Command="{Binding GoToCommand}" CommandParameter="1" Margin="0,0,10,6"
@@ -2149,11 +2151,9 @@
                                                                 </DataTemplate>
                                                             </ItemsControl.ItemTemplate>
                                                         </ItemsControl>
-                                                        <Button Style="{StaticResource SoftButton}" Command="{Binding Command, Mode=OneWay}"
+                                                        <Button Style="{StaticResource SoftButton}" Content="{Binding Button, Mode=OneWay}" ContentTemplate="{StaticResource WrappedText}" Command="{Binding Command, Mode=OneWay}"
                                                                 AutomationProperties.Name="{Binding ButtonName, Mode=OneWay}" Padding="12,3" Margin="0,4,0,0" HorizontalAlignment="Left"
-                                                                Visibility="{Binding HasButton, Converter={StaticResource BoolToVisibility}}">
-                                                            <TextBlock Text="{Binding Button, Mode=OneWay}" TextWrapping="Wrap" />
-                                                        </Button>
+                                                                Visibility="{Binding HasButton, Converter={StaticResource BoolToVisibility}}" />
                                                     </StackPanel>
                                                 </DataTemplate>
                                             </ItemsControl.ItemTemplate>
