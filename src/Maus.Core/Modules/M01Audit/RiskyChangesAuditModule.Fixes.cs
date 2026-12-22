@@ -80,6 +80,12 @@ public sealed partial class RiskyChangesAuditModule : IFixableModule
     private static string ProtectedSettingRisk =>
         T("Windows protège ce réglage et peut refuser le changement, même avec les droits administrateur. Dans ce cas, MAUS vous le dit et ce réglage reste comme il était.");
 
+    /// <summary>Services dont Windows protège le démarrage : le conseil et la correction disent tous deux que le changement peut être refusé.</summary>
+    internal static bool IsProtectedService(string name) => name is "WinDefend" or "mpssvc" or "WaaSMedicSvc";
+
+    /// <summary>Réserve d'un conseil qui offre de réactiver un de ces services.</summary>
+    internal static string WindowsMayRefuse(string services) => T(" Pour {0}, Windows peut refuser le changement.", services);
+
     /// <summary>Fin d'une description : ce qui a été lu, sans le nom de la valeur, que « Plus de détails » donne déjà.</summary>
     private static string FoundOnThisPc(IEnumerable<string> values) => T(" Trouvé sur ce PC : {0}", Join(values));
 
@@ -229,7 +235,7 @@ public sealed partial class RiskyChangesAuditModule : IFixableModule
                         [Set(@"SYSTEM\CurrentControlSet\Services\" + name, "Start", start)],
                         id: $"{check}.{name}",
                         effect: ChangeEffect.Restart,
-                        risk: name is "WinDefend" or "mpssvc" or "WaaSMedicSvc" ? ProtectedSettingRisk : null);
+                        risk: IsProtectedService(name) ? ProtectedSettingRisk : null);
                 }
             }
         }

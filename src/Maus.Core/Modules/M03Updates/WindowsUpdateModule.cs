@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Management;
 using System.Runtime.InteropServices;
 using Maus.Core.Fixes;
+using Maus.Core.Modules.M01Audit;
 using Maus.Core.Platform;
 using Microsoft.Win32;
 using static Maus.Core.Localization.Texts;
@@ -112,11 +113,18 @@ public sealed class WindowsUpdateModule : IAuditModule
 
     /// <summary>L'historique est local : au-delà, le service ne répond pas et le constat dit « non lu », sans retenir l'audit.</summary>
     private static readonly TimeSpan HistoryTimeout = TimeSpan.FromSeconds(30);
+
+    /// <summary>
+    /// Dernière recherche de Windows, lue avant celle de MAUS et locale elle aussi : au-delà, sa date n'est pas donnée. Avec la recherche
+    /// (<see cref="DefaultSearchTimeout"/>), le total reste sous <see cref="Timeout"/> : un service bloqué ne fait pas perdre tout le module.
+    /// </summary>
+    private static readonly TimeSpan DefaultLastResultsTimeout = TimeSpan.FromSeconds(15);
     private static readonly Lazy<WindowsLifecycleCatalog> Catalog = new(WindowsLifecycleCatalog.LoadEmbedded);
 
     private readonly IWindowsUpdateAgent _agent;
     private readonly TimeSpan _searchTimeout;
     private readonly WindowsLifecycleCatalog _catalog;
+    private readonly TimeSpan _lastResultsTimeout;
 
     public WindowsUpdateModule()
         : this(new ComWindowsUpdateAgent(), DefaultSearchTimeout)
@@ -126,11 +134,13 @@ public sealed class WindowsUpdateModule : IAuditModule
     /// <param name="agent">Windows Update.</param>
     /// <param name="searchTimeout">Durée laissée à la recherche.</param>
     /// <param name="catalog">Versions de Windows ; par défaut, la liste livrée avec MAUS.</param>
-    internal WindowsUpdateModule(IWindowsUpdateAgent agent, TimeSpan searchTimeout, WindowsLifecycleCatalog? catalog = null)
+    /// <param name="lastResultsTimeout">Durée laissée à la lecture de la dernière recherche ; par défaut, 15 secondes.</param>
+    internal WindowsUpdateModule(IWindowsUpdateAgent agent, TimeSpan searchTimeout, WindowsLifecycleCatalog? catalog = null, TimeSpan? lastResultsTimeout = null)
     {
         _agent = agent;
         _searchTimeout = searchTimeout;
         _catalog = catalog ?? Catalog.Value;
+        _lastResultsTimeout = lastResultsTimeout ?? DefaultLastResultsTimeout;
     }
 
     public string Id => "M03";
@@ -155,7 +165,7 @@ public sealed class WindowsUpdateModule : IAuditModule
         };
 
         // Lu avant notre propre recherche, pour refléter l'activité de Windows et non celle de MAUS.
-        var automaticResults = ReadAutomaticUpdatesResults();
+        var automaticResults = await ReadAutomaticUpdatesResultsAsync(cancellationToken).ConfigureAwait(false);
 
         // La recherche en ligne tourne sur son propre fil : les lectures locales se font pendant qu'elle attend le serveur
         // (liste des correctifs : 0,6 à 0,8 s mesurés sur le PC du porteur), au lieu d'allonger la fin de l'audit.
@@ -331,6 +341,7 @@ public sealed class WindowsUpdateModule : IAuditModule
         var title = T("Services de Windows Update");
         var disabled = new List<string>();
         var missing = new List<string>();
+        var refusable = new List<string>();
         var denied = false;
         foreach (var (name, label) in UpdateServices)
         {
@@ -344,6 +355,10 @@ public sealed class WindowsUpdateModule : IAuditModule
                 else if (registry.GetDword(RegistryHive.LocalMachine, key, "Start") == ServiceDisabled)
                 {
                     disabled.Add(label);
+                    if (RiskyChangesAuditModule.IsProtectedService(name))
+                    {
+                        refusable.Add(label);
+                    }
                 }
             }
             catch (MausAccessDeniedException)
@@ -355,6 +370,16 @@ public sealed class WindowsUpdateModule : IAuditModule
         if (disabled.Count == 0 && missing.Count == 0 && denied)
         {
             return Finding.AdminRequired(id, title, UpdateCategory);
+        }
+
+        // La correction est celle du Module 1 : elle réactive un service désactivé, sans recréer un service absent.
+        var offer = disabled.Count == 0 ? string.Empty : AdviceTexts.OfferText(
+            context,
+            T(" MAUS peut aussi réactiver ceux qui sont désactivés (voir Module 1)."),
+            withoutRights: T(" MAUS peut aussi réactiver ceux qui sont désactivés, une fois l'audit relancé avec les droits administrateur."));
+        if (offer.Length > 0 && refusable.Count > 0)
+        {
+            offer += RiskyChangesAuditModule.WindowsMayRefuse(string.Join(", ", refusable));
         }
 
         var severity = disabled.Count > 0 ? Severity.High : missing.Count > 0 ? Severity.Medium : Severity.Info;
@@ -382,13 +407,7 @@ public sealed class WindowsUpdateModule : IAuditModule
                 + "Certains outils d'« optimisation » les désactivent : le PC ne reçoit alors plus aucun correctif de sécurité."),
             Advice = details.Count == 0
                 ? null
-                : T("Si un outil tiers a désactivé ou supprimé ces services, annulez ce réglage dans cet outil.")
-
-                    // La correction est celle du Module 1 : elle réactive un service désactivé, sans recréer un service absent.
-                    + (disabled.Count == 0 ? string.Empty : AdviceTexts.OfferText(
-                        context,
-                        T(" MAUS peut aussi réactiver ceux qui sont désactivés (voir Module 1)."),
-                        withoutRights: T(" MAUS peut aussi réactiver ceux qui sont désactivés, une fois l'audit relancé avec les droits administrateur."))),
+                : T("Si un outil tiers a désactivé ou supprimé ces services, annulez ce réglage dans cet outil.") + offer,
         };
     }
 
@@ -400,7 +419,9 @@ public sealed class WindowsUpdateModule : IAuditModule
         var paused = false;
         var byPolicy = false;
 
-        // Ces deux stratégies ne sont lues qu'ici : le Module 1 signale la pause et NoAutoUpdate, pas elles.
+        var accessRemoved = false;
+
+        // AUOptions, DisableWindowsUpdateAccess et SetDisableUXWUAccess ne sont lues qu'ici : le Module 1 signale la pause et NoAutoUpdate, pas elles.
         var hasOwnCause = false;
         try
         {
@@ -419,6 +440,17 @@ public sealed class WindowsUpdateModule : IAuditModule
             if (registry.GetDword(RegistryHive.LocalMachine, PolicyKey, "DisableWindowsUpdateAccess") == 1)
             {
                 reasons.Add(T("accès à Windows Update bloqué par une stratégie (DisableWindowsUpdateAccess)"));
+                byPolicy = true;
+                hasOwnCause = true;
+            }
+
+            // « Remove access to use all Windows Update features » : retire de Paramètres la recherche, le téléchargement et l'installation
+            // (https://learn.microsoft.com/windows/client-management/mdm/policy-csp-update, SetDisableUXWUAccess). La page ne dit pas
+            // que l'installation automatique s'arrête : le texte ne le dit pas non plus.
+            if (registry.GetDword(RegistryHive.LocalMachine, PolicyKey, "SetDisableUXWUAccess") == 1)
+            {
+                reasons.Add(T("accès à Windows Update retiré de Paramètres par une stratégie (SetDisableUXWUAccess)"));
+                accessRemoved = !byPolicy;
                 byPolicy = true;
                 hasOwnCause = true;
             }
@@ -451,6 +483,8 @@ public sealed class WindowsUpdateModule : IAuditModule
         {
             advice.Add(isManaged
                 ? T("Ce PC est géré par une organisation : ces stratégies relèvent de son service informatique.")
+                : accessRemoved
+                ? T("Un réglage imposé à Windows retire la recherche et l'installation des mises à jour de Paramètres > Windows Update. Si vous ne l'avez pas voulu, retirez-le avec l'outil qui l'a posé ou, sur Windows Pro et plus, dans l'Éditeur de stratégie de groupe (tapez « gpedit.msc » dans le menu Démarrer).")
                 : T("Un réglage imposé à Windows bloque l'installation automatique. Si vous ne l'avez pas voulu, retirez-le avec l'outil qui l'a posé ou, sur Windows Pro et plus, dans l'Éditeur de stratégie de groupe (tapez « gpedit.msc » dans le menu Démarrer)."));
         }
 
@@ -476,13 +510,13 @@ public sealed class WindowsUpdateModule : IAuditModule
         };
     }
 
-    private AutomaticUpdatesResults? ReadAutomaticUpdatesResults()
+    private async Task<AutomaticUpdatesResults?> ReadAutomaticUpdatesResultsAsync(CancellationToken cancellationToken)
     {
         try
         {
-            return _agent.GetAutomaticUpdatesResults();
+            return await Task.Run(_agent.GetAutomaticUpdatesResults, cancellationToken).WaitAsync(_lastResultsTimeout, cancellationToken).ConfigureAwait(false);
         }
-        catch (Exception ex) when (ex is COMException or UnauthorizedAccessException or InvalidOperationException)
+        catch (Exception ex) when (ex is COMException or UnauthorizedAccessException or InvalidOperationException or TimeoutException)
         {
             return null;
         }

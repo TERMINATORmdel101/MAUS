@@ -102,7 +102,7 @@ public sealed partial class RiskyChangesAuditModule : IAuditModule
         findings.Add(Guard(FirewallCheck, () => DetectFirewall(context, firewalls)));
 
         // Windows Update
-        findings.Add(Guard(UpdateServicesCheck, () => DetectUpdateServices(context.Registry)));
+        findings.Add(Guard(UpdateServicesCheck, () => DetectUpdateServices(context)));
         findings.Add(Catalog("M01.wu-auto-update", context));
         findings.Add(Guard(WsusCheck, () => DetectWsus(context.Registry, managed)).OfferFix(context));
         findings.Add(Guard(PauseCheck, () => DetectUpdatePause(context)).OfferFix(context));
@@ -125,7 +125,7 @@ public sealed partial class RiskyChangesAuditModule : IAuditModule
         findings.Add(Guard(AutoLogonCheck, () => DetectAutoLogon(context.Registry)));
 
         // Composants
-        findings.Add(Guard(CoreServicesCheck, () => DetectCoreServices(context.Registry, antivirus)));
+        findings.Add(Guard(CoreServicesCheck, () => DetectCoreServices(context, antivirus)));
         findings.Add(Guard(AppsCheck, () => DetectSystemApps(context)));
         findings.Add(Guard(WebViewCheck, () => DetectWebView(context.Registry)));
         findings.Add(Guard(PageFileCheck, () => DetectPageFile(context.Cim)));

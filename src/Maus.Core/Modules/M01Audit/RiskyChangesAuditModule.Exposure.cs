@@ -21,8 +21,10 @@ public sealed partial class RiskyChangesAuditModule
 
     /// <summary>État 1 de <c>Win32_OptionalFeature.InstallState</c> : fonctionnalité activée.</summary>
     private const int FeatureEnabled = 1;
+    private const int FeatureDisabled = 2;
+    private const int FeatureAbsent = 3;
 
-    internal const string Smb1Query = "SELECT InstallState FROM Win32_OptionalFeature WHERE Name = 'SMB1Protocol'";
+    internal const string Smb1Query = "SELECT Name, InstallState FROM Win32_OptionalFeature WHERE Name = 'SMB1Protocol'";
 
     private static Check RemoteDesktopCheck => new("M01.remote-desktop", T("Bureau à distance"), NetworkCategory, Severity.Medium, SettingsPage: RemoteDesktopPage);
 
@@ -74,7 +76,16 @@ public sealed partial class RiskyChangesAuditModule
     {
         var explanation = T("SMB 1 est un ancien protocole de partage de fichiers, que Microsoft déconseille et n'active plus par défaut : il n'a pas les protections des versions récentes. Seuls de très vieux appareils (NAS, imprimantes) en ont encore besoin.");
         var expected = T("désactivé");
-        var state = FirstRow(cim.Query(Smb1Query))?.GetInt64("InstallState");
+        var feature = FirstRow(cim.Query(Smb1Query));
+        var state = feature?.GetInt64("InstallState");
+
+        // Aucune ligne : ce composant n'existe pas dans cette édition de Windows. Une ligne sans état connu, elle, ne prouve rien
+        // (1 activé, 2 désactivé, 3 absent, 4 inconnu : https://learn.microsoft.com/windows/win32/cimwin32prov/win32-optionalfeature).
+        if (feature is not null && state is not (FeatureEnabled or FeatureDisabled or FeatureAbsent))
+        {
+            return Smb1Check.Unknown(T("L'état de SMB 1 n'a pas pu être déterminé."));
+        }
+
         return state == FeatureEnabled
             ? Smb1Check.Deviation(T("activé"), expected, explanation, T("Sauf si un vieil appareil en a besoin, décochez « Support de partage de fichiers SMB 1.0/CIFS » dans « Activer ou désactiver des fonctionnalités Windows »."))
             : Smb1Check.Compliant(expected, expected, explanation);
@@ -100,7 +111,10 @@ public sealed partial class RiskyChangesAuditModule
                 : AutoLogonCheck.Compliant(expected, expected, explanation);
         }
 
-        var advice = T("Si ce n'est pas vous qui l'avez voulu, coupez-le : tapez « netplwiz » dans le menu Démarrer, puis cochez « Les utilisateurs doivent entrer un nom d'utilisateur et un mot de passe ».");
+        var advice = T("Si ce n'est pas vous qui l'avez voulu, coupez-le : tapez « netplwiz » dans le menu Démarrer, puis cochez « Les utilisateurs doivent entrer un nom d'utilisateur et un mot de passe ».")
+
+            // Windows cache parfois cette case quand la connexion est réservée à Windows Hello ; le libellé de cette option change selon les versions.
+            + " " + T("Si cette case n'apparaît pas : dans Paramètres > Comptes > Options de connexion, essayez de couper l'option qui autorise uniquement la connexion à Windows Hello, puis rouvrez « netplwiz ». Vous pourrez remettre cette option ensuite.");
         return passwordStored
             ? AutoLogonCheck.Deviation(T("session automatique, mot de passe en clair dans le registre"), expected, explanation, advice, Severity.High)
             : AutoLogonCheck.Deviation(T("session automatique"), expected, explanation, advice);

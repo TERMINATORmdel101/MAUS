@@ -92,6 +92,18 @@ public class RepairConsoleTests
         Assert.Contains("87", message, StringComparison.Ordinal);
     }
 
+    /// <summary>Un code d'erreur de Windows s'écrit comme on le cherche ; un petit code reste tel quel.</summary>
+    [Theory]
+    [InlineData(-2146498529, "DISM a fini avec le code 0x800F081F.")]
+    [InlineData(87, "DISM a fini avec le code 87.")]
+    [InlineData(3010, "DISM a fini avec le code 3010.")]
+    public async Task The_dism_code_is_written_as_people_look_it_up(int code, string expected)
+    {
+        var message = await RepairConsole.RunAsync((tool, _, _, _) => Task.FromResult(tool == "Dism.exe" ? code : 0), _ => { });
+
+        Assert.Contains(expected, message, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task The_result_keeps_what_each_tool_says_after_its_last_percentage()
     {

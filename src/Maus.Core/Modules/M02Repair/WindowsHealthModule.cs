@@ -87,6 +87,9 @@ public sealed partial class WindowsHealthModule : IAuditModule
     /// <summary>Réinitialisations à partir desquelles le constat passe en orange (choisi par MAUS, voir ThresholdNotes) : une seule n'est qu'une information.</summary>
     internal const int StorageResetWarningCount = 2;
 
+    /// <summary>Arrêts forcés au bouton à partir desquels le constat passe en orange (choisi par MAUS, voir ThresholdNotes) : un seul, sans autre signe, n'est qu'une information.</summary>
+    internal const int ForcedShutdownWarningCount = 2;
+
     private static string HardwareCategory => T("Stabilité matérielle");
     private static string CrashCategory => T("Plantages et arrêts");
     private static string DiskCategory => T("Disque");
@@ -95,7 +98,13 @@ public sealed partial class WindowsHealthModule : IAuditModule
 
     internal static readonly int[] KernelPowerIds = [41];
     internal static readonly int[] WerIds = [1001];
-    private static readonly int[] VolmgrIds = [46];
+
+    /// <summary>
+    /// 46 : l'enregistrement des plantages n'a pas pu être préparé (https://learn.microsoft.com/troubleshoot/windows-client/performance/event-id-41-restart).
+    /// 161 : le fichier de vidage n'a pas pu être créé (texte de Windows, IoLogMsg.dll). « Constaté » ne compte que le premier.
+    /// </summary>
+    private static readonly int[] VolmgrIds = [DumpNotReadyId, 161];
+    private const int DumpNotReadyId = 46;
     private static readonly int[] NtfsIds = [55];
     private static readonly int[] MemoryHealthyIds = [1101, 1201];
     private static readonly int[] MemoryErrorIds = [1102, 1202];
@@ -139,8 +148,8 @@ public sealed partial class WindowsHealthModule : IAuditModule
 
     public int Order => 20;
 
-    /// <summary>La lecture de l'indice de fiabilité par WMI peut être lente sur certains PC.</summary>
-    public TimeSpan Timeout => TimeSpan.FromSeconds(90);
+    /// <summary>La lecture de l'indice de fiabilité par WMI peut être lente sur certains PC, et DISM a son propre délai (<see cref="ImageHealthTimeout"/>).</summary>
+    public TimeSpan Timeout => TimeSpan.FromSeconds(180);
 
     private string SystemRoot => Path.GetPathRoot(_windowsDirectory) is { Length: > 0 } root ? root : @"C:\";
 
@@ -195,25 +204,33 @@ public sealed partial class WindowsHealthModule : IAuditModule
         var instability = wheaFatal.Events.Count > 0 || crashes.BlueScreens > 0 || wheaCorrected.Events.Count >= (noSevereCrash ? WheaCorrectedWarningCount : 1);
 
         // Plantages déjà comptés par un constat voisin : l'indice de fiabilité, qui les résume en partie, ne les recompte pas.
-        var crashesCounted = wheaFatal.Events.Count > 0 || crashes.BlueScreens > 0 || unexpectedShutdowns > 0;
+        // Un arrêt forcé isolé, simple information, ne compte pas : il ne doit pas excuser un indice bas. Si Windows n'a pas pu préparer ou
+        // écrire l'enregistrement d'un plantage, l'arrêt a pu suivre un écran bleu sans code : il n'est pas isolé.
+        var isolatedForcedShutdown = noSevereCrash && volmgr.Succeeded && volmgr.Events.Count == 0 && IsOneForcedShutdown(kernelPower);
+        var crashesCounted = wheaFatal.Events.Count > 0 || crashes.BlueScreens > 0 || (unexpectedShutdowns > 0 && !isolatedForcedShutdown);
+
+        // WMI d'abord : s'il ne répond pas à une question simple, chaque autre lecture attendrait à son tour, et le module entier serait
+        // perdu avec les journaux déjà lus. Une réponse refusée faute de droits, elle, est une réponse.
+        var wmi = DetectWmi(context.Cim);
+        var cim = wmi.Status is FindingStatus.Ok or FindingStatus.Unknown ? context.Cim : null;
 
         var findings = new List<Finding>
         {
             coverage.Qualify(DetectWheaFatal(wheaFatal), LookbackDays),
             coverage.Qualify(DetectWheaCorrected(wheaCorrected, noSevereCrash), LookbackDays),
             coverage.Qualify(DetectBlueScreens(crashes, kernelPower, wer, volmgr), LookbackDays),
-            coverage.Qualify(DetectUnexpectedShutdowns(kernelPower), LookbackDays),
-            coverage.Qualify(RecentEvents.Detect(context, blueScreens, unexpectedShutdowns, HardwareCategory), LookbackDays),
+            coverage.Qualify(DetectUnexpectedShutdowns(kernelPower, isolatedForcedShutdown), LookbackDays),
+            coverage.Qualify(RecentEvents.Detect(context, cim, blueScreens, unexpectedShutdowns, HardwareCategory), LookbackDays),
 
             // Un test trouvé vaut quel que soit l'âge du journal ; « aucun test depuis 90 jours », non.
             memory.Events.Count > 0 ? DetectMemoryTest(memory, instability) : coverage.Qualify(DetectMemoryTest(memory, instability), MemoryTestLookbackDays),
-            coverage.Qualify(DetectDiskErrors(disk, diskFailure, ntfs, context.Cim), LookbackDays),
+            coverage.Qualify(DetectDiskErrors(disk, diskFailure, ntfs, cim), LookbackDays),
             coverage.Qualify(DetectStorageResets(ahci, nvme), LookbackDays),
-            DetectDirtyVolume(context),
+            DetectDirtyVolume(context, cim),
             DetectPendingReboot(context.Registry),
             DetectFreeSpace(context.Files),
-            DetectReliability(context.Cim, context.Now, crashesCounted),
-            DetectWmi(context.Cim),
+            DetectReliability(cim, context.Now, crashesCounted),
+            wmi,
             DetectComponentStore(context.IsElevated, _imageHealth ?? new DismCommandImageHealthChecker(context.Commands)),
             DetectMinidumps(context.Files),
         };
@@ -303,19 +320,25 @@ public sealed partial class WindowsHealthModule : IAuditModule
             return failure;
         }
 
+        // Avec un plantage noté, le vidage manqué reste compté comme avant ; l'événement 161 ne fait que compléter le conseil.
+        var dumpNotReady = volmgr.Succeeded ? volmgr.Events.Count(e => e.Id == DumpNotReadyId) : 0;
         var dumpFailures = volmgr.Succeeded ? volmgr.Events.Count : 0;
         if (crashes.BlueScreens == 0)
         {
+            // Arrêt sans cause notée, et Windows ne pouvait pas enregistrer un plantage : « aucun écran bleu » n'est pas prouvé.
+            var maybeMissed = dumpFailures > 0 && kernelPower.Events.Any(e => !CrashSummary.HasBugcheck(e) && !IsForced(e));
             return new Finding
             {
                 Id = id,
                 Title = title,
                 Category = CrashCategory,
-                Status = FindingStatus.Ok,
+                Status = maybeMissed ? FindingStatus.Info : FindingStatus.Ok,
                 Severity = Severity.Medium,
                 Current = T("aucun en {0} jours", LookbackDays),
                 Expected = T("aucun"),
-                Explanation = BlueScreenExplanation,
+                Explanation = BlueScreenExplanation
+                    + (maybeMissed ? T(" Windows a aussi noté qu'il n'a pas pu préparer ou écrire l'enregistrement d'un plantage : un écran bleu a pu avoir lieu sans laisser son code.") : string.Empty),
+                Advice = maybeMissed ? T("Pour qu'un prochain écran bleu laisse son code, vérifiez que le fichier d'échange est actif sur le disque système : voyez le constat « Fichier d'échange » du Module 1.") : null,
             };
         }
 
@@ -326,9 +349,9 @@ public sealed partial class WindowsHealthModule : IAuditModule
             current += T(", dernier le {0} : code {1}", FormatDate(crashes.LatestTime), HealthParsers.DescribeBugcheck(code));
         }
 
-        if (dumpFailures > 0)
+        if (dumpNotReady > 0)
         {
-            current += T(" ; vidage mémoire impossible {0} (volmgr 46)", T("{0} fois", dumpFailures));
+            current += T(" ; vidage mémoire impossible {0} (volmgr 46)", T("{0} fois", dumpNotReady));
         }
 
         var advice = new List<string>();
@@ -373,7 +396,18 @@ public sealed partial class WindowsHealthModule : IAuditModule
     private static string BlueScreenExplanation => T("Un écran bleu est un arrêt d'urgence de Windows face à une erreur grave, le plus souvent causée par un pilote "
         + "ou par un matériel instable. Windows note son code d'erreur, qui oriente la recherche de la cause.");
 
-    private static Finding DetectUnexpectedShutdowns(SystemLogQuery kernelPower)
+    /// <summary>Appui long sur le bouton d'alimentation, noté par Windows avec l'arrêt.</summary>
+    private static bool IsForced(EventRecordInfo shutdown) => HealthParsers.IsNonZero(shutdown.Data.GetValueOrDefault("PowerButtonTimestamp"));
+
+    /// <summary>Moins de <see cref="ForcedShutdownWarningCount"/> arrêts forcés, et aucun arrêt sans cause notée.</summary>
+    private static bool IsOneForcedShutdown(SystemLogQuery kernelPower)
+    {
+        var shutdowns = kernelPower.Events.Where(e => !CrashSummary.HasBugcheck(e)).ToList();
+        return shutdowns.Count is > 0 and < ForcedShutdownWarningCount && shutdowns.TrueForAll(IsForced);
+    }
+
+    /// <param name="isolated">Un seul arrêt forcé, sans autre signe d'instabilité : la personne l'a voulu, ou le PC s'est figé une fois.</param>
+    private static Finding DetectUnexpectedShutdowns(SystemLogQuery kernelPower, bool isolated)
     {
         const string id = "M02.unexpected-shutdowns";
         var title = T("Arrêts brutaux sans écran bleu noté");
@@ -383,7 +417,7 @@ public sealed partial class WindowsHealthModule : IAuditModule
         }
 
         var shutdowns = kernelPower.Events.Where(e => !CrashSummary.HasBugcheck(e)).ToList();
-        var forced = shutdowns.Count(e => HealthParsers.IsNonZero(e.Data.GetValueOrDefault("PowerButtonTimestamp")));
+        var forced = shutdowns.Count(IsForced);
         var cuts = shutdowns.Count - forced;
         var details = new List<string>();
         if (forced > 0)
@@ -403,7 +437,7 @@ public sealed partial class WindowsHealthModule : IAuditModule
             Id = id,
             Title = title,
             Category = CrashCategory,
-            Status = shutdowns.Count == 0 ? FindingStatus.Ok : FindingStatusExtensions.ForDeviation(Severity.Medium),
+            Status = shutdowns.Count == 0 ? FindingStatus.Ok : isolated ? FindingStatus.Info : FindingStatusExtensions.ForDeviation(Severity.Medium),
             Severity = Severity.Medium,
             Current = shutdowns.Count == 0
                 ? T("aucun en {0} jours", LookbackDays)
@@ -476,7 +510,7 @@ public sealed partial class WindowsHealthModule : IAuditModule
         };
     }
 
-    private static Finding DetectDiskErrors(SystemLogQuery disk, SystemLogQuery diskFailure, SystemLogQuery ntfs, ICimReader cim)
+    private static Finding DetectDiskErrors(SystemLogQuery disk, SystemLogQuery diskFailure, SystemLogQuery ntfs, ICimReader? cim)
     {
         const string id = "M02.disk-errors";
         var title = T("Erreurs de disque dans le journal");
@@ -563,13 +597,13 @@ public sealed partial class WindowsHealthModule : IAuditModule
     /// débranché : une phrase le dit après les noms. Sans date de démarrage ou sans liste, aucun nom n'est donné. Écrit dans
     /// l'explication, jamais dans « Constaté », qui sert à reconnaître les constats marqués « voulu ».
     /// </summary>
-    private static string CurrentDiskNames(IReadOnlyList<EventRecordInfo> events, ICimReader cim)
+    private static string CurrentDiskNames(IReadOnlyList<EventRecordInfo> events, ICimReader? cim)
     {
         var numbered = events
             .Select(e => (e.TimeCreated, Match: DiskNumber().Match(DeviceOf(e) ?? string.Empty)))
             .Where(e => e.Match.Success)
             .ToList();
-        if (numbered.Count == 0 || LastRestart.BootTime(cim) is not { } boot)
+        if (numbered.Count == 0 || cim is null || LastRestart.BootTime(cim) is not { } boot)
         {
             return string.Empty;
         }
@@ -647,15 +681,21 @@ public sealed partial class WindowsHealthModule : IAuditModule
         _ => $"disk {id}",
     };
 
-    private Finding DetectDirtyVolume(AuditContext context)
+    /// <param name="cim"><c>null</c> quand WMI ne répond pas ; de même pour les lectures voisines.</param>
+    private Finding DetectDirtyVolume(AuditContext context, ICimReader? cim)
     {
         const string id = "M02.volume-dirty";
         var title = T("État du volume système");
+        if (cim is null)
+        {
+            return Finding.Unknown(id, title, T("Lecture de l'état du volume impossible par WMI."), DiskCategory);
+        }
+
         var driveLetter = SystemRoot.TrimEnd('\\');
         bool? dirty;
         try
         {
-            var rows = context.Cim.Query(VolumeQuery(driveLetter));
+            var rows = cim.Query(VolumeQuery(driveLetter));
             dirty = rows.Count > 0 ? rows[0].GetBool("DirtyBitSet") : null;
         }
         catch (MausAccessDeniedException)
@@ -797,10 +837,15 @@ public sealed partial class WindowsHealthModule : IAuditModule
         };
     }
 
-    private static Finding DetectReliability(ICimReader cim, DateTimeOffset now, bool crashesCounted)
+    private static Finding DetectReliability(ICimReader? cim, DateTimeOffset now, bool crashesCounted)
     {
         const string id = "M02.reliability-index";
         var title = T("Indice de fiabilité de Windows");
+        if (cim is null)
+        {
+            return Finding.Unknown(id, title, T("L'indice de fiabilité n'est pas disponible sur ce PC."), GeneralCategory);
+        }
+
         IReadOnlyList<CimRow> rows;
         try
         {

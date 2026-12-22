@@ -34,12 +34,18 @@ public sealed class ThresholdNotesTests
     [InlineData("M18.wifi")]
     [InlineData("M02.whea-corrected")]
     [InlineData("M02.storage-resets")]
+    [InlineData("M02.unexpected-shutdowns")]
     public void A_threshold_without_source_says_so(string id) =>
         Assert.Contains("choisie par MAUS", ThresholdNotes.For(id), StringComparison.Ordinal);
 
     [Fact]
     public void The_age_of_the_bios_is_only_an_information() =>
         Assert.Contains("n'est qu'une information", ThresholdNotes.For("M08.bios-age"), StringComparison.Ordinal);
+
+    /// <summary>Un seul arrêt sans cause notée suffit pour l'orange : la note le dit d'abord.</summary>
+    [Fact]
+    public void The_note_on_sudden_shutdowns_covers_each_case() =>
+        Assert.StartsWith("Seuil : un arrêt sans cause notée, ou 2 arrêts forcés au bouton ou plus en 30 jours, ou un seul arrêt forcé avec", ThresholdNotes.For("M02.unexpected-shutdowns"), StringComparison.Ordinal);
 
     [Fact]
     public void Verified_sources_are_named()

@@ -37,10 +37,11 @@ public sealed partial class RiskyChangesAuditModule
 
     private static Check UpdateTasksCheck => new("M01.wu-tasks", T("Tâches de maintenance de Windows Update"), UpdateCategory, Severity.Medium);
 
-    private static Finding DetectUpdateServices(IRegistryReader registry)
+    private static Finding DetectUpdateServices(AuditContext context)
     {
-        var services = UpdateServices.Select(name => ServiceStart.Read(registry, name)).ToList();
+        var services = UpdateServices.Select(name => ServiceStart.Read(context.Registry, name)).ToList();
         return EvaluateServices(
+            context,
             UpdateServicesCheck,
             services,
             T("Windows Update s'appuie sur ces services pour chercher, télécharger et installer les correctifs de sécurité. " +
@@ -50,7 +51,7 @@ public sealed partial class RiskyChangesAuditModule
     }
 
     /// <summary>Verdict commun aux listes de services : seuls « désactivé » et « absent » sont signalés, jamais un écart automatique/manuel qui dépend de la build.</summary>
-    private static Finding EvaluateServices(Check check, IReadOnlyList<ServiceStart> services, string explanation, string advice, Func<ServiceStart, Severity> severityOf)
+    private static Finding EvaluateServices(AuditContext context, Check check, IReadOnlyList<ServiceStart> services, string explanation, string advice, Func<ServiceStart, Severity> severityOf)
     {
         var expected = T("aucun service désactivé ou absent");
         var broken = services.Where(s => s.IsBroken).ToList();
@@ -61,12 +62,32 @@ public sealed partial class RiskyChangesAuditModule
                 : check.Compliant(string.Join(ListSeparator, services.Select(s => s.Describe())), expected, explanation);
         }
 
-        var severity = broken.Select(severityOf).Max();
-        var deviation = check.Deviation(string.Join(ListSeparator, broken.Select(s => s.Describe())), expected, explanation, advice, severity);
-
         // L'étape Plan ne fait que réactiver un service désactivé dont elle connaît le démarrage d'origine : un service absent
-        // ne se répare pas seul.
-        return deviation with { Fixable = deviation.Fixable && broken.Any(s => s.IsDisabled && DefaultServiceStart.ContainsKey(s.Name)) };
+        // ne se répare pas seul. Le conseil ne promet rien d'autre.
+        var disabled = broken.Where(s => s.IsDisabled).ToList();
+        var left = disabled.Where(s => !DefaultServiceStart.ContainsKey(s.Name)).Select(s => s.Name).ToList();
+        var repairable = disabled.Count > left.Count;
+        var offer = repairable
+            ? AdviceTexts.OfferText(
+                context,
+                T(" MAUS peut aussi réactiver ceux qui sont désactivés."),
+                withoutRights: T(" MAUS peut aussi réactiver ceux qui sont désactivés, une fois l'audit relancé avec les droits administrateur."))
+            : string.Empty;
+        if (offer.Length > 0 && left.Count > 0)
+        {
+            offer += T(" Il ne touche pas à {0}.", string.Join(", ", left));
+        }
+
+        var refusable = disabled.Where(s => IsProtectedService(s.Name)).Select(s => s.Name).ToList();
+        if (offer.Length > 0 && refusable.Count > 0)
+        {
+            offer += WindowsMayRefuse(string.Join(", ", refusable));
+        }
+
+        var severity = broken.Select(severityOf).Max();
+        var deviation = check.Deviation(string.Join(ListSeparator, broken.Select(s => s.Describe())), expected, explanation, advice + offer, severity);
+
+        return deviation with { Fixable = deviation.Fixable && repairable };
     }
 
     private static Finding DetectWsus(IRegistryReader registry, bool managed)

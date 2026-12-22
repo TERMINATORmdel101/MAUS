@@ -6,7 +6,7 @@ using static Maus.Core.Localization.Texts;
 namespace Maus.Core.Modules.M12Startup;
 
 /// <summary>
-/// Module 12 — Applications au démarrage. Liste ce qui se lance à l'ouverture de session (registre Run et RunOnce,
+/// Module 12 — Applications au démarrage. Liste ce qui se lance à l'ouverture de session (registre Run et RunOnce, clés des stratégies,
 /// dossiers Démarrage, tâches des applications du Store), classe chaque entrée par famille grâce au catalogue
 /// <c>m12-startup-catalog.json</c> et signale les entrées suspectes. Ajoute la durée du dernier démarrage,
 /// les tâches planifiées lancées à l'ouverture de session, les tâches qui sortent de l'ordinaire et les services tiers automatiques.
@@ -17,6 +17,13 @@ public sealed class StartupAppsModule : Fixes.IFixableModule
     internal const string RunOncePath = @"Software\Microsoft\Windows\CurrentVersion\RunOnce";
     internal const string Wow64RunPath = @"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Run";
     internal const string Wow64RunOncePath = @"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\RunOnce";
+
+    /// <summary>
+    /// Programmes qu'une stratégie lance à l'ouverture de session (« Exécuter ces programmes à l'ouverture de session utilisateur »), sous les
+    /// deux ruches : https://learn.microsoft.com/windows/client-management/mdm/policy-csp-admx-logon (Run_1 et Run_2), clé lue dans Logon.admx.
+    /// </summary>
+    internal const string PolicyRunPath = @"Software\Microsoft\Windows\CurrentVersion\Policies\Explorer\Run";
+
     internal const string ApprovedPath = @"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved";
     internal const string StoreTasksPath = @"Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppModel\SystemAppData";
     internal const string ServicesQuery = "SELECT Name, DisplayName, PathName, StartMode FROM Win32_Service WHERE StartMode = 'Auto'";
@@ -46,6 +53,8 @@ public sealed class StartupAppsModule : Fixes.IFixableModule
         new("hkcu-runonce", T("exécution unique de l'utilisateur (RunOnce)"), RegistryHive.CurrentUser, RunOncePath, null),
         new("hklm-runonce", T("exécution unique de la machine (RunOnce)"), RegistryHive.LocalMachine, RunOncePath, null),
         new("hklm-runonce32", T("exécution unique de la machine, programmes 32 bits (WOW6432Node\\RunOnce)"), RegistryHive.LocalMachine, Wow64RunOncePath, null),
+        new("hkcu-policy", T("programmes imposés par une stratégie, pour ce compte (Policies\\Explorer\\Run)"), RegistryHive.CurrentUser, PolicyRunPath, null) { ByPolicy = true },
+        new("hklm-policy", T("programmes imposés par une stratégie, pour tout le PC (Policies\\Explorer\\Run)"), RegistryHive.LocalMachine, PolicyRunPath, null) { ByPolicy = true },
     ];
 
     /// <summary>Sources des entrées de démarrage : l'identifiant d'une entrée commence par « M12.&lt;source&gt;- » (« M12.hkcu-run-… »).</summary>
@@ -88,7 +97,7 @@ public sealed class StartupAppsModule : Fixes.IFixableModule
 
         var windowsDirectory = _environment.Expand("%SystemRoot%").TrimEnd('\\');
         var used = new HashSet<string>(StringComparer.Ordinal);
-        var entryFindings = entries.Select(e => Describe(context.Files, e, windowsDirectory, used)).ToList();
+        var entryFindings = entries.Select(e => Describe(context.Files, e, windowsDirectory, used, context.Hardware.IsManaged)).ToList();
 
         findings.Add(Summary(context, entries, entryFindings) with { ReadInProfile = true, WithoutProfile = SummaryForWholePc(context, entries, entryFindings) });
         findings.AddRange(entryFindings);
@@ -119,7 +128,7 @@ public sealed class StartupAppsModule : Fixes.IFixableModule
         var changes = new List<Fixes.PlannedChange>();
         foreach (var entry in entries)
         {
-            var described = Describe(context.Files, entry, windowsDirectory, used);
+            var described = Describe(context.Files, entry, windowsDirectory, used, context.Hardware.IsManaged);
             if (entry.ApprovalKey is null || !entry.Approval.Enabled || entry.RunOnce || !IsSafeValueName(entry.Name)
                 || !byId.TryGetValue(described.Id, out var finding) || !finding.Fixable || finding.Status == FindingStatus.Ok)
             {
@@ -289,12 +298,13 @@ public sealed class StartupAppsModule : Fixes.IFixableModule
                     ? new ApprovalState(true, null)
                     : StartupParsers.ParseApproval(ReadApproval(registry, source.Hive, source.ApprovedKey, name));
                 var (executable, arguments, uncertain) = ReadProgram(files, command);
-                entries.Add(new StartupEntry(source.Id, source.Label, name, name, command, executable, arguments, approval, source.ApprovedKey is null, null, null)
+                entries.Add(new StartupEntry(source.Id, source.Label, name, name, command, executable, arguments, approval, source is { ApprovedKey: null, ByPolicy: false }, null, null)
                 {
                     ApprovalHive = source.Hive,
                     ApprovalKey = source.ApprovedKey,
                     InProfile = source.Hive == RegistryHive.CurrentUser,
                     ProgramUncertain = uncertain,
+                    ByPolicy = source.ByPolicy,
                 });
             }
         }
@@ -326,6 +336,14 @@ public sealed class StartupAppsModule : Fixes.IFixableModule
     {
         if (string.IsNullOrEmpty(folder))
         {
+            return;
+        }
+
+        // Dossier redirigé sur un partage réseau : jamais parcouru, comme dans le Module 1 ; l'audit n'ouvre aucune connexion pour le lire.
+        if (FinalPath.IsRemote(folder))
+        {
+            findings.Add(Finding.Unknown($"M12.source-{id}", T("Lecture du {0}", label),
+                T("Ce dossier est sur un partage réseau : MAUS ne l'ouvre pas. Il ne sait donc pas ce qui se lance depuis ce dossier à l'ouverture de session."), OtherSourcesCategory));
             return;
         }
 
@@ -408,7 +426,7 @@ public sealed class StartupAppsModule : Fixes.IFixableModule
         }
     }
 
-    private static Finding Describe(IFileSystemReader files, StartupEntry entry, string windowsDirectory, HashSet<string> usedIds)
+    private static Finding Describe(IFileSystemReader files, StartupEntry entry, string windowsDirectory, HashSet<string> usedIds, bool isManaged)
     {
         var executable = string.IsNullOrWhiteSpace(entry.Executable) ? null : entry.Executable;
         var fileName = executable is null ? null : StartupParsers.FileNameOf(executable);
@@ -447,7 +465,7 @@ public sealed class StartupAppsModule : Fixes.IFixableModule
         var uncertain = absent && entry.ProgramUncertain;
         var displayName = match is { } catalogued
             ? T(catalogued.App.Name)
-            : string.IsNullOrWhiteSpace(product) ? entry.PackageName ?? entry.Name : product.Trim();
+            : string.IsNullOrWhiteSpace(product) ? entry.PackageName ?? (entry.ByPolicy ? fileName : null) ?? entry.Name : product.Trim();
 
         var id = UniqueId($"M12.{entry.SourceId}-{StartupParsers.Slug(entry.PackageName is null ? entry.Name : $"{entry.PackageName}-{entry.Name}")}", usedIds);
         var enabled = entry.Approval.Enabled;
@@ -480,7 +498,7 @@ public sealed class StartupAppsModule : Fixes.IFixableModule
         }
 
         var (status, severity, expected, advice, fixable, category, settingsPage) =
-            Verdict(entry, uncertain ? null : match?.Family, suspicion, orphan, enabled, isStore);
+            Verdict(entry, uncertain ? null : match?.Family, suspicion, orphan, enabled, isStore, isManaged);
         if (suspicion is not null)
         {
             reason = T(" Signal d'alerte : {0}.", suspicion);
@@ -555,10 +573,22 @@ public sealed class StartupAppsModule : Fixes.IFixableModule
     /// entrée orpheline, protection désactivée, tâche d'une application du Store.
     /// </summary>
     private static (FindingStatus Status, Severity Severity, string? Expected, string? Advice, bool Fixable, string? Category, string? SettingsPage) Verdict(
-        StartupEntry entry, StartupFamily? family, string? suspicion, bool orphan, bool enabled, bool isStore)
+        StartupEntry entry, StartupFamily? family, string? suspicion, bool orphan, bool enabled, bool isStore, bool isManaged)
     {
         var storeAdvice = isStore ? " " + SettingsAdvice : string.Empty;
         var storePage = isStore ? StartupAppsPage : null;
+
+        // Une stratégie se retire là où elle a été posée : ni bouton, ni page de Windows, ni correction. Le signal d'alerte reste dit.
+        if (entry.ByPolicy)
+        {
+            var policyAdvice = isManaged
+                ? T("Affichage seul : une stratégie de Windows lance ce programme. Sur un PC géré, c'est normalement un choix de l'organisation : voyez avec son service informatique.")
+                : T("Affichage seul : une stratégie de Windows lance ce programme, et MAUS ne la retire pas. Si vous ne l'avez pas voulue, retirez-la avec l'outil qui l'a posée ou, sur Windows Pro et plus, dans l'Éditeur de stratégie de groupe (tapez « gpedit.msc » dans le menu Démarrer).");
+            return suspicion is null
+                ? (FindingStatus.Info, Severity.Info, null, policyAdvice, false, null, null)
+                : (FindingStatusExtensions.ForDeviation(Severity.Medium), Severity.Medium, T("vérifié par une analyse antivirus"),
+                    T("Lancez une analyse complète avec Microsoft Defender (voir Module 1).") + " " + policyAdvice, false, SuspiciousCategory, null);
+        }
         if (suspicion is not null)
         {
             var advice = T("Lancez une analyse complète avec Microsoft Defender (voir Module 1). En cas de doute, désactivez l'entrée et ne lancez pas ce programme.");
@@ -1039,7 +1069,11 @@ public sealed class StartupAppsModule : Fixes.IFixableModule
         return candidate;
     }
 
-    private sealed record RegistrySource(string Id, string Label, RegistryHive Hive, string Path, string? ApprovedKey);
+    private sealed record RegistrySource(string Id, string Label, RegistryHive Hive, string Path, string? ApprovedKey)
+    {
+        /// <summary>Clé d'une stratégie : ses entrées se lancent à chaque fois et ne se désactivent pas dans la liste de démarrage.</summary>
+        public bool ByPolicy { get; init; }
+    }
 
     /// <summary>Une entrée de démarrage, quelle que soit sa source.</summary>
     private sealed record StartupEntry(
@@ -1055,7 +1089,7 @@ public sealed class StartupAppsModule : Fixes.IFixableModule
         string? PackageName,
         string? Publisher)
     {
-        /// <summary>Ruche et sous-clé <c>StartupApproved</c> qui portent l'état ; <c>null</c> si l'entrée ne se désactive pas ainsi (Store, RunOnce).</summary>
+        /// <summary>Ruche et sous-clé <c>StartupApproved</c> qui portent l'état ; <c>null</c> si l'entrée ne se désactive pas ainsi (Store, RunOnce, stratégie).</summary>
         public RegistryHive ApprovalHive { get; init; }
 
         public string? ApprovalKey { get; init; }
@@ -1071,5 +1105,8 @@ public sealed class StartupAppsModule : Fixes.IFixableModule
         /// est absent, cela ne prouve pas que celui de l'entrée l'est.
         /// </summary>
         public bool ProgramUncertain { get; init; }
+
+        /// <summary>Lancée par une stratégie de Windows : affichage seul, MAUS ne la retire pas.</summary>
+        public bool ByPolicy { get; init; }
     }
 }

@@ -90,12 +90,17 @@ public sealed partial class RiskyChangesAuditModule
 
         if (strong || clues.Count >= 2)
         {
+            // L'origine n'est affirmée que sur un signe propre à une image connue ; un script peut aussi retirer des services.
             return ModifiedImageCheck.Deviation(
                 Join(clues),
                 expected,
-                T("Ce Windows provient d'une image modifiée. Des composants de sécurité et de mise à jour manquent. " +
-                "Seule une réinstallation depuis l'outil officiel Microsoft les rétablit. ") + explanation,
-                T("Sauvegarder vos données, puis réinstaller Windows avec l'outil de création de support officiel de Microsoft."));
+                (strong
+                    ? T("Ce Windows provient d'une image modifiée. Des composants de sécurité et de mise à jour manquent. " +
+                        "Seule une réinstallation depuis l'outil officiel Microsoft les rétablit. ")
+                    : T("Plusieurs composants de sécurité, de mise à jour ou de récupération manquent ou sont désactivés. Cela arrive avec une image de Windows allégée, ou après un script d'optimisation. ")) + explanation,
+                strong
+                    ? T("Sauvegarder vos données, puis réinstaller Windows avec l'outil de création de support officiel de Microsoft.")
+                    : T("Si vous avez utilisé un tel outil, annulez d'abord ses réglages. Sinon, sauvegardez vos données, puis réparez ou réinstallez Windows avec l'outil officiel de Microsoft."));
         }
 
         var onlyWinRe = winRe == false;

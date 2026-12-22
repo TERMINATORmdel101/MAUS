@@ -1524,7 +1524,180 @@ public class RiskyChangesAuditModuleTests
         tiny11.Services.Remove("wuauserv");
         var stripped = await tiny11.RunAsync("M01.modified-image");
         Assert.Equal(FindingStatus.Problem, stripped.Status);
-        Assert.Contains("image modifiée", stripped.Explanation, StringComparison.Ordinal);
+        Assert.Equal("service de l'antivirus (WinDefend) supprimé ; service Windows Update supprimé", stripped.Current);
+
+        // Des services absents n'en disent pas l'origine : un script les retire aussi. MAUS ne l'affirme pas.
+        Assert.DoesNotContain("provient d'une image modifiée", stripped.Explanation, StringComparison.Ordinal);
+        Assert.Contains("ou après un script d'optimisation", stripped.Explanation, StringComparison.Ordinal);
+        Assert.StartsWith("Si vous avez utilisé un tel outil, annulez d'abord ses réglages.", stripped.Advice, StringComparison.Ordinal);
+
+        // Le dossier propre à une image connue, lui, suffit.
+        var known = new M01Pc();
+        known.Files.AddFile(@"C:\Windows\AtlasModules\Tools\x.cmd");
+        var named = await known.RunAsync("M01.modified-image");
+        Assert.Equal(FindingStatus.Problem, named.Status);
+        Assert.StartsWith("Ce Windows provient d'une image modifiée.", named.Explanation, StringComparison.Ordinal);
+    }
+
+    /// <summary>1 activé, 2 désactivé, 3 absent, 4 inconnu ; aucune ligne : le composant n'existe pas dans cette édition.</summary>
+    [Theory]
+    [InlineData(1, FindingStatus.Warning)]
+    [InlineData(2, FindingStatus.Ok)]
+    [InlineData(3, FindingStatus.Ok)]
+    [InlineData(4, FindingStatus.Unknown)]
+    [InlineData(null, FindingStatus.Unknown)]
+    public async Task Smb1_is_compliant_only_when_windows_says_so(int? state, FindingStatus expected)
+    {
+        var pc = new M01Pc();
+        pc.Cim.Answer(RiskyChangesAuditModule.Smb1Query, new Dictionary<string, object?> { ["Name"] = "SMB1Protocol", ["InstallState"] = state is { } value ? (uint)value : null });
+        Assert.Equal(expected, (await pc.RunAsync("M01.smb1")).Status);
+
+        pc.Cim.Answer(RiskyChangesAuditModule.Smb1Query);
+        Assert.Equal(FindingStatus.Ok, (await pc.RunAsync("M01.smb1")).Status);
+    }
+
+    /// <summary>Le conseil offre de réactiver ce que MAUS sait réactiver, et rien d'autre : ni un service absent, ni UCPD.</summary>
+    [Theory]
+    [InlineData("M01.wu-services", "BITS", 4, true, false, " MAUS peut aussi réactiver ceux qui sont désactivés.")]
+    [InlineData("M01.core-services", "Audiosrv", 4, false, false, " MAUS peut aussi réactiver ceux qui sont désactivés, une fois l'audit relancé avec les droits administrateur.")]
+    [InlineData("M01.core-services", "Audiosrv", 4, true, true, "")]
+    [InlineData("M01.core-services", "Audiosrv", null, true, false, "")]
+    [InlineData("M01.core-services", "UCPD", 4, true, false, "")]
+    [InlineData("M01.wu-services", "WaaSMedicSvc", 4, true, false, " MAUS peut aussi réactiver ceux qui sont désactivés. Pour WaaSMedicSvc, Windows peut refuser le changement.")]
+    [InlineData("M01.core-services", "mpssvc", 4, false, false, " MAUS peut aussi réactiver ceux qui sont désactivés, une fois l'audit relancé avec les droits administrateur. Pour mpssvc, Windows peut refuser le changement.")]
+    [InlineData("M01.core-services", "WinDefend", 4, true, true, "")]
+    public async Task The_services_advice_offers_only_what_maus_can_turn_back_on(string id, string service, int? start, bool elevated, bool managed, string offer)
+    {
+        var pc = new M01Pc { Elevated = elevated, HardwareManaged = managed };
+        if (start is { } value)
+        {
+            pc.Services[service] = value;
+        }
+        else
+        {
+            pc.Services.Remove(service);
+        }
+
+        Assert.EndsWith("selon le service)." + offer, (await pc.RunAsync(id)).Advice, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task With_ucpd_the_services_advice_says_that_maus_leaves_it_alone()
+    {
+        var pc = new M01Pc();
+        pc.Services["Audiosrv"] = 4;
+        pc.Services["UCPD"] = 4;
+
+        Assert.EndsWith(" MAUS peut aussi réactiver ceux qui sont désactivés. Il ne touche pas à UCPD.", (await pc.RunAsync("M01.core-services")).Advice, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Automatic_logon_says_what_to_do_when_the_box_is_missing()
+    {
+        var pc = new M01Pc();
+        pc.Registry.Set(Hklm, M01Pc.Winlogon, "AutoAdminLogon", "1");
+
+        var advice = (await pc.RunAsync("M01.auto-logon")).Advice;
+
+        Assert.StartsWith("Si ce n'est pas vous qui l'avez voulu, coupez-le : tapez « netplwiz »", advice, StringComparison.Ordinal);
+        Assert.Contains("Si cette case n'apparaît pas", advice, StringComparison.Ordinal);
+        Assert.Contains("Windows Hello", advice, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_program_launched_by_a_policy_is_checked_like_the_others(bool managed)
+    {
+        const string program = @"C:\Outils\outil.exe";
+        var pc = new M01Pc { HardwareManaged = managed };
+        pc.Files.AddFile(program);
+        pc.Registry.Set(Hklm, Maus.Core.Modules.M12Startup.StartupAppsModule.PolicyRunPath, "1", $"\"{program}\"");
+        Assert.Equal(FindingStatus.Ok, (await pc.RunAsync("M01.unsigned-startup")).Status);
+
+        pc.Signatures.Statuses[program] = SignatureStatus.Unsigned;
+        var finding = await pc.RunAsync("M01.unsigned-startup");
+
+        Assert.Equal(FindingStatus.Warning, finding.Status);
+        Assert.Equal($"1 programme non signé : 1 ({program})", finding.Current);
+        Assert.Contains($"Lancé par une stratégie de Windows : 1 ({program}).", finding.Explanation, StringComparison.Ordinal);
+        Assert.Equal(managed, finding.Explanation.Contains("un choix de l'organisation", StringComparison.Ordinal));
+        Assert.NotEqual(managed, finding.Explanation.Contains("il faut retirer la stratégie", StringComparison.Ordinal));
+        Assert.NotNull(finding.WithoutProfile);
+
+        // Une stratégie ne se retire ni dans la liste de démarrage ni dans le Module 12 : le conseil dit où aller.
+        var where = managed ? "service informatique" : "gpedit.msc";
+        Assert.StartsWith("Vérifier que vous reconnaissez chaque programme listé ; sinon, lancer une analyse antivirus. Programme imposé", finding.Advice, StringComparison.Ordinal);
+        Assert.Contains(where, finding.Advice, StringComparison.Ordinal);
+        Assert.DoesNotContain("Module 12", finding.Advice, StringComparison.Ordinal);
+
+        // Une marque plus ancienne ne connaît pas cet emplacement : elle ne couvre pas ce programme.
+        Assert.Null(finding.FormerCurrent);
+
+        // Avec un programme non signé d'une autre source, le conseil habituel reste, complété pour la stratégie.
+        const string other = @"C:\Outils\autre.exe";
+        pc.Files.AddFile(other);
+        pc.Signatures.Statuses[other] = SignatureStatus.Unsigned;
+        pc.Registry.Set(Hkcu, M01Pc.HkcuRun, "Autre", other);
+        var mixed = await pc.RunAsync("M01.unsigned-startup");
+        Assert.StartsWith("Vérifier que vous reconnaissez chaque programme listé ; sinon, le désactiver (voir Module 12)", mixed.Advice, StringComparison.Ordinal);
+        Assert.Contains(where, mixed.Advice, StringComparison.Ordinal);
+        pc.Registry.Set(Hkcu, M01Pc.HkcuRun, "Autre", null);
+
+        // Programme absent, puis nom seul introuvable : même règle.
+        foreach (var (command, start) in new[]
+        {
+            (@"C:\Outils\absent.exe", "Programme imposé par une stratégie"),
+            ("introuvable.exe", "Vérifier que vous reconnaissez ces entrées (voir Module 12) ; sinon, lancer une analyse antivirus. Programme imposé"),
+        })
+        {
+            pc.Registry.Set(Hklm, Maus.Core.Modules.M12Startup.StartupAppsModule.PolicyRunPath, "1", command);
+            var advice = (await pc.RunAsync("M01.unsigned-startup")).Advice;
+            Assert.StartsWith(start, advice, StringComparison.Ordinal);
+            Assert.Contains(where, advice, StringComparison.Ordinal);
+            Assert.DoesNotContain("désactiver", advice, StringComparison.Ordinal);
+        }
+    }
+
+    /// <summary>Une marque plus ancienne ne cite pas les programmes imposés par une stratégie : elle tombe si l'un d'eux n'est pas vérifié, et tient s'il est signé.</summary>
+    [Theory]
+    [InlineData(@"C:\Outils\lance.cmd", false, false)]
+    [InlineData("introuvable.exe", null, false)]
+    [InlineData(@"C:\Outils\lance.cmd", true, true)]
+    public async Task A_mark_of_the_previous_version_does_not_cover_an_unverified_policy_program(string command, bool? verified, bool holds)
+    {
+        const string steam = @"C:\Program Files (x86)\Steam\steam.exe";
+        var pc = new M01Pc();
+        pc.Signatures.Statuses[steam] = SignatureStatus.Unsigned;
+        var marked = Maus.Core.Preferences.UserPreferences.Default with
+        {
+            Acknowledged = [new Maus.Core.Preferences.Acknowledgement("M01.unsigned-startup", $"1 programme(s) non signé(s) : Steam ({steam})", DateTimeOffset.UnixEpoch, "fr")],
+        };
+        Assert.NotNull(marked.AcknowledgementFor(await pc.RunAsync("M01.unsigned-startup")));
+
+        pc.Registry.Set(Hklm, Maus.Core.Modules.M12Startup.StartupAppsModule.PolicyRunPath, "1", command);
+        if (verified is { } known)
+        {
+            pc.Files.AddFile(command);
+            pc.Signatures.Statuses[command] = known ? SignatureStatus.Signed : SignatureStatus.Unknown;
+        }
+
+        var finding = await pc.RunAsync("M01.unsigned-startup");
+        Assert.Equal(holds, marked.AcknowledgementFor(finding) is not null);
+        Assert.Equal(holds, finding.FormerCurrent is not null);
+    }
+
+    [Fact]
+    public async Task A_policy_of_the_profile_only_concerns_this_account()
+    {
+        var pc = new M01Pc();
+        pc.Registry.Set(Hkcu, Maus.Core.Modules.M12Startup.StartupAppsModule.PolicyRunPath, "1", @"C:\Outils\absent.exe");
+
+        var finding = await pc.RunAsync("M01.unsigned-startup");
+
+        Assert.Equal(@"1 entrée sans programme : 1 (C:\Outils\absent.exe)", finding.Current);
+        Assert.True(finding.ReadInProfile);
+        Assert.Null(finding.WithoutProfile);
     }
 
     [Theory]
@@ -1574,6 +1747,36 @@ public class RiskyChangesAuditModuleTests
         pc.Registry.Set(Hklm, M01Pc.AppInit, "AppInit_DLLs", @"C:\Anciens\hook.dll");
 
         Assert.Equal(FindingStatus.Improvable, (await pc.RunAsync("M01.appinit")).Status);
+    }
+
+    /// <summary>Démarrage sécurisé actif : Windows ne charge pas ces bibliothèques. Éteint, absent ou illisible : MAUS ne le suppose pas.</summary>
+    [Theory]
+    [InlineData("1", FindingStatus.Improvable, @"liste présente mais inactive : C:\Outils\hook.dll")]
+    [InlineData("0", FindingStatus.Problem, @"chargées : C:\Outils\hook.dll")]
+    [InlineData("absent", FindingStatus.Problem, @"chargées : C:\Outils\hook.dll")]
+    [InlineData("refusé", FindingStatus.Problem, @"chargées : C:\Outils\hook.dll")]
+    public async Task Secure_boot_keeps_windows_from_loading_the_appinit_list(string secureBoot, FindingStatus expected, string current)
+    {
+        const string state = @"SYSTEM\CurrentControlSet\Control\SecureBoot\State";
+        var pc = new M01Pc();
+        pc.Registry
+            .Set(Hklm, M01Pc.AppInit, "AppInit_DLLs", @"C:\Outils\hook.dll")
+            .Set(Hklm, M01Pc.AppInit, "LoadAppInit_DLLs", 1);
+        pc.Registry.Set(Hklm, state, "UEFISecureBootEnabled", secureBoot switch { "1" => 1, "0" => 0, _ => "?" });
+        if (secureBoot == "refusé")
+        {
+            pc.Registry.Deny(Hklm, state);
+        }
+
+        var finding = await pc.RunAsync("M01.appinit");
+
+        Assert.Equal(expected, finding.Status);
+        Assert.Equal(current, finding.Current);
+
+        // La marque posée sur l'ancien texte tient toujours, et la correction reste proposée.
+        Assert.Equal(secureBoot == "1" ? @"chargées : C:\Outils\hook.dll" : null, finding.FormerCurrent);
+        var audit = pc.CreateContext();
+        Assert.Contains(pc.Module.Plan(audit, await pc.Module.DetectAsync(audit, CancellationToken.None)), c => c.Id == "M01.appinit");
     }
 
     [Fact]

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using Maus.Core.Platform;
 using static Maus.Core.Localization.Texts;
@@ -35,11 +36,14 @@ public static class RepairConsole
         return string.Join(Environment.NewLine,
         [
             T("Réparation de Windows : les outils ont fini. Voici leurs derniers messages."),
-            Describe("DISM", dismWords) + (dism == 0 ? string.Empty : " " + T("DISM a fini avec le code {0}.", dism)),
+            Describe("DISM", dismWords) + (dism == 0 ? string.Empty : " " + T("DISM a fini avec le code {0}.", ExitCode(dism))),
             Describe("SFC", sfcWords),
             T("Redémarrez le PC, puis relancez l'audit de MAUS."),
         ]);
     }
+
+    /// <summary>Un code négatif est un code d'erreur de Windows, que tout le monde écrit et cherche en « 0x… » ; les autres se disent tels quels.</summary>
+    private static string ExitCode(int code) => code < 0 ? M03Updates.UpdateParsers.FormatCode(code) : code.ToString(CultureInfo.InvariantCulture);
 
     private static string Describe(string tool, LastWords words) =>
         words.Text is { Length: > 0 } text ? T("{0} : {1}", tool, text) : T("{0} n'a écrit aucun message à la fin.", tool);

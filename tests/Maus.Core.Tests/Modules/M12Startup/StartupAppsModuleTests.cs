@@ -72,6 +72,49 @@ public class StartupAppsModuleTests
         Assert.StartsWith("0 lancement actif sur 1,", findings.Single(f => f.Id == "M12.summary").Current, StringComparison.Ordinal);
     }
 
+    /// <summary>Programme lancé par une stratégie : montré, jamais corrigé ni renvoyé vers la liste de démarrage, qui ne le désactive pas.</summary>
+    [Theory]
+    [InlineData(RegistryHive.LocalMachine, "hklm-policy", false)]
+    [InlineData(RegistryHive.CurrentUser, "hkcu-policy", false)]
+    [InlineData(RegistryHive.LocalMachine, "hklm-policy", true)]
+    public async Task A_program_launched_by_a_policy_is_shown_and_never_changed(RegistryHive hive, string source, bool managed)
+    {
+        var registry = new FakeRegistry().Set(hive, StartupAppsModule.PolicyRunPath, "1", $"\"{SteamExe}\" -silent");
+        var files = new FakeFiles().AddFile(SteamExe).SetVersionInfo(SteamExe, "Valve Corporation", "Steam");
+        var context = TestContext.Create(registry, files: files, hardware: new Maus.Core.Hardware.HardwareProfile { FormFactor = Maus.Core.Hardware.FormFactor.Desktop, IsManaged = managed });
+        var module = new StartupAppsModule(new FakeStartupEnvironment());
+
+        var findings = await module.DetectAsync(context, CancellationToken.None);
+
+        var steam = findings.Single(f => f.Id == $"M12.{source}-1");
+        Assert.Equal(FindingStatus.Info, steam.Status);
+        Assert.Equal("Steam (lanceur de jeux)", steam.Title);
+        Assert.Equal("activé · Valve Corporation", steam.Current);
+        Assert.False(steam.Fixable);
+        Assert.Null(steam.SettingsPage);
+        Assert.Equal(hive == RegistryHive.CurrentUser, steam.ReadInProfile);
+        Assert.Contains("imposés par une stratégie", steam.Explanation, StringComparison.Ordinal);
+        Assert.StartsWith("Affichage seul : une stratégie de Windows lance ce programme", steam.Advice, StringComparison.Ordinal);
+        Assert.Contains(managed ? "un choix de l'organisation" : "gpedit.msc", steam.Advice, StringComparison.Ordinal);
+        Assert.StartsWith("1 lancement actif sur 1, dont 0 à désactiver", findings.Single(f => f.Id == "M12.summary").Current, StringComparison.Ordinal);
+        Assert.Empty(module.Plan(context, findings));
+    }
+
+    [Fact]
+    public async Task A_suspicious_program_launched_by_a_policy_is_still_reported()
+    {
+        const string program = @"C:\Users\Bob\AppData\Local\Temp\outil.exe";
+        var registry = new FakeRegistry().Set(RegistryHive.LocalMachine, StartupAppsModule.PolicyRunPath, "1", program);
+
+        var entry = (await Detect(registry: registry, files: new FakeFiles().AddFile(program))).Single(f => f.Id == "M12.hklm-policy-1");
+
+        Assert.Equal(FindingStatus.Warning, entry.Status);
+        Assert.Equal("outil.exe (non répertorié)", entry.Title);
+        Assert.StartsWith("Lancez une analyse complète avec Microsoft Defender", entry.Advice, StringComparison.Ordinal);
+        Assert.Contains("une stratégie de Windows lance ce programme", entry.Advice, StringComparison.Ordinal);
+        Assert.Null(entry.SettingsPage);
+    }
+
     [Fact]
     public async Task Machine_and_32_bit_entries_use_their_own_approval_keys()
     {

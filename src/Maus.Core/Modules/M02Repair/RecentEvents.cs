@@ -20,8 +20,8 @@ internal static class RecentEvents
     private const int Days = 30;
     private const int Shown = 6;
 
-    /// <summary><paramref name="blueScreens"/> et <paramref name="unexpectedShutdowns"/> : <c>null</c> quand le journal n'a pas pu être lu.</summary>
-    public static Finding Detect(AuditContext context, int? blueScreens, int? unexpectedShutdowns, string category)
+    /// <summary><paramref name="blueScreens"/> et <paramref name="unexpectedShutdowns"/> : <c>null</c> quand le journal n'a pas pu être lu. <paramref name="cim"/> : <c>null</c> quand WMI ne répond pas.</summary>
+    public static Finding Detect(AuditContext context, ICimReader? cim, int? blueScreens, int? unexpectedShutdowns, string category)
     {
         ArgumentNullException.ThrowIfNull(context);
         var title = T("Ce qui s'est passé ces 30 derniers jours");
@@ -40,7 +40,7 @@ internal static class RecentEvents
         }
 
         var today = DateOnly.FromDateTime(context.Now.LocalDateTime);
-        var fixes = ReadFixes(context.Cim, today);
+        var fixes = cim is null ? null : ReadFixes(cim, today);
         var summary = new List<string>
         {
             blueScreens is { } screens ? T("écrans bleus : {0}", screens) : T("écrans bleus : illisibles"),

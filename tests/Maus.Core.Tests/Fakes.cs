@@ -647,7 +647,14 @@ public sealed class FakeFiles : IFileSystemReader
         return this;
     }
 
-    public bool? IsFilePresent(string path) => _refused.Contains(path) ? null : FileExists(path);
+    /// <summary>Chemins demandés à Windows, pour vérifier qu'aucun partage réseau n'est ouvert.</summary>
+    public System.Collections.Concurrent.ConcurrentQueue<string> Asked { get; } = new();
+
+    public bool? IsFilePresent(string path)
+    {
+        Asked.Enqueue(path);
+        return _refused.Contains(path) ? null : FileExists(path);
+    }
 
     /// <summary>Le fichier se voit, mais Windows refuse d'ouvrir son contenu.</summary>
     public FakeFiles RefuseContent(string path)
@@ -670,14 +677,23 @@ public sealed class FakeFiles : IFileSystemReader
         return this;
     }
 
-    public bool FileExists(string path) => _files.ContainsKey(path);
+    public bool FileExists(string path)
+    {
+        Asked.Enqueue(path);
+        return _files.ContainsKey(path);
+    }
 
-    public bool DirectoryExists(string path) => _files.Keys.Any(f => f.StartsWith(path.TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase));
+    public bool DirectoryExists(string path)
+    {
+        Asked.Enqueue(path);
+        return _files.Keys.Any(f => f.StartsWith(path.TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase));
+    }
 
     public string ReadAllText(string path) => _files.TryGetValue(path, out var content) ? content : throw new FileNotFoundException(path);
 
     public IReadOnlyList<string> EnumerateFiles(string directory, string searchPattern = "*")
     {
+        Asked.Enqueue(directory);
         var prefix = directory.TrimEnd('\\') + "\\";
         var extension = searchPattern.StartsWith("*.", StringComparison.Ordinal) ? searchPattern[1..] : null;
         return _files.Keys
@@ -686,8 +702,11 @@ public sealed class FakeFiles : IFileSystemReader
             .ToList();
     }
 
-    public (string? Company, string? Product, string? Version) GetVersionInfo(string path) =>
-        _versions.TryGetValue(path, out var info) ? info : (null, null, null);
+    public (string? Company, string? Product, string? Version) GetVersionInfo(string path)
+    {
+        Asked.Enqueue(path);
+        return _versions.TryGetValue(path, out var info) ? info : (null, null, null);
+    }
 
     public (long FreeBytes, long TotalBytes)? GetDriveSpace(string root) =>
         _drives.TryGetValue(root, out var space) ? space : null;

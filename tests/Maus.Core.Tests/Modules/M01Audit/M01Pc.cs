@@ -176,7 +176,7 @@ internal sealed class M01Pc
 
     internal FakeWinHttpProxy Proxy { get; } = new();
 
-    internal FakeStartupEnvironment Startup { get; } = new();
+    internal FakeStartupEnvironment Startup { get; init; } = new();
 
     public RiskyChangesAuditModule Module => new(Signatures, WindowsDirectory, Proxy, Startup, new M08Bios.FakeStartupMode(StartupMode));
 

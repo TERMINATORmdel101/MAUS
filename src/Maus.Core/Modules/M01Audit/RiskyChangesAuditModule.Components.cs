@@ -31,15 +31,16 @@ public sealed partial class RiskyChangesAuditModule
 
     private static Check PageFileCheck => new("M01.pagefile", T("Fichier d'échange"), ComponentsCategory, Severity.Medium);
 
-    private static Finding DetectCoreServices(IRegistryReader registry, IReadOnlyList<SecurityProduct>? antivirus)
+    private static Finding DetectCoreServices(AuditContext context, IReadOnlyList<SecurityProduct>? antivirus)
     {
         var thirdParty = SecurityProduct.ActiveThirdParty(antivirus) is not null;
         var services = CoreServices
-            .Select(name => ServiceStart.Read(registry, name))
+            .Select(name => ServiceStart.Read(context.Registry, name))
             .Where(s => s.Exists || !OptionalServices.Contains(s.Name))
             .ToList();
 
         return EvaluateServices(
+            context,
             CoreServicesCheck,
             services,
             T("Ces services font fonctionner des briques de base de Windows : vérification des signatures (CryptSvc), installation des mises à jour (TrustedInstaller), " +

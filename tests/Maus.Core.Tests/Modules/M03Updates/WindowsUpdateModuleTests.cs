@@ -145,6 +145,7 @@ public class WindowsUpdateModuleTests
         var detecting = Detect(agent, cim: cim);
 
         // Le serveur n'a pas encore répondu, mais les correctifs installés et Defender sont déjà lus.
+        SpinWait.SpinUntil(() => cim.Received.Contains(WindowsUpdateModule.DefenderQuery), TimeSpan.FromSeconds(10));
         Assert.False(detecting.IsCompleted);
         Assert.Contains(WindowsUpdateModule.QfeQuery, cim.Received);
         Assert.Contains(WindowsUpdateModule.DefenderQuery, cim.Received);
@@ -476,6 +477,27 @@ public class WindowsUpdateModuleTests
         Assert.Equal("Si un outil tiers a désactivé ou supprimé ces services, annulez ce réglage dans cet outil." + offer, finding.Advice);
     }
 
+    /// <summary>Windows protège le démarrage de ce service : l'offre dit que le changement peut être refusé, et rien n'est offert sur un PC géré.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task The_services_advice_says_when_windows_may_refuse(bool managed)
+    {
+        var registry = new FakeRegistry();
+        foreach (var (name, _) in WindowsUpdateModule.UpdateServices)
+        {
+            registry.Set(RegistryHive.LocalMachine, $@"{WindowsUpdateModule.ServicesKey}\{name}", "Start", name == "WaaSMedicSvc" ? 4 : 3);
+        }
+
+        var context = TestContext.Create(registry, HealthyCim(), windows: Pro25H2, now: Now, elevated: true, hardware: new HardwareProfile { FormFactor = FormFactor.Desktop, IsManaged = managed });
+        var finding = Get(await new WindowsUpdateModule(HealthyAgent(), TimeSpan.FromSeconds(5)).DetectAsync(context, CancellationToken.None), "M03.update-services");
+
+        Assert.EndsWith(
+            managed ? "annulez ce réglage dans cet outil." : " (voir Module 1). Pour Windows Update Medic, Windows peut refuser le changement.",
+            finding.Advice,
+            StringComparison.Ordinal);
+    }
+
     /// <summary>Un service désactivé et un autre absent : le conseil ne parle que de réactiver le premier, avec ou sans droits.</summary>
     [Theory]
     [InlineData(true)]
@@ -575,6 +597,32 @@ public class WindowsUpdateModuleTests
         Assert.Null(finding.SettingsPage);
     }
 
+    /// <summary>Windows Update retiré de Paramètres : dit sans annoncer que l'installation automatique est bloquée, ce que Microsoft n'écrit pas.</summary>
+    [Theory]
+    [InlineData(false, 1, FindingStatus.Warning)]
+    [InlineData(true, 1, FindingStatus.Info)]
+    [InlineData(false, 0, FindingStatus.Ok)]
+    public async Task Windows_update_removed_from_settings_by_a_policy_is_said(bool managed, int value, FindingStatus expected)
+    {
+        var registry = HealthyRegistry().Set(RegistryHive.LocalMachine, WindowsUpdateModule.PolicyKey, "SetDisableUXWUAccess", value);
+
+        var finding = Get(
+            await Detect(registry: registry, hardware: new HardwareProfile { FormFactor = FormFactor.Desktop, IsManaged = managed }),
+            "M03.automatic-updates");
+
+        Assert.Equal(expected, finding.Status);
+        if (value == 0)
+        {
+            Assert.Equal("active", finding.Current);
+            return;
+        }
+
+        Assert.Equal("accès à Windows Update retiré de Paramètres par une stratégie (SetDisableUXWUAccess)", finding.Current);
+        Assert.Contains(managed ? "service informatique" : "gpedit.msc", finding.Advice, StringComparison.Ordinal);
+        Assert.DoesNotContain("bloque l'installation automatique", finding.Advice, StringComparison.Ordinal);
+        Assert.Null(finding.SettingsPage);
+    }
+
     [Fact]
     public async Task Notify_only_policy_is_a_warning()
     {
@@ -586,11 +634,12 @@ public class WindowsUpdateModuleTests
         Assert.Contains("AUOptions = 2", finding.Current, StringComparison.Ordinal);
     }
 
-    /// <summary>La pause et NoAutoUpdate ont aussi leur constat dans le Module 1 ; les deux autres stratégies ne se lisent qu'ici.</summary>
+    /// <summary>La pause et NoAutoUpdate ont aussi leur constat dans le Module 1 ; les autres stratégies ne se lisent qu'ici.</summary>
     [Theory]
     [InlineData(WindowsUpdateModule.AuPolicyKey, "NoAutoUpdate", 1, false)]
     [InlineData(WindowsUpdateModule.AuPolicyKey, "AUOptions", 2, true)]
     [InlineData(WindowsUpdateModule.PolicyKey, "DisableWindowsUpdateAccess", 1, true)]
+    [InlineData(WindowsUpdateModule.PolicyKey, "SetDisableUXWUAccess", 1, true)]
     public async Task A_policy_that_no_other_module_reads_is_a_cause_of_its_own(string key, string name, int value, bool expected)
     {
         var paused = HealthyRegistry().Set(RegistryHive.LocalMachine, WindowsUpdateModule.UxSettingsKey, "PauseUpdatesExpiryTime", "2030-01-01T00:00:00Z");
@@ -600,6 +649,29 @@ public class WindowsUpdateModuleTests
 
         Assert.Equal(FindingStatus.Warning, finding.Status);
         Assert.Equal(expected, finding.HasOwnCause);
+    }
+
+    /// <summary>Un service de mise à jour bloqué ne fait perdre que ce qu'il devait donner, pas tout le module.</summary>
+    [Fact]
+    public async Task A_blocked_update_service_only_costs_the_date_of_the_last_search()
+    {
+        using var release = new ManualResetEventSlim();
+        var agent = new FakeUpdateAgent { ResultsHold = release };
+        try
+        {
+            var module = new WindowsUpdateModule(agent, TimeSpan.FromSeconds(5), lastResultsTimeout: TimeSpan.FromMilliseconds(50));
+
+            var findings = await module.DetectAsync(TestContext.Create(HealthyRegistry(), HealthyCim(), windows: Pro25H2, now: Now), CancellationToken.None);
+
+            Assert.Equal(FindingStatus.Ok, Get(findings, "M03.windows-support").Status);
+            Assert.Equal(FindingStatus.Unknown, Get(findings, "M03.last-search").Status);
+            Assert.NotNull(agent.ReceivedCriteria);
+        }
+        finally
+        {
+            release.Set();
+            await agent.ResultsRead.Task;
+        }
     }
 
     [Fact]
@@ -1541,7 +1613,17 @@ public class WindowsUpdateModuleTests
 
         public string? ReceivedCriteria { get; private set; }
 
-        public AutomaticUpdatesResults? GetAutomaticUpdatesResults() => ResultsError is null ? Results : throw ResultsError;
+        /// <summary>Si posé, la date de la dernière recherche ne vient qu'une fois ce signal donné (service bloqué).</summary>
+        public ManualResetEventSlim? ResultsHold { get; init; }
+
+        public TaskCompletionSource ResultsRead { get; } = new();
+
+        public AutomaticUpdatesResults? GetAutomaticUpdatesResults()
+        {
+            ResultsHold?.Wait();
+            ResultsRead.TrySetResult();
+            return ResultsError is null ? Results : throw ResultsError;
+        }
 
         /// <summary><c>null</c> : Windows ne donne pas l'historique.</summary>
         public List<UpdateHistoryEntry>? History { get; set; } = [];

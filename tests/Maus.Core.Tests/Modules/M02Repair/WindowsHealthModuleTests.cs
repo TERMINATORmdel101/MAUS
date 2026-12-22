@@ -424,6 +424,110 @@ public class WindowsHealthModuleTests
         Assert.DoesNotContain("multiprise", shutdowns.Advice, StringComparison.Ordinal);
     }
 
+    /// <summary>Un seul arrêt forcé au bouton, et rien d'autre : simple information. Tout autre signe garde l'orange.</summary>
+    [Theory]
+    [InlineData(1, 0, "", FindingStatus.Info)]
+    [InlineData(2, 0, "", FindingStatus.Warning)]
+    [InlineData(1, 1, "", FindingStatus.Warning)]
+    [InlineData(0, 1, "", FindingStatus.Warning)]
+    [InlineData(1, 0, "écran bleu", FindingStatus.Warning)]
+    [InlineData(1, 0, "erreur grave", FindingStatus.Warning)]
+    [InlineData(1, 0, "volmgr 46", FindingStatus.Warning)]
+    [InlineData(1, 0, "volmgr 161", FindingStatus.Warning)]
+    public async Task One_forced_shutdown_alone_is_only_an_information(int forced, int cuts, string other, FindingStatus expected)
+    {
+        var logs = new FakeEventLogs();
+        for (var i = 0; i < forced + cuts; i++)
+        {
+            logs.Add(SystemLog, WindowsHealthModule.KernelPowerProvider, 41, DaysAgo(i + 1), new() { ["BugcheckCode"] = "0", ["PowerButtonTimestamp"] = i < forced ? "134335132494732934" : "0" });
+        }
+
+        if (other == "écran bleu")
+        {
+            logs.Add(SystemLog, WindowsHealthModule.KernelPowerProvider, 41, DaysAgo(9), new() { ["BugcheckCode"] = "278", ["PowerButtonTimestamp"] = "0" });
+        }
+        else if (other == "erreur grave")
+        {
+            logs.Add(SystemLog, WindowsHealthModule.WheaProvider, 18, DaysAgo(9));
+        }
+        else if (other.StartsWith("volmgr", StringComparison.Ordinal))
+        {
+            logs.Add(SystemLog, WindowsHealthModule.VolmgrProvider, other == "volmgr 46" ? 46 : 161, DaysAgo(1));
+        }
+
+        // Une simple information n'excuse pas un indice de fiabilité bas ; un constat orange, si.
+        var cim = HealthyCim().Answer(WindowsHealthModule.ReliabilityQuery(Now), new Dictionary<string, object?> { ["SystemStabilityIndex"] = 2.0, ["TimeGenerated"] = DaysAgo(1) });
+        var findings = await Detect(logs, cim: cim);
+        var shutdowns = Get(findings, "M02.unexpected-shutdowns");
+
+        Assert.Equal(expected, shutdowns.Status);
+        Assert.StartsWith(forced + cuts == 1 ? "1 arrêt brutal en 30 jours" : "2 arrêts brutaux en 30 jours", shutdowns.Current, StringComparison.Ordinal);
+        Assert.Equal(expected == FindingStatus.Info ? FindingStatus.Warning : FindingStatus.Info, Get(findings, "M02.reliability-index").Status);
+    }
+
+    /// <summary>Windows ne pouvait pas enregistrer un plantage et un arrêt n'a pas de cause : « aucun écran bleu » n'est pas prouvé.</summary>
+    [Theory]
+    [InlineData(46, "0", true)]
+    [InlineData(161, "0", true)]
+    [InlineData(46, "134335132494732934", false)]
+    [InlineData(46, null, false)]
+    [InlineData(null, "0", false)]
+    public async Task An_unexplained_shutdown_without_crash_recording_is_not_called_healthy(int? volmgr, string? powerButton, bool doubtful)
+    {
+        var logs = new FakeEventLogs();
+        if (volmgr is { } id)
+        {
+            logs.Add(SystemLog, WindowsHealthModule.VolmgrProvider, id, DaysAgo(2));
+        }
+
+        if (powerButton is not null)
+        {
+            logs.Add(SystemLog, WindowsHealthModule.KernelPowerProvider, 41, DaysAgo(2), new() { ["BugcheckCode"] = "0", ["PowerButtonTimestamp"] = powerButton });
+        }
+
+        var screens = Get(await Detect(logs), "M02.bluescreens");
+
+        Assert.Equal(doubtful ? FindingStatus.Info : FindingStatus.Ok, screens.Status);
+        Assert.Equal("aucun en 30 jours", screens.Current);
+        Assert.Equal(doubtful, screens.Explanation.Contains("sans laisser son code", StringComparison.Ordinal));
+        Assert.Equal(doubtful, screens.Advice?.Contains("« Fichier d'échange » du Module 1", StringComparison.Ordinal) == true);
+    }
+
+    [Fact]
+    public async Task A_dump_that_could_not_be_written_completes_the_advice_without_changing_what_was_found()
+    {
+        FakeEventLogs Crash() => new FakeEventLogs().Add(SystemLog, WindowsHealthModule.KernelPowerProvider, 41, DaysAgo(2), new() { ["BugcheckCode"] = "278", ["PowerButtonTimestamp"] = "0" });
+
+        var alone = Get(await Detect(Crash()), "M02.bluescreens");
+        var withoutDump = Get(await Detect(Crash().Add(SystemLog, WindowsHealthModule.VolmgrProvider, 161, DaysAgo(2))), "M02.bluescreens");
+
+        Assert.Equal(alone.Current, withoutDump.Current);
+        Assert.DoesNotContain("fichier d'échange", alone.Advice, StringComparison.Ordinal);
+        Assert.Contains("fichier d'échange", withoutDump.Advice, StringComparison.Ordinal);
+    }
+
+    /// <summary>WMI ne répond pas : les autres lectures WMI attendraient chacune à leur tour. Les journaux, eux, sont toujours rendus.</summary>
+    [Fact]
+    public async Task When_wmi_does_not_answer_the_logs_are_still_given_and_nothing_else_is_asked_to_wmi()
+    {
+        var logs = new FakeEventLogs()
+            .Add(SystemLog, WindowsHealthModule.KernelPowerProvider, 41, DaysAgo(1), new() { ["BugcheckCode"] = "278", ["PowerButtonTimestamp"] = "0" })
+            .Add(SystemLog, WindowsHealthModule.WheaProvider, 18, DaysAgo(1))
+            .Add(SystemLog, WindowsHealthModule.DiskProvider, 153, DaysAgo(1), new() { ["DeviceName"] = @"\Device\Harddisk1\DR1" });
+        var cim = HealthyCim().Throw(WindowsHealthModule.WmiProbeQuery, new DataSourceUnavailableException("délai"));
+
+        var findings = await Detect(logs, cim: cim);
+
+        Assert.Equal([WindowsHealthModule.WmiProbeQuery], cim.Received);
+        Assert.Equal(FindingStatus.Warning, Get(findings, "M02.wmi").Status);
+        Assert.Equal(FindingStatus.Warning, Get(findings, "M02.bluescreens").Status);
+        Assert.Equal(FindingStatus.Problem, Get(findings, "M02.whea-fatal").Status);
+        Assert.Equal(FindingStatus.Warning, Get(findings, "M02.disk-errors").Status);
+        Assert.Equal(FindingStatus.Unknown, Get(findings, "M02.volume-dirty").Status);
+        Assert.Equal(FindingStatus.Unknown, Get(findings, "M02.reliability-index").Status);
+        Assert.Contains("correctifs : illisibles", Get(findings, "M02.recent-events").Current, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task Memory_test_result_uses_the_latest_run()
     {

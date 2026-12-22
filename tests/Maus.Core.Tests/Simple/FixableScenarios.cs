@@ -68,6 +68,7 @@ internal static class FixableScenarios
             .Set(Hklm, M01Pc.Winlogon, "Shell", @"explorer.exe, C:\ProgramData\x\evil.exe")
             .Set(Hkcu, M01Pc.Winlogon, "Shell", @"C:\ProgramData\x\evil.exe")
             .Set(Hklm, M01Pc.Winlogon, "Userinit", @"C:\Windows\system32\userinit.exe,C:\ProgramData\x\evil.exe,")
+            .Set(Hklm, @"SYSTEM\CurrentControlSet\Control\SecureBoot\State", "UEFISecureBootEnabled", 0)
             .Set(Hklm, M01Pc.AppInit, "AppInit_DLLs", @"C:\ProgramData\x\evil.dll")
             .Set(Hklm, M01Pc.AppInit, "LoadAppInit_DLLs", 1)
             .Set(Hklm, M01Pc.Ifeo + @"\taskmgr.exe", "Debugger", @"C:\Tools\procexp.exe")

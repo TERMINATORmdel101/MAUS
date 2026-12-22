@@ -33,6 +33,8 @@ public sealed partial class RiskyChangesAuditModule
         (Hklm, @"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\RunOnce", null, T("exécution unique de la machine, programmes 32 bits (WOW6432Node\\RunOnce)")),
         (Hkcu, @"Software\Microsoft\Windows\CurrentVersion\Run", "Run", T("registre de l'utilisateur (Run)")),
         (Hkcu, @"Software\Microsoft\Windows\CurrentVersion\RunOnce", null, T("exécution unique de l'utilisateur (RunOnce)")),
+        (Hklm, StartupAppsModule.PolicyRunPath, null, T("programmes imposés par une stratégie, pour tout le PC (Policies\\Explorer\\Run)")),
+        (Hkcu, StartupAppsModule.PolicyRunPath, null, T("programmes imposés par une stratégie, pour ce compte (Policies\\Explorer\\Run)")),
     ];
 
     /// <summary>Dossiers Démarrage : les programmes que Windows lance directement, les fichiers de commandes et les scripts sont vérifiés, pas un document posé là.</summary>
@@ -190,6 +192,21 @@ public sealed partial class RiskyChangesAuditModule
             (registry.GetDword(Hklm, key, "LoadAppInit_DLLs") == 1 ? active : inactive).Add(dlls.Trim());
         }
 
+        // Démarrage sécurisé actif : Windows ne charge plus ces bibliothèques (« Starting in Windows 8, the AppInit_DLLs infrastructure is disabled
+        // when secure boot is enabled », https://learn.microsoft.com/windows/win32/dlls/secure-boot-and-appinit-dlls). État éteint ou illisible : rien n'est supposé.
+        if (active.Count > 0 && SecureBootIsOn())
+        {
+            return AppInitCheck.Deviation(
+                T("liste présente mais inactive : {0}", Join([.. active, .. inactive])),
+                expected,
+                T("Le démarrage sécurisé est actif : Windows ne charge pas ces bibliothèques. Il les chargerait si ce démarrage était coupé. ") + explanation,
+                advice,
+                Severity.Low) with
+            {
+                FormerCurrent = T("chargées : {0}", Join(active)),
+            };
+        }
+
         if (active.Count > 0)
         {
             return AppInitCheck.Deviation(T("chargées : {0}", Join(active)), expected, explanation, advice);
@@ -203,6 +220,18 @@ public sealed partial class RiskyChangesAuditModule
                 advice,
                 Severity.Low)
             : AppInitCheck.Compliant(T("liste vide"), expected, explanation);
+
+        bool SecureBootIsOn()
+        {
+            try
+            {
+                return registry.GetDword(Hklm, SecureBootStateKey, "UEFISecureBootEnabled") == 1;
+            }
+            catch (MausAccessDeniedException)
+            {
+                return false;
+            }
+        }
     }
 
     private enum StartupVerdict
@@ -225,6 +254,9 @@ public sealed partial class RiskyChangesAuditModule
 
         /// <summary>Script présent dans un dossier Démarrage, dont Windows ne sait pas juger la signature : il se lance, une marque plus ancienne ne le connaît pas.</summary>
         public bool UnverifiedScript { get; init; }
+
+        /// <summary>Programme imposé par une stratégie de Windows : il ne se désactive pas dans la liste de démarrage, et une marque plus ancienne ne le connaît pas.</summary>
+        public bool ByPolicy { get; init; }
     }
 
     private Finding DetectUnsignedStartup(AuditContext context)
@@ -265,6 +297,14 @@ public sealed partial class RiskyChangesAuditModule
                 {
                     // Même entrée qu'une marque plus ancienne cite « sans programme » : le fichier n'a pas pu être cherché.
                     formerVerdict = StartupVerdict.Orphan;
+                }
+
+                if (path == StartupAppsModule.PolicyRunPath)
+                {
+                    // Ces entrées n'ont souvent qu'un numéro pour nom : le programme est toujours dit.
+                    var text = item.Verdict == StartupVerdict.Orphan ? $"{name} ({executable})" : item.Text;
+                    items.Add(item with { ByPolicy = true, Text = text, Key = item.Verdict == StartupVerdict.Orphan ? text : item.Key });
+                    continue;
                 }
 
                 items.Add(item with
@@ -402,11 +442,13 @@ public sealed partial class RiskyChangesAuditModule
             var cause = missing.Select(u => u.Cause).FirstOrDefault(c => c is not null);
 
             // Une marque « voulu » plus ancienne cite les entrées des clés Run, désactivées comprises : elle tient tant qu'aucun programme non signé
-            // et aucun script à la signature inconnue qu'elle ne cite pas ne se lance.
-            var newToReport = seen.Any(i => !i.Disabled && (i.UnverifiedScript || (i.Verdict == StartupVerdict.Unsigned && i.Former?.Verdict != StartupVerdict.Unsigned)));
-            var former = JudgeStartup([.. seen.Select(i => i.Former).OfType<StartupItem>().Select(i => i with { Disabled = false })], [], null, context.IsElevated);
+            // et aucun script à la signature inconnue qu'elle ne cite pas ne se lance, ni aucun programme non vérifié imposé par une stratégie.
+            var newToReport = seen.Any(i => !i.Disabled && (i.UnverifiedScript
+                || (i.ByPolicy && i.Verdict is StartupVerdict.Unverified or StartupVerdict.Unrecognized)
+                || (i.Verdict == StartupVerdict.Unsigned && i.Former?.Verdict != StartupVerdict.Unsigned)));
+            var former = JudgeStartup([.. seen.Select(i => i.Former).OfType<StartupItem>().Select(i => i with { Disabled = false })], [], null, context.IsElevated, context.Hardware.IsManaged);
             var toReport = seen.Where(i => i.Verdict != StartupVerdict.Signed).ToList();
-            return JudgeStartup(seen, labels, cause, context.IsElevated) with
+            return JudgeStartup(seen, labels, cause, context.IsElevated, context.Hardware.IsManaged) with
             {
                 // Une marque posée depuis garde les entrées citées et le nombre de celles qui se lancent : elle tient quand l'une d'elles est
                 // désactivée, et tombe quand une autre s'ajoute ou qu'une entrée désactivée se relance.
@@ -422,7 +464,7 @@ public sealed partial class RiskyChangesAuditModule
     /// Verdict des entrées examinées. Une entrée désactivée qui serait à signaler ne se lance plus : elle est citée, sans compter.
     /// Ce qui n'a pas pu être lu est dit, et rien n'est alors déclaré conforme.
     /// </summary>
-    private static Finding JudgeStartup(List<StartupItem> items, List<string> unread, Exception? unreadFolder, bool isElevated)
+    private static Finding JudgeStartup(List<StartupItem> items, List<string> unread, Exception? unreadFolder, bool isElevated, bool isManaged)
     {
         var explanation = T("Une signature numérique garantit l'éditeur d'un programme et qu'il n'a pas été modifié. Un programme non signé lancé à chaque démarrage " +
             "n'est pas forcément dangereux (petits logiciels gratuits), mais c'est aussi l'emplacement préféré des logiciels malveillants.");
@@ -443,7 +485,24 @@ public sealed partial class RiskyChangesAuditModule
         var unreadExplanation = unread.Count > 0
             ? T("MAUS n'a pas pu lire tous les emplacements de démarrage : {0}. Des programmes lancés à l'ouverture de session peuvent donc manquer ici.", Join(unread, 8))
             : string.Empty;
-        var closing = disabledExplanation + (unread.Count > 0 ? " " + unreadExplanation : string.Empty);
+        List<string> byPolicy = [.. items.Where(i => i.ByPolicy && i.Verdict != StartupVerdict.Signed).Select(i => i.Text)];
+        var policyExplanation = byPolicy.Count == 0
+            ? string.Empty
+            : " " + T("Lancé par une stratégie de Windows : {0}.", Join(byPolicy)) + " " + (isManaged
+                ? T("Sur un PC géré, c'est normalement un choix de l'organisation : voyez avec son service informatique.")
+                : T("Un programme imposé ainsi ne se désactive pas dans la liste de démarrage de Windows : il faut retirer la stratégie."));
+
+        // Un programme imposé par une stratégie ne se désactive ni dans la liste de démarrage ni dans le Module 12 : si toutes les entrées
+        // que vise le conseil sont dans ce cas, il ne le demande pas. Dans tous les cas, il dit où se retire une stratégie.
+        var policyAdvice = isManaged
+            ? T("Programme imposé par une stratégie : voyez avec le service informatique de l'organisation avant d'y toucher.")
+            : T("Programme imposé par une stratégie : si vous ne l'avez pas voulu, retirez cette stratégie avec l'outil qui l'a posée ou, sur Windows Pro et plus, dans l'Éditeur de stratégie de groupe (tapez « gpedit.msc » dans le menu Démarrer).");
+        string AdviceFor(StartupVerdict verdict, string usual, string? allByPolicy) =>
+            byPolicy.Count == 0 ? usual
+            : items.Exists(i => !i.Disabled && !i.ByPolicy && i.Verdict == verdict) ? usual + " " + policyAdvice
+            : allByPolicy is null ? policyAdvice
+            : allByPolicy + " " + policyAdvice;
+        var closing = policyExplanation + disabledExplanation + (unread.Count > 0 ? " " + unreadExplanation : string.Empty);
 
         var orphanNote = Note(orphans, T("{0} entrée sans programme"), T("{0} entrées sans programme"));
         var unverifiedExplanation = T("La signature de certains programmes n'a pas pu être vérifiée (certificat expiré, chaîne de certificats incomplète, " +
@@ -467,7 +526,10 @@ public sealed partial class RiskyChangesAuditModule
                 Counted(unsigned, T("{0} programme non signé"), T("{0} programmes non signés"), 4) + orphanNote + uncertainNote + disabledNote,
                 expected,
                 (uncertainExplanation.Length > 0 ? explanation + " " + uncertainExplanation : explanation) + closing,
-                T("Vérifier que vous reconnaissez chaque programme listé ; sinon, le désactiver (voir Module 12) et lancer une analyse antivirus.")) with
+                AdviceFor(
+                    StartupVerdict.Unsigned,
+                    T("Vérifier que vous reconnaissez chaque programme listé ; sinon, le désactiver (voir Module 12) et lancer une analyse antivirus."),
+                    T("Vérifier que vous reconnaissez chaque programme listé ; sinon, lancer une analyse antivirus."))) with
             {
                 FormerCurrent = T("{0} programme(s) non signé(s) : {1}{2}", unsigned.Count, Join(unsigned, 4), formerOrphanNote) + formerUncertainNote,
             };
@@ -479,7 +541,7 @@ public sealed partial class RiskyChangesAuditModule
                 Counted(orphans, T("{0} entrée sans programme"), T("{0} entrées sans programme")) + uncertainNote + disabledNote,
                 expected,
                 T("Ces entrées lancent un programme qui n'existe plus : elles sont inutiles mais sans danger.") + (uncertainExplanation.Length > 0 ? " " + uncertainExplanation : string.Empty) + closing,
-                T("Retirer ces entrées orphelines (voir Module 12)."),
+                AdviceFor(StartupVerdict.Orphan, T("Retirer ces entrées orphelines (voir Module 12)."), allByPolicy: null),
                 Severity.Low) with
             {
                 FormerCurrent = T("{0} entrée(s) sans programme : {1}", orphans.Count, Join(orphans)) + formerUncertainNote,
@@ -505,7 +567,10 @@ public sealed partial class RiskyChangesAuditModule
                 signed + ", " + Counted(unrecognized, T("{0} chemin non reconnu"), T("{0} chemins non reconnus"), 4) + disabledNote,
                 expected,
                 unrecognizedExplanation + " " + explanation + closing,
-                T("Vérifier que vous reconnaissez ces entrées (voir Module 12) ; sinon, les désactiver et lancer une analyse antivirus.")) with
+                AdviceFor(
+                    StartupVerdict.Unrecognized,
+                    T("Vérifier que vous reconnaissez ces entrées (voir Module 12) ; sinon, les désactiver et lancer une analyse antivirus."),
+                    T("Vérifier que vous reconnaissez ces entrées (voir Module 12) ; sinon, lancer une analyse antivirus."))) with
             {
                 FormerCurrent = T("{0} signé(s), {1} chemin(s) non reconnu(s) : {2}", signedCount, unrecognized.Count, Join(unrecognized, 4)),
             };
