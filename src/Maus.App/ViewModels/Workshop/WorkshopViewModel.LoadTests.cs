@@ -3,6 +3,7 @@ using System.Globalization;
 using System.IO;
 using System.Windows.Input;
 using Maus.Core.Follow;
+using Maus.Core.Reporting;
 using Maus.Core.Workshop;
 using static Maus.Core.Localization.Texts;
 
@@ -356,7 +357,7 @@ public sealed partial class WorkshopViewModel
         if (VramAdapter?.Value is not { } adapter)
         {
             // « Aucune carte » seulement si la liste a été lue ; sinon la raison que la lecture vient d'écrire.
-            CombinedStatus = _noDedicatedGpu ? T("Aucune carte graphique testable sur ce PC.") : VramStatus;
+            CombinedStatus = _noDedicatedGpu ? T("Aucune carte graphique testable sur ce PC.") : ShownText.For(_noCardReason)!;
             return;
         }
 

@@ -21,6 +21,13 @@ Déjà écrit, pas encore publié.
 - Fenêtre de confirmation du moteur administrateur : Page précédente et Page suivante font défiler une question longue, et la fenêtre dit que, sans réponse au bout de 2 minutes, la réponse est Non.
 - **Après trois « Non » en dix minutes dans cette fenêtre, MAUS n'y pose plus de question pendant dix minutes** : l'action n'est pas faite, l'écran dit pourquoi et combien de minutes il reste.
 
+### Changer de langue
+
+- **Changer de langue n'efface plus vos résultats** : les tests de l'Atelier, le bilan d'un relevé pendant un jeu, l'analyse de l'espace disque et les corrections faites depuis l'ouverture de MAUS restent. « Enregistrer le rapport » et « Enregistrer le contrôle technique » marchent sans rien refaire. Le texte des tests déjà faits reste dans la langue d'origine, et la page le dit.
+- Deux résultats ne peuvent pas être repris : celui de « Pourquoi mon PC est lent ? » et le bilan d'un relevé dans la fenêtre de surveillance. MAUS demande avant de les effacer ; si vous répondez Non, la langue ne change pas.
+- Quand un relevé vient de s'arrêter, MAUS attend que son bilan soit complet avant de changer de langue.
+- L'alerte de l'audit de la semaine restée sans réponse ne disparaît plus si vous changez de langue avant d'avoir fait un audit.
+
 ## 0.8.9 — 25/12/2026 — la version corrigée : plusieurs centaines de corrections, dans toutes les pages
 
 Pas de grande nouveauté : MAUS a été relu en entier par Claude (une IA d'Anthropic), page par page et contrôle par contrôle, et ce qui était faux, flou ou coupé a été corrigé. Trois idées reviennent partout : MAUS n'affirme que ce qu'il a lu, il dit ce qui s'est passé quand quelque chose échoue, et le même problème n'est compté qu'une fois. Si vous venez de la 0.8.8, les corrections de la 0.8.8.1 sont comprises. Le moteur administrateur garde ses 31 opérations.

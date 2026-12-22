@@ -335,7 +335,7 @@ public sealed partial class MainViewModel : ObservableObject
             if (IsLimitedAudit)
             {
                 BlockingReason = context.Hardware is { IsManaged: true } or { ManagementUnknown: true } ? context.BlockingReason : LimitedBlockingReason;
-                ForgetPlan();
+                ForgetPlan(keepApplied: forLanguage);
                 ForgetComparison();
                 RefreshDashboard();
                 await RecordHealthLogAsync(run.Snapshot.IsElevated, forLanguage);
@@ -611,7 +611,8 @@ public sealed partial class MainViewModel : ObservableObject
     {
         var after = CurrentReport(context);
 
-        // Test sans droits refait après les corrections : il ne se compare pas à l'audit d'avant, le rapport ne montre que lui.
+        // Test sans droits refait après les corrections : il ne se compare pas à l'audit d'avant, le rapport ne montre que lui. Refait par un
+        // changement de langue, que la personne n'a pas demandé pour cela : le rapport garde les corrections (voir ForgetPlan).
         IReadOnlyList<AppliedSession> applied = !everySession && _lastApplied is null && IsLimitedAudit ? [] : _appliedHere;
         var sessions = new List<ReportedSession>();
         foreach (var part in applied)

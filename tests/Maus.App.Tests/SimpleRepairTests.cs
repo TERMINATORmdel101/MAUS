@@ -1390,6 +1390,103 @@ public sealed class SimpleRepairTests
         Assert.DoesNotContain("Ce qui a changé", html, StringComparison.Ordinal);
     });
 
+    /// <summary>Changement de langue après « Tout tester » et des corrections : le contrôle technique réunit encore les deux, sans rien refaire.</summary>
+    [Fact]
+    public void Another_language_keeps_what_the_technical_check_brings_together() => OnSimpleHome(async () =>
+    {
+        using var bench = Bench(new Rights { Open = true });
+        Answer(bench, id => Done(id, ChangeEffect.SignOut));
+        await FixAsync(bench, SimpleFamily.Repair);
+        bench.ViewModel.Workshop.FullCheckLines.Add("Processeur : ligne d'essai");
+        bench.ViewModel.Workshop.FullCheckAt = new DateTimeOffset(2026, 9, 25, 9, 30, 0, TimeSpan.Zero);
+
+        string? path = Path.Combine(bench.Folder, "controle.html");
+        var next = new MainViewModel(new AuditHistories(new(Path.Combine(bench.Folder, "h.json")), new(Path.Combine(bench.Folder, "m.json")), new(Path.Combine(bench.Folder, "s.json"))))
+        {
+            Engine = bench.Engine,
+            PreferencesStore = bench.Store,
+            Confirm = (_, _) => true,
+            PickCheckReportPath = _ => path,
+        };
+        next.KeepMoreToolsOf(bench.ViewModel);
+        Assert.Contains("gardent leur texte d'origine", next.Workshop.CheckHint, StringComparison.Ordinal);
+        Assert.True(await next.RunAuditAsync(forLanguage: true));
+
+        next.SaveCheckReportCommand.Execute(null);
+        await WaitUntilAsync(() => next.Workshop.CheckHint.StartsWith("Rapport enregistré", StringComparison.Ordinal));
+        var html = await File.ReadAllTextAsync(path);
+        Assert.Contains("ligne d&#39;essai", html, StringComparison.Ordinal);
+        Assert.Contains("Tests faits le ", html, StringComparison.Ordinal);
+        Assert.Contains("<td>Corriger M06.panne</td>", html, StringComparison.Ordinal);
+        Assert.Contains("Ce qui a changé", html, StringComparison.Ordinal);
+
+        // La fermeture de session que les corrections attendent n'est pas oubliée non plus.
+        var pending = typeof(MainViewModel).GetMethod("PendingEffect", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
+        Assert.Equal(ChangeEffect.SignOut, pending.Invoke(next, [ChangeEffect.Immediate]));
+
+        // Rien à reprendre : aucune phrase en plus.
+        var empty = bench.Reopen();
+        empty.KeepMoreToolsOf(bench.Reopen());
+        Assert.False(empty.Workshop.HasCheckHint);
+        Assert.Empty(empty.Workshop.FullCheckLines);
+    });
+
+    /// <summary>
+    /// Droits refermés avant le changement de langue : son audit se fait sans eux, et le rapport donne encore les corrections, sans rien
+    /// comparer. Un audit sans droits demandé par la personne, lui, ne montre que lui-même.
+    /// </summary>
+    [Fact]
+    public void Another_language_without_rights_keeps_the_fixes_in_the_report() => OnSimpleHome(async () =>
+    {
+        using var bench = Bench(new Rights { Open = true });
+        Answer(bench, id => Done(id));
+        await FixAsync(bench, SimpleFamily.Repair);
+        bench.Snapshot = bench.Snapshot with { IsElevated = false };
+
+        var path = string.Empty;
+        MainViewModel Open() => new(new AuditHistories(new(Path.Combine(bench.Folder, "h.json")), new(Path.Combine(bench.Folder, "m.json")), new(Path.Combine(bench.Folder, "s.json"))))
+        {
+            Engine = bench.Engine,
+            PreferencesStore = bench.Store,
+            Confirm = (_, _) => true,
+            PickReportPath = _ => path,
+        };
+        async Task<string> SaveAsync(MainViewModel model, string name)
+        {
+            path = Path.Combine(bench.Folder, name);
+            model.SaveReportCommand.Execute(null);
+            await WaitUntilAsync(() => (model.StatusText ?? string.Empty).Contains(name, StringComparison.Ordinal));
+            return await File.ReadAllTextAsync(path);
+        }
+
+        var next = Open();
+        next.KeepMoreToolsOf(bench.ViewModel);
+        Assert.True(await next.RunAuditAsync(forLanguage: true));
+        Assert.True(next.IsLimitedAudit);
+        var html = await SaveAsync(next, "rapport-1.html");
+        Assert.Contains("<td>Corriger M06.panne</td>", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("Ce qui a changé", html, StringComparison.Ordinal);
+
+        // Une seconde langue : toujours là.
+        var last = Open();
+        last.KeepMoreToolsOf(next);
+        Assert.True(await last.RunAuditAsync(forLanguage: true));
+        Assert.Contains("<td>Corriger M06.panne</td>", await SaveAsync(last, "rapport-2.html"), StringComparison.Ordinal);
+
+        Assert.True(await last.RunAuditAsync());
+        Assert.DoesNotContain("<td>Corriger M06.panne</td>", await SaveAsync(last, "rapport-3.html"), StringComparison.Ordinal);
+    });
+
+    private static async Task WaitUntilAsync(Func<bool> done)
+    {
+        for (var wait = 0; wait < 300 && !done(); wait++)
+        {
+            await Task.Delay(10);
+        }
+
+        Assert.True(done());
+    }
+
     private static async Task<string> SaveCheckAsync(TestBench bench)
     {
         bench.CheckReportPath = Path.Combine(bench.Folder, "controle.html");

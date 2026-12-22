@@ -130,6 +130,59 @@ public sealed partial class WorkshopViewModel
     /// <summary>Fin ou arrêt du bilan qui a donné <see cref="FullCheckLines"/> : le contrôle technique la dit, l'audit peut être plus récent.</summary>
     public DateTimeOffset? FullCheckAt { get; internal set; }
 
+    /// <summary>
+    /// Changement de langue : la nouvelle fenêtre garde les résultats des tests et des mesures, sans rien refaire. Leur texte reste dans la
+    /// langue où il a été écrit, et la page des tests le dit ; l'analyse de l'espace disque, gardée en chiffres, se remontre dans la nouvelle.
+    /// Pas la balade Wi-Fi, qui n'a pas de bilan, ni le diagnostic « Pourquoi mon PC est lent ? » : la question posée avant le nomme.
+    /// </summary>
+    internal void KeepResultsOf(WorkshopViewModel replaced)
+    {
+        CpuStatus = replaced.CpuStatus;
+        RamStatus = replaced.RamStatus;
+        VramStatus = replaced.VramStatus;
+        _vramTested = replaced._vramTested;
+        DiskStatus = replaced.DiskStatus;
+        CoreStatus = replaced.CoreStatus;
+        CurveStatus = replaced.CurveStatus;
+        CoolingStatus = replaced.CoolingStatus;
+        CombinedStatus = replaced.CombinedStatus;
+        UsbStatus = replaced.UsbStatus;
+        NetStatus = replaced.NetStatus;
+        BatteryStatus = replaced.BatteryStatus;
+        if (replaced._latencyMeasured)
+        {
+            _latencyMeasured = true;
+            LatencyStatus = replaced.LatencyStatus;
+        }
+
+        foreach (var chip in replaced.CoreChips)
+        {
+            CoreChips.Add(chip);
+        }
+
+        foreach (var line in replaced.FullCheckLines)
+        {
+            FullCheckLines.Add(line);
+        }
+
+        FullCheckAt = replaced.FullCheckAt;
+        Report(replaced._outcome, replaced._outcomeHasErrors);
+        OutcomeText = replaced.OutcomeText;
+        if (HasOutcome || _latencyMeasured || FullCheckLines.Count > 0 || NetStatus.Length > 0 || BatteryStatus.Length > 0)
+        {
+            ShowCheckHint(T("Les tests faits avant le changement de langue gardent leur texte d'origine."));
+        }
+
+        if (replaced.HasSessionSummary)
+        {
+            _lastRecording = replaced._lastRecording;
+            SessionStatus = replaced.SessionStatus;
+            SessionSummary = replaced.SessionSummary;
+        }
+
+        KeepScanOf(replaced);
+    }
+
     /// <summary>Avancement du test en cours, quel qu'il soit.</summary>
     public double ActiveProgress
     {

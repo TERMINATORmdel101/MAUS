@@ -52,6 +52,10 @@ public partial class MonitorWindow : Window
 
     internal bool IsRecordingByHand => _model.IsRecordingByHand;
 
+    internal bool IsFinishingRecording => _model.IsFinishingRecording;
+
+    internal bool HasRecordingSummary => _model.HasRecordingSummary;
+
     internal void CloseWithoutAsking()
     {
         _withoutAsking = true;

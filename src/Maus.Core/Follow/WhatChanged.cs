@@ -197,7 +197,7 @@ public static partial class WhatChanged
             : null;
 
     /// <summary>Entrée de démarrage : son titre porte le nom d'un programme, pas un texte de MAUS.</summary>
-    internal static bool IsStartupEntry(string findingId) => SourceOf(findingId) is not null;
+    public static bool IsStartupEntry(string findingId) => SourceOf(findingId) is not null;
 
     /// <summary>
     /// Où une entrée de démarrage est inscrite (« registre de l'utilisateur (Run) »), pour départager deux lignes du même nom : son

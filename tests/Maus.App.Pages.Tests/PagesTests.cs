@@ -25,6 +25,7 @@ using Maus.Core.Fixes;
 using Maus.Core.Follow;
 using Maus.Core.Modules.M14Display;
 using Maus.Core.Modules.M20Software;
+using Maus.Core.Platform;
 using Maus.Core.Preferences;
 using Maus.Core.Reporting;
 using Maus.Core.Simple;
@@ -905,6 +906,18 @@ public sealed class PagesTests(HiddenMaus maus) : IClassFixture<HiddenMaus>
         await FinishAsync();
     });
 
+    /// <summary>Journaux d'essai, vides : les vrais ne sont pas lus, et la lecture attend le signal.</summary>
+    private sealed class HeldLogs(ManualResetEventSlim release) : IEventLogReader
+    {
+        public IReadOnlyList<EventRecordInfo> Query(string logName, string? provider, IReadOnlyCollection<int> eventIds, DateTime since, int maxEvents = 200, bool includeMessage = false) => [];
+
+        public IReadOnlyList<EventRecordInfo> ReadNew(EventLogCursor cursor, EventSelector selector)
+        {
+            release.Wait(TimeSpan.FromSeconds(20));
+            return [];
+        }
+    }
+
     /// <summary>La langue attend la fin d'un relevé lancé à la main, comme de toute opération : aucune question de fermeture, et il continue.</summary>
     [Fact]
     public Task The_language_waits_for_a_recording_started_by_hand_in_the_monitor_window() => maus.RunAsync(async () =>
@@ -926,6 +939,20 @@ public sealed class PagesTests(HiddenMaus maus) : IClassFixture<HiddenMaus>
         Assert.StartsWith("Attendez la fin", model.StatusText, StringComparison.Ordinal);
         Assert.Equal(model.StatusText, model.SimpleHome.Notice);
         Assert.True(monitor.IsRecordingByHand);
+
+        // Relevé arrêté, bilan en préparation (journaux d'essai, retenus) : la langue attend encore.
+        using var release = new ManualResetEventSlim();
+        typeof(MonitorViewModel).GetField("_logs", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(monitor, new HeldLogs(release));
+        monitor.StopRecordingCommand.Execute(null);
+        Assert.False(monitor.IsRecordingByHand);
+        Assert.False(monitor.HasRecordingSummary);
+        Assert.True(model.IsBusyForLanguageChange);
+        Assert.Empty(model.LostWithLanguage());
+
+        // Relevé fini : son bilan part avec la fenêtre de surveillance, la question le nomme.
+        release.Set();
+        await UntilAsync(() => !model.IsBusyForLanguageChange, "le bilan du relevé");
+        Assert.Contains("fenêtre de surveillance", Assert.Single(model.LostWithLanguage()), StringComparison.Ordinal);
         monitor.Dispose();
         await FinishAsync();
     });

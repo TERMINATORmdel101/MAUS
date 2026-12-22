@@ -67,6 +67,7 @@ Ce qui se voit doit aussi s'entendre avec un lecteur d'écran. Exemple : une lig
 - Un pluriel : `Texts.Plural`. « 0 » est au singulier en français et en portugais, au pluriel ailleurs.
 - L'adresse d'une page Paramètres ne s'affiche pas : dis le nom de la page, l'adresse va dans `SettingsPage`.
 - À l'écran, un texte passe par `ShownText.For`, ou `ShownText.WithSignsKept` s'il contient un nom lu sur le PC. Ce qui est gardé, comparé ou écrit dans un fichier reste l'original.
+- Changer de langue rouvre la fenêtre. Un résultat que MAUS garde en mémoire (test, relevé, séance de corrections) y est repris par `KeepMoreToolsOf` ou `WorkshopViewModel.KeepResultsOf` : ajoute-le là, sinon il est effacé.
 - Ne décide jamais rien d'après un texte affiché : il change avec la langue. Compare un identifiant.
 - Un bouton renommé : corrige aussi chaque phrase qui le cite, dans les cinq langues. `TranslationQualityTests` le vérifie pour les traductions.
 - L'outil s'arrête sur NU1903 : cette alerte vient du SDK de .NET. En PowerShell, `$env:NuGetAudit='false'` pour cette commande seulement, puis `$env:NuGetAudit=$null`.

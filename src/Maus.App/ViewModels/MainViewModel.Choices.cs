@@ -52,10 +52,11 @@ public sealed partial class MainViewModel
     /// mesures perdrait son bilan ; une mesure de batterie ou de latence, un test de connexion, une analyse du disque ou un diagnostic,
     /// son résultat. Un test qui se prépare poserait sa question, puis partirait, sans fenêtre pour le montrer ni l'arrêter.
     /// La fenêtre qui remplace celle-ci ne saurait plus qu'un benchmark tourne, et personne ne garderait sa passe.
-    /// La balade Wi-Fi n'en fait pas partie : elle n'a pas de bilan.
+    /// Un relevé arrêté compte jusqu'à ce que son bilan soit complet. La balade Wi-Fi n'en fait pas partie : elle n'a pas de bilan.
     /// </summary>
     internal bool IsBusyForLanguageChange =>
-        IsRunning || IsWriting || _simpleBusy || Workshop.IsTestRunning || Workshop.IsPreparingTest || Workshop.IsRecording || _monitorWindow is { IsRecordingByHand: true }
+        IsRunning || IsWriting || _simpleBusy || Workshop.IsTestRunning || Workshop.IsPreparingTest || Workshop.IsRecording || Workshop.IsFinishingRecording
+        || _monitorWindow is { IsRecordingByHand: true } or { IsFinishingRecording: true }
         || Workshop.IsBatteryMeasuring || Workshop.IsNetTesting || Workshop.IsScanning || Workshop.IsDiagnosing || Workshop.IsLatencyRunning
         || Workshop.IsBenchmarkRunning || Views.ToolWindow.IsRunning || IsCreatingRestorePoint || Workshop.IsCreatingRestorePoint;
 
@@ -155,9 +156,39 @@ public sealed partial class MainViewModel
         }
     }
 
+    /// <summary>Ce que la nouvelle fenêtre ne peut pas reprendre, une ligne par résultat ; le reste passe par <see cref="KeepMoreToolsOf"/>.</summary>
+    internal IEnumerable<string> LostWithLanguage()
+    {
+        if (Workshop.HasCauses)
+        {
+            yield return T("le résultat de « Pourquoi mon PC est lent ? »");
+        }
+
+        if (_monitorWindow is { HasRecordingSummary: true })
+        {
+            yield return T("le bilan du relevé, dans la fenêtre de surveillance");
+        }
+    }
+
+    private bool AcceptsLosses()
+    {
+        var lost = LostWithLanguage().ToList();
+        return lost.Count == 0 || Confirm(T("Changer de langue ?"),
+            T("MAUS va rouvrir sa fenêtre dans l'autre langue. Vos tests et vos corrections restent, mais ceci sera effacé :") + Environment.NewLine
+            + string.Join(Environment.NewLine, lost.Select(l => "• " + l)) + Environment.NewLine + Environment.NewLine + T("Changer de langue quand même ?"));
+    }
+
     private async Task ChangeLanguageAsync(string code)
     {
+        // Laisse la liste déroulante terminer sa mise à jour avant une question.
         await Task.Yield();
+        if (!AcceptsLosses())
+        {
+            // Rien n'est enregistré : la liste remontre la langue d'aujourd'hui.
+            OnPropertyChanged(nameof(LanguageChoice));
+            return;
+        }
+
         _languageNotSaved = null;
         string? previous = null;
         var saved = false;

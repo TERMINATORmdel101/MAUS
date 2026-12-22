@@ -63,6 +63,16 @@ public sealed class KeptTitlesTests : IDisposable
     }
 
     [Fact]
+    public void A_text_kept_with_its_language_reads_in_the_one_of_today()
+    {
+        Texts.Use("es");
+        Assert.Equal("Protección en tiempo real del antivirus", KeptTitles.InTodaysLanguage("Echtzeitschutz des Virenschutzprogramms", "de"));
+        Assert.Equal("Salud del disco SN850", KeptTitles.InTodaysLanguage("Santé du disque SN850", "fr"));
+        Assert.Equal("Ein alter Titel", KeptTitles.InTodaysLanguage("Ein alter Titel", "de"));
+        Assert.Equal("Echtzeitschutz des Virenschutzprogramms", KeptTitles.InTodaysLanguage("Echtzeitschutz des Virenschutzprogramms", "es"));
+    }
+
+    [Fact]
     public void A_new_audit_never_rewrites_the_titles_of_the_older_ones()
     {
         WriteGermanFileOf0881();

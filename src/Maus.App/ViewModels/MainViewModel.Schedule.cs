@@ -149,19 +149,37 @@ public sealed partial class MainViewModel
 
     public bool HasMissedAlert => MissedAlert.Length > 0;
 
-    private void LoadMissedAlert()
+    /// <summary>Date et compte de cette alerte : sa note n'est plus sur le disque, et la phrase se refait dans une autre langue.</summary>
+    private (DateTimeOffset At, int Problems)? _missedAlert;
+
+    private void LoadMissedAlert() => ShowMissedAlert(_histories.MissedAlert?.Take());
+
+    /// <summary>Changement de langue : l'alerte à laquelle aucun audit n'a encore répondu est redite, dans la nouvelle langue.</summary>
+    private void KeepMissedAlertOf(MainViewModel replaced)
     {
-        if (_histories.MissedAlert?.Take() is { } missed)
+        if (!HasMissedAlert)
         {
+            ShowMissedAlert(replaced._missedAlert);
+        }
+    }
+
+    private void ShowMissedAlert((DateTimeOffset At, int Problems)? alert)
+    {
+        if (alert is { } missed)
+        {
+            _missedAlert = missed;
             MissedAlert = missed.Problems > 1
                 ? T("L'audit de la semaine du {0:d} a trouvé {1} problèmes, et son alerte est restée sans réponse. Lancez un audit pour les revoir.", missed.At.LocalDateTime, missed.Problems)
                 : T("L'audit de la semaine du {0:d} a trouvé {1} problème, et son alerte est restée sans réponse. Lancez un audit pour le revoir.", missed.At.LocalDateTime, missed.Problems);
+            OnPropertyChanged(nameof(MissedAlert));
+            OnPropertyChanged(nameof(HasMissedAlert));
         }
     }
 
     /// <summary>Un audit vient de se faire, avec ou sans droits : l'alerte de la semaine a eu sa réponse.</summary>
     private void ForgetMissedAlert()
     {
+        _missedAlert = null;
         MissedAlert = string.Empty;
         OnPropertyChanged(nameof(MissedAlert));
         OnPropertyChanged(nameof(HasMissedAlert));

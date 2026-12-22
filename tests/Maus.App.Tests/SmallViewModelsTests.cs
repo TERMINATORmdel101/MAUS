@@ -1838,6 +1838,121 @@ public sealed class SmallViewModelsTests
         Assert.Contains(workshop.FullCheckLines, l => l.StartsWith("Disque : Aucun disque n'a répondu", StringComparison.Ordinal));
     });
 
+    /// <summary>Changement de langue : la fin d'un test, une mesure et l'analyse de l'espace disque passent à la nouvelle fenêtre ; ce qui n'a rien donné garde sa phrase d'accueil.</summary>
+    [Fact]
+    public void Another_language_keeps_the_results_of_the_tests() => UiThread.Run(async () =>
+    {
+        using var bench = new TestBench();
+        WorkshopViewModel Open() => new((_, _) => true, bench.Store)
+        {
+            Checkpoint = new MemoryCheckpoint(),
+            ScoreHistory = new Maus.Core.Workshop.BenchmarkHistory(Path.Combine(bench.Folder, "scores.json")),
+            ReadDrives = () => [],
+            ReadHardwareErrors = _ => new(0, 0),
+            RunCpuLoad = (options, _, _, _) => Task.FromResult(new Maus.Core.Workshop.CpuTestResult(1, options.Duration, 100, 3, false, null)),
+        };
+        using var left = Open();
+        using var untouched = Open();
+        untouched.KeepResultsOf(left);
+        Assert.False(untouched.HasOutcome);
+        Assert.False(untouched.HasCheckHint);
+        Assert.False(untouched.HasCurrentFolder);
+
+        left.StartCpuTestCommand.Execute(null);
+        for (var wait = 0; wait < 300 && !(left.HasOutcome && left.IsIdle); wait++)
+        {
+            await Task.Delay(10);
+        }
+
+        Assert.True(left.HasOutcome);
+        bench.Fake.Answers["MeasureLatencyAsync"] = _ => new Maus.Core.Workshop.DriverLatencyResult(TimeSpan.FromSeconds(30), 12, [new("premier.sys", 3, 400, 900)], 0);
+        await Call(left, "RunLatencyAsync");
+        var root = new Maus.Core.Workshop.SpaceNode { Path = @"X:\", Name = "X:", Bytes = 200L << 30 };
+        var child = new Maus.Core.Workshop.SpaceNode { Path = @"X:\dossier", Name = "dossier", Bytes = 150L << 30, Parent = root };
+        root.Folders.Add(child);
+        left.Drive = new TestOption<string>("X:", @"X:\");
+        bench.Fake.Answers["ScanSpaceAsync"] = _ => new Maus.Core.Workshop.SpaceReport(root, [new(@"X:\dossier\gros.bin", "gros.bin", 100L << 30)], 12, 3, 0, TimeSpan.FromSeconds(2));
+        await Call(left, "ScanAsync");
+        left.SpaceEntries.Single(e => e.Name == "dossier").OpenCommand.Execute(null);
+
+        using var next = Open();
+        next.KeepResultsOf(left);
+
+        Assert.True(next.HasOutcome);
+        Assert.False(next.OutcomeGood);
+        Assert.False(next.OutcomeNeutral);
+        Assert.Equal(left.OutcomeText, next.OutcomeText);
+        Assert.Equal(left.CpuStatus, next.CpuStatus);
+        Assert.Contains("premier.sys", next.LatencyStatus, StringComparison.Ordinal);
+        Assert.True(next.HasCheckHint);
+        Assert.Equal(left.ScanStatus, next.ScanStatus);
+        Assert.Equal(left.CurrentPath, next.CurrentPath);
+        Assert.True(next.CanGoUp);
+        Assert.Equal(0.5, Assert.Single(next.LargestFiles).Share);
+    });
+
+    /// <summary>La nouvelle fenêtre lit la liste des cartes en s'ouvrant : le résultat repris du test de la mémoire vidéo reste, jusqu'au test suivant.</summary>
+    [Fact]
+    public void Another_language_keeps_the_video_memory_result_when_the_cards_are_read() => UiThread.Run(async () =>
+    {
+        using var bench = new TestBench();
+        bench.Fake.Answers["SampleSensorsAsync"] = _ => Reading();
+        Maus.Core.Workshop.GpuAdapterInfo card = new(0, "Carte d'essai", 4L << 30);
+        Func<IReadOnlyList<Maus.Core.Workshop.GpuAdapterInfo>> answer = () => [card];
+        WorkshopViewModel Open() => new((_, _) => true, bench.Store)
+        {
+            Checkpoint = new MemoryCheckpoint(),
+            ReadDrives = () => [], // jamais les vrais disques
+            GpuProvider = new FakeCards(() => answer()),
+        };
+        async Task ShowTestsAsync(WorkshopViewModel workshop)
+        {
+            workshop.Section = WorkshopViewModel.SectionTests;
+            workshop.IsActive = true;
+            await Call(workshop, "RefreshActivityAsync");
+            await Call(workshop, "LoadGpuAdaptersAsync");
+        }
+
+        using var left = Open();
+        await Call(left, "RunVramTestAsync");
+        var result = left.VramStatus;
+        Assert.Contains("carte d'essai", result, StringComparison.Ordinal);
+
+        using var next = Open();
+        next.KeepResultsOf(left);
+        await ShowTestsAsync(next);
+        Assert.Equal("Carte d'essai", next.VramAdapter?.Value.Name);
+        Assert.Equal(result, next.VramStatus);
+
+        // Lecture ratée : le résultat reste aussi. Un test demandé dit, lui, pourquoi il n'a pas lieu ; puis la page redevient ordinaire.
+        answer = () => throw new InvalidOperationException("essai");
+        using var last = Open();
+        last.KeepResultsOf(next);
+        await ShowTestsAsync(last);
+        Assert.Null(last.VramAdapter);
+        Assert.Equal(result, last.VramStatus);
+        await Call(last, "RunCombinedTestAsync");
+        Assert.StartsWith("Direct3D ne répond pas", last.CombinedStatus, StringComparison.Ordinal);
+        Assert.NotEqual(result, last.CombinedStatus);
+        Assert.Equal(result, last.VramStatus);
+        await Call(last, "RunVramTestAsync");
+        Assert.Equal(last.CombinedStatus, last.VramStatus);
+        answer = () => [card];
+        await Call(last, "LoadGpuAdaptersAsync");
+        Assert.Empty(last.VramStatus);
+
+        // Sans test, rien à garder : la phrase d'une lecture ratée part avec la lecture suivante.
+        using var untested = Open();
+        answer = () => throw new InvalidOperationException("essai");
+        await Call(untested, "LoadGpuAdaptersAsync");
+        Assert.NotEmpty(untested.VramStatus);
+        answer = () => [card];
+        using var reopened = Open();
+        reopened.KeepResultsOf(untested);
+        await ShowTestsAsync(reopened);
+        Assert.Empty(reopened.VramStatus);
+    });
+
     /// <summary>Bilan lancé avant que les disques aient répondu : ils sont lus d'abord, la question vient après, et rien d'autre ne part.</summary>
     [Fact]
     public void The_full_check_reads_the_drives_before_its_question() => UiThread.Run(async () =>
@@ -2866,10 +2981,12 @@ public sealed class SmallViewModelsTests
         monitor.StartRecordingCommand.Execute(null);
         var stopping = (Task)typeof(MonitorViewModel).GetMethod("StopRecordingAsync", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.Invoke(monitor, null)!;
         Assert.False(monitor.IsRecording);
+        Assert.True(monitor.IsFinishingRecording);
         typeof(MonitorViewModel).GetMethod("StartRecording", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.Invoke(monitor, [false]);
         release.Set();
         await stopping;
 
+        Assert.False(monitor.IsFinishingRecording);
         Assert.True(monitor.IsRecording);
         Assert.False(monitor.HasRecordingSummary);
         Assert.Equal("Relevé en cours…", monitor.RecordingStatus);

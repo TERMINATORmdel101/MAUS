@@ -284,6 +284,12 @@ public sealed partial class MonitorViewModel : ObservableObject, IDisposable
     /// </summary>
     internal bool IsRecordingByHand => _recording is not null && !_autoRecording;
 
+    /// <summary>Bilans en préparation : un relevé peut commencer et finir pendant que celui d'avant lit encore les journaux.</summary>
+    private int _finishing;
+
+    /// <summary>Relevé arrêté, à la main ou avec son test, mais son bilan n'est pas encore à l'écran.</summary>
+    internal bool IsFinishingRecording => _finishing > 0;
+
     public string RecordingStatus
     {
         get => _recordingStatus;
@@ -345,8 +351,21 @@ public sealed partial class MonitorViewModel : ObservableObject, IDisposable
         _recording = null;
         _autoRecording = false;
         _lastRecording = recording;
-        OnPropertyChanged(nameof(IsRecording));
-        OnPropertyChanged(nameof(IsNotRecording));
+        _finishing++;
+        try
+        {
+            OnPropertyChanged(nameof(IsRecording));
+            OnPropertyChanged(nameof(IsNotRecording));
+            await ShowSummaryAsync(recording);
+        }
+        finally
+        {
+            _finishing--;
+        }
+    }
+
+    private async Task ShowSummaryAsync(MonitorRecording recording)
+    {
         var errors = await Task.Run(new ErrorWatchTail(_logs, recording.Start.LocalDateTime).Poll);
         var summary = await Task.Run(() => recording.Summary(errors.Hardware, errors.PciExpress, errors.Windows, errors.Incomplete, errors.Memory));
         if (!ReferenceEquals(_lastRecording, recording) || _recording is not null)

@@ -38,6 +38,27 @@ public sealed partial class MainViewModel
     /// <summary>Toutes les séances de cette ouverture de MAUS, dans l'ordre : le rapport part de l'audit d'avant la première.</summary>
     private readonly List<AppliedSession> _appliedHere = [];
 
+    /// <summary>Langue de cette fenêtre, donc des textes gardés dans <see cref="_appliedHere"/>.</summary>
+    private readonly string _language = Language;
+
+    /// <summary>
+    /// Changement de langue : la nouvelle fenêtre garde les séances de cette ouverture, pour le rapport et pour ce qui attend encore une
+    /// fermeture de session. Titres et comptes rendus passent dans la nouvelle langue quand MAUS les reconnaît ; les valeurs lues restent telles quelles.
+    /// </summary>
+    private void KeepAppliedOf(MainViewModel replaced)
+    {
+        string Today(string text) => Maus.Core.Localization.KeptTitles.InTodaysLanguage(text, replaced._language);
+        _appliedHere.AddRange(replaced._appliedHere.Select(kept => kept with
+        {
+            Before = kept.Before with
+            {
+                Modules = [.. kept.Before.Modules.Select(m => m with { Findings = [.. m.Findings.Select(f => Maus.Core.Follow.WhatChanged.IsStartupEntry(f.Id) ? f : f with { Title = Today(f.Title) })] })],
+            },
+            Verified = [.. kept.Verified.Select(v => v with { Outcome = v.Outcome with { Title = Today(v.Outcome.Title) }, Message = Today(v.Message) })],
+        }));
+        _lastApplied = replaced._lastApplied is null ? null : _appliedHere.LastOrDefault();
+    }
+
     public ObservableCollection<ChangeViewModel> Changes { get; } = [];
 
     /// <summary>Corrections recommandées, affichées d'emblée (les mêmes que celles déjà cochées).</summary>
@@ -288,7 +309,8 @@ public sealed partial class MainViewModel
         && one.Writes.Zip(other.Writes).All(p => p.First.Key.Identity == p.Second.Key.Identity && SettingValue.AreEquivalent(p.First.Value, p.Second.Value));
 
     /// <summary>Audit sans droits : aucune correction préparée, et celles d'un audit précédent ne valent plus pour ce qui est affiché.</summary>
-    private void ForgetPlan()
+    /// <param name="keepApplied">Audit relancé par un changement de langue : le rapport garde les corrections déjà faites, sans comparaison.</param>
+    private void ForgetPlan(bool keepApplied)
     {
         foreach (var change in Changes)
         {
@@ -298,7 +320,7 @@ public sealed partial class MainViewModel
         Changes.Clear();
         ImportantChanges.Clear();
         MoreChanges.Clear();
-        _lastApplied = null;
+        _lastApplied = keepApplied ? _lastApplied : null;
         _planMissing = false;
         NotifyPlan();
     }

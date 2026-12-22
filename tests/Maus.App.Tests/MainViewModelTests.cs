@@ -3367,6 +3367,45 @@ public sealed class MainViewModelTests
         Assert.False(bench.ViewModel.IsBusyForLanguageChange);
     });
 
+    /// <summary>Relevé arrêté, mais ses images par seconde arrivent encore : le bilan irait dans une fenêtre déjà fermée.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void The_language_waits_for_the_frames_of_a_stopped_recording(bool fails) => UiThread.Run(async () =>
+    {
+        using var bench = new TestBench();
+        bench.Fake.Answers["SampleSensorsAsync"] = _ => new TaskCompletionSource<SensorReading>().Task;
+        bench.Fake.Answers["ReadFramesAsync"] = _ => new FrameReading(null, true);
+        var frames = new TaskCompletionSource<Maus.Core.Workshop.FrameSummary?>();
+        bench.Fake.Answers["StopFramesAsync"] = _ => frames.Task;
+        var workshop = bench.ViewModel.Workshop;
+        workshop.StartSessionCommand.Execute(null);
+        await Until(() => workshop.IsRecording);
+
+        // Comme avec toutes les fonctionnalités : ce relevé compte aussi les images.
+        workshop.GetType().GetField("_frameCapture", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.SetValue(workshop, true);
+        workshop.StopSessionCommand.Execute(null);
+        Assert.False(workshop.IsRecording);
+        Assert.True(bench.ViewModel.IsBusyForLanguageChange);
+        bench.ViewModel.LanguageChoice = bench.ViewModel.LanguageOptions.First(o => o.Value != Maus.Core.Localization.Texts.Language);
+        await Task.Delay(50);
+        Assert.Empty(bench.LanguageSwitches);
+        Assert.StartsWith("Attendez la fin", bench.ViewModel.StatusText, StringComparison.Ordinal);
+
+        // Même après un échec, rien ne reste bloqué.
+        if (fails)
+        {
+            frames.SetException(new TimeoutException("essai"));
+        }
+        else
+        {
+            frames.SetResult(null);
+        }
+
+        await Until(() => !bench.ViewModel.IsBusyForLanguageChange);
+        Assert.Equal(!fails, workshop.HasSessionSummary);
+    });
+
     [Fact]
     public void The_language_waits_for_the_end_of_a_battery_measure() => UiThread.Run(async () =>
     {
@@ -3409,6 +3448,44 @@ public sealed class MainViewModelTests
         await Until(() => workshop.IsNotLatencyRunning);
         Assert.False(bench.ViewModel.IsBusyForLanguageChange);
         Assert.Empty(bench.ViewModel.ClosingQuestions(windowsIsEnding: false));
+    });
+
+    /// <summary>Un résultat que la nouvelle fenêtre ne peut pas reprendre : la question vient avant, et « Non » ne change ni la langue ni les choix.</summary>
+    [Fact]
+    public void The_language_asks_before_erasing_a_result() => UiThread.Run(async () =>
+    {
+        using var bench = new TestBench();
+        var model = bench.ViewModel;
+        var other = model.LanguageOptions.First(o => o.Value != Maus.Core.Localization.Texts.Language);
+        model.Workshop.ProcessList.Causes.Add(new Maus.App.ViewModels.Workshop.CauseViewModel("Cause d'essai", "Pourquoi", string.Empty, null));
+        List<string?> shown = [];
+        model.PropertyChanged += (_, e) => shown.Add(e.PropertyName);
+
+        bench.Answer = (_, _) => false;
+        model.LanguageChoice = other;
+        await Until(() => shown.Contains(nameof(MainViewModel.LanguageChoice)));
+        var (title, message) = Assert.Single(bench.Questions);
+        Assert.Equal("Changer de langue ?", title);
+        Assert.Contains("• le résultat de « Pourquoi mon PC est lent ? »", message, StringComparison.Ordinal);
+        Assert.DoesNotContain("relevé", message, StringComparison.Ordinal);
+        Assert.Empty(bench.LanguageSwitches);
+        Assert.Null(bench.Store.Load().Language);
+        Assert.Empty(model.StatusText);
+
+        bench.Answer = (_, _) => true;
+        model.LanguageChoice = other;
+        await Until(() => bench.LanguageSwitches.Count > 0);
+        Assert.Equal([other.Value], bench.LanguageSwitches);
+        Assert.Equal(other.Value, bench.Store.Load().Language);
+
+        // Des tests seulement : la nouvelle fenêtre les reprend, rien n'est demandé.
+        bench.Questions.Clear();
+        var tested = bench.Reopen();
+        tested.Workshop.FullCheckLines.Add("Processeur : ligne d'essai");
+        tested.LanguageChoice = other;
+        await Until(() => bench.LanguageSwitches.Count > 1);
+        Assert.Equal(2, bench.LanguageSwitches.Count);
+        Assert.Empty(bench.Questions);
     });
 
     /// <summary>« Démarrer » cliqué, question pas encore posée : la fenêtre qui la posera n'est pas remplacée entre-temps.</summary>

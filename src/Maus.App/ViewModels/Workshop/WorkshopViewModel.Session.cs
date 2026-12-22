@@ -22,6 +22,9 @@ public sealed partial class WorkshopViewModel
     /// <summary>Le bilan des images du relevé précédent, encore en route : le suivant l'attend, sinon sa ligne irait dans le mauvais bilan.</summary>
     private Task _finishingFrames = Task.CompletedTask;
 
+    /// <summary>Relevé arrêté, mais ses images par seconde arrivent encore : son bilan n'est pas complet.</summary>
+    internal bool IsFinishingRecording => !_finishingFrames.IsCompleted;
+
     /// <summary>
     /// Plafond de « jusqu'à l'arrêt », choisi par MAUS et annoncé dans la liste : le moteur garde en mémoire chaque image de tous
     /// les programmes, et les mesures aussi ; un relevé oublié ne doit pas remplir la mémoire.

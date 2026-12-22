@@ -896,6 +896,27 @@ public sealed class LimitedAuditTests
         Assert.False(model.HasMissedAlert);
     });
 
+    /// <summary>La note de l'alerte n'est plus sur le disque : la fenêtre de l'autre langue la reprend de celle qu'elle remplace, jusqu'à un audit.</summary>
+    [Fact]
+    public void Another_language_keeps_the_missed_weekly_alert_until_an_audit() => UiThread.Run(async () =>
+    {
+        using var bench = Limited();
+        var note = new MissedAlertNote(Path.Combine(bench.LogFolder, "alerte.txt"));
+        note.Write(Day, 2);
+        var first = bench.Reopen(note);
+
+        var next = bench.Reopen(note);
+        Assert.False(next.HasMissedAlert);
+        next.KeepMoreToolsOf(first);
+        Assert.True(next.HasMissedAlert);
+        Assert.Equal(first.MissedAlert, next.MissedAlert);
+
+        await next.RunAuditAsync(forLanguage: true);
+        var last = bench.Reopen(note);
+        last.KeepMoreToolsOf(next);
+        Assert.False(last.HasMissedAlert);
+    });
+
     // ----- Que se passe-t-il ? -----
 
     private static SymptomRow Row(MainViewModel model, string title) => model.Symptoms.Single(s => s.Title == title);

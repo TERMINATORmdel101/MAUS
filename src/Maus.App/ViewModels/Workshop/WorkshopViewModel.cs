@@ -78,6 +78,13 @@ public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
     private string _coreStatus = string.Empty;
     private string? _crashNotice;
     private bool _gpuAdaptersLoaded;
+
+    /// <summary><see cref="VramStatus"/> est la fin d'un test, faite ici ou reprise après un changement de langue : lire la liste des cartes ne l'efface pas.</summary>
+    private bool _vramTested;
+
+    /// <summary>Pourquoi la dernière lecture n'a donné aucune carte à tester ; vide si elle en a donné une.</summary>
+    private string _noCardReason = string.Empty;
+
     private Task? _gpuAdaptersReading;
 
     /// <summary>Lecture réussie, et aucune carte à mémoire dédiée : le test de la mémoire vidéo est sans objet sur ce PC.</summary>
@@ -1707,7 +1714,7 @@ public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
 
             VramAdapter = VramAdapters.FirstOrDefault();
             _noDedicatedGpu = VramAdapters.Count == 0;
-            VramStatus = _noDedicatedGpu
+            _noCardReason = _noDedicatedGpu
                 ? T("Aucune carte graphique avec de la mémoire dédiée : une puce graphique intégrée utilise la mémoire vive, déjà couverte par le test de la RAM.")
                 : string.Empty;
         }
@@ -1715,7 +1722,12 @@ public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
         {
             // Un échec passager (pilote graphique qui redémarre) : la liste sera relue au prochain passage sur la page.
             _gpuAdaptersLoaded = false;
-            VramStatus = T("Direct3D ne répond pas sur ce PC : {0}", Maus.Core.Diagnostics.ErrorText.For(ex));
+            _noCardReason = T("Direct3D ne répond pas sur ce PC : {0}", Maus.Core.Diagnostics.ErrorText.For(ex));
+        }
+
+        if (!_vramTested)
+        {
+            VramStatus = _noCardReason;
         }
     }
 
@@ -1759,7 +1771,9 @@ public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
 
         if (VramAdapter is not { Value: var adapter })
         {
-            // La lecture vient d'écrire la raison : aucune carte à mémoire dédiée, ou Direct3D qui ne répond pas.
+            // Test demandé, mais impossible : la raison (aucune carte à mémoire dédiée, ou Direct3D qui ne répond pas) remplace le résultat d'avant.
+            _vramTested = false;
+            VramStatus = _noCardReason;
             return;
         }
 
@@ -1777,6 +1791,7 @@ public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
             return;
         }
 
+        _vramTested = true;
         await RunGuardedTestAsync(TestTrace.Vram, status => VramStatus = status, async cancellationToken =>
         {
             VramStatus = T("Test en cours…");

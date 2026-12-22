@@ -351,6 +351,30 @@ public sealed partial class WorkshopViewModel
         OnPropertyChanged(nameof(HasCurrentFolder));
     }
 
+    /// <summary>Changement de langue : la dernière analyse, au même dossier ; ses lignes sont refaites dans la nouvelle langue, sauf la phrase du haut.</summary>
+    private void KeepScanOf(WorkshopViewModel replaced)
+    {
+        if (replaced._current is not { } node)
+        {
+            return;
+        }
+
+        var root = node;
+        while (root.Parent is { } parent)
+        {
+            root = parent;
+        }
+
+        foreach (var file in replaced.LargestFiles)
+        {
+            LargestFiles.Add(new SpaceEntryViewModel(file.Name, file.Path, file.Bytes, root.Bytes, false, SpaceHints.Describe(file.Path), null));
+        }
+
+        OnPropertyChanged(nameof(HasLargestFiles));
+        ScanStatus = replaced.ScanStatus;
+        Show(node);
+    }
+
     private void Open(SpaceEntryViewModel entry)
     {
         if (_current?.Folders.FirstOrDefault(f => f.Path == entry.Path) is { } child)

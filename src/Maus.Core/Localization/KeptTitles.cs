@@ -86,6 +86,10 @@ public static class KeptTitles
     public static string InTodaysLanguage(string title, IReadOnlyCollection<string> writtenWith) =>
         LanguageOf(writtenWith) is { } written && written != Texts.Language && FrenchOf(title, written) is { } french ? Translate(french) : title;
 
+    /// <summary>Un texte écrit dans <paramref name="writtenIn"/>, dans la langue d'aujourd'hui ; tel quel s'il ne se retrouve pas.</summary>
+    public static string InTodaysLanguage(string title, string writtenIn) =>
+        writtenIn != Texts.Language && FrenchOf(title, writtenIn) is { } french ? Translate(french) : title;
+
     /// <summary>Titre d'une correction du journal, écrit dans la langue du jour où elle a été faite, dans celle d'aujourd'hui.</summary>
     public static string InTodaysLanguage(JournalEntry entry, JournalSession session)
     {
