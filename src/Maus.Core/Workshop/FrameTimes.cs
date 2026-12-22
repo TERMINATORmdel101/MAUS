@@ -326,7 +326,7 @@ public static class FrameAdvice
                     : aboveMainScreen
                         ? T("Synchronisation verticale (V-Sync) demandée par le jeu sur {0:0} % des images. La moyenne dépasse la fréquence de l'écran principal ({1} Hz) : le jeu s'affiche peut-être sur un autre écran, et MAUS ne peut pas dire si c'est la V-Sync qui limite.", share, refreshHz)
                     : atFraction
-                        ? T("Synchronisation verticale (V-Sync) demandée par le jeu sur {0:0} % des images, et moyenne proche de la moitié ou du tiers de la fréquence de l'écran. Quand le PC ne suit pas cette fréquence, la V-Sync peut faire descendre jusque-là : elle s'ajoute alors à ce qui manque de puissance.", share)
+                        ? T("Synchronisation verticale (V-Sync) demandée par le jeu sur {0:0} % des images, et moyenne proche de la moitié ou du tiers de la fréquence de l'écran. Quand le PC ne suit pas cette fréquence, la V-Sync peut faire descendre la moyenne jusque-là : son effet s'ajoute alors au manque de puissance.", share)
                         : T("Synchronisation verticale (V-Sync) demandée par le jeu sur {0:0} % des images, mais la moyenne n'est pas proche de la fréquence de l'écran principal : si le jeu s'affiche sur cet écran, ce n'est pas elle seule qui limite.", share));
         }
 

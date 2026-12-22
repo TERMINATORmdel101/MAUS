@@ -46,7 +46,7 @@
     "expectedLabel": "personnalisé (3)",
     "severity": "Low",
     // Raymond Chen (Microsoft), The Old New Thing, 23/01/2014 : cette clé garde seulement le dernier choix fait dans la fenêtre, pour le réafficher.
-    "explanation": "Ce réglage garde seulement le choix affiché dans la fenêtre « Options de performances » : il ne change ni l'apparence ni la vitesse de Windows. MAUS l'accorde quand il corrige un autre effet de cette fenêtre.",
+    "explanation": "Ce réglage garde seulement le choix affiché dans la fenêtre « Options de performances » : il ne change ni l'apparence ni la vitesse de Windows. MAUS l'ajuste quand il corrige un autre effet de cette fenêtre.",
     "fix": { "title": "Passer les effets visuels en mode personnalisé", "gain": "La fenêtre Options de performances affiche « Paramètres personnalisés »." }
   },
   {

@@ -377,7 +377,7 @@ public class StartupAppsModuleTests
         var native = findings.Single(f => f.Id == "M12.hklm-runonce-setup");
         var entry = findings.Single(f => f.Id == "M12.hklm-runonce32-setup");
         Assert.Equal((native.Title, native.Status, native.Current, native.Advice, native.Fixable), (entry.Title, entry.Status, entry.Current, entry.Advice, entry.Fixable));
-        Assert.Contains(@"programmes 32 bits (WOW6432Node\RunOnce)", entry.Explanation, StringComparison.Ordinal);
+        Assert.Contains(@"programmes 32 bits lancés une seule fois, pour tout le PC (WOW6432Node\RunOnce)", entry.Explanation, StringComparison.Ordinal);
         Assert.Empty(module.Plan(context, findings));
         Assert.StartsWith("0 lancement actif sur 2,", findings.Single(f => f.Id == "M12.summary").Current, StringComparison.Ordinal);
     }

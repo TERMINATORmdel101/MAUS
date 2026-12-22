@@ -155,7 +155,7 @@ internal static class PrivacyPlanner
                     Recommended = false,
                     Effect = ChangeEffect.ExplorerRestart,
                     Risk = T("L'Explorateur de fichiers ne propose plus l'historique de vos recherches."),
-                    UnreadableEffect = T("Écrit ; Microsoft ne garantit pas l'effet et MAUS ne peut pas le relire. Essayez une recherche après le redémarrage de l'Explorateur pour voir."),
+                    UnreadableEffect = T("Réglage enregistré ; Microsoft n'en garantit pas l'effet et MAUS ne peut pas le vérifier. Essayez une recherche après le redémarrage de l'Explorateur pour voir."),
                 });
         }
 
@@ -167,7 +167,7 @@ internal static class PrivacyPlanner
                 writes.Add(Hklm(SearchPolicy, "EnableDynamicContentInWSB", 0));
             }
 
-            plan.Add("M04.search-highlights", T("Couper les points forts de la recherche"),
+            plan.Add("M04.search-highlights", T("Couper les temps forts de la recherche"),
                 T("La recherche n'affiche plus d'illustrations ni de tendances chargées depuis Internet."), FewerOffersGain, Search, writes,
                 c => c with { Effect = ChangeEffect.ExplorerRestart });
         }

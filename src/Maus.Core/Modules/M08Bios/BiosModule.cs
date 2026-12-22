@@ -289,7 +289,7 @@ public sealed class BiosModule : IAuditModule
                 Current = MicrocodeRevision.Format(revision.Value),
                 Explanation = spared
                     ? T("Le microcode corrige le fonctionnement interne du processeur ; il est fourni par le BIOS et parfois par Windows. " +
-                        "Intel a publié en 2024 que les Core i5 sans K de bureau de 13e et 14e génération ne sont pas touchés par l'instabilité signalée sur les Core i7, i9 et i5 en K ou KF. " +
+                        "Intel a indiqué en 2024 que les Core i5 de bureau sans K, de 13e et 14e génération, ne sont pas touchés par l'instabilité signalée sur les Core i7, i9 et i5 en K ou KF. " +
                         "Un BIOS à jour reste une bonne chose.")
                     : ownSeries
                     ? T("Ce modèle de processeur suit sa propre numérotation du microcode : le repère 0x12F de l'alerte Intel ne s'y compare pas, et MAUS ne peut pas dire si la correction d'Intel est présente. Gardez le BIOS à jour et les réglages « Intel Default Settings ».")
@@ -432,7 +432,7 @@ public sealed class BiosModule : IAuditModule
     /// adresse : à l'écran, le bouton du conseil ouvre la première. L'aide sur la clé est dans <see cref="BitLockerWaitCallout"/>.
     /// </summary>
     private static string BitLockerWaitAdvice => T("Windows n'a pas appliqué une mise à jour de Secure Boot : avec le réglage BitLocker actuel, le PC demanderait sa clé de récupération. " +
-        "Retrouvez et notez d'abord cette clé. Suivez ensuite la marche de Microsoft pour l'événement 1032 : {0}. Elle suspend BitLocker le temps de deux redémarrages ; vérifiez ensuite que la protection a repris.",
+        "Retrouvez et notez d'abord cette clé. Suivez ensuite les étapes données par Microsoft pour l'événement 1032 : {0}. Elles suspendent BitLocker le temps de deux redémarrages ; vérifiez ensuite que la protection a repris.",
         SecureBootEventsUrl);
 
     /// <summary>Encadré de <see cref="BitLockerWaitAdvice"/>, avec son propre bouton vers l'aide sur la clé.</summary>

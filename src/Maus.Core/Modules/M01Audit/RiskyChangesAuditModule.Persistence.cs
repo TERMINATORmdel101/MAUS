@@ -28,11 +28,11 @@ public sealed partial class RiskyChangesAuditModule
     private static (RegistryHive Hive, string Path, string? ApprovedKey, string Label)[] RunKeys =>
     [
         (Hklm, @"SOFTWARE\Microsoft\Windows\CurrentVersion\Run", "Run", T("registre de la machine (Run)")),
-        (Hklm, @"SOFTWARE\Microsoft\Windows\CurrentVersion\RunOnce", null, T("exécution unique de la machine (RunOnce)")),
+        (Hklm, @"SOFTWARE\Microsoft\Windows\CurrentVersion\RunOnce", null, T("programmes lancés une seule fois, pour tout le PC (RunOnce)")),
         (Hklm, @"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Run", "Run32", T("registre de la machine, programmes 32 bits (WOW6432Node\\Run)")),
-        (Hklm, @"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\RunOnce", null, T("exécution unique de la machine, programmes 32 bits (WOW6432Node\\RunOnce)")),
+        (Hklm, @"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\RunOnce", null, T("programmes 32 bits lancés une seule fois, pour tout le PC (WOW6432Node\\RunOnce)")),
         (Hkcu, @"Software\Microsoft\Windows\CurrentVersion\Run", "Run", T("registre de l'utilisateur (Run)")),
-        (Hkcu, @"Software\Microsoft\Windows\CurrentVersion\RunOnce", null, T("exécution unique de l'utilisateur (RunOnce)")),
+        (Hkcu, @"Software\Microsoft\Windows\CurrentVersion\RunOnce", null, T("programmes lancés une seule fois, pour ce compte (RunOnce)")),
         (Hklm, StartupAppsModule.PolicyRunPath, null, T("programmes imposés par une stratégie, pour tout le PC (Policies\\Explorer\\Run)")),
         (Hkcu, StartupAppsModule.PolicyRunPath, null, T("programmes imposés par une stratégie, pour ce compte (Policies\\Explorer\\Run)")),
     ];

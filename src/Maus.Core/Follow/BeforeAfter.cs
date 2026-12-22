@@ -145,7 +145,7 @@ public static class BeforeAfter
         {
             // Des semaines ordinaires donnent souvent un tel écart, sans aucune correction : il est montré, jamais attribué à la séance.
             return new BeforeAfterRow(title, BeforeAfterVerdict.Unclear, beforeLine, afterLine,
-                T("Le temps habituel est passé de {0} s à {1} s, mais des démarrages se recouvrent. Un tel écart arrive aussi sans correction : MAUS n'en conclut rien.", Number(compared.Before), Number(compared.After)), caution, note);
+                T("Le temps habituel est passé de {0} s à {1} s, mais les durées d'avant et d'après se chevauchent. Un tel écart arrive aussi sans correction : MAUS n'en conclut rien.", Number(compared.Before), Number(compared.After)), caution, note);
         }
 
         return now.Max() < was.Min()

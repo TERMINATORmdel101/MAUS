@@ -16,7 +16,7 @@ public static class KeptTitles
 
     /// <summary>
     /// Titres de constats faits d'un texte et d'un nom d'appareil. Une liste, pas tous les textes à trou de MAUS : un titre qu'une version
-    /// suivante a changé ressemblerait à l'un d'eux. « Lecture du {0} » n'y est pas : son trou est lui-même un texte.
+    /// suivante a changé ressemblerait à l'un d'eux. « Lecture : {0} » n'y est pas : son trou est lui-même un texte.
     /// </summary>
     internal static IReadOnlyList<string> WithName { get; } =
     [

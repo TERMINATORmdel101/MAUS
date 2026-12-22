@@ -73,7 +73,7 @@ public sealed partial class MainViewModel
     public bool HasWhatChangedWeekly => _whatChangedWeekly is not null;
 
     public string WhatChangedWeeklyNote => _whatChangedWeekly is { } weekly
-        ? T("Un audit de la semaine est plus récent que votre dernier audit lancé à la main : celui du {0:g}. Il lit moins de choses.", weekly.At.LocalDateTime)
+        ? T("L'audit de la semaine du {0:g} est plus récent que votre dernier audit lancé à la main. Il lit moins de choses.", weekly.At.LocalDateTime)
         : string.Empty;
 
     public string WhatChangedWeeklyLabel => _whatChangedWeeklyAsked ? T("Revenir à l'audit lancé à la main") : T("Comparer avec l'audit de la semaine");
@@ -337,7 +337,7 @@ public sealed partial class MainViewModel
         ChangeType.Changed => T("Pilote : version {0} → {1}", change.Before, change.After),
         ChangeType.Appeared when change.After is { } version => T("Nouveau pilote (version {0})", version),
         ChangeType.Appeared => T("Nouveau pilote"),
-        _ => T("Ce pilote n'est plus dans la liste : appareil débranché, pilote retiré ou remplacé par celui de Windows, MAUS ne sait pas lequel"),
+        _ => T("Ce pilote n'est plus dans la liste : appareil débranché, pilote retiré ou remplacé par celui de Windows, MAUS ne sait pas lequel de ces cas est le bon"),
     };
 
     private static string FindingDetail(PcChange change)

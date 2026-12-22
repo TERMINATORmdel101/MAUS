@@ -484,7 +484,7 @@ public sealed class WindowsUpdateModule : IAuditModule
             advice.Add(isManaged
                 ? T("Ce PC est géré par une organisation : ces stratégies relèvent de son service informatique.")
                 : accessRemoved
-                ? T("Un réglage imposé à Windows retire la recherche et l'installation des mises à jour de Paramètres > Windows Update. Si vous ne l'avez pas voulu, retirez-le avec l'outil qui l'a posé ou, sur Windows Pro et plus, dans l'Éditeur de stratégie de groupe (tapez « gpedit.msc » dans le menu Démarrer).")
+                ? T("Un réglage imposé à Windows retire de la page Paramètres > Windows Update la recherche et l'installation des mises à jour. Si vous ne l'avez pas voulu, retirez-le avec l'outil qui l'a posé ou, sur Windows Pro et plus, dans l'Éditeur de stratégie de groupe (tapez « gpedit.msc » dans le menu Démarrer).")
                 : T("Un réglage imposé à Windows bloque l'installation automatique. Si vous ne l'avez pas voulu, retirez-le avec l'outil qui l'a posé ou, sur Windows Pro et plus, dans l'Éditeur de stratégie de groupe (tapez « gpedit.msc » dans le menu Démarrer)."));
         }
 

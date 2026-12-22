@@ -641,12 +641,12 @@ public class PrivacyModuleTests
         var available = PrivacySystemChecks.Recall(enabled, registry, Pro);
         Assert.Equal(FindingStatus.Info, available.Status);
         Assert.True(available.Fixable);
-        Assert.Contains("Recall et instantanés", available.Advice, StringComparison.Ordinal);
+        Assert.Contains("Retrouver et instantanés", available.Advice, StringComparison.Ordinal);
 
         var home = PrivacySystemChecks.Recall(enabled, registry, Home);
         Assert.Equal(FindingStatus.Info, home.Status);
         Assert.False(home.Fixable);
-        Assert.Contains("Recall et instantanés", home.Advice, StringComparison.Ordinal);
+        Assert.Contains("Retrouver et instantanés", home.Advice, StringComparison.Ordinal);
 
         registry.Set(Hkcu, WindowsAiPolicy, "DisableAIDataAnalysis", 1);
         Assert.Equal(FindingStatus.Ok, PrivacySystemChecks.Recall(enabled, registry, Pro).Status);

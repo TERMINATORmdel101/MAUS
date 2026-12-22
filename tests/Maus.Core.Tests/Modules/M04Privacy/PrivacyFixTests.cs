@@ -157,7 +157,7 @@ public class PrivacyFixTests
 
         var webSearch = verified.Single(v => v.Outcome.ChangeId == "M04.web-search");
         Assert.Equal(Maus.Core.Fixes.EffectCheck.NotChecked, webSearch.Check);
-        Assert.StartsWith("Écrit ; Microsoft ne garantit pas l'effet et MAUS ne peut pas le relire.", webSearch.Message, StringComparison.Ordinal);
+        Assert.StartsWith("Réglage enregistré ; Microsoft n'en garantit pas l'effet et MAUS ne peut pas le vérifier.", webSearch.Message, StringComparison.Ordinal);
         Assert.Equal(Maus.Core.Fixes.EffectCheck.Confirmed, verified.Single(v => v.Outcome.ChangeId == "M04.start-recommendations").Check);
         Assert.DoesNotContain(module.Plan(audit, after), c => c.Id == "M04.web-search");
     }

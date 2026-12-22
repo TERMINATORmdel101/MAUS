@@ -281,7 +281,7 @@ public sealed partial class WorkshopViewModel
             end = T("{0:N0} fichiers dans {1:N0} dossiers, analysés en {2:0} s.", report.Files, report.Folders, report.Duration.TotalSeconds)
                 + (report.Inaccessible > 0 ? " " + T("{0} dossier(s) illisible(s) ou réservé(s) à un autre compte, non comptés.", report.Inaccessible) : string.Empty)
                 + (report.Online > 0 ? " " + T("{0} dossier(s) synchronisé(s) non compté(s) : MAUS ne les ouvre pas, pour ne rien faire télécharger.", report.Online) : string.Empty)
-                + (report.Used is { } used ? " " + T("Compté : {0}. Occupé selon Windows : {1}. Les deux ne tombent jamais juste : dossiers non lisibles, points de restauration, fichiers partagés ou compressés.", FormatSize(report.Root.Bytes), FormatSize(used)) : string.Empty);
+                + (report.Used is { } used ? " " + T("Compté : {0}. Occupé selon Windows : {1}. Ces deux chiffres ne coïncident jamais exactement : dossiers non lisibles, points de restauration, fichiers partagés ou compressés.", FormatSize(report.Root.Bytes), FormatSize(used)) : string.Empty);
             var windows = report.UnreadStore is null ? null : ReadWindows();
             var gap = SpaceHints.GapNote(report, windows?.Build ?? 0, windows?.Ubr ?? 0);
             ScanStatus = end + (gap is null ? string.Empty : " " + gap) + " " + T("MAUS ne supprime rien : pour libérer de la place sans risque, utilisez l'Assistant de stockage de Windows.");

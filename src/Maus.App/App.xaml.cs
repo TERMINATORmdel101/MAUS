@@ -901,7 +901,7 @@ public partial class App : Application
 
     private static void ShowCrashMessage(Exception exception, string? logPath) =>
         MessageBox.Show(
-            Texts.T("MAUS a rencontré une erreur inattendue et doit s'arrêter. Les corrections déjà faites sont enregistrées : la page Historique permet de les annuler au prochain lancement.") +
+            Texts.T("MAUS a rencontré une erreur inattendue et doit s'arrêter. Les corrections déjà faites sont enregistrées : la page Historique permet de les annuler au prochain lancement, sauf mention contraire.") +
             "\n\n" + exception.Message +
             (logPath is null ? string.Empty : "\n\n" + Texts.T("Détails enregistrés dans :") + "\n" + logPath),
             Texts.T("MAUS — erreur"),

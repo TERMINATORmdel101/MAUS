@@ -148,7 +148,7 @@ public class BiosModuleTests
         Assert.DoesNotContain(findings, f => f.Id == "M08.intel-microcode");
         var microcode = Single(findings, "M08.microcode");
         Assert.Equal((FindingStatus.Info, "0x11D"), (microcode.Status, microcode.Current));
-        Assert.Contains("les Core i5 sans K", microcode.Explanation, StringComparison.Ordinal);
+        Assert.Contains("les Core i5 de bureau sans K", microcode.Explanation, StringComparison.Ordinal);
         Assert.DoesNotContain("MAUS ne peut pas dire", microcode.Explanation, StringComparison.Ordinal);
     }
 
@@ -490,7 +490,7 @@ public class BiosModuleTests
         var secureBoot = Single(await Detect(Context(MsiDesktop, registry: Registry(secureBoot: value), cim: Volume(1, 1)), startupMode: 1), "M08.secure-boot");
 
         Assert.Equal((FindingStatus.Info, "sans objet : PC démarré en mode BIOS hérité (CSM)"), (secureBoot.Status, secureBoot.Current));
-        Assert.Contains("fonctionne et reste corrigé", secureBoot.Explanation, StringComparison.Ordinal);
+        Assert.Contains("fonctionne et continue de recevoir ses correctifs", secureBoot.Explanation, StringComparison.Ordinal);
         Assert.Contains("la prochaine version annuelle de Windows 11 demandera le mode UEFI", secureBoot.Explanation, StringComparison.Ordinal);
         Assert.StartsWith("Ne désactivez pas le CSM seul", secureBoot.Advice, StringComparison.Ordinal);
         Assert.DoesNotContain("se réactive", secureBoot.Advice, StringComparison.Ordinal);

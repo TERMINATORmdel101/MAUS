@@ -31,7 +31,7 @@ public sealed partial class RiskyChangesAuditModule
     ];
 
     /// <summary>
-    /// Cette version de Windows contient-elle la Protection administrateur ? Révisions relevées dans les notes de Microsoft qui l'annoncent :
+    /// Cette version de Windows contient-elle la Protection de l'administrateur ? Révisions relevées dans les notes de Microsoft qui l'annoncent :
     /// 26100.9278 et 26200.9278 (KB5120998, et Policy CSP LocalPoliciesSecurityOptions), 28000.3086 (KB5124006). Toutes les révisions
     /// publiques de 26300 (26H2) sont plus récentes. Avant ces révisions, aucune de ces pages n'annonce la fonction.
     /// </summary>
@@ -53,7 +53,7 @@ public sealed partial class RiskyChangesAuditModule
         var secureDesktop = registry.GetDword(Hklm, UacKey, "PromptOnSecureDesktop");
         var current = T("{0} ; bureau sécurisé : {1}", ConsentLabel(consent), (secureDesktop == 0 ? T("non") : T("oui")));
 
-        // Protection administrateur : TypeOfAdminApprovalMode vaut 1 (mode classique) ou 2 (protection), et le changement demande un
+        // Protection de l'administrateur : TypeOfAdminApprovalMode vaut 1 (mode classique) ou 2 (protection), et le changement demande un
         // redémarrage. Active, elle remplace ConsentPromptBehaviorAdmin et demande toujours un accord (Policy CSP
         // LocalPoliciesSecurityOptions, Microsoft Learn). Nom de la valeur relevé sur Windows 11 26H2. Rien ne dit si le PC a redémarré
         // depuis : l'écart devient une information, jamais un vert. EnableLUA à 0 coupe l'UAC tout entier : le cas reste jugé plus bas.
@@ -63,9 +63,9 @@ public sealed partial class RiskyChangesAuditModule
             && registry.GetDword(Hklm, UacKey, "EnableLUA") != 0)
         {
             return UacPromptCheck.Neutral(
-                T("Protection administrateur choisie"),
+                T("Protection de l'administrateur choisie"),
                 null,
-                T("Quand la Protection administrateur de Windows est active, Windows vous demande votre accord à chaque fois et ignore l'ancien réglage de l'UAC. Elle ne prend effet qu'après un redémarrage : d'ici là, l'ancien réglage s'applique encore.")
+                T("Quand la « Protection de l'administrateur » de Windows est active, Windows vous demande votre accord à chaque fois et ignore l'ancien réglage de l'UAC. Elle ne prend effet qu'après un redémarrage : d'ici là, l'ancien réglage s'applique encore.")
                     + AdviceTexts.InRegistry("TypeOfAdminApprovalMode", "ConsentPromptBehaviorAdmin", "PromptOnSecureDesktop"),
                 T("Redémarrez le PC si vous ne l'avez pas fait depuis que cette protection a été choisie."));
         }

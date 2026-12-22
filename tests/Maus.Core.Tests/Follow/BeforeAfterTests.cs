@@ -52,7 +52,7 @@ public sealed class BeforeAfterTests
         var row = One(Session(Day0, Entry("M12.a")), Boots([60, 59, 61, 45, 60, 62], [30, 29, 31, 30, 47, 30]));
 
         Assert.Equal(BeforeAfterVerdict.Unclear, row.Verdict);
-        Assert.Equal("Le temps habituel est passé de 60 s à 30 s, mais des démarrages se recouvrent. Un tel écart arrive aussi sans correction : MAUS n'en conclut rien.", row.Conclusion);
+        Assert.Equal("Le temps habituel est passé de 60 s à 30 s, mais les durées d'avant et d'après se chevauchent. Un tel écart arrive aussi sans correction : MAUS n'en conclut rien.", row.Conclusion);
         Assert.True(row.HasFigures);
         Assert.Contains("Autre chose peut expliquer", row.Caution, StringComparison.Ordinal);
     }

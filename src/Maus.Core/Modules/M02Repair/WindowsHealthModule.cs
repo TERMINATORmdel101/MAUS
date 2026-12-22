@@ -455,10 +455,10 @@ public sealed partial class WindowsHealthModule : IAuditModule
             Advice = shutdowns.Count == 0
                 ? null
                 : onlyForced
-                ? T("Si le PC était figé : vérifiez les températures, puis pensez à l'overclocking ou au profil mémoire (Modules 10 et 15). "
+                ? T("Si le PC était figé : vérifiez les températures, puis cherchez du côté de l'overclocking ou du profil mémoire (Modules 10 et 15). "
                     + "Si vous l'avez éteint exprès alors qu'il marchait : rien à réparer, mais passez plutôt par le menu Démarrer.")
                 : T("Si le PC s'éteint seul : vérifiez le bloc d'alimentation, la multiprise et les températures. "
-                    + "S'il se fige avant l'arrêt : pensez à l'overclocking ou au profil mémoire (Modules 10 et 15)."),
+                    + "S'il se fige avant l'arrêt : cherchez du côté de l'overclocking ou du profil mémoire (Modules 10 et 15)."),
         };
     }
 
@@ -471,7 +471,7 @@ public sealed partial class WindowsHealthModule : IAuditModule
             return failure;
         }
 
-        var explanation = T("L'outil Diagnostic de la mémoire Windows (mdsched.exe) teste la mémoire vive au redémarrage "
+        var explanation = T("L'outil Diagnostic de mémoire Windows (mdsched.exe) teste la mémoire vive au redémarrage "
             + "et note son résultat dans le journal Système.");
         var latest = memory.Events.OrderByDescending(e => e.TimeCreated).FirstOrDefault();
         if (latest is null)
@@ -485,7 +485,7 @@ public sealed partial class WindowsHealthModule : IAuditModule
                 Current = T("aucun test depuis {0} jours", MemoryTestLookbackDays),
                 Explanation = explanation,
                 Advice = instability
-                    ? T("Des signes d'instabilité existent : lancez « Diagnostic de la mémoire Windows » (mdsched.exe), qui teste la mémoire au prochain redémarrage.")
+                    ? T("Des signes d'instabilité existent : lancez « Diagnostic de mémoire Windows » (mdsched.exe), qui teste la mémoire au prochain redémarrage.")
                     : null,
             };
         }
@@ -636,7 +636,7 @@ public sealed partial class WindowsHealthModule : IAuditModule
     private static Finding DetectStorageResets(SystemLogQuery ahci, SystemLogQuery nvme)
     {
         const string id = "M02.storage-resets";
-        var title = T("Disque qui ne répond pas à temps");
+        var title = T("Réponses trop tardives d'un disque");
         if (SystemLogQuery.FirstFailure(id, title, DiskCategory, ahci, nvme) is { } failure)
         {
             return failure;

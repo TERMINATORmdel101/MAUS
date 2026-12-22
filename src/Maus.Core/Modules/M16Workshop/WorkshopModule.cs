@@ -266,7 +266,7 @@ public sealed class WorkshopModule : IAuditModule
         var current = T("{0:0} W appliqués, {1:0} W par défaut", applied, standard);
         var (status, explanation) = ratio switch
         {
-            > 1.02 => (FindingStatus.Info, T("La limite de puissance a été relevée au-dessus de la valeur d'origine ({0:0} % de plus) : la carte est overclockée. Elle chauffe et consomme davantage.", (ratio - 1) * 100)),
+            > 1.02 => (FindingStatus.Info, T("La limite de puissance est au-dessus de la valeur d'origine ({0:0} % de plus) : cela peut venir d'un overclocking. La carte peut alors chauffer et consommer davantage.", (ratio - 1) * 100)),
             < 0.9 => (FindingStatus.Info, T("La carte est limitée à {0:0} % de sa puissance d'origine (réglage d'économie, portable, ou sous-cadençage volontaire).", ratio * 100)),
             _ => (FindingStatus.Ok, T("La carte utilise sa limite de puissance d'origine.")),
         };

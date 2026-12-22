@@ -124,7 +124,7 @@ internal static class VisualEffectDefaults
             Advice = total == 0 || !AdviceTexts.FixesThisPc(context)
                 ? null
                 : context.IsElevated
-                    ? T("Pour tout remettre comme Windows l'a prévu, cochez « Remettre les effets visuels aux valeurs de Windows » sur la page Corrections de MAUS (option avancée). « Annuler » rétablit vos réglages actuels.") + AdviceTexts.FromSimpleHome
+                    ? T("Pour tout remettre comme Windows l'a prévu, cochez « Remettre les effets visuels aux valeurs de Windows » sur la page Corrections de MAUS (option avancée). « Annuler cette correction », dans l'Historique, rétablit vos réglages actuels.") + AdviceTexts.FromSimpleHome
                     : T("MAUS peut tout remettre comme Windows l'a prévu, une fois l'audit relancé avec les droits administrateur."),
             Fixable = total > 0,
             ReadInProfile = true,

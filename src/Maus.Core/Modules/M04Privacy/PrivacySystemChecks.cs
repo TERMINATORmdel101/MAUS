@@ -104,9 +104,9 @@ internal static class PrivacySystemChecks
                 "Si le partage est ouvert aux PC d'Internet, votre connexion sert aussi à des PC inconnus."),
                 imposed ? ImposedDownloadModeAdvice(mode.Value, personalPc && windows.IsHomeEdition) : mode switch
                 {
-                    1 => T("Ce PC partage les mises à jour avec ceux de votre réseau local : gardez ce réglage si vous avez plusieurs PC à la maison. Sinon, coupez « Autoriser les téléchargements à partir d'autres PC » dans Paramètres > Windows Update > Options avancées > Optimisation de la distribution."),
+                    1 => T("Ce PC partage les mises à jour avec ceux de votre réseau local : gardez ce réglage si vous avez plusieurs PC à la maison. Sinon, coupez « Permettre les téléchargements à partir d'autres appareils » (le nom peut varier selon la version de Windows) dans Paramètres > Windows Update > Options avancées > Optimisation de la distribution."),
                     100 => ObsoleteDownloadModeAdvice,
-                    _ => T("Couper « Autoriser les téléchargements à partir d'autres PC » dans Paramètres > Windows Update > Options avancées > Optimisation de la distribution, " +
+                    _ => T("Couper « Permettre les téléchargements à partir d'autres appareils » (le nom peut varier selon la version de Windows) dans Paramètres > Windows Update > Options avancées > Optimisation de la distribution, " +
                          "ou le limiter aux PC du réseau local si vous avez plusieurs PC."),
                 },
                 // Le conseil renvoie vers Paramètres, sauf pour le mode 100 (contournement) et pour un réglage imposé, que Paramètres ne change pas.
@@ -237,7 +237,7 @@ internal static class PrivacySystemChecks
             Finding NotBlocked() => Info(id, title, Ai, T("installé, activation au choix"), expected,
                 T("Recall enregistre régulièrement des instantanés de l'écran pour vous permettre de retrouver ce que vous avez vu. Il ne capture rien sans votre accord.")
                     + (windows.IsHomeEdition ? string.Empty : AdviceTexts.InRegistry("DisableAIDataAnalysis")),
-                T("Si vous n'utilisez pas Recall, arrêtez l'enregistrement des instantanés dans Paramètres > Confidentialité et sécurité > Recall et instantanés."),
+                T("Si vous n'utilisez pas Recall (« Retrouver » en français), arrêtez l'enregistrement des instantanés dans Paramètres > Confidentialité et sécurité > Retrouver et instantanés."),
                 fixable: !windows.IsHomeEdition);
 
             Finding Inactive(string current, string explanation) => new()

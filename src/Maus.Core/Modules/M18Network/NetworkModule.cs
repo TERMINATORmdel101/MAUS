@@ -111,7 +111,7 @@ public sealed class NetworkModule : IAuditModule
             Expected = T("1 Gb/s ou plus (carte gigabit)"),
             Explanation = T("C'est la vitesse négociée entre la carte réseau et la box ou le commutateur. Presque toutes les cartes depuis 2010 montent à 1 Gb/s : un lien à 100 Mb/s vient souvent d'un câble abîmé ou de catégorie trop ancienne (4 fils au lieu de 8), d'une prise mal enfoncée, d'un port limité ou d'une vitesse imposée dans les propriétés avancées de la carte. Cela ne gêne que si votre connexion Internet dépasse 100 Mb/s, ou pour les copies entre PC.")
                 + (adapter.GetString("InterfaceDescription") is { } description ? " " + T("Carte : {0}.", description) : string.Empty),
-            Advice = slow ? T("Essayez un autre câble (catégorie 5e ou 6, les plus courants aujourd'hui), enfoncez bien les deux prises, puis un autre port de la box. Le lien se renégocie tout seul, sauf si une vitesse est imposée à la carte réseau. Si rien ne change, regardez dans les propriétés avancées de cette carte : le réglage habituel est la négociation automatique.") : null,
+            Advice = slow ? T("Essayez un autre câble (catégorie 5e ou 6, les plus courants aujourd'hui), enfoncez bien les deux prises, puis essayez un autre port de la box. Le lien se renégocie tout seul, sauf si une vitesse est imposée à la carte réseau. Si rien ne change, regardez dans les propriétés avancées de cette carte : le réglage habituel est la négociation automatique.") : null,
         };
     }
 

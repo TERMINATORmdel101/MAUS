@@ -34,7 +34,7 @@ public sealed class VisualEffectsModule : IFixableModule
         ("M06.keep.fonts", SpiGet.FontSmoothing, T("Lissage des polices d'écran"), true,
             T("Sans lissage, le texte devient crénelé et fatigant à lire ; cet effet fait partie des 4 conservés.")),
         ("M06.client-animation", SpiGet.ClientAreaAnimation, T("Animations dans les fenêtres"), false,
-            T("Couvre « Animer les contrôles et éléments » et l'interrupteur « Effets d'animation » des Paramètres.")),
+            T("Couvre « Animer les contrôles et les éléments à l'intérieur des fenêtres » et l'interrupteur « Effets d'animation » des Paramètres.")),
         ("M06.menu-animation", SpiGet.MenuAnimation, T("Fondu ou glissement des menus"), false,
             T("Les menus s'ouvrent instantanément sans cette animation.")),
         ("M06.tooltip-animation", SpiGet.TooltipAnimation, T("Fondu des infobulles"), false,

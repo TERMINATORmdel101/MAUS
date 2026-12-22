@@ -528,7 +528,7 @@ public static class SpaceHints
             "epic games" or "xboxgames" or "riot games" or "battle.net" or "ubisoft game launcher" or "ea games" => T("Jeux d'un lanceur. Désinstallez-les depuis le lanceur."),
             "installer" when lower.EndsWith(@"\windows\installer", StringComparison.Ordinal) => T("Copies des programmes installés, nécessaires pour les réparer ou les désinstaller. Ne rien supprimer à la main."),
             "capabilityaccessmanager" or "capabilityaccessmanager.db-wal" when lower.Contains(@"\programdata\microsoft\windows\capabilityaccessmanager", StringComparison.Ordinal)
-                => T("Base de Windows pour les autorisations d'accès des applications. Elle peut devenir très grosse. Ne rien y supprimer, ne pas arrêter son service : installez les mises à jour de Windows."),
+                => T("Base de données de Windows pour les autorisations d'accès des applications. Elle peut devenir très grosse. Ne rien y supprimer, ne pas arrêter son service : installez les mises à jour de Windows."),
             "driverstore" => T("Réserve des pilotes de Windows. Ne rien supprimer à la main."),
             "onedrive" => T("Dossier OneDrive : les fichiers « disponibles en ligne seulement » ne prennent pas de place ici."),
             _ => null,

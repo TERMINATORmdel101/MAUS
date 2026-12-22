@@ -194,7 +194,7 @@ public sealed class FixEngine
             };
             if (!noted && StillShownInJournal(session))
             {
-                reason.Add(T("Ce retour arrière n'a pas pu être noté : l'Historique peut encore montrer ces corrections comme en place ou interrompues. « Annuler » y vérifie chaque valeur."));
+                reason.Add(T("Ce retour arrière n'a pas pu être noté : l'Historique peut encore montrer ces corrections comme en place ou interrompues. Le bouton « Annuler cette correction » y vérifie chaque valeur."));
             }
 
             return new ApplyResult(null, undone, restorePoint, string.Join(Environment.NewLine, reason));

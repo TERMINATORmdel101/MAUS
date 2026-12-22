@@ -400,8 +400,8 @@ public static class NewPartView
             // Seul un écran s'éteint ou se débranche sans que rien n'ait changé dans le PC.
             return new(change.Kind, NoLongerSeenTitle(change.Kind, name),
                 change.Kind == PartKind.Screen
-                    ? T("N'est plus détecté depuis le {0:d}. Débranché, éteint ou retiré : MAUS ne sait pas lequel, et ce n'est pas un problème en soi.", change.At.ToLocalTime())
-                    : T("MAUS ne détecte plus cette pièce depuis le {0:d}. Retirée, remplacée ou non reconnue par Windows : MAUS ne sait pas lequel.", change.At.ToLocalTime()),
+                    ? T("N'est plus détecté depuis le {0:d}. Débranché, éteint ou retiré : MAUS ne sait pas lequel de ces cas est le bon, et ce n'est pas un problème en soi.", change.At.ToLocalTime())
+                    : T("MAUS ne détecte plus cette pièce depuis le {0:d}. Retirée, remplacée ou non reconnue par Windows : MAUS ne sait pas lequel de ces cas est le bon.", change.At.ToLocalTime()),
                 string.Empty, [], false, null);
         }
 

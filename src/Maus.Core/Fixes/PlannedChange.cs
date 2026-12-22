@@ -95,10 +95,10 @@ public sealed record PlannedChange
     /// 4288372) ; une stratégie fixe le réglage, que l'interrupteur ne change plus (exemple documenté : Policy CSP
     /// System/AllowTelemetry, Microsoft Learn).
     /// </summary>
-    public static string PolicyRisk => Localization.Texts.T("Cette correction impose le réglage par une « stratégie » de Windows. L'application Paramètres peut alors afficher « Certains de ces paramètres sont gérés par votre organisation », même sur un PC personnel, et ne plus laisser changer ce réglage. C'est normal ; pour revenir en arrière, utilisez « Annuler » dans l'Historique de MAUS.");
+    public static string PolicyRisk => Localization.Texts.T("Cette correction impose le réglage par une « stratégie » de Windows. L'application Paramètres peut alors afficher « Certains de ces paramètres sont gérés par votre organisation », même sur un PC personnel, et ne plus laisser changer ce réglage. C'est normal ; pour revenir en arrière, utilisez « Annuler cette correction » dans l'Historique de MAUS.");
 
     /// <summary>Rappel de <see cref="PolicyRisk"/> dans la question posée avant d'appliquer, si une correction cochée pose une stratégie.</summary>
-    public static string PolicyNotice => Localization.Texts.T("Certaines de ces corrections posent une stratégie de Windows : Paramètres peut ensuite afficher « Certains de ces paramètres sont gérés par votre organisation », même sur un PC personnel, et ne plus laisser changer ces réglages. Pour revenir en arrière, utilisez « Annuler » dans l'Historique de MAUS.");
+    public static string PolicyNotice => Localization.Texts.T("Certaines de ces corrections posent une stratégie de Windows : Paramètres peut ensuite afficher « Certains de ces paramètres sont gérés par votre organisation », même sur un PC personnel, et ne plus laisser changer ces réglages. Pour revenir en arrière, utilisez « Annuler cette correction » dans l'Historique de MAUS.");
 
     /// <summary>Le risque d'une correction, complété par <see cref="PolicyRisk"/> si elle pose une stratégie.</summary>
     public static string? WithPolicyRisk(string? risk, bool setsPolicy) =>

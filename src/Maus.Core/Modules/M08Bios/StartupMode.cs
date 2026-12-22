@@ -24,7 +24,7 @@ internal static class StartupMode
 
     public static string LegacyCurrent => T("sans objet : PC démarré en mode BIOS hérité (CSM)");
 
-    public static string LegacyExplanation => T("Secure Boot n'existe qu'en mode UEFI, et Windows a démarré ici en mode BIOS hérité (CSM). Ce Windows fonctionne et reste corrigé ; " +
+    public static string LegacyExplanation => T("Secure Boot n'existe qu'en mode UEFI, et Windows a démarré ici en mode BIOS hérité (CSM). Ce Windows fonctionne et continue de recevoir ses correctifs ; " +
         "Microsoft annonce que la prochaine version annuelle de Windows 11 demandera le mode UEFI.");
 
     /// <param name="isVirtualMachine">Le mode de démarrage y est un réglage de la machine virtuelle : ni BIOS à ouvrir, ni CSM à couper.</param>

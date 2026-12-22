@@ -890,7 +890,7 @@ public static class Ui
 
     public static string RefreshTitle => T("Vitesse d'actualisation des mesures");
 
-    public static string RefreshNote => T("Vaut pour l'atelier « En direct », les tests de stabilité et la fenêtre de surveillance. Plus c'est rapide, plus les mesures elles-mêmes sollicitent un peu le processeur.");
+    public static string RefreshNote => T("Vaut pour l'onglet « En direct » de l'Atelier, les tests de stabilité et la fenêtre de surveillance. Des mesures plus rapprochées sollicitent un peu plus le processeur.");
 
     public static string MonitorTitle => T("Fenêtre de surveillance");
 

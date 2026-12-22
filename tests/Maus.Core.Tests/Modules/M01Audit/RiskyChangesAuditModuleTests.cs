@@ -763,7 +763,7 @@ public class RiskyChangesAuditModuleTests
         var finding = findings.Single(f => f.Id == "M01.uac-prompt");
 
         Assert.Equal(expected, finding.Status);
-        Assert.Equal(expected == FindingStatus.Info, finding.Current == "Protection administrateur choisie");
+        Assert.Equal(expected == FindingStatus.Info, finding.Current == "Protection de l'administrateur choisie");
         Assert.Equal(expected == FindingStatus.Problem, pc.Module.Plan(context, findings).Any(c => c.Id == "M01.uac-prompt"));
         if (expected == FindingStatus.Info)
         {
@@ -1528,7 +1528,7 @@ public class RiskyChangesAuditModuleTests
         // Des services absents n'en disent pas l'origine : un script les retire aussi. MAUS ne l'affirme pas.
         Assert.DoesNotContain("provient d'une image modifiée", stripped.Explanation, StringComparison.Ordinal);
         Assert.Contains("ou après un script d'optimisation", stripped.Explanation, StringComparison.Ordinal);
-        Assert.StartsWith("Si vous avez utilisé un tel outil, annulez d'abord ses réglages.", stripped.Advice, StringComparison.Ordinal);
+        Assert.StartsWith("Si vous avez utilisé un script ou un outil d'optimisation, annulez d'abord ses réglages.", stripped.Advice, StringComparison.Ordinal);
 
         // Le dossier propre à une image connue, lui, suffit.
         var known = new M01Pc();
@@ -2112,7 +2112,7 @@ public class RiskyChangesAuditModuleTests
                 Assert.Equal(FindingStatus.Info, finding.Status);
                 Assert.Equal("sans objet : PC démarré en mode BIOS hérité (CSM)", finding.Current);
                 Assert.Equal(value == 0 ? "désactivé" : null, finding.FormerCurrent);
-                Assert.Contains("reste corrigé", finding.Explanation, StringComparison.Ordinal);
+                Assert.Contains("continue de recevoir ses correctifs", finding.Explanation, StringComparison.Ordinal);
                 Assert.StartsWith("Ne désactivez pas le CSM", finding.Advice, StringComparison.Ordinal);
                 Assert.DoesNotContain("Activer « Secure Boot »", finding.Advice, StringComparison.Ordinal);
             }

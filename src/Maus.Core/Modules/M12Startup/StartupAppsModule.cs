@@ -50,9 +50,9 @@ public sealed class StartupAppsModule : Fixes.IFixableModule
         new("hkcu-run", T("registre de l'utilisateur (Run)"), RegistryHive.CurrentUser, RunPath, "Run"),
         new("hklm-run", T("registre de la machine (Run)"), RegistryHive.LocalMachine, RunPath, "Run"),
         new("hklm-run32", T("registre de la machine, programmes 32 bits (WOW6432Node\\Run)"), RegistryHive.LocalMachine, Wow64RunPath, "Run32"),
-        new("hkcu-runonce", T("exécution unique de l'utilisateur (RunOnce)"), RegistryHive.CurrentUser, RunOncePath, null),
-        new("hklm-runonce", T("exécution unique de la machine (RunOnce)"), RegistryHive.LocalMachine, RunOncePath, null),
-        new("hklm-runonce32", T("exécution unique de la machine, programmes 32 bits (WOW6432Node\\RunOnce)"), RegistryHive.LocalMachine, Wow64RunOncePath, null),
+        new("hkcu-runonce", T("programmes lancés une seule fois, pour ce compte (RunOnce)"), RegistryHive.CurrentUser, RunOncePath, null),
+        new("hklm-runonce", T("programmes lancés une seule fois, pour tout le PC (RunOnce)"), RegistryHive.LocalMachine, RunOncePath, null),
+        new("hklm-runonce32", T("programmes 32 bits lancés une seule fois, pour tout le PC (WOW6432Node\\RunOnce)"), RegistryHive.LocalMachine, Wow64RunOncePath, null),
         new("hkcu-policy", T("programmes imposés par une stratégie, pour ce compte (Policies\\Explorer\\Run)"), RegistryHive.CurrentUser, PolicyRunPath, null) { ByPolicy = true },
         new("hklm-policy", T("programmes imposés par une stratégie, pour tout le PC (Policies\\Explorer\\Run)"), RegistryHive.LocalMachine, PolicyRunPath, null) { ByPolicy = true },
     ];
@@ -316,7 +316,7 @@ public sealed class StartupAppsModule : Fixes.IFixableModule
         }
         catch (MausAccessDeniedException)
         {
-            findings.Add(Finding.AdminRequired($"M12.source-{source.Id}", T("Lecture du {0}", source.Label), OtherSourcesCategory));
+            findings.Add(Finding.AdminRequired($"M12.source-{source.Id}", T("Lecture : {0}", source.Label), OtherSourcesCategory));
         }
     }
 
@@ -348,7 +348,7 @@ public sealed class StartupAppsModule : Fixes.IFixableModule
         // Dossier redirigé sur un partage réseau : jamais parcouru, comme dans le Module 1 ; l'audit n'ouvre aucune connexion pour le lire.
         if (FinalPath.IsRemote(folder))
         {
-            findings.Add(Finding.Unknown($"M12.source-{id}", T("Lecture du {0}", label),
+            findings.Add(Finding.Unknown($"M12.source-{id}", T("Lecture : {0}", label),
                 T("Ce dossier est sur un partage réseau : MAUS ne l'ouvre pas. Il ne sait donc pas ce qui se lance depuis ce dossier à l'ouverture de session."), OtherSourcesCategory));
             return;
         }
@@ -360,7 +360,7 @@ public sealed class StartupAppsModule : Fixes.IFixableModule
         }
         catch (Exception ex) when (ex is MausAccessDeniedException or IOException)
         {
-            findings.Add(Finding.AdminRequired($"M12.source-{id}", T("Lecture du {0}", label), OtherSourcesCategory));
+            findings.Add(Finding.AdminRequired($"M12.source-{id}", T("Lecture : {0}", label), OtherSourcesCategory));
             return;
         }
 
@@ -919,7 +919,7 @@ public sealed class StartupAppsModule : Fixes.IFixableModule
             Explanation = found.Count == 0 ? explanation : T(" Tâches trouvées : ").TrimStart() + string.Join(ListSeparator, found) + ". " + explanation,
             Reason = explanation,
             Advice = found.Count == 0 ? null : T("Si une de ces tâches ne vous sert pas, désactivez-la dans le Planificateur de tâches, sans la supprimer.")
-                + Fixes.AdviceTexts.OfferText(context, T(" MAUS peut aussi le faire pour vous, une tâche à la fois ; « Annuler » la réactive.")),
+                + Fixes.AdviceTexts.OfferText(context, T(" MAUS peut aussi le faire pour vous, une tâche à la fois ; « Annuler cette correction » la réactive.")),
             Fixable = found.Count > 0,
             Followed = Follow.WhatChanged.KeptTasks(tasks.Select(t => t.Name)),
         };

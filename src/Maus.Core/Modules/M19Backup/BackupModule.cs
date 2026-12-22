@@ -200,7 +200,7 @@ public sealed class BackupModule : IAuditModule
         if (software.Count > 0)
         {
             found.Add(T("logiciel de sauvegarde installé ({0}), date de la dernière copie non lue", string.Join(", ", software)));
-            checks.Add(T("MAUS voit que ce logiciel est installé, pas s'il copie vos fichiers : ouvrez-le, vérifiez la date de la dernière copie, et qu'elle est sur un autre disque que celui du PC."));
+            checks.Add(T("MAUS voit que ce logiciel est installé, pas s'il copie vos fichiers : ouvrez-le, vérifiez la date de la dernière copie et assurez-vous que cette copie est sur un autre disque que celui du PC."));
         }
 
         // Un dossier dans OneDrive, un logiciel installé ou un fichier de réglages disent qu'un réglage existe, pas qu'une copie se fait encore : jamais vert.

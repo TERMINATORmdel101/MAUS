@@ -159,7 +159,7 @@ public sealed class RefreshTrialWindow : MausDialog
 
         return reverted is null or DisplayChange.Applied
             ? answer == Answer.Back ? null : T("Retour à {0} Hz : rien n'a été enregistré.", target.CurrentHz)
-            : T("Windows n'a pas pu revenir à {0} Hz tout de suite. Rien n'a été enregistré : l'ancien réglage reviendra au prochain redémarrage, ou choisissez-le dans Paramètres > Système > Écran > Écran avancé.", target.CurrentHz);
+            : T("Windows n'a pas pu revenir à {0} Hz tout de suite. Rien n'a été enregistré : l'ancien réglage reviendra au prochain redémarrage, ou choisissez-le dans Paramètres > Système > Écran > Paramètres avancés de l'écran.", target.CurrentHz);
     }
 
     /// <summary>Noté pour pouvoir revenir en arrière depuis l'Historique ; un échec ne change rien à l'écran.</summary>

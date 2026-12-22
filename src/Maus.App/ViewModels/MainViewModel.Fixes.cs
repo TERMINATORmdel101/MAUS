@@ -90,7 +90,7 @@ public sealed partial class MainViewModel
         ? PlanMissingText
         : Changes.Count == 0
             ? SomeFixesNotPrepared
-                ? T("Aucune correction à proposer dans ce que MAUS a pu vérifier. Une partie du PC n'a pas été vérifiée, ou sa correction n'a pas pu être préparée : MAUS ne peut pas dire que tout est en ordre.")
+                ? T("Aucune correction à proposer dans ce que MAUS a pu vérifier. Une partie du PC n'a pas été vérifiée, ou une correction n'a pas pu être préparée : MAUS ne peut pas dire que tout est en ordre.")
                 : T("Aucune correction à proposer : tout ce que MAUS sait corriger est déjà en ordre (ou marqué « voulu »).")
             : Changes.Count == 1
                 ? T("1 correction proposée. Cochez-la si vous la voulez : rien n'est modifié sans votre accord.")

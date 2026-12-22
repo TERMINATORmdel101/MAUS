@@ -185,7 +185,7 @@ public sealed class PowerModule : Fixes.IFixableModule
                     Category = PlanCategory,
                     Gain = toHighPerformance
                         ? T("Le processeur reste plus souvent à haute fréquence.")
-                        : T("Les modes secteur et batterie redeviennent disponibles dans {0}.", PowerSettingsPath(context.Hardware)),
+                        : T("Le mode d'alimentation redevient réglable dans {0}.", PowerSettingsPath(context.Hardware)),
                     Risk = toHighPerformance || activeKind == SchemeKind.PowerSaver ? FasterModeNote : null,
                     Recommended = !toHighPerformance && !fromCustom,
                     Writes = [new Fixes.SettingWrite(Fixes.SettingKey.ActivePowerScheme, Fixes.SettingValue.Text(target.ToString("D")))],
@@ -407,7 +407,7 @@ public sealed class PowerModule : Fixes.IFixableModule
 
         // Un mode accepté est toujours cité dans ce qui est attendu.
         var fasterModes = plan.Kind == SchemeKind.UltimatePerformance
-            ? T("Utilisation normale avec Meilleures performances, Haute performance ou Performances optimales")
+            ? T("Haute performance, Performances optimales, ou Utilisation normale avec Meilleures performances")
             : T("Utilisation normale avec Meilleures performances, ou Haute performance");
         var fasterPlanActive = plan.Kind is SchemeKind.HighPerformance or SchemeKind.UltimatePerformance;
 
@@ -416,7 +416,7 @@ public sealed class PowerModule : Fixes.IFixableModule
             PowerProfile.DesktopX3D => (
                 plan.Kind == SchemeKind.Balanced,
                 T("Utilisation normale"),
-                T("Nous gardons le mode Utilisation normale pour placer vos jeux sur les bons cœurs. Votre processeur a deux groupes de cœurs, dont un seul a le V-Cache (plus de mémoire rapide) : ce mode laisse le pilote AMD et la Game Bar mettre l'autre groupe en sommeil pendant un jeu ; « Haute performance » empêche ce tri (voir aussi le Module 7)."),
+                T("MAUS conseille le mode « Utilisation normale » pour placer vos jeux sur les bons cœurs. Votre processeur a deux groupes de cœurs, dont un seul a le V-Cache (plus de mémoire rapide) : ce mode laisse le pilote AMD et la Game Bar mettre l'autre groupe en sommeil pendant un jeu ; « Haute performance » empêche ce tri (voir aussi le Module 7)."),
                 T("Revenir au mode « Utilisation normale » (Panneau de configuration > Options d'alimentation). Vous pouvez garder « Haute performance » si vous le préférez, en sachant que vos jeux risquent de tourner sur les cœurs sans V-Cache.")),
             PowerProfile.DesktopHybrid when highPerformanceMissing => (
                 plan.Kind == SchemeKind.Balanced,
@@ -432,7 +432,7 @@ public sealed class PowerModule : Fixes.IFixableModule
                 plan.Kind == SchemeKind.Balanced || fasterPlanActive,
                 fasterPlanActive ? fasterModes : T("Utilisation normale avec Meilleures performances"),
                 fasterPlanActive
-                    ? T("Ce PC est en veille moderne : « Utilisation normale » avec le mode « Meilleures performances » lui convient. Le mode actuel reste un choix valable.")
+                    ? T("Ce PC utilise la veille moderne : « Utilisation normale » avec le mode « Meilleures performances » lui convient. Le mode actuel reste un choix valable.")
                     : T("Ce PC en veille moderne n'expose pas le mode « Haute performance » : « Utilisation normale » avec le mode « Meilleures performances » est le réglage le plus rapide disponible."),
                 T("Choisir « Utilisation normale » dans les Options d'alimentation, puis le mode « Meilleures performances » dans {0}.", powerPage)),
             PowerProfile.Laptop => (

@@ -329,7 +329,7 @@ public class PlainAdviceTests
         Assert.StartsWith("Retirer ce blocage", finding.Advice, StringComparison.Ordinal);
         Assert.Equal(offered, finding.Advice!.EndsWith(Offer, StringComparison.Ordinal));
         Assert.Contains("AllowGameDVR", finding.Explanation, StringComparison.Ordinal);
-        Assert.Contains("« Active ou désactive l'enregistrement et la diffusion de jeux Windows »", finding.Explanation, StringComparison.Ordinal);
+        Assert.Contains("« Active ou désactive Enregistrement et diffusion de jeux Windows »", finding.Explanation, StringComparison.Ordinal);
     }
 
     [Theory]
@@ -362,7 +362,7 @@ public class PlainAdviceTests
 
         var recall = (await new PrivacyModule().DetectAsync(context, CancellationToken.None)).Single(f => f.Id == "M04.recall");
 
-        Assert.Contains("Paramètres > Confidentialité et sécurité > Recall et instantanés", recall.Advice, StringComparison.Ordinal);
+        Assert.Contains("Paramètres > Confidentialité et sécurité > Retrouver et instantanés", recall.Advice, StringComparison.Ordinal);
         Assert.Equal(offered, recall.Advice!.Contains("supprime les instantanés déjà enregistrés", StringComparison.Ordinal));
         Assert.Equal(edition != "Core", recall.Explanation.Contains("DisableAIDataAnalysis", StringComparison.Ordinal));
     }

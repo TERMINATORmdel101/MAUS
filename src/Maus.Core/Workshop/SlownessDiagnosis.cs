@@ -91,8 +91,8 @@ public static class SlownessDiagnosis
         {
             var who = programs.MaxBy(g => g.IoBytesPerSecond) switch
             {
-                { IoBytesPerSecond: > 1_000_000, Count: > 1 } top => T(" Le plus gros lecteur-écrivain (disque, réseau, cache) : {0} ({1:0.0} Mo/s en {2} processus).", top.Name, top.IoBytesPerSecond / 1_048_576, top.Count),
-                { IoBytesPerSecond: > 1_000_000 } top => T(" Le plus gros lecteur-écrivain (disque, réseau, cache) : {0} ({1:0.0} Mo/s).", top.Name, top.IoBytesPerSecond / 1_048_576),
+                { IoBytesPerSecond: > 1_000_000, Count: > 1 } top => T(" Celui qui lit et écrit le plus (disque, réseau, cache) : {0} ({1:0.0} Mo/s en {2} processus).", top.Name, top.IoBytesPerSecond / 1_048_576, top.Count),
+                { IoBytesPerSecond: > 1_000_000 } top => T(" Celui qui lit et écrit le plus (disque, réseau, cache) : {0} ({1:0.0} Mo/s).", top.Name, top.IoBytesPerSecond / 1_048_576),
                 _ => string.Empty,
             };
             causes.Add(busiest is not null && disks.Count > 1

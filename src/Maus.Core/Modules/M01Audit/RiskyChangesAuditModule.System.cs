@@ -100,7 +100,7 @@ public sealed partial class RiskyChangesAuditModule
                     : T("Plusieurs composants de sécurité, de mise à jour ou de récupération manquent ou sont désactivés. Cela arrive avec une image de Windows allégée, ou après un script d'optimisation. ")) + explanation,
                 strong
                     ? T("Sauvegarder vos données, puis réinstaller Windows avec l'outil de création de support officiel de Microsoft.")
-                    : T("Si vous avez utilisé un tel outil, annulez d'abord ses réglages. Sinon, sauvegardez vos données, puis réparez ou réinstallez Windows avec l'outil officiel de Microsoft."));
+                    : T("Si vous avez utilisé un script ou un outil d'optimisation, annulez d'abord ses réglages. Sinon, sauvegardez vos données, puis réparez ou réinstallez Windows avec l'outil officiel de Microsoft."));
         }
 
         var onlyWinRe = winRe == false;

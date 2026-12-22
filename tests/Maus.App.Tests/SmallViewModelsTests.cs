@@ -429,7 +429,7 @@ public sealed class SmallViewModelsTests
         await Call(workshop, "ScanAsync");
 
         Assert.Contains("1 dossier(s) synchronisé(s) non compté(s)", workshop.ScanStatus, StringComparison.Ordinal);
-        Assert.Contains("Compté : 100 Go. Occupé selon Windows : 150 Go. Les deux ne tombent jamais juste", workshop.ScanStatus, StringComparison.Ordinal);
+        Assert.Contains("Compté : 100 Go. Occupé selon Windows : 150 Go. Ces deux chiffres ne coïncident jamais exactement", workshop.ScanStatus, StringComparison.Ordinal);
         Assert.Contains(store, workshop.ScanStatus, StringComparison.Ordinal);
         Assert.Contains("MAUS ne supprime rien", workshop.ScanStatus, StringComparison.Ordinal);
         Assert.Contains(workshop.SpaceEntries, e => e.Name == "nuage (synchronisé, non compté)");

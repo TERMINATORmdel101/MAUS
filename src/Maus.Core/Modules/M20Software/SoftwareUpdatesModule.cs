@@ -142,7 +142,7 @@ public sealed class SoftwareUpdatesModule : IAuditModule
                 : (exposed.Count > 0
                     ? T("À faire en priorité : {0}. ", string.Join(", ", exposed.Select(u => u.Name)))
                     : string.Empty)
-                  + T("Page Corrections de MAUS, dans « Autres outils et réglages », « Mettre à jour les logiciels » : vous choisissez lesquels, winget, l'outil d'installation de Microsoft, les installe dans une "
+                  + T("Page Corrections de MAUS, dans « Autres outils et réglages », « Mettre à jour les logiciels » : vous choisissez lesquels, et winget, l'outil d'installation de Microsoft, les met à jour dans une "
                     + "fenêtre visible. Fermez d'abord les logiciels concernés. Certains (navigateurs, Steam, Discord) se mettent aussi à jour tout seuls.")
                   + Fixes.AdviceTexts.FromSimpleHome,
         };

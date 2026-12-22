@@ -1554,7 +1554,7 @@ public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
     {
         null => null,
         _ when restarted is null => T("Le dernier test, lancé le {0:g}, ne s'est pas terminé. L'horloge du PC a changé depuis : MAUS ne peut pas dire si le PC a redémarré.", trace.StartedAt.ToLocalTime())
-            + " " + T("S'il a gelé ou redémarré pendant ce test, un réglage poussé (surcadençage, undervolt, Curve Optimizer, profil XMP ou EXPO) est peut-être en cause : revenez au réglage d'origine, puis refaites le test."),
+            + " " + T("S'il a gelé ou redémarré pendant ce test, un réglage poussé (overclocking, undervolt, Curve Optimizer, profil XMP ou EXPO) est peut-être en cause : revenez au réglage d'origine, puis refaites le test."),
         _ when restarted == false => T("Le dernier test, lancé le {0:g}, ne s'est pas terminé : MAUS s'est fermé pendant le test, sans que le PC redémarre. Cela ne dit rien de vos réglages.", trace.StartedAt.ToLocalTime()),
         { Test: { } test } => CrashedTest(test) is (var name, var advice)
             ? T("Le dernier test ({0}), lancé le {1:g}, s'est arrêté brutalement : le PC a gelé ou redémarré.", name, trace.StartedAt.ToLocalTime()) + " " + advice

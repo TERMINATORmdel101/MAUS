@@ -265,7 +265,7 @@ internal static class PrivacyRegistryChecks
             return Choice(id, title, Offers, byPolicy || enabled == 0, current, T("désactivé"),
                 T("L'identifiant de publicité permet aux applications de vous montrer des publicités ciblées d'après votre usage. " +
                 "Le couper ne supprime pas les publicités, mais elles ne sont plus personnalisées."),
-                T("Couper « Autoriser les applications à me montrer des publicités personnalisées à l'aide de mon identifiant de publicité » dans Paramètres > Confidentialité et sécurité > Recommandations et offres."),
+                T("Couper « Autoriser les applications à utiliser mon identifiant de publicité pour m'afficher des publicités personnalisées » dans Paramètres > Confidentialité et sécurité > Recommandations et offres."),
                 GeneralPrivacyPage) with { ReadInProfile = !byPolicy };
         });
     }
@@ -277,7 +277,7 @@ internal static class PrivacyRegistryChecks
         Offers,
         SettingsSuggestionValues,
         T("L'application Paramètres peut afficher des suggestions et des offres de Microsoft (applications, services, abonnements)."),
-        T("Couper « Me montrer du contenu suggéré dans l'application Paramètres » dans Paramètres > Confidentialité et sécurité > Recommandations et offres."),
+        T("Couper « Me montrer des contenus suggérés dans l'application Paramètres » dans Paramètres > Confidentialité et sécurité > Recommandations et offres."),
         GeneralPrivacyPage);
 
     public static Finding TipsAndSilentApps(IRegistryReader registry) => ContentDeliveryGroup(
@@ -323,7 +323,7 @@ internal static class PrivacyRegistryChecks
             return Choice(id, title, Tips, byPolicy || iris == 0, current, T("désactivées"),
                 T("Le menu Démarrer peut recommander des astuces, des raccourcis, de nouvelles applications et des sites web.")
                     + (sitesHidden && !byPolicy ? " " + T("Les sites web sont déjà retirés par une stratégie.") : string.Empty),
-                T("Couper « Afficher les recommandations d'astuces, de raccourcis, de nouvelles applications et plus » dans Paramètres > Personnalisation > Démarrer."),
+                T("Couper « Afficher des recommandations pour les conseils, les raccourcis, les nouvelles applications, etc. » dans Paramètres > Personnalisation > Démarrer."),
                 StartPage) with { ReadInProfile = !hiddenForPc };
         });
     }
@@ -386,7 +386,7 @@ internal static class PrivacyRegistryChecks
     public static Finding SearchHighlights(IRegistryReader registry, bool policiesHonored)
     {
         const string id = "M04.search-highlights";
-        var title = T("Points forts de la recherche");
+        var title = T("Temps forts de la recherche");
         return Guard(id, title, Search, () =>
         {
             var policy = registry.GetDword(Hklm, SearchPolicy, "EnableDynamicContentInWSB");
@@ -399,10 +399,10 @@ internal static class PrivacyRegistryChecks
 
             var current = byPolicy ? T("désactivés (imposé par stratégie)") : DescribeToggle(enabled, T("désactivés"), T("activés"));
             return Choice(id, title, Search, byPolicy || enabled == 0, current, T("désactivés"),
-                T("Les points forts de la recherche affichent dans Rechercher des illustrations, des événements du jour et des tendances chargés depuis Internet."),
+                T("Les temps forts de la recherche affichent dans Rechercher des illustrations, des événements du jour et des tendances chargés depuis Internet."),
                 // Page « Search permissions », réunie peu à peu avec « Searching Windows » sous Confidentialité et sécurité > Rechercher
                 // (notes de Microsoft pour la préversion 27919 de Windows).
-                T("Couper « Afficher les points forts de la recherche » dans Paramètres > Confidentialité et sécurité > Autorisations de recherche (ou Rechercher, selon la version de Windows)."),
+                T("Couper « Afficher les temps forts de la recherche » dans Paramètres > Confidentialité et sécurité > Autorisations de recherche (ou Rechercher, selon la version de Windows)."),
                 SearchPermissionsPage) with { ReadInProfile = !byPolicy };
         });
     }

@@ -26,7 +26,7 @@ public static class TaskSchedulerClient
     internal static ExistingTask? Answer(int code, string output) => code switch
     {
         0 => ScheduledAudit.ParseTask(output),
-        < 0 => throw new Broker.EngineException(output.Trim() is { Length: > 0 } reason ? reason : T("schtasks s'est arrêté sans répondre.")),
+        < 0 => throw new Broker.EngineException(output.Trim() is { Length: > 0 } reason ? reason : T("L'outil de Windows qui gère les tâches planifiées (schtasks) s'est arrêté sans répondre.")),
         _ => null,
     };
 
