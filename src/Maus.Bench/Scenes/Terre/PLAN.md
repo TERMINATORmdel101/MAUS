@@ -80,9 +80,13 @@ calculé pour elle de jour.
 - vent de fond (alizés, vents d'ouest, Hadley) et 40 tourbillons de Lamb et Oseen qui naissent, dérivent et meurent ;
 - déplacement des nuages sur toute la Terre (1 024 × 512), en semi-lagrangien, tous les 0,1 s : jusqu'à 600 km sur le film ;
 - 44 orages avec leurs enclumes ; leurs éclairs sont une fonction du temps seul, tirée de façon reproductible, 32 au plus envoyés.
+  Les orages 10 et 28 sont déplacés de 20° vers l'ouest après le tirage, hors du champ pendant tout le film : ils formaient une
+  colonne au centre de l'image vers 60 s. Ne pas changer la graine : tous les orages bougeraient.
 
 Le fil (`TerreCpuThread`) tourne à priorité abaissée, sur tous les cœurs sauf deux. Le rendu ne l'attend jamais, sauf en capture
-(`AcquireExact`, images reproductibles). Au-delà d'une seconde de retard, la simulation saute. Son bilan s'affiche à la fin.
+(`AcquireExact`, images reproductibles). Pendant la mesure, un retard se rattrape par paquets de 12 pas au plus, publiés un à un ;
+seule une capture saute d'un instant à l'autre. Son bilan s'affiche à la fin : retard le plus grand, nombre de fois où il a dépassé
+une seconde, et toute panne du calcul (le rendu continue alors avec le dernier état).
 
 ## Images de la NASA
 
@@ -161,9 +165,11 @@ sur la machine, le 4/11/2026, **avant le clair de lune** : 56,0 ms à t = 5, 47,
 
 - Appelés tels quels : `VilleCpuPool`, `VilleCpuExchange<T>`, `VilleCpuLoad`, `VilleCpuClock`, `VilleCpuThread.DefaultWorkers`,
   `VilleKeys.Smooth`, `FilmLook`, `VilleDevelopment` (`IsCapture`, `TakeCaptureTurn`), shader `ville_lens_film.hlsl`,
-  `ImageFile.LoadRgba`, `ImageAssets.MipChain`.
+  `ImageFile.LoadRgba` (la surface), `ImageFile.LoadGray` (relief, lumières et nuages, en gris 8 bits), `ImageAssets.MipChain`.
 - **À mettre en commun plus tard** : `TerreLensFilm` est une copie de `TrouNoirLensFilm`, avec des réglages qui changent dans le
-  temps (`Look`) ; `TerreCpuThread` suit `TrouNoirCpuThread` ligne à ligne. Proposition dans la note du trou noir.
+  temps (`Look`) ; `TerreCpuThread` suit `TrouNoirCpuThread`, sauf deux points : un retard pendant la mesure se
+  rattrape par paquets au lieu de repartir de zéro, et toute panne du calcul est citée par `Stop()`. Proposition dans la note du
+  trou noir.
 
 ## Ce qui manque (par ordre d'effet sur l'image)
 

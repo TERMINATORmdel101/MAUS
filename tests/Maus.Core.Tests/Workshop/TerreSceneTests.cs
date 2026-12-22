@@ -47,6 +47,136 @@ public class TerreSceneTests
     }
 
     [Fact]
+    public void A_late_measure_catches_up_in_small_batches_and_never_starts_again_from_zero()
+    {
+        var weather = new FakeWeather { NextReset = TimeSpan.FromSeconds(3) };
+        using var thread = new TerreCpuThread(weather, workers: 1, capture: false);
+        thread.SetInput(0.0);
+        thread.Start();
+        Assert.Equal(0, thread.AcquireExact(0.0).Tick);
+
+        // Deux secondes de retard d'un coup, puis l'horloge continue : une image de plus après chaque publication.
+        var clock = 2.0;
+        weather.Published = tick =>
+        {
+            weather.Lags.Add(TerreCpuThread.TickOf(clock) - tick);
+            if (weather.Lags.Count < 60)
+            {
+                clock += 1.0 / 60.0;
+                thread.SetInput(clock);
+            }
+        };
+        thread.SetInput(clock);
+        Assert.True(SpinWait.SpinUntil(() => weather.Lags.Count >= 60, TimeSpan.FromSeconds(20)), $"{weather.Lags.Count} publications seulement");
+        var report = thread.Stop();
+
+        // Un seul départ de zéro, celui du premier pas.
+        Assert.Equal(1, weather.Resets);
+        Assert.Equal(108, weather.Lags[0]);
+        for (var i = 1; i < weather.Lags.Count; i++)
+        {
+            Assert.True(weather.Lags[i] < weather.Lags[i - 1] || weather.Lags[i] <= 1, $"le retard ne baisse pas : {string.Join(", ", weather.Lags)}");
+        }
+
+        Assert.True(weather.Lags[^1] <= 1);
+        Assert.Contains("retard au plus 120 pas, plus d'une seconde de retard 1 fois", report, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_capture_and_a_step_back_start_again_from_zero()
+    {
+        // Une capture va d'un instant à l'autre : ses images ne dépendent pas de celles d'avant.
+        var weather = new FakeWeather();
+        using (var thread = new TerreCpuThread(weather, workers: 1, capture: true))
+        {
+            thread.SetInput(0.0);
+            thread.Start();
+            Assert.Equal(0, thread.AcquireExact(0.0).Tick);
+            thread.SetInput(30.0);
+            Assert.Equal(1800, thread.AcquireExact(30.0).Tick);
+        }
+
+        Assert.Equal(2, weather.Resets);
+
+        weather = new FakeWeather();
+        using (var thread = new TerreCpuThread(weather, workers: 1, capture: false))
+        {
+            thread.SetInput(5.0);
+            thread.Start();
+            Assert.Equal(300, thread.AcquireExact(5.0).Tick);
+            thread.SetInput(1.0);
+            Assert.Equal(60, thread.AcquireExact(1.0).Tick);
+        }
+
+        Assert.Equal(2, weather.Resets);
+    }
+
+    [Fact]
+    public void A_failure_of_the_weather_is_named_in_the_report_and_nobody_waits_for_it()
+    {
+        // Une panne d'un type quelconque : le rendu garde le dernier état, la capture n'attend pas un fil arrêté.
+        var weather = new FakeWeather { Failure = new NotSupportedException("panne d'essai") };
+        using var thread = new TerreCpuThread(weather, workers: 1, capture: true);
+        thread.SetInput(0.0);
+        thread.Start();
+        Assert.Equal(0, thread.AcquireExact(0.0).Tick);
+        thread.SetInput(0.5);
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        Assert.Equal(0, thread.AcquireExact(0.5).Tick);
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(10), $"{watch.Elapsed.TotalSeconds:0.0} s d'attente");
+        Assert.Contains("panne : panne d'essai", thread.Stop(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void The_storm_clouds_near_sardinia_stay_apart_from_each_other()
+    {
+        // Couverture en cloche (exp(-d²/r²)) : le nuage se voit jusqu'à une couverture d'environ 0,16, soit 1,35 rayon.
+        const double Visible = 1.35;
+        var weather = new TerreWeather(light: true);
+        int[] group = [5, 10, 28, 32, 41, 43];
+        for (var t = 50f; t <= 70f; t += 1f)
+        {
+            foreach (var a in group)
+            {
+                foreach (var b in group.Where(b => b > a))
+                {
+                    var (one, two) = (weather.StormAt(a, t), weather.StormAt(b, t));
+                    var gap = Kilometers(one, two) - (Visible * (one.Radius + two.Radius));
+                    Assert.True(gap > 10, $"à t = {t} s, les nuages des orages {a} et {b} se touchent (écart {gap:0} km)");
+                }
+            }
+        }
+    }
+
+    [Fact]
+    public void The_two_moved_storms_are_never_in_the_picture_and_the_others_keep_their_place()
+    {
+        var weather = new TerreWeather(light: true);
+        Assert.Equal([10, 28], TerreWeather.MovedStorms);
+        foreach (var storm in TerreWeather.MovedStorms)
+        {
+            for (var t = 0f; t <= 96f; t += 0.25f)
+            {
+                var (latitude, longitude, _) = weather.StormAt(storm, t);
+                Assert.False(InPicture(latitude, longitude, t, marginKm: 300), $"orage {storm} dans l'image à t = {t} s");
+            }
+        }
+
+        // La même mesure voit bien, vers 60 s, un orage resté en place.
+        var seen = weather.StormAt(5, 60f);
+        Assert.True(InPicture(seen.Latitude, seen.Longitude, 60f, marginKm: 0));
+
+        // Places du tirage d'origine à t = 0 (degrés, km), calculées à part : le tirage n'a pas changé.
+        foreach (var (storm, latitude, longitude, radius) in new[] { (0, 37.533f, -7.923f, 100.40f), (5, 39.054f, 6.048f, 59.08f), (32, 41.685f, 6.204f, 97.88f), (41, 37.920f, 4.740f, 68.62f), (43, 38.846f, 8.568f, 46.75f) })
+        {
+            var place = weather.StormAt(storm, 0f);
+            Assert.Equal(latitude, place.Latitude, 0.01f);
+            Assert.Equal(longitude, place.Longitude, 0.01f);
+            Assert.Equal(radius, place.Radius, 0.1f);
+        }
+    }
+
+    [Fact]
     public void The_wind_pushes_the_clouds_and_storms_flash()
     {
         var weather = new TerreWeather(light: true);
@@ -142,6 +272,36 @@ public class TerreSceneTests
     }
 
     [Fact]
+    public void The_grey_images_are_read_on_one_channel_with_the_same_values()
+    {
+        // Un JPEG à un canal se lit tel quel : les octets sont ceux de la lecture en quatre canaux.
+        using (var stream = TerreTextures.Open(TerreTextures.Clouds))
+        {
+            var (rgba, width, height) = ImageFile.LoadRgba(stream);
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            var (gray, grayWidth, grayHeight) = TerreTextures.LoadGray(TerreTextures.Clouds);
+            var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+            Assert.Equal((width, height, width * height), (grayWidth, grayHeight, gray.Length));
+            for (var i = 0; i < gray.Length; i++)
+            {
+                if (gray[i] != rgba[i * 4])
+                {
+                    Assert.Fail($"point {i} : {gray[i]} au lieu de {rgba[i * 4]}");
+                }
+            }
+
+            Assert.True(allocated < 2L * gray.Length, $"{allocated} octets réservés pour une image de {gray.Length} points");
+        }
+
+        foreach (var name in new[] { TerreTextures.Relief, TerreTextures.Lights, TerreTextures.Clouds })
+        {
+            Assert.Equal(1, JpegChannels(name));
+        }
+
+        Assert.Equal(3, JpegChannels(TerreTextures.Surface));
+    }
+
+    [Fact]
     public void The_camera_does_not_shake_from_one_frame_to_the_next()
     {
         // Dérivée seconde à 60 images par seconde, en double : écart au mouvement régulier, en pixels de l'image à 1440 lignes.
@@ -204,7 +364,110 @@ public class TerreSceneTests
         return (weather.Checksum(), cells, flashes);
     }
 
-    /// <summary>Pose de la caméra en double, et rayons de l'image calculés comme le shader, comme l'ancienne voie et en double.</summary>
+    /// <summary>Canaux de couleur d'un JPEG, lus dans son en-tête de trame (segments SOF0 à SOF2).</summary>
+    private static int JpegChannels(string name)
+    {
+        using var stream = TerreTextures.Open(name);
+        using var reader = new BinaryReader(stream);
+        Assert.Equal(0xD8FF, reader.ReadUInt16());
+        while (true)
+        {
+            Assert.Equal(0xFF, reader.ReadByte());
+            var marker = reader.ReadByte();
+            var length = (reader.ReadByte() << 8) | reader.ReadByte();
+            var segment = reader.ReadBytes(length - 2);
+            if (marker is >= 0xC0 and <= 0xC2)
+            {
+                return segment[5];
+            }
+        }
+    }
+
+    /// <summary>Distance au sol entre deux orages proches (km).</summary>
+    private static double Kilometers((float Latitude, float Longitude, float Radius) a, (float Latitude, float Longitude, float Radius) b)
+    {
+        var cos = Math.Cos((a.Latitude + b.Latitude) * Math.PI / 360);
+        return 111.195 * Math.Sqrt(Math.Pow(a.Latitude - b.Latitude, 2) + Math.Pow((a.Longitude - b.Longitude) * cos, 2));
+    }
+
+    /// <summary>Un nuage de 16 km de haut à cet endroit tombe dans l'image large, avec une marge autour de lui, devant l'horizon.</summary>
+    private static bool InPicture(float latitude, float longitude, float time, float marginKm)
+    {
+        var pose = Pose(time);
+        var view = pose.ViewMatrix();
+        var tan = MathF.Tan(pose.FovYDegrees * MathF.PI / 360f);
+        var up = TerreCamera.Direction(latitude, longitude);
+        foreach (var height in new[] { 0f, TerreClouds.MaxTop })
+        {
+            var point = up * (TerreAtmosphere.GroundRadius + height);
+            var toEye = Vector3.Normalize(pose.Position - point);
+            var local = Vector3.Transform(point, view);
+            var depth = -local.Z;
+
+            // Horizon : un peu au-delà de la tangente (cosinus -0,09), un sommet élevé dépasse encore.
+            if (depth > 0f && Vector3.Dot(toEye, up) > -0.09f
+                && MathF.Abs(local.X) - marginKm < depth * tan * 16f / 9f && MathF.Abs(local.Y) - marginKm < depth * tan)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>Fausse simulation, immédiate : au choix, un nouveau départ de zéro qui dure, ou une panne au premier pas.</summary>
+    private sealed class FakeWeather : ITerreWeather
+    {
+        public int Resets { get; private set; }
+
+        public TimeSpan NextReset { get; init; }
+
+        public List<long> Lags { get; } = [];
+
+        public Action<long>? Published { get; set; }
+
+        public Exception? Failure { get; init; }
+
+        public int Width => 2;
+
+        public int Height => 1;
+
+        public int Cells => 2;
+
+        public int StormCount => 0;
+
+        public int VortexCount => 0;
+
+        public long FlowVersion { get; private set; }
+
+        public void Prepare(VilleCpuPool pool)
+        {
+        }
+
+        public long Reset(long tick)
+        {
+            if (++Resets > 1)
+            {
+                Thread.Sleep(NextReset);
+            }
+
+            FlowVersion++;
+            return 1;
+        }
+
+        public long Advance(long tick) => Failure is { } failure ? throw failure : 1;
+
+        public long Publish(long tick, uint[]? cells, Vector4[] flashes, out int flashCount)
+        {
+            flashCount = 0;
+            Published?.Invoke(tick);
+            return 1;
+        }
+
+        public ulong Checksum() => 0;
+
+        public float MaxDisplacementKm() => 0f;
+    }
 
     /// <summary>Pose de la caméra à un instant du film.</summary>
     private static CameraPose Pose(double time) => TerreCamera.At(time);

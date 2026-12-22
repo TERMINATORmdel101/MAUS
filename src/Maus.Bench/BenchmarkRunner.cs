@@ -136,9 +136,10 @@ internal sealed class BenchmarkRunner : IDisposable
             error = DeviceLost.From(ex).Message;
             DeviceWasLost = true;
         }
-        catch (Exception ex) when (ex is not OutOfMemoryException)
+        catch (Exception ex)
         {
-            // Toute autre panne : les résultats déjà mesurés restent gardés, avec la raison de l'arrêt.
+            // Toute autre panne, mémoire pleine comprise : les résultats déjà mesurés restent gardés, avec la raison de l'arrêt.
+            // La passe s'arrête là : la scène suivante manquerait de mémoire, elle aussi.
             Maus.Core.Diagnostics.CrashLog.Write(ex, "benchmark");
             error = BenchmarkProgram.FailureText(ex);
         }
@@ -210,7 +211,7 @@ internal sealed class BenchmarkRunner : IDisposable
             {
                 report = report with { Image = PrepareImage(report) };
             }
-            catch (Exception ex) when (ex is not OutOfMemoryException)
+            catch (Exception ex)
             {
                 // La passe est finie : une image impossible à dessiner ne doit pas la perdre.
                 Maus.Core.Diagnostics.CrashLog.Write(ex, "image du résultat du benchmark");
@@ -226,7 +227,7 @@ internal sealed class BenchmarkRunner : IDisposable
             {
                 ShowResults(report);
             }
-            catch (Exception ex) when (ex is not OutOfMemoryException)
+            catch (Exception ex)
             {
                 Maus.Core.Diagnostics.CrashLog.Write(ex, "bilan du benchmark");
             }

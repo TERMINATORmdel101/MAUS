@@ -124,6 +124,28 @@ public sealed class BenchmarkOutputTests : IDisposable
     }
 
     [Fact]
+    public void A_full_memory_gives_a_clear_sentence_and_keeps_the_measured_results()
+    {
+        const string Sentence = "Plus assez de mémoire. Que faire : fermez des programmes puis réessayez.";
+        Assert.Equal(Sentence, BenchmarkProgram.FailureText(new InsufficientMemoryException()));
+        Assert.Equal(Sentence, BenchmarkProgram.FailureText(new AggregateException(new InsufficientMemoryException())));
+
+        // Même manque de mémoire, dit par Direct3D ou par le lecteur d'images de Windows (E_OUTOFMEMORY).
+        var native = Assert.Throws<SharpGen.Runtime.SharpGenException>(() => new SharpGen.Runtime.Result(unchecked((int)0x8007000E)).CheckError());
+        Assert.Equal(Sentence, BenchmarkProgram.FailureText(native));
+        Assert.Equal(Sentence, BenchmarkProgram.FailureText(new AggregateException(native)));
+
+        // Un autre refus de Direct3D (E_INVALIDARG) garde sa phrase.
+        var refused = Assert.Throws<SharpGen.Runtime.SharpGenException>(() => new SharpGen.Runtime.Result(unchecked((int)0x80070057)).CheckError());
+        Assert.StartsWith("Direct3D ou Windows a refusé une opération.", BenchmarkProgram.FailureText(refused), StringComparison.Ordinal);
+
+        // La passe elle-même demande une fenêtre et une carte : le code dit que toute panne y passe par le bilan partiel.
+        var runner = File.ReadAllText(Path.Combine(Published.PublishedList.SourceFolder(), "Maus.Bench", "BenchmarkRunner.cs"));
+        Assert.Contains("return Finish(completed, error);", runner, StringComparison.Ordinal);
+        Assert.DoesNotContain("not OutOfMemoryException", runner, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Errors_grouped_by_a_calculation_on_several_cores_are_read_one_by_one()
     {
         var nested = new AggregateException(new AggregateException(new UnauthorizedAccessException(), new UnauthorizedAccessException()));

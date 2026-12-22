@@ -87,7 +87,7 @@ internal sealed class TerreScene : BenchScene
         // Le fil du processeur part en dernier : le chargement n'entre pas dans sa charge.
         if (!TerreDevelopment.IsRemoved("processeur"))
         {
-            _cpu = new TerreCpuThread(context.Light, VilleCpuThread.DefaultWorkers(context.Light));
+            _cpu = new TerreCpuThread(context.Light, VilleCpuThread.DefaultWorkers(context.Light), capture: WaitForCpu || VilleDevelopment.IsCapture);
             _gridWidth = _cpu.GridWidth;
             _gridHeight = _cpu.GridHeight;
             _cpu.SetInput(0.0);

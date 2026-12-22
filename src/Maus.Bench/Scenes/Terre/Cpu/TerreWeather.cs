@@ -2,6 +2,34 @@ using System.Numerics;
 
 namespace Maus.Bench.Scenes.Terre;
 
+/// <summary>Ce que le fil du processeur demande à la simulation du temps qu'il fait ; un faux la remplace dans les essais.</summary>
+internal interface ITerreWeather
+{
+    int Width { get; }
+
+    int Height { get; }
+
+    int Cells { get; }
+
+    int StormCount { get; }
+
+    int VortexCount { get; }
+
+    long FlowVersion { get; }
+
+    void Prepare(Ville.VilleCpuPool pool);
+
+    long Reset(long tick);
+
+    long Advance(long tick);
+
+    long Publish(long tick, uint[]? cells, Vector4[] flashes, out int flashCount);
+
+    ulong Checksum();
+
+    float MaxDisplacementKm();
+}
+
 /// <summary>
 /// Le temps qu'il fait, simulé par le processeur, en accéléré comme le film : vents de fond (alizés, vents d'ouest des latitudes
 /// moyennes, cellule de Hadley) et tourbillons (dépressions et anticyclones de Lamb et Oseen) qui naissent, dérivent et
@@ -11,7 +39,7 @@ namespace Maus.Bench.Scenes.Terre;
 /// à l'autre) dérivent avec le vent ; leurs éclairs sont une fonction du temps seul, tirée au hasard de façon reproductible.
 /// Rien n'attend le rendu : voir <see cref="TerreCpuThread"/>.
 /// </summary>
-internal sealed class TerreWeather
+internal sealed class TerreWeather : ITerreWeather
 {
     /// <summary>Pas des éclairs et des publications : 1/60 s. Le vent n'avance qu'un pas sur six (0,1 s).</summary>
     public const int TicksPerSecond = 60;
@@ -26,6 +54,14 @@ internal sealed class TerreWeather
 
     /// <summary>Rattrapage d'un saut de temps : pas de 0,5 s.</summary>
     private const int CoarseTicks = 30;
+
+    /// <summary>
+    /// Orages déplacés après le tirage, et de combien de degrés vers l'ouest : ils se rangeaient sur une même ligne au sud de la
+    /// Sardaigne et leurs nuages se confondaient. Au large du Portugal, à la même latitude donc avec la même dérive, la caméra ne
+    /// les voit à aucun moment du film.
+    /// </summary>
+    internal static readonly int[] MovedStorms = [10, 28];
+    private const float MovedWest = 20f;
 
     private const float Km = 1f / 1000f;
     private const float DegreeKm = 111.195f;
@@ -197,6 +233,13 @@ internal sealed class TerreWeather
         return sum;
     }
 
+    /// <summary>Centre d'un orage à un instant (degrés) et rayon de son enclume (km), pour les tests.</summary>
+    public (float Latitude, float Longitude, float Radius) StormAt(int index, float time)
+    {
+        var (latitude, longitude) = _storms[index].Center(time);
+        return (latitude, longitude, _storms[index].Radius);
+    }
+
     // Vents de fond par latitude (m/s) : alizés d'est et descente vers l'équateur sous 28°, vents d'ouest culminant vers 45°.
     private static Vector2 Background(float latitude)
     {
@@ -269,6 +312,12 @@ internal sealed class TerreWeather
             var rate = 0.16f + (0.3f * random.NextSingle());
             var drift = Background(latitude) * TimeLapse * Km / DegreeKm;
             list[i] = new Storm(i, latitude, longitude, radius, 11f + (5f * random.NextSingle()), cells, rate, drift);
+        }
+
+        // Le tirage reste entier : une autre graine, ou un nombre tiré de plus, déplacerait tous les orages.
+        foreach (var i in MovedStorms)
+        {
+            list[i] = list[i] with { Longitude = list[i].Longitude - MovedWest };
         }
 
         return list;

@@ -14,6 +14,7 @@ internal sealed class MontagneCpuThread : IDisposable
     public const double MaxLag = 1.0;
 
     private readonly MontagneAir _air;
+    private readonly Action<MontagneAir, float> _advance;
     private readonly Thread _thread;
     private readonly object _gate = new();
     private readonly ManualResetEventSlim _wake = new(false);
@@ -26,13 +27,17 @@ internal sealed class MontagneCpuThread : IDisposable
     private double _target;
     private bool _exact;
     private volatile bool _stop;
+    private volatile string? _failure;
     private long _stepsDone;
     private long _ticksBusy;
     private long _publishes;
     private readonly Stopwatch _life = new();
 
-    public MontagneCpuThread(int workers)
+    /// <param name="workers">Fils de calcul de l'air.</param>
+    /// <param name="advance">Un pas de l'air ; remplacé dans les essais seulement.</param>
+    public MontagneCpuThread(int workers, Action<MontagneAir, float>? advance = null)
     {
+        _advance = advance ?? ((air, dt) => air.Advance(dt));
         _air = new MontagneAir(MontagneRelief.Instance, workers);
         Workers = workers;
         _thread = new Thread(Run) { IsBackground = true, Name = "MAUS montagne : air des vallées", Priority = ThreadPriority.BelowNormal };
@@ -75,19 +80,27 @@ internal sealed class MontagneCpuThread : IDisposable
         }
     }
 
-    /// <summary>Capture seulement : attend le pas de <paramref name="time"/> (au plus 60 s), puis le prend.</summary>
+    /// <summary>Capture seulement : attend le pas de <paramref name="time"/> (au plus 60 s, et plus du tout si le fil est arrêté), puis le prend.</summary>
     public Vector4[]? AcquireExact(double time, out double published)
     {
         var step = StepOf(time);
         var limit = Stopwatch.StartNew();
-        while (limit.Elapsed < TimeSpan.FromSeconds(60))
+        while (true)
         {
+            // Lu avant le résultat : le dernier envoi d'un fil qui s'arrête n'est pas manqué.
+            var last = !_thread.IsAlive || limit.Elapsed > TimeSpan.FromSeconds(60);
             lock (_gate)
             {
                 if ((_fresh && _frontStep == step) || (!_fresh && _readingStep == step))
                 {
                     break;
                 }
+            }
+
+            if (last)
+            {
+                Console.WriteLine("montagne : image partie sans son pas exact, à recapturer");
+                break;
             }
 
             Thread.Sleep(1);
@@ -108,10 +121,23 @@ internal sealed class MontagneCpuThread : IDisposable
         var busy = TimeSpan.FromTicks(_ticksBusy).TotalSeconds;
         var cells = _stepsDone * (double)MontagneAir.Grid * MontagneAir.Grid;
         return string.Create(System.Globalization.CultureInfo.InvariantCulture,
-            $"montagne : processeur, {_stepsDone} pas de l'air des vallées ({MontagneAir.Grid} × {MontagneAir.Grid} cases, {Workers} fils), {_publishes} envois, occupé {busy:0.0} s sur {seconds:0.0} s, {cells / Math.Max(busy, 1e-3) / 1e6:0} M cases/s, temps atteint {_air.Steps * MontagneAir.Step:0.00} s");
+            $"montagne : processeur, {_stepsDone} pas de l'air des vallées ({MontagneAir.Grid} × {MontagneAir.Grid} cases, {Workers} fils), {_publishes} envois, occupé {busy:0.0} s sur {seconds:0.0} s, {cells / Math.Max(busy, 1e-3) / 1e6:0} M cases/s, temps atteint {_air.Steps * MontagneAir.Step:0.00} s{(_failure is null ? string.Empty : ", panne : " + _failure)}");
     }
 
     private void Run()
+    {
+        try
+        {
+            Loop();
+        }
+        catch (Exception ex)
+        {
+            // Quelle que soit la panne, le rendu continue avec le dernier résultat ; elle est dite dans le bilan.
+            _failure = ex.Message;
+        }
+    }
+
+    private void Loop()
     {
         while (!_stop)
         {
@@ -139,7 +165,7 @@ internal sealed class MontagneCpuThread : IDisposable
                 {
                     // Pendant une mesure, un fil en retard rattrape à pas doublés (sans effet sur une capture, qui attend le pas exact).
                     var dt = !exact && behind > MaxLag && goal - _air.Steps >= 2 ? 2 : 1;
-                    _air.Advance(MontagneAir.Step * dt);
+                    _advance(_air, MontagneAir.Step * dt);
 
                     _stepsDone += dt;
                     batch++;

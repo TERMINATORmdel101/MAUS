@@ -26,18 +26,11 @@ internal static class TerreTextures
         typeof(TerreTextures).Assembly.GetManifestResourceStream("Maus.Bench.Terre." + name)
         ?? throw new InvalidOperationException("image de la Terre absente de Maus.Bench.dll : " + name);
 
-    /// <summary>Image en niveaux de gris (premier canal), octet par pixel.</summary>
+    /// <summary>Image en niveaux de gris, un octet par pixel, lue directement ainsi : en quatre canaux, le relief seul prendrait 512 Mo.</summary>
     public static (byte[] Pixels, int Width, int Height) LoadGray(string name)
     {
         using var stream = Open(name);
-        var (rgba, width, height) = ImageFile.LoadRgba(stream);
-        var gray = new byte[width * height];
-        for (var i = 0; i < gray.Length; i++)
-        {
-            gray[i] = rgba[i * 4];
-        }
-
-        return (gray, width, height);
+        return ImageFile.LoadGray(stream);
     }
 
     public static ITexture LoadColor(IGpuDevice device, string name, int skip)

@@ -57,6 +57,16 @@ public sealed class CrashLogTests : IDisposable
         Assert.Contains("seconde", text, StringComparison.Ordinal);
     }
 
+    /// <summary>Erreur dont le texte ne peut pas être préparé : la mémoire manque encore.</summary>
+    private sealed class TooBigToDescribe : Exception
+    {
+        public override string ToString() => throw new InsufficientMemoryException("essai");
+    }
+
+    [Fact]
+    public void A_log_that_lacks_memory_is_skipped_and_never_stops_its_caller() =>
+        Assert.Null(CrashLog.Write(_folder, new TooBigToDescribe(), "essai", Now));
+
     /// <summary>Dossier protégé d'essai : accepté (créé dans le dossier temporaire du test) ou refusé.</summary>
     private sealed class Protector(bool safe) : IDirectoryProtector
     {

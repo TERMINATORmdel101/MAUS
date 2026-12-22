@@ -176,6 +176,23 @@ public class MontagneSceneTests
     }
 
     [Fact]
+    public void A_failure_of_the_air_is_named_in_the_report_and_nobody_waits_for_it()
+    {
+        using var thread = new MontagneCpuThread(2, (_, _) => throw new NotSupportedException("panne d'essai"));
+        thread.SetInput(0.0, exact: true);
+        thread.Start();
+        Assert.NotNull(thread.AcquireExact(0.0, out _));
+
+        // Le fil s'est arrêté : la capture garde le dernier état sans l'attendre, et le bilan dit la panne.
+        thread.SetInput(1.0, exact: true);
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        Assert.NotNull(thread.AcquireExact(1.0, out var published));
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(10), $"{watch.Elapsed.TotalSeconds:0.0} s d'attente");
+        Assert.Equal(0.0, published);
+        Assert.Contains("panne : panne d'essai", thread.Stop(), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void The_camera_does_not_shake_from_one_frame_to_the_next()
     {
         // Dérivée seconde à 60 images par seconde, en double : écart au mouvement régulier, en pixels de l'image à 1440 lignes.

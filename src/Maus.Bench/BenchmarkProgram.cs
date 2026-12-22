@@ -35,6 +35,9 @@ namespace Maus.Bench;
 /// </summary>
 public static partial class BenchmarkProgram
 {
+    /// <summary>E_OUTOFMEMORY (learn.microsoft.com, « Common HRESULT Values ») : Direct3D ou Windows n'a pas pu réserver la mémoire demandée.</summary>
+    private const int OutOfMemory = unchecked((int)0x8007000E);
+
     public static int Run(string[] args)
     {
         _ = SetProcessDpiAwarenessContext(-4);
@@ -103,6 +106,7 @@ public static partial class BenchmarkProgram
     /// La raison d'une panne ordinaire, gardée avec la passe et montrée par la page Benchmark : une phrase traduite, sans message
     /// technique ni chemin (le détail est dans le journal des plantages). Un calcul fait sur plusieurs cœurs (test du processeur,
     /// surtout) rend ses erreurs groupées : la première compte, et Direct3D n'est cité que si l'erreur est la sienne.
+    /// Une mémoire pleine se dit pareil, qu'elle vienne de .NET, de Direct3D ou du lecteur d'images de Windows.
     /// </summary>
     internal static string FailureText(Exception exception)
     {
@@ -110,6 +114,8 @@ public static partial class BenchmarkProgram
         var first = grouped?.Flatten().InnerExceptions.FirstOrDefault() ?? exception;
         return first switch
         {
+            SharpGen.Runtime.SharpGenException { ResultCode.Code: OutOfMemory } =>
+                Maus.Core.Localization.Texts.T("Plus assez de mémoire. Que faire : fermez des programmes puis réessayez."),
             InvalidOperationException when grouped is not null =>
                 Maus.Core.Localization.Texts.T("Un calcul du benchmark s'est arrêté sur une erreur. Que faire : relancez le benchmark ; si cela continue, réinstallez MAUS."),
             // Une image des scènes illisible arrive aussi par là : d'où la réinstallation.
