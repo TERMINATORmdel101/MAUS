@@ -83,7 +83,7 @@ internal sealed class VilleAlley : IVilleModule, IVilleOpaque, IVilleMirrored, I
     private IPipeline? _shadow;
     private int _groundIndices;
 
-    // Mode léger : l'éclairage privé d'avant (passe 5 et image du sol), sans ombre portée ; sinon tout passe par le module Lumières.
+    // Mode léger : l'éclairage propre au module (passe 5 et image du sol), sans ombre portée ; sinon tout passe par le module Lumières.
     private bool _ownLights;
 
     // Boîte où les lumières de la ruelle portent : hors de la vue, la passe 5 de la ruelle n'est pas dessinée ; dans la vue, le shader
@@ -126,7 +126,7 @@ internal sealed class VilleAlley : IVilleModule, IVilleOpaque, IVilleMirrored, I
 
     private static VilleAlleyLight[] ReadLights()
     {
-        // Même ordre que Load : la fenêtre de cuisine (AddMachines) en premier, elle manquait ici.
+        // Même ordre que Load : la fenêtre de cuisine (AddMachines) en premier.
         var alley = new VilleAlley();
         alley.AddMachines();
         alley.AddDoorAndLamps();

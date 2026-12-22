@@ -1,6 +1,6 @@
 // Benchmark MAUS, désert : poussière, mur de sable et voiles au sol (module DesertAir).
 // Même organisation que la lumière volumique de la ville (ville_atmosphere.hlsl : MarchPS, SettlePS, ComposePS), écrite pour un soleil :
-// marche de rayons en demi-résolution, éclairée par le soleil voilé (épaisseur de poussière jusqu'à lui), avec l'ombre des dunes dans l'air
+// marche de rayons aux trois quarts de la résolution, éclairée par le soleil voilé (épaisseur de poussière jusqu'à lui), avec l'ombre des dunes dans l'air
 // (rais de lumière), l'ombre propre des volutes du mur et une diffusion multiple approchée (octaves de Wrenninge, 2015) ; historique
 // reprojeté et borné ; pose en pleine résolution qui suit les bords, avec l'extinction par couleur et le grain lointain.
 // Le sable soufflé : le processeur dit où et quand le vent l'arrache près de la caméra (grains en saltation et en suspension par case,

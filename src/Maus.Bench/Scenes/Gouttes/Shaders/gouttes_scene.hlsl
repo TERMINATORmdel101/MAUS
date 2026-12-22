@@ -4,7 +4,7 @@
 // Chaque rayon suit la lumière à travers les dioptres (Snell-Descartes, Fresnel exact, n = 1,33 pour l'eau, 1,5 pour le verre) : verre
 // nu de la vitre, gouttes en vol, surface de l'eau et ce qui en jaillit, marche dans l'eau jusqu'au fond. La part réfléchie lit le
 // lointain (pas de reflet de reflet), précalculé à six flous.
-// La vitre (GouttesGlassPS) : l'eau posée dessus, carte de hauteur remplie à chaque image (GouttesHeightPS), suivie par huit rayons
+// La vitre (GouttesGlassPS) : l'eau posée dessus, carte de hauteur refaite à chaque état neuf du processeur (GouttesHeightPS), suivie par huit rayons
 // par pixel issus du centre de la pupille ; chaque goutte est une lentille qui renverse le fond, lu au flou exact du cône de la pupille.
 // La composition (gouttes_filter.hlsl) floute cette couche selon la distance de la vitre et la pose sur le fond. Écrit pour MAUS.
 #include "gouttes_sky.hlsli"

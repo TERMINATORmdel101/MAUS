@@ -99,13 +99,13 @@ cd src/Maus.Cli/bin/Release/net10.0-windows10.0.22621.0
 ```
 
 Jamais le plein écran pour un simple essai : il bloque le PC. `--capture` rend sans fenêtre et écrit des PNG ; autres options et
-règles communes dans `Scenes/Ville/PLAN.md`. Les shaders se compilent au lancement, pas avec `dotnet build` : après chaque
+règles communes dans `Scenes/Ville/PLAN.md`. Les shaders sont compilés en fabriquant MAUS (`dotnet build`, plusieurs minutes si un fichier commun change) : après chaque
 changement, refaire une capture.
 
 ## Mesures
 
 Release, 2560 × 1440, Direct3D 12, RTX 2080 Ti, 4 rayons, capture hors écran avec `MAUS_TROUNOIR_SANS=attente`, trois lancements,
-le 4/11/2026 (un autre travail se servait de la carte : indicatif) : 60,3 ms à t = 5, 65,6 à 30, 68,9 à 60, 76,4 à 90 (13,1 à
+(un autre travail se servait de la carte : indicatif) : 60,3 ms à t = 5, 65,6 à 30, 68,9 à 60, 76,4 à 90 (13,1 à
 16,6 images/s). Un lancement en fin de vol : 73,5 ms à t = 85, 70,6 à 93, 68,4 à 96. Le coût grandit avec l'approche.
 
 - La scène ne doit pas descendre sous 12 images/s : marge de 6,6 ms à t = 90. Tout ajout au disque proche se paie ailleurs.

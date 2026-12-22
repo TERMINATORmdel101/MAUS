@@ -29,7 +29,7 @@ cbuffer GouttesConstants : register(b1)
 
 // Direction du rayon tirée de la seule rotation de la vue (comme ViewRayDirection des scènes Terre et Montagne) : ni la position de la
 // caméra ni la profondeur n'interviennent, l'image ne tremble pas d'une image à l'autre. Décalage sous-pixel compris (nul ici).
-// ViewRayDirection est définie une seule fois, dans common.hlsli, pour toutes les scènes (même calcul qu'ici auparavant).
+// ViewRayDirection est définie une seule fois, dans common.hlsli, pour toutes les scènes.
 
 // Axes de la caméra dans le monde (rotation seule).
 float3 ViewAxis(float3 local)

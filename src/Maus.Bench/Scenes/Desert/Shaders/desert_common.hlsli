@@ -8,7 +8,7 @@
 // Direction du rayon tirée de la seule rotation de la vue. RayDirection passe par InvViewProj, inversée en float avec un plan proche
 // à 5 cm et un plan lointain à 30 km : l'erreur d'arrondi change à chaque image et l'image sautait d'environ un pixel et demi
 // (même défaut que la Terre et la montagne). Ici, ni position ni profondeur n'interviennent.
-// ViewRayDirection est définie une seule fois, dans common.hlsli, pour toutes les scènes (même calcul qu'ici auparavant).
+// ViewRayDirection est définie une seule fois, dans common.hlsli, pour toutes les scènes.
 
 cbuffer DesertShared : register(b1)
 {
@@ -328,7 +328,7 @@ float3 SkyAmbient(float3 p)
     return ambient * shade;
 }
 
-// Voiles du processeur : grains en saltation par mètre carré (x) et leur hauteur moyenne (y), en ce point de la fenêtre ; 0 au dehors.
+// Voiles du processeur : part de grains en saltation (x) et part de grains fins en suspension (y), en ce point de la fenêtre ; 0 au dehors.
 float2 CpuVeil(float2 xz, out float inside)
 {
     float2 cell = (xz - VeilWindow.xy) * VeilWindow.z;

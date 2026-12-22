@@ -223,7 +223,7 @@ public static partial class BenchmarkProgram
                         var suffix = options.Sequence > 1 ? $"-{image:000}" : string.Empty;
                         var file = Path.Combine(options.CaptureFolder!, $"{scene.Id}-{device.Api}-{time:000}{suffix}.png");
                         ImageFile.SavePng(file, pixels, w, h);
-                        Console.WriteLine(string.Create(CultureInfo.InvariantCulture, $"  t = {time} s : {file} (carte : {median:0.0} ms par image)"));
+                        Console.WriteLine(string.Create(CultureInfo.InvariantCulture, $"  t = {time} s : {file} ({median:0.0} ms par image, attente comprise)"));
                     }
                 }
             }

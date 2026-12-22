@@ -119,7 +119,7 @@ public class DesertSceneTests(ITestOutputHelper output)
         Assert.Null(thread.Stop().Failure);
     }
 
-    /// <summary>Indicatif (machine partagée) : durée d'un pas de la simulation entière, pour régler le nombre de grains.</summary>
+    /// <summary>Indicatif (dépend du processeur et de ce qui tourne à côté) : durée d'un pas de la simulation entière, pour régler le nombre de grains.</summary>
     [Fact]
     public void A_full_step_is_timed()
     {

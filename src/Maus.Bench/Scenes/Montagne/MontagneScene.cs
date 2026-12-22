@@ -8,7 +8,7 @@ using static Maus.Core.Localization.Texts;
 namespace Maus.Bench.Scenes.Montagne;
 
 /// <summary>
-/// Benchmark 2.0, scène n° 4 : l'aube en haute montagne, 96 s. Notée ou en démonstration selon la suite
+/// Benchmark 2.0, scène de la montagne : l'aube en haute montagne, 96 s. Notée ou en démonstration selon la suite
 /// (<see cref="Maus.Core.Workshop.Benchmark.BenchmarkSuite"/>), ou seule par « --scene montagne ». Lent survol d'une vallée sur un relief réel, de la nuit bleue au lever : les sommets s'allument en
 /// rose-orange, la lumière descend, la mer de nuages des vallées (fil du processeur) se dissout. Une image : envoi de l'air du processeur,
 /// marche plein écran (relief, forêt placée arbre par arbre par le processeur au chargement, ombres longues, nuages et neige soufflée

@@ -4,7 +4,7 @@ using Maus.Bench.Gpu;
 namespace Maus.Bench.Scenes.Desert;
 
 /// <summary>
-/// L'air : poussière en suspension, mur de sable qui avance, voiles au sol (desert_air.hlsl). Marche de rayons en demi-résolution éclairée
+/// L'air : poussière en suspension, mur de sable qui avance, voiles au sol (desert_air.hlsl). Marche de rayons aux trois quarts de la résolution, éclairée
 /// par le soleil voilé, avec l'ombre des dunes dans l'air et l'ombre propre des volutes ; historique reprojeté ; pose en pleine résolution
 /// avec l'extinction par couleur. Même organisation que la lumière volumique de la ville (VilleAtmosphere : marche, historique, pose).
 /// Envoie aussi à la carte les voiles calculés par le processeur, à chaque image, résultat neuf ou non.
@@ -101,7 +101,7 @@ internal sealed class DesertAir : IDesertModule
         var size = new Vector4(_marchSize.Width, _marchSize.Height, 0f, 0f);
         var keep = _historyValid ? HistoryKeep : 0f;
 
-        // Marche, en demi-résolution, en bandes.
+        // Marche, aux trois quarts de la résolution, en bandes.
         cmd.SetRenderTarget(_march!);
         cmd.SetScissor(0, 0, _marchSize.Width, _marchSize.Height);
         cmd.SetPipeline(_marchPipeline!);

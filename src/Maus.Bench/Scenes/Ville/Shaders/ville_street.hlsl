@@ -122,8 +122,3 @@ GBufferOut OpaquePS(BoxPixel input)
     StreetFixtures(m, input.World.xz);
     return MatPackGround(m, input.World, flood);
 }
-
-float4 MirrorPS(BoxPixel input) : SV_Target
-{
-    return float4(input.Emissive.rgb + input.Color.rgb * 0.02, 1.0);
-}

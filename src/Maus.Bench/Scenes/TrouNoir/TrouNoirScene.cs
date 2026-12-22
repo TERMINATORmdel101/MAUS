@@ -8,7 +8,7 @@ using Maus.Bench.Scenes.Ville;
 namespace Maus.Bench.Scenes.TrouNoir;
 
 /// <summary>
-/// Benchmark 2.0, scène n° 2 : un trou noir et son disque d'accrétion. Hors de la passe normale, seulement par « --scene trounoir » :
+/// Benchmark 2.0, scène du trou noir : un trou noir et son disque d'accrétion. Hors de la passe normale, seulement par « --scene trounoir » :
 /// ni score, ni référence, ni texte traduit pour l'instant. La carte suit, pixel par pixel, la lumière courbée par la gravité
 /// (géodésiques de Schwarzschild) à travers un disque en volume ; le processeur simule à part le gaz du disque, qui en nourrit la
 /// densité. Répartition des fichiers et règles : PLAN.md.

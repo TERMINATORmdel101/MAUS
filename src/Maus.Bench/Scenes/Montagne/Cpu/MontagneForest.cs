@@ -6,9 +6,9 @@ namespace Maus.Bench.Scenes.Montagne.Cpu;
 /// La forêt de la vallée, placée une fois par le processeur au chargement, arbre par arbre, d'après le relief réel (le Khumbu) :
 /// sapins de l'Himalaya en majorité (faces nord, humides), pins bleus (faces sud sèches, plus bas), genévriers (faces sud et limite
 /// des arbres) et bouleaux sans feuilles (lisière des faces nord, fin novembre). Forêt fermée sous 4 000 m environ (plus haut sur les
-/// faces nord, plus bas et plus clair sur les faces sud), îlots d'arbres rabougris jusqu'à 250 m au-dessus, puis landes de
+/// faces nord, plus bas et plus clair sur les faces sud), îlots d'arbres rabougris jusqu'à 270 m au-dessus, puis landes de
 /// rhododendrons et de genévriers nains ; jamais sur les pentes de plus de 42°, dans les couloirs d'avalanche, les lits de torrent ni
-/// les alpages ; bosquets et clairières à plusieurs échelles. Au-dessus de la forêt, jusque vers 5 150 m, des arbres épars que
+/// les alpages ; bosquets et clairières à plusieurs échelles. Au-dessus de la forêt, jusque vers 5 200 m, des arbres épars que
 /// le survol voit de près (choix d'image : des arbres, plutôt que l'écologie exacte du massif) : bosquets des
 /// creux abrités et des versants frais, arbres isolés autour, de plus en plus rares et petits vers le haut ; jamais au-delà de 40°
 /// au pied (bosses du détail comprises), ni près de la neige, sous une paroi ou dans une ravine (<see cref="MontagneSoil"/>).

@@ -114,7 +114,10 @@ internal sealed class VilleRoute
 
         // Une vue d'ombre peut mettre la vue de sa lampe dans frame.Constants (niveaux de détail choisis depuis la lampe) : la caméra est gardée ici.
         var camera = frame.Constants;
-        cmd.ClearDepth(frame.Targets.ShadowAtlas, 1f);
+        if (frame.Targets.ShadowAtlas is { } common)
+        {
+            cmd.ClearDepth(common, 1f);
+        }
         var views = source.ShadowViewCount;
         for (var view = 0; view < views; view++)
         {

@@ -80,8 +80,8 @@ calculé pour elle de jour.
 - vent de fond (alizés, vents d'ouest, Hadley) et 40 tourbillons de Lamb et Oseen qui naissent, dérivent et meurent ;
 - déplacement des nuages sur toute la Terre (1 024 × 512), en semi-lagrangien, tous les 0,1 s : jusqu'à 600 km sur le film ;
 - 44 orages avec leurs enclumes ; leurs éclairs sont une fonction du temps seul, tirée de façon reproductible, 32 au plus envoyés.
-  Les orages 10 et 28 sont déplacés de 20° vers l'ouest après le tirage, hors du champ pendant tout le film : ils formaient une
-  colonne au centre de l'image vers 60 s. Ne pas changer la graine : tous les orages bougeraient.
+  Les orages 10 et 28 sont déplacés de 20° vers l'ouest après le tirage, hors du champ pendant tout le film : ils se rangeaient
+  sur une même ligne au sud de la Sardaigne et leurs nuages se confondaient. Ne pas changer la graine : tous les orages bougeraient.
 
 Le fil (`TerreCpuThread`) tourne à priorité abaissée, sur tous les cœurs sauf deux. Le rendu ne l'attend jamais, sauf en capture
 (`AcquireExact`, images reproductibles). Pendant la mesure, un retard se rattrape par paquets de 12 pas au plus, publiés un à un ;
@@ -120,19 +120,21 @@ cd src/Maus.Cli/bin/Release/net10.0-windows10.0.22621.0
 ```
 
 Jamais le plein écran pour un simple essai : il bloque le PC. `--capture` rend sans fenêtre et écrit des PNG ; autres options et
-règles communes dans `Scenes/Ville/PLAN.md`. Les shaders se compilent au lancement, pas avec `dotnet build` : après chaque
+règles communes dans `Scenes/Ville/PLAN.md`. Les shaders sont compilés en fabriquant MAUS (`dotnet build`, plusieurs minutes si un fichier commun change) : après chaque
 changement, refaire une capture.
 
 ## Mesures
 
 Release, 2560 × 1440, Direct3D 12, RTX 2080 Ti, capture hors écran avec `MAUS_TERRE_SANS=attente`, trois lancements, rien d'autre
-sur la machine, le 4/11/2026, **avant le clair de lune** : 56,0 ms à t = 5, 47,2 à 30, 42,4 à 60, 47,3 à 90 (18 à 24 images/s).
+sur la machine, **avant le clair de lune** : 56,0 ms à t = 5, 47,2 à 30, 42,4 à 60, 47,3 à 90 (18 à 24 images/s).
 
-- Depuis le clair de lune (21/12/2026), la nuit ne s'allège plus : en 1080p (Debug, indicatif), 47 ms de nuit comme de jour, 31 ms
+- Depuis le clair de lune, la nuit ne s'allège plus : en 1080p (Debug, indicatif), 47 ms de nuit comme de jour, 31 ms
   au coucher et au lever ; avant, 26 à 31 ms toute la nuit. Pas de nouvelle mesure en 1440p et Release.
 - À 3 rayons et 40 pas d'air : 23,7 / 21,4 / 18,6 / 20,8 ms. La scène vise plus de 33 ms par image sur cette carte, par un surcoût
   qui se voit : d'où 5 rayons et 64 pas. L'ombre des nuages dans l'air coûte environ 3 ms à t = 5.
 - Une capture qui attend le processeur affiche plus (jusqu'à 62 ms à t = 30) : ce n'est pas une mesure.
+- Chargement (Release) : 2 s. Mode léger (720p, Release) : 1,6 à 2,1 ms sur la RTX 2080 Ti, 33 à 39 ms sur la puce graphique d'un
+  Ryzen 9 9900X3D.
 - Huit images de suite : écart moyen d'une image à la suivante 0,4 à 1,5 niveau à t = 30, 3,0 à 3,6 à t = 60 (grain, éclairs).
 - Processeur, 10 fils sur 12 : un pas du vent environ 20 ms, 10 par seconde visés ; publication au plus 10 à 38 ms ; saut jusqu'à
   t = 90 en 3,7 s.

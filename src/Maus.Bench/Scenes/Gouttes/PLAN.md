@@ -143,13 +143,13 @@ cd src/Maus.Cli/bin/Release/net10.0-windows10.0.22621.0
 ```
 
 Jamais le plein écran pour un simple essai : il bloque le PC. `--capture` rend sans fenêtre et écrit des PNG ; autres options et
-règles communes dans `Scenes/Ville/PLAN.md`. Les shaders se compilent au lancement, pas avec `dotnet build` : après chaque
+règles communes dans `Scenes/Ville/PLAN.md`. Les shaders sont compilés en fabriquant MAUS (`dotnet build`, plusieurs minutes si un fichier commun change) : après chaque
 changement, refaire une capture.
 
 ## Mesures
 
 Release, 2560 × 1440, Direct3D 12, RTX 2080 Ti, capture hors écran (médiane de onze images, attente du processeur comprise), deux
-lancements aux images identiques, le 24/11/2026 :
+lancements aux images identiques :
 
 | Instant | Temps |
 |---|---|
@@ -187,7 +187,7 @@ lancements aux images identiques, le 24/11/2026 :
 - **Carrés dans les reflets** : flou large lu dans une carte trop grossière, ou niveaux réduits par simple moyenne. D'où une
   largeur de carte par flou et un filtre en tente.
 - **Scintillement** : le tirage fixe par pixel ramène l'écart d'une image à la suivante, dans une zone floue, de 26,9 à
-  5,4 niveaux sur 255 (4/11/2026).
+  5,4 niveaux sur 255.
 - **Tremblement** : les rayons viennent de `ViewRayDirection` (`common.hlsli`), pas de `RayDirection`, dont la matrice inversée
   s'arrondit autrement à chaque image (voir la note de la Terre).
 - **Rayon dispersé par une goutte floue** : il cherchait encore chaque impact et marchait finement (118 à 124 ms à t = 90 au tout

@@ -68,11 +68,11 @@ static const float3 SkyHorizon = float3(0.050, 0.044, 0.050);
 static const float3 SkyZenith = float3(0.021, 0.019, 0.025);
 static const float3 CityGlow = float3(0.048, 0.026, 0.030);
 
-// Lumière diffuse de l'air, d'après le ciel d'avant (plus sombre) : un ciel plus clair ne doit pas rendre la brume laiteuse.
+// Lumière diffuse de l'air, plus sombre que le ciel peint (SkyHorizon) : un ciel plus clair ne doit pas rendre la brume laiteuse.
 static const float3 AirSky = float3(0.033, 0.035, 0.044);
 
-// Brume vivante (21/12), en part de la brume de fond au sol : nappes basses au ras du sol, écharpes à mi-hauteur, surplus dans la
-// ruelle. Réglées sur capture.
+// Brume vivante, en part de la brume de fond au sol : nappes basses au ras du sol, écharpes à mi-hauteur, surplus dans la ruelle
+// (réglé à 0). Réglées sur capture.
 static const float MistClumpFloor = 0.05;
 static const float MistClumpRange = 0.9;
 static const float MistSheetForce = 5.0;
@@ -99,7 +99,7 @@ float TileNoise(float3 q)
 }
 
 // Amas de brume : deux octaves de bruit, emportées par le vent. Jamais un voile lisse : des trouées presque claires entre des amas
-// plus épais. Plus faibles qu'avant le 21/12 : les nappes et les écharpes portent maintenant l'essentiel de la brume proche.
+// plus épais. Faibles : les nappes et les écharpes portent l'essentiel de la brume proche.
 float MistClumps(float3 p)
 {
     float3 q = (p + Module0.xyz) * float3(1.0 / 21.0, 1.0 / 7.0, 1.0 / 26.0);
@@ -125,7 +125,7 @@ float MistSheets(float3 p)
 
 // Écharpes : de minces bandes de brume, longues dans le sens du vent, qui passent à mi-hauteur dans les cônes des lampadaires et devant
 // les enseignes. Elles ondulent en hauteur (torsion lente) et vont un peu plus vite que la brume de fond. Elles s'effacent sous les
-// têtes des lampadaires : un halo plus fort autour de la lampe referait le cône trop fort qu'on a retiré.
+// têtes des lampadaires : un halo plus fort autour de la lampe referait un cône trop fort.
 float MistScarves(float3 p)
 {
     if (p.y < 0.6 || p.y > 7.5)
@@ -400,8 +400,8 @@ float4 ResolvePS(FullscreenOut input) : SV_Target
 // Au-delà, la marche ne compte plus que la lumière diffuse de l'air : les sources lointaines sont mangées par la brume et le grain.
 static const float VolumeNear = 48.0;
 
-// Part de la brume dans les cônes des lampadaires et des lampes de mur, lue avec sa forme (nappes, écharpes) : ramène ces halos à
-// leur force d'avant le 21/12.
+// Part de la brume dans les cônes des lampadaires et des lampes de mur, lue avec sa forme (nappes, écharpes) : cette brume est plus
+// épaisse par endroits qu'une brume lisse, et ce facteur ramène ces halos à la force qu'ils auraient dans une brume lisse.
 static const float LampShaped = 0.6;
 static const float VolumeFar = 260.0;
 
@@ -774,8 +774,8 @@ float4 MarchPS(FullscreenOut input) : SV_Target
     MarchSegment(origin, direction, VolumeNear, min(span, VolumeFar), 12u, 1.6, 5u, jitter, spans, hits, next, scatter, transmittance);
     MarchSegment(origin, direction, VolumeFar, span, 4u, 1.0, 0u, jitter, spans, 0u, next, scatter, transmittance);
 
-    // Lampes de mur de la ruelle, hors du tampon : une à une, dans la brume avec sa forme lue à chaque échantillon. Pas de mise à
-    // l'échelle par l'extinction moyenne du rayon : elle compterait deux fois la brume plus épaisse (essai 1 du 21/12 : ruelle laiteuse),
+    // Lampes de mur de la ruelle, que la marche ne lit pas dans le tampon : une à une, dans la brume avec sa forme lue à chaque échantillon. Pas de mise à
+    // l'échelle par l'extinction moyenne du rayon : elle compterait deux fois la brume plus épaisse (la ruelle devenait laiteuse),
     // et la vapeur traversée en plus.
     scatter += LampScatter((uint)Module2.x, origin, direction, span, Module1.x * LampShaped, jitter, CameraPos, true);
     return float4(scatter, transmittance);

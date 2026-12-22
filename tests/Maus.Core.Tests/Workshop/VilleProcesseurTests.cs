@@ -145,7 +145,7 @@ public class VilleProcesseurTests(ITestOutputHelper output)
         }
     }
 
-    /// <summary>Les chiffres de coût, indicatifs (machine partagée, Debug ou Release selon la commande) : à lire dans la sortie du test.</summary>
+    /// <summary>Les chiffres de coût, indicatifs (ils dépendent du processeur et de ce qui tourne à côté, en Debug ou en Release selon la commande) : à lire dans la sortie du test.</summary>
     [Fact]
     public void Cost_figures_are_written_for_the_notes()
     {

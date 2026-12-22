@@ -1,4 +1,4 @@
-// Benchmark MAUS, gouttes : la vitre inclinée et l'eau posée dessus, vue comme une carte de hauteur d'eau. Une passe par image la
+// Benchmark MAUS, gouttes : la vitre inclinée et l'eau posée dessus, vue comme une carte de hauteur d'eau. Une passe par état neuf du processeur la
 // remplit (GouttesHeightPS) : gouttes du processeur (GouttesGlass : croissance, fusions, glissades) en calottes de sphère au contour
 // accroché et au pied arrondi, plus épaisses vers le bas, avec une queue quand elles glissent ; brume de gouttelettes de 0,04 à 0,3 mm
 // tirée ici en deux échelles, inégale, et voile des plus fines (rangé sous le verre nu en hauteur négative infime) ; balayés là où une

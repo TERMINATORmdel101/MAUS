@@ -8,10 +8,10 @@ using Maus.Bench.Scenes.Ville;
 namespace Maus.Bench.Scenes.Gouttes;
 
 /// <summary>
-/// Benchmark 2.0, scène n° 7 : gouttes d'eau en très gros plan, objectif macro. Hors de la passe normale, seulement par « --scene gouttes » :
+/// Benchmark 2.0, scène des gouttes : gouttes d'eau en très gros plan, objectif macro. Hors de la passe normale, seulement par « --scene gouttes » :
 /// ni score, ni référence, ni texte traduit pour l'instant. La carte suit la lumière pixel par pixel à travers l'eau et le verre, avec
-/// plusieurs rayons par pixel tirés sur la pupille (le fond) ; l'eau posée sur la vitre est une couche à part : carte de hauteur remplie à
-/// chaque image, suivie par huit rayons par pixel, floutée selon la distance du verre puis posée sur le fond. Le processeur simule la
+/// plusieurs rayons par pixel tirés sur la pupille (le fond) ; l'eau posée sur la vitre est une couche à part : carte de hauteur refaite à
+/// chaque état neuf du processeur, suivie par huit rayons par pixel, floutée selon la distance du verre puis posée sur le fond. Le processeur simule la
 /// surface de l'eau (équation des ondes) et les gouttes de la vitre (croissance, fusion, glissade). Répartition des fichiers : PLAN.md.
 /// </summary>
 internal sealed class GouttesScene : BenchScene
@@ -482,7 +482,7 @@ internal sealed class GouttesScene : BenchScene
     }
 }
 
-/// <summary>Constantes des gouttes (registre b1), dans l'ordre du cbuffer GouttesConstants de gouttes_common.hlsli.</summary>
+/// <summary>Constantes des gouttes (registre b1), dans l'ordre du cbuffer GouttesConstants de gouttes_constants.hlsli.</summary>
 [StructLayout(LayoutKind.Sequential)]
 internal readonly record struct GouttesConstants(
     Vector4 Lens,

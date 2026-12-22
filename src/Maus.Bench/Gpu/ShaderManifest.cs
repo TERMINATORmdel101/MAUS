@@ -49,7 +49,7 @@ internal static class ShaderManifest
         .. Both("ville_lens_film.hlsl", "ps_5_0", "DownFirstPS", "DownNextPS", "FlarePS", "FilmPS"),
 
         .. Both("ville_street.hlsl", "vs_5_0", "BoxVS"),
-        .. Both("ville_street.hlsl", "ps_5_0", "OpaquePS", "MirrorPS"),
+        .. Both("ville_street.hlsl", "ps_5_0", "OpaquePS"),
         .. Both("ville_buildings.hlsl", "vs_5_0", "KitVS", "KitShadowVS"),
         .. Both("ville_buildings.hlsl", "ps_5_0", "OpaquePS", "MirrorPS"),
         .. Both("ville_props.hlsl", "vs_5_0", "KitVS", "KitShadowVS"),

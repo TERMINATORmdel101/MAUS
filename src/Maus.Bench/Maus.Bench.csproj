@@ -1,11 +1,11 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <!--
-    Benchmark visuel de MAUS (demande du porteur, 06/10/2026) : environ 8 minutes de carte graphique (scènes calculées
-    image par image, DirectX 11 ou DirectX 12 au choix) puis 2 à 3 minutes de processeur (lancer de rayons sur tous les
-    cœurs, simulation physique, un seul cœur). Lancé par MAUS.exe avec l'option benchmark, dans un processus séparé :
-    un pilote graphique qui plante n'emporte pas MAUS. Vortice (Amer Koleci et contributeurs, licence MIT) donne accès
-    à Direct3D 11 et 12, DXGI, Direct2D, DirectWrite et WIC.
+    Benchmark visuel de MAUS : des scènes calculées image par image sur la carte graphique (DirectX 11 ou DirectX 12 au
+    choix, dont une à lancer de rayons), puis des calculs sur le processeur (lancer de rayons sur tous les cœurs,
+    puis sur un seul, et calcul vectoriel). Les scènes et leur durée dépendent de la suite en service (BenchmarkSuite). Lancé
+    par MAUS.exe avec l'option benchmark, dans un processus séparé : un pilote graphique qui plante n'emporte pas MAUS.
+    Vortice (Amer Koleci et contributeurs, licence MIT) donne accès à Direct3D 11 et 12, DXGI, Direct2D, DirectWrite et WIC.
   -->
   <PropertyGroup>
     <TargetFramework>net10.0-windows10.0.22621.0</TargetFramework>

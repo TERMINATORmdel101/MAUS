@@ -1,6 +1,6 @@
 // Benchmark MAUS, ville : la ruelle et les enseignes du trajet (module VilleAlley). Brique, sol mouillé, métal et néons, tout est calculé ici.
 // Hors du mode léger, ses lumières sont dans le tampon du module Lumières (t9, fin du tampon) : la passe 5 de ce module les éclaire avec
-// leurs ombres, et MirrorShade dans l'image du sol. En mode léger, LightAt, MirrorPS et ResolvePS les éclairent ici, comme avant.
+// leurs ombres, et MirrorShade dans l'image du sol. En mode léger, LightAt, MirrorPS et ResolvePS les éclairent ici, sans ombre portée.
 #include "ville_common.hlsli"
 #include "ville_contact.hlsli"
 #include "ville_lights.hlsli"

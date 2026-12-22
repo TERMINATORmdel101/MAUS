@@ -19,7 +19,7 @@ Un lent plan à hauteur d'épaule, sous une grosse averse : environ 135 m en 96 
 | 72 à 88 s | Le coin, en un seul panoramique, et l'entrée de la ruelle |
 | 88 à 96 s | La ruelle, étroite et sombre |
 
-- **Rien de faux à l'image** (« décisions E et F » dans le code) : aucune marque réelle, ni personnage, ni silhouette, ni voiture
+- **Rien de faux à l'image** : aucune marque réelle, ni personnage, ni silhouette, ni voiture
   garée ou détaillée, ni déchet. Enseignes inventées, en français, japonais ou anglais simples. La vie de la rue vient des feux de
   voitures lointains et flous, et des faisceaux de leurs phares (`VilleTraffic`).
 - **Un seul lieu fictif**, à la palette dominée par le blanc chaud (60 % des enseignes), pas une rue toute en néons.
@@ -380,9 +380,8 @@ Fonctionnement :
 
 ## Mesures
 
-RTX 2080 Ti, Release, Direct3D 12, capture hors écran, carte libre, deux lancements, le 21/12/2026. Elles datent d'avant le retrait de
-la charge de mesure du processeur ; elles étaient faites sans elle et sans l'attente (`MAUS_VILLE_SANS=charge,attente` ; aujourd'hui,
-`attente` suffit) :
+RTX 2080 Ti, Release, Direct3D 12, capture hors écran, carte libre, deux lancements. Elles ont été faites sans la charge de mesure du
+processeur (retirée depuis) et sans l'attente du pas exact (`MAUS_VILLE_SANS=charge,attente` ; aujourd'hui, `attente` suffit) :
 
 | Instant | 1920 × 1080 | 2560 × 1440 |
 |---|---|---|
@@ -392,18 +391,21 @@ la charge de mesure du processeur ; elles étaient faites sans elle et sans l'at
 | t = 90 (ruelle) | 17,4 à 17,5 ms | 29,3 ms |
 
 - La rue tient le coût visé ; la ruelle reste sous 33 ms (34 images/s).
-- Brume vivante et vapeur (21/12/2026) : + 6 à + 7,5 %, presque autant là où aucune vapeur ne se voit. La part de chacune n'a pas
+- Brume vivante et vapeur : + 6 à + 7,5 %, presque autant là où aucune vapeur ne se voit. La part de chacune n'a pas
   été mesurée.
-- Lumière volumique (4/11/2026, 1440p) : 7,5 à 9 ms dans la rue, 3 ms dans la ruelle.
-- L'attente du pas exact (4/11/2026) ajoutait environ 10 ms par image affichée dans la rue : ce n'est pas un coût de rendu.
+- Lumière volumique (1440p) : 7,5 à 9 ms dans la rue, 3 ms dans la ruelle.
+- L'attente du pas exact ajoutait environ 10 ms par image affichée dans la rue : ce n'est pas un coût de rendu.
 - Processeur : la durée d'un pas selon le nombre de fils est écrite en tête de `VilleCpuWorkload` (ordre de grandeur). Le test
   `Cost_figures_are_written_for_the_notes` la refait et l'écrit dans sa sortie.
-- Chargement : 5 à 6 s avec le cache (4/11/2026), 542 à 799 s à froid ; 165 s à froid en mode léger (21/12/2026).
+- Chargement (Release, shaders livrés déjà compilés) : 2 à 3 s ; 8 à 16 s la toute première fois, le temps que le pilote les
+  finisse. Compilés sur place, il en fallait 292 à 799.
+- Mode léger (720p, Release, sans attendre le processeur) : 4 ms par image sur la RTX 2080 Ti, 82 à 87 ms sur la puce graphique
+  d'un Ryzen 9 9900X3D. Même image à l'œil sur les deux, en Direct3D 11 et 12.
 - Mémoire (calculée, pas mesurée) : atlas d'ombres 256 Mo, matières environ 165 Mo ; en 1440p, 167 Mo pour les quatre traînées et
   l'image éclairée des reflets, 64 Mo pour `Mirror` et `MirrorDepth`.
-- Image (21/12/2026, 1080p, sept instants) : hors des panaches, la brume vivante n'éclaircit pas l'image (+ 0,3 niveau sur 255 au
+- Image (1080p, sept instants) : hors des panaches, la brume vivante n'éclaircit pas l'image (+ 0,3 niveau sur 255 au
   plus). Dans les panaches, l'écart d'une image à la suivante est de 2,5 à 3,5 niveaux sur 8 images, sans aller-retour.
-- Direct3D 11 (21/12/2026, t = 30 et 90) : sans erreur, écart moyen de 0,33 et 0,65 niveau avec Direct3D 12. Mode léger (720p,
+- Direct3D 11 (t = 30 et 90) : sans erreur, écart moyen de 0,33 et 0,65 niveau avec Direct3D 12. Mode léger (720p,
   mêmes instants) : sans erreur.
 
 ## Leçons
@@ -447,7 +449,8 @@ Air :
 
 Lumières et enseignes :
 
-- L'atlas commun donnait 3 cm par texel sous un lampadaire : d'où l'atlas de 8192, dessiné une seule fois.
+- L'atlas commun donnait 3 cm par texel sous un lampadaire : d'où l'atlas de 8192, dessiné une seule fois. L'atlas commun (`VilleTargets`)
+  n'existe qu'en mode léger.
 - Source d'une enseigne 0,3 m dessous, tournée vers le trottoir : sinon elle éclaire sa propre face. La lueur sur le mur part de
   8 cm du mur, en retrait de la face : sinon une limite d'ombre en biais la traverse.
 - Au loin, la première réduction du halo commun plafonne un tube fin, qui perd le sien : `VilleSigns` le dessine donc lui-même, un
@@ -475,9 +478,7 @@ Par ordre d'effet sur l'image :
    quelques signes.
 4. **Cadrage à t = 60** : une enseigne et un lampadaire se touchent à l'image ; un déplacement le long de z ne suffit pas.
 5. **Vapeur** absente de l'image dans le sol. Le ciel n'écrit pas de mouvement (aucune traînée vue sur 8 images).
-6. **Code** : `VilleBoxBatch` ne sert plus qu'au sol et compile pour lui un `MirrorPS` jamais dessiné ; l'atlas commun de
-   `VilleTargets` (4096, 64 Mo) est créé et vidé pour rien hors du mode léger, puisque `VilleLighting` a le sien ; un retard d'une
-   seconde lu d'un coup peut être compté comme un saut ; les unités de `Publish` sont comptées avec celles des pas ; `Prepare` n'a
+6. **Code** : un retard d'une seconde lu d'un coup peut être compté comme un saut ; les unités de `Publish` sont comptées avec celles des pas ; `Prepare` n'a
    pas de limite totale, alors que le chargement n'attend que 20 s.
 
 ## Non vérifié

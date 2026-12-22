@@ -7,7 +7,7 @@ namespace Maus.Bench.Scenes.Desert;
 /// <summary>
 /// La tempête selon le temps seul, jamais selon le processeur : front du mur de sable (haboob) qui avance contre la caméra, hauteur du
 /// mur, vent et poussière qui montent à mesure qu'il approche, soleil bas qui se voile. Mêmes valeurs dans les shaders (registre b0,
-/// Params0 à Params3 : voir <see cref="Constants"/>).
+/// Params0 à Params2 : voir <see cref="Constants"/>).
 /// </summary>
 internal static class DesertStorm
 {
@@ -40,7 +40,7 @@ internal static class DesertStorm
     /// <summary>Hauteur moyenne du mur (m) : il paraît grandir en approchant, et monte un peu.</summary>
     public static float WallTopAt(double time) => 950f + (300f * (float)(time / 96.0));
 
-    /// <summary>Force de la tempête autour de la caméra, de 0,1 au début à 0,9 à la fin : vent, poussière, voiles au sol.</summary>
+    /// <summary>Force de la tempête autour de la caméra, de 0,1 au début à 1 à la fin : vent, poussière, voiles au sol.</summary>
     public static float StrengthAt(double time)
     {
         var camera = DesertCamera.GroundPoint(time);

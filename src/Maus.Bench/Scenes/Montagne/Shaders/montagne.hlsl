@@ -1,7 +1,7 @@
 // Benchmark MAUS 2.0, « Aube en montagne » : une seule marche plein écran par pixel. Relief réel (altitudes en mètres, t0) affiné par
 // un bruit de détail près de la caméra ; roche, éboulis, pelouses et neige d'après des photographies CC0 (t1 à t6) ; forêt placée arbre par
 // arbre par le processeur (t9 à t14, montagne_foret.hlsl), touchée par les rayons, le sol assombri au pied de chaque arbre ; ombre vers le soleil marchée dans le relief, avec la courbure de la Terre (ombres longues, lumière qui descend des sommets) ;
-// ciel et air calculés par diffusion simple de Rayleigh et de Mie, avec l'ozone (mêmes coefficients que la Terre vue de l'orbite) ;
+// ciel et air calculés par diffusion simple de Rayleigh et de Mie, avec l'ozone (coefficients de la Terre vue de l'orbite, sauf le vert de l'ozone : 1,881e-3 ici, 1,3e-3 là-bas) ;
 // mer de nuages et neige soufflée en volume, d'après l'air du processeur (t7) ; voile d'altitude ; étoiles. Code original (GPL-3.0).
 #include "common.hlsli"
 
@@ -430,7 +430,7 @@ float4 AmbientPS(FullscreenOut input) : SV_Target
 // Direction du rayon tirée de la seule rotation de la vue (décalage de l'anticrénelage compris). RayDirection passe par
 // InvViewProj, inversée en float avec le plan proche à 1 m et le lointain à 150 km : la profondeur du point lointain s'y lit comme
 // 1 - 1/150 000 arrondi, l'erreur change à chaque image et l'image entière sautait d'un à deux pixels (tremblement).
-// ViewRayDirection est définie une seule fois, dans common.hlsli, pour toutes les scènes (même calcul qu'ici auparavant).
+// ViewRayDirection est définie une seule fois, dans common.hlsli, pour toutes les scènes.
 
 MountainOut MountainPS(FullscreenOut input)
 {
@@ -445,7 +445,7 @@ MountainOut MountainPS(FullscreenOut input)
 
     // 1. Marche dans le relief : pas proportionnels à la hauteur au-dessus du sol, puis dichotomie. tLow : dernier point de la
     //    marche avant que le rayon passe pour la première fois au ras du relief, à hauteur d'arbre (une crête frôlée, ou le
-    //    relief touché) ; la boucle reste aussi légère qu'avant la forêt.
+    //    relief touché) ; la boucle reste légère malgré la forêt.
     float t = 2.0;
     float tPrev = t;
     float hit = -1.0;
@@ -525,7 +525,7 @@ MountainOut MountainPS(FullscreenOut input)
         float3 n;
         float3 shadowFrom;
         // Ce qui distingue un arbre du sol dans la suite est donné par chaque branche, et la suite ne lit plus ni le rayon ni
-        // ce qu'a trouvé la traversée : rien de cela ne reste gardé pendant le calcul des matières. Mesuré le 21/12 : 1,2 ms
+        // ce qu'a trouvé la traversée : rien de cela ne reste gardé pendant le calcul des matières. Mesuré : 1,2 ms
         // de moins par image, forêt éteinte comprise ; la cause n'est pas établie (voir PLAN.md, « Arbres visibles »).
         bool isTree;
         float inner;

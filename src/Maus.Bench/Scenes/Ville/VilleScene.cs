@@ -5,7 +5,7 @@ using static Maus.Core.Localization.Texts;
 namespace Maus.Bench.Scenes.Ville;
 
 /// <summary>
-/// Benchmark 2.0, scène n° 8 : une ville sous la pluie, la nuit. Notée ou en démonstration selon la suite
+/// Benchmark 2.0, scène de la ville : une ville sous la pluie, la nuit. Notée ou en démonstration selon la suite
 /// (<see cref="Maus.Core.Workshop.Benchmark.BenchmarkSuite"/>), ou seule par « --scene ville ». Assemble les modules, la route par passes et le fil du processeur.
 /// Répartition des fichiers et règles : PLAN.md.
 /// </summary>

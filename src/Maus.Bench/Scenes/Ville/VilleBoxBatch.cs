@@ -4,20 +4,19 @@ using Maus.Bench.Gpu;
 
 namespace Maus.Bench.Scenes.Ville;
 
-/// <summary>Une boîte d'essai : centre, demi-tailles, couleur, lumière propre.</summary>
+/// <summary>Une boîte : centre, demi-tailles, couleur, lumière propre.</summary>
 [StructLayout(LayoutKind.Sequential)]
 internal readonly record struct VilleBox(Vector4 Center, Vector4 HalfSize, Vector4 Color, Vector4 Emissive);
 
 /// <summary>
-/// Échafaudage : un lot de boîtes dessinées en une fois, de quoi prouver la route avant la vraie géométrie. Chaque module
-/// le remplace par la sienne ; ce fichier et ville_boxes.hlsli disparaissent quand plus personne ne s'en sert.
+/// Un lot de boîtes dessinées en une fois (instances d'un même cube). Ne sert plus qu'au sol de la rue (chaussée et trottoirs) ;
+/// il n'est dessiné que dans la passe des matières, jamais dans l'image du sol.
 /// </summary>
 internal sealed class VilleBoxBatch : IDisposable
 {
     private readonly IndexedMesh _mesh;
     private readonly IBuffer _instances;
     private readonly IPipeline _opaque;
-    private readonly IPipeline _mirrored;
     private readonly IPipeline _shadow;
     private readonly int _count;
 
@@ -31,13 +30,10 @@ internal sealed class VilleBoxBatch : IDisposable
         VertexElement[] layout = [new("POSITION", 0, VertexFormat.Float3, 0), new("NORMAL", 0, VertexFormat.Float3, 12)];
         var vs = load.Shader(shaderFile, "BoxVS", "vs_5_0");
         _opaque = device.CreatePipeline(VilleLoad.Opaque(name, vs, load.Shader(shaderFile, "OpaquePS", "ps_5_0"), layout));
-        _mirrored = device.CreatePipeline(VilleLoad.Mirrored(name + " : dans le sol", vs, load.Shader(shaderFile, "MirrorPS", "ps_5_0"), layout));
         _shadow = device.CreatePipeline(VilleLoad.Shadow(name + " : ombres", vs, layout));
     }
 
     public void DrawOpaque(VilleFrame frame) => Draw(frame, _opaque);
-
-    public void DrawMirrored(VilleFrame frame) => Draw(frame, _mirrored);
 
     /// <summary>Passe 2 : la matrice de la lumière est déjà en b0 (voir <see cref="IVilleShadowSource"/>).</summary>
     public void DrawShadow(VilleFrame frame) => Draw(frame, _shadow);
@@ -47,7 +43,6 @@ internal sealed class VilleBoxBatch : IDisposable
         _mesh.Dispose();
         _instances.Dispose();
         _opaque.Dispose();
-        _mirrored.Dispose();
         _shadow.Dispose();
     }
 

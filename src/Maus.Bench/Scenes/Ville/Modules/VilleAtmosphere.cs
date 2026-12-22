@@ -14,9 +14,10 @@ namespace Maus.Bench.Scenes.Ville;
 /// la décroissance de chaque source est intégrée exactement sur chaque pas, sans pic de bruit près d'elle. Brume et pluie la diffusent,
 /// chacune avec sa loi : la brume vers l'avant (halos), la pluie aussi de côté (cônes sous les lampadaires). Un filtrage temporel
 /// (historique reprojeté, borné par le voisinage) la stabilise, puis une remontée en pleine résolution qui respecte les bords la pose.
-/// La ruelle, hors du tampon (PLAN.md), garde ses lampes de mur calculées une à une et une grille de lumière à elle.
+/// Les lumières de la ruelle sont en fin du tampon, mais ni la brume ni la pluie ne les y lisent (PLAN.md) : la ruelle garde ses lampes
+/// de mur calculées une à une et une grille de lumière à elle. Seule la vapeur les lit dans le tampon.
 /// Image dans le sol et mode léger : l'ancienne brume, lampes une à une et grille fixe de toutes les lumières, faite au chargement.
-/// Brume vivante (21/12, partout) : nappes basses au ras du sol, écharpes à mi-hauteur, plus de brume dans la ruelle. Vapeur (lumière
+/// Brume vivante, partout : nappes basses au ras du sol, écharpes à mi-hauteur. Vapeur (lumière
 /// volumique seulement, MAUS_VILLE_SANS=vapeur la retire) : quelques panaches sur des bouches réelles (<see cref="PlumeSources"/>),
 /// marchés à part sur le tronçon du rayon qui traverse leur boîte, éclairés par les mêmes sources que la brume.
 /// </summary>
@@ -45,8 +46,8 @@ internal sealed class VilleAtmosphere : IVilleModule, IVilleResolve, IVilleMirro
     private const float AirReach = 12f;
 
     /// <summary>
-    /// Part des sources du tampon dans la lumière volumique (la loi de diffusion porte déjà le 1 / 4π). Réglée sur capture : 1,6 au départ,
-    /// trois fois moins qu'au premier essai (cône du lampadaire trop fort dans la brume, fond de rue laiteux).
+    /// Part des sources du tampon dans la lumière volumique (la loi de diffusion porte déjà le 1 / 4π). Réglée sur capture : plus
+    /// forte, elle rend le cône du lampadaire trop fort dans la brume et le fond de la rue laiteux.
     /// </summary>
     private const float VolumeScale = 0.55f;
 
@@ -67,7 +68,7 @@ internal sealed class VilleAtmosphere : IVilleModule, IVilleResolve, IVilleMirro
     private const float HistoryKeep = 0.92f;
 
     /// <summary>
-    /// Taille de la marche dans l'air devant celle de l'image : la moitié. Essayé sur capture (4/11, 1440p) : aux trois quarts, 11 ms de
+    /// Taille de la marche dans l'air devant celle de l'image : la moitié. Essayé sur capture (1440p) : aux trois quarts, 11 ms de
     /// plus pour un écart moyen de 0,05 sur 255 et d'au plus 1,4 sur 255 par carré de 64 pixels, rien à l'œil ni au scintillement
     /// (--sequence 8) ; au quart, rien non plus. La lumière volumique est lisse, et la pose suit déjà les bords d'après la profondeur
     /// entière : plus de rayons ne servirait pas l'image.

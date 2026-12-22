@@ -1,4 +1,4 @@
-// Échafaudage (VilleBoxBatch en C#) : des boîtes pour prouver la route. Chaque module le remplace par sa vraie géométrie.
+// Boîtes instanciées (VilleBoxBatch en C#) : le sol de la rue, chaussée et trottoirs.
 #ifndef MAUS_VILLE_BOXES_HLSLI
 #define MAUS_VILLE_BOXES_HLSLI
 #include "ville_common.hlsli"

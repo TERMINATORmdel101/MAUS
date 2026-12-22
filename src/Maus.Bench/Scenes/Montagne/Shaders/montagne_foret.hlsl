@@ -444,10 +444,9 @@ float CrownRadius(Tree tr, float2 shape, float y)
 // dont la couronne la touche) : le pied de chaque arbre est assombri, il ne flotte pas. x : lumière du ciel gardée sous les
 // couronnes (1 hors de tout arbre). y : lumière du soleil gardée : le sol est à l'ombre sous la couronne, du côté opposé au
 // soleil et sur les flancs, pas du côté du soleil (rasant, il passe sous les branches).
-// L'ombre portée au-delà de la couronne n'est pas dessinée. Elle a été essayée de trois façons le 21/12 (marche de case en case
+// L'ombre portée au-delà de la couronne n'est pas dessinée. Elle a été essayée de trois façons (marche de case en case
 // vers le soleil ; arbres rangés d'avance dans les cases que leur ombre traverse ; cône simple) : chacune coûte environ 5 ms
-// par image dès qu'elle est là, quel que soit le travail fait (voir PLAN.md, « Arbres visibles »). Avant, la canopée était un milieu poreux
-// d'après la carte de couverture, sans ombre sous un arbre isolé.
+// par image dès qu'elle est là, quel que soit le travail fait (voir PLAN.md, « Arbres visibles »).
 float2 TreeFoot(float3 p, float3 sun)
 {
     int2 cell = (int2)floor((p.xz + Params3.z) / ForestBucket);

@@ -97,7 +97,7 @@ plus vif, étoiles 0,03 au plus ; seuil du halo 1,4. Albédo : neige fraîche 0,
   arrachée aux crêtes exposées au-dessus de 5 400 m, par rafales. Même résultat à tout nombre de fils (test).
 - **`MontagneCpuThread`** : priorité abaissée. Le rendu ne l'attend jamais, sauf en capture (`AcquireExact`, images
   reproductibles). Au-delà d'une seconde de retard, il rattrape à pas doublés. Il calcule 92 à 95 millions de cases par seconde
-  avec 10 fils ; le temps réel en demande 7,9 (4/11/2026). Son bilan s'affiche à la fin.
+  avec 10 fils ; le temps réel en demande 7,9. Son bilan s'affiche à la fin.
 - **`MontagneForest`**, une fois au chargement (0,6 s) : écologie par pixel du relief (altitude, exposition, pente, creux et
   bosses), puis au plus un arbre par case de 4 m. Hasards entiers et opérations exactes : la même forêt sur tous les PC et à tout
   nombre de fils (test).
@@ -124,13 +124,12 @@ cd src/Maus.Cli/bin/Release/net10.0-windows10.0.22621.0
 ```
 
 Jamais le plein écran pour un simple essai : il bloque le PC. `--capture` rend sans fenêtre et écrit des PNG ; autres options et
-règles communes dans `Scenes/Ville/PLAN.md`. Les shaders se compilent au lancement, pas avec `dotnet build` : après chaque
-changement, refaire une capture. Chargement : 9 s avec le cache des shaders, 33 s sans (4/11/2026).
+règles communes dans `Scenes/Ville/PLAN.md`. Les shaders sont compilés en fabriquant MAUS (`dotnet build`, plusieurs minutes si un fichier commun change) : après chaque
+changement, refaire une capture. Chargement (Release, shaders livrés déjà compilés) : 1 à 2 s.
 
 ## Mesures
 
-RTX 2080 Ti, Direct3D 12, capture hors écran avec `MAUS_MONTAGNE_SANS=attente`, compilation **Debug**, deux lancements, le
-21/12/2026 :
+RTX 2080 Ti, Direct3D 12, capture hors écran avec `MAUS_MONTAGNE_SANS=attente`, compilation **Debug**, deux lancements :
 
 | Instant | 1920 × 1080 | 2560 × 1440 |
 |---|---|---|
@@ -139,11 +138,13 @@ RTX 2080 Ti, Direct3D 12, capture hors écran avec `MAUS_MONTAGNE_SANS=attente`,
 | t = 55 | 32,6 à 32,9 ms | 50,9 ms |
 | t = 80 | 31,2 à 31,3 ms | 47,6 à 47,8 ms |
 
-- En Release et 1440p, dernière mesure le 24/11/2026, avant les matières et les arbres épars : 28,0 à 28,2 / 44,6 à 45,9 / 43,9 à
+- En Release et 1440p, dernière mesure faite avant les matières et les arbres épars : 28,0 à 28,2 / 44,6 à 45,9 / 43,9 à
   44,2 / 37,3 à 37,4 ms à t = 5 / 30 / 60 / 90. La nuit restait donc sous les 33 ms visés sur cette carte.
-- Arbres épars : + 5 à + 7,5 % (21/12/2026). Première forêt : + 1 à 3 ms environ (24/11/2026).
+- Arbres épars : + 5 à + 7,5 %. Première forêt : + 1 à 3 ms environ.
 - Six images de suite à t = 40 et 80 : la zone des arbres change de 3,1 à 4,6 niveaux sur 255 d'une image à la suivante, le relief
   sans arbre de 1,8 à 2,5. Aucun arbre n'apparaît ni ne disparaît sur les morceaux regardés.
+- Mode léger (720p, Release) : 9 à 14 ms sur la RTX 2080 Ti, 123 à 198 ms sur la puce graphique d'un Ryzen 9 9900X3D, soit 5 à 8
+  images/s : c'est la plus lourde des trois scènes livrées sur une carte intégrée.
 - Direct3D 11 : une capture à t = 80 avant les arbres épars, sans erreur (écart moyen de 1,9 niveau avec Direct3D 12).
 
 ## Valeurs que le code compilé garde à la fois
@@ -151,7 +152,7 @@ RTX 2080 Ti, Direct3D 12, capture hors écran avec `MAUS_MONTAGNE_SANS=attente`,
 Le coût de `MountainPS` ne suit pas seulement le travail fait : il suit surtout le nombre de valeurs que le code compilé garde à
 la fois (registres temporaires, `dcl_temps`, lus avec `fxc /Fc`).
 
-- Repères du 21/12/2026, avant les arbres épars : 31 registres, 10 715 instructions, 56 lectures de texture. Un essai à 34
+- Repères pris avant les arbres épars : 31 registres, 10 715 instructions, 56 lectures de texture. Un essai à 34
   registres coûtait 4 ms de plus par image, même quand le code des matières ne s'exécutait jamais.
 - D'où la forme de `Material` : photographies réduites tout de suite à quelques nombres, une matière après l'autre, chacune avec
   son poids calculé juste avant de servir.

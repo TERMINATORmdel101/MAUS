@@ -33,8 +33,14 @@ internal sealed class VilleTargets : IDisposable
         MirrorDepth = device.CreateTexture(TextureDesc.DepthTarget(mirror.Width, mirror.Height, "Ville : profondeur dans le sol"));
         HalfA = device.CreateTexture(TextureDesc.Target(half.Width, half.Height, PixelFormat.Rgba16Float, "Ville : demi-image A"));
         HalfB = device.CreateTexture(TextureDesc.Target(half.Width, half.Height, PixelFormat.Rgba16Float, "Ville : demi-image B"));
-        ShadowAtlasSize = light ? 2048 : 4096;
-        ShadowAtlas = device.CreateTexture(TextureDesc.DepthTarget(ShadowAtlasSize, ShadowAtlasSize, "Ville : atlas des ombres"));
+
+        // Atlas d'ombres commun : seulement en mode léger, où le module des lumières s'en sert. Sinon il a le sien (8192), et celui-ci
+        // ne servirait à rien (64 Mo).
+        if (light)
+        {
+            ShadowAtlasSize = 2048;
+            ShadowAtlas = device.CreateTexture(TextureDesc.DepthTarget(ShadowAtlasSize, ShadowAtlasSize, "Ville : atlas des ombres"));
+        }
     }
 
     public RenderSize Size { get; }
@@ -69,9 +75,11 @@ internal sealed class VilleTargets : IDisposable
     /// <summary>Seconde demi-image libre, dans les mêmes conditions.</summary>
     public ITexture HalfB { get; }
 
+    /// <summary>Côté de l'atlas d'ombres commun ; 0 hors du mode léger, où il n'existe pas.</summary>
     public int ShadowAtlasSize { get; }
 
-    public ITexture ShadowAtlas { get; }
+    /// <summary>Atlas d'ombres commun, mode léger seulement (nul sinon : le module des lumières a le sien).</summary>
+    public ITexture? ShadowAtlas { get; }
 
     /// <summary>
     /// La caméra symétrique élargie au bord de garde : le cadre de l'écran tombe sur <see cref="MirrorWindow"/> de l'image dans le sol, le
@@ -121,6 +129,6 @@ internal sealed class VilleTargets : IDisposable
         MirrorDepth.Dispose();
         HalfA.Dispose();
         HalfB.Dispose();
-        ShadowAtlas.Dispose();
+        ShadowAtlas?.Dispose();
     }
 }

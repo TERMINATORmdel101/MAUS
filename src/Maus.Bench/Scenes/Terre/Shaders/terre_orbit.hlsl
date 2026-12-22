@@ -525,7 +525,7 @@ float3 Trace(float3 ro, float3 rd, float jitter, float3 sun)
 // Direction du rayon tirée de la seule rotation de la vue. RayDirection passe par InvViewProj, inversée en float avec la caméra à
 // 6 760 km du centre et le plan lointain à 40 000 km : la profondeur du point lointain s'y lit comme 1 - 1/40 000 arrondi, l'erreur
 // change à chaque image et l'image entière sautait d'un à deux pixels (tremblement). Ici, ni position ni profondeur n'interviennent.
-// ViewRayDirection est définie une seule fois, dans common.hlsli, pour toutes les scènes (même calcul qu'ici auparavant).
+// ViewRayDirection est définie une seule fois, dans common.hlsli, pour toutes les scènes.
 
 SceneOut TerrePS(FullscreenOut input)
 {

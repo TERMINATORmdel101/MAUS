@@ -23,7 +23,7 @@ internal static class TerreCamera
 
     /// <summary>
     /// Avance sur la trace (secondes de film) : la caméra part 4,4° plus loin sur le même grand cercle, pour que les lumières de
-    /// l'Espagne et du Maroc arrivent au milieu de la nuit, raccourcie le 21/12/2026 (la nuit durait près d'une minute sur 96 s).
+    /// l'Espagne et du Maroc arrivent au milieu de la nuit, qui va d'environ 30 s à 70 s sur 96 s.
     /// </summary>
     public const double TrackLead = 8.0;
 

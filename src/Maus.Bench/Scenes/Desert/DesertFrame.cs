@@ -120,7 +120,7 @@ internal sealed class DesertTargets : IDisposable
 
     public ITexture Noise { get; }
 
-    /// <summary>Voiles au sol venus du processeur (grains par case, hauteur moyenne), écrits par <see cref="DesertAir"/>.</summary>
+    /// <summary>Voiles au sol venus du processeur (part de grains en saltation, part de grains fins en suspension), écrits par <see cref="DesertAir"/>.</summary>
     public ITexture Veil { get; }
 
     public void Dispose()

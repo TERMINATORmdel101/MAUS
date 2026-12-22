@@ -78,11 +78,13 @@ internal sealed class VilleLighting : IVilleModule, IVilleCompute, IVilleShadowS
 
         _count = lights.Count;
 
-        // Atlas à lui : l'atlas commun (VilleTargets, 4096) laisse 3 cm par texel sous un lampadaire ; ici 1024 texels par lampe et 512 par
-        // vitrine. Dessiné une seule fois : il ne coûte que sa mémoire (256 Mo) et ses lectures. En mode léger, l'atlas commun (2048) suffit.
+        // Atlas à lui : un atlas de 4096 laisserait 3 cm par texel sous un lampadaire ; ici 1024 texels par lampe et 512 par vitrine.
+        // Dessiné une seule fois : il ne coûte que sa mémoire (256 Mo) et ses lectures. En mode léger, l'atlas commun (VilleTargets, 2048)
+        // suffit.
         var atlasSize = VilleShadowView.AtlasSize(light);
-        _ownAtlas = atlasSize != load.Targets.ShadowAtlasSize;
-        _atlas = _ownAtlas ? device.CreateTexture(TextureDesc.DepthTarget(atlasSize, atlasSize, "Ville : atlas des ombres fines")) : load.Targets.ShadowAtlas;
+        var common = load.Targets.ShadowAtlas;
+        _ownAtlas = common is null || atlasSize != load.Targets.ShadowAtlasSize;
+        _atlas = _ownAtlas ? device.CreateTexture(TextureDesc.DepthTarget(atlasSize, atlasSize, "Ville : atlas des ombres fines")) : common;
         _shadowViews = VilleShadowView.Create(eyes, atlasSize);
         var matrices = new Vector4[_shadowViews.Length * VilleShadowView.RowsPerView];
         for (var i = 0; i < _shadowViews.Length; i++)
@@ -729,7 +731,7 @@ internal static class VilleAlleyLighting
 
     /// <summary>
     /// Portée dans le tampon, rapportée à celle de la ruelle : la ruelle s'éteignait en (1 - d²/r²)², le tampon en (1 - d⁴/r⁴)², plus
-    /// large ; à 0,85 de la portée, la lumière garde à peu près sa forme d'avant (le sol de la ruelle prenait 10 niveaux de plus sur 255).
+    /// large ; à 0,85 de la portée, la lumière garde à peu près la forme que lui donnait l'extinction de la ruelle seule.
     /// </summary>
     public const float ReachScale = 0.85f;
 

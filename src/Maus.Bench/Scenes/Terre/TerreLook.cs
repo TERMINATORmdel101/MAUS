@@ -6,7 +6,7 @@ namespace Maus.Bench.Scenes.Terre;
 
 /// <summary>
 /// Étalonnage de la Terre vue de l'orbite. L'exposition ne dépend que du temps, comme un photographe qui ouvre à la tombée de la
-/// nuit : la nuit, l'appareil pose environ 60 fois plus longtemps (lumières des villes, lueur de l'air, étoiles). Le film reprend
+/// nuit : la nuit, l'appareil pose 45 fois plus longtemps (lumières des villes, lueur de l'air, étoiles). Le film reprend
 /// le shader de la ville avec une balance neutre.
 /// </summary>
 internal static class TerreLook

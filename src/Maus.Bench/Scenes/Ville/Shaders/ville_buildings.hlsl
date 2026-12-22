@@ -358,7 +358,7 @@ float3 ShopRadiance(KitPixel p, float2 size, float kind)
     // Lumière : plus forte en haut et près de la vitrine ; les boutiques feutrées ont des flaques de lumière sous leurs suspensions.
     float height01 = saturate((hit.y - floorY) / 3.0);
     float light = bright ? lerp(0.55, 1.0, height01) * lerp(1.0, 0.7, saturate(hit.z / depth)) : lerp(0.3, 0.8, height01 * height01) + (kind == 1.0 ? 0.1 : 0.6) * near;
-    // Exposée un cran sous la vitrine d'avant : seuls les tubes du plafond saturent, les rayons gardent leur détail.
+    // Exposée un cran sous la vitrine : seuls les tubes du plafond saturent, les rayons gardent leur détail.
     return albedo * tone * 0.42 * light + emit;
 }
 

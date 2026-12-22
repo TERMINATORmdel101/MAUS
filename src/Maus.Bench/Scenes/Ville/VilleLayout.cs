@@ -80,7 +80,7 @@ internal sealed class VilleLayout
     /// <summary>Part des parcelles sans aucune enseigne.</summary>
     private const float BareLots = 0.25f;
 
-    /// <summary>Part des enseignes en drapeau : 40 à 50 % demandés.</summary>
+    /// <summary>Part des enseignes en drapeau parmi les enseignes de la rue.</summary>
     private const float AcrossSigns = 0.45f;
 
     // Les trois enseignes en drapeau du trottoir côté x positif, sous lesquelles passe la caméra, entre t = 50 et t = 75 (voir PLAN.md).

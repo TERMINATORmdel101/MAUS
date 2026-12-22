@@ -5,7 +5,7 @@ using Maus.Bench.Scenes.Ville;
 namespace Maus.Bench.Scenes.Desert;
 
 /// <summary>
-/// Benchmark 2.0, scène n° 6 : désert et tempête de sable, 96 s. Hors de la passe normale, seulement par « --scene desert » : ni score,
+/// Benchmark 2.0, scène du désert : désert et tempête de sable, 96 s. Hors de la passe normale, seulement par « --scene desert » : ni score,
 /// ni référence, ni texte traduit pour l'instant. Route d'une image : voiles du processeur vers la carte, sol et ciel (marche sur les
 /// dunes), air (poussière, mur de sable, voiles), puis l'anticrénelage commun ; objectif, grains devant l'objectif, film ; halo et image
 /// finale communs. Répartition des fichiers et règles : PLAN.md.
