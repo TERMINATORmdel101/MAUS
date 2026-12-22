@@ -277,8 +277,8 @@ public class MemoryDetailsTests
             [0x50214] = 28 | (4 << 8) | (16 << 16),
             [0x50218] = 48,
             [0x50230] = 65535,
-            [0x50260] = 0x00C00138,
-            [0x50264] = 884 | (480 << 16),
+            [0x50260] = 884 | (480 << 16),
+            [0x50264] = 0x00C00138,
             [0x502A4] = 0,
             [0x5012C] = 1 << 28,
             [0x50050] = 0x87654321,
@@ -350,6 +350,59 @@ public class MemoryDetailsTests
         Assert.Contains(ddr4.Timings, t => t.Key == "tTRCPAGE");
         Assert.Equal(2, ddr4.Timings.Single(t => t.Key == "tWRWRSD").Clocks);
         Assert.Contains("BGS désactivé · BGS Alt désactivé", MemoryDetails.ToText(new MemoryDetailReport([], ddr4, null, [])), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(0x50210u, "tFAW", 7, 0, 6)]
+    [InlineData(0x50218u, "tWR", 7, 0, 6)]
+    [InlineData(0x50220u, "tRDRDSCL", 29, 24, 27)]
+    [InlineData(0x50224u, "tWRWRSCL", 29, 24, 29)]
+    [InlineData(0x50228u, "tRDWR", 13, 8, 12)]
+    [InlineData(0x50250u, "tSTAG", 26, 16, 23)]
+    [InlineData(0x50258u, "tPHYRDL", 23, 16, 21)]
+    [InlineData(0x50258u, "tPHYWRL", 15, 8, 12)]
+    public void Each_field_has_the_width_of_its_memory_type(uint register, string key, int ddr5High, int low, int ddr4High)
+    {
+        var smn = new FakeSmn();
+        smn.Registers[register] = uint.MaxValue;
+        int Widest(int high) => (1 << (high - low + 1)) - 1;
+
+        Assert.Equal(Widest(ddr5High), ZenMemoryController.ReadTimings(smn, ddr5: true)!.Timings.Single(t => t.Key == key).Clocks);
+
+        smn.Registers[0x50200] = 54;
+        Assert.Equal(Widest(ddr4High), ZenMemoryController.ReadTimings(smn, ddr5: false)!.Timings.Single(t => t.Key == key).Clocks);
+    }
+
+    [Theory]
+    [InlineData(1u, 0u, 884, 560, 420)] // premier emplacement garni
+    [InlineData(0u, 1u, 700, 400, 300)] // second emplacement garni : le premier registre n'est pas le sien
+    [InlineData(1u, 1u, 884, 560, 420)] // les deux
+    public void Ddr5_refresh_times_come_from_the_first_populated_slot(uint slot1, uint slot2, int rfc, int rfc2, int rfcsb)
+    {
+        var smn = new FakeSmn();
+        smn.Registers[0x50000] = slot1;
+        smn.Registers[0x50008] = slot2;
+        smn.Registers[0x50260] = 884 | (560 << 16);
+        smn.Registers[0x50268] = 700 | (400 << 16);
+        smn.Registers[0x502C0] = 420;
+        smn.Registers[0x502C8] = 300;
+
+        var timings = ZenMemoryController.ReadTimings(smn, ddr5: true)!.Timings;
+        int? T(string key) => timings.Single(t => t.Key == key).Clocks;
+        Assert.Equal((rfc, rfc2, rfcsb), (T("tRFC"), T("tRFC2"), T("tRFCsb")));
+    }
+
+    [Fact]
+    public void Ddr5_refresh_times_fall_back_to_the_first_programmed_register_when_the_slot_has_none()
+    {
+        var smn = new FakeSmn();
+        smn.Registers[0x50260] = 0;
+        smn.Registers[0x50268] = 700 | (400 << 16);
+        smn.Registers[0x502C4] = 300;
+
+        var timings = ZenMemoryController.ReadTimings(smn, ddr5: true)!.Timings;
+        Assert.Equal(700, timings.Single(t => t.Key == "tRFC").Clocks);
+        Assert.Equal(300, timings.Single(t => t.Key == "tRFCsb").Clocks);
     }
 
     [Theory]

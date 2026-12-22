@@ -30,8 +30,9 @@ public sealed record MemorySnapshot
     private const string ZenClockKey = "MCLK";
 
     /// <summary>
-    /// À augmenter quand la lecture d'une valeur change. 1 : décembre 2026, registres propres à la DDR5 et positions de huit tables
-    /// d'horloges des Ryzen (<see cref="ZenMemoryController"/>).
+    /// À augmenter quand la lecture d'une valeur change. 1 : décembre 2026, sur les Ryzen (<see cref="ZenMemoryController"/>) :
+    /// registres propres à la DDR5, tRFC et tRFCsb du premier emplacement garni en DDR5, largeurs de sept délais en DDR4, positions de
+    /// huit tables d'horloges.
     /// </summary>
     private const int CurrentReadingRules = 1;
 

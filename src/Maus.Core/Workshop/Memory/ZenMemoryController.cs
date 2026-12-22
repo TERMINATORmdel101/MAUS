@@ -60,6 +60,7 @@ public static class ZenMemoryController
     private readonly record struct Field(uint Register, string Key, TimingGroup Group, int High, int Low, int? Ddr5High = null, bool Ddr4Only = false);
 
     // Différences entre DDR4 et DDR5 : ZenStates-Core, DDR4Dictionary.cs, DDR5Dictionary.cs et Ddr5Timings.cs (relevé le 22/12/2026).
+    // Largeurs en DDR4 recoupées le même jour avec CoreFreq (x86_64/amd_reg.h, https://github.com/cyring/CoreFreq), qui donne les mêmes.
 
     private static readonly Field[] Common =
     [
@@ -71,13 +72,13 @@ public static class ZenMemoryController
         new(0x50208, "tRC", TimingGroup.Primary, 7, 0),
         new(0x5020C, "tRRDS", TimingGroup.Secondary, 4, 0),
         new(0x5020C, "tRRDL", TimingGroup.Secondary, 12, 8),
-        new(0x50210, "tFAW", TimingGroup.Secondary, 7, 0),
+        new(0x50210, "tFAW", TimingGroup.Secondary, 6, 0, Ddr5High: 7),
         new(0x50214, "tWTRS", TimingGroup.Secondary, 12, 8),
         new(0x50214, "tWTRL", TimingGroup.Secondary, 22, 16),
-        new(0x50218, "tWR", TimingGroup.Secondary, 7, 0),
+        new(0x50218, "tWR", TimingGroup.Secondary, 6, 0, Ddr5High: 7),
         new(0x5020C, "tRTP", TimingGroup.Secondary, 28, 24),
         new(0x50214, "tCWL", TimingGroup.Secondary, 5, 0),
-        new(0x50220, "tRDRDSCL", TimingGroup.Tertiary, 29, 24),
+        new(0x50220, "tRDRDSCL", TimingGroup.Tertiary, 27, 24, Ddr5High: 29),
         new(0x50224, "tWRWRSCL", TimingGroup.Tertiary, 29, 24),
         new(0x50220, "tRDRDSC", TimingGroup.Tertiary, 19, 16),
         new(0x50220, "tRDRDSD", TimingGroup.Tertiary, 11, 8),
@@ -85,18 +86,18 @@ public static class ZenMemoryController
         new(0x50224, "tWRWRSC", TimingGroup.Tertiary, 19, 16),
         new(0x50224, "tWRWRSD", TimingGroup.Tertiary, 11, 8, Ddr5High: 13),
         new(0x50224, "tWRWRDD", TimingGroup.Tertiary, 3, 0),
-        new(0x50228, "tRDWR", TimingGroup.Tertiary, 13, 8),
+        new(0x50228, "tRDWR", TimingGroup.Tertiary, 12, 8, Ddr5High: 13),
         new(0x50228, "tWRRD", TimingGroup.Tertiary, 3, 0),
         new(0x50254, "tCKE", TimingGroup.Tertiary, 28, 24),
         new(0x50254, "tXP", TimingGroup.Tertiary, 5, 0),
-        new(0x50250, "tSTAG", TimingGroup.Tertiary, 26, 16),
+        new(0x50250, "tSTAG", TimingGroup.Tertiary, 23, 16, Ddr5High: 26),
         new(0x50234, "tMOD", TimingGroup.Tertiary, 13, 8),
         new(0x50234, "tMRD", TimingGroup.Tertiary, 5, 0),
         new(0x50234, "tMODPDA", TimingGroup.Tertiary, 29, 24),
         new(0x50234, "tMRDPDA", TimingGroup.Tertiary, 21, 16),
         new(0x50258, "tPHYWRD", TimingGroup.Tertiary, 26, 24),
-        new(0x50258, "tPHYWRL", TimingGroup.Tertiary, 15, 8),
-        new(0x50258, "tPHYRDL", TimingGroup.Tertiary, 23, 16),
+        new(0x50258, "tPHYWRL", TimingGroup.Tertiary, 12, 8, Ddr5High: 15),
+        new(0x50258, "tPHYRDL", TimingGroup.Tertiary, 21, 16, Ddr5High: 23),
         new(0x5021C, "tTRCPAGE", TimingGroup.Tertiary, 31, 20, Ddr4Only: true),
     ];
 
@@ -110,12 +111,12 @@ public static class ZenMemoryController
         new(0x5021C, "tPPD", TimingGroup.Tertiary, 2, 0),
     ];
 
-    /// <summary>Canaux mémoire actifs (numéro et décalage de leur bloc de registres).</summary>
-    public static IReadOnlyList<(int Index, uint Offset)> Channels(ISmnReader smn)
+    /// <summary>Canaux mémoire actifs : numéro, décalage de leur bloc de registres, emplacements garnis.</summary>
+    public static IReadOnlyList<(int Index, uint Offset, bool Dimm1, bool Dimm2)> Channels(ISmnReader smn)
     {
         ArgumentNullException.ThrowIfNull(smn);
 
-        var channels = new List<(int, uint)>();
+        var channels = new List<(int, uint, bool, bool)>();
         for (var i = 0; i < MaxChannels; i++)
         {
             var offset = (uint)i << 20;
@@ -124,7 +125,7 @@ public static class ZenMemoryController
             var dimm2 = (smn.Read(offset | 0x50008) & 1) != 0;
             if (!disabled && (dimm1 || dimm2))
             {
-                channels.Add((i, offset));
+                channels.Add((i, offset, dimm1, dimm2));
             }
         }
 
@@ -142,7 +143,7 @@ public static class ZenMemoryController
             return null;
         }
 
-        var offset = channels[0].Offset;
+        var (_, offset, dimm1, dimm2) = channels[0];
         uint Reg(uint register) => smn.Read(offset | register);
         var ratioRegister = Reg(0x50200);
         // Rapport × BCLK (100 MHz supposés) : DDR5 en centièmes, DDR4 en tiers.
@@ -167,18 +168,22 @@ public static class ZenMemoryController
         timings.Add(new MemoryTiming("tWRPRE", TimingGroup.Tertiary, wrpre));
         timings.Add(new MemoryTiming("tRDPRE", TimingGroup.Tertiary, rdpreRaw < 2 ? rdpreRaw + 1 : rdpreRaw));
 
-        // Rafraîchissement : un des registres porte la vraie valeur, les autres la valeur par défaut.
+        // Rafraîchissement : en DDR5, un registre par rang de barrette (rangs 0 et 1 dans le premier emplacement, 2 et 3 dans le second).
+        // Celui d'un rang inutilisé peut contenir autre chose que sa valeur par défaut : le registre du premier emplacement garni fait foi,
+        // et le premier registre rempli ne sert qu'à défaut (ZenStates-Core, Ddr5Timings.cs et BaseDramTimings.cs, relevé le 22/12/2026).
+        uint OfPopulatedSlot(uint[] ranks, uint unset = 0) =>
+            dimm1 && ranks[0] != 0 ? ranks[0] : dimm2 && ranks[2] != 0 ? ranks[2] : ranks.FirstOrDefault(v => v != 0 && v != unset);
         double Ns(int clocks) => Math.Round(clocks * 1000.0 / mclk, 1);
         if (ddr5)
         {
-            var rfc = new uint[] { Reg(0x50260), Reg(0x50264), Reg(0x50268), Reg(0x5026C) }.FirstOrDefault(v => v != 0 && v != 0x00C00138);
+            var rfc = OfPopulatedSlot([Reg(0x50260), Reg(0x50264), Reg(0x50268), Reg(0x5026C)], unset: 0x00C00138);
             if (rfc != 0)
             {
                 timings.Add(new MemoryTiming("tRFC", TimingGroup.Secondary, (int)Bits(rfc, 15, 0), Ns((int)Bits(rfc, 15, 0))));
                 timings.Add(new MemoryTiming("tRFC2", TimingGroup.Secondary, (int)Bits(rfc, 31, 16), Ns((int)Bits(rfc, 31, 16))));
             }
 
-            var rfcsb = new uint[] { Reg(0x502C0), Reg(0x502C4), Reg(0x502C8), Reg(0x502CC) }.Select(v => (int)Bits(v, 10, 0)).FirstOrDefault(v => v != 0);
+            var rfcsb = (int)OfPopulatedSlot([.. new uint[] { Reg(0x502C0), Reg(0x502C4), Reg(0x502C8), Reg(0x502CC) }.Select(v => Bits(v, 10, 0))]);
             if (rfcsb != 0)
             {
                 timings.Add(new MemoryTiming("tRFCsb", TimingGroup.Secondary, rfcsb, Ns(rfcsb)));
@@ -186,6 +191,7 @@ public static class ZenMemoryController
         }
         else
         {
+            // Un des deux registres porte la vraie valeur, l'autre la valeur par défaut.
             var r0 = Reg(0x50260);
             var r1 = Reg(0x50264);
             var rfc = r0 != r1 ? (r0 != 0x21060138 ? r0 : r1) : r0;

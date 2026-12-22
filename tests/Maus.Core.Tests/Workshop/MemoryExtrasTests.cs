@@ -88,6 +88,18 @@ public class MemoryExtrasTests
     }
 
     [Fact]
+    public void An_older_ddr4_ryzen_snapshot_also_says_it_was_read_otherwise()
+    {
+        static MemorySnapshot Ryzen(int trdwr, DateTimeOffset at) => MemorySnapshot.From(new MemoryDetailReport([], new LiveMemoryTimings(false, [0], 1800, 3600,
+            [new MemoryTiming("tRDWR", TimingGroup.Tertiary, trdwr)],
+            new ControllerSettings(false, false, true, false, false, "normal"), false), null, []), Slots, null, at);
+
+        var now = Ryzen(9, Monday.AddHours(1));
+        Assert.Contains("version précédente de MAUS", MemorySnapshot.Describe(Ryzen(41, Monday) with { ReadingRules = 0 }, now), StringComparison.Ordinal);
+        Assert.DoesNotContain("version précédente", MemorySnapshot.Describe(Ryzen(41, Monday), now), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Store_keeps_the_latest_snapshots_newest_first()
     {
         var directory = Path.Combine(Path.GetTempPath(), "maus-tests", Guid.NewGuid().ToString("N"));
