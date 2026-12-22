@@ -70,15 +70,15 @@ The rest of this page is in French, except the [code signing policy](#code-signi
 
 ## Captures d'écran
 
-**Accueil simple** : un bouton pour savoir si votre PC va bien. Les constats montrés ici sont des exemples. Les images de cette partie datent d'avant la 0.8.9 : quelques textes et boutons ont changé depuis.
+**Accueil simple** : un bouton pour savoir si votre PC va bien. Les constats montrés ici sont des exemples.
 
-![Nouvel accueil de MAUS : « On vérifie votre PC ? », un grand bouton « Tester mon PC », environ une minute, sans rien changer](docs/captures/accueil.png)
+![Accueil de MAUS : « On vérifie votre PC ? », un grand bouton « Tester mon PC », environ une minute, sans rien changer, et la carte « Envie d'aller plus loin ? »](docs/captures/accueil.png)
 
 | Le test lit votre PC | Le constat, en clair |
 |---|---|
 | ![Test en cours : Windows et ses mises à jour, le démarrage, les disques, la sécurité, le matériel](docs/captures/accueil-test.png) | ![Constat : score, carte « À réparer » et carte « À optimiser », avec un bouton chacune](docs/captures/accueil-constat.png) |
 | **Vous choisissez (tout est coché d'avance), rien n'est modifié sans votre accord** | **C'est fait, et annulable, sauf mention contraire** |
-| ![Feuille de confirmation : chaque réparation est cochée d'avance, peut être décochée et porte la mention « annulable »](docs/captures/accueil-reparer.png) | ![Réparations faites, avec les boutons « Refaire le test » et « Annuler ces réparations »](docs/captures/accueil-fait.png) |
+| ![Feuille de confirmation : chaque réparation est cochée d'avance, peut être décochée et porte la mention « annulable »](docs/captures/accueil-reparer.png) | ![Réparations faites, avec les boutons « Voir ce qu'il reste », « Refaire le test », « Annuler ces réparations » et « Enregistrer le rapport »](docs/captures/accueil-fait.png) |
 
 **Suivi** : ce qui a bougé sur ce PC au fil du temps. Rien ne part du PC.
 
