@@ -355,9 +355,17 @@ public sealed partial class MainViewModel : ObservableObject
             OtherAccountNotice = context.ElevatedAsAnotherUser
                 ? FixEngine.AnotherAccountNotice
                 : null;
-            await ReplanAsync();
-            _planAuditAt = _auditAt;
-            RefreshDashboard();
+            try
+            {
+                await ReplanAsync();
+                _planAuditAt = _auditAt;
+            }
+            finally
+            {
+                // Corrections non préparées : le score suit quand même les nouveaux constats.
+                RefreshDashboard();
+            }
+
             await RecordHealthAsync();
             await RecordSnapshotAsync(context.Windows.FullBuild, context.ElevatedAsAnotherUser);
             await RecordHealthLogAsync(context.IsElevated, forLanguage);

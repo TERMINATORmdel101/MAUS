@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Windows;
 using Maus.App.Views;
 using Maus.Core;
+using Maus.Core.Diagnostics;
 using Maus.Core.Fixes;
 using Maus.Core.Preferences;
 using Maus.Core.Reporting;
@@ -68,12 +69,24 @@ public sealed partial class MainViewModel
         NotifyNavBar();
     }
 
-    /// <summary>Changement de langue : la nouvelle fenêtre garde la barre que la personne avait fait revenir.</summary>
+    /// <summary>
+    /// Changement de langue : la nouvelle fenêtre garde la barre que la personne avait fait revenir, et ce que l'accueil proposait encore
+    /// après des corrections (annuler les dernières, redémarrer l'Explorateur).
+    /// </summary>
     internal void KeepMoreToolsOf(MainViewModel replaced)
     {
         if (replaced._moreTools)
         {
             ShowMoreTools();
+        }
+
+        NeedsExplorerRestart = replaced.NeedsExplorerRestart;
+
+        // Seulement ce que l'ancienne fenêtre proposait encore d'annuler : sans droits, celle-ci ne relit pas le journal.
+        if (replaced.CanUndoFromHome)
+        {
+            _homeSession = replaced._homeSession;
+            SimpleHome.KeepDoneFamilyOf(replaced.SimpleHome);
         }
     }
 
@@ -188,6 +201,23 @@ public sealed partial class MainViewModel
         {
             SimpleHome.Notice = text;
         }
+    }
+
+    /// <summary>
+    /// Une correction ou une annulation lancée d'une autre page, ou un audit, tourne encore : le bouton cliqué sur l'accueil répond au lieu de
+    /// ne rien faire. L'écran reste à la même étape, et la phrase part à la fin de l'opération. Elle n'est que dans le bandeau : la phrase
+    /// d'état, lue sur les autres pages, continue de suivre l'opération.
+    /// </summary>
+    private bool SaysBusyOnHome()
+    {
+        if (!IsWriting && !IsRunning)
+        {
+            return false;
+        }
+
+        SimpleHome.SayDuringStep(T("Une opération est en cours : attendez sa fin."));
+        EndRefusalWhenFreeAsync().Forget("opération en cours : accueil simple");
+        return true;
     }
 
     /// <summary>Pendant un travail de l'accueil simple (préparation, réparation, annulation) : ce que MAUS fait maintenant, sous le titre.</summary>
@@ -406,7 +436,10 @@ public sealed partial class MainViewModel
         // PC géré par une organisation (ou gestion illisible) : le moteur refuse toute correction. L'écran ne promet donc rien, ne
         // montre ni « Réparer » ni « Optimiser », et dit pourquoi.
         var blocked = IsFixingBlockedHere;
-        var verdict = SimpleVerdict.From(_results, IsLimitedAudit ? null : [.. Changes.Select(c => c.Change)], fixesBlocked: blocked);
+
+        // Sans la liste des corrections (audit sans droits, ou préparation qui a échoué), les cartes sont une estimation.
+        var estimated = IsLimitedAudit || _planMissing;
+        var verdict = SimpleVerdict.From(_results, estimated ? null : [.. Changes.Select(c => c.Change)], fixesBlocked: blocked);
         var scoreText = !HasScore ? string.Empty
             : IsScorePartial ? T("Score : {0} sur 100.", Score) + Environment.NewLine + T("Test partiel.")
             : T("Score : {0} sur 100.", Score);
@@ -415,7 +448,7 @@ public sealed partial class MainViewModel
         home.CanUndo = CanUndoFromHome;
         home.MustRestartExplorer = NeedsExplorerRestart;
         home.CanAskPermission = !blocked;
-        home.ShowResults(verdict, scoreText, _auditAt, estimated: IsLimitedAudit, score: HasScore ? Score : null, stay);
+        home.ShowResults(verdict, scoreText, _auditAt, estimated, score: HasScore ? Score : null, stay);
         ShowWeeklyProblems(home, _auditAt);
         if (blocked && !stay)
         {
@@ -452,15 +485,14 @@ public sealed partial class MainViewModel
         }
     }
 
-    private async Task StartSimpleTestAsync()
-    {
-        if (IsWriting || IsRunning)
-        {
-            return;
-        }
+    private Task StartSimpleTestAsync() => SaysBusyOnHome() ? Task.CompletedTask : TestAndSayFailureAsync();
 
-        // Test refusé ou échoué : le constat d'avant reste, et la raison est dite (l'arrêt demandé le dit déjà).
-        if (!await RunAuditAsync() && !AuditWasStopped && _simpleHome is { } home)
+    /// <summary>Un audit demandé sur l'accueil simple, ou lancé seul à l'ouverture des droits.</summary>
+    internal async Task TestAndSayFailureAsync()
+    {
+        // Test refusé ou échoué : le constat d'avant reste, et la raison est dite (l'arrêt demandé le dit déjà). De même si les corrections
+        // n'ont pas pu être préparées. Pendant un travail de l'accueil, c'est lui qui le dit.
+        if ((!await RunAuditAsync() || _planMissing) && !AuditWasStopped && !_simpleBusy && _simpleHome is { } home)
         {
             home.BackToResults(_auditEnd);
             ShowRefusal(home);
@@ -470,7 +502,7 @@ public sealed partial class MainViewModel
     /// <summary>« Vérifier aussi ces points » : droits, test avec droits, puis le constat. Aucune correction n'est proposée ni appliquée.</summary>
     private async Task CheckRestFromSimpleHomeAsync()
     {
-        if (_simpleBusy || IsRunning || IsWriting || _simpleHome is not { } home)
+        if (_simpleBusy || _simpleHome is not { } home || SaysBusyOnHome())
         {
             return;
         }
@@ -504,7 +536,7 @@ public sealed partial class MainViewModel
     /// <summary>« Réparer » ou « Optimiser » : droits, test avec droits, puis la feuille cochée avec les corrections prêtes.</summary>
     private async Task PrepareFromSimpleHomeAsync(SimpleFamily family)
     {
-        if (_simpleBusy || IsRunning || IsWriting || _simpleHome is not { } home)
+        if (_simpleBusy || _simpleHome is not { } home || SaysBusyOnHome())
         {
             return;
         }
@@ -579,6 +611,12 @@ public sealed partial class MainViewModel
     private async Task ApplyFromSimpleHomeAsync(SimpleFamily family, IReadOnlyList<SimpleRow> rows)
     {
         if (_simpleBusy || _simpleHome is not { } home)
+        {
+            return;
+        }
+
+        // Avant de toucher aux choix : la feuille reste ouverte, avec ses cases.
+        if (SaysBusyOnHome())
         {
             return;
         }

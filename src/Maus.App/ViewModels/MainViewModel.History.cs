@@ -176,6 +176,14 @@ public sealed partial class MainViewModel
         .Any(e => e.State == EntryState.Applied || (e.State == EntryState.Reverted && SettingValue.AreEquivalent(e.After, entry.After)));
 
     private bool _reverting;
+
+    /// <summary>« Appliquer la sélection » attend la fin d'une annulation, puis redevient cliquable.</summary>
+    private void SetReverting(bool value)
+    {
+        _reverting = value;
+        OnPropertyChanged(nameof(CanApply));
+    }
+
     private bool _journalRead;
     private string? _accountSid;
 
@@ -286,9 +294,13 @@ public sealed partial class MainViewModel
 
     /// <summary>
     /// Corrections écrites un jour et que le plan propose de nouveau : « en place » serait faux, et les cartes le disent.
-    /// Renvoie leurs identifiants. Comme dans la page Suivi (<see cref="Maus.Core.Follow.WindowsUndid"/>), une correction écrite après
-    /// l'audit de ce plan n'a pas été relue, et celle du profil d'un autre compte ne se lit pas d'ici : rien n'en est dit.
+    /// Comme dans la page Suivi (<see cref="Maus.Core.Follow.WindowsUndid"/>), une correction écrite après l'audit de ce plan n'a pas
+    /// été relue, et celle du profil d'un autre compte ne se lit pas d'ici : rien n'en est dit.
     /// </summary>
+    /// <returns>
+    /// Leurs identifiants, et ceux des corrections que le dernier audit gardé ne voit plus en place : sans audit depuis l'ouverture de MAUS,
+    /// il n'y a pas de plan, et l'Historique dit la même chose que la page Suivi.
+    /// </returns>
     private HashSet<string> MarkComeBack(IReadOnlyList<JournalSession> sessions)
     {
         var applied = sessions
@@ -306,6 +318,7 @@ public sealed partial class MainViewModel
             }
         }
 
+        comeBack.UnionWith(FixHolds(sessions).Fixes.Where(f => f.State == Maus.Core.Follow.FixHoldState.NotInPlace).Select(f => f.ChangeId));
         OnPropertyChanged(nameof(HasComeBackChanges));
         OnPropertyChanged(nameof(RecheckComeBackLabel));
         return comeBack;
@@ -344,7 +357,7 @@ public sealed partial class MainViewModel
     private string? SensitiveLeftOutNote(bool today)
     {
         var count = SessionsInScope(today).Sum(s => SensitiveSettings.Pending(s.Session).Count);
-        return count == 0 ? null : Plural(count, T("{0} valeur sensible laissée de côté : elle s'annule à part dans cet onglet, où elle est montrée avant d'être remise."), T("{0} valeurs sensibles laissées de côté : elles s'annulent une par une dans cet onglet, où chacune est montrée avant d'être remise."));
+        return count == 0 ? null : Plural(count, T("{0} valeur sensible laissée de côté : elle s'annule à part sur la page Historique, où elle est montrée avant d'être remise."), T("{0} valeurs sensibles laissées de côté : elles s'annulent une par une sur la page Historique, où chacune est montrée avant d'être remise."));
     }
 
     /// <summary>Valeurs changées depuis leur correction, qu'une annulation groupée ne compte plus ; <c>null</c> s'il n'y en a pas.</summary>
@@ -399,7 +412,7 @@ public sealed partial class MainViewModel
         var undone = new List<RevertOutcome>();
         string? failure = null;
         var audited = true;
-        _reverting = true;
+        SetReverting(true);
         try
         {
             var stopped = false;
@@ -465,7 +478,7 @@ public sealed partial class MainViewModel
         finally
         {
             RestoreRepairResult();
-            _reverting = false;
+            SetReverting(false);
             _onlyVerifying = false;
         }
 
@@ -507,13 +520,17 @@ public sealed partial class MainViewModel
             : null;
         if (busy is not null)
         {
-            AnswerRevert(FixReport.StartsWith(busy, StringComparison.Ordinal) ? FixReport
-                : FixReport.Length == 0 ? busy
-                : busy + Environment.NewLine + Environment.NewLine + FixReport);
+            AnswerRevert(AboveFixReport(busy));
         }
 
         return busy is not null;
     }
+
+    /// <summary>Une réponse passagère, au-dessus du compte rendu affiché, qui reste ; une seule fois si elle y est déjà.</summary>
+    private string AboveFixReport(string answer) =>
+        FixReport.StartsWith(answer, StringComparison.Ordinal) ? FixReport
+            : FixReport.Length == 0 ? answer
+            : answer + Environment.NewLine + Environment.NewLine + FixReport;
 
     /// <summary>
     /// Le compte rendu d'une annulation, en une phrase pour l'accueil simple : combien de réglages, puis ce qu'il faut encore savoir. Une
@@ -585,7 +602,7 @@ public sealed partial class MainViewModel
         var audited = true;
         try
         {
-            _reverting = true;
+            SetReverting(true);
             ForgetJournalReading();
             var result = await WriteAsync(() => Engine.RevertAsync(session.Session.Id, changeId, force: false, CancellationToken.None));
             _untouchedReading = false;
@@ -635,7 +652,7 @@ public sealed partial class MainViewModel
         finally
         {
             RestoreRepairResult();
-            _reverting = false;
+            SetReverting(false);
             _onlyVerifying = false;
         }
 

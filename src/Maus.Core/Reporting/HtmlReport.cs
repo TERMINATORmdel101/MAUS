@@ -387,7 +387,7 @@ public static class HtmlReport
         }
 
         html.Append(CultureInfo.InvariantCulture, $"<h3>{E(T("Comment tout annuler"))}</h3><ul>")
-            .Append(CultureInfo.InvariantCulture, $"<li>{E(T("Dans MAUS : onglet « Historique », bouton « Annuler cette séance » (ou une seule correction)."))}</li>")
+            .Append(CultureInfo.InvariantCulture, $"<li>{E(T("Dans MAUS : page « Historique », bouton « Annuler cette séance » (ou une seule correction)."))}</li>")
             .Append(CultureInfo.InvariantCulture, $"<li>{E(T("En ligne de commande (administrateur) :"))} <code>maus --revert {E(session.Id)}</code></li>");
         if (session.RestorePoint is { } rp)
         {

@@ -3,6 +3,7 @@ using System.Windows.Input;
 using Maus.App.Appearance;
 using Maus.Core;
 using Maus.Core.Diagnostics;
+using Maus.Core.Fixes;
 using Maus.Core.Follow;
 using Maus.Core.Platform;
 using Maus.Core.Reporting;
@@ -136,8 +137,11 @@ public sealed partial class MainViewModel
     private bool PlanKnown => _currentSnapshot is not null && _lastContext is { IsElevated: true, BlockingReason: null, ElevatedAsAnotherUser: false };
 
     /// <summary>Le journal tel qu'il a été lu, comparé au dernier audit gardé (carte de cette page et carte « MAUS a 3 mois »).</summary>
-    private FixHoldReport FixHolds(string? build) => WindowsUndid.Compare(
-        [.. Sessions.Select(s => s.Session)],
+    private FixHoldReport FixHolds(string? build) => FixHolds([.. Sessions.Select(s => s.Session)], build);
+
+    /// <summary>La même comparaison, pour des séances qui viennent d'être lues (Historique).</summary>
+    private FixHoldReport FixHolds(IReadOnlyList<JournalSession> sessions, string? build = null) => WindowsUndid.Compare(
+        sessions,
         WindowsUndid.LastAudit(_snapshots),
         PlanKnown ? [.. Changes.Select(c => c.Change)] : null,
         _accountSid,

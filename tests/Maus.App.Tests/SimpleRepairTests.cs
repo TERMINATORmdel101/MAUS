@@ -1323,4 +1323,324 @@ public sealed class SimpleRepairTests
         Assert.DoesNotContain("maus --revert s1", html, StringComparison.Ordinal);
         Assert.Contains("maus --revert s2", html, StringComparison.Ordinal);
     });
+
+    /// <summary>Le test se fait, mais les corrections ne peuvent pas être préparées : la raison est dite, et « Réparer » refait le test.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Fixes_that_could_not_be_prepared_are_never_called_nothing_to_repair(bool byRepair) => OnSimpleHome(async () =>
+    {
+        var rights = new Rights();
+        using var bench = Bench(rights, elevatedAudit: false);
+        await bench.ViewModel.RunAuditAsync();
+        var home = bench.ViewModel.SimpleHome;
+        rights.Open = true;
+        bench.Snapshot = bench.Snapshot with { IsElevated = true };
+        var plan = bench.Fake.Answers["PlanAsync"];
+        bench.Fake.Answers["PlanAsync"] = _ => new EngineException("panne");
+
+        await (byRepair ? home.Prepare!(SimpleFamily.Repair) : home.StartTest!());
+
+        Assert.Equal(SimpleStep.Results, home.Step);
+        Assert.StartsWith("L'audit a échoué", home.Notice, StringComparison.Ordinal);
+        Assert.DoesNotContain("rien à réparer", home.Notice, StringComparison.Ordinal);
+        Assert.NotEmpty(home.RepairLines);
+        Assert.True(home.IsEstimate);
+
+        bench.Fake.Answers["PlanAsync"] = plan;
+        var audits = Count(bench, nameof(IMausEngine.RunAuditAsync));
+        await home.Prepare!(SimpleFamily.Repair);
+
+        Assert.Equal(audits + 1, Count(bench, nameof(IMausEngine.RunAuditAsync)));
+        Assert.Equal(SimpleStep.Confirm, home.Step);
+        Assert.Equal(["M06.panne", "M06.veille.service"], Ids(bench));
+        Assert.False(home.IsEstimate);
+    });
+
+    /// <summary>La même panne, accueil complet et page Corrections : rien n'y dit que tout est en ordre, et l'écran est prévenu.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Fixes_that_could_not_be_prepared_are_said_on_the_full_home_and_the_fixes_page(bool afterLimitedAudit) => UiThread.Run(async () =>
+    {
+        using var bench = Bench(new Rights { Open = true }, elevatedAudit: !afterLimitedAudit);
+        if (afterLimitedAudit)
+        {
+            await bench.ViewModel.RunAuditAsync();
+            bench.Snapshot = bench.Snapshot with { IsElevated = true };
+        }
+
+        var plan = bench.Fake.Answers["PlanAsync"];
+        bench.Fake.Answers["PlanAsync"] = _ => new EngineException("panne");
+        string? shown = null;
+        bench.ViewModel.PropertyChanged += (_, e) => shown = e.PropertyName == nameof(MainViewModel.ChangesSummary) ? bench.ViewModel.ChangesSummary : shown;
+
+        Assert.True(await bench.ViewModel.RunAuditAsync());
+        bench.ViewModel.SelectedTab = MainViewModel.TabFindings;
+
+        const string Missing = "MAUS n'a pas pu préparer les corrections après cet audit : relancez l'audit pour avoir leur liste à jour.";
+        Assert.Equal(0, bench.ViewModel.JourneyStep);
+        Assert.Equal("Les corrections n'ont pas pu être préparées", bench.ViewModel.NextStepTitle);
+        Assert.Equal(Missing, bench.ViewModel.NextStepText);
+        Assert.Equal(TestBench.Shown(Missing), bench.ViewModel.ChangesSummary);
+        Assert.Equal(bench.ViewModel.ChangesSummary, shown);
+        Assert.Equal(Tone.Grey, bench.ViewModel.NextStepTone);
+
+        bench.Fake.Answers["PlanAsync"] = plan;
+        await bench.ViewModel.RunAuditAsync();
+        Assert.Contains("6 corrections proposées", bench.ViewModel.ChangesSummary, StringComparison.Ordinal);
+    });
+
+    [Fact]
+    public void The_score_follows_the_new_findings_even_without_prepared_fixes() => OnSimpleHome(async () =>
+    {
+        using var bench = Bench(new Rights { Open = true });
+        await bench.ViewModel.RunAuditAsync();
+        var before = bench.ViewModel.Score;
+        Heal(bench, ["M06.panne", "M06.veille.service"]);
+        bench.Fake.Answers["PlanAsync"] = _ => new EngineException("panne");
+
+        Assert.True(await bench.ViewModel.RunAuditAsync());
+
+        Assert.True(bench.ViewModel.Score > before);
+    });
+
+    /// <summary>Un travail lancé d'une autre page, tenu en attente : des corrections, ou une annulation.</summary>
+    private static (Task Work, Action End) BusyElsewhere(TestBench bench, bool undo)
+    {
+        if (undo)
+        {
+            var reverted = new TaskCompletionSource<RevertResult>();
+            bench.Fake.Answers["RevertAsync"] = _ => reverted.Task;
+            return (bench.ViewModel.RevertEverythingAsync(), () => reverted.SetResult(new RevertResult(null, [])));
+        }
+
+        var applied = new TaskCompletionSource<ApplyResult>();
+        bench.Fake.Answers["ApplyAsync"] = _ => applied.Task;
+        return (bench.ViewModel.ApplyAsync(), () => applied.SetResult(new ApplyResult(null, [], null)));
+    }
+
+    private const string HomeIsBusy = "Une opération est en cours : attendez sa fin.";
+
+    /// <summary>Une feuille confirmée pendant un travail lancé d'une autre page : elle reste ouverte, et aucune séance d'avant ne passe pour la sienne.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_sheet_confirmed_during_another_work_waits_and_shows_no_older_success(bool undo) => OnSimpleHome(async () =>
+    {
+        using var bench = Bench(new Rights { Open = true });
+        Answer(bench, id => Done(id));
+        await FixAsync(bench, SimpleFamily.Repair);
+        var home = bench.ViewModel.SimpleHome;
+        await home.Prepare!(SimpleFamily.Optimize);
+        var (work, end) = BusyElsewhere(bench, undo);
+        var applies = Count(bench, nameof(IMausEngine.ApplyAsync));
+
+        await home.Apply!(SimpleFamily.Optimize, [.. home.ConfirmLines]);
+
+        Assert.Equal(SimpleStep.Confirm, home.Step);
+        Assert.Equal(HomeIsBusy, home.Notice);
+        Assert.Equal(applies, Count(bench, nameof(IMausEngine.ApplyAsync)));
+        Assert.True(bench.ViewModel.CanConfirmSimpleRepair);
+
+        // La même feuille, confirmée par sa commande : la raison est dite aussi, et rien de la séance d'avant ne reste.
+        await bench.ViewModel.ApplySimpleRepairAsync();
+        Assert.StartsWith("Une autre opération est en cours", bench.ViewModel.SimpleRepairReport, StringComparison.Ordinal);
+        Assert.Equal(0, bench.ViewModel.SimpleRepairDoneCount);
+        Assert.True(bench.ViewModel.CanConfirmSimpleRepair);
+        Assert.Equal(applies, Count(bench, nameof(IMausEngine.ApplyAsync)));
+
+        end();
+        await work;
+        Assert.False(home.HasStepNotice);
+    });
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void The_buttons_of_the_home_answer_during_another_work(bool undo) => OnSimpleHome(async () =>
+    {
+        using var bench = Bench(new Rights { Open = true });
+        Answer(bench, id => Done(id));
+        var home = await FixAsync(bench, SimpleFamily.Repair);
+        home.SeeRemainingCommand.Execute(null);
+        var (work, end) = BusyElsewhere(bench, undo);
+        var audits = Count(bench, nameof(IMausEngine.RunAuditAsync));
+
+        foreach (var click in new[] { home.StartTest!, home.CheckRest!, () => home.Prepare!(SimpleFamily.Optimize) })
+        {
+            home.EndStepNotice();
+            await click();
+            Assert.Equal(HomeIsBusy, home.Notice);
+            Assert.Equal(SimpleStep.Results, home.Step);
+        }
+
+        Assert.Equal(audits, Count(bench, nameof(IMausEngine.RunAuditAsync)));
+
+        end();
+        await work;
+        for (var i = 0; i < 300 && home.HasStepNotice; i++)
+        {
+            await Task.Delay(10);
+        }
+
+        Assert.False(home.HasStepNotice);
+    });
+
+    /// <summary>Des corrections qui finissent sans audit de vérification : les autres pages ne gardent pas une phrase qui n'est plus vraie.</summary>
+    [Fact]
+    public void The_answer_of_a_busy_home_stays_on_the_home() => OnSimpleHome(async () =>
+    {
+        using var bench = Bench(new Rights { Open = true });
+        await bench.ViewModel.RunAuditAsync();
+        var home = bench.ViewModel.SimpleHome;
+        var before = bench.ViewModel.StatusText;
+        var applied = new TaskCompletionSource<ApplyResult>();
+        bench.Fake.Answers["ApplyAsync"] = _ => applied.Task;
+        var work = bench.ViewModel.ApplyAsync();
+
+        await home.StartTest!();
+        Assert.Equal(HomeIsBusy, home.Notice);
+
+        applied.SetResult(new ApplyResult(null, [], null, "Rien n'a été appliqué."));
+        await work;
+        for (var i = 0; i < 300 && home.HasStepNotice; i++)
+        {
+            await Task.Delay(10);
+        }
+
+        Assert.False(home.HasStepNotice);
+        Assert.Equal(before, bench.ViewModel.StatusText);
+    });
+
+    /// <summary>Aucune sortie sans raison : feuille fermée, ou corrections que MAUS ne propose plus.</summary>
+    [Fact]
+    public void A_confirmation_that_applies_nothing_says_why() => OnSimpleHome(async () =>
+    {
+        using var bench = Bench(new Rights { Open = true });
+        Answer(bench, id => Done(id));
+        await FixAsync(bench, SimpleFamily.Repair);
+        Assert.Equal(2, bench.ViewModel.SimpleRepairDoneCount);
+
+        await bench.ViewModel.ApplySimpleRepairAsync();
+        Assert.Equal("Aucune correction n'est cochée : rien n'a été changé.", bench.ViewModel.SimpleRepairReport);
+        Assert.Equal(0, bench.ViewModel.SimpleRepairDoneCount);
+
+        var home = bench.ViewModel.SimpleHome;
+        await home.Prepare!(SimpleFamily.Optimize);
+        bench.ViewModel.Changes.Clear();
+        await home.Apply!(SimpleFamily.Optimize, [.. home.ConfirmLines]);
+        Assert.Equal(SimpleStep.Results, home.Step);
+        Assert.Equal("1 correction n'a pas été appliquée : le nouveau contrôle ne la propose plus.", home.Notice);
+    });
+
+    [Fact]
+    public void The_same_refusal_twice_is_said_twice() => OnSimpleHome(async () =>
+    {
+        using var bench = Bench(new Rights { Open = true });
+        bench.Fake.Answers["ApplyAsync"] = _ => new EngineDeclinedException("Autorisation refusée : rien n'a été changé ici.");
+
+        for (var i = 0; i < 2; i++)
+        {
+            var home = await FixAsync(bench, SimpleFamily.Repair);
+            Assert.Equal("Autorisation refusée : rien n'a été changé ici.", home.Notice);
+        }
+    });
+
+    /// <summary>Changement de langue juste après : ce qui s'annule encore et ce qui attend l'Explorateur restent proposés.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Another_language_keeps_what_the_last_fixes_still_offer(bool withFixes) => OnSimpleHome(async () =>
+    {
+        using var bench = Bench(new Rights { Open = true });
+        Answer(bench, id => Done(id, ChangeEffect.ExplorerRestart));
+        if (withFixes)
+        {
+            await FixAsync(bench, SimpleFamily.Optimize);
+        }
+
+        var next = bench.Reopen();
+        next.KeepMoreToolsOf(bench.ViewModel);
+        await next.RunAuditAsync(forLanguage: true);
+
+        Assert.Equal(SimpleStep.Results, next.SimpleHome.Step);
+        Assert.Equal(withFixes, next.SimpleHome.CanUndo);
+        Assert.Equal(withFixes, next.SimpleHome.MustRestartExplorer);
+        if (withFixes)
+        {
+            Assert.Equal("Annuler les dernières optimisations", next.SimpleHome.UndoLastText);
+        }
+    });
+
+    /// <summary>Séance annulée, puis changement de langue : l'audit relancé sans droits ne relit pas le journal, et rien n'est à annuler.</summary>
+    [Fact]
+    public void Another_language_does_not_offer_again_an_undo_already_made() => OnSimpleHome(async () =>
+    {
+        using var bench = Bench(new Rights { Open = true });
+        Answer(bench, id => Done(id));
+        var home = await FixAsync(bench, SimpleFamily.Repair);
+        Assert.True(home.CanUndo);
+
+        // Comme le vrai journal : la séance relue n'est plus le même objet que celle du compte rendu.
+        bench.Fake.Answers["RevertAsync"] = _ =>
+        {
+            var undone = new JournalSession { Id = "s1", CreatedAt = DateTimeOffset.Now };
+            undone.Entries.AddRange(bench.Sessions.Single(s => s.Id == "s1").Entries.Select(e =>
+                new JournalEntry { ChangeId = e.ChangeId, ModuleId = e.ModuleId, ChangeTitle = e.ChangeTitle, Key = e.Key, State = EntryState.Reverted }));
+            bench.Sessions.RemoveAll(s => s.Id == "s1");
+            bench.Sessions.Add(undone);
+            return new RevertResult(null, []);
+        };
+        await home.Undo!();
+        Assert.False(home.CanUndo);
+
+        bench.Snapshot = bench.Snapshot with { IsElevated = false };
+        var next = bench.Reopen();
+        next.KeepMoreToolsOf(bench.ViewModel);
+        await next.RunAuditAsync(forLanguage: true);
+
+        Assert.Empty(next.Sessions);
+        Assert.False(next.SimpleHome.CanUndo);
+    });
+
+    /// <summary>« Lancer l'audit dès que les droits sont accordés » : pendant une annulation, son audit de vérification en tient lieu.</summary>
+    [Fact]
+    public void The_audit_of_the_new_rights_does_not_start_during_an_undo() => OnSimpleHome(async () =>
+    {
+        using var bench = Bench(new Rights { Open = true }, elevatedAudit: false);
+        var session = new JournalSession { Id = "s", CreatedAt = DateTimeOffset.Now };
+        session.Entries.Add(new JournalEntry { ChangeId = "M06.a", ModuleId = "M06", ChangeTitle = "Corriger M06.a", Key = SettingKey.Registry("HKLM", @"Software\Essai", "a"), State = EntryState.Applied });
+        bench.Sessions.Add(session);
+        await bench.ViewModel.RunAuditAsync();
+        await bench.ViewModel.ShowWindowsUndidAsync();
+        Assert.True(bench.ViewModel.CanAuditAfterRights);
+        bool? during = null;
+        bench.Fake.Answers["RevertAsync"] = _ =>
+        {
+            during = bench.ViewModel.CanAuditAfterRights;
+            return new RevertResult(null, []);
+        };
+
+        await bench.ViewModel.RevertEverythingAsync();
+
+        Assert.False(during);
+        Assert.True(bench.ViewModel.CanAuditAfterRights);
+        Assert.DoesNotContain("L'audit de vérification a échoué", bench.ViewModel.FixReport, StringComparison.Ordinal);
+    });
+
+    /// <summary>L'audit lancé seul à l'ouverture des droits échoue : l'accueil simple dit pourquoi, au lieu de remontrer le constat sans un mot.</summary>
+    [Fact]
+    public void An_audit_started_by_the_new_rights_says_its_failure_on_the_home() => OnSimpleHome(async () =>
+    {
+        using var bench = Bench(new Rights { Open = true }, elevatedAudit: false);
+        await bench.ViewModel.RunAuditAsync();
+        var home = bench.ViewModel.SimpleHome;
+        bench.Fake.Answers["RunAuditAsync"] = _ => new InvalidOperationException("essai");
+
+        await bench.ViewModel.TestAndSayFailureAsync();
+
+        Assert.Equal(SimpleStep.Results, home.Step);
+        Assert.StartsWith("L'audit a échoué", home.Notice, StringComparison.Ordinal);
+    });
 }

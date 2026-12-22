@@ -29,6 +29,12 @@ public sealed partial class MainViewModel
     private bool _needsExplorerRestart;
     private AppliedSession? _lastApplied;
 
+    /// <summary>Les corrections du dernier audit n'ont pas pu être préparées : leur liste manque, ou date d'avant lui.</summary>
+    private bool _planMissing;
+
+    /// <summary>Sans préparation, MAUS ne sait pas s'il y a quelque chose à corriger : il le dit, et comment l'apprendre.</summary>
+    private static string PlanMissingText => T("MAUS n'a pas pu préparer les corrections après cet audit : relancez l'audit pour avoir leur liste à jour.");
+
     /// <summary>Toutes les séances de cette ouverture de MAUS, dans l'ordre : le rapport part de l'audit d'avant la première.</summary>
     private readonly List<AppliedSession> _appliedHere = [];
 
@@ -68,7 +74,7 @@ public sealed partial class MainViewModel
     /// <summary>Les corrections cochées, sans celles qui n'en accompagnent aucune autre (<see cref="FollowingChanges"/>).</summary>
     private List<ChangeViewModel> ChosenChanges() => FollowingChanges.Kept(Changes.Where(c => c.IsSelected), c => c.Change);
 
-    public bool CanApply => _lastContext is not null && !IsBlocked && !IsApplying && !IsRunning && SelectedCount > 0;
+    public bool CanApply => _lastContext is not null && !IsBlocked && !IsWriting && !IsRunning && SelectedCount > 0;
 
     public string ApplyLabel => SelectedCount == 0 ? T("Aucune correction cochée") : T("Appliquer la sélection ({0})", SelectedCount);
 
@@ -80,6 +86,8 @@ public sealed partial class MainViewModel
         ? T("Cet audit s'est fait sans droits administrateur : MAUS n'a préparé aucune correction. Cliquez sur « Toutes les fonctionnalités », puis relancez l'audit pour les voir.")
         : IsLimitedAudit
         ? T("Cet audit s'est fait sans droits administrateur : MAUS n'a préparé aucune correction.")
+        : _planMissing
+        ? PlanMissingText
         : Changes.Count == 0
             ? T("Aucune correction à proposer : tout ce que MAUS sait corriger est déjà en ordre (ou marqué « voulu »).")
             : Changes.Count == 1
@@ -185,7 +193,20 @@ public sealed partial class MainViewModel
             return;
         }
 
-        var plan = await Engine.PlanAsync(CancellationToken.None);
+        IReadOnlyList<PlannedChange>? plan = null;
+        try
+        {
+            plan = await Engine.PlanAsync(CancellationToken.None);
+        }
+        finally
+        {
+            _planMissing = plan is null;
+            if (_planMissing)
+            {
+                OnPropertyChanged(nameof(ChangesSummary));
+                NotifyJourney();
+            }
+        }
 
         var previous = Changes.ToDictionary(c => c.Change.Id, c => c.IsSelected, StringComparer.Ordinal);
         foreach (var change in Changes)
@@ -225,6 +246,7 @@ public sealed partial class MainViewModel
         ImportantChanges.Clear();
         MoreChanges.Clear();
         _lastApplied = null;
+        _planMissing = false;
         NotifyPlan();
     }
 
@@ -288,12 +310,13 @@ public sealed partial class MainViewModel
     /// montrée une seconde fois (décision du porteur, 12/12/2026). Tout le reste est inchangé : point de restauration, questions du
     /// moteur, vérification par un nouvel audit, journal d'annulation.
     /// </summary>
-    private async Task ApplyCoreAsync(bool confirmedOnSheet)
+    /// <returns>Vrai si <see cref="FixReport"/> dit ce qui s'est passé ; faux si rien n'a commencé (rien à appliquer, blocage, question refusée).</returns>
+    private async Task<bool> ApplyCoreAsync(bool confirmedOnSheet)
     {
         var selected = ChosenChanges().Select(c => c.Change).ToList();
         if (_lastContext is null || selected.Count == 0 || IsBlocked)
         {
-            return;
+            return false;
         }
 
         var warnings = selected.Select(c => (c.Title, Warning: WarningOf(c))).Where(c => c.Warning is not null).Select(c => "• " + T("{0} : {1}", c.Title, c.Warning)).ToList();
@@ -334,10 +357,18 @@ public sealed partial class MainViewModel
         }
 
         if (!confirmedOnSheet && !Confirm(T("Appliquer les corrections ?"), Maus.Core.Reporting.ConfirmationText.Build(message.ToString(),
-                undo: T("chaque valeur d'origine est enregistrée ; l'onglet « Historique » annule une correction ou toute la séance, sauf mention contraire."),
+                undo: T("chaque valeur d'origine est enregistrée ; la page « Historique » annule une correction ou toute la séance, sauf mention contraire."),
                 reminder: Maus.Core.Legal.Disclaimer.ChangeReminder)))
         {
-            return;
+            return false;
+        }
+
+        // Regardé après la question : une annulation ou un audit a pu commencer pendant qu'elle était ouverte. Deux travaux à la fois
+        // n'auraient qu'un audit de vérification pour deux.
+        if (IsWriting || IsRunning)
+        {
+            FixReport = AboveFixReport(OtherWorkText);
+            return true;
         }
 
         IsApplying = true;
@@ -377,7 +408,7 @@ public sealed partial class MainViewModel
                 SetApplyStep(0);
                 FixReport = Describe(result, []);
                 end = [result.RestorePoint?.Message, result.BlockedReason];
-                return;
+                return true;
             }
 
             _notReadAgain = true;
@@ -457,7 +488,7 @@ public sealed partial class MainViewModel
         {
             Maus.Core.Diagnostics.CrashLog.Write(ex, "corrections");
             SetApplyStep(0);
-            FixReport = T("Les corrections ont été interrompues : {0}. Consultez l'onglet « Historique » pour annuler ce qui a été fait.", Maus.Core.Diagnostics.ErrorText.For(ex));
+            FixReport = T("Les corrections ont été interrompues : {0}. Consultez la page « Historique » pour annuler ce qui a été fait.", Maus.Core.Diagnostics.ErrorText.For(ex));
             end = [FixReport];
         }
         finally
@@ -474,7 +505,12 @@ public sealed partial class MainViewModel
             _onlyVerifying = false;
             AnnounceWorkEnd(end);
         }
+
+        return true;
     }
+
+    /// <summary>Corrections confirmées pendant un autre travail : rien n'est envoyé au moteur.</summary>
+    private static string OtherWorkText => T("Une autre opération est en cours : attendez sa fin, puis recommencez. Aucune correction n'a été appliquée.");
 
     /// <summary>
     /// Score de santé avant et après les corrections (« 80 → 86 »). Rien si l'un des deux manque ; un score partiel (module
@@ -812,7 +848,7 @@ public sealed partial class MainViewModel
         }
     }
 
-    internal static string VerificationFailedText => T("L'audit de vérification a échoué : l'effet des corrections n'a pas pu être relu. Elles restent dans le journal (onglet « Historique ») et peuvent être annulées, sauf mention contraire. Relancez l'audit pour voir leur effet.");
+    internal static string VerificationFailedText => T("L'audit de vérification a échoué : l'effet des corrections n'a pas pu être relu. Elles restent dans le journal (page « Historique ») et peuvent être annulées, sauf mention contraire. Relancez l'audit pour voir leur effet.");
 
     /// <summary>Ce qu'il reste à faire pour que les corrections prennent effet ; <c>null</c> si l'effet est immédiat.</summary>
     internal static string? EffectText(ChangeEffect effect) => effect switch

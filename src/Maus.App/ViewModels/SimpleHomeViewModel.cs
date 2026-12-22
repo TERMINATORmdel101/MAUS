@@ -828,6 +828,9 @@ public sealed class SimpleHomeViewModel : ObservableObject
     /// <summary>Sur le constat, où ces corrections ne sont plus sous les yeux.</summary>
     public string UndoLastText => _doneFamily == SimpleFamily.Repair ? T("Annuler les dernières réparations") : T("Annuler les dernières optimisations");
 
+    /// <summary>Changement de langue : ces deux boutons gardent le bon mot (réparations ou optimisations).</summary>
+    internal void KeepDoneFamilyOf(SimpleHomeViewModel replaced) => _doneFamily = replaced._doneFamily;
+
     /// <summary>Quelque chose reste à annuler dans la dernière séance faite d'ici : proposé sur l'écran de fin, puis sur le constat.</summary>
     public bool CanUndo
     {

@@ -1042,7 +1042,7 @@ public sealed class MainViewModelTests
         await bench.ViewModel.RevertTodayAsync();
 
         Assert.Equal(["M06.a"], calls);
-        var note = Maus.Core.Localization.Texts.T("{0} valeur sensible laissée de côté : elle s'annule à part dans cet onglet, où elle est montrée avant d'être remise.", 1);
+        var note = Maus.Core.Localization.Texts.T("{0} valeur sensible laissée de côté : elle s'annule à part sur la page Historique, où elle est montrée avant d'être remise.", 1);
         Assert.Contains(note, bench.Questions[0].Message, StringComparison.Ordinal);
         Assert.Contains(note, bench.ViewModel.FixReport, StringComparison.Ordinal);
     });
@@ -1749,6 +1749,79 @@ public sealed class MainViewModelTests
         Assert.False(bench.ViewModel.IsWriting);
         Assert.StartsWith(Maus.Core.Localization.Texts.T("Annulation :"), bench.ViewModel.FixReport, StringComparison.Ordinal);
         Assert.DoesNotContain(Maus.Core.Localization.Texts.T("L'audit de vérification a échoué : les constats affichés sont encore ceux d'avant l'annulation. Relancez l'audit pour voir l'état actuel."), bench.ViewModel.FixReport, StringComparison.Ordinal);
+    });
+
+    [Fact]
+    public void Fixes_wait_for_the_end_of_an_undo_and_the_button_comes_back() => UiThread.Run(async () =>
+    {
+        using var bench = Audited(TestBench.Change("M06.b"));
+        ApplyAnswersOk(bench);
+        bench.Sessions.Add(Session("a", DateTimeOffset.Now.AddMinutes(-5)));
+        await bench.ViewModel.RunAuditAsync();
+        Assert.True(bench.ViewModel.CanApply);
+        var undo = new TaskCompletionSource<RevertResult>();
+        bench.Fake.Answers["RevertAsync"] = _ => undo.Task;
+        List<bool> said = [];
+        bench.ViewModel.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(MainViewModel.CanApply))
+            {
+                said.Add(bench.ViewModel.CanApply);
+            }
+        };
+
+        var undoing = bench.ViewModel.RevertEverythingAsync();
+        Assert.False(bench.ViewModel.CanApply);
+        Assert.Equal([false], said);
+
+        // Demandées quand même, deux fois : rien ne part, et la raison n'est écrite qu'une fois.
+        await bench.ViewModel.ApplyAsync();
+        await bench.ViewModel.ApplyAsync();
+        Assert.DoesNotContain("ApplyAsync", bench.Fake.Calls);
+        Assert.Equal("Une autre opération est en cours : attendez sa fin, puis recommencez. Aucune correction n'a été appliquée.", bench.ViewModel.FixReport);
+
+        undo.SetResult(new RevertResult(null, []));
+        await undoing;
+        Assert.True(bench.ViewModel.CanApply);
+        Assert.True(said[^1]);
+        Assert.StartsWith("Annulation :", bench.ViewModel.FixReport, StringComparison.Ordinal);
+        Assert.DoesNotContain("a échoué", bench.ViewModel.FixReport, StringComparison.Ordinal);
+
+        await bench.ViewModel.ApplyAsync();
+        Assert.Single(bench.Fake.Calls, c => c == "ApplyAsync");
+    });
+
+    /// <summary>La question des corrections reste ouverte pendant qu'une annulation passe à son audit de vérification : la réponse est regardée après.</summary>
+    [Fact]
+    public void Fixes_accepted_while_an_undo_checks_its_result_do_not_start() => UiThread.Run(async () =>
+    {
+        using var bench = Audited(TestBench.Change("M06.b"));
+        ApplyAnswersOk(bench);
+        bench.Sessions.Add(Session("a", DateTimeOffset.Now.AddMinutes(-5)));
+        await bench.ViewModel.RunAuditAsync();
+        bench.Fake.Answers["RevertAsync"] = _ => new RevertResult(null, []);
+        var full = bench.Fake.Answers["RunAuditAsync"];
+        var audit = new TaskCompletionSource<AuditRun>();
+        bench.Fake.Answers["RunAuditAsync"] = _ => audit.Task;
+        Task? undoing = null;
+        bench.Answer = (title, _) =>
+        {
+            if (title == "Appliquer les corrections ?")
+            {
+                undoing = bench.ViewModel.RevertEverythingAsync();
+            }
+
+            return true;
+        };
+
+        await bench.ViewModel.ApplyAsync();
+        await Until(() => bench.ViewModel.IsRunning);
+
+        Assert.DoesNotContain("ApplyAsync", bench.Fake.Calls);
+        bench.Fake.Answers["RunAuditAsync"] = full;
+        audit.SetResult(new AuditRun(bench.Snapshot, [.. bench.Results]));
+        await undoing!;
+        Assert.DoesNotContain("a échoué", bench.ViewModel.FixReport, StringComparison.Ordinal);
     });
 
     [Fact]
@@ -2500,6 +2573,44 @@ public sealed class MainViewModelTests
         Assert.True(bench.ViewModel.IsBusyForLanguageChange);
 
         bench.ViewModel.Workshop.StopSessionCommand.Execute(null);
+        Assert.False(bench.ViewModel.IsBusyForLanguageChange);
+    });
+
+    [Fact]
+    public void The_language_waits_for_the_end_of_a_battery_measure() => UiThread.Run(async () =>
+    {
+        using var bench = new TestBench();
+        var workshop = bench.ViewModel.Workshop;
+
+        // Une batterie d'essai, débranchée : la vraie n'est pas lue.
+        workshop.GetType().GetProperty(nameof(workshop.ReadBattery), System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
+            .SetValue(workshop, new Func<Maus.Core.Workshop.BatteryProbe.State>(() => new(true, true, 80)));
+        workshop.StartBatteryCommand.Execute(null);
+        await Until(() => workshop.IsBatteryMeasuring);
+        Assert.True(bench.ViewModel.IsBusyForLanguageChange);
+
+        workshop.StopBatteryCommand.Execute(null);
+        await Until(() => workshop.IsNotBatteryMeasuring);
+        Assert.False(bench.ViewModel.IsBusyForLanguageChange);
+    });
+
+    [Fact]
+    public void The_language_waits_while_the_simple_home_opens_the_rights() => UiThread.Run(async () =>
+    {
+        using var bench = Audited(TestBench.Change("M06.a"));
+        await bench.ViewModel.RunAuditAsync();
+        var rights = new TaskCompletionSource<bool>();
+        bench.ViewModel.HasRepairRights = () => false;
+        bench.ViewModel.OpenRepairRights = () => rights.Task;
+        var preparing = bench.ViewModel.SimpleHome.Prepare!(SimpleFamily.Optimize);
+
+        bench.ViewModel.LanguageChoice = bench.ViewModel.LanguageOptions.First(o => o.Value != Maus.Core.Localization.Texts.Language);
+        await Task.Delay(50);
+        Assert.Empty(bench.LanguageSwitches);
+        Assert.StartsWith("Attendez la fin", bench.ViewModel.StatusText, StringComparison.Ordinal);
+
+        rights.SetResult(false);
+        await preparing;
         Assert.False(bench.ViewModel.IsBusyForLanguageChange);
     });
 

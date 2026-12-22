@@ -140,7 +140,7 @@ public sealed partial class MainViewModel
             return EngineLauncher.RightsNotOpenedReport(_rightsFailure);
         }
 
-        if (IsRunning || _lastContext is null || IsLimitedAudit)
+        if (IsRunning || _lastContext is null || IsLimitedAudit || _planMissing)
         {
             SayWorkStep(T("MAUS refait le test avec l'autorisation : environ une minute."));
         }
@@ -148,10 +148,14 @@ public sealed partial class MainViewModel
         // Droits tout juste ouverts : l'audit automatique (« auditer dès que les droits sont là ») a pu partir ; on attend sa fin.
         await WaitForRunningAuditAsync();
 
-        // Audit sans droits (ou aucun audit) : il n'a préparé aucune correction, le relancer les prépare.
-        return (_lastContext is null || IsLimitedAudit) && (!await RunAuditAsync() || IsLimitedAudit)
-            ? T("Le test avec les droits n'a pas pu se faire : rien n'a été changé.")
-            : null;
+        // Audit sans droits (ou aucun audit), ou préparation qui a échoué : il n'y a aucune correction prête, le relancer les prépare.
+        if ((_lastContext is null || IsLimitedAudit || _planMissing) && (!await RunAuditAsync() || IsLimitedAudit))
+        {
+            return T("Le test avec les droits n'a pas pu se faire : rien n'a été changé.");
+        }
+
+        // Le test s'est fait, pas la préparation : la fin de cet audit dit pourquoi.
+        return _planMissing ? _auditEnd : null;
     }
 
     /// <summary>Étapes 1 à 4 : droits, audit avec droits, choix, feuille cochée. N'applique rien ; vrai si la feuille est prête.</summary>
@@ -214,20 +218,34 @@ public sealed partial class MainViewModel
         }
     }
 
-    /// <summary>Étape 5 : applique les corrections cochées par le chemin habituel, avec un point de restauration, puis dit ce qui a été fait.</summary>
+    /// <summary>
+    /// Étape 5 : applique les corrections cochées par le chemin habituel, avec un point de restauration, puis dit ce qui a été fait, ou
+    /// pourquoi rien ne l'a été.
+    /// </summary>
     internal async Task ApplySimpleRepairAsync()
     {
-        var chosen = SimpleRepairChoices.Where(c => c.IsSelected).Select(c => c.Change.Id).ToHashSet(StringComparer.Ordinal);
-        if (!CanConfirmSimpleRepair || chosen.Count == 0 || IsRunning || IsApplying)
+        // Le résultat d'une confirmation d'avant ne doit jamais passer pour celui de celle-ci.
+        _simpleRepairApplied = null;
+        SimpleRepairDoneCount = 0;
+        SimpleRepairFailedCount = 0;
+        if (IsWriting || IsRunning || IsSimpleRepairWorking)
         {
+            // La feuille reste ouverte : elle resservira à la fin de l'autre travail.
+            SimpleRepairReport = OtherWorkText;
             return;
         }
 
+        if (!CanConfirmSimpleRepair)
+        {
+            SimpleRepairReport = T("Aucune correction n'est cochée : rien n'a été changé.");
+            return;
+        }
+
+        var chosen = SimpleRepairChoices.Where(c => c.IsSelected).Select(c => c.Change.Id).ToHashSet(StringComparer.Ordinal);
         var family = _simpleFamily;
         var selection = Changes.ToDictionary(c => c.Change.Id, c => c.IsSelected, StringComparer.Ordinal);
         var restorePoint = CreateRestorePoint;
         var appliedBefore = _lastApplied;
-        var reportBefore = FixReport;
         CloseSimpleRepair();
         IsSimpleRepairWorking = true;
         try
@@ -241,7 +259,7 @@ public sealed partial class MainViewModel
             CreateRestorePoint = true;
 
             // La feuille cochée vient d'être confirmée (CanConfirmSimpleRepair, plus haut) : pas de seconde fenêtre.
-            await ApplyCoreAsync(confirmedOnSheet: true);
+            var said = await ApplyCoreAsync(confirmedOnSheet: true);
             if (!ReferenceEquals(_lastApplied, appliedBefore) && _lastApplied is { } applied)
             {
                 _simpleRepairApplied = applied;
@@ -264,10 +282,11 @@ public sealed partial class MainViewModel
             }
             else
             {
-                _simpleRepairApplied = null;
-                SimpleRepairDoneCount = 0;
-                SimpleRepairFailedCount = 0;
-                SimpleRepairReport = FixReport.Length > 0 && FixReport != reportBefore ? FixReport : T("Rien n'a été changé.");
+                // Rien n'a commencé : MAUS n'applique pas de correction ici, ou ne propose plus aucune de celles qui étaient cochées.
+                SimpleRepairReport = said ? FixReport
+                    : BlockingReason is { } blocked ? blocked
+                    : ChosenChanges().Count == 0 ? SimpleHomeViewModel.LeftOutText(chosen.Count)
+                    : T("Rien n'a été changé.");
             }
         }
         finally

@@ -152,7 +152,7 @@ public class PlainAdviceTests
 
         foreach (var (id, advice) in advices.Concat(await ToolAdvicesAsync()))
         {
-            Assert.True(!advice.Contains("Corrections", StringComparison.Ordinal) || advice.Contains("Sur l'accueil simple, cliquez d'abord sur « Plus d'outils ».", StringComparison.Ordinal), $"{id} : {advice}");
+            Assert.True(!advice.Contains("Corrections", StringComparison.Ordinal) || advice.Contains("Sur l'accueil simple, cliquez d'abord sur « Plus d'outils » ou sur « Voir tout le détail », selon le bouton affiché.", StringComparison.Ordinal), $"{id} : {advice}");
         }
 
         foreach (var id in new[] { "M01.firewall", "M05.laptop-choice", "M06.windows-defaults", "M07.profile", "M07.x3d-vcache", "M09.windows-update-drivers", "M12.summary", "M12.logon-tasks", "M19.restore-points" })

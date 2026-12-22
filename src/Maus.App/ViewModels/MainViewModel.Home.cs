@@ -181,6 +181,7 @@ public sealed partial class MainViewModel
         _ when !HasAudit => T("Relancez l'audit pour voir l'état actuel"),
         _ when RightsOpenedSinceLimitedAudit => T("Droits ouverts : relancez l'audit"),
         _ when IsLimitedAudit => T("Pour les corrections : toutes les fonctionnalités"),
+        _ when _planMissing => T("Les corrections n'ont pas pu être préparées"),
         _ => Changes.Count > 1
             ? T("{0} corrections proposées", Changes.Count)
             : Changes.Count == 1
@@ -193,14 +194,15 @@ public sealed partial class MainViewModel
         1 => T("MAUS lit la configuration de votre PC sans rien modifier, puis vous propose des corrections. Chacune ne s'applique qu'avec votre accord et peut être annulée, sauf si elle signale le contraire."),
         2 => _priorityTotal > 0
             ? Plural(_priorityTotal, T("L'audit a relevé {0} point à traiter. Chaque constat dit pourquoi il compte ; les détails techniques restent repliés."), T("L'audit a relevé {0} points à traiter. Chaque constat dit pourquoi il compte ; les détails techniques restent repliés."))
-            : T("L'audit n'a rien relevé qui demande une action. Les constats conformes restent à lire dans l'onglet Constats."),
+            : T("L'audit n'a rien relevé qui demande une action. Les constats conformes restent à lire sur la page Constats."),
         3 => T("Annulables, sauf mention contraire, avec un point de restauration vérifié (option recommandée). Vous choisissez lesquelles appliquer."),
         _ when !HasAudit => T("MAUS lit la configuration de votre PC sans rien modifier. Le dernier audit gardé reste affiché, daté, jusqu'au nouveau."),
         _ when RightsOpenedSinceLimitedAudit => LimitedAuditRightsOpen,
         _ when IsLimitedAudit => T("Cet audit s'est fait sans droits administrateur : MAUS n'a préparé aucune correction. Cliquez sur « Toutes les fonctionnalités », puis relancez l'audit pour les voir."),
+        _ when _planMissing => PlanMissingText,
         _ => Changes.Count > 0
             ? T("Annulables, sauf mention contraire, avec un point de restauration vérifié (option recommandée). Vous choisissez lesquelles appliquer.")
-            : T("MAUS ne propose aucune correction. Les constats restent à lire dans l'onglet Constats."),
+            : T("MAUS ne propose aucune correction. Les constats restent à lire sur la page Constats."),
     };
 
     public Tone NextStepTone => JourneyStep switch
@@ -209,7 +211,7 @@ public sealed partial class MainViewModel
         2 => Tone.Lilac,
         3 => Tone.Mint,
         _ when !HasAudit => Tone.Blue,
-        _ => Changes.Count > 0 ? Tone.Mint : Tone.Grey,
+        _ => Changes.Count > 0 && !_planMissing ? Tone.Mint : Tone.Grey,
     };
 
     /// <summary>L'audit est fait et propose au moins une correction : le bouton « Appliquer les corrections » apparaît.</summary>
@@ -386,6 +388,12 @@ public sealed partial class MainViewModel
         NotifyJourney();
     }
 
+    /// <summary>
+    /// Il manque un audit avec les droits, et rien ne tourne. Pendant des corrections ou une annulation, leur audit de vérification en tient
+    /// lieu : un second le ferait échouer.
+    /// </summary>
+    internal bool CanAuditAfterRights => (!HasAudit || IsLimitedAudit) && !IsRunning && !IsWriting;
+
     /// <summary>Droits accordés : lance l'audit si l'utilisateur l'a choisi. Ne peut pas provoquer de demande d'autorisation : le moteur tourne déjà.</summary>
     private void OnElevationChanged(object? sender, EventArgs e)
     {
@@ -409,9 +417,9 @@ public sealed partial class MainViewModel
 
                 // La tâche d'un autre compte ne se voit qu'avec les droits : la liste, lue sans eux, la croyait absente.
                 Maus.Core.Diagnostics.BackgroundTasks.Forget(LoadScheduleAsync(), "audit hebdomadaire : lecture après les droits administrateur");
-                if (EngineHost.IsElevated && (!HasAudit || IsLimitedAudit) && !IsRunning && !IsApplying && preferences.AuditWhenElevated)
+                if (EngineHost.IsElevated && CanAuditAfterRights && preferences.AuditWhenElevated)
                 {
-                        Maus.Core.Diagnostics.BackgroundTasks.Forget(RunAuditAsync(), "audit après les droits administrateur", ex => StatusText = Maus.Core.Diagnostics.ErrorText.For(ex));
+                    Maus.Core.Diagnostics.BackgroundTasks.Forget(TestAndSayFailureAsync(), "audit après les droits administrateur", ex => Say(Maus.Core.Diagnostics.ErrorText.For(ex)));
                 }
             });
         }), "choix protégés après les droits administrateur", _ => { });

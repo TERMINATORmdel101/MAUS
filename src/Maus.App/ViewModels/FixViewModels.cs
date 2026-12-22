@@ -119,7 +119,7 @@ public sealed class SessionViewModel
     /// <param name="session">Séance du journal.</param>
     /// <param name="revert">Annulation de la séance, ou d'une correction.</param>
     /// <param name="accountSid">Compte de cette session Windows : le journal est commun à tout le PC.</param>
-    /// <param name="comeBack">Corrections que le dernier plan propose de nouveau : elles ne sont plus « en place ».</param>
+    /// <param name="comeBack">Corrections que le dernier plan propose de nouveau, ou que le dernier audit gardé ne voit plus : elles ne sont plus « en place ».</param>
     /// <param name="lastBoot">Dernier vrai démarrage de Windows ; <c>null</c> s'il est inconnu.</param>
     /// <param name="sessionOpened">Ouverture de la session Windows en cours ; <c>null</c> si elle est inconnue.</param>
     public SessionViewModel(JournalSession session, Func<SessionViewModel, string?, Task> revert, string? accountSid = null, IReadOnlySet<string>? comeBack = null, DateTimeOffset? lastBoot = null, DateTimeOffset? sessionOpened = null)

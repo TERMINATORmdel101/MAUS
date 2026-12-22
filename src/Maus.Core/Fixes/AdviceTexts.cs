@@ -36,8 +36,11 @@ public static class AdviceTexts
         : context.IsElevated ? note ?? T(" MAUS peut faire ce changement pour vous.")
         : withoutRights ?? T(" MAUS peut faire ce changement pour vous, une fois l'audit relancé avec les droits administrateur.");
 
-    /// <summary>Suite d'une phrase qui nomme la page Corrections : sur l'accueil simple, la barre qui y mène est d'abord cachée.</summary>
-    public static string FromSimpleHome => T(" Sur l'accueil simple, cliquez d'abord sur « Plus d'outils ».");
+    /// <summary>
+    /// Suite d'une phrase qui nomme la page Corrections : sur l'accueil simple, la barre qui y mène est d'abord cachée. Le conseil se lit
+    /// aussi dans la liste « À faire vous-même », où seul « Voir tout le détail » la fait revenir.
+    /// </summary>
+    public static string FromSimpleHome => T(" Sur l'accueil simple, cliquez d'abord sur « Plus d'outils » ou sur « Voir tout le détail », selon le bouton affiché.");
 
     /// <summary>Où faire un choix qui guide les corrections (profil Game Bar, alimentation du portable). Même règle : rien là où MAUS ne corrige pas.</summary>
     public static string WhereToChoose(AuditContext context) =>

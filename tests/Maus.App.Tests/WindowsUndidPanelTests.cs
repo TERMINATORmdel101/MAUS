@@ -246,6 +246,22 @@ public sealed partial class WindowsUndidPanelTests
         Assert.Contains("Relancez l'audit", bench.ViewModel.WindowsUndidNextStep, StringComparison.Ordinal);
     });
 
+    /// <summary>Aucun audit depuis l'ouverture de MAUS : l'Historique se sert du même audit gardé que cette carte.</summary>
+    [Theory]
+    [InlineData(FindingStatus.Problem, "N'est plus en place", "n'est plus en place")]
+    [InlineData(FindingStatus.Ok, "En place", "en place")]
+    public void The_history_says_the_same_as_the_card_without_a_new_audit(FindingStatus kept, string card, string history) => UiThread.Run(async () =>
+    {
+        using var bench = Bench(Kept(Build, ("M06.a", kept)));
+        bench.Sessions.Add(Session(Yesterday, "M06.a"));
+
+        await bench.ViewModel.ShowWindowsUndidAsync();
+
+        Assert.DoesNotContain(nameof(IMausEngine.RunAuditAsync), bench.Fake.Calls);
+        Assert.Equal(card, bench.ViewModel.WindowsUndidRows.Concat(bench.ViewModel.WindowsUndidInPlaceRows).Single().State);
+        Assert.Equal(history, bench.ViewModel.Sessions.Single().Changes.Single().State);
+    });
+
     [Fact]
     public void Only_the_fixes_in_place_are_folded_away() => UiThread.Run(async () =>
     {

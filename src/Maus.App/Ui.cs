@@ -147,7 +147,7 @@ public static class Ui
 
     public static string FpsGpuTip => T("Part de la durée de chaque image pendant laquelle la carte graphique a travaillé (méthode « GPU Busy » d'Intel PresentMon). Proche de 100 % : la carte graphique limite. Nettement moins : le processeur, la mémoire ou une limite d'images freinent.");
 
-    public static string FixThisTip => T("Coche la correction de ce constat et ouvre l'onglet Corrections : rien n'est modifié avant que vous cliquiez sur « Appliquer ».");
+    public static string FixThisTip => T("Coche la correction de ce constat et ouvre la page Corrections : rien n'est modifié avant que vous cliquiez sur « Appliquer ».");
 
     public static string TryMaxRefresh => T("Essayer la fréquence maximale");
 
@@ -270,7 +270,7 @@ public static class Ui
 
     public static string LaptopQuestion => T("Comment voulez-vous utiliser votre portable ?");
 
-    public static string LaptopIntro => T("MAUS adapte ses conseils d'alimentation à votre choix. Vous pourrez en changer à tout moment dans l'onglet Corrections.") + Maus.Core.Fixes.AdviceTexts.FromSimpleHome;
+    public static string LaptopIntro => T("MAUS adapte ses conseils d'alimentation à votre choix. Vous pourrez en changer à tout moment sur la page Corrections.") + Maus.Core.Fixes.AdviceTexts.FromSimpleHome;
 
     public static string LaptopPerformance => T("Performance sur secteur, Équilibré sur batterie (recommandé)");
 
