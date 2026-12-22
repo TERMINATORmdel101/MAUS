@@ -3,6 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:appearance="clr-namespace:Maus.App.Appearance"
         xmlns:app="clr-namespace:Maus.App"
+        xmlns:controls="clr-namespace:Maus.App.Controls"
         xmlns:views="clr-namespace:Maus.App.Views"
         Title="{x:Static app:Ui.SoftwareTitle}"
         Width="680" Height="560" MinWidth="460" MinHeight="360"
@@ -33,18 +34,21 @@
             <Button Style="{StaticResource SoftButton}" Content="{x:Static app:Ui.CheckAll}" Padding="10,3" Margin="0,0,8,0" Click="OnCheckAll" />
             <Button Style="{StaticResource SoftButton}" Content="{x:Static app:Ui.UncheckAll}" Padding="10,3" Click="OnUncheckAll" />
         </WrapPanel>
-        <ListBox ItemsSource="{Binding Choices}" ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="{x:Static app:Ui.SoftwareTitle}" BorderThickness="0" Background="Transparent" HorizontalContentAlignment="Stretch">
-            <ListBox.ItemTemplate>
+        <ScrollViewer controls:PageScroll.Enabled="True" VerticalScrollBarVisibility="Auto">
+        <ItemsControl Focusable="False" ItemsSource="{Binding Choices}" AutomationProperties.Name="{x:Static app:Ui.SoftwareTitle}">
+            <ItemsControl.ItemTemplate>
                 <DataTemplate DataType="{x:Type views:SoftwareChoice}">
-                    <CheckBox IsChecked="{Binding IsChecked}" appearance:WhyDisabled.Explain="True" IsEnabled="{Binding CanUpdate}" Margin="0,4">
+                    <CheckBox IsChecked="{Binding IsChecked}" AutomationProperties.Name="{Binding Title}" AutomationProperties.HelpText="{Binding Detail}"
+                              appearance:WhyDisabled.Explain="True" IsEnabled="{Binding CanUpdate}" Margin="0,4">
                         <StackPanel>
                             <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap" />
                             <TextBlock Text="{Binding Detail}" Opacity="{DynamicResource MutedOpacity}" FontSize="{StaticResource FontSizeSmall}" TextWrapping="Wrap" />
                         </StackPanel>
                     </CheckBox>
                 </DataTemplate>
-            </ListBox.ItemTemplate>
-        </ListBox>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        </ScrollViewer>
         </DockPanel>
         </Border>
     </DockPanel>

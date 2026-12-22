@@ -386,6 +386,32 @@ public partial class XamlConsistencyTests
     }
 
     [Fact]
+    public void Every_button_and_every_tab_takes_a_style_of_the_theme()
+    {
+        // Sans style, l'apparence est celle du thème de Windows : presque carrée, et l'onglet choisi se confond avec les autres.
+        var offenders = XamlFiles()
+            .SelectMany(f => XDocument.Load(f).Descendants().Where(e => e.Name.LocalName is "Button" or "TabItem")
+                .Where(e => Attribute(e, "Style") is null && Attribute(e, "Visibility") != "Collapsed" && !e.Elements().Any(c => c.Name.LocalName == e.Name.LocalName + ".Style"))
+                .Select(e => $"{Path.GetFileName(f)} : {Attribute(e, "Content") ?? Attribute(e, "Header")}"))
+            .ToList();
+
+        // La question du moteur administrateur garde des boutons sans mise en avant, exprès.
+        offenders.AddRange(Directory.EnumerateFiles(Path.Combine(AppFolder(), "Views"), "*.cs").Where(f => Path.GetFileName(f) != "EngineConfirmationWindow.cs")
+            .SelectMany(f =>
+            {
+                var code = File.ReadAllText(f);
+                return NewButton().Matches(code)
+                    .Where(m => !m.Value.Contains("Style = ", StringComparison.Ordinal) && !code.Contains(m.Groups[1].Value + ".SetResourceReference(StyleProperty, ", StringComparison.Ordinal))
+                    .Select(m => $"{Path.GetFileName(f)} : {m.Groups[1].Value}");
+            }));
+
+        Assert.True(offenders.Count == 0, "Sans style : " + string.Join(" | ", offenders));
+    }
+
+    [GeneratedRegex(@"var (\w+) = new Button\b.*")]
+    private static partial Regex NewButton();
+
+    [Fact]
     public void No_text_and_no_curve_takes_the_dark_blue_or_red_of_the_logo()
     {
         // Ces deux couleurs ne changent pas avec le thème : sur une carte sombre, elles se confondent avec le fond.

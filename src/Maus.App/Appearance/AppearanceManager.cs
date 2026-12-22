@@ -160,10 +160,10 @@ public static class AppearanceManager
         Brands = new ComponentBrands(cpu, graphics);
     }
 
-    /// <summary>Applique les choix à toute l'application (à chaud).</summary>
     /// <summary>Change seulement la taille de l'affichage (Ctrl + molette) : inutile de réappliquer tout le thème à chaque cran.</summary>
     public static void SetZoom(double zoom) => Current = Current with { UiZoom = zoom };
 
+    /// <summary>Applique les choix à toute l'application (à chaud).</summary>
     public static void Apply(UserPreferences preferences)
     {
         ArgumentNullException.ThrowIfNull(preferences);

@@ -13,7 +13,7 @@ public static class Ui
 
     public static string WindowTitle => T("MAUS {0} — Audit et corrections de Windows", Maus.Core.AppVersion.Display);
 
-    public static string Tagline => T("MAUS audite d'abord sans rien modifier. Les corrections ne s'appliquent qu'avec votre accord, et chacune peut être annulée.");
+    public static string Tagline => T("MAUS audite d'abord sans rien modifier. Les corrections ne s'appliquent qu'avec votre accord et peuvent être annulées, sauf mention contraire.");
 
     public static string SeeFindings => T("Lire les constats");
 
@@ -293,7 +293,7 @@ public static class Ui
 
     public static string AboutVersion => T("Version {0}", Maus.Core.AppVersion.Full);
 
-    public static string AboutMadeBy => T("Conçu et codé avec Claude, une IA d'Anthropic, sous la direction de son auteur, technicien de maintenance en informatique. MAUS audite d'abord sans rien modifier ; chaque correction est expliquée, réversible sauf ce qu'elle signale et ne s'applique qu'avec votre accord.");
+    public static string AboutMadeBy => T("Conçu et codé avec Claude, une IA d'Anthropic, sous la direction de son auteur, technicien de maintenance en informatique. MAUS audite d'abord sans rien modifier ; chaque correction est expliquée, ne s'applique qu'avec votre accord et peut être annulée, sauf mention contraire.");
 
     public static string AboutLicenseTitle => T("Licence");
 
@@ -436,7 +436,7 @@ public static class Ui
 
     public static string SoftwareTitle => T("Logiciels à mettre à jour");
 
-    public static string SoftwareIntro => T("Décochez les logiciels que vous ne voulez pas mettre à jour, puis fermez les autres (navigateur, lecteur PDF…). winget télécharge chaque mise à jour depuis la source de l'éditeur et l'installe dans une fenêtre visible, où vous acceptez vous-même leurs conditions. Les mises à jour corrigent surtout des failles et des bugs : elles n'accélèrent pas le PC.");
+    public static string SoftwareIntro => T("Décochez les logiciels que vous ne voulez pas mettre à jour, puis fermez ceux qui restent cochés (navigateur, lecteur PDF…). L'outil de Microsoft, winget, télécharge chaque mise à jour depuis la source de l'éditeur et l'installe dans une fenêtre visible, où vous acceptez vous-même leurs conditions. Les mises à jour corrigent surtout des failles et des bugs : elles n'accélèrent pas le PC.");
 
     public static string CheckAll => T("Tout cocher");
 
@@ -571,7 +571,7 @@ public static class Ui
     /// <summary>Titre de la carte dans les Paramètres.</summary>
     public static string WeeklyAuditTitle => T("Audit automatique chaque semaine");
 
-    public static string WeeklyAuditTip => T("Un audit en lecture seule chaque semaine, sans fenêtre ; MAUS se signale selon votre choix (par défaut : seulement un problème rouge). Rien n'est envoyé.");
+    public static string WeeklyAuditTip => T("Un audit en lecture seule chaque semaine, sans fenêtre ; MAUS se signale selon votre choix (par défaut : seulement pour un problème rouge, le niveau le plus grave). Rien n'est envoyé.");
 
     /// <summary>Le bandeau et son bouton sont dans la fenêtre principale, cachés sur l'accueil simple tant que la barre de gauche n'est pas revenue.</summary>
     public static string WeeklyAuditNeedsRights => T("Ce réglage demande « Toutes les fonctionnalités » : ce bouton est en haut de la fenêtre principale de MAUS. S'il n'y est pas, cliquez d'abord sur « Plus d'outils », sur l'accueil.");
@@ -865,7 +865,7 @@ public static class Ui
 
     public static string TipScore => T("Note de 0 à 100, calculée à partir des constats de l'audit. C'est un repère.");
 
-    public static string TipLimitedMode => T("MAUS regarde sans rien modifier. Les options grisées ont besoin de votre accord.");
+    public static string TipLimitedMode => T("MAUS regarde sans rien modifier. Certaines options grisées ont besoin de votre accord.");
 
     public static string TipAllFeatures => T("Windows demandera votre autorisation. Chaque action reste confirmée avant de s'appliquer.");
 
@@ -888,7 +888,7 @@ public static class Ui
     /// <summary>Le choix du mode à l'ouverture n'existe plus qu'en mode technicien (0.8.8, <see cref="OpeningOffer"/>).</summary>
     public static string OfferAllFeatures => T("En mode technicien, à l'ouverture, me demander : mode limité ou toutes les fonctionnalités");
 
-    public static string LimitedModeBanner => T("Mode limité : les options grisées ont besoin des droits administrateur.");
+    public static string LimitedModeBanner => T("Mode limité : certaines options grisées ont besoin des droits administrateur.");
 
     public static string EnableAllFeatures => T("Toutes les fonctionnalités");
 

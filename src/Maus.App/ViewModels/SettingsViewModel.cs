@@ -240,7 +240,6 @@ public sealed class SettingsViewModel : ObservableObject
         };
     }
 
-    /// <summary>Applique tout de suite, puis enregistre (le choix reste valable pour cette ouverture même si l'enregistrement échoue).</summary>
     /// <summary>Change un choix et l'enregistre, s'il a vraiment changé.</summary>
     private void Set<T>(ref T field, T value, Func<UserPreferences, T, UserPreferences> change, [System.Runtime.CompilerServices.CallerMemberName] string? propertyName = null)
     {
@@ -260,6 +259,7 @@ public sealed class SettingsViewModel : ObservableObject
         }
     }
 
+    /// <summary>Applique tout de suite, puis enregistre (le choix reste valable pour cette ouverture même si l'enregistrement échoue).</summary>
     private void Change(Func<UserPreferences, UserPreferences> change)
     {
         AppearanceManager.Apply(change(AppearanceManager.Current));

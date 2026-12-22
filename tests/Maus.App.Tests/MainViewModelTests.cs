@@ -2227,6 +2227,25 @@ public sealed class MainViewModelTests
         Assert.Contains("Attendez la fin", bench.ViewModel.StatusText, StringComparison.Ordinal);
     });
 
+    [Fact]
+    public void The_home_card_says_the_fixes_can_be_undone_unless_stated_otherwise() => UiThread.Run(async () =>
+    {
+        const string Undoable = "Annulables, sauf mention contraire, avec un point de restauration vérifié";
+        using var bench = Audited(TestBench.Change("M06.a"));
+        bench.Fake.Answers["ApplyAsync"] = _ => Task.FromResult(new ApplyResult(null, [new ChangeOutcome("M06.a", "a", ChangeStatus.Applied, "fait")], null));
+        await bench.ViewModel.RunAuditAsync();
+        bench.ViewModel.SelectedTab = MainViewModel.TabFindings;
+
+        Assert.Equal(3, bench.ViewModel.JourneyStep);
+        Assert.StartsWith(Undoable, bench.ViewModel.NextStepText, StringComparison.Ordinal);
+
+        // Le parcours fini, tant qu'une correction reste proposée.
+        await bench.ViewModel.ApplyAsync();
+        Assert.Equal(0, bench.ViewModel.JourneyStep);
+        Assert.NotEmpty(bench.ViewModel.Changes);
+        Assert.StartsWith(Undoable, bench.ViewModel.NextStepText, StringComparison.Ordinal);
+    });
+
     // ---------- fermeture de MAUS
 
     [Fact]
@@ -2242,7 +2261,9 @@ public sealed class MainViewModelTests
 
         var apply = bench.ViewModel.ApplyAsync();
         Assert.True(bench.ViewModel.IsApplying);
-        Assert.Contains("les suivantes ne seront pas faites", Assert.Single(bench.ViewModel.ClosingQuestions(windowsIsEnding: false)), StringComparison.Ordinal);
+        var question = Assert.Single(bench.ViewModel.ClosingQuestions(windowsIsEnding: false));
+        Assert.Contains("les suivantes ne seront pas faites", question, StringComparison.Ordinal);
+        Assert.Contains("restera annulable dans l'Historique au prochain lancement, sauf mention contraire", question, StringComparison.Ordinal);
         Assert.Empty(bench.ViewModel.ClosingQuestions(windowsIsEnding: true));
 
         writing.SetResult(new ApplyResult(null, [new ChangeOutcome("M06.a", "a", ChangeStatus.Applied, "fait")], null));

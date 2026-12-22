@@ -334,7 +334,7 @@ public sealed partial class MainViewModel
         }
 
         if (!confirmedOnSheet && !Confirm(T("Appliquer les corrections ?"), Maus.Core.Reporting.ConfirmationText.Build(message.ToString(),
-                undo: T("chaque valeur d'origine est enregistrée ; l'onglet « Historique » annule tout, ou une seule correction."),
+                undo: T("chaque valeur d'origine est enregistrée ; l'onglet « Historique » annule une correction ou toute la séance, sauf mention contraire."),
                 reminder: Maus.Core.Legal.Disclaimer.ChangeReminder)))
         {
             return;
@@ -812,7 +812,7 @@ public sealed partial class MainViewModel
         }
     }
 
-    internal static string VerificationFailedText => T("L'audit de vérification a échoué : l'effet des corrections n'a pas pu être relu. Elles restent dans le journal (onglet « Historique ») et peuvent être annulées. Relancez l'audit pour voir leur effet.");
+    internal static string VerificationFailedText => T("L'audit de vérification a échoué : l'effet des corrections n'a pas pu être relu. Elles restent dans le journal (onglet « Historique ») et peuvent être annulées, sauf mention contraire. Relancez l'audit pour voir leur effet.");
 
     /// <summary>Ce qu'il reste à faire pour que les corrections prennent effet ; <c>null</c> si l'effet est immédiat.</summary>
     internal static string? EffectText(ChangeEffect effect) => effect switch

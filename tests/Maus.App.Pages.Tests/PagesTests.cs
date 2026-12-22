@@ -1,6 +1,7 @@
 using System.Collections;
 using System.Globalization;
 using System.Windows;
+using System.Windows.Automation.Peers;
 using System.Windows.Controls;
 using System.Windows.Data;
 using System.Windows.Documents;
@@ -79,6 +80,95 @@ public sealed class PagesTests(HiddenMaus maus) : IClassFixture<HiddenMaus>
             Assert.Equal(FontWeights.SemiBold, Find<TextBlock>(entry).First(t => Equals(t.Text, entry.Header)).FontWeight);
         }
 
+        await FinishAsync();
+    });
+
+    [Fact]
+    public Task The_welcome_window_keeps_its_right_margin_and_says_to_tick_the_box_first() => maus.RunAsync(async () =>
+    {
+        foreach (var offerModes in (bool[])[true, false])
+        {
+            var window = new WelcomeWindow(offerModes);
+            await ShowAsync(window, nameof(WelcomeWindow), new Size(640, 1000));
+            var content = (FrameworkElement)window.Content;
+
+            // Aussi loin du bord à droite qu'à gauche, même après le passage de PageScroll.
+            var cards = Find<Border>(content).Where(b => ReferenceEquals(b.Style, window.FindResource("SoftCard"))).ToList();
+            Assert.Equal(offerModes ? 3 : 1, cards.Count);
+            Assert.All(cards, card =>
+            {
+                var place = card.TransformToAncestor(content).TransformBounds(new Rect(card.RenderSize));
+                Assert.Equal(24, place.Left, 1);
+                Assert.Equal(24, content.ActualWidth - place.Right, 1);
+            });
+
+            var accept = Find<CheckBox>(content).Single(b => Equals(System.Windows.Automation.AutomationProperties.GetName(b), Maus.Core.Legal.Disclaimer.Acceptance));
+            var reason = Find<TextBlock>(content).Single(t => t.Text == "Cochez d'abord la case des avertissements.");
+            var grey = Find<Button>(content).Where(b => !b.IsEnabled).ToList();
+            Assert.Equal(offerModes ? 2 : 1, grey.Count);
+            Assert.Equal(Visibility.Visible, reason.Visibility);
+
+            accept.IsChecked = true;
+            Assert.All(grey, button => Assert.True(button.IsEnabled));
+            Assert.Equal(Visibility.Hidden, reason.Visibility);
+        }
+
+        await FinishAsync();
+    });
+
+    [Fact]
+    public Task The_chosen_tab_of_the_settings_takes_the_accent_color_and_its_page_is_not_bold() => maus.RunAsync(async () =>
+    {
+        var window = new SettingsWindow(new SettingsViewModel(new MemoryPreferencesStore()));
+        await ShowAsync(window, nameof(SettingsWindow));
+        var tabs = Find<TabControl>((DependencyObject)window.Content).Single();
+        for (var chosen = 0; chosen < tabs.Items.Count; chosen++)
+        {
+            tabs.SelectedIndex = chosen;
+            await ShowAsync(window, $"Paramètres, onglet {chosen}");
+
+            foreach (TabItem tab in tabs.Items)
+            {
+                var pill = (Border)tab.Template.FindName("Bd", tab);
+                Assert.Same(window.FindResource(tab.IsSelected ? "MausAccentStrong" : "PastelGrey"), pill.Background);
+                Assert.Same(window.FindResource(tab.IsSelected ? "MausAccentStrong" : "PastelGreyStroke"), pill.BorderBrush);
+                Assert.Same(window.FindResource("PillFocusVisual"), tab.FocusVisualStyle);
+            }
+
+            Assert.Equal(FontWeights.Normal, TextElement.GetFontWeight((DependencyObject)((TabItem)tabs.SelectedItem).Content));
+        }
+
+        await FinishAsync();
+    });
+
+    [Fact]
+    public Task The_software_to_update_are_listed_close_together() => maus.RunAsync(async () =>
+    {
+        var window = new SoftwareUpdatesWindow([.. Enumerable.Range(1, 9).Select(i => new SoftwareUpdate("Logiciel " + i, "Editeur.Logiciel" + i, "1.0", "1.1"))]);
+        await ShowAsync(window, nameof(SoftwareUpdatesWindow), new Size(664, 520));
+        var content = (FrameworkElement)window.Content;
+
+        var rows = Find<CheckBox>(content).ToList();
+        Assert.Equal(9, rows.Count);
+        Assert.InRange(rows[1].TranslatePoint(default, content).Y - rows[0].TranslatePoint(default, content).Y, rows[0].ActualHeight, rows[0].ActualHeight + 8);
+
+        // Le lecteur d'écran dit de quel logiciel est chaque case, puis ses versions.
+        Assert.Equal(Enumerable.Range(1, 9).Select(i => "Logiciel " + i), rows.Select(r => UIElementAutomationPeer.CreatePeerForElement(r).GetName()));
+        Assert.All(rows, r => Assert.Equal("1.0 → 1.1", UIElementAutomationPeer.CreatePeerForElement(r).GetHelpText()));
+        await FinishAsync();
+    });
+
+    [Fact]
+    public Task A_capped_score_says_why_the_points_taken_away_are_not_simply_subtracted() => maus.RunAsync(async () =>
+    {
+        var problem = TestBench.Finding("M06.a", FindingStatus.Problem) with { Severity = Severity.Critical };
+        var breakdown = HealthScore.Explain([new ModuleResult("M06", "Module", [problem], TimeSpan.Zero)]);
+        Assert.Equal(HealthScore.CriticalCap, breakdown.Cap);
+
+        var window = new ScoreWindow(breakdown);
+        await ShowAsync(window, nameof(ScoreWindow));
+
+        Assert.Contains("le score baisse de moins en moins vite, ce qui donnerait", Find<TextBlock>((DependencyObject)window.Content).Single(t => t.Name == "Summary").Text, StringComparison.Ordinal);
         await FinishAsync();
     });
 

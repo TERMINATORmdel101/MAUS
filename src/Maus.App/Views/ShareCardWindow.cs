@@ -38,12 +38,15 @@ public sealed class ShareCardWindow : MausDialog
         _health.Click += (_, _) => Refresh();
 
         var save = new Button { Content = T("Enregistrer en PNG…"), IsDefault = true, MinWidth = 150, Margin = new Thickness(0, 0, 8, 0) };
+        save.SetResourceReference(StyleProperty, "PrimaryButton");
         save.Click += (_, _) => Save();
         var copy = new Button { Content = T("Copier l'image"), MinWidth = 130, Margin = new Thickness(0, 0, 8, 0) };
+        copy.SetResourceReference(StyleProperty, "SoftButton");
         copy.Click += (_, _) => _status.Text = Picture is { } image && ClipboardText.TryCopyImage(image)
             ? T("Image copiée : collez-la où vous voulez (Discord, forum, message).")
             : ClipboardText.Busy;
         var close = new Button { Content = T("Fermer"), IsCancel = true, MinWidth = 110 };
+        close.SetResourceReference(StyleProperty, "SoftButton");
         close.Click += (_, _) => Close();
 
         var intro = new TextBlock { Text = T("Voici l'image telle qu'elle sera enregistrée ou copiée (1200 × 630 pixels). MAUS n'envoie rien : vous la partagez où vous voulez."), TextWrapping = TextWrapping.Wrap };

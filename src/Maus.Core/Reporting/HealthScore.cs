@@ -195,8 +195,8 @@ public static class HealthScore
         ArgumentNullException.ThrowIfNull(results);
         return Plural(
             results.SelectMany(r => r.Findings).Count(f => f.Status == FindingStatus.Unknown),
-            T("Score partiel, audit sans droits administrateur : {0} contrôle non lu, et vos constats « voulus » ne sont pas relus. Ce score n'est pas gardé dans l'historique."),
-            T("Score partiel, audit sans droits administrateur : {0} contrôles non lus, et vos constats « voulus » ne sont pas relus. Ce score n'est pas gardé dans l'historique."));
+            T("Score partiel, audit sans droits administrateur : {0} contrôle non lu, et ce que vous avez marqué « voulu » compte comme le reste. Ce score n'est pas gardé dans l'historique."),
+            T("Score partiel, audit sans droits administrateur : {0} contrôles non lus, et ce que vous avez marqué « voulu » compte comme le reste. Ce score n'est pas gardé dans l'historique."));
     }
 
     /// <summary>

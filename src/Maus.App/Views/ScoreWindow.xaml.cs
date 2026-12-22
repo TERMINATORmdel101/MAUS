@@ -31,7 +31,7 @@ public partial class ScoreWindow : Window
                 ? T("Aucun des constats lus ne retire de points, mais une partie du PC n'a pas pu être vérifiée (voir ci-dessous).")
                 : T("Aucun constat ne retire de points : tout est conforme, indéterminé ou marqué « voulu ».")
             : breakdown.Cap is { } limit
-                ? T("{0} points retirés au total, ce qui donnerait {1} sur 100 ; le score est plafonné à {2} à cause d'un constat de gravité {3}.",
+                ? T("{0} points retirés au total ; le score baisse de moins en moins vite, ce qui donnerait {1} sur 100. Il est plafonné à {2} à cause d'un constat de gravité {3}.",
                     Format(breakdown.Points), HealthScore.Uncapped(breakdown.Points), limit, HealthScore.GravityName(limit == HealthScore.CriticalCap ? Severity.Critical : Severity.High))
                 : T("{0} points retirés au total ; le score baisse de moins en moins vite, d'où {1} sur 100.", Format(breakdown.Points), breakdown.Score);
 

@@ -22,8 +22,10 @@ public sealed class ChoiceWindow : MausDialog
         AutomationProperties.SetName(_list, message);
 
         var ok = new Button { Content = T("Choisir"), IsDefault = true, MinWidth = 110, Margin = new Thickness(0, 0, 8, 0) };
+        ok.SetResourceReference(StyleProperty, "PrimaryButton");
         ok.Click += (_, _) => DialogResult = _list.SelectedItem is not null;
         var cancel = new Button { Content = Ui.Cancel, IsCancel = true, MinWidth = 110 };
+        cancel.SetResourceReference(StyleProperty, "SoftButton");
         var buttons = ButtonRow(ok, cancel);
 
         Fill(18, [new TextBlock { Text = message, TextWrapping = TextWrapping.Wrap }, _list], buttons);

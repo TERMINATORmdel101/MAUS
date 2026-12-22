@@ -53,7 +53,7 @@
         <DataTemplate x:Key="CrashNotice">
             <Border Style="{StaticResource Banner}" BorderBrush="{StaticResource MausRed}" Margin="0">
                 <DockPanel>
-                    <Button DockPanel.Dock="Right" Content="{x:Static app:Ui.Understood}" Padding="12,4" Margin="12,0,0,0" VerticalAlignment="Center"
+                    <Button DockPanel.Dock="Right" Style="{StaticResource SoftButton}" Content="{x:Static app:Ui.Understood}" Padding="12,4" Margin="12,0,0,0" VerticalAlignment="Center"
                             Command="{Binding Workshop.DismissCrashCommand}" />
                     <StackPanel>
                         <TextBlock Text="{Binding Workshop.CrashTitle}" FontWeight="SemiBold" />
@@ -1241,10 +1241,10 @@
                         <ScrollViewer controls:PageScroll.Enabled="True" VerticalScrollBarVisibility="Auto">
                             <StackPanel>
                                 <DockPanel Margin="0,0,0,8">
-                                    <Button DockPanel.Dock="Right" Content="{x:Static app:Ui.CopySheet}" ToolTip="{x:Static app:Ui.CopySheetTip}"
+                                    <Button DockPanel.Dock="Right" Style="{StaticResource SoftButton}" Content="{x:Static app:Ui.CopySheet}" ToolTip="{x:Static app:Ui.CopySheetTip}"
                                             Command="{Binding Workshop.CopyInventoryCommand}" Padding="12,4" Margin="12,0,0,0" VerticalAlignment="Top" />
                                     <!-- Image à partager (0.8.8) : aperçu avant d'enregistrer, rien n'est envoyé. -->
-                                    <Button DockPanel.Dock="Right" Content="{x:Static app:Ui.ShareImage}" ToolTip="{x:Static app:Ui.ShareImageTip}"
+                                    <Button DockPanel.Dock="Right" Style="{StaticResource SoftButton}" Content="{x:Static app:Ui.ShareImage}" ToolTip="{x:Static app:Ui.ShareImageTip}"
                                             Command="{Binding Workshop.CreateShareCardCommand}" Padding="12,4" Margin="12,0,0,0" VerticalAlignment="Top"
                                             appearance:WhyDisabled.Explain="True" IsEnabled="{Binding Workshop.IsNotReadingInventory, Mode=OneWay}" />
                                     <TextBlock Text="{Binding Workshop.InventoryStatus}" Style="{StaticResource MutedStatusLine}" VerticalAlignment="Center" />
@@ -1271,13 +1271,13 @@
                                                         </StackPanel>
                                                     </DockPanel>
                                                     <WrapPanel DockPanel.Dock="Bottom" Margin="0,10,0,0">
-                                                        <Button Padding="12,4" Margin="0,0,8,0"
+                                                        <Button Style="{StaticResource SoftButton}" Padding="12,4" Margin="0,0,8,0"
                                                                 Content="{x:Static app:Ui.SearchSheet}" Command="{Binding SearchCommand}"
                                                                 Visibility="{Binding HasSearch, Converter={StaticResource BoolToVisibility}}" />
-                                                        <Button Padding="12,4" Margin="0,0,8,0" Content="{Binding HistoryLabel, Mode=OneTime}" Command="{Binding History.ReadCommand}"
+                                                        <Button Style="{StaticResource SoftButton}" Padding="12,4" Margin="0,0,8,0" Content="{Binding HistoryLabel, Mode=OneTime}" Command="{Binding History.ReadCommand}"
                                                                 AutomationProperties.Name="{Binding HistoryLabel, Mode=OneTime}"
                                                                 Visibility="{Binding HasHistory, Converter={StaticResource BoolToVisibility}}" />
-                                                        <Button Padding="12,4" Content="{Binding ActionLabel, Mode=OneWay}" Command="{Binding ActionCommand}"
+                                                        <Button Style="{StaticResource SoftButton}" Padding="12,4" Content="{Binding ActionLabel, Mode=OneWay}" Command="{Binding ActionCommand}"
                                                                 AutomationProperties.Name="{Binding ActionLabel, Mode=OneWay}"
                                                                 Visibility="{Binding HasAction, Converter={StaticResource BoolToVisibility}}" />
                                                     </WrapPanel>
@@ -1494,9 +1494,9 @@
                                                 <LineBreak />
                                                 <Run Text="{x:Static app:Ui.StartedLabel}" /><Run Text="{x:Static app:Ui.LabelSeparator}" /><Run Text="{Binding Started, Mode=OneWay}" />
                                             </TextBlock>
-                                            <Button Content="{x:Static app:Ui.SearchWeb}" Margin="0,12,0,0" Padding="12,5" HorizontalAlignment="Stretch"
+                                            <Button Style="{StaticResource SoftButton}" Content="{x:Static app:Ui.SearchWeb}" Margin="0,12,0,0" Padding="12,5" HorizontalAlignment="Stretch"
                                                     Command="{Binding DataContext.Workshop.SearchProcessCommand, RelativeSource={RelativeSource AncestorType=Window}}" />
-                                            <Button Content="{x:Static app:Ui.ShowFolder}" Margin="0,6,0,0" Padding="12,5" HorizontalAlignment="Stretch"
+                                            <Button Style="{StaticResource SoftButton}" Content="{x:Static app:Ui.ShowFolder}" Margin="0,6,0,0" Padding="12,5" HorizontalAlignment="Stretch"
                                                     Command="{Binding DataContext.Workshop.ShowProcessCommand, RelativeSource={RelativeSource AncestorType=Window}}" />
                                             <Button Style="{StaticResource DangerButton}" Content="{x:Static app:Ui.Terminate}" Margin="0,6,0,0" Padding="12,6"
                                                     appearance:WhyDisabled.Explain="True" IsEnabled="{Binding CanTerminate, Mode=OneWay}"
@@ -1990,12 +1990,12 @@
                                         Command="{Binding Workshop.ScanCommand}" appearance:WhyDisabled.Explain="True" IsEnabled="{Binding Workshop.IsNotScanning, Mode=OneWay}" />
                                 <Button Style="{StaticResource DangerButton}" Padding="16,6" Margin="0,0,8,4" Content="{x:Static app:Ui.Stop}"
                                         Command="{Binding Workshop.StopScanCommand}" Visibility="{Binding Workshop.IsScanning, Converter={StaticResource BoolToVisibility}}" />
-                                <Button Padding="12,5" Margin="0,0,8,4" Content="{x:Static app:Ui.StorageSense}" Command="{Binding Workshop.StorageSettingsCommand}" />
+                                <Button Style="{StaticResource SoftButton}" Padding="12,5" Margin="0,0,8,4" Content="{x:Static app:Ui.StorageSense}" Command="{Binding Workshop.StorageSettingsCommand}" />
                             </WrapPanel>
                             <TextBlock DockPanel.Dock="Top" Text="{Binding Workshop.ScanStatus}" Style="{StaticResource MutedStatusLine}" Margin="0,0,0,8" />
                             <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
-                                <Button DockPanel.Dock="Left" Padding="12,4" Content="{x:Static app:Ui.GoUp}" Command="{Binding Workshop.UpCommand}" appearance:WhyDisabled.Explain="True" IsEnabled="{Binding Workshop.CanGoUp, Mode=OneWay}" />
-                                <Button DockPanel.Dock="Right" Padding="12,4" Content="{x:Static app:Ui.OpenInExplorer}" Command="{Binding Workshop.OpenCurrentFolderCommand}" />
+                                <Button DockPanel.Dock="Left" Style="{StaticResource SoftButton}" Padding="12,4" Content="{x:Static app:Ui.GoUp}" Command="{Binding Workshop.UpCommand}" appearance:WhyDisabled.Explain="True" IsEnabled="{Binding Workshop.CanGoUp, Mode=OneWay}" />
+                                <Button DockPanel.Dock="Right" Style="{StaticResource SoftButton}" Padding="12,4" Content="{x:Static app:Ui.OpenInExplorer}" Command="{Binding Workshop.OpenCurrentFolderCommand}" />
                                 <TextBlock Text="{Binding Workshop.CurrentPath}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="12,0" TextTrimming="CharacterEllipsis" />
                             </DockPanel>
                             <Border DockPanel.Dock="Right" Width="330" Margin="12,0,0,0" Style="{StaticResource Card}"
@@ -2007,7 +2007,7 @@
                                             <ItemsControl.ItemTemplate>
                                                 <DataTemplate DataType="{x:Type ws:SpaceEntryViewModel}">
                                                     <DockPanel Margin="0,4">
-                                                        <Button DockPanel.Dock="Right" Content="{x:Static app:Ui.ShowEntry}" Command="{Binding ShowCommand}" Padding="8,1" FontSize="{StaticResource FontSizeNote}" VerticalAlignment="Top" />
+                                                        <Button DockPanel.Dock="Right" Style="{StaticResource SoftButton}" Content="{x:Static app:Ui.ShowEntry}" Command="{Binding ShowCommand}" Padding="8,1" FontSize="{StaticResource FontSizeNote}" VerticalAlignment="Top" />
                                                         <StackPanel Margin="0,0,8,0">
                                                             <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
                                                             <TextBlock Text="{Binding Size}" FontSize="{StaticResource FontSizeSmall}" Style="{StaticResource Muted}" />
@@ -2042,9 +2042,9 @@
                                                     <TextBlock DockPanel.Dock="Left" Style="{StaticResource NavIcon}" Foreground="{StaticResource MausGold}" FontSize="{StaticResource FontSizeSectionTitle}"
                                                                Text="{Binding Icon}" Margin="0,0,10,0" />
                                                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                                                        <Button Content="{x:Static app:Ui.OpenEntry}" Command="{Binding OpenCommand}" Padding="10,2" Margin="6,0,0,0"
+                                                        <Button Style="{StaticResource SoftButton}" Content="{x:Static app:Ui.OpenEntry}" Command="{Binding OpenCommand}" Padding="10,2" Margin="6,0,0,0"
                                                                 Visibility="{Binding CanOpen, Converter={StaticResource BoolToVisibility}}" />
-                                                        <Button Content="{x:Static app:Ui.ShowEntry}" Command="{Binding ShowCommand}" Padding="10,2" Margin="6,0,0,0" />
+                                                        <Button Style="{StaticResource SoftButton}" Content="{x:Static app:Ui.ShowEntry}" Command="{Binding ShowCommand}" Padding="10,2" Margin="6,0,0,0" />
                                                     </StackPanel>
                                                     <StackPanel DockPanel.Dock="Right" Width="150" Margin="10,0,0,0" VerticalAlignment="Center">
                                                         <TextBlock>
@@ -2076,9 +2076,9 @@
                                         <Button Style="{StaticResource PrimaryButton}" Padding="16,6" Margin="0,0,8,4" Content="{x:Static app:Ui.ReadMemory}"
                                                 Command="{Binding Workshop.ReadMemoryCommand}" appearance:WhyDisabled.Explain="True" IsEnabled="{Binding Workshop.IsNotReadingMemory, Mode=OneWay}" />
                                     </Border>
-                                    <Button Padding="12,5" Margin="0,0,8,4" Content="{x:Static app:Ui.CopyMemory}" Command="{Binding Workshop.CopyMemoryCommand}"
+                                    <Button Style="{StaticResource SoftButton}" Padding="12,5" Margin="0,0,8,4" Content="{x:Static app:Ui.CopyMemory}" Command="{Binding Workshop.CopyMemoryCommand}"
                                             appearance:WhyDisabled.Explain="True" IsEnabled="{Binding Workshop.HasMemoryReport, Mode=OneWay}" />
-                                    <Button Padding="12,5" Margin="0,0,8,4" Content="{x:Static app:Ui.ReportMemory}" ToolTip="{x:Static app:Ui.ReportMemoryTip}" Command="{Binding Workshop.ReportMemoryCommand}"
+                                    <Button Style="{StaticResource SoftButton}" Padding="12,5" Margin="0,0,8,4" Content="{x:Static app:Ui.ReportMemory}" ToolTip="{x:Static app:Ui.ReportMemoryTip}" Command="{Binding Workshop.ReportMemoryCommand}"
                                             appearance:WhyDisabled.Explain="True" IsEnabled="{Binding Workshop.HasMemoryReport, Mode=OneWay}" />
                                     <Button Style="{StaticResource PrimaryButton}" Padding="16,6" Margin="0,0,8,4" Content="{x:Static app:Ui.InstallPawnIo}"
                                             Command="{Binding Workshop.InstallPawnIoCommand}" Visibility="{Binding Workshop.IsMemoryDriverMissing, Converter={StaticResource BoolToVisibility}}" />
@@ -2405,7 +2405,8 @@
                                                     <DataTemplate DataType="{x:Type vm:SessionChangeViewModel}">
                                                         <DockPanel Margin="0,0,0,8">
                                                             <Border DockPanel.Dock="Right" VerticalAlignment="Top" appearance:WhyDisabled.Explain="True" IsEnabled="{Binding Source={x:Static vm:ElevationState.Current}, Path=IsFull, Mode=OneWay}">
-                                                                <Button Content="{x:Static app:Ui.Revert}" Padding="10,2" FontSize="{StaticResource FontSizeSmall}"
+                                                                <Button Style="{StaticResource SoftButton}" Content="{x:Static app:Ui.Revert}" Padding="10,2" FontSize="{StaticResource FontSizeSmall}"
+                                                                        Background="{DynamicResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{DynamicResource PastelBlueStroke}"
                                                                         Command="{Binding RevertCommand}" appearance:WhyDisabled.Explain="True" IsEnabled="{Binding CanRevert, Mode=OneWay}" />
                                                             </Border>
                                                             <StackPanel Margin="0,0,10,0">

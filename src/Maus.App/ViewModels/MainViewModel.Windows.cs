@@ -103,7 +103,7 @@ public sealed partial class MainViewModel
             var state = _onlyVerifying
                 ? T("MAUS a fini d'écrire et vérifie le résultat par un nouvel audit. Si vous fermez maintenant, rien n'est perdu, mais vous ne verrez pas cette vérification.")
                 : IsApplying
-                    ? T("Des corrections sont en cours. Si vous fermez MAUS, la correction commencée ira au bout et les suivantes ne seront pas faites. Ce qui est fait restera annulable dans l'Historique au prochain lancement.")
+                    ? T("Des corrections sont en cours. Si vous fermez MAUS, la correction commencée ira au bout et les suivantes ne seront pas faites. Ce qui est fait restera annulable dans l'Historique au prochain lancement, sauf mention contraire.")
                     : T("Une annulation est en cours. Si vous fermez MAUS, ce qui est commencé ira au bout. S'il reste quelque chose à annuler, l'Historique le proposera au prochain lancement.");
             yield return state + Environment.NewLine + Environment.NewLine + T("Fermer quand même ?");
         }

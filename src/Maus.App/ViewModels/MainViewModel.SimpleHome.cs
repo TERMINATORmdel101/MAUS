@@ -103,7 +103,7 @@ public sealed partial class MainViewModel
         var home = new SimpleHomeViewModel
         {
             UnsignedNote = ElevationOfferWindow.IsUnsignedCopy(Environment.ProcessPath)
-                ? T("Sa fenêtre affichera « Éditeur : Inconnu » en jaune : cette copie de MAUS n'est pas encore signée. Si vous doutez, répondez non : MAUS reste utilisable en mode limité.")
+                ? ElevationOfferWindow.UnsignedText
                 : null,
             StartTest = StartSimpleTestAsync,
             StopTest = () =>

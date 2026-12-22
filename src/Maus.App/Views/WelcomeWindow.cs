@@ -20,9 +20,10 @@ public sealed class WelcomeWindow : Window
     private readonly CheckBox _accept = AcceptBox();
     private readonly CheckBox _dontAsk = ElevationOfferWindow.DontAskBox();
     private readonly List<Button> _continueButtons = [];
+    private readonly TextBlock _acceptFirst = new() { Text = T("Cochez d'abord la case des avertissements."), TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Right, Margin = new Thickness(24, 8, 24, 0) };
     private bool? _allFeatures;
 
-    private WelcomeWindow(bool offerModes)
+    internal WelcomeWindow(bool offerModes)
     {
         Title = T("Bienvenue dans MAUS");
         Width = 640;
@@ -79,13 +80,17 @@ public sealed class WelcomeWindow : Window
         buttons.Children.Add(quit);
 
         // Sur un petit écran, seul le texte défile : les boutons pour continuer restent toujours en vue.
-        var text = new ScrollViewer { Content = panel, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+        // PageScroll règle la marge droite de son contenu : dans un cadre, le panneau garde la sienne.
+        var text = new ScrollViewer { Content = new Border { Child = panel }, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
         Controls.PageScroll.SetEnabled(text, true);
         var layout = new Grid();
         layout.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        Grid.SetRow(buttons, 1);
+        layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        Grid.SetRow(_acceptFirst, 1);
+        Grid.SetRow(buttons, 2);
         layout.Children.Add(text);
+        layout.Children.Add(_acceptFirst);
         layout.Children.Add(buttons);
         Content = layout;
         RefreshButtons();
@@ -113,13 +118,15 @@ public sealed class WelcomeWindow : Window
         return button;
     }
 
-    /// <summary>Rien ne continue tant que les avertissements ne sont pas acceptés.</summary>
+    /// <summary>Rien ne continue tant que les avertissements ne sont pas acceptés, et une ligne au-dessus des boutons gris le dit.</summary>
     private void RefreshButtons()
     {
         foreach (var button in _continueButtons)
         {
             button.IsEnabled = _accept.IsChecked == true;
         }
+
+        _acceptFirst.Visibility = _accept.IsChecked == true ? Visibility.Hidden : Visibility.Visible;
     }
 
     /// <summary>Montre l'écran d'ouverture.</summary>

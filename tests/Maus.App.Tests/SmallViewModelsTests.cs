@@ -1394,6 +1394,22 @@ public sealed class SmallViewModelsTests
     }
 
     [Fact]
+    public void The_texts_about_the_rights_and_the_fixes_promise_nothing_too_wide()
+    {
+        Assert.Contains("peuvent être annulées, sauf mention contraire", Ui.Tagline, StringComparison.Ordinal);
+        Assert.Contains("peut être annulée, sauf mention contraire", Ui.AboutMadeBy, StringComparison.Ordinal);
+        Assert.Contains("peuvent être annulées, sauf mention contraire", MainViewModel.VerificationFailedText, StringComparison.Ordinal);
+
+        // Un outil gris peut attendre un audit et non les droits.
+        Assert.Contains("certaines options grisées", Ui.LimitedModeBanner, StringComparison.Ordinal);
+        Assert.Contains("Certaines options grisées", Ui.TipLimitedMode, StringComparison.Ordinal);
+
+        // L'offre de droits et l'accueil simple disent la même chose de la fenêtre qui va s'ouvrir.
+        Assert.StartsWith("La fenêtre de Windows affichera", Views.ElevationOfferWindow.UnsignedText, StringComparison.Ordinal);
+        Assert.EndsWith(Views.ElevationOfferWindow.UnsignedText, Views.ElevationOfferWindow.FullTextHere, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void The_keyboard_test_says_which_keys_never_reach_the_window() => UiThread.Run(() =>
     {
         var window = new InputTestWindow();

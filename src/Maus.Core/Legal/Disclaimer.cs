@@ -43,7 +43,7 @@ public static class Disclaimer
     public static string TestReminder => T("Rappel : MAUS est fourni sans garantie. Vous lancez ce test sous votre responsabilité : même un test censé ne poser aucun problème peut faire planter le PC ou révéler la panne d'un composant fragile. Enregistrez votre travail et sauvegardez vos données avant.");
 
     /// <summary>Rappel en bas de la confirmation des corrections (modifications de Windows).</summary>
-    public static string ChangeReminder => T("Rappel : MAUS est fourni sans garantie. Vous appliquez ces modifications de Windows sous votre responsabilité, même quand elles sont censées ne poser aucun problème. Elles restent annulables (bouton « Annuler », point de restauration), mais cela ne remplace pas une sauvegarde de vos données.");
+    public static string ChangeReminder => T("Rappel : MAUS est fourni sans garantie. Vous appliquez ces modifications de Windows sous votre responsabilité, même quand elles sont censées ne poser aucun problème. Elles sont annulables, sauf mention contraire (bouton « Annuler », point de restauration), mais cela ne remplace pas une sauvegarde de vos données.");
 
     /// <summary>Rappel en bas de la confirmation des autres opérations (réparation de Windows, mises à jour, pilote, Explorateur).</summary>
     public static string OperationReminder => T("Rappel : MAUS est fourni sans garantie. Vous lancez cette opération sous votre responsabilité, même si elle est censée ne poser aucun problème. Enregistrez votre travail et sauvegardez vos données avant.");

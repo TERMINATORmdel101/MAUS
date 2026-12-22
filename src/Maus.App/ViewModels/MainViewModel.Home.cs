@@ -194,12 +194,12 @@ public sealed partial class MainViewModel
         2 => _priorityTotal > 0
             ? Plural(_priorityTotal, T("L'audit a relevé {0} point à traiter. Chaque constat dit pourquoi il compte ; les détails techniques restent repliés."), T("L'audit a relevé {0} points à traiter. Chaque constat dit pourquoi il compte ; les détails techniques restent repliés."))
             : T("L'audit n'a rien relevé qui demande une action. Les constats conformes restent à lire dans l'onglet Constats."),
-        3 => T("Réversibles, sauf ce qu'elles signalent, avec un point de restauration vérifié (option recommandée). Vous choisissez lesquelles appliquer."),
+        3 => T("Annulables, sauf mention contraire, avec un point de restauration vérifié (option recommandée). Vous choisissez lesquelles appliquer."),
         _ when !HasAudit => T("MAUS lit la configuration de votre PC sans rien modifier. Le dernier audit gardé reste affiché, daté, jusqu'au nouveau."),
         _ when RightsOpenedSinceLimitedAudit => LimitedAuditRightsOpen,
         _ when IsLimitedAudit => T("Cet audit s'est fait sans droits administrateur : MAUS n'a préparé aucune correction. Cliquez sur « Toutes les fonctionnalités », puis relancez l'audit pour les voir."),
         _ => Changes.Count > 0
-            ? T("Réversibles, sauf ce qu'elles signalent, avec un point de restauration vérifié (option recommandée). Vous choisissez lesquelles appliquer.")
+            ? T("Annulables, sauf mention contraire, avec un point de restauration vérifié (option recommandée). Vous choisissez lesquelles appliquer.")
             : T("MAUS ne propose aucune correction. Les constats restent à lire dans l'onglet Constats."),
     };
 

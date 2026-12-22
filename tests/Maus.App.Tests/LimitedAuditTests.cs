@@ -142,7 +142,7 @@ public sealed class LimitedAuditTests
         Assert.Equal("partiel", bench.ViewModel.ScoreWord);
         Assert.Contains("Score partiel", bench.ViewModel.ScorePartialNote, StringComparison.Ordinal);
         Assert.Contains("1 contrôle non lu", bench.ViewModel.ScorePartialNote, StringComparison.Ordinal);
-        Assert.Contains("« voulus »", bench.ViewModel.ScorePartialNote, StringComparison.Ordinal);
+        Assert.Contains("« voulu » compte comme le reste", bench.ViewModel.ScorePartialNote, StringComparison.Ordinal);
         Assert.False(bench.ViewModel.IsAllGreen);
         Assert.Contains("sans droits", bench.ViewModel.StatusText, StringComparison.Ordinal);
     });
@@ -728,6 +728,7 @@ public sealed class LimitedAuditTests
         using var bench = Limited();
         await bench.ViewModel.RunAuditAsync();
         Assert.Null(bench.ViewModel.SimpleHome.WantedNote);
+        var score = bench.ViewModel.Score;
 
         // La marque enregistrée explique le retour du point, elle ne le cache pas.
         bench.Store.Save(UserPreferences.Default with { Acknowledged = [new Acknowledgement("M06.a", "valeur lue", DateTimeOffset.Now, "fr")] });
@@ -735,6 +736,9 @@ public sealed class LimitedAuditTests
         var home = bench.ViewModel.SimpleHome;
         Assert.Contains("« voulu »", home.WantedNote, StringComparison.Ordinal);
         Assert.Equal("Titre de M06.a", Assert.Single(home.OptimizeLines).Title);
+
+        // Le score est le même : comme la phrase du score le dit, un point marqué compte comme le reste.
+        Assert.Equal(score, bench.ViewModel.Score);
 
         // Une marque sur un point que ce test ne signale pas : rien à expliquer.
         bench.Store.Save(UserPreferences.Default with { Acknowledged = [new Acknowledgement("M06.autre", "valeur lue", DateTimeOffset.Now, "fr")] });

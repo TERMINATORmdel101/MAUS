@@ -42,6 +42,13 @@ public class DisclaimerTests
     }
 
     [Fact]
+    public void No_sentence_about_the_fixes_promises_that_everything_can_be_undone()
+    {
+        Assert.Contains("annulables, sauf mention contraire", Disclaimer.ChangeReminder, StringComparison.Ordinal);
+        Assert.Contains("annulables sauf mention contraire", Maus.Core.Fixes.FixProfile.Recommended.Description, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Accepted_version_is_kept_in_the_preferences()
     {
         var directory = Path.Combine(Path.GetTempPath(), "maus-tests", Guid.NewGuid().ToString("N"));

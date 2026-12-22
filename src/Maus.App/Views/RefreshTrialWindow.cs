@@ -41,6 +41,7 @@ public sealed class RefreshTrialWindow : MausDialog
             Close();
         };
         var back = new Button { Content = T("Revenir à {0} Hz", target.CurrentHz), IsCancel = true, IsDefault = true, Padding = new Thickness(16, 6, 16, 6) };
+        back.SetResourceReference(StyleProperty, "SoftButton");
         back.Click += (_, _) => Close();
         var buttons = ButtonRow(keep, back);
 

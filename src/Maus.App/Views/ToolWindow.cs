@@ -49,6 +49,7 @@ public sealed class ToolWindow : Window
         AutomationProperties.SetName(_text, title);
 
         var close = new Button { Content = T("Fermer"), IsCancel = true, Padding = new Thickness(16, 6, 16, 6), Margin = new Thickness(0, 12, 0, 0), HorizontalAlignment = HorizontalAlignment.Right };
+        close.SetResourceReference(StyleProperty, "SoftButton");
         close.Click += (_, _) => Close();
         var panel = new DockPanel { Margin = new Thickness(20) };
         DockPanel.SetDock(_bar, Dock.Top);

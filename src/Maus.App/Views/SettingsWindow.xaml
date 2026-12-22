@@ -24,7 +24,7 @@
         <Border DockPanel.Dock="Bottom" BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}" BorderThickness="0,1,0,0" Padding="24,12">
             <DockPanel>
                 <Button DockPanel.Dock="Right" Style="{StaticResource PrimaryButton}" Content="{x:Static app:Ui.CloseWindow}" Padding="20,6" IsCancel="True" IsDefault="True" Click="OnClose" />
-                <Button DockPanel.Dock="Right" Content="{x:Static app:Ui.ShowDisclaimer}" Padding="16,6" Margin="0,0,8,0" Click="OnDisclaimer" />
+                <Button DockPanel.Dock="Right" Style="{StaticResource SoftButton}" Content="{x:Static app:Ui.ShowDisclaimer}" Padding="16,6" Margin="0,0,8,0" Click="OnDisclaimer" />
                 <TextBlock Text="{Binding Status}" Foreground="{DynamicResource PastelRoseInk}" TextWrapping="Wrap" VerticalAlignment="Center"
                            Visibility="{Binding HasStatus, Converter={StaticResource BoolToVisibility}}" />
             </DockPanel>
@@ -34,9 +34,10 @@
             <TextBlock DockPanel.Dock="Top" Text="{x:Static app:Ui.SettingsTitle}" Style="{StaticResource PageTitle}" />
             <TextBlock DockPanel.Dock="Top" Text="{x:Static app:Ui.SettingsIntro}" Style="{StaticResource Muted}" Margin="0,4,0,12" />
 
-            <!-- Trois onglets (0.8.6) : Apparence, Comportement, Droits administrateur ; chaque option dit sa valeur recommandée. -->
+            <!-- Trois onglets (0.8.6) : Apparence, Comportement, Droits administrateur ; chaque option dit sa valeur recommandée.
+                 Graisse Normal : celle de l'onglet passerait à toute la page qu'il contient. -->
             <TabControl Background="Transparent" BorderThickness="0" Padding="0,12,0,0">
-                <TabItem Header="{x:Static app:Ui.SettingsTabAppearance}">
+                <TabItem Header="{x:Static app:Ui.SettingsTabAppearance}" Style="{StaticResource PillTab}" FontWeight="Normal">
                     <ScrollViewer VerticalScrollBarVisibility="Auto">
                         <StackPanel Margin="0,0,8,0">
                             <Border Style="{StaticResource OptionCard}" Background="{DynamicResource PastelBlue}" BorderBrush="{DynamicResource PastelBlueStroke}">
@@ -111,7 +112,7 @@
                     </ScrollViewer>
                 </TabItem>
 
-                <TabItem Header="{x:Static app:Ui.SettingsTabBehavior}">
+                <TabItem Header="{x:Static app:Ui.SettingsTabBehavior}" Style="{StaticResource PillTab}" FontWeight="Normal">
                     <ScrollViewer VerticalScrollBarVisibility="Auto">
                         <StackPanel Margin="0,0,8,0">
                             <Border Style="{StaticResource OptionCard}" Background="{DynamicResource PastelMint}" BorderBrush="{DynamicResource PastelMintStroke}">
@@ -162,7 +163,7 @@
                     </ScrollViewer>
                 </TabItem>
 
-                <TabItem Header="{x:Static app:Ui.OfferAllFeaturesTitle}">
+                <TabItem Header="{x:Static app:Ui.OfferAllFeaturesTitle}" Style="{StaticResource PillTab}" FontWeight="Normal">
                     <ScrollViewer VerticalScrollBarVisibility="Auto">
                         <StackPanel Margin="0,0,8,0">
                             <Border Style="{StaticResource OptionCard}" Background="{DynamicResource PastelSand}" BorderBrush="{DynamicResource PastelSandStroke}">

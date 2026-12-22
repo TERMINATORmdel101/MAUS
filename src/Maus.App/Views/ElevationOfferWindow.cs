@@ -47,6 +47,7 @@ public sealed class ElevationOfferWindow : MausDialog
         yes.SetResourceReference(StyleProperty, "PrimaryButton");
         yes.Click += (_, _) => DialogResult = true;
         var no = new Button { Content = T("Mode limité"), IsCancel = true, Padding = new Thickness(16, 6, 16, 6) };
+        no.SetResourceReference(StyleProperty, "SoftButton");
         var buttons = ButtonRow(yes, no);
 
         Fill(24, [heading, limited, full], _dontAsk, buttons);
@@ -66,8 +67,10 @@ public sealed class ElevationOfferWindow : MausDialog
 
     /// <summary>C'est le moment où l'on décide si l'on a confiance : ce que Windows va afficher est dit avant qu'il l'affiche.</summary>
     internal static string FullTextHere => IsUnsignedCopy(Environment.ProcessPath)
-        ? FullText + " " + T("Sa fenêtre affichera « Éditeur : Inconnu » en jaune : cette copie de MAUS n'est pas encore signée. Si vous doutez, répondez non : MAUS reste utilisable en mode limité.")
+        ? FullText + " " + UnsignedText
         : FullText;
+
+    internal static string UnsignedText => T("La fenêtre de Windows affichera « Éditeur : Inconnu », car MAUS n'a pas encore de signature. Si vous doutez, répondez non : MAUS pourra toujours tester votre PC, mais pas le réparer.");
 
     /// <summary>Carte pastel d'une des deux façons d'utiliser MAUS : un titre de couleur, puis une phrase simple.</summary>
     internal static Border Choice(string tone, string title, string text)

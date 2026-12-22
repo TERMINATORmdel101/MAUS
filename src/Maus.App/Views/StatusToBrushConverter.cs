@@ -8,7 +8,6 @@ using Maus.Core;
 
 namespace Maus.App.Views;
 
-/// <summary>Couleur du voyant selon le verdict, prise dans le logo : vert, bleu, or, rouge ; gris pour l'information et l'indéterminé.</summary>
 /// <summary>Barre d'un test : rien à l'écran tant que le test n'a pas avancé.</summary>
 public sealed class PositiveToVisibilityConverter : IValueConverter
 {
@@ -29,6 +28,7 @@ public sealed class HalfConverter : IValueConverter
         throw new NotSupportedException();
 }
 
+/// <summary>Couleur du voyant selon le verdict, prise dans le logo : vert, bleu, or, rouge ; gris pour l'information et l'indéterminé.</summary>
 public sealed class StatusToBrushConverter : IValueConverter
 {
     public object Convert(object value, Type targetType, object parameter, CultureInfo culture) => value switch

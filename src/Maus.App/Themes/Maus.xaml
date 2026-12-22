@@ -119,8 +119,20 @@
         </Setter>
     </Style>
 
+    <!-- Le même contour pour une pastille : il suit sa forme et s'arrête avant la suivante (elle garde 6 px de vide à droite). -->
+    <Style x:Key="PillFocusVisual">
+        <Setter Property="Control.Template">
+            <Setter.Value>
+                <ControlTemplate>
+                    <Border Margin="-3,-3,3,-3" CornerRadius="18" BorderThickness="2" BorderBrush="{DynamicResource MausAccentStrong}" SnapsToDevicePixels="True" />
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
     <!-- Onglets en pastilles (sous-parties de l'atelier). -->
     <Style x:Key="PillTab" TargetType="TabItem">
+        <Setter Property="FocusVisualStyle" Value="{StaticResource PillFocusVisual}" />
         <Setter Property="Cursor" Value="Hand" />
         <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
         <Setter Property="FontWeight" Value="SemiBold" />
@@ -128,7 +140,7 @@
             <Setter.Value>
                 <ControlTemplate TargetType="TabItem">
                     <Border x:Name="Bd" CornerRadius="15" Padding="14,5" Margin="0,0,6,0" BorderThickness="1"
-                            BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}" Background="Transparent">
+                            BorderBrush="{DynamicResource PastelGreyStroke}" Background="{DynamicResource PastelGrey}">
                         <ContentPresenter x:Name="Content" ContentSource="Header" />
                     </Border>
                     <ControlTemplate.Triggers>
