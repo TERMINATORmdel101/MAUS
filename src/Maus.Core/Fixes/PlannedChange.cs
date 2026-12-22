@@ -84,9 +84,13 @@ public sealed record PlannedChange
     /// <summary>
     /// La correction pose une stratégie de Windows (valeur écrite sous <c>…\Policies\…</c> ; retirer une stratégie ne compte pas) :
     /// Paramètres peut alors dire que le réglage est géré par une organisation et ne plus laisser changer l'interrupteur.
+    /// Les réglages de l'UAC, rangés sous <c>CurrentVersion\Policies\System</c>, sont ceux de son curseur : les remettre par défaut ne
+    /// pose pas une stratégie.
     /// </summary>
     public bool SetsPolicy => Writes.Any(w => w.Value is not null && w.Key.Kind == SettingKind.Registry
-        && (w.Key.Path ?? string.Empty).Contains(@"\Policies\", StringComparison.OrdinalIgnoreCase));
+        && (w.Key.Path ?? string.Empty) is var path
+        && path.Contains(@"\Policies\", StringComparison.OrdinalIgnoreCase)
+        && !path.EndsWith(@"\CurrentVersion\Policies\System", StringComparison.OrdinalIgnoreCase));
 
     /// <summary>
     /// Ce qu'une stratégie posée change dans Paramètres. Windows affiche « Certains de ces paramètres sont gérés par votre

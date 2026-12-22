@@ -74,7 +74,7 @@ public sealed partial class MainViewModel
         var (sessions, notice) = await ReadJournalWithoutAskingAsync();
         if (sessions is null)
         {
-            ShowBeforeAfter([], notice ?? T("Le journal des corrections n'est pas lisible sans droits administrateur : rien n'est comparé, et MAUS ne demande aucune autorisation depuis cette carte. Cliquez sur « Toutes les fonctionnalités », en haut de la fenêtre : la carte se relit ensuite toute seule."), string.Empty);
+            ShowBeforeAfter([], notice ?? T("Le journal des corrections n'est pas lisible sans droits administrateur : rien n'est comparé. Cliquez sur « Toutes les fonctionnalités », en haut de la fenêtre : la carte se relit ensuite toute seule."), string.Empty);
             return;
         }
 

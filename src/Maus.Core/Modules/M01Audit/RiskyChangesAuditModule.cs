@@ -86,7 +86,7 @@ public sealed partial class RiskyChangesAuditModule : IAuditModule
 
         // Defender
         findings.Add(Guard(RealtimeCheck, () => DetectRealtimeProtection(context, defender, antivirus)));
-        findings.Add(Catalog("M01.defender-policy", context));
+        findings.Add(DefenderPolicy(context));
         findings.Add(Guard(TamperCheck, () => DetectTamperProtection(defender, antivirus)));
         if (DetectDefenderParts(context.Cim, defender, antivirus, managed) is { } parts)
         {
@@ -150,6 +150,19 @@ public sealed partial class RiskyChangesAuditModule : IAuditModule
         findings.Add(Guard(ResidualPoliciesCheck, () => DetectResidualPolicies(context.Registry, managed)));
 
         return findings;
+    }
+
+    /// <summary>
+    /// Stratégie de Defender. À 0, elle est posée sans rien couper : l'explication le dit seulement alors, pour ne pas contredire le constat
+    /// d'un PC où elle demande de le couper.
+    /// </summary>
+    private static Finding DefenderPolicy(AuditContext context)
+    {
+        var rule = Rules.Value.Single(r => r.Id == "M01.defender-policy");
+        var finding = Catalog(rule.Id, context);
+        return finding.Status == FindingStatus.Ok && context.Registry.GetDword(Hklm, rule.Path, rule.Name) == 0
+            ? finding with { Explanation = finding.Explanation + " " + T("Avec la valeur 0, la stratégie demande au contraire de laisser Defender allumé.") }
+            : finding;
     }
 
     /// <summary>

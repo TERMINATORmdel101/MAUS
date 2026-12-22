@@ -102,6 +102,7 @@ public static class DriverInventoryReader
             .OfType<DriverEntry>()
             .DistinctBy(d => d.InstanceId, StringComparer.OrdinalIgnoreCase)
             .OrderBy(d => d.Group)
+            .ThenBy(d => d.IsVirtualDisplay)
             .ThenBy(d => d.Device, StringComparer.CurrentCultureIgnoreCase)
             .ToList();
     }

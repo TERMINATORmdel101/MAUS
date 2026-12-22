@@ -134,7 +134,7 @@ public static class BeforeAfter
         var overlap = was.Max() >= now.Min() && now.Max() >= was.Min();
         if (overlap && compared.Gap == BootGap.None)
         {
-            return new BeforeAfterRow(title, BeforeAfterVerdict.NoVisibleEffect, beforeLine, afterLine, T("Pas d'écart net sur le temps de démarrage : les deux séries se chevauchent."), null, note);
+            return new BeforeAfterRow(title, BeforeAfterVerdict.NoVisibleEffect, beforeLine, afterLine, T("Pas d'écart net sur le temps de démarrage entre avant et après la séance."), null, note);
         }
 
         var (from, to) = (before[0].At, after[^1].At);
@@ -148,9 +148,10 @@ public static class BeforeAfter
                 T("Le temps habituel est passé de {0} s à {1} s, mais les durées d'avant et d'après se chevauchent. Un tel écart arrive aussi sans correction : MAUS n'en conclut rien.", Number(compared.Before), Number(compared.After)), caution, note);
         }
 
+        // « Comptés » : seuls les démarrages les plus proches de la séance sont comparés (BootsPerSide, et ceux d'avant l'annulation).
         return now.Max() < was.Min()
-            ? new BeforeAfterRow(title, BeforeAfterVerdict.Shorter, beforeLine, afterLine, T("Démarrages plus courts après la séance : les deux séries ne se chevauchent pas. Un lien avec cette correction est possible, pas certain."), caution, note)
-            : new BeforeAfterRow(title, BeforeAfterVerdict.Longer, beforeLine, afterLine, T("Démarrages plus longs après la séance : les deux séries ne se chevauchent pas. Un lien avec cette correction est possible, pas certain."), caution, note);
+            ? new BeforeAfterRow(title, BeforeAfterVerdict.Shorter, beforeLine, afterLine, T("Démarrages plus courts après la séance : tous ceux comptés après sont plus courts que ceux comptés avant. Un lien avec cette correction est possible, pas certain."), caution, note)
+            : new BeforeAfterRow(title, BeforeAfterVerdict.Longer, beforeLine, afterLine, T("Démarrages plus longs après la séance : tous ceux comptés après sont plus longs que ceux comptés avant. Un lien avec cette correction est possible, pas certain."), caution, note);
     }
 
     /// <summary>Tout est remis : après cette date, les démarrages ne disent plus rien de la correction. Date absente : aucun démarrage ne compte après la séance.</summary>

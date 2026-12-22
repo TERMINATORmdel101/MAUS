@@ -98,7 +98,7 @@
                                     <StackPanel Margin="0,0,0,8">
                                         <TextBlock Text="{Binding Heading}" FontWeight="SemiBold" TextWrapping="Wrap" />
                                         <!-- Zone de texte : l'empreinte se sélectionne et se copie. -->
-                                        <TextBox Text="{Binding Detail, Mode=OneWay}" IsReadOnly="True" BorderThickness="0" Background="Transparent" Padding="0" TextWrapping="Wrap" />
+                                        <TextBox Text="{Binding Detail, Mode=OneWay}" IsReadOnly="True" BorderThickness="0" Background="Transparent" Padding="0" MinHeight="0" TextWrapping="Wrap" />
                                     </StackPanel>
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>

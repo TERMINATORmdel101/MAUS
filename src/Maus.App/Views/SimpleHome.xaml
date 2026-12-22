@@ -604,6 +604,9 @@
                             </Border>
                             <TextBlock Text="{Binding ConfirmTitle}" Style="{StaticResource PageTitle}" FontSize="26" VerticalAlignment="Center" TextWrapping="Wrap" />
                         </DockPanel>
+                        <!-- La carte compte des points, la feuille des corrections : dit seulement quand les deux nombres diffèrent. -->
+                        <TextBlock Text="{x:Static vm:SimpleHomeViewModel.SeveralFixesPerPointText}" Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,8,0,0"
+                                   Visibility="{Binding HasSeveralFixesPerPoint, Converter={StaticResource BoolToVisibility}}" />
                         <ItemsControl Focusable="False" ItemsSource="{Binding ConfirmLines}" Margin="0,14,0,0">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate DataType="{x:Type vm:SimpleRow}">

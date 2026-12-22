@@ -235,7 +235,7 @@ public static class Ui
 
     public static string RestartExplorer => T("Redémarrer l'Explorateur");
 
-    public static string RestartExplorerTip => T("Applique les corrections de la barre des tâches sans fermer la session");
+    public static string RestartExplorerTip => T("Rend visibles les corrections qui attendent ce redémarrage, sans fermer la session");
 
     /// <summary>« La barre des tâches ne répond plus » (accueil simple) et le bouton de l'accueil complet : à tout moment, sans lien avec les corrections.</summary>
     public static string RestartStuckExplorerTip => T("Redémarre l'Explorateur de Windows (barre des tâches et Bureau), après confirmation. Les fenêtres de dossiers ouvertes se ferment.");
@@ -282,7 +282,7 @@ public static class Ui
     /// <summary>La même phrase que dans les constats du Module 5, sous chaque choix qui rend le portable plus rapide.</summary>
     public static string LaptopFasterNote => Maus.Core.Modules.M05Power.PowerModule.FasterModeNote;
 
-    public static string LaptopPerformanceDetail => T("Plus de chaleur et de bruit quand le PC est branché ; autonomie préservée sur batterie.") + " " + LaptopFasterNote;
+    public static string LaptopPerformanceDetail => T("Windows favorise la vitesse quand le PC est branché, avec plus de chaleur et de bruit ; autonomie préservée sur batterie.") + " " + LaptopFasterNote;
 
     public static string LaptopEverywhere => T("Performance partout");
 
@@ -568,7 +568,7 @@ public static class Ui
 
     public static string ReadMemoryNeedsRights => T("« Lire la mémoire » demande les droits administrateur : cliquez sur « Toutes les fonctionnalités », en haut de la fenêtre.");
 
-    public static string MemoryHonest => T("Les timings affichés ici sont ceux réellement appliqués et ceux annoncés par la barrette. Resserrer les timings ou monter la fréquence se fait dans le BIOS : le gain est souvent de quelques pour cent, surtout dans les jeux limités par le processeur, et une instabilité peut corrompre des fichiers. Testez toujours après un changement (Atelier, Tests : mémoire vive).");
+    public static string MemoryHonest => T("Les timings (délais de la mémoire) que donne « Lire la mémoire » sont ceux réellement appliqués et ceux annoncés par la barrette. Resserrer les timings ou monter la fréquence se fait dans le BIOS : le gain est souvent de quelques pour cent, surtout dans les jeux limités par le processeur, et une instabilité peut corrompre des fichiers. Testez toujours après un changement (Atelier, Tests : mémoire vive).");
 
     public static string SessionTitle => T("Relevé pendant une partie");
 
@@ -577,7 +577,7 @@ public static class Ui
     /// <summary>« Historique » seul désigne la page des annulations (0.8.7) : ici, les résultats gardés des tests.</summary>
     public static string ScoreHistoryTitle => T("Mes résultats précédents");
 
-    public static string ScoreHistoryIntro => T("Chaque test réussi est gardé sur ce PC (rien n'est envoyé), avec quelques mesures des audits (usure des disques, batterie, températures) : la courbe montre l'effet d'un réglage, d'un nettoyage ou d'une mise à jour. Entre deux tests, un écart de quelques pour cent est normal.");
+    public static string ScoreHistoryIntro => T("Les scores des tests terminés sans erreur sont gardés sur ce PC (rien n'est envoyé), avec quelques mesures des audits (usure des disques, batterie, températures) : la courbe montre l'effet d'un réglage, d'un nettoyage ou d'une mise à jour. Un test qui a trouvé une erreur n'y figure pas. Entre deux tests, un écart de quelques pour cent est normal.");
 
     public static string WeeklyAudit => T("Audit automatique :");
 
@@ -666,7 +666,7 @@ public static class Ui
 
     public static string Terminate => T("Arrêter le processus");
 
-    public static string PickProcess => T("Choisissez un processus dans la liste pour savoir ce que c'est, d'où il vient et s'il est sûr.");
+    public static string PickProcess => T("Choisissez un processus dans la liste pour savoir ce que c'est, d'où il vient et quel éditeur son fichier indique.");
 
     public static string PidLabel => T("Identifiant (PID)");
 
@@ -842,7 +842,7 @@ public static class Ui
 
     public static string BeforeAfterTitle => T("Avant et après, en vrai");
 
-    public static string BeforeAfterIntro => T("Pour chaque séance de corrections qui peut toucher au démarrage : les démarrages mesurés par Windows avant et après, avec le temps habituel et l'écart. Si les écarts se chevauchent, MAUS le dit.");
+    public static string BeforeAfterIntro => T("Vos corrections ont-elles changé le temps de démarrage ? Pour chaque séance qui peut y toucher, MAUS compare les démarrages mesurés par Windows avant et après. Si l'écart ne permet pas de conclure, il le dit.");
 
     public static string HealthLogTitle => T("Carnet de santé du PC");
 
@@ -898,7 +898,7 @@ public static class Ui
 
     public static string OfferAllFeaturesTitle => T("Droits administrateur");
 
-    public static string OfferAllFeaturesIntro => T("Sans droits administrateur, MAUS fonctionne en mode limité : les options qui en ont besoin sont grisées. Le bouton « Toutes les fonctionnalités », en haut de la fenêtre, demande l'autorisation de Windows ; après 15 minutes sans utilisation, les droits se referment seuls.");
+    public static string OfferAllFeaturesIntro => T("Sans droits administrateur, MAUS fonctionne en mode limité : les options qui en ont besoin sont grisées. Le bouton « Toutes les fonctionnalités », en haut de la fenêtre principale, demande l'autorisation de Windows ; après 15 minutes sans utilisation, les droits se referment seuls. Si ce bouton n'y est pas, cliquez d'abord sur « Plus d'outils », sur l'accueil.");
 
     /// <summary>Le choix du mode à l'ouverture n'existe plus qu'en mode technicien (0.8.8, <see cref="OpeningOffer"/>).</summary>
     public static string OfferAllFeatures => T("En mode technicien, à l'ouverture, me demander : mode limité ou toutes les fonctionnalités");
@@ -1011,7 +1011,7 @@ public static class Ui
 
     public static string BenchmarkRankingTitle => T("Mon classement");
 
-    public static string BenchmarkRankingIntro => T("Vos mesures qui se comparent à la dernière (même version du benchmark, même résolution). Changez un réglage, relancez le benchmark, et comparez.");
+    public static string BenchmarkRankingIntro => T("Vos mesures qui se comparent à la dernière (même version du benchmark, même résolution), classées selon les points du score combiné. Changez un réglage, relancez le benchmark, et comparez.");
 
     public static string BenchmarkRankingCompare => T("Comparer à la dernière");
 }

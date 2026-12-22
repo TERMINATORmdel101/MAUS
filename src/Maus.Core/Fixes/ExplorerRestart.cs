@@ -66,7 +66,7 @@ public sealed class ExplorerRestart(IShellProcesses shell, Func<TimeSpan, Cancel
             if (shell.Count() > 0)
             {
                 return new(true, reason == ExplorerRestartReason.Fixes
-                    ? T("L'Explorateur a redémarré : les corrections de la barre des tâches sont appliquées.")
+                    ? T("L'Explorateur a redémarré : les corrections qui l'attendaient sont appliquées.")
                     : T("L'Explorateur a redémarré. Son retour ne prouve pas que le souci est réglé : si la barre des tâches ne répond plus de nouveau, ce redémarrage n'en a pas supprimé la cause."));
             }
         }

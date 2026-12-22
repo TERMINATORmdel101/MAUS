@@ -108,6 +108,45 @@ public sealed class SimpleRepairTests
         Assert.Equal(home.OptimizeButtonText, home.ConfirmTitle);
     });
 
+    /// <summary>La carte compte des points, la feuille des corrections : la feuille l'explique quand les deux nombres diffèrent, d'après son contenu à l'ouverture.</summary>
+    [Fact]
+    public void The_sheet_explains_a_number_of_fixes_larger_than_the_number_of_items() => UiThread.Run(async () =>
+    {
+        using var bench = Bench(new Rights { Open = true });
+        bench.Plan.Add(TestBench.Change("M06.veille.autre") with { FindingId = "M06.veille" });
+        await bench.ViewModel.RunAuditAsync();
+        var home = bench.ViewModel.SimpleHome;
+
+        await home.Prepare!(SimpleFamily.Repair);
+        Assert.Equal((2, 3), (home.RepairLines.Count, home.ConfirmLines.Count));
+        Assert.True(home.HasSeveralFixesPerPoint);
+        home.ConfirmLines[0].IsChecked = false;
+        Assert.Equal(2, home.ConfirmCheckedCount);
+        Assert.True(home.HasSeveralFixesPerPoint);
+
+        home.NotNowCommand.Execute(null);
+        await home.Prepare!(SimpleFamily.Optimize);
+        Assert.Equal((1, 1), (home.OptimizeLines.Count, home.ConfirmLines.Count));
+        Assert.False(home.HasSeveralFixesPerPoint);
+    });
+
+    /// <summary>Plusieurs corrections pour un même point : chaque ligne dit ce que fait la sienne, au lieu de répéter la raison du point.</summary>
+    [Fact]
+    public void Several_fixes_for_one_item_each_say_what_they_do() => UiThread.Run(async () =>
+    {
+        using var bench = Bench(new Rights { Open = true });
+        bench.Plan[bench.Plan.FindIndex(c => c.Id == "M06.veille.service")] = TestBench.Change("M06.veille.service") with { FindingId = "M06.veille", Description = "Remet le premier service en marche." };
+        bench.Plan.Add(TestBench.Change("M06.veille.autre") with { FindingId = "M06.veille", Description = "Remet le second service en marche." });
+        await bench.ViewModel.RunAuditAsync();
+
+        Assert.True(await bench.ViewModel.PrepareSimpleRepairAsync(SimpleFamily.Repair));
+
+        string Why(string id) => bench.ViewModel.SimpleRepairChoices.Single(c => c.Change.Id == id).Why;
+        Assert.Equal("Pourquoi", Why("M06.panne"));
+        Assert.Equal("Remet le premier service en marche.", Why("M06.veille.service"));
+        Assert.Equal("Remet le second service en marche.", Why("M06.veille.autre"));
+    });
+
     /// <summary>Test sans droits : la mention tient sur sa ligne, avec le mot de l'écran, et aucun nombre de corrections n'est annoncé.</summary>
     [Fact]
     public void A_test_without_rights_is_said_partial_on_its_own_line() => UiThread.Run(async () =>
@@ -520,6 +559,33 @@ public sealed class SimpleRepairTests
         Assert.Equal(SimpleStep.Done, home.Step);
     });
 
+    /// <summary>Avant d'appliquer, la carte, la feuille et la fenêtre disent le même moment, sans demander de savoir redémarrer l'Explorateur.</summary>
+    [Fact]
+    public void The_sheet_and_the_window_say_when_a_fix_takes_effect_with_the_words_of_its_card() => UiThread.Run(async () =>
+    {
+        using var bench = Bench(new Rights { Open = true });
+        bench.Plan[bench.Plan.FindIndex(c => c.Id == "M06.panne")] = TestBench.Change("M06.panne") with { Effect = ChangeEffect.ExplorerRestart };
+        bench.Plan[bench.Plan.FindIndex(c => c.Id == "M06.veille.service")] = TestBench.Change("M06.veille.service") with { FindingId = "M06.veille", Effect = ChangeEffect.SignOut };
+        await bench.ViewModel.RunAuditAsync();
+        var home = bench.ViewModel.SimpleHome;
+
+        await home.Prepare!(SimpleFamily.Repair);
+        Assert.Equal(2, home.ConfirmLines.Count);
+        Assert.All(home.ConfirmLines, l => Assert.Equal("Effet à la prochaine ouverture de session.", l.Effect));
+        home.NotNowCommand.Execute(null);
+
+        bench.Answer = (_, _) => false;
+        foreach (var change in bench.ViewModel.Changes)
+        {
+            change.IsSelected = change.Change.Id is "M06.panne" or "M06.veille.service";
+        }
+
+        await bench.ViewModel.ApplyAsync();
+        var message = bench.Questions.Single(q => q.Title == "Appliquer les corrections ?").Message;
+        Assert.Equal(2, message.Split("Effet à la prochaine ouverture de session").Length);
+        Assert.DoesNotContain("Explorateur", message, StringComparison.Ordinal);
+    });
+
     [Fact]
     public void Each_line_of_the_sheet_says_why_and_what_the_fix_can_cost() => UiThread.Run(async () =>
     {
@@ -727,7 +793,7 @@ public sealed class SimpleRepairTests
     [Theory]
     [InlineData(ChangeEffect.Restart, "Redémarrez le PC")]
     [InlineData(ChangeEffect.SignOut, "Fermez puis rouvrez votre session")]
-    [InlineData(ChangeEffect.ExplorerRestart, "Certaines corrections de la barre des tâches")]
+    [InlineData(ChangeEffect.ExplorerRestart, "Certaines corrections seront visibles après redémarrage de l'Explorateur")]
     public void A_second_session_still_asks_for_what_the_first_one_needs(ChangeEffect first, string expected) => OnSimpleHome(async () =>
     {
         using var bench = Bench(new Rights { Open = true });

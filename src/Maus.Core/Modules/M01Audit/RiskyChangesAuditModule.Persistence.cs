@@ -84,7 +84,10 @@ public sealed partial class RiskyChangesAuditModule
                 T("à examiner : {0}", Join(found)),
                 expected,
                 explanation + AdviceTexts.InRegistry("Debugger"),
-                T("Regardez le programme indiqué après chaque flèche : Windows l'ouvre à la place de l'autre. Si vous ne le reconnaissez pas, lancez une analyse antivirus, puis retirez ce remplacement."));
+                T("Regardez le programme indiqué après chaque flèche : Windows l'ouvre à la place de l'autre. Si vous ne le reconnaissez pas, lancez une analyse antivirus, puis retirez ce remplacement.")) with
+            {
+                Reason = T("Un autre programme s'ouvre à la place de celui que vous demandez : des logiciels malveillants s'en servent pour se relancer ou pour bloquer l'antivirus, quelques outils légitimes aussi."),
+            };
         }
 
         var current = protectedKeys > 0 ? T("aucun ({0} clé(s) protégée(s) non lue(s))", protectedKeys) : T("aucun");
@@ -138,7 +141,10 @@ public sealed partial class RiskyChangesAuditModule
                 Join(issues),
                 expected,
                 explanation,
-                T("Chercher quel programme a été ajouté, lancer une analyse antivirus complète, puis remettre l'ouverture de session d'origine de Windows."));
+                T("Chercher quel programme a été ajouté, lancer une analyse antivirus complète, puis remettre l'ouverture de session d'origine de Windows.")) with
+            {
+                Reason = T("Un programme ajouté à ceux que Windows lance à l'ouverture de session démarre avant tout le reste : c'est une technique classique des logiciels malveillants."),
+            };
     }
 
     /// <summary>
@@ -209,7 +215,10 @@ public sealed partial class RiskyChangesAuditModule
 
         if (active.Count > 0)
         {
-            return AppInitCheck.Deviation(T("chargées : {0}", Join(active)), expected, explanation, advice);
+            return AppInitCheck.Deviation(T("chargées : {0}", Join(active)), expected, explanation, advice) with
+            {
+                Reason = T("Un fichier se charge dans presque tous les programmes qui s'ouvrent : ce mécanisme ancien sert surtout aux logiciels malveillants et publicitaires."),
+            };
         }
 
         return inactive.Count > 0

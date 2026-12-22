@@ -308,7 +308,7 @@ public sealed class SimpleHomeViewModel : ObservableObject
     public static string DoItYourselfBand => T("Ces points demandent votre décision ou votre geste. La liste dit ce que MAUS a vu, et ce que vous pouvez faire.");
 
     /// <summary>Sous la liste : où se trouvent la page et le bouton que citent certains conseils, la barre de gauche étant cachée ici. Sans les droits, ce bouton est gris.</summary>
-    public static string DoItYourselfWhere => ShownText.For(T("« Voir tout le détail » ouvre la page Constats, avec le bouton « C'est voulu » sous chaque point. La page Corrections est alors dans la barre de gauche. Si « C'est voulu » est grisé, cliquez d'abord sur « Toutes les fonctionnalités », en haut de la fenêtre."))!;
+    public static string DoItYourselfWhere => ShownText.For(T("Un point est normal pour vous ? « Voir tout le détail » ouvre la page Constats : le bouton « C'est voulu », sous ce point, dit à MAUS de ne plus le signaler tant que la situation ne change pas. S'il est grisé, cliquez d'abord sur « Toutes les fonctionnalités », en haut de la fenêtre. La page Corrections apparaît aussi dans la barre de gauche."))!;
 
     public static string FixExistsText => T("MAUS a une correction pour ce point. Elle n'est pas cochée d'avance : c'est à vous de décider.");
 
@@ -767,6 +767,14 @@ public sealed class SimpleHomeViewModel : ObservableObject
         ? Plural(fixes, T("Faire {0} réparation"), T("Faire {0} réparations"))
         : Plural(fixes, T("Faire {0} optimisation"), T("Faire {0} optimisations"));
 
+    /// <summary>
+    /// Sous le titre, quand la feuille s'est ouverte avec plus de corrections que la carte n'a de lignes : la carte compte des points, la
+    /// feuille des corrections. Décocher une ligne n'y change rien.
+    /// </summary>
+    public bool HasSeveralFixesPerPoint { get; private set; }
+
+    public static string SeveralFixesPerPointText => T("Un même point peut demander plusieurs corrections.");
+
     public string ConfirmButtonText => ConfirmFamily == SimpleFamily.Repair ? T("Réparer maintenant") : T("Optimiser maintenant");
 
     public bool CanConfirm => ConfirmCheckedCount > 0;
@@ -940,11 +948,16 @@ public sealed class SimpleHomeViewModel : ObservableObject
     /// Un problème à régler soi-même, montré avant les cartes : son état, et le conseil, limité à ses premières phrases s'il est long
     /// (sans conseil, la raison). Après un test sans droits, c'est le conseil qui dit que MAUS peut faire le changement. Quand MAUS a une
     /// correction, non cochée d'avance, la ligne le dit à la place du conseil, avec le chemin : le bouton de la bande
-    /// (<paramref name="listButton"/>), puis « Voir la correction ».
+    /// (<paramref name="listButton"/>), puis « Voir la correction » ; la raison reste alors affichée sous l'état, puisque le conseil ne
+    /// l'est pas.
     /// </summary>
     private static SimpleRow UrgentRow(SimpleLine line, string? listButton) => new(
         line.Title,
-        line.State ?? (line.Finding.Current is { } current ? T("Constaté : {0}", current) : string.Empty),
+        string.Join(Environment.NewLine, new[]
+        {
+            line.State ?? (line.Finding.Current is { } current ? T("Constaté : {0}", current) : null),
+            line.HasOtherFix ? ShownText.For(line.Why) : null,
+        }.Where(part => !string.IsNullOrEmpty(part))),
         tag: line,
         advice: line.HasOtherFix ? FixExistsText + " " + T("Pour la voir : cliquez sur « {0} », plus bas, puis sur « {1} ».", listButton, SeeFixText)
             : ShownText.WithShortLinks(line.Finding.Advice) is { Length: > 0 } advice ? SimpleVerdict.FirstSentences(advice) : ShownText.For(line.Why));
@@ -1051,7 +1064,8 @@ public sealed class SimpleHomeViewModel : ObservableObject
         ConfirmFamily = family;
         ConfirmPolicyNotice = policyNotice;
         ConfirmAccountNotice = accountNotice;
-        Refresh(nameof(ConfirmTitle), nameof(ConfirmButtonText), nameof(ConfirmCheckedCount), nameof(CanConfirm), nameof(ConfirmPolicyNotice), nameof(HasConfirmPolicyNotice),
+        HasSeveralFixesPerPoint = ConfirmLines.Count > (family == SimpleFamily.Repair ? RepairLines : OptimizeLines).Count;
+        Refresh(nameof(ConfirmTitle), nameof(HasSeveralFixesPerPoint), nameof(ConfirmButtonText), nameof(ConfirmCheckedCount), nameof(CanConfirm), nameof(ConfirmPolicyNotice), nameof(HasConfirmPolicyNotice),
             nameof(ConfirmAccountNotice), nameof(HasConfirmAccountNotice));
         Notice = null;
         Step = SimpleStep.Confirm;

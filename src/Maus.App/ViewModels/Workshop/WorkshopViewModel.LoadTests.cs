@@ -270,10 +270,13 @@ public sealed partial class WorkshopViewModel
     /// <summary>Dernier refus affiché faute de température.</summary>
     private string? _coolingRefusal;
 
-    /// <summary>Pourquoi le test de refroidissement ne peut rien mesurer : pilote absent, ou installé mais muet en ce moment.</summary>
-    private string NoCoolingMeasure() => CpuTemperatureState() == CpuTemperatureWatch.NoDriver
-        ? T("MAUS ne lit pas la température du processeur sur ce PC : ce test ne peut rien mesurer. Les capteurs avancés (PawnIO) peuvent la donner.")
-        : T("MAUS ne lit pas la température du processeur en ce moment : ce test ne peut rien mesurer. Regardez l'état des capteurs avancés dans l'onglet En direct, puis recommencez.");
+    /// <summary>Pourquoi le test de refroidissement ne peut rien mesurer : pilote absent, droits manquants, ou installé mais muet en ce moment.</summary>
+    private string NoCoolingMeasure() => CpuTemperatureState() switch
+    {
+        CpuTemperatureWatch.NoDriver => T("MAUS ne lit pas la température du processeur sur ce PC : ce test ne peut rien mesurer. Les capteurs avancés (PawnIO) peuvent la donner."),
+        CpuTemperatureWatch.NoRights => T("MAUS ne lit pas la température du processeur en ce moment, car il est en mode limité : ce test ne peut rien mesurer. Cliquez sur « Toutes les fonctionnalités », en haut de la fenêtre, puis recommencez."),
+        _ => T("MAUS ne lit pas la température du processeur en ce moment : ce test ne peut rien mesurer. Regardez l'état des capteurs avancés dans l'onglet En direct, puis recommencez."),
+    };
 
     /// <summary>
     /// Verdict du refroidissement : une erreur de calcul est un problème, et une erreur matérielle notée par Windows suit les règles du test

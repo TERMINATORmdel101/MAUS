@@ -99,12 +99,21 @@ public sealed class ChangeViewModel(PlannedChange change, string? group = null) 
             ? Maus.App.Appearance.Tone.Sand
             : Change.Recommended ? Maus.App.Appearance.Tone.Mint : Maus.App.Appearance.Tone.Blue;
 
-    /// <summary>Module (son nom, sans son code), choix conseillé et effet.</summary>
+    /// <summary>
+    /// Moment de l'effet, tel qu'il se dit avant d'appliquer (carte, feuille de l'accueil simple, fenêtre de confirmation). Fermer la
+    /// session redémarre aussi l'Explorateur : on le dit ainsi, et le bouton qui le redémarre tout de suite est proposé après l'application.
+    /// </summary>
+    internal static ChangeEffect ShownEffect(ChangeEffect effect) => effect == ChangeEffect.ExplorerRestart ? ChangeEffect.SignOut : effect;
+
+    /// <summary>
+    /// Choix conseillé, effet, puis le module qui a vu le problème, annoncé comme tel (son nom, sans son code) : placé devant, « modifications
+    /// risquées · Recommandé » se lirait comme un avis sur la correction.
+    /// </summary>
     public string Badges => string.Join("  ·  ", new[]
     {
-        ModuleNames.Plain(Change.ModuleId),
         Change.Advanced ? T("Avancé") : Change.Recommended ? T("Recommandé") : T("Au choix"),
-        Change.Effect == ChangeEffect.Immediate ? null : Labels.Of(Change.Effect),
+        Change.Effect == ChangeEffect.Immediate ? null : Labels.Of(ShownEffect(Change.Effect)),
+        ShownText.WithSignsKept(T("signalé par : {0}", ModuleNames.Plain(Change.ModuleId))),
     }.Where(b => b is not null));
 
     /// <summary>Aperçu technique : chaque valeur écrite, pour les curieux et les vérifications.</summary>

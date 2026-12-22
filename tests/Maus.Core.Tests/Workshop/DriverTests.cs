@@ -35,6 +35,19 @@ public class DriverTests
         Assert.Null(drivers[1].Date);
     }
 
+    /// <summary>Un écran virtuel a sa propre famille à l'écran : il ne se glisse pas entre deux cartes graphiques.</summary>
+    [Fact]
+    public void Virtual_displays_come_after_the_graphics_cards()
+    {
+        var cim = new FakeCim().Answer(DriverInventoryReader.DriverQuery,
+            new Dictionary<string, object?> { ["DeviceName"] = "Carte C", ["DeviceClass"] = "DISPLAY", ["DeviceID"] = NvidiaId },
+            new Dictionary<string, object?> { ["DeviceName"] = "Carte B virtuelle", ["DeviceClass"] = "DISPLAY", ["DeviceID"] = @"ROOT\DISPLAY\0000" },
+            new Dictionary<string, object?> { ["DeviceName"] = "Carte A", ["DeviceClass"] = "DISPLAY", ["DeviceID"] = @"PCI\VEN_1002&DEV_744C\1" },
+            new Dictionary<string, object?> { ["DeviceName"] = "Écran", ["DeviceClass"] = "MONITOR", ["DeviceID"] = @"DISPLAY\X\1" });
+
+        Assert.Equal(["Carte A", "Carte C", "Carte B virtuelle", "Écran"], DriverInventoryReader.Read(cim).Select(d => d.Device));
+    }
+
     [Theory]
     [InlineData(@"ROOT\DISPLAY\0000", true)]
     [InlineData(@"SWD\REMOTEDISPLAYENUM\RDPIDD", true)]

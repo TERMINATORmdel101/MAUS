@@ -44,7 +44,8 @@ public sealed partial class RiskyChangesAuditModule
             context,
             UpdateServicesCheck,
             services,
-            T("Windows Update s'appuie sur ces services pour chercher, télécharger et installer les correctifs de sécurité. " +
+            T("Windows Update s'appuie sur ces services pour chercher, télécharger et installer les correctifs de sécurité : " +
+            "Windows Update (wuauserv), orchestrateur des mises à jour (UsoSvc), réparation de Windows Update (WaaSMedicSvc), téléchargements en arrière-plan (BITS). " +
             "Désactivés, ils bloquent toutes les mises à jour, et Windows ne peut plus se réparer seul."),
             T("Rétablir le type de démarrage d'origine de ces services (manuel ou automatique selon le service)."),
             _ => UpdateServicesCheck.Severity);
@@ -81,7 +82,7 @@ public sealed partial class RiskyChangesAuditModule
         var refusable = disabled.Where(s => IsProtectedService(s.Name)).Select(s => s.Name).ToList();
         if (offer.Length > 0 && refusable.Count > 0)
         {
-            offer += WindowsMayRefuse(string.Join(", ", refusable));
+            offer += WindowsMayRefuse(string.Join(T(" et "), refusable));
         }
 
         var severity = broken.Select(severityOf).Max();

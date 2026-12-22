@@ -813,6 +813,7 @@ public class WindowsHealthModuleTests
         Assert.StartsWith("3,2 / 10", finding.Current, StringComparison.Ordinal);
         Assert.Contains("seuil choisi par MAUS", finding.Expected, StringComparison.Ordinal);
         Assert.Contains("Moniteur de fiabilité", finding.Advice, StringComparison.Ordinal);
+        Assert.DoesNotContain("module", finding.Advice, StringComparison.Ordinal);
 
         // Plantages déjà signalés par un constat voisin (ici un arrêt brutal) : la note basse n'est plus qu'une information.
         var logs = new FakeEventLogs().Add(SystemLog, WindowsHealthModule.KernelPowerProvider, 41, DaysAgo(1), new() { ["BugcheckCode"] = "0", ["PowerButtonTimestamp"] = "0" });

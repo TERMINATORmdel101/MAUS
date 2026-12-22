@@ -48,9 +48,23 @@ public sealed partial class MainViewModel
 
     public bool HasMoreChanges => MoreChanges.Count > 0;
 
-    public string MoreChangesLabel => MoreChanges.Count == 1
-        ? T("Voir 1 autre correction, facultative")
-        : T("Voir {0} autres corrections, facultatives", MoreChanges.Count);
+    /// <summary>« Facultatives » seulement si aucune ne répond à un constat rouge : celles d'un problème se choisissent aussi, mais elles sont annoncées.</summary>
+    public string MoreChangesLabel
+    {
+        get
+        {
+            var red = _results.SelectMany(r => r.Findings).Where(f => f.Status == FindingStatus.Problem).Select(f => f.Id).ToHashSet(StringComparer.Ordinal);
+            var urgent = MoreChanges.Count(c => red.Contains(c.Change.FindingId ?? c.Change.Id));
+            if (MoreChanges.Count == 1)
+            {
+                return urgent == 0 ? T("Voir 1 autre correction, facultative") : T("Voir 1 autre correction, au choix, pour un problème");
+            }
+
+            return urgent == 0
+                ? T("Voir {0} autres corrections, facultatives", MoreChanges.Count)
+                : T("Voir {0} autres corrections, au choix, dont {1} pour un problème", MoreChanges.Count, urgent);
+        }
+    }
 
     public bool ShowMoreChanges
     {
@@ -367,7 +381,7 @@ public sealed partial class MainViewModel
 
         // Récapitulatif : ce qui change, regroupé selon le moment où l'effet sera complet.
         const int Shown = 12;
-        foreach (var group in selected.GroupBy(c => c.Effect).OrderBy(g => g.Key))
+        foreach (var group in selected.GroupBy(c => ChangeViewModel.ShownEffect(c.Effect)).OrderBy(g => g.Key))
         {
             message.AppendLine(group.Key == ChangeEffect.Immediate ? T("Effet immédiat :") : T("{0} :", char.ToUpper(Labels.Of(group.Key)[0], Culture) + Labels.Of(group.Key)[1..]));
             foreach (var change in group.Take(Shown))
@@ -946,7 +960,7 @@ public sealed partial class MainViewModel
     {
         ChangeEffect.Restart => T("Redémarrez le PC pour que toutes les corrections prennent effet."),
         ChangeEffect.SignOut => T("Fermez puis rouvrez votre session pour que toutes les corrections prennent effet."),
-        ChangeEffect.ExplorerRestart => T("Certaines corrections de la barre des tâches seront visibles après redémarrage de l'Explorateur (bouton ci-dessous)."),
+        ChangeEffect.ExplorerRestart => T("Certaines corrections seront visibles après redémarrage de l'Explorateur (bouton ci-dessous)."),
         _ => null,
     };
 

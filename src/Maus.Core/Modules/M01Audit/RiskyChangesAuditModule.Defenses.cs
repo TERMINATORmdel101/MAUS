@@ -42,24 +42,29 @@ public sealed partial class RiskyChangesAuditModule
         _ => windows.Build > 28000,
     };
 
+    /// <summary>
+    /// Protection de l'administrateur choisie, sur un Windows qui la contient : TypeOfAdminApprovalMode vaut 1 (mode classique) ou 2
+    /// (protection), et le changement demande un redémarrage. Active, elle remplace ConsentPromptBehaviorAdmin et demande toujours un
+    /// accord (Policy CSP LocalPoliciesSecurityOptions, Microsoft Learn). Nom de la valeur relevé sur Windows 11 26H2.
+    /// </summary>
+    private static bool ChoseAdministratorProtection(IRegistryReader registry, WindowsInfo windows) =>
+        HasAdministratorProtection(windows) && registry.GetDword(Hklm, UacKey, "TypeOfAdminApprovalMode") == 2;
+
     private static Finding DetectUacPrompt(IRegistryReader registry, WindowsInfo windows)
     {
         var explanation = T("Quand un programme demande les droits administrateur, l'UAC affiche une fenêtre de confirmation sur un bureau sécurisé (écran assombri), " +
             "qu'aucun autre programme ne peut valider à votre place.");
-        var expected = T("confirmation sur bureau sécurisé (5 et 1)");
+        var expected = T("confirmation sur bureau sécurisé (écran assombri)");
         var advice = T("Remettre le curseur de l'UAC sur le niveau par défaut : tapez « UAC » dans le menu Démarrer pour l'ouvrir.");
         var names = AdviceTexts.InRegistry("ConsentPromptBehaviorAdmin", "PromptOnSecureDesktop");
         var consent = registry.GetDword(Hklm, UacKey, "ConsentPromptBehaviorAdmin");
         var secureDesktop = registry.GetDword(Hklm, UacKey, "PromptOnSecureDesktop");
         var current = T("{0} ; bureau sécurisé : {1}", ConsentLabel(consent), (secureDesktop == 0 ? T("non") : T("oui")));
 
-        // Protection de l'administrateur : TypeOfAdminApprovalMode vaut 1 (mode classique) ou 2 (protection), et le changement demande un
-        // redémarrage. Active, elle remplace ConsentPromptBehaviorAdmin et demande toujours un accord (Policy CSP
-        // LocalPoliciesSecurityOptions, Microsoft Learn). Nom de la valeur relevé sur Windows 11 26H2. Rien ne dit si le PC a redémarré
-        // depuis : l'écart devient une information, jamais un vert. EnableLUA à 0 coupe l'UAC tout entier : le cas reste jugé plus bas.
+        // Protection de l'administrateur choisie : rien ne dit si le PC a redémarré depuis, l'écart devient donc une information, jamais un
+        // vert. EnableLUA à 0 coupe l'UAC tout entier : le cas reste jugé plus bas.
         if ((consent == 0 || secureDesktop == 0)
-            && HasAdministratorProtection(windows)
-            && registry.GetDword(Hklm, UacKey, "TypeOfAdminApprovalMode") == 2
+            && ChoseAdministratorProtection(registry, windows)
             && registry.GetDword(Hklm, UacKey, "EnableLUA") != 0)
         {
             return UacPromptCheck.Neutral(

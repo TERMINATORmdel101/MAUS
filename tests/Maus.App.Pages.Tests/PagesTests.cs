@@ -280,7 +280,17 @@ public sealed class PagesTests(HiddenMaus maus) : IClassFixture<HiddenMaus>
         var window = new ScoreWindow(breakdown);
         await ShowAsync(window, nameof(ScoreWindow));
 
-        Assert.Contains("le score baisse de moins en moins vite, ce qui donnerait", Find<TextBlock>((DependencyObject)window.Content).Single(t => t.Name == "Summary").Text, StringComparison.Ordinal);
+        Assert.Equal(
+            $"Les constats retirent 20 points au total, mais chaque point de plus pèse un peu moins : cela donnerait {HealthScore.Uncapped(20)} sur 100. Le score est plafonné à {HealthScore.CriticalCap} à cause d'un constat de gravité critique.",
+            Find<TextBlock>((DependencyObject)window.Content).Single(t => t.Name == "Summary").Text);
+        await FinishAsync();
+
+        // Sans plafond, la phrase donne le score affiché.
+        var plain = HealthScore.Explain([new ModuleResult("M06", "Module", [TestBench.Finding("M06.b", FindingStatus.Warning)], TimeSpan.Zero)]);
+        Assert.Null(plain.Cap);
+        var second = new ScoreWindow(plain);
+        await ShowAsync(second, nameof(ScoreWindow));
+        Assert.EndsWith($"chaque point de plus pèse un peu moins : cela donne {plain.Score} sur 100.", Find<TextBlock>((DependencyObject)second.Content).Single(t => t.Name == "Summary").Text, StringComparison.Ordinal);
         await FinishAsync();
     });
 

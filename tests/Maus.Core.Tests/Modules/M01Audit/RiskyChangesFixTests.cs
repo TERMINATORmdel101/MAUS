@@ -178,11 +178,76 @@ public class RiskyChangesFixTests
             c => Assert.Contains("demande d'autorisation de Windows (UAC)", c.Title, StringComparison.Ordinal));
     }
 
+    /// <summary>L'UAC et sa demande coupés tous les deux : remettre l'UAC seul ne fait rien demander, et sa correction le dit, avec le nom de l'autre.</summary>
+    [Theory]
+    [InlineData(0, false, true)]
+    [InlineData(5, false, false)]
+    [InlineData(0, true, false)] // l'autre correction n'est plus proposée : la citer enverrait chercher ce qui n'est pas là
+    public async Task The_uac_fix_says_when_the_prompt_needs_its_own_fix(int consent, bool wanted, bool said)
+    {
+        var pc = new M01Pc();
+        pc.Registry.Set(Hklm, M01Pc.UacKey, "EnableLUA", 0).Set(Hklm, M01Pc.UacKey, "ConsentPromptBehaviorAdmin", consent);
+        var audit = pc.CreateContext();
+        var findings = await pc.Module.DetectAsync(audit, CancellationToken.None);
+        if (wanted)
+        {
+            findings = [.. findings.Select(f => f.Id == "M01.uac-prompt" ? f with { Status = FindingStatus.Info, AcknowledgedFrom = f.Status } : f)];
+        }
+
+        var plan = pc.Module.Plan(audit, findings);
+        var uac = plan.Single(c => c.Id == "M01.uac");
+
+        Assert.Equal(said, plan.Any(c => c.Id == "M01.uac-prompt"));
+        Assert.Equal(said, uac.Risk is not null);
+        if (said)
+        {
+            Assert.Contains("« " + plan.Single(c => c.Id == "M01.uac-prompt").Title + " »", uac.Risk, StringComparison.Ordinal);
+
+            // Cette phrase se lit aussi sur la feuille de l'accueil simple : elle dit comment arriver à la page Corrections.
+            Assert.EndsWith(AdviceTexts.FromSimpleHome, uac.Risk, StringComparison.Ordinal);
+        }
+
+        // Vrai dans tous les cas : le gain ne promet pas une demande.
+        Assert.Equal("Les programmes que vous ouvrez ne reçoivent plus d'emblée les droits administrateur.", uac.Gain);
+    }
+
+    /// <summary>La Protection de l'administrateur demande toujours un accord : l'UAC remis, Windows demande, et la correction ne dit pas le contraire.</summary>
+    [Theory]
+    [InlineData(9278, 2, false)]
+    [InlineData(9278, 1, true)]
+    [InlineData(9277, 2, true)] // ce Windows n'a pas encore cette protection : le choix ne compte pas
+    public async Task The_uac_fix_does_not_say_windows_stays_silent_with_administrator_protection(int revision, int mode, bool said)
+    {
+        var pc = new M01Pc { Windows = new Maus.Core.Platform.WindowsInfo("Windows 11 Pro", "Professional", "25H2", 26200, revision) };
+        pc.Registry
+            .Set(Hklm, M01Pc.UacKey, "EnableLUA", 0)
+            .Set(Hklm, M01Pc.UacKey, "ConsentPromptBehaviorAdmin", 0)
+            .Set(Hklm, M01Pc.UacKey, "TypeOfAdminApprovalMode", mode);
+
+        var plan = await PlanAsync(pc);
+
+        Assert.Contains(plan, c => c.Id == "M01.uac-prompt");
+        Assert.Equal(said, plan.Single(c => c.Id == "M01.uac").Risk is not null);
+    }
+
+    /// <summary>« Profil » désigne déjà les choix en un clic de la page Corrections, et « stratégie » s'explique là où elle est retirée.</summary>
+    [Fact]
+    public async Task The_firewall_fix_explains_what_a_policy_is()
+    {
+        var pc = new M01Pc();
+        pc.Registry.Set(Hklm, @"SOFTWARE\Policies\Microsoft\WindowsFirewall\PublicProfile", "EnableFirewall", 0);
+
+        var description = (await PlanAsync(pc)).Single(c => c.Id == "M01.firewall").Description;
+
+        Assert.StartsWith("Une stratégie est un réglage imposé à Windows.", description, StringComparison.Ordinal);
+        Assert.DoesNotContain("profil", description, StringComparison.OrdinalIgnoreCase);
+    }
+
     /// <summary>Un programme que l'écran de connexion peut ouvrir a son propre avertissement, sans l'exemple du Gestionnaire des tâches.</summary>
     [Theory]
     [InlineData("sethc.exe", true, "sethc.exe (touches rémanentes) est")]
     [InlineData("Utilman.exe", true, "Utilman.exe est")]
-    [InlineData("taskmgr.exe", false, "taskmgr.exe est")]
+    [InlineData("taskmgr.exe", false, "taskmgr.exe (Gestionnaire des tâches) est")]
     public async Task A_replaced_sign_in_program_has_a_firmer_warning(string program, bool signIn, string description)
     {
         var pc = new M01Pc();

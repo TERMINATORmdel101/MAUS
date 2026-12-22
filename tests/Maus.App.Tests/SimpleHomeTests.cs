@@ -469,6 +469,10 @@ public sealed class SimpleHomeTests
             TestBench.Shown(SimpleHomeViewModel.FixExistsText + " Pour la voir : cliquez sur « 2 choses à faire vous-même », plus bas, puis sur « Voir la correction »."),
             model.UrgentLines.Single(l => l.Title == "Au choix").Advice);
         Assert.Equal("Faites ceci.", model.UrgentLines.Single(l => l.Title == "Sans correction").Advice);
+
+        // Le conseil n'est pas là : la raison se lit sous l'état. Sinon, le conseil suffit.
+        Assert.Equal(TestBench.Shown("Constaté : valeur lue\nAttendu : valeur attendue" + Environment.NewLine + "Pourquoi"), model.UrgentLines.Single(l => l.Title == "Au choix").Why);
+        Assert.DoesNotContain("Pourquoi", model.UrgentLines.Single(l => l.Title == "Sans correction").Why, StringComparison.Ordinal);
         Assert.Single(buttons, b => Equals(b.Content, "2 choses à faire vous-même"));
         Assert.Contains("À faire vous-même en priorité", texts);
         Assert.DoesNotContain(SimpleHomeViewModel.DoItYourselfTitle, texts);
@@ -753,7 +757,7 @@ public sealed class SimpleHomeTests
         model.ShowDone(SimpleFamily.Repair, 2, 0, canUndo: true, effect: ChangeEffect.ExplorerRestart);
         (texts, buttons) = Render(model);
         Assert.Contains("C'est fait", texts);
-        Assert.Contains("Certaines corrections de la barre des tâches seront visibles après redémarrage de l'Explorateur (bouton ci-dessous).", texts);
+        Assert.Contains("Certaines corrections seront visibles après redémarrage de l'Explorateur (bouton ci-dessous).", texts);
         Assert.Same(model.RestartExplorerCommand, buttons.Single(b => Equals(b.Content, "Redémarrer l'Explorateur")).Command);
 
         // Une correction sans effet : nommée avec sa raison, sans coche ni confettis.

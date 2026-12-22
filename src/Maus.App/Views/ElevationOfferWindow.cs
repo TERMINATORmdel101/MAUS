@@ -70,7 +70,7 @@ public sealed class ElevationOfferWindow : MausDialog
         ? FullText + " " + UnsignedText
         : FullText;
 
-    internal static string UnsignedText => T("La fenêtre de Windows affichera « Éditeur : Inconnu », car MAUS n'a pas encore de signature. Si vous doutez, répondez non : MAUS pourra toujours tester votre PC, mais pas le réparer.");
+    internal static string UnsignedText => ShownText.For(T("La fenêtre de Windows affichera « Éditeur : Inconnu », car MAUS n'a pas encore de signature. Si vous doutez, répondez non : MAUS pourra toujours tester votre PC, mais pas le réparer."))!;
 
     /// <summary>Carte pastel d'une des deux façons d'utiliser MAUS : un titre de couleur, puis une phrase simple.</summary>
     internal static Border Choice(string tone, string title, string text)

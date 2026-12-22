@@ -114,6 +114,21 @@ public sealed class HardwareSheetTests
     }
 
     [Theory]
+    [InlineData(NetworkKind.Ethernet, false, null, "câble (Ethernet) · non connecté")]
+    [InlineData(NetworkKind.WiFi, true, null, "Wi-Fi · connecté")]
+    [InlineData(NetworkKind.WiFi, true, 1_000_000_000L, "Wi-Fi · connecté · 1 Gbit/s")]
+    public void The_network_card_has_an_icon_and_says_how_it_is_connected(NetworkKind kind, bool connected, long? speed, string expected)
+    {
+        var details = new MachineDetails(
+            new SystemIdentity("Marque", "PC", FormFactor.Desktop, new Maus.Core.Platform.WindowsInfo("Windows 11 Pro", "Professional", "25H2", 26200, 1000), "64 bits", null, null, FirmwareKind.Uefi, true, null, false),
+            null, [], [new NetworkAdapterIdentity("Réseau", "Carte d'essai", kind, connected, speed)], []);
+        var card = ComponentCardViewModel.From(Inventory([Module()]), SafetyLimits.Load(), _ => { }, details: details).Single(c => c.Letter == "N");
+
+        Assert.InRange(Assert.Single(card.Tile), '\uE000', '\uF8FF');
+        Assert.Equal(TestBench.Shown(expected), TestBench.Shown(Lines(card)["Carte d'essai"]));
+    }
+
+    [Theory]
     [InlineData(1, "1 périphérique audio")]
     [InlineData(2, "2 périphériques audio")]
     public void The_number_of_audio_devices_agrees_with_its_word(int count, string expected)

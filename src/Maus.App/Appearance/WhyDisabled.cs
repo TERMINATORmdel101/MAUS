@@ -47,7 +47,7 @@ public static class WhyDisabled
         ArgumentNullException.ThrowIfNull(bindingPath);
         return bindingPath[(bindingPath.LastIndexOf('.') + 1)..] switch
         {
-            "IsFull" => T("Demande les droits administrateur : cliquez sur « Toutes les fonctionnalités », en haut de la fenêtre principale."),
+            "IsFull" => T("Demande les droits administrateur : cliquez sur « Toutes les fonctionnalités », en haut de la fenêtre principale. S'il n'y est pas, cliquez d'abord sur « Plus d'outils », sur l'accueil."),
             "HasAudit" => Ui.TipNeedsAudit,
             "IsIdle" => T("Un test, un benchmark ou une mesure est en cours : attendez la fin, ou arrêtez le test."),
             "IsNotBenchmarkRunning" => T("Le benchmark est en cours : attendez la fin."),

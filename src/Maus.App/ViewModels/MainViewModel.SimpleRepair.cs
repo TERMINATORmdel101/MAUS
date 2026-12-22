@@ -21,7 +21,7 @@ public sealed class SimpleRepairChoice(PlannedChange change, string why) : Obser
     /// <summary>Ce que fait la correction.</summary>
     public string Title => Change.Title;
 
-    /// <summary>Pourquoi cela compte : la raison du constat auquel elle répond, la même que sur la carte.</summary>
+    /// <summary>Pourquoi cela compte : la raison du constat auquel elle répond, la même que sur la carte, ou, quand un point demande plusieurs corrections, ce que fait celle-ci.</summary>
     public string Why { get; } = why;
 
     public bool IsSelected
@@ -194,7 +194,9 @@ public sealed partial class MainViewModel
             foreach (var change in family == SimpleFamily.Repair ? verdict.RepairChanges : verdict.OptimizeChanges)
             {
                 // Une correction qui en accompagne d'autres ne répond à aucune ligne : son propre constat dit à quoi elle sert.
-                var why = lines.FirstOrDefault(l => l.Changes.Any(c => c.Id == change.Id))?.Why
+                // Plusieurs corrections pour un seul point : sa raison, la même sous chacune, ne les distinguerait pas ; leur description, si.
+                var line = lines.FirstOrDefault(l => l.Changes.Any(c => c.Id == change.Id));
+                var why = line is { Changes.Count: > 1 } ? SimpleVerdict.FirstSentences(change.Description) : line?.Why
                     ?? (_results.SelectMany(r => r.Findings).FirstOrDefault(f => f.Id == (change.FindingId ?? change.Id)) is { } finding ? SimpleVerdict.WhyOf(finding) : change.Description);
                 var choice = new SimpleRepairChoice(change, why);
                 choice.PropertyChanged += OnSimpleChoiceSelected;

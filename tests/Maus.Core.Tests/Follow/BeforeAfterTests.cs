@@ -81,12 +81,25 @@ public sealed class BeforeAfterTests
         Assert.Equal(BeforeAfterVerdict.Longer, longer.Verdict);
 
         // Cinq démarrages de chaque côté ne suffisent pas pour dire « probable » : une mise à jour de Windows donne le même écart.
+        Assert.Contains("tous ceux comptés après sont plus courts que ceux comptés avant", shorter.Conclusion, StringComparison.Ordinal);
+        Assert.Contains("tous ceux comptés après sont plus longs que ceux comptés avant", longer.Conclusion, StringComparison.Ordinal);
         Assert.Contains("possible, pas certain", shorter.Conclusion, StringComparison.Ordinal);
         Assert.Contains("possible, pas certain", longer.Conclusion, StringComparison.Ordinal);
         Assert.DoesNotContain("probable", shorter.Conclusion, StringComparison.Ordinal);
         Assert.Contains("Autre chose peut expliquer", shorter.Caution, StringComparison.Ordinal);
         Assert.DoesNotContain("grâce", shorter.Conclusion, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("mise à jour", longer.Caution, StringComparison.Ordinal);
+    }
+
+    /// <summary>Seuls les trente démarrages les plus proches de chaque côté comptent : la phrase ne parle que d'eux, et leur nombre est écrit.</summary>
+    [Fact]
+    public void Boots_far_from_the_session_are_neither_compared_nor_spoken_of()
+    {
+        var row = One(Session(Day0, Entry("M12.a")), Boots([40, 41, 42, 43, 44], [.. Enumerable.Repeat(30d, 34), 50, 30]));
+
+        Assert.Equal(BeforeAfterVerdict.Shorter, row.Verdict);
+        Assert.Contains("sur 30 démarrages", row.After, StringComparison.Ordinal);
+        Assert.Contains("tous ceux comptés après", row.Conclusion, StringComparison.Ordinal);
     }
 
     [Fact]

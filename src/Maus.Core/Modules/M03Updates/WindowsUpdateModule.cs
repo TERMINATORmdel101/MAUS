@@ -417,7 +417,7 @@ public sealed class WindowsUpdateModule : IAuditModule
             withoutRights: T(" MAUS peut aussi réactiver ceux qui sont désactivés, une fois l'audit relancé avec les droits administrateur."));
         if (offer.Length > 0 && refusable.Count > 0)
         {
-            offer += RiskyChangesAuditModule.WindowsMayRefuse(string.Join(", ", refusable));
+            offer += RiskyChangesAuditModule.WindowsMayRefuse(string.Join(T(" et "), refusable));
         }
 
         var severity = disabled.Count > 0 ? Severity.High : missing.Count > 0 ? Severity.Medium : Severity.Info;

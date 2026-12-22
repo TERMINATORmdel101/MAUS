@@ -175,7 +175,7 @@ public sealed partial class RiskyChangesAuditModule
                 explanation,
                 StartupMode.BeforeChanging(startupMode) + " " + (isVirtualMachine
                     ? StartupMode.InVirtualMachine
-                    : T("Activer « Secure Boot » dans les réglages du BIOS/UEFI de la carte mère (voir Module 8) ; MAUS ne peut pas le faire depuis Windows.") + " " + StartupMode.IfItNoLongerStarts)),
+                    : T("Activez « Secure Boot » dans les réglages du BIOS/UEFI de la carte mère (voir Module 8) ; MAUS ne peut pas le faire depuis Windows.") + " " + StartupMode.IfItNoLongerStarts)),
             _ when startupMode == StartupMode.Uefi => SecureBootCheck.Unknown(T("État du démarrage sécurisé illisible.")),
             _ => SecureBootCheck.Unknown(T("État du démarrage sécurisé illisible (PC démarré en mode BIOS hérité ?).")),
         };

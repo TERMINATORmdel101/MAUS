@@ -156,7 +156,7 @@ internal static class PrivacyRegistryChecks
             var logs = registry.GetDword(Hklm, DataCollectionPolicy, "LimitDiagnosticLogCollection");
             var dumps = registry.GetDword(Hklm, DataCollectionPolicy, "LimitDumpCollection");
             var current = T("journaux : {0} ; vidages mémoire : {1}", DescribeLimit(logs), DescribeLimit(dumps));
-            var expected = T("journaux et vidages limités (1 et 1)");
+            var expected = T("journaux et vidages limités");
 
             if (windows.IsHomeEdition)
             {
@@ -273,7 +273,7 @@ internal static class PrivacyRegistryChecks
     public static Finding SettingsSuggestions(IRegistryReader registry) => ContentDeliveryGroup(
         registry,
         "M04.settings-suggestions",
-        T("Contenu suggéré dans Paramètres"),
+        T("Suggestions dans Paramètres"),
         Offers,
         SettingsSuggestionValues,
         T("L'application Paramètres peut afficher des suggestions et des offres de Microsoft (applications, services, abonnements)."),
@@ -441,13 +441,13 @@ internal static class PrivacyRegistryChecks
                 explanation += T(" Sur Windows Famille, l'effet de ces stratégies n'est pas garanti, et MAUS ne sait pas lire l'état réel de l'historique : même après correction, il ne peut pas confirmer qu'il est coupé.");
                 if (off)
                 {
-                    return Info(id, title, Search, T("stratégies posées (0, 0, 0), effet non garanti sur Windows Famille"), T("désactivé (0, 0, 0)"), explanation,
+                    return Info(id, title, Search, T("stratégies posées (0, 0, 0), effet non garanti sur Windows Famille"), T("désactivé"), explanation,
                         T("Vérifier l'interrupteur « Stocker mon historique d'activités sur cet appareil » dans Paramètres > Confidentialité et sécurité > Historique des activités."),
                         settingsPage: ActivityHistoryPage);
                 }
             }
 
-            return Choice(id, title, Search, off, off ? T("désactivé (0, 0, 0)") : current, T("désactivé (0, 0, 0)"), explanation, advice, ActivityHistoryPage) with
+            return Choice(id, title, Search, off, off ? T("désactivé (0, 0, 0)") : current, T("désactivé"), explanation, advice, ActivityHistoryPage) with
             {
                 FormerCurrent = former,
                 State = state,

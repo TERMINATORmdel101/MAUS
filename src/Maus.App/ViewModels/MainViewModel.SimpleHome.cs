@@ -587,7 +587,7 @@ public sealed partial class MainViewModel
             return null;
         }
 
-        var text = Labels.Of(effect);
+        var text = Labels.Of(ChangeViewModel.ShownEffect(effect));
         return char.ToUpper(text[0], Culture) + text[1..] + ".";
     }
 

@@ -372,6 +372,7 @@ public class RiskyChangesAuditModuleTests
         pc.Registry.Set(Hklm, key, "DisableAntiSpyware", 1);
         var off = await pc.RunAsync("M01.defender-policy");
         Assert.Equal((FindingStatus.Problem, Severity.High, "présente"), (off.Status, off.Severity, off.Current));
+        Assert.DoesNotContain("laisser Defender allumé", off.Explanation, StringComparison.Ordinal);
         Assert.Equal("Cette stratégie peut servir à couper Microsoft Defender.", Maus.Core.Simple.SimpleVerdict.WhyOf(off));
 
         // Marques des versions précédentes : avec la valeur lue, puis avec le seul texte affiché, ou la valeur brute.
@@ -1608,6 +1609,42 @@ public class RiskyChangesAuditModuleTests
         Assert.EndsWith("selon le service)." + offer, (await pc.RunAsync(id)).Advice, StringComparison.Ordinal);
     }
 
+    /// <summary>Le « Constaté » donne les noms internes des services : l'explication dit à quoi chacun correspond, et le conseil les relie par « et ».</summary>
+    [Fact]
+    public async Task Service_names_are_explained_and_joined_in_a_sentence()
+    {
+        var pc = new M01Pc();
+        pc.Services["WinDefend"] = 4;
+        pc.Services["mpssvc"] = 4;
+
+        Assert.EndsWith(" Pour WinDefend et mpssvc, Windows peut refuser le changement.", (await pc.RunAsync("M01.core-services")).Advice, StringComparison.Ordinal);
+        var explanation = (await pc.RunAsync("M01.wu-services")).Explanation;
+        Assert.Contains("Windows Update (wuauserv), orchestrateur des mises à jour (UsoSvc)", explanation, StringComparison.Ordinal);
+        Assert.Contains("(WaaSMedicSvc), téléchargements en arrière-plan (BITS)", explanation, StringComparison.Ordinal);
+    }
+
+    /// <summary>L'accueil simple ne montre qu'une phrase : elle dit ce qui se passe, sans nom de valeur ni de clé.</summary>
+    [Theory]
+    [InlineData("M01.winlogon", "Un programme ajouté à ceux que Windows lance")]
+    [InlineData("M01.appinit", "Un fichier se charge dans presque tous les programmes")]
+    [InlineData("M01.ifeo-debugger", "Un autre programme s'ouvre à la place")]
+    public async Task What_starts_by_itself_is_told_without_technical_names(string id, string start)
+    {
+        var pc = new M01Pc();
+        pc.Registry
+            .Set(Hklm, M01Pc.Winlogon, "Shell", @"explorer.exe, C:\Outils\un.exe")
+            .Set(Hklm, @"SYSTEM\CurrentControlSet\Control\SecureBoot\State", "UEFISecureBootEnabled", 0)
+            .Set(Hklm, M01Pc.AppInit, "AppInit_DLLs", @"C:\Outils\deux.dll")
+            .Set(Hklm, M01Pc.AppInit, "LoadAppInit_DLLs", 1)
+            .Set(Hklm, M01Pc.Ifeo + @"\taskmgr.exe", "Debugger", @"C:\Outils\trois.exe");
+
+        var why = Maus.Core.Simple.SimpleVerdict.WhyOf(await pc.RunAsync(id));
+
+        Assert.StartsWith(start, why, StringComparison.Ordinal);
+        Assert.EndsWith(".", why, StringComparison.Ordinal);
+        Assert.DoesNotMatch("Shell|Userinit|AppInit|Image File", why);
+    }
+
     [Fact]
     public async Task With_ucpd_the_services_advice_says_that_maus_leaves_it_alone()
     {
@@ -2142,13 +2179,13 @@ public class RiskyChangesAuditModuleTests
                 Assert.Equal(value == 0 ? "désactivé" : null, finding.FormerCurrent);
                 Assert.Contains("continue de recevoir ses correctifs", finding.Explanation, StringComparison.Ordinal);
                 Assert.StartsWith("Ne désactivez pas le CSM", finding.Advice, StringComparison.Ordinal);
-                Assert.DoesNotContain("Activer « Secure Boot »", finding.Advice, StringComparison.Ordinal);
+                Assert.DoesNotContain("Activez « Secure Boot »", finding.Advice, StringComparison.Ordinal);
             }
             else if (value == 0)
             {
                 Assert.Equal((FindingStatus.Warning, "désactivé"), (finding.Status, finding.Current));
                 Assert.Contains("Notez d'abord votre clé de récupération BitLocker", finding.Advice, StringComparison.Ordinal);
-                Assert.Contains("Activer « Secure Boot »", finding.Advice, StringComparison.Ordinal);
+                Assert.Contains("Activez « Secure Boot »", finding.Advice, StringComparison.Ordinal);
                 Assert.Contains("remettez le réglage d'avant", finding.Advice, StringComparison.Ordinal);
                 Assert.Equal(mode is null, finding.Advice!.Contains("Informations système", StringComparison.Ordinal));
                 Assert.Contains("demande un PC capable de l'utiliser", finding.Explanation, StringComparison.Ordinal);

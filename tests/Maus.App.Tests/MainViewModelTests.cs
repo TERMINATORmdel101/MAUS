@@ -121,6 +121,27 @@ public sealed class MainViewModelTests
         Assert.True(bench.ViewModel.ShowMoreChanges);
     });
 
+    /// <summary>Une correction au choix qui répond à un constat rouge n'est pas dite « facultative » : le dépliant la compte à part.</summary>
+    [Fact]
+    public void The_folded_fixes_say_when_some_of_them_answer_a_problem() => UiThread.Run(async () =>
+    {
+        async Task<string> LabelAsync(params (string Id, FindingStatus Status)[] found)
+        {
+            using var bench = new TestBench();
+            bench.Results.Add(new("M06", "Effets visuels", [.. found.Select(f => TestBench.Finding(f.Id, f.Status))], TimeSpan.Zero));
+            bench.Plan.AddRange(found.Select(f => TestBench.Change(f.Id + ".correction", recommended: false) with { FindingId = f.Id }));
+            Assert.True(await bench.ViewModel.RunAuditAsync());
+            Assert.All(bench.ViewModel.Changes, c => Assert.False(c.IsSelected));
+            return bench.ViewModel.MoreChangesLabel;
+        }
+
+        Assert.Equal("Voir 1 autre correction, facultative", await LabelAsync(("M06.a", FindingStatus.Warning)));
+        Assert.Equal("Voir 1 autre correction, au choix, pour un problème", await LabelAsync(("M06.a", FindingStatus.Problem)));
+        Assert.Equal("Voir 2 autres corrections, facultatives", await LabelAsync(("M06.a", FindingStatus.Warning), ("M06.b", FindingStatus.Improvable)));
+        Assert.Equal("Voir 3 autres corrections, au choix, dont 2 pour un problème",
+            await LabelAsync(("M06.a", FindingStatus.Problem), ("M06.b", FindingStatus.Improvable), ("M06.c", FindingStatus.Problem)));
+    });
+
     [Fact]
     public void A_declined_authorization_is_said_as_such_and_is_not_an_error() => UiThread.Run(async () =>
     {

@@ -701,11 +701,13 @@ public sealed class SmallViewModelsTests
         Assert.Contains("sur ce PC", workshop.CoolingStatus, StringComparison.Ordinal);
         Assert.True(workshop.IsIdle);
 
-        // Pilote installé, mais lecture impossible en ce moment : la raison n'est pas l'absence du pilote.
+        // Pilote installé, mais droits manquants : la raison n'est pas l'absence du pilote, et le chemin est donné.
         rights = false;
         await Call(workshop, "RunCoolingTestAsync");
         Assert.Equal(0, questions);
         Assert.Contains("en ce moment", workshop.CoolingStatus, StringComparison.Ordinal);
+        Assert.Contains("mode limité", workshop.CoolingStatus, StringComparison.Ordinal);
+        Assert.Contains("Toutes les fonctionnalités", workshop.CoolingStatus, StringComparison.Ordinal);
 
         // Température lue : la question est posée.
         bench.Fake.Answers["SampleSensorsAsync"] = _ => Reading() is var reading ? reading with { Snapshot = reading.Snapshot with { CpuTemperatureC = 45 } } : null!;
@@ -3445,14 +3447,19 @@ public sealed class SmallViewModelsTests
         Assert.Equal(new string('a', 298) + "…", path.Found);
     }
 
-    /// <summary>La pastille d'une correction dit le nom du module ; son code ne reste que dans l'infobulle et les titres de groupe.</summary>
+    /// <summary>La pastille d'une correction dit d'abord le choix conseillé, puis le nom du module qui a vu le problème ; son code ne reste que dans l'infobulle et les titres de groupe.</summary>
     [Fact]
     public void A_change_names_its_module_without_its_code()
     {
         var row = new ChangeViewModel(TestBench.Change("M06.a"));
 
-        Assert.StartsWith("Interface et effets visuels  ·  Recommandé", row.Badges, StringComparison.Ordinal);
+        Assert.Equal(TestBench.Shown("Recommandé  ·  signalé par : Interface et effets visuels"), row.Badges);
         Assert.DoesNotContain("M06", row.Badges, StringComparison.Ordinal);
+
+        // L'Explorateur redémarre avec la session : la carte le dit avec des mots connus.
+        var explorer = new ChangeViewModel(TestBench.Change("M06.b") with { Effect = Maus.Core.Fixes.ChangeEffect.ExplorerRestart });
+        Assert.Contains("  ·  effet à la prochaine ouverture de session  ·  ", explorer.Badges, StringComparison.Ordinal);
+        Assert.DoesNotContain("Explorateur", explorer.Badges, StringComparison.Ordinal);
     }
 
     /// <summary>Texte d'accueil des points de restauration : droits ouverts, il ne renvoie pas à un bouton qui n'est plus à l'écran.</summary>

@@ -44,13 +44,14 @@ public sealed partial class RiskyChangesAuditModule : IFixableModule
         "sethc.exe", "utilman.exe", "osk.exe", "Magnify.exe", "Narrator.exe", "DisplaySwitch.exe", "AtBroker.exe",
     };
 
-    /// <summary>Nom courant d'un outil d'accessibilité (même source) ; <c>null</c> si le nom du fichier est seul connu.</summary>
+    /// <summary>Nom courant d'un outil d'accessibilité (même source), et du Gestionnaire des tâches ; <c>null</c> si le nom du fichier est seul connu.</summary>
     private static string? AccessibilityToolName(string program) => program.ToUpperInvariant() switch
     {
         "SETHC.EXE" => T("touches rémanentes"),
         "OSK.EXE" => T("clavier visuel"),
         "MAGNIFY.EXE" => T("Loupe"),
         "NARRATOR.EXE" => T("Narrateur"),
+        "TASKMGR.EXE" => T("Gestionnaire des tâches"),
         _ => null,
     };
 
@@ -76,6 +77,9 @@ public sealed partial class RiskyChangesAuditModule : IFixableModule
 
     private static string UpdateServiceGain => T("Une cause de blocage des mises à jour en moins.");
 
+    /// <summary>Début des descriptions qui retirent une stratégie : ce qu'est une stratégie, et ce que la retirer change.</summary>
+    private static string PolicyRemovalText => T("Une stratégie est un réglage imposé à Windows. La retirer rend la main à Sécurité Windows.");
+
     /// <summary>Windows protège ce réglage : l'écriture peut échouer, et le moteur défait alors la correction entière.</summary>
     private static string ProtectedSettingRisk =>
         T("Windows protège ce réglage et peut refuser le changement, même avec les droits administrateur. Dans ce cas, MAUS vous le dit et ce réglage reste comme il était.");
@@ -100,6 +104,14 @@ public sealed partial class RiskyChangesAuditModule : IFixableModule
         var plan = new PlanBuilder(Id, findings, policyFileNote);
         var registry = context.Registry;
 
+        // L'UAC et sa demande coupés tous les deux : remettre l'UAC seul ne fait rien demander. La demande a sa propre correction, au choix.
+        // La Protection de l'administrateur, une fois l'UAC remis, demande toujours un accord : la phrase serait fausse.
+        var promptNote = plan.Deviates("M01.uac-prompt", out _) && registry.GetDword(Hklm, UacKey, "ConsentPromptBehaviorAdmin") == 0
+                && !ChoseAdministratorProtection(registry, context.Windows)
+            ? T("Sur ce PC, la demande elle-même est aussi coupée : faites aussi la correction « {0} », dans la page Corrections, sinon Windows ne vous demandera toujours rien.", T("Remettre la demande d'autorisation de Windows (UAC) par défaut"))
+                + AdviceTexts.FromSimpleHome
+            : null;
+
         // Règles du catalogue (stratégies Defender, SmartScreen, mises à jour automatiques, UAC).
         foreach (var change in RegistryRulePlanner.Plan(Id, Rules.Value, findings))
         {
@@ -107,7 +119,7 @@ public sealed partial class RiskyChangesAuditModule : IFixableModule
             plan.Changes.Add(change with
             {
                 Recommended = finding.Severity == Severity.Critical,
-                Risk = change.Risk ?? (change.Writes.All(w => w.Value is null) ? policyFileNote : null),
+                Risk = change.Risk ?? (change.Id == "M01.uac" ? promptNote : change.Writes.All(w => w.Value is null) ? policyFileNote : null),
             });
         }
 
@@ -131,7 +143,7 @@ public sealed partial class RiskyChangesAuditModule : IFixableModule
                 realtime.Severity == Severity.Critical && registry.GetDword(Hklm, RealtimePolicyKey, "DisableRealtimeMonitoring") == 1
                     ? T("Supprimer la stratégie qui coupe la protection en temps réel")
                     : T("Supprimer la stratégie qui règle la protection en temps réel"),
-                T("Rend la main à Sécurité Windows. Si la protection reste coupée ensuite, réactivez-la dans Sécurité Windows > Protection contre les virus et menaces."),
+                PolicyRemovalText + " " + T("Si la protection reste coupée ensuite, réactivez-la dans Sécurité Windows > Protection contre les virus et menaces."),
                 T("Ce réglage imposé ne vise plus la protection en temps réel, qui se règle dans Sécurité Windows."),
                 [Delete(RealtimePolicyKey, "DisableRealtimeMonitoring")],
                 risk: ProtectedSettingRisk);
@@ -151,7 +163,7 @@ public sealed partial class RiskyChangesAuditModule : IFixableModule
         if (plan.Deviates("M01.firewall", out var firewall))
         {
             plan.Add(firewall, T("Supprimer les stratégies qui coupent le pare-feu"),
-                T("Rend la main à Sécurité Windows. Si le pare-feu reste coupé ensuite, réactivez-le dans Sécurité Windows > Pare-feu et protection du réseau."),
+                PolicyRemovalText + " " + T("Si le pare-feu reste coupé ensuite, réactivez-le dans Sécurité Windows > Pare-feu et protection du réseau."),
                 T("Ce réglage ne coupe plus le pare-feu de Windows."),
                 FirewallPolicyProfiles.Select(p => p.Key).Distinct(StringComparer.Ordinal)
                     .Where(key => registry.GetDword(Microsoft.Win32.RegistryHive.LocalMachine, FirewallPolicyKey + key, "EnableFirewall") == 0)

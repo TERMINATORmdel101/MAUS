@@ -24,7 +24,7 @@ public sealed partial class MainViewModel
 
     public static string AfterBuildTitle => T("Bilan après montage");
 
-    public static string AfterBuildIntro => T("Après un montage ou un changement de pièce, certains réglages restent souvent à leur valeur de départ : écran resté à 60 Hz alors qu'il peut plus, mémoire sans son profil XMP ou EXPO, écran branché sur la carte mère… Ce bilan réunit ce que l'audit en a déjà relevé. Il ne mesure rien de nouveau.");
+    public static string AfterBuildIntro => T("Après un montage ou un changement de pièce, certains réglages restent souvent à leur valeur de départ : écran resté à 60 Hz alors qu'il peut aller plus haut, mémoire sans son profil XMP ou EXPO, écran branché sur la carte mère… Ce bilan réunit ce que l'audit en a déjà relevé. Il ne mesure rien de nouveau.");
 
     public static string AfterBuildLimit => T("MAUS ne connaît ni la qualité du câble ni le maximum de la carte mère : « rien à signaler » veut dire que l'audit n'a rien relevé, pas que tout est au mieux.");
 

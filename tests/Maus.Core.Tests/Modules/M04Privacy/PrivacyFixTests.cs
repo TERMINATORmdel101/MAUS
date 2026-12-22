@@ -127,6 +127,11 @@ public class PrivacyFixTests
         Assert.True(With(new Maus.Core.Fixes.SettingWrite(policy, Maus.Core.Fixes.SettingValue.Dword(0))).SetsPolicy);
         Assert.False(With(new Maus.Core.Fixes.SettingWrite(policy, null)).SetsPolicy);
         Assert.False(With(new Maus.Core.Fixes.SettingWrite(plain, Maus.Core.Fixes.SettingValue.Dword(0))).SetsPolicy);
+
+        // Les réglages de l'UAC sont rangés sous « Policies » sans être une stratégie posée : ce sont ceux de son curseur.
+        var uac = Maus.Core.Fixes.SettingKey.Registry("HKLM", @"SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System", "EnableLUA");
+        Assert.False(With(new Maus.Core.Fixes.SettingWrite(uac, Maus.Core.Fixes.SettingValue.Dword(1))).SetsPolicy);
+        Assert.True(With(new Maus.Core.Fixes.SettingWrite(uac, Maus.Core.Fixes.SettingValue.Dword(1)), new Maus.Core.Fixes.SettingWrite(policy, Maus.Core.Fixes.SettingValue.Dword(0))).SetsPolicy);
         Assert.Null(Maus.Core.Fixes.PlannedChange.WithPolicyRisk(null, setsPolicy: false));
         Assert.StartsWith("Risque.", Maus.Core.Fixes.PlannedChange.WithPolicyRisk("Risque.", setsPolicy: true), StringComparison.Ordinal);
 
@@ -186,7 +191,7 @@ public class PrivacyFixTests
         Assert.Equal(preselected, change.Recommended);
         Assert.StartsWith("Désactiver « Envoyer des données", finding.Advice, StringComparison.Ordinal);
         Assert.Contains("le Contrôle intelligent des applications de Windows peut rester éteint", finding.Advice, StringComparison.Ordinal);
-        Assert.Contains("le Contrôle intelligent des applications de Windows peut rester éteint", change.Risk, StringComparison.Ordinal);
+        Assert.StartsWith("D'après Microsoft, le Contrôle intelligent des applications de Windows peut rester éteint", change.Risk, StringComparison.Ordinal);
         Assert.Equal(!preselected, finding.Advice!.Contains("Diagnostics et commentaires. MAUS peut faire ce changement pour vous. D'après Microsoft", StringComparison.Ordinal));
         Assert.EndsWith("peut demander de réinitialiser le PC.", finding.Advice, StringComparison.Ordinal);
     }

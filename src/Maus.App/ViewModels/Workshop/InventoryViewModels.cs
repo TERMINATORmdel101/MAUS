@@ -133,13 +133,14 @@ public sealed class ComponentCardViewModel
     public string Letter { get; }
 
     /// <summary>
-    /// Ce que montre la tuile : la lettre, ou une icône quand la lettre ne vient que d'un mot français (carte mère, écran). La
-    /// lettre continue de choisir la couleur. Icônes de « Segoe Fluent Icons » (Microsoft Learn) : Component et TVMonitor.
+    /// Ce que montre la tuile : la lettre, ou une icône quand la lettre ne se devine pas dans toutes les langues (carte mère, écran,
+    /// réseau). La lettre continue de choisir la couleur. Icônes de « Segoe Fluent Icons » (Microsoft Learn) : Component, TVMonitor et Wifi.
     /// </summary>
     public string Tile => Letter switch
     {
         "C" => "\uE950",
         "E" => "\uE7F4",
+        "N" => "\uE701",
         _ => Letter,
     };
 
@@ -594,12 +595,12 @@ public sealed class ComponentCardViewModel
         };
         if (!adapter.Connected)
         {
-            return T("{0} · non connectée", kind);
+            return T("{0} · non connecté", kind);
         }
 
         return adapter.LinkSpeedBitsPerSecond is { } bits
-            ? T("{0} · connectée · {1}", kind, bits >= 1_000_000_000 ? (bits / 1e9).ToString("0.#", Culture) + " Gbit/s" : (bits / 1e6).ToString("0.#", Culture) + " Mbit/s")
-            : T("{0} · connectée", kind);
+            ? T("{0} · connecté · {1}", kind, bits >= 1_000_000_000 ? (bits / 1e9).ToString("0.#", Culture) + " Gbit/s" : (bits / 1e6).ToString("0.#", Culture) + " Mbit/s")
+            : T("{0} · connecté", kind);
     }
 
     /// <summary>Durée lisible : « 3 j 4 h », « 2 h 15 min » ou « 12 min ».</summary>
