@@ -293,7 +293,7 @@ public partial class App : Application
             }
         }
 
-        if (Maus.Core.Platform.SingleInstance.BringExistingToFront())
+        if (BringsExistingToFront())
         {
             return false;
         }
@@ -308,7 +308,7 @@ public partial class App : Application
             }
         }
 
-        if (Maus.Core.Platform.SingleInstance.BringExistingToFront())
+        if (BringsExistingToFront())
         {
             return false;
         }
@@ -347,6 +347,24 @@ public partial class App : Application
         {
             return true;
         }
+    }
+
+    /// <summary>
+    /// Ramène devant la fenêtre de l'autre MAUS. Si elle reste réduite (Windows limite ce qu'un programme sans droits peut faire à celle d'un
+    /// programme administrateur), le dire : un lancement ne reste jamais sans réponse.
+    /// </summary>
+    /// <returns><c>false</c> si l'autre MAUS n'a aucune fenêtre.</returns>
+    private static bool BringsExistingToFront()
+    {
+        var answer = Maus.Core.Platform.SingleInstance.BringExistingToFront();
+        if (answer == Maus.Core.Platform.ExistingWindow.StillMinimized)
+        {
+            Breadcrumbs.Add("ouverture : la fenêtre de l'autre MAUS est restée réduite");
+            AppearanceManager.Apply(UserPreferences.Default);
+            Views.QuestionWindow.Inform(Texts.T("Un autre MAUS est déjà ouvert"), Texts.T("Sa fenêtre est réduite : cliquez sur son icône dans la barre des tâches."), Views.QuestionTone.Information);
+        }
+
+        return answer != Maus.Core.Platform.ExistingWindow.None;
     }
 
     /// <summary>Un autre MAUS garde le verrou, sans fenêtre, et MAUS ne peut pas le fermer : le dire, plutôt qu'un lancement sans effet visible.</summary>
@@ -418,7 +436,7 @@ public partial class App : Application
     /// <returns><c>true</c> si ce MAUS peut démarrer.</returns>
     private static bool TakeOverFromWindowlessInstance()
     {
-        if (Maus.Core.Platform.SingleInstance.BringExistingToFront())
+        if (BringsExistingToFront())
         {
             return false;
         }
@@ -429,7 +447,7 @@ public partial class App : Application
             return true;
         }
 
-        if (Maus.Core.Platform.SingleInstance.BringExistingToFront())
+        if (BringsExistingToFront())
         {
             return false;
         }
@@ -453,7 +471,7 @@ public partial class App : Application
         }
 
         // Windows n'a pas pu l'arrêter (bloqué dans un pilote, par exemple) : le dire, plutôt qu'un lancement sans effet visible.
-        if (!Maus.Core.Platform.SingleInstance.BringExistingToFront())
+        if (!BringsExistingToFront())
         {
             WarnOfWindowlessInstance();
         }
@@ -541,13 +559,13 @@ public partial class App : Application
         if (!string.Equals(preferences.LastSeenVersion, AppVersion.Display, StringComparison.Ordinal))
         {
             // 0.8.4 : les nouveautés s'affichent en carte sur l'accueil (fermée par « Compris »), plus en fenêtre.
-            if (!s_firstOpening && Current.MainWindow?.DataContext is ViewModels.MainViewModel home)
+            var card = s_firstOpening ? null : Current.MainWindow?.DataContext as ViewModels.MainViewModel;
+            card?.ShowWhatsNewFor(AppVersion.Display, preferences.LastSeenVersion);
+            if (card is not { ShowWhatsNew: true })
             {
-                home.ShowWhatsNewFor(AppVersion.Display, preferences.LastSeenVersion);
+                // Rien à montrer : la version est notée tout de suite. Sinon, l'accueil la note quand il a montré la carte.
+                await Task.Run(() => TrySavePreferences(p => p with { LastSeenVersion = AppVersion.Display }));
             }
-
-            // Non enregistré : les nouveautés reviendront à la prochaine ouverture.
-            await Task.Run(() => TrySavePreferences(p => p with { LastSeenVersion = AppVersion.Display }));
         }
 
         // Du 24/12/2026 au 31/01/2027 : la carte « MAUS a 3 mois », jusqu'à ce que l'utilisateur la ferme.
@@ -687,10 +705,24 @@ public partial class App : Application
             int? score = complete && Maus.Core.Reporting.HealthScore.UncheckedModules(results).Count == 0 ? Maus.Core.Reporting.HealthScore.Compute(results) : null;
             var text = problems.Count == 0 ? ScheduledAudit.SummaryText(score, results)
                 : (score is { } value ? Texts.T("Score : {0} sur 100.", value) + Environment.NewLine : string.Empty) + ScheduledAudit.NotificationText(problems, results);
-            var notification = new Views.NotificationWindow(problems.Count == 0 ? Ui.WeeklyAuditDoneTitle : Ui.NotificationTitle, text);
             // Écrite avant d'afficher : Windows arrête la tâche au bout de 30 minutes, sans laisser le temps de l'écrire ensuite.
             var missedAlert = problems.Count > 0 ? Maus.Core.Reporting.MissedAlertNote.CreateDefault() : null;
             missedAlert?.Write(DateTimeOffset.Now, problems.Count);
+
+            // Pas par-dessus un jeu, un film ou une présentation. Moment jamais venu : l'alerte notée ci-dessus sera dite à la prochaine ouverture
+            // de MAUS ; un résumé sans problème rouge n'est pas noté, il reste sur la page Suivi et sur la carte « Dernier audit ».
+            // MAUS ouvert pendant l'attente : son accueil vient de dire l'alerte, elle n'est pas répétée.
+            bool SaidMeanwhile() => missedAlert is { TakenByAnother: true };
+            if (!await UserAttention.WaitForGoodMomentAsync(UserAttention.ReadState, () => DateTimeOffset.Now - startedAt, Task.Delay, SaidMeanwhile))
+            {
+                Breadcrumbs.Add(SaidMeanwhile()
+                    ? "audit de la semaine : alerte non affichée, MAUS ouvert entre-temps l'a dite"
+                    : "audit de la semaine : alerte non affichée, l'écran est resté occupé");
+                Shutdown(0);
+                return;
+            }
+
+            var notification = new Views.NotificationWindow(problems.Count == 0 ? Ui.WeeklyAuditDoneTitle : Ui.NotificationTitle, text);
             notification.Closed += (_, _) =>
             {
                 if (notification.Answered)

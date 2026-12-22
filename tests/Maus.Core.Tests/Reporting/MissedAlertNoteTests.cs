@@ -33,6 +33,34 @@ public sealed class MissedAlertNoteTests : IDisposable
         Assert.Null(note.Take());
     }
 
+    /// <summary>L'audit de la semaine sait qu'un MAUS ouvert pendant qu'il attendait a déjà dit l'alerte.</summary>
+    [Fact]
+    public void The_audit_knows_that_an_opened_maus_told_its_note()
+    {
+        var note = new MissedAlertNote(FilePath);
+        note.Write(DateTimeOffset.Now, 2);
+        Assert.False(note.TakenByAnother);
+
+        Assert.NotNull(new MissedAlertNote(FilePath).Take());
+
+        Assert.True(note.TakenByAnother);
+    }
+
+    /// <summary>Une note qui n'a pas pu s'écrire n'a été dite par personne : l'alerte reste à afficher.</summary>
+    [Fact]
+    public void A_note_never_written_was_told_by_nobody()
+    {
+        // Un fichier à la place du dossier : l'écriture échoue.
+        File.WriteAllText(Path.GetDirectoryName(FilePath)!, string.Empty);
+        var note = new MissedAlertNote(FilePath);
+        Assert.False(note.TakenByAnother);
+
+        note.Write(DateTimeOffset.Now, 2);
+
+        Assert.False(File.Exists(FilePath));
+        Assert.False(note.TakenByAnother);
+    }
+
     [Fact]
     public void No_note_is_not_an_error() =>
         Assert.Null(new MissedAlertNote(FilePath).Take());

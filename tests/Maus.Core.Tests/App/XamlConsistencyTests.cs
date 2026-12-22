@@ -120,6 +120,18 @@ public partial class XamlConsistencyTests
         Assert.True(offenders.Count == 0, $"Grid.{axis} au-delà de la grille : " + string.Join(", ", offenders));
     }
 
+    /// <summary>Sans bouton dans la barre des tâches, une fenêtre réduite paraît perdue.</summary>
+    [Fact]
+    public void A_window_absent_from_the_taskbar_cannot_be_minimized()
+    {
+        var hidden = XamlFiles()
+            .Where(f => XDocument.Load(f).Root is { Name.LocalName: "Window" } root && (string?)root.Attribute("ShowInTaskbar") == "False" && (string?)root.Attribute("ResizeMode") != "NoResize")
+            .ToList();
+
+        Assert.Equal(5, hidden.Count);
+        Assert.All(hidden, f => Assert.Contains("OwnedWindow.Apply(this);", File.ReadAllText(f + ".cs"), StringComparison.Ordinal));
+    }
+
     [Fact]
     public void A_shortened_muted_text_stays_on_one_line()
     {

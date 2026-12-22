@@ -102,6 +102,7 @@ public sealed partial class MainViewModel
                 if (value == TabHome)
                 {
                     Maus.Core.Diagnostics.BackgroundTasks.Forget(CelebrateThreeMonthsIfShownAsync(), "carte des 3 mois : première apparition");
+                    Maus.Core.Diagnostics.BackgroundTasks.Forget(RememberNewsIfShownAsync(), "nouveautés : version vue");
                 }
 
                 if (value == TabFindings)

@@ -49,6 +49,11 @@ public sealed partial class MainViewModel
     {
         if (_settingsWindow is { } open)
         {
+            if (open.WindowState == WindowState.Minimized)
+            {
+                open.WindowState = WindowState.Normal;
+            }
+
             open.Activate();
             return;
         }
@@ -59,6 +64,9 @@ public sealed partial class MainViewModel
         window.Show();
         LoadWeeklySettingsAsync().Forget("paramètres : audit de la semaine", ex => ScheduleResult = T("L'état de l'audit automatique n'a pas pu être lu : {0}", ErrorText.For(ex)));
     }
+
+    /// <summary>La taille vient de changer dans la fenêtre principale : les Paramètres ouverts la montrent, même s'ils sont restés la fenêtre active.</summary>
+    internal void RefreshOpenSettingsZoom() => (_settingsWindow?.DataContext as SettingsViewModel)?.RefreshZoom();
 
     /// <summary>Ouvre la fenêtre de surveillance (une seule à la fois), qui partage les mesures de l'atelier.</summary>
     public void OpenMonitor()

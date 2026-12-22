@@ -433,15 +433,23 @@ public sealed class PagesTests(HiddenMaus maus) : IClassFixture<HiddenMaus>
         model.BeginTest(canStop: true);
         Assert.Equal(["MAUS regarde votre PC…"], await SaidAsync());
 
-        // Deux points à faire soi-même, chacun avec une page à ouvrir : le verdict en une phrase, pas une par ligne.
+        // Il ne reste que Windows Update : dit une fois, pas à chaque avancement.
+        model.WaitingText = SimpleHomeViewModel.WindowsUpdateWaitText;
+        Assert.Equal([SimpleHomeViewModel.WindowsUpdateWaitText], await SaidAsync());
+        model.WaitingText = SimpleHomeViewModel.WindowsUpdateWaitText;
+        model.WaitingText = null;
+        Assert.Empty(await SaidAsync());
+
+        // Deux points à faire soi-même, chacun avec une page à ouvrir : le verdict reçoit le clavier, le lecteur d'écran le lit donc sans annonce.
         var findings = Enumerable.Range(1, 2).Select(i => TestBench.Finding("M06.p" + i, FindingStatus.Warning, fixable: false) with { SettingsPage = "ms-settings:display" });
         model.ShowResults(SimpleVerdict.From([new ModuleResult("M06", "Module", [.. findings], TimeSpan.Zero)], null), string.Empty, DateTimeOffset.Now, estimated: true);
-        Assert.Equal(["2 choses à réparer."], await SaidAsync());
+        Assert.Empty(await SaidAsync());
+        Assert.Equal("2 choses à réparer", Assert.IsType<TextBlock>(Focused()).Text);
 
         // Une étape et sa phrase d'information : une seule annonce ; la même phrase n'est pas redite en ouvrant la page suivante.
         model.BeginWork("Travail");
         model.BackToResults("Rien n'a été changé.");
-        Assert.Equal(["Rien n'a été changé. 2 choses à réparer."], await SaidAsync());
+        Assert.Equal(["Rien n'a été changé."], await SaidAsync());
 
         model.DoItYourselfCommand.Execute(null);
         Assert.Empty(await SaidAsync());
@@ -460,6 +468,113 @@ public sealed class PagesTests(HiddenMaus maus) : IClassFixture<HiddenMaus>
         Assert.Equal(Ui.OpenInWindows, first.Content);
         first.MoveFocus(new TraversalRequest(FocusNavigationDirection.Previous));
         Assert.NotSame(title, Focused());
+        await FinishAsync();
+    });
+
+    /// <summary>Petite fenêtre : le verdict se voit à l'arrivée sur le constat, et la réponse d'un bouton du bas se voit aussi.</summary>
+    [Fact]
+    public Task The_results_start_with_the_verdict_and_an_answer_is_always_in_sight() => maus.RunAsync(async () =>
+    {
+        HiddenMaus.UseMode(technician: false);
+        var model = new SimpleHomeViewModel();
+        var screen = new SimpleHome { DataContext = model, Say = _ => { } };
+        var viewer = new ScrollViewer { Width = 900, Height = 300, Content = screen };
+        using var page = new HwndSource(new HwndSourceParameters("essai") { WindowStyle = 0, ParentWindow = new IntPtr(-3) }) { RootVisual = viewer };
+        IInputElement Focused() => FocusManager.GetFocusedElement(FocusManager.GetFocusScope(viewer));
+        double Top(UIElement element) => element.TranslatePoint(default, viewer).Y;
+        await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+        model.BeginTest(canStop: true);
+        await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+
+        // Un problème à régler soi-même pousse la carte « À réparer » et son bouton hors de vue.
+        Finding[] findings =
+        [
+            TestBench.Finding("M06.disque", FindingStatus.Problem, fixable: false) with { Title = "Disque", Advice = "Faites une copie de vos fichiers." },
+            .. Enumerable.Range(1, 3).Select(i => TestBench.Finding("M06.r" + i, FindingStatus.Problem) with { Title = "Réparation " + i }),
+        ];
+        model.ShowResults(SimpleVerdict.From([new ModuleResult("M06", "Module", findings, TimeSpan.Zero)], null), string.Empty, DateTimeOffset.Now, estimated: true);
+        await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+
+        var verdict = Assert.IsType<TextBlock>(Focused());
+        Assert.Equal(model.Verdict, verdict.Text);
+        Assert.InRange(Top(verdict), 0, viewer.Height - verdict.ActualHeight);
+        var repair = Find<Button>(screen).Single(b => b.IsVisible && ReferenceEquals(b.Command, model.RepairCommand));
+        Assert.True(Top(repair) > viewer.Height, "le bouton est déjà en vue : ce test ne prouve rien");
+
+        // Tab mène ensuite au premier bouton.
+        verdict.MoveFocus(new TraversalRequest(FocusNavigationDirection.Next));
+        Assert.Same(repair, Focused());
+
+        // Réponse d'un bouton du bas : la page remonte jusqu'à elle ; une phrase qui s'en va ne la fait pas bouger.
+        viewer.ScrollToEnd();
+        await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+        model.Notice = "essai";
+        await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+        var notice = Find<TextBlock>(screen).Single(t => t.IsVisible && t.Text == "essai");
+        Assert.InRange(Top(notice), 0, viewer.Height - notice.ActualHeight);
+
+        viewer.ScrollToEnd();
+        await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+        model.Notice = null;
+        await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+        Assert.Equal(viewer.ScrollableHeight, viewer.VerticalOffset, 1);
+        await FinishAsync();
+    });
+
+    /// <summary>Déjà ouverte, une fenêtre annexe revient devant, à sa taille : jamais une seconde.</summary>
+    [Fact]
+    public Task A_side_window_already_open_comes_back_to_its_size() => maus.RunAsync(async () =>
+    {
+        HiddenMaus.UseMode(technician: false);
+        var model = HiddenMaus.Open().Model;
+        Assert.Throws<WindowRefusedException>(model.Workshop.OpenInputTest);
+        maus.Errors.Clear();
+        var keyboard = Application.Current.Windows.OfType<InputTestWindow>().Last();
+        var opened = Application.Current.Windows.OfType<InputTestWindow>().Count();
+        keyboard.WindowState = WindowState.Minimized;
+
+        model.Workshop.OpenInputTest();
+
+        Assert.Equal(WindowState.Normal, keyboard.WindowState);
+        Assert.Equal(opened, Application.Current.Windows.OfType<InputTestWindow>().Count());
+
+        // WPF refuse pour propriétaire une fenêtre jamais montrée, et aucune ne l'est ici : les Paramètres sont dits ouverts à la main.
+        var settings = new SettingsWindow(new SettingsViewModel(new MemoryPreferencesStore())) { WindowState = WindowState.Minimized };
+        typeof(MainViewModel).GetField("_settingsWindow", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.SetValue(model, settings);
+
+        model.OpenSettings();
+
+        Assert.Equal(WindowState.Normal, settings.WindowState);
+        await FinishAsync();
+    });
+
+    /// <summary>
+    /// La molette va à la fenêtre sous le pointeur, même si les Paramètres restent la fenêtre active : leur liste suit la taille sans
+    /// attendre qu'on y revienne.
+    /// </summary>
+    [Fact]
+    public Task The_open_settings_follow_the_size_without_being_activated() => maus.RunAsync(async () =>
+    {
+        HiddenMaus.UseMode(technician: false);
+        var before = AppearanceManager.Current;
+        var (window, model) = HiddenMaus.Open();
+        var choices = new SettingsViewModel(new MemoryPreferencesStore());
+        typeof(MainViewModel).GetField("_settingsWindow", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.SetValue(model, new SettingsWindow(choices));
+        try
+        {
+            Assert.Equal(1, choices.Zoom.Value);
+
+            window.SetZoom(1.2);
+
+            Assert.Equal(1.2, choices.Zoom.Value, 3);
+            choices.Zoom = choices.ZoomOptions.Single(o => o.Value == 1);
+            Assert.Equal(1, AppearanceManager.Current.UiZoomUsed);
+        }
+        finally
+        {
+            AppearanceManager.Apply(before);
+        }
+
         await FinishAsync();
     });
 

@@ -222,7 +222,7 @@
             </StackPanel>
 
             <!-- Pendant le test : l'anneau qui tourne autour de l'avancement, et les cinq étapes en ligne, chacune dans un rond
-                 (vert et coche : fait ; bleu qui respire : en cours ; translucide : à venir). -->
+                 (vert et coche : fait ; bleu qui respire : en cours). -->
             <StackPanel x:Name="TestingPanel" Margin="0,8,0,0" Visibility="{Binding IsTesting, Converter={StaticResource BoolToVisibility}}">
                 <ContentControl Style="{StaticResource SimpleGlass}" Padding="30,32,30,26">
                     <StackPanel appearance:Motion.EnterWhen="{Binding IsTesting, Mode=OneWay}">
@@ -284,7 +284,7 @@
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
-                        <TextBlock Text="{x:Static vm:SimpleHomeViewModel.NothingChangedText}" Style="{StaticResource Muted}" HorizontalAlignment="Center" Margin="0,24,0,0" />
+                        <TextBlock Text="{Binding TestingNote}" Style="{StaticResource Muted}" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" Margin="0,24,0,0" />
                         <Button x:Name="StopButton" Style="{StaticResource SoftButton}" Content="{x:Static vm:SimpleHomeViewModel.StopText}" Command="{Binding StopTestCommand}" HorizontalAlignment="Center" Margin="0,12,0,0"
                                 Visibility="{Binding ShowStop, Converter={StaticResource BoolToVisibility}}" />
                     </StackPanel>
@@ -319,10 +319,12 @@
                             <TextBlock Text="{Binding VerdictIcon}" Style="{StaticResource SimpleGlyphOnColor}" FontSize="26" AutomationProperties.Name="{Binding Verdict}" />
                         </Border>
                         <StackPanel VerticalAlignment="Center">
-                            <TextBlock Text="{Binding Verdict}" Style="{StaticResource PageTitle}" FontSize="26" TextWrapping="Wrap" />
+                            <TextBlock x:Name="VerdictHeading" Text="{Binding Verdict}" Style="{StaticResource PageTitle}" FontSize="26" TextWrapping="Wrap"
+                                       Focusable="True" KeyboardNavigation.IsTabStop="False" FocusVisualStyle="{DynamicResource MausFocusVisual}" />
                             <TextBlock Text="{Binding FineText}" Style="{StaticResource Muted}" Margin="0,4,0,0" Visibility="{Binding HasFineText, Converter={StaticResource BoolToVisibility}}" />
                             <TextBlock Text="{Binding NotCheckedText}" Style="{StaticResource Muted}" Margin="0,2,0,0" Visibility="{Binding HasNotCheckedText, Converter={StaticResource BoolToVisibility}}" />
                             <TextBlock Text="{Binding WantedNote}" Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,2,0,0" Visibility="{Binding HasWantedNote, Converter={StaticResource BoolToVisibility}}" />
+                            <TextBlock Text="{Binding LastTestText}" Style="{StaticResource Muted}" FontSize="{StaticResource FontSizeSmall}" TextWrapping="Wrap" Margin="0,2,0,0" />
                         </StackPanel>
                     </DockPanel>
                 </ContentControl>
@@ -687,6 +689,8 @@
                         </Grid>
                         <TextBlock Text="{Binding WorkingDetail}" Style="{StaticResource Muted}" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" Margin="0,14,0,0"
                                    Visibility="{Binding HasWorkingDetail, Converter={StaticResource BoolToVisibility}}" />
+                        <TextBlock Text="{Binding WaitingText}" Style="{StaticResource Muted}" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" Margin="0,6,0,0"
+                                   Visibility="{Binding HasWaitingText, Converter={StaticResource BoolToVisibility}}" />
                     </StackPanel>
                 </ContentControl>
             </StackPanel>

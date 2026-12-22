@@ -208,6 +208,7 @@ public sealed class SimpleHomeViewModel : ObservableObject
     private bool _canAskPermission = true;
     private string _workingText = string.Empty;
     private string? _workingDetail;
+    private string? _waitingText;
     private string? _notice;
     private string? _stepNotice;
     private bool _mustRestartExplorer;
@@ -255,6 +256,9 @@ public sealed class SimpleHomeViewModel : ObservableObject
     public static string LookingText => T("MAUS regarde votre PC…");
 
     public static string NothingChangedText => T("Le test ne change aucun réglage.");
+
+    /// <summary>Trois minutes : le délai laissé au module des mises à jour (<c>WindowsUpdateModule.Timeout</c>).</summary>
+    public static string WindowsUpdateWaitText => T("MAUS attend la réponse de Windows Update : cela peut prendre jusqu'à trois minutes.");
 
     public static string StopText => T("Arrêter");
 
@@ -410,7 +414,6 @@ public sealed class SimpleHomeViewModel : ObservableObject
     public string? StepAnnouncement => Step switch
     {
         SimpleStep.Testing => LookingText,
-        SimpleStep.Results => Announcer.Join(Verdict),
         SimpleStep.Confirm => Announcer.Join(ConfirmTitle),
         SimpleStep.Working => Announcer.Join(WorkingText, WorkingDetail),
         SimpleStep.Done => Announcer.Join(
@@ -552,6 +555,27 @@ public sealed class SimpleHomeViewModel : ObservableObject
     }
 
     public bool ShowStop => IsTesting && CanStop;
+
+    /// <summary>
+    /// Pourquoi l'anneau n'avance plus, quand il ne reste qu'une réponse à attendre ; <c>null</c> sinon. À part de <see cref="WorkingDetail"/> :
+    /// pendant une réparation, l'étape en cours reste écrite.
+    /// </summary>
+    public string? WaitingText
+    {
+        get => _waitingText;
+        set
+        {
+            if (SetProperty(ref _waitingText, value))
+            {
+                Refresh(nameof(HasWaitingText), nameof(TestingNote));
+            }
+        }
+    }
+
+    public bool HasWaitingText => WaitingText is not null;
+
+    /// <summary>Sous les étapes du test.</summary>
+    public string TestingNote => WaitingText ?? NothingChangedText;
 
     // Le constat.
     public ObservableCollection<SimpleRow> RepairLines { get; } = [];
@@ -842,18 +866,24 @@ public sealed class SimpleHomeViewModel : ObservableObject
     public void BeginTest(bool canStop)
     {
         Notice = null;
+        WaitingText = null;
         CanStop = canStop;
-        ReportProgress(0, 0);
+        ReportProgress([], 0);
         Step = SimpleStep.Testing;
     }
 
-    /// <summary>Avancement : l'étape en cours (0 à 4 ; 5 = toutes faites) et le pourcentage de l'anneau.</summary>
-    public void ReportProgress(int currentStep, double percent)
+    /// <summary>
+    /// Avancement : les étapes finies, dans l'ordre affiché, et le pourcentage de l'anneau. Plusieurs modules tournent en même temps : toute
+    /// étape qui n'est pas finie est en cours.
+    /// </summary>
+    public void ReportProgress(IReadOnlyList<bool> done, double percent)
     {
+        ArgumentNullException.ThrowIfNull(done);
+
         for (var i = 0; i < CheckSteps.Count; i++)
         {
-            CheckSteps[i].IsDone = i < currentStep;
-            CheckSteps[i].IsCurrent = i == currentStep;
+            CheckSteps[i].IsDone = i < done.Count && done[i];
+            CheckSteps[i].IsCurrent = !CheckSteps[i].IsDone;
         }
 
         Progress = Math.Clamp(percent, 0, 100);
@@ -884,7 +914,8 @@ public sealed class SimpleHomeViewModel : ObservableObject
         _scoreText = scoreText;
         _scoreValue = score is { } value ? Math.Clamp(value, 0, 100) : null;
         _isVerdictWrong = verdict.HasSomethingWrong;
-        ReportProgress(CheckSteps.Count, 100);
+        WaitingText = null;
+        ReportProgress([.. CheckSteps.Select(_ => true)], 100);
         LastTest = at;
 
         // Ce constat répond à l'audit de la semaine ; s'il est plus ancien que lui, l'appelant remet la carte.
@@ -932,6 +963,7 @@ public sealed class SimpleHomeViewModel : ObservableObject
         _workingText = text;
         OnPropertyChanged(nameof(WorkingText));
         WorkingDetail = null;
+        WaitingText = null;
         Progress = 0;
         Step = SimpleStep.Working;
     }
@@ -955,6 +987,7 @@ public sealed class SimpleHomeViewModel : ObservableObject
         _isDoneVerified = verified;
         _doneEffect = effect;
         _doneDetails = details ?? [];
+        WaitingText = null;
         CanUndo = canUndo;
         Refresh(nameof(DoneCount), nameof(FailedCount), nameof(DoneTitle), nameof(DoneText), nameof(FailedText), nameof(HasFailed), nameof(IsDoneGood), nameof(ShowConfetti), nameof(UndoText),
             nameof(UndoLastText), nameof(DoneDetails), nameof(HasDoneDetails), nameof(CanSeeRemaining), nameof(MustRetest));

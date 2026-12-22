@@ -63,11 +63,5 @@ public sealed partial class MainViewModel
     });
 
     /// <summary>« Est-il bien protégé ? » : la liste par importance, sur la seule famille Sécurité.</summary>
-    private void ShowSecurityFindings()
-    {
-        FindingFilterChoice = FindingFilterOptions[0];
-        FamilyFilterChoice = FamilyFilterOptions.First(o => o.Value == ModuleFamily.Security);
-        ShowByModule = false;
-        SelectedTab = TabFindings;
-    }
+    private void ShowSecurityFindings() => OpenWholeFindings(ModuleFamily.Security);
 }

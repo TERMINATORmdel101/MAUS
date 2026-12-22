@@ -9,15 +9,49 @@ namespace Maus.Core.Reporting;
 /// </summary>
 public sealed class MissedAlertNote(string path)
 {
+    private bool _written;
+
     public static MissedAlertNote CreateDefault() =>
         new(Path.Combine(Platform.UserData.Folder, "settings", "alerte-sans-reponse.txt"));
 
+    /// <summary>
+    /// La note écrite ici n'est plus là : un MAUS ouvert depuis l'a lue et dite. Note jamais écrite, ou fichier que Windows ne laisse pas
+    /// regarder : faux, pour ne jamais faire taire une alerte.
+    /// </summary>
+    public bool TakenByAnother
+    {
+        get
+        {
+            if (!_written)
+            {
+                return false;
+            }
+
+            try
+            {
+                // Pas File.Exists : il répond « non » aussi quand l'accès est refusé.
+                _ = File.GetAttributes(path);
+                return false;
+            }
+            catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+            {
+                return true;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                return false;
+            }
+        }
+    }
+
     public void Write(DateTimeOffset at, int problems)
     {
+        _written = false;
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             File.WriteAllText(path, string.Create(CultureInfo.InvariantCulture, $"{at:O};{problems}"));
+            _written = true;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -27,6 +61,7 @@ public sealed class MissedAlertNote(string path)
 
     public void Clear()
     {
+        _written = false;
         try
         {
             File.Delete(path);

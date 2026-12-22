@@ -970,6 +970,48 @@ public sealed class LimitedAuditTests
     });
 
     [Fact]
+    public void All_the_detail_is_never_cut_by_an_earlier_search() => UiThread.Run(async () =>
+    {
+        using var bench = new TestBench();
+        bench.Results.Add(new("M06", "Effets visuels", [TestBench.Finding("M06.a")], TimeSpan.Zero));
+        var model = bench.ViewModel;
+        await model.RunAuditAsync();
+        model.FindingSearch = "introuvable";
+        model.ApplyFindingSearch();
+        Assert.Empty(model.PriorityFindings);
+
+        await model.SimpleHome.SeeDetails!();
+
+        Assert.Equal(MainViewModel.TabFindings, model.SelectedTab);
+        Assert.Empty(model.FindingSearch);
+        Assert.Single(model.PriorityFindings);
+    });
+
+    /// <summary>Les questions de « Plus d'outils » posent une famille ou un module : « Voir tout le détail » montre quand même tout.</summary>
+    [Fact]
+    public void All_the_detail_is_never_cut_by_an_earlier_question() => UiThread.Run(async () =>
+    {
+        using var bench = new TestBench();
+        bench.Results.Add(new("M06", "Effets visuels", [TestBench.Finding("M06.a")], TimeSpan.Zero));
+        var model = bench.ViewModel;
+        await model.RunAuditAsync();
+        model.FindingFilterChoice = model.FindingFilterOptions[1];
+        Row(model, "Mon PC est-il bien protégé ?").Action.Execute(null);
+        Assert.Empty(model.PriorityFindings);
+        Row(model, "Mon PC démarre lentement").Action.Execute(null);
+        Assert.True(model.ShowByModule);
+        model.SelectedTab = MainViewModel.TabHome;
+
+        await model.SimpleHome.SeeDetails!();
+
+        Assert.Equal(MainViewModel.TabFindings, model.SelectedTab);
+        Assert.Null(model.FamilyFilterChoice.Value);
+        Assert.Equal(FindingFilter.All, model.FindingFilterChoice.Value);
+        Assert.False(model.ShowByModule);
+        Assert.Single(model.PriorityFindings);
+    });
+
+    [Fact]
     public void The_protection_question_opens_the_security_family() => UiThread.Run(async () =>
     {
         using var bench = new TestBench();
@@ -978,9 +1020,14 @@ public sealed class LimitedAuditTests
         await model.RunAuditAsync();
         model.FindingFilterChoice = model.FindingFilterOptions[1];
         model.ShowByModule = true;
+        model.FindingSearch = "introuvable";
+        model.ApplyFindingSearch();
 
         Row(model, "Mon PC est-il bien protégé ?").Action.Execute(null);
 
+        // Une recherche d'avant, tapée ou écrite par MAUS depuis la page Suivi, cacherait des constats de sécurité.
+        Assert.Empty(model.FindingSearch);
+        Assert.False(model.FindingSearchFindsNothing);
         Assert.Equal(MainViewModel.TabFindings, model.SelectedTab);
         Assert.Equal(ModuleFamily.Security, model.FamilyFilterChoice.Value);
         Assert.Equal(FindingFilter.All, model.FindingFilterChoice.Value);

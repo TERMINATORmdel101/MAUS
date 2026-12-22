@@ -33,6 +33,38 @@ public class SingleInstanceTests
     }
 
     [Fact]
+    public void The_main_window_comes_back_before_any_other()
+    {
+        var monitor = new SingleInstance.OpenWindow(1, "Surveillance — MAUS");
+        var alert = new SingleInstance.OpenWindow(2, "MAUS");
+        var main = new SingleInstance.OpenWindow(3, "MAUS 0.8.8.1 — Audit et corrections de Windows");
+
+        Assert.Equal(main, SingleInstance.Choose([monitor, alert, main]));
+
+        // L'écran d'ouverture n'a pas encore de fenêtre principale derrière lui : il revient, comme toute fenêtre seule.
+        Assert.Equal(alert, SingleInstance.Choose([alert, monitor]));
+        Assert.Null(SingleInstance.Choose([]));
+    }
+
+    [Theory]
+    [InlineData("MAUS 0.9.0 — Windows audit and fixes", true)]
+    [InlineData("MAUS 10.0", true)]
+    [InlineData("MAUS", false)]
+    [InlineData("MAUS ", false)]
+    [InlineData("MAUS finit avant de se fermer", false)]
+    [InlineData("Paramètres — MAUS", false)]
+    [InlineData("", false)]
+    public void Only_the_main_window_has_the_name_then_the_version(string title, bool main) => Assert.Equal(main, SingleInstance.IsMainTitle(title));
+
+    [Fact]
+    public void Removing_the_minimize_button_leaves_the_others()
+    {
+        // WS_OVERLAPPEDWINDOW, puis le même style sans WS_MINIMIZEBOX (Microsoft Learn, « Window Styles »).
+        Assert.Equal(0x00CD0000, WindowButtons.WithoutMinimize(0x00CF0000));
+        Assert.Equal(0x00CD0000, WindowButtons.WithoutMinimize(0x00CD0000));
+    }
+
+    [Fact]
     public void An_instance_that_finishes_its_work_is_known_until_it_is_done()
     {
         var name = @"Local\MAUS.Essai." + Guid.NewGuid().ToString("N");

@@ -11,7 +11,12 @@ public partial class SettingsWindow : Window
     {
         InitializeComponent();
         Controls.ScreenFit.Apply(this);
+        Controls.OwnedWindow.Apply(this);
         DataContext = model;
+
+        // La fenêtre principale prévient aussi à chaque changement (voir MainViewModel.RefreshOpenSettingsZoom) : Windows envoie la molette à la
+        // fenêtre sous le pointeur, même si celle-ci reste active.
+        Activated += (_, _) => model.RefreshZoom();
         Loaded += (_, _) => Motion.Enter(Page, offset: 16);
     }
 

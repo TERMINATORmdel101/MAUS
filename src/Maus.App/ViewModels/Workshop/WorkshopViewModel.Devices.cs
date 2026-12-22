@@ -1,6 +1,7 @@
 using System.IO;
 using System.Media;
 using System.Net;
+using System.Windows;
 using System.Windows.Input;
 using Maus.App.Views;
 using Maus.Core.Modules.M18Network;
@@ -29,6 +30,7 @@ public sealed partial class WorkshopViewModel
     private SoundPlayer? _player;
     private CancellationTokenSource? _batteryStop;
     private CancellationTokenSource? _wifiStop;
+    private InputTestWindow? _inputTest;
     private string _deviceStatus = string.Empty;
     private string _batteryStatus = string.Empty;
     private string _wifiWalkStatus = string.Empty;
@@ -36,7 +38,7 @@ public sealed partial class WorkshopViewModel
 
     public ICommand OpenScreenTestCommand => _openScreenTest ??= new AsyncCommand(() => new ScreenTestWindow().ShowDialog());
 
-    public ICommand OpenInputTestCommand => _openInputTest ??= new AsyncCommand(() => new InputTestWindow().Show());
+    public ICommand OpenInputTestCommand => _openInputTest ??= new AsyncCommand(OpenInputTest);
 
     public ICommand PlayLeftCommand => _playLeft ??= new AsyncCommand(() => Play(true, false, T("Le son vient-il seulement de la gauche ?")));
 
@@ -52,6 +54,29 @@ public sealed partial class WorkshopViewModel
     public ICommand StartWifiWalkCommand => _startWifiWalk ??= new AsyncCommand(WalkWifiAsync);
 
     public ICommand StopWifiWalkCommand => _stopWifiWalk ??= new AsyncCommand(() => _wifiStop?.Cancel());
+
+    /// <summary>
+    /// Ouvre le test du clavier et de la souris, ou le ramène devant s'il est déjà ouvert : Windows n'envoie le rythme de la souris qu'à une
+    /// fenêtre par programme (Microsoft Learn, « RegisterRawInputDevices »).
+    /// </summary>
+    internal void OpenInputTest()
+    {
+        if (_inputTest is { } open)
+        {
+            if (open.WindowState == WindowState.Minimized)
+            {
+                open.WindowState = WindowState.Normal;
+            }
+
+            open.Activate();
+            return;
+        }
+
+        var window = new InputTestWindow();
+        window.Closed += (_, _) => _inputTest = null;
+        _inputTest = window;
+        window.Show();
+    }
 
     public bool IsBatteryMeasuring => _batteryStop is not null;
 

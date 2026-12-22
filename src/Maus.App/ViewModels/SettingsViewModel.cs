@@ -89,8 +89,7 @@ public sealed class SettingsViewModel : ObservableObject
             new(T("5 secondes (le plus léger)"), 5000),
         ];
 
-        ZoomOptions = ZoomChoices(current.UiZoomUsed);
-        _zoom = ZoomOptions.First(o => Math.Abs(o.Value - current.UiZoomUsed) < 0.001);
+        (ZoomOptions, _zoom) = ZoomChoices(current.UiZoomUsed);
         _theme = ThemeOptions.FirstOrDefault(o => o.Value == current.Theme) ?? ThemeOptions[0];
         _accent = AccentOptions.FirstOrDefault(o => o.Value == current.Accent) ?? AccentOptions[0];
         _animations = AnimationOptions.FirstOrDefault(o => o.Value == current.Animations) ?? AnimationOptions[0];
@@ -157,9 +156,28 @@ public sealed class SettingsViewModel : ObservableObject
     private ChoiceOption<double> _zoom;
 
     /// <summary>Tailles proposées ; une taille réglée avec Ctrl + molette s'ajoute à la liste, pour rester visible ici.</summary>
-    public IReadOnlyList<ChoiceOption<double>> ZoomOptions { get; }
+    public IReadOnlyList<ChoiceOption<double>> ZoomOptions { get; private set; }
 
-    private static List<ChoiceOption<double>> ZoomChoices(double current)
+    /// <summary>
+    /// Paramètres restés ouverts pendant un Ctrl + molette dans la fenêtre principale : la liste montre la taille affichée. Rien n'est
+    /// enregistré ici.
+    /// </summary>
+    public void RefreshZoom()
+    {
+        var current = AppearanceManager.Current.UiZoomUsed;
+        if (IsSameZoom(_zoom.Value, current))
+        {
+            return;
+        }
+
+        (ZoomOptions, _zoom) = ZoomChoices(current);
+        OnPropertyChanged(nameof(ZoomOptions));
+        OnPropertyChanged(nameof(Zoom));
+    }
+
+    private static bool IsSameZoom(double one, double other) => Math.Abs(one - other) < 0.001;
+
+    private static (IReadOnlyList<ChoiceOption<double>> Options, ChoiceOption<double> Chosen) ZoomChoices(double current)
     {
         List<ChoiceOption<double>> choices =
         [
@@ -168,12 +186,12 @@ public sealed class SettingsViewModel : ObservableObject
             new(T("Grand (115 %)"), 1.15),
             new(T("Très grand (130 %)"), 1.3),
         ];
-        if (!choices.Exists(c => Math.Abs(c.Value - current) < 0.001))
+        if (!choices.Exists(c => IsSameZoom(c.Value, current)))
         {
             choices.Add(new(T("Personnalisée ({0:0} %)", current * 100), current));
         }
 
-        return choices;
+        return (choices, choices.First(c => IsSameZoom(c.Value, current)));
     }
 
     public ChoiceOption<double> Zoom

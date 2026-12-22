@@ -46,6 +46,7 @@ public partial class AboutWindow : Window
     {
         InitializeComponent();
         Controls.ScreenFit.Apply(this);
+        Controls.OwnedWindow.Apply(this);
         Controls.DialogLayer.Apply(this);
         NewVersionButton.Visibility = OffersNewVersionPage(TaskSchedulerClient.Executable) ? Visibility.Visible : Visibility.Collapsed;
         Loaded += (_, _) => Appearance.Motion.Enter(Page, offset: 12);

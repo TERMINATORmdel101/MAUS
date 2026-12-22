@@ -89,14 +89,42 @@ public sealed class SimpleHomeLayoutTests
         Assert.Equal(all.Count, all.Distinct().Count());
 
         (string, bool)[] none = [];
-        Assert.Equal((0, 0.0), MainViewModel.SimpleProgress(none, 0, 0));
+        var (steps, waits, percent) = MainViewModel.SimpleProgress(none, 0, 0);
+        Assert.Equal([false, false, false, false, false], steps);
+        Assert.False(waits);
+        Assert.Equal(0, percent);
 
-        // Étape 1 finie, M05 en cours : étape 2 ; un module absent (non choisi) ne retient rien.
-        (string, bool)[] modules = [("M01", true), ("M02", true), ("M03", true), ("M05", false), ("M11", false)];
-        Assert.Equal((1, 60.0), MainViewModel.SimpleProgress(modules, 3, 5));
+        // Chaque étape suit ses modules, même si une étape d'avant n'est pas finie ; un module absent (non choisi) ne retient rien.
+        (string, bool)[] modules = [("M01", true), ("M02", false), ("M03", true), ("M05", true), ("M11", false)];
+        (steps, waits, percent) = MainViewModel.SimpleProgress(modules, 3, 5);
+        Assert.Equal([false, true, false, true, true], steps);
+        Assert.False(waits);
+        Assert.Equal(60, percent);
 
         (string, bool)[] done = [("M01", true), ("M05", true), ("M11", true), ("M04", true), ("M09", true)];
-        Assert.Equal(5, MainViewModel.SimpleProgress(done, 5, 5).Step);
+        Assert.Equal([true, true, true, true, true], MainViewModel.SimpleProgress(done, 5, 5).Steps);
+
+        // « Refaire le test » : les modules portent encore l'état du test d'avant, rien n'est fait pour autant.
+        Assert.DoesNotContain(true, MainViewModel.SimpleProgress(done, 0, 5).Steps);
+    }
+
+    [Fact]
+    public void Only_windows_update_left_keeps_one_step_open_and_says_it()
+    {
+        (string, bool)[] modules = [.. MainViewModel.SimpleStepModules.SelectMany(step => step).Select(id => (id, id != "M03"))];
+
+        var (steps, waits, percent) = MainViewModel.SimpleProgress(modules, 19, 20);
+
+        Assert.Equal([false, true, true, true, true], steps);
+        Assert.True(waits);
+        Assert.Equal(95, percent);
+
+        // Un autre module travaille encore : ce n'est pas la réponse de Windows Update qu'on attend.
+        Assert.False(MainViewModel.SimpleProgress([.. modules.Select(m => (m.Item1, m.Item2 && m.Item1 != "M08"))], 18, 20).WaitsForWindowsUpdate);
+
+        // La durée annoncée est le délai laissé à ce module.
+        Assert.Equal(TimeSpan.FromMinutes(3), new Maus.Core.Modules.M03Updates.WindowsUpdateModule().Timeout);
+        Assert.Contains("trois minutes", SimpleHomeViewModel.WindowsUpdateWaitText, StringComparison.Ordinal);
     }
 
     [Fact]

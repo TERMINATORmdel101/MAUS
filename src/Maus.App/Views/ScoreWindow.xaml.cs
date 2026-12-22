@@ -24,6 +24,7 @@ public partial class ScoreWindow : Window
 
         InitializeComponent();
         Controls.ScreenFit.Apply(this);
+        Controls.OwnedWindow.Apply(this);
         Controls.DialogLayer.Apply(this);
         ScoreValue.Text = breakdown.Score.ToString(CultureInfo.CurrentCulture);
         ScoreWord.Text = HealthScore.Describe(breakdown.Score);

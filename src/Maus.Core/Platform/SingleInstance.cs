@@ -3,10 +3,27 @@ using System.Runtime.InteropServices;
 
 namespace Maus.Core.Platform;
 
+/// <summary>Ce qu'est devenue la fenêtre du MAUS déjà ouvert.</summary>
+public enum ExistingWindow
+{
+    /// <summary>L'autre MAUS n'a aucune fenêtre (bloqué, ou il démarre ou se termine).</summary>
+    None,
+
+    Shown,
+
+    /// <summary>Elle est restée réduite : seule la personne peut la rouvrir, depuis la barre des tâches.</summary>
+    StillMinimized,
+}
+
 /// <summary>Ramène au premier plan la fenêtre de MAUS déjà ouverte, quand on relance MAUS.</summary>
 public static partial class SingleInstance
 {
     private const int RestoreCommand = 9;
+
+    /// <summary><c>GW_OWNER</c> (Microsoft Learn, « GetWindow »).</summary>
+    private const uint OwnerWindow = 4;
+
+    private const int LongestTitle = 256;
 
     /// <summary>Existe tant qu'un MAUS sans fenêtre finit ce qu'il avait commencé (voir <see cref="AnnounceFinishing"/>).</summary>
     private const string FinishingSignal = @"Local\MAUS.FinEnCours";
@@ -52,31 +69,87 @@ public static partial class SingleInstance
         }
     }
 
-    /// <summary>Ramène devant la fenêtre de l'autre MAUS ; <c>false</c> s'il n'en a aucune (MAUS bloqué, resté sans fenêtre).</summary>
-    public static bool BringExistingToFront()
+    /// <summary>
+    /// Ramène devant la fenêtre de l'autre MAUS, la principale s'il en a plusieurs. Aucune n'est jamais fermée ni réduite. La réponse de
+    /// <c>SetForegroundWindow</c> ne compte pas : une fenêtre visible, même pas au premier plan, se retrouve.
+    /// </summary>
+    public static ExistingWindow BringExistingToFront()
     {
-        var found = false;
+        if (Choose(OpenWindows()) is not { } window)
+        {
+            return ExistingWindow.None;
+        }
+
+        if (IsIconic(window.Handle))
+        {
+            ShowWindow(window.Handle, RestoreCommand);
+        }
+
+        SetForegroundWindow(window.Handle);
+        return IsIconic(window.Handle) ? ExistingWindow.StillMinimized : ExistingWindow.Shown;
+    }
+
+    /// <summary>Une fenêtre visible, sans propriétaire, d'un autre MAUS.</summary>
+    internal readonly record struct OpenWindow(nint Handle, string Title);
+
+    /// <summary>La fenêtre principale ; à défaut la première autre (l'écran d'ouverture, par exemple) ; <c>null</c> s'il n'y en a aucune.</summary>
+    internal static OpenWindow? Choose(IReadOnlyList<OpenWindow> windows)
+    {
+        foreach (var window in windows)
+        {
+            if (IsMainTitle(window.Title))
+            {
+                return window;
+            }
+        }
+
+        return windows.Count > 0 ? windows[0] : null;
+    }
+
+    /// <summary>
+    /// « MAUS 0.8.8 — … » : seul le titre de la fenêtre principale commence par le nom et le numéro de version, dans toutes les langues. La
+    /// surveillance, l'alerte de la semaine et le benchmark ont d'autres titres.
+    /// </summary>
+    internal static bool IsMainTitle(string title) =>
+        title.StartsWith("MAUS ", StringComparison.Ordinal) && title.Length > 5 && char.IsAsciiDigit(title[5]);
+
+    /// <summary>Les fenêtres visibles et sans propriétaire des autres MAUS, celle du dessus d'abord.</summary>
+    private static List<OpenWindow> OpenWindows()
+    {
+        var others = new HashSet<uint>();
         foreach (var process in OtherInterfaces())
         {
             using (process)
             {
-                var window = MainWindowOf(process);
-                if (found || window == 0)
-                {
-                    continue;
-                }
-
-                if (IsIconic(window))
-                {
-                    ShowWindow(window, RestoreCommand);
-                }
-
-                SetForegroundWindow(window);
-                found = true;
+                others.Add((uint)process.Id);
             }
         }
 
-        return found;
+        var windows = new List<OpenWindow>();
+        if (others.Count == 0)
+        {
+            return windows;
+        }
+
+        _ = EnumWindows(
+            (window, _) =>
+            {
+                if (GetWindowThreadProcessId(window, out var process) != 0 && others.Contains(process) && IsWindowVisible(window) && GetWindow(window, OwnerWindow) == 0)
+                {
+                    windows.Add(new OpenWindow(window, TitleOf(window)));
+                }
+
+                return 1;
+            },
+            0);
+        return windows;
+    }
+
+    private static string TitleOf(nint window)
+    {
+        var title = new char[LongestTitle];
+        var length = GetWindowText(window, title, title.Length);
+        return new string(title, 0, Math.Clamp(length, 0, title.Length));
     }
 
     /// <summary>
@@ -159,6 +232,25 @@ public static partial class SingleInstance
             return 0;
         }
     }
+
+    /// <summary>Non nul : continuer.</summary>
+    private delegate int WindowFound(nint window, nint parameter);
+
+    [LibraryImport("user32.dll")]
+    private static partial int EnumWindows(WindowFound found, nint parameter);
+
+    [LibraryImport("user32.dll")]
+    private static partial uint GetWindowThreadProcessId(nint window, out uint processId);
+
+    [LibraryImport("user32.dll")]
+    private static partial nint GetWindow(nint window, uint command);
+
+    [LibraryImport("user32.dll", EntryPoint = "GetWindowTextW", StringMarshalling = StringMarshalling.Utf16)]
+    private static partial int GetWindowText(nint window, [Out] char[] title, int size);
+
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool IsWindowVisible(nint window);
 
     [LibraryImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]

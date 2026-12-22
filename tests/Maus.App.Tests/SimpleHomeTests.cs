@@ -19,7 +19,9 @@ public sealed class SimpleHomeTests
 
     private static readonly string[] StepLabels = ["Windows et ses mises à jour", "Le démarrage", "Les disques", "La sécurité", "Le matériel"];
 
-    private static readonly string[] StepStates = ["Fait", "Fait", "En cours", "À venir", "À venir"];
+    private static readonly string[] StepStates = ["En cours", "Fait", "En cours", "Fait", "Fait"];
+
+    private static readonly bool[] StepsDone = [false, true, false, true, true];
 
     private static readonly bool[] AllChecked = [true, true, true];
 
@@ -167,7 +169,7 @@ public sealed class SimpleHomeTests
     {
         var model = new SimpleHomeViewModel();
         model.BeginTest(canStop: true);
-        model.ReportProgress(2, 45);
+        model.ReportProgress(StepsDone, 45);
 
         var (texts, buttons) = Render(model);
 
@@ -180,13 +182,46 @@ public sealed class SimpleHomeTests
         Assert.Contains("Le test ne change aucun réglage.", texts);
         Assert.Same(model.StopTestCommand, buttons.Single(b => Equals(b.Content, "Arrêter")).Command);
         Assert.DoesNotContain("Tester mon PC", buttons.Select(b => b.Content));
-        // Le pictogramme dit l'état, pas seulement une couleur : fait, en cours, à venir.
+        // Le pictogramme dit l'état, pas seulement une couleur : fait ou en cours, étape par étape.
         Assert.True(model.CheckSteps[1].IsDone);
         Assert.True(model.CheckSteps[2].IsCurrent);
-        Assert.Equal(3, model.CheckSteps.Select(s => s.Icon).Distinct().Count());
+        Assert.Equal(2, model.CheckSteps.Select(s => s.Icon).Distinct().Count());
         Assert.Equal(StepStates, model.CheckSteps.Select(s => s.StateText));
         Assert.Equal("Les disques : En cours", model.CheckSteps[2].ToString());
         Assert.Equal(45, model.Progress);
+
+        // Il ne reste qu'une réponse à attendre : la phrase prend la place de l'autre, puis la lui rend.
+        model.WaitingText = SimpleHomeViewModel.WindowsUpdateWaitText;
+        (texts, _) = Render(model);
+        Assert.Contains("MAUS attend la réponse de Windows Update : cela peut prendre jusqu'à trois minutes.", texts);
+        Assert.DoesNotContain("Le test ne change aucun réglage.", texts);
+        model.BeginTest(canStop: true);
+        Assert.Equal("Le test ne change aucun réglage.", model.TestingNote);
+        Assert.All(model.CheckSteps, s => Assert.True(s.IsCurrent));
+        return Task.CompletedTask;
+    });
+
+    [Fact]
+    public void A_wait_during_a_work_is_written_under_its_step_and_never_stays_after_it() => UiThread.Run(() =>
+    {
+        var model = new SimpleHomeViewModel();
+        model.BeginWork("Réparation en cours…");
+        model.WorkingDetail = "Vérification par un nouvel audit…";
+        model.WaitingText = SimpleHomeViewModel.WindowsUpdateWaitText;
+
+        var (texts, _) = Render(model);
+
+        Assert.Contains("Vérification par un nouvel audit…", texts);
+        Assert.Contains(SimpleHomeViewModel.WindowsUpdateWaitText, texts);
+
+        model.ShowDone(SimpleFamily.Repair, 1, 0, canUndo: true);
+        Assert.Null(model.WaitingText);
+        model.WaitingText = SimpleHomeViewModel.WindowsUpdateWaitText;
+        model.BeginWork("Annulation en cours…");
+        Assert.Null(model.WaitingText);
+        model.WaitingText = SimpleHomeViewModel.WindowsUpdateWaitText;
+        model.ShowResults(Verdict(1, 0), string.Empty, Day, estimated: true);
+        Assert.Null(model.WaitingText);
         return Task.CompletedTask;
     });
 
@@ -778,7 +813,10 @@ public sealed class SimpleHomeTests
         Assert.Equal("MAUS regarde votre PC…", model.StepAnnouncement);
 
         model.ShowResults(Verdict(repair: 3, optimize: 2, doItYourself: 0), "Score : 72 sur 100.", Day, estimated: true);
-        Assert.Equal("3 choses à réparer, 2 à optimiser.", model.StepAnnouncement);
+
+        // Le verdict reçoit le clavier : le lecteur d'écran le lit déjà.
+        Assert.Equal("3 choses à réparer, 2 à optimiser", model.Verdict);
+        Assert.Null(model.StepAnnouncement);
 
         model.OpenConfirm(SimpleFamily.Repair, [Row("Une"), Row("Deux")]);
         Assert.Equal("Faire 2 réparations.", model.StepAnnouncement);
@@ -886,6 +924,12 @@ public sealed class SimpleHomeTests
 
         model.LastTest = Day;
         Assert.Equal("Dernier test : " + Day.LocalDateTime.ToString("g", Maus.Core.Localization.Texts.Culture), model.LastTestText);
+
+        // Le constat dit aussi de quand il date : MAUS peut rester ouvert plusieurs jours.
+        var results = WithResults(repair: 1, optimize: 0);
+        Assert.Equal(SimpleStep.Results, results.Step);
+        Assert.Contains(results.LastTestText, Render(results).Texts);
+        Assert.Equal(model.LastTestText, results.LastTestText);
         return Task.CompletedTask;
     });
 

@@ -252,8 +252,8 @@ public static class AppearanceManager
 
         Pastel.Apply(application.Resources, IsDark, SystemParameters.HighContrast);
 
-        // Thème sombre : tous les textes en blanc plein (demande du porteur) ; thème clair : textes secondaires atténués.
-        application.Resources["MutedOpacity"] = IsDark ? 1.0 : 0.72;
+        // Thème sombre : tous les textes en blanc plein (demande du porteur) ; thème clair : textes secondaires atténués, sauf en contraste élevé.
+        application.Resources["MutedOpacity"] = IsDark || SystemParameters.HighContrast ? 1.0 : 0.72;
 
         // Contraste élevé : le texte posé sur la couleur d'accentuation prend la couleur de sélection de Windows (0.8.6).
         application.Resources["OnAccentText"] = SystemParameters.HighContrast ? SystemColors.HighlightTextBrush : Brushes.White;

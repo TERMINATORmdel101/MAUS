@@ -11,8 +11,8 @@ namespace Maus.App.Views;
 
 /// <summary>
 /// L'écran simple de MAUS (mode simple, <c>IsHomeSimple</c>). DataContext : <see cref="SimpleHomeViewModel"/>. L'écran change d'étape sur
-/// place : à chaque étape, le focus clavier va sur son premier bouton (sinon il serait perdu avec le bouton qui disparaît), puis le lecteur
-/// d'écran dit en une seule annonce où l'on en est (<see cref="SimpleHomeViewModel.StepAnnouncement"/>), avec la phrase d'information.
+/// place : à chaque étape, le focus clavier va sur son premier bouton, ou sur son titre quand ce bouton est loin en bas (sinon il serait perdu
+/// avec le bouton qui disparaît), puis le lecteur d'écran dit en une seule annonce où l'on en est (<see cref="SimpleHomeViewModel.StepAnnouncement"/>), avec la phrase d'information.
 /// </summary>
 public partial class SimpleHome : UserControl
 {
@@ -22,6 +22,7 @@ public partial class SimpleHome : UserControl
     private bool _stepChanged;
     private bool _noticeChanged;
     private bool _detailChanged;
+    private bool _waitingChanged;
 
     public SimpleHome()
     {
@@ -62,17 +63,26 @@ public partial class SimpleHome : UserControl
         else if (e.PropertyName == nameof(SimpleHomeViewModel.Notice))
         {
             AnnounceLater(ref _noticeChanged);
+            if (_model.HasNotice)
+            {
+                // La réponse d'un bouton du bas s'écrit tout en haut : la page y revient. Avant le focus, qui a le dernier mot quand l'étape change aussi.
+                Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () => NoticePanel.BringIntoView());
+            }
         }
         else if (e.PropertyName == nameof(SimpleHomeViewModel.WorkingDetail))
         {
             AnnounceLater(ref _detailChanged);
+        }
+        else if (e.PropertyName == nameof(SimpleHomeViewModel.WaitingText))
+        {
+            AnnounceLater(ref _waitingChanged);
         }
     }
 
     /// <summary>Après le focus : sinon le nom du bouton couperait la phrase.</summary>
     private void AnnounceLater(ref bool changed)
     {
-        var waiting = _stepChanged || _noticeChanged || _detailChanged;
+        var waiting = _stepChanged || _noticeChanged || _detailChanged || _waitingChanged;
         changed = true;
         if (!waiting)
         {
@@ -84,8 +94,9 @@ public partial class SimpleHome : UserControl
     {
         var text = _model is null || !IsVisible ? string.Empty : Announcer.Join(
             _noticeChanged ? _model.Notice : null,
-            _stepChanged ? _model.StepAnnouncement : _detailChanged ? _model.WorkingDetail : null);
-        _stepChanged = _noticeChanged = _detailChanged = false;
+            _stepChanged ? _model.StepAnnouncement : _detailChanged ? _model.WorkingDetail : null,
+            _waitingChanged ? _model.WaitingText : null);
+        _stepChanged = _noticeChanged = _detailChanged = _waitingChanged = false;
         if (text.Length > 0)
         {
             Say(text);
@@ -107,10 +118,16 @@ public partial class SimpleHome : UserControl
             return;
         }
 
+        // Le constat : son premier bouton est au bas d'une carte, et la page défilerait jusqu'à lui en cachant le verdict.
+        if (_model.Step == SimpleStep.Results)
+        {
+            VerdictHeading.Focus();
+            return;
+        }
+
         FrameworkElement panel = _model.Step switch
         {
             SimpleStep.Testing => TestingPanel,
-            SimpleStep.Results => ResultsPanel,
             SimpleStep.Confirm => ConfirmPanel,
             SimpleStep.Working => WorkingPanel,
             SimpleStep.Done => DonePanel,

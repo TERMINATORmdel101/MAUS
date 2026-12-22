@@ -2276,6 +2276,18 @@ public sealed class MainViewModelTests
         Assert.Equal(plans, bench.Fake.Calls.Count(c => c == nameof(IMausEngine.PlanAsync)));
         Assert.DoesNotContain(nameof(IMausEngine.RunModuleAsync), bench.Fake.Calls);
         Assert.Same(card, Assert.Single(bench.ViewModel.Changes));
+
+        // Décocher un module non plus : il compte à partir du prochain audit.
+        ((IFindingActions)bench.ViewModel).SetModuleAudited("M06", false);
+        await Until(() => bench.ViewModel.StatusText.StartsWith("Choix des modules enregistré", StringComparison.Ordinal));
+        Assert.Equal(plans, bench.Fake.Calls.Count(c => c == nameof(IMausEngine.PlanAsync)));
+        Assert.Same(card, Assert.Single(bench.ViewModel.Changes));
+
+        // Un choix qui guide un module relit ce module et refait le plan.
+        bench.ViewModel.GameBarChoice = bench.ViewModel.GameBarOptions.First(o => o != bench.ViewModel.GameBarChoice);
+        await Until(() => bench.ViewModel.StatusText.EndsWith("les constats et les corrections sont mis à jour.", StringComparison.Ordinal));
+        Assert.Contains(nameof(IMausEngine.RunModuleAsync), bench.Fake.Calls);
+        Assert.Equal(plans + 1, bench.Fake.Calls.Count(c => c == nameof(IMausEngine.PlanAsync)));
     });
 
     /// <summary>Le journal garde le titre dans la langue du jour de la correction : l'Historique le montre dans celle d'aujourd'hui.</summary>

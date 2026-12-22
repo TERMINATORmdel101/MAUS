@@ -212,6 +212,9 @@ public sealed partial class MainViewModel
     private IReadOnlyList<Views.VersionNews> _whatsNew = [];
     private string? _whatsNewVersion;
 
+    /// <summary>Version à noter comme vue quand l'accueil aura montré sa carte ; <c>null</c> : rien à noter.</summary>
+    private string? _whatsNewToRemember;
+
     /// <summary>Une entrée par version sautée, la plus récente d'abord.</summary>
     public IReadOnlyList<Views.VersionNews> WhatsNew => _whatsNew;
 
@@ -229,6 +232,34 @@ public sealed partial class MainViewModel
         OnPropertyChanged(nameof(WhatsNew));
         OnPropertyChanged(nameof(ShowWhatsNew));
         OnPropertyChanged(nameof(WhatsNewTitle));
+        _whatsNewToRemember = ShowWhatsNew ? version : null;
+        Maus.Core.Diagnostics.BackgroundTasks.Forget(RememberNewsIfShownAsync(), "nouveautés : version vue");
+    }
+
+    /// <summary>
+    /// La version n'est notée comme vue que quand l'accueil est affiché avec la carte : MAUS peut rouvrir sur l'Atelier ou le Benchmark, et la
+    /// carte doit alors attendre l'accueil, ou l'ouverture suivante. « Compris » n'a rien à noter : il ne se clique que sur l'accueil.
+    /// </summary>
+    private Task RememberNewsIfShownAsync()
+    {
+        if (_whatsNewToRemember is not { } version || SelectedTab != TabHome)
+        {
+            return Task.CompletedTask;
+        }
+
+        _whatsNewToRemember = null;
+        return Task.Run(() =>
+        {
+            try
+            {
+                PreferencesStore.Update(p => p with { LastSeenVersion = version });
+            }
+            catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException or InvalidOperationException or Maus.Core.Fixes.JournalUnsafeException or Maus.Core.Engine.Broker.EngineException)
+            {
+                // Non enregistré : les nouveautés reviendront à la prochaine ouverture.
+                Maus.Core.Diagnostics.Breadcrumbs.Add("nouveautés : version vue non enregistrée");
+            }
+        });
     }
 
     public ICommand DismissWhatsNewCommand => _dismissWhatsNew ??= new ParameterCommand(_ =>

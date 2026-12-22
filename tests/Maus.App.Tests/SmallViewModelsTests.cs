@@ -2597,6 +2597,57 @@ public sealed class SmallViewModelsTests
         return Task.CompletedTask;
     });
 
+    /// <summary>Paramètres restés ouverts, taille changée à la molette dans l'autre fenêtre : la liste suit, et revenir à « Normal » marche.</summary>
+    [Fact]
+    public void The_open_settings_follow_a_size_set_with_the_mouse_wheel() => UiThread.Run(() =>
+    {
+        using var bench = new TestBench();
+        var before = Maus.App.Appearance.AppearanceManager.Current;
+        Maus.App.Appearance.AppearanceManager.SetZoom(1);
+        try
+        {
+            var settings = new SettingsViewModel(bench.Store);
+            List<string?> changed = [];
+            settings.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+            settings.RefreshZoom();
+            Assert.Empty(changed);
+
+            Maus.App.Appearance.AppearanceManager.SetZoom(1.05);
+            settings.RefreshZoom();
+            Assert.Equal([nameof(settings.ZoomOptions), nameof(settings.Zoom)], changed);
+            Assert.Equal(1.05, settings.Zoom.Value);
+            Assert.Contains(settings.Zoom, settings.ZoomOptions);
+            Assert.Equal(1.05, Maus.App.Appearance.AppearanceManager.Current.UiZoom);
+
+            settings.Zoom = settings.ZoomOptions.Single(o => o.Value == 1);
+            Assert.Equal(1, Maus.App.Appearance.AppearanceManager.Current.UiZoom);
+        }
+        finally
+        {
+            Maus.App.Appearance.AppearanceManager.Apply(before);
+        }
+
+        return Task.CompletedTask;
+    });
+
+    /// <summary>Relancer MAUS ramène la fenêtre dont le titre commence par « MAUS » et un numéro : chaque langue garde cette forme.</summary>
+    [Theory]
+    [InlineData("en")]
+    [InlineData("es")]
+    [InlineData("de")]
+    [InlineData("pt-BR")]
+    public void The_main_window_is_known_by_its_title_in_every_language(string language)
+    {
+        const string Title = "MAUS {0} — Audit et corrections de Windows";
+        var version = Maus.Core.AppVersion.Display;
+        Assert.Equal(Title.Replace("{0}", version, StringComparison.Ordinal), Ui.WindowTitle);
+        Assert.True(Maus.Core.Platform.SingleInstance.IsMainTitle(Ui.WindowTitle));
+
+        var translations = Maus.Core.Localization.Texts.Load(language);
+        Assert.True(Maus.Core.Platform.SingleInstance.IsMainTitle(translations[Title].Replace("{0}", version, StringComparison.Ordinal)));
+        Assert.False(Maus.Core.Platform.SingleInstance.IsMainTitle(translations["Surveillance — MAUS"]));
+    }
+
     [Fact]
     public void The_hashes_kept_at_compile_time_are_those_of_the_libraries()
     {

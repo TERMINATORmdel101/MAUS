@@ -61,12 +61,13 @@ public sealed class FindingViewModel
         TryRefreshCommand = new AsyncCommand(() =>
         {
             var target = RefreshRateTargets.Find(finding.Id);
-            Views.QuestionWindow.Inform(
-                "MAUS",
-                target is null
-                    ? T("L'écran a changé depuis l'audit ou tourne déjà à sa fréquence maximale : relancez l'audit.")
-                    : Views.RefreshTrialWindow.Run(target),
-                Views.QuestionTone.Information);
+            var answer = target is null
+                ? T("L'écran a changé depuis l'audit ou tourne déjà à sa fréquence maximale : relancez l'audit.")
+                : Views.RefreshTrialWindow.Run(target);
+            if (answer is not null)
+            {
+                Views.QuestionWindow.Inform("MAUS", answer, Views.QuestionTone.Information);
+            }
         });
         OpenSettingsPageCommand = new AsyncCommand(() =>
         {

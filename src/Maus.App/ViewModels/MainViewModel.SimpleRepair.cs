@@ -135,9 +135,13 @@ public sealed partial class MainViewModel
             return forbidden;
         }
 
-        if (!HasRepairRights() && !await OpenRepairRights())
+        if (!HasRepairRights())
         {
-            return EngineLauncher.RightsNotOpenedReport(_rightsFailure);
+            SayWorkStep(T("Windows demande votre autorisation…"));
+            if (!await OpenRepairRights())
+            {
+                return EngineLauncher.RightsNotOpenedReport(_rightsFailure);
+            }
         }
 
         if (IsRunning || _lastContext is null || IsLimitedAudit || _planMissing)

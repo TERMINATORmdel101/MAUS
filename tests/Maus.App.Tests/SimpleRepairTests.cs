@@ -1020,6 +1020,7 @@ public sealed class SimpleRepairTests
 
         Assert.Equal(
         [
+            "Windows demande votre autorisation…",
             "MAUS refait le test avec l'autorisation : environ une minute.",
             "Corrections en cours… (la création du point de restauration peut prendre une minute)",
             "Corrections faites. Vérification par un nouvel audit…",
@@ -1029,6 +1030,61 @@ public sealed class SimpleRepairTests
         said.Clear();
         await bench.ViewModel.ApplyAsync();
         Assert.Empty(said);
+
+        // Droits déjà ouverts : Windows ne demande rien, MAUS ne l'annonce pas.
+        await home.Prepare!(SimpleFamily.Optimize);
+        Assert.DoesNotContain("Windows demande votre autorisation…", said);
+    });
+
+    [Fact]
+    public void Only_windows_update_left_is_said_during_the_test_and_during_a_repair() => OnSimpleHome(async () =>
+    {
+        const string Again = "MAUS refait le test avec l'autorisation : environ une minute.";
+        var rights = new Rights { Open = true };
+        using var bench = Bench(rights, elevatedAudit: false);
+        var home = bench.ViewModel.SimpleHome;
+        List<(SimpleStep Step, string? Detail, string? Waiting)> seen = [];
+        var fails = false;
+        async Task<AuditRun> AuditAsync(IProgress<ModuleResult> progress)
+        {
+            async Task ReportAsync(IEnumerable<string> ids)
+            {
+                foreach (var id in ids)
+                {
+                    progress.Report(bench.Results.Find(r => r.ModuleId == id) ?? new(id, id, [], TimeSpan.Zero));
+                }
+
+                await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+                seen.Add((home.Step, home.WorkingDetail, home.WaitingText));
+            }
+
+            await ReportAsync(bench.ViewModel.Modules.Select(m => m.Id).Where(id => id != "M03").ToList());
+            if (fails)
+            {
+                throw new IOException("essai");
+            }
+
+            await ReportAsync(["M03"]);
+            return new AuditRun(bench.Snapshot, [.. bench.Results]);
+        }
+
+        bench.Fake.Answers["RunAuditAsync"] = args => AuditAsync((IProgress<ModuleResult>)args[0]!);
+        await home.StartTest!();
+        Assert.Equal([(SimpleStep.Testing, null, SimpleHomeViewModel.WindowsUpdateWaitText), (SimpleStep.Testing, null, null)], seen);
+        Assert.Null(home.WaitingText);
+
+        // « Réparer » refait le test : ce que MAUS fait reste écrit pendant l'attente.
+        seen.Clear();
+        bench.Snapshot = bench.Snapshot with { IsElevated = true };
+        await home.Prepare!(SimpleFamily.Repair);
+        Assert.Equal([(SimpleStep.Working, Again, SimpleHomeViewModel.WindowsUpdateWaitText), (SimpleStep.Working, Again, null)], seen);
+        Assert.Null(home.WaitingText);
+
+        // Test qui échoue pendant l'attente : la phrase s'en va avec lui.
+        fails = true;
+        await home.StartTest!();
+        Assert.Equal(SimpleHomeViewModel.WindowsUpdateWaitText, seen[^1].Waiting);
+        Assert.Null(home.WaitingText);
     });
 
     /// <summary>PC déjà bien réglé, testé sans droits : il reste un point à lire, et rien à corriger.</summary>

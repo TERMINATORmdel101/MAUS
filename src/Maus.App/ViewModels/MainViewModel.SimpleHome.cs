@@ -29,6 +29,9 @@ public sealed partial class MainViewModel
         ["M09", "M10", "M14", "M15", "M16", "M17", "M18"],
     ];
 
+    /// <summary>Le seul module qui attend une réponse d'Internet pendant plus de quelques secondes (<see cref="Maus.Core.Modules.M03Updates.WindowsUpdateModule"/>).</summary>
+    private const string WindowsUpdateModuleId = "M03";
+
     private SimpleHomeViewModel? _simpleHome;
     private bool _moreTools;
     private bool _simpleBusy;
@@ -138,7 +141,7 @@ public sealed partial class MainViewModel
             RestartExplorer = RestartExplorerFromSimpleHomeAsync,
             SeeDetails = () =>
             {
-                SelectedTab = TabFindings;
+                OpenWholeFindings();
                 return Task.CompletedTask;
             },
             SeeFix = finding =>
@@ -356,6 +359,7 @@ public sealed partial class MainViewModel
 
                 break;
             case nameof(IsRunning):
+                home.WaitingText = null;
                 if (!_simpleBusy && home.IsTesting)
                 {
                     if (AuditWasStopped)
@@ -399,34 +403,33 @@ public sealed partial class MainViewModel
 
                 break;
             case nameof(Completed) when IsRunning:
-                var (step, percent) = SimpleProgress(Modules.Select(m => (m.Id, m.AuditState == AuditState.Done)), Completed, ModuleCount);
+                var (steps, waits, percent) = SimpleProgress(Modules.Select(m => (m.Id, m.AuditState == AuditState.Done)), Completed, ModuleCount);
                 if (_simpleBusy)
                 {
                     home.ReportWork(percent);
                 }
                 else
                 {
-                    home.ReportProgress(step, percent);
+                    home.ReportProgress(steps, percent);
                 }
 
+                home.WaitingText = waits ? SimpleHomeViewModel.WindowsUpdateWaitText : null;
                 break;
         }
     }
 
     /// <summary>
-    /// L'étape en cours (la première dont un module n'a pas fini ; 5 = toutes faites) et le pourcentage. Un module absent de la liste
-    /// (non choisi, ou d'un autre type de PC) ne retient aucune étape ; sans aucun module connu, le test commence à la première.
+    /// Les étapes finies, s'il ne reste plus que Windows Update à attendre, et le pourcentage. Plusieurs modules tournent en même temps : une
+    /// étape est faite quand tous les siens ont fini, sans attendre celles d'avant. Un module absent de la liste (non choisi, ou d'un autre
+    /// type de PC) ne retient aucune étape ; tant qu'aucun module n'a fini, aucune étape n'est faite (les modules portent encore l'état du test d'avant).
     /// </summary>
-    internal static (int Step, double Percent) SimpleProgress(IEnumerable<(string Id, bool Done)> modules, int completed, int total)
+    internal static (bool[] Steps, bool WaitsForWindowsUpdate, double Percent) SimpleProgress(IEnumerable<(string Id, bool Done)> modules, int completed, int total)
     {
-        var done = modules.ToDictionary(m => m.Id, m => m.Done, StringComparer.Ordinal);
-        var step = 0;
-        while (done.Count > 0 && step < SimpleStepModules.Length && SimpleStepModules[step].All(id => !done.TryGetValue(id, out var finished) || finished))
-        {
-            step++;
-        }
-
-        return (step, total <= 0 ? 0 : 100.0 * completed / total);
+        var left = modules.Where(m => !m.Done).Select(m => m.Id).ToHashSet(StringComparer.Ordinal);
+        return (
+            [.. SimpleStepModules.Select(step => completed > 0 && !step.Any(left.Contains))],
+            completed > 0 && left.SetEquals([WindowsUpdateModuleId]),
+            total <= 0 ? 0 : 100.0 * completed / total);
     }
 
     /// <summary>Le constat de l'écran simple, d'après le dernier audit (et ses corrections, s'il s'est fait avec les droits).</summary>

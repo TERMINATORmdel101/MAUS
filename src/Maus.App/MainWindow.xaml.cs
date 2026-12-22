@@ -78,10 +78,11 @@ public partial class MainWindow : Window
         }
     }
 
-    private void SetZoom(double zoom)
+    internal void SetZoom(double zoom)
     {
         AppearanceManager.SetZoom(Math.Round(zoom / ZoomStep) * ZoomStep);
         ShowZoom();
+        (DataContext as ViewModels.MainViewModel)?.RefreshOpenSettingsZoom();
     }
 
     /// <summary>Remet la fenêtre à sa dernière place, si elle reste visible (écran débranché, fichier modifié à la main) ; voir <see cref="Controls.ScreenFit.Reopen"/>.</summary>

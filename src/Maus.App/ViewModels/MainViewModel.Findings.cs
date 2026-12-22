@@ -168,6 +168,25 @@ public sealed partial class MainViewModel : IFindingActions
         RefreshFindingLists();
     }
 
+    /// <summary>
+    /// Un bouton qui ouvre les Constats sur une liste entière, par importance : une recherche ou un filtre d'avant, parfois posés par MAUS
+    /// lui-même, en cacheraient une partie.
+    /// </summary>
+    /// <param name="family">Seulement cette famille ; <c>null</c> : toutes.</param>
+    private void OpenWholeFindings(Maus.Core.Reporting.ModuleFamily? family = null)
+    {
+        if (FindingSearch.Length > 0)
+        {
+            FindingSearch = string.Empty;
+            ApplyFindingSearch();
+        }
+
+        FindingFilterChoice = FindingFilterOptions[0];
+        FamilyFilterChoice = FamilyFilterOptions.First(o => o.Value == family);
+        ShowByModule = false;
+        SelectedTab = TabFindings;
+    }
+
     /// <summary>Le reste est déplié sous la liste par importance.</summary>
     public bool ShowOthers
     {
