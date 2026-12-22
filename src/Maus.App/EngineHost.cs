@@ -140,6 +140,10 @@ public static class EngineHost
 
         public UserPreferences Load() => new EnginePreferencesStore(Current).Load();
 
+        public UserPreferences? LoadIfRunning() => OnDemand is { } onDemand
+            ? onDemand.LoadPreferencesIfRunningAsync(CancellationToken.None).ConfigureAwait(false).GetAwaiter().GetResult()?.Preferences
+            : Load();
+
         public void Save(UserPreferences preferences) => new EnginePreferencesStore(Current).Save(preferences);
 
         public void CopyIfRunning(UserPreferences preferences)

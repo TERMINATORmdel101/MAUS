@@ -56,7 +56,9 @@ public sealed record ToolOutcome(bool Ran, string? Message = null);
 /// <summary>Tâche de l'audit de la semaine : jour, programme lancé, et ce que l'interface doit en dire.</summary>
 /// <param name="OfAnotherAccount">La tâche n'est pas celle que MAUS a posée pour ce compte : la remplacer ne se fait pas sans le dire.</param>
 /// <param name="KeepsOldRights">Tâche de ce compte, posée par une version précédente qui lui donnait les droits administrateur : l'interface propose de la recréer sans eux.</param>
-public sealed record ScheduleState(DayOfWeek? Day, string? Command, bool OfAnotherAccount = false, bool KeepsOldRights = false);
+/// <param name="Disabled">Désactivée dans le Planificateur de tâches : elle ne se lance plus.</param>
+/// <param name="ProgramMissing">Tâche de ce compte, dont le programme n'est plus sur le disque : elle ne peut plus rien lancer.</param>
+public sealed record ScheduleState(DayOfWeek? Day, string? Command, bool OfAnotherAccount = false, bool KeepsOldRights = false, bool Disabled = false, bool ProgramMissing = false);
 
 /// <summary>Réglages d'une passe du benchmark choisis dans la page : valeurs vérifiées par le moteur.</summary>
 public sealed record BenchmarkLaunch(string Api, string Resolution, string Scope, bool RayTracing, string Language);

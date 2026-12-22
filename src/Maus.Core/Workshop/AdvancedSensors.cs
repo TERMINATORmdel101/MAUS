@@ -60,6 +60,14 @@ public static class PawnIo
         }
     }
 
+    /// <summary>
+    /// Pourquoi une source de mesures ouverte sans le pilote ne le lit toujours pas : elle est choisie à la première mesure du moteur, et
+    /// le pilote a été installé depuis. <c>null</c> si le pilote ou les droits manquent : la page le dit déjà autrement.
+    /// </summary>
+    internal static string? LateInstallNote(bool installed, bool elevated) => installed && elevated
+        ? T("le pilote a été installé après l'ouverture des droits administrateur. Relancez MAUS ou, si le bouton « Refermer les droits » est affiché en haut, cliquez dessus puis rouvrez les droits.")
+        : null;
+
     public static string InstallConsoleArguments(string wingetPath)
     {
         ArgumentNullException.ThrowIfNull(wingetPath);

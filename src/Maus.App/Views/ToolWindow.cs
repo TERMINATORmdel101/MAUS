@@ -1,9 +1,9 @@
-using System.Globalization;
-using System.Text.RegularExpressions;
+using System.ComponentModel;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using Maus.Core.Engine.Broker;
+using Maus.Core.Platform;
 using static Maus.Core.Localization.Texts;
 
 namespace Maus.App.Views;
@@ -11,18 +11,22 @@ namespace Maus.App.Views;
 /// <summary>
 /// Ce qu'écrit un outil de Windows lancé par le moteur (DISM, SFC, pnputil), au fur et à mesure, avec son avancement (0.8.6) : le
 /// moteur n'ouvre plus de fenêtre de commande. Elle s'ouvre à la première ligne, donc jamais si l'autorisation ou la confirmation
-/// a été refusée. La fermer laisse l'outil finir.
+/// a été refusée. La fermer laisse l'outil finir ; pour un outil long, elle est seulement cachée et peut revenir.
 /// </summary>
-public sealed partial class ToolWindow : Window
+public sealed class ToolWindow : Window
 {
     private static int s_running;
 
     private readonly TextBox _text;
     private readonly ProgressBar _bar;
+    private readonly Action<ToolWindow?>? _hidden;
+    private bool _working = true;
+    private bool _isHidden;
     private int _lastPercentLine = -1;
 
-    private ToolWindow(string title)
+    internal ToolWindow(string title, Action<ToolWindow?>? hidden = null)
     {
+        _hidden = hidden;
         Title = title;
         Width = 720;
         Height = 480;
@@ -58,7 +62,11 @@ public sealed partial class ToolWindow : Window
     /// <summary>Un outil travaille encore : fermer MAUS arrêterait la suite de la tâche.</summary>
     public static bool IsRunning => Volatile.Read(ref s_running) > 0;
 
-    public static async Task<ToolOutcome> RunAsync(string title, Func<IProgress<string>, Task<ToolOutcome>> run)
+    /// <param name="hidden">
+    /// Pour un outil long : reçoit la fenêtre quand elle est cachée avant la fin (à rouvrir par <see cref="Reopen"/>), puis <c>null</c>
+    /// quand elle revient ou que l'outil a fini. Sans lui, « Fermer » ferme vraiment la fenêtre.
+    /// </param>
+    public static async Task<ToolOutcome> RunAsync(string title, Func<IProgress<string>, Task<ToolOutcome>> run, Action<ToolWindow?>? hidden = null)
     {
         ArgumentNullException.ThrowIfNull(run);
 
@@ -67,7 +75,7 @@ public sealed partial class ToolWindow : Window
         {
             if (window is null)
             {
-                window = new ToolWindow(title);
+                window = new ToolWindow(title, hidden);
                 window.Show();
             }
 
@@ -77,12 +85,12 @@ public sealed partial class ToolWindow : Window
         try
         {
             var outcome = await run(progress);
-            window?.Finish(outcome.Message);
+            window?.Finish(outcome.Message, completed: outcome.Ran);
             return outcome;
         }
         catch
         {
-            window?.Finish(T("L'outil s'est arrêté avant la fin."));
+            window?.Finish(T("L'outil s'est arrêté avant la fin."), completed: false);
             throw;
         }
         finally
@@ -91,11 +99,43 @@ public sealed partial class ToolWindow : Window
         }
     }
 
-    private void Add(string line)
+    /// <summary>Ramène devant la fenêtre cachée pendant le travail de l'outil.</summary>
+    public void Reopen()
+    {
+        _isHidden = false;
+        if (WindowState == WindowState.Minimized)
+        {
+            // Réduite puis fermée depuis la barre des tâches : elle reviendrait réduite.
+            WindowState = WindowState.Normal;
+        }
+
+        Show();
+        Activate();
+        _hidden?.Invoke(null);
+    }
+
+    /// <summary>
+    /// « Fermer » (ou Échap) avant la fin cache la fenêtre si elle peut revenir. Quand MAUS lui-même se ferme, WPF ne tient pas compte de ce refus :
+    /// elle se ferme pour de bon.
+    /// </summary>
+    protected override void OnClosing(CancelEventArgs e)
+    {
+        ArgumentNullException.ThrowIfNull(e);
+
+        base.OnClosing(e);
+        if (_working && _hidden is not null && !e.Cancel)
+        {
+            e.Cancel = true;
+            _isHidden = true;
+            Hide();
+            _hidden(this);
+        }
+    }
+
+    internal void Add(string line)
     {
         // Une ligne de pourcentage remplace la précédente : DISM et SFC en écrivent des centaines.
-        if (PercentPattern().Match(line) is { Success: true } percent
-            && double.TryParse(percent.Groups[1].Value.Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out var value) && value <= 100)
+        if (SystemTool.Percent(line) is { } value)
         {
             _bar.IsIndeterminate = false;
             _bar.Value = value;
@@ -115,15 +155,24 @@ public sealed partial class ToolWindow : Window
         _text.ScrollToEnd();
     }
 
-    private void Finish(string? message)
+    /// <param name="completed">L'outil est allé au bout : sinon, la barre reste où elle en était.</param>
+    internal void Finish(string? message, bool completed)
     {
+        _working = false;
         _bar.IsIndeterminate = false;
-        _bar.Value = _bar.Maximum;
-        _lastPercentLine = -1;
-        _text.AppendText(Environment.NewLine + message + Environment.NewLine);
-        _text.ScrollToEnd();
-    }
+        if (completed)
+        {
+            _bar.Value = _bar.Maximum;
+        }
 
-    [GeneratedRegex(@"(\d{1,3}(?:[.,]\d+)?)\s*%", RegexOptions.CultureInvariant)]
-    private static partial Regex PercentPattern();
+        _lastPercentLine = -1;
+        _text.AppendText(Environment.NewLine + message + Environment.NewLine + T("Vous pouvez fermer cette fenêtre.") + Environment.NewLine);
+        _text.ScrollToEnd();
+        if (_isHidden)
+        {
+            // Restée cachée jusqu'au bout : le résultat est dans l'onglet qui a lancé l'outil.
+            _hidden?.Invoke(null);
+            Close();
+        }
+    }
 }

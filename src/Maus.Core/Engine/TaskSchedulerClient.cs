@@ -11,12 +11,24 @@ namespace Maus.Core.Engine;
 /// </summary>
 public static class TaskSchedulerClient
 {
+    /// <summary>Code rendu quand schtasks n'a pas répondu : délai dépassé, ou programme non lancé.</summary>
+    private const int NoAnswer = -1;
+
     /// <summary>La tâche existante ; <c>null</c> si elle n'existe pas ou si sa définition est illisible.</summary>
+    /// <exception cref="Broker.EngineException">schtasks n'a pas répondu : rien ne dit si la tâche existe.</exception>
     public static async Task<ExistingTask?> GetAsync()
     {
         var (code, output) = await RunAsync([.. ScheduledAudit.QueryArguments(), "/XML"]);
-        return code == 0 ? ScheduledAudit.ParseTask(output) : null;
+        return Answer(code, output);
     }
+
+    /// <summary>Réponse de <c>schtasks /Query</c>. Un code négatif ne vient pas de lui : il n'a pas répondu, ou Windows l'a arrêté.</summary>
+    internal static ExistingTask? Answer(int code, string output) => code switch
+    {
+        0 => ScheduledAudit.ParseTask(output),
+        < 0 => throw new Broker.EngineException(output.Trim() is { Length: > 0 } reason ? reason : T("schtasks s'est arrêté sans répondre.")),
+        _ => null,
+    };
 
     /// <summary>Les comptes auxquels la tâche de MAUS peut appartenir : la personne devant l'écran et le compte du processus, par SID ou par nom.</summary>
     public static IReadOnlyList<string?> AccountsOfThisSession()
@@ -34,7 +46,19 @@ public static class TaskSchedulerClient
     /// </summary>
     public static async Task<bool> DropRightsOfOldTaskAsync()
     {
-        if (await GetAsync() is not { Day: { } day } task || !ScheduledAudit.MustDropRights(task, AccountsOfThisSession()))
+        ExistingTask? existing;
+        try
+        {
+            existing = await GetAsync();
+        }
+        catch (Broker.EngineException)
+        {
+            // Tâche non lue : rien n'est recréé, l'audit se fait, et la tâche sera relue au prochain passage.
+            Maus.Core.Diagnostics.Breadcrumbs.Add("audit hebdomadaire : tâche non lue");
+            return false;
+        }
+
+        if (existing is not { Day: { } day } task || !ScheduledAudit.MustDropRights(task, AccountsOfThisSession()))
         {
             return false;
         }
@@ -105,12 +129,12 @@ public static class TaskSchedulerClient
         {
             var result = await Maus.Core.Platform.SchtasksTool.RunAsync(arguments, TimeSpan.FromMinutes(1)).ConfigureAwait(false);
             return result.TimedOut
-                ? (-1, T("schtasks n'a pas répondu en une minute : la tâche n'a pas été modifiée."))
+                ? (NoAnswer, T("schtasks n'a pas répondu en une minute : la tâche n'a pas été modifiée."))
                 : (result.Code, result.Output);
         }
         catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
         {
-            return (-1, ex.Message);
+            return (NoAnswer, ex.Message);
         }
     }
 }

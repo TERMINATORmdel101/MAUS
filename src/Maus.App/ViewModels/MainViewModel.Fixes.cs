@@ -446,6 +446,7 @@ public sealed partial class MainViewModel
                 await TryRefreshJournalAsync();
             }
 
+            RestoreRepairResult();
             IsApplying = false;
             _onlyVerifying = false;
         }
@@ -488,11 +489,60 @@ public sealed partial class MainViewModel
             return;
         }
 
-        var outcome = await Views.ToolWindow.RunAsync(T("Réparation de Windows"), progress => Engine.RunToolAsync(new ToolRequest(ToolKind.Repair), progress, CancellationToken.None));
-        FixReport = (FixReport.Length > 0 ? FixReport + Environment.NewLine + Environment.NewLine : string.Empty)
-            + (outcome.Message ?? T("L'outil n'a pas pu démarrer."));
+        // Pas de mise en veille programmée au milieu de la réparation (demandé et rendu sur le fil de l'interface).
+        ToolOutcome outcome;
+        Maus.Core.Platform.KeepAwake.Begin();
+        try
+        {
+            outcome = await Views.ToolWindow.RunAsync(
+                T("Réparation de Windows"),
+                progress => Engine.RunToolAsync(new ToolRequest(ToolKind.Repair), progress, CancellationToken.None),
+                hidden => HiddenRepair = hidden);
+        }
+        finally
+        {
+            Maus.Core.Platform.KeepAwake.End();
+        }
+
+        _repairResult = outcome.Message ?? T("L'outil n'a pas pu démarrer.");
+        AddToFixReport(_repairResult);
     });
 
+    /// <summary>
+    /// Dernier résultat de la réparation de Windows : elle peut finir pendant des corrections ou une annulation, dont le compte rendu
+    /// remplace tout le texte affiché.
+    /// </summary>
+    private string? _repairResult;
+
+    /// <summary>Fin d'un compte rendu de corrections ou d'annulation : le résultat de la réparation est remis à la suite, une seule fois.</summary>
+    private void RestoreRepairResult()
+    {
+        if (_repairResult is { } repair && !FixReport.Contains(repair, StringComparison.Ordinal))
+        {
+            AddToFixReport(repair);
+        }
+
+        _repairResult = null;
+    }
+
+    /// <summary>Fenêtre de suivi de la réparation, fermée par l'utilisateur avant la fin : elle attend, cachée.</summary>
+    private Views.ToolWindow? HiddenRepair
+    {
+        get => _hiddenRepair;
+        set
+        {
+            _hiddenRepair = value;
+            OnPropertyChanged(nameof(CanReviewRepair));
+        }
+    }
+
+    /// <summary>La réparation continue sans sa fenêtre : « Revoir l'avancement » la ramène.</summary>
+    public bool CanReviewRepair => HiddenRepair is not null;
+
+    public ICommand ReviewRepairCommand => _reviewRepair ??= new AsyncCommand(() => HiddenRepair?.Reopen());
+
+    private Views.ToolWindow? _hiddenRepair;
+    private ICommand? _reviewRepair;
     private ICommand? _repairWindows;
     private ICommand? _updateSoftware;
 

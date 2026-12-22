@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
+using Maus.Core.Platform;
 using static Maus.Core.Localization.Texts;
 
 namespace Maus.Core.Workshop;
@@ -30,7 +31,7 @@ public enum GraphicsDriverAction
 public static partial class GraphicsDriverActions
 {
     /// <summary>Dossier des sauvegardes de pilotes (protégé comme le journal, sous <c>%ProgramData%\MAUS</c>).</summary>
-    public static string BackupRoot => Path.Combine(Maus.Core.Platform.SystemPaths.MausData, "pilotes");
+    public static string BackupRoot => Path.Combine(SystemPaths.MausData, "pilotes");
 
     /// <summary>
     /// Identifiant d'instance acceptable : lettres, chiffres et <c>\ &amp; _ . - # { }</c>
@@ -64,52 +65,56 @@ public static partial class GraphicsDriverActions
             && (action != GraphicsDriverAction.Reinstall || CanReinstall(gpu));
     }
 
-    /// <param name="pnputil">Lance pnputil avec ces arguments ; rend son code de sortie.</param>
+    /// <param name="pnputil">Lance pnputil avec ces arguments ; reçoit ses lignes une à une et rend son code de sortie.</param>
     /// <param name="line">Reçoit le texte à afficher.</param>
-    /// <returns>Le résultat à afficher.</returns>
-    public static async Task<string> RunAsync(GraphicsDriverAction action, DriverEntry gpu, string backupFolder, Func<IReadOnlyList<string>, Task<int>> pnputil, Action<string> line)
+    /// <returns>Le résultat à afficher ; en cas d'échec, avec le message de pnputil : il se lit seul, hors de la fenêtre de suivi.</returns>
+    public static async Task<string> RunAsync(GraphicsDriverAction action, DriverEntry gpu, string backupFolder, Func<IReadOnlyList<string>, Action<string>, Task<int>> pnputil, Action<string> line)
     {
         ArgumentNullException.ThrowIfNull(gpu);
         ArgumentNullException.ThrowIfNull(pnputil);
         ArgumentNullException.ThrowIfNull(line);
 
         line(Intro(action, gpu));
+        var words = new LastWords(line);
         var inf = gpu.InfName?.ToLowerInvariant() ?? string.Empty;
         switch (action)
         {
             case GraphicsDriverAction.Restart:
-                return Outcome(await pnputil(["/restart-device", gpu.InstanceId]).ConfigureAwait(false), T("Pilote redémarré."), T("pnputil demande un redémarrage du PC pour terminer."), null,
-                    T("Le redémarrage du pilote a échoué : lisez le message de pnputil ci-dessus."));
+                return Outcome(await pnputil(["/restart-device", gpu.InstanceId], words.Add).ConfigureAwait(false), T("Pilote redémarré."), T("pnputil demande un redémarrage du PC pour terminer."), null,
+                    Failed(T("Le redémarrage du pilote a échoué."), words));
             case GraphicsDriverAction.Reinstall:
                 int removed;
                 int scanned;
+                var scanWords = new LastWords(line);
                 try
                 {
-                    removed = await pnputil(["/remove-device", gpu.InstanceId]).ConfigureAwait(false);
+                    removed = await pnputil(["/remove-device", gpu.InstanceId], words.Add).ConfigureAwait(false);
                 }
                 finally
                 {
                     // Dans tous les cas, même après un échec : c'est cette étape qui ramène la carte.
-                    scanned = await pnputil(["/scan-devices"]).ConfigureAwait(false);
+                    scanned = await pnputil(["/scan-devices"], scanWords.Add).ConfigureAwait(false);
                 }
 
                 return Outcome(removed,
-                    scanned is 0 or 3010 ? Done(action, backupFolder) : T("La carte a été retirée, mais sa redétection a échoué : lisez le message de pnputil ci-dessus, puis redémarrez le PC pour la retrouver."),
+                    scanned is 0 or 3010 ? Done(action, backupFolder) : Failed(T("La carte a été retirée, mais sa redétection a échoué : redémarrez le PC pour la retrouver."), scanWords),
                     T("pnputil demande un redémarrage du PC pour terminer."), null,
-                    T("Le retrait de la carte a échoué : lisez le message de pnputil ci-dessus. MAUS a quand même demandé à Windows de redétecter les périphériques."));
+                    Failed(T("Le retrait de la carte a échoué. MAUS a quand même demandé à Windows de redétecter les périphériques."), words));
             case GraphicsDriverAction.Backup:
-                return await pnputil(["/export-driver", inf, backupFolder]).ConfigureAwait(false) == 0
+                return await pnputil(["/export-driver", inf, backupFolder], words.Add).ConfigureAwait(false) == 0
                     ? Done(action, backupFolder)
-                    : T("Sauvegarde impossible : lisez le message ci-dessus.");
+                    : Failed(T("Sauvegarde impossible."), words);
             case GraphicsDriverAction.Remove:
                 // Suppression seulement si la sauvegarde a réussi.
-                if (await pnputil(["/export-driver", inf, backupFolder]).ConfigureAwait(false) != 0)
+                if (await pnputil(["/export-driver", inf, backupFolder], words.Add).ConfigureAwait(false) != 0)
                 {
-                    return T("Sauvegarde impossible : lisez le message ci-dessus. Le pilote n'a pas été supprimé.");
+                    return Failed(T("Sauvegarde impossible. Le pilote n'a pas été supprimé."), words);
                 }
 
-                return Outcome(await pnputil(["/delete-driver", inf, "/uninstall"]).ConfigureAwait(false), T("Pilote sauvegardé puis supprimé."), T("Pilote sauvegardé puis supprimé : redémarrez le PC pour terminer."), null,
-                        T("La sauvegarde a réussi mais la suppression a échoué : lisez le message de pnputil ci-dessus. Le pilote est toujours installé."))
+                // Les mots de la sauvegarde, réussie, n'expliqueraient pas l'échec de la suppression.
+                words = new LastWords(line);
+                return Outcome(await pnputil(["/delete-driver", inf, "/uninstall"], words.Add).ConfigureAwait(false), T("Pilote sauvegardé puis supprimé."), T("Pilote sauvegardé puis supprimé : redémarrez le PC pour terminer."), null,
+                        Failed(T("La sauvegarde a réussi mais la suppression a échoué. Le pilote est toujours installé."), words))
                     + Environment.NewLine + Done(action, backupFolder);
             default:
                 throw new ArgumentOutOfRangeException(nameof(action));
@@ -124,16 +129,21 @@ public static partial class GraphicsDriverActions
     }
 
     /// <summary>Réinstallation d'une sauvegarde : tous les .inf du dossier, installés sur les cartes correspondantes.</summary>
-    public static async Task<string> RestoreAsync(string backupFolder, Func<IReadOnlyList<string>, Task<int>> pnputil, Action<string> line)
+    public static async Task<string> RestoreAsync(string backupFolder, Func<IReadOnlyList<string>, Action<string>, Task<int>> pnputil, Action<string> line)
     {
         ArgumentNullException.ThrowIfNull(pnputil);
         ArgumentNullException.ThrowIfNull(line);
 
         line(T("Réinstallation du pilote sauvegardé par MAUS (pnputil /add-driver). L'écran peut devenir noir quelques secondes."));
-        return Outcome(await pnputil(["/add-driver", Path.Combine(backupFolder, "*.inf"), "/subdirs", "/install"]).ConfigureAwait(false), T("Pilote réinstallé."), T("Pilote réinstallé : redémarrez le PC pour terminer."),
+        var words = new LastWords(line);
+        return Outcome(await pnputil(["/add-driver", Path.Combine(backupFolder, "*.inf"), "/subdirs", "/install"], words.Add).ConfigureAwait(false), T("Pilote réinstallé."), T("Pilote réinstallé : redémarrez le PC pour terminer."),
             T("Rien n'a été remplacé : la carte utilise déjà un pilote plus récent ou équivalent, ou aucune carte ne correspond à cette sauvegarde. pnputil n'installe jamais un pilote plus ancien par-dessus un plus récent."),
-            T("La réinstallation a échoué : lisez le message de pnputil ci-dessus."));
+            Failed(T("La réinstallation a échoué."), words));
     }
+
+    /// <summary>L'échec, puis ce que pnputil a écrit : la fenêtre de suivi peut avoir été fermée avant la fin.</summary>
+    private static string Failed(string sentence, LastWords words) =>
+        sentence + " " + (words.Text is { Length: > 0 } text ? T("Message de pnputil : « {0} ».", text) : T("{0} n'a écrit aucun message à la fin.", "pnputil"));
 
     private static string Intro(GraphicsDriverAction action, DriverEntry gpu) => action switch
     {
@@ -146,8 +156,8 @@ public static partial class GraphicsDriverActions
 
     private static string Done(GraphicsDriverAction action, string backupFolder) => action switch
     {
-        GraphicsDriverAction.Restart or GraphicsDriverAction.Reinstall => T("Terminé. Si Windows demande un redémarrage, redémarrez le PC. Vous pouvez fermer cette fenêtre."),
-        GraphicsDriverAction.Backup => T("Sauvegarde dans {0}. Vous pouvez fermer cette fenêtre.", backupFolder),
+        GraphicsDriverAction.Restart or GraphicsDriverAction.Reinstall => T("Terminé. Si Windows demande un redémarrage, redémarrez le PC."),
+        GraphicsDriverAction.Backup => T("Sauvegarde dans {0}.", backupFolder),
         GraphicsDriverAction.Remove => T("Après une suppression réussie, Windows affiche l'image avec son pilote graphique de base, et Windows Update peut réinstaller un pilote de lui-même. La sauvegarde ({0}) se réinstalle par Atelier > Pilotes > « Réinstaller une sauvegarde », tant qu'aucun pilote plus récent n'a été installé : Windows refuse de remplacer un pilote récent par un plus ancien.", backupFolder),
         _ => throw new ArgumentOutOfRangeException(nameof(action)),
     };

@@ -102,6 +102,19 @@ public class CombinedSensorSourceTests
         Assert.Null(AdvancedReadings.DramVoltage(anonymous));
     }
 
+    /// <summary>Le moteur choisit sa source à sa première mesure : un pilote installé ensuite n'est pas lu, et MAUS le dit.</summary>
+    [Fact]
+    public void A_driver_installed_after_the_first_reading_is_not_said_to_be_read()
+    {
+        var note = PawnIo.LateInstallNote(installed: true, elevated: true);
+        Assert.Contains("après l'ouverture des droits", note, StringComparison.Ordinal);
+
+        // MAUS lancé en administrateur n'a pas le bouton « Refermer les droits » : le geste qui marche toujours vient d'abord.
+        Assert.Contains("Relancez MAUS ou, si le bouton", note, StringComparison.Ordinal);
+        Assert.Null(PawnIo.LateInstallNote(installed: false, elevated: true));
+        Assert.Null(PawnIo.LateInstallNote(installed: true, elevated: false));
+    }
+
     private sealed class ClockBasic : ISensorSource
     {
         public DateTimeOffset At { get; set; } = Start;

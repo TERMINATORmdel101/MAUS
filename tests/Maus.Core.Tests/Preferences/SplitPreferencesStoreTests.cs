@@ -11,7 +11,7 @@ public sealed class SplitPreferencesStoreTests : IDisposable
     {
         public bool IsAvailable { get; set; }
 
-        public UserPreferences Stored { get; private set; } = stored;
+        public UserPreferences Stored { get; set; } = stored;
 
         public int Saves { get; private set; }
 
@@ -117,6 +117,43 @@ public sealed class SplitPreferencesStoreTests : IDisposable
 
         store.Refresh();
         Assert.Equal(2, machine.Loads);
+    }
+
+    private static Acknowledgement Mark(string id, int minute = 0) => new(id, "valeur lue", DateTimeOffset.UnixEpoch.AddMinutes(minute));
+
+    /// <summary>Fenêtre restée ouverte pendant qu'un autre compte, ou la ligne de commande, change un choix protégé.</summary>
+    [Fact]
+    public void A_protected_choice_made_elsewhere_survives_every_save_of_this_window()
+    {
+        var machine = new Machine(UserPreferences.Default with { Acknowledged = [Mark("M01.ici")], SkippedModules = ["M19"] }) { IsAvailable = true };
+        var store = new SplitPreferencesStore(UserFile(), machine);
+        store.Refresh();
+        machine.Stored = machine.Stored with { Acknowledged = [Mark("M01.ici"), Mark("M02.ailleurs")], SkippedModules = ["M20"], WeeklyNotification = WeeklyNotification.Always };
+
+        store.Update(p => p with { Theme = ThemeChoice.Dark });
+        Assert.Equal(["M01.ici", "M02.ailleurs"], machine.Stored.Acknowledged.Select(a => a.FindingId));
+        Assert.Equal(["M20"], machine.Stored.SkippedModules);
+        Assert.Equal(WeeklyNotification.Always, machine.Stored.WeeklyNotification);
+        Assert.Equal(ThemeChoice.Dark, machine.Stored.Theme);
+        Assert.Equal(2, store.Load().Acknowledged.Count);
+    }
+
+    [Fact]
+    public void Changing_one_protected_choice_changes_only_that_one()
+    {
+        var machine = new Machine(UserPreferences.Default with { Acknowledged = [Mark("M01.retirée"), Mark("M03.reprise")], SkippedModules = ["M19", "M18"] }) { IsAvailable = true };
+        var store = new SplitPreferencesStore(UserFile(), machine);
+        store.Refresh();
+        machine.Stored = machine.Stored with { Acknowledged = [.. machine.Stored.Acknowledged, Mark("M02.ailleurs")], SkippedModules = ["M19", "M18", "M20"], GameBarProfile = 2 };
+
+        store.Update(p => p.Unacknowledge("M01.retirée") with { SkippedModules = ["M19", "M17"], LaptopPower = LaptopPowerChoice.Performance });
+        store.Update(p => p with { Acknowledged = [.. p.Acknowledged.Where(a => a.FindingId != "M03.reprise"), Mark("M03.reprise", 5)] });
+
+        Assert.Equal(["M02.ailleurs", "M03.reprise"], machine.Stored.Acknowledged.Select(a => a.FindingId).Order(StringComparer.Ordinal));
+        Assert.Contains(Mark("M03.reprise", 5), machine.Stored.Acknowledged);
+        Assert.Equal(["M19", "M20", "M17"], machine.Stored.SkippedModules);
+        Assert.Equal(2, machine.Stored.GameBarProfile);
+        Assert.Equal(LaptopPowerChoice.Performance, machine.Stored.LaptopPower);
     }
 
     [Fact]

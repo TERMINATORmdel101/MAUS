@@ -38,6 +38,80 @@ public class ScheduledAuditTests
         Assert.Equal(new(null, null), ScheduledAudit.StateOf(null, ["S-1-5-21-1"]));
     }
 
+    [Fact]
+    public void A_task_disabled_in_the_scheduler_is_told_apart_from_an_active_one()
+    {
+        var active = ScheduledAudit.TaskXml("maus.exe", DayOfWeek.Monday, "u", new DateTime(2026, 9, 24, 15, 0, 0));
+        var document = XDocument.Parse(active);
+        document.Descendants(Ns + "Settings").Elements(Ns + "Enabled").Single().Value = "false";
+        var trigger = XDocument.Parse(active);
+        trigger.Descendants(Ns + "CalendarTrigger").Elements(Ns + "Enabled").Single().Value = "false";
+
+        Assert.False(ScheduledAudit.StateOf(ScheduledAudit.ParseTask(active), ["u"]).Disabled);
+        Assert.True(ScheduledAudit.StateOf(ScheduledAudit.ParseTask(document.ToString()), ["u"]).Disabled);
+
+        // L'interrupteur lu est celui de la tâche, pas celui de son déclencheur.
+        Assert.False(ScheduledAudit.StateOf(ScheduledAudit.ParseTask(trigger.ToString()), ["u"]).Disabled);
+    }
+
+    [Fact]
+    public void A_missing_program_is_only_told_for_the_task_of_this_account()
+    {
+        var ours = new ExistingTask(DayOfWeek.Monday, "maus.exe", ScheduledAudit.Argument, "MAUS", "u");
+
+        Assert.True(ScheduledAudit.StateOf(ours, ["u"], _ => true).ProgramMissing);
+        Assert.False(ScheduledAudit.StateOf(ours, ["u"], _ => false).ProgramMissing);
+        Assert.False(ScheduledAudit.StateOf(ours, ["un autre"], _ => true).ProgramMissing);
+    }
+
+    /// <summary>« Aucune tâche » seulement quand schtasks l'a dit : sans réponse, rien n'est affiché comme désactivé.</summary>
+    [Fact]
+    public void A_task_is_absent_only_when_schtasks_answers_so()
+    {
+        Assert.Null(TaskSchedulerClient.Answer(1, "Erreur : le fichier spécifié est introuvable."));
+        Assert.Equal(DayOfWeek.Friday, TaskSchedulerClient.Answer(0, ScheduledAudit.TaskXml("maus.exe", DayOfWeek.Friday, "u", new DateTime(2026, 9, 24)))?.Day);
+
+        Assert.Equal("délai dépassé", Assert.Throws<Maus.Core.Engine.Broker.EngineException>(() => TaskSchedulerClient.Answer(-1, "délai dépassé")).Message);
+        Assert.NotEmpty(Assert.Throws<Maus.Core.Engine.Broker.EngineException>(() => TaskSchedulerClient.Answer(-1073741502, string.Empty)).Message);
+    }
+
+    [Fact]
+    public void A_program_is_missing_only_when_windows_says_so()
+    {
+        var folder = Directory.CreateTempSubdirectory("maus-programme-").FullName;
+        try
+        {
+            var file = Path.Combine(folder, "MAUS.exe");
+            File.WriteAllText(file, string.Empty);
+
+            Assert.False(ScheduledAudit.IsProgramMissing(file));
+            Assert.True(ScheduledAudit.IsProgramMissing(Path.Combine(folder, "autre.exe")));
+            Assert.True(ScheduledAudit.IsProgramMissing(Path.Combine(folder, "absent", "MAUS.exe")));
+            Assert.False(ScheduledAudit.IsProgramMissing("MAUS.exe"));
+            Assert.False(ScheduledAudit.IsProgramMissing(string.Empty));
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void The_summary_without_a_score_names_only_modules_that_really_failed()
+    {
+        var read = new ModuleResult("M02", "Réparation", [], TimeSpan.Zero);
+        var failed = new ModuleResult("M03", "Mises à jour", [], TimeSpan.Zero, "délai dépassé");
+
+        var complete = ScheduledAudit.SummaryText(null, [read]);
+        Assert.Contains("sans droits administrateur", complete, StringComparison.Ordinal);
+        Assert.DoesNotContain("pas pu être vérifié", complete, StringComparison.Ordinal);
+
+        var partial = ScheduledAudit.SummaryText(null, [read, failed]);
+        Assert.Contains("1 module n'a pas pu être vérifié : Mises à jour", partial, StringComparison.Ordinal);
+
+        Assert.Contains("score 80 sur 100", ScheduledAudit.SummaryText(80, [read]), StringComparison.Ordinal);
+    }
+
     private static readonly XNamespace Ns = "http://schemas.microsoft.com/windows/2004/02/mit/task";
 
     [Fact]

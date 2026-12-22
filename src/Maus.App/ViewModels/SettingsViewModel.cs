@@ -101,6 +101,9 @@ public sealed class SettingsViewModel : ObservableObject
         _helpTips = !current.HelpTipsOff;
     }
 
+    /// <summary>Audit de la semaine : les deux listes de la page Corrections, avec les mêmes questions.</summary>
+    public MainViewModel? Weekly { get; init; }
+
     public IReadOnlyList<ChoiceOption<ThemeChoice>> ThemeOptions { get; }
 
     public IReadOnlyList<AccentOptionViewModel> AccentOptions { get; }

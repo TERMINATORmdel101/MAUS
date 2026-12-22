@@ -405,6 +405,9 @@ public sealed partial class MainViewModel
             {
                 ShowSkippedModules(preferences.SkippedModules);
                 ShowWeeklyNotification(preferences.WeeklyNotification);
+
+                // La tâche d'un autre compte ne se voit qu'avec les droits : la liste, lue sans eux, la croyait absente.
+                Maus.Core.Diagnostics.BackgroundTasks.Forget(LoadScheduleAsync(), "audit hebdomadaire : lecture après les droits administrateur");
                 if (EngineHost.IsElevated && (!HasAudit || IsLimitedAudit) && !IsRunning && !IsApplying && preferences.AuditWhenElevated)
                 {
                         Maus.Core.Diagnostics.BackgroundTasks.Forget(RunAuditAsync(), "audit après les droits administrateur", ex => StatusText = Maus.Core.Diagnostics.ErrorText.For(ex));

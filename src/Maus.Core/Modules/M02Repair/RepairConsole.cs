@@ -16,23 +16,33 @@ public static class RepairConsole
 
     public static string Intro => T("Réparation des fichiers de Windows par les outils de Microsoft : DISM puis SFC. Ne fermez pas cette fenêtre : cela prend souvent 10 à 30 minutes.");
 
-    public static string Done => T("Terminé. Lisez les messages ci-dessus, redémarrez le PC puis relancez l'audit de MAUS. Vous pouvez fermer cette fenêtre.");
-
-    /// <param name="run">Lance un outil de System32 : nom du fichier, arguments, encodage de sa sortie ; rend son code de sortie.</param>
+    /// <param name="run">Lance un outil de System32 : nom du fichier, arguments, encodage de sa sortie, qui reçoit ses lignes ; rend son code de sortie.</param>
     /// <param name="line">Reçoit le texte à afficher.</param>
-    /// <returns>Le résultat à afficher. SFC est lancé même si DISM échoue, comme avant.</returns>
-    public static async Task<string> RunAsync(Func<string, IReadOnlyList<string>, Encoding, Task<int>> run, Action<string> line)
+    /// <returns>Le résultat à afficher, avec les mots de fin de chaque outil : il se lit seul, hors de la fenêtre de suivi. SFC est lancé même si DISM échoue, comme avant.</returns>
+    public static async Task<string> RunAsync(Func<string, IReadOnlyList<string>, Encoding, Action<string>, Task<int>> run, Action<string> line)
     {
         ArgumentNullException.ThrowIfNull(run);
         ArgumentNullException.ThrowIfNull(line);
 
         line(Intro);
-        var dism = await run("Dism.exe", DismArguments, ReadOnlyCommandRunner.ToolOutputEncoding).ConfigureAwait(false);
+        var dismWords = new LastWords(line);
+        var dism = await run("Dism.exe", DismArguments, ReadOnlyCommandRunner.ToolOutputEncoding, dismWords.Add).ConfigureAwait(false);
 
         // SFC écrit en UTF-16 quand sa sortie ne va pas à une console, contrairement aux autres outils.
-        await run("sfc.exe", SfcArguments, Encoding.Unicode).ConfigureAwait(false);
-        return dism == 0 ? Done : T("DISM a fini avec le code {0} : lisez son message ci-dessus.", dism) + " " + Done;
+        // Microsoft ne documente pas son code de sortie : seul ce qu'il écrit compte.
+        var sfcWords = new LastWords(line);
+        await run("sfc.exe", SfcArguments, Encoding.Unicode, sfcWords.Add).ConfigureAwait(false);
+        return string.Join(Environment.NewLine,
+        [
+            T("Réparation de Windows : les outils ont fini. Voici leurs derniers messages."),
+            Describe("DISM", dismWords) + (dism == 0 ? string.Empty : " " + T("DISM a fini avec le code {0}.", dism)),
+            Describe("SFC", sfcWords),
+            T("Redémarrez le PC, puis relancez l'audit de MAUS."),
+        ]);
     }
+
+    private static string Describe(string tool, LastWords words) =>
+        words.Text is { Length: > 0 } text ? T("{0} : {1}", tool, text) : T("{0} n'a écrit aucun message à la fin.", tool);
 
     /// <summary>Texte affiché par <c>echo</c> : caractères spéciaux de cmd neutralisés, variables et guillemets retirés.</summary>
     internal static string Escape(string text)

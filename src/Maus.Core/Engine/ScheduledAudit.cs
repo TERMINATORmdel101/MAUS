@@ -6,7 +6,8 @@ using static Maus.Core.Localization.Texts;
 namespace Maus.Core.Engine;
 
 /// <summary>Ce que le Planificateur dit de la tâche existante.</summary>
-public sealed record ExistingTask(DayOfWeek? Day, string? Command, string? Arguments, string? Author, string? UserId, string? RunLevel = null);
+/// <param name="Enabled">Faux : la tâche existe, mais elle est désactivée dans le Planificateur et ne se lance plus.</param>
+public sealed record ExistingTask(DayOfWeek? Day, string? Command, string? Arguments, string? Author, string? UserId, string? RunLevel = null, bool Enabled = true);
 
 /// <summary>
 /// Audit automatique chaque semaine, activé seulement par l'utilisateur : une tâche du Planificateur de tâches lance MAUS
@@ -18,6 +19,9 @@ public static class ScheduledAudit
     public const string TaskName = @"MAUS\WeeklyAudit";
     public const string Argument = "--scheduled-audit";
     private const string TaskAuthor = "MAUS";
+
+    /// <summary>Durée au-delà de laquelle Windows arrête la tâche (<c>ExecutionTimeLimit</c> de <see cref="TaskXml"/>) : un audit commencé avant n'est plus en cours.</summary>
+    public static readonly TimeSpan LongestRun = TimeSpan.FromMinutes(30);
 
     /// <summary>
     /// Sans droits administrateur (0.8.6) : l'environnement d'une tâche vient du profil, modifiable sans droits, et .NET le lit
@@ -41,7 +45,9 @@ public static class ScheduledAudit
                 document.Descendants(TaskNs + "Arguments").FirstOrDefault()?.Value.Trim(),
                 document.Descendants(TaskNs + "Author").FirstOrDefault()?.Value.Trim(),
                 document.Descendants(TaskNs + "UserId").FirstOrDefault()?.Value.Trim(),
-                document.Descendants(TaskNs + "RunLevel").FirstOrDefault()?.Value.Trim());
+                document.Descendants(TaskNs + "RunLevel").FirstOrDefault()?.Value.Trim(),
+                // Celui des réglages de la tâche, pas celui de son déclencheur. Absent : active, comme pour Windows.
+                document.Descendants(TaskNs + "Settings").Elements(TaskNs + "Enabled").FirstOrDefault()?.Value.Trim() is not ("false" or "0"));
         }
         catch (System.Xml.XmlException)
         {
@@ -81,11 +87,41 @@ public static class ScheduledAudit
     }
 
     /// <summary>Ce que l'interface a besoin de savoir de la tâche lue : rien n'est décidé ni recréé ici.</summary>
-    public static Broker.ScheduleState StateOf(ExistingTask? task, IReadOnlyList<string?> accounts) => new(
+    /// <param name="isMissing">Le programme de la tâche n'est plus sur le disque (voir <see cref="IsProgramMissing"/>) ; demandé seulement pour la tâche de ce compte.</param>
+    public static Broker.ScheduleState StateOf(ExistingTask? task, IReadOnlyList<string?> accounts, Func<string, bool>? isMissing = null) => new(
         task?.Day,
         task?.Command,
         BelongsToSomeoneElse(task, accounts),
-        task is not null && MustDropRights(task, accounts));
+        task is not null && MustDropRights(task, accounts),
+        task is { Enabled: false },
+        task is { Command: { } command } && IsMausTask(task, accounts) && isMissing?.Invoke(command) == true);
+
+    /// <summary>
+    /// Vrai seulement si Windows répond que le fichier n'existe pas. Un accès refusé, une erreur de lecture ou un chemin incomplet
+    /// ne prouvent rien : faux.
+    /// </summary>
+    public static bool IsProgramMissing(string path)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        if (!Path.IsPathFullyQualified(path))
+        {
+            return false;
+        }
+
+        try
+        {
+            File.GetAttributes(path);
+            return false;
+        }
+        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+        {
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            return false;
+        }
+    }
 
     /// <summary>Définition XML de la tâche (format du Planificateur de tâches, enregistrée par <c>schtasks /Create /XML</c>).</summary>
     /// <param name="executable">Chemin complet de MAUS.exe.</param>
@@ -106,7 +142,7 @@ public static class ScheduledAudit
             <Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
               <RegistrationInfo>
                 <Author>{TaskAuthor}</Author>
-                <Description>{E(T("Audit hebdomadaire de MAUS, en lecture seule. MAUS ne s'affiche que s'il trouve un problème rouge. Pour l'arrêter : MAUS, onglet Corrections, « Vos choix »."))}</Description>
+                <Description>{E(T("Audit hebdomadaire de MAUS, en lecture seule. MAUS se signale selon votre choix (par défaut : seulement s'il trouve un problème rouge). Pour l'arrêter : MAUS, Paramètres, onglet « Comportement »."))}</Description>
               </RegistrationInfo>
               <Triggers>
                 <CalendarTrigger>
@@ -227,10 +263,32 @@ public static class ScheduledAudit
     public static IReadOnlyList<Finding> WorthNotifying(IEnumerable<ModuleResult> results) =>
         results.SelectMany(r => r.Findings).Where(f => f.Status == FindingStatus.Problem).ToList();
 
-    /// <summary>Résumé d'un audit sans problème rouge, pour qui a choisi d'être prévenu à chaque fois ; le score est absent s'il est partiel.</summary>
-    public static string SummaryText(int? score) => score is { } value
-        ? T("L'audit de la semaine est terminé : score {0} sur 100, aucun problème rouge.", value)
-        : T("L'audit de la semaine est terminé : aucun problème rouge, mais certains modules n'ont pas pu être vérifiés.");
+    /// <summary>
+    /// Résumé d'un audit sans problème rouge, pour qui a choisi d'être prévenu à chaque fois. Sans score (le cas normal : la tâche
+    /// n'a pas de droits), il dit ce que l'audit a pu lire, et cite les modules en panne seulement s'il y en a.
+    /// </summary>
+    /// <param name="score">Score complet ; <c>null</c> sans droits administrateur, ou si un module n'a pas pu être vérifié.</param>
+    /// <param name="results">Résultats de l'audit, pour citer les modules non vérifiés.</param>
+    public static string SummaryText(int? score, IEnumerable<ModuleResult> results)
+    {
+        if (score is { } value)
+        {
+            return T("L'audit de la semaine est terminé : score {0} sur 100, aucun problème rouge.", value);
+        }
+
+        var failed = UncheckedText([.. Reporting.HealthScore.UncheckedModules(results).Select(m => m.Title)]);
+        return failed is null
+            ? T("L'audit de la semaine est terminé : aucun problème rouge dans ce qui se lit sans droits administrateur.")
+            : T("L'audit de la semaine est terminé : aucun problème rouge dans ce qui a pu être lu.") + Environment.NewLine + failed;
+    }
+
+    /// <summary>Phrase qui cite les modules non vérifiés ; <c>null</c> s'il n'y en a pas.</summary>
+    internal static string? UncheckedText(IReadOnlyList<string> titles) => titles.Count switch
+    {
+        0 => null,
+        1 => T("1 module n'a pas pu être vérifié : {0}.", titles[0]),
+        var count => T("{0} modules n'ont pas pu être vérifiés : {1}.", count, string.Join(", ", titles)),
+    };
 
     /// <summary>
     /// Texte de la notification : combien de problèmes, et les premiers ; puis les modules qui n'ont pas pu être vérifiés
@@ -245,12 +303,7 @@ public static class ScheduledAudit
 
         var text = T("L'audit de la semaine a trouvé {0} problème(s) : {1}{2}", problems.Count,
             string.Join(ListSeparator, problems.Take(3).Select(p => p.Title)), problems.Count > 3 ? "…" : string.Empty);
-        var failed = results is null ? [] : Reporting.HealthScore.UncheckedModules(results);
-        return failed.Count switch
-        {
-            0 => text,
-            1 => text + Environment.NewLine + T("1 module n'a pas pu être vérifié : {0}.", failed[0].Title),
-            var count => text + Environment.NewLine + T("{0} modules n'ont pas pu être vérifiés : {1}.", count, string.Join(", ", failed.Select(f => f.Title))),
-        };
+        var failed = results is null ? null : UncheckedText([.. Reporting.HealthScore.UncheckedModules(results).Select(m => m.Title)]);
+        return failed is null ? text : text + Environment.NewLine + failed;
     }
 }

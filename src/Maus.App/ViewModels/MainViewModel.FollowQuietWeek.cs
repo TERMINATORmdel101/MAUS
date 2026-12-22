@@ -26,28 +26,47 @@ public sealed partial class MainViewModel
 
     public IReadOnlyList<string> QuietWeekNotes => _quietWeek?.Notes ?? [];
 
-    /// <summary>Le réglage n'apparaît qu'après un premier audit : le bouton ne mènerait nulle part avant.</summary>
-    public bool CanOpenQuietWeekSetting => _quietWeek?.State == QuietWeekState.Off && HasAudit;
+    /// <summary>
+    /// Dans « Corrections », le réglage n'apparaît qu'après un premier audit : le bouton ne mènerait nulle part avant, et la note dit
+    /// où le trouver. Que l'audit de la semaine soit activé ou non : c'est aussi là qu'il s'arrête.
+    /// </summary>
+    public bool CanOpenQuietWeekSetting => _quietWeek is not null && HasAudit;
 
     public string QuietWeekSettingNote
     {
         get
         {
-            if (_quietWeek?.State != QuietWeekState.Off)
+            if (_quietWeek is null)
             {
                 return string.Empty;
             }
 
             if (!HasAudit)
             {
-                return T("Ce réglage se trouve dans « Corrections », après un premier audit.");
+                return T("Ce réglage se trouve dans les Paramètres de MAUS, onglet « Comportement ».");
             }
 
-            return ElevationState.Current.IsFull ? string.Empty : T("Ce réglage crée une tâche de Windows : il demande « Toutes les fonctionnalités ».");
+            return _quietWeek.State != QuietWeekState.Off || ElevationState.Current.IsFull ? string.Empty : T("Ce réglage crée une tâche de Windows : il demande « Toutes les fonctionnalités ».");
         }
     }
 
     public bool HasQuietWeekSettingNote => QuietWeekSettingNote.Length > 0;
+
+    private bool _isFixesMoreToolsOpen;
+
+    /// <summary>Volet « Autres outils et réglages » de la page Corrections, où se trouve le réglage.</summary>
+    public bool IsFixesMoreToolsOpen
+    {
+        get => _isFixesMoreToolsOpen;
+        set => SetProperty(ref _isFixesMoreToolsOpen, value);
+    }
+
+    /// <summary>« Voir le réglage » : la page Corrections, son volet ouvert (fermé, il ne contient encore rien à montrer).</summary>
+    internal void OpenQuietWeekSetting()
+    {
+        IsFixesMoreToolsOpen = true;
+        SelectedTab = TabFixes;
+    }
 
     /// <summary>Le bilan est affiché : la carte peut être considérée comme vue.</summary>
     internal bool IsQuietWeekReady => _quietWeek is not null;
@@ -67,9 +86,11 @@ public sealed partial class MainViewModel
         }
 
         var (known, since) = (_quietWeekSinceRead, _quietWeekSince);
+        IReadOnlyList<Maus.Core.Reporting.WeeklyAttempt> attempts = [];
         var (kept, visit, read) = await Task.Run(() =>
         {
             var snapshots = _histories.Snapshots.Load();
+            attempts = _histories.WeeklyAttempts?.Load() ?? [];
             if (known)
             {
                 return (snapshots, since, true);
@@ -87,7 +108,7 @@ public sealed partial class MainViewModel
         _quietWeekSince = visit;
         _quietWeekSinceRead = read;
         _quietWeekShownAt = DateTimeOffset.Now;
-        _quietWeek = QuietWeek.Build(kept, visit, schedule, _quietWeekShownAt);
+        _quietWeek = QuietWeek.Build(kept, visit, schedule, _quietWeekShownAt, attempts);
         foreach (var name in new[] { nameof(QuietWeekHeadline), nameof(QuietWeekPoints), nameof(QuietWeekNotes), nameof(CanOpenQuietWeekSetting), nameof(QuietWeekSettingNote), nameof(HasQuietWeekSettingNote) })
         {
             OnPropertyChanged(name);

@@ -754,7 +754,7 @@ public sealed class EngineChannelTests
         var calls = new List<string>();
         var removal = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
 
-        var reinstall = local.ReinstallAsync(GraphicsCard, @"C:\x", arguments =>
+        var reinstall = local.ReinstallAsync(GraphicsCard, @"C:\x", (arguments, _) =>
         {
             calls.Add(arguments[0]);
             return arguments[0] == "/remove-device" ? removal.Task : Task.FromResult(0);
@@ -774,7 +774,7 @@ public sealed class EngineChannelTests
         using var _1 = local;
         Assert.True(local.FinishBeforeClosing(TimeSpan.Zero));
 
-        var outcome = await local.ReinstallAsync(GraphicsCard, @"C:\x", _ => throw new InvalidOperationException("aucun outil ne doit partir"), _ => { });
+        var outcome = await local.ReinstallAsync(GraphicsCard, @"C:\x", (_, _) => throw new InvalidOperationException("aucun outil ne doit partir"), _ => { });
 
         Assert.False(outcome.Ran);
         Assert.Equal("Action annulée : rien n'a changé.", outcome.Message);

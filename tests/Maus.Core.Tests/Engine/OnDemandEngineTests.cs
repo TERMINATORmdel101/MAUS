@@ -469,6 +469,7 @@ public sealed class OnDemandEngineTests
         using var engine = new OnDemandMausEngine(limited, launcher.StartAsync);
 
         Assert.Null(await engine.SavePreferencesIfRunningAsync(UserPreferences.Default, CancellationToken.None));
+        Assert.Null(await engine.LoadPreferencesIfRunningAsync(CancellationToken.None));
 
         Assert.Equal(0, launcher.Starts);
     }

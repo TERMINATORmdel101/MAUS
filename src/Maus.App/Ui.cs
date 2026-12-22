@@ -408,6 +408,10 @@ public static class Ui
 
     public static string RepairWindowsTip => T("DISM puis SFC, les outils officiels de Microsoft, dans une fenêtre visible. Utile si Windows plante, si des mises à jour échouent ou si l'audit signale des fichiers abîmés.");
 
+    public static string ReviewRepair => T("Revoir l'avancement");
+
+    public static string ReviewRepairTip => T("La réparation de Windows continue. Rouvre la fenêtre qui montre où elle en est.");
+
     public static string NetTestTitle => T("Connexion : latence et stabilité");
 
     public static string NetTestIntro => T("MAUS envoie des « ping » à votre box et à deux serveurs publics très utilisés (Cloudflare 1.1.1.1 et Google 8.8.8.8), pendant une quinzaine de secondes. Aucune donnée personnelle n'est transmise et aucun réglage n'est modifié. Le résultat dit si un souci vient du Wi-Fi ou de la box, ou bien de la ligne.");
@@ -548,7 +552,13 @@ public static class Ui
 
     public static string WeeklyAudit => T("Audit automatique :");
 
+    /// <summary>Titre de la carte dans les Paramètres.</summary>
+    public static string WeeklyAuditTitle => T("Audit automatique chaque semaine");
+
     public static string WeeklyAuditTip => T("Un audit en lecture seule chaque semaine, sans fenêtre ; MAUS se signale selon votre choix (par défaut : seulement un problème rouge). Rien n'est envoyé.");
+
+    /// <summary>Le bandeau et son bouton sont dans la fenêtre principale, et cachés sur l'accueil simple.</summary>
+    public static string WeeklyAuditNeedsRights => T("Ce réglage demande « Toutes les fonctionnalités » : ce bouton est en haut de la fenêtre principale de MAUS. Sur l'accueil simple, cliquez d'abord sur « Plus d'outils ».");
 
     public static string NotificationTitle => T("MAUS a trouvé un problème");
 

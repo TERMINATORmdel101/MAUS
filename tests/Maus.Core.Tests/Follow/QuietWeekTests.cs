@@ -171,6 +171,80 @@ public class QuietWeekTests
     }
 
     [Fact]
+    public void An_audit_cut_short_since_the_visit_is_said_instead_of_no_audit()
+    {
+        var kept = new[] { Weekly(30, Finding("a")) };
+
+        var unfinished = QuietWeek.Build(kept, Now.AddDays(-10), On, Now, [new(Now.AddDays(-3), ["Réparation"])]);
+        Assert.Equal(QuietWeekState.Incomplete, unfinished.State);
+        Assert.DoesNotContain("Aucun audit", unfinished.Headline, StringComparison.Ordinal);
+        Assert.Contains("n'est pas allé au bout", unfinished.Headline, StringComparison.Ordinal);
+        Assert.Contains("1 module n'a pas pu être vérifié : Réparation", unfinished.Headline, StringComparison.Ordinal);
+
+        var interrupted = QuietWeek.Build([], null, On, Now, [new(Now.AddDays(-9)), new(Now.AddDays(-2))]);
+        Assert.Equal(QuietWeekState.Incomplete, interrupted.State);
+        Assert.Contains("2 audits de la semaine ne sont pas allés au bout", interrupted.Headline, StringComparison.Ordinal);
+
+        // Déjà dit à la visite précédente, à une date à venir, ou commencé à l'instant (il tourne peut-être encore).
+        Assert.Equal(QuietWeekState.NoneSince, QuietWeek.Build(kept, Now.AddDays(-3), On, Now, [new(Now.AddDays(-4), ["Réparation"]), new(Now.AddDays(1), ["Réparation"]), new(Now.AddMinutes(-5))]).State);
+    }
+
+    /// <summary>Rien n'en est dit tant qu'il peut encore tourner : la visite faite à ce moment-là ne compte pas comme l'ayant dit.</summary>
+    [Fact]
+    public void An_audit_still_running_at_a_visit_is_said_at_the_next_one()
+    {
+        var kept = new[] { Weekly(30, Finding("a")) };
+        var start = Now.AddDays(-1);
+        var visit = start.AddMinutes(15);
+        WeeklyAttempt cut = new(start);
+        WeeklyAttempt partial = new(start, ["Réparation"], start.AddMinutes(20));
+
+        Assert.Equal(QuietWeekState.NoneSince, QuietWeek.Build(kept, start.AddDays(-3), On, visit, [cut]).State);
+        Assert.Equal(QuietWeekState.Incomplete, QuietWeek.Build(kept, visit, On, Now, [cut]).State);
+        Assert.Equal(QuietWeekState.Incomplete, QuietWeek.Build(kept, visit, On, Now, [partial]).State);
+
+        // Une fois dit, il n'est pas répété à la visite suivante.
+        Assert.Equal(QuietWeekState.NoneSince, QuietWeek.Build(kept, start.AddMinutes(31), On, Now, [cut]).State);
+        Assert.Equal(QuietWeekState.NoneSince, QuietWeek.Build(kept, start.AddMinutes(21), On, Now, [partial]).State);
+    }
+
+    /// <summary>Compté à part : il ne change ni le nombre d'audits comparés, ni la comparaison.</summary>
+    [Fact]
+    public void An_unfinished_audit_never_enters_the_comparison()
+    {
+        var kept = new[] { Weekly(14, Finding("a")), Weekly(7, Finding("a", FindingStatus.Problem)) };
+        var without = QuietWeek.Build(kept, Now.AddDays(-20), On, Now);
+
+        var with = QuietWeek.Build(kept, Now.AddDays(-20), On, Now, [new(Now.AddDays(-10), ["Réparation"])]);
+
+        Assert.Equal(without.Headline, with.Headline);
+        Assert.Equal(without.Points, with.Points);
+        Assert.Contains(with.Notes, n => n.Contains("n'est pas allé au bout", StringComparison.Ordinal));
+        Assert.Contains(QuietWeek.Build(kept[1..], Now.AddDays(-20), On, Now, [new(Now.AddDays(-10), ["Réparation"])]).Notes, n => n.Contains("n'est pas allé au bout", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void A_task_that_no_longer_runs_is_said_with_what_to_do()
+    {
+        var kept = new[] { Weekly(14, Finding("a")), Weekly(7, Finding("a")) };
+        foreach (var (state, expected) in new[] { (On with { Disabled = true }, "désactivé dans le Planificateur"), (On with { ProgramMissing = true }, "introuvable") })
+        {
+            var empty = QuietWeek.Build([], null, state, Now);
+            Assert.Equal(QuietWeekState.Stopped, empty.State);
+            Assert.Contains(expected, empty.Headline, StringComparison.Ordinal);
+            Assert.Contains("« Désactivé »", empty.Headline, StringComparison.Ordinal);
+
+            // Les résumés gardés restent montrés, avec la raison.
+            Assert.Contains(QuietWeek.Build(kept, null, state, Now).Notes, n => n.Contains(expected, StringComparison.Ordinal));
+            Assert.Contains(QuietWeek.Build(kept, Now.AddDays(-3), state, Now).Notes, n => n.Contains(expected, StringComparison.Ordinal));
+        }
+
+        Assert.Null(QuietWeek.StoppedText(On));
+        Assert.Null(QuietWeek.StoppedText(null));
+        Assert.Null(QuietWeek.StoppedText(new ScheduleState(null, null, Disabled: true)));
+    }
+
+    [Fact]
     public void A_long_absence_says_at_least_and_where_the_comparison_starts()
     {
         var kept = Enumerable.Range(1, AuditSnapshotStore.KeepWeekly).Select(w => Weekly(w * 7, Finding("a"))).ToArray();

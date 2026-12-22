@@ -1,5 +1,7 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.Text;
+using System.Text.RegularExpressions;
 
 namespace Maus.Core.Platform;
 
@@ -8,9 +10,19 @@ namespace Maus.Core.Platform;
 /// System32, arguments séparés, aucune fenêtre d'invite qui resterait ouverte avec les droits administrateur. Cesser d'attendre
 /// ne tue pas l'outil : couper DISM ou pnputil en pleine écriture serait pire que le laisser finir.
 /// </summary>
-public static class SystemTool
+public static partial class SystemTool
 {
     private const int MaxLineLength = 4000;
+
+    /// <summary>Avancement écrit par une ligne de DISM ou de SFC (« [==== 45.0% ] ») ; <c>null</c> si elle n'en contient pas.</summary>
+    public static double? Percent(string line) =>
+        PercentPattern().Match(line) is { Success: true } percent
+        && double.TryParse(percent.Groups[1].Value.Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out var value) && value <= 100
+            ? value
+            : null;
+
+    [GeneratedRegex(@"(\d{1,3}(?:[.,]\d+)?)\s*%", RegexOptions.CultureInvariant)]
+    private static partial Regex PercentPattern();
 
     public static string PathOf(string fileName) => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), fileName);
 

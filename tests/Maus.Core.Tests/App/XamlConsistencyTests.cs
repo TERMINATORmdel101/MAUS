@@ -1,5 +1,6 @@
 using System.Runtime.CompilerServices;
 using System.Text.RegularExpressions;
+using System.Xml.Linq;
 
 namespace Maus.Core.Tests.App;
 
@@ -95,6 +96,28 @@ public partial class XamlConsistencyTests
         // Sans la propriété posée sur l'élément, WPF ne prévient jamais le mécanisme : le message n'apparaîtrait pas.
         var notWatched = XamlFiles().Where(f => NotExplained().IsMatch(File.ReadAllText(f))).Select(Path.GetFileName).ToList();
         Assert.True(notWatched.Count == 0, "Sans WhyDisabled.Explain : " + string.Join(", ", notWatched));
+    }
+
+    [Theory]
+    [InlineData("Row")]
+    [InlineData("Column")]
+    public void Every_grid_place_exists(string axis)
+    {
+        // Au-delà de la dernière ligne ou colonne, WPF y ramène l'élément sans rien dire : il recouvre celui qui s'y trouve.
+        var offenders = new List<string>();
+        foreach (var file in XamlFiles())
+        {
+            foreach (var grid in XDocument.Load(file, LoadOptions.SetLineInfo).Descendants().Where(e => e.Name.LocalName == "Grid"))
+            {
+                var defined = grid.Elements().FirstOrDefault(e => e.Name.LocalName == $"Grid.{axis}Definitions")?.Elements().Count()
+                    ?? grid.Attribute($"{axis}Definitions")?.Value.Split(',').Length ?? 0;
+                offenders.AddRange(grid.Elements()
+                    .Where(child => int.TryParse(child.Attribute($"Grid.{axis}")?.Value, out var place) && place >= Math.Max(1, defined))
+                    .Select(child => $"{Path.GetFileName(file)}:{((System.Xml.IXmlLineInfo)child).LineNumber}"));
+            }
+        }
+
+        Assert.True(offenders.Count == 0, $"Grid.{axis} au-delà de la grille : " + string.Join(", ", offenders));
     }
 
     [Fact]

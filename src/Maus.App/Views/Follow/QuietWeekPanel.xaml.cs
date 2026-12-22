@@ -76,9 +76,11 @@ public partial class QuietWeekPanel : UserControl
             return;
         }
 
-        view.SelectedTab = MainViewModel.TabFixes;
+        view.OpenQuietWeekSetting();
         window.Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () =>
         {
+            // Le volet vient de s'ouvrir : WPF ne construit son contenu qu'à la mise en page.
+            window.UpdateLayout();
             if (FindSetting(window, view) is { } setting)
             {
                 setting.BringIntoView();

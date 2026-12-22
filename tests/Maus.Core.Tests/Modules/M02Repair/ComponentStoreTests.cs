@@ -78,7 +78,7 @@ public class RepairConsoleTests
         var runs = new List<string>();
 
         var message = await RepairConsole.RunAsync(
-            (tool, arguments, _) =>
+            (tool, arguments, _, _) =>
             {
                 runs.Add(tool + " " + string.Join(' ', arguments));
                 return Task.FromResult(tool == "Dism.exe" ? 87 : 0);
@@ -87,6 +87,46 @@ public class RepairConsoleTests
 
         Assert.Equal(["Dism.exe /Online /Cleanup-Image /RestoreHealth", "sfc.exe /scannow"], runs);
         Assert.Contains("87", message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task The_result_keeps_what_each_tool_says_after_its_last_percentage()
+    {
+        var shown = new List<string>();
+
+        var message = await RepairConsole.RunAsync(
+            (tool, _, _, line) =>
+            {
+                string[] written = tool == "Dism.exe"
+                    ? ["Version de l'image", "[====  45.0%  ]", "[====100.0%====]", "L'opération de restauration a réussi."]
+                    : ["Début de l'analyse", "Vérification 100% terminée.", "Des fichiers endommagés n'ont pas pu être réparés.", @"Détails dans le journal CBS.log."];
+                foreach (var text in written)
+                {
+                    line(text);
+                }
+
+                return Task.FromResult(0);
+            },
+            shown.Add);
+
+        Assert.Contains("DISM : L'opération de restauration a réussi.", message, StringComparison.Ordinal);
+        Assert.Contains("SFC : Des fichiers endommagés n'ont pas pu être réparés. Détails dans le journal CBS.log.", message, StringComparison.Ordinal);
+        Assert.DoesNotContain("%", message, StringComparison.Ordinal);
+        Assert.DoesNotContain("Début de l'analyse", message, StringComparison.Ordinal);
+
+        // Ce résultat se lit dans un onglet, loin de la fenêtre de suivi, qui reçoit toujours toutes les lignes.
+        Assert.DoesNotContain("ci-dessus", message, StringComparison.Ordinal);
+        Assert.DoesNotContain("cette fenêtre", message, StringComparison.Ordinal);
+        Assert.Contains("[====  45.0%  ]", shown);
+        Assert.Contains("Début de l'analyse", shown);
+    }
+
+    [Fact]
+    public async Task A_tool_that_writes_nothing_is_said_so()
+    {
+        var message = await RepairConsole.RunAsync((_, _, _, _) => Task.FromResult(0), _ => { });
+
+        Assert.Contains("SFC n'a écrit aucun message", message, StringComparison.Ordinal);
     }
 
     [Fact]

@@ -698,6 +698,33 @@ public sealed class MainViewModelTests
         Assert.Equal(["mine"], reverted.Select(r => r.Id));
     });
 
+    /// <summary>La réparation de Windows peut finir pendant une annulation : son résultat reste dans le compte rendu.</summary>
+    [Fact]
+    public void The_result_of_a_repair_that_ends_during_an_undo_stays_in_its_report() => UiThread.Run(async () =>
+    {
+        const string Verdict = "SFC : aucun fichier abîmé.";
+        using var bench = new TestBench();
+        bench.Sessions.Add(Session("mine", DateTime.Today.AddHours(12)));
+        AnswerReverts(bench);
+        var revert = bench.Fake.Answers["RevertAsync"];
+        var repair = new TaskCompletionSource<ToolOutcome>();
+        bench.Fake.Answers["RunToolAsync"] = _ => repair.Task;
+        await bench.ViewModel.RunAuditAsync();
+        bench.ViewModel.RepairWindowsCommand.Execute(null);
+        bench.Fake.Answers["RevertAsync"] = args =>
+        {
+            Assert.True(bench.ViewModel.IsWriting);
+            repair.SetResult(new ToolOutcome(true, Verdict));
+            return revert(args);
+        };
+
+        await bench.ViewModel.RevertTodayAsync();
+        await Task.Delay(50);
+
+        Assert.StartsWith("Annulation", bench.ViewModel.FixReport, StringComparison.Ordinal);
+        Assert.Equal(2, bench.ViewModel.FixReport.Split(Verdict).Length);
+    });
+
     [Fact]
     public void A_weekly_task_of_another_account_is_shown_and_never_changed_without_asking() => UiThread.Run(async () =>
     {
@@ -720,6 +747,80 @@ public sealed class MainViewModelTests
 
         Assert.Contains("autre compte", bench.Questions[0].Message, StringComparison.Ordinal);
         Assert.DoesNotContain("SetScheduleAsync", bench.Fake.Calls);
+    });
+
+    private static async Task Until(Func<bool> done)
+    {
+        for (var i = 0; i < 200 && !done(); i++)
+        {
+            await Task.Delay(10);
+        }
+    }
+
+    /// <summary>La tâche d'un autre compte ne se voit qu'avec les droits : elle est relue avant la question, pas seulement après l'audit.</summary>
+    [Fact]
+    public void The_weekly_task_is_read_again_before_it_is_replaced() => UiThread.Run(async () =>
+    {
+        using var bench = new TestBench();
+        await bench.ViewModel.LoadWeeklySettingsAsync();
+        Assert.False(bench.ViewModel.HasScheduleNotice);
+        bench.Fake.Answers["GetScheduleAsync"] = _ => new ScheduleState(DayOfWeek.Monday, "maus.exe", OfAnotherAccount: true);
+        bench.Answer = (_, _) => false;
+
+        bench.ViewModel.ScheduleChoice = bench.ViewModel.ScheduleOptions.Single(o => o.Value == DayOfWeek.Friday);
+        await Until(() => bench.ViewModel.HasScheduleNotice);
+
+        Assert.Contains("autre compte", Assert.Single(bench.Questions).Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("SetScheduleAsync", bench.Fake.Calls);
+    });
+
+    [Fact]
+    public void A_weekly_task_that_cannot_be_read_is_not_replaced() => UiThread.Run(async () =>
+    {
+        using var bench = new TestBench();
+        await bench.ViewModel.LoadWeeklySettingsAsync();
+        Assert.True(bench.ViewModel.IsScheduleRead);
+        bench.Fake.Answers["GetScheduleAsync"] = _ => new EngineException("moteur absent");
+
+        bench.ViewModel.ScheduleChoice = bench.ViewModel.ScheduleOptions.Single(o => o.Value == DayOfWeek.Friday);
+        await Until(() => !bench.ViewModel.IsScheduleRead);
+
+        Assert.False(bench.ViewModel.IsScheduleRead);
+        Assert.Contains("n'a pas pu être modifié", bench.ViewModel.ScheduleResult, StringComparison.Ordinal);
+        Assert.DoesNotContain("SetScheduleAsync", bench.Fake.Calls);
+    });
+
+    [Fact]
+    public void A_disabled_weekly_task_is_said_next_to_its_list_and_never_offered_for_a_move() => UiThread.Run(async () =>
+    {
+        using var bench = new TestBench();
+        bench.ViewModel.CurrentExecutable = NewStoreFolder;
+        bench.Fake.Answers["GetScheduleAsync"] = _ => new ScheduleState(DayOfWeek.Monday, OldStoreFolder, Disabled: true, ProgramMissing: true);
+
+        await bench.ViewModel.CheckScheduleAtOpeningAsync();
+
+        Assert.True(bench.ViewModel.HasScheduleNotice);
+        Assert.Contains("désactivé dans le Planificateur", bench.ViewModel.ScheduleNotice, StringComparison.Ordinal);
+        Assert.False(bench.ViewModel.IsScheduleOutdated);
+
+        // Ses anciens droits restent signalés ; la question dit alors qu'elle sera de nouveau active.
+        bench.Fake.Answers["GetScheduleAsync"] = _ => new ScheduleState(DayOfWeek.Monday, NewStoreFolder, KeepsOldRights: true, Disabled: true);
+        bench.Answer = (_, _) => false;
+        await bench.ViewModel.CheckScheduleAtOpeningAsync();
+        Assert.True(bench.ViewModel.IsScheduleOutdated);
+        bench.ViewModel.MoveScheduleCommand.Execute(null);
+        Assert.Contains("de nouveau active", Assert.Single(bench.Questions).Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("SetScheduleAsync", bench.Fake.Calls);
+    });
+
+    /// <summary>La tâche tourne sans droits administrateur : elle n'a pas de score à promettre.</summary>
+    [Fact]
+    public void No_weekly_notification_choice_promises_a_score() => UiThread.Run(() =>
+    {
+        using var bench = new TestBench();
+
+        Assert.DoesNotContain(bench.ViewModel.WeeklyNotificationOptions, o => o.Label.Contains("score", StringComparison.OrdinalIgnoreCase));
+        return Task.CompletedTask;
     });
 
     private static JournalSession WithSensitiveValue(string id)

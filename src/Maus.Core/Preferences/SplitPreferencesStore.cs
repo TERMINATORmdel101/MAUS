@@ -17,6 +17,9 @@ public interface IMachinePreferences
     /// <summary>Lit les choix protégés ; peut demander l'autorisation administrateur si <see cref="IsAvailable"/> est faux.</summary>
     UserPreferences Load();
 
+    /// <summary>Comme <see cref="Load"/>, mais jamais d'autorisation : <c>null</c> si le moteur ne tourne pas, ou vient de s'arrêter.</summary>
+    UserPreferences? LoadIfRunning() => IsAvailable ? Load() : null;
+
     /// <summary>Enregistre les choix protégés ; peut demander l'autorisation administrateur.</summary>
     void Save(UserPreferences preferences);
 
@@ -56,8 +59,8 @@ public sealed class SplitPreferencesStore(IPreferencesStore user, IMachinePrefer
     public PreferencesFileState State => user is FilePreferencesStore files ? files.State : PreferencesFileState.Read;
 
     /// <summary>
-    /// Le moteur n'est appelé que si ses choix ne sont pas encore connus : il est seul à les écrire, par <see cref="Save"/>, et
-    /// <see cref="Refresh"/> les relit à chaque démarrage du moteur.
+    /// Le moteur n'est appelé que si ses choix ne sont pas encore connus : <see cref="Refresh"/> les relit à chaque démarrage du
+    /// moteur, et <see cref="Save"/> juste avant d'écrire (un autre compte ou la ligne de commande a pu les changer entre-temps).
     /// </summary>
     public UserPreferences Load()
     {
@@ -84,13 +87,21 @@ public sealed class SplitPreferencesStore(IPreferencesStore user, IMachinePrefer
         lock (_saves)
         {
             // Les choix protégés ne s'écrivent que s'ils changent (autorisation demandée au besoin) ; moteur déjà en marche :
-            // tout est recopié, pour que l'audit de la semaine parle la même langue que l'interface.
+            // tout est recopié, pour que l'audit de la semaine parle la même langue que l'interface. Ils sont relus juste avant, et
+            // seul ce qui change ici y est changé : une marque posée depuis un autre compte reste. Moteur arrêté et rien à y
+            // changer : rien n'est relu, Windows demanderait une autorisation.
             var baseline = Known() ?? user.Load();
             var unchanged = SameMachineChoices(preferences, baseline);
             if (machine.IsAvailable || !unchanged)
             {
                 try
                 {
+                    if ((unchanged ? machine.LoadIfRunning() : machine.Load()) is { } stored)
+                    {
+                        preferences = WithMachineChoices(preferences, Merged(stored, baseline, preferences));
+                        baseline = stored;
+                    }
+
                     if (unchanged)
                     {
                         machine.CopyIfRunning(preferences);
@@ -156,6 +167,32 @@ public sealed class SplitPreferencesStore(IPreferencesStore user, IMachinePrefer
         {
             // Recopie manquée : elle sera refaite au prochain lancement.
         }
+    }
+
+    /// <summary>Les choix protégés du fichier, où seul ce qui a changé de <paramref name="before"/> à <paramref name="after"/> est changé.</summary>
+    private static UserPreferences Merged(UserPreferences stored, UserPreferences before, UserPreferences after)
+    {
+        if (SameMachineChoices(stored, before))
+        {
+            return after;
+        }
+
+        var added = after.Acknowledged.Except(before.Acknowledged).ToList();
+        var removed = before.Acknowledged.Except(after.Acknowledged).ToHashSet();
+        return stored with
+        {
+            GameBarProfile = after.GameBarProfile == before.GameBarProfile ? stored.GameBarProfile : after.GameBarProfile,
+            LaptopPower = after.LaptopPower == before.LaptopPower ? stored.LaptopPower : after.LaptopPower,
+            WeeklyNotification = after.WeeklyNotification == before.WeeklyNotification ? stored.WeeklyNotification : after.WeeklyNotification,
+
+            // Une seule marque par constat : celle qui vient d'être posée remplace l'ancienne, comme dans UserPreferences.Acknowledge.
+            Acknowledged = [.. stored.Acknowledged.Where(mark => !removed.Contains(mark) && !added.Exists(a => a.FindingId == mark.FindingId)), .. added],
+            SkippedModules =
+            [
+                .. stored.SkippedModules.Where(id => after.SkippedModules.Contains(id) || !before.SkippedModules.Contains(id)),
+                .. after.SkippedModules.Except(before.SkippedModules).Except(stored.SkippedModules),
+            ],
+        };
     }
 
     private static UserPreferences WithMachineChoices(UserPreferences display, UserPreferences protectedChoices) => display with

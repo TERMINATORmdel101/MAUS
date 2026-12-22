@@ -17,6 +17,9 @@ public sealed partial class MainViewModel
     /// <summary>La tâche à remettre en place a encore les droits d'une version précédente, sans être sur un ancien dossier.</summary>
     private bool _outdatedRightsOnly;
 
+    /// <summary>La tâche à remettre en place est désactivée dans le Planificateur : la recréer la remettrait en marche, la question le dit.</summary>
+    private bool _outdatedDisabled;
+
     /// <summary>Désactivé (par défaut) ou un jour de la semaine, à midi.</summary>
     public IReadOnlyList<ChoiceOption<DayOfWeek?>> ScheduleOptions { get; } =
     [
@@ -33,8 +36,8 @@ public sealed partial class MainViewModel
     public IReadOnlyList<ChoiceOption<Maus.Core.Preferences.WeeklyNotification>> WeeklyNotificationOptions { get; } =
     [
         new(T("Seulement si un problème rouge est trouvé (recommandé)"), Maus.Core.Preferences.WeeklyNotification.RedOnly),
-        new(T("À chaque audit, avec le score"), Maus.Core.Preferences.WeeklyNotification.Always),
-        new(T("Jamais (le score reste dans l'historique)"), Maus.Core.Preferences.WeeklyNotification.Never),
+        new(T("À chaque audit, avec un résumé"), Maus.Core.Preferences.WeeklyNotification.Always),
+        new(T("Jamais (voir la page Suivi)"), Maus.Core.Preferences.WeeklyNotification.Never),
     ];
 
     /// <summary>Dernière valeur connue : la lire par le moteur bloquerait le fil de l'interface à chaque affichage.</summary>
@@ -64,7 +67,7 @@ public sealed partial class MainViewModel
     {
         try
         {
-            await UpdatePreferencesAsync(p => p with { WeeklyNotification = level });
+            ScheduleResult = await UpdatePreferencesAsync(p => p with { WeeklyNotification = level }) ? string.Empty : StatusText;
         }
         finally
         {
@@ -72,14 +75,41 @@ public sealed partial class MainViewModel
         }
     }
 
-    /// <summary>La tâche de la semaine, unique sur le PC, a été posée par un autre compte : ce choix-ci la remplacerait.</summary>
-    private bool _scheduleOfAnotherAccount;
+    /// <summary>La tâche telle qu'elle a été lue en dernier ; <c>null</c> avant la première lecture, ou si la dernière a échoué.</summary>
+    private Maus.Core.Engine.Broker.ScheduleState? _schedule;
 
-    public bool HasScheduleNotice => _scheduleOfAnotherAccount;
+    /// <summary>L'état de la tâche est connu : avant, la liste dirait « Désactivé » sans l'avoir lu.</summary>
+    public bool IsScheduleRead => _schedule is not null;
 
-    public string? ScheduleNotice => _scheduleOfAnotherAccount
+    public bool HasScheduleNotice => ScheduleNotice is not null;
+
+    /// <summary>À côté de la liste : la tâche est celle d'un autre compte (ce choix-ci la remplacerait), ou elle ne se lance plus.</summary>
+    public string? ScheduleNotice => _schedule is { OfAnotherAccount: true }
         ? T("L'audit automatique actuel n'a pas été programmé depuis ce compte : il tourne pour un autre compte de ce PC.")
-        : null;
+        : Maus.Core.Follow.QuietWeek.StoppedText(_schedule);
+
+    private string _scheduleResult = string.Empty;
+
+    /// <summary>Résultat du dernier changement, répété dans les Paramètres : la barre d'état de la fenêtre principale ne s'y voit pas.</summary>
+    public string ScheduleResult
+    {
+        get => _scheduleResult;
+        private set
+        {
+            if (SetProperty(ref _scheduleResult, value))
+            {
+                OnPropertyChanged(nameof(HasScheduleResult));
+            }
+        }
+    }
+
+    public bool HasScheduleResult => ScheduleResult.Length > 0;
+
+    private void SayScheduleResult(string text)
+    {
+        StatusText = text;
+        ScheduleResult = text;
+    }
 
     public ChoiceOption<DayOfWeek?> ScheduleChoice
     {
@@ -91,7 +121,7 @@ public sealed partial class MainViewModel
                 return;
             }
 
-            ChangeScheduleAsync(value).Forget("audit hebdomadaire : changement", ex => StatusText = T("L'audit automatique n'a pas pu être modifié : {0}", Maus.Core.Diagnostics.ErrorText.For(ex)));
+            ChangeScheduleAsync(value).Forget("audit hebdomadaire : changement", ex => SayScheduleResult(T("L'audit automatique n'a pas pu être modifié : {0}", Maus.Core.Diagnostics.ErrorText.For(ex))));
         }
     }
 
@@ -134,18 +164,43 @@ public sealed partial class MainViewModel
         }
     }
 
-    /// <summary>Lit l'état réel de la tâche (elle peut avoir été retirée dans le Planificateur de tâches).</summary>
+    /// <summary>Paramètres ouverts : relit la tâche et le choix de notification, sans rien demander ni rien changer.</summary>
+    internal async Task LoadWeeklySettingsAsync()
+    {
+        ScheduleResult = string.Empty;
+        ShowWeeklyNotification(await Task.Run(() => PreferencesStore.Load().WeeklyNotification));
+        await LoadScheduleAsync();
+    }
+
+    /// <summary>Lit l'état réel de la tâche (elle peut avoir été retirée ou désactivée dans le Planificateur de tâches).</summary>
     private async Task LoadScheduleAsync()
     {
-        var state = await Engine.GetScheduleAsync(CancellationToken.None);
+        Maus.Core.Engine.Broker.ScheduleState state;
+        try
+        {
+            state = await Engine.GetScheduleAsync(CancellationToken.None);
+            _schedule = state;
+        }
+        catch
+        {
+            _schedule = null;
+            throw;
+        }
+        finally
+        {
+            OnPropertyChanged(nameof(IsScheduleRead));
+            OnPropertyChanged(nameof(ScheduleNotice));
+            OnPropertyChanged(nameof(HasScheduleNotice));
+        }
+
         var day = state.Day;
-        _scheduleOfAnotherAccount = state.OfAnotherAccount;
-        OnPropertyChanged(nameof(ScheduleNotice));
-        OnPropertyChanged(nameof(HasScheduleNotice));
-        // La tâche d'un autre compte n'est jamais proposée ici : la remplacer passe par la liste, qui le dit.
-        var oldFolder = state is { Command: { } command } && ScheduledAudit.IsOlderStoreFolder(command, CurrentExecutable);
+
+        // La tâche d'un autre compte n'est jamais proposée ici : la remplacer passe par la liste, qui le dit. Une tâche désactivée
+        // non plus pour son dossier : elle l'a peut-être été exprès.
+        var oldFolder = state is { Command: { } command, Disabled: false } && ScheduledAudit.IsOlderStoreFolder(command, CurrentExecutable);
         _outdatedDay = state is { Day: { } taskDay, OfAnotherAccount: false } && (oldFolder || state.KeepsOldRights) ? taskDay : null;
         _outdatedRightsOnly = _outdatedDay is not null && !oldFolder;
+        _outdatedDisabled = state.Disabled;
         OnPropertyChanged(nameof(IsScheduleOutdated));
         OnPropertyChanged(nameof(ScheduleOutdatedText));
         _loadingSchedule = true;
@@ -171,6 +226,11 @@ public sealed partial class MainViewModel
         var question = _outdatedRightsOnly
             ? T("La tâche de l'audit de la semaine a encore les droits administrateur que lui donnait une version précédente de MAUS. MAUS va la recréer sur cette version, le même jour et sans ces droits. Windows peut demander votre autorisation.")
             : T("La tâche de l'audit de la semaine pointe encore vers le dossier de l'ancienne version de MAUS. MAUS va la recréer sur cette version, le même jour et sans droits administrateur. Windows peut demander votre autorisation.");
+        if (_outdatedDisabled)
+        {
+            question += " " + T("Cette tâche est désactivée dans le Planificateur de tâches : elle sera de nouveau active.");
+        }
+
         if (!Confirm(T("Audit automatique chaque semaine ?"), Maus.Core.Reporting.ConfirmationText.Build(question, undo: T("choisissez « Désactivé » dans la même liste : la tâche est retirée du Planificateur."))))
         {
             return;
@@ -194,16 +254,24 @@ public sealed partial class MainViewModel
 
     private async Task ChangeScheduleAsync(ChoiceOption<DayOfWeek?> choice)
     {
+        ScheduleResult = string.Empty;
         try
         {
-            if (_scheduleOfAnotherAccount
+            // Relue avec les droits juste avant de demander : sans eux, Windows dit absente la tâche d'un autre compte. Le moteur
+            // tourne déjà, sinon la liste est grisée ; s'il vient de s'arrêter, c'est lui qui repart, ce choix en a besoin.
+            if (EngineHost.OnDemand is { } onDemand)
+            {
+                await onDemand.EnsureElevatedAsync(CancellationToken.None);
+            }
+
+            if ((await Engine.GetScheduleAsync(CancellationToken.None)).OfAnotherAccount
                 && !Confirm(T("Tâche d'un autre compte"), T("L'audit automatique actuel n'a pas été programmé depuis ce compte : Windows n'en garde qu'un par PC. Si vous continuez, il sera remplacé ou retiré, et l'autre compte n'aura plus le sien.") + Environment.NewLine + T("Continuer ?")))
             {
                 return;
             }
 
             if (choice.Value is not null
-                && !Confirm(T("Audit automatique chaque semaine ?"), Maus.Core.Reporting.ConfirmationText.Build(T("MAUS va créer une tâche dans le Planificateur de tâches de Windows (« {0} ») : si vous êtes connecté à ce moment-là (sinon à la prochaine occasion), MAUS fait un audit en lecture seule, sans fenêtre, en priorité basse et sans réseau : il lit ce que Windows Update a déjà trouvé, et la liste des logiciels à mettre à jour attend votre prochain audit. Il ne s'affiche que s'il trouve un problème rouge. Rien n'est envoyé. Vous pouvez l'arrêter ici à tout moment.", choice.Label), undo: T("choisissez « Désactivé » dans la même liste : la tâche est retirée du Planificateur."))))
+                && !Confirm(T("Audit automatique chaque semaine ?"), Maus.Core.Reporting.ConfirmationText.Build(T("MAUS va créer une tâche dans le Planificateur de tâches de Windows (« {0} ») : si vous êtes connecté à ce moment-là (sinon à la prochaine occasion), MAUS fait un audit en lecture seule, sans fenêtre, en priorité basse et sans réseau : il lit ce que Windows Update a déjà trouvé, et la liste des logiciels à mettre à jour attend votre prochain audit. À la fin, il se signale selon votre choix dans « Prévenir après l'audit » (par défaut : seulement s'il trouve un problème rouge). Rien n'est envoyé. Vous pouvez l'arrêter ici à tout moment.", choice.Label), undo: T("choisissez « Désactivé » dans la même liste : la tâche est retirée du Planificateur."))))
             {
                 return;
             }
@@ -211,17 +279,17 @@ public sealed partial class MainViewModel
             var error = await Engine.SetScheduleAsync(choice.Value, CancellationToken.None);
             if (choice.Value is not null)
             {
-                StatusText = error is null ? T("Audit automatique programmé (« {0} »).", choice.Label) : T("La tâche n'a pas pu être créée : {0}", error);
+                SayScheduleResult(error is null ? T("Audit automatique programmé (« {0} »).", choice.Label) : T("La tâche n'a pas pu être créée : {0}", error));
             }
             else
             {
-                StatusText = error is null ? T("Audit automatique arrêté : la tâche planifiée a été retirée.") : T("La tâche n'a pas pu être retirée : {0}", error);
+                SayScheduleResult(error is null ? T("Audit automatique arrêté : la tâche planifiée a été retirée.") : T("La tâche n'a pas pu être retirée : {0}", error));
             }
         }
         catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException or InvalidOperationException
             or System.ComponentModel.Win32Exception or System.Security.SecurityException or Maus.Core.Engine.Broker.EngineException)
         {
-            StatusText = T("L'audit automatique n'a pas pu être modifié : {0}", Maus.Core.Diagnostics.ErrorText.For(ex));
+            SayScheduleResult(T("L'audit automatique n'a pas pu être modifié : {0}", Maus.Core.Diagnostics.ErrorText.For(ex)));
         }
         finally
         {

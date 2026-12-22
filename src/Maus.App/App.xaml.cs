@@ -319,7 +319,7 @@ public partial class App : Application
             return answer;
         }
 
-        Views.QuestionWindow.Inform("MAUS", Texts.T("Un autre MAUS, ouvert en administrateur, est en cours d'exécution, mais sans fenêtre : il démarre, ou il finit de se fermer. Rouvrez MAUS dans un instant. Si ce message revient, redémarrez le PC."), Views.QuestionTone.Warning);
+        WarnOfWindowlessInstance();
         return false;
     }
 
@@ -347,6 +347,14 @@ public partial class App : Application
         {
             return true;
         }
+    }
+
+    /// <summary>Un autre MAUS garde le verrou, sans fenêtre, et MAUS ne peut pas le fermer : le dire, plutôt qu'un lancement sans effet visible.</summary>
+    private static void WarnOfWindowlessInstance()
+    {
+        Breadcrumbs.Add("ouverture : un autre MAUS sans fenêtre garde le verrou");
+        AppearanceManager.Apply(UserPreferences.Default);
+        Views.QuestionWindow.Inform(Texts.T("Un autre MAUS est déjà ouvert"), Texts.T("Un autre MAUS tourne encore, sans fenêtre. Attendez quelques secondes, puis relancez MAUS. Si ce message revient, fermez l'autre MAUS dans le Gestionnaire des tâches ou redémarrez le PC."), Views.QuestionTone.Warning);
     }
 
     /// <summary>
@@ -439,7 +447,18 @@ public partial class App : Application
         }
 
         Maus.Core.Platform.SingleInstance.CloseWindowlessOthers();
-        return TryTakeLock(TimeSpan.FromSeconds(10));
+        if (TryTakeLock(TimeSpan.FromSeconds(10)))
+        {
+            return true;
+        }
+
+        // Windows n'a pas pu l'arrêter (bloqué dans un pilote, par exemple) : le dire, plutôt qu'un lancement sans effet visible.
+        if (!Maus.Core.Platform.SingleInstance.BringExistingToFront())
+        {
+            WarnOfWindowlessInstance();
+        }
+
+        return false;
     }
 
     /// <summary>Windows s'arrête, redémarre ou ferme la session : MAUS se ferme sans poser de question.</summary>
@@ -598,6 +617,11 @@ public partial class App : Application
                 return;
             }
 
+            // Noté dès le début : un audit coupé (PC éteint, erreur) laisse cette trace, que la page Suivi sait dire.
+            var startedAt = DateTimeOffset.Now;
+            var attempts = Maus.Core.Reporting.WeeklyAttempts.CreateDefault();
+            await Task.Run(() => attempts.Start(startedAt));
+
             // Personne n'a cliqué : aucun accès réseau (Windows Update lu d'après sa dernière recherche, pas de liste winget).
             var preferences = ScheduledAuditPreferences();
             var context = await Task.Run(() => AuditContext.CreateDefault().WithoutNetwork().WithPreferences(preferences));
@@ -637,6 +661,8 @@ public partial class App : Application
                 });
             }
 
+            await Task.Run(() => attempts.Finish(startedAt, DateTimeOffset.Now, [.. Maus.Core.Reporting.HealthScore.UncheckedModules(results).Select(m => m.Title)]));
+
             // Le carnet de santé note ce qui se lit sans droits ; rien de lisible, pas de ligne.
             await Task.Run(() =>
             {
@@ -660,7 +686,7 @@ public partial class App : Application
 
             // Le score n'est cité que s'il est complet (même règle que l'historique).
             int? score = complete && Maus.Core.Reporting.HealthScore.UncheckedModules(results).Count == 0 ? Maus.Core.Reporting.HealthScore.Compute(results) : null;
-            var text = problems.Count == 0 ? ScheduledAudit.SummaryText(score)
+            var text = problems.Count == 0 ? ScheduledAudit.SummaryText(score, results)
                 : (score is { } value ? Texts.T("Score : {0} sur 100.", value) + Environment.NewLine : string.Empty) + ScheduledAudit.NotificationText(problems, results);
             var notification = new Views.NotificationWindow(problems.Count == 0 ? Ui.WeeklyAuditDoneTitle : Ui.NotificationTitle, text);
             // Écrite avant d'afficher : Windows arrête la tâche au bout de 30 minutes, sans laisser le temps de l'écrire ensuite.

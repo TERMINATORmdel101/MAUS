@@ -442,6 +442,7 @@ public sealed partial class MainViewModel
         }
         finally
         {
+            RestoreRepairResult();
             _reverting = false;
             _onlyVerifying = false;
         }
@@ -555,6 +556,7 @@ public sealed partial class MainViewModel
         }
         finally
         {
+            RestoreRepairResult();
             _reverting = false;
             _onlyVerifying = false;
         }

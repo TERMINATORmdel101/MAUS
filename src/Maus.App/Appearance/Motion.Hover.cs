@@ -250,7 +250,10 @@ public static partial class Motion
         EventManager.RegisterClassHandler(typeof(FrameworkContentElement), ToolTipService.ToolTipOpeningEvent, new ToolTipEventHandler(OnHelpOpening));
     }
 
-    private static void OnHelpOpening(object sender, ToolTipEventArgs e) => e.Handled = !HelpTips;
+    private static void OnHelpOpening(object sender, ToolTipEventArgs e) => e.Handled = IsHelpHidden(sender);
+
+    /// <summary>Messages d'aide coupés : ils ne s'ouvrent pas, sauf la raison d'un élément gris, qui n'est écrite nulle part ailleurs.</summary>
+    internal static bool IsHelpHidden(object element) => !HelpTips && !WhyDisabled.IsShownBy(element);
 
     /// <summary>Fait apparaître une valeur dessinée (courbe) de gauche à droite, de 0 à 1.</summary>
     internal static void Reveal(IAnimatable element, DependencyProperty property)

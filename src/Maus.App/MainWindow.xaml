@@ -1077,7 +1077,7 @@
                         <Button Style="{StaticResource SoftButton}" Content="{x:Static app:Ui.RestartExplorer}" Margin="0,4,0,6" HorizontalAlignment="Left" Command="{Binding RestartExplorerCommand}"
                                     Visibility="{Binding NeedsExplorerRestart, Converter={StaticResource BoolToVisibility}}" ToolTip="{x:Static app:Ui.RestartExplorerTip}"
                                     Background="{DynamicResource PastelSand}" BorderBrush="{DynamicResource PastelSandStroke}" />
-                        <Expander Style="{StaticResource QuietExpander}" Header="{x:Static app:Ui.FixesMoreTools}" Margin="0,4,0,8">
+                        <Expander Style="{StaticResource QuietExpander}" Header="{x:Static app:Ui.FixesMoreTools}" IsExpanded="{Binding IsFixesMoreToolsOpen}" Margin="0,4,0,8">
                             <StackPanel>
 <TextBlock Text="{x:Static app:Ui.OtherTools}" Style="{StaticResource ZoneTitle}" Foreground="{DynamicResource PastelLilacInk}" />
                         <WrapPanel>
@@ -1086,6 +1086,9 @@
                                     Background="{DynamicResource PastelLilac}" BorderBrush="{DynamicResource PastelLilacStroke}" />
                             <Button Style="{StaticResource SoftButton}" Content="{x:Static app:Ui.RepairWindows}" Margin="0,0,8,6" Command="{Binding RepairWindowsCommand}"
                                     ToolTip="{x:Static app:Ui.RepairWindowsTip}" appearance:WhyDisabled.Explain="True" IsEnabled="{Binding Source={x:Static vm:ElevationState.Current}, Path=IsFull, Mode=OneWay}"
+                                    Background="{DynamicResource PastelLilac}" BorderBrush="{DynamicResource PastelLilacStroke}" />
+                            <Button Style="{StaticResource SoftButton}" Content="{x:Static app:Ui.ReviewRepair}" Margin="0,0,8,6" Command="{Binding ReviewRepairCommand}"
+                                    ToolTip="{x:Static app:Ui.ReviewRepairTip}" Visibility="{Binding CanReviewRepair, Converter={StaticResource BoolToVisibility}}"
                                     Background="{DynamicResource PastelLilac}" BorderBrush="{DynamicResource PastelLilacStroke}" />
                             <Button Style="{StaticResource SoftButton}" Content="{x:Static app:Ui.UpdateSoftware}" Margin="0,0,8,6" Command="{Binding UpdateSoftwareCommand}"
                                     ToolTip="{x:Static app:Ui.UpdateSoftwareTip}"
@@ -1104,6 +1107,7 @@
                                     <ColumnDefinition Width="*" />
                                 </Grid.ColumnDefinitions>
                                 <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
                                     <RowDefinition Height="Auto" />
                                     <RowDefinition Height="Auto" />
                                     <RowDefinition Height="Auto" />

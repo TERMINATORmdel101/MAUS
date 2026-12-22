@@ -20,6 +20,12 @@ public enum QuietWeekState
     /// <summary>Activé, aucun résumé lisible pour l'instant.</summary>
     Waiting,
 
+    /// <summary>La tâche existe mais ne se lance plus (désactivée, ou programme introuvable), et aucun résumé à montrer.</summary>
+    Stopped,
+
+    /// <summary>Aucun audit allé au bout depuis la dernière visite, mais au moins un a commencé.</summary>
+    Incomplete,
+
     /// <summary>Aucun audit depuis la dernière visite.</summary>
     NoneSince,
 
@@ -50,7 +56,7 @@ public sealed record QuietWeekSummary(QuietWeekState State, string Headline, int
     public const int ShownPoints = 10;
 
     /// <summary>Des audits ont vraiment été montrés : la visite peut servir de repère à la suivante.</summary>
-    public bool ShowsAudits => State is QuietWeekState.NoneSince or QuietWeekState.NotComparable or QuietWeekState.Quiet or QuietWeekState.News;
+    public bool ShowsAudits => State is QuietWeekState.Incomplete or QuietWeekState.NoneSince or QuietWeekState.NotComparable or QuietWeekState.Quiet or QuietWeekState.News;
 }
 
 /// <summary>
@@ -62,7 +68,8 @@ public static class QuietWeek
     /// <param name="kept">Résumés gardés, audits lancés à la main compris (ignorés ici).</param>
     /// <param name="lastVisit">Dernière fois que cette carte a été vue ; <c>null</c> à la première visite. Une date à venir ou impossible est ignorée.</param>
     /// <param name="schedule">État de la tâche ; <c>null</c> s'il n'a pas pu être lu.</param>
-    public static QuietWeekSummary Build(IEnumerable<AuditSnapshot> kept, DateTimeOffset? lastVisit, ScheduleState? schedule, DateTimeOffset now)
+    /// <param name="attempts">Audits de la semaine qui ne sont pas allés au bout : dits à part, jamais comparés.</param>
+    public static QuietWeekSummary Build(IEnumerable<AuditSnapshot> kept, DateTimeOffset? lastVisit, ScheduleState? schedule, DateTimeOffset now, IEnumerable<WeeklyAttempt>? attempts = null)
     {
         ArgumentNullException.ThrowIfNull(kept);
         if (schedule is { Day: null })
@@ -75,20 +82,44 @@ public static class QuietWeek
             return Without(QuietWeekState.OtherAccount, T("L'audit de la semaine de ce PC tourne pour un autre compte : ses résumés ne sont pas gardés ici."));
         }
 
+        var since = lastVisit is { } visited && visited <= now && StoredValues.IsPossibleDate(visited) ? lastVisit : null;
+        string[] stopped = StoppedText(schedule) is { } reason ? [reason] : [];
+
+        // Commencé depuis peu et pas fini : il tourne peut-être encore, rien à en dire. Il le sera à la visite suivante, donc c'est sa
+        // fin, ou la dernière heure où il pouvait encore tourner, qui se compare à la visite précédente : jamais son début.
+        var incomplete = (attempts ?? []).Where(a => a.At <= now && (since is null || LatestEnd(a) > since) && (a.Unchecked is not null || LatestEnd(a) <= now)).OrderBy(a => a.At).ToList();
         var weekly = kept.Where(s => s.Weekly && s.At <= now).OrderBy(s => s.At).ToList();
         if (weekly.Count == 0)
         {
+            if (incomplete.Count > 0)
+            {
+                return new(QuietWeekState.Incomplete, IncompleteText(incomplete), 0, [], stopped);
+            }
+
+            if (stopped.Length > 0)
+            {
+                return Without(QuietWeekState.Stopped, stopped[0]);
+            }
+
             return schedule is null
                 ? Without(QuietWeekState.Unread, T("L'état de l'audit de la semaine n'a pas pu être lu pour l'instant : cette carte ne peut rien en dire."))
                 : Without(QuietWeekState.Waiting, T("L'audit de la semaine est activé, et aucun résumé lisible n'est gardé pour l'instant. Le prochain apparaîtra ici, après son passage."));
         }
 
-        var since = lastVisit is { } visited && visited <= now && StoredValues.IsPossibleDate(visited) ? lastVisit : null;
         var recent = since is { } date ? weekly.FindAll(s => s.At > date) : weekly;
         var latest = weekly[^1];
+        var last = incomplete.Count > 0 ? T("Dernier audit allé au bout : le {0:d}.", latest.At.LocalDateTime) : T("Dernier audit le {0:d}.", latest.At.LocalDateTime);
         if (recent.Count == 0)
         {
-            return Without(QuietWeekState.NoneSince, T("Aucun audit de la semaine depuis votre dernière visite du {0:d}. Le dernier date du {1:d}.", since!.Value.LocalDateTime, latest.At.LocalDateTime));
+            return incomplete.Count > 0
+                ? new(QuietWeekState.Incomplete, IncompleteText(incomplete), 0, [], [last, .. stopped])
+                : new(QuietWeekState.NoneSince, T("Aucun audit de la semaine depuis votre dernière visite du {0:d}. Le dernier date du {1:d}.", since!.Value.LocalDateTime, latest.At.LocalDateTime), 0, [], stopped);
+        }
+
+        var notes = new List<string>(stopped) { last };
+        if (incomplete.Count > 0)
+        {
+            notes.Add(IncompleteText(incomplete));
         }
 
         // Sans droits, un audit lit moins : le comparer à un audit avec droits ferait croire à des changements.
@@ -102,11 +133,10 @@ public static class QuietWeek
         var count = CountText(recent.Count, since is not null, since is not null && recent.Count == weekly.Count && weekly.Count >= AuditSnapshotStore.KeepWeekly);
         if (chain.Count < 2)
         {
-            return new(QuietWeekState.NotComparable, $"{count}, {T("pas encore de point de comparaison.")}", recent.Count, [], [LastAudit(latest)]);
+            return new(QuietWeekState.NotComparable, $"{count}, {T("pas encore de point de comparaison.")}", recent.Count, [], notes);
         }
 
         var (points, withMaus) = Compare(chain);
-        var notes = new List<string> { LastAudit(latest) };
         if (older is null)
         {
             notes.Add(T("La comparaison part de l'audit du {0:d}, le plus ancien gardé : MAUS en garde {1} au plus.", chain[0].At.LocalDateTime, AuditSnapshotStore.KeepWeekly));
@@ -172,7 +202,29 @@ public static class QuietWeek
 
     private static QuietWeekSummary Without(QuietWeekState state, string headline) => new(state, headline, 0, [], []);
 
-    private static string LastAudit(AuditSnapshot latest) => T("Dernier audit le {0:d}.", latest.At.LocalDateTime);
+    /// <summary>La tâche est en place mais ne lancera plus rien : la raison, et le geste qui la remet en marche ; <c>null</c> sinon.</summary>
+    public static string? StoppedText(ScheduleState? schedule) => schedule switch
+    {
+        { Day: null } or { OfAnotherAccount: true } => null,
+        { Disabled: true } => T("L'audit de la semaine est désactivé dans le Planificateur de tâches de Windows : il ne se lance plus. Pour le remettre en marche, choisissez « Désactivé » dans la liste « Audit automatique », puis de nouveau le jour."),
+        { ProgramMissing: true } => T("L'audit de la semaine ne se lance plus : le programme MAUS que sa tâche doit ouvrir est introuvable. Pour le remettre en marche, choisissez « Désactivé » dans la liste « Audit automatique », puis de nouveau le jour."),
+        _ => null,
+    };
+
+    private static DateTimeOffset LatestEnd(WeeklyAttempt attempt) => attempt.EndedAt ?? attempt.At + Engine.ScheduledAudit.LongestRun;
+
+    /// <summary>Audits commencés et pas allés au bout : combien, le dernier, et pourquoi.</summary>
+    private static string IncompleteText(List<WeeklyAttempt> incomplete)
+    {
+        var last = incomplete[^1];
+        var text = incomplete.Count == 1
+            ? T("L'audit de la semaine du {0:d} n'est pas allé au bout : il n'est ni gardé ni comparé.", last.At.LocalDateTime)
+            : T("{0} audits de la semaine ne sont pas allés au bout, le dernier le {1:d} : ils ne sont ni gardés ni comparés.", incomplete.Count, last.At.LocalDateTime);
+        var why = last.Unchecked is null
+            ? T("Cause possible : le PC s'est éteint pendant l'audit.")
+            : Engine.ScheduledAudit.UncheckedText([.. last.Unchecked.Select(title => T(title))]);
+        return why is null ? text : text + " " + why;
+    }
 
     private static string CountText(int audits, bool hasVisit, bool atLeast)
     {

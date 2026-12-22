@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Data;
+using System.Windows.Input;
 using System.Windows.Media;
 using Maus.App.ViewModels;
 using static Maus.Core.Localization.Texts;
@@ -10,12 +11,16 @@ namespace Maus.App.Appearance;
 
 /// <summary>
 /// Ce qui est grisé dit pourquoi au survol (demande du porteur du 1/11/2026). La raison se déduit de ce qui grise l'élément : la liaison
-/// de son <c>IsEnabled</c>, ou sa commande déjà en cours. Un parent grisé passe avant : c'est lui, la vraie raison.
+/// de son <c>IsEnabled</c>. Son action déjà en cours passe avant tout ; ensuite un parent grisé : c'est lui, la vraie raison.
 /// </summary>
 public static class WhyDisabled
 {
     private static readonly DependencyProperty ReasonProperty = DependencyProperty.RegisterAttached(
         "Reason", typeof(string), typeof(WhyDisabled));
+
+    /// <summary>Suivi de la commande du bouton : gardé par le bouton, car WPF ne retient pas ce gestionnaire.</summary>
+    private static readonly DependencyProperty CommandWatchProperty = DependencyProperty.RegisterAttached(
+        "CommandWatch", typeof(EventHandler<EventArgs>), typeof(WhyDisabled));
 
     /// <summary>
     /// À poser sur tout ce qui peut être grisé. Le gestionnaire doit être sur l'élément lui-même : pour aller plus vite, WPF n'envoie
@@ -42,7 +47,7 @@ public static class WhyDisabled
         ArgumentNullException.ThrowIfNull(bindingPath);
         return bindingPath[(bindingPath.LastIndexOf('.') + 1)..] switch
         {
-            "IsFull" => T("Demande les droits administrateur : cliquez sur « Toutes les fonctionnalités », en haut de la fenêtre."),
+            "IsFull" => T("Demande les droits administrateur : cliquez sur « Toutes les fonctionnalités », en haut de la fenêtre principale."),
             "HasAudit" => Ui.TipNeedsAudit,
             "IsIdle" => T("Un test est en cours : attendez la fin ou arrêtez-le."),
             "IsNotBenchmarkRunning" => T("Le benchmark est en cours : attendez la fin."),
@@ -91,7 +96,7 @@ public static class WhyDisabled
 
         var reason = BindingOperations.GetBinding(element, UIElement.IsEnabledProperty) is { Path.Path: { } path }
             ? Reason(path)
-            : element is ButtonBase { Command: AsyncCommand } ? T("Cette action est déjà en cours.") : null;
+            : element is ButtonBase { Command: AsyncCommand } ? AlreadyRunning : null;
         if (reason is null)
         {
             return;
@@ -99,8 +104,22 @@ public static class WhyDisabled
 
         element.SetValue(ReasonProperty, reason);
         element.IsEnabledChanged += (_, _) => Apply(element);
+        if (element is ButtonBase { Command: AsyncCommand command })
+        {
+            // Une action finie peut laisser son bouton gris pour une autre raison (« Rien à annuler ») : IsEnabled ne change pas alors.
+            EventHandler<EventArgs> watch = (_, _) => Apply(element);
+            element.SetValue(CommandWatchProperty, watch);
+            CanExecuteChangedEventManager.AddHandler(command, watch);
+        }
+
         Apply(element);
     }
+
+    private static string AlreadyRunning => T("Cette action est déjà en cours.");
+
+    /// <summary>La bulle de cet élément est la raison qui le grise, pas un message d'aide ordinaire.</summary>
+    internal static bool IsShownBy(object element) =>
+        element is FrameworkElement { IsEnabled: false, ToolTip: string shown } disabled && string.Equals(shown, ReasonFor(disabled), StringComparison.Ordinal);
 
     private static void Apply(FrameworkElement element)
     {
@@ -116,6 +135,12 @@ public static class WhyDisabled
 
     private static string? ReasonFor(FrameworkElement element)
     {
+        // Sa propre action en cours passe avant la condition de son IsEnabled, qui peut très bien être remplie.
+        if (element is ButtonBase { Command: AsyncCommand command } && !command.CanExecute(null))
+        {
+            return AlreadyRunning;
+        }
+
         string? reason = null;
         for (DependencyObject? current = element; current is not null; current = current is Visual ? VisualTreeHelper.GetParent(current) : null)
         {

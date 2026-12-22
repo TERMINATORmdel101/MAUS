@@ -169,6 +169,24 @@ public sealed partial class OnDemandMausEngine(
     public Task<PreferencesState> SavePreferencesAsync(UserPreferences preferences, CancellationToken cancellationToken) =>
         Elevated(e => e.SavePreferencesAsync(preferences, cancellationToken), cancellationToken);
 
+    /// <summary>Choix protégés relus avant cette recopie : jamais de démarrage du moteur, même s'il s'arrête pendant la demande. <c>null</c> : moteur arrêté.</summary>
+    public async Task<PreferencesState?> LoadPreferencesIfRunningAsync(CancellationToken cancellationToken)
+    {
+        if (Live() is not { } live)
+        {
+            return null;
+        }
+
+        try
+        {
+            return await live.Engine.LoadPreferencesAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (EngineException) when (Live() is null)
+        {
+            return null;
+        }
+    }
+
     /// <summary>
     /// Recopie de choix qui n'ont pas changé : jamais de démarrage du moteur, même s'il s'arrête pendant la demande.
     /// <c>null</c> : moteur arrêté, rien n'est recopié.

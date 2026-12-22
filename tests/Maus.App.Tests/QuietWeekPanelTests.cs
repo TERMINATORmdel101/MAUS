@@ -1,3 +1,4 @@
+using Maus.App.ViewModels;
 using Maus.App.Views.Follow;
 using Maus.Core;
 using Maus.Core.Engine.Broker;
@@ -8,6 +9,9 @@ namespace Maus.App.Tests;
 
 public class QuietWeekPanelTests
 {
+    private static string AppFolder([System.Runtime.CompilerServices.CallerFilePath] string here = "") =>
+        Path.GetFullPath(Path.Combine(Path.GetDirectoryName(here)!, "..", "..", "src", "Maus.App"));
+
     private static AuditSnapshot Weekly(DateTimeOffset at, params SnapshotFinding[] findings) => new(at, "26200", AuditSnapshot.NoScore, findings, Weekly: true);
 
     private static SnapshotFinding Finding(string id, FindingStatus status = FindingStatus.Ok) => new(id, "M01", "Titre " + id, status);
@@ -23,6 +27,42 @@ public class QuietWeekPanelTests
         Assert.False(bench.ViewModel.CanOpenQuietWeekSetting);
         Assert.True(bench.ViewModel.HasQuietWeekSettingNote);
     });
+
+    /// <summary>Activé aussi : c'est au même endroit que l'audit de la semaine s'arrête.</summary>
+    [Theory]
+    [InlineData(null)]
+    [InlineData(DayOfWeek.Monday)]
+    public void The_setting_opens_with_its_pane(DayOfWeek? day) => UiThread.Run(async () =>
+    {
+        using var bench = new TestBench();
+        bench.Fake.Answers["GetScheduleAsync"] = _ => new ScheduleState(day, null);
+        await bench.ViewModel.RunAuditAsync();
+        await bench.ViewModel.ShowQuietWeekAsync();
+        Assert.True(bench.ViewModel.CanOpenQuietWeekSetting);
+        Assert.False(bench.ViewModel.IsFixesMoreToolsOpen);
+
+        bench.ViewModel.OpenQuietWeekSetting();
+
+        Assert.Equal(MainViewModel.TabFixes, bench.ViewModel.SelectedTab);
+        Assert.True(bench.ViewModel.IsFixesMoreToolsOpen);
+    });
+
+    /// <summary>Le volet suit la propriété, et les Paramètres ont les deux mêmes listes, montrées une fois la tâche lue.</summary>
+    [Fact]
+    public void The_pane_and_the_settings_window_are_wired()
+    {
+        var app = AppFolder();
+        var pane = File.ReadLines(Path.Combine(app, "MainWindow.xaml")).Single(l => l.Contains("Ui.FixesMoreTools}", StringComparison.Ordinal));
+        Assert.Contains("IsExpanded=\"{Binding IsFixesMoreToolsOpen}\"", pane, StringComparison.Ordinal);
+
+        var settings = File.ReadAllText(Path.Combine(app, "Views", "SettingsWindow.xaml"));
+        Assert.Contains("SelectedItem=\"{Binding ScheduleChoice}\"", settings, StringComparison.Ordinal);
+        Assert.Contains("SelectedItem=\"{Binding WeeklyNotificationChoice}\"", settings, StringComparison.Ordinal);
+        Assert.Contains("Visibility=\"{Binding IsScheduleRead,", settings, StringComparison.Ordinal);
+
+        // Le bouton des droits n'est pas dans cette fenêtre : une phrase dit où il est.
+        Assert.Contains("Ui.WeeklyAuditNeedsRights}", settings, StringComparison.Ordinal);
+    }
 
     [Fact]
     public void Showing_the_card_writes_nothing_and_seeing_it_keeps_the_message_for_the_session() => UiThread.Run(async () =>

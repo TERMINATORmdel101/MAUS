@@ -137,7 +137,8 @@ public sealed partial class LocalMausEngine
             var snapshot = _sensors.Sample();
             var combined = _sensors as CombinedSensorSource;
             _cpuLimit ??= new StrongBox<CpuTemperatureLimit?>(context.Hardware.Cpu.Name is { Length: > 0 } name ? SafetyLimits.Load().ForCpu(name) : null);
-            return new SensorReading(snapshot, new SensorState(installed, version, Environment.IsPrivilegedProcess, combined?.Failure, combined?.IsStalled ?? false,
+            return new SensorReading(snapshot, new SensorState(installed, version, Environment.IsPrivilegedProcess,
+                combined is null ? PawnIo.LateInstallNote(installed, Environment.IsPrivilegedProcess) : combined.Failure, combined?.IsStalled ?? false,
                 _cpuLimit.Value?.MaxC, _cpuLimit.Value?.HeldAtLimit ?? false, _cpuLimit.Value?.HeldByDesign ?? false));
         }
     }, cancellationToken);
@@ -345,13 +346,13 @@ public sealed partial class LocalMausEngine
     {
         ArgumentNullException.ThrowIfNull(request);
         void Line(string text) => progress?.Report(text);
-        Task<int> Run(string file, IReadOnlyList<string> arguments, System.Text.Encoding encoding) =>
-            SystemTool.RunAsync(SystemTool.PathOf(file), arguments, encoding, Line, cancellationToken);
-        Task<int> Pnputil(IReadOnlyList<string> arguments) => Run("pnputil.exe", arguments, OemEncoding.Ansi);
+        Task<int> Run(string file, IReadOnlyList<string> arguments, System.Text.Encoding encoding, Action<string> line) =>
+            SystemTool.RunAsync(SystemTool.PathOf(file), arguments, encoding, line, cancellationToken);
+        Task<int> Pnputil(IReadOnlyList<string> arguments, Action<string> line) => Run("pnputil.exe", arguments, OemEncoding.Ansi, line);
 
         // Sans le jeton de la demande : une carte retirée est redétectée même si l'interface se ferme entre les deux étapes.
-        Task<int> PnputilToTheEnd(IReadOnlyList<string> arguments) =>
-            SystemTool.RunAsync(SystemTool.PathOf("pnputil.exe"), arguments, OemEncoding.Ansi, Line, CancellationToken.None);
+        Task<int> PnputilToTheEnd(IReadOnlyList<string> arguments, Action<string> line) =>
+            SystemTool.RunAsync(SystemTool.PathOf("pnputil.exe"), arguments, OemEncoding.Ansi, line, CancellationToken.None);
 
         try
         {
@@ -464,7 +465,7 @@ public sealed partial class LocalMausEngine
     /// Retire puis redétecte la carte, jusqu'au bout. MAUS qui se ferme déjà : rien n'est retiré, car plus personne n'attendrait la
     /// redétection.
     /// </summary>
-    internal async Task<ToolOutcome> ReinstallAsync(DriverEntry gpu, string folder, Func<IReadOnlyList<string>, Task<int>> pnputil, Action<string> line)
+    internal async Task<ToolOutcome> ReinstallAsync(DriverEntry gpu, string folder, Func<IReadOnlyList<string>, Action<string>, Task<int>> pnputil, Action<string> line)
     {
         Task<string> running;
         try
@@ -584,7 +585,7 @@ public sealed partial class LocalMausEngine
     public async Task<ScheduleState> GetScheduleAsync(CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        return ScheduledAudit.StateOf(await TaskSchedulerClient.GetAsync().ConfigureAwait(false), TaskSchedulerClient.AccountsOfThisSession());
+        return ScheduledAudit.StateOf(await TaskSchedulerClient.GetAsync().ConfigureAwait(false), TaskSchedulerClient.AccountsOfThisSession(), ScheduledAudit.IsProgramMissing);
     }
 
     public async Task<string?> SetScheduleAsync(DayOfWeek? day, CancellationToken cancellationToken)

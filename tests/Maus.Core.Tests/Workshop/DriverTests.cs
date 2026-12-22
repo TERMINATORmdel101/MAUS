@@ -43,9 +43,10 @@ public class DriverTests
         Assert.Empty(DriverInventoryReader.Read(cim));
     }
 
-    private static Func<IReadOnlyList<string>, Task<int>> Pnputil(List<string> calls, int export = 0, int other = 0) => arguments =>
+    private static Func<IReadOnlyList<string>, Action<string>, Task<int>> Pnputil(List<string> calls, int export = 0, int other = 0) => (arguments, line) =>
     {
         calls.Add(string.Join(' ', arguments));
+        line("Message de " + arguments[0]);
         return Task.FromResult(arguments[0] == "/export-driver" ? export : other);
     };
 
@@ -98,7 +99,7 @@ public class DriverTests
     {
         var calls = new List<string>();
 
-        var message = await GraphicsDriverActions.RunAsync(GraphicsDriverAction.Reinstall, Gpu(), @"C:\x", arguments =>
+        var message = await GraphicsDriverActions.RunAsync(GraphicsDriverAction.Reinstall, Gpu(), @"C:\x", (arguments, _) =>
         {
             calls.Add(arguments[0]);
             return Task.FromResult(arguments[0] == "/remove-device" ? 1 : 0);
@@ -114,7 +115,7 @@ public class DriverTests
     {
         var calls = new List<string>();
 
-        await Assert.ThrowsAsync<OperationCanceledException>(() => GraphicsDriverActions.RunAsync(GraphicsDriverAction.Reinstall, Gpu(), @"C:\x", arguments =>
+        await Assert.ThrowsAsync<OperationCanceledException>(() => GraphicsDriverActions.RunAsync(GraphicsDriverAction.Reinstall, Gpu(), @"C:\x", (arguments, _) =>
         {
             calls.Add(arguments[0]);
             return arguments[0] == "/remove-device" ? Task.FromException<int>(new OperationCanceledException()) : Task.FromResult(0);
@@ -127,7 +128,7 @@ public class DriverTests
     public async Task A_failed_rescan_after_a_removal_asks_for_a_restart()
     {
         var message = await GraphicsDriverActions.RunAsync(GraphicsDriverAction.Reinstall, Gpu(), @"C:\x",
-            arguments => Task.FromResult(arguments[0] == "/scan-devices" ? 1 : 0), _ => { });
+            (arguments, _) => Task.FromResult(arguments[0] == "/scan-devices" ? 1 : 0), _ => { });
 
         Assert.Contains("sa redétection a échoué", message, StringComparison.Ordinal);
         Assert.Contains("redémarrez le PC", message, StringComparison.Ordinal);
@@ -227,6 +228,28 @@ public class DriverTests
     public async Task Restore_exit_codes_give_the_result(int code, string expected) =>
         Assert.Contains(expected, await GraphicsDriverActions.RestoreAsync(@"C:\x", Pnputil([], other: code), _ => { }), StringComparison.Ordinal);
 
+    /// <summary>Le résultat se lit dans la page Pilotes : la fenêtre de suivi peut avoir été fermée avant la fin.</summary>
+    [Fact]
+    public async Task A_failure_carries_the_message_of_the_step_that_failed()
+    {
+        var shown = new List<string>();
+
+        var backup = await GraphicsDriverActions.RunAsync(GraphicsDriverAction.Backup, Gpu(), @"C:\x", Pnputil([], export: 1), shown.Add);
+        Assert.Contains("« Message de /export-driver »", backup, StringComparison.Ordinal);
+        Assert.Contains("Message de /export-driver", shown);
+
+        var removal = await GraphicsDriverActions.RunAsync(GraphicsDriverAction.Remove, Gpu(), @"C:\x", Pnputil([], other: 5), shown.Add);
+        Assert.Contains("« Message de /delete-driver »", removal, StringComparison.Ordinal);
+        Assert.DoesNotContain("Message de /export-driver", removal, StringComparison.Ordinal);
+
+        var restore = await GraphicsDriverActions.RestoreAsync(@"C:\x", Pnputil([], other: 5), shown.Add);
+        Assert.Contains("« Message de /add-driver »", restore, StringComparison.Ordinal);
+
+        var silent = await GraphicsDriverActions.RestoreAsync(@"C:\x", (_, _) => Task.FromResult(5), shown.Add);
+        Assert.Contains("pnputil n'a écrit aucun message", silent, StringComparison.Ordinal);
+        Assert.All([backup, removal, restore, silent], message => Assert.DoesNotContain("fenêtre", message, StringComparison.Ordinal));
+    }
+
     [Fact]
     public async Task An_action_outside_the_list_runs_nothing()
     {
@@ -234,7 +257,7 @@ public class DriverTests
         var calls = 0;
 
         Assert.False(GraphicsDriverActions.CanRun(unknown, Gpu(), @"C:\x"));
-        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => GraphicsDriverActions.RunAsync(unknown, Gpu(), @"C:\x", _ =>
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => GraphicsDriverActions.RunAsync(unknown, Gpu(), @"C:\x", (_, _) =>
         {
             calls++;
             return Task.FromResult(0);

@@ -53,10 +53,11 @@ public sealed partial class MainViewModel
             return;
         }
 
-        var window = new SettingsWindow(new SettingsViewModel(PreferencesStore)) { Owner = Application.Current?.MainWindow };
+        var window = new SettingsWindow(new SettingsViewModel(PreferencesStore) { Weekly = this }) { Owner = Application.Current?.MainWindow };
         window.Closed += (_, _) => _settingsWindow = null;
         _settingsWindow = window;
         window.Show();
+        LoadWeeklySettingsAsync().Forget("paramètres : audit de la semaine", ex => ScheduleResult = T("L'état de l'audit automatique n'a pas pu être lu : {0}", ErrorText.For(ex)));
     }
 
     /// <summary>Ouvre la fenêtre de surveillance (une seule à la fois), qui partage les mesures de l'atelier.</summary>
