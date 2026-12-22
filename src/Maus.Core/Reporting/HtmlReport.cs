@@ -456,7 +456,17 @@ public static class HtmlReport
         ? $"<td><span class=\"tag s-{Css(known)}\">{E(Labels.Of(known))}</span> {E(current ?? string.Empty)}</td>"
         : $"<td>{E(T("Absent de cet audit"))}</td>";
 
-    private static int Count(AuditReport report, FindingStatus status) => report.Modules.Sum(m => m.Count(status));
+    /// <summary>
+    /// Nombre de constats par état, en tête du rapport. Un sujet signalé par deux modules compte une fois, comme dans « À traiter », le score
+    /// et l'accueil ; chaque contrôle non lu compte, comme dans la phrase écrite sous le score.
+    /// </summary>
+    private static int Count(AuditReport report, FindingStatus status)
+    {
+        static bool IsDeviation(FindingStatus s) => s is FindingStatus.Problem or FindingStatus.Warning or FindingStatus.Improvable;
+
+        var findings = report.Modules.SelectMany(m => m.Findings);
+        return (IsDeviation(status) ? HealthScore.OncePerSubject(findings.Where(f => IsDeviation(f.Status))) : findings).Count(f => f.Status == status);
+    }
 
     /// <summary>Couleur de l'anneau du score, aux mêmes paliers que <see cref="HealthScore.Describe"/>.</summary>
     private static FindingStatus ScoreTone(int score) => score switch

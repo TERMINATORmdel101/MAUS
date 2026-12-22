@@ -710,6 +710,38 @@ public class BiosModuleTests
         Assert.DoesNotContain(findings, f => f.Fixable && f.Id == "M08.bitlocker");
     }
 
+    /// <summary>« Installez le dernier BIOS du fabricant », sur les lignes des certificats : la personne doit d'abord avoir sa clé BitLocker.</summary>
+    [Theory]
+    [InlineData(null)]
+    [InlineData("Temporarily Paused")]
+    [InlineData("Not Supported – Known Limitation")]
+    public async Task Bitlocker_callout_is_also_on_the_certificate_lines_that_lead_to_a_bios_update(string? confidence)
+    {
+        FakeRegistry Pc()
+        {
+            var registry = Registry(status: "InProgress", capable: 1, error: 0x80070015).Set(RegistryHive.LocalMachine, BiosModule.ServicingKey, "UEFICA2023ErrorEvent", 1796);
+            return confidence is null ? registry : registry.Set(RegistryHive.LocalMachine, BiosModule.ServicingKey, "ConfidenceLevel", confidence);
+        }
+
+        var findings = await Detect(Context(MsiDesktop, registry: Pc(), cim: Volume(1, 1), events: Events((1796, 10))));
+
+        foreach (var id in new[] { "M08.ca2023-status", "M08.ca2023-error", "M08.secure-boot-events" })
+        {
+            Assert.Contains("fabricant", Single(findings, id).Advice, StringComparison.Ordinal);
+            Assert.Contains("BitLocker est actif", Single(findings, id).Callout, StringComparison.Ordinal);
+        }
+
+        Assert.Null(Single(findings, "M08.board").Callout);
+
+        // BitLocker inactif : rien à noter avant.
+        var off = await Detect(Context(MsiDesktop, registry: Pc(), cim: Volume(0, 0, 0), events: Events((1796, 10))));
+        Assert.DoesNotContain(off, f => f.Callout is not null);
+
+        // Certificats en attente, sans échec : aucun BIOS à installer sur la ligne du journal.
+        var pending = await Detect(Context(MsiDesktop, registry: Registry(), cim: Volume(1, 1), events: Events((1801, 10))));
+        Assert.Null(Single(pending, "M08.secure-boot-events").Callout);
+    }
+
     [Fact]
     public async Task Bitlocker_callout_is_stronger_with_a_tpm_and_pin_protector()
     {
@@ -961,6 +993,28 @@ public class BiosModuleTests
             var same = Single(real, finding.Id);
             Assert.Equal((finding.Id, same.Current, same.Status), (finding.Id, finding.Current, finding.Status));
         }
+    }
+
+    /// <summary>Déploiement en pause : sur un vrai PC, la page du fabricant ; dans une machine virtuelle, ni fabricant ni BIOS.</summary>
+    [Fact]
+    public async Task A_paused_rollout_names_the_manufacturer_only_on_a_real_pc()
+    {
+        async Task<Finding> Certificates(string maker, string model)
+        {
+            var pc = MsiDesktop with { Manufacturer = maker, Model = model, BoardManufacturer = maker, BoardProduct = model };
+            var registry = Registry(status: "InProgress", capable: 1).Set(RegistryHive.LocalMachine, BiosModule.ServicingKey, "ConfidenceLevel", "Temporarily Paused");
+            return Single(await Detect(Context(pc, registry: registry, cim: Volume(1, 1, cim: BaseCim(new DateTime(2024, 6, 7), maker, model)))), "M08.ca2023-status");
+        }
+
+        var real = await Certificates(MsiBoard, "MS-7B17");
+        var guest = await Certificates("Microsoft Corporation", "Virtual Machine");
+
+        Assert.Equal((FindingStatus.Info, FindingStatus.Info), (real.Status, guest.Status));
+        Assert.Contains("il reprendra seul", real.Advice, StringComparison.Ordinal);
+        Assert.Contains("Page officielle", real.Advice, StringComparison.Ordinal);
+        Assert.Contains("logiciel de virtualisation à jour", guest.Advice, StringComparison.Ordinal);
+        Assert.DoesNotContain("fabricant", guest.Advice, StringComparison.Ordinal);
+        Assert.Null(guest.Callout);
     }
 
     [Theory]

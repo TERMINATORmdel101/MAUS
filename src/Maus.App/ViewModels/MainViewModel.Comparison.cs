@@ -467,7 +467,9 @@ public sealed partial class MainViewModel
             .Select(subject => subject[0])
             .ToList();
         LastAuditCounts = CountsText([.. kept.Select(f => f.Status)]);
-        if (kept.Count(f => f.Status == FindingStatus.Unknown) is > 0 and var unread)
+
+        // Chaque contrôle non lu compte, comme sur l'accueil et dans le rapport : deux lectures manquées du même sujet en font deux.
+        if (last.Findings.Count(f => f.Status == FindingStatus.Unknown) is > 0 and var unread)
         {
             LastAuditCounts += " · " + Plural(unread, T("{0} indéterminé"), T("{0} indéterminés")).Replace(' ', '\u00A0');
         }

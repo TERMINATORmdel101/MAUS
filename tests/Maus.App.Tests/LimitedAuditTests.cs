@@ -504,6 +504,20 @@ public sealed class LimitedAuditTests
         return Task.CompletedTask;
     });
 
+    /// <summary>Un sujet signalé deux fois compte une fois ; un contrôle non lu compte toujours, comme sur l'accueil et dans le rapport.</summary>
+    [Fact]
+    public void The_card_counts_every_check_that_could_not_be_read() => UiThread.Run(() =>
+    {
+        using var bench = new TestBench(new AuditSnapshot(Day, "1", 72,
+        [
+            Kept("M01.secure-boot", FindingStatus.Unknown), Kept("M08.secure-boot", FindingStatus.Unknown),
+            Kept("M08.ca2023-status", FindingStatus.Unknown), Kept("M08.secure-boot-events", FindingStatus.Warning),
+        ]));
+
+        Assert.Equal("0\u00A0problème · 1\u00A0à\u00A0surveiller · 0\u00A0optimisation · 3\u00A0indéterminés", bench.ViewModel.LastAuditCounts);
+        return Task.CompletedTask;
+    });
+
     [Fact]
     public void A_new_audit_replaces_the_card() => UiThread.Run(async () =>
     {

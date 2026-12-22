@@ -490,6 +490,33 @@ public class HtmlReportTests
         Assert.Equal("M01.wu-auto-update", Assert.Single(HealthScore.Explain(report.Modules).Lines).FindingId);
     }
 
+    /// <summary>Les nombres en tête du rapport disent la même chose que la liste « À traiter », juste dessous ; chaque contrôle non lu compte.</summary>
+    [Theory]
+    [InlineData(false, 1)]
+    [InlineData(true, 2)]
+    public void The_counts_on_top_count_a_subject_once_like_the_list_below(bool ownCause, int red)
+    {
+        static Finding Found(string id, FindingStatus status) => new() { Id = id, Title = "Titre " + id, Status = status, Explanation = "e" };
+        var report = Report(FindingStatus.Ok, "0") with
+        {
+            Modules =
+            [
+                new ModuleResult("M01", "Sécurité", [Found("M01.wu-auto-update", FindingStatus.Problem), Found("M01.secure-boot", FindingStatus.Unknown)], TimeSpan.Zero),
+                new ModuleResult("M02", "Santé de Windows", [Found("M02.disk-space", FindingStatus.Warning)], TimeSpan.Zero),
+                new ModuleResult("M03", "Mises à jour", [Found("M03.automatic-updates", FindingStatus.Problem) with { HasOwnCause = ownCause }], TimeSpan.Zero),
+                new ModuleResult("M08", "BIOS", [Found("M08.secure-boot", FindingStatus.Unknown)], TimeSpan.Zero),
+                new ModuleResult("M11", "Matériel", [Found("M11.free-space", FindingStatus.Warning)], TimeSpan.Zero),
+            ],
+        };
+
+        var html = HtmlReport.Build(new HtmlReportInput { Privacy = NoNames, Before = report, After = report });
+
+        string Card(FindingStatus status, int count) => $"<div class=\"n\">{count}</div><div>{Labels.Of(status)}</div><div class=\"was\">avant : {count}</div>";
+        Assert.Contains(Card(FindingStatus.Problem, red), html, StringComparison.Ordinal);
+        Assert.Contains(Card(FindingStatus.Warning, 1), html, StringComparison.Ordinal);
+        Assert.Contains(Card(FindingStatus.Unknown, 2), html, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void The_footer_asks_to_read_the_report_before_sending_it()
     {

@@ -165,7 +165,7 @@ public sealed partial class MainViewModel
     {
         if (sessions.Any(s => s.HasFailedRollback && s.CanRevertAs(accountSid)))
         {
-            return T("Attention : une correction a échoué et son retour arrière aussi. La valeur modifiée est peut-être encore en place : ouvrez l'Historique et cliquez sur « Annuler » pour réessayer.");
+            return T("Attention : une correction a échoué et son retour arrière aussi. La valeur modifiée est peut-être encore en place. Dans l'Historique, ouvrez les corrections de la séance et cliquez sur « Annuler cette correction » à côté d'elle pour réessayer.");
         }
 
         // La seule correction coupée, pas toute la séance : les autres ont réussi. Refaite depuis, il n'y a plus rien à en dire :

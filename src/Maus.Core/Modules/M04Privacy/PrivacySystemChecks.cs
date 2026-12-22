@@ -147,7 +147,7 @@ internal static class PrivacySystemChecks
 
     /// <summary>
     /// L'app Copilot se désinstalle au choix depuis Paramètres ; MAUS ne la retire pas lui-même : la seule stratégie officielle
-    /// (<c>RemoveMicrosoftCopilotApp</c>, Policy CSP WindowsAI) est réservée aux éditions Entreprise et Éducation, et
+    /// (<c>RemoveMicrosoftCopilotApp</c>, Policy CSP WindowsAI) ne vise pas l'édition Famille (la page se contredit pour Pro, lue le 22/12/2026), et
     /// <c>TurnOffWindowsCopilot</c> est dépréciée et ne vise pas la nouvelle application (Microsoft Learn).
     /// Microsoft 365 Copilot (<c>Microsoft.MicrosoftOfficeHub</c>) n'est jamais concernée.
     /// </summary>
@@ -184,7 +184,7 @@ internal static class PrivacySystemChecks
                 }
                 : Info(id, title, Ai, T("installée (version {0})", copilot.Version), T("au choix : conservée ou désinstallée"), explanation,
                     T("Si vous n'utilisez pas Copilot, désinstallez-la dans Paramètres > Applications > Applications installées ; elle se réinstalle depuis le Microsoft Store. " +
-                    "MAUS ne la retire pas lui-même : Windows n'offre pas de stratégie officielle pour cela sur les éditions Famille et Pro."),
+                    "MAUS ne la retire pas lui-même : la stratégie prévue par Microsoft pour cela ne vise pas l'édition Famille."),
                     settingsPage: "ms-settings:appsfeatures") with { ReadInProfile = true };
         });
     }

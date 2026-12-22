@@ -177,6 +177,19 @@ public sealed class SimpleRepairTests
         Assert.DoesNotContain("M06.suite", Ids(bench));
     });
 
+    /// <summary>« Corriger » sur cette seule correction cocherait une case qui ne part jamais seule : le constat n'a pas ce bouton.</summary>
+    [Fact]
+    public void A_following_fix_gives_no_fix_button_to_its_finding() => UiThread.Run(async () =>
+    {
+        using var bench = Bench(new Rights { Open = true });
+        bench.Plan.Add(TestBench.Change("M06.suite") with { Follows = ["M06.mieux"] });
+        await bench.ViewModel.RunAuditAsync();
+        IFindingActions actions = bench.ViewModel;
+
+        Assert.False(actions.CanFix(TestBench.Finding("M06.suite", FindingStatus.Info)));
+        Assert.True(actions.CanFix(TestBench.Finding("M06.mieux", FindingStatus.Improvable)));
+    });
+
     [Fact]
     public void In_the_corrections_tab_a_following_fix_goes_with_the_others_only() => UiThread.Run(async () =>
     {

@@ -307,7 +307,8 @@ public sealed partial class MainViewModel : IFindingActions
 
     Task IFindingActions.AcknowledgeAsync(string moduleId, Finding finding, bool acknowledge) => OnAcknowledgeAsync(moduleId, finding, acknowledge);
 
-    bool IFindingActions.CanFix(Finding finding) => ChangesFor(finding).Any();
+    /// <summary>Une correction qui ne fait qu'en accompagner d'autres (<see cref="PlannedChange.Follows"/>) ne s'applique jamais seule : pas de « Corriger » pour elle.</summary>
+    bool IFindingActions.CanFix(Finding finding) => ChangesFor(finding).Any(c => c.Change.Follows.Count == 0);
 
     /// <summary>
     /// « Corriger » sur un constat : ses corrections sont cochées et entourées, la page défile jusqu'à elles, et l'onglet

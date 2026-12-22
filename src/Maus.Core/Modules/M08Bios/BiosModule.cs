@@ -148,11 +148,16 @@ public sealed class BiosModule : IAuditModule
 
         findings.Add(DescribeUpdateMethod(context, target));
 
-        // L'encadré va dans le constat BitLocker et partout où MAUS parle de mettre à jour le BIOS.
+        // L'encadré va dans le constat BitLocker et partout où MAUS parle de mettre à jour le BIOS. Celui de l'attente BitLocker (événement 1032) reste.
         var callout = bitLocker.BiosUpdateCallout;
         var warning = UpdateWarning;
-        return Task.FromResult<IReadOnlyList<Finding>>(
-            [.. findings.Select(f => f.Id == BitLockerId || f.Advice?.Contains(warning, StringComparison.Ordinal) == true ? f with { Callout = callout } : f)]);
+        var page = PageAdvice(target);
+        bool LeadsToAnUpdate(Finding f) => f.Id == BitLockerId
+            || f.Advice?.Contains(warning, StringComparison.Ordinal) == true
+            || (f.Callout is null
+                && f.Id is "M08.ca2023-status" or "M08.ca2023-error" or "M08.secure-boot-events"
+                && f.Advice?.Contains(page, StringComparison.Ordinal) == true);
+        return Task.FromResult<IReadOnlyList<Finding>>([.. findings.Select(f => LeadsToAnUpdate(f) ? f with { Callout = callout } : f)]);
     }
 
     /// <summary>
@@ -518,7 +523,7 @@ public sealed class BiosModule : IAuditModule
                 Status = FindingStatus.Info,
                 Severity = Severity.Info,
                 Advice = T("Microsoft a mis ce déploiement en pause pour ce modèle de PC à cause d'un problème connu ; il reprendra seul. " +
-                    "Le fabricant peut aussi proposer une mise à jour du BIOS qui corrige ce problème."),
+                    "Le fabricant peut aussi proposer une mise à jour du BIOS qui corrige ce problème.") + " " + PageAdvice(target),
                 SettingsPage = null,
             };
         }

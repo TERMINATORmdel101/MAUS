@@ -1315,6 +1315,18 @@ public sealed class MainViewModelTests
     });
 
     [Fact]
+    public void A_fix_whose_undo_failed_names_the_button_beside_it_and_never_the_whole_session() => UiThread.Run(async () =>
+    {
+        using var bench = new TestBench();
+        bench.Sessions.Add(With("ratée", DateTimeOffset.Now, EntryState.RollbackFailed));
+
+        await bench.ViewModel.RunAuditAsync();
+
+        Assert.Contains($"« {Ui.Revert} »", bench.ViewModel.JournalAlert, StringComparison.Ordinal);
+        Assert.DoesNotContain("Annuler cette séance", bench.ViewModel.JournalAlert, StringComparison.Ordinal);
+    });
+
+    [Fact]
     public void An_interrupted_fix_applied_again_since_is_no_longer_announced() => UiThread.Run(async () =>
     {
         using var bench = new TestBench();
