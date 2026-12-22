@@ -461,6 +461,7 @@ public sealed partial class MainViewModel
     /// <returns><c>false</c> si le choix n'a pas pu être enregistré : l'appelant remet l'affichage sur ce que le magasin a gardé.</returns>
     private async Task<bool> UpdatePreferencesAsync(Func<UserPreferences, UserPreferences> change, params string[] moduleIds)
     {
+        var answeredBefore = _homeAnswer;
         UserPreferences updated;
         try
         {
@@ -487,8 +488,9 @@ public sealed partial class MainViewModel
             await RefreshModulesAsync(moduleIds);
             RefreshSimpleResults();
 
-            // Après un test sans droits, le point est encore dans la liste : la réponse aussi.
-            if (!IsLimitedAudit && moduleIds.Length > 0)
+            // Après un test sans droits, le point est encore dans la liste : la réponse aussi. Une réponse arrivée pendant cet
+            // enregistrement est plus récente que le choix : elle reste, sans quoi personne ne la verrait.
+            if (!IsLimitedAudit && moduleIds.Length > 0 && ReferenceEquals(_homeAnswer, answeredBefore))
             {
                 ForgetRecheckAnswer();
             }

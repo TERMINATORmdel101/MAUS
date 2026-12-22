@@ -684,6 +684,31 @@ public sealed class UnusualOrderTests
         Assert.DoesNotContain("[Confirmé]", model.FixReport, StringComparison.Ordinal);
     });
 
+    /// <summary>La réponse de « C'est fait, vérifiez » arrive avant la fin d'un « voulu » demandé plus tôt : elle reste. Celle d'avant le clic s'en va.</summary>
+    [Fact]
+    public void An_answer_that_comes_while_a_mark_is_recorded_stays() => OnSimpleHome(async () =>
+    {
+        using var bench = Bench();
+        var model = bench.ViewModel;
+        await model.RunAuditAsync();
+        var home = model.SimpleHome;
+        bench.Results[0] = bench.Results[0] with { Findings = [.. bench.Results[0].Findings.Select(f => f.Id == ByHand ? f with { Status = FindingStatus.Ok } : f)] };
+        var held = new TaskCompletionSource<ModuleResult?>();
+        var reads = 0;
+        bench.Fake.Answers["RunModuleAsync"] = _ => ++reads == 1 ? held.Task : Task.FromResult<ModuleResult?>(bench.Results[0]);
+
+        var mark = MarkAsync(model, "M06.b");
+        await Until(() => reads == 1);
+        await home.Recheck!(Line(model));
+        Assert.StartsWith(TestBench.Shown("C'est réglé"), home.Notice, StringComparison.Ordinal);
+        held.SetResult(bench.Results[0]);
+        await mark;
+        Assert.StartsWith(TestBench.Shown("C'est réglé"), home.Notice, StringComparison.Ordinal);
+
+        await MarkAsync(model, "M06.a");
+        Assert.Null(home.Notice);
+    });
+
     /// <summary>« C'est fait, vérifiez » et « C'est voulu » en même temps : la marque reste, et la relecture répond.</summary>
     [Fact]
     public void A_mark_made_while_a_point_is_read_again_holds_and_both_are_answered() => OnSimpleHome(async () =>
