@@ -705,6 +705,22 @@ public class RiskyChangesAuditModuleTests
         Assert.Equal(status is FindingStatus.Info or FindingStatus.Problem or FindingStatus.Warning ? "ms-settings:windowsupdate" : null, finding.SettingsPage);
     }
 
+    /// <summary>Une date de fin illisible compte même à côté d'une date passée ; une pause en cours, elle, se lit et se dit.</summary>
+    [Theory]
+    [InlineData("2026-01-01T10:00:00Z", FindingStatus.Unknown, "Date de fin de pause illisible : pas une date")]
+    [InlineData("2026-10-04T10:00:00Z", FindingStatus.Info, "en pause jusqu'au 04/10/2026")]
+    public async Task An_unreadable_pause_end_beside_another_one_is_not_forgotten(string other, FindingStatus status, string said)
+    {
+        var pc = new M01Pc();
+        pc.Registry.Set(Hklm, M01Pc.UxSettings, "PauseUpdatesExpiryTime", other);
+        pc.Registry.Set(Hklm, M01Pc.UxSettings, "PauseQualityUpdatesEndTime", "pas une date");
+
+        var finding = await pc.RunAsync("M01.wu-pause");
+
+        Assert.Equal(status, finding.Status);
+        Assert.Contains(said, $"{finding.Current} {finding.Explanation}", StringComparison.Ordinal);
+    }
+
     /// <summary>
     /// Cinq semaines au plus : information. Jusqu'à six mois : orange. Au-delà : rouge. La durée va du début à la fin de la pause, ou part de
     /// maintenant (24/09/2026 à 10 h UTC) si le début manque, ne se lit pas ou n'est pas encore arrivé. Une durée permise plus longue ne rend jamais rouge.

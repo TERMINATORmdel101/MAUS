@@ -646,6 +646,10 @@ public class WindowsUpdateModuleTests
 
         Assert.Equal(FindingStatus.Unknown, Get(await Detect(registry: registry), "M03.automatic-updates").Status);
 
+        // Une date passée, à côté, ne dit rien de celle qui ne se lit pas.
+        registry.Set(RegistryHive.LocalMachine, WindowsUpdateModule.UxSettingsKey, "PauseQualityUpdatesEndTime", "2026-01-01T10:00:00Z");
+        Assert.Equal(FindingStatus.Unknown, Get(await Detect(registry: registry), "M03.automatic-updates").Status);
+
         // Un blocage lu, lui, reste signalé.
         registry.Set(RegistryHive.LocalMachine, WindowsUpdateModule.AuPolicyKey, "AUOptions", 2);
         Assert.Equal(FindingStatus.Warning, Get(await Detect(registry: registry), "M03.automatic-updates").Status);

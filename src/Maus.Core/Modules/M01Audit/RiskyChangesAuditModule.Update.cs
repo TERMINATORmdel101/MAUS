@@ -203,9 +203,9 @@ public sealed partial class RiskyChangesAuditModule
         DateTimeOffset? Read(string name) => M03Updates.UpdateParsers.ParseIsoDate(registry.GetString(Hklm, WuUxSettingsKey, name));
     }
 
-    /// <summary>La première date de fin de pause quand aucune ne se lit ; <c>null</c> sinon.</summary>
+    /// <summary>La première date de fin de pause qui ne se lit pas ; <c>null</c> sinon. À regarder quand aucune pause en cours n'est lue : une date passée, à côté, ne dit rien de celle-ci.</summary>
     internal static string? UnreadablePauseEnd(IRegistryReader registry) =>
-        ReadPauseEnds(registry) is { Count: > 0 } ends && LatestPauseEnd(ends) is null ? ends[0] : null;
+        ReadPauseEnds(registry).Find(end => M03Updates.UpdateParsers.ParseIsoDate(end) is null);
 
     /// <summary>Pourquoi cette pause est signalée, la même phrase dans les Modules 1 et 3 ; vide pour une pause de cinq semaines au plus.</summary>
     internal static string PauseReason(Severity severity) => severity switch
@@ -262,7 +262,7 @@ public sealed partial class RiskyChangesAuditModule
             return PauseCheck.Compliant(T("aucune pause"), expected, explanation);
         }
 
-        if (UnreadablePauseEnd(context.Registry) is { } unreadable)
+        if (pause is null && UnreadablePauseEnd(context.Registry) is { } unreadable)
         {
             return PauseCheck.Unknown(T("Date de fin de pause illisible : {0}", unreadable));
         }
