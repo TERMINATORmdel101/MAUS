@@ -77,6 +77,8 @@ public partial class TranslationQualityTests
     [InlineData("en", "Cliquez sur « Copier le résultat »", "Click \"Copy the result\"", null)]
     [InlineData("en", "Cliquez sur « Copier le résultat »", "Click \"Copy result\"", "Copy the result")]
     [InlineData("en", "Cliquez sur « Annuler »", "Click \"Undo\"", null)]
+    [InlineData("en", "Points à voir par vous-même", "Points to look at yourself", "look at yourself")]
+    [InlineData("en", "Points à voir par vous-même", "Points for you to look at", null)]
     public void A_wrong_translation_is_seen(string language, string french, string translated, string? expected)
     {
         var names = new Dictionary<string, string>(StringComparer.Ordinal) { ["Copier le résultat"] = "Copy the result", ["Annuler"] = "Cancel" };
@@ -110,6 +112,11 @@ public partial class TranslationQualityTests
         if (language is "en" or "de" && FrenchWord().Match(translated) is { Success: true } word)
         {
             yield return $"mot français resté dans la traduction : « {word.Value} »";
+        }
+
+        if (language == "en" && translated.Contains("look at yourself", StringComparison.OrdinalIgnoreCase))
+        {
+            yield return "« look at yourself » se lit « regardez-vous » : écrire « for you to look at »";
         }
 
         if (!Numbers(french, language).SetEquals(Numbers(translated, language)))

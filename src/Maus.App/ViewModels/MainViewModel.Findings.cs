@@ -24,6 +24,9 @@ public sealed partial class MainViewModel : IFindingActions
     private bool _showOthers;
     private int _priorityTotal;
 
+    /// <summary>Parmi elles, les problèmes et les points à surveiller : le nombre du titre de l'accueil simple.</summary>
+    private int _priorityToSee;
+
     /// <summary>Constats fondus dans la carte d'un même sujet : la liste par module les montre, les cartes et le score les comptent une fois.</summary>
     private int _priorityMerged;
     private bool _prioritySerious;
@@ -105,9 +108,18 @@ public sealed partial class MainViewModel : IFindingActions
 
     public bool ShowOnlyOptionalLeftInRead => OnlyOptionalLeft && SomethingUnread;
 
-    public string PriorityTitle => PriorityFindings.Count == _priorityTotal
-        ? T("À traiter d'abord ({0})", _priorityTotal)
-        : T("À traiter d'abord ({0} sur {1})", PriorityFindings.Count, _priorityTotal);
+    /// <summary>Avec des optimisations dans la liste, les deux nombres de l'accueil simple, au lieu d'un total qu'il ne donne pas.</summary>
+    public string PriorityTitle => PriorityFindings.Count != _priorityTotal
+        ? T("À traiter d'abord ({0} sur {1})", PriorityFindings.Count, _priorityTotal)
+        : HasBothKinds
+            ? T("À traiter d'abord ({0}, {1})", PriorityToSeeText, PriorityToOptimizeText)
+            : T("À traiter d'abord ({0})", _priorityTotal);
+
+    private bool HasBothKinds => _priorityToSee > 0 && _priorityToSee < _priorityTotal;
+
+    private string PriorityToSeeText => Maus.Core.Simple.SimpleVerdict.ToSeeText(_priorityToSee);
+
+    private string PriorityToOptimizeText => Maus.Core.Simple.SimpleVerdict.ToOptimizeText(_priorityTotal - _priorityToSee);
 
     /// <summary>Pourquoi « À traiter » compte moins de points que les modules n'ont de constats : un même sujet ne fait qu'une carte.</summary>
     public string PriorityMergedNote => _priorityMerged == 0
@@ -240,6 +252,7 @@ public sealed partial class MainViewModel : IFindingActions
         PriorityFindings.Clear();
         OtherFindings.Clear();
         _priorityTotal = 0;
+        _priorityToSee = 0;
         _priorityMerged = 0;
         _prioritySerious = all.Exists(f => f.Status is FindingStatus.Problem or FindingStatus.Warning);
         foreach (var finding in all.Where(f => !IsPriority(f.Status) && Maus.Core.Reporting.FindingSearch.Matches(f.Finding, FindingSearch)))
@@ -268,6 +281,7 @@ public sealed partial class MainViewModel : IFindingActions
 
         // Après la boucle : une carte fondue reste dans chaque famille que l'un de ses modules concerne.
         _priorityTotal = cards.Count;
+        _priorityToSee = cards.Count(c => c.Card.Status is FindingStatus.Problem or FindingStatus.Warning);
         foreach (var (card, moduleIds) in cards)
         {
             if (PassesFilter(card, moduleIds))

@@ -245,10 +245,10 @@ M12.hkcu-run-steam | pour M12.hkcu-run-steam | pré-cochée | Ne plus lancer au 
 M13.cpu-mitigations | pour M13.cpu-mitigations | pré-cochée | Réactiver les protections contre les failles Spectre et Meltdown | effet après redémarrage du PC | HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\Memory Management\FeatureSettingsOverride = supprimée ; HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\Memory Management\FeatureSettingsOverrideMask = supprimée
 M13.driver-blocklist | pour M13.driver-blocklist | pré-cochée | Réactiver la liste de blocage des pilotes vulnérables | effet après redémarrage du PC | HKLM\SYSTEM\CurrentControlSet\Control\CI\Config\VulnerableDriverBlocklistEnable = 1
 == Accueil ==
-titre : 22 choses à réparer, 32 à optimiser
-à optimiser : 32 à optimiser
+titre : 22 points à voir, MAUS devrait pouvoir en réparer 7
+rond : rouge
 à faire vous-même : 18 choses à faire vous-même
-compte : Déjà dans le total du haut : 15 choses à réparer, 3 à optimiser.
+compte : Déjà dans le total du haut : 15 points à voir. En plus : 3 à optimiser.
 conformes : 78 points vérifiés vont bien.
 non lus : 14 points n'ont pas pu être vérifiés.
 carte Réparer | M01.defender-realtime | Protection en temps réel de l'antivirus | Microsoft Defender est coupé par un réglage imposé à Windows.

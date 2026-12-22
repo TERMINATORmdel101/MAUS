@@ -39,8 +39,9 @@ internal static class Releve
 
         var home = audit.Home;
         lines.Add("== Accueil ==");
-        lines.Add("titre : " + home.Verdict);
-        lines.AddRange(new[] { ("à optimiser", home.OptimizeHeadline), ("à faire vous-même", home.DoItYourselfText), ("compte", home.DoItYourselfShareText), ("conformes", home.FineText), ("non lus", home.NotCheckedText) }
+        lines.Add("titre : " + home.Headline);
+        lines.Add("rond : " + (home.HasProblem ? "rouge" : home.HasSomethingWrong ? "doré" : "vert"));
+        lines.AddRange(new[] { ("à faire vous-même", home.DoItYourselfText), ("compte", home.DoItYourselfShareText), ("conformes", home.FineText), ("non lus", home.NotCheckedText) }
             .Where(t => t.Item2 is not null)
             .Select(t => $"{t.Item1} : {t.Item2}"));
         foreach (var (card, content) in new[] { ("carte Réparer", home.Repair), ("carte Optimiser", home.Optimize), ("carte À faire vous-même", home.DoItYourself) })

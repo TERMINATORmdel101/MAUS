@@ -825,6 +825,35 @@ public sealed class SimpleRepairTests
         Assert.Equal(ChangeEffect.Immediate, home.DoneEffect);
     });
 
+    /// <summary>
+    /// Deux points que MAUS répare et un qu'il laisse au choix : le titre avant l'autorisation, après, puis après la réparation, où « Voir ce
+    /// qu'il reste » donne le même nombre que la page Constats, sans laisser croire que la réparation a échoué.
+    /// </summary>
+    [Fact]
+    public void The_headline_follows_the_repair_from_the_estimate_to_what_is_left() => OnSimpleHome(async () =>
+    {
+        var rights = new Rights { Open = true };
+        using var bench = Bench(rights, elevatedAudit: false);
+        await bench.ViewModel.RunAuditAsync();
+        var home = bench.ViewModel.SimpleHome;
+        Assert.Equal("3 points à voir, MAUS devrait pouvoir les réparer", home.Verdict);
+        Assert.True(home.IsVerdictRed);
+
+        bench.Snapshot = bench.Snapshot with { IsElevated = true };
+        await bench.ViewModel.RunAuditAsync();
+        Assert.Equal("3 points à voir, MAUS peut en réparer 2", home.Verdict);
+        Assert.Equal("À traiter d'abord (3 points à voir, 1 à optimiser)", bench.ViewModel.PriorityTitle);
+
+        Answer(bench, id => Done(id));
+        await FixAsync(bench, SimpleFamily.Repair);
+        Assert.Equal("2 réparations faites.", home.DoneText);
+
+        home.SeeRemainingCommand.Execute(null);
+        Assert.Equal("1 point à voir par vous-même", home.Verdict);
+        Assert.Equal("À traiter d'abord (1 point à voir, 1 à optimiser)", bench.ViewModel.PriorityTitle);
+        Assert.False(home.HasRepair);
+    });
+
     /// <summary>L'Explorateur redémarré depuis le constat : le bandeau et le bouton ne le demandent plus.</summary>
     [Fact]
     public void Restarting_the_explorer_from_the_results_ends_the_reminder() => OnSimpleHome(async () =>

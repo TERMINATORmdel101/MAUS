@@ -4,6 +4,16 @@ Les versions sont testées avec des simulations (faux registre, faux WMI, faux r
 
 Les versions 0.8.3, 0.7.1, 0.6.1, 0.6.0, 0.5.3, 0.5.1 et toutes celles d'avant n'ont pas été publiées seules : leur contenu est dans la version publiée suivante. La première version publiée sur GitHub est la 0.5.2 (02/10/2026) ; sa page et celle de la 0.6.2 ont été retirées depuis.
 
+## À venir : 1.0.0 (bêta)
+
+Déjà écrit, pas encore publié.
+
+### L'accueil
+
+- **Le titre dit combien de points sont à voir, et combien MAUS peut en réparer** : « 6 points à voir, MAUS peut en réparer 1 », au lieu de « 6 choses à réparer, 2 à optimiser ». Avant l'autorisation de Windows, ce n'est qu'une estimation : « MAUS devrait pouvoir en réparer 1 ». Si MAUS ne peut en réparer aucun, le titre dit « à voir par vous-même ».
+- **Le grand rond n'est rouge que si un point est un vrai problème.** Il est doré quand il n'y a que des points à surveiller.
+- La page Constats donne les mêmes nombres que l'accueil : « À traiter d'abord (6 points à voir, 2 à optimiser) ».
+
 ## 0.8.9 — 25/12/2026 — la version corrigée : plusieurs centaines de corrections, dans toutes les pages
 
 Pas de grande nouveauté : MAUS a été relu en entier par Claude (une IA d'Anthropic), page par page et contrôle par contrôle, et ce qui était faux, flou ou coupé a été corrigé. Trois idées reviennent partout : MAUS n'affirme que ce qu'il a lu, il dit ce qui s'est passé quand quelque chose échoue, et le même problème n'est compté qu'une fois. Si vous venez de la 0.8.8, les corrections de la 0.8.8.1 sont comprises. Le moteur administrateur garde ses 31 opérations.

@@ -293,8 +293,8 @@
                 </ContentControl>
             </StackPanel>
 
-            <!-- Le constat : le verdict dans un grand rond plein (rouge et triangle, ou vert et coche) et le score en petit anneau à sa
-                 couleur, puis les deux cartes teintées côte à côte. Les blocs apparaissent l'un après l'autre. -->
+            <!-- Le constat : le verdict dans un grand rond plein (triangle sur rouge si un point est un problème, sur or sinon ; coche sur
+                 vert si rien ne ressort) et le score en petit anneau à sa couleur, puis les deux cartes teintées côte à côte. Les blocs apparaissent l'un après l'autre. -->
             <StackPanel x:Name="ResultsPanel" Margin="0,8,0,0" Visibility="{Binding IsResults, Converter={StaticResource BoolToVisibility}}"
                         appearance:Motion.EnterWhen="{Binding IsResults, Mode=OneWay}">
                 <ContentControl Style="{StaticResource SimpleGlass}" Padding="22,18">
@@ -313,6 +313,9 @@
                                     <Setter Property="Background" Value="{DynamicResource MausGreen}" />
                                     <Style.Triggers>
                                         <DataTrigger Binding="{Binding IsVerdictWrong, Mode=OneWay}" Value="True">
+                                            <Setter Property="Background" Value="{DynamicResource MausGold}" />
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding IsVerdictRed, Mode=OneWay}" Value="True">
                                             <Setter Property="Background" Value="{DynamicResource MausRed}" />
                                         </DataTrigger>
                                     </Style.Triggers>

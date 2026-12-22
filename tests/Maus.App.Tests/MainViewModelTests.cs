@@ -728,8 +728,29 @@ public sealed class MainViewModelTests
         Assert.Equal(expected, model.PriorityFindings.Select(f => f.Id).Order(StringComparer.Ordinal));
         Assert.Contains($"({expected.Length})", model.PriorityTitle, StringComparison.Ordinal);
         Assert.Equal(expected.Length, model.ScoreDetail.Split(Environment.NewLine).Sum(part => int.Parse(part.Trim().Split('\u00A0')[0], System.Globalization.CultureInfo.InvariantCulture)));
-        Assert.StartsWith(expected.Length + (expected.Length == 1 ? " chose" : " choses") + " à réparer", model.SimpleHome.Verdict, StringComparison.Ordinal);
+        Assert.StartsWith(expected.Length + (expected.Length == 1 ? " point" : " points") + " à voir", model.SimpleHome.Verdict, StringComparison.Ordinal);
         Assert.Equal(expected, Maus.Core.Reporting.HealthScore.OncePerSubject(bench.Results.SelectMany(r => r.Findings).Where(f => f.Status is FindingStatus.Problem or FindingStatus.Warning)).Select(f => f.Id).Order(StringComparer.Ordinal));
+    });
+
+    /// <summary>Avec des optimisations : la page Constats et la carte des étapes donnent les deux nombres de l'accueil simple, pas leur somme seule.</summary>
+    [Fact]
+    public void With_optimizations_the_findings_page_gives_the_same_two_numbers_as_the_home() => UiThread.Run(async () =>
+    {
+        using var bench = new TestBench();
+        AddBlockedUpdates(bench, paused: true, ownCause: true);
+        bench.Results.Add(new("M06", "Effets visuels", [TestBench.Finding("M06.a"), TestBench.Finding("M06.b", fixable: false)], TimeSpan.Zero));
+        bench.Plan.Add(TestBench.Change("M06.a"));
+        await bench.ViewModel.RunAuditAsync();
+        var model = bench.ViewModel;
+
+        Assert.StartsWith("3 points à voir, ", model.SimpleHome.Verdict, StringComparison.Ordinal);
+        Assert.Equal("À traiter d'abord (3 points à voir, 2 à optimiser)", model.PriorityTitle);
+        Assert.Equal(2, model.JourneyStep);
+        Assert.StartsWith("L'audit a relevé 3 points à voir et 2 à optimiser. ", model.NextStepText, StringComparison.Ordinal);
+
+        // Un filtre : combien de cartes sont montrées, sur toutes.
+        model.FindingFilterChoice = model.FindingFilterOptions.Single(o => o.Value == FindingFilter.RedOnly);
+        Assert.Equal("À traiter d'abord (2 sur 5)", model.PriorityTitle);
     });
 
     [Theory]
@@ -813,7 +834,7 @@ public sealed class MainViewModelTests
         await ((IFindingActions)bench.ViewModel).AcknowledgeAsync("M06", finding, true);
 
         Assert.Empty(home.OptimizeLines);
-        Assert.Equal("1 chose à réparer", home.Verdict);
+        Assert.Equal("1 point à voir par vous-même", home.Verdict);
         Assert.Equal(tested, home.LastTest);
         Assert.Equal(SimpleStep.DoItYourself, home.Step);
     });

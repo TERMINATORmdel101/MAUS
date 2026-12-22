@@ -88,7 +88,7 @@ public sealed class SimpleVerdict
 
     private readonly IReadOnlyList<PlannedChange> _following;
 
-    private SimpleVerdict(IReadOnlyList<PlannedChange> following, IReadOnlyList<SimpleLine> repair, IReadOnlyList<SimpleLine> optimize, IReadOnlyList<SimpleLine> doItYourself, int fineCount, int notCheckedCount, bool hasNotChosen)
+    private SimpleVerdict(IReadOnlyList<PlannedChange> following, IReadOnlyList<SimpleLine> repair, IReadOnlyList<SimpleLine> optimize, IReadOnlyList<SimpleLine> doItYourself, int fineCount, int notCheckedCount, bool hasNotChosen, bool isEstimate, bool hasProblem)
     {
         _following = following;
         Repair = repair;
@@ -97,6 +97,8 @@ public sealed class SimpleVerdict
         FineCount = fineCount;
         NotCheckedCount = notCheckedCount;
         HasNotChosen = hasNotChosen;
+        IsEstimate = isEstimate;
+        HasProblem = hasProblem;
     }
 
     /// <summary>À réparer : Problème ou À surveiller, avec une correction automatique (problèmes d'abord, puis par gravité).</summary>
@@ -120,11 +122,17 @@ public sealed class SimpleVerdict
     /// </summary>
     public bool HasNotChosen { get; }
 
+    /// <summary>Les corrections ne sont pas encore préparées : ce que MAUS sait réparer n'est qu'une estimation, le titre ne l'affirme pas.</summary>
+    public bool IsEstimate { get; }
+
+    /// <summary>
+    /// Au moins un problème (rouge), même si une autre ligne du même sujet le remplace ici : la page Constats le montre en rouge. Sinon, ce
+    /// qui ne va pas est seulement « à surveiller ».
+    /// </summary>
+    public bool HasProblem { get; }
+
     /// <summary>Tout ce qui ne va pas (Problème et À surveiller), que MAUS le corrige seul ou non.</summary>
     public int ToRepairCount => Repair.Count + DoItYourself.Count(l => IsWrong(l.Status));
-
-    /// <summary>Toutes les optimisations, que MAUS les applique seul ou non.</summary>
-    public int ToOptimizeCount => Optimize.Count + DoItYourself.Count(l => l.Status == FindingStatus.Improvable);
 
     /// <summary>
     /// Corrections recommandées pour la famille « Réparer », sans doublon, dans l'ordre des lignes, puis celles qui les accompagnent
@@ -136,20 +144,34 @@ public sealed class SimpleVerdict
     public IReadOnlyList<PlannedChange> OptimizeChanges => ChangesOf(Optimize);
 
     /// <summary>
-    /// Titre du constat : le nombre de choses à réparer (y compris celles à faire soi-même), ou « rien à réparer » seulement si
-    /// aucun Problème ni À surveiller n'a été vu. « Votre PC va bien » seulement si tout a été vérifié : sinon, le titre se limite à ce
-    /// qui a pu l'être.
+    /// Titre du constat : le nombre de points à voir (y compris ceux à faire soi-même) et combien MAUS peut en réparer, ou « rien à
+    /// réparer » seulement si aucun Problème ni À surveiller n'a été vu. Les optimisations n'y comptent pas : leur carte et la bande « À
+    /// faire vous-même » les disent. « Votre PC va bien » seulement si tout a été vérifié : sinon, le titre se limite à ce qui a pu l'être.
     /// </summary>
-    public string Headline => ToRepairCount > 0
-        ? Plural(ToRepairCount, T("{0} chose à réparer"), T("{0} choses à réparer"))
+    public string Headline => HasSomethingWrong
+        ? ToSeeHeadline
         : NotCheckedCount > 0
             ? T("Rien à réparer dans ce que MAUS a pu vérifier.")
             : HasNotChosen
                 ? T("Rien à réparer dans ce que MAUS a vérifié.")
                 : T("Votre PC va bien : rien à réparer.");
 
-    /// <summary>Le nombre de choses à optimiser ; <c>null</c> s'il n'y en a pas.</summary>
-    public string? OptimizeHeadline => ToOptimizeCount > 0 ? T("{0} à optimiser", ToOptimizeCount) : null;
+    /// <summary>Le titre quand quelque chose ne va pas. Avant l'autorisation, MAUS « devrait pouvoir » : la liste exacte n'est pas encore connue.</summary>
+    private string ToSeeHeadline => Repair.Count == 0
+        ? Plural(ToRepairCount, T("{0} point à voir par vous-même"), T("{0} points à voir par vous-même"))
+        : Repair.Count < ToRepairCount
+            ? IsEstimate
+                ? T("{0} points à voir, MAUS devrait pouvoir en réparer {1}", ToRepairCount, Repair.Count)
+                : T("{0} points à voir, MAUS peut en réparer {1}", ToRepairCount, Repair.Count)
+            : IsEstimate
+                ? Plural(ToRepairCount, T("{0} point à voir, MAUS devrait pouvoir le réparer"), T("{0} points à voir, MAUS devrait pouvoir les réparer"))
+                : Plural(ToRepairCount, T("{0} point à voir, MAUS peut le réparer"), T("{0} points à voir, MAUS peut les réparer"));
+
+    /// <summary>« 6 points à voir » : ce qui ne va pas, dit avec les mêmes mots partout (accueil, page Constats).</summary>
+    public static string ToSeeText(int count) => Plural(count, T("{0} point à voir"), T("{0} points à voir"));
+
+    /// <summary>« 2 à optimiser » : ce qui marche mais peut aller mieux, compté à part des points à voir.</summary>
+    public static string ToOptimizeText(int count) => T("{0} à optimiser", count);
 
     /// <summary>
     /// Le compte des points conformes ; <c>null</c> s'il n'y en a aucun. « Le reste va bien » seulement si aucun point n'est resté non
@@ -174,8 +196,9 @@ public sealed class SimpleVerdict
         : null;
 
     /// <summary>
-    /// Ce que les points à faire soi-même pèsent dans le titre, qui compte tout : sans cette ligne, les nombres des cartes ne redonnent
-    /// pas celui du titre. <c>null</c> sans point à faire soi-même, ou quand le titre ne donne aucun nombre (rien à réparer).
+    /// Ce que les points à faire soi-même pèsent dans le titre, qui compte tout ce qui ne va pas mais pas les optimisations : sans cette
+    /// ligne, les nombres des cartes ne redonnent pas celui du titre. <c>null</c> sans point à faire soi-même, ou quand le titre ne donne
+    /// aucun nombre (rien à réparer).
     /// </summary>
     public string? DoItYourselfShareText
     {
@@ -188,20 +211,11 @@ public sealed class SimpleVerdict
 
             var wrong = DoItYourself.Count(l => IsWrong(l.Status));
             var better = DoItYourself.Count - wrong;
-            var parts = new[]
-            {
-                wrong > 0 ? Plural(wrong, T("{0} chose à réparer"), T("{0} choses à réparer")) : null,
-                better > 0 ? T("{0} à optimiser", better) : null,
-            }.OfType<string>().ToList();
-            return T("Déjà dans le total du haut : {0}.", parts.Count == 2 ? T("{0}, {1}", parts[0], parts[1]) : parts[0]);
+            return better == 0 ? T("Déjà dans le total du haut : {0}.", ToSeeText(wrong))
+                : wrong == 0 ? T("En plus du total du haut : {0}.", ToOptimizeText(better))
+                : T("Déjà dans le total du haut : {0}. En plus : {1}.", ToSeeText(wrong), ToOptimizeText(better));
         }
     }
-
-    /// <summary>
-    /// Le titre du constat en une phrase : « 3 choses à réparer, 5 à optimiser » ; sans rien à réparer, <see cref="Headline"/> seul (la
-    /// carte « À optimiser » dit le reste).
-    /// </summary>
-    public string Verdict => OptimizeHeadline is { } optimize && ToRepairCount > 0 ? T("{0}, {1}", Headline, optimize) : Headline;
 
     /// <summary>Quelque chose ne va pas (Problème ou À surveiller), que MAUS le répare seul ou non.</summary>
     public bool HasSomethingWrong => ToRepairCount > 0;
@@ -267,7 +281,8 @@ public sealed class SimpleVerdict
 
         var following = changes?.Where(c => c.Follows.Count > 0 && FixProfile.Recommended.Selects(c)).ToList() ?? [];
         var shown = OnePerSubject(lines);
-        return new SimpleVerdict(following, Of(SimpleFamily.Repair), Of(SimpleFamily.Optimize), Of(SimpleFamily.DoItYourself), fine, notChecked, notChosen);
+        return new SimpleVerdict(following, Of(SimpleFamily.Repair), Of(SimpleFamily.Optimize), Of(SimpleFamily.DoItYourself), fine, notChecked, notChosen,
+            isEstimate: changes is null, hasProblem: lines.Exists(l => l.Status == FindingStatus.Problem));
 
         List<SimpleLine> Of(SimpleFamily family) => Ordered(shown.Where(l => l.Family == family));
     }

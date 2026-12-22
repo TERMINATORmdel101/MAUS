@@ -256,14 +256,14 @@ public sealed class SimpleHomeTests
 
         var (texts, buttons) = Render(model);
 
-        Assert.Equal("5 choses à réparer, 4 à optimiser", model.Verdict);
+        Assert.Equal("5 points à voir, MAUS peut les réparer", model.Verdict);
         Assert.Contains(model.Verdict, texts);
         Assert.Contains("Le reste va bien : 40 points vérifiés.", texts);
         Assert.Contains("Score : 72 sur 100.", texts);
 
-        // Le compte tombe juste : 5 sur la première carte ; 2 sur la seconde et 2 dans la bande, soit les 4 du titre.
+        // Le compte tombe juste : les 5 du titre sur la première carte ; les 2 de la bande sont des optimisations, en plus.
         Assert.Contains("À réparer (5)", texts);
-        Assert.Contains("Déjà dans le total du haut : 2 à optimiser.", texts);
+        Assert.Contains("En plus du total du haut : 2 à optimiser.", texts);
         Assert.Contains("Ce qui ne va pas", texts);
         Assert.Contains("À optimiser (2)", texts);
         Assert.Contains("Ça marche, mais ça peut aller un peu mieux", texts);
@@ -381,7 +381,7 @@ public sealed class SimpleHomeTests
 
         var (texts, buttons) = Render(model);
 
-        Assert.Equal("1 chose à réparer", model.Verdict);
+        Assert.Equal("1 point à voir par vous-même", model.Verdict);
         Assert.DoesNotContain("Votre PC va bien : rien à réparer.", texts);
         Assert.NotEqual(new SimpleHomeViewModel().VerdictIcon, model.VerdictIcon);
         Assert.Contains(buttons, b => Equals(b.Content, "1 chose à faire vous-même"));
@@ -415,8 +415,8 @@ public sealed class SimpleHomeTests
         Assert.DoesNotContain("À surveiller seulement", texts);
 
         // Nommé en haut, compté une seule fois : le titre et la bande du bas ne changent pas.
-        Assert.Equal("2 choses à réparer, 1 à optimiser", model.Verdict);
-        Assert.Contains("Déjà dans le total du haut : 2 choses à réparer.", texts);
+        Assert.Equal("2 points à voir par vous-même", model.Verdict);
+        Assert.Contains("Déjà dans le total du haut : 2 points à voir.", texts);
         Assert.Contains(buttons, b => Equals(b.Content, "2 choses à faire vous-même"));
 
         // Sans rien à faire pour MAUS non plus, rien n'invite à passer à autre chose ; le petit bouton reste.
@@ -824,7 +824,7 @@ public sealed class SimpleHomeTests
         model.ShowResults(Verdict(repair: 3, optimize: 2, doItYourself: 0), "Score : 72 sur 100.", Day, estimated: true);
 
         // Le verdict reçoit le clavier : le lecteur d'écran le lit déjà.
-        Assert.Equal("3 choses à réparer, 2 à optimiser", model.Verdict);
+        Assert.Equal("3 points à voir, MAUS devrait pouvoir les réparer", model.Verdict);
         Assert.Null(model.StepAnnouncement);
 
         model.OpenConfirm(SimpleFamily.Repair, [Row("Une"), Row("Deux")]);

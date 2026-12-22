@@ -169,7 +169,7 @@ public class SimpleVerdictTests
     {
         // Secure Boot coupé, lu par M01 et par M08 : une seule cause, une seule ligne, comme dans l'onglet Constats.
         var verdict = SimpleVerdict.From([Module("M01", Found("M01.secure-boot", FindingStatus.Warning)), Module("M08", Found("M08.secure-boot", FindingStatus.Warning))], []);
-        Assert.Equal("1 chose à réparer", verdict.Headline);
+        Assert.Equal("1 point à voir par vous-même", verdict.Headline);
         Assert.Single(verdict.DoItYourself);
 
         // Certificats 2023, lus trois fois par M08 : la ligne la plus grave reste, à côté d'un autre problème.
@@ -178,7 +178,6 @@ public class SimpleVerdictTests
             []);
         Assert.Equal(["M08.ca2023-error", "M08.dbdefault"], verdict.DoItYourself.Select(l => l.FindingId));
         Assert.Equal(2, verdict.ToRepairCount);
-        Assert.Equal(0, verdict.ToOptimizeCount);
     }
 
     [Fact]
@@ -308,9 +307,11 @@ public class SimpleVerdictTests
         Finding[] findings = [Found("M01.a", FindingStatus.Problem), Found("M01.b", FindingStatus.Improvable), Found("M01.c", FindingStatus.Improvable), Found("M01.d", FindingStatus.Warning)];
         var verdict = SimpleVerdict.From([Module("M01", findings)], [Change("M01.a"), Change("M01.b")]);
 
-        Assert.Equal("2 choses à réparer, 2 à optimiser", verdict.Verdict);
-        Assert.Equal("Déjà dans le total du haut : 1 chose à réparer, 1 à optimiser.", verdict.DoItYourselfShareText);
-        Assert.Equal("Déjà dans le total du haut : 1 à optimiser.", SimpleVerdict.From([Module("M01", findings)], [Change("M01.a"), Change("M01.b"), Change("M01.d")]).DoItYourselfShareText);
+        // Le titre compte ce qui ne va pas, pas les optimisations : la bande les dit en plus.
+        Assert.Equal("2 points à voir, MAUS peut en réparer 1", verdict.Headline);
+        Assert.Equal("Déjà dans le total du haut : 1 point à voir. En plus : 1 à optimiser.", verdict.DoItYourselfShareText);
+        Assert.Equal("Déjà dans le total du haut : 1 point à voir.", SimpleVerdict.From([Module("M01", findings[0], findings[3])], [Change("M01.a")]).DoItYourselfShareText);
+        Assert.Equal("En plus du total du haut : 1 à optimiser.", SimpleVerdict.From([Module("M01", findings)], [Change("M01.a"), Change("M01.b"), Change("M01.d")]).DoItYourselfShareText);
 
         // Rien à faire soi-même, ou un titre sans nombre (« Votre PC va bien ») : rien à expliquer.
         Assert.Null(SimpleVerdict.From([Module("M01", findings[0])], [Change("M01.a")]).DoItYourselfShareText);
@@ -335,7 +336,9 @@ public class SimpleVerdictTests
 
         // Le constat lui-même ne change pas : ce qui ne va pas reste dit.
         Assert.True(verdict.HasSomethingWrong);
-        Assert.Equal(SimpleVerdict.From(results, changes).Verdict, verdict.Verdict);
+        Assert.True(verdict.HasProblem);
+        Assert.Equal(SimpleVerdict.From(results, changes).ToRepairCount, verdict.ToRepairCount);
+        Assert.Equal("1 point à voir par vous-même", verdict.Headline);
     }
 
     [Theory]
@@ -397,13 +400,12 @@ public class SimpleVerdictTests
 
         var clean = SimpleVerdict.From([Module("M01", Found("M01.ok", FindingStatus.Ok))], []);
         Assert.Equal("Votre PC va bien : rien à réparer.", clean.Headline);
-        Assert.Null(clean.OptimizeHeadline);
         Assert.Equal("1 point vérifié va bien.", clean.FineText);
         Assert.Null(clean.NotCheckedText);
         Assert.Null(clean.DoItYourselfText);
 
         var manualOnly = SimpleVerdict.From([Module("M08", Found("M08.disk", FindingStatus.Problem), Found("M08.unknown", FindingStatus.Unknown))], []);
-        Assert.Equal("1 chose à réparer", manualOnly.Headline);
+        Assert.Equal("1 point à voir par vous-même", manualOnly.Headline);
         Assert.Equal("1 chose à faire vous-même", manualOnly.DoItYourselfText);
         Assert.Equal("1 point n'a pas pu être vérifié.", manualOnly.NotCheckedText);
         Assert.Null(manualOnly.FineText);
@@ -411,13 +413,72 @@ public class SimpleVerdictTests
         var busy = SimpleVerdict.From(
             [Module("M01", Found("M01.a", FindingStatus.Problem), Found("M01.b", FindingStatus.Warning), Found("M01.c", FindingStatus.Improvable), Found("M01.d", FindingStatus.Ok), Found("M01.e", FindingStatus.Ok))],
             [Change("M01.a"), Change("M01.b"), Change("M01.c")]);
-        Assert.Equal("2 choses à réparer", busy.Headline);
-        Assert.Equal("1 à optimiser", busy.OptimizeHeadline);
+        Assert.Equal("2 points à voir, MAUS peut les réparer", busy.Headline);
         Assert.Equal("Le reste va bien : 2 points vérifiés.", busy.FineText);
 
         // Une seule ligne montrée, même une optimisation à faire soi-même : il y a bien un reste.
         var one = SimpleVerdict.From([Module("M01", Found("M01.c", FindingStatus.Improvable), Found("M01.d", FindingStatus.Ok))], []);
         Assert.Equal("Le reste va bien : 1 point vérifié.", one.FineText);
+    }
+
+    /// <summary>Le titre : combien de points à voir, et combien MAUS peut en réparer ; avant l'autorisation, la liste n'est qu'une estimation.</summary>
+    [Theory]
+    [InlineData(0, 0, "Votre PC va bien : rien à réparer.", "Votre PC va bien : rien à réparer.")]
+    [InlineData(0, 1, "1 point à voir par vous-même", "1 point à voir par vous-même")]
+    [InlineData(0, 3, "3 points à voir par vous-même", "3 points à voir par vous-même")]
+    [InlineData(1, 0, "1 point à voir, MAUS devrait pouvoir le réparer", "1 point à voir, MAUS peut le réparer")]
+    [InlineData(3, 0, "3 points à voir, MAUS devrait pouvoir les réparer", "3 points à voir, MAUS peut les réparer")]
+    [InlineData(1, 5, "6 points à voir, MAUS devrait pouvoir en réparer 1", "6 points à voir, MAUS peut en réparer 1")]
+    [InlineData(2, 1, "3 points à voir, MAUS devrait pouvoir en réparer 2", "3 points à voir, MAUS peut en réparer 2")]
+    public void The_headline_says_how_many_points_to_look_at_and_how_many_maus_can_repair(int repair, int yourself, string before, string after)
+    {
+        // Deux optimisations, dont une que MAUS applique : elles ne changent rien au titre.
+        Finding[] findings =
+        [
+            .. Enumerable.Range(1, repair).Select(i => Found("M01.r" + i, i % 2 == 0 ? FindingStatus.Problem : FindingStatus.Warning, fixable: true)),
+            .. Enumerable.Range(1, yourself).Select(i => Found("M01.y" + i, i % 2 == 0 ? FindingStatus.Problem : FindingStatus.Warning)),
+            Found("M01.better", FindingStatus.Improvable, fixable: true),
+            Found("M01.other", FindingStatus.Improvable),
+        ];
+        ModuleResult[] results = [Module("M01", findings)];
+        PlannedChange[] changes = [.. findings.Where(f => f.Fixable).Select(f => Change(f.Id))];
+
+        var estimate = SimpleVerdict.From(results, null);
+        Assert.True(estimate.IsEstimate);
+        Assert.Equal(before, estimate.Headline);
+
+        var exact = SimpleVerdict.From(results, changes);
+        Assert.False(exact.IsEstimate);
+        Assert.Equal(after, exact.Headline);
+
+        // PC géré par une entreprise : le même nombre, et MAUS n'y propose aucune réparation, avec ou sans droits.
+        var total = repair + yourself;
+        var managed = total == 0 ? after : total == 1 ? "1 point à voir par vous-même" : total + " points à voir par vous-même";
+        Assert.Equal(managed, SimpleVerdict.From(results, null, fixesBlocked: true).Headline);
+        Assert.Equal(managed, SimpleVerdict.From(results, changes, fixesBlocked: true).Headline);
+    }
+
+    /// <summary>Le rond de l'accueil n'est rouge que si un point est rouge, que MAUS le répare seul ou non.</summary>
+    [Fact]
+    public void Only_a_red_point_makes_the_verdict_a_problem()
+    {
+        PlannedChange[] fix = [Change("M01.a")];
+        Assert.False(SimpleVerdict.From([Module("M01", Found("M01.ok", FindingStatus.Ok), Found("M01.a", FindingStatus.Improvable))], fix).HasProblem);
+        var watch = SimpleVerdict.From([Module("M01", Found("M01.a", FindingStatus.Warning), Found("M01.b", FindingStatus.Warning))], fix);
+        Assert.True(watch.HasSomethingWrong);
+        Assert.False(watch.HasProblem);
+        Assert.True(SimpleVerdict.From([Module("M01", Found("M01.a", FindingStatus.Problem), Found("M01.b", FindingStatus.Warning))], fix).HasProblem);
+        Assert.True(SimpleVerdict.From([Module("M01", Found("M01.a", FindingStatus.Warning), Found("M01.b", FindingStatus.Problem))], fix).HasProblem);
+
+        // Marqué « voulu » : il ne compte plus.
+        Assert.False(SimpleVerdict.From([Module("M01", Found("M01.a", FindingStatus.Info) with { AcknowledgedFrom = FindingStatus.Problem })], fix).HasProblem);
+
+        // Un même sujet, orange pour le Module 1 qui le répare et rouge pour le Module 3 : une seule ligne, et la carte des Constats est rouge.
+        var services = SimpleVerdict.From(
+            [Module("M01", Found("M01.wu-services", FindingStatus.Warning)), Module("M03", Found("M03.update-services", FindingStatus.Problem))],
+            [Change("M01.wu-services")]);
+        Assert.Equal("1 point à voir, MAUS peut le réparer", services.Headline);
+        Assert.True(services.HasProblem);
     }
 
     [Theory]
@@ -454,7 +515,7 @@ public class SimpleVerdictTests
         Assert.False(verdict.HasSomethingWrong);
 
         // Ce qui ne va pas passe toujours avant.
-        Assert.Equal("1 chose à réparer", SimpleVerdict.From([Module("M01", Found("M01.c", FindingStatus.Problem)), notChosen], []).Headline);
+        Assert.Equal("1 point à voir par vous-même", SimpleVerdict.From([Module("M01", Found("M01.c", FindingStatus.Problem)), notChosen], []).Headline);
     }
 
     [Fact]

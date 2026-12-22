@@ -195,7 +195,9 @@ public sealed partial class MainViewModel
     public string NextStepText => JourneyStep switch
     {
         1 => T("MAUS lit la configuration de votre PC sans rien modifier, puis vous propose des corrections. Chacune ne s'applique qu'avec votre accord et peut être annulée, sauf si elle signale le contraire."),
-        2 => _priorityTotal > 0
+        2 => HasBothKinds
+            ? T("L'audit a relevé {0} et {1}. Chaque constat dit pourquoi il compte ; les détails techniques restent repliés.", PriorityToSeeText, PriorityToOptimizeText)
+            : _priorityTotal > 0
             ? Plural(_priorityTotal, T("L'audit a relevé {0} point à traiter. Chaque constat dit pourquoi il compte ; les détails techniques restent repliés."), T("L'audit a relevé {0} points à traiter. Chaque constat dit pourquoi il compte ; les détails techniques restent repliés."))
             : T("L'audit n'a rien relevé qui demande une action. Les constats conformes restent à lire sur la page Constats."),
         3 => T("Annulables, sauf mention contraire, avec un point de restauration vérifié (option recommandée). Vous choisissez lesquelles appliquer."),

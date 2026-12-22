@@ -128,6 +128,6 @@ public sealed class EverythingRefusedTests
         Assert.True(home.NotCheckedCount > 0);
 
         // Sans réponse de WMI, le seul constat à réparer est justement celui-là (M02.wmi, voir Justified).
-        Assert.Equal(accessDenied ? "Rien à réparer dans ce que MAUS a pu vérifier." : "1 chose à réparer", home.Verdict);
+        Assert.Equal(accessDenied ? "Rien à réparer dans ce que MAUS a pu vérifier." : "1 point à voir par vous-même", home.Headline);
     }
 }

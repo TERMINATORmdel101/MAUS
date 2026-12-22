@@ -191,7 +191,7 @@ public sealed class FirstLaunchTests
 
         Assert.True(bench.ViewModel.HasPriorityMergedNote);
         Assert.Contains("3 constats pour 2 points", bench.ViewModel.PriorityMergedNote, StringComparison.Ordinal);
-        Assert.Contains("(2)", bench.ViewModel.PriorityTitle, StringComparison.Ordinal);
+        Assert.Equal("À traiter d'abord (1 point à voir, 1 à optimiser)", bench.ViewModel.PriorityTitle);
     });
 
     [Fact]

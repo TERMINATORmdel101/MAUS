@@ -199,4 +199,5 @@ M07.gamedvr-policy | pour M07.gamedvr-policy | avancée | Verrouiller l'enregist
 M09.windows-update-drivers | pour M09.windows-update-drivers | avancée | Empêcher Windows Update d'installer des pilotes | effet immédiat | HKLM\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate\ExcludeWUDriversInQualityUpdate = 1
 == Accueil ==
 titre : Votre PC va bien : rien à réparer.
+rond : vert
 conformes : 147 points vérifiés vont bien.

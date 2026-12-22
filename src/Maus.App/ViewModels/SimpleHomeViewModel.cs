@@ -191,6 +191,7 @@ public sealed class SimpleHomeViewModel : ObservableObject
     private string _scoreText = string.Empty;
     private int? _scoreValue;
     private bool _isVerdictWrong;
+    private bool _isVerdictRed;
     private SimpleFamily _confirmFamily;
     private SimpleFamily _doneFamily;
     private int _repairFixCount;
@@ -699,8 +700,11 @@ public sealed class SimpleHomeViewModel : ObservableObject
 
     public bool HasScoreRing => _scoreValue is not null;
 
-    /// <summary>Quelque chose ne va pas (le rond du verdict est rose, sinon vert ; son pictogramme le dit aussi).</summary>
+    /// <summary>Quelque chose ne va pas (le rond du verdict est doré, ou rouge avec <see cref="IsVerdictRed"/>, sinon vert ; son pictogramme le dit aussi).</summary>
     public bool IsVerdictWrong => _isVerdictWrong;
+
+    /// <summary>Au moins un point est un problème : le rond est rouge, comme ce point sur la page Constats.</summary>
+    public bool IsVerdictRed => _isVerdictRed;
 
     /// <summary>
     /// Le verdict, calculé par <see cref="SimpleVerdict"/> : « Votre PC va bien » seulement si tout a été vérifié et si aucun Problème ni
@@ -913,7 +917,7 @@ public sealed class SimpleHomeViewModel : ObservableObject
         _optimizeFixCount = verdict.OptimizeChanges.Count;
         Fill(DoItYourselfLines, verdict.DoItYourself.Select(ToDoRow));
         Fill(UrgentLines, verdict.DoItYourself.Where(line => line.Status == FindingStatus.Problem).Select(line => UrgentRow(line, verdict.DoItYourselfText)));
-        _verdict = verdict.Verdict;
+        _verdict = verdict.Headline;
         _verdictIcon = verdict.HasSomethingWrong ? WrongGlyph : FineGlyph;
         _fineText = verdict.FineText;
         _notCheckedText = verdict.NotCheckedText;
@@ -922,6 +926,7 @@ public sealed class SimpleHomeViewModel : ObservableObject
         _scoreText = scoreText;
         _scoreValue = score is { } value ? Math.Clamp(value, 0, 100) : null;
         _isVerdictWrong = verdict.HasSomethingWrong;
+        _isVerdictRed = verdict.HasProblem;
         WaitingText = null;
         ReportProgress([.. CheckSteps.Select(_ => true)], 100);
         LastTest = at;
@@ -934,7 +939,7 @@ public sealed class SimpleHomeViewModel : ObservableObject
             nameof(UrgentPreview), nameof(HasUrgent), nameof(HasUrgentMore), nameof(UrgentMoreText),
             nameof(DoItYourselfText), nameof(FineText), nameof(HasFineText), nameof(NotCheckedText), nameof(HasNotCheckedText), nameof(ScoreText),
             nameof(HasScore), nameof(Verdict), nameof(VerdictIcon), nameof(ShowFixActions), nameof(ShowGoFurther), nameof(ShowSmallMoreTools), nameof(IsEstimate), nameof(ShowEstimateNote), nameof(ShowCheckRest),
-            nameof(ScoreValue), nameof(ScoreForColor), nameof(ScoreNumber), nameof(HasScoreRing), nameof(IsVerdictWrong));
+            nameof(ScoreValue), nameof(ScoreForColor), nameof(ScoreNumber), nameof(HasScoreRing), nameof(IsVerdictWrong), nameof(IsVerdictRed));
         if (!stay || (IsDoItYourself && !HasDoItYourself))
         {
             Step = SimpleStep.Results;

@@ -2,6 +2,7 @@ using System.Collections;
 using System.Globalization;
 using System.Reflection;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Automation.Peers;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -740,7 +741,7 @@ public sealed class PagesTests(HiddenMaus maus) : IClassFixture<HiddenMaus>
         var findings = Enumerable.Range(1, 2).Select(i => TestBench.Finding("M06.p" + i, FindingStatus.Warning, fixable: false) with { SettingsPage = "ms-settings:display" });
         model.ShowResults(SimpleVerdict.From([new ModuleResult("M06", "Module", [.. findings], TimeSpan.Zero)], null), string.Empty, DateTimeOffset.Now, estimated: true);
         Assert.Empty(await SaidAsync());
-        Assert.Equal("2 choses à réparer", Assert.IsType<TextBlock>(Focused()).Text);
+        Assert.Equal("2 points à voir par vous-même", Assert.IsType<TextBlock>(Focused()).Text);
 
         // Une étape et sa phrase d'information : une seule annonce ; la même phrase n'est pas redite en ouvrant la page suivante.
         model.BeginWork("Travail");
@@ -765,6 +766,36 @@ public sealed class PagesTests(HiddenMaus maus) : IClassFixture<HiddenMaus>
         first.MoveFocus(new TraversalRequest(FocusNavigationDirection.Previous));
         Assert.NotSame(title, Focused());
         await FinishAsync();
+    });
+
+    /// <summary>Le grand rond du constat : vert et coche si rien ne ressort, or et triangle si aucun point n'est rouge, rouge et triangle sinon.</summary>
+    [Fact]
+    public Task The_round_of_the_verdict_is_red_only_when_a_point_is_red() => maus.RunAsync(async () =>
+    {
+        HiddenMaus.UseMode(technician: false);
+        var model = new SimpleHomeViewModel();
+        var screen = new SimpleHome { DataContext = model, Say = _ => { } };
+        using var page = new HwndSource(new HwndSourceParameters("essai") { WindowStyle = 0, ParentWindow = new IntPtr(-3) }) { RootVisual = screen };
+
+        async Task<(object Color, string Icon)> RoundAsync(params FindingStatus[] statuses)
+        {
+            var findings = statuses.Select((s, i) => TestBench.Finding("M06.f" + i, s, fixable: false));
+            model.ShowResults(SimpleVerdict.From([new ModuleResult("M06", "Module", [.. findings], TimeSpan.Zero)], []), string.Empty, DateTimeOffset.Now, estimated: false);
+            await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+            var round = Find<Border>(screen).Single(b => b.Child is TextBlock icon && AutomationProperties.GetName(icon) == model.Verdict);
+            return (round.Background, ((TextBlock)round.Child).Text);
+        }
+
+        var fine = await RoundAsync(FindingStatus.Ok, FindingStatus.Improvable);
+        var watch = await RoundAsync(FindingStatus.Warning, FindingStatus.Warning, FindingStatus.Improvable);
+        var red = await RoundAsync(FindingStatus.Warning, FindingStatus.Problem);
+
+        Assert.Same(screen.FindResource("MausGreen"), fine.Color);
+        Assert.Same(screen.FindResource("MausGold"), watch.Color);
+        Assert.Same(screen.FindResource("MausRed"), red.Color);
+        Assert.NotEqual(fine.Icon, watch.Icon);
+        Assert.Equal(watch.Icon, red.Icon);
+        Assert.Equal(fine, await RoundAsync(FindingStatus.Ok));
     });
 
     /// <summary>Petite fenêtre : le verdict se voit à l'arrivée sur le constat, et la réponse d'un bouton du bas se voit aussi.</summary>
