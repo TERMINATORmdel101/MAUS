@@ -5,7 +5,8 @@ using static Maus.Core.Localization.Texts;
 namespace Maus.Core.Workshop;
 
 /// <summary>Statistiques d'une mesure pendant un relevé.</summary>
-public sealed record MonitorStat(string Component, string Name, MonitorKind Kind, double Min, double Average, double Max);
+/// <param name="Approximate">Voir <see cref="MonitorRow.Approximate"/>.</param>
+public sealed record MonitorStat(string Component, string Name, MonitorKind Kind, double Min, double Average, double Max, bool Approximate = false);
 
 /// <summary>
 /// Relevé de la fenêtre de surveillance (pendant un test de stabilité, par exemple) : chaque échantillon est gardé pour le
@@ -16,8 +17,11 @@ public sealed class MonitorRecording(DateTimeOffset start)
 {
     // Une colonne par mesure, numérotée à sa première apparition, et un tableau de valeurs par échantillon : un long relevé
     // pèse bien moins qu'une liste d'objets, et l'export n'a plus à chercher chaque mesure dans chaque échantillon.
-    private readonly Dictionary<(string Component, string Name, MonitorKind Kind), int> _numbers = [];
-    private readonly List<(string Component, string Name, MonitorKind Kind)> _columns = [];
+    private readonly Dictionary<(string Key, string Name, MonitorKind Kind), int> _numbers = [];
+    private readonly List<(string Key, string Name, MonitorKind Kind, bool Approximate)> _columns = [];
+
+    /// <summary>Dernier nom connu de chaque composant : celui du processeur peut arriver après les premières mesures.</summary>
+    private readonly Dictionary<string, string> _components = [];
     private readonly List<(DateTimeOffset At, double[] Values)> _samples = [];
 
     public DateTimeOffset Start { get; } = start;
@@ -31,11 +35,12 @@ public sealed class MonitorRecording(DateTimeOffset start)
         ArgumentNullException.ThrowIfNull(rows);
         foreach (var row in rows)
         {
-            var key = (row.Component, row.Name, row.Kind);
+            _components[row.Key] = row.Component;
+            var key = (row.Key, row.Name, row.Kind);
             if (!_numbers.ContainsKey(key))
             {
                 _numbers[key] = _columns.Count;
-                _columns.Add(key);
+                _columns.Add((row.Key, row.Name, row.Kind, row.Approximate));
             }
         }
 
@@ -44,7 +49,7 @@ public sealed class MonitorRecording(DateTimeOffset start)
         foreach (var row in rows)
         {
             // Deux mesures de même nom dans un échantillon : la colonne garde la première.
-            ref var value = ref values[_numbers[(row.Component, row.Name, row.Kind)]];
+            ref var value = ref values[_numbers[(row.Key, row.Name, row.Kind)]];
             if (double.IsNaN(value))
             {
                 value = row.Value;
@@ -75,8 +80,8 @@ public sealed class MonitorRecording(DateTimeOffset start)
 
             if (count > 0)
             {
-                var (component, name, kind) = _columns[column];
-                stats.Add(new MonitorStat(component, name, kind, min, sum / count, max));
+                var (key, name, kind, approximate) = _columns[column];
+                stats.Add(new MonitorStat(_components[key], name, kind, min, sum / count, max, approximate));
             }
         }
 
@@ -85,7 +90,8 @@ public sealed class MonitorRecording(DateTimeOffset start)
 
     /// <summary>
     /// Bilan en quelques lignes : durée, températures et consommations maximales par composant, fréquences, et verdict sur
-    /// les erreurs relevées pendant le relevé (erreurs WHEA et erreurs de Windows depuis son début).
+    /// les erreurs relevées pendant le relevé (erreurs WHEA et erreurs de Windows depuis son début). Une mesure approchée n'est
+    /// citée que si le relevé n'a aucune mesure du pilote de la même sorte.
     /// </summary>
     public string Summary(int hardwareErrors, int pciExpressErrors, int windowsErrors, bool incomplete = false)
     {
@@ -94,17 +100,20 @@ public sealed class MonitorRecording(DateTimeOffset start)
         foreach (var component in Stats().GroupBy(s => s.Component))
         {
             var parts = new List<string>();
-            foreach (var stat in component.Where(s => s.Kind == MonitorKind.Temperature).OrderByDescending(s => s.Max).Take(1))
+            IEnumerable<MonitorStat> Highest(MonitorKind kind) =>
+                component.Where(s => s.Kind == kind).OrderBy(s => s.Approximate).ThenByDescending(s => s.Max).Take(1);
+
+            foreach (var stat in Highest(MonitorKind.Temperature))
             {
                 parts.Add(T("température max. {0} °C ({1})", stat.Max.ToString("0", CultureInfo.CurrentCulture), stat.Name));
             }
 
-            foreach (var stat in component.Where(s => s.Kind == MonitorKind.Power).OrderByDescending(s => s.Max).Take(1))
+            foreach (var stat in Highest(MonitorKind.Power))
             {
                 parts.Add(T("consommation max. {0} W", stat.Max.ToString("0", CultureInfo.CurrentCulture)));
             }
 
-            foreach (var stat in component.Where(s => s.Kind == MonitorKind.Clock).OrderByDescending(s => s.Max).Take(1))
+            foreach (var stat in Highest(MonitorKind.Clock))
             {
                 parts.Add(T("fréquence {0} à {1} MHz", stat.Min.ToString("0", CultureInfo.CurrentCulture), stat.Max.ToString("0", CultureInfo.CurrentCulture)));
             }
@@ -145,11 +154,13 @@ public sealed class MonitorRecording(DateTimeOffset start)
             MonitorKind.Temperature => "°C",
             MonitorKind.Power => "W",
             MonitorKind.Clock => "MHz",
-            _ => "%",
+            MonitorKind.Load => "%",
+            MonitorKind.Fan => T("tr/min"),
+            _ => "?",
         };
 
         var csv = new StringBuilder();
-        csv.AppendLine(string.Join(separator, new[] { Reporting.CsvText.Cell(T("Heure")) }.Concat(_columns.Select(c => Reporting.CsvText.Cell($"{c.Component} · {c.Name} ({Unit(c.Kind)})")))));
+        csv.AppendLine(string.Join(separator, new[] { Reporting.CsvText.Cell(T("Heure")) }.Concat(_columns.Select(c => Reporting.CsvText.Cell($"{_components[c.Key]} · {c.Name} ({Unit(c.Kind)})")))));
         foreach (var (at, values) in _samples)
         {
             csv.Append(at.LocalDateTime.ToString("HH:mm:ss", CultureInfo.InvariantCulture));

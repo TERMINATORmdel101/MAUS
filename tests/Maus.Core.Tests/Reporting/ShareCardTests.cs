@@ -127,6 +127,74 @@ public sealed class ShareCardTests
         Assert.Contains(oldEdition.Notes, n => n.StartsWith("Aucune passe complète de la version actuelle", StringComparison.Ordinal));
     }
 
+    [Theory]
+    [InlineData("AMD Radeon RX 9070 XT", "Intel(R) Core(TM) i5-13600K")]
+    [InlineData("AMD Radeon RX 7800", "Intel(R) Core(TM) i5-13600K")]
+    [InlineData("AMD Radeon RX 7800 XT", "AMD Ryzen 9 9900X3D 12-Core Processor")]
+    public void A_score_measured_on_other_parts_is_not_shown_beside_these_ones_and_the_preview_says_so(string gpu, string cpu)
+    {
+        var card = ShareCard.Build(new ShareCardSource { Inventory = Inventory(cpu, gpus: [Gpu(gpu, integrated: false)]), Benchmarks = [Run(Day)] }, Nobody, withHealth: false);
+
+        Assert.Null(card.Score);
+        Assert.Contains(card.Notes, n => n.StartsWith("Le nom de la carte graphique ou du processeur n'est plus celui de la passe gardée", StringComparison.Ordinal));
+        Assert.DoesNotContain(card.Notes, n => n.StartsWith("Aucune passe complète", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("AMD Radeon(TM) RX  7800 XT", "Intel Core i5-13600K ")]
+    [InlineData("Radeon RX 7800 XT", "Intel(R)  Core(TM)  i5-13600K")]
+    [InlineData("", "")]
+    public void The_same_parts_written_differently_or_not_read_keep_their_score(string gpu, string cpu)
+    {
+        var inventory = Inventory(cpu, gpus: [Gpu("Carte intégrée", integrated: true), Gpu(gpu, integrated: false)]);
+        if (gpu.Length == 0)
+        {
+            inventory = inventory with { Gpus = [] };
+        }
+
+        Assert.Equal(BenchmarkTexts.Points(12345), ShareCard.Build(new ShareCardSource { Inventory = inventory, Benchmarks = [Run(Day)] }, Nobody, withHealth: false).Score?.Points);
+    }
+
+    [Theory]
+    [InlineData("Microsoft Basic Display Adapter", "Intel(R) Core(TM) i5-13600K")]
+    [InlineData("Carte vidéo de base Microsoft", "Intel(R) Core(TM) i5-13600K")]
+    [InlineData("GPU inconnu", "Processeur inconnu")]
+    public void A_name_windows_could_not_give_is_not_another_part(string gpu, string cpu)
+    {
+        var card = ShareCard.Build(new ShareCardSource { Inventory = Inventory(cpu, gpus: [Gpu(gpu, integrated: false)]), Benchmarks = [Run(Day)] }, Nobody, withHealth: false);
+
+        Assert.Equal(BenchmarkTexts.Points(12345), card.Score?.Points);
+        if (gpu.Contains("Microsoft", StringComparison.Ordinal))
+        {
+            Assert.Equal("AMD Radeon RX 7800 XT", Lines(card)["Carte graphique"]);
+        }
+    }
+
+    [Theory]
+    [InlineData(0, 10500, 0, true, false)] // processeur seul : un changement de carte graphique ne l'écarte pas
+    [InlineData(13000, 0, 0, false, true)] // carte graphique seule : un changement de processeur ne l'écarte pas
+    [InlineData(0, 10500, 7000, false, false)] // le lancer de rayons mesure aussi la carte
+    public void A_part_the_pass_did_not_measure_does_not_hide_its_score(double gpuScore, double cpuScore, double rayTracing, bool shownWithAnotherCard, bool shownWithAnotherProcessor)
+    {
+        var run = Run(Day, overall: 0) with { GpuScore = gpuScore, CpuScore = cpuScore, RayTracingScore = rayTracing };
+        bool Shown(HardwareInventory inventory) => ShareCard.Build(new ShareCardSource { Inventory = inventory, Benchmarks = [run] }, Nobody, withHealth: false).Score is not null;
+
+        Assert.True(Shown(Inventory()));
+        Assert.Equal(shownWithAnotherCard, Shown(Inventory(gpus: [Gpu("AMD Radeon RX 9070 XT", integrated: false)])));
+        Assert.Equal(shownWithAnotherProcessor, Shown(Inventory("AMD Ryzen 9 9900X3D 12-Core Processor")));
+    }
+
+    [Fact]
+    public void The_last_pass_made_on_these_parts_is_shown_and_the_preview_says_why_it_is_not_the_latest()
+    {
+        var elsewhere = Run(Day, overall: 20000) with { Gpu = "AMD Radeon RX 9070 XT" };
+
+        var card = ShareCard.Build(new ShareCardSource { Inventory = Inventory(), Benchmarks = [Run(Day.AddDays(-2)), elsewhere] }, Nobody, withHealth: false);
+
+        Assert.Equal(BenchmarkTexts.Points(12345), card.Score?.Points);
+        Assert.Contains(card.Notes, n => n.StartsWith("La dernière passe n'est pas sur l'image (sa carte graphique ou son processeur n'a pas le même nom", StringComparison.Ordinal));
+    }
+
     [Fact]
     public void Without_a_benchmark_the_card_shows_the_pc_only()
     {

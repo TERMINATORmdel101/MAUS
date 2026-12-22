@@ -115,6 +115,33 @@ public class CombinedSensorSourceTests
         Assert.Null(PawnIo.LateInstallNote(installed: true, elevated: false));
     }
 
+    private static HardwareReading Board(string name, double value, string chip) => new(chip, ReadingGroup.Motherboard, name, ReadingKind.Voltage, value);
+
+    [Theory]
+    [InlineData("DIMM I/O")]
+    [InlineData("DIMM Termination")]
+    [InlineData("DIMM Write")]
+    public void Other_voltages_near_the_memory_are_not_taken_for_its_own(string name)
+    {
+        const string chip = "ITE IT8696E";
+        Assert.Null(AdvancedReadings.DramVoltage([Board(name, 1.2, chip)]));
+        Assert.Equal("DIMM A/B", AdvancedReadings.DramVoltage([Board(name, 1.2, chip), Board("DIMM A/B", 1.35, chip)])?.Name);
+    }
+
+    [Theory]
+    [InlineData("Nuvoton NCT6686D")]
+    [InlineData("Nuvoton NCT6687D")]
+    public void A_name_given_by_default_to_an_undescribed_amd_board_stays_unread(string chip)
+    {
+        var amd = new HardwareReading("AMD Ryzen 7 5800X", ReadingGroup.Cpu, "Core (Tctl/Tdie)", ReadingKind.Temperature, 50);
+        Assert.Null(AdvancedReadings.DramVoltage([amd, Board("DIMM", 1.90, chip)]));
+        Assert.Null(AdvancedReadings.DramVoltage([Board("DIMM", 1.35, chip)]));
+
+        // Carte AMD décrite, ou processeur Intel : le nom vaut pour cette carte.
+        Assert.Equal(1.35, AdvancedReadings.DramVoltage([amd, Board("CPU Northbridge/SoC", 1.05, chip), Board("DIMM", 1.35, chip)])?.Value);
+        Assert.Equal(1.35, AdvancedReadings.DramVoltage([CpuTemperature(50), Board("DIMM", 1.35, chip)])?.Value);
+    }
+
     private sealed class ClockBasic : ISensorSource
     {
         public DateTimeOffset At { get; set; } = Start;

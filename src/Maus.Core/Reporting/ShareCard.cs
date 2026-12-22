@@ -98,7 +98,7 @@ public static partial class ShareCard
         ArgumentNullException.ThrowIfNull(privacy);
 
         var notes = new List<string>();
-        var shown = Shown(source.Benchmarks);
+        var shown = Shown(source.Benchmarks, source.Inventory);
 
         // Sans la fiche « Mon PC », les noms viennent de la passe du benchmark : la même pièce, lue au moment de la passe.
         var named = shown ?? (source.Benchmarks.Count > 0 ? source.Benchmarks[^1] : null);
@@ -152,10 +152,46 @@ public static partial class ShareCard
     /// <summary>
     /// La passe montrée : la dernière passe complète de l'édition actuelle du benchmark. Une passe arrêtée avant la fin n'a qu'un
     /// score partiel, et les points d'une édition précédente ne se comparent pas aux points actuels : ni l'une ni l'autre ne va sur
-    /// une image faite pour circuler.
+    /// une image faite pour circuler. Avec la fiche « Mon PC », les pièces mesurées doivent aussi porter le nom de celles de l'image.
     /// </summary>
-    internal static BenchmarkReport? Shown(IReadOnlyList<BenchmarkReport> runs) =>
-        runs.LastOrDefault(r => r.Completed && MainPoints(r) > 0 && BenchmarkScoring.EditionOf(r) == BenchmarkScoring.CurrentEdition);
+    internal static BenchmarkReport? Shown(IReadOnlyList<BenchmarkReport> runs, HardwareInventory? inventory) =>
+        runs.LastOrDefault(r => IsShareable(r) && IsFromThisPc(r, inventory));
+
+    private static bool IsShareable(BenchmarkReport run) =>
+        run.Completed && MainPoints(run) > 0 && BenchmarkScoring.EditionOf(run) == BenchmarkScoring.CurrentEdition;
+
+    /// <summary>
+    /// Chaque pièce mesurée par la passe porte un nom de la fiche. Une pièce que la passe n'a pas mesurée ne compte pas (passe
+    /// « Processeur seul » ou « Carte graphique seule »), et un nom qui n'a pas été lu n'écarte rien.
+    /// </summary>
+    private static bool IsFromThisPc(BenchmarkReport run, HardwareInventory? inventory)
+    {
+        var gpuMeasured = run.GpuScore > 0 || run.RayTracingScore > 0;
+        return (!gpuMeasured || Matches(run.Gpu, (inventory?.Gpus ?? []).Select(g => g.Info.Name).Where(n => !IsWindowsAdapter(n))))
+            && (run.CpuScore <= 0 || Matches(run.Cpu, [inventory?.Cpu.Name]));
+    }
+
+    private static bool Matches(string? measured, IEnumerable<string?> read)
+    {
+        // Textes écrits à la place d'un nom qui n'a pas pu être lu (HardwareProfileBuilder, HardwareInventory, BenchmarkRunner).
+        string[] unread = [T("GPU inconnu"), T("Processeur inconnu"), T("Processeur")];
+        string? Known(string? name) => unread.Contains(name?.Trim(), StringComparer.Ordinal) ? null : PartName(name);
+
+        var names = read.Select(Known).OfType<string>().ToList();
+        return names.Count == 0 || Known(measured) is not { } part || names.Contains(part, StringComparer.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// Adaptateur d'affichage de Windows, sans le pilote de la vraie carte : « Microsoft Basic Display Adapter », ou le même nom traduit,
+    /// où « Microsoft » peut venir à la fin.
+    /// </summary>
+    private static bool IsWindowsAdapter(string? name) => name?.Contains("Microsoft", StringComparison.OrdinalIgnoreCase) == true;
+
+    /// <summary>
+    /// Nom à comparer : sans « (R) », sans espaces en trop ni marque au début (DirectX et Windows ne l'écrivent pas toujours). Le reste
+    /// doit être égal : « RTX 3080 » et « RTX 3080 Ti » sont deux cartes.
+    /// </summary>
+    private static string? PartName(string? name) => Clean(name) is { } clean && Maker().Replace(clean, "") is { Length: > 0 } part ? part : null;
 
     private static double MainPoints(BenchmarkReport run) => run.OverallScore > 0 ? run.OverallScore : Math.Max(run.GpuScore, run.CpuScore);
 
@@ -165,9 +201,17 @@ public static partial class ShareCard
         {
             yield return T("Pas encore de score du benchmark : l'image montre seulement le PC.");
         }
+        else if (shown is null && runs.Any(IsShareable))
+        {
+            yield return T("Le nom de la carte graphique ou du processeur n'est plus celui de la passe gardée : l'image ne montre pas de score. Relancez le benchmark pour en avoir un.");
+        }
         else if (shown is null)
         {
             yield return T("Aucune passe complète de la version actuelle du benchmark : l'image ne montre pas de score.");
+        }
+        else if (!ReferenceEquals(shown, runs[^1]) && IsShareable(runs[^1]))
+        {
+            yield return T("La dernière passe n'est pas sur l'image (sa carte graphique ou son processeur n'a pas le même nom que sur ce PC) : l'image montre la passe complète du {0:d}.", shown.Date.LocalDateTime);
         }
         else if (!ReferenceEquals(shown, runs[^1]))
         {
@@ -223,7 +267,7 @@ public static partial class ShareCard
             .OrderBy(g => g.Info.IsIntegrated)
             .Select(g => Clean(g.Info.Name))
             .OfType<string>()
-            .Where(n => !n.StartsWith("Microsoft ", StringComparison.OrdinalIgnoreCase))
+            .Where(n => !IsWindowsAdapter(n))
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .Take(MostGpus)
             .ToList();
@@ -274,6 +318,9 @@ public static partial class ShareCard
 
     [GeneratedRegex(@"\((?:R|TM)\)|®|™", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex Trademarks();
+
+    [GeneratedRegex(@"^(?:NVIDIA|AMD|Intel) ", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex Maker();
 
     [GeneratedRegex(@"\s+", RegexOptions.CultureInvariant)]
     private static partial Regex Spaces();

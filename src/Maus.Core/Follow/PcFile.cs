@@ -163,9 +163,9 @@ public static class PcFile
     private static string Module(MemoryModuleInfo module)
     {
         List<string> parts = [HealthParsers.FormatGigabytes(module.CapacityBytes)];
-        if (module.Generation is { } generation)
+        if (module.TypeText is { } type)
         {
-            parts.Add(string.Create(CultureInfo.InvariantCulture, $"DDR{generation}"));
+            parts.Add(type);
         }
 
         // Format et rangs déclarés par le BIOS (0.8.8), seulement s'ils sont lus.

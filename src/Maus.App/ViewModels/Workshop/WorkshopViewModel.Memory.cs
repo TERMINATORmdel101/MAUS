@@ -310,9 +310,13 @@ public sealed partial class WorkshopViewModel
         else if (report.Live is { } live)
         {
             var s = live.Settings;
-            MemorySettings = T("{0}-{1} · canaux {2} · GDM {3} · commande {4} · Power Down {5} · BGS {6} · BGS Alt {7} · rafraîchissement {8}",
-                live.Ddr5 ? "DDR5" : "DDR4", live.SpeedMts, string.Join(", ", live.Channels.Select(c => (char)('A' + c))),
-                OnOff(s.GearDownMode), s.Command2T ? "2T" : "1T", OnOff(s.PowerDown), OnOff(s.BankGroupSwap), OnOff(s.BankGroupSwapAlt), s.RefreshMode)
+            var channels = string.Join(", ", live.Channels.Select(c => (char)('A' + c)));
+            MemorySettings = (s is { BankGroupSwap: { } bgs, BankGroupSwapAlt: { } bgsAlt }
+                ? T("{0}-{1} · canaux {2} · GDM {3} · commande {4} · Power Down {5} · BGS {6} · BGS Alt {7} · rafraîchissement {8}",
+                    live.Ddr5 ? "DDR5" : "DDR4", live.SpeedMts, channels,
+                    OnOff(s.GearDownMode), s.Command2T ? "2T" : "1T", OnOff(s.PowerDown), OnOff(bgs), OnOff(bgsAlt), s.RefreshMode)
+                : T("{0}-{1} · canaux {2} · GDM {3} · commande {4} · Power Down {5} · rafraîchissement {6}",
+                    live.Ddr5 ? "DDR5" : "DDR4", live.SpeedMts, channels, OnOff(s.GearDownMode), s.Command2T ? "2T" : "1T", OnOff(s.PowerDown), s.RefreshMode))
                 + (live.ChannelsDiffer ? Environment.NewLine + T("Attention : les canaux n'ont pas tous les mêmes timings ; ceux du premier canal sont affichés.") : string.Empty);
             foreach (var group in Enum.GetValues<TimingGroup>())
             {

@@ -44,6 +44,12 @@ public sealed record BenchmarkReport
     /// <summary>Build de Windows pendant la passe, par exemple « 26100.7171 » (absent pour les passes plus anciennes, ou s'il n'a pas pu être lu). Hors du code de partage.</summary>
     public string? WindowsBuild { get; init; }
 
+    /// <summary>
+    /// Vrai si le PC était sur batterie au début ou à la fin de la passe, d'après Windows ; absent sinon (branché, sans batterie,
+    /// pas lu, ou passe plus ancienne). Hors du code de partage.
+    /// </summary>
+    public bool? OnBattery { get; init; }
+
     public int Threads { get; init; }
 
     /// <summary>Résolution de calcul des scènes (fixe : les scores restent comparables d'un écran à l'autre).</summary>

@@ -49,11 +49,11 @@ public static partial class BenchmarkProgram
             }
 
             BenchmarkReport report;
-            bool stoppedForSafety;
+            int exitCode;
             using (var runner = new BenchmarkRunner(options))
             {
                 report = runner.Run();
-                stoppedForSafety = runner.StoppedForSafety;
+                exitCode = ExitCode(runner.StoppedForSafety, runner.DeviceWasLost, report.Error);
             }
 
             if (options.ResultFile is { } file)
@@ -61,8 +61,7 @@ public static partial class BenchmarkProgram
                 File.WriteAllText(file, BenchmarkHistoryStore.Serialize(report));
             }
 
-            // 5 = arrêt de sécurité (chaleur, ou température qui n'est plus lue), 3 = carte perdue.
-            return stoppedForSafety ? 5 : report.Error is null ? 0 : 3;
+            return exitCode;
         }
         catch (DeviceLostException ex)
         {
@@ -80,6 +79,33 @@ public static partial class BenchmarkProgram
             Console.Error.WriteLine(ex.Message);
             return 4;
         }
+    }
+
+    /// <summary>
+    /// Code de sortie d'une passe : 5 = arrêt de sécurité (chaleur, ou température qui n'est plus lue), 3 = carte perdue, et elle
+    /// seule, 4 = toute autre panne (la raison est dans la passe), 0 = passe finie ou arrêtée par Échap.
+    /// </summary>
+    internal static int ExitCode(bool stoppedForSafety, bool deviceLost, string? error) =>
+        stoppedForSafety ? 5 : deviceLost ? 3 : error is null ? 0 : 4;
+
+    /// <summary>
+    /// La raison d'une panne ordinaire, gardée avec la passe et montrée par la page Benchmark : une phrase traduite, sans message
+    /// technique ni chemin (le détail est dans le journal des plantages). Un calcul fait sur plusieurs cœurs (test du processeur,
+    /// surtout) rend ses erreurs groupées : la première compte, et Direct3D n'est cité que si l'erreur est la sienne.
+    /// </summary>
+    internal static string FailureText(Exception exception)
+    {
+        var grouped = exception as AggregateException;
+        var first = grouped?.Flatten().InnerExceptions.FirstOrDefault() ?? exception;
+        return first switch
+        {
+            InvalidOperationException when grouped is not null =>
+                Maus.Core.Localization.Texts.T("Un calcul du benchmark s'est arrêté sur une erreur. Que faire : relancez le benchmark ; si cela continue, réinstallez MAUS."),
+            // Une image des scènes illisible arrive aussi par là : d'où la réinstallation.
+            SharpGen.Runtime.SharpGenException or InvalidOperationException =>
+                Maus.Core.Localization.Texts.T("Direct3D ou Windows a refusé une opération. Que faire : essayez l'autre interface (DirectX 11 / DirectX 12) ou une résolution plus basse ; si cela continue, réinstallez MAUS."),
+            _ => Maus.Core.Diagnostics.ErrorText.For(first),
+        };
     }
 
     internal static IReadOnlyList<BenchScene> CreateScenes(IReadOnlyCollection<string> only)

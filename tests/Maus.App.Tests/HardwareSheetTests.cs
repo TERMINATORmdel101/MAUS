@@ -1,6 +1,9 @@
+using System.Reflection;
 using Maus.App.Appearance;
 using Maus.App.ViewModels.Workshop;
+using Maus.Core.Engine.Broker;
 using Maus.Core.Hardware;
+using Maus.Core.Preferences;
 using Maus.Core.Workshop;
 using Maus.Core.Workshop.Memory;
 
@@ -66,6 +69,80 @@ public sealed class HardwareSheetTests
         Assert.Equal("annoncée non lu · appliquée non lu", lines["Vitesse (selon le BIOS)"]);
         Assert.Equal("non lu : pilote PawnIO et droits administrateur", lines["Fabricant des puces (puce SPD)"]);
         Assert.Equal("non lu", lines["Révision des puces (code SPD)"]);
+    }
+
+    [Fact]
+    public void Soldered_memory_keeps_the_type_the_bios_gives()
+    {
+        var module = new MemoryModuleInfo("Soudée", 8L << 30, null, 6400, null, null, null, null, null, null, Type: "LPDDR5");
+
+        Assert.Contains("LPDDR5", Cards(Inventory([module]), technician: false).Single(c => c.Letter == "R").Subtitle, StringComparison.Ordinal);
+    }
+
+    /// <summary>Attend, sur le fil de la fenêtre, qu'une lecture en arrière-plan ait produit son effet.</summary>
+    private static async Task Until(Func<bool> done)
+    {
+        for (var i = 0; i < 500 && !done(); i++)
+        {
+            await Task.Delay(10);
+        }
+
+        Assert.True(done());
+    }
+
+    [Fact]
+    public void The_sheet_is_shown_before_the_memory_chips_are_read() => UiThread.Run(async () =>
+    {
+        var engine = DispatchProxy.Create<IMausEngine, FakeEngine>();
+        var fake = (FakeEngine)(object)engine;
+        var chips = new TaskCompletionSource<InventoryReading>();
+        var inventory = Inventory([Module()]);
+        fake.Answers["ReadInventoryAsync"] = args => (bool)args[0]! ? chips.Task : new InventoryReading(inventory, null, null, SpdRead: false, SpdPending: true);
+        EngineHost.Current = engine;
+        using var workshop = new WorkshopViewModel((_, _) => true, new MemoryPreferencesStore()) { Section = WorkshopViewModel.SectionPc };
+
+        workshop.IsActive = true;
+        await Until(() => fake.Calls.Count(c => c == "ReadInventoryAsync") == 2);
+
+        Assert.Equal("DIMM (selon le BIOS)", Lines(workshop.Components.Single(c => c.Letter == "R"))["Type de barrette"]);
+        Assert.StartsWith("Fiche affichée.", workshop.InventoryStatus, StringComparison.Ordinal);
+        Assert.False(workshop.IsReadingInventory);
+        var processor = workshop.Components.Single(c => c.Letter == "P");
+
+        var spd = new SpdModule { Slot = 0, MemoryType = "DDR5", ModuleType = "CUDIMM", Ranks = 1, PartNumber = "F5-6000J3038F16G" };
+        chips.SetResult(new InventoryReading(inventory, null, [spd], SpdRead: true));
+        await Until(() => !workshop.InventoryStatus.StartsWith("Fiche affichée.", StringComparison.Ordinal));
+
+        Assert.Equal("CUDIMM (puce SPD)", Lines(workshop.Components.Single(c => c.Letter == "R"))["Type de barrette"]);
+        Assert.Same(processor, workshop.Components.Single(c => c.Letter == "P"));
+        Assert.Contains("lus dans la puce SPD", workshop.InventoryStatus, StringComparison.Ordinal);
+    });
+
+    [Theory]
+    [InlineData(1, 3, true)]
+    [InlineData(3, 3, false)]
+    [InlineData(null, 3, false)]
+    public void A_slower_pcie_link_may_be_normal_at_rest(int? current, int max, bool explained)
+    {
+        var gpu = Nvidia();
+        gpu = gpu with { Nvidia = gpu.Nvidia! with { PcieGeneration = current, PcieMaxGeneration = max, PcieWidth = 16, PcieMaxWidth = 16 } };
+
+        var link = Lines(Cards(Inventory(gpus: [gpu]), technician: false).Single(c => c.Letter == "G"))["Lien PCIe"];
+
+        Assert.StartsWith($"Gen {current}/{max} · x16/16", link, StringComparison.Ordinal);
+        Assert.Equal(explained, link.Contains("peut être normal au repos", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("DDR4", "Tension de la mémoire mesurée par la carte mère")]
+    [InlineData(null, "Tension mesurée par la carte mère")]
+    [InlineData("DDR5", "Tension côté carte mère")]
+    public void The_board_voltage_is_named_for_what_it_is(string? memoryType, string expected)
+    {
+        var text = WorkshopViewModel.DramVoltageText(new HardwareReading("Nuvoton NCT6687D-R", ReadingGroup.Motherboard, "DIMM", ReadingKind.Voltage, 1.1), memoryType);
+
+        Assert.StartsWith(expected, text, StringComparison.Ordinal);
+        Assert.Contains("(capteur « DIMM ») : 1.100 V", text, StringComparison.Ordinal);
     }
 
     [Fact]

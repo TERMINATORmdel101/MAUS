@@ -4,7 +4,6 @@ using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
-using Maus.Core;
 using Maus.Core.Diagnostics;
 using Maus.Core.Localization;
 using Maus.Core.Workshop.Benchmark;
@@ -43,7 +42,10 @@ public sealed record BenchmarkRunRow(string When, string Summary, string Marker 
     public bool HasEditionHeading => EditionHeading.Length > 0;
 }
 
-/// <summary>Une ligne de la comparaison : test, vos points, les points de l'autre résultat, écart (+ = l'autre est plus rapide).</summary>
+/// <summary>
+/// Une ligne de la comparaison : test, vos points, les points de l'autre résultat, écart (+ = l'autre est plus rapide). Entre deux de
+/// mes passes : l'ancienne, la dernière, et l'écart de la dernière (+ = un progrès).
+/// </summary>
 public sealed record BenchmarkCompareRow(string Name, string Mine, string Theirs, string Difference)
 {
     public override string ToString() => Name;
@@ -70,6 +72,7 @@ public sealed partial class WorkshopViewModel
     private string _benchmarkCompareText = "";
     private string? _benchmarkCompareStatus;
     private BenchmarkReport? _compared;
+    private bool _comparedIsMine;
     private IReadOnlyList<BenchmarkReport>? _benchmarkHistory;
 
     /// <summary>Interfaces graphiques proposées : DirectX 12 recommandé (le plus moderne), DirectX 11 pour comparer.</summary>
@@ -235,6 +238,9 @@ public sealed partial class WorkshopViewModel
 
     private BenchmarkReport? LastBenchmark => VisualRuns.Count > 0 ? VisualRuns[^1] : null;
 
+    /// <summary>La « dernière mesure » du classement : la dernière passe complète.</summary>
+    private BenchmarkReport? LastCompleteBenchmark => VisualRuns.LastOrDefault(r => r.Completed && r.OverallScore > 0);
+
     public bool HasBenchmark => LastBenchmark is not null;
 
     public bool HasNoBenchmark => LastBenchmark is null;
@@ -257,8 +263,11 @@ public sealed partial class WorkshopViewModel
     public bool HasBenchmarkRayTracingNote => BenchmarkRayTracingNote.Length > 0;
 
     public string BenchmarkWhen => LastBenchmark is { } last
-        ? last.Date.ToLocalTime().ToString("g", Texts.Culture) + " · " + last.Api + " · " + last.RenderResolution + (last.Completed ? "" : T(" (mesure arrêtée avant la fin, score partiel)"))
+        ? last.Date.ToLocalTime().ToString("g", Texts.Culture) + " · " + last.Api + " · " + last.RenderResolution + (last.Completed ? "" : T(" (mesure arrêtée avant la fin, score partiel)")) + BatteryNote(last)
         : "";
+
+    /// <summary>Un fait, sans conclusion : le PC était sur batterie. Vide si ce n'est pas le cas, ou si ce n'est pas connu.</summary>
+    private static string BatteryNote(BenchmarkReport run) => run.OnBattery == true ? " · " + T("PC sur batterie au début ou à la fin de la mesure") : "";
 
     /// <summary>Le dernier résultat vient d'une version précédente du benchmark : le dire tout de suite, sous son titre.</summary>
     public string BenchmarkOldEdition => LastBenchmark is { } last ? BenchmarkTexts.OldEditionWarning(last) : "";
@@ -347,7 +356,7 @@ public sealed partial class WorkshopViewModel
         ? []
         : [.. VisualRuns.Where(r => r.OverallScore > 0 && r.Completed && BenchmarkComparison.Comparable(latest, r)).TakeLast(20)];
 
-    /// <summary>Les points de la courbe précédés d'un changement de pilote ou de build de Windows (trait vertical entre les deux points).</summary>
+    /// <summary>Les points de la courbe précédés d'un changement de pièce, de pilote ou de build de Windows (trait vertical entre les deux points).</summary>
     public IReadOnlyList<int> BenchmarkTrendMarks
     {
         get
@@ -384,7 +393,8 @@ public sealed partial class WorkshopViewModel
         var shown = runs.TakeLast(12).ToList();
         var rows = shown.Select((r, i) => new BenchmarkRunRow(
             r.Date.ToLocalTime().ToString("g", Texts.Culture),
-            T("{0} · {1} · {2} : {3} points (carte graphique {4}, processeur {5})", r.Api, r.RenderResolution, r.Gpu, BenchmarkTexts.Points(r.OverallScore), BenchmarkTexts.Points(r.GpuScore), BenchmarkTexts.Points(r.CpuScore)),
+            T("{0} · {1} · {2} : {3} points (carte graphique {4}, processeur {5})", r.Api, r.RenderResolution, r.Gpu, BenchmarkTexts.Points(r.OverallScore), BenchmarkTexts.Points(r.GpuScore), BenchmarkTexts.Points(r.CpuScore))
+                + (r.Completed ? "" : " ·" + T(" (mesure arrêtée avant la fin, score partiel)")) + BatteryNote(r),
             i > 0 ? BenchmarkMarkers.Between(shown[i - 1], r)?.Text ?? "" : "",
             EditionHeading(i < shown.Count - 1 ? shown[i + 1] : null, r))).ToList();
         rows.Reverse();
@@ -411,20 +421,24 @@ public sealed partial class WorkshopViewModel
             }
 
             var best = ranking[0].OverallScore;
-            var latest = VisualRuns.Last(r => r.Completed && r.OverallScore > 0);
+            var latest = LastCompleteBenchmark!;
             return [.. ranking.Take(10).Select((run, index) => new BenchmarkRankRow(
                 (index + 1).ToString(Texts.Culture),
                 run.Date.ToLocalTime().ToString("g", Texts.Culture),
                 BenchmarkTexts.Points(run.OverallScore),
                 index == 0 ? T("meilleure") : T("{0:0.0} % de moins", (best - run.OverallScore) / best * 100),
-                T("{0} · {1}", run.Api, run.RenderResolution) + (ReferenceEquals(run, latest) ? " · " + T("dernière mesure") : string.Empty),
+                T("{0} · {1}", run.Api, run.RenderResolution) + (ReferenceEquals(run, latest) ? " · " + T("dernière mesure") : OtherParts(run, latest)) + BatteryNote(run),
                 !ReferenceEquals(run, latest),
                 new AsyncCommand(() =>
                 {
-                    ShowComparison(run, "");
+                    ShowComparison(run, "", isMine: true);
                 })))];
         }
     }
+
+    /// <summary>Le matériel d'une passe, seulement s'il diffère de celui de la dernière mesure.</summary>
+    private static string OtherParts(BenchmarkReport run, BenchmarkReport latest) =>
+        (run.Gpu.Length > 0 && run.Gpu != latest.Gpu ? " · " + run.Gpu : "") + (run.Cpu.Length > 0 && run.Cpu != latest.Cpu ? " · " + run.Cpu : "");
 
     public bool HasBenchmarkRanking => BenchmarkRanking.Count >= 2;
 
@@ -443,21 +457,34 @@ public sealed partial class WorkshopViewModel
         private set => SetProperty(ref _benchmarkCompareStatus, value);
     }
 
-    public bool HasBenchmarkComparison => _compared is not null && LastBenchmark is not null;
+    /// <summary>
+    /// Les deux colonnes de la comparaison. Le résultat d'un ami se compare à ma dernière passe (« Vous », « L'autre ») ; une de mes
+    /// passes vient avant ma dernière passe complète (« Avant », « Dernière »), pour qu'un progrès porte le signe +.
+    /// </summary>
+    private (BenchmarkReport Left, BenchmarkReport Right)? Compared =>
+        _compared is not { } other ? null
+        : _comparedIsMine ? (LastCompleteBenchmark is { } latest ? (other, latest) : null)
+        : LastBenchmark is { } mine ? (mine, other) : null;
+
+    public string BenchmarkCompareLeft => _comparedIsMine ? T("Avant") : Ui.BenchmarkCompareMine;
+
+    public string BenchmarkCompareRight => _comparedIsMine ? T("Dernière") : Ui.BenchmarkCompareTheirs;
+
+    public bool HasBenchmarkComparison => Compared is not null;
 
     public string BenchmarkCompareTitle => _compared is { } other
         ? T("Comparé à : {0} · {1} ({2}, {3}, {4})", other.Gpu, other.Cpu, other.RenderResolution, other.Api, other.Date.ToLocalTime().ToString("d", Texts.Culture))
         : "";
 
     /// <summary>Tout ce qui empêche ou limite la comparaison (édition, résolution, interface, passe interrompue, tests).</summary>
-    public string BenchmarkCompareWarning => _compared is { } other && LastBenchmark is { } mine
-        ? string.Join(" ", BenchmarkComparison.Differences(mine, other).Select(n => T("Attention :") + " " + n))
+    public string BenchmarkCompareWarning => Compared is { } pair
+        ? string.Join(" ", BenchmarkComparison.Differences(pair.Left, pair.Right).Select(n => T("Attention :") + " " + n))
         : "";
 
     public bool HasBenchmarkCompareWarning => BenchmarkCompareWarning.Length > 0;
 
-    public IReadOnlyList<BenchmarkCompareRow> BenchmarkCompareRows => _compared is { } other && LastBenchmark is { } mine
-        ? [.. BenchmarkComparison.Compare(mine, other).Select(r => new BenchmarkCompareRow(
+    public IReadOnlyList<BenchmarkCompareRow> BenchmarkCompareRows => Compared is { } pair
+        ? [.. BenchmarkComparison.Compare(pair.Left, pair.Right).Select(r => new BenchmarkCompareRow(
             r.Id switch
             {
                 "overall" => T("Score combiné"),
@@ -475,7 +502,7 @@ public sealed partial class WorkshopViewModel
     {
         if (BenchmarkShareCode.Decode(BenchmarkCompareText) is { } other)
         {
-            ShowComparison(other, "");
+            ShowComparison(other, "", isMine: false);
         }
         else
         {
@@ -574,7 +601,7 @@ public sealed partial class WorkshopViewModel
                 0 => "",
                 3 => T("La carte graphique a cessé de répondre pendant le benchmark (pilote réinitialisé par Windows). Une carte stable ne devrait jamais le faire : vérifiez sa température, son alimentation et ses réglages d'overclocking."),
                 5 => SafetyStopText(outcome.Report ?? ReloadedLastRun(), startedAt),
-                4 => T("Le benchmark s'est arrêté : Direct3D ou Windows a refusé une opération. Mettez à jour le pilote de la carte graphique, ou essayez l'autre interface (DirectX 11 / DirectX 12)."),
+                4 => FailureText(outcome.Report ?? ReloadedLastRun(), startedAt),
                 var code => T("Le benchmark s'est arrêté sur une erreur (code {0}). Le détail est dans l'Observateur d'événements de Windows, journal Application, source « .NET Runtime ».", code),
             };
             BenchmarkStatus = notKept is null ? ended : ended.Length == 0 ? notKept : ended + " " + notKept;
@@ -601,9 +628,19 @@ public sealed partial class WorkshopViewModel
     /// qui n'est plus lue) ; à défaut (historique illisible, par exemple), une phrase qui couvre les deux cas.
     /// </summary>
     internal static string SafetyStopText(BenchmarkReport? last, DateTimeOffset startedAt) =>
-        last is { Completed: false, Error.Length: > 0 } && last.Date >= startedAt
-            ? last.Error
-            : T("Benchmark arrêté par sécurité : la carte graphique ou le processeur a atteint sa limite de température, ou cette température n'est plus lue. Vérifiez le refroidissement (ventilation du boîtier, poussière) avant de recommencer.");
+        ReasonOf(last, startedAt) ?? T("Benchmark arrêté par sécurité : la carte graphique ou le processeur a atteint sa limite de température, ou cette température n'est plus lue. Vérifiez le refroidissement (ventilation du boîtier, poussière) avant de recommencer.");
+
+    /// <summary>
+    /// Une panne qui n'est pas une carte perdue : la raison écrite avec cette passe ; à défaut (panne avant le premier résultat, ou
+    /// passe non gardée), une phrase qui n'accuse ni la carte ni son pilote.
+    /// </summary>
+    internal static string FailureText(BenchmarkReport? last, DateTimeOffset startedAt) => ReasonOf(last, startedAt) is { } reason
+        ? T("Le benchmark s'est arrêté avant la fin. {0}", reason)
+        : T("Le benchmark s'est arrêté sur une erreur. Que faire : essayez l'autre interface (DirectX 11 / DirectX 12) ou une résolution plus basse ; si cela continue, réinstallez MAUS.");
+
+    /// <summary>La raison écrite avec la passe qui vient de s'arrêter, jamais celle d'une passe plus ancienne.</summary>
+    private static string? ReasonOf(BenchmarkReport? last, DateTimeOffset startedAt) =>
+        last is { Completed: false, Error.Length: > 0 } && last.Date >= startedAt ? last.Error : null;
 
     /// <summary>Relit l'historique et met à jour toute la page.</summary>
     private void RefreshBenchmark()
@@ -629,7 +666,7 @@ public sealed partial class WorkshopViewModel
             nameof(BenchmarkGpuWarning), nameof(HasBenchmarkGpuWarning), nameof(BenchmarkCpuWarning), nameof(HasBenchmarkCpuWarning),
             nameof(HasBenchmarkImage), nameof(BenchmarkImageSource),
             nameof(BenchmarkRayTracing), nameof(HasBenchmarkRayTracing), nameof(BenchmarkRayTracingNote), nameof(HasBenchmarkRayTracingNote),
-            nameof(HasBenchmarkComparison), nameof(BenchmarkCompareTitle), nameof(BenchmarkCompareWarning), nameof(HasBenchmarkCompareWarning), nameof(BenchmarkCompareRows),
+            nameof(HasBenchmarkComparison), nameof(BenchmarkCompareTitle), nameof(BenchmarkCompareLeft), nameof(BenchmarkCompareRight), nameof(BenchmarkCompareWarning), nameof(HasBenchmarkCompareWarning), nameof(BenchmarkCompareRows),
         })
         {
             OnPropertyChanged(name);
@@ -761,10 +798,20 @@ public sealed partial class WorkshopViewModel
         return [.. scores.Select(s => new BenchmarkDetailRow(s.Name, BenchmarkTexts.Points(s.Score), [new(T("Matériel"), s.Hardware)], best > 0 ? s.Score / best : 0, "", false))];
     }
 
-    private static string Summary(BenchmarkReport report)
+    internal static string Summary(BenchmarkReport report)
     {
         var text = new StringBuilder();
-        text.AppendLine(T("MAUS Benchmark {0} : {1}", AppVersion.Display, report.Date.ToLocalTime().ToString("g", Texts.Culture)));
+        text.AppendLine(T("MAUS Benchmark {0} : {1}", report.Version, report.Date.ToLocalTime().ToString("g", Texts.Culture)));
+        if (!report.Completed)
+        {
+            text.AppendLine(T(" (mesure arrêtée avant la fin, score partiel)").Trim());
+        }
+
+        if (report.OnBattery == true)
+        {
+            text.AppendLine(T("PC sur batterie au début ou à la fin de la mesure"));
+        }
+
         text.AppendLine(T("Score combiné : {0} ({1}, {2})", BenchmarkTexts.Points(report.OverallScore), report.RenderResolution, report.Api));
         text.AppendLine(T("Carte graphique : {0} points ({1})", BenchmarkTexts.Points(report.GpuScore), report.Gpu));
         AppendSensors(text, report, "gpu");
@@ -786,11 +833,12 @@ public sealed partial class WorkshopViewModel
         return text.ToString();
     }
 
-    private void ShowComparison(BenchmarkReport other, string status)
+    private void ShowComparison(BenchmarkReport other, string status, bool isMine)
     {
         _compared = other;
+        _comparedIsMine = isMine;
         BenchmarkCompareStatus = status;
-        foreach (var name in new[] { nameof(HasBenchmarkComparison), nameof(BenchmarkCompareTitle), nameof(BenchmarkCompareWarning), nameof(HasBenchmarkCompareWarning), nameof(BenchmarkCompareRows) })
+        foreach (var name in new[] { nameof(HasBenchmarkComparison), nameof(BenchmarkCompareTitle), nameof(BenchmarkCompareLeft), nameof(BenchmarkCompareRight), nameof(BenchmarkCompareWarning), nameof(HasBenchmarkCompareWarning), nameof(BenchmarkCompareRows) })
         {
             OnPropertyChanged(name);
         }

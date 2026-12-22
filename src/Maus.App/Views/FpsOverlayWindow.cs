@@ -83,7 +83,10 @@ public sealed class FpsOverlayWindow : Window
         Place();
     }
 
-    /// <summary>Dernier bilan : chiffre de la dernière seconde en grand, puis les dix dernières secondes ; <c>null</c> = pas encore de jeu.</summary>
+    /// <summary>
+    /// Dernier bilan : chiffre de la dernière seconde en grand, puis le programme mesuré (un autre que le jeu peut afficher plus
+    /// d'images, une vidéo par exemple) et ses dix dernières secondes ; <c>null</c> = pas encore de jeu.
+    /// </summary>
     public void Display(FrameSummary? frames)
     {
         if (frames is null)
@@ -94,7 +97,7 @@ public sealed class FpsOverlayWindow : Window
         }
 
         _fps.Text = frames.LiveFps.ToString("0", Culture);
-        var parts = new List<string> { T("moy. 10 s : {0:0}", frames.AverageFps) };
+        var parts = new List<string> { frames.Application, T("moy. 10 s : {0:0}", frames.AverageFps) };
         if (frames.HasLows)
         {
             parts.Add(T("1 % : {0:0}", frames.Low1Fps));

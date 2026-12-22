@@ -152,7 +152,7 @@ public sealed class OnDemandEngineTests
         var launcher = new Launcher();
         using var engine = new OnDemandMausEngine(limited, launcher.StartAsync);
 
-        await engine.ReadInventoryAsync(CancellationToken.None);
+        await engine.ReadInventoryAsync(memoryChips: true, CancellationToken.None);
         await engine.SampleSensorsAsync(CancellationToken.None);
         await engine.ReadProcessesAsync(CancellationToken.None);
 
@@ -176,7 +176,7 @@ public sealed class OnDemandEngineTests
         await Task.WhenAll(engine.EnsureElevatedAsync(CancellationToken.None), engine.BrowseJournalAsync(CancellationToken.None));
         await engine.RunAuditAsync(null, CancellationToken.None);
         elevatedCalls.Target = null;
-        await engine.ReadInventoryAsync(CancellationToken.None);
+        await engine.ReadInventoryAsync(memoryChips: true, CancellationToken.None);
 
         Assert.Equal(1, launcher.Starts);
         Assert.Equal(1, started);
@@ -202,7 +202,7 @@ public sealed class OnDemandEngineTests
         using var engine = new OnDemandMausEngine(limited, launcher.StartAsync);
         await engine.EnsureElevatedAsync(CancellationToken.None);
 
-        await engine.ReadInventoryAsync(CancellationToken.None);
+        await engine.ReadInventoryAsync(memoryChips: true, CancellationToken.None);
 
         Assert.Equal(["ReadInventoryAsync"], limitedCalls.Calls);
         Assert.Equal(1, launcher.Starts);
@@ -217,7 +217,7 @@ public sealed class OnDemandEngineTests
         using var engine = new OnDemandMausEngine(limited, new Launcher((elevated, () => false)).StartAsync);
         await engine.EnsureElevatedAsync(CancellationToken.None);
 
-        await Assert.ThrowsAsync<EngineException>(() => engine.ReadInventoryAsync(CancellationToken.None));
+        await Assert.ThrowsAsync<EngineException>(() => engine.ReadInventoryAsync(memoryChips: true, CancellationToken.None));
 
         Assert.Empty(limitedCalls.Calls);
     }
@@ -275,7 +275,7 @@ public sealed class OnDemandEngineTests
         exited = true;
 
         // Arrêté : les lectures se font sans droits, sans rien demander…
-        await engine.ReadInventoryAsync(CancellationToken.None);
+        await engine.ReadInventoryAsync(memoryChips: true, CancellationToken.None);
         Assert.Equal(1, launcher.Starts);
         Assert.Equal(["ReadInventoryAsync"], limitedCalls.Calls);
 

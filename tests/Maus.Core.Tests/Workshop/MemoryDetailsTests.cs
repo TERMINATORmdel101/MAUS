@@ -324,8 +324,62 @@ public class MemoryDetailsTests
         Assert.False(live.Settings.GearDownMode);
         Assert.False(live.Settings.Command2T);
         Assert.True(live.Settings.PowerDown);
-        Assert.False(live.Settings.BankGroupSwap);
         Assert.False(live.ChannelsDiffer);
+    }
+
+    [Fact]
+    public void Ddr5_settings_leave_out_what_only_exists_in_ddr4()
+    {
+        var smn = new FakeSmn();
+        smn.Registers[0x50224] = 0x12 << 8;
+
+        var ddr5 = ZenMemoryController.ReadTimings(smn, ddr5: true)!;
+        Assert.Null(ddr5.Settings.BankGroupSwap);
+        Assert.Null(ddr5.Settings.BankGroupSwapAlt);
+        Assert.DoesNotContain(ddr5.Timings, t => t.Key == "tTRCPAGE");
+        Assert.Equal(18, ddr5.Timings.Single(t => t.Key == "tWRWRSD").Clocks);
+        var text = MemoryDetails.ToText(new MemoryDetailReport([], ddr5, null, []));
+        Assert.Contains("Power Down activé · rafraîchissement normal", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("BGS", text, StringComparison.Ordinal);
+
+        // En DDR4 (rapport en tiers de 100 MHz), rien ne change.
+        smn.Registers[0x50200] = 54;
+        var ddr4 = ZenMemoryController.ReadTimings(smn, ddr5: false)!;
+        Assert.False(ddr4.Settings.BankGroupSwap);
+        Assert.False(ddr4.Settings.BankGroupSwapAlt);
+        Assert.Contains(ddr4.Timings, t => t.Key == "tTRCPAGE");
+        Assert.Equal(2, ddr4.Timings.Single(t => t.Key == "tWRWRSD").Clocks);
+        Assert.Contains("BGS désactivé · BGS Alt désactivé", MemoryDetails.ToText(new MemoryDetailReport([], ddr4, null, [])), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(0u, "normal")]
+    [InlineData(1u << 16, "FGR")]
+    [InlineData(1u << 1, "per-bank")]
+    [InlineData((1u << 1) | (1u << 16), "per-bank")]
+    [InlineData((1u << 1) | (1u << 19), "mixed")]
+    public void Ddr5_refresh_mode_follows_its_two_enable_bits(uint register, string expected)
+    {
+        var smn = new FakeSmn();
+        smn.Registers[0x5012C] = register;
+
+        Assert.Equal(expected, ZenMemoryController.ReadTimings(smn, ddr5: true)!.Settings.RefreshMode);
+    }
+
+    [Theory]
+    [InlineData(0, 0x80, 0, true)] // concentrateur SPD5118 installé
+    [InlineData(0, 0x81, 0, false)] // autre concentrateur, sans capteur
+    [InlineData(0, 0x00, 0, false)] // rien d'annoncé
+    [InlineData(0, 0x00, 0x40, true)] // capteur séparé
+    [InlineData(0x08, 0x00, 0, false)] // capacité des puces de mémoire, pas un capteur de la barrette
+    public void Ddr5_temperature_sensor_is_read_from_the_module_devices(byte chips, byte hub, byte sensors, bool expected)
+    {
+        var bytes = Ddr5Kit();
+        bytes[14] = chips;
+        bytes[196] = hub;
+        bytes[212] = sensors;
+
+        Assert.Equal(expected, SpdDecoder.Decode(new SpdImage(0, bytes))!.HasThermalSensor);
     }
 
     [Fact]
@@ -367,6 +421,26 @@ public class MemoryDetailsTests
         // Renoir 0x370000 à 0x370002 : sources en désaccord, lu avec la disposition générique et signalé « à vérifier ».
         Assert.True(ZenMemoryController.ReadClocks(new FakePm(0x370002, new() { [0x5E8] = 1600, [0x5EC] = 1600, [0x5F0] = 1600 }))!.GenericLayout);
         Assert.True(ZenMemoryController.LayoutFor(0x1E0005)!.Value.Generic);
+    }
+
+    [Theory]
+    [InlineData(0x540000u, 0xCC)]
+    [InlineData(0x540001u, 0xCC)]
+    [InlineData(0x540002u, 0x100)]
+    [InlineData(0x540003u, 0x100)]
+    [InlineData(0x540100u, 0xCC)]
+    [InlineData(0x540101u, 0xCC)]
+    [InlineData(0x540102u, 0x100)]
+    [InlineData(0x540103u, 0x100)]
+    public void Tables_their_source_calls_unverified_are_shown_as_to_be_checked(uint version, int fclk)
+    {
+        var pm = new FakePm(version, new() { [fclk] = 2000, [fclk + 0x10] = 3000, [fclk + 0x20] = 3000 });
+
+        var clocks = ZenMemoryController.ReadClocks(pm)!;
+        Assert.Equal((2000.0, 3000.0, 3000.0), (clocks.FclkMhz!.Value, clocks.UclkMhz!.Value, clocks.MclkMhz!.Value));
+        Assert.True(clocks.ToCheck);
+        Assert.Contains(MemoryDetails.Read(new FakeSpd(), null, pm, windowsMemoryType: null).Notes,
+            n => n.StartsWith("FCLK, UCLK et tensions", StringComparison.Ordinal) && n.Contains("à vérifier", StringComparison.Ordinal));
     }
 
     [Fact]

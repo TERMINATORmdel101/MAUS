@@ -7,7 +7,8 @@ namespace Maus.Core.Engine.Broker;
 
 /// <summary>Fiche du matériel lue par le moteur : composants, détails du PC, puces SPD des barrettes (si PawnIO).</summary>
 /// <param name="SpdRead">Une lecture SPD a été tentée (PawnIO installé, moteur administrateur).</param>
-public sealed record InventoryReading(HardwareInventory Inventory, MachineDetails? Details, IReadOnlyList<SpdModule>? Spd, bool SpdRead);
+/// <param name="SpdPending">Les puces SPD sont accessibles, mais cette lecture ne les demandait pas : une seconde lecture peut les donner.</param>
+public sealed record InventoryReading(HardwareInventory Inventory, MachineDetails? Details, IReadOnlyList<SpdModule>? Spd, bool SpdRead, bool SpdPending = false);
 
 /// <summary>Pilotes installés et profil matériel (pour relier chaque carte graphique à la page de son fabricant).</summary>
 public sealed record DriversReading(IReadOnlyList<DriverEntry> Drivers, Hardware.HardwareProfile Hardware);
@@ -69,7 +70,11 @@ public sealed record FrameReading(FrameSummary? Summary, bool Exited);
 /// <summary>Atelier : lectures profondes et actions qui demandent les droits administrateur, toutes faites par le moteur.</summary>
 public partial interface IMausEngine
 {
-    Task<InventoryReading> ReadInventoryAsync(CancellationToken cancellationToken);
+    /// <param name="memoryChips">
+    /// Lire aussi les puces SPD des barrettes (PawnIO, moteur administrateur) : elles se lisent octet par octet, donc lentement, et
+    /// leur bus est réservé pendant ce temps. Faux : la fiche arrive sans les attendre.
+    /// </param>
+    Task<InventoryReading> ReadInventoryAsync(bool memoryChips, CancellationToken cancellationToken);
 
     Task<DriversReading> ReadDriversAsync(CancellationToken cancellationToken);
 

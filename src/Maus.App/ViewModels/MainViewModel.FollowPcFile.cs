@@ -107,7 +107,8 @@ public sealed partial class MainViewModel
         try
         {
             // Le moteur s'il tourne déjà, sinon sans droits : cette lecture ne demande jamais d'autorisation à Windows.
-            var reading = await Engine.ReadInventoryAsync(CancellationToken.None);
+            // Sans les puces des barrettes : le dossier ne s'en sert pas.
+            var reading = await Engine.ReadInventoryAsync(memoryChips: false, CancellationToken.None);
             var document = PcFile.Build(
                 new PcFileInput
                 {

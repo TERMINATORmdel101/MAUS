@@ -59,7 +59,7 @@ public sealed partial class LocalMausEngine
         }
     }
 
-    public Task<InventoryReading> ReadInventoryAsync(CancellationToken cancellationToken) => Task.Run(() =>
+    public Task<InventoryReading> ReadInventoryAsync(bool memoryChips, CancellationToken cancellationToken) => Task.Run(() =>
     {
         var context = WorkshopContext();
         var inventory = HardwareInventoryReader.Read(context, new X86CpuIdSource(), new WindowsNvmlSource());
@@ -75,8 +75,9 @@ public sealed partial class LocalMausEngine
         }
 
         // Profils XMP / EXPO des barrettes : puce SPD, lisible seulement avec PawnIO et en administrateur (lecture seule).
-        var spdRead = PawnIo.State(context.Registry).Installed && Environment.IsPrivilegedProcess;
-        return new InventoryReading(inventory, details, spdRead ? ReadSpdModules() : null, spdRead);
+        var spdReadable = PawnIo.State(context.Registry).Installed && Environment.IsPrivilegedProcess;
+        var spdRead = spdReadable && memoryChips;
+        return new InventoryReading(inventory, details, spdRead ? ReadSpdModules() : null, spdRead, spdReadable && !memoryChips);
     }, cancellationToken);
 
     private static List<SpdModule>? ReadSpdModules()

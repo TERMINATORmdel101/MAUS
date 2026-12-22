@@ -26,6 +26,10 @@ public sealed record BoardIdentity(string? Manufacturer, string? Product, string
 /// <summary>Une barrette de RAM, telle que la décrit le SMBIOS (tensions en millivolts).</summary>
 /// <param name="FormFactor">Format déclaré par le BIOS : « DIMM » ou « SO-DIMM » ; <c>null</c> s'il n'est pas lu (0.8.8).</param>
 /// <param name="Ranks">Nombre de rangs déclaré par le BIOS ; <c>null</c> s'il n'est pas lu (0.8.8).</param>
+/// <param name="Type">
+/// Type déclaré par le BIOS (« DDR5 », « LPDDR5 »…) ; <c>null</c> s'il n'est pas lu. Il sert à l'affichage : <paramref name="Generation"/>
+/// reste vide pour une LPDDR, à qui les seuils de tension des barrettes DDR ne s'appliquent pas.
+/// </param>
 public sealed record MemoryModuleInfo(
     string Slot,
     long CapacityBytes,
@@ -38,7 +42,12 @@ public sealed record MemoryModuleInfo(
     int? MinMillivolts,
     int? MaxMillivolts,
     string? FormFactor = null,
-    int? Ranks = null);
+    int? Ranks = null,
+    string? Type = null)
+{
+    /// <summary>Type à afficher : celui du BIOS, sinon la génération que donne la référence ; <c>null</c> si aucun n'est lu.</summary>
+    public string? TypeText => Type ?? (Generation is { } generation ? string.Create(System.Globalization.CultureInfo.InvariantCulture, $"DDR{generation}") : null);
+}
 
 /// <param name="BiosString">Description du BIOS de la carte inscrite par son pilote (<c>HardwareInformation.BiosString</c>) ; <c>null</c> si absente (0.8.8).</param>
 public sealed record GpuIdentity(GpuInfo Info, long? MemoryBytes, NvidiaGpuState? Nvidia, string? BiosString = null);
@@ -76,7 +85,9 @@ public static class HardwareInventoryReader
     internal const string BatteryFullQuery = "SELECT InstanceName, FullChargedCapacity FROM BatteryFullChargedCapacity";
     internal const string BatteryStatusQuery = "SELECT InstanceName, Voltage FROM BatteryStatus";
     internal const string BatteryCycleQuery = "SELECT InstanceName, CycleCount FROM BatteryCycleCount";
-    internal const string DisplayClassKey = @"SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}";
+    internal const string DisplayClassGuid = "{4d36e968-e325-11ce-bfc1-08002be10318}";
+    internal const string DisplayClassKey = @"SYSTEM\CurrentControlSet\Control\Class\" + DisplayClassGuid;
+    internal const string EnumKey = @"SYSTEM\CurrentControlSet\Enum";
 
     /// <summary>Codes fabricant JEDEC (JEP106) que le SMBIOS donne parfois à la place du nom.</summary>
     private static readonly Dictionary<string, string> JedecVendors = new(StringComparer.OrdinalIgnoreCase)
@@ -158,7 +169,8 @@ public static class HardwareInventoryReader
                 Millivolts(row.GetInt64("MinVoltage")),
                 Millivolts(row.GetInt64("MaxVoltage")),
                 ModuleFormFactor(row.GetInt64("FormFactor")),
-                Ranks(row.GetInt64("Attributes")));
+                Ranks(row.GetInt64("Attributes")),
+                Modules.M10Memory.MemorySpeeds.TypeName(row.GetInt64("SMBIOSMemoryType")));
         }).ToList();
 
     /// <summary>
@@ -237,9 +249,17 @@ public static class HardwareInventoryReader
         return text.Length is > 0 and <= 128 && !text.Any(char.IsControl) ? text : null;
     }
 
-    /// <summary>Clé de la classe d'affichage dont <c>MatchingDeviceId</c> correspond à la carte, ou <c>null</c>.</summary>
+    /// <summary>
+    /// Clé du pilote de la carte dans la classe d'affichage, ou <c>null</c>. Windows la désigne lui-même : valeur <c>Driver</c> de
+    /// la carte sous <c>Enum</c> (« {classe}\0002 »). Sans elle, la clé dont <c>MatchingDeviceId</c> commence l'identifiant de la carte.
+    /// </summary>
     private static string? DisplayKeyOf(IRegistryReader registry, string pnpDeviceId)
     {
+        if (DriverKeyOf(registry, pnpDeviceId) is { } direct)
+        {
+            return direct;
+        }
+
         foreach (var sub in registry.GetSubKeyNames(RegistryHive.LocalMachine, DisplayClassKey).Where(k => k.Length == 4 && k.All(char.IsAsciiDigit)))
         {
             var path = $@"{DisplayClassKey}\{sub}";
@@ -251,6 +271,25 @@ public static class HardwareInventoryReader
         }
 
         return null;
+    }
+
+    /// <summary>Clé que désigne la valeur <c>Driver</c> de la carte, seulement si elle a la forme attendue (classe d'affichage, quatre chiffres).</summary>
+    private static string? DriverKeyOf(IRegistryReader registry, string pnpDeviceId)
+    {
+        const string prefix = DisplayClassGuid + @"\";
+        try
+        {
+            return registry.GetString(RegistryHive.LocalMachine, $@"{EnumKey}\{pnpDeviceId}", "Driver") is { } driver
+                && driver.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
+                && driver[prefix.Length..] is { Length: 4 } number
+                && number.All(char.IsAsciiDigit)
+                ? $@"{DisplayClassKey}\{number}"
+                : null;
+        }
+        catch (MausAccessDeniedException)
+        {
+            return null;
+        }
     }
 
     private static NvmeHealthLog? ReadNvme(INvmeHealthReader nvme, string? deviceId)
@@ -270,7 +309,7 @@ public static class HardwareInventoryReader
         }
     }
 
-    /// <summary>Mémoire vidéo annoncée par le pilote : clé de la classe d'affichage dont <c>MatchingDeviceId</c> correspond à la carte.</summary>
+    /// <summary>Mémoire vidéo annoncée par le pilote dans sa clé (<see cref="DisplayKeyOf"/>).</summary>
     internal static long? ReadVideoMemory(IRegistryReader registry, string pnpDeviceId)
     {
         try

@@ -8,8 +8,8 @@ namespace Maus.Core.Engine.Broker;
 /// <summary>Opérations de l'Atelier demandées au moteur administrateur.</summary>
 public sealed partial class RemoteMausEngine
 {
-    public async Task<InventoryReading> ReadInventoryAsync(CancellationToken cancellationToken) =>
-        await CallAsync<InventoryReading>("inventory", null, null, cancellationToken).ConfigureAwait(false) ?? throw Empty();
+    public async Task<InventoryReading> ReadInventoryAsync(bool memoryChips, CancellationToken cancellationToken) =>
+        await CallAsync<InventoryReading>("inventory", new { memoryChips }, null, cancellationToken).ConfigureAwait(false) ?? throw Empty();
 
     public async Task<DriversReading> ReadDriversAsync(CancellationToken cancellationToken) =>
         await CallAsync<DriversReading>("drivers", null, null, cancellationToken).ConfigureAwait(false) ?? throw Empty();

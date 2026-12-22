@@ -13,11 +13,49 @@ namespace Maus.Core.Workshop.Benchmark;
 /// <param name="BuildTo">Nouveau build de Windows ; <c>null</c> si le build n'a pas changé.</param>
 public sealed record BenchmarkMarker(string? DriverFrom, string? DriverTo, string? BuildFrom, string? BuildTo)
 {
-    /// <summary>La phrase à afficher, factuelle.</summary>
+    /// <summary>
+    /// Les deux cartes graphiques mesurées, si leurs noms diffèrent ; <c>null</c> sinon. « Mesurée », pas « changée » : sur un
+    /// portable à deux cartes, aucune pièce n'a changé.
+    /// </summary>
+    public (string From, string To)? Gpu { get; init; }
+
+    /// <summary>L'ancien et le nouveau processeur ; <c>null</c> s'il n'a pas changé.</summary>
+    public (string From, string To)? Cpu { get; init; }
+
+    /// <summary>La phrase à afficher, factuelle : les pièces d'abord, puis le pilote et Windows.</summary>
     public string Text
     {
         get
         {
+            var sentences = new List<string>();
+            if (Gpu is { } gpu)
+            {
+                sentences.Add(T("Carte graphique mesurée : {0} → {1}.", gpu.From, gpu.To));
+            }
+
+            if (Cpu is { } cpu)
+            {
+                sentences.Add(T("Processeur changé entre ces deux mesures : {0} → {1}.", cpu.From, cpu.To));
+            }
+
+            if (Software is { } software)
+            {
+                sentences.Add(software);
+            }
+
+            return string.Join(" ", sentences);
+        }
+    }
+
+    private string? Software
+    {
+        get
+        {
+            if (DriverTo is null && BuildTo is null)
+            {
+                return null;
+            }
+
             if (DriverTo is not null && BuildTo is not null)
             {
                 return T("Pilote graphique ({0} → {1}) et build de Windows ({2} → {3}) changés entre ces deux mesures.", DriverFrom, DriverTo, BuildFrom, BuildTo);
@@ -30,7 +68,7 @@ public sealed record BenchmarkMarker(string? DriverFrom, string? DriverTo, strin
     }
 }
 
-/// <summary>Contexte d'une passe (version du pilote, build de Windows) et repères entre deux passes.</summary>
+/// <summary>Contexte d'une passe (pièces, version du pilote, build de Windows) et repères entre deux passes.</summary>
 public static class BenchmarkMarkers
 {
     private const long Mask = 0xFFFF;
@@ -49,7 +87,11 @@ public static class BenchmarkMarkers
         var sameGpu = string.Equals(older.Gpu, newer.Gpu, StringComparison.Ordinal);
         var driver = sameGpu ? Change(older.GpuDriver, newer.GpuDriver) : null;
         var build = Change(older.WindowsBuild, newer.WindowsBuild);
-        return driver is null && build is null ? null : new BenchmarkMarker(driver?.From, driver?.To, build?.From, build?.To);
+        var gpu = Change(older.Gpu, newer.Gpu);
+        var cpu = Change(older.Cpu, newer.Cpu);
+        return driver is null && build is null && gpu is null && cpu is null
+            ? null
+            : new BenchmarkMarker(driver?.From, driver?.To, build?.From, build?.To) { Gpu = gpu, Cpu = cpu };
     }
 
     /// <summary>

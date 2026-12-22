@@ -31,7 +31,7 @@ public sealed partial class WorkshopViewModel
             if (SetProperty(ref _comparisonChoice, value))
             {
                 MemoryComparison = value is not null && _currentSnapshot is { } current
-                    ? T("Depuis le {0:g} :", value.Value.At.LocalDateTime) + Environment.NewLine + MemorySnapshot.Describe(MemorySnapshot.Compare(value.Value, current))
+                    ? T("Depuis le {0:g} :", value.Value.At.LocalDateTime) + Environment.NewLine + MemorySnapshot.Describe(value.Value, current)
                     : string.Empty;
             }
         }
@@ -70,11 +70,27 @@ public sealed partial class WorkshopViewModel
 
         if (AdvancedReadings.DramVoltage(boardReadings) is { } dram)
         {
-            _measuredVoltage = Volts(dram.Value);
-            return T("Tension de la mémoire mesurée par la carte mère (capteur « {0} ») : {1} V.", dram.Name, dram.Value.ToString("0.000", CultureInfo.InvariantCulture));
+            // Notée avec un point, quelle que soit la langue : deux fiches se comparent mot pour mot.
+            _measuredVoltage = MemoryDetails.Volts(dram.Value);
+            return DramVoltageText(dram, WindowsMemoryConfiguration.MemoryTypeOf(_memorySlots));
         }
 
         return T("Tension réellement appliquée : non lisible sur cette carte mère (MAUS ne devine pas la bonne mesure).");
+    }
+
+    /// <summary>
+    /// Phrase de la tension mesurée. En DDR5, le circuit d'alimentation est sur la barrette (PMIC, octets 198 à 209 de la puce SPD) :
+    /// la mesure de la carte mère est donc nommée pour ce qu'elle est. Sans le type de mémoire, MAUS ne dit pas de quelle tension il s'agit.
+    /// </summary>
+    internal static string DramVoltageText(HardwareReading dram, string? memoryType)
+    {
+        var volts = dram.Value.ToString("0.000", CultureInfo.InvariantCulture);
+        return memoryType switch
+        {
+            null => T("Tension mesurée par la carte mère (capteur « {0} ») : {1} V. Le type de mémoire n'a pas été lu : MAUS ne peut pas dire si c'est bien la tension de la mémoire.", dram.Name, volts),
+            "DDR5" => T("Tension côté carte mère (capteur « {0} ») : {1} V. En DDR5, chaque barrette fabrique sa propre tension : ce n'est donc pas forcément celle de la mémoire.", dram.Name, volts),
+            _ => T("Tension de la mémoire mesurée par la carte mère (capteur « {0} ») : {1} V.", dram.Name, volts),
+        };
     }
 
     /// <summary>

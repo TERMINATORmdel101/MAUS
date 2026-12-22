@@ -1,3 +1,5 @@
+using Maus.Core.Hardware;
+
 namespace Maus.Core.Workshop;
 
 /// <summary>Mesures d'une carte graphique à un instant donné.</summary>
@@ -58,6 +60,15 @@ public sealed record SensorSnapshot
     public IReadOnlyList<HardwareReading> Readings { get; init; } = [];
 
     public double? MemoryPercent => MemoryUsedBytes is { } used && MemoryTotalBytes is > 0 ? 100.0 * used / MemoryTotalBytes.Value : null;
+
+    /// <summary>
+    /// Carte graphique à montrer et à juger : la plus chargée de celles dont la charge est lue. À égalité, ou si aucune charge
+    /// n'est lue, une carte dédiée passe avant une puce intégrée. Une charge non lue ne compte jamais comme 0 %.
+    /// </summary>
+    public GpuSensor? MainGpu() => Gpus
+        .OrderByDescending(g => g.UtilizationPercent ?? -1)
+        .ThenBy(g => GpuClassifier.VendorOf(null, g.Name) is var vendor && vendor == HardwareVendor.Other ? 2 : GpuClassifier.IsLikelyIntegrated(vendor, g.Name) ? 1 : 0)
+        .FirstOrDefault();
 }
 
 /// <summary>Source de mesures en direct ; <see cref="Sample"/> est appelée à intervalle régulier.</summary>

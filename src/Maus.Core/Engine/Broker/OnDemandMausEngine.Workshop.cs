@@ -10,8 +10,8 @@ namespace Maus.Core.Engine.Broker;
 public sealed partial class OnDemandMausEngine
 {
     // Lisibles sans droits (en moins complet) : moteur administrateur s'il tourne, sinon dans ce processus.
-    public Task<InventoryReading> ReadInventoryAsync(CancellationToken cancellationToken) =>
-        AvailableRead(e => e.ReadInventoryAsync(cancellationToken));
+    public Task<InventoryReading> ReadInventoryAsync(bool memoryChips, CancellationToken cancellationToken) =>
+        AvailableRead(e => e.ReadInventoryAsync(memoryChips, cancellationToken));
 
     public Task<DriversReading> ReadDriversAsync(CancellationToken cancellationToken) =>
         AvailableRead(e => e.ReadDriversAsync(cancellationToken));

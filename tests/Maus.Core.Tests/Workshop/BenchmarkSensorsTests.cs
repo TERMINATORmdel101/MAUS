@@ -69,6 +69,36 @@ public sealed class BenchmarkSensorsTests
         Assert.Contains("100 °C", BenchmarkSensorText.Warning(new BenchmarkSensorSummary { Samples = 10, MaxTemperatureC = 100, LimitTemperatureC = 100 }, "cpu"), StringComparison.Ordinal);
     }
 
+    /// <summary>500 mesures sans freinage, sauf celles des positions données.</summary>
+    private static BenchmarkSensorSummary Braked(ulong reason, params int[] at) => BenchmarkSensorSummary.Summarize(
+        [.. Enumerable.Range(0, 500).Select(i => new BenchmarkSensorSample { GpuTemperatureC = 70, GpuClockReasons = PowerCap | (at.Contains(i) ? reason : 0) })], "gpu")!;
+
+    [Fact]
+    public void A_hardware_brake_is_announced_only_when_it_lasts_or_when_the_power_supply_asks_for_it()
+    {
+        // Un relevé isolé peut tomber sur un simple changement de fréquence : la part reste gardée, sans avertissement.
+        var single = Braked(NvidiaClockReasons.HwSlowdown, 250);
+        Assert.Equal(0.2, single.HardwareBrakePercent);
+        Assert.Null(BenchmarkSensorText.Warning(single, "gpu"));
+        Assert.Null(BenchmarkSensorText.Warning(Braked(NvidiaClockReasons.HwSlowdown, 10, 11, 200, 201, 400), "gpu"));
+
+        Assert.NotNull(BenchmarkSensorText.Warning(Braked(NvidiaClockReasons.HwSlowdown, 10, 11, 12), "gpu"));
+        Assert.NotNull(BenchmarkSensorText.Warning(Braked(NvidiaClockReasons.HwPowerBrakeSlowdown, 250), "gpu"));
+        Assert.NotNull(BenchmarkSensorText.Warning(Braked(NvidiaClockReasons.HwPowerBrakeSlowdown, [.. Enumerable.Range(100, 10)]), "gpu"));
+    }
+
+    [Fact]
+    public void A_lasting_brake_in_one_test_is_kept_for_the_whole_card_and_an_older_pass_reads_as_before()
+    {
+        var calm = Braked(NvidiaClockReasons.HwSlowdown, 250);
+        var braked = Braked(NvidiaClockReasons.HwSlowdown, 10, 11, 12);
+
+        Assert.True(BenchmarkSensorSummary.Merge([calm, braked, calm])!.HardwareBrakeSustained);
+        Assert.False(BenchmarkSensorSummary.Merge([calm, calm])!.HardwareBrakeSustained);
+        Assert.Null(BenchmarkSensorSummary.Summarize([new() { GpuTemperatureC = 65 }], "gpu")!.HardwareBrakeSustained);
+        Assert.NotNull(BenchmarkSensorText.Warning(new BenchmarkSensorSummary { Samples = 100, HardwareBrakePercent = 12 }, "gpu"));
+    }
+
     [Fact]
     public void Descriptions_show_only_what_was_read()
     {

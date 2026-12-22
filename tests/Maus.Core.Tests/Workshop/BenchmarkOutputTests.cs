@@ -39,6 +39,48 @@ public sealed class BenchmarkOutputTests : IDisposable
 
     private string Output(string name) => Path.Combine(_folder, name);
 
+    [Theory]
+    [InlineData(false, false, null, 0)]
+    [InlineData(false, false, "une panne", 4)]
+    [InlineData(false, true, "carte perdue", 3)]
+    [InlineData(true, false, "trop chaud", 5)]
+    public void Only_a_lost_card_gives_the_lost_card_code(bool stoppedForSafety, bool deviceLost, string? error, int code) =>
+        Assert.Equal(code, BenchmarkProgram.ExitCode(stoppedForSafety, deviceLost, error));
+
+    [Fact]
+    public void The_reason_of_a_failure_is_a_plain_sentence_without_a_path()
+    {
+        const string path = @"C:\Dossier d'essai\image.hdr";
+
+        Assert.Contains("introuvable", BenchmarkProgram.FailureText(new FileNotFoundException("Could not find file " + path, path)), StringComparison.Ordinal);
+        Assert.DoesNotContain(path, BenchmarkProgram.FailureText(new FileNotFoundException("Could not find file " + path, path)), StringComparison.Ordinal);
+        var refused = BenchmarkProgram.FailureText(new InvalidOperationException("message technique"));
+        Assert.Contains("résolution plus basse", refused, StringComparison.Ordinal);
+        Assert.EndsWith("réinstallez MAUS.", refused, StringComparison.Ordinal);
+        Assert.StartsWith("Windows a refusé l'accès.", BenchmarkProgram.FailureText(new AggregateException(new UnauthorizedAccessException())), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Errors_grouped_by_a_calculation_on_several_cores_are_read_one_by_one()
+    {
+        var nested = new AggregateException(new AggregateException(new UnauthorizedAccessException(), new UnauthorizedAccessException()));
+        Assert.StartsWith("Windows a refusé l'accès.", BenchmarkProgram.FailureText(nested), StringComparison.Ordinal);
+
+        var calculation = BenchmarkProgram.FailureText(new AggregateException(new AggregateException(new InvalidOperationException("message technique"), new InvalidOperationException())));
+        Assert.StartsWith("Un calcul du benchmark s'est arrêté sur une erreur.", calculation, StringComparison.Ordinal);
+        Assert.DoesNotContain("Direct3D", calculation, StringComparison.Ordinal);
+        Assert.DoesNotContain("message technique", calculation, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void The_final_screen_needs_at_least_one_measured_test_and_no_failure()
+    {
+        Assert.True(BenchmarkRunner.ShowsResults(Pass()));
+        Assert.True(BenchmarkRunner.ShowsResults(Pass() with { Completed = false }));
+        Assert.False(BenchmarkRunner.ShowsResults(Pass(withTests: false) with { Completed = false }));
+        Assert.False(BenchmarkRunner.ShowsResults(Pass() with { Completed = false, Error = "une panne" }));
+    }
+
     private BenchmarkHistoryStore Store() => new(Path.Combine(_folder, "profil", "benchmark-history.json"), _ => { });
 
     private static Func<BenchmarkHistoryStore> NeverOpened() => () => throw new InvalidOperationException("l'historique du profil a été ouvert");

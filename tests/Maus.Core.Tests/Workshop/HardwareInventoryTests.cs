@@ -125,6 +125,63 @@ public class HardwareInventoryTests
         Assert.Null(HardwareInventoryReader.ReadVideoBios(registry, @"PCI\VEN_1234&DEV_0001"));
     }
 
+    // Forme réelle des identifiants AMD : la clé du pilote ne porte pas la partie SUBSYS de la carte.
+    private const string AmdCard = @"PCI\VEN_1002&DEV_13C0&SUBSYS_7E491462&REV_CA\4&1&0&0041";
+
+    private static FakeRegistry AmdRegistry(string matchingDeviceId = @"PCI\VEN_1002&DEV_13C0&REV_CA") => new FakeRegistry()
+        .Set(RegistryHive.LocalMachine, HardwareInventoryReader.DisplayClassKey + @"\0002", "MatchingDeviceId", matchingDeviceId)
+        .Set(RegistryHive.LocalMachine, HardwareInventoryReader.DisplayClassKey + @"\0002", "HardwareInformation.qwMemorySize", 536870912L)
+        .Set(RegistryHive.LocalMachine, HardwareInventoryReader.DisplayClassKey + @"\0002", "HardwareInformation.BiosString", "102-RAPHAEL-008");
+
+    private static FakeRegistry WithDriver(FakeRegistry registry, string driver) =>
+        registry.Set(RegistryHive.LocalMachine, HardwareInventoryReader.EnumKey + @"\" + AmdCard, "Driver", driver);
+
+    [Fact]
+    public void The_driver_key_named_by_windows_gives_the_memory_and_bios_of_an_amd_card()
+    {
+        var registry = WithDriver(AmdRegistry(), HardwareInventoryReader.DisplayClassGuid.ToUpperInvariant() + @"\0002");
+
+        Assert.Equal(536870912L, HardwareInventoryReader.ReadVideoMemory(registry, AmdCard));
+        Assert.Equal("102-RAPHAEL-008", HardwareInventoryReader.ReadVideoBios(registry, AmdCard));
+    }
+
+    [Theory]
+    [InlineData(HardwareInventoryReader.DisplayClassGuid + @"\2")]
+    [InlineData(HardwareInventoryReader.DisplayClassGuid + @"\0002\Autre")]
+    [InlineData(@"{4d36e972-e325-11ce-bfc1-08002be10318}\0002")]
+    [InlineData("0002")]
+    public void A_driver_value_of_another_form_is_never_followed(string driver)
+    {
+        Assert.Null(HardwareInventoryReader.ReadVideoMemory(WithDriver(AmdRegistry(), driver), AmdCard));
+    }
+
+    [Fact]
+    public void Without_a_driver_value_only_a_matching_identifier_is_accepted()
+    {
+        var other = AmdRegistry(@"PCI\VEN_1002&DEV_13C0&REV_C1");
+        Assert.Null(HardwareInventoryReader.ReadVideoMemory(other, AmdCard));
+        Assert.Null(HardwareInventoryReader.ReadVideoBios(other, AmdCard));
+
+        // Clé de la carte refusée : la recherche par identifiant prend le relais.
+        var denied = AmdRegistry(@"PCI\VEN_1002&DEV_13C0&SUBSYS_7E491462&REV_CA").Deny(RegistryHive.LocalMachine, HardwareInventoryReader.EnumKey + @"\" + AmdCard);
+        Assert.Equal(536870912L, HardwareInventoryReader.ReadVideoMemory(denied, AmdCard));
+    }
+
+    [Theory]
+    [InlineData(35u, "LPDDR5", null)]
+    [InlineData(34u, "DDR5", 5)]
+    [InlineData(2u, null, null)]
+    public void The_memory_type_is_named_without_giving_soldered_memory_a_ddr_generation(uint smbiosType, string? expected, int? generation)
+    {
+        var cim = new FakeCim().Answer(HardwareInventoryReader.MemoryQuery,
+            new Dictionary<string, object?> { ["DeviceLocator"] = "Soudée", ["Capacity"] = 8589934592L, ["SMBIOSMemoryType"] = smbiosType });
+
+        var module = HardwareInventoryReader.ReadMemory(cim).Single();
+
+        Assert.Equal(expected, module.TypeText);
+        Assert.Equal(generation, module.Generation);
+    }
+
     [Theory]
     [InlineData("   ")]
     [InlineData("ligne\u0007cloche")]

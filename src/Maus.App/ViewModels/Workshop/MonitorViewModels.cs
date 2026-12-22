@@ -25,7 +25,19 @@ public sealed class MonitorRowViewModel(string name, MonitorKind kind) : Observa
     /// <summary>Plus aucune mesure : la valeur actuelle s'efface, le minimum et le maximum restent.</summary>
     public void Clear() => SetProperty(ref _value, "—", nameof(Value));
 
+    /// <summary>Remise à zéro : le minimum, le maximum et la courbe repartent de la prochaine mesure.</summary>
+    public void ResetExtremes()
+    {
+        Min = "—";
+        Max = "—";
+        History = [];
+        OnPropertyChanged(nameof(History));
+    }
+
     public MonitorKind Kind { get; } = kind;
+
+    /// <summary>Infobulle du nom : ce que veut dire un ventilateur à 0 ; rien pour les autres mesures.</summary>
+    public string? Hint { get; } = kind == MonitorKind.Fan ? T("0 tr/min : ventilateur arrêté, ou rien de branché sur cette prise. « — » : aucune vitesse donnée.") : null;
 
     public string Value
     {
@@ -48,7 +60,7 @@ public sealed class MonitorRowViewModel(string name, MonitorKind kind) : Observa
     /// <summary>Dernières valeurs, pour la mini-courbe (une minute environ à une mesure par seconde).</summary>
     public double[] History { get; private set; } = [];
 
-    /// <summary>Haut de la mini-courbe : 100 pour un pourcentage, échelle automatique (0) pour des MHz, des watts ou des °C.</summary>
+    /// <summary>Haut de la mini-courbe : 100 pour un pourcentage, échelle automatique (0) pour des MHz, des watts, des °C ou des tr/min.</summary>
     public double CurveMaximum => Kind == MonitorKind.Load ? 100 : 0;
 
     internal void Show(MonitorRow row)
@@ -70,16 +82,28 @@ public sealed class MonitorRowViewModel(string name, MonitorKind kind) : Observa
         MonitorKind.Temperature => value.ToString("0", CultureInfo.CurrentCulture) + " °C",
         MonitorKind.Power => value.ToString(value < 10 ? "0.0" : "0", CultureInfo.CurrentCulture) + " W",
         MonitorKind.Clock => value.ToString("0", CultureInfo.CurrentCulture) + " MHz",
-        _ => value.ToString("0", CultureInfo.CurrentCulture) + " %",
+        MonitorKind.Load => value.ToString("0", CultureInfo.CurrentCulture) + " %",
+        MonitorKind.Fan => value.ToString("0", CultureInfo.CurrentCulture) + " " + T("tr/min"),
+        _ => value.ToString("0.##", CultureInfo.CurrentCulture),
     };
 }
 
 /// <summary>Un composant (processeur, carte graphique, mémoire, carte mère) et ses mesures.</summary>
-public sealed class MonitorGroupViewModel(string component)
+public sealed class MonitorGroupViewModel(string key, string component) : ObservableObject
 {
+    private string _component = component;
+
     public override string ToString() => Component;
 
-    public string Component { get; } = component;
+    /// <summary>Clé du composant (<see cref="MonitorRow.Key"/>) : elle ne change pas quand son nom arrive.</summary>
+    public string Key { get; } = key;
+
+    /// <summary>Nom affiché : « Processeur », puis le modèle dès que le pilote l'a donné.</summary>
+    public string Component
+    {
+        get => _component;
+        internal set => SetProperty(ref _component, value);
+    }
 
     public ObservableCollection<MonitorRowViewModel> Rows { get; } = [];
 }
@@ -115,7 +139,7 @@ public sealed partial class MonitorViewModel : ObservableObject, IDisposable
     private readonly MonitorTracker _tracker = new();
     private readonly IEventLogReader _logs = new WindowsEventLogReader();
     private readonly DispatcherTimer _errorTimer = new() { Interval = ErrorPeriod };
-    private readonly Dictionary<(string Component, string Name, MonitorKind Kind), MonitorRowViewModel> _rows = [];
+    private readonly Dictionary<(string Key, string Name, MonitorKind Kind), MonitorRowViewModel> _rows = [];
     private DateTime _since = DateTime.Now;
     private ErrorWatchTail _tail;
     private bool _readingErrors;
@@ -150,7 +174,7 @@ public sealed partial class MonitorViewModel : ObservableObject, IDisposable
         _overlaySave.Tick += (_, _) => SaveOverlay();
         ResetCommand = new AsyncCommand(() =>
         {
-            _tracker.Reset();
+            ResetExtremes();
             _since = DateTime.Now;
             _tail = new ErrorWatchTail(_logs, _since);
             Events.Clear();
@@ -327,7 +351,19 @@ public sealed partial class MonitorViewModel : ObservableObject, IDisposable
             ex => RecordingStatus = T("L'export a échoué : {0}", Maus.Core.Diagnostics.ErrorText.For(ex)));
     }
 
-    private void OnSampled(object? sender, SensorSnapshot snapshot)
+    private void OnSampled(object? sender, SensorSnapshot snapshot) => Show(snapshot);
+
+    /// <summary>Oublie les extrêmes de toutes les lignes, même de celles qui n'ont plus de mesure.</summary>
+    internal void ResetExtremes()
+    {
+        _tracker.Reset();
+        foreach (var row in _rows.Values)
+        {
+            row.ResetExtremes();
+        }
+    }
+
+    internal void Show(SensorSnapshot snapshot)
     {
         var rows = _tracker.Update(snapshot);
         if (_recording is { } recording)
@@ -337,7 +373,7 @@ public sealed partial class MonitorViewModel : ObservableObject, IDisposable
         }
 
         // Un capteur disparu ne garde pas sa dernière valeur : « jamais une température figée présentée comme actuelle ».
-        var seen = rows.Select(r => (r.Component, r.Name, r.Kind)).ToHashSet();
+        var seen = rows.Select(r => (r.Key, r.Name, r.Kind)).ToHashSet();
         foreach (var (known, stale) in _rows)
         {
             if (!seen.Contains(known))
@@ -348,19 +384,21 @@ public sealed partial class MonitorViewModel : ObservableObject, IDisposable
 
         foreach (var row in rows)
         {
-            var key = (row.Component, row.Name, row.Kind);
+            var group = Groups.FirstOrDefault(g => g.Key == row.Key);
+            if (group is null)
+            {
+                group = new MonitorGroupViewModel(row.Key, row.Component);
+                Groups.Add(group);
+            }
+
+            group.Component = row.Component;
+            var key = (row.Key, row.Name, row.Kind);
             if (!_rows.TryGetValue(key, out var model))
             {
                 model = new MonitorRowViewModel(row.Name, row.Kind);
                 _rows[key] = model;
-                var group = Groups.FirstOrDefault(g => g.Component == row.Component);
-                if (group is null)
-                {
-                    group = new MonitorGroupViewModel(row.Component);
-                    Groups.Add(group);
-                }
 
-                // Comme HWMonitor : températures, puis consommations, fréquences et charges.
+                // Comme HWMonitor : températures, puis consommations, fréquences, charges et ventilateurs.
                 var index = group.Rows.TakeWhile(r => r.Kind <= model.Kind).Count();
                 group.Rows.Insert(index, model);
             }

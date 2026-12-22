@@ -125,6 +125,10 @@ public static class MemoryDetails
                 {
                     notes.Add(T("FCLK et UCLK : table d'énergie lue avec la disposition générique de sa famille (version 0x{0:X6}), valeurs à vérifier.", clocks.TableVersion));
                 }
+                else if (clocks.ToCheck)
+                {
+                    notes.Add(T("FCLK, UCLK et tensions : les outils publiés ne sont pas sûrs de la table d'énergie de ce processeur (version 0x{0:X6}), valeurs à vérifier.", clocks.TableVersion));
+                }
 
                 if (clocks?.UclkAboveMclk == true)
                 {
@@ -316,9 +320,12 @@ public static class MemoryDetails
         {
             Line();
             Line(T("Timings réels ({0}, {1} MT/s, canaux {2}) :", live.Ddr5 ? "DDR5" : "DDR4", live.SpeedMts, string.Join(", ", live.Channels.Select(c => (char)('A' + c)))));
-            Line(T("Réglages : GDM {0} · commande {1} · Power Down {2} · BGS {3} · BGS Alt {4} · rafraîchissement {5}",
-                OnOff(live.Settings.GearDownMode), live.Settings.Command2T ? "2T" : "1T", OnOff(live.Settings.PowerDown),
-                OnOff(live.Settings.BankGroupSwap), OnOff(live.Settings.BankGroupSwapAlt), live.Settings.RefreshMode));
+            Line(live.Settings is { BankGroupSwap: { } bgs, BankGroupSwapAlt: { } bgsAlt }
+                ? T("Réglages : GDM {0} · commande {1} · Power Down {2} · BGS {3} · BGS Alt {4} · rafraîchissement {5}",
+                    OnOff(live.Settings.GearDownMode), live.Settings.Command2T ? "2T" : "1T", OnOff(live.Settings.PowerDown),
+                    OnOff(bgs), OnOff(bgsAlt), live.Settings.RefreshMode)
+                : T("Réglages : GDM {0} · commande {1} · Power Down {2} · rafraîchissement {3}",
+                    OnOff(live.Settings.GearDownMode), live.Settings.Command2T ? "2T" : "1T", OnOff(live.Settings.PowerDown), live.Settings.RefreshMode));
             foreach (var group in Enum.GetValues<TimingGroup>())
             {
                 Line(T("{0} : {1}", GroupName(group), Timings(live.Timings.Where(t => t.Group == group))));
@@ -438,24 +445,36 @@ public static class MemoryDetails
     }
 
     /// <summary>
-    /// Puce SPD d'une barrette décrite par Windows : même référence d'abord (le BIOS recopie celle de la puce),
-    /// sinon même rang dans la liste. <c>null</c> si rien ne correspond.
+    /// Puce SPD de la barrette de rang <paramref name="index"/> parmi celles que Windows décrit, dans leur ordre
+    /// (<paramref name="partNumbers"/> : leurs références). Même référence d'abord (le BIOS recopie celle de la puce), au même rang
+    /// parmi les barrettes de cette référence ; sinon, pour une référence absente ou écrite autrement, même rang dans la liste.
+    /// <c>null</c> dès qu'il manque une puce qui fausserait ce rang, ou si la puce trouvée porte la référence d'une autre barrette :
+    /// mieux vaut « non lu » que la puce d'une autre.
     /// </summary>
-    public static SpdModule? MatchModule(IReadOnlyList<SpdModule> modules, string? partNumber, int index)
+    public static SpdModule? MatchModule(IReadOnlyList<SpdModule> modules, IReadOnlyList<string?> partNumbers, int index)
     {
         ArgumentNullException.ThrowIfNull(modules);
+        ArgumentNullException.ThrowIfNull(partNumbers);
 
-        var part = partNumber?.Trim();
-        if (!string.IsNullOrEmpty(part))
+        static bool Same(string? one, string? other) => string.Equals(one?.Trim(), other?.Trim(), StringComparison.OrdinalIgnoreCase);
+
+        var part = index < partNumbers.Count ? partNumbers[index] : null;
+        if (!string.IsNullOrWhiteSpace(part))
         {
-            var byPart = modules.Where(m => string.Equals(m.PartNumber.Trim(), part, StringComparison.OrdinalIgnoreCase)).ToList();
+            var byPart = modules.Where(m => Same(m.PartNumber, part)).OrderBy(m => m.Slot).ToList();
             if (byPart.Count > 0)
             {
-                return byPart[Math.Min(index, byPart.Count - 1)];
+                return byPart.Count < partNumbers.Count(p => Same(p, part)) ? null : byPart[partNumbers.Take(index).Count(p => Same(p, part))];
             }
         }
 
-        return index < modules.Count ? modules.OrderBy(m => m.Slot).ElementAt(index) : null;
+        if (index >= modules.Count || modules.Count < partNumbers.Count)
+        {
+            return null;
+        }
+
+        var byRank = modules.OrderBy(m => m.Slot).ElementAt(index);
+        return !string.IsNullOrWhiteSpace(byRank.PartNumber) && partNumbers.Any(p => Same(p, byRank.PartNumber)) ? null : byRank;
     }
 
     public static string GroupName(TimingGroup group) => group switch

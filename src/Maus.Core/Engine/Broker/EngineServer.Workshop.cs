@@ -12,7 +12,7 @@ public sealed partial class EngineServer
         switch (request.Op)
         {
             case "inventory":
-                return EngineProtocol.ToElement(await engine.ReadInventoryAsync(cancellationToken).ConfigureAwait(false));
+                return EngineProtocol.ToElement(await engine.ReadInventoryAsync(Arg<bool>(args, "memoryChips"), cancellationToken).ConfigureAwait(false));
             case "drivers":
                 return EngineProtocol.ToElement(await engine.ReadDriversAsync(cancellationToken).ConfigureAwait(false));
             case "drivers.backups":

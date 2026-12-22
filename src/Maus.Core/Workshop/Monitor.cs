@@ -11,29 +11,50 @@ public enum MonitorKind
     Power,
     Clock,
     Load,
+    Fan,
 }
 
 /// <summary>Une ligne de la fenêtre de surveillance : valeur actuelle, minimale et maximale depuis l'ouverture (ou la remise à zéro).</summary>
-public sealed record MonitorRow(string Component, string Name, MonitorKind Kind, double Value, double Min, double Max);
+public sealed record MonitorRow(string Component, string Name, MonitorKind Kind, double Value, double Min, double Max)
+{
+    /// <summary>
+    /// Clé du composant, la même d'une mesure à l'autre. <see cref="Component"/> est le nom à afficher : celui du processeur
+    /// n'arrive qu'avec les mesures du pilote, quelques secondes après l'ouverture.
+    /// </summary>
+    public string Key { get; init; } = Component;
+
+    /// <summary>Mesure approchée du processeur, prise sans pilote en attendant ses vrais capteurs (fréquence moyenne, zone thermique ACPI).</summary>
+    public bool Approximate { get; init; }
+}
 
 /// <summary>
-/// Suivi façon HWMonitor : pour chaque composant, températures, consommations, fréquences et charges, avec leurs extrêmes.
+/// Suivi façon HWMonitor : pour chaque composant, températures, consommations, fréquences, charges et ventilateurs, avec leurs extrêmes.
 /// Il ne fait que relire les échantillons de l'atelier : aucune mesure en plus.
 /// </summary>
 public sealed class MonitorTracker
 {
-    private readonly Dictionary<(string Component, string Name, MonitorKind Kind), (double Min, double Max)> _extremes = [];
+    /// <summary>Clé du processeur, que son nom soit déjà lu ou non.</summary>
+    private const string CpuKey = "cpu";
+
+    private readonly Dictionary<(string Key, string Name, MonitorKind Kind), (double Min, double Max)> _extremes = [];
+
+    /// <summary>Dernier nom du processeur donné par le pilote : gardé quand une mesure arrive sans lui.</summary>
+    private string? _cpuName;
 
     /// <summary>Lignes de l'échantillon, extrêmes compris, dans l'ordre : processeur, cartes graphiques, mémoire, carte mère.</summary>
     public IReadOnlyList<MonitorRow> Update(SensorSnapshot snapshot)
     {
+        ArgumentNullException.ThrowIfNull(snapshot);
+
         var rows = new List<MonitorRow>();
-        foreach (var (component, name, kind, value) in Extract(snapshot))
+        _cpuName = snapshot.Readings.FirstOrDefault(r => r.Group == ReadingGroup.Cpu)?.Hardware ?? _cpuName;
+        foreach (var (component, name, kind, value, approximate) in Extract(snapshot))
         {
+            var title = component == CpuKey ? _cpuName ?? T("Processeur") : component;
             var key = (component, name, kind);
             var (min, max) = _extremes.TryGetValue(key, out var known) ? (Math.Min(known.Min, value), Math.Max(known.Max, value)) : (value, value);
             _extremes[key] = (min, max);
-            rows.Add(new MonitorRow(component, name, kind, value, min, max));
+            rows.Add(new MonitorRow(title, name, kind, value, min, max) { Key = component, Approximate = approximate });
         }
 
         return rows;
@@ -42,28 +63,28 @@ public sealed class MonitorTracker
     /// <summary>Oublie les extrêmes (bouton « Remettre à zéro »).</summary>
     public void Reset() => _extremes.Clear();
 
-    /// <summary>Mesures utiles d'un échantillon, par composant ; les capteurs lus par le pilote remplacent les résumés sans pilote.</summary>
-    public static IEnumerable<(string Component, string Name, MonitorKind Kind, double Value)> Extract(SensorSnapshot snapshot)
+    /// <summary>
+    /// Mesures utiles d'un échantillon, par composant (<see cref="MonitorRow.Key"/>) ; les capteurs lus par le pilote remplacent les
+    /// résumés sans pilote.
+    /// </summary>
+    private static IEnumerable<(string Key, string Name, MonitorKind Kind, double Value, bool Approximate)> Extract(SensorSnapshot snapshot)
     {
-        ArgumentNullException.ThrowIfNull(snapshot);
-
         var cpuReadings = snapshot.Readings.Where(r => r.Group == ReadingGroup.Cpu).ToList();
-        var cpuName = cpuReadings.FirstOrDefault()?.Hardware ?? T("Processeur");
         if (snapshot.CpuPercent is { } load)
         {
-            yield return (cpuName, T("Charge totale"), MonitorKind.Load, load);
+            yield return (CpuKey, T("Charge totale"), MonitorKind.Load, load, false);
         }
 
         if (cpuReadings.Count == 0)
         {
             if (snapshot.CpuMhz is { } mhz)
             {
-                yield return (cpuName, T("Fréquence moyenne"), MonitorKind.Clock, mhz);
+                yield return (CpuKey, T("Fréquence moyenne"), MonitorKind.Clock, mhz, true);
             }
 
             if (snapshot.ThermalZoneC is { } zone)
             {
-                yield return (cpuName, T("Zone thermique ACPI (approximative)"), MonitorKind.Temperature, zone);
+                yield return (CpuKey, T("Zone thermique ACPI (approximative)"), MonitorKind.Temperature, zone, true);
             }
         }
 
@@ -72,7 +93,7 @@ public sealed class MonitorTracker
             // « Distance to TjMax » est un écart à la limite, pas une température du processeur.
             if (Kind(reading.Kind) is { } kind && kind != MonitorKind.Load && !reading.Name.Contains("Distance", StringComparison.OrdinalIgnoreCase))
             {
-                yield return (cpuName, reading.Name, kind, reading.Value);
+                yield return (CpuKey, reading.Name, kind, reading.Value, false);
             }
         }
 
@@ -80,36 +101,41 @@ public sealed class MonitorTracker
         {
             if (gpu.TemperatureC is { } temperature)
             {
-                yield return (gpu.Name, T("Température"), MonitorKind.Temperature, temperature);
+                yield return (gpu.Name, T("Température"), MonitorKind.Temperature, temperature, false);
             }
 
             if (gpu.PowerWatts is { } watts)
             {
-                yield return (gpu.Name, T("Consommation"), MonitorKind.Power, watts);
+                yield return (gpu.Name, T("Consommation"), MonitorKind.Power, watts, false);
             }
 
             if (gpu.GraphicsClockMhz is { } clock)
             {
-                yield return (gpu.Name, T("Fréquence graphique"), MonitorKind.Clock, clock);
+                yield return (gpu.Name, T("Fréquence graphique"), MonitorKind.Clock, clock, false);
             }
 
             if (gpu.UtilizationPercent is { } utilization)
             {
-                yield return (gpu.Name, T("Charge"), MonitorKind.Load, utilization);
+                yield return (gpu.Name, T("Charge"), MonitorKind.Load, utilization, false);
+            }
+
+            if (gpu.FanRpm is { } rpm)
+            {
+                yield return (gpu.Name, T("Ventilateur"), MonitorKind.Fan, rpm, false);
             }
         }
 
         var memory = T("Mémoire vive");
         if (snapshot.MemoryPercent is { } used)
         {
-            yield return (memory, T("Utilisée"), MonitorKind.Load, used);
+            yield return (memory, T("Utilisée"), MonitorKind.Load, used, false);
         }
 
         foreach (var reading in snapshot.Readings.Where(r => r.Group == ReadingGroup.Motherboard))
         {
-            if (Kind(reading.Kind) is MonitorKind.Temperature or MonitorKind.Power or MonitorKind.Clock)
+            if (Kind(reading.Kind) is MonitorKind.Temperature or MonitorKind.Power or MonitorKind.Clock or MonitorKind.Fan)
             {
-                yield return (reading.Hardware, reading.Name, Kind(reading.Kind)!.Value, reading.Value);
+                yield return (reading.Hardware, reading.Name, Kind(reading.Kind)!.Value, reading.Value, false);
             }
         }
     }
@@ -120,6 +146,7 @@ public sealed class MonitorTracker
         ReadingKind.Power => MonitorKind.Power,
         ReadingKind.Clock => MonitorKind.Clock,
         ReadingKind.Load => MonitorKind.Load,
+        ReadingKind.Fan => MonitorKind.Fan,
         _ => null,
     };
 }

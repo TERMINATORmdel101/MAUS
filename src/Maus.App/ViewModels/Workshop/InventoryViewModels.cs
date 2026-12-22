@@ -145,6 +145,9 @@ public sealed class ComponentCardViewModel
 
     public bool HasGuide => Guide.Count > 0;
 
+    /// <summary>Lettre des cartes de barrettes de mémoire.</summary>
+    internal const string MemoryLetter = "R";
+
     /// <summary>Valeur absente : dite telle quelle, jamais devinée (0.8.8).</summary>
     private static string NotRead => T("non lu");
 
@@ -169,9 +172,11 @@ public sealed class ComponentCardViewModel
 
         cards.Add(CpuCard(inventory.Cpu, limits, details, search));
         cards.Add(BoardCard(inventory, details, search));
+        var partNumbers = inventory.Memory.Select(m => m.PartNumber).ToList();
         for (var index = 0; index < inventory.Memory.Count; index++)
         {
-            cards.Add(MemoryCard(inventory.Memory[index], index, limits, spd, search, technician));
+            var chip = spd is null ? null : MemoryDetails.MatchModule(spd, partNumbers, index);
+            cards.Add(MemoryCard(inventory.Memory[index], chip, spd is not null, limits, search, technician));
         }
 
         // Le guide une seule fois, sur la première carte NVIDIA ou AMD : il vaut pour toutes.
@@ -238,7 +243,7 @@ public sealed class ComponentCardViewModel
     /// sans droits et dits « selon le BIOS » (ou « puce SPD » quand PawnIO l'a lue). En mode technicien : fabricant et révision
     /// des puces (code brut de la puce SPD, jamais un nom commercial sans source du fabricant) et profils XMP / EXPO.
     /// </summary>
-    private static ComponentCardViewModel MemoryCard(MemoryModuleInfo module, int index, SafetyLimits limits, IReadOnlyList<SpdModule>? spd, Action<string> search, bool technician)
+    private static ComponentCardViewModel MemoryCard(MemoryModuleInfo module, SpdModule? chip, bool spdRead, SafetyLimits limits, Action<string> search, bool technician)
     {
         var limit = limits.ForMemory(module.Generation);
         var gauge = module.ConfiguredMillivolts is { } mv && limit is not null
@@ -248,7 +253,6 @@ public sealed class ComponentCardViewModel
                 : new GaugeInfo(T("Tension déclarée par le BIOS"), limit.NominalMv - 200, limit.ElevatedAboveMv + 150, limit.ElevatedAboveMv, limit.ElevatedAboveMv + 150, mv,
                     T("{0} · élevée au-delà de {1}", V(mv), V(limit.ElevatedAboveMv)))
             : null;
-        var chip = spd is null ? null : MemoryDetails.MatchModule(spd, module.PartNumber, index);
         var lines = new List<InfoLine>
         {
             new(T("Marque et référence (selon le BIOS)"), string.Join(" · ", new[] { module.Manufacturer, module.PartNumber }.Where(s => s is not null)) is { Length: > 0 } brand ? brand : NotRead),
@@ -259,14 +263,13 @@ public sealed class ComponentCardViewModel
         };
         if (technician)
         {
-            lines.Add(new(T("Fabricant des puces (puce SPD)"), chip?.DramManufacturer ?? (spd is null ? T("non lu : pilote PawnIO et droits administrateur") : NotRead)));
+            lines.Add(new(T("Fabricant des puces (puce SPD)"), chip?.DramManufacturer ?? (spdRead ? NotRead : T("non lu : pilote PawnIO et droits administrateur"))));
             lines.Add(new(T("Révision des puces (code SPD)"), chip?.DramStepping is { } stepping ? T("0x{0:X2} (code brut, sans nom commercial)", stepping) : NotRead));
-            lines.AddRange(ProfileLines(spd, module.PartNumber, index));
+            lines.AddRange(ProfileLines(chip, spdRead));
         }
 
-        var type = module.Generation is { } generation ? "DDR" + generation.ToString(CultureInfo.InvariantCulture) : T("type non lu");
-        return new ComponentCardViewModel("R", T("Mémoire vive · {0}", module.Slot),
-            $"{Gb(module.CapacityBytes)} {type} · {module.Manufacturer ?? T("marque non lue")}",
+        return new ComponentCardViewModel(MemoryLetter, T("Mémoire vive · {0}", module.Slot),
+            $"{Gb(module.CapacityBytes)} {module.TypeText ?? T("type non lu")} · {module.Manufacturer ?? T("marque non lue")}",
             lines, module.PartNumber, search, gauge);
     }
 
@@ -323,7 +326,10 @@ public sealed class ComponentCardViewModel
         if (nvidia is not null)
         {
             lines.Add(new(T("Fréquence max (GPU / mémoire)"), $"{nvidia.MaxGraphicsClockMhz?.ToString(CultureInfo.InvariantCulture) ?? "—"} / {nvidia.MaxMemoryClockMhz?.ToString(CultureInfo.InvariantCulture) ?? "—"} MHz"));
-            lines.Add(new(T("Lien PCIe"), $"Gen {nvidia.PcieGeneration}/{nvidia.PcieMaxGeneration} · x{nvidia.PcieWidth}/{nvidia.PcieMaxWidth}"));
+            var link = $"Gen {nvidia.PcieGeneration}/{nvidia.PcieMaxGeneration} · x{nvidia.PcieWidth}/{nvidia.PcieMaxWidth}";
+            lines.Add(new(T("Lien PCIe"), nvidia.PcieGeneration < nvidia.PcieMaxGeneration
+                ? T("{0} (« Gen » sous son maximum : peut être normal au repos, pour économiser l'énergie)", link)
+                : link));
             if (nvidia.TemperatureC is { } t && nvidia.SlowdownTemperatureC is { } slow)
             {
                 var shutdown = nvidia.ShutdownTemperatureC ?? slow + 5;
@@ -592,14 +598,14 @@ public sealed class ComponentCardViewModel
     private static string V(int millivolts) => (millivolts / 1000.0).ToString("0.00 V", Culture);
 
     /// <summary>Profils XMP / EXPO de la barrette (vitesse, timings principaux, tension), lus dans sa puce SPD.</summary>
-    private static IEnumerable<InfoLine> ProfileLines(IReadOnlyList<SpdModule>? spd, string? partNumber, int index)
+    private static IEnumerable<InfoLine> ProfileLines(SpdModule? module, bool spdRead)
     {
-        if (spd is null)
+        if (!spdRead)
         {
             return [new(T("Profils XMP / EXPO"), T("lisibles avec le pilote PawnIO, dans l'onglet Mémoire"))];
         }
 
-        if (MemoryDetails.MatchModule(spd, partNumber, index) is not { } module)
+        if (module is null)
         {
             return [new(T("Profils XMP / EXPO"), T("puce SPD non lue pour cette barrette"))];
         }

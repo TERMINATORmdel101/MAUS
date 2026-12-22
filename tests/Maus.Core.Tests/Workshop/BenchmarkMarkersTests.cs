@@ -53,10 +53,24 @@ public sealed class BenchmarkMarkersTests
     }
 
     [Fact]
-    public void A_different_card_is_not_called_a_driver_change()
+    public void A_different_card_is_named_and_is_not_called_a_driver_change()
     {
-        Assert.Null(BenchmarkMarkers.Between(Run("1", "a", "Carte A"), Run("2", "a", "Carte B")));
-        Assert.NotNull(BenchmarkMarkers.Between(Run("1", "a", "Carte A"), Run("2", "b", "Carte B"))!.BuildTo);
+        var marker = BenchmarkMarkers.Between(Run("1", "a", "Carte A"), Run("2", "a", "Carte B"))!;
+
+        Assert.Equal("Carte graphique mesurée : Carte A → Carte B.", marker.Text);
+        Assert.Null(marker.DriverTo);
+        Assert.Equal("Carte graphique mesurée : Carte A → Carte B. Build de Windows changé entre ces deux mesures : a → b.",
+            BenchmarkMarkers.Between(Run("1", "a", "Carte A"), Run("2", "b", "Carte B"))!.Text);
+    }
+
+    [Fact]
+    public void A_different_processor_is_named_and_an_unknown_one_is_not()
+    {
+        var before = Run("1", "a") with { Cpu = "Processeur A" };
+
+        Assert.Equal("Processeur changé entre ces deux mesures : Processeur A → Processeur B.", BenchmarkMarkers.Between(before, before with { Cpu = "Processeur B" })!.Text);
+        Assert.Null(BenchmarkMarkers.Between(before, before with { Cpu = "" }));
+        Assert.Null(BenchmarkMarkers.Between(before, before with { Gpu = "" }));
     }
 
     [Fact]
@@ -100,6 +114,8 @@ public sealed class BenchmarkMarkersTests
 
         Assert.Null(report.GpuDriver);
         Assert.Null(report.WindowsBuild);
+        Assert.Null(report.OnBattery);
+        Assert.DoesNotContain("onBattery", BenchmarkHistoryStore.Serialize(report), StringComparison.Ordinal);
         Assert.DoesNotContain("gpuDriver", BenchmarkHistoryStore.Serialize(report), StringComparison.Ordinal);
         Assert.DoesNotContain("windowsBuild", BenchmarkHistoryStore.Serialize(report), StringComparison.Ordinal);
     }
@@ -111,12 +127,13 @@ public sealed class BenchmarkMarkersTests
         try
         {
             var store = new BenchmarkHistoryStore(Path.Combine(folder.FullName, "history.json"), _ => { });
-            store.Add(Run("32.0.1", "26100.1") with { Date = new DateTimeOffset(2026, 10, 6, 15, 0, 0, TimeSpan.Zero) });
+            store.Add(Run("32.0.1", "26100.1") with { Date = new DateTimeOffset(2026, 10, 6, 15, 0, 0, TimeSpan.Zero), OnBattery = true });
 
             var read = store.Load().Single();
 
             Assert.Equal("32.0.1", read.GpuDriver);
             Assert.Equal("26100.1", read.WindowsBuild);
+            Assert.True(read.OnBattery);
         }
         finally
         {
@@ -148,7 +165,7 @@ public sealed class BenchmarkMarkersTests
         var code = BenchmarkShareCode.Encode(report);
 
         // Les nouveaux champs ne changent pas un seul caractère du code.
-        Assert.Equal(code, BenchmarkShareCode.Encode(report with { GpuDriver = "32.0.1", WindowsBuild = "26100.1" }));
+        Assert.Equal(code, BenchmarkShareCode.Encode(report with { GpuDriver = "32.0.1", WindowsBuild = "26100.1", OnBattery = true }));
 
         using var json = JsonDocument.Parse(Inflate(code));
         string[] expected =

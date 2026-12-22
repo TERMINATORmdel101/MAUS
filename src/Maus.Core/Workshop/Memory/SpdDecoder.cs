@@ -314,6 +314,10 @@ public static class SpdDecoder
             }
             : null;
 
+        // Capteur de température : intégré au concentrateur SPD5118 (octet 196 : bit 7 = installé, type 0), ou séparé (octet 212, bits 7
+        // et 6). Sources concordantes, relevées le 22/12/2026 : spd_ddr5.h d'illumos et ZenStates-Core, Ddr5CommonDecoder.cs.
+        var thermalSensor = !firstPageOnly && ((b[196] & 0x8F) == 0x80 || (b[212] & 0xC0) != 0);
+
         return new SpdModule
         {
             Slot = image.Slot,
@@ -332,7 +336,7 @@ public static class SpdDecoder
             SpdRevision = $"{b[1] >> 4}.{b[1] & 0x0F}",
             ChecksumOk = firstPageOnly || Crc16(b.AsSpan(0, 510)) == (b[510] | (b[511] << 8)),
             FirstPageOnly = firstPageOnly,
-            HasThermalSensor = ((b[14] >> 3) & 1) != 0,
+            HasThermalSensor = thermalSensor,
             Pmic = pmic,
             PartNumber = b.Length >= 551 ? Ascii(b, 521, 30) : string.Empty,
             ModuleManufacturer = image.ModuleManufacturer,

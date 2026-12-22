@@ -134,14 +134,28 @@ public static class AdvancedReadings
 
     /// <summary>
     /// Tension de la mémoire mesurée par la puce de surveillance de la carte mère, si LibreHardwareMonitor sait laquelle de
-    /// ses entrées la porte sur ce modèle (capteurs nommés « DRAM », « VDIMM », « DIMM »… dans ses tables par carte mère).
-    /// Sur une carte non décrite, ses entrées restent anonymes (« Voltage #5 ») : aucune n'est devinée.
+    /// ses entrées la porte sur ce modèle : noms exacts de <see cref="DramNames"/>, dans ses tables par carte mère. « DIMM I/O »,
+    /// « DIMM Termination » ou « DIMM Write » sont d'autres tensions. Sur la plupart des cartes non décrites, les entrées restent
+    /// anonymes (« Voltage #5 ») ; <see cref="NamedByDefault"/> donne l'exception. Rien n'est deviné.
     /// </summary>
     public static HardwareReading? DramVoltage(IReadOnlyList<HardwareReading> readings) =>
         readings.FirstOrDefault(r => r.Group == ReadingGroup.Motherboard && r.Kind == ReadingKind.Voltage && r.Value is > 0.8 and < 2.2
-            && (r.Name.Equals("DRAM", StringComparison.OrdinalIgnoreCase)
-                || r.Name.Equals("VDIMM", StringComparison.OrdinalIgnoreCase)
-                || r.Name.StartsWith("DIMM", StringComparison.OrdinalIgnoreCase)));
+            && DramNames.Contains(r.Name, StringComparer.OrdinalIgnoreCase) && !NamedByDefault(r.Hardware, readings));
+
+    /// <summary>Noms de la tension de la mémoire dans LibreHardwareMonitor 0.9.6 (SuperIOHardware.cs, relevé le 22/12/2026).</summary>
+    private static readonly string[] DramNames = ["DRAM", "VDIMM", "DIMM", "DIMM A/B", "DIMM C/D"];
+
+    /// <summary>
+    /// Puces NCT6686D et NCT6687D : LibreHardwareMonitor 0.9.6 (SuperIOHardware.cs, relevé le 22/12/2026) y nomme « DIMM » l'entrée 4
+    /// de toute carte qu'il ne décrit pas. Sur les cartes AMD qu'il décrit, cette entrée est la tension du processeur. Elle n'est donc
+    /// retenue qu'avec un processeur Intel, ou si l'entrée « CPU Northbridge/SoC » montre que la carte AMD est décrite. La puce
+    /// NCT6687D-R (cartes AM5 et LGA1851, donc en DDR5) a elle aussi une entrée « DIMM » par défaut : elle n'est pas écartée ici, c'est
+    /// la phrase affichée qui dit qu'en DDR5 cette tension n'est pas forcément celle de la mémoire.
+    /// </summary>
+    private static bool NamedByDefault(string chip, IReadOnlyList<HardwareReading> readings) =>
+        chip is "Nuvoton NCT6686D" or "Nuvoton NCT6687D"
+        && !readings.Any(r => r.Group == ReadingGroup.Cpu && r.Hardware.Contains("Intel", StringComparison.OrdinalIgnoreCase))
+        && !readings.Any(r => r.Hardware == chip && r.Kind == ReadingKind.Voltage && r.Name.Equals("CPU Northbridge/SoC", StringComparison.OrdinalIgnoreCase));
 
     /// <summary>Tension des cœurs : mesurée par le régulateur si elle est publiée, sinon la plus haute tension demandée (VID).</summary>
     public static double? CpuVoltage(IReadOnlyList<HardwareReading> readings)

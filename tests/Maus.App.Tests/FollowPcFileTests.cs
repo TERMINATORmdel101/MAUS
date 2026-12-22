@@ -37,7 +37,11 @@ public class FollowPcFileTests
         {
             var path = Path.Combine(folder, "dossier.html");
             var name = Environment.UserName;
-            bench.Fake.Answers["ReadInventoryAsync"] = _ => Reading($"Disque de {name} S/N: SECRET42");
+            bench.Fake.Answers["ReadInventoryAsync"] = args =>
+            {
+                Assert.False((bool)args[0]!, "le dossier du PC n'attend pas les puces des barrettes");
+                return Reading($"Disque de {name} S/N: SECRET42");
+            };
             bench.ViewModel.PickPcFilePath = _ => path;
 
             bench.ViewModel.SavePcFileCommand.Execute(null);

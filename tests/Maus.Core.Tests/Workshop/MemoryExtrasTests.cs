@@ -57,6 +57,37 @@ public class MemoryExtrasTests
     }
 
     [Fact]
+    public void An_older_ryzen_snapshot_says_it_was_read_otherwise_and_leaves_out_what_ddr5_does_not_have()
+    {
+        static MemoryDetailReport Ryzen(int twrwrsd) => new([], new LiveMemoryTimings(true, [0], 3000, 6000,
+            [new MemoryTiming("tRPpb", TimingGroup.Tertiary, 20), new MemoryTiming("tWRWRSD", TimingGroup.Tertiary, twrwrsd)],
+            new ControllerSettings(false, false, true, null, null, "normal"), false), null, []);
+        static MemorySnapshot Older(MemorySnapshot snapshot)
+        {
+            // Telle qu'elle est relue du disque : sans règles de lecture.
+            var text = System.Text.Json.JsonSerializer.Serialize(snapshot with { Values = [.. snapshot.Values, new MemoryValue("tTRCPAGE", "312")] })
+                .Replace("\"ReadingRules\":1,", string.Empty, StringComparison.Ordinal);
+            Assert.DoesNotContain("ReadingRules", text, StringComparison.Ordinal);
+            return System.Text.Json.JsonSerializer.Deserialize<MemorySnapshot>(text)!;
+        }
+
+        var now = MemorySnapshot.From(Ryzen(18), Slots, null, Monday.AddHours(1));
+        var same = Older(MemorySnapshot.From(Ryzen(18), Slots, null, Monday));
+        var other = Older(MemorySnapshot.From(Ryzen(2), Slots, null, Monday));
+
+        Assert.Equal(0, same.ReadingRules);
+        Assert.Empty(MemorySnapshot.Compare(same, now));
+        Assert.StartsWith("Aucune différence", MemorySnapshot.Describe(same, now), StringComparison.Ordinal);
+        Assert.Equal(new MemoryDifference("tWRWRSD", "2", "18"), Assert.Single(MemorySnapshot.Compare(other, now)));
+        Assert.Contains("version précédente de MAUS", MemorySnapshot.Describe(other, now), StringComparison.Ordinal);
+
+        // Deux fiches lues de la même façon, ou un processeur Intel : rien à signaler.
+        Assert.DoesNotContain("version précédente", MemorySnapshot.Describe(MemorySnapshot.From(Ryzen(2), Slots, null, Monday), now), StringComparison.Ordinal);
+        var intel = MemorySnapshot.From(Report(Intel(16, 607, 1733.3, "2N")), Slots, null, Monday) with { ReadingRules = 0 };
+        Assert.DoesNotContain("version précédente", MemorySnapshot.Describe(intel, MemorySnapshot.From(Report(Intel(15, 607, 1733.3, "2N")), Slots, null, Monday)), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Store_keeps_the_latest_snapshots_newest_first()
     {
         var directory = Path.Combine(Path.GetTempPath(), "maus-tests", Guid.NewGuid().ToString("N"));

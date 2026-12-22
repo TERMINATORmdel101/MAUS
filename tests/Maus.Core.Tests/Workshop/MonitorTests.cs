@@ -60,8 +60,80 @@ public class MonitorTests
         Assert.Contains(rows, r => r is { Component: "Intel Core i7-8700K", Name: "CPU Package", Kind: MonitorKind.Temperature, Value: 64 });
         Assert.Contains(rows, r => r is { Component: "Intel Core i7-8700K", Name: "Core #1", Kind: MonitorKind.Clock });
         Assert.Single(rows, r => r.Component == "Intel Core i7-8700K" && r.Kind == MonitorKind.Load);
-        Assert.DoesNotContain(rows, r => r.Name is "Vcore" or "CPU Fan");
+        Assert.DoesNotContain(rows, r => r.Name == "Vcore");
         Assert.Contains(rows, r => r is { Component: "ASUS PRIME Z370-A", Kind: MonitorKind.Temperature, Value: 35 });
+        Assert.Contains(rows, r => r is { Component: "ASUS PRIME Z370-A", Name: "CPU Fan", Kind: MonitorKind.Fan, Value: 1200 });
+    }
+
+    private static SensorSnapshot WithDriver() => Basic(4300, 30) with
+    {
+        Readings = [new HardwareReading("Intel Core i7-8700K", ReadingGroup.Cpu, "CPU Package", ReadingKind.Temperature, 64)],
+    };
+
+    [Fact]
+    public void The_processor_stays_the_same_component_when_its_name_arrives()
+    {
+        var tracker = new MonitorTracker();
+        var early = tracker.Update(Basic(4300, 20)).Single(r => r.Name == "Charge totale");
+        var named = tracker.Update(WithDriver());
+        var later = tracker.Update(Basic(4300, 50)).Single(r => r.Name == "Charge totale");
+
+        Assert.Equal("Processeur", early.Component);
+        Assert.All(named.Where(r => r.Component == "Intel Core i7-8700K"), r => Assert.Equal(early.Key, r.Key));
+        Assert.Equal(20, named.Single(r => r.Name == "Charge totale").Min);
+
+        // Le pilote se tait : même composant, et son nom reste.
+        Assert.Equal((early.Key, "Intel Core i7-8700K"), (later.Key, later.Component));
+        Assert.Equal((20.0, 50.0), (later.Min, later.Max));
+    }
+
+    [Fact]
+    public void A_recording_has_one_column_per_measure_under_the_last_known_name()
+    {
+        var tracker = new MonitorTracker();
+        var recording = new MonitorRecording(Now);
+        recording.Add(Now, tracker.Update(Basic(4300, 20)));
+        recording.Add(Now.AddSeconds(1), tracker.Update(WithDriver()));
+
+        var header = recording.ToCsv(System.Globalization.CultureInfo.GetCultureInfo("fr-FR")).Split(Environment.NewLine)[0];
+
+        Assert.Equal(2, header.Split("Charge totale").Length);
+        Assert.Contains("Intel Core i7-8700K · Charge totale (%)", header, StringComparison.Ordinal);
+        Assert.DoesNotContain("Processeur", header, StringComparison.Ordinal);
+        Assert.Equal((20.0, 30.0), recording.Stats().Where(s => s.Name == "Charge totale").Select(s => (s.Min, s.Max)).Single());
+    }
+
+    [Fact]
+    public void The_report_quotes_the_driver_readings_before_the_approximate_ones()
+    {
+        var tracker = new MonitorTracker();
+        var recording = new MonitorRecording(Now);
+        recording.Add(Now, tracker.Update(Basic(5500, 20) with { ThermalZoneC = 90 }));
+        Assert.Contains("fréquence 5500 à 5500 MHz", recording.Summary(0, 0, 0), StringComparison.Ordinal);
+        Assert.Contains("température max. 90 °C (Zone thermique ACPI (approximative))", recording.Summary(0, 0, 0), StringComparison.Ordinal);
+
+        var driver = WithDriver();
+        recording.Add(Now.AddSeconds(1), tracker.Update(driver with
+        {
+            Readings = [.. driver.Readings, new HardwareReading("Intel Core i7-8700K", ReadingGroup.Cpu, "Core #1", ReadingKind.Clock, 4900)],
+        }));
+
+        var processor = recording.Summary(0, 0, 0).Split(Environment.NewLine).Single(l => l.Contains("Intel Core i7-8700K", StringComparison.Ordinal));
+        Assert.Contains("température max. 64 °C (CPU Package)", processor, StringComparison.Ordinal);
+        Assert.Contains("fréquence 4900 à 4900 MHz", processor, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void The_export_writes_fans_in_turns_per_minute_and_never_a_percentage_for_an_unknown_kind()
+    {
+        var recording = new MonitorRecording(Now);
+        var fan = Basic(4300, 20) with { Gpus = [new GpuSensor("Carte", null, null, 1500, null, null, null, null, null, null)] };
+        recording.Add(Now, [.. new MonitorTracker().Update(fan), new MonitorRow("Carte", "Autre", (MonitorKind)99, 5, 5, 5)]);
+
+        var header = recording.ToCsv(System.Globalization.CultureInfo.GetCultureInfo("fr-FR")).Split(Environment.NewLine)[0];
+
+        Assert.Contains("Carte · Ventilateur (tr/min)", header, StringComparison.Ordinal);
+        Assert.Contains("Carte · Autre (?)", header, StringComparison.Ordinal);
     }
 
     [Fact]

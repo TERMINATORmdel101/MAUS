@@ -328,16 +328,25 @@ public static class IntelMemoryController
     /// calcul donnait le double. Aucune source publiée n'explique l'écart : MAUS ne le devine pas, il compare. Même vitesse que
     /// Windows : confirmée ; exactement le double, en DDR4 : divisée par deux et signalée ; autre écart : affichée, à vérifier.
     /// Les vieux BIOS déclarent la fréquence en MHz (moitié des MT/s) : elle est d'abord convertie, comme dans le module 10.
+    /// DDR3 et LPDDR3 : jamais divisée, l'écart est seulement signalé (memtest86+, intel_skl.c, commit 6b1b48bf relevé le 22/12/2026,
+    /// prend rapport × référence pour le débit ; ce n'est pas ce que montre l'i7-8700K en DDR4, et rien ne tranche en DDR3).
     /// </summary>
     public static (double? DclkMhz, ImcClockCheck Check) CheckClock(double? dclkMhz, string? memoryType, int? windowsSpeedMts)
     {
-        if (dclkMhz is not { } dclk || windowsSpeedMts is not > 0 || memoryType is not ("DDR4" or "DDR5"))
+        if (dclkMhz is not { } dclk || windowsSpeedMts is not > 0 || memoryType is not ("DDR3" or "LPDDR3" or "DDR4" or "DDR5"))
         {
             return (dclkMhz, ImcClockCheck.NotChecked);
         }
 
-        var windows = Modules.M10Memory.MemorySpeeds.ToTransfersPerSecond(memoryType == "DDR5" ? 5 : 4, windowsSpeedMts.Value);
         var register = dclk * 2;
+        if (memoryType is "DDR3" or "LPDDR3")
+        {
+            // La valeur telle quelle compte aussi : une DDR3 réglée à 800 ou 1066 MT/s est rare, mais possible.
+            bool Same(int speed) => Math.Abs(register - speed) <= SpeedToleranceMts;
+            return (dclk, Same(Ddr3TransfersPerSecond(windowsSpeedMts.Value)) || Same(windowsSpeedMts.Value) ? ImcClockCheck.Confirmed : ImcClockCheck.Unconfirmed);
+        }
+
+        var windows = Modules.M10Memory.MemorySpeeds.ToTransfersPerSecond(memoryType == "DDR5" ? 5 : 4, windowsSpeedMts.Value);
         if (Math.Abs(register - windows) <= SpeedToleranceMts)
         {
             return (dclk, ImcClockCheck.Confirmed);
@@ -347,6 +356,12 @@ public static class IntelMemoryController
             ? (dclk / 2, ImcClockCheck.Halved)
             : (dclk, ImcClockCheck.Unconfirmed);
     }
+
+    /// <summary>
+    /// Vitesse d'une DDR3 ou LPDDR3 déclarée par Windows, en MT/s. Ses vitesses courantes vont jusqu'à 2133 MT/s, soit une horloge de
+    /// 1066 MHz : une valeur sous 1200 est lue comme une horloge en MHz, à doubler (seuil choisi par MAUS).
+    /// </summary>
+    internal static int Ddr3TransfersPerSecond(int windowsSpeed) => windowsSpeed < 1200 ? windowsSpeed * 2 : windowsSpeed;
 
     /// <summary>
     /// tRTP et tWR, que les contrôleurs Skylake à Comet Lake n'exposent pas : coreboot programme le contrôleur Intel avec

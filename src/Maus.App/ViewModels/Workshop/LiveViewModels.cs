@@ -179,13 +179,20 @@ public sealed class LiveViewModel : ObservableObject
                 : null);
         Memory.Update(snapshot.MemoryUsedBytes is { } used ? Gb(used) : "—", snapshot.MemoryTotalBytes is { } total ? "/ " + Gb(total) : string.Empty, _history.Series(s => s.MemoryPercent));
 
-        var gpu = snapshot.Gpus.OrderByDescending(g => g.UtilizationPercent ?? 0).FirstOrDefault();
+        var gpu = snapshot.MainGpu();
         Gpu.Update(gpu is null ? "—" : Percent(gpu.UtilizationPercent), gpu is null ? T("aucune carte lisible") : Watts(gpu) + gpu.Name, _history.Series(s => s.Gpus.Select(g => g.UtilizationPercent).Max()));
         var temperature = gpu?.TemperatureC;
+        // Plusieurs cartes : la température dit de laquelle elle vient, et la courbe suit la même.
+        var gpuDetails = snapshot.Gpus.Count > 1 && gpu is not null ? new List<string> { gpu.Name } : [];
+        if (gpu?.FanRpm is { } rpm)
+        {
+            gpuDetails.Add(T("ventilateur {0} tr/min", rpm));
+        }
+
         GpuTemperature.Update(
             temperature is { } t ? $"{t:0} °C" : "—",
-            gpu?.FanRpm is { } rpm ? T("ventilateur {0} tr/min", rpm) : string.Empty,
-            _history.Series(s => s.Gpus.Select(g => g.TemperatureC).Max()),
+            string.Join(" · ", gpuDetails),
+            _history.Series(s => s.MainGpu()?.TemperatureC),
             temperature is { } value && gpu?.SlowdownTemperatureC is { } slow
                 ? new GaugeInfo(T("Température"), 20, slow + 10, slow - 10, slow, value, T("ralentit à {0} °C", slow) + " · " + Ui.GaugeOrangeZone)
                 : null);

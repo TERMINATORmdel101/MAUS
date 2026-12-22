@@ -2515,8 +2515,8 @@
                                             <ColumnDefinition Width="96" />
                                         </Grid.ColumnDefinitions>
                                         <TextBlock Text="{x:Static app:Ui.BenchmarkCompareTest}" Style="{StaticResource Muted}" />
-                                        <TextBlock Grid.Column="1" Text="{x:Static app:Ui.BenchmarkCompareMine}" Style="{StaticResource Muted}" TextAlignment="Right" />
-                                        <TextBlock Grid.Column="2" Text="{x:Static app:Ui.BenchmarkCompareTheirs}" Style="{StaticResource Muted}" TextAlignment="Right" />
+                                        <TextBlock Grid.Column="1" Text="{Binding Workshop.BenchmarkCompareLeft, Mode=OneWay}" Style="{StaticResource Muted}" TextAlignment="Right" />
+                                        <TextBlock Grid.Column="2" Text="{Binding Workshop.BenchmarkCompareRight, Mode=OneWay}" Style="{StaticResource Muted}" TextAlignment="Right" />
                                         <TextBlock Grid.Column="3" Text="{x:Static app:Ui.BenchmarkCompareGap}" Style="{StaticResource Muted}" TextAlignment="Right" />
                                     </Grid>
                                     <ItemsControl Focusable="False" ItemsSource="{Binding Workshop.BenchmarkCompareRows, Mode=OneWay}">

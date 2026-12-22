@@ -199,6 +199,7 @@ public class PcFileTests
             [
                 new MemoryModuleInfo("DIMM_A2", 16L << 30, 6000, 6000, "G.Skill", "F5-6000J3038F16G", 5, null, null, null, "DIMM", 2),
                 new MemoryModuleInfo("DIMM_B2", 16L << 30, null, 4800, null, null, 5, null, null, null),
+                new MemoryModuleInfo("Soudée", 8L << 30, null, 6400, null, null, null, null, null, null, Type: "LPDDR5"),
             ],
             Gpus =
             [
@@ -212,6 +213,7 @@ public class PcFileTests
         Assert.Contains("DDR5 · DIMM · 2 rang(s) · G.Skill", text, StringComparison.Ordinal);
         var second = text.Split(Environment.NewLine).Single(l => l.Contains("DIMM_B2", StringComparison.Ordinal));
         Assert.EndsWith("· DDR5 · 4800 MT/s", second, StringComparison.Ordinal);
+        Assert.Contains("· LPDDR5 · 6400 MT/s", text, StringComparison.Ordinal);
         Assert.Contains("BIOS de la carte 113-D7020100-102", text, StringComparison.Ordinal);
         Assert.Contains("Carte graphique : Intel UHD" + Environment.NewLine, text, StringComparison.Ordinal);
     }

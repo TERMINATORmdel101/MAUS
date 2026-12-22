@@ -15,7 +15,7 @@ namespace Maus.Bench;
 /// <summary>
 /// Déroulé complet en plein écran : présentation, scènes de la carte graphique (chargement, 3 s de mise en route non
 /// mesurées, mesure), tests du processeur, puis bilan. Échap arrête à tout moment (bilan partiel, non enregistré
-/// comme une passe complète).
+/// comme une passe complète ; sans aucun test mesuré, tout se ferme sans bilan).
 /// </summary>
 internal sealed class BenchmarkRunner : IDisposable
 {
@@ -41,6 +41,12 @@ internal sealed class BenchmarkRunner : IDisposable
 
     /// <summary>Le benchmark s'est arrêté par sécurité : chaleur, ou température qui n'est plus lue (code de sortie à part pour l'Atelier).</summary>
     public bool StoppedForSafety { get; private set; }
+
+    /// <summary>La carte graphique a été perdue pendant la passe : elle seule donne ce code de sortie, pas les autres pannes.</summary>
+    public bool DeviceWasLost { get; private set; }
+
+    /// <summary>PC sur batterie au début de la passe, d'après Windows.</summary>
+    private bool _startedOnBattery;
     private readonly string _cpuName = CpuName();
     private readonly string? _windowsBuild = WindowsBuild();
     private readonly Stopwatch _clock = Stopwatch.StartNew();
@@ -76,6 +82,7 @@ internal sealed class BenchmarkRunner : IDisposable
         var minutes = ((scenes.Sum(s => s.Duration + WarmupSeconds + 2) + cpuTests.Sum(t => t.Duration + 2)) * _options.DurationScale) + 10;
         string? error = null;
         var completed = false;
+        _startedOnBattery = Maus.Core.Workshop.BatteryProbe.Read().OnBattery;
         try
         {
             if (!Intro(Math.Max(1, (int)Math.Round(minutes / 60)), scenes.Count > 0, cpuTests.Count > 0))
@@ -108,6 +115,7 @@ internal sealed class BenchmarkRunner : IDisposable
         catch (DeviceLostException ex)
         {
             error = ex.Message;
+            DeviceWasLost = true;
         }
         catch (SafetyStopException ex)
         {
@@ -118,12 +126,13 @@ internal sealed class BenchmarkRunner : IDisposable
         {
             // Plantage du pilote signalé par un appel ordinaire : les résultats déjà mesurés sont gardés.
             error = DeviceLost.From(ex).Message;
+            DeviceWasLost = true;
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             // Toute autre panne : les résultats déjà mesurés restent gardés, avec la raison de l'arrêt.
             Maus.Core.Diagnostics.CrashLog.Write(ex, "benchmark");
-            error = ex.Message;
+            error = BenchmarkProgram.FailureText(ex);
         }
 
         return Finish(completed, error);
@@ -174,10 +183,13 @@ internal sealed class BenchmarkRunner : IDisposable
 
     private string ApiName => _device.Api == GpuApi.Direct3D11 ? "Direct3D 11" : "Direct3D 12";
 
+    /// <summary>Un bilan s'affiche s'il y a quelque chose à montrer : au moins un test mesuré, et aucune panne (la page Benchmark la dit).</summary>
+    internal static bool ShowsResults(BenchmarkReport report) => report.Error is null && report.Tests.Count > 0;
+
     private BenchmarkReport Finish(bool completed, string? error)
     {
         var report = Report(completed, error);
-        var show = error is null;
+        var show = ShowsResults(report);
         if (show)
         {
             try
@@ -238,6 +250,7 @@ internal sealed class BenchmarkRunner : IDisposable
             Cpu = _cpuName,
             GpuDriver = _device.DriverVersion,
             WindowsBuild = _windowsBuild,
+            OnBattery = _startedOnBattery || Maus.Core.Workshop.BatteryProbe.Read().OnBattery ? true : null,
             Threads = Environment.ProcessorCount,
             RenderResolution = string.Create(CultureInfo.InvariantCulture, $"{_options.RenderSize.Width}×{_options.RenderSize.Height}"),
             DisplayResolution = string.Create(CultureInfo.InvariantCulture, $"{_device.OutputWidth}×{_device.OutputHeight}"),

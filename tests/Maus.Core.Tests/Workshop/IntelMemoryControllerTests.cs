@@ -129,6 +129,21 @@ public class IntelMemoryControllerTests
         Assert.Equal(1733.3, oldBios.DclkMhz!.Value, 1);
     }
 
+    [Theory]
+    [InlineData(2133, "LPDDR3", 2133, ImcClockCheck.Unconfirmed)] // double de Windows : à vérifier
+    [InlineData(1600, "DDR3", 800, ImcClockCheck.Unconfirmed)] // double, avec un BIOS qui parle en MHz
+    [InlineData(800, "DDR3", 1600, ImcClockCheck.Confirmed)]
+    [InlineData(800, "DDR3", 800, ImcClockCheck.Confirmed)] // BIOS en MHz : 800 MHz = 1600 MT/s
+    [InlineData(1066.7, "LPDDR3", 1067, ImcClockCheck.Confirmed)]
+    [InlineData(533.3, "DDR3", 1066, ImcClockCheck.Confirmed)] // vraie vitesse de 1066 MT/s
+    public void Ddr3_clock_is_compared_with_windows_and_never_divided(double dclk, string type, int windows, ImcClockCheck expected)
+    {
+        var (kept, check) = IntelMemoryController.CheckClock(dclk, type, windows);
+
+        Assert.Equal(dclk, kept);
+        Assert.Equal(expected, check);
+    }
+
     [Fact]
     public void Clock_without_windows_or_with_another_speed_is_kept_as_read()
     {

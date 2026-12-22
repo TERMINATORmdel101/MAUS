@@ -51,7 +51,6 @@ public sealed class SessionRecording(DateTimeOffset start)
     /// <param name="cpuMaxC">Limite de température du processeur selon son fabricant, si connue.</param>
     public SessionSummary Summarize(int? cpuMaxC)
     {
-        static GpuSensor? MainGpu(SensorSnapshot s) => s.Gpus.OrderByDescending(g => g.UtilizationPercent ?? 0).FirstOrDefault();
         var findings = new List<string>();
         var n = _samples.Count;
 
@@ -66,18 +65,19 @@ public sealed class SessionRecording(DateTimeOffset start)
             }
         }
 
-        var gpuSlow = _samples.Select(s => MainGpu(s) is { TemperatureC: { } t, SlowdownTemperatureC: { } limit } ? ThermalRules.GpuDanger(t, limit) : (bool?)null).ToList();
+        var gpuSlow = _samples.Select(s => s.MainGpu() is { TemperatureC: { } t, SlowdownTemperatureC: { } limit } ? ThermalRules.GpuDanger(t, limit) : (bool?)null).ToList();
         if (gpuSlow.Any(v => v is not null) && Share(gpuSlow) is var slowShare and >= 10)
         {
             findings.Add(T("La carte graphique a atteint son seuil de ralentissement {0:0} % du temps : elle a baissé ses fréquences. Nettoyez-la, aérez le boîtier ou ajustez la courbe de ses ventilateurs.", slowShare));
         }
 
         // Goulot d'étranglement : un cœur saturé pendant que la carte graphique attend, ou l'inverse.
-        var busy = _samples.Where(s => MainGpu(s)?.UtilizationPercent is not null && s.CorePercents.Count > 0).ToList();
-        if (busy.Count >= 30)
+        var busy = _samples.Where(s => s.MainGpu()?.UtilizationPercent is not null && s.CorePercents.Count > 0).ToList();
+        var limitSought = busy.Count >= 30;
+        if (limitSought)
         {
-            var cpuBound = busy.Count(s => s.CorePercents.Max() >= 95 && MainGpu(s)!.UtilizationPercent < 85) * 100.0 / busy.Count;
-            var gpuBound = busy.Count(s => MainGpu(s)!.UtilizationPercent >= 95) * 100.0 / busy.Count;
+            var cpuBound = busy.Count(s => s.CorePercents.Max() >= 95 && s.MainGpu()!.UtilizationPercent < 85) * 100.0 / busy.Count;
+            var gpuBound = busy.Count(s => s.MainGpu()!.UtilizationPercent >= 95) * 100.0 / busy.Count;
             if (cpuBound >= 30)
             {
                 findings.Add(T("Limité par le processeur {0:0} % du temps : au moins un cœur était saturé pendant que la carte graphique attendait. Baisser la résolution n'aidera pas ; les réglages qui chargent le processeur (distance d'affichage, foule, physique) si. Une mémoire plus rapide aide un peu (quelques pour cent).", cpuBound));
@@ -96,9 +96,15 @@ public sealed class SessionRecording(DateTimeOffset start)
 
         if (findings.Count == 0 && n > 0)
         {
-            findings.Add(_samples.All(s => s.CpuTemperatureC is null && MainGpu(s)?.TemperatureC is null)
-                ? T("Aucun signe de mémoire pleine ni de goulot d'étranglement marqué pendant cette session (température non lue).")
-                : T("Aucun signe de surchauffe, de mémoire pleine ni de goulot d'étranglement marqué pendant cette session."));
+            // Sans assez de mesures où les deux charges (cœurs et carte graphique) sont lues, le goulot d'étranglement n'a pas été cherché : le dire.
+            var noTemperature = _samples.All(s => s.CpuTemperatureC is null && s.MainGpu()?.TemperatureC is null);
+            findings.Add((noTemperature, limitSought) switch
+            {
+                (true, true) => T("Aucun signe de mémoire pleine ni de goulot d'étranglement marqué pendant cette session (température non lue)."),
+                (false, true) => T("Aucun signe de surchauffe, de mémoire pleine ni de goulot d'étranglement marqué pendant cette session."),
+                (true, false) => T("Aucun signe de mémoire pleine pendant cette session (température non lue). La charge du processeur ou de la carte graphique n'a pas été lue assez longtemps : MAUS ne peut pas dire ce qui a limité les performances."),
+                (false, false) => T("Aucun signe de surchauffe ni de mémoire pleine pendant cette session. La charge du processeur ou de la carte graphique n'a pas été lue assez longtemps : MAUS ne peut pas dire ce qui a limité les performances."),
+            });
         }
 
         return new SessionSummary(
@@ -108,10 +114,10 @@ public sealed class SessionRecording(DateTimeOffset start)
             SessionStat.Of(_samples.Select(s => s.CpuMhz)),
             SessionStat.Of(cpuTemps),
             SessionStat.Of(_samples.Select(s => s.CpuPowerWatts)),
-            SessionStat.Of(_samples.Select(s => MainGpu(s)?.UtilizationPercent)),
-            SessionStat.Of(_samples.Select(s => MainGpu(s)?.TemperatureC)),
-            SessionStat.Of(_samples.Select(s => (double?)MainGpu(s)?.GraphicsClockMhz)),
-            SessionStat.Of(_samples.Select(s => MainGpu(s)?.PowerWatts)),
+            SessionStat.Of(_samples.Select(s => s.MainGpu()?.UtilizationPercent)),
+            SessionStat.Of(_samples.Select(s => s.MainGpu()?.TemperatureC)),
+            SessionStat.Of(_samples.Select(s => (double?)s.MainGpu()?.GraphicsClockMhz)),
+            SessionStat.Of(_samples.Select(s => s.MainGpu()?.PowerWatts)),
             SessionStat.Of(memory),
             findings);
     }
@@ -134,7 +140,7 @@ public sealed class SessionRecording(DateTimeOffset start)
         }.Select(Reporting.CsvText.Cell)));
         foreach (var s in _samples)
         {
-            var gpu = s.Gpus.OrderByDescending(g => g.UtilizationPercent ?? 0).FirstOrDefault();
+            var gpu = s.MainGpu();
             csv.AppendLine(string.Join(separator,
                 s.At.LocalDateTime.ToString("HH:mm:ss", CultureInfo.InvariantCulture),
                 F(s.CpuPercent), F(s.CorePercents.Count > 0 ? s.CorePercents.Max() : null), F(s.CpuMhz), F(s.CpuTemperatureC), F(s.CpuPowerWatts),

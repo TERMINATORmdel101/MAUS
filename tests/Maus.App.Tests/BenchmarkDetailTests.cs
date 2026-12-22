@@ -123,6 +123,111 @@ public sealed class BenchmarkDetailTests
     };
 
     [Fact]
+    public void A_stopped_pass_says_so_in_the_history_and_in_the_copied_text()
+    {
+        const string stopped = "(mesure arrêtée avant la fin, score partiel)";
+
+        Assert.EndsWith(" · " + stopped, WorkshopViewModel.RunRows([Pass(1, "1", "a", completed: false)])[0].Summary, StringComparison.Ordinal);
+        Assert.DoesNotContain(stopped, WorkshopViewModel.RunRows([Pass(1, "1", "a")])[0].Summary, StringComparison.Ordinal);
+        Assert.Contains(stopped, WorkshopViewModel.Summary(Pass(1, "1", "a", completed: false)), StringComparison.Ordinal);
+        Assert.DoesNotContain(stopped, WorkshopViewModel.Summary(Pass(1, "1", "a")), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_pass_on_battery_says_so_and_nothing_is_said_when_it_is_not_known()
+    {
+        const string battery = "PC sur batterie au début ou à la fin de la mesure";
+
+        Assert.EndsWith(" · " + battery, WorkshopViewModel.RunRows([Pass(1, "1", "a") with { OnBattery = true }])[0].Summary, StringComparison.Ordinal);
+        Assert.DoesNotContain("batterie", WorkshopViewModel.RunRows([Pass(1, "1", "a")])[0].Summary, StringComparison.Ordinal);
+        Assert.Contains(battery, WorkshopViewModel.Summary(Pass(1, "1", "a") with { OnBattery = true }), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void The_copied_text_names_the_version_that_measured() =>
+        Assert.Contains("MAUS Benchmark 0.8.6 :", WorkshopViewModel.Summary(Pass(1, "1", "a")), StringComparison.Ordinal);
+
+    [Fact]
+    public void A_failure_gives_its_own_reason_and_never_blames_the_card()
+    {
+        var startedAt = new DateTimeOffset(2026, 11, 2, 12, 0, 0, TimeSpan.Zero);
+        var failed = new BenchmarkReport { Date = startedAt.AddMinutes(3), Completed = false, Error = "raison de cette passe" };
+
+        var known = WorkshopViewModel.FailureText(failed, startedAt);
+        var unknown = WorkshopViewModel.FailureText(failed with { Date = startedAt.AddDays(-1) }, startedAt);
+
+        Assert.Contains("raison de cette passe", known, StringComparison.Ordinal);
+        Assert.DoesNotContain("raison de cette passe", unknown, StringComparison.Ordinal);
+        Assert.Equal(unknown, WorkshopViewModel.FailureText(null, startedAt));
+        Assert.All([known, unknown], text =>
+        {
+            Assert.DoesNotContain("a cessé de répondre", text, StringComparison.Ordinal);
+            Assert.DoesNotContain("pilote", text, StringComparison.Ordinal);
+        });
+    }
+
+    private static BenchmarkReport Scored(int day, double points, bool completed = true) => Pass(day, "1", "a", completed) with
+    {
+        OverallScore = points,
+        GpuScore = points,
+        CpuScore = points,
+        Tests = [Test("a", "gpu", points)],
+    };
+
+    [Fact]
+    public void Comparing_one_of_my_runs_to_the_latest_shows_progress_with_a_plus() => UiThread.Run(() =>
+    {
+        using var bench = new TestBench();
+        var workshop = bench.ViewModel.Workshop;
+
+        // La passe arrêtée est la plus récente, mais la « dernière mesure » est la dernière passe complète.
+        workshop.UseBenchmarkHistory([Scored(1, 10000), Scored(2, 10500), Scored(3, 4000, completed: false)]);
+        workshop.BenchmarkRanking.Single(r => r.CanCompare).Compare.Execute(null);
+
+        Assert.True(workshop.HasBenchmarkComparison);
+        Assert.Equal(("Avant", "Dernière"), (workshop.BenchmarkCompareLeft, workshop.BenchmarkCompareRight));
+        Assert.Equal([Maus.Core.Workshop.Benchmark.BenchmarkTexts.Points(10000), Maus.Core.Workshop.Benchmark.BenchmarkTexts.Points(10500), "+5,0 %"],
+            [workshop.BenchmarkCompareRows[0].Mine, workshop.BenchmarkCompareRows[0].Theirs, workshop.BenchmarkCompareRows[0].Difference]);
+        Assert.Empty(workshop.BenchmarkCompareWarning);
+
+        return Task.CompletedTask;
+    });
+
+    [Fact]
+    public void The_result_of_a_friend_is_still_compared_to_my_last_run() => UiThread.Run(() =>
+    {
+        using var bench = new TestBench();
+        var workshop = bench.ViewModel.Workshop;
+
+        workshop.UseBenchmarkHistory([Scored(1, 9000), Scored(2, 10000)]);
+        workshop.BenchmarkRanking.Single(r => r.CanCompare).Compare.Execute(null);
+        workshop.BenchmarkCompareText = BenchmarkShareCode.Encode(Scored(3, 11000));
+        workshop.CompareBenchmarkCommand.Execute(null);
+
+        Assert.Equal(("Vous", "L'autre"), (workshop.BenchmarkCompareLeft, workshop.BenchmarkCompareRight));
+        Assert.Equal("+10,0 %", workshop.BenchmarkCompareRows[0].Difference);
+
+        return Task.CompletedTask;
+    });
+
+    [Fact]
+    public void The_ranking_names_the_parts_only_when_they_differ_from_the_latest() => UiThread.Run(() =>
+    {
+        using var bench = new TestBench();
+        var workshop = bench.ViewModel.Workshop;
+
+        workshop.UseBenchmarkHistory([Scored(1, 9000) with { Cpu = "Processeur A" }, Scored(2, 9500) with { Cpu = "Processeur B" }, Scored(3, 10000) with { Cpu = "Processeur B" }]);
+
+        Assert.Equal([false, false, true], workshop.BenchmarkRanking.Select(r => r.Settings.Contains("Processeur A", StringComparison.Ordinal)));
+        Assert.All(workshop.BenchmarkRanking, r => Assert.DoesNotContain("Carte A", r.Settings, StringComparison.Ordinal));
+        Assert.All(workshop.BenchmarkRanking, r => Assert.DoesNotContain("Processeur B", r.Settings, StringComparison.Ordinal));
+        Assert.Contains(workshop.BenchmarkRuns, r => r.Marker == "Processeur changé entre ces deux mesures : Processeur A → Processeur B.");
+        Assert.Equal([1], workshop.BenchmarkTrendMarks);
+
+        return Task.CompletedTask;
+    });
+
+    [Fact]
     public void The_marker_sits_under_the_newer_run_and_the_trend_gets_its_mark() => UiThread.Run(() =>
     {
         using var bench = new TestBench();

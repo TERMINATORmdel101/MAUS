@@ -835,19 +835,26 @@ public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
         IsReadingInventory = true;
         try
         {
-            // Le moteur lit le matériel (et les puces SPD des barrettes si PawnIO est installé) : lecture seule.
-            var reading = await EngineHost.Current.ReadInventoryAsync(CancellationToken.None);
+            // Le moteur lit le matériel : lecture seule. Les puces SPD des barrettes (si PawnIO est installé) prennent bien plus
+            // longtemps : la fiche s'affiche d'abord, puis les cartes des barrettes se complètent.
+            var reading = await EngineHost.Current.ReadInventoryAsync(memoryChips: false, CancellationToken.None);
             _details = reading.Details;
             var limits = SafetyLimits.Load();
-            ShowInventory(reading.Inventory, limits, reading.Spd);
-            InventoryStatus = !reading.SpdRead
-                ? T("Lu directement dans le matériel et le BIOS, sans pilote. « Rechercher la fiche » ouvre votre navigateur ; MAUS n'envoie rien de lui-même.")
-                : reading.Spd is null
-                    ? T("Profils XMP / EXPO illisibles : la carte mère bloque peut-être l'accès au bus SMBus. Le reste de la fiche est lu sans pilote.")
-                    : T("Lu dans le matériel et le BIOS ; profils XMP / EXPO lus dans la puce SPD de chaque barrette par PawnIO, sans rien modifier.");
+            ShowInventory(reading.Inventory, limits, reading.SpdPending ? [] : reading.Spd);
+            InventoryStatus = reading.SpdPending
+                ? T("Fiche affichée. Lecture des puces des barrettes de mémoire en cours : leurs cartes se compléteront ensuite.")
+                : InventoryDone(reading);
+            IsReadingInventory = false;
             if (InventoryRead is { } inventoryRead)
             {
                 await inventoryRead(reading.Inventory);
+            }
+
+            if (reading.SpdPending)
+            {
+                var chips = await EngineHost.Current.ReadInventoryAsync(memoryChips: true, CancellationToken.None);
+                ShowMemoryChips(chips.Spd);
+                InventoryStatus = InventoryDone(chips);
             }
         }
         catch (Exception ex)
@@ -862,17 +869,46 @@ public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
         }
     }
 
+    /// <summary>Phrase au-dessus de la fiche : d'où vient ce qui est affiché.</summary>
+    private static string InventoryDone(Maus.Core.Engine.Broker.InventoryReading reading) => !reading.SpdRead
+        ? T("Lu directement dans le matériel et le BIOS, sans pilote. « Rechercher la fiche » ouvre votre navigateur ; MAUS n'envoie rien de lui-même.")
+        : reading.Spd is null
+            ? T("Profils XMP / EXPO illisibles : la carte mère bloque peut-être l'accès au bus SMBus. Le reste de la fiche est lu sans pilote.")
+            : T("Lu dans le matériel et le BIOS ; profils XMP / EXPO lus dans la puce SPD de chaque barrette par PawnIO, sans rien modifier.");
+
     private void ShowInventory(HardwareInventory inventory, SafetyLimits limits, IReadOnlyList<SpdModule>? spd)
     {
         // Gardé pour refaire les cartes sans relire le matériel quand le mode technicien change (0.8.8).
         _shownInventory = (inventory, limits, spd);
         Components.Clear();
-        foreach (var card in ComponentCardViewModel.From(inventory, limits, reference => OpenSearch(WebSearch.ForComponent(reference)), spd, _details,
-            batteryReport: OpenBatteryReportAsync, batteryHistory: ReadBatteryHistoryAsync, technician: _technicianShown))
+        foreach (var card in Cards(inventory, limits, spd))
         {
             Components.Add(card);
         }
     }
+
+    /// <summary>Puces des barrettes lues après la fiche : seules les cartes de mémoire changent, les autres gardent ce qu'elles montrent.</summary>
+    private void ShowMemoryChips(IReadOnlyList<SpdModule>? spd)
+    {
+        if (_shownInventory is not { } shown)
+        {
+            return;
+        }
+
+        _shownInventory = shown with { Spd = spd };
+        var cards = Cards(shown.Inventory, shown.Limits, spd);
+        for (var i = 0; i < cards.Count && i < Components.Count; i++)
+        {
+            if (cards[i].Letter == ComponentCardViewModel.MemoryLetter && Components[i].Letter == ComponentCardViewModel.MemoryLetter)
+            {
+                Components[i] = cards[i];
+            }
+        }
+    }
+
+    private IReadOnlyList<ComponentCardViewModel> Cards(HardwareInventory inventory, SafetyLimits limits, IReadOnlyList<SpdModule>? spd) =>
+        ComponentCardViewModel.From(inventory, limits, reference => OpenSearch(WebSearch.ForComponent(reference)), spd, _details,
+            batteryReport: OpenBatteryReportAsync, batteryHistory: ReadBatteryHistoryAsync, technician: _technicianShown);
 
     private (HardwareInventory Inventory, SafetyLimits Limits, IReadOnlyList<SpdModule>? Spd)? _shownInventory;
 

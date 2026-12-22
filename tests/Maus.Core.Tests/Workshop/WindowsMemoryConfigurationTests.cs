@@ -173,10 +173,39 @@ public class WindowsMemoryConfigurationTests
         var first = Module(Profile(ProfileKind.Xmp, 3200)) with { Slot = 2, PartNumber = "PVS416G320C6" };
         var second = Module(Profile(ProfileKind.Xmp, 3600)) with { Slot = 0, PartNumber = "F4-3600C16-8GTZN" };
 
-        Assert.Same(second, MemoryDetails.MatchModule([first, second], "F4-3600C16-8GTZN  ", 0));
-        Assert.Same(second, MemoryDetails.MatchModule([first, second], "3200 Series", 0));
-        Assert.Same(first, MemoryDetails.MatchModule([first, second], null, 1));
-        Assert.Null(MemoryDetails.MatchModule([first], null, 3));
+        Assert.Same(second, MemoryDetails.MatchModule([first, second], ["F4-3600C16-8GTZN  "], 0));
+        Assert.Same(second, MemoryDetails.MatchModule([first, second], ["3200 Series"], 0));
+        Assert.Same(first, MemoryDetails.MatchModule([first, second], [null, null], 1));
+        Assert.Null(MemoryDetails.MatchModule([first], [null, null, null, null], 3));
+    }
+
+    [Fact]
+    public void With_two_mixed_kits_each_module_keeps_its_own_chip()
+    {
+        SpdModule Chip(int slot, string part) => Module(Profile(ProfileKind.Xmp, 3200)) with { Slot = slot, PartNumber = part };
+        IReadOnlyList<SpdModule> chips = [Chip(0, "KIT-Y"), Chip(1, "KIT-X"), Chip(2, "KIT-Y"), Chip(3, "KIT-X")];
+        IReadOnlyList<string?> windows = ["KIT-Y", "KIT-X", "KIT-Y", "KIT-X"];
+
+        Assert.Equal([0, 1, 2, 3], Enumerable.Range(0, 4).Select(i => MemoryDetails.MatchModule(chips, windows, i)!.Slot));
+
+        // Une seule puce lue pour deux barrettes de même référence : rien ne dit laquelle, les deux restent non lues.
+        Assert.Null(MemoryDetails.MatchModule([chips[1]], ["KIT-X", "KIT-X"], 0));
+        Assert.Null(MemoryDetails.MatchModule([chips[1]], ["KIT-X", "KIT-X"], 1));
+    }
+
+    [Fact]
+    public void A_module_never_shows_the_chip_of_another_one()
+    {
+        SpdModule Chip(int slot, string part) => Module(Profile(ProfileKind.Xmp, 3200)) with { Slot = slot, PartNumber = part };
+
+        // La puce de KIT-X n'est pas lue : sa barrette le dit, l'autre garde la sienne.
+        Assert.Null(MemoryDetails.MatchModule([Chip(1, "KIT-Y")], ["KIT-X", "KIT-Y"], 0));
+        Assert.Equal(1, MemoryDetails.MatchModule([Chip(1, "KIT-Y")], ["KIT-X", "KIT-Y"], 1)!.Slot);
+        IReadOnlyList<SpdModule> onlyY = [Chip(0, "KIT-Y"), Chip(2, "KIT-Y")];
+        Assert.Equal([0, null, 2, null], Enumerable.Range(0, 4).Select(i => MemoryDetails.MatchModule(onlyY, ["KIT-Y", "KIT-X", "KIT-Y", "KIT-X"], i)?.Slot));
+
+        // Autant de puces que de barrettes, mais celle de ce rang porte la référence d'une autre barrette : le rang ne suffit pas.
+        Assert.Null(MemoryDetails.MatchModule([Chip(0, "KIT-Y"), Chip(1, "KIT-Z")], ["KIT-X", "KIT-Y"], 0));
     }
 
     [Fact]

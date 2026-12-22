@@ -26,7 +26,19 @@ public sealed record MemorySnapshot
     private const string On = "on";
     private const string Off = "off";
 
+    /// <summary>Horloge mémoire des Ryzen : sa présence dit que la fiche vient de <see cref="ZenMemoryController"/>.</summary>
+    private const string ZenClockKey = "MCLK";
+
+    /// <summary>
+    /// À augmenter quand la lecture d'une valeur change. 1 : décembre 2026, registres propres à la DDR5 et positions de huit tables
+    /// d'horloges des Ryzen (<see cref="ZenMemoryController"/>).
+    /// </summary>
+    private const int CurrentReadingRules = 1;
+
     public required DateTimeOffset At { get; init; }
+
+    /// <summary>Règles de lecture de cette fiche ; 0 pour les fiches enregistrées avant que MAUS ne les note.</summary>
+    public int ReadingRules { get; init; }
 
     /// <summary>Résumé sur une ligne (« DDR4-3467 · 16-19-19-39 · 2N »).</summary>
     public string Summary { get; init; } = string.Empty;
@@ -76,7 +88,7 @@ public sealed record MemorySnapshot
         {
             type = live.Ddr5 ? "DDR5" : "DDR4";
             dclk = live.MclkMhz;
-            Add("MCLK", Mhz(live.MclkMhz));
+            Add(ZenClockKey, Mhz(live.MclkMhz));
             if (report.Clocks is { } clocks)
             {
                 Add("FCLK", clocks.FclkMhz is { } f ? Mhz(f) : null);
@@ -125,7 +137,7 @@ public sealed record MemorySnapshot
             summary.Add(commandRate);
         }
 
-        return new MemorySnapshot { At = at, Summary = string.Join(" · ", summary), Values = values };
+        return new MemorySnapshot { At = at, ReadingRules = CurrentReadingRules, Summary = string.Join(" · ", summary), Values = values };
     }
 
     /// <summary>Valeurs qui diffèrent entre <paramref name="before"/> et <paramref name="after"/>, dans l'ordre de la fiche la plus récente.</summary>
@@ -147,8 +159,24 @@ public sealed record MemorySnapshot
             previous.Remove(value.Key);
         }
 
+        // tTRCPAGE n'existe pas en DDR5, mais les fiches d'avant les règles 1 en gardent une valeur : son absence n'est pas un écart.
+        if (before.ReadingRules < 1 && after.Values.Any(v => v.Key == ZenMemoryController.Ddr5OnlyKey))
+        {
+            previous.Remove("tTRCPAGE");
+        }
+
         differences.AddRange(before.Values.Where(v => previous.ContainsKey(v.Key)).Select(v => new MemoryDifference(v.Key, v.Value, null)));
         return differences;
+    }
+
+    /// <summary>Écarts entre deux fiches ; sur un Ryzen, une fiche lue avec d'autres règles est signalée.</summary>
+    public static string Describe(MemorySnapshot before, MemorySnapshot after)
+    {
+        var differences = Compare(before, after);
+        var text = Describe(differences);
+        return differences.Count > 0 && before.ReadingRules != after.ReadingRules && before.Values.Any(v => v.Key == ZenClockKey)
+            ? text + Environment.NewLine + T("L'ancienne fiche vient d'une version précédente de MAUS, qui ne lisait pas toutes ces valeurs de la même façon : un écart peut venir de là, sans changement sur le PC.")
+            : text;
     }
 
     /// <summary>Texte des écarts, une ligne par valeur : « tCL : 16 → 15 ».</summary>

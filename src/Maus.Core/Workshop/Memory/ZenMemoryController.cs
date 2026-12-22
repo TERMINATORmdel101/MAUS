@@ -18,8 +18,8 @@ public interface IPmTableReader
     byte[] Read(int size);
 }
 
-/// <summary>Réglages du contrôleur mémoire qui ne sont pas des durées.</summary>
-public sealed record ControllerSettings(bool GearDownMode, bool Command2T, bool PowerDown, bool BankGroupSwap, bool BankGroupSwapAlt, string RefreshMode);
+/// <summary>Réglages du contrôleur mémoire qui ne sont pas des durées. BGS et BGS Alt n'existent qu'en DDR4 : <c>null</c> en DDR5.</summary>
+public sealed record ControllerSettings(bool GearDownMode, bool Command2T, bool PowerDown, bool? BankGroupSwap, bool? BankGroupSwapAlt, string RefreshMode);
 
 /// <summary>Timings réellement appliqués par le contrôleur mémoire (ceux choisis par le BIOS), lus dans ses registres.</summary>
 public sealed record LiveMemoryTimings(
@@ -32,7 +32,8 @@ public sealed record LiveMemoryTimings(
     bool ChannelsDiffer);
 
 /// <summary>Horloges et tensions du processeur liées à la mémoire, lues dans la table PM.</summary>
-public sealed record MemoryClocks(double? FclkMhz, double? UclkMhz, double? MclkMhz, double? SocVolts, double? VddpVolts, double? VddgIodVolts, double? VddgCcdVolts, uint TableVersion, bool GenericLayout)
+/// <param name="ToCheck">Disposition propre à cette version, mais que sa source publiée dit elle-même non vérifiée.</param>
+public sealed record MemoryClocks(double? FclkMhz, double? UclkMhz, double? MclkMhz, double? SocVolts, double? VddpVolts, double? VddgIodVolts, double? VddgCcdVolts, uint TableVersion, bool GenericLayout, bool ToCheck = false)
 {
     /// <summary>Rapport UCLK:MCLK (« 1:1 » idéal, « 1:2 » au-delà de ce que tient le contrôleur).</summary>
     public string? UclkMode => UclkMhz is { } u && MclkMhz is { } m && m > 0
@@ -54,7 +55,11 @@ public static class ZenMemoryController
 {
     private const int MaxChannels = 12;
 
-    private readonly record struct Field(uint Register, string Key, TimingGroup Group, int High, int Low);
+    /// <param name="Ddr5High">Bit de poids fort en DDR5, s'il diffère de la DDR4.</param>
+    /// <param name="Ddr4Only">Le champ n'existe pas en DDR5.</param>
+    private readonly record struct Field(uint Register, string Key, TimingGroup Group, int High, int Low, int? Ddr5High = null, bool Ddr4Only = false);
+
+    // Différences entre DDR4 et DDR5 : ZenStates-Core, DDR4Dictionary.cs, DDR5Dictionary.cs et Ddr5Timings.cs (relevé le 22/12/2026).
 
     private static readonly Field[] Common =
     [
@@ -78,7 +83,7 @@ public static class ZenMemoryController
         new(0x50220, "tRDRDSD", TimingGroup.Tertiary, 11, 8),
         new(0x50220, "tRDRDDD", TimingGroup.Tertiary, 3, 0),
         new(0x50224, "tWRWRSC", TimingGroup.Tertiary, 19, 16),
-        new(0x50224, "tWRWRSD", TimingGroup.Tertiary, 11, 8),
+        new(0x50224, "tWRWRSD", TimingGroup.Tertiary, 11, 8, Ddr5High: 13),
         new(0x50224, "tWRWRDD", TimingGroup.Tertiary, 3, 0),
         new(0x50228, "tRDWR", TimingGroup.Tertiary, 13, 8),
         new(0x50228, "tWRRD", TimingGroup.Tertiary, 3, 0),
@@ -92,12 +97,15 @@ public static class ZenMemoryController
         new(0x50258, "tPHYWRD", TimingGroup.Tertiary, 26, 24),
         new(0x50258, "tPHYWRL", TimingGroup.Tertiary, 15, 8),
         new(0x50258, "tPHYRDL", TimingGroup.Tertiary, 23, 16),
-        new(0x5021C, "tTRCPAGE", TimingGroup.Tertiary, 31, 20),
+        new(0x5021C, "tTRCPAGE", TimingGroup.Tertiary, 31, 20, Ddr4Only: true),
     ];
+
+    /// <summary>Un timing que seule la DDR5 a : il reconnaît une fiche lue en DDR5.</summary>
+    internal const string Ddr5OnlyKey = "tRPpb";
 
     private static readonly Field[] Ddr5Only =
     [
-        new(0x50208, "tRPpb", TimingGroup.Tertiary, 29, 24),
+        new(0x50208, Ddr5OnlyKey, TimingGroup.Tertiary, 29, 24),
         new(0x50208, "tRCpb", TimingGroup.Tertiary, 15, 8),
         new(0x5021C, "tPPD", TimingGroup.Tertiary, 2, 0),
     ];
@@ -146,9 +154,9 @@ public static class ZenMemoryController
         }
 
         var timings = new List<MemoryTiming>();
-        foreach (var field in ddr5 ? Common.Concat(Ddr5Only) : Common)
+        foreach (var field in ddr5 ? Common.Where(f => !f.Ddr4Only).Concat(Ddr5Only) : Common)
         {
-            var value = (int)Bits(Reg(field.Register), field.High, field.Low);
+            var value = (int)Bits(Reg(field.Register), ddr5 ? field.Ddr5High ?? field.High : field.High, field.Low);
             timings.Add(new MemoryTiming(field.Key, field.Group, value));
         }
 
@@ -194,11 +202,12 @@ public static class ZenMemoryController
 
         var refresh = Reg(0x5012C);
         var fgr = Bits(refresh, 18, 16);
+
+        // DDR5 : bit 1 = rafraîchissement par banque, bit 19 = rafraîchissement de toutes les banques gardé en plus (mode mixte).
         var refreshMode = ddr5
-            ? (Bits(refresh, 1, 1), fgr) switch
+            ? (Bits(refresh, 1, 1), Bits(refresh, 19, 19)) switch
             {
-                (0, 0) => "normal",
-                (0, _) => "FGR",
+                (0, _) => fgr == 0 ? "normal" : "FGR",
                 (_, 0) => "per-bank",
                 _ => "mixed",
             }
@@ -208,8 +217,9 @@ public static class ZenMemoryController
             GearDownMode: Bits(ratioRegister, ddr5 ? 18 : 11, ddr5 ? 18 : 11) == 1,
             Command2T: Bits(ratioRegister, ddr5 ? 17 : 10, ddr5 ? 17 : 10) == 1,
             PowerDown: Bits(refresh, 28, 28) == 1,
-            BankGroupSwap: !(Reg(0x50050) == 0x87654321 && Reg(0x50058) == 0x87654321),
-            BankGroupSwapAlt: Bits(Reg(0x500D0), 10, 4) > 0 || Bits(Reg(0x500D4), 10, 4) > 0,
+            // En DDR5, ces quatre registres portent autre chose (choix des adresses, câblage des données) : rien à en dire.
+            BankGroupSwap: ddr5 ? null : !(Reg(0x50050) == 0x87654321 && Reg(0x50058) == 0x87654321),
+            BankGroupSwapAlt: ddr5 ? null : Bits(Reg(0x500D0), 10, 4) > 0 || Bits(Reg(0x500D4), 10, 4) > 0,
             RefreshMode: refreshMode);
 
         // Canaux réglés différemment : rare, signalé plutôt que caché.
@@ -217,7 +227,7 @@ public static class ZenMemoryController
         return new LiveMemoryTimings(ddr5, channels.Select(c => c.Index).ToList(), mclk, (int)Math.Round(mclk * 2), timings, settings, differ);
     }
 
-    internal readonly record struct PmLayout(uint Version, int Size, int Fclk, int Uclk, int Mclk, int Soc, int Vddp, int VddgIod, int VddgCcd);
+    internal readonly record struct PmLayout(uint Version, int Size, int Fclk, int Uclk, int Mclk, int Soc, int Vddp, int VddgIod, int VddgCcd, bool ToCheck = false);
 
     // version, taille, FCLK, UCLK, MCLK, VDDCR_SOC, VDDP, VDDG IOD, VDDG CCD (-1 = absent). Source : ZenStates-Core, PowerTable.cs.
     private static readonly PmLayout[] Layouts =
@@ -267,18 +277,19 @@ public static class ZenMemoryController
         new(0x450004, 0xAA4, 0x664, 0x668, 0x66C, 0x19C, 0x8D4, -1, -1),
         new(0x450005, 0xAB0, 0x6B0, 0x6B4, 0x6B8, 0x1C8, 0x8D4, -1, -1),
 
-        // Zen 4 (Raphael, AM5)
-        new(0x540100, 0x618, 0x118, 0x128, 0x138, 0xD0, 0x430, -1, -1),
-        new(0x540101, 0x61C, 0x118, 0x128, 0x138, 0xD0, 0x430, -1, -1),
-        new(0x540102, 0x66C, 0x118, 0x128, 0x138, 0xD0, 0x430, -1, -1),
-        new(0x540103, 0x68C, 0x118, 0x128, 0x138, 0xD0, 0x430, -1, -1),
+        // Zen 4 (Raphael, AM5). 0x540000 à 0x540003 et 0x540100 à 0x540103 : relevées le 22/12/2026 dans ZenStates-Core, qui a changé
+        // leurs positions et les dit non vérifiées ; elles sont donc affichées « à vérifier ».
+        new(0x540100, 0x618, 0xCC, 0xDC, 0xEC, 0x84, 0x3C4, -1, -1, ToCheck: true),
+        new(0x540101, 0x61C, 0xCC, 0xDC, 0xEC, 0x84, 0x3C4, -1, -1, ToCheck: true),
+        new(0x540102, 0x66C, 0x100, 0x110, 0x120, 0xB8, 0x3F8, -1, -1, ToCheck: true),
+        new(0x540103, 0x68C, 0x100, 0x110, 0x120, 0xB8, 0x3F8, -1, -1, ToCheck: true),
         new(0x540104, 0x6A8, 0x118, 0x128, 0x138, 0xD0, 0x430, -1, -1),
         new(0x540105, 0x6B4, 0x118, 0x128, 0x138, 0xD0, 0x430, -1, -1),
         new(0x540108, 0x6BC, 0x118, 0x128, 0x138, 0xD0, 0x430, -1, -1),
-        new(0x540000, 0x828, 0x118, 0x128, 0x138, 0xD0, 0x430, -1, -1),
-        new(0x540001, 0x82C, 0x118, 0x128, 0x138, 0xD0, 0x430, -1, -1),
-        new(0x540002, 0x87C, 0x118, 0x128, 0x138, 0xD0, 0x430, -1, -1),
-        new(0x540003, 0x89C, 0x118, 0x128, 0x138, 0xD0, 0x430, -1, -1),
+        new(0x540000, 0x828, 0xCC, 0xDC, 0xEC, 0x84, 0x3C4, -1, -1, ToCheck: true),
+        new(0x540001, 0x82C, 0xCC, 0xDC, 0xEC, 0x84, 0x3C4, -1, -1, ToCheck: true),
+        new(0x540002, 0x87C, 0x100, 0x110, 0x120, 0xB8, 0x3F8, -1, -1, ToCheck: true),
+        new(0x540003, 0x89C, 0x100, 0x110, 0x120, 0xB8, 0x3F8, -1, -1, ToCheck: true),
         new(0x540004, 0x8BC, 0x118, 0x128, 0x138, 0xD0, 0x430, -1, -1),
         new(0x540005, 0x8C8, 0x118, 0x128, 0x138, 0xD0, 0x430, -1, -1),
         new(0x540208, 0x8D0, 0x11C, 0x12C, 0x13C, 0xD4, 0x434, -1, -1),
@@ -350,7 +361,8 @@ public static class ZenMemoryController
             Float(layout.VddgIod, 0.5, 1.6),
             Float(layout.VddgCcd, 0.5, 1.6),
             version,
-            generic);
+            generic,
+            layout.ToCheck);
         return clocks.FclkMhz is null && clocks.MclkMhz is null ? null : clocks;
     }
 

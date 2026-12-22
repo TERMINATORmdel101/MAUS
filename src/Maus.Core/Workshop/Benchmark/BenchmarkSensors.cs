@@ -9,7 +9,10 @@ namespace Maus.Core.Workshop.Benchmark;
 /// </summary>
 public static class NvidiaClockReasons
 {
-    /// <summary>Fréquence divisée par 2 ou plus : température trop haute, frein de l'alimentation ou pic de puissance.</summary>
+    /// <summary>
+    /// Fréquence divisée par 2 ou plus : température trop haute, frein de l'alimentation ou pic de puissance. Le même
+    /// commentaire de nvml.h dit que ce bit peut aussi apparaître pendant un simple changement de fréquence.
+    /// </summary>
     public const ulong HwSlowdown = 0x8;
 
     /// <summary>Fréquence réduite pour rester sous la température maximale de fonctionnement du GPU ou de sa mémoire.</summary>
@@ -80,6 +83,19 @@ public sealed record BenchmarkSensorSummary
     public double? HardwareBrakePercent { get; init; }
 
     /// <summary>
+    /// Mesures de suite avec <see cref="NvidiaClockReasons.HwSlowdown"/> seul à partir desquelles le freinage est signalé : 3, soit
+    /// environ trois secondes (choisi par MAUS, NVIDIA ne donne pas de durée). Un changement de fréquence n'en touche qu'une.
+    /// </summary>
+    internal const int SustainedSamples = 3;
+
+    /// <summary>
+    /// Le freinage matériel est net : <see cref="NvidiaClockReasons.HwPowerBrakeSlowdown"/> vu au moins une fois, ou
+    /// <see cref="NvidiaClockReasons.HwSlowdown"/> vu <see cref="SustainedSamples"/> fois de suite. <c>null</c> si les raisons ne se
+    /// lisent pas, et pour les passes plus anciennes.
+    /// </summary>
+    public bool? HardwareBrakeSustained { get; init; }
+
+    /// <summary>
     /// Résumé des mesures d'un test pour un composant (« gpu » ou « cpu » ; le lancer de rayons « rt » est un test de la
     /// carte graphique) ; <c>null</c> si rien n'était lisible.
     /// </summary>
@@ -108,6 +124,7 @@ public sealed record BenchmarkSensorSummary
             LimitTemperatureC = limits.Count > 0 ? limits[^1] : null,
             ThermalSlowdownPercent = Share(NvidiaClockReasons.Thermal),
             HardwareBrakePercent = Share(NvidiaClockReasons.HardwareBrake),
+            HardwareBrakeSustained = reasons.Count > 0 ? IsSustainedBrake(samples) : null,
         };
     }
 
@@ -136,7 +153,25 @@ public sealed record BenchmarkSensorSummary
             LimitTemperatureC = list.LastOrDefault(p => p.LimitTemperatureC is not null)?.LimitTemperatureC,
             ThermalSlowdownPercent = Average(p => p.ThermalSlowdownPercent, 1),
             HardwareBrakePercent = Average(p => p.HardwareBrakePercent, 1),
+            HardwareBrakeSustained = list.Exists(p => p.HardwareBrakeSustained == true) ? true : list.Find(p => p.HardwareBrakeSustained is not null)?.HardwareBrakeSustained,
         };
+    }
+
+    private static bool IsSustainedBrake(IReadOnlyList<BenchmarkSensorSample> samples)
+    {
+        var streak = 0;
+        foreach (var sample in samples)
+        {
+            // Une raison illisible interrompt la suite : rien n'est supposé.
+            var reasons = sample.GpuClockReasons ?? 0;
+            streak = (reasons & NvidiaClockReasons.HwSlowdown) != 0 ? streak + 1 : 0;
+            if ((reasons & NvidiaClockReasons.HwPowerBrakeSlowdown) != 0 || streak >= SustainedSamples)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static List<double> Values(IReadOnlyList<BenchmarkSensorSample> samples, Func<BenchmarkSensorSample, double?> pick) =>
@@ -229,7 +264,8 @@ public static class BenchmarkSensorText
                 return T("La carte graphique a baissé sa fréquence à cause de la chaleur pendant {0} % de la mesure : son score en pâtit. Vérifiez la poussière, les ventilateurs et l'aération du boîtier.", thermal.ToString("0.#", culture));
             }
 
-            return summary.HardwareBrakePercent is > 0 and var brake
+            // Un seul relevé peut tomber sur un changement de fréquence ; une passe plus ancienne ne dit pas s'il y en a eu de suite.
+            return summary.HardwareBrakeSustained != false && summary.HardwareBrakePercent is > 0 and var brake
                 ? T("La carte graphique a été freinée par sa protection matérielle (fréquence divisée par deux ou plus) pendant {0} % de la mesure : chaleur, alimentation ou pic de puissance.", brake.ToString("0.#", culture))
                 : null;
         }
