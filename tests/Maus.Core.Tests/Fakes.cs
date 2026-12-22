@@ -407,6 +407,9 @@ public sealed class InMemoryJournalStore : IJournalStore
     /// <summary>À partir de quel enregistrement (1 = le premier) le journal lâche, et avec quelle erreur.</summary>
     public (int FromSave, Exception Failure)? FailsFrom { get; set; }
 
+    /// <summary>Le journal ne lâche qu'une fois : l'enregistrement suivant réussit.</summary>
+    public bool FailsOnce { get; set; }
+
     public void Save(JournalSession session)
     {
         if (Unsafe)
@@ -416,6 +419,7 @@ public sealed class InMemoryJournalStore : IJournalStore
 
         if (FailsFrom is { } failure && SaveCount + 1 >= failure.FromSave)
         {
+            FailsFrom = FailsOnce ? null : FailsFrom;
             throw failure.Failure;
         }
 

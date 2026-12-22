@@ -118,7 +118,7 @@ public sealed record UserPreferences
     /// </summary>
     public bool OfferAllFeatures { get; init; } = true;
 
-    /// <summary>Date des dernières corrections qui demandent un redémarrage ; effacée dès que le PC a redémarré depuis.</summary>
+    /// <summary>Date des dernières corrections (ou annulations) qui demandent un redémarrage ; effacée dès que le PC a redémarré depuis, ou que plus rien ne l'attend.</summary>
     public DateTimeOffset? RestartPendingSince { get; init; }
 
     /// <summary>Lancer l'audit dès que l'utilisateur a accepté les droits administrateur (jamais de demande d'autorisation pour autant).</summary>

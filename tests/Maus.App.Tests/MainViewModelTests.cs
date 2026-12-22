@@ -473,6 +473,95 @@ public sealed class MainViewModelTests
     });
 
     [Fact]
+    public void After_an_interrupted_fix_the_history_never_says_that_nothing_was_changed() => UiThread.Run(async () =>
+    {
+        using var bench = Audited(TestBench.Change("M06.a"));
+        await bench.ViewModel.RunAuditAsync();
+        Assert.Contains("Aucune séance", bench.ViewModel.JournalSummary, StringComparison.Ordinal);
+        var journal = bench.Fake.Answers["BrowseJournalAsync"];
+
+        // Le moteur ne répond plus : le journal n'est plus lu, et la page le dit.
+        bench.Fake.Answers["ApplyAsync"] = _ => new EngineUnavailableException("canal fermé");
+        bench.Fake.Answers["BrowseJournalAsync"] = _ => new EngineUnavailableException("canal fermé");
+        await bench.ViewModel.ApplyAsync();
+        Assert.DoesNotContain("Aucune séance", bench.ViewModel.JournalSummary, StringComparison.Ordinal);
+        Assert.Contains("interrompues", bench.ViewModel.FixReport, StringComparison.Ordinal);
+
+        // Le moteur répond encore : la séance écrite avant l'arrêt s'affiche, avec son annulation.
+        bench.Sessions.Add(Session("coupée", DateTimeOffset.Now));
+        bench.Fake.Answers["BrowseJournalAsync"] = journal;
+        await bench.ViewModel.ApplyAsync();
+        Assert.True(Assert.Single(bench.ViewModel.Sessions).CanRevert);
+        Assert.Contains("interrompues", bench.ViewModel.FixReport, StringComparison.Ordinal);
+    });
+
+    [Fact]
+    public void A_journal_not_read_again_after_the_fixes_never_passes_for_an_empty_one() => UiThread.Run(async () =>
+    {
+        // Tout est appliqué, puis le moteur s'arrête avant la vérification.
+        using var bench = Audited(TestBench.Change("M06.a"));
+        await bench.ViewModel.RunAuditAsync();
+        bench.Fake.Answers["ApplyAsync"] = _ =>
+        {
+            bench.Fake.Answers["RunAuditAsync"] = _ => new EngineUnavailableException("canal fermé");
+            bench.Fake.Answers["BrowseJournalAsync"] = _ => new EngineUnavailableException("canal fermé");
+            return new ApplyResult(null, [new ChangeOutcome("M06.a", "Corriger M06.a", ChangeStatus.Applied, "fait")], null);
+        };
+
+        await bench.ViewModel.ApplyAsync();
+
+        Assert.DoesNotContain("Aucune séance", bench.ViewModel.JournalSummary, StringComparison.Ordinal);
+        Assert.Contains("1 correction appliquée.", bench.ViewModel.FixReport, StringComparison.Ordinal);
+    });
+
+    [Fact]
+    public void Fixes_undone_after_a_journal_failure_are_listed_in_the_report() => UiThread.Run(async () =>
+    {
+        using var bench = Audited(TestBench.Change("M06.a"));
+        bench.Fake.Answers["ApplyAsync"] = _ => new ApplyResult(null, [new ChangeOutcome("M06.a", "Corriger M06.a", ChangeStatus.Failed, "Le journal ne peut plus être écrit : valeurs d'origine remises.")], null, "Journal impossible à écrire.");
+        await bench.ViewModel.RunAuditAsync();
+
+        await bench.ViewModel.ApplyAsync();
+
+        Assert.StartsWith("Journal impossible à écrire.", bench.ViewModel.FixReport, StringComparison.Ordinal);
+        Assert.Contains("Corriger M06.a : Le journal ne peut plus être écrit : valeurs d'origine remises.", bench.ViewModel.FixReport, StringComparison.Ordinal);
+        Assert.DoesNotContain("Ignoré", bench.ViewModel.FixReport, StringComparison.Ordinal);
+    });
+
+    [Fact]
+    public void A_chosen_fix_the_engine_no_longer_offers_is_named_in_the_report() => UiThread.Run(async () =>
+    {
+        using var bench = Audited(TestBench.Change("M06.a"), TestBench.Change("M06.b"));
+        bench.Fake.Answers["ApplyAsync"] = _ => new ApplyResult(null, [new ChangeOutcome("M06.a", "Corriger M06.a", ChangeStatus.Applied, "fait")], null);
+        await bench.ViewModel.RunAuditAsync();
+
+        await bench.ViewModel.ApplyAsync();
+
+        Assert.Contains("1 correction appliquée.", bench.ViewModel.FixReport, StringComparison.Ordinal);
+        Assert.Contains("[Ignoré] Corriger M06.b : Le nouveau contrôle ne la propose plus", bench.ViewModel.FixReport, StringComparison.Ordinal);
+        Assert.DoesNotContain("[Ignoré] Corriger M06.a", bench.ViewModel.FixReport, StringComparison.Ordinal);
+    });
+
+    [Fact]
+    public void Without_a_separate_engine_its_question_is_read_in_the_confirmation() => UiThread.Run(async () =>
+    {
+        const string Notice = "C'est un logiciel de sécurité : lisez ceci.";
+        using var bench = Audited(TestBench.Change("M12.a") with { EngineQuestion = Notice });
+        await bench.ViewModel.RunAuditAsync();
+        bench.Answer = (_, _) => false;
+
+        await bench.ViewModel.ApplyAsync();
+        Assert.Contains(Notice, bench.Questions[^1].Message, StringComparison.Ordinal);
+
+        // Avec un moteur séparé, c'est lui qui pose cette question : elle n'est pas lue deux fois.
+        using var onDemand = new OnDemandMausEngine(bench.Engine, _ => Task.FromResult(new ElevatedEngineSession(bench.Engine, () => false)));
+        EngineHost.Current = onDemand;
+        await bench.ViewModel.ApplyAsync();
+        Assert.Equal(2, bench.Questions.Count);
+        Assert.DoesNotContain(Notice, bench.Questions[^1].Message, StringComparison.Ordinal);
+    });
+
+    [Fact]
     public void A_profile_only_checks_boxes() => UiThread.Run(async () =>
     {
         using var bench = Audited(TestBench.Change("M06.a"));
@@ -699,6 +788,366 @@ public sealed class MainViewModelTests
 
         Assert.Contains("valeur-d-origine.exe", bench.Questions[0].Message, StringComparison.Ordinal);
         Assert.DoesNotContain("RevertAsync", bench.Fake.Calls);
+    });
+
+    private static JournalSession With(string id, DateTimeOffset created, EntryState state, ChangeEffect? effect = null, DateTimeOffset? revertedAt = null) => new()
+    {
+        Id = id,
+        CreatedAt = created,
+        Entries =
+        [
+            new JournalEntry
+            {
+                ChangeId = "M09.hags",
+                ModuleId = "M09",
+                ChangeTitle = "Planification graphique",
+                Key = SettingKey.Registry("HKLM", @"SOFTWARE\Essai", "Valeur"),
+                State = state,
+                AppliedAt = state == EntryState.Pending ? null : created,
+                RevertedAt = revertedAt,
+                Effect = effect,
+            },
+        ],
+    };
+
+    [Fact]
+    public void An_interrupted_fix_is_announced_after_an_audit_and_names_the_line_to_undo() => UiThread.Run(async () =>
+    {
+        using var bench = new TestBench();
+        await bench.ViewModel.RunAuditAsync();
+        Assert.False(bench.ViewModel.HasJournalAlert);
+        bench.Sessions.AddRange([With("coupée", DateTimeOffset.Now.AddDays(-1), EntryState.Pending)]);
+
+        await bench.ViewModel.RunAuditAsync();
+
+        Assert.True(bench.ViewModel.HasJournalAlert);
+        Assert.Contains("a été interrompue : « Planification graphique »", bench.ViewModel.JournalAlert, StringComparison.Ordinal);
+        Assert.Contains(Ui.Revert, bench.ViewModel.JournalAlert, StringComparison.Ordinal);
+        Assert.Equal(bench.ViewModel.JournalAlert, bench.ViewModel.StatusText);
+
+        // Vérifiée depuis : plus rien à dire, et rien n'a été remis d'office.
+        Assert.DoesNotContain("RevertAsync", bench.Fake.Calls);
+        bench.Sessions[0] = With("coupée", DateTimeOffset.Now.AddDays(-1), EntryState.Failed);
+        await bench.ViewModel.RunAuditAsync();
+        Assert.False(bench.ViewModel.HasJournalAlert);
+        Assert.Contains("Audit terminé", bench.ViewModel.StatusText, StringComparison.Ordinal);
+    });
+
+    [Fact]
+    public void An_interrupted_fix_applied_again_since_is_no_longer_announced() => UiThread.Run(async () =>
+    {
+        using var bench = new TestBench();
+        var now = DateTimeOffset.Now;
+        bench.Sessions.AddRange([With("refaite", now, EntryState.Applied), With("coupée", now.AddDays(-1), EntryState.Pending)]);
+        await bench.ViewModel.RunAuditAsync();
+        Assert.Null(bench.ViewModel.JournalAlert);
+        Assert.Contains(bench.ViewModel.Sessions, s => s.Header.Contains("interrompue", StringComparison.Ordinal));
+
+        // Refaite puis annulée : la valeur d'origine est revenue.
+        bench.Sessions[0] = With("refaite", now, EntryState.Reverted, revertedAt: now);
+        await bench.ViewModel.RunAuditAsync();
+        Assert.Null(bench.ViewModel.JournalAlert);
+
+        // Une séance plus ancienne ne dit rien de l'écriture coupée après elle.
+        bench.Sessions[0] = With("d'avant", now.AddDays(-2), EntryState.Applied);
+        await bench.ViewModel.RunAuditAsync();
+        Assert.True(bench.ViewModel.HasJournalAlert);
+    });
+
+    [Fact]
+    public void A_journal_read_in_part_or_not_at_all_never_ends_the_warning() => UiThread.Run(async () =>
+    {
+        using var bench = new TestBench();
+        bench.Sessions.Add(With("coupée", DateTimeOffset.Now.AddDays(-1), EntryState.Pending));
+        await bench.ViewModel.RunAuditAsync();
+        var alert = bench.ViewModel.JournalAlert;
+        Assert.NotNull(alert);
+
+        bench.Fake.Answers["BrowseJournalAsync"] = _ => new JournalListing([], 1);
+        await bench.ViewModel.RunAuditAsync();
+        Assert.Equal(alert, bench.ViewModel.JournalAlert);
+
+        bench.Fake.Answers["BrowseJournalAsync"] = _ => new IOException("occupé");
+        await bench.ViewModel.RunAuditAsync();
+        Assert.Equal(alert, bench.ViewModel.JournalAlert);
+
+        bench.Fake.Answers["BrowseJournalAsync"] = _ => new JournalListing([], 0);
+        await bench.ViewModel.RunAuditAsync();
+        Assert.Null(bench.ViewModel.JournalAlert);
+    });
+
+    [Fact]
+    public void Rights_refused_before_anything_starts_keep_the_journal_already_read() => UiThread.Run(async () =>
+    {
+        using var bench = Audited(TestBench.Change("M06.a"));
+        bench.Sessions.Add(Session("hier", DateTimeOffset.Now.AddDays(-1)));
+        await bench.ViewModel.RunAuditAsync();
+        var summary = bench.ViewModel.JournalSummary;
+        bench.ViewModel.CanReadJournalSilently = () => false;
+        bench.Fake.Answers["BrowseJournalAsync"] = _ => new EngineUnavailableException("moteur arrêté");
+        bench.Fake.Answers["ApplyAsync"] = _ => new EngineDeclinedException("refusé");
+        bench.Fake.Answers["RevertAsync"] = _ => new EngineDeclinedException("refusé");
+
+        await bench.ViewModel.ApplyAsync();
+        Assert.Equal(summary, bench.ViewModel.JournalSummary);
+
+        await bench.ViewModel.RevertEverythingAsync();
+        Assert.Contains("refusé", bench.ViewModel.FixReport, StringComparison.Ordinal);
+        Assert.Equal(summary, bench.ViewModel.JournalSummary);
+    });
+
+    [Fact]
+    public void Rights_refused_after_a_first_answer_do_not_keep_the_old_reading() => UiThread.Run(async () =>
+    {
+        using var bench = Audited(TestBench.Change("M06.a"));
+        await bench.ViewModel.RunAuditAsync();
+        bench.Fake.Answers["BrowseJournalAsync"] = _ => new EngineUnavailableException("moteur arrêté");
+        bench.Fake.Answers["ApplyAsync"] = _ =>
+        {
+            bench.Fake.Answers["ApplyAsync"] = _ => new EngineDeclinedException("refusé");
+            return new ApplyResult(null, [], new RestorePointOutcome(RestorePointStatus.ProtectionDisabled, null, "coupée"), "bloqué");
+        };
+
+        await bench.ViewModel.ApplyAsync();
+
+        Assert.Equal("refusé", bench.ViewModel.FixReport);
+        Assert.Contains("pas encore été lu", bench.ViewModel.JournalSummary, StringComparison.Ordinal);
+    });
+
+    [Fact]
+    public void The_group_undo_never_asks_again_for_a_value_changed_since() => UiThread.Run(async () =>
+    {
+        using var bench = new TestBench();
+        var session = With("mixte", DateTimeOffset.Now.AddDays(-1), EntryState.RevertSkipped);
+        session.Entries.Add(Session("autre", session.CreatedAt).Entries[0]);
+        bench.Sessions.Add(session);
+        var asked = new List<string?>();
+        bench.Fake.Answers["RevertAsync"] = args =>
+        {
+            // La seconde valeur est trouvée modifiée elle aussi : le compte rendu compte les deux.
+            asked.Add((string?)args[1]);
+            session.Entries[1].State = EntryState.RevertSkipped;
+            return new RevertResult(null, [new RevertOutcome("M06.a", "Corriger M06.a", "réglage", RevertStatus.ChangedSince, "laissée")]);
+        };
+        await bench.ViewModel.RunAuditAsync();
+
+        await bench.ViewModel.RevertEverythingAsync();
+
+        Assert.Equal(["M06.a"], asked);
+        Assert.Contains("1 valeur a changé depuis sa correction", bench.Questions[0].Message, StringComparison.Ordinal);
+        Assert.Contains("2 valeurs ont changé depuis leur correction", bench.ViewModel.FixReport, StringComparison.Ordinal);
+    });
+
+    [Fact]
+    public void Sessions_left_aside_are_said_in_the_history() => UiThread.Run(async () =>
+    {
+        using var bench = new TestBench();
+        bench.Fake.Answers["BrowseJournalAsync"] = _ => new JournalListing([], 0, Untrusted: 1, FolderSetAsideAt: new DateTimeOffset(2026, 12, 1, 0, 0, 0, TimeSpan.Zero));
+
+        await bench.ViewModel.RunAuditAsync();
+
+        Assert.Contains("1 séance laissée de côté", bench.ViewModel.JournalSummary, StringComparison.Ordinal);
+        Assert.Contains("mis de côté le dossier", bench.ViewModel.JournalSummary, StringComparison.Ordinal);
+        Assert.DoesNotContain("rien modifié", bench.ViewModel.JournalSummary, StringComparison.Ordinal);
+    });
+
+    [Fact]
+    public void A_session_whose_value_changed_since_is_no_longer_counted_in_the_group_undo() => UiThread.Run(async () =>
+    {
+        using var bench = new TestBench();
+        var yesterday = DateTimeOffset.Now.AddDays(-1);
+        bench.Sessions.AddRange([Session("à-annuler", yesterday), With("changée", yesterday.AddHours(-1), EntryState.RevertSkipped)]);
+        var reverted = AnswerReverts(bench);
+        await bench.ViewModel.RunAuditAsync();
+
+        Assert.Equal("Tout annuler (1 séance)", bench.ViewModel.RevertEverythingLabel);
+        Assert.Contains("1 valeur a changé depuis sa correction", bench.ViewModel.JournalSummary, StringComparison.Ordinal);
+
+        await bench.ViewModel.RevertEverythingAsync();
+
+        Assert.Equal(["à-annuler"], reverted.Select(r => r.Id));
+        Assert.Contains("1 valeur a changé depuis sa correction", bench.Questions[0].Message, StringComparison.Ordinal);
+        Assert.Contains("1 valeur a changé depuis sa correction", bench.ViewModel.FixReport, StringComparison.Ordinal);
+
+        // Plus que celle-là : le bouton groupé disparaît, celui de la séance reste.
+        bench.Sessions.RemoveAt(0);
+        await bench.ViewModel.RunAuditAsync();
+        Assert.False(bench.ViewModel.HasRevertibleEarlier);
+        Assert.True(Assert.Single(bench.ViewModel.Sessions).CanRevert);
+    });
+
+    /// <summary>Une séance d'une seule correction, annulée par le moteur d'essai ; le journal dit ensuite « annulée ».</summary>
+    private static async Task UndoAsync(TestBench bench, DateTimeOffset written, ChangeEffect? effect, bool everything)
+    {
+        bench.Sessions.Clear();
+        bench.Sessions.Add(With("s", written, EntryState.Applied, effect));
+        bench.Fake.Answers["RevertAsync"] = _ =>
+        {
+            bench.Sessions[0] = With("s", written, EntryState.Reverted, effect, DateTimeOffset.Now);
+            return new RevertResult(null, [new RevertOutcome("M09.hags", "Planification graphique", "réglage", RevertStatus.Reverted, "Valeur d'origine remise.", effect, written)]);
+        };
+        await bench.ViewModel.RunAuditAsync();
+        if (everything)
+        {
+            await bench.ViewModel.RevertEverythingAsync();
+            return;
+        }
+
+        bench.ViewModel.Sessions.Single().RevertCommand.Execute(null);
+        for (var i = 0; i < 300 && (bench.ViewModel.IsWriting || !bench.Fake.Calls.Contains("RevertAsync")); i++)
+        {
+            await Task.Delay(10);
+        }
+
+        Assert.False(bench.ViewModel.IsWriting);
+        await Task.Delay(50);
+    }
+
+    private static void WithoutReminder(Func<Task> test) => UiThread.Run(async () =>
+    {
+        // Le rappel vient des préférences d'affichage, communes à tous les essais.
+        var before = Maus.App.Appearance.AppearanceManager.Current;
+        Maus.App.Appearance.AppearanceManager.Apply(before with { RestartPendingSince = null });
+        try
+        {
+            await test();
+        }
+        finally
+        {
+            Maus.App.Appearance.AppearanceManager.Apply(before);
+        }
+    });
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Undoing_a_fix_that_needed_a_restart_asks_for_one_and_reminds_it(bool everything) => WithoutReminder(async () =>
+    {
+        using var bench = new TestBench();
+
+        await UndoAsync(bench, DateTimeOffset.Now.AddYears(-1), ChangeEffect.Restart, everything);
+
+        Assert.Contains("Redémarrez le PC pour que l'annulation prenne tout son effet.", bench.ViewModel.FixReport, StringComparison.Ordinal);
+        Assert.True(bench.ViewModel.HasRestartPending);
+        Assert.Contains("annulations", bench.ViewModel.RestartPendingNote, StringComparison.Ordinal);
+        Assert.False(bench.ViewModel.NeedsExplorerRestart);
+    });
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Undoing_the_only_fix_that_waited_for_a_restart_ends_the_reminder(bool everything) => WithoutReminder(async () =>
+    {
+        using var bench = Audited(TestBench.Change("M09.hags") with { Effect = ChangeEffect.Restart });
+        bench.Fake.Answers["ApplyAsync"] = _ =>
+        {
+            bench.Sessions.Add(With("s", DateTimeOffset.Now, EntryState.Applied, ChangeEffect.Restart));
+            return new ApplyResult(bench.Sessions[0], [new ChangeOutcome("M09.hags", "Planification graphique", ChangeStatus.Applied, "fait", ChangeEffect.Restart)], null);
+        };
+        await bench.ViewModel.RunAuditAsync();
+        await bench.ViewModel.ApplyAsync();
+        Assert.True(bench.ViewModel.HasRestartPending);
+
+        await UndoAsync(bench, DateTimeOffset.Now, ChangeEffect.Restart, everything);
+
+        Assert.False(bench.ViewModel.HasRestartPending);
+        Assert.DoesNotContain("Redémarrez le PC", bench.ViewModel.FixReport, StringComparison.Ordinal);
+    });
+
+    [Fact]
+    public void Another_fix_still_waiting_for_a_restart_keeps_the_reminder() => WithoutReminder(async () =>
+    {
+        Maus.App.Appearance.AppearanceManager.Apply(Maus.App.Appearance.AppearanceManager.Current with { RestartPendingSince = DateTimeOffset.Now });
+        using var bench = new TestBench();
+        var now = DateTimeOffset.Now;
+        bench.Sessions.AddRange([With("s", now, EntryState.Applied, ChangeEffect.Restart), With("autre", now, EntryState.Applied, ChangeEffect.Restart)]);
+        bench.Fake.Answers["RevertAsync"] = _ =>
+        {
+            bench.Sessions[0] = With("s", now, EntryState.Reverted, ChangeEffect.Restart, now);
+            return new RevertResult(null, [new RevertOutcome("M09.hags", "Planification graphique", "réglage", RevertStatus.Reverted, "Valeur d'origine remise.", ChangeEffect.Restart, now)], "Arrêt voulu par l'essai");
+        };
+        await bench.ViewModel.RunAuditAsync();
+
+        await bench.ViewModel.RevertEverythingAsync();
+
+        Assert.True(bench.ViewModel.HasRestartPending);
+    });
+
+    [Fact]
+    public void Undoing_a_taskbar_fix_offers_to_restart_explorer_and_an_old_session_stays_prudent() => WithoutReminder(async () =>
+    {
+        using var bench = new TestBench();
+        await UndoAsync(bench, DateTimeOffset.Now, effect: null, everything: true);
+        Assert.Contains("Un redémarrage du PC peut être nécessaire", bench.ViewModel.FixReport, StringComparison.Ordinal);
+        Assert.False(bench.ViewModel.NeedsExplorerRestart);
+        Assert.False(bench.ViewModel.HasRestartPending);
+
+        await UndoAsync(bench, DateTimeOffset.Now, ChangeEffect.ExplorerRestart, everything: true);
+        Assert.Contains("redémarrage de l'Explorateur", bench.ViewModel.FixReport, StringComparison.Ordinal);
+        Assert.True(bench.ViewModel.NeedsExplorerRestart);
+        Assert.False(bench.ViewModel.HasRestartPending);
+    });
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void The_history_shows_an_undo_before_the_verification_audit_ends(bool everything) => UiThread.Run(async () =>
+    {
+        using var bench = new TestBench();
+        bench.Sessions.Add(Session("hier", DateTimeOffset.Now.AddDays(-1)));
+        await bench.ViewModel.RunAuditAsync();
+        Assert.Equal("Tout annuler (1 séance)", bench.ViewModel.RevertEverythingLabel);
+        Assert.True(bench.ViewModel.Sessions.Single().CanRevert);
+        var audit = new TaskCompletionSource<AuditRun>();
+        bench.Fake.Answers["RunAuditAsync"] = _ => audit.Task;
+        bench.Fake.Answers["RevertAsync"] = _ =>
+        {
+            var undone = Session("hier", DateTimeOffset.Now.AddDays(-1));
+            undone.Entries[0].State = EntryState.Reverted;
+            bench.Sessions[0] = undone;
+            return new RevertResult(null, []);
+        };
+
+        if (everything)
+        {
+            bench.ViewModel.RevertEverythingCommand.Execute(null);
+        }
+        else
+        {
+            bench.ViewModel.Sessions.Single().RevertCommand.Execute(null);
+        }
+
+        for (var i = 0; i < 200 && !bench.ViewModel.IsRunning; i++)
+        {
+            await Task.Delay(10);
+        }
+
+        Assert.True(bench.ViewModel.IsRunning);
+        Assert.False(bench.ViewModel.Sessions.Single().CanRevert);
+        Assert.False(bench.ViewModel.HasRevertibleEarlier);
+
+        audit.SetResult(new AuditRun(bench.Snapshot, []));
+        for (var i = 0; i < 200 && bench.ViewModel.IsWriting; i++)
+        {
+            await Task.Delay(10);
+        }
+
+        Assert.False(bench.ViewModel.IsWriting);
+    });
+
+    [Fact]
+    public void An_undo_whose_journal_cannot_be_read_again_is_not_called_a_failure() => UiThread.Run(async () =>
+    {
+        using var bench = new TestBench();
+        bench.Sessions.Add(Session("hier", DateTimeOffset.Now.AddDays(-1)));
+        await bench.ViewModel.RunAuditAsync();
+        bench.Fake.Answers["RevertAsync"] = _ => new RevertResult(null, []);
+        bench.Fake.Answers["BrowseJournalAsync"] = _ => new EngineUnavailableException("canal fermé");
+
+        await bench.ViewModel.RevertEverythingAsync();
+
+        Assert.DoesNotContain("L'annulation a échoué", bench.ViewModel.FixReport, StringComparison.Ordinal);
+        Assert.StartsWith("Annulation :", bench.ViewModel.FixReport, StringComparison.Ordinal);
     });
 
     [Fact]
@@ -987,6 +1436,104 @@ public sealed class MainViewModelTests
 
         Assert.Empty(bench.LanguageSwitches);
         Assert.Contains("Attendez la fin", bench.ViewModel.StatusText, StringComparison.Ordinal);
+    });
+
+    // ---------- fermeture de MAUS
+
+    [Fact]
+    public void Closing_during_fixes_says_what_is_finished_and_what_is_not_then_that_only_the_check_is_left() => UiThread.Run(async () =>
+    {
+        using var bench = Audited(TestBench.Change("M06.a"));
+        await bench.ViewModel.RunAuditAsync();
+        Assert.Empty(bench.ViewModel.ClosingQuestions(windowsIsEnding: false));
+        var writing = new TaskCompletionSource<ApplyResult>();
+        var audit = new TaskCompletionSource<AuditRun>();
+        bench.Fake.Answers["ApplyAsync"] = _ => writing.Task;
+        bench.Fake.Answers["RunAuditAsync"] = _ => audit.Task;
+
+        var apply = bench.ViewModel.ApplyAsync();
+        Assert.True(bench.ViewModel.IsApplying);
+        Assert.Contains("les suivantes ne seront pas faites", Assert.Single(bench.ViewModel.ClosingQuestions(windowsIsEnding: false)), StringComparison.Ordinal);
+        Assert.Empty(bench.ViewModel.ClosingQuestions(windowsIsEnding: true));
+
+        writing.SetResult(new ApplyResult(null, [new ChangeOutcome("M06.a", "a", ChangeStatus.Applied, "fait")], null));
+        for (var i = 0; i < 200 && !bench.ViewModel.IsRunning; i++)
+        {
+            await Task.Delay(10);
+        }
+
+        Assert.StartsWith("MAUS a fini d'écrire", Assert.Single(bench.ViewModel.ClosingQuestions(windowsIsEnding: false)), StringComparison.Ordinal);
+
+        audit.SetResult(new AuditRun(bench.Snapshot, [.. bench.Results]));
+        await apply;
+        Assert.Empty(bench.ViewModel.ClosingQuestions(windowsIsEnding: false));
+    });
+
+    [Fact]
+    public void Closing_during_an_undo_never_speaks_of_fixes_left_undone() => UiThread.Run(async () =>
+    {
+        using var bench = new TestBench();
+        bench.Sessions.Add(Session("hier", DateTimeOffset.Now.AddDays(-1)));
+        await bench.ViewModel.RunAuditAsync();
+        var undo = new TaskCompletionSource<RevertResult>();
+        var audit = new TaskCompletionSource<AuditRun>();
+        bench.Fake.Answers["RevertAsync"] = _ => undo.Task;
+        bench.Fake.Answers["RunAuditAsync"] = _ => audit.Task;
+
+        var revert = bench.ViewModel.RevertEverythingAsync();
+        Assert.StartsWith("Une annulation est en cours.", Assert.Single(bench.ViewModel.ClosingQuestions(windowsIsEnding: false)), StringComparison.Ordinal);
+
+        undo.SetResult(new RevertResult(null, []));
+        for (var i = 0; i < 200 && !bench.ViewModel.IsRunning; i++)
+        {
+            await Task.Delay(10);
+        }
+
+        Assert.StartsWith("MAUS a fini d'écrire", Assert.Single(bench.ViewModel.ClosingQuestions(windowsIsEnding: false)), StringComparison.Ordinal);
+
+        audit.SetResult(new AuditRun(bench.Snapshot, []));
+        await revert;
+        Assert.Empty(bench.ViewModel.ClosingQuestions(windowsIsEnding: false));
+    });
+
+    [Fact]
+    public void Closing_during_a_recording_asks_first_except_when_windows_stops() => UiThread.Run(async () =>
+    {
+        using var bench = new TestBench();
+        var workshop = bench.ViewModel.Workshop;
+        workshop.StartSessionCommand.Execute(null);
+        for (var i = 0; i < 200 && !workshop.IsRecording; i++)
+        {
+            await Task.Delay(10);
+        }
+
+        try
+        {
+            Assert.True(workshop.IsRecording);
+            Assert.Contains("vous n'aurez pas son bilan", Assert.Single(bench.ViewModel.ClosingQuestions(windowsIsEnding: false)), StringComparison.Ordinal);
+            Assert.Empty(bench.ViewModel.ClosingQuestions(windowsIsEnding: true));
+        }
+        finally
+        {
+            workshop.StopSessionCommand.Execute(null);
+            workshop.Stop();
+        }
+
+        Assert.Empty(bench.ViewModel.ClosingQuestions(windowsIsEnding: false));
+    });
+
+    [Fact]
+    public void The_monitor_window_asks_only_for_a_recording_started_by_hand() => UiThread.Run(() =>
+    {
+        using var bench = new TestBench();
+        using var monitor = new Maus.App.ViewModels.Workshop.MonitorViewModel(bench.ViewModel.Workshop);
+        Assert.False(monitor.IsRecordingByHand);
+
+        monitor.StartRecordingCommand.Execute(null);
+
+        Assert.True(monitor.IsRecordingByHand);
+        bench.ViewModel.Workshop.Stop();
+        return Task.CompletedTask;
     });
 
     [Fact]

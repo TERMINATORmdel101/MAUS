@@ -16,12 +16,34 @@ public sealed class JournalUnsafeException(string message, Exception? inner = nu
 public sealed class JournalUnreadableException(string message, Exception? inner = null) : IOException(message, inner);
 
 /// <summary>Séances lisibles, et nombre de fichiers de séance laissés de côté parce qu'ils n'ont pas pu être lus.</summary>
-public sealed record JournalListing(IReadOnlyList<JournalSession> Sessions, int Unreadable)
+/// <param name="Untrusted">Fichiers de séance jamais lus : leur propriétaire ou leurs droits ne sont plus ceux que MAUS leur donne.</param>
+/// <param name="FolderSetAsideAt">Date à laquelle MAUS a mis de côté le dossier qui contenait le journal, s'il l'a fait.</param>
+public sealed record JournalListing(IReadOnlyList<JournalSession> Sessions, int Unreadable, int Untrusted = 0, DateTimeOffset? FolderSetAsideAt = null)
 {
     /// <summary>Explication à afficher quand des séances n'ont pas pu être lues ; <c>null</c> sinon.</summary>
     public string? UnreadableNotice => Unreadable == 0
         ? null
         : T("{0} séance(s) du journal n'ont pas pu être lues (fichier occupé par un autre programme, abîmé ou écrit par une version plus récente de MAUS) : MAUS les laisse intactes. Réessayez dans un instant.", Unreadable);
+
+    /// <summary>
+    /// Séances que MAUS ne relira pas : dit, sans jamais inviter à les remettre (leur contenu n'est plus sûr). <c>null</c> s'il n'y en a pas.
+    /// </summary>
+    public string? SetAsideNotice
+    {
+        get
+        {
+            var folder = FolderSetAsideAt is { } date
+                ? T("Le {0:d}, MAUS a mis de côté le dossier de son journal, car il n'appartenait pas aux administrateurs. Les séances d'avant cette date, s'il y en avait, ne sont plus dans cette liste et MAUS ne peut plus les annuler.", date.LocalDateTime)
+                : null;
+            var files = Untrusted == 0
+                ? null
+                : Plural(Untrusted, T("{0} séance laissée de côté : les droits de son fichier ont changé, MAUS ne s'y fie plus. Ses corrections sont peut-être encore en place, mais MAUS ne peut plus les annuler."), T("{0} séances laissées de côté : les droits de leurs fichiers ont changé, MAUS ne s'y fie plus. Leurs corrections sont peut-être encore en place, mais MAUS ne peut plus les annuler."));
+            return folder is null ? files : files is null ? folder : folder + "\n" + files;
+        }
+    }
+
+    /// <summary>Tout ce qui manque à cette liste ; <c>null</c> si elle est complète.</summary>
+    public string? Notice => UnreadableNotice is null ? SetAsideNotice : SetAsideNotice is null ? UnreadableNotice : UnreadableNotice + "\n" + SetAsideNotice;
 }
 
 /// <summary>Stockage des séances de corrections.</summary>
@@ -156,16 +178,17 @@ public sealed class FileJournalStore(string directory, IDirectoryProtector prote
 
     public IReadOnlyList<JournalSession> List() => Browse().Sessions;
 
-    /// <summary>Un fichier douteux (propriétaire étranger) est ignoré ; un fichier illisible est compté, jamais rejoué ni réécrit.</summary>
+    /// <summary>Un fichier douteux (propriétaire étranger) n'est pas lu ; un fichier illisible n'est jamais rejoué ni réécrit. Les deux sont comptés.</summary>
     public JournalListing Browse()
     {
         if (!protector.EnsureReadable(Directory))
         {
-            return new JournalListing([], 0);
+            return new JournalListing([], 0, FolderSetAsideAt: SetAsideAt(ownFolder: false));
         }
 
         var sessions = new List<JournalSession>();
         var unreadable = 0;
+        var untrusted = 0;
         foreach (var file in System.IO.Directory.GetFiles(Directory, "*.json"))
         {
             var read = AtomicFile.ReadText(file, protector.IsTrusted, wait);
@@ -177,9 +200,38 @@ public sealed class FileJournalStore(string directory, IDirectoryProtector prote
             {
                 unreadable++;
             }
+            else if (read.State == StoredFileState.Untrusted)
+            {
+                untrusted++;
+            }
         }
 
-        return new JournalListing(sessions.OrderByDescending(s => s.CreatedAt).ToList(), unreadable);
+        return new JournalListing(sessions.OrderByDescending(s => s.CreatedAt).ToList(), unreadable, untrusted, SetAsideAt(ownFolder: true));
+    }
+
+    /// <summary>
+    /// Quand ce dossier, ou le dossier <c>MAUS</c> qui le contient, a remplacé un dossier mis de côté : d'après la note laissée dans le
+    /// dossier protégé, jamais d'après les noms de dossiers voisins, que tout compte peut créer.
+    /// </summary>
+    private DateTimeOffset? SetAsideAt(bool ownFolder)
+    {
+        var own = ownFolder ? SetAsideNote.Read(Directory, protector.IsTrusted, wait) : null;
+        var parent = Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(Directory));
+        if (parent is null || !Path.GetFileName(parent).Equals("MAUS", StringComparison.OrdinalIgnoreCase))
+        {
+            return own;
+        }
+
+        try
+        {
+            var above = protector.EnsureReadable(parent) ? SetAsideNote.Read(parent, protector.IsTrusted, wait) : null;
+            return own is null || above > own ? above : own;
+        }
+        catch (JournalUnsafeException)
+        {
+            // Dossier du dessus non sûr : rien n'y est lu.
+            return own;
+        }
     }
 
     /// <summary>

@@ -64,6 +64,31 @@ public class FixEngineTests
     }
 
     [Fact]
+    public void A_stop_asked_during_the_restore_point_leaves_every_fix_undone()
+    {
+        var (engine, registry, parameters, journal, restore, notifier) = Setup();
+        using var stop = new CancellationTokenSource();
+        restore.FrequencyProbe = () =>
+        {
+            stop.Cancel();
+            return null;
+        };
+
+        var result = engine.Apply(
+            [Change("M06.taskview", new SettingWrite(TaskView, SettingValue.Dword(0))), Change("M06.menu", new SettingWrite(MenuAnimation, SettingValue.Bool(false)))],
+            new ApplyOptions(), stop.Token);
+
+        Assert.Equal(1, restore.CreateCalls);
+        Assert.True(result.RestorePoint!.Succeeded);
+        Assert.All(result.Changes, c => Assert.Equal((ChangeStatus.Skipped, true), (c.Status, c.NotAllowed)));
+        Assert.Equal(["M06.taskview", "M06.menu"], result.Changes.Select(c => c.ChangeId));
+        Assert.Equal(1, registry.GetDword(RegistryHive.CurrentUser, Advanced, "ShowTaskViewButton"));
+        Assert.True(parameters.GetBool(SpiGet.MenuAnimation));
+        Assert.Empty(journal.List());
+        Assert.Equal(0, notifier.Broadcasts);
+    }
+
+    [Fact]
     public void Revert_restores_original_values_and_removes_created_keys()
     {
         var (engine, registry, parameters, _, _, _) = Setup();
@@ -210,6 +235,11 @@ public class FixEngineTests
         Assert.False(accepted.Blocked);
         Assert.Equal(ChangeStatus.Applied, accepted.Changes.Single().Status);
         Assert.Equal(callsAfterRefusal, restore.CreateCalls);
+
+        // La note de la séance, reprise par le rapport, dit ce qui s'est passé ; sans demande du tout, la phrase habituelle.
+        Assert.Equal("Aucun point de restauration : il n'a pas pu être créé, et l'utilisateur a choisi de continuer.", accepted.Session!.RestorePointNote);
+        var unasked = engine.Apply([Change("M06.menu", new SettingWrite(MenuAnimation, SettingValue.Bool(false)))], new ApplyOptions { CreateRestorePoint = false });
+        Assert.Equal("Point de restauration non demandé par l'utilisateur.", unasked.Session!.RestorePointNote);
     }
 
     [Fact]
@@ -436,6 +466,97 @@ public class FixEngineTests
         Assert.False(reverted.Session.CanRevert);
     }
 
+    [Theory]
+    [InlineData(ChangeEffect.Restart, "Redémarrez le PC")]
+    [InlineData(ChangeEffect.SignOut, "rouvrez votre session")]
+    [InlineData(ChangeEffect.ExplorerRestart, "Explorateur")]
+    [InlineData(ChangeEffect.Immediate, null)]
+    public void Undoing_asks_for_what_the_fix_itself_asked_for(ChangeEffect effect, string? asked)
+    {
+        var (engine, _, _, journal, _, _) = Setup();
+        var applied = engine.Apply([Change("M09.hags", new SettingWrite(TaskView, SettingValue.Dword(0))) with { Effect = effect }], new ApplyOptions());
+        var written = journal.Load(applied.Session!.Id)!.Entries.Single();
+        Assert.Equal(effect, written.Effect);
+
+        // Le PC a démarré après la correction : elle avait pris effet.
+        var needs = RevertNeeds.Of(engine.Revert(applied.Session.Id).Entries, written.AppliedAt!.Value.AddHours(1));
+
+        Assert.Equal(effect, needs.Effect);
+        Assert.Equal(effect == ChangeEffect.ExplorerRestart, needs.Explorer);
+        Assert.False(needs.Unknown);
+        if (asked is null)
+        {
+            Assert.Null(needs.Text);
+        }
+        else
+        {
+            Assert.Contains(asked, needs.Text, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public void A_fix_undone_before_the_restart_it_needed_asks_for_none()
+    {
+        var (engine, _, _, journal, _, _) = Setup();
+        var applied = engine.Apply([Change("M09.hags", new SettingWrite(TaskView, SettingValue.Dword(0))) with { Effect = ChangeEffect.Restart }], new ApplyOptions());
+        var lastBoot = applied.Session!.CreatedAt.AddHours(-1);
+        Assert.True(RevertNeeds.RestartStillDue(journal.List(), lastBoot));
+
+        var reverted = engine.Revert(applied.Session.Id);
+
+        Assert.Null(RevertNeeds.Of(reverted.Entries, lastBoot).Text);
+        Assert.False(RevertNeeds.RestartStillDue(journal.List(), lastBoot));
+    }
+
+    [Fact]
+    public void A_value_that_was_not_put_back_asks_for_no_restart()
+    {
+        var (engine, registry, _, _, _, _) = Setup();
+        var applied = engine.Apply([Change("M09.hags", new SettingWrite(TaskView, SettingValue.Dword(0))) with { Effect = ChangeEffect.Restart }], new ApplyOptions());
+        registry.Set(RegistryHive.CurrentUser, Advanced, "ShowTaskViewButton", 5);
+
+        var reverted = engine.Revert(applied.Session!.Id);
+
+        Assert.Equal(RevertStatus.ChangedSince, reverted.Entries.Single().Status);
+        Assert.Null(RevertNeeds.Of(reverted.Entries, DateTimeOffset.MaxValue).Text);
+    }
+
+    [Fact]
+    public void A_session_that_did_not_note_its_effect_says_that_a_restart_may_be_needed()
+    {
+        var needs = RevertNeeds.Of([new RevertOutcome("M06.a", "A", "réglage", RevertStatus.Reverted, "remise")], DateTimeOffset.Now);
+
+        Assert.True(needs.Unknown);
+        Assert.Contains("peut être nécessaire", needs.Text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_session_whose_values_all_changed_since_leaves_the_group_undo_but_can_still_be_undone()
+    {
+        var (engine, registry, _, journal, _, _) = Setup();
+        var applied = engine.Apply(
+            [Change("M06.taskview", new SettingWrite(TaskView, SettingValue.Dword(0))), Change("M06.widgets", new SettingWrite(Widgets, SettingValue.Dword(0)))], new ApplyOptions());
+        registry.Set(RegistryHive.CurrentUser, Advanced, "ShowTaskViewButton", 5);
+        Assert.Equal(["M06.widgets", "M06.taskview"], SensitiveSettings.OrdinaryChanges(journal.Load(applied.Session!.Id)!));
+
+        engine.Revert(applied.Session.Id, changeId: "M06.taskview");
+        var mixed = journal.Load(applied.Session.Id)!;
+        Assert.Equal(["M06.widgets"], SensitiveSettings.OrdinaryChanges(mixed));
+        Assert.False(mixed.IsOnlyChangedSince);
+
+        engine.Revert(applied.Session.Id);
+        var left = journal.Load(applied.Session.Id)!;
+        Assert.Empty(SensitiveSettings.OrdinaryChanges(left));
+        Assert.True(left.IsOnlyChangedSince);
+        Assert.Equal("modifiée depuis", left.StateLabel);
+
+        // La personne remet la valeur de la correction : « Annuler » la prend de nouveau.
+        Assert.True(left.CanRevert);
+        registry.Set(RegistryHive.CurrentUser, Advanced, "ShowTaskViewButton", 0);
+        Assert.Equal(RevertStatus.Reverted, engine.Revert(applied.Session.Id).Entries.Single().Status);
+        Assert.Equal(1, registry.GetDword(RegistryHive.CurrentUser, Advanced, "ShowTaskViewButton"));
+    }
+
     [Fact]
     public void Applied_value_already_back_to_its_origin_counts_as_reverted()
     {
@@ -527,6 +648,58 @@ public class FixEngineTests
         Assert.Null(registry.GetValue(RegistryHive.LocalMachine, Policy, "AllowNewsAndInterests"));
         Assert.DoesNotContain(result.Changes, c => c.Status == ChangeStatus.Applied);
         Assert.Equal(0, result.AppliedCount);
+
+        // Une phrase par ligne. Le journal ne répond toujours pas : le retour arrière n'y est pas noté, et c'est dit.
+        var lines = result.BlockedReason!.Split(Environment.NewLine);
+        Assert.Equal([failure.Message, "Aucune correction n'a été appliquée."], lines[..2]);
+        Assert.StartsWith("Ce retour arrière n'a pas pu être noté", Assert.Single(lines[2..]), StringComparison.Ordinal);
+        Assert.True(Assert.Single(journal.List()).CanRevert);
+    }
+
+    [Fact]
+    public void A_journal_that_never_worked_shows_nothing_to_explain()
+    {
+        var (engine, _, _, journal, _, _) = Setup();
+        journal.FailsFrom = (1, new IOException("disque plein"));
+
+        var result = engine.Apply([Change("M06.taskview", new SettingWrite(TaskView, SettingValue.Dword(0)))], new ApplyOptions());
+
+        Assert.Empty(journal.List());
+        Assert.EndsWith("Aucune correction n'a été appliquée.", result.BlockedReason, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_session_undone_after_a_journal_failure_is_noted_as_undone_when_the_journal_answers_again()
+    {
+        var (engine, _, _, journal, _, _) = Setup();
+        journal.FailsFrom = (3, new IOException("disque plein"));
+        journal.FailsOnce = true;
+
+        var result = engine.Apply(
+            [Change("M06.taskview", new SettingWrite(TaskView, SettingValue.Dword(0))), Change("M06.widgets", new SettingWrite(Widgets, SettingValue.Dword(0)))],
+            new ApplyOptions());
+
+        Assert.True(result.Blocked);
+        var session = Assert.Single(journal.List());
+        Assert.All(session.Entries, e => Assert.Equal(EntryState.Failed, e.State));
+        Assert.False(session.CanRevert);
+        Assert.DoesNotContain("pas pu être noté", result.BlockedReason, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void The_change_being_written_when_the_journal_fails_is_named_too()
+    {
+        var (engine, registry, _, journal, _, _) = Setup();
+        // Le 2e enregistrement suit l'écriture de la seule correction : la valeur est remise, et la correction est nommée.
+        journal.FailsFrom = (2, new IOException("disque plein"));
+
+        var result = engine.Apply([Change("M06.taskview", new SettingWrite(TaskView, SettingValue.Dword(0)))], new ApplyOptions());
+
+        Assert.True(result.Blocked);
+        Assert.Equal(1, registry.GetDword(RegistryHive.CurrentUser, Advanced, "ShowTaskViewButton"));
+        var named = Assert.Single(result.Changes);
+        Assert.Equal("M06.taskview", named.ChangeId);
+        Assert.Equal("Le journal ne peut plus être écrit : valeurs d'origine remises.", named.Message);
     }
 
     [Fact]

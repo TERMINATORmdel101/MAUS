@@ -6,6 +6,7 @@ using Maus.App.Views;
 using Maus.Core.Diagnostics;
 using Maus.Core.Fixes;
 using Maus.Core.Preferences;
+using static Maus.Core.Localization.Texts;
 
 namespace Maus.App.ViewModels;
 
@@ -82,7 +83,44 @@ public sealed partial class MainViewModel
     private void CloseSideWindows()
     {
         _settingsWindow?.Close();
-        _monitorWindow?.Close();
+        _monitorWindow?.CloseWithoutAsking();
+    }
+
+    /// <summary>
+    /// Questions à poser avant de fermer MAUS, dans l'ordre ; aucune si rien ne tourne, ni quand Windows s'arrête (il n'attend
+    /// pas la réponse). Chacune est décidée au moment où elle arrive : l'opération a pu finir pendant la précédente.
+    /// </summary>
+    internal IEnumerable<string> ClosingQuestions(bool windowsIsEnding)
+    {
+        if (windowsIsEnding)
+        {
+            yield break;
+        }
+
+        if (IsWriting)
+        {
+            var state = _onlyVerifying
+                ? T("MAUS a fini d'écrire et vérifie le résultat par un nouvel audit. Si vous fermez maintenant, rien n'est perdu, mais vous ne verrez pas cette vérification.")
+                : IsApplying
+                    ? T("Des corrections sont en cours. Si vous fermez MAUS, la correction commencée ira au bout et les suivantes ne seront pas faites. Ce qui est fait restera annulable dans l'Historique au prochain lancement.")
+                    : T("Une annulation est en cours. Si vous fermez MAUS, ce qui est commencé ira au bout. S'il reste quelque chose à annuler, l'Historique le proposera au prochain lancement.");
+            yield return state + Environment.NewLine + Environment.NewLine + T("Fermer quand même ?");
+        }
+
+        if (ToolWindow.IsRunning)
+        {
+            yield return T("Un outil de Windows travaille encore (réparation ou pilote). Si vous fermez MAUS, la suite ne sera pas lancée et son résultat ne s'affichera plus. Seule exception : le retrait puis la redétection d'une carte graphique iront au bout. Fermer quand même ?");
+        }
+
+        if (IsCreatingRestorePoint || Workshop.IsCreatingRestorePoint)
+        {
+            yield return T("Un point de restauration est en cours de création. Si vous fermez MAUS, vous ne saurez pas s'il a réussi. Fermer quand même ?");
+        }
+
+        if (Workshop.IsTesting || Workshop.IsRecording || _monitorWindow is { IsRecordingByHand: true })
+        {
+            yield return T("Un test ou un relevé de mesures est en cours. Si vous fermez MAUS, il s'arrêtera et vous n'aurez pas son bilan. Fermer quand même ?");
+        }
     }
 
     private void SaveMonitorOnTop(bool onTop)

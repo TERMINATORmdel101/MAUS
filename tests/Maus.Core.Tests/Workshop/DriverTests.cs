@@ -93,6 +93,46 @@ public class DriverTests
         Assert.True(GraphicsDriverActions.CanRun(GraphicsDriverAction.Restart, parsec, @"C:\x"));
     }
 
+    [Fact]
+    public async Task The_rescan_starts_even_when_the_removal_is_refused_and_the_message_says_so()
+    {
+        var calls = new List<string>();
+
+        var message = await GraphicsDriverActions.RunAsync(GraphicsDriverAction.Reinstall, Gpu(), @"C:\x", arguments =>
+        {
+            calls.Add(arguments[0]);
+            return Task.FromResult(arguments[0] == "/remove-device" ? 1 : 0);
+        }, _ => { });
+
+        Assert.Equal(["/remove-device", "/scan-devices"], calls);
+        Assert.Contains("Le retrait de la carte a échoué", message, StringComparison.Ordinal);
+        Assert.DoesNotContain("Terminé", message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task The_rescan_starts_even_when_the_removal_is_interrupted()
+    {
+        var calls = new List<string>();
+
+        await Assert.ThrowsAsync<OperationCanceledException>(() => GraphicsDriverActions.RunAsync(GraphicsDriverAction.Reinstall, Gpu(), @"C:\x", arguments =>
+        {
+            calls.Add(arguments[0]);
+            return arguments[0] == "/remove-device" ? Task.FromException<int>(new OperationCanceledException()) : Task.FromResult(0);
+        }, _ => { }));
+
+        Assert.Equal(["/remove-device", "/scan-devices"], calls);
+    }
+
+    [Fact]
+    public async Task A_failed_rescan_after_a_removal_asks_for_a_restart()
+    {
+        var message = await GraphicsDriverActions.RunAsync(GraphicsDriverAction.Reinstall, Gpu(), @"C:\x",
+            arguments => Task.FromResult(arguments[0] == "/scan-devices" ? 1 : 0), _ => { });
+
+        Assert.Contains("sa redétection a échoué", message, StringComparison.Ordinal);
+        Assert.Contains("redémarrez le PC", message, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData("PCI\\VEN_10DE\" & del C:\\x")]
     [InlineData("PCI\\VEN_10DE%PATH%")]
@@ -166,6 +206,8 @@ public class DriverTests
     [InlineData("Restart", 0, 0, "Pilote redémarré.")]
     [InlineData("Restart", 0, 3010, "redémarrage du PC")]
     [InlineData("Restart", 0, 5, "a échoué")]
+    [InlineData("Reinstall", 0, 0, "Terminé.")]
+    [InlineData("Reinstall", 0, 3010, "redémarrage du PC")]
     [InlineData("Remove", 0, 0, "Pilote sauvegardé puis supprimé.")]
     [InlineData("Remove", 0, 3010, "redémarrez le PC")]
     [InlineData("Remove", 0, 259, "la suppression a échoué")]

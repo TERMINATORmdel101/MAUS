@@ -64,13 +64,16 @@ public static class SensitiveSettings
         return session.Entries.Where(e => e.State.IsOutstanding() && (changeId is null || e.ChangeId == changeId) && IsSensitive(e)).ToList();
     }
 
-    /// <summary>Corrections qu'une annulation groupée peut défaire : aucune valeur sensible à remettre. La plus récente d'abord.</summary>
+    /// <summary>
+    /// Corrections qu'une annulation groupée peut défaire : aucune valeur sensible à remettre, et au moins une valeur qui n'est pas
+    /// déjà notée « modifiée depuis » (celle-là serait encore laissée telle quelle). La plus récente d'abord.
+    /// </summary>
     public static IReadOnlyList<string> OrdinaryChanges(JournalSession session)
     {
         ArgumentNullException.ThrowIfNull(session);
         var sensitive = Pending(session).Select(e => e.ChangeId).ToHashSet(StringComparer.Ordinal);
         return Enumerable.Reverse(session.Entries)
-            .Where(e => e.State.IsOutstanding() && !sensitive.Contains(e.ChangeId))
+            .Where(e => e.State.IsOutstanding() && e.State != EntryState.RevertSkipped && !sensitive.Contains(e.ChangeId))
             .Select(e => e.ChangeId)
             .Distinct(StringComparer.Ordinal)
             .ToList();

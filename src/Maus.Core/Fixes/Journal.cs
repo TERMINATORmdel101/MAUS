@@ -63,6 +63,12 @@ public sealed class JournalEntry
 
     /// <summary>Effet constaté par le nouvel audit (par exemple « sans effet sur votre édition »).</summary>
     public string? EffectNote { get; set; }
+
+    /// <summary>
+    /// Quand la correction prend effet : l'annuler demande la même chose. Facultatif : une séance plus ancienne ne l'a pas noté, et
+    /// une version plus ancienne de MAUS ignore ce champ.
+    /// </summary>
+    public ChangeEffect? Effect { get; init; }
 }
 
 /// <summary>Point de restauration créé avant une série de corrections.</summary>
@@ -103,6 +109,10 @@ public sealed class JournalSession
     [System.Text.Json.Serialization.JsonIgnore]
     public bool CanRevert => Entries.Any(e => e.State.IsOutstanding());
 
+    /// <summary>Tout ce qui reste à traiter a changé depuis la correction : « Annuler » le vérifie encore, une annulation groupée ne le compte plus.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool IsOnlyChangedSince => CanRevert && Entries.Where(e => e.State.IsOutstanding()).All(e => e.State == EntryState.RevertSkipped);
+
     /// <summary>
     /// Séance faite par un autre compte du PC : le journal est commun à tout le PC. Séance sans compte noté, ou compte actuel
     /// illisible : on ne peut pas le savoir, faux.
@@ -138,6 +148,17 @@ public sealed class JournalSession
             if (RevertedAt is not null)
             {
                 return T("annulée");
+            }
+
+            // MAUS ou le PC s'est arrêté pendant l'écriture : la valeur est peut-être en place, seul « Annuler » le vérifie.
+            if (Entries.Any(e => e.State == EntryState.Pending))
+            {
+                return T("interrompue : à vérifier");
+            }
+
+            if (IsOnlyChangedSince)
+            {
+                return T("modifiée depuis");
             }
 
             return CanRevert ? T("active") : T("rien à annuler");

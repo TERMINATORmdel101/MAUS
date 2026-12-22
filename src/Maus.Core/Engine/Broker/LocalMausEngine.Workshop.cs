@@ -349,6 +349,10 @@ public sealed partial class LocalMausEngine
             SystemTool.RunAsync(SystemTool.PathOf(file), arguments, encoding, Line, cancellationToken);
         Task<int> Pnputil(IReadOnlyList<string> arguments) => Run("pnputil.exe", arguments, OemEncoding.Ansi);
 
+        // Sans le jeton de la demande : une carte retirée est redétectée même si l'interface se ferme entre les deux étapes.
+        Task<int> PnputilToTheEnd(IReadOnlyList<string> arguments) =>
+            SystemTool.RunAsync(SystemTool.PathOf("pnputil.exe"), arguments, OemEncoding.Ansi, Line, CancellationToken.None);
+
         try
         {
             switch (request.Kind)
@@ -393,6 +397,11 @@ public sealed partial class LocalMausEngine
                     if (!Confirmed(T("pilote graphique"), question, cancellationToken))
                     {
                         return new ToolOutcome(false, T("Action annulée : rien n'a changé."));
+                    }
+
+                    if (action == GraphicsDriverAction.Reinstall)
+                    {
+                        return await ReinstallAsync(gpu, folder, PnputilToTheEnd, Line).ConfigureAwait(false);
                     }
 
                     if (action is not (GraphicsDriverAction.Backup or GraphicsDriverAction.Remove))
@@ -450,6 +459,25 @@ public sealed partial class LocalMausEngine
             return new ToolOutcome(false, T("Le programme de Windows n'a pas pu démarrer : {0}", ex.Message));
         }
     }, cancellationToken);
+
+    /// <summary>
+    /// Retire puis redétecte la carte, jusqu'au bout. MAUS qui se ferme déjà : rien n'est retiré, car plus personne n'attendrait la
+    /// redétection.
+    /// </summary>
+    internal async Task<ToolOutcome> ReinstallAsync(DriverEntry gpu, string folder, Func<IReadOnlyList<string>, Task<int>> pnputil, Action<string> line)
+    {
+        Task<string> running;
+        try
+        {
+            running = ToTheEndAsync(() => GraphicsDriverActions.RunAsync(GraphicsDriverAction.Reinstall, gpu, folder, pnputil, line));
+        }
+        catch (OperationCanceledException)
+        {
+            return new ToolOutcome(false, T("Action annulée : rien n'a changé."));
+        }
+
+        return new ToolOutcome(true, await running.ConfigureAwait(false));
+    }
 
     /// <summary>
     /// Nom d'un dossier de sauvegarde : un seul élément de chemin, jamais une remontée ni un sous-dossier. Windows retire les points

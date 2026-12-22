@@ -255,14 +255,97 @@ public partial class App : Application
     {
         try
         {
-            s_singleInstance = new Mutex(true, @"Local\MAUS.FenetrePrincipale", out var first);
+            s_singleInstance = new Mutex(true, SingleInstanceLock, out var first);
             return first || TakeOverFromWindowlessInstance();
         }
         catch (UnauthorizedAccessException)
         {
-            // Verrou créé par un MAUS lancé en administrateur : ce MAUS-ci ne peut ni l'ouvrir ni le fermer.
-            Maus.Core.Platform.SingleInstance.BringExistingToFront();
+            return WaitForAdministratorInstance();
+        }
+    }
+
+    private const string SingleInstanceLock = @"Local\MAUS.FenetrePrincipale";
+
+    /// <summary>
+    /// Verrou créé par un MAUS lancé en administrateur : ce MAUS-ci ne peut ni l'ouvrir ni le fermer. Il ramène sa fenêtre devant ;
+    /// s'il n'en a pas, il attend sa fin quand il finit une opération, et sinon le dit : un lancement ne reste jamais sans réponse.
+    /// </summary>
+    private static bool WaitForAdministratorInstance()
+    {
+        // Le verrou disparaît avec l'autre MAUS : il se crée alors comme à une ouverture normale.
+        static bool TryCreateLock()
+        {
+            try
+            {
+                var created = new Mutex(true, SingleInstanceLock, out var first);
+                if (first)
+                {
+                    s_singleInstance = created;
+                    return true;
+                }
+
+                created.Dispose();
+                return false;
+            }
+            catch (UnauthorizedAccessException)
+            {
+                return false;
+            }
+        }
+
+        if (Maus.Core.Platform.SingleInstance.BringExistingToFront())
+        {
             return false;
+        }
+
+        // Il démarre ou il se termine peut-être : le même instant que pour un MAUS sans droits.
+        for (var i = 0; i < 12; i++)
+        {
+            Thread.Sleep(250);
+            if (TryCreateLock())
+            {
+                return true;
+            }
+        }
+
+        if (Maus.Core.Platform.SingleInstance.BringExistingToFront())
+        {
+            return false;
+        }
+
+        AppearanceManager.Apply(UserPreferences.Default);
+        if (Maus.Core.Platform.SingleInstance.IsAnotherFinishing() && WaitForFinishingInstance(TryCreateLock) is { } answer)
+        {
+            return answer;
+        }
+
+        Views.QuestionWindow.Inform("MAUS", Texts.T("Un autre MAUS, ouvert en administrateur, est en cours d'exécution, mais sans fenêtre : il démarre, ou il finit de se fermer. Rouvrez MAUS dans un instant. Si ce message revient, redémarrez le PC."), Views.QuestionTone.Warning);
+        return false;
+    }
+
+    /// <summary>Un MAUS fermé finit ce qu'il avait commencé : celui-ci le dit, attend et s'ouvre ensuite, sans jamais proposer de le fermer.</summary>
+    /// <returns><c>true</c> : verrou obtenu ; <c>false</c> : la personne a renoncé ; <c>null</c> : l'opération est finie, mais l'autre MAUS est toujours là.</returns>
+    private static bool? WaitForFinishingInstance(Func<bool> tryTakeLock)
+    {
+        var watch = new Maus.Core.Platform.FinishingWatch(tryTakeLock, () => Maus.Core.Platform.SingleInstance.IsAnotherFinishing());
+        var waited = Views.QuestionWindow.WaitWhile(
+            Texts.T("MAUS finit avant de se fermer"),
+            Texts.T("Le MAUS fermé il y a un instant termine ce qu'il avait commencé : une correction, une annulation ou la redétection d'une carte graphique. Celui-ci s'ouvrira tout seul dès que ce sera fini, en moins de deux minutes."),
+            Texts.T("Ne pas attendre"),
+            watch.KeepWaiting);
+        return watch.Taken ? true : waited ? null : false;
+    }
+
+    /// <summary>Le verrou de l'autre MAUS, s'il se libère à temps. Fermé sans l'avoir rendu, Windows le dit « abandonné » : il est à nous.</summary>
+    private static bool TryTakeLock(TimeSpan wait)
+    {
+        try
+        {
+            return s_singleInstance!.WaitOne(wait);
+        }
+        catch (AbandonedMutexException)
+        {
+            return true;
         }
     }
 
@@ -333,14 +416,7 @@ public partial class App : Application
         }
 
         // Il démarre ou il se termine peut-être : on lui laisse un instant avant de le dire bloqué.
-        try
-        {
-            if (s_singleInstance!.WaitOne(TimeSpan.FromSeconds(3)))
-            {
-                return true;
-            }
-        }
-        catch (AbandonedMutexException)
+        if (TryTakeLock(TimeSpan.FromSeconds(3)))
         {
             return true;
         }
@@ -352,21 +428,27 @@ public partial class App : Application
 
         // Tout début de l'ouverture : les préférences ne sont pas encore lues, le thème par défaut suffit pour cette question.
         AppearanceManager.Apply(UserPreferences.Default);
+        if (Maus.Core.Platform.SingleInstance.IsAnotherFinishing() && WaitForFinishingInstance(() => TryTakeLock(TimeSpan.Zero)) is { } answer)
+        {
+            return answer;
+        }
+
         if (!Views.QuestionWindow.Ask(Texts.T("Un autre MAUS est déjà ouvert"), Texts.T("Un autre MAUS est déjà en cours d'exécution, mais sans fenêtre : il est sans doute bloqué, et il peut empêcher la lecture de la mémoire. Le fermer et ouvrir celui-ci ?"), Views.QuestionTone.Warning, yesIsDefault: true))
         {
             return false;
         }
 
         Maus.Core.Platform.SingleInstance.CloseWindowlessOthers();
-        try
-        {
-            // Le MAUS fermé tenait ce verrou : Windows le rend « abandonné », il est alors à nous.
-            return s_singleInstance!.WaitOne(TimeSpan.FromSeconds(10));
-        }
-        catch (AbandonedMutexException)
-        {
-            return true;
-        }
+        return TryTakeLock(TimeSpan.FromSeconds(10));
+    }
+
+    /// <summary>Windows s'arrête, redémarre ou ferme la session : MAUS se ferme sans poser de question.</summary>
+    internal static bool WindowsIsEnding { get; private set; }
+
+    protected override void OnSessionEnding(SessionEndingCancelEventArgs e)
+    {
+        WindowsIsEnding = true;
+        base.OnSessionEnding(e);
     }
 
     /// <summary>
@@ -378,7 +460,7 @@ public partial class App : Application
         ArgumentNullException.ThrowIfNull(e);
 
         base.OnExit(e);
-        EngineHost.Close();
+        EngineHost.Close(WindowsIsEnding);
         PresentMonCapture.WaitForBackgroundStops(TimeSpan.FromSeconds(8));
         Environment.Exit(e.ApplicationExitCode);
     }

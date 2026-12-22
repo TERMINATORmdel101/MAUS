@@ -456,8 +456,13 @@ public sealed class SimpleHomeTests
         Assert.Contains("2 réparations faites.", texts);
         Assert.True(model.IsDoneGood);
         Assert.True(model.ShowConfetti);
+        Assert.DoesNotContain("nouveau contrôle", model.DoneText, StringComparison.Ordinal);
         Assert.Same(model.RetestCommand, buttons.Single(b => Equals(b.Content, "Refaire le test")).Command);
         Assert.Same(model.UndoCommand, buttons.Single(b => Equals(b.Content, "Annuler ces réparations")).Command);
+
+        // Une correction que MAUS ne proposait plus : ni faite, ni en échec, mais dite.
+        model.ShowDone(SimpleFamily.Repair, 2, 0, canUndo: true, leftOut: 1);
+        Assert.Equal("2 réparations faites." + Environment.NewLine + "1 correction n'a pas été appliquée : le nouveau contrôle ne la propose plus.", model.DoneText);
 
         // Une correction a échoué : « C'est terminé », et l'échec est dit.
         model.ShowDone(SimpleFamily.Optimize, 1, 1, canUndo: true);

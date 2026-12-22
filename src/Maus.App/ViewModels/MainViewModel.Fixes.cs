@@ -263,6 +263,15 @@ public sealed partial class MainViewModel
     internal Task ApplyAsync() => ApplyCoreAsync(confirmedOnSheet: false);
 
     /// <summary>
+    /// Ce qu'il faut lire avant d'accepter une correction. MAUS lancé en administrateur n'a pas de moteur séparé, donc pas la seconde
+    /// question de ce moteur : son texte est montré ici. Avec un moteur séparé, c'est lui qui la pose ; elle ne serait que lue deux fois.
+    /// </summary>
+    private static string? WarningOf(PlannedChange change) =>
+        change.EngineQuestion is null || EngineHost.OnDemand is not null ? change.Warning
+            : change.Warning is null ? change.EngineQuestion
+            : change.Warning + Environment.NewLine + change.EngineQuestion;
+
+    /// <summary>
     /// Applique les corrections cochées. <paramref name="confirmedOnSheet"/> : la personne vient de confirmer sur la feuille cochée
     /// de l'accueil simple, qui dit déjà tout ce que dit la fenêtre « Appliquer les corrections ? » ; cette fenêtre n'est alors pas
     /// montrée une seconde fois (décision du porteur, 12/12/2026). Tout le reste est inchangé : point de restauration, questions du
@@ -276,7 +285,7 @@ public sealed partial class MainViewModel
             return;
         }
 
-        var warnings = selected.Where(c => c.Warning is not null).Select(c => "• " + T("{0} : {1}", c.Title, c.Warning)).ToList();
+        var warnings = selected.Select(c => (c.Title, Warning: WarningOf(c))).Where(c => c.Warning is not null).Select(c => "• " + T("{0} : {1}", c.Title, c.Warning)).ToList();
         var message = new StringBuilder()
             .AppendLine(Plural(selected.Count, T("MAUS va appliquer {0} correction."), T("MAUS va appliquer {0} corrections.")))
             .AppendLine();
@@ -330,7 +339,9 @@ public sealed partial class MainViewModel
             var scoreBefore = Score;
             var ids = selected.Select(c => c.Id).ToList();
             var options = new ApplyOptions { CreateRestorePoint = CreateRestorePoint, EnableProtectionIfNeeded = EnableProtection };
+            ForgetJournalReading();
             var result = await Engine.ApplyAsync(ids, options, CancellationToken.None);
+            _untouchedReading = false;
 
             // Protection simplement coupée : le bon choix est proposé avant de renoncer au point de restauration.
             if (result.Blocked && result.RestorePoint is { Status: RestorePointStatus.ProtectionDisabled } &&
@@ -355,8 +366,17 @@ public sealed partial class MainViewModel
                 return;
             }
 
+            // Le moteur refait son plan avant d'appliquer : ce qu'il ne propose plus n'a pas été touché, et le compte rendu le nomme.
+            var answered = result.Changes.Select(c => c.ChangeId).ToHashSet(StringComparer.Ordinal);
+            var leftOut = selected.Where(c => !answered.Contains(c.Id)).ToList();
+            result = result with
+            {
+                Changes = [.. result.Changes, .. leftOut.Select(c => new ChangeOutcome(c.Id, c.Title, ChangeStatus.Skipped, T("Le nouveau contrôle ne la propose plus : elle n'a pas été appliquée.")))],
+            };
+
             // Verify, second niveau : un nouvel audit relit l'état effectif (une stratégie peut être ignorée sur Famille).
             SetApplyStep(3);
+            _onlyVerifying = true;
             FixReport = T("Corrections faites. Vérification par un nouvel audit…");
 
             // Audit de vérification en échec : les résultats affichés sont encore ceux d'AVANT les corrections. Les comparer
@@ -379,7 +399,7 @@ public sealed partial class MainViewModel
                 }
             }
 
-            _lastApplied = new AppliedSession(before, result.Session, verified);
+            _lastApplied = new AppliedSession(before, result.Session, verified, leftOut.Count);
             NotifyJourney();
             NeedsExplorerRestart = verified.Any(v => v.Outcome.Status == ChangeStatus.Applied && v.Outcome.Effect == ChangeEffect.ExplorerRestart);
             FixReport = Describe(result, verified, verificationFailed: !audited);
@@ -402,12 +422,13 @@ public sealed partial class MainViewModel
 
             if (!IsLimitedAudit)
             {
-                await RefreshJournalUnlessEngineStoppedAsync();
+                await TryRefreshJournalAsync();
             }
         }
         catch (Maus.Core.Engine.Broker.EngineDeclinedException declined)
         {
             SetApplyStep(0);
+            KeepReadingIfUntouched();
             FixReport = declined.Message;
         }
         catch (Exception ex)
@@ -418,7 +439,15 @@ public sealed partial class MainViewModel
         }
         finally
         {
+            // Correction interrompue ou bloquée : si le moteur répond encore, l'Historique dit ce que le journal contient vraiment.
+            // Audit de vérification sans droits : le moteur s'est arrêté, rien n'est redemandé et le journal reste « pas encore lu ».
+            if (!_journalRead && !IsLimitedAudit)
+            {
+                await TryRefreshJournalAsync();
+            }
+
             IsApplying = false;
+            _onlyVerifying = false;
         }
     }
 
@@ -597,7 +626,7 @@ public sealed partial class MainViewModel
     public bool HasRestartPending => IsRestartStillDue(_restartPendingSince, LastBoot);
 
     public string RestartPendingNote => _restartPendingSince is { } since
-        ? T("Redémarrage à faire : les corrections du {0} ne prennent tout leur effet qu'après un redémarrage du PC. Jusque-là, un audit peut les dire confirmées alors que l'effet n'est pas encore là.", since.ToLocalTime().ToString("d", Culture))
+        ? T("Redémarrage à faire : les corrections ou annulations du {0} ne prennent tout leur effet qu'après un redémarrage du PC. Jusque-là, ce que dit un audit peut ne pas correspondre à l'effet réel.", since.ToLocalTime().ToString("d", Culture))
         : string.Empty;
 
     private DateTimeOffset? _restartPendingSince = AppearanceManager.Current.RestartPendingSince;
@@ -621,6 +650,20 @@ public sealed partial class MainViewModel
         }).Forget("rappel de redémarrage : enregistrement");
     }
 
+    /// <summary>
+    /// Après une annulation : le rappel s'efface si le journal, relu en entier, ne contient plus rien qui attende un redémarrage.
+    /// Journal non relu, ou en partie seulement, ou annulation qui demande elle-même un redémarrage : le rappel reste.
+    /// </summary>
+    private void ForgetRestartIfUndone(IReadOnlyList<RevertOutcome> undone)
+    {
+        if (undone.Count > 0 && RevertNeeds.Of(undone, LastBoot).Effect != ChangeEffect.Restart
+            && _restartPendingSince is not null && _journalRead && _journalListing is { Unreadable: 0, Untrusted: 0 }
+            && !RevertNeeds.RestartStillDue(Sessions.Select(s => s.Session), LastBoot))
+        {
+            RememberRestart(null);
+        }
+    }
+
     /// <summary>À l'ouverture : le PC a redémarré depuis, plus rien à rappeler.</summary>
     private void ForgetRestartIfDone()
     {
@@ -641,7 +684,13 @@ public sealed partial class MainViewModel
 
         if (result.Blocked)
         {
-            return text.Append(result.BlockedReason).ToString();
+            text.AppendLine(result.BlockedReason);
+            foreach (var outcome in result.Changes)
+            {
+                text.Append(CultureInfo.InvariantCulture, $"• [{Labels.Of(outcome.Status)}] ").AppendLine(T("{0} : {1}", outcome.Title, outcome.Message));
+            }
+
+            return text.ToString().TrimEnd();
         }
 
         var byId = verified.ToDictionary(v => v.Outcome.ChangeId, StringComparer.Ordinal);
@@ -690,7 +739,8 @@ public sealed partial class MainViewModel
     }
 
     /// <summary>Dernière séance appliquée pendant cette ouverture de MAUS, pour le rapport avant/après.</summary>
-    private sealed record AppliedSession(AuditReport Before, JournalSession? Session, IReadOnlyList<VerifiedOutcome> Verified);
+    /// <param name="LeftOut">Corrections choisies que le moteur ne proposait plus au moment d'appliquer.</param>
+    private sealed record AppliedSession(AuditReport Before, JournalSession? Session, IReadOnlyList<VerifiedOutcome> Verified, int LeftOut);
 }
 
 /// <summary>Bouton de profil en un clic.</summary>

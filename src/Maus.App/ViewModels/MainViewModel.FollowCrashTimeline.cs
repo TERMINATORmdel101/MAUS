@@ -137,7 +137,7 @@ public sealed partial class MainViewModel
         {
             if (await BrowseJournalIfRunningAsync() is { } listing)
             {
-                return new CrashTimelineJournal(listing.Sessions, listing.Unreadable);
+                return new CrashTimelineJournal(listing.Sessions, listing.Unreadable + listing.Untrusted);
             }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or EngineException)
@@ -147,7 +147,7 @@ public sealed partial class MainViewModel
 
         // Moteur arrêté : le relire demanderait une autorisation. Ce que l'Historique a déjà lu reste valable.
         return _journalRead && _journalNotice is null
-            ? new CrashTimelineJournal(Sessions.Select(s => s.Session).ToList())
+            ? new CrashTimelineJournal(Sessions.Select(s => s.Session).ToList(), _journalListing?.Untrusted ?? 0)
             : CrashTimelineJournal.WithoutRights;
     }
 }

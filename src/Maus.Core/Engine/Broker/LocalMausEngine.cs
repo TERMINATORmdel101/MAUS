@@ -17,6 +17,12 @@ public sealed partial class LocalMausEngine : IMausEngine
     private readonly IPreferencesStore _preferences;
     private readonly IJournalStore _journal;
     private readonly SemaphoreSlim _gate = new(1, 1);
+
+    /// <summary>MAUS se ferme (<see cref="FinishBeforeClosing"/>) : plus aucune correction ne commence.</summary>
+    private readonly CancellationTokenSource _closing = new();
+
+    /// <summary>Opérations en cours qui ne se coupent pas : corrections, annulation, retrait puis redétection d'une carte graphique.</summary>
+    private readonly List<Task> _unfinished = [];
     private AuditContext? _context;
     private IReadOnlyList<ModuleResult> _results = [];
 
@@ -150,7 +156,10 @@ public sealed partial class LocalMausEngine : IMausEngine
         ArgumentNullException.ThrowIfNull(changeIds);
         ArgumentNullException.ThrowIfNull(options);
 
-        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        // Fermeture de MAUS ou demande abandonnée : la correction commencée va au bout, les suivantes ne sont pas faites.
+        using var link = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _closing.Token);
+        var stop = link.Token;
+        await _gate.WaitAsync(stop).ConfigureAwait(false);
         try
         {
             if (_context is not { } audited)
@@ -160,7 +169,7 @@ public sealed partial class LocalMausEngine : IMausEngine
 
             // Les corrections sont reprises dans le plan du moteur : un identifiant inconnu est ignoré, jamais inventé.
             var wanted = new HashSet<string>(changeIds, StringComparer.Ordinal);
-            return await Task.Run(() =>
+            return await ToTheEndAsync(() =>
             {
                 var context = audited.WithPreferences(_preferences.Load());
                 _context = context;
@@ -168,13 +177,16 @@ public sealed partial class LocalMausEngine : IMausEngine
 
                 // Questions écrites par le moteur d'après son propre plan, jamais d'après un texte reçu de l'interface.
                 var questions = selected.Where(c => c.EngineQuestion is not null).Select(c => c.EngineQuestion!).ToList();
-                if (questions.Count > 0 && !Confirmed(T("logiciel de sécurité au démarrage"), string.Join(Environment.NewLine, questions), cancellationToken))
+                if (questions.Count > 0 && !Confirmed(T("logiciel de sécurité au démarrage"), string.Join(Environment.NewLine, questions), stop))
                 {
                     return ApplyResult.Block(T("Réponse Non dans la fenêtre du moteur : aucune correction n'a été appliquée."));
                 }
 
-                return new FixEngine(_createFixContext(context)).Apply(selected, options);
-            }, cancellationToken).ConfigureAwait(false);
+                var fixes = new FixEngine(_createFixContext(context));
+                return selected.Count == 0 && wanted.Count > 0 && fixes.GetBlockingReason() is null
+                    ? ApplyResult.Block(T("Aucune correction n'a été appliquée : le nouveau contrôle ne propose plus celles que vous avez choisies. Relancez l'audit pour mettre la liste à jour."))
+                    : fixes.Apply(selected, options, stop);
+            }, stop).ConfigureAwait(false);
         }
         finally
         {
@@ -202,7 +214,8 @@ public sealed partial class LocalMausEngine : IMausEngine
         try
         {
             // Une valeur sensible n'est remise qu'après un « Oui » dans la fenêtre du moteur, qui la montre telle qu'elle est journalisée.
-            return await Task.Run(() => new FixEngine(_createFixContext(_context ?? _createContext())).Revert(
+            // Aucun jeton pour l'annulation elle-même : arrêtée au milieu, elle laisserait une correction à moitié défaite.
+            return await ToTheEndAsync(() => new FixEngine(_createFixContext(_context ?? _createContext())).Revert(
                 sessionId, force, changeId, sensitive => Confirmed(T("annulation sensible"), SensitiveSettings.Question(sensitive), cancellationToken)), cancellationToken).ConfigureAwait(false);
         }
         finally
@@ -283,10 +296,61 @@ public sealed partial class LocalMausEngine : IMausEngine
     private string ModuleNames(IEnumerable<string> ids) =>
         string.Join(", ", ids.Select(id => _audit.Modules.FirstOrDefault(m => m.Id == id)?.Title ?? T("module inconnu")).Distinct(StringComparer.Ordinal));
 
+    /// <summary>
+    /// MAUS lancé en administrateur se ferme : son moteur vit dans le même processus, qui ne doit pas s'arrêter au milieu d'une
+    /// écriture. La correction commencée va au bout et les suivantes ne sont pas faites ; une annulation, ou une carte graphique
+    /// retirée, va au bout elle aussi. L'attente est bornée, comme pour le moteur séparé (<see cref="EngineServer.DrainTimeout"/>).
+    /// </summary>
+    /// <returns><c>false</c> si une opération est toujours en cours après <paramref name="limit"/>.</returns>
+    public bool FinishBeforeClosing(TimeSpan limit)
+    {
+        _closing.Cancel();
+        Task[] running;
+        lock (_unfinished)
+        {
+            running = [.. _unfinished];
+        }
+
+        try
+        {
+            return Task.WaitAll(running, limit);
+        }
+        catch (AggregateException)
+        {
+            // Une opération en échec est finie : son erreur est allée à qui l'attendait.
+            return running.All(task => task.IsCompleted);
+        }
+    }
+
+    /// <summary>
+    /// Commence une opération que la fermeture de MAUS doit laisser finir (<see cref="FinishBeforeClosing"/>). Sous un seul verrou :
+    /// ou bien la fermeture la voit et l'attend, ou bien elle ne commence pas.
+    /// </summary>
+    /// <exception cref="OperationCanceledException">MAUS se ferme déjà : rien n'a commencé.</exception>
+    private Task<TResult> ToTheEndAsync<TResult>(Func<TResult> operation, CancellationToken cancellationToken = default) =>
+        ToTheEndAsync(() => Task.FromResult(operation()), cancellationToken);
+
+    private Task<TResult> ToTheEndAsync<TResult>(Func<Task<TResult>> operation, CancellationToken cancellationToken = default)
+    {
+        lock (_unfinished)
+        {
+            if (_closing.IsCancellationRequested)
+            {
+                throw new OperationCanceledException();
+            }
+
+            var running = Task.Run(operation, cancellationToken);
+            _unfinished.RemoveAll(task => task.IsCompleted);
+            _unfinished.Add(running);
+            return running;
+        }
+    }
+
     public void Dispose()
     {
         DisposeWorkshop();
         _gate.Dispose();
+        _closing.Dispose();
     }
 
     private PreferencesState State(UserPreferences preferences) =>

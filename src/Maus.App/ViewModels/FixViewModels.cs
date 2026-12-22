@@ -154,10 +154,15 @@ public sealed class SessionViewModel
         {
             var applied = Session.Entries.Count(e => e.State is EntryState.Applied);
             var reverted = Session.Entries.Count(e => e.State is EntryState.Reverted);
+            var interrupted = Session.Entries.Count(e => e.State is EntryState.Pending);
+            var changedSince = Session.Entries.Count(e => e.State is EntryState.RevertSkipped);
             var point = Session.RestorePoint is { } rp
                 ? T("point de restauration n° {0}", rp.SequenceNumber)
                 : T("sans point de restauration");
-            return Plural(applied, T("{0} valeur en place"), T("{0} valeurs en place")) + ", " + Plural(reverted, T("{0} restaurée"), T("{0} restaurées")) + " · " + point;
+            return Plural(applied, T("{0} valeur en place"), T("{0} valeurs en place")) + ", " + Plural(reverted, T("{0} restaurée"), T("{0} restaurées"))
+                + (interrupted == 0 ? string.Empty : ", " + T("{0} à vérifier", interrupted))
+                + (changedSince == 0 ? string.Empty : ", " + Plural(changedSince, T("{0} modifiée depuis"), T("{0} modifiées depuis")))
+                + " · " + point;
         }
     }
 }
@@ -204,7 +209,7 @@ public sealed class SessionChangeViewModel
 
     public string? Note => WaitsForItsAccount
         ? T("Séance faite par un autre compte : ce réglage est dans son profil. Ouvrez MAUS depuis ce compte pour l'annuler.")
-        : _entries.Select(e => e.EffectNote).FirstOrDefault(n => n is not null);
+        : _entries.Where(e => e.State != EntryState.Reverted).Select(e => e.EffectNote).FirstOrDefault(n => n is not null);
 
     public bool HasNote => Note is not null;
 

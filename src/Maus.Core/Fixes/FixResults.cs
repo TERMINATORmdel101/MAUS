@@ -68,9 +68,59 @@ public enum RevertStatus
     WrongAccount,
 }
 
-public sealed record RevertOutcome(string ChangeId, string Title, string Setting, RevertStatus Status, string Message);
+/// <param name="Effect">Quand la correction prenait effet ; <c>null</c> si la séance ne l'a pas noté.</param>
+/// <param name="WrittenAt">Quand la correction a été écrite.</param>
+public sealed record RevertOutcome(string ChangeId, string Title, string Setting, RevertStatus Status, string Message, ChangeEffect? Effect = null, DateTimeOffset? WrittenAt = null);
 
 public sealed record RevertResult(JournalSession? Session, IReadOnlyList<RevertOutcome> Entries, string? Error = null)
 {
     public bool Completed => Error is null && Entries.All(e => e.Status is RevertStatus.Reverted or RevertStatus.Skipped);
+}
+
+/// <summary>Ce qu'il reste à faire pour qu'une annulation prenne tout son effet, d'après les seules valeurs vraiment remises.</summary>
+/// <param name="Effect">Action la plus lourde demandée (redémarrage, déconnexion…).</param>
+/// <param name="Explorer">Une partie de l'annulation se verra après un redémarrage de l'Explorateur.</param>
+/// <param name="Unknown">Au moins une valeur remise vient d'une séance qui n'avait pas noté son effet.</param>
+public sealed record RevertNeeds(ChangeEffect Effect, bool Explorer, bool Unknown)
+{
+    /// <param name="lastBoot">
+    /// Dernier démarrage du PC : une correction qui demandait un redémarrage, écrite depuis, n'avait pas encore agi. L'annuler n'en demande donc pas.
+    /// </param>
+    public static RevertNeeds Of(IEnumerable<RevertOutcome> outcomes, DateTimeOffset lastBoot)
+    {
+        var effects = outcomes
+            .Where(o => o.Status == RevertStatus.Reverted)
+            .Select(o => o.Effect == ChangeEffect.Restart && o.WrittenAt > lastBoot ? ChangeEffect.Immediate : o.Effect)
+            .ToList();
+        return new(
+            effects.Select(e => e ?? ChangeEffect.Immediate).DefaultIfEmpty(ChangeEffect.Immediate).Max(),
+            effects.Contains(ChangeEffect.ExplorerRestart),
+            effects.Contains(null));
+    }
+
+    /// <summary>La phrase à ajouter au compte rendu ; <c>null</c> s'il n'y a rien à faire.</summary>
+    public string? Text
+    {
+        get
+        {
+            var known = Effect switch
+            {
+                ChangeEffect.Restart => T("Redémarrez le PC pour que l'annulation prenne tout son effet."),
+                ChangeEffect.SignOut => T("Fermez puis rouvrez votre session pour que l'annulation prenne tout son effet."),
+                ChangeEffect.ExplorerRestart => T("Une partie de l'annulation se verra après un redémarrage de l'Explorateur de Windows."),
+                _ => null,
+            };
+            return !Unknown || Effect == ChangeEffect.Restart
+                ? known
+                : (known is null ? string.Empty : known + Environment.NewLine) + T("Un redémarrage du PC peut être nécessaire pour que l'annulation prenne tout son effet.");
+        }
+    }
+
+    /// <summary>
+    /// D'après le journal, un redémarrage est encore attendu : une correction écrite depuis le démarrage est toujours là, ou une
+    /// correction plus ancienne a été annulée depuis. Un effet qui n'a pas été noté compte comme un redémarrage attendu.
+    /// </summary>
+    public static bool RestartStillDue(IEnumerable<JournalSession> sessions, DateTimeOffset lastBoot) =>
+        sessions.Any(s => s.Entries.Any(e => e.Effect is null or ChangeEffect.Restart
+            && ((e.AppliedAt ?? s.CreatedAt) > lastBoot ? e.State.IsOutstanding() : e.State == EntryState.Reverted && e.RevertedAt > lastBoot)));
 }

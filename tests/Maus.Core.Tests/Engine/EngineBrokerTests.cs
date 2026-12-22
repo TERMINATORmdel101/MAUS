@@ -142,6 +142,7 @@ public sealed class EngineBrokerTests
             // Le moteur reprend les corrections dans son propre plan : un identifiant qu'il ne propose pas n'écrit rien.
             var applied = await remote.ApplyAsync(["M06.inventee"], new ApplyOptions { CreateRestorePoint = false }, CancellationToken.None);
             Assert.Empty(applied.Changes);
+            Assert.Contains("ne propose plus celles que vous avez choisies", applied.BlockedReason, StringComparison.Ordinal);
             Assert.Equal(1, registry.GetDword(RegistryHive.CurrentUser, Advanced, "ShowTaskViewButton"));
 
             await Assert.ThrowsAsync<EngineException>(() => remote.LoadSessionAsync(@"..\..\Windows\win.ini", CancellationToken.None));

@@ -137,6 +137,7 @@ public sealed class SimpleHomeViewModel : ObservableObject
     private SimpleFamily _doneFamily;
     private int _doneCount;
     private int _failedCount;
+    private int _leftOutCount;
     private bool _canUndo;
     private bool _needsPermission = true;
     private bool _canStop;
@@ -492,9 +493,14 @@ public sealed class SimpleHomeViewModel : ObservableObject
     /// <summary>« C'est fait » seulement si tout a réussi ; sinon « C'est terminé ».</summary>
     public string DoneTitle => _failedCount > 0 || _doneCount == 0 ? T("C'est terminé") : T("C'est fait");
 
-    public string DoneText => _doneFamily == SimpleFamily.Repair
+    public string DoneText => (_doneFamily == SimpleFamily.Repair
         ? Plural(DoneCount, T("{0} réparation faite."), T("{0} réparations faites."))
-        : Plural(DoneCount, T("{0} optimisation faite."), T("{0} optimisations faites."));
+        : Plural(DoneCount, T("{0} optimisation faite."), T("{0} optimisations faites.")))
+        + (_leftOutCount > 0 ? Environment.NewLine + LeftOutText(_leftOutCount) : string.Empty);
+
+    /// <summary>Corrections choisies que MAUS ne proposait plus au moment d'appliquer : ni faites, ni en échec, mais dites.</summary>
+    internal static string LeftOutText(int count) =>
+        Plural(count, T("{0} correction n'a pas été appliquée : le nouveau contrôle ne la propose plus."), T("{0} corrections n'ont pas été appliquées : le nouveau contrôle ne les propose plus."));
 
     public string FailedText => _doneFamily == SimpleFamily.Repair
         ? Plural(FailedCount, T("{0} réparation n'a pas pu être faite."), T("{0} réparations n'ont pas pu être faites."))
@@ -580,11 +586,12 @@ public sealed class SimpleHomeViewModel : ObservableObject
     public void ReportWork(double percent) => Progress = Math.Clamp(percent, 0, 100);
 
     /// <summary>La fin : combien de corrections ont été faites, combien ont échoué, et si on peut les annuler.</summary>
-    public void ShowDone(SimpleFamily family, int done, int failed, bool canUndo)
+    public void ShowDone(SimpleFamily family, int done, int failed, bool canUndo, int leftOut = 0)
     {
         _doneFamily = family;
         _doneCount = Math.Max(0, done);
         _failedCount = Math.Max(0, failed);
+        _leftOutCount = Math.Max(0, leftOut);
         _canUndo = canUndo && done > 0;
         Refresh(nameof(DoneCount), nameof(FailedCount), nameof(DoneTitle), nameof(DoneText), nameof(FailedText), nameof(HasFailed), nameof(IsDoneGood), nameof(ShowConfetti), nameof(UndoText), nameof(CanUndo));
         Step = SimpleStep.Done;

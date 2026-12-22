@@ -304,7 +304,7 @@ public sealed class WindowsDirectoryProtector : IDirectoryProtector
         }
     }
 
-    private static void Protect(string directory)
+    private void Protect(string directory)
     {
         var info = new DirectoryInfo(directory);
         try
@@ -329,6 +329,7 @@ public sealed class WindowsDirectoryProtector : IDirectoryProtector
                     Directory.Move(directory, directory + ".douteux-" + Guid.NewGuid().ToString("N"));
                     Diagnostics.Breadcrumbs.Add("dossier protégé : dossier d'un autre compte mis de côté");
                     CreateReserved(new DirectoryInfo(directory));
+                    NoteSetAside(directory);
                     return;
                 }
 
@@ -345,8 +346,21 @@ public sealed class WindowsDirectoryProtector : IDirectoryProtector
         }
     }
 
+    /// <summary>Dit à l'Historique que le dossier d'avant a été mis de côté. Sans cette note, la protection reste entière.</summary>
+    private void NoteSetAside(string directory)
+    {
+        try
+        {
+            SetAsideNote.Write(directory, DateTimeOffset.Now, ProtectFile);
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or IOException or JournalUnsafeException)
+        {
+            Diagnostics.Breadcrumbs.Add("dossier protégé : mise de côté non notée (" + ex.GetType().Name + ")");
+        }
+    }
+
     private static JournalUnsafeException NotReserved(string directory) =>
-        new(T("Le dossier {0} n'a pas pu être réservé aux administrateurs : MAUS refuse de s'en servir. Supprimez-le puis relancez MAUS.", directory));
+        new(T("Le dossier {0} n'a pas pu être réservé aux administrateurs : MAUS refuse de s'en servir. Renommez-le, sans le supprimer, puis relancez MAUS.", directory));
 
     /// <summary>Crée le dossier réservé, puis relit ses droits : un autre programme a pu le créer juste avant.</summary>
     private static void CreateReserved(DirectoryInfo info)

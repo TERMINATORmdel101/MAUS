@@ -19,6 +19,48 @@ public sealed class SmallViewModelsTests
         Assert.Contains("le PC a gelé ou redémarré", WorkshopViewModel.DescribeCrash(trace, started.AddHours(1)), StringComparison.Ordinal);
     }
 
+    private static Maus.Core.Fixes.JournalSession SessionWith(params Maus.Core.Fixes.EntryState[] states) => new()
+    {
+        Id = "s",
+        CreatedAt = DateTimeOffset.Now,
+        Entries =
+        [
+            .. states.Select((state, i) => new Maus.Core.Fixes.JournalEntry
+            {
+                ChangeId = "M06." + i,
+                ModuleId = "M06",
+                ChangeTitle = "Correction " + i,
+                Key = Maus.Core.Fixes.SettingKey.Registry("HKCU", @"Software\Essai", "Valeur" + i),
+                State = state,
+                EffectNote = "effet après redémarrage",
+            }),
+        ],
+    };
+
+    [Fact]
+    public void An_interrupted_session_says_so_and_counts_the_value_to_check()
+    {
+        var row = new SessionViewModel(SessionWith(Maus.Core.Fixes.EntryState.Applied, Maus.Core.Fixes.EntryState.Applied, Maus.Core.Fixes.EntryState.Pending), (_, _) => Task.CompletedTask);
+
+        Assert.Contains("interrompue", row.Session.StateLabel, StringComparison.Ordinal);
+        Assert.Contains("interrompue", row.Header, StringComparison.Ordinal);
+        Assert.StartsWith("2 valeurs en place, 0 restaurée, 1 à vérifier", row.Summary, StringComparison.Ordinal);
+        Assert.True(row.CanRevert);
+
+        var plain = new SessionViewModel(SessionWith(Maus.Core.Fixes.EntryState.Applied), (_, _) => Task.CompletedTask);
+        Assert.Equal("active", plain.Session.StateLabel);
+        Assert.DoesNotContain("vérifier", plain.Summary, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void An_undone_fix_no_longer_carries_the_note_about_its_effect()
+    {
+        var rows = new SessionViewModel(SessionWith(Maus.Core.Fixes.EntryState.Applied, Maus.Core.Fixes.EntryState.Reverted), (_, _) => Task.CompletedTask).Changes;
+
+        Assert.True(rows[0].HasNote);
+        Assert.False(rows[1].HasNote);
+    }
+
     [Fact]
     public void The_usb_test_never_promises_that_existing_files_are_safe_and_asks_about_them()
     {

@@ -110,27 +110,15 @@ public partial class MainWindow : Window
     }
 
     /// <summary>
-    /// Fermer pendant des corrections couperait une écriture en cours : on demande d'abord. Pas de refus pur et simple, une
-    /// écriture bloquée ne doit pas rendre MAUS impossible à fermer ; l'écriture interrompue reste annulable dans l'Historique.
+    /// Fermer pendant une opération longue demande d'abord (<see cref="ViewModels.MainViewModel.ClosingQuestions"/>). Pas de
+    /// refus pur et simple : une écriture bloquée ne doit pas rendre MAUS impossible à fermer.
     /// </summary>
     protected override void OnClosing(CancelEventArgs e)
     {
         ArgumentNullException.ThrowIfNull(e);
 
-        if (DataContext is ViewModels.MainViewModel { IsWriting: true }
-            && !Views.QuestionWindow.Ask(T("Fermer MAUS ?"), T("Des corrections sont en cours d'écriture. Fermer maintenant peut laisser une correction à moitié faite ; elle restera annulable dans l'Historique au prochain lancement.") + Environment.NewLine + Environment.NewLine + T("Fermer quand même ?"), Views.QuestionTone.Warning))
-        {
-            e.Cancel = true;
-        }
-
-        if (!e.Cancel && Views.ToolWindow.IsRunning
-            && !Views.QuestionWindow.Ask(T("Fermer MAUS ?"), T("Un outil de Windows travaille encore (réparation ou pilote). Si vous fermez MAUS, la suite ne sera pas lancée et son résultat ne s'affichera plus. Fermer quand même ?"), Views.QuestionTone.Warning))
-        {
-            e.Cancel = true;
-        }
-
-        if (!e.Cancel && DataContext is ViewModels.MainViewModel point && (point.IsCreatingRestorePoint || point.Workshop.IsCreatingRestorePoint)
-            && !Views.QuestionWindow.Ask(T("Fermer MAUS ?"), T("Un point de restauration est en cours de création. Si vous fermez MAUS, vous ne saurez pas s'il a réussi. Fermer quand même ?"), Views.QuestionTone.Warning))
+        if (DataContext is ViewModels.MainViewModel busy
+            && busy.ClosingQuestions(App.WindowsIsEnding).Any(question => !Views.QuestionWindow.Ask(T("Fermer MAUS ?"), question, Views.QuestionTone.Warning)))
         {
             e.Cancel = true;
         }

@@ -33,6 +33,63 @@ public class SingleInstanceTests
     }
 
     [Fact]
+    public void An_instance_that_finishes_its_work_is_known_until_it_is_done()
+    {
+        var name = @"Local\MAUS.Essai." + Guid.NewGuid().ToString("N");
+        Assert.False(SingleInstance.IsAnotherFinishing(name));
+
+        using (SingleInstance.AnnounceFinishing(name))
+        {
+            Assert.True(SingleInstance.IsAnotherFinishing(name));
+        }
+
+        Assert.False(SingleInstance.IsAnotherFinishing(name));
+    }
+
+    private sealed class Clock : TimeProvider
+    {
+        public TimeSpan Elapsed { get; set; }
+
+        public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+
+        public override long GetTimestamp() => Elapsed.Ticks;
+    }
+
+    [Fact]
+    public void The_next_instance_waits_as_long_as_the_work_lasts_then_a_short_time_for_the_exit()
+    {
+        var clock = new Clock();
+        var (finishing, free) = (true, false);
+        var watch = new FinishingWatch(() => free, () => finishing, clock);
+
+        Assert.True(watch.KeepWaiting());
+        clock.Elapsed = TimeSpan.FromSeconds(90);
+        Assert.True(watch.KeepWaiting());
+
+        // Fini : quelques secondes de plus pour que le processus s'arrête.
+        finishing = false;
+        Assert.True(watch.KeepWaiting());
+        clock.Elapsed += FinishingWatch.ExitTime / 2;
+        Assert.True(watch.KeepWaiting());
+        clock.Elapsed += FinishingWatch.ExitTime;
+        Assert.False(watch.KeepWaiting());
+        Assert.False(watch.Taken);
+    }
+
+    [Fact]
+    public void The_next_instance_opens_as_soon_as_the_other_one_is_gone()
+    {
+        var free = false;
+        var watch = new FinishingWatch(() => free, () => true);
+        Assert.True(watch.KeepWaiting());
+
+        free = true;
+
+        Assert.False(watch.KeepWaiting());
+        Assert.True(watch.Taken);
+    }
+
+    [Fact]
     public void An_unrelated_program_is_ignored()
     {
         Assert.False(SingleInstance.IsOtherInterface(200, "MAUS2", Current, "MAUS"));

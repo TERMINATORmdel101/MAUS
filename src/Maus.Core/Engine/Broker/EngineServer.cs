@@ -371,7 +371,8 @@ public sealed partial class EngineServer(IMausEngine engine, string pipeName, in
             using var writer = new SerialWriter(pipe, key, request.Sequence);
 
             // L'interface a abandonné la demande : ce qui peut encore s'arrêter s'arrête. Une écriture commencée va au bout :
-            // Apply et Revert ne regardent ce jeton qu'avant leur Task.Run, et cesser d'attendre un outil de Windows ne le tue pas.
+            // Apply ne regarde ce jeton qu'entre deux corrections, Revert qu'avant de commencer, et cesser d'attendre un outil
+            // de Windows ne le tue pas.
             using var scope = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             var leaving = CancelWhenClientLeavesAsync(pipe, scope);
             try

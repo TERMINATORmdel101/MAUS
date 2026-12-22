@@ -27,17 +27,26 @@ public static class EngineHost
 
     /// <summary>
     /// Fin de MAUS : le moteur rend ce qu'il tient (mesure de latence, capteurs). L'attente est bornée : une bibliothèque de
-    /// capteurs bloquée ne doit jamais garder le processus en vie sans fenêtre.
+    /// capteurs bloquée ne doit jamais garder le processus en vie sans fenêtre. MAUS lancé en administrateur : la correction ou
+    /// l'annulation commencée finit d'abord, avec la même limite que le moteur séparé.
     /// </summary>
-    internal static void Close()
+    /// <param name="windowsIsEnding">Windows s'arrête : il ne laisse que quelques secondes, l'attente reste courte.</param>
+    internal static void Close(bool windowsIsEnding = false)
     {
         if (s_current is not { } engine)
         {
             return;
         }
 
+        // Un MAUS rouvert pendant ce temps attend la fin au lieu de proposer de fermer celui-ci.
+        using var finishing = engine is LocalMausEngine ? Maus.Core.Platform.SingleInstance.AnnounceFinishing() : null;
         try
         {
+            if (engine is LocalMausEngine local && !local.FinishBeforeClosing(TimeSpan.FromSeconds(windowsIsEnding ? 6 : 90)))
+            {
+                Breadcrumbs.Add("moteur : arrêt alors qu'une opération est toujours en cours");
+            }
+
             if (!Task.Run(engine.Dispose).Wait(TimeSpan.FromSeconds(6)))
             {
                 Breadcrumbs.Add("moteur : fermeture pas encore finie à la sortie");

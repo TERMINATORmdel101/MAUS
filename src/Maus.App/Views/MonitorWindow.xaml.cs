@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Windows;
 using Maus.App.Appearance;
 using Maus.App.ViewModels.Workshop;
+using static Maus.Core.Localization.Texts;
 
 namespace Maus.App.Views;
 
@@ -9,6 +10,9 @@ namespace Maus.App.Views;
 public partial class MonitorWindow : Window
 {
     private readonly MonitorViewModel _model;
+
+    /// <summary>MAUS se ferme : la question a déjà été posée par la fenêtre principale.</summary>
+    private bool _withoutAsking;
 
     public MonitorWindow(MonitorViewModel model, bool onTop, Action<bool> onTopChanged)
     {
@@ -44,5 +48,26 @@ public partial class MonitorWindow : Window
             topmost.RemoveValueChanged(this, onTopHandler);
             _model.Dispose();
         };
+    }
+
+    internal bool IsRecordingByHand => _model.IsRecordingByHand;
+
+    internal void CloseWithoutAsking()
+    {
+        _withoutAsking = true;
+        Close();
+    }
+
+    protected override void OnClosing(CancelEventArgs e)
+    {
+        ArgumentNullException.ThrowIfNull(e);
+
+        if (IsRecordingByHand && !_withoutAsking && !App.WindowsIsEnding
+            && !QuestionWindow.Ask(T("Fermer la surveillance ?"), T("Un relevé est en cours. Si vous fermez cette fenêtre, il s'arrêtera et vous n'aurez pas son bilan. Fermer quand même ?"), QuestionTone.Warning))
+        {
+            e.Cancel = true;
+        }
+
+        base.OnClosing(e);
     }
 }

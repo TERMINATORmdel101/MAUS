@@ -92,6 +92,25 @@ public sealed partial class WindowsUndidPanelTests
     });
 
     [Fact]
+    public void Sessions_set_aside_for_good_never_promise_an_answer_later() => UiThread.Run(async () =>
+    {
+        using var bench = Bench();
+        bench.Fake.Answers[nameof(IMausEngine.BrowseJournalAsync)] = _ => new JournalListing([], 0, FolderSetAsideAt: Yesterday);
+
+        await bench.ViewModel.ShowWindowsUndidAsync();
+
+        Assert.Contains("n'a rien à contrôler", bench.ViewModel.WindowsUndidSummary, StringComparison.Ordinal);
+        Assert.DoesNotContain("pour l'instant", bench.ViewModel.WindowsUndidSummary, StringComparison.Ordinal);
+        Assert.Contains("mis de côté", bench.ViewModel.WindowsUndidNotice, StringComparison.Ordinal);
+
+        // Un fichier occupé un instant : là, réessayer peut suffire.
+        bench.Fake.Answers[nameof(IMausEngine.BrowseJournalAsync)] = _ => new JournalListing([], 1, FolderSetAsideAt: Yesterday);
+        await bench.ViewModel.RunAuditAsync();
+        await bench.ViewModel.ShowWindowsUndidAsync();
+        Assert.Contains("pour l'instant", bench.ViewModel.WindowsUndidSummary, StringComparison.Ordinal);
+    });
+
+    [Fact]
     public void An_engine_that_fails_during_the_reading_does_not_crash_the_card() => UiThread.Run(async () =>
     {
         using var bench = Bench();

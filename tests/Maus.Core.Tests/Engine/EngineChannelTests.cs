@@ -50,6 +50,14 @@ public sealed class EngineChannelTests
 
         public IReadOnlyList<JournalSession> List() => inner.List();
 
+        /// <summary>Le prochain enregistrement attendra de nouveau le feu vert.</summary>
+        public void Rearm()
+        {
+            Entered.Reset();
+            Release.Reset();
+            Interlocked.Exchange(ref _first, 0);
+        }
+
         public void Dispose()
         {
             Entered.Dispose();
@@ -689,6 +697,111 @@ public sealed class EngineChannelTests
         Assert.Equal(0, registry.GetDword(RegistryHive.CurrentUser, Advanced, TaskView));
         Assert.False(channel.Server.StoppedForSecurity);
         await Record.ExceptionAsync(() => apply);
+    }
+
+    private static readonly string[] TwoFixes = ["M06.taskview", "M06.menu-animation"];
+
+    [Fact]
+    public async Task When_the_interface_closes_the_fixes_not_started_are_left_undone()
+    {
+        var kept = new InMemoryJournalStore();
+        using var journal = new GatedJournal(kept);
+        var (local, _) = Local(journal);
+        using var _1 = local;
+        await using var channel = new Channel(local);
+        await channel.Remote.RunAuditAsync(null, CancellationToken.None);
+        Assert.Equal(2, (await channel.Remote.PlanAsync(CancellationToken.None)).Count(c => TwoFixes.Contains(c.Id)));
+
+        var apply = channel.Remote.ApplyAsync(TwoFixes, NoRestorePoint, CancellationToken.None);
+        Assert.True(await WaitFor(journal.Entered));
+        await channel.StopAsync();
+        await Task.Delay(200);
+        journal.Release.Set();
+
+        Assert.True(await Finishes(channel.Running));
+        var entry = Assert.Single(Assert.Single(kept.List()).Entries);
+        Assert.Equal(EntryState.Applied, entry.State);
+        await Record.ExceptionAsync(() => apply);
+    }
+
+    [Fact]
+    public async Task An_administrator_window_that_closes_finishes_the_fix_being_written_and_starts_no_other()
+    {
+        using var journal = new GatedJournal(new InMemoryJournalStore());
+        var (local, _) = Local(journal);
+        using var _1 = local;
+        await local.RunAuditAsync(null, CancellationToken.None);
+
+        var apply = local.ApplyAsync(TwoFixes, NoRestorePoint, CancellationToken.None);
+        Assert.True(await WaitFor(journal.Entered));
+        Assert.False(local.FinishBeforeClosing(TimeSpan.FromMilliseconds(50)));
+        journal.Release.Set();
+
+        Assert.True(local.FinishBeforeClosing(Patience));
+        var result = await apply;
+        Assert.Equal([ChangeStatus.Applied, ChangeStatus.Skipped], result.Changes.Select(c => c.Status));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => local.ApplyAsync(TwoFixes, NoRestorePoint, CancellationToken.None));
+    }
+
+    private static readonly DriverEntry GraphicsCard =
+        new("Carte d'essai", "DISPLAY", DriverGroup.Graphics, @"PCI\VEN_0000&DEV_0000\1", "1.0", null, null, null, "oem1.inf", true, null);
+
+    [Fact]
+    public async Task An_administrator_window_that_closes_waits_for_the_card_to_be_detected_again()
+    {
+        var (local, _) = Local(new InMemoryJournalStore());
+        using var _1 = local;
+        var calls = new List<string>();
+        var removal = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        var reinstall = local.ReinstallAsync(GraphicsCard, @"C:\x", arguments =>
+        {
+            calls.Add(arguments[0]);
+            return arguments[0] == "/remove-device" ? removal.Task : Task.FromResult(0);
+        }, _ => { });
+        Assert.False(local.FinishBeforeClosing(TimeSpan.FromMilliseconds(50)));
+        removal.SetResult(0);
+
+        Assert.True(local.FinishBeforeClosing(Patience));
+        Assert.Equal(["/remove-device", "/scan-devices"], calls);
+        Assert.True((await reinstall).Ran);
+    }
+
+    [Fact]
+    public async Task An_administrator_window_already_closing_never_removes_the_card()
+    {
+        var (local, _) = Local(new InMemoryJournalStore());
+        using var _1 = local;
+        Assert.True(local.FinishBeforeClosing(TimeSpan.Zero));
+
+        var outcome = await local.ReinstallAsync(GraphicsCard, @"C:\x", _ => throw new InvalidOperationException("aucun outil ne doit partir"), _ => { });
+
+        Assert.False(outcome.Ran);
+        Assert.Equal("Action annulée : rien n'a changé.", outcome.Message);
+    }
+
+    [Fact]
+    public async Task An_administrator_window_that_closes_finishes_the_whole_undo()
+    {
+        using var journal = new GatedJournal(new InMemoryJournalStore());
+        var (local, registry) = Local(journal);
+        using var _ = local;
+        await local.RunAuditAsync(null, CancellationToken.None);
+        journal.Release.Set();
+        var applied = await local.ApplyAsync(TwoFixes, NoRestorePoint, CancellationToken.None);
+        Assert.Equal(2, applied.AppliedCount);
+        journal.Rearm();
+
+        var undo = local.RevertAsync(applied.Session!.Id, null, force: false, CancellationToken.None);
+        Assert.True(await WaitFor(journal.Entered));
+        Assert.False(local.FinishBeforeClosing(TimeSpan.FromMilliseconds(50)));
+        journal.Release.Set();
+
+        Assert.True(local.FinishBeforeClosing(Patience));
+        var result = await undo;
+        Assert.Equal(2, result.Entries.Count);
+        Assert.All(result.Entries, e => Assert.Equal(RevertStatus.Reverted, e.Status));
+        Assert.Equal(1, registry.GetDword(RegistryHive.CurrentUser, Advanced, TaskView));
     }
 
     [Fact]

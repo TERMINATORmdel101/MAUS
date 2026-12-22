@@ -2292,6 +2292,10 @@
                     <StackPanel>
                     <TextBox Text="{Binding FixReport, Mode=OneWay}" IsReadOnly="True" BorderThickness="0" Background="Transparent" TextWrapping="Wrap" Margin="0,0,0,10" MaxHeight="220"
                              VerticalScrollBarVisibility="Auto" AutomationProperties.Name="{x:Static app:Ui.HistoryReportName}" Visibility="{Binding HasFixReport, Converter={StaticResource BoolToVisibility}}" />
+                    <!-- Après une annulation, le même bouton que sur la page Corrections. -->
+                    <Button Style="{StaticResource SoftButton}" Content="{x:Static app:Ui.RestartExplorer}" Margin="0,0,0,10" HorizontalAlignment="Left" Command="{Binding RestartExplorerCommand}"
+                            Visibility="{Binding NeedsExplorerRestart, Converter={StaticResource BoolToVisibility}}"
+                            Background="{DynamicResource PastelSand}" BorderBrush="{DynamicResource PastelSandStroke}" />
                     <ItemsControl Focusable="False" ItemsSource="{Binding Sessions}">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate DataType="{x:Type vm:SessionViewModel}">

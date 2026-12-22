@@ -95,7 +95,11 @@ public sealed class FixEngine
             : T("Les corrections demandent les droits administrateur. Relancez MAUS en tant qu'administrateur.");
     }
 
-    public ApplyResult Apply(IReadOnlyList<PlannedChange> changes, ApplyOptions options)
+    /// <param name="stop">
+    /// Arrêt demandé (MAUS se ferme) : regardé après le point de restauration et entre deux corrections, jamais pendant l'une
+    /// d'elles. Une correction commencée est toujours finie et relue ; les suivantes ne sont pas faites.
+    /// </param>
+    public ApplyResult Apply(IReadOnlyList<PlannedChange> changes, ApplyOptions options, CancellationToken stop = default)
     {
         ArgumentNullException.ThrowIfNull(changes);
         ArgumentNullException.ThrowIfNull(options);
@@ -130,6 +134,7 @@ public sealed class FixEngine
             RestorePoint = restorePoint?.Point,
             RestorePointNote = restorePoint switch
             {
+                null when options.ProceedWithoutRestorePoint => T("Aucun point de restauration : il n'a pas pu être créé, et l'utilisateur a choisi de continuer."),
                 null => T("Point de restauration non demandé par l'utilisateur."),
                 { Succeeded: false } failed => failed.Message,
                 _ => null,
@@ -142,7 +147,9 @@ public sealed class FixEngine
         {
             foreach (var change in changes)
             {
-                outcomes.Add(ApplyOne(session, change, written));
+                outcomes.Add(stop.IsCancellationRequested
+                    ? new ChangeOutcome(change.Id, change.Title, ChangeStatus.Skipped, T("Arrêt demandé avant cette correction : elle n'a pas été faite."), change.Effect, NotAllowed: true)
+                    : ApplyOne(session, change, written));
             }
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
@@ -150,13 +157,33 @@ public sealed class FixEngine
             // Sans journal sûr, aucune écriture de plus : celles déjà faites sont défaites. Toute erreur compte, pas seulement
             // celles que le journal annonce : aucune ne doit sortir d'ici en laissant des valeurs modifiées.
             RollBackSession(session);
+            var noted = SaveIfPossible(session);
             if (session.HasFailedRollback)
             {
                 _context.Notifier.Broadcast();
             }
 
-            var undone = outcomes.Select(o => o.Status != ChangeStatus.Applied ? o : UndoneOutcome(session, o)).ToList();
-            return new ApplyResult(null, undone, restorePoint, session.HasFailedRollback ? ex.Message + " " + T("Certaines valeurs n'ont pas pu être remises à leur état d'origine.") : ex.Message);
+            // La correction en cours n'a pas encore de résultat : si elle a touché au PC, elle est nommée comme les autres.
+            var running = session.Entries
+                .Where(e => (e.AppliedAt is not null || e.State == EntryState.RollbackFailed) && outcomes.All(o => o.ChangeId != e.ChangeId))
+                .DistinctBy(e => e.ChangeId)
+                .Select(e => new ChangeOutcome(e.ChangeId, e.ChangeTitle, ChangeStatus.Applied, string.Empty));
+            var undone = outcomes.Concat(running).Select(o => o.Status != ChangeStatus.Applied ? o : UndoneOutcome(session, o)).ToList();
+
+            // Une phrase par ligne : le message de Windows ne finit pas toujours par un point.
+            var reason = new List<string>
+            {
+                ex.Message,
+                session.HasFailedRollback
+                    ? T("Certaines valeurs n'ont pas pu être remises à leur état d'origine.")
+                    : T("Aucune correction n'a été appliquée."),
+            };
+            if (!noted && StillShownInJournal(session))
+            {
+                reason.Add(T("Ce retour arrière n'a pas pu être noté : l'Historique peut encore montrer ces corrections comme en place ou interrompues. « Annuler » y vérifie chaque valeur."));
+            }
+
+            return new ApplyResult(null, undone, restorePoint, string.Join(Environment.NewLine, reason));
         }
 
         if (outcomes.Any(o => o.Status == ChangeStatus.Applied))
@@ -317,6 +344,7 @@ public sealed class FixEngine
                     Before = before,
                     ContainerExisted = containerExisted && !CreatedBySession(session, write.Key),
                     After = write.Value,
+                    Effect = change.Effect,
                 });
             }
         }
@@ -393,7 +421,8 @@ public sealed class FixEngine
 
     private RevertOutcome RevertOne(JournalSession session, JournalEntry entry, bool force)
     {
-        RevertOutcome Outcome(RevertStatus status, string message) => new(entry.ChangeId, entry.ChangeTitle, entry.Key.Describe(), status, message);
+        RevertOutcome Outcome(RevertStatus status, string message) =>
+            new(entry.ChangeId, entry.ChangeTitle, entry.Key.Describe(), status, message, entry.Effect, entry.AppliedAt ?? session.CreatedAt);
 
         if (entry.Key.IsUserScoped && _context.ElevatedAsAnotherUser)
         {
@@ -502,8 +531,41 @@ public sealed class FixEngine
     /// <summary>Toutes les valeurs d'origine sont revenues (aucun retour arrière raté).</summary>
     private static bool RolledBack(IEnumerable<JournalEntry> entries) => entries.All(e => e.State != EntryState.RollbackFailed);
 
+    /// <summary>Les valeurs écrites sont remises ; celles qui attendaient encore leur écriture sont notées comme jamais écrites.</summary>
     private void RollBackSession(JournalSession session) =>
-        RollBack(session.Entries.Where(e => e.State == EntryState.Applied).ToList());
+        RollBack(session.Entries.Where(e => e.State is EntryState.Applied or EntryState.Pending).ToList());
+
+    /// <summary>
+    /// Une séance défaite parce que le journal a lâché : un dernier essai pour y noter ce retour arrière, sinon l'Historique la
+    /// dirait encore en place. S'il échoue aussi, rien n'est perdu : « Annuler » relit chaque valeur et la trouve déjà remise.
+    /// </summary>
+    /// <returns><c>false</c> si le retour arrière n'a pas pu être noté.</returns>
+    private bool SaveIfPossible(JournalSession session)
+    {
+        try
+        {
+            _context.Journal.Save(session);
+            return true;
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            Maus.Core.Diagnostics.Breadcrumbs.Add("journal : retour arrière non noté (" + ex.GetType().Name + ")");
+            return false;
+        }
+    }
+
+    /// <summary>Le journal enregistré montre encore cette séance comme à annuler. Illisible : oui dès qu'une valeur a été écrite.</summary>
+    private bool StillShownInJournal(JournalSession session)
+    {
+        try
+        {
+            return _context.Journal.Load(session.Id)?.CanRevert == true;
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            return session.Entries.Any(e => e.AppliedAt is not null);
+        }
+    }
 
     /// <summary>
     /// Remet la valeur d'origine, retire la clé si MAUS l'a créée et qu'elle est vide, puis relit. Rend faux si Windows refuse

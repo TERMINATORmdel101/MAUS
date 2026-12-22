@@ -255,6 +255,22 @@ public sealed class SimpleRepairTests
     });
 
     [Fact]
+    public void A_chosen_fix_the_engine_no_longer_offers_is_counted_apart() => UiThread.Run(async () =>
+    {
+        using var bench = Bench(new Rights { Open = true });
+        bench.Fake.Answers["ApplyAsync"] = _ => new ApplyResult(null, [new ChangeOutcome("M06.panne", "M06.panne", ChangeStatus.Applied, "fait")], null);
+        await bench.ViewModel.RunAuditAsync();
+        Assert.True(await bench.ViewModel.PrepareSimpleRepairAsync(SimpleFamily.Repair));
+        Assert.Equal(2, bench.ViewModel.SimpleRepairSelectedCount);
+
+        await bench.ViewModel.ApplySimpleRepairAsync();
+
+        Assert.Equal(1, bench.ViewModel.SimpleRepairDoneCount);
+        Assert.Equal(0, bench.ViewModel.SimpleRepairFailedCount);
+        Assert.Equal("1 réparation faite." + Environment.NewLine + "1 correction n'a pas été appliquée : le nouveau contrôle ne la propose plus.", bench.ViewModel.SimpleRepairReport);
+    });
+
+    [Fact]
     public void Without_an_open_sheet_with_something_checked_nothing_is_applied() => UiThread.Run(async () =>
     {
         // La feuille cochée est la seule confirmation : sans elle, rien ne part.
@@ -328,6 +344,7 @@ public sealed class SimpleRepairTests
         var warned = home.ConfirmLines.Single(l => l.Title == "Corriger M06.panne");
         Assert.Equal("L'écran clignote un instant.", warned.Warning);
         Assert.Equal("effet après redémarrage du PC", warned.Effect);
+        Assert.Null(home.ConfirmLines.Single(l => l.Title != "Corriger M06.panne").Warning);
         Assert.Contains("L'écran clignote un instant.", warned.Help, StringComparison.Ordinal);
         var plain = home.ConfirmLines.Single(l => l.Title == "Corriger M06.veille.service");
         Assert.False(plain.HasWarning);

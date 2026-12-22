@@ -165,6 +165,77 @@ public sealed class JournalStoreTests : IDisposable
 
         Assert.Null(store.Load("20260925-100000-abcdef"));
         Assert.Empty(store.List());
+
+        // Pas lus, mais comptés et dits.
+        var listing = store.Browse();
+        Assert.Empty(listing.Sessions);
+        Assert.Equal((0, 1), (listing.Unreadable, listing.Untrusted));
+        Assert.Null(listing.UnreadableNotice);
+        Assert.Contains("1 séance laissée de côté", listing.Notice, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_folder_set_aside_is_told_from_the_note_in_the_new_protected_folder(bool journalExists)
+    {
+        var parent = Path.Combine(_directory, "MAUS");
+        var journal = Path.Combine(parent, "journal");
+        Directory.CreateDirectory(journalExists ? journal : parent);
+        Assert.Null(new FileJournalStore(journal, new Protector()).Browse().Notice);
+        var at = new DateTimeOffset(2026, 12, 1, 9, 30, 0, TimeSpan.FromHours(1));
+
+        SetAsideNote.Write(parent, at, _ => { });
+
+        var listing = new FileJournalStore(journal, new Protector()).Browse();
+        Assert.Equal(at, listing.FolderSetAsideAt);
+        Assert.Contains("mis de côté", listing.Notice, StringComparison.Ordinal);
+        Assert.Null(listing.UnreadableNotice);
+        Assert.Equal(journalExists, Directory.Exists(journal));
+
+        // Une note que MAUS n'a pas écrite, ou un dossier au nom ressemblant, ne fait rien dire.
+        Assert.Null(new FileJournalStore(journal, new Protector(trusted: false)).Browse().FolderSetAsideAt);
+        File.Delete(Path.Combine(parent, SetAsideNote.FileName));
+        Directory.CreateDirectory(parent + ".douteux-0123");
+        Assert.Null(new FileJournalStore(journal, new Protector()).Browse().Notice);
+    }
+
+    [Fact]
+    public void The_latest_note_counts_and_an_impossible_one_does_not()
+    {
+        var parent = Path.Combine(_directory, "MAUS");
+        var journal = Path.Combine(parent, "journal");
+        Directory.CreateDirectory(journal);
+        var at = new DateTimeOffset(2026, 12, 1, 9, 30, 0, TimeSpan.Zero);
+        SetAsideNote.Write(parent, at, _ => { });
+        SetAsideNote.Write(journal, at.AddDays(2), _ => { });
+        Assert.Equal(at.AddDays(2), new FileJournalStore(journal, new Protector()).Browse().FolderSetAsideAt);
+
+        File.WriteAllText(Path.Combine(journal, SetAsideNote.FileName), "autre chose");
+        Assert.Equal(at, new FileJournalStore(journal, new Protector()).Browse().FolderSetAsideAt);
+    }
+
+    [Fact]
+    public void The_effect_of_a_fix_is_kept_and_a_field_this_version_does_not_know_is_ignored()
+    {
+        var store = new FileJournalStore(_directory, new Protector());
+        store.Save(new JournalSession
+        {
+            Id = "20261222-100000-abcdef",
+            CreatedAt = DateTimeOffset.UnixEpoch,
+            Entries =
+            {
+                new JournalEntry { ChangeId = "M09.hags", ModuleId = "M09", ChangeTitle = "Essai", Key = SettingKey.Registry("HKLM", @"SOFTWARE\X", "Y"), Effect = ChangeEffect.Restart },
+            },
+        });
+        var path = Path.Combine(_directory, "20261222-100000-abcdef.json");
+        var text = File.ReadAllText(path);
+        Assert.Contains("\"effect\": \"Restart\"", text, StringComparison.Ordinal);
+        Assert.Equal(ChangeEffect.Restart, store.Load("20261222-100000-abcdef")!.Entries.Single().Effect);
+
+        // Une version plus ancienne lit de la même façon ce champ qu'elle ne connaît pas.
+        File.WriteAllText(path, text.Replace("\"effect\"", "\"champFutur\"", StringComparison.Ordinal));
+        Assert.Null(store.Load("20261222-100000-abcdef")!.Entries.Single().Effect);
     }
 
     [Theory]

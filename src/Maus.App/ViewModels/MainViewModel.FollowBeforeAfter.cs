@@ -99,7 +99,7 @@ public sealed partial class MainViewModel
         {
             if (await BrowseJournalIfRunningAsync() is { } listing)
             {
-                return (listing.Sessions, listing.UnreadableNotice);
+                return (listing.Sessions, listing.Notice);
             }
         }
         catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException or EngineException)
@@ -108,7 +108,7 @@ public sealed partial class MainViewModel
         }
 
         return _journalRead && (Sessions.Count > 0 || _journalNotice is null)
-            ? ([.. Sessions.Select(s => s.Session)], _journalNotice)
+            ? ([.. Sessions.Select(s => s.Session)], _journalNotice ?? _journalListing?.SetAsideNotice)
             : (null, null);
     }
 }

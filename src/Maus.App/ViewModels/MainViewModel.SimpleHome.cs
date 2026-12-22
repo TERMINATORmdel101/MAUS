@@ -257,7 +257,7 @@ public sealed partial class MainViewModel
             // l'effet, stratégies de Windows ; le rappel légal est écrit sur la feuille).
             home.OpenConfirm(
                 family,
-                SimpleRepairChoices.Select(c => new SimpleRow(c.Title, c.Why, undoable: true, tag: c, warning: c.Change.Warning,
+                SimpleRepairChoices.Select(c => new SimpleRow(c.Title, c.Why, undoable: true, tag: c, warning: WarningOf(c.Change),
                     effect: c.Change.Effect == ChangeEffect.Immediate ? null : Maus.Core.Reporting.Labels.Of(c.Change.Effect))),
                 policyNotice: SimpleRepairChoices.Any(c => c.Change.SetsPolicy) ? PlannedChange.PolicyNotice : null);
         }
@@ -288,7 +288,7 @@ public sealed partial class MainViewModel
             await ApplySimpleRepairAsync();
             if (SimpleRepairDoneCount > 0 || SimpleRepairFailedCount > 0)
             {
-                home.ShowDone(family, SimpleRepairDoneCount, SimpleRepairFailedCount, canUndo: _lastApplied?.Session is not null);
+                home.ShowDone(family, SimpleRepairDoneCount, SimpleRepairFailedCount, canUndo: _lastApplied?.Session is not null, leftOut: _lastApplied?.LeftOut ?? 0);
             }
             else
             {

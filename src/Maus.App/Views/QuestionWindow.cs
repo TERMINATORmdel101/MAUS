@@ -6,6 +6,7 @@ using System.Windows.Input;
 using System.Windows.Markup;
 using System.Windows.Media;
 using System.Windows.Media.Effects;
+using System.Windows.Threading;
 using Maus.App.Appearance;
 using static Maus.Core.Localization.Texts;
 
@@ -149,6 +150,77 @@ public sealed partial class QuestionWindow : Window
     public static void Inform(string title, string message, QuestionTone tone) =>
         Show(title, Paragraphs(message), null, tone, T("OK"), null, yesIsDefault: true);
 
+    /// <summary>Message d'attente, qui se ferme seul quand elle est finie ; son bouton y renonce.</summary>
+    /// <param name="keepWaiting">Regardé quatre fois par seconde, sur le fil de la fenêtre.</param>
+    /// <returns><c>false</c> si la personne a renoncé à attendre.</returns>
+    public static bool WaitWhile(string title, string message, string giveUp, Func<bool> keepWaiting)
+    {
+        ArgumentNullException.ThrowIfNull(keepWaiting);
+
+        bool WaitWithoutWindow()
+        {
+            while (keepWaiting())
+            {
+                Thread.Sleep(WaitStep);
+            }
+
+            return true;
+        }
+
+        if (Application.Current is not { } application || application.TryFindResource("PastelSand") is null)
+        {
+            return WaitWithoutWindow();
+        }
+
+        var mode = application.ShutdownMode;
+        if (!Allowed(() => application.ShutdownMode = ShutdownMode.OnExplicitShutdown))
+        {
+            return false;
+        }
+
+        try
+        {
+            return new QuestionWindow(title, Paragraphs(message), null, QuestionTone.Information, giveUp, null, yesIsDefault: true).ShowWhile(keepWaiting);
+        }
+        catch (Exception ex) when (ex is XamlParseException or InvalidOperationException or ResourceReferenceKeyNotFoundException)
+        {
+            Maus.Core.Diagnostics.Breadcrumbs.Add("message d'attente impossible à afficher (" + ex.GetType().Name + ")");
+            return WaitWithoutWindow();
+        }
+        finally
+        {
+            Allowed(() => application.ShutdownMode = mode);
+        }
+    }
+
+    private static readonly TimeSpan WaitStep = TimeSpan.FromMilliseconds(250);
+
+    private bool ShowWhile(Func<bool> keepWaiting)
+    {
+        var finished = false;
+        var timer = new DispatcherTimer { Interval = WaitStep };
+        timer.Tick += (_, _) =>
+        {
+            if (!keepWaiting())
+            {
+                finished = true;
+                timer.Stop();
+                Close();
+            }
+        };
+        timer.Start();
+        try
+        {
+            ShowDialog();
+        }
+        finally
+        {
+            timer.Stop();
+        }
+
+        return finished;
+    }
+
     /// <summary>Le texte, coupé à chaque ligne vide.</summary>
     internal static IReadOnlyList<string> Paragraphs(string message) =>
         BlankLine().Split(message.Trim()).Where(p => p.Length > 0).ToList();
@@ -168,7 +240,11 @@ public sealed partial class QuestionWindow : Window
 
         // La fermeture de ce message ne doit jamais arrêter MAUS, même s'il est la seule fenêtre ouverte.
         var mode = application.ShutdownMode;
-        application.ShutdownMode = ShutdownMode.OnExplicitShutdown;
+        if (!Allowed(() => application.ShutdownMode = ShutdownMode.OnExplicitShutdown))
+        {
+            return false;
+        }
+
         try
         {
             return new QuestionWindow(title, paragraphs, question, tone, yes, no, yesIsDefault).ShowDialog() == true;
@@ -180,7 +256,25 @@ public sealed partial class QuestionWindow : Window
         }
         finally
         {
-            application.ShutdownMode = mode;
+            Allowed(() => application.ShutdownMode = mode);
+        }
+    }
+
+    /// <summary>
+    /// WPF refuse par une exception de changer <see cref="Application.ShutdownMode"/> quand l'application s'arrête déjà (Windows
+    /// qui s'éteint, erreur grave) : plus personne ne peut répondre, la réponse est « non ».
+    /// </summary>
+    internal static bool Allowed(Action changeShutdownMode)
+    {
+        try
+        {
+            changeShutdownMode();
+            return true;
+        }
+        catch (InvalidOperationException)
+        {
+            Maus.Core.Diagnostics.Breadcrumbs.Add("message de MAUS : l'application s'arrête déjà");
+            return false;
         }
     }
 

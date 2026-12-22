@@ -41,6 +41,24 @@ public sealed class QuestionWindowTests
     });
 
     [Fact]
+    public void No_question_is_asked_when_wpf_says_the_application_is_already_stopping()
+    {
+        Assert.False(QuestionWindow.Allowed(() => throw new InvalidOperationException()));
+        Assert.True(QuestionWindow.Allowed(() => { }));
+    }
+
+    [Fact]
+    public void Without_a_window_to_show_the_wait_goes_to_its_end() => UiThread.Run(() =>
+    {
+        var left = 2;
+
+        Assert.True(QuestionWindow.WaitWhile("Titre", "Texte", "Ne pas attendre", () => --left > 0));
+
+        Assert.Equal(0, left);
+        return Task.CompletedTask;
+    });
+
+    [Fact]
     public void A_simple_message_has_one_button_for_enter_and_escape() => UiThread.Run(() =>
     {
         var button = Assert.Single(Buttons(new QuestionWindow("Titre", ["Texte"], null, QuestionTone.Information, "OK", null, yesIsDefault: true)));

@@ -106,7 +106,7 @@ public sealed partial class MainViewModel
         }
 
         WindowsUndidNeedsRights = !canRead;
-        WindowsUndidNotice = failure ?? _journalNotice ?? string.Empty;
+        WindowsUndidNotice = failure ?? _journalNotice ?? _journalListing?.SetAsideNotice ?? string.Empty;
         WindowsUndidBuildNote = BuildNoteOf(report);
         HasWindowsUndidBuildChange = report.BuildChanged;
         WindowsUndidSummary = SummaryOf(report, canRead);
@@ -145,9 +145,15 @@ public sealed partial class MainViewModel
 
         if (report.Fixes.Count == 0)
         {
-            return _journalNotice is null
+            if (_journalNotice is not null)
+            {
+                return T("MAUS ne peut pas répondre pour l'instant : le journal des corrections n'a pas été lu en entier.");
+            }
+
+            // Séances mises de côté : attendre n'y changera rien, et l'avis de la carte dit lesquelles manquent.
+            return _journalListing?.SetAsideNotice is null
                 ? T("Le journal ne contient aucune correction encore appliquée : il n'y a rien à contrôler. Après vos premières corrections (page Corrections), cette carte dira si elles tiennent, par exemple après une mise à jour de Windows.")
-                : T("MAUS ne peut pas répondre pour l'instant : le journal des corrections n'a pas été lu en entier.");
+                : T("Aucune correction encore appliquée dans les séances que MAUS peut lire : cette carte n'a rien à contrôler.");
         }
 
         return T("{0} : {1} en place, {2} plus en place, {3}.", Plural(report.Fixes.Count, T("Sur {0} correction encore appliquée"), T("Sur {0} corrections encore appliquées")), report.Count(FixHoldState.InPlace), report.Count(FixHoldState.NotInPlace), Plural(report.Count(FixHoldState.NotChecked), T("{0} non contrôlée"), T("{0} non contrôlées")));

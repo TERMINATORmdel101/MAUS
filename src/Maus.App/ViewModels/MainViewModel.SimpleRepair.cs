@@ -219,6 +219,10 @@ public sealed partial class MainViewModel
                 SimpleRepairReport = family == SimpleFamily.Repair
                     ? Plural(SimpleRepairDoneCount, T("{0} réparation faite."), T("{0} réparations faites."))
                     : Plural(SimpleRepairDoneCount, T("{0} optimisation faite."), T("{0} optimisations faites."));
+                if (applied.LeftOut > 0)
+                {
+                    SimpleRepairReport += Environment.NewLine + SimpleHomeViewModel.LeftOutText(applied.LeftOut);
+                }
             }
             else
             {

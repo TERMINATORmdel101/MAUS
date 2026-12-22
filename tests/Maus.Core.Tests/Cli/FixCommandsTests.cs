@@ -266,6 +266,37 @@ public sealed class FixCommandsTests
     }
 
     [Fact]
+    public void A_question_of_the_engine_is_written_before_the_answer_and_adds_no_question()
+    {
+        const string Notice = "C'est un logiciel de sécurité : lisez ceci.";
+        var (context, registry, _) = Setup();
+        var output = new StringWriter();
+
+        Assert.Equal(1, WithAnswer("n", () => FixCommands.Apply(context, [Change() with { EngineQuestion = Notice }], new ApplyOptions(), assumeYes: false, output)).ExitCode);
+        Assert.Contains(Notice, output.ToString(), StringComparison.Ordinal);
+        Assert.Equal(1, registry.GetDword(RegistryHive.CurrentUser, Advanced, ValueName));
+
+        // Avec --yes, le texte reste écrit et rien n'est demandé de plus.
+        output = new StringWriter();
+        Assert.Equal(0, WithAnswer(null, () => FixCommands.Apply(context, [Change() with { EngineQuestion = Notice }], new ApplyOptions(), assumeYes: true, output)).ExitCode);
+        Assert.Contains(Notice, output.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Fixes_undone_after_a_journal_failure_are_listed()
+    {
+        var registry = new FakeRegistry().Set(RegistryHive.CurrentUser, Advanced, ValueName, 1);
+        var audit = TestContext.Create(registry, elevated: true, hardware: new HardwareProfile { FormFactor = FormFactor.Desktop });
+        var journal = new InMemoryJournalStore { FailsFrom = (2, new IOException("disque plein")) };
+        var output = new StringWriter();
+
+        var (code, _) = FixCommands.Apply(TestFixContext.Create(audit, registry, journal: journal), [Change()], new ApplyOptions(), assumeYes: true, output);
+
+        Assert.Equal(3, code);
+        Assert.Contains($"{Change().Title} : Le journal ne peut plus être écrit : valeurs d'origine remises.", output.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Revert_of_an_unknown_session_is_refused()
     {
         var (context, _, _) = Setup();
@@ -312,7 +343,7 @@ public sealed class FixCommandsTests
         var (context, _, _) = Setup();
         var empty = new StringWriter();
         Assert.Equal(0, FixCommands.PrintJournal(context.Journal, empty));
-        Assert.Contains("Journal vide", empty.ToString(), StringComparison.Ordinal);
+        Assert.Contains("Aucune séance dans le journal", empty.ToString(), StringComparison.Ordinal);
 
         var (_, result) = FixCommands.Apply(context, [Change()], new ApplyOptions(), assumeYes: true, new StringWriter());
         var output = new StringWriter();
@@ -320,6 +351,43 @@ public sealed class FixCommandsTests
         Assert.Equal(0, FixCommands.PrintJournal(context.Journal, output));
         Assert.Contains(result!.Session!.Id, output.ToString(), StringComparison.Ordinal);
         Assert.Contains("M06.taskview", output.ToString(), StringComparison.Ordinal);
+    }
+
+    private sealed class LeftOutJournal : IJournalStore
+    {
+        public void Save(JournalSession session)
+        {
+        }
+
+        public JournalSession? Load(string id) => null;
+
+        public IReadOnlyList<JournalSession> List() => [];
+
+        public JournalListing Browse() => new([], 0, Untrusted: 2);
+    }
+
+    [Fact]
+    public void Journal_says_which_sessions_are_left_aside()
+    {
+        var output = new StringWriter();
+
+        Assert.Equal(0, FixCommands.PrintJournal(new LeftOutJournal(), output));
+
+        Assert.Contains("2 séances laissées de côté", output.ToString(), StringComparison.Ordinal);
+        Assert.DoesNotContain("rien modifié", output.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Undoing_a_fix_that_needed_a_restart_says_so()
+    {
+        // L'horloge de l'essai est antérieure au dernier démarrage de ce PC.
+        var (context, _, _) = Setup();
+        var (_, result) = FixCommands.Apply(context, [Change() with { Effect = ChangeEffect.Restart }], new ApplyOptions(), assumeYes: true, new StringWriter());
+        var output = new StringWriter();
+
+        FixCommands.Revert(context, result!.Session!.Id, null, force: false, assumeYes: true, output);
+
+        Assert.Contains("Redémarrez le PC pour que l'annulation prenne tout son effet.", output.ToString(), StringComparison.Ordinal);
     }
 
     [Fact]

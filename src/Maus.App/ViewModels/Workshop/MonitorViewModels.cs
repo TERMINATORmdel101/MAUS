@@ -241,6 +241,12 @@ public sealed partial class MonitorViewModel : ObservableObject, IDisposable
 
     public bool IsNotRecording => _recording is null;
 
+    /// <summary>
+    /// Un relevé lancé à la main est en cours : fermer la fenêtre le perdrait, elle demande d'abord. Celui qui démarre tout seul
+    /// avec un test de stabilité ne vaut pas une question.
+    /// </summary>
+    internal bool IsRecordingByHand => _recording is not null && !_autoRecording;
+
     public string RecordingStatus
     {
         get => _recordingStatus;

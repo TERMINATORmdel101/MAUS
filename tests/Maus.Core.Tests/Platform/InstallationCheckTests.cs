@@ -104,6 +104,18 @@ public sealed class InstallationCheckTests
     }
 
     [Fact]
+    public void An_open_journal_folder_is_kept_because_it_serves_to_undo()
+    {
+        var probe = Healthy();
+        probe.Access = FolderAccess.OpenToOthers;
+
+        var detail = Line(Run(probe), "Journal des corrections").Detail;
+
+        Assert.Contains("Ne supprimez pas ce dossier : il sert à annuler vos corrections", detail, StringComparison.Ordinal);
+        Assert.DoesNotContain(": supprimez", detail, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void The_page_says_it_is_not_an_absolute_proof() =>
         Assert.Contains("pas une preuve absolue", InstallationCheck.Limit, StringComparison.Ordinal);
 

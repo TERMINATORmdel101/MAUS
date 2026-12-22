@@ -91,9 +91,9 @@ public sealed partial class MainViewModel
                     ? T("Le journal n'a pas encore été lu : il s'affichera après un audit ou une correction.")
                     : T("Le journal se lit avec les droits administrateur : cliquez sur « Toutes les fonctionnalités », en haut de la fenêtre, puis sur « Actualiser ».")
                 : Sessions.Count == 0 && _journalNotice is null
-                ? T("Aucune séance de corrections : MAUS n'a encore rien modifié sur ce PC.")
+                ? T("Aucune séance dans le journal des corrections.")
                 : T("Chaque séance, ou chaque correction, peut être annulée : MAUS remet les valeurs d'origine enregistrées avant d'écrire. Une valeur que vous (ou Windows) avez changée depuis est laissée telle quelle.");
-            return _journalNotice is null ? summary : summary + "\n" + _journalNotice;
+            return string.Join("\n", new[] { summary, _journalNotice, _journalListing?.SetAsideNotice, _journalRead ? ChangedSinceNote(today: false) : null }.Where(t => t is not null));
         }
     }
 
@@ -117,17 +117,100 @@ public sealed partial class MainViewModel
     /// <summary>Séances du journal qui n'ont pas pu être lues (laissées intactes), ou journal illisible.</summary>
     private string? _journalNotice;
 
+    /// <summary>
+    /// La dernière lecture réussie du journal, pour ce que MAUS ne relira jamais (<see cref="JournalListing.SetAsideNotice"/>). À part de
+    /// <see cref="_journalNotice"/>, qui vaut le temps d'une lecture : cet avis-là reste, et ne doit pas faire taire les autres cartes.
+    /// </summary>
+    private JournalListing? _journalListing;
+
+    /// <summary>
+    /// Une correction du journal a besoin d'être regardée (retour arrière raté, écriture interrompue) ; <c>null</c> sinon. Aussi dit
+    /// dans <see cref="StatusText"/> après la lecture du journal ; une page qui ne le montre pas peut se lier à cette propriété.
+    /// </summary>
+    public string? JournalAlert
+    {
+        get => _journalAlert;
+        private set
+        {
+            if (SetProperty(ref _journalAlert, value))
+            {
+                OnPropertyChanged(nameof(HasJournalAlert));
+            }
+        }
+    }
+
+    private string? _journalAlert;
+
+    public bool HasJournalAlert => JournalAlert is not null;
+
+    /// <summary>
+    /// Un retour arrière raté ou une écriture interrompue ne doit jamais passer inaperçu : la modification est peut-être encore en
+    /// place. Dans le profil d'un autre compte, ce compte-ci n'y peut rien : l'Historique le dit, sans alerte à chaque audit.
+    /// </summary>
+    private static string? AlertOf(IReadOnlyList<JournalSession> sessions, string? accountSid)
+    {
+        if (sessions.Any(s => s.HasFailedRollback && s.CanRevertAs(accountSid)))
+        {
+            return T("Attention : une correction a échoué et son retour arrière aussi. La valeur modifiée est peut-être encore en place : ouvrez l'Historique et cliquez sur « Annuler » pour réessayer.");
+        }
+
+        // La seule correction coupée, pas toute la séance : les autres ont réussi. Refaite depuis, il n'y a plus rien à en dire :
+        // l'annuler maintenant déferait la nouvelle.
+        var interrupted = sessions
+            .SelectMany(s => s.Entries
+                .Where(e => e.State == EntryState.Pending && !s.IsInAnotherProfile(e, accountSid) && !IsRedoneSince(sessions, s, e, accountSid))
+                .Select(e => (s.CreatedAt, e.ChangeTitle)))
+            .FirstOrDefault();
+        return interrupted.ChangeTitle is null
+            ? null
+            : T("Une correction du {0:d} a été interrompue : « {1} ». Elle est peut-être en place. Dans l'Historique, ouvrez les corrections de cette séance et cliquez sur « Annuler cette correction » à côté d'elle : MAUS vérifie la valeur et remet celle d'origine si besoin. Vous pourrez ensuite la refaire.", interrupted.CreatedAt.LocalDateTime, interrupted.ChangeTitle);
+    }
+
+    /// <summary>
+    /// Une séance plus récente a réécrit ce même réglage : la valeur y est notée en place, ou la même correction y a été annulée
+    /// (la valeur d'origine est alors revenue). Un réglage de profil d'un autre compte n'est pas le même réglage.
+    /// </summary>
+    private static bool IsRedoneSince(IReadOnlyList<JournalSession> sessions, JournalSession session, JournalEntry entry, string? accountSid) => sessions
+        .Where(later => later.CreatedAt > session.CreatedAt)
+        .SelectMany(later => later.Entries.Where(e => e.Key.Identity == entry.Key.Identity && !later.IsInAnotherProfile(e, accountSid)))
+        .Any(e => e.State == EntryState.Applied || (e.State == EntryState.Reverted && SettingValue.AreEquivalent(e.After, entry.After)));
+
     private bool _reverting;
     private bool _journalRead;
     private string? _accountSid;
 
+    /// <summary>Juste avant d'écrire ou d'annuler : la dernière lecture du journal ne vaut plus, jusqu'à la prochaine lecture réussie.</summary>
+    private void ForgetJournalReading()
+    {
+        _untouchedReading = _journalRead;
+        _journalRead = false;
+        OnPropertyChanged(nameof(JournalSummary));
+    }
+
+    /// <summary>Le journal était lu, et aucune demande n'a encore atteint le moteur depuis <see cref="ForgetJournalReading"/>.</summary>
+    private bool _untouchedReading;
+
+    /// <summary>Autorisation refusée avant la première demande : rien n'a été écrit, la dernière lecture du journal vaut toujours.</summary>
+    private void KeepReadingIfUntouched()
+    {
+        if (_untouchedReading)
+        {
+            _journalRead = true;
+            OnPropertyChanged(nameof(JournalSummary));
+        }
+    }
+
     /// <summary>Écritures en cours : corrections ou annulation. Fermer MAUS à ce moment-là pose la question.</summary>
     public bool IsWriting => IsApplying || _reverting;
+
+    /// <summary>Corrections ou annulation : tout est écrit, seul l'audit de vérification tourne encore.</summary>
+    private bool _onlyVerifying;
 
     /// <param name="withoutAsking">Rien n'a été demandé par l'utilisateur : moteur arrêté, le journal reste tel qu'il était lu, sans aucune autorisation demandée.</param>
     private async Task RefreshJournalAsync(bool withoutAsking = false)
     {
         IReadOnlyList<JournalSession> sessions;
+        var complete = false;
         try
         {
             var listing = withoutAsking ? await BrowseJournalIfRunningAsync() : await Engine.BrowseJournalAsync(CancellationToken.None);
@@ -138,11 +221,14 @@ public sealed partial class MainViewModel
 
             sessions = listing.Sessions;
             _journalNotice = listing.UnreadableNotice;
+            _journalListing = listing;
+            complete = listing.Unreadable == 0;
         }
         catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException or JournalUnsafeException
             || (ex is Maus.Core.Engine.Broker.EngineException and not Maus.Core.Engine.Broker.EngineDeclinedException and not Maus.Core.Engine.Broker.EngineUnavailableException))
         {
             sessions = [];
+            _journalListing = null;
             _journalNotice = T("Le journal des corrections n'a pas pu être lu : {0}", Maus.Core.Diagnostics.ErrorText.For(ex));
         }
 
@@ -159,11 +245,11 @@ public sealed partial class MainViewModel
         // Seulement ici : un journal jamais lu (autorisation refusée, moteur tombé) ne doit pas passer pour un journal vide.
         _journalRead = true;
 
-        // Un retour arrière raté ne doit jamais passer inaperçu : la modification est peut-être encore en place.
-        // Dans le profil d'un autre compte, ce compte-ci n'y peut rien : l'Historique le dit, sans alerte à chaque audit.
-        if (sessions.Any(s => s.HasFailedRollback && s.CanRevertAs(_accountSid)))
+        // Une séance qui n'a pas pu être lue cette fois est peut-être celle de l'avis : il reste, au lieu de passer pour réglé.
+        JournalAlert = AlertOf(sessions, _accountSid) ?? (complete ? null : JournalAlert);
+        if (JournalAlert is { } alert)
         {
-            StatusText = T("Attention : une correction a échoué et son retour arrière aussi. La valeur modifiée est peut-être encore en place : ouvrez l'Historique et cliquez sur « Annuler » pour réessayer.");
+            StatusText = alert;
         }
 
         await LoadKeptRefreshRatesAsync();
@@ -229,7 +315,8 @@ public sealed partial class MainViewModel
     /// <summary>
     /// Séances qu'une annulation groupée peut défaire, la plus récente d'abord : on défait dans l'ordre inverse. Celles d'un
     /// autre compte n'en font pas partie : elles ne s'annulent qu'une par une, après l'avertissement. Il en va de même des
-    /// valeurs sensibles (<see cref="SensitiveSettings"/>), dont chacune est montrée avant d'être remise.
+    /// valeurs sensibles (<see cref="SensitiveSettings"/>), dont chacune est montrée avant d'être remise, et des séances dont il ne
+    /// reste que des valeurs changées depuis : elles seraient laissées telles quelles à chaque fois.
     /// </summary>
     private List<SessionViewModel> RevertibleSessions(bool today) => SessionsInScope(today)
         .Where(s => SensitiveSettings.OrdinaryChanges(s.Session).Count > 0)
@@ -246,6 +333,13 @@ public sealed partial class MainViewModel
         return count == 0 ? null : Plural(count, T("{0} valeur sensible laissée de côté : elle s'annule à part dans cet onglet, où elle est montrée avant d'être remise."), T("{0} valeurs sensibles laissées de côté : elles s'annulent une par une dans cet onglet, où chacune est montrée avant d'être remise."));
     }
 
+    /// <summary>Valeurs changées depuis leur correction, qu'une annulation groupée ne compte plus ; <c>null</c> s'il n'y en a pas.</summary>
+    private string? ChangedSinceNote(bool today)
+    {
+        var count = SessionsInScope(today).Sum(s => s.Session.Entries.Count(e => e.State == EntryState.RevertSkipped && !SensitiveSettings.IsSensitive(e)));
+        return count == 0 ? null : Plural(count, T("{0} valeur a changé depuis sa correction : MAUS la laisse telle quelle et « Tout annuler » ne la compte plus. Son bouton « Annuler cette correction » la vérifie de nouveau."), T("{0} valeurs ont changé depuis leur correction : MAUS les laisse telles quelles et « Tout annuler » ne les compte plus. Leur bouton « Annuler cette correction » les vérifie de nouveau."));
+    }
+
     public bool HasRevertibleToday => RevertibleSessions(today: true).Count > 0;
 
     public string RevertTodayLabel => T("Tout annuler d'aujourd'hui ({0})", RevertibleSessions(today: true).Count);
@@ -253,7 +347,7 @@ public sealed partial class MainViewModel
     /// <summary>Il reste des séances d'avant aujourd'hui : « Tout annuler » va plus loin que « Tout annuler d'aujourd'hui ».</summary>
     public bool HasRevertibleEarlier => RevertibleSessions(today: false).Count > RevertibleSessions(today: true).Count;
 
-    public string RevertEverythingLabel => T("Tout annuler ({0} séances)", RevertibleSessions(today: false).Count);
+    public string RevertEverythingLabel => Plural(RevertibleSessions(today: false).Count, T("Tout annuler ({0} séance)"), T("Tout annuler ({0} séances)"));
 
     private ICommand? _revertToday;
 
@@ -280,24 +374,31 @@ public sealed partial class MainViewModel
         }
 
         var sessions = RevertibleSessions(today);
-        var leftOut = SensitiveLeftOutNote(today);
-        if (sessions.Count == 0 || !Confirm(T("Annuler ?"), RevertQuestion(sessions, today) + Environment.NewLine + (leftOut is null ? string.Empty : leftOut + Environment.NewLine) + T("Continuer ?")))
+        var sensitiveNote = SensitiveLeftOutNote(today);
+        var leftOut = string.Join(Environment.NewLine, new[] { sensitiveNote, ChangedSinceNote(today) }.Where(t => t is not null));
+        if (sessions.Count == 0 || !Confirm(T("Annuler ?"), RevertQuestion(sessions, today) + Environment.NewLine + (leftOut.Length == 0 ? string.Empty : leftOut + Environment.NewLine) + T("Continuer ?")))
         {
             return;
         }
 
         var lines = new List<string> { T("Annulation :") };
+        var undone = new List<RevertOutcome>();
         _reverting = true;
         try
         {
             var stopped = false;
             foreach (var session in sessions.TakeWhile(_ => !stopped))
             {
-                // Avec une valeur sensible dans la séance, ses autres corrections sont annulées une à une ; sinon, la séance d'un coup.
-                var requests = SensitiveSettings.Pending(session.Session).Count == 0 ? new string?[] { null } : SensitiveSettings.OrdinaryChanges(session.Session).ToArray<string?>();
+                // Avec une valeur sensible ou une valeur « modifiée depuis » dans la séance, ses autres corrections sont annulées une à
+                // une : la question vient de dire que celles-là restent telles quelles. Sinon, la séance d'un coup.
+                var wholeSession = SensitiveSettings.Pending(session.Session).Count == 0 && session.Session.Entries.All(e => e.State != EntryState.RevertSkipped);
+                var requests = wholeSession ? new string?[] { null } : SensitiveSettings.OrdinaryChanges(session.Session).ToArray<string?>();
+                ForgetJournalReading();
                 foreach (var changeId in requests)
                 {
                     var result = await Engine.RevertAsync(session.Session.Id, changeId, force: false, CancellationToken.None);
+                    _untouchedReading = false;
+                    undone.AddRange(result.Entries);
                     lines.AddRange(result.Entries.Select(e => $"• [{Labels.Of(e.Status)}] " + T("{0} : {1}", e.Title, e.Message)));
                     if (result.Error is { } error)
                     {
@@ -314,14 +415,16 @@ public sealed partial class MainViewModel
                         break;
                     }
                 }
+
+                // Sans attendre la suite ni l'audit de vérification : la liste dit tout de suite ce qui vient d'être annulé.
+                await TryRefreshJournalAsync();
             }
 
-            if (leftOut is not null)
-            {
-                lines.Add(leftOut);
-            }
+            // Recompté d'après le journal relu : une valeur a pu être trouvée modifiée pendant cette annulation.
+            lines.AddRange(new[] { sensitiveNote, ChangedSinceNote(today) }.OfType<string>());
 
-            FixReport = string.Join(Environment.NewLine, lines);
+            FixReport = AfterUndo(string.Join(Environment.NewLine, lines), undone);
+            _onlyVerifying = true;
             if (!await RunAuditAsync())
             {
                 FixReport += AuditFailedNote();
@@ -329,19 +432,38 @@ public sealed partial class MainViewModel
         }
         catch (Maus.Core.Engine.Broker.EngineDeclinedException declined)
         {
-            FixReport = string.Join(Environment.NewLine, lines) + Environment.NewLine + declined.Message;
+            KeepReadingIfUntouched();
+            FixReport = AfterUndo(string.Join(Environment.NewLine, lines) + Environment.NewLine + declined.Message, undone);
         }
         catch (Exception ex)
         {
             Maus.Core.Diagnostics.CrashLog.Write(ex, "annulation");
-            FixReport = string.Join(Environment.NewLine, lines) + Environment.NewLine + T("L'annulation a échoué : {0}", Maus.Core.Diagnostics.ErrorText.For(ex));
+            FixReport = AfterUndo(string.Join(Environment.NewLine, lines) + Environment.NewLine + T("L'annulation a échoué : {0}", Maus.Core.Diagnostics.ErrorText.For(ex)), undone);
         }
         finally
         {
             _reverting = false;
+            _onlyVerifying = false;
         }
 
-        await RefreshJournalUnlessEngineStoppedAsync();
+        await TryRefreshJournalAsync();
+        ForgetRestartIfUndone(undone);
+    }
+
+    /// <summary>
+    /// Comme après des corrections : le compte rendu dit s'il faut redémarrer, le bouton de l'Explorateur apparaît et le rappel de
+    /// redémarrage est posé, d'après les seules valeurs vraiment remises.
+    /// </summary>
+    private string AfterUndo(string report, IReadOnlyList<RevertOutcome> undone)
+    {
+        var needs = RevertNeeds.Of(undone, LastBoot);
+        NeedsExplorerRestart |= needs.Explorer;
+        if (needs.Effect == ChangeEffect.Restart)
+        {
+            RememberRestart(DateTimeOffset.Now);
+        }
+
+        return needs.Text is { } text ? report + Environment.NewLine + text : report;
     }
 
     /// <summary>
@@ -389,10 +511,13 @@ public sealed partial class MainViewModel
             return;
         }
 
+        IReadOnlyList<RevertOutcome> undone = [];
         try
         {
             _reverting = true;
+            ForgetJournalReading();
             var result = await Engine.RevertAsync(session.Session.Id, changeId, force: false, CancellationToken.None);
+            _untouchedReading = false;
             var report = result.Entries.Select(e => $"• [{Labels.Of(e.Status)}] " + T("{0} : {1}", e.Title, e.Message)).ToList();
             if (result.Error is null || report.Count > 0)
             {
@@ -404,7 +529,13 @@ public sealed partial class MainViewModel
                 report.Add(error);
             }
 
-            FixReport = string.Join(Environment.NewLine, report);
+            undone = result.Entries;
+            FixReport = AfterUndo(string.Join(Environment.NewLine, report), undone);
+
+            // Sans attendre l'audit de vérification : la liste dit tout de suite ce qui vient d'être annulé.
+            await TryRefreshJournalAsync();
+
+            _onlyVerifying = true;
 
             // Audit en échec : les constats affichés sont encore ceux d'avant l'annulation, il faut le dire.
             if (!await RunAuditAsync())
@@ -414,6 +545,7 @@ public sealed partial class MainViewModel
         }
         catch (Maus.Core.Engine.Broker.EngineDeclinedException declined)
         {
+            KeepReadingIfUntouched();
             FixReport = declined.Message;
         }
         catch (Exception ex)
@@ -424,12 +556,27 @@ public sealed partial class MainViewModel
         finally
         {
             _reverting = false;
+            _onlyVerifying = false;
         }
 
         // Même si l'audit qui suit échoue, la liste des séances doit dire ce qui vient d'être annulé.
-        await RefreshJournalUnlessEngineStoppedAsync();
+        await TryRefreshJournalAsync();
+        ForgetRestartIfUndone(undone);
     }
 
     /// <summary>Après un audit ou une annulation : moteur arrêté entre-temps, relire le journal demanderait une autorisation que personne n'a voulue.</summary>
     private Task RefreshJournalUnlessEngineStoppedAsync() => RefreshJournalAsync(withoutAsking: true);
+
+    /// <summary>La même relecture, après une écriture : son échec ne change rien à ce qui a été fait, ni au compte rendu déjà affiché.</summary>
+    private async Task TryRefreshJournalAsync()
+    {
+        try
+        {
+            await RefreshJournalUnlessEngineStoppedAsync();
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            Maus.Core.Diagnostics.CrashLog.Write(ex, "relecture du journal");
+        }
+    }
 }

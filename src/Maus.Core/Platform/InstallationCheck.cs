@@ -106,9 +106,9 @@ public static class InstallationCheck
         var title = T("Journal des corrections");
         return probe.AccessOf(folder) switch
         {
-            FolderAccess.Absent => new(title, InstallationVerdict.Info, T("Pas encore créé : MAUS n'a encore rien modifié sur ce PC.")),
+            FolderAccess.Absent => new(title, InstallationVerdict.Info, T("Pas encore créé : aucune séance dans le journal des corrections.")),
             FolderAccess.Denied or FolderAccess.AdminsOnly => new(title, InstallationVerdict.Ok, T("Réservé aux administrateurs : un programme sans droits ne peut pas y faire croire à une correction.")),
-            FolderAccess.OpenToOthers => new(title, InstallationVerdict.Warning, T("D'autres comptes peuvent écrire dans {0}. MAUS n'utilise pas un journal qu'il ne juge pas fiable : supprimez ce dossier, il sera recréé.", folder)),
+            FolderAccess.OpenToOthers => new(title, InstallationVerdict.Warning, T("D'autres comptes peuvent écrire dans {0}. Ne supprimez pas ce dossier : il sert à annuler vos corrections. Avec « Toutes les fonctionnalités », ouvrez l'Historique et cliquez sur « Actualiser » : MAUS contrôlera les droits de ce dossier.", folder)),
             _ => new(title, InstallationVerdict.Info, T("Droits du dossier illisibles pour le moment.")),
         };
     }

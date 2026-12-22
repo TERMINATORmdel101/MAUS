@@ -8,6 +8,50 @@ public static partial class SingleInstance
 {
     private const int RestoreCommand = 9;
 
+    /// <summary>Existe tant qu'un MAUS sans fenêtre finit ce qu'il avait commencé (voir <see cref="AnnounceFinishing"/>).</summary>
+    private const string FinishingSignal = @"Local\MAUS.FinEnCours";
+
+    /// <summary>
+    /// MAUS n'a plus de fenêtre mais finit une correction, une annulation ou la redétection d'une carte graphique : le MAUS suivant
+    /// le sait, l'attend et ne propose pas de le fermer. À libérer à la fin ; <c>null</c> si Windows refuse le signal.
+    /// </summary>
+    public static IDisposable? AnnounceFinishing(string name = FinishingSignal)
+    {
+        try
+        {
+            return new EventWaitHandle(false, EventResetMode.ManualReset, name);
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or IOException or WaitHandleCannotBeOpenedException)
+        {
+            // La fermeture ne doit pas dépendre de ce signal.
+            return null;
+        }
+    }
+
+    /// <summary>Un autre MAUS finit ce qu'il avait commencé avant sa fermeture : il ne faut ni le fermer ni le dire bloqué.</summary>
+    public static bool IsAnotherFinishing(string name = FinishingSignal)
+    {
+        try
+        {
+            if (!EventWaitHandle.TryOpenExisting(name, out var signal))
+            {
+                return false;
+            }
+
+            signal.Dispose();
+            return true;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            // Le signal existe, tenu par un MAUS lancé en administrateur.
+            return true;
+        }
+        catch (IOException)
+        {
+            return false;
+        }
+    }
+
     /// <summary>Ramène devant la fenêtre de l'autre MAUS ; <c>false</c> s'il n'en a aucune (MAUS bloqué, resté sans fenêtre).</summary>
     public static bool BringExistingToFront()
     {
@@ -43,6 +87,11 @@ public static partial class SingleInstance
     /// <returns>Le nombre de MAUS fermés.</returns>
     public static int CloseWindowlessOthers()
     {
+        if (IsAnotherFinishing())
+        {
+            return 0;
+        }
+
         var closed = 0;
         foreach (var process in OtherInterfaces())
         {

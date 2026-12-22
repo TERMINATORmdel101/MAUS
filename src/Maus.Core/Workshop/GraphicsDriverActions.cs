@@ -81,9 +81,22 @@ public static partial class GraphicsDriverActions
                 return Outcome(await pnputil(["/restart-device", gpu.InstanceId]).ConfigureAwait(false), T("Pilote redémarré."), T("pnputil demande un redémarrage du PC pour terminer."), null,
                     T("Le redémarrage du pilote a échoué : lisez le message de pnputil ci-dessus."));
             case GraphicsDriverAction.Reinstall:
-                await pnputil(["/remove-device", gpu.InstanceId]).ConfigureAwait(false);
-                await pnputil(["/scan-devices"]).ConfigureAwait(false);
-                return Done(action, backupFolder);
+                int removed;
+                int scanned;
+                try
+                {
+                    removed = await pnputil(["/remove-device", gpu.InstanceId]).ConfigureAwait(false);
+                }
+                finally
+                {
+                    // Dans tous les cas, même après un échec : c'est cette étape qui ramène la carte.
+                    scanned = await pnputil(["/scan-devices"]).ConfigureAwait(false);
+                }
+
+                return Outcome(removed,
+                    scanned is 0 or 3010 ? Done(action, backupFolder) : T("La carte a été retirée, mais sa redétection a échoué : lisez le message de pnputil ci-dessus, puis redémarrez le PC pour la retrouver."),
+                    T("pnputil demande un redémarrage du PC pour terminer."), null,
+                    T("Le retrait de la carte a échoué : lisez le message de pnputil ci-dessus. MAUS a quand même demandé à Windows de redétecter les périphériques."));
             case GraphicsDriverAction.Backup:
                 return await pnputil(["/export-driver", inf, backupFolder]).ConfigureAwait(false) == 0
                     ? Done(action, backupFolder)

@@ -103,6 +103,12 @@ internal static class FixCommands
             {
                 output.WriteLine(T("      ATTENTION : {0}", change.Warning));
             }
+
+            // Ici, pas de moteur séparé pour poser cette question : son texte est lu avant de répondre, et avec --yes il reste écrit dans la sortie.
+            if (change.EngineQuestion is not null)
+            {
+                output.WriteLine(T("      ATTENTION : {0}", change.EngineQuestion));
+            }
         }
 
         if (selected.Any(c => c.SetsPolicy))
@@ -130,6 +136,7 @@ internal static class FixCommands
         if (result.Blocked)
         {
             output.WriteLine(result.BlockedReason);
+            PrintChanges(result, output);
             if (result.RestorePoint?.Status == RestorePointStatus.ProtectionDisabled)
             {
                 output.WriteLine(T("Relancez avec --enable-protection pour activer la protection du système, ou --without-restore-point pour continuer sans."));
@@ -142,11 +149,7 @@ internal static class FixCommands
             return (3, result);
         }
 
-        foreach (var outcome in result.Changes)
-        {
-            output.WriteLine($"  [{Labels.Of(outcome.Status)}] {outcome.Title} : {outcome.Message}");
-        }
-
+        PrintChanges(result, output);
         if (result.RequiredEffect != ChangeEffect.Immediate)
         {
             output.WriteLine(T("Certaines corrections ont un {0}.", Labels.Of(result.RequiredEffect)));
@@ -159,6 +162,14 @@ internal static class FixCommands
 
         // « Déjà en place » n'est pas une erreur pour un script ; une correction refusée ou qui a échoué, si.
         return (result.Changes.Any(c => c.Status == ChangeStatus.Failed || c.NotAllowed) ? 2 : 0, result);
+    }
+
+    private static void PrintChanges(ApplyResult result, TextWriter output)
+    {
+        foreach (var outcome in result.Changes)
+        {
+            output.WriteLine($"  [{Labels.Of(outcome.Status)}] {outcome.Title} : {outcome.Message}");
+        }
     }
 
     public static void PrintVerification(IReadOnlyList<VerifiedOutcome> verified, TextWriter output)
@@ -183,14 +194,14 @@ internal static class FixCommands
     {
         var listing = journal.Browse();
         var sessions = listing.Sessions;
-        if (listing.UnreadableNotice is { } notice)
+        if (listing.Notice is { } notice)
         {
             output.WriteLine(notice);
         }
 
         if (sessions.Count == 0 && listing.UnreadableNotice is null)
         {
-            output.WriteLine(T("Journal vide : MAUS n'a encore rien modifié sur ce PC."));
+            output.WriteLine(T("Aucune séance dans le journal des corrections."));
             return 0;
         }
 
@@ -269,6 +280,11 @@ internal static class FixCommands
         if (result.Entries.Any(e => e.Status == RevertStatus.ChangedSince))
         {
             output.WriteLine(T("Des valeurs ont changé depuis la correction et ont été laissées telles quelles. --force les remet quand même à leur valeur d'origine."));
+        }
+
+        if (RevertNeeds.Of(result.Entries, DateTimeOffset.Now - TimeSpan.FromMilliseconds(Environment.TickCount64)).Text is { } needs)
+        {
+            output.WriteLine(needs);
         }
 
         if (result.Error is not null)
