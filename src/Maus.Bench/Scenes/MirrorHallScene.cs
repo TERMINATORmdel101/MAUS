@@ -94,6 +94,8 @@ internal sealed class MirrorHallScene : BenchScene
 
     public override string Title => T("Galerie des glaces");
 
+    public override string Device => "rt";
+
     public override string Subtitle => T("Lancer de rayons matériel (DXR) : reflets à l'infini, verre et cristal, ombres douces et lumière calculées rayon par rayon");
 
     /// <summary>Un peu plus d'une minute : le test vient en plus des cinq scènes et a son propre score.</summary>

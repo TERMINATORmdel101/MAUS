@@ -65,6 +65,11 @@ public sealed class SafetyStopException(string message) : Exception(message)
 {
 }
 
+/// <summary>Le PC s'est arrêté pendant la mesure (mise en veille, par exemple) : le test en cours n'est pas compté. La durée va dans le journal.</summary>
+public sealed class MeasureInterruptedException(TimeSpan gap) : Exception(FormattableString.Invariant($"mesure interrompue pendant {gap.TotalSeconds:0} s"))
+{
+}
+
 /// <summary>La carte graphique a été perdue (plantage du pilote, réinitialisation par Windows, carte retirée).</summary>
 public sealed class DeviceLostException(string message, Exception? inner = null) : Exception(message, inner)
 {

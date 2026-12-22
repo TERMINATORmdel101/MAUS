@@ -1,7 +1,7 @@
 # La Terre vue de l'orbite : note technique
 
-Benchmark 2.0, 96 s. Hors de la passe normale : `--scene terre` seulement, sans score, sans référence, sans texte traduit. Quatre
-images de la NASA (domaine public) sont embarquées ; tout le reste est calculé.
+Benchmark 2.0, 96 s. Au catalogue (`BenchmarkSuite`) : en démonstration, sans score, dans la suite livrée ; notée dans la suite
+nouvelle, avec une référence encore provisoire ; ou seule, par `--scene terre`. Quatre images de la NASA (domaine public) sont embarquées ; tout le reste est calculé.
 
 ## Ce que la scène montre
 
@@ -62,7 +62,7 @@ Ailleurs : `CreateScenes` (`BenchmarkProgram.cs`), trois lignes de `Maus.Bench.c
 
 - `TerreConstants` et le cbuffer de `terre_common.hlsli` restent dans le même ordre ; les formules de l'air sont écrites deux fois
   (`TerreAtmosphere` et `terre_common.hlsli`) : changer les deux.
-- Pas de `T(` (un test exigerait les traductions) ni de `unsafe`. Nom d'un shader unique dans tout le benchmark.
+- `T(` : seulement le titre et le sous-titre de la scène, avec leurs quatre traductions. Pas d'`unsafe`. Nom d'un shader unique dans tout le benchmark.
 
 ## Échelle de lumière
 

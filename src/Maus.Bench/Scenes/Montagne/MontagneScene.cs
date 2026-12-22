@@ -3,12 +3,13 @@ using Maus.Bench.Gpu;
 using Maus.Bench.Render;
 using Maus.Bench.Scenes.Montagne.Cpu;
 using Maus.Bench.Scenes.Ville;
+using static Maus.Core.Localization.Texts;
 
 namespace Maus.Bench.Scenes.Montagne;
 
 /// <summary>
-/// Benchmark 2.0, scène n° 4 : l'aube en haute montagne, 96 s. Hors de la passe normale, seulement par « --scene montagne » : ni score,
-/// ni référence, ni texte traduit. Lent survol d'une vallée sur un relief réel, de la nuit bleue au lever : les sommets s'allument en
+/// Benchmark 2.0, scène n° 4 : l'aube en haute montagne, 96 s. Notée ou en démonstration selon la suite
+/// (<see cref="Maus.Core.Workshop.Benchmark.BenchmarkSuite"/>), ou seule par « --scene montagne ». Lent survol d'une vallée sur un relief réel, de la nuit bleue au lever : les sommets s'allument en
 /// rose-orange, la lumière descend, la mer de nuages des vallées (fil du processeur) se dissout. Une image : envoi de l'air du processeur,
 /// marche plein écran (relief, forêt placée arbre par arbre par le processeur au chargement, ombres longues, nuages et neige soufflée
 /// en volume, ciel et air calculés), anticrénelage commun, puis flou du lointain. Répartition et règles : PLAN.md.
@@ -60,10 +61,9 @@ internal sealed class MontagneScene : BenchScene
 
     public override string Id => SceneId;
 
-    // Volontairement sans traduction : la scène reste hors de l'interface, donc hors des fichiers de traduction.
-    public override string Title => "Aube en montagne";
+    public override string Title => T("Aube en montagne");
 
-    public override string Subtitle => "Benchmark 2.0 : essai hors de la passe normale";
+    public override string Subtitle => T("Relief : les altitudes réelles d'un massif de l'Himalaya, avec neige, forêt et nuages");
 
     public override bool HasOverlay => !MontagneDevelopment.IsRemoved("objectif");
 

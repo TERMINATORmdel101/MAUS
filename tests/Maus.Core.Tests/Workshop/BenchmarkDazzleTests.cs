@@ -50,6 +50,26 @@ public sealed class BenchmarkDazzleTests
         Assert.Equal(1f, dazzle.At(30).Veil);
     }
 
+    /// <summary>Trois cas : passe d'essai, début de la mise en route, et tout le reste d'une vraie passe.</summary>
+    [Theory]
+    [InlineData(true, 40, true)]
+    [InlineData(false, 1.4, true)]
+    [InlineData(false, 1.5, false)]
+    [InlineData(false, 2.9, false)]
+    [InlineData(false, 40, false)]
+    public void A_real_pass_only_accepts_a_flash_that_ends_before_the_measure(bool trial, double elapsed, bool accepted)
+    {
+        const double warmup = Maus.Core.Workshop.Benchmark.BenchmarkSuite.WarmupSeconds;
+
+        Assert.Equal(accepted, Dazzle.Accepts(trial, elapsed, warmup));
+        if (accepted && !trial)
+        {
+            var dazzle = new Dazzle();
+            Assert.True(dazzle.Trigger(elapsed));
+            Assert.False(dazzle.At(warmup).Active);
+        }
+    }
+
     [Fact]
     public void Rest_after_the_flash_is_at_least_three_seconds()
     {

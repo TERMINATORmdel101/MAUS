@@ -125,4 +125,4 @@ Non codé : nommer le pilote probablement en cause d'un écran bleu (minidumps, 
 - **PowerShell 5.1** : pas de `&&` ; lit un `.ps1` UTF-8 sans BOM comme de l'ANSI (l'enregistrer avec BOM). Chemins de plus de 260 caractères = erreurs.
 - WPF : un pinceau rangé dans `Application.Resources` est figé (`Pastel.Apply` y met des copies). Le thème Fluent pose lui-même le fond de la fenêtre : ne pas faire `ClearValue` dessus.
 - Ne jamais mettre `ThrowIfNull` sur un paramètre `T?` (`SettingsAccessor.Write(key, null)` = supprimer).
-- Benchmark : scène ou référence changée = augmenter `BenchmarkScoring.CurrentEdition`. Une scène prépare ses données dans `Load`, à l'intérieur d'une image ; en HLSL 2018, `a ? b : c` évalue b et c.
+- Benchmark : `BenchmarkSuite.Chosen` est la seule ligne qui choisit la suite livrée. Scène ou référence changée = nouvelle édition dans la fiche de cette suite (`BenchmarkSuite.cs`). Une scène neuve reste dans `BenchReference.Provisional` jusqu'à ses quatre mesures : `BenchmarkSuiteTests` refuse de livrer une suite qui la note avant. Une scène prépare ses données dans `Load`, à l'intérieur d'une image ; en HLSL 2018, `a ? b : c` évalue b et c.

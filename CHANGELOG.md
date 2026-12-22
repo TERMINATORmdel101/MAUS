@@ -8,6 +8,12 @@ Les versions 0.8.3, 0.7.1, 0.6.1, 0.6.0, 0.5.3, 0.5.1 et toutes celles d'avant n
 
 Déjà écrit, pas encore publié.
 
+- **« Voir les nouvelles scènes »** : ce bouton de la page Benchmark montre en plein écran une ville sous la pluie, la Terre vue de l'orbite et une aube en montagne. C'est une démonstration : pas de score, et rien n'est ajouté à l'historique. Les tests notés et leurs scores ne changent pas.
+- **La durée annoncée est calculée** d'après les tests choisis ; la page et l'écran de présentation disent la même.
+- **PC mis en veille pendant une mesure** : MAUS le dit clairement et propose de relancer. Le test interrompu n'est pas compté, les tests déjà finis sont gardés.
+- **La touche « é » ne fait plus perdre une passe** : pendant une vraie mesure, elle n'agit qu'au tout début de chaque scène.
+- Sous la comparaison de deux résultats, MAUS rappelle qu'un écart de quelques pour cent d'une mesure à l'autre est normal.
+- Lecteur d'écran : les tuiles du benchmark disent leur score, et les boutons « Comparer à la dernière » et « Corriger » disent de quoi il s'agit.
 - **Mémoire pleine** : si la mémoire du PC se remplit pendant une passe, les résultats déjà mesurés sont gardés, et MAUS dit pourquoi la passe s'est arrêtée au lieu de se fermer sans rien dire.
 
 ## 0.8.9 — 25/12/2026 — la version corrigée : plusieurs centaines de corrections, dans toutes les pages

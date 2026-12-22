@@ -41,15 +41,15 @@ public sealed class BenchmarkShareTests
         var measured = Sample() with { Version = "0.8.6", Edition = BenchmarkScoring.CurrentEdition };
         var before = Sample() with { Version = "0.8.6" };
 
-        Assert.Equal(4, BenchmarkScoring.EditionOf(measured));
+        Assert.Equal(BenchmarkScoring.CurrentEdition, BenchmarkScoring.EditionOf(measured));
         Assert.Equal(3, BenchmarkScoring.EditionOf(before));
-        Assert.Equal(4, BenchmarkScoring.EditionOf(BenchmarkShareCode.Decode(BenchmarkShareCode.Encode(measured))!));
+        Assert.Equal(BenchmarkScoring.CurrentEdition, BenchmarkScoring.EditionOf(BenchmarkShareCode.Decode(BenchmarkShareCode.Encode(measured))!));
         Assert.Equal(3, BenchmarkScoring.EditionOf(BenchmarkShareCode.Decode(BenchmarkShareCode.Encode(before))!));
         Assert.False(BenchmarkComparison.Comparable(measured, before));
-        Assert.Contains(BenchmarkComparison.Differences(measured, before), n => n.StartsWith("Versions du benchmark différentes (4 contre 3)", StringComparison.Ordinal));
+        Assert.Contains(BenchmarkComparison.Differences(measured, before), n => n.StartsWith($"Versions du benchmark différentes ({BenchmarkScoring.CurrentEdition} contre 3)", StringComparison.Ordinal));
 
         var relu = System.Text.Json.JsonSerializer.Deserialize<BenchmarkReport>(BenchmarkHistoryStore.Serialize(measured), BenchmarkHistoryStore.Json)!;
-        Assert.Equal(4, BenchmarkScoring.EditionOf(relu));
+        Assert.Equal(BenchmarkScoring.CurrentEdition, BenchmarkScoring.EditionOf(relu));
     }
 
     [Fact]
@@ -161,7 +161,7 @@ public sealed class BenchmarkShareTests
         Assert.Contains("4 fois trop", BenchmarkTexts.OldEditionWarning(older), StringComparison.Ordinal);
         Assert.DoesNotContain("4 fois trop", BenchmarkTexts.OldEditionWarning(older with { Edition = BenchmarkScoring.CpuRecalibratedEdition }), StringComparison.Ordinal);
         Assert.Contains("versions précédentes", BenchmarkTexts.EditionNote(current), StringComparison.Ordinal);
-        Assert.Contains("la version actuelle (4)", BenchmarkTexts.EditionNote(older), StringComparison.Ordinal);
+        Assert.Contains($"la version actuelle ({BenchmarkScoring.CurrentEdition})", BenchmarkTexts.EditionNote(older), StringComparison.Ordinal);
 
         // Un seul mot pour la même chose, comme sur la page.
         Assert.All(new[] { current, older }, r => Assert.DoesNotContain("dition", BenchmarkTexts.EditionNote(r), StringComparison.Ordinal));

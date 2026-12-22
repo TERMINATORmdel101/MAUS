@@ -4,12 +4,13 @@ using System.Runtime.InteropServices;
 using Maus.Bench.Gpu;
 using Maus.Bench.Render;
 using Maus.Bench.Scenes.Ville;
+using static Maus.Core.Localization.Texts;
 
 namespace Maus.Bench.Scenes.Terre;
 
 /// <summary>
-/// Benchmark 2.0 : la Terre vue de l'orbite basse, du jour à la nuit puis à l'aube. Hors de la passe normale, seulement par
-/// « --scene terre » : ni score, ni référence, ni texte traduit pour l'instant. La carte calcule, pixel par pixel et plusieurs
+/// Benchmark 2.0 : la Terre vue de l'orbite basse, du jour à la nuit puis à l'aube. Notée ou en démonstration selon la suite
+/// (<see cref="Maus.Core.Workshop.Benchmark.BenchmarkSuite"/>), ou seule par « --scene terre ». La carte calcule, pixel par pixel et plusieurs
 /// rayons par pixel, la diffusion de la lumière dans l'atmosphère (Rayleigh, Mie, ozone), les nuages en volume avec leurs ombres
 /// au sol, le reflet du soleil sur la mer, le relief, les lumières des villes, la lueur de l'air et les éclairs. Le processeur
 /// simule à part le vent qui pousse les nuages, les orages et leurs éclairs. Répartition des fichiers et règles : PLAN.md.
@@ -39,10 +40,9 @@ internal sealed class TerreScene : BenchScene
 
     public override string Id => SceneId;
 
-    // Volontairement sans traduction : la scène reste hors de l'interface, donc hors des fichiers de traduction.
-    public override string Title => "La Terre vue de l'orbite";
+    public override string Title => T("La Terre vue de l'orbite");
 
-    public override string Subtitle => "Benchmark 2.0 : essai hors de la passe normale";
+    public override string Subtitle => T("Atmosphère : la lumière traverse l'air et les nuages, calculée rayon par rayon");
 
     public override bool HasOverlay => _film is not null;
 

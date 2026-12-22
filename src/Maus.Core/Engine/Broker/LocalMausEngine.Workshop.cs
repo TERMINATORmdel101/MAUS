@@ -618,7 +618,8 @@ public sealed partial class LocalMausEngine
     {
         ArgumentNullException.ThrowIfNull(launch);
         if (launch.Api is not ("d3d11" or "d3d12") || launch.Resolution is not ("720p" or "1080p" or "1440p" or "4k")
-            || launch.Scope is not ("all" or "gpu" or "cpu") || !Languages.Any(l => l.Code == launch.Language) || Environment.ProcessPath is not { } exe)
+            || launch.Scope is not ("all" or "gpu" or "cpu" or BenchmarkSuite.DemonstrationScope) || !Languages.Any(l => l.Code == launch.Language) || Environment.ProcessPath is not { } exe
+            || (launch.Scope == BenchmarkSuite.DemonstrationScope && !BenchmarkSuite.Current.Demonstrations.Any()))
         {
             throw new EngineException(T("Réglages du benchmark refusés."));
         }

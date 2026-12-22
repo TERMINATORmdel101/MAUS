@@ -69,6 +69,8 @@ public static class Ui
 
     public static string BenchmarkStart => T("Lancer le benchmark");
 
+    public static string BenchmarkDemonstrationStart => T("Voir les nouvelles scènes");
+
     public static string BenchmarkNone => T("Aucun benchmark lancé pour l'instant. Le résultat s'affichera ici, avec l'historique de vos mesures.");
 
     public static string BenchmarkLast => T("Dernier résultat");
@@ -112,6 +114,8 @@ public static class Ui
     public static string BenchmarkCompareTheirs => T("L'autre");
 
     public static string BenchmarkCompareGap => T("Écart");
+
+    public static string BenchmarkCompareNote => T("Un écart de quelques pour cent d'une mesure à l'autre est normal.");
 
     public static string BenchmarkPointer => T("Le benchmark visuel a sa propre page dans le menu de gauche : lancement, dernier résultat et historique.");
 

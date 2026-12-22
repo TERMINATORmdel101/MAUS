@@ -20,29 +20,21 @@ internal readonly record struct VilleCpuView(Vector3 Position, Vector3 Forward)
 }
 
 /// <summary>
-/// Le travail du processeur, tenu à l'écart du rendu, en trois parties séparées (voir PLAN.md, « Le processeur ») :
-/// la partie fixe (<see cref="Advance"/>), identique sur tous les PC, qui nourrit le sol ; la charge de mesure (<see cref="Surplus"/>), vrai
-/// calcul sans aucun effet sur l'image ; l'écriture du résultat (<see cref="Publish"/>), qui réécrit tout l'exemplaire. Mêmes pas donnent
-/// même résultat, quel que soit le nombre de fils et le surplus intercalé.
+/// Le travail du processeur, tenu à l'écart du rendu, en deux parties séparées (voir PLAN.md, « Le processeur ») :
+/// les pas (<see cref="Advance"/>), identiques sur tous les PC, qui nourrissent le sol ; l'écriture du résultat (<see cref="Publish"/>),
+/// qui réécrit tout l'exemplaire. Mêmes pas donnent même résultat, quel que soit le nombre de fils.
 /// </summary>
 internal interface IVilleCpuWorkload
 {
-    /// <summary>Une fois, sur le fil du processeur : réserve tout, calcule l'état établi. Mode léger : partie fixe seule.</summary>
-    void Prepare(VilleLayout layout, VilleCpuPool pool, bool light);
+    /// <summary>Une fois, sur le fil du processeur : réserve tout, calcule l'état établi.</summary>
+    void Prepare(VilleCpuPool pool);
 
     /// <summary>Saut dans le temps : se ramène à l'état établi, justes aussitôt flaques et ondulations. Doit rester nettement sous la seconde.</summary>
     void Reset(long tick, VilleCpuView view);
 
-    /// <summary>Un pas de 1/120 s, le numéro <paramref name="tick"/>. N'alloue rien. Ne lit jamais l'état du surplus.</summary>
+    /// <summary>Un pas de 1/120 s, le numéro <paramref name="tick"/>. N'alloue rien.</summary>
     /// <returns>Unités de travail faites (nombre comparable d'un PC à l'autre).</returns>
     long Advance(long tick, VilleCpuView view);
-
-    /// <summary>Une tranche de charge de mesure, courte : le fil relit le temps entre deux. N'alloue rien. Ne touche rien de ce que lisent les deux autres.</summary>
-    /// <returns>Unités de travail faites ; 0 s'il n'y a pas de surplus (mode léger).</returns>
-    long Surplus();
-
-    /// <summary>Total de contrôle du surplus : prouve le calcul, et dépend seulement du nombre de tranches faites.</summary>
-    ulong SurplusChecksum { get; }
 
     /// <summary>Réécrit tout <paramref name="output"/> d'après l'état du pas <paramref name="tick"/>. N'alloue rien.</summary>
     /// <returns>Unités de travail faites.</returns>
@@ -50,7 +42,7 @@ internal interface IVilleCpuWorkload
 }
 
 /// <summary>
-/// Fil du processeur : tourne à part et sans s'arrêter (priorité abaissée), publie ses résultats par échange de tampons.
+/// Fil du processeur : tourne à part (priorité abaissée), dort quand le sol est à jour, publie ses résultats par échange de tampons.
 /// Le rendu ne l'attend jamais pendant la mesure : ses deux seuls appels, <see cref="SetInput"/> et <see cref="Acquire"/>, se font sans
 /// verrou. Une panne du travail est notée dans le bilan ; le rendu continue avec le dernier résultat.
 /// </summary>
@@ -68,47 +60,34 @@ internal sealed class VilleCpuThread : IDisposable
     /// <summary>Durée au plus d'un pas : au-delà, le travail est noté en panne et le rendu garde le dernier résultat.</summary>
     public const double DefaultStepLimitSeconds = 5.0;
 
-    /// <summary>Durée visée d'une tranche de surplus : un pas. Le pas fixe attend la fin de la tranche ; au-delà, le bilan le compte.</summary>
-    public const double SurplusSliceTargetMilliseconds = 1000.0 / TicksPerSecond;
-
-    /// <summary>Durée au plus d'une tranche : au-delà, la charge de mesure s'arrête et la partie fixe continue, le sol ne doit pas en souffrir.</summary>
-    public const double SurplusSliceLimitSeconds = MaxLag;
-
     private const int MaxStepsAtOnce = 8;
     private const long MaxLagTicks = (long)(MaxLag * TicksPerSecond);
     private const double PrepareLimitSeconds = 60.0;
     private const int StopWaitMilliseconds = 10_000;
 
+    /// <summary>Sans rien à calculer, le fil dort jusqu'à l'image suivante du rendu, ou ce temps au plus.</summary>
+    private const int IdleMilliseconds = 100;
+
     private readonly IVilleCpuWorkload _workload;
-    private readonly VilleLayout _layout;
-    private readonly bool _light;
     private readonly double _stepLimitSeconds;
-    private readonly bool _surplus;
     private readonly VilleCpuLoad _load = new();
     private readonly VilleCpuPool _pool;
     private readonly VilleCpuExchange<VilleCpuFrame> _output = new(new(), new(), new());
     private readonly VilleCpuExchange<VilleCpuInput> _input = new(new(), new(), new());
+    private readonly AutoResetEvent _wake = new(false);
     private readonly Thread _thread;
     private volatile bool _stop;
     private bool _stopped;
     private bool _started;
-    private bool _surplusStopped;
     private long _sequence;
-    private ulong _surplusChecksum;
 
     /// <param name="workload">Le travail.</param>
-    /// <param name="layout">Le plan de la ville.</param>
     /// <param name="workers">Fils de calcul.</param>
-    /// <param name="light">Mode léger.</param>
     /// <param name="stepLimitSeconds">Durée au plus d'un pas.</param>
-    /// <param name="surplus">Faux : la partie fixe seule, sans charge de mesure (essai MAUS_VILLE_SANS=charge). L'image n'en dépend pas.</param>
-    public VilleCpuThread(IVilleCpuWorkload workload, VilleLayout layout, int workers, bool light = false, double stepLimitSeconds = DefaultStepLimitSeconds, bool surplus = true)
+    public VilleCpuThread(IVilleCpuWorkload workload, int workers, double stepLimitSeconds = DefaultStepLimitSeconds)
     {
         _workload = workload;
-        _layout = layout;
-        _light = light;
         _stepLimitSeconds = stepLimitSeconds;
-        _surplus = surplus;
         _pool = new VilleCpuPool(workers, _load);
         _thread = new Thread(Run)
         {
@@ -144,6 +123,7 @@ internal sealed class VilleCpuThread : IDisposable
         input.Time = time;
         input.Camera = camera;
         _input.Publish();
+        _wake.Set();
     }
 
     /// <summary>Appelé par le rendu à chaque image : le dernier résultat complet. Sans attente ; sa durée est notée dans le bilan.</summary>
@@ -194,6 +174,7 @@ internal sealed class VilleCpuThread : IDisposable
             _stopped = true;
             _stop = true;
             _pool.Cancel();
+            _wake.Set();
             if (_started && !_thread.Join(StopWaitMilliseconds))
             {
                 // Un calcul qui ne rend pas la main : ses fils sont en arrière-plan et partiront avec le processus.
@@ -203,6 +184,7 @@ internal sealed class VilleCpuThread : IDisposable
             }
 
             _pool.Dispose();
+            _wake.Dispose();
             _load.End();
         }
 
@@ -235,8 +217,7 @@ internal sealed class VilleCpuThread : IDisposable
         try
         {
             _pool.LimitSeconds = PrepareLimitSeconds;
-            _workload.Prepare(_layout, _pool, _light);
-            _surplusChecksum = _workload.SurplusChecksum;
+            _workload.Prepare(_pool);
             _pool.LimitSeconds = _stepLimitSeconds;
             _load.BeginMeasure();
             Loop();
@@ -252,7 +233,6 @@ internal sealed class VilleCpuThread : IDisposable
         }
         finally
         {
-            _load.NoteSurplusChecksum(_surplusChecksum);
             _load.AddCpuTicks(VilleCpuClock.CurrentThreadTicks());
         }
     }
@@ -286,7 +266,7 @@ internal sealed class VilleCpuThread : IDisposable
 
             if (double.IsNaN(lastTime))
             {
-                Thread.Sleep(1);
+                _wake.WaitOne(IdleMilliseconds);
                 continue;
             }
 
@@ -305,42 +285,9 @@ internal sealed class VilleCpuThread : IDisposable
             }
             else
             {
-                if (SurplusSlice() == 0)
-                {
-                    Thread.Sleep(1);
-                }
+                _wake.WaitOne(IdleMilliseconds);
             }
         }
-    }
-
-    /// <summary>
-    /// Une tranche de charge de mesure. Une tranche coupée par l'arrêt n'est ni comptée ni reprise dans le total de contrôle : le total du
-    /// bilan reste celui des tranches comptées, et n'importe qui peut le rejouer.
-    /// </summary>
-    private long SurplusSlice()
-    {
-        if (!_surplus || _surplusStopped)
-        {
-            return 0;
-        }
-
-        var start = Stopwatch.GetTimestamp();
-        var units = _workload.Surplus();
-        var ticks = Stopwatch.GetTimestamp() - start;
-        if (_pool.IsCanceled)
-        {
-            return 0;
-        }
-
-        _surplusChecksum = _workload.SurplusChecksum;
-        _load.NoteSurplus(units, ticks);
-        if (ticks / (double)Stopwatch.Frequency > SurplusSliceLimitSeconds)
-        {
-            _surplusStopped = true;
-            _load.NoteSurplusStopped();
-        }
-
-        return units;
     }
 
     private void ResetTo(long tick, Vector3? imposed)
@@ -434,9 +381,6 @@ internal sealed class VilleCpuPool : IDisposable
 
     /// <summary>Durée au plus d'un appel à <see cref="Run"/> : au-delà, il s'arrête entre deux lignes et le travail est noté en panne.</summary>
     public double LimitSeconds { get; set; } = VilleCpuThread.DefaultStepLimitSeconds;
-
-    /// <summary>Vrai dès que l'arrêt est demandé : un calcul rendu depuis peut avoir abandonné des lignes.</summary>
-    public bool IsCanceled => _cancel;
 
     /// <summary>Appelle <paramref name="body"/> pour chaque numéro de 0 à <paramref name="items"/> - 1, et attend la fin de tous.</summary>
     /// <param name="items">Nombre de lignes.</param>

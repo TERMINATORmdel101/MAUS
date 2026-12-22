@@ -1,7 +1,7 @@
 # Aube en montagne : note technique
 
-Benchmark 2.0, 96 s. Hors de la passe normale : `--scene montagne` seulement, sans score, sans référence, sans texte traduit. Un
-relief réel et neuf photographies libres sont embarqués (14,0 Mo, sources dans `THIRD-PARTY-NOTICES.md`) ; tout le reste est
+Benchmark 2.0, 96 s. Au catalogue (`BenchmarkSuite`) : en démonstration, sans score, dans la suite livrée ; notée dans la suite
+nouvelle, avec une référence encore provisoire ; ou seule, par `--scene montagne`. Un relief réel et neuf photographies libres sont embarqués (14,0 Mo, sources dans `THIRD-PARTY-NOTICES.md`) ; tout le reste est
 calculé. Longueurs en mètres : x vers l'est, z vers le nord, y l'altitude.
 
 ## Ce que la scène montre
@@ -82,7 +82,7 @@ Ailleurs : `CreateScenes` (`BenchmarkProgram.cs`), `Maus.Bench.csproj`, `THIRD-P
   le pied des arbres : refaire les deux.
 - Toute retouche de `MountainPS`, de `Material` ou de la forêt **se mesure**, même d'une ligne (voir plus bas).
 - Une photographie de plus demande de libérer une texture ou une place dans l'une des six.
-- Pas de `T(` (un test exigerait les traductions) ni de `unsafe`. Nom d'un shader unique dans tout le benchmark. Aucun texte ni
+- `T(` : seulement le titre et le sous-titre de la scène, avec leurs quatre traductions. Pas d'`unsafe`. Nom d'un shader unique dans tout le benchmark. Aucun texte ni
   aucune marque dans l'image.
 
 ## Échelle de lumière

@@ -27,6 +27,7 @@ using Maus.Core.Modules.M20Software;
 using Maus.Core.Preferences;
 using Maus.Core.Reporting;
 using Maus.Core.Simple;
+using Maus.Core.Workshop.Benchmark;
 
 namespace Maus.App.Pages.Tests;
 
@@ -250,6 +251,54 @@ public sealed class PagesTests(HiddenMaus maus) : IClassFixture<HiddenMaus>
         Assert.Single(model.Sessions);
         Assert.Equal((Visibility.Visible, Visibility.Collapsed), (mine.Visibility, refresh.Visibility));
         Assert.Contains("Pour annuler, cliquez d'abord sur", model.JournalSummary, StringComparison.Ordinal);
+        await FinishAsync();
+    });
+
+    /// <summary>Le lecteur d'écran dit le score de chaque tuile ; sous une comparaison, la phrase sur les petits écarts, même dans une petite fenêtre.</summary>
+    [Fact]
+    public Task The_benchmark_page_says_its_scores_and_that_a_small_gap_is_normal() => maus.RunAsync(async () =>
+    {
+        HiddenMaus.UseMode(technician: false);
+        BenchmarkReport Pass(int day, double points) => new()
+        {
+            Date = new DateTimeOffset(2026, 11, day, 12, 0, 0, TimeSpan.Zero),
+            Edition = BenchmarkScoring.CurrentEdition,
+            Api = "Direct3D 12",
+            Gpu = "Carte A",
+            Cpu = "Processeur A",
+            RenderResolution = "1920×1080",
+            Tests = [new BenchmarkTestResult("ring", "gpu", 60, "images/s", points), new BenchmarkTestResult("raytracing", "rt", 60, "images/s", points)],
+            GpuScore = points,
+            CpuScore = points,
+            OverallScore = points,
+            RayTracingScore = points,
+            Completed = true,
+        };
+
+        // Dans l'historique du dossier d'essai, comme deux vraies passes ; la page les lit en s'ouvrant.
+        var history = BenchmarkHistoryStore.CreateDefault();
+        history.Add(Pass(1, 9000));
+        history.Add(Pass(2, 10000));
+        var (window, model) = HiddenMaus.Open();
+        model.GoToCommand.Execute(MainViewModel.TabBenchmark);
+        await UntilAsync(() => model.Workshop.HasBenchmark, "Benchmark");
+        File.Delete(history.FilePath);
+        await ShowAsync(window, "Benchmark");
+        var content = (FrameworkElement)window.Content;
+
+        var score = BenchmarkTexts.Points(10000);
+        Assert.Equal(
+            ["Score combiné : " + score, "Carte graphique : " + score, "Processeur : " + score, "Lancer de rayons (score à part) : " + score],
+            Find<Button>(content).Where(b => b.Tag is "all" or "gpu" or "cpu" or "rt").Select(b => UIElementAutomationPeer.CreatePeerForElement(b).GetName()));
+        var compare = Find<Button>(content).Single(b => Equals(b.Content, Ui.BenchmarkRankingCompare) && b.Visibility == Visibility.Visible);
+        Assert.StartsWith(Ui.BenchmarkRankingCompare + " : ", UIElementAutomationPeer.CreatePeerForElement(compare).GetName(), StringComparison.Ordinal);
+
+        Assert.DoesNotContain(Find<TextBlock>(content), t => t.Text == Ui.BenchmarkCompareNote && t.ActualHeight > 0);
+        compare.Command.Execute(null);
+        await ShowAsync(window, "Benchmark comparé, petite fenêtre", new Size(window.MinWidth, window.MinHeight));
+        var note = Find<TextBlock>(content).Single(t => t.Text == Ui.BenchmarkCompareNote);
+        Assert.True(note.ActualHeight > 0);
+        Assert.InRange(note.TranslatePoint(new Point(note.ActualWidth, 0), content).X, 1, content.ActualWidth);
         await FinishAsync();
     });
 

@@ -9,7 +9,7 @@ namespace Maus.Bench.Scenes.Desert;
 /// Fil du processeur du désert : tourne à part, sans s'arrêter (priorité abaissée), publie ses résultats par échange de trois tampons.
 /// Le rendu ne l'attend jamais pendant la mesure (<see cref="SetInput"/> et <see cref="Acquire"/> sans verrou). Même logique que
 /// <see cref="VilleCpuThread"/>, dont il reprend le calcul à plusieurs fils (<see cref="VilleCpuPool"/>), l'échange
-/// (<see cref="VilleCpuExchange{T}"/>) et le bilan (<see cref="VilleCpuLoad"/>) ; il n'a pas de charge de mesure : tout son calcul sert l'image.
+/// (<see cref="VilleCpuExchange{T}"/>) et le bilan (<see cref="VilleCpuLoad"/>) : tout son calcul sert l'image.
 /// Une version commune aux deux scènes (type du résultat en paramètre) est à faire à la mise en commun : voir PLAN.md.
 /// </summary>
 internal sealed class DesertCpuThread : IDisposable

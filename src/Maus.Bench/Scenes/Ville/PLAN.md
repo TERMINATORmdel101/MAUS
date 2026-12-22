@@ -1,7 +1,8 @@
 # Ville sous la pluie, la nuit : note technique
 
-Benchmark 2.0, 96 s. Hors de la passe normale : `--scene ville` seulement, sans score, sans référence, sans texte traduit. Ni
-image ni modèle embarqué : tout est calculé, au chargement ou dans les shaders. Longueurs en mètres.
+Benchmark 2.0, 96 s. Au catalogue (`BenchmarkSuite`) : en démonstration, sans score, dans la suite livrée (`Former`) ; notée dans la
+suite nouvelle (`New`), avec une référence encore provisoire ; ou seule, par `--scene ville`. Ni image ni modèle embarqué : tout est
+calculé, au chargement ou dans les shaders. Longueurs en mètres.
 
 Cette note porte aussi les **règles** et les **options de capture** communes aux six scènes du Benchmark 2.0 : ville, trou noir,
 Terre, désert, montagne et gouttes.
@@ -32,8 +33,10 @@ Un lent plan à hauteur d'épaule, sous une grosse averse : environ 135 m en 96 
 
 Communes aux six scènes du Benchmark 2.0 :
 
-- Elles restent hors de la passe normale : les scènes, références et scores existants ne changent pas pour elles.
-- Pas de `T(` dans leurs dossiers (un test exigerait les traductions) ni de `unsafe` (test de sécurité).
+- Elles ne changent ni les scènes, ni les références, ni les scores existants. La ville, la Terre et la montagne sont au catalogue
+  (`BenchmarkSuite`) ; le trou noir, le désert et les gouttes ne viennent que par leur nom (`--scene`).
+- `T(` dans leurs dossiers : seulement le titre et le sous-titre d'une scène du catalogue, avec leurs quatre traductions. Pas
+  d'`unsafe` (test de sécurité).
 - Nom de shader unique dans tout le benchmark : les fichiers sont embarqués à plat (`ville_<module>_xxx.hlsl`). Un bloc de
   constantes a le même ordre de champs en C# et en HLSL.
 - Tout fichier repris est libre (CC0 ou domaine public) et noté dans `THIRD-PARTY-NOTICES.md`. Calculer de préférence ; 50 Mo
@@ -67,7 +70,7 @@ cd src/Maus.Cli/bin/Release/net10.0-windows10.0.22621.0
   (`{scène}-{api}-{temps}.png`). Elle est refusée avec les droits administrateur ou avec `--output`.
 - `--times 5,30` : instants. `--size LxH` : taille. `--resolution 720p|1080p|1440p|4k` (1080p par défaut ; moins de 1 080
   lignes = mode léger, `MAUS_LIGHT` dans les shaders). `--api d3d11|d3d12` (d3d12 par défaut). `--lang`, `--duration-scale X`,
-  `--raytracing off`, `--only gpu|cpu`.
+  `--raytracing off`, `--only gpu|cpu|demo`.
 - `--sequence N` : N images de suite à chaque instant, dans le même historique (`-000`, `-001`…) : c'est ainsi qu'on voit un
   scintillement.
 - `--camera x,y,z,cibleX,cibleY,cibleZ[,champ]` impose une caméra, sans flou d'objectif. Si la première valeur est négative,
@@ -83,7 +86,7 @@ cd src/Maus.Cli/bin/Release/net10.0-windows10.0.22621.0
 - En capture, chaque image attend le pas exact du processeur : mêmes fichiers d'un lancement à l'autre avec la même liste
   d'instants (vérifié à t = 30 et 60 ; une autre liste change les images, cause non cherchée), mais **le temps affiché compte
   cette attente**. Si la console écrit « partie sans son pas exact », refaire l'image, ne pas la juger.
-- **Coût d'un module** : comparer avec et sans lui, `charge,attente` enlevés des deux côtés, processeur présent, plusieurs
+- **Coût d'un module** : comparer avec et sans lui, `attente` enlevée des deux côtés, processeur présent, plusieurs
   lancements alternés, rien d'autre sur la carte. Ne jamais enlever `processeur` pour cela : couronnes, champs d'eau et rides
   partiraient avec lui.
 
@@ -92,7 +95,6 @@ cd src/Maus.Cli/bin/Release/net10.0-windows10.0.22621.0
 - `MAUS_VILLE_SANS=pluie,brume` enlève des modules : `rue`, `immeubles`, `mobilier`, `enseignes`, `lumieres`, `ruelle`, `reflets`,
   `brume`, `flou`, `pluie`, `film`, `processeur`. Aussi :
   - `miroir` : la passe 3 entière ; `volume` : la lumière volumique ; `vapeur` : les panaches ;
-  - `charge` : le processeur garde sa seule partie fixe ;
   - `attente` : capture sans attente du pas exact, pour le chronomètre seulement (images non reproductibles).
 - `MAUS_VILLE_LUMIERES_SANS=douces,contact,cases,cones` : ombres douces, ombres de contact, sources en plus par case (32 au lieu
   de 64), lampes de la ruelle dans sa pluie.
@@ -101,8 +103,8 @@ cd src/Maus.Cli/bin/Release/net10.0-windows10.0.22621.0
 - `MAUS_VILLE_STATS=1` : à la fin, nombre de pièces des immeubles, du mobilier et des enseignes, triangles et dessins de leur
   dernière vue.
 - Mode léger (`--resolution 720p`) : image dans le sol en demi-résolution, sans bord de garde ; ni lumière volumique, ni vapeur,
-  ni ombres douces ou de contact, ni relief des surfaces ; 16 sources par case ; 27 500 gouttes au lieu de 396 500 ; pas de charge
-  de mesure. La partie fixe du processeur ne change pas : même sol.
+  ni ombres douces ou de contact, ni relief des surfaces ; 16 sources par case ; 27 500 gouttes au lieu de 396 500. Le travail du
+  processeur ne change pas : même sol.
 
 ## Route de rendu (`VilleRoute`)
 
@@ -157,7 +159,7 @@ cd src/Maus.Cli/bin/Release/net10.0-windows10.0.22621.0
 | `Modules/VilleRain`, `VilleRainAssets` | Pluie ; abris, rideaux d'eau, gouttes des bords, lumière dans l'air |
 | `Modules/VilleLensBlur`, `VilleLensFilm` | Flou de l'objectif et de l'air ; voile, reflets internes, grain, netteté |
 | `Cpu/VilleCpuThread`, `VilleCpuExchange`, `VilleCpuLoad` | Fil, échange de trois tampons, bilan |
-| `Cpu/VilleCpuWorkload`, `VilleCpuWater`, `VilleCpuRain`, `VilleCpuCity` | Partie fixe et charge de mesure |
+| `Cpu/VilleCpuWorkload`, `VilleCpuWater`, `VilleCpuRain`, `VilleCpuNoise` | Eau de la rue, gouttes et ondes ; tirages reproductibles |
 | `Cpu/VilleCpuFrame`, `VilleWaterFields` | Résultat publié et ses tailles (`VilleWaterSpec`) ; envoi à la carte |
 | `Shaders/` | 34 fichiers `ville_*`, au nom de leur module ; communs : `common`, `kit`, `lights`, `materials`, `water` |
 
@@ -315,24 +317,22 @@ Champs d'eau, publiés par le processeur dans chaque `VilleCpuFrame` (tailles da
 ## Le processeur
 
 Un fil à part (`VilleCpuThread`), à priorité abaissée, sur tous les cœurs logiques sauf deux (4 au plus en mode léger). **Il ne
-bloque jamais le rendu pendant une mesure** : deux échanges de trois tampons sans verrou, un dans chaque sens. Son travail est en
-deux parts :
+bloque jamais le rendu pendant une mesure** : deux échanges de trois tampons sans verrou, un dans chaque sens. Il dort quand le sol
+est à jour, et se réveille à chaque image du rendu.
 
-- **Partie fixe**, identique sur tous les PC, par pas de 1/120 s : c'est elle seule qui nourrit le sol. Eau peu profonde de la rue
-  (caniveaux, ornières, grilles), 512 impacts par pas, ondes.
-- **Charge de mesure** : un vrai calcul sans aucun effet sur l'image, annoncé comme tel. Vent dans le canyon de la rue (2,4
-  millions de cases), deux millions de gouttes, eau des toits aux grilles, feuilles. Son total de contrôle, dans le bilan, prouve
-  le calcul.
+Son travail, identique sur tous les PC et calculé par pas de 1/120 s, nourrit le sol : eau peu profonde de la rue (caniveaux,
+ornières, grilles), 512 impacts par pas, ondes. L'ancienne « charge de mesure », sans effet sur l'image, a été retirée : le
+processeur a ses propres tests notés.
 
-Contrat (`IVilleCpuWorkload`), en trois parties séparées, avancer, charger, publier :
+Contrat (`IVilleCpuWorkload`), en deux parties séparées, avancer et publier :
 
-- `Prepare` : réserve tout et calcule l'état établi. `Reset(tick, view)` : retour à cet état, nettement sous la seconde.
+- `Prepare` : réserve tout et calcule l'état établi, le même en mode léger. `Reset(tick, view)` : retour à cet état, nettement sous
+  la seconde.
 - `Advance(tick, view)` : **un** pas fixe, jamais de durée groupée. La caméra du pas vient de `VilleCamera.At(tick / 120.0)`.
-- `Surplus()` : une tranche courte de charge ; elle ne touche rien de ce que lisent les deux autres, et réciproquement.
 - `Publish(tick, output)` : réécrit **tout** l'exemplaire, car les trois tampons tournent.
-- Aucune allocation dans ces trois appels : un ramasse-miettes arrêterait aussi le rendu. Mêmes pas, même résultat, avec 1, 2 ou
-  8 fils et une charge intercalée (test d'empreinte).
-- La partie fixe ne lit ni les parcelles ni les enseignes, qui changent en mode léger : même sol dans les deux modes (test).
+- Aucune allocation dans `Advance` ni `Publish` : un ramasse-miettes arrêterait aussi le rendu. Mêmes pas, même résultat, avec 1, 2
+  ou 8 fils (test d'empreinte).
+- Ce travail ne lit ni les parcelles ni les enseignes, qui changent en mode léger : même sol dans les deux modes (test).
 
 Fonctionnement :
 
@@ -341,9 +341,8 @@ Fonctionnement :
 - **Saut ou retard** : `TimeJumps` compte les sauts de la scène, `LateSkips` les retards de plus d'une seconde du processeur, qui
   doivent rester à 0.
 - **Pannes** : une panne, un manque de mémoire ou un pas de plus de 5 s vont dans le bilan ; le rendu continue avec le dernier
-  résultat ou le repli. Une tranche vise 8,3 ms au plus ; au-delà de 1 s, la charge s'arrête.
-- **Bilan**, une ligne à la fin : « sous double charge » seulement si la charge a vraiment tourné, sans panne ; toujours « non
-  comparable aux six autres scènes », celles de la passe normale.
+  résultat ou le repli.
+- **Bilan**, une ligne à la fin : pas faits, plus grand retard du sol, temps de processeur, et toute panne.
 - Une capture ne montre qu'un quart de seconde de simulation avant l'image : la tenue de l'eau dans la durée se vérifie par
   `VilleProcesseurTests`, pas par une capture.
 
@@ -381,8 +380,9 @@ Fonctionnement :
 
 ## Mesures
 
-RTX 2080 Ti, Release, Direct3D 12, capture hors écran, `MAUS_VILLE_SANS=charge,attente`, carte libre, deux lancements, le
-21/12/2026 :
+RTX 2080 Ti, Release, Direct3D 12, capture hors écran, carte libre, deux lancements, le 21/12/2026. Elles datent d'avant le retrait de
+la charge de mesure du processeur ; elles étaient faites sans elle et sans l'attente (`MAUS_VILLE_SANS=charge,attente` ; aujourd'hui,
+`attente` suffit) :
 
 | Instant | 1920 × 1080 | 2560 × 1440 |
 |---|---|---|
@@ -395,11 +395,9 @@ RTX 2080 Ti, Release, Direct3D 12, capture hors écran, `MAUS_VILLE_SANS=charge,
 - Brume vivante et vapeur (21/12/2026) : + 6 à + 7,5 %, presque autant là où aucune vapeur ne se voit. La part de chacune n'a pas
   été mesurée.
 - Lumière volumique (4/11/2026, 1440p) : 7,5 à 9 ms dans la rue, 3 ms dans la ruelle.
-- Charge de mesure du processeur (4/11/2026) : 0,3 à 0,5 ms sur la carte. L'attente du pas exact ajoute environ 10 ms par image
-  affichée dans la rue : ce n'est pas un coût de rendu.
-- Processeur, 10 fils, avant le 3/11/2026 : partie fixe de 64 à 108 millions d'unités par seconde, charge de mesure de 209 à 331
-  millions, tranche au pire de 8,6 à 18 ms. Durée d'un pas selon le nombre de fils : ordre de grandeur en tête de
-  `VilleCpuWorkload`, à refaire par le test `Cost_figures_are_written_for_the_notes`, qui l'écrit dans sa sortie.
+- L'attente du pas exact (4/11/2026) ajoutait environ 10 ms par image affichée dans la rue : ce n'est pas un coût de rendu.
+- Processeur : la durée d'un pas selon le nombre de fils est écrite en tête de `VilleCpuWorkload` (ordre de grandeur). Le test
+  `Cost_figures_are_written_for_the_notes` la refait et l'écrit dans sa sortie.
 - Chargement : 5 à 6 s avec le cache (4/11/2026), 542 à 799 s à froid ; 165 s à froid en mode léger (21/12/2026).
 - Mémoire (calculée, pas mesurée) : atlas d'ombres 256 Mo, matières environ 165 Mo ; en 1440p, 167 Mo pour les quatre traînées et
   l'image éclairée des reflets, 64 Mo pour `Mirror` et `MirrorDepth`.
@@ -479,13 +477,13 @@ Par ordre d'effet sur l'image :
 5. **Vapeur** absente de l'image dans le sol. Le ciel n'écrit pas de mouvement (aucune traînée vue sur 8 images).
 6. **Code** : `VilleBoxBatch` ne sert plus qu'au sol et compile pour lui un `MirrorPS` jamais dessiné ; l'atlas commun de
    `VilleTargets` (4096, 64 Mo) est créé et vidé pour rien hors du mode léger, puisque `VilleLighting` a le sien ; un retard d'une
-   seconde lu d'un coup peut être compté comme un saut ; les unités de `Publish` sont comptées dans la partie fixe ; `Prepare` n'a
+   seconde lu d'un coup peut être compté comme un saut ; les unités de `Publish` sont comptées avec celles des pas ; `Prepare` n'a
    pas de limite totale, alors que le chargement n'attend que 20 s.
 
 ## Non vérifié
 
-- La passe continue de 96 s et le plein écran ; le trajet en mouvement, et tout mouvement au-delà de 8 images ; la charge de
-  mesure tenue en temps réel pendant 96 s.
+- La passe continue de 96 s et le plein écran ; le trajet en mouvement, et tout mouvement au-delà de 8 images ; le retard du sol
+  pendant ces 96 s.
 - Toute autre carte que la RTX 2080 Ti ; la mémoire vidéo réelle ; le mode léger en mouvement ou sur une carte intégrée.
 - L'anticrénelage sur les reflets, en mouvement. Le reflet dans la vitre du distributeur : rien de visible à t = 60, où il est vu
   presque de face.

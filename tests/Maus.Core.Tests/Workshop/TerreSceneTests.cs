@@ -6,26 +6,9 @@ using Maus.Bench.Scenes.Ville;
 
 namespace Maus.Core.Tests.Workshop;
 
-/// <summary>La Terre reste hors de la passe normale ; son temps qu'il fait est reproductible, son atmosphère et sa caméra plausibles, sans carte graphique.</summary>
+/// <summary>La Terre se lance seule par son nom ; son temps qu'il fait est reproductible, son atmosphère et sa caméra plausibles, sans carte graphique.</summary>
 public class TerreSceneTests
 {
-    [Fact]
-    public void The_normal_pass_does_not_contain_the_earth()
-    {
-        var scenes = BenchmarkProgram.CreateScenes([]);
-        try
-        {
-            Assert.DoesNotContain(scenes, s => s.Id == TerreScene.SceneId);
-        }
-        finally
-        {
-            foreach (var scene in scenes)
-            {
-                scene.Dispose();
-            }
-        }
-    }
-
     [Fact]
     public void The_earth_comes_only_when_asked_by_name()
     {

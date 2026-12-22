@@ -5,7 +5,7 @@ namespace Maus.Bench.Scenes.Ville;
 
 /// <summary>
 /// Le sol tel que l'eau le voit : plus détaillé que la géométrie dessinée, qui reste plate. Ne dépend que de la position, jamais du
-/// plan des parcelles ni des enseignes (qui changent en mode léger) : la partie fixe reste la même partout.
+/// plan des parcelles ni des enseignes (qui changent en mode léger) : le travail du processeur reste le même partout.
 /// </summary>
 internal static class VilleCpuGround
 {
@@ -174,7 +174,6 @@ internal sealed class VilleCpuWaterGrid
     private float _dt;
     private float _rain;
     private float _growth;
-    private float _hitDepth;
 
     /// <param name="width">Colonnes ; un multiple de 16, pour qu'aucun vecteur ne déborde sur les gardes en écrivant la profondeur.</param>
     /// <param name="rows">Rangées.</param>
@@ -182,9 +181,8 @@ internal sealed class VilleCpuWaterGrid
     /// <param name="xMin">Bord de la grille en x.</param>
     /// <param name="zMin">Bord de la grille en z.</param>
     /// <param name="rowsPerLine">Rangées par ligne de travail.</param>
-    /// <param name="withHits">Gouttes comptées une à une (charge de mesure) au lieu d'une pluie uniforme.</param>
-    /// <param name="withGrowth">Flaques qui montent avec le temps (partie fixe).</param>
-    public VilleCpuWaterGrid(int width, int rows, float cell, float xMin, float zMin, int rowsPerLine, bool withHits, bool withGrowth)
+    /// <param name="withGrowth">Flaques qui montent avec le temps.</param>
+    public VilleCpuWaterGrid(int width, int rows, float cell, float xMin, float zMin, int rowsPerLine, bool withGrowth)
     {
         if (width % 16 != 0)
         {
@@ -202,7 +200,6 @@ internal sealed class VilleCpuWaterGrid
         FlowX = new float[size];
         FlowZ = new float[size];
         Ground = new float[size];
-        Hits = withHits ? new int[size] : [];
         Growth = withGrowth ? new float[size] : [];
         Array.Fill(Ground, WallHeight);
         _rowsPerLine = rowsPerLine;
@@ -233,9 +230,6 @@ internal sealed class VilleCpuWaterGrid
     public float[] FlowZ { get; }
 
     public float[] Ground { get; }
-
-    /// <summary>Gouttes reçues depuis le dernier pas, par case : des entiers, donc une somme indépendante de l'ordre des fils.</summary>
-    public int[] Hits { get; }
 
     /// <summary>Partie de la profondeur qui monte avec le temps (le creux d'une flaque sous son niveau de débordement).</summary>
     public float[] Growth { get; }
@@ -289,16 +283,14 @@ internal sealed class VilleCpuWaterGrid
     /// <summary>Un pas de temps.</summary>
     /// <param name="pool">Fils de calcul.</param>
     /// <param name="dt">Durée.</param>
-    /// <param name="rain">Pluie uniforme (m/s), quand les gouttes ne sont pas comptées une à une.</param>
+    /// <param name="rain">Pluie uniforme (m/s).</param>
     /// <param name="growth">Montée des flaques (fraction de <see cref="Growth"/> par seconde).</param>
-    /// <param name="hitDepth">Hauteur d'eau apportée à une case par une goutte comptée.</param>
-    public void Step(VilleCpuPool pool, float dt, float rain, float growth, float hitDepth)
+    public void Step(VilleCpuPool pool, float dt, float rain, float growth)
     {
         _pool = pool;
         _dt = dt;
         _rain = rain;
         _growth = growth;
-        _hitDepth = hitDepth;
         pool.Run(_lines, _fluxLine);
         pool.Run(_lines, _depthLine);
     }
@@ -355,13 +347,10 @@ internal sealed class VilleCpuWaterGrid
         var scale = new Vector<float>(_dt / Cell);
         var rainDepth = new Vector<float>(_rain * _dt);
         var growth = new Vector<float>(_growth * _dt);
-        var hitDepth = new Vector<float>(_hitDepth);
         var depth = Depth;
         var flowX = FlowX;
         var flowZ = FlowZ;
-        var hits = Hits;
         var pools = Growth;
-        var withHits = hits.Length > 0;
         var withGrowth = pools.Length > 0 && _growth > 0f;
         var stride = Stride;
         var step = Vector<float>.Count;
@@ -372,8 +361,7 @@ internal sealed class VilleCpuWaterGrid
             for (var i = start; i < stop; i += step)
             {
                 var net = (new Vector<float>(flowX, i) - new Vector<float>(flowX, i + 1) + new Vector<float>(flowZ, i) - new Vector<float>(flowZ, i + stride)) * scale;
-                var next = new Vector<float>(depth, i) + net;
-                next += withHits ? Vector.ConvertToSingle(new Vector<int>(hits, i)) * hitDepth : rainDepth;
+                var next = new Vector<float>(depth, i) + net + rainDepth;
                 if (withGrowth)
                 {
                     next += new Vector<float>(pools, i) * growth;
@@ -381,17 +369,12 @@ internal sealed class VilleCpuWaterGrid
 
                 Vector.Max(next, Vector<float>.Zero).CopyTo(depth, i);
             }
-
-            if (withHits)
-            {
-                Array.Clear(hits, start, Width);
-            }
         }
     }
 }
 
 /// <summary>
-/// Partie fixe, l'eau de la rue : la grille même que le rendu reçoit (<see cref="VilleWaterSpec"/>, 128 × 2048 cases de 12,5 cm),
+/// L'eau de la rue : la grille même que le rendu reçoit (<see cref="VilleWaterSpec"/>, 128 × 2048 cases de 12,5 cm),
 /// avec son sol détaillé, ses grilles d'évacuation et la pluie. L'état établi sous la pluie est calculé une fois au départ : après un
 /// saut, l'eau est aussitôt à sa place, et une machine lente montre la même rue qu'une machine rapide. Les flaques montent pendant
 /// le trajet, sans jamais dépasser leur niveau de débordement : le sol les borne.
@@ -441,7 +424,7 @@ internal sealed class VilleCpuStreetWater
 
     public VilleCpuStreetWater()
     {
-        _grid = new VilleCpuWaterGrid(VilleWaterSpec.WaterWidth, VilleWaterSpec.WaterLength, VilleWaterSpec.WaterCell, VilleWaterSpec.WaterMinX, VilleWaterSpec.WaterMinZ, RowsPerLine, withHits: false, withGrowth: true);
+        _grid = new VilleCpuWaterGrid(VilleWaterSpec.WaterWidth, VilleWaterSpec.WaterLength, VilleWaterSpec.WaterCell, VilleWaterSpec.WaterMinX, VilleWaterSpec.WaterMinZ, RowsPerLine, withGrowth: true);
         _texture = new float[_grid.Depth.Length];
         _resetLine = ResetLine;
         _publishLine = PublishLine;
@@ -542,7 +525,7 @@ internal sealed class VilleCpuStreetWater
     private static Func<float, float, float> CoarseFilm(VilleCpuPool pool)
     {
         const float cell = VilleWaterSpec.WaterCell * CoarseRatio;
-        var coarse = new VilleCpuWaterGrid(VilleWaterSpec.WaterWidth / CoarseRatio, VilleWaterSpec.WaterLength / CoarseRatio, cell, VilleWaterSpec.WaterMinX, VilleWaterSpec.WaterMinZ, 16, withHits: false, withGrowth: false);
+        var coarse = new VilleCpuWaterGrid(VilleWaterSpec.WaterWidth / CoarseRatio, VilleWaterSpec.WaterLength / CoarseRatio, cell, VilleWaterSpec.WaterMinX, VilleWaterSpec.WaterMinZ, 16, withGrowth: false);
         coarse.FillGround(pool);
 
         // Une case grossière qui contient une grille d'évacuation en est une.
@@ -567,7 +550,7 @@ internal sealed class VilleCpuStreetWater
         var keep = MathF.Pow(GrateKeep, CoarseStep / VilleCpuThread.FixedStep);
         for (var n = 0; n < CoarseSteps; n++)
         {
-            coarse.Step(pool, CoarseStep, Rain, 0f, 0f);
+            coarse.Step(pool, CoarseStep, Rain, 0f);
             foreach (var grate in grates)
             {
                 coarse.Depth[grate] *= keep;
@@ -663,7 +646,7 @@ internal sealed class VilleCpuStreetWater
 
     private void StepAt(VilleCpuPool pool, float dt, float growth)
     {
-        _grid.Step(pool, dt, Rain, growth, 0f);
+        _grid.Step(pool, dt, Rain, growth);
 
         // Une grille avale une part de l'eau qui l'atteint, au prorata du temps : le même débit quel que soit le pas.
         var keep = MathF.Pow(GrateKeep, dt / VilleCpuThread.FixedStep);

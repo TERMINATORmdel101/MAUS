@@ -5,26 +5,9 @@ using Maus.Bench.Scenes.Ville;
 
 namespace Maus.Core.Tests.Workshop;
 
-/// <summary>La ville reste hors de la passe normale, et son fil du processeur ne bloque rien ni ne mélange ses tampons.</summary>
+/// <summary>La ville se lance seule par son nom, et son fil du processeur ne bloque rien ni ne mélange ses tampons.</summary>
 public class VilleSceneTests
 {
-    [Fact]
-    public void The_normal_pass_does_not_contain_the_city()
-    {
-        var scenes = BenchmarkProgram.CreateScenes([]);
-        try
-        {
-            Assert.DoesNotContain(scenes, s => s.Id == VilleScene.SceneId);
-        }
-        finally
-        {
-            foreach (var scene in scenes)
-            {
-                scene.Dispose();
-            }
-        }
-    }
-
     [Fact]
     public void The_city_comes_only_when_asked_by_name()
     {
@@ -93,7 +76,7 @@ public class VilleSceneTests
     [Fact]
     public void After_a_jump_the_frame_belongs_to_the_new_time()
     {
-        using var thread = new VilleCpuThread(new VilleCpuWorkload(), VilleLayout.Create(light: true), workers: 2);
+        using var thread = new VilleCpuThread(new VilleCpuWorkload(), workers: 2);
         thread.Start();
         thread.SetInput(60.0, new Vector3(0f, 1.6f, 50f));
         var frame = thread.AcquireAfterJump(60.0);
@@ -108,7 +91,7 @@ public class VilleSceneTests
         var workload = new VilleCpuWorkload();
         var output = new VilleCpuFrame();
         var tick = VilleCpuThread.TickOf(time);
-        workload.Prepare(VilleLayout.Create(light: true), pool, light: true);
+        workload.Prepare(pool);
         workload.Reset(tick, new VilleCpuView(camera, Vector3.UnitZ));
         workload.Publish(tick, output);
         return output;
@@ -133,22 +116,18 @@ public class VilleSceneTests
 
     private static VilleCpuView ViewAt(long tick) => VilleCpuView.Of(VilleCamera.At(tick * (double)VilleCpuThread.FixedStep));
 
-    /// <summary>Mêmes pas, avec ou sans surplus intercalé : l'empreinte du résultat.</summary>
-    private static ulong RunSteps(int workers, int surplusEvery)
+    /// <summary>Mêmes pas : l'empreinte du résultat.</summary>
+    private static ulong RunSteps(int workers)
     {
         using var pool = new VilleCpuPool(workers, new VilleCpuLoad());
         var workload = new VilleCpuWorkload();
         var output = new VilleCpuFrame();
         const long First = 3600;
-        workload.Prepare(VilleLayout.Create(light: false), pool, light: false);
+        workload.Prepare(pool);
         workload.Reset(First, ViewAt(First));
         for (var tick = First + 1; tick <= First + 24; tick++)
         {
             workload.Advance(tick, ViewAt(tick));
-            if (surplusEvery > 0 && tick % surplusEvery == 0)
-            {
-                workload.Surplus();
-            }
         }
 
         workload.Publish(First + 24, output);
@@ -156,13 +135,11 @@ public class VilleSceneTests
     }
 
     [Fact]
-    public void The_same_steps_give_the_same_fingerprint_whatever_the_threads_and_the_surplus()
+    public void The_same_steps_give_the_same_fingerprint_whatever_the_threads()
     {
-        var reference = RunSteps(workers: 1, surplusEvery: 0);
-        Assert.Equal(reference, RunSteps(workers: 2, surplusEvery: 0));
-        Assert.Equal(reference, RunSteps(workers: 8, surplusEvery: 0));
-        Assert.Equal(reference, RunSteps(workers: 2, surplusEvery: 3));
-        Assert.Equal(reference, RunSteps(workers: 8, surplusEvery: 1));
+        var reference = RunSteps(workers: 1);
+        Assert.Equal(reference, RunSteps(workers: 2));
+        Assert.Equal(reference, RunSteps(workers: 8));
     }
 
     [Theory]
@@ -177,7 +154,7 @@ public class VilleSceneTests
 
     private static ulong RunThread(int workers)
     {
-        using var thread = new VilleCpuThread(new VilleCpuWorkload(), VilleLayout.Create(light: false), workers);
+        using var thread = new VilleCpuThread(new VilleCpuWorkload(), workers);
         thread.Start();
         var frame = VilleCpuFrame.Empty;
         for (var k = 0; k <= 12; k++)
@@ -197,96 +174,11 @@ public class VilleSceneTests
     }
 
     [Fact]
-    public void The_surplus_checksum_proves_the_computation()
-    {
-        Assert.Equal(Checksum(workers: 1, passes: 3), Checksum(workers: 8, passes: 3));
-        Assert.NotEqual(Checksum(workers: 2, passes: 3), Checksum(workers: 2, passes: 4));
-        Assert.NotEqual(0UL, Checksum(workers: 2, passes: 1));
-
-        static ulong Checksum(int workers, int passes)
-        {
-            using var pool = new VilleCpuPool(workers, new VilleCpuLoad());
-            var workload = new VilleCpuWorkload();
-            workload.Prepare(VilleLayout.Create(light: false), pool, light: false);
-            for (var k = 0; k < passes; k++)
-            {
-                Assert.True(workload.Surplus() > 0);
-            }
-
-            return workload.SurplusChecksum;
-        }
-    }
-
-    [Fact]
-    public void The_checksum_of_a_stopped_thread_can_be_replayed()
-    {
-        var layout = VilleLayout.Create(light: false);
-        VilleCpuReport report;
-        using (var cpu = new VilleCpuThread(new VilleCpuWorkload(), layout, workers: 2))
-        {
-            cpu.SetInput(0.0, VilleCamera.At(0.0).Position);
-            cpu.Start();
-            cpu.AcquireAfterJump(0.0);
-            Thread.Sleep(1000);
-            report = cpu.Stop();
-        }
-
-        Assert.Null(report.Failure);
-        Assert.True(report.SurplusPasses > 0);
-        Assert.True(report.SurplusSliceMaxMilliseconds > 0);
-        Assert.Contains("sous double charge", report.Describe(), StringComparison.Ordinal);
-
-        using var pool = new VilleCpuPool(3, new VilleCpuLoad());
-        var workload = new VilleCpuWorkload();
-        workload.Prepare(layout, pool, light: false);
-        for (var k = 0L; k < report.SurplusPasses; k++)
-        {
-            workload.Surplus();
-        }
-
-        Assert.Equal(workload.SurplusChecksum, report.SurplusChecksum);
-    }
-
-    [Fact]
-    public void Double_load_is_announced_only_when_a_surplus_really_ran()
-    {
-        VilleCpuReport report;
-        using (var cpu = new VilleCpuThread(new VilleCpuWorkload(), VilleLayout.Create(light: false), workers: 2, surplus: false))
-        {
-            cpu.SetInput(0.0, VilleCamera.At(0.0).Position);
-            cpu.Start();
-            cpu.AcquireAfterJump(0.0);
-            report = cpu.Stop();
-        }
-
-        Assert.Equal(0, report.SurplusPasses);
-        Assert.DoesNotContain("double charge", report.Describe(), StringComparison.Ordinal);
-        Assert.Contains("non comparable", report.Describe(), StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void The_light_mode_has_no_surplus_and_the_same_ground()
-    {
-        using var pool = new VilleCpuPool(2, new VilleCpuLoad());
-        var workload = new VilleCpuWorkload();
-        workload.Prepare(VilleLayout.Create(light: true), pool, light: true);
-        Assert.Equal(0, workload.Surplus());
-
-        var camera = new Vector3(0f, 1.6f, 50f);
-        var full = new VilleCpuWorkload();
-        var fullOutput = new VilleCpuFrame();
-        full.Prepare(VilleLayout.Create(light: false), pool, light: false);
-        full.Reset(7200, new VilleCpuView(camera, Vector3.UnitZ));
-        full.Publish(7200, fullOutput);
-        Assert.Equal(Fingerprint(fullOutput), Fingerprint(StepOnce(60, camera)));
-    }
-
-    [Fact]
     public void A_failure_at_each_stage_is_reported_and_never_stops_the_rendering()
     {
         foreach (var stage in new[] { Stage.Prepare, Stage.PrepareMemory, Stage.Reset, Stage.Advance, Stage.Publish, Stage.Pool, Stage.PoolMemory })
         {
-            using var thread = new VilleCpuThread(new BrokenWorkload(stage), VilleLayout.Create(light: true), workers: 2);
+            using var thread = new VilleCpuThread(new BrokenWorkload(stage), workers: 2);
             var time = DriveUntilStopped(thread);
             Assert.False(thread.IsWorking, stage.ToString());
 
@@ -303,7 +195,7 @@ public class VilleSceneTests
     [Fact]
     public void An_image_without_its_exact_step_is_counted()
     {
-        using var thread = new VilleCpuThread(new BrokenWorkload(Stage.Prepare), VilleLayout.Create(light: true), workers: 1);
+        using var thread = new VilleCpuThread(new BrokenWorkload(Stage.Prepare), workers: 1);
         var time = DriveUntilStopped(thread);
         Assert.False(thread.IsWorking);
         Assert.Equal(0, thread.ExactMisses);
@@ -315,7 +207,7 @@ public class VilleSceneTests
     [Fact]
     public void A_step_that_takes_too_long_is_reported()
     {
-        using var thread = new VilleCpuThread(new BrokenWorkload(Stage.Slow), VilleLayout.Create(light: true), workers: 1, stepLimitSeconds: 0.01);
+        using var thread = new VilleCpuThread(new BrokenWorkload(Stage.Slow), workers: 1, stepLimitSeconds: 0.01);
         DriveUntilStopped(thread);
         Assert.Contains("durée maximale", thread.Stop().Failure);
     }
@@ -355,9 +247,7 @@ public class VilleSceneTests
     {
         private VilleCpuPool _pool = null!;
 
-        public ulong SurplusChecksum => 0;
-
-        public void Prepare(VilleLayout layout, VilleCpuPool pool, bool light)
+        public void Prepare(VilleCpuPool pool)
         {
             _pool = pool;
             Fail(Stage.Prepare);
@@ -395,8 +285,6 @@ public class VilleSceneTests
 
             return 1;
         }
-
-        public long Surplus() => 0;
 
         public long Publish(long tick, VilleCpuFrame output)
         {
@@ -530,8 +418,7 @@ public class VilleSceneTests
     [Fact]
     public void The_thread_publishes_without_waiting_and_reports_its_load()
     {
-        var layout = VilleLayout.Create(light: true);
-        using var thread = new VilleCpuThread(new VilleCpuWorkload(), layout, workers: 2);
+        using var thread = new VilleCpuThread(new VilleCpuWorkload(), workers: 2);
         thread.Start();
         var deadline = DateTime.UtcNow.AddSeconds(20);
         while (thread.Acquire().Sequence == 0 && DateTime.UtcNow < deadline)
@@ -546,10 +433,9 @@ public class VilleSceneTests
     }
 
     [Fact]
-    public void The_measuring_load_can_be_removed_and_the_waits_are_summed_apart()
+    public void The_waits_are_summed_apart_from_the_steps()
     {
-        // MAUS_VILLE_SANS=charge : la partie fixe tourne, aucune tranche de surplus ; c'est ainsi qu'on isole le coût d'un module.
-        using var thread = new VilleCpuThread(new VilleCpuWorkload(), VilleLayout.Create(light: false), workers: 2, surplus: false);
+        using var thread = new VilleCpuThread(new VilleCpuWorkload(), workers: 2);
         thread.SetInput(0.0, VilleCamera.At(0.0).Position);
         thread.Start();
         thread.AcquireAfterJump(0.0);
@@ -560,9 +446,7 @@ public class VilleSceneTests
 
         var report = thread.Stop();
         Assert.Null(report.Failure);
-        Assert.True(report.Steps > 0, "la partie fixe a tourné");
-        Assert.Equal(0, report.SurplusPasses);
-        Assert.Equal(0, report.SurplusUnits);
+        Assert.True(report.Steps > 0, "les pas ont tourné");
         Assert.Equal(2, report.JumpWaits);
         Assert.True(report.JumpWaitTotalMilliseconds >= report.JumpWaitMaxMilliseconds);
         Assert.Contains("attentes", report.Describe());

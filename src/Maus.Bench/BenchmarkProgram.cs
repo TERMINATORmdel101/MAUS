@@ -22,7 +22,7 @@ namespace Maus.Bench;
 /// Point d'entrée du benchmark visuel (MAUS.exe --benchmark, ou maus --benchmark pour les essais) :
 ///   --api d3d11|d3d12        interface graphique (par défaut : Direct3D 12)
 ///   --resolution 720p|1080p|1440p|4k   résolution de calcul (par défaut : 1080p)
-///   --only gpu|cpu           seulement la carte graphique ou le processeur
+///   --only gpu|cpu|demo      seulement la carte graphique, le processeur, ou les scènes en démonstration (sans score)
 ///   --raytracing off         sans le test du lancer de rayons (Direct3D 12, cartes compatibles)
 ///   --scene ID[,ID]          seulement ces scènes
 ///   --capture DOSSIER        rendu hors écran de quelques images (--times 5,20,40 ; --size 1920x1080) en PNG
@@ -63,7 +63,7 @@ public static partial class BenchmarkProgram
             using (var runner = new BenchmarkRunner(options))
             {
                 report = runner.Run();
-                exitCode = ExitCode(runner.StoppedForSafety, runner.DeviceWasLost, report.Error);
+                exitCode = ExitCode(runner.StoppedForSafety, runner.DeviceWasLost, runner.Interrupted, report.Error);
             }
 
             if (options.ResultFile is { } file)
@@ -97,10 +97,11 @@ public static partial class BenchmarkProgram
 
     /// <summary>
     /// Code de sortie d'une passe : 5 = arrêt de sécurité (chaleur, ou température qui n'est plus lue), 3 = carte perdue, et elle
-    /// seule, 4 = toute autre panne (la raison est dans la passe), 0 = passe finie ou arrêtée par Échap.
+    /// seule, 6 = mesure interrompue (PC mis en veille, par exemple), 4 = toute autre panne (la raison est dans la passe),
+    /// 0 = passe finie ou arrêtée par Échap.
     /// </summary>
-    internal static int ExitCode(bool stoppedForSafety, bool deviceLost, string? error) =>
-        stoppedForSafety ? 5 : deviceLost ? 3 : error is null ? 0 : 4;
+    internal static int ExitCode(bool stoppedForSafety, bool deviceLost, bool interrupted, string? error) =>
+        stoppedForSafety ? 5 : deviceLost ? 3 : interrupted ? 6 : error is null ? 0 : 4;
 
     /// <summary>
     /// La raison d'une panne ordinaire, gardée avec la passe et montrée par la page Benchmark : une phrase traduite, sans message
@@ -125,58 +126,34 @@ public static partial class BenchmarkProgram
         };
     }
 
-    internal static IReadOnlyList<BenchScene> CreateScenes(IReadOnlyCollection<string> only)
-    {
-        BenchScene[] all = [new RingScene(), new BattleScene(), new GalaxyScene(), new MaterialsScene(), new FractalScene(), new MirrorHallScene()];
-        if (only.Count == 0)
-        {
-            return all;
-        }
+    /// <summary>
+    /// Toutes les scènes du programme : celles des deux suites (<see cref="BenchmarkSuite"/>), et celles qui ne viennent que si on les
+    /// demande par leur nom (--scene) : une scène sortie d'une suite, le trou noir, le désert et les gouttes d'eau.
+    /// </summary>
+    private static readonly (string Id, Func<BenchScene> Create)[] AllScenes =
+    [
+        ("ring", () => new RingScene()),
+        ("battle", () => new BattleScene()),
+        ("galaxy", () => new GalaxyScene()),
+        ("materials", () => new MaterialsScene()),
+        ("fractal", () => new FractalScene()),
+        (VilleScene.SceneId, () => new VilleScene()),
+        (TerreScene.SceneId, () => new TerreScene()),
+        (MontagneScene.SceneId, () => new MontagneScene()),
+        ("raytracing", () => new MirrorHallScene()),
+        (TrouNoirScene.SceneId, () => new TrouNoirScene()),
+        (DesertScene.SceneId, () => new DesertScene()),
+        (GouttesScene.SceneId, () => new GouttesScene()),
+    ];
 
-        // La ville (benchmark 2.0) reste hors de la passe normale : seulement si on la demande par son nom.
-        if (only.Contains(VilleScene.SceneId))
-        {
-            all = [.. all, new VilleScene()];
-        }
+    /// <summary>Les scènes demandées par leur nom ; sans nom, les scènes notées de la suite en service, dans son ordre.</summary>
+    internal static IReadOnlyList<BenchScene> CreateScenes(IReadOnlyCollection<string> only) => only.Count == 0
+        ? ScenesOf(BenchmarkSuite.Current.Scored)
+        : [.. AllScenes.Where(s => only.Contains(s.Id)).Select(s => s.Create())];
 
-        // Le trou noir (benchmark 2.0) aussi.
-        if (only.Contains(TrouNoirScene.SceneId))
-        {
-            all = [.. all, new TrouNoirScene()];
-        }
-
-        // Le désert (benchmark 2.0, scène n° 6) aussi : seulement par son nom.
-        if (only.Contains(DesertScene.SceneId))
-        {
-            all = [.. all, new DesertScene()];
-        }
-
-        // La Terre vue de l'orbite (benchmark 2.0) aussi.
-        if (only.Contains(TerreScene.SceneId))
-        {
-            all = [.. all, new TerreScene()];
-        }
-
-        // L'aube en montagne (benchmark 2.0), de même : hors de la passe normale.
-        if (only.Contains(MontagneScene.SceneId))
-        {
-            all = [.. all, new MontagneScene()];
-        }
-
-        // Les gouttes d'eau (benchmark 2.0) aussi.
-        if (only.Contains(GouttesScene.SceneId))
-        {
-            all = [.. all, new GouttesScene()];
-        }
-
-        // Les scènes écartées sont libérées tout de suite.
-        foreach (var scene in all.Where(s => !only.Contains(s.Id)))
-        {
-            scene.Dispose();
-        }
-
-        return all.Where(s => only.Contains(s.Id)).ToArray();
-    }
+    /// <summary>Les scènes de ces fiches, dans leur ordre ; les calculs du processeur sont faits à part (<see cref="CreateCpuTests"/>).</summary>
+    internal static IReadOnlyList<BenchScene> ScenesOf(IEnumerable<BenchmarkItem> items) =>
+        [.. items.Where(i => i.Device != "cpu").Select(i => AllScenes.First(s => s.Id == i.Id).Create())];
 
     internal static IReadOnlyList<CpuBenchTest> CreateCpuTests(IReadOnlyCollection<string> only)
     {
@@ -315,8 +292,11 @@ internal sealed record BenchOptions
 
     public string? Language { get; init; }
 
-    /// <summary>« gpu » : seulement les scènes de la carte graphique ; « cpu » : seulement les tests du processeur.</summary>
+    /// <summary>« gpu » : seulement les scènes de la carte graphique ; « cpu » : seulement les tests du processeur ; « demo » : <see cref="Demonstration"/>.</summary>
     public string? Only { get; init; }
+
+    /// <summary>Les scènes de la suite qui se regardent sans score : aucun résultat, donc ni bilan, ni historique, ni image à partager.</summary>
+    public bool Demonstration => Only == BenchmarkSuite.DemonstrationScope;
 
     /// <summary>Bilan fermé tout seul après 4 secondes (essais automatiques).</summary>
     public bool AutoClose { get; init; }
@@ -324,8 +304,8 @@ internal sealed record BenchOptions
     /// <summary>Test du lancer de rayons (Direct3D 12, cartes compatibles, score à part) : oui, sauf avec « --raytracing off ».</summary>
     public bool RayTracing { get; init; } = true;
 
-    /// <summary>Passe d'essai (accélérée ou fermée automatiquement) : rien n'est gardé dans l'historique de l'utilisateur.</summary>
-    public bool IsTrial => DurationScale < 1 || AutoClose || Scenes.Count > 0;
+    /// <summary>Passe d'essai (accélérée, fermée automatiquement ou en démonstration) : rien n'est gardé dans l'historique de l'utilisateur.</summary>
+    public bool IsTrial => DurationScale < 1 || AutoClose || Scenes.Count > 0 || Demonstration;
 
     /// <summary>Dossier des captures de contrôle prises pendant une vraie passe (une par test et le bilan).</summary>
     public string? ScreenshotFolder { get; init; }

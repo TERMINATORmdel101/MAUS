@@ -110,11 +110,12 @@ public static class BenchmarkScoring
     /// étalonnage à vitesse réelle), 3 = versions d'essai de la 0.8.6 (références du processeur remesurées). À compléter à chaque changement de scène ou de référence.
     /// Depuis l'édition 4 (image finale à la résolution de calcul, couleur du test vectoriel sur tous les cœurs), l'édition est
     /// écrite dans le résultat (<see cref="BenchmarkReport.Edition"/>) : elle a changé sans changer de numéro de version.
+    /// Édition 5 : la suite aux trois scènes neuves (<see cref="BenchmarkSuite.New"/>).
     /// </summary>
     private static readonly (Version From, int Edition)[] Editions = [(new(0, 8, 6), 3), (new(0, 7, 5), 2), (new(0, 7, 1), 1)];
 
-    /// <summary>Édition des passes mesurées par ce benchmark.</summary>
-    public const int CurrentEdition = 4;
+    /// <summary>Édition des passes mesurées par ce benchmark : celle de la suite en service.</summary>
+    public static int CurrentEdition => BenchmarkSuite.Current.Edition;
 
     /// <summary>Première édition aux références du processeur remesurées : avant, il comptait environ 4 fois trop de points.</summary>
     public const int CpuRecalibratedEdition = 3;

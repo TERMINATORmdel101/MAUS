@@ -6,7 +6,7 @@ using Xunit.Abstractions;
 
 namespace Maus.Core.Tests.Workshop;
 
-/// <summary>Le travail du processeur de la ville : partie fixe bornée et juste, charge de mesure stable, chiffres de coût.</summary>
+/// <summary>Le travail du processeur de la ville : borné et juste, sans rien allouer, et ses chiffres de coût.</summary>
 /// <remarks>Seul pendant qu'il tourne : le compte des octets alloués et les temps ne doivent pas prendre ceux des autres tests.</remarks>
 [Collection(VilleProcesseurAlone.Name)]
 public class VilleProcesseurTests(ITestOutputHelper output)
@@ -17,7 +17,7 @@ public class VilleProcesseurTests(ITestOutputHelper output)
         // Une capture ne voit que quelques pas : ici, vingt secondes continues après la fin du remplissage.
         using var pool = new VilleCpuPool(4, new VilleCpuLoad());
         var workload = new VilleCpuWorkload();
-        workload.Prepare(VilleLayout.Create(light: true), pool, light: true);
+        workload.Prepare(pool);
         const long First = 96 * VilleCpuThread.TicksPerSecond;
         var camera = new Vector3(0f, 1.6f, 60f);
         workload.Reset(First, new VilleCpuView(camera, Vector3.UnitZ));
@@ -51,7 +51,7 @@ public class VilleProcesseurTests(ITestOutputHelper output)
         using var pool = new VilleCpuPool(4, new VilleCpuLoad());
         var workload = new VilleCpuWorkload();
         var frame = new VilleCpuFrame();
-        workload.Prepare(VilleLayout.Create(light: true), pool, light: true);
+        workload.Prepare(pool);
         const long Tick = 60 * VilleCpuThread.TicksPerSecond;
         var view = new VilleCpuView(new Vector3(0f, 1.6f, 80f), Vector3.UnitZ);
         workload.Reset(Tick, view);
@@ -102,7 +102,7 @@ public class VilleProcesseurTests(ITestOutputHelper output)
         using var pool = new VilleCpuPool(2, new VilleCpuLoad());
         var workload = new VilleCpuWorkload();
         var frame = new VilleCpuFrame();
-        workload.Prepare(VilleLayout.Create(light: true), pool, light: true);
+        workload.Prepare(pool);
         var camera = new Vector3(-2f, 1.6f, 40f);
         workload.Reset(4800, new VilleCpuView(camera, Vector3.UnitZ));
         workload.Publish(4800, frame);
@@ -118,30 +118,12 @@ public class VilleProcesseurTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public void The_measuring_load_stays_stable_and_proves_its_computation()
-    {
-        using var pool = new VilleCpuPool(Math.Max(2, VilleCpuThread.DefaultWorkers(light: false)), new VilleCpuLoad());
-        var workload = new VilleCpuWorkload();
-        workload.Prepare(VilleLayout.Create(light: false), pool, light: false);
-        var units = 0L;
-        for (var k = 0; k < VilleCpuWorkload.SlicesPerCycle * 3; k++)
-        {
-            units += workload.Surplus();
-        }
-
-        var speed = workload.Wind!.MaxSpeed();
-        output.WriteLine(string.Create(CultureInfo.InvariantCulture, $"trois cycles : {units / 1e6:0.0} M unités, vent au plus {speed:0.00} m/s, contrôle {workload.SurplusChecksum:X16}"));
-        Assert.True(float.IsFinite(speed));
-        Assert.InRange(speed, 0.1f, 30f);
-    }
-
-    [Fact]
-    public void Steps_slices_and_publications_allocate_nothing()
+    public void Steps_and_publications_allocate_nothing()
     {
         using var pool = new VilleCpuPool(3, new VilleCpuLoad());
         var workload = new VilleCpuWorkload();
         var frame = new VilleCpuFrame();
-        workload.Prepare(VilleLayout.Create(light: false), pool, light: false);
+        workload.Prepare(pool);
         workload.Reset(3600, VilleCpuView.Of(VilleCamera.At(30.0)));
 
         // Un premier tour chauffe le compilateur ; seul le second est compté.
@@ -151,12 +133,6 @@ public class VilleProcesseurTests(ITestOutputHelper output)
             for (var tick = 3601L + (round * 10); tick <= 3610 + (round * 10); tick++)
             {
                 workload.Advance(tick, VilleCpuView.Of(VilleCamera.At(tick / 120.0)));
-                workload.Surplus();
-            }
-
-            for (var k = 0; k < VilleCpuWorkload.SlicesPerCycle; k++)
-            {
-                workload.Surplus();
             }
 
             workload.Publish(3610 + (round * 10), frame);
@@ -164,7 +140,7 @@ public class VilleProcesseurTests(ITestOutputHelper output)
             if (round == 1)
             {
                 output.WriteLine($"octets alloués : {allocated}");
-                Assert.True(allocated < 4096, $"{allocated} octets alloués par la partie fixe ou la charge de mesure");
+                Assert.True(allocated < 4096, $"{allocated} octets alloués par les pas ou l'écriture");
             }
         }
     }
@@ -173,14 +149,13 @@ public class VilleProcesseurTests(ITestOutputHelper output)
     [Fact]
     public void Cost_figures_are_written_for_the_notes()
     {
-        var layout = VilleLayout.Create(light: false);
         foreach (var workers in new[] { 1, 2, 4, VilleCpuThread.DefaultWorkers(light: false) })
         {
             using var pool = new VilleCpuPool(workers, new VilleCpuLoad());
             var workload = new VilleCpuWorkload();
             var frame = new VilleCpuFrame();
             var watch = Stopwatch.StartNew();
-            workload.Prepare(layout, pool, light: false);
+            workload.Prepare(pool);
             var prepare = watch.Elapsed.TotalMilliseconds;
             const long First = 30 * VilleCpuThread.TicksPerSecond;
             watch.Restart();
@@ -203,19 +178,7 @@ public class VilleProcesseurTests(ITestOutputHelper output)
             }
 
             var publish = watch.Elapsed.TotalMilliseconds / 20;
-            var stages = new double[VilleCpuWorkload.SlicesPerCycle];
-            var surplusUnits = 0L;
-            watch.Restart();
-            for (var k = 0; k < VilleCpuWorkload.SlicesPerCycle * 2; k++)
-            {
-                var stage = workload.NextStage;
-                var slice = Stopwatch.StartNew();
-                surplusUnits += workload.Surplus();
-                stages[stage] = Math.Max(stages[stage], slice.Elapsed.TotalMilliseconds);
-            }
-
-            var cycle = watch.Elapsed.TotalMilliseconds / 2;
-            output.WriteLine(string.Create(CultureInfo.InvariantCulture, $"{workers} fils : préparation {prepare:0} ms, retour {reset:0.0} ms, pas fixe {step:0.00} ms ({stepUnits:0.0} M unités/s), écriture {publish:0.00} ms, cycle de charge {cycle:0} ms ({surplusUnits / (cycle * 2e3):0.0} M unités/s), tranches au pire {string.Join(" ", stages.Select(s => s.ToString("0.0", CultureInfo.InvariantCulture)))} ms"));
+            output.WriteLine(string.Create(CultureInfo.InvariantCulture, $"{workers} fils : préparation {prepare:0} ms, retour {reset:0.0} ms, pas {step:0.00} ms ({stepUnits:0.0} M unités/s), écriture {publish:0.00} ms"));
         }
     }
 }

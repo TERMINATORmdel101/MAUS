@@ -7,26 +7,9 @@ using Maus.Bench.Scenes.Montagne.Cpu;
 
 namespace Maus.Core.Tests.Workshop;
 
-/// <summary>La montagne reste hors de la passe normale, ses shaders compilent sans carte, son relief et son air rendent toujours la même chose.</summary>
+/// <summary>La montagne se lance seule par son nom, ses shaders compilent sans carte, son relief et son air rendent toujours la même chose.</summary>
 public class MontagneSceneTests
 {
-    [Fact]
-    public void The_normal_pass_does_not_contain_the_mountain()
-    {
-        var scenes = BenchmarkProgram.CreateScenes([]);
-        try
-        {
-            Assert.DoesNotContain(scenes, s => s.Id == MontagneScene.SceneId);
-        }
-        finally
-        {
-            foreach (var scene in scenes)
-            {
-                scene.Dispose();
-            }
-        }
-    }
-
     [Fact]
     public void The_mountain_comes_only_when_asked_by_name()
     {

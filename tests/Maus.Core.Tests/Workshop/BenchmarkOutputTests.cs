@@ -40,12 +40,13 @@ public sealed class BenchmarkOutputTests : IDisposable
     private string Output(string name) => Path.Combine(_folder, name);
 
     [Theory]
-    [InlineData(false, false, null, 0)]
-    [InlineData(false, false, "une panne", 4)]
-    [InlineData(false, true, "carte perdue", 3)]
-    [InlineData(true, false, "trop chaud", 5)]
-    public void Only_a_lost_card_gives_the_lost_card_code(bool stoppedForSafety, bool deviceLost, string? error, int code) =>
-        Assert.Equal(code, BenchmarkProgram.ExitCode(stoppedForSafety, deviceLost, error));
+    [InlineData(false, false, false, null, 0)]
+    [InlineData(false, false, false, "une panne", 4)]
+    [InlineData(false, true, false, "carte perdue", 3)]
+    [InlineData(true, false, false, "trop chaud", 5)]
+    [InlineData(false, false, true, "mesure interrompue", 6)]
+    public void Only_a_lost_card_gives_the_lost_card_code(bool stoppedForSafety, bool deviceLost, bool interrupted, string? error, int code) =>
+        Assert.Equal(code, BenchmarkProgram.ExitCode(stoppedForSafety, deviceLost, interrupted, error));
 
     [Fact]
     public void The_reason_of_a_failure_is_a_plain_sentence_without_a_path()

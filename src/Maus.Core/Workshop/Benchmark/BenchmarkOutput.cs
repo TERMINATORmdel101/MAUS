@@ -7,7 +7,7 @@ using static Maus.Core.Localization.Texts;
 namespace Maus.Core.Workshop.Benchmark;
 
 /// <summary>Fin d'une passe du benchmark.</summary>
-/// <param name="ExitCode">Code de sortie : 0, 3 (carte perdue), 4 (toute autre panne : refus de Direct3D ou de Windows, fichier introuvable…), 5 (arrêt de sécurité)…</param>
+/// <param name="ExitCode">Code de sortie : 0, 3 (carte perdue), 4 (toute autre panne : refus de Direct3D ou de Windows, fichier introuvable…), 5 (arrêt de sécurité), 6 (mesure interrompue)…</param>
 /// <param name="Report">Passe rendue par le moteur, que la fenêtre garde ; <c>null</c> sans passe, ou si le benchmark l'a gardée lui-même (sans droits).</param>
 /// <param name="Image">Image du résultat (PNG) rendue par le moteur ; <c>null</c> sinon.</param>
 public sealed record BenchmarkOutcome(int ExitCode, BenchmarkReport? Report = null, byte[]? Image = null);

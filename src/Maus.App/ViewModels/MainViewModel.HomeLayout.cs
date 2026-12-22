@@ -28,6 +28,9 @@ public sealed record GlanceItem(string Label, string Value, FindingStatus Status
 /// <summary>Une correction proposée sous le score : ce qu'elle rapporte, et le bouton qui la coche.</summary>
 public sealed record BestFixRow(string Title, string Gain, System.Windows.Input.ICommand Fix)
 {
+    /// <summary>Le bouton pour le lecteur d'écran : ce qu'il fait, puis de quelle correction il s'agit.</summary>
+    public string FixName => T("{0} : {1}", Ui.FixThis, Title);
+
     public override string ToString() => Title;
 }
 

@@ -1,11 +1,12 @@
 using System.Numerics;
 using Maus.Bench.Gpu;
+using static Maus.Core.Localization.Texts;
 
 namespace Maus.Bench.Scenes.Ville;
 
 /// <summary>
-/// Benchmark 2.0, scène n° 8 : une ville sous la pluie, la nuit. Hors de la passe normale, seulement par « --scene ville » :
-/// ni score, ni référence, ni texte traduit pour l'instant. Assemble les modules, la route par passes et le fil du processeur.
+/// Benchmark 2.0, scène n° 8 : une ville sous la pluie, la nuit. Notée ou en démonstration selon la suite
+/// (<see cref="Maus.Core.Workshop.Benchmark.BenchmarkSuite"/>), ou seule par « --scene ville ». Assemble les modules, la route par passes et le fil du processeur.
 /// Répartition des fichiers et règles : PLAN.md.
 /// </summary>
 internal sealed class VilleScene : BenchScene
@@ -23,10 +24,9 @@ internal sealed class VilleScene : BenchScene
 
     public override string Id => SceneId;
 
-    // Volontairement sans traduction : la scène reste hors de l'interface, donc hors des fichiers de traduction.
-    public override string Title => "Ville sous la pluie";
+    public override string Title => T("Ville sous la pluie");
 
-    public override string Subtitle => "Benchmark 2.0 : essai hors de la passe normale";
+    public override string Subtitle => T("Reflets : la nuit, les enseignes se reflètent sur le sol mouillé et dans les vitrines");
 
     public override bool HasOverlay => true;
 
@@ -67,10 +67,10 @@ internal sealed class VilleScene : BenchScene
         _water = new VilleWaterFields(load);
         _route = new VilleRoute(new VilleFrame(context, layout, _targets), _modules, _mirrorChain, _water);
 
-        // Le fil du processeur part en dernier : le chargement n'entre pas dans sa charge mesurée.
+        // Le fil du processeur part en dernier : le chargement n'entre pas dans son bilan.
         if (!VilleDevelopment.IsRemoved("processeur"))
         {
-            _cpu = StartCpu(layout, context.Light);
+            _cpu = StartCpu(context.Light);
         }
 
         if (VilleDevelopment.IsCapture && !WaitForCpu)
@@ -118,11 +118,11 @@ internal sealed class VilleScene : BenchScene
     public override void RenderOverlay(SceneContext context, ITexture target) => _route!.Overlay(target);
 
     /// <summary>Lance le fil et attend son premier résultat. Sans assez de mémoire, le sol reste sur son repli : l'image ne s'arrête pas.</summary>
-    private static VilleCpuThread? StartCpu(VilleLayout layout, bool light)
+    private static VilleCpuThread? StartCpu(bool light)
     {
         try
         {
-            var cpu = new VilleCpuThread(new VilleCpuWorkload(), layout, VilleCpuThread.DefaultWorkers(light), light, surplus: !VilleDevelopment.IsRemoved("charge"));
+            var cpu = new VilleCpuThread(new VilleCpuWorkload(), VilleCpuThread.DefaultWorkers(light));
             cpu.SetInput(0.0, VilleCamera.At(0.0).Position);
             cpu.Start();
             cpu.AcquireAfterJump(0.0);
@@ -139,7 +139,7 @@ internal sealed class VilleScene : BenchScene
     {
         if (disposing)
         {
-            // Le fil s'arrête avant de libérer quoi que ce soit ; sa charge est annoncée à part, jamais mêlée à la mesure de la carte.
+            // Le fil s'arrête avant de libérer quoi que ce soit ; son bilan est annoncé à part, jamais mêlé à la mesure de la carte.
             if (_cpu is { } cpu)
             {
                 Console.WriteLine(cpu.Stop().Describe());
@@ -169,7 +169,7 @@ internal sealed class VilleScene : BenchScene
     }
 }
 
-/// <summary>Réglage d'essai : MAUS_VILLE_SANS=pluie,brume enlève ces modules, pour mesurer le coût de chacun ; charge et attente : voir PLAN.md. Sans effet sur rien d'autre.</summary>
+/// <summary>Réglage d'essai : MAUS_VILLE_SANS=pluie,brume enlève ces modules, pour mesurer le coût de chacun ; attente : voir PLAN.md. Sans effet sur rien d'autre.</summary>
 internal static class VilleDevelopment
 {
     private const string CaptureTurnName = @"Local\MAUS-ville-capture";

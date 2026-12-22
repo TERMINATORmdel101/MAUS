@@ -1,7 +1,7 @@
 namespace Maus.Bench.Ui;
 
 /// <summary>
-/// Éblouissement : la touche « é » pendant une scène blanchit l'image d'un coup, puis la vue revient en
+/// Éblouissement : la touche « é » pendant une scène (voir <see cref="Accepts"/>) blanchit l'image d'un coup, puis la vue revient en
 /// <see cref="Duration"/> secondes, d'abord voilée et un peu floue, comme des yeux qui se remettent d'un éclair.
 /// Prudence pour les personnes photosensibles : un seul éclair par appui, et tout appui pendant l'éclair ou dans les
 /// <see cref="Rest"/> secondes qui suivent est ignoré ; l'effet ne se répète jamais tout seul.
@@ -17,6 +17,15 @@ internal sealed class Dazzle
 
     /// <summary>Blanc plein tenu au tout début, en secondes (l'éclair lui-même).</summary>
     public const double Hold = 0.06;
+
+    /// <summary>
+    /// L'appui compte partout dans une passe d'essai ; pendant une vraie passe, seulement au début de la mise en route d'une scène, assez
+    /// tôt pour que l'éclair soit fini avant la mesure.
+    /// </summary>
+    /// <param name="trial">Passe d'essai, dont rien n'est gardé.</param>
+    /// <param name="elapsed">Temps depuis le début de la scène, en secondes.</param>
+    /// <param name="warmup">Durée de la mise en route, en secondes.</param>
+    public static bool Accepts(bool trial, double elapsed, double warmup) => trial || elapsed < warmup - Duration;
 
     private double? _start;
 

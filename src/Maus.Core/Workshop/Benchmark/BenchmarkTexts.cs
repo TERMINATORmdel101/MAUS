@@ -13,6 +13,9 @@ public static class BenchmarkTexts
         "ring" => T("Anneau de la géante (géométrie)"),
         "battle" => T("Champ de bataille (effets)"),
         "raytracing" => T("Galerie des glaces (lancer de rayons)"),
+        "ville" => T("Ville sous la pluie (reflets)"),
+        "terre" => T("La Terre vue de l'orbite (atmosphère)"),
+        "montagne" => T("Aube en montagne (relief)"),
         "cpu-render" => T("Rendu sur tous les cœurs"),
         "cpu-single" => T("Rendu sur un seul cœur"),
         "cpu-vector" => T("Calcul vectoriel"),
@@ -35,6 +38,23 @@ public static class BenchmarkTexts
     }
 
     public static string Points(double score) => score > 0 ? score.ToString("N0", Culture) : "—";
+
+    /// <summary>Un test que la veille du PC a interrompu (<see cref="MeasureGap"/>) : écrite avec la passe, et dite par la page si rien n'a été gardé.</summary>
+    public static string MeasureInterrupted =>
+        T("La mesure a été interrompue pendant plus de {0:0} secondes (mise en veille du PC, par exemple) : ce test n'est pas compté. Relancez le benchmark.", MeasureGap.Limit.TotalSeconds);
+
+    /// <summary>
+    /// À côté de la durée annoncée, qui ne compte pas cette attente : les tests longs à préparer (<see cref="BenchmarkItem.LongPreparation"/>).
+    /// <c>null</c> s'il n'y en a pas ; à faire suivre de <see cref="FixedScreen"/>.
+    /// </summary>
+    public static string? LongPreparation(IEnumerable<BenchmarkItem> items)
+    {
+        var names = string.Join(", ", items.Where(i => i.LongPreparation).Select(i => Name(i.Id)));
+        return names.Length > 0 ? T("Comptez en plus la préparation de « {0} », qui peut prendre plusieurs minutes.", names) : null;
+    }
+
+    /// <summary>Pendant une longue préparation, rien n'est dessiné et aucune touche n'est lue.</summary>
+    public static string FixedScreen => T("L'écran reste fixe pendant cette préparation, et Échap n'agit qu'ensuite.");
 
     /// <summary>Phrase du bilan : à quelle édition appartiennent ces points.</summary>
     public static string EditionNote(BenchmarkReport report) =>

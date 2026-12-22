@@ -19,7 +19,7 @@ namespace Maus.Bench;
 /// </summary>
 internal sealed class BenchmarkRunner : IDisposable
 {
-    private const double WarmupSeconds = 3;
+    private const double WarmupSeconds = BenchmarkSuite.WarmupSeconds;
     private readonly BenchOptions _options;
     private readonly BenchWindow _window;
     private readonly IGpuDevice _device;
@@ -40,7 +40,7 @@ internal sealed class BenchmarkRunner : IDisposable
     private BenchmarkRecord? _record;
     private readonly Dazzle _dazzle = new();
 
-    // Éblouissement pendant la mesure : son dessin s'ajoute au travail de la carte, la passe devient un essai non enregistré.
+    // Filet derrière Dazzle.Accepts. Éblouissement pendant la mesure : son dessin s'ajoute au travail de la carte, la passe devient un essai non enregistré.
     private bool _dazzledWhileMeasuring;
 
     /// <summary>Le benchmark s'est arrêté par sécurité : chaleur, ou température qui n'est plus lue (code de sortie à part pour l'Atelier).</summary>
@@ -49,11 +49,15 @@ internal sealed class BenchmarkRunner : IDisposable
     /// <summary>La carte graphique a été perdue pendant la passe : elle seule donne ce code de sortie, pas les autres pannes.</summary>
     public bool DeviceWasLost { get; private set; }
 
+    /// <summary>Le PC s'est arrêté pendant la passe (<see cref="MeasureGap"/>) : un code de sortie à part, même si aucun test n'est fini.</summary>
+    public bool Interrupted { get; private set; }
+
     /// <summary>PC sur batterie au début de la passe, d'après Windows.</summary>
     private bool _startedOnBattery;
     private readonly string _cpuName = CpuName();
     private readonly string? _windowsBuild = WindowsBuild();
     private readonly Stopwatch _clock = Stopwatch.StartNew();
+    private readonly MeasureGap _gap;
     private readonly BenchmarkSensorSampler _sensors;
     private double _fps;
     private string? _rayTracingNote;
@@ -63,6 +67,7 @@ internal sealed class BenchmarkRunner : IDisposable
     public BenchmarkRunner(BenchOptions options)
     {
         _options = options;
+        _gap = new MeasureGap(() => _clock.Elapsed);
 
         // Avec les droits administrateur, rien n'est écrit dans le profil de l'utilisateur : seulement dans le dossier de
         // sortie donné par le moteur (0.8.6).
@@ -79,17 +84,20 @@ internal sealed class BenchmarkRunner : IDisposable
 
     public BenchmarkReport Run()
     {
-        IReadOnlyList<BenchScene> scenes = _options.Only == "cpu" ? [] : KeepRayTracingIfPossible(BenchmarkProgram.CreateScenes(_options.Scenes));
-        IReadOnlyList<CpuBenchTest> cpuTests = _options.Only == "gpu" ? [] : BenchmarkProgram.CreateCpuTests(_options.Scenes);
+        IReadOnlyList<BenchScene> scenes = _options.Only == "cpu" ? []
+            : _options.Demonstration ? BenchmarkProgram.ScenesOf(BenchmarkSuite.Current.Demonstrations)
+            : KeepRayTracingIfPossible(BenchmarkProgram.CreateScenes(_options.Scenes));
+        IReadOnlyList<CpuBenchTest> cpuTests = _options.Only == "gpu" || _options.Demonstration ? [] : BenchmarkProgram.CreateCpuTests(_options.Scenes);
         var total = scenes.Count + cpuTests.Count;
         _plan = [.. scenes.Select(s => (s.Id, s.Title)), .. cpuTests.Select(c => (c.Id, c.Title))];
-        var minutes = ((scenes.Sum(s => s.Duration + WarmupSeconds + 2) + cpuTests.Sum(t => t.Duration + 2)) * _options.DurationScale) + 10;
+        BenchmarkItem[] items = [.. scenes.Select(s => ItemOf(s.Id, s.Device, s.Duration)), .. cpuTests.Select(t => ItemOf(t.Id, "cpu", t.Duration))];
+        var minutes = BenchmarkSuite.Minutes(items, _options.DurationScale);
         string? error = null;
         var completed = false;
         _startedOnBattery = Maus.Core.Workshop.BatteryProbe.Read().OnBattery == true;
         try
         {
-            if (!Intro(Math.Max(1, (int)Math.Round(minutes / 60)), scenes.Count > 0, cpuTests.Count > 0))
+            if (!Intro(minutes, BenchmarkTexts.LongPreparation(items), scenes.Count > 0, cpuTests.Count > 0))
             {
                 return Report(false, null);
             }
@@ -128,6 +136,12 @@ internal sealed class BenchmarkRunner : IDisposable
         {
             error = ex.Message;
             StoppedForSafety = true;
+        }
+        catch (MeasureInterruptedException ex)
+        {
+            Maus.Core.Diagnostics.CrashLog.Write(ex, "benchmark : mesure interrompue");
+            error = BenchmarkTexts.MeasureInterrupted;
+            Interrupted = true;
         }
         catch (SharpGen.Runtime.SharpGenException ex) when (DeviceLost.IsLoss(ex))
         {
@@ -196,6 +210,18 @@ internal sealed class BenchmarkRunner : IDisposable
         }
     }
 
+    /// <summary>
+    /// Le PC s'est arrêté pendant la mesure (<see cref="MeasureGap"/>) : ce test n'est pas compté, les précédents sont gardés. À appeler
+    /// avant <see cref="ThrowIfTooHot"/>, qui dirait seulement que la température n'est plus lue. Une démonstration ne mesure rien.
+    /// </summary>
+    private void ThrowIfInterrupted()
+    {
+        if (_gap.Check() is { } gap && !_options.Demonstration)
+        {
+            throw new MeasureInterruptedException(gap);
+        }
+    }
+
     private string ApiName => _device.Api == GpuApi.Direct3D11 ? "Direct3D 11" : "Direct3D 12";
 
     /// <summary>Un bilan s'affiche s'il y a quelque chose à montrer : au moins un test mesuré, et aucune panne (la page Benchmark la dit).</summary>
@@ -253,6 +279,10 @@ internal sealed class BenchmarkRunner : IDisposable
         _record = _dazzledWhileMeasuring ? BenchmarkRecord.Skipped : _recorder.Record(report);
     }
 
+    /// <summary>Fiche d'un test ; une scène hors des suites (--scene) n'en a pas, la sienne est faite de sa durée.</summary>
+    private static BenchmarkItem ItemOf(string id, string device, double duration) =>
+        BenchmarkSuite.Current.Items.FirstOrDefault(i => i.Id == id) ?? new BenchmarkItem(id, device, duration, 2);
+
     private BenchmarkReport Report(bool completed, string? error)
     {
         var gpu = BenchmarkScoring.Combine(_results.Where(r => r.Device == "gpu").Select(r => r.Score));
@@ -283,9 +313,11 @@ internal sealed class BenchmarkRunner : IDisposable
         };
     }
 
-    private bool Intro(int minutes, bool gpu, bool cpu)
+    private bool Intro(int minutes, string? longPreparation, bool gpu, bool cpu)
     {
-        var duration = gpu && cpu
+        var duration = _options.Demonstration
+            ? T("Démonstration des nouvelles scènes, sans score, environ {0} minutes", minutes)
+            : gpu && cpu
             ? T("Carte graphique et processeur poussés à fond, environ {0} minutes", minutes)
             : gpu ? T("Carte graphique poussée à fond, environ {0} minutes", minutes) : T("Processeur poussé à fond, environ {0} minutes", minutes);
         var start = _clock.Elapsed.TotalSeconds;
@@ -313,7 +345,13 @@ internal sealed class BenchmarkRunner : IDisposable
             _ui.Text(duration, cx, _ui.Height * 0.47f + (96 * s), 26 * s, UiColors.Grey(fade), align: TextAlign.Center);
             var api = BenchmarkTexts.Api(ApiName);
             _ui.Text($"{_device.AdapterName}  ·  {api}  ·  {_cpuName}", cx, _ui.Height * 0.47f + (150 * s), 20 * s, UiColors.Blue(fade), align: TextAlign.Center);
-            _ui.Text(T("Ne touchez à rien pendant la mesure. Échap pour arrêter."), cx, _ui.Height - (90 * s), 19 * s, UiColors.Grey(0.8f * fade), align: TextAlign.Center);
+            if (longPreparation is not null)
+            {
+                _ui.Text(longPreparation, cx, _ui.Height * 0.47f + (200 * s), 20 * s, UiColors.Grey(fade), align: TextAlign.Center);
+                _ui.Text(BenchmarkTexts.FixedScreen, cx, _ui.Height * 0.47f + (230 * s), 20 * s, UiColors.Grey(fade), align: TextAlign.Center);
+            }
+
+            _ui.Text(_options.Demonstration ? T("Échap pour arrêter") : T("Ne touchez à rien pendant la mesure. Échap pour arrêter."), cx, _ui.Height - (90 * s), 19 * s, UiColors.Grey(0.8f * fade), align: TextAlign.Center);
             _ui.Flush(cmd);
             _device.Present();
         }
@@ -323,9 +361,10 @@ internal sealed class BenchmarkRunner : IDisposable
 
     private bool RunScene(BenchScene scene, int index, int total)
     {
-        // Chargement (non mesuré), à l'intérieur d'une image : une scène peut y préparer ses données par la carte.
+        // Chargement (non mesuré), à l'intérieur d'une image : une scène peut y préparer ses données par la carte. Il peut durer plus
+        // que la limite de MeasureGap : une veille pendant ce temps ne se distingue pas d'une longue préparation, elle n'est pas cherchée.
         var context = new SceneContext(_device, _shaders, _post) { Light = _options.Light };
-        if (!Interlude(scene.Title, scene.Subtitle, index, total, gpu: true, () => scene.Load(context)))
+        if (!Interlude(scene.Title, scene.Subtitle, index, total, gpu: true, () => scene.Load(context), ItemOf(scene.Id, scene.Device, scene.Duration).LongPreparation))
         {
             return false;
         }
@@ -342,6 +381,7 @@ internal sealed class BenchmarkRunner : IDisposable
         var snapped = false;
         var measuredFrames = 0;
         var measuredStart = 0.0;
+        _gap.Reset();
         while (true)
         {
             if (!_window.Pump())
@@ -349,6 +389,7 @@ internal sealed class BenchmarkRunner : IDisposable
                 return false;
             }
 
+            ThrowIfInterrupted();
             ThrowIfTooHot();
             var now = _clock.Elapsed.TotalSeconds;
             var elapsed = now - start;
@@ -357,7 +398,7 @@ internal sealed class BenchmarkRunner : IDisposable
                 break;
             }
 
-            if (_window.DazzlePressed)
+            if (_window.DazzlePressed && Dazzle.Accepts(_options.IsTrial, elapsed, WarmupSeconds))
             {
                 _dazzle.Trigger(now);
             }
@@ -411,6 +452,7 @@ internal sealed class BenchmarkRunner : IDisposable
         }
 
         _device.WaitIdle();
+        ThrowIfInterrupted();
         var seconds = _clock.Elapsed.TotalSeconds - measuredStart;
         var fps = measuredFrames > 1 ? (measuredFrames - 1) / seconds : 0;
         if (snapped)
@@ -426,18 +468,34 @@ internal sealed class BenchmarkRunner : IDisposable
             _device.Present();
             _device.WaitIdle();
         }
-        _results.Add(new BenchmarkTestResult(
-            scene.Id,
-            scene is MirrorHallScene ? "rt" : "gpu",
-            Math.Round(fps, 2),
-            BenchmarkTexts.Unit(scene.Id),
-            Math.Round(BenchmarkScoring.TestScore(fps, BenchReference.For(scene.Id, _options))),
-            BenchmarkScoring.Low1Fps(frameTimes) is { } low ? Math.Round(low, 2) : null)
+
+        if (ResultOf(scene, _options, fps, frameTimes, _sensors.EndSegment("gpu")) is { } result)
         {
-            Sensors = _sensors.EndSegment("gpu"),
-        });
+            _results.Add(result);
+        }
+
         return true;
     }
+
+    /// <summary>
+    /// Le résultat d'une scène, ou <c>null</c> en démonstration : sans résultat, la passe n'a ni points, ni bilan, ni ligne dans
+    /// l'historique, ni image à partager.
+    /// </summary>
+    internal static BenchmarkTestResult? ResultOf(BenchScene scene, BenchOptions options, double fps, IReadOnlyList<double> frameTimes, BenchmarkSensorSummary? sensors) =>
+        options.Demonstration ? null : new(
+            scene.Id,
+            scene.Device,
+            Math.Round(fps, 2),
+            BenchmarkTexts.Unit(scene.Id),
+            Math.Round(BenchmarkScoring.TestScore(fps, BenchReference.For(scene.Id, options))),
+            BenchmarkScoring.Low1Fps(frameTimes) is { } low ? Math.Round(low, 2) : null)
+        {
+            Sensors = sensors,
+        };
+
+    /// <summary>Ce qui se passe à l'écran : mise en route, mesure, ou démonstration que rien ne mesure.</summary>
+    private string StateText(bool warmup) =>
+        _options.Demonstration ? T("Démonstration, sans score") : warmup ? T("Mise en route (non mesurée)") : T("Mesure en cours");
 
     /// <summary>Raison du premier test du processeur en panne ; <c>null</c> si aucun.</summary>
     private string? _cpuFailure;
@@ -468,6 +526,7 @@ internal sealed class BenchmarkRunner : IDisposable
         // laisse jamais un résultat partiel passer pour un résultat complet.
         var finished = false;
         var nextUpload = 0.0;
+        _gap.Reset();
         try
         {
             while (true)
@@ -478,6 +537,8 @@ internal sealed class BenchmarkRunner : IDisposable
                     break;
                 }
 
+                // La fin de la mesure est décidée dans le même tour : rien à contrôler de plus après la boucle.
+                ThrowIfInterrupted();
                 ThrowIfTooHot();
 
                 // Le calcul ne finit seul que sur une erreur : inutile d'attendre la fin de la durée prévue.
@@ -576,13 +637,15 @@ internal sealed class BenchmarkRunner : IDisposable
 
     /// <summary>
     /// Entre deux tests (rien n'est mesuré ici) : le titre du test qui arrive, les tests déjà passés avec leur image et leur score.
-    /// L'écran arrive en une seconde, puis reste affiché pendant le chargement, qui bloque le dessin.
+    /// L'écran arrive en une seconde, puis reste affiché pendant le chargement, qui bloque le dessin et les touches : s'il peut être long
+    /// (<paramref name="longPreparation"/>), l'écran le dit.
     /// </summary>
-    private bool Interlude(string title, string subtitle, int index, int total, bool gpu, Action? during)
+    private bool Interlude(string title, string subtitle, int index, int total, bool gpu, Action? during, bool longPreparation = false)
     {
         var pictures = new Dictionary<string, ITexture>();
         var length = 1.1 * Math.Min(1, _options.DurationScale * 4);
         var start = _clock.Elapsed.TotalSeconds;
+        _gap.Reset();
         try
         {
             while (_clock.Elapsed.TotalSeconds - start < length)
@@ -592,10 +655,11 @@ internal sealed class BenchmarkRunner : IDisposable
                     return false;
                 }
 
+                ThrowIfInterrupted();
                 ThrowIfTooHot();
                 _device.BeginFrame();
                 LoadPictures(pictures);
-                DrawInterlude(title, subtitle, index, total, gpu, (float)((_clock.Elapsed.TotalSeconds - start) / length), pictures);
+                DrawInterlude(title, subtitle, index, total, gpu, longPreparation, (float)((_clock.Elapsed.TotalSeconds - start) / length), pictures);
                 _device.Present();
                 Thread.Sleep(10);
             }
@@ -608,7 +672,7 @@ internal sealed class BenchmarkRunner : IDisposable
             _device.BeginFrame();
             during?.Invoke();
             LoadPictures(pictures);
-            DrawInterlude(title, subtitle, index, total, gpu, 1f, pictures);
+            DrawInterlude(title, subtitle, index, total, gpu, longPreparation, 1f, pictures);
             Screenshot("chargement-" + index.ToString(CultureInfo.InvariantCulture), true);
             _device.Present();
             return true;
@@ -637,7 +701,7 @@ internal sealed class BenchmarkRunner : IDisposable
         }
     }
 
-    private void DrawInterlude(string title, string subtitle, int index, int total, bool gpu, float progress, Dictionary<string, ITexture> pictures)
+    private void DrawInterlude(string title, string subtitle, int index, int total, bool gpu, bool longPreparation, float progress, Dictionary<string, ITexture> pictures)
     {
         var cmd = _device.Commands;
         cmd.Clear(_device.BackBuffer, new ColorF(0.014f, 0.018f, 0.03f, 1f));
@@ -682,7 +746,8 @@ internal sealed class BenchmarkRunner : IDisposable
             }
         }
 
-        _ui.Text(T("Préparation du test…"), cx, barY + (18 * s), 18 * s, UiColors.Grey(0.85f * ease), align: TextAlign.Center);
+        var preparation = longPreparation ? T("Préparation du test : elle peut prendre plusieurs minutes.") + " " + BenchmarkTexts.FixedScreen : T("Préparation du test…");
+        _ui.Text(preparation, cx, barY + (18 * s), 18 * s, UiColors.Grey(0.85f * ease), align: TextAlign.Center);
 
         // Les tests du déroulé : image et score de ceux qui sont passés, le nom seul pour les autres.
         const float Margin = 60f;
@@ -711,13 +776,17 @@ internal sealed class BenchmarkRunner : IDisposable
             if (_results.FirstOrDefault(r => r.Id == id) is { } result)
             {
                 _ui.Rect(x, rowY + cellHeight - (36 * s), cellWidth, 36 * s, UiColors.Ink(0.6f * appear));
-                _ui.Text(result.Score.ToString("N0", Culture), x + cellWidth - (10 * s), rowY + cellHeight - (31 * s), 22 * s, UiColors.White(appear), bold: true, TextAlign.Right);
+                _ui.Text(BenchmarkTexts.Points(result.Score), x + cellWidth - (10 * s), rowY + cellHeight - (31 * s), 22 * s, UiColors.White(appear), bold: true, TextAlign.Right);
             }
         }
 
         // Bas de l'écran : le matériel et ce que lisent les capteurs pendant la pause.
         var bottom = _ui.Height - (58 * s);
-        _ui.Text(T("Échap pour arrêter"), Margin * s, bottom, 16 * s, UiColors.Grey(0.7f * ease));
+        if (!longPreparation)
+        {
+            _ui.Text(T("Échap pour arrêter"), Margin * s, bottom, 16 * s, UiColors.Grey(0.7f * ease));
+        }
+
         var hardware = gpu ? _device.AdapterName : _cpuName;
         if (BenchmarkSensorText.Live(_sensors.Latest, gpu ? "gpu" : "cpu") is { } live)
         {
@@ -739,7 +808,7 @@ internal sealed class BenchmarkRunner : IDisposable
         _ui.Text(T("Test {0} sur {1}", index, total).ToUpperInvariant(), cx, cy - (92 * s), 18 * s, UiColors.Blue(alpha), bold: true, TextAlign.Center);
         _ui.Text(title, cx, cy - (62 * s), 76 * s, UiColors.White(alpha), bold: true, TextAlign.Center, glow: 0.45f);
         _ui.Text(subtitle, cx, cy + (36 * s), 24 * s, UiColors.Grey(alpha * 0.95f), align: TextAlign.Center);
-        _ui.Text(T("Mise en route (non mesurée)"), cx, cy + (82 * s), 16 * s, UiColors.Grey(alpha * 0.7f), align: TextAlign.Center);
+        _ui.Text(StateText(warmup: true), cx, cy + (82 * s), 16 * s, UiColors.Grey(alpha * 0.7f), align: TextAlign.Center);
     }
 
     /// <summary>
@@ -821,8 +890,7 @@ internal sealed class BenchmarkRunner : IDisposable
         _ui.Rect(0, barY - (34 * s), _ui.Width, 80 * s, new Vector4(0, 0, 0, 0.35f));
         _ui.Rect(margin, barY, _ui.Width - (2 * margin), 6 * s, UiColors.White(0.15f), 3 * s);
         _ui.Rect(margin, barY, (float)((_ui.Width - (2 * margin)) * progress), 6 * s, gpu ? UiColors.Blue() : UiColors.Mint(), 3 * s);
-        var state = warmup ? T("Mise en route (non mesurée)") : T("Mesure en cours");
-        _ui.Text(T("Test {0} sur {1}", index, total) + "  ·  " + state, margin, barY - (28 * s), 16 * s, UiColors.Grey());
+        _ui.Text(T("Test {0} sur {1}", index, total) + "  ·  " + StateText(warmup), margin, barY - (28 * s), 16 * s, UiColors.Grey());
         var hardware = gpu ? _device.AdapterName + "  ·  " + BenchmarkTexts.Api(ApiName) : _cpuName;
         _ui.Text(hardware, right, barY - (28 * s), 16 * s, UiColors.Grey(), align: TextAlign.Right);
 
@@ -1095,12 +1163,22 @@ internal sealed class BenchmarkRunner : IDisposable
 
 /// <summary>
 /// Mesures de la machine de référence (Core i7-8700K, GeForce RTX 2080 Ti, Direct3D 12) : chaque test y vaut 10 000
-/// points. Les scènes de la carte graphique ont une référence par résolution (1080p, 1440p, 4K) : les points ne se
+/// points. Les scènes de la carte graphique ont une référence par résolution (720p, 1080p, 1440p, 4K) : les points ne se
 /// comparent qu'à résolution égale. Valeurs mesurées par le projet sur cette machine (étalonnage du benchmark). Pour les
 /// remesurer : une passe complète à vitesse réelle par résolution, dont on reprend la mesure brute de chaque test.
 /// </summary>
 internal static class BenchReference
 {
+    /// <summary>Hauteurs des quatre résolutions proposées, chacune avec sa table.</summary>
+    internal static readonly int[] Heights = [720, 1080, 1440, 2160];
+
+    /// <summary>
+    /// Scènes neuves dont la référence est provisoire : elles n'ont pas encore été mesurées sur la machine de référence, donc aucune
+    /// valeur n'est écrite et leurs points s'affichent « — ». Une fois mesurées : leurs valeurs dans les quatre tables, et leur nom
+    /// retiré d'ici. D'ici là, <see cref="Missing"/> refuse de livrer une suite qui les note.
+    /// </summary>
+    internal static readonly IReadOnlySet<string> Provisional = new HashSet<string>(StringComparer.Ordinal) { "ville", "terre", "montagne" };
+
     // Mesures du 06/10/2026 au soir sur la machine de référence (Direct3D 12), en passes à vitesse réelle et dans l'ordre
     // du benchmark : la carte et le processeur y chauffent comme chez l'utilisateur. Une passe accélérée surestimait les
     // tests de fin de passe (composants encore frais) et sous-estimait les galaxies (plus de pas de simulation par image).
@@ -1153,15 +1231,34 @@ internal static class BenchReference
         ["cpu-vector"] = 8.74,
     };
 
-    public static double For(string id, BenchOptions options)
+    /// <summary>
+    /// Référence d'un test noté de la suite en service, à cette résolution. 0 (affiché « — ») pour tout autre test, et si la valeur
+    /// manque : jamais celle d'une autre résolution, qui donnerait de faux points. Seuls les tests du processeur n'en dépendent pas.
+    /// </summary>
+    public static double For(string id, BenchOptions options) => BenchmarkSuite.Current.IsScored(id) ? At(id, options.RenderSize.Height) : 0;
+
+    private static double At(string id, int height)
     {
-        var table = options.RenderSize.Height switch
+        var table = id.StartsWith("cpu-", StringComparison.Ordinal) ? Values : height switch
         {
             >= 2160 => At2160,
             >= 1440 => Values,
             >= 1080 => At1080,
             _ => At720,
         };
-        return table.TryGetValue(id, out var value) || Values.TryGetValue(id, out value) ? value : 0;
+        return table.GetValueOrDefault(id);
     }
+
+    /// <summary>
+    /// Ce qui empêche de livrer cette suite : une référence provisoire, ou absente, une ligne par test et par résolution. Vide si elle
+    /// est prête. L'essai qui l'exige de la suite livrée passe avant la fabrication de l'installateur et celle du paquet du Store.
+    /// </summary>
+    internal static IReadOnlyList<string> Missing(BenchmarkSuite suite) =>
+    [
+        .. from item in suite.Scored
+           from height in Heights
+           let provisional = Provisional.Contains(item.Id)
+           where provisional || At(item.Id, height) <= 0
+           select item.Id + " en " + height + "p : " + (provisional ? "référence provisoire" : "référence absente"),
+    ];
 }

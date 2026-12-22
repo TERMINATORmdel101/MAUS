@@ -131,10 +131,13 @@ internal abstract class BenchScene : IDisposable
 
     public abstract string Title { get; }
 
+    /// <summary>« gpu », ou « rt » pour le lancer de rayons, dont le score est à part.</summary>
+    public virtual string Device => "gpu";
+
     /// <summary>Ce que la scène sollicite, en une phrase.</summary>
     public abstract string Subtitle { get; }
 
-    /// <summary>Durée mesurée, en secondes (1 min 36 par scène : 8 minutes de carte graphique pour les cinq scènes).</summary>
+    /// <summary>Durée mesurée, en secondes (1 min 36 par scène), la même que sur sa fiche (<see cref="Maus.Core.Workshop.Benchmark.BenchmarkSuite"/>).</summary>
     public virtual double Duration => 96;
 
     /// <summary>Vrai si la scène dessine aussi des effets transparents après l'anticrénelage (feu, fumée).</summary>
