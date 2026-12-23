@@ -61,7 +61,7 @@ public sealed partial class MainViewModel
         new(T("Le son craque ou les jeux saccadent"), T("Ouvre l'Atelier, onglet Tests, sur la tuile Processeur : le test qui cherche si un pilote bloque le PC par moments (latence des pilotes), avec les droits administrateur."), T("Voir"), OpenTests(WorkshopViewModel.FamilyCpu)),
         FromAudit(T("Le son, le Bluetooth ou un appareil ne marche plus"), T("Ouvre les appareils que Windows signale en erreur. Si le vôtre n'y est pas, MAUS ne peut pas en trouver la cause : voyez Paramètres > Système > Résolution des problèmes."), new ParameterCommand(_ => ShowModuleFindings("M17"))),
         FromAudit(T("Mon PC est-il bien protégé ?"), T("Ouvre les constats de la famille Sécurité."), new ParameterCommand(_ => ShowSecurityFindings())),
-        FromAudit(T("Je veux demander de l'aide"), T("Prépare un résumé du dernier audit, à relire avant de le copier."), HelpSummaryCommand),
+        FromAudit(T("Je veux demander de l'aide"), T("Prépare un résumé du dernier test, à relire avant de le copier."), HelpSummaryCommand),
     ];
 
     /// <summary>
@@ -75,7 +75,7 @@ public sealed partial class MainViewModel
     /// <summary>Sans audit, la destination serait vide : la ligne le dit, et son bouton lance l'audit.</summary>
     private SymptomRow FromAudit(string title, string detail, ICommand action) => HasAudit
         ? new(title, detail, T("Voir"), action)
-        : new(title, T("La réponse vient de l'audit, pas encore lancé dans cette fenêtre. Il ne modifie rien."), HomeAuditLabel, RunAuditCommand);
+        : new(title, AnswerNeedsAudit, AuditButtonText, RunAuditCommand);
 
     /// <summary>Demandes de cette liste par « Un souci précis ? » : chacune l'amène en haut de la page.</summary>
     public int SymptomRequests { get; private set; }

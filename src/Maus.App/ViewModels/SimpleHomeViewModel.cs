@@ -237,6 +237,7 @@ public sealed class SimpleHomeViewModel : ObservableObject
     private SimpleStep _step = SimpleStep.Ready;
     private DateTimeOffset? _lastTest;
     private DateTimeOffset? _lastFix;
+    private string? _restartNote;
     private bool _moreToolsShown;
     private double _progress;
     private string _verdict = string.Empty;
@@ -488,7 +489,7 @@ public sealed class SimpleHomeViewModel : ObservableObject
             if (SetProperty(ref _step, value))
             {
                 EndStepNotice();
-                Refresh(nameof(IsReady), nameof(ShowSymptomsOnReady), nameof(ShowLastFix), nameof(IsTesting), nameof(IsResults), nameof(IsConfirm), nameof(IsWorking), nameof(IsDone), nameof(IsDoItYourself), nameof(ShowStop), nameof(ShowConfetti),
+                Refresh(nameof(IsReady), nameof(ShowSymptomsOnReady), nameof(ShowLastFix), nameof(ShowRestartNote), nameof(IsTesting), nameof(IsResults), nameof(IsConfirm), nameof(IsWorking), nameof(IsDone), nameof(IsDoItYourself), nameof(ShowStop), nameof(ShowConfetti),
                     nameof(ShowGoFurther), nameof(ShowSmallMoreTools), nameof(ShowWeeklyProblems));
             }
         }
@@ -559,6 +560,24 @@ public sealed class SimpleHomeViewModel : ObservableObject
 
     /// <summary>Accueil seulement : le lendemain d'une correction, le chemin vers l'Historique n'est plus sous les yeux.</summary>
     public bool ShowLastFix => IsReady && LastFix is not null;
+
+    /// <summary>
+    /// Des corrections ou des annulations attendent encore un redémarrage du PC, peut-être demandé avant que MAUS se ferme ; <c>null</c> sinon.
+    /// Sur l'accueil seulement : l'écran de fin d'une réparation le dit déjà.
+    /// </summary>
+    public string? RestartNote
+    {
+        get => _restartNote;
+        set
+        {
+            if (SetProperty(ref _restartNote, value))
+            {
+                Refresh(nameof(ShowRestartNote));
+            }
+        }
+    }
+
+    public bool ShowRestartNote => IsReady && RestartNote is not null;
 
     /// <summary>PC déjà testé : « Un souci précis ? » se montre aussi sur l'accueil. Avant, rien ne détourne de « Tester mon PC ».</summary>
     public bool ShowSymptomsOnReady => IsReady && LastTest is not null;

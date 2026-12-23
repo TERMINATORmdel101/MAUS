@@ -498,7 +498,7 @@ public sealed class FixCommandsTests
 
         FixCommands.Revert(context, result!.Session!.Id, null, force: false, assumeYes: true, output);
 
-        Assert.Contains("Redémarrez le PC pour que l'annulation prenne tout son effet.", output.ToString(), StringComparison.Ordinal);
+        Assert.Contains("Redémarrez le PC (Démarrer > Marche/Arrêt > Redémarrer, et non « Arrêter ») pour que l'annulation prenne tout son effet.", output.ToString(), StringComparison.Ordinal);
     }
 
     [Fact]

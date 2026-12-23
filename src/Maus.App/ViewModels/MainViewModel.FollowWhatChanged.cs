@@ -231,9 +231,14 @@ public sealed partial class MainViewModel
             var from = older.At.LocalDateTime;
             var to = newest.At.LocalDateTime;
             var count = report.Changes.Count + parts.Count;
-            WhatChangedSummary = count == 0
-                ? T("Aucun changement relevé entre l'audit du {0:g} et celui du {1:g}. Cela veut dire que rien n'a bougé dans ce que MAUS garde, pas que rien n'a bougé du tout.", from, to)
-                : T("Entre l'audit du {0:g} et celui du {1:g} : {2}.", from, to, Plural(count, T("{0} changement relevé"), T("{0} changements relevés")));
+            WhatChangedSummary = count > 0
+                ? T("Entre l'audit du {0:g} et celui du {1:g} : {2}.", from, to, Plural(count, T("{0} changement relevé"), T("{0} changements relevés")))
+                : AuditComparison.LeftAside(older, newest) switch
+                {
+                    { OneVerdictDid: true } aside => T("Aucun autre changement relevé entre l'audit du {0:g} et celui du {1:g}.", from, to) + " " + aside.Text,
+                    { } aside => T("Aucun changement relevé entre l'audit du {0:g} et celui du {1:g}.", from, to) + " " + aside.Text,
+                    null => T("Aucun changement relevé entre l'audit du {0:g} et celui du {1:g}. Cela veut dire que rien n'a bougé dans ce que MAUS garde, pas que rien n'a bougé du tout.", from, to),
+                };
             if (!PartsReadFor(older, newest))
             {
                 WhatChangedSummary += " " + T("Les pièces du PC (écran, mémoire, carte graphique, disque) ne sont pas comparées : MAUS n'a pas de fiche du matériel lue à ces deux dates.");
@@ -389,6 +394,7 @@ public sealed partial class MainViewModel
                 : T("Seulement dans l'audit du {0:g}, fait par une autre version de MAUS : c'est peut-être un contrôle ajouté, pas un changement du PC.", at)),
             NotComparableReason.OtherAccount => new(note.Name ?? string.Empty, T("L'audit du {0:g} a été fait avec un autre compte administrateur : ce qui est propre à l'utilisateur n'est pas comparé.", at)),
             NotComparableReason.OtherDevice => new(note.Name ?? string.Empty, T("À l'audit du {0:g}, un autre appareil (écran, disque ou carte graphique) occupe cette place : MAUS ne compare pas son verdict à celui de l'appareil d'avant.", at)),
+            NotComparableReason.ShortLog => new(note.Name ?? string.Empty, T("Ce constat a changé d'état à l'audit du {0:g}, mais MAUS ne peut pas dire que c'est réglé : Windows ne garde la trace de ces refus qu'un temps.", at)),
             _ => new(T("Contrôles non lus : {0}", note.Count), note.WithoutRights
                 ? T("Non lus sans droits administrateur à l'audit du {0:g} : ils ne sont pas comparés.", at)
                 : T("Indéterminés à l'audit du {0:g} (droits administrateur manquants ou source indisponible) : ils ne sont pas comparés.", at)),

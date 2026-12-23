@@ -212,4 +212,20 @@ public class FindingRecheckTests
         Assert.True(FindingRecheck.WindowsWaitsForRestart(new FakeRegistry().Set(RegistryHive.LocalMachine, WindowsHealthModule.CbsRebootPendingKey, "Owners", 1)));
         Assert.True(FindingRecheck.WindowsWaitsForRestart(new FakeRegistry().Set(RegistryHive.LocalMachine, WindowsHealthModule.WindowsUpdateRebootKey, "Owners", 1)));
     }
+
+    /// <summary>Un autre module n'est relu que si son constat, en écart, prendrait la place de la ligne : le Module 3 peut chercher en ligne longtemps.</summary>
+    [Theory]
+    [InlineData(FindingStatus.Ok, false)]
+    [InlineData(FindingStatus.Unknown, false)]
+    [InlineData(FindingStatus.Info, false)]
+    [InlineData(FindingStatus.Improvable, true)]
+    [InlineData(FindingStatus.Problem, true)]
+    public void Another_module_is_read_again_only_for_a_difference_on_the_same_subject(FindingStatus status, bool readToo)
+    {
+        static Finding One(string id, FindingStatus status) => new() { Id = id, Title = id, Status = status, Explanation = "x" };
+        var pause = One("M01.wu-pause", FindingStatus.Warning);
+        ModuleResult[] results = [new("M01", "M01", [pause], TimeSpan.Zero), new("M03", "M03", [One("M03.automatic-updates", status)], TimeSpan.Zero), new("M06", "M06", [One("M06.autre", FindingStatus.Problem)], TimeSpan.Zero)];
+
+        Assert.Equal(readToo ? ["M03"] : [], FindingRecheck.AlsoToRead(pause, "M01", results));
+    }
 }

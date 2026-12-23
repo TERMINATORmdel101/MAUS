@@ -622,6 +622,23 @@ public partial class XamlConsistencyTests
     [GeneratedRegex(@"^\{Binding [\w.]*Status(?:, Mode=OneWay)?\}$")]
     private static partial Regex StatusBinding();
 
+    /// <summary>
+    /// Trois boutons à texte ou plus sur une seule ligne : traduits, ou avec l'affichage agrandi, ils sortent de leur carte, et c'est le premier,
+    /// le plus important, qui disparaît d'une rangée rangée à droite. Un WrapPanel les fait passer à la ligne.
+    /// </summary>
+    [Fact]
+    public void A_row_of_several_buttons_can_wrap()
+    {
+        var offenders = XamlFiles()
+            .SelectMany(f => XDocument.Load(f).Descendants()
+                .Where(e => e.Name.LocalName == "StackPanel" && Attribute(e, "Orientation") == "Horizontal")
+                .Where(e => e.Elements().Count(c => c.Name.LocalName == "Button" && Attribute(c, "Content") is { Length: > 1 }) > 2)
+                .Select(e => $"{Path.GetFileName(f)} : {Attribute(e.Elements().First(c => c.Name.LocalName == "Button"), "Content")}"))
+            .ToList();
+
+        Assert.True(offenders.Count == 0, "Rangées de boutons qui ne passent pas à la ligne : " + string.Join(", ", offenders));
+    }
+
     [Fact]
     public void A_label_never_leaves_its_list()
     {

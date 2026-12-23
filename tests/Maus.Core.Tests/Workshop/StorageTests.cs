@@ -429,10 +429,14 @@ public sealed class StorageTests : IDisposable
         Assert.Equal(expected + " " + hint.Text, hint.ToString());
     }
 
-    /// <summary>La page dit ailleurs de lire ce que Windows propose avant de cocher : ce texte ne promet rien d'autre.</summary>
-    [Fact]
-    public void Temporary_files_are_explained_without_a_promise() =>
-        Assert.DoesNotContain("sans risque", SpaceHints.Describe(@"C:\Windows\Temp")!.Text, StringComparison.Ordinal);
+    /// <summary>La page dit ailleurs de lire ce que Windows propose avant de cocher : ces textes ne promettent rien d'autre.</summary>
+    [Theory]
+    [InlineData(@"C:\Windows\Temp")]
+    [InlineData(@"C:\Windows\WinSxS")]
+    [InlineData(@"C:\Windows\SoftwareDistribution")]
+    [InlineData(@"C:\Windows.old")]
+    public void What_windows_can_clean_is_explained_without_a_promise(string path) =>
+        Assert.DoesNotContain("sans risque", SpaceHints.Describe(path)!.Text, StringComparison.Ordinal);
 
     [Fact]
     public void Ordinary_folders_get_no_hint()

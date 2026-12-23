@@ -334,6 +334,7 @@ public sealed class SimpleRepairTests
         using var bench = Bench(new Rights { Open = true });
         await bench.ViewModel.RunAuditAsync();
         Assert.Equal("1 constat marqué « voulu » ne compte pas dans ce score.", bench.ViewModel.SimpleHome.WantedNote);
+        Assert.False(bench.ViewModel.IsScorePartial);
 
         bench.Results[0] = bench.Results[0] with { Findings = [.. bench.Results[0].Findings.Where(f => f.AcknowledgedFrom is null)] };
         await bench.ViewModel.RunAuditAsync();
@@ -1110,10 +1111,11 @@ public sealed class SimpleRepairTests
     });
 
     [Theory]
-    [InlineData(ChangeEffect.Restart, "Redémarrez le PC pour que toutes les corrections prennent effet.")]
+    [InlineData(ChangeEffect.Restart, "Redémarrez le PC (Démarrer > Marche/Arrêt > Redémarrer, et non « Arrêter ») pour que toutes les corrections prennent effet.")]
     [InlineData(ChangeEffect.SignOut, "Fermez puis rouvrez votre session pour que toutes les corrections prennent effet.")]
-    public void The_end_says_what_the_fixes_still_need_and_so_do_the_results(ChangeEffect effect, string expected) => OnSimpleHome(async () =>
+    public void The_end_says_what_the_fixes_still_need_and_so_do_the_results(ChangeEffect effect, string text) => OnSimpleHome(async () =>
     {
+        var expected = TestBench.Shown(text);
         using var bench = Bench(new Rights { Open = true });
         Answer(bench, id => Done(id, id == "M06.panne" ? effect : ChangeEffect.Immediate));
 

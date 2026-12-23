@@ -898,6 +898,8 @@ public static class Ui
 
     public static string HealthLogIntro => T("À chaque audit, MAUS note quelques mesures de ce PC (usure et erreurs des disques, temps de démarrage…) et les compare à celles d'avant. Il ne prédit aucune panne et ne juge pas ces valeurs : c'est le rôle des constats de l'audit.");
 
+    public static string HealthLogMarksTitle => T("Ce qui s'est passé entre deux mesures (traits verticaux)");
+
     public static string HealthLogSpace => T("Voir ce qui prend la place");
 
     public static string HealthNotesTitle => T("Vos notes");

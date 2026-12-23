@@ -220,7 +220,6 @@ public class PowerModuleTests
         Assert.Equal(1, Notes(Get(laptop, "M05.power-mode-ac")));
         Assert.Equal(0, Notes(Get(laptop, "M05.power-mode-dc")));
         Assert.Equal(1, Notes(Get(laptop, "M05.laptop-choice")));
-        Assert.Equal(1, Notes(Get(laptop, "M05.profile")));
 
         // L'accueil simple ne montre que cette phrase : elle dit que rester en « Équilibré » convient, et ce que fait l'autre mode.
         Assert.Equal(
@@ -445,7 +444,7 @@ public class PowerModuleTests
         Assert.Equal("Équilibré (réglage par défaut)", dc.Current);
         Assert.Equal("prise en charge", Get(findings, "M05.modern-standby").Current);
         Assert.Equal("Portable", Get(findings, "M05.profile").Current);
-        Assert.NotNull(Get(findings, "M05.profile").Advice);
+        Assert.Null(Get(findings, "M05.profile").Advice);
     }
 
     [Fact]
@@ -539,8 +538,8 @@ public class PowerModuleTests
     }
 
     /// <summary>
-    /// Le même portable, sans choix : aucun constat du module ne propose « Meilleures performances » sur secteur. « Constaté » n'est pas relu ici :
-    /// celui du choix du portable nomme la réponse présentée par la fenêtre, et ne change pas.
+    /// Le même portable, sans choix : aucun constat du module ne propose « Meilleures performances » sur secteur, et « Constaté » n'annonce pas une
+    /// proposition que la fenêtre du portable ne fait plus sur ce processeur.
     /// </summary>
     [Fact]
     public async Task X3D_laptop_without_a_choice_is_offered_no_mode_on_ac_anywhere()
@@ -548,7 +547,7 @@ public class PowerModuleTests
         var laptop = Laptop with { Cpu = new CpuInfo("AMD Ryzen 9 9955HX3D 16-Core Processor", HardwareVendor.Amd, 16, 32) };
         var packages = new FakePackages().Add("B9ECED6F.ArmouryCrate");
         string[] offers = ["propose « Meilleures performances »", "« Meilleures performances » sur secteur", "(proposé)", "« Performance »", "Choisir « Meilleures performances »"];
-        string[] sameFound = ["M05.power-plan", "M05.laptop-choice", "M05.oem-utility", "M05.profile"];
+        string[] sameFound = ["M05.power-plan", "M05.oem-utility", "M05.profile"];
         static string Said(Finding finding) => finding.Expected + " " + finding.Explanation + " " + finding.Advice;
 
         foreach (var scheme in new[] { PowerSchemes.Balanced, PowerSchemes.PowerSaver, PowerSchemes.HighPerformance })
@@ -557,9 +556,12 @@ public class PowerModuleTests
             var findings = await Run(platform, laptop, packages: packages);
             Assert.All(findings, f => Assert.DoesNotContain(offers, o => Said(f).Contains(o, StringComparison.Ordinal)));
 
-            // Même « Constaté » qu'un autre portable, et les propositions reviennent avec un choix ou un autre processeur.
+            Assert.Equal("pas encore choisi", Get(findings, "M05.laptop-choice").Current);
+
+            // Ailleurs, même « Constaté » qu'un autre portable, et les propositions reviennent avec un choix ou un autre processeur.
             var ordinary = await Run(platform, Laptop, packages: packages);
             Assert.All(sameFound, id => Assert.Equal(Get(ordinary, id).Current, Get(findings, id).Current));
+            Assert.Contains("proposition par défaut", Get(ordinary, "M05.laptop-choice").Current, StringComparison.Ordinal);
             Assert.Contains(ordinary, f => offers.Any(o => Said(f).Contains(o, StringComparison.Ordinal)));
             Assert.Contains("« Performance »", Get(await Run(platform, laptop, packages: packages, choice: LaptopPowerChoice.Performance), "M05.oem-utility").Advice, StringComparison.Ordinal);
         }
@@ -954,35 +956,42 @@ public class PowerModuleTests
         Assert.NotNull(oem.Advice);
     }
 
-    /// <summary>Le conseil suit le choix déjà fait ; sur un PC fixe, un choix de portable resté enregistré ne compte pas.</summary>
+    /// <summary>
+    /// Le conseil suit le choix déjà fait ; sans choix, il n'en fait pas à la place de la personne, comme pour le mode d'alimentation. Sur un PC
+    /// fixe, un choix de portable resté enregistré ne compte pas.
+    /// </summary>
     [Theory]
-    [InlineData(true, LaptopPowerChoice.NotChosen, "« Performance »")]
-    [InlineData(true, LaptopPowerChoice.Performance, "« Performance »")]
-    [InlineData(true, LaptopPowerChoice.PerformanceEverywhere, "« Performance »")]
-    [InlineData(true, LaptopPowerChoice.Battery, "silencieux ou économe")]
-    [InlineData(false, LaptopPowerChoice.Battery, "« Performance »")]
+    [InlineData(true, LaptopPowerChoice.NotChosen, "choisissez dans l'utilitaire le profil qui vous convient.")]
+    [InlineData(true, LaptopPowerChoice.Performance, "choisissez le profil « Performance » (ou équivalent)")]
+    [InlineData(true, LaptopPowerChoice.PerformanceEverywhere, "choisissez le profil « Performance » (ou équivalent)")]
+    [InlineData(true, LaptopPowerChoice.Battery, "choisissez le profil silencieux ou économe (ou équivalent)")]
+    [InlineData(false, LaptopPowerChoice.Battery, "choisissez dans l'utilitaire le profil qui vous convient.")]
     public async Task Oem_and_profile_advice_follow_the_choice_already_made(bool laptop, LaptopPowerChoice choice, string advised)
     {
         var platform = new FakePowerPlatform { ActiveScheme = PowerSchemes.Balanced };
 
         var findings = await Run(platform, laptop ? Laptop : Desktop, packages: new FakePackages().Add("B9ECED6F.ArmouryCrate"), choice: choice);
 
-        Assert.Contains("choisissez le profil " + advised + " (ou équivalent)", Get(findings, "M05.oem-utility").Advice, StringComparison.Ordinal);
-        Assert.Equal(laptop && choice == LaptopPowerChoice.NotChosen, Get(findings, "M05.profile").Advice?.StartsWith("Au premier lancement", StringComparison.Ordinal) == true);
+        Assert.Contains(advised, Get(findings, "M05.oem-utility").Advice, StringComparison.Ordinal);
+
+        // Le type de PC n'annonce aucune question : « Votre choix pour l'alimentation du portable » dit où et quand choisir.
+        Assert.Null(Get(findings, "M05.profile").Advice);
     }
 
-    /// <summary>Fixe Ryzen X3D à deux groupes de cœurs : l'utilitaire du fabricant n'est pas conseillé autrement que le mode d'alimentation.</summary>
+    /// <summary>PC fixe, Ryzen X3D à deux groupes de cœurs ou non : l'utilitaire du fabricant n'est pas conseillé autrement que le mode d'alimentation.</summary>
     [Fact]
-    public async Task X3D_desktop_is_left_free_to_choose_the_profile_of_the_oem_utility()
+    public async Task A_desktop_is_left_free_to_choose_the_profile_of_the_oem_utility()
     {
         var platform = new FakePowerPlatform { ActiveScheme = PowerSchemes.Balanced };
         var packages = new FakePackages().Add("B9ECED6F.ArmouryCrate");
 
-        var oem = Get(await Run(platform, X3DDesktop, packages: packages), "M05.oem-utility");
+        foreach (var desktop in new[] { X3DDesktop, Desktop })
+        {
+            var oem = Get(await Run(platform, desktop, packages: packages), "M05.oem-utility");
 
-        Assert.Equal("Armoury Crate (ASUS)", oem.Current);
-        Assert.Equal("MAUS n'écrase pas leurs réglages : choisissez dans l'utilitaire le profil qui vous convient.", oem.Advice);
-        Assert.Contains("« Performance »", Get(await Run(platform, Desktop, packages: packages), "M05.oem-utility").Advice, StringComparison.Ordinal);
+            Assert.Equal("Armoury Crate (ASUS)", oem.Current);
+            Assert.Equal("MAUS n'écrase pas leurs réglages : choisissez dans l'utilitaire le profil qui vous convient.", oem.Advice);
+        }
     }
 
     [Fact]

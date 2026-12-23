@@ -188,6 +188,7 @@ public sealed partial class MainViewModel
         home.MoreToolsShown = _moreTools;
         home.LastTest = lastTest;
         home.LastFix = RememberedFix();
+        home.RestartNote = HasRestartPending ? RestartPendingNote : null;
         ShowWeeklyProblems(home, lastTest);
         PropertyChanged += OnMainChangedForSimpleHome;
 
@@ -430,6 +431,9 @@ public sealed partial class MainViewModel
             case nameof(CanStopAudit):
                 home.CanStop = CanStopAudit;
                 break;
+            case nameof(HasRestartPending):
+                home.RestartNote = HasRestartPending ? RestartPendingNote : null;
+                break;
             case nameof(JournalAlert) when !IsRunning && !_simpleBusy:
                 // Journal lu ailleurs (Historique, Suivi). Pendant un travail de l'écran simple, c'est sa fin qui le dit.
                 ShowJournalAlert(home);
@@ -667,9 +671,10 @@ public sealed partial class MainViewModel
     internal Func<bool> WindowsWaitsForRestart { get; init; } = () => FindingRecheck.WindowsWaitsForRestart(new WindowsRegistryReader());
 
     /// <summary>
-    /// « C'est fait, vérifiez » (« À faire vous-même ») : seul le module du point est relu, avec les mêmes droits que le test dont vient la
-    /// liste, et la réponse tient en une phrase dans le bandeau. Rien n'est écrit, rien n'est demandé à Windows : si les droits du test sont
-    /// refermés, MAUS le dit au lieu de les redemander. Les résultats ne changent que si le point a vraiment été relu.
+    /// « C'est fait, vérifiez » (« À faire vous-même ») : le module du point est relu, avec les mêmes droits que le test dont vient la liste,
+    /// puis ceux qui parlent de la même chose, et la réponse tient en une phrase dans le bandeau. Rien n'est écrit, rien n'est demandé à
+    /// Windows : si les droits du test sont refermés, MAUS le dit au lieu de les redemander. Les résultats ne changent que si le point a
+    /// vraiment été relu.
     /// </summary>
     private async Task RecheckFromSimpleHomeAsync(SimpleLine line)
     {
@@ -679,7 +684,7 @@ public sealed partial class MainViewModel
         }
 
         var withoutRights = IsLimitedAudit;
-        var rightsClosed = withoutRights ? _auditReadWithRights : EngineHost.OnDemand is { WillAuditBeforeFixing: true };
+        var rightsClosed = withoutRights ? _auditReadWithRights : EngineNeedsNewAudit;
         if (rightsClosed)
         {
             // Rouverts depuis : le nouveau moteur n'a pas fait de test, et MAUS n'en lance pas un sans qu'on le demande.
@@ -697,10 +702,15 @@ public sealed partial class MainViewModel
             home.SayDuringStep(T("MAUS relit « {0} »…", line.Title));
             RecheckAnswer answer;
             ModuleResult? read = null;
+            var also = new List<ModuleResult>();
             try
             {
                 read = await ReadModuleAgainAsync(line.ModuleId, withoutRights);
                 answer = FindingRecheck.Judge(line.Finding, read);
+                if (answer.Kind != RecheckKind.NotRead)
+                {
+                    await ReadSameSubjectAsync(line, withoutRights, testedAt, also);
+                }
             }
             catch (Maus.Core.Engine.Broker.EngineException ex)
             {
@@ -717,7 +727,11 @@ public sealed partial class MainViewModel
             if (read is not null && answer.Kind != RecheckKind.NotRead)
             {
                 ShowModuleResult(read);
-                if (withoutRights)
+                also.ForEach(ShowModuleResult);
+
+                // Droits refermés pendant la lecture : préparer de nouveau les corrections les redemanderait à Windows. Elles se préparent, après un
+                // nouvel audit, quand la personne en demande une.
+                if (withoutRights || EngineNeedsNewAudit)
                 {
                     RefreshDashboard();
                 }
@@ -747,6 +761,36 @@ public sealed partial class MainViewModel
             home.EndStepNotice();
         }
     }
+
+    /// <summary>
+    /// Les autres modules qui parlent du même sujet que cette ligne, relus avec les mêmes droits. Celui qui ne se relit pas garde son résultat :
+    /// la réponse sur la ligne, elle, est déjà connue. Cette lecture de plus ne redemande jamais les droits et cède la place à un travail demandé.
+    /// </summary>
+    private async Task ReadSameSubjectAsync(SimpleLine line, bool withoutRights, DateTimeOffset testedAt, List<ModuleResult> read)
+    {
+        foreach (var id in FindingRecheck.AlsoToRead(line.Finding, line.ModuleId, _results))
+        {
+            if (SomethingElseStarted(testedAt) || (!withoutRights && EngineNeedsNewAudit))
+            {
+                return;
+            }
+
+            try
+            {
+                if (await ReadModuleAgainAsync(id, withoutRights) is { Error: null or "" } result)
+                {
+                    read.Add(result);
+                }
+            }
+            catch (Maus.Core.Engine.Broker.EngineException ex)
+            {
+                Maus.Core.Diagnostics.Breadcrumbs.Add("même sujet non relu (" + ex.GetType().Name + ")");
+            }
+        }
+    }
+
+    /// <summary>Le moteur du dernier audit s'est refermé, ou un autre l'a remplacé : s'en servir ferait un nouvel audit, avec la question de Windows.</summary>
+    private static bool EngineNeedsNewAudit => EngineHost.OnDemand is { WillAuditBeforeFixing: true };
 
     /// <summary>Un nouveau test, des corrections ou un travail de l'accueil ont commencé, ou fini, depuis le test relu : ils parlent à leur tour.</summary>
     private bool SomethingElseStarted(DateTimeOffset testedAt) => _auditAt != testedAt || IsRunning || IsWriting || _simpleBusy;

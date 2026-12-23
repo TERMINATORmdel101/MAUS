@@ -543,7 +543,7 @@ public static class SpaceHints
             "hiberfil.sys" when place == @"\hiberfil.sys" => new(SpaceCare.YourChoice, T("Veille prolongée et démarrage rapide de Windows. Il disparaît si la veille prolongée est désactivée (commande « powercfg /h off », au prix du démarrage rapide).")),
             "pagefile.sys" when place == @"\pagefile.sys" => new(SpaceCare.LeaveAlone, T("Fichier d'échange : la réserve de mémoire de Windows. Ne pas le supprimer (voir Module 1).")),
             "swapfile.sys" when place == @"\swapfile.sys" => new(SpaceCare.LeaveAlone, T("Fichier d'échange des applications du Store. Géré par Windows.")),
-            "winsxs" when place == @"\windows\winsxs" => new(SpaceCare.LeaveAlone, T("Magasin des composants de Windows. Sa taille affichée est exagérée (fichiers partagés). Ne rien supprimer à la main : l'Assistant Stockage le nettoie sans risque.")),
+            "winsxs" when place == @"\windows\winsxs" => new(SpaceCare.LeaveAlone, T("Magasin des composants de Windows. Sa taille affichée est exagérée (fichiers partagés). Ne rien supprimer à la main : l'Assistant Stockage sait le nettoyer.")),
             "softwaredistribution" when place == @"\windows\softwaredistribution" => new(SpaceCare.ByWindows, T("Cache de Windows Update. Nettoyé par l'Assistant Stockage (fichiers de mise à jour).")),
             "windows.old" when place == @"\windows.old" => new(SpaceCare.ByWindows, T("Ancienne version de Windows, gardée 10 jours après une mise à jour pour revenir en arrière. Supprimable par l'Assistant Stockage (« Installations précédentes de Windows »).")),
             "$recycle.bin" when place == @"\$recycle.bin" => new(SpaceCare.YourChoice, T("Corbeille. La vider libère cet espace.")),

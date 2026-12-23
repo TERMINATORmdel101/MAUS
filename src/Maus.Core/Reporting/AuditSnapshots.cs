@@ -163,6 +163,10 @@ public enum AuditChangeKind
 /// <param name="Acknowledged">Marqué « voulu » dans l'audit le plus récent : le changement est montré, sans être compté comme une aggravation.</param>
 public sealed record AuditChange(AuditChangeKind Kind, string Title, string ModuleId, FindingStatus? Before, FindingStatus? After, string? CurrentBefore = null, string? CurrentAfter = null, string? FindingId = null, bool MausVersionChanged = false, bool OtherDevice = false, bool Acknowledged = false);
 
+/// <summary>Ce que la comparaison de deux audits laisse de côté, en une phrase.</summary>
+/// <param name="OneVerdictDid">Un verdict du PC a bien changé : le reste n'a « pas d'autre changement ». Sinon, seul un choix ou une règle de MAUS a changé.</param>
+public sealed record ComparisonAside(string Text, bool OneVerdictDid);
+
 /// <summary>
 /// Ce qui a changé entre deux audits : seulement les changements d'état, car une valeur lue (température, espace libre) bouge
 /// tout le temps. Un module absent de l'un des deux audits (non choisi, en erreur) n'est pas comparé : rien n'y a été lu, ce
@@ -265,6 +269,30 @@ public static class AuditComparison
             && now.Status != FindingStatus.Unknown && then.Status != FindingStatus.Unknown
             && (NeedsAction(now.Status) || NeedsAction(then.Status)) && ChangedInMaus(older, newer, then, now));
     }
+
+    /// <summary>
+    /// Le refus de pilote que <see cref="Compare"/> laisse de côté : moins grave, ou plus signalé, sans que ce soit la preuve d'un pilote
+    /// remplacé. <c>null</c> : rien de tel entre ces deux audits.
+    /// </summary>
+    public static SnapshotFinding? DriverRefusalLeftAside(AuditSnapshot older, AuditSnapshot newer)
+    {
+        ArgumentNullException.ThrowIfNull(older);
+        ArgumentNullException.ThrowIfNull(newer);
+        var now = newer.Findings.FirstOrDefault(f => f.Id == DriverPolicyId);
+        return now is not null && now.Status != FindingStatus.Unknown
+            && older.Findings.FirstOrDefault(f => f.Id == DriverPolicyId) is { } then && NeedsAction(then.Status) && now.Status.Rank() < then.Status.Rank()
+            ? now
+            : null;
+    }
+
+    /// <summary>
+    /// Ce que <see cref="Compare"/> laisse de côté alors que les nombres de constats ne sont plus les mêmes, en une phrase ; <c>null</c> s'il n'y
+    /// a rien à en dire. « Aucun changement » tout court ferait croire que le travail de la personne n'a servi à rien.
+    /// </summary>
+    public static ComparisonAside? LeftAside(AuditSnapshot older, AuditSnapshot newer) =>
+        DriverRefusalLeftAside(older, newer) is { } refusal
+            ? new(T("« {0} » a changé d'état, mais MAUS ne peut pas dire que c'est réglé : Windows ne garde la trace de ces refus qu'un temps.", refusal.Title), OneVerdictDid: true)
+            : HasVerdictChangedInMaus(older, newer) ? new(T("Les nombres peuvent différer : un choix ou une règle a changé dans MAUS."), OneVerdictDid: false) : null;
 
     /// <summary>
     /// L'audit d'avant des corrections faites avant l'ouverture de MAUS : le dernier audit complet du même jour, plus ancien que la première.

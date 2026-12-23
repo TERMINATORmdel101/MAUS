@@ -202,7 +202,7 @@ public sealed partial class MainViewModel
         change.When,
         change.Guide,
         change.Checks,
-        change.ModuleId is { } module && change.Checks.Count > 0 ? new ParameterCommand(_ => ShowModuleFindings(module)) : null,
+        HasAudit && change.ModuleId is { } module && change.Checks.Count > 0 ? new ParameterCommand(_ => ShowModuleFindings(module, conformingToo: true)) : null,
         change.Kind == PartKind.Graphics && change.ModuleId is not null ? new ParameterCommand(_ => GoToCommand.Execute(TabBenchmark)) : null,
         T("Voir les constats"),
         T("Ouvrir le benchmark"));

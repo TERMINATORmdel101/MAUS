@@ -155,6 +155,39 @@ public sealed class WhatChangedPanelTests
     });
 
     [Fact]
+    public void A_driver_refusal_no_longer_seen_is_listed_without_being_called_settled() => UiThread.Run(() =>
+    {
+        using var bench = new TestBench(
+            Audit(0, Kept("M12.summary"), Kept("M17.driver-policy", FindingStatus.Warning, "M17")),
+            Audit(1, Kept("M12.summary"), Kept("M17.driver-policy", FindingStatus.Info, "M17")));
+
+        Assert.Empty(bench.ViewModel.WhatChangedRows);
+        var note = Assert.Single(bench.ViewModel.WhatChangedNotes);
+        Assert.Equal("Titre de M17.driver-policy", note.Title);
+        Assert.Contains("MAUS ne peut pas dire que c'est réglé", note.Detail, StringComparison.Ordinal);
+
+        // La phrase de tête ne dit pas « rien n'a bougé » au-dessus de cette note.
+        Assert.StartsWith("Aucun autre changement relevé", bench.ViewModel.WhatChangedSummary, StringComparison.Ordinal);
+        Assert.DoesNotContain("rien n'a bougé", bench.ViewModel.WhatChangedSummary, StringComparison.Ordinal);
+        return Task.CompletedTask;
+    });
+
+    /// <summary>Seul un choix fait dans MAUS a changé un verdict : aucune ligne, et la phrase dit pourquoi les nombres peuvent différer.</summary>
+    [Fact]
+    public void A_choice_made_in_maus_is_said_instead_of_nothing_moved() => UiThread.Run(() =>
+    {
+        using var bench = new TestBench(
+            Audit(0, Kept("M07.captures", FindingStatus.Info, "M07")) with { GameProfile = 0 },
+            Audit(1, Kept("M07.captures", FindingStatus.Improvable, "M07")) with { GameProfile = 1 });
+
+        Assert.Empty(bench.ViewModel.WhatChangedRows);
+        Assert.StartsWith("Aucun changement relevé", bench.ViewModel.WhatChangedSummary, StringComparison.Ordinal);
+        Assert.Contains("un choix ou une règle a changé dans MAUS", bench.ViewModel.WhatChangedSummary, StringComparison.Ordinal);
+        Assert.DoesNotContain("rien n'a bougé", bench.ViewModel.WhatChangedSummary, StringComparison.Ordinal);
+        return Task.CompletedTask;
+    });
+
+    [Fact]
     public void A_new_maus_control_is_not_comparable_and_says_why() => UiThread.Run(() =>
     {
         using var bench = new TestBench(
@@ -385,6 +418,22 @@ public sealed class WhatChangedPanelTests
         Assert.Equal(Maus.App.ViewModels.MainViewModel.TabFindings, model.SelectedTab);
         Assert.Equal("Titre de M06.new", model.FindingSearch);
         Assert.Contains(model.PriorityFindings.Concat(model.OtherFindings), f => f.Finding.Id == "M06.new");
+    });
+
+    /// <summary>Un constat réuni avec un autre sur la même carte : son lien montre cette carte, au lieu d'une liste vide.</summary>
+    [Fact]
+    public void The_link_of_a_merged_finding_opens_the_card_it_is_merged_into() => UiThread.Run(async () =>
+    {
+        using var bench = new TestBench(Audit(0, Kept("M02.disk-space", module: "M02"), Kept("M11.free-space", module: "M11")));
+        bench.Results.Add(new("M02", "Réparation", [TestBench.Finding("M02.disk-space", FindingStatus.Problem)], TimeSpan.Zero));
+        bench.Results.Add(new("M11", "Santé du matériel", [TestBench.Finding("M11.free-space", FindingStatus.Warning)], TimeSpan.Zero));
+        var model = bench.ViewModel;
+        await model.RunAuditAsync();
+
+        model.WhatChangedRows.Single(r => r.Title == "Titre de M11.free-space").Open!.Execute(null);
+
+        Assert.Equal("M02.disk-space", Assert.Single(model.PriorityFindings.Concat(model.OtherFindings)).Finding.Id);
+        Assert.False(model.FindingSearchFindsNothing);
     });
 
     [Fact]

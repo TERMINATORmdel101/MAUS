@@ -35,10 +35,10 @@ public sealed partial class MainViewModel
     public string? LastCrashCause => _lastCrash is { } crash ? ShownText.For(crash.Family == CrashFamily.Unknown ? crash.Cause : crash.Cause + " " + LastCrash.Caution) : null;
 
     public string? LastCrashFirstStep => _lastCrash is { } crash
-        ? ShownText.For(LastCrashNeedsAudit && !IsRunning ? crash.FirstStep + " " + T("La réponse vient de l'audit, pas encore lancé dans cette fenêtre. Il ne modifie rien.") : crash.FirstStep)
+        ? ShownText.For(LastCrashNeedsAudit && !IsRunning ? crash.FirstStep + " " + AnswerNeedsAudit : crash.FirstStep)
         : null;
 
-    public string? LastCrashToolLabel => LastCrashNeedsAudit ? HomeAuditLabel : _lastCrash?.ToolLabel;
+    public string? LastCrashToolLabel => LastCrashNeedsAudit ? AuditButtonText : _lastCrash?.ToolLabel;
 
     /// <summary>L'état des disques vient de l'audit : avant lui, le bouton le lance au lieu d'ouvrir une page vide.</summary>
     private bool LastCrashNeedsAudit => _lastCrash is { Tool: CrashTool.DiskHealth } && !HasAudit;
@@ -101,7 +101,7 @@ public sealed partial class MainViewModel
 
     private void OnLastCrashContextChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName is nameof(WorkshopViewModel.HasCrashNotice) or nameof(HomeAuditLabel) or nameof(IsRunning))
+        if (e.PropertyName is nameof(WorkshopViewModel.HasCrashNotice) or nameof(HomeAuditLabel) or nameof(IsHomeSimple) or nameof(IsRunning))
         {
             NotifyLastCrash();
         }
@@ -144,7 +144,7 @@ public sealed partial class MainViewModel
                 OpenWorkshop(WorkshopViewModel.SectionDrivers);
                 break;
             case CrashTool.DiskHealth:
-                ShowModuleFindings("M11");
+                ShowModuleFindings("M11", conformingToo: true);
                 break;
             case CrashTool.RepairWindows:
                 // Sa page d'abord : le compte rendu s'y lit.

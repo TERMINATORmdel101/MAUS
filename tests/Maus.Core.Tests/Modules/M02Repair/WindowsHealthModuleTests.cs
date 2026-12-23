@@ -492,6 +492,47 @@ public class WindowsHealthModuleTests
         Assert.Equal(expected == FindingStatus.Info ? FindingStatus.Warning : FindingStatus.Info, Get(findings, "M02.reliability-index").Status);
     }
 
+    /// <summary>
+    /// Le même geste, que Windows note cette fois avec le code 0x1C8 : l'accueil dit « rien à réparer », l'audit n'en fait pas une panne et ne
+    /// demande pas de tester la mémoire. Tout autre signe garde l'orange.
+    /// </summary>
+    [Theory]
+    [InlineData("", FindingStatus.Info)]
+    [InlineData("arrêt forcé", FindingStatus.Warning)]
+    [InlineData("écran bleu", FindingStatus.Warning)]
+    [InlineData("erreur grave", FindingStatus.Warning)]
+    [InlineData("volmgr 46", FindingStatus.Warning)]
+    [InlineData("erreur corrigée", FindingStatus.Warning)]
+    public async Task A_stop_screen_from_the_power_button_alone_is_only_an_information(string other, FindingStatus expected)
+    {
+        var logs = new FakeEventLogs()
+            .Add(SystemLog, WindowsHealthModule.KernelPowerProvider, 41, DaysAgo(1), new() { ["BugcheckCode"] = "456", ["PowerButtonTimestamp"] = "134335132494732934" });
+        _ = other switch
+        {
+            "arrêt forcé" => logs.Add(SystemLog, WindowsHealthModule.KernelPowerProvider, 41, DaysAgo(9), new() { ["BugcheckCode"] = "0", ["PowerButtonTimestamp"] = "134335132494732000" }),
+            "écran bleu" => logs.Add(SystemLog, WindowsHealthModule.KernelPowerProvider, 41, DaysAgo(9), new() { ["BugcheckCode"] = "278", ["PowerButtonTimestamp"] = "0" }),
+            "erreur grave" => logs.Add(SystemLog, WindowsHealthModule.WheaProvider, 18, DaysAgo(9)),
+            "volmgr 46" => logs.Add(SystemLog, WindowsHealthModule.VolmgrProvider, 46, DaysAgo(1)),
+            "erreur corrigée" => logs.Add(SystemLog, WindowsHealthModule.WheaProvider, 19, DaysAgo(9), level: 3),
+            _ => logs,
+        };
+
+        var cim = HealthyCim().Answer(WindowsHealthModule.ReliabilityQuery(Now), new Dictionary<string, object?> { ["SystemStabilityIndex"] = 2.0, ["TimeGenerated"] = DaysAgo(1) });
+        var findings = await Detect(logs, cim: cim);
+        var screens = Get(findings, "M02.bluescreens");
+
+        Assert.Equal(expected, screens.Status);
+        Assert.Contains("0x000001C8", screens.Current, StringComparison.OrdinalIgnoreCase);
+        var alone = expected == FindingStatus.Info;
+        Assert.Equal(alone, screens.Explanation.StartsWith("Le PC a été éteint de force, par un appui long", StringComparison.Ordinal));
+        Assert.Equal(alone, !screens.Advice!.Contains("WinDbg", StringComparison.Ordinal));
+        Assert.Equal(alone, Get(findings, "M02.memory-test").Advice is null);
+        Assert.Equal(alone ? FindingStatus.Warning : FindingStatus.Info, Get(findings, "M02.reliability-index").Status);
+
+        // La carte des erreurs corrigées ne dit pas « sans écran bleu : rien à faire » à côté de celle-ci.
+        Assert.Equal(other == "erreur corrigée", Get(findings, "M02.whea-corrected").Status == FindingStatus.Warning);
+    }
+
     /// <summary>Windows ne pouvait pas enregistrer un plantage et un arrêt n'a pas de cause : « aucun écran bleu » n'est pas prouvé.</summary>
     [Theory]
     [InlineData(46, "0", true)]

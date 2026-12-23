@@ -51,7 +51,12 @@ public static class HealthLogMarks
             lines.Add(Plural(placed.Count - shown.Count, T("{0} repère plus ancien n'est pas montré."), T("{0} repères plus anciens ne sont pas montrés.")));
         }
 
-        return row with { Marks = [.. shown.Select(e => e.Index).OfType<int>().Distinct()], MarksText = lines.Count > 0 ? string.Join(Environment.NewLine, lines) : null };
+        return row with
+        {
+            Marks = [.. shown.Select(e => e.Index).OfType<int>().Distinct()],
+            MarksText = lines.Count > 0 ? string.Join(Environment.NewLine, lines) : null,
+            MarkTexts = [.. shown.Select(e => e.Text)],
+        };
 
         // Le point que l'événement précède ; null si MAUS ne peut pas choisir entre plusieurs.
         int? IndexOf(HealthLogEvent e)

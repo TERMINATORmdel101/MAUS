@@ -1037,12 +1037,15 @@ public sealed partial class MainViewModel
     /// <summary>L'ouverture de la session Windows en cours : lue une fois, hors du fil de la fenêtre.</summary>
     private readonly Task<DateTimeOffset?> _sessionOpening;
 
-    /// <summary>Le rappel du compte rendu se perd à la fermeture de MAUS, et un audit peut dire « Confirmé » avant que l'effet soit là.</summary>
+    /// <summary>
+    /// Le rappel du compte rendu se perd à la fermeture de MAUS, et un audit peut dire « Confirmé » avant que l'effet soit là. « Arrêter » puis
+    /// rallumer ne compte pas : avec le démarrage rapide, réglage habituel de Windows, ce n'est pas un vrai redémarrage.
+    /// </summary>
     public bool HasRestartPending =>
         IsRestartStillDue(_restartPendingSince, LastBoot, SessionOpened, _restartPendingSession, Environment.TickCount64, _restartPendingUptime);
 
     public string RestartPendingNote => _restartPendingSince is { } since
-        ? T("Redémarrage à faire : les corrections ou annulations du {0} ne prennent tout leur effet qu'après un redémarrage du PC. Jusque-là, ce que dit un audit peut ne pas correspondre à l'effet réel.", since.ToLocalTime().ToString("d", Culture))
+        ? ShownText.For(T("Redémarrage à faire : les corrections ou annulations du {0} ne prennent tout leur effet qu'après un redémarrage du PC (Démarrer > Marche/Arrêt > Redémarrer, et non « Arrêter »). Jusque-là, ce que MAUS constate peut ne pas correspondre à l'effet réel.", since.ToLocalTime().ToString("d", Culture)))!
         : string.Empty;
 
     private DateTimeOffset? _restartPendingSince = AppearanceManager.Current.RestartPendingSince;
@@ -1103,7 +1106,7 @@ public sealed partial class MainViewModel
     /// <summary>Ce qu'il reste à faire pour que les corrections prennent effet ; <c>null</c> si l'effet est immédiat.</summary>
     internal static string? EffectText(ChangeEffect effect) => effect switch
     {
-        ChangeEffect.Restart => T("Redémarrez le PC pour que toutes les corrections prennent effet."),
+        ChangeEffect.Restart => ShownText.For(T("Redémarrez le PC (Démarrer > Marche/Arrêt > Redémarrer, et non « Arrêter ») pour que toutes les corrections prennent effet.")),
         ChangeEffect.SignOut => T("Fermez puis rouvrez votre session pour que toutes les corrections prennent effet."),
         ChangeEffect.ExplorerRestart => T("Certaines corrections seront visibles après redémarrage de l'Explorateur (bouton ci-dessous)."),
         _ => null,

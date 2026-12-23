@@ -3,6 +3,7 @@ using System.Windows.Input;
 using Maus.App.ViewModels.Workshop;
 using Maus.Core.Fixes;
 using Maus.Core.Follow;
+using Maus.Core.Reporting;
 using static Maus.Core.Localization.Texts;
 
 namespace Maus.App.ViewModels;
@@ -37,8 +38,11 @@ public sealed partial class MainViewModel
     private IReadOnlyList<HealthLogEvent> _healthNoteEvents = [];
     private ICommand? _openHealthLogSpace;
 
-    /// <summary>Séances de corrections lues par la carte « Avant et après », pour les repères des courbes : aucune lecture de plus ici.</summary>
-    private IReadOnlyList<JournalSession> _healthLogSessions = [];
+    /// <summary>
+    /// Séances de corrections lues par la carte « Avant et après », pour les repères des courbes : aucune lecture de plus ici. <c>null</c> :
+    /// cette carte n'a pas pu les lire, et l'absence de repère ne veut pas dire « aucune correction ».
+    /// </summary>
+    private IReadOnlyList<JournalSession>? _healthLogSessions = [];
 
     public ObservableCollection<HealthLogRow> HealthLogRows { get; } = [];
 
@@ -49,6 +53,14 @@ public sealed partial class MainViewModel
 
     /// <summary>Ce qui reste vide dans le carnet, et pourquoi.</summary>
     public ObservableCollection<string> HealthLogNotes { get; } = [];
+
+    /// <summary>
+    /// Ce que disent les repères des courbes, du plus ancien au plus récent, une seule fois pour toutes : la bulle d'une courbe ne s'ouvre qu'à la
+    /// souris, et un événement dont le jour n'est pas connu n'a pas de trait.
+    /// </summary>
+    public IReadOnlyList<string> HealthLogMarkLines { get; private set; } = [];
+
+    public bool HasHealthLogMarkLines => HealthLogMarkLines.Count > 0;
 
     /// <summary>Carnet vide ou illisible : ce qu'il en est, et ce qu'il faut faire.</summary>
     public string HealthLogMessage
@@ -80,7 +92,9 @@ public sealed partial class MainViewModel
         }
 
         var (read, entries) = await Task.Run(() => (store.TryLoad(out var kept), kept));
-        var summary = HealthLogSummary.Build(entries, hasBattery: _lastContext?.Hardware is { } pc && (pc.HasBattery || pc.IsLaptop));
+
+        // Sur un PC fixe, la « batterie » de Windows est un onduleur : le carnet n'en attend rien.
+        var summary = HealthLogSummary.Build(entries, hasBattery: _lastContext?.Hardware is { } pc && (pc.IsLaptop || (pc.HasBattery && !BatteryIsProbablyUps)));
         HealthLogRows.Clear();
         HealthLogNotes.Clear();
         foreach (var row in summary.Rows)
@@ -110,15 +124,23 @@ public sealed partial class MainViewModel
     /// </summary>
     private void PlaceHealthLogMarks()
     {
+        var unread = T("Vos corrections ne sont pas marquées sur ces courbes : leur journal n'a pas été lu. La carte « Avant et après, en vrai » dit pourquoi.");
+        HealthLogNotes.Remove(unread);
         if (HealthLogRows.Count == 0)
         {
+            ShowHealthLogMarkLines([]);
             return;
+        }
+
+        if (_healthLogSessions is null && HealthLogRows.Any(r => r.HasCurve))
+        {
+            HealthLogNotes.Add(unread);
         }
 
         List<HealthLogEvent> events =
         [
             .. _healthNoteEvents,
-            .. HealthLogMarks.FromSessions(_healthLogSessions),
+            .. HealthLogMarks.FromSessions(_healthLogSessions ?? []),
             .. HealthLogMarks.FromWindows(_snapshots),
             .. NewPartView.Events(_newPartCard),
         ];
@@ -129,6 +151,19 @@ public sealed partial class MainViewModel
             {
                 HealthLogRows[i] = row;
             }
+        }
+
+        var onCurves = HealthLogRows.SelectMany(r => r.MarkTexts).ToHashSet(StringComparer.Ordinal);
+        ShowHealthLogMarkLines([.. events.OrderBy(e => e.At).Select(e => e.Text).Where(onCurves.Contains).Distinct(StringComparer.Ordinal).Select(t => ShownText.WithSignsKept(t)!)]);
+    }
+
+    private void ShowHealthLogMarkLines(IReadOnlyList<string> lines)
+    {
+        if (!lines.SequenceEqual(HealthLogMarkLines, StringComparer.Ordinal))
+        {
+            HealthLogMarkLines = lines;
+            OnPropertyChanged(nameof(HealthLogMarkLines));
+            OnPropertyChanged(nameof(HasHealthLogMarkLines));
         }
     }
 

@@ -69,6 +69,13 @@ public sealed partial class AfterBuildPanelTests
         Assert.Equal(MainViewModel.TabFindings, model.SelectedTab);
         Assert.True(model.ShowByModule);
         Assert.Equal("M10", model.SelectedModule?.Id);
+        Assert.False(model.ShowConforming);
+
+        // « Rien à signaler » mène à un constat conforme : la case se coche pour qu'il se voie.
+        model.AfterBuildRows[1].OpenFinding.Execute(null);
+
+        Assert.Equal("M14", model.SelectedModule?.Id);
+        Assert.Contains(model.SelectedModuleFindings, f => f.Id == "M14.refresh.display-1");
     });
 
     [Fact]

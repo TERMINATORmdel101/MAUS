@@ -108,6 +108,93 @@ public sealed class RecheckTests
         Assert.Equal(TestBench.Shown("Constaté : autre valeur"), home.UrgentLines.Single().Why.Split('\n')[0].Trim());
     });
 
+    /// <summary>
+    /// La place libre est jugée par deux modules, et une seule ligne se voit : sans relire l'autre, son constat prendrait la place de la ligne
+    /// réglée avec la valeur du test.
+    /// </summary>
+    [Theory]
+    [InlineData("M02.disk-space", "M02", "M11.free-space", "M11", true)]
+    [InlineData("M19.recovery-environment", "M19", "M01.modified-image", "M01", true)]
+    [InlineData("M02.disk-space", "M02", "M06.autre", "M06", false)]
+    public void The_other_module_that_speaks_of_the_same_thing_is_read_again(string id, string module, string otherId, string otherModule, bool readToo) => OnSimpleHome(async () =>
+    {
+        using var bench = new TestBench();
+        bench.Results.Add(new(module, module, [ByHand(id)], TimeSpan.Zero));
+        bench.Results.Add(new(otherModule, otherModule, [ByHand(otherId) with { Title = "L'autre", Severity = Severity.Medium }], TimeSpan.Zero));
+        bench.Snapshot = bench.Snapshot with { IsElevated = false };
+        await bench.ViewModel.RunAuditAsync();
+        bench.Fake.Answers["RunModuleAsync"] = args => new ModuleResult((string)args[0]!, "relu",
+            [ByHand((string)args[0]! == module ? id : otherId) with { Status = FindingStatus.Ok, Current = "valeur voulue" }], TimeSpan.Zero);
+
+        var home = await ClickAsync(bench);
+
+        Assert.StartsWith(TestBench.Shown("C'est réglé"), home.Notice, StringComparison.Ordinal);
+        Assert.Equal(readToo ? 2 : 1, bench.Fake.Calls.Count(c => c == "RunModuleAsync"));
+        Assert.Equal(readToo ? [] : [otherId], home.DoItYourselfLines.Select(l => ((SimpleLine)l.Tag!).FindingId));
+    });
+
+    /// <summary>Encore un écart dans les deux modules : la ligne garde son titre et montre la valeur relue, jamais celle du test.</summary>
+    [Fact]
+    public void A_shared_subject_still_wrong_shows_the_value_just_read() => OnSimpleHome(async () =>
+    {
+        using var bench = SharedSubject(elevated: false);
+        await bench.ViewModel.RunAuditAsync();
+        bench.Fake.Answers["RunModuleAsync"] = args => SharedReading((string)args[0]!, f => f with { Current = "autre valeur" });
+
+        var home = await ClickAsync(bench);
+
+        Assert.StartsWith(TestBench.Shown("MAUS voit encore un écart pour « À la main », différent de tout à l'heure : autre valeur"), home.Notice, StringComparison.Ordinal);
+        Assert.Equal(Title, Assert.Single(home.DoItYourselfLines).Title);
+        Assert.Contains("autre valeur", home.UrgentLines.Single().Why, StringComparison.Ordinal);
+        Assert.DoesNotContain("valeur lue", home.UrgentLines.Single().Why, StringComparison.Ordinal);
+    });
+
+    /// <summary>
+    /// Les droits du test se referment pendant la première lecture : le second module n'est pas relu, les corrections ne sont pas préparées de
+    /// nouveau, et Windows n'est pas redemandé pour une lecture que la personne n'a pas demandée elle-même.
+    /// </summary>
+    [Fact]
+    public void Rights_closed_during_the_reading_are_never_asked_again() => OnSimpleHome(async () =>
+    {
+        using var bench = SharedSubject(elevated: true);
+        var (started, closed) = (0, false);
+        using var onDemand = new OnDemandMausEngine(bench.Engine, _ =>
+        {
+            started++;
+            return Task.FromResult(new ElevatedEngineSession(bench.Engine, () => closed));
+        });
+        EngineHost.Current = onDemand;
+        await onDemand.EnsureElevatedAsync(CancellationToken.None);
+        await onDemand.RunAuditAsync(null, CancellationToken.None);
+        await bench.ViewModel.RunAuditAsync();
+        Assert.False(bench.ViewModel.IsLimitedAudit);
+        Assert.False(onDemand.WillAuditBeforeFixing);
+        bench.Fake.Calls.Clear();
+        bench.Fake.Answers["RunModuleAsync"] = args =>
+        {
+            closed = true;
+            return SharedReading((string)args[0]!, f => f with { Status = FindingStatus.Ok });
+        };
+
+        var home = await ClickAsync(bench);
+
+        Assert.Equal(1, started);
+        Assert.Equal(["RunModuleAsync"], Asked(bench));
+        Assert.StartsWith(TestBench.Shown("C'est réglé"), home.Notice, StringComparison.Ordinal);
+    });
+
+    /// <summary>La place libre, jugée par deux modules : une seule ligne se voit, celle du plus grave.</summary>
+    private static TestBench SharedSubject(bool elevated)
+    {
+        var bench = new TestBench();
+        bench.Results.AddRange([SharedReading("M02", f => f), SharedReading("M11", f => f)]);
+        bench.Snapshot = bench.Snapshot with { IsElevated = elevated };
+        return bench;
+    }
+
+    private static ModuleResult SharedReading(string module, Func<Finding, Finding> read) => new(module, module,
+        [read(module == "M02" ? ByHand("M02.disk-space") : ByHand("M11.free-space") with { Title = "L'autre", Severity = Severity.Medium })], TimeSpan.Zero);
+
     /// <summary>Un résultat indéterminé ne dit rien du point : les résultats du test ne bougent pas.</summary>
     [Fact]
     public void An_undetermined_reading_changes_nothing() => OnSimpleHome(async () =>

@@ -381,6 +381,20 @@ public sealed class WindowsUndidTests
 
         // La page Suivi n'a qu'une ligne par correction : la dernière faite.
         Assert.Equal(FixHoldState.InPlace, One(WindowsUndid.Compare([set, removed], Audit((id, FindingStatus.Ok)), null, null, null)).State);
+
+        // Posé de nouveau, puis annulé depuis l'Historique : le verrou n'est plus là, et la première pose non plus.
+        var again = Session(Applied.AddHours(2), null, new JournalEntry
+        {
+            ChangeId = id,
+            ModuleId = "M06",
+            ChangeTitle = "Verrou",
+            Key = Entry(id).Key,
+            After = SettingValue.Dword(0),
+            State = EntryState.Reverted,
+            RevertedAt = Applied.AddHours(3),
+        });
+        var undone = WindowsUndid.BySession([set, removed, again], Audit((id, FindingStatus.Ok)), null, null);
+        Assert.Equal((FixHoldState.NotInPlace, FixHoldState.InPlace), (undone[(set.Id, id)], undone[(removed.Id, id)]));
     }
 
     /// <summary>Un même réglage écrit par deux corrections, puis annulé par la personne depuis l'une des deux : ni Windows ni un programme ne l'a défait.</summary>

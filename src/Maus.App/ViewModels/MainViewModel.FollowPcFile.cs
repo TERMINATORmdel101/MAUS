@@ -108,6 +108,7 @@ public sealed partial class MainViewModel
                     Windows = reading.Details?.System.Windows ?? _lastContext?.Windows,
                     ReadWithRights = EngineHost.IsElevated,
                     BatteryDetected = BatteryProbe.Detected(),
+                    BatteryIsProbablyUps = BatteryIsProbablyUps,
                     Audits = AuditsForPcFile(),
                 },
                 PrivacyFilter.ForCurrentUser());

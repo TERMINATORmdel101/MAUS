@@ -28,6 +28,9 @@ public sealed record HealthLogRow(string Label, string Current, string? First, s
     /// <summary>Ce que disent les repères, daté ; <c>null</c> s'il n'y en a pas (pas de bulle).</summary>
     public string? MarksText { get; init; }
 
+    /// <summary>Les phrases de ces repères, sans la note sur les plus anciens : la carte les réunit une fois pour toutes les courbes.</summary>
+    public IReadOnlyList<string> MarkTexts { get; init; } = [];
+
     /// <summary>La place libre a nettement baissé : la carte propose d'ouvrir l'analyse du disque.</summary>
     public bool LessSpace { get; init; }
 

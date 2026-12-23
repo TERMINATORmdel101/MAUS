@@ -126,6 +126,7 @@ public class HtmlReportTests
 
         Assert.Contains(Title, html, StringComparison.Ordinal);
         Assert.Contains("<td>Première</td><td>DISM : &lt;réussi&gt;<br>SFC : fini</td>", html, StringComparison.Ordinal);
+        Assert.Contains("faites depuis le jour de l'audit, et mises à jour de logiciels lancées depuis l'ouverture de MAUS.", System.Net.WebUtility.HtmlDecode(html), StringComparison.Ordinal);
         Assert.True(html.IndexOf("Première", StringComparison.Ordinal) < html.IndexOf("Deuxième", StringComparison.Ordinal));
         Assert.DoesNotContain(Title, Words(input), StringComparison.Ordinal);
 
@@ -708,6 +709,20 @@ public class HtmlReportTests
         var same = Words(new HtmlReportInput { Privacy = NoNames, Before = With(FindingStatus.Ok, null), After = With(FindingStatus.Ok, 1) });
         Assert.Contains("Aucun verdict n&#39;a changé", same, StringComparison.Ordinal);
         Assert.Contains(Ring, same, StringComparison.Ordinal);
+    }
+
+    /// <summary>Un refus de pilote que Windows ne montre plus n'est pas dit réglé, mais la page ne dit pas non plus que rien n'a changé.</summary>
+    [Fact]
+    public void A_driver_refusal_that_is_no_longer_seen_is_named()
+    {
+        AuditReport With(FindingStatus status) => Report(FindingStatus.Ok, "0") with
+        {
+            Modules = [new ModuleResult("M17", "Pilotes", [new Finding { Id = "M17.driver-policy", Title = "Pilotes refusés par Windows", Status = status, Explanation = "e" }], TimeSpan.Zero)],
+        };
+
+        var html = System.Net.WebUtility.HtmlDecode(Words(new HtmlReportInput { Privacy = NoNames, Before = With(FindingStatus.Warning), After = With(FindingStatus.Info) }));
+
+        Assert.Contains("Aucun autre verdict n'a changé entre les deux audits. « Pilotes refusés par Windows » a changé d'état", html, StringComparison.Ordinal);
     }
 
     /// <summary>Deux scores qui ne mesurent pas la même chose ne se mettent pas l'un sous l'autre ; sans audit d'avant, la page ne change pas.</summary>

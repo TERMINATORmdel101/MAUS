@@ -462,6 +462,7 @@ public sealed class LimitedAuditTests
         Assert.DoesNotContain("Étape", model.NextStepTitle, StringComparison.Ordinal);
         Assert.Contains("état actuel", model.NextStepTitle, StringComparison.Ordinal);
         Assert.Equal("Relancer l'audit", model.HomeAuditLabel);
+        Assert.Equal("Tester mon PC", Row(model, NeedAudit[0]).ActionLabel);
         Assert.True(model.IsFirstAudit);
         return Task.CompletedTask;
     });
@@ -676,6 +677,20 @@ public sealed class LimitedAuditTests
         Assert.False(bench.ViewModel.HasBuildNotice);
     });
 
+    /// <summary>Un profil de jeu changé dans MAUS depuis l'audit d'avant la mise à jour : l'avis dit d'où vient la différence, et non « aucun changement d'état ».</summary>
+    [Fact]
+    public void An_update_after_a_choice_made_in_maus_says_where_the_difference_comes_from() => UiThread.Run(async () =>
+    {
+        using var bench = new TestBench(new AuditSnapshot(Day, "ancien", 81, [new SnapshotFinding("M07.captures", "M07", "Captures", FindingStatus.Info)], MausVersion: AppVersion.Display, GameProfile: 1));
+        bench.Results.Add(new("M07", "Game Bar", [TestBench.Finding("M07.captures")], TimeSpan.Zero));
+
+        await bench.ViewModel.RunAuditAsync();
+
+        Assert.Empty(bench.ViewModel.AuditChanges);
+        Assert.Contains("aucun changement relevé sur le PC", bench.ViewModel.BuildNotice, StringComparison.Ordinal);
+        Assert.Contains("un choix ou une règle a changé dans MAUS", bench.ViewModel.BuildNotice, StringComparison.Ordinal);
+    });
+
     [Fact]
     public void An_update_that_changed_no_verdict_is_said_without_a_button() => UiThread.Run(async () =>
     {
@@ -689,6 +704,30 @@ public sealed class LimitedAuditTests
 
         await bench.ViewModel.RunAuditAsync();
         Assert.False(bench.ViewModel.HasBuildNotice);
+    });
+
+    /// <summary>La carte du pilote refusé a disparu : la comparaison ne dit pas « réglé », mais pas non plus que rien n'a changé.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_driver_refusal_that_is_no_longer_seen_is_not_called_no_change(bool updated) => UiThread.Run(async () =>
+    {
+        const string Id = "M17.driver-policy";
+        string build;
+        using (var other = new TestBench())
+        {
+            build = other.Snapshot.Windows.FullBuild;
+        }
+
+        using var bench = new TestBench(new AuditSnapshot(Day, updated ? "ancien" : build, 81, [Kept(Id, FindingStatus.Warning) with { ModuleId = "M17" }]));
+        bench.Results.Add(new("M17", "Pilotes", [TestBench.Finding(Id, FindingStatus.Info) with { Title = "Pilotes refusés par Windows" }], TimeSpan.Zero));
+
+        await bench.ViewModel.RunAuditAsync();
+
+        Assert.Empty(bench.ViewModel.AuditChanges);
+        var said = updated ? bench.ViewModel.BuildNotice : bench.ViewModel.ComparisonTitle;
+        Assert.Contains("ucun autre changement d'état", said, StringComparison.Ordinal);
+        Assert.Contains("« Pilotes refusés par Windows » a changé d'état, mais MAUS ne peut pas dire que c'est réglé", said, StringComparison.Ordinal);
     });
 
     /// <summary>0.8.7.1 : la comparaison ne désigne pas la mise à jour de Windows comme cause, et un verdict changé avec MAUS reste gris.</summary>
@@ -1083,8 +1122,9 @@ public sealed class LimitedAuditTests
         foreach (var title in NeedAudit)
         {
             var row = Row(model, title);
-            Assert.Contains("audit", row.Detail, StringComparison.Ordinal);
-            Assert.Equal("Lancer l'audit", row.ActionLabel);
+            // Cette liste n'est que sur l'accueil simple : elle parle du test, et son bouton a le nom du grand bouton.
+            Assert.Equal("La réponse vient du test, pas encore fait dans cette fenêtre. Il ne modifie rien.", row.Detail);
+            Assert.Equal("Tester mon PC", row.ActionLabel);
             Assert.Same(model.RunAuditCommand, row.Action);
         }
 

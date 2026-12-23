@@ -393,7 +393,7 @@ public static class HtmlReport
         }
 
         var actions = input.VisitActions.OrderBy(a => a.At).ToList();
-        html.Append(CultureInfo.InvariantCulture, $"<section><h2>{E(T("Actions lancées avec MAUS, hors corrections"))}</h2>");
+        html.Append(CultureInfo.InvariantCulture, $"<section><h2>{E(T("Actions lancées avec MAUS, hors corrections"))}</h2><p class=\"val\">{E(T("Réparations de Windows faites depuis le jour de l'audit, et mises à jour de logiciels lancées depuis l'ouverture de MAUS."))}</p>");
 
         // Rien n'a été relu depuis les corrections : la tête du document dit déjà que ses constats sont anciens.
         if (actions[^1].At > input.After.CreatedAt && !input.NotReadAgain)
@@ -513,9 +513,12 @@ public static class HtmlReport
         html.Append(CultureInfo.InvariantCulture, $"<section><h2>{E(T("Ce qui a changé"))}</h2>");
         if (changed.Count == 0)
         {
-            html.Append(CultureInfo.InvariantCulture, $"<p>{E(AuditComparison.HasVerdictChangedInMaus(before, now)
-                ? T("Aucun changement relevé sur le PC. Les nombres peuvent différer : un choix ou une règle a changé dans MAUS.")
-                : T("Aucun verdict n'a changé entre les deux audits."))}</p></section>");
+            html.Append(CultureInfo.InvariantCulture, $"<p>{E(AuditComparison.LeftAside(before, now) switch
+            {
+                { OneVerdictDid: true } aside => T("Aucun autre verdict n'a changé entre les deux audits.") + " " + aside.Text,
+                not null => T("Aucun changement relevé sur le PC. Les nombres peuvent différer : un choix ou une règle a changé dans MAUS."),
+                _ => T("Aucun verdict n'a changé entre les deux audits."),
+            })}</p></section>");
             return;
         }
 

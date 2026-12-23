@@ -26,6 +26,9 @@ public sealed record PcFileInput
     /// <summary>Windows annonce une batterie (état d'alimentation, lisible sans droits) ; <c>null</c> : il ne le sait pas, ce n'est pas « aucune ».</summary>
     public bool? BatteryDetected { get; init; } = false;
 
+    /// <summary>Sur ce PC fixe, ce que Windows appelle une batterie est probablement un onduleur : le dossier n'en dit rien.</summary>
+    public bool BatteryIsProbablyUps { get; init; }
+
     /// <summary>Audits gardés sur ce PC, et celui de cette ouverture s'il y en a un (ajouté en dernier).</summary>
     public IReadOnlyList<AuditSnapshot> Audits { get; init; } = [];
 }
@@ -87,7 +90,7 @@ public static class PcFile
             Hardware(input),
             .. input.Inventory.Disks.Select(disk => Disk(disk, input)),
             DiskHealth(input),
-            Battery(input),
+            .. IsUpsAlone(input) ? [] : new[] { Battery(input) },
             Score(input),
         ];
         return new(
@@ -213,7 +216,7 @@ public static class PcFile
         ], Rights(input));
     }
 
-    /// <summary>Le verdict de Windows sur chaque disque, tel que le dernier audit l'a lu ; sinon « non lu », jamais « sain ».</summary>
+    /// <summary>Le verdict de Windows sur chaque disque, tel que le dernier audit l'a lu ; sinon son état en mot (« Indéterminé »), jamais « sain ».</summary>
     private static HtmlPageSection DiskHealth(PcFileInput input)
     {
         var audit = input.Audits.OrderBy(a => a.At).LastOrDefault(a => a.Findings.Any(IsDiskFinding));
@@ -222,10 +225,11 @@ public static class PcFile
             return new(T("Santé des disques selon Windows"), [new(T("État de santé"), T("non lu : aucun audit gardé sur ce PC"))]);
         }
 
-        // Valeur lue si cet audit est celui de cette ouverture (les fichiers gardés n'ont que l'état), sinon l'état en mot.
+        // Valeur lue si cet audit est celui de cette ouverture (les fichiers gardés n'ont que l'état), sinon l'état en mot : « Indéterminé » est
+        // juste pour un disque non lu comme pour un disque lu en partie.
         return new(T("Santé des disques selon Windows"),
             [.. audit.Findings.Where(IsDiskFinding).Select(finding => new HtmlPageLine(finding.Title,
-                finding.Current ?? (finding.Status == FindingStatus.Unknown ? T("non lu") : Labels.Of(finding.Status))))],
+                finding.Current ?? Labels.Of(finding.Status)))],
             audit.HasScore
                 ? T("D'après l'audit du {0}.", Date(audit.At, "d"))
                 : T("D'après l'audit du {0}, fait sans droits administrateur.", Date(audit.At, "d")));
@@ -233,6 +237,9 @@ public static class PcFile
 
     /// <summary>Un disque absent de l'Explorateur ne dit rien de sa santé.</summary>
     private static bool IsDiskFinding(SnapshotFinding finding) => finding.Id.StartsWith(DiskFindingPrefix, StringComparison.Ordinal) && finding.Id != DiskSetup.FindingId;
+
+    private static bool IsUpsAlone(PcFileInput input) =>
+        input is { BatteryDetected: true, BatteryIsProbablyUps: true } && input.Inventory.Batteries.Count == 0;
 
     private static HtmlPageSection Battery(PcFileInput input)
     {

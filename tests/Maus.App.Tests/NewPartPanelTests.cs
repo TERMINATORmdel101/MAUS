@@ -130,6 +130,14 @@ public sealed class NewPartPanelTests : IDisposable
 
         row.OpenFindings!.Execute(null);
         Assert.Equal(MainViewModel.TabFindings, vm.SelectedTab);
+        Assert.True(vm.ShowConforming); // Une pièce neuve et saine n'a que des constats conformes.
+
+        // MAUS rouvert : l'audit gardé donne encore ses constats, mais la page Constats est vide, et aucun bouton n'y mène.
+        var next = NewViewModel();
+        await next.LoadNewPartAsync();
+        var kept = Assert.Single(next.NewPartChanges);
+        Assert.Single(kept.Checks);
+        Assert.False(kept.ShowFindings);
     });
 
     /// <summary>« Qu'est-ce qui a changé ? » montre la pièce que cette carte annonce, et ne dit plus que rien n'a bougé.</summary>

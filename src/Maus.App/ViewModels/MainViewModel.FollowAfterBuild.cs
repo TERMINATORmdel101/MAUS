@@ -62,7 +62,7 @@ public sealed partial class MainViewModel
                 return [.. AfterBuildReview.Build(PartCheck.From(_results)).Select(line => new AfterBuildRow(
                     line.Text,
                     line.ToCheck,
-                    new ParameterCommand(_ => ShowModuleFindings(line.ModuleId)),
+                    new ParameterCommand(_ => ShowModuleFindings(line.ModuleId, conformingToo: !line.ToCheck)),
                     T("Voir le constat"),
                     T("Voir le constat : {0}", line.Text)))];
             }

@@ -75,6 +75,8 @@ public sealed partial class MainViewModel
         if (sessions is null)
         {
             ShowBeforeAfter([], notice ?? T("Le journal des corrections n'est pas lisible sans droits administrateur : rien n'est comparé. Cliquez sur « Toutes les fonctionnalités », en haut de la fenêtre : la carte se relit ensuite toute seule."), string.Empty);
+            _healthLogSessions = _healthLogSessions is { Count: > 0 } known ? known : null;
+            PlaceHealthLogMarks();
             return;
         }
 

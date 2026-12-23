@@ -224,6 +224,8 @@
                             <TextBlock Text="{Binding LastFixText}" VerticalAlignment="Center" Margin="4" />
                             <Button Style="{StaticResource SoftButton}" Content="{x:Static vm:SimpleHomeViewModel.SeeHistoryText}" Command="{Binding SeeHistoryCommand}" VerticalAlignment="Center" Margin="4" />
                         </WrapPanel>
+                        <TextBlock Text="{Binding RestartNote}" TextAlignment="Center" TextWrapping="Wrap" Margin="4,12,4,0"
+                                   Visibility="{Binding ShowRestartNote, Converter={StaticResource BoolToVisibility}}" />
                     </StackPanel>
                 </ContentControl>
                 <Button Style="{StaticResource SoftButton}" Content="{x:Static vm:SimpleHomeViewModel.MoreToolsText}" Command="{Binding MoreToolsCommand}" HorizontalAlignment="Center" Margin="0,22,0,0"

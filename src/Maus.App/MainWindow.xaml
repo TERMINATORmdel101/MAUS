@@ -254,27 +254,28 @@
                             </DataTemplate>
                         </Expander.ContentTemplate>
                     </Expander>
-                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,8,0,0">
-                        <Button Style="{StaticResource PrimaryButton}" Content="{Binding FixLabel, Mode=OneWay}" Padding="14,4" FontSize="{StaticResource FontSizeSmall}" Margin="0,0,6,0"
+                    <!-- Jusqu'à cinq boutons : ils passent à la ligne. Sur une seule, le premier, qui est le principal, sortait de la carte quand l'affichage est agrandi. -->
+                    <WrapPanel HorizontalAlignment="Right" Margin="0,4,0,0">
+                        <Button Style="{StaticResource PrimaryButton}" Content="{Binding FixLabel, Mode=OneWay}" Padding="14,4" FontSize="{StaticResource FontSizeSmall}" Margin="6,4,0,0"
                                 AutomationProperties.Name="{Binding FixName, Mode=OneWay}" ToolTip="{x:Static app:Ui.FixThisTip}" Command="{Binding FixCommand}"
                                 Visibility="{Binding CanFix, Converter={StaticResource BoolToVisibility}}" />
-                        <Button Style="{StaticResource PrimaryButton}" Content="{x:Static app:Ui.TryMaxRefresh}" Padding="14,4" FontSize="{StaticResource FontSizeSmall}" Margin="0,0,6,0"
+                        <Button Style="{StaticResource PrimaryButton}" Content="{x:Static app:Ui.TryMaxRefresh}" ContentTemplate="{StaticResource WrappedText}" Padding="14,4" FontSize="{StaticResource FontSizeSmall}" Margin="6,4,0,0"
                                 AutomationProperties.Name="{Binding TryRefreshName, Mode=OneWay}" ToolTip="{x:Static app:Ui.TryMaxRefreshTip}" Command="{Binding TryRefreshCommand}"
                                 Visibility="{Binding CanTryRefresh, Converter={StaticResource BoolToVisibility}}" />
-                        <Button Style="{StaticResource SoftButton}" Content="{x:Static app:Ui.OpenWebPage}" Padding="12,3" FontSize="{StaticResource FontSizeSmall}" Margin="0,0,6,0"
+                        <Button Style="{StaticResource SoftButton}" Content="{x:Static app:Ui.OpenWebPage}" Padding="12,3" FontSize="{StaticResource FontSizeSmall}" Margin="6,4,0,0"
                                 AutomationProperties.Name="{Binding OpenLinkName, Mode=OneWay}" ToolTip="{Binding Link, Mode=OneWay}" Command="{Binding OpenLinkCommand}"
                                 Visibility="{Binding HasLink, Converter={StaticResource BoolToVisibility}}" />
-                        <Button Style="{StaticResource SoftButton}" Content="{x:Static app:Ui.OpenInWindows}" AutomationProperties.Name="{Binding OpenSettingsPageName, Mode=OneWay}" Padding="12,3" FontSize="{StaticResource FontSizeSmall}" Margin="0,0,6,0"
+                        <Button Style="{StaticResource SoftButton}" Content="{x:Static app:Ui.OpenInWindows}" AutomationProperties.Name="{Binding OpenSettingsPageName, Mode=OneWay}" Padding="12,3" FontSize="{StaticResource FontSizeSmall}" Margin="6,4,0,0"
                                 Command="{Binding OpenSettingsPageCommand}"
                                 Visibility="{Binding HasSettingsPage, Converter={StaticResource BoolToVisibility}}" />
-                        <Button Style="{StaticResource SoftButton}" Content="{x:Static app:Ui.Wanted}" Padding="12,3" FontSize="{StaticResource FontSizeSmall}"
+                        <Button Style="{StaticResource SoftButton}" Content="{x:Static app:Ui.Wanted}" Padding="12,3" FontSize="{StaticResource FontSizeSmall}" Margin="6,4,0,0"
                                 AutomationProperties.Name="{Binding AcknowledgeName, Mode=OneWay}" ToolTip="{x:Static app:Ui.WantedTip}"
                                 Command="{Binding AcknowledgeCommand}" appearance:WhyDisabled.Explain="True" IsEnabled="{Binding Source={x:Static vm:ElevationState.Current}, Path=IsFull, Mode=OneWay}"
                                 Visibility="{Binding CanAcknowledge, Converter={StaticResource BoolToVisibility}}" />
-                        <Button Style="{StaticResource SoftButton}" Content="{Binding UnacknowledgeLabel, Mode=OneWay}" AutomationProperties.Name="{Binding UnacknowledgeName, Mode=OneWay}" Padding="12,3" FontSize="{StaticResource FontSizeSmall}"
+                        <Button Style="{StaticResource SoftButton}" Content="{Binding UnacknowledgeLabel, Mode=OneWay}" AutomationProperties.Name="{Binding UnacknowledgeName, Mode=OneWay}" Padding="12,3" FontSize="{StaticResource FontSizeSmall}" Margin="6,4,0,0"
                                 Command="{Binding UnacknowledgeCommand}" appearance:WhyDisabled.Explain="True" IsEnabled="{Binding Source={x:Static vm:ElevationState.Current}, Path=IsFull, Mode=OneWay}"
                                 Visibility="{Binding IsAcknowledged, Converter={StaticResource BoolToVisibility}}" />
-                    </StackPanel>
+                    </WrapPanel>
                 </StackPanel>
             </Border>
             </Grid>

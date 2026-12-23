@@ -40,6 +40,17 @@
                     </DataTemplate>
                 </ItemsControl.ItemTemplate>
             </ItemsControl>
+            <!-- Les phrases des bulles, une fois pour toutes les courbes : une bulle ne s'ouvre ni au clavier, ni au doigt. -->
+            <Expander Style="{StaticResource QuietExpander}" Header="{x:Static app:Ui.HealthLogMarksTitle}" Margin="0,8,0,0"
+                      Visibility="{Binding HasHealthLogMarkLines, Converter={StaticResource BoolToVisibility}}">
+                <ItemsControl Focusable="False" ItemsSource="{Binding HealthLogMarkLines}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <TextBlock Text="{Binding}" Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,2,0,0" />
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </Expander>
             <Button Style="{StaticResource SoftButton}" Content="{x:Static app:Ui.HealthLogSpace}" Command="{Binding OpenHealthLogSpaceCommand}" HorizontalAlignment="Left" Margin="0,8,0,0"
                     Visibility="{Binding HasHealthLogLessSpace, Converter={StaticResource BoolToVisibility}}" />
             <ItemsControl Focusable="False" ItemsSource="{Binding HealthLogNotes}" Margin="0,10,0,0">

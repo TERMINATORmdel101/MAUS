@@ -107,7 +107,7 @@ public sealed record RevertNeeds(ChangeEffect Effect, bool Explorer, bool Unknow
         {
             var known = Effect switch
             {
-                ChangeEffect.Restart => T("Redémarrez le PC pour que l'annulation prenne tout son effet."),
+                ChangeEffect.Restart => T("Redémarrez le PC (Démarrer > Marche/Arrêt > Redémarrer, et non « Arrêter ») pour que l'annulation prenne tout son effet."),
                 ChangeEffect.SignOut => T("Fermez puis rouvrez votre session pour que l'annulation prenne tout son effet."),
                 ChangeEffect.ExplorerRestart => T("Une partie de l'annulation se verra après un redémarrage de l'Explorateur de Windows."),
                 _ => null,

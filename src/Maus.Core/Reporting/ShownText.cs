@@ -2,15 +2,15 @@ namespace Maus.Core.Reporting;
 
 /// <summary>
 /// Un texte de MAUS tel que l'écran le montre : les modules y ont leur nom, et un signe précédé d'une espace en français (guillemet,
-/// deux-points, point d'interrogation…) ne se retrouve jamais seul en début de ligne. À l'affichage seulement : le texte gardé, comparé
-/// ou écrit dans un fichier reste celui d'origine.
+/// deux-points, point d'interrogation…) ne se retrouve jamais seul en début de ligne. À l'affichage seulement, le rapport HTML compris : le
+/// texte gardé, comparé ou écrit dans un autre fichier reste celui d'origine.
 /// </summary>
 public static class ShownText
 {
     private const char NoBreakSpace = '\u00A0';
 
-    /// <summary>Signes que le français sépare de leur mot par une espace : elle est insécable.</summary>
-    private const string SpacedSigns = "»:;?!%";
+    /// <summary>Signes que le français sépare de leur mot par une espace : elle est insécable. « % » à part : après un nombre seulement.</summary>
+    private const string SpacedSigns = "»:;?!";
 
     public static string? For(string? text) => WithSignsKept(ModuleNames.Spell(text));
 
@@ -26,8 +26,8 @@ public static class ShownText
         {
             for (var i = 0; i < from.Length; i++)
             {
-                var sticks = from[i] == ' '
-                    && ((i > 0 && from[i - 1] == '«') || (i + 1 < from.Length && SpacedSigns.Contains(from[i + 1], StringComparison.Ordinal)));
+                var (before, after) = (i > 0 ? from[i - 1] : '\0', i + 1 < from.Length ? from[i + 1] : '\0');
+                var sticks = from[i] == ' ' && (before == '«' || SpacedSigns.Contains(after, StringComparison.Ordinal) || (after == '%' && char.IsAsciiDigit(before)));
                 shown[i] = sticks ? NoBreakSpace : from[i];
             }
         });

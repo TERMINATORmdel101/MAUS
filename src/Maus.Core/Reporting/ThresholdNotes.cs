@@ -27,7 +27,7 @@ public static class ThresholdNotes
         ("M01.wu-pause", UpdatePause),
         ("M01.pagefile", () => Chosen(T("moins de {0} Mo au total = très petit", RiskyChangesAuditModule.TinyPageFileMegabytes))),
         ("M02.reliability-index", () => Chosen(T("indice de stabilité de Windows sous {0:0.0} sur 10", WindowsHealthModule.MinimumStabilityIndex))),
-        ("M02.bluescreens", () => Chosen(T("{0} écrans bleus ou plus = problème", WindowsHealthModule.BlueScreensProblem))),
+        ("M02.bluescreens", () => Chosen(T("{0} écrans bleus ou plus = problème ; un seul, dû à un appui long sur le bouton d'alimentation (code 0x1C8) et sans autre signe d'instabilité = simple information", WindowsHealthModule.BlueScreensProblem))),
         ("M02.unexpected-shutdowns", () => Chosen(T("un arrêt sans cause notée, ou {0} arrêts forcés au bouton ou plus en {1} jours, ou un seul arrêt forcé avec une erreur grave, un écran bleu ou un échec de l'enregistrement des plantages", WindowsHealthModule.ForcedShutdownWarningCount, WindowsHealthModule.LookbackDays))),
         ("M02.whea-corrected", () => Chosen(T("{0} erreurs corrigées ou plus en {1} jours, ou une seule avec une erreur grave ou un écran bleu", WindowsHealthModule.WheaCorrectedWarningCount, WindowsHealthModule.LookbackDays))),
         ("M02.disk-errors", () => T("Événements {0} du journal Système : liste choisie par MAUS, sans source publiée.", string.Join(", ", WindowsHealthModule.DiskIds.Concat(WindowsHealthModule.DiskFailureIds).Order()))),

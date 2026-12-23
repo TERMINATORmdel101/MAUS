@@ -1078,7 +1078,7 @@ public sealed class SimpleHomeTests
 
         // Un échec et un redémarrage à faire sont dits ; les lignes de détail se lisent ensuite, à la demande.
         model.ShowDone(SimpleFamily.Repair, 2, 1, canUndo: true, effect: ChangeEffect.Restart, details: ["Barre des tâches : accès refusé."]);
-        Assert.Equal("C'est terminé. 2 réparations faites. 1 réparation n'a pas pu être faite. Redémarrez le PC pour que toutes les corrections prennent effet.", model.StepAnnouncement);
+        Assert.Equal(TestBench.Shown("C'est terminé. 2 réparations faites. 1 réparation n'a pas pu être faite. Redémarrez le PC (Démarrer > Marche/Arrêt > Redémarrer, et non « Arrêter ») pour que toutes les corrections prennent effet."), model.StepAnnouncement);
 
         // Une correction sans effet a son propre nombre, avec ou sans échec à côté.
         model.ShowDone(SimpleFamily.Repair, 1, 0, canUndo: true, noEffect: 1, details: ["Barre des tâches : écrit, mais sans effet."]);
@@ -1258,6 +1258,28 @@ public sealed class SimpleHomeTests
         (texts, buttons) = Render(model);
         Assert.DoesNotContain(texts, t => t.StartsWith("Dernières corrections", StringComparison.Ordinal));
         Assert.DoesNotContain(buttons, b => Equals(b.Content, "Voir l'Historique"));
+        return Task.CompletedTask;
+    });
+
+    /// <summary>Un redémarrage encore attendu se lit sur l'accueil, même quand plus rien n'est à annuler ; ailleurs, l'écran affiché le dit déjà.</summary>
+    [Fact]
+    public void The_home_reminds_of_a_restart_still_due_and_only_there() => UiThread.Run(() =>
+    {
+        const string Note = "Redémarrage à faire";
+        var model = new SimpleHomeViewModel();
+        Assert.DoesNotContain(Note, Render(model).Texts);
+
+        model.RestartNote = Note;
+        Assert.False(model.ShowLastFix);
+        Assert.Contains(Note, Render(model).Texts);
+
+        model.ShowResults(Verdict(1, 0), "Score : 72 sur 100.", Day, estimated: false);
+        Assert.DoesNotContain(Note, Render(model).Texts);
+
+        model.Reset();
+        Assert.Contains(Note, Render(model).Texts);
+        model.RestartNote = null;
+        Assert.DoesNotContain(Note, Render(model).Texts);
         return Task.CompletedTask;
     });
 

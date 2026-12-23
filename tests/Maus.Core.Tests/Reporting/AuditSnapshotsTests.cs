@@ -50,6 +50,24 @@ public sealed class AuditSnapshotsTests : IDisposable
         Assert.Equal(worse ? [AuditChangeKind.Worse] : [], changes.Select(c => c.Kind));
     }
 
+    /// <summary>Ce refus laissé de côté est dit : la carte a disparu, « aucun changement » tout court serait faux.</summary>
+    [Theory]
+    [InlineData(FindingStatus.Warning, FindingStatus.Info, true)]
+    [InlineData(FindingStatus.Warning, FindingStatus.Improvable, true)]
+    [InlineData(FindingStatus.Info, FindingStatus.Warning, false)]
+    [InlineData(FindingStatus.Warning, FindingStatus.Warning, false)]
+    [InlineData(FindingStatus.Warning, FindingStatus.Unknown, false)]
+    public void A_driver_refusal_left_aside_is_said(FindingStatus before, FindingStatus after, bool said)
+    {
+        var aside = AuditComparison.LeftAside(Audit(findings: [F("M17.driver-policy", before, "M17")]), Audit(findings: [F("M17.driver-policy", after, "M17")]));
+
+        Assert.Equal(said, aside is { OneVerdictDid: true });
+        if (said)
+        {
+            Assert.StartsWith("« M17.driver-policy » a changé d'état, mais MAUS ne peut pas dire que c'est réglé", aside!.Text, StringComparison.Ordinal);
+        }
+    }
+
     [Fact]
     public void Compare_marks_a_verdict_changed_between_two_maus_versions()
     {

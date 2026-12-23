@@ -151,7 +151,12 @@ public sealed partial class MainViewModel
         }
 
         _comparisonSeen = true;
-        SetBuildNotice(T("Windows a été mis à jour. MAUS a comparé votre PC avec l'audit du {0:g} : aucun changement d'état.", when));
+        SetBuildNotice((_currentSnapshot is { } current ? AuditComparison.LeftAside(before, current) : null) switch
+        {
+            null => T("Windows a été mis à jour. MAUS a comparé votre PC avec l'audit du {0:g} : aucun changement d'état.", when),
+            { OneVerdictDid: true } aside => T("Windows a été mis à jour. MAUS a comparé votre PC avec l'audit du {0:g} : aucun autre changement d'état.", when) + " " + aside.Text,
+            { } aside => T("Windows a été mis à jour. MAUS a comparé votre PC avec l'audit du {0:g} : aucun changement relevé sur le PC.", when) + " " + aside.Text,
+        });
     }
 
     private void LoadSnapshots()
@@ -434,7 +439,7 @@ public sealed partial class MainViewModel
             ComparisonTitle = !string.Equals(older.Build, current.Build, StringComparison.Ordinal)
                 ? T("Ce qui a changé depuis l'audit du {0:g} (entre-temps, Windows est passé du build {1} au build {2}) : {3}, {4}", when, older.Build, current.Build, Plural(worse, T("{0} aggravé"), T("{0} aggravés")), rest)
                 : AuditChanges.Count == 0
-                    ? T("Aucun changement d'état depuis l'audit du {0:g}", when)
+                    ? NothingChangedSince(older, current, when)
                     : T("Depuis l'audit du {0:g} : {1}, {2}", when, Plural(worse, T("{0} aggravé"), T("{0} aggravés")), rest);
         }
 
@@ -442,6 +447,18 @@ public sealed partial class MainViewModel
         {
             OnPropertyChanged(name);
         }
+    }
+
+    /// <summary>« Aucun changement », et ce que la comparaison a laissé de côté : sans cela, une carte partie semblerait n'avoir jamais existé.</summary>
+    private static string NothingChangedSince(AuditSnapshot older, AuditSnapshot current, DateTime when)
+    {
+        var aside = AuditComparison.LeftAside(older, current);
+        return aside switch
+        {
+            null => T("Aucun changement d'état depuis l'audit du {0:g}", when),
+            { OneVerdictDid: true } => T("Aucun autre changement d'état depuis l'audit du {0:g}", when) + ". " + aside.Text,
+            _ => T("Aucun changement relevé sur le PC depuis l'audit du {0:g}", when) + ". " + aside.Text,
+        };
     }
 
     private static string Describe(AuditChange change) => change.Kind switch
@@ -633,8 +650,15 @@ public sealed partial class MainViewModel
     }
 
     /// <summary>« Mon PC est lent » : ouvre les constats du module concerné par une cause.</summary>
-    private void ShowModuleFindings(string moduleId)
+    private void ShowModuleFindings(string moduleId) => ShowModuleFindings(moduleId, conformingToo: false);
+
+    /// <param name="conformingToo">
+    /// Le bouton annonce ce que MAUS a lu, et pas seulement un écart : la case « Afficher aussi ce qui est conforme » se coche, sans quoi la
+    /// page ouverte ne montrerait pas ce qu'il promet.
+    /// </param>
+    private void ShowModuleFindings(string moduleId, bool conformingToo)
     {
+        ShowConforming |= conformingToo;
         ShowByModule = true;
         SelectedModule = Modules.FirstOrDefault(m => m.Id == moduleId) ?? SelectedModule;
         SelectedTab = TabFindings;

@@ -643,6 +643,32 @@ public sealed partial class PagesTests(HiddenMaus maus) : IClassFixture<HiddenMa
         await FinishAsync();
     });
 
+    /// <summary>
+    /// Une carte étroite (1080p à 200 %, ou MAUS agrandi à 150 %) : ses boutons passent à la ligne, et le plus long passe son texte à la ligne. Avant,
+    /// le premier, le plus important, sortait de la carte à gauche.
+    /// </summary>
+    [Theory]
+    [InlineData(336)]
+    [InlineData(203)]
+    public Task The_buttons_of_a_narrow_card_are_never_cut(double width) => maus.RunAsync(async () =>
+    {
+        HiddenMaus.UseMode(technician: false);
+        var (window, model) = HiddenMaus.Open();
+        var finding = TestBench.Finding("M14.refresh.display-1") with { SettingsPage = "ms-settings:display-advanced" };
+        var presenter = new ContentPresenter { Content = new FindingViewModel(finding, "M14", model), ContentTemplate = (DataTemplate)window.FindResource("FindingCard") };
+        presenter.Measure(new Size(width, 3000));
+        presenter.Arrange(new Rect(0, 0, width, presenter.DesiredSize.Height));
+        presenter.UpdateLayout();
+
+        var card = new Rect(presenter.RenderSize);
+        card.Inflate(0.5, 0.5);
+        var shown = Find<Button>(presenter).Where(b => b.ActualWidth > 0).ToList();
+        Assert.True(shown.Count >= 3, "Au moins trois boutons attendus : " + string.Join(", ", shown.Select(b => b.Content)));
+        Assert.All(shown, b => Assert.True(card.Contains(b.TransformToAncestor(presenter).TransformBounds(new Rect(b.RenderSize))), b.Content + " : bouton coupé"));
+        Assert.All(shown.SelectMany(b => Find<TextBlock>(b)), t => Assert.True(LayoutInformation.GetLayoutClip(t) is null, t.Text + " : texte coupé"));
+        await FinishAsync();
+    });
+
     [Fact]
     public Task A_capped_score_says_why_the_points_taken_away_are_not_simply_subtracted() => maus.RunAsync(async () =>
     {
@@ -674,6 +700,14 @@ public sealed partial class PagesTests(HiddenMaus maus) : IClassFixture<HiddenMa
         var second = new ScoreWindow(plain);
         await ShowAsync(second, nameof(ScoreWindow));
         Assert.EndsWith($"chaque point de plus pèse un peu moins : cela donne {plain.Score} sur 100.", Find<TextBlock>((DependencyObject)second.Content).Single(t => t.Name == "Summary").Text, StringComparison.Ordinal);
+        await FinishAsync();
+
+        // Une simple information ne coûte rien non plus : la phrase ne la confond pas avec du conforme.
+        var calm = new ScoreWindow(HealthScore.Explain([new ModuleResult("M05", "Module", [TestBench.Finding("M05.profile", FindingStatus.Info)], TimeSpan.Zero)]));
+        await ShowAsync(calm, nameof(ScoreWindow));
+        Assert.Equal(
+            "Aucun constat ne retire de points : tout est conforme, simple information, indéterminé ou marqué « voulu ».",
+            Find<TextBlock>((DependencyObject)calm.Content).Single(t => t.Name == "Summary").Text);
         await FinishAsync();
 
         // Un seul point, une seule optimisation : au singulier.

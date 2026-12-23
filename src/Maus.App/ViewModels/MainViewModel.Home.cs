@@ -154,6 +154,14 @@ public sealed partial class MainViewModel
 
     public string HomeAuditLabel => HasAudit || _lastAudit is not null ? T("Relancer l'audit") : T("Lancer l'audit");
 
+    /// <summary>Le premier audit de cette fenêtre, lancé depuis une ligne ou une carte : l'accueil simple y garde les mots de son grand bouton.</summary>
+    private string AuditButtonText => IsHomeSimple ? SimpleHomeViewModel.TestButtonText : HomeAuditLabel;
+
+    /// <summary>Une réponse que seul un audit fait dans cette fenêtre peut donner, avec les mots de l'accueil affiché.</summary>
+    private string AnswerNeedsAudit => IsHomeSimple
+        ? T("La réponse vient du test, pas encore fait dans cette fenêtre. Il ne modifie rien.")
+        : T("La réponse vient de l'audit, pas encore lancé dans cette fenêtre. Il ne modifie rien.");
+
     private bool _findingsSeen;
 
     /// <summary>

@@ -2015,7 +2015,7 @@ public sealed class MainViewModelTests
 
         await UndoAsync(bench, DateTimeOffset.Now.AddYears(-1), ChangeEffect.Restart, everything);
 
-        Assert.Contains("Redémarrez le PC pour que l'annulation prenne tout son effet.", bench.ViewModel.FixReport, StringComparison.Ordinal);
+        Assert.Contains("Redémarrez le PC (Démarrer > Marche/Arrêt > Redémarrer, et non « Arrêter ») pour que l'annulation prenne tout son effet.", bench.ViewModel.FixReport, StringComparison.Ordinal);
         Assert.True(bench.ViewModel.HasRestartPending);
         Assert.Contains("annulations", bench.ViewModel.RestartPendingNote, StringComparison.Ordinal);
         Assert.False(bench.ViewModel.NeedsExplorerRestart);
@@ -2073,6 +2073,8 @@ public sealed class MainViewModelTests
             }
         };
 
+        var home = model.SimpleHome;
+
         // Tant que l'heure de la session n'est pas lue, le rappel n'est pas effacé.
         Assert.Equal(fixes, Maus.App.Appearance.AppearanceManager.Current.RestartPendingSince);
         answer.Set();
@@ -2081,6 +2083,10 @@ public sealed class MainViewModelTests
         await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.Background);
 
         Assert.Equal(stays, model.HasRestartPending);
+
+        // L'accueil simple le dit aussi, et dit que « Arrêter » ne suffit pas : avec le démarrage rapide, le PC n'a pas vraiment redémarré.
+        Assert.Equal(stays, home.RestartNote?.Contains(TestBench.Shown("et non « Arrêter »"), StringComparison.Ordinal) == true);
+        Assert.Equal(stays, home.RestartNote is not null);
         Assert.Equal(stays ? fixes : null, Maus.App.Appearance.AppearanceManager.Current.RestartPendingSince);
         Assert.NotEqual(thread, Assert.Single(readers));
     });
@@ -2649,6 +2655,37 @@ public sealed class MainViewModelTests
         Assert.Equal("en place", bench.ViewModel.Sessions.Single().Changes.Single().State);
     });
 
+    /// <summary>Verrou posé, retiré par MAUS, puis retour au premier profil de jeu : proposé de nouveau, il n'est pas dit « défait par Windows ».</summary>
+    [Fact]
+    public void A_lock_that_another_fix_removed_has_not_come_back() => UiThread.Run(async () =>
+    {
+        const string Id = "M07.gamedvr-policy";
+        var key = SettingKey.Registry("HKLM", @"SOFTWARE\Policies\Microsoft\Windows\GameDVR", "AllowGameDVR");
+        JournalSession Wrote(string name, int daysAgo, SettingValue? before, SettingValue? after) => new()
+        {
+            Id = name,
+            CreatedAt = DateTimeOffset.Now.AddDays(-daysAgo),
+            Entries = [new JournalEntry { ChangeId = Id, ModuleId = "M07", ChangeTitle = name, Key = key, Before = before, After = after, State = EntryState.Applied }],
+        };
+        using var bench = Audited(TestBench.Change(Id, recommended: false) with { ModuleId = "M07", Writes = [new SettingWrite(key, SettingValue.Dword(0))] });
+        bench.Results[0] = new("M07", "Game Bar", [TestBench.Finding(Id, FindingStatus.Ok)], TimeSpan.Zero);
+        bench.Sessions.Add(Wrote("pose", 3, null, SettingValue.Dword(0)));
+        bench.Sessions.Add(Wrote("retrait", 2, SettingValue.Dword(0), null));
+
+        await bench.ViewModel.RunAuditAsync();
+
+        Assert.False(Assert.Single(bench.ViewModel.Changes).HasComeBack);
+        Assert.False(bench.ViewModel.HasComeBackChanges);
+        var states = bench.ViewModel.Sessions.ToDictionary(s => s.Session.Id, s => s.Changes.Single().State, StringComparer.Ordinal);
+        Assert.Equal("n'est plus en place", states["pose"]);
+        Assert.Equal("en place", states["retrait"]);
+
+        // Sans ce retrait, la même proposition veut bien dire que le verrou n'est plus là sans que MAUS y soit pour quelque chose.
+        bench.Sessions.RemoveAt(1);
+        await bench.ViewModel.RunAuditAsync();
+        Assert.True(Assert.Single(bench.ViewModel.Changes).HasComeBack);
+    });
+
     /// <summary>L'identifiant d'une tâche planifiée peut passer à une autre au nom très proche : rien n'est dit d'elle, et rien n'est coché pour elle.</summary>
     [Fact]
     public void A_fix_that_takes_the_name_of_another_gets_neither_its_history_nor_its_checkbox() => UiThread.Run(async () =>
@@ -2753,6 +2790,10 @@ public sealed class MainViewModelTests
         Assert.Equal([FindingStatus.Info, FindingStatus.Improvable], bench.KeptSnapshots.Select(s => s.Findings.Single().Status));
         Assert.True(vm.HasComparison);
         Assert.Empty(vm.AuditChanges);
+
+        // Un verdict a bien changé : la phrase ne dit pas « aucun changement d'état », elle dit d'où vient la différence.
+        Assert.StartsWith("Aucun changement relevé sur le PC depuis", vm.ComparisonTitle, StringComparison.Ordinal);
+        Assert.Contains("un choix ou une règle a changé dans MAUS", vm.ComparisonTitle, StringComparison.Ordinal);
     });
 
     /// <summary>
@@ -3004,6 +3045,53 @@ public sealed class MainViewModelTests
         Assert.True(bench.ViewModel.Changes.Single().HasComeBack);
         Assert.Equal("n'est plus en place", bench.ViewModel.Sessions.Single(s => s.Session.Id == "mine").Changes.Single().State);
         Assert.Equal("faite", bench.ViewModel.Sessions.Single(s => s.Session.Id == "other").Changes.Single().State);
+    });
+
+    /// <summary>Deux constats du même sujet ne font qu'une carte : chercher celui qui y est fondu la montre, sans dire « aucun constat ».</summary>
+    [Theory]
+    [InlineData("Place pour réparer")]
+    [InlineData("Espace libre sur le disque")]
+    [InlineData("M02.disk-space")]
+    [InlineData("M11.free-space")]
+    public void A_search_finds_the_finding_merged_into_the_card_of_another(string searched) => UiThread.Run(async () =>
+    {
+        using var bench = Audited();
+        bench.Results.Clear();
+        bench.Results.Add(new("M02", "Essai", [TestBench.Finding("M02.disk-space", FindingStatus.Warning) with { Title = "Place pour réparer Windows" }], TimeSpan.Zero));
+        bench.Results.Add(new("M11", "Essai", [TestBench.Finding("M11.free-space", FindingStatus.Warning) with { Title = "Espace libre sur le disque système" }], TimeSpan.Zero));
+        await bench.ViewModel.RunAuditAsync();
+        var card = bench.ViewModel.PriorityFindings.Single().Id;
+
+        bench.ViewModel.FindingSearch = searched;
+        bench.ViewModel.ApplyFindingSearch();
+
+        Assert.Equal(card, bench.ViewModel.PriorityFindings.Single().Id);
+        Assert.False(bench.ViewModel.FindingSearchFindsNothing);
+    });
+
+    /// <summary>« N constats conformes masqués » suit sa case, sur la même ligne.</summary>
+    [Fact]
+    public void The_note_on_hidden_conforming_findings_follows_its_check_box() => UiThread.Run(async () =>
+    {
+        using var bench = Audited();
+        bench.Results.Clear();
+        bench.Results.Add(new("M01", "Essai", [TestBench.Finding("M01.defender", FindingStatus.Ok)], TimeSpan.Zero));
+        await bench.ViewModel.RunAuditAsync();
+        bench.ViewModel.SelectedModule = bench.ViewModel.Modules.Single(m => m.Id == "M01");
+        Assert.Equal("1 constat conforme masqué.", bench.ViewModel.HiddenConformingNote);
+        var raised = new List<string?>();
+        bench.ViewModel.PropertyChanged += (_, e) => raised.Add(e.PropertyName);
+
+        bench.ViewModel.ShowConforming = true;
+
+        Assert.Contains(nameof(MainViewModel.HiddenConformingNote), raised);
+        Assert.Empty(bench.ViewModel.HiddenConformingNote);
+        Assert.Single(bench.ViewModel.SelectedModuleFindings);
+
+        raised.Clear();
+        bench.ViewModel.ShowConforming = false;
+        Assert.Contains(nameof(MainViewModel.HiddenConformingNote), raised);
+        Assert.Equal("1 constat conforme masqué.", bench.ViewModel.HiddenConformingNote);
     });
 
     [Fact]

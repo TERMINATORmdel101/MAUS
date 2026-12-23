@@ -71,18 +71,19 @@ Règles de code :
 ## Commandes
 
 ```bash
-# avant d'enregistrer : compile tout, lance tous les tests, répond PRÊT ou PAS PRÊT avec les tests tombés
+# avant d'enregistrer : compile, lance tous les tests, répond PRÊT ou PAS PRÊT
 powershell -NoProfile -ExecutionPolicy Bypass -File tools/verifier.ps1
 # un essai filtré : sur un seul projet, jamais sur la solution
 dotnet test tests/Maus.Core.Tests --filter "FullyQualifiedName~NomDuTest"
 # « maus » (options : --help) :
 dotnet run --project src/Maus.Cli -- --module M06
-dotnet publish src/Maus.App -c Release -o publish/MAUS   # copie d'essai, sans le lanceur natif
+# copie d'essai, sans le lanceur natif ; un numéro à elle, pour ne pas mêler ses audits aux vrais
+dotnet publish src/Maus.App -c Release -o publish/MAUS -p:Version=1.0.0-essai
 ```
 
 - Dépôt : https://github.com/TERMINATORmdel101/MAUS. `main` = publication (un envoi qui touche les `paths` de `build-installer.yml` lance le workflow « Installateur ») ; travail sur une branche à part, fusionnée à la publication. Le porteur modifie parfois `main` sur GitHub.
 - Identité Git des commits : `TERMINATORmdel101 <213405999+TERMINATORmdel101@users.noreply.github.com>`. Jamais d'adresse personnelle : GitHub refuse le push.
-- **Ne jamais lancer MAUS élevé ni une commande qui modifie le PC du porteur sans son accord explicite** ; ne jamais fermer un MAUS qu'il a ouvert. Corrections, PawnIO, tâche planifiée et pilotes s'essaient d'abord dans **Windows Sandbox**. Sans accord particulier : compilation, tests, `maus` (audit), `maus --plan`, `maus --summary`.
+- **Ne jamais lancer MAUS élevé ni une commande qui modifie le PC du porteur sans son accord explicite** ; ne jamais fermer un MAUS qu'il a ouvert. Corrections, PawnIO, tâche planifiée et pilotes s'essaient d'abord dans **Windows Sandbox**. Sans accord : compilation, tests, `maus` (audit), `--plan`, `--summary`.
 - Tester l'interface : copie d'essai, lancée par `explorer.exe` (sans droits), puis lire les journaux de plantage. Elle écrit dans les vraies préférences : les sauver et les remettre.
 - Jamais de `new App()` dans un test : il lancerait le vrai démarrage. Aucun test ne se sert de la vraie carte graphique (`GraphicsCardAccess`, refusée par `tests/UserDataOfTests.cs`) : dessiner avec `Warp` (`Maus.Core.Tests/Workshop/Warp.cs`, rendu logiciel de Windows), en petites tailles. Benchmark : préférer `maus --benchmark --capture DOSSIER --scene ID --times 5,30` (hors écran) aux passes en plein écran ; `--card AMD` ou `--card warp` y choisit la carte.
 - **Bibliothèque NuGet** (verrouillée) : version dans le `.csproj`, `dotnet restore Maus.slnx --force-evaluate` (`installer/msix/msix-tools.csproj` à part), version dans `THIRD-PARTY-NOTICES.md`, contrôle, puis commiter avec les `packages.lock.json`. **Rester en LibreHardwareMonitorLib 0.9.6** : la suite embarque un pilote Windows, en changer est une décision du porteur. Demandes de Dependabot : voir `.github/dependabot.yml`.
@@ -104,7 +105,7 @@ GitHub et winget : seulement avec l'accord du porteur.
 
 ## État (0.8.9, 23/12/2026)
 
-- **Version de ce code** : 0.8.9. Avant elle : 0.8.8.1 (21/12/2026) sur GitHub seulement, 0.8.8 sur winget et au Store.
+- **Dernière version publiée** : 0.8.9 (GitHub, winget ; le Store la certifie).
 - **Prochaine version** : partir de `main` (`git fetch` d'abord). Si une branche locale non fusionnée est plus récente que `main`, hors `bench2/*`, demander au porteur avant de commencer.
 - Catalogue `m09-gpu-drivers.json` : **à revérifier chaque mois** (`docs/entretien.md`).
 

@@ -3,7 +3,10 @@ using System.Runtime.CompilerServices;
 using System.Text.RegularExpressions;
 using Maus.App.ViewModels;
 using Maus.Core;
+using Maus.Core.Engine.Broker;
+using Maus.Core.Fixes;
 using Maus.Core.Follow;
+using Maus.Core.Hardware;
 using Maus.Core.Workshop;
 
 namespace Maus.App.Tests;
@@ -87,6 +90,92 @@ public sealed partial class HealthLogPanelTests
         Assert.False(File.Exists(bench.HealthLogPath));
     });
 
+    /// <summary>L'onduleur d'un PC fixe, que Windows prend pour une batterie, n'y met pas de ligne « Batterie : aucune capacité lue ».</summary>
+    [Theory]
+    [InlineData(FormFactor.Desktop, true, false)]
+    [InlineData(FormFactor.Desktop, false, false)]
+    [InlineData(FormFactor.Laptop, true, true)]
+    [InlineData(FormFactor.Laptop, false, true)]
+    public void A_backup_power_unit_is_not_a_missing_battery(FormFactor form, bool elevated, bool said) => UiThread.Run(async () =>
+    {
+        using var bench = new TestBench();
+        bench.Snapshot = bench.Snapshot with { IsElevated = elevated, Hardware = new HardwareProfile { FormFactor = form, HasBattery = true } };
+        bench.Results.Add(Disk(3));
+        await bench.ViewModel.RunAuditAsync();
+
+        await bench.ViewModel.RefreshHealthLogAsync();
+
+        Assert.NotEmpty(bench.ViewModel.HealthLogRows);
+        Assert.Equal(said, bench.ViewModel.HealthLogNotes.Any(n => n.Contains("batterie", StringComparison.OrdinalIgnoreCase)));
+    });
+
+    /// <summary>Journal des corrections non lu : la carte le dit, sinon une courbe sans repère ferait croire que rien n'a été corrigé.</summary>
+    [Fact]
+    public void Curves_without_the_fix_journal_say_so() => UiThread.Run(async () =>
+    {
+        const string Note = "Vos corrections ne sont pas marquées sur ces courbes";
+        using var bench = new TestBench();
+        var store = new HealthLogStore(bench.HealthLogPath);
+        store.AddAudit([Disk(3)], DateTimeOffset.Now.AddDays(-9), weekly: false, elevated: true);
+        bench.Fake.Answers["BrowseJournalAsync"] = _ => new IOException("occupé");
+
+        // Une seule mesure : pas encore de courbe, donc rien à en dire.
+        await bench.ViewModel.RefreshBeforeAfterAsync();
+        await bench.ViewModel.RefreshHealthLogAsync();
+        Assert.DoesNotContain(bench.ViewModel.HealthLogNotes, n => n.StartsWith(Note, StringComparison.Ordinal));
+
+        store.AddAudit([Disk(4)], DateTimeOffset.Now.AddDays(-1), weekly: false, elevated: true);
+        await bench.ViewModel.RefreshHealthLogAsync();
+        await bench.ViewModel.RefreshBeforeAfterAsync();
+        Assert.Single(bench.ViewModel.HealthLogNotes, n => n.StartsWith(Note, StringComparison.Ordinal));
+
+        // Journal lu ensuite : la phrase part.
+        bench.Fake.Answers["BrowseJournalAsync"] = _ => new JournalListing(bench.Sessions, 0);
+        await bench.ViewModel.RefreshBeforeAfterAsync();
+        Assert.DoesNotContain(bench.ViewModel.HealthLogNotes, n => n.StartsWith(Note, StringComparison.Ordinal));
+    });
+
+    /// <summary>
+    /// Sans les droits, le journal n'est pas lu et Windows n'est pas questionné : la carte dit que vos corrections manquent. Droits ouverts, elles
+    /// se lisent dans la bulle, et une seule fois sous les courbes.
+    /// </summary>
+    [Fact]
+    public void Without_rights_the_curves_say_that_the_fixes_are_missing_and_ask_nothing() => UiThread.Run(async () =>
+    {
+        const string Fix = "1 correction appliquée par MAUS";
+        using var bench = new TestBench();
+        var store = new HealthLogStore(bench.HealthLogPath);
+        store.AddAudit([Disk(3)], DateTimeOffset.Now.AddDays(-9), weekly: false, elevated: true);
+        store.AddAudit([Disk(4)], DateTimeOffset.Now.AddDays(-1), weekly: false, elevated: true);
+        bench.Sessions.Add(new()
+        {
+            Id = "s",
+            CreatedAt = DateTimeOffset.Now.AddDays(-5),
+            Entries = [new JournalEntry { ChangeId = "M06.essai", ModuleId = "M06", ChangeTitle = "Essai", Key = SettingKey.Registry("HKCU", @"Software\Essai", "Valeur"), After = SettingValue.Dword(1), State = EntryState.Applied }],
+        });
+        var starts = 0;
+        using var onDemand = new OnDemandMausEngine(bench.Engine, _ =>
+        {
+            starts++;
+            throw new EngineDeclinedException("autorisation demandée");
+        });
+        EngineHost.Current = onDemand;
+
+        await bench.ViewModel.RefreshHealthLogAsync();
+        await bench.ViewModel.RefreshBeforeAfterAsync();
+
+        Assert.Equal(0, starts);
+        Assert.Single(bench.ViewModel.HealthLogNotes, n => n.StartsWith("Vos corrections ne sont pas marquées", StringComparison.Ordinal));
+        Assert.False(bench.ViewModel.HasHealthLogMarkLines);
+
+        EngineHost.Current = bench.Engine;
+        await bench.ViewModel.RefreshBeforeAfterAsync();
+
+        Assert.DoesNotContain(bench.ViewModel.HealthLogNotes, n => n.StartsWith("Vos corrections ne sont pas marquées", StringComparison.Ordinal));
+        Assert.True(bench.ViewModel.HealthLogRows.Count(r => r.MarksText?.EndsWith(Fix, StringComparison.Ordinal) == true) > 1);
+        Assert.EndsWith(TestBench.Shown(Fix), Assert.Single(bench.ViewModel.HealthLogMarkLines), StringComparison.Ordinal);
+    });
+
     /// <summary>Une note entre deux mesures se voit sur la courbe et se lit dans la bulle ; supprimée, son repère part avec elle.</summary>
     [Fact]
     public void A_note_between_two_audits_marks_the_curve_until_it_is_deleted() => UiThread.Run(async () =>
@@ -105,8 +194,12 @@ public sealed partial class HealthLogPanelTests
             Assert.EndsWith("noté par vous : dépoussiéré", r.MarksText, StringComparison.Ordinal);
         });
 
+        // Sans souris, la même phrase se lit sous les courbes, une seule fois.
+        Assert.EndsWith(TestBench.Shown("noté par vous : dépoussiéré"), Assert.Single(bench.ViewModel.HealthLogMarkLines), StringComparison.Ordinal);
+
         await bench.ViewModel.DeleteHealthNoteAsync(note);
 
+        Assert.False(bench.ViewModel.HasHealthLogMarkLines);
         Assert.All(bench.ViewModel.HealthLogRows, r => Assert.Null(r.MarksText));
         Assert.All(bench.ViewModel.HealthLogRows, r => Assert.Empty(r.Marks));
     });

@@ -79,7 +79,7 @@ public sealed partial class MainViewModel
     private void OnAppearanceChanged(object? sender, EventArgs e)
     {
         _homeComplete = AppearanceManager.Current.TechnicianMode;
-        foreach (var name in new[] { nameof(IsHomeComplete), nameof(IsHomeSimple), nameof(ShowRerunButton), nameof(ShowDriverCard) })
+        foreach (var name in new[] { nameof(IsHomeComplete), nameof(IsHomeSimple), nameof(ShowRerunButton), nameof(ShowDriverCard), nameof(Symptoms) })
         {
             OnPropertyChanged(name);
         }

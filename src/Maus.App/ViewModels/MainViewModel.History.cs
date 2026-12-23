@@ -356,9 +356,14 @@ public sealed partial class MainViewModel
                 .Where(g => !g.Any(e => s.IsInAnotherProfile(e, _accountSid)) && s.UndoneElsewhereAt(sessions, g.Key, _accountSid) is null)
                 .SelectMany(g => g.Where(e => e.State == EntryState.Applied).Select(e => (SessionId: s.Id, Entry: e, At: e.AppliedAt ?? s.CreatedAt))))
             .ToList();
+
+        // Remplacée plus tard par une autre valeur que MAUS a écrite (verrou posé, puis retiré) : la personne l'a demandé, rien n'est « revenu ».
+        var notReplaced = applied
+            .Where(v => !applied.Exists(w => w.At > v.At && w.Entry.Key.Identity == v.Entry.Key.Identity && !SettingValue.AreEquivalent(w.Entry.After, v.Entry.After)))
+            .ToList();
         foreach (var change in Changes)
         {
-            var written = applied.Where(v => Maus.Core.Follow.WindowsUndid.WouldRewrite(change.Change, v.Entry)).ToList();
+            var written = notReplaced.Where(v => Maus.Core.Follow.WindowsUndid.WouldRewrite(change.Change, v.Entry)).ToList();
             var date = written.Max(v => (DateTimeOffset?)v.At);
             change.AppliedOn = date <= _planAuditAt ? date : null;
             if (change.AppliedOn is not null)

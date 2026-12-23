@@ -1,6 +1,7 @@
 using Maus.Core.Modules.M02Repair;
 using Maus.Core.Modules.M17Devices;
 using Maus.Core.Platform;
+using Maus.Core.Reporting;
 using static Maus.Core.Localization.Texts;
 
 namespace Maus.Core.Simple;
@@ -31,9 +32,9 @@ public enum RecheckKind
 public sealed record RecheckAnswer(RecheckKind Kind, Finding? Now = null, bool Changed = false, string? Reason = null);
 
 /// <summary>
-/// « C'est fait, vérifiez » sur un point de « À faire vous-même » : seul le module du point est relu, avec les mêmes droits que le test
-/// dont vient la liste, et la réponse tient en une phrase. « C'est réglé » n'est dit que sur un vrai « conforme » : tout le reste est
-/// dit tel quel, jamais un faux vert.
+/// « C'est fait, vérifiez » sur un point de « À faire vous-même » : seuls sont relus le module du point et ceux qui parlent de la même chose
+/// (<see cref="AlsoToRead"/>), avec les mêmes droits que le test dont vient la liste, et la réponse tient en une phrase. « C'est réglé » n'est
+/// dit que sur un vrai « conforme » : tout le reste est dit tel quel, jamais un faux vert.
 /// </summary>
 public static class FindingRecheck
 {
@@ -69,6 +70,27 @@ public static class FindingRecheck
         ArgumentNullException.ThrowIfNull(finding);
 
         return finding.Status is FindingStatus.Improvable or FindingStatus.Warning or FindingStatus.Problem && !PastFacts.Contains(finding.Id);
+    }
+
+    /// <summary>Deux constats qui lisent la même chose dans Windows sans être le même sujet : l'environnement de récupération.</summary>
+    private static readonly string[] SameReading = ["M19.recovery-environment", "M01.modified-image"];
+
+    /// <summary>
+    /// Les autres modules à relire avec ce point : ceux dont un constat, en écart, parle du même sujet (la place libre est jugée par deux
+    /// modules), ou lit la même chose dans Windows. Sans cela, ce constat, caché jusque-là par la ligne réglée, prendrait sa place avec la valeur
+    /// d'avant. Une simple information ne prend la place de personne : elle ne fait pas relire un module, qui peut chercher en ligne.
+    /// </summary>
+    public static IReadOnlyList<string> AlsoToRead(Finding point, string moduleId, IEnumerable<ModuleResult> results)
+    {
+        ArgumentNullException.ThrowIfNull(point);
+        ArgumentNullException.ThrowIfNull(results);
+
+        return [.. results.Where(r => r.ModuleId != moduleId && r.Findings.Any(IsAboutThePoint)).Select(r => r.ModuleId).Distinct(StringComparer.Ordinal)];
+
+        bool IsAboutThePoint(Finding other) =>
+            (other.Status is FindingStatus.Improvable or FindingStatus.Warning or FindingStatus.Problem && HealthScore.ShareSubject(point.Id, other.Id))
+            || (other.Status is not (FindingStatus.Ok or FindingStatus.Unknown)
+                && SameReading.Contains(point.Id, StringComparer.Ordinal) && SameReading.Contains(other.Id, StringComparer.Ordinal));
     }
 
     /// <summary>Juge la nouvelle lecture du module (<c>null</c> : elle n'a pas pu avoir lieu) d'après le point tel qu'il était.</summary>

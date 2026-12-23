@@ -1,5 +1,6 @@
 using System.Reflection;
 using System.Windows;
+using Maus.App.Appearance;
 using Maus.App.ViewModels;
 using Maus.App.ViewModels.Workshop;
 using Maus.App.Views;
@@ -150,6 +151,9 @@ public sealed class LastCrashCardTests
         if (code == 0x7A)
         {
             Assert.Equal("M11", model.SelectedModule?.Id);
+
+            // Des disques sains sont conformes : sans la case cochée, la page ouverte ne les montrerait pas.
+            Assert.True(model.ShowConforming);
         }
     });
 
@@ -235,15 +239,31 @@ public sealed class LastCrashCardTests
         Assert.Equal("Voir l'état de mes disques", model.LastCrashToolLabel);
     });
 
-    /// <summary>L'état des disques vient de l'audit : avant lui, le bouton le dit et le lance, au lieu d'ouvrir une page vide.</summary>
-    [Fact]
-    public void The_disks_are_read_by_the_audit_first() => UiThread.Run(async () =>
+    /// <summary>
+    /// L'état des disques vient de l'audit : avant lui, le bouton le dit et le lance, au lieu d'ouvrir une page vide. L'accueil simple parle du
+    /// test, comme son grand bouton ; changer d'accueil change aussi ces mots.
+    /// </summary>
+    [Theory]
+    [InlineData(false, "Tester mon PC", "vient du test")]
+    [InlineData(true, "Lancer l'audit", "vient de l'audit")]
+    public void The_disks_are_read_by_the_audit_first(bool technician, string label, string said) => OnHome(!technician, async () =>
     {
         using var bench = new TestBench();
         var model = bench.ViewModel;
         await ShowAsync(model, bench, BlueScreen(0x7A));
-        Assert.Equal(model.HomeAuditLabel, model.LastCrashToolLabel);
-        Assert.Contains("vient de l'audit", model.LastCrashFirstStep, StringComparison.Ordinal);
+        Assert.NotEqual(label, model.LastCrashToolLabel);
+
+        // Sans application, l'apparence change sans prévenir personne : l'essai prévient l'écran lui-même.
+        List<string?> told = [];
+        model.PropertyChanged += (_, e) => told.Add(e.PropertyName);
+        AppearanceManager.Apply(AppearanceManager.Current with { TechnicianMode = technician });
+        typeof(MainViewModel).GetMethod("OnAppearanceChanged", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(model, [null, EventArgs.Empty]);
+
+        Assert.Contains(nameof(model.LastCrashToolLabel), told);
+        Assert.Contains(nameof(model.LastCrashFirstStep), told);
+        Assert.Contains(nameof(model.Symptoms), told);
+        Assert.Equal(label, model.LastCrashToolLabel);
+        Assert.Contains(said, model.LastCrashFirstStep, StringComparison.Ordinal);
         List<string?> changed = [];
         model.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
 
@@ -252,8 +272,23 @@ public sealed class LastCrashCardTests
 
         Assert.Equal(MainViewModel.TabHome, model.SelectedTab);
         Assert.Equal("Voir l'état de mes disques", model.LastCrashToolLabel);
-        Assert.DoesNotContain("vient de l'audit", model.LastCrashFirstStep, StringComparison.Ordinal);
+        Assert.DoesNotContain(said, model.LastCrashFirstStep, StringComparison.Ordinal);
         Assert.Contains(nameof(model.LastCrashToolLabel), changed);
+    });
+
+    /// <summary>L'accueil affiché, simple ou complet, vient des préférences d'affichage, communes à tous les essais.</summary>
+    private static void OnHome(bool technician, Func<Task> test) => UiThread.Run(async () =>
+    {
+        var before = AppearanceManager.Current;
+        AppearanceManager.Apply(before with { TechnicianMode = technician });
+        try
+        {
+            await test();
+        }
+        finally
+        {
+            AppearanceManager.Apply(before);
+        }
     });
 
     [Fact]

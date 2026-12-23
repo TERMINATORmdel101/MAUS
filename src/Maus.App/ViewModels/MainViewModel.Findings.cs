@@ -241,6 +241,7 @@ public sealed partial class MainViewModel : IFindingActions
             if (SetProperty(ref _showConforming, value))
             {
                 OnPropertyChanged(nameof(SelectedModuleFindings));
+                OnPropertyChanged(nameof(HiddenConformingNote));
             }
         }
     }
@@ -289,7 +290,7 @@ public sealed partial class MainViewModel : IFindingActions
 
         // Même sujet signalé plusieurs fois (Secure Boot dans M01 et M08, certificats 2023 lus trois fois par M08) : une seule carte,
         // la plus grave. « Aussi signalé par » ne nomme que les autres modules.
-        var cards = new List<(FindingViewModel Card, List<string> ModuleIds)>();
+        var cards = new List<(FindingViewModel Card, List<string> ModuleIds, bool IsSearched)>();
         foreach (var subject in Maus.Core.Reporting.HealthScore.PerSubject(all.Where(f => IsPriority(f.Status)), f => (f.Id, f.Status, f.Finding.HasOwnCause)))
         {
             var card = subject[0];
@@ -303,16 +304,17 @@ public sealed partial class MainViewModel : IFindingActions
                 _priorityMerged++;
             }
 
-            cards.Add((card, [.. subject.Select(f => f.ModuleId)]));
+            // La recherche vaut pour chaque constat du sujet : sans cela, celui qui est fondu dans la carte serait dit introuvable.
+            cards.Add((card, [.. subject.Select(f => f.ModuleId)], subject.Any(f => Maus.Core.Reporting.FindingSearch.Matches(f.Finding, FindingSearch))));
         }
 
         // Après la boucle : une carte fondue reste dans chaque famille que l'un de ses modules concerne.
         _priorityTotal = cards.Count;
         _priorityToSee = cards.Count(c => c.Card.Status is FindingStatus.Problem or FindingStatus.Warning);
-        _prioritySearched = cards.Count(c => Maus.Core.Reporting.FindingSearch.Matches(c.Card.Finding, FindingSearch));
-        foreach (var (card, moduleIds) in cards)
+        _prioritySearched = cards.Count(c => c.IsSearched);
+        foreach (var (card, moduleIds, isSearched) in cards)
         {
-            if (PassesFilter(card, moduleIds))
+            if (isSearched && PassesFilter(card, moduleIds))
             {
                 PriorityFindings.Add(card);
             }
@@ -338,8 +340,7 @@ public sealed partial class MainViewModel : IFindingActions
     }
 
     private bool PassesFilter(FindingViewModel finding, List<string> moduleIds) =>
-        Maus.Core.Reporting.FindingSearch.Matches(finding.Finding, FindingSearch)
-        && (FamilyFilterChoice.Value is not { } family || moduleIds.Exists(id => Maus.Core.Reporting.HealthScore.FamilyOf(id) == family))
+        (FamilyFilterChoice.Value is not { } family || moduleIds.Exists(id => Maus.Core.Reporting.HealthScore.FamilyOf(id) == family))
         && FindingFilterChoice.Value switch
         {
             FindingFilter.RedOnly => finding.Status == FindingStatus.Problem,

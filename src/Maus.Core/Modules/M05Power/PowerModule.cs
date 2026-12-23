@@ -130,8 +130,7 @@ public sealed class PowerModule : Fixes.IFixableModule
             findings.Add(EvaluateX3DOptimizer(context.Cim, registry));
         }
 
-        // Fixe Ryzen X3D à deux CCD : le même audit ne recommande pas « Meilleures performances », l'utilitaire du fabricant non plus.
-        findings.Add(DescribeOemUtilities(oemUtilities, laptopChoice, noAdviceOnAc || profile == PowerProfile.DesktopX3D));
+        findings.Add(DescribeOemUtilities(oemUtilities, laptopChoice));
         findings.Add(DescribeEffectiveMode(effectiveMode));
         findings.Add(DescribeModernStandby(capabilities));
         findings.Add(WakeReport.Detect(context, CallPlatform(_platform.GetWakeArmedDevices), StartupCategory, modernStandby: capabilities?.AoAc));
@@ -146,7 +145,7 @@ public sealed class PowerModule : Fixes.IFixableModule
             findings.Add(DescribeLaptopChoice(context.Preferences.LaptopPower, noAdviceOnAc, context));
         }
 
-        findings.Add(DescribeProfile(context.Hardware, profile, capabilities, context.Preferences.LaptopPower, noAdviceOnAc));
+        findings.Add(DescribeProfile(context.Hardware, profile, capabilities));
         return findings;
     }
 
@@ -691,7 +690,10 @@ public sealed class PowerModule : Fixes.IFixableModule
         return choice == LaptopPowerChoice.PerformanceEverywhere ? WithFasterModeNote(finding) : LeftToOemUtility(finding, choice, oemUtilities, powerPage);
     }
 
-    /// <summary>Décision du projet : sur un portable, l'utilisateur choisit au premier lancement ; la proposition par défaut est pré-sélectionnée.</summary>
+    /// <summary>
+    /// Décision du projet : sur un portable, l'utilisateur choisit, après le premier audit fait avec les droits administrateur ; MAUS lui propose un
+    /// réglage, sauf sur un Ryzen X3D à deux groupes de cœurs.
+    /// </summary>
     private static Finding DescribeLaptopChoice(LaptopPowerChoice choice, bool noAdviceOnAc, AuditContext context) => new()
     {
         Id = "M05.laptop-choice",
@@ -703,6 +705,7 @@ public sealed class PowerModule : Fixes.IFixableModule
             LaptopPowerChoice.Performance => T("performance sur secteur, Équilibré sur batterie"),
             LaptopPowerChoice.PerformanceEverywhere => T("performance partout"),
             LaptopPowerChoice.Battery => T("autonomie"),
+            _ when noAdviceOnAc => T("pas encore choisi"),
             _ => T("pas encore choisi (proposition par défaut : performance sur secteur, Équilibré sur batterie)"),
         },
         Expected = T("au choix de l'utilisateur"),
@@ -824,7 +827,11 @@ public sealed class PowerModule : Fixes.IFixableModule
         };
     }
 
-    private static Finding DescribeOemUtilities(IReadOnlyList<string> utilities, LaptopPowerChoice choice, bool noAdviceOnAc) => new()
+    /// <param name="choice">
+    /// Rien de choisi (toujours le cas d'un PC fixe) : aucun profil n'est conseillé, comme pour le mode d'alimentation, dit « rien à faire » ou
+    /// « au choix » sur la même page.
+    /// </param>
+    private static Finding DescribeOemUtilities(IReadOnlyList<string> utilities, LaptopPowerChoice choice) => new()
     {
         Id = "M05.oem-utility",
         Title = T("Utilitaire constructeur de gestion d'énergie"),
@@ -832,12 +839,12 @@ public sealed class PowerModule : Fixes.IFixableModule
         Status = FindingStatus.Info,
         Current = utilities.Count > 0 ? string.Join(", ", utilities) : T("aucun détecté"),
         Explanation = T("Les utilitaires des constructeurs (Armoury Crate, Lenovo Vantage, Legion Space, MSI Center, Alienware Command Center, OMEN Gaming Hub) pilotent aussi la puissance du processeur et de la carte graphique, et souvent les ventilateurs. Ils peuvent changer le mode d'alimentation de leur côté."),
-        Advice = utilities.Count == 0
-            ? null
-            : choice == LaptopPowerChoice.Battery
-                ? T("MAUS n'écrase pas leurs réglages : choisissez le profil silencieux ou économe (ou équivalent) dans l'utilitaire.")
-                : noAdviceOnAc ? T("MAUS n'écrase pas leurs réglages : choisissez dans l'utilitaire le profil qui vous convient.")
-                : T("MAUS n'écrase pas leurs réglages : choisissez le profil « Performance » (ou équivalent) dans l'utilitaire."),
+        Advice = utilities.Count == 0 ? null : choice switch
+        {
+            LaptopPowerChoice.NotChosen => T("MAUS n'écrase pas leurs réglages : choisissez dans l'utilitaire le profil qui vous convient."),
+            LaptopPowerChoice.Battery => T("MAUS n'écrase pas leurs réglages : choisissez le profil silencieux ou économe (ou équivalent) dans l'utilitaire."),
+            _ => T("MAUS n'écrase pas leurs réglages : choisissez le profil « Performance » (ou équivalent) dans l'utilitaire."),
+        },
     };
 
     private async Task<EffectivePowerMode?> ReadEffectiveModeAsync(CancellationToken cancellationToken)
@@ -911,7 +918,7 @@ public sealed class PowerModule : Fixes.IFixableModule
         Advice = T("Microcode du processeur : voir le Module 8."),
     };
 
-    private static Finding DescribeProfile(HardwareProfile hardware, PowerProfile profile, PowerCapabilities? capabilities, LaptopPowerChoice choice, bool noAdviceOnAc)
+    private static Finding DescribeProfile(HardwareProfile hardware, PowerProfile profile, PowerCapabilities? capabilities)
     {
         var current = profile switch
         {
@@ -942,9 +949,6 @@ public sealed class PowerModule : Fixes.IFixableModule
             Status = FindingStatus.Info,
             Current = current,
             Explanation = explanation,
-            Advice = profile != PowerProfile.Laptop || choice != LaptopPowerChoice.NotChosen ? null
-                : noAdviceOnAc ? T("Au premier lancement, vous choisirez vos préférences : MAUS propose « Équilibré » sur batterie, et ne recommande aucun mode sur secteur pour ce processeur.")
-                : T("Au premier lancement, vous choisirez vos préférences : MAUS propose « Meilleures performances » sur secteur et « Équilibré » sur batterie.") + " " + FasterModeNote,
         };
     }
 

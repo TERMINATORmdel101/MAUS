@@ -67,6 +67,7 @@ public partial class ModuleNamesTests
     [InlineData("Usure : 12 % ; reste : 88 %", "Usure\u00A0: 12\u00A0%\u00A0; reste\u00A0: 88\u00A0%")]
     [InlineData("Ready? Yes: 12%.", "Ready? Yes: 12%.")]
     [InlineData(@"C:\Program Files\x.exe /a", @"C:\Program Files\x.exe /a")]
+    [InlineData(@"Le dossier %ProgramData%\MAUS", @"Le dossier %ProgramData%\MAUS")] // Un chemin se recopie tel quel.
     [InlineData("Barrette 1, voir Module 8", "Barrette 1, voir Module 8")] // Lu sur le PC, peut-être : aucun mot n'est remplacé.
     public void A_sign_never_starts_a_line_alone(string text, string shown) => Assert.Equal(shown, ShownText.WithSignsKept(text));
 

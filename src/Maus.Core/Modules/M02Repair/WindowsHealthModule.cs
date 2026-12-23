@@ -90,6 +90,12 @@ public sealed partial class WindowsHealthModule : IAuditModule
     /// <summary>Arrêts forcés au bouton à partir desquels le constat passe en orange (choisi par MAUS, voir ThresholdNotes) : un seul, sans autre signe, n'est qu'une information.</summary>
     internal const int ForcedShutdownWarningCount = 2;
 
+    /// <summary>
+    /// Code de l'écran d'arrêt que Windows réserve à l'appui long sur le bouton d'alimentation (Microsoft, « Bug Check 0x1C8:
+    /// MANUALLY_INITIATED_POWER_BUTTON_HOLD ») : quelqu'un a éteint le PC, Windows n'a pas eu d'erreur.
+    /// </summary>
+    internal const long PowerButtonHoldCode = 0x1C8;
+
     private static string HardwareCategory => T("Stabilité matérielle");
     private static string CrashCategory => T("Plantages et arrêts");
     private static string DiskCategory => T("Disque");
@@ -208,17 +214,26 @@ public sealed partial class WindowsHealthModule : IAuditModule
         var shutdowns = UnexpectedShutdowns(traces);
         int? unexpectedShutdowns = kernelPower.Succeeded ? shutdowns.Count : null;
 
+        var noFatalError = wheaFatal.Succeeded && wheaFatal.Events.Count == 0;
+        var dumpsReady = volmgr.Succeeded && volmgr.Events.Count == 0;
+
+        // Un seul écran d'arrêt, celui du bouton d'alimentation, et rien d'autre : le même geste que l'arrêt forcé isolé plus bas, noté cette
+        // fois avec un code. L'accueil dit alors « rien à réparer » : l'audit n'en fait pas une panne.
+        var isolatedButtonHold = noFatalError && dumpsReady && blueScreens == 1 && crashes.LatestCode == PowerButtonHoldCode && unexpectedShutdowns == 0
+            && wheaCorrected.Succeeded && wheaCorrected.Events.Count == 0;
+        var failures = isolatedButtonHold ? 0 : crashes.BlueScreens;
+
         // Ni erreur grave ni écran bleu, journaux lus : une erreur corrigée isolée n'est qu'une information.
-        var noSevereCrash = wheaFatal.Succeeded && wheaFatal.Events.Count == 0 && blueScreens == 0;
+        var noSevereCrash = noFatalError && blueScreens == 0;
 
         // Même limite que DetectWheaCorrected : une erreur corrigée isolée, dite « rien à faire », ne demande pas de test de la mémoire.
-        var instability = wheaFatal.Events.Count > 0 || crashes.BlueScreens > 0 || wheaCorrected.Events.Count >= (noSevereCrash ? WheaCorrectedWarningCount : 1);
+        var instability = wheaFatal.Events.Count > 0 || failures > 0 || wheaCorrected.Events.Count >= (noSevereCrash ? WheaCorrectedWarningCount : 1);
 
         // Plantages déjà comptés par un constat voisin : l'indice de fiabilité, qui les résume en partie, ne les recompte pas.
         // Un arrêt forcé isolé, simple information, ne compte pas : il ne doit pas excuser un indice bas. Si Windows n'a pas pu préparer ou
         // écrire l'enregistrement d'un plantage, l'arrêt a pu suivre un écran bleu sans code : il n'est pas isolé.
-        var isolatedForcedShutdown = noSevereCrash && volmgr.Succeeded && volmgr.Events.Count == 0 && IsOneForcedShutdown(shutdowns);
-        var crashesCounted = wheaFatal.Events.Count > 0 || crashes.BlueScreens > 0 || (unexpectedShutdowns > 0 && !isolatedForcedShutdown);
+        var isolatedForcedShutdown = noSevereCrash && dumpsReady && IsOneForcedShutdown(shutdowns);
+        var crashesCounted = wheaFatal.Events.Count > 0 || failures > 0 || (unexpectedShutdowns > 0 && !isolatedForcedShutdown);
 
         // WMI d'abord : s'il ne répond pas à une question simple, chaque autre lecture attendrait à son tour, et le module entier serait
         // perdu avec les journaux déjà lus. Une réponse refusée faute de droits, elle, est une réponse.
@@ -229,7 +244,7 @@ public sealed partial class WindowsHealthModule : IAuditModule
         {
             coverage.Qualify(DetectWheaFatal(wheaFatal), LookbackDays),
             coverage.Qualify(DetectWheaCorrected(wheaCorrected, noSevereCrash), LookbackDays),
-            coverage.Qualify(DetectBlueScreens(crashes, shutdowns, kernelPower, wer, volmgr), LookbackDays),
+            coverage.Qualify(DetectBlueScreens(crashes, shutdowns, kernelPower, wer, volmgr, isolatedButtonHold), LookbackDays),
             coverage.Qualify(DetectUnexpectedShutdowns(kernelPower, shutdowns, isolatedForcedShutdown), LookbackDays),
             coverage.Qualify(RecentEvents.Detect(context, cim, blueScreens, unexpectedShutdowns, HardwareCategory), LookbackDays),
 
@@ -322,7 +337,8 @@ public sealed partial class WindowsHealthModule : IAuditModule
         };
     }
 
-    private static Finding DetectBlueScreens(CrashSummary crashes, List<EventRecordInfo> shutdowns, SystemLogQuery kernelPower, SystemLogQuery wer, SystemLogQuery volmgr)
+    /// <param name="isolatedButtonHold">Le seul écran d'arrêt est celui de l'appui long sur le bouton d'alimentation, sans autre signe d'instabilité.</param>
+    private static Finding DetectBlueScreens(CrashSummary crashes, List<EventRecordInfo> shutdowns, SystemLogQuery kernelPower, SystemLogQuery wer, SystemLogQuery volmgr, bool isolatedButtonHold)
     {
         const string id = "M02.bluescreens";
         var title = T("Écrans bleus (arrêts sur erreur système)");
@@ -371,6 +387,25 @@ public sealed partial class WindowsHealthModule : IAuditModule
         var former = crashes.FormerCount is { } formerly && formerly != crashes.BlueScreens && (formerly >= BlueScreensProblem) == (crashes.BlueScreens >= BlueScreensProblem)
             ? Describe(formerly)
             : null;
+
+        if (isolatedButtonHold)
+        {
+            // Même explication et même conseil que l'arrêt forcé noté sans code : ni pilote ni fichier de vidage à examiner.
+            return new Finding
+            {
+                Id = id,
+                Title = title,
+                Category = CrashCategory,
+                Status = FindingStatus.Info,
+                Severity = severity,
+                Current = Describe(crashes.BlueScreens),
+                FormerCurrent = former,
+                Expected = T("aucun"),
+                Explanation = ForcedShutdownExplanation,
+                Reason = ForcedShutdownReason,
+                Advice = ForcedShutdownAdvice,
+            };
+        }
 
         var advice = new List<string>();
         if (crashes.LatestCode is { } latest && HealthParsers.BugcheckHint(latest) is { } hint)
@@ -430,6 +465,16 @@ public sealed partial class WindowsHealthModule : IAuditModule
         + "ou par un matériel instable. Windows note son code d'erreur, qui oriente la recherche de la cause.");
 
     private static string RecordNextCrash => T("Pour qu'un prochain écran bleu laisse son code, vérifiez que le fichier d'échange est actif sur le disque système : voyez le constat « Fichier d'échange » du Module 1.");
+
+    private static string ForcedShutdownExplanation =>
+        T("Le PC a été éteint de force, par un appui long sur le bouton d'alimentation : Windows n'a pas pu se fermer normalement (événement Kernel-Power 41). "
+            + "On le fait en général quand le PC est figé.");
+
+    private static string ForcedShutdownReason => T("Le PC a été éteint en gardant le bouton d'alimentation appuyé : le travail non enregistré a pu être perdu.");
+
+    private static string ForcedShutdownAdvice =>
+        T("Si le PC était figé : vérifiez les températures, puis cherchez du côté de l'overclocking ou du profil mémoire (Modules 10 et 15). "
+            + "Si vous l'avez éteint exprès alors qu'il marchait : rien à réparer, mais passez plutôt par le menu Démarrer.");
 
     /// <summary>Appui long sur le bouton d'alimentation, noté par Windows avec l'arrêt.</summary>
     private static bool IsForced(EventRecordInfo shutdown) => HealthParsers.IsNonZero(shutdown.Data.GetValueOrDefault("PowerButtonTimestamp"));
@@ -495,19 +540,17 @@ public sealed partial class WindowsHealthModule : IAuditModule
             FormerCurrent = shutdowns.Count > 0 && formerly.Count > shutdowns.Count ? DescribeShutdowns(formerly) : null,
             Expected = T("aucun"),
             Explanation = onlyForced
-                ? T("Le PC a été éteint de force, par un appui long sur le bouton d'alimentation : Windows n'a pas pu se fermer normalement (événement Kernel-Power 41). "
-                    + "On le fait en général quand le PC est figé.")
+                ? ForcedShutdownExplanation
                 : T("Un arrêt brutal, c'est un PC qui s'éteint ou redémarre sans que Windows se ferme normalement (événement Kernel-Power 41). Sans code d'erreur ni appui long noté, "
                     + "Windows n'en donne pas la cause. D'après Microsoft, ce peut être une coupure de courant, une alimentation trop faible "
                     + "ou défaillante, ou un PC figé éteint de force ; Microsoft conseille aussi de vérifier l'overclocking, la mémoire et la surchauffe."),
             Reason = onlyForced
-                ? T("Le PC a été éteint en gardant le bouton d'alimentation appuyé : le travail non enregistré a pu être perdu.")
+                ? ForcedShutdownReason
                 : T("Un arrêt brutal peut faire perdre le travail en cours, et peut venir d'un problème d'alimentation, de chaleur ou de mémoire."),
             Advice = shutdowns.Count == 0
                 ? null
                 : onlyForced
-                ? T("Si le PC était figé : vérifiez les températures, puis cherchez du côté de l'overclocking ou du profil mémoire (Modules 10 et 15). "
-                    + "Si vous l'avez éteint exprès alors qu'il marchait : rien à réparer, mais passez plutôt par le menu Démarrer.")
+                ? ForcedShutdownAdvice
                 : T("Si le PC s'éteint seul : vérifiez le bloc d'alimentation, la multiprise et les températures. "
                     + "S'il se fige avant l'arrêt : cherchez du côté de l'overclocking ou du profil mémoire (Modules 10 et 15)."),
         };

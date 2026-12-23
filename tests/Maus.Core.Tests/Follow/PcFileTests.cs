@@ -131,6 +131,21 @@ public class PcFileTests
         Assert.Equal(detected == false, text.Contains("aucune annoncée", StringComparison.Ordinal));
     }
 
+    /// <summary>L'onduleur d'un PC fixe n'est pas la batterie de ce PC : un acheteur n'a pas à lire « capacité non lue ».</summary>
+    [Fact]
+    public void A_backup_power_unit_is_not_the_battery_of_the_pc()
+    {
+        var disk = new DiskIdentity("Disque d'essai", "SATA", "SSD", null, null, null, null, null);
+        string Text(bool ups) => PcFile.Build(new PcFileInput { At = At, Inventory = Inventory([disk]), BatteryDetected = true, BatteryIsProbablyUps = ups }, Privacy()).ToText();
+
+        Assert.Contains("Windows annonce une batterie", Text(ups: false), StringComparison.Ordinal);
+        Assert.DoesNotContain("batterie", Text(ups: true), StringComparison.OrdinalIgnoreCase);
+
+        // Un PC fixe sans rien de branché garde sa ligne : elle répond à la question d'un acheteur.
+        var none = PcFile.Build(new PcFileInput { At = At, Inventory = Inventory([disk]), BatteryDetected = false, BatteryIsProbablyUps = true }, Privacy()).ToText();
+        Assert.Contains("aucune annoncée par Windows", none, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void With_rights_what_was_not_read_does_not_blame_the_rights()
     {
@@ -196,13 +211,19 @@ public class PcFileTests
     }
 
     [Fact]
-    public void A_check_that_could_not_be_read_stays_not_read()
+    public void A_check_that_was_not_fully_read_is_never_called_unread_or_healthy()
     {
-        var audit = new AuditSnapshot(At, "1", 80, [new("M11.disk-reliability", "M11", "Usure des disques", FindingStatus.Unknown), new("M11.disk-setup", "M11", "Disques non montrés", FindingStatus.Info)]);
+        var audit = new AuditSnapshot(At, "1", 80, 
+        [
+            new("M11.disk-reliability", "M11", "Usure des disques", FindingStatus.Unknown),
+            new("M11.disk-0-reliability", "M11", "Usure du disque Essai", FindingStatus.Unknown, "31 °C · erreurs de lecture : non lues"),
+            new("M11.disk-setup", "M11", "Disques non montrés", FindingStatus.Info),
+        ]);
 
         var text = PcFile.Build(Input() with { Audits = [audit] }, Privacy()).ToText();
 
-        Assert.Contains("Usure des disques : non lu", text, StringComparison.Ordinal);
+        Assert.Contains("Usure des disques : Indéterminé", text, StringComparison.Ordinal);
+        Assert.Contains("Usure du disque Essai : 31 °C · erreurs de lecture : non lues", text, StringComparison.Ordinal);
 
         // Un disque absent de l'Explorateur ne dit rien de sa santé.
         Assert.DoesNotContain("Disques non montrés", text, StringComparison.Ordinal);

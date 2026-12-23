@@ -120,13 +120,14 @@ public static class WindowsUndid
             var state = kept.Count > 0 ? Judge(kept, lastAudit, plan, accountSid).State
                 : lastAudit is null || fix.Max(w => w.UndoneAt) > lastAudit.At ? FixHoldState.NotInPlace
                 : Judge([.. fix], lastAudit, plan, accountSid).State;
-            var latest = kept.MaxBy(w => w.AppliedOn);
+            var latest = (kept.Count > 0 ? kept : [.. fix]).MaxBy(w => w.AppliedOn)!;
             foreach (var written in fix)
             {
-                // Posée un jour, retirée un autre sous le même identifiant (stratégie d'enregistrement des jeux) : l'une est en place quand l'autre ne l'est plus.
-                var opposite = written.UndoneAt is null && written.Entry.ChangeId == RecordingPolicyId && written.Entry.After is null != latest!.Entry.After is null;
+                // Posée un jour, retirée un autre sous le même identifiant (stratégie d'enregistrement des jeux) : l'une est en place quand l'autre
+                // ne l'est plus. Annulée par la personne dans une autre séance, elle ne redevient pas « en place » par ce seul calcul.
+                var opposite = written.Entry.ChangeId == RecordingPolicyId && written.Entry.After is null != latest.Entry.After is null;
                 states[(written.Session.Id, written.Entry.ChangeId)] = !opposite || state == FixHoldState.NotChecked ? state
-                    : state == FixHoldState.InPlace ? FixHoldState.NotInPlace : FixHoldState.InPlace;
+                    : state == FixHoldState.InPlace || written.UndoneAt is not null ? FixHoldState.NotInPlace : FixHoldState.InPlace;
             }
         }
 

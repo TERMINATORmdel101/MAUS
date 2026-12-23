@@ -49,6 +49,9 @@ public enum NotComparableReason
 
     /// <summary>Un autre appareil (écran, disque, carte graphique) occupe la même place dans les deux audits : son verdict n'est pas comparé.</summary>
     OtherDevice,
+
+    /// <summary>Un refus de pilote moins grave ou plus signalé : Windows n'en garde la trace qu'un temps, ce n'est pas la preuve d'un pilote remplacé.</summary>
+    ShortLog,
 }
 
 /// <summary>
@@ -396,6 +399,10 @@ public static partial class WhatChanged
             NoteMissingModules(older, newer);
             NoteMissingModules(newer, older);
             NoteUndetermined();
+            if (AuditComparison.DriverRefusalLeftAside(older, newer) is { } refusal)
+            {
+                _notes.Add(new(ChangeFamily.Finding, NotComparableReason.ShortLog, refusal.Title, newer.At, Side: ChangeType.Changed));
+            }
 
             var indexes = between.Select(s => (Snapshot: s, Findings: Index(s), Modules: s.Findings.Select(f => f.ModuleId).ToHashSet(StringComparer.Ordinal))).ToList();
             foreach (var change in AuditComparison.Compare(older, newer))
