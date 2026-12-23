@@ -6,10 +6,10 @@
 Texture2D<float2> WaterGrid : register(t14);    // hauteur d'eau (m), vitesse d'écoulement (m/s)
 Texture2D<float2> RippleField : register(t15);  // pentes de la surface (dh/dx, dh/dz), carte torique, cinq niveaux
 
-// Repli sans processeur, hors de la grille, ou avant le premier résultat : les flaques restent là, immobiles.
+// Repli sans processeur, hors de la grille, ou avant le premier résultat : quelques flaques, immobiles, pas une rue inondée.
 float ProceduralWaterDepth(float2 xz)
 {
-    return max(Fbm(float3(xz * 0.22, 1.7), 3) - 0.06, 0.0) * 0.05;
+    return max(Fbm(float3(xz * 0.22, 1.7), 3) - 0.16, 0.0) * 0.02;
 }
 
 // Hauteur d'eau en mètres. Pas de couture entre la grille et le repli : au bout de la rue, le fondu prend les 8 derniers mètres de la grille ;
@@ -33,8 +33,8 @@ float WaterDepth(float2 xz)
     return grid >= 1.0 ? depth : lerp(ProceduralWaterDepth(xz), depth, grid);
 }
 
-// Seuils de l'eau vue (mètres). Sous une grosse averse, la grille du processeur porte une nappe de 0,1 à 0,5 mm presque partout et
-// plusieurs millimètres dans les creux : une flaque commence là où la nappe dépasse le grain du bitume. En dessous, une bordure
+// Seuils de l'eau vue (mètres). La grille du processeur ne compte que l'eau au-dessus du grain du bitume : rien, ou moins de 0,25 mm, sur
+// presque toute la rue ; plusieurs millimètres dans les caniveaux et les creux. Une flaque commence à 0,25 mm. En dessous, une bordure
 // saturée d'eau, plus lisse que le bitume mouillé.
 static const float PuddleStart = 0.00025;
 static const float PuddleFull = 0.0007;
@@ -89,7 +89,7 @@ float RippleWindowWeight(float2 xz)
 
 // Une couche d'anneaux de pluie : un impact par case et par cycle, à une place nouvelle à chaque cycle. Rend la pente (xy) et
 // l'agitation que le pixel ne peut plus montrer (z, de 0 à 1), à changer en rugosité. cell : côté d'une case (m) ; footprint : taille
-// du pixel au sol en travers du regard (m) : un anneau aplati par la perspective reste lisible en largeur bien plus loin qu'en hauteur.
+// du pixel au sol (m), moyenne géométrique de son petit et de son grand côté (MatWaterNormal) : plus fin que lui, un anneau ne se dessine plus.
 float3 RainRingLayer(float2 xz, float time, float cell, float salt, float footprint)
 {
     float2 q = xz / cell;

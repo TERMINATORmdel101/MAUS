@@ -8,11 +8,11 @@ namespace Maus.Bench.Scenes.Ville;
 /// <summary>
 /// Pluie : gouttes calculées par la carte d'après le temps seul, éclairées par les vraies sources selon l'angle de vue, nettes à la mise
 /// au point et floues près de l'objectif ; voiles en profondeur ; éclaboussures sur tout ce qui regarde le ciel ; gouttes et rideaux d'eau
-/// qui tombent des stores, des balcons, des enseignes et des corniches ; anneaux dans les flaques, ruissellement. Près de la caméra, les
-/// anneaux sont les ondulations du processeur, issues de tous ses
-/// impacts (lues par ville_water.hlsli), et une partie de ses impacts publiés (<see cref="VilleCpuFrame"/>) fait des couronnes. Plus loin,
-/// hors de la fenêtre des ondulations, des impacts tirés par la carte font les anneaux et les couronnes. Sans processeur, ces derniers
-/// prennent tout : l'image reste juste.
+/// qui tombent des stores, des balcons, des enseignes et des corniches ; anneaux dans les flaques proches, pétillement du sol, filets sur
+/// les façades. Près de la caméra, les anneaux sont les ondulations du processeur, issues de tous ses impacts (lues par
+/// ville_water.hlsli), et une partie de ses impacts publiés (<see cref="VilleCpuFrame"/>) fait des couronnes. Hors de la fenêtre des
+/// ondulations, les anneaux sont procéduraux (RainRingSlope) et des impacts tirés par la carte font les couronnes. Sans processeur, ces
+/// derniers font aussi les anneaux des flaques, à moins de 16 m : l'image reste juste.
 /// </summary>
 internal sealed class VilleRain : IVilleModule, IVilleCompute, IVilleOverlay
 {
@@ -23,10 +23,6 @@ internal sealed class VilleRain : IVilleModule, IVilleCompute, IVilleOverlay
 
     // Durée de vie supposée d'un impact publié : VilleCpuFrame ne donne que l'âge, de 0 à 1.
     private const float CpuImpactLife = 0.35f;
-
-    // Force des anneaux du processeur dans l'image. La passe 6 déforme déjà le reflet du sol par les mêmes ondulations : 0,4 pour ne pas
-    // compter la déformation deux fois.
-    private const float RippleStrength = 0.4f;
 
     // Demi-pose pour la pluie : la longueur d'une strie est le chemin de la goutte pendant la pose de la caméra (1/48 s), 15 à 20 cm à
     // la vitesse limite. Plus longue, la pluie fait des aiguilles qui rayent l'image.
@@ -206,19 +202,21 @@ internal sealed class VilleRain : IVilleModule, IVilleCompute, IVilleOverlay
         cmd.SetTexture(8, depth);
         cmd.SetTexture(0, _shelter);
         cmd.SetPipeline(_runoff!);
-        frame.SetModuleConstants(new Vector4(1f, RippleStrength, FizzStrength, 0f));
+        frame.SetModuleConstants(new Vector4(1f, FizzStrength, 0f, 0f));
         if (!Removed.Contains("ruissellement"))
         {
             cmd.Draw(3);
         }
 
-        // Anneaux dans les flaques : ce sont eux, plus que les couronnes, qui disent qu'il pleut sur l'eau. Ils cassent les reflets.
+        // Anneaux dans les flaques : ce sont eux, plus que les couronnes, qui disent qu'il pleut sur l'eau. Ils cassent les reflets. Avec les
+        // impacts du processeur, ceux que tire la carte n'en font pas : ils tomberaient tous dans sa fenêtre, ou trop loin pour se voir.
         if (!Removed.Contains("anneaux"))
         {
             cmd.SetPipeline(_rings!);
             cmd.SetBuffer(0, _hitBuffer);
-            frame.SetModuleConstants(new Vector4(0.7f, 1.1f, _hits, 0f));
-            cmd.Draw(6, _hits + _drips);
+            var first = cpuHits > 0 ? _hits : 0;
+            frame.SetModuleConstants(new Vector4(0.7f, 1.1f, _hits, first));
+            cmd.Draw(6, _hits + _drips - first);
             if (cpuHits > 0)
             {
                 cmd.SetBuffer(0, _impacts);

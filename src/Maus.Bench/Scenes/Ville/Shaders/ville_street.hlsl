@@ -103,6 +103,45 @@ void StreetFixtures(inout VilleMaterial m, float2 p)
     }
 }
 
+// Sol tiédi autour d'une bouche qui fume (VilleStreet.WarmSpots : x, z, rayon sec en mètres dans Module0 à Module3) : la chaleur sort avec
+// la vapeur et l'eau n'y tient pas. 1 contre la bouche, puis un long fondu jusqu'au sol mouillé ; trois bruits le déchirent, jamais un rond.
+// Rien en mode léger, qui n'a pas de vapeur.
+static const float WarmStart = 0.4;
+static const float WarmEnd = 1.5;
+static const float WarmTorn = 0.9;
+
+float StreetWarmth(float2 p)
+{
+#ifdef MAUS_LIGHT
+    return 0.0;
+#else
+    float4 spots[4] = { Module0, Module1, Module2, Module3 };
+    float nearest = 1000.0;
+    [unroll]
+    for (int i = 0; i < 4; i++)
+    {
+        if (spots[i].z > 0.0)
+        {
+            nearest = min(nearest, length((p - spots[i].xy) * float2(1.0, 0.82)) / spots[i].z);
+        }
+    }
+
+    // Presque toute la rue est loin d'une bouche : ses bruits ne sont lus que là où ils peuvent changer quelque chose.
+    float2 dx = ddx(p);
+    float2 dy = ddy(p);
+    [branch]
+    if (nearest > WarmEnd + 0.5 * WarmTorn)
+    {
+        return 0.0;
+    }
+
+    float torn = MatConcreteMap.SampleGrad(AnisoWrap, p / 4.7 + 0.19, dx / 4.7, dy / 4.7).a * 0.6
+        + MatConcreteMap.SampleGrad(AnisoWrap, p / 1.3 + 0.43, dx / 1.3, dy / 1.3).a * 0.25
+        + MatConcreteMap.SampleGrad(AnisoWrap, p / 0.41 + 0.67, dx / 0.41, dy / 0.41).a * 0.15;
+    return 1.0 - smoothstep(WarmStart, WarmEnd, nearest + (torn - 0.5) * WarmTorn);
+#endif
+}
+
 GBufferOut OpaquePS(BoxPixel input)
 {
     if (input.Normal.y < 0.5)
@@ -111,14 +150,15 @@ GBufferOut OpaquePS(BoxPixel input)
         return PackMaterial(side, input.World);
     }
 
+    float warmth = StreetWarmth(input.World.xz);
     if (input.Seed > 0.5)
     {
-        VilleMaterial walk = MatSidewalk(input.World, Time);
+        VilleMaterial walk = MatSidewalk(input.World, Time, warmth);
         return MatPackGround(walk, input.World, saturate(walk.Wet * 2.0 - 1.0));
     }
 
-    VilleMaterial m = MatAsphaltPainted(input.World, Time, StreetPaint(input.World.xz), StreetChannel(input.World.xz));
-    float flood = PuddleAmount(WaterDepth(input.World.xz));
+    VilleMaterial m = MatAsphaltPainted(input.World, Time, StreetPaint(input.World.xz), StreetChannel(input.World.xz), warmth);
+    float flood = PuddleAmount(WaterDepth(input.World.xz)) * (1.0 - warmth);
     StreetFixtures(m, input.World.xz);
     return MatPackGround(m, input.World, flood);
 }

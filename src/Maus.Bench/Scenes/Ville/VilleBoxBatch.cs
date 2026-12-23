@@ -33,7 +33,8 @@ internal sealed class VilleBoxBatch : IDisposable
         _shadow = device.CreatePipeline(VilleLoad.Shadow(name + " : ombres", vs, layout));
     }
 
-    public void DrawOpaque(VilleFrame frame) => Draw(frame, _opaque);
+    /// <param name="constants">Constantes du module, quatre au plus (Module0 à Module3).</param>
+    public void DrawOpaque(VilleFrame frame, ReadOnlySpan<Vector4> constants = default) => Draw(frame, _opaque, constants);
 
     /// <summary>Passe 2 : la matrice de la lumière est déjà en b0 (voir <see cref="IVilleShadowSource"/>).</summary>
     public void DrawShadow(VilleFrame frame) => Draw(frame, _shadow);
@@ -46,11 +47,13 @@ internal sealed class VilleBoxBatch : IDisposable
         _shadow.Dispose();
     }
 
-    private void Draw(VilleFrame frame, IPipeline pipeline)
+    private void Draw(VilleFrame frame, IPipeline pipeline, ReadOnlySpan<Vector4> constants = default)
     {
+        Span<Vector4> module = stackalloc Vector4[4];
+        constants.CopyTo(module);
         var cmd = frame.Commands;
         cmd.SetPipeline(pipeline);
-        frame.SetModuleConstants();
+        frame.SetModuleConstants(module[0], module[1], module[2], module[3]);
         cmd.SetBuffer(0, _instances);
         _mesh.Bind(cmd);
         cmd.DrawIndexed(_mesh.IndexCount, _count);

@@ -287,7 +287,7 @@ C'est la partie qui décide de l'image.
 | Surface | Rugosité | Reflet |
 |---|---|---|
 | Flaque calme | 0,04 à 0,08 | Presque net : le texte d'une enseigne reste lisible |
-| Flaque agitée, film d'eau | 0,08 à 0,15 | Déformé par les ondulations, traînée courte |
+| Flaque agitée, film d'eau | 0,08 à 0,15, jusqu'à 0,18 au loin | Déformé par les ondulations, traînée courte |
 | Bitume mouillé | 0,15 à 0,35 | Traînée verticale : 4 à 12 % de la hauteur de l'image, un huitième de large au plus |
 | Bitume humide | 0,35 à 0,6 | Longue trace faible, sans forme |
 | Sec | au-dessus de 0,6 | Rien |
@@ -300,6 +300,13 @@ C'est la partie qui décide de l'image.
   projette le symétrique du point. C'est exact pour la chaussée ; pour le trottoir, l'erreur ne vient que de la distance lue.
 - **Mouvement** : celui d'un reflet n'est pas celui du sol. La passe 6 ajoute au mouvement l'écart vers le point reflété, à
   proportion de la part du reflet dans la lumière du pixel.
+- **L'eau suit la pente** : la chaussée est bombée (2,2 %) et le trottoir penche vers sa bordure ; tous deux s'égouttent. L'eau
+  libre reste dans un filet de 30 cm au pied des bordures, dans quelques ornières usées et quelques dalles affaissées. Le reste
+  est mouillé, pas noyé. Autour des bouches qui fument (`VilleStreet.WarmSpots`), bitume et dalles sont presque secs.
+- **Seul le reflet bouge** : les rides inclinent la normale de l'eau et, sur le bitume et les dalles mouillés, le rayon réfléchi
+  (`RippledNormal`). Les anneaux de `RingPS` déplacent l'image dans une flaque seulement, à moins de 16 m. Déplacer le sol lui-même
+  (marquages, bordures, pieds des poteaux) le montre comme sous une eau profonde : la rue a l'air inondée. Au loin, une ride plus
+  fine qu'un pixel élargit le reflet, elle ne se dessine pas.
 
 Champs d'eau, publiés par le processeur dans chaque `VilleCpuFrame` (tailles dans `VilleWaterSpec`) :
 
@@ -356,8 +363,8 @@ Fonctionnement :
 - **Impacts** : 40 000 dans un carré de 16 m devant la caméra, posés sur ce qu'ils touchent (`VisibleTop`), 16 000 dans la rue et
   la ruelle, et ceux du processeur. Couronnes de 0,8 à 5 cm, 0,14 s, 45 % montrées ; leur lumière est d'abord le reflet que l'eau
   renvoie à cet endroit. Pétillement par cases de 4 cm (`ImpactFizz`).
-- Anneaux, ruissellement, voiles, rideaux d'eau sous les stores, gouttes des bords. Il ne pleut pas sous ce qui dépasse des
-  façades (carte des abris).
+- Anneaux des flaques proches, filets sur les façades, voiles, rideaux d'eau sous les stores, gouttes des bords. Il ne pleut pas
+  sous ce qui dépasse des façades (carte des abris).
 - Pas de gouttes sur l'objectif : la mise au point est sur la rue, une vraie goutte sur le verre ne serait qu'une tache floue.
 
 ## Brume, vapeur et ruelle (`VilleAtmosphere`)
@@ -420,8 +427,13 @@ Sol et reflets :
   travers à ± 1 écart type les doublaient aussi : il en faut quatre.
 - La largeur donnée par l'angle du regard faisait des enseignes proches de larges taches : un huitième de la longueur au plus.
 - Sans bord de garde, les traînées du bas de l'image et les vitres du bord s'arrêtaient net.
-- Une même source ne doit pas briller deux fois : passe 5 et passe 6 (`WetSpecular`), rides en passe 6 et en passe 8
-  (`RippleStrength` 0,4). Mais la brillance réduite ne vaut que pour le sol : appliquée partout, elle éteignait murs et tôles.
+- Une même source ne doit pas briller deux fois : passe 5 et passe 6 (`WetSpecular`). Mais la brillance réduite ne vaut que pour
+  le sol : appliquée partout, elle éteignait murs et tôles.
+- Des rides lues en passe 8 dans l'image déjà éclairée déplaçaient aussi les marquages, les bordures et les pieds des poteaux : la
+  rue semblait sous une eau profonde. Elles n'inclinent plus que le reflet (passe 6) ; au sol, la passe 8 ne garde que le
+  pétillement et les anneaux des flaques.
+- Une zone sèche sans aucun reflet, au milieu de la traînée des phares, passe pour un trou dans la route : de loin, où le regard
+  rase le sol, le reflet y baisse moins (`MatDry`), et le bitume sec garde un reflet large et terne.
 - Sans la correction du trottoir, le reflet se décale de 28 cm, environ 27 pixels à 20 m en 1440p (calcul).
 
 Pluie :

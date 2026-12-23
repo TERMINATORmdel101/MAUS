@@ -165,7 +165,8 @@ internal static class VilleRainAssets
     }
 
     /// <summary>
-    /// Tuile d'eau, raccordée sur ses bords : pente du bruit (rg), bruit large (b), bruit fin (a), avec ses niveaux de détail.
+    /// Tuile d'eau, raccordée sur ses bords : pente du bruit (rg), bruit large (b), bruit fin (a), avec ses niveaux de détail. Lus : r, qui
+    /// fait serpenter les filets des façades, et b, qui module les rideaux de pluie.
     /// </summary>
     public static ITexture CreateFlowTile(IGpuDevice device)
     {

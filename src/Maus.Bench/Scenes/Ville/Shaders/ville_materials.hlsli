@@ -37,6 +37,8 @@ static const float MatCrackTile = 12.0;
 static const float2 MatStreetSize = float2(16.0, 580.0);
 static const float MatStreetStartZ = -60.0;
 static const float MatRoadHalf = 4.5;   // VilleLayout.RoadHalfWidth : bord de la chaussée, pied de la bordure
+static const float MatGutterWidth = 0.3;  // caniveau contre la bordure (m) : VilleCpuGround.GutterWidth
+static const float MatSlabSize = 1.2;     // côté d'une dalle du trottoir (m) : VilleCpuGround.SlabSize
 static const float MatCrackRange = 0.06;
 
 struct VilleMaterial
@@ -357,11 +359,11 @@ float MatSlabChip(float2 p, float edge, float3 r, float pixel)
 // pores du béton et gravillons mis à nu.
 float MatSlabDepth(float2 p, float pixel, float4 k)
 {
-    float2 slabs = p / 1.2;
+    float2 slabs = p / MatSlabSize;
     float2 id = floor(slabs);
     float2 f = frac(slabs);
     float3 r = Hash33(float3(id, 5.0));
-    float2 toEdge = min(f, 1.0 - f) * 1.2;
+    float2 toEdge = min(f, 1.0 - f) * MatSlabSize;
     float edge = min(toEdge.x, toEdge.y);
     float joint = 1.0 - smoothstep(0.003, 0.01 + pixel, edge);
     float lean = dot(f - 0.5, r.xy - 0.5) * 0.012 + r.z * r.z * 0.006;
@@ -958,12 +960,21 @@ float MatGroundFootprint(float3 world)
 float3 MatWaterNormal(float2 p, float3 world, float time, float depth, float4 grad, out float roughness)
 {
     float distance = length(CameraPos - world);
-    float footprint = sqrt(min(dot(grad.xy, grad.xy), dot(grad.zw, grad.zw)));
+
+    // Taille du pixel au sol, entre son petit côté et le grand, que le regard rasant allonge. Mesurée au petit côté seul, elle laissait des
+    // anneaux bien plus fins qu'un pixel en hauteur : les flaques lointaines se couvraient de vaguelettes en bandes, comme un canal. Les
+    // ondes du processeur s'effacent de 8 à 17 m en 1440p (plus près en 1080p, plus loin en 4K) : le bord de leur fenêtre, vers 17 m, ne fait
+    // plus de trait en travers de l'eau.
+    float footprint = sqrt(length(grad.xy) * length(grad.zw));
+    float readable = saturate(1.5 - footprint / 0.015);
     float live = RippleWindowWeight(p) * RippleLive(depth);
     float3 rings = RainRingSlope(p, time, footprint);
-    float2 slope = RippleSlopeAniso(p, grad.xy, grad.zw) + rings.xy * (1.0 - live) * Weather.x;
-    float agitation = rings.z * (1.0 - live) + saturate(length(slope) * 2.0) * 0.3;
-    roughness = 0.035 + Weather.x * (0.01 + 0.045 * saturate(agitation)) + saturate((distance - 8.0) / 60.0) * 0.04;
+    float2 slope = RippleSlopeAniso(p, grad.xy, grad.zw) * readable + rings.xy * (1.0 - live) * Weather.x;
+    // Ce que le pixel ne montre plus étale le reflet autant que les rides visibles le hachent : sans cela, l'eau redevenait un miroir calme
+    // d'un seul coup, à la distance où les rides s'effacent.
+    float hidden = lerp(1.0 - readable, rings.z, 1.0 - live);
+    float agitation = hidden + saturate(length(slope) * 2.0) * 0.3;
+    roughness = 0.035 + Weather.x * (0.01 + 0.045 * saturate(agitation) + 0.05 * hidden) + saturate((distance - 8.0) / 60.0) * 0.04;
     return normalize(float3(-slope.x, 1.0, -slope.y));
 }
 
@@ -976,8 +987,9 @@ float2 MatFlowSlope(float2 p, float time, float speed, float downstream)
     float cycle = frac(time / period);
     float2 flowA = float2(0.0, downstream * speed * period * cycle);
     float2 flowB = float2(0.0, downstream * speed * period * frac(cycle + 0.5));
-    float2 coarse = float2(1.0 / 0.55, 1.0 / 1.9);
-    float2 fine = float2(1.0 / 0.17, 1.0 / 0.62);
+    // Le grain lu (180 cailloux par carreau) donne des rides de 4 cm sur 30 et de 1,5 cm sur 10.
+    float2 coarse = float2(1.0 / 7.0, 1.0 / 54.0);
+    float2 fine = float2(1.0 / 2.7, 1.0 / 18.0);
     float2 a = MatAsphaltMap.Sample(AnisoWrap, (p - flowA) * coarse).rg + MatAsphaltMap.Sample(AnisoWrap, (p - flowA * 1.35) * fine + 0.41).rg * 0.6;
     float2 b = MatAsphaltMap.Sample(AnisoWrap, (p - flowB) * coarse + 0.53).rg + MatAsphaltMap.Sample(AnisoWrap, (p - flowB * 1.35) * fine + 0.17).rg * 0.6;
     float2 slope = (lerp(a, b, abs(cycle - 0.5) * 2.0) - 0.8) * 1.25;
@@ -992,14 +1004,31 @@ float2 MatTurnedSlope(float2 packed)
     return float2(-xy.y, xy.x);
 }
 
+// Ce qui reste d'eau près d'une bouche chaude (warmth, 1 contre elle, 0 loin d'elle). Le sol sèche dans l'ordre d'un vrai : l'eau libre part
+// d'abord (standing), puis le film, qui fait le reflet (wet), et en dernier l'humidité des pores, qui le rend sombre et lisse (soaked). Le
+// reflet s'éteint par proportions égales : baissé en ligne droite, celui des phares, bien plus clair que l'écran, restait blanc jusqu'au
+// bout et s'arrêtait net. De loin, le regard rase le sol et même un bitume sec renvoie les phares : le reflet y baisse moins, sinon la zone
+// sèche fait un trou noir dans la traînée.
+void MatDry(float3 world, float warmth, out float wet, out float soaked, out float standing)
+{
+    float dry = warmth * lerp(1.0, 0.4, smoothstep(9.0, 26.0, length(world - CameraPos)));
+    wet = Weather.y * exp(-3.4 * dry);
+    soaked = Weather.y * (1.0 - 0.9 * smoothstep(0.2, 0.9, dry));
+    standing = 1.0 - smoothstep(0.1, 0.5, dry);
+}
+
 // Asphalte mouillé. paint : marquage au sol (rgb = albédo, a = couverture), posé sur l'asphalte et moins poreux que lui.
 // Rien n'est uniforme : grain à deux lectures, nuages de 23 m, plaques de 4 m, taches de 1 m, bandes polies par les pneus, rapiéçages neufs
 // ou vieux, taches d'huile, joints de goudron, fissures. Le film d'eau suit ces variations : le sol porte des reflets flous et inégaux,
 // pas un miroir ; les flaques seules restent presque nettes, avec un passage progressif par une bordure saturée d'eau. channel : x = sens
 // du courant dans le caniveau, le long de z (+1 ou -1), vers la grille la plus proche ; y = 1 là où il y a un caniveau (pas dans les
-// carrefours).
-VilleMaterial MatAsphaltPainted(float3 world, float time, float4 paint, float2 channel)
+// carrefours). warmth : 1 contre une bouche qui fume, dont la chaleur sèche le sol, 0 loin d'elle.
+VilleMaterial MatAsphaltPainted(float3 world, float time, float4 paint, float2 channel, float warmth)
 {
+    float wet;
+    float soaked;
+    float standing;
+    MatDry(world, warmth, wet, soaked, standing);
     float2 p = world.xz;
     float4 grad = float4(ddx(p), ddy(p));
     float4 plan = MatStreetMap.Sample(AnisoWrap, MatStreetUV(p));
@@ -1015,7 +1044,7 @@ VilleMaterial MatAsphaltPainted(float3 world, float time, float4 paint, float2 c
 
     // Le relief : granulats, fissures ouvertes, nids-de-poule. Rien sous une flaque, dont la surface est celle de l'eau. Un nid à portée
     // demande une marche plus profonde.
-    float drowned = PuddleAmount(WaterDepth(p));
+    float drowned = PuddleAmount(WaterDepth(p) * standing);
     float pothole = MatPotholeNear(p, 0.5);
     float4 k = float4(mixB, pothole, (1.0 - patched) * (1.0 - sealed), smoothstep(0.66, 0.8, zone) * (1.0 - patched));
     MatRelief relief = MatParallax(RELIEF_KIND_ASPHALT, f, world, pothole > 0.0 ? 0.075 : 0.012, k, 1.0 - drowned);
@@ -1023,7 +1052,7 @@ VilleMaterial MatAsphaltPainted(float3 world, float time, float4 paint, float2 c
     p = world.xz;
     float2 hole = pothole > 0.0 ? MatPothole(p) : 0.0;
     float inHole = saturate(hole.x / 0.012);
-    float holeWater = hole.y > 0.0 ? smoothstep(hole.x - hole.y - 0.0015, hole.x - hole.y - 0.0003, relief.Depth) * inHole * relief.Detail : 0.0;
+    float holeWater = hole.y > 0.0 ? smoothstep(hole.x - hole.y - 0.0015, hole.x - hole.y - 0.0003, relief.Depth) * inHole * relief.Detail * standing : 0.0;
 
     float2 uv = p / MatAsphaltTile;
     float4 grainA = MatAsphaltMap.Sample(AnisoWrap, uv);
@@ -1063,11 +1092,11 @@ VilleMaterial MatAsphaltPainted(float3 world, float time, float4 paint, float2 c
     VilleMaterial m;
     m.Albedo = lerp(albedo, paint.rgb * (0.72 + 0.28 * grain.b) * lerp(0.8, 1.05, medium), paint.a);
     m.Roughness = saturate(lerp(0.9, 0.74, grain.a) - 0.18 * polished + (large - 0.5) * 0.16);
-    float2 xy = slopeXY * lerp(1.0, 0.6, Weather.y);
+    float2 xy = slopeXY * lerp(1.0, 0.6, soaked);
     float3 textured = normalize(f.Along * xy.x + f.Up * xy.y + f.N * sqrt(saturate(1.0 - dot(xy, xy))));
     // Le relief : l'eau de pluie remplit le liant entre les granulats (normale de l'eau, plate), les granulats percent et accrochent la
     // lumière rasante ; le sable fin de près.
-    float filled = smoothstep(0.0035, 0.0055, relief.Depth) * Weather.y * (1.0 - inHole);
+    float filled = smoothstep(0.0035, 0.0055, relief.Depth) * wet * (1.0 - inHole);
     m.Normal = MatReliefNormal(f, relief, textured);
     m.Normal = normalize(lerp(m.Normal, f.N, filled * 0.75 * relief.Detail));
     m.Normal = MatLayerNormal(m.Normal, f, MatAsphaltMap.Sample(AnisoWrap, uv * 4.7 + 0.61).rg, 0.25 * MatFineSeen(relief.Pixel, 0.0011) * (1.0 - filled));
@@ -1083,8 +1112,8 @@ VilleMaterial MatAsphaltPainted(float3 world, float time, float4 paint, float2 c
     // selon l'endroit, et y court.
     float curb = MatRoadHalf - ax;
     float streamWidth = lerp(0.1, 0.28, MatConcreteMap.SampleLevel(AnisoWrap, float2(0.37, p.y / 6.0), 2.0).a);
-    float stream = smoothstep(streamWidth, streamWidth * 0.55, curb) * step(0.0, curb) * channel.y * Weather.y;
-    float depth = max(WaterDepth(p), stream * PuddleFull * 1.5) - (grain.b - 0.45) * 0.0005 * near;
+    float stream = smoothstep(streamWidth, streamWidth * 0.55, curb) * step(0.0, curb) * channel.y * wet;
+    float depth = max(WaterDepth(p), stream * PuddleFull * 1.5) * standing - (grain.b - 0.45) * 0.0005 * near;
     depth = max(depth, holeWater * PuddleFull * 2.0);
     float flood = PuddleAmount(depth);
     float shore = ShoreAmount(depth);
@@ -1096,11 +1125,14 @@ VilleMaterial MatAsphaltPainted(float3 world, float time, float4 paint, float2 c
     filmRoughness += -0.1 * polished - 0.08 * oil - 0.06 * patched * (1.0 - plan.b) + 0.05 * verge;
     filmRoughness += smoothstep(0.45, 0.8, grain.b) * 0.16 * near;
     filmRoughness = lerp(clamp(filmRoughness, 0.2, 0.5), 0.13, shore);
-    MatDampen(m, Weather.y * (0.88 + 0.12 * shore), lerp(0.75, 0.25, paint.a), lerp(filmRoughness, min(filmRoughness, 0.22), paint.a));
+    MatDampen(m, soaked * (0.88 + 0.12 * shore), lerp(0.75, 0.25, paint.a), lerp(filmRoughness, min(filmRoughness, 0.22), paint.a));
+
+    // Là où il sèche, le bitume garde un reflet large et terne : sans lui, la traînée des phares s'arrête sur un trou noir.
+    m.Roughness = min(m.Roughness, lerp(0.62, 0.5, saturate(warmth * 5.0)));
 
     // Force du reflet : la même eau, moins franche sur les cailloux qui la percent ; plus franche près des flaques et sur l'huile.
     float pierce = smoothstep(0.45, 0.8, grain.b) * near;
-    m.Wet = Weather.y * saturate(lerp(0.5, 0.68, polished) + (medium - 0.5) * 0.2 + 0.15 * oil + 0.3 * shore * shore - 0.22 * pierce);
+    m.Wet = wet * saturate(lerp(0.5, 0.68, polished) + (medium - 0.5) * 0.2 + 0.15 * oil + 0.3 * shore * shore - 0.22 * pierce);
 
     // Au loin, les cailloux invisibles élargissent le reflet vers l'observateur : ce sont les longues traînées d'une rue mouillée. Peu :
     // MatStableRoughness élargit déjà, et au-delà de 0,6 le reflet s'éteint (StreakKeep), là où le Fresnel le rend le plus fort.
@@ -1116,8 +1148,8 @@ VilleMaterial MatAsphaltPainted(float3 world, float time, float4 paint, float2 c
     float sealedCrack = MatLine((1.0 - cracks.g) * MatCrackRange, 0.011 + 0.008 * cracks.b) * step(0.001, cracks.g) * sealed * (1.0 - patched);
     float tar = saturate(max(max(seamCenter, seamCross), max(seamPatch, sealedCrack)) * (1.0 - paint.a));
     m.Albedo = lerp(m.Albedo, float3(0.014, 0.014, 0.015), tar);
-    m.Roughness = lerp(m.Roughness, 0.1, tar);
-    m.Wet = max(m.Wet, tar * 0.8 * Weather.y);
+    m.Roughness = lerp(m.Roughness, 0.2, tar);
+    m.Wet = max(m.Wet, tar * 0.55 * wet);
 
     // Fissures ouvertes : de l'eau noire au fond ; un faïençage par plaques, de longues fissures ailleurs.
     float fine = MatLine((1.0 - cracks.r) * MatCrackRange, 0.0012 + 0.0032 * cracks.a) * smoothstep(0.66, 0.8, zone) * (1.0 - patched);
@@ -1126,23 +1158,24 @@ VilleMaterial MatAsphaltPainted(float3 world, float time, float4 paint, float2 c
     m.Albedo = lerp(m.Albedo, float3(0.009, 0.009, 0.01), crack * (1.0 - paint.a * 0.5));
     m.Roughness = lerp(m.Roughness, 0.14, crack);
     m.Normal = normalize(lerp(m.Normal, float3(0.0, 1.0, 0.0), crack * 0.8 * (1.0 - relief.Detail)));
-    m.Wet = max(m.Wet, crack * 0.7 * Weather.y);
+    m.Wet = max(m.Wet, crack * 0.7 * wet);
 
-    // Flaque, avec les anneaux de pluie. Dans le caniveau (VilleCpuGround le creuse sur 45 cm vers chaque grille), l'eau court vers la
+    // Flaque, avec les anneaux de pluie. Dans le caniveau, que VilleCpuGround creuse vers chaque grille, l'eau court vers la
     // grille la plus proche à la vitesse que donne le processeur : rides couchées par le courant, emportées, et les anneaux moins nets.
     float3 water = float3(0.0, 1.0, 0.0);
     float waterRoughness = 0.06;
-    float gutter = max(stream, smoothstep(3.95, 4.3, ax) * channel.y * 0.5);
+    float gutter = max(stream, (1.0 - smoothstep(MatGutterWidth, MatGutterWidth + 0.45, curb)) * channel.y);
     if (flood > 0.0)
     {
         water = MatWaterNormal(p, world, time, depth, grad, waterRoughness);
         if (gutter > 0.0)
         {
             float speed = max(WaterSpeed(p), 0.12);
-            float2 flow = MatFlowSlope(p, time, speed, channel.x) * lerp(0.06, 0.2, saturate(speed / 0.5));
-            float seen = saturate(1.5 - footprint / 0.05);
-            water = normalize(lerp(water, float3(0.0, 1.0, 0.0), gutter * 0.4) + float3(-flow.x, 0.0, -flow.y) * gutter * seen);
-            waterRoughness = lerp(waterRoughness, 0.09 + 0.06 * (1.0 - seen), gutter);
+            // Une lame de quelques millimètres amortit les ondes de la pluie : le courant y dessine surtout de longues rides douces.
+            float2 flow = MatFlowSlope(p, time, speed, channel.x) * lerp(0.04, 0.11, saturate(speed / 0.5));
+            float seen = saturate(1.5 - sqrt(length(grad.xy) * length(grad.zw)) / 0.05);
+            water = normalize(lerp(water, float3(0.0, 1.0, 0.0), gutter * 0.9) + float3(-flow.x, 0.0, -flow.y) * gutter * seen);
+            waterRoughness = lerp(waterRoughness, max(waterRoughness, 0.09 + 0.06 * (1.0 - seen)), gutter);
         }
     }
 
@@ -1153,20 +1186,24 @@ VilleMaterial MatAsphaltPainted(float3 world, float time, float4 paint, float2 c
 
 VilleMaterial MatAsphalt(float3 world, float time)
 {
-    return MatAsphaltPainted(world, time, float4(0.0, 0.0, 0.0, 0.0), float2(-1.0, 0.0));
+    return MatAsphaltPainted(world, time, float4(0.0, 0.0, 0.0, 0.0), float2(-1.0, 0.0), 0.0);
 }
 
-// Trottoir : dalles de béton de 1,2 m, chacune un peu penchée et d'une teinte à elle, qui retiennent l'eau à leur coin bas. Quelques dalles
-// fendues, des taches sombres, du sable dans les joints.
-VilleMaterial MatSidewalk(float3 world, float time)
+// Trottoir : dalles de béton de 1,2 m, chacune un peu penchée et d'une teinte à elle ; une sur six, affaissée, garde de l'eau à son coin
+// bas. Quelques dalles fendues, des taches sombres, du sable dans les joints. warmth : voir MatDry.
+VilleMaterial MatSidewalk(float3 world, float time, float warmth)
 {
+    float wet;
+    float soaked;
+    float standing;
+    MatDry(world, warmth, wet, soaked, standing);
     float2 p = world.xz;
     float4 grad = float4(ddx(p), ddy(p));
     MatFrame frame = MatMakeFrame(world, float3(0.0, 1.0, 0.0));
-    MatRelief relief = MatParallax(RELIEF_KIND_SLAB, frame, world, 0.028, 0.0, 1.0 - PuddleAmount(WaterDepth(p)));
+    MatRelief relief = MatParallax(RELIEF_KIND_SLAB, frame, world, 0.028, 0.0, 1.0 - PuddleAmount(WaterDepth(p) * standing));
     MatApplyRelief(frame, world, relief);
     p = world.xz;
-    float2 slabs = p / 1.2;
+    float2 slabs = p / MatSlabSize;
     float2 id = floor(slabs);
     float2 f = frac(slabs);
     float3 r = Hash33(float3(id, 5.0));
@@ -1177,7 +1214,7 @@ VilleMaterial MatSidewalk(float3 world, float time)
     float blotch = MatConcreteMap.Sample(AnisoWrap, p * float2(0.83, 0.61) + 0.17).a;
     float4 cracks = MatCrackMap.Sample(AnisoWrap, p / 7.0 + r.xy);
 
-    float2 toEdge = min(f, 1.0 - f) * 1.2;
+    float2 toEdge = min(f, 1.0 - f) * MatSlabSize;
     float distance = min(toEdge.x, toEdge.y);
     float blur = max(fwidth(distance), 0.001);
     float joint = (1.0 - smoothstep(0.004 - blur, 0.007 + blur, distance)) * min(1.0, 0.007 / blur);
@@ -1206,17 +1243,17 @@ VilleMaterial MatSidewalk(float3 world, float time)
     m.Emissive = 0.0;
     MatReliefShade(m, relief, 0.012, 0.8);
 
-    // Moins d'eau que sur la chaussée : elle coule vers le caniveau, et les dalles basses seules la gardent. Le long de la bordure (chaussée
-    // jusqu'à |x| = 4,5), où le trottoir penche, de l'eau reste par plaques : de vraies flaques qui renvoient les enseignes.
+    // Le trottoir penche vers la bordure et s'égoutte : ses dalles sont mouillées, pas noyées. Il ne garde que des flaques minces, le long
+    // des joints où l'eau du processeur bute et au coin bas d'une dalle affaissée sur six.
     float slope = dot(f - 0.5, normalize(r.xy - 0.5)) + 0.5;
-    float verge = smoothstep(1.1, 0.15, abs(p.x) - 4.5) * smoothstep(0.35, 0.7, large);
-    float depth = WaterDepth(p) + (slope - 0.5) * 0.0016 - (tile.b - 0.5) * 0.001 - 0.0002 + verge * 0.0014;
+    float sunken = smoothstep(0.82, 0.9, Hash31(float3(id, 17.0)));
+    float depth = (WaterDepth(p) + (slope - 0.55) * 0.0024 * sunken) * standing - (tile.b - 0.5) * 0.0006 - 0.0001;
     float flood = PuddleAmount(depth);
     float shore = smoothstep(0.0, 0.0006, depth);
-    float filmRoughness = lerp(0.26 + (large - 0.5) * 0.12 + stain * -0.06, 0.14, shore);
-    MatDampen(m, saturate(0.92 + 0.08 * shore) * Weather.y, 0.9, filmRoughness);
-    m.Wet = Weather.y * saturate(0.5 + (large - 0.5) * 0.2 + 0.4 * shore + 0.1 * stain);
-    m.Wet = max(m.Wet, max(joint, split) * 0.6 * Weather.y);
+    float filmRoughness = lerp(0.29 + (large - 0.5) * 0.12 + stain * -0.06, 0.15, shore);
+    MatDampen(m, saturate(0.92 + 0.08 * shore) * soaked, 0.9, filmRoughness);
+    m.Wet = wet * saturate(0.5 + (large - 0.5) * 0.2 + 0.4 * shore + 0.1 * stain);
+    m.Wet = max(m.Wet, max(joint, split) * 0.6 * wet);
 
     float3 water = float3(0.0, 1.0, 0.0);
     float waterRoughness = 0.06;

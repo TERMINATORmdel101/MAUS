@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Numerics;
+using Maus.Bench.Gpu;
 using Maus.Bench.Scenes.Ville;
 using Xunit.Abstractions;
 
@@ -94,6 +95,55 @@ public class VilleProcesseurTests(ITestOutputHelper output)
         Assert.InRange(deepest, 0.004f, 0.06f);
         Assert.InRange(slopeMean, 0.005f, 0.4f);
         Assert.Equal(VilleCpuFrame.MaxImpacts, frame.ImpactCount);
+    }
+
+    [Fact]
+    public void The_street_drains_to_a_thin_stream_along_the_kerbs()
+    {
+        // Une rue mouillée, pas inondée : l'eau libre (celle que le dessin montre comme une flaque) court au pied des bordures, le milieu de la
+        // chaussée et les trottoirs s'égouttent et ne gardent que quelques flaques.
+        using var pool = new VilleCpuPool(4, new VilleCpuLoad());
+        var water = new VilleCpuStreetWater();
+        var frame = new VilleCpuFrame();
+        water.Prepare(pool);
+        var puddleStart = VilleMateriauxTests.Constant(ShaderLibrary.Resolve("ville_water.hlsli", 0), "PuddleStart");
+        foreach (var time in new[] { 0.0, 50.0, 96.0 })
+        {
+            water.Reset(time, pool);
+            water.Publish(pool, frame);
+
+            double Share(float from, float to)
+            {
+                var cells = 0;
+                var free = 0;
+                for (var row = 0; row < VilleWaterSpec.WaterLength; row++)
+                {
+                    var z = VilleWaterSpec.WaterMinZ + ((row + 0.5f) * VilleWaterSpec.WaterCell);
+                    for (var column = 0; z < 130f && column < VilleWaterSpec.WaterWidth; column++)
+                    {
+                        var across = MathF.Abs(VilleWaterSpec.WaterMinX + ((column + 0.5f) * VilleWaterSpec.WaterCell));
+                        if (across >= from && across < to)
+                        {
+                            cells++;
+                            free += frame.Water[(row * VilleWaterSpec.WaterWidth) + column].A * VilleWaterSpec.WaterUnit > puddleStart ? 1 : 0;
+                        }
+                    }
+                }
+
+                return 100.0 * free / cells;
+            }
+
+            const float Kerb = VilleLayout.RoadHalfWidth;
+            var middle = Share(0f, 1f);
+            var lanes = Share(0f, Kerb - VilleCpuGround.GutterWidth - 0.2f);
+            var stream = Share(Kerb - 0.25f, Kerb);
+            var walks = Share(Kerb, VilleLayout.FacadeX);
+            output.WriteLine(string.Create(CultureInfo.InvariantCulture, $"t = {time:0} s : milieu {middle:0.0} %, voies {lanes:0.0} %, pied des bordures {stream:0.0} %, trottoirs {walks:0.0} %"));
+            Assert.InRange(middle, 0.0, 1.0);
+            Assert.InRange(lanes, 0.5, 12.0);
+            Assert.InRange(stream, 60.0, 100.0);
+            Assert.InRange(walks, 1.0, 15.0);
+        }
     }
 
     [Fact]

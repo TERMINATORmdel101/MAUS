@@ -1,12 +1,13 @@
-// Benchmark MAUS, ville : l'eau au sol et sur les murs (module VilleRain). Anneaux dans les flaques, ruissellement, caniveaux. Les
-// anneaux viennent des vrais impacts : près de la caméra, des ondulations du processeur lues par ville_water.hlsli ; plus loin, hors de
-// leur fenêtre, des impacts tirés par la carte, qui font aussi les couronnes. Rien n'est dessiné sur une géométrie propre : chaque pixel retrouve sa surface par la profondeur et déforme l'image déjà
-// éclairée, comme le fait une eau qui bouge. Ces passes tournent sans profondeur attachée, puisqu'elles la lisent.
+// Benchmark MAUS, ville : l'eau au sol et sur les murs (module VilleRain). Anneaux dans les flaques, pétillement des impacts, filets sur
+// les façades. Rien n'est dessiné sur une géométrie propre : chaque pixel retrouve sa surface par la profondeur. Ces passes tournent sans
+// profondeur attachée, puisqu'elles la lisent.
+// Règle : au sol, seule l'eau d'une flaque déforme l'image, où l'on ne voit presque qu'un reflet. Déformer le sol lui-même (marquages,
+// bordures, pieds des poteaux) le fait voir comme sous une eau profonde, et la rue a l'air inondée. Les rides du film d'eau sont dans la
+// passe des reflets (GroundPS), qui ne déplace qu'eux.
 #include "ville_rain_common.hlsli"
-#include "ville_water.hlsli"
 
 StructuredBuffer<float4> Hits : register(t0);
-Texture2D<float> Shelter : register(t0);     // ruissellement seulement : les anneaux lisent Hits au même registre
+Texture2D<float> Shelter : register(t0);     // pétillement seulement : les anneaux lisent Hits au même registre
 Texture2D<float4> BlurWide : register(t1);
 Texture2D<float4> BlurMid : register(t2);
 Texture2D<float4> SceneCopy : register(t3);
@@ -16,10 +17,21 @@ Texture2D<float4> FlowTile : register(t6);
 Texture2D<float> StreakTile : register(t7);
 
 // ---------------------------------------------------------------------------------------------------------------
-// Anneaux nets : ceux des impacts publiés par le processeur (un échantillon des mêmes impacts que ses ondulations), et ceux des impacts
-// tirés par la carte hors de la fenêtre des ondulations. Les ondulations seules font un clapot serré où l'on ne distingue plus un
-// anneau : ces anneaux-là le ponctuent.
+// Anneaux nets : ceux des impacts publiés par le processeur (un échantillon des mêmes impacts que ses ondulations) et ceux des filets d'eau
+// qui tombent des bords ; sans processeur, ceux des impacts tirés par la carte. Au loin, les anneaux sont dans la normale de l'eau
+// (RainRingSlope). Les ondulations seules font un clapot serré où l'on ne distingue plus un anneau : ces anneaux-là le ponctuent.
 // ---------------------------------------------------------------------------------------------------------------
+
+// Portée des anneaux (m) : au-delà, un anneau est plus fin qu'un pixel en hauteur, et l'élargir couvrait le sol de vagues.
+static const float RingFadeStart = 7.0;
+static const float RingFadeEnd = 16.0;
+
+// Eau libre en ce pixel, d'après la surface dessinée : son canal mouillé, plein dans une flaque seulement (MatFlood). La rugosité ne le dirait
+// pas seule : les rides de la pluie la font monter jusqu'à 0,28.
+float RingWater(int3 pixel)
+{
+    return smoothstep(0.95, 1.0, GNormal.Load(pixel).z) * (1.0 - smoothstep(0.28, 0.34, GAlbedo.Load(pixel).a));
+}
 
 struct RingPixel
 {
@@ -28,17 +40,18 @@ struct RingPixel
     nointerpolation float2 Wave : TEXCOORD1;    // âge, force
 };
 
-// Anneaux des impacts tirés par la carte, là où les ondulations du processeur ne vont pas. Module0 : x = part des impacts qui font un
-// anneau (1 = tous), y = force, z = nombre d'impacts tirés (les filets qui suivent gardent tous leur anneau : le processeur ne les connaît pas).
+// Module0 : x = part des impacts qui font un anneau (1 = tous), y = force, z = nombre d'impacts tirés par la carte (les filets qui les
+// suivent gardent tous leur anneau : le processeur ne les connaît pas), w = premier impact dessiné.
 RingPixel RingVS(uint vertex : SV_VertexID, uint instance : SV_InstanceID)
 {
     RingPixel o = (RingPixel)0;
     o.Position = float4(0.0, 0.0, -1.0, 1.0);
+    instance += (uint)Module0.w;
     float4 hit = Hits[instance];
     uint seed = HashU(asuint(hit.x) ^ asuint(hit.z));
     float distance = length(hit.xyz - CameraPos);
     float share = instance < (uint)Module0.z ? 1.0 - RippleShare(hit.xz) : 1.0;
-    if (hit.w >= 1.0 || distance > 55.0 || share <= 0.0 || RainRandom(seed, 3u) > Module0.x)
+    if (hit.w >= 1.0 || distance > RingFadeEnd || share <= 0.0 || RainRandom(seed, 3u) > Module0.x)
     {
         return o;
     }
@@ -48,7 +61,7 @@ RingPixel RingVS(uint vertex : SV_VertexID, uint instance : SV_InstanceID)
     float3 world = hit.xyz + float3(corner.x, 0.0, corner.y) * radius * 1.3;
     o.Position = mul(float4(world, 1.0), ViewProjNoJitter);
     o.Centre = float4(hit.xyz, radius);
-    o.Wave = float2(hit.w, Module0.y * share * (1.0 - smoothstep(20.0, 45.0, distance)));
+    o.Wave = float2(hit.w, Module0.y * share * (1.0 - smoothstep(RingFadeStart, RingFadeEnd, distance)));
     return o;
 }
 
@@ -80,14 +93,17 @@ float4 RingPS(RingPixel input) : SV_Target
         return 0.0;
     }
 
-    // Plus l'eau est lisse et plus l'anneau se lit : presque rien sur l'asphalte rugueux, tout dans une flaque.
-    float4 normal = GNormal.Load(pixel);
-    float roughness = GAlbedo.Load(pixel).a;
-    float puddle = lerp(0.22, 1.0, (1.0 - smoothstep(0.12, 0.5, roughness))) * saturate(normal.z * 1.5);
+    float puddle = RingWater(pixel);
+    if (puddle <= 0.0)
+    {
+        return 0.0;
+    }
 
-    // Le reflet se déplace avec la pente de l'eau. Vu de loin et de biais, le déplacement se lit surtout en hauteur.
+    // Le reflet se déplace avec la pente de l'eau. Vu de loin et de biais, le déplacement se lit surtout en hauteur. Au bord d'une flaque, il
+    // ne va pas chercher la bordure ni un poteau : le point lu est dans l'eau, ou l'anneau ne déplace rien.
     float2 direction = delta / max(r, 0.001);
     float2 shift = float2(direction.x, -direction.y) * slope * float2(0.010, 0.030) / (1.0 + distance * 0.08);
+    shift *= RingWater(int3((uv + shift) / InvResolution, 0));
     float3 moved = SceneCopy.SampleLevel(LinearClamp, uv + shift, 0.0).rgb;
 
     // La crête qui fait face à une lumière s'allume : on lit l'image floue beaucoup plus loin dans le sens du reflet. Vue de loin, la
@@ -100,13 +116,8 @@ float4 RingPS(RingPixel input) : SV_Target
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// Ruissellement, caniveaux, filets sur les façades
+// Pétillement du sol, filets sur les façades
 // ---------------------------------------------------------------------------------------------------------------
-
-float2 FlowGradient(float2 uv, float mip)
-{
-    return FlowTile.SampleLevel(LinearWrap, uv, mip).rg * 2.0 - 1.0;
-}
 
 // Pétillement du sol sous l'averse : sous une forte pluie, des centaines de gouttes par mètre carré et par seconde font chacune une
 // couronne d'un centimètre qui vit moins d'un dixième de seconde. Trop nombreuses pour être tirées une à une : une case de 4 cm du monde
@@ -151,7 +162,7 @@ float ImpactFizz(float2 xz, float footprint)
     return lerp(near, mean, far);
 }
 
-// Module0 : x = force, y = force des anneaux du processeur, z = force du pétillement.
+// Module0 : x = force des filets, y = force du pétillement.
 float4 RunoffPS(FullscreenOut input) : SV_Target
 {
     int3 pixel = int3(input.Position.xy, 0);
@@ -176,13 +187,6 @@ float4 RunoffPS(FullscreenOut input) : SV_Target
         return 0.0;
     }
 
-    float mip = clamp(log2(distance * 0.4 + 1.0), 0.0, 5.0);
-    float distanceFade = 1.0 - smoothstep(60.0, 110.0, distance);
-    float nearFade = 1.0 / (1.0 + distance * 0.035);
-    float2 shift = 0.0;
-    float mask = 0.0;
-    float sparkle = 0.0;
-
     // Pétillement de tout ce qui regarde le ciel sous la pluie, sauf à l'abri. Sa lumière : le reflet que l'eau renvoie déjà à cet
     // endroit, un peu étalé (les lames d'une couronne se tournent dans tous les sens). Invisible sur le bitume sombre, il s'allume dans
     // les traînées des néons et des lampes. Diviser l'image par l'albédo prenait le reflet pour de la lumière reçue, multipliée par 17.
@@ -195,76 +199,29 @@ float4 RunoffPS(FullscreenOut input) : SV_Target
         float amount = ImpactFizz(world.xz, footprint) * (1.0 - smoothstep(18.0, 30.0, distance)) * saturate(wet * 1.4) * Weather.x;
         float3 reflected = SceneCopy.Load(pixel).rgb * 0.5 + BlurMid.SampleLevel(LinearClamp, input.UV, 0.0).rgb * 0.5;
         reflected /= 1.0 + Luminance(reflected) / 4.0;
-        fizz = reflected * amount * Module0.z;
+        fizz = reflected * amount * Module0.y;
     }
 
-    if (n.y > 0.7 && world.y < 0.3)
-    {
-        // Sur la chaussée : l'eau glisse vers le bord (bombement de la route) et le long de la rue. Le long de la bordure, elle court.
-        float side = world.x >= 0.0 ? 1.0 : -1.0;
-        float curb = StreetShape.x - abs(world.x);
-        float2 sheetA = FlowTile.SampleLevel(LinearWrap, float2(world.x / 1.9 - side * Time * 0.12, (world.z - Time * 0.28) / 3.3), mip).xy * 2.0 - 1.0;
-        float4 sheet = FlowTile.SampleLevel(LinearWrap, float2(world.x / 3.7 - side * Time * 0.07, world.z / 6.1 - Time * 0.05), mip);
-        float film = smoothstep(0.42, 0.72, sheet.b);
-
-        float gutterWidth = 0.20 + 0.22 * sheet.a;
-        float gutter = (world.y < 0.05 && curb > -0.02) ? 1.0 - smoothstep(gutterWidth * 0.4, gutterWidth, curb) : 0.0;
-        float2 streamA = float2(0.0, 0.0);
-        float streamNoise = 0.0;
-        if (gutter > 0.0)
-        {
-            streamA = FlowGradient(float2(world.x * 1.3, (world.z - Time * 1.15) / 1.1), mip);
-            float4 fine = FlowTile.SampleLevel(LinearWrap, float2(world.x * 2.9 + 0.31, (world.z - Time * 1.75) / 0.55), mip);
-            streamA += fine.xy * 2.0 - 1.0;
-            streamNoise = fine.a;
-        }
-
-        shift = (sheetA * film * float2(0.0022, 0.0075) + streamA * gutter * float2(0.0035, 0.0105)) * nearFade;
-        mask = max(gutter * 0.85, film * 0.22);
-        sparkle = pow(saturate(streamNoise * 1.25), 7.0) * gutter * 2.2 + pow(saturate(sheet.a * 1.2), 9.0) * film * 0.5;
-
-        // Anneaux des vrais impacts : la pente de l'eau, en travers et dans le sens du regard, déplace le reflet. Une flaque les montre
-        // tous, le bitume mouillé à peine. Le reflet s'étire en hauteur quand le regard rase, d'où l'écart entre les deux axes.
-        float share = RippleShare(world.xz);
-        if (share > 0.0)
-        {
-            // Un niveau plus lisse que celui du pixel : le déplacement amplifie le détail fin, qui ferait sinon fourmiller le reflet.
-            float2 slope = RippleSlope(world.xz, distance * 2.0);
-            float2 ahead = ViewAhead();
-            float2 view = float2(dot(slope, float2(-ahead.y, ahead.x)), dot(slope, ahead));
-            // L'eau d'après la grille, ou d'après la surface lisse et mouillée là où la grille ne va pas (la ruelle a ses flaques à elle).
-            // Sur la nappe mince du bitume mouillé, les rides restent courtes et amorties, mais elles font frémir la traînée d'un néon :
-            // un tiers de ce qu'une flaque montre.
-            float smooth = (1.0 - smoothstep(0.06, 0.3, GAlbedo.Load(pixel).a)) * saturate(wet);
-            float water = lerp(0.33, 1.0, max(PuddleAmount(WaterDepth(world.xz)), smooth)) * Module0.y;
-            float2 ripple = clamp(view * float2(0.055, -0.12) * water, -0.007, 0.007);
-            shift += ripple;
-            mask = max(mask, share * water * 0.9);
-            sparkle += saturate(length(ripple) * 80.0) * share * water * 0.2;
-        }
-    }
-#ifndef MAUS_LIGHT
-    else if (abs(n.x) > 0.7 && abs(world.x) > StreetShape.w - 1.0 && world.y < 14.0)
-    {
-        // Sur les façades : des filets qui descendent, inégaux et plus nombreux vers le bas, là où toute la pluie du dessus arrive.
-        float wall = world.z * 0.4 + (world.x > 0.0 ? 0.37 : 0.0);
-        float meander = FlowTile.SampleLevel(LinearWrap, float2(wall * 0.7, world.y / 7.0), 2.0).r - 0.5;
-        float2 fast = float2(wall + meander * 0.05, (world.y + Time * 1.7) / 5.0);
-        float2 slow = float2(wall * 1.6 + 0.17 - meander * 0.05, (world.y + Time * 0.8) / 3.0);
-        float a = StreakTile.SampleLevel(LinearWrap, fast, mip * 0.5);
-        float b = StreakTile.SampleLevel(LinearWrap, slow, mip * 0.5);
-        float streak = saturate(a + b * 0.6);
-        shift = float2((a - b) * 0.0045, 0.0) * nearFade;
-        mask = streak * 0.55 * (0.45 + 0.55 * saturate(1.0 - world.y / 14.0));
-        sparkle = streak * streak * 0.5;
-    }
-#endif
-    else
+#ifdef MAUS_LIGHT
+    return float4(fizz, 0.0);
+#else
+    if (abs(n.x) <= 0.7 || abs(world.x) <= StreetShape.w - 1.0 || world.y >= 14.0)
     {
         return float4(fizz, 0.0);
     }
 
-    mask *= saturate(wet * 1.4) * distanceFade * Module0.x;
+    // Sur les façades : des filets qui descendent, inégaux et plus nombreux vers le bas, là où toute la pluie du dessus arrive.
+    float mip = clamp(log2(distance * 0.4 + 1.0), 0.0, 5.0);
+    float wall = world.z * 0.4 + (world.x > 0.0 ? 0.37 : 0.0);
+    float meander = FlowTile.SampleLevel(LinearWrap, float2(wall * 0.7, world.y / 7.0), 2.0).r - 0.5;
+    float2 fast = float2(wall + meander * 0.05, (world.y + Time * 1.7) / 5.0);
+    float2 slow = float2(wall * 1.6 + 0.17 - meander * 0.05, (world.y + Time * 0.8) / 3.0);
+    float a = StreakTile.SampleLevel(LinearWrap, fast, mip * 0.5);
+    float b = StreakTile.SampleLevel(LinearWrap, slow, mip * 0.5);
+    float streak = saturate(a + b * 0.6);
+    float2 shift = float2((a - b) * 0.0045, 0.0) / (1.0 + distance * 0.035);
+    float mask = streak * 0.55 * (0.45 + 0.55 * saturate(1.0 - world.y / 14.0));
+    mask *= saturate(wet * 1.4) * (1.0 - smoothstep(60.0, 110.0, distance)) * Module0.x;
     if (mask <= 0.003)
     {
         return float4(fizz, 0.0);
@@ -272,5 +229,7 @@ float4 RunoffPS(FullscreenOut input) : SV_Target
 
     float3 moved = SceneCopy.SampleLevel(LinearClamp, input.UV + shift, 0.0).rgb;
     float3 glow = BlurMid.SampleLevel(LinearClamp, input.UV + shift * 4.0, 0.0).rgb + BlurWide.SampleLevel(LinearClamp, input.UV, 0.0).rgb * 0.6;
+    float sparkle = streak * streak * 0.5;
     return float4(moved * mask + glow * sparkle * saturate(mask * 2.0) * 0.55 + fizz, mask);
+#endif
 }

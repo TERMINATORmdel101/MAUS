@@ -3,6 +3,7 @@
 // une traînée de plus en plus longue (bitume mouillé, puis humide), avec le Fresnel exact de l'eau. Le mouvement du reflet s'ajoute à
 // celui du sol, à proportion de sa part dans la lumière du pixel (règles dans PLAN.md, « Le sol mouillé »).
 #include "ville_reflections_common.hlsli"
+#include "ville_water.hlsli"
 
 Texture2D<float4> GAlbedo : register(t0);
 Texture2D<float4> GNormal : register(t1);
@@ -115,6 +116,20 @@ float3 MirrorAt(float2 uv, float sigma, float tail)
     return c;
 }
 
+// Frémissement du film d'eau sous les impacts, sur le bitume et les dalles mouillés : la part des ondes du processeur qui incline le
+// rayon réfléchi, et sa borne (pente). La traînée d'un néon tremble ; le sol, lui, ne bouge pas. Dans une flaque, les rides sont déjà
+// dans la normale de l'eau (MatWaterNormal).
+static const float FilmRipple = 0.12;
+static const float FilmRippleMost = 0.006;
+
+float3 RippledNormal(WetGround ground)
+{
+    float film = smoothstep(0.1, 0.2, ground.Roughness);
+    float2 slope = RippleSlope(ground.World.xz, length(CameraPos - ground.World)) * FilmRipple * film;
+    slope = clamp(slope, -FilmRippleMost, FilmRippleMost);
+    return normalize(ground.Normal - float3(slope.x, 0.0, slope.y));
+}
+
 SceneOut GroundPS(FullscreenOut input)
 {
     SceneOut o = (SceneOut)0;
@@ -137,7 +152,7 @@ SceneOut GroundPS(FullscreenOut input)
     float3 image = WorldFromDepth(input.UV, mirrorDepth);
     float3 reflected = float3(image.x, -image.y, image.z);
     float reach = mirrorDepth >= 1.0 ? 1000.0 : clamp(length(reflected - world), 0.05, 1000.0);
-    float3 r = reflect(-ground.View, ground.Normal);
+    float3 r = reflect(-ground.View, RippledNormal(ground));
     float3 target = world + r * reach;
     // Hors du cadre, jusqu'au bord de garde, l'image du sol montre encore ce qu'il faut : le reflet ne s'arrête plus au bas de l'image.
     float2 uv = MirrorFromScreen(ProjectUV(float3(target.x, -target.y, target.z)), Module2);
