@@ -98,7 +98,7 @@ public sealed record HealthLogSummary(IReadOnlyList<HealthLogRow> Rows, IReadOnl
         {
             if (last.Elevated)
             {
-                notes.Add(T("Usure et erreurs des disques : non lues. Fréquent pour un disque USB ou derrière un contrôleur RAID (plusieurs disques en un)."));
+                notes.Add(T("Usure et erreurs des disques : non lues. Cela ne dit rien de leur état."));
             }
             else
             {

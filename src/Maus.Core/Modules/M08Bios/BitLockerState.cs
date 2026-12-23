@@ -93,7 +93,8 @@ internal sealed partial record BitLockerState(
             ?? rows.FirstOrDefault(r => string.Equals(r.GetString("DriveLetter"), systemDrive, StringComparison.OrdinalIgnoreCase));
         if (system is null)
         {
-            return new BitLockerState(false, false, false, null, null, null, null, false, systemDrive);
+            // Aucune ligne pour le volume de Windows, sans refus : ce n'est pas une réponse, et la clé de récupération se note quand même.
+            return new BitLockerState(false, false, false, null, null, null, null, false, systemDrive, NoAnswer: true);
         }
 
         var protection = system.GetInt64("ProtectionStatus");

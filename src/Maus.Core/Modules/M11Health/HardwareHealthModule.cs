@@ -465,7 +465,7 @@ public sealed class HardwareHealthModule : IAuditModule
         var title = wearInNvmeLog ? T("Erreurs et température du disque {0}", disk.TitleName) : T("Usure, erreurs et température du disque {0}", disk.TitleName);
         if (row is null)
         {
-            return Finding.Unknown(id, title, T("Ce disque ne transmet pas ses compteurs de fiabilité (fréquent pour les disques USB ou derrière un contrôleur RAID)."), StorageCategory);
+            return Finding.Unknown(id, title, T("MAUS n'a pas reçu les compteurs de fiabilité de ce disque : cela ne dit rien de son état."), StorageCategory);
         }
 
         // L'usure n'a de sens que pour un SSD, et un disque à plateaux n'en a pas (ce n'est pas 0 %) ; celle d'un NVMe au journal lu est jugée et notée par le constat du journal.

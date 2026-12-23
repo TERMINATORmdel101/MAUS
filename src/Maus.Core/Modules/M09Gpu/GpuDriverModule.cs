@@ -543,6 +543,7 @@ public sealed partial class GpuDriverModule : Fixes.IFixableModule
             barMiB = MatchNvidia(gpu, all, smi.Bar1, b => b.BusNumber)?.TotalMiB;
         }
 
+        var fromWindows = barMiB is null;
         barMiB ??= ReadLargestMemoryRangeMiB(context.Cim, gpu.Info.PnpDeviceId);
 
         if (!capable)
@@ -566,6 +567,11 @@ public sealed partial class GpuDriverModule : Fixes.IFixableModule
         }
 
         var active = barMiB > ResizableBarMinMiB;
+        if (!active && fromWindows)
+        {
+            return Finding.Unknown(id, title, T("MAUS ne sait pas si Resizable BAR est actif : Windows ne lui montre pas les fenêtres mémoire de 4 Go et plus."), SettingsCategory);
+        }
+
         var vram = ReadVramMiB(context.Registry, gpu);
         var laptop = context.Hardware.IsLaptop;
 
@@ -746,6 +752,10 @@ public sealed partial class GpuDriverModule : Fixes.IFixableModule
         return properties;
     }
 
+    /// <summary>
+    /// La plus grande fenêtre mémoire que Win32_DeviceMemoryAddress donne pour cette carte. Celles de 4 Go et plus, donc celle d'un Resizable
+    /// BAR actif, n'y sont pas, sans erreur (comparé à cfgmgr32, ResType_MemLarge, le 23/12/2026) : une petite fenêtre ne prouve rien.
+    /// </summary>
     private static long? ReadLargestMemoryRangeMiB(ICimReader cim, string pnpDeviceId)
     {
         var sizes = TryQuery(cim, MemoryRangesQuery(pnpDeviceId))

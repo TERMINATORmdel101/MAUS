@@ -39,9 +39,10 @@ Available in English, French, Spanish, German and Brazilian Portuguese; the tran
 
 **Install.** The easiest way is the [Microsoft Store](https://apps.microsoft.com/detail/9NXNPZX2LFQF): that version is signed by Microsoft and updates itself. Or run `winget install TERMINATORmdel101.MAUS` in a terminal, or download `MAUS-<version>-installation.exe` from the [latest release](https://github.com/TERMINATORmdel101/MAUS/releases/latest). In the Store, the publisher is named TERMINATEURmdel101; on GitHub and winget, TERMINATORmdel101: it is the same author. You need an x64 processor; .NET is included. Tried on Windows 11 26H2. Installs from 23H2, a version Microsoft no longer maintains. MAUS opens in the display language of Windows, or in English if it does not have that language. Try it first on a PC whose data is backed up.
 
-**Tried on the author's Windows PCs**, with versions 0.8.6 to 0.8.7.2, and 0.8.9 for the first line:
+**Tried on the author's Windows PCs**, with versions 0.8.6 to 0.8.7.2, and 0.8.9 for the first two lines:
 
 - the simple home screen: the PC test, one optimization with administrator rights and its restore point, the check that follows, then the undo from the History page;
+- the detailed memory reading on an AMD Ryzen 9 9900X3D (DDR5): current timings, clocks and voltages identical to those of ZenTimings;
 - the audit with and without administrator rights, a fix applied then undone, a restore point, the Follow-up page;
 - the full benchmark in 1440p and 4K (Intel processor);
 - the audit without administrator rights on an AMD Ryzen 9 9900X3D PC (DDR5, NVIDIA card, AMD integrated graphics);
@@ -52,7 +53,7 @@ Available in English, French, Spanish, German and Brazilian Portuguese; the tran
 - the "Repair" button of the simple home screen, most of what is new in 0.8.8 and most of the corrections in 0.8.9;
 - the Windows repair (DISM, then SFC), a complete software update through winget, actions on the graphics driver, installing or removing PawnIO, undoing fixes after reinstalling MAUS;
 - the benchmark with administrator rights, or complete in 1080p and 720p;
-- battery wear history on a real laptop, memory details and the Curve Optimizer test on AMD, dedicated AMD and Intel graphics cards.
+- battery wear history on a real laptop, memory details on other AMD processors, the Curve Optimizer test on AMD, dedicated AMD and Intel graphics cards.
 
 <details>
 <summary><b>“Unknown publisher” warning, update, uninstall</b></summary>
@@ -110,7 +111,7 @@ The rest of this page is in French, except the [code signing policy](#code-signi
 - **Corrections annulables, sauf mention contraire**, choisies ligne par ligne ou par profil, avec point de restauration vérifié et bouton **Annuler** (séance entière ou une seule correction).
 - **Page Suivi** : ce que Windows a défait de vos corrections, ce qui a changé entre deux audits, carnet de santé du PC, plantages des 30 derniers jours, démarrages avant et après une séance, pièce changée, bilan après montage, audits de la semaine et dossier du PC à imprimer pour une revente ou une réparation.
 - **Atelier matériel** : fiche d'identité du PC (mémoire et carte graphique comprises), jauges de sécurité (températures, tensions), mesures en direct, gestionnaire des tâches qui explique les processus courants et signale les autres, « Pourquoi mon PC est lent ? », capacité passée de la batterie, tests du processeur (dont, en mode technicien, un programme complet pour valider un Curve Optimizer ou un undervolt), de la mémoire vive et de la mémoire vidéo. Un test s'arrête de lui-même si la carte graphique atteint son seuil de ralentissement (NVIDIA seulement), si le processeur dépasse sa limite de 5 °C ou plus, ou s'il reste 10 minutes à cette limite (Intel et la plupart des Ryzen de bureau depuis la série 2000). La température du processeur demande le pilote PawnIO : sans elle, ou sans limite connue, pas d'arrêt sur ce critère, et MAUS le dit avant le test.
-- **Mémoire en détail** (avec le pilote libre PawnIO, installé seulement si vous le voulez) : en mode technicien, puce SPD de chaque barrette (profils JEDEC, XMP, EXPO), timings réels sur Ryzen et Intel Core, FCLK / UCLK / MCLK sur Ryzen (timings comparés à CPU-Z sur un seul processeur, un Core i7-8700K) ; pour tous, vraie température, tension et consommation du processeur.
+- **Mémoire en détail** (avec le pilote libre PawnIO, installé seulement si vous le voulez) : en mode technicien, puce SPD de chaque barrette (profils JEDEC, XMP, EXPO), timings réels sur Ryzen et Intel Core, FCLK / UCLK / MCLK sur Ryzen (timings comparés à d'autres outils sur deux processeurs seulement : CPU-Z sur un Core i7-8700K, ZenTimings sur un Ryzen 9 9900X3D) ; pour tous, vraie température, tension et consommation du processeur.
 - **Images par seconde** au-dessus du jeu, **relevé pendant une partie** (températures, goulots d'étranglement, bilan clair, export CSV) et **vos résultats précédents** (Atelier, onglet Tests) pour voir l'effet d'un réglage.
 - **Benchmark visuel** (DirectX 11 et 12, lancer de rayons, processeur), avec arrêt de sécurité si la carte graphique atteint son seuil de ralentissement (NVIDIA seulement, quand la carte donne ce seuil ; la chaleur du processeur n'arrête normalement pas une passe, ni sur Intel ni sur les Ryzen), et comparaison avec un ami. Une passe dure une douzaine de minutes. Un second bouton montre trois nouvelles scènes en démonstration, sans score.
 - **Audit automatique chaque semaine** (au choix, avec « Toutes les fonctionnalités » : Paramètres de MAUS, onglet « Comportement ») : MAUS se signale selon votre choix (par défaut : seulement un problème rouge). Avec la version du Microsoft Store, chaque mise à jour de MAUS l'arrête : à l'ouverture suivante, l'accueil propose de le remettre en place.
@@ -134,9 +135,10 @@ Ces droits ne sont donnés qu'à un **moteur** séparé : il n'accepte qu'une li
 
 Version actuelle : **0.8.9** (25 décembre 2026), en **alpha** : à essayer d'abord sur un PC dont les données sont sauvegardées. Elle paraît d'abord sur GitHub, puis sur winget et le Microsoft Store, après leur validation. Elle passe plus de 6 800 tests automatiques, avec registre, WMI et matériel simulés.
 
-**Essayé en vrai**, sur les PC Windows de l'auteur, avec les versions 0.8.6 à 0.8.7.2, et la 0.8.9 pour la première ligne :
+**Essayé en vrai**, sur les PC Windows de l'auteur, avec les versions 0.8.6 à 0.8.7.2, et la 0.8.9 pour les deux premières lignes :
 
 - l'accueil simple : le test du PC, une optimisation avec les droits administrateur et son point de restauration, la vérification qui suit, puis l'annulation depuis l'Historique ;
+- la lecture détaillée de la mémoire sur un AMD Ryzen 9 9900X3D (DDR5) : timings en cours, horloges et tensions identiques à ceux de ZenTimings ;
 - l'audit avec et sans droits administrateur, une correction appliquée puis annulée, un point de restauration, la page Suivi, la fenêtre de confirmation du moteur, « Refermer les droits » ;
 - le benchmark complet en 1440p et en 4K (processeur Intel) ;
 - l'audit sans droits administrateur sur un PC AMD Ryzen 9 9900X3D (mémoire DDR5, carte NVIDIA, puce graphique AMD) ;
@@ -147,7 +149,7 @@ Version actuelle : **0.8.9** (25 décembre 2026), en **alpha** : à essayer d'ab
 - le bouton « Réparer » de l'accueil simple, la plupart des nouveautés de la 0.8.8 et des corrections de la 0.8.9 ;
 - la réparation DISM puis SFC avec sa progression, une mise à jour de logiciel par winget menée jusqu'au bout, une action sur le pilote graphique, PawnIO installé ou retiré sans droits, le bouton « Remettre en place », l'annulation de corrections après avoir réinstallé MAUS ;
 - une passe du benchmark lancée avec les droits administrateur, le benchmark complet en 1080p et en 720p ;
-- la capacité passée de la batterie sur un vrai portable, la fiche mémoire détaillée et le test Curve Optimizer sur un processeur AMD, les cartes graphiques AMD dédiées et Intel.
+- la capacité passée de la batterie sur un vrai portable, la fiche mémoire détaillée sur les autres processeurs AMD, le test Curve Optimizer sur un processeur AMD, les cartes graphiques AMD dédiées et Intel.
 
 Dernières versions (toutes sont dans [CHANGELOG.md](CHANGELOG.md)) :
 
