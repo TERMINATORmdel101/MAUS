@@ -21,6 +21,8 @@ Déjà écrit, pas encore publié.
 - **Après un écran bleu ou un arrêt brutal, MAUS le dit à son ouverture suivante** : une carte donne la date, ce que cela peut être (une piste, pas une preuve), la première chose à faire et un bouton vers le bon outil. « J'ai compris » la retire jusqu'au prochain plantage. Elle ne change ni le score ni le nombre de points à voir, et MAUS ne tourne pas en arrière-plan pour cela.
 - **Le bloc rouge a ses boutons** : chaque ligne de « À faire vous-même en priorité » mène tout droit, quand il y en a une, à la correction, à la page de Windows ou à la page web citée. Un point à lire avant d'agir (BitLocker avant une mise à jour du BIOS) mène d'abord à son avertissement.
 - **« C'est fait, vérifiez »**, sur chaque point de « À faire vous-même » que vous pouvez régler : MAUS relit ce seul point, sans rien changer, et répond en une phrase. « C'est réglé » n'est dit que si MAUS lit un état conforme ; sinon il dit ce qu'il voit encore, ou pourquoi il n'a pas pu relire. Après un test sans droits, la relecture se fait sans droits. Un point qui compte des événements du passé, comme un ancien écran bleu, n'a pas ce bouton.
+- **Une page ne descend plus toute seule** quand on clique sur son nom, à gauche. Et si le constat a changé entre-temps (une annulation depuis l'Historique, par exemple), l'accueil le montre depuis son titre.
+- **Une seule correction se dit au singulier** : « Annuler cette réparation », et l'avis sur les stratégies de Windows parle de cette correction.
 
 ### Droits administrateur et annulation
 
@@ -64,6 +66,7 @@ Déjà écrit, pas encore publié.
 - Si le moteur administrateur s'arrête juste après un « voulu », MAUS le dit dans la page, sans fenêtre d'erreur. Le choix reste enregistré.
 - **Aides pour voir, lire et écrire** : au démarrage, MAUS reconnaît des lecteurs d'écran, des loupes, des logiciels de dictée et d'aide à l'écriture (NVDA, JAWS, ZoomText, Fusion, SuperNova, Dragon, Read&Write, ClaroRead, Antidote, Grammarly). Il dit ce que l'on perd en les coupant et ne les coche pas d'avance, sauf si le programme n'existe plus.
 - Pause de Windows Update : si une date de fin ne se lit pas, MAUS le dit, même quand une autre date, déjà passée, est lisible.
+- **Sur un écran large, les constats et les corrections se rangent côte à côte**, sur deux à quatre colonnes, au lieu d'une seule à gauche. « Que se passe-t-il ? » garde la largeur des cartes de l'accueil : chaque bouton reste près de sa phrase.
 
 ### Atelier
 

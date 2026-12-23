@@ -114,6 +114,34 @@ public sealed class FirstLaunchTests
         return Task.CompletedTask;
     });
 
+    /// <summary>Cartes à lire : une colonne dans une fenêtre ordinaire, plusieurs côte à côte sur un écran large, jamais plus larges que 720.</summary>
+    [Theory]
+    [InlineData(500, 1, 500)]
+    [InlineData(939, 1, 720)]
+    [InlineData(1211, 1, 720)]
+    [InlineData(1212, 2, 600)]
+    [InlineData(1620, 2, 720)]
+    [InlineData(2260, 3, 720)]
+    [InlineData(3140, 4, 720)]
+    public void Reading_cards_stand_side_by_side_on_a_wide_screen(double width, int columns, double cardWidth) => UiThread.Run(() =>
+    {
+        var rows = new RowsGrid { Columns = 4, MinItemWidth = 600, MaxItemWidth = 720, Gap = 12 };
+        for (var i = 0; i < 5; i++)
+        {
+            rows.Children.Add(new System.Windows.Controls.Border { MinHeight = 50 });
+        }
+
+        rows.Measure(new System.Windows.Size(width, double.PositiveInfinity));
+        rows.Arrange(new System.Windows.Rect(0, 0, width, rows.DesiredSize.Height));
+
+        var cards = rows.Children.Cast<System.Windows.UIElement>().ToList();
+        Assert.All(cards, c => Assert.Equal(cardWidth, c.RenderSize.Width));
+        Assert.Equal(columns, cards.Count(c => c.TranslatePoint(default, rows).Y == 0));
+        Assert.Equal(columns == 1 ? 0 : cardWidth + 12, cards[1].TranslatePoint(default, rows).X);
+        Assert.True(rows.DesiredSize.Width <= width);
+        return Task.CompletedTask;
+    });
+
     [Fact]
     public void A_hidden_tile_leaves_no_hole() => UiThread.Run(() =>
     {

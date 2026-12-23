@@ -1067,6 +1067,46 @@ public sealed partial class PagesTests(HiddenMaus maus) : IClassFixture<HiddenMa
     });
 
     /// <summary>
+    /// Une annulation faite depuis l'Historique refait le constat pendant que l'accueil est caché : au retour, il se lit depuis son titre.
+    /// Rien n'a changé pendant l'absence : la page reste où elle était.
+    /// </summary>
+    [Fact]
+    public Task Results_redone_while_on_another_page_are_read_from_their_top() => maus.RunAsync(async () =>
+    {
+        HiddenMaus.UseMode(technician: false);
+        var model = new SimpleHomeViewModel();
+        var viewer = new ScrollViewer { Content = new SimpleHome { DataContext = model, Say = _ => { } } };
+        Controls.PageScroll.SetEnabled(viewer, true);
+        var host = new Border { Width = 900, Height = 300, Child = viewer };
+        using var page = new HwndSource(new HwndSourceParameters("essai") { WindowStyle = 0, ParentWindow = new IntPtr(-3) }) { RootVisual = host };
+        async Task GoAsync(UIElement? shown)
+        {
+            host.Child = shown;
+            await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+        }
+
+        void Results(int count) => model.ShowResults(SimpleVerdict.From([new ModuleResult("M06", "Module", [.. Enumerable.Range(1, count).Select(i => TestBench.Finding("M06.r" + i, FindingStatus.Problem))], TimeSpan.Zero)], null),
+            string.Empty, DateTimeOffset.Now, estimated: true);
+
+        Results(3);
+        await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+        viewer.ScrollToVerticalOffset(60);
+        await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+
+        await GoAsync(null);
+        await GoAsync(viewer);
+        Assert.Equal(60, viewer.VerticalOffset);
+
+        await GoAsync(null);
+        model.ShowDone(SimpleFamily.Repair, 1, 0, canUndo: true);
+        Results(2);
+        await GoAsync(viewer);
+        Assert.Equal(0, viewer.VerticalOffset);
+        Assert.True(viewer.ScrollableHeight >= 60, "la page ne défile plus : ce test ne prouve rien");
+        await FinishAsync();
+    });
+
+    /// <summary>
     /// Un point rouge a le bouton de sa page dans le bloc du haut. Le clavier arrive quand même sur le verdict, jamais sur ce bouton :
     /// une touche Entrée de trop n'ouvre aucune page. Tab y mène, puis à « C'est fait, vérifiez », puis à « Réparer ».
     /// </summary>

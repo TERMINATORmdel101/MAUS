@@ -432,9 +432,9 @@ public sealed partial class MainViewModel
         }
 
         // Un PC personnel qui parle ensuite d'« organisation » : dit avant d'appliquer, pas découvert après dans Paramètres.
-        if (selected.Any(c => c.SetsPolicy))
+        if (PlannedChange.PolicyNoticeFor(selected) is { } policy)
         {
-            message.AppendLine().AppendLine(PlannedChange.PolicyNotice);
+            message.AppendLine().AppendLine(policy);
         }
 
         if (!confirmedOnSheet && !ConfirmWriting(T("Appliquer les corrections ?"), Maus.Core.Reporting.ConfirmationText.Build(message.ToString(),

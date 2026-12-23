@@ -142,6 +142,13 @@ public class PrivacyFixTests
             Assert.Equal(risk, change.RiskWithoutPolicy());
             Assert.Equal(risk, (change with { Risk = risk }).RiskWithoutPolicy());
         }
+
+        // Le rappel donné avant d'appliquer : rien sans stratégie, au singulier pour une seule correction.
+        var sets = With(new Maus.Core.Fixes.SettingWrite(policy, Maus.Core.Fixes.SettingValue.Dword(0)));
+        var none = With(new Maus.Core.Fixes.SettingWrite(plain, Maus.Core.Fixes.SettingValue.Dword(0)));
+        Assert.Null(Maus.Core.Fixes.PlannedChange.PolicyNoticeFor([none]));
+        Assert.Equal(Maus.Core.Fixes.PlannedChange.PolicyRisk, Maus.Core.Fixes.PlannedChange.PolicyNoticeFor([sets]));
+        Assert.Equal(Maus.Core.Fixes.PlannedChange.PolicyNotice, Maus.Core.Fixes.PlannedChange.PolicyNoticeFor([sets, none]));
     }
 
     /// <summary>La correction de la recherche web relit la valeur qu'elle vient d'écrire : ce n'est jamais dit « confirmé », et elle n'est pas proposée deux fois.</summary>

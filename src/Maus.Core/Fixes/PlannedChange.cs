@@ -119,6 +119,10 @@ public sealed record PlannedChange
     /// <summary>Rappel de <see cref="PolicyRisk"/> dans la question posée avant d'appliquer, si une correction cochée pose une stratégie.</summary>
     public static string PolicyNotice => Localization.Texts.T("Certaines de ces corrections posent une stratégie de Windows : Paramètres peut ensuite afficher « Certains de ces paramètres sont gérés par votre organisation », même sur un PC personnel, et ne plus laisser changer ces réglages. Pour revenir en arrière, utilisez « Annuler cette correction » dans l'Historique de MAUS.");
 
+    /// <summary>Le rappel à donner avant d'appliquer ces corrections : rien si aucune ne pose de stratégie, au singulier s'il n'y en a qu'une.</summary>
+    public static string? PolicyNoticeFor(IReadOnlyCollection<PlannedChange> changes) =>
+        !changes.Any(c => c.SetsPolicy) ? null : changes.Count == 1 ? PolicyRisk : PolicyNotice;
+
     /// <summary>Le risque d'une correction, complété par <see cref="PolicyRisk"/> si elle pose une stratégie.</summary>
     public static string? WithPolicyRisk(string? risk, bool setsPolicy) =>
         !setsPolicy ? risk : risk is null ? PolicyRisk : risk + " " + PolicyRisk;

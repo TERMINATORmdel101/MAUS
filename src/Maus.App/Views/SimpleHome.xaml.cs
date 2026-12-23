@@ -24,11 +24,15 @@ public partial class SimpleHome : UserControl
     private bool _detailChanged;
     private bool _waitingChanged;
 
+    /// <summary>L'étape ou ses lignes ont changé pendant que la personne était sur une autre page (annulation depuis l'Historique…).</summary>
+    private bool _changedWhileHidden;
+
     public SimpleHome()
     {
         InitializeComponent();
         Say = text => Announcer.Say(this, text);
         DataContextChanged += OnDataContextChanged;
+        IsVisibleChanged += OnShown;
     }
 
     /// <summary>Fait dire une phrase au lecteur d'écran (remplacé dans les tests).</summary>
@@ -48,10 +52,30 @@ public partial class SimpleHome : UserControl
         }
     }
 
+    /// <summary>Un écran qui a changé pendant l'absence se lit depuis son début ; s'il est le même, la page reste où elle était.</summary>
+    private void OnShown(object sender, DependencyPropertyChangedEventArgs e)
+    {
+        if (e.NewValue is not true || !_changedWhileHidden)
+        {
+            return;
+        }
+
+        _changedWhileHidden = false;
+        Dispatcher.BeginInvoke(DispatcherPriority.Input, () =>
+        {
+            BringIntoView(new Rect(0, 0, 1, 1));
+            if (IsKeyboardFocusWithin)
+            {
+                FocusCurrentStep();
+            }
+        });
+    }
+
     private void OnModelChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (!IsVisible || _model is null)
         {
+            _changedWhileHidden |= e.PropertyName is nameof(SimpleHomeViewModel.Step) or nameof(SimpleHomeViewModel.ListsRefilled);
             return;
         }
 

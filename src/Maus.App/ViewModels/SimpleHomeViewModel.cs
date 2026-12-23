@@ -1003,7 +1003,10 @@ public sealed class SimpleHomeViewModel : ObservableObject
     /// <summary>Des confettis à l'arrivée sur la fin, seulement si tout a réussi ; la valeur retombe en quittant la fin.</summary>
     public bool ShowConfetti => IsDone && IsDoneGood;
 
-    public string UndoText => _doneFamily == SimpleFamily.Repair ? T("Annuler ces réparations") : T("Annuler ces optimisations");
+    /// <summary>Une correction écrite sans effet s'annule aussi : elle compte dans le nombre.</summary>
+    public string UndoText => _doneFamily == SimpleFamily.Repair
+        ? Plural(_doneCount + _noEffectCount, T("Annuler cette réparation"), T("Annuler ces réparations"))
+        : Plural(_doneCount + _noEffectCount, T("Annuler cette optimisation"), T("Annuler ces optimisations"));
 
     /// <summary>Sur le constat, où ces corrections ne sont plus sous les yeux.</summary>
     public string UndoLastText => _doneFamily == SimpleFamily.Repair ? T("Annuler les dernières réparations") : T("Annuler les dernières optimisations");

@@ -34,6 +34,10 @@
         <ItemsPanelTemplate x:Key="TwoColumns">
             <controls:RowsGrid Columns="2" MinItemWidth="260" />
         </ItemsPanelTemplate>
+        <!-- Cartes à lire (constats, corrections) : une colonne dans une fenêtre ordinaire, plusieurs côte à côte sur un écran large. -->
+        <ItemsPanelTemplate x:Key="ReadingColumns">
+            <controls:RowsGrid Columns="4" MinItemWidth="600" MaxItemWidth="{StaticResource ReadingCardWidth}" Gap="12" />
+        </ItemsPanelTemplate>
         <ItemsPanelTemplate x:Key="ThreeColumns">
             <UniformGrid Columns="3" />
         </ItemsPanelTemplate>
@@ -846,7 +850,8 @@
                     <!-- Accueil simple : « Que se passe-t-il ? » (0.8.6), chaque ligne ouvre un outil qui existe déjà ; ce n'est pas un diagnostic.
                          Depuis la 0.8.8, il apparaît sous l'écran simple après « Plus d'outils ». Tests, Mon matériel, En direct : Atelier ;
                          Benchmark : barre de gauche ; rapport : Corrections. -->
-                    <StackPanel Margin="0,14,0,0" Visibility="{Binding ShowSymptoms, Converter={StaticResource BoolToVisibility}}">
+                    <!-- Aussi large que les cartes du dessus : sur un écran large, le bouton resterait sinon à l'autre bout de sa ligne. -->
+                    <StackPanel MaxWidth="780" Margin="0,14,0,0" Visibility="{Binding ShowSymptoms, Converter={StaticResource BoolToVisibility}}">
                         <!-- « Un souci précis ? » amène ce titre en haut de la page et lui donne le clavier ; la touche Tab n'y revient pas. -->
                         <TextBlock Text="{x:Static app:Ui.SymptomsTitle}" Style="{StaticResource ZoneTitle}" HorizontalAlignment="Left" Margin="0,0,0,4" controls:PageScroll.ShowOnChange="{Binding SymptomRequests, Mode=OneWay}"
                                    Focusable="True" KeyboardNavigation.IsTabStop="False" FocusVisualStyle="{DynamicResource MausFocusVisual}" />
@@ -1022,11 +1027,11 @@
                                 Visibility="{Binding ShowOnlyOptionalLeftInRead, Converter={StaticResource BoolToVisibility}}">
                             <TextBlock Text="{x:Static app:Ui.OnlyOptionalLeftInRead}" TextWrapping="Wrap" FontWeight="SemiBold" />
                         </Border>
-                        <ItemsControl Focusable="False" ItemsSource="{Binding PriorityFindings}" ItemTemplate="{StaticResource FindingCard}" />
+                        <ItemsControl Focusable="False" ItemsSource="{Binding PriorityFindings}" ItemTemplate="{StaticResource FindingCard}" ItemsPanel="{StaticResource ReadingColumns}" />
                         <Border Style="{StaticResource Divider}" Visibility="{Binding HasOtherFindings, Converter={StaticResource BoolToVisibility}}" />
                         <Expander Header="{Binding OthersLabel}" IsExpanded="{Binding ShowOthers}" Margin="0,0,0,8"
                                   Visibility="{Binding HasOtherFindings, Converter={StaticResource BoolToVisibility}}">
-                            <ItemsControl Focusable="False" ItemsSource="{Binding OtherFindings}" ItemTemplate="{StaticResource FindingCard}" Margin="0,10,0,0" />
+                            <ItemsControl Focusable="False" ItemsSource="{Binding OtherFindings}" ItemTemplate="{StaticResource FindingCard}" ItemsPanel="{StaticResource ReadingColumns}" Margin="0,10,0,0" />
                         </Expander>
                     </StackPanel>
                 </ScrollViewer>
@@ -1064,7 +1069,7 @@
                                 <CheckBox DockPanel.Dock="Right" Content="{x:Static app:Ui.ShowConforming}" IsChecked="{Binding ShowConforming}" Margin="12,0,0,0" />
                                 <TextBlock Text="{Binding HiddenConformingNote}" Style="{StaticResource Muted}" FontSize="{StaticResource FontSizeSmall}" VerticalAlignment="Center" />
                             </DockPanel>
-                            <ItemsControl Focusable="False" ItemsSource="{Binding SelectedModuleFindings}" ItemTemplate="{StaticResource FindingCard}" />
+                            <ItemsControl Focusable="False" ItemsSource="{Binding SelectedModuleFindings}" ItemTemplate="{StaticResource FindingCard}" ItemsPanel="{StaticResource ReadingColumns}" />
                         </StackPanel>
                     </ScrollViewer>
                 </Grid>
@@ -1161,11 +1166,11 @@
                         <Button Style="{StaticResource SoftButton}" Content="{Binding RecheckComeBackLabel}" Command="{Binding RecheckComeBackCommand}" HorizontalAlignment="Left" Padding="12,4" Margin="0,0,0,8"
                                 Visibility="{Binding HasComeBackChanges, Converter={StaticResource BoolToVisibility}}" />
                         <!-- Les corrections recommandées, à plat : rien à ouvrir (demande du porteur du 1/11/2026 : ne pas charger la page). -->
-                        <ItemsControl Focusable="False" ItemsSource="{Binding ImportantChanges}" ItemTemplate="{StaticResource ChangeCard}" />
+                        <ItemsControl Focusable="False" ItemsSource="{Binding ImportantChanges}" ItemTemplate="{StaticResource ChangeCard}" ItemsPanel="{StaticResource ReadingColumns}" />
                         <!-- Le reste est au choix : un simple lien, jamais en gros. -->
                         <Expander Style="{StaticResource QuietExpander}" Header="{Binding MoreChangesLabel}" IsExpanded="{Binding ShowMoreChanges}" Margin="0,4,0,8"
                                   Visibility="{Binding HasMoreChanges, Converter={StaticResource BoolToVisibility}}">
-                            <ItemsControl Focusable="False" ItemsSource="{Binding Source={StaticResource GroupedChanges}}" ItemTemplate="{StaticResource ChangeCard}">
+                            <ItemsControl Focusable="False" ItemsSource="{Binding Source={StaticResource GroupedChanges}}" ItemTemplate="{StaticResource ChangeCard}" ItemsPanel="{StaticResource ReadingColumns}">
                                 <ItemsControl.GroupStyle>
                                     <GroupStyle>
                                         <GroupStyle.HeaderTemplate>

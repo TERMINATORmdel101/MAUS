@@ -95,6 +95,58 @@ public sealed class ScreenFitTests
         Assert.Equal(0, viewer.VerticalOffset);
     });
 
+    /// <summary>
+    /// Un clic sur un onglet donne aussitôt le clavier au premier bouton de sa page, qui demande à être vu : la page ne bouge pas pour
+    /// autant. Ce qui est demandé ensuite (une réponse à montrer) la fait défiler comme d'habitude.
+    /// </summary>
+    [Fact]
+    public void Coming_back_to_a_page_does_not_scroll_it_to_its_first_button() => UiThread.Run(async () =>
+    {
+        var button = new Button { Content = "bas", Height = 40, VerticalAlignment = VerticalAlignment.Bottom };
+        var viewer = new ScrollViewer { Content = new Grid { Height = 1000, Children = { button } } };
+        PageScroll.SetEnabled(viewer, true);
+        var host = new Border { Width = 300, Height = 200 };
+        using var page = new HwndSource(new HwndSourceParameters("essai") { WindowStyle = 0, ParentWindow = MessageOnly }) { RootVisual = host };
+        await Dispatcher.Yield(DispatcherPriority.Background);
+
+        for (var visit = 1; visit <= 2; visit++)
+        {
+            host.Child = viewer;
+            host.UpdateLayout();
+            button.BringIntoView();
+            await Dispatcher.Yield(DispatcherPriority.Background);
+            Assert.Equal(0, viewer.VerticalOffset);
+            host.Child = null;
+            await Dispatcher.Yield(DispatcherPriority.Background);
+        }
+
+        host.Child = viewer;
+        await Dispatcher.Yield(DispatcherPriority.Background);
+        button.BringIntoView();
+        await Dispatcher.Yield(DispatcherPriority.Background);
+        Assert.Equal(viewer.ScrollableHeight, viewer.VerticalOffset);
+        Assert.True(viewer.ScrollableHeight > 0);
+    });
+
+    /// <summary>La même chose par le vrai chemin : un clic sur l'onglet. Sans clavier libre (une autre fenêtre le tient), rien ne défile et rien n'est prouvé.</summary>
+    [Fact]
+    public void A_click_on_a_tab_leaves_its_page_at_the_top() => UiThread.Run(async () =>
+    {
+        var button = new Button { Content = "bas", Height = 40, VerticalAlignment = VerticalAlignment.Bottom };
+        var viewer = new ScrollViewer { Content = new Grid { Height = 1000, Children = { button } } };
+        PageScroll.SetEnabled(viewer, true);
+        var second = new TabItem { Header = "deux", Content = viewer };
+        var tabs = new TabControl { Width = 300, Height = 200, Items = { new TabItem { Header = "un", Content = new Button { Content = "ailleurs" } }, second } };
+        using var page = new HwndSource(new HwndSourceParameters("essai") { WindowStyle = 0, ParentWindow = MessageOnly }) { RootVisual = tabs };
+        await Dispatcher.Yield(DispatcherPriority.Background);
+
+        second.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left) { RoutedEvent = UIElement.MouseLeftButtonDownEvent });
+        await Dispatcher.Yield(DispatcherPriority.Background);
+
+        Assert.True(second.IsSelected);
+        Assert.Equal(0, viewer.VerticalOffset);
+    });
+
     [Fact]
     public void A_window_sized_by_its_content_never_grows_past_the_screen() => UiThread.Run(() =>
     {

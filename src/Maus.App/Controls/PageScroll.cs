@@ -73,12 +73,29 @@ public static class PageScroll
         }
 
         viewer.ScrollChanged -= OnScrollChanged;
+        viewer.IsVisibleChanged -= OnShown;
         if ((bool)e.NewValue)
         {
             viewer.Focusable = false;
             viewer.ScrollChanged += OnScrollChanged;
+            viewer.IsVisibleChanged += OnShown;
         }
     }
+
+    /// <summary>
+    /// Un clic sur un onglet donne le clavier au premier bouton de sa page (TabItem, WPF), et la page défilerait jusqu'à lui : son titre
+    /// serait coupé. Pendant ce clic seulement, elle reste où elle était ; ce qui est demandé ensuite la fait bouger comme d'habitude.
+    /// </summary>
+    private static void OnShown(object sender, DependencyPropertyChangedEventArgs e)
+    {
+        if (e.NewValue is true && sender is ScrollViewer { Content: FrameworkElement content })
+        {
+            content.RequestBringIntoView += Ignore;
+            content.Dispatcher.BeginInvoke(DispatcherPriority.Normal, () => content.RequestBringIntoView -= Ignore);
+        }
+    }
+
+    private static void Ignore(object sender, RequestBringIntoViewEventArgs e) => e.Handled = true;
 
     private static void OnScrollChanged(object sender, ScrollChangedEventArgs e)
     {

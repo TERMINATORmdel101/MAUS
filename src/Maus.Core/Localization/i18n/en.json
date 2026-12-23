@@ -447,6 +447,8 @@
   "Annuler ces optimisations": "Undo these optimizations",
   "Annuler ces réparations": "Undo these repairs",
   "Annuler cette correction": "Undo this fix",
+  "Annuler cette optimisation": "Undo this optimization",
+  "Annuler cette réparation": "Undo this repair",
   "Annuler cette séance": "Undo this session",
   "Annuler est plus simple : dans la page Historique, « Voir mes corrections » ouvre la liste. Si vous fermez MAUS pendant des corrections, celle qui est commencée est finie et les suivantes ne sont pas faites.": "Undoing is simpler: on the History page, \"See my fixes\" opens the list. If you close MAUS while fixes are being applied, the one in progress is finished and the next ones are not made.",
   "Annuler les dernières optimisations": "Undo the last optimizations",

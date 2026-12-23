@@ -989,7 +989,13 @@ public sealed class SimpleHomeTests
         Assert.False(model.ShowConfetti);
         Assert.Contains("1 optimisation faite.", texts);
         Assert.Contains("1 optimisation n'a pas pu être faite.", texts);
-        Assert.Contains(buttons, b => Equals(b.Content, "Annuler ces optimisations"));
+        Assert.Contains(buttons, b => Equals(b.Content, "Annuler cette optimisation"));
+
+        // Une seconde, écrite mais sans effet, s'annule avec elle : le bouton le dit.
+        model.ShowDone(SimpleFamily.Optimize, 1, 0, canUndo: true, noEffect: 1);
+        Assert.Equal("Annuler ces optimisations", model.UndoText);
+        model.ShowDone(SimpleFamily.Repair, 1, 0, canUndo: true);
+        Assert.Equal("Annuler cette réparation", model.UndoText);
 
         // Rien n'a pu être fait : rien à annuler.
         model.ShowDone(SimpleFamily.Repair, 0, 2, canUndo: false);
