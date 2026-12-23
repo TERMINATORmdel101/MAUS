@@ -77,6 +77,7 @@ public sealed class EverythingRefusedTests
             Firmware = broken,
             Scheduling = new GpuDriverModuleTests.FakeScheduling(null),
             Drivers = null,
+            Memory = new GpuDriverModuleTests.FakeMemory(null),
             Nvme = broken,
             Displays = broken,
             CpuId = broken,

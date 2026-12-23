@@ -13,7 +13,7 @@ namespace Maus.Core.Modules.M11Health;
 /// </summary>
 public sealed class HardwareHealthModule : IAuditModule
 {
-    internal const string DiskQuery = "SELECT DeviceId, FriendlyName, MediaType, BusType, HealthStatus, Size, SpindleSpeed FROM MSFT_PhysicalDisk";
+    internal const string DiskQuery = "SELECT DeviceId, ObjectId, FriendlyName, MediaType, BusType, HealthStatus, Size, SpindleSpeed FROM MSFT_PhysicalDisk";
     internal const string ReliabilityQuery = "SELECT DeviceId, Wear, Temperature, TemperatureMax, ReadErrorsUncorrected, ReadLatencyMax, PowerOnHours FROM MSFT_StorageReliabilityCounter";
     internal const string PartitionQuery = "SELECT DiskNumber, DriveLetter FROM MSFT_Partition";
     internal const string MemoryQuery = "SELECT Capacity, ConfiguredClockSpeed, Speed, DeviceLocator, BankLabel, SMBIOSMemoryType FROM Win32_PhysicalMemory";
@@ -24,8 +24,8 @@ public sealed class HardwareHealthModule : IAuditModule
     private static string ProcessorCategory => T("Processeur");
     private static string BenchmarkCategory => T("Mini-benchmark");
 
-    /// <summary>Seuil maison d'usure d'un SSD (fiche technique, Module 11).</summary>
-    internal const int WearWarningPercent = 80;
+    /// <summary>Usure d'un SSD à partir de laquelle MAUS en dit un mot : une information seulement (seuil maison, annoncé par ThresholdNotes).</summary>
+    internal const int WearNoticePercent = 80;
 
     internal const double FreeSpaceWarningRatio = 0.15;
 
@@ -56,15 +56,19 @@ public sealed class HardwareHealthModule : IAuditModule
     private const string BackupCode = "backup";
 
     private readonly INvmeHealthReader _nvme;
+    private readonly TimeProvider? _clock;
 
     public HardwareHealthModule()
         : this(new WindowsNvmeHealthReader())
     {
     }
 
-    internal HardwareHealthModule(INvmeHealthReader nvme)
+    /// <param name="nvme">Journal de santé des SSD NVMe.</param>
+    /// <param name="clock">Horloge du temps laissé aux disques ; par défaut, celle du PC.</param>
+    internal HardwareHealthModule(INvmeHealthReader nvme, TimeProvider? clock = null)
     {
         _nvme = nvme;
+        _clock = clock;
     }
 
     public string Id => "M11";
@@ -85,12 +89,15 @@ public sealed class HardwareHealthModule : IAuditModule
         {
             findings.Add(DetectSystemDisk(context.Cim, disks, systemLetter));
             findings.AddRange(disks.Select(DetectDiskHealth));
-            // Un SSD NVMe dont le journal de santé a été lu : ses compteurs Windows absents ne sont pas une inconnue à signaler
-            // (« ce disque ne transmet pas ses compteurs » était faux, le journal NVMe donne l'usure, les erreurs et les heures),
-            // et son usure n'a qu'un verdict, celui du journal : le seuil maison des compteurs Windows ne s'y ajoute pas.
+            // Un SSD NVMe dont le journal de santé a été lu n'a pas besoin des compteurs de Windows : le journal en dit plus, et l'usure n'a
+            // ainsi qu'un verdict, celui du disque.
             var nvme = disks.Where(d => d.BusType == NvmeBus).Select(d => (Disk: d, Finding: DetectNvmeHealth(d))).Where(x => x.Finding is not null).ToList();
-            var covered = nvme.Select(x => ReliabilityId(x.Disk)).ToHashSet(StringComparer.Ordinal);
-            findings.AddRange(DetectReliability(context.Cim, disks, covered).Where(f => f.Status != FindingStatus.Unknown || !covered.Contains(f.Id)));
+            var counted = disks.Except(nvme.Select(x => x.Disk)).ToList();
+            if (counted.Count > 0)
+            {
+                findings.AddRange(DetectReliability(context.Cim, counted));
+            }
+
             findings.AddRange(nvme.Select(x => x.Finding!));
             if (DiskSetup.Detect(context.Cim) is { } setup)
             {
@@ -128,7 +135,10 @@ public sealed class HardwareHealthModule : IAuditModule
         row.GetInt64("BusType") ?? 0,
         row.GetInt64("HealthStatus"),
         row.GetInt64("Size"),
-        row.GetInt64("SpindleSpeed"));
+        row.GetInt64("SpindleSpeed"))
+    {
+        ObjectId = row.GetString("ObjectId"),
+    };
 
     private static List<PhysicalDiskInfo>? ReadDisks(ICimReader cim, List<Finding> findings)
     {
@@ -421,14 +431,14 @@ public sealed class HardwareHealthModule : IAuditModule
         };
     }
 
-    private static List<Finding> DetectReliability(ICimReader cim, IReadOnlyList<PhysicalDiskInfo> disks, HashSet<string> nvmeCovered)
+    private List<Finding> DetectReliability(ICimReader cim, IReadOnlyList<PhysicalDiskInfo> disks)
     {
         const string id = "M11.disk-reliability";
         var title = T("Usure, erreurs et température des disques");
-        IReadOnlyList<CimRow> rows;
         try
         {
-            rows = cim.Query(ReliabilityQuery, CimScopes.Storage);
+            var rows = DiskCounters.Read(cim, ReliabilityQuery, disks.Select(d => (d.DeviceId, d.ObjectId)), _clock);
+            return disks.Select(disk => DetectDiskReliability(disk, rows.GetValueOrDefault(disk.DeviceId))).ToList();
         }
         catch (MausAccessDeniedException)
         {
@@ -438,8 +448,6 @@ public sealed class HardwareHealthModule : IAuditModule
         {
             return [Finding.Unknown(id, title, T("Les compteurs de fiabilité des disques sont indisponibles sur ce PC."), StorageCategory)];
         }
-
-        return disks.Select(disk => DetectDiskReliability(disk, rows.FirstOrDefault(r => r.GetString("DeviceId") == disk.DeviceId), nvmeCovered.Contains(ReliabilityId(disk)))).ToList();
     }
 
     /// <summary>Le modèle du disque en fait partie : l'identifiant du constat ne dit que sa place.</summary>
@@ -470,133 +478,127 @@ public sealed class HardwareHealthModule : IAuditModule
         return measures.Count == 0 ? null : measures;
     }
 
-    private static Finding DetectDiskReliability(PhysicalDiskInfo disk, CimRow? row, bool wearInNvmeLog)
+    private static Finding DetectDiskReliability(PhysicalDiskInfo disk, CimRow? row)
     {
         var id = ReliabilityId(disk);
-        var title = wearInNvmeLog ? T("Erreurs et température du disque {0}", disk.TitleName) : T("Usure, erreurs et température du disque {0}", disk.TitleName);
+        var title = disk.IsHdd ? T("Erreurs et température du disque {0}", disk.TitleName) : T("Usure, erreurs et température du disque {0}", disk.TitleName);
         if (row is null)
         {
-            return Finding.Unknown(id, title, T("Ce disque ne transmet pas ses compteurs de fiabilité (fréquent pour les disques USB ou derrière un contrôleur RAID)."), StorageCategory);
+            return Finding.Unknown(id, title, T("MAUS n'a pas reçu les compteurs de fiabilité de ce disque : cela ne dit rien de son état."), StorageCategory);
         }
 
-        // L'usure n'a de sens que pour un SSD, et un disque à plateaux n'en a pas (ce n'est pas 0 %) ; celle d'un NVMe au journal lu est jugée et notée par le constat du journal.
-        var wear = disk.IsSsd && !wearInNvmeLog ? row.GetInt64("Wear") : null;
-        var temperature = row.GetInt64("Temperature");
-        var temperatureMax = row.GetInt64("TemperatureMax");
-        var readErrors = row.GetInt64("ReadErrorsUncorrected");
-        var latency = row.GetInt64("ReadLatencyMax");
-        var hours = row.GetInt64("PowerOnHours");
-
-        var shown = new List<string>();
-        var problems = new List<string>();
-        var warnings = new List<string>();
-        var notes = new List<string>();
-        if (wear is not null)
-        {
-            shown.Add(T("usure {0} %", wear));
-            if (wear >= WearWarningPercent)
-            {
-                warnings.Add(T("usure de {0} % (alerte à partir de {1} %)", wear, WearWarningPercent));
-            }
-        }
-
-        // TemperatureMax : selon le disque, sa limite de fonctionnement ou la plus haute température qu'il a déjà connue. Sans savoir
-        // laquelle, l'atteindre n'est qu'une information ; l'alerte de température d'un SSD NVMe, elle, vient du disque (son journal).
-        if (temperature is > 0)
-        {
-            shown.Add(temperatureMax is > 0 ? T("{0} °C (maximum indiqué par le disque : {1} °C)", temperature, temperatureMax) : $"{temperature} °C");
-            if (temperatureMax is > 0 && temperature >= temperatureMax)
-            {
-                notes.Add(T("La température atteint le maximum indiqué par le disque ({0} °C). Selon le disque, ce maximum est sa limite de fonctionnement ou la plus haute température qu'il a déjà connue : MAUS ne sait pas lequel. Si elle reste à ce niveau, vérifiez la ventilation du disque.", temperatureMax));
-            }
-        }
-
-        string? readErrorsText = null;
-        if (readErrors is not null)
-        {
-            readErrorsText = readErrors switch
-            {
-                0 => T("aucune erreur de lecture non corrigée"),
-                1 => T("1 erreur de lecture non corrigée"),
-                _ => T("{0} erreurs de lecture non corrigées", readErrors),
-            };
-            shown.Add(readErrorsText);
-            if (readErrors > 0)
-            {
-                problems.Add(readErrors == 1
-                    ? T("1 erreur de lecture que le disque n'a pas pu corriger")
-                    : T("{0} erreurs de lecture que le disque n'a pas pu corriger", readErrors));
-            }
-        }
-
-        // ReadLatencyMax garde la lecture la plus lente depuis la remise à zéro du compteur : un disque dur qui sort de veille met
-        // plusieurs secondes à reprendre sa rotation. Seule, cette valeur ne dit pas qu'un disque est en panne : une information.
-        if (latency is > 0)
-        {
-            shown.Add(T("lecture la plus lente : {0} ms", latency));
-            if (latency > ReadLatencyProblemMs)
-            {
-                notes.Add(T("Une lecture a pris plus de {0} secondes. Cela peut venir de la sortie de veille d'un disque dur (le temps de reprendre sa rotation) : seule, cette valeur ne dit pas que le disque est en panne. Surveillez surtout les erreurs de lecture non corrigées.", ReadLatencyProblemMs / 1000));
-            }
-        }
-
-        if (hours is > 0)
-        {
-            shown.Add(T("{0} h de fonctionnement", hours));
-        }
-
-        if (shown.Count == 0)
+        var read = DiskCounters.From(row, disk.IsHdd, disk.BusType == NvmeBus);
+        if (read.IsEmpty)
         {
             return Finding.Unknown(id, title, T("Le disque renvoie des compteurs de fiabilité vides."), StorageCategory);
         }
 
-        // Un compteur d'erreurs absent est dit : une ligne qui n'en parle pas laisserait croire qu'il n'y en a aucune.
-        string? formerCurrent = null;
-        if (readErrors is null)
+        // « former » : le même constat dans les mots des versions précédentes. Elles donnaient l'usure sans réserve, écrivaient « erreur(s) »
+        // et taisaient ce qui n'est pas lu ; une marque « voulu » posée sur leur texte vaut toujours.
+        var shown = new List<string>();
+        var former = new List<string>();
+        var notes = new List<string>();
+        void Say(string text, string? before = null)
         {
-            formerCurrent = string.Join(" · ", shown);
-            shown.Add(T("erreurs de lecture : non lues"));
-        }
-        else if (readErrors > 0)
-        {
-            // L'ancien texte s'écrivait « erreur(s) » : une marque « voulu » posée alors vaut toujours.
-            formerCurrent = string.Join(" · ", shown.Select(s => s == readErrorsText ? T("{0} erreur(s) de lecture non corrigée(s)", readErrors) : s));
+            shown.Add(text);
+            former.Add(before ?? text);
         }
 
-        var severity = problems.Count > 0 ? Severity.High : warnings.Count > 0 ? Severity.Medium : Severity.High;
-        var deviating = problems.Count > 0 || warnings.Count > 0;
+        if (read.WearPercent is { } wear)
+        {
+            Say(T("usure {0} % selon Windows (certains SSD comptent à l'envers)", wear), T("usure {0} %", wear));
+
+            // 100 devrait dire « limite atteinte », mais des SSD en bon état l'affichent aussi : une information, jamais une alerte.
+            if (wear >= WearNoticePercent)
+            {
+                notes.Add(T("Windows indique {0} % d'usure. Certains SSD comptent à l'envers (100 % = neuf) : vérifiez avec l'outil du fabricant, et gardez une sauvegarde à jour.", wear));
+            }
+        }
+
+        if (read.Temperature is { } temperature)
+        {
+            Say(read.TemperatureMax is { } limit ? T("{0} °C (maximum indiqué par le disque : {1} °C)", temperature, limit) : $"{temperature} °C");
+            if (temperature > read.TemperatureMax)
+            {
+                notes.Add(T("La température dépasse le maximum indiqué par le disque ({0} °C) : si elle y reste, vérifiez sa ventilation.", read.TemperatureMax));
+            }
+        }
+
+        var errorsText = read.ReadErrors switch
+        {
+            null => null,
+            0 => T("aucune erreur de lecture non corrigée"),
+            1 => T("1 erreur de lecture non corrigée"),
+            { } errors => T("{0} erreurs de lecture non corrigées", errors),
+        };
+        if (errorsText is not null)
+        {
+            Say(errorsText, read.ReadErrors > 0 ? T("{0} erreur(s) de lecture non corrigée(s)", read.ReadErrors) : null);
+        }
+
+        // La lecture la plus lente depuis la remise à zéro du compteur : seule, elle ne dit pas qu'un disque est en panne.
+        if (read.SlowestReadMs is { } slowest)
+        {
+            Say(T("lecture la plus lente : {0} ms", slowest));
+            if (slowest > ReadLatencyProblemMs)
+            {
+                notes.Add(disk.MayBeHdd
+                    ? T("Une lecture a pris plus de {0} secondes. Cela peut venir de la sortie de veille d'un disque dur (le temps de reprendre sa rotation) : seule, cette valeur ne dit pas que le disque est en panne. Surveillez surtout les erreurs de lecture non corrigées.", ReadLatencyProblemMs / 1000)
+                    : T("Une lecture a pris plus de {0} secondes : seule, cette valeur ne dit pas que le disque est en panne. Surveillez surtout les erreurs de lecture non corrigées.", ReadLatencyProblemMs / 1000));
+            }
+        }
+
+        if (read.PowerOnHours is { } hours)
+        {
+            Say(T("{0} h de fonctionnement", hours));
+        }
+
+        // Ce que le disque ne donne pas est dit : une ligne qui n'en parle pas laisserait croire que tout va bien.
+        if (read.WearPercent is null && !disk.IsHdd)
+        {
+            shown.Add(T("usure : non lue"));
+        }
+
+        if (errorsText is null)
+        {
+            shown.Add(T("erreurs de lecture : non lues"));
+        }
+
+        // Rouge dès la première : Backblaze prévoit de remplacer un disque dur quand son compteur SMART 187 (lectures non corrigées) dépasse
+        // zéro (https://www.backblaze.com/blog/hard-drive-smart-stats/, relu le 23/12/2026). Vert seulement si le compteur est lu, et à zéro ;
+        // sans lui, le constat reste indéterminé, même si le disque donne sa température ou ses heures.
+        var broken = read.ReadErrors > 0;
+        List<string> advice = [];
+        if (broken)
+        {
+            // Le geste d'abord : l'accueil simple ne montre que la première phrase.
+            advice.Add(T("Sauvegardez vos données importantes sans attendre et prévoyez le remplacement du disque : {0}.", read.ReadErrors == 1
+                ? T("1 erreur de lecture que le disque n'a pas pu corriger")
+                : T("{0} erreurs de lecture que le disque n'a pas pu corriger", read.ReadErrors)));
+        }
+
+        advice.AddRange(notes);
         return new Finding
         {
             Id = id,
             Title = title,
             Category = StorageCategory,
-            Status = deviating ? FindingStatusExtensions.ForDeviation(severity) : notes.Count > 0 ? FindingStatus.Info : FindingStatus.Ok,
-            Severity = severity,
+            Status = broken ? FindingStatusExtensions.ForDeviation(Severity.High)
+                : read.ReadErrors is null ? FindingStatus.Unknown
+                : notes.Count > 0 ? FindingStatus.Info
+                : FindingStatus.Ok,
+            Severity = Severity.High,
             Current = string.Join(" · ", shown),
-            FormerCurrent = formerCurrent,
+            FormerCurrent = shown.SequenceEqual(former) ? null : string.Join(" · ", former),
 
-            // Une erreur de lecture de plus, ou dix points d'usure de plus que le jour de la marque, est une autre situation, pas la
-            // température ni les heures. Une usure sous le seuil d'alerte compte pour zéro : la première alerte d'usure se voit toujours.
-            State = DiskState(disk, ["errors " + (readErrors ?? 0).ToString(CultureInfo.InvariantCulture)])
-                with { Value = wear >= WearWarningPercent ? wear.Value : 0, Gap = WantedGap.TenPointsMore },
-            Measures = ReliabilityMeasures(wear, temperature, readErrors),
+            // Une erreur de lecture de plus est une autre situation, pas l'usure, la température ni les heures.
+            State = DiskState(disk, ["errors " + (read.ReadErrors ?? 0).ToString(CultureInfo.InvariantCulture)]),
+            Measures = ReliabilityMeasures(read.WearPercent, read.Temperature, read.ReadErrors),
             MeasuredItem = disk.MeasuredItem,
             MeasuredLabel = disk.MeasuredLabel,
-            Expected = wearInNvmeLog
-                ? T("aucune erreur non corrigée")
-                : T("usure < {0} %, aucune erreur non corrigée", WearWarningPercent),
-            Explanation = wearInNvmeLog
-                ? T("Compteurs tenus par le disque lui-même : erreurs de lecture non corrigées, température et temps de réponse. "
-                    + "L'usure de ce SSD est jugée par son journal de santé NVMe.")
-                : T("Compteurs tenus par le disque lui-même : usure des cellules (SSD), erreurs de lecture non corrigées, "
-                    + "température et temps de réponse. Ils annoncent souvent une panne avant qu'elle ne survienne."),
-            Advice = deviating
-                // Le geste d'abord : l'accueil simple ne montre que la première phrase.
-                ? (problems.Count > 0
-                    ? T("Sauvegardez vos données importantes sans attendre et prévoyez le remplacement du disque : {0}.", string.Join(", ", problems.Concat(warnings)))
-                    : T("Sauvegardez vos données importantes et prévoyez le remplacement du disque à moyen terme : {0}.", string.Join(", ", warnings)))
-                    + (notes.Count > 0 ? " " + string.Join(" ", notes) : string.Empty)
-                : notes.Count > 0 ? string.Join(" ", notes) : null,
+            Expected = read.ReadErrors is null ? null : T("aucune erreur de lecture non corrigée"),
+            Explanation = T("Compteurs que Windows tient pour ce disque. Des erreurs de lecture que le disque n'a pas pu corriger annoncent souvent une panne ; sans elles, un disque peut quand même tomber en panne."),
+            Advice = advice.Count > 0 ? string.Join(" ", advice) : null,
         };
     }
 

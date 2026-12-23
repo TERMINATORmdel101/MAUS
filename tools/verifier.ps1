@@ -44,11 +44,26 @@ if ($LASTEXITCODE -ne 0) {
 }
 '  compilé, aucun avertissement'
 
-# 2. Tests : une série à la fois, chacune avec son fichier de résultats. Une série absente de Maus.slnx ou du dossier tests compte.
+# 2. Tests : toutes les séries en même temps, chacune avec son fichier de résultats. Une série absente de Maus.slnx ou du dossier tests compte.
+# Chaque série passe deux fois : avec le réglage régional de ce PC, et avec l'anglais des machines de GitHub (tests/UserDataOfTests.cs).
+$cultures = [ordered]@{ '' = ''; '-en-US' = ', réglage anglais' }
 $onDisk = @(Get-ChildItem tests -Recurse -Filter *.Tests.csproj | ForEach-Object { $_.FullName.Substring($root.Length + 1).Replace('\', '/') })
 $inSolution = @([regex]::Matches((Get-Content -Raw -Encoding UTF8 Maus.slnx), 'Path="(tests/[^"]+\.csproj)"') | ForEach-Object { $_.Groups[1].Value })
 $series = @($onDisk + $inSolution | Sort-Object -Unique)
 if ($series.Count -eq 0) { $problems += 'aucune série de tests trouvée' }
+'Tests (quelques minutes)...'
+$running = @{}
+foreach ($path in $series | Where-Object { $onDisk -contains $_ -and $inSolution -contains $_ }) {
+    foreach ($culture in $cultures.Keys) {
+        $name = [IO.Path]::GetFileNameWithoutExtension($path) + $culture
+        $arguments = 'test "{0}" -c Release --no-build -nologo --logger "trx;LogFileName={1}.trx" --results-directory "{2}"' -f $path, $name, $out
+        $env:MAUS_ESSAIS_CULTURE = $culture.TrimStart('-')
+        $running["$path$culture"] = Start-Process dotnet -ArgumentList $arguments -NoNewWindow -PassThru -RedirectStandardOutput (Join-Path $out "$name.log") -RedirectStandardError (Join-Path $out "$name.erreurs.log")
+        $null = $running["$path$culture"].Handle # Sans cette lecture, PowerShell 5.1 ne garde pas le code de sortie.
+    }
+}
+$env:MAUS_ESSAIS_CULTURE = $null
+
 foreach ($path in $series) {
     $name = [IO.Path]::GetFileNameWithoutExtension($path)
     if ($onDisk -notcontains $path -or $inSolution -notcontains $path) {
@@ -56,28 +71,32 @@ foreach ($path in $series) {
         continue
     }
 
-    dotnet test $path -c Release --no-build -nologo --logger "trx;LogFileName=$name.trx" --results-directory $out | Out-File -Encoding utf8 (Join-Path $out "$name.log")
-    $code = $LASTEXITCODE
-    $file = Join-Path $out "$name.trx"
-    if (-not (Test-Path $file)) { $problems += "$name : aucun résultat, la série n'a pas tourné (voir $name.log)"; continue }
-    try {
-        $trx = New-Object System.Xml.XmlDocument
-        $trx.Load($file)
-        $counters = $trx.TestRun.ResultSummary.Counters
-        $total = [int]$counters.total
-        $passed = [int]$counters.passed
-    }
-    catch { $problems += "$name : résultat illisible (voir $name.log)"; continue }
+    foreach ($culture in $cultures.Keys) {
+        $name = [IO.Path]::GetFileNameWithoutExtension($path) + $culture
+        $label = [IO.Path]::GetFileNameWithoutExtension($path) + $cultures[$culture]
+        $running["$path$culture"].WaitForExit()
+        $code = $running["$path$culture"].ExitCode
+        $file = Join-Path $out "$name.trx"
+        if (-not (Test-Path $file)) { $problems += "$label : aucun résultat, la série n'a pas tourné (voir $name.log)"; continue }
+        try {
+            $trx = New-Object System.Xml.XmlDocument
+            $trx.Load($file)
+            $counters = $trx.TestRun.ResultSummary.Counters
+            $total = [int]$counters.total
+            $passed = [int]$counters.passed
+        }
+        catch { $problems += "$label : résultat illisible (voir $name.log)"; continue }
 
-    "  $name : $passed réussi(s) sur $total"
-    if ($total -eq 0) { $problems += "$name : aucun test n'a tourné"; continue }
-    if ($passed -ne $total) {
-        $fallen = @($trx.TestRun.Results.ChildNodes | Where-Object { $_.outcome -ne 'Passed' } | ForEach-Object { $_.testName } | Sort-Object -Unique)
-        $problems += "$name : $($total - $passed) essai(s) tombé(s) ou sauté(s)"
-        $problems += @($fallen | Select-Object -First 20)
-        if ($fallen.Count -gt 20) { $problems += "... et $($fallen.Count - 20) autre(s), voir $name.log" }
+        "  $label : $passed réussi(s) sur $total"
+        if ($total -eq 0) { $problems += "$label : aucun test n'a tourné"; continue }
+        if ($passed -ne $total) {
+            $fallen = @($trx.TestRun.Results.ChildNodes | Where-Object { $_.outcome -ne 'Passed' } | ForEach-Object { $_.testName } | Sort-Object -Unique)
+            $problems += "$label : $($total - $passed) essai(s) tombé(s) ou sauté(s)"
+            $problems += @($fallen | Select-Object -First 20)
+            if ($fallen.Count -gt 20) { $problems += "... et $($fallen.Count - 20) autre(s), voir $name.log" }
+        }
+        elseif ($code -ne 0) { $problems += "$label : la série s'est arrêtée avant la fin (code $code, voir $name.log)" }
     }
-    elseif ($code -ne 0) { $problems += "$name : la série s'est arrêtée avant la fin (code $code, voir $name.log)" }
 }
 
 # 3. À savoir, sans bloquer.

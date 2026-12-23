@@ -133,11 +133,21 @@ Déjà écrit, pas encore publié.
 - **Images du benchmark manquantes ou abîmées** : elles sont maintenant des fichiers à côté de MAUS, contrôlés avant de commencer. S'il en manque une, la page le dit, avec quoi faire, au lieu de s'arrêter au milieu d'une passe. Une mise à jour par l'installateur retire les anciennes.
 - **Mémoire pleine** : si la mémoire du PC se remplit pendant une passe, les résultats déjà mesurés sont gardés, et MAUS dit pourquoi la passe s'est arrêtée au lieu de se fermer sans rien dire.
 
-## 0.8.9 — 25/12/2026 — la version corrigée : plusieurs centaines de corrections, dans toutes les pages
+### Deux lectures corrigées
+
+- **Santé d'un disque dur ou d'un SSD SATA** : avec les droits administrateur, MAUS lit enfin les erreurs, la température, les heures et l'usure que Windows tient pour ces disques. Il les demande maintenant disque par disque : la question qu'il posait jusqu'ici reste sans réponse sous Windows 11.
+  - Une seule erreur de lecture que le disque n'a pas pu corriger suffit à conseiller de sauvegarder et de prévoir son remplacement.
+  - L'usure donnée par Windows est toujours écrite avec sa réserve, car certains SSD comptent à l'envers ; haute, elle n'est qu'une information.
+  - Une valeur que le disque ne donne pas est dite « non lue », jamais « bonne ». Sans le nombre d'erreurs de lecture, le constat reste indéterminé.
+  - Pour un SSD NVMe dont le journal de santé est lu, rien ne change.
+- **Resizable BAR sur une carte AMD ou Intel Arc** : MAUS lit la taille réelle de la fenêtre mémoire de la carte et sait de nouveau dire s'il est actif ou non. Dans un boîtier externe (Thunderbolt ou USB4), un Resizable BAR inactif n'est qu'une information, sans conseil de BIOS.
+- Ces deux lectures n'ont pas encore été essayées sur un vrai disque dur, un vrai SSD SATA ni une vraie carte AMD ou Arc.
+
+## 0.8.9 — 23/12/2026 — la version corrigée : plusieurs centaines de corrections, dans toutes les pages
 
 Pas de grande nouveauté : MAUS a été relu en entier par Claude (une IA d'Anthropic), page par page et contrôle par contrôle, et ce qui était faux, flou ou coupé a été corrigé. Trois idées reviennent partout : MAUS n'affirme que ce qu'il a lu, il dit ce qui s'est passé quand quelque chose échoue, et le même problème n'est compté qu'une fois. Si vous venez de la 0.8.8, les corrections de la 0.8.8.1 sont comprises. Le moteur administrateur garde ses 31 opérations.
 
-**Essais** : les tests automatiques passent (plus de 6 800). Le 23/12, cette version a été essayée sur le PC du porteur par l'accueil simple : un test, une optimisation avec les droits administrateur (l'identifiant de publicité), le point de restauration et la vérification, puis l'annulation depuis l'Historique ; les deux valeurs d'origine sont revenues. L'audit sans droits administrateur et l'analyse d'un dossier du disque y ont tourné aussi ; la ligne de commande et le lancement direct du moteur y avaient été essayés avec les droits administrateur le 21/12, avant la plupart de ces corrections. Les pages ont été regardées en images, hors écran. **Pas encore essayé sur un vrai PC** avec cette version : le bouton « Réparer » de l'accueil, plusieurs corrections à la fois, la réparation de Windows (DISM puis SFC), les actions sur le pilote graphique, un portable, un PC géré, un compte standard, un vrai dossier OneDrive, un lecteur d'écran, et la plupart des matériels cités plus bas.
+**Essais** : les tests automatiques passent (plus de 6 800). Le 23/12, cette version a été essayée sur le PC du porteur par l'accueil simple : un test, une optimisation avec les droits administrateur (l'identifiant de publicité), le point de restauration et la vérification, puis l'annulation depuis l'Historique ; les deux valeurs d'origine sont revenues. L'audit sans droits administrateur et l'analyse d'un dossier du disque y ont tourné aussi ; la ligne de commande et le lancement direct du moteur y avaient été essayés avec les droits administrateur le 21/12, avant la plupart de ces corrections. Sur le même PC (Ryzen 9 9900X3D, DDR5), la lecture détaillée de la mémoire a été comparée à ZenTimings : timings en cours, horloges et tensions identiques. Les pages ont été regardées en images, hors écran. **Pas encore essayé sur un vrai PC** avec cette version : le bouton « Réparer » de l'accueil, plusieurs corrections à la fois, la réparation de Windows (DISM puis SFC), les actions sur le pilote graphique, un portable, un PC géré, un compte standard, un vrai dossier OneDrive, un lecteur d'écran, et la plupart des matériels cités plus bas.
 
 ### Ce que vous remarquerez d'abord
 
@@ -197,6 +207,9 @@ Pas de grande nouveauté : MAUS a été relu en entier par Claude (une IA d'Anth
 - **Moins d'alertes à tort** : microcode des Core i5 de bureau sans K de 13e et 14e génération (qu'Intel dit non touchés), ajout d'une barrette sur un processeur à un seul canal, « image de Windows modifiée » sans signe sûr, machines virtuelles.
 - **Alimentation** : sur un PC fixe, « Utilisation normale » avec « Meilleures performances » vaut « Haute performance ». MAUS dit franchement que vous ne remarquerez peut-être aucune différence avec un mode plus rapide.
 - **Des conseils sans jargon** : une vingtaine citaient des noms du Registre ; ils disent où aller dans Windows. MAUS n'annonce une correction que s'il peut la faire, jamais sur un PC géré par une organisation.
+- **Resizable BAR sur une carte AMD ou Intel Arc** : MAUS pouvait le dire inactif, et conseiller d'aller dans le BIOS, alors qu'il était actif, car Windows ne lui montre pas les fenêtres mémoire de 4 Go et plus. Il dit maintenant qu'il ne sait pas. Pour une GeForce, la réponse vient de son pilote et reste juste. La vraie lecture viendra dans une prochaine version.
+- **Usure, erreurs et température d'un disque dur ou d'un SSD SATA** : MAUS disait que le disque ne donne pas ces compteurs. C'est la question qu'il pose à Windows qui reste sans réponse, même avec les droits administrateur : il dit maintenant qu'il ne les a pas reçus, et que cela ne dit rien de l'état du disque. Il ne conseille plus de relancer avec ces droits pour les lire. Leur lecture sera corrigée dans une prochaine version. Un SSD NVMe n'est en général pas concerné : MAUS lit son journal de santé, sauf derrière un contrôleur RAID (Intel RST ou VMD) ou dans un boîtier USB.
+- **BitLocker** : si Windows ne répond rien sur le disque du système, MAUS ne dit plus « aucun volume chiffrable trouvé » et garde le rappel de noter sa clé de récupération avant une mise à jour du BIOS.
 
 ### Mises à jour, BIOS et réparation de Windows
 
@@ -217,7 +230,7 @@ Pas de grande nouveauté : MAUS a été relu en entier par Claude (une IA d'Anth
 - **Clé USB** : MAUS dit quelle part a été testée. **Batterie** : l'autonomie est donnée en fourchette. **Connexion** : une seule réponse perdue n'accuse plus personne.
 - **Espace du disque** : l'analyse va plus vite, entre dans les dossiers OneDrive gardés sur le PC sans rien faire télécharger, et compare la place comptée à celle que Windows dit occupée.
 - **Benchmark** : ni les scènes ni l'échelle des points ne changent. Une panne donne sa vraie raison, une passe sur batterie ou interrompue le dit, et un changement de pièce est noté.
-- **Carte graphique et mémoire** : beaucoup de cartes AMD et de puces Intel sont mieux reconnues, et leur pilote est comparé au bon. En mode technicien, la fiche mémoire des Ryzen dit pourquoi une valeur manque. Les versions de pilotes de référence, relues le 22/12/2026 sur les pages des fabricants, sont les mêmes que dans la 0.8.8.
+- **Carte graphique et mémoire** : beaucoup de cartes AMD et de puces Intel sont mieux reconnues, et leur pilote est comparé au bon. En mode technicien, la fiche mémoire des Ryzen dit pourquoi une valeur manque. Les versions de pilotes de référence ont été relues le 23/12/2026 sur les pages des fabricants : une seule a changé depuis la 0.8.8, celle des puces Intel de 7e à 10e génération (31.0.101.2146, sortie le 22/12).
 
 ### Page Suivi
 

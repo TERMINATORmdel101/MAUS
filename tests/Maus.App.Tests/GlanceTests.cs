@@ -84,7 +84,7 @@ public class GlanceTests
     {
         var disks = Line("Disques", await DetectDisksAsync(otherHealth: 0, otherCounters: false));
 
-        Assert.Equal("Disque de Windows : SSD NVMe (Disque Un) · Non lu : Usure, erreurs et température du disque Disque Deux", disks!.Value);
+        Assert.Equal("Disque de Windows : SSD NVMe (Disque Un) · Non lu : Erreurs et température du disque Disque Deux", disks!.Value);
         Assert.Equal("Indéterminé", disks.State);
     }
 

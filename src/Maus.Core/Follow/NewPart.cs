@@ -499,9 +499,10 @@ public static class NewPartView
         }
 
         // Pilote graphique en information : MAUS n'a pas pu conclure (dernière version inconnue, liste trop ancienne…) ou en connaît une
-        // plus récente. Ce n'est pas « rien à signaler ». Même chose pour un disque que l'Explorateur ne montre pas : c'est une information,
-        // pas un écart, mais elle dit pourquoi le disque neuf n'apparaît pas.
-        if (check.Status == FindingStatus.Info && (check.Id.StartsWith("M09.driver.", StringComparison.Ordinal) || check.Id == DiskSetup.FindingId))
+        // plus récente. Compteurs d'un disque en information : une valeur est à vérifier. Ce n'est pas « rien à signaler ». Même chose pour un
+        // disque que l'Explorateur ne montre pas : c'est une information, pas un écart, mais elle dit pourquoi le disque neuf n'apparaît pas.
+        if (check.Status == FindingStatus.Info && (check.Id.StartsWith("M09.driver.", StringComparison.Ordinal) || check.Id == DiskSetup.FindingId
+            || (check.Id.StartsWith("M11.disk-", StringComparison.Ordinal) && check.Id.EndsWith("-reliability", StringComparison.Ordinal))))
         {
             return check.Current is { Length: > 0 } version
                 ? T("{0} : {1}. Pour information : le détail est dans les constats de l'audit.", check.Title, version)

@@ -70,6 +70,8 @@ internal sealed record ModuleReaders
     /// <summary><c>null</c> : la liste livrée, relue chaque mois.</summary>
     public required GpuDriverCatalog? Drivers { get; init; }
 
+    public required IDeviceMemorySource Memory { get; init; }
+
     public required INvmeHealthReader Nvme { get; init; }
 
     public required IDisplayConfigReader Displays { get; init; }
@@ -94,7 +96,7 @@ internal sealed record ModuleReaders
             new VisualEffectsModule(),
             new GameBarModule(),
             new BiosModule(Firmware, StartupMode),
-            new GpuDriverModule(Scheduling, Drivers, StartupMode),
+            new GpuDriverModule(Scheduling, Drivers, StartupMode, Memory),
             new MemoryModule(),
             new HardwareHealthModule(Nvme),
             new StartupAppsModule(Startup),
@@ -657,6 +659,7 @@ internal sealed class PcImaginaire
             Firmware = new Firmware2023(_elevated),
             Scheduling = new GpuDriverModuleTests.FakeScheduling(new GpuSchedulingInfo(0x10DE, 0x2786, Supported: true, Enabled: true)),
             Drivers = Drivers,
+            Memory = new GpuDriverModuleTests.FakeMemory(16L * Gigabyte),
             Nvme = new HealthyNvme(),
             Displays = new OneDisplay(),
             CpuId = new FakeCpuId(),

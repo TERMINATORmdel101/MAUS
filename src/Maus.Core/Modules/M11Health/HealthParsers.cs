@@ -17,6 +17,9 @@ internal sealed record PhysicalDiskInfo(
     /// <summary>Windows ne donne pas de nom : <see cref="Name"/> est alors « sans nom », traduit pour l'affichage seulement.</summary>
     public bool Unnamed { get; init; }
 
+    /// <summary>Ce qui désigne ce disque dans Windows, pour demander ses compteurs (<see cref="DiskCounters"/>). Contient le nom du PC : jamais affiché ni gardé.</summary>
+    public string? ObjectId { get; init; }
+
     /// <summary>Ce qui distingue ce disque d'un autre du même nom, dans les titres seulement ; <c>null</c> pour un nom unique.</summary>
     public string? Mark { get; init; }
 

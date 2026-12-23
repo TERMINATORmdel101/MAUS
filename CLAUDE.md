@@ -102,17 +102,17 @@ GitHub et winget : seulement avec l'accord du porteur.
 6. Store : voir `installer/msix/README.md` ; garder `docs/store-security-design.md` exact pour la version soumise. Ne pas le déplacer, ni `PRIVACY`, `SECURITY.md` et les modèles de `.github/ISSUE_TEMPLATE` : le Store et les MAUS installés les ouvrent à cette adresse (`PublicationFilesTests`).
 7. **Entretien** : `docs/entretien.md` (ticket du mois, listes livrées, .NET, liens). .NET et les catalogues sont livrés dans MAUS, seule une nouvelle version les met à jour.
 
-## État (0.8.9, 25/12/2026)
+## État (0.8.9, 23/12/2026)
 
 - **Version de ce code** : 0.8.9. Avant elle : 0.8.8.1 (21/12/2026) sur GitHub seulement, 0.8.8 sur winget et au Store.
 - **Prochaine version** : partir de `main` (`git fetch` d'abord). Si une branche locale non fusionnée est plus récente que `main`, hors `bench2/*`, demander au porteur avant de commencer.
 - Catalogue `m09-gpu-drivers.json` : **à revérifier chaque mois** (`docs/entretien.md`).
 
 À valider (en plus de `README.md`, « Pas encore essayé en vrai ») :
-- Windows Sandbox : corrections réelles (`--apply-recommended`, point de restauration, journal, `--revert`). Fiche mémoire sur AMD (comparer avec ZenTimings), en DDR5 et sur les autres familles Intel (comparer avec CPU-Z, puis `verifiedOnHardware` à `true`) ; Wi-Fi, Recall.
+- Windows Sandbox : corrections réelles (`--apply-recommended`, point de restauration, journal, `--revert`). Fiche mémoire sur d'autres Ryzen (ZenTimings ; Ryzen 9000 en DDR5 : fait) et d'autres Intel, DDR5 comprise (CPU-Z, puis `verifiedOnHardware` à `true`) ; compteurs d'un disque dur et d'un SSD SATA ; Resizable BAR (AMD, Arc) ; Wi-Fi, Recall.
 - À l'écran : boutons regrisés après 15 minutes sans usage des droits, « Ouvrir MAUS » de l'alerte de la semaine. Traductions : relecture par des natifs.
 
-Non codé : nommer le pilote probablement en cause d'un écran bleu (minidumps, dbgeng ; point dur : les symboles, sur le réseau) ; tensions VDD / VDDQ de la DDR5 (PMIC par le SMBus, **en lecture seule** ; ce ne sont que des consignes).
+Non codé : nommer le pilote en cause d'un écran bleu (minidumps, dbgeng ; point dur : les symboles, sur le réseau) ; tensions VDD / VDDQ de la DDR5 (PMIC par le SMBus, **en lecture seule** ; ce ne sont que des consignes).
 
 ## Pièges encore utiles
 

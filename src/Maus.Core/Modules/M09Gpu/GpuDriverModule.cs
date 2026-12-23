@@ -42,6 +42,7 @@ public sealed partial class GpuDriverModule : Fixes.IFixableModule
     private readonly IGpuSchedulingReader _scheduling;
     private readonly GpuDriverCatalog _catalog;
     private readonly IFirmwareTypeSource _startupMode;
+    private readonly IDeviceMemorySource _memory;
 
     public GpuDriverModule()
         : this(new D3dkmtGpuSchedulingReader())
@@ -51,11 +52,13 @@ public sealed partial class GpuDriverModule : Fixes.IFixableModule
     /// <param name="scheduling">Lecture de HAGS.</param>
     /// <param name="catalog">Liste des pilotes ; par défaut, celle livrée avec MAUS.</param>
     /// <param name="startupMode">Mode de démarrage ; par défaut, celui de Windows.</param>
-    internal GpuDriverModule(IGpuSchedulingReader scheduling, GpuDriverCatalog? catalog = null, IFirmwareTypeSource? startupMode = null)
+    /// <param name="memory">Fenêtres mémoire des cartes (Resizable BAR) ; par défaut, celles de Windows.</param>
+    internal GpuDriverModule(IGpuSchedulingReader scheduling, GpuDriverCatalog? catalog = null, IFirmwareTypeSource? startupMode = null, IDeviceMemorySource? memory = null)
     {
         _scheduling = scheduling;
         _catalog = catalog ?? GpuDriverCatalog.Default;
         _startupMode = startupMode ?? new Win32FirmwareTypeSource();
+        _memory = memory ?? new CfgMgrDeviceMemorySource();
     }
 
     public string Id => "M09";
@@ -374,7 +377,7 @@ public sealed partial class GpuDriverModule : Fixes.IFixableModule
         var maxSpeed = GpuParsers.PcieGeneration(gpu.GetProperty("DEVPKEY_PciDevice_MaxLinkSpeed"));
         var narrow = width < expected;
         var limitedBySystem = systemMax is { } system && cardMax is { } card && system < card;
-        var external = gpu.GetFlag("DEVPKEY_PciDevice_IsTunneledDevice") == true;
+        var external = IsExternal(gpu);
 
         FindingStatus status;
         string? advice;
@@ -430,6 +433,9 @@ public sealed partial class GpuDriverModule : Fixes.IFixableModule
             Advice = advice,
         };
     }
+
+    /// <summary>Carte reliée par un câble Thunderbolt ou USB4 : son lien et sa fenêtre mémoire ne se jugent pas comme ceux d'un slot.</summary>
+    private static bool IsExternal(GpuDevice gpu) => gpu.GetFlag("DEVPKEY_PciDevice_IsTunneledDevice") == true;
 
     // ----- HAGS -----
 
@@ -529,7 +535,7 @@ public sealed partial class GpuDriverModule : Fixes.IFixableModule
     /// <summary>Taille classique de la fenêtre mémoire sans Resizable BAR ; au-delà, MAUS le déduit actif (annoncé par ThresholdNotes).</summary>
     internal const int ResizableBarMinMiB = 256;
 
-    private static Finding DetectResizableBar(AuditContext context, GpuDriverCatalog catalog, GpuDevice gpu, IReadOnlyList<GpuDevice> all, NvidiaSmiData smi, int? startupMode)
+    private Finding DetectResizableBar(AuditContext context, GpuDriverCatalog catalog, GpuDevice gpu, IReadOnlyList<GpuDevice> all, NvidiaSmiData smi, int? startupMode)
     {
         var id = $"M09.resizable-bar.{gpu.Slug}";
         var title = $"Resizable BAR : {gpu.Name}";
@@ -543,7 +549,8 @@ public sealed partial class GpuDriverModule : Fixes.IFixableModule
             barMiB = MatchNvidia(gpu, all, smi.Bar1, b => b.BusNumber)?.TotalMiB;
         }
 
-        barMiB ??= ReadLargestMemoryRangeMiB(context.Cim, gpu.Info.PnpDeviceId);
+        // Sans Resizable BAR, une carte récente donne une fenêtre de 256 Mio sur sa mémoire, plus grande que ses autres fenêtres.
+        barMiB ??= _memory.LargestWindow(gpu.Info.PnpDeviceId) / (1024 * 1024);
 
         if (!capable)
         {
@@ -568,6 +575,7 @@ public sealed partial class GpuDriverModule : Fixes.IFixableModule
         var active = barMiB > ResizableBarMinMiB;
         var vram = ReadVramMiB(context.Registry, gpu);
         var laptop = context.Hardware.IsLaptop;
+        var external = IsExternal(gpu);
 
         // Mode BIOS hérité : couper le CSM empêcherait ce Windows de démarrer (voir StartupMode ; ASUS dit de même pour Resizable BAR,
         // https://www.asus.com/jp/support/FAQ/1046107/). Le constat informe, sans réglage à faire.
@@ -580,13 +588,15 @@ public sealed partial class GpuDriverModule : Fixes.IFixableModule
             Id = id,
             Title = title,
             Category = SettingsCategory,
-            Status = active ? FindingStatus.Ok : laptop || legacy ? FindingStatus.Info : FindingStatusExtensions.ForDeviation(Severity.Low),
+            Status = active ? FindingStatus.Ok : laptop || legacy || external ? FindingStatus.Info : FindingStatusExtensions.ForDeviation(Severity.Low),
             Severity = Severity.Low,
             Current = active ? T("actif (fenêtre de {0} Mio)", barMiB) : T("inactif (fenêtre de {0} Mio)", barMiB),
             Expected = vram is null ? T("actif") : T("actif (fenêtre proche de la mémoire de la carte, {0} Mio)", vram),
             Explanation = explanation,
             Advice = active
                 ? null
+                : external
+                    ? T("Carte graphique dans un boîtier externe (Thunderbolt ou USB4) : par le câble, Resizable BAR peut rester inactif même quand le BIOS le permet. Ce n'est pas une panne.")
                 : legacy
                     ? T("Resizable BAR demande le mode UEFI, et Windows a démarré ici en mode BIOS hérité (CSM).") + " " + StartupMode.LegacyAdvice(context.Hardware.IsVirtualMachine)
                 : laptop
@@ -714,10 +724,6 @@ public sealed partial class GpuDriverModule : Fixes.IFixableModule
     internal static string DeviceQuery(string pnpDeviceId) =>
         $"SELECT * FROM Win32_PnPEntity WHERE PNPDeviceID = '{GpuParsers.EscapeWql(pnpDeviceId)}'";
 
-    internal static string MemoryRangesQuery(string pnpDeviceId) =>
-        "ASSOCIATORS OF {Win32_PnPEntity.DeviceID=\"" + pnpDeviceId.Replace(@"\", @"\\", StringComparison.Ordinal).Replace("\"", "\\\"", StringComparison.Ordinal) +
-        "\"} WHERE ResultClass = Win32_DeviceMemoryAddress";
-
     private static Dictionary<string, CimRow> ReadDeviceProperties(ICimReader cim, string pnpDeviceId)
     {
         var properties = new Dictionary<string, CimRow>(StringComparer.OrdinalIgnoreCase);
@@ -744,16 +750,6 @@ public sealed partial class GpuDriverModule : Fixes.IFixableModule
         }
 
         return properties;
-    }
-
-    private static long? ReadLargestMemoryRangeMiB(ICimReader cim, string pnpDeviceId)
-    {
-        var sizes = TryQuery(cim, MemoryRangesQuery(pnpDeviceId))
-            .Select(r => (Start: r.GetInt64("StartingAddress"), End: r.GetInt64("EndingAddress")))
-            .Where(r => r.Start is not null && r.End > r.Start)
-            .Select(r => (r.End!.Value - r.Start!.Value + 1) / (1024 * 1024))
-            .ToList();
-        return sizes.Count == 0 ? null : sizes.Max();
     }
 
     private static long? ReadVramMiB(IRegistryReader registry, GpuDevice gpu)
@@ -786,18 +782,6 @@ public sealed partial class GpuDriverModule : Fixes.IFixableModule
         }
 
         return RegistryReaderExtensions.OrNull(() => registry.GetString(RegistryHive.LocalMachine, key, name)?.Trim() is { Length: > 0 } value ? value : null);
-    }
-
-    private static IReadOnlyList<CimRow> TryQuery(ICimReader cim, string wql)
-    {
-        try
-        {
-            return cim.Query(wql);
-        }
-        catch (Exception ex) when (IsReadFailure(ex))
-        {
-            return [];
-        }
     }
 
     private static bool IsReadFailure(Exception ex) =>

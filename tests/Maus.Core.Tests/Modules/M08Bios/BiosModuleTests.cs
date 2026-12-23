@@ -969,7 +969,8 @@ public class BiosModuleTests
         Assert.All(findings, f => Assert.DoesNotContain("site officiel du fabricant", f.Advice ?? string.Empty, StringComparison.Ordinal));
         Assert.All(findings, f => Assert.DoesNotContain("Page officielle", f.Advice ?? string.Empty, StringComparison.Ordinal));
         Assert.All(findings, f => Assert.DoesNotContain("dernier BIOS", f.Advice ?? string.Empty, StringComparison.Ordinal));
-        Assert.All(findings, f => Assert.Equal(f.Id == "M08.bitlocker" && !elevated, f.Callout is not null));
+        // Ce PC inventé ne répond pas pour BitLocker : le rappel de noter sa clé reste, avec ou sans droits administrateur.
+        Assert.All(findings, f => Assert.Equal(f.Id == "M08.bitlocker", f.Callout is not null));
         Assert.Null(Single(findings, "M08.board").Advice);
         Assert.DoesNotContain("fabricant", Single(findings, "M08.board").Title, StringComparison.Ordinal);
 

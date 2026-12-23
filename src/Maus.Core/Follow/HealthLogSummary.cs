@@ -83,7 +83,9 @@ public sealed record HealthLogSummary(IReadOnlyList<HealthLogRow> Rows, IReadOnl
             var wear = group.Where(x => x.Disk.WearPercent is not null).Select(x => new Point(x.At, x.Disk.WearPercent!.Value)).ToList();
             if (wear.Count > 0)
             {
-                rows.Add(Twin(MeasureRow(T("Usure du disque {0}", shown), wear, Percent, Points, inLast?.WearPercent is not null, last), twin && wear.Count > 1));
+                // Les compteurs de Windows, eux, gardent la réserve écrite partout ailleurs : certains SSD y comptent à l'envers.
+                var label = source == HealthLog.SourceNvme ? T("Usure du disque {0}", shown) : T("Usure du disque {0} selon Windows (certains SSD comptent à l'envers)", shown);
+                rows.Add(Twin(MeasureRow(label, wear, Percent, Points, inLast?.WearPercent is not null, last), twin && wear.Count > 1));
             }
 
             var errors = group.Where(x => x.Disk.Errors is not null).Select(x => new Point(x.At, x.Disk.Errors!.Value)).ToList();
@@ -98,7 +100,7 @@ public sealed record HealthLogSummary(IReadOnlyList<HealthLogRow> Rows, IReadOnl
         {
             if (last.Elevated)
             {
-                notes.Add(T("Usure et erreurs des disques : non lues. Fréquent pour un disque USB ou derrière un contrôleur RAID (plusieurs disques en un)."));
+                notes.Add(T("Usure et erreurs des disques : non lues. Cela ne dit rien de leur état."));
             }
             else
             {

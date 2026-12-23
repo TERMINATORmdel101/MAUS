@@ -28,7 +28,6 @@ public sealed class ThresholdNotesTests
 
     [Theory]
     [InlineData("M09.driver.nvidia-rtx-4070")]
-    [InlineData("M11.disk-0-reliability")]
     [InlineData("M11.disk-0-nvme")]
     [InlineData("M14.refresh.display-1")]
     [InlineData("M18.wifi")]
@@ -58,10 +57,10 @@ public sealed class ThresholdNotesTests
         Assert.EndsWith("Seuil : sur un PC qui n'est pas géré par une organisation, une pause de plus de 183 jours (six mois) est signalée en rouge. Valeur choisie par MAUS, sans source publiée.", ThresholdNotes.For("M01.wu-pause"), StringComparison.Ordinal);
         Assert.Equal(ThresholdNotes.For("M01.wu-pause"), ThresholdNotes.For("M03.automatic-updates"));
 
-        // Usure choisie par MAUS, temps de réponse donné par Microsoft : chacun dit d'où il vient.
+        // Erreurs d'après Backblaze, usure choisie par MAUS, temps de réponse d'après Microsoft : chacun dit d'où il vient.
         var reliability = ThresholdNotes.For("M11.disk-0-reliability")!;
-        Assert.StartsWith("Seuil : usure à partir de 80 %", reliability, StringComparison.Ordinal);
-        Assert.Contains("choisie par MAUS, sans source publiée. Temps de réponse : une lecture de plus de 10 s", reliability, StringComparison.Ordinal);
+        Assert.StartsWith("Seuil : dès la première erreur de lecture non corrigée. Source : Backblaze", reliability, StringComparison.Ordinal);
+        Assert.Contains("Usure : une valeur de 80 % ou plus n'est qu'une information, car certains SSD comptent à l'envers (seuil choisi par MAUS). Temps de réponse : une lecture de plus de 10 s", reliability, StringComparison.Ordinal);
         Assert.Contains("MSFT_StorageReliabilityCounter", reliability, StringComparison.Ordinal);
 
         Assert.Contains("defrag", ThresholdNotes.For("M11.free-space"), StringComparison.Ordinal);

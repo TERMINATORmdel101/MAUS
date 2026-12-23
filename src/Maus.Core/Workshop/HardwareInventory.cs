@@ -3,6 +3,7 @@ using Maus.Core.Modules.M10Memory;
 using Maus.Core.Modules.M11Health;
 using Maus.Core.Platform;
 using Microsoft.Win32;
+using static Maus.Core.Localization.Texts;
 
 namespace Maus.Core.Workshop;
 
@@ -61,7 +62,15 @@ public sealed record MemoryModuleInfo(
 public sealed record GpuIdentity(GpuInfo Info, long? MemoryBytes, NvidiaGpuState? Nvidia, string? BiosString = null);
 
 /// <param name="ComesAndGoes">Se branche et se débranche (USB, carte SD, disque virtuel) : ce n'est pas une pièce du PC.</param>
-public sealed record DiskIdentity(string Model, string? Bus, string? Media, long? SizeBytes, string? Firmware, int? TemperatureC, int? WearPercent, long? PowerOnHours, bool ComesAndGoes = false);
+/// <param name="WearFromWindows">L'usure vient des compteurs de Windows, où certains SSD comptent à l'envers, et non du journal de santé du disque.</param>
+public sealed record DiskIdentity(string Model, string? Bus, string? Media, long? SizeBytes, string? Firmware, int? TemperatureC, int? WearPercent, long? PowerOnHours, bool ComesAndGoes = false,
+    bool WearFromWindows = false)
+{
+    /// <summary>L'usure à afficher ; <c>null</c> si elle n'est pas lue. Haute ou basse, celle que donne Windows garde sa réserve.</summary>
+    public string? WearText => WearPercent is not { } wear ? null
+        : WearFromWindows ? T("{0} % selon Windows (certains SSD comptent à l'envers)", wear)
+        : T("{0} %", wear);
+}
 
 public sealed record BatteryIdentity(string? Name, string? Manufacturer, int? DesignCapacityMwh, int? FullChargeCapacityMwh, int? VoltageMv, int? CycleCount = null)
 {
@@ -87,7 +96,7 @@ public static class HardwareInventoryReader
     internal const string BiosQuery = "SELECT Manufacturer, SMBIOSBIOSVersion, ReleaseDate FROM Win32_BIOS";
     internal const string MemoryQuery =
         "SELECT BankLabel, DeviceLocator, Capacity, Speed, ConfiguredClockSpeed, Manufacturer, PartNumber, SMBIOSMemoryType, ConfiguredVoltage, MinVoltage, MaxVoltage, FormFactor, Attributes FROM Win32_PhysicalMemory";
-    internal const string DiskQuery = "SELECT DeviceId, FriendlyName, MediaType, BusType, Size, FirmwareVersion FROM MSFT_PhysicalDisk";
+    internal const string DiskQuery = "SELECT DeviceId, ObjectId, FriendlyName, MediaType, BusType, Size, FirmwareVersion FROM MSFT_PhysicalDisk";
     internal const string ReliabilityQuery = "SELECT DeviceId, Temperature, Wear, PowerOnHours FROM MSFT_StorageReliabilityCounter";
     internal const string BatteryStaticQuery = "SELECT InstanceName, DeviceName, ManufactureName, DesignedCapacity FROM BatteryStaticData";
     internal const string BatteryFullQuery = "SELECT InstanceName, FullChargedCapacity FROM BatteryFullChargedCapacity";
@@ -365,15 +374,18 @@ public static class HardwareInventoryReader
     internal static IReadOnlyList<DiskIdentity> ReadDisks(ICimReader cim, INvmeHealthReader? nvme = null)
     {
         nvme ??= new WindowsNvmeHealthReader();
-        var reliability = cim.QueryOrEmpty(ReliabilityQuery, CimScopes.Storage)
-            .GroupBy(r => r.GetString("DeviceId") ?? string.Empty)
-            .ToDictionary(g => g.Key, g => g.First());
-        return cim.QueryOrEmpty(DiskQuery, CimScopes.Storage).Select(row =>
-        {
-            reliability.TryGetValue(row.GetString("DeviceId") ?? string.Empty, out var health);
 
-            // Windows ne remplit pas ces compteurs pour tous les SSD NVMe : le journal de santé du disque les donne.
-            var log = row.GetInt64("BusType") == 17 && (health?.GetInt64("Wear") is null || health.GetInt64("PowerOnHours") is null) ? ReadNvme(nvme, row.GetString("DeviceId")) : null;
+        // Un SSD NVMe a son journal de santé, plus complet : les compteurs de Windows ne sont demandés qu'aux autres disques.
+        var disks = cim.QueryOrEmpty(DiskQuery, CimScopes.Storage)
+            .Select(row => (Row: row, Id: row.GetString("DeviceId") ?? string.Empty, Log: row.GetInt64("BusType") == 17 ? ReadNvme(nvme, row.GetString("DeviceId")) : null))
+            .ToList();
+        var counters = ReadCounters(cim, disks.Where(d => d.Log is null).Select(d => (d.Id, d.Row.GetString("ObjectId"))));
+        return disks.Select(disk =>
+        {
+            var (row, id, log) = disk;
+            var health = log is null && counters.TryGetValue(id, out var counted)
+                ? DiskCounters.From(counted, hdd: row.GetInt64("MediaType") == 3, nvme: row.GetInt64("BusType") == 17)
+                : null;
             return new DiskIdentity(
                 Clean(row.GetString("FriendlyName")) ?? "?",
                 row.GetInt64("BusType") switch
@@ -392,11 +404,25 @@ public static class HardwareInventoryReader
                 },
                 row.GetInt64("Size"),
                 Clean(row.GetString("FirmwareVersion")),
-                (int?)health?.GetInt64("Temperature") is > 0 and var t ? t : log?.TemperatureCelsius,
-                (int?)health?.GetInt64("Wear") ?? log?.PercentageUsed,
-                health?.GetInt64("PowerOnHours") ?? (long?)log?.PowerOnHours,
-                row.GetInt64("BusType") is 4 or 7 or 12 or 13 or 14 or 15);
+                (int?)health?.Temperature ?? log?.TemperatureCelsius,
+                (int?)health?.WearPercent ?? log?.PercentageUsed,
+                health?.PowerOnHours ?? (long?)log?.PowerOnHours,
+                row.GetInt64("BusType") is 4 or 7 or 12 or 13 or 14 or 15,
+                WearFromWindows: health?.WearPercent is not null);
         }).ToList();
+    }
+
+    /// <summary>Sans droits administrateur, Windows refuse : aucun compteur, et aucun disque n'est demandé.</summary>
+    private static Dictionary<string, CimRow> ReadCounters(ICimReader cim, IEnumerable<(string DeviceId, string? ObjectId)> disks)
+    {
+        try
+        {
+            return DiskCounters.Read(cim, ReliabilityQuery, disks);
+        }
+        catch (Exception ex) when (ex is MausAccessDeniedException or DataSourceUnavailableException)
+        {
+            return [];
+        }
     }
 
     internal static IReadOnlyList<BatteryIdentity> ReadBatteries(ICimReader cim)

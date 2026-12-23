@@ -128,7 +128,7 @@ public static class MemoryDetails
                 }
                 else
                 {
-                    notes.Add(T("Timings réels AMD : lecture écrite d'après les outils publiés, jamais encore comparée sur un vrai processeur Ryzen. Comparez avec ZenTimings et signalez tout écart, même s'il n'y en a pas : « Copier et signaler »."));
+                    notes.Add(T("Timings réels AMD : mêmes valeurs que ZenTimings sur un PC d'essai (Ryzen 9 9900X3D, DDR5). Sur un autre Ryzen, comparez avec ZenTimings et signalez le résultat, même sans écart : « Copier et signaler »."));
                     if (live.SpeedLevelMixed)
                     {
                         notes.Add(T("La mémoire a changé de palier de vitesse pendant la lecture, ou n'a pas le même sur tous ses canaux : cette fiche montre un seul palier (n° {0}). Deux fiches peuvent donc différer sans aucun réglage modifié.", live.SpeedLevel));
