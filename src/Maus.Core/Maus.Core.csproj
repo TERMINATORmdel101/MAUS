@@ -26,7 +26,7 @@
     <!-- Rester en 0.9.6 : la suite embarque un pilote Windows, en changer est une décision de l'auteur (voir CLAUDE.md). -->
     <PackageReference Include="LibreHardwareMonitorLib" Version="0.9.6" />
     <PackageReference Include="System.Diagnostics.EventLog" Version="10.0.12" />
-    <PackageReference Include="System.Management" Version="10.0.12" />
+    <PackageReference Include="System.Management" Version="11.0.1" />
   </ItemGroup>
 
 </Project>
