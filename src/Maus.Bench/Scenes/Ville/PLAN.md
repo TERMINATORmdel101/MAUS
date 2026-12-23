@@ -398,6 +398,9 @@ processeur (retirée depuis) et sans l'attente du pas exact (`MAUS_VILLE_SANS=ch
 | t = 90 (ruelle) | 17,4 à 17,5 ms | 29,3 ms |
 
 - La rue tient le coût visé ; la ruelle reste sous 33 ms (34 images/s).
+- Eau ramenée au pied des bordures (23/12/2026, 1440p, trois lancements alternés avec l'ancienne) : 37,8 à 38,2 ms à t = 5, 30 et
+  50, 39,2 à 39,3 ms à t = 68, soit 0,1 à 0,5 ms de moins. Sur 24 images de suite, le sol saute moins d'une image à l'autre (t = 30 et
+  50). Direct3D 11 : même image, 0,15 % de points au plus à plus de 12 niveaux.
 - Brume vivante et vapeur : + 6 à + 7,5 %, presque autant là où aucune vapeur ne se voit. La part de chacune n'a pas
   été mesurée.
 - Lumière volumique (1440p) : 7,5 à 9 ms dans la rue, 3 ms dans la ruelle.
@@ -495,8 +498,8 @@ Par ordre d'effet sur l'image :
 
 ## Non vérifié
 
-- La passe continue de 96 s et le plein écran ; le trajet en mouvement, et tout mouvement au-delà de 8 images ; le retard du sol
-  pendant ces 96 s.
+- Le temps par image et le retard du sol pendant une passe continue de 96 s : la scène a été regardée en entier et en plein écran le
+  23/12/2026, sans incident mais sans mesure, avant la correction de l'eau.
 - Toute autre carte que la RTX 2080 Ti ; la mémoire vidéo réelle ; le mode léger en mouvement ou sur une carte intégrée.
 - L'anticrénelage sur les reflets, en mouvement. Le reflet dans la vitre du distributeur : rien de visible à t = 60, où il est vu
   presque de face.
