@@ -353,16 +353,23 @@ public class HardwareHealthModuleTests
         Assert.Equal(2, plates.Measures[Maus.Core.Workshop.MeasureHistory.Errors]);
     }
 
+    /// <summary>Même avec les droits administrateur, la question reste sans réponse : sans eux, MAUS dit la même chose et ne les réclame pas.</summary>
     [Fact]
-    public async Task Reliability_counters_without_admin_rights_are_unknown()
+    public async Task Reliability_counters_without_admin_rights_are_unknown_and_ask_for_none()
     {
         var cim = BaseCim(NvmeDisk()).Throw(HardwareHealthModule.ReliabilityQuery, new MausAccessDeniedException("refusé"), CimScopes.Storage);
-        var findings = await Detect(TestContext.Create(cim: cim, commands: Trim(FrenchTrimOn), files: Drive(), elevated: false));
+        var context = TestContext.Create(cim: cim, commands: Trim(FrenchTrimOn), files: Drive(), elevated: false);
+        var findings = await Detect(context);
 
-        var reliability = findings.Single(f => f.Id == "M11.disk-reliability");
+        var reliability = Assert.Single(findings, f => f.Id.EndsWith("-reliability", StringComparison.Ordinal));
+        Assert.Equal("M11.disk-0-reliability", reliability.Id);
         Assert.Equal(FindingStatus.Unknown, reliability.Status);
-        Assert.Contains("administrateur", reliability.Explanation, StringComparison.Ordinal);
+        Assert.Contains("cela ne dit rien de son état", reliability.Explanation, StringComparison.Ordinal);
+        Assert.DoesNotContain("administrateur", reliability.Explanation, StringComparison.Ordinal);
         Assert.DoesNotContain(findings, f => f.Status is FindingStatus.Problem or FindingStatus.Warning);
+
+        // Un SSD NVMe dont le journal est lu, sans droits, dit déjà son usure et ses erreurs : aucune ligne « non lu » à côté.
+        Assert.DoesNotContain(await Detect(context, Healthy), f => f.Id.EndsWith("-reliability", StringComparison.Ordinal));
     }
 
     [Fact]

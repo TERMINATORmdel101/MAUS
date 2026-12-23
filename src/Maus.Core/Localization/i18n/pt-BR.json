@@ -5524,7 +5524,6 @@
   "usure": "desgaste",
   "usure < {0} %, aucune erreur non corrigée": "desgaste < {0} %, nenhum erro não corrigido",
   "usure de {0} % (alerte à partir de {1} %)": "desgaste de {0} % (alerta a partir de {1} %)",
-  "usure et erreurs des disques": "desgaste e erros dos discos",
   "usure {0} %": "desgaste {0} %",
   "usure à partir de {0} %, 100 % étant la limite estimée (pour un SSD NVMe, MAUS se fie à l'usure donnée par le disque lui-même)": "desgaste a partir de {0} %, sendo 100 % o limite estimado (para um SSD NVMe, o MAUS confia no desgaste informado pelo próprio disco)",
   "valeur non reconnue, sans demande connue de désactivation ({0})": "valor não reconhecido, sem pedido de desativação conhecido ({0})",

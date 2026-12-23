@@ -42,7 +42,7 @@ public sealed record HealthLogSummary(IReadOnlyList<HealthLogRow> Rows, IReadOnl
         var notes = new List<string>();
         var unread = new List<string>();
 
-        AddDisks(audits, last, rows, notes, unread);
+        AddDisks(audits, last, rows, notes);
         AddBatteries(audits, last, rows, notes, unread, hasBattery);
         AddBoots(audits, last, rows, notes, unread);
 
@@ -60,7 +60,7 @@ public sealed record HealthLogSummary(IReadOnlyList<HealthLogRow> Rows, IReadOnl
 
     private static string LastLineText(int count, DateTimeOffset at) => T("{0}, la dernière le {1}.", Plural(count, T("{0} ligne dans le carnet"), T("{0} lignes dans le carnet")), Day(at));
 
-    private static void AddDisks(List<HealthLogEntry> audits, HealthLogEntry? last, List<HealthLogRow> rows, List<string> notes, List<string> unread)
+    private static void AddDisks(List<HealthLogEntry> audits, HealthLogEntry? last, List<HealthLogRow> rows, List<string> notes)
     {
         // Deux disques du même modèle lus ensemble : seul le numéro que Windows leur donne les sépare, et il peut s'échanger d'un démarrage à l'autre.
         var twins = audits
@@ -96,14 +96,8 @@ public sealed record HealthLogSummary(IReadOnlyList<HealthLogRow> Rows, IReadOnl
 
         if (groups.Count == 0 && last is not null)
         {
-            if (last.Elevated)
-            {
-                notes.Add(T("Usure et erreurs des disques : non lues. Cela ne dit rien de leur état."));
-            }
-            else
-            {
-                unread.Add(T("usure et erreurs des disques"));
-            }
+            // Avec ou sans droits administrateur : ces droits ne suffisent pas à les lire, MAUS ne le promet donc pas.
+            notes.Add(T("Usure et erreurs des disques : non lues. Cela ne dit rien de leur état."));
         }
     }
 

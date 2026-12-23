@@ -421,7 +421,8 @@ public sealed class HardwareHealthModule : IAuditModule
         }
         catch (MausAccessDeniedException)
         {
-            return [Finding.AdminRequired(id, title, StorageCategory)];
+            // Posée ainsi, cette question reste sans réponse même avec les droits administrateur : MAUS ne dit pas que ces droits suffiraient.
+            rows = [];
         }
         catch (DataSourceUnavailableException)
         {

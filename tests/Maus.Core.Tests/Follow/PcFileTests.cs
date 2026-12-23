@@ -108,7 +108,8 @@ public class PcFileTests
 
         var text = PcFile.Build(input, Privacy()).ToText();
 
-        Assert.Contains("Usure : non lu sans droits", text, StringComparison.Ordinal);
+        Assert.Contains("Usure : non lu", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("Usure : non lu sans droits", text, StringComparison.Ordinal); // ces droits n'y suffisent pas
         Assert.Contains("Version de Windows : non lu", text, StringComparison.Ordinal);
         Assert.Contains("Capacité restante : non lu sans droits", text, StringComparison.Ordinal);
         Assert.Contains("État de santé : non lu", text, StringComparison.Ordinal);

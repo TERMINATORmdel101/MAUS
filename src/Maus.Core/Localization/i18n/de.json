@@ -5524,7 +5524,6 @@
   "usure": "Verschleiß",
   "usure < {0} %, aucune erreur non corrigée": "Verschleiß < {0} %, kein nicht korrigierter Fehler",
   "usure de {0} % (alerte à partir de {1} %)": "Verschleiß von {0} % (Warnung ab {1} %)",
-  "usure et erreurs des disques": "Verschleiß und Fehler der Datenträger",
   "usure {0} %": "Verschleiß {0} %",
   "usure à partir de {0} %, 100 % étant la limite estimée (pour un SSD NVMe, MAUS se fie à l'usure donnée par le disque lui-même)": "Verschleiß ab {0} %, wobei 100 % die geschätzte Grenze ist (bei einer NVMe-SSD verlässt sich MAUS auf den vom Laufwerk selbst gemeldeten Verschleiß)",
   "valeur non reconnue, sans demande connue de désactivation ({0})": "unbekannter Wert, ohne bekannte Deaktivierungsanforderung ({0})",

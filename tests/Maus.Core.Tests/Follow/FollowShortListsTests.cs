@@ -62,7 +62,7 @@ public sealed class FollowShortListsTests
         var summary = HealthLogSummary.Build([new HealthLogEntry(Day) { Disks = [], Batteries = [], Boots = [] }]);
 
         Assert.Empty(summary.Rows);
-        Assert.Equal(2, summary.Notes.Count);
+        Assert.Equal(3, summary.Notes.Count); // les disques, ce qui demande les droits administrateur, le test de refroidissement
     }
 
     [Fact]

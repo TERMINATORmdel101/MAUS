@@ -245,7 +245,8 @@ public sealed class HealthLogTests : IDisposable
         Assert.Contains("91", row.Current, StringComparison.Ordinal);
         Assert.False(row.HasCurve);
         Assert.False(row.HasFirst);
-        Assert.Contains(summary.Notes, n => n.Contains("disques", StringComparison.Ordinal) && n.Contains("sans droits", StringComparison.Ordinal));
+        Assert.Contains("Usure et erreurs des disques : non lues. Cela ne dit rien de leur état.", summary.Notes);
+        Assert.DoesNotContain(summary.Notes, n => n.Contains("disques", StringComparison.Ordinal) && n.Contains("sans droits", StringComparison.Ordinal));
         Assert.Contains(summary.Notes, n => n.Contains("démarrage", StringComparison.Ordinal) && n.Contains("sans droits", StringComparison.Ordinal));
     }
 
@@ -255,8 +256,8 @@ public sealed class HealthLogTests : IDisposable
         var entry = new HealthLogEntry(Day) { Disks = [], Boots = [] };
 
         var desktop = Assert.Single(HealthLogSummary.Build([entry]).Notes, n => n.Contains("Lancez un audit", StringComparison.Ordinal));
-        Assert.Contains("disques", desktop, StringComparison.Ordinal);
         Assert.Contains("démarrage", desktop, StringComparison.Ordinal);
+        Assert.DoesNotContain("disques", desktop, StringComparison.Ordinal); // ces droits ne suffisent pas à lire leurs compteurs
         Assert.DoesNotContain("batterie", desktop, StringComparison.Ordinal);
 
         var laptop = Assert.Single(HealthLogSummary.Build([entry], hasBattery: true).Notes, n => n.Contains("Lancez un audit", StringComparison.Ordinal));
