@@ -1,7 +1,6 @@
 using System.Numerics;
 using Maus.Bench.Gpu;
 using Maus.Bench.Scenes.Ville;
-using Vortice.D3DCompiler;
 
 namespace Maus.Core.Tests.Workshop;
 
@@ -121,23 +120,21 @@ public class VilleVilleTests
         }
     }
 
+    /// <summary>Ils sont compilés en fabriquant MAUS (tools/ShaderPack), qui échoue si l'un d'eux ne compile pas : les refaire ici prenait quatre minutes.</summary>
     [Fact]
-    public void Building_and_street_furniture_shaders_compile()
+    public void Building_and_street_furniture_shaders_are_shipped_compiled()
     {
-        if (!OperatingSystem.IsWindows())
-        {
-            return;
-        }
-
-        var flags = ShaderFlags.OptimizationLevel3 | ShaderFlags.PackMatrixRowMajor;
+        var missing = new List<string>();
+        var shaders = new ShaderLibrary(missing.Add);
         foreach (var file in new[] { "ville_buildings.hlsl", "ville_props.hlsl" })
         {
-            var source = ShaderLibrary.Resolve(file, 0);
             foreach (var (entry, profile) in new[] { ("KitVS", "vs_5_0"), ("KitShadowVS", "vs_5_0"), ("OpaquePS", "ps_5_0"), ("MirrorPS", "ps_5_0") })
             {
-                Assert.NotEmpty(Compiler.Compile(source, entry, file, profile, flags).ToArray());
+                Assert.True(ShaderCompiler.IsCompleteBytecode(shaders.Get(file, entry, profile).Bytecode.Span), $"{file}, {entry}");
             }
         }
+
+        Assert.Empty(missing);
     }
 
     [Fact]
