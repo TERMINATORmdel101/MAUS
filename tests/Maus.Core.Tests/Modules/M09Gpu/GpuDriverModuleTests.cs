@@ -514,21 +514,32 @@ public class GpuDriverModuleTests
         Assert.StartsWith("621.01", Get(findings, "M09.driver.nvidia").Current, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public async Task Resizable_bar_falls_back_to_memory_ranges()
+    /// <summary>Sans nvidia-smi, Windows ne montre que les fenêtres de moins de 4 Go : une petite n'est jamais prise pour « inactif ».</summary>
+    [Theory]
+    [InlineData(0xF6FFFFFFUL, null)]
+    [InlineData(0xFFFFFFFFUL, null)]
+    [InlineData(0x13FFFFFFFUL, "1184 Mio")]
+    public async Task Resizable_bar_falls_back_to_memory_ranges(ulong end, string? window)
     {
         var cim = new FakeCim()
             .Answer(VideoControllerQuery, Controller("NVIDIA GeForce RTX 4070", Rtx4070, "32.0.16.2101", Recent, "oem157.inf"))
             .Answer(
                 GpuDriverModule.MemoryRangesQuery(Rtx4070),
-                new Dictionary<string, object?> { ["StartingAddress"] = 0xF6000000UL, ["EndingAddress"] = 0xF6FFFFFFUL },
-                new Dictionary<string, object?> { ["StartingAddress"] = 0x4000000000UL, ["EndingAddress"] = 0x43FFFFFFFFUL });
+                new Dictionary<string, object?> { ["StartingAddress"] = 0xF5000000UL, ["EndingAddress"] = 0xF5FFFFFFUL },
+                new Dictionary<string, object?> { ["StartingAddress"] = 0xF6000000UL, ["EndingAddress"] = end });
 
-        var findings = await Detect(TestContext.Create(cim: cim), new FakeScheduling());
+        var bar = Get(await Detect(TestContext.Create(cim: cim), new FakeScheduling()), "M09.resizable-bar.nvidia");
 
-        var bar = Get(findings, "M09.resizable-bar.nvidia");
+        Assert.Null(bar.Advice);
+        if (window is null)
+        {
+            Assert.Equal(FindingStatus.Unknown, bar.Status);
+            Assert.Contains("4 Go et plus", bar.Explanation, StringComparison.Ordinal);
+            return;
+        }
+
         Assert.Equal(FindingStatus.Ok, bar.Status);
-        Assert.Contains("16384 Mio", bar.Current, StringComparison.Ordinal);
+        Assert.Contains(window, bar.Current, StringComparison.Ordinal);
     }
 
     [Fact]

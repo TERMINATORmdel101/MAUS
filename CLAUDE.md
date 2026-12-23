@@ -113,7 +113,7 @@ GitHub et winget : seulement avec l'accord du porteur.
 - Ticket du mois : le fermer une fois tout fait. Après 60 jours sans activité, GitHub coupe ce rappel et CodeQL : les réactiver dans l'onglet Actions.
 
 À valider (en plus de `README.md`, « Pas encore essayé en vrai ») :
-- Windows Sandbox : corrections réelles (`--apply-recommended`, point de restauration, journal, `--revert`). Fiche mémoire sur AMD (comparer avec ZenTimings), en DDR5 et sur les autres familles Intel (comparer avec CPU-Z, puis `verifiedOnHardware` à `true`) ; Wi-Fi, Recall.
+- Windows Sandbox : corrections réelles (`--apply-recommended`, point de restauration, journal, `--revert`). Fiche mémoire sur les autres Ryzen (comparer avec ZenTimings ; Ryzen 9000 en DDR5 : fait), en DDR5 et sur les autres familles Intel (comparer avec CPU-Z, puis `verifiedOnHardware` à `true`) ; Wi-Fi, Recall.
 - À l'écran : boutons regrisés après 15 minutes sans usage des droits, « Ouvrir MAUS » de l'alerte de la semaine. Traductions : relecture par des natifs.
 
 Non codé : nommer le pilote probablement en cause d'un écran bleu (minidumps, dbgeng ; point dur : les symboles, sur le réseau) ; tensions VDD / VDDQ de la DDR5 (PMIC par le SMBus, **en lecture seule** ; ce ne sont que des consignes).
