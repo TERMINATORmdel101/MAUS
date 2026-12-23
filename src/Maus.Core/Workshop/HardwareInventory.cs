@@ -97,7 +97,7 @@ public static class HardwareInventoryReader
     internal const string MemoryQuery =
         "SELECT BankLabel, DeviceLocator, Capacity, Speed, ConfiguredClockSpeed, Manufacturer, PartNumber, SMBIOSMemoryType, ConfiguredVoltage, MinVoltage, MaxVoltage, FormFactor, Attributes FROM Win32_PhysicalMemory";
     internal const string DiskQuery = "SELECT DeviceId, ObjectId, FriendlyName, MediaType, BusType, Size, FirmwareVersion FROM MSFT_PhysicalDisk";
-    internal const string ReliabilityQuery = "SELECT DeviceId, Temperature, Wear, PowerOnHours FROM MSFT_StorageReliabilityCounter";
+    internal const string ReliabilityQuery = "SELECT DeviceId, Temperature, TemperatureMax, Wear, PowerOnHours FROM MSFT_StorageReliabilityCounter";
     internal const string BatteryStaticQuery = "SELECT InstanceName, DeviceName, ManufactureName, DesignedCapacity FROM BatteryStaticData";
     internal const string BatteryFullQuery = "SELECT InstanceName, FullChargedCapacity FROM BatteryFullChargedCapacity";
     internal const string BatteryStatusQuery = "SELECT InstanceName, Voltage FROM BatteryStatus";
