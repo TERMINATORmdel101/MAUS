@@ -39,8 +39,9 @@ Available in English, French, Spanish, German and Brazilian Portuguese; the tran
 
 **Install.** The easiest way is the [Microsoft Store](https://apps.microsoft.com/detail/9NXNPZX2LFQF): that version is signed by Microsoft and updates itself. Or run `winget install TERMINATORmdel101.MAUS` in a terminal, or download `MAUS-<version>-installation.exe` from the [latest release](https://github.com/TERMINATORmdel101/MAUS/releases/latest). In the Store, the publisher is named TERMINATEURmdel101; on GitHub and winget, TERMINATORmdel101: it is the same author. You need an x64 processor; .NET is included. Tried on Windows 11 26H2. Installs from 23H2, a version Microsoft no longer maintains. MAUS opens in the display language of Windows, or in English if it does not have that language. Try it first on a PC whose data is backed up.
 
-**Tried on the author's Windows PCs**, with versions 0.8.6 to 0.8.7.2:
+**Tried on the author's Windows PCs**, with versions 0.8.6 to 0.8.7.2, and 0.8.9 for the first line:
 
+- the simple home screen: the PC test, one optimization with administrator rights and its restore point, the check that follows, then the undo from the History page;
 - the audit with and without administrator rights, a fix applied then undone, a restore point, the Follow-up page;
 - the full benchmark in 1440p and 4K (Intel processor);
 - the audit without administrator rights on an AMD Ryzen 9 9900X3D PC (DDR5, NVIDIA card, AMD integrated graphics);
@@ -48,7 +49,7 @@ Available in English, French, Spanish, German and Brazilian Portuguese; the tran
 
 **Not tried on a real PC yet**, only checked by simulated tests and by reading the code:
 
-- the simple home screen from start to finish, most of what is new in 0.8.8 and most of the corrections in 0.8.9;
+- the "Repair" button of the simple home screen, most of what is new in 0.8.8 and most of the corrections in 0.8.9;
 - the Windows repair (DISM, then SFC), a complete software update through winget, actions on the graphics driver, installing or removing PawnIO, undoing fixes after reinstalling MAUS;
 - the benchmark with administrator rights, or complete in 1080p and 720p;
 - battery wear history on a real laptop, memory details and the Curve Optimizer test on AMD, dedicated AMD and Intel graphics cards;
@@ -134,8 +135,9 @@ Ces droits ne sont donnés qu'à un **moteur** séparé : il n'accepte qu'une li
 
 Version actuelle : **0.8.9** (25 décembre 2026), en **alpha** : à essayer d'abord sur un PC dont les données sont sauvegardées. Elle paraît d'abord sur GitHub, puis sur winget et le Microsoft Store, après leur validation. Elle passe plus de 6 800 tests automatiques, avec registre, WMI et matériel simulés.
 
-**Essayé en vrai**, sur les PC Windows de l'auteur, avec les versions 0.8.6 à 0.8.7.2 :
+**Essayé en vrai**, sur les PC Windows de l'auteur, avec les versions 0.8.6 à 0.8.7.2, et la 0.8.9 pour la première ligne :
 
+- l'accueil simple : le test du PC, une optimisation avec les droits administrateur et son point de restauration, la vérification qui suit, puis l'annulation depuis l'Historique ;
 - l'audit avec et sans droits administrateur, une correction appliquée puis annulée, un point de restauration, la page Suivi, la fenêtre de confirmation du moteur, « Refermer les droits » ;
 - le benchmark complet en 1440p et en 4K (processeur Intel) ;
 - l'audit sans droits administrateur sur un PC AMD Ryzen 9 9900X3D (mémoire DDR5, carte NVIDIA, puce graphique AMD) ;
@@ -143,7 +145,7 @@ Version actuelle : **0.8.9** (25 décembre 2026), en **alpha** : à essayer d'ab
 
 **Pas encore essayé en vrai** (vérifié seulement par les tests simulés et la lecture du code) :
 
-- l'accueil simple de bout en bout (test, réparation en un bouton, annulation), la plupart des nouveautés de la 0.8.8 et des corrections de la 0.8.9 ;
+- le bouton « Réparer » de l'accueil simple, la plupart des nouveautés de la 0.8.8 et des corrections de la 0.8.9 ;
 - la réparation DISM puis SFC avec sa progression, une mise à jour de logiciel par winget menée jusqu'au bout, une action sur le pilote graphique, PawnIO installé ou retiré sans droits, le bouton « Remettre en place », l'annulation de corrections après avoir réinstallé MAUS ;
 - une passe du benchmark lancée avec les droits administrateur, le benchmark complet en 1080p et en 720p ;
 - la capacité passée de la batterie sur un vrai portable, la fiche mémoire détaillée et le test Curve Optimizer sur un processeur AMD, les cartes graphiques AMD dédiées et Intel ;
