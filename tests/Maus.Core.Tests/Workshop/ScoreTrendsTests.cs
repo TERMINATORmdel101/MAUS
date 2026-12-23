@@ -297,10 +297,11 @@ public class ScoreTrendsTests
 
         // Le texte entier : une phrase finie, puis la note, avec une seule mesure du nouveau disque comme avec deux.
         const string note = " D'autres mesures portent sur une autre pièce : elles ne sont ni montrées ni comparées.";
-        Assert.Equal($"0 % le {entries[2].At.LocalDateTime:d}." + note, ScoreTrends.DescribeCurve(entries[..3], kind));
+        var since = entries[2].At.LocalDateTime.ToString("d", Maus.Core.Localization.Texts.Culture);
+        Assert.Equal($"0 % le {since}." + note, ScoreTrends.DescribeCurve(entries[..3], kind));
         Assert.EndsWith("(+1 point)." + note, ScoreTrends.DescribeCurve(entries, kind), StringComparison.Ordinal);
         var steady = ScoreTrends.DescribeCurve([.. entries[..3], Wear(0, 30, "SSD B", "Santé : SSD B")], kind);
-        Assert.EndsWith($"Aucun changement depuis le {entries[2].At.LocalDateTime:d}." + note, steady, StringComparison.Ordinal);
+        Assert.EndsWith($"Aucun changement depuis le {since}." + note, steady, StringComparison.Ordinal);
         Assert.False(BenchmarkHistory.AreComparable(entries[1], entries[2]));
 
         // Le numéro revient au premier disque : sa courbe reprend où elle en était.

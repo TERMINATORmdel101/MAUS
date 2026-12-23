@@ -342,13 +342,13 @@ public class ProcessTests
 
         // Aucun processus n'atteint 20 % à lui seul, le programme si.
         Assert.Contains("Le plus gourmand : chrome.exe (48 % en 8 processus) — Google Chrome.", Explanation("M12", [.. many, alone]), StringComparison.Ordinal);
-        Assert.Contains($"Le plus gourmand : chrome.exe ({2.0:0.0} Go en 8 processus).", Explanation("M10", [.. many, alone]), StringComparison.Ordinal);
+        Assert.Contains("Le plus gourmand : chrome.exe (2,0 Go en 8 processus).", Explanation("M10", [.. many, alone]), StringComparison.Ordinal);
         Assert.Contains("chrome.exe (", Explanation("M11", [.. many, alone]), StringComparison.Ordinal);
         Assert.Contains("en 8 processus", Explanation("M11", [.. many, alone]), StringComparison.Ordinal);
 
         // Un seul processus : la phrase ne compte rien.
         var big = alone with { PrivateBytes = 3L << 30 };
-        Assert.Contains($"Le plus gourmand : seul.exe ({3.0:0.0} Go).", Explanation("M10", [.. many, big]), StringComparison.Ordinal);
+        Assert.Contains("Le plus gourmand : seul.exe (3,0 Go).", Explanation("M10", [.. many, big]), StringComparison.Ordinal);
     }
 
     [Fact]
