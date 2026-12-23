@@ -29,7 +29,7 @@ Déjà écrit, pas encore publié.
 - **Resizable BAR sur une carte AMD ou Intel Arc** : MAUS lit la taille réelle de la fenêtre mémoire de la carte et sait de nouveau dire s'il est actif ou non.
 - Ces deux lectures n'ont pas encore été essayées sur un vrai disque dur, un vrai SSD SATA ni une vraie carte AMD ou Arc.
 
-## 0.8.9 — 25/12/2026 — la version corrigée : plusieurs centaines de corrections, dans toutes les pages
+## 0.8.9 — 23/12/2026 — la version corrigée : plusieurs centaines de corrections, dans toutes les pages
 
 Pas de grande nouveauté : MAUS a été relu en entier par Claude (une IA d'Anthropic), page par page et contrôle par contrôle, et ce qui était faux, flou ou coupé a été corrigé. Trois idées reviennent partout : MAUS n'affirme que ce qu'il a lu, il dit ce qui s'est passé quand quelque chose échoue, et le même problème n'est compté qu'une fois. Si vous venez de la 0.8.8, les corrections de la 0.8.8.1 sont comprises. Le moteur administrateur garde ses 31 opérations.
 
@@ -116,7 +116,7 @@ Pas de grande nouveauté : MAUS a été relu en entier par Claude (une IA d'Anth
 - **Clé USB** : MAUS dit quelle part a été testée. **Batterie** : l'autonomie est donnée en fourchette. **Connexion** : une seule réponse perdue n'accuse plus personne.
 - **Espace du disque** : l'analyse va plus vite, entre dans les dossiers OneDrive gardés sur le PC sans rien faire télécharger, et compare la place comptée à celle que Windows dit occupée.
 - **Benchmark** : ni les scènes ni l'échelle des points ne changent. Une panne donne sa vraie raison, une passe sur batterie ou interrompue le dit, et un changement de pièce est noté.
-- **Carte graphique et mémoire** : beaucoup de cartes AMD et de puces Intel sont mieux reconnues, et leur pilote est comparé au bon. En mode technicien, la fiche mémoire des Ryzen dit pourquoi une valeur manque. Les versions de pilotes de référence, relues le 22/12/2026 sur les pages des fabricants, sont les mêmes que dans la 0.8.8.
+- **Carte graphique et mémoire** : beaucoup de cartes AMD et de puces Intel sont mieux reconnues, et leur pilote est comparé au bon. En mode technicien, la fiche mémoire des Ryzen dit pourquoi une valeur manque. Les versions de pilotes de référence ont été relues le 23/12/2026 sur les pages des fabricants : une seule a changé depuis la 0.8.8, celle des puces Intel de 7e à 10e génération (31.0.101.2146, sortie le 22/12).
 
 ### Page Suivi
 
