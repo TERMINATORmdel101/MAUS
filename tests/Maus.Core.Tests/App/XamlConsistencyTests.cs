@@ -236,17 +236,23 @@ public partial class XamlConsistencyTests
             Assert.True(titles.Count == 1, $"{card} : {titles.Count} titres trouvés, un seul est attendu.");
             Assert.Contains("AutomationProperties.HeadingLevel=\"Level3\"", titles[0], StringComparison.Ordinal);
         }
+
+        // Historique : la touche H va aussi de séance en séance.
+        var session = Element("MainWindow.xaml", e => e.Name.LocalName == "DataTemplate" && Attribute(e, "DataType") == "{x:Type vm:SessionViewModel}");
+        var header = session.Descendants().Single(e => e.Name.LocalName == "TextBlock" && Attribute(e, "Text") == "{Binding Header}");
+        Assert.Equal("Level3", Attribute(header, "AutomationProperties.HeadingLevel"));
     }
 
     [Fact]
     public void The_repeated_buttons_say_what_they_are_about()
     {
-        // Un bouton qui se répète à chaque carte, à chaque correction ou à chaque ligne porte un nom qui dit de quoi il s'agit : sans
+        // Un bouton ou un dépliant qui se répète à chaque carte, à chaque correction ou à chaque ligne porte un nom qui dit de quoi il s'agit : sans
         // lui, un lecteur d'écran lit vingt fois « C'est voulu ». La liste est précise, un bouton qui n'y est pas garde son texte.
         var window = MainWindowPages.Text();
         var finding = Regex.Match(window, @"<DataTemplate x:Key=""FindingCard"".*?</Window\.Resources>", RegexOptions.Singleline).Value;
         Assert.NotEmpty(finding);
         var simple = File.ReadAllText(Path.Combine(AppFolder(), "Views", "SimpleHome.xaml"));
+        var score = File.ReadAllText(Path.Combine(AppFolder(), "Views", "ScoreWindow.xaml"));
         (string Where, string Content, string Name, int Count)[] repeated =
         [
             (finding, "Content=\"{Binding FixLabel, Mode=OneWay}\"", "FixName", 1),
@@ -257,6 +263,10 @@ public partial class XamlConsistencyTests
             (finding, "Content=\"{x:Static app:Ui.OpenInWindows}\"", "OpenSettingsPageName", 1),
             (finding, "Content=\"{x:Static app:Ui.Wanted}\"", "AcknowledgeName", 1),
             (finding, "Content=\"{Binding UnacknowledgeLabel, Mode=OneWay}\"", "UnacknowledgeName", 1),
+            (finding, "Header=\"{x:Static app:Ui.TechnicalDetails}\"", "DetailsName", 1),
+            (window, "Header=\"{x:Static app:Ui.MoreDetails}\"", "DetailsName", 1),
+            (window, "Header=\"{x:Static app:Ui.SessionChanges}\"", "ChangesName", 1),
+            (window, "Header=\"{x:Static app:Ui.TechnicalDetails}\"", "DetailsName", 2),
             (window, "Content=\"{Binding UndoLabel}\"", "UndoName", 1),
             (window, "Content=\"{x:Static app:Ui.RevertSession}\"", "RevertName", 1),
             (window, "Content=\"{x:Static app:Ui.Revert}\"", "RevertName", 1),
@@ -275,7 +285,9 @@ public partial class XamlConsistencyTests
             (simple, "Content=\"{x:Static app:Ui.OpenInWindows}\"", "OpenSettingsPageName", 2),
             (simple, "Content=\"{x:Static vm:SimpleHomeViewModel.SeeFixText}\"", "SeeFixName", 2),
             (simple, "Content=\"{x:Static vm:SimpleHomeViewModel.ReadFirstText}\"", "ReadFirstName", 1),
+            (simple, "Content=\"{x:Static app:Ui.SeeFinding}\"", "SeeFindingName", 1),
             (simple, "Content=\"{x:Static vm:SimpleHomeViewModel.RecheckText}\"", "RecheckName", 2),
+            (score, "Content=\"{x:Static app:Ui.SeeFinding}\"", "SeeFindingName", 1),
         ];
 
         foreach (var (where, content, name, count) in repeated)
@@ -708,6 +720,20 @@ public partial class XamlConsistencyTests
             .ToList();
 
         Assert.True(offenders.Count == 0, "Couleurs du logo sur un texte ou une courbe : " + string.Join(", ", offenders));
+
+        // Une icône est un texte aussi, coloré par un convertisseur ; une barre de mesure est un rectangle posé sur la carte.
+        var drawn = XamlFiles()
+            .SelectMany(f => XDocument.Load(f).Descendants().Select(e => (File: Path.GetFileName(f), Element: e.Name.LocalName, Color: e.Name.LocalName switch
+            {
+                "TextBlock" => Attribute(e, "Foreground"),
+                "Rectangle" => Attribute(e, "Fill"),
+                _ => null,
+            })))
+            .Where(x => x.Color is not null && (x.Color.Contains("StatusToBrush", StringComparison.Ordinal) || x.Color.Contains("LetterToBrush", StringComparison.Ordinal)
+                || (x.Element == "Rectangle" && Regex.IsMatch(x.Color, @"\bMaus(Blue|Red)\b"))))
+            .ToList();
+
+        Assert.True(drawn.Count == 0, "Couleurs du logo sur une icône ou une barre : " + string.Join(", ", drawn));
     }
 
     [Fact]
@@ -856,7 +882,7 @@ public partial class XamlConsistencyTests
     [GeneratedRegex(@"<TextBlock Text=""\{Binding Title\}""[^>]*>", RegexOptions.Singleline)]
     private static partial Regex TitleText();
 
-    [GeneratedRegex(@"<Button(?![.\w])[^>]*>", RegexOptions.Singleline)]
+    [GeneratedRegex(@"<(?:Button|Expander)(?![.\w])[^>]*>", RegexOptions.Singleline)]
     private static partial Regex ButtonTag();
 
     [GeneratedRegex(@"<TextBlock(?![.\w])[^>]*>", RegexOptions.Singleline)]

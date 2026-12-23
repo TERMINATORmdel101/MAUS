@@ -100,7 +100,22 @@ public sealed record Finding
     public string? Expected { get; init; }
 
     /// <summary>Explication en langage simple : ce que fait ce réglage et pourquoi il compte.</summary>
-    public required string Explanation { get; init; }
+    public required string Explanation
+    {
+        get;
+        init
+        {
+            field = value;
+            AsksForRights = false;
+        }
+    }
+
+    /// <summary>
+    /// <see cref="Explanation"/> est la phrase commune de <see cref="AdminRequired"/>, qui demande les droits administrateur : une autre
+    /// explication retire cette marque. Sert à <see cref="ReadWithRights"/> seulement.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool AsksForRights { get; private init; }
 
     /// <summary>
     /// La raison en une phrase, pour l'accueil simple, quand l'explication commence par des faits techniques (commande d'un programme) ;
@@ -261,5 +276,9 @@ public sealed record Finding
     }
 
     public static Finding AdminRequired(string id, string title, string? category = null) =>
-        Unknown(id, title, T("Lecture impossible sans droits administrateur. Relancez MAUS en tant qu'administrateur."), category);
+        Unknown(id, title, T("Lecture impossible sans droits administrateur. Relancez MAUS en tant qu'administrateur."), category) with { AsksForRights = true };
+
+    /// <summary>Ce constat, lu avec les droits administrateur : un refus de Windows est dit tel quel, sans demander des droits déjà donnés.</summary>
+    internal Finding ReadWithRights() =>
+        AsksForRights ? this with { Explanation = T("Windows a refusé cette lecture, même avec les droits administrateur.") } : this;
 }

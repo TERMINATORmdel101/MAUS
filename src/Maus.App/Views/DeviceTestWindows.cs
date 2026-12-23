@@ -101,6 +101,9 @@ public sealed class InputTestWindow : Window
         SetResourceReference(ForegroundProperty, "TextFillColorPrimaryBrush");
         var panel = new StackPanel { Margin = new Thickness(20) };
         panel.Children.Add(new TextBlock { Text = T("Appuyez sur chaque touche : elle s'affiche si elle répond. En général, la touche Fn et les raccourcis réservés à Windows (Ctrl + Alt + Suppr, par exemple) ne s'affichent pas ici, même s'ils fonctionnent. Bougez la souris vite, cliquez, tournez la molette. Rien n'est enregistré."), TextWrapping = TextWrapping.Wrap });
+
+        // Tab et Échap sont des touches testées comme les autres : la sortie au clavier se dit.
+        panel.Children.Add(new TextBlock { Text = T("Pour fermer cette fenêtre au clavier : Alt + F4."), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 0) });
         panel.Children.Add(_keys);
         panel.Children.Add(_mouse);
         Content = new ScrollViewer { Content = panel, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };

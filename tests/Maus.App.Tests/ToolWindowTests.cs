@@ -90,6 +90,186 @@ public sealed class ToolWindowTests
         return Task.CompletedTask;
     });
 
+    private sealed class HandClock : TimeProvider
+    {
+        public TimeSpan Now { get; set; }
+
+        public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+
+        public override long GetTimestamp() => Now.Ticks;
+    }
+
+    /// <summary>L'outil peut se taire plusieurs minutes : la fenêtre dit depuis quand il travaille et depuis quand il n'a rien écrit, sans l'annoncer.</summary>
+    [Fact]
+    public void The_window_says_how_long_the_tool_has_been_working_and_silent() => UiThread.Run(() =>
+    {
+        var clock = new HandClock();
+        var window = new ToolWindow("Réparation de Windows", clock: clock);
+        var elapsed = ((Panel)window.Content).Children.OfType<TextBlock>().Single();
+        Assert.Equal(System.Windows.Automation.AutomationLiveSetting.Off, System.Windows.Automation.AutomationProperties.GetLiveSetting(elapsed));
+        void At(double minutes)
+        {
+            clock.Now = TimeSpan.FromMinutes(minutes);
+            window.ShowElapsed();
+        }
+
+        window.Add("[====  45.0%  ]");
+        At(0.5);
+        Assert.Equal(string.Empty, elapsed.Text);
+        At(1);
+        Assert.Equal("En cours depuis 1 min, dernier message de l'outil il y a 1 min.", elapsed.Text);
+        At(4);
+        Assert.Equal("En cours depuis 4 min, dernier message de l'outil il y a 4 min.", elapsed.Text);
+
+        // Un message arrive : la phrase suit tout de suite, sans attendre la minute.
+        window.Add("[====  46.0%  ]");
+        Assert.Equal("En cours depuis 4 min.", elapsed.Text);
+        At(6);
+        Assert.Equal("En cours depuis 6 min, dernier message de l'outil il y a 2 min.", elapsed.Text);
+
+        window.Finish("Terminé", completed: true);
+        Assert.Equal(string.Empty, elapsed.Text);
+        window.Close();
+        return Task.CompletedTask;
+    });
+
+    /// <summary>Aucune ligne n'arrive : la durée apparaît et avance d'elle-même, puis plus rien ne tourne une fois l'outil fini ou la fenêtre fermée.</summary>
+    [Fact]
+    public void The_duration_moves_on_its_own_until_the_end_or_the_closing() => UiThread.Run(async () =>
+    {
+        var clock = new HandClock();
+        ToolWindow Open() => new("Réparation de Windows", clock: clock, refresh: TimeSpan.FromMilliseconds(5));
+        var finished = Open();
+        var elapsed = ((Panel)finished.Content).Children.OfType<TextBlock>().Single();
+
+        clock.Now = TimeSpan.FromMinutes(3);
+        await Until(() => elapsed.Text == "En cours depuis 3 min, dernier message de l'outil il y a 3 min.");
+        clock.Now = TimeSpan.FromMinutes(4);
+        await Until(() => elapsed.Text == "En cours depuis 4 min, dernier message de l'outil il y a 4 min.");
+        Assert.True(finished.IsTiming);
+        finished.Finish("Terminé", completed: true);
+        Assert.False(finished.IsTiming);
+        finished.Close();
+
+        var closed = Open();
+        Assert.True(closed.IsTiming);
+        closed.Close();
+        Assert.False(closed.IsTiming);
+    });
+
+    /// <summary>La réparation demande un redémarrage : MAUS rouvert, ses messages se lisent encore, et le rapport du jour les reprend.</summary>
+    [Fact]
+    public void The_result_of_a_repair_is_still_there_when_maus_opens_again() => UiThread.Run(async () =>
+    {
+        using var bench = new TestBench { ReportPath = Path.Combine(Path.GetTempPath(), "maus-reparation-" + Guid.NewGuid().ToString("N") + ".html") };
+        Assert.False(bench.ViewModel.HasLastRepair);
+        bench.Fake.Answers["RunToolAsync"] = _ => new ToolOutcome(false, "Rien n'a démarré.");
+        bench.ViewModel.RepairWindowsCommand.Execute(null);
+        await Until(() => bench.ViewModel.RepairWindowsCommand.CanExecute(null));
+        Assert.False(File.Exists(bench.RepairsPath));
+
+        bench.Fake.Answers["RunToolAsync"] = _ => new ToolOutcome(true, "DISM : réussi." + Environment.NewLine + "SFC : fichiers non réparés.");
+        bench.ViewModel.RepairWindowsCommand.Execute(null);
+        await Until(() => bench.ViewModel.HasLastRepair);
+
+        var again = bench.Reopen();
+        await Until(() => again.HasLastRepair);
+        Assert.StartsWith("Dernière réparation de Windows : ", again.LastRepairLabel, StringComparison.Ordinal);
+        Assert.Equal(TestBench.Shown("DISM : réussi." + Environment.NewLine + "SFC : fichiers non réparés."), again.RepairsText);
+
+        await bench.ViewModel.RunAuditAsync();
+        try
+        {
+            bench.ViewModel.SaveReportCommand.Execute(null);
+            await Until(() => bench.ViewModel.SaveReportCommand.CanExecute(null));
+            Assert.Contains("<td>Réparation de Windows</td><td>DISM : réussi.<br>SFC : fichiers non réparés.</td>", await File.ReadAllTextAsync(bench.ReportPath), StringComparison.Ordinal);
+        }
+        finally
+        {
+            File.Delete(bench.ReportPath);
+        }
+    });
+
+    /// <summary>Une réparation d'un autre jour se lit dans la page Corrections ; le rapport d'aujourd'hui ne reprend que celles d'aujourd'hui.</summary>
+    [Fact]
+    public void Only_the_repairs_of_the_day_are_in_the_report() => UiThread.Run(async () =>
+    {
+        using var bench = new TestBench();
+        bench.ReportPath = Path.Combine(bench.Folder, "rapport.html");
+        var store = new Maus.Core.Follow.RepairRunStore(bench.RepairsPath);
+        store.Add(new(DateTimeOffset.Now.AddDays(-5), "SFC : ancienne."));
+        store.Add(new(DateTimeOffset.Now, "SFC : récente."));
+        var again = bench.Reopen();
+        await Until(() => again.HasLastRepair);
+
+        await again.RunAuditAsync();
+        again.SaveReportCommand.Execute(null);
+        await Until(() => again.SaveReportCommand.CanExecute(null));
+
+        Assert.Contains(TestBench.Shown("SFC : ancienne."), again.RepairsText, StringComparison.Ordinal);
+        var html = await File.ReadAllTextAsync(bench.ReportPath);
+        Assert.Contains("SFC : récente.", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("SFC : ancienne.", html, StringComparison.Ordinal);
+    });
+
+    /// <summary>winget travaille dans sa fenêtre : le rapport dit combien de logiciels lui ont été confiés, et que le résultat n'est pas connu.</summary>
+    [Fact]
+    public void Software_updates_are_in_the_report_without_any_verdict() => UiThread.Run(async () =>
+    {
+        using var bench = new TestBench();
+        bench.ReportPath = Path.Combine(bench.Folder, "rapport.html");
+        Maus.Core.Modules.M20Software.SoftwareUpdate[] updates = [new("Logiciel A", "A.A", "1", "2"), new("Logiciel B", "B.B", "1", "2"), new("Logiciel C", "C.C", "1", "2")];
+        bench.SoftwareList = () => new(true, updates);
+        bench.PickSoftware = all => all;
+        async Task UpdateAsync(bool ran)
+        {
+            bench.ViewModel.StartSoftwareUpdates = _ => (new ToolOutcome(ran, "Rien ne s'est ouvert."), 2);
+            bench.ViewModel.UpdateSoftwareCommand.Execute(null);
+            await Until(() => bench.ViewModel.UpdateSoftwareCommand.CanExecute(null));
+        }
+
+        async Task<string> ReportAsync()
+        {
+            await bench.ViewModel.RunAuditAsync();
+            bench.ViewModel.SaveReportCommand.Execute(null);
+            await Until(() => bench.ViewModel.SaveReportCommand.CanExecute(null));
+            return await File.ReadAllTextAsync(bench.ReportPath!);
+        }
+
+        await UpdateAsync(ran: false);
+        Assert.DoesNotContain("Actions lancées avec MAUS", await ReportAsync(), StringComparison.Ordinal);
+
+        // Trois choisis, deux confiés à winget : c'est ce que disent l'écran et le rapport.
+        await UpdateAsync(ran: true);
+        Assert.Contains("Mise à jour de 2 logiciels lancée", bench.ViewModel.FixReport, StringComparison.Ordinal);
+        Assert.Contains("<td>Mise à jour de 2 logiciels</td><td>Lancée dans une fenêtre de commande. MAUS n&#39;en connaît pas le résultat.</td>", await ReportAsync(), StringComparison.Ordinal);
+    });
+
+    /// <summary>Le résultat ne peut pas être gardé : la réparation finit comme d'habitude, et son résultat reste lisible jusqu'à la fermeture.</summary>
+    [Fact]
+    public void A_result_that_cannot_be_written_does_not_disturb_the_repair() => UiThread.Run(async () =>
+    {
+        using var bench = new TestBench();
+        Directory.CreateDirectory(bench.RepairsPath);
+        bench.Fake.Answers["RunToolAsync"] = _ => new ToolOutcome(true, "SFC : fini.");
+
+        bench.ViewModel.RepairWindowsCommand.Execute(null);
+        await Until(() => bench.ViewModel.HasLastRepair);
+
+        Assert.Contains("SFC : fini.", bench.ViewModel.FixReport, StringComparison.Ordinal);
+        Assert.Equal(TestBench.Shown("SFC : fini."), bench.ViewModel.RepairsText);
+    });
+
+    private static async Task Until(Func<bool> done)
+    {
+        for (var i = 0; i < 500 && !done(); i++)
+        {
+            await Task.Delay(10);
+        }
+
+        Assert.True(done());
+    }
+
     [Fact]
     public void The_pc_stays_awake_during_a_repair_and_its_result_goes_to_the_fixes_page() => UiThread.Run(async () =>
     {

@@ -60,10 +60,11 @@ public sealed partial class MainViewModel
     /// son résultat. Un test qui se prépare poserait sa question, puis partirait, sans fenêtre pour le montrer ni l'arrêter.
     /// La fenêtre qui remplace celle-ci ne saurait plus qu'un benchmark tourne, et personne ne garderait sa passe.
     /// « C'est fait, vérifiez » répondrait dans l'ancienne fenêtre, et la liste des logiciels à mettre à jour s'ouvrirait après elle.
-    /// Un relevé arrêté compte jusqu'à ce que son bilan soit complet. La balade Wi-Fi n'en fait pas partie : elle n'a pas de bilan.
+    /// Un relevé compte dès qu'il est demandé, et jusqu'à ce que son bilan soit complet. La balade Wi-Fi n'en fait pas partie : elle n'a pas de bilan.
     /// </summary>
     internal bool IsBusyForLanguageChange =>
-        IsRunning || IsWriting || _simpleBusy || Workshop.IsTestRunning || Workshop.IsPreparingTest || Workshop.IsRecording || Workshop.IsFinishingRecording
+        IsRunning || IsWriting || _simpleBusy || Workshop.IsTestRunning || Workshop.IsPreparingTest
+        || Workshop.IsPreparingRecording || Workshop.IsRecording || Workshop.IsFinishingRecording
         || _monitorWindow is { IsRecordingByHand: true } or { IsFinishingRecording: true }
         || Workshop.IsBatteryMeasuring || Workshop.IsNetTesting || Workshop.IsScanning || Workshop.IsDiagnosing || Workshop.IsLatencyRunning
         || Workshop.IsBenchmarkRunning || Views.ToolWindow.IsRunning || IsCreatingRestorePoint || Workshop.IsCreatingRestorePoint
@@ -485,6 +486,13 @@ public sealed partial class MainViewModel
         else if (_lastContext is not null)
         {
             _lastContext = _lastContext with { Preferences = updated };
+
+            // Droits rouverts depuis l'audit : le nouveau moteur refait un audit entier avant de relire le module. La phrase de fin remplace celle-ci.
+            if (!IsLimitedAudit && moduleIds.Length > 0 && EngineHost.OnDemand is { WillAuditBeforeFixing: true })
+            {
+                StatusText = T("Choix enregistré. Les droits s'étaient refermés : MAUS refait d'abord son contrôle. Cela peut prendre une minute.");
+            }
+
             await RefreshModulesAsync(moduleIds);
             RefreshSimpleResults();
 

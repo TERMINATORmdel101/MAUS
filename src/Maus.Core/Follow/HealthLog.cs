@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Maus.Core.Modules.M11Health;
 using Maus.Core.Platform;
 using Maus.Core.Workshop;
 using static Maus.Core.Localization.Texts;
@@ -15,6 +16,11 @@ public sealed record HealthLogDisk(string Id, string Name, string Source, double
 
 /// <summary>Capacité d'une batterie, en pourcentage de sa capacité d'origine.</summary>
 public sealed record HealthLogBattery(string Id, double CapacityPercent);
+
+/// <summary>Place libre du disque de Windows ; une valeur absente n'a pas été lue.</summary>
+/// <param name="Drive">Lettre du lecteur (« C: »).</param>
+/// <param name="TotalBytes">Taille du lecteur : quand elle change, la place libre ne se compare plus à celle d'avant.</param>
+public sealed record HealthLogSpace(string Drive, double? FreeBytes = null, double? TotalBytes = null);
 
 /// <summary>Un démarrage mesuré par Windows : sa date à lui, pas celle de l'audit qui l'a lu.</summary>
 public sealed record DatedBootTime(DateTimeOffset At, double Seconds);
@@ -55,12 +61,15 @@ public sealed record HealthLogEntry(DateTimeOffset At)
     /// <summary>Le dernier démarrage lu à cet audit, et ceux que le carnet n'avait pas encore.</summary>
     public IReadOnlyList<DatedBootTime>? Boots { get; init; }
 
+    /// <summary>Absente d'un carnet écrit avant que MAUS ne la note.</summary>
+    public HealthLogSpace? FreeSpace { get; init; }
+
     public HealthLogCooling? Cooling { get; init; }
 }
 
 /// <summary>
-/// Carnet de santé du PC : ce que l'audit lit déjà (usure et erreurs des disques, capacité de la batterie, temps de démarrage) et
-/// la chauffe au test de refroidissement, datés, pour comparer ce PC à lui-même. Aucune prédiction, aucun seuil.
+/// Carnet de santé du PC : ce que l'audit lit déjà (usure et erreurs des disques, capacité de la batterie, temps de démarrage,
+/// place libre) et la chauffe au test de refroidissement, datés, pour comparer ce PC à lui-même. Aucune prédiction, aucun seuil de santé.
 /// </summary>
 public static class HealthLog
 {
@@ -73,6 +82,8 @@ public static class HealthLog
     private const string BatteryPrefix = "M16.battery.";
     private const string BootFinding = "M12.boot-time";
     private const string BootPrefix = "boot:";
+    private const string FreePrefix = "free:";
+    private const string TotalPrefix = "total:";
 
     /// <summary>Démarrages notés au plus dans une ligne (l'audit lit 60 jours de journal).</summary>
     internal const int BootsInALine = 60;
@@ -93,6 +104,13 @@ public static class HealthLog
         return measures.Count == 0 ? null : measures;
     }
 
+    /// <summary>Mesures du constat de place libre : la lettre du lecteur est dans la clé, les valeurs sont en octets.</summary>
+    public static Dictionary<string, double> SpaceMeasures(char letter, long freeBytes, long totalBytes) => new(StringComparer.Ordinal)
+    {
+        [FreePrefix + letter] = freeBytes,
+        [TotalPrefix + letter] = totalBytes,
+    };
+
     /// <summary>La ligne de cet audit ; <c>null</c> si rien n'a pu être lu : une ligne vide ne dirait rien.</summary>
     public static HealthLogEntry? FromAudit(IEnumerable<ModuleResult> results, IReadOnlyList<HealthLogEntry> existing, DateTimeOffset at, bool weekly, bool elevated)
     {
@@ -106,7 +124,8 @@ public static class HealthLog
             .Select(f => new HealthLogBattery(f.Id[BatteryPrefix.Length..], f.Measures![MeasureHistory.Health]))
             .ToList();
         var boots = ReadBoots(findings, existing);
-        if (disks.Count == 0 && batteries.Count == 0 && boots.Count == 0)
+        var space = ReadSpace(findings);
+        if (disks.Count == 0 && batteries.Count == 0 && boots.Count == 0 && space is null)
         {
             return null;
         }
@@ -118,6 +137,7 @@ public static class HealthLog
             Disks = disks.Count == 0 ? null : disks,
             Batteries = batteries.Count == 0 ? null : batteries,
             Boots = boots.Count == 0 ? null : boots,
+            FreeSpace = space,
         };
     }
 
@@ -146,6 +166,11 @@ public static class HealthLog
         {
             yield return "boot";
         }
+
+        if (entry.FreeSpace is { } space)
+        {
+            yield return "space|" + space.Drive + "|" + space.TotalBytes?.ToString(CultureInfo.InvariantCulture);
+        }
     }
 
     /// <summary>Le journal NVMe du disque passe avant ses compteurs de fiabilité, comme dans l'audit.</summary>
@@ -168,6 +193,15 @@ public static class HealthLog
         }
 
         return [.. disks.Values.OrderBy(d => d.Id, StringComparer.Ordinal)];
+    }
+
+    private static HealthLogSpace? ReadSpace(List<Finding> findings)
+    {
+        var measures = findings.Find(f => f.Id == HardwareHealthModule.FreeSpaceId)?.Measures;
+        return measures?.Keys.FirstOrDefault(k => k.StartsWith(FreePrefix, StringComparison.Ordinal)) is { } key
+            && measures.TryGetValue(TotalPrefix + key[FreePrefix.Length..], out var total)
+            ? new HealthLogSpace(key[FreePrefix.Length..] + ":", measures[key], total)
+            : null;
     }
 
     /// <summary>Un démarrage se lit à chaque audit tant qu'on n'a pas redémarré : il ne compte qu'une fois.</summary>
@@ -220,6 +254,9 @@ public sealed class HealthLogStore(string path, string? oldCoolingPath = null, A
 
     /// <summary>Un démarrage ne dure pas plus d'une journée, un refroidissement non plus.</summary>
     private const double HighestSeconds = 86400;
+
+    /// <summary>Dix mille téraoctets : bien au-delà du disque d'un PC.</summary>
+    private const double HighestBytes = 1e16;
 
     private const double LowestTemperature = -50;
 
@@ -357,6 +394,7 @@ public sealed class HealthLogStore(string path, string? oldCoolingPath = null, A
             Disks = disks,
             Batteries = batteries,
             Boots = boots,
+            FreeSpace = entry.FreeSpace is { } space && IsPossible(space) ? space : null,
             Cooling = entry.Cooling is null ? null : entry.Cooling with
             {
                 BackInSeconds = StoredValues.Within(entry.Cooling.BackInSeconds, 0, HighestSeconds),
@@ -370,6 +408,12 @@ public sealed class HealthLogStore(string path, string? oldCoolingPath = null, A
         StoredValues.IsWithin(cooling.RiseC, -HighestTemperature, HighestTemperature)
         && (cooling.IdleC is null || StoredValues.IsWithin(cooling.IdleC.Value, LowestTemperature, HighestTemperature))
         && (cooling.PeakC is null || StoredValues.IsWithin(cooling.PeakC.Value, LowestTemperature, HighestTemperature));
+
+    /// <summary>Une vraie lettre de lecteur, et jamais plus de place libre que de place.</summary>
+    private static bool IsPossible(HealthLogSpace space) =>
+        space is { Drive: { Length: 2 } drive, FreeBytes: { } free, TotalBytes: > 0 and { } total }
+        && char.IsAsciiLetterUpper(drive[0]) && drive[1] == ':'
+        && StoredValues.IsWithin(total, 0, HighestBytes) && StoredValues.IsWithin(free, 0, total);
 
     private HealthLogEntry? OldCooling()
     {

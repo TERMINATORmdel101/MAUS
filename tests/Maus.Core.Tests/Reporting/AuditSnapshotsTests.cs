@@ -38,6 +38,18 @@ public sealed class AuditSnapshotsTests : IDisposable
         Assert.Equal(AuditChangeKind.Better, changes[1].Kind);
     }
 
+    /// <summary>Un refus de pilote qui n'est plus dans le journal n'est pas un progrès ; un refus nouveau se voit toujours.</summary>
+    [Theory]
+    [InlineData(FindingStatus.Warning, FindingStatus.Info, false)]
+    [InlineData(FindingStatus.Warning, FindingStatus.Improvable, false)]
+    [InlineData(FindingStatus.Info, FindingStatus.Warning, true)]
+    public void Compare_never_calls_a_missing_driver_refusal_better(FindingStatus before, FindingStatus after, bool worse)
+    {
+        var changes = AuditComparison.Compare(Audit(findings: [F("M17.driver-policy", before, "M17")]), Audit(findings: [F("M17.driver-policy", after, "M17")]));
+
+        Assert.Equal(worse ? [AuditChangeKind.Worse] : [], changes.Select(c => c.Kind));
+    }
+
     [Fact]
     public void Compare_marks_a_verdict_changed_between_two_maus_versions()
     {
@@ -277,6 +289,24 @@ public sealed class AuditSnapshotsTests : IDisposable
         Assert.False(read.Weekly);
         Assert.True(read.HasScore);
         Assert.False(read.Findings[0].Acknowledged);
+    }
+
+    /// <summary>Les choix que suit un audit restent dans son résumé ; celui d'une version plus récente, que MAUS ne connaît pas, se relit aussi.</summary>
+    [Fact]
+    public void The_choices_of_an_audit_are_kept_and_an_unknown_one_still_reads()
+    {
+        var path = Path.Combine(_folder, "audit-snapshots.json");
+        var store = new AuditSnapshotStore(path);
+        store.Add(AuditSnapshot.From([Module(Finding("a", FindingStatus.Ok))], "1", Day));
+        Assert.DoesNotContain("LaptopChoice", File.ReadAllText(path), StringComparison.Ordinal);
+        Assert.DoesNotContain("GameProfile", File.ReadAllText(path), StringComparison.Ordinal);
+        store.Add(AuditSnapshot.From([Module(Finding("a", FindingStatus.Ok))], "1", Day.AddDays(1), UserPreferences.Default));
+        store.Add(AuditSnapshot.ForWeeklyAudit([Module(Finding("a", FindingStatus.Ok))], "1", Day.AddDays(2), elevated: true, UserPreferences.Default with { LaptopPower = LaptopPowerChoice.Battery, GameBarProfile = 2 }));
+
+        Assert.Equal([(null, null), ("NotChosen", 0), ("Battery", 2)], store.Load().Select(s => (s.LaptopChoice, s.GameProfile)));
+
+        File.WriteAllText(path, File.ReadAllText(path).Replace("\"Battery\"", "\"UnChoixDeDemain\"", StringComparison.Ordinal));
+        Assert.Equal([null, "NotChosen", "UnChoixDeDemain"], store.Load().Select(s => s.LaptopChoice));
     }
 
     private static ModuleResult Module(params Finding[] findings) => new("M01", "Module", findings, TimeSpan.Zero);

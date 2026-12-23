@@ -119,6 +119,9 @@ public sealed class ChangeViewModel(PlannedChange change, string? group = null) 
         ShownText.WithSignsKept(T("signalé par : {0}", ModuleNames.Plain(Change.ModuleId))),
     }.Where(b => b is not null));
 
+    /// <summary>Le nom de « Plus de détails » pour un lecteur d'écran : il y en a un par correction.</summary>
+    public string DetailsName => T("{0} : {1}", Ui.MoreDetails, Title);
+
     /// <summary>Aperçu technique : chaque valeur écrite, pour les curieux et les vérifications.</summary>
     public string Technical => string.Join(Environment.NewLine, Change.Writes.Select(w =>
         $"{w.Key.Describe()}  →  {(w.Value is null ? T("supprimée") : SettingValue.Display(w.Value))}"));
@@ -174,6 +177,9 @@ public sealed class SessionViewModel
 
     /// <summary>Le nom du bouton « Annuler cette séance » pour un lecteur d'écran : avec la date de la séance, car il y en a une par séance.</summary>
     public string RevertName => T("{0} : {1}", Ui.RevertSession, When);
+
+    /// <summary>Le nom de « Corrections de cette séance » pour un lecteur d'écran, avec la date de la séance.</summary>
+    public string ChangesName => T("{0} : {1}", Ui.SessionChanges, When);
 
     public IReadOnlyList<SessionChangeViewModel> Changes { get; }
 
@@ -262,7 +268,12 @@ public sealed class SessionChangeViewModel
     public string Title { get; }
 
     /// <summary>Le nom du bouton « Annuler cette correction » pour un lecteur d'écran : la correction, puis la date de sa séance (la même correction peut avoir été faite plusieurs fois).</summary>
-    public string RevertName => T("{0} : {1}", Ui.Revert, Title + "  ·  " + _session.CreatedAt.ToLocalTime().ToString("f", Culture));
+    public string RevertName => Named(Ui.Revert);
+
+    /// <summary>Le nom de « Détails techniques » pour un lecteur d'écran, avec la même suite.</summary>
+    public string DetailsName => Named(Ui.TechnicalDetails);
+
+    private string Named(string label) => T("{0} : {1}", label, Title + "  ·  " + _session.CreatedAt.ToLocalTime().ToString("f", Culture));
 
     public bool CanRevert => _entries.Any(e => e.State.IsOutstanding() && !_session.IsInAnotherProfile(e, _accountSid));
 
@@ -298,6 +309,7 @@ public sealed class SessionChangeViewModel
 
     public bool HasNote => Note is not null;
 
+    /// <summary>Chaque valeur écrite, avant et après : sous « Détails techniques ».</summary>
     public string Details => string.Join(Environment.NewLine, _entries.Select(e =>
         $"{e.Key.Describe()} = {SettingValue.Display(e.Before)} → {SettingValue.Display(e.After)}"));
 }

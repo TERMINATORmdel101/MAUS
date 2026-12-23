@@ -36,6 +36,25 @@ public class PcImaginaireTests
         Assert.True(differences.Count == 0, Releve.Explain(name, differences));
     }
 
+    [Theory]
+    [InlineData("pc-sain")]
+    [InlineData("pc-abime")]
+    [InlineData("pc-abime-gere")]
+    [InlineData("pc-abime-sans-droits")]
+    public async Task Only_the_names_read_in_the_registry_leave_the_explanation(string name)
+    {
+        // La page Constats les met à part, sous « Détails techniques » : aucune autre phrase ne doit partir avec eux.
+        var findings = (await Pcs[name]().AuditAsync()).Results.SelectMany(r => r.Findings).ToList();
+        var split = findings.Select(f => AdviceTexts.SplitRegistry(f.Explanation)).ToList();
+        var named = split.Where(e => e.Registry is not null).ToList();
+
+        Assert.NotEmpty(named);
+        Assert.All(named, e => Assert.Matches(@"^Dans le Registre de Windows : [^.]+\.( Dans le Registre de Windows : [^.]+\.)*$", e.Registry));
+        Assert.All(split, e => Assert.DoesNotContain("Dans le Registre de Windows", e.Explanation, StringComparison.Ordinal));
+        Assert.All(split, e => Assert.False(e.Explanation.Contains("  ", StringComparison.Ordinal) || e.Explanation.EndsWith(' '), e.Explanation));
+        Assert.Equal(name == "pc-abime-gere", split.Exists(e => e.Registry is not null && e.Explanation.Contains("Sur ce PC géré", StringComparison.Ordinal)));
+    }
+
     [Fact]
     public void A_changed_word_shows_the_line_before_and_the_line_after()
     {

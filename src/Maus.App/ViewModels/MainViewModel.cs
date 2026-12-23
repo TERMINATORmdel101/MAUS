@@ -16,9 +16,10 @@ namespace Maus.App.ViewModels;
 
 /// <summary>Ce que MAUS garde sur ce PC après chaque audit : score, mesures, constats. Ailleurs pendant les tests.</summary>
 /// <param name="HealthNotes">Notes écrites par l'utilisateur dans le carnet (0.8.7.2).</param>
-internal sealed record AuditHistories(Maus.Core.Workshop.BenchmarkHistory Health, Maus.Core.Workshop.BenchmarkHistory Measures, AuditSnapshotStore Snapshots, MissedAlertNote? MissedAlert = null, Maus.Core.Follow.HealthLogStore? HealthLog = null, Maus.Core.Follow.HealthNoteStore? HealthNotes = null, WeeklyAttempts? WeeklyAttempts = null, OpenHomeRequest? OpenHome = null)
+/// <param name="Repairs">Dernières réparations de Windows (1.0.0).</param>
+internal sealed record AuditHistories(Maus.Core.Workshop.BenchmarkHistory Health, Maus.Core.Workshop.BenchmarkHistory Measures, AuditSnapshotStore Snapshots, MissedAlertNote? MissedAlert = null, Maus.Core.Follow.HealthLogStore? HealthLog = null, Maus.Core.Follow.HealthNoteStore? HealthNotes = null, WeeklyAttempts? WeeklyAttempts = null, OpenHomeRequest? OpenHome = null, Maus.Core.Follow.RepairRunStore? Repairs = null)
 {
-    public static AuditHistories Default => new(Maus.Core.Workshop.BenchmarkHistory.CreateHealth(), Maus.Core.Workshop.BenchmarkHistory.CreateMeasures(), AuditSnapshotStore.CreateDefault(), MissedAlertNote.CreateDefault(), Maus.Core.Follow.HealthLogStore.CreateDefault(), Maus.Core.Follow.HealthNoteStore.CreateDefault(), Maus.Core.Reporting.WeeklyAttempts.CreateDefault(), OpenHomeRequest.CreateDefault());
+    public static AuditHistories Default => new(Maus.Core.Workshop.BenchmarkHistory.CreateHealth(), Maus.Core.Workshop.BenchmarkHistory.CreateMeasures(), AuditSnapshotStore.CreateDefault(), MissedAlertNote.CreateDefault(), Maus.Core.Follow.HealthLogStore.CreateDefault(), Maus.Core.Follow.HealthNoteStore.CreateDefault(), Maus.Core.Reporting.WeeklyAttempts.CreateDefault(), OpenHomeRequest.CreateDefault(), Maus.Core.Follow.RepairRunStore.CreateDefault());
 }
 
 /// <summary>Fenêtre principale : audit (ce fichier), corrections, historique et choix de l'utilisateur (fichiers partiels).</summary>
@@ -82,6 +83,7 @@ public sealed partial class MainViewModel : ObservableObject
         LoadHealthTrend();
         LoadSnapshots();
         LoadMissedAlert();
+        _repairsLoaded = LoadRepairsAsync();
 
         // Une fenêtre neuve s'ouvre déjà sur l'accueil : la demande n'a plus rien à faire.
         _histories.OpenHome?.Clear();
@@ -821,8 +823,26 @@ public sealed partial class MainViewModel : ObservableObject
             EarlierSessions = [.. sessions.SkipLast(1)],
             Session = sessions.LastOrDefault()?.Session,
             Outcomes = sessions.LastOrDefault()?.Outcomes ?? [],
+            VisitActions = await ActionsOfTheDayAsync(),
             Privacy = PrivacyFilter.ForCurrentUser(),
         }, missing);
+    }
+
+    /// <summary>
+    /// Ce que MAUS a lancé d'autre que des corrections, aux mêmes jours qu'elles : les réparations de Windows gardées sur ce PC, et les mises
+    /// à jour de logiciels de cette ouverture, dont MAUS ne connaît pas le résultat.
+    /// </summary>
+    private async Task<IReadOnlyList<VisitAction>> ActionsOfTheDayAsync()
+    {
+        await _repairsLoaded;
+        return
+        [
+            .. _repairs.Select(r => new VisitAction(r.At, T("Réparation de Windows"), r.Text))
+                .Concat(_softwareLaunches.Select(l => new VisitAction(l.At,
+                    Plural(l.Count, T("Mise à jour de {0} logiciel"), T("Mise à jour de {0} logiciels")),
+                    T("Lancée dans une fenêtre de commande. MAUS n'en connaît pas le résultat."))))
+                .Where(a => a.At.LocalDateTime.Date >= _auditAt.LocalDateTime.Date),
+        ];
     }
 
     /// <summary>Lit le journal s'il ne l'a pas encore été en entier et si cela ne demande rien à Windows.</summary>

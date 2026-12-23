@@ -26,14 +26,8 @@
                 <StackPanel Visibility="{Binding HasCrashTimelineLines, Converter={StaticResource BoolToVisibility}}" Margin="0,8,0,0">
                     <TextBlock Text="{x:Static vm:CrashTimelineUi.Caution}" TextWrapping="Wrap" />
                     <TextBlock Text="{x:Static vm:CrashTimelineUi.TimeNote}" Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,2,0,0" />
-                    <TextBlock Text="{x:Static vm:CrashTimelineUi.RequestNote}" Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,2,0,8" />
-                    <!-- « Ça marchait avant la mise à jour » : les pages de Microsoft, sans dire si le problème y est. -->
-                    <StackPanel Margin="0,0,0,8" Visibility="{Binding HasCrashTimelineUpdates, Converter={StaticResource BoolToVisibility}}">
-                        <TextBlock Text="{x:Static app:Ui.MicrosoftPagesNote}" TextWrapping="Wrap" />
-                        <TextBlock Text="{x:Static vm:CrashTimelineUi.KnownIssuesFirst}" TextWrapping="Wrap" Margin="0,2,0,0" />
-                        <Button Style="{StaticResource SoftButton}" Content="{x:Static vm:CrashTimelineUi.KnownIssuesLabel}" ToolTip="{Binding KnownIssuesPage, Mode=OneWay}" Command="{Binding OpenKnownIssuesCommand}" HorizontalAlignment="Left" Margin="0,6,0,0" />
-                    </StackPanel>
-                    <ItemsControl ItemsSource="{Binding CrashTimelineRows}" Focusable="False" Grid.IsSharedSizeScope="True">
+                    <!-- La liste d'abord, sous les deux phrases à lire avant elle ; les autres précisions ensuite. -->
+                    <ItemsControl Margin="0,8,0,0" ItemsSource="{Binding CrashTimelineRows}" Focusable="False" Grid.IsSharedSizeScope="True">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate DataType="{x:Type vm:CrashTimelineRow}">
                                 <Grid Margin="0,3">
@@ -64,6 +58,13 @@
                     </ItemsControl>
                     <Button Style="{StaticResource SoftButton}" Content="{Binding CrashTimelineShowAllLabel}" Command="{Binding ShowAllCrashTimelineCommand}" HorizontalAlignment="Left" Margin="0,8,0,0"
                             Visibility="{Binding CanShowAllCrashTimeline, Converter={StaticResource BoolToVisibility}}" />
+                    <TextBlock Text="{x:Static vm:CrashTimelineUi.RequestNote}" Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,12,0,0" />
+                    <!-- « Ça marchait avant la mise à jour » : les pages de Microsoft, sans dire si le problème y est. -->
+                    <StackPanel Margin="0,8,0,0" Visibility="{Binding HasCrashTimelineUpdates, Converter={StaticResource BoolToVisibility}}">
+                        <TextBlock Text="{x:Static app:Ui.MicrosoftPagesNote}" TextWrapping="Wrap" />
+                        <TextBlock Text="{x:Static vm:CrashTimelineUi.KnownIssuesFirst}" TextWrapping="Wrap" Margin="0,2,0,0" />
+                        <Button Style="{StaticResource SoftButton}" Content="{x:Static vm:CrashTimelineUi.KnownIssuesLabel}" ToolTip="{Binding KnownIssuesPage, Mode=OneWay}" Command="{Binding OpenKnownIssuesCommand}" HorizontalAlignment="Left" Margin="0,6,0,0" />
+                    </StackPanel>
                 </StackPanel>
             </StackPanel>
         </StackPanel>

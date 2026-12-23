@@ -23,6 +23,9 @@ Déjà écrit, pas encore publié.
 - **« C'est fait, vérifiez »**, sur chaque point de « À faire vous-même » que vous pouvez régler : MAUS relit ce seul point, sans rien changer, et répond en une phrase. « C'est réglé » n'est dit que si MAUS lit un état conforme ; sinon il dit ce qu'il voit encore, ou pourquoi il n'a pas pu relire. Après un test sans droits, la relecture se fait sans droits. Un point qui compte des événements du passé, comme un ancien écran bleu, n'a pas ce bouton.
 - **Une page ne descend plus toute seule** quand on clique sur son nom, à gauche. Et si le constat a changé entre-temps (une annulation depuis l'Historique, par exemple), l'accueil le montre depuis son titre.
 - **Une seule correction se dit au singulier** : « Annuler cette réparation », et l'avis sur les stratégies de Windows parle de cette correction.
+- **Après un test avec les droits administrateur, l'accueil rappelle combien de points vous avez marqués « voulu »** : ils ne comptent pas dans le score.
+- **« Voir le constat »** : dans « À faire vous-même », une ligne qui n'avait aucun bouton a maintenant celui-ci, qui ouvre la page Constats au bon endroit.
+- **« Pourquoi ce score ? » mène à chaque constat** qui retire des points, avec le même bouton. Chaque ligne dit dans quelle partie des Constats la chercher, au lieu d'un code comme « M13.cpu-mitigations », qui reste en mode technicien.
 
 ### Droits administrateur et annulation
 
@@ -32,6 +35,7 @@ Déjà écrit, pas encore publié.
 - **Après trois « Non » en dix minutes dans cette fenêtre, MAUS n'y pose plus de question pendant dix minutes** : l'action n'est pas faite, l'écran dit pourquoi et combien de minutes il reste.
 - Deux tâches de démarrage au nom presque identique, rangées dans deux dossiers, ne peuvent plus être confondues au moment de corriger.
 - Les textes qui renvoient à un bouton pour défaire une correction donnent son vrai nom : « Annuler cette correction », dans l'Historique.
+- Marquer un point « voulu » alors que les droits administrateur s'étaient refermés : MAUS dit qu'il refait d'abord son contrôle, et que cela peut prendre une minute.
 
 ### Changer de langue
 
@@ -68,6 +72,18 @@ Déjà écrit, pas encore publié.
 - Pause de Windows Update : si une date de fin ne se lit pas, MAUS le dit, même quand une autre date, déjà passée, est lisible.
 - **Sur un écran large, les constats et les corrections se rangent côte à côte**, sur deux à quatre colonnes, au lieu d'une seule à gauche. « Que se passe-t-il ? » garde la largeur des cartes de l'accueil : chaque bouton reste près de sa phrase.
 - **Ce qui réveille le PC** : la liste des appareils autorisés à réveiller le PC s'affiche maintenant sans droits administrateur, avec les noms du Gestionnaire de périphériques. Avant, MAUS pouvait la dire « illisible » même avec ces droits : il ne la demandait pas de la bonne façon à Windows.
+- **Les noms lus dans le Registre de Windows sont maintenant sous « Détails techniques »** : l'explication d'un constat est plus courte et ne dit que l'essentiel. Le rapport les garde.
+- « Mon PC a planté » montre la liste des plantages tout de suite après l'avertissement ; les remarques et les pages de Microsoft viennent après.
+- **MAUS dit si Windows peut ouvrir ses outils de réparation quand il ne démarre plus** (« Secours si Windows ne démarre plus », avec les droits administrateur). S'ils sont désactivés, il explique comment les remettre. Si rien d'autre n'est anormal, il ne met plus en doute l'origine de votre Windows pour cela.
+- **MAUS nomme les pilotes que Windows a refusés, ou pourrait refuser**, depuis le dernier redémarrage, à cause de sa nouvelle règle sur les anciens pilotes, et dit où en chercher une version récente. Cette ligne n'apparaît qu'à partir de Windows 11 24H2.
+- **MAUS signale les extensions qu'un logiciel ou un script impose à Edge ou à Chrome**, et que vous ne pouvez pas retirer depuis le navigateur. Il donne leurs identifiants et n'y touche pas.
+- **PC fixe avec un Ryzen X3D à deux groupes de cœurs** : MAUS ne conseille plus le profil « Performance » de l'utilitaire du fabricant (Armoury Crate, par exemple). Il vous laisse choisir, comme pour le mode d'alimentation.
+- **La marque « voulu » sur « Dernière recherche automatique de mises à jour » ne saute plus le lendemain.** Elle tient jusqu'à une nouvelle recherche de Windows, ou jusqu'à ce que son âge ait doublé.
+- **Quand Windows refuse une lecture alors que MAUS a déjà les droits administrateur, MAUS le dit.** Il ne demande plus de le relancer en administrateur.
+- **Un même plantage n'est plus compté à la fois comme écran bleu et comme arrêt brutal.** Plusieurs plantages rapprochés sont comptés chacun une fois, comme sur la page Suivi.
+- **Cinq codes d'écran bleu de plus sont expliqués**, d'après les pages de Microsoft. Si vous avez gardé le bouton d'alimentation appuyé et que Windows l'a noté par un code, MAUS le dit. Si Windows ne trouve plus son disque au démarrage (0x7B), MAUS conseille aussi de remettre l'ancien réglage du BIOS, si vous l'avez changé depuis peu.
+- **Les mots techniques d'un constat (TPM, BIOS, SFC…) sont aussi expliqués sous « Détails techniques »**, sans avoir à passer la souris dessus.
+- La recherche et les filtres des Constats ne se confondent plus : MAUS ne propose plus de changer le filtre quand c'est la recherche qui ne trouve rien, et inversement.
 
 ### Quand Windows ne répond pas
 
@@ -82,6 +98,10 @@ Windows rend parfois une liste vide, sans erreur, à une question qui a toujours
 - **La carte « Dernier audit » dit quand l'audit de la semaine s'est fait sans aller sur Internet** : les mises à jour en attente sont alors celles de la dernière recherche de Windows.
 - **Batterie, puce TPM, débit réseau, charge de la carte graphique** : une mesure absente se dit, au lieu de « 0 » ou « aucune ». Un portable dont Windows ne dit pas s'il a une batterie est signalé.
 - **Pilote graphique** : MAUS vérifie qu'aucune carte graphique n'est en erreur ou sans pilote avant de dire que chacune a le pilote de son fabricant.
+- **Audit de la semaine** : quand MAUS ne voit aucune mise à jour facultative ni aucun pilote, il précise que ce résultat vient de la dernière recherche faite par Windows.
+- **Tâches planifiées** : si Windows n'en donne pas la liste, MAUS le dit. Il n'écrit plus « aucune tâche ne réveille le PC » ni « tâches absentes ».
+- **Applications au démarrage** : quand un dossier Démarrage ne peut pas être lu à cause d'une erreur du disque, MAUS donne la raison de Windows au lieu de demander les droits administrateur.
+- **Un disque lu en partie n'est plus annoncé « non lu »** : MAUS montre les valeurs lues et dit celle que Windows ne donne pas.
 
 ### Atelier
 
@@ -90,6 +110,35 @@ Windows rend parfois une liste vide, sans erreur, à une question qui a toujours
 - **Mes résultats précédents** : les courbes de température maximale du processeur et de la carte graphique sont retirées. Elles mélangeaient des moments de repos et de jeu, et ne permettaient aucune conclusion. L'usure et la température des disques et la capacité de la batterie gardent leur courbe.
 - **Fiche mémoire d'un Ryzen, canaux différents** : MAUS nomme les timings que les canaux n'ont pas tous pareil, avec la valeur de chacun ; il n'en comparait que quelques-uns, sans dire lesquels. Ceux que la carte mère trouve elle-même au démarrage (tPHYRDL, tPHYWRL, tPHYWRD) sont à part, sans alerte.
 - **Profils des barrettes DDR5** : les délais sont comptés comme le demande la norme (un tRFC de 884 et non 885, par exemple), et une note prévient quand un profil XMP n'autorise pas la latence CL pour laquelle il est prévu : CPU-Z et ZenTimings peuvent alors en afficher une autre. Le tRC écrit par le fabricant est affiché tel quel, même s'il est plus court que la règle habituelle.
+- **Un test de la mémoire vive de plusieurs heures**, en mode technicien : 1, 4 ou 8 heures au lieu d'un seul passage, pour vérifier un profil XMP ou EXPO, qui peut ne se tromper qu'après un long moment. Chaque passage essaie d'autres valeurs, et le test s'arrête à la fin de celui qui trouve une erreur. Le bilan complet garde un seul passage. Avant un test d'une heure ou plus sur un PC portable, MAUS dit de laisser le chargeur branché et l'écran ouvert.
+- **Test cœur par cœur et programme Curve Optimizer** : sur un PC très occupé, un cœur sain pouvait être déclaré instable, ou figé, à cause d'un temps de repos mal calculé. C'est corrigé.
+- **« Tout tester » dit où il en est** : « Étape 2 sur 4 · Mémoire vive ». Le test long du processeur dit aussi laquelle de ses deux parties tourne.
+- **« Pourquoi mon PC est lent ? » nomme un programme qui occupe le processeur presque sans arrêt**, même s'il n'en prend qu'un cœur, et dit ce que c'est quand MAUS le connaît. MAUS le cite seulement si rien d'autre n'explique la lenteur, et ne propose pas de l'arrêter.
+- **La fiche d'un « svchost.exe » nomme les services de Windows qu'il fait tourner**, et « Pourquoi mon PC est lent ? » les nomme aussi quand c'est lui le plus gourmand. Si MAUS n'est pas sûr que c'est bien le même processus, il n'en dit rien.
+- Processus : la ligne choisie se lit bien dans les deux thèmes, et le titre « Lecture/écriture » n'est plus coupé.
+- **Stockage : chaque dossier connu commence par une consigne** : « Ne pas toucher », « Windows s'en occupe » ou « À vous de voir ». Un dossier que MAUS ne connaît pas n'en a pas.
+- **Stockage : le modèle d'intelligence artificielle de Chrome est expliqué**, il peut prendre jusqu'à 4 Go. Si vous le supprimez, Chrome peut le télécharger de nouveau tant que l'IA sur l'appareil reste activée dans ses paramètres.
+- Stockage : MAUS ne dit plus que l'Assistant de stockage de Windows supprime « sans risque ». Il demande de lire ce qu'il propose avant de cocher. Si un fichier de la liste n'est plus là, « Emplacement » ouvre le dossier où il était.
+- **Un onduleur n'est plus pris pour une batterie dans l'Atelier** : la mesure de l'autonomie n'est plus proposée sur un PC fixe, comme sur l'accueil. Un portable dont Windows ne décrit pas la batterie garde sa carte « Batterie ».
+- **Mon PC : des profils XMP / EXPO que le BIOS empêche de lire sont dits « non lus »**, et non plus « aucun ».
+- **Fiche mémoire (mode technicien)** : FCLK, UCLK et MCLK sur les Threadripper 7000 et 9000 et sur plusieurs portables Ryzen récents. Les valeurs que la source ne garantit pas sont affichées « à vérifier ».
+- **Benchmark** : quand la mémoire est pleine dès le premier test, la page le dit et conseille de fermer des programmes.
+- **Relevé pendant un jeu** : MAUS attend qu'il ait démarré avant de changer de langue. Il demande aussi avant de se fermer si le relevé démarre ou si son bilan n'est pas fini.
+- **Portable** : si vous répondez « plus tard » à la question sur l'alimentation, elle ne revient plus après un changement de langue.
+- La courbe d'usure d'un disque rappelle que certains SSD comptent à l'envers.
+
+### Corrections et Historique
+
+- **L'Historique se lit plus vite** : sous chaque correction, le chemin du registre et les valeurs sont repliés sous « Détails techniques ». En mode technicien, ils restent dépliés.
+- **Historique et Suivi plus justes** : quand le dernier audit ne permet pas de savoir si une correction tient encore, MAUS le dit, au lieu d'écrire « en place » ou « n'est plus en place ». Après un changement de profil de jeu, le verrou d'enregistrement des jeux n'est plus dit retiré alors qu'il est encore là ; posé un jour et retiré un autre, il n'est plus dit « en place » dans les deux séances.
+- **Le résultat d'une réparation de Windows reste lisible après le redémarrage** : la page Corrections garde les derniers messages de DISM et de SFC, avec leur date, pour les trois dernières réparations.
+- **Pendant une réparation, la fenêtre dit depuis combien de minutes elle est en cours** et de quand date le dernier message de l'outil.
+- Quand la liste des logiciels à mettre à jour est très longue, MAUS annonce le nombre vraiment lancé, et non le nombre coché.
+
+### Suivi
+
+- **Le carnet de santé suit aussi la place libre du disque de Windows.** À partir de trois relevés sur au moins 14 jours, il dit si elle a nettement baissé ou augmenté ; en cas de baisse, un bouton ouvre l'analyse du disque.
+- **Les courbes du carnet de santé montrent ce qui s'est passé** : un trait marque vos notes, vos corrections, une pièce changée ou une nouvelle version de Windows. Passez la souris sur la courbe pour lire les dates ; quand le jour exact n'est pas connu, MAUS dit « Entre le … et le … » sans tracer de trait. Il ne dit pas que l'un explique l'autre.
 
 ### Rapport
 
@@ -98,6 +147,9 @@ Windows rend parfois une liste vide, sans erreur, à une question qui a toujours
 - **Le score d'avant est écrit sous le nouveau** (« avant : 64/100 »), seulement quand les deux chiffres se comparent vraiment.
 - Un rapport enregistré après un audit sans droits administrateur dit que des corrections du jour manquent peut-être, et comment les y mettre. Rien n'est demandé à Windows. Si le journal n'a pas pu être lu, il suffit d'enregistrer de nouveau : MAUS le relit.
 - **« Afficher dans le dossier »** : après l'enregistrement d'un rapport ou du contrôle technique, un bouton ouvre l'Explorateur sur le fichier. S'il a été déplacé, MAUS ouvre le dossier où il était, ou dit qu'il ne le retrouve plus. Si MAUS est lancé en administrateur, il n'y a pas de bouton : la réponse donne l'emplacement.
+- **Le rapport montre aussi la réparation de Windows et les mises à jour de logiciels lancées le jour même**, dans une partie à part, après les corrections. Si l'une d'elles a fini après l'audit, il dit que ses constats datent d'avant. Pour les logiciels, il dit que MAUS ne connaît pas le résultat.
+- **Au bout de chaque ligne de module, le mot est écrit avec le nombre** (« Problème : 2 »), et plus seulement la couleur. Un lecteur d'écran peut passer d'un constat au suivant.
+- « avant : N » n'est écrit sous les compteurs que si les deux audits ont vérifié les mêmes modules. Quand seul un choix fait dans MAUS explique une différence, le rapport le dit.
 
 ### Ce qui n'est plus compté comme un défaut
 
@@ -107,7 +159,8 @@ Windows rend parfois une liste vide, sans erreur, à une question qui a toujours
 - **Portables** : si un utilitaire du constructeur (Armoury Crate, Lenovo Vantage…) peut régler le mode d'alimentation et que vous n'avez rien choisi dans MAUS, un mode différent est une simple information. Sur un portable Ryzen X3D à deux groupes de cœurs, MAUS ne propose plus « Meilleures performances » sur secteur tant que vous n'avez rien choisi : son intérêt reste à valider.
 - Le profil « Joueur » de la page Corrections ne touche plus aux effets visuels : il règle la sécurité, la Game Bar et la carte graphique.
 - Vos marques « voulu » déjà posées sur ces réglages restent valables ; leur bouton s'appelle maintenant « Retirer la marque ».
-- **Votre score peut monter sans que votre PC ait changé.** MAUS le dit, et ne l'annonce pas comme une hausse. Un profil de jeu choisi dans MAUS n'est plus présenté comme un changement du PC entre deux audits.
+- **Votre score peut monter sans que votre PC ait changé.** MAUS le dit, et ne l'annonce pas comme une hausse.
+- **Vos choix ne passent plus pour un changement du PC** : répondre à la question sur le portable ou choisir un profil de jeu n'est plus compté comme « aggravé » ou « amélioré » entre deux audits faits à partir de cette version.
 
 ### Un souci précis
 
@@ -126,11 +179,16 @@ Windows rend parfois une liste vide, sans erreur, à une question qui a toujours
 - **Ctrl avec « + » ou « - »** change la taille de l'affichage, comme Ctrl + molette. « Taille de l'affichage » propose aussi 150 %.
 - **Lecteur d'écran** : la touche H du Narrateur va de titre en titre ; les boutons qui se répètent (« Corriger », « C'est voulu », « Annuler »…) disent de quoi ils parlent ; « Détails techniques » est annoncé « développé » ou « réduit ».
 - **Affichage à 150 %** : l'accueil complet, la page Stockage, la liste des modules et le classement du benchmark passent à la ligne au lieu de couper les mots.
+- **Lecteur d'écran, suite** : « Détails techniques », « Plus de détails » et chaque séance de l'Historique disent de quoi ils parlent. L'avancement du test et des réparations peut être lu, et une recherche ou un filtre qui ne montre rien est annoncé.
+- Le test du clavier et de la souris dit comment fermer sa fenêtre au clavier : Alt + F4.
+- Les icônes de la vue « Par module » et les barres du processeur dans la liste des processus se voient mieux.
 
 ### Écrire à l'auteur
 
 - **Sans compte GitHub** : « Demander de l'aide » a un bouton « Par e-mail, sans compte ». Il copie le résumé que vous avez relu et ouvre le site d'aide, où se trouve l'adresse. MAUS n'envoie rien lui-même. L'autre bouton s'appelle maintenant « Sur GitHub (compte nécessaire) ».
 - Version du Microsoft Store : « À propos » a un bouton « Donner un avis sur le Store ». MAUS ne le demande jamais de lui-même.
+- **Message d'erreur** : un bouton « Copier le texte » (ou Ctrl + C) copie l'erreur pour demander de l'aide. Votre nom d'utilisateur et le nom du PC sont masqués.
+- **« À propos » dit quels dossiers MAUS laisse sur le PC** et ce qu'il faut faire avant de les supprimer. Deux boutons les montrent dans l'Explorateur.
 
 ## À venir : 0.9.0, le nouveau benchmark
 

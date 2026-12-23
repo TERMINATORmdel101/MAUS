@@ -18,7 +18,7 @@ public enum CrashFamily
     /// <summary>Processeur, chaleur, réglages du BIOS.</summary>
     Hardware,
 
-    /// <summary>Sans écran bleu : Windows a noté le bouton d'alimentation.</summary>
+    /// <summary>Windows a noté le bouton d'alimentation, sans écran bleu ou avec le code réservé à l'appui long.</summary>
     PowerButton,
 
     /// <summary>Sans écran bleu ni bouton noté : courant, alimentation, chaleur, PC figé.</summary>
@@ -97,7 +97,7 @@ public sealed record LastCrash(DateTime When, CrashTimelineKind Kind, long? Stop
                 CrashFamily.WindowsFiles => T("Une partie essentielle de Windows s'est arrêtée. Des fichiers de Windows abîmés sont une cause possible."),
                 CrashFamily.Hardware => T("Ce code oriente d'abord vers le matériel : processeur, chaleur ou réglages du BIOS (overclocking, tension)."),
                 CrashFamily.PowerButton => T("Windows a noté le bouton d'alimentation, comme après un appui long. On le fait en général quand le PC est figé."),
-                CrashFamily.PowerOrHeat => T("Windows n'en a pas noté la cause. Ce peut être une coupure de courant, une batterie vide, un PC figé éteint avec le bouton, l'alimentation ou la chaleur."),
+                CrashFamily.PowerOrHeat => T("Windows n'en a pas noté la cause. Ce peut être une coupure de courant, une batterie vide, l'alimentation, la chaleur, ou un PC figé éteint avec le bouton."),
                 _ => StopCode is null
                     ? T("Le code de cet écran bleu n'a pas pu être lu : MAUS ne devine pas la cause.")
                     : T("MAUS ne connaît pas ce code : il ne devine pas la cause."),
@@ -120,6 +120,8 @@ public sealed record LastCrash(DateTime When, CrashTimelineKind Kind, long? Stop
         CrashFamily.Memory => T("Commencez par tester la mémoire vive. Un test sans erreur ne suffit pas à l'écarter."),
         CrashFamily.Driver => T("Si vous avez ajouté un appareil ou un pilote peu avant, commencez par lui : mettez son pilote à jour, ou retirez-le."),
         CrashFamily.Graphics => T("Regardez d'abord si le pilote de votre carte graphique est à jour."),
+        // La page de 0x7B conseille de défaire un réglage du BIOS changé depuis peu, comme le mode du contrôleur de disque.
+        CrashFamily.Disk when StopCode == 0x7B => T("Sauvegardez d'abord vos fichiers importants sur un autre appareil. Si vous avez changé un réglage du BIOS depuis peu, remettez l'ancien. Sinon, regardez l'état de vos disques."),
         CrashFamily.Disk => T("Sauvegardez d'abord vos fichiers importants sur un autre appareil. Regardez ensuite l'état de vos disques."),
         CrashFamily.WindowsFiles => T("Commencez par réparer les fichiers de Windows, avec les outils de Microsoft."),
         CrashFamily.Hardware => T("Si vous avez changé des réglages du BIOS (overclocking, tension), revenez à ceux d'origine. Vérifiez aussi que les ventilateurs tournent."),
@@ -171,7 +173,8 @@ public sealed record LastCrash(DateTime When, CrashTimelineKind Kind, long? Stop
 
     /// <summary>
     /// Où mène la page de Microsoft de chaque code (cause, ou conseils quand elle n'en donne pas), puis une autre cause qu'elle cite aussi.
-    /// Les codes sont ceux que <see cref="HealthParsers.BugcheckName"/> nomme : un code ajouté là-bas l'est ici aussi. Pages relues le 22/12/2026, toutes sous
+    /// Les codes sont ceux que <see cref="HealthParsers.BugcheckName"/> nomme : un code ajouté là-bas l'est ici aussi. Pages relues le 22/12/2026
+    /// (0x19, 0x7B, 0x9C, 0x10E et 0x1C8 : le 23/12/2026), toutes sous
     /// https://learn.microsoft.com/windows-hardware/drivers/debugger/ (le nom de la page suit chaque code). La piste de l'audit
     /// (<see cref="HealthParsers.BugcheckHint"/>) parle du même écran bleu : les deux ne doivent pas se contredire.
     /// </summary>
@@ -184,6 +187,7 @@ public sealed record LastCrash(DateTime When, CrashTimelineKind Kind, long? Stop
 
         // La page cite aussi un matériel défaillant ; l'audit nomme la mémoire vive, qui en fait partie.
         0x0A => (CrashFamily.Driver, CrashFamily.Hardware), // bug-check-0xa--irql-not-less-or-equal
+        0x19 => (CrashFamily.Driver, CrashFamily.Memory), // bug-check-0x19--bad-pool-header
         0x1E => (CrashFamily.Driver, CrashFamily.Hardware), // bug-check-0x1e--kmode-exception-not-handled
         0x3B => (CrashFamily.Driver, null), // bug-check-0x3b--system-service-exception
         0x7E or 0x1000007E => (CrashFamily.Driver, CrashFamily.Hardware), // bug-check-0x7e--system-thread-exception-not-handled, bug-check-0x1000007e--system-thread-exception-not-handled-m
@@ -201,6 +205,7 @@ public sealed record LastCrash(DateTime When, CrashTimelineKind Kind, long? Stop
         0x154 => (CrashFamily.Driver, CrashFamily.Memory), // bug-check-0x154--unexpected-store-exception
 
         0xEA or 0x100000EA => (CrashFamily.Graphics, null), // bug-check-0xea--thread-stuck-in-device-driver, bug-check-0x100000ea--thread-stuck-in-device-driver-m
+        0x10E => (CrashFamily.Graphics, null), // bug-check-0x10e---video-memory-management-internal
         0x116 => (CrashFamily.Graphics, null), // bug-check-0x116---video-tdr-failure
         0x117 => (CrashFamily.Graphics, null), // bug-check-0x117---video-tdr-timeout-detected
         0x119 => (CrashFamily.Graphics, null), // bug-check-0x119---video-scheduler-internal-error
@@ -208,13 +213,18 @@ public sealed record LastCrash(DateTime When, CrashTimelineKind Kind, long? Stop
         0x24 => (CrashFamily.Disk, null), // bug-check-0x24--ntfs-file-system
         0x77 => (CrashFamily.Disk, CrashFamily.Memory), // bug-check-0x77--kernel-stack-inpage-error
         0x7A => (CrashFamily.Disk, CrashFamily.Memory), // bug-check-0x7a--kernel-data-inpage-error
+        0x7B => (CrashFamily.Disk, CrashFamily.Driver), // bug-check-0x7b--inaccessible-boot-device
 
         // La page ne donne pas de cause. Parmi ses conseils, l'audit et cette carte gardent les deux mêmes : les fichiers de Windows et un
         // disque abîmé. Elle conseille aussi de revoir un appareil ou un pilote ajouté depuis peu.
         0xEF => (CrashFamily.WindowsFiles, CrashFamily.Disk), // bug-check-0xef--critical-process-died
 
+        0x9C => (CrashFamily.Hardware, CrashFamily.Memory), // bug-check-0x9c--machine-check-exception, qui renvoie à celle de 0x124
         0x101 => (CrashFamily.Hardware, null), // bug-check-0x101---clock-watchdog-timeout
         0x124 => (CrashFamily.Hardware, CrashFamily.Memory), // bug-check-0x124---whea-uncorrectable-error
+
+        // Écran d'arrêt voulu par Windows quand le bouton d'alimentation reste appuyé : le code ne dit rien de plus.
+        0x1C8 => (CrashFamily.PowerButton, null), // bug-check-0x1c8--manually-initiated-power-button-hold
 
         _ => (CrashFamily.Unknown, null),
     };

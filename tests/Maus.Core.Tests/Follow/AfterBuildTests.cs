@@ -87,7 +87,7 @@ public class AfterBuildTests
         Assert.Equal([true, false, false], lines.Select(l => l.ToCheck));
         Assert.Equal("À voir : Vitesse de la mémoire.", lines[0].Text);
         Assert.Equal("Fréquence de l'écran : marqué « voulu » par vous.", lines[1].Text);
-        Assert.Equal("Double canal : non lu à cet audit (sans droits administrateur ou donnée indisponible).", lines[2].Text);
+        Assert.Equal("Double canal : MAUS n'a pas pu conclure à cet audit. Refaites un audit pour voir le détail.", lines[2].Text);
     }
 
     [Fact]

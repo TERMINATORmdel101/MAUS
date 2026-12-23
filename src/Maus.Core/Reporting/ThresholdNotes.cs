@@ -7,6 +7,7 @@ using Maus.Core.Modules.M10Memory;
 using Maus.Core.Modules.M11Health;
 using Maus.Core.Modules.M14Display;
 using Maus.Core.Modules.M16Workshop;
+using Maus.Core.Modules.M17Devices;
 using Maus.Core.Modules.M18Network;
 using Maus.Core.Modules.M19Backup;
 using static Maus.Core.Localization.Texts;
@@ -51,6 +52,7 @@ public static class ThresholdNotes
         ("M11.firmware-throttling", () => Chosen(T("événement {0} sur {1} jours", HardwareHealthModule.FirmwareThrottlingEventId, HardwareHealthModule.FirmwareThrottlingDays))),
         ("M14.refresh.*", () => Chosen(T("à partir de {0:0} % de la fréquence maximale, l'écart n'est qu'une information", DisplayModule.SmallRefreshGap * 100))),
         ("M16.gpu-temperature.*", () => Chosen(T("{0} °C sous le seuil de ralentissement de la carte, au repos (moins de {1} % d'utilisation)", 15, WorkshopModule.GpuIdlePercent))),
+        ("M17.driver-policy", () => Chosen(T("refus notés depuis le dernier redémarrage de Windows ; si sa date n'est pas lue, ceux des {0} derniers jours", DevicesModule.DriverPolicyDays))),
         ("M18.wifi", () => Chosen(T("signal Wi-Fi sous {0} %", NetworkModule.WeakSignalPercent))),
         ("M18.ethernet.*", () => Chosen(T("liaison sous {0} Gb/s ; orange à {1} Mb/s ou moins", NetworkModule.Gigabit / 1_000_000_000, NetworkModule.VerySlowLink / 1_000_000))),
         ("M19.restore-points", () => Chosen(T("point de restauration de moins de {0} jours", BackupModule.RecentRestorePointDays))),

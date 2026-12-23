@@ -985,16 +985,69 @@ public class MemoryDetailsTests
     [InlineData(0x540103u, 0x100)]
     [InlineData(0x621101u, 0x11C)]
     [InlineData(0x621201u, 0x11C)]
+    [InlineData(0x4C0001u, 0x174)]
+    [InlineData(0x4C0003u, 0x174)]
+    [InlineData(0x4C0007u, 0x174)]
     public void Tables_their_source_calls_unverified_are_shown_as_to_be_checked(uint version, int fclk)
     {
-        var pm = new FakePm(version, new() { [fclk] = 2000, [fclk + 0x10] = 3000, [fclk + 0x20] = 3000 });
+        var values = new Dictionary<int, float> { [fclk] = 2000, [fclk + 0x10] = 3000, [fclk + 0x20] = 3000 };
+        var soc = ZenMemoryController.LayoutFor(version)!.Value.Layout.Soc;
+        if (soc != -1)
+        {
+            values[soc] = 1.1f;
+        }
+
+        var pm = new FakePm(version, values);
 
         var clocks = ZenMemoryController.ReadClocks(pm).Clocks!;
         Assert.Equal((2000.0, 3000.0, 3000.0), (clocks.FclkMhz!.Value, clocks.UclkMhz!.Value, clocks.MclkMhz!.Value));
         Assert.True(clocks.ToCheck);
-        Assert.Contains(MemoryDetails.Read(new FakeSpd(), null, pm, windowsMemoryType: null).Notes,
-            n => n.StartsWith("FCLK, UCLK et tensions", StringComparison.Ordinal) && n.Contains("à vérifier", StringComparison.Ordinal));
+
+        // Les tensions ne sont citées que si la fiche en affiche une.
+        var note = Assert.Single(MemoryDetails.Read(new FakeSpd(), null, pm, windowsMemoryType: null).Notes, n => n.Contains("à vérifier", StringComparison.Ordinal));
+        Assert.StartsWith(soc != -1 ? "FCLK, UCLK et tensions : " : "FCLK et UCLK : ", note, StringComparison.Ordinal);
     }
+
+    /// <summary>Une ligne recopiée de travers donnerait une vitesse fausse : chaque position tient dans sa table et dans ce que MAUS en lit.</summary>
+    [Fact]
+    public void Each_power_table_is_described_once_and_within_what_is_read()
+    {
+        Assert.Equal(ZenMemoryController.Layouts.Length, ZenMemoryController.Layouts.Select(l => l.Version).Distinct().Count());
+        Assert.All(ZenMemoryController.Layouts, l =>
+        {
+            Assert.All([l.Fclk, l.Uclk, l.Mclk], clock => Assert.True(clock > 0, $"0x{l.Version:X6}"));
+            Assert.True(l.Fclk < l.Uclk && l.Uclk < l.Mclk, $"0x{l.Version:X6}");
+            Assert.All(new[] { l.Fclk, l.Uclk, l.Mclk, l.Soc, l.Vddp, l.VddgIod, l.VddgCcd }.Where(offset => offset != -1),
+                offset => Assert.True(offset > 0 && offset % 4 == 0 && offset + sizeof(float) <= Math.Min(l.Size, PawnIoPmTableReader.MaxTableBytes), $"0x{l.Version:X6} : 0x{offset:X}"));
+        });
+    }
+
+    /// <summary>Portables et Threadripper récents : FCLK, UCLK et MCLK se lisent, avec le doute de la source quand elle en a un.</summary>
+    [Theory]
+    [InlineData(0x1E0001u, 0x460, 0x464, 0x468, false)]
+    [InlineData(0x1E0002u, 0x474, 0x478, 0x47C, false)]
+    [InlineData(0x5C0202u, 0x194, 0x1A8, 0x1BC, false)]
+    [InlineData(0x5C0203u, 0x19C, 0x1B0, 0x1C4, false)]
+    [InlineData(0x5C0103u, 0x194, 0x1A8, 0x1BC, true)]
+    [InlineData(0x731004u, 0x20C, 0x21C, 0x22C, false)]
+    [InlineData(0x5D0008u, 0x4E0, 0x4E4, 0x4EC, false)]
+    [InlineData(0x650005u, 0x4C8, 0x4CC, 0x4D0, true)]
+    public void Recent_laptops_and_threadrippers_have_their_own_table(uint version, int fclk, int uclk, int mclk, bool toCheck)
+    {
+        var clocks = ZenMemoryController.ReadClocks(new FakePm(version, new() { [fclk] = 1800, [uclk] = 1400, [mclk] = 2800 })).Clocks!;
+
+        Assert.Equal((1800.0, 1400.0, 2800.0), (clocks.FclkMhz!.Value, clocks.UclkMhz!.Value, clocks.MclkMhz!.Value));
+        Assert.Equal((false, toCheck), (clocks.GenericLayout, clocks.ToCheck));
+    }
+
+    /// <summary>Dans ces familles, les positions changent d'une version à l'autre : une version absente de la source n'est pas devinée.</summary>
+    [Theory]
+    [InlineData(0x5C0503u)]
+    [InlineData(0x5D0001u)]
+    [InlineData(0x650001u)]
+    [InlineData(0x640107u)]
+    [InlineData(0x4C0002u)]
+    public void A_version_without_published_positions_is_not_guessed(uint version) => Assert.Null(ZenMemoryController.LayoutFor(version));
 
     [Fact]
     public void Uclk_above_mclk_is_flagged_as_a_misread_table()

@@ -366,11 +366,18 @@ public sealed partial class MainViewModel
     {
         var value = T("Disque de Windows : {0}", windowsDisk.Current ?? T("non lu"));
         var status = StatusOf(disks);
-        var causes = string.Join(" · ", disks.Where(f => f.Status == status && (f != windowsDisk || f.Current is not null)).Select(f => f.Title));
-        return causes.Length == 0 ? value
-            : status == FindingStatus.Unknown ? value + " · " + T("Non lu : {0}", causes)
-            : disks.Any(IsDeviation) ? value + " · " + T("À vérifier : {0}", causes)
-            : value;
+        var causes = disks.Where(f => f.Status == status && (f != windowsDisk || f.Current is not null)).ToList();
+        if (status == FindingStatus.Unknown)
+        {
+            // Un disque peut donner sa température et ses heures, mais pas ses erreurs : il a été lu, en partie.
+            var unread = Titles(causes.Where(f => f.Current is null));
+            var partly = Titles(causes.Where(f => f.Current is not null));
+            return value + (unread.Length > 0 ? " · " + T("Non lu : {0}", unread) : string.Empty) + (partly.Length > 0 ? " · " + T("Lu en partie : {0}", partly) : string.Empty);
+        }
+
+        return causes.Count > 0 && disks.Any(IsDeviation) ? value + " · " + T("À vérifier : {0}", Titles(causes)) : value;
+
+        static string Titles(IEnumerable<Finding> findings) => string.Join(" · ", findings.Select(f => f.Title));
     }
 
     private static bool IsDeviation(Finding finding) => finding.Status is FindingStatus.Problem or FindingStatus.Warning or FindingStatus.Improvable;

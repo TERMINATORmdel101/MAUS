@@ -86,6 +86,7 @@ public sealed partial class MainViewModel
         }
 
         NeedsExplorerRestart = replaced.NeedsExplorerRestart;
+        _laptopQuestionAsked = replaced._laptopQuestionAsked;
         KeepWhatsNewOf(replaced);
         KeepLastCrashOf(replaced);
         KeepMissedAlertOf(replaced);
@@ -164,6 +165,11 @@ public sealed partial class MainViewModel
             SeeFix = finding =>
             {
                 SeeFixFromSimpleHome(finding);
+                return Task.CompletedTask;
+            },
+            SeeFinding = line =>
+            {
+                ShowModuleFindings(line.ModuleId);
                 return Task.CompletedTask;
             },
             Recheck = RecheckFromSimpleHomeAsync,
@@ -510,11 +516,12 @@ public sealed partial class MainViewModel
     }
 
     /// <summary>
-    /// Un test sans droits ne relit pas les marques « voulu » : la copie de l'utilisateur sert seulement à dire pourquoi un point marqué
-    /// revient, jamais à le cacher.
+    /// Avec les droits, un point marqué « voulu » ne compte nulle part : le constat rappelle combien il y en a, comme le rapport. Un test
+    /// sans droits ne relit pas les marques : la copie de l'utilisateur sert seulement à dire pourquoi un point marqué revient, jamais à le cacher.
     /// </summary>
     private string? WantedNote() =>
-        IsLimitedAudit && _lastContext is { } context
+        !IsLimitedAudit ? (HasScore ? HealthScore.WantedNote(_results) : null)
+        : _lastContext is { } context
             && _results.SelectMany(r => r.Findings).Any(f => IsPriority(f.Status) && context.Preferences.Acknowledged.Any(a => a.FindingId == f.Id))
             ? T("Un point que vous avez marqué « voulu » peut revenir ici : MAUS ne relit vos marques qu'avec votre autorisation.")
             : null;

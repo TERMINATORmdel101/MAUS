@@ -9,8 +9,13 @@ using static Maus.Core.Localization.Texts;
 namespace Maus.App.Views;
 
 /// <summary>Une ligne du détail du score : points retirés, constat, gravité.</summary>
-public sealed record ScoreRow(string Points, string Title, string Detail, Brush Brush)
+/// <param name="FindingId">Le constat de la ligne ; <c>null</c> pour celle qui compte les optimisations ensemble.</param>
+public sealed record ScoreRow(string Points, string Title, string Detail, Brush Brush, string? FindingId = null)
 {
+    public bool HasFinding => FindingId is not null;
+
+    public string SeeFindingName => T("Voir le constat : {0}", Title);
+
     public override string ToString() => Title;
 }
 
@@ -40,7 +45,7 @@ public partial class ScoreWindow : Window
                     : T("Les constats retirent {0} points au total, mais chaque point de plus pèse un peu moins : cela donne {1} sur 100.", Format(breakdown.Points), breakdown.Score);
 
         var rows = breakdown.Lines
-            .Select(l => new ScoreRow("−" + Format(l.Points), l.Title, T("gravité {0} · {1}", HealthScore.GravityName(l.Gravity), l.FindingId), BrushOf(l.Gravity)))
+            .Select(l => new ScoreRow("−" + Format(l.Points), l.Title, T("gravité {0} · {1}", HealthScore.GravityName(l.Gravity), Place(l.FindingId)), BrushOf(l.Gravity), l.FindingId))
             .ToList();
         if (breakdown.OptimisationCount > 0)
         {
@@ -67,6 +72,10 @@ public partial class ScoreWindow : Window
         Loaded += (_, _) => Appearance.Motion.Enter(Page, offset: 12);
     }
 
+    /// <summary>Où trouver le constat : sa partie dans la page Constats ; en mode technicien, son identifiant.</summary>
+    private static string Place(string findingId) =>
+        Appearance.AppearanceManager.Current.TechnicianMode ? findingId : ModuleNames.Plain(findingId.Split('.')[0]);
+
     private static string Format(double points) => points.ToString("0.#", CultureInfo.CurrentCulture);
 
     private static SolidColorBrush BrushOf(Severity gravity) => gravity switch
@@ -75,6 +84,15 @@ public partial class ScoreWindow : Window
         Severity.Medium => Palette.Gold,
         _ => Palette.Blue,
     };
+
+    /// <summary>Le constat que la personne a demandé à voir ; la fenêtre s'est fermée pour lui laisser la place.</summary>
+    internal string? FindingToShow { get; private set; }
+
+    private void OnSeeFinding(object sender, RoutedEventArgs e)
+    {
+        FindingToShow = ((sender as FrameworkElement)?.DataContext as ScoreRow)?.FindingId;
+        Close();
+    }
 
     private void OnClose(object sender, RoutedEventArgs e) => Close();
 }

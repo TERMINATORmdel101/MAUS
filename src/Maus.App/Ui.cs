@@ -343,6 +343,17 @@ public static class Ui
 
     public static string AboutPrivacy => T("Aucune télémétrie : MAUS n'envoie rien à ses auteurs, et n'utilise le réseau que pour une action que vous lancez. Les rapports, les résumés et les relevés restent sur votre PC ; ils ne quittent votre machine que si vous les partagez vous-même, après les avoir relus.");
 
+    private const string UserFolderName = @"%LocalAppData%\MAUS";
+
+    private const string SharedFolderName = @"%ProgramData%\MAUS";
+
+    /// <summary>Ce qui reste sur le PC, dossier par dossier (PRIVACY, « Supprimer vos données »).</summary>
+    public static string AboutFolders => T("{0} contient votre suivi, vos résultats et vos choix d'affichage : vous pouvez le supprimer quand MAUS est fermé. {1} garde les valeurs d'origine de vos réglages et vos sauvegardes de pilotes : avant de le supprimer, annulez dans MAUS les corrections que vous ne voulez pas garder.", UserFolderName, SharedFolderName);
+
+    public static string ShowUserFolder => T("Afficher {0}", UserFolderName);
+
+    public static string ShowSharedFolder => T("Afficher {0}", SharedFolderName);
+
     public static string AboutComponentsTitle => T("Composants et sources");
 
     /// <summary>Composants tiers et sources des données techniques (détail dans THIRD-PARTY-NOTICES, dossier des licences).</summary>
@@ -416,6 +427,8 @@ public static class Ui
     public static string ScoreWindowTitle => T("Pourquoi ce score ? — MAUS");
 
     public static string ScoreLostTitle => T("Ce qui retire des points");
+
+    public static string SeeFinding => T("Voir le constat");
 
     public static string ScoreNothingLost => T("Rien : aucun constat ne retire de points.");
 
@@ -687,7 +700,7 @@ public static class Ui
 
     public static string ColumnMemory => T("Mémoire");
 
-    public static string ColumnIo => T("Lectures et écritures");
+    public static string ColumnIo => T("Lecture/écriture");
 
     public static string ColumnGpu => T("GPU");
 
@@ -885,6 +898,8 @@ public static class Ui
 
     public static string HealthLogIntro => T("À chaque audit, MAUS note quelques mesures de ce PC (usure et erreurs des disques, temps de démarrage…) et les compare à celles d'avant. Il ne prédit aucune panne et ne juge pas ces valeurs : c'est le rôle des constats de l'audit.");
 
+    public static string HealthLogSpace => T("Voir ce qui prend la place");
+
     public static string HealthNotesTitle => T("Vos notes");
 
     public static string HealthNotesIntro => T("Notez ce que MAUS ne voit pas : « dépoussiéré », « pâte thermique changée »… Chaque note est datée du jour choisi (aujourd'hui, ou l'un des 30 jours d'avant) et marquée « noté par vous » : MAUS ne vérifie rien. Les notes restent sur ce PC : elles n'entrent dans aucun rapport, ni dans « Demander de l'aide ».");
@@ -1024,7 +1039,7 @@ public static class Ui
 
     public static string TechnicianOption => T("Afficher partout les détails techniques");
 
-    public static string TechnicianNote => T("Déplie d'office les détails techniques : identifiant du constat, valeur lue et attendue, clé écrite, message d'origine de Windows. Montre aussi l'accueil complet, les actions avancées du pilote graphique, et les outils de passionnés de l'Atelier : la fiche Mémoire (puces SPD, timings), le test cœur par cœur et le programme Curve Optimizer, la charge combinée, tous les capteurs, la liste de tous les pilotes dépliée, les réglages du compteur au-dessus du jeu, et dans « Mon PC » les puces des barrettes, les profils XMP / EXPO et les limites de puissance de la carte graphique. Recommandé : désactivé, sauf pour un technicien.");
+    public static string TechnicianNote => T("Déplie d'office les détails techniques : identifiant du constat, valeur lue et attendue, clé écrite, message d'origine de Windows. Montre aussi l'accueil complet, les actions avancées du pilote graphique, et les outils de passionnés de l'Atelier : la fiche Mémoire (puces SPD, timings), le test de la mémoire vive de plusieurs heures, le test cœur par cœur et le programme Curve Optimizer, la charge combinée, tous les capteurs, la liste de tous les pilotes dépliée, les réglages du compteur au-dessus du jeu, et dans « Mon PC » les puces des barrettes, les profils XMP / EXPO et les limites de puissance de la carte graphique. Recommandé : désactivé, sauf pour un technicien.");
 
     public static string OfferAllFeaturesNote => T("Recommandé : activé. MAUS s'ouvre toujours sans droits administrateur ; la demande d'autorisation de Windows ne vient qu'après votre clic.");
 

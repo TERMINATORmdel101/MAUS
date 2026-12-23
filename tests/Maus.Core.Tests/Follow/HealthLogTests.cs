@@ -431,6 +431,150 @@ public sealed class HealthLogTests : IDisposable
         }
     }
 
+    /// <summary>
+    /// Une longue série qui ressemble à un vrai PC : 308 démarrages irréguliers, un sur vingt deux fois plus long. Graine fixe : toujours
+    /// les mêmes valeurs.
+    /// </summary>
+    internal static double[] LongSeries(int count, double usual, int seed)
+    {
+        var random = new Random(seed);
+        return [.. Enumerable.Range(0, count).Select(i => Math.Round(usual * (0.85 + (0.3 * random.NextDouble())) * (i % 20 == 7 ? 2 : 1), 1))];
+    }
+
+    [Theory]
+    [InlineData(40, "Pas d'écart net")] // stable
+    [InlineData(60, "Démarrages plus longs qu'au début")] // moitié plus long
+    [InlineData(20, "Démarrages plus courts qu'au début")] // deux fois plus court
+    [InlineData(42, "Pas d'écart net")] // 5 % de plus
+    public void A_long_irregular_history_is_judged_on_its_usual_time(double usualAtTheEnd, string expected)
+    {
+        double[] seconds = [.. LongSeries(154, 40, 1), .. LongSeries(154, usualAtTheEnd, 2)];
+
+        var row = Assert.Single(HealthLogSummary.Build([Boots(DateTimeOffset.Now.AddDays(-400), seconds)]).Rows);
+
+        Assert.StartsWith(expected, row.Variation, StringComparison.Ordinal);
+        Assert.Equal(60, row.Values.Count);
+        Assert.Equal(60, row.Dates.Count);
+    }
+
+    [Fact]
+    public void A_single_very_long_boot_in_a_long_history_changes_nothing()
+    {
+        var seconds = LongSeries(308, 40, 3);
+        seconds[^5] = 600;
+
+        var row = Assert.Single(HealthLogSummary.Build([Boots(DateTimeOffset.Now.AddDays(-400), seconds)]).Rows);
+
+        Assert.StartsWith("Pas d'écart net", row.Variation, StringComparison.Ordinal);
+        Assert.Contains("à 600 s", row.Range, StringComparison.Ordinal);
+    }
+
+    // ----- Place libre -----
+
+    private const double Gigabyte = 1024d * 1024 * 1024;
+
+    private static HealthLogEntry Space(int day, double freeGigabytes, double totalGigabytes = 500, string drive = "C:") =>
+        new(Day.AddDays(day)) { FreeSpace = new(drive, freeGigabytes * Gigabyte, totalGigabytes * Gigabyte) };
+
+    private static HealthLogRow? SpaceRow(params HealthLogEntry[] entries) =>
+        HealthLogSummary.Build(entries).Rows.SingleOrDefault(r => r.Label.StartsWith("Place libre", StringComparison.Ordinal));
+
+    private static string Shown(int day) => Day.AddDays(day).LocalDateTime.ToString("d", Maus.Core.Localization.Texts.Culture);
+
+    [Fact]
+    public void The_free_space_read_by_an_audit_is_kept_even_without_rights()
+    {
+        var store = new HealthLogStore(LogPath);
+
+        store.AddAudit([Audit(Measured("M11.free-space", HealthLog.SpaceMeasures('C', 0, 500)))], Day, weekly: true, elevated: false);
+
+        // Zéro octet libre est une vraie valeur : elle se relit.
+        Assert.Equal(new HealthLogSpace("C:", 0, 500), Assert.Single(store.Load()).FreeSpace);
+    }
+
+    [Fact]
+    public void Less_free_space_is_stated_with_its_date_without_a_cause_nor_a_prediction()
+    {
+        var row = SpaceRow(Space(0, 200), Space(10, 180), Space(20, 160))!;
+
+        Assert.Equal("Place libre sur C:", row.Label);
+        Assert.Contains("160,0 Go libres sur 500,0 Go", row.Current, StringComparison.Ordinal);
+        Assert.Equal($"40,0 Go libres de moins qu'au {Shown(0)}. MAUS signale un écart à partir de 10 Go et de 5 % du disque : c'est un choix de MAUS, pas une norme.", row.Variation);
+        Assert.True(row.LessSpace);
+        Assert.Equal([200d, 180, 160], row.Values);
+    }
+
+    [Fact]
+    public void More_free_space_is_stated_and_offers_nothing()
+    {
+        var row = SpaceRow(Space(0, 100), Space(10, 120), Space(20, 160))!;
+
+        Assert.StartsWith($"60,0 Go libres de plus qu'au {Shown(0)}.", row.Variation, StringComparison.Ordinal);
+        Assert.False(row.LessSpace);
+    }
+
+    [Theory]
+    [InlineData(new[] { 0, 20 }, new double[] { 200, 100 }, 500, "Encore peu de relevés")] // deux relevés
+    [InlineData(new[] { 0, 5, 13 }, new double[] { 200, 150, 100 }, 500, "Encore peu de relevés")] // moins de 14 jours
+    [InlineData(new[] { 0, 10, 14 }, new double[] { 200, 180, 176 }, 500, "Pas d'écart net")] // 24 Go, moins de 5 % du disque
+    [InlineData(new[] { 0, 10, 14 }, new double[] { 60, 55, 51 }, 100, "Pas d'écart net")] // 9 % du disque, moins de 10 Go
+    [InlineData(new[] { 0, 10, 14 }, new double[] { 60, 55, 50 }, 100, "10,0 Go libres de moins")]
+    public void A_gap_is_announced_only_after_enough_readings_and_from_both_marks(int[] days, double[] free, double total, string expected)
+    {
+        var row = SpaceRow([.. days.Zip(free, (day, value) => Space(day, value, total))])!;
+
+        Assert.StartsWith(expected, row.Variation, StringComparison.Ordinal);
+        Assert.Equal(expected.StartsWith("10,0", StringComparison.Ordinal), row.LessSpace);
+    }
+
+    [Fact]
+    public void A_drive_that_changed_size_starts_a_new_curve()
+    {
+        var row = SpaceRow(Space(0, 400), Space(10, 390), Space(20, 380), Space(30, 880, 1000))!;
+
+        Assert.Equal([880d], row.Values);
+        Assert.Null(row.First);
+        Assert.StartsWith("Encore peu de relevés", row.Variation, StringComparison.Ordinal);
+        Assert.NotEqual(HealthLog.SeriesKeys(Space(0, 400)), HealthLog.SeriesKeys(Space(30, 880, 1000)));
+    }
+
+    [Fact]
+    public void A_log_written_before_or_after_this_version_is_still_read()
+    {
+        File.WriteAllText(LogPath, """
+            [{"At":"2026-06-01T12:00:00+00:00","Batteries":[{"Id":"0","CapacityPercent":90}]},
+             {"At":"2026-06-02T12:00:00+00:00","Batteries":[{"Id":"0","CapacityPercent":89}],"FreeSpace":{"Drive":"C:","FreeBytes":5,"TotalBytes":9,"Demain":1},"Demain":{"x":[1]}}]
+            """);
+
+        var entries = new HealthLogStore(LogPath).Load();
+
+        Assert.Equal(2, entries.Count);
+        Assert.Null(entries[0].FreeSpace);
+        Assert.Equal(5, entries[1].FreeSpace!.FreeBytes);
+
+        // Rien de noté : rien n'est dit de la place libre.
+        Assert.Null(SpaceRow(entries[0]));
+        Assert.Contains("Non lu au dernier audit", SpaceRow(entries[1], Boots(Day.AddDays(40), 30))!.Unread, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("""{"Drive":"C:","FreeBytes":-1,"TotalBytes":9}""")]
+    [InlineData("""{"Drive":"C:","FreeBytes":10,"TotalBytes":9}""")]
+    [InlineData("""{"Drive":"C:","FreeBytes":1,"TotalBytes":1e300}""")]
+    [InlineData("""{"Drive":"C:","FreeBytes":0,"TotalBytes":0}""")]
+    [InlineData("""{"Drive":"C:","TotalBytes":9}""")]
+    [InlineData("""{"Drive":"un nom","FreeBytes":1,"TotalBytes":9}""")]
+    [InlineData("""{"FreeBytes":1,"TotalBytes":9}""")]
+    public void An_impossible_free_space_in_the_file_is_not_shown(string space)
+    {
+        File.WriteAllText(LogPath, $$"""[{"At":"2026-06-01T12:00:00+00:00","Batteries":[{"Id":"0","CapacityPercent":90}],"FreeSpace":{{space}}}]""");
+
+        var entry = Assert.Single(new HealthLogStore(LogPath).Load());
+
+        Assert.Null(entry.FreeSpace);
+        Assert.Single(entry.Batteries!);
+    }
+
     [Fact]
     public void Too_few_boots_are_not_compared()
     {

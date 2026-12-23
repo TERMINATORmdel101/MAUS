@@ -378,7 +378,10 @@ public static partial class CrashTimelineReader
         return notes.Count == 0 ? null : string.Join(" ", notes);
     }
 
-    private static List<CrashTimelineLine> Crashes(IEnumerable<EventRecordInfo> traces)
+    private static List<CrashTimelineLine> Crashes(IEnumerable<EventRecordInfo> traces) => ByCrash(traces).ConvertAll(Describe);
+
+    /// <summary>Les traces d'un même plantage ensemble (<see cref="SameCrash"/>), du plus ancien au plus récent. L'audit (Module 2) s'en sert aussi.</summary>
+    internal static List<List<EventRecordInfo>> ByCrash(IEnumerable<EventRecordInfo> traces)
     {
         var groups = new List<List<EventRecordInfo>>();
         foreach (var trace in traces.OrderBy(e => e.TimeCreated))
@@ -393,7 +396,7 @@ public static partial class CrashTimelineReader
             }
         }
 
-        return groups.ConvertAll(Describe);
+        return groups;
     }
 
     private static CrashTimelineLine Describe(List<EventRecordInfo> traces)

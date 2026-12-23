@@ -42,6 +42,9 @@ public sealed partial class MainViewModel
         ? audit.Hardware.FormFactor == Maus.Core.Hardware.FormFactor.Desktop
         : _batteryLooksLikeUps ??= ReadBatteryLooksLikeUps();
 
+    /// <summary>La même réponse pour l'accueil et pour l'Atelier.</summary>
+    private bool HasOwnBattery => HasBattery && !BatteryIsProbablyUps;
+
     /// <summary>Recalculée à chaque audit : une ligne qui a besoin de l'audit le dit tant qu'il n'est pas fait, et le propose.</summary>
     public IReadOnlyList<SymptomRow> Symptoms =>
     [
@@ -65,7 +68,7 @@ public sealed partial class MainViewModel
     /// Sans batterie, pas de ligne : elle ne mènerait à rien. Même chose si la « batterie » est probablement un onduleur d'un PC fixe,
     /// comme le dit le Module 5.
     /// </summary>
-    private IEnumerable<SymptomRow> BatterySymptom() => HasBattery && !BatteryIsProbablyUps
+    private IEnumerable<SymptomRow> BatterySymptom() => HasOwnBattery
         ? [FromAudit(T("La batterie se vide vite"), T("Ouvre les constats du matériel : la capacité qui reste à la batterie, si Windows la donne. Pour mesurer l'autonomie : Atelier, onglet Tests, tuile Écran et périphériques."), new ParameterCommand(_ => ShowModuleFindings("M16")))]
         : [];
 

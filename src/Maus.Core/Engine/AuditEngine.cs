@@ -75,6 +75,11 @@ public sealed class AuditEngine
             var findings = await Task.Run(() => module.DetectAsync(context, timeout.Token), timeout.Token)
                 .WaitAsync(module.Timeout, cancellationToken)
                 .ConfigureAwait(false);
+            if (context.IsElevated)
+            {
+                findings = [.. findings.Select(f => f.ReadWithRights())];
+            }
+
             return Preferences.Acknowledgements.Apply(new ModuleResult(module.Id, module.Title, findings, stopwatch.Elapsed), context.Preferences);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)

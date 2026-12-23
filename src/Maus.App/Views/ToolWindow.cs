@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Threading;
 using Maus.Core.Engine.Broker;
 using Maus.Core.Platform;
 using static Maus.Core.Localization.Texts;
@@ -19,14 +20,23 @@ public sealed class ToolWindow : Window
 
     private readonly TextBox _text;
     private readonly ProgressBar _bar;
+    private readonly TextBlock _elapsed;
+    private readonly DispatcherTimer _everyMinute;
+    private readonly TimeProvider _clock;
+    private readonly long _openedAt;
+    private long _lastLineAt;
     private readonly Action<ToolWindow?>? _hidden;
     private bool _working = true;
     private bool _isHidden;
     private int _lastPercentLine = -1;
 
-    internal ToolWindow(string title, Action<ToolWindow?>? hidden = null)
+    /// <param name="clock">L'horloge des durées ; remplaçable pour les tests.</param>
+    /// <param name="refresh">Temps entre deux mises à jour de la durée affichée, une minute par défaut ; remplaçable pour les tests.</param>
+    internal ToolWindow(string title, Action<ToolWindow?>? hidden = null, TimeProvider? clock = null, TimeSpan? refresh = null)
     {
         _hidden = hidden;
+        _clock = clock ?? TimeProvider.System;
+        _openedAt = _lastLineAt = _clock.GetTimestamp();
         Title = title;
         Width = 720;
         Height = 480;
@@ -39,6 +49,10 @@ public sealed class ToolWindow : Window
 
         _bar = new ProgressBar { Height = 10, IsIndeterminate = true, Margin = new Thickness(0, 0, 0, 12), Minimum = 0, Maximum = 100 };
         AutomationProperties.SetName(_bar, T("Avancement"));
+
+        // Vide la première minute : il ne prend alors aucune place. Jamais annoncé : il change toutes les minutes.
+        _elapsed = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 12) };
+        _elapsed.SetResourceReference(StyleProperty, "MutedStatusLine");
         _text = new TextBox
         {
             IsReadOnly = true,
@@ -53,15 +67,24 @@ public sealed class ToolWindow : Window
         close.Click += (_, _) => Close();
         var panel = new DockPanel { Margin = new Thickness(20) };
         DockPanel.SetDock(_bar, Dock.Top);
+        DockPanel.SetDock(_elapsed, Dock.Top);
         DockPanel.SetDock(close, Dock.Bottom);
         panel.Children.Add(_bar);
+        panel.Children.Add(_elapsed);
         panel.Children.Add(close);
         panel.Children.Add(_text);
         Content = panel;
+
+        _everyMinute = new DispatcherTimer { Interval = refresh ?? TimeSpan.FromMinutes(1) };
+        _everyMinute.Tick += (_, _) => ShowElapsed();
+        _everyMinute.Start();
     }
 
     /// <summary>Un outil travaille encore : fermer MAUS arrêterait la suite de la tâche.</summary>
     public static bool IsRunning => Volatile.Read(ref s_running) > 0;
+
+    /// <summary>La durée affichée se met encore à jour toute seule.</summary>
+    internal bool IsTiming => _everyMinute.IsEnabled;
 
     /// <param name="hidden">
     /// Pour un outil long : reçoit la fenêtre quand elle est cachée avant la fin (à rouvrir par <see cref="Reopen"/>), puis <c>null</c>
@@ -133,8 +156,33 @@ public sealed class ToolWindow : Window
         }
     }
 
+    protected override void OnClosed(EventArgs e)
+    {
+        _everyMinute.Stop();
+        base.OnClosed(e);
+    }
+
+    /// <summary>
+    /// Depuis combien de temps l'outil travaille, et depuis combien de temps il n'a rien écrit : il peut rester plusieurs minutes sur le
+    /// même pourcentage. La fenêtre ne sait rien de plus, et ne le dit donc pas.
+    /// </summary>
+    internal void ShowElapsed()
+    {
+        var running = Minutes(_openedAt);
+        var silent = Minutes(_lastLineAt);
+        _elapsed.Text = !_working || running == 0 ? string.Empty
+            : silent == 0 ? T("En cours depuis {0} min.", running)
+            : T("En cours depuis {0} min, dernier message de l'outil il y a {1} min.", running, silent);
+    }
+
+    /// <summary>Minutes entières ; la seconde de marge couvre un minuteur en avance d'un rien.</summary>
+    private int Minutes(long since) => (int)(_clock.GetElapsedTime(since) + TimeSpan.FromSeconds(1)).TotalMinutes;
+
     internal void Add(string line)
     {
+        _lastLineAt = _clock.GetTimestamp();
+        ShowElapsed();
+
         // Une ligne de pourcentage remplace la précédente : DISM et SFC en écrivent des centaines.
         if (SystemTool.Percent(line) is { } value)
         {
@@ -160,6 +208,8 @@ public sealed class ToolWindow : Window
     internal void Finish(string? message, bool completed)
     {
         _working = false;
+        _everyMinute.Stop();
+        ShowElapsed();
         _bar.IsIndeterminate = false;
         if (completed)
         {

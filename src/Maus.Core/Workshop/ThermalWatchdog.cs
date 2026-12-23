@@ -296,7 +296,7 @@ public sealed class ThermalWatchdog
             var silent = now - (_lastSampleAt ?? _startedAt);
             if (silent > Grace)
             {
-                var reason = T("Les mesures en direct ne répondent plus depuis {0:0} s : le test s'est arrêté par prudence, car sans elles sa protection contre la surchauffe ne peut plus jouer. Relancez le test ; si cela se reproduit, redémarrez MAUS.", silent.TotalSeconds);
+                var reason = T("Les mesures en direct ne répondent plus depuis {0:0} s (mise en veille du PC, par exemple) : le test s'est arrêté par prudence, car sans elles sa protection contre la surchauffe ne peut plus jouer. Relancez le test ; si cela se reproduit, redémarrez MAUS.", silent.TotalSeconds);
                 return _lastFailure is { } failure ? reason + " " + T("Dernière erreur : {0}", failure) : reason;
             }
 

@@ -33,6 +33,9 @@ public sealed record HtmlReportInput
     /// <summary>Séances faites entre <see cref="Before"/> et <see cref="Session"/>, dans l'ordre ; chacune a sa partie dans le rapport.</summary>
     public IReadOnlyList<ReportedSession> EarlierSessions { get; init; } = [];
 
+    /// <summary>Ce que MAUS a lancé en plus des corrections (réparation de Windows, mises à jour de logiciels) ; vide : pas de partie dans le rapport.</summary>
+    public IReadOnlyList<VisitAction> VisitActions { get; init; } = [];
+
     /// <summary>Résultats des tests : le rapport devient le « contrôle technique » du PC.</summary>
     public IReadOnlyList<string> TestLines { get; init; } = [];
 
@@ -51,6 +54,10 @@ public sealed record HtmlReportInput
 
 /// <summary>Une séance de corrections et ce que le nouvel audit en a dit.</summary>
 public sealed record ReportedSession(JournalSession Session, IReadOnlyList<VerifiedOutcome> Outcomes);
+
+/// <summary>Une action lancée avec MAUS, hors du journal des corrections.</summary>
+/// <param name="Result">Ce que l'outil a écrit, une ligne par outil, ou que MAUS ne le sait pas ; jamais un verdict de MAUS.</param>
+public sealed record VisitAction(DateTimeOffset At, string What, string Result);
 
 /// <summary>Une ligne d'une page simple : ce qui a été lu et sa valeur.</summary>
 public sealed record HtmlPageLine(string Label, string Value);
@@ -174,10 +181,14 @@ public static class HtmlReport
 
         AppendScoreDetail(html, breakdown);
         html.Append("</div></div><div class=\"cards\">");
+
+        // Un module que l'un des deux audits n'a pas vérifié manque à son compte : un nombre plus petit ne dirait pas que le PC va mieux. Les
+        // mêmes modules lus des deux côtés (un module toujours décoché, par exemple) se comparent.
+        var countsCompare = before is not null && before.IsPartial == breakdown.IsPartial && (!before.IsPartial || ModulesRead(before).SetEquals(ModulesRead(Summary(after))));
         foreach (var status in Order.Take(4))
         {
             var now = Count(after, status);
-            var was = input.Before is { } audit ? Count(audit, status) : before is null ? (int?)null : Count(before, status);
+            var was = !countsCompare ? (int?)null : input.Before is { } audit ? Count(audit, status) : Count(before!, status);
             html.Append(CultureInfo.InvariantCulture, $"<div class=\"card s-{Css(status)}\"><div class=\"n\">{now}</div><div>{E(Labels.Of(status))}</div>");
             if (was is not null)
             {
@@ -216,6 +227,8 @@ public static class HtmlReport
         {
             AppendSession(html, session, input.Outcomes, dated: input.EarlierSessions.Count > 0, input.FromCommandLine);
         }
+
+        AppendVisitActions(html, input);
 
         if (before is not null)
         {
@@ -293,7 +306,7 @@ public static class HtmlReport
 
     /// <summary>Ouvre le bloc d'un constat, avec son titre et son état ; l'appelant le ferme.</summary>
     private static void AppendTitle(StringBuilder html, Finding finding) =>
-        html.Append(CultureInfo.InvariantCulture, $"<div class=\"finding s-{Css(finding.Status)}\"><div class=\"ft\"><b>{E(finding.Title)}</b><span class=\"tag\">{E(Labels.Of(finding))}</span></div>");
+        html.Append(CultureInfo.InvariantCulture, $"<div class=\"finding s-{Css(finding.Status)}\"><div class=\"ft\"><h3 class=\"t\">{E(finding.Title)}</h3><span class=\"tag\">{E(Labels.Of(finding))}</span></div>");
 
     private static void AppendValue(StringBuilder html, Finding finding)
     {
@@ -368,6 +381,35 @@ public static class HtmlReport
         }
     }
 
+    /// <summary>
+    /// Les actions lancées hors du journal des corrections. Une action finie après l'audit : ses constats, plus haut, peuvent encore la
+    /// conseiller, et cette partie le dit. Sans effet sur la comparaison avec l'audit d'avant, qui ne parle que des corrections.
+    /// </summary>
+    private static void AppendVisitActions(StringBuilder html, HtmlReportInput input)
+    {
+        if (input.VisitActions.Count == 0)
+        {
+            return;
+        }
+
+        var actions = input.VisitActions.OrderBy(a => a.At).ToList();
+        html.Append(CultureInfo.InvariantCulture, $"<section><h2>{E(T("Actions lancées avec MAUS, hors corrections"))}</h2>");
+
+        // Rien n'a été relu depuis les corrections : la tête du document dit déjà que ses constats sont anciens.
+        if (actions[^1].At > input.After.CreatedAt && !input.NotReadAgain)
+        {
+            html.Append(CultureInfo.InvariantCulture, $"<p class=\"warn\">{E(T("Les constats de ce document datent d'avant la dernière action de cette liste. Relancez l'audit pour voir l'état actuel."))}</p>");
+        }
+
+        html.Append(CultureInfo.InvariantCulture, $"<table><thead><tr><th>{E(T("Date"))}</th><th>{E(T("Action"))}</th><th>{E(T("Résultat"))}</th></tr></thead><tbody>");
+        foreach (var action in actions)
+        {
+            html.Append(CultureInfo.InvariantCulture, $"<tr><td>{E(action.At.ToLocalTime().ToString("g", Culture))}</td><td>{E(action.What)}</td><td>{E(action.Result).Replace("\n", "<br>", StringComparison.Ordinal)}</td></tr>");
+        }
+
+        html.Append("</tbody></table></section>");
+    }
+
     /// <param name="dated">Plusieurs séances dans le rapport : l'heure de chacune la distingue des autres.</param>
     private static void AppendSession(StringBuilder html, JournalSession session, IReadOnlyList<VerifiedOutcome> outcomes, bool dated, bool fromCommandLine)
     {
@@ -436,11 +478,14 @@ public static class HtmlReport
 
     /// <summary>Le résumé d'un audit, comme MAUS les garde pour les comparer.</summary>
     private static AuditSnapshot Summary(AuditReport report) =>
-        AuditSnapshot.From(report.Modules, string.Empty, report.CreatedAt) with { MausVersion = report.MausVersion };
+        AuditSnapshot.From(report.Modules, string.Empty, report.CreatedAt, report.Choices) with { MausVersion = report.MausVersion };
+
+    private static HashSet<string> ModulesRead(AuditSnapshot audit) => [.. audit.Findings.Select(f => f.ModuleId)];
 
     /// <summary>
     /// Le score d'avant ne s'écrit que si les deux chiffres disent la même chose : deux audits complets, avec les droits, de la même version de
-    /// MAUS (le barème a pu changer), où les mêmes contrôles n'ont pas été lus et les mêmes constats sont marqués « voulus ».
+    /// MAUS (le barème a pu changer), où les mêmes contrôles n'ont pas été lus, les mêmes constats sont marqués « voulus » et aucun verdict n'a changé à cause d'un choix fait
+    /// dans MAUS.
     /// Avec plusieurs séances, l'audit d'avant est celui d'avant la première : ce chiffre peut différer de l'écran, qui ne compte que la dernière.
     /// </summary>
     private static bool ScoresCompare(HtmlReportInput input, AuditSnapshot before)
@@ -450,7 +495,7 @@ public static class HtmlReport
 
         var after = Summary(input.After);
         return input.After.IsElevated && input.Before is null or { IsElevated: true } && before is { HasScore: true, IsPartial: false } && !after.IsPartial
-            && AuditComparison.SameMausVersion(before, after) && Apart(before).SetEquals(Apart(after));
+            && AuditComparison.SameMausVersion(before, after) && Apart(before).SetEquals(Apart(after)) && !AuditComparison.HasVerdictChangedInMaus(before, after);
     }
 
     /// <summary>L'anneau du score et, s'il y en a un, le score d'avant dessous.</summary>
@@ -463,11 +508,14 @@ public static class HtmlReport
     private static void AppendChanges(StringBuilder html, AuditSnapshot before, AuditReport after)
     {
         // La même comparaison que l'écran de MAUS : mêmes audits, même réponse, constats apparus ou disparus compris.
-        var changed = AuditComparison.Compare(before, Summary(after));
+        var now = Summary(after);
+        var changed = AuditComparison.Compare(before, now);
         html.Append(CultureInfo.InvariantCulture, $"<section><h2>{E(T("Ce qui a changé"))}</h2>");
         if (changed.Count == 0)
         {
-            html.Append(CultureInfo.InvariantCulture, $"<p>{E(T("Aucun verdict n'a changé entre les deux audits."))}</p></section>");
+            html.Append(CultureInfo.InvariantCulture, $"<p>{E(AuditComparison.HasVerdictChangedInMaus(before, now)
+                ? T("Aucun changement relevé sur le PC. Les nombres peuvent différer : un choix ou une règle a changé dans MAUS.")
+                : T("Aucun verdict n'a changé entre les deux audits."))}</p></section>");
             return;
         }
 
@@ -529,7 +577,7 @@ public static class HtmlReport
         html.Append("<span class=\"counts\">");
         foreach (var status in present.Count > 1 ? present.Where(s => s != FindingStatus.Ok) : present)
         {
-            html.Append(CultureInfo.InvariantCulture, $"<span class=\"tag s-{Css(status)}\" title=\"{E(Labels.Of(status))}\">{module.Count(status)}</span>");
+            html.Append(CultureInfo.InvariantCulture, $"<span class=\"tag s-{Css(status)}\">{E(T("{0} : {1}", Labels.Of(status), module.Count(status)))}</span>");
         }
 
         html.Append("</span>");
@@ -601,9 +649,9 @@ public static class HtmlReport
         "summary{display:flex;flex-wrap:wrap;align-items:center;gap:8px;cursor:pointer;font-weight:600;list-style:none}summary::-webkit-details-marker{display:none}" +
         "summary::after{content:'›';color:var(--muted);font-size:20px;line-height:1;transition:transform .15s}details[open]>summary::after{transform:rotate(90deg)}" +
         "details.why{background:none;border:0;margin:4px 0 0;padding:0}details.why summary{color:var(--accent);font-weight:500}details.why li{margin:2px 0}" +
-        ".mt{flex:1 1 auto;min-width:0}.counts{display:flex;gap:6px}.dot{flex:none;width:10px;height:10px;border-radius:50%;background:var(--c)}" +
+        ".mt{flex:1 1 auto;min-width:0}.counts{display:flex;flex-wrap:wrap;gap:6px}.dot{flex:none;width:10px;height:10px;border-radius:50%;background:var(--c)}" +
         ".tag{flex:none;color:var(--c);background:color-mix(in srgb,var(--c) 14%,transparent);border-radius:999px;padding:1px 10px;font-weight:600;font-size:12.5px;white-space:nowrap}" +
-        ".finding{border-left:3px solid var(--c);padding:6px 0 6px 14px;margin:12px 0}.ft{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}.finding p{margin:4px 0}" +
+        ".finding{border-left:3px solid var(--c);padding:6px 0 6px 14px;margin:12px 0}.ft{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}.finding .t{font-size:inherit;margin:0}.finding p{margin:4px 0}" +
         ".adv{background:color-mix(in srgb,var(--accent) 9%,transparent);border-radius:8px;padding:6px 10px}" +
         "table{width:100%;border-collapse:separate;border-spacing:0;background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:hidden}th,td{text-align:left;vertical-align:top;padding:9px 12px;border-bottom:1px solid var(--line)}tr:last-child td{border-bottom:0}th{color:var(--muted);font-size:13px;font-weight:600}" +
         "code{font-family:Consolas,monospace;font-size:13px;overflow-wrap:anywhere}.ok{color:var(--ok)}.warn,.err{color:var(--warning)}footer{margin-top:40px;padding-top:16px;border-top:1px solid var(--line);color:var(--muted);font-size:13px}" +

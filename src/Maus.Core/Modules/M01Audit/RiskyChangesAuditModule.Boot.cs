@@ -79,7 +79,7 @@ public sealed partial class RiskyChangesAuditModule
         _ => nx ?? T("inconnue"),
     };
 
-    private static Finding DetectDriverSigning(IRegistryReader registry, IReadOnlyDictionary<string, string>? bcd)
+    private static Finding DetectDriverSigning(IRegistryReader registry, IReadOnlyDictionary<string, string>? bcd, bool elevated)
     {
         var explanation = T("Windows n'accepte normalement que des pilotes signés. Le mode test ou la désactivation des contrôles d'intégrité laissent charger n'importe quel pilote, " +
             "y compris un pilote malveillant qui aurait tous les droits sur le PC. Plusieurs anti-triche refusent aussi de lancer les jeux dans ce mode.");
@@ -92,7 +92,10 @@ public sealed partial class RiskyChangesAuditModule
             StringComparer.OrdinalIgnoreCase);
         if (bcd is null && options is null)
         {
-            return DriverSigningCheck.AdminRequired();
+            // Avec les droits, Windows n'a rien refusé : il n'a pas répondu.
+            return elevated
+                ? DriverSigningCheck.Unknown(T("Configuration de démarrage illisible (bcdedit)."))
+                : DriverSigningCheck.AdminRequired();
         }
 
         // Élément encore actif dans ce démarrage, mais déjà retiré de la configuration : sa commande échouerait, il suffit de redémarrer.

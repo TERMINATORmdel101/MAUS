@@ -35,22 +35,31 @@ internal static partial class HealthParsers
 
     /// <summary>
     /// Autres codes, nommés dans la piste et l'explication seulement. Chaque piste résume la page de Microsoft consacrée à ce code
-    /// (https://learn.microsoft.com/windows-hardware/drivers/debugger/bug-check-code-reference2), relue le 22/12/2026.
+    /// (https://learn.microsoft.com/windows-hardware/drivers/debugger/bug-check-code-reference2), relue le 22/12/2026 ;
+    /// le 23/12/2026 pour 0x19, 0x7B, 0x9C, 0x10E et 0x1C8. 0xF4 et 0x113 restent dehors : lues ce jour-là, leurs pages ne donnent ni cause ni
+    /// conseil à suivre.
     /// </summary>
     private static Dictionary<long, (string Name, string Hint)> OtherBugchecks => new()
     {
+        [0x19] = ("BAD_POOL_HEADER", T("souvent un pilote ou la mémoire vive")),
         [0x1E] = ("KMODE_EXCEPTION_NOT_HANDLED", T("un pilote, ou un problème de matériel, de mémoire vive ou de BIOS")),
         [0x24] = ("NTFS_FILE_SYSTEM", T("un disque ou un système de fichiers abîmé : sauvegardez d'abord vos fichiers, puis vérifiez le disque (Module 11 ; pour un disque dur, « sain » ne suffit pas à écarter une panne)")),
         [0x77] = ("KERNEL_STACK_INPAGE_ERROR", T("un disque, son câble ou la mémoire vive : sauvegardez d'abord vos fichiers, puis vérifiez le disque (Module 11 ; pour un disque dur, « sain » ne suffit pas à écarter une panne) et la mémoire (Module 10)")),
         [0x7A] = ("KERNEL_DATA_INPAGE_ERROR", T("un disque, son câble ou la mémoire vive : sauvegardez d'abord vos fichiers, puis vérifiez le disque (Module 11 ; pour un disque dur, « sain » ne suffit pas à écarter une panne) et la mémoire (Module 10)")),
+        [0x7B] = ("INACCESSIBLE_BOOT_DEVICE", T("un disque, son pilote ou un réglage du BIOS changé depuis peu (remettez alors l'ancien) : sauvegardez d'abord vos fichiers, puis vérifiez le disque (Module 11 ; pour un disque dur, « sain » ne suffit pas à écarter une panne)")),
         [0x7F] = ("UNEXPECTED_KERNEL_MODE_TRAP", T("du matériel défaillant, surtout la mémoire vive (Module 10), ou un overclocking (Module 15)")),
         [0x8E] = ("KERNEL_MODE_EXCEPTION_NOT_HANDLED", T("un pilote, ou un problème de matériel, de mémoire vive ou de BIOS")),
+
+        // Sa page renvoie à 0x124, qui le remplace dans presque tous les cas : même piste.
+        [0x9C] = ("MACHINE_CHECK_EXCEPTION", T("erreur matérielle : overclocking, tension ou température (Module 15)")),
         [0xC2] = ("BAD_POOL_CALLER", T("souvent un pilote ou la mémoire vive")),
         [0xC5] = ("DRIVER_CORRUPTED_EXPOOL", T("un pilote défaillant")),
         [0xEA] = ("THREAD_STUCK_IN_DEVICE_DRIVER", T("pilote ou carte graphique (Module 9)")),
+        [0x10E] = ("VIDEO_MEMORY_MANAGEMENT_INTERNAL", T("pilote ou carte graphique (Module 9)")),
         [0x119] = ("VIDEO_SCHEDULER_INTERNAL_ERROR", T("pilote ou carte graphique (Module 9)")),
         [0x12B] = ("FAULTY_HARDWARE_CORRUPTED_PAGE", T("la mémoire vive, à tester en premier (Module 10) ; un pilote ou un autre matériel peut aussi être en cause")),
         [0x154] = ("UNEXPECTED_STORE_EXCEPTION", T("un pilote, la mémoire vive ou des fichiers de Windows abîmés")),
+        [0x1C8] = ("MANUALLY_INITIATED_POWER_BUTTON_HOLD", T("le bouton d'alimentation a été gardé appuyé ; on le fait en général quand le PC est figé")),
     };
 
     /// <summary>

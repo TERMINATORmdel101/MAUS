@@ -60,7 +60,7 @@ Ce qui se voit doit aussi s'entendre avec un lecteur d'écran. Exemple : une lig
 
 ## Ajouter un bouton ou un titre
 
-- Un bouton qui se répète (une carte, une ligne, une correction de l'Historique) porte un nom pour le lecteur d'écran : le texte du bouton, puis ce dont il parle, `T("{0} : {1}", libellé, titre)`. Exemples : `FixName` et `AcknowledgeName` dans `FindingViewModel`, `RevertName` dans `SessionViewModel`, `RecheckName` dans `SimpleRow`. Ajoute ce nom à la liste de l'essai `The_repeated_buttons_say_what_they_are_about` (`XamlConsistencyTests`).
+- Un bouton ou un dépliant qui se répète (une carte, une ligne, une correction de l'Historique) porte un nom pour le lecteur d'écran : son texte, puis ce dont il parle, `T("{0} : {1}", libellé, titre)`. Exemples : `FixName`, `AcknowledgeName` et `DetailsName` dans `FindingViewModel`, `RevertName` et `ChangesName` dans `SessionViewModel`, `RecheckName` dans `SimpleRow`. Un dépliant `QuietExpander` prend le texte de son en-tête si la page ne donne pas de nom. Ajoute ce nom à la liste de l'essai `The_repeated_buttons_say_what_they_are_about` (`XamlConsistencyTests`).
 - Un titre de page, de zone ou de carte prend le style `PageTitle`, `ZoneTitle` ou `CardTitle` (niveaux 1, 2 et 3). Un titre écrit à la main reçoit `AutomationProperties.HeadingLevel`.
 - Un bouton au texte long, dans `MainWindow.xaml`, prend `ContentTemplate="{StaticResource WrappedText}"` : son texte passe à la ligne quand la place manque, par exemple avec le texte de Windows agrandi à 150 %.
 

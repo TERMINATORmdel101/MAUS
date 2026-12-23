@@ -196,7 +196,22 @@ public sealed class SpacePlanViewModelTests
         Assert.False(largest.HasButton);
         Assert.Equal("film.mkv", Assert.Single(largest.Files).Name);
         Assert.Equal("4 Go", largest.Files[0].Size);
+
+        // La carte dit de lire ce que Windows propose avant de cocher : la phrase du haut le dit aussi, sans rien promettre.
+        Assert.Contains("lisez ce qu'il propose avant de cocher", workshop.ScanStatus, StringComparison.Ordinal);
+        Assert.DoesNotContain("sans risque", workshop.ScanStatus, StringComparison.Ordinal);
     });
+
+    /// <summary>La consigne s'affiche devant l'explication ; un fichier que MAUS ne connaît pas n'a ni l'une ni l'autre.</summary>
+    [Fact]
+    public void A_known_file_says_first_what_to_do_with_it()
+    {
+        var known = new SpaceEntryViewModel("pagefile.sys", @"X:\pagefile.sys", 1, 1, false, SpaceHints.Describe(@"X:\pagefile.sys"), null);
+        var other = new SpaceEntryViewModel("film.mkv", @"X:\film.mkv", 1, 1, false, SpaceHints.Describe(@"X:\film.mkv"), null);
+
+        Assert.StartsWith("Ne pas toucher. Fichier d'échange", Plain(known.Hint!), StringComparison.Ordinal);
+        Assert.False(other.HasHint);
+    }
 
     [Fact]
     public void A_failed_scan_leaves_no_old_numbers_behind() => UiThread.Run(async () =>

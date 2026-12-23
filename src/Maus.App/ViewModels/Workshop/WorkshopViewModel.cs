@@ -133,6 +133,14 @@ public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
             new(T("16 Go"), 16L << 30),
         ];
         _ramSize = RamSizes[0];
+        RamDurations =
+        [
+            new(T("Un seul passage (rapide)"), TimeSpan.Zero),
+            new(T("1 heure"), TimeSpan.FromHours(1)),
+            new(T("4 heures"), TimeSpan.FromHours(4)),
+            new(T("8 heures"), TimeSpan.FromHours(8)),
+        ];
+        _ramDuration = RamDurations[0];
         VramSizes =
         [
             new(T("Maximum : toute la mémoire libre de la carte (recommandé)"), 0L),
@@ -350,6 +358,8 @@ public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
                 OnPropertyChanged(nameof(NoSelectedProcess));
                 OnPropertyChanged(nameof(SelectedProcessTotal));
                 OnPropertyChanged(nameof(HasSelectedProcessTotal));
+                OnPropertyChanged(nameof(SelectedProcessServices));
+                ReadServicesOfSelectedAsync().Forget("processus : services");
             }
         }
     }
@@ -495,6 +505,15 @@ public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
         ThermalWatchdog.Caveat(CpuTemperatureState()) is { } caveat ? Environment.NewLine + Environment.NewLine + caveat : string.Empty;
 
     /// <summary>
+    /// Un test d'une heure ou plus sur un portable : écran fermé ou sur batterie, le PC se met en veille malgré la demande de MAUS, et le
+    /// test s'arrête faute de mesures. Vide sur un PC sans batterie, onduleur compris.
+    /// </summary>
+    private string SleepCaveat(TimeSpan duration) =>
+        duration < TimeSpan.FromHours(1) || !HasOwnBattery()
+            ? string.Empty
+            : Environment.NewLine + Environment.NewLine + T("Sur un PC portable, laissez le chargeur branché et ne fermez pas l'écran : sinon, le PC peut se mettre en veille, et le test s'arrêterait.");
+
+    /// <summary>
     /// Même mise en garde pour la carte graphique, dans les tests qui la font travailler. Vide si une carte donne sa température et
     /// son seuil, ou s'il n'y a pas de carte à tester.
     /// </summary>
@@ -528,6 +547,17 @@ public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
     {
         get => _ramSize;
         set => SetProperty(ref _ramSize, value);
+    }
+
+    /// <summary>Durées du test de la mémoire vive, montrées en mode technicien : un réglage XMP ou EXPO peut ne se tromper qu'après des heures.</summary>
+    public IReadOnlyList<TestOption<TimeSpan>> RamDurations { get; }
+
+    private TestOption<TimeSpan> _ramDuration;
+
+    public TestOption<TimeSpan> RamDuration
+    {
+        get => _ramDuration;
+        set => SetProperty(ref _ramDuration, value);
     }
 
     public bool IsTesting
@@ -831,6 +861,12 @@ public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
 
         _lastInGroup[GroupPc] = Reachable(_lastInGroup[GroupPc], _technicianShown);
         DriversListOpen = _technicianShown;
+        if (!_technicianShown)
+        {
+            // Son choix n'est plus à l'écran : un test de huit heures ne doit pas partir sans que personne ne l'ait lu.
+            RamDuration = RamDurations[0];
+        }
+
         foreach (var name in new[] { nameof(ShowMemorySection), nameof(ShowCoreTests), nameof(ShowCombinedTest), nameof(FineTuningOpen) })
         {
             OnPropertyChanged(name);
@@ -1006,6 +1042,8 @@ public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
             ? T("Puces SPD illisibles : {0}", failure) + " " + T("Pour relancer cette lecture, quittez cette page puis revenez-y. Le reste de la fiche ne dépend pas de ces puces.")
         : reading.Spd is null
             ? T("Profils XMP / EXPO illisibles : la carte mère bloque peut-être l'accès aux puces des barrettes. Le reste de la fiche ne dépend pas de ces puces.")
+        : reading.Spd.Any(m => m.FirstPageOnly)
+            ? T("Lu dans le matériel et le BIOS, sans rien modifier. Le BIOS protège les puces des barrettes : leurs profils XMP / EXPO n'ont pas pu être lus.")
             : T("Lu dans le matériel et le BIOS ; profils XMP / EXPO lus dans la puce SPD de chaque barrette par PawnIO, sans rien modifier.");
 
     /// <summary>Ce qui manque pour lire les puces des barrettes, quand elles ne le sont pas : les cartes de mémoire le disent.</summary>
@@ -1047,7 +1085,7 @@ public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
 
     private IReadOnlyList<ComponentCardViewModel> Cards(HardwareInventory inventory, SafetyLimits limits, IReadOnlyList<SpdModule>? spd, SpdAccess access) =>
         ComponentCardViewModel.From(inventory, limits, reference => OpenSearch(WebSearch.ForComponent(reference)), spd, _details,
-            batteryReport: OpenBatteryReportAsync, batteryHistory: ReadBatteryHistoryAsync, technician: _technicianShown, access: access);
+            batteryReport: OpenBatteryReportAsync, batteryHistory: ReadBatteryHistoryAsync, technician: _technicianShown, access: access, hasBattery: HasOwnBattery());
 
     private (HardwareInventory Inventory, SafetyLimits Limits, IReadOnlyList<SpdModule>? Spd, SpdAccess Access)? _shownInventory;
 
@@ -1149,9 +1187,18 @@ public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
             _processes ??= new ProcessMonitor(new Maus.Core.Engine.Broker.EngineProcessSource(EngineHost.Current), Environment.ProcessorCount);
 
             var monitor = _processes;
+            var listedAt = DateTimeOffset.Now;
             _lastProcesses = await Task.Run(monitor.Sample);
+            _processesListedAt = listedAt;
             _processesReadAt = DateTimeOffset.Now;
+            if (IsDiagnosing)
+            {
+                _diagnosisProcesses.Add(_lastProcesses);
+            }
+
+            ForgetGoneServices();
             ShowProcesses();
+            ReadServicesOfSelectedAsync().Forget("processus : services");
 
             // La liste est de nouveau à jour : l'écran reprend ce qu'il disait avant l'échec (conclusion d'un diagnostic, processus
             // arrêté). Un message écrit entre-temps reste.
@@ -1195,6 +1242,9 @@ public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
     /// <summary>Mesures du diagnostic en cours : l'historique affiché en garde 90, moins d'une minute à deux mesures par seconde.</summary>
     private readonly List<SensorSnapshot> _diagnosisSamples = [];
 
+    /// <summary>Relevés des processus du diagnostic en cours : un programme sur un seul cœur ne se voit que sur la durée.</summary>
+    private readonly List<IReadOnlyList<ProcessSample>> _diagnosisProcesses = [];
+
     /// <summary>Un pas du diagnostic (il y en a 60) ; remplaçable pour les tests.</summary>
     internal TimeSpan DiagnosisStep { get; init; } = TimeSpan.FromSeconds(1);
 
@@ -1236,6 +1286,7 @@ public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
         SelectedProcess = ProcessList.Rows.FirstOrDefault(r => r.Pid == selected);
         OnPropertyChanged(nameof(SelectedProcessTotal));
         OnPropertyChanged(nameof(HasSelectedProcessTotal));
+        OnPropertyChanged(nameof(SelectedProcessServices));
     }
 
     private async Task TerminateAsync()
@@ -1295,8 +1346,12 @@ public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
 
             // Les mesures de cette minute seulement : la première a pu être prise avant le début du compte à rebours.
             var (samples, ended, missed) = (_diagnosisSamples.Where(s => s.At >= started).ToList(), DateTimeOffset.Now, _missedInDiagnosis);
-            var causes = SlownessDiagnosis.Analyze(samples, _processesReadAt >= asked ? _lastProcesses : [], _catalog, Live.CpuMaxC, endedAt: ended);
-            var share = causes.Any(c => c.Kind == SlownessKind.Memory) && _processesReadAt >= asked ? await ReadMemoryShareAsync(_lastProcesses) : null;
+            var processes = _processesReadAt >= asked ? _lastProcesses : [];
+            IReadOnlyList<ProcessSample>[] readings = [.. _diagnosisProcesses];
+            var services = await ReadServiceLinesWithinAsync(processes, _processesListedAt, TimeSpan.FromSeconds(3));
+            var causes = SlownessDiagnosis.Analyze(samples, processes, _catalog, Live.CpuMaxC, endedAt: ended,
+                processReadings: readings, logicalProcessors: Environment.ProcessorCount, ownPid: Environment.ProcessId, services: services);
+            var share = causes.Any(c => c.Kind == SlownessKind.Memory) && processes.Count > 0 ? await ReadMemoryShareAsync(processes) : null;
             foreach (var cause in causes)
             {
                 var part = cause.Kind == SlownessKind.Memory ? share : null;
@@ -1331,6 +1386,7 @@ public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
         {
             IsDiagnosing = false;
             _diagnosisSamples.Clear();
+            _diagnosisProcesses.Clear();
             await RefreshActivityAsync();
         }
 
@@ -1464,7 +1520,10 @@ public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
             < 0 => Math.Min(MemoryTest.SuggestedBytes(available), maximum),
             _ => Math.Min(RamSize.Value, maximum),
         };
-        if (!Ask(T("Lancer le test de la mémoire vive ?"), Maus.Core.Reporting.ConfirmationText.Build(T("MAUS va écrire puis relire des motifs sur {0:0.0} Go de mémoire. Fermez vos jeux et programmes lourds pendant le test ; il s'arrête à tout moment avec « Arrêter le test ».", bytes / 1073741824.0), reminder: Maus.Core.Legal.Disclaimer.TestReminder)))
+        var duration = RamDuration;
+        var notice = T("MAUS va écrire puis relire des motifs sur {0:0.0} Go de mémoire. Fermez vos jeux et programmes lourds pendant le test ; il s'arrête à tout moment avec « Arrêter le test ».", bytes / 1073741824.0)
+            + (duration.Value > TimeSpan.Zero ? LongRamNotice(duration.Label, everything: bytes == maximum) + SleepCaveat(duration.Value) + TemperatureCaveat() : string.Empty);
+        if (!Ask(T("Lancer le test de la mémoire vive ?"), Maus.Core.Reporting.ConfirmationText.Build(notice, reminder: Maus.Core.Legal.Disclaimer.TestReminder)))
         {
             return;
         }
@@ -1476,9 +1535,10 @@ public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
             var progress = new Progress<MemoryTestProgress>(p =>
             {
                 RamProgress = p.Percent;
-                RamStatus = T("{0} · {1:0} % · {2} erreur(s)", p.Step, p.Percent, p.Errors);
+                RamStatus = (duration.Value > TimeSpan.Zero ? T("Passage {0}", p.Pass) + " · " : string.Empty)
+                    + T("{0} · {1:0} % · {2} erreur(s)", p.Step, p.Percent, p.Errors);
             });
-            var result = await RunMemoryLoad(new MemoryTestOptions(bytes), progress, _watchdog.AbortReason, cancellationToken);
+            var result = await RunMemoryLoad(new MemoryTestOptions(bytes) { Duration = duration.Value }, progress, _watchdog.AbortReason, cancellationToken);
             RamProgress = result.Aborted ? RamProgress : 100;
 
             // Lu avant de garder le score, comme pour le processeur.
@@ -1499,6 +1559,14 @@ public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
             : null);
     }
 
+    /// <summary>Ce qu'un test de plusieurs heures a de particulier, dit avant de le lancer.</summary>
+    /// <param name="everything">Toute la mémoire libre est prise : le PC n'en a presque plus pour le reste.</param>
+    internal static string LongRamNotice(string duration, bool everything) =>
+        Environment.NewLine + Environment.NewLine
+        + T("Durée choisie : {0}, puis le temps de finir le passage en cours. Le test s'arrête plus tôt s'il trouve une erreur : une seule montre déjà un problème.", duration)
+        + (everything ? " " + T("Il ne laisse presque pas de mémoire libre : ne vous servez pas du PC pendant ce temps.") : string.Empty)
+        + " " + T("Si Windows redémarre le PC avant la fin, pour une mise à jour par exemple, le test est perdu, sans résultat : relancez-le.");
+
     /// <summary>
     /// Verdict du test de la mémoire vive, avec les règles du test du processeur (<see cref="CpuVerdict"/>) : une erreur matérielle notée
     /// par Windows pendant le test est un problème, même si toutes les valeurs relues sont justes ; journal illisible : ni réussite ni problème.
@@ -1511,7 +1579,8 @@ public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
         var note = HardwareErrorsNote(hardwareErrors);
         if (result.Aborted)
         {
-            return (TestOutcome.Stopped, (result.AbortReason is { } reason ? T("Test interrompu : {0}", reason) : T("Test interrompu.")) + ErrorsBeforeStop(result.Errors) + note);
+            return (TestOutcome.Stopped, (result.AbortReason is { } reason ? T("Test interrompu : {0}", reason) : T("Test interrompu.")) + ErrorsBeforeStop(result.Errors)
+                + (result is { Errors: 0, Passes: > 1 } && !HasErrors(hardwareErrors) ? " " + T("{0} passages complets sans erreur avant l'arrêt.", result.Passes) : string.Empty) + note);
         }
 
         if (!result.Verified)
@@ -1521,7 +1590,8 @@ public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
 
         if (!result.Stable)
         {
-            return (TestOutcome.Problem, T("ERREURS : {0} valeur(s) relue(s) différente(s). Revenez au profil mémoire d'origine dans le BIOS (voir Module 10), puis refaites le test ; si les erreurs restent, une barrette est probablement défaillante.", result.Errors) + note);
+            return (TestOutcome.Problem, T("ERREURS : {0} valeur(s) relue(s) différente(s). Revenez au profil mémoire d'origine dans le BIOS (voir Module 10), puis refaites le test ; si les erreurs restent, une barrette est probablement défaillante.", result.Errors)
+                + (result.Passes > 1 ? " " + T("Elles sont apparues au passage {0}, après {1} : les passages d'avant n'en montraient aucune.", result.Passes, FormatDuration(result.Duration)) : string.Empty) + note);
         }
 
         if (HasErrors(hardwareErrors))
@@ -1530,7 +1600,9 @@ public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
         }
 
         return (hardwareErrors is null ? TestOutcome.Incomplete : TestOutcome.Good,
-            T("Aucune erreur sur {0:0.0} Go.", result.TestedBytes / 1073741824.0)
+            (result.Passes > 1
+                    ? T("Aucune erreur sur {0:0.0} Go, en {1} passages et {2}.", result.TestedBytes / 1073741824.0, result.Passes, FormatDuration(result.Duration))
+                    : T("Aucune erreur sur {0:0.0} Go.", result.TestedBytes / 1073741824.0))
                 + " " + (result is { CopyGigabytesPerSecond: { } copy, LatencyNanoseconds: { } latency }
                     ? T("Débit de copie : {0:0.0} Go/s · latence : {1:0.0} ns. Copie par un seul cœur, comptée une fois : à comparer seulement à vos mesures précédentes.", copy, latency)
                     : T("Le débit de copie et la latence n'ont pas pu être mesurés."))
@@ -1613,7 +1685,7 @@ public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
         // Mesure fraîche : ce que la confirmation dit de l'arrêt sur la chaleur en dépend.
         await SampleLiveAsync();
         var plan = CoreCycleTest.Plan(duration.Value, cores.Count) with { Load = CoreMode.Value };
-        if (!confirmed && !_confirm(T("Lancer le test cœur par cœur ?"), Maus.Core.Reporting.ConfirmationText.Build(CoreTestNotice(cores.Count, duration) + HeavyWarning(CoreMode) + TemperatureCaveat(), reminder: Maus.Core.Legal.Disclaimer.TestReminder)))
+        if (!confirmed && !_confirm(T("Lancer le test cœur par cœur ?"), Maus.Core.Reporting.ConfirmationText.Build(CoreTestNotice(cores.Count, duration) + HeavyWarning(CoreMode) + SleepCaveat(duration.Value) + TemperatureCaveat(), reminder: Maus.Core.Legal.Disclaimer.TestReminder)))
         {
             return;
         }

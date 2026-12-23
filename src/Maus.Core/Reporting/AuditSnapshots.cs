@@ -37,11 +37,16 @@ public sealed record SnapshotFinding(string Id, string ModuleId, string Title, F
 /// <param name="Tasks">Tâches tierces lancées à l'ouverture de session (voir <see cref="Follow.WhatChanged.KeptTasks"/>). <c>null</c> : non lues, ou résumé écrit avant ce champ.</param>
 /// <param name="Drivers">Pilotes hors Microsoft (voir <see cref="Follow.WhatChanged.KeptDrivers"/>). <c>null</c> : non lus, ou résumé écrit avant ce champ. Si ce que ces deux listes gardent change un jour, changer le nom du champ : l'ancienne liste ne se comparerait plus à la nouvelle.</param>
 /// <param name="OtherAccount">Fait avec un autre compte administrateur : le registre et les dossiers « de l'utilisateur » lus sont les siens, une absence n'y prouve rien.</param>
+/// <param name="LaptopChoice">Choix du portable suivi par cet audit (<see cref="LaptopPowerChoice"/>), gardé comme un texte : celui d'une version plus récente se relit aussi. <c>null</c> : résumé écrit avant ce champ.</param>
+/// <param name="GameProfile">Profil de jeu choisi que suit cet audit, ou <see cref="DeducedGameProfile"/> ; <c>null</c> : résumé écrit avant ce champ.</param>
 /// <param name="Language">Langue des titres dans le fichier ; <c>null</c> : résumé écrit avant ce champ. Relus, ils sont dans la langue d'aujourd'hui.</param>
-public sealed record AuditSnapshot(DateTimeOffset At, string Build, int Score, IReadOnlyList<SnapshotFinding> Findings, bool IsPartial = false, bool Weekly = false, string? MausVersion = null, IReadOnlyList<FollowedItem>? Tasks = null, IReadOnlyList<FollowedItem>? Drivers = null, bool OtherAccount = false, string? Language = null)
+public sealed record AuditSnapshot(DateTimeOffset At, string Build, int Score, IReadOnlyList<SnapshotFinding> Findings, bool IsPartial = false, bool Weekly = false, string? MausVersion = null, IReadOnlyList<FollowedItem>? Tasks = null, IReadOnlyList<FollowedItem>? Drivers = null, bool OtherAccount = false, string? Language = null, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? LaptopChoice = null, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? GameProfile = null)
 {
     /// <summary>Pas de score gardé : des contrôles n'ont pas été lus, le chiffre paraîtrait meilleur que la réalité.</summary>
     public const int NoScore = -1;
+
+    /// <summary>Aucun profil de jeu choisi : MAUS l'a déduit du PC.</summary>
+    public const int DeducedGameProfile = 0;
 
     [JsonIgnore]
     public bool HasScore => Score >= 0;
@@ -54,7 +59,11 @@ public sealed record AuditSnapshot(DateTimeOffset At, string Build, int Score, I
     [JsonIgnore]
     public int ReadingLevel => !Weekly ? 2 : HasScore ? 1 : 0;
 
-    public static AuditSnapshot From(IReadOnlyCollection<ModuleResult> results, string build, DateTimeOffset at)
+    /// <param name="results">Les résultats de l'audit.</param>
+    /// <param name="build">Version de Windows lue par l'audit.</param>
+    /// <param name="at">Date de l'audit.</param>
+    /// <param name="choices">Les choix que ces résultats suivent ; <c>null</c> s'ils ne sont pas connus : ils ne se comparent alors pas.</param>
+    public static AuditSnapshot From(IReadOnlyCollection<ModuleResult> results, string build, DateTimeOffset at, UserPreferences? choices = null)
     {
         ArgumentNullException.ThrowIfNull(results);
         return new(at, build, HealthScore.Compute(results),
@@ -63,7 +72,9 @@ public sealed record AuditSnapshot(DateTimeOffset At, string Build, int Score, I
             MausVersion: AppVersion.Display,
             Tasks: Followed(results, Follow.WhatChanged.TasksFindingId),
             Drivers: Followed(results, Follow.WhatChanged.DriversFindingId),
-            Language: Texts.Language);
+            Language: Texts.Language,
+            LaptopChoice: choices?.LaptopPower.ToString(),
+            GameProfile: choices is null ? null : choices.GameBarProfile ?? DeducedGameProfile);
     }
 
     /// <summary>
@@ -118,9 +129,9 @@ public sealed record AuditSnapshot(DateTimeOffset At, string Build, int Score, I
     /// les constats lus, pas de chiffre. Un module en erreur ou en délai dépassé le rend partiel (<see cref="IsPartial"/>) : il est gardé
     /// quand même, l'alerte de cet audit y mène.
     /// </summary>
-    public static AuditSnapshot ForWeeklyAudit(IReadOnlyCollection<ModuleResult> results, string build, DateTimeOffset at, bool elevated)
+    public static AuditSnapshot ForWeeklyAudit(IReadOnlyCollection<ModuleResult> results, string build, DateTimeOffset at, bool elevated, UserPreferences? choices = null)
     {
-        var summary = From(results, build, at);
+        var summary = From(results, build, at, choices);
         return summary with { Score = elevated ? summary.Score : NoScore, Weekly = true };
     }
 }
@@ -202,9 +213,14 @@ public static class AuditComparison
                     continue;
                 }
 
-                // Le même écart, laissé au choix dans un seul des deux audits : c'est un choix fait dans MAUS, ou la règle de MAUS, qui a
-                // changé, pas le PC. Le mode de gestion de l'alimentation est à part : lui passe de l'un à l'autre quand sa valeur change.
-                if (now.IsChoice != then.IsChoice && NeedsAction(now.IsChoice ? then.Status : now.Status) && id != PowerPlanId)
+                if (ChangedInMaus(older, newer, then, now))
+                {
+                    continue;
+                }
+
+                // Un refus de pilote absent du journal n'est pas la preuve d'un pilote remplacé : ce journal est court, et tout pilote n'est
+                // pas chargé à chaque démarrage. Rien n'est dit amélioré.
+                if (id == DriverPolicyId && now.Status.Rank() < then.Status.Rank())
                 {
                     continue;
                 }
@@ -237,6 +253,20 @@ public static class AuditComparison
     }
 
     /// <summary>
+    /// Un verdict au moins diffère entre ces deux audits parce qu'un choix ou une règle a changé dans MAUS : <see cref="Compare"/> n'en dit
+    /// rien, mais les nombres de constats, eux, ne sont pas les mêmes.
+    /// </summary>
+    public static bool HasVerdictChangedInMaus(AuditSnapshot older, AuditSnapshot newer)
+    {
+        ArgumentNullException.ThrowIfNull(older);
+        ArgumentNullException.ThrowIfNull(newer);
+        var before = older.Findings.DistinctBy(f => f.Id, StringComparer.Ordinal).ToDictionary(f => f.Id, StringComparer.Ordinal);
+        return newer.Findings.Any(now => before.TryGetValue(now.Id, out var then) && now.Status != then.Status
+            && now.Status != FindingStatus.Unknown && then.Status != FindingStatus.Unknown
+            && (NeedsAction(now.Status) || NeedsAction(then.Status)) && ChangedInMaus(older, newer, then, now));
+    }
+
+    /// <summary>
     /// L'audit d'avant des corrections faites avant l'ouverture de MAUS : le dernier audit complet du même jour, plus ancien que la première.
     /// <c>null</c> si l'un des deux audits est partiel, fait avec un autre compte administrateur ou par une autre version de MAUS : un écart
     /// ne dirait alors rien de sûr du PC, et rien n'est comparé.
@@ -255,8 +285,40 @@ public static class AuditComparison
             : null;
     }
 
+    /// <summary>
+    /// Le même écart, laissé au choix dans un seul des deux audits, ou jugé d'après un autre choix : c'est un choix fait dans MAUS, ou la
+    /// règle de MAUS, qui a changé, pas le PC. Le mode de gestion de l'alimentation est à part : lui passe de l'un à l'autre quand sa valeur
+    /// change.
+    /// </summary>
+    private static bool ChangedInMaus(AuditSnapshot older, AuditSnapshot newer, SnapshotFinding then, SnapshotFinding now) =>
+        (now.IsChoice != then.IsChoice && NeedsAction(now.IsChoice ? then.Status : now.Status) && now.Id != PowerPlanId)
+        || FollowsAnotherChoice(older, newer, then, now);
+
+    /// <summary>
+    /// Le verdict de ce constat suit un choix fait dans MAUS (portable, profil de jeu), et ce choix n'est pas le même dans les deux audits :
+    /// le même réglage a pu changer de verdict sans que le PC bouge. Un résumé écrit avant ces champs ne le dit pas.
+    /// </summary>
+    private static bool FollowsAnotherChoice(AuditSnapshot older, AuditSnapshot newer, SnapshotFinding then, SnapshotFinding now)
+    {
+        switch (now.Id)
+        {
+            case "M05.power-mode-ac" or "M05.power-mode-dc":
+                // Pas encore choisi, MAUS attend la même chose que « performance sur secteur », sauf là où il ne conseillait rien (une simple information).
+                static bool Default(string choice) => choice is nameof(LaptopPowerChoice.NotChosen) or nameof(LaptopPowerChoice.Performance);
+                return older.LaptopChoice is { } before && newer.LaptopChoice is { } after && !string.Equals(before, after, StringComparison.Ordinal)
+                    && !(Default(before) && Default(after) && then.Status != FindingStatus.Info && now.Status != FindingStatus.Info);
+            case "M07.captures" or "M07.controller-button" or "M07.gamedvr-policy":
+                return older.GameProfile is { } earlier && newer.GameProfile is { } later && earlier != later;
+            default:
+                return false;
+        }
+    }
+
     /// <summary>Le seul constat laissé au choix pour une valeur (« Utilisation normale » sur un fixe) et compté pour une autre.</summary>
     private const string PowerPlanId = "M05.power-plan";
+
+    /// <summary>Le seul constat dont une meilleure lecture ne se dit pas « améliorée » : il ne connaît que ce que le journal garde encore.</summary>
+    private const string DriverPolicyId = Modules.M17Devices.DevicesModule.DriverPolicyId;
 
     private static bool NeedsAction(FindingStatus status) => status is FindingStatus.Problem or FindingStatus.Warning or FindingStatus.Improvable;
 }
@@ -358,6 +420,7 @@ public sealed class AuditSnapshotStore(string path, Action<TimeSpan>? wait = nul
         MausVersion = snapshot.MausVersion is null ? null : StoredValues.Text(snapshot.MausVersion, LongestText),
         Tasks = CleanItems(snapshot.Tasks),
         Drivers = CleanItems(snapshot.Drivers),
+        LaptopChoice = snapshot.LaptopChoice is null ? null : StoredValues.Text(snapshot.LaptopChoice, LongestText),
     });
 
     /// <summary>

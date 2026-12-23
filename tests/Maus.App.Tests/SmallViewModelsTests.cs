@@ -2,6 +2,7 @@ using Maus.App.ViewModels;
 using Maus.App.ViewModels.Workshop;
 using Maus.App.Views;
 using Maus.Core;
+using Maus.Core.Fixes;
 using Maus.Core.Platform;
 using Maus.Tests;
 
@@ -159,11 +160,13 @@ public sealed class SmallViewModelsTests
         var row = new SessionViewModel(session, (_, _) => Task.CompletedTask);
 
         Assert.Equal("Annuler cette séance : " + row.When, row.RevertName);
+        Assert.Equal("Corrections de cette séance : " + row.When, row.ChangesName);
         Assert.Equal(2, row.Changes.Select(c => c.RevertName).Distinct(StringComparer.Ordinal).Count());
         Assert.All(row.Changes, c =>
         {
             Assert.StartsWith("Annuler cette correction : " + c.Title, c.RevertName, StringComparison.Ordinal);
             Assert.Contains(row.When, c.RevertName, StringComparison.Ordinal);
+            Assert.Equal(c.RevertName.Replace("Annuler cette correction", "Détails techniques", StringComparison.Ordinal), c.DetailsName);
         });
 
         var kept = new KeptRefreshRow("Écran : 60 → 144 Hz", "Revenir à 60 Hz", new AsyncCommand(() => { }));
@@ -1042,6 +1045,38 @@ public sealed class SmallViewModelsTests
         Assert.Contains(workshop.ProcessList.Causes, c => c.Title.StartsWith("Le processeur est très occupé", StringComparison.Ordinal));
     });
 
+    /// <summary>Un programme qui occupe un cœur pendant toute la mesure est nommé, d'après tous les relevés et pas le dernier seulement.</summary>
+    [Fact]
+    public void A_diagnosis_names_a_program_that_never_leaves_its_core() => UiThread.Run(async () =>
+    {
+        using var bench = new TestBench();
+        bench.Fake.Answers["SampleSensorsAsync"] = _ => Reading();
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var ended = false;
+        bench.Fake.Answers["ReadProcessesAsync"] = _ => new Maus.Core.Engine.Broker.ProcessReading(
+            ended ? [] : [new(21, "bloque.exe", @"D:\Essai\bloque.exe", clock.Elapsed * 3, 1 << 20, 1 << 20, 0, Maus.Core.Workshop.ProcessRules.CurrentSessionId, new DateTime(2026, 1, 3))],
+            new Dictionary<int, double>());
+        using var workshop = new WorkshopViewModel((_, _) => true, bench.Store) { DiagnosisStep = TimeSpan.FromMilliseconds(50) };
+
+        var diagnosis = Call(workshop, "DiagnoseAsync");
+        await Until(() => workshop.DiagnosisStatus.StartsWith("Mesure en cours", StringComparison.Ordinal));
+        for (var i = 0; i < 30; i++)
+        {
+            await Task.Delay(20);
+            await Call(workshop, "SampleProcessesAsync");
+        }
+
+        ended = true;
+        await Call(workshop, "SampleProcessesAsync");
+        Assert.False(diagnosis.IsCompleted);
+        await diagnosis;
+
+        var cause = Assert.Single(workshop.ProcessList.Causes);
+        Assert.Equal("Un programme occupe le processeur presque sans arrêt : bloque.exe", cause.Title);
+        Assert.False(cause.HasModule);
+        Assert.False(workshop.HasFirstStep);
+    });
+
     private static System.Windows.Threading.DispatcherTimer Timer(WorkshopViewModel workshop, string field) =>
         (System.Windows.Threading.DispatcherTimer)typeof(WorkshopViewModel).GetField(field, System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(workshop)!;
 
@@ -1389,6 +1424,68 @@ public sealed class SmallViewModelsTests
         Assert.Contains("mémoire : 500", Total(1), StringComparison.Ordinal);
         Assert.Empty(Total(3));
         Assert.Empty(Total(4));
+    });
+
+    /// <summary>Un « svchost.exe » choisi donne ses services ; une lecture ratée, un autre programme ou un numéro repris ne montrent rien.</summary>
+    [Fact]
+    public void The_sheet_of_a_service_host_names_its_services() => UiThread.Run(async () =>
+    {
+        using var bench = new TestBench();
+        var start = new DateTime(2026, 11, 2, 8, 0, 0, DateTimeKind.Utc);
+        var host = Path.Combine(Maus.Core.Workshop.SystemFolders.Current.Windows, "System32", "svchost.exe");
+        List<Maus.Core.Workshop.RawProcess> list = [new(4, "svchost.exe", host, TimeSpan.Zero, 0, 0, 0, 0, start), new(5, "a.exe", @"C:\Outils\a.exe", TimeSpan.Zero, 0, 0, 0, 1, start)];
+        bench.Fake.Answers["ReadProcessesAsync"] = _ => new Maus.Core.Engine.Broker.ProcessReading([.. list], new Dictionary<int, double>());
+        var reads = 0;
+        using var workshop = new WorkshopViewModel((_, _) => true, bench.Store)
+        {
+            ReadHostedServices = () =>
+            {
+                Interlocked.Increment(ref reads);
+                return new Dictionary<int, Maus.Core.Workshop.HostedServices> { [4] = new(start, ["Service d'essai"]) };
+            },
+        };
+        await Call(workshop, "SampleProcessesAsync");
+        workshop.SelectedProcess = workshop.ProcessList.Rows.Single(r => r.Pid == 5);
+        Assert.Equal((string.Empty, 0), (workshop.SelectedProcessServices, reads));
+
+        workshop.SelectedProcess = workshop.ProcessList.Rows.Single(r => r.Pid == 4);
+        await Until(() => workshop.SelectedProcessServices.Length > 0);
+        Assert.Equal(TestBench.Shown("Service : Service d'essai"), TestBench.Shown(workshop.SelectedProcessServices));
+
+        // La liste relue garde la ligne sans interroger Windows de nouveau.
+        await Call(workshop, "SampleProcessesAsync");
+        Assert.NotEmpty(workshop.SelectedProcessServices);
+        Assert.Equal(1, reads);
+
+        // Le numéro est repris par un autre processus : la ligne ne passe pas au nouveau.
+        list[0] = list[0] with { StartTime = start.AddMinutes(5) };
+        await Call(workshop, "SampleProcessesAsync");
+        workshop.SelectedProcess = workshop.ProcessList.Rows.Single(r => r.Pid == 4);
+        Assert.Empty(workshop.SelectedProcessServices);
+    });
+
+    [Fact]
+    public void Services_that_cannot_be_read_leave_the_sheet_as_it_was() => UiThread.Run(async () =>
+    {
+        using var bench = new TestBench();
+        bench.Fake.Answers["ReadProcessesAsync"] = _ => new Maus.Core.Engine.Broker.ProcessReading(
+            [new(4, "svchost.exe", null, null, 0, 0, null, 0, null)], new Dictionary<int, double>());
+        var reads = 0;
+        using var workshop = new WorkshopViewModel((_, _) => true, bench.Store)
+        {
+            ReadHostedServices = () =>
+            {
+                Interlocked.Increment(ref reads);
+                throw new InvalidOperationException("essai");
+            },
+        };
+        await Call(workshop, "SampleProcessesAsync");
+        workshop.SelectedProcess = workshop.ProcessList.Rows.Single();
+
+        await Until(() => reads == 1);
+        await Task.Delay(30);
+        Assert.Empty(workshop.SelectedProcessServices);
+        Assert.Contains("Hôte de services", workshop.SelectedProcess.What, StringComparison.Ordinal);
     });
 
     [Fact]
@@ -1956,7 +2053,19 @@ public sealed class SmallViewModelsTests
 
         // Rien trouvé avant l'arrêt : ni réussite ni problème, et le journal a été lu. L'heure du bilan est notée, même arrêté.
         Assert.Null(workshop.FullCheckAt);
+        List<string> steps = [];
+        workshop.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(workshop.SeriesStep))
+            {
+                steps.Add(workshop.SeriesStep);
+            }
+        };
         await Call(workshop, "RunFullCheckAsync");
+
+        // Arrêté à la deuxième étape : le panneau a dit où il en était, puis plus rien.
+        Assert.Equal(["Étape 1 sur 4 · Processeur", "Étape 2 sur 4 · Mémoire vive", ""], steps);
+        Assert.False(workshop.HasSeriesStep);
         Assert.NotNull(workshop.FullCheckAt);
         Assert.True(workshop.OutcomeNeutral);
         Assert.Equal("Test interrompu.", workshop.OutcomeText);
@@ -2553,7 +2662,91 @@ public sealed class SmallViewModelsTests
         Assert.Equal(TestOutcome.Problem, processor);
         Assert.Contains("le processeur est à la limite", processorText, StringComparison.Ordinal);
         Assert.Contains("réglages d'origine du BIOS", processorText, StringComparison.Ordinal);
+
+        // Plusieurs passages : leur nombre et leur durée, ou le passage qui a trouvé l'erreur.
+        var hours = clean with { Passes = 57, Duration = TimeSpan.FromMinutes(61) };
+        Assert.StartsWith("Aucune erreur sur 1,0 Go, en 57 passages et 1 h 01 min.", WorkshopViewModel.MemoryVerdict(hours, new(0, 0)).Text, StringComparison.Ordinal);
+        Assert.Contains("apparues au passage 57, après 1 h 01 min", WorkshopViewModel.MemoryVerdict(hours with { Errors = 2 }, new(0, 0)).Text, StringComparison.Ordinal);
+        Assert.Equal("Test interrompu. 57 passages complets sans erreur avant l'arrêt.", WorkshopViewModel.MemoryVerdict(hours with { Aborted = true }, null).Text);
+
+        // Windows a noté des erreurs pendant ces passages : « sans erreur » ferait passer à côté.
+        var noted = WorkshopViewModel.MemoryVerdict(hours with { Aborted = true }, new(3, 0, Memory: 3)).Text;
+        Assert.DoesNotContain("sans erreur", noted, StringComparison.Ordinal);
+        Assert.Contains("3 erreur(s) de la mémoire vive", noted, StringComparison.Ordinal);
     }
+
+    /// <summary>
+    /// Test de plusieurs heures (mode technicien) : ce qu'il a de particulier est dit avant, le bilan complet garde un seul passage, et
+    /// couper le mode technicien le retire, puisque son choix n'est plus à l'écran.
+    /// </summary>
+    [Fact]
+    public void A_memory_test_of_several_hours_is_announced_and_never_starts_by_surprise() => UiThread.Run(async () =>
+    {
+        var saved = Appearance.AppearanceManager.Current;
+        try
+        {
+            Appearance.AppearanceManager.Remember(saved with { TechnicianMode = true });
+            using var bench = new TestBench();
+            bench.Fake.Answers["SampleSensorsAsync"] = _ => Reading() is var reading
+                ? reading with { Snapshot = reading.Snapshot with { MemoryTotalBytes = 16L << 30, MemoryUsedBytes = 4L << 30 } }
+                : null!;
+            List<string> asked = [];
+            List<TimeSpan> durations = [];
+            var battery = false;
+            Action during = () => { };
+            using var workshop = new WorkshopViewModel((_, text) => { asked.Add(text); return true; }, bench.Store)
+            {
+                ReadBattery = () => new(true, false, 80), // un onduleur aussi se dit « batterie »
+                HasOwnBattery = () => battery,
+                Checkpoint = new MemoryCheckpoint(),
+                ScoreHistory = new Maus.Core.Workshop.BenchmarkHistory(Path.Combine(bench.Folder, "scores.json")),
+                ReadDrives = () => [], // jamais les vrais disques
+                GpuProvider = new FakeCards(), // jamais la vraie carte
+                ReadHardwareErrors = _ => new(0, 0),
+                RunCpuLoad = (options, _, _, _) => Task.FromResult(new Maus.Core.Workshop.CpuTestResult(1, options.Duration, 100, 0, false, null)),
+                RunMemoryLoad = (options, _, _, _) =>
+                {
+                    durations.Add(options.Duration);
+                    during();
+                    return Task.FromResult(new Maus.Core.Workshop.MemoryTestResult(options.Bytes, 0, 10, 80, options.Duration, false) { Passes = options.Duration > TimeSpan.Zero ? 57 : 1 });
+                },
+            };
+
+            await Call(workshop, "RunRamTestAsync");
+            Assert.DoesNotContain("Durée choisie", Assert.Single(asked), StringComparison.Ordinal);
+
+            workshop.RamDuration = workshop.RamDurations[1];
+            await Call(workshop, "RunRamTestAsync");
+            Assert.Contains("Durée choisie : 1 heure, puis", asked[^1], StringComparison.Ordinal);
+            Assert.DoesNotContain("PC portable", asked[^1], StringComparison.Ordinal);
+            Assert.Contains("Go, en 57 passages et 1 h 00 min.", workshop.RamStatus, StringComparison.Ordinal);
+
+            await Call(workshop, "RunFullCheckAsync");
+            Assert.Equal([TimeSpan.Zero, TimeSpan.FromHours(1), TimeSpan.Zero], durations);
+            Assert.Equal(TimeSpan.FromHours(1), workshop.RamDuration.Value);
+
+            // Sur un portable, l'écran fermé ou la batterie arrêterait le test : c'est dit avant de le lancer.
+            battery = true;
+            await Call(workshop, "RunRamTestAsync");
+            Assert.Contains("ne fermez pas l'écran", asked[^1], StringComparison.Ordinal);
+
+            // Mode technicien coupé pendant le bilan complet : la durée n'est plus à l'écran, elle ne doit pas revenir à la fin.
+            during = () =>
+            {
+                Appearance.AppearanceManager.Remember(saved with { TechnicianMode = false });
+                workshop.ApplyTechnicianMode();
+            };
+            await Call(workshop, "RunFullCheckAsync");
+            Assert.Equal(TimeSpan.Zero, workshop.RamDuration.Value);
+
+            Assert.Contains("ne laisse presque pas de mémoire libre", WorkshopViewModel.LongRamNotice("8 heures", everything: true), StringComparison.Ordinal);
+            Assert.DoesNotContain("mémoire libre", WorkshopViewModel.LongRamNotice("8 heures", everything: false), StringComparison.Ordinal);
+        }
+        finally
+        {
+            Appearance.AppearanceManager.Remember(saved);
+        }
+    });
 
     /// <summary>Débit non mesuré : le verdict reste, le texte le dit, et aucun score de 0 n'entre dans l'historique.</summary>
     [Fact]
@@ -2791,6 +2984,8 @@ public sealed class SmallViewModelsTests
         bench.Fake.Answers["SampleSensorsAsync"] = _ => Reading();
         var questions = new List<string>();
         var durations = new List<TimeSpan>();
+        var steps = new List<string>();
+        WorkshopViewModel? asked = null;
         var coreTests = 0;
         var errors = 0;
         Maus.Core.Workshop.WheaCount? hardware = new(0, 0);
@@ -2807,14 +3002,17 @@ public sealed class SmallViewModelsTests
             RunCpuLoad = (options, _, _, _) =>
             {
                 durations.Add(options.Duration);
+                steps.Add(asked!.SeriesStep);
                 return Task.FromResult(new Maus.Core.Workshop.CpuTestResult(1, options.Duration, 100, errors, false, null));
             },
             RunCoreCycle = (_, _, _, _, _, _, _) =>
             {
                 coreTests++;
+                steps.Add(asked!.SeriesStep);
                 return Task.FromResult(new Maus.Core.Workshop.CoreCycleResult([new(0, 10, 0, false, true)], TimeSpan.FromMinutes(5), false, null, 0));
             },
         };
+        asked = workshop;
         workshop.CpuLong = true;
         workshop.CoreDuration = workshop.CoreDurations[2];
 
@@ -2827,6 +3025,8 @@ public sealed class SmallViewModelsTests
         questions.Clear();
         accept = true;
         await Call(workshop, "RunCpuLevelAsync");
+        Assert.Equal(["Étape 1 sur 2 · Processeur", "Étape 2 sur 2 · Cœur par cœur"], steps);
+        Assert.False(workshop.HasSeriesStep);
         var question = Assert.Single(questions);
         Assert.Contains("15 minutes", question, StringComparison.Ordinal);
         Assert.Contains("un par un", question, StringComparison.Ordinal);
@@ -3251,6 +3451,9 @@ public sealed class SmallViewModelsTests
         Assert.Contains("Fn", intro, StringComparison.Ordinal);
         Assert.Contains("réservés à Windows", intro, StringComparison.Ordinal);
         Assert.Contains("même s'ils fonctionnent", intro, StringComparison.Ordinal);
+
+        // Tab et Échap s'affichent comme les autres touches : la façon de sortir est écrite juste dessous.
+        Assert.Equal("Pour fermer cette fenêtre au clavier : Alt + F4.", ((System.Windows.Controls.TextBlock)content.Children[1]).Text);
         window.Close();
         return Task.CompletedTask;
     });
@@ -3821,6 +4024,29 @@ public sealed class SmallViewModelsTests
     {
         Assert.True(View(TestBench.Finding("M11.x", FindingStatus.Warning)).ShowWhy);
         Assert.False(View(TestBench.Finding("M11.x", FindingStatus.Ok)).ShowWhy);
+    }
+
+    [Fact]
+    public void The_names_read_in_the_registry_are_kept_for_the_technical_details()
+    {
+        var named = View(TestBench.Finding("M11.x") with { Explanation = "Windows se met à jour seul." + AdviceTexts.InRegistry("Un", "Deux") });
+        Assert.Equal("Windows se met à jour seul.", named.Explanation);
+        Assert.True(named.HasRegistryNote);
+        Assert.Equal(TestBench.Shown("Dans le Registre de Windows : Un, Deux."), named.RegistryNote);
+
+        // Une phrase écrite après ces noms (PC géré, autre compte) s'adresse à tout le monde : elle reste dans l'explication.
+        var followed = View(TestBench.Finding("M11.x") with { Explanation = "Lu ici." + AdviceTexts.InRegistry("Un") + " Voyez avec votre organisation." + AdviceTexts.InRegistry("Deux") });
+        Assert.Equal("Lu ici. Voyez avec votre organisation.", followed.Explanation);
+        Assert.Equal(TestBench.Shown("Dans le Registre de Windows : Un. Dans le Registre de Windows : Deux."), followed.RegistryNote);
+
+        var plain = View(TestBench.Finding("M11.x") with { Explanation = "Windows se met à jour seul." });
+        Assert.Equal("Windows se met à jour seul.", plain.Explanation);
+        Assert.False(plain.HasRegistryNote);
+
+        // Un texte lu sur le PC reste entier, même s'il contient ces mots.
+        var read = View(TestBench.Finding("M11.x") with { Explanation = "Lu ici." + AdviceTexts.InRegistry("Un"), ExplanationHasPcData = true });
+        Assert.EndsWith("Un.", read.Explanation, StringComparison.Ordinal);
+        Assert.False(read.HasRegistryNote);
     }
 
     [Fact]

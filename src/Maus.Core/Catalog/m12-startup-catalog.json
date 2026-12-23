@@ -131,7 +131,7 @@
       "item": "aide pour voir, lire ou écrire",
       "advice": "DependsOnUse",
       "loses": "la lecture de l'écran, son agrandissement, la dictée ou l'aide à l'écriture tant que le programme n'est pas ouvert",
-      "recommendation": "À garder si quelqu'un s'en sert sur ce PC. S'il ne se lance plus avec Windows, cette personne devra l'ouvrir elle-même, sans son aide."
+      "recommendation": "À garder si quelqu'un s'en sert sur ce PC. S'il ne se lance plus avec Windows, cette personne devra l'ouvrir elle-même, sans l'aide de ce programme."
     },
     {
       "id": "security",

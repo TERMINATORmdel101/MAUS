@@ -63,7 +63,7 @@ public sealed class MemoryModuleViewModel(SpdModule module)
     public IReadOnlyList<TimingBlockViewModel> Profiles { get; } = module.Profiles.Select(p => new TimingBlockViewModel(
         MemoryDetails.ProfileName(p),
         T("{0} MT/s · {1}{2}{3}", p.SpeedMts, p.Summary,
-            p.TrueLatencyNs is { } latency ? T(" · latence réelle {0:0.0} ns", latency) : string.Empty,
+            p.TrueLatencyNs is { } latency ? T(" · latence réelle {0:0.0} ns", latency).Replace(" ns", "\u00A0ns", StringComparison.Ordinal) : string.Empty,
             p.Vdd is { } vdd ? T(" · VDD {0:0.00} V{1}", vdd, p.Vddq is { } vddq ? T(" / VDDQ {0:0.00} V", vddq) : string.Empty) : string.Empty),
         p.Timings)).ToList();
 }

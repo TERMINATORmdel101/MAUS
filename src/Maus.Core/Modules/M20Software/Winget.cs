@@ -155,7 +155,8 @@ public static partial class Winget
     /// Arguments de <c>cmd.exe</c> pour mettre à jour les logiciels choisis, un par un, dans une fenêtre visible.
     /// winget reste interactif : l'utilisateur accepte lui-même les conditions des éditeurs.
     /// </summary>
-    public static string UpgradeConsoleArguments(string wingetPath, IEnumerable<SoftwareUpdate> selection)
+    /// <returns>Les arguments, et combien de logiciels y tiennent : une longue liste se fait en plusieurs fois.</returns>
+    public static (string Arguments, int Count) UpgradeConsoleArguments(string wingetPath, IEnumerable<SoftwareUpdate> selection)
     {
         ArgumentNullException.ThrowIfNull(wingetPath);
 
@@ -166,6 +167,7 @@ public static partial class Winget
 
         // /s : cmd retire seulement la première et la dernière paire de guillemets, les chemins entre guillemets restent intacts.
         var line = new StringBuilder("/s /k \"title MAUS & echo ").Append(RepairConsoleEscape(UpgradeIntro));
+        var count = 0;
         var left = 0;
         foreach (var update in selection.Where(u => u.CanTarget))
         {
@@ -177,6 +179,7 @@ public static partial class Winget
             }
 
             line.Append(step);
+            count++;
         }
 
         if (left > 0)
@@ -186,7 +189,7 @@ public static partial class Winget
                 T("Encore {0} logiciels à mettre à jour : relancez la mise à jour depuis MAUS une fois celle-ci finie."))));
         }
 
-        return line.Append(" & echo. & echo ").Append(RepairConsoleEscape(UpgradeDone)).Append('"').ToString();
+        return (line.Append(" & echo. & echo ").Append(RepairConsoleEscape(UpgradeDone)).Append('"').ToString(), count);
     }
 
     /// <summary>Une ligne de cmd.exe s'arrête à 8191 caractères : de la marge pour le début et la fin.</summary>

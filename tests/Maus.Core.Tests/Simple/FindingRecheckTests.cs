@@ -99,10 +99,20 @@ public class FindingRecheckTests
     [Fact]
     public void An_undetermined_reading_never_settles_the_point()
     {
-        var answer = FindingRecheck.Judge(Before, Read(Before with { Status = FindingStatus.Unknown, Explanation = "Lecture impossible : raison lue" }));
+        var answer = FindingRecheck.Judge(Before, Read(Before with { Status = FindingStatus.Unknown, Current = null, Explanation = "Lecture impossible : raison lue" }));
 
         Assert.Equal(RecheckKind.NotRead, answer.Kind);
         Assert.StartsWith("« Titre de M06.reglage » : pas pu être relu. ", FindingRecheck.Sentence(answer, Before, restartPending: false), StringComparison.Ordinal);
+    }
+
+    /// <summary>Une partie a été lue : la réponse donne les valeurs et ce qui manque, sans dire « pas pu être relu ».</summary>
+    [Fact]
+    public void A_point_read_in_part_says_its_values_and_what_is_missing()
+    {
+        var answer = FindingRecheck.Judge(Before, Read(Before with { Status = FindingStatus.Unknown, Current = "35 °C", Explanation = "Explication générale.", Reason = "Il manque une valeur." }));
+
+        Assert.Equal(RecheckKind.NotRead, answer.Kind);
+        Assert.Equal("« Titre de M06.reglage » : MAUS ne peut pas conclure. Constaté : 35 °C. Il manque une valeur.", FindingRecheck.Sentence(answer, Before, restartPending: false));
     }
 
     /// <summary>
@@ -128,6 +138,12 @@ public class FindingRecheckTests
 
         Assert.Equal(RecheckKind.NotRead, answer.Kind);
         Assert.Contains("Lecture impossible sans droits administrateur", FindingRecheck.Sentence(answer, Before, restartPending: false), StringComparison.Ordinal);
+
+        // Relu avec les droits : la réponse ne demande pas de les donner.
+        var withRights = FindingRecheck.Judge(Before, Read(Finding.AdminRequired(Before.Id, Before.Title).ReadWithRights()));
+        Assert.Equal(
+            "« Titre de M06.reglage » : pas pu être relu. Windows a refusé cette lecture, même avec les droits administrateur.",
+            FindingRecheck.Sentence(withRights, Before, restartPending: false));
     }
 
     /// <summary>Le module a été lu sans erreur et le point n'y est plus : MAUS le dit tel quel, sans dire qu'il est réglé.</summary>

@@ -132,8 +132,8 @@ public sealed partial class MainViewModel
             yield return T("Un benchmark est en cours. Si vous fermez MAUS, il continuera dans sa fenêtre, mais son résultat peut être perdu. Pour l'arrêter, appuyez sur Échap dans sa fenêtre. Fermer quand même ?");
         }
 
-        // Pas la balade Wi-Fi : elle n'a pas de bilan.
-        if (Workshop.IsTestRunning || Workshop.IsRecording || _monitorWindow is { IsRecordingByHand: true }
+        // Pas la balade Wi-Fi : elle n'a pas de bilan. Ni la fin du relevé de la surveillance : il suit aussi chaque test, sans qu'on l'ait demandé.
+        if (Workshop.IsTestRunning || Workshop.IsPreparingRecording || Workshop.IsRecording || Workshop.IsFinishingRecording || _monitorWindow is { IsRecordingByHand: true }
             || Workshop.IsBatteryMeasuring || Workshop.IsNetTesting || Workshop.IsScanning || Workshop.IsDiagnosing || Workshop.IsLatencyRunning)
         {
             yield return T("Un test, une analyse ou un relevé de mesures est en cours. Si vous fermez MAUS, ce travail s'arrêtera et vous n'aurez pas son bilan. Fermer quand même ?");

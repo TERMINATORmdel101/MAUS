@@ -61,13 +61,20 @@ public static class ShellLauncher
         }
     }
 
+    /// <summary>Montre un fichier ou un dossier choisi dans son dossier ; supprimé ou déplacé depuis, ouvre ce dossier.</summary>
     public static void ShowInFolder(string path)
     {
-        if (File.Exists(path) || Directory.Exists(path))
+        if (ShowArguments(path) is { } arguments)
         {
-            Start($"/select,\"{path}\"");
+            Start(arguments);
         }
     }
+
+    /// <summary><c>null</c> : ni l'élément ni son dossier ne sont là.</summary>
+    internal static string? ShowArguments(string path) =>
+        File.Exists(path) || Directory.Exists(path) ? $"/select,\"{path}\""
+        : Path.GetDirectoryName(path) is { } folder && Directory.Exists(folder) ? $"\"{folder}\""
+        : null;
 
     private static void Start(string arguments)
     {

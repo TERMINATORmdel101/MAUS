@@ -14,6 +14,7 @@ M01.defender-tamper
 M01.dep
 M01.driver-signing
 M01.firewall
+M01.forced-extensions
 M01.hosts
 M01.hosts-redirects
 M01.ifeo-debugger
@@ -225,10 +226,12 @@ M16.virtualization
 M17.device.*
 M17.devices
 M17.disabled
+M17.driver-policy
 M17.unsigned-drivers
 M18.connection
 M18.ethernet.*
 M18.wifi
 M19.personal-files
+M19.recovery-environment
 M19.restore-points
 M20.software-updates

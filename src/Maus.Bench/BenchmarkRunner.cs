@@ -52,6 +52,9 @@ internal sealed class BenchmarkRunner : IDisposable
     /// <summary>Le PC s'est arrêté pendant la passe (<see cref="MeasureGap"/>) : un code de sortie à part, même si aucun test n'est fini.</summary>
     public bool Interrupted { get; private set; }
 
+    /// <summary>La mémoire a manqué : un code de sortie à part, même si aucun test n'est fini.</summary>
+    public bool MemoryWasFull { get; private set; }
+
     /// <summary>PC sur batterie au début de la passe, d'après Windows.</summary>
     private bool _startedOnBattery;
     private readonly string _cpuName = CpuName();
@@ -154,6 +157,7 @@ internal sealed class BenchmarkRunner : IDisposable
             // La passe s'arrête là : la scène suivante manquerait de mémoire, elle aussi.
             Maus.Core.Diagnostics.CrashLog.Write(ex, "benchmark");
             error = BenchmarkProgram.FailureText(ex);
+            MemoryWasFull = BenchmarkProgram.IsMemoryFull(ex);
         }
 
         // Une autre panne a arrêté la passe : sa raison ne doit pas être mise sur le compte d'un test passé avant.
@@ -595,7 +599,12 @@ internal sealed class BenchmarkRunner : IDisposable
             catch (AggregateException ex)
             {
                 Maus.Core.Diagnostics.CrashLog.Write(ex, "benchmark");
-                _cpuFailure ??= BenchmarkProgram.FailureText(ex);
+                if (_cpuFailure is null)
+                {
+                    _cpuFailure = BenchmarkProgram.FailureText(ex);
+                    MemoryWasFull = BenchmarkProgram.IsMemoryFull(ex);
+                }
+
                 _failedTests.Add(test.Id);
                 finished = false;
             }

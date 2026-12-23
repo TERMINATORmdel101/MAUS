@@ -971,6 +971,20 @@ public class PowerModuleTests
         Assert.Equal(laptop && choice == LaptopPowerChoice.NotChosen, Get(findings, "M05.profile").Advice?.StartsWith("Au premier lancement", StringComparison.Ordinal) == true);
     }
 
+    /// <summary>Fixe Ryzen X3D à deux groupes de cœurs : l'utilitaire du fabricant n'est pas conseillé autrement que le mode d'alimentation.</summary>
+    [Fact]
+    public async Task X3D_desktop_is_left_free_to_choose_the_profile_of_the_oem_utility()
+    {
+        var platform = new FakePowerPlatform { ActiveScheme = PowerSchemes.Balanced };
+        var packages = new FakePackages().Add("B9ECED6F.ArmouryCrate");
+
+        var oem = Get(await Run(platform, X3DDesktop, packages: packages), "M05.oem-utility");
+
+        Assert.Equal("Armoury Crate (ASUS)", oem.Current);
+        Assert.Equal("MAUS n'écrase pas leurs réglages : choisissez dans l'utilitaire le profil qui vous convient.", oem.Advice);
+        Assert.Contains("« Performance »", Get(await Run(platform, Desktop, packages: packages), "M05.oem-utility").Advice, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task No_oem_utility_is_reported_as_such()
     {

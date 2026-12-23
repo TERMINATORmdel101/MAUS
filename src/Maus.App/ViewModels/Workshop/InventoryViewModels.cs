@@ -30,8 +30,14 @@ public enum SpdAccess
 /// <summary>Jauge de sécurité d'une fiche (valeur actuelle et zones normale, élevée, dangereuse).</summary>
 public sealed record GaugeInfo(string Caption, double Minimum, double Maximum, double Elevated, double Danger, double Value, string Legend)
 {
-    /// <summary>La légende à l'écran : un nombre ne se sépare jamais de son unité en fin de ligne.</summary>
-    public string ShownLegend => Legend.Replace(" °C", "\u00A0°C", StringComparison.Ordinal);
+    /// <summary>
+    /// La légende à l'écran : un nombre ne se sépare jamais de son unité en fin de ligne, ni « ° » de « C », où Windows coupe aussi. Le signe
+    /// invisible qui l'en empêche est U+2060.
+    /// </summary>
+    public string ShownLegend => Legend.Replace(" °C", "\u00A0°\u2060C", StringComparison.Ordinal);
+
+    /// <summary>La légende pour le lecteur d'écran, sans signe invisible au milieu de « °C ».</summary>
+    public string SpokenLegend => Legend;
 }
 
 /// <summary>
@@ -180,6 +186,9 @@ public sealed class ComponentCardViewModel
     /// <summary>Lettre des cartes de barrettes de mémoire.</summary>
     internal const string MemoryLetter = "R";
 
+    /// <summary>Lettre des cartes de batterie.</summary>
+    internal const string BatteryLetter = "B";
+
     /// <summary>Valeur absente : dite telle quelle, jamais devinée (0.8.8).</summary>
     private static string NotRead => T("non lu");
 
@@ -192,7 +201,8 @@ public sealed class ComponentCardViewModel
     /// la référence publiée, et le guide sur la limite de puissance.
     /// </param>
     /// <param name="access">Ce qui manque pour lire les puces SPD, quand <paramref name="spd"/> est <c>null</c>.</param>
-    public static IReadOnlyList<ComponentCardViewModel> From(HardwareInventory inventory, SafetyLimits limits, Action<string> search, IReadOnlyList<SpdModule>? spd = null, MachineDetails? details = null, DateTime? now = null, Func<Task>? batteryReport = null, Func<Task<BatteryHistoryResult>>? batteryHistory = null, bool technician = false, SpdAccess access = SpdAccess.NeedsDriver)
+    /// <param name="hasBattery">Windows annonce une batterie, qui n'est pas un onduleur : sans fiche dans <paramref name="inventory"/>, la carte le dit.</param>
+    public static IReadOnlyList<ComponentCardViewModel> From(HardwareInventory inventory, SafetyLimits limits, Action<string> search, IReadOnlyList<SpdModule>? spd = null, MachineDetails? details = null, DateTime? now = null, Func<Task>? batteryReport = null, Func<Task<BatteryHistoryResult>>? batteryHistory = null, bool technician = false, SpdAccess access = SpdAccess.NeedsDriver, bool hasBattery = false)
     {
         ArgumentNullException.ThrowIfNull(inventory);
         ArgumentNullException.ThrowIfNull(limits);
@@ -224,6 +234,10 @@ public sealed class ComponentCardViewModel
         cards.AddRange(inventory.Disks.Select(disk => DiskCard(disk, search)));
         var historyRead = batteryHistory is null ? null : new BatteryHistoryViewModel(batteryHistory, inventory.Batteries.Count > 1);
         cards.AddRange(inventory.Batteries.Select((battery, index) => BatteryCard(battery, search, batteryReport, index == 0 ? historyRead : null)));
+        if (inventory.Batteries.Count == 0 && hasBattery)
+        {
+            cards.Add(new ComponentCardViewModel(BatteryLetter, T("Batterie"), T("Windows annonce une batterie, mais sa capacité n'a pas pu être lue."), [], null, search, action: ReportAction(batteryReport), history: historyRead));
+        }
 
         if (details is { Network.Count: > 0 })
         {
@@ -480,14 +494,17 @@ public sealed class ComponentCardViewModel
     /// </summary>
     private static ComponentCardViewModel BatteryCard(BatteryIdentity battery, Action<string> search, Func<Task>? batteryReport, BatteryHistoryViewModel? history)
     {
-        return new ComponentCardViewModel("B", T("Batterie"), $"{battery.Manufacturer} {battery.Name}".Trim(),
+        return new ComponentCardViewModel(BatteryLetter, T("Batterie"), $"{battery.Manufacturer} {battery.Name}".Trim(),
         [
             new(T("Capacité restante"), battery.HealthPercent is { } health ? T("{0} % de la capacité d'origine", health) : "—"),
             new(T("Capacité d'origine / actuelle"), $"{battery.DesignCapacityMwh?.ToString("N0", Culture) ?? "—"} / {battery.FullChargeCapacityMwh?.ToString("N0", Culture) ?? "—"} mWh"),
             new(T("Cycles de charge"), battery.CycleCount?.ToString("N0", Culture) ?? T("non communiqué par la batterie")),
             new(T("Tension"), battery.VoltageMv is { } mv ? V(mv) : "—"),
-        ], battery.Name, search, action: batteryReport is null ? null : (T("Rapport de batterie de Windows"), batteryReport), history: history);
+        ], battery.Name, search, action: ReportAction(batteryReport), history: history);
     }
+
+    private static (string Label, Func<Task> Run)? ReportAction(Func<Task>? batteryReport) =>
+        batteryReport is null ? null : (T("Rapport de batterie de Windows"), batteryReport);
 
     /// <summary>Carte « Windows et ce PC » : modèle, version, installation, démarrage, UEFI, Secure Boot et TPM.</summary>
     private static ComponentCardViewModel SystemCard(SystemIdentity system, DateTime now)
@@ -672,6 +689,13 @@ public sealed class ComponentCardViewModel
         if (profiles.Count == 0)
         {
             var jedec = module.Profiles.Where(p => p.Kind == ProfileKind.Jedec).MaxBy(p => p.SpeedMts);
+
+            // Ces profils sont plus loin dans la puce que ce que le BIOS laisse lire : ils peuvent exister.
+            if (module.FirstPageOnly)
+            {
+                return [new(T("Profils XMP / EXPO"), jedec is null ? T("non lus : le BIOS protège la puce") : T("non lus : le BIOS protège la puce · standard JEDEC {0}", MemoryDetails.ProfileSummary(jedec)))];
+            }
+
             return [new(T("Profils XMP / EXPO"), jedec is null ? T("aucun") : T("aucun · standard JEDEC {0}", MemoryDetails.ProfileSummary(jedec)))];
         }
 

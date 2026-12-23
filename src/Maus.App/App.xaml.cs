@@ -672,7 +672,7 @@ public partial class App : Application
 
             // La notification mène à ce résumé, même si un module n'a pas pu être vérifié : marqué « semaine » (sans réseau), il ne se
             // compare pas aux audits lancés à la main.
-            var summary = Maus.Core.Reporting.AuditSnapshot.ForWeeklyAudit(results, context.Windows.FullBuild, DateTimeOffset.Now, complete);
+            var summary = Maus.Core.Reporting.AuditSnapshot.ForWeeklyAudit(results, context.Windows.FullBuild, DateTimeOffset.Now, complete, context.Preferences);
             await Task.Run(() =>
             {
                 try
@@ -687,7 +687,7 @@ public partial class App : Application
 
             await Task.Run(() => attempts.Finish(startedAt, DateTimeOffset.Now, [.. Maus.Core.Reporting.HealthScore.UncheckedModules(results).Select(m => m.ModuleId)]));
 
-            // Le carnet de santé note ce qui se lit sans droits ; rien de lisible, pas de ligne.
+            // Le carnet de santé note ce qui se lit sans droits : au moins la place libre, sauf si Windows ne la donne pas.
             await Task.Run(() =>
             {
                 try

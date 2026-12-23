@@ -140,6 +140,7 @@ public class StabilityTests
         var result = await MemoryTest.RunAsync(new MemoryTestOptions(32L << 20), new SyncProgress<MemoryTestProgress>(p => steps.Add(p.Step)));
 
         Assert.True(result.Stable);
+        Assert.Equal(1, result.Passes);
         Assert.Equal(4, steps.Count);
         Assert.True(result.CopyGigabytesPerSecond > 0);
         Assert.True(result.LatencyNanoseconds > 0);
@@ -223,6 +224,52 @@ public class StabilityTests
         var result = await MemoryTest.RunAsync(options);
 
         Assert.Equal(16, result.Errors);
+        Assert.False(result.Stable);
+    }
+
+    /// <summary>Test long : les quatre motifs refaits jusqu'à la durée voulue, le dernier passage mené au bout, avec d'autres valeurs chaque fois.</summary>
+    [Fact]
+    public async Task A_long_test_repeats_the_patterns_with_other_values_until_its_duration()
+    {
+        var read = 0;
+        var firsts = new List<(int Pattern, ulong Value)>();
+        var steps = new List<MemoryTestProgress>();
+        var options = new MemoryTestOptions(2L << 20)
+        {
+            BlockBytes = 2L << 20,
+            Threads = 1,
+            Duration = TimeSpan.FromHours(3),
+            Elapsed = () => TimeSpan.FromHours(read / 4.0), // quatre motifs relus : une heure de passée
+            Visited = (_, _, reading) => read += reading ? 1 : 0,
+            Fault = (block, pattern) => firsts.Add((pattern, block[0])),
+        };
+
+        var result = await MemoryTest.RunAsync(options, new SyncProgress<MemoryTestProgress>(steps.Add));
+
+        Assert.True(result.Stable);
+        Assert.Equal((3, 2L << 20), (result.Passes, result.TestedBytes));
+        Assert.Equal(12, firsts.Distinct().Count());
+        Assert.Equal([1UL, 2UL, 4UL], firsts.Where(f => f.Pattern == 1).Select(f => f.Value));
+        Assert.Equal([1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3], steps.Select(s => s.Pass));
+        Assert.Equal([8, 17, 25, 33, 42, 50, 58, 67, 75, 83, 92, 99], steps.Select(s => (int)Math.Round(s.Percent)));
+    }
+
+    [Fact]
+    public async Task A_long_test_ends_with_the_pass_that_finds_an_error()
+    {
+        var written = 0;
+        var options = new MemoryTestOptions(2L << 20)
+        {
+            BlockBytes = 2L << 20,
+            Threads = 1,
+            Duration = TimeSpan.FromHours(8),
+            Elapsed = () => TimeSpan.Zero,
+            Fault = (block, _) => { if (++written == 5) { block[7] ^= 1UL; } }, // premier motif du deuxième passage
+        };
+
+        var result = await MemoryTest.RunAsync(options);
+
+        Assert.Equal((2, 1L, false, 8), (result.Passes, result.Errors, result.Aborted, written));
         Assert.False(result.Stable);
     }
 

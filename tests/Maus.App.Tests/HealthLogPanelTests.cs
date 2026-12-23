@@ -87,6 +87,54 @@ public sealed partial class HealthLogPanelTests
         Assert.False(File.Exists(bench.HealthLogPath));
     });
 
+    /// <summary>Une note entre deux mesures se voit sur la courbe et se lit dans la bulle ; supprimée, son repère part avec elle.</summary>
+    [Fact]
+    public void A_note_between_two_audits_marks_the_curve_until_it_is_deleted() => UiThread.Run(async () =>
+    {
+        using var bench = new TestBench { Answer = (_, _) => true };
+        var store = new HealthLogStore(bench.HealthLogPath);
+        store.AddAudit([Disk(3)], DateTimeOffset.Now.AddDays(-9), weekly: false, elevated: true);
+        store.AddAudit([Disk(4)], DateTimeOffset.Now.AddDays(-1), weekly: false, elevated: true);
+        var note = new HealthNoteStore(bench.HealthNotesPath).Add("dépoussiéré", DateTimeOffset.Now.AddDays(-5));
+
+        await bench.ViewModel.RefreshHealthLogAsync();
+
+        Assert.All(bench.ViewModel.HealthLogRows.Where(r => r.HasCurve), r =>
+        {
+            Assert.Equal([1], r.Marks);
+            Assert.EndsWith("noté par vous : dépoussiéré", r.MarksText, StringComparison.Ordinal);
+        });
+
+        await bench.ViewModel.DeleteHealthNoteAsync(note);
+
+        Assert.All(bench.ViewModel.HealthLogRows, r => Assert.Null(r.MarksText));
+        Assert.All(bench.ViewModel.HealthLogRows, r => Assert.Empty(r.Marks));
+    });
+
+    [Fact]
+    public void Less_free_space_offers_to_open_the_disk_analysis() => UiThread.Run(async () =>
+    {
+        using var bench = new TestBench();
+        var store = new HealthLogStore(bench.HealthLogPath);
+        const long gigabyte = 1024L * 1024 * 1024;
+        void Read(int daysAgo, long free) => store.AddAudit(
+            [new ModuleResult("M11", "M11", [new Finding { Id = "M11.free-space", Title = "x", Status = FindingStatus.Ok, Explanation = "x", Measures = HealthLog.SpaceMeasures('C', free * gigabyte, 500 * gigabyte) }], TimeSpan.Zero)],
+            DateTimeOffset.Now.AddDays(-daysAgo), weekly: false, elevated: false);
+        Read(30, 200);
+        Read(20, 180);
+
+        await bench.ViewModel.RefreshHealthLogAsync();
+        Assert.False(bench.ViewModel.HasHealthLogLessSpace);
+
+        Read(1, 150);
+        await bench.ViewModel.RefreshHealthLogAsync();
+        Assert.True(bench.ViewModel.HasHealthLogLessSpace);
+
+        bench.ViewModel.OpenHealthLogSpaceCommand.Execute(null);
+        Assert.Equal(MainViewModel.TabWorkshop, bench.ViewModel.SelectedTab);
+        Assert.Equal(Maus.App.ViewModels.Workshop.WorkshopViewModel.SectionStorage, bench.ViewModel.Workshop.Section);
+    });
+
     // ----- Notes écrites par l'utilisateur (0.8.7.2) -----
 
     [Fact]

@@ -269,11 +269,13 @@ public class HardwareHealthModuleTests
         Assert.Contains("MAUS ne lit pas le nombre de secteurs", health.Explanation, StringComparison.Ordinal);
         var reliability = findings.Single(f => f.Id == "M11.disk-0-reliability");
         Assert.EndsWith("erreurs de lecture : non lues", reliability.Current, StringComparison.Ordinal);
+        Assert.Equal("Windows ne donne pas le nombre d'erreurs de lecture de ce disque : MAUS ne peut pas dire s'il va bien.", reliability.Reason);
 
         var failing = (await Detect(Context(Drive(2), trimOutput: FrenchTrimOn))).Single(f => f.Id == "M11.disk-0-health");
         Assert.StartsWith("défaillant · ", failing.Current, StringComparison.Ordinal);
         var read = (await Detect(Context(Drive(0), trimOutput: FrenchTrimOn))).Single(f => f.Id == "M11.disk-0-reliability");
         Assert.DoesNotContain("non lues", read.Current, StringComparison.Ordinal);
+        Assert.Null(read.Reason);
     }
 
     /// <summary>Boîtier USB : Windows ne dit ni le type ni la rotation. Une carte SD ou un SSD n'ont pas de secteurs à surveiller.</summary>

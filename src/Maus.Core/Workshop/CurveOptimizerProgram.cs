@@ -194,11 +194,7 @@ public static class CurveOptimizerProgram
             }
 
             // Chute : le fil dort, le cœur n'a plus rien à faire.
-            var drop = Stopwatch.StartNew();
-            while (!worker.Stopping && drop.Elapsed < options.Drop)
-            {
-                Thread.Sleep(TimeSpan.FromMilliseconds(Math.Min(25, (options.Drop - drop.Elapsed).TotalMilliseconds + 1)));
-            }
+            worker.Rest(options.Drop);
 
             // Réveil : un calcul vérifié, qui doit revenir avant le délai de gel.
             if (!worker.Stopping)

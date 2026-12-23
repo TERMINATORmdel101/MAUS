@@ -1,5 +1,6 @@
 using System.Globalization;
 using Maus.Core.Fixes;
+using Maus.Core.Modules.M01Audit;
 using Maus.Core.Platform;
 using Microsoft.Win32;
 using static Maus.Core.Localization.Texts;
@@ -8,7 +9,7 @@ namespace Maus.Core.Modules.M19Backup;
 
 /// <summary>
 /// Module 19 — Sauvegardes : « si le disque lâche demain, perdez-vous vos fichiers ? ». Protection du système et points de
-/// restauration, sauvegarde des dossiers par OneDrive, Historique des fichiers, logiciels de sauvegarde installés. Lecture seule.
+/// restauration, outils de réparation de Windows, sauvegarde des dossiers par OneDrive, Historique des fichiers, logiciels de sauvegarde installés. Lecture seule.
 /// </summary>
 public sealed class BackupModule : IAuditModule
 {
@@ -50,12 +51,17 @@ public sealed class BackupModule : IAuditModule
 
     public int Order => 190;
 
-    public Task<IReadOnlyList<Finding>> DetectAsync(AuditContext context, CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<Finding>> DetectAsync(AuditContext context, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(context);
 
-        IReadOnlyList<Finding> findings = [DetectRestorePoints(context), Finding.Guard(PersonalFilesId, PersonalFilesTitle, Category, () => DetectPersonalFiles(context))];
-        return Task.FromResult(findings);
+        var recovery = await RiskyChangesAuditModule.ReadRecoveryEnvironmentAsync(context, cancellationToken).ConfigureAwait(false);
+        return
+        [
+            DetectRestorePoints(context),
+            DescribeRecoveryEnvironment(context, recovery),
+            Finding.Guard(PersonalFilesId, PersonalFilesTitle, Category, () => DetectPersonalFiles(context)),
+        ];
     }
 
     /// <summary>
@@ -150,6 +156,45 @@ public sealed class BackupModule : IAuditModule
             // Windows réserve cette lecture aux administrateurs : sans droits, relancer l'audit suffit.
             ProtectionState.Unknown when !context.IsElevated => Finding.AdminRequired(id, title, Category),
             _ => Finding.Unknown(id, title, T("L'état de la protection du système n'a pas pu être lu."), Category),
+        };
+    }
+
+    internal static string RecoveryEnvironmentTitle => T("Secours si Windows ne démarre plus");
+
+    /// <summary>Que faire quand il est désactivé ; repris par le Module 1.</summary>
+    internal static string RecoveryEnvironmentAdvice(bool managed) => managed
+        ? T("Si personne ne l'a voulu, signalez-le au service informatique qui gère ce PC.")
+        : T("Réactiver l'environnement de récupération (commande « reagentc /enable » en administrateur) ; s'il est introuvable, sauvegardez vos données, puis réparez ou réinstallez Windows avec l'outil officiel de Microsoft.");
+
+    /// <summary>
+    /// Environnement de récupération de Windows (WinRE). Sources : Microsoft Learn, « Windows Recovery Environment (Windows RE) » et
+    /// « Quick machine recovery » (page du 17/12/2026), qui passe par lui pour chercher une solution dans Windows Update. Activé ne dit
+    /// pas qu'une réparation réussira.
+    /// </summary>
+    private static Finding DescribeRecoveryEnvironment(AuditContext context, bool? enabled)
+    {
+        const string id = "M19.recovery-environment";
+        if (enabled is not { } on)
+        {
+            return context.IsElevated
+                ? Finding.Unknown(id, RecoveryEnvironmentTitle, T("L'état des outils de réparation de Windows n'a pas pu être lu."), Category)
+                : Finding.AdminRequired(id, RecoveryEnvironmentTitle, Category);
+        }
+
+        var tools = T("Ces outils s'appellent « environnement de récupération » (WinRE). Selon sa version et ses réglages, Windows peut aussi y chercher seul une solution sur Internet : voir Paramètres > Système > Récupération. Si le disque est chiffré, gardez la clé BitLocker ailleurs que sur ce PC.");
+        return new Finding
+        {
+            Id = id,
+            Title = RecoveryEnvironmentTitle,
+            Category = Category,
+            Status = on ? FindingStatus.Ok : FindingStatusExtensions.ForDeviation(Severity.Medium),
+            Severity = Severity.Medium,
+            Current = on ? T("activé") : T("désactivé"),
+            Expected = T("activé"),
+            Explanation = (on
+                ? T("Si Windows ne démarre plus, il peut ouvrir ses outils de réparation, sans garantie qu'ils suffisent.")
+                : T("Si Windows ne démarre plus, il ne pourra pas ouvrir ses outils de réparation.")) + " " + tools,
+            Advice = on ? null : RecoveryEnvironmentAdvice(context.Hardware.IsManaged),
         };
     }
 

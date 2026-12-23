@@ -270,7 +270,7 @@ public sealed partial class MainViewModel
     private async Task RecordSnapshotAsync(string build, bool otherAccount)
     {
         var now = DateTimeOffset.Now;
-        var snapshot = AuditSnapshot.From(_results, build, now) with { OtherAccount = otherAccount };
+        var snapshot = AuditSnapshot.From(_results, build, now, _lastContext?.Preferences) with { OtherAccount = otherAccount };
         var results = _results;
         var kept = await Task.Run(() =>
         {

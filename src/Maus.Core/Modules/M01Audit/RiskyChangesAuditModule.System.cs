@@ -3,7 +3,7 @@ using static Maus.Core.Localization.Texts;
 
 namespace Maus.Core.Modules.M01Audit;
 
-/// <summary>Catégorie « Système » : image modifiée, activation, stratégies résiduelles.</summary>
+/// <summary>Catégorie « Système » : image modifiée, activation, stratégies résiduelles, extensions de navigateur imposées.</summary>
 public sealed partial class RiskyChangesAuditModule
 {
     private static string SystemCategory => T("Système");
@@ -13,6 +13,21 @@ public sealed partial class RiskyChangesAuditModule
     /// <summary>Valeurs citées dans « Constaté », puis dans l'explication quand il y en a davantage.</summary>
     private const int ShortPolicyList = 5;
     private const int LongPolicyList = 60;
+
+    /// <summary>
+    /// Les listes d'extensions imposées par stratégie, une valeur par extension (« identifiant;adresse »). Edge : Microsoft Learn,
+    /// « ExtensionInstallForcelist » (https://learn.microsoft.com/deployedge/microsoft-edge-browser-policies/extensioninstallforcelist).
+    /// Chrome : liste des stratégies publiée par Google pour le projet Chromium, ligne « Windows registry location »
+    /// (https://chromium.googlesource.com/playground/chromium-org-site/+/6cfcc327e21c6a782ee282a4787e308215bd0df8/administrators/policy-list-3/index.md).
+    /// </summary>
+    private static readonly (string Browser, string Key)[] ForcedExtensionLists =
+    [
+        ("Google Chrome", @"SOFTWARE\Policies\Google\Chrome\ExtensionInstallForcelist"),
+        ("Microsoft Edge", PoliciesRoot + @"\Edge\ExtensionInstallForcelist"),
+    ];
+
+    /// <summary>Longueur d'un identifiant d'extension, toute en lettres (mêmes sources).</summary>
+    private const int ExtensionIdLength = 32;
 
     /// <summary>Identifiant d'application de Windows dans <c>SoftwareLicensingProduct</c>.</summary>
     internal const string ActivationQuery =
@@ -48,6 +63,8 @@ public sealed partial class RiskyChangesAuditModule
     private static Check ActivationCheck => new("M01.activation", T("Activation de Windows"), SystemCategory, Severity.Medium);
 
     private static Check ResidualPoliciesCheck => new("M01.residual-policies", T("Stratégies locales résiduelles"), SystemCategory, Severity.Low);
+
+    private static Check ForcedExtensionsCheck => new("M01.forced-extensions", T("Extensions de navigateur imposées"), SystemCategory, Severity.Low);
 
     private Finding DetectModifiedImage(AuditContext context, bool? winRe)
     {
@@ -112,15 +129,19 @@ public sealed partial class RiskyChangesAuditModule
                     : T("Si vous avez utilisé un script ou un outil d'optimisation, annulez d'abord ses réglages. Sinon, sauvegardez vos données, puis réparez ou réinstallez Windows avec l'outil officiel de Microsoft."));
         }
 
-        var onlyWinRe = winRe == false;
-        return ModifiedImageCheck.Deviation(
-            T("indice isolé : {0}", clues[0]),
-            expected,
-            T("Un seul indice ne suffit pas à conclure : il peut venir d'une manipulation ponctuelle. ") + explanation,
-            onlyWinRe
-                ? T("Réactiver l'environnement de récupération (commande « reagentc /enable » en administrateur) ; s'il est introuvable, sauvegardez vos données, puis réparez ou réinstallez Windows avec l'outil officiel de Microsoft.")
-                : T("Vérifier l'origine de cette installation ; en cas de doute, réinstaller Windows avec l'outil officiel de Microsoft."),
-            Severity.Medium);
+        var single = T("indice isolé : {0}", clues[0]);
+        explanation = T("Un seul indice ne suffit pas à conclure : il peut venir d'une manipulation ponctuelle. ") + explanation;
+
+        // WinRE désactivé, seul : le Module 19 le juge. Une information ici, pour ne pas le compter deux fois ; la marche à suivre y reste,
+        // car un audit peut se faire sans le Module 19.
+        return winRe == false
+            ? ModifiedImageCheck.Neutral(single, expected, explanation, T("Voir « {0} » (Module 19).", M19Backup.BackupModule.RecoveryEnvironmentTitle) + " " + M19Backup.BackupModule.RecoveryEnvironmentAdvice(context.Hardware.IsManaged))
+            : ModifiedImageCheck.Deviation(
+                single,
+                expected,
+                explanation,
+                T("Vérifier l'origine de cette installation ; en cas de doute, réinstaller Windows avec l'outil officiel de Microsoft."),
+                Severity.Medium);
     }
 
     private static Finding DetectActivation(AuditContext context)
@@ -212,6 +233,51 @@ public sealed partial class RiskyChangesAuditModule
                 expected,
                 complete ? explanation + T(" Valeurs relevées : {0}.", Join(residual, LongPolicyList)) : explanation,
                 T("Passer en revue ces valeurs : MAUS ne les retire pas, car il ne peut pas savoir lesquelles vous avez choisies. Celles que vous ne reconnaissez pas se suppriment dans l'Éditeur du Registre, après une sauvegarde.")) with { ExplanationHasPcData = complete };
+    }
+
+    /// <summary>
+    /// Extensions qu'un logiciel ou un script impose à Edge ou à Chrome : ni coupées ni retirées depuis le navigateur. Une autre stratégie,
+    /// <c>ExtensionSettings</c>, peut en imposer aussi et n'est pas lue : rien trouvé reste une information, jamais « conforme ».
+    /// </summary>
+    private static Finding DetectForcedExtensions(IRegistryReader registry, bool managed)
+    {
+        var explanation = T("Un logiciel ou un script peut imposer une extension à un navigateur : elle s'installe seule, et vous ne pouvez ni la couper ni la retirer depuis ce navigateur. Certains logiciels connus le font. MAUS lit seulement la liste « ExtensionInstallForcelist » d'Edge et de Chrome, valable pour tout le PC : une extension imposée autrement ne se voit pas ici.");
+        var found = new List<(string Browser, List<string> Ids)>();
+        var unreadable = false;
+        foreach (var (browser, key) in ForcedExtensionLists)
+        {
+            var ids = registry.GetValueNames(Hklm, key)
+                .Select(name => registry.GetString(Hklm, key, name)?.Split(';')[0].Trim() ?? string.Empty)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .Order(StringComparer.Ordinal)
+                .ToList();
+            unreadable |= ids.RemoveAll(id => id.Length != ExtensionIdLength || !id.All(char.IsAsciiLetter)) > 0;
+            if (ids.Count > 0)
+            {
+                found.Add((browser, ids));
+            }
+        }
+
+        if (found.Count == 0)
+        {
+            return unreadable
+                ? ForcedExtensionsCheck.Unknown(T("La liste des extensions imposées contient des valeurs que MAUS ne reconnaît pas."))
+                : ForcedExtensionsCheck.Neutral(T("aucune dans la liste ExtensionInstallForcelist"), null, explanation);
+        }
+
+        var current = string.Join(ListSeparator, found.Select(f => T("{0} : {1}", f.Browser, f.Ids.Count)));
+        var list = explanation + " " + T("Identifiants : {0}.", string.Join(ListSeparator, found.Select(f => T("{0} : {1}", f.Browser, string.Join(", ", f.Ids)))))
+            + (unreadable ? " " + T("MAUS n'a pas reconnu certaines valeurs de cette liste : elles ne sont pas comptées.") : string.Empty);
+        var finding = managed
+            ? ForcedExtensionsCheck.Neutral(current, null, T("Sur un PC géré, ces stratégies sont normalement posées par l'organisation.") + " " + list)
+            : ForcedExtensionsCheck.Deviation(
+                current,
+                T("aucune sur un PC personnel"),
+                list,
+                T("Ouvrez la page des extensions du navigateur pour voir leur nom. Si vous ne les y trouvez pas, le navigateur ne les a pas installées. Si vous n'en reconnaissez pas une, cherchez quel logiciel l'a imposée : MAUS ne la retire pas, car il ne peut pas savoir si vous l'avez voulue."));
+
+        // Le nombre seul ne dit pas quelle extension a été marquée « voulue » : les identifiants, si.
+        return finding with { ExplanationHasPcData = true, State = new WantedState(string.Join('|', found.Select(f => f.Browser + ":" + string.Join(',', f.Ids)))) };
     }
 
     internal static bool IsAcceptedPolicy(string relativePath) =>

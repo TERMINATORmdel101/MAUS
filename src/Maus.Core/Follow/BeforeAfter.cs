@@ -105,7 +105,7 @@ public static class BeforeAfter
     }
 
     /// <summary>Une écriture ratée ou interrompue n'a rien changé de sûr : elle ne compte pas comme une correction faite.</summary>
-    private static bool WasWritten(JournalEntry entry) => entry.State is EntryState.Applied or EntryState.Reverted or EntryState.RevertSkipped;
+    internal static bool WasWritten(JournalEntry entry) => entry.State is EntryState.Applied or EntryState.Reverted or EntryState.RevertSkipped;
 
     private static BeforeAfterRow Row(JournalSession session, List<DatedBootTime> boots, List<JournalSession> measured)
     {

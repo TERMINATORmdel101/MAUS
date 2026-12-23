@@ -80,6 +80,32 @@ public partial class AboutWindow : Window
         InstallationResults.Visibility = Visibility.Visible;
     }
 
+    private void OnUserFolder(object sender, RoutedEventArgs e) => ShowData(UserData.Folder);
+
+    private void OnSharedFolder(object sender, RoutedEventArgs e) => ShowData(SystemPaths.MausData);
+
+    /// <summary>L'Explorateur, sur le dossier donné, sélectionné dans son dossier parent ; remplaçable pour les tests.</summary>
+    internal Action<string> ShowInFolder { get; init; } = ShellLauncher.ShowInFolder;
+
+    /// <summary>Remplaçable pour les tests.</summary>
+    internal Func<string, bool> FolderExists { get; init; } = Directory.Exists;
+
+    /// <summary>
+    /// Montre le dossier sans l'ouvrir : <c>%ProgramData%\MAUS</c> est réservé aux administrateurs, et l'Explorateur proposerait d'en changer
+    /// les droits. Un dossier que MAUS n'a pas encore créé (jamais de droits administrateur, par exemple) : le bouton répond au lieu de ne rien faire.
+    /// </summary>
+    private void ShowData(string folder)
+    {
+        if (FolderExists(folder))
+        {
+            ShowInFolder(folder);
+        }
+        else
+        {
+            QuestionWindow.Inform("MAUS", T("Ce dossier n'existe pas sur ce PC : MAUS n'y a rien gardé."), QuestionTone.Information);
+        }
+    }
+
     /// <summary>Dossier des licences livré avec MAUS (licence, composants tiers, LGPL-2.1, marque).</summary>
     private void OnLicenses(object sender, RoutedEventArgs e) => ShellLauncher.OpenFolder(Path.Combine(AppContext.BaseDirectory, "licenses"));
 }

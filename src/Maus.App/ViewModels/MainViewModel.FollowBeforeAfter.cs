@@ -78,6 +78,8 @@ public sealed partial class MainViewModel
             return;
         }
 
+        _healthLogSessions = sessions;
+        PlaceHealthLogMarks();
         var (read, entries) = await Task.Run(() => (store.TryLoad(out var kept), kept));
         if (!read)
         {

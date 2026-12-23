@@ -700,6 +700,7 @@ public sealed partial class WorkshopViewModel
         BenchmarkOutcome.Interrupted => InterruptedText(outcome.Report ?? lastRun(), startedAt),
         BenchmarkOutcome.NoGraphicsCard => T("Le benchmark n'a pas démarré : MAUS n'a trouvé aucune carte graphique utilisable. Le pilote de la carte manque peut-être : installez celui du fabricant de la carte ou du PC, puis relancez le benchmark. Le test du processeur seul en a besoin aussi, pour s'afficher."),
         BenchmarkOutcome.MissingFiles => T("Le benchmark n'a pas démarré. {0}", BenchmarkTexts.MissingFiles),
+        BenchmarkOutcome.MemoryFull => MemoryFullText(outcome.Report ?? lastRun(), startedAt),
         var code => T("Le benchmark s'est arrêté sur une erreur (code {0}). Le détail est dans l'Observateur d'événements de Windows, journal Application, source « .NET Runtime ».", code),
     };
 
@@ -754,6 +755,11 @@ public sealed partial class WorkshopViewModel
     /// </summary>
     internal static string InterruptedText(BenchmarkReport? last, DateTimeOffset startedAt) =>
         T("Le benchmark s'est arrêté avant la fin. {0}", ReasonOf(last, startedAt) ?? BenchmarkTexts.MeasureInterrupted);
+
+    /// <summary>Mémoire pleine : la même raison, que la passe ait gardé des tests ou non, sans conseil sur DirectX ni sur l'installation de MAUS.</summary>
+    internal static string MemoryFullText(BenchmarkReport? last, DateTimeOffset startedAt) => ReasonOf(last, startedAt) is null
+        ? T("Le benchmark s'est arrêté avant la fin. {0}", BenchmarkTexts.MemoryFull)
+        : FailureText(last, startedAt);
 
     /// <summary>La raison écrite avec la passe qui vient de s'arrêter, jamais celle d'une passe plus ancienne.</summary>
     private static string? ReasonOf(BenchmarkReport? last, DateTimeOffset startedAt) =>

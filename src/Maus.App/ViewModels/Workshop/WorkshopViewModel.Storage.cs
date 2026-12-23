@@ -12,13 +12,13 @@ public sealed class SpaceEntryViewModel
 {
     public override string ToString() => Name;
 
-    public SpaceEntryViewModel(string name, string path, long bytes, long parentBytes, bool isFolder, string? hint, Action<SpaceEntryViewModel>? open)
+    public SpaceEntryViewModel(string name, string path, long bytes, long parentBytes, bool isFolder, SpaceHint? hint, Action<SpaceEntryViewModel>? open)
     {
         Name = name;
         Path = path;
         Bytes = bytes;
         IsFolder = isFolder;
-        Hint = ShownText.For(hint);
+        Hint = ShownText.For(hint?.ToString());
         Size = WorkshopViewModel.FormatSize(bytes);
         Share = parentBytes > 0 ? (double)bytes / parentBytes : 0;
         Percent = T("{0:0} %", Share * 100);
@@ -48,6 +48,7 @@ public sealed class SpaceEntryViewModel
 
     public string Percent { get; }
 
+    /// <summary>La consigne, puis l'explication ; <c>null</c> pour un dossier que MAUS ne connaît pas.</summary>
     public string? Hint { get; }
 
     public bool HasHint => Hint is not null;
@@ -294,7 +295,7 @@ public sealed partial class WorkshopViewModel
                 + (report.Used is { } used ? " " + T("Compté : {0}. Occupé selon Windows : {1}. Ces deux chiffres ne coïncident jamais exactement : dossiers non lisibles, points de restauration, fichiers partagés ou compressés.", FormatSize(report.Root.Bytes), FormatSize(used)) : string.Empty);
             var windows = report.UnreadStore is null ? null : ReadWindows();
             var gap = SpaceHints.GapNote(report, windows?.Build ?? 0, windows?.Ubr ?? 0);
-            ScanStatus = end + (gap is null ? string.Empty : " " + gap) + " " + T("MAUS ne supprime rien : pour libérer de la place sans risque, utilisez l'Assistant de stockage de Windows.");
+            ScanStatus = end + (gap is null ? string.Empty : " " + gap) + " " + T("MAUS ne supprime rien : pour libérer de la place, utilisez l'Assistant de stockage de Windows, et lisez ce qu'il propose avant de cocher.");
         }
         catch (OperationCanceledException)
         {

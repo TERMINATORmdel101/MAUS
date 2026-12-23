@@ -91,6 +91,22 @@ public sealed class BeforeAfterTests
         Assert.Contains("mise à jour", longer.Caution, StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// Une longue série irrégulière, un démarrage sur vingt deux fois plus long : ces démarrages-là font se toucher les deux périodes. Même
+    /// deux fois plus courte, la durée habituelle est montrée sans que MAUS en conclue rien.
+    /// </summary>
+    [Theory]
+    [InlineData(40, BeforeAfterVerdict.NoVisibleEffect)]
+    [InlineData(60, BeforeAfterVerdict.Unclear)]
+    [InlineData(20, BeforeAfterVerdict.Unclear)]
+    [InlineData(42, BeforeAfterVerdict.NoVisibleEffect)]
+    public void A_long_irregular_history_never_credits_the_session(double usualAfter, BeforeAfterVerdict expected)
+    {
+        var boots = Boots(HealthLogTests.LongSeries(154, 40, 1), HealthLogTests.LongSeries(154, usualAfter, 2));
+
+        Assert.Equal(expected, One(Session(Day0, Entry("M12.a")), boots).Verdict);
+    }
+
     /// <summary>Seuls les trente démarrages les plus proches de chaque côté comptent : la phrase ne parle que d'eux, et leur nombre est écrit.</summary>
     [Fact]
     public void Boots_far_from_the_session_are_neither_compared_nor_spoken_of()

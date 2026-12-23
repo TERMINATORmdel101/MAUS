@@ -213,6 +213,25 @@ public sealed partial class WindowsUndidPanelTests
         Assert.DoesNotContain(nameof(IMausEngine.ApplyAsync), bench.Fake.Calls);
     });
 
+    /// <summary>Constat encore en écart, et rien à refaire dans le plan : la carte et l'Historique ne disent ni « en place », ni « plus en place ».</summary>
+    [Fact]
+    public void A_fix_the_audit_says_nothing_about_is_not_checked_on_the_card_and_done_in_the_history() => UiThread.Run(async () =>
+    {
+        using var bench = Bench();
+        bench.Results.Add(new("M06", "Effets visuels", [TestBench.Finding("M06.a", FindingStatus.Problem)], TimeSpan.Zero));
+        bench.Sessions.Add(Session(Yesterday, "M06.a"));
+
+        await bench.ViewModel.ShowWindowsUndidAsync();
+        Assert.True(await bench.ViewModel.RunAuditAsync());
+
+        var row = Assert.Single(bench.ViewModel.WindowsUndidRows);
+        Assert.Equal("Non contrôlée", row.State);
+        Assert.Contains("ne permet pas de dire si elle tient encore", row.Detail, StringComparison.Ordinal);
+        Assert.Empty(bench.ViewModel.WindowsUndidNextStep);
+        Assert.Equal("faite", bench.ViewModel.Sessions.Single().Changes.Single().State);
+        Assert.True(bench.ViewModel.Sessions.Single().Changes.Single().CanRevert);
+    });
+
     [Fact]
     public void Rights_closed_after_the_reading_keep_the_list_and_only_offer_the_rights_button() => UiThread.Run(async () =>
     {

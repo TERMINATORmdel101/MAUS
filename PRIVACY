@@ -14,14 +14,21 @@ logon tasks, and the names and versions of non-Microsoft drivers, to show what c
 between two audits.
 
 Follow-up page:
-the health log (health-log.json) keeps disk model names, disk wear and errors, battery
-capacity, boot durations and cooling test results, dated, on your PC only. The hardware
+the health log (health-log.json) keeps disk model names, disk wear and errors, the letter,
+free space and size of the Windows drive, battery capacity, boot durations and cooling
+test results, dated, on your PC only. The hardware
 card (model names of your screens, memory, graphics cards and disks, never a serial
 number) stays in %LocalAppData%\MAUS\hardware-card.json. If a weekly audit does not run to
 the end, its date and the numbers of the modules that were not checked stay in
 %LocalAppData%\MAUS\weekly-attempts.json. The notes you write yourself in the health log
 stay in %LocalAppData%\MAUS\health-notes.json: MAUS never puts them in a report, the PC
 summary, a copy or "Ask for help", and never sends them.
+
+Windows repair:
+the last messages of the Windows repair tools (DISM and SFC) stay, dated, in
+%LocalAppData%\MAUS\windows-repairs.json, for the last three repairs, with the names of the
+account and of the PC masked. The report that you save repeats those of the day. MAUS never
+sends them.
 
 Battery:
 the past capacity, read when you click its button, comes from a report that Windows writes
@@ -63,13 +70,14 @@ as "intentional", MAUS notes its value, which can contain a file path, and so th
 your Windows account, and the name of the screen, disk or graphics card concerned.
 
 Deleting your data:
-by default, the MAUS folders stay when you uninstall MAUS. To find them, paste
+by default, the MAUS folders stay when you uninstall MAUS. To find them, use the two
+buttons under "Privacy" in "About MAUS"; if MAUS is no longer installed, paste
 %LocalAppData% or %ProgramData% into the address bar of File Explorer: the MAUS folder is
 inside. %LocalAppData%\MAUS does not hold the log used to undo your fixes: you can delete
-it at any time. %ProgramData%\MAUS holds that log (journal folder) and your driver backups
-(pilotes folder): before you delete it, undo in MAUS (History page) the fixes you do not
-want to keep. Once this folder is deleted, MAUS can no longer undo a fix or put a driver
-back.
+it when MAUS is closed. %ProgramData%\MAUS holds that log (journal folder) and your driver
+backups (pilotes folder): before you delete it, undo in MAUS (History page) the fixes you
+do not want to keep. Once this folder is deleted, MAUS can no longer undo a fix or put a
+driver back.
 
 Wi-Fi and location:
 when the PC is connected to Wi-Fi, MAUS reads the signal, speed and channel of the
@@ -117,8 +125,9 @@ montrer ce qui a changé entre deux audits.
 
 Page Suivi :
 le carnet de santé (health-log.json) garde les noms de modèles des disques, leur usure et
-leurs erreurs, la capacité de la batterie, les durées de démarrage et les résultats des
-tests de refroidissement, datés, uniquement sur votre PC. La fiche du matériel (noms de
+leurs erreurs, la lettre, la place libre et la taille du disque de Windows, la capacité de
+la batterie, les durées de démarrage et les résultats des tests de refroidissement, datés,
+uniquement sur votre PC. La fiche du matériel (noms de
 modèles de vos écrans, mémoire, cartes graphiques et disques, jamais un numéro de série)
 reste dans %LocalAppData%\MAUS\hardware-card.json. Si un audit de la semaine ne va pas au
 bout, sa date et les numéros des modules non vérifiés restent dans
@@ -126,6 +135,12 @@ bout, sa date et les numéros des modules non vérifiés restent dans
 carnet de santé restent dans %LocalAppData%\MAUS\health-notes.json : MAUS ne les met
 jamais dans un rapport, le dossier du PC, une copie ou « Demander de l'aide », et ne les
 envoie jamais.
+
+Réparation de Windows :
+les derniers messages des outils de réparation de Windows (DISM et SFC) restent, datés,
+dans %LocalAppData%\MAUS\windows-repairs.json, pour les trois dernières réparations, noms
+du compte et du PC masqués. Le rapport que vous enregistrez reprend ceux du jour. MAUS ne
+les envoie jamais.
 
 Batterie :
 la capacité passée, lue quand vous cliquez sur son bouton, vient d'un rapport que Windows
@@ -173,9 +188,11 @@ votre compte Windows, et le nom de l'écran, du disque ou de la carte graphique 
 
 Supprimer vos données :
 par défaut, les dossiers de MAUS restent après la désinstallation. Pour les trouver,
-collez %LocalAppData% ou %ProgramData% dans la barre d'adresse de l'Explorateur de
-fichiers : le dossier MAUS est dedans. %LocalAppData%\MAUS ne contient pas le journal qui
-sert à annuler vos corrections : vous pouvez le supprimer à tout moment.
+servez-vous des deux boutons sous « Confidentialité », dans « À propos de MAUS » ; si MAUS
+n'est plus installé, collez %LocalAppData% ou %ProgramData% dans la barre d'adresse de
+l'Explorateur de fichiers : le dossier MAUS est dedans. %LocalAppData%\MAUS ne contient
+pas le journal qui sert à annuler vos corrections : vous pouvez le supprimer quand MAUS
+est fermé.
 %ProgramData%\MAUS contient ce journal (dossier journal) et vos sauvegardes de pilotes
 (dossier pilotes) : avant de le supprimer, annulez dans MAUS (page Historique) les
 corrections que vous ne voulez pas garder. Une fois ce dossier supprimé, MAUS ne peut plus

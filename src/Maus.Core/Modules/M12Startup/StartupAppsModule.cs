@@ -418,9 +418,14 @@ public sealed class StartupAppsModule : Fixes.IFixableModule
         {
             files = reader.EnumerateFiles(folder);
         }
-        catch (Exception ex) when (ex is MausAccessDeniedException or IOException)
+        catch (MausAccessDeniedException)
         {
             findings.Add(Finding.AdminRequired($"M12.source-{id}", T("Lecture : {0}", label), OtherSourcesCategory));
+            return;
+        }
+        catch (IOException ex)
+        {
+            findings.Add(Finding.Unknown($"M12.source-{id}", T("Lecture : {0}", label), T("Lecture impossible : {0}", ex.Message), OtherSourcesCategory));
             return;
         }
 

@@ -143,6 +143,11 @@ public sealed partial class PagesTests(HiddenMaus maus) : IClassFixture<HiddenMa
         AssertRows(window, "Workshop.LargestFiles", 1);
         AssertRows(window, "Workshop.SpaceLines", 5);
         Assert.Equal(2, workshop.SpaceEntries.Count(e => e.HasHint));
+
+        // Un lecteur d'écran entend aussi l'explication sur le bouton « Montrer » de sa ligne.
+        var shows = Find<Button>((DependencyObject)window.Content).Where(b => b.DataContext is SpaceEntryViewModel && AutomationProperties.GetName(b) == ((SpaceEntryViewModel)b.DataContext).ShowName).ToList();
+        Assert.True(shows.Count >= 5, $"{shows.Count} bouton(s)");
+        Assert.All(shows, b => Assert.Equal(((SpaceEntryViewModel)b.DataContext).Hint ?? string.Empty, AutomationProperties.GetHelpText(b)));
         await AssertEnlargedTextStaysWholeAsync(window, "Stockage");
         await FinishAsync();
     });
@@ -160,8 +165,73 @@ public sealed partial class PagesTests(HiddenMaus maus) : IClassFixture<HiddenMa
         await ShowAsync(window, "Processus après un diagnostic");
 
         AssertRows(window, "Workshop.ProcessList.Causes", 2);
+
+        // La barre du processeur se lit sur la carte ; sur la ligne choisie, bleue elle aussi, elle prend la couleur du chiffre.
+        await UntilAsync(() => model.Workshop.ProcessList.Rows.Count > 0, "Processus, lecture de la liste");
+        var chosen = model.Workshop.ProcessList.Rows[0];
+        model.Workshop.SelectedProcess = chosen;
+        await ShowAsync(window, "Processus, une ligne choisie");
+        System.Windows.Shapes.Rectangle Bar() => Find<System.Windows.Shapes.Rectangle>((DependencyObject)window.Content)
+            .Single(r => ReferenceEquals(r.DataContext, chosen) && BindingOperations.GetBinding(r, FrameworkElement.WidthProperty)?.Path.Path == nameof(ProcessRowViewModel.CpuBar));
+        Assert.Same(TextElement.GetForeground((DependencyObject)Bar().Parent), Bar().Fill);
+        model.Workshop.SelectedProcess = null;
+        await ShowAsync(window, "Processus, aucune ligne choisie");
+        Assert.Same(window.FindResource("PastelBlueInk"), Bar().Fill);
         await FinishAsync();
     });
+
+    /// <summary>Le processus choisi se lit sur la couleur de sa ligne (4,5:1, WCAG 2.1, niveau AA), et sa fiche ouverte ne coupe aucun titre du tableau.</summary>
+    [Fact]
+    public Task The_chosen_process_stays_readable() => maus.RunAsync(async () =>
+    {
+        try
+        {
+            UseLook(ThemeChoice.Dark, technician: false);
+            var (window, model) = HiddenMaus.Open();
+            model.GoToCommand.Execute(30 + WorkshopViewModel.SectionProcesses);
+            await FillAsync(model.Workshop, "Processus");
+            await ShowAsync(window, "Processus, ligne choisie", new Size(1240 - 16, 820 - 39));
+
+            var row = Find<DataGridRow>((DependencyObject)window.Content).Single(r => r.IsSelected);
+            var texts = Find<DataGridCell>(row).SelectMany(Find<TextBlock>).Where(t => t.Text.Length > 0).ToList();
+            Assert.True(texts.Count >= 5, $"{texts.Count} texte(s) dans la ligne");
+            foreach (var text in texts)
+            {
+                var (ink, fill) = (((SolidColorBrush)text.Foreground).Color, FillBehind(text));
+                var contrast = Contrast(ink, fill);
+                Assert.True(contrast >= 4.5, $"« {text.Text} » : {ink} sur {fill}, {contrast.ToString("0.00", CultureInfo.InvariantCulture)}");
+            }
+
+            Assert.DoesNotContain(PageChecks.Of(Ancestor<DataGrid>(row)), r => r.Kind is PageChecks.Cut or PageChecks.BrokenWord);
+            await FinishAsync();
+        }
+        finally
+        {
+            HiddenMaus.UseMode(technician: false);
+        }
+    });
+
+    /// <summary>La première couleur pleine derrière ce texte.</summary>
+    private static Color FillBehind(DependencyObject text)
+    {
+        for (var parent = VisualTreeHelper.GetParent(text); parent is not null; parent = VisualTreeHelper.GetParent(parent))
+        {
+            if ((parent switch { Border border => border.Background, Panel panel => panel.Background, _ => null }) is SolidColorBrush { Color.A: 255, Opacity: 1 } brush)
+            {
+                return brush.Color;
+            }
+        }
+
+        throw new InvalidOperationException("Aucun fond derrière ce texte.");
+    }
+
+    private static double Contrast(Color one, Color other)
+    {
+        static double Channel(byte value) => value / 255.0 is var c && c <= 0.03928 ? c / 12.92 : Math.Pow((c + 0.055) / 1.055, 2.4);
+        static double Luminance(Color color) => (0.2126 * Channel(color.R)) + (0.7152 * Channel(color.G)) + (0.0722 * Channel(color.B));
+        var (a, b) = (Luminance(one), Luminance(other));
+        return (Math.Max(a, b) + 0.05) / (Math.Min(a, b) + 0.05);
+    }
 
     /// <summary>
     /// « Pourquoi mon PC est lent ? » dans une fenêtre de la taille d'origine : pendant la minute de mesure, ce que le test a vu se lit
@@ -580,8 +650,18 @@ public sealed partial class PagesTests(HiddenMaus maus) : IClassFixture<HiddenMa
         var breakdown = HealthScore.Explain([new ModuleResult("M06", "Module", [problem], TimeSpan.Zero)]);
         Assert.Equal(HealthScore.CriticalCap, breakdown.Cap);
 
+        // Chaque ligne dit dans quelle partie des Constats la chercher ; son identifiant est pour le mode technicien.
+        HiddenMaus.UseMode(technician: true);
+        var technical = new ScoreWindow(breakdown);
+        await ShowAsync(technical, nameof(ScoreWindow));
+        Assert.Contains(Find<TextBlock>((DependencyObject)technical.Content), t => t.Text.EndsWith(" · M06.a", StringComparison.Ordinal));
+        await FinishAsync();
+
+        HiddenMaus.UseMode(technician: false);
         var window = new ScoreWindow(breakdown);
         await ShowAsync(window, nameof(ScoreWindow));
+        Assert.Contains(Find<TextBlock>((DependencyObject)window.Content), t => t.Text.EndsWith(" · " + ModuleNames.Plain("M06"), StringComparison.Ordinal));
+        Assert.DoesNotContain(Find<TextBlock>((DependencyObject)window.Content), t => t.Text.EndsWith(" · M06.a", StringComparison.Ordinal));
 
         Assert.Equal(
             $"Les constats retirent 20 points au total, mais chaque point de plus pèse un peu moins : cela donnerait {HealthScore.Uncapped(20)} sur 100. Le score est plafonné à {HealthScore.CriticalCap} à cause d'un constat de gravité critique.",
@@ -602,6 +682,31 @@ public sealed partial class PagesTests(HiddenMaus maus) : IClassFixture<HiddenMa
         await ShowAsync(third, nameof(ScoreWindow));
         Assert.Equal($"Les constats retirent 1 point au total : cela donne {single.Score} sur 100.", Find<TextBlock>((DependencyObject)third.Content).Single(t => t.Name == "Summary").Text);
         Assert.Contains(Find<TextBlock>((DependencyObject)third.Content), t => t.Text == "1 optimisation possible");
+        await FinishAsync();
+
+        // Les optimisations sont comptées ensemble : aucun constat à ouvrir. Un constat, lui, a son bouton, qui n'est pas la réponse à Entrée.
+        Assert.DoesNotContain(Find<Button>((DependencyObject)third.Content), b => Equals(b.Content, Ui.SeeFinding) && b.Visibility == Visibility.Visible);
+        var see = Find<Button>((DependencyObject)second.Content).Single(b => Equals(b.Content, Ui.SeeFinding));
+        Assert.Equal((false, false), (see.IsDefault, see.IsCancel));
+        Assert.Null(second.FindingToShow);
+        see.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Assert.Equal("M06.b", second.FindingToShow);
+    });
+
+    /// <summary>Les deux dossiers de MAUS sont montrés dans leur dossier parent, jamais ouverts : l'un des deux est réservé aux administrateurs.</summary>
+    [Fact]
+    public Task About_shows_the_folders_of_maus_without_opening_them() => maus.RunAsync(async () =>
+    {
+        List<string> shown = [];
+        var window = new AboutWindow { FolderExists = _ => true, ShowInFolder = shown.Add };
+        await ShowAsync(window, nameof(AboutWindow));
+
+        foreach (var label in new[] { Ui.ShowUserFolder, Ui.ShowSharedFolder })
+        {
+            Find<Button>((DependencyObject)window.Content).Single(b => Equals(b.Content, label)).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        }
+
+        Assert.Equal([UserData.Folder, SystemPaths.MausData], shown);
         await FinishAsync();
     });
 
@@ -945,6 +1050,20 @@ public sealed partial class PagesTests(HiddenMaus maus) : IClassFixture<HiddenMa
         model.BeginTest(canStop: true);
         Assert.Equal(["MAUS regarde votre PC…"], await SaidAsync());
 
+        // L'avancement de l'anneau existe pour le lecteur d'écran, sans élément de plus à l'écran ni au clavier.
+        void AssertProgress(string name, double percent)
+        {
+            var bar = Find<ProgressBar>(screen).Single(b => b.IsVisible);
+            var peer = UIElementAutomationPeer.CreatePeerForElement(bar);
+            Assert.Equal(name, peer.GetName());
+            Assert.Equal(percent, ((System.Windows.Automation.Provider.IRangeValueProvider)peer.GetPattern(PatternInterface.RangeValue)!).Value);
+            Assert.Equal((0.0, false, false), (bar.Opacity, bar.Focusable, bar.IsHitTestVisible));
+        }
+
+        model.ReportProgress([true], 40);
+        AssertProgress("MAUS regarde votre PC…", 40);
+        Assert.Empty(await SaidAsync());
+
         // Il ne reste que Windows Update : dit une fois, pas à chaque avancement.
         model.WaitingText = SimpleHomeViewModel.WindowsUpdateWaitText;
         Assert.Equal([SimpleHomeViewModel.WindowsUpdateWaitText], await SaidAsync());
@@ -960,6 +1079,16 @@ public sealed partial class PagesTests(HiddenMaus maus) : IClassFixture<HiddenMa
 
         // Une étape et sa phrase d'information : une seule annonce ; la même phrase n'est pas redite en ouvrant la page suivante.
         model.BeginWork("Travail");
+        viewer.UpdateLayout();
+
+        // Avant la vérification, l'avancement n'est pas connu : une activité est dite, sans « 0 % ».
+        var working = Find<ProgressBar>(screen).Single(b => b.IsVisible);
+        Assert.True(working.IsIndeterminate);
+        Assert.Equal("Travail", UIElementAutomationPeer.CreatePeerForElement(working).GetName());
+        Assert.Null(UIElementAutomationPeer.CreatePeerForElement(working).GetPattern(PatternInterface.RangeValue));
+        model.ReportWork(60);
+        viewer.UpdateLayout();
+        AssertProgress("Travail", 60);
         model.BackToResults("Rien n'a été changé.");
         Assert.Equal(["Rien n'a été changé."], await SaidAsync());
 
@@ -1321,17 +1450,60 @@ public sealed partial class PagesTests(HiddenMaus maus) : IClassFixture<HiddenMa
         var buttons = Find<Button>(presenter).ToList();
         Assert.True(buttons.Count >= 3, "La carte d'un constat a au moins trois boutons.");
         Assert.All(buttons, b => Assert.Contains(card.Title, UIElementAutomationPeer.CreatePeerForElement(b).GetName(), StringComparison.Ordinal));
+        var ofCard = Find<Expander>(presenter).Single();
+        Assert.Equal(card.DetailsName, UIElementAutomationPeer.CreatePeerForElement(ofCard).GetName());
+        Assert.Equal(card.DetailsName, AutomationProperties.GetName(Assert.IsType<ToggleButton>(ofCard.Template.FindName("HeaderSite", ofCard))));
 
         var details = new Expander { Style = (Style)Application.Current.FindResource("QuietExpander"), Header = Ui.TechnicalDetails, Content = new TextBlock { Text = "Contenu" } };
         details.Measure(new Size(600, 600));
         details.Arrange(new Rect(details.DesiredSize));
         details.UpdateLayout();
         var site = Assert.IsType<ToggleButton>(details.Template.FindName("HeaderSite", details));
+        Assert.Equal(Ui.TechnicalDetails, AutomationProperties.GetName(site));
         Assert.True(site.ActualHeight >= 24, $"La zone à cliquer de « Détails techniques » fait {site.ActualHeight} de haut : moins de 24.");
         var provider = (System.Windows.Automation.Provider.IExpandCollapseProvider)UIElementAutomationPeer.CreatePeerForElement(details).GetPattern(PatternInterface.ExpandCollapse)!;
         Assert.Equal(ExpandCollapseState.Collapsed, provider.ExpandCollapseState);
         details.IsExpanded = true;
         Assert.Equal(ExpandCollapseState.Expanded, provider.ExpandCollapseState);
+        await FinishAsync();
+    });
+
+    /// <summary>L'explication d'un mot technique n'est pas réservée à la souris : elle est aussi sous « Détails techniques », sauf en mode technicien.</summary>
+    [Fact]
+    public Task The_technical_words_of_a_card_are_explained_under_its_details() => maus.RunAsync(async () =>
+    {
+        HiddenMaus.UseMode(technician: false);
+        var (window, model) = HiddenMaus.Open();
+        var card = new FindingViewModel(TestBench.Finding("M06.essai") with { Explanation = "La puce TPM est absente du BIOS.", Advice = "Activez la puce TPM." }, "M06", model);
+        var presenter = new ContentPresenter { Content = card, ContentTemplate = (DataTemplate)window.FindResource("FindingCard") };
+        void Lay()
+        {
+            presenter.Measure(new Size(900, 3000));
+            presenter.Arrange(new Rect(presenter.DesiredSize));
+            presenter.UpdateLayout();
+        }
+
+        Lay();
+        Find<Expander>(presenter).Single().IsExpanded = true;
+        Lay();
+        var words = Find<TextBlock>(presenter).Single(t => BindingOperations.GetBinding(t, TextBlock.TextProperty)?.Path.Path == nameof(FindingViewModel.WordsExplained));
+        Assert.Equal(2, words.Text.Split(Environment.NewLine).Length);
+        Assert.StartsWith("TPM", words.Text, StringComparison.Ordinal);
+        Assert.Contains(Glossary.Explain("BIOS")!, words.Text, StringComparison.Ordinal);
+        Assert.Equal(Visibility.Visible, words.Visibility);
+
+        HiddenMaus.UseMode(technician: true);
+        Assert.Equal(Visibility.Collapsed, words.Visibility);
+        HiddenMaus.UseMode(technician: false);
+        Assert.False(new FindingViewModel(TestBench.Finding("M06.autre") with { Explanation = "Rien de technique." }, "M06", model).HasWordsExplained);
+
+        // Deux mots pour la même chose : une seule ligne.
+        var same = new FindingViewModel(TestBench.Finding("M06.deux") with { Explanation = "Ouvrez les réglages du BIOS/UEFI.", Advice = "Activez la puce TPM." }, "M06", model);
+        var lines = same.WordsExplained.Split(Environment.NewLine);
+        Assert.Equal(2, lines.Length);
+        Assert.StartsWith("BIOS, UEFI", lines[0], StringComparison.Ordinal);
+        Assert.EndsWith(Glossary.Explain("UEFI")!, lines[0], StringComparison.Ordinal);
+        Assert.StartsWith("TPM", lines[1], StringComparison.Ordinal);
         await FinishAsync();
     });
 

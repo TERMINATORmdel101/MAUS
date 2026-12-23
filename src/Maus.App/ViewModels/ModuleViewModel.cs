@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Input;
 using Maus.Core;
+using Maus.Core.Fixes;
 using Maus.Core.Modules.M14Display;
 using Maus.Core.Reporting;
 using static Maus.Core.Localization.Texts;
@@ -161,6 +162,8 @@ public sealed class FindingViewModel
 
     public string UnacknowledgeName => Named(UnacknowledgeLabel);
 
+    public string DetailsName => Named(Ui.TechnicalDetails);
+
     private string Named(string label) => T("{0} : {1}", label, Title);
 
     /// <summary>Le nom d'un bouton qui ouvre une page web, suivi du site et du chemin de la page (sans « https:// »).</summary>
@@ -215,6 +218,11 @@ public sealed class FindingViewModel
         ? T("Identifiant : {0} · module {1} · {2}", finding.Id, ModuleId, category)
         : T("Identifiant : {0} · module {1}", finding.Id, ModuleId);
 
+    /// <summary>Les mots techniques de la carte, expliqués sous « Détails techniques » : la bulle au survol ne sert qu'à la souris.</summary>
+    public string WordsExplained => ShownText.For(Controls.Glossary.WordsIn(Explanation, Advice, Callout))!;
+
+    public bool HasWordsExplained => WordsExplained.Length > 0;
+
     /// <summary>D'où vient le seuil de ce constat : sa source, ou « choisi par MAUS ».</summary>
     public string? ThresholdNote => ThresholdNotes.For(finding.Id);
 
@@ -222,9 +230,15 @@ public sealed class FindingViewModel
 
     /// <summary>
     /// Explication, les adresses web réduites au nom du site (bouton « Ouvrir la page web » pour l'adresse complète) et les modules
-    /// nommés. Un texte lu sur le PC reste exact : l'écran montre la commande telle qu'elle est.
+    /// nommés. Un texte lu sur le PC reste exact : l'écran montre la commande telle qu'elle est. Les noms lus dans le Registre sont
+    /// à part, dans <see cref="RegistryNote"/>.
     /// </summary>
-    public string Explanation => finding.ExplanationHasPcData ? finding.Explanation : ShownText.WithShortLinks(finding.Explanation)!;
+    public string Explanation => finding.ExplanationHasPcData ? finding.Explanation : ShownText.WithShortLinks(AdviceTexts.SplitRegistry(finding.Explanation).Explanation)!;
+
+    /// <summary>« Dans le Registre de Windows : … », pour un technicien : sous « Détails techniques ».</summary>
+    public string? RegistryNote => finding.ExplanationHasPcData ? null : ShownText.WithSignsKept(AdviceTexts.SplitRegistry(finding.Explanation).Registry);
+
+    public bool HasRegistryNote => RegistryNote is not null;
 
     public string? Advice => finding.Advice is null ? null : $"→ {ShownText.WithShortLinks(finding.Advice)}";
 

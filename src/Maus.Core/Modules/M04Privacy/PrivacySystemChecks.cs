@@ -70,7 +70,14 @@ internal static class PrivacySystemChecks
         var title = T("Tâches du programme d'amélioration (CEIP)");
         return Guard(id, title, Diagnostic, () =>
         {
-            var tasks = cim.Query(CeipTasksQuery, TaskSchedulerScope)
+            var rows = cim.Query(CeipTasksQuery, TaskSchedulerScope);
+            if (rows.Count == 0)
+            {
+                // Le dossier n'est dit vide que si Windows donne bien ses autres tâches (même règle qu'au Module 1).
+                cim.QueryNeverEmpty(M01Audit.RiskyChangesAuditModule.AllTasksQuery, TaskSchedulerScope);
+            }
+
+            var tasks = rows
                 .Select(row => (Name: row.GetString("TaskName") ?? string.Empty, State: row.GetInt64("State")))
                 .Where(task => CeipTasks.Contains(task.Name, StringComparer.OrdinalIgnoreCase))
                 .ToList();

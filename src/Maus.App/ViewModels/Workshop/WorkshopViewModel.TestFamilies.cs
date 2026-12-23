@@ -39,6 +39,7 @@ public sealed partial class WorkshopViewModel
     private bool _seriesStopped;
     private double _activeProgress;
     private string _activeStatus = string.Empty;
+    private string _seriesStep = string.Empty;
     private string _outcomeText = string.Empty;
     private TestOutcome _outcome;
     private bool _outcomeHasErrors;
@@ -196,6 +197,23 @@ public sealed partial class WorkshopViewModel
         get => _activeStatus;
         private set => SetProperty(ref _activeStatus, value);
     }
+
+    /// <summary>Le rang et le nom du test en cours dans une série : l'avancement repart de zéro à chaque étape. Vide hors d'une série.</summary>
+    public string SeriesStep
+    {
+        get => _seriesStep;
+        private set
+        {
+            if (SetProperty(ref _seriesStep, value))
+            {
+                OnPropertyChanged(nameof(HasSeriesStep));
+            }
+        }
+    }
+
+    public bool HasSeriesStep => SeriesStep.Length > 0;
+
+    private static string StepText(int rank, int count, string test) => T("Étape {0} sur {1} · {2}", rank, count, test);
 
     public bool HasOutcome => _outcome != TestOutcome.None && !IsTesting;
 
@@ -449,13 +467,16 @@ public sealed partial class WorkshopViewModel
         {
             // Cœurs illisibles : la première partie pose encore sa question, et reste seule.
             SetSeriesRunning(cores is not null);
+            SeriesStep = cores is null ? string.Empty : StepText(1, 2, T("Processeur"));
             if (await RunCpuTestAsync(confirmed: cores is not null) && !_seriesStopped)
             {
+                SeriesStep = cores is null ? string.Empty : StepText(2, 2, T("Cœur par cœur"));
                 await RunCoreTestAsync(CoreDurations[0], confirmed: cores is not null);
             }
         }
         finally
         {
+            SeriesStep = string.Empty;
             SetSeriesRunning(false);
         }
     }
@@ -501,7 +522,7 @@ public sealed partial class WorkshopViewModel
             return;
         }
 
-        var (cpu, ram, vram, disk) = (CpuDuration, RamSize, VramSize, DiskSize);
+        var (cpu, ram, ramDuration, vram, disk) = (CpuDuration, RamSize, RamDuration, VramSize, DiskSize);
         SetSeriesConfirmed(true);
         _seriesStopped = false;
         FullCheckLines.Clear();
@@ -514,6 +535,7 @@ public sealed partial class WorkshopViewModel
             SetSeriesRunning(true);
             CpuDuration = CpuDurations[0];
             RamSize = RamSizes[1];
+            RamDuration = RamDurations[0];
             VramSize = VramSizes[1];
             DiskSize = DiskSizes[0];
             (string Name, Func<Task> Run, Func<string> Status)[] steps =
@@ -527,6 +549,7 @@ public sealed partial class WorkshopViewModel
             {
                 // Un test qui sort sans rien dire ne doit pas garder le verdict du test d'avant.
                 Report(TestOutcome.None);
+                SeriesStep = StepText(outcomes.Count + 1, steps.Length, name);
                 await run();
                 FullCheckLines.Add(T("{0} : {1}", name, status()));
                 outcomes.Add(run == RunVramTestAsync && _noDedicatedGpu ? null : _outcome);
@@ -557,9 +580,12 @@ public sealed partial class WorkshopViewModel
         finally
         {
             FullCheckAt = DateTimeOffset.Now;
+            SeriesStep = string.Empty;
             SetSeriesConfirmed(false);
             SetSeriesRunning(false);
-            (CpuDuration, RamSize, VramSize, DiskSize) = (cpu, ram, vram, disk);
+
+            // Mode technicien coupé pendant le bilan : la durée n'est plus à l'écran, un test de huit heures ne revient pas en cachette.
+            (CpuDuration, RamSize, RamDuration, VramSize, DiskSize) = (cpu, ram, _technicianShown ? ramDuration : RamDurations[0], vram, disk);
 
             // Une seule phrase pour toute la série, même arrêtée.
             SayTestEnd();

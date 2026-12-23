@@ -6,7 +6,7 @@ namespace Maus.Core.Modules.M17Devices;
 
 /// <summary>
 /// Module 17 — Périphériques et pilotes : les appareils que le Gestionnaire de périphériques marque d'un point d'exclamation,
-/// avec leur code d'erreur expliqué et la marche à suivre. Lecture seule ; MAUS n'installe aucun pilote.
+/// avec leur code d'erreur expliqué et la marche à suivre, et les pilotes que Windows refuse. Lecture seule ; MAUS n'installe aucun pilote.
 /// </summary>
 public sealed partial class DevicesModule : IAuditModule
 {
@@ -34,6 +34,9 @@ public sealed partial class DevicesModule : IAuditModule
     {
         ArgumentNullException.ThrowIfNull(context);
 
+        Finding[] driverPolicy = context.Windows.Build is > 0 and < DriverPolicyBuild
+            ? []
+            : [Finding.Guard(DriverPolicyId, DriverPolicyTitle, Category, () => DetectDriverPolicy(context))];
         IReadOnlyList<CimRow> rows;
         try
         {
@@ -41,11 +44,11 @@ public sealed partial class DevicesModule : IAuditModule
         }
         catch (MausAccessDeniedException)
         {
-            return Result(Finding.AdminRequired("M17.devices", T("Périphériques en erreur"), Category));
+            return Result([Finding.AdminRequired("M17.devices", T("Périphériques en erreur"), Category), .. driverPolicy]);
         }
         catch (DataSourceUnavailableException ex)
         {
-            return Result(Finding.Unknown("M17.devices", T("Périphériques en erreur"), T("La liste des périphériques n'a pas pu être lue : {0}", ex.Message), Category));
+            return Result([Finding.Unknown("M17.devices", T("Périphériques en erreur"), T("La liste des périphériques n'a pas pu être lue : {0}", ex.Message), Category), .. driverPolicy]);
         }
 
         var devices = rows
@@ -63,6 +66,8 @@ public sealed partial class DevicesModule : IAuditModule
         {
             findings.Add(unsigned);
         }
+
+        findings.AddRange(driverPolicy);
 
         if (disabled.Count > 0)
         {

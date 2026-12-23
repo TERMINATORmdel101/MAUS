@@ -1,3 +1,4 @@
+using Maus.Core.Modules.M01Audit;
 using Maus.Core.Modules.M04Privacy;
 using Maus.Core.Platform;
 using Maus.Core.Rules;
@@ -493,9 +494,13 @@ public class PrivacyModuleTests
         var disabled = new FakeCim().Answer(CeipTasksQuery, TaskSchedulerScope, Task("Consolidator", 1), Task("UsbCeip", 1));
         Assert.Equal(FindingStatus.Ok, PrivacySystemChecks.CeipTasksState(disabled).Status);
 
-        var absent = PrivacySystemChecks.CeipTasksState(new FakeCim());
+        var absent = PrivacySystemChecks.CeipTasksState(new FakeCim().Answer(RiskyChangesAuditModule.AllTasksQuery, TaskSchedulerScope, Row(("TaskName", "ScheduledDefrag"))));
         Assert.Equal(FindingStatus.Ok, absent.Status);
         Assert.Equal("tâches absentes", absent.Current);
+
+        // Aucune tâche nulle part : Windows n'a pas répondu, rien ne dit que celles-ci sont absentes.
+        var silent = PrivacySystemChecks.CeipTasksState(new FakeCim());
+        Assert.Equal((FindingStatus.Unknown, null), (silent.Status, silent.Current));
     }
 
     [Fact]

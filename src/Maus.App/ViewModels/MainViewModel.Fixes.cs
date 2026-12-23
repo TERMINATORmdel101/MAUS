@@ -57,6 +57,7 @@ public sealed partial class MainViewModel
             Verified = [.. kept.Verified.Select(v => v with { Outcome = v.Outcome with { Title = Today(v.Outcome.Title) }, Message = Today(v.Message) })],
         }));
         _lastApplied = replaced._lastApplied is null ? null : _appliedHere.LastOrDefault();
+        _softwareLaunches.AddRange(replaced._softwareLaunches);
     }
 
     public ObservableCollection<ChangeViewModel> Changes { get; } = [];
@@ -694,7 +695,70 @@ public sealed partial class MainViewModel
         AddToFixReport(ended);
         ForgetRepairResultOnceShown();
         Announce(Announcer.Join(ended.ReplaceLineEndings("\n").Split('\n')));
+        if (outcome.Ran)
+        {
+            await KeepRepairAsync(ended, DateTimeOffset.Now);
+        }
     });
+
+    /// <summary>Les réparations gardées sur ce PC, de la plus ancienne à la plus récente ; vide aussi si leur fichier n'a pas pu être relu.</summary>
+    private IReadOnlyList<Maus.Core.Follow.RepairRun> _repairs = [];
+
+    /// <summary>La lecture de ce fichier, commencée à l'ouverture hors du fil de la fenêtre.</summary>
+    private readonly Task _repairsLoaded;
+
+    private async Task LoadRepairsAsync()
+    {
+        if (_histories.Repairs is { } store && await Task.Run(store.Load) is { Count: > 0 } kept)
+        {
+            ShowRepairs(kept);
+        }
+    }
+
+    /// <summary>
+    /// Garde le résultat, que le redémarrage demandé effacerait de l'écran. Une écriture impossible ne gêne pas la réparation : son résultat
+    /// reste dans le compte rendu, et ici jusqu'à la fermeture de MAUS.
+    /// </summary>
+    private async Task KeepRepairAsync(string message, DateTimeOffset at)
+    {
+        await _repairsLoaded;
+        if (Maus.Core.Follow.RepairRunStore.From(message, at, Maus.Core.Reporting.PrivacyFilter.ForCurrentUser()) is not { } run)
+        {
+            return;
+        }
+
+        IReadOnlyList<Maus.Core.Follow.RepairRun> kept = [.. _repairs.Append(run).TakeLast(Maus.Core.Follow.RepairRunStore.MostRuns)];
+        if (_histories.Repairs is { } store)
+        {
+            try
+            {
+                kept = await Task.Run(() => store.Add(run));
+            }
+            catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException)
+            {
+                Maus.Core.Diagnostics.CrashLog.Write(ex, "réparation de Windows : résultat gardé");
+            }
+        }
+
+        ShowRepairs(kept);
+    }
+
+    private void ShowRepairs(IReadOnlyList<Maus.Core.Follow.RepairRun> runs)
+    {
+        _repairs = runs;
+        OnPropertyChanged(nameof(HasLastRepair));
+        OnPropertyChanged(nameof(LastRepairLabel));
+        OnPropertyChanged(nameof(RepairsText));
+    }
+
+    public bool HasLastRepair => _repairs.Count > 0;
+
+    /// <summary>La date seulement : la réussite ou l'échec se lit dans les messages des outils.</summary>
+    public string LastRepairLabel => HasLastRepair ? T("Dernière réparation de Windows : {0:g}", _repairs[^1].At.LocalDateTime) : string.Empty;
+
+    /// <summary>Les messages des outils : la dernière réparation d'abord, puis les précédentes, datées.</summary>
+    public string RepairsText => Maus.Core.Reporting.ShownText.WithSignsKept(string.Join(Environment.NewLine + Environment.NewLine, _repairs.Reverse().Select((run, i) =>
+        (i == 0 ? string.Empty : T("Réparation du {0:g} :", run.At.LocalDateTime) + Environment.NewLine) + run.Text.ReplaceLineEndings())))!;
 
     /// <summary>
     /// Résultat d'une réparation de Windows que personne n'a encore pu lire : finie pendant des corrections, une annulation ou leur
@@ -791,6 +855,11 @@ public sealed partial class MainViewModel
     /// </summary>
     public Func<CancellationToken, Task<SoftwareListing>> ListSoftwareUpdates { get; init; } = SoftwareListing.ReadHereAsync;
 
+    /// <summary>
+    /// Ouvre la fenêtre de commande où winget met à jour les logiciels choisis, et dit combien lui ont été confiés ; remplaçable pour les tests.
+    /// </summary>
+    internal Func<IReadOnlyList<SoftwareUpdate>, (ToolOutcome Outcome, int Count)> StartSoftwareUpdates { get; set; } = Maus.Core.Modules.M20Software.SoftwareConsole.Upgrade;
+
     /// <summary>« Mettre à jour les logiciels » : liste winget (lecture seule), choix de l'utilisateur, puis console visible.</summary>
     public ICommand UpdateSoftwareCommand => _updateSoftware ??= new AsyncCommand(UpdateSoftwareAsync);
 
@@ -848,13 +917,23 @@ public sealed partial class MainViewModel
             return;
         }
 
-        var outcome = await Task.Run(() => Maus.Core.Modules.M20Software.SoftwareConsole.Upgrade(chosen));
+        var (outcome, count) = await Task.Run(() => StartSoftwareUpdates(chosen));
         var result = outcome.Ran
-            ? Plural(chosen.Count, T("Mise à jour de {0} logiciel lancée dans une fenêtre de commande. Quand elle est terminée, relancez l'audit."), T("Mise à jour de {0} logiciels lancée dans une fenêtre de commande. Quand elle est terminée, relancez l'audit."))
+            ? Plural(count, T("Mise à jour de {0} logiciel lancée dans une fenêtre de commande. Quand elle est terminée, relancez l'audit."), T("Mise à jour de {0} logiciels lancée dans une fenêtre de commande. Quand elle est terminée, relancez l'audit."))
             : outcome.Message ?? T("La fenêtre de commande n'a pas pu s'ouvrir.");
         AddToFixReport(result);
         Announce(Announcer.Join(result));
+        if (outcome.Ran)
+        {
+            _softwareLaunches.Add((DateTimeOffset.Now, count));
+        }
     }
+
+    /// <summary>
+    /// Mises à jour de logiciels lancées depuis l'ouverture de MAUS, pour le rapport : l'heure et le nombre. En mémoire seulement, car winget
+    /// travaille dans sa propre fenêtre et MAUS ne sait pas ce qu'il a fait.
+    /// </summary>
+    private readonly List<(DateTimeOffset At, int Count)> _softwareLaunches = [];
 
     /// <summary>Le résultat, aussi ajouté au compte rendu ; <c>null</c> si la personne a renoncé.</summary>
     private async Task<string?> RestartExplorerAsync()

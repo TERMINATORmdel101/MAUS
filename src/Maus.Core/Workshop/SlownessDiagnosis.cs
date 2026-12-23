@@ -30,6 +30,12 @@ public static class SlownessDiagnosis
     private const int DiskBusyPercent = 80;
     private const int GpuBusyPercent = 90;
 
+    /// <summary>Part d'un seul cœur, et non du processeur entier : un programme qui boucle n'en prend souvent qu'un, soit 6 % du total sur 16.</summary>
+    private const int CoreBusyPercent = 90;
+
+    /// <summary>Relevés des processus à avoir pour nommer un programme : la moitié d'une minute, à un relevé toutes les 2 secondes.</summary>
+    private const int EnoughProcessReadings = 15;
+
     /// <summary>Temps couvert au plus par une mesure : deux fois l'intervalle le plus lent proposé dans les paramètres (5 s).</summary>
     private static readonly TimeSpan MeasureReach = TimeSpan.FromSeconds(10);
 
@@ -37,8 +43,8 @@ public static class SlownessDiagnosis
     private static readonly TimeSpan EnoughToConclude = TimeSpan.FromSeconds(45);
 
     /// <summary>Ces seuils n'ont pas de source publiée : la phrase est affichée avec le résultat (principe 7).</summary>
-    public static string ThresholdNote => T("Seuils de ce diagnostic : processeur {0} %, mémoire {1} %, disque {2} %, carte graphique {3} %. Ils sont choisis par MAUS, sans source publiée.",
-        CpuBusyPercent, MemoryFullPercent, DiskBusyPercent, GpuBusyPercent);
+    public static string ThresholdNote => T("Seuils de ce diagnostic : processeur {0} %, mémoire {1} %, disque {2} %, carte graphique {3} %, un seul programme {4} % d'un cœur dans trois relevés sur quatre. Ils sont choisis par MAUS, sans source publiée.",
+        CpuBusyPercent, MemoryFullPercent, DiskBusyPercent, GpuBusyPercent, CoreBusyPercent);
 
     /// <param name="samples">Mesures de la minute écoulée.</param>
     /// <param name="processes">Processus au moment de l'analyse.</param>
@@ -46,7 +52,12 @@ public static class SlownessDiagnosis
     /// <param name="cpuMaxC">Température maximale du processeur selon son fabricant (catalogue des seuils), si connue.</param>
     /// <param name="folders">Dossiers de Windows ; par défaut ceux de ce PC.</param>
     /// <param name="endedAt">Fin de la minute : dit si elle a été assez mesurée pour conclure (<see cref="IncompleteNote"/>). <c>null</c> : non jugé.</param>
-    public static IReadOnlyList<SlownessCause> Analyze(IReadOnlyCollection<SensorSnapshot> samples, IReadOnlyList<ProcessSample> processes, ProcessCatalog catalog, int? cpuMaxC = null, SystemFolders? folders = null, DateTimeOffset? endedAt = null)
+    /// <param name="processReadings">Tous les relevés des processus de la minute ; <c>null</c> : aucun programme n'est jugé sur un seul cœur.</param>
+    /// <param name="logicalProcessors">Processeurs logiques du PC : la charge de chaque processus est une part de leur total.</param>
+    /// <param name="ownPid">MAUS lui-même, qui ne se cite pas ; son moteur, le même fichier, non plus.</param>
+    /// <param name="services">Services des hôtes de services, une ligne chacun (<see cref="ServiceHosts.Lines"/>). <c>null</c> : rien n'en est dit.</param>
+    public static IReadOnlyList<SlownessCause> Analyze(IReadOnlyCollection<SensorSnapshot> samples, IReadOnlyList<ProcessSample> processes, ProcessCatalog catalog, int? cpuMaxC = null, SystemFolders? folders = null, DateTimeOffset? endedAt = null,
+        IReadOnlyCollection<IReadOnlyList<ProcessSample>>? processReadings = null, int logicalProcessors = 1, int ownPid = 0, IReadOnlyDictionary<(int Pid, DateTime? Start), string>? services = null)
     {
         ArgumentNullException.ThrowIfNull(catalog);
         ArgumentNullException.ThrowIfNull(samples);
@@ -74,6 +85,10 @@ public static class SlownessDiagnosis
 
         // Par programme, pas par processus : un navigateur réparti en vingt processus serait sinon oublié, ou annoncé vingt fois trop petit.
         var programs = ProcessGroups.Of(processes.Where(p => p.Pid != 0));
+
+        // « svchost.exe » ne dit pas lequel : le nom de ses services, s'il a pu être lu. Un hôte de services est toujours seul dans son groupe.
+        string Services(ProcessGroup? top) => top is { Count: 1 } ? ServicesOf(top.Processes[0]) : string.Empty;
+        string ServicesOf(ProcessSample process) => services?.GetValueOrDefault((process.Pid, process.StartTime)) is { } line ? " " + line + "." : string.Empty;
         var topCpu = programs.MaxBy(g => g.CpuPercent);
         if (cpu is >= CpuBusyPercent)
         {
@@ -83,7 +98,7 @@ public static class SlownessDiagnosis
                 var what = catalog.Explain(topCpu.Processes.MaxBy(p => p.CpuPercent)!, folders ?? SystemFolders.Current).What;
                 who = topCpu.Count > 1
                     ? T(" Le plus gourmand : {0} ({1:0} % en {2} processus) — {3}", topCpu.Name, topCpu.CpuPercent, topCpu.Count, what)
-                    : T(" Le plus gourmand : {0} ({1:0} %) — {2}", topCpu.Name, topCpu.CpuPercent, what);
+                    : T(" Le plus gourmand : {0} ({1:0} %) — {2}", topCpu.Name, topCpu.CpuPercent, what) + Services(topCpu);
             }
 
             causes.Add(new(T("Le processeur est très occupé ({0:0} % en moyenne)", cpu), T("Un ou plusieurs programmes utilisent le processeur en continu.") + who, "M12", cpu.Value) { Kind = SlownessKind.Cpu });
@@ -96,7 +111,7 @@ public static class SlownessDiagnosis
             {
                 null => string.Empty,
                 { Count: > 1 } => T(" Le plus gourmand : {0} ({1:0.0} Go en {2} processus).", topMemory.Name, topMemory.PrivateBytes / 1073741824.0, topMemory.Count),
-                _ => T(" Le plus gourmand : {0} ({1:0.0} Go).", topMemory.Name, topMemory.PrivateBytes / 1073741824.0),
+                _ => T(" Le plus gourmand : {0} ({1:0.0} Go).", topMemory.Name, topMemory.PrivateBytes / 1073741824.0) + Services(topMemory),
             };
             causes.Add(new(T("La mémoire vive est presque pleine ({0:0} %)", memory), T("Windows peut alors devoir écrire sur le disque ce qui ne tient plus en mémoire, ce qui ralentit tout.") + who, "M10", memory.Value) { Kind = SlownessKind.Memory });
         }
@@ -106,7 +121,7 @@ public static class SlownessDiagnosis
             var who = programs.MaxBy(g => g.IoBytesPerSecond) switch
             {
                 { IoBytesPerSecond: > 1_000_000, Count: > 1 } top => T(" Celui qui lit et écrit le plus (disque, réseau, cache) : {0} ({1:0.0} Mo/s en {2} processus).", top.Name, top.IoBytesPerSecond / 1_048_576, top.Count),
-                { IoBytesPerSecond: > 1_000_000 } top => T(" Celui qui lit et écrit le plus (disque, réseau, cache) : {0} ({1:0.0} Mo/s).", top.Name, top.IoBytesPerSecond / 1_048_576),
+                { IoBytesPerSecond: > 1_000_000 } top => T(" Celui qui lit et écrit le plus (disque, réseau, cache) : {0} ({1:0.0} Mo/s).", top.Name, top.IoBytesPerSecond / 1_048_576) + Services(top),
                 _ => string.Empty,
             };
             causes.Add((busiest is not null && disks.Count > 1
@@ -136,6 +151,18 @@ public static class SlownessDiagnosis
             causes.Add(Unreadable());
         }
 
+        // Rien de surchargé en tout, mais un programme qui occupe un cœur sans relâche : il est nommé, sans conseil de l'arrêter.
+        if (causes.Count == 0 && BusyOnOneCore(processReadings ?? [], logicalProcessors, ownPid) is { } steady)
+        {
+            var places = folders ?? SystemFolders.Current;
+            // Dit d'abord ce qu'est ce programme, s'il est connu. Un nom de Windows hors de sa place n'est jamais présenté comme normal.
+            var misplaced = ProcessRules.IsMisplacedWindowsName(steady, places, catalog);
+            var what = misplaced || catalog.Find(steady.Name) is not null ? catalog.Explain(steady, places).What + ServicesOf(steady) + " " : string.Empty;
+            causes.Add(new(T("Un programme occupe le processeur presque sans arrêt : {0}", steady.Name),
+                what + T("Dans au moins trois relevés sur quatre, il prenait l'équivalent d'un cœur du processeur, ou plus.")
+                + (misplaced ? string.Empty : " " + T("C'est normal pour un jeu, une analyse antivirus ou un long calcul. S'il ne répond plus, il peut expliquer la lenteur.")), null, 1));
+        }
+
         if (causes.Count == 0 && endedAt is { } end && IncompleteNote(samples, end) is { } incomplete)
         {
             causes.Add(new(T("Mesure trop incomplète pour conclure"),
@@ -150,6 +177,26 @@ public static class SlownessDiagnosis
         }
 
         return causes.OrderByDescending(c => c.Weight).Take(3).ToList();
+    }
+
+    /// <summary>Le programme qui a occupé l'équivalent d'un cœur dans au moins trois relevés sur quatre, le plus constant d'abord ; <c>null</c> : aucun, ou trop peu de relevés.</summary>
+    private static ProcessSample? BusyOnOneCore(IReadOnlyCollection<IReadOnlyList<ProcessSample>> readings, int logicalProcessors, int ownPid)
+    {
+        if (readings.Count < EnoughProcessReadings)
+        {
+            return null;
+        }
+
+        var ownPath = readings.SelectMany(r => r).FirstOrDefault(p => p.Pid == ownPid)?.Path;
+        var busiest = readings.SelectMany(r => r)
+            .Where(p => p.Pid != 0 && p.Pid != ownPid && p.CpuPercent * logicalProcessors >= CoreBusyPercent)
+            .Where(p => ownPath is null || !string.Equals(p.Path, ownPath, StringComparison.OrdinalIgnoreCase))
+            .GroupBy(p => (p.Pid, p.StartTime))
+            .Where(g => g.Count() * 4 >= readings.Count * 3)
+            .OrderByDescending(g => g.Count()).ThenByDescending(g => g.Average(p => p.CpuPercent))
+            .FirstOrDefault();
+        // Un emplacement manqué à un relevé se retrouve dans un autre.
+        return busiest?.FirstOrDefault(p => p.Path is not null) ?? busiest?.First();
     }
 
     /// <summary>Dit que la minute n'a été mesurée qu'en partie ; <c>null</c> si elle l'a été assez pour conclure.</summary>

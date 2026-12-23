@@ -39,6 +39,9 @@ public enum NotCheckedReason
     /// <summary>Le constat dont elle dépend est marqué « voulu » : MAUS ne propose plus ses corrections, un nouvel audit n'y change rien.</summary>
     MarkedWanted,
 
+    /// <summary>Le dernier audit ne la propose pas, et son constat ne dit rien de la valeur qu'elle a écrite : un nouvel audit n'y change rien.</summary>
+    NotSaidByAudit,
+
     /// <summary>Le réglage est dans le profil d'un autre compte : l'audit de ce compte-ci ne le lit pas.</summary>
     OtherAccount,
 
@@ -71,6 +74,9 @@ public static class WindowsUndid
     /// Constats qui donnent plusieurs corrections, dont une porte leur identifiant : sans plan, un écart ne dit pas laquelle est en cause.
     /// </summary>
     internal static readonly IReadOnlySet<string> SharedFindings = new HashSet<string>(StringComparer.Ordinal) { "M01.winlogon" };
+
+    /// <summary>Stratégie d'enregistrement des jeux : posée sans l'app Xbox, retirée dans les autres profils de jeu.</summary>
+    private const string RecordingPolicyId = "M07.gamedvr-policy";
 
     /// <summary>Le dernier audit lancé à la main : comme ailleurs, l'audit de la semaine ne sert pas de base de comparaison.</summary>
     public static AuditSnapshot? LastAudit(IEnumerable<AuditSnapshot> kept)
@@ -114,9 +120,13 @@ public static class WindowsUndid
             var state = kept.Count > 0 ? Judge(kept, lastAudit, plan, accountSid).State
                 : lastAudit is null || fix.Max(w => w.UndoneAt) > lastAudit.At ? FixHoldState.NotInPlace
                 : Judge([.. fix], lastAudit, plan, accountSid).State;
+            var latest = kept.MaxBy(w => w.AppliedOn);
             foreach (var written in fix)
             {
-                states[(written.Session.Id, written.Entry.ChangeId)] = state;
+                // Posée un jour, retirée un autre sous le même identifiant (stratégie d'enregistrement des jeux) : l'une est en place quand l'autre ne l'est plus.
+                var opposite = written.UndoneAt is null && written.Entry.ChangeId == RecordingPolicyId && written.Entry.After is null != latest!.Entry.After is null;
+                states[(written.Session.Id, written.Entry.ChangeId)] = !opposite || state == FixHoldState.NotChecked ? state
+                    : state == FixHoldState.InPlace ? FixHoldState.NotInPlace : FixHoldState.InPlace;
             }
         }
 
@@ -126,15 +136,17 @@ public static class WindowsUndid
     /// <summary>
     /// Vrai si cette correction proposée récrirait la valeur que cette ligne du journal note encore en place : la valeur n'y est donc plus.
     /// L'identifiant ne suffit pas (deux tâches planifiées au nom très proche ont pu se le passer) et n'est pas exigé : sous un autre
-    /// identifiant, le même réglage remis à la même valeur est la même correction.
+    /// identifiant, le même réglage remis à la même valeur est la même correction. La stratégie d'enregistrement des jeux se pose ou se retire
+    /// sous un seul identifiant, selon le profil de jeu : proposer l'inverse n'est pas la refaire.
     /// </summary>
     public static bool WouldRewrite(PlannedChange change, JournalEntry entry)
     {
         ArgumentNullException.ThrowIfNull(change);
         ArgumentNullException.ThrowIfNull(entry);
         var sameId = string.Equals(change.Id, entry.ChangeId, StringComparison.Ordinal);
+        var anyValue = sameId && change.Id != RecordingPolicyId;
         return (sameId || string.Equals(change.ModuleId, entry.ModuleId, StringComparison.Ordinal))
-            && change.Writes.Any(w => w.Key.Identity == entry.Key.Identity && (sameId || SettingValue.AreEquivalent(w.Value, entry.After)));
+            && change.Writes.Any(w => w.Key.Identity == entry.Key.Identity && (anyValue || SettingValue.AreEquivalent(w.Value, entry.After)));
     }
 
     /// <summary>Chaque valeur que le journal note encore en place, avec la date à laquelle la personne l'a annulée depuis une autre séance.</summary>
@@ -200,6 +212,9 @@ public static class WindowsUndid
             {
                 FindingStatus.Unknown => (FixHoldState.NotChecked, NotCheckedReason.ValueNotRead),
 
+                // Conforme tant que l'enregistrement n'est pas interdit, et seulement là : dans tous les profils de jeu, ce constat dit si la valeur est celle de MAUS.
+                _ when id == RecordingPolicyId => (latest.Entry.After is not null == (finding.Status != FindingStatus.Ok) ? FixHoldState.InPlace : FixHoldState.NotInPlace, NotCheckedReason.None),
+
                 // Simple information seulement quand la valeur n'est plus celle de MAUS (sinon le constat est conforme).
                 FindingStatus.Info when id == "M06.visualfx-mode" => (FixHoldState.NotInPlace, NotCheckedReason.None),
 
@@ -208,7 +223,13 @@ public static class WindowsUndid
 
                 // Fonction abandonnée par Microsoft : l'audit ne juge plus ces stratégies sur les nouvelles versions de Windows.
                 FindingStatus.Info when id == "M04.activity-history" && IsActivityHistoryDiscontinued(lastAudit.Build) => (FixHoldState.NotChecked, NotCheckedReason.ValueNotRead),
+
+                // Autre profil de jeu que celui de la correction : l'audit ne juge plus ces deux réglages, simple information quelle que soit leur valeur.
+                FindingStatus.Info when id is "M07.captures" or "M07.controller-button" => NotSaid(latest, finding),
                 FindingStatus.Ok or FindingStatus.Info => (FixHoldState.InPlace, NotCheckedReason.None),
+
+                // Toujours en écart, mais le plan n'a rien à écrire pour ce constat : la valeur de la correction n'en est peut-être pas la raison.
+                _ when plan is not null && !plan.Any(c => string.Equals(c.FindingId ?? c.Id, id, StringComparison.Ordinal)) => NotSaid(latest, finding),
                 _ => StillDeviating(id, values, plan),
             };
         }
@@ -226,6 +247,11 @@ public static class WindowsUndid
             ? (FixHoldState.NotChecked, NotCheckedReason.NeedsNewAudit)
             : (FixHoldState.InPlace, NotCheckedReason.None);
     }
+
+    /// <summary>L'audit ne dit rien de cette valeur. Annulée par la personne depuis une autre séance, la correction n'est alors plus en place.</summary>
+    private static (FixHoldState State, NotCheckedReason Reason) NotSaid(Written latest, SnapshotFinding finding) =>
+        latest.UndoneAt is not null ? (FixHoldState.NotInPlace, NotCheckedReason.None)
+            : (FixHoldState.NotChecked, finding.Acknowledged ? NotCheckedReason.MarkedWanted : NotCheckedReason.NotSaidByAudit);
 
     /// <summary>
     /// Le constat qui a donné cette correction, quand elle ne porte pas son nom : le sien commence par celui du constat, suivi d'un point

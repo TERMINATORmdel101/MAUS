@@ -137,7 +137,7 @@ public sealed partial class MainViewModel
         List<AuditSnapshot> audits = [.. _snapshots];
         if (_lastContext is { } context && _results.Count > 0)
         {
-            var current = AuditSnapshot.From(_results, context.Windows.FullBuild, context.Now);
+            var current = AuditSnapshot.From(_results, context.Windows.FullBuild, context.Now, context.Preferences);
             audits.Add(context.IsElevated ? current : current with { Score = AuditSnapshot.NoScore });
         }
 

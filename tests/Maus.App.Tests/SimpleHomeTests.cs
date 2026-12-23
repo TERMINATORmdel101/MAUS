@@ -671,6 +671,40 @@ public sealed class SimpleHomeTests
         return Task.CompletedTask;
     });
 
+    /// <summary>Une ligne sans aucun bouton mène à son constat ; les autres n'ont pas un bouton de plus, ni le bloc rouge.</summary>
+    [Fact]
+    public void Only_a_line_without_any_button_leads_to_its_finding() => UiThread.Run(() =>
+    {
+        static Finding Point(string id, string title) => TestBench.Finding(id, FindingStatus.Problem, fixable: false) with { Title = title, Severity = Severity.High };
+        Finding[] findings =
+        [
+            Point("M02.bluescreens", "Sans bouton"),
+            Point("M02.disk-errors", "Page web") with { Advice = "Lisez la page https://example.org/aide pour la suite." },
+            Point("M02.minidumps", "Page de Windows") with { SettingsPage = "ms-settings:display" },
+            Point("M06.main", "À relire"),
+        ];
+        var model = new SimpleHomeViewModel();
+        List<string> asked = [];
+        model.SeeFinding = line =>
+        {
+            asked.Add(line.ModuleId + " " + line.FindingId);
+            return Task.CompletedTask;
+        };
+        model.ShowResults(SimpleVerdict.From([new ModuleResult("M02", "Essai", findings, TimeSpan.Zero)], null), string.Empty, Day, estimated: false);
+        Assert.Equal(4, model.DoItYourselfLines.Count);
+
+        var (_, buttons) = Render(model);
+        Assert.DoesNotContain(buttons, b => Equals(b.Content, "Voir le constat"));
+
+        model.DoItYourselfCommand.Execute(null);
+        (_, buttons) = Render(model);
+        var finding = Assert.Single(buttons, b => Equals(b.Content, "Voir le constat"));
+        Assert.Equal("Voir le constat : Sans bouton", AutomationProperties.GetName(finding));
+        finding.Command.Execute(null);
+        Assert.Equal(["M02 M02.bluescreens"], asked);
+        return Task.CompletedTask;
+    });
+
     /// <summary>Après un test sans droits, aucune correction n'est préparée : le bloc du haut garde la phrase du conseil qui dit que MAUS peut faire le changement.</summary>
     [Fact]
     public void A_red_problem_keeps_the_sentence_that_offers_the_fix_after_a_test_without_rights() => UiThread.Run(() =>

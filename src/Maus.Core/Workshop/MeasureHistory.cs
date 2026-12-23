@@ -19,6 +19,9 @@ public static class MeasureHistory
     /// <summary>Erreurs non corrigées d'un disque : gardées par le carnet de santé, pas dans cet historique (voir <see cref="KeyLabel"/>).</summary>
     public const string Errors = "errors";
 
+    /// <summary>Fin du type d'une usure donnée par les compteurs de fiabilité de Windows (constat « M11.disk-…-reliability »).</summary>
+    private const string WindowsWear = "-reliability:" + Wear;
+
     public static bool IsMeasure(string kind) => kind.StartsWith(Prefix, StringComparison.Ordinal);
 
     private static string? KeyLabel(string key) => key switch
@@ -63,13 +66,17 @@ public static class MeasureHistory
     /// </summary>
     public static bool HasCurve(string kind) => kind is not (Prefix + "cpu:" + Temperature or Prefix + "gpu:" + Temperature);
 
-    /// <summary>Libellé de la courbe qui finit par cette mesure, avec le nom de la pièce s'il n'y est pas déjà.</summary>
+    /// <summary>
+    /// Libellé de la courbe qui finit par cette mesure, avec le nom de la pièce s'il n'y est pas déjà. L'usure lue dans les compteurs de
+    /// Windows garde la réserve écrite partout ailleurs, aussi pour une mesure déjà gardée ; celle du journal NVMe n'en a pas besoin.
+    /// </summary>
     public static string Label(BenchmarkEntry last)
     {
         ArgumentNullException.ThrowIfNull(last);
 
         var label = last.Detail ?? last.Kind;
-        return last.Item is { } item && !label.Contains(item, StringComparison.Ordinal) ? label + " · " + item : label;
+        var named = last.Item is { } item && !label.Contains(item, StringComparison.Ordinal) ? label + " · " + item : label;
+        return last.Kind.EndsWith(WindowsWear, StringComparison.Ordinal) ? T("{0}, selon Windows (certains SSD comptent à l'envers)", named) : named;
     }
 
     /// <summary>

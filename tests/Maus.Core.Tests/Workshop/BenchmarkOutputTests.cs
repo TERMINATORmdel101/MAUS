@@ -40,13 +40,15 @@ public sealed class BenchmarkOutputTests : IDisposable
     private string Output(string name) => Path.Combine(_folder, name);
 
     [Theory]
-    [InlineData(false, false, false, null, 0)]
-    [InlineData(false, false, false, "une panne", 4)]
-    [InlineData(false, true, false, "carte perdue", 3)]
-    [InlineData(true, false, false, "trop chaud", 5)]
-    [InlineData(false, false, true, "mesure interrompue", 6)]
-    public void Only_a_lost_card_gives_the_lost_card_code(bool stoppedForSafety, bool deviceLost, bool interrupted, string? error, int code) =>
-        Assert.Equal(code, BenchmarkProgram.ExitCode(stoppedForSafety, deviceLost, interrupted, error));
+    [InlineData(false, false, false, false, null, 0)]
+    [InlineData(false, false, false, false, "une panne", 4)]
+    [InlineData(false, true, false, false, "carte perdue", 3)]
+    [InlineData(true, false, false, false, "trop chaud", 5)]
+    [InlineData(false, false, true, false, "mesure interrompue", 6)]
+    [InlineData(false, false, false, true, "mémoire pleine", 9)]
+    [InlineData(true, false, false, true, "trop chaud après un calcul sans mémoire", 5)]
+    public void Only_a_lost_card_gives_the_lost_card_code(bool stoppedForSafety, bool deviceLost, bool interrupted, bool memoryFull, string? error, int code) =>
+        Assert.Equal(code, BenchmarkProgram.ExitCode(stoppedForSafety, deviceLost, interrupted, memoryFull, error));
 
     /// <summary>Un PC sans carte graphique utilisable a son propre code : les conseils d'une panne de Direct3D ne lui serviraient à rien.</summary>
     [Fact]
@@ -59,6 +61,8 @@ public sealed class BenchmarkOutputTests : IDisposable
         Assert.Equal(4, BenchmarkProgram.StartFailureCode(new InvalidOperationException()));
         Assert.Equal(4, BenchmarkProgram.StartFailureCode(new FileNotFoundException()));
         Assert.Equal(4, BenchmarkProgram.StartFailureCode(new UnauthorizedAccessException()));
+        Assert.Equal(BenchmarkOutcome.MemoryFull, BenchmarkProgram.StartFailureCode(new InsufficientMemoryException()));
+        Assert.Equal(BenchmarkOutcome.MemoryFull, BenchmarkProgram.StartFailureCode(new SharpGen.Runtime.SharpGenException(new SharpGen.Runtime.Result(unchecked((int)0x8007000E)))));
         Assert.Null(BenchmarkProgram.StartFailureCode(new ArgumentException()));
     }
 
@@ -149,6 +153,10 @@ public sealed class BenchmarkOutputTests : IDisposable
         var native = Assert.Throws<SharpGen.Runtime.SharpGenException>(() => new SharpGen.Runtime.Result(unchecked((int)0x8007000E)).CheckError());
         Assert.Equal(Sentence, BenchmarkProgram.FailureText(native));
         Assert.Equal(Sentence, BenchmarkProgram.FailureText(new AggregateException(native)));
+
+        // Le code de sortie suit la même reconnaissance que la phrase.
+        Assert.All(new Exception[] { new InsufficientMemoryException(), new AggregateException(new InsufficientMemoryException()), native, new AggregateException(native) }, e => Assert.True(BenchmarkProgram.IsMemoryFull(e)));
+        Assert.All(new Exception[] { new InvalidOperationException(), new AggregateException(new InvalidOperationException()), new IOException() }, e => Assert.False(BenchmarkProgram.IsMemoryFull(e)));
 
         // Un autre refus de Direct3D (E_INVALIDARG) garde sa phrase.
         var refused = Assert.Throws<SharpGen.Runtime.SharpGenException>(() => new SharpGen.Runtime.Result(unchecked((int)0x80070057)).CheckError());

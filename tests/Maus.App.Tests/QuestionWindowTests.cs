@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using Maus.App.Views;
 
 namespace Maus.App.Tests;
@@ -10,6 +11,11 @@ public sealed class QuestionWindowTests
     private static List<Button> Buttons(DependencyObject parent) =>
         LogicalTreeHelper.GetChildren(parent).OfType<DependencyObject>()
             .SelectMany(child => child is Button button ? [button] : Buttons(child))
+            .ToList();
+
+    private static List<string> Texts(DependencyObject parent) =>
+        LogicalTreeHelper.GetChildren(parent).OfType<DependencyObject>()
+            .SelectMany(child => child is TextBlock text ? [text.Text] : Texts(child))
             .ToList();
 
     [Fact]
@@ -79,6 +85,37 @@ public sealed class QuestionWindowTests
         Assert.True(QuestionWindow.WaitWhile("Titre", "Texte", "Ne pas attendre", () => --left > 0));
 
         Assert.Equal(0, left);
+        return Task.CompletedTask;
+    });
+
+    /// <summary>Le texte d'une erreur se copie par son bouton ou par Ctrl + C, sans fermer la fenêtre ; Entrée et Échap gardent le bouton « OK ».</summary>
+    [Fact]
+    public void The_text_of_an_error_can_be_copied() => UiThread.Run(() =>
+    {
+        List<string> copied = [];
+        var free = true;
+        var window = new QuestionWindow("MAUS — erreur", ["Une erreur.", "Détails enregistrés dans :\nun fichier"], null, QuestionTone.Error, "OK", null, yesIsDefault: true)
+        {
+            Copy = text =>
+            {
+                copied.Add(text);
+                return free;
+            },
+        };
+        var buttons = Buttons(window);
+        var copy = buttons.Single(b => (string)b.Content == "Copier le texte");
+        var ok = buttons.Single(b => (string)b.Content == "OK");
+        Assert.Equal((false, false), (copy.IsDefault, copy.IsCancel));
+        Assert.Equal((true, true), (ok.IsDefault, ok.IsCancel));
+
+        copy.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+        Assert.Equal(["MAUS — erreur\n\nUne erreur.\n\nDétails enregistrés dans :\nun fichier"], copied.Select(t => t.ReplaceLineEndings("\n")));
+        Assert.Contains(Texts(window), t => t.StartsWith("Copié", StringComparison.Ordinal));
+
+        free = false;
+        ApplicationCommands.Copy.Execute(null, window);
+        Assert.Equal(2, copied.Count);
+        Assert.Contains("Le presse-papiers est occupé : réessayez.", Texts(window));
         return Task.CompletedTask;
     });
 

@@ -127,6 +127,17 @@ public sealed class SimpleRow(string title, string why, bool undoable = false, o
 
     public bool HasRecheck => RecheckCommand is not null;
 
+    /// <summary>
+    /// « Voir le constat » : la page Constats, où se trouve « C'est voulu ». Seulement sur une ligne qui n'a aucun autre bouton (un ancien
+    /// plantage, par exemple).
+    /// </summary>
+    public ICommand? SeeFindingCommand { get; init; }
+
+    public bool HasSeeFinding => SeeFindingCommand is not null
+        && !(HasRecheck || HasFix || HasSettingsPage || HasLink || HasCalloutLink || HasUpdatePages);
+
+    public string SeeFindingName => T("Voir le constat : {0}", Title);
+
     private static void OpenLink(Uri? link)
     {
         if (link is not null)
@@ -395,6 +406,9 @@ public sealed class SimpleHomeViewModel : ObservableObject
 
     /// <summary>« Réparer » ou « Optimiser » : droits, test avec droits, puis <see cref="OpenConfirm"/> avec les corrections prêtes.</summary>
     public Func<SimpleFamily, Task>? Prepare { get; set; }
+
+    /// <summary>« Voir le constat » : la page Constats, sur le module de la ligne.</summary>
+    public Func<SimpleLine, Task>? SeeFinding { get; set; }
 
     /// <summary>Applique les lignes cochées de la famille, par le chemin habituel (point de restauration, confirmations du moteur).</summary>
     public Func<SimpleFamily, IReadOnlyList<SimpleRow>, Task>? Apply { get; set; }
@@ -769,7 +783,7 @@ public sealed class SimpleHomeViewModel : ObservableObject
 
     public bool HasDoItYourselfShareText => _doItYourselfShareText is not null;
 
-    /// <summary>Test sans droits alors que des points sont marqués « voulu » : pourquoi ils reviennent dans les listes ; <c>null</c> sinon.</summary>
+    /// <summary>Des points sont marqués « voulu » : combien ne comptent pas, ou, après un test sans droits, pourquoi ils reviennent dans les listes ; <c>null</c> sinon.</summary>
     public string? WantedNote
     {
         get => _wantedNote;
@@ -1148,6 +1162,7 @@ public sealed class SimpleHomeViewModel : ObservableObject
         Finding = line.Finding,
         SeeFixCommand = SeeFixOf(line),
         RecheckCommand = RecheckOf(line),
+        SeeFindingCommand = new AsyncCommand(() => SeeFinding is null ? Task.CompletedTask : SeeFinding(line)),
     };
 
     /// <summary>Le bouton « Voir la correction » d'une ligne que MAUS sait corriger au choix de la personne : il ouvre la page Corrections, rien n'est appliqué.</summary>

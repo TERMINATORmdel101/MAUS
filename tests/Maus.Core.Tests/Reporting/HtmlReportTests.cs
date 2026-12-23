@@ -77,6 +77,54 @@ public class HtmlReportTests
         Assert.DoesNotContain("http", withoutLogo, StringComparison.OrdinalIgnoreCase);
     }
 
+    /// <summary>Ce que MAUS a lancé en plus des corrections : dans l'ordre des heures, avec les mots des outils, et rien si la liste est vide.</summary>
+    [Fact]
+    public void Other_actions_are_listed_by_time_with_the_words_of_the_tools()
+    {
+        const string Title = "Actions lancées avec MAUS, hors corrections";
+        var at = new DateTimeOffset(2026, 9, 25, 9, 0, 0, TimeSpan.Zero);
+        var input = new HtmlReportInput { Privacy = NoNames, After = Report(FindingStatus.Ok, "0") };
+
+        var html = HtmlReport.Build(input with { VisitActions = [new(at.AddHours(1), "Deuxième", "résultat non connu"), new(at, "Première", "DISM : <réussi>\nSFC : fini")] });
+
+        Assert.Contains(Title, html, StringComparison.Ordinal);
+        Assert.Contains("<td>Première</td><td>DISM : &lt;réussi&gt;<br>SFC : fini</td>", html, StringComparison.Ordinal);
+        Assert.True(html.IndexOf("Première", StringComparison.Ordinal) < html.IndexOf("Deuxième", StringComparison.Ordinal));
+        Assert.DoesNotContain(Title, HtmlReport.Build(input), StringComparison.Ordinal);
+
+        // Après les corrections, dont elle se distingue par son titre.
+        var entry = new JournalEntry { ChangeId = "M06.taskview", ModuleId = "M06", ChangeTitle = "Masquer", Key = SettingKey.Registry("HKCU", @"Software\X", "ShowTaskViewButton"), Before = SettingValue.Dword(1), After = SettingValue.Dword(0), State = EntryState.Applied };
+        var session = new JournalSession { Id = "20260925-120000-abcdef", CreatedAt = at, Entries = { entry } };
+        var both = HtmlReport.Build(input with { Session = session, VisitActions = [new(at, "Première", "fini")] });
+        Assert.True(both.IndexOf("Corrections faites", StringComparison.Ordinal) < both.IndexOf(Title, StringComparison.Ordinal));
+    }
+
+    /// <summary>Une action finie après l'audit : ses constats peuvent encore la conseiller, et le document le dit une fois, sans perdre la comparaison.</summary>
+    [Theory]
+    [InlineData(-60, -30, false)]
+    [InlineData(-60, 30, true)]
+    [InlineData(30, 60, true)]
+    public void An_action_after_the_audit_says_that_the_findings_are_older(int first, int last, bool older)
+    {
+        const string Note = "Les constats de ce document datent d&#39;avant la dernière action de cette liste.";
+        var after = Report(FindingStatus.Ok, "0");
+        var input = new HtmlReportInput
+        {
+            Privacy = NoNames,
+            Before = Report(FindingStatus.Improvable, "1"),
+            After = after,
+            VisitActions = [new(after.CreatedAt.AddMinutes(last), "Deuxième", "fini"), new(after.CreatedAt.AddMinutes(first), "Première", "fini")],
+        };
+
+        var html = HtmlReport.Build(input);
+
+        Assert.Equal(older ? 2 : 1, html.Split(Note).Length);
+        Assert.Contains("Ce qui a changé", html, StringComparison.Ordinal);
+
+        // Déjà dit en tête du document quand rien n'a été relu depuis les corrections.
+        Assert.DoesNotContain(Note, HtmlReport.Build(input with { NotReadAgain = true }), StringComparison.Ordinal);
+    }
+
     /// <summary>Le dossier d'un autre compte en fin de valeur : son nom est masqué, « Attendu » garde sa ligne.</summary>
     [Fact]
     public void A_masked_folder_leaves_the_expected_value_on_its_line()
@@ -531,7 +579,10 @@ public class HtmlReportTests
         var html = HtmlReport.Build(new HtmlReportInput { Privacy = NoNames, After = Report(FindingStatus.Problem, "0") });
 
         Assert.Matches(@"<div class=""ring s-\w+"" style=""--p:\d+""><span><b>\d+</b>/100</span></div>", html);
-        Assert.Contains("<span class=\"tag s-problem\" title=\"", html, StringComparison.Ordinal);
+
+        // Le mot est écrit, pas seulement la couleur ; et chaque constat est un titre, pour passer de l'un à l'autre avec un lecteur d'écran.
+        Assert.Contains("<span class=\"counts\"><span class=\"tag s-problem\">Problème : 1</span></span>", html, StringComparison.Ordinal);
+        Assert.Contains("<h3 class=\"t\">Bouton Vue des tâches</h3>", html, StringComparison.Ordinal);
     }
 
     /// <summary>L'audit d'avant tel que MAUS l'a gardé : la même version, à la même heure.</summary>
@@ -568,6 +619,58 @@ public class HtmlReportTests
 
         // Audit de vérification manqué : le résumé gardé ne se compare pas plus que l'audit.
         Assert.Empty(Was(HtmlReport.Build(input with { BeforeSnapshot = Kept(before), NotReadAgain = true })));
+    }
+
+    /// <summary>
+    /// Un module vérifié dans un seul des deux audits manque au compte de l'autre : aucun « avant : N ». Un contrôle seul non lu, ou un module
+    /// décoché dans les deux, ne les retire pas.
+    /// </summary>
+    [Fact]
+    public void The_counts_before_are_only_shown_between_two_audits_that_read_the_same_modules()
+    {
+        var full = Report(FindingStatus.Problem, "1");
+        var partial = full with { Modules = [new ModuleResult("M06", "Interface et effets visuels", [], TimeSpan.Zero, "Délai dépassé (180 s).")] };
+        var oneUnread = full with { Modules = [.. full.Modules, new ModuleResult("M08", "BIOS", [new Finding { Id = "M08.tpm", Title = "TPM", Status = FindingStatus.Unknown, Explanation = "e" }], TimeSpan.Zero)] };
+        static int Was(HtmlReportInput input) => System.Text.RegularExpressions.Regex.Count(HtmlReport.Build(input), "avant : [0-9]+<");
+        HtmlReportInput Input(AuditReport before, AuditReport after) => new() { Privacy = NoNames, Before = before, After = after };
+
+        Assert.Equal(4, Was(Input(full, full)));
+        Assert.Equal(4, Was(Input(full, oneUnread)));
+        Assert.Equal(0, Was(Input(full, partial)));
+        Assert.Equal(0, Was(Input(partial, full)));
+        Assert.Equal(0, Was(new() { Privacy = NoNames, BeforeSnapshot = Kept(partial), After = full }));
+        Assert.Contains("Ce qui a changé", HtmlReport.Build(Input(full, partial)), StringComparison.Ordinal);
+
+        AuditReport Unchosen(string id) => full with { Modules = [.. oneUnread.Modules.Where(m => m.ModuleId != id), new ModuleResult(id, "m", [], TimeSpan.Zero, "Module non choisi pour cet audit.", NotChosen: true)] };
+        Assert.Equal(4, Was(Input(Unchosen("M03"), Unchosen("M03"))));
+        Assert.Equal(4, Was(new() { Privacy = NoNames, BeforeSnapshot = Kept(Unchosen("M03")), After = Unchosen("M03") }));
+        Assert.Equal(0, Was(Input(Unchosen("M06"), Unchosen("M08"))));
+        Assert.Equal(0, Was(Input(oneUnread, Unchosen("M08"))));
+    }
+
+    /// <summary>« Ce qui a changé » ne compte pas un verdict qui suit un choix fait dans MAUS entre les deux audits.</summary>
+    [Fact]
+    public void A_choice_made_between_the_two_audits_is_not_a_change_of_the_pc()
+    {
+        AuditReport With(FindingStatus status, int? profile) => AuditReport.Create(
+            TestContext.Create().WithPreferences(Maus.Core.Preferences.UserPreferences.Default with { GameBarProfile = profile }),
+            [new ModuleResult("M07", "Xbox Game Bar", [new Finding { Id = "M07.captures", Title = "Captures de jeu", Status = status, Explanation = "e" }], TimeSpan.Zero)]);
+        string Html(int? before) => HtmlReport.Build(new HtmlReportInput { Privacy = NoNames, Before = With(FindingStatus.Info, before), After = With(FindingStatus.Improvable, 1) });
+
+        // Le compte des optimisations n'est plus le même : la page le dit, au lieu d'écrire qu'aucun verdict n'a changé.
+        Assert.Contains("Aucun changement relevé sur le PC.", Html(null), StringComparison.Ordinal);
+        Assert.DoesNotContain("Aucun verdict n&#39;a changé", Html(null), StringComparison.Ordinal);
+        Assert.Contains("<td>Captures de jeu</td>", Html(1), StringComparison.Ordinal);
+
+        // Le score a suivi ce choix : celui d'avant ne s'écrit pas dessous.
+        const string Ring = "/100</span></div><div class=\"was\">avant : ";
+        Assert.DoesNotContain(Ring, Html(null), StringComparison.Ordinal);
+        Assert.Contains(Ring, Html(1), StringComparison.Ordinal);
+
+        // Un choix différent qui ne change aucun verdict : la phrase habituelle.
+        var same = HtmlReport.Build(new HtmlReportInput { Privacy = NoNames, Before = With(FindingStatus.Ok, null), After = With(FindingStatus.Ok, 1) });
+        Assert.Contains("Aucun verdict n&#39;a changé", same, StringComparison.Ordinal);
+        Assert.Contains(Ring, same, StringComparison.Ordinal);
     }
 
     /// <summary>Deux scores qui ne mesurent pas la même chose ne se mettent pas l'un sous l'autre ; sans audit d'avant, la page ne change pas.</summary>

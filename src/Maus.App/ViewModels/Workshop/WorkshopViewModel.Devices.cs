@@ -108,9 +108,23 @@ public sealed partial class WorkshopViewModel
     /// <summary>Adresse de la box ; remplaçable pour les tests.</summary>
     internal Func<IPAddress?> ReadGateway { get; init; } = ConnectionTest.DefaultGateway;
 
-    private bool HasBattery { get; } = BatteryProbe.Read().HasBattery;
+    /// <summary>
+    /// Ce PC a-t-il sa propre batterie ? Un onduleur branché en USB n'en est pas une. L'accueil donne sa réponse, qui peut changer après
+    /// un audit (<see cref="RefreshBattery"/>) ; remplaçable pour les tests.
+    /// </summary>
+    internal Func<bool> HasOwnBattery { get; init; } = () => BatteryProbe.Read().HasBattery && !BatteryProbe.LooksLikeUps();
 
-    public bool ShowBatteryTest => ShowDeviceTests && HasBattery;
+    public bool ShowBatteryTest => ShowDeviceTests && HasOwnBattery();
+
+    /// <summary>Un audit vient de dire si ce PC est fixe ou portable : la mesure de l'autonomie et la carte « Batterie » suivent.</summary>
+    internal void RefreshBattery()
+    {
+        OnPropertyChanged(nameof(ShowBatteryTest));
+        if (_shownInventory is { Inventory.Batteries.Count: 0 } shown && Components.Any(c => c.Letter == ComponentCardViewModel.BatteryLetter) != HasOwnBattery())
+        {
+            ShowInventory(shown.Inventory, shown.Limits, shown.Spd, shown.Access);
+        }
+    }
 
     /// <summary>Ligne de la tuile « Écran et périphériques ».</summary>
     public string DeviceStatus

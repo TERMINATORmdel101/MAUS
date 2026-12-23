@@ -80,12 +80,13 @@ public sealed class BenchmarkRunTests : IDisposable
         Assert.Single(BenchmarkHistoryStore.CreateDefault().Load());
     });
 
-    /// <summary>3 = carte perdue, 5 = arrêt de sécurité, 6 = mesure interrompue, 4 = toute autre panne : chacun sa phrase, et ce qui a été mesuré est gardé.</summary>
+    /// <summary>3 = carte perdue, 5 = arrêt de sécurité, 6 = mesure interrompue, 9 = mémoire pleine, 4 = toute autre panne : chacun sa phrase, et ce qui a été mesuré est gardé.</summary>
     [Theory]
     [InlineData(3, "La carte graphique a cessé de répondre pendant le benchmark")]
     [InlineData(4, "Le benchmark s'est arrêté avant la fin. raison de cette passe")]
     [InlineData(5, "raison de cette passe")]
     [InlineData(6, "Le benchmark s'est arrêté avant la fin. raison de cette passe")]
+    [InlineData(9, "Le benchmark s'est arrêté avant la fin. raison de cette passe")]
     public void A_pass_that_stops_says_why_and_keeps_what_was_measured(int code, string start) => UiThread.Run(async () =>
     {
         using var bench = new TestBench();
@@ -96,14 +97,16 @@ public sealed class BenchmarkRunTests : IDisposable
         Assert.False(Assert.Single(BenchmarkHistoryStore.CreateDefault().Load()).Completed);
     });
 
-    /// <summary>PC mis en veille pendant le premier test : aucune passe n'est rendue, et la page dit quand même ce qui s'est passé.</summary>
-    [Fact]
-    public void A_pass_interrupted_before_its_first_result_blames_no_setting() => UiThread.Run(async () =>
+    /// <summary>PC mis en veille ou mémoire pleine pendant le premier test : aucune passe n'est rendue, et la page dit quand même ce qui s'est passé.</summary>
+    [Theory]
+    [InlineData(BenchmarkOutcome.Interrupted)]
+    [InlineData(BenchmarkOutcome.MemoryFull)]
+    public void A_pass_stopped_before_its_first_result_blames_no_setting(int code) => UiThread.Run(async () =>
     {
         using var bench = new TestBench();
-        using var workshop = await RunAsync(bench, () => new BenchmarkOutcome(6));
+        using var workshop = await RunAsync(bench, () => new BenchmarkOutcome(code));
 
-        Assert.Equal("Le benchmark s'est arrêté avant la fin. " + BenchmarkTexts.MeasureInterrupted, workshop.BenchmarkStatus);
+        Assert.Equal("Le benchmark s'est arrêté avant la fin. " + (code == BenchmarkOutcome.MemoryFull ? BenchmarkTexts.MemoryFull : BenchmarkTexts.MeasureInterrupted), workshop.BenchmarkStatus);
         Assert.DoesNotContain("DirectX", workshop.BenchmarkStatus, StringComparison.Ordinal);
         Assert.DoesNotContain("réinstallez", workshop.BenchmarkStatus, StringComparison.Ordinal);
         Assert.False(workshop.HasBenchmark);

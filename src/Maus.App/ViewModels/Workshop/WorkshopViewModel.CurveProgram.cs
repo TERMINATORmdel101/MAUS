@@ -163,6 +163,7 @@ public sealed partial class WorkshopViewModel
             + T("Si vos ventilateurs sont pilotés par un logiciel plutôt que par le BIOS, ce logiciel peut réagir en retard pendant les rafales : pour un test long, préférez une courbe de ventilation réglée dans le BIOS.")
             + (busy.Count > 0 ? Environment.NewLine + Environment.NewLine + T("Programmes qui utilisent le processeur en ce moment : {0}.", string.Join(", ", busy)) : string.Empty)
             + HeavyWarning(CoreMode)
+            + SleepCaveat(total)
             + TemperatureCaveat()
             + Environment.NewLine + Environment.NewLine
             + T("Si le PC gèle ou redémarre, MAUS dira au prochain lancement dans quelle phase et sur quel cœur. Le programme s'arrête à tout moment avec « Arrêter le test ».")

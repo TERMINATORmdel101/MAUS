@@ -240,6 +240,8 @@
                             <controls:RingGauge Value="{Binding Progress}" Thickness="12" Halo="True" Stroke="{DynamicResource MausAccent}" />
                             <controls:RingGauge Value="12" Thickness="12" Track="Transparent" Stroke="{DynamicResource MausAccent}" Opacity="0.5" IsHitTestVisible="False"
                                                 appearance:Motion.Spin="{Binding IsTesting, Mode=OneWay}" />
+                            <!-- Invisible : elle donne l'avancement de l'anneau aux lecteurs d'écran. -->
+                            <ProgressBar AutomationProperties.Name="{x:Static vm:SimpleHomeViewModel.LookingText}" Value="{Binding Progress, Mode=OneWay}" Maximum="100" Opacity="0" IsHitTestVisible="False" Focusable="False" />
                             <TextBlock Text="&#xE7F4;" Style="{StaticResource SimpleGlyph}" FontSize="46" Foreground="{DynamicResource MausAccent}" />
                         </Grid>
                         <ItemsControl Focusable="False" ItemsSource="{Binding CheckSteps}">
@@ -584,6 +586,9 @@
                                                 Visibility="{Binding HasSettingsPage, Converter={StaticResource BoolToVisibility}}" />
                                         <Button Style="{StaticResource SoftButton}" Content="{x:Static app:Ui.OpenWebPage}" AutomationProperties.Name="{Binding OpenLinkName, Mode=OneWay}" ToolTip="{Binding Link, Mode=OneWay}" Command="{Binding OpenLinkCommand}" Margin="0,4,8,0"
                                                 Visibility="{Binding HasLink, Converter={StaticResource BoolToVisibility}}" />
+                                        <!-- Seulement sur les lignes qui n'ont aucun autre bouton. -->
+                                        <Button Style="{StaticResource SoftButton}" Content="{x:Static app:Ui.SeeFinding}" AutomationProperties.Name="{Binding SeeFindingName, Mode=OneWay}" Command="{Binding SeeFindingCommand}" Margin="0,4,8,0"
+                                                Visibility="{Binding HasSeeFinding, Converter={StaticResource BoolToVisibility}}" />
                                         <!-- Après le geste fait dans Windows : MAUS relit ce point seul, et répond dans le bandeau, en haut de la page. -->
                                         <Button Style="{StaticResource SoftButton}" Content="{x:Static vm:SimpleHomeViewModel.RecheckText}" ToolTip="{x:Static vm:SimpleHomeViewModel.RecheckTip}" Command="{Binding RecheckCommand}" AutomationProperties.Name="{Binding RecheckName, Mode=OneWay}"
                                                 Margin="0,4,8,0" Visibility="{Binding HasRecheck, Converter={StaticResource BoolToVisibility}}" />
@@ -734,6 +739,20 @@
                             <controls:RingGauge Value="{Binding Progress}" Thickness="12" Halo="True" Stroke="{DynamicResource MausAccent}" />
                             <controls:RingGauge Value="12" Thickness="12" Track="Transparent" Stroke="{DynamicResource MausAccent}" Opacity="0.5" IsHitTestVisible="False"
                                                 appearance:Motion.Spin="{Binding IsWorking, Mode=OneWay}" />
+                            <!-- Invisible : elle donne l'avancement de l'anneau aux lecteurs d'écran. Tant qu'il n'est pas connu (point de restauration,
+                                 corrections en cours), elle dit une activité, pas « 0 % ». Sans modèle : rien à dessiner ni à animer. -->
+                            <ProgressBar AutomationProperties.Name="{Binding WorkingText, Mode=OneWay}" Value="{Binding Progress, Mode=OneWay}" Maximum="100" Opacity="0" IsHitTestVisible="False" Focusable="False">
+                                <ProgressBar.Style>
+                                    <Style TargetType="ProgressBar">
+                                        <Setter Property="Template" Value="{x:Null}" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding Progress, Mode=OneWay}" Value="0">
+                                                <Setter Property="IsIndeterminate" Value="True" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </ProgressBar.Style>
+                            </ProgressBar>
                             <TextBlock Text="&#xE90F;" Style="{StaticResource SimpleGlyph}" FontSize="46" Foreground="{DynamicResource MausAccent}" />
                         </Grid>
                         <TextBlock Text="{Binding WorkingDetail}" Style="{StaticResource Muted}" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" Margin="0,14,0,0"

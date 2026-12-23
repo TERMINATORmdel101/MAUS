@@ -505,6 +505,22 @@ public class StartupAppsModuleTests
         Assert.DoesNotContain(findings, f => f.Status is FindingStatus.Problem or FindingStatus.Warning);
     }
 
+    /// <summary>Seul un refus de Windows parle des droits : une erreur de lecture du dossier est dite telle quelle.</summary>
+    [Theory]
+    [InlineData("M12.source-user-folder", FakeStartupEnvironment.UserFolder)]
+    [InlineData("M12.source-common-folder", FakeStartupEnvironment.CommonFolder)]
+    public async Task A_startup_folder_read_error_is_not_called_a_refusal(string id, string folder)
+    {
+        var failed = (await Detect(files: new FakeFiles().FailFolder(folder, new IOException("erreur du disque")), elevated: true)).Single(f => f.Id == id);
+        Assert.Equal(FindingStatus.Unknown, failed.Status);
+        Assert.Equal("Lecture impossible : erreur du disque", failed.Explanation);
+        Assert.False(failed.AsksForRights);
+
+        var refused = (await Detect(files: new FakeFiles().FailFolder(folder, new MausAccessDeniedException("refusé")))).Single(f => f.Id == id);
+        Assert.Equal(FindingStatus.Unknown, refused.Status);
+        Assert.True(refused.AsksForRights);
+    }
+
     [Fact]
     public async Task Boot_time_comes_from_event_100_with_slow_apps_from_event_101()
     {

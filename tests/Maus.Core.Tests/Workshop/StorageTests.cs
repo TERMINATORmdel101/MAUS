@@ -399,15 +399,71 @@ public sealed class StorageTests : IDisposable
     [InlineData(@"C:\ProgramData\Microsoft\Windows\CapabilityAccessManager\CapabilityAccessManager.db-wal", "autorisations d'accès")]
     public void Well_known_space_eaters_are_explained(string path, string expected)
     {
-        Assert.Contains(expected, SpaceHints.Describe(path), StringComparison.Ordinal);
+        Assert.Contains(expected, SpaceHints.Describe(path)!.Text, StringComparison.Ordinal);
     }
+
+    /// <summary>La consigne se lit avant l'explication : ne pas toucher, Windows s'en occupe, ou à la personne de voir.</summary>
+    [Theory]
+    [InlineData(@"C:\Windows\WinSxS", "Ne pas toucher.")]
+    [InlineData(@"C:\Windows\Installer", "Ne pas toucher.")]
+    [InlineData(@"C:\Windows\System32\DriverStore", "Ne pas toucher.")]
+    [InlineData(@"C:\System Volume Information", "Ne pas toucher.")]
+    [InlineData(@"C:\pagefile.sys", "Ne pas toucher.")]
+    [InlineData(@"C:\swapfile.sys", "Ne pas toucher.")]
+    [InlineData(@"C:\ProgramData\Microsoft\Windows\CapabilityAccessManager", "Ne pas toucher.")]
+    [InlineData(@"C:\Windows\SoftwareDistribution", "Windows s'en occupe.")]
+    [InlineData(@"C:\Windows.old", "Windows s'en occupe.")]
+    [InlineData(@"C:\Windows\Temp", "Windows s'en occupe.")]
+    [InlineData(@"C:\$Recycle.Bin", "À vous de voir.")]
+    [InlineData(@"C:\Users\Alex\Downloads", "À vous de voir.")]
+    [InlineData(@"D:\SteamLibrary", "À vous de voir.")]
+    [InlineData(@"D:\XboxGames", "À vous de voir.")]
+    [InlineData(@"C:\Users\Alex\OneDrive", "À vous de voir.")]
+    [InlineData(@"C:\hiberfil.sys", "À vous de voir.")]
+    [InlineData(@"C:\Users\Alex\AppData\Local\Google\Chrome\User Data\OptGuideOnDeviceModel", "À vous de voir.")]
+    [InlineData(@"C:\Users\Alex\AppData\Local\Google\Chrome\User Data\OptGuideOnDeviceModel\1.0\weights.bin", "À vous de voir.")]
+    public void Each_known_place_says_first_who_takes_care_of_it(string path, string expected)
+    {
+        var hint = SpaceHints.Describe(path)!;
+
+        Assert.Equal(expected + " " + hint.Text, hint.ToString());
+    }
+
+    /// <summary>La page dit ailleurs de lire ce que Windows propose avant de cocher : ce texte ne promet rien d'autre.</summary>
+    [Fact]
+    public void Temporary_files_are_explained_without_a_promise() =>
+        Assert.DoesNotContain("sans risque", SpaceHints.Describe(@"C:\Windows\Temp")!.Text, StringComparison.Ordinal);
 
     [Fact]
     public void Ordinary_folders_get_no_hint()
     {
         Assert.Null(SpaceHints.Describe(@"C:\Users\Alex\Musique"));
         Assert.Null(SpaceHints.Describe(@"D:\Copie\CapabilityAccessManager"));
+        Assert.Null(SpaceHints.Describe(@"D:\Copie\WinSxS"));
+        Assert.Null(SpaceHints.Describe(@"D:\Copie\OptGuideOnDeviceModel"));
+        Assert.Null(SpaceHints.Describe(@"D:\Modeles\weights.bin"));
     }
+
+    /// <summary>Windows n'entretient pas une copie : le même nom ailleurs ne reçoit ni consigne, ni explication.</summary>
+    [Theory]
+    [InlineData(@"D:\Copie\Windows.old")]
+    [InlineData(@"D:\Copie\SoftwareDistribution")]
+    [InlineData(@"D:\Ancien PC\Windows\SoftwareDistribution")]
+    [InlineData(@"D:\Copie\DriverStore")]
+    [InlineData(@"D:\Ancien PC\Windows\System32\DriverStore")]
+    [InlineData(@"D:\Copie\System Volume Information")]
+    [InlineData(@"D:\Copie\$Recycle.Bin")]
+    [InlineData(@"D:\Copie\pagefile.sys")]
+    [InlineData(@"D:\Copie\swapfile.sys")]
+    [InlineData(@"D:\Copie\hiberfil.sys")]
+    [InlineData(@"D:\Ancien PC\Windows\WinSxS")]
+    [InlineData(@"D:\Ancien PC\Windows\Installer")]
+    [InlineData(@"D:\Ancien PC\Windows\Temp")]
+    [InlineData(@"D:\Ancien PC\Users\Alex\AppData\Local\Temp")]
+    [InlineData(@"D:\Ancien PC\ProgramData\Microsoft\Windows\CapabilityAccessManager")]
+    [InlineData(@"C:\Users\Alex\AppData\Local\Microsoft\OneDrive")]
+    public void The_same_name_elsewhere_gets_no_hint(string path) =>
+        Assert.Null(SpaceHints.Describe(path));
 
     [Fact]
     public void A_very_deep_tree_goes_through_the_engine_channel()

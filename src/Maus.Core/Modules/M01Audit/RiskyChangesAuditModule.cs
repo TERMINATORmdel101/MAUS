@@ -74,9 +74,7 @@ public sealed partial class RiskyChangesAuditModule : IAuditModule
         var bcd = context.IsElevated
             ? BcdEditParser.Parse(await RunAsync(context, "bcdedit.exe", ["/enum", "{current}"], cancellationToken).ConfigureAwait(false))
             : null;
-        var winRe = context.IsElevated
-            ? ReAgentInfoParser.ParseEnabled(await RunAsync(context, "reagentc.exe", ["/info"], cancellationToken).ConfigureAwait(false))
-            : null;
+        var winRe = await ReadRecoveryEnvironmentAsync(context, cancellationToken).ConfigureAwait(false);
         if (bcd is { Count: 0 })
         {
             bcd = null;
@@ -132,7 +130,7 @@ public sealed partial class RiskyChangesAuditModule : IAuditModule
 
         // Démarrage
         findings.Add(Guard(DepCheck, () => DetectDep(context.Cim, bcd)));
-        findings.Add(Guard(DriverSigningCheck, () => DetectDriverSigning(context.Registry, bcd)));
+        findings.Add(Guard(DriverSigningCheck, () => DetectDriverSigning(context.Registry, bcd, context.IsElevated)));
         findings.Add(Guard(TimerCheck, () => DetectTimerTweaks(bcd, context.IsElevated)));
         findings.Add(Guard(SecureBootCheck, () => DetectSecureBoot(context.Registry, _startupMode.Read(), context.Hardware.IsVirtualMachine)));
 
@@ -148,6 +146,7 @@ public sealed partial class RiskyChangesAuditModule : IAuditModule
         findings.Add(Guard(ModifiedImageCheck, () => DetectModifiedImage(context, winRe)));
         findings.Add(Guard(ActivationCheck, () => DetectActivation(context)));
         findings.Add(Guard(ResidualPoliciesCheck, () => DetectResidualPolicies(context.Registry, managed)));
+        findings.Add(Guard(ForcedExtensionsCheck, () => DetectForcedExtensions(context.Registry, managed)));
 
         return findings;
     }
@@ -235,6 +234,11 @@ public sealed partial class RiskyChangesAuditModule : IAuditModule
 
     /// <summary>Un contrôle qui échoue ne doit jamais faire échouer le module : droits manquants ou source absente donnent « indéterminé ».</summary>
     private static Finding Guard(Check check, Func<Finding> detect) => Finding.Guard(check.Id, check.Title, check.Category, detect);
+
+    /// <summary>Environnement de récupération activé ou non ; <c>null</c> sans droits administrateur, ou si la réponse est illisible. Lu aussi par le Module 19.</summary>
+    internal static async Task<bool?> ReadRecoveryEnvironmentAsync(AuditContext context, CancellationToken cancellationToken) => context.IsElevated
+        ? ReAgentInfoParser.ParseEnabled(await RunAsync(context, "reagentc.exe", ["/info"], cancellationToken).ConfigureAwait(false))
+        : null;
 
     private static async Task<string?> RunAsync(AuditContext context, string executable, IReadOnlyList<string> arguments, CancellationToken cancellationToken)
     {

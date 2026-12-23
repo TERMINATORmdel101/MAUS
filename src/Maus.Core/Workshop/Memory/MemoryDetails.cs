@@ -173,7 +173,10 @@ public static class MemoryDetails
                 }
                 else if (clocks.ToCheck)
                 {
-                    notes.Add(T("FCLK, UCLK et tensions : les outils publiés ne sont pas sûrs de la table d'énergie de ce processeur (version 0x{0:X6}), valeurs à vérifier.", clocks.TableVersion));
+                    // Certaines tables ne donnent que les horloges : aucune tension affichée, donc aucune à vérifier.
+                    notes.Add(clocks is { SocVolts: null, VddpVolts: null, VddgIodVolts: null, VddgCcdVolts: null }
+                        ? T("FCLK et UCLK : les outils publiés ne sont pas sûrs de la table d'énergie de ce processeur (version 0x{0:X6}), valeurs à vérifier.", clocks.TableVersion)
+                        : T("FCLK, UCLK et tensions : les outils publiés ne sont pas sûrs de la table d'énergie de ce processeur (version 0x{0:X6}), valeurs à vérifier.", clocks.TableVersion));
                 }
 
                 if (clocks?.UclkAboveMclk == true)

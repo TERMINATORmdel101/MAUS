@@ -466,7 +466,27 @@ public static class SpaceAnalyzer
     }
 }
 
-/// <summary>Explications des dossiers et fichiers volumineux bien connus : ce que c'est, et comment en libérer sans risque.</summary>
+/// <summary>Qui s'occupe d'un dossier ou d'un fichier volumineux bien connu.</summary>
+public enum SpaceCare
+{
+    LeaveAlone,
+    ByWindows,
+    YourChoice,
+}
+
+/// <summary>Ce que MAUS dit d'un dossier ou d'un fichier bien connu : la consigne, puis l'explication.</summary>
+public sealed record SpaceHint(SpaceCare Care, string Text)
+{
+    /// <summary>Le texte affiché, lu d'une traite par un lecteur d'écran.</summary>
+    public override string ToString() => Care switch
+    {
+        SpaceCare.LeaveAlone => T("Ne pas toucher."),
+        SpaceCare.ByWindows => T("Windows s'en occupe."),
+        _ => T("À vous de voir."),
+    } + " " + Text;
+}
+
+/// <summary>Explications des dossiers et fichiers volumineux bien connus : ce que c'est, qui s'en occupe, et comment en libérer.</summary>
 public static class SpaceHints
 {
     /// <summary>
@@ -504,33 +524,48 @@ public static class SpaceHints
             : note;
     }
 
-    public static string? Describe(string path)
+    /// <summary>
+    /// <c>null</c> : dossier ou fichier que MAUS ne connaît pas ; il n'en dit rien. Un nom de Windows ne compte qu'à la place où Windows le
+    /// met : une copie, ou le dossier Windows d'un ancien PC rangé dans un autre dossier, n'est pas entretenue par Windows.
+    /// </summary>
+    public static SpaceHint? Describe(string path)
     {
         ArgumentNullException.ThrowIfNull(path);
 
         // Découpage explicite sur « \ » : le même code tourne dans les tests sous Linux.
         var lower = path.Replace('/', '\\').TrimEnd('\\').ToLowerInvariant();
         var name = lower[(lower.LastIndexOf('\\') + 1)..];
+
+        // Le chemin sans la lettre du lecteur (« \windows\temp ») ; vide pour un chemin d'une autre forme.
+        var place = lower.Length > 2 && lower[1] == ':' ? lower[2..] : "";
         return name switch
         {
-            "hiberfil.sys" => T("Veille prolongée et démarrage rapide de Windows. Il disparaît si la veille prolongée est désactivée (commande « powercfg /h off », au prix du démarrage rapide)."),
-            "pagefile.sys" => T("Fichier d'échange : la réserve de mémoire de Windows. Ne pas le supprimer (voir Module 1)."),
-            "swapfile.sys" => T("Fichier d'échange des applications du Store. Géré par Windows."),
-            "winsxs" when lower.EndsWith(@"\windows\winsxs", StringComparison.Ordinal) => T("Magasin des composants de Windows. Sa taille affichée est exagérée (fichiers partagés). Ne rien supprimer à la main : l'Assistant de stockage le nettoie sans risque."),
-            "softwaredistribution" => T("Cache de Windows Update. Nettoyé par l'Assistant de stockage (fichiers de mise à jour)."),
-            "windows.old" => T("Ancienne version de Windows, gardée 10 jours après une mise à jour pour revenir en arrière. Supprimable par l'Assistant de stockage (« Installations précédentes de Windows »)."),
-            "$recycle.bin" => T("Corbeille. La vider libère cet espace."),
-            "system volume information" => T("Points de restauration et index. Taille réglable dans la Protection du système ; ne pas supprimer à la main."),
-            "temp" when lower.Contains(@"\appdata\local\temp", StringComparison.Ordinal) || lower.EndsWith(@"\windows\temp", StringComparison.Ordinal)
-                => T("Fichiers temporaires. L'Assistant de stockage les supprime sans risque."),
-            "downloads" or "téléchargements" => T("Téléchargements : souvent des installateurs devenus inutiles. À trier vous-même."),
-            "steamapps" or "steamlibrary" => T("Jeux Steam. Désinstallez-les depuis Steam, jamais en supprimant le dossier."),
-            "epic games" or "xboxgames" or "riot games" or "battle.net" or "ubisoft game launcher" or "ea games" => T("Jeux d'un lanceur. Désinstallez-les depuis le lanceur."),
-            "installer" when lower.EndsWith(@"\windows\installer", StringComparison.Ordinal) => T("Copies des programmes installés, nécessaires pour les réparer ou les désinstaller. Ne rien supprimer à la main."),
-            "capabilityaccessmanager" or "capabilityaccessmanager.db-wal" when lower.Contains(@"\programdata\microsoft\windows\capabilityaccessmanager", StringComparison.Ordinal)
-                => T("Base de données de Windows pour les autorisations d'accès des applications. Elle peut devenir très grosse. Ne rien y supprimer, ne pas arrêter son service : installez les mises à jour de Windows."),
-            "driverstore" => T("Réserve des pilotes de Windows. Ne rien supprimer à la main."),
-            "onedrive" => T("Dossier OneDrive : les fichiers « disponibles en ligne seulement » ne prennent pas de place ici."),
+            "hiberfil.sys" when place == @"\hiberfil.sys" => new(SpaceCare.YourChoice, T("Veille prolongée et démarrage rapide de Windows. Il disparaît si la veille prolongée est désactivée (commande « powercfg /h off », au prix du démarrage rapide).")),
+            "pagefile.sys" when place == @"\pagefile.sys" => new(SpaceCare.LeaveAlone, T("Fichier d'échange : la réserve de mémoire de Windows. Ne pas le supprimer (voir Module 1).")),
+            "swapfile.sys" when place == @"\swapfile.sys" => new(SpaceCare.LeaveAlone, T("Fichier d'échange des applications du Store. Géré par Windows.")),
+            "winsxs" when place == @"\windows\winsxs" => new(SpaceCare.LeaveAlone, T("Magasin des composants de Windows. Sa taille affichée est exagérée (fichiers partagés). Ne rien supprimer à la main : l'Assistant de stockage le nettoie sans risque.")),
+            "softwaredistribution" when place == @"\windows\softwaredistribution" => new(SpaceCare.ByWindows, T("Cache de Windows Update. Nettoyé par l'Assistant de stockage (fichiers de mise à jour).")),
+            "windows.old" when place == @"\windows.old" => new(SpaceCare.ByWindows, T("Ancienne version de Windows, gardée 10 jours après une mise à jour pour revenir en arrière. Supprimable par l'Assistant de stockage (« Installations précédentes de Windows »).")),
+            "$recycle.bin" when place == @"\$recycle.bin" => new(SpaceCare.YourChoice, T("Corbeille. La vider libère cet espace.")),
+            "system volume information" when place == @"\system volume information" => new(SpaceCare.LeaveAlone, T("Points de restauration et index. Taille réglable dans la Protection du système ; ne pas supprimer à la main.")),
+            "temp" when place == @"\windows\temp"
+                || (place.StartsWith(@"\users\", StringComparison.Ordinal) && place.Contains(@"\appdata\local\temp", StringComparison.Ordinal))
+                => new(SpaceCare.ByWindows, T("Fichiers temporaires. L'Assistant de stockage de Windows sait les supprimer.")),
+            "downloads" or "téléchargements" => new(SpaceCare.YourChoice, T("Téléchargements : souvent des installateurs devenus inutiles. À trier vous-même.")),
+            "steamapps" or "steamlibrary" => new(SpaceCare.YourChoice, T("Jeux Steam. Désinstallez-les depuis Steam, jamais en supprimant le dossier.")),
+            "epic games" or "xboxgames" or "riot games" or "battle.net" or "ubisoft game launcher" or "ea games" => new(SpaceCare.YourChoice, T("Jeux d'un lanceur. Désinstallez-les depuis le lanceur.")),
+            "installer" when place == @"\windows\installer" => new(SpaceCare.LeaveAlone, T("Copies des programmes installés, nécessaires pour les réparer ou les désinstaller. Ne rien supprimer à la main.")),
+            "capabilityaccessmanager" or "capabilityaccessmanager.db-wal" when place.StartsWith(@"\programdata\microsoft\windows\capabilityaccessmanager", StringComparison.Ordinal)
+                => new(SpaceCare.LeaveAlone, T("Base de données de Windows pour les autorisations d'accès des applications. Elle peut devenir très grosse. Ne rien y supprimer, ne pas arrêter son service : installez les mises à jour de Windows.")),
+            "driverstore" when place == @"\windows\system32\driverstore" => new(SpaceCare.LeaveAlone, T("Réserve des pilotes de Windows. Ne rien supprimer à la main.")),
+
+            // PCWorld, « Don't use Gemini Nano in Chrome? Delete this file, reclaim up to 4GB » (lu le 23/12/2026) : dossier OptGuideOnDeviceModel,
+            // fichier weights.bin, téléchargé de nouveau tant que l'IA sur l'appareil reste activée dans Chrome.
+            "optguideondevicemodel" or "weights.bin" when lower.Contains(@"\google\chrome\user data\optguideondevicemodel", StringComparison.Ordinal)
+                => new(SpaceCare.YourChoice, T("Modèle d'intelligence artificielle de Chrome. Si vous le supprimez, Chrome peut le télécharger de nouveau, tant que l'IA sur l'appareil reste activée dans ses paramètres.")),
+
+            // Sous AppData, « OneDrive » est le dossier du programme, pas celui des fichiers de la personne.
+            "onedrive" when !lower.Contains(@"\appdata\", StringComparison.Ordinal) => new(SpaceCare.YourChoice, T("Dossier OneDrive : les fichiers « disponibles en ligne seulement » ne prennent pas de place ici.")),
             _ => null,
         };
     }

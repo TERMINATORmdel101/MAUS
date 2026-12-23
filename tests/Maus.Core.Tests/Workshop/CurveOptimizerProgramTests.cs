@@ -159,6 +159,16 @@ public class CurveOptimizerProgramTests
         Assert.True(stopped.Duration < TimeSpan.FromSeconds(10));
     }
 
+    /// <summary>Un fil réveillé en retard (PC chargé) trouve un repos déjà fini : sa durée négative faisait passer un cœur sain pour instable.</summary>
+    [Theory]
+    [InlineData(1000, 25)]
+    [InlineData(10, 11)]
+    [InlineData(-1, 0)]
+    [InlineData(-2.4, 0)]
+    [InlineData(-400, 0)]
+    public void A_rest_that_ends_late_never_waits_for_a_negative_time(double left, double expected) =>
+        Assert.Equal(TimeSpan.FromMilliseconds(expected), PinnedCoreWorker.NextNap(TimeSpan.FromMilliseconds(left)));
+
     [Fact]
     public void Bursts_vary_between_five_and_ten_seconds()
     {

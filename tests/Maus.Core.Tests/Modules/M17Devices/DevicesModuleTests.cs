@@ -14,16 +14,16 @@ public class DevicesModuleTests
         ["Present"] = present,
     };
 
-    private static Task<IReadOnlyList<Finding>> Detect(FakeCim cim) =>
-        new DevicesModule().DetectAsync(TestContext.Create(cim: cim), CancellationToken.None);
+    private static Task<IReadOnlyList<Finding>> Detect(FakeCim cim, FakeEventLogs? logs = null, bool elevated = true, WindowsInfo? windows = null) =>
+        new DevicesModule().DetectAsync(TestContext.Create(cim: cim, eventLogs: logs, elevated: elevated, windows: windows), CancellationToken.None);
 
     [Fact]
     public async Task No_device_in_error_is_compliant()
     {
         var findings = await Detect(new FakeCim().Answer(DevicesModule.ProblemQuery));
 
-        var summary = Assert.Single(findings);
-        Assert.Equal(FindingStatus.Ok, summary.Status);
+        Assert.Equal(FindingStatus.Ok, findings.Single(f => f.Id == "M17.devices").Status);
+        Assert.DoesNotContain(findings, f => f.IsDeviation);
     }
 
     [Fact]
@@ -157,7 +157,8 @@ public class DevicesModuleTests
     {
         var findings = await Detect(new FakeCim().Throw(DevicesModule.ProblemQuery, new DataSourceUnavailableException("absent")));
 
-        Assert.Equal(FindingStatus.Unknown, Assert.Single(findings).Status);
+        Assert.All(findings, f => Assert.Equal(FindingStatus.Unknown, f.Status));
+        Assert.Contains(findings, f => f.Id == "M17.devices");
     }
 
     [Theory]
@@ -230,5 +231,174 @@ public class DevicesModuleTests
 
         Assert.Equal(FindingStatus.Ok, (await Detect(signed)).Single(f => f.Id == "M17.unsigned-drivers").Status);
         Assert.DoesNotContain(await Detect(new FakeCim().Answer(DevicesModule.ProblemQuery)), f => f.Id == "M17.unsigned-drivers");
+    }
+
+    private const string Evaluation = "{784C4414-79F4-4C32-A6A5-F0FB42A51D0D}";
+    private const string Enforcement = "{8F9CB695-5D48-48D6-A329-7202B44607E3}";
+
+    private static DateTime Day(int day, int hour = 8) => new(2026, 9, day, hour, 0, 0, DateTimeKind.Local);
+
+    private static FakeEventLogs PolicyEvent(FakeEventLogs logs, int id, string? policy, string file, DateTime when)
+    {
+        var data = new Dictionary<string, string> { ["File Name"] = @"\Device\HarddiskVolume3\Windows\System32\drivers\" + file, ["PolicyID"] = "10.0.0.0" };
+        if (policy is not null)
+        {
+            data["PolicyGUID"] = policy;
+        }
+
+        return logs.Add(DevicesModule.CodeIntegrityLog, "Microsoft-Windows-CodeIntegrity", id, when, data);
+    }
+
+    private static async Task<Finding> DriverPolicy(FakeEventLogs logs, DateTime? boot = null, bool elevated = true)
+    {
+        var cim = new FakeCim().Answer(DevicesModule.ProblemQuery);
+        if (boot is { } started)
+        {
+            cim.Answer(Maus.Core.Workshop.LastRestart.BootQuery, new Dictionary<string, object?> { ["LastBootUpTime"] = started });
+        }
+
+        return (await Detect(cim, logs, elevated)).Single(f => f.Id == "M17.driver-policy");
+    }
+
+    /// <summary>L'identifiant de la règle est reconnu quelle que soit son écriture : casse, accolades.</summary>
+    [Theory]
+    [InlineData(Enforcement)]
+    [InlineData("8f9cb695-5d48-48d6-a329-7202b44607e3")]
+    public async Task A_blocked_driver_is_named_by_its_file_alone(string policy)
+    {
+        var logs = PolicyEvent(PolicyEvent(new FakeEventLogs { Oldest = Day(1) }, 3077, policy, "graveur.sys", Day(20)), 3077, policy, "GRAVEUR.SYS", Day(22));
+
+        var finding = await DriverPolicy(logs);
+
+        Assert.Equal((FindingStatus.Warning, Severity.Medium), (finding.Status, finding.Severity));
+        Assert.Equal("Windows a bloqué : graveur.sys", finding.Current, ignoreCase: true);
+        Assert.Contains("bloqué le 22/09/2026.", finding.Explanation, StringComparison.Ordinal);
+        Assert.DoesNotContain("20/09/2026", finding.Explanation, StringComparison.Ordinal);
+        Assert.DoesNotContain("HarddiskVolume", finding.Explanation, StringComparison.Ordinal);
+        Assert.True(finding.ExplanationHasPcData);
+        Assert.False(finding.Fixable);
+        Assert.Equal("ms-settings:windowsupdate-optionalupdates", finding.SettingsPage);
+    }
+
+    [Fact]
+    public async Task A_driver_only_observed_is_a_small_point_and_a_blocked_one_comes_first()
+    {
+        var observed = PolicyEvent(new FakeEventLogs { Oldest = Day(1) }, 3076, Evaluation, "ancien.sys", Day(21));
+
+        var finding = await DriverPolicy(observed);
+
+        Assert.Equal((FindingStatus.Improvable, Severity.Low), (finding.Status, finding.Severity));
+        Assert.Equal("Windows pourrait bloquer : ancien.sys", finding.Current);
+        Assert.Contains("ancien.sys : encore accepté le 21/09/2026.", finding.Explanation, StringComparison.Ordinal);
+
+        // Observé, puis bloqué : une seule ligne, la date du blocage.
+        PolicyEvent(PolicyEvent(observed, 3077, Enforcement, "ancien.sys", Day(20)), 3076, Evaluation, "autre.sys", Day(22));
+        var both = await DriverPolicy(observed);
+        Assert.Equal(FindingStatus.Warning, both.Status);
+        Assert.Equal("Windows a bloqué : ancien.sys ; Windows pourrait bloquer : autre.sys", both.Current);
+        Assert.EndsWith("ancien.sys : bloqué le 20/09/2026. autre.sys : encore accepté le 22/09/2026.", both.Explanation, StringComparison.Ordinal);
+    }
+
+    /// <summary>Une autre règle de Windows écrit les mêmes numéros, parfois par centaines : elle est écartée sans cacher les bons événements.</summary>
+    [Fact]
+    public async Task Another_policy_is_ignored_and_does_not_hide_the_right_events()
+    {
+        var logs = new FakeEventLogs { Oldest = Day(1) };
+        for (var i = 0; i < 300; i++)
+        {
+            PolicyEvent(logs, 3077, "{11111111-2222-3333-4444-555555555555}", $"autre{i}.dll", Day(23).AddMinutes(i));
+        }
+
+        PolicyEvent(logs, 3077, null, "sans-regle.sys", Day(23));
+        var none = await DriverPolicy(logs, boot: Day(2));
+        Assert.Equal((FindingStatus.Info, "aucun refus noté depuis le 02/09/2026"), (none.Status, none.Current));
+
+        PolicyEvent(logs, 3077, Enforcement, "graveur.sys", Day(20));
+        Assert.Equal("Windows a bloqué : graveur.sys", (await DriverPolicy(logs)).Current);
+    }
+
+    /// <summary>Rien trouvé : une information datée, jamais « conforme ». Sans trace du dernier démarrage, le constat le dit.</summary>
+    [Theory]
+    [InlineData(10, 12, "aucun refus noté depuis le 12/09/2026", false)]
+    [InlineData(23, 12, "non vérifié avant le 23/09/2026", true)]
+    [InlineData(23, null, "aucun refus noté depuis le 23/09/2026", false)]
+    public async Task Nothing_found_is_a_dated_information(int oldest, int? boot, string current, bool partial)
+    {
+        var finding = await DriverPolicy(new FakeEventLogs { Oldest = Day(oldest) }, boot is { } day ? Day(day) : null);
+
+        Assert.Equal((FindingStatus.Info, current, null), (finding.Status, finding.Current, finding.Advice));
+        Assert.Equal(partial, finding.Explanation.Contains("dernier démarrage", StringComparison.Ordinal));
+    }
+
+    /// <summary>Liste pleine d'événements d'une autre règle : rien n'est dit de ce qui précède le dernier événement lu.</summary>
+    [Fact]
+    public async Task A_full_list_only_speaks_from_the_last_event_read()
+    {
+        var logs = new FakeEventLogs { Oldest = Day(1) };
+        for (var i = 0; i <= DevicesModule.MaxDriverPolicyEvents; i++)
+        {
+            PolicyEvent(logs, 3077, "{11111111-2222-3333-4444-555555555555}", "autre.dll", Day(20).AddMinutes(i));
+        }
+
+        Assert.Equal("aucun refus noté depuis le 20/09/2026", (await DriverPolicy(logs)).Current);
+        Assert.Equal("non vérifié avant le 20/09/2026", (await DriverPolicy(logs, boot: Day(2))).Current);
+    }
+
+    /// <summary>Un refus d'avant le dernier redémarrage ne compte plus ; un refus noté depuis compte, même après plus de trente jours.</summary>
+    [Fact]
+    public async Task Only_refusals_since_the_last_restart_count()
+    {
+        var logs = PolicyEvent(new FakeEventLogs { Oldest = Day(1) }, 3077, Enforcement, "graveur.sys", Day(20));
+
+        var before = await DriverPolicy(logs, boot: Day(19));
+        Assert.Equal("Windows a bloqué : graveur.sys", before.Current);
+        Assert.EndsWith("Choisissez ensuite « Redémarrer », puis refaites un audit.", before.Advice, StringComparison.Ordinal);
+        Assert.Equal((FindingStatus.Info, "aucun refus noté depuis le 21/09/2026"), await StatusAndCurrent(logs, Day(21)));
+
+        // L'heure du PC a pu être corrigée juste après le démarrage : un refus noté quelques minutes « avant » lui compte encore.
+        Assert.Equal((FindingStatus.Warning, "Windows a bloqué : graveur.sys"), await StatusAndCurrent(logs, Day(20).AddMinutes(5)));
+
+        var boot = new DateTime(2026, 7, 10, 8, 0, 0, DateTimeKind.Local);
+        var longSession = PolicyEvent(new FakeEventLogs { Oldest = boot.AddDays(-5) }, 3077, Enforcement, "graveur.sys", boot.AddMinutes(1));
+        Assert.Equal((FindingStatus.Warning, "Windows a bloqué : graveur.sys"), await StatusAndCurrent(longSession, boot));
+
+        static async Task<(FindingStatus Status, string? Current)> StatusAndCurrent(FakeEventLogs events, DateTime start) =>
+            await DriverPolicy(events, start) is var finding ? (finding.Status, finding.Current) : default;
+    }
+
+    /// <summary>Avant Windows 11 24H2, la règle n'existe pas : MAUS n'en dit rien.</summary>
+    [Theory]
+    [InlineData("23H2", 22631, false)]
+    [InlineData("24H2", 26100, true)]
+    public async Task The_policy_is_only_described_where_windows_has_it(string version, int build, bool described)
+    {
+        var windows = new WindowsInfo("Windows 11 Pro", "Professional", version, build, 1000);
+        var logs = new FakeEventLogs { Oldest = Day(1) };
+
+        Assert.Equal(described, (await Detect(new FakeCim().Answer(DevicesModule.ProblemQuery), logs, windows: windows)).Any(f => f.Id == "M17.driver-policy"));
+        Assert.Equal(described, (await Detect(new FakeCim().Throw(DevicesModule.ProblemQuery, new DataSourceUnavailableException("absent")), logs, windows: windows)).Any(f => f.Id == "M17.driver-policy"));
+    }
+
+    /// <summary>Date du redémarrage inconnue : trente jours de journal, et le conseil dit que la ligne peut rester.</summary>
+    [Fact]
+    public async Task Without_a_restart_date_the_log_is_read_over_thirty_days_only()
+    {
+        var recent = PolicyEvent(new FakeEventLogs { Oldest = Day(1) }, 3077, Enforcement, "graveur.sys", Day(20));
+        Assert.EndsWith("Cette ligne peut rester jusqu'à 30 jours après la mise à jour.", (await DriverPolicy(recent)).Advice, StringComparison.Ordinal);
+
+        var logs = PolicyEvent(new FakeEventLogs { Oldest = new DateTime(2026, 1, 5) }, 3077, Enforcement, "graveur.sys", new DateTime(2026, 8, 1));
+
+        Assert.Equal("aucun refus noté depuis le 25/08/2026", (await DriverPolicy(logs)).Current);
+    }
+
+    /// <summary>Journal vide ou refusé : « indéterminé ». Une liste des appareils illisible n'enlève pas ce constat.</summary>
+    [Fact]
+    public async Task An_empty_or_refused_log_is_undetermined()
+    {
+        Assert.Equal(FindingStatus.Unknown, (await DriverPolicy(new FakeEventLogs())).Status);
+        Assert.Equal(FindingStatus.Unknown, (await DriverPolicy(new FakeEventLogs().Deny(DevicesModule.CodeIntegrityLog), elevated: false)).Status);
+
+        var unread = await Detect(new FakeCim().Throw(DevicesModule.ProblemQuery, new DataSourceUnavailableException("absent")), new FakeEventLogs { Oldest = Day(1) });
+        Assert.Equal(["M17.devices", "M17.driver-policy"], unread.Select(f => f.Id));
     }
 }

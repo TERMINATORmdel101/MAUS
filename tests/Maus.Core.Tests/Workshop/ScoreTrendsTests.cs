@@ -336,6 +336,17 @@ public class ScoreTrendsTests
         Assert.Equal("Santé d'un disque", MeasureHistory.Label(Wear(1, 0, null, "Santé d'un disque")));
     }
 
+    /// <summary>L'usure donnée par Windows porte sa réserve, même gardée par une version qui ne l'écrivait pas ; le journal NVMe n'en a pas besoin.</summary>
+    [Fact]
+    public void The_wear_counted_by_windows_keeps_its_reserve_on_the_curve()
+    {
+        BenchmarkEntry Kept(string kind) => new(MeasureHistory.Prefix + kind, 100, true, DateTimeOffset.UnixEpoch, "Santé : SSD A", Item: "SSD A");
+
+        Assert.Equal("Santé : SSD A, selon Windows (certains SSD comptent à l'envers)", MeasureHistory.Label(Kept("M11.disk-0-reliability:wear")));
+        Assert.Equal("Santé : SSD A", MeasureHistory.Label(Kept("M11.disk-0-reliability:temperature")));
+        Assert.Equal("Santé : SSD A", MeasureHistory.Label(Kept("M11.disk-0-nvme:wear")));
+    }
+
     [Fact]
     public async Task A_disk_name_that_does_not_come_in_time_is_left_out()
     {

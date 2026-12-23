@@ -130,7 +130,8 @@ public sealed class PowerModule : Fixes.IFixableModule
             findings.Add(EvaluateX3DOptimizer(context.Cim, registry));
         }
 
-        findings.Add(DescribeOemUtilities(oemUtilities, laptopChoice, noAdviceOnAc));
+        // Fixe Ryzen X3D à deux CCD : le même audit ne recommande pas « Meilleures performances », l'utilitaire du fabricant non plus.
+        findings.Add(DescribeOemUtilities(oemUtilities, laptopChoice, noAdviceOnAc || profile == PowerProfile.DesktopX3D));
         findings.Add(DescribeEffectiveMode(effectiveMode));
         findings.Add(DescribeModernStandby(capabilities));
         findings.Add(WakeReport.Detect(context, CallPlatform(_platform.GetWakeArmedDevices), StartupCategory, modernStandby: capabilities?.AoAc));
@@ -488,7 +489,7 @@ public sealed class PowerModule : Fixes.IFixableModule
 
         if (plan.Kind == SchemeKind.UltimatePerformance)
         {
-            explanation += T(" « Performances optimales » est une option experte : gain négligeable par rapport à « Haute performance », que MAUS n'a pas mesuré, et consommation au repos plus élevée.");
+            explanation += T(" « Performances optimales » est une option experte : par rapport à « Haute performance », gain négligeable (MAUS ne l'a pas mesuré) et consommation au repos plus élevée.");
         }
 
         // Mode personnalisé : il peut venir du fabricant du PC ; la correction est proposée sans être pré-cochée (voir Plan), sauf là où

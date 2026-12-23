@@ -185,8 +185,8 @@ public sealed class WindowsUpdateModule : IAuditModule
         findings.Add(lastInstall);
         findings.Add(DetectLastSearch(automaticResults, context.Now));
         findings.Add(defender);
-        findings.Add(DetectOptionalUpdates(search));
-        findings.Add(DetectDriverUpdates(search));
+        findings.Add(DetectOptionalUpdates(search, context.Offline));
+        findings.Add(DetectDriverUpdates(search, context.Offline));
         findings.Add(DetectFailedUpdates(history, search.Updates, context.Now));
         findings.Add(hold);
         findings.Add(latestToggle);
@@ -665,10 +665,7 @@ public sealed class WindowsUpdateModule : IAuditModule
         {
             // Même limite que « Dernière recherche automatique » : au-delà, « aucune » n'est plus un « conforme ».
             var old = offline && (results?.LastSearchSuccess is not { } last || SearchAge(last, now) > MaxSearchAgeDays);
-            if (offline)
-            {
-                explanation += " " + T("Pour cet audit, MAUS n'est pas allé sur Internet : ce résultat vient de la dernière recherche faite par Windows.");
-            }
+            explanation += OfflineNote(offline);
 
             if (old)
             {
@@ -719,12 +716,17 @@ public sealed class WindowsUpdateModule : IAuditModule
         };
     }
 
+    /// <summary>Audit de la semaine, sans Internet : « aucune » ne vaut que pour la dernière recherche de Windows.</summary>
+    private static string OfflineNote(bool offline) => offline
+        ? " " + T("Pour cet audit, MAUS n'est pas allé sur Internet : ce résultat vient de la dernière recherche faite par Windows.")
+        : string.Empty;
+
     /// <summary>
     /// Information seulement, ni blocage ni réglage. Ne dit que ce que Microsoft publie (« Update release cycle for Windows clients »,
     /// https://learn.microsoft.com/windows/deployment/update/release-cycle) : aperçu facultatif sans correctifs de sécurité, en général la quatrième
     /// semaine du mois, pour valider plus tôt ; contenu repris par le correctif de sécurité du mois suivant. Les correctifs de sécurité ne sont pas concernés.
     /// </summary>
-    private static Finding DetectOptionalUpdates(SearchOutcome search)
+    private static Finding DetectOptionalUpdates(SearchOutcome search, bool offline)
     {
         const string id = "M03.optional-updates";
         var title = T("Mises à jour facultatives disponibles");
@@ -744,7 +746,8 @@ public sealed class WindowsUpdateModule : IAuditModule
             Current = optional.Count == 0 ? T("aucune") : T("{0} : {1}", Plural(optional.Count, T("facultative"), T("facultatives")), TitleList(optional)),
             Explanation = T("Microsoft publie, en général la quatrième semaine du mois, un aperçu facultatif sans correctifs de sécurité, qui sert le plus souvent à valider plus tôt "
                 + "le contenu du correctif de sécurité du mois suivant : ce correctif reprend ce contenu. Windows Update peut aussi proposer des pilotes facultatifs : voir le constat sur les pilotes juste après. "
-                + "Les correctifs de sécurité ne sont pas concernés par cette information."),
+                + "Les correctifs de sécurité ne sont pas concernés par cette information.")
+                + OfflineNote(offline && optional.Count == 0),
             Advice = optional.Count == 0
                 ? null
                 : T("Sauf si une mise à jour facultative corrige un problème que vous avez, vous pouvez attendre : pour l'aperçu mensuel, le correctif de sécurité du mois suivant reprend son contenu. "
@@ -762,7 +765,7 @@ public sealed class WindowsUpdateModule : IAuditModule
     /// https://support.microsoft.com/windows/hardware/drivers/automatically-get-recommended-and-updated-hardware-drivers). « Par défaut » : le Module 9 laisse
     /// à l'utilisateur le choix de bloquer ces pilotes, et ce texte ne le contredit pas.
     /// </summary>
-    private static Finding DetectDriverUpdates(SearchOutcome search)
+    private static Finding DetectDriverUpdates(SearchOutcome search, bool offline)
     {
         const string id = "M03.driver-updates";
         var title = T("Mises à jour de pilotes proposées par Windows Update");
@@ -797,7 +800,8 @@ public sealed class WindowsUpdateModule : IAuditModule
             Explanation = T("Windows Update propose parfois des pilotes pour vos périphériques. Les pilotes facultatifs attendent votre choix dans les mises à jour facultatives : "
                 + "Windows indique lui-même qu'ils servent surtout si un périphérique pose un problème précis. Les autres sont installés automatiquement par Windows Update. "
                 + "Un pilote reste un changement qui peut apporter un problème : si un périphérique fonctionne moins bien après une mise à jour, "
-                + "le Gestionnaire de périphériques permet de revenir au pilote précédent (Propriétés > Pilote > Restaurer le pilote)."),
+                + "le Gestionnaire de périphériques permet de revenir au pilote précédent (Propriétés > Pilote > Restaurer le pilote).")
+                + OfflineNote(offline && drivers.Count == 0),
             Advice = optional.Count == 0
                 ? null
                 : T("N'installez un pilote facultatif que si un appareil pose problème ; sinon, par défaut, Windows Update installe de lui-même les pilotes recommandés. "
@@ -1144,6 +1148,9 @@ public sealed class WindowsUpdateModule : IAuditModule
             Status = stale ? FindingStatusExtensions.ForDeviation(Severity.Medium) : FindingStatus.Ok,
             Severity = Severity.Medium,
             Current = T("le {0} ({1})", ShortDate(DateOnly.FromDateTime(lastUtc.ToLocalTime())), Ago(age)),
+
+            // L'âge change tous les jours : la marque suit la date de la recherche, et ne tient plus quand l'âge a doublé depuis.
+            State = new WantedState(lastUtc.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), age, WantedGap.Doubled),
             Expected = T("moins de {0} jours (seuil choisi par MAUS)", MaxSearchAgeDays),
             Explanation = T("Windows cherche seul de nouvelles mises à jour environ une fois par jour. Une dernière recherche réussie "
                 + "vieille de plus de deux semaines (seuil choisi par MAUS) signale sans doute un Windows Update bloqué."),

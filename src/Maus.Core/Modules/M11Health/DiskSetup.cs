@@ -253,7 +253,7 @@ internal static class DiskSetup
         {
             // La fenêtre d'initialisation peut s'ouvrir d'elle-même avec la Gestion des disques :
             // https://learn.microsoft.com/en-us/previous-versions/windows/it-pro/windows-server-2008-R2-and-2008/cc771486(v=ws.10) (lu le 22/12/2026).
-            advice += T(" Si Windows propose d'initialiser le disque dès l'ouverture et qu'il a déjà servi, cliquez sur Annuler.");
+            advice += T(" Si Windows propose d'initialiser le disque dès l'ouverture de cette fenêtre et que ce disque a déjà servi, cliquez sur Annuler.");
         }
 
         if (setups.Contains(Setup.NotInitialized) || setups.Contains(Setup.NoVolume))

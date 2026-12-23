@@ -344,13 +344,13 @@ public static partial class PartsReader
 
 /// <summary>Un constat existant, tel qu'un audit l'a laissé : <c>Current</c> et <c>Expected</c> manquent pour un audit gardé.</summary>
 /// <param name="Acknowledged">Marqué « voulu » par l'utilisateur (montré alors comme une information).</param>
-/// <param name="Reason">Pour un constat non lu, la raison donnée par son module (« Fréquence actuelle de l'écran illisible. ») ; <c>null</c>
+/// <param name="Reason">Pour un constat indéterminé, la raison donnée par son module (« Fréquence actuelle de l'écran illisible. ») ; <c>null</c>
 /// sinon, ou pour un audit gardé, qui ne garde pas les explications.</param>
 public sealed record PartCheck(string Id, string ModuleId, string Title, FindingStatus Status, string? Current = null, string? Expected = null, bool Acknowledged = false, string? Reason = null)
 {
     public static IEnumerable<PartCheck> From(IEnumerable<ModuleResult> results) =>
         results.SelectMany(r => r.Findings.Select(f => new PartCheck(
-            f.Id, r.ModuleId, f.Title, f.Status, f.Current, f.Expected, f.AcknowledgedFrom is not null, f.Status == FindingStatus.Unknown ? f.Explanation : null)));
+            f.Id, r.ModuleId, f.Title, f.Status, f.Current, f.Expected, f.AcknowledgedFrom is not null, f.Status == FindingStatus.Unknown ? f.Reason ?? f.Explanation : null)));
 
     /// <summary>Un audit gardé : l'état seul (ni valeur lue ni explication) ; un constat « voulu » y garde son état d'origine.</summary>
     public static IEnumerable<PartCheck> From(AuditSnapshot snapshot) =>
@@ -366,6 +366,11 @@ public sealed record PartChangeView(PartKind Kind, string Title, string When, st
 /// <summary>Ce que MAUS peut dire d'un changement : seulement ce que disent des constats existants, sans en inventer et sans désigner de coupable.</summary>
 public static class NewPartView
 {
+    /// <summary>Les changements de pièces, pour les repères des courbes du carnet de santé (<see cref="HealthLogMarks"/>).</summary>
+    public static IReadOnlyList<HealthLogEvent> Events(PartsCard? card) => card is null
+        ? []
+        : [.. card.Changes.Select(c => HealthLogMarks.SeenByAudit(c.ReadBefore, c.At, TitleOf(c)))];
+
     public static string KindName(PartKind kind) => kind switch
     {
         PartKind.Screen => T("écrans"),
@@ -395,20 +400,17 @@ public static class NewPartView
 
     private static PartChangeView Describe(PartChange change, IReadOnlyList<PartCheck>? checks, bool gone)
     {
-        var name = Named(change);
+        var title = TitleOf(change);
         if (change.Change == PartChangeKind.NoLongerSeen)
         {
             // Seul un écran s'éteint ou se débranche sans que rien n'ait changé dans le PC.
-            return new(change.Kind, NoLongerSeenTitle(change.Kind, name),
+            return new(change.Kind, title,
                 change.Kind == PartKind.Screen
                     ? T("N'est plus détecté depuis le {0:d}. Débranché, éteint ou retiré : MAUS ne sait pas lequel de ces cas est le bon, et ce n'est pas un problème en soi.", change.At.ToLocalTime())
                     : T("MAUS ne détecte plus cette pièce depuis le {0:d}. Retirée, remplacée ou non reconnue par Windows : MAUS ne sait pas lequel de ces cas est le bon.", change.At.ToLocalTime()),
                 string.Empty, [], false, null);
         }
 
-        var title = change.Change == PartChangeKind.Added
-            ? AddedTitle(change.Kind, name)
-            : T("{0} : {1} au lieu de {2}", name, change.CountNow ?? 0, change.CountBefore ?? 0);
         if (gone)
         {
             return new(change.Kind, title, When(change), string.Empty, [], false, null);
@@ -428,6 +430,13 @@ public static class NewPartView
 
         return T("Relevé le {0:d} : le changement a eu lieu avant cette date, MAUS ne sait pas quand.", change.At.ToLocalTime());
     }
+
+    private static string TitleOf(PartChange change) => change.Change switch
+    {
+        PartChangeKind.NoLongerSeen => NoLongerSeenTitle(change.Kind, Named(change)),
+        PartChangeKind.Added => AddedTitle(change.Kind, Named(change)),
+        _ => T("{0} : {1} au lieu de {2}", Named(change), change.CountNow ?? 0, change.CountBefore ?? 0),
+    };
 
     private static string Named(PartChange change)
     {
@@ -492,10 +501,13 @@ public static class NewPartView
     {
         if (check.Status == FindingStatus.Unknown)
         {
-            // La raison du module quand on l'a : un écran éteint n'est pas un manque de droits.
-            return check.Reason is { Length: > 0 } reason
-                ? T("{0} : non lu à cet audit. {1}", check.Title, reason)
-                : T("{0} : non lu à cet audit (sans droits administrateur ou donnée indisponible).", check.Title);
+            // La raison du module quand on l'a : un écran éteint n'est pas un manque de droits. Une valeur lue en partie est montrée : ce
+            // n'est pas « non lu ». Un audit gardé n'a ni l'une ni l'autre : MAUS ne sait plus si rien n'a été lu, ou seulement une partie.
+            return check.Reason is not { Length: > 0 } reason
+                ? T("{0} : MAUS n'a pas pu conclure à cet audit. Refaites un audit pour voir le détail.", check.Title)
+                : check.Current is { Length: > 0 } partial
+                    ? T("{0} : {1}.", check.Title, partial) + " " + reason
+                    : T("{0} : non lu à cet audit. {1}", check.Title, reason);
         }
 
         // Pilote graphique en information : MAUS n'a pas pu conclure (dernière version inconnue, liste trop ancienne…) ou en connaît une

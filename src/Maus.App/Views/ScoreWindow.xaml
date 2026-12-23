@@ -42,7 +42,9 @@
                                     Background="{Binding Brush, Converter={StaticResource Pastel}}" BorderBrush="{Binding Brush}">
                                 <DockPanel>
                                     <TextBlock DockPanel.Dock="Left" Text="{Binding Points}" Width="44" FontSize="{StaticResource FontSizeLead}" FontWeight="Bold" Foreground="{Binding Brush, Converter={StaticResource Pastel}, ConverterParameter=Ink}" VerticalAlignment="Center" />
-                                    <StackPanel>
+                                    <Button DockPanel.Dock="Right" Style="{StaticResource SoftButton}" Content="{x:Static app:Ui.SeeFinding}" AutomationProperties.Name="{Binding SeeFindingName, Mode=OneWay}" Click="OnSeeFinding" VerticalAlignment="Center" Margin="12,0,0,0"
+                                            Visibility="{Binding HasFinding, Converter={StaticResource BoolToVisibility}}" />
+                                    <StackPanel VerticalAlignment="Center">
                                         <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap" />
                                         <TextBlock Text="{Binding Detail}" FontSize="{StaticResource FontSizeSmall}" Opacity="{DynamicResource MutedOpacity}" TextWrapping="Wrap" />
                                     </StackPanel>

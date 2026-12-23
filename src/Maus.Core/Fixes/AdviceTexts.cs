@@ -53,8 +53,30 @@ public static class AdviceTexts
             ? T(" Ce choix se fait à tout moment sur la page Corrections de MAUS, dans « Autres outils et réglages ».")
             : T(" Ce choix se fait sur la page Corrections de MAUS, une fois l'audit relancé avec les droits administrateur.")) + FromSimpleHome;
 
-    /// <summary>Fin d'explication : les noms des valeurs lues, pour un technicien.</summary>
+    /// <summary>Les noms des valeurs lues, pour un technicien : une phrase que <see cref="SplitRegistry"/> sait mettre à part.</summary>
     public static string InRegistry(params string[] names) => T(" Dans le Registre de Windows : {0}.", string.Join(", ", names));
+
+    /// <summary>
+    /// L'explication, et à part ses phrases de <see cref="InRegistry"/> (null sans elles) : la page Constats les range sous « Détails
+    /// techniques ». Ce qui les suit (PC géré, autre compte) reste avec l'explication.
+    /// </summary>
+    public static (string Explanation, string? Registry) SplitRegistry(string explanation)
+    {
+        ArgumentNullException.ThrowIfNull(explanation);
+        const string Names = "\0";
+        var start = InRegistry(Names).Split(Names)[0];
+        var registry = string.Empty;
+        for (var at = explanation.IndexOf(start, StringComparison.Ordinal); at > 0; at = explanation.IndexOf(start, at, StringComparison.Ordinal))
+        {
+            // Aucun nom de valeur ne contient un point suivi d'une espace : c'est la fin de la phrase.
+            var stop = explanation.IndexOf(". ", at, StringComparison.Ordinal);
+            var end = stop < 0 ? explanation.Length : stop + 1;
+            registry += explanation[at..end];
+            explanation = explanation[..at] + explanation[end..];
+        }
+
+        return (explanation, registry.Length == 0 ? null : registry.TrimStart());
+    }
 
     /// <summary>Marche à suivre pour un réglage que Windows ne change que par une commande. Les guillemets montrent où chacune finit.</summary>
     public static string AdminCommands(params string[] commands) =>

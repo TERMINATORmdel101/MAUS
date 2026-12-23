@@ -79,6 +79,11 @@ public sealed partial class QuestionWindow : Window
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 10, 0, 0) };
         DockPanel.SetDock(buttons, Dock.Bottom);
         text.Children.Add(buttons);
+        if (tone == QuestionTone.Error)
+        {
+            AddCopy(text, buttons, string.Join(Environment.NewLine + Environment.NewLine, [title, .. paragraphs]).ReplaceLineEndings());
+        }
+
         text.Children.Add(new ScrollViewer { Content = body, MaxHeight = Controls.ScreenFit.TextHeight(440), VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
 
         Button main;
@@ -138,6 +143,27 @@ public sealed partial class QuestionWindow : Window
             main.Focus();
             Motion.Enter(root, offset: 12);
         };
+    }
+
+    /// <summary>La copie du texte d'une erreur, noms du PC et de la personne masqués ; remplacée dans les essais, qui ne touchent pas au presse-papiers.</summary>
+    internal Func<string, bool> Copy { get; init; } = text => ClipboardText.TryCopy(text);
+
+    /// <summary>« Copier le texte » et Ctrl + C, pour demander de l'aide sans recopier l'erreur à la main. La fenêtre reste ouverte.</summary>
+    private void AddCopy(DockPanel text, StackPanel buttons, string message)
+    {
+        var status = new TextBlock { TextWrapping = TextWrapping.Wrap, HorizontalAlignment = HorizontalAlignment.Right, Style = TryFindResource("MutedStatusLine") as Style };
+        DockPanel.SetDock(status, Dock.Bottom);
+        text.Children.Add(status);
+        var copy = new Button { Content = Ui.CopyText, Margin = new Thickness(0, 0, 8, 0), Style = TryFindResource("SoftButton") as Style };
+        buttons.Children.Add(copy);
+        copy.Click += (_, _) => CopyNow();
+        CommandBindings.Add(new CommandBinding(ApplicationCommands.Copy, (_, _) => CopyNow()));
+
+        void CopyNow()
+        {
+            status.Text = Copy(message) ? Ui.Copied : ClipboardText.Busy;
+            Announcer.Say(status, status.Text);
+        }
     }
 
     /// <summary>Question : <c>true</c> seulement si l'utilisateur a choisi « oui ».</summary>

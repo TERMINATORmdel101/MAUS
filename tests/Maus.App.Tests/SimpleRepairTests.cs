@@ -327,6 +327,19 @@ public sealed class SimpleRepairTests
         return Task.CompletedTask;
     });
 
+    /// <summary>Un point mis de côté ne compte plus nulle part : le constat rappelle qu'il existe. Sans marque, aucune phrase.</summary>
+    [Fact]
+    public void The_simple_home_recalls_the_points_marked_as_wanted_after_a_test_with_rights() => UiThread.Run(async () =>
+    {
+        using var bench = Bench(new Rights { Open = true });
+        await bench.ViewModel.RunAuditAsync();
+        Assert.Equal("1 constat marqué « voulu » ne compte pas dans ce score.", bench.ViewModel.SimpleHome.WantedNote);
+
+        bench.Results[0] = bench.Results[0] with { Findings = [.. bench.Results[0].Findings.Where(f => f.AcknowledgedFrom is null)] };
+        await bench.ViewModel.RunAuditAsync();
+        Assert.Null(bench.ViewModel.SimpleHome.WantedNote);
+    });
+
     [Fact]
     public void A_family_without_automatic_fix_opens_no_sheet_and_says_maus_cannot_do_it_alone() => UiThread.Run(async () =>
     {

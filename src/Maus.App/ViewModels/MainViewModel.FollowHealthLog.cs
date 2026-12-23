@@ -1,5 +1,7 @@
 using System.Collections.ObjectModel;
 using System.Windows.Input;
+using Maus.App.ViewModels.Workshop;
+using Maus.Core.Fixes;
 using Maus.Core.Follow;
 using static Maus.Core.Localization.Texts;
 
@@ -32,8 +34,18 @@ public sealed partial class MainViewModel
     private ICommand? _addHealthNote;
     private IReadOnlyList<HealthNoteDayChoice> _healthNoteDays = HealthNoteDaysFrom(DateTime.Today);
     private HealthNoteDayChoice? _healthNoteDay;
+    private IReadOnlyList<HealthLogEvent> _healthNoteEvents = [];
+    private ICommand? _openHealthLogSpace;
+
+    /// <summary>Séances de corrections lues par la carte « Avant et après », pour les repères des courbes : aucune lecture de plus ici.</summary>
+    private IReadOnlyList<JournalSession> _healthLogSessions = [];
 
     public ObservableCollection<HealthLogRow> HealthLogRows { get; } = [];
+
+    /// <summary>La place libre a nettement baissé : un bouton ouvre l'analyse du disque, dans l'Atelier.</summary>
+    public bool HasHealthLogLessSpace => HealthLogRows.Any(r => r.LessSpace);
+
+    public ICommand OpenHealthLogSpaceCommand => _openHealthLogSpace ??= Open(WorkshopViewModel.SectionStorage);
 
     /// <summary>Ce qui reste vide dans le carnet, et pourquoi.</summary>
     public ObservableCollection<string> HealthLogNotes { get; } = [];
@@ -81,13 +93,43 @@ public sealed partial class MainViewModel
             HealthLogNotes.Add(note);
         }
 
+        OnPropertyChanged(nameof(HasHealthLogLessSpace));
+        PlaceHealthLogMarks();
         HealthLogLastLine = summary.LastLine;
         HealthLogMessage = !read
             ? T("Le carnet n'a pas pu être relu : rien n'est affiché plutôt qu'un chiffre faux. Le prochain audit repart d'une nouvelle ligne, une copie du fichier abîmé reste à côté.")
             : entries.Count == 0
-                ? T("Le carnet est vide. Il se remplit tout seul à chaque audit : lancez-en un depuis l'accueil. Sans les droits administrateur, MAUS lit peu de chose et la première ligne peut manquer.")
+                ? T("Le carnet est vide. Il se remplit tout seul à chaque audit : lancez-en un depuis l'accueil. Sans les droits administrateur, MAUS y note peu de chose.")
                 : string.Empty;
         await RefreshHealthNotesAsync();
+    }
+
+    /// <summary>
+    /// Pose sur les courbes ce que MAUS sait déjà de daté : notes, corrections, pièces, versions de Windows. Appelée quand l'une de ces
+    /// listes vient d'être lue ; une ligne dont les repères ne changent pas n'est pas redessinée.
+    /// </summary>
+    private void PlaceHealthLogMarks()
+    {
+        if (HealthLogRows.Count == 0)
+        {
+            return;
+        }
+
+        List<HealthLogEvent> events =
+        [
+            .. _healthNoteEvents,
+            .. HealthLogMarks.FromSessions(_healthLogSessions),
+            .. HealthLogMarks.FromWindows(_snapshots),
+            .. NewPartView.Events(_newPartCard),
+        ];
+        for (var i = 0; i < HealthLogRows.Count; i++)
+        {
+            var row = HealthLogMarks.Place(HealthLogRows[i], events);
+            if (row.MarksText != HealthLogRows[i].MarksText)
+            {
+                HealthLogRows[i] = row;
+            }
+        }
     }
 
     // ----- Notes écrites par l'utilisateur (0.8.7.2) -----
@@ -212,6 +254,8 @@ public sealed partial class MainViewModel
                 new AsyncCommand(() => DeleteHealthNoteAsync(note))));
         }
 
+        _healthNoteEvents = [.. notes.Select(n => new HealthLogEvent(n.At, T("Le {0}, noté par vous : {1}", NoteDay(n), n.Text)))];
+        PlaceHealthLogMarks();
         if (!read)
         {
             HealthNoteMessage = T("Les notes du carnet n'ont pas pu être relues pour l'instant : rien n'est affiché à leur place. Si le fichier est abîmé, la prochaine note repart d'un fichier neuf, et une copie de l'ancien reste à côté.");

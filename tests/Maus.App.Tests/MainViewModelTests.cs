@@ -1934,6 +1934,24 @@ public sealed class MainViewModelTests
         Assert.Empty(said);
     });
 
+    /// <summary>« Voir le constat » dans « Pourquoi ce score ? » : la page Constats, sur le module de la ligne. Fermée sans choix, rien ne bouge.</summary>
+    [Fact]
+    public void A_line_of_the_score_leads_to_the_module_of_its_finding() => UiThread.Run(async () =>
+    {
+        using var bench = new TestBench();
+        bench.Results.Add(new("M05", "Alimentation", [TestBench.Finding("M05.a", FindingStatus.Ok)], TimeSpan.Zero));
+        bench.Results.Add(new("M06", "Effets visuels", [TestBench.Finding("M06.a", FindingStatus.Warning)], TimeSpan.Zero));
+        await bench.ViewModel.RunAuditAsync();
+        var tab = bench.ViewModel.SelectedTab;
+
+        bench.ViewModel.ShowFindingOfScore(null);
+        Assert.Equal(tab, bench.ViewModel.SelectedTab);
+
+        bench.ViewModel.ShowFindingOfScore("M06.a");
+        Assert.Equal(MainViewModel.TabFindings, bench.ViewModel.SelectedTab);
+        Assert.Equal("M06", bench.ViewModel.SelectedModule?.Id);
+    });
+
     [Fact]
     public void The_end_of_a_software_update_is_said_once_but_not_before_the_choice() => UiThread.Run(async () =>
     {
@@ -2609,6 +2627,28 @@ public sealed class MainViewModelTests
         Assert.True(Assert.Single(bench.ViewModel.Changes).HasComeBack);
     });
 
+    /// <summary>Verrou posé, puis autre profil de jeu : le plan propose de le retirer. Ce n'est pas une correction revenue, « Recocher » ne la prend pas.</summary>
+    [Fact]
+    public void A_change_that_removes_what_was_written_has_not_come_back() => UiThread.Run(async () =>
+    {
+        const string Id = "M07.gamedvr-policy";
+        var key = SettingKey.Registry("HKLM", @"SOFTWARE\Policies\Microsoft\Windows\GameDVR", "AllowGameDVR");
+        using var bench = Audited(TestBench.Change(Id, recommended: false) with { ModuleId = "M07", Writes = [new SettingWrite(key, null)] });
+        bench.Results[0] = new("M07", "Game Bar", [TestBench.Finding(Id)], TimeSpan.Zero);
+        bench.Sessions.Add(new JournalSession
+        {
+            Id = "matin",
+            CreatedAt = DateTimeOffset.Now.AddDays(-1),
+            Entries = [new JournalEntry { ChangeId = Id, ModuleId = "M07", ChangeTitle = "Verrou", Key = key, After = SettingValue.Dword(0), State = EntryState.Applied }],
+        });
+
+        await bench.ViewModel.RunAuditAsync();
+
+        Assert.False(Assert.Single(bench.ViewModel.Changes).HasComeBack);
+        Assert.False(bench.ViewModel.HasComeBackChanges);
+        Assert.Equal("en place", bench.ViewModel.Sessions.Single().Changes.Single().State);
+    });
+
     /// <summary>L'identifiant d'une tâche planifiée peut passer à une autre au nom très proche : rien n'est dit d'elle, et rien n'est coché pour elle.</summary>
     [Fact]
     public void A_fix_that_takes_the_name_of_another_gets_neither_its_history_nor_its_checkbox() => UiThread.Run(async () =>
@@ -2693,6 +2733,26 @@ public sealed class MainViewModelTests
         await ChooseAsync(null, captures.AsChoice());
         Assert.False(Ticked("M07.captures"));
         Assert.True(Ticked("M07.autre"));
+    });
+
+    /// <summary>Profil de jeu choisi entre deux audits : le constat qu'il change n'est pas compté comme aggravé.</summary>
+    [Fact]
+    public void A_profile_chosen_between_two_audits_is_kept_with_them_and_worsens_nothing() => UiThread.Run(async () =>
+    {
+        using var bench = new TestBench();
+        bench.Results.Add(new("M07", "Game Bar", [TestBench.Finding("M07.captures", FindingStatus.Info)], TimeSpan.Zero));
+        var vm = bench.ViewModel;
+        await vm.RunAuditAsync();
+
+        bench.Results[0] = new("M07", "Game Bar", [TestBench.Finding("M07.captures")], TimeSpan.Zero);
+        vm.GameBarChoice = vm.GameBarOptions.First(o => o.Value == 1);
+        await Until(() => bench.Store.Load().GameBarProfile == 1 && vm.StatusText.StartsWith("Choix enregistré", StringComparison.Ordinal));
+        await vm.RunAuditAsync();
+
+        Assert.Equal([0, 1], bench.KeptSnapshots.Select(s => s.GameProfile));
+        Assert.Equal([FindingStatus.Info, FindingStatus.Improvable], bench.KeptSnapshots.Select(s => s.Findings.Single().Status));
+        Assert.True(vm.HasComparison);
+        Assert.Empty(vm.AuditChanges);
     });
 
     /// <summary>
@@ -2978,6 +3038,55 @@ public sealed class MainViewModelTests
         bench.ViewModel.ApplyFindingSearch();
 
         Assert.Equal("M01.uac", bench.ViewModel.PriorityFindings.Single().Id);
+    });
+
+    /// <summary>Le focus reste dans le champ : une liste devenue vide se dit au lecteur d'écran, une seule fois, et avec la phrase de l'écran.</summary>
+    [Fact]
+    public void A_search_or_a_filter_that_empties_the_list_is_said_once() => UiThread.Run(async () =>
+    {
+        using var bench = Audited();
+        var model = bench.ViewModel;
+        bench.Results.Clear();
+        bench.Results.Add(new(
+            "M01",
+            "Essai",
+            [
+                TestBench.Finding("M01.defender", FindingStatus.Ok) with { Title = "Antivirus actif" },
+                TestBench.Finding("M01.uac", FindingStatus.Warning) with { Title = "Contrôle de compte" },
+            ],
+            TimeSpan.Zero));
+        await model.RunAuditAsync();
+        model.SelectedTab = MainViewModel.TabFindings;
+        var said = Announcements(model);
+        void Search(string text)
+        {
+            model.FindingSearch = text;
+            model.ApplyFindingSearch();
+        }
+
+        Search("introuvable");
+        Search("introuvables");
+        Assert.Equal([Ui.FindingSearchEmpty], said);
+        Assert.False(model.FilterHidesAll);
+
+        // Un constat conforme répond : la page montre quelque chose, aucun filtre n'est en cause.
+        said.Clear();
+        Search("antivirus");
+        Assert.Empty(said);
+        Assert.False(model.FilterHidesAll);
+
+        // Le filtre cache le seul constat trouvé : ce n'est pas la recherche qui échoue.
+        Search("compte");
+        model.FindingFilterChoice = model.FindingFilterOptions.Single(o => o.Value == FindingFilter.RedOnly);
+        Assert.Equal([Ui.FilterHidesAll], said);
+        Assert.True(model.FilterHidesAll);
+        Assert.False(model.FindingSearchFindsNothing);
+
+        // Une autre page remet la recherche et les filtres à zéro : rien à dire de la page des constats.
+        said.Clear();
+        model.SelectedTab = MainViewModel.TabHome;
+        Search("introuvable");
+        Assert.Empty(said);
     });
 
     [Fact]
@@ -3425,6 +3534,26 @@ public sealed class MainViewModelTests
         Assert.Equal(LaptopPowerChoice.Battery, choices.Load().LaptopPower);
     });
 
+    /// <summary>« Plus tard » vaut pour cette ouverture de MAUS : la fenêtre recréée dans une autre langue ne repose pas la question du portable.</summary>
+    [Fact]
+    public void The_laptop_question_is_not_asked_again_after_a_change_of_language() => WithoutReminder(async () =>
+    {
+        using var bench = new TestBench();
+        bench.Snapshot = bench.Snapshot with { Hardware = new Maus.Core.Hardware.HardwareProfile { FormFactor = Maus.Core.Hardware.FormFactor.Laptop } };
+        await bench.ViewModel.RunAuditAsync();
+        Assert.Equal(1, bench.LaptopQuestions);
+
+        var next = bench.Reopen(laptopChoice: LaptopPowerChoice.Battery);
+        next.KeepMoreToolsOf(bench.ViewModel);
+        await next.RunAuditAsync();
+        Assert.Equal(LaptopPowerChoice.NotChosen, next.LaptopChoice.Value);
+
+        // MAUS rouvert : la question revient.
+        var reopened = bench.Reopen(laptopChoice: LaptopPowerChoice.Battery);
+        await reopened.RunAuditAsync();
+        Assert.Equal(LaptopPowerChoice.Battery, reopened.LaptopChoice.Value);
+    });
+
     /// <summary>Ryzen X3D à deux groupes de cœurs : le Module 5 ne recommande aucun mode sur secteur ; ni la question, ni la liste ne disent le contraire.</summary>
     [Theory]
     [InlineData("AMD Ryzen 9 9955HX3D 16-Core Processor", true)]
@@ -3544,6 +3673,50 @@ public sealed class MainViewModelTests
         Assert.False(bench.ViewModel.IsBusyForLanguageChange);
     });
 
+    /// <summary>Relevé demandé, mais PresentMon démarre encore : le relevé partirait dans une fenêtre déjà fermée.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void The_language_waits_while_a_recording_gets_ready(bool closed) => UiThread.Run(async () =>
+    {
+        using var bench = new TestBench();
+        bench.Fake.Answers["SampleSensorsAsync"] = _ => new TaskCompletionSource<SensorReading>().Task;
+        bench.Fake.Answers["ReadFramesAsync"] = _ => new FrameReading(null, true);
+        bench.Fake.Answers["StopFramesAsync"] = _ => Task.FromResult<Maus.Core.Workshop.FrameSummary?>(null);
+        var started = new TaskCompletionSource<bool>();
+        bench.Fake.Answers["StartFramesAsync"] = _ => started.Task;
+        using var onDemand = new OnDemandMausEngine(bench.Engine, _ => Task.FromResult(new ElevatedEngineSession(bench.Engine, () => false)));
+        EngineHost.Current = onDemand;
+        await onDemand.EnsureElevatedAsync(CancellationToken.None);
+        var workshop = bench.ViewModel.Workshop;
+
+        workshop.StartSessionCommand.Execute(null);
+        await Until(() => bench.Fake.Calls.Contains("StartFramesAsync"));
+        Assert.False(workshop.IsRecording);
+        Assert.True(bench.ViewModel.IsBusyForLanguageChange);
+        Assert.Contains("vous n'aurez pas son bilan", Assert.Single(bench.ViewModel.ClosingQuestions(windowsIsEnding: false)), StringComparison.Ordinal);
+        Assert.Empty(bench.ViewModel.ClosingQuestions(windowsIsEnding: true));
+
+        if (closed)
+        {
+            // Fermée quand même : le relevé ne commence pas, et PresentMon est arrêté.
+            workshop.Stop();
+            started.SetResult(true);
+            await Until(() => bench.Fake.Calls.Contains("StopFramesAsync"));
+            Assert.False(workshop.IsRecording);
+        }
+        else
+        {
+            started.SetResult(true);
+            await Until(() => workshop.IsRecording);
+            Assert.True(bench.ViewModel.IsBusyForLanguageChange);
+            workshop.StopSessionCommand.Execute(null);
+        }
+
+        await Until(() => !bench.ViewModel.IsBusyForLanguageChange);
+        Assert.Empty(bench.ViewModel.ClosingQuestions(windowsIsEnding: false));
+    });
+
     /// <summary>Relevé arrêté, mais ses images par seconde arrivent encore : le bilan irait dans une fenêtre déjà fermée.</summary>
     [Theory]
     [InlineData(false)]
@@ -3569,6 +3742,9 @@ public sealed class MainViewModelTests
         Assert.Empty(bench.LanguageSwitches);
         Assert.StartsWith("Attendez la fin", bench.ViewModel.StatusText, StringComparison.Ordinal);
 
+        // Fermer MAUS perdrait ce bilan aussi : la question le dit.
+        Assert.Contains("vous n'aurez pas son bilan", Assert.Single(bench.ViewModel.ClosingQuestions(windowsIsEnding: false)), StringComparison.Ordinal);
+
         // Même après un échec, rien ne reste bloqué.
         if (fails)
         {
@@ -3580,6 +3756,7 @@ public sealed class MainViewModelTests
         }
 
         await Until(() => !bench.ViewModel.IsBusyForLanguageChange);
+        Assert.Empty(bench.ViewModel.ClosingQuestions(windowsIsEnding: false));
         Assert.Equal(!fails, workshop.HasSessionSummary);
     });
 

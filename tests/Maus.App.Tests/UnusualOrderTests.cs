@@ -345,6 +345,45 @@ public sealed class UnusualOrderTests
     // ---------- « C'est voulu » et « Signaler de nouveau »
 
     /// <summary>
+    /// Droits refermés puis rouverts depuis l'audit : le nouveau moteur refait un audit entier avant de relire le module. L'attente est
+    /// dite, puis la phrase de fin la remplace ; avec le moteur de l'audit, la relecture est courte et rien de plus n'est dit.
+    /// </summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_mark_that_needs_a_whole_new_audit_says_so_while_it_waits(bool reopened) => UiThread.Run(async () =>
+    {
+        using var bench = new TestBench();
+        var finding = TestBench.Finding("M06.a", FindingStatus.Warning);
+        bench.Results.Add(new("M06", "Effets visuels", [finding], TimeSpan.Zero));
+        bench.Answer = (_, _) => true;
+        using var onDemand = new OnDemandMausEngine(bench.Engine, _ => Task.FromResult(new ElevatedEngineSession(bench.Engine, () => false)));
+        EngineHost.Current = onDemand;
+        await onDemand.EnsureElevatedAsync(CancellationToken.None);
+        if (!reopened)
+        {
+            await onDemand.RunAuditAsync(null, CancellationToken.None);
+        }
+
+        var model = bench.ViewModel;
+        await model.RunAuditAsync();
+        Assert.False(model.IsLimitedAudit);
+        Assert.Equal(reopened, onDemand.WillAuditBeforeFixing);
+        string? during = null;
+        bench.Fake.Answers["RunModuleAsync"] = _ =>
+        {
+            during = model.StatusText;
+            return bench.Results[0];
+        };
+
+        await ((IFindingActions)model).AcknowledgeAsync("M06", finding, true);
+
+        Assert.NotNull(during);
+        Assert.Equal(reopened, during == "Choix enregistré. Les droits s'étaient refermés : MAUS refait d'abord son contrôle. Cela peut prendre une minute.");
+        Assert.Equal("Choix enregistré : les constats et les corrections sont mis à jour.", model.StatusText);
+    });
+
+    /// <summary>
     /// Comme le vrai moteur : une demande à la fois ; un audit applique les marques lues à son début, un module relu celles du moment, et le
     /// plan ne propose rien pour un constat marqué dans ses derniers résultats. Sans droits, l'audit ne lit aucune marque.
     /// </summary>

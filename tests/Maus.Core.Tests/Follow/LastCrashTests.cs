@@ -89,6 +89,8 @@ public class LastCrashTests
     [InlineData(0xEF, CrashFamily.WindowsFiles, CrashTool.RepairWindows)]
     [InlineData(0x124, CrashFamily.Hardware, CrashTool.Temperatures)]
     [InlineData(0x1000007E, CrashFamily.Driver, CrashTool.Drivers)]
+    [InlineData(0x10E, CrashFamily.Graphics, CrashTool.Drivers)]
+    [InlineData(0x1C8, CrashFamily.PowerButton, CrashTool.CrashTimeline)]
     public void Each_family_leads_to_its_tool(long code, CrashFamily family, CrashTool tool)
     {
         var crash = BlueScreen(code);
@@ -104,7 +106,7 @@ public class LastCrashTests
         var codes = Enumerable.Range(0, 0x1000).Select(i => (long)i).ToList();
         var known = codes.Concat(codes.Select(c => c + 0x10000000)).Where(c => HealthParsers.BugcheckName(c) is not null).ToList();
 
-        Assert.True(known.Count >= 30);
+        Assert.True(known.Count >= 35);
         Assert.Equal(known, codes.Concat(codes.Select(c => c + 0x10000000)).Where(c => BlueScreen(c).Family != CrashFamily.Unknown));
     }
 
@@ -143,6 +145,9 @@ public class LastCrashTests
 
     [Theory]
     [InlineData(0x0A, CrashFamily.Driver, CrashFamily.Hardware)]
+    [InlineData(0x19, CrashFamily.Driver, CrashFamily.Memory)]
+    [InlineData(0x7B, CrashFamily.Disk, CrashFamily.Driver)]
+    [InlineData(0x9C, CrashFamily.Hardware, CrashFamily.Memory)]
     [InlineData(0x139, CrashFamily.Driver, CrashFamily.Hardware)]
     [InlineData(0x154, CrashFamily.Driver, CrashFamily.Memory)]
     [InlineData(0xEF, CrashFamily.WindowsFiles, CrashFamily.Disk)]
@@ -153,6 +158,34 @@ public class LastCrashTests
         Assert.Equal(first, crash.Family);
         Assert.Equal(other, crash.OtherFamily);
         Assert.Equal(2, crash.Cause.Split(" en cause").Length);
+    }
+
+    /// <summary>Le code que Windows réserve à l'appui long : la carte parle du bouton, que Windows l'ait aussi noté dans l'événement 41 ou non.</summary>
+    [Theory]
+    [InlineData("0")]
+    [InlineData("134062300000000000")]
+    public void The_stop_code_of_a_long_press_speaks_of_the_power_button(string powerButton)
+    {
+        var crash = LastCrash.Read(Kernel(new FakeEventLogs(), DaysAgo(1), "456", powerButton), Now)!;
+
+        Assert.Equal("Votre PC a eu un écran bleu", crash.Title);
+        Assert.Equal("Code d'arrêt 0x000001C8 (MANUALLY_INITIATED_POWER_BUTTON_HOLD)", crash.CodeText);
+        Assert.StartsWith("Windows a noté le bouton d'alimentation, comme après un appui long.", crash.Cause, StringComparison.Ordinal);
+        Assert.StartsWith("Si vous l'avez éteint exprès, il n'y a sans doute rien à réparer.", crash.FirstStep, StringComparison.Ordinal);
+        Assert.Contains("bouton d'alimentation", HealthParsers.BugcheckHint(0x1C8), StringComparison.Ordinal);
+    }
+
+    /// <summary>0x7B : la page de Microsoft conseille de défaire un réglage du BIOS changé depuis peu ; l'audit et la carte le disent, après la sauvegarde.</summary>
+    [Fact]
+    public void An_unreachable_startup_disk_asks_to_put_a_changed_bios_setting_back()
+    {
+        var crash = BlueScreen(0x7B);
+
+        Assert.Contains("un réglage du BIOS changé depuis peu (remettez alors l'ancien)", HealthParsers.BugcheckHint(0x7B), StringComparison.Ordinal);
+        Assert.StartsWith("Sauvegardez d'abord vos fichiers importants", crash.FirstStep, StringComparison.Ordinal);
+        Assert.Contains("un réglage du BIOS depuis peu, remettez l'ancien", crash.FirstStep, StringComparison.Ordinal);
+        Assert.Equal(CrashTool.DiskHealth, crash.Tool);
+        Assert.DoesNotContain("BIOS", BlueScreen(0x7A).FirstStep, StringComparison.Ordinal);
     }
 
     /// <summary>L'audit et la carte parlent du même écran bleu : ce que l'un met en cause, l'autre ne le tait pas, et le pilote vient en premier dans les deux ou dans aucun.</summary>

@@ -42,7 +42,8 @@ public static class FindingRecheck
 
     /// <summary>
     /// Les constats qui comptent des événements ou des fichiers du passé (journal Système, fichiers d'écran bleu, indice de stabilité,
-    /// alertes de bridage des 30 derniers jours) : les relire redonne la même réponse, quoi que la personne ait fait. Pas de bouton sur eux.
+    /// alertes de bridage des 30 derniers jours, pilotes refusés) : les relire redonne la même réponse, quoi que la personne ait fait ; celle
+    /// des pilotes refusés ne change qu'après un redémarrage. Pas de bouton sur eux.
     /// </summary>
     private static readonly HashSet<string> PastFacts = new(StringComparer.Ordinal)
     {
@@ -56,6 +57,7 @@ public static class FindingRecheck
         "M02.whea-corrected",
         "M02.whea-fatal",
         "M11.firmware-throttling",
+        "M17.driver-policy",
     };
 
     /// <summary>Les identifiants des faits du passé, pour que les essais les comparent aux identifiants publiés.</summary>
@@ -98,7 +100,7 @@ public static class FindingRecheck
             FindingStatus.Ok => new RecheckAnswer(RecheckKind.Settled, now),
             FindingStatus.Improvable or FindingStatus.Warning or FindingStatus.Problem =>
                 new RecheckAnswer(RecheckKind.Still, now, Changed: !string.Equals(now.Current, before.Current, StringComparison.Ordinal)),
-            FindingStatus.Unknown => new RecheckAnswer(RecheckKind.NotRead, now, Reason: now.Explanation),
+            FindingStatus.Unknown => new RecheckAnswer(RecheckKind.NotRead, now, Reason: now.Reason ?? now.Explanation),
             _ => new RecheckAnswer(RecheckKind.NoLongerSeen, now),
         };
     }
@@ -159,7 +161,10 @@ public static class FindingRecheck
                         ? T("MAUS ne voit plus d'écart pour « {0} ». Il ne peut pas dire que tout est réglé.", before.Title)
                         : T("MAUS ne voit plus d'écart pour « {0} » ({1}). Il ne peut pas dire que tout est réglé.", before.Title, value);
             default:
-                return T("« {0} » : pas pu être relu. {1}", before.Title, answer.Reason);
+                // Une partie a été lue : la dire, plutôt que « pas pu être relu ».
+                return answer.Now?.Current is { Length: > 0 } partial
+                    ? T("« {0} » : MAUS ne peut pas conclure. Constaté : {1}. {2}", before.Title, partial, answer.Reason)
+                    : T("« {0} » : pas pu être relu. {1}", before.Title, answer.Reason);
         }
     }
 }

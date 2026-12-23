@@ -723,6 +723,7 @@ public sealed class FakeFiles : IFileSystemReader
     private readonly Dictionary<string, (long, long)> _drives = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> _refused = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> _refusedContent = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, Exception> _failingFolders = new(StringComparer.OrdinalIgnoreCase);
 
     public FakeFiles AddFile(string path, string content = "")
     {
@@ -734,6 +735,13 @@ public sealed class FakeFiles : IFileSystemReader
     public FakeFiles Refuse(string path)
     {
         _refused.Add(path);
+        return this;
+    }
+
+    /// <summary>La liste des fichiers de ce dossier échoue avec cette erreur.</summary>
+    public FakeFiles FailFolder(string path, Exception error)
+    {
+        _failingFolders[path] = error;
         return this;
     }
 
@@ -784,6 +792,11 @@ public sealed class FakeFiles : IFileSystemReader
     public IReadOnlyList<string> EnumerateFiles(string directory, string searchPattern = "*")
     {
         Asked.Enqueue(directory);
+        if (_failingFolders.TryGetValue(directory, out var error))
+        {
+            throw error;
+        }
+
         var prefix = directory.TrimEnd('\\') + "\\";
         var extension = searchPattern.StartsWith("*.", StringComparison.Ordinal) ? searchPattern[1..] : null;
         return _files.Keys

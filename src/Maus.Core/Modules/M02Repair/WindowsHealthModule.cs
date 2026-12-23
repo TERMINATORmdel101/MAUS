@@ -200,12 +200,13 @@ public sealed partial class WindowsHealthModule : IAuditModule
         cancellationToken.ThrowIfCancellationRequested();
 
         var coverage = SystemLogCoverage.Read(logs, now);
-        var crashes = CrashSummary.From(kernelPower, wer);
+        var traces = Follow.CrashTimelineReader.ByCrash(kernelPower.Events.Concat(wer.Events));
+        var crashes = CrashSummary.From(traces);
 
-        // Mêmes nombres que les constats voisins : un arrêt brutal est un Kernel-Power 41 sans code d'arrêt, et un journal
-        // illisible ne donne pas « 0 ».
+        // Mêmes nombres que les constats voisins, et un journal illisible ne donne pas « 0 ».
         int? blueScreens = kernelPower.Succeeded && wer.Succeeded ? crashes.BlueScreens : null;
-        int? unexpectedShutdowns = kernelPower.Succeeded ? kernelPower.Events.Count(e => !CrashSummary.HasBugcheck(e)) : null;
+        var shutdowns = UnexpectedShutdowns(traces);
+        int? unexpectedShutdowns = kernelPower.Succeeded ? shutdowns.Count : null;
 
         // Ni erreur grave ni écran bleu, journaux lus : une erreur corrigée isolée n'est qu'une information.
         var noSevereCrash = wheaFatal.Succeeded && wheaFatal.Events.Count == 0 && blueScreens == 0;
@@ -216,7 +217,7 @@ public sealed partial class WindowsHealthModule : IAuditModule
         // Plantages déjà comptés par un constat voisin : l'indice de fiabilité, qui les résume en partie, ne les recompte pas.
         // Un arrêt forcé isolé, simple information, ne compte pas : il ne doit pas excuser un indice bas. Si Windows n'a pas pu préparer ou
         // écrire l'enregistrement d'un plantage, l'arrêt a pu suivre un écran bleu sans code : il n'est pas isolé.
-        var isolatedForcedShutdown = noSevereCrash && volmgr.Succeeded && volmgr.Events.Count == 0 && IsOneForcedShutdown(kernelPower);
+        var isolatedForcedShutdown = noSevereCrash && volmgr.Succeeded && volmgr.Events.Count == 0 && IsOneForcedShutdown(shutdowns);
         var crashesCounted = wheaFatal.Events.Count > 0 || crashes.BlueScreens > 0 || (unexpectedShutdowns > 0 && !isolatedForcedShutdown);
 
         // WMI d'abord : s'il ne répond pas à une question simple, chaque autre lecture attendrait à son tour, et le module entier serait
@@ -228,8 +229,8 @@ public sealed partial class WindowsHealthModule : IAuditModule
         {
             coverage.Qualify(DetectWheaFatal(wheaFatal), LookbackDays),
             coverage.Qualify(DetectWheaCorrected(wheaCorrected, noSevereCrash), LookbackDays),
-            coverage.Qualify(DetectBlueScreens(crashes, kernelPower, wer, volmgr), LookbackDays),
-            coverage.Qualify(DetectUnexpectedShutdowns(kernelPower, isolatedForcedShutdown), LookbackDays),
+            coverage.Qualify(DetectBlueScreens(crashes, shutdowns, kernelPower, wer, volmgr), LookbackDays),
+            coverage.Qualify(DetectUnexpectedShutdowns(kernelPower, shutdowns, isolatedForcedShutdown), LookbackDays),
             coverage.Qualify(RecentEvents.Detect(context, cim, blueScreens, unexpectedShutdowns, HardwareCategory), LookbackDays),
 
             // Un test trouvé vaut quel que soit l'âge du journal ; « aucun test depuis 90 jours », non.
@@ -321,7 +322,7 @@ public sealed partial class WindowsHealthModule : IAuditModule
         };
     }
 
-    private static Finding DetectBlueScreens(CrashSummary crashes, SystemLogQuery kernelPower, SystemLogQuery wer, SystemLogQuery volmgr)
+    private static Finding DetectBlueScreens(CrashSummary crashes, List<EventRecordInfo> shutdowns, SystemLogQuery kernelPower, SystemLogQuery wer, SystemLogQuery volmgr)
     {
         const string id = "M02.bluescreens";
         var title = T("Écrans bleus (arrêts sur erreur système)");
@@ -336,7 +337,7 @@ public sealed partial class WindowsHealthModule : IAuditModule
         if (crashes.BlueScreens == 0)
         {
             // Arrêt sans cause notée, et Windows ne pouvait pas enregistrer un plantage : « aucun écran bleu » n'est pas prouvé.
-            var maybeMissed = dumpFailures > 0 && kernelPower.Events.Any(e => !CrashSummary.HasBugcheck(e) && !IsForced(e));
+            var maybeMissed = dumpFailures > 0 && shutdowns.Exists(e => !IsForced(e));
             return new Finding
             {
                 Id = id,
@@ -353,17 +354,23 @@ public sealed partial class WindowsHealthModule : IAuditModule
         }
 
         var severity = crashes.BlueScreens >= BlueScreensProblem ? Severity.High : Severity.Medium;
-        var current = T("{0} en {1} jours", Plural(crashes.BlueScreens, T("écran bleu"), T("écrans bleus")), LookbackDays);
-        // Un écran bleu plus récent n'a pas laissé de code : celui-ci n'est pas « le dernier ».
-        if (crashes.LatestCode is { } code && !crashes.WithoutCode.Any(time => time > crashes.LatestTime))
+        string Describe(int count)
         {
-            current += T(", dernier le {0} : code {1}", FormatDate(crashes.LatestTime), HealthParsers.DescribeBugcheck(code));
+            var text = T("{0} en {1} jours", Plural(count, T("écran bleu"), T("écrans bleus")), LookbackDays);
+
+            // Un écran bleu plus récent n'a pas laissé de code : celui-ci n'est pas « le dernier ».
+            if (crashes.LatestCode is { } code && !crashes.WithoutCode.Any(time => time > crashes.LatestTime))
+            {
+                text += T(", dernier le {0} : code {1}", FormatDate(crashes.LatestTime), HealthParsers.DescribeBugcheck(code));
+            }
+
+            return dumpNotReady > 0 ? text + T(" ; vidage mémoire impossible {0} (volmgr 46)", T("{0} fois", dumpNotReady)) : text;
         }
 
-        if (dumpNotReady > 0)
-        {
-            current += T(" ; vidage mémoire impossible {0} (volmgr 46)", T("{0} fois", dumpNotReady));
-        }
+        // Une marque « voulu » posée sur l'ancien nombre tient toujours, sauf si le nouveau fait passer le constat d'orange à rouge.
+        var former = crashes.FormerCount is { } formerly && formerly != crashes.BlueScreens && (formerly >= BlueScreensProblem) == (crashes.BlueScreens >= BlueScreensProblem)
+            ? Describe(formerly)
+            : null;
 
         var advice = new List<string>();
         if (crashes.LatestCode is { } latest && HealthParsers.BugcheckHint(latest) is { } hint)
@@ -403,7 +410,8 @@ public sealed partial class WindowsHealthModule : IAuditModule
             Category = CrashCategory,
             Status = FindingStatusExtensions.ForDeviation(severity),
             Severity = severity,
-            Current = current,
+            Current = Describe(crashes.BlueScreens),
+            FormerCurrent = former,
             Expected = T("aucun"),
             Explanation = explanation,
             Advice = string.Join(' ', advice),
@@ -426,24 +434,25 @@ public sealed partial class WindowsHealthModule : IAuditModule
     /// <summary>Appui long sur le bouton d'alimentation, noté par Windows avec l'arrêt.</summary>
     private static bool IsForced(EventRecordInfo shutdown) => HealthParsers.IsNonZero(shutdown.Data.GetValueOrDefault("PowerButtonTimestamp"));
 
-    /// <summary>Moins de <see cref="ForcedShutdownWarningCount"/> arrêts forcés, et aucun arrêt sans cause notée.</summary>
-    private static bool IsOneForcedShutdown(SystemLogQuery kernelPower)
-    {
-        var shutdowns = kernelPower.Events.Where(e => !CrashSummary.HasBugcheck(e)).ToList();
-        return shutdowns.Count is > 0 and < ForcedShutdownWarningCount && shutdowns.TrueForAll(IsForced);
-    }
+    /// <summary>
+    /// Arrêts brutaux : les plantages qui ne sont pas un écran bleu (<see cref="CrashSummary.IsBlueScreen"/>), donc un Kernel-Power 41 sans code
+    /// d'arrêt. Chaque plantage est ainsi compté une fois, ici ou dans les écrans bleus. Écrans bleus illisibles : tous les 41 sans code comptent.
+    /// </summary>
+    private static List<EventRecordInfo> UnexpectedShutdowns(List<List<EventRecordInfo>> traces) =>
+        traces.Where(crash => !CrashSummary.IsBlueScreen(crash)).SelectMany(crash => crash).ToList();
 
-    /// <param name="isolated">Un seul arrêt forcé, sans autre signe d'instabilité : la personne l'a voulu, ou le PC s'est figé une fois.</param>
-    private static Finding DetectUnexpectedShutdowns(SystemLogQuery kernelPower, bool isolated)
+    /// <summary>Moins de <see cref="ForcedShutdownWarningCount"/> arrêts forcés, et aucun arrêt sans cause notée.</summary>
+    private static bool IsOneForcedShutdown(List<EventRecordInfo> shutdowns) =>
+        shutdowns.Count is > 0 and < ForcedShutdownWarningCount && shutdowns.TrueForAll(IsForced);
+
+    /// <summary>« Constaté » des arrêts brutaux.</summary>
+    private static string DescribeShutdowns(List<EventRecordInfo> shutdowns)
     {
-        const string id = "M02.unexpected-shutdowns";
-        var title = T("Arrêts brutaux sans écran bleu noté");
-        if (SystemLogQuery.FirstFailure(id, title, CrashCategory, kernelPower) is { } failure)
+        if (shutdowns.Count == 0)
         {
-            return failure;
+            return T("aucun en {0} jours", LookbackDays);
         }
 
-        var shutdowns = kernelPower.Events.Where(e => !CrashSummary.HasBugcheck(e)).ToList();
         var forced = shutdowns.Count(IsForced);
         var cuts = shutdowns.Count - forced;
         var details = new List<string>();
@@ -457,8 +466,24 @@ public sealed partial class WindowsHealthModule : IAuditModule
             details.Add(Plural(cuts, T("arrêt sans cause notée"), T("arrêts sans cause notée")));
         }
 
+        return T("{0} en {1} jours : {2}", Plural(shutdowns.Count, T("arrêt brutal"), T("arrêts brutaux")), LookbackDays, string.Join(", ", details));
+    }
+
+    /// <param name="isolated">Un seul arrêt forcé, sans autre signe d'instabilité : la personne l'a voulu, ou le PC s'est figé une fois.</param>
+    private static Finding DetectUnexpectedShutdowns(SystemLogQuery kernelPower, List<EventRecordInfo> shutdowns, bool isolated)
+    {
+        const string id = "M02.unexpected-shutdowns";
+        var title = T("Arrêts brutaux sans écran bleu noté");
+        if (SystemLogQuery.FirstFailure(id, title, CrashCategory, kernelPower) is { } failure)
+        {
+            return failure;
+        }
+
+        // Les versions précédentes comptaient aussi les 41 sans code des écrans bleus.
+        var formerly = kernelPower.Events.Where(e => !CrashSummary.HasBugcheck(e)).ToList();
+
         // Tous les arrêts viennent d'un appui long : la cause est connue, l'explication et le conseil la suivent.
-        var onlyForced = forced > 0 && cuts == 0;
+        var onlyForced = shutdowns.Count > 0 && shutdowns.TrueForAll(IsForced);
         return new Finding
         {
             Id = id,
@@ -466,9 +491,8 @@ public sealed partial class WindowsHealthModule : IAuditModule
             Category = CrashCategory,
             Status = shutdowns.Count == 0 ? FindingStatus.Ok : isolated ? FindingStatus.Info : FindingStatusExtensions.ForDeviation(Severity.Medium),
             Severity = Severity.Medium,
-            Current = shutdowns.Count == 0
-                ? T("aucun en {0} jours", LookbackDays)
-                : T("{0} en {1} jours : {2}", Plural(shutdowns.Count, T("arrêt brutal"), T("arrêts brutaux")), LookbackDays, string.Join(", ", details)),
+            Current = DescribeShutdowns(shutdowns),
+            FormerCurrent = shutdowns.Count > 0 && formerly.Count > shutdowns.Count ? DescribeShutdowns(formerly) : null,
             Expected = T("aucun"),
             Explanation = onlyForced
                 ? T("Le PC a été éteint de force, par un appui long sur le bouton d'alimentation : Windows n'a pas pu se fermer normalement (événement Kernel-Power 41). "
@@ -1093,57 +1117,59 @@ public sealed partial class WindowsHealthModule : IAuditModule
     /// <summary>Taille en Go dans la langue de MAUS (« 12,5 Go », « 12.5 GB »).</summary>
     private static string FormatGigabytes(long bytes) => T("{0:0.0} Go", bytes / 1024d / 1024 / 1024);
 
-    /// <summary>Écrans bleus des 30 derniers jours, d'après Kernel-Power 41 (code non nul) et WER 1001, 1000 ou 1006.</summary>
-    /// <param name="WithoutCode">Heures des écrans bleus dont la seule trace est un 1006, sans code ; ils sont dans <paramref name="BlueScreens"/>.</param>
-    private sealed record CrashSummary(int BlueScreens, long? LatestCode, DateTime LatestTime, IReadOnlyList<(DateTime Time, long Code, string? Parameters)> Recent, IReadOnlyList<DateTime> WithoutCode)
+    /// <summary>Écrans bleus des 30 derniers jours, d'après Kernel-Power 41 (code non nul) et WER 1001, 1000 ou 1006 : un par plantage, comme sur la ligne du temps.</summary>
+    /// <param name="WithoutCode">Heures des écrans bleus notés par un 1006 et sans code ailleurs ; ils sont dans <paramref name="BlueScreens"/>.</param>
+    /// <param name="FormerCount">Nombre écrit par la 0.8.9 pour les mêmes événements ; <c>null</c> s'il y en a qu'elle ne lisait pas (1000 et 1006).</param>
+    private sealed record CrashSummary(
+        int BlueScreens,
+        long? LatestCode,
+        DateTime LatestTime,
+        IReadOnlyList<(DateTime Time, long Code, string? Parameters)> Recent,
+        IReadOnlyList<DateTime> WithoutCode,
+        int? FormerCount)
     {
         internal const int RecentShown = 5;
 
         public static bool HasBugcheck(EventRecordInfo e) =>
             HealthParsers.ParseBugcheckCode(e.Data.GetValueOrDefault("BugcheckCode")) is > 0;
 
-        public static CrashSummary From(SystemLogQuery kernelPower, SystemLogQuery wer)
+        /// <summary>Les traces d'un même plantage disent un écran bleu : un événement de WER, ou un Kernel-Power 41 avec un code.</summary>
+        public static bool IsBlueScreen(List<EventRecordInfo> crash) => crash.Exists(e => WerIds.Contains(e.Id) || HasBugcheck(e));
+
+        /// <param name="traces">Les événements, réunis par plantage (<see cref="Follow.CrashTimelineReader.ByCrash"/>).</param>
+        public static CrashSummary From(List<List<EventRecordInfo>> traces)
         {
-            var fromKernel = kernelPower.Events
-                .Where(HasBugcheck)
-                .Select(e => (e.TimeCreated, Code: HealthParsers.ParseBugcheckCode(e.Data.GetValueOrDefault("BugcheckCode"))))
+            var blueScreens = traces.Where(IsBlueScreen).ToList();
+
+            // Pour chaque plantage, le code noté par WER d'abord (1001, puis 1000) : il porte les quatre paramètres.
+            var coded = blueScreens
+                .Select(crash => crash.OrderBy(e => WerIds.Contains(e.Id) ? Array.IndexOf(WerIds, e.Id) : WerIds.Length)
+                    .Select(Coded).OfType<(DateTime Time, long Code, string? Parameters)>().ToList())
+                .Where(codes => codes.Count > 0)
+                .ToList();
+            var latest = coded.SelectMany(codes => codes).OrderByDescending(c => c.Time).FirstOrDefault();
+            var recent = coded.Select(codes => codes[0]).OrderByDescending(c => c.Time).Take(RecentShown).ToList();
+
+            var withoutCode = blueScreens
+                .Where(crash => !crash.Exists(e => Coded(e) is not null) && crash.TrueForAll(e => e.Id == WerNoDumpId || KernelPowerIds.Contains(e.Id)))
+                .Select(crash => crash.Find(e => e.Id == WerNoDumpId)!.TimeCreated)
                 .ToList();
 
-            // Un même plantage n'a qu'un des deux textes ; s'ils se suivaient pourtant, il ne compterait qu'une fois, comme sur la ligne du temps.
-            var withDump = wer.Events.Where(e => e.Id != WerNoDumpId).ToList();
-            var werEvents = withDump
-                .Where(e => e.Id != WerPartialDumpId || !withDump.Exists(full => full.Id != WerPartialDumpId && IsSameCrash(full.TimeCreated, e.TimeCreated)))
-                .ToList();
-            var fromWer = werEvents
-                .Select(e => (e.TimeCreated, Code: HealthParsers.ParseBugcheckCode(e.Data.GetValueOrDefault("param1"))))
-                .ToList();
-
-            // Un même plantage laisse souvent les deux traces : on retient le plus grand des deux décomptes.
-            var count = Math.Max(fromKernel.Count, fromWer.Count);
-
-            // 1006 : un écran bleu de plus, sauf si une autre trace du même plantage le compte déjà.
-            var withoutCode = wer.Events
-                .Where(e => e.Id == WerNoDumpId && !fromWer.Concat(fromKernel).Any(other => IsSameCrash(other.TimeCreated, e.TimeCreated)))
-                .Select(e => e.TimeCreated)
-                .ToList();
-            var latest = fromWer.Concat(fromKernel)
-                .Where(c => c.Code is > 0)
-                .OrderByDescending(c => c.TimeCreated)
-                .FirstOrDefault();
-
-            // Les derniers plantages : ceux de WER (avec les quatre paramètres) s'il y en a, sinon ceux de Kernel-Power.
-            var recent = (fromWer.Count > 0
-                    ? werEvents.Select(e => (e.TimeCreated, Code: HealthParsers.ParseBugcheckCode(e.Data.GetValueOrDefault("param1")),
-                        Parameters: HealthParsers.ParseBugcheckParameters(e.Data.GetValueOrDefault("param1"))))
-                    : fromKernel.Select(c => (c.TimeCreated, c.Code, Parameters: (string?)null)))
-                .Where(c => c.Code is > 0)
-                .OrderByDescending(c => c.TimeCreated)
-                .Take(RecentShown)
-                .Select(c => (c.TimeCreated, c.Code!.Value, c.Parameters))
-                .ToList();
-            return new CrashSummary(count + withoutCode.Count, latest.Code, latest.TimeCreated, recent, withoutCode);
+            // Ancien décompte : le plus grand des deux, les 41 avec un code ou les événements de WER.
+            var events = blueScreens.SelectMany(crash => crash).ToList();
+            int? former = events.Exists(e => e.Id is WerPartialDumpId or WerNoDumpId)
+                ? null
+                : Math.Max(events.Count(HasBugcheck), events.Count(e => WerIds.Contains(e.Id)));
+            return new CrashSummary(blueScreens.Count, coded.Count > 0 ? latest.Code : null, latest.Time, recent, withoutCode, former);
         }
 
-        private static bool IsSameCrash(DateTime one, DateTime other) => (one - other).Duration() <= Follow.CrashTimelineReader.SameCrash;
+        /// <summary>Le code d'arrêt noté par cet événement ; <c>null</c> sans code lisible.</summary>
+        private static (DateTime Time, long Code, string? Parameters)? Coded(EventRecordInfo e)
+        {
+            var noted = WerIds.Contains(e.Id) ? e.Data.GetValueOrDefault("param1") : null;
+            return HealthParsers.ParseBugcheckCode(noted ?? e.Data.GetValueOrDefault("BugcheckCode")) is { } code and > 0
+                ? (e.TimeCreated, code, noted is null ? null : HealthParsers.ParseBugcheckParameters(noted))
+                : null;
+        }
     }
 }

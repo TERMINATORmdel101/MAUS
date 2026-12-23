@@ -84,7 +84,7 @@ public static partial class BenchmarkProgram
         using (var runner = new BenchmarkRunner(options))
         {
             report = runner.Run();
-            exitCode = ExitCode(runner.StoppedForSafety, runner.DeviceWasLost, runner.Interrupted, report.Error);
+            exitCode = ExitCode(runner.StoppedForSafety, runner.DeviceWasLost, runner.Interrupted, runner.MemoryWasFull, report.Error);
         }
 
         if (options.ResultFile is { } file)
@@ -97,7 +97,7 @@ public static partial class BenchmarkProgram
 
     /// <summary>
     /// Code de sortie d'une panne avant la passe : 3 = carte perdue, 7 = aucune carte graphique utilisable, 8 = image des
-    /// scènes absente, illisible ou abîmée, 4 = autre refus de Direct3D ou de Windows ; <c>null</c> : une erreur du programme, laissée à Windows.
+    /// scènes absente, illisible ou abîmée, 9 = mémoire pleine, 4 = autre refus de Direct3D ou de Windows ; <c>null</c> : une erreur du programme, laissée à Windows.
     /// </summary>
     internal static int? StartFailureCode(Exception exception) => exception switch
     {
@@ -105,17 +105,25 @@ public static partial class BenchmarkProgram
         SharpGen.Runtime.SharpGenException ex when DeviceLost.IsLoss(ex) => 3,
         NoGraphicsCardException => BenchmarkOutcome.NoGraphicsCard,
         SceneFileException => BenchmarkOutcome.MissingFiles,
+        _ when IsMemoryFull(exception) => BenchmarkOutcome.MemoryFull,
         SharpGen.Runtime.SharpGenException or InvalidOperationException or IOException or UnauthorizedAccessException => 4,
         _ => null,
     };
 
     /// <summary>
     /// Code de sortie d'une passe : 5 = arrêt de sécurité (chaleur, ou température qui n'est plus lue), 3 = carte perdue, et elle
-    /// seule, 6 = mesure interrompue (PC mis en veille, par exemple), 4 = toute autre panne (la raison est dans la passe),
-    /// 0 = passe finie ou arrêtée par Échap.
+    /// seule, 6 = mesure interrompue (PC mis en veille, par exemple), 9 = mémoire pleine (une passe sans aucun test fini n'est pas
+    /// gardée, et sa raison non plus), 4 = toute autre panne (la raison est dans la passe), 0 = passe finie ou arrêtée par Échap.
     /// </summary>
-    internal static int ExitCode(bool stoppedForSafety, bool deviceLost, bool interrupted, string? error) =>
-        stoppedForSafety ? 5 : deviceLost ? 3 : interrupted ? BenchmarkOutcome.Interrupted : error is null ? 0 : 4;
+    internal static int ExitCode(bool stoppedForSafety, bool deviceLost, bool interrupted, bool memoryFull, string? error) =>
+        stoppedForSafety ? 5 : deviceLost ? 3 : interrupted ? BenchmarkOutcome.Interrupted : error is null ? 0 : memoryFull ? BenchmarkOutcome.MemoryFull : 4;
+
+    /// <summary>L'erreur, seule ou la première d'un calcul fait sur plusieurs cœurs, est une mémoire pleine : dite par .NET, Direct3D ou le lecteur d'images de Windows.</summary>
+    internal static bool IsMemoryFull(Exception exception) =>
+        First(exception) is OutOfMemoryException or SharpGen.Runtime.SharpGenException { ResultCode.Code: OutOfMemory };
+
+    private static Exception First(Exception exception) =>
+        (exception as AggregateException)?.Flatten().InnerExceptions.FirstOrDefault() ?? exception;
 
     /// <summary>
     /// La raison d'une panne ordinaire, gardée avec la passe et montrée par la page Benchmark : une phrase traduite, sans message
@@ -125,13 +133,11 @@ public static partial class BenchmarkProgram
     /// </summary>
     internal static string FailureText(Exception exception)
     {
-        var grouped = exception as AggregateException;
-        var first = grouped?.Flatten().InnerExceptions.FirstOrDefault() ?? exception;
+        var first = First(exception);
         return first switch
         {
-            SharpGen.Runtime.SharpGenException { ResultCode.Code: OutOfMemory } =>
-                Maus.Core.Localization.Texts.T("Plus assez de mémoire. Que faire : fermez des programmes puis réessayez."),
-            InvalidOperationException when grouped is not null =>
+            _ when IsMemoryFull(first) => BenchmarkTexts.MemoryFull,
+            InvalidOperationException when exception is AggregateException =>
                 Maus.Core.Localization.Texts.T("Un calcul du benchmark s'est arrêté sur une erreur. Que faire : relancez le benchmark ; si cela continue, réinstallez MAUS."),
             // Une image des scènes illisible arrive aussi par là : d'où la réinstallation.
             SharpGen.Runtime.SharpGenException or InvalidOperationException =>

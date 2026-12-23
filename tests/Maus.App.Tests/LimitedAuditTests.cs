@@ -1155,9 +1155,19 @@ public sealed class LimitedAuditTests
         model.ReadBatteryLooksLikeUps = () => false;
         Assert.Contains(model.Symptoms, s => s.Title == "La batterie se vide vite");
 
+        // L'Atelier donne la même réponse que l'accueil, et la relit après l'audit.
+        var workshop = model.Workshop;
+        workshop.Stop();
+        workshop.ShowDeviceTests = true;
+        Assert.True(workshop.ShowBatteryTest);
+        List<string?> changed = [];
+        workshop.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+
         await model.RunAuditAsync();
 
         Assert.DoesNotContain(model.Symptoms, s => s.Title == "La batterie se vide vite");
+        Assert.False(workshop.ShowBatteryTest);
+        Assert.Contains(nameof(workshop.ShowBatteryTest), changed);
     });
 
     /// <summary>Avant tout audit, si Windows dit que la « batterie » est un onduleur, la ligne n'est pas montrée ; Windows n'est interrogé qu'une fois.</summary>
@@ -1176,6 +1186,9 @@ public sealed class LimitedAuditTests
 
         Assert.DoesNotContain(model.Symptoms, s => s.Title == "La batterie se vide vite");
         Assert.DoesNotContain(model.Symptoms, s => s.Title == "La batterie se vide vite");
+        model.Workshop.Stop();
+        model.Workshop.ShowDeviceTests = true;
+        Assert.False(model.Workshop.ShowBatteryTest);
         Assert.Equal(1, reads);
         return Task.CompletedTask;
     });

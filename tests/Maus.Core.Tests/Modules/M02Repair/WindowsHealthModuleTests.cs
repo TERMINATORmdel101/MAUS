@@ -553,7 +553,119 @@ public class WindowsHealthModuleTests
         Assert.Equal((FindingStatus.Warning, "1 écran bleu en 30 jours"), (screens.Status, screens.Current));
         Assert.Contains($"Écrans bleus notés par Windows sans leur code : {DaysAgo(2).ToString("g", Maus.Core.Localization.Texts.Culture)}.", screens.Explanation, StringComparison.Ordinal);
         Assert.Contains("laisse son code", screens.Advice, StringComparison.Ordinal);
-        Assert.Contains("écrans bleus : 1", Get(findings, "M02.recent-events").Current, StringComparison.Ordinal);
+        Assert.Contains("écrans bleus : 1, arrêts brutaux : 0", Get(findings, "M02.recent-events").Current, StringComparison.Ordinal);
+        Assert.Equal((FindingStatus.Ok, "aucun en 30 jours"), (Get(findings, "M02.unexpected-shutdowns").Status, Get(findings, "M02.unexpected-shutdowns").Current));
+    }
+
+    /// <summary>L'événement 41 sans code d'un écran bleu noté par Windows n'est pas un arrêt brutal de plus ; un autre arrêt, même proche, en reste un.</summary>
+    [Theory]
+    [InlineData(1000, 1)]
+    [InlineData(1001, 9)]
+    [InlineData(1001, -1)]
+    [InlineData(1006, 1)]
+    public async Task A_crash_with_two_traces_is_not_also_a_sudden_shutdown(int trace, int minutes)
+    {
+        static FakeEventLogs Shutdown(FakeEventLogs logs, DateTime at) =>
+            logs.Add(SystemLog, WindowsHealthModule.KernelPowerProvider, 41, at, new() { ["BugcheckCode"] = "0", ["PowerButtonTimestamp"] = "0" });
+        FakeEventLogs Crash() => Shutdown(new FakeEventLogs(), DaysAgo(5))
+            .Add(SystemLog, WindowsHealthModule.WerProvider, trace, DaysAgo(5).AddMinutes(minutes), trace == 1006 ? [] : new() { ["param1"] = "0x0000003b (0x1, 0x2, 0x3, 0x4)" });
+
+        var alone = await Detect(Crash());
+        Assert.StartsWith("1 écran bleu en 30 jours", Get(alone, "M02.bluescreens").Current, StringComparison.Ordinal);
+        Assert.Equal(FindingStatus.Ok, Get(alone, "M02.unexpected-shutdowns").Status);
+        Assert.Null(Get(alone, "M02.unexpected-shutdowns").FormerCurrent);
+
+        foreach (var other in new[] { DaysAgo(9), DaysAgo(5).AddMinutes(-9), DaysAgo(5).AddMinutes(9.5), DaysAgo(2) })
+        {
+            var findings = await Detect(Shutdown(Crash(), other));
+            var shutdowns = Get(findings, "M02.unexpected-shutdowns");
+
+            Assert.Equal((FindingStatus.Warning, "1 arrêt brutal en 30 jours : 1 arrêt sans cause notée"), (shutdowns.Status, shutdowns.Current));
+            Assert.Contains("écrans bleus : 1, arrêts brutaux : 1", Get(findings, "M02.recent-events").Current, StringComparison.Ordinal);
+
+            // Une marque « voulu » posée quand les deux étaient comptés tient toujours.
+            Assert.Equal("2 arrêts brutaux en 30 jours : 2 arrêts sans cause notée", shutdowns.FormerCurrent);
+            Assert.NotNull(Maus.Core.Preferences.UserPreferences.Default.Acknowledge(shutdowns with { Current = shutdowns.FormerCurrent }, Now).AcknowledgementFor(shutdowns));
+        }
+    }
+
+    /// <summary>
+    /// Plusieurs plantages aux traces différentes : chacun est compté une fois, dans les écrans bleus ou dans les arrêts brutaux, comme sur la page
+    /// Suivi. Traces : minutes depuis le premier plantage, puis « 41:code » ou l'identifiant WER.
+    /// </summary>
+    [Theory]
+    [InlineData("0=41:278 5760=41:0 5761=1001", 2, 0, 1)] // un code dans le 41, puis un autre jour un code dans WER seulement
+    [InlineData("0=41:278 7=41:0 8=1006", 2, 0, null)] // plantages en boucle : le 1006 est celui du second
+    [InlineData("0=41:278 7=41:0 8=1001", 2, 0, 1)]
+    [InlineData("0=41:59 1=1001 60=41:0 61=1006 120=41:0", 2, 1, null)]
+    [InlineData("0=41:0 5=41:0 6=1000 7=1001", 1, 1, null)]
+    [InlineData("0=41:59 1=1001 1440=41:59 1441=1001", 2, 0, 2)]
+    [InlineData("0=41:278 1440=41:278 2880=41:0 2881=1001", 3, 0, 2)]
+    public async Task Every_crash_is_counted_once_as_on_the_follow_up_page(string traces, int blueScreens, int shutdowns, int? before)
+    {
+        var logs = new FakeEventLogs();
+        foreach (var trace in traces.Split(' '))
+        {
+            var parts = trace.Split('=', ':');
+            var at = DaysAgo(9).AddMinutes(int.Parse(parts[0], System.Globalization.CultureInfo.InvariantCulture));
+            if (parts[1] == "41")
+            {
+                logs.Add(SystemLog, WindowsHealthModule.KernelPowerProvider, 41, at, new() { ["BugcheckCode"] = parts[2], ["PowerButtonTimestamp"] = "0" });
+            }
+            else
+            {
+                logs.Add(SystemLog, WindowsHealthModule.WerProvider, int.Parse(parts[1], System.Globalization.CultureInfo.InvariantCulture), at, parts[1] == "1006" ? [] : new() { ["param1"] = "0x0000003b (0x1, 0x2, 0x3, 0x4)" });
+            }
+        }
+
+        var findings = await Detect(logs);
+        var screens = Get(findings, "M02.bluescreens");
+        var (crashes, _) = Maus.Core.Follow.CrashTimelineReader.ReadCrashes(logs, DaysAgo(30));
+
+        Assert.StartsWith(blueScreens == 1 ? "1 écran bleu en" : $"{blueScreens} écrans bleus en", screens.Current, StringComparison.Ordinal);
+        Assert.StartsWith(shutdowns == 0 ? "aucun en" : $"{shutdowns} arrêt brutal en", Get(findings, "M02.unexpected-shutdowns").Current, StringComparison.Ordinal);
+        Assert.Contains($"écrans bleus : {blueScreens}, arrêts brutaux : {shutdowns}", Get(findings, "M02.recent-events").Current, StringComparison.Ordinal);
+        Assert.Equal((blueScreens, blueScreens + shutdowns), (crashes.Count(c => c.Kind == Maus.Core.Follow.CrashTimelineKind.BlueScreen), crashes.Count));
+
+        // Une marque « voulu » posée sur l'ancien nombre tient toujours, sauf quand le constat passe d'orange à rouge.
+        var kept = before is { } count && count != blueScreens && blueScreens < WindowsHealthModule.BlueScreensProblem;
+        Assert.Equal(kept, screens.FormerCurrent is not null);
+        if (kept)
+        {
+            Assert.StartsWith("1 écran bleu en 30 jours, dernier le ", screens.FormerCurrent, StringComparison.Ordinal);
+            Assert.NotNull(Maus.Core.Preferences.UserPreferences.Default.Acknowledge(screens with { Current = screens.FormerCurrent }, Now).AcknowledgementFor(screens));
+        }
+    }
+
+    /// <summary>Le détail donne chaque écran bleu, que son code vienne de WER, avec ses paramètres, ou du Kernel-Power 41.</summary>
+    [Fact]
+    public async Task The_history_lists_the_codes_of_both_logs()
+    {
+        var logs = new FakeEventLogs()
+            .Add(SystemLog, WindowsHealthModule.KernelPowerProvider, 41, DaysAgo(9), new() { ["BugcheckCode"] = "278" })
+            .Add(SystemLog, WindowsHealthModule.KernelPowerProvider, 41, DaysAgo(5), new() { ["BugcheckCode"] = "0" })
+            .Add(SystemLog, WindowsHealthModule.WerProvider, 1001, DaysAgo(5).AddMinutes(1), new() { ["param1"] = "0x0000003b (0x1, 0x2, 0x3, 0x4)" });
+
+        var history = Get(await Detect(logs), "M02.bluescreens").Explanation;
+
+        Assert.Contains("0x0000003B (SYSTEM_SERVICE_EXCEPTION), paramètres 0x1, 0x2, 0x3, 0x4", history, StringComparison.Ordinal);
+        Assert.Contains("0x00000116", history, StringComparison.Ordinal);
+        Assert.True(history.IndexOf("0x0000003B", StringComparison.Ordinal) < history.IndexOf("0x00000116", StringComparison.Ordinal));
+    }
+
+    /// <summary>Écrans bleus illisibles : rien ne permet d'écarter un arrêt, tous comptent.</summary>
+    [Fact]
+    public async Task Without_the_blue_screen_log_every_sudden_shutdown_counts()
+    {
+        var logs = new FakeEventLogs()
+            .Add(SystemLog, WindowsHealthModule.WerProvider, 1006, DaysAgo(2))
+            .Add(SystemLog, WindowsHealthModule.KernelPowerProvider, 41, DaysAgo(2), new() { ["BugcheckCode"] = "0", ["PowerButtonTimestamp"] = "0" });
+
+        var findings = await DetectWith(new FailingProvider(logs, WindowsHealthModule.WerProvider), HealthyFiles());
+
+        Assert.Equal(FindingStatus.Unknown, Get(findings, "M02.bluescreens").Status);
+        Assert.StartsWith("1 arrêt brutal en 30 jours", Get(findings, "M02.unexpected-shutdowns").Current, StringComparison.Ordinal);
+        Assert.Contains("écrans bleus : illisibles, arrêts brutaux : 1", Get(findings, "M02.recent-events").Current, StringComparison.Ordinal);
     }
 
     /// <summary>1006 près d'une trace avec un code : le même écran bleu. Loin d'elle : un autre, et le code connu n'est plus celui « du dernier ».</summary>
@@ -1040,7 +1152,7 @@ public class WindowsHealthModuleTests
         Assert.Equal("0x0000BEEF", HealthParsers.DescribeBugcheck(0xBEEF));
         Assert.Contains("Module 15", HealthParsers.BugcheckHint(0x124), StringComparison.Ordinal);
         Assert.Null(HealthParsers.BugcheckHint(0xBEEF));
-        Assert.All([0x24, 0x77, 0x7A], code =>
+        Assert.All([0x24, 0x77, 0x7A, 0x7B], code =>
             Assert.Contains("Module 11 ; pour un disque dur, « sain » ne suffit pas", HealthParsers.BugcheckHint(code), StringComparison.Ordinal));
         Assert.DoesNotContain("disque", HealthParsers.BugcheckHint(0x154), StringComparison.Ordinal);
         Assert.Equal("0x0000007A", HealthParsers.DescribeBugcheck(0x7A));

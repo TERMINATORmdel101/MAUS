@@ -52,6 +52,13 @@ public static partial class Glossary
         _ => null,
     };
 
+    /// <summary>Les mots techniques de ces textes, une ligne par explication (« BIOS, UEFI : … ») : celle du survol, pour le clavier, l'écran tactile et le lecteur d'écran.</summary>
+    internal static string WordsIn(params string?[] texts) => string.Join(Environment.NewLine, texts
+        .SelectMany(text => TermPattern().Matches(text ?? string.Empty).Select(m => m.Value))
+        .Distinct(StringComparer.Ordinal)
+        .GroupBy(Explain, StringComparer.Ordinal)
+        .Select(words => T("{0} : {1}", string.Join(", ", words), words.Key)));
+
     private static void OnTextChanged(DependencyObject element, DependencyPropertyChangedEventArgs e)
     {
         if (element is not TextBlock block)

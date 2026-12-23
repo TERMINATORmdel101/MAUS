@@ -25,6 +25,9 @@ public sealed partial class WorkshopViewModel
     /// <summary>Relevé arrêté, mais ses images par seconde arrivent encore : son bilan n'est pas complet.</summary>
     internal bool IsFinishingRecording => !_finishingFrames.IsCompleted;
 
+    /// <summary>Relevé demandé, mais le moteur prépare encore la mesure des images : il démarrera dans cette fenêtre, sans autre clic.</summary>
+    internal bool IsPreparingRecording { get; private set; }
+
     /// <summary>
     /// Plafond de « jusqu'à l'arrêt », choisi par MAUS et annoncé dans la liste : le moteur garde en mémoire chaque image de tous
     /// les programmes, et les mesures aussi ; un relevé oublié ne doit pas remplir la mémoire.
@@ -91,6 +94,19 @@ public sealed partial class WorkshopViewModel
 
     public ICommand StartSessionCommand => _startSession ??= new AsyncCommand(async () =>
     {
+        IsPreparingRecording = true;
+        try
+        {
+            await StartSessionAsync();
+        }
+        finally
+        {
+            IsPreparingRecording = false;
+        }
+    });
+
+    private async Task StartSessionAsync()
+    {
         // WhenAny : une erreur de cet arrêt, déjà notée, n'empêche pas de démarrer.
         await Task.WhenAny(_finishingFrames);
         _recording = new SessionRecording(DateTimeOffset.Now);
@@ -109,13 +125,21 @@ public sealed partial class WorkshopViewModel
             _frameCapture = false;
         }
 
+        if (_stopped)
+        {
+            // Fenêtre fermée pendant l'attente : PresentMon, qui vient de démarrer, n'a plus de relevé à servir.
+            _recording = null;
+            StopFrameCapture();
+            return;
+        }
+
         SessionStatus = _frameCapture
             ? T("Enregistrement en cours… lancez votre jeu.")
             : full
                 ? T("Enregistrement en cours… lancez votre jeu. (Images par seconde non mesurées : PresentMon indisponible.)")
                 : T("Enregistrement en cours… lancez votre jeu. (Images par seconde non mesurées en mode limité : elles demandent toutes les fonctionnalités.)");
         IsRecording = true;
-    });
+    }
 
     public ICommand StopSessionCommand => _stopSession ??= new AsyncCommand(FinishSession);
 

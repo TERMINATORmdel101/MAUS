@@ -1,9 +1,11 @@
 using Maus.App.Appearance;
 using Maus.App.ViewModels;
 using Maus.Core;
+using Maus.Core.Follow;
 using Maus.Core.Hardware;
 using Maus.Core.Modules.M11Health;
 using Maus.Core.Platform;
+using Maus.Core.Simple;
 using Maus.Core.Tests;
 
 namespace Maus.App.Tests;
@@ -88,6 +90,29 @@ public class GlanceTests
         Assert.Equal("Indéterminé", disks.State);
     }
 
+    /// <summary>Température et heures lues, mais pas les erreurs : le disque n'est pas « non lu ». Les trois écrans disent la même chose.</summary>
+    [Fact]
+    public async Task A_disk_without_its_error_counter_is_said_read_in_part()
+    {
+        var findings = await DetectDisksAsync(otherHealth: 0, otherCounters: true, otherReadErrors: null);
+        var disks = Line("Disques", findings);
+
+        Assert.Equal("Disque de Windows : SSD NVMe (Disque Un) · Lu en partie : Erreurs et température du disque Disque Deux", disks!.Value);
+        Assert.Equal("Indéterminé", disks.State);
+
+        const string reason = "Windows ne donne pas le nombre d'erreurs de lecture de ce disque : MAUS ne peut pas dire s'il va bien.";
+        var counters = Assert.Single(findings, f => f.Id == "M11.disk-1-reliability");
+        var results = new ModuleResult("M11", "Santé du matériel", findings, TimeSpan.Zero);
+        var line = NewPartView.Line(PartCheck.From([results]).Single(c => c.Id == counters.Id));
+        Assert.Equal($"{counters.Title} : {counters.Current}. {reason}", line);
+        Assert.DoesNotContain("non lu à cet audit", line, StringComparison.Ordinal);
+
+        var before = counters with { Status = FindingStatus.Problem };
+        var answer = FindingRecheck.Sentence(FindingRecheck.Judge(before, results), before, restartPending: false);
+        Assert.EndsWith(reason, answer, StringComparison.Ordinal);
+        Assert.Contains(counters.Current!, answer, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void The_throttling_of_the_processor_says_nothing_about_the_disks()
     {
@@ -122,7 +147,7 @@ public class GlanceTests
     }
 
     /// <summary>Vrais constats du module 11, avec de faux lecteurs : Windows sur un SSD NVMe sain, et un second disque.</summary>
-    private static async Task<Finding[]> DetectDisksAsync(ushort otherHealth, bool otherCounters, ulong otherReadErrors = 0)
+    private static async Task<Finding[]> DetectDisksAsync(ushort otherHealth, bool otherCounters, ulong? otherReadErrors = 0)
     {
         const long gigabyte = 1024L * 1024 * 1024;
         List<Dictionary<string, object?>> counters = [Counters("0")];
@@ -146,7 +171,7 @@ public class GlanceTests
         return [.. await new HardwareHealthModule(new NoNvmeLog()).DetectAsync(context, CancellationToken.None)];
     }
 
-    private static Dictionary<string, object?> Counters(string deviceId, ulong readErrors = 0) =>
+    private static Dictionary<string, object?> Counters(string deviceId, ulong? readErrors = 0) =>
         Row(("DeviceId", deviceId), ("Wear", (byte)3), ("Temperature", (byte)38), ("TemperatureMax", (byte)70), ("ReadErrorsUncorrected", readErrors));
 
     private static Dictionary<string, object?> Row(params (string Name, object? Value)[] values) =>

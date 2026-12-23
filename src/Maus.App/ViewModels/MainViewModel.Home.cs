@@ -85,7 +85,7 @@ public sealed partial class MainViewModel
     private int _selectedTab;
     private WorkshopViewModel? _workshop;
 
-    public WorkshopViewModel Workshop => _workshop ??= new WorkshopViewModel(Confirm, PreferencesStore) { OpenModuleFindings = ShowModuleFindings, InventoryRead = inventory => RefreshNewPartAsync(inventory), HealthForShareCard = () => HealthForShareCardOf(_snapshots), TestSeen = SeenByLastTest, TestEnded = Announce };
+    public WorkshopViewModel Workshop => _workshop ??= new WorkshopViewModel(Confirm, PreferencesStore) { OpenModuleFindings = ShowModuleFindings, InventoryRead = inventory => RefreshNewPartAsync(inventory), HealthForShareCard = () => HealthForShareCardOf(_snapshots), TestSeen = SeenByLastTest, TestEnded = Announce, HasOwnBattery = () => HasOwnBattery };
 
     /// <summary>Partie affichée : Accueil, Constats, Corrections, Atelier ou Historique.</summary>
     public int SelectedTab
@@ -517,9 +517,20 @@ public sealed partial class MainViewModel
     {
         if (_breakdown is { } breakdown)
         {
-            new Views.ScoreWindow(breakdown, IsLimitedAudit ? HealthScore.LimitedNote(_results) : HealthScore.UnknownNote(_results)) { Owner = System.Windows.Application.Current?.MainWindow }.ShowDialog();
+            var window = new Views.ScoreWindow(breakdown, IsLimitedAudit ? HealthScore.LimitedNote(_results) : HealthScore.UnknownNote(_results)) { Owner = System.Windows.Application.Current?.MainWindow };
+            window.ShowDialog();
+            ShowFindingOfScore(window.FindingToShow);
         }
     });
+
+    /// <summary>« Voir le constat » dans « Pourquoi ce score ? » : la page Constats, sur le module de cette ligne ; sans ligne choisie, rien ne bouge.</summary>
+    internal void ShowFindingOfScore(string? findingId)
+    {
+        if (findingId is not null && _results.FirstOrDefault(r => r.Findings.Any(f => f.Id == findingId)) is { } result)
+        {
+            ShowModuleFindings(result.ModuleId);
+        }
+    }
 
     /// <summary>« 1 problème · 4 à surveiller · 20 optimisations », accordé au singulier ou au pluriel.</summary>
     private static string CountsText(IReadOnlyCollection<FindingStatus> statuses)
@@ -572,6 +583,7 @@ public sealed partial class MainViewModel
         OnPropertyChanged(nameof(ShowLastAudit));
         OnPropertyChanged(nameof(IsPastScore));
         OnPropertyChanged(nameof(Symptoms));
+        _workshop?.RefreshBattery();
         RaiseAfterBuild();
         NotifyJourney();
     }

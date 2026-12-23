@@ -49,6 +49,29 @@ public class AuditEngineTests
         Assert.Null(results[1].Error);
     }
 
+    /// <summary>Un refus de Windows ne demande jamais des droits que MAUS a déjà ; une explication propre au constat reste telle quelle.</summary>
+    [Fact]
+    public async Task A_refused_read_asks_for_rights_only_when_they_are_missing()
+    {
+        var module = new StubModule("M01", 10, _ => Task.FromResult<IReadOnlyList<Finding>>(
+        [
+            Finding.Guard("a", "a", "c", () => throw new Maus.Core.Platform.MausAccessDeniedException("refusé")),
+            Finding.AdminRequired("b", "b") with { Current = "lu en partie", Explanation = "Son explication." },
+            Finding.Unknown("c", "c", "Autre raison."),
+        ]));
+
+        async Task<string[]> Explanations(bool elevated) =>
+            [.. (await AuditEngine.RunModuleAsync(module, TestContext.Create(elevated: elevated), CancellationToken.None)).Findings.Select(f => f.Explanation)];
+
+        Assert.Equal(["Windows a refusé cette lecture, même avec les droits administrateur.", "Son explication.", "Autre raison."], await Explanations(elevated: true));
+        Assert.Equal(["Lecture impossible sans droits administrateur. Relancez MAUS en tant qu'administrateur.", "Son explication.", "Autre raison."], await Explanations(elevated: false));
+
+        // Seule la phrase change : le constat reste indéterminé, et la marque interne n'est écrite nulle part.
+        var refused = (await AuditEngine.RunModuleAsync(module, TestContext.Create(elevated: true), CancellationToken.None)).Findings[0];
+        Assert.Equal((FindingStatus.Unknown, null, "c"), (refused.Status, refused.Current, refused.Category));
+        Assert.DoesNotContain(nameof(Finding.AsksForRights), System.Text.Json.JsonSerializer.Serialize(Finding.AdminRequired("a", "a")), StringComparison.OrdinalIgnoreCase);
+    }
+
     [Fact]
     public async Task A_slow_module_times_out()
     {

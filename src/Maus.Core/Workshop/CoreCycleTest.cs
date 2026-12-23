@@ -243,15 +243,9 @@ public static class CoreCycleTest
         }
     }
 
-    /// <summary>Repos réel du cœur (il peut entrer en veille), par petites tranches pour répondre vite à l'arrêt.</summary>
     private static void Pause(PinnedCoreWorker worker, TimeSpan duration)
     {
-        var watch = Stopwatch.StartNew();
-        while (!worker.Stopping && watch.Elapsed < duration)
-        {
-            Thread.Sleep(TimeSpan.FromMilliseconds(Math.Min(25, (duration - watch.Elapsed).TotalMilliseconds + 1)));
-        }
-
+        worker.Rest(duration);
         worker.Beat();
     }
 }
@@ -334,6 +328,22 @@ internal sealed class PinnedCoreWorker(
 
         Beat();
     }
+
+    /// <summary>Repos réel du cœur (il peut entrer en veille), par petites tranches pour répondre vite à l'arrêt.</summary>
+    public void Rest(TimeSpan duration)
+    {
+        var watch = Stopwatch.StartNew();
+        while (!_stopping && watch.Elapsed < duration)
+        {
+            Thread.Sleep(NextNap(duration - watch.Elapsed));
+        }
+    }
+
+    /// <summary>
+    /// Tranche de repos : 25 ms au plus, et jamais une durée négative. Sur un PC chargé, le fil peut reprendre après la fin prévue ;
+    /// Thread.Sleep refuse alors la durée, ou attend sans fin à -1 ms : un cœur sain passerait pour instable, ou figé.
+    /// </summary>
+    internal static TimeSpan NextNap(TimeSpan left) => TimeSpan.FromMilliseconds(Math.Clamp(left.TotalMilliseconds + 1, 0, 25));
 
     /// <summary>Signe de vie : un fil muet trop longtemps est un cœur figé.</summary>
     public void Beat() => Interlocked.Exchange(ref _heartbeat, Stopwatch.GetTimestamp());

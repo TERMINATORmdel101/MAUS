@@ -140,10 +140,35 @@ public sealed class WindowsUndidTests
         Assert.Equal(FixHoldState.InPlace, One(WindowsUndid.Compare([Session(forWholePc)], audit, other, null, null)).State);
         Assert.Equal(FixHoldState.NotInPlace, One(WindowsUndid.Compare([Session(forWholePc, inProfile)], audit, other, null, null)).State);
         Assert.Equal(FixHoldState.NotInPlace, One(WindowsUndid.Compare([Session(forWholePc)], audit, Plan(id), null, null)).State);
-        Assert.Equal(FixHoldState.NotInPlace, One(WindowsUndid.Compare([Session(forWholePc)], audit, Plan(), null, null)).State);
+
+        // Plus rien à écrire pour ce constat encore en écart : la valeur n'en est peut-être pas la raison, l'audit ne le dit pas.
+        var nothingToWrite = One(WindowsUndid.Compare([Session(forWholePc)], audit, Plan(), null, null));
+        Assert.Equal((FixHoldState.NotChecked, NotCheckedReason.NotSaidByAudit), (nothingToWrite.State, nothingToWrite.Reason));
 
         var withoutPlan = One(WindowsUndid.Compare([Session(forWholePc)], audit, null, null, null));
         Assert.Equal((FixHoldState.NotChecked, NotCheckedReason.NeedsNewAudit), (withoutPlan.State, withoutPlan.Reason));
+    }
+
+    /// <summary>
+    /// Un constat encore en écart sans correction dans le plan : ni « en place », ni « n'est plus en place ». Marqué « voulu », c'est la marque
+    /// qui l'explique. Sans plan, ou si une correction de ce constat est proposée, la réponse ne change pas.
+    /// </summary>
+    [Fact]
+    public void A_deviation_the_plan_has_nothing_for_does_not_say_whether_the_fix_holds()
+    {
+        const string id = "M01.firewall";
+        var audit = Audit((id, FindingStatus.Problem));
+        (FixHoldState, NotCheckedReason) Judged(AuditSnapshot audit, IReadOnlyList<PlannedChange>? plan) =>
+            One(WindowsUndid.Compare([Session(Entry(id))], audit, plan, null, null)) is var fix ? (fix.State, fix.Reason) : default;
+
+        Assert.Equal((FixHoldState.NotChecked, NotCheckedReason.NotSaidByAudit), Judged(audit, Plan("autre")));
+        Assert.Equal((FixHoldState.NotChecked, NotCheckedReason.MarkedWanted), Judged(audit with { Findings = [audit.Findings[0] with { Acknowledged = true }] }, Plan()));
+        Assert.Equal((FixHoldState.NotInPlace, NotCheckedReason.None), Judged(audit, Plan(id)));
+        Assert.Equal((FixHoldState.NotInPlace, NotCheckedReason.None), Judged(audit, null));
+
+        // Réglage laissé au choix : une information seulement quand la valeur n'est plus celle de MAUS.
+        var choice = Audit((id, FindingStatus.Info));
+        Assert.Equal((FixHoldState.NotInPlace, NotCheckedReason.None), Judged(choice with { Findings = [choice.Findings[0] with { IsChoice = true }] }, Plan()));
     }
 
     /// <summary>La liste des constats partagés suit les plans des modules : aucun constat de ce genre n'y manque.</summary>
@@ -321,6 +346,41 @@ public sealed class WindowsUndidTests
         // Refaite depuis : c'est la dernière qui compte.
         var again = Session(Applied.AddHours(30), null, Write());
         Assert.Equal(FixHoldState.InPlace, WindowsUndid.BySession([first, Undone(Applied.AddHours(20)), again], Audit(("a", FindingStatus.Ok)), null, null)[(first.Id, "a")]);
+    }
+
+    /// <summary>Le verrou d'enregistrement des jeux, posé un jour puis retiré par la correction inverse : l'Historique ne dit « en place » que celle qui l'est.</summary>
+    [Fact]
+    public void The_recording_policy_set_then_removed_is_judged_session_by_session()
+    {
+        const string id = "M07.gamedvr-policy";
+        JournalSession Wrote(int hours, SettingValue? before, SettingValue? after) => Session(Applied.AddHours(hours), null, new JournalEntry
+        {
+            ChangeId = id,
+            ModuleId = "M06",
+            ChangeTitle = "Verrou",
+            Key = Entry(id).Key,
+            Before = before,
+            After = after,
+            State = EntryState.Applied,
+        });
+        var set = Wrote(0, null, SettingValue.Dword(0));
+        var removed = Wrote(1, SettingValue.Dword(0), null);
+        (FixHoldState Set, FixHoldState Removed) States(FindingStatus status)
+        {
+            var states = WindowsUndid.BySession([set, removed], Audit((id, status)), null, null);
+            return (states[(set.Id, id)], states[(removed.Id, id)]);
+        }
+
+        // Conforme : le verrou n'y est plus. En écart ou simple information : il y est.
+        Assert.Equal((FixHoldState.NotInPlace, FixHoldState.InPlace), States(FindingStatus.Ok));
+        Assert.Equal((FixHoldState.InPlace, FixHoldState.NotInPlace), States(FindingStatus.Info));
+
+        // Retirée après le dernier audit : il ne dit rien de l'état d'aujourd'hui, ni pour l'une ni pour l'autre.
+        var late = Wrote(72, SettingValue.Dword(0), null);
+        Assert.All(WindowsUndid.BySession([set, late], Audit((id, FindingStatus.Info)), null, null).Values, state => Assert.Equal(FixHoldState.NotChecked, state));
+
+        // La page Suivi n'a qu'une ligne par correction : la dernière faite.
+        Assert.Equal(FixHoldState.InPlace, One(WindowsUndid.Compare([set, removed], Audit((id, FindingStatus.Ok)), null, null, null)).State);
     }
 
     /// <summary>Un même réglage écrit par deux corrections, puis annulé par la personne depuis l'une des deux : ni Windows ni un programme ne l'a défait.</summary>

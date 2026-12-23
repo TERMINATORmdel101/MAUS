@@ -306,6 +306,7 @@ public sealed class HardwareHealthModule : IAuditModule
                         ? T(" Si c'est un disque dur, MAUS ne lit pas le nombre de secteurs réalloués ou en attente (des zones abîmées que le disque a remplacées ou qu'il surveille) : "
                             + "il peut y en avoir alors que Windows dit encore le disque sain.")
                         : string.Empty),
+            Reason = status == FindingStatus.Unknown ? T("Windows ne communique pas l'état de ce disque : MAUS ne peut pas dire s'il va bien.") : null,
             Advice = advice,
         };
     }
@@ -598,6 +599,7 @@ public sealed class HardwareHealthModule : IAuditModule
             MeasuredLabel = disk.MeasuredLabel,
             Expected = read.ReadErrors is null ? null : T("aucune erreur de lecture non corrigée"),
             Explanation = T("Compteurs que Windows tient pour ce disque. Des erreurs de lecture que le disque n'a pas pu corriger annoncent souvent une panne ; sans elles, un disque peut quand même tomber en panne."),
+            Reason = read.ReadErrors is null ? T("Windows ne donne pas le nombre d'erreurs de lecture de ce disque : MAUS ne peut pas dire s'il va bien.") : null,
             Advice = advice.Count > 0 ? string.Join(" ", advice) : null,
         };
     }
@@ -692,6 +694,7 @@ public sealed class HardwareHealthModule : IAuditModule
 
             // La place libre bouge sans arrêt : la marque tient tant qu'il en reste plus de la moitié.
             State = new WantedState($"{systemLetter}:", drive.FreeBytes, WantedGap.Halved),
+            Measures = Follow.HealthLog.SpaceMeasures(systemLetter, drive.FreeBytes, drive.TotalBytes),
             Expected = T("au moins 15 % libres"),
             Explanation = T("Windows a besoin de place sur {0}: pour ses mises à jour, sa mémoire virtuelle et ses fichiers temporaires. "
                 + "Un SSD presque plein ralentit aussi en écriture.", systemLetter),

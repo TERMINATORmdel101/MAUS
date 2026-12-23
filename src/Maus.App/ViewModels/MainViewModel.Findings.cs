@@ -27,6 +27,9 @@ public sealed partial class MainViewModel : IFindingActions
     /// <summary>Parmi elles, les problèmes et les points à surveiller : le nombre du titre de l'accueil simple.</summary>
     private int _priorityToSee;
 
+    /// <summary>Points à traiter qui contiennent le texte cherché, avant les filtres (tous, sans recherche).</summary>
+    private int _prioritySearched;
+
     /// <summary>Constats fondus dans la carte d'un même sujet : la liste par module les montre, les cartes et le score les comptent une fois.</summary>
     private int _priorityMerged;
     private bool _prioritySerious;
@@ -58,6 +61,7 @@ public sealed partial class MainViewModel : IFindingActions
                 _findingFilter = value;
                 OnPropertyChanged();
                 RefreshFindingLists();
+                AnnounceEmptyFindings();
             }
         }
     }
@@ -72,12 +76,13 @@ public sealed partial class MainViewModel : IFindingActions
                 _familyFilter = value;
                 OnPropertyChanged();
                 RefreshFindingLists();
+                AnnounceEmptyFindings();
             }
         }
     }
 
     /// <summary>Le filtre choisi écarte tout : à dire, pour ne pas faire croire que tout va bien.</summary>
-    public bool FilterHidesAll => _priorityTotal > 0 && PriorityFindings.Count == 0;
+    public bool FilterHidesAll => _prioritySearched > 0 && PriorityFindings.Count == 0;
 
     /// <summary>Problèmes, points à surveiller et optimisations, du plus grave au plus léger.</summary>
     public ObservableCollection<FindingViewModel> PriorityFindings { get; } = [];
@@ -171,13 +176,34 @@ public sealed partial class MainViewModel : IFindingActions
     }
 
     /// <summary>Rien ne contient le texte cherché : l'écran le dit, plutôt qu'une page vide.</summary>
-    public bool FindingSearchFindsNothing => FindingSearch.Trim().Length > 0 && PriorityFindings.Count == 0 && OtherFindings.Count == 0;
+    public bool FindingSearchFindsNothing => FindingSearch.Trim().Length > 0 && _prioritySearched == 0 && OtherFindings.Count == 0;
 
     internal void ApplyFindingSearch()
     {
         _findingSearchTimer?.Stop();
         ShowOthers |= FindingSearch.Trim().Length > 0;
         RefreshFindingLists();
+        AnnounceEmptyFindings();
+    }
+
+    private string _saidEmptyFindings = string.Empty;
+
+    /// <summary>
+    /// Une recherche ou un filtre qui vide la liste se dit aussi au lecteur d'écran : le focus reste dans le champ. Une seule fois
+    /// tant que la page dit la même chose ; rien quand la page n'est pas affichée (un bouton d'une autre page remet les filtres à zéro).
+    /// </summary>
+    private void AnnounceEmptyFindings()
+    {
+        var text = SelectedTab != TabFindings || ShowByModule ? string.Empty
+            : FindingSearchFindsNothing ? Ui.FindingSearchEmpty
+            : FilterHidesAll ? Ui.FilterHidesAll
+            : string.Empty;
+        if (text.Length > 0 && text != _saidEmptyFindings)
+        {
+            Announce(text);
+        }
+
+        _saidEmptyFindings = text;
     }
 
     /// <summary>
@@ -253,6 +279,7 @@ public sealed partial class MainViewModel : IFindingActions
         OtherFindings.Clear();
         _priorityTotal = 0;
         _priorityToSee = 0;
+        _prioritySearched = 0;
         _priorityMerged = 0;
         _prioritySerious = all.Exists(f => f.Status is FindingStatus.Problem or FindingStatus.Warning);
         foreach (var finding in all.Where(f => !IsPriority(f.Status) && Maus.Core.Reporting.FindingSearch.Matches(f.Finding, FindingSearch)))
@@ -282,6 +309,7 @@ public sealed partial class MainViewModel : IFindingActions
         // Après la boucle : une carte fondue reste dans chaque famille que l'un de ses modules concerne.
         _priorityTotal = cards.Count;
         _priorityToSee = cards.Count(c => c.Card.Status is FindingStatus.Problem or FindingStatus.Warning);
+        _prioritySearched = cards.Count(c => Maus.Core.Reporting.FindingSearch.Matches(c.Card.Finding, FindingSearch));
         foreach (var (card, moduleIds) in cards)
         {
             if (PassesFilter(card, moduleIds))

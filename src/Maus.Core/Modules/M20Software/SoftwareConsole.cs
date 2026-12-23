@@ -11,12 +11,22 @@ namespace Maus.Core.Modules.M20Software;
 /// </summary>
 public static class SoftwareConsole
 {
-    public static ToolOutcome Upgrade(IReadOnlyList<SoftwareUpdate> chosen)
+    /// <returns>Ce qui s'est ouvert, et combien de logiciels ont été confiés à winget : une fenêtre n'en prend pas toujours autant qu'il y en a de choisis.</returns>
+    public static (ToolOutcome Outcome, int Count) Upgrade(IReadOnlyList<SoftwareUpdate> chosen)
     {
         ArgumentNullException.ThrowIfNull(chosen);
-        return chosen.Any(u => u.CanTarget)
-            ? Open(path => Winget.UpgradeConsoleArguments(path, chosen))
-            : new ToolOutcome(false, T("Aucun logiciel de la liste n'a été choisi."));
+        if (!chosen.Any(u => u.CanTarget))
+        {
+            return (new ToolOutcome(false, T("Aucun logiciel de la liste n'a été choisi.")), 0);
+        }
+
+        var count = 0;
+        var outcome = Open(path =>
+        {
+            (var arguments, count) = Winget.UpgradeConsoleArguments(path, chosen);
+            return arguments;
+        });
+        return (outcome, count);
     }
 
     public static ToolOutcome InstallPawnIo() => Open(PawnIo.InstallConsoleArguments);

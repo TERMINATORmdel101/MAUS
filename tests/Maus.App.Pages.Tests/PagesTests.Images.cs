@@ -301,7 +301,7 @@ public sealed partial class PagesTests
             new MonitorWindow(monitor, onTop: false, _ => { }),
             new QuestionWindow("MAUS", ["Message d'essai."], "Continuer ?", QuestionTone.Question, "Oui", "Non", yesIsDefault: false),
             new ScoreWindow(HealthScore.Explain(maus.Bench.Results)),
-            new SettingsWindow(new SettingsViewModel(new MemoryPreferencesStore())),
+            new SettingsWindow(new SettingsViewModel(new MemoryPreferencesStore()) { Weekly = model }),
             new SoftwareUpdatesWindow([new SoftwareUpdate("Logiciel d'essai", "Editeur.Logiciel", "1.0", "1.1")]),
             new WelcomeWindow(offerModes: true),
         ];
@@ -422,7 +422,7 @@ public sealed partial class PagesTests
         typeof(WorkshopViewModel).GetProperty(nameof(WorkshopViewModel.ReadDrives), any)!.SetValue(workshop, InventedPc.Drives);
         typeof(WorkshopViewModel).GetProperty(nameof(WorkshopViewModel.ReadRecycleBin), any)!.SetValue(workshop, InventedPc.RecycleBin);
         typeof(WorkshopViewModel).GetProperty(nameof(WorkshopViewModel.GpuProvider), any)!.SetValue(workshop, new InventedPc.GraphicsMemory());
-        typeof(WorkshopViewModel).GetField("<HasBattery>k__BackingField", any)!.SetValue(workshop, true);
+        typeof(WorkshopViewModel).GetProperty(nameof(WorkshopViewModel.HasOwnBattery), any)!.SetValue(workshop, new Func<bool>(() => true));
     }
 
     /// <summary>Les listes qu'une action remplit : un diagnostic, des résultats de test et une analyse de l'espace, tous inventés.</summary>

@@ -260,6 +260,7 @@ internal sealed class PcImaginaire
             .Answer(HardwareProfileBuilder.ComputerSystemQuery, Row(("Manufacturer", "Atelier Exemple"), ("Model", "Tour 100"), ("PCSystemTypeEx", 1u), ("PartOfDomain", managed)))
             .Answer("SELECT ChassisTypes FROM Win32_SystemEnclosure", Row(("ChassisTypes", new ushort[] { 3 })))
             .Answer("SELECT DeviceID FROM Win32_Battery")
+            .Answer(LastRestart.BootQuery, Row(("LastBootUpTime", At(9, 24, 7).DateTime)))
             .Answer(HardwareInventoryReader.BatteryStaticQuery, CimScopes.Wmi)
             .Answer(HardwareInventoryReader.BatteryStatusQuery, CimScopes.Wmi)
             .Answer("SELECT InstanceName, FullChargedCapacity FROM BatteryFullChargedCapacity", CimScopes.Wmi)
@@ -596,14 +597,16 @@ internal sealed class PcImaginaire
         _events.Add("System", "Microsoft-Windows-Kernel-Power", 41, At(9, 21, 9).DateTime, new Dictionary<string, string> { ["BugcheckCode"] = "0", ["PowerButtonTimestamp"] = "0" }, level: 1);
     }
 
-    /// <summary>Ce que Windows refuse, ou cache, à un programme sans droits administrateur.</summary>
+    /// <summary>
+    /// Ce que Windows refuse, ou cache, à un programme sans droits administrateur. La liste des fonctionnalités facultatives n'en est pas :
+    /// Windows la donne à tout programme (135 lignes, relevé sans droits le 23/12/2026).
+    /// </summary>
     private void WithoutRights()
     {
         MausAccessDeniedException refused = new("refusé");
         Cim
             .Throw(BackupModule.RestorePointsQuery, refused, CimScopes.SystemRestore)
             .Throw(HardwareHealthModule.ReliabilityQuery, refused, CimScopes.Storage)
-            .Throw(CimQueries.OptionalFeatures, refused)
             .Answer(RiskyChangesAuditModule.DefenderPreferenceQuery, CimScopes.Defender, Row(
                 ("ExclusionPath", Hidden), ("ExclusionExtension", Hidden), ("ExclusionProcess", Hidden)));
         _base.SetUpdateTasks();

@@ -21,6 +21,12 @@
             <Setter Property="VerticalAlignment" Value="Center" />
             <Setter Property="Margin" Value="2,3" />
             <Setter Property="TextWrapping" Value="Wrap" />
+            <!-- Sur la couleur d'accent de la ligne choisie, l'encre que le thème donne à la cellule. -->
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=DataGridCell}}" Value="True">
+                    <Setter Property="Foreground" Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=DataGridCell}}" />
+                </DataTrigger>
+            </Style.Triggers>
         </Style>
 
         <!-- Carte d'un constat (onglet Constats, par importance comme par module) : fond pastel et bord de la couleur du verdict. -->
@@ -115,7 +121,7 @@
                                                            Visibility="{Binding HasWarning, Converter={StaticResource BoolToVisibility}}" />
                                                 <TextBlock Text="{Binding ComeBackNote}" Margin="0,4,0,0" TextWrapping="Wrap"
                                                            Visibility="{Binding HasComeBack, Converter={StaticResource BoolToVisibility}}" />
-                                                <Expander Style="{StaticResource QuietExpander}" Header="{x:Static app:Ui.MoreDetails}" Margin="0,6,0,0"
+                                                <Expander Style="{StaticResource QuietExpander}" Header="{x:Static app:Ui.MoreDetails}" AutomationProperties.Name="{Binding DetailsName, Mode=OneWay}" Margin="0,6,0,0"
                                                           IsExpanded="{Binding Source={x:Static vm:DisplayMode.Current}, Path=IsTechnician, Mode=OneWay}">
 <StackPanel>
                                                 <TextBlock Text="{Binding Gain}" Margin="0,4,0,0" TextWrapping="Wrap" FontSize="{StaticResource FontSizeSmall}" Style="{StaticResource Muted}"
@@ -216,16 +222,31 @@
                                 AutomationProperties.Name="{Binding OpenSideNoteLinkName, Mode=OneWay}" ToolTip="{Binding SideNoteLink, Mode=OneWay}" Command="{Binding OpenSideNoteLinkCommand}"
                                 Visibility="{Binding HasSideNoteLink, Converter={StaticResource BoolToVisibility}}" />
                     </StackPanel>
-                    <Expander Style="{StaticResource QuietExpander}" Header="{x:Static app:Ui.TechnicalDetails}" Margin="0,6,0,0" Content="{Binding}"
+                    <Expander Style="{StaticResource QuietExpander}" Header="{x:Static app:Ui.TechnicalDetails}" AutomationProperties.Name="{Binding DetailsName, Mode=OneWay}" Margin="0,6,0,0" Content="{Binding}"
                               IsExpanded="{Binding Source={x:Static vm:DisplayMode.Current}, Path=IsTechnician, Mode=OneWay}">
                         <Expander.ContentTemplate>
                             <DataTemplate DataType="{x:Type vm:FindingViewModel}">
                                 <StackPanel>
+                                    <!-- Les explications données au survol, pour qui n'a pas de souris ; un technicien connaît ces mots. -->
+                                    <TextBlock Text="{Binding WordsExplained}" FontSize="{StaticResource FontSizeSmall}" Opacity="{DynamicResource MutedOpacity}" Margin="0,0,0,4" TextWrapping="Wrap">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock" BasedOn="{StaticResource MausText}">
+                                                <Setter Property="Visibility" Value="{Binding HasWordsExplained, Converter={StaticResource BoolToVisibility}}" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding Source={x:Static vm:DisplayMode.Current}, Path=IsTechnician, Mode=OneWay}" Value="True">
+                                                        <Setter Property="Visibility" Value="Collapsed" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
                                     <TextBlock Text="{Binding Values}" FontSize="{StaticResource FontSizeSmall}" Opacity="{DynamicResource MutedOpacity}" TextWrapping="Wrap"
                                                Visibility="{Binding IsFoundCut, Converter={StaticResource BoolToVisibility}}" />
                                     <TextBlock Text="{Binding AlsoIn}" FontSize="{StaticResource FontSizeSmall}" Margin="0,2,0,0" TextWrapping="Wrap"
                                                Foreground="{Binding Status, Converter={StaticResource Pastel}, ConverterParameter=Ink}"
                                                Visibility="{Binding HasAlsoIn, Converter={StaticResource BoolToVisibility}}" />
+                                    <TextBlock Text="{Binding RegistryNote}" FontSize="{StaticResource FontSizeSmall}" Opacity="{DynamicResource MutedOpacity}" Margin="0,2,0,0" TextWrapping="Wrap"
+                                               Visibility="{Binding HasRegistryNote, Converter={StaticResource BoolToVisibility}}" />
                                     <TextBlock Text="{Binding Identity}" FontSize="{StaticResource FontSizeSmall}" Opacity="{DynamicResource MutedOpacity}" Margin="0,2,0,0" TextWrapping="Wrap" />
                                     <TextBlock Text="{Binding ThresholdNote}" FontSize="{StaticResource FontSizeSmall}" Opacity="{DynamicResource MutedOpacity}" Margin="0,2,0,0" TextWrapping="Wrap"
                                                Visibility="{Binding HasThresholdNote, Converter={StaticResource BoolToVisibility}}" />
@@ -1053,7 +1074,7 @@
                                 <DockPanel Margin="2,6">
                                     <TextBlock DockPanel.Dock="Left" Text="{Binding StatusIcon}" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="{StaticResource FontSizeBody}" Margin="0,2,10,0" VerticalAlignment="Top"
                                                ToolTip="{Binding StatusLabel}" AutomationProperties.Name="{Binding StatusLabel}"
-                                               Foreground="{Binding Status, Converter={StaticResource StatusToBrush}}" />
+                                               Foreground="{Binding Status, Converter={StaticResource Pastel}, ConverterParameter=Ink}" />
                                     <StackPanel>
                                         <TextBlock Text="{Binding Header}" FontWeight="SemiBold" TextWrapping="Wrap" />
                                         <TextBlock Text="{Binding Summary}" FontSize="{StaticResource FontSizeSmall}" Opacity="{DynamicResource MutedOpacity}" TextWrapping="Wrap" />
@@ -1211,6 +1232,12 @@
                                     ToolTip="{x:Static app:Ui.DriverUpdatesTip}"
                                     Background="{DynamicResource PastelLilac}" BorderBrush="{DynamicResource PastelLilacStroke}" />
                         </WrapPanel>
+                        <!-- Ce que DISM et SFC ont écrit reste lisible après le redémarrage que la réparation demande. -->
+                        <Expander Style="{StaticResource QuietExpander}" Header="{Binding LastRepairLabel}" Margin="0,0,0,8"
+                                  Visibility="{Binding HasLastRepair, Converter={StaticResource BoolToVisibility}}">
+                            <TextBox Text="{Binding RepairsText, Mode=OneWay}" IsReadOnly="True" BorderThickness="0" Background="Transparent" Padding="0"
+                                     TextWrapping="Wrap" AutomationProperties.Name="{Binding LastRepairLabel}" />
+                        </Expander>
 
                         <StackPanel Visibility="{Binding HasAudit, Converter={StaticResource BoolToVisibility}}">
                             <Border Style="{StaticResource Divider}" />
@@ -1393,7 +1420,7 @@
                                                         <controls:SafetyGauge Height="18" ToolTip="{x:Static app:Ui.TipSafetyGauge}" Minimum="{Binding Gauge.Minimum, Mode=OneWay}" Maximum="{Binding Gauge.Maximum, Mode=OneWay}"
                                                                               Elevated="{Binding Gauge.Elevated, Mode=OneWay}" Danger="{Binding Gauge.Danger, Mode=OneWay}"
                                                                               Value="{Binding Gauge.Value, Mode=OneWay}" />
-                                                        <TextBlock Text="{Binding Gauge.ShownLegend}" FontSize="{StaticResource FontSizeNote}" Style="{StaticResource Muted}" Margin="0,4,0,0" TextWrapping="Wrap" />
+                                                        <TextBlock Text="{Binding Gauge.ShownLegend}" AutomationProperties.Name="{Binding Gauge.SpokenLegend}" FontSize="{StaticResource FontSizeNote}" Style="{StaticResource Muted}" Margin="0,4,0,0" TextWrapping="Wrap" />
                                                     </StackPanel>
                                                     <ItemsControl Focusable="False" ItemsSource="{Binding Lines}">
                                                         <ItemsControl.ItemTemplate>
@@ -1454,7 +1481,7 @@
                                                         <controls:SafetyGauge Height="16" ToolTip="{x:Static app:Ui.TipSafetyGauge}" Minimum="{Binding Gauge.Minimum, Mode=OneWay}" Maximum="{Binding Gauge.Maximum, Mode=OneWay}"
                                                                               Elevated="{Binding Gauge.Elevated, Mode=OneWay}" Danger="{Binding Gauge.Danger, Mode=OneWay}"
                                                                               Value="{Binding Gauge.Value, Mode=OneWay}" />
-                                                        <TextBlock Text="{Binding Gauge.ShownLegend}" FontSize="{StaticResource FontSizeNote}" Style="{StaticResource Muted}" Margin="0,4,0,0" TextWrapping="Wrap" />
+                                                        <TextBlock Text="{Binding Gauge.ShownLegend}" AutomationProperties.Name="{Binding Gauge.SpokenLegend}" FontSize="{StaticResource FontSizeNote}" Style="{StaticResource Muted}" Margin="0,4,0,0" TextWrapping="Wrap" />
                                                     </StackPanel>
                                                     <controls:Sparkline MinHeight="48" Values="{Binding Series, Mode=OneWay}" Maximum="{Binding Maximum, Mode=OneWay}" Stroke="{Binding Stroke, Converter={StaticResource Pastel}, ConverterParameter=Ink}" />
                                                 </DockPanel>
@@ -1603,6 +1630,7 @@
                                             </Border>
                                             <TextBlock Text="{Binding Category}" Style="{StaticResource SectionLabel}" Margin="0,8,0,2" />
                                             <TextBlock Text="{Binding What}" TextWrapping="Wrap" />
+                                            <TextBlock Text="{Binding DataContext.Workshop.SelectedProcessServices, RelativeSource={RelativeSource AncestorType=Window}, Mode=OneWay}" Style="{StaticResource StatusLine}" FontWeight="SemiBold" Margin="0,4,0,0" />
                                             <TextBlock Text="{x:Static app:Ui.PublisherLabel}" Style="{StaticResource SectionLabel}" TextWrapping="Wrap" Margin="0,10,0,2" />
                                             <TextBlock Text="{Binding Publisher, IsAsync=True, FallbackValue=…}" TextWrapping="Wrap" FontSize="{StaticResource FontSizeSmall}" />
                                             <TextBlock Text="{x:Static app:Ui.LocationLabel}" Style="{StaticResource SectionLabel}" Margin="0,10,0,2" />
@@ -1636,19 +1664,31 @@
                                       SelectionMode="Single" CanUserAddRows="False" CanUserDeleteRows="False" BorderThickness="0"
                                       Background="Transparent" RowBackground="Transparent">
                                 <DataGrid.Columns>
-                                    <DataGridTextColumn Header="{x:Static app:Ui.ColumnProcess}" Binding="{Binding Name, Mode=OneWay}" Width="2*" MinWidth="140" FontWeight="SemiBold" ElementStyle="{StaticResource GridCell}" />
+                                    <DataGridTextColumn Header="{x:Static app:Ui.ColumnProcess}" Binding="{Binding Name, Mode=OneWay}" Width="2*" MinWidth="124" FontWeight="SemiBold" ElementStyle="{StaticResource GridCell}" />
                                     <DataGridTemplateColumn Header="{x:Static app:Ui.ColumnCpu}" Width="*" MinWidth="96" SortMemberPath="Sample.CpuPercent">
                                         <DataGridTemplateColumn.CellTemplate>
                                             <DataTemplate DataType="{x:Type ws:ProcessRowViewModel}">
                                                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                                                                                         <TextBlock Text="{Binding Cpu}" MinWidth="46" />
-                                                    <Rectangle Width="{Binding CpuBar, Mode=OneWay}" Height="4" RadiusX="2" RadiusY="2" Fill="{StaticResource MausBlue}" Margin="0,0,6,0" />
+                                                    <Rectangle Width="{Binding CpuBar, Mode=OneWay}" Height="4" RadiusX="2" RadiusY="2" Margin="0,0,6,0">
+                                                        <Rectangle.Style>
+                                                            <Style TargetType="Rectangle">
+                                                                <Setter Property="Fill" Value="{DynamicResource PastelBlueInk}" />
+                                                                <Style.Triggers>
+                                                                    <!-- La ligne choisie est bleue aussi : la barre y prend la couleur du chiffre. -->
+                                                                    <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=DataGridRow}, Mode=OneWay}" Value="True">
+                                                                        <Setter Property="Fill" Value="{Binding (TextElement.Foreground), RelativeSource={RelativeSource AncestorType=StackPanel}}" />
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </Rectangle.Style>
+                                                    </Rectangle>
                                                 </StackPanel>
                                             </DataTemplate>
                                         </DataGridTemplateColumn.CellTemplate>
                                     </DataGridTemplateColumn>
                                     <DataGridTextColumn Header="{x:Static app:Ui.ColumnMemory}" Binding="{Binding Memory, Mode=OneWay}" Width="*" MinWidth="112" SortMemberPath="Sample.PrivateBytes" ElementStyle="{StaticResource GridCell}" />
-                                    <DataGridTextColumn Header="{x:Static app:Ui.ColumnIo}" Binding="{Binding Io, Mode=OneWay}" Width="Auto" MinWidth="112" SortMemberPath="Sample.IoBytesPerSecond" ElementStyle="{StaticResource GridCell}" />
+                                    <DataGridTextColumn Header="{x:Static app:Ui.ColumnIo}" Binding="{Binding Io, Mode=OneWay}" Width="Auto" MinWidth="120" SortMemberPath="Sample.IoBytesPerSecond" ElementStyle="{StaticResource GridCell}" />
                                     <DataGridTextColumn Header="{x:Static app:Ui.ColumnGpu}" Binding="{Binding Gpu, Mode=OneWay}" Width="0.7*" MinWidth="56" SortMemberPath="Sample.GpuPercent" ElementStyle="{StaticResource GridCell}" />
                                     <DataGridTemplateColumn Header="{x:Static app:Ui.ColumnTrust}" Width="1.7*" MinWidth="130" SortMemberPath="Trust">
                                         <DataGridTemplateColumn.CellTemplate>
@@ -1692,6 +1732,8 @@
                                         <Button DockPanel.Dock="Left" Style="{StaticResource DangerButton}" Content="{x:Static app:Ui.StopTest}" Command="{Binding Workshop.StopTestCommand}" />
                                         <controls:RingGauge DockPanel.Dock="Left" Width="40" Height="40" Margin="14,0,0,0" Thickness="5" Value="{Binding Workshop.ActiveProgress, Mode=OneWay}" Stroke="{DynamicResource MausAccent}" />
                                         <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
+                                        <TextBlock Text="{Binding Workshop.SeriesStep, Mode=OneWay}" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,0,0,2"
+                                                   Visibility="{Binding Workshop.HasSeriesStep, Mode=OneWay, Converter={StaticResource BoolToVisibility}}" />
                                         <TextBlock TextWrapping="Wrap">
                                             <Run Text="{Binding Workshop.TestLoad.Title, Mode=OneWay}" /><Run Text="{x:Static app:Ui.LabelSeparator}" /><Run Text="{Binding Workshop.TestLoad.Value, Mode=OneWay}" FontWeight="SemiBold" />
                                             <Run Text="{Binding Workshop.TestLoad.DetailSuffix, Mode=OneWay}" />
@@ -1822,13 +1864,26 @@
                                         <StackPanel>
                                             <HeaderedContentControl Style="{StaticResource TestCardHeader}" Header="{x:Static app:Ui.RamTestTitle}" Content="&#xE964;" Tag="{DynamicResource PastelMintStroke}" Foreground="{DynamicResource PastelMintInk}" />
                                             <TextBlock Text="{x:Static app:Ui.RamTestIntro}" FontSize="{StaticResource FontSizeSmall}" Style="{StaticResource Muted}" />
-                                            <DockPanel Margin="0,12,0,0">
-                                                <TextBlock Text="{x:Static app:Ui.SizeLabel}" VerticalAlignment="Center" Margin="0,0,8,0" />
-                                                <Button DockPanel.Dock="Right" Style="{StaticResource PrimaryButton}" Padding="16,6" Margin="8,0,0,0"
-                                                        Content="{x:Static app:Ui.Start}" Command="{Binding Workshop.StartRamTestCommand}" appearance:WhyDisabled.Explain="True" IsEnabled="{Binding Workshop.IsIdle, Mode=OneWay}" />
-                                                <ComboBox AutomationProperties.Name="{x:Static app:Ui.SizeLabel}" ItemsSource="{Binding Workshop.RamSizes}" SelectedItem="{Binding Workshop.RamSize}" DisplayMemberPath="Label"
+                                            <!-- Durée : un test de plusieurs heures, pour vérifier un réglage de la mémoire, en mode technicien. -->
+                                            <Grid Margin="0,12,0,0">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <Grid.RowDefinitions>
+                                                    <RowDefinition Height="Auto" />
+                                                    <RowDefinition Height="Auto" />
+                                                </Grid.RowDefinitions>
+                                                <TextBlock Text="{x:Static app:Ui.DurationLabel}" VerticalAlignment="Center" Margin="0,0,8,8" Visibility="{Binding Source={x:Static vm:DisplayMode.Current}, Path=IsTechnician, Mode=OneWay, Converter={StaticResource BoolToVisibility}}" />
+                                                <ComboBox Grid.Column="1" Margin="0,0,0,8" AutomationProperties.Name="{x:Static app:Ui.DurationLabel}" ItemsSource="{Binding Workshop.RamDurations}" SelectedItem="{Binding Workshop.RamDuration}" DisplayMemberPath="Label"
+                                                          Visibility="{Binding Source={x:Static vm:DisplayMode.Current}, Path=IsTechnician, Mode=OneWay, Converter={StaticResource BoolToVisibility}}" appearance:WhyDisabled.Explain="True" IsEnabled="{Binding Workshop.IsIdle, Mode=OneWay}" />
+                                                <TextBlock Grid.Row="1" Text="{x:Static app:Ui.SizeLabel}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                                <ComboBox Grid.Row="1" Grid.Column="1" AutomationProperties.Name="{x:Static app:Ui.SizeLabel}" ItemsSource="{Binding Workshop.RamSizes}" SelectedItem="{Binding Workshop.RamSize}" DisplayMemberPath="Label"
                                                           appearance:WhyDisabled.Explain="True" IsEnabled="{Binding Workshop.IsIdle, Mode=OneWay}" />
-                                            </DockPanel>
+                                                <Button Grid.Row="1" Grid.Column="2" Style="{StaticResource PrimaryButton}" Padding="16,6" Margin="8,0,0,0"
+                                                        Content="{x:Static app:Ui.Start}" Command="{Binding Workshop.StartRamTestCommand}" appearance:WhyDisabled.Explain="True" IsEnabled="{Binding Workshop.IsIdle, Mode=OneWay}" />
+                                            </Grid>
                                             <ProgressBar AutomationProperties.Name="{x:Static app:Ui.ProgressLabel}" Height="6" Margin="0,12,0,0" Maximum="100" Visibility="{Binding Workshop.RamProgress, Converter={StaticResource PositiveToVisibility}}" Value="{Binding Workshop.RamProgress, Mode=OneWay}" />
                                             <TextBlock Text="{Binding Workshop.RamStatus}" Style="{StaticResource StatusLine}" Margin="0,8,0,0" />
                                         </StackPanel>
@@ -2085,7 +2140,7 @@
                                         </DockPanel>
                                         <TextBlock Text="{x:Static app:Ui.ScoreHistoryIntro}" FontSize="{StaticResource FontSizeSmall}" Style="{StaticResource Muted}" TextWrapping="Wrap" />
                                         <ComboBox AutomationProperties.Name="{x:Static app:Ui.ScoreHistoryTitle}" MinWidth="260" Margin="0,10,0,4" HorizontalAlignment="Left" ItemsSource="{Binding Workshop.ScoreKinds}" SelectedItem="{Binding Workshop.ScoreKind}"
-                                                  DisplayMemberPath="Label" Visibility="{Binding Workshop.HasScores, Converter={StaticResource BoolToVisibility}}" />
+                                                  ItemTemplate="{StaticResource WrappedText}" Visibility="{Binding Workshop.HasScores, Converter={StaticResource BoolToVisibility}}" />
                                         <controls:Sparkline Height="60" Margin="0,8,0,0" Values="{Binding Workshop.ScoreSeries, Mode=OneWay}" Maximum="0" Stroke="{DynamicResource PastelBlueInk}" Visibility="{Binding Workshop.HasScoreCurve, Converter={StaticResource BoolToVisibility}}" />
                                         <TextBlock Text="{Binding Workshop.ScoreTrend}" TextWrapping="Wrap" Margin="0,6,0,0" FontWeight="SemiBold" />
                                         <ItemsControl Focusable="False" ItemsSource="{Binding Workshop.ScoreLines}" Margin="0,6,0,0">
@@ -2147,7 +2202,7 @@
                                                             <ItemsControl.ItemTemplate>
                                                                 <DataTemplate DataType="{x:Type ws:SpaceEntryViewModel}">
                                                                     <DockPanel Margin="0,2">
-                                                                        <Button DockPanel.Dock="Right" Style="{StaticResource SoftButton}" Content="{x:Static app:Ui.ShowEntry}" AutomationProperties.Name="{Binding ShowName, Mode=OneWay}" Command="{Binding ShowCommand}" Padding="8,1" FontSize="{StaticResource FontSizeNote}" VerticalAlignment="Top" />
+                                                                        <Button DockPanel.Dock="Right" Style="{StaticResource SoftButton}" Content="{x:Static app:Ui.ShowEntry}" AutomationProperties.Name="{Binding ShowName, Mode=OneWay}" AutomationProperties.HelpText="{Binding Hint, Mode=OneWay, TargetNullValue=''}" Command="{Binding ShowCommand}" Padding="8,1" FontSize="{StaticResource FontSizeNote}" VerticalAlignment="Top" />
                                                                         <StackPanel Margin="0,0,8,0">
                                                                             <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
                                                                             <TextBlock Text="{Binding Size}" FontSize="{StaticResource FontSizeSmall}" Style="{StaticResource Muted}" />
@@ -2175,7 +2230,7 @@
                                             <ItemsControl.ItemTemplate>
                                                 <DataTemplate DataType="{x:Type ws:SpaceEntryViewModel}">
                                                     <DockPanel Margin="0,4">
-                                                        <Button DockPanel.Dock="Right" Style="{StaticResource SoftButton}" Content="{x:Static app:Ui.ShowEntry}" AutomationProperties.Name="{Binding ShowName, Mode=OneWay}" Command="{Binding ShowCommand}" Padding="8,1" FontSize="{StaticResource FontSizeNote}" VerticalAlignment="Top" />
+                                                        <Button DockPanel.Dock="Right" Style="{StaticResource SoftButton}" Content="{x:Static app:Ui.ShowEntry}" AutomationProperties.Name="{Binding ShowName, Mode=OneWay}" AutomationProperties.HelpText="{Binding Hint, Mode=OneWay, TargetNullValue=''}" Command="{Binding ShowCommand}" Padding="8,1" FontSize="{StaticResource FontSizeNote}" VerticalAlignment="Top" />
                                                         <StackPanel Margin="0,0,8,0">
                                                             <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
                                                             <TextBlock Text="{Binding Size}" FontSize="{StaticResource FontSizeSmall}" Style="{StaticResource Muted}" />
@@ -2226,7 +2281,7 @@
                                                             </StackPanel>
                                                             <Button Style="{StaticResource SoftButton}" Content="{x:Static app:Ui.OpenEntry}" AutomationProperties.Name="{Binding OpenName, Mode=OneWay}" Command="{Binding OpenCommand}" Padding="10,2" Margin="0,2,6,2"
                                                                     Visibility="{Binding CanOpen, Converter={StaticResource BoolToVisibility}}" />
-                                                            <Button Style="{StaticResource SoftButton}" Content="{x:Static app:Ui.ShowEntry}" AutomationProperties.Name="{Binding ShowName, Mode=OneWay}" Command="{Binding ShowCommand}" Padding="10,2" Margin="0,2,6,2" />
+                                                            <Button Style="{StaticResource SoftButton}" Content="{x:Static app:Ui.ShowEntry}" AutomationProperties.Name="{Binding ShowName, Mode=OneWay}" AutomationProperties.HelpText="{Binding Hint, Mode=OneWay, TargetNullValue=''}" Command="{Binding ShowCommand}" Padding="10,2" Margin="0,2,6,2" />
                                                         </WrapPanel>
                                                     </StackPanel>
                                                 </DockPanel>
@@ -2579,10 +2634,10 @@
                                                         Background="{DynamicResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{DynamicResource PastelBlueStroke}"
                                                         Command="{Binding RevertCommand}" appearance:WhyDisabled.Explain="True" IsEnabled="{Binding CanRevert, Mode=OneWay}" />
                                             </Border>
-                                            <TextBlock Text="{Binding Header}" FontWeight="SemiBold" VerticalAlignment="Center" TextWrapping="Wrap" />
+                                            <TextBlock Text="{Binding Header}" AutomationProperties.HeadingLevel="Level3" FontWeight="SemiBold" VerticalAlignment="Center" TextWrapping="Wrap" />
                                         </DockPanel>
                                         <TextBlock Text="{Binding Summary}" FontSize="{StaticResource FontSizeSmall}" Opacity="{DynamicResource MutedOpacity}" Margin="0,4,0,0" TextWrapping="Wrap" />
-                                        <Expander Style="{StaticResource QuietExpander}" Header="{x:Static app:Ui.SessionChanges}" Margin="0,8,0,0">
+                                        <Expander Style="{StaticResource QuietExpander}" Header="{x:Static app:Ui.SessionChanges}" AutomationProperties.Name="{Binding ChangesName, Mode=OneWay}" Margin="0,8,0,0">
                                             <ItemsControl Focusable="False" ItemsSource="{Binding Changes}" Margin="0,6,0,0">
                                                 <ItemsControl.ItemTemplate>
                                                     <DataTemplate DataType="{x:Type vm:SessionChangeViewModel}">
@@ -2600,8 +2655,11 @@
                                                                 </TextBlock>
                                                                 <TextBlock Text="{Binding Note}" FontSize="{StaticResource FontSizeSmall}" Foreground="{DynamicResource PastelSandInk}" TextWrapping="Wrap"
                                                                            Visibility="{Binding HasNote, Converter={StaticResource BoolToVisibility}}" />
-                                                                <TextBox Text="{Binding Details, Mode=OneWay}" IsReadOnly="True" BorderThickness="0" Background="Transparent" Padding="0" MinHeight="0"
-                                                                         FontFamily="Consolas" FontSize="{StaticResource FontSizeSmall}" TextWrapping="Wrap" />
+                                                                <Expander Style="{StaticResource QuietExpander}" Header="{x:Static app:Ui.TechnicalDetails}" AutomationProperties.Name="{Binding DetailsName, Mode=OneWay}"
+                                                                          IsExpanded="{Binding Source={x:Static vm:DisplayMode.Current}, Path=IsTechnician, Mode=OneWay}">
+                                                                    <TextBox Text="{Binding Details, Mode=OneWay}" IsReadOnly="True" BorderThickness="0" Background="Transparent" Padding="0" MinHeight="0"
+                                                                             FontFamily="Consolas" FontSize="{StaticResource FontSizeSmall}" TextWrapping="Wrap" />
+                                                                </Expander>
                                                             </StackPanel>
                                                         </DockPanel>
                                                     </DataTemplate>

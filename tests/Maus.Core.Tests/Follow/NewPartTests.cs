@@ -324,7 +324,38 @@ public sealed class NewPartTests : IDisposable
         Assert.Equal(
             "Disques que l'Explorateur ne montre pas : Disque neuf (1 000 Go, disque 1 dans Gestion des disques) : non initialisé, ou contenu que Windows ne reconnaît pas. Pour information : le détail est dans les constats de l'audit.",
             NewPartView.Line(setup));
-        Assert.StartsWith("Disques que l'Explorateur ne montre pas : non lu à cet audit", NewPartView.Line(setup with { Status = FindingStatus.Unknown }), StringComparison.Ordinal);
+        Assert.Equal("Disques que l'Explorateur ne montre pas : non lu à cet audit. Lecture refusée.", NewPartView.Line(setup with { Status = FindingStatus.Unknown, Current = null, Reason = "Lecture refusée." }));
+    }
+
+    /// <summary>Un disque lu en partie montre ce qui a été lu et ce qui manque : ce n'est ni « non lu », ni une panne annoncée.</summary>
+    [Fact]
+    public void A_check_read_in_part_shows_its_values_and_its_real_reason()
+    {
+        var finding = new Finding
+        {
+            Id = "M11.disk-0-reliability", Title = "Erreurs et température du disque X", Status = FindingStatus.Unknown, Current = "35 °C · erreurs de lecture : non lues",
+            Explanation = "Explication générale.", Reason = "MAUS ne peut pas dire s'il va bien.",
+        };
+
+        string LineOf(Finding read) => NewPartView.Line(Assert.Single(PartCheck.From([new ModuleResult("M11", "M11", [read], TimeSpan.Zero)])));
+
+        Assert.Equal("Erreurs et température du disque X : 35 °C · erreurs de lecture : non lues. MAUS ne peut pas dire s'il va bien.", LineOf(finding));
+        Assert.Equal("Erreurs et température du disque X : non lu à cet audit. Lecture refusée.", LineOf(Finding.Unknown(finding.Id, finding.Title, "Lecture refusée.")));
+    }
+
+    /// <summary>Un audit gardé ne dit plus si rien n'a été lu ou seulement une partie : la phrase est vraie dans les deux cas.</summary>
+    [Theory]
+    [InlineData("35 °C · erreurs de lecture : non lues")]
+    [InlineData(null)]
+    public void From_a_kept_audit_an_undetermined_check_is_neither_called_unread_nor_blamed_on_rights(string? current)
+    {
+        var finding = new Finding { Id = "M11.disk-0-reliability", Title = "Erreurs et température du disque X", Status = FindingStatus.Unknown, Current = current, Explanation = "Explication générale." };
+        var store = new AuditSnapshotStore(Path.Combine(Path.GetDirectoryName(FilePath)!, "audits.json"));
+        store.Add(AuditSnapshot.From([new ModuleResult("M11", "M11", [finding], TimeSpan.Zero)], "26300", Day2));
+
+        var line = NewPartView.Line(Assert.Single(PartCheck.From(Assert.Single(store.Load()))));
+
+        Assert.Equal("Erreurs et température du disque X : MAUS n'a pas pu conclure à cet audit. Refaites un audit pour voir le détail.", line);
     }
 
     /// <summary>Le constat des disques absents de l'Explorateur les nomme tous : un autre disque neuf ne montre la ligne que si elle le nomme.</summary>

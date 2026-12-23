@@ -503,6 +503,68 @@ public class ProcessTests
         Assert.Contains("saturé", Title(Minute(100, 0).Take(3)), StringComparison.Ordinal);
     }
 
+    /// <summary>Un programme qui boucle ne prend souvent qu'un cœur, 6 % du total sur 16 : seule la durée le montre.</summary>
+    [Theory]
+    [InlineData(6.2, 30, 30, true)]
+    [InlineData(6.2, 23, 30, true)]
+    [InlineData(6.2, 15, 15, true)]
+    [InlineData(25, 30, 30, true)]
+    [InlineData(3, 30, 30, false)] // la moitié d'un cœur
+    [InlineData(6.2, 10, 30, false)] // un pic trop court
+    [InlineData(6.2, 14, 14, false)] // trop peu de relevés pour juger
+    public void A_program_that_keeps_one_core_busy_is_named_when_nothing_else_is(double cpu, int busy, int readings, bool named)
+    {
+        List<IReadOnlyList<ProcessSample>> minute =
+        [
+            .. Enumerable.Range(0, readings).Select(i => (IReadOnlyList<ProcessSample>)
+            [
+                Part("", null, 0, 90), // le temps libre du processeur
+                Part("MAUS.exe", @"C:\MAUS\MAUS.exe", 5, 20),
+                Part("MAUS.exe", @"C:\MAUS\MAUS.exe", 6, 20), // son moteur
+                Part("bloque.exe", @"C:\Essai\bloque.exe", 7, i < busy ? cpu : 0),
+                Part("calme.exe", @"C:\Essai\calme.exe", 8, 1),
+            ]),
+        ];
+        SlownessCause Cause(IReadOnlyCollection<SensorSnapshot> samples) => SlownessDiagnosis.Analyze(samples, minute[^1], ProcessCatalog.Default, folders: Folders,
+            processReadings: minute, logicalProcessors: 16, ownPid: 5)[0];
+
+        var cause = Cause(Minute(5, 5));
+        Assert.Equal(named ? "Un programme occupe le processeur presque sans arrêt : bloque.exe" : "Aucune surcharge pendant la mesure", cause.Title);
+        if (named)
+        {
+            // Aucun module à ouvrir, aucune action à faire en premier : MAUS constate, sans proposer d'arrêter ce programme.
+            Assert.Equal((null, null), (cause.ModuleId, cause.Kind));
+            Assert.DoesNotContain("arrêtez", cause.Explanation, StringComparison.Ordinal);
+            Assert.DoesNotContain("fermez", cause.Explanation, StringComparison.Ordinal);
+        }
+
+        // Une autre cause est trouvée, ou le processeur n'a pas été lu : ce programme n'est pas cité.
+        Assert.StartsWith("Le disque C: est saturé", Cause(Minute(100, 0)).Title, StringComparison.Ordinal);
+        Assert.StartsWith("Processeur ou disque illisibles", Cause([.. Minute(5, 5).Select(s => s with { CpuPercent = null })]).Title, StringComparison.Ordinal);
+        Assert.Contains("90 % d'un cœur", SlownessDiagnosis.ThresholdNote, StringComparison.Ordinal);
+    }
+
+    /// <summary>La personne apprend ce qu'est ce programme ; un nom de Windows hors de sa place n'est jamais présenté comme normal.</summary>
+    [Theory]
+    [InlineData("MsMpEng.exe", null, "L'antivirus Microsoft Defender.", true)]
+    [InlineData("System", null, "Le noyau de Windows", true)]
+    [InlineData("svchost.exe", @"C:\Windows\System32\svchost.exe", "Hôte de services", true)]
+    [InlineData("svchost.exe", @"C:\Users\x\AppData\Roaming\svchost.exe", "Ce programme porte le nom d'un composant de Windows, mais il n'est pas à sa place habituelle", false)]
+    [InlineData("inconnu.exe", @"C:\Essai\inconnu.exe", "Dans au moins trois relevés", true)]
+    public void The_program_that_keeps_one_core_busy_is_explained(string name, string? path, string start, bool normal)
+    {
+        // L'emplacement manque au premier relevé : il est repris d'un autre.
+        List<IReadOnlyList<ProcessSample>> minute = [.. Enumerable.Range(0, 30).Select(i => (IReadOnlyList<ProcessSample>)[Part(name, i == 0 ? null : path, 7, 6.2)])];
+
+        var cause = SlownessDiagnosis.Analyze(Minute(5, 5), minute[^1], ProcessCatalog.Default, folders: Folders, processReadings: minute, logicalProcessors: 16, ownPid: 5).Single();
+
+        Assert.Equal("Un programme occupe le processeur presque sans arrêt : " + name, cause.Title);
+        Assert.StartsWith(start, cause.Explanation, StringComparison.Ordinal);
+        Assert.Contains("il prenait l'équivalent d'un cœur du processeur", cause.Explanation, StringComparison.Ordinal);
+        Assert.Equal(normal, cause.Explanation.Contains("C'est normal pour", StringComparison.Ordinal));
+        Assert.Equal(!normal, cause.Explanation.Contains("votre antivirus", StringComparison.Ordinal));
+    }
+
     [Fact]
     public void Calm_pc_gets_a_reassuring_answer()
     {

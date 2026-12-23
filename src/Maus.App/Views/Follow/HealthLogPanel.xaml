@@ -20,7 +20,7 @@
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
                             <StackPanel>
-                                <TextBlock Text="{Binding Label}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                <TextBlock Text="{Binding Label}" FontWeight="SemiBold" TextWrapping="Wrap" AutomationProperties.HelpText="{Binding MarksText, TargetNullValue=''}" />
                                 <TextBlock Text="{Binding Current}" TextWrapping="Wrap" />
                                 <TextBlock Text="{Binding First}" Style="{StaticResource Muted}" TextWrapping="Wrap"
                                            Visibility="{Binding HasFirst, Converter={StaticResource BoolToVisibility}}" />
@@ -30,13 +30,18 @@
                                 <TextBlock Text="{Binding Unread}" Style="{StaticResource Muted}" TextWrapping="Wrap"
                                            Visibility="{Binding HasUnread, Converter={StaticResource BoolToVisibility}}" />
                             </StackPanel>
-                            <controls:Sparkline Grid.Column="1" Width="180" Height="44" Margin="14,4,0,0" VerticalAlignment="Top" Maximum="0"
-                                                Values="{Binding Values, Mode=OneWay}" Stroke="{DynamicResource PastelMintInk}"
-                                                Visibility="{Binding HasCurve, Converter={StaticResource BoolToVisibility}}" />
+                            <!-- Fond transparent : la bulle des repères répond sur toute la courbe, pas seulement sur le trait. -->
+                            <Border Grid.Column="1" Margin="14,4,0,0" VerticalAlignment="Top" Background="Transparent" ToolTip="{Binding MarksText}"
+                                    Visibility="{Binding HasCurve, Converter={StaticResource BoolToVisibility}}">
+                                <controls:Sparkline Width="180" Height="44" Maximum="0" Values="{Binding Values, Mode=OneWay}" Marks="{Binding Marks, Mode=OneWay}"
+                                                    Stroke="{DynamicResource PastelMintInk}" />
+                            </Border>
                         </Grid>
                     </DataTemplate>
                 </ItemsControl.ItemTemplate>
             </ItemsControl>
+            <Button Style="{StaticResource SoftButton}" Content="{x:Static app:Ui.HealthLogSpace}" Command="{Binding OpenHealthLogSpaceCommand}" HorizontalAlignment="Left" Margin="0,8,0,0"
+                    Visibility="{Binding HasHealthLogLessSpace, Converter={StaticResource BoolToVisibility}}" />
             <ItemsControl Focusable="False" ItemsSource="{Binding HealthLogNotes}" Margin="0,10,0,0">
                 <ItemsControl.ItemTemplate>
                     <DataTemplate>

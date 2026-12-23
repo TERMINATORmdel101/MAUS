@@ -115,7 +115,7 @@ public sealed class RecheckTests
         using var bench = Bench(elevated: false, ByHand());
         await bench.ViewModel.RunAuditAsync();
         var score = bench.ViewModel.Score;
-        SetRead(bench, ByHand() with { Status = FindingStatus.Unknown, Explanation = "Lecture impossible ce jour-là." });
+        SetRead(bench, ByHand() with { Status = FindingStatus.Unknown, Current = null, Explanation = "Lecture impossible ce jour-là." });
 
         var home = await ClickAsync(bench);
 
@@ -385,6 +385,21 @@ public sealed class RecheckTests
 
         Assert.Empty(home.DoItYourselfLines);
         Assert.Null(home.Notice);
+    });
+
+    /// <summary>« Voir le constat » ouvre la page Constats sur le module de la ligne ; rien n'est relu ni appliqué.</summary>
+    [Fact]
+    public void A_line_leads_to_its_module_on_the_findings_page() => OnSimpleHome(async () =>
+    {
+        using var bench = Bench(elevated: false, ByHand());
+        await bench.ViewModel.RunAuditAsync();
+        bench.Fake.Calls.Clear();
+
+        bench.ViewModel.SimpleHome.DoItYourselfLines.Single().SeeFindingCommand!.Execute(null);
+
+        Assert.Equal(MainViewModel.TabFindings, bench.ViewModel.SelectedTab);
+        Assert.Equal("M06", bench.ViewModel.SelectedModule?.Id);
+        Assert.Empty(Asked(bench));
     });
 
     /// <summary>Un nouveau test démarré pendant la relecture parle à sa place : la réponse d'avant ne vient pas la couvrir.</summary>

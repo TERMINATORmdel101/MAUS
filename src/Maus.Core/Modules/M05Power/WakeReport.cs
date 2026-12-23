@@ -77,7 +77,7 @@ public static partial class WakeReport
 
         // Sans droits administrateur, Windows cache une partie des tâches (le dossier UpdateOrchestrator, celui des mises à jour,
         // paraît vide, voir Module 1) : la liste est partielle, et une liste vide ne prouve rien.
-        var tasks = ReadWakeTasks(context.Cim);
+        var tasks = ReadWakeTasks(context);
         parts.Add(tasks switch
         {
             null => T("Liste des tâches planifiées : illisible."),
@@ -134,12 +134,18 @@ public static partial class WakeReport
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .Order(StringComparer.CurrentCultureIgnoreCase);
 
-    /// <summary>Tâches actives dont le réglage « Sortir l'ordinateur du mode veille pour exécuter cette tâche » est coché.</summary>
-    private static List<string>? ReadWakeTasks(ICimReader cim)
+    /// <summary>
+    /// Tâches actives dont le réglage « Sortir l'ordinateur du mode veille pour exécuter cette tâche » est coché ; <c>null</c> si la liste est
+    /// illisible. Windows a toujours des tâches : avec les droits, une réponse vide n'est pas une lecture.
+    /// </summary>
+    private static List<string>? ReadWakeTasks(AuditContext context)
     {
         try
         {
-            return cim.Query(TasksQuery, CimScopes.TaskScheduler)
+            var rows = context.IsElevated
+                ? context.Cim.QueryNeverEmpty(TasksQuery, CimScopes.TaskScheduler)
+                : context.Cim.Query(TasksQuery, CimScopes.TaskScheduler);
+            return rows
                 .Where(t => Fixes.WindowsScheduledTaskAccessor.IsEnabled(t) && t.GetRow("Settings")?.GetBool("WakeToRun") == true)
                 .Select(t => $"{t.GetString("TaskPath") ?? @"\"}{t.GetString("TaskName")}".TrimStart('\\'))
                 .Order(StringComparer.OrdinalIgnoreCase)

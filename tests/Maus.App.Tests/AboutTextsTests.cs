@@ -50,6 +50,21 @@ public sealed partial class AboutTextsTests
         Assert.True(Ui.AboutSecurity.Contains($"une liste fermée de {operations.Count} opérations", StringComparison.Ordinal), $"Ui.cs, AboutSecurity : le moteur a {operations.Count} opérations, le texte dit un autre nombre." + Translations);
     }
 
+    /// <summary>Les deux dossiers nommés sont ceux où MAUS écrit, et le texte dit d'annuler avant de supprimer celui des valeurs d'origine.</summary>
+    [Fact]
+    public void The_folders_that_stay_on_the_pc_are_named_with_what_to_do_first()
+    {
+        Texts.Use("fr");
+        foreach (var (folder, button) in new[] { (Core.Platform.UserData.DefaultFolder, Ui.ShowUserFolder), (Core.Platform.SystemPaths.MausData, Ui.ShowSharedFolder) })
+        {
+            var name = button["Afficher ".Length..];
+            Assert.Contains(name, Ui.AboutFolders, StringComparison.Ordinal);
+            Assert.Equal(folder, Environment.ExpandEnvironmentVariables(name), ignoreCase: true);
+        }
+
+        Assert.Contains("annulez dans MAUS les corrections que vous ne voulez pas garder", Ui.AboutFolders, StringComparison.Ordinal);
+    }
+
     private static void AssertAbout(string component)
     {
         Texts.Use("fr");

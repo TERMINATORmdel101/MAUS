@@ -217,7 +217,8 @@ public sealed partial class MainViewModel
         OnPropertyChanged(nameof(NewPartUnread));
         OnPropertyChanged(nameof(HasNewPartUnread));
 
-        // « Qu'est-ce qui a changé ? » montre aussi les pièces de cette fiche.
+        // « Qu'est-ce qui a changé ? » montre aussi les pièces de cette fiche, et le carnet de santé en fait des repères.
         RefreshWhatChanged();
+        PlaceHealthLogMarks();
     }
 }

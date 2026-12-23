@@ -228,7 +228,8 @@ internal sealed class TestBench : IDisposable
             new BenchmarkHistory(Path.Combine(_folder, "measures.json")),
             snapshots,
             HealthLog: new Maus.Core.Follow.HealthLogStore(HealthLogPath),
-            HealthNotes: new Maus.Core.Follow.HealthNoteStore(HealthNotesPath));
+            HealthNotes: new Maus.Core.Follow.HealthNoteStore(HealthNotesPath),
+            Repairs: new Maus.Core.Follow.RepairRunStore(RepairsPath));
         ViewModel = new MainViewModel(_histories)
         {
             Engine = engine,
@@ -290,6 +291,7 @@ internal sealed class TestBench : IDisposable
             Engine = Engine,
             PreferencesStore = preferences ?? Store,
             Confirm = Ask,
+            PickReportPath = _ => ReportPath,
             AskLaptopChoice = _ => laptopChoice,
             SwitchLanguage = (code, _) => (switchLanguage ?? NoteLanguage)(code),
         };
@@ -352,6 +354,9 @@ internal sealed class TestBench : IDisposable
 
     /// <summary>Notes écrites par l'utilisateur dans le carnet.</summary>
     public string HealthNotesPath => Path.Combine(_folder, "carnet", "health-notes.json");
+
+    /// <summary>Dernières réparations de Windows.</summary>
+    public string RepairsPath => Path.Combine(_folder, "carnet", "windows-repairs.json");
 
     /// <summary>Explorateur d'essai : compte ses arrêts, ne touche à rien.</summary>
     public FakeShell Shell { get; } = new();

@@ -100,6 +100,7 @@ public class EveryOutputIsMaskedTests
             EarlierSessions = [new(Session("s1"), outcomes)],
             Session = Session("s2"),
             Outcomes = outcomes,
+            VisitActions = [new(report.CreatedAt, $"Action {Account} fin", $"DISM : {Account} fin\nSFC : {Account} fin")],
             TestLines = [$"Processeur : {Account} fin"],
             TestsAt = report.CreatedAt,
             FromCommandLine = true,

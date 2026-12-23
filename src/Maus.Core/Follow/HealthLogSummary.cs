@@ -1,3 +1,4 @@
+using Maus.Core.Modules.M11Health;
 using static Maus.Core.Localization.Texts;
 
 namespace Maus.Core.Follow;
@@ -15,6 +16,21 @@ public sealed record HealthLogRow(string Label, string Current, string? First, s
 
     public bool HasUnread => Unread is not null;
 
+    /// <summary>Date de chaque point de la courbe, dans le même ordre que <see cref="Values"/>.</summary>
+    public IReadOnlyList<DateTimeOffset> Dates { get; init; } = [];
+
+    /// <summary>Chaque point porte sa propre date (démarrage, test), pas celle de l'audit qui l'a noté.</summary>
+    public bool HasOwnDates { get; init; }
+
+    /// <summary>Repères de la courbe : l'indice de chaque point précédé d'un événement (<see cref="HealthLogMarks.Place"/>).</summary>
+    public IReadOnlyList<int> Marks { get; init; } = [];
+
+    /// <summary>Ce que disent les repères, daté ; <c>null</c> s'il n'y en a pas (pas de bulle).</summary>
+    public string? MarksText { get; init; }
+
+    /// <summary>La place libre a nettement baissé : la carte propose d'ouvrir l'analyse du disque.</summary>
+    public bool LessSpace { get; init; }
+
     /// <summary>Une courbe demande deux points.</summary>
     public bool HasCurve => Values.Count >= 2;
 }
@@ -27,6 +43,23 @@ public sealed record HealthLogSummary(IReadOnlyList<HealthLogRow> Rows, IReadOnl
 
     /// <summary>Plus petit écart de ces valeurs, données en nombres entiers : en dessous, la mesure ne sait rien dire.</summary>
     private const double SmallestStep = 1;
+
+    private const double Gigabyte = 1024d * 1024 * 1024;
+
+    /// <summary>
+    /// Écart de place libre à partir duquel la carte le dit : les deux à la fois. Choix de MAUS, sans source publiée : la place libre bouge
+    /// tous les jours (mises à jour, fichiers temporaires), et 10 Go comptent peu sur un grand disque. Le texte le dit aussi.
+    /// </summary>
+    internal const int SmallestSpaceGapGigabytes = 10;
+
+    /// <inheritdoc cref="SmallestSpaceGapGigabytes" />
+    internal const int SmallestSpaceGapPercent = 5;
+
+    /// <summary>Relevés demandés avant de comparer la place libre, et jours entre le premier et le dernier. Choix de MAUS aussi.</summary>
+    internal const int SpaceReadings = 3;
+
+    /// <inheritdoc cref="SpaceReadings" />
+    internal const int SpaceDays = 14;
 
     private readonly record struct Point(DateTimeOffset At, double Value);
 
@@ -53,6 +86,7 @@ public sealed record HealthLogSummary(IReadOnlyList<HealthLogRow> Rows, IReadOnl
         }
 
         AddCooling(coolings, rows, notes);
+        AddSpace(audits, last, rows);
 
         var lastLine = entries.Count == 0 ? string.Empty : LastLineText(entries.Count, entries.Max(e => e.At));
         return new HealthLogSummary(rows, notes, lastLine);
@@ -175,8 +209,48 @@ public sealed record HealthLogSummary(IReadOnlyList<HealthLogRow> Rows, IReadOnl
             _ => T("Actuel : {0} °C au-dessus du repos, le {1}", Number(measure.RiseC), Day(latest.At)),
         };
         var first = points.Count < 2 ? null : T("Première valeur : {0} °C, le {1}", Number(points[0].Value), Day(points[0].At));
-        rows.Add(new HealthLogRow(T("Chauffe au test de refroidissement"), current, first, null, CoolingVariation(measure, comparable, coolings.Count), null, Curve(points)));
+        rows.Add(new HealthLogRow(T("Chauffe au test de refroidissement"), current, first, null, CoolingVariation(measure, comparable, coolings.Count), null, Curve(points)) { Dates = CurveDates(points), HasOwnDates = true });
     }
+
+    /// <summary>Place libre du disque de Windows. Lecteur agrandi ou remplacé : seule la taille d'aujourd'hui se compare.</summary>
+    private static void AddSpace(List<HealthLogEntry> audits, HealthLogEntry? last, List<HealthLogRow> rows)
+    {
+        var read = audits.Where(e => e.FreeSpace is { FreeBytes: not null, TotalBytes: not null }).ToList();
+        if (read.Count == 0)
+        {
+            return;
+        }
+
+        var space = read[^1].FreeSpace!;
+        var points = read.Where(e => e.FreeSpace!.Drive == space.Drive && e.FreeSpace.TotalBytes == space.TotalBytes)
+            .Select(e => new Point(e.At, e.FreeSpace!.FreeBytes!.Value / Gigabyte))
+            .ToList();
+        var total = space.TotalBytes!.Value / Gigabyte;
+        var (first, latest) = (points[0], points[^1]);
+        var gap = latest.Value - first.Value;
+        var compared = points.Count >= SpaceReadings && latest.At - first.At >= TimeSpan.FromDays(SpaceDays);
+        var clear = compared && Math.Abs(gap) >= SmallestSpaceGapGigabytes && Math.Abs(gap) * 100 >= total * SmallestSpaceGapPercent;
+        var variation = !compared
+            ? T("Encore peu de relevés pour comparer : MAUS en attend au moins {0}, sur au moins {1} jours.", SpaceReadings, SpaceDays)
+            : (!clear ? T("Pas d'écart net depuis le {0}.", Day(first.At))
+                : gap < 0 ? T("{0} libres de moins qu'au {1}.", Gigabytes(-gap), Day(first.At))
+                : T("{0} libres de plus qu'au {1}.", Gigabytes(gap), Day(first.At)))
+                + " " + T("MAUS signale un écart à partir de {0} Go et de {1} % du disque : c'est un choix de MAUS, pas une norme.", SmallestSpaceGapGigabytes, SmallestSpaceGapPercent);
+        rows.Add(new HealthLogRow(
+            T("Place libre sur {0}", space.Drive),
+            T("Actuel : {0} libres sur {1}, le {2}", Gigabytes(latest.Value), Gigabytes(total), Day(latest.At)),
+            points.Count < 2 ? null : T("Première valeur : {0}, le {1}", Gigabytes(first.Value), Day(first.At)),
+            null,
+            variation,
+            last?.FreeSpace is null ? T("Non lu au dernier audit, le {0} : cette valeur date du {1}.", Day(last!.At), Day(latest.At)) : null,
+            Curve(points))
+        {
+            Dates = CurveDates(points),
+            LessSpace = clear && gap < 0,
+        });
+    }
+
+    private static string Gigabytes(double value) => HealthParsers.FormatGigabytes((long)(value * Gigabyte));
 
     /// <summary>Seuls les tests comparables entre eux donnent une variation (<see cref="HealthLogCooling.IsComparable"/>) ; les autres sont dits.</summary>
     private static string CoolingVariation(HealthLogCooling latest, List<HealthLogEntry> compared, int tests)
@@ -220,7 +294,10 @@ public sealed record HealthLogSummary(IReadOnlyList<HealthLogRow> Rows, IReadOnl
         null,
         Variation(points, gap),
         readAtLast ? null : UnreadText(last, points[^1].At),
-        Curve(points));
+        Curve(points))
+    {
+        Dates = CurveDates(points),
+    };
 
     /// <summary>Courbe d'un disque qui a un jumeau : elle peut mêler les deux, MAUS n'en conclut rien.</summary>
     private static HealthLogRow Twin(HealthLogRow row, bool twin) => twin
@@ -266,7 +343,10 @@ public sealed record HealthLogSummary(IReadOnlyList<HealthLogRow> Rows, IReadOnl
             null,
             variation,
             readAtLast ? null : UnreadText(last, latest.At),
-            Curve(points));
+            Curve(points))
+        {
+            Dates = CurveDates(points),
+        };
     }
 
     /// <summary>
@@ -284,7 +364,11 @@ public sealed record HealthLogSummary(IReadOnlyList<HealthLogRow> Rows, IReadOnl
             recent.Count < 2 ? null : T("En général {0} s, de {1} à {2} s, sur les {3} derniers démarrages", Number(Median(recent)), Number(recent.Min()), Number(recent.Max()), recent.Count),
             BootVariation(boots),
             last?.Boots is { Count: > 0 } || last is null ? null : UnreadText(last, null),
-            [.. boots.TakeLast(PointsOnCurve).Select(b => b.Seconds)]);
+            [.. boots.TakeLast(PointsOnCurve).Select(b => b.Seconds)])
+        {
+            Dates = [.. boots.TakeLast(PointsOnCurve).Select(b => b.At)],
+            HasOwnDates = true,
+        };
     }
 
     private static string BootVariation(IReadOnlyList<DatedBootTime> boots)
@@ -357,6 +441,8 @@ public sealed record HealthLogSummary(IReadOnlyList<HealthLogRow> Rows, IReadOnl
     }
 
     private static List<double> Curve(List<Point> points) => [.. points.TakeLast(PointsOnCurve).Select(p => p.Value)];
+
+    private static List<DateTimeOffset> CurveDates(List<Point> points) => [.. points.TakeLast(PointsOnCurve).Select(p => p.At)];
 
     /// <summary>Médiane ; pas un nombre pour une liste vide, que personne n'affiche : chaque appelant vérifie d'abord qu'il a assez de valeurs.</summary>
     internal static double Median(List<double> values)

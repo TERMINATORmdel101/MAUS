@@ -120,7 +120,7 @@ public class WingetParserTests
     public void Console_updates_each_chosen_package_with_the_protected_winget()
     {
         const string path = @"C:\Program Files\WindowsApps\Microsoft.DesktopAppInstaller_1.24_x64__8wekyb3d8bbwe\winget.exe";
-        var arguments = Winget.UpgradeConsoleArguments(path, Winget.Parse(English));
+        var (arguments, count) = Winget.UpgradeConsoleArguments(path, Winget.Parse(English));
 
         Assert.StartsWith("/s /k \"", arguments, StringComparison.Ordinal);
         Assert.EndsWith("\"", arguments, StringComparison.Ordinal);
@@ -129,6 +129,22 @@ public class WingetParserTests
         Assert.DoesNotContain("VeryLong", arguments, StringComparison.Ordinal);
         Assert.DoesNotContain("--all", arguments, StringComparison.Ordinal);
         Assert.DoesNotContain("accept", arguments, StringComparison.Ordinal);
+        Assert.Equal(Started(arguments), count);
+    }
+
+    private static int Started(string arguments) => arguments.Split(" upgrade --id ").Length - 1;
+
+    /// <summary>Une fenêtre de commande a une longueur limitée : le nombre rendu est celui des logiciels qu'elle met vraiment à jour, et elle annonce les autres.</summary>
+    [Fact]
+    public void A_long_list_counts_only_what_fits_in_the_window()
+    {
+        var chosen = Enumerable.Range(1, 60).Select(i => new SoftwareUpdate($"Logiciel numéro {i}", $"Editeur.Logiciel{i}", "1", "2")).ToList();
+
+        var (arguments, count) = Winget.UpgradeConsoleArguments(@"C:\Program Files\WindowsApps\Microsoft.DesktopAppInstaller_1.24_x64__8wekyb3d8bbwe\winget.exe", chosen);
+
+        Assert.InRange(count, 1, chosen.Count - 1);
+        Assert.Equal(Started(arguments), count);
+        Assert.Contains($"Encore {chosen.Count - count} logiciels", arguments, StringComparison.Ordinal);
     }
 
     [Fact]

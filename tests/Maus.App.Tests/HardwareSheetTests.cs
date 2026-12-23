@@ -96,6 +96,56 @@ public sealed class HardwareSheetTests
         }
     }
 
+    /// <summary>Le BIOS ne laisse lire que le début de la puce : les profils sont plus loin, et la fiche ne dit pas qu'il n'y en a pas.</summary>
+    [Fact]
+    public void Profiles_beyond_what_the_bios_lets_maus_read_are_not_said_absent()
+    {
+        var jedec = new SpdProfile(ProfileKind.Jedec, 1, "JEDEC", null, 5600, 0.357, [new MemoryTiming("tCL", TimingGroup.Primary, 46)], 1.1, 1.1, 1.8);
+        string Profiles(SpdModule chip) => Lines(Cards(Inventory([Module()]), technician: true, [chip]).Single(c => c.Letter == "R"))["Profils XMP / EXPO"];
+        var whole = new SpdModule { Slot = 0, MemoryType = "DDR5", ModuleType = "UDIMM", Profiles = [jedec] };
+
+        Assert.StartsWith("aucun · standard JEDEC", Profiles(whole), StringComparison.Ordinal);
+        Assert.StartsWith("non lus : le BIOS protège la puce · standard JEDEC", Profiles(whole with { FirstPageOnly = true }), StringComparison.Ordinal);
+        Assert.Contains("5600", Profiles(whole with { FirstPageOnly = true }), StringComparison.Ordinal);
+        Assert.Equal("non lus : le BIOS protège la puce", Profiles(whole with { FirstPageOnly = true, Profiles = [] }));
+    }
+
+    /// <summary>Windows annonce une batterie sans la décrire : la carte existe, le dit, et garde l'historique et le rapport de Windows.</summary>
+    [Fact]
+    public void A_battery_that_windows_does_not_describe_still_has_a_card()
+    {
+        IReadOnlyList<ComponentCardViewModel> Battery(HardwareInventory inventory, bool hasBattery) =>
+            [.. ComponentCardViewModel.From(inventory, SafetyLimits.Load(), _ => { }, batteryReport: () => Task.CompletedTask,
+                batteryHistory: () => Task.FromResult(new BatteryHistoryResult(null)), hasBattery: hasBattery).Where(c => c.Letter == "B")];
+        var described = Inventory() with { Batteries = [new BatteryIdentity("Batterie d'essai", "Marque d'essai", 50000, 45000, 12000, 100)] };
+
+        var card = Assert.Single(Battery(Inventory(), hasBattery: true));
+        Assert.Equal("Windows annonce une batterie, mais sa capacité n'a pas pu être lue.", card.Subtitle);
+        Assert.True(card.HasHistory);
+        Assert.True(card.HasAction);
+        Assert.False(card.HasSearch);
+        Assert.Empty(Battery(Inventory(), hasBattery: false));
+        Assert.StartsWith("Marque d'essai", Assert.Single(Battery(described, hasBattery: true)).Subtitle, StringComparison.Ordinal);
+    }
+
+    /// <summary>Un audit reconnaît un PC fixe : sa « batterie » est un onduleur, la carte part.</summary>
+    [Fact]
+    public void The_battery_card_goes_when_the_audit_says_it_is_not_one() => UiThread.Run(async () =>
+    {
+        var engine = DispatchProxy.Create<IMausEngine, FakeEngine>();
+        ((FakeEngine)(object)engine).Answers["ReadInventoryAsync"] = _ => new InventoryReading(Inventory(), null, null, SpdRead: false);
+        EngineHost.Current = engine;
+        var own = true;
+        using var workshop = new WorkshopViewModel((_, _) => true, new MemoryPreferencesStore()) { Section = WorkshopViewModel.SectionPc, HasOwnBattery = () => own };
+        workshop.IsActive = true;
+        await Until(() => workshop.Components.Any(c => c.Letter == "B"));
+
+        own = false;
+        workshop.RefreshBattery();
+
+        Assert.DoesNotContain(workshop.Components, c => c.Letter == "B");
+    });
+
     [Fact]
     public void Letters_that_only_come_from_a_french_word_are_icons_and_keep_their_color()
     {

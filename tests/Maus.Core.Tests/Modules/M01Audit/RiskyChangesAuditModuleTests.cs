@@ -178,10 +178,12 @@ public class RiskyChangesAuditModuleTests
     {
         var findings = await new M01Pc().RunAsync();
 
-        Assert.Equal(34, findings.Count);
+        Assert.Equal(35, findings.Count);
         Assert.All(findings, f => Assert.StartsWith("M01.", f.Id, StringComparison.Ordinal));
         Assert.Equal(findings.Count, findings.Select(f => f.Id).Distinct().Count());
-        Assert.All(findings, f => Assert.True(f.Status == FindingStatus.Ok, $"{f.Id} : {f.Status} ({f.Current})"));
+
+        // Extensions imposées : MAUS ne lit qu'une des deux stratégies, d'où une information.
+        Assert.All(findings, f => Assert.True(f.Status == (f.Id == "M01.forced-extensions" ? FindingStatus.Info : FindingStatus.Ok), $"{f.Id} : {f.Status} ({f.Current})"));
         Assert.All(findings, f => Assert.False(string.IsNullOrWhiteSpace(f.Explanation)));
 
         // Rien à corriger : pas de bouton « Ouvrir dans Windows » sur les contrôles qui en ont un en cas d'écart.
@@ -1868,9 +1870,22 @@ public class RiskyChangesAuditModuleTests
         var winRe = new M01Pc();
         winRe.Commands.Answer("reagentc.exe /info", "Windows RE status:         Disabled\r\nWindows RE location:\r\n");
         var single = await winRe.RunAsync("M01.modified-image");
-        Assert.Equal(FindingStatus.Warning, single.Status);
-        Assert.Contains("reagentc /enable", single.Advice, StringComparison.Ordinal);
-        Assert.EndsWith("sauvegardez vos données, puis réparez ou réinstallez Windows avec l'outil officiel de Microsoft.", single.Advice, StringComparison.Ordinal);
+
+        // Le Module 19 juge ce point : ici, une information qui y renvoie, avec le même texte « Constaté ».
+        Assert.Equal((FindingStatus.Info, "indice isolé : environnement de récupération (WinRE) désactivé"), (single.Status, single.Current));
+        // La marche à suivre reste lisible ici : le Module 19 peut ne pas être choisi pour cet audit.
+        Assert.StartsWith("Voir « Secours si Windows ne démarre plus » (Module 19). Réactiver l'environnement de récupération", single.Advice, StringComparison.Ordinal);
+
+        winRe.HardwareManaged = true;
+        Assert.EndsWith("signalez-le au service informatique qui gère ce PC.", (await winRe.RunAsync("M01.modified-image")).Advice, StringComparison.Ordinal);
+
+        // Avec un autre indice, il compte toujours.
+        var twoClues = new M01Pc();
+        twoClues.Commands.Answer("reagentc.exe /info", "Windows RE status:         Disabled\r\nWindows RE location:\r\n");
+        twoClues.Services.Remove("WaaSMedicSvc");
+        var both = await twoClues.RunAsync("M01.modified-image");
+        Assert.Equal(FindingStatus.Problem, both.Status);
+        Assert.Contains("(WinRE) désactivé", both.Current, StringComparison.Ordinal);
 
         var tiny11 = new M01Pc();
         tiny11.Services.Remove("WinDefend");
@@ -2582,6 +2597,14 @@ public class RiskyChangesAuditModuleTests
         Assert.Equal(FindingStatus.Unknown, findings.Single(f => f.Id == "M01.secure-boot").Status);
         Assert.Equal(FindingStatus.Ok, findings.Single(f => f.Id == "M01.dep").Status);
 
+        // Ni bcdedit ni le registre, avec les droits : Windows n'a rien refusé, et relancer MAUS en administrateur ne changerait rien.
+        failed.Registry.Set(Hklm, @"SYSTEM\CurrentControlSet\Control", "SystemStartOptions", null);
+        foreach (var id in new[] { "M01.driver-signing", "M01.boot-timer" })
+        {
+            var unread = await failed.RunAsync(id);
+            Assert.Equal((FindingStatus.Unknown, "Configuration de démarrage illisible (bcdedit)."), (unread.Status, unread.Explanation));
+        }
+
         var nx = new M01Pc();
         nx.Commands.Answer("bcdedit.exe /enum {current}", M01Pc.BcdCurrent.Replace("OptIn", "AlwaysOff", StringComparison.Ordinal) + "nointegritychecks       Oui\r\n");
         var boot = await nx.RunAsync();
@@ -2607,7 +2630,7 @@ public class RiskyChangesAuditModuleTests
         Assert.Equal(FindingStatus.Unknown, findings.Single(f => f.Id == "M01.wu-server").Status);
         Assert.Equal(FindingStatus.Unknown, findings.Single(f => f.Id == "M01.wu-target-version").Status);
         Assert.Equal(FindingStatus.Unknown, findings.Single(f => f.Id == "M01.smartscreen").Status);
-        Assert.Equal(34, findings.Count);
+        Assert.Equal(35, findings.Count);
     }
 
     [Fact]
@@ -2644,5 +2667,81 @@ public class RiskyChangesAuditModuleTests
         Assert.True(RiskyChangesAuditModule.IsAcceptedPolicy(@"Edge\HideFirstRunExperience"));
         Assert.False(RiskyChangesAuditModule.IsAcceptedPolicy(@"Windows\System\DisableCMD"));
         Assert.False(RiskyChangesAuditModule.IsAcceptedPolicy(@"EdgeUpdateX\Foo"));
+    }
+
+    private const string ChromeForced = @"SOFTWARE\Policies\Google\Chrome\ExtensionInstallForcelist";
+    private const string EdgeForced = M01Pc.Policies + @"\Edge\ExtensionInstallForcelist";
+    private const string FirstExtension = "abcdefghijklmnopabcdefghijklmnop";
+    private const string SecondExtension = "bcdefghijklmnopabcdefghijklmnopa";
+
+    [Fact]
+    public async Task Extensions_forced_on_a_browser_are_counted_and_identified()
+    {
+        var pc = new M01Pc();
+        pc.Registry
+            .Set(Hklm, ChromeForced, "1", FirstExtension + ";https://exemple.test/crx")
+            .Set(Hklm, ChromeForced, "2", SecondExtension)
+            .Set(Hklm, EdgeForced, "1", FirstExtension);
+
+        var finding = await pc.RunAsync("M01.forced-extensions");
+
+        Assert.Equal((FindingStatus.Improvable, Severity.Low, false), (finding.Status, finding.Severity, finding.Fixable));
+        Assert.Equal("Google Chrome : 2 ; Microsoft Edge : 1", finding.Current);
+        Assert.Contains($"Identifiants : Google Chrome : {FirstExtension}, {SecondExtension} ; Microsoft Edge : {FirstExtension}.", finding.Explanation, StringComparison.Ordinal);
+        Assert.DoesNotContain("exemple.test", finding.Explanation, StringComparison.Ordinal);
+
+        // Une marque « voulu » porte sur ces extensions-là, pas sur leur nombre.
+        var marked = UserPreferences.Default.Acknowledge(finding, DateTimeOffset.UnixEpoch);
+        Assert.NotNull(marked.AcknowledgementFor(await pc.RunAsync("M01.forced-extensions")));
+        pc.Registry.Set(Hklm, EdgeForced, "1", SecondExtension);
+        Assert.Null(marked.AcknowledgementFor(await pc.RunAsync("M01.forced-extensions")));
+
+        Assert.Contains("le navigateur ne les a pas installées", finding.Advice, StringComparison.Ordinal);
+        Assert.DoesNotContain("pas reconnu", finding.Explanation, StringComparison.Ordinal);
+
+        // Les stratégies d'Edge et de Chrome ne sont pas comptées une seconde fois.
+        Assert.Equal(FindingStatus.Ok, (await pc.RunAsync("M01.residual-policies")).Status);
+    }
+
+    /// <summary>Rien dans la liste : une information qui dit la limite de la lecture. Valeurs inconnues ou clé refusée : « indéterminé ».</summary>
+    [Fact]
+    public async Task No_forced_extension_is_an_information_and_an_unread_list_is_undetermined()
+    {
+        var none = await new M01Pc().RunAsync("M01.forced-extensions");
+        Assert.Equal((FindingStatus.Info, "aucune dans la liste ExtensionInstallForcelist"), (none.Status, none.Current));
+        Assert.Contains("une extension imposée autrement ne se voit pas ici", none.Explanation, StringComparison.Ordinal);
+
+        var unknown = new M01Pc();
+        unknown.Registry.Set(Hklm, ChromeForced, "1", "?");
+        Assert.Equal(FindingStatus.Unknown, (await unknown.RunAsync("M01.forced-extensions")).Status);
+
+        var denied = new M01Pc();
+        denied.Registry.Deny(Hklm, ChromeForced);
+        Assert.Equal(FindingStatus.Unknown, (await denied.RunAsync("M01.forced-extensions")).Status);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task An_unknown_value_next_to_a_forced_extension_is_said_and_not_counted(bool managed)
+    {
+        var pc = new M01Pc { HardwareManaged = managed };
+        pc.Registry.Set(Hklm, ChromeForced, "1", FirstExtension).Set(Hklm, ChromeForced, "2", "?");
+
+        var finding = await pc.RunAsync("M01.forced-extensions");
+
+        Assert.Equal("Google Chrome : 1", finding.Current);
+        Assert.EndsWith("MAUS n'a pas reconnu certaines valeurs de cette liste : elles ne sont pas comptées.", finding.Explanation, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task On_a_managed_pc_forced_extensions_are_an_information()
+    {
+        var pc = new M01Pc { HardwareManaged = true };
+        pc.Registry.Set(Hklm, EdgeForced, "1", FirstExtension);
+
+        var finding = await pc.RunAsync("M01.forced-extensions");
+
+        Assert.Equal((FindingStatus.Info, "Microsoft Edge : 1", null), (finding.Status, finding.Current, finding.Advice));
     }
 }

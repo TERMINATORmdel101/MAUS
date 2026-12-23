@@ -1,5 +1,7 @@
+using Maus.Core.Hardware;
 using Maus.Core.Modules.M19Backup;
 using Maus.Core.Platform;
+using Maus.Core.Tests.Modules.M01Audit;
 using Microsoft.Win32;
 
 namespace Maus.Core.Tests.Modules.M19Backup;
@@ -220,5 +222,48 @@ public class BackupModuleTests
 
         Assert.Equal(FindingStatus.Warning, finding.Status);
         Assert.Equal("aucune sauvegarde automatique détectée", finding.Current);
+    }
+
+    private static async Task<Finding> Recovery(FakeCommands commands, bool elevated = true, bool managed = false)
+    {
+        var context = TestContext.Create(registry: ProtectionOn(), commands: commands, elevated: elevated, hardware: new HardwareProfile { FormFactor = FormFactor.Desktop, IsManaged = managed });
+        return (await new BackupModule().DetectAsync(context, CancellationToken.None)).Single(f => f.Id == "M19.recovery-environment");
+    }
+
+    [Fact]
+    public async Task Recovery_tools_turned_on_are_compliant_without_any_promise()
+    {
+        var finding = await Recovery(new FakeCommands().Answer("reagentc.exe /info", M01Pc.ReAgentEnabledFr));
+
+        Assert.Equal((FindingStatus.Ok, "activé", null), (finding.Status, finding.Current, finding.Advice));
+        Assert.Contains("sans garantie", finding.Explanation, StringComparison.Ordinal);
+        Assert.Contains("Paramètres > Système > Récupération", finding.Explanation, StringComparison.Ordinal);
+        Assert.Contains("la clé BitLocker ailleurs que sur ce PC", finding.Explanation, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(false, "reagentc /enable")]
+    [InlineData(true, "service informatique")]
+    public async Task Recovery_tools_turned_off_are_a_warning(bool managed, string advice)
+    {
+        var finding = await Recovery(new FakeCommands().Answer("reagentc.exe /info", "Windows RE status:         Disabled\r\n"), managed: managed);
+
+        Assert.Equal((FindingStatus.Warning, Severity.Medium, "désactivé"), (finding.Status, finding.Severity, finding.Current));
+        Assert.StartsWith("Si Windows ne démarre plus, il ne pourra pas ouvrir ses outils de réparation.", finding.Explanation, StringComparison.Ordinal);
+        Assert.Contains(advice, finding.Advice, StringComparison.Ordinal);
+        Assert.False(finding.Fixable);
+    }
+
+    /// <summary>Réponse illisible, commande sans réponse, droits absents : « indéterminé », et la commande n'est pas lancée sans droits.</summary>
+    [Fact]
+    public async Task Unread_recovery_tools_are_undetermined()
+    {
+        Assert.Contains("n'a pas pu être lu", (await Recovery(new FakeCommands().Answer("reagentc.exe /info", "?"))).Explanation, StringComparison.Ordinal);
+        Assert.Equal(FindingStatus.Unknown, (await Recovery(new FakeCommands())).Status);
+
+        var commands = new FakeCommands();
+        var limited = await Recovery(commands, elevated: false);
+        Assert.Equal(Finding.AdminRequired(limited.Id, limited.Title).Explanation, limited.Explanation);
+        Assert.Empty(commands.Unanswered);
     }
 }

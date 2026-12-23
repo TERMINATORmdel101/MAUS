@@ -151,6 +151,33 @@ public class WindowsUpdateModuleTests
         Assert.DoesNotContain("Internet", online.Explanation, StringComparison.Ordinal);
     }
 
+    /// <summary>Sans Internet, « aucune » mise à jour facultative et « aucun » pilote ne valent aussi que pour la dernière recherche de Windows.</summary>
+    [Theory]
+    [InlineData("M03.optional-updates")]
+    [InlineData("M03.driver-updates")]
+    public async Task Without_network_no_optional_update_and_no_driver_are_only_worth_the_last_search(string id)
+    {
+        async Task<Finding> Read(bool offline, params PendingUpdate[] updates)
+        {
+            var agent = HealthyAgent();
+            agent.Updates.AddRange(updates);
+            var context = TestContext.Create(HealthyRegistry(), HealthyCim(), windows: Pro25H2, now: Now, elevated: false);
+            return Get(await new WindowsUpdateModule(agent, TimeSpan.FromSeconds(5)).DetectAsync(offline ? context.WithoutNetwork() : context, CancellationToken.None), id);
+        }
+
+        const string note = "ce résultat vient de la dernière recherche faite par Windows";
+        var offline = await Read(offline: true);
+        var online = await Read(offline: false);
+        var found = await Read(offline: true, Update("Aperçu cumulatif 2026-09 (KB5124010)", SecurityCategory, browseOnly: true), Update("Realtek - Audio", DriverCategory, browseOnly: true));
+
+        Assert.Equal((FindingStatus.Info, "aucune"), (offline.Status, offline.Current));
+        Assert.Contains(note, offline.Explanation, StringComparison.Ordinal);
+        Assert.Equal((FindingStatus.Info, "aucune"), (online.Status, online.Current));
+        Assert.DoesNotContain(note, online.Explanation, StringComparison.Ordinal);
+        Assert.NotEqual("aucune", found.Current);
+        Assert.DoesNotContain(note, found.Explanation, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task Search_includes_optional_updates_and_drivers_in_one_query()
     {
@@ -1250,6 +1277,30 @@ public class WindowsUpdateModuleTests
 
         // Page d'accueil de Windows Update, jamais « windowsupdate-action » qui lancerait une recherche dès l'ouverture.
         Assert.Equal("ms-settings:windowsupdate", finding.SettingsPage);
+    }
+
+    /// <summary>L'âge de la dernière recherche change tous les jours : la marque suit sa date, jusqu'à ce que l'âge ait doublé.</summary>
+    [Fact]
+    public async Task A_mark_on_the_last_search_holds_as_days_go_by_and_ends_with_another_search_or_a_doubled_age()
+    {
+        // Recherche faite 35 jours avant le 24/09/2026.
+        async Task<Finding> LastSearch(int daysLater, int searchedLater = 0) => Get(
+            await Detect(new FakeUpdateAgent { Results = new AutomaticUpdatesResults(Now.UtcDateTime.AddDays(searchedLater - 35)) }, now: Now.AddDays(daysLater)),
+            "M03.last-search");
+        var marked = await LastSearch(0);
+        Assert.Equal((FindingStatus.Warning, "le 20/08/2026 (il y a 35 jours)"), (marked.Status, marked.Current));
+        var preferences = UserPreferences.Default.Acknowledge(marked, DateTimeOffset.UnixEpoch);
+
+        var nextDay = await LastSearch(1);
+        Assert.NotEqual(marked.Current, nextDay.Current);
+        Assert.NotNull(preferences.AcknowledgementFor(nextDay));
+        Assert.NotNull(preferences.AcknowledgementFor(await LastSearch(34)));
+        Assert.Null(preferences.AcknowledgementFor(await LastSearch(35)));
+        Assert.Null(preferences.AcknowledgementFor(await LastSearch(20, searchedLater: 2)));
+
+        // Marque d'une version précédente, sans situation : elle vaut toujours sur le même texte.
+        var old = UserPreferences.Default with { Acknowledged = [new("M03.last-search", marked.Current, DateTimeOffset.UnixEpoch, "fr")] };
+        Assert.NotNull(old.AcknowledgementFor(marked));
     }
 
     [Fact]
