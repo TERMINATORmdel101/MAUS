@@ -29,6 +29,22 @@ public sealed class WhatChangedTests : IDisposable
 
     private static WhatChangedReport Compare(AuditSnapshot older, AuditSnapshot newer) => WhatChanged.Compare([older, newer], older, newer);
 
+    /// <summary>Le refus de pilote n'est plus signalé dès l'audit du milieu : la note porte sa date. Un audit qui n'a pas pu lire est sauté.</summary>
+    [Theory]
+    [InlineData(FindingStatus.Info, 1)]
+    [InlineData(FindingStatus.Warning, 2)]
+    [InlineData(FindingStatus.Unknown, 2)]
+    public void A_driver_refusal_no_longer_seen_is_dated_by_the_first_audit_without_it(FindingStatus between, int day)
+    {
+        AuditSnapshot[] audits = [Audit(0, F(Refusal, FindingStatus.Warning, "M17")), Audit(1, F(Refusal, between, "M17")), Audit(2, F(Refusal, FindingStatus.Info, "M17"))];
+
+        var note = Assert.Single(WhatChanged.Compare(audits, audits[0], audits[2]).NotComparable, n => n.Reason == NotComparableReason.ShortLog);
+
+        Assert.Equal(audits[day].At, note.At);
+    }
+
+    private const string Refusal = "M17.driver-policy";
+
     /// <summary>
     /// Les deux audits comparés d'office. Un audit par lettre, dans l'ordre : « M » à la main, « W » de la semaine sans droits, « R » de la
     /// semaine avec droits, « P » partiel à la main, « A » à la main avec un autre compte ; « + » : le suivant est du même jour.

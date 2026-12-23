@@ -401,7 +401,10 @@ public static partial class WhatChanged
             NoteUndetermined();
             if (AuditComparison.DriverRefusalLeftAside(older, newer) is { } refusal)
             {
-                _notes.Add(new(ChangeFamily.Finding, NotComparableReason.ShortLog, refusal.Title, newer.At, Side: ChangeType.Changed));
+                var (_, firstSeen) = Window(s => s.Findings.FirstOrDefault(f => f.Id == refusal.Id) is { Status: not FindingStatus.Unknown } seen
+                    ? seen.Status.Rank() == refusal.Status.Rank()
+                    : null);
+                _notes.Add(new(ChangeFamily.Finding, NotComparableReason.ShortLog, refusal.Title, firstSeen, Side: ChangeType.Changed));
             }
 
             var indexes = between.Select(s => (Snapshot: s, Findings: Index(s), Modules: s.Findings.Select(f => f.ModuleId).ToHashSet(StringComparer.Ordinal))).ToList();

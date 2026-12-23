@@ -261,7 +261,7 @@ public class BiosModuleTests
     /// <summary>Windows attend un geste de la personne (1032 : BitLocker ; 1800 : redémarrage) : une information, sans conseil de BIOS.</summary>
     [Theory]
     [InlineData(1032, "BitLocker", "https://support.microsoft.com/help/5016061")]
-    [InlineData(1800, "redémarrage nécessaire", "Redémarrez, puis relancez l'audit.")]
+    [InlineData(1800, "redémarrage nécessaire", "Redémarrez (Démarrer > Marche/Arrêt > Redémarrer, et non « Arrêter »), puis relancez l'audit.")]
     public async Task Waiting_events_say_what_windows_waits_for(int eventId, string what, string advice)
     {
         // Le PC a démarré avant tous ces événements.

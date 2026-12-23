@@ -133,6 +133,45 @@ public sealed class RecheckTests
         Assert.Equal(readToo ? [] : [otherId], home.DoItYourselfLines.Select(l => ((SimpleLine)l.Tag!).FindingId));
     });
 
+    /// <summary>La pause des mises à jour fait relire aussi le module 3, qui interroge Windows Update : l'attente est dite, comme pendant un test.</summary>
+    [Fact]
+    public void Waiting_for_windows_update_is_said_while_reading_again() => OnSimpleHome(async () =>
+    {
+        using var bench = new TestBench();
+        bench.Results.Add(new("M01", "Module 1", [ByHand("M01.wu-pause")], TimeSpan.Zero));
+        bench.Results.Add(new("M03", "Module 3", [ByHand("M03.automatic-updates") with { Title = "L'autre", Severity = Severity.Medium }], TimeSpan.Zero));
+        bench.Snapshot = bench.Snapshot with { IsElevated = false };
+        await bench.ViewModel.RunAuditAsync();
+        var said = new List<(string Module, bool Waits)>();
+        bench.Fake.Answers["RunModuleAsync"] = args =>
+        {
+            said.Add(((string)args[0]!, bench.ViewModel.SimpleHome.Notice!.Contains(SimpleHomeViewModel.WindowsUpdateWaitText, StringComparison.Ordinal)));
+            return new ModuleResult((string)args[0]!, "relu", [], TimeSpan.Zero);
+        };
+
+        var home = await ClickAsync(bench);
+
+        Assert.Equal([("M01", false), ("M03", true)], said);
+        Assert.DoesNotContain(SimpleHomeViewModel.WindowsUpdateWaitText, home.Notice, StringComparison.Ordinal);
+    });
+
+    /// <summary>Le second module échoue : le moteur n'a plus son résultat. Les corrections déjà prêtes restent, au lieu de disparaître avec lui.</summary>
+    [Fact]
+    public void A_second_module_that_fails_does_not_prepare_the_fixes_again() => OnSimpleHome(async () =>
+    {
+        using var bench = SharedSubject(elevated: true);
+        await bench.ViewModel.RunAuditAsync();
+        bench.Fake.Calls.Clear();
+        bench.Fake.Answers["RunModuleAsync"] = args => (string)args[0]! == "M02"
+            ? SharedReading("M02", f => f with { Status = FindingStatus.Ok })
+            : new ModuleResult((string)args[0]!, "en échec", [], TimeSpan.Zero, "délai dépassé");
+
+        var home = await ClickAsync(bench);
+
+        Assert.Equal(["RunModuleAsync", "RunModuleAsync"], Asked(bench));
+        Assert.StartsWith(TestBench.Shown("C'est réglé"), home.Notice, StringComparison.Ordinal);
+    });
+
     /// <summary>Encore un écart dans les deux modules : la ligne garde son titre et montre la valeur relue, jamais celle du test.</summary>
     [Fact]
     public void A_shared_subject_still_wrong_shows_the_value_just_read() => OnSimpleHome(async () =>
@@ -144,6 +183,7 @@ public sealed class RecheckTests
         var home = await ClickAsync(bench);
 
         Assert.StartsWith(TestBench.Shown("MAUS voit encore un écart pour « À la main », différent de tout à l'heure : autre valeur"), home.Notice, StringComparison.Ordinal);
+        Assert.Equal(2, bench.Fake.Calls.Count(c => c == "RunModuleAsync"));
         Assert.Equal(Title, Assert.Single(home.DoItYourselfLines).Title);
         Assert.Contains("autre valeur", home.UrgentLines.Single().Why, StringComparison.Ordinal);
         Assert.DoesNotContain("valeur lue", home.UrgentLines.Single().Why, StringComparison.Ordinal);

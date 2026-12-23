@@ -66,10 +66,10 @@ public sealed partial class RiskyChangesAuditModule
     /// </summary>
     private static string SuspendBitLockerFirst => T("Si BitLocker chiffre le disque de Windows, suspendez-le d'abord (voir Module 8).");
 
-    private static string RestartOnly => T(" Le réglage est déjà remis pour le prochain démarrage : il ne reste qu'à redémarrer le PC.");
+    private static string RestartOnly => T(" Le réglage est déjà remis pour le prochain démarrage : il ne reste qu'à redémarrer le PC (Démarrer > Marche/Arrêt > Redémarrer, et non « Arrêter »).");
 
     /// <summary>Un réglage de démarrage ne se change que par une commande : la marche à suivre, à la suite du conseil.</summary>
-    private static string BootCommands(params string[] commands) => AdviceTexts.AdminCommands(commands) + T(" Redémarrez ensuite le PC.");
+    private static string BootCommands(params string[] commands) => AdviceTexts.AdminCommands(commands) + T(" Redémarrez ensuite le PC (Démarrer > Marche/Arrêt > Redémarrer, et non « Arrêter »).");
 
     private static string DepLabel(long? policy, string? nx) => policy switch
     {

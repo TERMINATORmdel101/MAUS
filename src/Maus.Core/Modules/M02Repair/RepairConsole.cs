@@ -19,7 +19,7 @@ public static class RepairConsole
 
     private static string Finished => T("Réparation de Windows : les outils ont fini. Voici leurs derniers messages.");
 
-    private static string RestartThenAudit => T("Redémarrez le PC, puis relancez l'audit de MAUS.");
+    private static string RestartThenAudit => T("Redémarrez le PC (Démarrer > Marche/Arrêt > Redémarrer, et non « Arrêter »), puis relancez l'audit.");
 
     /// <param name="run">Lance un outil de System32 : nom du fichier, arguments, encodage de sa sortie, qui reçoit ses lignes ; rend son code de sortie.</param>
     /// <param name="line">Reçoit le texte à afficher.</param>

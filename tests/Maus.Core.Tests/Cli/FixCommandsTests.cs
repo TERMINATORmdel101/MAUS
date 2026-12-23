@@ -426,6 +426,19 @@ public sealed class FixCommandsTests
         Assert.Equal(2, theirs.ToString().Split("faite par un autre compte").Length);
     }
 
+    [Theory]
+    [InlineData(ChangeEffect.Restart, true)]
+    [InlineData(ChangeEffect.SignOut, false)]
+    public void Apply_says_to_restart_and_not_to_shut_down(ChangeEffect effect, bool said)
+    {
+        var (context, _, _) = Setup();
+        var output = new StringWriter();
+
+        FixCommands.Apply(context, [Change() with { Effect = effect }], new ApplyOptions(), assumeYes: true, output);
+
+        Assert.Equal(said, output.ToString().Contains("Redémarrer, et non « Arrêter »", StringComparison.Ordinal));
+    }
+
     /// <summary>La même règle que l'Historique : une attente finie, ou une valeur annulée, n'a plus sa note.</summary>
     [Fact]
     public void Journal_no_longer_shows_a_wait_that_is_over()

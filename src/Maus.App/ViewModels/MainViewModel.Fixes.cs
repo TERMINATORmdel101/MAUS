@@ -663,11 +663,11 @@ public sealed partial class MainViewModel
         var message = T("MAUS va lancer deux outils officiels de Microsoft et afficher leur progression :") + Environment.NewLine
             + T("• DISM répare la copie de référence de Windows en la comparant à Windows Update (connexion Internet conseillée) ;") + Environment.NewLine
             + T("• SFC remplace ensuite les fichiers système abîmés par une copie saine.") + Environment.NewLine + Environment.NewLine
-            + T("Vos fichiers, vos applications et vos réglages ne sont pas touchés. Comptez 10 à 30 minutes. Vous pourrez fermer la fenêtre qui montre l'avancement : la réparation continuera. Gardez le PC branché et allumé et ne quittez pas MAUS avant la fin, puis redémarrez le PC.");
+            + T("Vos fichiers, vos applications et vos réglages ne sont pas touchés. Comptez 10 à 30 minutes. Vous pourrez fermer la fenêtre qui montre l'avancement : la réparation continuera. Gardez le PC branché et allumé et ne quittez pas MAUS avant la fin, puis redémarrez le PC (Démarrer > Marche/Arrêt > Redémarrer, et non « Arrêter »).");
         if (_results.SelectMany(r => r.Findings).Any(f => f.Id == "M02.pending-reboot" && f.Status is FindingStatus.Warning or FindingStatus.Problem))
         {
             message += Environment.NewLine + Environment.NewLine
-                + T("Attention : un redémarrage est en attente. Redémarrez d'abord le PC, sinon la réparation risque d'échouer ou de donner un faux résultat.");
+                + T("Attention : un redémarrage est en attente. Redémarrez d'abord le PC (et non « Arrêter »), sinon la réparation risque d'échouer ou de donner un faux résultat.");
         }
 
         if (!Confirm(T("Réparer les fichiers de Windows ?"), Maus.Core.Reporting.ConfirmationText.Build(message, undo: T("rien à annuler : DISM et SFC ne font que remettre des fichiers de Windows dans leur état d'origine."), reminder: Maus.Core.Legal.Disclaimer.OperationReminder)))
@@ -930,8 +930,8 @@ public sealed partial class MainViewModel
     }
 
     /// <summary>
-    /// Mises à jour de logiciels lancées depuis l'ouverture de MAUS, pour le rapport : l'heure et le nombre. En mémoire seulement, car winget
-    /// travaille dans sa propre fenêtre et MAUS ne sait pas ce qu'il a fait.
+    /// Mises à jour de logiciels lancées depuis l'ouverture de MAUS : l'heure et le nombre. Le rapport montre celles faites depuis le jour de
+    /// l'audit. En mémoire seulement, car winget travaille dans sa propre fenêtre et MAUS ne sait pas ce qu'il a fait.
     /// </summary>
     private readonly List<(DateTimeOffset At, int Count)> _softwareLaunches = [];
 

@@ -136,7 +136,7 @@ public class HtmlReportTests
 
         Assert.Contains(Title, html, StringComparison.Ordinal);
         Assert.Contains("<td>Première</td><td>DISM : &lt;réussi&gt;<br>SFC : fini</td>", html, StringComparison.Ordinal);
-        Assert.Contains("faites depuis le jour de l'audit, et mises à jour de logiciels lancées depuis l'ouverture de MAUS.", System.Net.WebUtility.HtmlDecode(html), StringComparison.Ordinal);
+        Assert.Contains("mises à jour de logiciels lancées depuis le jour de l'audit. MAUS ne garde pas la liste de ces mises à jour après sa fermeture.", System.Net.WebUtility.HtmlDecode(html), StringComparison.Ordinal);
         Assert.True(html.IndexOf("Première", StringComparison.Ordinal) < html.IndexOf("Deuxième", StringComparison.Ordinal));
         Assert.DoesNotContain(Title, Words(input), StringComparison.Ordinal);
 

@@ -393,7 +393,7 @@ public sealed class SimpleHomeViewModel : ObservableObject
 
     public static string ReadFirstTip => T("Ouvre la page « {0} » : ce qu'il faut lire avant d'agir y est écrit en haut de ce point.", DoItYourselfTitle);
 
-    public static string RecheckTip => T("MAUS relit seulement ce point, sans rien changer, et dit en une phrase ce qu'il voit.");
+    public static string RecheckTip => T("MAUS relit ce point sans refaire tout le test, ne change rien, et dit en une phrase ce qu'il voit.");
 
     public static string BackText => T("Retour");
 
@@ -563,7 +563,7 @@ public sealed class SimpleHomeViewModel : ObservableObject
 
     /// <summary>
     /// Des corrections ou des annulations attendent encore un redémarrage du PC, peut-être demandé avant que MAUS se ferme ; <c>null</c> sinon.
-    /// Sur l'accueil seulement : l'écran de fin d'une réparation le dit déjà.
+    /// Sur l'accueil et sur le constat, qui peut ne pas dire l'effet réel ; l'écran de fin d'une réparation le dit déjà.
     /// </summary>
     public string? RestartNote
     {
@@ -577,7 +577,9 @@ public sealed class SimpleHomeViewModel : ObservableObject
         }
     }
 
-    public bool ShowRestartNote => IsReady && RestartNote is not null;
+    /// <summary>Après « Voir ce qu'il reste », le bandeau le demande déjà : une seule fois par écran.</summary>
+    public bool ShowRestartNote => RestartNote is not null
+        && (IsReady || (IsResults && !(DoneEffect == ChangeEffect.Restart && Notice?.Contains(DoneEffectText!, StringComparison.Ordinal) == true)));
 
     /// <summary>PC déjà testé : « Un souci précis ? » se montre aussi sur l'accueil. Avant, rien ne détourne de « Tester mon PC ».</summary>
     public bool ShowSymptomsOnReady => IsReady && LastTest is not null;
@@ -675,7 +677,7 @@ public sealed class SimpleHomeViewModel : ObservableObject
         (_notice, _stepNotice) = (lasting, passing);
         if (Notice != shown)
         {
-            Refresh(nameof(Notice), nameof(HasNotice), nameof(HasSavedReport));
+            Refresh(nameof(Notice), nameof(HasNotice), nameof(HasSavedReport), nameof(ShowRestartNote));
         }
     }
 

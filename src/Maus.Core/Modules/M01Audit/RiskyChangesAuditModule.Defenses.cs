@@ -76,7 +76,7 @@ public sealed partial class RiskyChangesAuditModule
                 null,
                 T("Quand la « Protection de l'administrateur » de Windows est active, Windows vous demande votre accord à chaque fois et ignore l'ancien réglage de l'UAC. Elle ne prend effet qu'après un redémarrage : d'ici là, l'ancien réglage s'applique encore.")
                     + AdviceTexts.InRegistry("TypeOfAdminApprovalMode", "ConsentPromptBehaviorAdmin", "PromptOnSecureDesktop"),
-                T("Redémarrez le PC si vous ne l'avez pas fait depuis que cette protection a été choisie."));
+                T("Redémarrez le PC (Démarrer > Marche/Arrêt > Redémarrer, et non « Arrêter ») si vous ne l'avez pas fait depuis que cette protection a été choisie."));
         }
 
         if (consent == 0)

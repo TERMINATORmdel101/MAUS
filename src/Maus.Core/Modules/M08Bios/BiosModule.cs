@@ -682,8 +682,8 @@ public sealed class BiosModule : IAuditModule
                 Advice = bitLocker
                     ? BitLockerWaitAdvice
                     : boot is null
-                    ? T("Windows attendait un redémarrage pour continuer la mise à jour de Secure Boot. Si vous n'avez pas redémarré depuis le {0}, redémarrez, puis relancez l'audit.", date)
-                    : T("Windows attend un redémarrage pour continuer la mise à jour de Secure Boot. Redémarrez, puis relancez l'audit."),
+                    ? T("Windows attendait un redémarrage pour continuer la mise à jour de Secure Boot. Si vous n'avez pas redémarré depuis le {0}, redémarrez (Démarrer > Marche/Arrêt > Redémarrer, et non « Arrêter »), puis relancez l'audit.", date)
+                    : T("Windows attend un redémarrage pour continuer la mise à jour de Secure Boot. Redémarrez (Démarrer > Marche/Arrêt > Redémarrer, et non « Arrêter »), puis relancez l'audit."),
                 Callout = bitLocker ? BitLockerWaitCallout : null,
             }, bitLocker);
         }

@@ -190,7 +190,7 @@ public sealed class SecurityTradeoffModule : Fixes.IFixableModule
             Explanation = T("Ces protections du processeur empêchent un programme de lire la mémoire du noyau ou d'autres programmes (failles Spectre et Meltdown). Des scripts d'optimisation les coupent pour gagner quelques pour cent : le PC devient alors vulnérable. Windows les active par défaut et MAUS ne propose jamais de les couper.")
                 + (deviating ? Fixes.AdviceTexts.InRegistry(@"HKLM\" + MemoryManagementKey, "FeatureSettingsOverride", "FeatureSettingsOverrideMask") : string.Empty),
             Advice = deviating
-                ? T("Retirer ce réglage, puis redémarrer le PC. Il vient le plus souvent d'un script d'optimisation (voir aussi le Module 1).")
+                ? T("Retirer ce réglage, puis redémarrer le PC (Démarrer > Marche/Arrêt > Redémarrer, et non « Arrêter »). Il vient le plus souvent d'un script d'optimisation (voir aussi le Module 1).")
                 : null,
             Fixable = deviating,
         };
@@ -296,7 +296,7 @@ public sealed class SecurityTradeoffModule : Fixes.IFixableModule
                 Current = T("activée dans les réglages, mais pas en cours d'exécution"),
                 Expected = T("en cours d'exécution"),
                 Explanation = MemoryIntegrityMessage + MemoryIntegrityRollout + T(" Elle est demandée mais ne tourne pas : redémarrage en attente, virtualisation coupée dans le BIOS (voir Module 16 ; souvent après une mise à jour du BIOS) ou pilote incompatible.") + policyNote,
-                Advice = T("Redémarrer le PC. Si rien ne change, vérifier que la virtualisation (Intel VT-x ou AMD SVM) est activée dans le BIOS, puis consulter Sécurité Windows > Sécurité des appareils > Isolation du noyau."),
+                Advice = T("Redémarrer le PC (Démarrer > Marche/Arrêt > Redémarrer, et non « Arrêter »). Si rien ne change, vérifier que la virtualisation (Intel VT-x ou AMD SVM) est activée dans le BIOS, puis consulter Sécurité Windows > Sécurité des appareils > Isolation du noyau."),
                 SettingsPage = WindowsSecurityPage,
             };
         }

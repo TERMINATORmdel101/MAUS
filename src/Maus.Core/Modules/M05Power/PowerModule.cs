@@ -142,7 +142,7 @@ public sealed class PowerModule : Fixes.IFixableModule
 
         if (profile == PowerProfile.Laptop)
         {
-            findings.Add(DescribeLaptopChoice(context.Preferences.LaptopPower, noAdviceOnAc, context));
+            findings.Add(DescribeLaptopChoice(context.Preferences.LaptopPower, context.Hardware.Cpu.IsAsymmetricDualCcdX3D, context));
         }
 
         findings.Add(DescribeProfile(context.Hardware, profile, capabilities));
@@ -828,7 +828,7 @@ public sealed class PowerModule : Fixes.IFixableModule
     }
 
     /// <param name="choice">
-    /// Rien de choisi (toujours le cas d'un PC fixe) : aucun profil n'est conseillé, comme pour le mode d'alimentation, dit « rien à faire » ou
+    /// Rien de choisi (toujours le cas d'un PC fixe) : aucun profil n'est conseillé, comme pour le mode d'alimentation d'un portable, dit « rien à faire » ou
     /// « au choix » sur la même page.
     /// </param>
     private static Finding DescribeOemUtilities(IReadOnlyList<string> utilities, LaptopPowerChoice choice) => new()

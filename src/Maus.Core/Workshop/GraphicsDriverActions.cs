@@ -80,7 +80,7 @@ public static partial class GraphicsDriverActions
         switch (action)
         {
             case GraphicsDriverAction.Restart:
-                return Outcome(await pnputil(["/restart-device", gpu.InstanceId], words.Add).ConfigureAwait(false), T("Pilote redémarré."), T("pnputil demande un redémarrage du PC pour terminer."), null,
+                return Outcome(await pnputil(["/restart-device", gpu.InstanceId], words.Add).ConfigureAwait(false), T("Pilote redémarré."), T("pnputil demande un redémarrage du PC (Démarrer > Marche/Arrêt > Redémarrer, et non « Arrêter ») pour terminer."), null,
                     Failed(T("Le redémarrage du pilote a échoué."), words));
             case GraphicsDriverAction.Reinstall:
                 int removed;
@@ -97,8 +97,8 @@ public static partial class GraphicsDriverActions
                 }
 
                 return Outcome(removed,
-                    scanned is 0 or 3010 ? Done(action, backupFolder) : Failed(T("La carte a été retirée, mais sa redétection a échoué : redémarrez le PC pour la retrouver."), scanWords),
-                    T("pnputil demande un redémarrage du PC pour terminer."), null,
+                    scanned is 0 or 3010 ? Done(action, backupFolder) : Failed(T("La carte a été retirée, mais sa redétection a échoué : redémarrez le PC (Démarrer > Marche/Arrêt > Redémarrer, et non « Arrêter ») pour la retrouver."), scanWords),
+                    T("pnputil demande un redémarrage du PC (Démarrer > Marche/Arrêt > Redémarrer, et non « Arrêter ») pour terminer."), null,
                     Failed(T("Le retrait de la carte a échoué. MAUS a quand même demandé à Windows de redétecter les périphériques."), words));
             case GraphicsDriverAction.Backup:
                 return await pnputil(["/export-driver", inf, backupFolder], words.Add).ConfigureAwait(false) == 0
@@ -113,7 +113,7 @@ public static partial class GraphicsDriverActions
 
                 // Les mots de la sauvegarde, réussie, n'expliqueraient pas l'échec de la suppression.
                 words = new LastWords(line);
-                return Outcome(await pnputil(["/delete-driver", inf, "/uninstall"], words.Add).ConfigureAwait(false), T("Pilote sauvegardé puis supprimé."), T("Pilote sauvegardé puis supprimé : redémarrez le PC pour terminer."), null,
+                return Outcome(await pnputil(["/delete-driver", inf, "/uninstall"], words.Add).ConfigureAwait(false), T("Pilote sauvegardé puis supprimé."), T("Pilote sauvegardé puis supprimé : redémarrez le PC (Démarrer > Marche/Arrêt > Redémarrer, et non « Arrêter ») pour terminer."), null,
                         Failed(T("La sauvegarde a réussi mais la suppression a échoué. Le pilote est toujours installé."), words))
                     + Environment.NewLine + Done(action, backupFolder);
             default:
@@ -136,7 +136,7 @@ public static partial class GraphicsDriverActions
 
         line(T("Réinstallation du pilote sauvegardé par MAUS (pnputil /add-driver). L'écran peut devenir noir quelques secondes."));
         var words = new LastWords(line);
-        return Outcome(await pnputil(["/add-driver", Path.Combine(backupFolder, "*.inf"), "/subdirs", "/install"], words.Add).ConfigureAwait(false), T("Pilote réinstallé."), T("Pilote réinstallé : redémarrez le PC pour terminer."),
+        return Outcome(await pnputil(["/add-driver", Path.Combine(backupFolder, "*.inf"), "/subdirs", "/install"], words.Add).ConfigureAwait(false), T("Pilote réinstallé."), T("Pilote réinstallé : redémarrez le PC (Démarrer > Marche/Arrêt > Redémarrer, et non « Arrêter ») pour terminer."),
             T("Rien n'a été remplacé : la carte utilise déjà un pilote plus récent ou équivalent, ou aucune carte ne correspond à cette sauvegarde. pnputil n'installe jamais un pilote plus ancien par-dessus un plus récent."),
             Failed(T("La réinstallation a échoué."), words));
     }
@@ -156,7 +156,7 @@ public static partial class GraphicsDriverActions
 
     private static string Done(GraphicsDriverAction action, string backupFolder) => action switch
     {
-        GraphicsDriverAction.Restart or GraphicsDriverAction.Reinstall => T("Terminé. Si Windows demande un redémarrage, redémarrez le PC."),
+        GraphicsDriverAction.Restart or GraphicsDriverAction.Reinstall => T("Terminé. Si Windows demande un redémarrage, redémarrez le PC (Démarrer > Marche/Arrêt > Redémarrer, et non « Arrêter »)."),
         GraphicsDriverAction.Backup => T("Sauvegarde dans {0}.", backupFolder),
         GraphicsDriverAction.Remove => T("Après une suppression réussie, Windows affiche l'image avec son pilote graphique de base, et Windows Update peut réinstaller un pilote de lui-même. La sauvegarde ({0}) se réinstalle par Atelier > Pilotes > « Réinstaller une sauvegarde », tant qu'aucun pilote plus récent n'a été installé : Windows refuse de remplacer un pilote récent par un plus ancien.", backupFolder),
         _ => throw new ArgumentOutOfRangeException(nameof(action)),

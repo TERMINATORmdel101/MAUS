@@ -167,8 +167,8 @@ public sealed partial class RiskyChangesAuditModule
         }
 
         var advice = managed
-            ? T("Redémarrez le PC, puis relancez l'audit. Si une protection reste à l'arrêt, signalez-le au service informatique qui gère ce PC.")
-            : T("Redémarrez le PC, puis relancez l'audit. Si une protection reste à l'arrêt, cherchez quel outil ou quelle stratégie l'a coupée.");
+            ? T("Redémarrez le PC (Démarrer > Marche/Arrêt > Redémarrer, et non « Arrêter »), puis relancez l'audit. Si une protection reste à l'arrêt, signalez-le au service informatique qui gère ce PC.")
+            : T("Redémarrez le PC (Démarrer > Marche/Arrêt > Redémarrer, et non « Arrêter »), puis relancez l'audit. Si une protection reste à l'arrêt, cherchez quel outil ou quelle stratégie l'a coupée.");
         if (!managed && defender.First?.GetBool("IsTamperProtected") != true)
         {
             advice = T("Activez « Protection contre les falsifications » dans Sécurité Windows > Protection contre les virus et menaces > Gérer les paramètres : d'après Microsoft, elle garde actives la surveillance du comportement et l'analyse des téléchargements.") + " " + advice;

@@ -727,7 +727,10 @@ public sealed class LimitedAuditTests
         Assert.Empty(bench.ViewModel.AuditChanges);
         var said = updated ? bench.ViewModel.BuildNotice : bench.ViewModel.ComparisonTitle;
         Assert.Contains("ucun autre changement d'état", said, StringComparison.Ordinal);
-        Assert.Contains("« Pilotes refusés par Windows » a changé d'état, mais MAUS ne peut pas dire que c'est réglé", said, StringComparison.Ordinal);
+        foreach (var place in new[] { said, bench.ViewModel.ComparisonTitle })
+        {
+            Assert.Contains("« Pilotes refusés par Windows » a changé d'état, mais MAUS ne peut pas dire que c'est réglé", place, StringComparison.Ordinal);
+        }
     });
 
     /// <summary>0.8.7.1 : la comparaison ne désigne pas la mise à jour de Windows comme cause, et un verdict changé avec MAUS reste gris.</summary>

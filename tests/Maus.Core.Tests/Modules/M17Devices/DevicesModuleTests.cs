@@ -188,7 +188,7 @@ public class DevicesModuleTests
 
         Assert.Equal(FindingStatus.Warning, finding.Status);
         Assert.Equal("code 44 : arrêté par une application ou un service", finding.Current);
-        Assert.StartsWith("Redémarrez le PC.", finding.Advice, StringComparison.Ordinal);
+        Assert.StartsWith("Redémarrez le PC (Démarrer > Marche/Arrêt > Redémarrer, et non « Arrêter »).", finding.Advice, StringComparison.Ordinal);
     }
 
     [Fact]

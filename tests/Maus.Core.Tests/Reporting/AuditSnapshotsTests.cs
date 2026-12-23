@@ -68,6 +68,21 @@ public sealed class AuditSnapshotsTests : IDisposable
         }
     }
 
+    [Theory]
+    [InlineData(0, false)]
+    [InlineData(1, true)]
+    public void A_driver_refusal_and_a_choice_made_in_maus_are_both_said(int profile, bool said)
+    {
+        var older = Audit(findings: [F("M17.driver-policy", FindingStatus.Warning, "M17"), F("M07.captures", FindingStatus.Info, "M07")]) with { GameProfile = 0 };
+        var newer = Audit(findings: [F("M17.driver-policy", FindingStatus.Info, "M17"), F("M07.captures", said ? FindingStatus.Improvable : FindingStatus.Info, "M07")]) with { GameProfile = profile };
+
+        var aside = AuditComparison.LeftAside(older, newer)!;
+
+        Assert.True(aside.OneVerdictDid);
+        Assert.StartsWith("« M17.driver-policy » a changé d'état", aside.Text, StringComparison.Ordinal);
+        Assert.Equal(said, aside.Text.EndsWith("Les nombres peuvent différer : un choix ou une règle a changé dans MAUS.", StringComparison.Ordinal));
+    }
+
     [Fact]
     public void Compare_marks_a_verdict_changed_between_two_maus_versions()
     {

@@ -1261,9 +1261,9 @@ public sealed class SimpleHomeTests
         return Task.CompletedTask;
     });
 
-    /// <summary>Un redémarrage encore attendu se lit sur l'accueil, même quand plus rien n'est à annuler ; ailleurs, l'écran affiché le dit déjà.</summary>
+    /// <summary>Un redémarrage encore attendu se lit sur l'accueil et sur le constat, qui peut ne pas dire l'effet réel ; pas pendant un test.</summary>
     [Fact]
-    public void The_home_reminds_of_a_restart_still_due_and_only_there() => UiThread.Run(() =>
+    public void The_home_and_the_results_remind_of_a_restart_still_due() => UiThread.Run(() =>
     {
         const string Note = "Redémarrage à faire";
         var model = new SimpleHomeViewModel();
@@ -1273,8 +1273,10 @@ public sealed class SimpleHomeTests
         Assert.False(model.ShowLastFix);
         Assert.Contains(Note, Render(model).Texts);
 
-        model.ShowResults(Verdict(1, 0), "Score : 72 sur 100.", Day, estimated: false);
+        model.BeginTest(canStop: true);
         Assert.DoesNotContain(Note, Render(model).Texts);
+        model.ShowResults(Verdict(1, 0), "Score : 72 sur 100.", Day, estimated: false);
+        Assert.Contains(Note, Render(model).Texts);
 
         model.Reset();
         Assert.Contains(Note, Render(model).Texts);

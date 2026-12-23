@@ -438,6 +438,7 @@ public sealed partial class MainViewModel
             var when = older.At.LocalDateTime;
             ComparisonTitle = !string.Equals(older.Build, current.Build, StringComparison.Ordinal)
                 ? T("Ce qui a changé depuis l'audit du {0:g} (entre-temps, Windows est passé du build {1} au build {2}) : {3}, {4}", when, older.Build, current.Build, Plural(worse, T("{0} aggravé"), T("{0} aggravés")), rest)
+                    + (AuditChanges.Count == 0 && AuditComparison.LeftAside(older, current) is { } aside ? ". " + aside.Text : string.Empty)
                 : AuditChanges.Count == 0
                     ? NothingChangedSince(older, current, when)
                     : T("Depuis l'audit du {0:g} : {1}, {2}", when, Plural(worse, T("{0} aggravé"), T("{0} aggravés")), rest);

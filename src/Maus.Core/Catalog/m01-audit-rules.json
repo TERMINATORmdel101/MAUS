@@ -37,7 +37,7 @@
     "labels": { "0": "désactivé", "1": "activé" },
     "severity": "Critical",
     "explanation": "L'UAC demande votre accord avant qu'un programme modifie Windows. Quand il est désactivé, tout programme lancé reçoit d'emblée les droits administrateur : un logiciel malveillant peut alors s'installer sans rien demander, et les applications du Store ne fonctionnent plus.",
-    "advice": "Réactiver l'UAC : tapez « UAC » dans le menu Démarrer, remontez le curseur au niveau par défaut, puis redémarrez le PC.",
+    "advice": "Réactiver l'UAC : tapez « UAC » dans le menu Démarrer, remontez le curseur au niveau par défaut, puis redémarrez le PC (Démarrer > Marche/Arrêt > Redémarrer, et non « Arrêter »).",
     "fix": { "title": "Réactiver la demande d'autorisation de Windows (UAC)", "gain": "Les programmes que vous ouvrez ne reçoivent plus d'emblée les droits administrateur.", "effect": "Restart" }
   },
   // EnableSmartScreen : SmartScreen pour Windows, donc fichiers et programmes, pas les sites (Microsoft Learn, « Policy CSP - SmartScreen »,

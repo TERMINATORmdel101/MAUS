@@ -550,7 +550,7 @@ public sealed partial class GpuDriverModule : Fixes.IFixableModule
                 Current = T("activation demandée (HwSchMode = 2), effective au prochain redémarrage"),
                 Expected = needsFrameGeneration ? T("activée (requise pour DLSS Frame Generation)") : T("au choix : gain faible sur cette carte"),
                 Explanation = explanation,
-                Advice = T("Redémarrez le PC pour que HAGS s'active."),
+                Advice = T("Redémarrez le PC (Démarrer > Marche/Arrêt > Redémarrer, et non « Arrêter ») pour que HAGS s'active."),
             };
         }
 
@@ -571,7 +571,7 @@ public sealed partial class GpuDriverModule : Fixes.IFixableModule
             Explanation = explanation,
             Advice = enabled.Value
                 ? null
-                : T("Paramètres > Système > Écran > Graphiques > « Modifier les paramètres graphiques par défaut », puis redémarrez le PC."),
+                : T("Paramètres > Système > Écran > Graphiques > « Modifier les paramètres graphiques par défaut », puis redémarrez le PC (Démarrer > Marche/Arrêt > Redémarrer, et non « Arrêter »)."),
             SettingsPage = enabled.Value ? null : DefaultGraphicsSettingsPage,
             Fixable = !enabled.Value && needsFrameGeneration,
         };

@@ -254,16 +254,23 @@
                                 <ControlTemplate TargetType="ToggleButton">
                                     <!-- Au moins 24 de haut : la cible d'un clic ou d'un doigt ne doit pas être plus basse. -->
                                     <Border Background="Transparent" Padding="0,5" MinHeight="24">
-                                        <StackPanel Orientation="Horizontal">
+                                        <DockPanel>
                                             <TextBlock x:Name="Arrow" Text="&#xE76C;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="10" VerticalAlignment="Center" Margin="0,0,6,0"
                                                        appearance:Motion.TurnWhen="{Binding IsChecked, RelativeSource={RelativeSource TemplatedParent}, Mode=OneWay}"
                                                        Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}" />
                                             <ContentPresenter TextElement.Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}" TextElement.FontSize="12" />
-                                        </StackPanel>
+                                        </DockPanel>
                                     </Border>
                                 </ControlTemplate>
                             </ToggleButton.Template>
-                            <ContentPresenter ContentSource="Header" RecognizesAccessKey="True" />
+                            <!-- Un titre plus long que sa carte passe à la ligne : sinon, sa fin serait coupée. -->
+                            <ContentPresenter ContentSource="Header" RecognizesAccessKey="True">
+                                <ContentPresenter.Resources>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="TextWrapping" Value="Wrap" />
+                                    </Style>
+                                </ContentPresenter.Resources>
+                            </ContentPresenter>
                         </ToggleButton>
                         <ContentPresenter x:Name="Body" Visibility="Collapsed" Margin="16,4,0,0" />
                     </StackPanel>

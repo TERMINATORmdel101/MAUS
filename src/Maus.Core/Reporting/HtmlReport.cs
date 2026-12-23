@@ -393,7 +393,7 @@ public static class HtmlReport
         }
 
         var actions = input.VisitActions.OrderBy(a => a.At).ToList();
-        html.Append(CultureInfo.InvariantCulture, $"<section><h2>{E(T("Actions lancées avec MAUS, hors corrections"))}</h2><p class=\"val\">{E(T("Réparations de Windows faites depuis le jour de l'audit, et mises à jour de logiciels lancées depuis l'ouverture de MAUS."))}</p>");
+        html.Append(CultureInfo.InvariantCulture, $"<section><h2>{E(T("Actions lancées avec MAUS, hors corrections"))}</h2><p class=\"val\">{E(T("Réparations de Windows faites et mises à jour de logiciels lancées depuis le jour de l'audit. MAUS ne garde pas la liste de ces mises à jour après sa fermeture."))}</p>");
 
         // Rien n'a été relu depuis les corrections : la tête du document dit déjà que ses constats sont anciens.
         if (actions[^1].At > input.After.CreatedAt && !input.NotReadAgain)

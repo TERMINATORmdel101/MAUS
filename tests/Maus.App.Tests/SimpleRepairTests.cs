@@ -1134,6 +1134,11 @@ public sealed class SimpleRepairTests
         home.SeeRemainingCommand.Execute(null);
         Assert.Equal(SimpleStep.Results, home.Step);
         Assert.Equal(expected, home.Notice);
+
+        // Le bandeau demande déjà ce redémarrage ; sans lui, le rappel prend la suite.
+        Assert.False(home.ShowRestartNote);
+        home.Notice = null;
+        Assert.Equal(effect == ChangeEffect.Restart, home.ShowRestartNote);
     });
 
     /// <summary>« Réparer » puis « Optimiser » : la seconde séance, à effet immédiat, ne fait pas oublier ce que la première attend.</summary>

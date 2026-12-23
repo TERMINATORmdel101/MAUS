@@ -289,10 +289,14 @@ public static class AuditComparison
     /// Ce que <see cref="Compare"/> laisse de côté alors que les nombres de constats ne sont plus les mêmes, en une phrase ; <c>null</c> s'il n'y
     /// a rien à en dire. « Aucun changement » tout court ferait croire que le travail de la personne n'a servi à rien.
     /// </summary>
-    public static ComparisonAside? LeftAside(AuditSnapshot older, AuditSnapshot newer) =>
-        DriverRefusalLeftAside(older, newer) is { } refusal
-            ? new(T("« {0} » a changé d'état, mais MAUS ne peut pas dire que c'est réglé : Windows ne garde la trace de ces refus qu'un temps.", refusal.Title), OneVerdictDid: true)
-            : HasVerdictChangedInMaus(older, newer) ? new(T("Les nombres peuvent différer : un choix ou une règle a changé dans MAUS."), OneVerdictDid: false) : null;
+    public static ComparisonAside? LeftAside(AuditSnapshot older, AuditSnapshot newer)
+    {
+        var inMaus = HasVerdictChangedInMaus(older, newer) ? T("Les nombres peuvent différer : un choix ou une règle a changé dans MAUS.") : null;
+        return DriverRefusalLeftAside(older, newer) is { } refusal
+            ? new(T("« {0} » a changé d'état, mais MAUS ne peut pas dire que c'est réglé : Windows ne garde la trace de ces refus qu'un temps.", refusal.Title)
+                + (inMaus is null ? string.Empty : " " + inMaus), OneVerdictDid: true)
+            : inMaus is null ? null : new(inMaus, OneVerdictDid: false);
+    }
 
     /// <summary>
     /// L'audit d'avant des corrections faites avant l'ouverture de MAUS : le dernier audit complet du même jour, plus ancien que la première.

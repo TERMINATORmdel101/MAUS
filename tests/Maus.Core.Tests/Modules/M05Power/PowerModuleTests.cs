@@ -535,6 +535,13 @@ public class PowerModuleTests
         Assert.Equal(FindingStatus.Improvable, Get(await Run(platform, laptop, choice: LaptopPowerChoice.Performance), "M05.power-mode-ac").Status);
         Assert.Equal(FindingStatus.Ok, Get(await Run(platform, laptop, choice: LaptopPowerChoice.Battery), "M05.power-mode-ac").Status);
         Assert.Equal(FindingStatus.Improvable, Get(await Run(new FakePowerPlatform { ActiveScheme = PowerSchemes.HighPerformance }, laptop), "M05.power-plan").Status);
+
+        // Après un choix non plus, rien n'est dit « proposé » : MAUS ne propose rien à ce processeur sur secteur.
+        foreach (var choice in new[] { LaptopPowerChoice.NotChosen, LaptopPowerChoice.Battery, LaptopPowerChoice.Performance })
+        {
+            Assert.DoesNotContain("(proposé)", Get(await Run(platform, laptop, choice: choice), "M05.laptop-choice").Explanation, StringComparison.Ordinal);
+            Assert.Contains("(proposé)", Get(await Run(platform, Laptop, choice: choice), "M05.laptop-choice").Explanation, StringComparison.Ordinal);
+        }
     }
 
     /// <summary>

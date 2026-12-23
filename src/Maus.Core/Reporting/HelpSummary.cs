@@ -253,6 +253,14 @@ public static partial class HelpSummary
             Line(T("- Ces 30 derniers jours : {0}", recent));
         }
 
+        // Un seul écran d'arrêt, dû au bouton d'alimentation : l'audit n'en fait qu'une information, mais le lecteur vient de lire « écrans bleus : 1 ».
+        if (findings.Find(f => f is { Id: "M02.bluescreens", Status: FindingStatus.Info }) is { Reason: { } cause } explained)
+        {
+            // « Constaté » ne donne que le code : sa cause tient sur la ligne d'après.
+            Line(Item(explained, null, privacy));
+            Line("  " + OneLine(privacy.Mask(cause)));
+        }
+
         // Un sujet signalé par deux modules n'a qu'une ligne, comme dans « À traiter » du rapport.
         var important = HealthScore.OncePerSubject(findings.Where(f => f.Status is FindingStatus.Problem or FindingStatus.Warning))
             .OrderByDescending(f => f.Status)

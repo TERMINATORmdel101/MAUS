@@ -226,6 +226,11 @@ public sealed partial class PagesTests
         await maus.Engine.EnsureElevatedAsync(CancellationToken.None);
         Assert.True(await model.RunAuditAsync(), model.StatusText);
         await Draw("accueil-constat");
+        pending.SetValue(model, InventedPc.LastTest);
+        home.RestartNote = model.RestartPendingNote;
+        await Draw("accueil-constat-lendemain");
+        pending.SetValue(model, null);
+        home.RestartNote = null;
         home.RepairCommand.Execute(null);
         await UntilAsync(() => home.Step == SimpleStep.Confirm, "accueil, feuille des réparations");
         await Draw("accueil-reparer");

@@ -202,6 +202,10 @@ internal static class FixCommands
         if (result.RequiredEffect != ChangeEffect.Immediate)
         {
             output.WriteLine(T("Certaines corrections ont un {0}.", Labels.Of(result.RequiredEffect)));
+            if (result.RequiredEffect == ChangeEffect.Restart)
+            {
+                output.WriteLine(T("Redémarrez le PC (Démarrer > Marche/Arrêt > Redémarrer, et non « Arrêter ») pour que toutes les corrections prennent effet."));
+            }
         }
 
         if (result.Session is { CanRevert: true } session)

@@ -344,6 +344,9 @@
                         </StackPanel>
                     </DockPanel>
                 </ContentControl>
+                <!-- Une correction attend encore un redémarrage : ce que dit ce constat peut ne pas être l'effet réel. -->
+                <TextBlock Text="{Binding RestartNote}" TextAlignment="Center" TextWrapping="Wrap" Margin="16,14,16,0"
+                           Visibility="{Binding ShowRestartNote, Converter={StaticResource BoolToVisibility}}" />
 
                 <!-- Un problème que MAUS ne corrige pas seul (disque défaillant…) : nommé avant les cartes, avec son état et les premières
                      phrases du conseil (ou la correction que MAUS laisse au choix). Trois au plus ; la bande « À faire vous-même », plus bas, les compte et ouvre la page entière. -->

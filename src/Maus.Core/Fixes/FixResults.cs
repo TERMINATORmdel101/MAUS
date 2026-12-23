@@ -114,7 +114,7 @@ public sealed record RevertNeeds(ChangeEffect Effect, bool Explorer, bool Unknow
             };
             return !Unknown || Effect == ChangeEffect.Restart
                 ? known
-                : (known is null ? string.Empty : known + Environment.NewLine) + T("Un redémarrage du PC peut être nécessaire pour que l'annulation prenne tout son effet.");
+                : (known is null ? string.Empty : known + Environment.NewLine) + T("Un redémarrage du PC (Démarrer > Marche/Arrêt > Redémarrer, et non « Arrêter ») peut être nécessaire pour que l'annulation prenne tout son effet.");
         }
     }
 

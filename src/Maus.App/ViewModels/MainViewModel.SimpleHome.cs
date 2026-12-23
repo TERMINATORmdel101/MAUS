@@ -699,7 +699,8 @@ public sealed partial class MainViewModel
         var testedAt = _auditAt;
         try
         {
-            home.SayDuringStep(T("MAUS relit « {0} »…", line.Title));
+            SayReading(home, line, line.ModuleId);
+            var alsoFailed = false;
             RecheckAnswer answer;
             ModuleResult? read = null;
             var also = new List<ModuleResult>();
@@ -709,7 +710,7 @@ public sealed partial class MainViewModel
                 answer = FindingRecheck.Judge(line.Finding, read);
                 if (answer.Kind != RecheckKind.NotRead)
                 {
-                    await ReadSameSubjectAsync(line, withoutRights, testedAt, also);
+                    alsoFailed = !await ReadSameSubjectAsync(home, line, withoutRights, testedAt, also);
                 }
             }
             catch (Maus.Core.Engine.Broker.EngineException ex)
@@ -730,8 +731,9 @@ public sealed partial class MainViewModel
                 also.ForEach(ShowModuleResult);
 
                 // Droits refermés pendant la lecture : préparer de nouveau les corrections les redemanderait à Windows. Elles se préparent, après un
-                // nouvel audit, quand la personne en demande une.
-                if (withoutRights || EngineNeedsNewAudit)
+                // nouvel audit, quand la personne en demande une. Un second module en échec : le moteur n'a plus son résultat, et les préparer de
+                // nouveau ferait disparaître celles de ce module.
+                if (withoutRights || alsoFailed || EngineNeedsNewAudit)
                 {
                     RefreshDashboard();
                 }
@@ -766,13 +768,20 @@ public sealed partial class MainViewModel
     /// Les autres modules qui parlent du même sujet que cette ligne, relus avec les mêmes droits. Celui qui ne se relit pas garde son résultat :
     /// la réponse sur la ligne, elle, est déjà connue. Cette lecture de plus ne redemande jamais les droits et cède la place à un travail demandé.
     /// </summary>
-    private async Task ReadSameSubjectAsync(SimpleLine line, bool withoutRights, DateTimeOffset testedAt, List<ModuleResult> read)
+    /// <returns><c>false</c> si l'un d'eux n'a pas pu être relu.</returns>
+    private async Task<bool> ReadSameSubjectAsync(SimpleHomeViewModel home, SimpleLine line, bool withoutRights, DateTimeOffset testedAt, List<ModuleResult> read)
     {
+        var all = true;
         foreach (var id in FindingRecheck.AlsoToRead(line.Finding, line.ModuleId, _results))
         {
             if (SomethingElseStarted(testedAt) || (!withoutRights && EngineNeedsNewAudit))
             {
-                return;
+                return all;
+            }
+
+            if (id == WindowsUpdateModuleId)
+            {
+                SayReading(home, line, id);
             }
 
             try
@@ -781,13 +790,25 @@ public sealed partial class MainViewModel
                 {
                     read.Add(result);
                 }
+                else
+                {
+                    all = false;
+                }
             }
             catch (Maus.Core.Engine.Broker.EngineException ex)
             {
+                all = false;
                 Maus.Core.Diagnostics.Breadcrumbs.Add("même sujet non relu (" + ex.GetType().Name + ")");
             }
         }
+
+        return all;
     }
+
+    /// <summary>Ce que dit le bandeau pendant une relecture : la recherche de Windows Update peut durer, et le bouton ne répond plus d'ici là.</summary>
+    private static void SayReading(SimpleHomeViewModel home, SimpleLine line, string moduleId) =>
+        home.SayDuringStep(T("MAUS relit « {0} »…", line.Title)
+            + (moduleId == WindowsUpdateModuleId ? " " + SimpleHomeViewModel.WindowsUpdateWaitText : string.Empty));
 
     /// <summary>Le moteur du dernier audit s'est refermé, ou un autre l'a remplacé : s'en servir ferait un nouvel audit, avec la question de Windows.</summary>
     private static bool EngineNeedsNewAudit => EngineHost.OnDemand is { WillAuditBeforeFixing: true };

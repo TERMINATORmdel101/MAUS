@@ -949,8 +949,12 @@
                             </DockPanel>
                         </Border>
                         <!-- Ce qui a changé depuis un audit précédent (0.8.6). -->
-                        <Expander Header="{Binding ComparisonTitle}" IsExpanded="{Binding IsComparisonOpen}" Margin="0,0,0,8"
+                        <Expander AutomationProperties.Name="{Binding ComparisonTitle}" IsExpanded="{Binding IsComparisonOpen}" Margin="0,0,0,8"
                                   Visibility="{Binding HasComparison, Converter={StaticResource BoolToVisibility}}">
+                            <!-- Un texte à lui, qui passe à la ligne : le thème de Windows coupe un titre trop long et ne lit pas HeaderTemplate. -->
+                            <Expander.Header>
+                                <TextBlock Text="{Binding ComparisonTitle}" TextWrapping="Wrap" />
+                            </Expander.Header>
                             <StackPanel Margin="0,8,0,0">
                                 <ComboBox AutomationProperties.Name="{x:Static app:Ui.CompareWith}" ToolTip="{x:Static app:Ui.CompareWith}" MinWidth="260" HorizontalAlignment="Left" Margin="0,0,0,8"
                                           ItemsSource="{Binding ComparisonOptions}" SelectedItem="{Binding ComparisonChoice}" DisplayMemberPath="Label" />

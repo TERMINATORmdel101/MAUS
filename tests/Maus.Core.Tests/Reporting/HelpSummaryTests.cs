@@ -47,6 +47,22 @@ public class HelpSummaryTests
         Assert.DoesNotContain("M06.ok", text, StringComparison.Ordinal);
     }
 
+    /// <summary>Le seul écran d'arrêt vient du bouton d'alimentation : la personne qui aide le lit, au lieu d'un « écran bleu » sans cause.</summary>
+    [Theory]
+    [InlineData("cause connue", FindingStatus.Info, true)]
+    [InlineData(null, FindingStatus.Info, false)]
+    [InlineData(null, FindingStatus.Ok, false)]
+    public void Summary_tells_a_stop_screen_that_the_audit_explains(string? reason, FindingStatus status, bool said)
+    {
+        var text = HelpSummary.Build(Report(
+            F("M02.recent-events", FindingStatus.Info, "écrans bleus : 1"),
+            F("M02.bluescreens", status, "1 écran bleu en 30 jours, dernier le 05/01/2026 : code 0x000001C8") with { Reason = reason }), Privacy);
+
+        Assert.Contains("écrans bleus : 1", text, StringComparison.Ordinal);
+        Assert.Equal(said, text.Contains("code 0x000001C8 (M02.bluescreens)" + Environment.NewLine + "  cause connue", StringComparison.Ordinal));
+        Assert.Equal(said, text.Contains("0x000001C8", StringComparison.Ordinal));
+    }
+
     /// <summary>Un sujet vu par deux modules n'est compté qu'une fois, comme sur l'accueil : ni deux optimisations, ni une de plus à côté d'un point à surveiller.</summary>
     [Theory]
     [InlineData(FindingStatus.Improvable, "1 optimisation(s) possible(s)")]

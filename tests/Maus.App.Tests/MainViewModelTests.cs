@@ -2115,7 +2115,7 @@ public sealed class MainViewModelTests
     {
         using var bench = new TestBench();
         await UndoAsync(bench, DateTimeOffset.Now, effect: null, everything: true);
-        Assert.Contains("Un redémarrage du PC peut être nécessaire", bench.ViewModel.FixReport, StringComparison.Ordinal);
+        Assert.Contains("Un redémarrage du PC (Démarrer > Marche/Arrêt > Redémarrer, et non « Arrêter ») peut être nécessaire", bench.ViewModel.FixReport, StringComparison.Ordinal);
         Assert.False(bench.ViewModel.NeedsExplorerRestart);
         Assert.False(bench.ViewModel.HasRestartPending);
 
