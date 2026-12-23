@@ -438,7 +438,8 @@ public static class SpdDecoder
     {
         int At(int position) => Ddr5Clocks(U16(b, offset + position), tckPs);
 
-        // La norme veut un CL pair, et un tRC jamais plus petit que tRAS + tRP une fois en cycles (même fiche que Ddr5Clocks, note 8).
+        // La norme veut un CL pair, et un tRC d'au moins tRAS + tRP une fois en cycles (même fiche que Ddr5Clocks, note 8). L'arrondi seul
+        // ne crée qu'un cycle d'écart : au-delà, c'est ce que le fabricant a écrit dans la barrette (des profils XMP le font), et on le garde.
         var (cl, rp, ras, rc) = (At(0), At(4), At(6), At(8));
         var timings = new List<MemoryTiming>
         {
@@ -446,7 +447,7 @@ public static class SpdDecoder
             new("tRCD", TimingGroup.Primary, At(2)),
             new("tRP", TimingGroup.Primary, rp),
             new("tRAS", TimingGroup.Primary, ras),
-            new("tRC", TimingGroup.Primary, rc > 0 ? Math.Max(rc, ras + rp) : 0),
+            new("tRC", TimingGroup.Primary, rc > 0 && ras + rp == rc + 1 ? rc + 1 : rc),
             new("tWR", TimingGroup.Secondary, At(10)),
         };
         foreach (var (key, at) in new[] { ("tRFC", 12), ("tRFC2", 14), ("tRFCsb", 16) })

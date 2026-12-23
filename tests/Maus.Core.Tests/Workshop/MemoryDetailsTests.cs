@@ -410,6 +410,26 @@ public class MemoryDetailsTests
     [InlineData(9990, 0, 0)]
     public void Ddr5_durations_become_clocks_as_the_standard_counts_them(long ps, int tck, int expected) => Assert.Equal(expected, SpdDecoder.Ddr5Clocks(ps, tck));
 
+    /// <summary>
+    /// Trois profils aux durées de vraies barrettes (ps) : deux où le fabricant a écrit un tRC bien plus court que tRAS + tRP, gardé tel
+    /// quel, et un où seul l'arrondi fait perdre un cycle, rendu.
+    /// </summary>
+    [Theory]
+    [InlineData(ProfileKind.Xmp, 250, 12000, 21000, 29250, 117)]
+    [InlineData(ProfileKind.Expo, 250, 11786, 23822, 23822, 96)]
+    [InlineData(ProfileKind.Jedec, 384, 16000, 32000, 48000, 126)]
+    public void The_row_cycle_written_in_a_module_is_kept_and_only_a_rounding_clock_is_given_back(ProfileKind kind, int tck, int rp, int ras, int rc, int expected)
+    {
+        var kit = Ddr5Kit();
+        var (period, first) = kind switch { ProfileKind.Jedec => (20, 30), ProfileKind.Xmp => (704 + 5, 704 + 13), _ => (842 + 4, 842 + 6) };
+        U16(kit, period, tck);
+        U16(kit, first + 4, rp);
+        U16(kit, first + 6, ras);
+        U16(kit, first + 8, rc);
+
+        Assert.Equal(expected, Clocks(SpdDecoder.Decode(new SpdImage(1, kit))!.Profiles.First(p => p.Kind == kind), "tRC"));
+    }
+
     [Fact]
     public void The_expo_block_takes_the_place_of_the_third_xmp_profile()
     {
