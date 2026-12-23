@@ -269,12 +269,6 @@ public class HardwareHealthModuleTests
         static Maus.Core.Preferences.UserPreferences Former(string id, string text) =>
             Maus.Core.Preferences.UserPreferences.Default with { Acknowledged = [new(id, text, DateTimeOffset.UnixEpoch, "fr")] };
 
-        // Compteur d'erreurs absent : l'ancien texte n'en disait rien.
-        var worn = (await Detect(Context(NvmeDisk(), trimOutput: FrenchTrimOn, reliability: Row(("DeviceId", "0"), ("Wear", (byte)85))))).Single(f => f.Id == "M11.disk-0-reliability");
-        Assert.Equal(FindingStatus.Warning, worn.Status);
-        Assert.NotNull(Former(worn.Id, "usure 85 %").AcknowledgementFor(worn));
-        Assert.Null(Former(worn.Id, "usure 84 %").AcknowledgementFor(worn));
-
         // Pourcentage arrondi vers le bas.
         var space = (await Detect(Context(NvmeDisk(), trimOutput: FrenchTrimOn, files: new FakeFiles().SetDrive(@"C:\", 146 * Gigabyte, 1000 * Gigabyte)))).Single(f => f.Id == "M11.free-space");
         Assert.NotNull(Former(space.Id, "146,0 Go libres sur 1000,0 Go (15 %)").AcknowledgementFor(space));
@@ -297,39 +291,65 @@ public class HardwareHealthModuleTests
         Assert.Equal(FindingStatus.Warning, Status(findings, "M11.disk-0-health"));
     }
 
-    [Fact]
-    public async Task Worn_ssd_is_a_warning_and_read_errors_are_a_problem()
+    /// <summary>Ce que Windows a vraiment rendu pour un disque, par Get-StorageReliabilityCounter : ces relevés sont publics, sauf le premier.</summary>
+    [Theory]
+    // SSD NVMe du PC d'essai, comme si son journal n'était pas lu (23/12/2026).
+    [InlineData(4, 17, 0, 36, 90, null, 399, null, FindingStatus.Info, "usure 0 % · 36 °C (maximum indiqué par le disque : 90 °C) · lecture la plus lente : 399 ms · erreurs de lecture : non lues")]
+    // Disque dur Samsung HM640JJ en train de lâcher (ioblogblog.wordpress.com, 9 mars 2018) : ni usure, ni maximum.
+    [InlineData(3, 11, 0, 33, 0, 49L, 12825, 38162L, FindingStatus.Problem, "33 °C · 49 erreurs de lecture non corrigées · lecture la plus lente : 12825 ms · 38162 h de fonctionnement")]
+    // SanDisk SSD PLUS (github.com/Ray-lea/Argus/issues/627) : les erreurs non corrigées ne sont pas données, donc pas de vert.
+    [InlineData(4, 11, 0, 27, 0, null, 0, 897L, FindingStatus.Info, "27 °C · 897 h de fonctionnement · erreurs de lecture : non lues")]
+    // Samsung 860 et clé USB Verbatim (github.com/forderud/BatterySimulator/issues/9) : que des zéros et un temps de réponse.
+    [InlineData(4, 11, 0, 0, 0, null, 498, null, FindingStatus.Unknown, null)]
+    [InlineData(0, 7, 0, 0, 0, null, 10, null, FindingStatus.Unknown, null)]
+    // Le plus grand nombre à la place d'une valeur absente.
+    [InlineData(4, 11, 255, 255, 255, 4294967295L, 0, 4294967295L, FindingStatus.Unknown, null)]
+    // Un disque dur sain : le vert demande des erreurs lues, et à zéro.
+    [InlineData(3, 11, 0, 31, 60, 0L, 0, 5200L, FindingStatus.Ok, "31 °C (maximum indiqué par le disque : 60 °C) · aucune erreur de lecture non corrigée · 5200 h de fonctionnement")]
+    public async Task Counters_seen_on_real_disks_are_judged_on_what_they_say(int media, int bus, int wear, int temperature, int maximum, long? errors, int slowest, long? hours, FindingStatus status, string? current)
     {
-        var worn = Context(NvmeDisk(), trimOutput: FrenchTrimOn, reliability: Row(("DeviceId", "0"), ("Wear", (byte)85), ("Temperature", (byte)40), ("TemperatureMax", (byte)70), ("ReadErrorsUncorrected", 0UL)));
-        var broken = Context(NvmeDisk(), trimOutput: FrenchTrimOn, reliability: Row(("DeviceId", "0"), ("Wear", (byte)10), ("ReadErrorsUncorrected", 3UL)));
-        var hot = Context(NvmeDisk(), trimOutput: FrenchTrimOn, reliability: Row(("DeviceId", "0"), ("Temperature", (byte)75), ("TemperatureMax", (byte)70)));
+        var disk = Row(("DeviceId", "0"), ("FriendlyName", "Disque"), ("MediaType", (ushort)media), ("BusType", (ushort)bus), ("HealthStatus", (ushort)0));
+        var row = Row(("DeviceId", "0"), ("Wear", (byte)wear), ("Temperature", (byte)temperature), ("TemperatureMax", (byte)maximum), ("ReadErrorsUncorrected", errors is { } e ? (ulong)e : null),
+            ("ReadLatencyMax", (ulong)slowest), ("PowerOnHours", hours is { } h ? (uint)h : null));
 
-        Assert.Equal(FindingStatus.Warning, Status(await Detect(worn), "M11.disk-0-reliability"));
-        Assert.Equal(FindingStatus.Problem, Status(await Detect(broken), "M11.disk-0-reliability"));
+        var finding = (await Detect(Context(disk, trimOutput: FrenchTrimOn, reliability: row))).Single(f => f.Id == "M11.disk-0-reliability");
+
+        Assert.Equal(status, finding.Status);
+        Assert.Equal(current, finding.Current);
+        Assert.Equal(errors == 0 || status == FindingStatus.Problem ? "aucune erreur de lecture non corrigée" : null, finding.Expected);
+        Assert.Equal(media == 3 ? "Erreurs et température du disque Disque" : "Usure, erreurs et température du disque Disque", finding.Title);
 
         // Le conseil commence par le geste : l'accueil simple n'en montre que la première phrase.
-        Assert.StartsWith("Sauvegardez vos données importantes et prévoyez", (await Detect(worn)).Single(f => f.Id == "M11.disk-0-reliability").Advice, StringComparison.Ordinal);
-        Assert.StartsWith("Sauvegardez vos données importantes sans attendre", (await Detect(broken)).Single(f => f.Id == "M11.disk-0-reliability").Advice, StringComparison.Ordinal);
-
-        // TemperatureMax peut être la plus haute température déjà atteinte, pas une limite : l'atteindre n'est qu'une information.
-        var warm = (await Detect(hot)).Single(f => f.Id == "M11.disk-0-reliability");
-        Assert.Equal(FindingStatus.Info, warm.Status);
-        Assert.Contains("maximum indiqué par le disque : 70 °C", warm.Current, StringComparison.Ordinal);
-        Assert.DoesNotContain("remplacement", warm.Advice, StringComparison.Ordinal);
+        Assert.Equal(status == FindingStatus.Problem, finding.Advice?.StartsWith("Sauvegardez vos données importantes sans attendre", StringComparison.Ordinal) ?? false);
     }
 
-    [Fact]
-    public async Task One_slow_read_alone_never_calls_for_replacing_the_disk()
+    /// <summary>Usure haute, température au-dessus de la limite, lecture très lente : chacune se dit, aucune ne fait remplacer un disque.</summary>
+    [Theory]
+    [InlineData(4, 85, 40, 0, "Windows indique 85 % d'usure. Certains SSD comptent à l'envers")]
+    [InlineData(4, 100, 40, 0, "Windows indique 100 % d'usure. Certains SSD comptent à l'envers")]
+    [InlineData(4, 79, 40, 0, null)]
+    [InlineData(4, 10, 75, 0, "La température dépasse le maximum indiqué par le disque (70 °C)")]
+    [InlineData(4, 10, 70, 0, null)]
+    [InlineData(4, 10, 40, 12_000, "Une lecture a pris plus de 10 secondes : seule")]
+    [InlineData(3, 0, 40, 12_000, "sortie de veille d'un disque dur")]
+    [InlineData(3, 0, 40, 9_000, null)]
+    public async Task What_deserves_a_word_is_information_only(int media, int wear, int temperature, int slowest, string? said)
     {
-        // Disque dur sorti de veille : la première lecture attend la remise en rotation.
-        var spunUp = Context(NvmeDisk(), trimOutput: FrenchTrimOn, reliability: Row(("DeviceId", "0"), ("Temperature", (byte)35), ("TemperatureMax", (byte)60), ("ReadErrorsUncorrected", 0UL), ("ReadLatencyMax", 12_000UL)));
-        var failing = Context(NvmeDisk(), trimOutput: FrenchTrimOn, reliability: Row(("DeviceId", "0"), ("ReadErrorsUncorrected", 2UL), ("ReadLatencyMax", 12_000UL)));
+        var disk = Row(("DeviceId", "0"), ("FriendlyName", "Disque"), ("MediaType", (ushort)media), ("BusType", (ushort)11), ("HealthStatus", (ushort)0));
+        var row = Row(("DeviceId", "0"), ("Wear", (byte)wear), ("Temperature", (byte)temperature), ("TemperatureMax", (byte)70), ("ReadErrorsUncorrected", 0UL), ("ReadLatencyMax", (ulong)slowest));
 
-        var slow = (await Detect(spunUp)).Single(f => f.Id == "M11.disk-0-reliability");
-        Assert.Equal(FindingStatus.Info, slow.Status);
-        Assert.Contains("sortie de veille", slow.Advice, StringComparison.Ordinal);
-        Assert.DoesNotContain("remplacement", slow.Advice, StringComparison.Ordinal);
-        Assert.Equal(FindingStatus.Problem, Status(await Detect(failing), "M11.disk-0-reliability"));
+        var finding = (await Detect(Context(disk, trimOutput: FrenchTrimOn, reliability: row))).Single(f => f.Id == "M11.disk-0-reliability");
+
+        Assert.Equal(said is null ? FindingStatus.Ok : FindingStatus.Info, finding.Status);
+        Assert.DoesNotContain("remplacement", finding.Advice ?? string.Empty, StringComparison.Ordinal);
+        if (said is null)
+        {
+            Assert.Null(finding.Advice);
+        }
+        else
+        {
+            Assert.Contains(said, finding.Advice, StringComparison.Ordinal);
+        }
     }
 
     [Fact]
@@ -338,7 +358,7 @@ public class HardwareHealthModuleTests
         var hdd = Row(("DeviceId", "0"), ("FriendlyName", "HDD"), ("MediaType", (ushort)3), ("BusType", (ushort)11), ("HealthStatus", (ushort)0));
         var ssdRead = Context(NvmeDisk(), trimOutput: FrenchTrimOn, reliability: Row(("DeviceId", "0"), ("Wear", (byte)10), ("ReadErrorsUncorrected", 0UL)));
         var ssdNoErrorCounter = Context(NvmeDisk(), trimOutput: FrenchTrimOn, reliability: Row(("DeviceId", "0"), ("Wear", (byte)10)));
-        var hddRead = Context(hdd, trimOutput: FrenchTrimOn, reliability: Row(("DeviceId", "0"), ("Wear", (byte)0), ("ReadErrorsUncorrected", 2UL)));
+        var hddRead = Context(hdd, trimOutput: FrenchTrimOn, reliability: Row(("DeviceId", "0"), ("Wear", (byte)7), ("ReadErrorsUncorrected", 2UL)));
 
         var ssd = (await Detect(ssdRead)).Single(f => f.Id == "M11.disk-0-reliability");
         Assert.Equal(10, ssd.Measures![Maus.Core.Workshop.MeasureHistory.Wear]);
@@ -365,6 +385,96 @@ public class HardwareHealthModuleTests
         Assert.DoesNotContain(findings, f => f.Status is FindingStatus.Problem or FindingStatus.Warning);
     }
 
+    /// <summary>Un disque SATA tel que Windows le désigne : le nom du PC, des barres obliques inverses et des guillemets.</summary>
+    private const string SataDiskObject = @"{1}\\PC\root/Microsoft/Windows/Storage/Providers_v2\SPACES_PhysicalDisk.ObjectId=""{0a}:PD:{0b}""";
+
+    private static Dictionary<string, object?> SataDisk(ushort media) =>
+        Row(("DeviceId", "0"), ("ObjectId", SataDiskObject), ("FriendlyName", "Disque SATA"), ("MediaType", media), ("BusType", (ushort)11), ("HealthStatus", (ushort)0), ("Size", 1_000_204_886_016UL));
+
+    [Fact]
+    public void A_disk_is_named_as_windows_names_it_when_its_counters_are_asked()
+    {
+        Assert.Equal(
+            """ASSOCIATORS OF {MSFT_PhysicalDisk.ObjectId="{1}\\\\PC\\root/Microsoft/Windows/Storage/Providers_v2\\SPACES_PhysicalDisk.ObjectId=\"{0a}:PD:{0b}\""} WHERE ResultClass = MSFT_StorageReliabilityCounter""",
+            DiskCounters.Query(SataDiskObject));
+    }
+
+    [Fact]
+    public async Task Counters_are_asked_disk_by_disk_when_the_list_comes_back_empty()
+    {
+        // Mesuré le 23/12/2026 : en administrateur, la liste de tous les compteurs revient vide et sans erreur.
+        FakeCim Cim(ushort media, params (string Name, object? Value)[] counters) => BaseCim(SataDisk(media)).Answer(DiskCounters.Query(SataDiskObject), CimScopes.Storage, Row(counters));
+
+        var ssd = (await Detect(TestContext.Create(cim: Cim(4, ("Wear", (byte)5), ("Temperature", (byte)31), ("ReadErrorsUncorrected", 0UL)), commands: Trim(FrenchTrimOn), files: Drive())))
+            .Single(f => f.Id == "M11.disk-0-reliability");
+        Assert.Equal(FindingStatus.Ok, ssd.Status);
+        Assert.Contains("usure 5 %", ssd.Current, StringComparison.Ordinal);
+        Assert.Equal(5, ssd.Measures![Maus.Core.Workshop.MeasureHistory.Wear]);
+
+        var hdd = (await Detect(TestContext.Create(cim: Cim(3, ("Wear", (byte)0), ("Temperature", (byte)31), ("ReadErrorsUncorrected", 2UL)), commands: Trim(FrenchTrimOn), files: Drive())))
+            .Single(f => f.Id == "M11.disk-0-reliability");
+        Assert.Equal(FindingStatus.Problem, hdd.Status);
+    }
+
+    [Fact]
+    public async Task Counters_of_one_disk_are_not_asked_without_admin_rights_nor_for_a_read_nvme_log()
+    {
+        var refused = BaseCim(SataDisk(4)).Throw(HardwareHealthModule.ReliabilityQuery, new MausAccessDeniedException("refusé"), CimScopes.Storage);
+        Assert.Equal(FindingStatus.Unknown, Status(await Detect(TestContext.Create(cim: refused, commands: Trim(FrenchTrimOn), files: Drive(), elevated: false)), "M11.disk-reliability"));
+
+        var nvme = NvmeDisk();
+        nvme["ObjectId"] = SataDiskObject;
+        var covered = BaseCim(nvme);
+        Assert.DoesNotContain(await Detect(TestContext.Create(cim: covered, commands: Trim(FrenchTrimOn), files: Drive()), Healthy), f => f.Id == "M11.disk-0-reliability");
+
+        Assert.DoesNotContain(refused.Received.Concat(covered.Received), q => q.StartsWith("ASSOCIATORS", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task A_slow_or_failing_disk_never_hides_the_others()
+    {
+        static Dictionary<string, object?> Disk(string id) => Row(("DeviceId", id), ("ObjectId", "disque " + id), ("FriendlyName", "Disque " + id), ("MediaType", (ushort)3), ("BusType", (ushort)11), ("HealthStatus", (ushort)0));
+        var clock = new Clock();
+        var cim = new SlowDisks(clock, TimeSpan.FromSeconds(4), BaseCim(Disk("0"))
+            .Answer(HardwareHealthModule.DiskQuery, CimScopes.Storage, Disk("0"), Disk("1"), Disk("2"), Disk("3"), Disk("4"))
+            .Throw(DiskCounters.Query("disque 0"), new DataSourceUnavailableException("en panne"), CimScopes.Storage)
+            .Answer(DiskCounters.Query("disque 1"), CimScopes.Storage, Row(("Temperature", (byte)31), ("ReadErrorsUncorrected", 0UL)))
+            .Answer(DiskCounters.Query("disque 2"), CimScopes.Storage, Row(("Temperature", (byte)32), ("ReadErrorsUncorrected", 1UL)))
+            .Answer(DiskCounters.Query("disque 3"), CimScopes.Storage, Row(("Temperature", (byte)33), ("ReadErrorsUncorrected", 1UL))));
+
+        var findings = await new HardwareHealthModule(new FakeNvme(null), clock).DetectAsync(TestContext.Create(commands: Trim(FrenchTrimOn), files: Drive()) with { Cim = cim }, CancellationToken.None);
+
+        // Quatre secondes par disque : le quatrième et le cinquième ne sont pas demandés, l'audit garde son temps pour la suite.
+        FindingStatus[] expected = [FindingStatus.Unknown, FindingStatus.Ok, FindingStatus.Problem, FindingStatus.Unknown, FindingStatus.Unknown];
+        Assert.Equal(expected, Enumerable.Range(0, expected.Length).Select(id => Status(findings, $"M11.disk-{id}-reliability")));
+        Assert.Contains("n'a pas reçu", findings.Single(f => f.Id == "M11.disk-3-reliability").Explanation, StringComparison.Ordinal);
+    }
+
+    /// <summary>Un Windows qui met longtemps à répondre sur chaque disque.</summary>
+    private sealed class SlowDisks(Clock clock, TimeSpan wait, ICimReader cim) : ICimReader
+    {
+        public IReadOnlyList<CimRow> Query(string wql, string scope = CimScopes.Default)
+        {
+            if (wql.StartsWith("ASSOCIATORS", StringComparison.Ordinal))
+            {
+                clock.Now += wait;
+            }
+
+            return cim.Query(wql, scope);
+        }
+
+        public CimRow? InvokeMethod(string wql, string method, IReadOnlyDictionary<string, object?>? parameters = null, string scope = CimScopes.Default) => cim.InvokeMethod(wql, method, parameters, scope);
+    }
+
+    private sealed class Clock : TimeProvider
+    {
+        public TimeSpan Now { get; set; }
+
+        public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+
+        public override long GetTimestamp() => Now.Ticks;
+    }
+
     [Fact]
     public async Task Disk_without_counters_is_unknown()
     {
@@ -383,41 +493,16 @@ public class HardwareHealthModuleTests
         Assert.Equal(FindingStatus.Ok, Status(findings, "M11.disk-0-nvme"));
     }
 
+    /// <summary>Le journal d'un SSD NVMe en dit plus que les compteurs de Windows : ils ne sont ni demandés ni jugés, même s'ils existent.</summary>
     [Fact]
-    public async Task Nvme_log_gives_the_only_wear_verdict_and_the_only_wear_measure()
+    public async Task A_read_nvme_log_is_the_only_verdict_on_its_disk()
     {
-        var worn = Context(NvmeDisk(), trimOutput: FrenchTrimOn, reliability: Row(("DeviceId", "0"), ("Wear", (byte)85), ("Temperature", (byte)40), ("TemperatureMax", (byte)70), ("ReadErrorsUncorrected", 0UL)));
+        var findings = await Detect(Context(NvmeDisk(), trimOutput: FrenchTrimOn, reliability: Row(("DeviceId", "0"), ("Wear", (byte)85), ("Temperature", (byte)75), ("TemperatureMax", (byte)70), ("ReadErrorsUncorrected", 0UL))), Healthy);
 
-        var findings = await Detect(worn, Healthy);
-
-        var windows = findings.Single(f => f.Id == "M11.disk-0-reliability");
-        Assert.Equal(FindingStatus.Ok, windows.Status);
-        Assert.DoesNotContain("usure", windows.Current, StringComparison.OrdinalIgnoreCase);
-        Assert.DoesNotContain("usure", windows.Expected, StringComparison.OrdinalIgnoreCase);
-        Assert.False(windows.Measures!.ContainsKey(Maus.Core.Workshop.MeasureHistory.Wear));
-        Assert.Equal(40, windows.Measures[Maus.Core.Workshop.MeasureHistory.Temperature]);
-
+        Assert.DoesNotContain(findings, f => f.Id.EndsWith("reliability", StringComparison.Ordinal));
         var written = findings.Where(f => f.Measures?.ContainsKey(Maus.Core.Workshop.MeasureHistory.Wear) == true).ToList();
         Assert.Equal("M11.disk-0-nvme", Assert.Single(written).Id);
         Assert.Equal(Healthy.PercentageUsed, written[0].Measures![Maus.Core.Workshop.MeasureHistory.Wear]);
-    }
-
-    [Fact]
-    public async Task Nvme_log_keeps_the_windows_temperature_and_read_error_verdicts()
-    {
-        var broken = Context(NvmeDisk(), trimOutput: FrenchTrimOn, reliability: Row(("DeviceId", "0"), ("Wear", (byte)10), ("ReadErrorsUncorrected", 3UL)));
-        var hot = Context(NvmeDisk(), trimOutput: FrenchTrimOn, reliability: Row(("DeviceId", "0"), ("Temperature", (byte)75), ("TemperatureMax", (byte)70)));
-
-        Assert.Equal(FindingStatus.Problem, Status(await Detect(broken, Healthy), "M11.disk-0-reliability"));
-        Assert.Equal(FindingStatus.Info, Status(await Detect(hot, Healthy), "M11.disk-0-reliability"));
-    }
-
-    [Fact]
-    public async Task Windows_wear_alone_on_a_read_nvme_log_adds_no_finding()
-    {
-        var findings = await Detect(Context(NvmeDisk(), trimOutput: FrenchTrimOn, reliability: Row(("DeviceId", "0"), ("Wear", (byte)85))), Healthy);
-
-        Assert.DoesNotContain(findings, f => f.Id == "M11.disk-0-reliability");
     }
 
     [Fact]
@@ -684,7 +769,7 @@ public class HardwareHealthModuleTests
     }
 
     [Fact]
-    public async Task A_mark_on_the_counters_of_a_disk_ends_with_a_new_error_more_wear_or_another_disk()
+    public async Task A_mark_on_the_counters_of_a_disk_ends_with_a_new_error_or_another_disk()
     {
         async Task<Finding> CountersAsync(byte wear, ulong errors, byte temperature, uint hours, string name = "CT500P2SSD8")
         {
@@ -694,20 +779,11 @@ public class HardwareHealthModuleTests
             return (await Detect(Context(disk, trimOutput: FrenchTrimOn, reliability: row))).Single(f => f.Id == "M11.disk-0-reliability");
         }
 
-        var worn = Marked(await CountersAsync(82, 0, 38, 12000));
-        Assert.NotNull(worn.AcknowledgementFor(await CountersAsync(83, 0, 41, 12100)));
-        Assert.NotNull(worn.AcknowledgementFor(await CountersAsync(90, 0, 38, 12000)));
-        Assert.Null(worn.AcknowledgementFor(await CountersAsync(92, 0, 38, 12000)));
-        Assert.NotNull(Marked(await CountersAsync(89, 0, 38, 12000)).AcknowledgementFor(await CountersAsync(90, 0, 38, 12000)));
-        Assert.Null(worn.AcknowledgementFor(await CountersAsync(82, 1, 38, 12000)));
-        Assert.Null(worn.AcknowledgementFor(await CountersAsync(82, 0, 38, 12000, "Autre SSD")));
-
         var errors = Marked(await CountersAsync(10, 3, 38, 12000));
         Assert.NotNull(errors.AcknowledgementFor(await CountersAsync(11, 3, 45, 12500)));
+        Assert.NotNull(errors.AcknowledgementFor(await CountersAsync(85, 3, 38, 12000)));
         Assert.Null(errors.AcknowledgementFor(await CountersAsync(10, 4, 38, 12000)));
-
-        // Première alerte d'usure en plus des erreurs marquées : elle se voit.
-        Assert.Null(errors.AcknowledgementFor(await CountersAsync(80, 3, 38, 12000)));
+        Assert.Null(errors.AcknowledgementFor(await CountersAsync(10, 3, 38, 12000, "Autre SSD")));
     }
 
     [Fact]

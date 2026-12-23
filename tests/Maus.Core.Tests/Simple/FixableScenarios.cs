@@ -396,7 +396,7 @@ internal static class FixableScenarios
         };
         var registry = new FakeRegistry().Set(Hklm, @"SOFTWARE\Microsoft\Windows\CurrentVersion\DriverSearching", "SearchOrderConfig", 1);
         var scheduling = new GpuDriverModuleTests.FakeScheduling(new GpuSchedulingInfo(0x10DE, 0x2786, Supported: true, Enabled: hags));
-        return (new GpuDriverModule(scheduling, Drivers, new FakeStartupMode(2)), TestContext.Create(registry, hardware: hardware, windows: home ? Home : Pro, elevated: elevated));
+        return (new GpuDriverModule(scheduling, Drivers, new FakeStartupMode(2), new GpuDriverModuleTests.FakeMemory(null)), TestContext.Create(registry, hardware: hardware, windows: home ? Home : Pro, elevated: elevated));
     }
 
     // ----- Module 13 -----

@@ -468,7 +468,7 @@ public sealed class ComponentCardViewModel
             new(T("Type"), $"{disk.Media ?? "?"} · {disk.Bus ?? "?"}"),
             new(T("Capacité"), disk.SizeBytes is { } size ? Gb(size) : "—"),
             new(T("Température"), disk.TemperatureC is { } c ? $"{c} °C" : "—"),
-            new(T("Usure"), disk.WearPercent is { } w ? T("{0} %", w) : "—"),
+            new(T("Usure"), disk.Media == "HDD" ? T("sans objet pour un disque dur") : disk.WearText ?? "—"),
             new(T("Heures de fonctionnement"), disk.PowerOnHours?.ToString("N0", Culture) ?? "—"),
             new(T("Micrologiciel"), disk.Firmware ?? "—"),
         ], disk.Model, search);

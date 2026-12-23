@@ -310,6 +310,24 @@ public class HardwareInventoryTests
     }
 
     [Fact]
+    public void Counters_of_a_sata_disk_are_asked_from_the_disk()
+    {
+        // Mesuré le 23/12/2026 : la liste de tous les compteurs revient vide, même en administrateur.
+        var cim = new FakeCim()
+            .Answer(HardwareInventoryReader.DiskQuery, CimScopes.Storage,
+                new Dictionary<string, object?> { ["DeviceId"] = "1", ["ObjectId"] = "disque", ["FriendlyName"] = "Disque d'essai", ["BusType"] = 11u, ["MediaType"] = 4u, ["Size"] = 1000L })
+            .Answer(DiskCounters.Query("disque"), CimScopes.Storage, new Dictionary<string, object?> { ["DeviceId"] = "1", ["Temperature"] = 33u, ["Wear"] = 4u, ["PowerOnHours"] = 5200u });
+        var nvme = new FakeNvme(DiskLog);
+
+        var disk = HardwareInventoryReader.ReadDisks(cim, nvme).Single();
+
+        Assert.Empty(nvme.Reads);
+        Assert.Equal(33, disk.TemperatureC);
+        Assert.Equal(4, disk.WearPercent);
+        Assert.Equal(5200, disk.PowerOnHours);
+    }
+
+    [Fact]
     public void Empty_windows_counters_are_completed_by_the_nvme_log()
     {
         var nvme = new FakeNvme(DiskLog);
@@ -322,17 +340,56 @@ public class HardwareInventoryTests
         Assert.Equal(1234, disk.PowerOnHours);
     }
 
+    /// <summary>Le journal du SSD en dit plus que Windows, et l'audit le lit aussi : les deux pages donnent la même usure.</summary>
     [Fact]
-    public void One_missing_counter_only_takes_what_windows_does_not_give()
+    public void The_nvme_log_is_preferred_and_windows_is_then_not_asked()
     {
-        var nvme = new FakeNvme(DiskLog);
-        var cim = DiskCim(counters: new Dictionary<string, object?> { ["DeviceId"] = "3", ["Temperature"] = 0u, ["Wear"] = 2u, ["PowerOnHours"] = null });
+        var cim = DiskCim(counters: new Dictionary<string, object?> { ["DeviceId"] = "3", ["Temperature"] = 30u, ["Wear"] = 2u, ["PowerOnHours"] = 99L });
 
-        var disk = HardwareInventoryReader.ReadDisks(cim, nvme).Single();
+        var disk = HardwareInventoryReader.ReadDisks(cim, new FakeNvme(DiskLog)).Single();
 
-        Assert.Equal(41, disk.TemperatureC);
-        Assert.Equal(2, disk.WearPercent);
-        Assert.Equal(1234, disk.PowerOnHours);
+        Assert.Equal((41, 7, 1234L), (disk.TemperatureC, disk.WearPercent, disk.PowerOnHours));
+        Assert.DoesNotContain(cim.Received, q => q.StartsWith("ASSOCIATORS", StringComparison.Ordinal));
+    }
+
+    /// <summary>Usure 0 : une vraie valeur pour un SSD NVMe, « non mesurée » ailleurs, sans objet pour un disque dur.</summary>
+    [Theory]
+    [InlineData(17u, 4u, 0u, 0, "0 %")]
+    [InlineData(17u, 4u, 85u, 85, "85 %")]
+    [InlineData(11u, 4u, 0u, null, null)]
+    [InlineData(11u, 4u, 79u, 79, "79 %")]
+    [InlineData(11u, 4u, 80u, 80, "80 % selon Windows (certains SSD comptent à l'envers)")]
+    [InlineData(11u, 3u, 0u, null, null)]
+    [InlineData(11u, 3u, 100u, null, null)]
+    public void Without_a_log_the_windows_counters_are_read_for_what_they_mean(uint bus, uint media, uint wear, int? percent, string? text)
+    {
+        var cim = new FakeCim()
+            .Answer(HardwareInventoryReader.DiskQuery, CimScopes.Storage,
+                new Dictionary<string, object?> { ["DeviceId"] = "3", ["ObjectId"] = "disque", ["FriendlyName"] = "Disque d'essai", ["BusType"] = bus, ["MediaType"] = media, ["Size"] = 1000L })
+            .Answer(DiskCounters.Query("disque"), CimScopes.Storage, new Dictionary<string, object?> { ["DeviceId"] = "3", ["Temperature"] = 0u, ["Wear"] = wear, ["PowerOnHours"] = 99L });
+
+        var disk = HardwareInventoryReader.ReadDisks(cim, new FakeNvme()).Single();
+
+        Assert.Equal(percent, disk.WearPercent);
+        Assert.Equal(text, disk.WearText);
+        Assert.Null(disk.TemperatureC);
+        Assert.Equal(99, disk.PowerOnHours);
+    }
+
+    /// <summary>Sans droits administrateur, Windows refuse la liste des compteurs : les disques gardent leur nom, et rien d'autre n'est demandé.</summary>
+    [Fact]
+    public void A_refusal_leaves_the_counters_unread_and_asks_no_disk()
+    {
+        var cim = new FakeCim()
+            .Answer(HardwareInventoryReader.DiskQuery, CimScopes.Storage,
+                new Dictionary<string, object?> { ["DeviceId"] = "1", ["ObjectId"] = "disque", ["FriendlyName"] = "Disque d'essai", ["BusType"] = 11u, ["MediaType"] = 3u, ["Size"] = 1000L })
+            .Throw(HardwareInventoryReader.ReliabilityQuery, new MausAccessDeniedException("refusé"), CimScopes.Storage);
+
+        var disk = HardwareInventoryReader.ReadDisks(cim, new FakeNvme()).Single();
+
+        Assert.Equal("Disque d'essai", disk.Model);
+        Assert.Null(disk.PowerOnHours);
+        Assert.DoesNotContain(cim.Received, q => q.StartsWith("ASSOCIATORS", StringComparison.Ordinal));
     }
 
     [Theory]
@@ -359,20 +416,6 @@ public class HardwareInventoryTests
 
         Assert.Null(disk.WearPercent);
         Assert.Null(disk.PowerOnHours);
-    }
-
-    [Fact]
-    public void Present_windows_counters_win_and_the_log_is_not_read()
-    {
-        var nvme = new FakeNvme(DiskLog);
-        var cim = DiskCim(counters: new Dictionary<string, object?> { ["DeviceId"] = "3", ["Temperature"] = 30u, ["Wear"] = 2u, ["PowerOnHours"] = 99L });
-
-        var disk = HardwareInventoryReader.ReadDisks(cim, nvme).Single();
-
-        Assert.Empty(nvme.Reads);
-        Assert.Equal(30, disk.TemperatureC);
-        Assert.Equal(2, disk.WearPercent);
-        Assert.Equal(99, disk.PowerOnHours);
     }
 
     [Theory]

@@ -20,6 +20,15 @@ Déjà écrit, pas encore publié.
 - **Images du benchmark manquantes ou abîmées** : elles sont maintenant des fichiers à côté de MAUS, contrôlés avant de commencer. S'il en manque une, la page le dit, avec quoi faire, au lieu de s'arrêter au milieu d'une passe. Une mise à jour par l'installateur retire les anciennes.
 - **Mémoire pleine** : si la mémoire du PC se remplit pendant une passe, les résultats déjà mesurés sont gardés, et MAUS dit pourquoi la passe s'est arrêtée au lieu de se fermer sans rien dire.
 
+### Deux lectures corrigées
+
+- **Santé d'un disque dur ou d'un SSD SATA** : avec les droits administrateur, MAUS lit enfin les erreurs, la température, les heures et l'usure que Windows tient pour ces disques. Il les demande maintenant disque par disque : la question qu'il posait jusqu'ici reste sans réponse sous Windows 11.
+  - Une seule erreur de lecture que le disque n'a pas pu corriger suffit à conseiller de sauvegarder et de prévoir son remplacement.
+  - Une usure haute n'est qu'une information, car certains SSD comptent à l'envers. Une valeur que le disque ne donne pas est dite « non lue », jamais « bonne ».
+  - Pour un SSD NVMe, rien ne change : MAUS lit son journal de santé.
+- **Resizable BAR sur une carte AMD ou Intel Arc** : MAUS lit la taille réelle de la fenêtre mémoire de la carte et sait de nouveau dire s'il est actif ou non.
+- Ces deux lectures n'ont pas encore été essayées sur un vrai disque dur, un vrai SSD SATA ni une vraie carte AMD ou Arc.
+
 ## 0.8.9 — 25/12/2026 — la version corrigée : plusieurs centaines de corrections, dans toutes les pages
 
 Pas de grande nouveauté : MAUS a été relu en entier par Claude (une IA d'Anthropic), page par page et contrôle par contrôle, et ce qui était faux, flou ou coupé a été corrigé. Trois idées reviennent partout : MAUS n'affirme que ce qu'il a lu, il dit ce qui s'est passé quand quelque chose échoue, et le même problème n'est compté qu'une fois. Si vous venez de la 0.8.8, les corrections de la 0.8.8.1 sont comprises. Le moteur administrateur garde ses 31 opérations.

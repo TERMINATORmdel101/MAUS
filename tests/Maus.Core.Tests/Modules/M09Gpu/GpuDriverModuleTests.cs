@@ -514,32 +514,89 @@ public class GpuDriverModuleTests
         Assert.StartsWith("621.01", Get(findings, "M09.driver.nvidia").Current, StringComparison.Ordinal);
     }
 
-    /// <summary>Sans nvidia-smi, Windows ne montre que les fenêtres de moins de 4 Go : une petite n'est jamais prise pour « inactif ».</summary>
+    /// <summary>Sans nvidia-smi, et pour toutes les autres marques : la plus grande fenêtre mémoire que Windows donne à la carte.</summary>
     [Theory]
-    [InlineData(0xF6FFFFFFUL, null)]
-    [InlineData(0xFFFFFFFFUL, null)]
-    [InlineData(0x13FFFFFFFUL, "1184 Mio")]
-    public async Task Resizable_bar_falls_back_to_memory_ranges(ulong end, string? window)
+    [InlineData(256, FindingStatus.Improvable, "inactif (fenêtre de 256 Mio)")]
+    [InlineData(257, FindingStatus.Ok, "actif (fenêtre de 257 Mio)")]
+    [InlineData(16384, FindingStatus.Ok, "actif (fenêtre de 16384 Mio)")]
+    public async Task Resizable_bar_is_read_from_the_memory_windows_of_the_card(int mebibytes, FindingStatus status, string current)
     {
-        var cim = new FakeCim()
-            .Answer(VideoControllerQuery, Controller("NVIDIA GeForce RTX 4070", Rtx4070, "32.0.16.2101", Recent, "oem157.inf"))
-            .Answer(
-                GpuDriverModule.MemoryRangesQuery(Rtx4070),
-                new Dictionary<string, object?> { ["StartingAddress"] = 0xF5000000UL, ["EndingAddress"] = 0xF5FFFFFFUL },
-                new Dictionary<string, object?> { ["StartingAddress"] = 0xF6000000UL, ["EndingAddress"] = end });
+        var memory = new FakeMemory(mebibytes * 1024L * 1024);
+        var nvidia = new FakeCim().Answer(VideoControllerQuery, Controller("NVIDIA GeForce RTX 4070", Rtx4070, "32.0.16.2101", Recent, "oem157.inf"));
+        var radeon = new FakeCim().Answer(VideoControllerQuery, Controller("AMD Radeon RX 6800 XT", Rx6800, "32.0.21001.9024", Recent, "oem45.inf"));
 
-        var bar = Get(await Detect(TestContext.Create(cim: cim), new FakeScheduling()), "M09.resizable-bar.nvidia");
-
-        Assert.Null(bar.Advice);
-        if (window is null)
+        var bars = new[]
         {
-            Assert.Equal(FindingStatus.Unknown, bar.Status);
-            Assert.Contains("4 Go et plus", bar.Explanation, StringComparison.Ordinal);
-            return;
-        }
+            Get(await Detect(TestContext.Create(cim: nvidia), new FakeScheduling(), memory: memory), "M09.resizable-bar.nvidia"),
+            Get(await Detect(TestContext.Create(cim: radeon), new FakeScheduling(), memory: memory), "M09.resizable-bar.amd"),
+        };
 
-        Assert.Equal(FindingStatus.Ok, bar.Status);
-        Assert.Contains(window, bar.Current, StringComparison.Ordinal);
+        Assert.Equal([Rtx4070, Rx6800], memory.Asked);
+        Assert.All(bars, bar =>
+        {
+            Assert.Equal(status, bar.Status);
+            Assert.Equal(current, bar.Current);
+            Assert.Equal(status == FindingStatus.Ok, bar.Advice is null);
+        });
+    }
+
+    /// <summary>MEM_DES puis MEM_LARGE_DES (cfgmgr32.h) : la fenêtre va de la première à la dernière adresse, toutes deux comprises.</summary>
+    [Theory]
+    [InlineData(0xE0000000UL, 0xEFFFFFFFUL, 256L * 1024 * 1024)]
+    [InlineData(0x7C00000000UL, 0x7FFFFFFFFFUL, 16L * 1024 * 1024 * 1024)]
+    [InlineData(0xE0000000UL, 0xE0000000UL, null)]
+    [InlineData(0xE0000000UL, 0UL, null)]
+    [InlineData(0UL, ulong.MaxValue, null)]
+    public void A_memory_window_is_measured_from_its_two_addresses(ulong first, ulong last, long? size)
+    {
+        var descriptor = new byte[32];
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt64LittleEndian(descriptor.AsSpan(8), first);
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt64LittleEndian(descriptor.AsSpan(16), last);
+
+        Assert.Equal(size, Maus.Core.Platform.CfgMgrDeviceMemorySource.SizeOf(descriptor));
+        Assert.Null(Maus.Core.Platform.CfgMgrDeviceMemorySource.SizeOf(descriptor.AsSpan(0, 23)));
+    }
+
+    /// <summary>Une liste coupée, ou une fenêtre qui ne se lit pas : la plus grande manque peut-être, donc aucune taille.</summary>
+    [Fact]
+    public void A_list_of_memory_windows_counts_only_when_read_to_its_end()
+    {
+        const uint success = 0, end = 0x0F, noSuchDevice = 0x0D, memory = 1, port = 2, large = 7;
+        const long small = 16L * 1024 * 1024, big = 16L * 1024 * 1024 * 1024;
+        static long? Largest(params (uint, uint, long?)[] resources) => Maus.Core.Platform.CfgMgrDeviceMemorySource.Largest(resources);
+
+        Assert.Equal(big, Largest((success, memory, small), (success, large, big), (success, port, null), (end, 0, null)));
+        Assert.Equal(small, Largest((success, memory, small), (end, 0, null)));
+        Assert.Null(Largest((success, memory, small), (noSuchDevice, 0, null)));
+        Assert.Null(Largest((success, large, null), (success, memory, small), (end, 0, null)));
+        Assert.Null(Largest((end, 0, null)));
+        Assert.Null(Largest());
+    }
+
+    /// <summary>Par un câble Thunderbolt ou USB4, une petite fenêtre est une information : aucune étape dans le BIOS.</summary>
+    [Fact]
+    public async Task Resizable_bar_of_a_card_in_an_external_enclosure_is_only_information()
+    {
+        var cim = new FakeCim().Answer(VideoControllerQuery, Controller("AMD Radeon RX 6800 XT", Rx6800, "32.0.21001.9024", Recent, "oem45.inf"));
+        AnswerProperties(cim, Rx6800, width: 4, maxWidth: 16, bus: 5, tunneled: true);
+
+        var bar = Get(await Detect(TestContext.Create(cim: cim), new FakeScheduling(), memory: new FakeMemory(256L * 1024 * 1024)), "M09.resizable-bar.amd");
+
+        Assert.Equal(FindingStatus.Info, bar.Status);
+        Assert.Equal("inactif (fenêtre de 256 Mio)", bar.Current);
+        Assert.Contains("boîtier externe", bar.Advice, StringComparison.Ordinal);
+        Assert.DoesNotContain("Above 4G", bar.Advice, StringComparison.Ordinal);
+    }
+
+    /// <summary>Le vrai Windows de ce PC : aucune erreur pour un périphérique absent, ni pour un nom qui n'en est pas un.</summary>
+    [Fact]
+    public void An_absent_device_has_no_memory_window()
+    {
+        var windows = new Maus.Core.Platform.CfgMgrDeviceMemorySource();
+
+        Assert.Null(windows.LargestWindow(@"PCI\VEN_0000&DEV_0000\ABSENT"));
+        Assert.Null(windows.LargestWindow("pas un périphérique"));
+        Assert.Null(windows.LargestWindow(string.Empty));
     }
 
     [Fact]
@@ -776,8 +833,8 @@ public class GpuDriverModuleTests
         Assert.Equal(ids.Count, ids.Distinct().Count());
     }
 
-    private static Task<IReadOnlyList<Finding>> Detect(AuditContext context, IGpuSchedulingReader scheduling, int? startupMode = 2) =>
-        new GpuDriverModule(scheduling, Frozen, new M08Bios.FakeStartupMode(startupMode)).DetectAsync(WithGpus(context), CancellationToken.None);
+    private static Task<IReadOnlyList<Finding>> Detect(AuditContext context, IGpuSchedulingReader scheduling, int? startupMode = 2, FakeMemory? memory = null) =>
+        new GpuDriverModule(scheduling, Frozen, new M08Bios.FakeStartupMode(startupMode), memory ?? new FakeMemory(null)).DetectAsync(WithGpus(context), CancellationToken.None);
 
     /// <summary>Le profil matériel lit les cartes une fois, par la même requête : les cartes simulées y passent de la même façon.</summary>
     private static AuditContext WithGpus(AuditContext context)
@@ -928,6 +985,18 @@ public class GpuDriverModuleTests
         var (plan, _) = await Fixes.RoundTrip.AssertAsync(new GpuDriverModule(scheduling, Frozen), audit, registry);
 
         Assert.Contains(plan, c => c.Id == "M09.hags");
+    }
+
+    /// <summary>Un Windows qui donne la même fenêtre mémoire à toutes les cartes.</summary>
+    internal sealed class FakeMemory(long? window) : Maus.Core.Platform.IDeviceMemorySource
+    {
+        public List<string> Asked { get; } = [];
+
+        public long? LargestWindow(string instanceId)
+        {
+            Asked.Add(instanceId);
+            return window;
+        }
     }
 
     internal sealed class FakeScheduling(params GpuSchedulingInfo[]? adapters) : IGpuSchedulingReader

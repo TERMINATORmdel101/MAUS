@@ -53,9 +53,9 @@ public sealed class ThresholdNotesTests
         Assert.Contains("Microsoft Learn", ThresholdNotes.For("M01.wu-pause"), StringComparison.Ordinal);
         Assert.Contains("35 jours", ThresholdNotes.For("M01.wu-pause"), StringComparison.Ordinal);
 
-        // Usure choisie par MAUS, temps de réponse donné par Microsoft : chacun dit d'où il vient.
+        // Erreurs et usure choisies par MAUS, temps de réponse donné par Microsoft : chacun dit d'où il vient.
         var reliability = ThresholdNotes.For("M11.disk-0-reliability")!;
-        Assert.StartsWith("Seuil : usure à partir de 80 %", reliability, StringComparison.Ordinal);
+        Assert.StartsWith("Seuil : dès la première erreur de lecture non corrigée ; une usure de 80 % ou plus n'est qu'une information", reliability, StringComparison.Ordinal);
         Assert.Contains("choisie par MAUS, sans source publiée. Temps de réponse : une lecture de plus de 10 s", reliability, StringComparison.Ordinal);
         Assert.Contains("MSFT_StorageReliabilityCounter", reliability, StringComparison.Ordinal);
 

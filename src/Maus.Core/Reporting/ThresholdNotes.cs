@@ -42,7 +42,7 @@ public static class ThresholdNotes
         ("M09.driver.*", () => Chosen(T("pilote de plus de {0} jours, ou plus de {1} jours derrière le dernier ; catalogue jugé ancien après {2} jours", 183, 90, 45))),
         ("M09.resizable-bar.*", () => Chosen(T("fenêtre mémoire de plus de {0} Mio = Resizable BAR actif", GpuDriverModule.ResizableBarMinMiB))),
         ("M10.xmp", () => Chosen(T("écart toléré de {0} MT/s entre deux vitesses", MemorySpeeds.Tolerance))),
-        ("M11.disk-*-reliability", () => Chosen(T("usure à partir de {0} %, 100 % étant la limite estimée (pour un SSD NVMe, MAUS se fie à l'usure donnée par le disque lui-même)", HardwareHealthModule.WearWarningPercent))
+        ("M11.disk-*-reliability", () => Chosen(T("dès la première erreur de lecture non corrigée ; une usure de {0} % ou plus n'est qu'une information, car certains SSD comptent à l'envers", HardwareHealthModule.WearNoticePercent))
             + " " + T("Temps de réponse : une lecture de plus de {0} s peut indiquer un problème, d'après Microsoft (Microsoft Learn, « MSFT_StorageReliabilityCounter »). MAUS n'en fait qu'une information.", HardwareHealthModule.ReadLatencyProblemMs / 1000)),
         ("M11.disk-*-nvme", () => Chosen(T("dès la première erreur de données non corrigée (les autres alertes viennent du disque lui-même)"))),
         ("M11.free-space", () => T("Seuil : moins de {0:0} % d'espace libre. Microsoft demande au moins cette place pour défragmenter complètement un volume (Microsoft Learn, commande defrag), ce qui concerne surtout les disques durs. Pour un SSD, c'est une valeur choisie par MAUS, sans source publiée.", HardwareHealthModule.FreeSpaceWarningRatio * 100)),

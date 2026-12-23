@@ -53,7 +53,7 @@ Available in English, French, Spanish, German and Brazilian Portuguese; the tran
 - the "Repair" button of the simple home screen, most of what is new in 0.8.8 and most of the corrections in 0.8.9;
 - the Windows repair (DISM, then SFC), a complete software update through winget, actions on the graphics driver, installing or removing PawnIO, undoing fixes after reinstalling MAUS;
 - the benchmark with administrator rights, or complete in 1080p and 720p;
-- battery wear history on a real laptop, memory details on other AMD processors, the Curve Optimizer test on AMD, dedicated AMD and Intel graphics cards.
+- battery wear history on a real laptop, memory details on other AMD processors, the Curve Optimizer test on AMD, dedicated AMD and Intel graphics cards, the health counters of a hard disk or a SATA SSD.
 
 <details>
 <summary><b>“Unknown publisher” warning, update, uninstall</b></summary>
@@ -149,7 +149,7 @@ Version actuelle : **0.8.9** (25 décembre 2026), en **alpha** : à essayer d'ab
 - le bouton « Réparer » de l'accueil simple, la plupart des nouveautés de la 0.8.8 et des corrections de la 0.8.9 ;
 - la réparation DISM puis SFC avec sa progression, une mise à jour de logiciel par winget menée jusqu'au bout, une action sur le pilote graphique, PawnIO installé ou retiré sans droits, le bouton « Remettre en place », l'annulation de corrections après avoir réinstallé MAUS ;
 - une passe du benchmark lancée avec les droits administrateur, le benchmark complet en 1080p et en 720p ;
-- la capacité passée de la batterie sur un vrai portable, la fiche mémoire détaillée sur les autres processeurs AMD, le test Curve Optimizer sur un processeur AMD, les cartes graphiques AMD dédiées et Intel.
+- la capacité passée de la batterie sur un vrai portable, la fiche mémoire détaillée sur les autres processeurs AMD, le test Curve Optimizer sur un processeur AMD, les cartes graphiques AMD dédiées et Intel, les compteurs de santé d'un disque dur ou d'un SSD SATA.
 
 Dernières versions (toutes sont dans [CHANGELOG.md](CHANGELOG.md)) :
 
