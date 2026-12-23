@@ -44,11 +44,20 @@ if ($LASTEXITCODE -ne 0) {
 }
 '  compilé, aucun avertissement'
 
-# 2. Tests : une série à la fois, chacune avec son fichier de résultats. Une série absente de Maus.slnx ou du dossier tests compte.
+# 2. Tests : toutes les séries en même temps, chacune avec son fichier de résultats. Une série absente de Maus.slnx ou du dossier tests compte.
 $onDisk = @(Get-ChildItem tests -Recurse -Filter *.Tests.csproj | ForEach-Object { $_.FullName.Substring($root.Length + 1).Replace('\', '/') })
 $inSolution = @([regex]::Matches((Get-Content -Raw -Encoding UTF8 Maus.slnx), 'Path="(tests/[^"]+\.csproj)"') | ForEach-Object { $_.Groups[1].Value })
 $series = @($onDisk + $inSolution | Sort-Object -Unique)
 if ($series.Count -eq 0) { $problems += 'aucune série de tests trouvée' }
+'Tests (quelques minutes)...'
+$running = @{}
+foreach ($path in $series | Where-Object { $onDisk -contains $_ -and $inSolution -contains $_ }) {
+    $name = [IO.Path]::GetFileNameWithoutExtension($path)
+    $arguments = 'test "{0}" -c Release --no-build -nologo --logger "trx;LogFileName={1}.trx" --results-directory "{2}"' -f $path, $name, $out
+    $running[$path] = Start-Process dotnet -ArgumentList $arguments -NoNewWindow -PassThru -RedirectStandardOutput (Join-Path $out "$name.log") -RedirectStandardError (Join-Path $out "$name.erreurs.log")
+    $null = $running[$path].Handle # Sans cette lecture, PowerShell 5.1 ne garde pas le code de sortie.
+}
+
 foreach ($path in $series) {
     $name = [IO.Path]::GetFileNameWithoutExtension($path)
     if ($onDisk -notcontains $path -or $inSolution -notcontains $path) {
@@ -56,8 +65,8 @@ foreach ($path in $series) {
         continue
     }
 
-    dotnet test $path -c Release --no-build -nologo --logger "trx;LogFileName=$name.trx" --results-directory $out | Out-File -Encoding utf8 (Join-Path $out "$name.log")
-    $code = $LASTEXITCODE
+    $running[$path].WaitForExit()
+    $code = $running[$path].ExitCode
     $file = Join-Path $out "$name.trx"
     if (-not (Test-Path $file)) { $problems += "$name : aucun résultat, la série n'a pas tourné (voir $name.log)"; continue }
     try {
