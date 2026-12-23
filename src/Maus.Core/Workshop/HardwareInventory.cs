@@ -62,11 +62,13 @@ public sealed record MemoryModuleInfo(
 public sealed record GpuIdentity(GpuInfo Info, long? MemoryBytes, NvidiaGpuState? Nvidia, string? BiosString = null);
 
 /// <param name="ComesAndGoes">Se branche et se débranche (USB, carte SD, disque virtuel) : ce n'est pas une pièce du PC.</param>
-public sealed record DiskIdentity(string Model, string? Bus, string? Media, long? SizeBytes, string? Firmware, int? TemperatureC, int? WearPercent, long? PowerOnHours, bool ComesAndGoes = false)
+/// <param name="WearFromWindows">L'usure vient des compteurs de Windows, où certains SSD comptent à l'envers, et non du journal de santé du disque.</param>
+public sealed record DiskIdentity(string Model, string? Bus, string? Media, long? SizeBytes, string? Firmware, int? TemperatureC, int? WearPercent, long? PowerOnHours, bool ComesAndGoes = false,
+    bool WearFromWindows = false)
 {
-    /// <summary>L'usure à afficher ; <c>null</c> si elle n'est pas lue. Haute hors d'un SSD NVMe, elle peut être comptée à l'envers.</summary>
+    /// <summary>L'usure à afficher ; <c>null</c> si elle n'est pas lue. Haute ou basse, celle que donne Windows garde sa réserve.</summary>
     public string? WearText => WearPercent is not { } wear ? null
-        : wear >= HardwareHealthModule.WearNoticePercent && Bus != "NVMe" ? T("{0} % selon Windows (certains SSD comptent à l'envers)", wear)
+        : WearFromWindows ? T("{0} % selon Windows (certains SSD comptent à l'envers)", wear)
         : T("{0} %", wear);
 }
 
@@ -405,7 +407,8 @@ public static class HardwareInventoryReader
                 (int?)health?.Temperature ?? log?.TemperatureCelsius,
                 (int?)health?.WearPercent ?? log?.PercentageUsed,
                 health?.PowerOnHours ?? (long?)log?.PowerOnHours,
-                row.GetInt64("BusType") is 4 or 7 or 12 or 13 or 14 or 15);
+                row.GetInt64("BusType") is 4 or 7 or 12 or 13 or 14 or 15,
+                WearFromWindows: health?.WearPercent is not null);
         }).ToList();
     }
 

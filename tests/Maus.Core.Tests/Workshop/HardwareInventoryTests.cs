@@ -352,12 +352,12 @@ public class HardwareInventoryTests
         Assert.DoesNotContain(cim.Received, q => q.StartsWith("ASSOCIATORS", StringComparison.Ordinal));
     }
 
-    /// <summary>Usure 0 : une vraie valeur pour un SSD NVMe, « non mesurée » ailleurs, sans objet pour un disque dur.</summary>
+    /// <summary>Usure 0 : « non mesurée », sans objet pour un disque dur. Toute autre valeur donnée par Windows garde sa réserve, haute ou basse.</summary>
     [Theory]
-    [InlineData(17u, 4u, 0u, 0, "0 %")]
-    [InlineData(17u, 4u, 85u, 85, "85 %")]
+    [InlineData(17u, 4u, 0u, null, null)]
+    [InlineData(17u, 4u, 85u, 85, "85 % selon Windows (certains SSD comptent à l'envers)")]
     [InlineData(11u, 4u, 0u, null, null)]
-    [InlineData(11u, 4u, 79u, 79, "79 %")]
+    [InlineData(11u, 4u, 4u, 4, "4 % selon Windows (certains SSD comptent à l'envers)")]
     [InlineData(11u, 4u, 80u, 80, "80 % selon Windows (certains SSD comptent à l'envers)")]
     [InlineData(11u, 3u, 0u, null, null)]
     [InlineData(11u, 3u, 100u, null, null)]

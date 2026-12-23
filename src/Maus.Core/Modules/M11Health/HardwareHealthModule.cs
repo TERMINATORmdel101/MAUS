@@ -482,11 +482,20 @@ public sealed class HardwareHealthModule : IAuditModule
             return Finding.Unknown(id, title, T("Le disque renvoie des compteurs de fiabilité vides."), StorageCategory);
         }
 
+        // « former » : le même constat dans les mots des versions précédentes. Elles donnaient l'usure sans réserve, écrivaient « erreur(s) »
+        // et taisaient ce qui n'est pas lu ; une marque « voulu » posée sur leur texte vaut toujours.
         var shown = new List<string>();
+        var former = new List<string>();
         var notes = new List<string>();
+        void Say(string text, string? before = null)
+        {
+            shown.Add(text);
+            former.Add(before ?? text);
+        }
+
         if (read.WearPercent is { } wear)
         {
-            shown.Add(T("usure {0} %", wear));
+            Say(T("usure {0} % selon Windows (certains SSD comptent à l'envers)", wear), T("usure {0} %", wear));
 
             // 100 devrait dire « limite atteinte », mais des SSD en bon état l'affichent aussi : une information, jamais une alerte.
             if (wear >= WearNoticePercent)
@@ -497,7 +506,7 @@ public sealed class HardwareHealthModule : IAuditModule
 
         if (read.Temperature is { } temperature)
         {
-            shown.Add(read.TemperatureMax is { } limit ? T("{0} °C (maximum indiqué par le disque : {1} °C)", temperature, limit) : $"{temperature} °C");
+            Say(read.TemperatureMax is { } limit ? T("{0} °C (maximum indiqué par le disque : {1} °C)", temperature, limit) : $"{temperature} °C");
             if (temperature > read.TemperatureMax)
             {
                 notes.Add(T("La température dépasse le maximum indiqué par le disque ({0} °C) : si elle y reste, vérifiez sa ventilation.", read.TemperatureMax));
@@ -513,13 +522,13 @@ public sealed class HardwareHealthModule : IAuditModule
         };
         if (errorsText is not null)
         {
-            shown.Add(errorsText);
+            Say(errorsText, read.ReadErrors > 0 ? T("{0} erreur(s) de lecture non corrigée(s)", read.ReadErrors) : null);
         }
 
         // La lecture la plus lente depuis la remise à zéro du compteur : seule, elle ne dit pas qu'un disque est en panne.
         if (read.SlowestReadMs is { } slowest)
         {
-            shown.Add(T("lecture la plus lente : {0} ms", slowest));
+            Say(T("lecture la plus lente : {0} ms", slowest));
             if (slowest > ReadLatencyProblemMs)
             {
                 notes.Add(disk.MayBeHdd
@@ -530,22 +539,23 @@ public sealed class HardwareHealthModule : IAuditModule
 
         if (read.PowerOnHours is { } hours)
         {
-            shown.Add(T("{0} h de fonctionnement", hours));
+            Say(T("{0} h de fonctionnement", hours));
         }
 
-        // Une marque « voulu » posée sur un ancien texte vaut toujours : il s'écrivait « erreur(s) », et ne parlait pas d'un compteur absent.
-        var former = errorsText is null ? string.Join(" · ", shown)
-            : read.ReadErrors > 0 ? string.Join(" · ", shown.Select(s => s == errorsText ? T("{0} erreur(s) de lecture non corrigée(s)", read.ReadErrors) : s))
-            : null;
+        // Ce que le disque ne donne pas est dit : une ligne qui n'en parle pas laisserait croire que tout va bien.
+        if (read.WearPercent is null && !disk.IsHdd)
+        {
+            shown.Add(T("usure : non lue"));
+        }
 
-        // Un compteur d'erreurs absent est dit : une ligne qui n'en parle pas laisserait croire qu'il n'y en a aucune.
         if (errorsText is null)
         {
             shown.Add(T("erreurs de lecture : non lues"));
         }
 
         // Rouge dès la première : Backblaze prévoit de remplacer un disque dur quand son compteur SMART 187 (lectures non corrigées) dépasse
-        // zéro (https://www.backblaze.com/blog/hard-drive-smart-stats/, relu le 23/12/2026). Vert seulement si le compteur est lu, et à zéro.
+        // zéro (https://www.backblaze.com/blog/hard-drive-smart-stats/, relu le 23/12/2026). Vert seulement si le compteur est lu, et à zéro ;
+        // sans lui, le constat reste indéterminé, même si le disque donne sa température ou ses heures.
         var broken = read.ReadErrors > 0;
         List<string> advice = [];
         if (broken)
@@ -562,10 +572,13 @@ public sealed class HardwareHealthModule : IAuditModule
             Id = id,
             Title = title,
             Category = StorageCategory,
-            Status = broken ? FindingStatusExtensions.ForDeviation(Severity.High) : notes.Count > 0 || read.ReadErrors is null ? FindingStatus.Info : FindingStatus.Ok,
+            Status = broken ? FindingStatusExtensions.ForDeviation(Severity.High)
+                : read.ReadErrors is null ? FindingStatus.Unknown
+                : notes.Count > 0 ? FindingStatus.Info
+                : FindingStatus.Ok,
             Severity = Severity.High,
             Current = string.Join(" · ", shown),
-            FormerCurrent = former,
+            FormerCurrent = shown.SequenceEqual(former) ? null : string.Join(" · ", former),
 
             // Une erreur de lecture de plus est une autre situation, pas l'usure, la température ni les heures.
             State = DiskState(disk, ["errors " + (read.ReadErrors ?? 0).ToString(CultureInfo.InvariantCulture)]),

@@ -5,7 +5,8 @@ namespace Maus.Core.Platform;
 /// https://learn.microsoft.com/en-us/windows-hardware/drivers/storage/msft-storagereliabilitycounter). Une valeur que le disque ne donne pas
 /// est <c>null</c>, y compris quand Windows écrit 0 ou le plus grand nombre à sa place.
 /// </summary>
-/// <param name="WearPercent">Part usée d'un SSD, 100 = limite estimée. Certains SSD comptent à l'envers. Jamais pour un disque dur.</param>
+/// <param name="WearPercent">Part usée d'un SSD, 100 = limite estimée. Certains SSD comptent à l'envers, donc toujours dite avec cette réserve.
+/// Jamais pour un disque dur, ni quand Windows écrit 0 : ce 0 veut souvent dire « non mesurée ».</param>
 /// <param name="TemperatureMax">Limite de fonctionnement donnée par le fabricant, et non la plus haute température atteinte.</param>
 internal sealed record DiskCounters(long? WearPercent, long? Temperature, long? TemperatureMax, long? ReadErrors, long? SlowestReadMs, long? PowerOnHours)
 {
@@ -16,18 +17,20 @@ internal sealed record DiskCounters(long? WearPercent, long? Temperature, long? 
     public bool IsEmpty => WearPercent is null && Temperature is null && ReadErrors is null && PowerOnHours is null;
 
     /// <param name="hdd">Disque à plateaux : son usure n'existe pas, même écrite 0 %.</param>
-    /// <param name="nvme">Son pilote donne l'usure du journal du disque : 0 % est une vraie valeur. Ailleurs, 0 veut souvent dire « non mesurée ».</param>
+    /// <param name="nvme">Demandé seulement quand son journal de santé ne se lit pas. Des pilotes rendent alors 60 °C, aucun maximum et 0 % d'usure pour un
+    /// SSD qui dit autre chose lui-même (github.com/mammadow/predator-helper/pull/24, github.com/forderud/BatterySimulator/issues/9) : sans maximum, sa température n'est pas retenue.</param>
     public static DiskCounters From(CimRow row, bool hdd, bool nvme)
     {
         ArgumentNullException.ThrowIfNull(row);
-        long? Read(string name, long unset, bool zeroIsRead) => row.GetInt64(name) is { } value && value < unset && (value > 0 || (value == 0 && zeroIsRead)) ? value : null;
+        long? Read(string name, long unset, bool zeroIsRead = false) => row.GetInt64(name) is { } value && value < unset && (value > 0 || (value == 0 && zeroIsRead)) ? value : null;
+        var limit = Read("TemperatureMax", byte.MaxValue);
         return new DiskCounters(
-            hdd ? null : Read("Wear", byte.MaxValue, nvme),
-            Read("Temperature", byte.MaxValue, zeroIsRead: false),
-            Read("TemperatureMax", byte.MaxValue, zeroIsRead: false),
+            hdd ? null : Read("Wear", byte.MaxValue),
+            nvme && limit is null ? null : Read("Temperature", byte.MaxValue),
+            limit,
             Read("ReadErrorsUncorrected", uint.MaxValue, zeroIsRead: true),
-            Read("ReadLatencyMax", uint.MaxValue, zeroIsRead: false),
-            Read("PowerOnHours", uint.MaxValue, zeroIsRead: false));
+            Read("ReadLatencyMax", uint.MaxValue),
+            Read("PowerOnHours", uint.MaxValue));
     }
 
     /// <summary>

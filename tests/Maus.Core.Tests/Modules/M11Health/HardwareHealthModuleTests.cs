@@ -294,16 +294,20 @@ public class HardwareHealthModuleTests
     /// <summary>Ce que Windows a vraiment rendu pour un disque, par Get-StorageReliabilityCounter : ces relevés sont publics, sauf le premier.</summary>
     [Theory]
     // SSD NVMe du PC d'essai, comme si son journal n'était pas lu (23/12/2026).
-    [InlineData(4, 17, 0, 36, 90, null, 399, null, FindingStatus.Info, "usure 0 % · 36 °C (maximum indiqué par le disque : 90 °C) · lecture la plus lente : 399 ms · erreurs de lecture : non lues")]
+    [InlineData(4, 17, 0, 36, 90, null, 399, null, FindingStatus.Unknown, "36 °C (maximum indiqué par le disque : 90 °C) · lecture la plus lente : 399 ms · usure : non lue · erreurs de lecture : non lues")]
+    // SSD NVMe KIOXIA (github.com/forderud/BatterySimulator/issues/9) : 60 °C sans maximum et 0 % d'usure, que d'autres NVMe rendent à tort.
+    [InlineData(4, 17, 0, 60, 0, null, 292, null, FindingStatus.Unknown, null)]
     // Disque dur Samsung HM640JJ en train de lâcher (ioblogblog.wordpress.com, 9 mars 2018) : ni usure, ni maximum.
     [InlineData(3, 11, 0, 33, 0, 49L, 12825, 38162L, FindingStatus.Problem, "33 °C · 49 erreurs de lecture non corrigées · lecture la plus lente : 12825 ms · 38162 h de fonctionnement")]
     // SanDisk SSD PLUS (github.com/Ray-lea/Argus/issues/627) : les erreurs non corrigées ne sont pas données, donc pas de vert.
-    [InlineData(4, 11, 0, 27, 0, null, 0, 897L, FindingStatus.Info, "27 °C · 897 h de fonctionnement · erreurs de lecture : non lues")]
+    [InlineData(4, 11, 0, 27, 0, null, 0, 897L, FindingStatus.Unknown, "27 °C · 897 h de fonctionnement · usure : non lue · erreurs de lecture : non lues")]
     // Samsung 860 et clé USB Verbatim (github.com/forderud/BatterySimulator/issues/9) : que des zéros et un temps de réponse.
     [InlineData(4, 11, 0, 0, 0, null, 498, null, FindingStatus.Unknown, null)]
     [InlineData(0, 7, 0, 0, 0, null, 10, null, FindingStatus.Unknown, null)]
     // Le plus grand nombre à la place d'une valeur absente.
     [InlineData(4, 11, 255, 255, 255, 4294967295L, 0, 4294967295L, FindingStatus.Unknown, null)]
+    // Un SSD SATA sans usure lue : la ligne le dit, elle ne laisse pas croire qu'elle est bonne.
+    [InlineData(4, 11, 0, 31, 0, 0L, 0, 5200L, FindingStatus.Ok, "31 °C · aucune erreur de lecture non corrigée · 5200 h de fonctionnement · usure : non lue")]
     // Un disque dur sain : le vert demande des erreurs lues, et à zéro.
     [InlineData(3, 11, 0, 31, 60, 0L, 0, 5200L, FindingStatus.Ok, "31 °C (maximum indiqué par le disque : 60 °C) · aucune erreur de lecture non corrigée · 5200 h de fonctionnement")]
     public async Task Counters_seen_on_real_disks_are_judged_on_what_they_say(int media, int bus, int wear, int temperature, int maximum, long? errors, int slowest, long? hours, FindingStatus status, string? current)
@@ -408,7 +412,8 @@ public class HardwareHealthModuleTests
         var ssd = (await Detect(TestContext.Create(cim: Cim(4, ("Wear", (byte)5), ("Temperature", (byte)31), ("ReadErrorsUncorrected", 0UL)), commands: Trim(FrenchTrimOn), files: Drive())))
             .Single(f => f.Id == "M11.disk-0-reliability");
         Assert.Equal(FindingStatus.Ok, ssd.Status);
-        Assert.Contains("usure 5 %", ssd.Current, StringComparison.Ordinal);
+        Assert.StartsWith("usure 5 % selon Windows (certains SSD comptent à l'envers) · 31 °C", ssd.Current, StringComparison.Ordinal);
+        Assert.StartsWith("usure 5 % · 31 °C", ssd.FormerCurrent, StringComparison.Ordinal);
         Assert.Equal(5, ssd.Measures![Maus.Core.Workshop.MeasureHistory.Wear]);
 
         var hdd = (await Detect(TestContext.Create(cim: Cim(3, ("Wear", (byte)0), ("Temperature", (byte)31), ("ReadErrorsUncorrected", 2UL)), commands: Trim(FrenchTrimOn), files: Drive())))
@@ -818,8 +823,9 @@ public class HardwareHealthModuleTests
     [InlineData(3UL, "3 erreurs de lecture que le disque n'a pas pu corriger")]
     public async Task Read_errors_agree_with_their_count(ulong errors, string expected)
     {
+        var disk = Row(("DeviceId", "0"), ("FriendlyName", "Disque"), ("MediaType", (ushort)4), ("BusType", (ushort)11), ("HealthStatus", (ushort)0));
         var row = Row(("DeviceId", "0"), ("Wear", (byte)3), ("Temperature", (byte)38), ("ReadErrorsUncorrected", errors), ("PowerOnHours", 12000u));
-        var finding = (await Detect(Context(NvmeDisk(), trimOutput: FrenchTrimOn, reliability: row))).Single(f => f.Id == "M11.disk-0-reliability");
+        var finding = (await Detect(Context(disk, trimOutput: FrenchTrimOn, reliability: row))).Single(f => f.Id == "M11.disk-0-reliability");
 
         Assert.Contains(expected, finding.Advice, StringComparison.OrdinalIgnoreCase);
 
