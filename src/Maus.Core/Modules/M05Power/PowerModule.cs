@@ -484,7 +484,7 @@ public sealed class PowerModule : Fixes.IFixableModule
                 bestPerformanceMode || fasterPlanActive,
                 fasterModes,
                 T("Sur un PC fixe, « Utilisation normale » est déjà un bon choix. Si vous le voulez, un mode plus rapide existe : « Haute performance », ou « Utilisation normale » avec le mode « Meilleures performances ». Le processeur reste alors plus souvent à haute fréquence."),
-                T("Si vous voulez un mode plus rapide, choisir « Utilisation normale » puis « Meilleures performances » dans {0}, ou « Haute performance » dans Panneau de configuration > Options d'alimentation (rubrique « Afficher les modes supplémentaires » si besoin).", powerPage)),
+                T("Si vous voulez un mode plus rapide, choisissez « Utilisation normale » puis « Meilleures performances » dans {0}, ou « Haute performance » dans Panneau de configuration > Options d'alimentation (rubrique « Afficher les modes supplémentaires » si besoin).", powerPage)),
         };
 
         if (plan.Kind == SchemeKind.UltimatePerformance)
@@ -555,7 +555,7 @@ public sealed class PowerModule : Fixes.IFixableModule
                 Severity = Severity.Info,
                 Expected = null,
                 Explanation = T("Le mode d'alimentation « Meilleure efficacité énergétique » économise l'énergie et rend ce PC un peu moins réactif.") + " " + finding.Explanation,
-                Advice = T("Si vous voulez un PC plus réactif, choisir le mode « Équilibré » dans {0}.", powerPage),
+                Advice = T("Si vous voulez un PC plus réactif, choisissez le mode « Équilibré » dans {0}.", powerPage),
             });
         }
 

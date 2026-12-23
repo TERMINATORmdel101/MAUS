@@ -96,7 +96,7 @@ public sealed record LastCrash(DateTime When, CrashTimelineKind Kind, long? Stop
                 CrashFamily.Disk => T("Ce code oriente d'abord vers un disque : fichiers abîmés, partie illisible ou câble mal branché."),
                 CrashFamily.WindowsFiles => T("Une partie essentielle de Windows s'est arrêtée. Des fichiers de Windows abîmés sont une cause possible."),
                 CrashFamily.Hardware => T("Ce code oriente d'abord vers le matériel : processeur, chaleur ou réglages du BIOS (overclocking, tension)."),
-                CrashFamily.PowerButton => T("Windows a noté le bouton d'alimentation, comme après un appui long. On le fait en général quand le PC est figé."),
+                CrashFamily.PowerButton => T("Windows a noté que le bouton d'alimentation a servi, comme après un appui long. On le fait en général quand le PC est figé."),
                 CrashFamily.PowerOrHeat => T("Windows n'en a pas noté la cause. Ce peut être une coupure de courant, une batterie vide, l'alimentation, la chaleur, ou un PC figé éteint avec le bouton."),
                 _ => StopCode is null
                     ? T("Le code de cet écran bleu n'a pas pu être lu : MAUS ne devine pas la cause.")

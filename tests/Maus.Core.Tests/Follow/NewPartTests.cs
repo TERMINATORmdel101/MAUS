@@ -355,7 +355,7 @@ public sealed class NewPartTests : IDisposable
 
         var line = NewPartView.Line(Assert.Single(PartCheck.From(Assert.Single(store.Load()))));
 
-        Assert.Equal("Erreurs et température du disque X : MAUS n'a pas pu conclure à cet audit. Refaites un audit pour voir le détail.", line);
+        Assert.Equal("Erreurs et température du disque X : lors de cet audit, MAUS n'a pas pu conclure. Refaites un audit pour voir le détail.", line);
     }
 
     /// <summary>Le constat des disques absents de l'Explorateur les nomme tous : un autre disque neuf ne montre la ligne que si elle le nomme.</summary>

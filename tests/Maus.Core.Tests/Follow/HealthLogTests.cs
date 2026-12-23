@@ -499,7 +499,7 @@ public sealed class HealthLogTests : IDisposable
 
         Assert.Equal("Place libre sur C:", row.Label);
         Assert.Contains("160,0 Go libres sur 500,0 Go", row.Current, StringComparison.Ordinal);
-        Assert.Equal($"40,0 Go libres de moins qu'au {Shown(0)}. MAUS signale un écart à partir de 10 Go et de 5 % du disque : c'est un choix de MAUS, pas une norme.", row.Variation);
+        Assert.Equal($"40,0 Go libres de moins qu'au {Shown(0)}. MAUS signale un écart quand il atteint à la fois 10 Go et 5 % du disque : c'est un choix de MAUS, pas une norme.", row.Variation);
         Assert.True(row.LessSpace);
         Assert.Equal([200d, 180, 160], row.Values);
     }

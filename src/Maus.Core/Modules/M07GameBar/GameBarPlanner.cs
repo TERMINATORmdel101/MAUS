@@ -51,7 +51,7 @@ internal static class GameBarPlanner
         {
             Add("M07.captures", T("Couper les captures de jeu"),
                 T("Clips et captures d'écran de la Game Bar désactivés. Win+G ouvre encore la Game Bar, qui reste installée.")
-                    + (IsChoice("M07.captures") ? T(" Gardez les captures si vous enregistrez vos parties avec Win+G.") : withoutXbox),
+                    + (IsChoice("M07.captures") ? T(" Laissez les captures activées si vous enregistrez vos parties avec Win+G.") : withoutXbox),
                 Recording, Hkcu(GameConfigStore, "GameDVR_Enabled", 0), Hkcu(GameDvrUser, "AppCaptureEnabled", 0));
             changes[^1] = IsChoice("M07.captures") ? changes[^1].AsChoice() : changes[^1];
         }

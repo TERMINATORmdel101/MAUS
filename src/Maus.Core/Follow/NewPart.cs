@@ -504,7 +504,7 @@ public static class NewPartView
             // La raison du module quand on l'a : un écran éteint n'est pas un manque de droits. Une valeur lue en partie est montrée : ce
             // n'est pas « non lu ». Un audit gardé n'a ni l'une ni l'autre : MAUS ne sait plus si rien n'a été lu, ou seulement une partie.
             return check.Reason is not { Length: > 0 } reason
-                ? T("{0} : MAUS n'a pas pu conclure à cet audit. Refaites un audit pour voir le détail.", check.Title)
+                ? T("{0} : lors de cet audit, MAUS n'a pas pu conclure. Refaites un audit pour voir le détail.", check.Title)
                 : check.Current is { Length: > 0 } partial
                     ? T("{0} : {1}.", check.Title, partial) + " " + reason
                     : T("{0} : non lu à cet audit. {1}", check.Title, reason);

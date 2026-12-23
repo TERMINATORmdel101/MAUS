@@ -80,7 +80,7 @@ public sealed class SlowPcAnswer
         if (Look(HardwareHealthModule.SystemDiskId, T("le type du disque de Windows")) is not null)
         {
             _onHardDisk = true;
-            lines.Add(T("Windows est sur un disque dur : cela peut expliquer un démarrage et des ouvertures de programmes lents."));
+            lines.Add(T("Windows est sur un disque dur : cela peut expliquer un démarrage lent et des programmes longs à s'ouvrir."));
         }
 
         var startup = new List<string>();

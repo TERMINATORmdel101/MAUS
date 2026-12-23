@@ -235,7 +235,7 @@ public sealed record HealthLogSummary(IReadOnlyList<HealthLogRow> Rows, IReadOnl
             : (!clear ? T("Pas d'écart net depuis le {0}.", Day(first.At))
                 : gap < 0 ? T("{0} libres de moins qu'au {1}.", Gigabytes(-gap), Day(first.At))
                 : T("{0} libres de plus qu'au {1}.", Gigabytes(gap), Day(first.At)))
-                + " " + T("MAUS signale un écart à partir de {0} Go et de {1} % du disque : c'est un choix de MAUS, pas une norme.", SmallestSpaceGapGigabytes, SmallestSpaceGapPercent);
+                + " " + T("MAUS signale un écart quand il atteint à la fois {0} Go et {1} % du disque : c'est un choix de MAUS, pas une norme.", SmallestSpaceGapGigabytes, SmallestSpaceGapPercent);
         rows.Add(new HealthLogRow(
             T("Place libre sur {0}", space.Drive),
             T("Actuel : {0} libres sur {1}, le {2}", Gigabytes(latest.Value), Gigabytes(total), Day(latest.At)),

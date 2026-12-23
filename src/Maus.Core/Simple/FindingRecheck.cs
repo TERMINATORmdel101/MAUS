@@ -161,10 +161,10 @@ public static class FindingRecheck
                         ? T("MAUS ne voit plus d'écart pour « {0} ». Il ne peut pas dire que tout est réglé.", before.Title)
                         : T("MAUS ne voit plus d'écart pour « {0} » ({1}). Il ne peut pas dire que tout est réglé.", before.Title, value);
             default:
-                // Une partie a été lue : la dire, plutôt que « pas pu être relu ».
+                // Une partie a été lue : la dire, plutôt que « n'a pas pu être relu ».
                 return answer.Now?.Current is { Length: > 0 } partial
                     ? T("« {0} » : MAUS ne peut pas conclure. Constaté : {1}. {2}", before.Title, partial, answer.Reason)
-                    : T("« {0} » : pas pu être relu. {1}", before.Title, answer.Reason);
+                    : T("« {0} » n'a pas pu être relu. {1}", before.Title, answer.Reason);
         }
     }
 }

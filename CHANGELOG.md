@@ -102,6 +102,7 @@ Windows rend parfois une liste vide, sans erreur, à une question qui a toujours
 - **Tâches planifiées** : si Windows n'en donne pas la liste, MAUS le dit. Il n'écrit plus « aucune tâche ne réveille le PC » ni « tâches absentes ».
 - **Applications au démarrage** : quand un dossier Démarrage ne peut pas être lu à cause d'une erreur du disque, MAUS donne la raison de Windows au lieu de demander les droits administrateur.
 - **Un disque lu en partie n'est plus annoncé « non lu »** : MAUS montre les valeurs lues et dit celle que Windows ne donne pas.
+- **Un audit fait pendant que l'écran est en veille** : Windows donne alors une liste de résolutions fausse. MAUS dit de refaire un audit, écran allumé, avant de parler de redémarrage ou de pilote graphique.
 
 ### Atelier
 
@@ -118,7 +119,7 @@ Windows rend parfois une liste vide, sans erreur, à une question qui a toujours
 - Processus : la ligne choisie se lit bien dans les deux thèmes, et le titre « Lecture/écriture » n'est plus coupé.
 - **Stockage : chaque dossier connu commence par une consigne** : « Ne pas toucher », « Windows s'en occupe » ou « À vous de voir ». Un dossier que MAUS ne connaît pas n'en a pas.
 - **Stockage : le modèle d'intelligence artificielle de Chrome est expliqué**, il peut prendre jusqu'à 4 Go. Si vous le supprimez, Chrome peut le télécharger de nouveau tant que l'IA sur l'appareil reste activée dans ses paramètres.
-- Stockage : MAUS ne dit plus que l'Assistant de stockage de Windows supprime « sans risque ». Il demande de lire ce qu'il propose avant de cocher. Si un fichier de la liste n'est plus là, « Emplacement » ouvre le dossier où il était.
+- Stockage : MAUS ne dit plus que l'Assistant Stockage de Windows supprime « sans risque ». Il demande de lire ce qu'il propose avant de cocher. Si un fichier de la liste n'est plus là, « Emplacement » ouvre le dossier où il était.
 - **Un onduleur n'est plus pris pour une batterie dans l'Atelier** : la mesure de l'autonomie n'est plus proposée sur un PC fixe, comme sur l'accueil. Un portable dont Windows ne décrit pas la batterie garde sa carte « Batterie ».
 - **Mon PC : des profils XMP / EXPO que le BIOS empêche de lire sont dits « non lus »**, et non plus « aucun ».
 - **Fiche mémoire (mode technicien)** : FCLK, UCLK et MCLK sur les Threadripper 7000 et 9000 et sur plusieurs portables Ryzen récents. Les valeurs que la source ne garantit pas sont affichées « à vérifier ».
@@ -150,6 +151,7 @@ Windows rend parfois une liste vide, sans erreur, à une question qui a toujours
 - **Le rapport montre aussi la réparation de Windows et les mises à jour de logiciels lancées le jour même**, dans une partie à part, après les corrections. Si l'une d'elles a fini après l'audit, il dit que ses constats datent d'avant. Pour les logiciels, il dit que MAUS ne connaît pas le résultat.
 - **Au bout de chaque ligne de module, le mot est écrit avec le nombre** (« Problème : 2 »), et plus seulement la couleur. Un lecteur d'écran peut passer d'un constat au suivant.
 - « avant : N » n'est écrit sous les compteurs que si les deux audits ont vérifié les mêmes modules. Quand seul un choix fait dans MAUS explique une différence, le rapport le dit.
+- **À l'impression**, un titre ne reste plus seul en bas d'une page, et un module trop long pour une page commence sur la page en cours. À l'écran comme sur papier, un guillemet ou un deux-points reste avec son mot.
 
 ### Ce qui n'est plus compté comme un défaut
 

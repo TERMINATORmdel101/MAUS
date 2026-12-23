@@ -511,7 +511,7 @@ public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
     private string SleepCaveat(TimeSpan duration) =>
         duration < TimeSpan.FromHours(1) || !HasOwnBattery()
             ? string.Empty
-            : Environment.NewLine + Environment.NewLine + T("Sur un PC portable, laissez le chargeur branché et ne fermez pas l'écran : sinon, le PC peut se mettre en veille, et le test s'arrêterait.");
+            : Environment.NewLine + Environment.NewLine + T("Sur un PC portable, laissez le chargeur branché et ne fermez pas l'écran : sinon, le PC peut se mettre en veille, ce qui arrêterait le test.");
 
     /// <summary>
     /// Même mise en garde pour la carte graphique, dans les tests qui la font travailler. Vide si une carte donne sa température et

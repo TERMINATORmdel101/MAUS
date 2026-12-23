@@ -295,7 +295,7 @@ public sealed partial class WorkshopViewModel
                 + (report.Used is { } used ? " " + T("Compté : {0}. Occupé selon Windows : {1}. Ces deux chiffres ne coïncident jamais exactement : dossiers non lisibles, points de restauration, fichiers partagés ou compressés.", FormatSize(report.Root.Bytes), FormatSize(used)) : string.Empty);
             var windows = report.UnreadStore is null ? null : ReadWindows();
             var gap = SpaceHints.GapNote(report, windows?.Build ?? 0, windows?.Ubr ?? 0);
-            ScanStatus = end + (gap is null ? string.Empty : " " + gap) + " " + T("MAUS ne supprime rien : pour libérer de la place, utilisez l'Assistant de stockage de Windows, et lisez ce qu'il propose avant de cocher.");
+            ScanStatus = end + (gap is null ? string.Empty : " " + gap) + " " + T("MAUS ne supprime rien : pour libérer de la place, utilisez l'Assistant Stockage de Windows, et lisez ce qu'il propose avant de cocher.");
         }
         catch (OperationCanceledException)
         {

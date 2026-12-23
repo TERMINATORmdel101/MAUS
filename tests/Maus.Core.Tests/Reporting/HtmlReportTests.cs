@@ -12,6 +12,9 @@ public class HtmlReportTests
     /// <summary>Filtre qui ne connaît ni compte ni PC : seules les règles générales s'appliquent.</summary>
     private static readonly PrivacyFilter NoNames = new(null, null, null);
 
+    /// <summary>Le rapport, avec des espaces ordinaires : ces essais comparent ses mots, pas ses fins de ligne.</summary>
+    private static string Words(HtmlReportInput input) => HtmlReport.Build(input).Replace('\u00A0', ' ');
+
     private static AuditReport Report(FindingStatus taskView, string current) => new(
         new DateTimeOffset(2026, 9, 25, 14, 0, 0, TimeSpan.FromHours(2)),
         "0.2.0",
@@ -30,6 +33,40 @@ public class HtmlReportTests
                 new Finding { Id = "M06.peek", Title = "Peek", Status = FindingStatus.Ok, Explanation = "e" },
             ], TimeSpan.FromSeconds(1)),
         ]);
+
+    /// <summary>
+    /// À l'écran et sur papier, un guillemet ou un deux-points reste avec son mot, et un titre avec ce qui le suit. Un chemin du registre,
+    /// lui, se recopie : il est écrit mot pour mot.
+    /// </summary>
+    [Fact]
+    public void Signs_and_titles_stay_with_what_they_announce_but_a_path_is_written_as_it_is()
+    {
+        var session = new JournalSession
+        {
+            Id = "s1",
+            CreatedAt = DateTimeOffset.Now,
+            Entries =
+            {
+                new JournalEntry
+                {
+                    ChangeId = "M06.taskview",
+                    ModuleId = "M06",
+                    ChangeTitle = "Masquer le bouton « Vue des tâches »",
+                    Key = SettingKey.Registry("HKCU", @"Software\Jeu : suite", "Bouton"),
+                    Before = SettingValue.Dword(1),
+                    After = SettingValue.Dword(0),
+                    State = EntryState.Applied,
+                },
+            },
+        };
+
+        var html = HtmlReport.Build(new HtmlReportInput { Privacy = NoNames, After = Report(FindingStatus.Improvable, "bouton « visible » : 10 %"), Session = session });
+
+        Assert.Contains("bouton «\u00A0visible\u00A0»\u00A0: 10\u00A0%", html, StringComparison.Ordinal);
+        Assert.Contains("Masquer le bouton «\u00A0Vue des tâches\u00A0»", html, StringComparison.Ordinal);
+        Assert.Contains(@"Software\Jeu : suite", html, StringComparison.Ordinal);
+        Assert.Contains("h2,summary{break-after:avoid}", html, StringComparison.Ordinal);
+    }
 
     [Fact]
     public void Before_after_report_lists_changes_and_how_to_undo_them()
@@ -54,7 +91,7 @@ public class HtmlReportTests
             },
         };
 
-        var html = HtmlReport.Build(new HtmlReportInput
+        var html = Words(new HtmlReportInput
         {
             Privacy = NoNames,
             Before = Report(FindingStatus.Improvable, "1"),
@@ -85,17 +122,17 @@ public class HtmlReportTests
         var at = new DateTimeOffset(2026, 9, 25, 9, 0, 0, TimeSpan.Zero);
         var input = new HtmlReportInput { Privacy = NoNames, After = Report(FindingStatus.Ok, "0") };
 
-        var html = HtmlReport.Build(input with { VisitActions = [new(at.AddHours(1), "Deuxième", "résultat non connu"), new(at, "Première", "DISM : <réussi>\nSFC : fini")] });
+        var html = Words(input with { VisitActions = [new(at.AddHours(1), "Deuxième", "résultat non connu"), new(at, "Première", "DISM : <réussi>\nSFC : fini")] });
 
         Assert.Contains(Title, html, StringComparison.Ordinal);
         Assert.Contains("<td>Première</td><td>DISM : &lt;réussi&gt;<br>SFC : fini</td>", html, StringComparison.Ordinal);
         Assert.True(html.IndexOf("Première", StringComparison.Ordinal) < html.IndexOf("Deuxième", StringComparison.Ordinal));
-        Assert.DoesNotContain(Title, HtmlReport.Build(input), StringComparison.Ordinal);
+        Assert.DoesNotContain(Title, Words(input), StringComparison.Ordinal);
 
         // Après les corrections, dont elle se distingue par son titre.
         var entry = new JournalEntry { ChangeId = "M06.taskview", ModuleId = "M06", ChangeTitle = "Masquer", Key = SettingKey.Registry("HKCU", @"Software\X", "ShowTaskViewButton"), Before = SettingValue.Dword(1), After = SettingValue.Dword(0), State = EntryState.Applied };
         var session = new JournalSession { Id = "20260925-120000-abcdef", CreatedAt = at, Entries = { entry } };
-        var both = HtmlReport.Build(input with { Session = session, VisitActions = [new(at, "Première", "fini")] });
+        var both = Words(input with { Session = session, VisitActions = [new(at, "Première", "fini")] });
         Assert.True(both.IndexOf("Corrections faites", StringComparison.Ordinal) < both.IndexOf(Title, StringComparison.Ordinal));
     }
 
@@ -116,20 +153,20 @@ public class HtmlReportTests
             VisitActions = [new(after.CreatedAt.AddMinutes(last), "Deuxième", "fini"), new(after.CreatedAt.AddMinutes(first), "Première", "fini")],
         };
 
-        var html = HtmlReport.Build(input);
+        var html = Words(input);
 
         Assert.Equal(older ? 2 : 1, html.Split(Note).Length);
         Assert.Contains("Ce qui a changé", html, StringComparison.Ordinal);
 
         // Déjà dit en tête du document quand rien n'a été relu depuis les corrections.
-        Assert.DoesNotContain(Note, HtmlReport.Build(input with { NotReadAgain = true }), StringComparison.Ordinal);
+        Assert.DoesNotContain(Note, Words(input with { NotReadAgain = true }), StringComparison.Ordinal);
     }
 
     /// <summary>Le dossier d'un autre compte en fin de valeur : son nom est masqué, « Attendu » garde sa ligne.</summary>
     [Fact]
     public void A_masked_folder_leaves_the_expected_value_on_its_line()
     {
-        var html = HtmlReport.Build(new HtmlReportInput { Privacy = NoNames, After = Report(FindingStatus.Problem, @"1 exclusion : C:\Users\Bob") });
+        var html = Words(new HtmlReportInput { Privacy = NoNames, After = Report(FindingStatus.Problem, @"1 exclusion : C:\Users\Bob") });
 
         Assert.Contains(@"\Users\[compte]<br>Attendu : masqué (0)", html, StringComparison.Ordinal);
         Assert.DoesNotContain("Bob", html, StringComparison.Ordinal);
@@ -141,7 +178,7 @@ public class HtmlReportTests
     {
         var old = Report(FindingStatus.Improvable, "1");
 
-        var html = HtmlReport.Build(new HtmlReportInput { Privacy = NoNames, Before = old, After = old, NotReadAgain = true });
+        var html = Words(new HtmlReportInput { Privacy = NoNames, Before = old, After = old, NotReadAgain = true });
 
         Assert.Contains("n&#39;a pas pu être relu", html, StringComparison.Ordinal);
         Assert.True(html.IndexOf("a pas pu être relu", StringComparison.Ordinal) < html.IndexOf("santé du PC", StringComparison.Ordinal));
@@ -149,7 +186,7 @@ public class HtmlReportTests
         Assert.DoesNotContain("Ce qui a changé", html, StringComparison.Ordinal);
         Assert.DoesNotContain("Aucun verdict", html, StringComparison.Ordinal);
         Assert.DoesNotContain("avant : ", html, StringComparison.Ordinal);
-        Assert.DoesNotContain("a pas pu être relu", HtmlReport.Build(new HtmlReportInput { Privacy = NoNames, Before = old, After = old }), StringComparison.Ordinal);
+        Assert.DoesNotContain("a pas pu être relu", Words(new HtmlReportInput { Privacy = NoNames, Before = old, After = old }), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -163,7 +200,7 @@ public class HtmlReportTests
         };
         var (first, second) = (Session("s1", 10, "Première"), Session("s2", 11, "Seconde"));
 
-        var html = HtmlReport.Build(new HtmlReportInput
+        var html = Words(new HtmlReportInput
         {
             Privacy = NoNames,
             Before = Report(FindingStatus.Improvable, "1"),
@@ -183,7 +220,7 @@ public class HtmlReportTests
         Assert.True(html.IndexOf("<td>Première</td>", StringComparison.Ordinal) < html.IndexOf("<td>Seconde</td>", StringComparison.Ordinal));
 
         // Une seule séance : son titre reste simple.
-        Assert.Contains("<h2>Corrections faites</h2>", HtmlReport.Build(new HtmlReportInput { Privacy = NoNames, After = Report(FindingStatus.Ok, "0"), Session = second }), StringComparison.Ordinal);
+        Assert.Contains("<h2>Corrections faites</h2>", Words(new HtmlReportInput { Privacy = NoNames, After = Report(FindingStatus.Ok, "0"), Session = second }), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -198,26 +235,26 @@ public class HtmlReportTests
             Entries = { new JournalEntry { ChangeId = "faite", ModuleId = "M06", ChangeTitle = "Faite", Key = SettingKey.Registry("HKCU", @"Software\X", "faite"), State = EntryState.Applied } },
         };
 
-        var nothing = HtmlReport.Build(new HtmlReportInput { Privacy = NoNames, After = Report(FindingStatus.Ok, "0"), Session = empty, Outcomes = [Refused("a")] });
+        var nothing = Words(new HtmlReportInput { Privacy = NoNames, After = Report(FindingStatus.Ok, "0"), Session = empty, Outcomes = [Refused("a")] });
         Assert.Contains("<h2>Corrections non faites</h2>", nothing, StringComparison.Ordinal);
         Assert.Contains("<td>Titre a</td><td>Valeur illisible.</td>", nothing, StringComparison.Ordinal);
         Assert.DoesNotContain("Comment annuler", nothing, StringComparison.Ordinal);
         Assert.DoesNotContain("réinstallez-le", nothing, StringComparison.Ordinal);
         Assert.DoesNotContain("--revert", nothing, StringComparison.Ordinal);
 
-        var both = HtmlReport.Build(new HtmlReportInput { Privacy = NoNames, After = Report(FindingStatus.Ok, "0"), Session = mixed, Outcomes = [Refused("b")], FromCommandLine = true });
+        var both = Words(new HtmlReportInput { Privacy = NoNames, After = Report(FindingStatus.Ok, "0"), Session = mixed, Outcomes = [Refused("b")], FromCommandLine = true });
         Assert.Contains("<td>Faite</td>", both, StringComparison.Ordinal);
         Assert.Contains("<td>Titre b</td><td>Valeur illisible.</td>", both, StringComparison.Ordinal);
         Assert.Contains("maus --revert mixte", both, StringComparison.Ordinal);
 
         // L'outil en ligne de commande n'est pas livré avec MAUS : le rapport de la fenêtre n'en parle pas.
-        var fromTheWindow = HtmlReport.Build(new HtmlReportInput { Privacy = NoNames, After = Report(FindingStatus.Ok, "0"), Session = mixed, EarlierSessions = [new(mixed, [])] });
+        var fromTheWindow = Words(new HtmlReportInput { Privacy = NoNames, After = Report(FindingStatus.Ok, "0"), Session = mixed, EarlierSessions = [new(mixed, [])] });
         Assert.Contains("« Historique »", fromTheWindow, StringComparison.Ordinal);
         Assert.DoesNotContain("--revert", fromTheWindow, StringComparison.Ordinal);
         Assert.DoesNotContain("ligne de commande", fromTheWindow, StringComparison.Ordinal);
 
         // Rien d'écrit et rien à en dire : aucune partie vide.
-        Assert.DoesNotContain("<h2>Corrections", HtmlReport.Build(new HtmlReportInput { Privacy = NoNames, After = Report(FindingStatus.Ok, "0"), Session = empty }), StringComparison.Ordinal);
+        Assert.DoesNotContain("<h2>Corrections", Words(new HtmlReportInput { Privacy = NoNames, After = Report(FindingStatus.Ok, "0"), Session = empty }), StringComparison.Ordinal);
     }
 
     /// <summary>Le rapport peut être le seul papier laissé au propriétaire du PC : le chemin jusqu'au bouton, et quoi faire sans MAUS.</summary>
@@ -239,7 +276,7 @@ public class HtmlReportTests
         };
         if (language == "fr")
         {
-            var html = System.Net.WebUtility.HtmlDecode(HtmlReport.Build(new HtmlReportInput { Privacy = NoNames, After = Report(FindingStatus.Ok, "0"), Session = session }));
+            var html = System.Net.WebUtility.HtmlDecode(Words(new HtmlReportInput { Privacy = NoNames, After = Report(FindingStatus.Ok, "0"), Session = session }));
             Assert.Contains(InMaus, html, StringComparison.Ordinal);
             Assert.Contains(WithoutMaus.Replace("{0}", @"%ProgramData%\MAUS", StringComparison.Ordinal), html, StringComparison.Ordinal);
         }
@@ -262,7 +299,7 @@ public class HtmlReportTests
     [Fact]
     public void Every_status_word_is_readable_in_light_and_dark()
     {
-        var html = HtmlReport.Build(new HtmlReportInput { Privacy = NoNames, After = Report(FindingStatus.Ok, "0") });
+        var html = Words(new HtmlReportInput { Privacy = NoNames, After = Report(FindingStatus.Ok, "0") });
         Assert.Contains("background:color-mix(in srgb,var(--c) 14%,transparent)", html, StringComparison.Ordinal);
         var themes = System.Text.RegularExpressions.Regex.Matches(html, @":root\{(--bg:[^}]+)\}");
         Assert.Equal(3, themes.Count);
@@ -292,7 +329,7 @@ public class HtmlReportTests
         var gone = new Finding { Id = "M06.parti", Title = "Constat disparu", Status = FindingStatus.Warning, Current = "avant", Explanation = "e" };
         var added = new Finding { Id = "M06.nouveau", Title = "Constat apparu", Status = FindingStatus.Problem, Current = "après", Explanation = "e" };
 
-        var html = HtmlReport.Build(new HtmlReportInput
+        var html = Words(new HtmlReportInput
         {
             Privacy = NoNames,
             Before = Report(FindingStatus.Ok, "0") with { Modules = [Module(gone)] },
@@ -308,7 +345,7 @@ public class HtmlReportTests
     [Fact]
     public void Simple_audit_report_has_no_before_after_sections()
     {
-        var html = HtmlReport.Build(new HtmlReportInput { Privacy = NoNames, After = Report(FindingStatus.Improvable, "1") });
+        var html = Words(new HtmlReportInput { Privacy = NoNames, After = Report(FindingStatus.Improvable, "1") });
 
         Assert.Contains("Rapport d&#39;audit MAUS", html, StringComparison.Ordinal);
         // Le logo est dans la page elle-même : le rapport reste un seul fichier, lisible hors connexion.
@@ -325,9 +362,9 @@ public class HtmlReportTests
         var disk = new Finding { Id = "M11.trim", Title = "TRIM", Status = FindingStatus.Ok, Explanation = "e" };
         var report = Report(FindingStatus.Ok, "0") with { Modules = [new("M11", "Santé du matériel", [disk, notice], TimeSpan.FromSeconds(1))] };
 
-        Assert.Contains("non lancé (audit seul)", HtmlReport.Build(new HtmlReportInput { Privacy = NoNames, After = report }), StringComparison.Ordinal);
+        Assert.Contains("non lancé (audit seul)", Words(new HtmlReportInput { Privacy = NoNames, After = report }), StringComparison.Ordinal);
 
-        var check = HtmlReport.Build(new HtmlReportInput { Privacy = NoNames, After = report, TestLines = ["Processeur : stable"] });
+        var check = Words(new HtmlReportInput { Privacy = NoNames, After = report, TestLines = ["Processeur : stable"] });
         Assert.Contains("Processeur : stable", check, StringComparison.Ordinal);
         Assert.Contains("TRIM", check, StringComparison.Ordinal);
         Assert.DoesNotContain("non lancé", check, StringComparison.Ordinal);
@@ -348,7 +385,7 @@ public class HtmlReportTests
             Entries = { new JournalEntry { ChangeId = "M06.taskview", ModuleId = "M06", ChangeTitle = "Masquer le bouton", Key = SettingKey.Registry("HKCU", @"Software\X", "a"), State = EntryState.Applied } },
         };
 
-        var html = HtmlReport.Build(new HtmlReportInput
+        var html = Words(new HtmlReportInput
         {
             Privacy = NoNames,
             Before = With(FindingStatus.Improvable, "1"),
@@ -372,9 +409,9 @@ public class HtmlReportTests
         var at = new DateTimeOffset(2026, 9, 25, 9, 30, 0, TimeSpan.Zero);
         var check = new HtmlReportInput { Privacy = NoNames, After = Report(FindingStatus.Ok, "0"), TestLines = ["Processeur : stable"] };
 
-        Assert.Contains("<p class=\"was\">Tests faits le " + at.ToLocalTime().ToString("g", Maus.Core.Localization.Texts.Culture) + ".</p>", HtmlReport.Build(check with { TestsAt = at }), StringComparison.Ordinal);
-        Assert.DoesNotContain("Tests faits le", HtmlReport.Build(check), StringComparison.Ordinal);
-        Assert.DoesNotContain("Tests faits le", HtmlReport.Build(check with { TestLines = [], TestsAt = at }), StringComparison.Ordinal);
+        Assert.Contains("<p class=\"was\">Tests faits le " + at.ToLocalTime().ToString("g", Maus.Core.Localization.Texts.Culture) + ".</p>", Words(check with { TestsAt = at }), StringComparison.Ordinal);
+        Assert.DoesNotContain("Tests faits le", Words(check), StringComparison.Ordinal);
+        Assert.DoesNotContain("Tests faits le", Words(check with { TestLines = [], TestsAt = at }), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -383,19 +420,19 @@ public class HtmlReportTests
         var report = Report(FindingStatus.Ok, "0");
         report = report with { Modules = [.. report.Modules, new ModuleResult("M03", "Mises à jour Windows", [], TimeSpan.FromSeconds(180), "Délai dépassé (180 s).")] };
 
-        var html = HtmlReport.Build(new HtmlReportInput { Privacy = NoNames, After = report });
+        var html = Words(new HtmlReportInput { Privacy = NoNames, After = report });
 
         Assert.Contains("<p class=\"err\">Score partiel : 1 module n&#39;a pas pu être vérifié (Mises à jour Windows).", html, StringComparison.Ordinal);
-        Assert.DoesNotContain("Score partiel", HtmlReport.Build(new HtmlReportInput { Privacy = NoNames, After = Report(FindingStatus.Ok, "0") }), StringComparison.Ordinal);
+        Assert.DoesNotContain("Score partiel", Words(new HtmlReportInput { Privacy = NoNames, After = Report(FindingStatus.Ok, "0") }), StringComparison.Ordinal);
     }
 
     [Fact]
     public void Unread_controls_of_an_audit_with_rights_are_said_under_the_score()
     {
-        var html = HtmlReport.Build(new HtmlReportInput { Privacy = NoNames, After = Report(FindingStatus.Unknown, "?") });
+        var html = Words(new HtmlReportInput { Privacy = NoNames, After = Report(FindingStatus.Unknown, "?") });
 
         Assert.Contains("<p class=\"was\">1 contrôle non lu ne compte pas dans ce score.</p>", html, StringComparison.Ordinal);
-        Assert.DoesNotContain("non lu ne compte", HtmlReport.Build(new HtmlReportInput { Privacy = NoNames, After = Report(FindingStatus.Ok, "0") }), StringComparison.Ordinal);
+        Assert.DoesNotContain("non lu ne compte", Words(new HtmlReportInput { Privacy = NoNames, After = Report(FindingStatus.Ok, "0") }), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -404,7 +441,7 @@ public class HtmlReportTests
         // Exemple réel : une exclusion Defender trop large recopiée dans « Constaté ».
         var report = Report(FindingStatus.Improvable, @"C:\Users\Jean\Downloads ; poste BUREAU-42");
 
-        var html = HtmlReport.Build(new HtmlReportInput { After = report, Privacy = new PrivacyFilter("Jean", "BUREAU-42", @"C:\Users\Jean") });
+        var html = Words(new HtmlReportInput { After = report, Privacy = new PrivacyFilter("Jean", "BUREAU-42", @"C:\Users\Jean") });
 
         Assert.DoesNotContain("Jean", html, StringComparison.OrdinalIgnoreCase);
         Assert.Contains(@"%USERPROFILE%\Downloads", html, StringComparison.Ordinal);
@@ -423,12 +460,12 @@ public class HtmlReportTests
             ],
         };
 
-        var html = HtmlReport.Build(new HtmlReportInput { Privacy = NoNames, After = report });
+        var html = Words(new HtmlReportInput { Privacy = NoNames, After = report });
 
         Assert.Contains("<span class=\"tag\">Voulu (était : Problème)</span>", html, StringComparison.Ordinal);
         Assert.Contains("<p class=\"was\">1 constat marqué « voulu » ne compte pas dans ce score.</p>", html, StringComparison.Ordinal);
         Assert.DoesNotContain("À traiter", html, StringComparison.Ordinal);
-        Assert.DoesNotContain("ne compte pas dans ce score", HtmlReport.Build(new HtmlReportInput { Privacy = NoNames, After = Report(FindingStatus.Ok, "0") }), StringComparison.Ordinal);
+        Assert.DoesNotContain("ne compte pas dans ce score", Words(new HtmlReportInput { Privacy = NoNames, After = Report(FindingStatus.Ok, "0") }), StringComparison.Ordinal);
     }
 
     /// <summary>Un changement que la personne a marqué « voulu » reste montré, et le rapport dit que c'est son choix.</summary>
@@ -443,7 +480,7 @@ public class HtmlReportTests
 
         string Changes(AuditReport before, AuditReport after)
         {
-            var html = HtmlReport.Build(new HtmlReportInput { Privacy = NoNames, Before = before, After = after });
+            var html = Words(new HtmlReportInput { Privacy = NoNames, Before = before, After = after });
             var start = html.IndexOf("Ce qui a changé", StringComparison.Ordinal);
             return html[start..html.IndexOf("</section>", start, StringComparison.Ordinal)];
         }
@@ -469,7 +506,7 @@ public class HtmlReportTests
             ],
         };
 
-        var html = HtmlReport.Build(new HtmlReportInput { Privacy = NoNames, After = report });
+        var html = Words(new HtmlReportInput { Privacy = NoNames, After = report });
 
         var header = html[..html.IndexOf("En résumé", StringComparison.Ordinal)];
         Assert.Contains("<p>Mémoire : 16 Go au total</p>", header, StringComparison.Ordinal);
@@ -481,7 +518,7 @@ public class HtmlReportTests
     public void The_value_found_and_the_expected_one_each_have_their_line()
     {
         var found = new Finding { Id = "M12.x", Title = "Titre", Status = FindingStatus.Warning, Current = "2 tâches <a>", Expected = "aucune tâche", Explanation = "e" };
-        string Html(Finding finding) => HtmlReport.Build(new HtmlReportInput { Privacy = NoNames, After = Report(FindingStatus.Ok, "0") with { Modules = [new ModuleResult("M12", "Démarrage", [finding], TimeSpan.Zero)] } });
+        string Html(Finding finding) => Words(new HtmlReportInput { Privacy = NoNames, After = Report(FindingStatus.Ok, "0") with { Modules = [new ModuleResult("M12", "Démarrage", [finding], TimeSpan.Zero)] } });
 
         Assert.Contains("<div class=\"val\">Constaté : 2 tâches &lt;a&gt;<br>Attendu : aucune tâche</div>", Html(found), StringComparison.Ordinal);
         Assert.Contains("<div class=\"val\">Constaté : 2 tâches &lt;a&gt;</div>", Html(found with { Expected = null }), StringComparison.Ordinal);
@@ -503,7 +540,7 @@ public class HtmlReportTests
             ],
         };
 
-        var html = HtmlReport.Build(new HtmlReportInput { Privacy = NoNames, After = report });
+        var html = Words(new HtmlReportInput { Privacy = NoNames, After = report });
 
         var start = html.IndexOf("<h2>À traiter</h2>", StringComparison.Ordinal);
         Assert.True(start > html.IndexOf("En résumé", StringComparison.Ordinal));
@@ -530,7 +567,7 @@ public class HtmlReportTests
             ],
         };
 
-        var html = HtmlReport.Build(new HtmlReportInput { Privacy = NoNames, After = report });
+        var html = Words(new HtmlReportInput { Privacy = NoNames, After = report });
 
         var todo = html[html.IndexOf("<h2>À traiter</h2>", StringComparison.Ordinal)..html.IndexOf("Constats détaillés", StringComparison.Ordinal)];
         Assert.Contains("Titre M01.wu-auto-update", todo, StringComparison.Ordinal);
@@ -557,7 +594,7 @@ public class HtmlReportTests
             ],
         };
 
-        var html = HtmlReport.Build(new HtmlReportInput { Privacy = NoNames, Before = report, After = report });
+        var html = Words(new HtmlReportInput { Privacy = NoNames, Before = report, After = report });
 
         string Card(FindingStatus status, int count) => $"<div class=\"n\">{count}</div><div>{Labels.Of(status)}</div><div class=\"was\">avant : {count}</div>";
         Assert.Contains(Card(FindingStatus.Problem, red), html, StringComparison.Ordinal);
@@ -568,7 +605,7 @@ public class HtmlReportTests
     [Fact]
     public void The_footer_asks_to_read_the_report_before_sending_it()
     {
-        var html = HtmlReport.Build(new HtmlReportInput { Privacy = NoNames, After = Report(FindingStatus.Ok, "0") });
+        var html = Words(new HtmlReportInput { Privacy = NoNames, After = Report(FindingStatus.Ok, "0") });
 
         Assert.Contains("un nom donné à un appareil peut rester : relisez avant d&#39;envoyer.", html, StringComparison.Ordinal);
     }
@@ -576,7 +613,7 @@ public class HtmlReportTests
     [Fact]
     public void The_score_fills_a_ring_and_each_module_shows_its_counts()
     {
-        var html = HtmlReport.Build(new HtmlReportInput { Privacy = NoNames, After = Report(FindingStatus.Problem, "0") });
+        var html = Words(new HtmlReportInput { Privacy = NoNames, After = Report(FindingStatus.Problem, "0") });
 
         Assert.Matches(@"<div class=""ring s-\w+"" style=""--p:\d+""><span><b>\d+</b>/100</span></div>", html);
 
@@ -609,8 +646,8 @@ public class HtmlReportTests
         var input = new HtmlReportInput { Privacy = NoNames, After = before with { Modules = [Report(FindingStatus.Ok, "0").Modules[0], .. before.Modules.Skip(1)] } };
 
         static List<string> Was(string html) => [.. System.Text.RegularExpressions.Regex.Matches(html, "avant : [^<]+").Select(m => m.Value)];
-        var live = HtmlReport.Build(input with { Before = before });
-        var kept = HtmlReport.Build(input with { BeforeSnapshot = System.Text.Json.JsonSerializer.Deserialize<AuditSnapshot>(System.Text.Json.JsonSerializer.Serialize(Kept(before))) });
+        var live = Words(input with { Before = before });
+        var kept = Words(input with { BeforeSnapshot = System.Text.Json.JsonSerializer.Deserialize<AuditSnapshot>(System.Text.Json.JsonSerializer.Serialize(Kept(before))) });
 
         Assert.Equal([$"avant : {HealthScore.Compute(before.Modules)}/100", "avant : 1", "avant : 1", "avant : 0", "avant : 0"], Was(live));
         Assert.Equal(Was(live), Was(kept));
@@ -618,7 +655,7 @@ public class HtmlReportTests
         Assert.Contains("<td>Bouton Vue des tâches</td><td><span class=\"tag s-problem\">", kept, StringComparison.Ordinal);
 
         // Audit de vérification manqué : le résumé gardé ne se compare pas plus que l'audit.
-        Assert.Empty(Was(HtmlReport.Build(input with { BeforeSnapshot = Kept(before), NotReadAgain = true })));
+        Assert.Empty(Was(Words(input with { BeforeSnapshot = Kept(before), NotReadAgain = true })));
     }
 
     /// <summary>
@@ -631,7 +668,7 @@ public class HtmlReportTests
         var full = Report(FindingStatus.Problem, "1");
         var partial = full with { Modules = [new ModuleResult("M06", "Interface et effets visuels", [], TimeSpan.Zero, "Délai dépassé (180 s).")] };
         var oneUnread = full with { Modules = [.. full.Modules, new ModuleResult("M08", "BIOS", [new Finding { Id = "M08.tpm", Title = "TPM", Status = FindingStatus.Unknown, Explanation = "e" }], TimeSpan.Zero)] };
-        static int Was(HtmlReportInput input) => System.Text.RegularExpressions.Regex.Count(HtmlReport.Build(input), "avant : [0-9]+<");
+        static int Was(HtmlReportInput input) => System.Text.RegularExpressions.Regex.Count(Words(input), "avant : [0-9]+<");
         HtmlReportInput Input(AuditReport before, AuditReport after) => new() { Privacy = NoNames, Before = before, After = after };
 
         Assert.Equal(4, Was(Input(full, full)));
@@ -639,7 +676,7 @@ public class HtmlReportTests
         Assert.Equal(0, Was(Input(full, partial)));
         Assert.Equal(0, Was(Input(partial, full)));
         Assert.Equal(0, Was(new() { Privacy = NoNames, BeforeSnapshot = Kept(partial), After = full }));
-        Assert.Contains("Ce qui a changé", HtmlReport.Build(Input(full, partial)), StringComparison.Ordinal);
+        Assert.Contains("Ce qui a changé", Words(Input(full, partial)), StringComparison.Ordinal);
 
         AuditReport Unchosen(string id) => full with { Modules = [.. oneUnread.Modules.Where(m => m.ModuleId != id), new ModuleResult(id, "m", [], TimeSpan.Zero, "Module non choisi pour cet audit.", NotChosen: true)] };
         Assert.Equal(4, Was(Input(Unchosen("M03"), Unchosen("M03"))));
@@ -655,7 +692,7 @@ public class HtmlReportTests
         AuditReport With(FindingStatus status, int? profile) => AuditReport.Create(
             TestContext.Create().WithPreferences(Maus.Core.Preferences.UserPreferences.Default with { GameBarProfile = profile }),
             [new ModuleResult("M07", "Xbox Game Bar", [new Finding { Id = "M07.captures", Title = "Captures de jeu", Status = status, Explanation = "e" }], TimeSpan.Zero)]);
-        string Html(int? before) => HtmlReport.Build(new HtmlReportInput { Privacy = NoNames, Before = With(FindingStatus.Info, before), After = With(FindingStatus.Improvable, 1) });
+        string Html(int? before) => Words(new HtmlReportInput { Privacy = NoNames, Before = With(FindingStatus.Info, before), After = With(FindingStatus.Improvable, 1) });
 
         // Le compte des optimisations n'est plus le même : la page le dit, au lieu d'écrire qu'aucun verdict n'a changé.
         Assert.Contains("Aucun changement relevé sur le PC.", Html(null), StringComparison.Ordinal);
@@ -668,7 +705,7 @@ public class HtmlReportTests
         Assert.Contains(Ring, Html(1), StringComparison.Ordinal);
 
         // Un choix différent qui ne change aucun verdict : la phrase habituelle.
-        var same = HtmlReport.Build(new HtmlReportInput { Privacy = NoNames, Before = With(FindingStatus.Ok, null), After = With(FindingStatus.Ok, 1) });
+        var same = Words(new HtmlReportInput { Privacy = NoNames, Before = With(FindingStatus.Ok, null), After = With(FindingStatus.Ok, 1) });
         Assert.Contains("Aucun verdict n&#39;a changé", same, StringComparison.Ordinal);
         Assert.Contains(Ring, same, StringComparison.Ordinal);
     }
@@ -698,9 +735,9 @@ public class HtmlReportTests
         };
         var input = new HtmlReportInput { Privacy = NoNames, After = Report(FindingStatus.Ok, "0") };
 
-        Assert.Equal(shown, HtmlReport.Build(input with { Before = before }).Contains(Ring, StringComparison.Ordinal));
-        Assert.DoesNotContain("avant : ", HtmlReport.Build(input), StringComparison.Ordinal);
-        Assert.DoesNotContain("text-align:center\">", HtmlReport.Build(input), StringComparison.Ordinal);
-        Assert.Contains("/100</span></div><div class=\"verdict\">", HtmlReport.Build(input), StringComparison.Ordinal);
+        Assert.Equal(shown, Words(input with { Before = before }).Contains(Ring, StringComparison.Ordinal));
+        Assert.DoesNotContain("avant : ", Words(input), StringComparison.Ordinal);
+        Assert.DoesNotContain("text-align:center\">", Words(input), StringComparison.Ordinal);
+        Assert.Contains("/100</span></div><div class=\"verdict\">", Words(input), StringComparison.Ordinal);
     }
 }

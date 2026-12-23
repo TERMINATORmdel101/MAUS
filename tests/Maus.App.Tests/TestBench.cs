@@ -327,6 +327,9 @@ internal sealed class TestBench : IDisposable
     /// <summary>Emplacement choisi pour le rapport d'audit ; <c>null</c> = l'utilisateur renonce.</summary>
     public string? ReportPath { get; set; }
 
+    /// <summary>Un rapport enregistré, avec des espaces ordinaires : les essais comparent ses mots, pas ses fins de ligne.</summary>
+    public static async Task<string> ReportWordsAsync(string? path) => (await File.ReadAllTextAsync(path!)).Replace('\u00A0', ' ');
+
     /// <summary>Documents montrés dans leur dossier, dans l'ordre.</summary>
     public List<string> ShownInFolder { get; } = [];
 

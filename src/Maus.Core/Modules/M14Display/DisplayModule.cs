@@ -475,7 +475,8 @@ public sealed class DisplayModule : IAuditModule
     /// <summary>
     /// Le mode affiché manque dans la liste des modes que Windows propose pour cet écran (constaté le 29/09/2026 : liste
     /// générique jusqu'à 2560×1600 à 60 Hz pour un écran qui affiche 3440×1440 à 165 Hz). La fréquence maximale et la
-    /// résolution native ne peuvent alors pas être déduites de cette liste.
+    /// résolution native ne peuvent alors pas être déduites de cette liste. Cause trouvée le 23/12/2026 : Windows donne cette
+    /// liste générique quand l'écran est en veille, et la bonne dès qu'il se rallume.
     /// </summary>
     private static bool ModesInconsistent(DisplayPath path) =>
         path.Width > 0 && path.Modes.Count > 0 &&
@@ -485,7 +486,7 @@ public sealed class DisplayModule : IAuditModule
         "Windows donne des informations incohérentes sur cet écran : le mode affiché ({0}×{1}) ne figure pas dans la liste des modes qu'il propose. " +
         "MAUS ne peut donc rien vérifier ici.", path.Width, path.Height);
 
-    private static string InconsistentAdvice => T(
+    private static string InconsistentAdvice => T("Cela arrive quand l'écran est en veille : refaites alors un audit, écran allumé.") + " " + T(
         "Si Paramètres > Système > Écran ne propose plus la résolution et la fréquence habituelles de l'écran, redémarrez le PC ; " +
         "si cela persiste, réinstallez le pilote graphique.");
 

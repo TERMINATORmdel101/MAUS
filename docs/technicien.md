@@ -26,7 +26,7 @@ Il faut Windows 11 (23H2 ou plus récent) et un processeur x64. .NET est inclus.
 4. **Fiche du PC** : Atelier > Mon PC > Fiche du PC. « Copier la fiche » la copie en texte ; le nom d'utilisateur, le nom du PC et les e-mails y sont masqués.
 5. **Le PC a planté ?** Page Suivi, « Mon PC a planté », « Lire les 30 derniers jours » : écrans bleus, arrêts non expliqués, mises à jour et pilotes sur une seule liste. « Copier pour un réparateur » la copie. Deux événements qui se suivent ne prouvent pas que l'un cause l'autre.
 
-Si Windows donne les droits sous un autre compte (mot de passe d'un autre administrateur, par exemple), MAUS voit le profil de cet autre compte, pas celui du client. Les réglages de profil à corriger (effets visuels, confidentialité, Game Bar, programmes de la session) sont alors marqués « Indéterminé » et ne sont pas proposés : réglez-les dans les Paramètres de Windows. Les autres corrections restent possibles.
+Si Windows donne les droits sous un autre compte (mot de passe d'un autre administrateur, par exemple), MAUS voit le profil de cet autre compte, pas celui du client. Les réglages de profil à corriger (effets visuels, confidentialité, Game Bar, programmes lancés à l'ouverture de session) sont alors marqués « Indéterminé » et ne sont pas proposés : réglez-les dans les Paramètres de Windows. Les autres corrections restent possibles.
 
 ### Les tests (Atelier > Tests)
 
@@ -47,7 +47,7 @@ Si Windows donne les droits sous un autre compte (mot de passe d'un autre admini
 - Fermez les jeux et les programmes lourds avant un test, sauf pour la latence des pilotes.
 - **Chaleur** : MAUS n'arrête un test au seuil de danger que s'il lit la température et connaît sa limite. Carte graphique : NVIDIA seulement. Processeur : il faut les droits et PawnIO, un pilote à part, que MAUS n'installe que si vous le demandez ; sinon, MAUS le dit avant un test du processeur.
 - **Mémoire vive** : une erreur est un signal fort, l'absence d'erreur n'est pas une preuve absolue.
-- **Portable** : pour un test d'une heure ou plus, laissez le chargeur branché et l'écran ouvert ; sinon, le PC peut se mettre en veille, et le test s'arrêterait. Un score du processeur fait sur batterie ne se compare pas à un score fait sur secteur.
+- **Portable** : pour un test d'une heure ou plus, laissez le chargeur branché et l'écran ouvert ; sinon, le PC peut se mettre en veille, ce qui arrêterait le test. Un score du processeur fait sur batterie ne se compare pas à un score fait sur secteur.
 
 ## Avant et après
 

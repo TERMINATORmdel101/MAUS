@@ -320,7 +320,7 @@ public class DevicesModuleTests
     /// <summary>Rien trouvé : une information datée, jamais « conforme ». Sans trace du dernier démarrage, le constat le dit.</summary>
     [Theory]
     [InlineData(10, 12, "aucun refus noté depuis le 12/09/2026", false)]
-    [InlineData(23, 12, "non vérifié avant le 23/09/2026", true)]
+    [InlineData(23, 12, "vérifié seulement depuis le 23/09/2026", true)]
     [InlineData(23, null, "aucun refus noté depuis le 23/09/2026", false)]
     public async Task Nothing_found_is_a_dated_information(int oldest, int? boot, string current, bool partial)
     {
@@ -341,7 +341,7 @@ public class DevicesModuleTests
         }
 
         Assert.Equal("aucun refus noté depuis le 20/09/2026", (await DriverPolicy(logs)).Current);
-        Assert.Equal("non vérifié avant le 20/09/2026", (await DriverPolicy(logs, boot: Day(2))).Current);
+        Assert.Equal("vérifié seulement depuis le 20/09/2026", (await DriverPolicy(logs, boot: Day(2))).Current);
     }
 
     /// <summary>Un refus d'avant le dernier redémarrage ne compte plus ; un refus noté depuis compte, même après plus de trente jours.</summary>

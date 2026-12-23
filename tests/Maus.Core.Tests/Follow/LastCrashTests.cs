@@ -170,7 +170,7 @@ public class LastCrashTests
 
         Assert.Equal("Votre PC a eu un écran bleu", crash.Title);
         Assert.Equal("Code d'arrêt 0x000001C8 (MANUALLY_INITIATED_POWER_BUTTON_HOLD)", crash.CodeText);
-        Assert.StartsWith("Windows a noté le bouton d'alimentation, comme après un appui long.", crash.Cause, StringComparison.Ordinal);
+        Assert.StartsWith("Windows a noté que le bouton d'alimentation a servi, comme après un appui long.", crash.Cause, StringComparison.Ordinal);
         Assert.StartsWith("Si vous l'avez éteint exprès, il n'y a sans doute rien à réparer.", crash.FirstStep, StringComparison.Ordinal);
         Assert.Contains("bouton d'alimentation", HealthParsers.BugcheckHint(0x1C8), StringComparison.Ordinal);
     }

@@ -348,7 +348,7 @@ public static class Ui
     private const string SharedFolderName = @"%ProgramData%\MAUS";
 
     /// <summary>Ce qui reste sur le PC, dossier par dossier (PRIVACY, « Supprimer vos données »).</summary>
-    public static string AboutFolders => T("{0} contient votre suivi, vos résultats et vos choix d'affichage : vous pouvez le supprimer quand MAUS est fermé. {1} garde les valeurs d'origine de vos réglages et vos sauvegardes de pilotes : avant de le supprimer, annulez dans MAUS les corrections que vous ne voulez pas garder.", UserFolderName, SharedFolderName);
+    public static string AboutFolders => T("{0} contient votre suivi, vos résultats et vos choix d'affichage : vous pouvez supprimer ce dossier quand MAUS est fermé. {1} garde les valeurs d'origine de vos réglages et vos sauvegardes de pilotes : avant de supprimer ce dossier, annulez dans MAUS les corrections que vous ne voulez pas garder.", UserFolderName, SharedFolderName);
 
     public static string ShowUserFolder => T("Afficher {0}", UserFolderName);
 
@@ -452,7 +452,7 @@ public static class Ui
 
     public static string SlowPcOrder => Maus.Core.Reporting.ShownText.For(Maus.Core.Simple.SlowPcAnswer.OrderNote)!;
 
-    public static string SlowPcPrivacy => T("Couper les réglages de vie privée ne rend pas le PC plus rapide.");
+    public static string SlowPcPrivacy => T("Les corrections de confidentialité ne rendent pas le PC plus rapide.");
 
     public static string SlowPcDetail => T("Une minute de mesures, puis les causes principales et la façon de les corriger.");
 

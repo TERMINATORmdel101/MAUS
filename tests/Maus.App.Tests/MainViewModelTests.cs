@@ -74,7 +74,7 @@ public sealed class MainViewModelTests
         Assert.Equal(2, bench.CheckReportQuestions.Count);
         Assert.Contains("Rapport enregistré", workshop.CheckHint, StringComparison.Ordinal);
         Assert.Single(workshop.FullCheckLines);
-        var html = await File.ReadAllTextAsync(bench.CheckReportPath);
+        var html = await TestBench.ReportWordsAsync(bench.CheckReportPath);
         Assert.Contains("ligne d&#39;essai", html, StringComparison.Ordinal);
         Assert.DoesNotContain("Rapport enregistré", html, StringComparison.Ordinal);
 

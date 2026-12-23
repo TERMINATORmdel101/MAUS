@@ -119,7 +119,7 @@ public sealed class RecheckTests
 
         var home = await ClickAsync(bench);
 
-        Assert.StartsWith(TestBench.Shown("« À la main » : pas pu être relu. "), home.Notice, StringComparison.Ordinal);
+        Assert.StartsWith(TestBench.Shown("« À la main » n'a pas pu être relu. "), home.Notice, StringComparison.Ordinal);
         Assert.Single(home.DoItYourselfLines);
         Assert.Equal(score, bench.ViewModel.Score);
     });
@@ -179,11 +179,11 @@ public sealed class RecheckTests
 
         bench.Fake.Answers["RunModuleAsync"] = _ => new ModuleResult("M06", "Effets visuels", [], TimeSpan.Zero, "Délai dépassé (30 s).");
         var home = await ClickAsync(bench);
-        Assert.Equal(TestBench.Shown("« À la main » : pas pu être relu. Délai dépassé (30 s)."), home.Notice);
+        Assert.Equal(TestBench.Shown("« À la main » n'a pas pu être relu. Délai dépassé (30 s)."), home.Notice);
 
         bench.Fake.Answers["RunModuleAsync"] = _ => new EngineUnavailableException("canal fermé");
         await ClickAsync(bench);
-        Assert.StartsWith(TestBench.Shown("« À la main » : pas pu être relu. La relecture a échoué"), home.Notice, StringComparison.Ordinal);
+        Assert.StartsWith(TestBench.Shown("« À la main » n'a pas pu être relu. La relecture a échoué"), home.Notice, StringComparison.Ordinal);
 
         bench.Fake.Answers["RunModuleAsync"] = _ => null;
         await ClickAsync(bench);
@@ -296,7 +296,7 @@ public sealed class RecheckTests
 
         Assert.Equal(0, started);
         Assert.Empty(Asked(bench));
-        Assert.StartsWith(TestBench.Shown("« À la main » : pas pu être relu. Les droits administrateur du test sont refermés"), home.Notice, StringComparison.Ordinal);
+        Assert.StartsWith(TestBench.Shown("« À la main » n'a pas pu être relu. Les droits administrateur du test sont refermés"), home.Notice, StringComparison.Ordinal);
         Assert.Single(home.DoItYourselfLines);
 
         // Le moteur arrêté depuis un test avec les droits, sans que le test ait été refermé : même réponse, même silence envers Windows.

@@ -59,7 +59,7 @@ public static partial class WakeReport
 
         if (modernStandby == true && wakes.Count > 0)
         {
-            parts.Add(T("Le nombre affiché ne compte que les réveils notés comme sur un PC sans veille moderne."));
+            parts.Add(T("Le nombre affiché compte seulement les réveils que Windows note de la même façon que sur un PC sans veille moderne."));
         }
 
         var latest = wakes.OrderByDescending(e => e.TimeCreated).Take(Shown).Select(DescribeWake).ToList();

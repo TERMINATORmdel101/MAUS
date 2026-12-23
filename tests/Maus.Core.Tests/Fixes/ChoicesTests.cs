@@ -469,6 +469,6 @@ public sealed class ChoicesTests
         }
 
         var proposed = (await AuditAsync(NewWindows().Context)).Plan.Single(c => c.Id == "M07.captures");
-        Assert.Contains("Gardez les captures si vous enregistrez vos parties avec Win+G.", proposed.Description, StringComparison.Ordinal);
+        Assert.Contains("Laissez les captures activées si vous enregistrez vos parties avec Win+G.", proposed.Description, StringComparison.Ordinal);
     }
 }

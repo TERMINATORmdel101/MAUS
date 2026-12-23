@@ -68,7 +68,7 @@ public sealed class FixEngine
     }
 
     /// <summary>Ce que la personne doit savoir quand MAUS tourne sous un autre compte que le sien (fenêtre et ligne de commande).</summary>
-    public static string AnotherAccountNotice => T("Windows a donné les droits administrateur à MAUS sous un autre compte administrateur que le vôtre : c'est le cas avec le mot de passe d'un autre administrateur, ou quand la « Protection de l'administrateur » de Windows 11 est active. Avec ces droits, MAUS voit le profil de cet autre compte, pas le vôtre : les réglages de profil à corriger (effets visuels, confidentialité, Game Bar, programmes de la session) sont marqués « Indéterminé » et ne sont pas proposés. Les autres corrections (sécurité, mises à jour, alimentation…) restent possibles. Pour votre profil, réglez ces points vous-même dans Paramètres.")
+    public static string AnotherAccountNotice => T("Windows a donné les droits administrateur à MAUS sous un autre compte administrateur que le vôtre : c'est le cas avec le mot de passe d'un autre administrateur, ou quand la « Protection de l'administrateur » de Windows 11 est active. Avec ces droits, MAUS voit le profil de cet autre compte, pas le vôtre : les réglages de profil à corriger (effets visuels, confidentialité, Game Bar, programmes lancés à l'ouverture de session) sont marqués « Indéterminé » et ne sont pas proposés. Les autres corrections (sécurité, mises à jour, alimentation…) restent possibles. Pour votre profil, réglez ces points vous-même dans Paramètres.")
         + " " + ReopenNormally;
 
     /// <summary>

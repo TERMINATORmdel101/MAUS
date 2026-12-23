@@ -182,7 +182,7 @@ public sealed class ToolWindowTests
         {
             bench.ViewModel.SaveReportCommand.Execute(null);
             await Until(() => bench.ViewModel.SaveReportCommand.CanExecute(null));
-            Assert.Contains("<td>Réparation de Windows</td><td>DISM : réussi.<br>SFC : fichiers non réparés.</td>", await File.ReadAllTextAsync(bench.ReportPath), StringComparison.Ordinal);
+            Assert.Contains("<td>Réparation de Windows</td><td>DISM : réussi.<br>SFC : fichiers non réparés.</td>", await TestBench.ReportWordsAsync(bench.ReportPath), StringComparison.Ordinal);
         }
         finally
         {
@@ -207,7 +207,7 @@ public sealed class ToolWindowTests
         await Until(() => again.SaveReportCommand.CanExecute(null));
 
         Assert.Contains(TestBench.Shown("SFC : ancienne."), again.RepairsText, StringComparison.Ordinal);
-        var html = await File.ReadAllTextAsync(bench.ReportPath);
+        var html = await TestBench.ReportWordsAsync(bench.ReportPath);
         Assert.Contains("SFC : récente.", html, StringComparison.Ordinal);
         Assert.DoesNotContain("SFC : ancienne.", html, StringComparison.Ordinal);
     });
@@ -233,7 +233,7 @@ public sealed class ToolWindowTests
             await bench.ViewModel.RunAuditAsync();
             bench.ViewModel.SaveReportCommand.Execute(null);
             await Until(() => bench.ViewModel.SaveReportCommand.CanExecute(null));
-            return await File.ReadAllTextAsync(bench.ReportPath!);
+            return await TestBench.ReportWordsAsync(bench.ReportPath!);
         }
 
         await UpdateAsync(ran: false);

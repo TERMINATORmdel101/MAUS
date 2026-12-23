@@ -442,7 +442,7 @@ public static class HtmlReport
                     EntryState.RollbackFailed => T("Retour arrière raté : peut-être encore en place"),
                     _ => first.State.ToString(),
                 };
-            var values = string.Join("<br>", change.Select(e => $"<code>{E(e.Key.Describe())}</code> : {E(SettingValue.Display(e.Before))} → {E(SettingValue.Display(e.After))}"));
+            var values = string.Join("<br>", change.Select(e => $"<code>{Verbatim(e.Key.Describe())}</code> : {E(SettingValue.Display(e.Before))} → {E(SettingValue.Display(e.After))}"));
             html.Append(CultureInfo.InvariantCulture, $"<tr><td>{E(KeptTitles.InTodaysLanguage(first, session))}</td><td>{E(result)}</td><td>{values}</td></tr>");
         }
 
@@ -465,7 +465,7 @@ public static class HtmlReport
             .Append(CultureInfo.InvariantCulture, $"<li>{E(T("Si MAUS n'est plus installé : réinstallez-le (Microsoft Store, ou page de MAUS sur GitHub), puis suivez le même chemin. Il relit le journal de ses corrections, si le dossier {0} n'a pas été supprimé.", @"%ProgramData%\MAUS"))}</li>");
         if (fromCommandLine)
         {
-            html.Append(CultureInfo.InvariantCulture, $"<li>{E(T("En ligne de commande (administrateur) :"))} <code>maus --revert {E(session.Id)}</code></li>");
+            html.Append(CultureInfo.InvariantCulture, $"<li>{E(T("En ligne de commande (administrateur) :"))} <code>maus --revert {Verbatim(session.Id)}</code></li>");
         }
 
         if (session.RestorePoint is { } rp)
@@ -613,9 +613,15 @@ public static class HtmlReport
         html.Append(CultureInfo.InvariantCulture, $"<p class=\"val\">{E(T("Barème de MAUS : critique 20 points, importante 10, moyenne 4, faible 1 ; le score baisse de moins en moins vite (100 × e^(−points/100)). C'est un repère, pas une mesure officielle."))}</p></details>");
     }
 
+    /// <summary>Un texte à lire : un guillemet ou un deux-points ne se retrouve jamais seul au bord d'une ligne, comme à l'écran.</summary>
+    private static string E(string text) => Escape(ShownText.WithSignsKept(t_privacy!.Mask(text))!);
+
+    /// <summary>Ce qui se recopie dans une console ou dans le registre : mot pour mot.</summary>
+    private static string Verbatim(string text) => Escape(t_privacy!.Mask(text));
+
     /// <summary>Échappe seulement ce qui compte en HTML ; les accents restent lisibles (page en UTF-8).</summary>
-    /// <remarks>Le masquage se fait sur le texte brut, avant l'échappement : il ne peut jamais toucher une balise.</remarks>
-    private static string E(string text) => t_privacy!.Mask(text)
+    /// <remarks>Le masquage se fait avant, sur le texte brut : il ne peut jamais toucher une balise.</remarks>
+    private static string Escape(string text) => text
         .Replace("&", "&amp;", StringComparison.Ordinal)
         .Replace("<", "&lt;", StringComparison.Ordinal)
         .Replace(">", "&gt;", StringComparison.Ordinal)
@@ -656,5 +662,5 @@ public static class HtmlReport
         "table{width:100%;border-collapse:separate;border-spacing:0;background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:hidden}th,td{text-align:left;vertical-align:top;padding:9px 12px;border-bottom:1px solid var(--line)}tr:last-child td{border-bottom:0}th{color:var(--muted);font-size:13px;font-weight:600}" +
         "code{font-family:Consolas,monospace;font-size:13px;overflow-wrap:anywhere}.ok{color:var(--ok)}.warn,.err{color:var(--warning)}footer{margin-top:40px;padding-top:16px;border-top:1px solid var(--line);color:var(--muted);font-size:13px}" +
         "@media(prefers-reduced-motion:no-preference){header,section{animation:rise .35s ease-out both}}@keyframes rise{from{opacity:0;transform:translateY(8px)}}" +
-        "@media print{:root{" + LightColors + "--bg:#fff}header,section{animation:none}.hero{box-shadow:none}details,.finding{break-inside:avoid}details::details-content{content-visibility:visible;display:block}summary::after{content:none}details:not([open])>*:not(summary){display:block}details:not([open])::details-content{content-visibility:visible;display:block}}";
+        "@media print{:root{" + LightColors + "--bg:#fff}header,section{animation:none}.hero{box-shadow:none}h2,summary{break-after:avoid}.overview,.finding,.card,tr{break-inside:avoid}details::details-content{content-visibility:visible;display:block}summary::after{content:none}details:not([open])>*:not(summary){display:block}details:not([open])::details-content{content-visibility:visible;display:block}}";
 }

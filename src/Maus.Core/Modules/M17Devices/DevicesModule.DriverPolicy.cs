@@ -44,7 +44,7 @@ public sealed partial class DevicesModule
 
     private static string DriverPolicyTitle => T("Pilotes refusés par Windows");
 
-    private static string DriverPolicyExplanation => T("Windows 11 n'accepte plus certains anciens pilotes, signés sans passer par le programme de Microsoft. Il observe d'abord le PC ; il peut ensuite les bloquer.");
+    private static string DriverPolicyExplanation => T("Windows 11 n'accepte plus certains anciens pilotes, signés sans passer par la certification de Microsoft. Il observe d'abord le PC ; il peut ensuite les bloquer.");
 
     /// <summary>
     /// Seuls comptent les refus notés depuis le dernier redémarrage, même vieux de plus de trente jours : un pilote remplacé puis chargé par
@@ -102,7 +102,7 @@ public sealed partial class DevicesModule
                 ? T("{0} : bloqué le {1:d}.", d.Name, d.Latest)
                 : T("{0} : encore accepté le {1:d}.", d.Name, d.Latest))),
             ExplanationHasPcData = true,
-            Advice = T("Cherchez une version récente de ce pilote dans Windows Update (Paramètres > Windows Update > Options avancées > Mises à jour facultatives > Pilotes), puis sur le site du fabricant de l'appareil ou du logiciel.") + " " + (boot is null
+            Advice = T("Cherchez une version récente de ce pilote dans Windows Update (Paramètres > Windows Update > Options avancées > Mises à jour facultatives), puis sur le site du fabricant de l'appareil ou du logiciel.") + " " + (boot is null
                 ? T("Cette ligne peut rester jusqu'à {0} jours après la mise à jour.", DriverPolicyDays)
                 : T("Choisissez ensuite « Redémarrer », puis refaites un audit.")),
             SettingsPage = OptionalUpdatesPage,
@@ -119,7 +119,7 @@ public sealed partial class DevicesModule
         Title = DriverPolicyTitle,
         Category = Category,
         Status = FindingStatus.Info,
-        Current = partial ? T("non vérifié avant le {0:d}", from) : T("aucun refus noté depuis le {0:d}", from),
+        Current = partial ? T("vérifié seulement depuis le {0:d}", from) : T("aucun refus noté depuis le {0:d}", from),
         Explanation = DriverPolicyExplanation + (partial ? " " + T("MAUS n'a pas de traces du dernier démarrage de Windows : un pilote refusé à ce moment-là ne se voit pas ici.") : string.Empty),
     };
 

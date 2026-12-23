@@ -543,14 +543,14 @@ public static class SpaceHints
             "hiberfil.sys" when place == @"\hiberfil.sys" => new(SpaceCare.YourChoice, T("Veille prolongée et démarrage rapide de Windows. Il disparaît si la veille prolongée est désactivée (commande « powercfg /h off », au prix du démarrage rapide).")),
             "pagefile.sys" when place == @"\pagefile.sys" => new(SpaceCare.LeaveAlone, T("Fichier d'échange : la réserve de mémoire de Windows. Ne pas le supprimer (voir Module 1).")),
             "swapfile.sys" when place == @"\swapfile.sys" => new(SpaceCare.LeaveAlone, T("Fichier d'échange des applications du Store. Géré par Windows.")),
-            "winsxs" when place == @"\windows\winsxs" => new(SpaceCare.LeaveAlone, T("Magasin des composants de Windows. Sa taille affichée est exagérée (fichiers partagés). Ne rien supprimer à la main : l'Assistant de stockage le nettoie sans risque.")),
-            "softwaredistribution" when place == @"\windows\softwaredistribution" => new(SpaceCare.ByWindows, T("Cache de Windows Update. Nettoyé par l'Assistant de stockage (fichiers de mise à jour).")),
-            "windows.old" when place == @"\windows.old" => new(SpaceCare.ByWindows, T("Ancienne version de Windows, gardée 10 jours après une mise à jour pour revenir en arrière. Supprimable par l'Assistant de stockage (« Installations précédentes de Windows »).")),
+            "winsxs" when place == @"\windows\winsxs" => new(SpaceCare.LeaveAlone, T("Magasin des composants de Windows. Sa taille affichée est exagérée (fichiers partagés). Ne rien supprimer à la main : l'Assistant Stockage le nettoie sans risque.")),
+            "softwaredistribution" when place == @"\windows\softwaredistribution" => new(SpaceCare.ByWindows, T("Cache de Windows Update. Nettoyé par l'Assistant Stockage (fichiers de mise à jour).")),
+            "windows.old" when place == @"\windows.old" => new(SpaceCare.ByWindows, T("Ancienne version de Windows, gardée 10 jours après une mise à jour pour revenir en arrière. Supprimable par l'Assistant Stockage (« Installations précédentes de Windows »).")),
             "$recycle.bin" when place == @"\$recycle.bin" => new(SpaceCare.YourChoice, T("Corbeille. La vider libère cet espace.")),
             "system volume information" when place == @"\system volume information" => new(SpaceCare.LeaveAlone, T("Points de restauration et index. Taille réglable dans la Protection du système ; ne pas supprimer à la main.")),
             "temp" when place == @"\windows\temp"
                 || (place.StartsWith(@"\users\", StringComparison.Ordinal) && place.Contains(@"\appdata\local\temp", StringComparison.Ordinal))
-                => new(SpaceCare.ByWindows, T("Fichiers temporaires. L'Assistant de stockage de Windows sait les supprimer.")),
+                => new(SpaceCare.ByWindows, T("Fichiers temporaires. L'Assistant Stockage de Windows sait les supprimer.")),
             "downloads" or "téléchargements" => new(SpaceCare.YourChoice, T("Téléchargements : souvent des installateurs devenus inutiles. À trier vous-même.")),
             "steamapps" or "steamlibrary" => new(SpaceCare.YourChoice, T("Jeux Steam. Désinstallez-les depuis Steam, jamais en supprimant le dossier.")),
             "epic games" or "xboxgames" or "riot games" or "battle.net" or "ubisoft game launcher" or "ea games" => new(SpaceCare.YourChoice, T("Jeux d'un lanceur. Désinstallez-les depuis le lanceur.")),
@@ -562,7 +562,7 @@ public static class SpaceHints
             // PCWorld, « Don't use Gemini Nano in Chrome? Delete this file, reclaim up to 4GB » (lu le 23/12/2026) : dossier OptGuideOnDeviceModel,
             // fichier weights.bin, téléchargé de nouveau tant que l'IA sur l'appareil reste activée dans Chrome.
             "optguideondevicemodel" or "weights.bin" when lower.Contains(@"\google\chrome\user data\optguideondevicemodel", StringComparison.Ordinal)
-                => new(SpaceCare.YourChoice, T("Modèle d'intelligence artificielle de Chrome. Si vous le supprimez, Chrome peut le télécharger de nouveau, tant que l'IA sur l'appareil reste activée dans ses paramètres.")),
+                => new(SpaceCare.YourChoice, T("Modèle d'intelligence artificielle de Chrome. Si vous le supprimez, Chrome peut le télécharger de nouveau, tant que « IA sur l'appareil » reste activé dans les paramètres de Chrome.")),
 
             // Sous AppData, « OneDrive » est le dossier du programme, pas celui des fichiers de la personne.
             "onedrive" when !lower.Contains(@"\appdata\", StringComparison.Ordinal) => new(SpaceCare.YourChoice, T("Dossier OneDrive : les fichiers « disponibles en ligne seulement » ne prennent pas de place ici.")),

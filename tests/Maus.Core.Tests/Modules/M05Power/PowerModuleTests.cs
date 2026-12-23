@@ -142,7 +142,7 @@ public class PowerModuleTests
         var economical = expected == FindingStatus.Info;
         Assert.Equal(economical ? null : "Utilisation normale", plan.Expected);
         Assert.Equal(economical, plan.Explanation.StartsWith("Le mode d'alimentation « Meilleure efficacité énergétique » économise l'énergie", StringComparison.Ordinal));
-        Assert.Equal(economical, plan.Advice?.StartsWith("Si vous voulez un PC plus réactif, choisir le mode « Équilibré »", StringComparison.Ordinal) == true);
+        Assert.Equal(economical, plan.Advice?.StartsWith("Si vous voulez un PC plus réactif, choisissez le mode « Équilibré »", StringComparison.Ordinal) == true);
     }
 
     /// <summary>Windows nomme sa page d'alimentation autrement sur un PC sans batterie.</summary>

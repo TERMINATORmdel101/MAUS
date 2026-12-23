@@ -1663,7 +1663,7 @@ public sealed class SimpleRepairTests
         bench.ReportPath = Path.Combine(bench.Folder, "rapport.html");
         await home.SaveReport!();
 
-        var html = await File.ReadAllTextAsync(bench.ReportPath);
+        var html = await TestBench.ReportWordsAsync(bench.ReportPath);
         Assert.Contains("Rapport avant/après MAUS", html, StringComparison.Ordinal);
         Assert.Contains("<td>Corriger M06.panne</td>", html, StringComparison.Ordinal);
         Assert.Contains("<td>Corriger M06.mieux</td>", html, StringComparison.Ordinal);
@@ -1676,11 +1676,11 @@ public sealed class SimpleRepairTests
         bench.Snapshot = bench.Snapshot with { IsElevated = false };
         await bench.ViewModel.RunAuditAsync();
         await home.SaveReport!();
-        Assert.DoesNotContain("Rapport avant/après MAUS", await File.ReadAllTextAsync(bench.ReportPath), StringComparison.Ordinal);
+        Assert.DoesNotContain("Rapport avant/après MAUS", await TestBench.ReportWordsAsync(bench.ReportPath), StringComparison.Ordinal);
         bench.Snapshot = bench.Snapshot with { IsElevated = true };
         await bench.ViewModel.RunAuditAsync();
         await home.SaveReport!();
-        Assert.Contains("<td>Corriger M06.panne</td>", await File.ReadAllTextAsync(bench.ReportPath), StringComparison.Ordinal);
+        Assert.Contains("<td>Corriger M06.panne</td>", await TestBench.ReportWordsAsync(bench.ReportPath), StringComparison.Ordinal);
     });
 
     /// <summary>Le document remis après une visite réunit les tests et les corrections ; sans audit de vérification, il ne compare rien.</summary>
@@ -1841,7 +1841,7 @@ public sealed class SimpleRepairTests
             await Task.Delay(10);
         }
 
-        return await File.ReadAllTextAsync(bench.CheckReportPath);
+        return await TestBench.ReportWordsAsync(bench.CheckReportPath);
     }
 
     /// <summary>L'audit d'après les corrections a échoué : le rapport reste possible, dit que rien n'a été relu et ne compare rien.</summary>
@@ -1980,7 +1980,7 @@ public sealed class SimpleRepairTests
     private static async Task<string> SaveAsync(TestBench bench)
     {
         await bench.ViewModel.SimpleHome.SaveReport!();
-        return await File.ReadAllTextAsync(bench.ReportPath!);
+        return await TestBench.ReportWordsAsync(bench.ReportPath!);
     }
 
     /// <summary>Une séance qui n'a rien écrit n'est pas dans le journal : le rapport dit ce qui n'a pas pu être fait, sans proposer de l'annuler.</summary>
@@ -1995,7 +1995,7 @@ public sealed class SimpleRepairTests
 
         await home.SaveReport!();
 
-        var html = await File.ReadAllTextAsync(bench.ReportPath);
+        var html = await TestBench.ReportWordsAsync(bench.ReportPath);
         Assert.Contains("<td>Corriger M06.panne</td><td>Valeur illisible.</td>", html, StringComparison.Ordinal);
         Assert.Contains("<td>Corriger M06.mieux</td>", html, StringComparison.Ordinal);
         Assert.Single(System.Text.RegularExpressions.Regex.Matches(html, "Comment annuler"));

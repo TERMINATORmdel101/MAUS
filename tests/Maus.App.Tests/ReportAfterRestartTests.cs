@@ -73,7 +73,7 @@ public sealed class ReportAfterRestartTests
     {
         bench.ViewModel.SaveReportCommand.Execute(null);
         await UntilAsync(() => bench.ViewModel.SaveReportCommand.CanExecute(null));
-        return await File.ReadAllTextAsync(bench.ReportPath!);
+        return await TestBench.ReportWordsAsync(bench.ReportPath!);
     }
 
     [Fact]
@@ -472,7 +472,7 @@ public sealed class ReportAfterRestartTests
         bench.ViewModel.SaveCheckReportCommand.Execute(null);
         await UntilAsync(() => bench.ViewModel.SaveCheckReportCommand.CanExecute(null));
 
-        var html = await File.ReadAllTextAsync(bench.CheckReportPath);
+        var html = await TestBench.ReportWordsAsync(bench.CheckReportPath);
         Assert.Contains("<td>Corriger M06.panne</td>", html, StringComparison.Ordinal);
         Assert.Contains("Ce qui a changé", html, StringComparison.Ordinal);
         Assert.True(bench.ViewModel.Workshop.HasSavedCheck);

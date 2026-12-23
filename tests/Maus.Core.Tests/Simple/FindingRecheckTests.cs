@@ -95,17 +95,17 @@ public class FindingRecheckTests
         Assert.Equal(RecheckKind.Still, FindingRecheck.Judge(Before, Read(wanted)).Kind);
     }
 
-    /// <summary>Un résultat indéterminé ne dit rien du point : « pas pu être relu », jamais « réglé ».</summary>
+    /// <summary>Un résultat indéterminé ne dit rien du point : « n'a pas pu être relu », jamais « réglé ».</summary>
     [Fact]
     public void An_undetermined_reading_never_settles_the_point()
     {
         var answer = FindingRecheck.Judge(Before, Read(Before with { Status = FindingStatus.Unknown, Current = null, Explanation = "Lecture impossible : raison lue" }));
 
         Assert.Equal(RecheckKind.NotRead, answer.Kind);
-        Assert.StartsWith("« Titre de M06.reglage » : pas pu être relu. ", FindingRecheck.Sentence(answer, Before, restartPending: false), StringComparison.Ordinal);
+        Assert.StartsWith("« Titre de M06.reglage » n'a pas pu être relu. ", FindingRecheck.Sentence(answer, Before, restartPending: false), StringComparison.Ordinal);
     }
 
-    /// <summary>Une partie a été lue : la réponse donne les valeurs et ce qui manque, sans dire « pas pu être relu ».</summary>
+    /// <summary>Une partie a été lue : la réponse donne les valeurs et ce qui manque, sans dire « n'a pas pu être relu ».</summary>
     [Fact]
     public void A_point_read_in_part_says_its_values_and_what_is_missing()
     {
@@ -142,7 +142,7 @@ public class FindingRecheckTests
         // Relu avec les droits : la réponse ne demande pas de les donner.
         var withRights = FindingRecheck.Judge(Before, Read(Finding.AdminRequired(Before.Id, Before.Title).ReadWithRights()));
         Assert.Equal(
-            "« Titre de M06.reglage » : pas pu être relu. Windows a refusé cette lecture, même avec les droits administrateur.",
+            "« Titre de M06.reglage » n'a pas pu être relu. Windows a refusé cette lecture, même avec les droits administrateur.",
             FindingRecheck.Sentence(withRights, Before, restartPending: false));
     }
 

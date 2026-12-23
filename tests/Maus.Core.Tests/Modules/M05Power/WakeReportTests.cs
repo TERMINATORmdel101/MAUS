@@ -70,7 +70,7 @@ public sealed class WakeReportTests
 
         Assert.Equal("1 réveil(s) ces 30 derniers jours", one.Current);
         Assert.Contains("MAUS ne compte pas ces réveils-là", one.Explanation, StringComparison.Ordinal);
-        Assert.Contains("Le nombre affiché ne compte que les réveils notés comme sur un PC sans veille moderne.", one.Explanation, StringComparison.Ordinal);
+        Assert.Contains("Le nombre affiché compte seulement les réveils que Windows note de la même façon que sur un PC sans veille moderne.", one.Explanation, StringComparison.Ordinal);
         Assert.DoesNotContain("Le nombre affiché", none.Explanation, StringComparison.Ordinal);
 
         // Un nombre ne vaut que pour les jours gardés par le journal, en veille moderne aussi.

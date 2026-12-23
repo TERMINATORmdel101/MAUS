@@ -423,7 +423,7 @@ public static partial class CrashTimelineReader
         }
 
         return HealthParsers.IsNonZero(kernel.Data.GetValueOrDefault("PowerButtonTimestamp"))
-            ? new CrashTimelineLine(when, true, CrashTimelineKind.PowerButton, T("Pas d'écran bleu noté : Windows a noté le bouton d'alimentation, comme après un appui long"))
+            ? new CrashTimelineLine(when, true, CrashTimelineKind.PowerButton, T("Pas d'écran bleu noté : Windows a noté que le bouton d'alimentation a servi, comme après un appui long"))
             : new CrashTimelineLine(when, true, CrashTimelineKind.UnexpectedShutdown, T("Pas d'écran bleu noté : Windows ne s'est pas éteint proprement"));
     }
 

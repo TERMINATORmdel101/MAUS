@@ -275,6 +275,7 @@ public class DisplayModuleTests
         var refresh = Get(findings, "M14.refresh.display-1");
         Assert.Equal(FindingStatus.Unknown, refresh.Status);
         Assert.Contains("3440×1440", refresh.Explanation, StringComparison.Ordinal);
+        Assert.StartsWith("Cela arrive quand l'écran est en veille", refresh.Advice, StringComparison.Ordinal);
         Assert.Contains("redémarrez le PC", refresh.Advice, StringComparison.Ordinal);
         Assert.Equal("ms-settings:display", refresh.SettingsPage);
         Assert.Equal(FindingStatus.Unknown, Get(findings, "M14.resolution.display-1").Status);

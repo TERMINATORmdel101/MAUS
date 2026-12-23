@@ -136,7 +136,7 @@ public sealed partial class DevicesModule : IAuditModule
         Explanation = T("Un périphérique en erreur (point d'exclamation dans le Gestionnaire de périphériques) ne fonctionne pas, ou mal : son, Wi-Fi, Bluetooth, webcam, ports USB, lecteur de cartes… Chaque appareil est détaillé ci-dessous avec son code d'erreur expliqué.")
             + (waiting.Count > 0 ? " " + T("En attente d'un redémarrage ou d'une réinitialisation : {0}.", string.Join(", ", waiting.Select(d => d.Name))) : string.Empty)
             + (disabled.Count > 0 ? " " + Plural(disabled.Count, T("{0} appareil désactivé, listé à part."), T("{0} appareils désactivés, listés à part.")) : string.Empty),
-        Advice = failing.Count == 0 ? null : T("Préférez Windows Update (Paramètres > Windows Update > Options avancées > Mises à jour facultatives > Pilotes) ou le site du fabricant du PC. Évitez les logiciels « de mise à jour de pilotes » : ils installent parfois des pilotes inadaptés."),
+        Advice = failing.Count == 0 ? null : T("Préférez Windows Update (Paramètres > Windows Update > Options avancées > Mises à jour facultatives) ou le site du fabricant du PC. Évitez les logiciels « de mise à jour de pilotes » : ils installent parfois des pilotes inadaptés."),
         SettingsPage = failing.Count == 0 ? null : OptionalUpdatesPage,
     };
 
@@ -210,7 +210,7 @@ public sealed partial class DevicesModule : IAuditModule
         21 => (T("Windows est en train de supprimer ce périphérique"), T("Attendez quelques secondes puis redémarrez si l'erreur reste affichée."), null),
         24 or 42 => (T("périphérique absent, en double ou mal installé"), T("Débranchez-le, redémarrez, puis rebranchez-le. S'il est intégré au PC, installez le pilote de puce (chipset) du fabricant."), null),
         28 => (T("aucun pilote installé"),
-            T("Cherchez le pilote dans Windows Update (Options avancées > Mises à jour facultatives > Pilotes), puis sur le site du fabricant du PC ou de la carte mère."), OptionalUpdatesPage),
+            T("Cherchez le pilote dans Windows Update (Options avancées > Mises à jour facultatives), puis sur le site du fabricant du PC ou de la carte mère."), OptionalUpdatesPage),
         31 or 37 or 38 => (T("Windows ne peut pas charger le pilote"), T("Redémarrez le PC. Si l'erreur reste, réinstallez le pilote du fabricant."), null),
         32 => (T("pilote ou service désactivé"), T("Un outil a probablement désactivé le service de ce pilote. Réinstallez le pilote, ou restaurez le point de restauration d'avant le réglage."), null),
         43 => (T("Windows a arrêté ce périphérique car il a signalé des problèmes"),
