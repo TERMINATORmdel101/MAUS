@@ -138,7 +138,7 @@
       "label": "Sécurité",
       "item": "sécurité",
       "advice": "AlwaysKeep",
-      "loses": "la protection dès l'ouverture de session",
+      "loses": "l'icône et les alertes de votre protection dès l'ouverture de session, et parfois la protection elle-même",
       "recommendation": "Toujours garder : MAUS ne proposera jamais de le désactiver."
     }
   ],

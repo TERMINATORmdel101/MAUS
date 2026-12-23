@@ -208,6 +208,14 @@ public sealed partial class PagesTests
         await Draw("accueil-premiere-fois");
         home.LastTest = InventedPc.LastTest;
         await Draw("accueil");
+
+        // Le lendemain d'une réparation, avant le redémarrage : la date des corrections et le rappel, sous le gros bouton.
+        var pending = typeof(MainViewModel).GetField("_restartPendingSince", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        pending.SetValue(model, InventedPc.LastTest);
+        (home.LastFix, home.RestartNote) = (InventedPc.LastTest, model.RestartPendingNote);
+        await Draw("accueil-lendemain");
+        pending.SetValue(model, null);
+        (home.LastFix, home.RestartNote) = (null, null);
         home.BeginTest(canStop: true);
         home.ReportProgress([true, true, false, false, false], 45);
         await Draw("accueil-test");

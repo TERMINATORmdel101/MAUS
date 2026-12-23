@@ -103,6 +103,7 @@ Windows rend parfois une liste vide, sans erreur, à une question qui a toujours
 - **Audit de la semaine** : quand MAUS ne voit aucune mise à jour facultative ni aucun pilote, il précise que ce résultat vient de la dernière recherche faite par Windows.
 - **Tâches planifiées** : si Windows n'en donne pas la liste, MAUS le dit. Il n'écrit plus « aucune tâche ne réveille le PC » ni « tâches absentes ».
 - **Applications au démarrage** : quand un dossier Démarrage ne peut pas être lu à cause d'une erreur du disque, MAUS donne la raison de Windows au lieu de demander les droits administrateur.
+- L'icône de Sécurité Windows, ou celle d'un antivirus, n'est plus présentée comme la protection elle-même : ne plus la lancer au démarrage fait surtout perdre l'icône et ses alertes. MAUS ne propose toujours pas de la désactiver.
 - **Un disque lu en partie n'est plus annoncé « non lu »** : MAUS montre les valeurs lues et dit celle que Windows ne donne pas. « Le dossier du PC » fait de même.
 - **Un audit fait pendant que l'écran est en veille** : Windows donne alors une liste de résolutions fausse. MAUS dit de refaire un audit, écran allumé, avant de parler de redémarrage ou de pilote graphique.
 
@@ -156,6 +157,7 @@ Windows rend parfois une liste vide, sans erreur, à une question qui a toujours
 - **Au bout de chaque ligne de module, le mot est écrit avec le nombre** (« Problème : 2 »), et plus seulement la couleur. Un lecteur d'écran peut passer d'un constat au suivant.
 - « avant : N » n'est écrit sous les compteurs que si les deux audits ont vérifié les mêmes modules. Quand seul un choix fait dans MAUS explique une différence, le rapport, l'accueil, les Constats et Suivi le disent, au lieu d'un simple « aucun changement ».
 - **À l'impression**, un titre ne reste plus seul en bas d'une page, et un module trop long pour une page commence sur la page en cours. À l'écran comme sur papier, un guillemet ou un deux-points reste avec son mot.
+- **Un long emplacement de fichier reste dans sa carte.** Il sortait du bord sur le papier et, sur un téléphone, il obligeait à faire glisser la page de côté pour lire le rapport.
 
 ### Ce qui n'est plus compté comme un défaut
 

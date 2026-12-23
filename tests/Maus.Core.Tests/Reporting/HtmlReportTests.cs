@@ -68,6 +68,16 @@ public class HtmlReportTests
         Assert.Contains("h2,summary{break-after:avoid}", html, StringComparison.Ordinal);
     }
 
+    /// <summary>Un chemin de fichier n'a pas d'espace : sans ces règles, il sort de sa carte sur le papier et élargit toute la page sur un téléphone.</summary>
+    [Fact]
+    public void A_very_long_path_breaks_inside_its_card_and_its_cell()
+    {
+        var html = HtmlReport.Build(new HtmlReportInput { Privacy = NoNames, After = Report(FindingStatus.Improvable, @"C:\Windows\System32\DriverStore\FileRepository\exemple.inf_amd64_0123456789abcdef\Exemple64.exe") });
+
+        Assert.Contains("margin:12px 0;overflow-wrap:anywhere}", html, StringComparison.Ordinal);
+        Assert.Contains("td+td{min-width:6.5em;overflow-wrap:anywhere}", html, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Before_after_report_lists_changes_and_how_to_undo_them()
     {
