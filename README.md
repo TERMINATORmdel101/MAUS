@@ -10,9 +10,9 @@
 
 **Gratuit · Libre (GPL-3.0) · Aucune donnée collectée · Version alpha 0.8.9**
 
-> **Nouveau, la 0.8.9 (25 décembre 2026) :** la version corrigée. Plusieurs centaines de défauts réglés : conseils plus justes, moins de fausses alertes, tests qui disent ce qu'ils n'ont pas pu mesurer, retour en arrière plus facile à trouver.
+> **Nouveau, la 0.8.9 (23 décembre 2026) :** la version corrigée. Plusieurs centaines de défauts réglés : conseils plus justes, moins de fausses alertes, tests qui disent ce qu'ils n'ont pas pu mesurer, retour en arrière plus facile à trouver.
 >
-> *New in 0.8.9 (December 25, 2026): the corrected version. Several hundred defects fixed: more accurate advice, fewer false alarms, tests that say what they could not measure, an undo that is easier to find.*
+> *New in 0.8.9 (December 23, 2026): the corrected version. Several hundred defects fixed: more accurate advice, fewer false alarms, tests that say what they could not measure, an undo that is easier to find.*
 
 **Disponible sur le [Microsoft Store](https://apps.microsoft.com/detail/9NXNPZX2LFQF)** depuis novembre 2026. Ou avec winget :
 
@@ -133,7 +133,7 @@ Ces droits ne sont donnés qu'à un **moteur** séparé : il n'accepte qu'une li
 
 ## État du projet
 
-Version actuelle : **0.8.9** (25 décembre 2026), en **alpha** : à essayer d'abord sur un PC dont les données sont sauvegardées. Elle paraît d'abord sur GitHub, puis sur winget et le Microsoft Store, après leur validation. Elle passe plus de 6 800 tests automatiques, avec registre, WMI et matériel simulés.
+Version actuelle : **0.8.9** (23 décembre 2026), en **alpha** : à essayer d'abord sur un PC dont les données sont sauvegardées. Elle paraît d'abord sur GitHub, puis sur winget et le Microsoft Store, après leur validation. Elle passe plus de 6 800 tests automatiques, avec registre, WMI et matériel simulés.
 
 **Essayé en vrai**, sur les PC Windows de l'auteur, avec les versions 0.8.6 à 0.8.7.2, et la 0.8.9 pour les deux premières lignes :
 
