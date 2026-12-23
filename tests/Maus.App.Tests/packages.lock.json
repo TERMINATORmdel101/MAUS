@@ -25,9 +25,9 @@
       },
       "xunit.runner.visualstudio": {
         "type": "Direct",
-        "requested": "[3.1.4, )",
-        "resolved": "3.1.4",
-        "contentHash": "5mj99LvCqrq3CNi06xYdyIAXOEh+5b33F2nErCzI5zWiDdLHXiPXEWFSUAF8zlIv0ZWqjZNCwHTQeAPYbF3pCg=="
+        "requested": "[4.0.2, )",
+        "resolved": "4.0.2",
+        "contentHash": "zRaPcOvd5MTEJlYqRVf4J3zgr2yNL/QDUV13hNJAumjHOwEXvAnSBqSoWTkILdFXbWyQ+VJki7eTWoLJwv5AhQ=="
       },
       "BlackSharp.Core": {
         "type": "Transitive",
@@ -336,14 +336,14 @@
       "MAUS": {
         "type": "Project",
         "dependencies": {
-          "Maus.Bench": "[0.8.8.1, )",
-          "Maus.Core": "[0.8.8.1, )"
+          "Maus.Bench": "[0.8.9, )",
+          "Maus.Core": "[0.8.9, )"
         }
       },
       "maus.bench": {
         "type": "Project",
         "dependencies": {
-          "Maus.Core": "[0.8.8.1, )",
+          "Maus.Core": "[0.8.9, )",
           "Vortice.D3DCompiler": "[3.8.3, )",
           "Vortice.DXGI": "[3.8.3, )",
           "Vortice.Direct2D1": "[3.8.3, )",
