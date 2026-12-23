@@ -125,7 +125,29 @@ public class HardwareHealthModuleTests
         var disk = Row(("DeviceId", "0"), ("FriendlyName", "HDD"), ("MediaType", (ushort)3), ("BusType", (ushort)11), ("HealthStatus", (ushort)0));
         var findings = await Detect(Context(disk, trimOutput: EnglishTrimOff));
 
-        Assert.Equal(FindingStatus.Info, Status(findings, "M11.trim"));
+        var trim = findings.Single(f => f.Id == "M11.trim");
+        Assert.Equal((FindingStatus.Info, "désactivé (DisableDeleteNotify = 1), sans effet : aucun SSD détecté"), (trim.Status, trim.Current));
+    }
+
+    /// <summary>Un disque dont Windows ne dit pas le type (contrôleur RAID, boîtier USB) peut être un SSD : ni « sans effet », ni alerte.</summary>
+    [Fact]
+    public async Task Trim_disabled_with_a_disk_of_unknown_kind_is_unknown_and_keeps_the_advice()
+    {
+        var hdd = Row(("DeviceId", "0"), ("FriendlyName", "HDD"), ("MediaType", (ushort)3), ("BusType", (ushort)11), ("HealthStatus", (ushort)0));
+        var raid = Row(("DeviceId", "1"), ("FriendlyName", "Volume"), ("MediaType", (ushort)0), ("BusType", (ushort)8), ("HealthStatus", (ushort)0));
+
+        async Task<Finding> Trim(string output, params Dictionary<string, object?>[] disks) =>
+            (await Detect(TestContext.Create(cim: BaseCim(hdd).Answer(HardwareHealthModule.DiskQuery, CimScopes.Storage, disks), commands: HardwareHealthModuleTests.Trim(output), files: Drive()))).Single(f => f.Id == "M11.trim");
+
+        // Le second essai : Windows ne rend aucun disque.
+        foreach (var trim in new[] { await Trim(EnglishTrimOff, hdd, raid), await Trim(EnglishTrimOff) })
+        {
+            Assert.Equal((FindingStatus.Unknown, null), (trim.Status, trim.Current));
+            Assert.StartsWith("Si ce PC a un SSD, réactivez TRIM.", trim.Advice, StringComparison.Ordinal);
+        }
+
+        Assert.Equal(FindingStatus.Ok, (await Trim(FrenchTrimOn, hdd, raid)).Status);
+        Assert.Equal(FindingStatus.Warning, (await Trim(EnglishTrimOff, raid, NvmeDisk())).Status);
     }
 
     /// <summary>Un second disque jamais préparé : « sain », et une information dit pourquoi l'Explorateur ne le montre pas.</summary>

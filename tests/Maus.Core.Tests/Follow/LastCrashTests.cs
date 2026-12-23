@@ -120,10 +120,12 @@ public class LastCrashTests
         Assert.Equal(CrashTool.CrashTimeline, crash.Tool);
     }
 
-    [Fact]
-    public void A_blue_screen_without_its_code_stays_a_blue_screen()
+    [Theory]
+    [InlineData(1001)]
+    [InlineData(1006)]
+    public void A_blue_screen_without_its_code_stays_a_blue_screen(int trace)
     {
-        var logs = Kernel(new FakeEventLogs(), DaysAgo(1)).Add(SystemLog, WindowsHealthModule.WerProvider, 1001, DaysAgo(1).AddMinutes(1), []);
+        var logs = Kernel(new FakeEventLogs(), DaysAgo(1)).Add(SystemLog, WindowsHealthModule.WerProvider, trace, DaysAgo(1).AddMinutes(1), []);
 
         var crash = LastCrash.Read(logs, Now)!;
 

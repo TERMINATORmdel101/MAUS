@@ -168,6 +168,7 @@ public static class Ui
 
     public static string SymptomsTitle => T("Que se passe-t-il ?");
 
+    public static string LastAuditOffline => T("Cet audit s'est fait sans aller sur Internet : les mises à jour de Windows en attente sont celles de la dernière recherche faite par Windows.");
     public static string LastAuditNotCurrent => T("Ce n'est pas l'état actuel de votre PC : relancez l'audit pour le voir, et pour le détail de chaque constat.");
 
     public static string GlanceTitle => T("Votre PC en un coup d'œil");

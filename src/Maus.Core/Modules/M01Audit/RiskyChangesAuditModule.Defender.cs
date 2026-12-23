@@ -239,7 +239,8 @@ public sealed partial class RiskyChangesAuditModule
                     T("Si cet antivirus expire ou si vous le désinstallez, relancez un audit : MAUS relira alors les exclusions de Microsoft Defender."));
             }
 
-            return preferences.AccessDenied || preferences.First is not null
+            // Un réglage peut masquer les exclusions même aux administrateurs : relancer MAUS avec ces droits n'y changerait alors rien.
+            return !context.IsElevated && (preferences.AccessDenied || preferences.First is not null)
                 ? ExclusionsCheck.AdminRequired()
                 : ExclusionsCheck.Unknown(T("Réglages de Microsoft Defender illisibles sur ce PC."));
         }

@@ -97,7 +97,17 @@ public sealed partial class WindowsHealthModule : IAuditModule
     private static string GeneralCategory => T("État général");
 
     internal static readonly int[] KernelPowerIds = [41];
-    internal static readonly int[] WerIds = [1001];
+
+    /// <summary>
+    /// Redémarrage après un écran bleu. Le code d'arrêt est en premier paramètre pour 1001, « Un vidage a été enregistré », et 1000, « L'intégralité
+    /// du vidage n'a pas été enregistrée » ; 1006, « Aucun vidage mémoire n'a été enregistré », n'en porte aucun (texte et paramètres de Windows 11,
+    /// werfault.exe, le fichier de messages de cette source, lu le 23/12/2026). Le français dit seulement « après une erreur » pour 1006 ; l'anglais
+    /// commence les trois par « The computer has rebooted from a bugcheck » (copies du texte de ce fichier, lues le 23/12/2026 : celui de Windows 7,
+    /// https://github.com/Belarus/OmegaT-Windows, et celui de Windows 11, https://detection-wiki-dev.pages.dev/microsoft-windows-wer-systemerrorreporting/).
+    /// </summary>
+    internal static readonly int[] WerIds = [1001, WerPartialDumpId, WerNoDumpId];
+    private const int WerPartialDumpId = 1000;
+    private const int WerNoDumpId = 1006;
 
     /// <summary>
     /// 46 : l'enregistrement des plantages n'a pas pu être préparé (https://learn.microsoft.com/troubleshoot/windows-client/performance/event-id-41-restart).
@@ -338,13 +348,14 @@ public sealed partial class WindowsHealthModule : IAuditModule
                 Expected = T("aucun"),
                 Explanation = BlueScreenExplanation
                     + (maybeMissed ? T(" Windows a aussi noté qu'il n'a pas pu préparer ou écrire l'enregistrement d'un plantage : un écran bleu a pu avoir lieu sans laisser son code.") : string.Empty),
-                Advice = maybeMissed ? T("Pour qu'un prochain écran bleu laisse son code, vérifiez que le fichier d'échange est actif sur le disque système : voyez le constat « Fichier d'échange » du Module 1.") : null,
+                Advice = maybeMissed ? RecordNextCrash : null,
             };
         }
 
         var severity = crashes.BlueScreens >= BlueScreensProblem ? Severity.High : Severity.Medium;
         var current = T("{0} en {1} jours", Plural(crashes.BlueScreens, T("écran bleu"), T("écrans bleus")), LookbackDays);
-        if (crashes.LatestCode is { } code)
+        // Un écran bleu plus récent n'a pas laissé de code : celui-ci n'est pas « le dernier ».
+        if (crashes.LatestCode is { } code && !crashes.WithoutCode.Any(time => time > crashes.LatestTime))
         {
             current += T(", dernier le {0} : code {1}", FormatDate(crashes.LatestTime), HealthParsers.DescribeBugcheck(code));
         }
@@ -368,6 +379,22 @@ public sealed partial class WindowsHealthModule : IAuditModule
         {
             advice.Add(T("Le fichier de vidage n'a pas pu être écrit : vérifiez que le fichier d'échange est actif sur le disque système."));
         }
+        else if (crashes.WithoutCode.Count > 0)
+        {
+            advice.Add(RecordNextCrash);
+        }
+
+        var explanation = BlueScreenExplanation;
+        if (crashes.Recent.Count > 0)
+        {
+            explanation += T(" Derniers écrans bleus : {0}.", string.Join(ListSeparator, crashes.Recent.Select(DescribeCrash)));
+        }
+
+        if (crashes.WithoutCode.Count > 0)
+        {
+            explanation += T(" Écrans bleus notés par Windows sans leur code : {0}.",
+                string.Join(ListSeparator, crashes.WithoutCode.OrderDescending().Take(CrashSummary.RecentShown).Select(time => time.ToString("g", Culture))));
+        }
 
         return new Finding
         {
@@ -378,9 +405,7 @@ public sealed partial class WindowsHealthModule : IAuditModule
             Severity = severity,
             Current = current,
             Expected = T("aucun"),
-            Explanation = crashes.Recent.Count == 0
-                ? BlueScreenExplanation
-                : BlueScreenExplanation + T(" Derniers écrans bleus : {0}.", string.Join(ListSeparator, crashes.Recent.Select(DescribeCrash))),
+            Explanation = explanation,
             Advice = string.Join(' ', advice),
         };
     }
@@ -395,6 +420,8 @@ public sealed partial class WindowsHealthModule : IAuditModule
 
     private static string BlueScreenExplanation => T("Un écran bleu est un arrêt d'urgence de Windows face à une erreur grave, le plus souvent causée par un pilote "
         + "ou par un matériel instable. Windows note son code d'erreur, qui oriente la recherche de la cause.");
+
+    private static string RecordNextCrash => T("Pour qu'un prochain écran bleu laisse son code, vérifiez que le fichier d'échange est actif sur le disque système : voyez le constat « Fichier d'échange » du Module 1.");
 
     /// <summary>Appui long sur le bouton d'alimentation, noté par Windows avec l'arrêt.</summary>
     private static bool IsForced(EventRecordInfo shutdown) => HealthParsers.IsNonZero(shutdown.Data.GetValueOrDefault("PowerButtonTimestamp"));
@@ -870,7 +897,7 @@ public sealed partial class WindowsHealthModule : IAuditModule
             return Finding.Unknown(
                 id,
                 title,
-                T("Aucun indice de fiabilité calculé depuis {0} jours : Windows est peut-être installé depuis peu.", ReliabilityLookbackDays),
+                T("Windows ne donne aucun indice de fiabilité pour les {0} derniers jours.", ReliabilityLookbackDays),
                 GeneralCategory);
         }
 
@@ -1066,10 +1093,11 @@ public sealed partial class WindowsHealthModule : IAuditModule
     /// <summary>Taille en Go dans la langue de MAUS (« 12,5 Go », « 12.5 GB »).</summary>
     private static string FormatGigabytes(long bytes) => T("{0:0.0} Go", bytes / 1024d / 1024 / 1024);
 
-    /// <summary>Écrans bleus des 30 derniers jours, d'après Kernel-Power 41 (code non nul) et WER 1001.</summary>
-    private sealed record CrashSummary(int BlueScreens, long? LatestCode, DateTime LatestTime, IReadOnlyList<(DateTime Time, long Code, string? Parameters)> Recent)
+    /// <summary>Écrans bleus des 30 derniers jours, d'après Kernel-Power 41 (code non nul) et WER 1001, 1000 ou 1006.</summary>
+    /// <param name="WithoutCode">Heures des écrans bleus dont la seule trace est un 1006, sans code ; ils sont dans <paramref name="BlueScreens"/>.</param>
+    private sealed record CrashSummary(int BlueScreens, long? LatestCode, DateTime LatestTime, IReadOnlyList<(DateTime Time, long Code, string? Parameters)> Recent, IReadOnlyList<DateTime> WithoutCode)
     {
-        private const int RecentShown = 5;
+        internal const int RecentShown = 5;
 
         public static bool HasBugcheck(EventRecordInfo e) =>
             HealthParsers.ParseBugcheckCode(e.Data.GetValueOrDefault("BugcheckCode")) is > 0;
@@ -1080,12 +1108,24 @@ public sealed partial class WindowsHealthModule : IAuditModule
                 .Where(HasBugcheck)
                 .Select(e => (e.TimeCreated, Code: HealthParsers.ParseBugcheckCode(e.Data.GetValueOrDefault("BugcheckCode"))))
                 .ToList();
-            var fromWer = wer.Events
+
+            // Un même plantage n'a qu'un des deux textes ; s'ils se suivaient pourtant, il ne compterait qu'une fois, comme sur la ligne du temps.
+            var withDump = wer.Events.Where(e => e.Id != WerNoDumpId).ToList();
+            var werEvents = withDump
+                .Where(e => e.Id != WerPartialDumpId || !withDump.Exists(full => full.Id != WerPartialDumpId && IsSameCrash(full.TimeCreated, e.TimeCreated)))
+                .ToList();
+            var fromWer = werEvents
                 .Select(e => (e.TimeCreated, Code: HealthParsers.ParseBugcheckCode(e.Data.GetValueOrDefault("param1"))))
                 .ToList();
 
             // Un même plantage laisse souvent les deux traces : on retient le plus grand des deux décomptes.
             var count = Math.Max(fromKernel.Count, fromWer.Count);
+
+            // 1006 : un écran bleu de plus, sauf si une autre trace du même plantage le compte déjà.
+            var withoutCode = wer.Events
+                .Where(e => e.Id == WerNoDumpId && !fromWer.Concat(fromKernel).Any(other => IsSameCrash(other.TimeCreated, e.TimeCreated)))
+                .Select(e => e.TimeCreated)
+                .ToList();
             var latest = fromWer.Concat(fromKernel)
                 .Where(c => c.Code is > 0)
                 .OrderByDescending(c => c.TimeCreated)
@@ -1093,7 +1133,7 @@ public sealed partial class WindowsHealthModule : IAuditModule
 
             // Les derniers plantages : ceux de WER (avec les quatre paramètres) s'il y en a, sinon ceux de Kernel-Power.
             var recent = (fromWer.Count > 0
-                    ? wer.Events.Select(e => (e.TimeCreated, Code: HealthParsers.ParseBugcheckCode(e.Data.GetValueOrDefault("param1")),
+                    ? werEvents.Select(e => (e.TimeCreated, Code: HealthParsers.ParseBugcheckCode(e.Data.GetValueOrDefault("param1")),
                         Parameters: HealthParsers.ParseBugcheckParameters(e.Data.GetValueOrDefault("param1"))))
                     : fromKernel.Select(c => (c.TimeCreated, c.Code, Parameters: (string?)null)))
                 .Where(c => c.Code is > 0)
@@ -1101,7 +1141,9 @@ public sealed partial class WindowsHealthModule : IAuditModule
                 .Take(RecentShown)
                 .Select(c => (c.TimeCreated, c.Code!.Value, c.Parameters))
                 .ToList();
-            return new CrashSummary(count, latest.Code, latest.TimeCreated, recent);
+            return new CrashSummary(count + withoutCode.Count, latest.Code, latest.TimeCreated, recent, withoutCode);
         }
+
+        private static bool IsSameCrash(DateTime one, DateTime other) => (one - other).Duration() <= Follow.CrashTimelineReader.SameCrash;
     }
 }

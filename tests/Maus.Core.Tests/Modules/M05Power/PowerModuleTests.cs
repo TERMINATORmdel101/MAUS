@@ -406,6 +406,17 @@ public class PowerModuleTests
         Assert.Equal(current, Get(findings, "M05.x3d-optimizer").Current);
     }
 
+    /// <summary>Service inscrit au registre mais que Windows ne montre pas : il n'est pas dit absent, et rien n'est à installer.</summary>
+    [Fact]
+    public async Task X3D_service_hidden_by_windows_is_unknown_not_absent()
+    {
+        var registry = new FakeRegistry().EnsureKey(RegistryHive.LocalMachine, @"SYSTEM\CurrentControlSet\Services\amd3dvcacheSvc");
+
+        var service = Get(await Run(new FakePowerPlatform { ActiveScheme = PowerSchemes.Balanced }, X3DDesktop, registry: registry), "M05.x3d-optimizer");
+
+        Assert.Equal((FindingStatus.Unknown, null, null), (service.Status, service.Current, service.Advice));
+    }
+
     [Fact]
     public async Task X3D_service_query_denied_is_admin_required()
     {
@@ -1081,6 +1092,26 @@ public class PowerModuleTests
         Assert.Equal("M05", module.Id);
         Assert.Equal("Alimentation", module.Title);
         Assert.Equal(50, module.Order);
+    }
+
+    [Theory]
+    [InlineData(true, "non comptés en veille moderne")]
+    [InlineData(false, "0 réveil(s) ces 30 derniers jours")]
+    public async Task Wakes_are_counted_only_with_classic_sleep(bool modernStandby, string expected)
+    {
+        var platform = new FakePowerPlatform { ActiveScheme = PowerSchemes.Balanced, Capabilities = FakePowerPlatform.Caps(aoAc: modernStandby, s3: !modernStandby) };
+
+        Assert.Equal(expected, Get(await Run(platform), WakeReport.Id).Current);
+    }
+
+    /// <summary>Type de veille non lu et aucun réveil noté : « 0 réveil » n'est pas affirmé, comme le constat voisin sur la veille moderne.</summary>
+    [Fact]
+    public async Task Wakes_are_not_said_zero_when_the_kind_of_sleep_is_unknown()
+    {
+        var findings = await Run(new FakePowerPlatform { ActiveScheme = PowerSchemes.Balanced, Capabilities = null });
+
+        Assert.Equal(FindingStatus.Unknown, Get(findings, "M05.modern-standby").Status);
+        Assert.Equal((FindingStatus.Unknown, null), (Get(findings, WakeReport.Id).Status, Get(findings, WakeReport.Id).Current));
     }
 
     private static Task<IReadOnlyList<Finding>> Run(

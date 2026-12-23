@@ -69,6 +69,29 @@ public class WindowsHealthModuleTests
         Assert.DoesNotContain("Paul", recent.Explanation, StringComparison.OrdinalIgnoreCase);
     }
 
+    /// <summary>Une liste de correctifs vide n'est pas « 0 correctif », et un correctif sans date lisible peut être récent.</summary>
+    [Fact]
+    public async Task Hotfixes_that_windows_does_not_give_or_date_are_never_counted_as_zero()
+    {
+        static Dictionary<string, object?> Fix(string id, string? date) => new() { ["HotFixID"] = id, ["InstalledOn"] = date };
+        static async Task<Finding> Events(params Dictionary<string, object?>[] rows) =>
+            Get(await Detect(cim: HealthyCim().Answer(Maus.Core.Modules.M03Updates.WindowsUpdateModule.QfeQuery, rows)), "M02.recent-events");
+        static async Task<string?> Recent(params Dictionary<string, object?>[] rows) => (await Events(rows)).Current;
+
+        Assert.EndsWith("correctifs : Windows n'en donne aucun", await Recent(), StringComparison.Ordinal);
+        Assert.EndsWith("correctifs installés : 0, correctifs sans date lisible : 1", await Recent(Fix("KB1", "1/5/2026"), Fix("KB2", "le 3")), StringComparison.Ordinal);
+        Assert.EndsWith("correctifs installés : 0", await Recent(Fix("KB1", "1/5/2026"), Fix("KB1", null)), StringComparison.Ordinal);
+
+        // Un correctif récent bien daté ne cache pas celui dont la date ne se lit pas ; « Constaté » garde son texte.
+        var day = DaysAgo(4).ToString("M/d/yyyy", System.Globalization.CultureInfo.InvariantCulture);
+        var dated = await Events(Fix("KB1", day));
+        var mixed = await Events(Fix("KB1", day), Fix("KB2", "le 3"));
+        Assert.EndsWith("correctifs installés : 1", mixed.Current, StringComparison.Ordinal);
+        Assert.Equal(dated.Current, mixed.Current);
+        Assert.Contains("Correctifs dont la date manque ou ne se lit pas : 1. Ils peuvent être récents.", mixed.Explanation, StringComparison.Ordinal);
+        Assert.DoesNotContain("ne se lit pas", dated.Explanation, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task Recent_events_count_like_the_neighbouring_findings_and_never_show_zero_for_an_unreadable_log()
     {
@@ -497,6 +520,65 @@ public class WindowsHealthModuleTests
         Assert.Equal(doubtful, screens.Advice?.Contains("« Fichier d'échange » du Module 1", StringComparison.Ordinal) == true);
     }
 
+    /// <summary>1000 : écran bleu dont le vidage est incomplet, avec le même code que 1001. Un plantage qui laisserait les deux ne compte qu'une fois.</summary>
+    [Fact]
+    public async Task A_blue_screen_with_an_incomplete_dump_is_counted_once()
+    {
+        static FakeEventLogs Wer(FakeEventLogs logs, int id, DateTime at) =>
+            logs.Add(SystemLog, WindowsHealthModule.WerProvider, id, at, new() { ["param1"] = "0x0000003b (0x1, 0x2, 0x3, 0x4)" });
+
+        var alone = Get(await Detect(Wer(new FakeEventLogs(), 1000, DaysAgo(2))), "M02.bluescreens");
+        var twice = Get(await Detect(Wer(Wer(new FakeEventLogs(), 1000, DaysAgo(2)), 1001, DaysAgo(2).AddMinutes(1))), "M02.bluescreens");
+        var two = Get(await Detect(Wer(Wer(new FakeEventLogs(), 1000, DaysAgo(2)), 1001, DaysAgo(5))), "M02.bluescreens");
+
+        Assert.Equal(FindingStatus.Warning, alone.Status);
+        Assert.StartsWith("1 écran bleu en 30 jours", alone.Current, StringComparison.Ordinal);
+        Assert.Contains("0x0000003B (SYSTEM_SERVICE_EXCEPTION)", alone.Current, StringComparison.Ordinal);
+        Assert.Equal(alone.Explanation, twice.Explanation.Replace(DaysAgo(2).AddMinutes(1).ToString("g", Maus.Core.Localization.Texts.Culture), DaysAgo(2).ToString("g", Maus.Core.Localization.Texts.Culture), StringComparison.Ordinal));
+        Assert.StartsWith("1 écran bleu en 30 jours", twice.Current, StringComparison.Ordinal);
+        Assert.StartsWith("2 écrans bleus en 30 jours", two.Current, StringComparison.Ordinal);
+    }
+
+    /// <summary>1006 : écran bleu dont Windows n'a rien enregistré, ni vidage ni code. Il compte, et sa date est donnée.</summary>
+    [Fact]
+    public async Task A_blue_screen_without_any_dump_is_counted_without_a_code()
+    {
+        var logs = new FakeEventLogs()
+            .Add(SystemLog, WindowsHealthModule.WerProvider, 1006, DaysAgo(2))
+            .Add(SystemLog, WindowsHealthModule.KernelPowerProvider, 41, DaysAgo(2), new() { ["BugcheckCode"] = "0", ["PowerButtonTimestamp"] = "0" });
+
+        var findings = await Detect(logs);
+        var screens = Get(findings, "M02.bluescreens");
+
+        Assert.Equal((FindingStatus.Warning, "1 écran bleu en 30 jours"), (screens.Status, screens.Current));
+        Assert.Contains($"Écrans bleus notés par Windows sans leur code : {DaysAgo(2).ToString("g", Maus.Core.Localization.Texts.Culture)}.", screens.Explanation, StringComparison.Ordinal);
+        Assert.Contains("laisse son code", screens.Advice, StringComparison.Ordinal);
+        Assert.Contains("écrans bleus : 1", Get(findings, "M02.recent-events").Current, StringComparison.Ordinal);
+    }
+
+    /// <summary>1006 près d'une trace avec un code : le même écran bleu. Loin d'elle : un autre, et le code connu n'est plus celui « du dernier ».</summary>
+    [Theory]
+    [InlineData(41)]
+    [InlineData(1000)]
+    [InlineData(1001)]
+    public async Task A_blue_screen_without_any_dump_is_counted_once(int trace)
+    {
+        async Task<Finding> Screens(DateTime withoutDump) => Get(await Detect(new FakeEventLogs()
+            .Add(SystemLog, trace == 41 ? WindowsHealthModule.KernelPowerProvider : WindowsHealthModule.WerProvider, trace, DaysAgo(5),
+                trace == 41 ? new() { ["BugcheckCode"] = "59" } : new() { ["param1"] = "0x0000003b (0x1, 0x2, 0x3, 0x4)" })
+            .Add(SystemLog, WindowsHealthModule.WerProvider, 1006, withoutDump)), "M02.bluescreens");
+
+        var same = await Screens(DaysAgo(5).AddMinutes(1));
+        var older = await Screens(DaysAgo(9));
+        var newer = await Screens(DaysAgo(2));
+
+        Assert.StartsWith("1 écran bleu en 30 jours, dernier le", same.Current, StringComparison.Ordinal);
+        Assert.DoesNotContain("sans leur code", same.Explanation, StringComparison.Ordinal);
+        Assert.StartsWith("2 écrans bleus en 30 jours, dernier le", older.Current, StringComparison.Ordinal);
+        Assert.Equal("2 écrans bleus en 30 jours", newer.Current);
+        Assert.Contains("0x0000003B", newer.Explanation, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task A_dump_that_could_not_be_written_completes_the_advice_without_changing_what_was_found()
     {
@@ -836,7 +918,9 @@ public class WindowsHealthModuleTests
         var unavailable = HealthyCim().Throw(WindowsHealthModule.ReliabilityQuery(Now), new DataSourceUnavailableException("absent"));
         var denied = HealthyCim().Throw(WindowsHealthModule.ReliabilityQuery(Now), new MausAccessDeniedException("refusé"));
 
-        Assert.Equal(FindingStatus.Unknown, Get(await Detect(cim: empty), "M02.reliability-index").Status);
+        var none = Get(await Detect(cim: empty), "M02.reliability-index");
+        Assert.Equal(FindingStatus.Unknown, none.Status);
+        Assert.Equal("Windows ne donne aucun indice de fiabilité pour les 7 derniers jours.", none.Explanation);
         Assert.Equal(FindingStatus.Unknown, Get(await Detect(cim: unavailable), "M02.reliability-index").Status);
         Assert.Equal(FindingStatus.Unknown, Get(await Detect(cim: denied), "M02.reliability-index").Status);
     }

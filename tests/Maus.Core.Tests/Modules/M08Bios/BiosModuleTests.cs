@@ -285,6 +285,21 @@ public class BiosModuleTests
         Assert.Contains("événement 1796", (await Journal(Events((eventId, 10), (1796, 12)))).Current, StringComparison.Ordinal);
     }
 
+    /// <summary>« Aucun événement depuis 180 jours » : l'explication dit depuis quand le journal garde des traces, s'il est plus court.</summary>
+    [Fact]
+    public async Task No_secure_boot_event_says_how_far_back_the_log_goes()
+    {
+        async Task<Finding> From(DateTime? oldest) => Single(await Detect(Context(MsiDesktop, events: new FakeEventLogs { Oldest = oldest })), "M08.secure-boot-events");
+
+        var unknown = await From(null);
+        var recent = await From(new DateTime(2026, 9, 1));
+
+        Assert.StartsWith("aucun événement", recent.Current, StringComparison.Ordinal);
+        Assert.Equal((unknown.Status, unknown.Current), (recent.Status, recent.Current));
+        Assert.EndsWith("que depuis le 01/09/2026 : rien ne peut en être dit pour les jours d'avant.", recent.Explanation, StringComparison.Ordinal);
+        Assert.Equal(unknown.Explanation, (await From(new DateTime(2025, 1, 1))).Explanation);
+    }
+
     private static FakeEventLogs Events(params (int Id, int Day)[] events) =>
         events.Aggregate(new FakeEventLogs(), (logs, e) => logs.Add("System", BiosModule.TpmWmiProvider, e.Id, new DateTime(2026, 9, e.Day)));
 

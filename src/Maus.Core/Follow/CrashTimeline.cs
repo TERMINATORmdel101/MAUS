@@ -202,7 +202,7 @@ public sealed record CrashTimeline(IReadOnlyList<CrashTimelineLine> Lines, IRead
 }
 
 /// <summary>
-/// Lit la ligne du temps : écrans bleus, bouton d'alimentation et arrêts non expliqués (journal Système : Kernel-Power 41, WER 1001,
+/// Lit la ligne du temps : écrans bleus, bouton d'alimentation et arrêts non expliqués (journal Système : Kernel-Power 41, WER 1000, 1001 et 1006,
 /// EventLog 6008), arrêts et redémarrages demandés (User32 1074), mises à jour et pilotes (journal Système : WindowsUpdateClient 19 ;
 /// correctifs de <c>Win32_QuickFixEngineering</c>), corrections de MAUS (journal des corrections). Identifiants vérifiés sur Microsoft
 /// Learn (« Troubleshoot unexpected reboots using system event logs ») et, avec les champs de l'événement 1074, sur le PC du porteur le
@@ -232,7 +232,7 @@ public static partial class CrashTimelineReader
     /// Un plantage laisse jusqu'à trois traces écrites au redémarrage : elles font une seule ligne. Ce n'est pas un seuil de santé,
     /// seulement l'écart admis entre ces traces ; deux plantages rapprochés restent deux lignes, car un même identifiant ouvre une nouvelle ligne.
     /// </summary>
-    private static readonly TimeSpan SameCrash = TimeSpan.FromMinutes(10);
+    internal static readonly TimeSpan SameCrash = TimeSpan.FromMinutes(10);
 
     public static CrashTimeline Read(IEventLogReader logs, ICimReader cim, CrashTimelineJournal journal, DateTimeOffset now)
     {
@@ -260,8 +260,8 @@ public static partial class CrashTimelineReader
         // Un correctif déjà nommé par Windows Update ne fait pas une seconde ligne, moins précise : la première garde son numéro.
         var fixes = RecentEvents.ReadFixes(cim, DateOnly.FromDateTime(local));
         var updateLines = Installed(updates.Where(t => !IsDriver(t.Title)), CrashTimelineKind.Update)
-            .ConvertAll(line => line with { HotFix = fixes?.Find(fix => Names(line.What, fix.Id)).Id });
-        var fixLines = (fixes ?? [])
+            .ConvertAll(line => line with { HotFix = fixes?.Recent.Find(fix => Names(line.What, fix.Id)).Id });
+        var fixLines = (fixes?.Recent ?? [])
             .Where(fix => !titles.Exists(t => Names(t.Title, fix.Id)))
             .Select(fix => new CrashTimelineLine(fix.Date.ToDateTime(TimeOnly.MinValue), false, CrashTimelineKind.Update, T("Correctif de Windows installé : {0}", fix.Id)))
             .ToList();
@@ -269,14 +269,17 @@ public static partial class CrashTimelineReader
         var mausLines = MausFixes(journal, since);
 
         var updateCount = updateLines.Count + fixLines.Count;
-        var updateState = fixes is null && State(updateCount, installed) is CrashTimelineState.Found or CrashTimelineState.None
+
+        // Aucun correctif donné par Windows, ou rien de récent mais des dates illisibles : « aucun trouvé » ne serait pas prouvé.
+        var fixesUnsure = fixes is null or { NoneGiven: true } || (updateCount == 0 && fixes.Undated > 0);
+        var updateState = fixesUnsure && State(updateCount, installed) is CrashTimelineState.Found or CrashTimelineState.None
             ? CrashTimelineState.NotRead
             : State(updateCount, installed);
         CrashTimelineSection[] sections =
         [
             new(T("Écrans bleus, bouton et arrêts non expliqués"), State(crashes.Count, crashLogs), crashes.Count, crashLogs.Any(q => q.Truncated), FirstError(crashLogs)),
             new(T("Arrêts et redémarrages demandés"), State(requestLines.Count, requests), requestLines.Count, requests.Truncated, FirstError(requests)),
-            new(T("Mises à jour installées"), updateState, updateCount, installed.Truncated, UpdateNote(installed, routine)),
+            new(T("Mises à jour installées"), updateState, updateCount, installed.Truncated, UpdateNote(installed, routine, fixes)),
             new(T("Pilotes installés par Windows Update"), State(driverLines.Count, installed), driverLines.Count, installed.Truncated, FirstError(installed)),
             MausSection(journal, mausLines.Count, since),
         ];
@@ -354,12 +357,17 @@ public static partial class CrashTimelineReader
 
     private static string? FirstError(params SystemLogQuery[] queries) => queries.FirstOrDefault(q => q.Error is not null)?.Error;
 
-    private static string? UpdateNote(SystemLogQuery installed, int routine)
+    private static string? UpdateNote(SystemLogQuery installed, int routine, WindowsFixes? fixes)
     {
         var notes = new List<string>();
         if (installed.Error is { } error)
         {
             notes.Add(error);
+        }
+
+        if (fixes?.UndatedNote is { } undated)
+        {
+            notes.Add(undated);
         }
 
         if (routine > 0)
@@ -392,18 +400,16 @@ public static partial class CrashTimelineReader
     {
         var when = traces[0].TimeCreated;
         var kernel = traces.Find(e => e.Id == WindowsHealthModule.KernelPowerIds[0]);
-        var wer = traces.Find(e => e.Id == WindowsHealthModule.WerIds[0]);
-        var code = new[]
-        {
-            HealthParsers.ParseBugcheckCode(wer?.Data.GetValueOrDefault("param1")),
-            HealthParsers.ParseBugcheckCode(kernel?.Data.GetValueOrDefault("BugcheckCode")),
-        }.FirstOrDefault(c => c is > 0);
+        var wer = traces.FindAll(e => WindowsHealthModule.WerIds.Contains(e.Id));
+        var code = wer.Select(e => HealthParsers.ParseBugcheckCode(e.Data.GetValueOrDefault("param1")))
+            .Append(HealthParsers.ParseBugcheckCode(kernel?.Data.GetValueOrDefault("BugcheckCode")))
+            .FirstOrDefault(c => c is > 0);
         if (code is { } known)
         {
             return new CrashTimelineLine(when, true, CrashTimelineKind.BlueScreen, T("Code d'arrêt {0}", HealthParsers.DescribeBugcheckInFull(known))) { StopCode = known };
         }
 
-        if (wer is not null)
+        if (wer.Count > 0)
         {
             return new CrashTimelineLine(when, true, CrashTimelineKind.BlueScreen, T("Code d'arrêt illisible"));
         }

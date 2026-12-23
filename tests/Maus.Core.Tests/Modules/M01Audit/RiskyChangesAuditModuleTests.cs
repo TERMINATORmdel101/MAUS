@@ -1,6 +1,7 @@
 using Maus.Core.Engine;
 using Maus.Core.Modules.M01Audit;
 using Maus.Core.Platform;
+using Maus.Core.Preferences;
 using Microsoft.Win32;
 
 namespace Maus.Core.Tests.Modules.M01Audit;
@@ -38,7 +39,7 @@ public class RiskyChangesAuditModuleTests
             .Set(Hklm, @"SYSTEM\CurrentControlSet\Control\Terminal Server", "fDenyTSConnections", 0)
             .Set(Hklm, M01Pc.Winlogon, "AutoAdminLogon", "1")
             .Set(Hklm, M01Pc.Winlogon, "DefaultPassword", "secret-de-test");
-        pc.Cim.Answer(RiskyChangesAuditModule.Smb1Query, new Dictionary<string, object?> { ["InstallState"] = 1u });
+        pc.Cim.Answer(RiskyChangesAuditModule.Smb1Query, new Dictionary<string, object?> { ["Name"] = "SMB1Protocol", ["InstallState"] = 1u });
 
         var findings = await pc.RunAsync();
 
@@ -503,7 +504,7 @@ public class RiskyChangesAuditModuleTests
     [Fact]
     public async Task Denied_defender_and_security_center_give_admin_required()
     {
-        var pc = new M01Pc();
+        var pc = new M01Pc { Elevated = false };
         pc.Cim
             .Throw(RiskyChangesAuditModule.DefenderStatusQuery, new MausAccessDeniedException("refusé"), CimScopes.Defender)
             .Throw(RiskyChangesAuditModule.DefenderPreferenceQuery, new MausAccessDeniedException("refusé"), CimScopes.Defender)
@@ -517,6 +518,33 @@ public class RiskyChangesAuditModuleTests
             Assert.Equal(FindingStatus.Unknown, finding.Status);
             Assert.Contains("administrateur", finding.Explanation, StringComparison.Ordinal);
         }
+    }
+
+    /// <summary>Exclusions refusées ou masquées : les droits administrateur ne sont demandés que s'ils manquent.</summary>
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task Unreadable_exclusions_ask_for_administrator_rights_only_without_them(bool elevated, bool refused)
+    {
+        var pc = new M01Pc { Elevated = elevated };
+        if (refused)
+        {
+            pc.Cim.Throw(RiskyChangesAuditModule.DefenderPreferenceQuery, new MausAccessDeniedException("refusé"), CimScopes.Defender);
+        }
+        else
+        {
+            pc.Cim.Answer(RiskyChangesAuditModule.DefenderPreferenceQuery, CimScopes.Defender, new Dictionary<string, object?>
+            {
+                ["ExclusionPath"] = HiddenExclusions,
+            });
+        }
+
+        var finding = await pc.RunAsync("M01.defender-exclusions");
+
+        Assert.Equal(FindingStatus.Unknown, finding.Status);
+        Assert.Equal(elevated ? "Réglages de Microsoft Defender illisibles sur ce PC." : Finding.AdminRequired("a", "a").Explanation, finding.Explanation);
     }
 
     [Fact]
@@ -885,7 +913,13 @@ public class RiskyChangesAuditModuleTests
 
         var elevatedEmpty = new M01Pc();
         elevatedEmpty.SetUpdateTasks();
-        Assert.Equal(FindingStatus.Warning, (await elevatedEmpty.RunAsync("M01.wu-tasks")).Status);
+        elevatedEmpty.Cim.Answer(RiskyChangesAuditModule.AllTasksQuery, CimScopes.TaskScheduler, new Dictionary<string, object?> { ["TaskName"] = "ScheduledDefrag" });
+        Assert.Equal((FindingStatus.Warning, "aucune tâche trouvée"), await StateAsync(elevatedEmpty));
+
+        // Aucune tâche nulle part : Windows n'a pas répondu, rien ne dit que ce dossier est vide.
+        var silent = new M01Pc();
+        silent.SetUpdateTasks();
+        Assert.Equal((FindingStatus.Unknown, null), await StateAsync(silent));
 
         var denied = new M01Pc();
         denied.Cim.Throw(RiskyChangesAuditModule.UpdateTasksQuery, new MausAccessDeniedException("refusé"), CimScopes.TaskScheduler);
@@ -894,6 +928,45 @@ public class RiskyChangesAuditModuleTests
         var missing = new M01Pc();
         missing.Cim.Throw(RiskyChangesAuditModule.UpdateTasksQuery, new DataSourceUnavailableException("absent"), CimScopes.TaskScheduler);
         Assert.Equal(FindingStatus.Unknown, (await missing.RunAsync("M01.wu-tasks")).Status);
+    }
+
+    private static async Task<(FindingStatus Status, string? Current)> StateAsync(M01Pc pc)
+    {
+        var finding = await pc.RunAsync("M01.wu-tasks");
+        return (finding.Status, finding.Current);
+    }
+
+    /// <summary>Sans droits, la liste peut être partielle : seule une tâche de recherche lue désactivée permet de conclure.</summary>
+    [Fact]
+    public async Task Update_tasks_read_without_rights_are_never_called_good()
+    {
+        var active = new M01Pc { Elevated = false };
+        Assert.Equal((FindingStatus.Unknown, null), await StateAsync(active));
+
+        var others = new M01Pc { Elevated = false };
+        others.SetUpdateTasks(("Report policies", false));
+        Assert.Equal((FindingStatus.Unknown, null), await StateAsync(others));
+
+        var scan = new M01Pc { Elevated = false };
+        scan.SetUpdateTasks(("Schedule Scan", false), ("USO_UxBroker", true));
+        Assert.Equal((FindingStatus.Warning, "désactivée(s) : Schedule Scan"), await StateAsync(scan));
+        Assert.Null((await scan.RunAsync("M01.wu-tasks")).FormerCurrent);
+    }
+
+    /// <summary>« Toutes désactivées » demande la liste entière, donc les droits ; une marque « voulu » posée sur ce texte vaut toujours.</summary>
+    [Theory]
+    [InlineData(true, "1 tâche(s), toutes désactivées", null)]
+    [InlineData(false, "désactivée(s) : Schedule Scan", "1 tâche(s), toutes désactivées")]
+    public async Task All_update_tasks_are_called_disabled_only_with_rights(bool elevated, string current, string? former)
+    {
+        var pc = new M01Pc { Elevated = elevated };
+        pc.SetUpdateTasks(("Schedule Scan", false));
+
+        var finding = await pc.RunAsync("M01.wu-tasks");
+
+        Assert.Equal((FindingStatus.Warning, current, former), (finding.Status, finding.Current, finding.FormerCurrent));
+        var marked = UserPreferences.Default.Acknowledge(finding with { Current = "1 tâche(s), toutes désactivées", FormerCurrent = null }, DateTimeOffset.UnixEpoch);
+        Assert.NotNull(marked.AcknowledgementFor(finding));
     }
 
     [Fact]
@@ -1842,7 +1915,7 @@ public class RiskyChangesAuditModuleTests
         Assert.Equal(!clue, finding.Current!.StartsWith("aucun indice (WinRE", StringComparison.Ordinal));
     }
 
-    /// <summary>1 activé, 2 désactivé, 3 absent, 4 inconnu ; aucune ligne : le composant n'existe pas dans cette édition.</summary>
+    /// <summary>1 activé, 2 désactivé, 3 absent, 4 inconnu ; composant hors de la liste : il n'existe pas dans cette édition ; liste vide : pas de réponse.</summary>
     [Theory]
     [InlineData(1, FindingStatus.Warning)]
     [InlineData(2, FindingStatus.Ok)]
@@ -1855,8 +1928,11 @@ public class RiskyChangesAuditModuleTests
         pc.Cim.Answer(RiskyChangesAuditModule.Smb1Query, new Dictionary<string, object?> { ["Name"] = "SMB1Protocol", ["InstallState"] = state is { } value ? (uint)value : null });
         Assert.Equal(expected, (await pc.RunAsync("M01.smb1")).Status);
 
-        pc.Cim.Answer(RiskyChangesAuditModule.Smb1Query);
+        pc.Cim.Answer(RiskyChangesAuditModule.Smb1Query, new Dictionary<string, object?> { ["Name"] = "TFTP", ["InstallState"] = 2u });
         Assert.Equal(FindingStatus.Ok, (await pc.RunAsync("M01.smb1")).Status);
+
+        pc.Cim.Answer(RiskyChangesAuditModule.Smb1Query);
+        Assert.Equal(FindingStatus.Unknown, (await pc.RunAsync("M01.smb1")).Status);
     }
 
     /// <summary>Le conseil offre de réactiver ce que MAUS sait réactiver, et rien d'autre : ni un service absent, ni UCPD.</summary>

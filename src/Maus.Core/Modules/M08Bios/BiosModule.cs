@@ -739,7 +739,8 @@ public sealed class BiosModule : IAuditModule
             }, false);
         }
 
-        return (new Finding
+        // Rien trouvé ne vaut que pour les jours gardés par le journal, souvent plus court que cette période.
+        return (M02Repair.SystemLogCoverage.Read(context.EventLogs, context.Now.LocalDateTime).Qualify(new Finding
         {
             Id = id,
             Title = title,
@@ -748,7 +749,7 @@ public sealed class BiosModule : IAuditModule
             Current = T("aucun événement de mise à jour Secure Boot depuis {0} jours", EventWindowDays),
             Expected = T("événement 1808"),
             Explanation = explanation,
-        }, false);
+        }, EventWindowDays), false);
     }
 
     /// <summary>

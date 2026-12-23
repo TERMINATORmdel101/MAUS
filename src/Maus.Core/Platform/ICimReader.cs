@@ -35,6 +35,16 @@ public static class CimScopes
     public const string Tpm = @"root\cimv2\Security\MicrosoftTpm";
 }
 
+/// <summary>Questions posées telles quelles par plusieurs modules.</summary>
+public static class CimQueries
+{
+    /// <summary>
+    /// Toutes les fonctionnalités facultatives, sans filtre (<see cref="CimReaderExtensions.QueryNeverEmpty"/>) : Windows y inscrit aussi celles
+    /// qui sont désactivées. Une fonctionnalité qui manque à une liste non vide n'existe pas sur ce PC ; une liste vide ne dit rien.
+    /// </summary>
+    public const string OptionalFeatures = "SELECT Name, InstallState FROM Win32_OptionalFeature";
+}
+
 /// <summary>Lecture tolérante : une source refusée ou absente ne donne aucune ligne.</summary>
 public static class CimReaderExtensions
 {

@@ -65,7 +65,7 @@ internal static class PrivacyKeys
     public const string CeipTasksQuery = @"SELECT TaskName, TaskPath, State FROM MSFT_ScheduledTask WHERE TaskPath = '\\Microsoft\\Windows\\Customer Experience Improvement Program\\'";
     public const string DeliveryOptimizationScope = @"root\Microsoft\Windows\DeliveryOptimization";
     public const string DeliveryOptimizationQuery = "SELECT DownloadMode, DownloadModeProvider FROM MSFT_DeliveryOptimizationConfig";
-    public const string RecallQuery = "SELECT Name, InstallState FROM Win32_OptionalFeature WHERE Name = 'Recall'";
+    public const string RecallQuery = Platform.CimQueries.OptionalFeatures;
 
     /// <summary>Nom exact du paquet de l'application Copilot. <c>Microsoft.MicrosoftOfficeHub</c> (Microsoft 365 Copilot) n'est jamais visé.</summary>
     public const string CopilotPackage = "Microsoft.Copilot";

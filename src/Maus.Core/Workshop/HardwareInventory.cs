@@ -74,8 +74,8 @@ public sealed record DiskIdentity(string Model, string? Bus, string? Media, long
 
 public sealed record BatteryIdentity(string? Name, string? Manufacturer, int? DesignCapacityMwh, int? FullChargeCapacityMwh, int? VoltageMv, int? CycleCount = null)
 {
-    /// <summary>Capacité restante par rapport à la capacité d'origine (usure).</summary>
-    public int? HealthPercent => DesignCapacityMwh is > 0 && FullChargeCapacityMwh is { } full
+    /// <summary>Capacité restante par rapport à la capacité d'origine (usure) ; <c>null</c> si l'une des deux n'est pas lue, donc aussi si elle vaut 0.</summary>
+    public int? HealthPercent => DesignCapacityMwh is > 0 && FullChargeCapacityMwh is > 0 and var full
         ? (int)Math.Round(100.0 * full / DesignCapacityMwh.Value)
         : null;
 }
@@ -439,12 +439,15 @@ public static class HardwareInventoryReader
             return new BatteryIdentity(
                 Clean(row.GetString("DeviceName")),
                 Clean(row.GetString("ManufactureName")),
-                (int?)row.GetInt64("DesignedCapacity"),
-                (int?)capacity?.GetInt64("FullChargedCapacity"),
+                Capacity(row.GetInt64("DesignedCapacity")),
+                Capacity(capacity?.GetInt64("FullChargedCapacity")),
                 (int?)state?.GetInt64("Voltage"),
                 cycle?.GetInt64("CycleCount") is > 0 and var count ? (int)count : null);
         }).ToList();
     }
+
+    /// <summary>Une batterie que Windows décrit a une capacité : 0, ou un nombre hors limites, veut dire « non lue ».</summary>
+    private static int? Capacity(long? milliwattHours) => milliwattHours is > 0 and <= int.MaxValue ? (int)milliwattHours : null;
 
     /// <summary>Nom du fabricant : tel quel, ou traduit depuis un code JEDEC hexadécimal (« 80CE… » = Samsung).</summary>
     internal static string? VendorName(string? manufacturer)

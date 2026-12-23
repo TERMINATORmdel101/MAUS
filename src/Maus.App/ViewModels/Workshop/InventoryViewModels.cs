@@ -534,7 +534,9 @@ public sealed class ComponentCardViewModel
     {
         if (system.Tpm is not { } tpm)
         {
-            return system.TpmNeedsAdministrator ? T("lisible avec « Toutes les fonctionnalités », en haut de la fenêtre") : T("aucune détectée");
+            return system.TpmNeedsAdministrator ? T("lisible avec « Toutes les fonctionnalités », en haut de la fenêtre")
+                : system.TpmUnread ? T("non lue")
+                : T("Windows n'en montre aucune (absente, ou coupée dans le BIOS)");
         }
 
         var parts = new List<string> { tpm.SpecVersion is { } spec ? T("version {0}", spec) : T("version inconnue") };

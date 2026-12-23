@@ -127,13 +127,13 @@ public sealed class PowerModule : Fixes.IFixableModule
         findings.Add(EvaluateFastStartup(registry, capabilities));
         if (context.Hardware.Cpu.IsAsymmetricDualCcdX3D)
         {
-            findings.Add(EvaluateX3DOptimizer(context.Cim));
+            findings.Add(EvaluateX3DOptimizer(context.Cim, registry));
         }
 
         findings.Add(DescribeOemUtilities(oemUtilities, laptopChoice, noAdviceOnAc));
         findings.Add(DescribeEffectiveMode(effectiveMode));
         findings.Add(DescribeModernStandby(capabilities));
-        findings.Add(WakeReport.Detect(context, CallPlatform(_platform.GetWakeArmedDevices), StartupCategory));
+        findings.Add(WakeReport.Detect(context, CallPlatform(_platform.GetWakeArmedDevices), StartupCategory, modernStandby: capabilities?.AoAc));
         if (isIntelHybrid)
         {
             // Sur un portable, le mode attendu est toujours « Utilisation normale » (EvaluatePlan) : l'autre n'est pas cité.
@@ -784,7 +784,7 @@ public sealed class PowerModule : Fixes.IFixableModule
             : finding.AsChoice(finding.Advice);
     }
 
-    private static Finding EvaluateX3DOptimizer(ICimReader cim)
+    private static Finding EvaluateX3DOptimizer(ICimReader cim, IRegistryReader registry)
     {
         const string id = "M05.x3d-optimizer";
         var title = T("Service AMD 3D V-Cache Performance Optimizer");
@@ -800,6 +800,11 @@ public sealed class PowerModule : Fixes.IFixableModule
         catch (DataSourceUnavailableException)
         {
             return Finding.Unknown(id, title, T("Liste des services Windows illisible."), HardwareCategory);
+        }
+
+        if (rows.Count == 0 && registry.IsServiceRegistered("amd3dvcacheSvc"))
+        {
+            return Finding.Unknown(id, title, T("Ce service existe sur ce PC, mais Windows n'a pas donné son état."), HardwareCategory);
         }
 
         var state = rows.Count > 0 ? rows[0].GetString("State") : null;

@@ -90,7 +90,8 @@ internal sealed class M01Pc
             .Answer(RiskyChangesAuditModule.FirewallProfileQuery, CimScopes.StandardCimv2, Profile("Domain", 1), Profile("Private", 1), Profile("Public", 1))
             .Answer(ComputerSystemQuery, new Dictionary<string, object?> { ["AutomaticManagedPagefile"] = true })
             .Answer(DepQuery, new Dictionary<string, object?> { ["DataExecutionPrevention_SupportPolicy"] = 2u })
-            .Answer(RiskyChangesAuditModule.ActivationQuery, License("Retail", 1));
+            .Answer(RiskyChangesAuditModule.ActivationQuery, License("Retail", 1))
+            .Answer(RiskyChangesAuditModule.Smb1Query, new Dictionary<string, object?> { ["Name"] = "SMB1Protocol", ["InstallState"] = 2u });
 
         Commands
             .Answer("bcdedit.exe /enum {current}", BcdCurrent)

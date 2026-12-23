@@ -17,7 +17,10 @@ public class CrashTimelineTests
     private static readonly CrashTimelineJournal EmptyJournal = new([]);
 
     private static CrashTimeline Read(IEventLogReader? logs = null, FakeCim? cim = null, CrashTimelineJournal? journal = null) =>
-        CrashTimelineReader.Read(logs ?? new FakeEventLogs(), cim ?? new FakeCim(), journal ?? EmptyJournal, Now);
+        CrashTimelineReader.Read(logs ?? new FakeEventLogs(), cim ?? OldFixOnly(), journal ?? EmptyJournal, Now);
+
+    /// <summary>Un Windows en état donne toujours au moins un correctif : ici un seul, plus ancien que les 30 jours.</summary>
+    private static FakeCim OldFixOnly() => new FakeCim().Answer(WindowsUpdateModule.QfeQuery, Qfe("KB1", DaysAgo(40)));
 
     private static FakeEventLogs Crash(FakeEventLogs logs, DateTime when, string? bugcheck = null, string? powerButton = null)
     {
@@ -96,7 +99,45 @@ public class CrashTimelineTests
         Assert.Equal(CrashTimelineState.None, timeline.Sections[3].State);
     }
 
+    /// <summary>Liste de correctifs vide, ou rien de récent avec une date illisible : « aucun trouvé » n'est pas prouvé.</summary>
+    [Fact]
+    public void Hotfixes_without_an_answer_or_a_date_are_never_said_none_found()
+    {
+        var undated = new Dictionary<string, object?> { ["HotFixID"] = "KB2", ["InstalledOn"] = "le 3" };
+        string Updates(FakeEventLogs? logs, params Dictionary<string, object?>[] rows) => Read(logs, new FakeCim().Answer(WindowsUpdateModule.QfeQuery, rows)).Sections[2].Text;
+
+        Assert.Equal("Mises à jour installées : non lu", Updates(null));
+        Assert.Equal("Mises à jour installées : non lu. Correctifs dont la date manque ou ne se lit pas : 1. Ils peuvent être récents.", Updates(null, Qfe("KB1", DaysAgo(40)), undated));
+        Assert.Equal("Mises à jour installées : aucun trouvé", Updates(null, Qfe("KB1", DaysAgo(40))));
+        Assert.Equal("Mises à jour installées : 1 trouvé", Updates(null, Qfe("KB1", DaysAgo(4))));
+        Assert.Equal("Mises à jour installées : 1 trouvé. Correctifs dont la date manque ou ne se lit pas : 1. Ils peuvent être récents.", Updates(null, Qfe("KB1", DaysAgo(4)), undated));
+        Assert.Contains("lecture incomplète, 1 trouvé", Updates(Update(new FakeEventLogs(), DaysAgo(1), "Mise à jour")), StringComparison.Ordinal);
+    }
+
     // ----- Plantages -----
+
+    [Fact]
+    public void A_blue_screen_with_an_incomplete_dump_keeps_its_code()
+    {
+        var logs = new FakeEventLogs().Add(SystemLog, WindowsHealthModule.WerProvider, 1000, DaysAgo(2), new Dictionary<string, string> { ["param1"] = "0x0000000a (0x1, 0x2, 0x3, 0x4)" });
+
+        var line = Assert.Single(Read(logs).Lines);
+
+        Assert.Equal((CrashTimelineKind.BlueScreen, 0x0AL), (line.Kind, line.StopCode));
+    }
+
+    /// <summary>1006, sans vidage ni code : un écran bleu au code illisible, sauf si une trace voisine donne ce code.</summary>
+    [Fact]
+    public void A_blue_screen_without_any_dump_is_a_blue_screen()
+    {
+        FakeEventLogs WithoutDump() => Crash(new FakeEventLogs(), DaysAgo(2), "0", "0").Add(SystemLog, WindowsHealthModule.WerProvider, 1006, DaysAgo(2).AddMinutes(1));
+
+        var alone = Assert.Single(Read(WithoutDump()).Lines);
+        var known = Assert.Single(Read(WithoutDump().Add(SystemLog, WindowsHealthModule.WerProvider, 1001, DaysAgo(2).AddMinutes(2), new Dictionary<string, string> { ["param1"] = "0x0000000a (0x1, 0x2, 0x3, 0x4)" })).Lines);
+
+        Assert.Equal((CrashTimelineKind.BlueScreen, null, "Code d'arrêt illisible"), (alone.Kind, alone.StopCode, alone.What));
+        Assert.Equal(0x0AL, known.StopCode);
+    }
 
     [Fact]
     public void One_crash_leaves_three_traces_and_makes_one_line()

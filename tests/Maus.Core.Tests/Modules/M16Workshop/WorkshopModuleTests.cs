@@ -139,6 +139,55 @@ public class WorkshopModuleTests
         Assert.Contains("100 °C", findings.Single(f => f.Id == "M16.cpu").Expected, StringComparison.Ordinal);
     }
 
+    /// <summary>Un portable dont la batterie est annoncée sans sa capacité le dit ; un PC fixe (onduleur) ou sans batterie n'a rien à dire.</summary>
+    [Theory]
+    [InlineData(FormFactor.Laptop, true, "vide", "Windows annonce une batterie, mais sa capacité n'a pas pu être lue.")]
+    [InlineData(FormFactor.Laptop, true, "absente", "Windows annonce une batterie, mais sa capacité n'a pas pu être lue.")]
+    [InlineData(FormFactor.Laptop, true, "refus", "Lecture impossible sans droits administrateur. Relancez MAUS en tant qu'administrateur.")]
+    [InlineData(FormFactor.Laptop, true, "zéro", "Capacités de la batterie illisibles.")]
+    [InlineData(FormFactor.Laptop, false, "vide", null)]
+    [InlineData(FormFactor.Desktop, true, "vide", null)]
+    public async Task A_laptop_battery_that_is_not_described_is_undetermined(FormFactor form, bool battery, string answer, string? expected)
+    {
+        var cim = answer switch
+        {
+            "absente" => new FakeCim().Throw(HardwareInventoryReader.BatteryStaticQuery, new DataSourceUnavailableException("sans réponse"), CimScopes.Wmi),
+            "refus" => new FakeCim().Throw(HardwareInventoryReader.BatteryStaticQuery, new MausAccessDeniedException("refusé"), CimScopes.Wmi),
+            "zéro" => new FakeCim()
+                .Answer(HardwareInventoryReader.BatteryStaticQuery, CimScopes.Wmi, new Dictionary<string, object?> { ["InstanceName"] = "B0", ["DesignedCapacity"] = 50000u })
+                .Answer(HardwareInventoryReader.BatteryFullQuery, CimScopes.Wmi, new Dictionary<string, object?> { ["InstanceName"] = "B0", ["FullChargedCapacity"] = 0u }),
+            _ => new FakeCim(),
+        };
+
+        var finding = (await Run(cim, new HardwareProfile { FormFactor = form, HasBattery = battery })).SingleOrDefault(f => f.Id == "M16.battery.0");
+
+        Assert.Equal(expected, finding?.Explanation);
+        Assert.Equal(expected is null ? null : FindingStatus.Unknown, finding?.Status);
+    }
+
+    /// <summary>Un portable dont Windows ne dit pas s'il a une batterie est « indéterminé » ; s'il répond « aucune » (batterie retirée), rien n'est dit.</summary>
+    [Theory]
+    [InlineData(FormFactor.Laptop, "absente", "Windows n'a pas répondu : MAUS ne sait pas si ce PC a une batterie.")]
+    [InlineData(FormFactor.Laptop, "refus", "Lecture impossible sans droits administrateur. Relancez MAUS en tant qu'administrateur.")]
+    [InlineData(FormFactor.Laptop, "présente", "Windows annonce une batterie, mais sa capacité n'a pas pu être lue.")]
+    [InlineData(FormFactor.Laptop, "aucune", null)]
+    [InlineData(FormFactor.Desktop, "absente", null)]
+    public async Task A_laptop_whose_battery_question_gets_no_answer_is_undetermined(FormFactor form, string answer, string? expected)
+    {
+        var cim = answer switch
+        {
+            "absente" => new FakeCim().Throw(HardwareProfileBuilder.BatteryQuery, new DataSourceUnavailableException("sans réponse")),
+            "refus" => new FakeCim().Throw(HardwareProfileBuilder.BatteryQuery, new MausAccessDeniedException("refusé")),
+            "présente" => new FakeCim().Answer(HardwareProfileBuilder.BatteryQuery, new Dictionary<string, object?> { ["DeviceID"] = "B0" }),
+            _ => new FakeCim().Answer(HardwareProfileBuilder.BatteryQuery),
+        };
+
+        var finding = (await Run(cim, new HardwareProfile { FormFactor = form })).SingleOrDefault(f => f.Id == "M16.battery.0");
+
+        Assert.Equal(expected, finding?.Explanation);
+        Assert.Equal(expected is null ? null : FindingStatus.Unknown, finding?.Status);
+    }
+
     [Fact]
     public async Task Hypervisor_means_virtualization_is_on()
     {

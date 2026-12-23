@@ -574,11 +574,19 @@ public class StartupAppsModuleTests
     [Fact]
     public async Task No_logon_task_is_compliant_and_unavailable_scheduler_is_unknown()
     {
-        var none = await Detect();
+        var windowsOnly = Tasks(TaskRow(@"\Microsoft\Windows\Exemple\", "Interne", 3, [LogonTrigger()], @"C:\Windows\System32\interne.exe"));
+        var none = await Detect(cim: windowsOnly, elevated: true);
+        var partial = (await Detect(cim: windowsOnly)).Single(f => f.Id == "M12.logon-tasks");
+        var empty = (await Detect(elevated: true)).Single(f => f.Id == "M12.logon-tasks");
         var denied = await Detect(cim: new FakeCim().Throw(StartupAppsModule.TasksQuery, new MausAccessDeniedException("refusé"), StartupAppsModule.TaskSchedulerScope));
         var missing = await Detect(cim: new FakeCim().Throw(StartupAppsModule.TasksQuery, new DataSourceUnavailableException("absent"), StartupAppsModule.TaskSchedulerScope));
 
-        Assert.Equal(FindingStatus.Ok, none.Single(f => f.Id == "M12.logon-tasks").Status);
+        Assert.Equal((FindingStatus.Ok, "aucune tâche tierce"), (none.Single(f => f.Id == "M12.logon-tasks").Status, none.Single(f => f.Id == "M12.logon-tasks").Current));
+
+        // Sans droits, une tâche d'un autre compte peut manquer. Une liste vide n'a pas été lue : elle ne se compare pas à l'audit d'avant.
+        Assert.Equal((FindingStatus.Info, "aucune tâche tierce parmi celles lues"), (partial.Status, partial.Current));
+        Assert.Equal((FindingStatus.Unknown, null), (empty.Status, empty.Current));
+        Assert.Null(empty.Followed);
         Assert.Equal(FindingStatus.Unknown, denied.Single(f => f.Id == "M12.logon-tasks").Status);
         Assert.Equal(FindingStatus.Unknown, missing.Single(f => f.Id == "M12.logon-tasks").Status);
         Assert.Empty(none.Single(f => f.Id == "M12.logon-tasks").Followed!);
@@ -613,7 +621,7 @@ public class StartupAppsModuleTests
 
         // La liste suivie des tâches d'ouverture de session ne change pas.
         var logon = findings.Single(f => f.Id == "M12.logon-tasks");
-        Assert.Equal("aucune tâche tierce", logon.Current);
+        Assert.Equal("aucune tâche tierce parmi celles lues", logon.Current);
         Assert.Empty(logon.Followed!);
         Assert.Null(tasks.Followed);
     }
@@ -724,6 +732,18 @@ public class StartupAppsModuleTests
         var findings = await Detect(cim: cim);
 
         Assert.Equal(FindingStatus.Unknown, findings.Single(f => f.Id == "M12.third-party-services").Status);
+    }
+
+    /// <summary>Windows a toujours des services automatiques : une liste vide n'est pas « 0 service tiers ».</summary>
+    [Fact]
+    public async Task An_empty_list_of_services_is_unknown()
+    {
+        var silent = (await Detect()).Single(f => f.Id == "M12.third-party-services");
+        var windowsOnly = (await Detect(cim: new FakeCim().Answer(StartupAppsModule.ServicesQuery,
+            Row(("Name", "Dhcp"), ("DisplayName", "Client DHCP"), ("PathName", @"C:\WINDOWS\System32\svchost.exe -k LocalServiceNetworkRestricted -p"))))).Single(f => f.Id == "M12.third-party-services");
+
+        Assert.Equal((FindingStatus.Unknown, null), (silent.Status, silent.Current));
+        Assert.Equal((FindingStatus.Info, "0 service tiers en démarrage automatique"), (windowsOnly.Status, windowsOnly.Current));
     }
 
     [Fact]

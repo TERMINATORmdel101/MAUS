@@ -16,8 +16,7 @@ public sealed class SecurityTradeoffModule : Fixes.IFixableModule
     internal const string DeviceGuardQuery =
         "SELECT AvailableSecurityProperties, SecurityServicesConfigured, SecurityServicesRunning, VirtualizationBasedSecurityStatus FROM Win32_DeviceGuard";
 
-    internal const string OptionalFeaturesQuery =
-        "SELECT Name, InstallState FROM Win32_OptionalFeature WHERE Name = 'Microsoft-Hyper-V-All' OR Name = 'VirtualMachinePlatform' OR Name = 'Containers-DisposableClientVM' OR Name = 'Recall'";
+    internal const string OptionalFeaturesQuery = CimQueries.OptionalFeatures;
 
     internal const string HypervisorQuery = "SELECT HypervisorPresent FROM Win32_ComputerSystem";
 
@@ -569,7 +568,7 @@ public sealed class SecurityTradeoffModule : Fixes.IFixableModule
         try
         {
             var features = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
-            foreach (var row in cim.Query(OptionalFeaturesQuery))
+            foreach (var row in cim.QueryNeverEmpty(OptionalFeaturesQuery))
             {
                 if (row.GetString("Name") is { } name)
                 {

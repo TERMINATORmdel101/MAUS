@@ -651,6 +651,8 @@
                                 <StackPanel>
                                     <TextBlock Text="{Binding LastAuditTitle}" FontSize="{StaticResource FontSizeBody}" FontWeight="SemiBold" TextWrapping="Wrap" />
                                     <TextBlock Text="{x:Static app:Ui.LastAuditNotCurrent}" FontSize="{StaticResource FontSizeSmall}" Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,2,0,6" />
+                                    <TextBlock Text="{x:Static app:Ui.LastAuditOffline}" FontSize="{StaticResource FontSizeSmall}" Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,0,0,6"
+                                               Visibility="{Binding IsLastAuditOffline, Converter={StaticResource BoolToVisibility}}" />
                                     <TextBlock Text="{Binding LastAuditScore}" FontSize="{StaticResource FontSizeSmall}" FontWeight="SemiBold" TextWrapping="Wrap" />
                                     <TextBlock Text="{Binding LastAuditCounts}" FontSize="{StaticResource FontSizeSmall}" TextWrapping="Wrap" Margin="0,2,0,4" />
                                     <ItemsControl Focusable="False" ItemsSource="{Binding LastAuditRows}">

@@ -17,6 +17,7 @@ public enum FirmwareKind
 public sealed record TpmIdentity(string? SpecVersion, string? Manufacturer, bool? Enabled, bool? Activated);
 
 /// <summary>Windows et le PC : modèle, version, installation, dernier démarrage, mode de démarrage et protections.</summary>
+/// <param name="TpmUnread">Windows n'a pas répondu sur la puce TPM : rien n'est dit d'elle. Faux avec <c>Tpm</c> à <c>null</c> : il n'en montre aucune.</param>
 public sealed record SystemIdentity(
     string? Manufacturer,
     string? Model,
@@ -28,7 +29,8 @@ public sealed record SystemIdentity(
     FirmwareKind Firmware,
     bool? SecureBoot,
     TpmIdentity? Tpm,
-    bool TpmNeedsAdministrator);
+    bool TpmNeedsAdministrator,
+    bool TpmUnread = false);
 
 /// <summary>
 /// Emplacements mémoire de la carte mère (SMBIOS, <c>Win32_PhysicalMemoryArray</c>). Un total est <c>null</c> dès qu'un groupe d'emplacements
@@ -135,7 +137,7 @@ public static class MachineDetailsReader
     {
         var rows = context.Cim.QueryOrEmpty(OperatingSystemQuery);
         var os = rows.Count > 0 ? rows[0] : null;
-        var (tpm, tpmNeedsAdmin) = ReadTpm(context.Cim);
+        var (tpm, tpmNeedsAdmin, tpmUnread) = ReadTpm(context.Cim);
         return new SystemIdentity(
             Clean(context.Hardware.Manufacturer),
             Clean(context.Hardware.Model),
@@ -152,7 +154,8 @@ public static class MachineDetailsReader
             },
             ReadSecureBoot(context.Registry),
             tpm,
-            tpmNeedsAdmin);
+            tpmNeedsAdmin,
+            tpmUnread);
     }
 
     /// <summary>État de Secure Boot publié par Windows (même valeur que le Module 8) ; <c>null</c> si absent.</summary>
@@ -173,7 +176,7 @@ public static class MachineDetailsReader
         }
     }
 
-    internal static (TpmIdentity? Tpm, bool NeedsAdministrator) ReadTpm(ICimReader cim)
+    internal static (TpmIdentity? Tpm, bool NeedsAdministrator, bool Unread) ReadTpm(ICimReader cim)
     {
         try
         {
@@ -181,20 +184,20 @@ public static class MachineDetailsReader
             var row = rows.Count > 0 ? rows[0] : null;
             if (row is null)
             {
-                return (null, false);
+                return (null, false, false);
             }
 
             // SpecVersion vaut par exemple « 2.0, 0, 1.59 » : la version de la norme est le premier élément.
             var spec = Clean(row.GetString("SpecVersion")?.Split(',')[0]);
-            return (new TpmIdentity(spec, Clean(row.GetString("ManufacturerIdTxt")), row.GetBool("IsEnabled_InitialValue"), row.GetBool("IsActivated_InitialValue")), false);
+            return (new TpmIdentity(spec, Clean(row.GetString("ManufacturerIdTxt")), row.GetBool("IsEnabled_InitialValue"), row.GetBool("IsActivated_InitialValue")), false, false);
         }
         catch (MausAccessDeniedException)
         {
-            return (null, true);
+            return (null, true, false);
         }
         catch (DataSourceUnavailableException)
         {
-            return (null, false);
+            return (null, false, true);
         }
     }
 

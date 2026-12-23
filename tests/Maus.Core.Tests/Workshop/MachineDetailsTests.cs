@@ -88,6 +88,18 @@ public class MachineDetailsTests
         Assert.Equal(FirmwareKind.LegacyBios, MachineDetailsReader.Read(Context(cim), new FakeDisplays(null), new FakeFirmware(1)).System.Firmware);
     }
 
+    /// <summary>Windows ne répond pas, Windows n'en montre aucune : deux réponses différentes.</summary>
+    [Fact]
+    public void A_tpm_that_windows_does_not_answer_about_is_not_a_missing_tpm()
+    {
+        var silent = new FakeCim().Throw(MachineDetailsReader.TpmQuery, new DataSourceUnavailableException("sans réponse"), CimScopes.Tpm);
+        var none = new FakeCim().Answer(MachineDetailsReader.TpmQuery, CimScopes.Tpm);
+
+        Assert.Equal((null, false, true), MachineDetailsReader.ReadTpm(silent));
+        Assert.Equal((null, false, false), MachineDetailsReader.ReadTpm(none));
+        Assert.True(MachineDetailsReader.Read(Context(silent), new FakeDisplays(null), new FakeFirmware(2)).System.TpmUnread);
+    }
+
     [Fact]
     public void Memory_slots_count_only_system_memory_arrays()
     {

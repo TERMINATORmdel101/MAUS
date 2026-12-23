@@ -60,7 +60,7 @@ public sealed class WindowsSensorSource : ISensorSource
             .OrderBy(item => item.Name, StringComparer.Ordinal)
             .Select(item => item.Value)
             .ToList();
-        double? gpuPercent = _gpuEngine == 0 ? null : Math.Min(100, PdhQuery.Array(_gpuEngine).Where(e => e.Name.Contains("engtype_3D", StringComparison.OrdinalIgnoreCase)).Sum(e => e.Value));
+        var gpuPercent = GraphicsLoad(PdhQuery.Array(_gpuEngine));
         var thermal = PdhQuery.Array(_thermal).Select(t => t.Value - 273.15).Where(c => c is > 0 and < 150).DefaultIfEmpty(double.NaN).Max();
         var nvidia = SafeNvml();
         var perf = GpuPerformance.Read();
@@ -98,7 +98,7 @@ public sealed class WindowsSensorSource : ISensorSource
             Disks = disks,
             DiskReadBytesPerSecond = PdhQuery.Value(_diskRead),
             DiskWriteBytesPerSecond = PdhQuery.Value(_diskWrite),
-            NetworkBytesPerSecond = PdhQuery.Array(_network).Sum(n => n.Value),
+            NetworkBytesPerSecond = Total(PdhQuery.Array(_network)),
             ThermalZoneC = double.IsNaN(thermal) ? null : thermal,
             Gpus = gpus,
         };
@@ -162,6 +162,13 @@ public sealed class WindowsSensorSource : ISensorSource
         [.. idle.Where(d => !d.Name.Contains("_Total", StringComparison.Ordinal))
             .OrderBy(d => d.Name, StringComparer.Ordinal)
             .Select(d => new DiskActivity(d.Name, Math.Clamp(100 - d.Value, 0, 100)))];
+
+    /// <summary>Charge de la carte graphique : la somme de ses moteurs 3D, ou <c>null</c> si le compteur n'en montre aucun (non lue, pas 0 %).</summary>
+    internal static double? GraphicsLoad(IEnumerable<(string Name, double Value)> engines) =>
+        Clamp(Total([.. engines.Where(e => e.Name.Contains("engtype_3D", StringComparison.OrdinalIgnoreCase))]));
+
+    /// <summary>Somme d'un compteur à plusieurs lignes ; aucune ligne : <c>null</c>, le compteur n'a rien répondu.</summary>
+    internal static double? Total(IReadOnlyList<(string Name, double Value)> items) => items.Count == 0 ? null : items.Sum(i => i.Value);
 
     private static double? Clamp(double? value) => value is { } v ? Math.Clamp(v, 0, 100) : null;
 

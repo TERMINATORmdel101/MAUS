@@ -98,8 +98,95 @@ public class SessionRecordingTests
     {
         var summary = Record(10, i => Sample(i, 20, 30, 20, cpuTemp: null)).Summarize(95);
 
-        Assert.Single(summary.Findings);
         Assert.Null(summary.CpuTemperature.Max);
+        Assert.Equal(
+            [
+                "Aucun signe de mémoire pleine pendant cette session. La charge du processeur ou de la carte graphique n'a pas été lue assez longtemps : MAUS ne peut pas dire ce qui a limité les performances.",
+                "Aucun signe de surchauffe de la carte graphique pendant cette session.",
+                "Surchauffe du processeur non vérifiée : sa température n'a pas été lue.",
+            ],
+            summary.Findings);
+    }
+
+    /// <summary>Le processeur et la carte graphique sont jugés chacun de leur côté, température et limite lues ; ce qui manque est nommé.</summary>
+    [Theory]
+    [InlineData(true, true, true, true, "surchauffe, de mémoire pleine", null, null)]
+    [InlineData(false, true, true, true, "surchauffe de la carte graphique", "processeur non vérifiée : sa température n'a pas été lue.", null)]
+    [InlineData(true, false, true, true, "surchauffe de la carte graphique", "processeur non vérifiée : sa limite de température est inconnue.", null)]
+    [InlineData(true, true, true, false, "surchauffe du processeur", null, "carte graphique non vérifiée : sa limite de température est inconnue.")]
+    [InlineData(true, true, false, true, "surchauffe du processeur", null, "carte graphique non vérifiée : sa température n'a pas été lue.")]
+    [InlineData(false, true, false, false, null, "processeur non vérifiée : sa température n'a pas été lue.", "carte graphique non vérifiée : sa température n'a pas été lue.")]
+    public void Heat_is_judged_only_with_a_temperature_and_its_limit(bool cpu, bool cpuLimit, bool gpu, bool gpuLimit, string? cool, string? cpuMissing, string? gpuMissing)
+    {
+        SensorSnapshot Of(int i, double load) => Sample(i, 30, 50, load, cpuTemp: cpu ? 70 : null) is var s
+            ? s with { Gpus = [s.Gpus[0] with { TemperatureC = gpu ? 70 : null, SlowdownTemperatureC = gpuLimit ? 88 : null }] }
+            : throw new InvalidOperationException();
+        List<string> missing = [];
+        if (cpuMissing is not null)
+        {
+            missing.Add("Surchauffe du " + cpuMissing);
+        }
+
+        if (gpuMissing is not null)
+        {
+            missing.Add("Surchauffe de la " + gpuMissing);
+        }
+
+        var quiet = Record(60, i => Of(i, 40)).Summarize(cpuLimit ? 95 : null).Findings;
+        var coolLine = quiet.Where(f => f.StartsWith("Aucun signe de surchauffe", StringComparison.Ordinal)).ToList();
+        Assert.Equal(cool is null ? [] : [cool], coolLine.Select(f => cool is not null && f.Contains(cool, StringComparison.Ordinal) ? cool : f));
+        Assert.Equal(missing, quiet.Where(f => f.StartsWith("Surchauffe", StringComparison.Ordinal)));
+
+        // Un bilan qui a trouvé autre chose nomme aussi ce qui manque.
+        var busy = Record(60, i => Of(i, 99)).Summarize(cpuLimit ? 95 : null).Findings;
+        Assert.StartsWith("Limité par la carte graphique", busy[0], StringComparison.Ordinal);
+        Assert.Equal(missing, busy.Skip(1));
+    }
+
+    /// <summary>
+    /// Une température lue pendant une partie seulement de la session ne vaut pas pour le reste : la part vérifiée est donnée. Les mesures
+    /// qui manquent au tout début (pilote en cours d'ouverture) et quelques trous ne changent rien.
+    /// </summary>
+    [Theory]
+    [InlineData(600, 1, 10, 1)]
+    [InlineData(3600, 1, 10, 1)]
+    [InlineData(600, 61, 600, null)]
+    [InlineData(600, 1, 539, 89)]
+    [InlineData(600, 72, 600, 88)]
+    [InlineData(11, 11, 11, 9)]
+    [InlineData(600, 1, 540, null)]
+    [InlineData(60, 11, 60, null)]
+    [InlineData(20, 11, 20, null)]
+    public void Heat_read_during_a_part_of_the_session_is_not_a_verdict_for_all_of_it(int seconds, int first, int last, int? percent)
+    {
+        const string cool = "Aucun signe de surchauffe";
+        bool Read(int i) => i >= first && i <= last;
+
+        var processor = Record(seconds, i => Sample(i, 30, 50, 40, cpuTemp: Read(i) ? 70 : null)).Summarize(95).Findings;
+        var card = Record(seconds, i => Sample(i, 30, 50, 40) is var s && Read(i) ? s : s with { Gpus = [s.Gpus[0] with { SlowdownTemperatureC = null }] }).Summarize(95).Findings;
+
+        if (percent is null)
+        {
+            Assert.StartsWith(cool, Assert.Single(processor), StringComparison.Ordinal);
+            Assert.StartsWith(cool, Assert.Single(card), StringComparison.Ordinal);
+            return;
+        }
+
+        Assert.Equal("Aucun signe de surchauffe de la carte graphique pendant cette session.", Assert.Single(processor, f => f.Contains(cool, StringComparison.Ordinal)));
+        Assert.Equal($"Surchauffe du processeur vérifiée sur une partie seulement de la session ({percent} %) : le reste du temps, sa température n'a pas été lue.", processor[^1]);
+        Assert.Equal("Aucun signe de surchauffe du processeur pendant cette session.", Assert.Single(card, f => f.Contains(cool, StringComparison.Ordinal)));
+        Assert.Equal($"Surchauffe de la carte graphique vérifiée sur une partie seulement de la session ({percent} %) : le reste du temps, sa température ou sa limite n'a pas été lue.", card[^1]);
+    }
+
+    /// <summary>Une surchauffe vue reste signalée, avec la part de la session qui a été vérifiée.</summary>
+    [Fact]
+    public void Heat_seen_before_the_readings_stop_is_still_reported()
+    {
+        var findings = Record(600, i => Sample(i, 30, 50, 40, cpuTemp: i <= 60 ? 95 : null)).Summarize(95).Findings;
+
+        Assert.StartsWith("Le processeur a passé 100 % du temps à sa limite", findings[0], StringComparison.Ordinal);
+        Assert.StartsWith("Surchauffe du processeur vérifiée sur une partie seulement de la session (10 %)", findings[1], StringComparison.Ordinal);
+        Assert.Equal(2, findings.Count);
     }
 
     private static GpuSensor Card(string name, double? load, double? temperature) => new(name, load, temperature, null, null, null, null, null, null, null);

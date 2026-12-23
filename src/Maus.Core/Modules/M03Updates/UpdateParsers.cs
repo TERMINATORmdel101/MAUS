@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
+using Maus.Core.Platform;
 using static Maus.Core.Localization.Texts;
 
 namespace Maus.Core.Modules.M03Updates;
@@ -62,7 +63,7 @@ internal static partial class UpdateParsers
     private const string HoldInEffect = "0";
     private const string NoHold = "2";
 
-    private static readonly string[] QfeDateFormats = ["M/d/yyyy", "MM/dd/yyyy", "yyyyMMdd", "yyyy-MM-dd"];
+    private static readonly string[] QfeDateFormats = ["M/d/yyyy", "MM/dd/yyyy", "yyyyMMdd", "yyyy-MM-dd", "d-M-yyyy"];
 
     /// <summary>
     /// Pilotes exclus (type ou catégorie Drivers, double contrôle de la fiche), puis facultatives (<c>BrowseOnly</c>),
@@ -226,7 +227,8 @@ internal static partial class UpdateParsers
 
     /// <summary>
     /// Date d'installation de <c>Win32_QuickFixEngineering.InstalledOn</c> : « M/j/aaaa » sur Windows 11,
-    /// parfois « aaaammjj » ou un FILETIME hexadécimal sur les systèmes plus anciens.
+    /// parfois « aaaammjj » ou un FILETIME hexadécimal sur les systèmes plus anciens. Microsoft donne aussi « 23-10-2013 », le jour d'abord
+    /// (https://learn.microsoft.com/windows/win32/cimwin32prov/win32-quickfixengineering).
     /// </summary>
     public static DateOnly? ParseQfeDate(string? text)
     {
@@ -256,6 +258,17 @@ internal static partial class UpdateParsers
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// Les correctifs de <c>Win32_QuickFixEngineering</c> dont la date se lit, et le nombre des autres : la date est vide quand Windows ne la
+    /// connaît pas, et son format peut changer (même page de Microsoft). Un correctif listé deux fois compte comme daté dès qu'une ligne l'est.
+    /// </summary>
+    public static (List<(string? HotFix, DateOnly? Date)> Dated, int Undated) ReadQfe(IEnumerable<CimRow> rows)
+    {
+        var fixes = rows.Select(row => (HotFix: row.GetString("HotFixID"), Date: ParseQfeDate(row.GetString("InstalledOn")))).ToList();
+        var dated = fixes.Where(fix => fix.Date is not null).ToList();
+        return (dated, fixes.Count(fix => fix.Date is null && !dated.Exists(d => d.HotFix is not null && string.Equals(d.HotFix, fix.HotFix, StringComparison.OrdinalIgnoreCase))));
     }
 
     /// <summary>Date ISO 8601 des réglages de pause (<c>PauseUpdatesExpiryTime</c>…), supposée en temps universel.</summary>

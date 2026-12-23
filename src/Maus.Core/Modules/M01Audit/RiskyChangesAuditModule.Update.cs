@@ -14,6 +14,9 @@ public sealed partial class RiskyChangesAuditModule
     private const string WuUxSettingsKey = @"SOFTWARE\Microsoft\WindowsUpdate\UX\Settings";
     internal const string UpdateTasksQuery = @"SELECT TaskName, State FROM MSFT_ScheduledTask WHERE TaskPath = '\\Microsoft\\Windows\\UpdateOrchestrator\\'";
 
+    /// <summary>Toutes les tâches planifiées : Windows en a toujours, une liste vide n'est pas une réponse.</summary>
+    internal const string AllTasksQuery = "SELECT TaskName FROM MSFT_ScheduledTask";
+
     /// <summary>Page « Windows Update » des Paramètres (Microsoft Learn, « Launch Windows Settings ») : bouton « Reprendre les mises à jour ».</summary>
     internal const string WindowsUpdatePage = "ms-settings:windowsupdate";
 
@@ -345,21 +348,33 @@ public sealed partial class RiskyChangesAuditModule
         if (tasks.Count == 0)
         {
             // Sans droits administrateur, ce dossier protégé paraît vide.
-            return context.IsElevated
-                ? UpdateTasksCheck.Deviation(T("aucune tâche trouvée"), expected, explanation, advice)
-                : UpdateTasksCheck.AdminRequired();
+            if (!context.IsElevated)
+            {
+                return UpdateTasksCheck.AdminRequired();
+            }
+
+            // Le dossier n'est dit vide que si Windows donne bien ses autres tâches.
+            context.Cim.QueryNeverEmpty(AllTasksQuery, CimScopes.TaskScheduler);
+            return UpdateTasksCheck.Deviation(T("aucune tâche trouvée"), expected, explanation, advice);
+        }
+
+        // Sans droits, la liste peut être partielle : seule une tâche de recherche lue désactivée est sûre, et « toutes » ne se dit pas.
+        var disabledScans = tasks.Where(t => !t.Enabled && ScanTasks.Contains(t.Name)).Select(t => t.Name).ToList();
+        if (!context.IsElevated && disabledScans.Count == 0)
+        {
+            return UpdateTasksCheck.AdminRequired();
         }
 
         var enabled = tasks.Count(t => t.Enabled);
-        if (enabled == 0)
+        var allDisabled = enabled == 0 ? T("{0} tâche(s), toutes désactivées", tasks.Count) : null;
+        if (allDisabled is not null && context.IsElevated)
         {
-            return UpdateTasksCheck.Deviation(T("{0} tâche(s), toutes désactivées", tasks.Count), expected, explanation, advice);
+            return UpdateTasksCheck.Deviation(allDisabled, expected, explanation, advice);
         }
 
-        var disabledScans = tasks.Where(t => !t.Enabled && ScanTasks.Contains(t.Name)).Select(t => t.Name).ToList();
         if (disabledScans.Count > 0)
         {
-            return UpdateTasksCheck.Deviation(T("désactivée(s) : {0}", Join(disabledScans)), expected, explanation, advice);
+            return UpdateTasksCheck.Deviation(T("désactivée(s) : {0}", Join(disabledScans)), expected, explanation, advice) with { FormerCurrent = allDisabled };
         }
 
         return UpdateTasksCheck.Compliant(T("{0} tâche(s) active(s) sur {1}", enabled, tasks.Count), expected, explanation);

@@ -126,6 +126,31 @@ public class WindowsUpdateModuleTests
         Assert.False(offline.ReceivedOnline);
     }
 
+    /// <summary>Sans Internet, « aucune » vient de la dernière recherche de Windows : dit dans l'explication, et plus en vert si elle est ancienne ou sans date.</summary>
+    [Theory]
+    [InlineData(0, FindingStatus.Ok, false)]
+    [InlineData(14, FindingStatus.Ok, false)]
+    [InlineData(15, FindingStatus.Info, true)]
+    [InlineData(null, FindingStatus.Info, true)]
+    public async Task Without_network_no_pending_update_is_only_worth_the_last_search(int? days, FindingStatus status, bool old)
+    {
+        async Task<Finding> Pending(bool offline)
+        {
+            var agent = new FakeUpdateAgent { Results = days is { } age ? new AutomaticUpdatesResults(Now.UtcDateTime.AddDays(-age)) : null };
+            var context = TestContext.Create(HealthyRegistry(), HealthyCim(), windows: Pro25H2, now: Now, elevated: false);
+            return Get(await new WindowsUpdateModule(agent, TimeSpan.FromSeconds(5)).DetectAsync(offline ? context.WithoutNetwork() : context, CancellationToken.None), "M03.pending-updates");
+        }
+
+        var offline = await Pending(offline: true);
+        var online = await Pending(offline: false);
+
+        Assert.Equal((status, "aucune"), (offline.Status, offline.Current));
+        Assert.Contains("ce résultat vient de la dernière recherche faite par Windows", offline.Explanation, StringComparison.Ordinal);
+        Assert.Equal(old, offline.Explanation.Contains("des mises à jour peuvent manquer ici", StringComparison.Ordinal));
+        Assert.Equal((FindingStatus.Ok, "aucune"), (online.Status, online.Current));
+        Assert.DoesNotContain("Internet", online.Explanation, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task Search_includes_optional_updates_and_drivers_in_one_query()
     {
@@ -1169,6 +1194,40 @@ public class WindowsUpdateModuleTests
         Assert.Equal(FindingStatus.Unknown, Get(await Detect(cim: cim), "M03.last-install").Status);
     }
 
+    /// <summary>Un correctif sans date lisible peut être le plus récent : MAUS ne conclut plus, sauf si le correctif cumulatif en service est daté.</summary>
+    [Theory]
+    [InlineData("le 3", false, FindingStatus.Unknown)]
+    [InlineData(null, false, FindingStatus.Unknown)]
+    [InlineData("le 3", true, FindingStatus.Warning)]
+    [InlineData("22-9-2026", false, FindingStatus.Ok)]
+    public async Task An_unreadable_date_never_says_that_windows_update_is_broken(string? date, bool inService, FindingStatus expected)
+    {
+        var registry = HealthyRegistry();
+        if (inService)
+        {
+            const string package = WindowsUpdateModule.PackagesKey + @"\Package_for_RollupFix~0123456789abcdef~amd64~~26100.9550.1.1";
+            registry
+                .Set(RegistryHive.LocalMachine, package, "CurrentState", WindowsUpdateModule.PackageInstalled)
+                .Set(RegistryHive.LocalMachine, package, "InstallLocation", @"C:\Windows\SoftwareDistribution\Download\0a1b\metadata\Windows11.0-KB5060000-x64\");
+        }
+
+        var cim = HealthyCim().Answer(
+            WindowsUpdateModule.QfeQuery,
+            new Dictionary<string, object?> { ["HotFixID"] = "KB5060000", ["InstalledOn"] = "7/1/2026" },
+            new Dictionary<string, object?> { ["HotFixID"] = "KB5130000", ["InstalledOn"] = date });
+
+        var finding = Get(await Detect(registry: registry, cim: cim), "M03.last-install");
+
+        Assert.Equal(expected, finding.Status);
+        if (expected == FindingStatus.Unknown)
+        {
+            Assert.Null(finding.Current);
+            Assert.StartsWith("Correctifs dont la date manque ou ne se lit pas : 1.", finding.Explanation, StringComparison.Ordinal);
+            Assert.EndsWith("KB5060000 installé le 01/07/2026 (il y a 85 jours).", finding.Explanation, StringComparison.Ordinal);
+            Assert.DoesNotContain("en panne", finding.Explanation, StringComparison.Ordinal);
+        }
+    }
+
     [Fact]
     public async Task Unreadable_hotfix_list_is_unknown()
     {
@@ -1232,6 +1291,7 @@ public class WindowsUpdateModuleTests
 
         Assert.Equal(FindingStatus.Info, finding.Status);
         Assert.Equal("antivirus actif : Bitdefender Antivirus", finding.Current);
+        Assert.EndsWith("Un autre antivirus gère ses propres mises à jour.", finding.Explanation, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -1258,6 +1318,10 @@ public class WindowsUpdateModuleTests
 
         Assert.Equal(FindingStatus.Info, finding.Status);
         Assert.Equal("Defender n'est pas l'antivirus actif (mode : Passive Mode)", finding.Current);
+
+        // Aucun autre antivirus lu : MAUS ne dit pas qu'un autre s'en occupe.
+        Assert.DoesNotContain("Un autre antivirus gère", finding.Explanation, StringComparison.Ordinal);
+        Assert.Contains("« Protection en temps réel de l'antivirus » du Module 1", finding.Explanation, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -1270,7 +1334,8 @@ public class WindowsUpdateModuleTests
             CimScopes.Defender,
             new Dictionary<string, object?> { ["AMRunningMode"] = "Normal", ["AntivirusEnabled"] = true });
 
-        Assert.Equal(FindingStatus.Unknown, Get(await Detect(cim: empty), "M03.defender-signatures").Status);
+        var silent = Get(await Detect(cim: empty), "M03.defender-signatures");
+        Assert.Equal((FindingStatus.Unknown, "Microsoft Defender ne répond pas."), (silent.Status, silent.Explanation));
         Assert.Equal(FindingStatus.Unknown, Get(await Detect(cim: denied), "M03.defender-signatures").Status);
         Assert.Equal(FindingStatus.Unknown, Get(await Detect(cim: noAge), "M03.defender-signatures").Status);
     }
@@ -1333,6 +1398,7 @@ public class WindowsUpdateModuleTests
     [InlineData("09/04/2026", 2026, 9, 4)]
     [InlineData("20260924", 2026, 9, 24)]
     [InlineData("2026-09-24", 2026, 9, 24)]
+    [InlineData("23-10-2013", 2013, 10, 23)]
     [InlineData("01DD4C1C39976000", 2026, 9, 24)]
     public void Qfe_dates_are_parsed(string text, int year, int month, int day)
     {

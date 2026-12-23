@@ -1,4 +1,5 @@
 using System.Globalization;
+using Maus.Core.Hardware;
 using Maus.Core.Platform;
 using Maus.Core.Workshop;
 using static Maus.Core.Localization.Texts;
@@ -56,7 +57,7 @@ public sealed class WorkshopModule : IAuditModule
             index++;
         }
 
-        findings.AddRange(HardwareInventoryReader.ReadBatteries(context.Cim).Select(DetectBattery));
+        findings.AddRange(DetectBatteries(context));
         return Task.FromResult<IReadOnlyList<Finding>>(findings);
     }
 
@@ -284,13 +285,63 @@ public sealed class WorkshopModule : IAuditModule
     }
 
     /// <summary>
+    /// Un constat par batterie. Un portable dont Windows annonce la batterie sans décrire sa capacité, ou ne dit pas s'il en a une :
+    /// « indéterminé », pas de silence. Un portable sans batterie (Windows répond qu'il n'y en a pas) n'a rien à dire.
+    /// Sur un PC fixe, la « batterie » annoncée est un onduleur (même lecture que le Module 5) : rien n'est attendu de lui ici.
+    /// </summary>
+    private static IEnumerable<Finding> DetectBatteries(AuditContext context)
+    {
+        var batteries = HardwareInventoryReader.ReadBatteries(context.Cim);
+        if (batteries.Count > 0 || context.Hardware is not { IsLaptop: true })
+        {
+            return batteries.Select(DetectBattery);
+        }
+
+        var id = BatteryId(0);
+        var title = T("Usure de la batterie");
+        try
+        {
+            // Le profil du PC ne distingue pas « aucune batterie » de « pas de réponse » : la question est reposée ici.
+            if (!context.Hardware.HasBattery && context.Cim.Query(HardwareProfileBuilder.BatteryQuery).Count == 0)
+            {
+                return [];
+            }
+        }
+        catch (MausAccessDeniedException)
+        {
+            return [Finding.AdminRequired(id, title, T("Batterie"))];
+        }
+        catch (DataSourceUnavailableException)
+        {
+            return [Finding.Unknown(id, title, T("Windows n'a pas répondu : MAUS ne sait pas si ce PC a une batterie."), T("Batterie"))];
+        }
+
+        try
+        {
+            _ = context.Cim.QueryNeverEmpty(HardwareInventoryReader.BatteryStaticQuery, CimScopes.Wmi);
+        }
+        catch (MausAccessDeniedException)
+        {
+            return [Finding.AdminRequired(id, title, T("Batterie"))];
+        }
+        catch (DataSourceUnavailableException)
+        {
+            // Même réponse que ci-dessous : la capacité n'est pas lue.
+        }
+
+        return [Finding.Unknown(id, title, T("Windows annonce une batterie, mais sa capacité n'a pas pu être lue."), T("Batterie"))];
+    }
+
+    private static string BatteryId(int index) => string.Create(CultureInfo.InvariantCulture, $"M16.battery.{index}");
+
+    /// <summary>
     /// Capacité restante de la batterie, sans jugement : aucun seuil d'usure général n'est publié pour les PC (les « 80 % »
     /// souvent cités sont une règle empirique ou une donnée propre à un fabricant ; recherche du 27/10/2026). Pas de source,
     /// pas d'alarme (principe 7).
     /// </summary>
     private static Finding DetectBattery(BatteryIdentity battery, int index)
     {
-        var id = string.Create(CultureInfo.InvariantCulture, $"M16.battery.{index}");
+        var id = BatteryId(index);
         var title = T("Usure de la batterie");
         if (battery.HealthPercent is not { } health)
         {

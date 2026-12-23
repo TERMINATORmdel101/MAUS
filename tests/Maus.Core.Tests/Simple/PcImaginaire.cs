@@ -289,6 +289,7 @@ internal sealed class PcImaginaire
                 Property("DEVPKEY_PciDevice_IsTunneledDevice", false),
             })))
             .Answer(DevicesModule.ProblemQuery)
+            .Answer(GpuDriverModule.PciDevicesQuery, GpuDriverModuleTests.PciDevice(GpuId, "0300", 0))
             .Answer(DriverInventoryReader.DriverQuery, Driver(GpuName, "DISPLAY", GpuId, "32.0.16.2147", "oem157.inf"), Driver("Carte réseau Exemple 2.5G", "NET", @"PCI\EXEMPLE\1", "1.2.3.4", "oem12.inf"))
             .Answer(NetworkModule.AdaptersQuery, CimScopes.StandardCimv2, Row(
                 ("Name", "Ethernet"), ("InterfaceDescription", "Carte réseau Exemple 2.5G"), ("MediaConnectState", 1u), ("ReceiveLinkSpeed", 1_000_000_000UL), ("NdisPhysicalMedium", 14u), ("HardwareInterface", true)));
@@ -340,12 +341,10 @@ internal sealed class PcImaginaire
             .AnswerMethod(BitLockerState.VolumeQuery(VolumeId), BitLockerState.ConversionMethod, Row(("ReturnValue", 0u), ("ConversionStatus", 0u), ("EncryptionPercentage", 0u)), CimScopes.BitLocker)
             .Answer(SecurityTradeoffModule.DeviceGuardQuery, CimScopes.DeviceGuard, Row(
                 ("VirtualizationBasedSecurityStatus", 2u), ("SecurityServicesRunning", new uint[] { 2 }), ("SecurityServicesConfigured", new uint[] { 2 }), ("AvailableSecurityProperties", new uint[] { 1, 2, 3, 5, 7 })))
-            .Answer(SecurityTradeoffModule.OptionalFeaturesQuery, [.. OptionalFeatures.Select(f => Row(("Name", f), ("InstallState", 2u)))])
-            .Answer(RiskyChangesAuditModule.Smb1Query, Row(("Name", "SMB1Protocol"), ("InstallState", 2u)))
+            .Answer(CimQueries.OptionalFeatures, [.. OptionalFeatures.Select(f => Row(("Name", f), ("InstallState", 2u)))])
             .Answer(DiagTrackQuery, Row(("Name", "DiagTrack"), ("StartMode", "Auto"), ("State", "Running")))
             .Answer(CeipTasksQuery, TaskSchedulerScope, [.. Tasks.Where(t => t["TaskPath"] is CeipFolder)])
             .Answer(DeliveryOptimizationQuery, DeliveryOptimizationScope, Row(("DownloadMode", (byte)0), ("DownloadModeProvider", 1)))
-            .Answer(RecallQuery)
             .Answer(StartupAppsModule.TasksQuery, StartupAppsModule.TaskSchedulerScope, Tasks)
             .Answer(WakeReport.TasksQuery, CimScopes.TaskScheduler, Tasks)
             .Answer(M01Pc.FirewallProductQuery, CimScopes.SecurityCenter2);
@@ -390,7 +389,7 @@ internal sealed class PcImaginaire
     private const string CeipFolder = @"\Microsoft\Windows\Customer Experience Improvement Program\";
 
     /// <summary>Fonctions facultatives présentes et désactivées : Windows les liste aussi. Recall n'y est pas, comme sur un PC qui n'est pas Copilot+.</summary>
-    private static readonly string[] OptionalFeatures = ["Microsoft-Hyper-V-All", "VirtualMachinePlatform", "Containers-DisposableClientVM"];
+    private static readonly string[] OptionalFeatures = ["SMB1Protocol", "Microsoft-Hyper-V-All", "VirtualMachinePlatform", "Containers-DisposableClientVM"];
 
     /// <summary>
     /// Quelques tâches planifiées, dont une hors du dossier de Windows : la même liste pour toutes les questions. Celles du dossier
@@ -604,8 +603,7 @@ internal sealed class PcImaginaire
         Cim
             .Throw(BackupModule.RestorePointsQuery, refused, CimScopes.SystemRestore)
             .Throw(HardwareHealthModule.ReliabilityQuery, refused, CimScopes.Storage)
-            .Throw(RiskyChangesAuditModule.Smb1Query, refused)
-            .Throw(SecurityTradeoffModule.OptionalFeaturesQuery, refused)
+            .Throw(CimQueries.OptionalFeatures, refused)
             .Answer(RiskyChangesAuditModule.DefenderPreferenceQuery, CimScopes.Defender, Row(
                 ("ExclusionPath", Hidden), ("ExclusionExtension", Hidden), ("ExclusionProcess", Hidden)));
         _base.SetUpdateTasks();

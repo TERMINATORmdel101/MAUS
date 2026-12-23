@@ -452,6 +452,7 @@ public sealed class LimitedAuditTests
 
         // Rouges d'abord, puis orange ; un constat « voulu » n'est plus signalé.
         Assert.Equal(["Titre de M06.rouge", "Titre de M06.orange"], model.LastAuditRows.Select(r => r.Title));
+        Assert.False(model.IsLastAuditOffline);
         Assert.Equal("Score : 72 sur 100.", model.LastAuditScore);
         Assert.Equal("1\u00A0problème · 1\u00A0à\u00A0surveiller · 1\u00A0optimisation · 1\u00A0indéterminé", model.LastAuditCounts);
 
@@ -555,6 +556,7 @@ public sealed class LimitedAuditTests
 
         // La carte dit ce que la notification a annoncé ; le chiffre de l'anneau vient du dernier audit qui en a un.
         Assert.Contains("audit de la semaine", model.LastAuditTitle, StringComparison.Ordinal);
+        Assert.True(model.IsLastAuditOffline);
         Assert.Contains("Pas de score", model.LastAuditScore, StringComparison.Ordinal);
         Assert.Equal("Titre de M06.a", Assert.Single(model.LastAuditRows).Title);
         Assert.Equal(81, model.DisplayedScore);

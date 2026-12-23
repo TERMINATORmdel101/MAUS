@@ -14,10 +14,10 @@ public sealed partial class DevicesModule : IAuditModule
         "SELECT Name, PNPDeviceID, PNPClass, ConfigManagerErrorCode, Present FROM Win32_PnPEntity WHERE ConfigManagerErrorCode <> 0";
 
     /// <summary>Codes sans intérêt : appareil débranché, retiré en toute sécurité, arrêt de Windows en cours.</summary>
-    private static readonly HashSet<long> Ignored = [45, 46, 47];
+    internal static readonly HashSet<long> Ignored = [45, 46, 47];
 
     /// <summary>Codes qui ne sont pas des pannes : redémarrage attendu, appareil en attente ou en cours de réinitialisation, débogueur.</summary>
-    private static readonly HashSet<long> Transient = [14, 51, 53, 54];
+    internal static readonly HashSet<long> Transient = [14, 51, 53, 54];
 
     private static string Category => T("Périphériques");
 

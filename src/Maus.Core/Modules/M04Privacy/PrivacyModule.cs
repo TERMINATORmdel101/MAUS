@@ -35,7 +35,7 @@ public sealed class PrivacyModule : IFixableModule
         var findings = new List<Finding>
         {
             PrivacyRegistryChecks.WithSmartAppControlNote(diagnosticData.Fixable ? diagnosticData : diagnosticData.OfferFix(context)),
-            PrivacySystemChecks.DiagTrack(context.Cim),
+            PrivacySystemChecks.DiagTrack(context.Cim, registry),
             PrivacyRegistryChecks.DiagnosticLogs(registry, windows).OfferFix(context),
         };
 

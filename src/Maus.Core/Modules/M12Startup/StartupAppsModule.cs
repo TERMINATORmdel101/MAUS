@@ -863,7 +863,8 @@ public sealed class StartupAppsModule : Fixes.IFixableModule
     {
         try
         {
-            var rows = context.Cim.Query(TasksQuery, TaskSchedulerScope);
+            // Windows a toujours ses propres tâches : une liste entièrement vide n'a pas été lue.
+            var rows = context.Cim.QueryNeverEmpty(TasksQuery, TaskSchedulerScope);
             return [DetectLogonTasks(context, rows), DetectSuspiciousTasks(context, rows)];
         }
         catch (MausAccessDeniedException)
@@ -883,12 +884,6 @@ public sealed class StartupAppsModule : Fixes.IFixableModule
     /// </summary>
     private Finding DetectSuspiciousTasks(AuditContext context, IReadOnlyList<CimRow> rows)
     {
-        // Windows a toujours ses propres tâches : une liste entièrement vide n'a pas été lue.
-        if (rows.Count == 0)
-        {
-            return Finding.Unknown(SuspiciousTasksId, TaskCommandsTitle, T("La liste des tâches planifiées est indisponible sur ce PC."), OtherSourcesCategory);
-        }
-
         var tasks = rows.Select(StartupParsers.ParseTaskActions).OfType<TaskActionsInfo>().OrderBy(t => t.Name, StringComparer.OrdinalIgnoreCase).ToList();
         var names = new List<string>();
         var details = new List<string>();
@@ -978,8 +973,12 @@ public sealed class StartupAppsModule : Fixes.IFixableModule
             Id = Follow.WhatChanged.TasksFindingId,
             Title = LogonTasksTitle,
             Category = OtherSourcesCategory,
-            Status = found.Count == 0 ? FindingStatus.Ok : FindingStatus.Info,
-            Current = found.Count == 0 ? T("aucune tâche tierce") : Plural(found.Count, T("{0} tâche"), T("{0} tâches")),
+
+            // Sans droits, la liste est partielle : rien vu ne veut pas dire conforme, et le texte ne parle que de ce qui a été lu.
+            Status = found.Count == 0 && context.IsElevated ? FindingStatus.Ok : FindingStatus.Info,
+            Current = found.Count == 0 && context.IsElevated ? T("aucune tâche tierce")
+                : found.Count == 0 ? T("aucune tâche tierce parmi celles lues")
+                : Plural(found.Count, T("{0} tâche"), T("{0} tâches")),
             Explanation = found.Count == 0 ? explanation : T(" Tâches trouvées : ").TrimStart() + string.Join(ListSeparator, found) + ". " + explanation,
             Reason = explanation,
             Advice = found.Count == 0 ? null : T("Si une de ces tâches ne vous sert pas, désactivez-la dans le Planificateur de tâches, sans la supprimer.")
@@ -1000,7 +999,7 @@ public sealed class StartupAppsModule : Fixes.IFixableModule
         IReadOnlyList<CimRow> rows;
         try
         {
-            rows = context.Cim.Query(ServicesQuery);
+            rows = context.Cim.QueryNeverEmpty(ServicesQuery);
         }
         catch (MausAccessDeniedException)
         {

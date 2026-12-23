@@ -44,7 +44,8 @@ public sealed class EngineRecheckTests
         var run = await engine.RunAuditAsync(null, CancellationToken.None);
         Assert.Equal(FindingStatus.Problem, run.Results.Single().Findings.Single(f => f.Id == "M09.basic-display-driver").Status);
 
-        cim.Answer(HardwareProfileBuilder.VideoControllerQuery, Controller("NVIDIA GeForce RTX 2080 Ti", "32.0.16.2147", "oem157.inf"));
+        cim.Answer(HardwareProfileBuilder.VideoControllerQuery, Controller("NVIDIA GeForce RTX 2080 Ti", "32.0.16.2147", "oem157.inf"))
+            .Answer(GpuDriverModule.PciDevicesQuery, GpuDriverModuleTests.PciDevice(@"PCI\VEN_10DE&DEV_1E04&SUBSYS_00000000&REV_A1\4&1&0&0008", "0300", 0));
         var again = await engine.RunModuleAsync("M09", CancellationToken.None);
 
         Assert.Equal(FindingStatus.Ok, again!.Findings.Single(f => f.Id == "M09.basic-display-driver").Status);

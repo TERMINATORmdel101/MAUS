@@ -288,6 +288,24 @@ public class HardwareInventoryTests
         Assert.Equal(12400, battery.VoltageMv);
     }
 
+    /// <summary>Une capacité à 0, ou hors limites, n'est pas une batterie morte : elle n'est pas lue.</summary>
+    [Theory]
+    [InlineData(57000u, 0u, 57000, null)]
+    [InlineData(0u, 45600u, null, 45600)]
+    [InlineData(57000u, uint.MaxValue, 57000, null)]
+    public void A_battery_capacity_of_zero_is_not_read(uint design, uint full, int? expectedDesign, int? expectedFull)
+    {
+        var cim = new FakeCim()
+            .Answer(HardwareInventoryReader.BatteryStaticQuery, CimScopes.Wmi, new Dictionary<string, object?> { ["InstanceName"] = "B0", ["DesignedCapacity"] = design })
+            .Answer(HardwareInventoryReader.BatteryFullQuery, CimScopes.Wmi, new Dictionary<string, object?> { ["InstanceName"] = "B0", ["FullChargedCapacity"] = full });
+
+        var battery = HardwareInventoryReader.ReadBatteries(cim).Single();
+
+        Assert.Equal((expectedDesign, expectedFull), (battery.DesignCapacityMwh, battery.FullChargeCapacityMwh));
+        Assert.Null(battery.HealthPercent);
+        Assert.Null(new BatteryIdentity(null, null, 57000, 0, null).HealthPercent);
+    }
+
     /// <summary>Journal NVMe simulé (jamais le vrai disque de la machine de test) : compte les lectures, ou échoue.</summary>
     private sealed class FakeNvme(NvmeHealthLog? log = null, Exception? failure = null) : INvmeHealthReader
     {

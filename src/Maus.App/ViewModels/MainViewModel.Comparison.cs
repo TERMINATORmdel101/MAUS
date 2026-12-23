@@ -251,7 +251,7 @@ public sealed partial class MainViewModel
     {
         foreach (var name in new[]
         {
-            nameof(ShowLastAudit), nameof(LastAuditTitle), nameof(LastAuditScore), nameof(LastAuditCounts), nameof(LastAuditRows), nameof(LastAuditMore), nameof(HasLastAuditMore),
+            nameof(ShowLastAudit), nameof(LastAuditTitle), nameof(IsLastAuditOffline), nameof(LastAuditScore), nameof(LastAuditCounts), nameof(LastAuditRows), nameof(LastAuditMore), nameof(HasLastAuditMore),
         })
         {
             OnPropertyChanged(name);
@@ -478,6 +478,9 @@ public sealed partial class MainViewModel
     public bool IsPastScore => !HasScore && _pastScore >= 0;
 
     public string LastAuditTitle { get; private set; } = string.Empty;
+
+    /// <summary>Audit de la semaine : fait sans Internet, il répète la dernière recherche de Windows Update.</summary>
+    public bool IsLastAuditOffline => _lastAudit is { Weekly: true };
 
     public string LastAuditScore { get; private set; } = string.Empty;
 

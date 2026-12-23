@@ -233,10 +233,15 @@ M01.wu-target-version	fr	valeurs inactives : 23H2	m01-ecarts-moyens-sans-droits
 M01.wu-target-version	pt-BR	fixada em 23H2	m01-debloque,m01-debloque-sans-droits
 M01.wu-target-version	pt-BR	valores inativos: 23H2	m01-ecarts-moyens-sans-droits
 M01.wu-tasks	de	2 Aufgabe(n), alle deaktiviert	m01-rien-a-ecrire,m01-rien-a-ecrire-sans-droits
+M01.wu-tasks	de	deaktiviert: Schedule Scan; Schedule Scan Static Task	m01-rien-a-ecrire-sans-droits
 M01.wu-tasks	en	2 task(s), all disabled	m01-rien-a-ecrire,m01-rien-a-ecrire-sans-droits
+M01.wu-tasks	en	disabled: Schedule Scan; Schedule Scan Static Task	m01-rien-a-ecrire-sans-droits
 M01.wu-tasks	es	2 tarea(s), todas desactivadas	m01-rien-a-ecrire,m01-rien-a-ecrire-sans-droits
+M01.wu-tasks	es	desactivada(s): Schedule Scan; Schedule Scan Static Task	m01-rien-a-ecrire-sans-droits
 M01.wu-tasks	fr	2 tâche(s), toutes désactivées	m01-rien-a-ecrire,m01-rien-a-ecrire-sans-droits
+M01.wu-tasks	fr	désactivée(s) : Schedule Scan ; Schedule Scan Static Task	m01-rien-a-ecrire-sans-droits
 M01.wu-tasks	pt-BR	2 tarefa(s), todas desativadas	m01-rien-a-ecrire,m01-rien-a-ecrire-sans-droits
+M01.wu-tasks	pt-BR	desativada(s): Schedule Scan; Schedule Scan Static Task	m01-rien-a-ecrire-sans-droits
 M04.advertising-id	de	aktiviert	m04-entreprise-mode3-sans-droits,m04-famille-mode1-sans-droits,m04-famille-mode3-sans-droits,m04-pro-mode100-sans-droits,m04-pro-mode3-sans-droits,m04-pro-neuf-mode1-sans-droits
 M04.advertising-id	en	on	m04-entreprise-mode3-sans-droits,m04-famille-mode1-sans-droits,m04-famille-mode3-sans-droits,m04-pro-mode100-sans-droits,m04-pro-mode3-sans-droits,m04-pro-neuf-mode1-sans-droits
 M04.advertising-id	es	activado	m04-entreprise-mode3-sans-droits,m04-famille-mode1-sans-droits,m04-famille-mode3-sans-droits,m04-pro-mode100-sans-droits,m04-pro-mode3-sans-droits,m04-pro-neuf-mode1-sans-droits

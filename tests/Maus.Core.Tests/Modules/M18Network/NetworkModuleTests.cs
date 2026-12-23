@@ -152,6 +152,41 @@ public class NetworkModuleTests
         Assert.Equal("aucune carte réseau physique connectée", finding.Current);
     }
 
+    /// <summary>Liste vide : une seconde source dit si ce PC n'a vraiment aucune carte physique. Muette ou refusée, elle ne permet pas de conclure.</summary>
+    [Fact]
+    public async Task An_empty_list_of_adapters_is_checked_against_a_second_source()
+    {
+        static Dictionary<string, object?> Known(bool? physical) => new() { ["PhysicalAdapter"] = physical };
+
+        var none = Assert.Single(await Detect(Adapters().Answer(NetworkModule.PhysicalAdaptersQuery, Known(false), Known(false))));
+        Assert.Equal(("M18.connection", FindingStatus.Info, "aucune carte réseau physique connectée"), (none.Id, none.Status, none.Current));
+
+        foreach (var physical in new bool?[] { true, null })
+        {
+            var one = Assert.Single(await Detect(Adapters().Answer(NetworkModule.PhysicalAdaptersQuery, Known(false), Known(physical))));
+            Assert.Equal(("M18.connection", FindingStatus.Unknown, null), (one.Id, one.Status, one.Current));
+            Assert.StartsWith("Windows connaît une carte réseau sur ce PC", one.Explanation, StringComparison.Ordinal);
+        }
+
+        foreach (var cim in new[] { Adapters(), Adapters().Throw(NetworkModule.PhysicalAdaptersQuery, new MausAccessDeniedException("refusé")) })
+        {
+            var silent = Assert.Single(await Detect(cim));
+            Assert.Equal(("M18.connection", FindingStatus.Unknown, null), (silent.Id, silent.Status, silent.Current));
+            Assert.StartsWith("La liste des cartes réseau n'a pas pu être lue", silent.Explanation, StringComparison.Ordinal);
+        }
+    }
+
+    /// <summary>La seconde source ne sert que si la première est vide.</summary>
+    [Fact]
+    public async Task A_list_with_adapters_needs_no_second_source()
+    {
+        var cim = Adapters(Adapter("Ethernet 2", 14, 100_000_000, connected: false));
+
+        await Detect(cim);
+
+        Assert.DoesNotContain(NetworkModule.PhysicalAdaptersQuery, cim.Received);
+    }
+
     [Theory]
     [InlineData(10, 1, null)]
     [InlineData(7, 11, "2,4 GHz")]

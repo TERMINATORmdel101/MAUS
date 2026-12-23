@@ -5,6 +5,7 @@ using System.Text.RegularExpressions;
 using Maus.Core.Fixes;
 using Maus.Core.Hardware;
 using Maus.Core.Modules.M08Bios;
+using Maus.Core.Modules.M17Devices;
 using Maus.Core.Platform;
 using Maus.Core.Workshop;
 using Microsoft.Win32;
@@ -102,7 +103,7 @@ public sealed partial class GpuDriverModule : Fixes.IFixableModule
         }
         else
         {
-            findings.Add(DetectBasicDriver(gpus, catalog));
+            findings.Add(DetectBasicDriver(context.Cim, gpus, catalog));
 
             var withDriver = gpus.Where(g => !g.IsBasicDriver).ToList();
             var smi = withDriver.Any(g => g.Vendor == HardwareVendor.Nvidia)
@@ -160,11 +161,57 @@ public sealed partial class GpuDriverModule : Fixes.IFixableModule
 
     // ----- Pilote de base Microsoft -----
 
-    private static Finding DetectBasicDriver(IReadOnlyList<GpuDevice> gpus, GpuDriverCatalog catalog)
+    /// <summary>
+    /// Appareils du bus PCI, avec leur classe et leur état. Jamais vide là où elle est posée : une carte graphique PCI est déjà connue.
+    /// Une carte sans pilote n'a pas de <c>PNPClass</c> ; sa classe PCI, elle, est toujours dans <c>CompatibleID</c>.
+    /// </summary>
+    internal const string PciDevicesQuery = "SELECT PNPDeviceID, CompatibleID, ConfigManagerErrorCode, Present FROM Win32_PnPEntity WHERE PNPDeviceID LIKE 'PCI%'";
+
+    /// <summary>
+    /// Début de <c>PCI\CC_c(2)s(2)</c>, classe 03 : carte graphique.
+    /// https://learn.microsoft.com/en-us/windows-hardware/drivers/install/identifiers-for-pci-devices ; https://admin.pci-ids.ucw.cz/read/PD/03
+    /// </summary>
+    private const string DisplayClassId = @"PCI\CC_03";
+
+    /// <summary>
+    /// Avant d'écrire que chaque carte graphique a le pilote de son fabricant : aucune ne doit être en erreur ou sans pilote dans la liste des
+    /// périphériques, avec les mêmes codes que le Module 17. <c>null</c> : aucune ne l'est ; sinon, le constat « indéterminé » à rendre.
+    /// </summary>
+    private static Finding? CardWithoutWorkingDriver(ICimReader cim, string id, string title)
+    {
+        IReadOnlyList<CimRow> devices;
+        try
+        {
+            devices = cim.QueryNeverEmpty(PciDevicesQuery);
+        }
+        catch (MausAccessDeniedException)
+        {
+            return Finding.AdminRequired(id, title, DriverCategory);
+        }
+        catch (DataSourceUnavailableException ex)
+        {
+            return Finding.Unknown(id, title, T("La liste des périphériques n'a pas pu être lue : {0}", ex.Message), DriverCategory);
+        }
+
+        // 22 : désactivée dans le Gestionnaire de périphériques, un choix et non une panne.
+        return devices.Any(d => d.GetStringArray("CompatibleID").Any(c => c.StartsWith(DisplayClassId, StringComparison.OrdinalIgnoreCase))
+                && (d.GetBool("Present") ?? true)
+                && d.GetInt64("ConfigManagerErrorCode") is { } code and not 0 and not 22
+                && !DevicesModule.Ignored.Contains(code) && !DevicesModule.Transient.Contains(code))
+            ? Finding.Unknown(id, title, T("Windows signale une carte graphique en erreur ou sans pilote (voir Module 17) : MAUS ne peut pas dire que chaque carte graphique utilise le pilote de son fabricant."), DriverCategory)
+            : null;
+    }
+
+    private static Finding DetectBasicDriver(ICimReader cim, IReadOnlyList<GpuDevice> gpus, GpuDriverCatalog catalog)
     {
         const string id = "M09.basic-display-driver";
         var title = T("Pilote du fabricant");
         var basic = gpus.FirstOrDefault(g => g.IsBasicDriver);
+        if (basic is null && CardWithoutWorkingDriver(cim, id, title) is { } notSure)
+        {
+            return notSure;
+        }
+
         if (basic is null)
         {
             return new Finding

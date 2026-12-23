@@ -86,25 +86,29 @@ public sealed class BackupModule : IAuditModule
 
         DateTime? latest = null;
         var count = 0;
-        var pointsRead = true;
+        string? unread = null;
         try
         {
             var rows = context.Cim.Query(RestorePointsQuery, CimScopes.SystemRestore);
             count = rows.Count;
             latest = rows.Select(r => ParseDmtf(r.GetString("CreationTime"))).OfType<DateTime>().DefaultIfEmpty().Max() is { } max && max != default ? max : null;
         }
+        catch (MausAccessDeniedException) when (!context.IsElevated)
+        {
+            unread = T("liste des points illisible sans droits administrateur");
+        }
         catch (Exception ex) when (ex is MausAccessDeniedException or DataSourceUnavailableException)
         {
-            pointsRead = false;
+            unread = T("liste des points illisible");
         }
 
         var now = context.Now.LocalDateTime;
-        var points = !pointsRead
-            ? T("liste des points illisible sans droits administrateur")
-            : latest is { } last
+        var points = unread
+            ?? (latest is { } last
                 ? count > 1 ? T("{0} points, le plus récent le {1:d}", count, last) : T("{0} point, du {1:d}", count, last)
-                : T("aucun point de restauration");
-        var noRecentPoint = pointsRead && (latest is null || (now - latest.Value).TotalDays > RecentRestorePointDays);
+                : count > 0 ? Plural(count, T("{0} point, date illisible"), T("{0} points, dates illisibles"))
+                : T("aucun point de restauration"));
+        var noRecentPoint = unread is null && (latest is { } newest ? (now - newest).TotalDays > RecentRestorePointDays : count == 0);
         return state switch
         {
             ProtectionState.Enabled => new Finding

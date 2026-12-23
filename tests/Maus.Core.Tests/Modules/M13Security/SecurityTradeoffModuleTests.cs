@@ -12,7 +12,8 @@ public class SecurityTradeoffModuleTests
     [Fact]
     public async Task Default_secure_windows_is_compliant_and_never_suggests_disabling_protections()
     {
-        var cim = DeviceGuard(vbsStatus: 2, running: [2], configured: [2], available: [1, 2, 3, 5, 7]);
+        var cim = DeviceGuard(vbsStatus: 2, running: [2], configured: [2], available: [1, 2, 3, 5, 7])
+            .Answer(SecurityTradeoffModule.OptionalFeaturesQuery, Feature("Microsoft-Hyper-V-All", 2));
 
         var findings = await Run(cim: cim);
 
@@ -221,6 +222,18 @@ public class SecurityTradeoffModuleTests
         Assert.DoesNotContain("administrateur", Get(findings, "M13.memory-integrity").Explanation, StringComparison.Ordinal);
         Assert.Equal(FindingStatus.Unknown, Get(findings, "M13.hypervisor-features").Status);
         Assert.Equal(FindingStatus.Unknown, Get(findings, "M13.vbs-dependencies").Status);
+    }
+
+    /// <summary>Windows liste aussi les fonctionnalités désactivées : une liste vide ne dit pas « aucune ».</summary>
+    [Fact]
+    public async Task An_empty_list_of_optional_features_is_unknown()
+    {
+        var findings = await Run(cim: DeviceGuard(vbsStatus: 0, running: [0], configured: [0], available: [7]));
+
+        foreach (var id in new[] { "M13.hypervisor-features", "M13.vbs-dependencies" })
+        {
+            Assert.Equal((FindingStatus.Unknown, null), (Get(findings, id).Status, Get(findings, id).Current));
+        }
     }
 
     [Fact]

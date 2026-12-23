@@ -622,8 +622,23 @@ public sealed class HardwareHealthModule : IAuditModule
             return Finding.Unknown(id, title, T("Réponse de fsutil illisible : état de TRIM inconnu."), StorageCategory);
         }
 
-        var hasSsd = disks?.Any(d => d.IsSsd) ?? true;
+        var hasSsd = disks?.Any(d => d.IsSsd) == true;
         var enabled = value == 0;
+        if (!enabled && !hasSsd && disks?.All(d => d.IsHdd) != true)
+        {
+            // Un SSD derrière un contrôleur RAID ou dans un boîtier USB n'est pas toujours donné comme tel : ni alerte, ni « sans effet ».
+            return Finding.Unknown(
+                id,
+                title,
+                T("TRIM est désactivé (DisableDeleteNotify = 1), mais Windows ne donne pas le type de tous les disques : MAUS ne peut pas dire si ce PC a un SSD.")
+                    + " " + T("TRIM indique au SSD quels blocs sont libérés. Sans lui, le SSD ralentit en écriture au fil du temps et s'use plus vite."),
+                StorageCategory) with
+            {
+                Advice = T("Si ce PC a un SSD, réactivez TRIM.") + AdviceTexts.AdminCommands("fsutil behavior set DisableDeleteNotify 0")
+                    + T(" Lancez ensuite l'optimisation du SSD : tapez « Défragmenter et optimiser les lecteurs » dans le menu Démarrer."),
+            };
+        }
+
         return new Finding
         {
             Id = id,

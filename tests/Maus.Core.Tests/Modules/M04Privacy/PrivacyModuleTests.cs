@@ -457,7 +457,7 @@ public class PrivacyModuleTests
     {
         var cim = new FakeCim().Answer(DiagTrackQuery, Row(("Name", "DiagTrack"), ("StartMode", startMode), ("State", state)));
 
-        var finding = PrivacySystemChecks.DiagTrack(cim);
+        var finding = PrivacySystemChecks.DiagTrack(cim, new FakeRegistry());
 
         Assert.Equal(expected, finding.Status);
         Assert.Equal(current, finding.Current);
@@ -467,10 +467,18 @@ public class PrivacyModuleTests
     [Fact]
     public void Missing_or_unreadable_DiagTrack_is_never_a_problem()
     {
-        Assert.Equal(FindingStatus.Ok, PrivacySystemChecks.DiagTrack(new FakeCim()).Status);
+        Assert.Equal("service absent", PrivacySystemChecks.DiagTrack(new FakeCim(), new FakeRegistry()).Current);
+
+        // Service que Windows ne montre pas alors qu'il est inscrit au registre, lisible ou non : son état n'est pas connu.
+        const string key = @"SYSTEM\CurrentControlSet\Services\DiagTrack";
+        foreach (var registry in new[] { new FakeRegistry().EnsureKey(Hklm, key), new FakeRegistry().Deny(Hklm, key) })
+        {
+            var hidden = PrivacySystemChecks.DiagTrack(new FakeCim(), registry);
+            Assert.Equal((FindingStatus.Unknown, null), (hidden.Status, hidden.Current));
+        }
 
         var denied = new FakeCim().Throw(DiagTrackQuery, new MausAccessDeniedException("refusé"));
-        Assert.Equal(FindingStatus.Unknown, PrivacySystemChecks.DiagTrack(denied).Status);
+        Assert.Equal(FindingStatus.Unknown, PrivacySystemChecks.DiagTrack(denied, new FakeRegistry()).Status);
     }
 
     [Fact]
@@ -636,7 +644,11 @@ public class PrivacyModuleTests
     public void Recall_is_left_to_the_user()
     {
         var registry = new FakeRegistry();
-        Assert.Equal(FindingStatus.Ok, PrivacySystemChecks.Recall(new FakeCim(), registry, Pro).Status);
+
+        // Une liste sans Recall : il n'existe pas sur ce PC. Une liste vide : pas de réponse.
+        var elsewhere = PrivacySystemChecks.Recall(new FakeCim().Answer(RecallQuery, Row(("Name", "TFTP"), ("InstallState", 1u))), registry, Pro);
+        Assert.Equal((FindingStatus.Ok, "non disponible sur ce PC"), (elsewhere.Status, elsewhere.Current));
+        Assert.Equal(FindingStatus.Unknown, PrivacySystemChecks.Recall(new FakeCim(), registry, Pro).Status);
 
         var enabled = new FakeCim().Answer(RecallQuery, Row(("Name", "Recall"), ("InstallState", 1u)));
         var available = PrivacySystemChecks.Recall(enabled, registry, Pro);
@@ -713,7 +725,8 @@ public class PrivacyModuleTests
     private static FakeCim FreshCim() => new FakeCim()
         .Answer(DiagTrackQuery, Row(("Name", "DiagTrack"), ("StartMode", "Auto"), ("State", "Running")))
         .Answer(CeipTasksQuery, TaskSchedulerScope, Task("Consolidator", 3), Task("UsbCeip", 3))
-        .Answer(DeliveryOptimizationQuery, DeliveryOptimizationScope, Row(("DownloadMode", (byte)1), ("DownloadModeProvider", 99)));
+        .Answer(DeliveryOptimizationQuery, DeliveryOptimizationScope, Row(("DownloadMode", (byte)1), ("DownloadModeProvider", 99)))
+        .Answer(RecallQuery, Row(("Name", "SMB1Protocol"), ("InstallState", 2u)));
 
     /// <summary>PC réglé selon les valeurs « Standard » de la fiche, plus l'option avancée DiagTrack.</summary>
     private static FakeRegistry TunedRegistry()
@@ -754,6 +767,7 @@ public class PrivacyModuleTests
     }
 
     private static FakeCim TunedCim() => new FakeCim()
+        .Answer(RecallQuery, Row(("Name", "SMB1Protocol"), ("InstallState", 2u)))
         .Answer(DiagTrackQuery, Row(("Name", "DiagTrack"), ("StartMode", "Disabled"), ("State", "Stopped")))
         .Answer(CeipTasksQuery, TaskSchedulerScope, Task("Consolidator", 1), Task("UsbCeip", 1))
         .Answer(DeliveryOptimizationQuery, DeliveryOptimizationScope, Row(("DownloadMode", (byte)0), ("DownloadModeProvider", 5)));

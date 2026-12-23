@@ -8,6 +8,7 @@ public static class HardwareProfileBuilder
 {
     internal const string ComputerSystemQuery = "SELECT Manufacturer, Model, PCSystemTypeEx, PartOfDomain FROM Win32_ComputerSystem";
     internal const string VideoControllerQuery = "SELECT Name, PNPDeviceID, DriverVersion, DriverDate, InfFilename FROM Win32_VideoController";
+    internal const string BatteryQuery = "SELECT DeviceID FROM Win32_Battery";
 
     public static HardwareProfile Build(ICimReader cim, IRegistryReader registry)
     {
@@ -17,7 +18,7 @@ public static class HardwareProfileBuilder
         var system = TryFirst(cim, ComputerSystemQuery);
         var enclosure = TryFirst(cim, "SELECT ChassisTypes FROM Win32_SystemEnclosure");
         var board = TryFirst(cim, "SELECT Manufacturer, Product FROM Win32_BaseBoard");
-        var hasBattery = cim.QueryOrEmpty("SELECT DeviceID FROM Win32_Battery").Count > 0;
+        var hasBattery = cim.QueryOrEmpty(BatteryQuery).Count > 0;
         var partOfDomain = system?.GetBool("PartOfDomain");
         var enrolled = HasOrganizationEnrollment(registry);
         var managed = partOfDomain == true || enrolled == true;

@@ -24,7 +24,7 @@ public sealed partial class RiskyChangesAuditModule
     private const int FeatureDisabled = 2;
     private const int FeatureAbsent = 3;
 
-    internal const string Smb1Query = "SELECT Name, InstallState FROM Win32_OptionalFeature WHERE Name = 'SMB1Protocol'";
+    internal const string Smb1Query = CimQueries.OptionalFeatures;
 
     private static Check RemoteDesktopCheck => new("M01.remote-desktop", T("Bureau à distance"), NetworkCategory, Severity.Medium, SettingsPage: RemoteDesktopPage);
 
@@ -76,10 +76,10 @@ public sealed partial class RiskyChangesAuditModule
     {
         var explanation = T("SMB 1 est un ancien protocole de partage de fichiers, que Microsoft déconseille et n'active plus par défaut : il n'a pas les protections des versions récentes. Seuls de très vieux appareils (NAS, imprimantes) en ont encore besoin.");
         var expected = T("désactivé");
-        var feature = FirstRow(cim.Query(Smb1Query));
+        var feature = cim.QueryNeverEmpty(Smb1Query).FirstOrDefault(row => string.Equals(row.GetString("Name"), "SMB1Protocol", StringComparison.OrdinalIgnoreCase));
         var state = feature?.GetInt64("InstallState");
 
-        // Aucune ligne : ce composant n'existe pas dans cette édition de Windows. Une ligne sans état connu, elle, ne prouve rien
+        // Pas dans la liste : ce composant n'existe pas dans cette édition de Windows. Une ligne sans état connu, elle, ne prouve rien
         // (1 activé, 2 désactivé, 3 absent, 4 inconnu : https://learn.microsoft.com/windows/win32/cimwin32prov/win32-optionalfeature).
         if (feature is not null && state is not (FeatureEnabled or FeatureDisabled or FeatureAbsent))
         {

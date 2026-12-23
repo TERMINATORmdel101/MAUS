@@ -63,6 +63,7 @@ public class GpuDriverModuleTests
     {
         var cim = new FakeCim().Answer(VideoControllerQuery, Controller("NVIDIA GeForce RTX 2080 Ti", Rtx2080Ti, NvidiaWindowsVersion(GameReady.LatestVersion), Recent, "oem157.inf"));
         AnswerProperties(cim, Rtx2080Ti, width: 16, maxWidth: 16, bus: 1);
+        cim.Answer(GpuDriverModule.PciDevicesQuery, PciDevice(Rtx2080Ti, "0300", 0));
         var commands = new FakeCommands()
             .Answer(NvidiaQuery, $"00000000:01:00.0, {GameReady.LatestVersion}, NVIDIA GeForce RTX 2080 Ti\r\n")
             .Answer(NvidiaMemory, MemoryOutput("00000000:01:00.0", 256));
@@ -180,6 +181,48 @@ public class GpuDriverModuleTests
         Assert.Contains("NVIDIA", basic.Current, StringComparison.Ordinal);
         Assert.Equal("M09.basic-display-driver", findings[0].Id);
         Assert.DoesNotContain(findings, f => f.Id.StartsWith("M09.driver.", StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// Une seconde carte absente de la liste des cartes graphiques se voit dans la liste des périphériques : en erreur ou sans pilote, le
+    /// constat devient « indéterminé ». Une carte en marche, désactivée ou débranchée, ou un autre appareil, n'y change rien.
+    /// </summary>
+    [Theory]
+    [InlineData("0302", 28, true, FindingStatus.Unknown)]
+    [InlineData("0380", 43, true, FindingStatus.Unknown)]
+    [InlineData("0302", 0, true, FindingStatus.Ok)]
+    [InlineData("0302", 22, true, FindingStatus.Ok)]
+    [InlineData("0302", 14, true, FindingStatus.Ok)]
+    [InlineData("0302", 45, true, FindingStatus.Ok)]
+    [InlineData("0302", 28, false, FindingStatus.Ok)]
+    [InlineData("0280", 28, true, FindingStatus.Ok)]
+    public async Task Every_card_has_its_driver_only_if_windows_reports_no_card_in_error(string pciClass, int code, bool present, FindingStatus expected)
+    {
+        var cim = new FakeCim()
+            .Answer(VideoControllerQuery, Controller("Intel(R) UHD Graphics 630", Uhd630, "31.0.101.2145", Recent, "oem3.inf"))
+            .Answer(GpuDriverModule.PciDevicesQuery, PciDevice(Uhd630, "0300", 0), PciDevice(Rtx4070, pciClass, code, present));
+
+        var finding = Get(await Detect(TestContext.Create(cim: cim), new FakeScheduling()), "M09.basic-display-driver");
+
+        Assert.Equal(expected, finding.Status);
+        Assert.Equal(expected == FindingStatus.Ok ? "Intel(R) UHD Graphics 630" : null, finding.Current);
+        Assert.StartsWith(expected == FindingStatus.Ok ? "Chaque carte graphique utilise le pilote de son fabricant" : "Windows signale une carte graphique en erreur ou sans pilote", finding.Explanation, StringComparison.Ordinal);
+    }
+
+    /// <summary>La liste des périphériques PCI contient au moins la carte déjà connue : vide, refusée ou absente, elle ne prouve rien.</summary>
+    [Fact]
+    public async Task Without_the_list_of_devices_the_driver_of_every_card_is_undetermined()
+    {
+        FakeCim Card() => new FakeCim().Answer(VideoControllerQuery, Controller("Intel(R) UHD Graphics 630", Uhd630, "31.0.101.2145", Recent, "oem3.inf"));
+        foreach (var cim in new[]
+        {
+            Card(),
+            Card().Throw(GpuDriverModule.PciDevicesQuery, new MausAccessDeniedException("refusé")),
+            Card().Throw(GpuDriverModule.PciDevicesQuery, new DataSourceUnavailableException("sans réponse")),
+        })
+        {
+            Assert.Equal(FindingStatus.Unknown, Get(await Detect(TestContext.Create(cim: cim), new FakeScheduling()), "M09.basic-display-driver").Status);
+        }
     }
 
     [Fact]
@@ -857,6 +900,15 @@ public class GpuDriverModuleTests
     }
 
     private static Finding Get(IReadOnlyList<Finding> findings, string id) => findings.Single(f => f.Id == id);
+
+    /// <summary>Un appareil du bus PCI, avec les identifiants que Windows en donne (classe et sous-classe : « 0300 » est une carte graphique).</summary>
+    internal static Dictionary<string, object?> PciDevice(string pnp, string pciClass, int code, bool present = true) => new()
+    {
+        ["PNPDeviceID"] = pnp,
+        ["CompatibleID"] = new[] { pnp[..21], $@"PCI\CC_{pciClass}00", $@"PCI\CC_{pciClass}" },
+        ["ConfigManagerErrorCode"] = (uint)code,
+        ["Present"] = present,
+    };
 
     private static Dictionary<string, object?> Controller(string name, string pnp, string version, DateTime date, string inf) => new()
     {

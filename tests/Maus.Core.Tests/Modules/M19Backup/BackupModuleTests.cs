@@ -43,6 +43,34 @@ public class BackupModuleTests
         Assert.Equal("ms-settings:about", finding.SettingsPage);
     }
 
+    /// <summary>Des points existent sans date lisible : ils ne sont pas dits absents, et en créer un n'est pas conseillé.</summary>
+    [Theory]
+    [InlineData(1, "activée sur C: · 1 point, date illisible")]
+    [InlineData(2, "activée sur C: · 2 points, dates illisibles")]
+    public async Task Points_without_a_readable_date_are_still_counted(int count, string current)
+    {
+        var finding = await Get("M19.restore-points", ProtectionOn(), Points([.. Enumerable.Repeat("?", count)]));
+
+        Assert.Equal((FindingStatus.Info, current, null, null), (finding.Status, finding.Current, finding.Advice, finding.SettingsPage));
+    }
+
+    /// <summary>Liste non lue : les droits administrateur ne sont cités que pour un refus, et s'ils manquent.</summary>
+    [Theory]
+    [InlineData(true, false, "activée sur C: · liste des points illisible sans droits administrateur")]
+    [InlineData(true, true, "activée sur C: · liste des points illisible")]
+    [InlineData(false, false, "activée sur C: · liste des points illisible")]
+    [InlineData(false, true, "activée sur C: · liste des points illisible")]
+    public async Task An_unread_list_of_points_speaks_of_rights_only_when_they_are_missing(bool refused, bool elevated, string current)
+    {
+        Exception failure = refused ? new MausAccessDeniedException("refusé") : new DataSourceUnavailableException("absent");
+        var cim = new FakeCim().Throw(BackupModule.RestorePointsQuery, failure, CimScopes.SystemRestore);
+        var context = TestContext.Create(registry: ProtectionOn(), cim: cim, elevated: elevated);
+
+        var finding = (await new BackupModule().DetectAsync(context, CancellationToken.None)).Single(f => f.Id == "M19.restore-points");
+
+        Assert.Equal((FindingStatus.Info, current, null), (finding.Status, finding.Current, finding.Advice));
+    }
+
     [Fact]
     public async Task Disabled_protection_is_a_warning()
     {

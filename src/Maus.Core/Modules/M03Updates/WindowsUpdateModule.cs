@@ -181,7 +181,7 @@ public sealed class WindowsUpdateModule : IAuditModule
         var history = await readingHistory.ConfigureAwait(false);
         var search = await searching.ConfigureAwait(false);
 
-        findings.Add(DetectPendingUpdates(search));
+        findings.Add(DetectPendingUpdates(search, context.Offline, automaticResults, context.Now));
         findings.Add(lastInstall);
         findings.Add(DetectLastSearch(automaticResults, context.Now));
         findings.Add(defender);
@@ -640,7 +640,11 @@ public sealed class WindowsUpdateModule : IAuditModule
         }
     }
 
-    private static Finding DetectPendingUpdates(SearchOutcome search)
+    /// <param name="search">Ce que Windows Update a répondu.</param>
+    /// <param name="offline">Audit de la semaine, sans Internet : la réponse est celle que Windows a gardée de sa dernière recherche.</param>
+    /// <param name="results">Date de cette dernière recherche ; <c>null</c> si elle n'est pas lue.</param>
+    /// <param name="now">Heure de l'audit.</param>
+    private static Finding DetectPendingUpdates(SearchOutcome search, bool offline, AutomaticUpdatesResults? results, DateTimeOffset now)
     {
         const string id = "M03.pending-updates";
         var title = T("Mises à jour Windows en attente (hors pilotes)");
@@ -659,12 +663,24 @@ public sealed class WindowsUpdateModule : IAuditModule
             : T("{0} de définitions Defender en cours (installées automatiquement plusieurs fois par jour)", Plural(definitions, T("mise à jour"), T("mises à jour")));
         if (security.Count == 0 && other.Count == 0)
         {
+            // Même limite que « Dernière recherche automatique » : au-delà, « aucune » n'est plus un « conforme ».
+            var old = offline && (results?.LastSearchSuccess is not { } last || SearchAge(last, now) > MaxSearchAgeDays);
+            if (offline)
+            {
+                explanation += " " + T("Pour cet audit, MAUS n'est pas allé sur Internet : ce résultat vient de la dernière recherche faite par Windows.");
+            }
+
+            if (old)
+            {
+                explanation += " " + T("Cette recherche a plus de {0} jours, ou sa date n'est pas connue : des mises à jour peuvent manquer ici.", MaxSearchAgeDays);
+            }
+
             return new Finding
             {
                 Id = id,
                 Title = title,
                 Category = UpdateCategory,
-                Status = FindingStatus.Ok,
+                Status = old ? FindingStatus.Info : FindingStatus.Ok,
                 Severity = Severity.Medium,
                 Current = definitionsNote is null ? T("aucune") : T("aucune en dehors de : {0}", definitionsNote),
                 Expected = T("aucune"),
@@ -1051,10 +1067,7 @@ public sealed class WindowsUpdateModule : IAuditModule
             return Finding.Unknown(id, title, T("Liste des correctifs installés illisible par WMI."), UpdateCategory);
         }
 
-        var dated = rows
-            .Select(row => (HotFix: row.GetString("HotFixID"), Date: UpdateParsers.ParseQfeDate(row.GetString("InstalledOn"))))
-            .Where(entry => entry.Date is not null)
-            .ToList();
+        var (dated, undated) = UpdateParsers.ReadQfe(rows);
 
         // MaxBy lève une exception sur une liste vide de tuples : le cas « aucune date » est traité avant.
         if (dated.Count == 0)
@@ -1071,6 +1084,17 @@ public sealed class WindowsUpdateModule : IAuditModule
 
         var age = AgeOf(date);
         var stale = age > MaxInstallAgeDays;
+
+        // Sans le correctif cumulatif reconnu, un correctif dont la date ne se lit pas peut être plus récent que tous les autres.
+        if (stale && undated > 0 && known.Count == 0)
+        {
+            return Finding.Unknown(
+                id,
+                title,
+                T("Correctifs dont la date manque ou ne se lit pas : {0}. MAUS ne peut donc pas dire de quand date le dernier. Le plus récent avec une date : {1}.", undated, Describe(latest)),
+                UpdateCategory);
+        }
+
         return new Finding
         {
             Id = id,
@@ -1110,7 +1134,7 @@ public sealed class WindowsUpdateModule : IAuditModule
         }
 
         var lastUtc = DateTime.SpecifyKind(last, DateTimeKind.Utc);
-        var age = Math.Max(0, (int)Math.Floor((now.UtcDateTime - lastUtc).TotalDays));
+        var age = SearchAge(last, now);
         var stale = age > MaxSearchAgeDays;
         return new Finding
         {
@@ -1130,6 +1154,9 @@ public sealed class WindowsUpdateModule : IAuditModule
             SettingsPage = stale ? WindowsUpdatePage : null,
         };
     }
+
+    /// <summary>Âge en jours de la dernière recherche de Windows, notée en temps universel.</summary>
+    private static int SearchAge(DateTime last, DateTimeOffset now) => Math.Max(0, (int)Math.Floor((now.UtcDateTime - DateTime.SpecifyKind(last, DateTimeKind.Utc)).TotalDays));
 
     private static Finding DetectDefenderSignatures(ICimReader cim)
     {
@@ -1155,7 +1182,7 @@ public sealed class WindowsUpdateModule : IAuditModule
         {
             return thirdParty is not null
                 ? DefenderNotActive(id, title, thirdParty, null)
-                : Finding.Unknown(id, title, T("Microsoft Defender ne répond pas (désinstallé, ou remplacé par un autre antivirus)."), DefenderCategory);
+                : Finding.Unknown(id, title, T("Microsoft Defender ne répond pas."), DefenderCategory);
         }
 
         var mode = row.GetString("AMRunningMode");
@@ -1228,8 +1255,11 @@ public sealed class WindowsUpdateModule : IAuditModule
             : string.IsNullOrEmpty(mode)
                 ? T("Defender n'est pas l'antivirus actif")
                 : T("Defender n'est pas l'antivirus actif (mode : {0})", mode),
-        Explanation = T("Les définitions de Defender ne sont vérifiées que lorsqu'il est l'antivirus actif. "
-            + "Un autre antivirus gère ses propres mises à jour."),
+        Explanation = thirdParty is not null
+            ? T("Les définitions de Defender ne sont vérifiées que lorsqu'il est l'antivirus actif. "
+                + "Un autre antivirus gère ses propres mises à jour.")
+            : T("Les définitions de Defender ne sont vérifiées que lorsqu'il est l'antivirus actif. "
+                + "MAUS n'a vu aucun autre antivirus actif : voyez le constat « Protection en temps réel de l'antivirus » du Module 1."),
     };
 
     private static Finding DetectLatestUpdatesToggle(IRegistryReader registry)

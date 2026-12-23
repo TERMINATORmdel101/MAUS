@@ -46,8 +46,12 @@ internal static class RecentEvents
             blueScreens is { } screens ? T("écrans bleus : {0}", screens) : T("écrans bleus : illisibles"),
             unexpectedShutdowns is { } shutdowns ? T("arrêts brutaux : {0}", shutdowns) : T("arrêts brutaux : illisibles"),
             T("arrêts ou redémarrages demandés : {0}", restarts.Count),
-            fixes is null ? T("correctifs : illisibles") : T("correctifs installés : {0}", fixes.Count),
+            fixes is null ? T("correctifs : illisibles") : fixes.NoneGiven ? T("correctifs : Windows n'en donne aucun") : T("correctifs installés : {0}", fixes.Recent.Count),
         };
+        if (fixes is { Recent.Count: 0, Undated: > 0 })
+        {
+            summary.Add(T("correctifs sans date lisible : {0}", fixes.Undated));
+        }
 
         var details = new List<string>();
         if (restarts.Count > 0)
@@ -55,14 +59,20 @@ internal static class RecentEvents
             details.Add(T("Derniers arrêts ou redémarrages demandés : {0}.", string.Join(ListSeparator, restarts.OrderByDescending(e => e.TimeCreated).Take(Shown).Select(Describe))));
         }
 
-        if (fixes is { Count: > 0 })
+        if (fixes is { Recent.Count: > 0 })
         {
-            details.Add(T("Derniers correctifs : {0}.", string.Join(ListSeparator, fixes.OrderByDescending(f => f.Date).Take(Shown).Select(f => $"{f.Id} ({f.Date.ToString("d", Culture)})"))));
+            details.Add(T("Derniers correctifs : {0}.", string.Join(ListSeparator, fixes.Recent.OrderByDescending(f => f.Date).Take(Shown).Select(f => $"{f.Id} ({f.Date.ToString("d", Culture)})"))));
         }
 
-        details.Add(details.Count > 0
+        var question = details.Count > 0
             ? T("Si un souci a commencé à une date précise, comparez-la à cette liste : c'est la première question d'un dépanneur.")
-            : T("Si un souci a commencé à une date précise, notez-la : c'est la première question d'un dépanneur."));
+            : T("Si un souci a commencé à une date précise, notez-la : c'est la première question d'un dépanneur.");
+        if (fixes?.UndatedNote is { } undated)
+        {
+            details.Add(undated);
+        }
+
+        details.Add(question);
         return new Finding
         {
             Id = Id,
@@ -106,19 +116,36 @@ internal static class RecentEvents
         return name.Length == 0 ? T("un programme non noté") : name;
     }
 
-    internal static List<(string Id, DateOnly Date)>? ReadFixes(ICimReader cim, DateOnly today)
+    /// <summary>Les correctifs lus par WMI ; <c>null</c> si la liste est illisible.</summary>
+    internal static WindowsFixes? ReadFixes(ICimReader cim, DateOnly today)
     {
         try
         {
-            return cim.Query(WindowsUpdateModule.QfeQuery)
-                .Select(row => (Id: row.GetString("HotFixID") ?? "?", Date: UpdateParsers.ParseQfeDate(row.GetString("InstalledOn"))))
+            var rows = cim.Query(WindowsUpdateModule.QfeQuery);
+            var (dated, undated) = UpdateParsers.ReadQfe(rows);
+            var recent = dated
                 .Where(fix => fix.Date is { } date && today.DayNumber - date.DayNumber is >= 0 and <= Days)
-                .Select(fix => (fix.Id, fix.Date!.Value))
+                .Select(fix => (fix.HotFix ?? "?", fix.Date!.Value))
                 .ToList();
+            return new WindowsFixes(recent, undated, rows.Count == 0);
         }
         catch (Exception ex) when (ex is MausAccessDeniedException or DataSourceUnavailableException or ManagementException or COMException)
         {
             return null;
         }
     }
+}
+
+/// <summary>
+/// Correctifs de <c>Win32_QuickFixEngineering</c>. Une liste vide, rendue sans erreur, ne veut pas dire « aucun correctif » : Windows la rend
+/// aussi quand il n'arrive pas à lire ses paquets installés
+/// (https://techcommunity.microsoft.com/blog/askperf/two-minute-drill-win32-quickfixengineering-8211-no-instances-available/375073).
+/// </summary>
+/// <param name="Recent">Ceux des 30 derniers jours.</param>
+/// <param name="Undated">Nombre de correctifs dont la date manque ou ne se lit pas : ils peuvent être récents.</param>
+/// <param name="NoneGiven">Vrai si Windows n'a donné aucun correctif, récent ou non.</param>
+internal sealed record WindowsFixes(List<(string Id, DateOnly Date)> Recent, int Undated, bool NoneGiven)
+{
+    /// <summary>À dire même quand d'autres correctifs sont datés ; <c>null</c> s'ils le sont tous.</summary>
+    public string? UndatedNote => Undated > 0 ? T("Correctifs dont la date manque ou ne se lit pas : {0}. Ils peuvent être récents.", Undated) : null;
 }

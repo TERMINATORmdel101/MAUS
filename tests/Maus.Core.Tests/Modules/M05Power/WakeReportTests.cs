@@ -54,6 +54,58 @@ public sealed class WakeReportTests
         Assert.Equal(FindingStatus.Unknown, denied.Status);
     }
 
+    /// <summary>En veille moderne, Windows note les réveils autrement : MAUS dit qu'il ne les compte pas, au lieu de « 0 ».</summary>
+    [Fact]
+    public void In_modern_standby_wakes_are_said_not_counted_instead_of_zero()
+    {
+        var none = WakeReport.Detect(TestContext.Create(now: Now), ["Souris HID"], "c", modernStandby: true);
+        var one = WakeReport.Detect(
+            TestContext.Create(now: Now, eventLogs: new FakeEventLogs { Oldest = new DateTime(2026, 10, 17) }.Add("System", WakeReport.Provider, 1, new DateTime(2026, 10, 26, 3, 12, 0), new Dictionary<string, string> { ["WakeSourceText"] = "Souris HID" })), [], "c", modernStandby: true);
+
+        Assert.Equal(FindingStatus.Info, none.Status);
+        Assert.Equal("non comptés en veille moderne", none.Current);
+        Assert.Contains("MAUS ne compte pas ces réveils-là", none.Explanation, StringComparison.Ordinal);
+        Assert.DoesNotContain("Windows note chaque sortie de veille", none.Explanation, StringComparison.Ordinal);
+        Assert.Contains("Appareils autorisés à réveiller le PC : Souris HID.", none.Explanation, StringComparison.Ordinal);
+
+        Assert.Equal("1 réveil(s) ces 30 derniers jours", one.Current);
+        Assert.Contains("MAUS ne compte pas ces réveils-là", one.Explanation, StringComparison.Ordinal);
+        Assert.Contains("Le nombre affiché ne compte que les réveils notés comme sur un PC sans veille moderne.", one.Explanation, StringComparison.Ordinal);
+        Assert.DoesNotContain("Le nombre affiché", none.Explanation, StringComparison.Ordinal);
+
+        // Un nombre ne vaut que pour les jours gardés par le journal, en veille moderne aussi.
+        Assert.Contains("que depuis le 17/10/2026", one.Explanation, StringComparison.Ordinal);
+    }
+
+    /// <summary>Type de veille non lu : aucun réveil noté ne prouve rien, et un nombre trouvé reste donné.</summary>
+    [Fact]
+    public void When_the_kind_of_sleep_is_unknown_nothing_is_promised_about_wakes()
+    {
+        var none = WakeReport.Detect(TestContext.Create(now: Now), ["Souris HID"], "c", modernStandby: null);
+        var one = WakeReport.Detect(
+            TestContext.Create(now: Now, eventLogs: new FakeEventLogs().Add("System", WakeReport.Provider, 1, new DateTime(2026, 10, 26, 3, 12, 0), [])), [], "c", modernStandby: null);
+
+        Assert.Equal((FindingStatus.Unknown, null), (none.Status, none.Current));
+        Assert.Contains("Appareils autorisés à réveiller le PC : Souris HID.", none.Explanation, StringComparison.Ordinal);
+        Assert.Equal((FindingStatus.Info, "1 réveil(s) ces 30 derniers jours"), (one.Status, one.Current));
+        Assert.All(new[] { none, one }, f => Assert.StartsWith("MAUS n'a pas pu lire le type de veille de ce PC.", f.Explanation, StringComparison.Ordinal));
+        Assert.All(new[] { none, one }, f => Assert.DoesNotContain("Windows note chaque sortie de veille", f.Explanation, StringComparison.Ordinal));
+    }
+
+    /// <summary>« 0 réveil » ne vaut que pour les jours que le journal garde encore.</summary>
+    [Fact]
+    public void A_log_shorter_than_thirty_days_is_said()
+    {
+        Finding From(DateTime oldest) => WakeReport.Detect(TestContext.Create(now: Now, eventLogs: new FakeEventLogs { Oldest = oldest }), [], "c");
+
+        var recent = From(new DateTime(2026, 10, 17));
+        var complete = From(new DateTime(2026, 9, 1));
+
+        Assert.Equal((FindingStatus.Info, "0 réveil(s) ces 30 derniers jours"), (recent.Status, recent.Current));
+        Assert.EndsWith("que depuis le 17/10/2026 : rien ne peut en être dit pour les jours d'avant.", recent.Explanation, StringComparison.Ordinal);
+        Assert.DoesNotContain("que depuis le", complete.Explanation, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Without_rights_the_task_list_is_said_partial_and_never_empty_for_sure()
     {

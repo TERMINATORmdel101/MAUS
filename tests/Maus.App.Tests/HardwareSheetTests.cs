@@ -114,6 +114,20 @@ public sealed class HardwareSheetTests
     }
 
     [Theory]
+    [InlineData(false, false, "Windows n'en montre aucune (absente, ou coupée dans le BIOS)")]
+    [InlineData(false, true, "non lue")]
+    [InlineData(true, false, "lisible avec « Toutes les fonctionnalités », en haut de la fenêtre")]
+    public void A_tpm_that_is_not_shown_says_why(bool needsRights, bool unread, string expected)
+    {
+        var details = new MachineDetails(
+            new SystemIdentity("Marque", "PC", FormFactor.Desktop, new Maus.Core.Platform.WindowsInfo("Windows 11 Pro", "Professional", "25H2", 26200, 1000), "64 bits", null, null, FirmwareKind.Uefi, true, null, needsRights, unread),
+            null, [], [], []);
+        var card = ComponentCardViewModel.From(Inventory([Module()]), SafetyLimits.Load(), _ => { }, details: details).Single(c => c.Letter == "W");
+
+        Assert.Equal(TestBench.Shown(expected), TestBench.Shown(Lines(card)["Puce TPM"]));
+    }
+
+    [Theory]
     [InlineData(NetworkKind.Ethernet, false, null, "câble (Ethernet) · non connecté")]
     [InlineData(NetworkKind.WiFi, true, null, "Wi-Fi · connecté")]
     [InlineData(NetworkKind.WiFi, true, 1_000_000_000L, "Wi-Fi · connecté · 1 Gbit/s")]

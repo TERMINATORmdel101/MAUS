@@ -385,6 +385,21 @@ public class MemoryModuleTests
         Assert.Equal("24 Go au total (1 × 8 Go + 1 × 16 Go), DDR4", Single(findings, "M10.capacity").Current);
     }
 
+    /// <summary>« Même référence » se dit seulement si chaque barrette a donné la sienne.</summary>
+    [Theory]
+    [InlineData("CMK16GX4M2B3200C16", FindingStatus.Ok, "même référence (CMK16GX4M2B3200C16)")]
+    [InlineData(null, FindingStatus.Info, "références incomplètes (lue : CMK16GX4M2B3200C16)")]
+    [InlineData("Unknown", FindingStatus.Info, "références incomplètes (lue : CMK16GX4M2B3200C16)")]
+    public async Task The_same_reference_is_said_only_when_every_stick_gave_one(string? second, FindingStatus status, string current)
+    {
+        var findings = await Detect(IntelDesktop,
+            Dimm("ChannelA-DIMM1", "BANK 1", "CMK16GX4M2B3200C16", 3200, 3200),
+            Dimm("ChannelB-DIMM1", "BANK 3", second, 3200, 3200));
+
+        var kit = Single(findings, "M10.mixed-kit");
+        Assert.Equal((status, current), (kit.Status, kit.Current));
+    }
+
     [Fact]
     public async Task Mixed_kit_uses_slowest_rated_speed()
     {

@@ -359,6 +359,21 @@ public sealed partial class MemoryModule : IAuditModule
         var parts = dimms.Select(d => d.PartNumber).OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         var capacities = dimms.Select(d => d.CapacityBytes).OfType<long>().Distinct().ToList();
         var mixed = parts.Count > 1 || capacities.Count > 1;
+        if (!mixed && parts.Count == 1 && dimms.Any(d => d.PartNumber is null))
+        {
+            return new Finding
+            {
+                Id = id,
+                Title = title,
+                Category = LayoutCategory,
+                Status = FindingStatus.Info,
+                Current = T("références incomplètes (lue : {0})", parts[0]),
+                Expected = T("barrettes identiques"),
+                Explanation = T("Le BIOS ne donne pas la référence de toutes les barrettes : MAUS ne peut pas dire si elles sont identiques.")
+                    + " " + T("Des barrettes identiques, idéalement vendues ensemble en kit, supportent le mieux les profils XMP/EXPO."),
+            };
+        }
+
         if (!mixed)
         {
             return new Finding

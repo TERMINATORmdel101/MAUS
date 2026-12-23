@@ -35,13 +35,18 @@ internal static class PrivacySystemChecks
     private static readonly string[] CeipTasks = ["Consolidator", "UsbCeip"];
 
     /// <summary>DiagTrack (« Expériences des utilisateurs connectés et télémétrie ») : automatique et démarré par défaut ; sa coupure est une option avancée.</summary>
-    public static Finding DiagTrack(ICimReader cim)
+    public static Finding DiagTrack(ICimReader cim, IRegistryReader registry)
     {
         const string id = "M04.diagtrack";
         var title = T("Service de télémétrie DiagTrack (option avancée)");
         return Guard(id, title, Diagnostic, () =>
         {
             var service = FirstRow(cim.Query(DiagTrackQuery));
+            if (service is null && registry.IsServiceRegistered("DiagTrack"))
+            {
+                return Finding.Unknown(id, title, T("Ce service existe sur ce PC, mais Windows n'a pas donné son état."), Diagnostic);
+            }
+
             if (service is null)
             {
                 return Choice(id, title, Diagnostic, true, T("service absent"), T("désactivé (option avancée)"), DiagTrackExplanation, DiagTrackAdvice);
@@ -200,7 +205,7 @@ internal static class PrivacySystemChecks
         var title = T("Recall (instantanés de l'écran)");
         return Guard(id, title, Ai, () =>
         {
-            var feature = FirstRow(cim.Query(RecallQuery));
+            var feature = cim.QueryNeverEmpty(RecallQuery).FirstOrDefault(row => string.Equals(row.GetString("Name"), "Recall", StringComparison.OrdinalIgnoreCase));
             var expected = T("au choix : utilisé ou bloqué");
             if (feature is null)
             {

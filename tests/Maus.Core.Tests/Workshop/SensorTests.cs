@@ -67,6 +67,23 @@ public class SensorTests
         Assert.False(WindowsSensorSource.NeedsGpuEngineCounter([]));
     }
 
+    /// <summary>Un compteur qui ne montre aucune ligne n'a rien mesuré : ni 0 %, ni 0 Ko/s. Des lignes à zéro sont une vraie mesure.</summary>
+    [Fact]
+    public void A_counter_without_any_line_is_not_a_zero()
+    {
+        Assert.Null(WindowsSensorSource.Total([]));
+        Assert.Equal(0, WindowsSensorSource.Total([("Ethernet", 0)]));
+        Assert.Equal(30, WindowsSensorSource.Total([("Ethernet", 10), ("Wi-Fi", 20)]));
+
+        Assert.Null(WindowsSensorSource.GraphicsLoad([]));
+        Assert.Equal(0, WindowsSensorSource.GraphicsLoad([("pid_4_engtype_3D", 0)]));
+        Assert.Equal(25, WindowsSensorSource.GraphicsLoad([("pid_4_engtype_3D", 10), ("pid_8_engtype_3D", 15), ("pid_8_engtype_Copy", 40)]));
+        Assert.Equal(100, WindowsSensorSource.GraphicsLoad([("pid_4_engtype_3D", 70), ("pid_8_engtype_3D", 60)]));
+        Assert.Equal(
+            "Charge non lue, donc pas jugée par ce diagnostic : Carte.",
+            SlownessDiagnosis.UnreadGraphicsNote([new SensorSnapshot { At = DateTimeOffset.UnixEpoch, Gpus = [Card(WindowsSensorSource.GraphicsLoad([])) with { Name = "Carte" }] }]));
+    }
+
     /// <summary>Un nom que Windows ne connaît pas laisserait un tiret à la place de la mesure, sans autre signe. Aucune valeur n'est lue.</summary>
     [Theory]
     [InlineData(WindowsSensorSource.CpuCounter)]

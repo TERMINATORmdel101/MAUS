@@ -66,6 +66,17 @@ public static class RegistryReaderExtensions
         }
     }
 
+    /// <summary>
+    /// Le service est-il inscrit dans Windows ? À demander avant de dire « absent » : Windows retire de sa liste, sans erreur, un service que
+    /// le compte n'a pas le droit d'interroger (https://learn.microsoft.com/windows/win32/api/winsvc/nf-winsvc-enumservicesstatusexw).
+    /// Une clé dont la lecture est refusée existe.
+    /// </summary>
+    public static bool IsServiceRegistered(this IRegistryReader registry, string service)
+    {
+        ArgumentNullException.ThrowIfNull(registry);
+        return ValueOrNull(() => registry.KeyExists(RegistryHive.LocalMachine, @"SYSTEM\CurrentControlSet\Services\" + service)) ?? true;
+    }
+
     public static int? GetDword(this IRegistryReader registry, RegistryHive hive, string path, string name, RegistryView view = RegistryView.Registry64)
     {
         ArgumentNullException.ThrowIfNull(registry);

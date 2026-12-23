@@ -69,12 +69,27 @@ Déjà écrit, pas encore publié.
 - **Sur un écran large, les constats et les corrections se rangent côte à côte**, sur deux à quatre colonnes, au lieu d'une seule à gauche. « Que se passe-t-il ? » garde la largeur des cartes de l'accueil : chaque bouton reste près de sa phrase.
 - **Ce qui réveille le PC** : la liste des appareils autorisés à réveiller le PC s'affiche maintenant sans droits administrateur, avec les noms du Gestionnaire de périphériques. Avant, MAUS pouvait la dire « illisible » même avec ces droits : il ne la demandait pas de la bonne façon à Windows.
 
+### Quand Windows ne répond pas
+
+Windows rend parfois une liste vide, sans erreur, à une question qui a toujours une réponse. MAUS ne la prend plus pour « aucun », « désactivé » ou « 0 » : il dit « indéterminé », et l'accueil n'annonce plus que tout a été vérifié.
+
+- **Réglages et démarrage** : services, tâches planifiées, fonctionnalités facultatives de Windows (SMB 1, Recall, hyperviseur), exclusions de Microsoft Defender, points de restauration, barrettes sans référence, TRIM quand le type d'un disque est inconnu.
+- **Sans droits administrateur**, les tâches lancées à l'ouverture de session et celles de Windows Update ne sont plus dites conformes sur une liste qui peut être partielle : MAUS nomme celles qu'il voit, sans parler des autres.
+- **Réseau** : si Windows ne donne aucune carte réseau, MAUS demande à une seconde source avant de dire qu'aucune carte n'est connectée.
+- **Écrans bleus** : MAUS compte aussi ceux dont Windows n'a gardé qu'une partie de l'enregistrement, ou rien du tout. Quand le code manque, il le dit au lieu d'écrire « aucun ».
+- **Correctifs installés** : un correctif sans date lisible ne fait plus dire que Windows Update est en panne.
+- **Réveils du PC en veille moderne** : MAUS dit qu'il ne les compte pas, au lieu d'écrire « 0 réveil(s) ».
+- **La carte « Dernier audit » dit quand l'audit de la semaine s'est fait sans aller sur Internet** : les mises à jour en attente sont alors celles de la dernière recherche de Windows.
+- **Batterie, puce TPM, débit réseau, charge de la carte graphique** : une mesure absente se dit, au lieu de « 0 » ou « aucune ». Un portable dont Windows ne dit pas s'il a une batterie est signalé.
+- **Pilote graphique** : MAUS vérifie qu'aucune carte graphique n'est en erreur ou sans pilote avant de dire que chacune a le pilote de son fabricant.
+
 ### Atelier
 
+- **Bilan d'un relevé pendant un jeu** : MAUS ne dit « aucun signe de surchauffe » que d'une pièce dont il a lu la température et la limite pendant presque tout le relevé. Sinon, il nomme ce qui manque et donne la part vérifiée.
 - **Charge combinée** : quand le test réussit, MAUS rappelle que la carte graphique n'a fait que des copies de mémoire. Pour l'éprouver, il faut aussi lancer le benchmark.
 - **Mes résultats précédents** : les courbes de température maximale du processeur et de la carte graphique sont retirées. Elles mélangeaient des moments de repos et de jeu, et ne permettaient aucune conclusion. L'usure et la température des disques et la capacité de la batterie gardent leur courbe.
 - **Fiche mémoire d'un Ryzen, canaux différents** : MAUS nomme les timings que les canaux n'ont pas tous pareil, avec la valeur de chacun ; il n'en comparait que quelques-uns, sans dire lesquels. Ceux que la carte mère trouve elle-même au démarrage (tPHYRDL, tPHYWRL, tPHYWRD) sont à part, sans alerte.
-- **Profils des barrettes DDR5** : les délais sont comptés comme le demande la norme (un tRFC de 884 et non 885, par exemple), et une note prévient quand un profil XMP n'autorise pas la latence CL pour laquelle il est prévu : CPU-Z et ZenTimings peuvent alors en afficher une autre.
+- **Profils des barrettes DDR5** : les délais sont comptés comme le demande la norme (un tRFC de 884 et non 885, par exemple), et une note prévient quand un profil XMP n'autorise pas la latence CL pour laquelle il est prévu : CPU-Z et ZenTimings peuvent alors en afficher une autre. Le tRC écrit par le fabricant est affiché tel quel, même s'il est plus court que la règle habituelle.
 
 ### Rapport
 

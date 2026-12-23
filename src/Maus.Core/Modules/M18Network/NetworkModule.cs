@@ -12,6 +12,13 @@ public sealed class NetworkModule : IAuditModule
     internal const string AdaptersQuery =
         "SELECT Name, InterfaceDescription, MediaConnectState, ReceiveLinkSpeed, NdisPhysicalMedium, HardwareInterface FROM MSFT_NetAdapter";
 
+    /// <summary>
+    /// Seconde source, demandée seulement si la première est vide. Elle compte aussi les cartes internes de Windows (« WAN Miniport »…), que
+    /// MSFT_NetAdapter ne montre pas (constaté sous Windows 11 26H2) ; <c>PhysicalAdapter</c> dit si la carte est physique :
+    /// https://learn.microsoft.com/windows/win32/cimwin32prov/win32-networkadapter
+    /// </summary>
+    internal const string PhysicalAdaptersQuery = "SELECT PhysicalAdapter FROM Win32_NetworkAdapter";
+
     private const long Ethernet = 14;
     private const long Wireless = 9;
     internal const long Gigabit = 1_000_000_000;
@@ -43,6 +50,12 @@ public sealed class NetworkModule : IAuditModule
         try
         {
             adapters = context.Cim.Query(AdaptersQuery, CimScopes.StandardCimv2);
+
+            // Un PC sans carte réseau, ou dont le pilote manque, donne une liste vide à juste titre : l'autre source le confirme ou non.
+            if (adapters.Count == 0 && context.Cim.QueryNeverEmpty(PhysicalAdaptersQuery).Any(a => a.GetBool("PhysicalAdapter") != false))
+            {
+                return Result(Finding.Unknown("M18.connection", T("Connexion réseau"), T("Windows connaît une carte réseau sur ce PC, mais ne donne pas son état : MAUS ne peut pas dire si elle est connectée."), Category));
+            }
         }
         catch (Exception ex) when (ex is MausAccessDeniedException or DataSourceUnavailableException)
         {

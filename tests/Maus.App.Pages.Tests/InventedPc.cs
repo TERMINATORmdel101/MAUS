@@ -171,7 +171,8 @@ internal static class InventedPc
         }).Answer(SecurityTradeoffModule.DeviceGuardQuery, CimScopes.DeviceGuard, new Dictionary<string, object?>
         {
             ["VirtualizationBasedSecurityStatus"] = 2u, ["SecurityServicesRunning"] = new uint[] { 2 }, ["SecurityServicesConfigured"] = new uint[] { 2 }, ["AvailableSecurityProperties"] = new uint[] { 1, 2, 3, 5, 7 },
-        }).Answer(PrivacyKeys.DeliveryOptimizationQuery, PrivacyKeys.DeliveryOptimizationScope, new Dictionary<string, object?> { ["DownloadMode"] = (byte)0, ["DownloadModeProvider"] = 1 });
+        }).Answer(PrivacyKeys.DeliveryOptimizationQuery, PrivacyKeys.DeliveryOptimizationScope, new Dictionary<string, object?> { ["DownloadMode"] = (byte)0, ["DownloadModeProvider"] = 1 })
+            .Answer(CimQueries.OptionalFeatures, new Dictionary<string, object?> { ["Name"] = "Microsoft-Hyper-V-All", ["InstallState"] = 2u });
         var effects = new FakeSystemParameters { MinimizeAnimation = true };
         foreach (var effect in new[]
         {
