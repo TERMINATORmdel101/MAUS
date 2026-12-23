@@ -75,8 +75,8 @@ public class MemoryShareTests
 
         var share = Of(new([@"C:\Program Files\A\a.exe"], [], Complete: true), processes);
 
-        Assert.Equal($"Réglés pour se lancer avec Windows : a.exe ({2.0:0.0} Go en 2 processus).", share.Lines[0]);
-        Assert.Equal($"Les autres, sans doute ouverts par vous : b4.exe ({2.0:0.0} Go), b3.exe ({1.5:0.0} Go), b2.exe ({1.0:0.0} Go).", share.Lines[1]);
+        Assert.Equal("Réglés pour se lancer avec Windows : a.exe (2,0 Go en 2 processus).", share.Lines[0]);
+        Assert.Equal("Les autres, sans doute ouverts par vous : b4.exe (2,0 Go), b3.exe (1,5 Go), b2.exe (1,0 Go).", share.Lines[1]);
 
         // Liste du démarrage lue en partie : MAUS ne laisse pas croire que tout le reste a été ouvert par la personne.
         Assert.EndsWith("l'un d'eux peut s'être lancé tout seul.", (share with { Complete = false }).Lines[1], StringComparison.Ordinal);
