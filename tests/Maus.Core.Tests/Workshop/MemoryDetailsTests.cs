@@ -265,7 +265,7 @@ public class MemoryDetailsTests
     [InlineData(0.535, 3733)]
     public void Ddr4_speeds_round_to_usual_steps(double tck, int expected) => Assert.Equal(expected, SpdDecoder.Ddr4Speed(tck));
 
-    /// <summary>Contrôleur AMD simulé : deux canaux DDR5-6000, 30-36-36-96.</summary>
+    /// <summary>Contrôleur AMD simulé : deux canaux DDR5-6000, 30-36-36-96. Le second répond comme le premier, sauf ce qui est écrit pour lui.</summary>
     private sealed class FakeSmn : ISmnReader
     {
         public Dictionary<uint, uint> Registers { get; } = new()
@@ -286,11 +286,11 @@ public class MemoryDetailsTests
             [0x5012C] = 1 << 28,
             [0x50050] = 0x87654321,
             [0x50058] = 0x87654321,
-            [0x150204] = 30 | (96 << 8) | (36 << 16) | (36 << 24),
-            [0x150208] = 132 | (36 << 16),
         };
 
-        public uint Read(uint address) => Registers.GetValueOrDefault(address);
+        public uint Read(uint address) => Registers.TryGetValue(address, out var value) || address >> 20 != 1
+            ? value
+            : Registers.GetValueOrDefault(address & 0xFFFFF);
     }
 
     private sealed class FakePm(uint version, Dictionary<int, float> values) : IPmTableReader
@@ -328,6 +328,95 @@ public class MemoryDetailsTests
         Assert.False(live.Settings.Command2T);
         Assert.True(live.Settings.PowerDown);
         Assert.False(live.ChannelsDiffer);
+    }
+
+    [Fact]
+    public void Timings_that_differ_between_channels_are_named_with_the_value_of_each()
+    {
+        var smn = new FakeSmn();
+        smn.Registers[0x50258] = 34 << 16;
+        static string Text(LiveMemoryTimings live) => MemoryDetails.ToText(new MemoryDetailReport([], live, null, []));
+
+        var same = ZenMemoryController.ReadTimings(smn, ddr5: true).Live!;
+        Assert.Empty(same.Differences);
+        Assert.DoesNotContain("Différences entre les canaux", Text(same), StringComparison.Ordinal);
+
+        // Trouvé par la carte mère au démarrage : dit, sans en faire une alerte.
+        smn.Registers[0x150258] = (14 << 8) | (36 << 16) | (6 << 24);
+        var trained = ZenMemoryController.ReadTimings(smn, ddr5: true).Live!;
+        Assert.False(trained.ChannelsDiffer);
+        Assert.Contains("Différences entre les canaux (A / B) : tPHYWRD 0 / 6, tPHYWRL 0 / 14, tPHYRDL 34 / 36", Text(trained), StringComparison.Ordinal);
+        Assert.Contains("Ces valeurs ne sont pas des réglages", Text(trained), StringComparison.Ordinal);
+        Assert.DoesNotContain("Attention", Text(trained), StringComparison.Ordinal);
+
+        // Un timing hors tPHY : tRFC, que MAUS ne comparait pas. Le second canal n'emploie que son deuxième rang, qui a son propre registre.
+        smn.Registers[0x150000] = 0;
+        smn.Registers[0x150004] = 1;
+        smn.Registers[0x150264] = 900 | (480 << 16);
+        var set = ZenMemoryController.ReadTimings(smn, ddr5: true).Live!;
+        Assert.True(set.ChannelsDiffer);
+        Assert.Equal(884, set.Timings.Single(t => t.Key == "tRFC").Clocks);
+        Assert.Equal(["tPHYWRD", "tPHYWRL", "tPHYRDL", "tRFC"], set.Differences.Select(d => d.Key));
+        var lines = MemoryDetails.ChannelDifferences(set)!.Split(Environment.NewLine);
+        Assert.Equal(5, lines.Length);
+        Assert.StartsWith("Attention : ", lines[0], StringComparison.Ordinal);
+        Assert.Equal("Différences entre les canaux (A / B) : tRFC 884 / 900", lines[1]);
+        Assert.Contains("laissé en automatique", lines[2], StringComparison.Ordinal);
+        Assert.EndsWith("tPHYRDL 34 / 36", lines[3], StringComparison.Ordinal);
+        Assert.StartsWith("Ces valeurs ne sont pas des réglages", lines[4], StringComparison.Ordinal);
+
+        // Le moteur envoie la fiche à la fenêtre dans le format du canal : les écarts font le voyage. Sans eux, la fiche se lit encore.
+        var sent = JsonSerializer.Serialize(set, EngineProtocol.Json);
+        Assert.Equal(Text(set), Text(JsonSerializer.Deserialize<LiveMemoryTimings>(sent, EngineProtocol.Json)!));
+        var fields = System.Text.Json.Nodes.JsonNode.Parse(sent)!.AsObject();
+        Assert.True(fields.Remove("differences"));
+        Assert.Empty(fields.Deserialize<LiveMemoryTimings>(EngineProtocol.Json)!.Differences);
+    }
+
+    [Fact]
+    public void Channels_are_compared_with_what_was_read_only()
+    {
+        // DDR4, trois canaux : le tRFC du deuxième n'est pas lu, celui du troisième diffère. « ? » n'est qu'une valeur manquante.
+        var smn = new FakeSmn { Registers = { [0x50200] = 54, [0x250000] = 1, [0x250200] = 54, [0x250204] = 0x24246020 } };
+        foreach (var register in smn.Registers.Keys.Where(r => r >> 20 == 0).ToList())
+        {
+            smn.Registers.TryAdd(register | 0x200000, smn.Registers[register]);
+        }
+
+        smn.Registers[0x150260] = smn.Registers[0x150264] = 0;
+        smn.Registers[0x250204] = smn.Registers[0x50204];
+        var missing = ZenMemoryController.ReadTimings(smn, ddr5: false).Live!;
+        Assert.Equal([0, 1, 2], missing.Channels);
+        Assert.Empty(missing.Differences);
+
+        smn.Registers[0x250260] = 900;
+        var other = ZenMemoryController.ReadTimings(smn, ddr5: false).Live!;
+        Assert.True(other.ChannelsDiffer);
+        Assert.Contains("(A / B / C) : tRFC 884 / ? / 900", MemoryDetails.ChannelDifferences(other), StringComparison.Ordinal);
+
+        // Un canal au tCL nul n'est pas comparé.
+        smn.Registers[0x250204] = 0;
+        Assert.Empty(ZenMemoryController.ReadTimings(smn, ddr5: false).Live!.Differences);
+    }
+
+    [Theory]
+    [InlineData(9990, 333, 30)]
+    [InlineData(10000, 333, 30)]
+    [InlineData(9452, 278, 34)]
+    [InlineData(295_000, 333, 884)]
+    [InlineData(295_000, 357, 824)]
+    [InlineData(160_000, 357, 447)]
+    [InlineData(0, 333, 0)]
+    [InlineData(9990, 0, 0)]
+    public void Ddr5_durations_become_clocks_as_the_standard_counts_them(long ps, int tck, int expected) => Assert.Equal(expected, SpdDecoder.Ddr5Clocks(ps, tck));
+
+    [Fact]
+    public void The_expo_block_takes_the_place_of_the_third_xmp_profile()
+    {
+        var kit = Ddr5Kit();
+        kit[643] |= 0x04;
+
+        Assert.Equal([(ProfileKind.Jedec, 0), (ProfileKind.Xmp, 1), (ProfileKind.Expo, 1)], SpdDecoder.Decode(new SpdImage(1, kit))!.Profiles.Select(p => (p.Kind, p.Number)));
     }
 
     [Fact]
@@ -750,7 +839,9 @@ public class MemoryDetailsTests
         Assert.True(ZenMemoryController.ReadTimings(smn, ddr5: true).Live!.ChannelsDiffer);
 
         smn.Registers[0x150D6C] = 0;
-        Assert.True(ZenMemoryController.ReadTimings(smn, ddr5: true).Live!.SpeedLevelMixed);
+        var mixed = ZenMemoryController.ReadTimings(smn, ddr5: true).Live!;
+        Assert.True(mixed.SpeedLevelMixed);
+        Assert.Empty(mixed.Differences); // deux paliers ne se comparent pas
 
         smn.Registers[0x50200] = 54;
         var ddr4 = ZenMemoryController.ReadTimings(smn, ddr5: false).Live!;
@@ -872,6 +963,8 @@ public class MemoryDetailsTests
     [InlineData(0x540101u, 0xCC)]
     [InlineData(0x540102u, 0x100)]
     [InlineData(0x540103u, 0x100)]
+    [InlineData(0x621101u, 0x11C)]
+    [InlineData(0x621201u, 0x11C)]
     public void Tables_their_source_calls_unverified_are_shown_as_to_be_checked(uint version, int fclk)
     {
         var pm = new FakePm(version, new() { [fclk] = 2000, [fclk + 0x10] = 3000, [fclk + 0x20] = 3000 });

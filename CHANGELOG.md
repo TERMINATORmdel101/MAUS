@@ -72,6 +72,8 @@ Déjà écrit, pas encore publié.
 
 - **Charge combinée** : quand le test réussit, MAUS rappelle que la carte graphique n'a fait que des copies de mémoire. Pour l'éprouver, il faut aussi lancer le benchmark.
 - **Mes résultats précédents** : les courbes de température maximale du processeur et de la carte graphique sont retirées. Elles mélangeaient des moments de repos et de jeu, et ne permettaient aucune conclusion. L'usure et la température des disques et la capacité de la batterie gardent leur courbe.
+- **Fiche mémoire d'un Ryzen, canaux différents** : MAUS nomme les timings que les canaux n'ont pas tous pareil, avec la valeur de chacun ; il n'en comparait que quelques-uns, sans dire lesquels. Ceux que la carte mère trouve elle-même au démarrage (tPHYRDL, tPHYWRL, tPHYWRD) sont à part, sans alerte.
+- **Profils des barrettes DDR5** : les délais sont comptés comme le demande la norme (un tRFC de 884 et non 885, par exemple), et une note prévient quand un profil XMP n'autorise pas la latence CL pour laquelle il est prévu : CPU-Z et ZenTimings peuvent alors en afficher une autre.
 
 ### Rapport
 

@@ -62,6 +62,17 @@ public static class MemoryDetails
                     {
                         notes.Add(T("Barrette {0}, {1} : somme de contrôle du profil incorrecte, valeurs à prendre avec prudence.", module.Slot + 1, ProfileName(profile)));
                     }
+
+                    // Vu sur deux barrettes Patriot : la durée écrite et le profil EXPO disent CL 30, la liste du profil XMP seulement CL 36.
+                    // MAUS garde la durée écrite ; CPU-Z et ZenTimings suivent la liste (relevé le 23/12/2026).
+                    foreach (var profile in module.Profiles.Where(p => p is { ChecksumOk: not false, AllowedCas.Count: > 0 }))
+                    {
+                        if (profile.Timings.FirstOrDefault(t => t.Key == "tCL")?.Clocks is { } cl && !profile.AllowedCas.Contains(cl))
+                        {
+                            notes.Add(T("Barrette {0}, {1} : prévu pour CL {2}, mais ce profil n'autorise que CL {3}. CPU-Z et ZenTimings peuvent donc afficher une autre valeur.",
+                                module.Slot + 1, ProfileName(profile), cl, string.Join(", ", profile.AllowedCas)));
+                        }
+                    }
                 }
             }
         }
@@ -345,6 +356,33 @@ public static class MemoryDetails
         return what is null || where is null ? null : T("{0}, {1}.", what, where);
     }
 
+    /// <summary>
+    /// Les timings que les canaux n'ont pas tous pareil, avec la valeur de chaque canal et ce qu'il faut en penser ; <c>null</c> s'il n'y en
+    /// a pas. Ceux que la carte mère trouve seule sont à part, sans « Attention ».
+    /// </summary>
+    public static string? ChannelDifferences(LiveMemoryTimings live)
+    {
+        ArgumentNullException.ThrowIfNull(live);
+        string Values(IEnumerable<ChannelDifference> some) => T("Différences entre les canaux ({0}) : {1}", string.Join(" / ", live.Channels.Select(c => (char)('A' + c))),
+            string.Join(", ", some.Select(d => d.Key + " " + string.Join(" / ", d.Clocks.Select(c => c?.ToString(CultureInfo.InvariantCulture) ?? "?")))));
+
+        var lines = new List<string>();
+        if (live.ChannelsDiffer)
+        {
+            lines.Add(T("Attention : les canaux n'ont pas tous les mêmes timings ; ceux du premier canal sont affichés."));
+            lines.Add(Values(live.Differences.Where(d => !d.FoundAtStartup)));
+            lines.Add(T("Des barrettes différentes, ou un délai laissé en automatique dans le BIOS, peuvent suffire à l'expliquer."));
+        }
+
+        if (live.Differences.Any(d => d.FoundAtStartup))
+        {
+            lines.Add(Values(live.Differences.Where(d => d.FoundAtStartup)));
+            lines.Add(T("Ces valeurs ne sont pas des réglages : la carte mère les trouve elle-même au démarrage, et elles peuvent différer d'un canal à l'autre."));
+        }
+
+        return lines.Count == 0 ? null : string.Join(Environment.NewLine, lines);
+    }
+
     /// <summary>Rapport texte complet, à copier dans un forum ou à comparer avant/après un réglage.</summary>
     public static string ToText(MemoryDetailReport report)
     {
@@ -378,6 +416,11 @@ public static class MemoryDetails
             foreach (var group in Enum.GetValues<TimingGroup>())
             {
                 Line(T("{0} : {1}", GroupName(group), Timings(live.Timings.Where(t => t.Group == group))));
+            }
+
+            if (ChannelDifferences(live) is { } differences)
+            {
+                Line(differences);
             }
         }
 

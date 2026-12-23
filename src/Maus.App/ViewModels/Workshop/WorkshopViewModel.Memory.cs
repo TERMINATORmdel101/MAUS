@@ -323,7 +323,7 @@ public sealed partial class WorkshopViewModel
                     OnOff(s.GearDownMode), s.Command2T ? "2T" : "1T", OnOff(s.PowerDown), OnOff(bgs), OnOff(bgsAlt), s.RefreshMode)
                 : T("{0}-{1} · canaux {2} · GDM {3} · commande {4} · Power Down {5} · rafraîchissement {6}",
                     live.TypeName, live.SpeedMts, channels, OnOff(s.GearDownMode), s.Command2T ? "2T" : "1T", OnOff(s.PowerDown), s.RefreshMode))
-                + (live.ChannelsDiffer ? Environment.NewLine + T("Attention : les canaux n'ont pas tous les mêmes timings ; ceux du premier canal sont affichés.") : string.Empty);
+                + (MemoryDetails.ChannelDifferences(live) is { } differences ? Environment.NewLine + differences : string.Empty);
             foreach (var group in Enum.GetValues<TimingGroup>())
             {
                 LiveTimingBlocks.Add(new TimingBlockViewModel(MemoryDetails.GroupName(group), null, live.Timings.Where(t => t.Group == group)));

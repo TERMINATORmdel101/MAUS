@@ -44,6 +44,9 @@ public sealed record SpdProfile(
     /// <summary>Somme de contrôle du profil (XMP 3.0 et EXPO) ; <c>null</c> quand le format n'en prévoit pas.</summary>
     public bool? ChecksumOk { get; init; }
 
+    /// <summary>Valeurs de CL que le profil autorise (XMP 3.0) ; vide quand le format n'en donne pas la liste.</summary>
+    public IReadOnlyList<int> AllowedCas { get; init; } = [];
+
     /// <summary>Latence réelle d'accès en nanosecondes (CL × durée d'un cycle) : le bon moyen de comparer deux kits.</summary>
     public double? TrueLatencyNs => Timings.FirstOrDefault(t => t.Key == "tCL")?.Clocks is { } cl ? cl * 2000.0 / SpeedMts : null;
 

@@ -270,11 +270,14 @@ public static class SpdDecoder
             ? 0L
             : (long)densityGbit * 1024 * 1024 * 1024 / 8 * dies * (busWidth / deviceWidth) * ranks * subChannels;
 
+        // Bloc EXPO complet (octets 832 à 959, somme de contrôle comprise) : une image plus courte est ignorée. Il prend la place du profil
+        // XMP n° 3 (ZenStates-Core, Ddr5ProfileDecoder.cs, relevé le 23/12/2026).
+        var hasExpo = b.Length >= 960 && b[832] == 'E' && b[833] == 'X' && b[834] == 'P' && b[835] == 'O';
         var profiles = new List<SpdProfile?> { Ddr5Jedec(b) }.OfType<SpdProfile>().ToList();
         if (b.Length >= 896 && b[640] == 0x0C && b[641] == 0x4A)
         {
             var version = $"{b[642] >> 4}.{b[642] & 0x0F}";
-            for (var n = 1; n <= 3; n++)
+            for (var n = 1; n <= (hasExpo ? 2 : 3); n++)
             {
                 var name = Ascii(b, 654 + (16 * (n - 1)), 16);
                 if ((b[643] & (1 << (n - 1))) != 0
@@ -285,8 +288,7 @@ public static class SpdDecoder
             }
         }
 
-        // Bloc EXPO complet (octets 832 à 959, somme de contrôle comprise) : une image plus courte est ignorée.
-        if (b.Length >= 960 && b[832] == 'E' && b[833] == 'X' && b[834] == 'P' && b[835] == 'O')
+        if (hasExpo)
         {
             var version = $"{b[836] >> 4}.{b[836] & 0x0F}";
             for (var n = 1; n <= 2; n++)
@@ -357,8 +359,7 @@ public static class SpdDecoder
             return null;
         }
 
-        var cycle = 2000.0 / speed;
-        var timings = Ddr5Core(b, 30, cycle);
+        var timings = Ddr5Core(b, 30, tckPs);
 
         // Timings secondaires JEDEC (octets 70 à 93, confirmés par spdr) : durée minimale en ps puis plancher en cycles.
         void Secondary(string key, int offset)
@@ -366,7 +367,7 @@ public static class SpdDecoder
             var ps = U16(b, offset);
             if (ps is > 0 and < 100_000)
             {
-                timings.Add(new MemoryTiming(key, TimingGroup.Secondary, Math.Max(Clocks(ps / 1000.0, cycle), b[offset + 2])));
+                timings.Add(new MemoryTiming(key, TimingGroup.Secondary, Math.Max(Ddr5Clocks(ps, tckPs), b[offset + 2])));
             }
         }
 
@@ -390,8 +391,7 @@ public static class SpdDecoder
         }
 
         var speed = (int)Math.Round(2_000_000.0 / tckPs / 100) * 100;
-        var cycle = 2000.0 / speed;
-        var timings = Ddr5Core(b, p + tckAt + (kind == ProfileKind.Xmp ? 8 : 2), cycle);
+        var timings = Ddr5Core(b, p + tckAt + (kind == ProfileKind.Xmp ? 8 : 2), tckPs);
         if (kind == ProfileKind.Xmp)
         {
             // Profil XMP 3.0 (64 octets, DDR5SPDEditor) : durée en ps puis plancher en cycles, à partir de +31.
@@ -400,7 +400,7 @@ public static class SpdDecoder
                 var ps = U16(b, p + at);
                 if (ps is > 0 and < 100_000)
                 {
-                    timings.Add(new MemoryTiming(key, TimingGroup.Secondary, Math.Max(Clocks(ps / 1000.0, cycle), b[p + at + 2])));
+                    timings.Add(new MemoryTiming(key, TimingGroup.Secondary, Math.Max(Ddr5Clocks(ps, tckPs), b[p + at + 2])));
                 }
             }
         }
@@ -413,7 +413,7 @@ public static class SpdDecoder
                 var ps = U16(b, p + 24 + (2 * i));
                 if (ps is > 0 and < 100_000)
                 {
-                    timings.Add(new MemoryTiming(keys[i], TimingGroup.Secondary, Clocks(ps / 1000.0, cycle)));
+                    timings.Add(new MemoryTiming(keys[i], TimingGroup.Secondary, Ddr5Clocks(ps, tckPs)));
                 }
             }
         }
@@ -425,26 +425,36 @@ public static class SpdDecoder
         return new SpdProfile(kind, number, version, name, speed, tckPs / 1000.0, timings, Volts(b[p + vddAt]), Volts(b[p + vddqAt]), Volts(b[p + vppAt]))
         {
             ChecksumOk = checksum,
+            AllowedCas = kind == ProfileKind.Xmp ? CasList(b, p + 7) : [],
         };
     }
 
+    /// <summary>Valeurs de CL admises : cinq octets, un bit par valeur paire à partir de 20, comme la liste JEDEC (octets 24 à 28).</summary>
+    private static List<int> CasList(byte[] b, int offset) =>
+        [.. Enumerable.Range(0, 40).Where(bit => (b[offset + (bit / 8)] & (1 << (bit % 8))) != 0).Select(bit => 20 + (2 * bit))];
+
     /// <summary>tAA, tRCD, tRP, tRAS, tRC, tWR (ps) puis tRFC1, tRFC2, tRFCsb (ns), dans cet ordre à partir de <paramref name="offset"/>.</summary>
-    private static List<MemoryTiming> Ddr5Core(byte[] b, int offset, double cycle)
+    private static List<MemoryTiming> Ddr5Core(byte[] b, int offset, int tckPs)
     {
-        var timings = new List<MemoryTiming>();
-        var cl = Clocks(U16(b, offset) / 1000.0, cycle);
-        timings.Add(new MemoryTiming("tCL", TimingGroup.Primary, cl + (cl % 2)));
-        timings.Add(new MemoryTiming("tRCD", TimingGroup.Primary, Clocks(U16(b, offset + 2) / 1000.0, cycle)));
-        timings.Add(new MemoryTiming("tRP", TimingGroup.Primary, Clocks(U16(b, offset + 4) / 1000.0, cycle)));
-        timings.Add(new MemoryTiming("tRAS", TimingGroup.Primary, Clocks(U16(b, offset + 6) / 1000.0, cycle)));
-        timings.Add(new MemoryTiming("tRC", TimingGroup.Primary, Clocks(U16(b, offset + 8) / 1000.0, cycle)));
-        timings.Add(new MemoryTiming("tWR", TimingGroup.Secondary, Clocks(U16(b, offset + 10) / 1000.0, cycle)));
+        int At(int position) => Ddr5Clocks(U16(b, offset + position), tckPs);
+
+        // La norme veut un CL pair, et un tRC jamais plus petit que tRAS + tRP une fois en cycles (même fiche que Ddr5Clocks, note 8).
+        var (cl, rp, ras, rc) = (At(0), At(4), At(6), At(8));
+        var timings = new List<MemoryTiming>
+        {
+            new("tCL", TimingGroup.Primary, cl + (cl % 2)),
+            new("tRCD", TimingGroup.Primary, At(2)),
+            new("tRP", TimingGroup.Primary, rp),
+            new("tRAS", TimingGroup.Primary, ras),
+            new("tRC", TimingGroup.Primary, rc > 0 ? Math.Max(rc, ras + rp) : 0),
+            new("tWR", TimingGroup.Secondary, At(10)),
+        };
         foreach (var (key, at) in new[] { ("tRFC", 12), ("tRFC2", 14), ("tRFCsb", 16) })
         {
             var ns = U16(b, offset + at);
             if (ns is > 0 and < 5000)
             {
-                timings.Add(new MemoryTiming(key, TimingGroup.Secondary, Clocks(ns, cycle), ns));
+                timings.Add(new MemoryTiming(key, TimingGroup.Secondary, Ddr5Clocks(ns * 1000L, tckPs), ns));
             }
         }
 
@@ -463,7 +473,13 @@ public static class SpdDecoder
 
     // ---------------------------------------------------------------- communs
 
-    /// <summary>Durée convertie en cycles, arrondie au cycle supérieur avec la tolérance JEDEC (2,5 %).</summary>
+    /// <summary>
+    /// Durée DDR5 convertie en cycles : le calcul en nombres entiers de la norme, qui tolère 0,3 % (Samsung, « 16Gb B-die DDR5 SDRAM », § 14.1,
+    /// relevé le 23/12/2026).
+    /// </summary>
+    internal static int Ddr5Clocks(long ps, int tckPs) => ps <= 0 || tckPs <= 0 ? 0 : (int)(((ps * 997 / tckPs) + 1000) / 1000);
+
+    /// <summary>Durée DDR4 convertie en cycles, arrondie au cycle supérieur avec la tolérance de sa norme (0,025 cycle).</summary>
     internal static int Clocks(double ns, double cycleNs) => ns <= 0 || cycleNs <= 0 ? 0 : (int)Math.Ceiling((ns / cycleNs) - 0.025);
 
     private static int U16(byte[] b, int offset) => offset + 1 < b.Length ? b[offset] | (b[offset + 1] << 8) : 0;

@@ -22,7 +22,21 @@ public interface IPmTableReader
 /// <summary>Réglages du contrôleur mémoire qui ne sont pas des durées. BGS et BGS Alt n'existent qu'en DDR4 : <c>null</c> en DDR5.</summary>
 public sealed record ControllerSettings(bool GearDownMode, bool Command2T, bool PowerDown, bool? BankGroupSwap, bool? BankGroupSwapAlt, string RefreshMode);
 
+/// <summary>Un timing que les canaux n'ont pas tous pareil : ses valeurs, dans l'ordre de <see cref="LiveMemoryTimings.Channels"/>.</summary>
+public sealed record ChannelDifference(string Key, IReadOnlyList<int?> Clocks)
+{
+    /// <summary>
+    /// Vrai pour ce que la carte mère trouve elle-même en essayant la mémoire au démarrage : ce n'est pas un réglage, un écart n'y est donc
+    /// pas une alerte (ZenTimings, SnapshotBuilder.cs, relevé le 23/12/2026, qui dit courant celui de tPHYRDL).
+    /// </summary>
+    public bool FoundAtStartup => Key is "tPHYRDL" or "tPHYWRL" or "tPHYWRD";
+}
+
 /// <summary>Timings réellement appliqués par le contrôleur mémoire (ceux choisis par le BIOS), lus dans ses registres.</summary>
+/// <param name="ChannelsDiffer">
+/// Un timing au moins n'est pas le même sur tous les canaux, sans compter tPHYRDL, tPHYWRL et tPHYWRD. Faux aussi quand les canaux n'ont pas
+/// le même palier de vitesse : ils ne sont alors pas comparés.
+/// </param>
 /// <param name="MemoryType">Type de mémoire, s'il est connu (la LPDDR4 se lit comme la DDR4, mais ne porte pas son nom).</param>
 /// <param name="SpeedLevel">Palier de vitesse lu, en DDR5 : 0 est le premier.</param>
 /// <param name="SpeedLevelMixed">Le palier a changé pendant la lecture, qui a été refaite une fois, ou n'est pas le même sur tous les canaux.</param>
@@ -40,6 +54,9 @@ public sealed record LiveMemoryTimings(
 {
     /// <summary>Nom affiché du type de mémoire.</summary>
     public string TypeName => MemoryType ?? (Ddr5 ? "DDR5" : "DDR4");
+
+    /// <summary>Les timings que les canaux n'ont pas tous pareil. <see cref="Timings"/> donne ceux du premier canal.</summary>
+    public IReadOnlyList<ChannelDifference> Differences { get; init; } = [];
 }
 
 /// <summary>Ce qu'a donné la lecture des timings : des valeurs, ou la raison de leur absence.</summary>
@@ -230,7 +247,6 @@ public static class ZenMemoryController
     /// <summary>Timings aux paliers demandés ; <c>null</c> si l'horloge ou le tCL n'est pas une valeur possible.</summary>
     private static LiveMemoryTimings? ReadTimings(ISmnReader smn, bool ddr5, IReadOnlyList<(int Index, uint Offset, IReadOnlyList<bool> Ranks)> channels, uint[] levels)
     {
-        var usedRanks = channels[0].Ranks;
         uint At(int channel, uint register) => smn.Read(channels[channel].Offset
             | (register is >= LevelRegistersStart and < LevelRegistersEnd ? register + (levels[channel] * LevelRegistersStride) : register));
         uint Reg(uint register) => At(0, register);
@@ -244,6 +260,61 @@ public static class ZenMemoryController
             return null;
         }
 
+        var timings = TimingsOf(Reg, ddr5, mclk, channels[0].Ranks);
+
+        var refresh = Reg(0x5012C);
+        var fgr = Bits(refresh, 18, 16);
+
+        // DDR4 : mêmes codes que le champ A8:A6 du registre MR3 des barrettes ; 5 et 6 passent d'un rythme à l'autre en cours de route, les
+        // autres sont réservés. ZenStates-Core (Ddr4Timings.cs) et CoreFreq (x86_64/amd_reg.h, AutoRef_DDR4) concordent, relevé le 22/12/2026.
+        // DDR5 : bit 1 = rafraîchissement par banque, bit 19 = rafraîchissement de toutes les banques gardé en plus (mode mixte).
+        var refreshMode = ddr5
+            ? (Bits(refresh, 1, 1), Bits(refresh, 19, 19)) switch
+            {
+                (0, _) => fgr == 0 ? "normal" : "FGR",
+                (_, 0) => "per-bank",
+                _ => "mixed",
+            }
+            : fgr switch
+            {
+                0 => "normal",
+                1 => "FGR 2x",
+                2 => "FGR 4x",
+                5 => "FGR 1x/2x",
+                6 => "FGR 1x/4x",
+                _ => T("code {0} non reconnu", fgr),
+            };
+
+        var settings = new ControllerSettings(
+            GearDownMode: Bits(ratioRegister, ddr5 ? 18 : 11, ddr5 ? 18 : 11) == 1,
+            Command2T: Bits(ratioRegister, ddr5 ? 17 : 10, ddr5 ? 17 : 10) == 1,
+            PowerDown: Bits(refresh, 28, 28) == 1,
+            // En DDR5, ces quatre registres portent autre chose (choix des adresses, câblage des données) : rien à en dire.
+            BankGroupSwap: ddr5 ? null : !(Reg(0x50050) == 0x87654321 && Reg(0x50058) == 0x87654321),
+            BankGroupSwapAlt: ddr5 ? null : Bits(Reg(0x500D0), 10, 4) > 0 || Bits(Reg(0x500D4), 10, 4) > 0,
+            RefreshMode: refreshMode);
+
+        // Canaux réglés différemment : signalé plutôt que caché, timing par timing. À deux paliers de vitesse, l'écart ne dirait rien d'un réglage.
+        // Un canal au tCL nul, qui n'existe pas, et un timing sans valeur ne comptent pas non plus.
+        var mixed = levels.Any(l => l != levels[0]);
+        var others = Enumerable.Range(1, mixed ? 0 : channels.Count - 1)
+            .Select(c => Bits(At(c, 0x50204), 5, 0) == 0 ? [] : TimingsOf(register => At(c, register), ddr5, mclk, channels[c].Ranks).ToDictionary(t => t.Key, t => t.Clocks))
+            .ToList();
+        var differences = timings
+            .Select(t => new ChannelDifference(t.Key, [t.Clocks, .. others.Select(o => o.GetValueOrDefault(t.Key))]))
+            .Where(d => d.Clocks.OfType<int>().Distinct().Count() > 1)
+            .ToList();
+        return new LiveMemoryTimings(ddr5, channels.Select(c => c.Index).ToList(), mclk, (int)Math.Round(mclk * 2), timings, settings,
+            ChannelsDiffer: differences.Any(d => !d.FoundAtStartup), SpeedLevel: (int)levels[0], SpeedLevelMixed: mixed)
+        {
+            Differences = differences,
+        };
+    }
+
+    /// <summary>Tous les timings d'un canal. Les nanosecondes viennent de <paramref name="mclk"/>, en MHz.</summary>
+    private static List<MemoryTiming> TimingsOf(Func<uint, uint> read, bool ddr5, double mclk, IReadOnlyList<bool> usedRanks)
+    {
+        uint Reg(uint register) => read(register);
         var timings = new List<MemoryTiming>();
         foreach (var field in ddr5 ? Common.Where(f => !f.Ddr4Only).Concat(Ddr5Only) : Common)
         {
@@ -295,43 +366,7 @@ public static class ZenMemoryController
 
         var refi = (int)Bits(Reg(0x50230), 15, 0);
         timings.Add(new MemoryTiming("tREFI", TimingGroup.Secondary, refi, Ns(refi)));
-
-        var refresh = Reg(0x5012C);
-        var fgr = Bits(refresh, 18, 16);
-
-        // DDR4 : mêmes codes que le champ A8:A6 du registre MR3 des barrettes ; 5 et 6 passent d'un rythme à l'autre en cours de route, les
-        // autres sont réservés. ZenStates-Core (Ddr4Timings.cs) et CoreFreq (x86_64/amd_reg.h, AutoRef_DDR4) concordent, relevé le 22/12/2026.
-        // DDR5 : bit 1 = rafraîchissement par banque, bit 19 = rafraîchissement de toutes les banques gardé en plus (mode mixte).
-        var refreshMode = ddr5
-            ? (Bits(refresh, 1, 1), Bits(refresh, 19, 19)) switch
-            {
-                (0, _) => fgr == 0 ? "normal" : "FGR",
-                (_, 0) => "per-bank",
-                _ => "mixed",
-            }
-            : fgr switch
-            {
-                0 => "normal",
-                1 => "FGR 2x",
-                2 => "FGR 4x",
-                5 => "FGR 1x/2x",
-                6 => "FGR 1x/4x",
-                _ => T("code {0} non reconnu", fgr),
-            };
-
-        var settings = new ControllerSettings(
-            GearDownMode: Bits(ratioRegister, ddr5 ? 18 : 11, ddr5 ? 18 : 11) == 1,
-            Command2T: Bits(ratioRegister, ddr5 ? 17 : 10, ddr5 ? 17 : 10) == 1,
-            PowerDown: Bits(refresh, 28, 28) == 1,
-            // En DDR5, ces quatre registres portent autre chose (choix des adresses, câblage des données) : rien à en dire.
-            BankGroupSwap: ddr5 ? null : !(Reg(0x50050) == 0x87654321 && Reg(0x50058) == 0x87654321),
-            BankGroupSwapAlt: ddr5 ? null : Bits(Reg(0x500D0), 10, 4) > 0 || Bits(Reg(0x500D4), 10, 4) > 0,
-            RefreshMode: refreshMode);
-
-        // Canaux réglés différemment : rare, signalé plutôt que caché.
-        var differ = Enumerable.Range(1, channels.Count - 1).Any(c => At(c, 0x50204) != Reg(0x50204) || At(c, 0x50208) != Reg(0x50208));
-        return new LiveMemoryTimings(ddr5, channels.Select(c => c.Index).ToList(), mclk, (int)Math.Round(mclk * 2), timings, settings, differ,
-            SpeedLevel: (int)levels[0], SpeedLevelMixed: levels.Any(l => l != levels[0]));
+        return timings;
     }
 
     internal readonly record struct PmLayout(uint Version, int Size, int Fclk, int Uclk, int Mclk, int Soc, int Vddp, int VddgIod, int VddgCcd, bool ToCheck = false);
@@ -406,10 +441,13 @@ public static class ZenMemoryController
         new(0x4C0008, 0xAF0, 0x164, 0x174, 0x184, -1, -1, -1, -1),
         new(0x4C0009, 0xB00, 0x164, 0x174, 0x184, -1, -1, -1, -1),
 
-        // Zen 5 (Granite Ridge, AM5)
+        // Zen 5 (Granite Ridge, AM5). 0x621101 et 0x621201 : relevées le 23/12/2026 dans ZenStates-Core, qui recopie la disposition des
+        // versions voisines et la dit non vérifiée ; elles sont donc affichées « à vérifier ».
         new(0x620105, 0x724, 0x11C, 0x12C, 0x13C, 0xD8, 0x434, 0x40C, 0x414),
         new(0x620205, 0x994, 0x11C, 0x12C, 0x13C, 0xD8, 0x434, 0x40C, 0x414),
+        new(0x621101, 0x724, 0x11C, 0x12C, 0x13C, 0xD8, 0x434, 0x40C, 0x414, ToCheck: true),
         new(0x621102, 0x724, 0x11C, 0x12C, 0x13C, 0xD8, 0x434, 0x40C, 0x414),
+        new(0x621201, 0x994, 0x11C, 0x12C, 0x13C, 0xD8, 0x434, 0x40C, 0x414, ToCheck: true),
         new(0x621202, 0x994, 0x11C, 0x12C, 0x13C, 0xD8, 0x434, 0x40C, 0x414),
         new(0x000620, 0x994, 0x11C, 0x12C, 0x13C, 0xD8, 0x434, -1, -1),
     ];
