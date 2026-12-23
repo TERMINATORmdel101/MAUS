@@ -1,3 +1,5 @@
+using static Maus.Core.Localization.Texts;
+
 namespace Maus.Core.Platform;
 
 /// <summary>Requêtes CIM/WMI en lecture seule.</summary>
@@ -48,6 +50,19 @@ public static class CimReaderExtensions
         {
             return [];
         }
+    }
+
+    /// <summary>
+    /// Les lignes d'une question dont la réponse n'est jamais vide sur un Windows en état : ses services, ses tâches planifiées, ses
+    /// fonctionnalités facultatives… Là, une liste vide rendue sans erreur ne veut pas dire « il n'y en a pas » mais « pas de réponse » : elle
+    /// donne la même exception qu'une source absente. Pour une chose qu'un PC peut ne pas avoir, appeler <see cref="ICimReader.Query"/>.
+    /// </summary>
+    /// <exception cref="MausAccessDeniedException">Accès refusé.</exception>
+    /// <exception cref="DataSourceUnavailableException">Source absente, ou aucune ligne.</exception>
+    public static IReadOnlyList<CimRow> QueryNeverEmpty(this ICimReader cim, string wql, string scope = CimScopes.Default)
+    {
+        ArgumentNullException.ThrowIfNull(cim);
+        return cim.Query(wql, scope) is { Count: > 0 } rows ? rows : throw new DataSourceUnavailableException(T("Windows n'a rien répondu."));
     }
 
     /// <summary>La première ligne, s'il y en a une.</summary>
