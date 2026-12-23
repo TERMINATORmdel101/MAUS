@@ -5,49 +5,153 @@
 // réfraction au ras de l'horizon, éclairs dans les nuages.
 #include "terre_common.hlsli"
 
-// Carte du vent : le tampon du processeur (demi-flottants) devient une texture filtrée.
-float4 TerreFlowPS(FullscreenOut input) : SV_Target
+float4 UnpackFlow(uint3 words)
 {
-    uint2 cell = uint2(input.Position.xy);
-    uint2 packed = FlowCells[cell.y * (uint)Grid.x + cell.x];
-    return float4(f16tof32(packed.x), f16tof32(packed.x >> 16), f16tof32(packed.y), f16tof32(packed.y >> 16));
+    return float4(asfloat(words.xy), f16tof32(words.z), f16tof32(words.z >> 16));
 }
 
-// Nuages en un point : couverture de l'image de la NASA lue là où le vent l'a poussée, plus les enclumes des orages ; le sommet
-// monte avec la couverture (cumulus bas, tours d'orage hautes), le détail calculé ronge les bords et sculpte le dessus.
+// Carte du vent : les cases du processeur deviennent deux textures filtrées, le déplacement des nuages et les orages. Il n'en arrive que
+// dix par seconde : l'écart avec la carte d'avant prolonge la dernière jusqu'à l'instant de l'image, sans quoi tous les nuages avancent
+// par à-coups. Déplacement en 32 bits : en demi-flottants, son arrondi, quelques centaines de mètres, rayait les nuages de fines lignes
+// croisées.
+struct FlowOut
+{
+    float2 Wind : SV_Target0;
+    float2 Storm : SV_Target1;
+};
+
+FlowOut TerreFlowPS(FullscreenOut input)
+{
+    uint2 cell = uint2(input.Position.xy);
+    uint at = cell.y * (uint)Grid.x + cell.x;
+    float4 flow = UnpackFlow(FlowCells[at]);
+    [branch]
+    if (Wind.x > 0.0)
+    {
+        // Seulement dans ce cas : au premier instant, la carte d'avant n'a encore rien reçu.
+        flow += (flow - UnpackFlow(FlowBefore[at])) * Wind.x;
+    }
+
+    // Autour d'un orage, la prolongation descend un peu sous zéro : ni couverture ni sommet négatifs.
+    FlowOut output;
+    output.Wind = flow.xy;
+    output.Storm = max(flow.zw, 0.0);
+    return output;
+}
+
+// Bruit des nuages à trois échelles : nappes (g, 40 km), cellules (20 km), détail (5 km) ; a = bosses arrondies à creux nets. Chaque
+// lecture prend le niveau de détail du pixel (footprint, km), les deux plus fines un cran plus flou ; coarse : sans le détail fin.
+void CloudNoise(float2 uv, float footprint, bool coarse, out float4 big, out float4 cell, out float4 fine)
+{
+    big = Detail.SampleLevel(LinearWrap, uv * float2(64.0, 32.0), log2(max(footprint / 0.61, 1.0)));
+    cell = Detail.SampleLevel(LinearWrap, uv * float2(128.0, 64.0) + big.xy * 0.03, log2(max(footprint / 0.3, 1.0)) + 1.0);
+    fine = coarse ? 0.5 : Detail.SampleLevel(LinearWrap, uv * float2(512.0, 256.0) + big.xy * 0.02, log2(max(footprint / 0.076, 1.0)) + 1.0);
+}
+
+// Chemin fait par les orages depuis le début du film à cette latitude, en coordonnées de texture : le vent de fond de
+// TerreWeather.Background (alizés, vents d'ouest), sans les tourbillons.
+float StormDrift(float v)
+{
+    float latitude = 90.0 - 180.0 * v;
+    float a = abs(latitude);
+    float wind = -7.0 * smoothstep(30.0, 8.0, a) + 13.0 * exp(-(a - 45.0) * (a - 45.0) / 120.0);
+    return wind * 0.4 * Weather.w / (Circumference * max(cos(radians(latitude)), 0.2));
+}
+
+// Couverture (disque du processeur) sous laquelle un orage ne donne plus rien.
+static const float StormEdge = 0.05;
+
+// Voile d'un orage (de 0 à 1) : la couverture du disque donne la part pleine, le bruit donne le contour.
+float StormSpread(float cover, float4 big, float4 cell, float4 fine)
+{
+    float shape = 0.5 * big.g + 0.35 * cell.g + 0.15 * fine.g - 0.5;
+    return saturate((cover * (0.5 + big.r) * 1.7 + shape * 1.5 - 0.4) * 1.8) * smoothstep(StormEdge, 3.0 * StormEdge, cover);
+}
+
+// Épaisseur du voile des orages (km de nuage plein) au-dessus ou au-dessous d'un point, sans le détail fin : pour l'ombre dans l'air.
+float StormVeil(float3 p)
+{
+    float2 uv = LatLonUV(p);
+    float cover = Weather.x > 0.5 ? Storms.SampleLevel(LinearWrap, uv, 0).x : 0.0;
+    float veil = 0.0;
+    [branch]
+    if (cover > StormEdge)
+    {
+        float4 big;
+        float4 cell;
+        float4 fine;
+        CloudNoise(uv - float2(StormDrift(uv.y), 0.0), 2.0, true, big, cell, fine);
+        float spread = StormSpread(cover, big, cell, fine);
+        veil = spread * spread * 1.35;
+    }
+
+    return veil;
+}
+
+// Nuages en un point. L'image de la NASA, lue là où le vent l'a poussée, ne donne qu'une part de ciel couvert (un point tous les
+// 20 km) ; le contour vient d'un bruit à plusieurs échelles, comparé à cette part : un voile plein, puis des morceaux de plus en
+// plus petits vers le ciel clair. Même principe pour les orages : le processeur donne des disques, le bruit leur contour.
 // footprint : taille du pixel au point (km) ; chaque lecture prend le niveau de détail qui lui revient (pas de crénelage).
 // coarse : sans le détail fin (lectures d'ombre lointaines, où il ne se voit pas).
 float CloudDensity(float3 p, float footprint, bool coarse)
 {
-    float h = length(p) - Planet.x;
+    float altitude = length(p) - Planet.x - Planet.z;
     float2 uv = LatLonUV(p);
-    float4 flow = Weather.x > 0.5 ? Flow.SampleLevel(LinearWrap, uv, 0) : 0.0;
-    float2 cuv = uv + flow.xy;
-    float cover = saturate((Clouds.SampleLevel(LinearWrap, cuv, log2(max(footprint * 2048.0 / Circumference, 1.0))) - 0.06) * 1.25);
-    cover = max(cover, flow.z);
-    if (cover < 0.02)
+    float2 storms = Weather.x > 0.5 ? Storms.SampleLevel(LinearWrap, uv, 0) : 0.0;
+    float2 cuv = uv;
+    float cover = 0.0;
+    [branch]
+    if (altitude < 10.0)
+    {
+        cuv += Weather.x > 0.5 ? Flow.SampleLevel(LinearWrap, uv, 0) : 0.0;
+        cover = saturate((Clouds.SampleLevel(LinearWrap, cuv, max(log2(footprint * 2048.0 / Circumference), 0.7)) - 0.05) * 1.2);
+    }
+
+    if (max(cover, storms.x) < 0.01)
     {
         return 0.0;
     }
 
-    // Le détail fin est lu un niveau plus flou que le pixel : bords doux, sans grain au pixel près.
-    float4 big = Detail.SampleLevel(LinearWrap, cuv * float2(64.0, 32.0), log2(max(footprint / 0.61, 1.0)));
-    float4 cell = Detail.SampleLevel(LinearWrap, cuv * float2(128.0, 64.0) + big.xy * 0.03, log2(max(footprint / 0.3, 1.0)) + 1.5);
-    float4 fine = coarse ? 0.5 : Detail.SampleLevel(LinearWrap, cuv * float2(512.0, 256.0) + big.xy * 0.02, log2(max(footprint / 0.076, 1.0)) + 1.0);
+    float4 big;
+    float4 cell;
+    float4 fine;
 
-    // Sommet : bosses d'environ 5 km (cumulus), arrondies par des cellules lues floues pour ne pas dessiner d'écailles, plus
-    // hautes avec la couverture ; tours d'orage (flow.w) en bourgeons.
-    float dome = saturate(0.7 * cell.b + 0.45 * sqrt(cell.a) - 0.1);
-    float top = Planet.z + 0.4 + (8.5 * cover * cover) * (0.45 + 0.9 * big.r) * (0.55 + 0.6 * dome) + 3.2 * cover * dome * (0.6 + 0.8 * fine.r)
-        + flow.w * 0.7 * (0.7 + 0.45 * dome + 0.2 * fine.r);
-    float hn = saturate((h - Planet.z) / max(top - Planet.z, 0.2));
-    float profile = smoothstep(0.0, 0.06, hn) * (1.0 - smoothstep(0.78, 1.0, hn));
+    // Nappes et cumulus : la hauteur suit le plein, donc des dômes et non une plaque découpée. Le rayon descend de 16 km : aucune
+    // lecture au-dessus du plus haut sommet possible (bruits à 1 ; 10 km sous un ciel couvert).
+    float low = 0.0;
+    [branch]
+    if (cover >= 0.01 && altitude < 2.1 + 7.9 * cover)
+    {
+        CloudNoise(cuv, footprint, coarse, big, cell, fine);
+        float noise = 0.2 * big.r + 0.35 * big.g + 0.27 * cell.g + 0.18 * fine.g;
+        float body = saturate((noise - lerp(0.72, 0.02, cover)) * 3.0);
+        float top = 0.35 + body * (1.4 + 4.5 * cover * (0.4 + big.r)) * (0.75 + 0.5 * cell.g);
+        low = body * smoothstep(0.0, 0.12, altitude) * (1.0 - smoothstep(0.65, 1.0, altitude / top));
+    }
 
-    // Érosion qui change avec la hauteur (deux canaux mêlés) : le nuage n'est plus un simple extrudé de la carte.
-    float erode = 0.4 * big.g + 0.35 * lerp(fine.b, fine.g, hn) + 0.25 * fine.a;
-    float body = cover * 1.7 - (1.0 - erode) * 0.5 - hn * hn * 0.35;
-    return smoothstep(0.0, 0.35, body) * saturate(body * 1.6 + 0.2) * profile;
+    // Enclumes : un voile de haut, fin et transparent au bord, plein jusqu'en bas au cœur de l'orage, où montent des dômes. Leur bruit
+    // glisse d'un bloc avec elles : poussé par les tourbillons, il s'étirait en rayures. Là aussi, rien n'est lu hors des altitudes
+    // possibles : sous le voile, il n'y a que le cœur.
+    float high = 0.0;
+    float anvil = min(storms.y / max(storms.x, StormEdge), 14.5) - 2.6;
+    [branch]
+    if (storms.x > StormEdge && altitude < anvil + 4.0 && (altitude > anvil - 3.8 || storms.x > 0.3))
+    {
+        CloudNoise(uv - float2(StormDrift(uv.y), 0.0), footprint, coarse, big, cell, fine);
+        float spread = StormSpread(storms.x, big, cell, fine);
+        float core = smoothstep(0.45, 0.85, storms.x * (0.5 + big.r)) * spread;
+        float roof = anvil + (big.g - 0.5) * 1.6 + (cell.g - 0.5) * 1.8 + (fine.g - 0.5) * 0.5
+            + core * (1.8 * smoothstep(0.0, 0.9, big.a) + (big.b - 0.5) * 1.6 - 0.6);
+        float under = lerp(roof - 1.8, 0.0, core);
+        high = spread * spread * smoothstep(under, under + 0.8, altitude) * (1.0 - smoothstep(roof - 0.7, roof, altitude));
+    }
+
+    return max(low, high);
 }
+
+// Lectures vers le soleil, puis vers la lune, dans un nuage : distance (km), taille de lecture (en pixels) et poids.
+static const float3 SunReads[4] = { float3(0.35, 1.0, 0.5), float3(1.2, 1.5, 1.1), float3(3.0, 2.0, 1.8), float3(5.5, 3.0, 2.8) };
+static const float3 MoonReads[2] = { float3(0.4, 1.0, 0.6), float3(1.6, 1.5, 1.6) };
 
 // Lumière du ciel qui tombe sur une surface (approximation) : bleu du ciel selon la hauteur du soleil, qui reste bleu profond
 // sous l'horizon (heure bleue), et une frange orangée puis jaune seulement autour du lever ou du coucher.
@@ -89,22 +193,37 @@ float3 CityLight(float2 uv, float lod, float night, float footprint)
     return Glow.x * li * color * night;
 }
 
-// Ombre des nuages au sol : quatre lectures le long du rayon du soleil, de 1,6 à 8 km d'altitude, chacune pesée par l'épaisseur
-// de sa tranche et l'obliquité du soleil ; détail au kilomètre, pour que l'ombre ait la forme du nuage.
+// Ombre des nuages au sol : sept lectures le long du rayon du soleil, chacune pesée par l'épaisseur de sa tranche et l'obliquité du
+// soleil. Quatre de 1,6 à 8 km d'altitude, au kilomètre près, pour que l'ombre ait la forme du nuage ; trois de 9,6 à 12,8 km pour le
+// voile des orages, qui passait au-dessus des autres et laissait le sol en plein soleil. En vraie boucle ([loop]) : déroulées, ces sept
+// lectures rallongeaient tant le programme que toute la scène coûtait 10 % de plus.
 float CloudShadow(float3 p, float3 up, float3 sun, float footprint)
 {
     float slope = max(dot(up, sun), 0.08);
     float depth = 0.0;
     float fp = max(footprint, 0.6);
-    [unroll]
-    for (int k = 0; k < 4; k++)
+    [loop]
+    for (int k = 0; k < 7; k++)
     {
-        float altitude = Planet.z + 0.4 + k * (k + 3.0) * 0.35;
-        float slice = 1.2 + k * 1.0;
+        float altitude = Planet.z + (k < 4 ? 0.4 + k * (k + 3.0) * 0.35 : 2.0 + k * 1.6);
+        float slice = k == 0 ? 0.6 : k < 4 ? 1.2 + k : 1.5;
         depth += CloudDensity(p + sun * (altitude / slope), fp * (1.0 + k * 0.4), k > 0) * slice;
     }
 
     return exp(-March.w * depth * 0.8 / slope);
+}
+
+// Part d'eau d'après la couleur de la surface (linéaire) : presque noire et jamais plus rouge que bleue, au contraire d'une forêt ou d'un
+// marais. Le relief range les fonds peu profonds (mer du Nord, Manche, Adriatique, nord-ouest de la mer Noire) avec les terres basses : lu
+// seul, il arrêtait net le reflet du soleil en pleine mer.
+static const float WaterRedLow = 0.002;
+static const float WaterRedHigh = 0.006;
+static const float WaterExcessLow = 0.0004;
+static const float WaterExcessHigh = 0.0012;
+
+float WaterByColor(float3 surface)
+{
+    return (1.0 - smoothstep(WaterRedLow, WaterRedHigh, surface.r)) * (1.0 - smoothstep(WaterExcessLow, WaterExcessHigh, surface.r - surface.b));
 }
 
 // Sol : surface de juillet, relief en lumière rasante, mer qui renvoie le soleil, villes la nuit.
@@ -129,6 +248,14 @@ float3 Ground(float3 p, float3 rd, float t, float3 sun)
     float rel = 0.25 * (Relief.SampleLevel(LinearWrap, uv + texel * float2(0.5, 0.5), rlod) + Relief.SampleLevel(LinearWrap, uv + texel * float2(-0.5, 0.5), rlod)
         + Relief.SampleLevel(LinearWrap, uv + texel * float2(0.5, -0.5), rlod) + Relief.SampleLevel(LinearWrap, uv - texel * float2(0.5, 0.5), rlod));
     float seaMix = saturate((Grid.w - rel) * 22.0 + 0.5);
+    [branch]
+    if (seaMix < 1.0)
+    {
+        float2 aside = 0.5 * exp2(lod) / size;
+        seaMix = max(seaMix, WaterByColor(0.25 * (Surface.SampleLevel(LinearWrap, uv + aside, lod).rgb + Surface.SampleLevel(LinearWrap, uv - aside, lod).rgb
+            + Surface.SampleLevel(LinearWrap, uv + float2(aside.x, -aside.y), lod).rgb + Surface.SampleLevel(LinearWrap, uv - float2(aside.x, -aside.y), lod).rgb)));
+    }
+
     bool sea = seaMix > 0.0;
     bool land = seaMix < 1.0;
 
@@ -384,13 +511,15 @@ float3 Trace(float3 ro, float3 rd, float jitter, float3 sun)
                 float depth = 0.0;
                 if (sunT.r + sunT.g + sunT.b > 0.0)
                 {
-                    depth += CloudDensity(p + sun * 0.35, footprint, false) * 0.5;
-                    depth += CloudDensity(p + sun * 1.2, footprint * 1.5, false) * 1.1;
                     // Soleil rasant : les lectures lointaines restent à la même hauteur et noirciraient tout le dessus ; le
                     // haut des bosses, lui, reçoit la lumière (nuages roses de l'aube).
                     float far = saturate(dot(up, sun) * 4.0 + 0.15);
-                    depth += CloudDensity(p + sun * 3.0, footprint * 2.0, true) * 1.8 * far;
-                    depth += CloudDensity(p + sun * 5.5, footprint * 3.0, true) * 2.8 * far;
+                    [loop]
+                    for (int k = 0; k < 4; k++)
+                    {
+                        float3 read = SunReads[k];
+                        depth += CloudDensity(p + sun * read.x, footprint * read.y, k > 1) * read.z * (k > 1 ? far : 1.0);
+                    }
                 }
 
                 float od = depth * March.w;
@@ -398,14 +527,24 @@ float3 Trace(float3 ro, float3 rd, float jitter, float3 sun)
                 float ms = exp(-od) * phase + 0.25 * exp(-0.25 * od) * phase2 * powder + 0.08 * exp(-0.08 * od) * 0.08 * powder;
                 float h = length(p) - rg;
                 float hc = saturate((h - Planet.z) / 6.0);
-                float3 light = Ozone.w * sunT * ms * 0.62 + SkyAmbient(up, sun) * (0.25 + 0.8 * hc);
+                // Au sommet d'un orage, les dômes voient plus de ciel que les creux entre eux : sans cela, à l'ombre, il est tout plat. Rien
+                // ne change sous 5 km, où sont les nuages bas.
+                float dome = 1.0 - 0.5 * smoothstep(5.0, 7.5, h - Planet.z) + 0.9 * smoothstep(7.5, 13.0, h - Planet.z);
+                float3 light = Ozone.w * sunT * ms * 0.62 + SkyAmbient(up, sun) * (0.25 + 0.8 * hc) * dome;
 
                 // Clair de lune dans le nuage, la nuit seulement : deux lectures vers la lune (ombre propre douce), même diffusion
                 // multiple approchée que pour le soleil, et un peu de ciel de nuit.
                 float3 moon = MoonLight(up, sun);
                 if (moon.b > 0.0)
                 {
-                    float moonDepth = CloudDensity(p + Moon.xyz * 0.4, footprint, false) * 0.6 + CloudDensity(p + Moon.xyz * 1.6, footprint * 1.5, true) * 1.6;
+                    float moonDepth = 0.0;
+                    [loop]
+                    for (int m = 0; m < 2; m++)
+                    {
+                        float3 read = MoonReads[m];
+                        moonDepth += CloudDensity(p + Moon.xyz * read.x, footprint * read.y, m > 0) * read.z;
+                    }
+
                     float moonOd = moonDepth * March.w;
                     // La part diffuse (dernier terme) compte ici : pendant la nuit la caméra tourne et voit aussi les nuages
                     // avec la lune dans le dos, où la seule diffusion vers l'avant les laissait plus sombres que le désert.
@@ -492,12 +631,13 @@ float3 Trace(float3 ro, float3 rd, float jitter, float3 sun)
         float muS = dot(p, sun) / r;
 
         // Ombre des nuages dans l'air bas : l'air sous un nuage ne reçoit plus le soleil. Vue d'en haut, la mer doit l'essentiel
-        // de son bleu à cet air : sans cela, l'ombre des nuages ne se lirait que dans le reflet du soleil.
+        // de son bleu à cet air : sans cela, l'ombre des nuages ne se lirait que dans le reflet du soleil. Deux lectures : les nuages
+        // bas à 2 km, et le voile des orages à 11 km, qui sinon semblait posé sur l'air.
         if (h < Planet.z + 9.0 && sunT.g > 0.0)
         {
             float slope = max(muS, 0.08);
             float hs = max(Planet.z + 1.0 - h, 0.3);
-            float od = CloudDensity(p + sun * ((hs + 1.0) / slope), 2.0, true) * 3.0;
+            float od = CloudDensity(p + sun * ((hs + 1.0) / slope), 2.0, true) * 3.0 + StormVeil(p + sun * ((Planet.z + 11.0 - h) / slope));
             sunT *= exp(-March.w * od * 0.8 / slope);
         }
         // Lumière du crépuscule (diffusion multiple approchée) : orangée près du terminateur, bleu profond plus loin dans

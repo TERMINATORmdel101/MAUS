@@ -20,6 +20,7 @@ public enum PixelFormat
     Bgra8Unorm,
     Rgba16Float,
     Rgba32Float,
+    Rg32Float,
     Rg16Float,
     R16Float,
     R32Float,

@@ -13,6 +13,7 @@ internal static class DxgiFormats
         PixelFormat.Bgra8Unorm => Format.B8G8R8A8_UNorm,
         PixelFormat.Rgba16Float => Format.R16G16B16A16_Float,
         PixelFormat.Rgba32Float => Format.R32G32B32A32_Float,
+        PixelFormat.Rg32Float => Format.R32G32_Float,
         PixelFormat.Rg16Float => Format.R16G16_Float,
         PixelFormat.R16Float => Format.R16_Float,
         PixelFormat.R32Float => Format.R32_Float,

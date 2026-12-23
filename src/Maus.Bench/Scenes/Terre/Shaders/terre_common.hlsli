@@ -16,6 +16,7 @@ cbuffer TerreConstants : register(b1)
     float4 Glow;     // x = lumières des villes, y = lueur de l'air, z = étoiles, w = éclairs
     float4 Grid;     // x, y = cases de la carte du vent, z = altitude d'un relief plein (km), w = seuil de la mer
     float4 Moon;     // xyz = direction de la lune (vers elle), w = éclairement de la lune (0 : pas de lune)
+    float4 Wind;     // x = de combien prolonger la dernière carte du vent, en écarts entre les deux dernières
 };
 
 Texture2D<float4> Surface : register(t0);
@@ -24,9 +25,11 @@ Texture2D<float> Lights : register(t2);
 Texture2D<float> Clouds : register(t3);
 Texture2D<float4> Detail : register(t4);
 Texture2D<float4> TransmittanceLut : register(t5);
-Texture2D<float4> Flow : register(t6);
-StructuredBuffer<uint2> FlowCells : register(t7);
+Texture2D<float2> Flow : register(t6);
+StructuredBuffer<uint3> FlowCells : register(t7);
 StructuredBuffer<float4> Flashes : register(t8);
+StructuredBuffer<uint3> FlowBefore : register(t9);
+Texture2D<float2> Storms : register(t10);
 
 static const float SunAngularRadius = 0.00465;
 static const float Circumference = 40030.17;
