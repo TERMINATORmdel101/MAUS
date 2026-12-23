@@ -511,7 +511,7 @@ public sealed class BiosModule : IAuditModule
             Expected = T("à jour (Updated)"),
             Explanation = effect + " " + explanation,
             Reason = effect,
-            Advice = T("Installez toutes les mises à jour de Windows Update, puis redémarrez deux fois. Si l'état ne progresse pas, " +
+            Advice = T("Installez toutes les mises à jour de Windows Update, puis redémarrez deux fois (et non « Arrêter »). Si l'état ne progresse pas, " +
                 "installez le dernier BIOS du fabricant. {0} L'état est aussi visible dans Sécurité Windows > Sécurité des appareils.", PageAdvice(target)) + " " + NothingElseToDo,
             SettingsPage = WindowsUpdatePage,
         };
@@ -702,7 +702,7 @@ public sealed class BiosModule : IAuditModule
                 Expected = expected,
                 Explanation = explanation,
                 Advice = T("Ce n'est pas une erreur : Windows signale que les nouveaux certificats attendent d'être appliqués au firmware. " +
-                    "Installez les mises à jour de Windows Update, redémarrez, puis relancez l'audit."),
+                    "Installez les mises à jour de Windows Update, redémarrez (et non « Arrêter »), puis relancez l'audit."),
                 SettingsPage = WindowsUpdatePage,
             }, false);
         }

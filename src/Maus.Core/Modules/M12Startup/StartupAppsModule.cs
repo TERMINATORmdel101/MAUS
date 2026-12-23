@@ -830,7 +830,7 @@ public sealed class StartupAppsModule : Fixes.IFixableModule
             Status = FindingStatus.Info,
             Current = T("{0} s, le {1}", seconds.Value.ToString("0.0", Culture), boot.TimeCreated.ToString("d", Culture)),
             Explanation = explanation,
-            Advice = T("Désactivez les entrées inutiles, puis redémarrez. Chaque audit fait dans la fenêtre de MAUS note cette durée : après quelques démarrages, comparez les mesures dans le carnet de santé, page Suivi."),
+            Advice = T("Désactivez les entrées inutiles, puis redémarrez (et non « Arrêter »). Chaque audit fait dans la fenêtre de MAUS note cette durée : après quelques démarrages, comparez les mesures dans le carnet de santé, page Suivi."),
             Measures = Follow.HealthLog.BootMeasures(events.Where(e => e.Id == 100)
                 .Select(e => (e.TimeCreated, StartupParsers.ParseMilliseconds(e.Data, "BootTime")))),
         };

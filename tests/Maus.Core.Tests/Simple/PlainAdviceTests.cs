@@ -1,4 +1,5 @@
 using Maus.Core.Hardware;
+using Maus.Core.Localization;
 using Maus.Core.Modules.M02Repair;
 using Maus.Core.Modules.M04Privacy;
 using Maus.Core.Modules.M05Power;
@@ -10,6 +11,8 @@ using Maus.Core.Modules.M13Security;
 using Maus.Core.Modules.M19Backup;
 using Maus.Core.Modules.M20Software;
 using Maus.Core.Platform;
+using Maus.Core.Simple;
+using Maus.Core.Tests.Localization;
 using Maus.Core.Tests.Modules.M01Audit;
 using Maus.Core.Tests.Modules.M05Power;
 using Maus.Core.Tests.Modules.M12Startup;
@@ -402,5 +405,37 @@ public class PlainAdviceTests
         Assert.Contains("Paramètres > Confidentialité et sécurité > Retrouver et instantanés", recall.Advice, StringComparison.Ordinal);
         Assert.Equal(offered, recall.Advice!.Contains("supprime les instantanés déjà enregistrés", StringComparison.Ordinal));
         Assert.Equal(edition != "Core", recall.Explanation.Contains("DisableAIDataAnalysis", StringComparison.Ordinal));
+    }
+}
+
+/// <summary>Protection déjà remise, ancien démarrage encore en cours : le cadre rouge de l'accueil montre le seul geste qui reste.</summary>
+[Collection(nameof(LanguageSwitch))]
+public sealed class RestartOnlyAdviceTests : IDisposable
+{
+    public void Dispose() => Texts.Use("fr");
+
+    /// <summary>L'accueil ne garde que les phrases entières qui tiennent dans sa borne : celle qui dit de redémarrer doit y être, dans les cinq langues.</summary>
+    [Theory]
+    [InlineData("fr")]
+    [InlineData("en")]
+    [InlineData("es")]
+    [InlineData("de")]
+    [InlineData("pt-BR")]
+    public async Task The_home_page_shows_the_only_gesture_left(string language)
+    {
+        Texts.Use(language);
+        var dep = new M01Pc();
+        dep.Cim.Answer(M01Pc.DepQuery, new Dictionary<string, object?> { ["DataExecutionPrevention_SupportPolicy"] = 0u });
+        dep.Commands.Answer("bcdedit.exe /enum {current}", M01Pc.BcdCurrent);
+        var signing = new M01Pc();
+        signing.Registry.Set(RegistryHive.LocalMachine, @"SYSTEM\CurrentControlSet\Control", "SystemStartOptions", " NOEXECUTE=OPTIN  TESTSIGNING");
+        signing.Commands.Answer("bcdedit.exe /enum {current}", M01Pc.BcdCurrent);
+        var restart = Texts.T(" Le réglage est déjà remis pour le prochain démarrage : il ne reste qu'à redémarrer le PC (et non « Arrêter »).");
+
+        foreach (var finding in new[] { await dep.RunAsync("M01.dep"), await signing.RunAsync("M01.driver-signing") })
+        {
+            Assert.Equal(FindingStatus.Problem, finding.Status);
+            Assert.EndsWith(restart, SimpleVerdict.FirstSentences(finding.Advice!), StringComparison.Ordinal);
+        }
     }
 }

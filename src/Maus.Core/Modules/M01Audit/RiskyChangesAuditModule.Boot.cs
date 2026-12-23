@@ -48,7 +48,7 @@ public sealed partial class RiskyChangesAuditModule
                 T("toujours désactivée (AlwaysOff)"),
                 expected,
                 explanation,
-                T("Remettre cette protection.") + " " + SuspendBitLockerFirst + (restored ? RestartOnly : BootCommands("bcdedit /set {current} nx OptIn")));
+                restored ? RestartOnly : T("Remettre cette protection.") + " " + SuspendBitLockerFirst + BootCommands("bcdedit /set {current} nx OptIn"));
         }
 
         return policy is null && nx is null
@@ -66,7 +66,11 @@ public sealed partial class RiskyChangesAuditModule
     /// </summary>
     private static string SuspendBitLockerFirst => T("Si BitLocker chiffre le disque de Windows, suspendez-le d'abord (voir Module 8).");
 
-    private static string RestartOnly => T(" Le réglage est déjà remis pour le prochain démarrage : il ne reste qu'à redémarrer le PC (Démarrer > Marche/Arrêt > Redémarrer, et non « Arrêter »).");
+    /// <summary>
+    /// Déjà remis : un seul geste reste. Court exprès : le cadre rouge de l'accueil ne montre que les phrases entières qui tiennent dans
+    /// 240 signes, et celle-ci est la seule qui compte.
+    /// </summary>
+    private static string RestartOnly => SuspendBitLockerFirst + T(" Le réglage est déjà remis pour le prochain démarrage : il ne reste qu'à redémarrer le PC (et non « Arrêter »).");
 
     /// <summary>Un réglage de démarrage ne se change que par une commande : la marche à suivre, à la suite du conseil.</summary>
     private static string BootCommands(params string[] commands) => AdviceTexts.AdminCommands(commands) + T(" Redémarrez ensuite le PC (Démarrer > Marche/Arrêt > Redémarrer, et non « Arrêter »).");
@@ -119,7 +123,7 @@ public sealed partial class RiskyChangesAuditModule
                 Join(issues),
                 expected,
                 explanation,
-                T("Remettre cette vérification.") + " " + SuspendBitLockerFirst + (commands.Count == 0 ? RestartOnly : BootCommands([.. commands])));
+                commands.Count == 0 ? RestartOnly : T("Remettre cette vérification.") + " " + SuspendBitLockerFirst + BootCommands([.. commands]));
 
         void AddCommand(string element)
         {

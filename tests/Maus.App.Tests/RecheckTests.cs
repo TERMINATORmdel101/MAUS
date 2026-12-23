@@ -134,12 +134,14 @@ public sealed class RecheckTests
     });
 
     /// <summary>La pause des mises à jour fait relire aussi le module 3, qui interroge Windows Update : l'attente est dite, comme pendant un test.</summary>
-    [Fact]
-    public void Waiting_for_windows_update_is_said_while_reading_again() => OnSimpleHome(async () =>
+    [Theory]
+    [InlineData("M01", "M01.wu-pause", "M03", "M03.automatic-updates")]
+    [InlineData("M03", "M03.automatic-updates", "M01", "M01.wu-pause")]
+    public void Waiting_for_windows_update_is_said_while_reading_again(string module, string id, string otherModule, string otherId) => OnSimpleHome(async () =>
     {
         using var bench = new TestBench();
-        bench.Results.Add(new("M01", "Module 1", [ByHand("M01.wu-pause")], TimeSpan.Zero));
-        bench.Results.Add(new("M03", "Module 3", [ByHand("M03.automatic-updates") with { Title = "L'autre", Severity = Severity.Medium }], TimeSpan.Zero));
+        bench.Results.Add(new(module, module, [ByHand(id)], TimeSpan.Zero));
+        bench.Results.Add(new(otherModule, otherModule, [ByHand(otherId) with { Title = "L'autre", Severity = Severity.Medium }], TimeSpan.Zero));
         bench.Snapshot = bench.Snapshot with { IsElevated = false };
         await bench.ViewModel.RunAuditAsync();
         var said = new List<(string Module, bool Waits)>();
@@ -151,13 +153,13 @@ public sealed class RecheckTests
 
         var home = await ClickAsync(bench);
 
-        Assert.Equal([("M01", false), ("M03", true)], said);
+        Assert.Equal([(module, module == "M03"), (otherModule, otherModule == "M03")], said);
         Assert.DoesNotContain(SimpleHomeViewModel.WindowsUpdateWaitText, home.Notice, StringComparison.Ordinal);
     });
 
-    /// <summary>Le second module échoue : le moteur n'a plus son résultat. Les corrections déjà prêtes restent, au lieu de disparaître avec lui.</summary>
+    /// <summary>Le second module échoue : son résultat du test reste à l'écran, et la réponse porte sur la ligne, qui a été relue.</summary>
     [Fact]
-    public void A_second_module_that_fails_does_not_prepare_the_fixes_again() => OnSimpleHome(async () =>
+    public void A_second_module_that_fails_keeps_what_the_test_said() => OnSimpleHome(async () =>
     {
         using var bench = SharedSubject(elevated: true);
         await bench.ViewModel.RunAuditAsync();
@@ -168,8 +170,9 @@ public sealed class RecheckTests
 
         var home = await ClickAsync(bench);
 
-        Assert.Equal(["RunModuleAsync", "RunModuleAsync"], Asked(bench));
+        Assert.Equal(["RunModuleAsync", "RunModuleAsync", "PlanAsync"], Asked(bench));
         Assert.StartsWith(TestBench.Shown("C'est réglé"), home.Notice, StringComparison.Ordinal);
+        Assert.Equal(["M11.free-space"], home.DoItYourselfLines.Select(l => ((SimpleLine)l.Tag!).FindingId));
     });
 
     /// <summary>Encore un écart dans les deux modules : la ligne garde son titre et montre la valeur relue, jamais celle du test.</summary>

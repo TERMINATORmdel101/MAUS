@@ -820,7 +820,7 @@ public sealed partial class WindowsHealthModule : IAuditModule
             Explanation = T("Windows marque un volume « à vérifier » (dirty bit) quand il détecte une incohérence du système de fichiers "
                 + "ou un arrêt brutal pendant une écriture. Une vérification chkdsk est alors lancée au démarrage."),
             Advice = dirty.Value
-                ? T("Redémarrez pour laisser Windows vérifier le disque.")
+                ? T("Redémarrez le PC (et non « Arrêter ») pour laisser Windows vérifier le disque.")
                 : null,
         };
     }

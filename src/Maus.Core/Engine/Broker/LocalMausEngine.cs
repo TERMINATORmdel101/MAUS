@@ -147,7 +147,11 @@ public sealed partial class LocalMausEngine : IMausEngine
                 result = await Task.Run(() => SetAside(result, context), cancellationToken).ConfigureAwait(false);
             }
 
-            _results = [.. _results.Where(r => r.ModuleId != module.Id), result];
+            // Une relecture en échec ne dit rien du PC : la dernière lecture réussie reste, sinon les corrections de ce module disparaîtraient de
+            // la liste. Les marques « voulu », elles, suivent les préférences d'aujourd'hui.
+            _results = result.Error is null
+                ? [.. _results.Where(r => r.ModuleId != module.Id), result]
+                : [.. _results.Select(r => r.ModuleId == module.Id ? Acknowledgements.Apply(r, _context.Preferences) : r)];
 
             return result;
         }

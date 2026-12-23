@@ -100,7 +100,7 @@ public sealed class PowerModule : Fixes.IFixableModule
         var effectiveMode = await ReadEffectiveModeAsync(cancellationToken).ConfigureAwait(false);
 
         var oemUtilities = OemPowerUtilities.Detect(context);
-        var planFinding = EvaluatePlan(plan, profile, laptopChoice, noAdviceOnAc, overlays, HasPlanPolicy(registry), !string.IsNullOrWhiteSpace(context.Hardware.Cpu.Name), HighPerformanceAvailable(registry, listed), highPerformanceMissing, powerPage, AdviceTexts.FixesThisPc(context));
+        var planFinding = EvaluatePlan(plan, profile, laptopChoice, context.Hardware.Cpu.IsAsymmetricDualCcdX3D, overlays, HasPlanPolicy(registry), !string.IsNullOrWhiteSpace(context.Hardware.Cpu.Name), HighPerformanceAvailable(registry, listed), highPerformanceMissing, powerPage, AdviceTexts.FixesThisPc(context));
         if (planFinding.Fixable && !planFinding.IsChoice)
         {
             // Lot K7 : sans droits, l'accueil simple range le constat d'après Fixable ; il ne dit « corrigeable » que si le Plan
@@ -368,7 +368,7 @@ public sealed class PowerModule : Fixes.IFixableModule
         && activeKind is SchemeKind.HighPerformance or SchemeKind.UltimatePerformance or SchemeKind.PowerSaver
         && hasOemUtility();
 
-    private static Finding EvaluatePlan(ActivePlan? plan, PowerProfile profile, LaptopPowerChoice laptopChoice, bool noAdviceOnAc, OverlayState? overlays, bool imposedByPolicy, bool cpuKnown, bool? highPerformanceAvailable, bool highPerformanceMissing, string powerPage, bool fixesThisPc)
+    private static Finding EvaluatePlan(ActivePlan? plan, PowerProfile profile, LaptopPowerChoice laptopChoice, bool twoCoreGroups, OverlayState? overlays, bool imposedByPolicy, bool cpuKnown, bool? highPerformanceAvailable, bool highPerformanceMissing, string powerPage, bool fixesThisPc)
     {
         const string id = "M05.power-plan";
         var title = T("Mode de gestion de l'alimentation");
@@ -467,7 +467,7 @@ public sealed class PowerModule : Fixes.IFixableModule
                 {
                     LaptopPowerChoice.Battery => T("Sur un portable, MAUS propose « Utilisation normale » avec, selon votre choix (autonomie), le mode « Équilibré » sur secteur et « Meilleure efficacité énergétique » sur batterie : moins de chaleur et de bruit sur secteur, un PC un peu moins réactif sur batterie. Ces modes d'alimentation n'existent qu'avec « Utilisation normale » ou un mode qui en dérive."),
                     LaptopPowerChoice.PerformanceEverywhere => T("Sur un portable, MAUS propose « Utilisation normale » avec, selon votre choix (performance partout), le mode « Meilleures performances » sur secteur et sur batterie : plus de chaleur et de bruit, autonomie réduite. Ces modes d'alimentation n'existent qu'avec « Utilisation normale » ou un mode qui en dérive."),
-                    _ when noAdviceOnAc => T("Sur un portable, MAUS propose « Utilisation normale », avec le mode « Équilibré » sur batterie. Sur secteur, il ne recommande aucun mode : votre processeur a deux groupes de cœurs, et l'intérêt de « Meilleures performances » reste à valider. Ces modes d'alimentation n'existent qu'avec « Utilisation normale » ou un mode qui en dérive."),
+                    _ when twoCoreGroups => T("Sur un portable, MAUS propose « Utilisation normale », avec le mode « Équilibré » sur batterie. Sur secteur, il ne recommande aucun mode : votre processeur a deux groupes de cœurs, et l'intérêt de « Meilleures performances » reste à valider. Ces modes d'alimentation n'existent qu'avec « Utilisation normale » ou un mode qui en dérive."),
                     _ => T("Sur un portable, MAUS propose « Utilisation normale » avec le mode « Meilleures performances » sur secteur et « Équilibré » sur batterie : plus de chaleur et de bruit sur secteur, autonomie préservée sur batterie. Sur secteur, le PC peut consommer un peu plus, et vous ne remarquerez peut-être aucune différence. Ces modes d'alimentation n'existent qu'avec « Utilisation normale » ou un mode qui en dérive."),
                 },
                 T("Revenir au mode « Utilisation normale » (Panneau de configuration > Options d'alimentation), puis régler le mode d'alimentation dans {0}. Le choix final vous revient.", powerPage)),
@@ -534,7 +534,7 @@ public sealed class PowerModule : Fixes.IFixableModule
         var aboutFasterMode = profile switch
         {
             PowerProfile.Laptop when laptopChoice == LaptopPowerChoice.PerformanceEverywhere => true,
-            PowerProfile.Laptop when laptopChoice != LaptopPowerChoice.Battery && !noAdviceOnAc => false,
+            PowerProfile.Laptop when laptopChoice != LaptopPowerChoice.Battery && !twoCoreGroups => false,
             PowerProfile.DesktopHybrid or PowerProfile.DesktopModernStandby => true,
             PowerProfile.Desktop when highPerformanceAvailable == true || plan.Kind is SchemeKind.HighPerformance or SchemeKind.UltimatePerformance => true,
             _ => plan.Kind == SchemeKind.PowerSaver,
@@ -823,7 +823,7 @@ public sealed class PowerModule : Fixes.IFixableModule
             Current = rows.Count == 0 ? T("absent") : running ? T("en cours d'exécution") : T("installé mais arrêté"),
             Expected = T("installé et en cours d'exécution"),
             Explanation = T("Votre processeur a deux groupes de cœurs, dont un seul a le V-Cache (plus de mémoire rapide). Ce service du pilote chipset AMD travaille avec la Game Bar et le mode « Utilisation normale » pour placer les jeux sur ce groupe."),
-            Advice = running ? null : T("Installer le dernier pilote chipset AMD depuis le site officiel d'AMD, puis redémarrer. Le service doit apparaître sous le nom « AMD 3D V-Cache Performance Optimizer Service »."),
+            Advice = running ? null : T("Installer le dernier pilote chipset AMD depuis le site officiel d'AMD, puis redémarrer (et non « Arrêter »). Le service doit apparaître sous le nom « AMD 3D V-Cache Performance Optimizer Service »."),
         };
     }
 

@@ -700,7 +700,6 @@ public sealed partial class MainViewModel
         try
         {
             SayReading(home, line, line.ModuleId);
-            var alsoFailed = false;
             RecheckAnswer answer;
             ModuleResult? read = null;
             var also = new List<ModuleResult>();
@@ -710,7 +709,7 @@ public sealed partial class MainViewModel
                 answer = FindingRecheck.Judge(line.Finding, read);
                 if (answer.Kind != RecheckKind.NotRead)
                 {
-                    alsoFailed = !await ReadSameSubjectAsync(home, line, withoutRights, testedAt, also);
+                    await ReadSameSubjectAsync(home, line, withoutRights, testedAt, also);
                 }
             }
             catch (Maus.Core.Engine.Broker.EngineException ex)
@@ -731,9 +730,8 @@ public sealed partial class MainViewModel
                 also.ForEach(ShowModuleResult);
 
                 // Droits refermés pendant la lecture : préparer de nouveau les corrections les redemanderait à Windows. Elles se préparent, après un
-                // nouvel audit, quand la personne en demande une. Un second module en échec : le moteur n'a plus son résultat, et les préparer de
-                // nouveau ferait disparaître celles de ce module.
-                if (withoutRights || alsoFailed || EngineNeedsNewAudit)
+                // nouvel audit, quand la personne en demande une.
+                if (withoutRights || EngineNeedsNewAudit)
                 {
                     RefreshDashboard();
                 }
@@ -768,41 +766,28 @@ public sealed partial class MainViewModel
     /// Les autres modules qui parlent du même sujet que cette ligne, relus avec les mêmes droits. Celui qui ne se relit pas garde son résultat :
     /// la réponse sur la ligne, elle, est déjà connue. Cette lecture de plus ne redemande jamais les droits et cède la place à un travail demandé.
     /// </summary>
-    /// <returns><c>false</c> si l'un d'eux n'a pas pu être relu.</returns>
-    private async Task<bool> ReadSameSubjectAsync(SimpleHomeViewModel home, SimpleLine line, bool withoutRights, DateTimeOffset testedAt, List<ModuleResult> read)
+    private async Task ReadSameSubjectAsync(SimpleHomeViewModel home, SimpleLine line, bool withoutRights, DateTimeOffset testedAt, List<ModuleResult> read)
     {
-        var all = true;
         foreach (var id in FindingRecheck.AlsoToRead(line.Finding, line.ModuleId, _results))
         {
             if (SomethingElseStarted(testedAt) || (!withoutRights && EngineNeedsNewAudit))
             {
-                return all;
+                return;
             }
 
-            if (id == WindowsUpdateModuleId)
-            {
-                SayReading(home, line, id);
-            }
-
+            SayReading(home, line, id);
             try
             {
                 if (await ReadModuleAgainAsync(id, withoutRights) is { Error: null or "" } result)
                 {
                     read.Add(result);
                 }
-                else
-                {
-                    all = false;
-                }
             }
             catch (Maus.Core.Engine.Broker.EngineException ex)
             {
-                all = false;
                 Maus.Core.Diagnostics.Breadcrumbs.Add("même sujet non relu (" + ex.GetType().Name + ")");
             }
         }
-
-        return all;
     }
 
     /// <summary>Ce que dit le bandeau pendant une relecture : la recherche de Windows Update peut durer, et le bouton ne répond plus d'ici là.</summary>

@@ -238,7 +238,7 @@ public sealed class SecurityTradeoffModule : Fixes.IFixableModule
             Explanation = T("Windows refuse de charger les pilotes connus pour leurs failles, souvent détournés par des logiciels malveillants pour prendre le contrôle du noyau. Cette liste est active par défaut depuis Windows 11 22H2, et MAUS ne la désactive jamais.")
                 + (disabled && memoryIntegrityRunning ? T(" D'après Microsoft, l'intégrité de la mémoire, active sur ce PC, applique aussi cette liste.") : string.Empty),
             Advice = disabled
-                ? T("Réactiver la liste dans Sécurité Windows > Sécurité des appareils > Isolation du noyau > Liste de blocage des pilotes vulnérables de Microsoft, puis redémarrer.")
+                ? T("Réactiver la liste dans Sécurité Windows > Sécurité des appareils > Isolation du noyau > Liste de blocage des pilotes vulnérables de Microsoft, puis redémarrer (et non « Arrêter »).")
                 : null,
             SettingsPage = disabled ? WindowsSecurityPage : null,
             Fixable = disabled,

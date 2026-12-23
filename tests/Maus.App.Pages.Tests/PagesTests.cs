@@ -977,6 +977,36 @@ public sealed partial class PagesTests(HiddenMaus maus) : IClassFixture<HiddenMa
         await FinishAsync();
     });
 
+    /// <summary>Plus long que sa place, un titre passe à la ligne : celui d'un volet discret, le libellé d'un bouton plein et le titre de la comparaison.</summary>
+    [Fact]
+    public Task A_title_longer_than_its_place_goes_to_the_next_line() => maus.RunAsync(async () =>
+    {
+        HiddenMaus.UseMode(technician: true);
+        var (window, model) = HiddenMaus.Open();
+        var content = (FrameworkElement)window.Content;
+        Prepare(model);
+        Assert.True(await model.RunAuditAsync(), model.StatusText);
+        model.GoToCommand.Execute(MainViewModel.TabFindings);
+        await ShowAsync(window, "constats", new Size(960, 600));
+
+        var title = string.Join(' ', Enumerable.Repeat("un titre plus long que sa place", 8));
+        var comparison = Find<Expander>(content).Single(e => e.Header is TextBlock t && BindingOperations.GetBinding(t, TextBlock.TextProperty)?.Path.Path == nameof(MainViewModel.ComparisonTitle));
+        comparison.SetCurrentValue(UIElement.VisibilityProperty, Visibility.Visible);
+        ((TextBlock)comparison.Header).SetCurrentValue(TextBlock.TextProperty, title);
+        content.UpdateLayout();
+
+        var narrow = new StackPanel { Width = 160 };
+        narrow.Children.Add(new Expander { Style = (Style)window.FindResource("QuietExpander"), Header = title });
+        narrow.Children.Add(new Button { Style = (Style)window.FindResource("PrimaryButton"), Content = title });
+        narrow.Measure(new Size(narrow.Width, double.PositiveInfinity));
+        narrow.Arrange(new Rect(narrow.DesiredSize));
+
+        TextBlock[] shown = [(TextBlock)comparison.Header, .. Find<TextBlock>(narrow).Where(t => t.Text == title)];
+        Assert.Equal(3, shown.Length);
+        Assert.All(shown, t => Assert.True(t.ActualHeight > t.FontSize * 2 && LayoutInformation.GetLayoutClip(t) is null, $"titre resté sur une ligne ou coupé : {t.ActualWidth:0} x {t.ActualHeight:0}"));
+        await FinishAsync();
+    });
+
     /// <summary>La liste « Portable » fermée montre en entier le choix retenu, dans les cinq langues.</summary>
     [Fact]
     public Task The_choice_for_a_laptop_is_shown_whole_in_every_language() => maus.RunAsync(async () =>

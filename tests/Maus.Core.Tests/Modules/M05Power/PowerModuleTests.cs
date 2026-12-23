@@ -539,7 +539,9 @@ public class PowerModuleTests
         // Après un choix non plus, rien n'est dit « proposé » : MAUS ne propose rien à ce processeur sur secteur.
         foreach (var choice in new[] { LaptopPowerChoice.NotChosen, LaptopPowerChoice.Battery, LaptopPowerChoice.Performance })
         {
-            Assert.DoesNotContain("(proposé)", Get(await Run(platform, laptop, choice: choice), "M05.laptop-choice").Explanation, StringComparison.Ordinal);
+            var findings = await Run(platform, laptop, choice: choice);
+            Assert.DoesNotContain("(proposé)", Get(findings, "M05.laptop-choice").Explanation, StringComparison.Ordinal);
+            Assert.DoesNotContain("« Meilleures performances » sur secteur", Get(findings, "M05.power-plan").Explanation, StringComparison.Ordinal);
             Assert.Contains("(proposé)", Get(await Run(platform, Laptop, choice: choice), "M05.laptop-choice").Explanation, StringComparison.Ordinal);
         }
     }
