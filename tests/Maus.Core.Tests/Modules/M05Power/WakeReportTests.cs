@@ -21,41 +21,35 @@ public sealed class WakeReportTests
         var settingsWake = new CimRow(new Dictionary<string, object?> { ["WakeToRun"] = true });
         var settingsNoWake = new CimRow(new Dictionary<string, object?> { ["WakeToRun"] = false });
         var cim = new FakeCim()
-            .Answer(WakeReport.DeviceWakeQuery, CimScopes.Wmi,
-                new Dictionary<string, object?> { ["InstanceName"] = @"HID\VID_046D&PID_C548&MI_00\7&C97164A&0&0000_0", ["Enable"] = true },
-                new Dictionary<string, object?> { ["InstanceName"] = @"PCI\VEN_8086&DEV_15BC\3&11583659&0&FE_0", ["Enable"] = true },
-                new Dictionary<string, object?> { ["InstanceName"] = @"USB\VID_1234\5&1_0", ["Enable"] = false })
-            .Answer(WakeReport.DevicesQuery, CimScopes.Default,
-                new Dictionary<string, object?> { ["DeviceID"] = @"HID\VID_046D&PID_C548&MI_00\7&c97164a&0&0000", ["Name"] = "Souris HID" })
             .Answer(WakeReport.TasksQuery, CimScopes.TaskScheduler,
                 new Dictionary<string, object?> { ["TaskName"] = "Reboot", ["TaskPath"] = @"\Microsoft\Windows\UpdateOrchestrator\", ["State"] = 3L, ["Settings"] = settingsWake },
                 new Dictionary<string, object?> { ["TaskName"] = "Coupé", ["TaskPath"] = @"\", ["State"] = 1L, ["Settings"] = settingsWake },
                 new Dictionary<string, object?> { ["TaskName"] = "Normale", ["TaskPath"] = @"\", ["State"] = 3L, ["Settings"] = settingsNoWake });
 
-        var finding = WakeReport.Detect(TestContext.Create(cim: cim, eventLogs: logs, now: Now), "Démarrage et veille");
+        // Noms relevés le 23/12/2026 : Windows numérote ceux qui se ressemblent, et « (1.0) » fait partie du nom.
+        string[] devices = ["Souris HID (002)", "Routeur racine USB4 (1.0) (001)", "Souris HID (001)", "Realtek Gaming 2.5GbE Family Controller"];
+
+        var finding = WakeReport.Detect(TestContext.Create(cim: cim, eventLogs: logs, now: Now), devices, "Démarrage et veille");
 
         Assert.Equal(FindingStatus.Info, finding.Status);
         Assert.Equal("3 réveil(s) ces 30 derniers jours", finding.Current);
         Assert.Contains(@"(minuteur de \Device\HarddiskVolume3\Windows\System32\svchost.exe)", finding.Explanation, StringComparison.Ordinal);
         Assert.Contains("(Souris HID)", finding.Explanation, StringComparison.Ordinal);
         Assert.Contains("(cause non précisée par Windows)", finding.Explanation, StringComparison.Ordinal);
-        Assert.Contains(@"Appareils autorisés à réveiller le PC : PCI\VEN_8086&DEV_15BC\3&11583659&0&FE, Souris HID.", finding.Explanation, StringComparison.Ordinal);
+        Assert.Contains("Appareils autorisés à réveiller le PC : Realtek Gaming 2.5GbE Family Controller, Routeur racine USB4 (1.0), Souris HID.", finding.Explanation, StringComparison.Ordinal);
         Assert.Contains(@"réveiller le PC : Microsoft\Windows\UpdateOrchestrator\Reboot.", finding.Explanation, StringComparison.Ordinal);
-        Assert.DoesNotContain("USB", finding.Explanation, StringComparison.Ordinal);
     }
 
     [Fact]
     public void Unreadable_sources_are_said_so_and_a_protected_log_asks_for_administrator()
     {
-        var cim = new FakeCim()
-            .Throw(WakeReport.DeviceWakeQuery, new MausAccessDeniedException("refusé"), CimScopes.Wmi)
-            .Throw(WakeReport.TasksQuery, new DataSourceUnavailableException("absent"), CimScopes.TaskScheduler);
+        var cim = new FakeCim().Throw(WakeReport.TasksQuery, new DataSourceUnavailableException("absent"), CimScopes.TaskScheduler);
 
-        var limited = WakeReport.Detect(TestContext.Create(cim: cim, now: Now), "c");
-        var denied = WakeReport.Detect(TestContext.Create(eventLogs: new FakeEventLogs().Deny("System"), now: Now), "c");
+        var limited = WakeReport.Detect(TestContext.Create(cim: cim, now: Now), null, "c");
+        var denied = WakeReport.Detect(TestContext.Create(eventLogs: new FakeEventLogs().Deny("System"), now: Now), [], "c");
 
         Assert.Equal("0 réveil(s) ces 30 derniers jours", limited.Current);
-        Assert.Contains("illisible (droits administrateur souvent nécessaires)", limited.Explanation, StringComparison.Ordinal);
+        Assert.Contains("Liste des appareils autorisés à réveiller le PC : illisible.", limited.Explanation, StringComparison.Ordinal);
         Assert.Contains("Liste des tâches planifiées : illisible.", limited.Explanation, StringComparison.Ordinal);
         Assert.Equal(FindingStatus.Unknown, denied.Status);
     }
@@ -68,13 +62,23 @@ public sealed class WakeReportTests
         var one = new FakeCim().Answer(WakeReport.TasksQuery, CimScopes.TaskScheduler,
             new Dictionary<string, object?> { ["TaskName"] = "Sauvegarde", ["TaskPath"] = @"\", ["State"] = 3L, ["Settings"] = settingsWake });
 
-        var limitedEmpty = WakeReport.Detect(TestContext.Create(cim: empty, elevated: false, now: Now), "c");
-        var limitedOne = WakeReport.Detect(TestContext.Create(cim: one, elevated: false, now: Now), "c");
-        var elevatedEmpty = WakeReport.Detect(TestContext.Create(cim: new FakeCim().Answer(WakeReport.TasksQuery, CimScopes.TaskScheduler), now: Now), "c");
+        var limitedEmpty = WakeReport.Detect(TestContext.Create(cim: empty, elevated: false, now: Now), [], "c");
+        var limitedOne = WakeReport.Detect(TestContext.Create(cim: one, elevated: false, now: Now), [], "c");
+        var elevatedEmpty = WakeReport.Detect(TestContext.Create(cim: new FakeCim().Answer(WakeReport.TasksQuery, CimScopes.TaskScheduler), now: Now), [], "c");
 
         Assert.Contains("liste partielle sans droits administrateur", limitedEmpty.Explanation, StringComparison.Ordinal);
         Assert.DoesNotContain("Aucune tâche planifiée", limitedEmpty.Explanation, StringComparison.Ordinal);
         Assert.Contains("(liste partielle sans droits administrateur) : Sauvegarde.", limitedOne.Explanation, StringComparison.Ordinal);
         Assert.Contains("Aucune tâche planifiée active n'est réglée pour réveiller le PC.", elevatedEmpty.Explanation, StringComparison.Ordinal);
+        Assert.Contains("Aucun appareil n'est autorisé à réveiller le PC.", elevatedEmpty.Explanation, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Windows_gives_the_list_of_this_pc_without_administrator_rights()
+    {
+        var devices = new Win32PowerPlatform().GetWakeArmedDevices();
+
+        Assert.NotNull(devices);
+        Assert.DoesNotContain(devices, name => string.IsNullOrWhiteSpace(name) || name.Contains('\0', StringComparison.Ordinal));
     }
 }

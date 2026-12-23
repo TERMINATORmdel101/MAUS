@@ -67,6 +67,7 @@ Déjà écrit, pas encore publié.
 - **Aides pour voir, lire et écrire** : au démarrage, MAUS reconnaît des lecteurs d'écran, des loupes, des logiciels de dictée et d'aide à l'écriture (NVDA, JAWS, ZoomText, Fusion, SuperNova, Dragon, Read&Write, ClaroRead, Antidote, Grammarly). Il dit ce que l'on perd en les coupant et ne les coche pas d'avance, sauf si le programme n'existe plus.
 - Pause de Windows Update : si une date de fin ne se lit pas, MAUS le dit, même quand une autre date, déjà passée, est lisible.
 - **Sur un écran large, les constats et les corrections se rangent côte à côte**, sur deux à quatre colonnes, au lieu d'une seule à gauche. « Que se passe-t-il ? » garde la largeur des cartes de l'accueil : chaque bouton reste près de sa phrase.
+- **Ce qui réveille le PC** : la liste des appareils autorisés à réveiller le PC s'affiche maintenant sans droits administrateur, avec les noms du Gestionnaire de périphériques. Avant, MAUS pouvait la dire « illisible » même avec ces droits : il ne la demandait pas de la bonne façon à Windows.
 
 ### Atelier
 

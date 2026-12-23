@@ -9,22 +9,20 @@ namespace Maus.Core.Modules.M05Power;
 /// « Pourquoi mon PC se réveille la nuit ? » (demande du porteur, 27/10/2026), en lecture seule et sans rien interpréter :
 /// les derniers réveils notés par Windows (journal Système, Power-Troubleshooter, événement 1 : heures et cause écrite en clair
 /// par Windows, champs <c>WakeSourceText</c> et <c>WakeTimerOwner</c> relevés sur le PC du porteur), les appareils autorisés
-/// à réveiller le PC (<c>MSPower_DeviceWakeEnable</c>) et les tâches planifiées qui peuvent le réveiller (<c>WakeToRun</c>).
+/// à réveiller le PC (<see cref="IPowerPlatform.GetWakeArmedDevices"/>) et les tâches planifiées qui peuvent le réveiller (<c>WakeToRun</c>).
 /// Le champ numérique <c>WakeSourceType</c> n'est pas utilisé : son sens n'est publié nulle part (principe 7).
 /// </summary>
 public static partial class WakeReport
 {
     internal const string Id = "M05.wake-sources";
     internal const string Provider = "Microsoft-Windows-Power-Troubleshooter";
-    internal const string DeviceWakeQuery = "SELECT InstanceName, Enable FROM MSPower_DeviceWakeEnable";
-    internal const string DevicesQuery = "SELECT DeviceID, Name FROM Win32_PnPEntity";
     internal const string TasksQuery = "SELECT TaskName, TaskPath, State, Settings FROM MSFT_ScheduledTask";
     private const int Days = 30;
     private const int Shown = 8;
 
     private static CultureInfo Culture => CultureInfo.CurrentCulture;
 
-    public static Finding Detect(AuditContext context, string category)
+    public static Finding Detect(AuditContext context, IReadOnlyList<string>? wakeDevices, string category)
     {
         ArgumentNullException.ThrowIfNull(context);
         var title = T("Réveils du PC (veille et veille prolongée)");
@@ -53,12 +51,11 @@ public static partial class WakeReport
             parts.Add(T("Derniers réveils : {0}.", string.Join(ListSeparator, latest)));
         }
 
-        var devices = ReadWakeDevices(context.Cim);
-        parts.Add(devices switch
+        parts.Add(wakeDevices switch
         {
-            null => T("Liste des appareils autorisés à réveiller le PC : illisible (droits administrateur souvent nécessaires)."),
+            null => T("Liste des appareils autorisés à réveiller le PC : illisible."),
             { Count: 0 } => T("Aucun appareil n'est autorisé à réveiller le PC."),
-            _ => T("Appareils autorisés à réveiller le PC : {0}.", string.Join(", ", devices)),
+            _ => T("Appareils autorisés à réveiller le PC : {0}.", string.Join(", ", EachNameOnce(wakeDevices))),
         });
 
         // Sans droits administrateur, Windows cache une partie des tâches (le dossier UpdateOrchestrator, celui des mises à jour,
@@ -104,54 +101,11 @@ public static partial class WakeReport
             ? DateTime.SpecifyKind(value, DateTimeKind.Utc)
             : null;
 
-    /// <summary>
-    /// Appareils armés pour le réveil, par leur nom dans le Gestionnaire de périphériques. Le nom d'instance WMI est
-    /// l'identifiant de l'appareil suivi de « _0 » : sans correspondance, l'identifiant brut est affiché.
-    /// </summary>
-    private static List<string>? ReadWakeDevices(ICimReader cim)
-    {
-        IReadOnlyList<CimRow> armed;
-        try
-        {
-            armed = cim.Query(DeviceWakeQuery, CimScopes.Wmi);
-        }
-        catch (Exception ex) when (ex is MausAccessDeniedException or DataSourceUnavailableException)
-        {
-            return null;
-        }
-
-        var ids = armed.Where(r => r.GetBool("Enable") == true)
-            .Select(r => r.GetString("InstanceName"))
-            .OfType<string>()
-            .Select(name => InstanceSuffix().Replace(name, string.Empty))
+    /// <summary>Windows numérote les appareils du même nom, « Souris HID (002) » : le nom suffit ici, une seule fois.</summary>
+    private static IEnumerable<string> EachNameOnce(IEnumerable<string> devices) =>
+        devices.Select(name => SameNameNumber().Replace(name, string.Empty))
             .Distinct(StringComparer.OrdinalIgnoreCase)
-            .ToList();
-        if (ids.Count == 0)
-        {
-            return [];
-        }
-
-        var names = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        try
-        {
-            foreach (var device in cim.Query(DevicesQuery))
-            {
-                if (device.GetString("DeviceID") is { } id && device.GetString("Name") is { Length: > 0 } name)
-                {
-                    names.TryAdd(id, name);
-                }
-            }
-        }
-        catch (Exception ex) when (ex is MausAccessDeniedException or DataSourceUnavailableException)
-        {
-            // Noms indisponibles : les identifiants bruts restent affichés.
-        }
-
-        return ids.Select(id => names.GetValueOrDefault(id) ?? id)
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .Order(StringComparer.CurrentCultureIgnoreCase)
-            .ToList();
-    }
+            .Order(StringComparer.CurrentCultureIgnoreCase);
 
     /// <summary>Tâches actives dont le réglage « Sortir l'ordinateur du mode veille pour exécuter cette tâche » est coché.</summary>
     private static List<string>? ReadWakeTasks(ICimReader cim)
@@ -170,6 +124,6 @@ public static partial class WakeReport
         }
     }
 
-    [GeneratedRegex(@"_\d+$")]
-    private static partial Regex InstanceSuffix();
+    [GeneratedRegex(@" \(\d{3}\)$")]
+    private static partial Regex SameNameNumber();
 }

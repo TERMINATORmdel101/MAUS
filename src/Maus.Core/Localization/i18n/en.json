@@ -2691,7 +2691,7 @@
   "Liste copiée (nom d'utilisateur, nom du PC et e-mails masqués) : collez-la avec Ctrl+V.": "List copied (user name, PC name and e-mail addresses masked): paste it with Ctrl+V.",
   "Liste de blocage des pilotes vulnérables": "Vulnerable driver blocklist",
   "Liste de démarrage plus claire, sans gain de vitesse.": "Clearer startup list, no speed gain.",
-  "Liste des appareils autorisés à réveiller le PC : illisible (droits administrateur souvent nécessaires).": "List of devices allowed to wake the PC: unreadable (administrator rights are often needed).",
+  "Liste des appareils autorisés à réveiller le PC : illisible.": "List of devices allowed to wake the PC: unreadable.",
   "Liste des correctifs installés illisible par WMI.": "List of installed patches unreadable through WMI.",
   "Liste des fonctionnalités facultatives de Windows illisible.": "List of Windows optional features unreadable.",
   "Liste des fréquences proposées par l'écran illisible.": "List of refresh rates offered by the display unreadable.",

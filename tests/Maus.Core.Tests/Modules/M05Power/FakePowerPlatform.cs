@@ -13,6 +13,8 @@ internal sealed class FakePowerPlatform : IPowerPlatform, Maus.Core.Platform.IPo
 
     public int? EfficiencyClasses { get; set; } = 1;
 
+    public IReadOnlyList<string>? WakeArmedDevices { get; set; } = [];
+
     /// <summary>Exception levée par chaque appel (par exemple DLL introuvable).</summary>
     public Exception? Failure { get; set; }
 
@@ -27,6 +29,8 @@ internal sealed class FakePowerPlatform : IPowerPlatform, Maus.Core.Platform.IPo
         Failure is null ? Task.FromResult(EffectiveMode) : throw Failure;
 
     public int? GetEfficiencyClassCount() => Failure is null ? EfficiencyClasses : throw Failure;
+
+    public IReadOnlyList<string>? GetWakeArmedDevices() => Failure is null ? WakeArmedDevices : throw Failure;
 
     /// <summary>Modes présents sur le PC simulé : les autres sont refusés, comme par <c>PowerSetActiveScheme</c>.</summary>
     public HashSet<Guid> InstalledSchemes { get; } = [PowerSchemes.Balanced, PowerSchemes.HighPerformance];

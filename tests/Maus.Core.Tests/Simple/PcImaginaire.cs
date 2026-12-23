@@ -344,7 +344,6 @@ internal sealed class PcImaginaire
             .Answer(CeipTasksQuery, TaskSchedulerScope, [.. Tasks.Where(t => t["TaskPath"] is CeipFolder)])
             .Answer(DeliveryOptimizationQuery, DeliveryOptimizationScope, Row(("DownloadMode", (byte)0), ("DownloadModeProvider", 1)))
             .Answer(RecallQuery)
-            .Answer(WakeReport.DeviceWakeQuery, CimScopes.Wmi)
             .Answer(StartupAppsModule.TasksQuery, StartupAppsModule.TaskSchedulerScope, Tasks)
             .Answer(WakeReport.TasksQuery, CimScopes.TaskScheduler, Tasks)
             .Answer(M01Pc.FirewallProductQuery, CimScopes.SecurityCenter2);
@@ -603,7 +602,6 @@ internal sealed class PcImaginaire
         Cim
             .Throw(BackupModule.RestorePointsQuery, refused, CimScopes.SystemRestore)
             .Throw(HardwareHealthModule.ReliabilityQuery, refused, CimScopes.Storage)
-            .Throw(WakeReport.DeviceWakeQuery, refused, CimScopes.Wmi)
             .Throw(RiskyChangesAuditModule.Smb1Query, refused)
             .Throw(SecurityTradeoffModule.OptionalFeaturesQuery, refused)
             .Answer(RiskyChangesAuditModule.DefenderPreferenceQuery, CimScopes.Defender, Row(

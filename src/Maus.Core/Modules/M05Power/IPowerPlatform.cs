@@ -19,6 +19,12 @@ internal interface IPowerPlatform
 
     /// <summary>Nombre de classes d'efficacité distinctes parmi les cœurs ; plus d'une signale un processeur hybride. <c>null</c> si l'appel échoue.</summary>
     int? GetEfficiencyClassCount();
+
+    /// <summary>
+    /// Noms des appareils présents que Windows laisse réveiller le PC (<c>DevicePowerEnumDevices</c>, la liste de
+    /// « powercfg /devicequery wake_armed » : mêmes noms, et sans droits administrateur), ou <c>null</c> si l'appel échoue.
+    /// </summary>
+    IReadOnlyList<string>? GetWakeArmedDevices();
 }
 
 /// <summary>Valeurs de <c>EFFECTIVE_POWER_MODE</c> (version 2 de l'API).</summary>

@@ -133,7 +133,7 @@ public sealed class PowerModule : Fixes.IFixableModule
         findings.Add(DescribeOemUtilities(oemUtilities, laptopChoice, noAdviceOnAc));
         findings.Add(DescribeEffectiveMode(effectiveMode));
         findings.Add(DescribeModernStandby(capabilities));
-        findings.Add(WakeReport.Detect(context, StartupCategory));
+        findings.Add(WakeReport.Detect(context, CallPlatform(_platform.GetWakeArmedDevices), StartupCategory));
         if (isIntelHybrid)
         {
             // Sur un portable, le mode attendu est toujours « Utilisation normale » (EvaluatePlan) : l'autre n'est pas cité.
@@ -959,7 +959,8 @@ public sealed class PowerModule : Fixes.IFixableModule
         }
     }
 
-    private static PowerCapabilities? CallPlatform(Func<PowerCapabilities?> call)
+    private static T? CallPlatform<T>(Func<T?> call)
+        where T : class
     {
         try
         {

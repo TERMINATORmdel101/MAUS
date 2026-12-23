@@ -2691,7 +2691,7 @@
   "Liste copiée (nom d'utilisateur, nom du PC et e-mails masqués) : collez-la avec Ctrl+V.": "Lista copiada (nome de usuário, nome do PC e e-mails anonimizados): cole-a com Ctrl+V.",
   "Liste de blocage des pilotes vulnérables": "Lista de bloqueio de drivers vulneráveis",
   "Liste de démarrage plus claire, sans gain de vitesse.": "Lista de inicialização mais clara, sem ganho de velocidade.",
-  "Liste des appareils autorisés à réveiller le PC : illisible (droits administrateur souvent nécessaires).": "Lista de dispositivos autorizados a acordar o PC: ilegível (permissões de administrador muitas vezes necessárias).",
+  "Liste des appareils autorisés à réveiller le PC : illisible.": "Lista de dispositivos autorizados a acordar o PC: ilegível.",
   "Liste des correctifs installés illisible par WMI.": "Lista de atualizações instaladas ilegível pelo WMI.",
   "Liste des fonctionnalités facultatives de Windows illisible.": "Lista de recursos opcionais do Windows ilegível.",
   "Liste des fréquences proposées par l'écran illisible.": "Lista de taxas de atualização oferecidas pela tela ilegível.",
