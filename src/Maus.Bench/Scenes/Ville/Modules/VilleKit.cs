@@ -707,25 +707,32 @@ internal sealed class VilleKitBatch : IDisposable
 /// <summary>Pipelines d'un module : même géométrie, même sommet, sorties différentes selon la passe.</summary>
 internal sealed class VilleKitPipelines : IDisposable
 {
+    private readonly IPipeline? _mirrored;
+
     public VilleKitPipelines(VilleLoad load, string name, string shaderFile)
     {
         var device = load.Device;
         var vs = load.Shader(shaderFile, "KitVS", "vs_5_0");
         Opaque = device.CreatePipeline(VilleLoad.Opaque(name, vs, load.Shader(shaderFile, "OpaquePS", "ps_5_0"), VilleKitBatch.Layout));
-        Mirrored = device.CreatePipeline(VilleLoad.Mirrored(name + " : dans le sol", vs, load.Shader(shaderFile, "MirrorPS", "ps_5_0"), VilleKitBatch.Layout));
+        if (load.Light)
+        {
+            _mirrored = device.CreatePipeline(VilleLoad.Mirrored(name + " : dans le sol", vs, load.Shader(shaderFile, "MirrorPS", "ps_5_0"), VilleKitBatch.Layout));
+        }
+
         Shadow = device.CreatePipeline(VilleLoad.Shadow(name + " : ombres", load.Shader(shaderFile, "KitShadowVS", "vs_5_0"), VilleKitBatch.Layout));
     }
 
     public IPipeline Opaque { get; }
 
-    public IPipeline Mirrored { get; }
+    /// <summary>Passe 3 : en mode léger seulement, ailleurs la route ne l'appelle pas.</summary>
+    public IPipeline Mirrored => _mirrored ?? throw new InvalidOperationException("Pas d'image dans le sol hors du mode léger.");
 
     public IPipeline Shadow { get; }
 
     public void Dispose()
     {
         Opaque.Dispose();
-        Mirrored.Dispose();
+        _mirrored?.Dispose();
         Shadow.Dispose();
     }
 }

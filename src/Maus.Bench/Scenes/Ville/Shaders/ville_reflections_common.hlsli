@@ -137,18 +137,6 @@ float2 ProjectUV(float3 world)
     return clip.xy / max(clip.w, 1e-4) * float2(0.5, -0.5) + 0.5;
 }
 
-// Coordonnées dans l'image du sol d'après celles de l'écran, et l'inverse. window : VilleTargets.MirrorWindow (échelle, décalage),
-// Module2 de la passe 6 ; hors mode léger, l'image du sol déborde du cadre à gauche, à droite et en bas (bord de garde).
-float2 MirrorFromScreen(float2 uv, float4 window)
-{
-    return uv * window.xy + window.zw;
-}
-
-float2 ScreenFromMirror(float2 uv, float4 window)
-{
-    return (uv - window.zw) / window.xy;
-}
-
 // Point de fuite des verticales sous l'horizon, en coordonnées d'écran homogènes (u w, v w, w) : w nul quand la caméra est horizontale.
 float3 NadirPoint()
 {

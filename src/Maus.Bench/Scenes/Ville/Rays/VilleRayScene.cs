@@ -37,13 +37,14 @@ internal sealed class VilleRayScene : IDisposable
 
     private readonly IBuffer _buffer;
 
-    private VilleRayScene(IBuffer buffer, int triangles)
+    private VilleRayScene(IBuffer buffer, VilleRayGeometry geometry)
     {
         _buffer = buffer;
-        TriangleCount = triangles;
+        HasDebris = Array.Exists(geometry.Triangles, t => t.Flags >> VilleRayGeometry.SortShift == (uint)VilleRaySort.Debris);
     }
 
-    public int TriangleCount { get; }
+    /// <summary>Vrai si la rue a des débris : leur matière a son propre shader, demandé seulement alors.</summary>
+    public bool HasDebris { get; }
 
     /// <summary>
     /// Fabrique et envoie le tampon, puis rend la copie en mémoire des lots. MAUS_VILLE_STATS=1 en annonce la taille et la durée.
@@ -57,6 +58,11 @@ internal sealed class VilleRayScene : IDisposable
             batch.ReleaseShape();
         }
 
+        if (VilleRayAlley.IsMissing(shapes))
+        {
+            shapes = [.. shapes, VilleRayAlley.Create().Shape()];
+        }
+
         // Vasques des lampadaires : leur reflet est calculé source par source, un rayon les voit éteintes.
         var lamps = VilleReflections.LampSources(layout, light: false).Select(l => new Vector3(l.PositionSize.X, l.PositionSize.Y, l.PositionSize.Z)).ToArray();
         var geometry = VilleRayGeometry.Create(shapes, VilleRayGeometry.CameraPath(), lamps, NearDistance, MidDistance);
@@ -64,7 +70,7 @@ internal sealed class VilleRayScene : IDisposable
         var data = Pack(geometry, tree, [.. VilleSignDesign.For(layout).Select(d => d.ToGpu())]);
         var buffer = device.CreateBuffer(new BufferDesc(data.Length, BufferUsage.Structured, Stride, "Ville : rayons, arbre et triangles"), data);
         VilleKitStats.Report($"rayons : {geometry.Triangles.Length} triangles, {tree.Nodes.Length} noeuds, profondeur {tree.Depth}, coût {tree.Cost:F1}, {data.Length / 1048576.0:F1} Mo, faits en {clock.ElapsedMilliseconds} ms");
-        return new VilleRayScene(buffer, geometry.Triangles.Length);
+        return new VilleRayScene(buffer, geometry);
     }
 
     /// <summary>Les octets du tampon : les mêmes à chaque chargement.</summary>

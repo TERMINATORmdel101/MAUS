@@ -17,10 +17,9 @@ StructuredBuffer<uint4> RayData : register(t0);
 #define RAY_NOTHING 0xFFFFFFFFu
 #define RAY_GROUND 0xFFFFFFFEu
 
-// Marques d'un triangle (VilleRayGeometry).
-#define RAY_SIGN 1u
-#define RAY_LAMP 2u
-#define RAY_GLASS 4u
+// Marques d'un triangle (VilleRayGeometry) ; au-dessus des huit premiers bits, la sorte de sa matière (ville_rays_list.hlsli).
+#define RAY_LAMP 1u
+#define RAY_GLASS 2u
 
 // Portée d'un rayon : au-delà, la brume a tout pris.
 static const float RayFar = 600.0;

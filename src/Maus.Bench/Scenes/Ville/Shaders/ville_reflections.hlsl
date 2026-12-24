@@ -1,4 +1,4 @@
-// Benchmark MAUS, ville : reflet du sol mouillé (module VilleReflections). Pour chaque pixel du sol : le rayon réfléchi par la normale
+// Benchmark MAUS, ville : reflet du sol mouillé en mode léger (VilleMirrorReflections). Pour chaque pixel du sol : le rayon réfléchi par la normale
 // vue (rides comprises) jusqu'au point reflété, projeté dans l'image du sol ; puis, selon la rugosité, l'image nette (flaque calme) ou
 // une traînée de plus en plus longue (bitume mouillé, puis humide), avec le Fresnel exact de l'eau. Le mouvement du reflet s'ajoute à
 // celui du sol, à proportion de sa part dans la lumière du pixel (règles dans PLAN.md, « Le sol mouillé »).
@@ -14,15 +14,14 @@ Texture2D<float4> Streak2 : register(t5);
 Texture2D<float4> Streak3 : register(t6);
 Texture2D<float4> Streak4 : register(t7);
 
-// Module0 : largeur, hauteur, 1 / largeur, 1 / hauteur des traînées (taille de l'image du sol, bord de garde compris). Module1 : écart type
-// de chaque niveau (pixels). Module2 : passage de l'écran à l'image du sol (MirrorFromScreen).
+// Module0 : largeur, hauteur, 1 / largeur, 1 / hauteur des traînées (taille de l'image du sol). Module1 : écart type de chaque niveau
+// (pixels).
 
 // Flou propre au niveau 0 lu par SharpMirror, en pixels de l'image du sol : en dessous, une flaque calme le lit seul, sans traînée.
 static const float SharpSigma = 0.7;
 
 // Niveau 0 de l'image dans le sol, lu par une cubique (Catmull-Rom, neuf lectures filtrées) au lieu d'une lecture bilinéaire : le rayon
-// dévié par les rides tombe entre deux pixels, et une flaque calme garde le texte d'une enseigne net (pleine résolution ; en mode léger,
-// lisible malgré la demi-résolution). Bornée par les quatre pixels voisins : pas d'anneau sombre autour d'un tube très vif.
+// dévié par les rides tombe entre deux pixels, et une flaque calme garde le texte d'une enseigne lisible malgré la demi-résolution. Bornée par les quatre pixels voisins : pas d'anneau sombre autour d'un tube très vif.
 float3 SharpMirror(float2 uv)
 {
     float width;
@@ -75,7 +74,7 @@ float3 FineMirror(float2 uv, float sigma, float2 texel)
         return sharp;
     }
 
-    float2 along = StreakDirection(ScreenFromMirror(uv, Module2), NadirPoint(), Module0.xy * Module2.xy) * texel * (spread / 1.5);
+    float2 along = StreakDirection(uv, NadirPoint(), Module0.xy) * texel * (spread / 1.5);
     float3 sum = 0.0;
     float weight = 0.0;
     [unroll]
@@ -147,24 +146,22 @@ SceneOut GroundPS(FullscreenOut input)
     // vide sont loin. Puis le vrai rayon réfléchi par la normale vue, prolongé de cette distance, et le symétrique de ce point par rapport
     // à y = 0, où l'image du sol a été calculée : exact pour la chaussée, et pour le trottoir à 14 cm (qui n'est pas dans le plan du
     // miroir) à la distance près. Sans ride et à y = 0, c'est le pixel lui-même.
-    float2 here = MirrorFromScreen(input.UV, Module2);
-    float mirrorDepth = MirrorDepth.SampleLevel(PointClamp, here, 0);
+    float mirrorDepth = MirrorDepth.SampleLevel(PointClamp, input.UV, 0);
     float3 image = WorldFromDepth(input.UV, mirrorDepth);
     float3 reflected = float3(image.x, -image.y, image.z);
     float reach = mirrorDepth >= 1.0 ? 1000.0 : clamp(length(reflected - world), 0.05, 1000.0);
     float3 r = reflect(-ground.View, RippledNormal(ground));
     float3 target = world + r * reach;
-    // Hors du cadre, jusqu'au bord de garde, l'image du sol montre encore ce qu'il faut : le reflet ne s'arrête plus au bas de l'image.
-    float2 uv = MirrorFromScreen(ProjectUV(float3(target.x, -target.y, target.z)), Module2);
+    float2 uv = ProjectUV(float3(target.x, -target.y, target.z));
 
-    // Longueur de la traînée : un angle, converti en pixels de l'image du sol avec l'objectif du moment (hauteur du cadre).
-    float3 mirror = MirrorAt(uv, StreakSigmaPixels(roughness, Module0.y * Module2.y), StreakTail(roughness));
+    // Longueur de la traînée : un angle, converti en pixels de l'image du sol avec l'objectif du moment.
+    float3 mirror = MirrorAt(uv, StreakSigmaPixels(roughness, Module0.y), StreakTail(roughness));
     float3 color = mirror * GroundReflectance(ground);
     o.Color = float4(color, 1.0);
 
     // Le reflet ne bouge pas comme le sol : là où il fait la lumière du pixel, l'historique suit le point reflété (son image sous le sol,
     // vue par la caméra normale). Ajouté au mouvement du sol écrit en passe 4.
-    float lit = Streak1.SampleLevel(LinearClamp, here, 0).a;
+    float lit = Streak1.SampleLevel(LinearClamp, input.UV, 0).a;
     float share = Luminance(color) / (Luminance(color) + lit + 1e-3);
     o.Velocity = (ScreenVelocity(image) - ScreenVelocity(world)) * share;
     return o;
