@@ -64,22 +64,37 @@ float EdgeFade(float2 uv)
     return inside.x * inside.y;
 }
 
+// Chaque tache : sa place le long de l'axe passant par le centre, sa teinte (traitements de surface des lentilles).
+#define GHOSTS { \
+    float4(1.00, 0.55, 0.40, 0.80), \
+    float4(1.42, 0.30, 0.55, 0.90), \
+    float4(0.62, 0.85, 0.60, 0.35), \
+    float4(1.85, 0.75, 0.42, 0.30), \
+    float4(0.30, 0.40, 0.65, 1.00), \
+    float4(-0.45, 0.65, 0.50, 0.45), \
+}
+
+// Traînée : l'éblouissement sur la lentille frontale, légèrement froid.
+float3 Streak(float2 at)
+{
+    float3 streak = 0.0;
+    for (int i = -8; i <= 8; i++)
+    {
+        float2 uv = at + float2(i * 2.5 * SourceSize.z, 0.0);
+        float w = exp(-(i * i) / 22.0);
+        streak += Bright(Source.SampleLevel(LinearClamp, uv, 0).rgb) * w;
+    }
+
+    return streak * float3(0.72, 0.84, 1.0) * Flare.z / 8.0;
+}
+
+// Reflets des autres scènes (Terre, désert, trou noir, gouttes), dont les sources sont petites et loin des bords : les taches lisent
+// l'image la plus réduite (t1, au 1/32), telle quelle.
 float4 FlarePS(FullscreenOut input) : SV_Target
 {
     float aspect = SourceSize.x / SourceSize.y;
     float2 toCenter = 0.5 - input.UV;
-
-    // Chaque tache : sa place le long de l'axe passant par le centre, sa teinte (traitements de surface des lentilles).
-    // Elles lisent l'image la plus réduite (t1, au 1/32) : une tache vraie a la forme floue du diaphragme, jamais celle d'un texte.
-    float4 ghosts[6] =
-    {
-        float4(1.00, 0.55, 0.40, 0.80),
-        float4(1.42, 0.30, 0.55, 0.90),
-        float4(0.62, 0.85, 0.60, 0.35),
-        float4(1.85, 0.75, 0.42, 0.30),
-        float4(0.30, 0.40, 0.65, 1.00),
-        float4(-0.45, 0.65, 0.50, 0.45),
-    };
+    float4 ghosts[6] = GHOSTS;
     float3 flare = 0.0;
     for (int i = 0; i < 6; i++)
     {
@@ -96,18 +111,73 @@ float4 FlarePS(FullscreenOut input) : SV_Target
     float2 ringUV = 0.5 + centred / away / float2(aspect, 1.0) * 0.40;
     float3 irise = exp(-pow((away - float3(0.395, 0.40, 0.405)) / 0.04, 2.0));
     flare += Bright(Second.SampleLevel(LinearClamp, ringUV, 0).rgb) * irise * Flare.w * EdgeFade(ringUV);
+    flare += Streak(input.UV);
+    return float4(flare, 1.0);
+}
 
-    // Traînée : l'éblouissement sur la lentille frontale, légèrement froid.
-    float3 streak = 0.0;
-    for (int i = -8; i <= 8; i++)
+// La ville : ses enseignes sont grandes, proches et coupées par le bord de l'image. Lues telles quelles, leurs taches gardaient la forme des
+// panneaux, coins compris, et passaient sur un mur sombre pour une erreur de dessin. Les sources sont donc d'abord étalées, une fois, sur
+// un rond de sept points de l'image au 1/32 ; ce qui approche du bord s'efface en rond ; une grande enseigne ne compte guère plus qu'une petite.
+float4 GhostSourcePS(FullscreenOut input) : SV_Target
+{
+    float3 sum = 0.0;
+    float total = 0.0;
+    [unroll]
+    for (int y = -3; y <= 3; y++)
     {
-        float2 uv = input.UV + float2(i * 2.5 * SourceSize.z, 0.0);
-        float w = exp(-(i * i) / 22.0);
-        streak += Bright(Source.SampleLevel(LinearClamp, uv, 0).rgb) * w;
+        [unroll]
+        for (int x = -3; x <= 3; x++)
+        {
+            float weight = max(1.0 - (x * x + y * y) / 12.0, 0.0);
+            float2 uv = input.UV + float2(x, y) * SourceSize.zw;
+            float inside = 1.0 - smoothstep(0.12, 0.95, length(uv * 2.0 - 1.0));
+            sum += Bright(Source.SampleLevel(LinearClamp, uv, 0).rgb) * (weight * inside);
+            total += weight;
+        }
     }
 
-    flare += streak * float3(0.72, 0.84, 1.0) * Flare.z / 8.0;
-    return float4(flare, 1.0);
+    sum /= total;
+    return float4(sum / (1.0 + 0.6 * Luminance(sum)), 1.0);
+}
+
+// Lecture douce d'une très petite image (spline cubique en quatre lectures filtrées) : agrandie, elle ne montre ni losanges ni arêtes.
+float3 SmoothSecond(float2 uv, float2 size)
+{
+    float2 at = uv * size - 0.5;
+    float2 cell = floor(at);
+    float2 f = at - cell;
+    float2 w0 = (1.0 - f) * (1.0 - f) * (1.0 - f) / 6.0;
+    float2 w1 = (4.0 - 6.0 * f * f + 3.0 * f * f * f) / 6.0;
+    float2 w3 = f * f * f / 6.0;
+    float2 first = w0 + w1;
+    float2 low = (cell - 0.5 + w1 / first) / size;
+    float2 high = (cell + 1.5 + w3 / (1.0 - first)) / size;
+    return lerp(
+        lerp(Second.SampleLevel(LinearClamp, high, 0).rgb, Second.SampleLevel(LinearClamp, float2(low.x, high.y), 0).rgb, first.x),
+        lerp(Second.SampleLevel(LinearClamp, float2(high.x, low.y), 0).rgb, Second.SampleLevel(LinearClamp, low, 0).rgb, first.x), first.y);
+}
+
+float4 SoftFlarePS(FullscreenOut input) : SV_Target
+{
+    float2 size;
+    Second.GetDimensions(size.x, size.y);
+    float2 toCenter = 0.5 - input.UV;
+    float4 ghosts[6] = GHOSTS;
+    float3 flare = 0.0;
+    for (int i = 0; i < 6; i++)
+    {
+        flare += SmoothSecond(0.5 + toCenter * ghosts[i].x, size) * ghosts[i].yzw;
+    }
+
+    flare *= Flare.y;
+
+    // Le même anneau que FlarePS, lu dans les sources étalées.
+    float aspect = SourceSize.x / SourceSize.y;
+    float2 centred = toCenter * float2(aspect, 1.0);
+    float away = max(length(centred), 1e-3);
+    float3 irise = exp(-pow((away - float3(0.395, 0.40, 0.405)) / 0.04, 2.0));
+    flare += SmoothSecond(0.5 + centred / away / float2(aspect, 1.0) * 0.40, size) * irise * Flare.w;
+    return float4(flare + Streak(input.UV), 1.0);
 }
 
 // ---------------------------------------------------------------------------------------------------------------
