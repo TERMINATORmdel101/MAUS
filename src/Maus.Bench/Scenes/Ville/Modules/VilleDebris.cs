@@ -98,7 +98,8 @@ internal sealed class VilleDebris : IVilleModule, IVilleOpaque, IVilleMirrored, 
     {
         // Ce qui est à plat ne change pas l'image d'ensemble : ses maillages se simplifient plus tôt.
         var flat = new VilleKitBatch(light ? 6f : 13f, light ? 20f : 34f);
-        var solid = new VilleKitBatch(light ? 8f : 16f, light ? 30f : 55f);
+        // En mode léger aussi, un sac vu à six mètres garde une silhouette ronde.
+        var solid = new VilleKitBatch(light ? 14f : 16f, light ? 30f : 55f);
         var pieces = new VilleDebrisPlacer(layout, light, flat, solid).All();
         return (flat, solid, pieces);
     }
@@ -803,6 +804,10 @@ internal sealed class VilleDebrisPlacer
         Drop(_crushedCup, new Vector2(6.85f, 100.9f), r, Quaternion.Identity, 1f, keep: true);
         Drop(_butts, new Vector2(6.6f, 100.4f), r, Quaternion.Identity, 1f);
         Drop(_leaves, new Vector2(4.36f, 99.8f), r, Quaternion.Identity, 1f, yaw: 1.5f);
+
+        // Une bouteille lâchée devant le distributeur : le bas d'un côté, les éclats devant.
+        Drop(_brokenGlass, new Vector2(7.35f, 96.35f), r, Lying(r), 1f, keep: true);
+        Drop(_shards, new Vector2(7.1f, 96.0f), r, Quaternion.Identity, 1.15f, keep: true);
         Drop(_can, new Vector2(7.15f, 124.3f), r, Lying(r), 1f, keep: true);
         Drop(_paper, new Vector2(6.35f, 123.4f), r, Quaternion.Identity, 1f, keep: true, yaw: 2.2f);
         Drop(_leaves, new Vector2(7.7f, 124.0f), r, Quaternion.Identity, 1f, yaw: 1.4f);
