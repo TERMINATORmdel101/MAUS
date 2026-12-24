@@ -35,6 +35,7 @@ internal sealed unsafe class D3D12GpuDevice : IGpuDevice
     private readonly List<ID3D12Resource> _uploadStaging = [];
     private readonly List<(ulong Fence, IDisposable Resource)> _retired = [];
     private readonly List<IDisposable> _retirePending = [];
+    private readonly D3D12PipelineBuilds<ID3D12PipelineState> _pipelines = D3D12PipelineBuilds<ID3D12PipelineState>.ForThisPc();
     private ulong _fenceValue;
     private int _slot;
     private bool _uploadPending;
@@ -233,6 +234,33 @@ internal sealed unsafe class D3D12GpuDevice : IGpuDevice
 
     public IComputePipeline CreateComputePipeline(ShaderCode computeShader) => new D3D12ComputePipeline(this, computeShader);
 
+    /// <summary>
+    /// Pendant une image (le chargement d'une scène, que <see cref="WaitIdle"/> termine toujours), la création part sur un autre fil. Hors
+    /// d'une image (ouverture du benchmark), elle est faite tout de suite : une panne sort là où elle est arrivée, comme avant.
+    /// </summary>
+    /// <param name="name">Nom du pipeline, repris par son erreur.</param>
+    /// <param name="size">Taille de ses programmes (octets).</param>
+    /// <param name="create">L'appel au pilote ; Direct3D 12 l'accepte de plusieurs fils à la fois.</param>
+    internal D3D12PipelineBuilds<ID3D12PipelineState>.Build Prepare(string name, int size, Func<ID3D12PipelineState> create)
+    {
+        return _recording ? _pipelines.Start(size, Named) : _pipelines.Now(size, Named);
+
+        ID3D12PipelineState Named()
+        {
+            try
+            {
+                var state = create();
+                state.Name = name;
+                return state;
+            }
+            catch (SharpGenException ex)
+            {
+                // Le type et le code restent : une carte perdue et une mémoire pleine se reconnaissent d'après eux.
+                throw new SharpGenException(ex.ResultCode, $"pipeline « {name} » : {ex.Message}", ex);
+            }
+        }
+    }
+
     public void BeginFrame()
     {
         var frame = _frames[_slot];
@@ -293,11 +321,23 @@ internal sealed unsafe class D3D12GpuDevice : IGpuDevice
 
     public void WaitIdle()
     {
+        // Image restée ouverte : une panne a interrompu le chargement. Elle seule doit sortir, et ce qui attendait ne sert plus.
+        System.Runtime.ExceptionServices.ExceptionDispatchInfo? failure = null;
+        if (_recording)
+        {
+            _pipelines.Stop();
+        }
+        else
+        {
+            failure = _pipelines.Finish();
+        }
+
         FlushUploads();
         var value = Signal();
         AssignPendingRetirements(value);
         WaitFor(value);
         ReleaseRetired();
+        failure?.Throw();
     }
 
     public byte[] ReadTexture(ITexture texture)
@@ -342,6 +382,7 @@ internal sealed unsafe class D3D12GpuDevice : IGpuDevice
 
     public void Dispose()
     {
+        _pipelines.Dispose();
         try
         {
             if (_recording)
