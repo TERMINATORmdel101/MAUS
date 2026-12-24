@@ -327,7 +327,7 @@ internal sealed class VilleAlleyBuilder
         // Descentes de la gaine vers les coffrets, la fenêtre et les lampes.
         World(9.7f, b => VilleAlleyMeshes.Run(b, 0.013f, 7, VilleMat.Own, new(9.62f, 1.72f, ZMin + 0.026f), new(9.62f, 2.62f, ZMin + 0.026f)), DarkIron, conduit, VilleMat.Trim);
         World(13f, b => VilleAlleyMeshes.Run(b, 0.011f, 7, VilleMat.Own, new(13.02f, 2.64f, ZMin + 0.024f), new(13.0f, 3.4f, ZMin + 0.024f)), DarkIron, conduit, VilleMat.Trim);
-        World(27.2f, b => VilleAlleyMeshes.Run(b, 0.011f, 7, VilleMat.Own, new(27.22f, 2.64f, ZMin + 0.024f), new(27.2f, 3.3f, ZMin + 0.024f)), DarkIron, conduit, VilleMat.Trim);
+        World(26.9f, b => VilleAlleyMeshes.Run(b, 0.011f, 7, VilleMat.Own, new(26.92f, 2.64f, ZMin + 0.024f), new(26.9f, 3.3f, ZMin + 0.024f)), DarkIron, conduit, VilleMat.Trim);
 
         // Mur nord : un paquet de câbles qui pend de crochet en crochet, jamais de la même longueur.
         var cable = new Vector4(0.018f, 0.018f, 0.02f, 0f);
@@ -360,18 +360,18 @@ internal sealed class VilleAlleyBuilder
             World(x, b => VilleAlleyMeshes.Cable(b, new(x, y, ZMin), new(x + 0.5f, y + 0.15f, ZMax), sag, 0.009f, 12, 5, VilleMat.Own), cable, default, VilleMat.Plastic, casts: true);
         }
 
-        // Gaz : deux tuyaux jaunes passés, leur compteur, au bout du mur sud.
+        // Gaz : deux tuyaux jaunes passés et leur compteur, entre la fenêtre murée et la lampe ; ils passent devant la gaine.
         var gas = new Vector4(0.36f, 0.25f, 0.06f, 0.72f);
-        World(29.6f, b =>
+        World(26.3f, b =>
         {
-            VilleAlleyMeshes.Run(b, 0.017f, 9, VilleMat.Own, new(29.52f, 1.35f, ZMin + 0.06f), new(29.52f, 1.75f, ZMin + 0.05f), new(29.6f, 1.83f, ZMin + 0.045f), new(29.61f, 8.5f, ZMin + 0.045f));
-            VilleAlleyMeshes.Run(b, 0.017f, 9, VilleMat.Own, new(29.78f, 1.35f, ZMin + 0.06f), new(29.78f, 8.5f, ZMin + 0.045f));
+            VilleAlleyMeshes.Run(b, 0.017f, 9, VilleMat.Own, new(26.17f, 1.35f, ZMin + 0.07f), new(26.17f, 1.75f, ZMin + 0.065f), new(26.25f, 1.83f, ZMin + 0.062f), new(26.26f, 8.5f, ZMin + 0.062f));
+            VilleAlleyMeshes.Run(b, 0.017f, 9, VilleMat.Own, new(26.43f, 1.35f, ZMin + 0.07f), new(26.43f, 8.5f, ZMin + 0.062f));
             for (var y = 2.3f; y < 8f; y += 1.7f)
             {
-                b.Box(new(29.56f, y - 0.012f, ZMin - 0.01f), new(29.83f, y + 0.012f, ZMin + 0.068f), VilleMat.Galvanized, BoxOmit.Back);
+                b.Box(new(26.21f, y - 0.012f, ZMin - 0.01f), new(26.48f, y + 0.012f, ZMin + 0.085f), VilleMat.Galvanized, BoxOmit.Back);
             }
         }, DarkIron, gas, VilleMat.Trim, casts: true);
-        Cabinet(South, 29.65f, 0.72f, 0.42f, 0.62f, 0.2f, 0f, new(0.3f, 0.3f, 0.27f), 0.7f);
+        Cabinet(South, 26.3f, 0.72f, 0.42f, 0.62f, 0.2f, 0f, new(0.3f, 0.3f, 0.27f), 0.7f);
     }
 
     // ---------------------------------------------------------------------------------------------------------------
@@ -435,7 +435,7 @@ internal sealed class VilleAlleyBuilder
         Cabinet(South, 9.62f, 0.95f, 0.56f, 0.78f, 0.24f, 0f, new(0.24f, 0.255f, 0.24f), 0.62f);
         Cabinet(North, 14.86f, 1.28f, 0.3f, 0.42f, 0.15f, NorthMiddle, new(0.27f, 0.26f, 0.22f), 0.8f);
         Cabinet(North, 15.22f, 1.22f, 0.28f, 0.5f, 0.17f, NorthMiddle, new(0.17f, 0.2f, 0.21f), 0.5f);
-        Cabinet(South, 28.75f, 1.2f, 0.34f, 0.46f, 0.16f, 0f, new(0.1f, 0.13f, 0.15f), 0.85f);
+        Cabinet(South, 27.3f, 1.2f, 0.34f, 0.46f, 0.16f, 0f, new(0.1f, 0.13f, 0.15f), 0.85f);
 
         // Escalier de secours au-dessus de la porte de la réserve : son palier fait de l'ombre et goutte.
         var steps = _parts.FireEscape(4f, 3f);
@@ -541,7 +541,7 @@ internal sealed class VilleAlleyBuilder
     {
         var bin = VilleAlley.Bin;
         var dumpster = _kit.Kind(_kit.Mesh(b => VilleAlleyMeshes.Dumpster(b, true)), _kit.Mesh(b => VilleAlleyMeshes.Dumpster(b, false)), -1, casts: true);
-        _kit.Add(dumpster, GroupAt(bin.X), VilleInstance.Place(bin, Vector3.UnitX, Vector3.UnitY, Vector3.UnitZ, new Vector4(0.026f, 0.028f, 0.03f, 0f), new Vector4(0.07f, 0.165f, 0.105f, 0.8f), new Vector4(53f, VilleMat.Trim, 0f, 0f)));
+        _kit.Add(dumpster, GroupAt(bin.X), VilleInstance.Place(bin, Vector3.UnitX, Vector3.UnitY, Vector3.UnitZ, new Vector4(0.026f, 0.028f, 0.03f, 0f), new Vector4(0.095f, 0.22f, 0.155f, 0.8f), new Vector4(53f, VilleMat.Trim, 0f, 0f)));
         Clutter.Add((bin - new Vector3(VilleAlleyMeshes.DumpsterHalf.X, 0f, VilleAlleyMeshes.DumpsterHalf.Z), bin + new Vector3(VilleAlleyMeshes.DumpsterHalf.X, 1.3f, VilleAlleyMeshes.DumpsterHalf.Z)));
 
         // Casiers à bouteilles : une pile contre le mur nord, une autre près du bar, l'un d'eux de travers.

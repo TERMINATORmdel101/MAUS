@@ -454,32 +454,46 @@ float3 PaintedFace(KitPixel p, out float roughness, out float edge)
     return lerp(color, float3(0.9, 0.8, 0.35), saturate(line1 + line3) * chalk);
 }
 
-// Le dedans d'un buis : des feuilles en retrait, chacune sa teinte et son penchant, du noir entre elles. Mat : l'eau reste sur celles de dehors.
+// Le dedans d'un buis : deux semis de feuilles couchées sur sa surface, la plus haute cache les autres, et du noir entre elles. Mat : l'eau
+// reste sur celles de dehors. Plus fines que quelques pixels, il n'en reste que la teinte moyenne.
 VilleMaterial FoliageCore(KitPixel p)
 {
-    float3 q = p.World / 0.019;
-    float3 from = floor(q - 0.5);
-    float first = 9.0;
-    float second = 9.0;
+    float pixel = MatWidth(p.World.x, 1.0) + MatWidth(p.World.y, 1.0) + MatWidth(p.World.z, 1.0);
+    float seen = saturate(1.8 - pixel / 0.007);
     float3 h = 0.5;
-    [unroll]
-    for (int i = 0; i < 8; i++)
+    float top = 0.0;
+    float rib = 0.0;
+    [branch]
+    if (seen > 0.0)
     {
-        float3 cell = from + float3(i & 1, (i >> 1) & 1, i >> 2);
-        float3 r = Hash33(cell);
-        float3 d = cell + 0.15 + 0.7 * r - q;
-        float l = dot(d, d);
-        second = min(max(first, l), second);
-        h = l < first ? r : h;
-        first = min(first, l);
+        [unroll]
+        for (int i = 0; i < 16; i++)
+        {
+            float layer = i >> 3;
+            float3 q = p.World / 0.024 + layer * 17.5;
+            float3 cell = floor(q - 0.5) + float3(i & 1, (i >> 1) & 1, (i >> 2) & 1);
+            float3 r = Hash33(cell);
+            float3 axis = Hash33(cell + 57.0) - 0.5;
+            axis = normalize(axis - p.Normal * dot(axis, p.Normal) + 1e-3);
+            float3 d = q - cell - 0.15 - 0.7 * r;
+            d -= p.Normal * dot(d, p.Normal) * 0.45;
+            float along = dot(d, axis);
+            float across = sqrt(max(dot(d, d) - along * along, 0.0));
+            float width = 0.38 * (1.0 - along * along / 0.4);
+            if (across < width && r.z > top)
+            {
+                top = r.z;
+                h = r;
+                rib = across / max(width, 1e-3);
+            }
+        }
     }
 
-    float seen = saturate(1.7 - (MatWidth(p.World.x, 1.0) + MatWidth(p.World.y, 1.0) + MatWidth(p.World.z, 1.0)) / 0.012);
-    float blade = lerp(0.45, smoothstep(0.03, 0.3, second - first) * smoothstep(1.1, 0.25, first), seen);
+    float blade = top > 0.0 ? lerp(0.35, 1.0, top) * lerp(1.0, 0.55, rib * rib) : 0.04;
     VilleMaterial m;
-    m.Albedo = p.Color.rgb * lerp(1.0.xxx, float3(1.4, 1.1, 0.75), h.y * 0.6 * seen) * blade * lerp(0.75, lerp(0.45, 1.0, h.x), seen);
-    m.Roughness = 0.8;
-    m.Normal = normalize(p.Normal + (h - 0.5) * 1.5 * seen);
+    m.Albedo = p.Color.rgb * lerp(0.4, blade * lerp(0.7, 1.3, h.x), seen) * lerp(1.0.xxx, float3(1.4, 1.1, 0.75), h.y * 0.6 * seen);
+    m.Roughness = 0.75;
+    m.Normal = normalize(p.Normal + (h - 0.5) * 1.3 * seen);
     m.Wet = 0.0;
     m.Metallic = 0.0;
     m.Emissive = 0.0;
@@ -509,9 +523,10 @@ VilleMaterial FoliageMaterial(KitPixel p)
 
     float vein = smoothstep(0.09, 0.0, abs(p.UV.x - 0.5)) * step(frac(p.UV.y), 0.95);
     albedo = lerp(albedo, albedo * 1.35 + 0.008, vein * 0.4);
-    VilleMaterial m = KitFlat(p, albedo, lerp(0.5, 0.34, h.x), 0.0, 0.3);
+    VilleMaterial m = KitFlat(p, albedo, lerp(0.6, 0.42, h.x), 0.0, 0.3);
+    // Une feuille n'est jamais plate : l'éclat d'une lampe n'en prend qu'un bout.
     float3 bump = float3(ValueNoise(p.World * 60.0 + 3.0), ValueNoise(p.World * 60.0 + 11.0), ValueNoise(p.World * 60.0 + 23.0)) - 0.5;
-    m.Normal = normalize(m.Normal + bump * 0.3);
+    m.Normal = normalize(m.Normal + bump * 0.8);
     m.Wet = 0.25 * Weather.y;
     return m;
 }

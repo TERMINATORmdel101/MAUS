@@ -78,10 +78,10 @@ float4 MatCrackGrad(float2 uv, float4 grad, float scale)
 float3 MatDropLayer(float2 p, float time, float cell, float layer)
 {
     const float stretch = 2.6;
-    // Une goutte de deux ou trois pixels serait un petit carré, et la vitre se mouchetterait : ses bords s'adoucissent d'un pixel, puis elle
-    // s'efface.
+    // Une goutte de six pixels n'est plus ronde : sa moitié haute attrape une lampe d'un coup, et la vitre se couvre de petits carrés blancs.
+    // Ses bords s'adoucissent d'un pixel, puis elle s'efface.
     float pixel = max(MatWidth(p.x, 1.0), 1e-5) / cell;
-    float seen = saturate((0.17 - pixel) / 0.09);
+    float seen = saturate((0.075 - pixel) / 0.04);
     float soft = pixel * 0.7;
     float2 q = float2(p.x / cell, p.y / (cell * stretch));
     float column = floor(q.x);

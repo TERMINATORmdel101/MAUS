@@ -43,11 +43,11 @@ internal sealed class VilleAlley : IVilleModule, IVilleOpaque, IVilleMirrored, I
     /// <summary>Lampes de mur, sous cage : deux chaudes, une plus froide au fond, une petite au-dessus de la porte de la réserve.</summary>
     internal static readonly (float X, float Y, float Wall, Vector3 Color, float Intensity)[] WallLamps =
     [
-        (13f, 3.5f, ZMin, new(1f, 0.7f, 0.42f), 11f), (20.5f, 3.7f, ZMax, new(1f, 0.66f, 0.38f), 12f), (27.2f, 3.4f, ZMin, new(0.7f, 0.86f, 1f), 9f), (25f, 2.8f, ZMax, new(1f, 0.72f, 0.46f), 6f),
+        (13f, 3.5f, ZMin, new(1f, 0.7f, 0.42f), 11f), (20.5f, 3.7f, ZMax, new(1f, 0.66f, 0.38f), 12f), (26.9f, 3.4f, ZMin, new(0.7f, 0.86f, 1f), 13f), (25f, 2.8f, ZMax, new(1f, 0.72f, 0.46f), 6f),
     ];
 
-    /// <summary>Benne sur roulettes, contre le mur sud : milieu de son pied.</summary>
-    internal static readonly Vector3 Bin = new(27.4f, 0f, ZMin + 0.62f);
+    /// <summary>Benne sur roulettes, contre le mur sud, un mètre après la lampe qui en éclaire le flanc : milieu de son pied.</summary>
+    internal static readonly Vector3 Bin = new(29.06f, 0f, ZMin + 0.62f);
 
     // Boîte qui porte l'ombre de la benne dans la lumière de la ruelle, en mode léger.
     private static readonly Vector3 BinShadowCentre = Bin + new Vector3(0f, 0.73f, 0f);

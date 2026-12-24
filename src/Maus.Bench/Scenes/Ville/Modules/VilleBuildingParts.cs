@@ -536,15 +536,14 @@ internal sealed class VilleBuildingParts
         b.Quad(new(c.X + r + 0.024f, c.Y - r - 0.024f, d), new(hw, c.Y - r - 0.024f, d), new(hw, c.Y + r + 0.024f, d), new(c.X + r + 0.024f, c.Y + r + 0.024f, d), Vector3.UnitZ, VilleMat.Trim);
         b.Quad(new(-hw, c.Y - r - 0.024f, d), new(c.X - r - 0.024f, c.Y - r - 0.024f, d), new(c.X - r - 0.024f, c.Y + r + 0.024f, d), new(-hw, c.Y + r + 0.024f, d), Vector3.UnitZ, VilleMat.Trim);
 
-        // Coins restants, derrière le rond de l'ouverture.
-        for (var s = -1; s <= 1; s += 2)
+        // Les quatre coins, de l'angle au bord rond de l'ouverture : plus petits, on voyait la fenêtre à travers la tôle.
+        const int arcs = 20;
+        for (var k = 0; k < arcs; k++)
         {
-            for (var t = -1; t <= 1; t += 2)
-            {
-                var corner = c + new Vector3(s * (r + 0.024f), t * (r + 0.024f), -0.002f);
-                var inner = c + new Vector3(s * (r - 0.06f), t * (r - 0.06f), -0.002f);
-                b.Triangle(corner, corner with { X = inner.X }, corner with { Y = inner.Y }, Vector3.UnitZ, VilleMat.Trim);
-            }
+            var (s0, c0) = MathF.SinCos(MathF.Tau * k / arcs);
+            var (s1, c1) = MathF.SinCos(MathF.Tau * (k + 1) / arcs);
+            var corner = c + new Vector3(MathF.Sign(c0 + c1) * (r + 0.024f), MathF.Sign(s0 + s1) * (r + 0.024f), 0f);
+            b.Triangle(corner, c + (new Vector3(c0, s0, 0f) * (r + 0.022f)), c + (new Vector3(c1, s1, 0f) * (r + 0.022f)), Vector3.UnitZ, VilleMat.Trim);
         }
 
         // Pieds et cornière du support.
