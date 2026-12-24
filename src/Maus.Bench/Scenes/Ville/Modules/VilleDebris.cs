@@ -173,9 +173,9 @@ internal sealed class VilleDebrisGround
 
     public VilleDebrisGround(VilleLayout layout, bool light)
     {
-        for (var t = 0.0; t <= 96.0; t += 0.25)
+        for (var k = 0; k <= 960; k++)
         {
-            var p = VilleCamera.At(t).Position;
+            var p = VilleCamera.At(k * 0.1).Position;
             _path.Add(new Vector2(p.X, p.Z));
         }
 
@@ -279,6 +279,23 @@ internal sealed class VilleDebrisGround
     /// <summary>Une pièce adossée est longue et mince : c'est toute sa bande qui doit être libre, pas un rond autour de son milieu.</summary>
     public bool IsCut(Vector3 min, Vector3 max) =>
         _blocks.Any(b => b.Low && b.Distance(Vector2.Clamp(b.Center, new Vector2(min.X, min.Z), new Vector2(max.X, max.Z))) <= 0f);
+
+    /// <summary>
+    /// La vraie emprise, après le rond d'IsFree d'où sortent les coins d'une pièce carrée : sa boîte à distance du trajet, et aucun de ses points
+    /// au-dessus d'un vrai trou. rim : un morceau arraché mord sur le bord, d'où il vient.
+    /// </summary>
+    public bool IsClear(Vector3 min, Vector3 max, float height, bool rim, IEnumerable<Vector2> points)
+    {
+        var (low, high) = (new Vector2(min.X, min.Z), new Vector2(max.X, max.Z));
+        var apart = height > 0.25f ? 0.76f : 0.36f;
+        if (_path.Any(p => Vector2.DistanceSquared(p, Vector2.Clamp(p, low, high)) < apart * apart))
+        {
+            return false;
+        }
+
+        var holes = rim ? [] : VilleGroundDamage.Holes.Where(hole => !IsChip(hole) && Vector2.Distance(hole.Center, Vector2.Clamp(hole.Center, low, high)) < hole.Half.Length()).ToArray();
+        return holes.Length == 0 || !points.Any(p => holes.Any(hole => HoleDistance(hole, p) < 1f));
+    }
 
     /// <summary>Un éclat grand comme la main, pas un trou.</summary>
     public static bool IsChip(in VilleHole hole) => MathF.Max(hole.Half.X, hole.Half.Y) < 0.15f;
@@ -564,6 +581,7 @@ internal sealed class VilleDebrisPlacer
         Posts();
         Bikes();
         Strays();
+        Opening();
         Send();
         return _pieces;
     }
@@ -611,7 +629,7 @@ internal sealed class VilleDebrisPlacer
         }
 
         // À cheval sur deux autres, là où il ne glisserait pas.
-        for (var k = 0; k < 30 && count > 2 && placed.Count > 1; k++)
+        for (var k = 0; k < 120 && count > 2 && placed.Count > 1; k++)
         {
             var first = r.Next(placed.Count);
             var second = (first + 1 + r.Next(placed.Count - 1)) % placed.Count;
@@ -849,74 +867,113 @@ internal sealed class VilleDebrisPlacer
         var r = Draws(1700u);
         string[] small = ["canette", "pliée", "gobelet", "couvercle", "boule", "mégots", "miettes", "papier"];
 
-        void Put(Model[] what, float x, float z, float scale = 1f, float? yaw = null, Quaternion? turn = null, bool keep = true, float tilt = 0f) =>
-            Drop(what, new Vector2(x, z), r, turn ?? Quaternion.Identity, scale, keep: keep, near: true, yaw: yaw, tilt: tilt);
-
         // Au bout du rideau, avec les cartons.
         Bag(new Vector2(7.42f, 73.1f), r, 0.92f, false, false);
         Bag(new Vector2(6.98f, 72.72f), r, 0.86f, true, false);
         Scatter(r, new Vector2(7.1f, 72.2f), 0.9f, 4, small);
 
         // Sous la vitrine.
-        Put(_wad, 7.3f, 76.2f);
-        Put(_can, 7.55f, 76.75f, turn: Lying(r), keep: false);
-        Put(_crushedCup, 7.05f, 76.9f, keep: false);
-        Put(_tied, 7.45f, 78.8f, 0.5f, tilt: 0.06f);
-        Put(_news, 7.2f, 78.1f, 0.96f, keep: false);
+        Put(r, _wad, 7.3f, 76.2f);
+        Put(r, _can, 7.55f, 76.75f, turn: Lying(r), keep: false);
+        Put(r, _crushedCup, 7.05f, 76.9f, keep: false);
+        Put(r, _tied, 7.45f, 78.8f, 0.5f, tilt: 0.06f);
+        Put(r, _news, 7.2f, 78.1f, 0.96f, keep: false);
 
         // Des sacs contre la bordure, de part et d'autre du lampadaire.
         Bag(new Vector2(4.99f, 82.5f), r, 0.84f, false, false);
         Bag(new Vector2(4.98f, 83.44f), r, 0.88f, false, false);
         Bag(new Vector2(5.0f, 83.9f), r, 0.8f, true, false);
-        Put(_carrier, 5.1f, 81.9f, keep: false);
+        Put(r, _carrier, 5.1f, 81.9f, keep: false);
         Scatter(r, new Vector2(5.1f, 83.2f), 0.75f, 4, small);
 
         // Le long du restaurant.
-        Put(_flatBox, 7.05f, 88.3f, 0.95f, yaw: 0.6f, tilt: 0.02f);
-        Put(_tied, 7.42f, 88.95f, 0.47f, tilt: 0.06f);
-        Put(_bottle, 6.75f, 88.75f, turn: Lying(r), keep: false);
-        Put(_wad, 6.95f, 84.1f, 0.9f, keep: false);
-        Put(_leaves, 6.95f, 92.3f, keep: false);
+        Put(r, _flatBox, 7.05f, 88.3f, 0.95f, yaw: 0.6f, tilt: 0.02f);
+        Put(r, _tied, 7.42f, 88.95f, 0.47f, tilt: 0.06f);
+        Put(r, _bottle, 6.75f, 88.75f, turn: Lying(r), keep: false);
+        Put(r, _wad, 6.95f, 84.1f, 0.9f, keep: false);
+        Put(r, _leaves, 6.95f, 92.3f, keep: false);
 
         // Devant le distributeur : on y boit, on y mange, on y casse une bouteille.
-        Put(_wad, 7.15f, 94.9f, 1.05f);
-        Put(_brokenGlass, 7.35f, 96.35f, turn: Lying(r));
-        Put(_shards, 7.1f, 96.0f, 1.15f);
-        Put(_tied, 7.3f, 97.35f, 0.52f, tilt: 0.06f);
-        Put(_cup, 6.72f, 96.75f, turn: Lying(r), keep: false);
-        Put(_lid, 6.85f, 96.95f, keep: false);
-        Put(_tray, 6.95f, 97.75f, keep: false);
+        Put(r, _wad, 7.15f, 94.9f, 1.05f);
+        Put(r, _brokenGlass, 7.35f, 96.35f, turn: Lying(r));
+        Put(r, _shards, 7.1f, 96.0f, 1.15f);
+        Put(r, _tied, 7.3f, 97.35f, 0.52f, tilt: 0.06f);
+        Put(r, _cup, 6.72f, 96.75f, turn: Lying(r), keep: false);
+        Put(r, _lid, 6.85f, 96.95f, keep: false);
+        Put(r, _tray, 6.95f, 97.75f, keep: false);
 
         // Entre deux vitrines.
-        Put(_news, 6.25f, 102.1f, 0.96f, yaw: 0.5f);
-        Put(_crushedCup, 6.85f, 100.9f, keep: false);
-        Put(_flatBox, 7.1f, 104.9f, 0.9f, yaw: 2.3f, tilt: 0.02f);
-        Put(_wad, 7.4f, 104.1f, 0.95f);
-        Put(_cup, 6.65f, 105.3f, keep: false);
-        Put(_leaves, 4.36f, 99.8f, yaw: 1.5f, keep: false);
+        Put(r, _news, 6.25f, 102.1f, 0.96f, yaw: 0.5f);
+        Put(r, _crushedCup, 6.85f, 100.9f, keep: false);
+        Put(r, _flatBox, 7.1f, 104.9f, 0.9f, yaw: 2.3f, tilt: 0.02f);
+        Put(r, _wad, 7.4f, 104.1f, 0.95f);
+        Put(r, _cup, 6.65f, 105.3f, keep: false);
+        Put(r, _leaves, 4.36f, 99.8f, yaw: 1.5f, keep: false);
 
         // À côté du tas du lampadaire (Collections).
-        Put(_carrier, 6.45f, 109.3f, keep: false);
+        Put(r, _carrier, 6.45f, 109.3f, keep: false);
 
         // Sous les lanternes, jusqu'aux pots.
-        Put(_tied, 7.4f, 112.3f, 0.5f, tilt: 0.06f);
-        Put(_wad, 6.85f, 111.5f);
-        Put(_can, 7.2f, 111.9f, turn: Lying(r), keep: false);
-        Put(_tray, 6.55f, 113.1f, keep: false);
-        Put(_paper, 6.2f, 114.6f, yaw: 0.9f, keep: false);
-        Put(_leaves, 7.1f, 115.4f, keep: false);
+        Put(r, _tied, 7.4f, 112.3f, 0.5f, tilt: 0.06f);
+        Put(r, _wad, 6.85f, 111.5f);
+        Put(r, _can, 7.2f, 111.9f, turn: Lying(r), keep: false);
+        Put(r, _tray, 6.55f, 113.1f, keep: false);
+        Put(r, _paper, 6.2f, 114.6f, yaw: 0.9f, keep: false);
+        Put(r, _leaves, 7.1f, 115.4f, keep: false);
 
         // Le coin de la ruelle : ce que l'immeuble y descend.
         Bag(new Vector2(7.6f, 123.42f), r, 0.95f, false, false);
         Bag(new Vector2(7.14f, 123.35f), r, 0.88f, false, false);
         Bag(new Vector2(7.52f, 122.92f), r, 0.84f, true, false);
-        Put(_can, 7.0f, 124.3f, turn: Lying(r), keep: false);
-        Put(_paper, 6.35f, 123.4f, yaw: 2.2f);
-        Put(_wad, 6.9f, 125.3f);
-        Put(_flatBox, 6.3f, 126.9f, yaw: 1.1f, tilt: 0.02f);
-        Put(_tied, 7.3f, 127.6f, 0.5f, tilt: 0.06f);
+        Put(r, _can, 7.0f, 124.3f, turn: Lying(r), keep: false);
+        Put(r, _paper, 6.35f, 123.4f, yaw: 2.2f);
+        Put(r, _wad, 6.9f, 125.3f);
+        Put(r, _flatBox, 6.3f, 126.9f, yaw: 1.1f, tilt: 0.02f);
+        Put(r, _tied, 7.3f, 127.6f, 0.5f, tilt: 0.06f);
         Scatter(r, new Vector2(7.1f, 123.9f), 0.9f, 5, small);
         Scatter(r, new Vector2(6.8f, 127.2f), 1.1f, 4, small);
+    }
+
+    /// <summary>
+    /// Le début du trajet, vu de la chaussée, et le trottoir des pots : quelques groupes posés à la main là où les amas, tirés au sort, laisseraient
+    /// une vitrine éclairer un trottoir vide. Posés en dernier, ils ne déplacent personne.
+    /// </summary>
+    private void Opening()
+    {
+        var r = Draws(1900u);
+
+        // Devant le premier rideau, puis avant la vitrine blanche.
+        Put(r, _news, 6.2f, 22.6f, 0.96f, yaw: 0.6f);
+        Put(r, _carrier, 5.4f, 23.5f, keep: false);
+        Put(r, _flatBox, 5.9f, 27.6f, 0.95f, yaw: 0.35f, tilt: 0.02f);
+        Put(r, _news, 6.9f, 27.4f, 0.96f, yaw: 1.9f, keep: false);
+        Put(r, _carrier, 5.4f, 28.8f, keep: false);
+
+        // Sous les lanternes.
+        Put(r, _openBox, 6.4f, 37.2f, 0.92f);
+        Put(r, _carrier, 5.6f, 36.6f);
+        Put(r, _wad, 5.8f, 38.2f, 1.05f, keep: false);
+        Put(r, _can, 6.1f, 36.3f, turn: Lying(r), keep: false);
+        Put(r, _news, 6.3f, 44.4f, 0.96f, yaw: 2.9f, keep: false);
+
+        // Devant le rideau qu'une lampe éclaire, jusqu'aux cônes.
+        Put(r, _flatBox, 6.3f, 48.9f, yaw: 2f, tilt: 0.02f);
+        Put(r, _tied, 5.7f, 49.6f, 0.52f, tilt: 0.06f);
+        Put(r, _wad, 7f, 49.8f, keep: false);
+        Put(r, _openBox, 7.1f, 53.2f, 0.95f);
+        Put(r, _news, 6f, 54.1f, 0.96f, yaw: 2.4f);
+        Put(r, _carrier, 5.4f, 52.5f, keep: false);
+
+        // Au pied du rideau sombre, avant la vitrine rose.
+        Put(r, _flatBox, 6.1f, 64.9f, 0.95f, yaw: 1.3f, tilt: 0.02f);
+        Put(r, _tied, 5.4f, 65.9f, 0.5f, tilt: 0.06f);
+        Put(r, _wad, 6.9f, 66.3f, keep: false);
+
+        // Devant le distributeur, et à côté des pots.
+        Put(r, _news, 6.3f, 94.2f, 0.96f, yaw: 0.8f, keep: false);
+        Put(r, _flatBox, 6.7f, 117.5f, 0.9f, yaw: 0.9f, tilt: 0.02f);
+        Put(r, _wad, 6f, 118.2f);
+        Put(r, _can, 7.1f, 118.3f, turn: Lying(r), keep: false);
     }
 
     /// <summary>De rares pièces seules, loin des bords : une rue balayée par le vent n'est jamais tout à fait vide.</summary>
@@ -944,6 +1001,10 @@ internal sealed class VilleDebrisPlacer
         var t = Math.Clamp((((0.62f * wide) + (0.38f * close)) - 0.4f) / 0.32f, 0f, 1f);
         return t * t * (3f - (2f * t));
     }
+
+    // Une pièce choisie, à cet endroit ou juste à côté.
+    private void Put(Random r, Model[] what, float x, float z, float scale = 1f, float? yaw = null, Quaternion? turn = null, bool keep = true, float tilt = 0f) =>
+        Drop(what, new Vector2(x, z), r, turn ?? Quaternion.Identity, scale, keep: keep, near: true, yaw: yaw, tilt: tilt);
 
     private void Scatter(Random r, Vector2 center, float reach, int count, params string[] what)
     {
@@ -1013,7 +1074,19 @@ internal sealed class VilleDebrisPlacer
             turn = Rest(model, turn, r);
         }
 
-        turn = Quaternion.Normalize(Quaternion.Concatenate(Quaternion.Concatenate(turn, lean), Quaternion.CreateFromAxisAngle(Vector3.UnitY, heading)));
+        // La même forme tout près, déjà tournée ainsi : celle-ci tourne encore, ou s'en va si son sens est imposé (contre un mur).
+        var set = Quaternion.Concatenate(turn, lean);
+        turn = Headed(set, heading);
+        if (_pieces.Any(p => p.Kind == model.Kind && p.Solid == model.Solid && Vector2.Distance(p.Center, at) < 4f && MathF.Abs(Vector4.Dot(p.Instance.Trim, new Vector4(turn.X, turn.Y, turn.Z, turn.W))) > 0.9999f))
+        {
+            if (yaw is not null)
+            {
+                return false;
+            }
+
+            turn = Headed(set, heading + 1f);
+        }
+
         var min = new Vector3(float.MaxValue);
         var max = new Vector3(float.MinValue);
         foreach (var p in model.Points)
@@ -1056,12 +1129,13 @@ internal sealed class VilleDebrisPlacer
         var support = 0f;
         if (onTop)
         {
-            if (Bearing(model, turn, scale, at - shift, min.Y) is not { } height0)
+            // À quelques centimètres du sol, elle serait plantée entre les autres, pas posée dessus.
+            if (Bearing(model, turn, scale, at - shift, min.Y) is not { } top || top - floor is < 0.1f or > 0.45f)
             {
                 return false;
             }
 
-            support = height0 - floor;
+            support = top - floor;
         }
 
         var origin = new Vector3(at.X - shift.X, floor + support - min.Y - (model.Solid ? Sink : -Lift), at.Y - shift.Y);
@@ -1096,6 +1170,11 @@ internal sealed class VilleDebrisPlacer
             {
                 return false;
             }
+        }
+
+        if (!_ground.IsClear(min, max, height, rim, model.Points.Select(p => Vector3.Transform(p * scale, turn) + origin).Select(p => new Vector2(p.X, p.Z))))
+        {
+            return false;
         }
 
         var instance = VilleInstance.Place(origin, Vector3.Transform(Vector3.UnitX, turn) * scale, Vector3.Transform(Vector3.UnitY, turn) * scale, Vector3.Transform(Vector3.UnitZ, turn) * scale,
@@ -1268,6 +1347,9 @@ internal sealed class VilleDebrisPlacer
 
         return turn;
     }
+
+    // Une pose tournée autour de la verticale.
+    private static Quaternion Headed(Quaternion set, float heading) => Quaternion.Normalize(Quaternion.Concatenate(set, Quaternion.CreateFromAxisAngle(Vector3.UnitY, heading)));
 
     private static Vector3 Horizontal(Random r)
     {

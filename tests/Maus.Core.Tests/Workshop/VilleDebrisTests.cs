@@ -50,7 +50,7 @@ public class VilleDebrisTests
     public void Every_piece_touches_what_carries_it(bool light)
     {
         // Ni flottant, ni enfoncé : le point le plus bas des vrais sommets est au sol, à quelques millimètres près ; les formes simples du
-        // lointain, au centimètre.
+        // lointain, au centimètre. Un sac posé sur d'autres s'y enfonce de sept centimètres : ses formes lointaines ont plus de marge.
         var litter = Of(light);
         foreach (var piece in litter.Pieces)
         {
@@ -64,7 +64,7 @@ public class VilleDebrisTests
                 }
 
                 var gap = points.Min(p => p.Y) - piece.Floor - piece.Support;
-                Assert.True(MathF.Abs(gap) < (level == 0 ? 0.004f : 0.014f), $"{Name(piece)}, détail {level} : {gap * 1000f:0.0} mm entre la pièce et son appui");
+                Assert.True(MathF.Abs(gap) < (level == 0 ? 0.004f : piece.Support > 0f ? 0.03f : 0.01f), $"{Name(piece)}, détail {level} : {gap * 1000f:0.0} mm entre la pièce et son appui");
             }
         }
     }
@@ -82,7 +82,7 @@ public class VilleDebrisTests
         {
             var below = litter.Pieces.Where(other => other.Solid && other.Support == 0f && Overlap(other, piece) && other.Max.Y > piece.Min.Y).ToArray();
             Assert.True(below.Length > 0, $"{Name(piece)} : rien dessous");
-            Assert.InRange(piece.Support, 0.05f, 0.45f);
+            Assert.InRange(piece.Support, 0.1f, 0.45f);
             var under = new Vector2(below.Average(other => other.Center.X), below.Average(other => other.Center.Y));
             Assert.True(Vector2.Distance(under, piece.Center) < 0.3f, $"{Name(piece)} : à {Vector2.Distance(under, piece.Center):0.00} m de ses appuis");
         }
@@ -304,7 +304,7 @@ public class VilleDebrisTests
                 if (a.Kind == b.Kind && a.Solid == b.Solid && Vector2.Distance(a.Center, b.Center) < 3f)
                 {
                     Assert.False(a.Instance.Params.X == b.Instance.Params.X && a.Instance.Color == b.Instance.Color, $"{Name(a)} : deux fois la même");
-                    Assert.True(Vector4.Distance(a.Instance.Trim, b.Instance.Trim) > 0.01f, $"{Name(a)} : deux fois dans le même sens");
+                    Assert.True(MathF.Abs(Vector4.Dot(a.Instance.Trim, b.Instance.Trim)) < 0.99995f, $"{Name(a)} : deux fois dans le même sens");
                 }
             }
         }

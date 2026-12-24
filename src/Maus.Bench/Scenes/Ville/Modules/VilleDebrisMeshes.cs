@@ -121,11 +121,14 @@ internal sealed class DebrisSurface
         _faces.AddRange(other._faces.Select(f => (f.A + first, f.B + first, f.C + first, f.Mat)));
     }
 
-    /// <summary>Pose la pièce : son point le plus bas à y = 0.</summary>
-    public void Settle()
+    /// <summary>Hauteur du point le plus bas.</summary>
+    public float Low => _points.Min(p => p.Y);
+
+    /// <summary>Pose la pièce : son point le plus bas à y = 0. <paramref name="low"/> : à cette hauteur-là, celle de la forme de près.</summary>
+    public void Settle(float? low = null)
     {
-        var low = _points.Min(p => p.Y);
-        Move(p => p with { Y = p.Y - low });
+        var down = low ?? Low;
+        Move(p => p with { Y = p.Y - down });
     }
 
     /// <summary>Facettes nettes, avec les coordonnées du motif : papier, carton, tôle pliée, gravats. <paramref name="back"/> : l'envers aussi.</summary>
@@ -324,9 +327,12 @@ internal static class VilleDebrisMeshes
         var neck = (middle + 0.222f) * tall;
         var surface = new DebrisSurface();
         var total = rows + tent;
+
+        // Neuf côtés ne passent pas tous par le dessous d'un sac couché : la première arête y descend.
+        var first = lying && detail == 2 ? MathF.PI : 0f;
         var skin = surface.Grid(around, total, mat, (s, t) =>
         {
-            var a = s * Tau;
+            var a = (s * Tau) + first;
             var row = t * total;
             if (row <= 0.001f)
             {
@@ -684,16 +690,21 @@ internal static class VilleDebrisMeshes
         var noise = (uint)random.Next();
         var surface = new DebrisSurface();
 
-        // Vingt triangles tiennent dans la boule qu'ils remplacent : un peu plus grands, ils touchent encore le sol.
-        var swell = Pick(detail, 100, 103, 112) / 100f;
-        Sphere(surface, Pick(detail, 2, 1, 0), VilleDebrisMat.Paper, d =>
+        (Vector3 P, Vector2 Uv) At(Vector3 d, float swell)
         {
             var folds = MathF.Abs(Noise(d * 3.1f, noise) - 0.5f) + (0.6f * MathF.Abs(Noise(d * 6.7f, noise + 1u) - 0.5f));
             var p = d * swell * (0.031f + (0.019f * folds) + (0.013f * Noise(d * 1.7f, noise + 2u)));
             p.Y *= 0.78f;
             return (p, default);
-        });
-        surface.Settle();
+        }
+
+        // Vingt triangles tiennent dans la boule qu'ils remplacent : un peu plus grands, ils touchent encore le sol. Et tous descendent comme la
+        // boule de près : une fois roulée sur le côté, celle du lointain ne s'enfonce pas.
+        var swell = Pick(detail, 100, 103, 112) / 100f;
+        Sphere(surface, Pick(detail, 2, 1, 0), VilleDebrisMat.Paper, d => At(d, swell));
+        var near = new DebrisSurface();
+        Sphere(near, 2, VilleDebrisMat.Paper, d => At(d, 1f));
+        surface.Settle(near.Low);
         surface.Smooth(b, 34f);
     }
 
