@@ -350,11 +350,15 @@ internal static class VilleGroundShape
         var inset = Half - MathF.Max(MathF.Abs(u.X), MathF.Abs(u.Y));
         var depth = slab.DepthAt(u, x, z, inset, out var edge);
         var level = slab.Level;
-        if (level >= Dry && inset < 0.018f)
+        if (level >= Dry && inset < 0.05f)
         {
             // Le niveau d'une dalle voisine déborde un peu sur celle-ci : la carte se lit en continu, il ne doit pas changer juste au bord de l'eau.
             var beside = MathF.Abs(u.X) > MathF.Abs(u.Y) ? Slabs.Get(column + MathF.Sign(u.X), row) : Slabs.Get(column, row + MathF.Sign(u.Y));
-            level = beside?.Level ?? Dry;
+            level = inset < 0.018f ? beside?.Level ?? Dry : Dry;
+            if (beside?.Hole is not null)
+            {
+                depth = MathF.Max(depth, Broken(x, z, inset));
+            }
         }
 
         // Sable poussé dans les joints, contre la bordure et au pied des façades ; mousse dans les joints que personne ne foule.
@@ -368,6 +372,10 @@ internal static class VilleGroundShape
         var moss = seam * Smooth(0.62f - (0.3f * quiet), 0.8f - (0.3f * quiet), VilleCpuNoise.Value(x / 1.3f, z / 1.9f, 363u)) * (0.4f + (0.6f * Smooth(0.25f, 0.6f, VilleCpuNoise.Value(x / 0.14f, z / 0.14f, 364u))));
         return new VilleGroundPoint(Math.Clamp(depth, 0f, DepthRange), level, edge, sand >= moss ? sand : -moss);
     }
+
+    // Une arête de béton sans rien pour la tenir s'écorne : des éclats de quelques centimètres, sans eux une cassure est un trait de règle.
+    private static float Broken(float x, float z, float away) =>
+        0.017f * Smooth(0.46f, 0.7f, VilleCpuNoise.Value(x / 0.062f, z / 0.062f, 371u)) * (1f - Smooth(0.004f, 0.03f, away - (0.03f * Noise(x, z, 0.19f, 372u))));
 
     // ------------------------------------------------------------------------------------------------------------
     // Outils.
@@ -448,7 +456,7 @@ internal static class VilleGroundShape
     }
 
     /// <summary>Un trou de la chaussée, prêt à être lu : contours anguleux, niveau de son eau, filet de son trop-plein.</summary>
-    private sealed class Broken
+    private sealed class Pothole
     {
         private readonly Vector2[] _rim;
         private readonly Vector2[]? _core;
@@ -457,7 +465,7 @@ internal static class VilleGroundShape
         private readonly bool _spills;
         private readonly Vector2 _from;
 
-        public Broken(VilleHole hole)
+        public Pothole(VilleHole hole)
         {
             Hole = hole;
             var size = MathF.Max(hole.Half.X, hole.Half.Y);
@@ -626,7 +634,7 @@ internal static class VilleGroundShape
                     ];
 
                     // Chaque morceau s'enfonce et penche à sa façon : son reflet se décale de celui du voisin.
-                    _pieces = [.. Enumerable.Range(0, 4).Select(k => (0.017f * Draw(20u + (uint)k) * Draw(30u + (uint)k), (new Vector2(Draw(40u + (uint)k), Draw(50u + (uint)k)) - new Vector2(0.5f)) * 0.045f))];
+                    _pieces = [.. Enumerable.Range(0, 4).Select(k => (0.015f * Draw(20u + (uint)k) * Draw(30u + (uint)k), (new Vector2(Draw(40u + (uint)k), Draw(50u + (uint)k)) - new Vector2(0.5f)) * 0.034f))];
                     break;
                 case VilleSlabState.Corner or VilleSlabState.Fallen:
                     var way = new Vector2(Draw(1u) < 0.5f ? -1f : 1f, Draw(2u) < 0.5f ? -1f : 1f);
@@ -701,14 +709,14 @@ internal static class VilleGroundShape
                 piece += beside > 0f ? 2 : 0;
             }
 
-            edge = Math.Clamp(near - (0.001f + (0.0055f * VilleCpuNoise.Value(x / 0.21f, z / 0.21f, _seed + 3u))), 0f, EdgeRange);
+            edge = Math.Clamp(near - (0.0016f + (0.0062f * VilleCpuNoise.Value(x / 0.21f, z / 0.21f, _seed + 3u))), 0f, EdgeRange);
             var (drop, tilt) = _pieces[piece];
             if (_state == VilleSlabState.Fallen && piece == 1)
             {
                 return (drop + (0.012f * Noise(x, z, 0.07f, _seed + 4u))) * Smooth(0f, 0.012f, near);
             }
 
-            return depth + MathF.Max(drop + Vector2.Dot(tilt, u), 0f);
+            return MathF.Max(depth + MathF.Max(drop + Vector2.Dot(tilt, u), 0f), Broken(x, z, near));
         }
 
         private static (Vector2 Normal, float Offset) Line(float angle, float offset) => (new Vector2(MathF.Cos(angle), MathF.Sin(angle)), offset);
@@ -750,7 +758,7 @@ internal static class VilleGroundShape
     /// <summary>Ce qui touche chaque mètre de rue : un point ne regarde que ses voisins.</summary>
     private static class Rows
     {
-        public static readonly Broken[][] Holes = By(VilleGroundDamage.Holes.Where(hole => hole.Kind == VilleHoleKind.Road).Select(hole => new Broken(hole)), hole => hole.Span);
+        public static readonly Pothole[][] Holes = By(VilleGroundDamage.Holes.Where(hole => hole.Kind == VilleHoleKind.Road).Select(hole => new Pothole(hole)), hole => hole.Span);
 
         public static readonly VilleMaterialPatch[][] Patches = By(VilleMaterialBake.Patches, patch => (patch.ZMin, patch.ZMax));
 

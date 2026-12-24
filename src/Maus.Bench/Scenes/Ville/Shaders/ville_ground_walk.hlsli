@@ -130,11 +130,12 @@ VilleMaterial MatSidewalk(float3 world, float time, float warmth)
 
     // Au bord d'un vide, plus de joint : l'arête cassée du béton, claire, au-dessus de l'eau.
     float arris = hit.Water > -0.5 ? smoothstep(-0.006, -0.012, hit.Water) : 0.0;
-    joint *= 1.0 - 0.85 * arris;
+    joint *= state == WALK_MISSING || filled ? 0.0 : 1.0 - 0.85 * arris;
     albedo *= 1.0 + 0.7 * arris * whole * (1.0 - smoothstep(0.003, 0.016, inset));
     float chip = MatConcreteAt(p / 0.41 + r.xy, 1.0 / 0.41).b;
     chip = saturate(1.0 - inset / max(lerp(0.012, 0.034, step(0.6, r.y)) * smoothstep(0.35, 0.7, chip), 1e-4)) * smoothstep(0.42, 0.62, chip) * whole * (fresh || plug ? 0.0 : 1.0);
-    float crack = MatLine(hit.Edge, 0.0024) * whole;
+    // La marche entre deux morceaux montre la tranche du béton : noire elle aussi, elle avait l'air d'un bâton posé sur la dalle.
+    float crack = MatLine(hit.Edge, 0.003) * whole * (1.0 - 0.75 * wall);
     albedo *= lerp(1.0, 1.3, chip * (1.0 - joint));
     albedo = lerp(albedo, 0.012, max(joint, crack * 0.9));
 
