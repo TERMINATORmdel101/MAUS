@@ -522,7 +522,9 @@ internal sealed class VilleBuildingParts
         // Façade avant : un panneau avec l'ouverture du ventilateur, à droite le coffret.
         var c = new Vector3(-0.085f, h / 2f, d);
         const float r = 0.235f;
-        b.Disc(c + new Vector3(0f, 0f, -0.012f), Vector3.UnitZ, r, 18, VilleMat.Void);
+
+        // Le fond noir déborde de l'ouverture : de biais, on voyait la fenêtre allumée par la fente.
+        b.Disc(c + new Vector3(0f, 0f, -0.012f), Vector3.UnitZ, r + 0.04f, 18, VilleMat.Void);
         b.Ring(c, Vector3.UnitZ, r + 0.012f, 0.012f, 18, VilleMat.Trim);
         b.Ring(c, Vector3.UnitZ, r * 0.66f, 0.004f, 14, VilleMat.Galvanized);
         b.Ring(c, Vector3.UnitZ, r * 0.34f, 0.004f, 10, VilleMat.Galvanized);
@@ -543,7 +545,7 @@ internal sealed class VilleBuildingParts
             var (s0, c0) = MathF.SinCos(MathF.Tau * k / arcs);
             var (s1, c1) = MathF.SinCos(MathF.Tau * (k + 1) / arcs);
             var corner = c + new Vector3(MathF.Sign(c0 + c1) * (r + 0.024f), MathF.Sign(s0 + s1) * (r + 0.024f), 0f);
-            b.Triangle(corner, c + (new Vector3(c0, s0, 0f) * (r + 0.022f)), c + (new Vector3(c1, s1, 0f) * (r + 0.022f)), Vector3.UnitZ, VilleMat.Trim);
+            b.Triangle(corner, c + (new Vector3(c0, s0, 0f) * (r + 0.024f)), c + (new Vector3(c1, s1, 0f) * (r + 0.024f)), Vector3.UnitZ, VilleMat.Trim);
         }
 
         // Pieds et cornière du support.
