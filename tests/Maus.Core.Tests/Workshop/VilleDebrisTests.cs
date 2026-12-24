@@ -36,10 +36,11 @@ public class VilleDebrisTests
         Assert.InRange(light.Pieces.Count, 80, normal.Pieces.Count / 3);
         Assert.True(light.Vertices(0) * 4 < normal.Vertices(0), $"{light.Vertices(0)} sommets en mode léger, {normal.Vertices(0)} sinon");
 
-        // Ce qui fait la rue reste : les sacs-poubelle, les cartons, la palette.
-        foreach (var shape in new[] { "sac-poubelle", "carton aplati", "cartons adossés", "palette" })
+        // Ce qui est posé à la main reste, même si un trou ou un meuble a pris sa place : il va juste à côté.
+        foreach (var shape in new[] { "sac-poubelle", "carton aplati", "carton éventré", "cartons adossés", "palette", "planche", "parapluie", "journal", "feuille", "bouteille cassée", "éclats de verre" })
         {
             Assert.Contains(light.Pieces, piece => piece.Shape == shape);
+            Assert.Contains(normal.Pieces, piece => piece.Shape == shape);
         }
     }
 
@@ -122,6 +123,37 @@ public class VilleDebrisTests
                 Assert.True(inside, $"{Name(piece)} : sommet en {p}");
             }
         }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Nothing_lies_over_a_hole(bool light)
+    {
+        var holes = VilleGroundDamage.Holes.Where(hole => !VilleDebrisGround.IsChip(hole)).ToArray();
+        Assert.NotEmpty(holes);
+        foreach (var piece in Of(light).Pieces)
+        {
+            Assert.False(holes.Any(hole => VilleDebrisGround.HoleDistance(hole, piece.Center) < 1f), $"{Name(piece)} : au-dessus d'un trou");
+        }
+    }
+
+    [Fact]
+    public void A_missing_slab_is_square_and_a_pothole_round()
+    {
+        var pothole = new VilleHole(new Vector2(1f, 20f), new Vector2(0.6f, 0.4f), 0.5f, 0.05f, 1u, VilleHoleKind.Road);
+        var slab = pothole with { Kind = VilleHoleKind.Slab };
+        for (var k = 0; k < 16; k++)
+        {
+            var angle = MathF.Tau * k / 16f;
+            Assert.Equal(1.2f, VilleDebrisGround.HoleDistance(pothole, VilleDebrisGround.HoleRim(pothole, angle, 1.2f)), 1e-4f);
+            Assert.Equal(1.2f, VilleDebrisGround.HoleDistance(slab, VilleDebrisGround.HoleRim(slab, angle, 1.2f)), 1e-4f);
+        }
+
+        // Le coin d'une dalle manquante est encore du vide ; à la même place, un nid-de-poule est fini.
+        var corner = slab.Center + Vector2.Transform(slab.Half * 0.9f, Matrix3x2.CreateRotation(slab.Turn));
+        Assert.True(VilleDebrisGround.HoleDistance(slab, corner) < 1f);
+        Assert.True(VilleDebrisGround.HoleDistance(pothole, corner) > 1f);
     }
 
     [Theory]

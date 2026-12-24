@@ -263,16 +263,31 @@ internal sealed class VilleDebrisGround
             }
         }
 
-        return !VilleGroundDamage.Holes.Any(hole => HoleDistance(hole, center) < 1.04f + (rim ? 0f : radius / MathF.Min(hole.Half.X, hole.Half.Y)));
+        // Une feuille couvre un éclat ; rien ne se pose au-dessus d'un vrai trou.
+        return !VilleGroundDamage.Holes.Any(hole => !(thin && IsChip(hole)) && HoleDistance(hole, center) < 1.04f + (rim ? 0f : radius / MathF.Min(hole.Half.X, hole.Half.Y)));
     }
 
-    /// <summary>Place d'un point par rapport au bord d'un trou : 0 au centre, 1 au bord.</summary>
+    /// <summary>Un éclat grand comme la main, pas un trou.</summary>
+    public static bool IsChip(in VilleHole hole) => MathF.Max(hole.Half.X, hole.Half.Y) < 0.15f;
+
+    /// <summary>Place d'un point par rapport au bord d'un trou : 0 au centre, 1 au bord. Une dalle manquante est carrée.</summary>
     public static float HoleDistance(in VilleHole hole, Vector2 p)
     {
         var d = p - hole.Center;
         var (sin, cos) = MathF.SinCos(hole.Turn);
-        return new Vector2(((d.X * cos) + (d.Y * sin)) / hole.Half.X, ((d.Y * cos) - (d.X * sin)) / hole.Half.Y).Length();
+        return Reach(hole, new Vector2(((d.X * cos) + (d.Y * sin)) / hole.Half.X, ((d.Y * cos) - (d.X * sin)) / hole.Half.Y));
     }
+
+    /// <summary>Le point du bord d'un trou dans la direction <paramref name="angle"/>, éloigné du centre de <paramref name="reach"/> fois.</summary>
+    public static Vector2 HoleRim(in VilleHole hole, float angle, float reach)
+    {
+        var way = new Vector2(MathF.Cos(angle), MathF.Sin(angle));
+        var p = way * hole.Half * (reach / Reach(hole, way));
+        var (sin, cos) = MathF.SinCos(hole.Turn);
+        return hole.Center + new Vector2((p.X * cos) - (p.Y * sin), (p.X * sin) + (p.Y * cos));
+    }
+
+    private static float Reach(in VilleHole hole, Vector2 q) => hole.Kind == VilleHoleKind.Slab ? MathF.Max(MathF.Abs(q.X), MathF.Abs(q.Y)) : q.Length();
 
     private void AddBox(float x0, float x1, float z0, float z1) =>
         _blocks.Add(new Block(new Vector2((x0 + x1) / 2f, (z0 + z1) / 2f), Vector2.UnitX, new Vector2((x1 - x0) / 2f, (z1 - z0) / 2f), true));
@@ -404,6 +419,9 @@ internal sealed class VilleDebrisPlacer
     private sealed record Model(string Name, int Kind, bool Solid, Vector3[] Points, Vector3[] Hull, Vector3 Middle);
 
     private readonly record struct Look(Vector3 Tint, int Style, int Draw);
+
+    // Une forme tournée et à sa taille, avec sa boîte, avant de savoir où elle ira.
+    private readonly record struct Pose(Model Model, Look Look, Quaternion Turn, float Scale, Vector3 Min, Vector3 Max);
 
     private readonly record struct Pending(Model Model, VilleInstance Instance, Vector3 Min, Vector3 Max);
 
@@ -642,8 +660,9 @@ internal sealed class VilleDebrisPlacer
     /// <summary>La ruelle : sacs contre la benne, palette et planches, cartons, verre cassé, et ce que l'eau pousse le long des murs.</summary>
     private void Alley()
     {
-        const float south = VilleAlley.ZMin + 0.02f;
-        const float north = VilleAlley.ZMax - 0.02f;
+        // Les murs ont des pans en avancée de cinq centimètres, et l'entrée est en pente : rien contre l'enduit, rien avant dix mètres.
+        const float south = VilleAlley.ZMin + 0.07f;
+        const float north = VilleAlley.ZMax - 0.07f;
         var r = Draws(1200u);
         Pile(new Vector2(25.95f, 119.35f), new Vector2(0.9f, 0f), 5, r);
         Pile(new Vector2(29.0f, 119.4f), new Vector2(-0.9f, 0f), 3, r);
@@ -664,7 +683,7 @@ internal sealed class VilleDebrisPlacer
         Drop(_glass, new Vector2(12.4f, 119.3f), r, Lying(r), 1f, keep: true);
         for (var k = 0; k < 34; k++)
         {
-            var x = 8.4f + (22.2f * r.NextSingle());
+            var x = 10.1f + (20.5f * r.NextSingle());
             var low = r.NextSingle() < 0.5f;
             var off = 0.08f + (0.42f * r.NextSingle() * r.NextSingle());
             var at = new Vector2(x, low ? south + off : north - off);
@@ -688,24 +707,19 @@ internal sealed class VilleDebrisPlacer
             var road = hole.Kind == VilleHoleKind.Road;
             var size = MathF.Max(hole.Half.X, hole.Half.Y);
 
-            // Un éclat grand comme la main ne laisse que des grains ; un grand trou, une poignée de morceaux et pas un tas.
-            var small = size < 0.15f;
+            // Un éclat ne laisse que des grains ; un grand trou, une poignée de morceaux et pas un tas.
+            var small = VilleDebrisGround.IsChip(hole);
             var lumps = small ? 0 : 2 + (int)(MathF.Min(size, 0.62f) * 11f * (0.5f + r.NextSingle()));
             for (var k = 0; k < lumps; k++)
             {
-                var a = r.NextSingle() * MathF.Tau;
-                var reach = 1.1f + (0.7f * r.NextSingle() * r.NextSingle());
-                var (sin, cos) = MathF.SinCos(hole.Turn);
-                var p = new Vector2(MathF.Cos(a) * hole.Half.X, MathF.Sin(a) * hole.Half.Y) * reach;
-                var at = hole.Center + new Vector2((p.X * cos) - (p.Y * sin), (p.X * sin) + (p.Y * cos));
+                var at = VilleDebrisGround.HoleRim(hole, r.NextSingle() * MathF.Tau, 1.1f + (0.7f * r.NextSingle() * r.NextSingle()));
                 var scale = 0.18f + (0.62f * r.NextSingle() * r.NextSingle());
                 Drop(road ? _lump : _slab, at, r, Tumbled(r), scale, rim: true);
             }
 
             if (r.NextSingle() < (small ? 0.3f : 0.8f))
             {
-                var a = r.NextSingle() * MathF.Tau;
-                Drop(road ? _grit : _sand, hole.Center + (new Vector2(MathF.Cos(a), MathF.Sin(a)) * size * 1.15f), r, Quaternion.Identity, 0.8f + (0.4f * r.NextSingle()), rim: true);
+                Drop(road ? _grit : _sand, VilleDebrisGround.HoleRim(hole, r.NextSingle() * MathF.Tau, 1.2f), r, Quaternion.Identity, 0.8f + (0.4f * r.NextSingle()), rim: true);
             }
         }
     }
@@ -887,8 +901,8 @@ internal sealed class VilleDebrisPlacer
 
     /// <summary>
     /// Pose une pièce ou renonce. Le modèle le moins vu alentour l'emporte ; un volume bascule jusqu'à son repos ; puis tout ce qui gênerait est
-    /// vérifié. keep : gardée en mode léger ; wall : l'origine de la forme est au mur ; squeeze : peut s'écraser contre ses voisines ; onTop :
-    /// posée sur les volumes déjà là.
+    /// vérifié. keep : choisie, donc gardée en mode léger, et posée à côté si un trou ou un meuble a pris sa place ; wall : l'origine de la forme
+    /// est au mur ; squeeze : peut s'écraser contre ses voisines ; onTop : posée sur les volumes déjà là.
     /// </summary>
     private bool Drop(Model[] models, Vector2 at, Random r, Quaternion turn, float scale, bool keep = false, bool wall = false, bool rim = false, bool squeeze = false, float? yaw = null, float tilt = 0f, bool onTop = false, float hug = 0f)
     {
@@ -915,6 +929,33 @@ internal sealed class VilleDebrisPlacer
             min = Vector3.Min(min, q);
             max = Vector3.Max(max, q);
         }
+
+        var pose = new Pose(model, look, turn, scale, min, max);
+        return (keep && !squeeze ? Nearby(at, wall) : [at]).Any(spot => Settle(pose, spot, wall, rim, squeeze, onTop, hug));
+    }
+
+    // Les places à essayer autour de celle qu'on voulait : en cercles jusqu'à un mètre, ou le long du mur de la ruelle.
+    private static IEnumerable<Vector2> Nearby(Vector2 at, bool wall)
+    {
+        yield return at;
+        for (var k = 1; k <= 40; k++)
+        {
+            if (!wall)
+            {
+                var (sin, cos) = MathF.SinCos(MathF.Tau * k * 0.382f);
+                yield return at + (new Vector2(cos, sin) * (0.16f * MathF.Sqrt(k)));
+            }
+            else if (VilleDebrisGround.IsAlley(at.X, at.Y))
+            {
+                yield return at + new Vector2(0.06f * (k % 2 == 0 ? k : -k), 0f);
+            }
+        }
+    }
+
+    // Une pièce tournée, à cette place : posée si rien ne gêne.
+    private bool Settle(in Pose pose, Vector2 at, bool wall, bool rim, bool squeeze, bool onTop, float hug)
+    {
+        var (model, look, turn, scale, min, max) = pose;
 
         // Au milieu de sa place, ou l'origine contre le mur.
         var shift = wall ? Vector2.Zero : new Vector2((min.X + max.X) / 2f, (min.Z + max.Z) / 2f);
