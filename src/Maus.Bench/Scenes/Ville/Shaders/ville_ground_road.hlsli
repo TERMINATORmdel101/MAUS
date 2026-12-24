@@ -268,4 +268,10 @@ VilleMaterial MatAsphaltPainted(float3 world, float time, float4 paint, float2 c
     return m;
 }
 
+// La même chaussée, sans marquage ni caniveau.
+VilleMaterial MatAsphalt(float3 world, float time)
+{
+    return MatAsphaltPainted(world, time, 0.0, float2(-1.0, 0.0), 0.0);
+}
+
 #endif
