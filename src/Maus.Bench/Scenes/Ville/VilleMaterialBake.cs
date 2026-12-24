@@ -15,20 +15,12 @@ internal static class VilleMaterialBake
 
     public const float ConcreteTile = 3f;
 
-    /// <summary>16 briques de 22,5 cm, 48 rangs de 7,5 cm : joints compris.</summary>
-    public const float BrickTile = 3.6f;
-
-    public const float RustTile = 1.5f;
-
     public const float CrackTile = 12f;
 
     /// <summary>La rue n'a qu'une seule image, qui ne se répète pas le long de z.</summary>
     public const float StreetWidth = 16f;
 
     public const float StreetLength = VilleLayout.StreetEnd - VilleLayout.StreetStart;
-
-    private const int BrickColumns = 16;
-    private const int BrickCourses = 48;
 
     /// <summary>Distance couverte par les images de fissures : 0 à cette distance, 1 sur la fissure (mètres).</summary>
     private const float CrackRange = 0.06f;
@@ -93,78 +85,6 @@ internal static class VilleMaterialBake
         });
 
         return Pack(height, stain, size, size, ConcreteTile / size, ConcreteTile / size, 0.0012f, 0.8f);
-    }
-
-    /// <summary>Briques en appareil courant : RG = normale, B = hauteur (joints sous 0,45), A = teinte propre à chaque brique.</summary>
-    public static byte[] Brick(int size)
-    {
-        var height = new float[size * size];
-        var tint = new float[size * size];
-        Parallel.For(0, size, y =>
-        {
-            for (var x = 0; x < size; x++)
-            {
-                var u = x / (float)size;
-                var v = y / (float)size;
-                var rowPosition = v * BrickCourses;
-                var course = (int)MathF.Floor(rowPosition);
-                var columnPosition = (u * BrickColumns) + ((course & 1) * 0.5f);
-                var column = (int)MathF.Floor(columnPosition);
-                var wrapped = ((column % BrickColumns) + BrickColumns) % BrickColumns;
-                var id = (uint)((course * BrickColumns) + wrapped + 1);
-
-                // Chaque brique a sa taille, sa place et son relief, à quelques millimètres près.
-                var localX = ((columnPosition - column - 0.5f) * 0.225f) - ((Random01(id, 1u) - 0.5f) * 0.003f);
-                var localY = ((rowPosition - course - 0.5f) * 0.075f) - ((Random01(id, 2u) - 0.5f) * 0.0024f);
-                var halfX = 0.1065f + (Random01(id, 3u) * 0.002f);
-                var halfY = 0.0315f + (Random01(id, 4u) * 0.0015f);
-                var dx = MathF.Abs(localX) - halfX + 0.003f;
-                var dy = MathF.Abs(localY) - halfY + 0.003f;
-                var outside = MathF.Sqrt((MathF.Max(dx, 0f) * MathF.Max(dx, 0f)) + (MathF.Max(dy, 0f) * MathF.Max(dy, 0f)));
-                var distance = outside + MathF.Min(MathF.Max(dx, dy), 0f) - 0.003f;
-
-                // Arêtes écornées, davantage sur certaines briques.
-                var chipped = Random01(id, 5u) > 0.82f ? 0.014f : 0.005f;
-                distance += (Fbm(u, v, 96, 96, 3, 31u) - 0.5f) * chipped;
-                var mask = SmoothStep(0.0026f, -0.0026f, distance);
-
-                var surface = 0.70f + (0.10f * Random01(id, 6u)) + ((Fbm(u, v, 48, 48, 5, 32u) - 0.5f) * 0.26f);
-                var rounded = SmoothStep(0f, -0.009f, distance);
-                var brickHeight = surface * (0.86f + (0.14f * rounded));
-                var mortarHeight = 0.30f + ((Value(u * 384f, v * 384f, 384, 384, 33u) - 0.5f) * 0.14f);
-                height[(y * size) + x] = Math.Clamp(mortarHeight + ((brickHeight - mortarHeight) * mask), 0f, 1f);
-                tint[(y * size) + x] = Math.Clamp((Random01(id, 7u) * 0.72f) + ((Fbm(u, v, 24, 24, 3, 34u) - 0.5f) * 0.5f) + 0.14f, 0f, 1f);
-            }
-        });
-
-        return Pack(height, tint, size, size, BrickTile / size, BrickTile / size, 0.008f, 0.7f);
-    }
-
-    /// <summary>Rouille : RG = normale, B = hauteur des écailles, A = ordre d'apparition (plus c'est haut, plus tôt ça rouille).</summary>
-    public static byte[] Rust(int size)
-    {
-        var height = new float[size * size];
-        var order = new float[size * size];
-        Parallel.For(0, size, y =>
-        {
-            for (var x = 0; x < size; x++)
-            {
-                var u = x / (float)size;
-                var v = y / (float)size;
-                var warpU = Wrap01(u + ((Fbm(u, v, 5, 5, 3, 41u) - 0.5f) * 0.1f));
-                var warpV = Wrap01(v + ((Fbm(u, v, 5, 5, 3, 42u) - 0.5f) * 0.1f));
-                var blotch = Fbm(warpU, warpV, 6, 6, 7, 43u);
-                Worley(u * 120f, v * 120f, 120, 120, 44u, out var f1, out var f2, out var id);
-                var scale = SmoothStep(0.02f, 0.24f, f2 - f1) * (0.45f + (0.55f * Random01(id, 6u)));
-                Worley(u * 300f, v * 300f, 300, 300, 45u, out var g1, out _, out var pitId);
-                var pit = Random01(pitId, 7u) > 0.6f ? SmoothStep(0.34f, 0.05f, g1) : 0f;
-                var grain = Fbm(u, v, 96, 96, 3, 46u);
-                height[(y * size) + x] = Math.Clamp((scale * 0.55f) + ((grain - 0.5f) * 0.8f) + 0.25f - (pit * 0.3f), 0f, 1f);
-                order[(y * size) + x] = SmoothStep(0.30f, 0.70f, blotch + ((grain - 0.5f) * 0.2f));
-            }
-        });
-
-        return Pack(height, order, size, size, RustTile / size, RustTile / size, 0.0015f, 0.9f);
     }
 
     /// <summary>

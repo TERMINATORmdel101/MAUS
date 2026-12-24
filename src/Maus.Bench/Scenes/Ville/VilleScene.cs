@@ -30,6 +30,8 @@ internal sealed class VilleScene : BenchScene
 
     public override bool HasOverlay => true;
 
+    public override IReadOnlyList<string> Files => VilleScans.Files;
+
     /// <summary>
     /// Capture seulement : chaque image attend le pas exact du processeur. Jamais pendant une mesure, où le rendu n'attend rien.
     /// MAUS_VILLE_SANS=attente l'enlève pour le chronomètre : les images ne sont alors plus reproductibles.

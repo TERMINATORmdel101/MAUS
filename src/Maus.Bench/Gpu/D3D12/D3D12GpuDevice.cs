@@ -173,10 +173,10 @@ internal sealed unsafe class D3D12GpuDevice : IGpuDevice
 
     public ITexture CreateTexture(TextureDesc desc) => new D3D12Texture(this, desc);
 
-    public void UploadTexture(ITexture texture, int mip, ReadOnlySpan<byte> data, int rowPitch)
+    public void UploadTexture(ITexture texture, int mip, ReadOnlySpan<byte> data, int rowPitch, int slice = 0)
     {
         var t = (D3D12Texture)texture;
-        var subresource = (uint)t.Subresource(mip, 0);
+        var subresource = (uint)t.Subresource(mip, slice);
         Span<PlacedSubresourceFootPrint> layouts = stackalloc PlacedSubresourceFootPrint[1];
         Span<uint> rows = stackalloc uint[1];
         Span<ulong> rowSizes = stackalloc ulong[1];

@@ -43,9 +43,12 @@ public enum TextureKind
 {
     Texture2D,
     TextureCube,
+
+    /// <summary>Plusieurs images de même taille dans un seul emplacement ; le shader en choisit une par son numéro.</summary>
+    Texture2DArray,
 }
 
-/// <summary>Description d'une texture : 2D ou cube (6 faces).</summary>
+/// <summary>Description d'une texture : 2D, cube (6 faces) ou tableau d'images.</summary>
 public sealed record TextureDesc(
     TextureKind Kind,
     int Width,
@@ -55,6 +58,12 @@ public sealed record TextureDesc(
     TextureUsage Usage,
     string Name)
 {
+    /// <summary>Nombre d'images d'un <see cref="TextureKind.Texture2DArray"/>.</summary>
+    public int Layers { get; init; } = 1;
+
+    /// <summary>Nombre d'images rangées dans la texture : les six faces d'un cube, les images d'un tableau, ou une seule.</summary>
+    public int Slices => Kind == TextureKind.TextureCube ? 6 : Layers;
+
     public static TextureDesc Target(int width, int height, PixelFormat format, string name, int mips = 1) =>
         new(TextureKind.Texture2D, width, height, mips, format, TextureUsage.Sampled | TextureUsage.RenderTarget, name);
 
@@ -66,6 +75,10 @@ public sealed record TextureDesc(
 
     public static TextureDesc Cube(int size, int mips, PixelFormat format, string name, bool renderTarget = true) =>
         new(TextureKind.TextureCube, size, size, mips, format, TextureUsage.Sampled | (renderTarget ? TextureUsage.RenderTarget : 0), name);
+
+    /// <summary>Tableau de <paramref name="layers"/> images carrées, lu par les shaders.</summary>
+    public static TextureDesc Array(int size, int layers, int mips, PixelFormat format, string name) =>
+        new(TextureKind.Texture2DArray, size, size, mips, format, TextureUsage.Sampled, name) { Layers = layers };
 
     /// <summary>Taille d'un niveau de détail.</summary>
     public int MipWidth(int mip) => Math.Max(1, Width >> mip);

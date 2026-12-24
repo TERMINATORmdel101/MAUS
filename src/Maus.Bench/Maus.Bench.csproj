@@ -59,6 +59,7 @@
   <ItemGroup>
     <None Include="Assets\PolyHaven\**\*" Link="Assets\PolyHaven\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" SceneFile="true" />
     <None Include="Scenes\Terre\Assets\*" Link="Assets\Terre\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" SceneFile="true" />
+    <None Include="Scenes\Ville\Assets\*" Link="Assets\Ville\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" SceneFile="true" />
     <None Include="Scenes\Montagne\Assets\*" Link="Assets\Montagne\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" SceneFile="true" />
   </ItemGroup>
 
