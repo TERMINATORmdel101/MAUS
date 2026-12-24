@@ -57,7 +57,7 @@ internal static class ShaderManifest
         .. Both("ville_signs.hlsl", "vs_5_0", "KitVS", "KitShadowVS", "HaloVS"),
         .. Both("ville_signs.hlsl", "ps_5_0", "OpaquePS", "MirrorPS", "HaloPS"),
         .. Both("ville_alley.hlsl", "vs_5_0", "KitVS", "KitShadowVS"),
-        .. Both("ville_alley.hlsl", "ps_5_0", "OpaquePS", "GroundPS", "MirrorPS"),
+        .. Both("ville_alley.hlsl", "ps_5_0", "OpaquePS", "GroundPS", "MirrorPS", "BackingPS", "BackingMirrorPS"),
         .. Light("ville_alley.hlsl", "ps_5_0", "ResolvePS"),
         .. Both("ville_mirror.hlsl", "ps_5_0", "FirstDownPS", "DownPS"),
         .. Both("ville_water.hlsl", "ps_5_0", "CopyPS", "DownPS"),

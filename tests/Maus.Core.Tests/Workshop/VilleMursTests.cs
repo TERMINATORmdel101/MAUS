@@ -226,10 +226,40 @@ public class VilleMursTests
         Assert.All(VilleAlley.Clutter, box => Assert.True(box.Min.X >= 8f && box.Max.X <= VilleAlley.XEnd && box.Min.Z >= VilleAlley.ZMin - 0.01f && box.Max.Z <= VilleAlley.ZMax + 0.01f, $"{box}"));
 
         // Sous y = 0, l'image du sol le verrait ; hors de la boîte de son groupe, une pièce disparaîtrait au bord de l'image.
-        var cache = new Dictionary<(int, int), Vector3[]>();
-        foreach (var (kind, group, instance) in kit.Pending())
+        foreach (var (group, world) in Corners(kit))
         {
             var (min, max) = kit.GroupBounds(group);
+            Assert.True(world.Y > -0.005f, $"sous le sol : {world}");
+            Assert.True(Vector3.Max(world, min - new Vector3(0.05f)) == world && Vector3.Min(world, max + new Vector3(0.05f)) == world, $"hors du groupe : {world}, boîte {min} à {max}");
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void The_black_planes_are_behind_all_of_the_alley_and_before_its_neighbours(bool light)
+    {
+        // Une fenêtre ou une porte derrière ces plans serait noire ; un volume voisin devant eux serait calculé pour rien.
+        const float behind = VilleAlleyBacking.Depth;
+        Assert.InRange(behind, 0.25f, VilleBuildings.AlleyInset);
+        foreach (var (_, world) in Corners(VilleAlley.Build(light).Kit).Where(c => c.World.X > VilleLayout.FacadeX + behind && c.World.Y < VilleAlley.WallsTop))
+        {
+            Assert.True(world.X < VilleAlley.XEnd + behind && world.Z > VilleAlley.ZMin - behind && world.Z < VilleAlley.ZMax + behind, $"derrière les plans noirs : {world}");
+        }
+
+        foreach (var (_, world) in Corners(VilleAlleyBacking.Build()))
+        {
+            Assert.True(world.Y <= VilleAlley.WallsTop, $"plus haut que les murs : {world}");
+            Assert.True(world.X >= VilleLayout.FacadeX + behind, $"dans la rue : {world}");
+        }
+    }
+
+    // Les sommets de toutes les pièces d'un lot, de près et de moyenne distance, à leur place dans le monde.
+    private static IEnumerable<(int Group, Vector3 World)> Corners(VilleKitBatch kit)
+    {
+        var cache = new Dictionary<(int, int), Vector3[]>();
+        foreach (var (kind, group, i) in kit.Pending())
+        {
             for (var level = 0; level < 2; level++)
             {
                 if (!cache.TryGetValue((kind, level), out var positions))
@@ -239,19 +269,11 @@ public class VilleMursTests
 
                 foreach (var p in positions)
                 {
-                    var world = new Vector3(Along(instance.AxisX, instance.AxisY, instance.AxisZ, p, 0), Along(instance.AxisX, instance.AxisY, instance.AxisZ, p, 1), Along(instance.AxisX, instance.AxisY, instance.AxisZ, p, 2));
-                    Assert.True(world.Y > -0.005f, $"sous le sol : {world}");
-                    Assert.True(Vector3.Max(world, min - new Vector3(0.05f)) == world && Vector3.Min(world, max + new Vector3(0.05f)) == world, $"hors du groupe : {world}, boîte {min} à {max}");
+                    var world = (p.X * i.AxisX) + (p.Y * i.AxisY) + (p.Z * i.AxisZ);
+                    yield return (group, new Vector3(world.X + i.AxisX.W, world.Y + i.AxisY.W, world.Z + i.AxisZ.W));
                 }
             }
         }
-
-        static float Along(Vector4 x, Vector4 y, Vector4 z, Vector3 p, int k) => k switch
-        {
-            0 => (p.X * x.X) + (p.Y * y.X) + (p.Z * z.X) + x.W,
-            1 => (p.X * x.Y) + (p.Y * y.Y) + (p.Z * z.Y) + y.W,
-            _ => (p.X * x.Z) + (p.Y * y.Z) + (p.Z * z.Z) + z.W,
-        };
     }
 
     [Fact]

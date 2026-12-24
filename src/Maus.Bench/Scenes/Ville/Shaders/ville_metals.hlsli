@@ -29,7 +29,7 @@ VilleMaterial MatMetal(float3 world, float3 n, float seed, int family, float age
     float pixel = sqrt(max(length(grad.xy) * length(grad.zw), 1e-12));
     float salt = MatSalt(seed);
     float large = MatSlide(f.P, grad, 3.1, salt).a;
-    float fine = MatSlide(f.P, grad, 0.43, salt * 1.7).a;
+    float fine = WallLite > 0.5 ? 0.5 : MatSlide(f.P, grad, 0.43, salt * 1.7).a;
     float rim = smoothstep(0.028, 0.0, edge + (fine - 0.45) * 0.035);
     float worn = saturate(age * 0.75 + (large - 0.5) * 0.7 * saturate(age * 2.0) + foot * 0.42 * saturate(age + 0.35) + rim * 0.35 * age);
 
@@ -63,7 +63,7 @@ VilleMaterial MatMetal(float3 world, float3 n, float seed, int family, float age
         float bright = smoothstep(0.004, 0.0008, edge + (fine - 0.5) * 0.008) * (1.0 - eaten) * saturate(age * 1.5) * smoothstep(2.1, 1.4, world.y);
         // Rayures couchées, à portée de main : un vélo, un cadenas, une caisse. Fraîches, elles brillent ; vieilles, elles rouillent.
         [branch]
-        if (world.y < 1.9 && pixel < 0.0045)
+        if (WallLite < 0.5 && world.y < 1.9 && pixel < 0.0045)
         {
             float scratch = smoothstep(0.67, 0.75, MatSlide(f.P, grad, float2(3.7, 0.13), salt * 2.9).a) * smoothstep(0.42, 0.6, fine) * smoothstep(1.9, 1.3, world.y) * saturate(age * 2.2) * saturate(1.5 - pixel / 0.003);
             m.Albedo = lerp(m.Albedo, lerp(0.34.xxx, oxide * 1.3, saturate(age * 1.3 - 0.2)), scratch * (1.0 - eaten) * 0.75);
@@ -119,7 +119,10 @@ VilleMaterial MatMetal(float3 world, float3 n, float seed, int family, float age
     float bump = family == METAL_PAINTED || family == METAL_BARE ? lerp(0.55, 1.25, eaten) : lerp(0.2, 1.1, eaten);
     m.Normal = MatTiltNormal(f, clamp(t.Tilt * bump, -0.9, 0.9), 1.0);
     // Une tôle n'est jamais plane : une main de large, elle ondule, et les reflets avec elle.
-    m.Normal = MatLayerNormal(m.Normal, f, MatSlide(f.P, grad, 1.7, salt).rg, 0.07);
+    if (WallLite < 0.5)
+    {
+        m.Normal = MatLayerNormal(m.Normal, f, MatSlide(f.P, grad, 1.7, salt).rg, 0.07);
+    }
 
     // Sous la pluie : la rouille boit, la peinture et le zinc perlent ; sur une face verticale, l'eau fraîche ruisselle.
     if (abs(f.N.y) < 0.35)
@@ -216,8 +219,13 @@ VilleMaterial MatShutter(float3 world, float3 n, float seed, float age, float3 p
     float2 rb = MatShutterPiece(h.B - p);
     float2 rc = MatShutterPiece(h.C - p);
     ScanTexel ta = ScanRead(SCAN_SHUTTERRUSTED, p + ra, grad);
-    ScanTexel tb = ScanRead(SCAN_SHUTTERRUSTED, p + rb, grad);
-    ScanTexel tc = ScanRead(SCAN_SHUTTERRUSTED, p + rc, grad);
+    ScanTexel tb = ta;
+    ScanTexel tc = ta;
+    if (WallLite < 0.5)
+    {
+        tb = ScanRead(SCAN_SHUTTERRUSTED, p + rb, grad);
+        tc = ScanRead(SCAN_SHUTTERRUSTED, p + rc, grad);
+    }
 
     float side = min(edge.x, 0.6);
     float worn = saturate(age * 0.8 + (large - 0.5) * 0.8 * saturate(age * 1.6) + smoothstep(0.75, 0.05, world.y) * 0.4 * saturate(age + 0.3) + smoothstep(0.35, 0.0, side) * 0.2 * age);
@@ -225,6 +233,7 @@ VilleMaterial MatShutter(float3 world, float3 n, float seed, float age, float3 p
     w /= max(w.x + w.y + w.z, 1e-6);
     float3 color = ta.Color * w.x + tb.Color * w.y + tc.Color * w.z;
     float order = dot(w, float3(ta.Order, tb.Order, tc.Order));
+    order = WallLite > 0.5 ? saturate(order + lerp(-0.34, 0.39, smoothstep(0.2, 0.85, worn))) : order;
     float2 tilt = ta.Tilt * w.x + tb.Tilt * w.y + tc.Tilt * w.z;
 
     // La photo est bleu nuit et rouille : sa peinture prend la couleur du rideau, sa rouille reste.

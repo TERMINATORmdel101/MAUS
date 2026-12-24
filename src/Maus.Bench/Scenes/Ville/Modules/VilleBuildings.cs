@@ -123,7 +123,7 @@ internal sealed class VilleBuildings : IVilleModule, IVilleOpaque, IVilleMirrore
     private const float GroundRecess = 0.95f;
 
     /// <summary>Recul du volume d'un immeuble derrière les murs de la ruelle : plus que ses baies les plus profondes.</summary>
-    private const float AlleyInset = 0.35f;
+    internal const float AlleyInset = 0.35f;
 
     private static readonly Vector3[] FrameTones =
     [
@@ -165,6 +165,7 @@ internal sealed class VilleBuildings : IVilleModule, IVilleOpaque, IVilleMirrore
     ];
 
     private VilleKitBatch? _kit;
+    private VilleAlleyBacking? _backing;
     private VilleKitPipelines? _pipelines;
     private VilleMaterialBank? _bank;
 
@@ -181,6 +182,7 @@ internal sealed class VilleBuildings : IVilleModule, IVilleOpaque, IVilleMirrore
         _pipelines = new VilleKitPipelines(load, "Ville : immeubles", "ville_buildings.hlsl");
         _kit = Build(load.Layout, load.Light, out var count, out _);
         _kit.Build(load.Device, "Ville : immeubles");
+        _backing = new VilleAlleyBacking(load);
         BuildingCount = count;
     }
 
@@ -226,6 +228,7 @@ internal sealed class VilleBuildings : IVilleModule, IVilleOpaque, IVilleMirrore
         }
 
         _pipelines?.Dispose();
+        _backing?.Dispose();
         _bank?.Dispose();
     }
 
@@ -237,6 +240,7 @@ internal sealed class VilleBuildings : IVilleModule, IVilleOpaque, IVilleMirrore
             return;
         }
 
+        _backing!.Draw(frame, camera, view);
         var cmd = frame.Commands;
         cmd.SetPipeline(pipeline);
         frame.SetModuleConstants();

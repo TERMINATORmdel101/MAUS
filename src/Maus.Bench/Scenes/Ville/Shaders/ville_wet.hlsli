@@ -3,6 +3,14 @@
 #ifndef MAUS_VILLE_WET_HLSLI
 #define MAUS_VILLE_WET_HLSLI
 
+// À 1, une matière se passe de tout ce qu'une flaque efface : relief, gouttes, filets, fentes, coulures fines. Posé par la passe de l'image
+// dans le sol, qui a autant de pixels que l'écran, et sous un rayon. Les teintes et les grandes taches ne changent pas.
+#ifdef MAUS_RAYS
+static float WallLite = 1.0;
+#else
+static float WallLite = 0.0;
+#endif
+
 // Le tirage d'un immeuble va jusqu'à un million : ajouté à une coordonnée, il ne lui laissait que quelques bits, et les taches du mur se
 // découpaient en marches. Ce sel, de 0 à 64, décale autant et garde la précision.
 float MatSalt(float seed)
@@ -77,6 +85,11 @@ float4 MatCrackGrad(float2 uv, float4 grad, float scale)
 // Gouttes sur une vitre, une tôle, une caisse : x, y = pente de l'eau ; z = masque. Elles glissent par colonnes et laissent une trace derrière elles.
 float3 MatDropLayer(float2 p, float time, float cell, float layer)
 {
+    if (WallLite > 0.5)
+    {
+        return 0.0;
+    }
+
     const float stretch = 2.6;
     // Une goutte de six pixels n'est plus ronde : sa moitié haute attrape une lampe d'un coup, et la vitre se couvre de petits carrés blancs.
     // Ses bords s'adoucissent d'un pixel, puis elle s'efface.
@@ -136,9 +149,15 @@ void MatFreshWater(inout VilleMaterial m, float3 world, float porosity)
     float3 n = m.Normal;
     float wz = n.x * n.x;
     float wx = n.z * n.z;
-    float2 riv = (MatRivuletColumns(world.z, world.y, 0.0, Time) * wz + MatRivuletColumns(world.x, world.y, 7.3, Time) * wx) / max(wz + wx, 1e-4);
+    float2 riv = float2(0.06, 0.0);
+    float edge = 0.6;
+    if (WallLite < 0.5)
+    {
+        riv = (MatRivuletColumns(world.z, world.y, 0.0, Time) * wz + MatRivuletColumns(world.x, world.y, 7.3, Time) * wx) / max(wz + wx, 1e-4);
+        edge = lerp(0.35, 0.85, ValueNoise(float3((world.x + world.z) * 2.1, 0.5, 4.0)));
+    }
+
     float3 tangent = float3(-n.z, 0.0, n.x) * rsqrt(max(n.x * n.x + n.z * n.z, 1e-4));
-    float edge = lerp(0.35, 0.85, ValueNoise(float3((world.x + world.z) * 2.1, 0.5, 4.0)));
     float foot = smoothstep(edge, edge * 0.2, world.y) * Weather.y;
 
     // Perles sur ce qui ne boit pas l'eau : de petites lentilles qui accrochent chaque lampe ; plus fines qu'un pixel, elles s'effacent.
@@ -197,22 +216,38 @@ void MatRainOnWall(inout VilleMaterial m, MatFrame f, float4 grad, float3 world,
     // Les langues d'eau, plus fines, qui se séparent et se rejoignent ; puis l'eau qui y descend par à-coups.
     float bend = (large - 0.5) * 0.35 + sin(f.P.y * 1.9 + salt) * 0.02;
     float2 q = f.P + float2(bend, 0.0);
-    float tongue = MatSlide(q, grad, float2(0.83, 5.3), salt * 0.47).a * 0.65 + MatSlide(q, grad, float2(0.31, 3.7), salt * 0.71).a * 0.35;
-    float wave = MatSlide(q + float2(0.0, Time * 0.6), grad, float2(0.33, 1.9), salt * 0.59).a;
+    bool lite = WallLite > 0.5;
+    float tongue = MatSlide(q, grad, float2(0.83, 5.3), salt * 0.47).a;
+    tongue = lite ? tongue : tongue * 0.65 + MatSlide(q, grad, float2(0.31, 3.7), salt * 0.71).a * 0.35;
     float open = 1.0 - shelter;
     float flow = smoothstep(0.5, 0.66, tongue * 0.5 + veil * 0.5);
     flow = saturate(flow * open + sheet);
+    float wave = 0.5;
+    [branch]
+    if (!lite && flow > 0.0)
+    {
+        wave = MatSlide(q + float2(0.0, Time * 0.6), grad, float2(0.33, 1.9), salt * 0.59).a;
+    }
 
     // Pied du mur : la pluie qui rebondit du trottoir le trempe jusqu'à 45 cm à 1,1 m selon l'endroit, bord irrégulier.
-    float splashTop = lerp(0.45, 1.1, MatSlide(float2(f.P.x, 0.0), grad * float4(1.0, 0.0, 1.0, 0.0), 2.7, salt * 0.21).a);
-    float splash = smoothstep(splashTop, splashTop * 0.15, world.y + (tongue - 0.5) * 0.3) * (0.7 + 0.3 * large);
+    float splash = 0.0;
+    [branch]
+    if (world.y < 1.3)
+    {
+        float splashTop = lite ? 0.78 : lerp(0.45, 1.1, MatSlide(float2(f.P.x, 0.0), grad * float4(1.0, 0.0, 1.0, 0.0), 2.7, salt * 0.21).a);
+        splash = smoothstep(splashTop, splashTop * 0.15, world.y + (tongue - 0.5) * 0.3) * (0.7 + 0.3 * large);
+    }
 
     // La trace que l'eau a laissée en descendant du haut du mur : plus sombre, plus ou moins longue selon l'endroit, jamais plus sale que le mur.
     float fromTop = top - 0.1 - f.P.y;
-    float reach = lerp(0.8, 6.0, smoothstep(0.35, 0.7, MatSlide(float2(f.P.x, 0.0), grad * float4(1.0, 0.0, 1.0, 0.0), 1.3, salt * 0.83).a));
-    float trace = saturate(1.0 - fromTop / reach) * step(0.0, fromTop) * smoothstep(0.38, 0.62, tongue);
-    float grime = saturate(trace * (0.45 + 0.55 * large) * (0.45 + dirt));
-    m.Albedo *= lerp(1.0, 0.5, grime);
+    [branch]
+    if (fromTop > 0.0 && fromTop < 6.0)
+    {
+        float reach = lite ? 3.2 : lerp(0.8, 6.0, smoothstep(0.35, 0.7, MatSlide(float2(f.P.x, 0.0), grad * float4(1.0, 0.0, 1.0, 0.0), 1.3, salt * 0.83).a));
+        float trace = saturate(1.0 - fromTop / reach) * smoothstep(0.38, 0.62, tongue);
+        m.Albedo *= lerp(1.0, 0.5, saturate(trace * (0.45 + 0.55 * large) * (0.45 + dirt)));
+    }
+
     m.Albedo *= lerp(1.0, float3(0.6, 0.58, 0.55), splash * 0.85);
     m.Albedo *= lerp(1.0, 1.18, shelter);
 
@@ -228,7 +263,7 @@ void MatRainOnWall(inout VilleMaterial m, MatFrame f, float4 grad, float3 world,
 
     // De près, sur l'émail et la peinture, de vrais filets.
     [branch]
-    if (slick * open > 0.3 && pixel < 0.005)
+    if (!lite && slick * open > 0.3 && pixel < 0.005)
     {
         float2 riv = MatRivuletColumns(f.P.x, f.P.y, salt, Time);
         float keep = slick * open * smoothstep(0.35, 0.6, veil * 0.6 + tongue * 0.4) * Weather.y;
@@ -317,6 +352,13 @@ float MatOpeningGrime(float a, float y, MatOpenings g, float seed, float top, fl
     float half0 = g.Width * 0.5 + 0.035;
 
     float grime = 0.0;
+    // Une coulure ne s'écarte pas de plus de 30 cm de son appui : la moitié d'un mur n'en a aucune à calculer.
+    [branch]
+    if (inBays <= 0.0 || abs(x) > half0 + 0.3)
+    {
+        return 0.0;
+    }
+
     float k0 = ceil((y - g.Ground - g.Sill) / g.FloorHeight);
     [unroll]
     for (int i = 0; i < 2; i++)

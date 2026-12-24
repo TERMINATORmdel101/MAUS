@@ -275,6 +275,17 @@ GBufferOut OpaquePS(KitPixel p)
     return PackMaterial(m, p.World);
 }
 
+// Les plans noirs derrière les murs (VilleAlleyBacking) : la ruelle les recouvre toujours, ils n'ont pas de matière.
+GBufferOut BackingPS(KitPixel p)
+{
+    return (GBufferOut)0;
+}
+
+float4 BackingMirrorPS(KitPixel p) : SV_Target
+{
+    return 0.0;
+}
+
 // ---------------------------------------------------------------------------------------------------------------
 // Le sol : deux rangs de dalles de ciment coulées sur place il y a longtemps, un caniveau au milieu, et tout ce qui les a défoncées.
 // ---------------------------------------------------------------------------------------------------------------
@@ -427,7 +438,7 @@ VilleMaterial AlleyGround(float3 world, float3 n, out float flood)
         float spanned = AlleyDeepest * length(drift) / max(max(lx, ly), 1e-6);
         float march = saturate((spanned - 0.5) / 0.8);
         float surface = min(depth, s.Level);
-        float steps = clamp(ceil(spanned * 1.6), 8.0, 30.0);
+        float steps = clamp(ceil(spanned), 6.0, 20.0);
         float stepDepth = AlleyDeepest / steps;
         float2 q = p;
         float d = 0.0;
@@ -445,10 +456,12 @@ VilleMaterial AlleyGround(float3 world, float3 n, out float flood)
 
         float over = saturate(before / max(before + d - surface, 1e-6));
         p = lerp(p, lerp(previous, q, over), march);
-        depth = AlleyDepth(p, s);
 
+        // Quatre lectures autour du point vu : leur moyenne est sa profondeur, leurs écarts sa pente.
         float e = max(s.Pixel, 0.002);
-        slope = float2(AlleyDepth(p + float2(e, 0.0), s) - AlleyDepth(p - float2(e, 0.0), s), AlleyDepth(p + float2(0.0, e), s) - AlleyDepth(p - float2(0.0, e), s)) / (2.0 * e);
+        float4 around = float4(AlleyDepth(p + float2(e, 0.0), s), AlleyDepth(p - float2(e, 0.0), s), AlleyDepth(p + float2(0.0, e), s), AlleyDepth(p - float2(0.0, e), s));
+        depth = dot(around, 0.25);
+        slope = (around.xz - around.yw) / (2.0 * e);
 
         // Ombre du relief : les lampes de mur sont basses, un bord de trou en jette une longue.
         float4 lamp = WallMainLight(world);
@@ -459,10 +472,10 @@ VilleMaterial AlleyGround(float3 world, float3 n, out float flood)
             toward *= min(1.0, 5.0 / max(length(toward), 1e-4));
             float blocked = 0.0;
             [loop]
-            for (float j = 1.0; j <= 8.0; j += 1.0)
+            for (float j = 1.0; j <= 5.0; j += 1.0)
             {
-                float rise = depth * j / 8.0;
-                blocked = max(blocked, saturate((depth - rise - AlleyDepth(p + toward * rise, s)) / 0.006) * (1.0 - 0.07 * j));
+                float rise = depth * j / 5.0;
+                blocked = max(blocked, saturate((depth - rise - AlleyDepth(p + toward * rise, s)) / 0.006) * (1.0 - 0.11 * j));
             }
 
             shadow = 1.0 - blocked * lamp.w * detail;

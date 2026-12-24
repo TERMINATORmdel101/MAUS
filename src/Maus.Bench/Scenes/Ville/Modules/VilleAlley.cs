@@ -29,7 +29,7 @@ internal sealed class VilleAlley : IVilleModule, IVilleOpaque, IVilleMirrored, I
     private const float Center = (ZMin + ZMax) / 2f;
 
     // Hauteur que tous les murs de la ruelle atteignent (m) : le plus bas monte à 18 m (VilleAlleyBuilder).
-    private const float WallsTop = 17.9f;
+    internal const float WallsTop = 17.9f;
 
     /// <summary>
     /// Climatiseurs sur équerres : milieu en x, hauteur du milieu, mur qui les porte (ZMin ou ZMax). La carrosserie (0,84 × 0,66 × 0,35 m)
