@@ -11,7 +11,7 @@ namespace Maus.Bench.Scenes.Ville;
 /// Ni voiture, ni personnage, ni déchet : la vie de la rue vient des feux lointains (VilleTraffic). Tout est tiré du plan commun : même rue à chaque lancement. Les textes
 /// (prix, menus, lanternes) sont de vrais signes, peints d'après une carte faite au chargement (<see cref="Labels"/>).
 /// </summary>
-internal sealed class VilleProps : IVilleModule, IVilleOpaque, IVilleMirrored, IVilleShadowCaster
+internal sealed class VilleProps : IVilleModule, IVilleOpaque, IVilleMirrored, IVilleShadowCaster, IVilleTraced
 {
     private const float Chunk = 24f;
 
@@ -37,6 +37,8 @@ internal sealed class VilleProps : IVilleModule, IVilleOpaque, IVilleMirrored, I
     internal static IReadOnlyList<VilleGroundPiece> Ground { get; } = GroundPieces(new Random(Seed));
 
     public string Name => "mobilier";
+
+    public IEnumerable<VilleKitBatch> TracedBatches => _kit is null ? [] : [_kit];
 
     public void Load(VilleLoad load)
     {
@@ -145,7 +147,7 @@ internal sealed class VilleProps : IVilleModule, IVilleOpaque, IVilleMirrored, I
     /// Dessins de la matière RoadSign, dans Params.z : mêmes numéros que Paint* de ville_props.hlsl. Sur les autres pièces, Params.w entre 0 et 1
     /// est la part d'autocollants qu'elles portent, et Params.z leur rayon si elles sont rondes.
     /// </summary>
-    private static class Face
+    internal static class Face
     {
         public const float Speed = 1f;
         public const float Hours = 2f;

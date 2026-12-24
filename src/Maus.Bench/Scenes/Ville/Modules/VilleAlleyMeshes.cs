@@ -874,7 +874,7 @@ internal static class VilleAlleyMeshes
 
         b.Tube(new(0f, height - 0.06f, 0f), new(0f, height, 0f), r + 0.012f, r + 0.012f, sides, VilleMat.Iron, caps: true);
         b.Tube(new(0f, 0.2f, 0f), new(0f, 0.225f, 0f), r + 0.008f, r + 0.008f, sides, VilleMat.Iron, caps: true);
-        var bend = new[] { new Vector3(0f, 0.17f, 0f), new Vector3(0f, 0.12f, 0.012f), new Vector3(0f, 0.08f, 0.045f), new Vector3(0f, 0.058f, 0.1f), new Vector3(0f, 0.05f, 0.15f) };
+        var bend = new[] { new Vector3(0f, 0.17f, 0f), new Vector3(0f, 0.12f, 0.012f), new Vector3(0f, 0.086f, 0.045f), new Vector3(0f, 0.071f, 0.1f), new Vector3(0f, 0.065f, 0.15f) };
         for (var k = 0; k + 1 < bend.Length; k++)
         {
             b.Tube(bend[k], bend[k + 1], r, r, sides, VilleMat.Iron);

@@ -105,7 +105,7 @@ internal readonly record struct VilleFacadeFrame(Vector3 Origin, Vector3 Along, 
 /// Tout est tiré du plan commun, sans fichier repris : même ville à chaque lancement. Trois niveaux de détail par immeuble ; au loin,
 /// la façade est une boîte peinte par le shader, avec les mêmes fenêtres allumées que de près.
 /// </summary>
-internal sealed class VilleBuildings : IVilleModule, IVilleOpaque, IVilleMirrored, IVilleShadowCaster
+internal sealed class VilleBuildings : IVilleModule, IVilleOpaque, IVilleMirrored, IVilleShadowCaster, IVilleTraced
 {
     /// <summary>Jusqu'où un immeuble garde ses pièces de près (mètres).</summary>
     public const float NearDistance = 48f;
@@ -170,6 +170,8 @@ internal sealed class VilleBuildings : IVilleModule, IVilleOpaque, IVilleMirrore
 
     public string Name => "immeubles";
 
+    public IEnumerable<VilleKitBatch> TracedBatches => _kit is null ? [] : [_kit];
+
     /// <summary>Nombre d'immeubles détaillés (rue et rues transversales), pour les tests et les notes.</summary>
     public int BuildingCount { get; private set; }
 
@@ -194,6 +196,15 @@ internal sealed class VilleBuildings : IVilleModule, IVilleOpaque, IVilleMirrore
         city.Volumes();
         buildings = city.Count;
         return kit;
+    }
+
+    /// <summary>Les murs choisis le long de la rue, dans l'ordre : (côté, début, fin, recette).</summary>
+    internal static IReadOnlyList<(float Side, float ZMin, float ZMax, VilleWallRecipe Wall)> StreetWalls(VilleLayout layout)
+    {
+        var kit = new VilleKitBatch(NearDistance, MidDistance);
+        var city = new Builder(kit, new VilleBuildingParts(kit, true), layout, true);
+        city.StreetLots();
+        return city.Walls;
     }
 
     public void DrawOpaque(VilleFrame frame) => Draw(frame, _pipelines!.Opaque, frame.Constants, VilleKitView.Camera);
@@ -888,9 +899,23 @@ internal sealed class VilleBuildings : IVilleModule, IVilleOpaque, IVilleMirrore
                 kit.Add(parts.Detail, group, f.Box(shop.U0, shop.U1, y - 0.03f, y + 0.03f, glassD - 0.02f, glassD + 0.05f, wall, frameTrim, trim));
             }
 
-            // Barre de la porte vitrée, dans la première vitre.
-            var bar = shop.U0 + (width / panes / 2f);
-            kit.Add(parts.Detail, group, f.Box(bar - 0.3f, bar + 0.3f, 1.0f, 1.04f, glassD + 0.03f, glassD + 0.07f, wall, frameTrim, new Vector4(seed, VilleMat.Galvanized, 0f, 0f)));
+            // La porte, dans la première vitre : deux battants à bas de tôle devant l'allège, leurs montants, et leurs poignées en tube.
+            var leaf0 = shop.U0 + 0.07f;
+            var leaf1 = shop.U0 + (width / panes) - (panes > 1 ? 0.035f : 0.07f);
+            var middle = (leaf0 + leaf1) / 2f;
+            var steel = new Vector4(seed, VilleMat.Galvanized, 0f, 0f);
+            foreach (var side in new[] { -1f, 1f })
+            {
+                var near = middle + (side * 0.004f);
+                var far = side < 0f ? leaf0 : leaf1;
+                kit.Add(parts.Detail, group, f.Box(MathF.Min(near, far), MathF.Max(near, far), 0.19f, ShopGlassBottom + 0.03f, glassD + 0.04f, glassD + 0.075f, wall, frameTrim, trim));
+                kit.Add(parts.Detail, group, f.Box(MathF.Min(near, near + (side * 0.045f)), MathF.Max(near, near + (side * 0.045f)), ShopGlassBottom, glassTop, glassD - 0.02f, glassD + 0.055f, wall, frameTrim, trim));
+                kit.Add(parts.Detail, group, f.Box(middle + (side * 0.09f) - 0.012f, middle + (side * 0.09f) + 0.012f, 0.95f, 1.45f, glassD + 0.085f, glassD + 0.109f, wall, frameTrim, steel));
+                foreach (var y in new[] { 1.0f, 1.4f })
+                {
+                    kit.Add(parts.Detail, group, f.Box(middle + (side * 0.09f) - 0.008f, middle + (side * 0.09f) + 0.008f, y - 0.008f, y + 0.008f, glassD, glassD + 0.09f, wall, frameTrim, steel));
+                }
+            }
 
             // Store, s'il ne gêne aucune enseigne.
             var drop = 0.45f + (0.2f * r.NextSingle());
@@ -1147,7 +1172,6 @@ internal sealed class VilleBuildings : IVilleModule, IVilleOpaque, IVilleMirrore
         return direction > 0f ? origin : origin + 10000f;
     }
 
-    /// <summary>Tirage fixe d'après quatre entiers : jamais HashCode.Combine, qui change à chaque lancement.</summary>
     /// <summary>Place d'une pièce de demi-largeur <paramref name="half"/> sur un toit large de <paramref name="width"/> ; NaN si elle n'y tient pas.</summary>
     private static float Spot(Random r, float width, float half)
     {
@@ -1163,7 +1187,11 @@ internal sealed class VilleBuildings : IVilleModule, IVilleOpaque, IVilleMirrore
         return new Vector4(paints[(int)(Hash01(seed, a, b, 13) * 3.999f)], 0.12f + (0.8f * Hash01(seed, a, b, 14)));
     }
 
-    private static float Hash01(int seed, int a, int b, int salt) => (Mix((uint)seed, (uint)a, (uint)b, (uint)salt) & 0xFFFFFF) / 16777216f;
+    /// <summary>
+    /// Tirage fixe d'après quatre entiers : jamais HashCode.Combine, qui change à chaque lancement. Le shader refait le même (WallHash01,
+    /// ville_walls.hlsli) pour savoir où pendent les climatiseurs.
+    /// </summary>
+    internal static float Hash01(int seed, int a, int b, int salt) => (Mix((uint)seed, (uint)a, (uint)b, (uint)salt) & 0xFFFFFF) / 16777216f;
 
     private static uint Mix(uint a, uint b, uint c, uint d)
     {

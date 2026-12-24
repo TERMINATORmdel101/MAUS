@@ -3,6 +3,7 @@
 // est une boîte peinte qui reprend les mêmes fenêtres allumées : rien ne change d'aspect quand l'immeuble change de niveau de détail.
 #include "ville_kit.hlsli"
 #include "ville_rooms.hlsli"
+#include "ville_diner.hlsli"
 
 // Rayon de produits, comme dans une supérette : planches tous les 40 cm, et sur chacune des rangées de produits identiques côte à côte
 // (trois à huit fois le même), puis un autre produit. Cinq formes : bouteille (épaule, bouchon), boîte (carton droit, bandeau), canette,
@@ -110,7 +111,15 @@ float3 ShopRadiance(KitPixel p, float2 size, float kind)
     float3 hit = o + dir * trace.x;
     bool bright = kind == 0.0 || kind == 2.0;
 
-    float3 albedo = bright ? float3(0.5, 0.5, 0.48) : (kind == 1.0 ? float3(0.16, 0.1, 0.06) : float3(0.07, 0.05, 0.04));
+    // Taille du pixel sur la vitre, et ce qu'elle gagne par mètre de profondeur : prises ici, hors de toute branche.
+    float2 blur = float2(length(fwidth(local)), length(fwidth(dir.xy / dir.z))) * 0.7;
+    [branch]
+    if (kind == 1.0)
+    {
+        return DinerRadiance(o, dir, trace, halfWidth, floorY, ceilY, depth, tone, h, p.Seed, blur);
+    }
+
+    float3 albedo = bright ? float3(0.5, 0.5, 0.48) : float3(0.07, 0.05, 0.04);
     float3 emit = 0.0;
     float rise = hit.y - floorY;
     float across = trace.y == 0.0 ? hit.z : hit.x;
@@ -144,59 +153,59 @@ float3 ShopRadiance(KitPixel p, float2 size, float kind)
         {
             albedo = ShelfAlbedo(across, rise, p.Seed + trace.y);
         }
-        else if (kind == 3.0)
+        else
         {
             // Bar : bouteilles éclairées par-derrière sur le mur du fond.
             float3 bottles = ShelfAlbedo(across * 1.6, rise, p.Seed + 3.0);
             albedo = float3(0.05, 0.035, 0.03);
             emit = trace.y == 2.0 && rise > 0.9 ? tone * 0.5 * bottles * bottles : 0.0;
         }
-        else
-        {
-            // Restaurant : lambris bas, mur clair au-dessus, cadres.
-            albedo = rise < 1.1 ? float3(0.12, 0.07, 0.04) : float3(0.3, 0.25, 0.19);
-        }
+    }
+    else if (bright && rise >= 2.05)
+    {
+        // Au-dessus des rayons : le bandeau de couleur du magasin, puis un mur jauni que les tubes n'éclairent pas partout pareil.
+        float3 hue = 0.5 + 0.5 * cos(TAU * (h.z + float3(0.0, 0.33, 0.67)));
+        float band = DinerEdge(0.14 - abs(rise - 2.24), blur.x + blur.y * hit.z);
+        float stripe = DinerEdge(0.02 - abs(rise - 2.17), blur.x + blur.y * hit.z);
+        albedo = float3(0.4, 0.39, 0.35) * lerp(0.6, 1.0, ValueNoise(float3(across * 0.9, rise * 1.3, p.Seed)));
+        albedo = lerp(albedo, lerp(Luminance(hue).xxx, hue, 0.6) * 0.42, band);
+        albedo = lerp(albedo, 0.55.xxx, stripe);
     }
 
-    // Gondole ou comptoir, puis tables : des plans entre la vitrine et le fond, pour la profondeur.
+    // Gondole ou comptoir : un plan entre la vitrine et le fond, pour la profondeur.
     float zs = depth * (0.3 + 0.15 * h.y);
     float ts = zs / dir.z;
     float2 slab = o.xy + dir.xy * ts;
     float x0 = -halfWidth + 0.4 + h.z * max(halfWidth - 1.6, 0.0);
-    float slabHeight = bright ? 1.45 : (kind == 1.0 ? 0.76 : 1.05);
+    float slabHeight = bright ? 1.45 : 1.05;
     float near = ts < trace.x ? RectMask(slab, float2(x0, floorY), float2(x0 + 2.4, floorY + slabHeight)) : 0.0;
-    if (kind == 1.0)
-    {
-        // Salle : deux rangées de tables à pied central et leurs dossiers de chaises, la plus proche devant.
-        near = 0.0;
-        [unroll]
-        for (int row = 1; row >= 0; row--)
-        {
-            float zr = depth * (0.28 + 0.3 * row) + 0.4 * h.y;
-            float tr = zr / dir.z;
-            float2 q = o.xy + dir.xy * tr;
-            float cell = frac((q.x + h.z * 1.7 + row * 0.6) / 1.7) * 1.7 - 0.85;
-            float y = q.y - floorY;
-            float top = RectMask(float2(cell, y), float2(-0.42, 0.71), float2(0.42, 0.77));
-            float leg = RectMask(float2(cell, y), float2(-0.035, 0.0), float2(0.035, 0.71));
-            float chair = RectMask(float2(abs(cell), y), float2(0.6, 0.0), float2(0.66, 0.92)) + RectMask(float2(abs(cell), y), float2(0.48, 0.44), float2(0.66, 0.48));
-            float table = saturate(top + leg + chair) * step(tr, trace.x);
-            near = lerp(near, 1.0, table);
-            slab = lerp(slab, q, table);
-            zs = lerp(zs, zr, table);
-        }
-    }
-
-    float3 slabAlbedo = bright ? ShelfAlbedo(slab.x, slab.y - floorY, p.Seed + 9.0) : (kind == 1.0 ? float3(0.07, 0.045, 0.03) : float3(0.12, 0.08, 0.05));
+    float3 slabAlbedo = bright ? ShelfAlbedo(slab.x, slab.y - floorY, p.Seed + 9.0) : float3(0.12, 0.08, 0.05);
     albedo = lerp(albedo, slabAlbedo, near);
     emit *= 1.0 - near;
     hit = lerp(hit, float3(slab, zs), near);
 
     // Lumière : plus forte en haut et près de la vitrine ; les boutiques feutrées ont des flaques de lumière sous leurs suspensions.
     float height01 = saturate((hit.y - floorY) / 3.0);
-    float light = bright ? lerp(0.55, 1.0, height01) * lerp(1.0, 0.7, saturate(hit.z / depth)) : lerp(0.3, 0.8, height01 * height01) + (kind == 1.0 ? 0.1 : 0.6) * near;
+    float light = bright ? lerp(0.55, 1.0, height01) * lerp(1.0, 0.7, saturate(hit.z / depth)) : lerp(0.3, 0.8, height01 * height01) + 0.6 * near;
     // Exposée un cran sous la vitrine : seuls les tubes du plafond saturent, les rayons gardent leur détail.
-    return albedo * tone * 0.42 * light + emit;
+    float3 c = albedo * tone * 0.42 * light + emit;
+
+    // Affichettes scotchées sur la vitre d'un magasin, en bas ou sous l'imposte : la lumière du dedans passe à travers le papier.
+    [branch]
+    if (bright)
+    {
+        float slot = local.x / 0.92 + h.x * 5.0;
+        float3 g = Hash33(float3(floor(slot), p.Seed, 41.0));
+        float2 reach = lerp(float2(0.13, 0.18), float2(0.21, 0.29), g.y);
+        float2 q = float2((frac(slot) - 0.5) * 0.92 + (g.z - 0.5) * 0.3, local.y - (g.y > 0.4 ? -size.y * 0.5 + 0.42 + 0.2 * g.z : 0.3 + 0.12 * g.z));
+        q = float2(q.x + q.y * (g.z - 0.5) * 0.05, q.y - q.x * (g.z - 0.5) * 0.05);
+        float rim = min(reach.x - abs(q.x), reach.y - abs(q.y));
+        float sheet = DinerEdge(rim, max(blur.x, 1e-3)) * step(g.x, 0.42);
+        float3 print = lerp(WallPrint(q / reach * 0.5 + 0.5, g.zxy, reach * 2.0, blur.x), 0.6, DinerEdge(0.016 - rim, blur.x));
+        c = lerp(c, print * tone * 0.3, sheet);
+    }
+
+    return c;
 }
 
 // Façade peinte (de loin, flancs, fond de ville) : baies d'après Trim.rgb (pas, étage, rez-de-chaussée et travées), Extra (origine, tailles).

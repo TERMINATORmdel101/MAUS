@@ -193,6 +193,14 @@ float3 RoomAverage(float4 state)
     return state.x == 2.0 ? float3(0.05, 0.07, 0.13) : float3(0.004, 0.0045, 0.006);
 }
 
+// Rayon d'une pièce ronde (m), 0 pour les autres. Elle le range dans Extra.x (moins de 50 cm), et sa part d'autocollants dans Extra.y (moins
+// de 1) ; ses faces planes, elles, ont des arêtes connues. Un mur range dans Extra la grille de ses fenêtres (WallReadSite), toujours hors de
+// ces bornes : pris pour un poteau, il s'étirait en longues stries.
+float KitRadius(float2 extra, float2 edge)
+{
+    return min(edge.x, edge.y) > 49.0 && extra.x < 0.5 && extra.y >= 0.0 && extra.y < 1.0 ? max(extra.x, 0.0) : 0.0;
+}
+
 // Le pont entre la géométrie et les matériaux : un seul endroit pour lire le numéro d'une matière. Chaque famille n'y est appelée qu'une fois.
 VilleMaterial KitMaterial(KitPixel p)
 {
@@ -202,8 +210,7 @@ VilleMaterial KitMaterial(KitPixel p)
     float2 edge = KitEdge(p);
     float old = p.Trim.a > 0.0 ? frac(p.Trim.a) : 0.4;
 #ifndef MAUS_RAYS
-    // La fraction d'Extra.x est le rayon d'une pièce ronde ; ses faces planes, elles, ont des arêtes connues.
-    MatRound = min(edge.x, edge.y) > 49.0 ? frac(p.Extra.x) : 0.0;
+    MatRound = KitRadius(p.Extra, edge);
 #endif
 #ifdef MAUS_RAYS
     // Un rayon ne trace pas la pièce derrière une fenêtre : il en voit la lumière moyenne. Color porte alors ses mesures (VilleBuildings).

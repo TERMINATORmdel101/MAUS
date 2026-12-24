@@ -56,6 +56,7 @@ struct WallRecipe
     float Posters;      // affiches arrachées au rez-de-chaussée
     float Base;         // pied du mur refait au ciment
     float FacesZ;       // façade d'une rue transversale
+    float Alone;        // pièce isolée (balcon, poteau) : coulée d'un seul tenant, sans joint de coffrage
 };
 
 // La recette voyage dans Trim.a : les réglages dans la partie entière, la saleté dans la fraction (VilleWallRecipe.Code). Partie entière
@@ -64,6 +65,7 @@ WallRecipe WallReadRecipe(float code, float seed)
 {
     float dirt = frac(max(code, 0.0));
     uint bits = (uint)max(code, 0.0);
+    float alone = bits == 0u ? 1.0 : 0.0;
     if (bits == 0u)
     {
         bits = (HashU(asuint(seed) ^ 0x5E3Du) & 63u) | ((1u + (uint)(dirt * 5.0)) << 8);
@@ -79,6 +81,7 @@ WallRecipe WallReadRecipe(float code, float seed)
     w.Posters = (bits >> 15) & 1u;
     w.Base = (bits >> 16) & 1u;
     w.FacesZ = (bits >> 17) & 1u;
+    w.Alone = alone;
     w.Dirt = dirt;
     return w;
 }
@@ -491,14 +494,14 @@ float4 WallForm(float2 p, int skin, float salt)
 WallFace WallConcrete(float2 p, float4 grad, float pixel, WallRecipe w, float seed, float salt, float3 tint)
 {
     int skin = WallAmong(w.Skin, 5u);
-    float4 form = WallForm(p, skin, salt);
+    float4 form = w.Alone > 0.5 ? float4(0.0, 0.0, 9.0, 1.0) : WallForm(p, skin, salt);
     float3 h = Hash33(float3(form.xy, seed));
     float3 tone = tint * lerp(float3(0.27, 0.262, 0.245), float3(0.36, 0.35, 0.325), WallPick(salt, 5.0));
     WallFace c = WallCement(p + h.xy * (skin == 3 ? 7.0 : 1.7), grad, seed, tone);
     float seen = saturate(1.6 - pixel / 0.012);
 
     // Chaque panneau a pris sa couleur : le ciment, l'huile du coffrage, le jour où il a été coulé.
-    c.Color *= lerp(1.0, lerp(0.74, 1.14, h.z), skin == 1 ? 0.55 : 0.8) * lerp(0.95.xxx, float3(1.03, 1.0, 0.93), h.x);
+    c.Color *= lerp(1.0, lerp(0.74, 1.14, h.z), skin == 3 ? 0.8 : (skin == 1 ? 0.55 : 0.4)) * lerp(0.95.xxx, float3(1.03, 1.0, 0.93), h.x);
     float groove = WallLine(form.z, skin == 3 ? 0.0055 : 0.003, pixel);
     c.Color *= lerp(1.0, skin == 3 ? 0.62 : 0.42, groove * (skin == 1 ? 0.6 : 1.0));
     c.Hollow = groove;
@@ -523,6 +526,7 @@ WallFace WallConcrete(float2 p, float4 grad, float pixel, WallRecipe w, float se
 
     // Trous de banche : trois centimètres, noirs, quelques-uns rebouchés d'un mortier plus clair qui a coulé un peu.
     float hole = smoothstep(0.0155 + pixel * 0.7, 0.0135 - pixel * 0.7, form.w) * saturate(0.016 / max(pixel, 1e-4));
+    hole *= 1.0 - w.Alone;
     float plug = step(0.45, WallPick(floor(p.x / 0.9) * 3.0 + floor(p.y / 0.455), salt));
     c.Color = lerp(c.Color, plug > 0.5 ? c.Color * 1.22 + 0.02 : 0.012.xxx, hole * (plug > 0.5 ? 0.7 : 0.95));
     float halo = smoothstep(0.06, 0.015, form.w) * (1.0 - hole);
@@ -687,8 +691,36 @@ static const float3 WallPaints[8] =
     float3(0.36, 0.25, 0.1), float3(0.075, 0.08, 0.1), float3(0.14, 0.2, 0.15), float3(0.5, 0.46, 0.4),
 };
 
-// Reste d'affiches collées les unes sur les autres puis arrachées : du papier blanc aux bords déchirés, des aplats de couleur passés, rien
-// qui se lise. Rend le masque (0-1) ; paper : sa couleur.
+// Ce qu'une affiche montre encore : un fond en dégradé ou du papier pâle, une grande forme, des lignes d'écriture que la pluie a réduites à des
+// traits. Rien qui se lise. Le soleil mange d'abord le rouge et le jaune : tout vire au bleu gris. uv : 0 à 1 dans l'affiche ; h : son tirage.
+float3 WallPrint(float2 uv, float3 h, float2 size, float pixel)
+{
+    float3 a = 0.5 + 0.5 * cos(TAU * (h.x * 1.7 + float3(0.0, 0.33, 0.67)));
+    float3 b = 0.5 + 0.5 * cos(TAU * (h.x * 1.7 + 0.3 + 0.35 * h.y + float3(0.0, 0.33, 0.67)));
+    bool notice = h.z < 0.42;
+    float3 c = notice ? float3(0.5, 0.47, 0.39) : lerp(a, b, smoothstep(0.1, 0.95, uv.y + (h.y - 0.5) * uv.x)) * lerp(0.22, 0.5, h.x);
+
+    // Une grande forme : un disque, une bouteille, une bande de biais.
+    float2 q = (uv - float2(lerp(0.36, 0.64, h.y), 0.64)) * size;
+    float disc = length(q) - 0.15;
+    float tall = max(abs(q.x) - lerp(0.075, 0.03, smoothstep(0.02, 0.1, q.y)), abs(q.y) - 0.19);
+    float slant = abs(q.x * 0.8 + q.y * 0.6) - 0.06;
+    float shape = h.x < 0.35 ? disc : (h.x < 0.7 ? tall : slant);
+    c = lerp(c, lerp(b, 0.75.xxx, 0.3) * (notice ? 0.45 : 0.75), saturate(0.5 - shape / max(pixel, 0.004)) * 0.85);
+
+    // Écriture : un titre et des lignes, par mots.
+    float2 m = uv * size;
+    float row = m.y / 0.031;
+    float title = step(abs(uv.y - 0.36), 0.035) * step(abs(uv.x - 0.5), 0.36);
+    float words = step(uv.y, 0.29) * step(0.06, uv.y) * step(0.3, frac(row)) * step(frac(row), 0.72) * step(0.1, uv.x) * step(uv.x, lerp(0.5, 0.9, WallPick(floor(row), h.x * 90.0)));
+    words *= step(0.26, WallPick(floor(m.x / 0.017 + floor(row) * 3.7), h.y * 70.0));
+    title *= step(0.2, WallPick(floor(m.x / 0.037), h.z * 50.0));
+    c = lerp(c, notice ? float3(0.07, 0.06, 0.06) : float3(0.55, 0.53, 0.46), max(words * saturate(1.5 - pixel / 0.006), title) * 0.75);
+    return lerp(c, Luminance(c) * float3(0.84, 0.97, 1.08) + 0.03, 0.5);
+}
+
+// Reste d'affiches collées les unes sur les autres puis arrachées : du papier blanc aux bords déchirés, l'image passée de la dernière, celle de
+// dessous dans les trous. Rend le masque (0-1) ; paper : sa couleur.
 float WallPosters(float2 p, float seed, float salt, float pixel, out float3 paper, out float lift)
 {
     paper = 0.0;
@@ -712,12 +744,13 @@ float WallPosters(float2 p, float seed, float salt, float pixel, out float3 pape
     float left = lerp(0.3, 0.62, h.z);
     float kept = inside * smoothstep(left - 0.012, left + 0.012, torn);
 
-    // La couche du dessus garde son impression par lambeaux ; autour, le papier déchiré est blanc sale.
-    float print = smoothstep(left + 0.05, left + 0.075, torn);
-    float2 block = floor((c / size + 0.5) * float2(2.0, 4.0) + h.xy);
-    float3 ink = Hash33(float3(block, h.x * 91.0 + seed));
-    float3 color = lerp(float3(0.62, 0.58, 0.5), lerp(float3(0.5, 0.12, 0.08), float3(0.08, 0.2, 0.34), step(0.5, ink.x)), step(0.45, ink.y) * 0.8);
-    paper = lerp(float3(0.46, 0.44, 0.39), color, print * 0.75) * lerp(0.7, 1.05, fine);
+    // La couche du dessus garde son image par lambeaux ; autour, le papier déchiré est blanc sale, et l'affiche d'avant ressort par endroits.
+    float print = smoothstep(left + 0.045, left + 0.07, torn);
+    float3 g = frac(h.zxy * float3(7.3, 5.9, 3.7));
+    float before = smoothstep(0.55, 0.6, MatConcreteMap.SampleLevel(AnisoWrap, p * 1.7 + h.zx, MatLodFor(pixel, 0.0006)).a);
+    float3 bourre = float3(0.44, 0.42, 0.37) * lerp(0.75, 1.05, fine);
+    float3 color = lerp(WallPrint(c / size + 0.5, h, size, pixel), WallPrint(frac(c / size + float2(0.63, 0.41)), g, size, pixel), before);
+    paper = lerp(bourre, color, print * 0.92) * lerp(0.72, 1.06, tear) * lerp(0.85, 1.06, fine);
     lift = kept * (1.0 - kept) * 4.0;
     return kept * lerp(0.75, 0.95, h.x);
 }
@@ -985,7 +1018,8 @@ VilleMaterial MatWall(int family, float3 world, float3 n, float seed, WallRecipe
         c.Color = lerp(c.Color, paper, left);
         c.Color *= 1.0 - 0.35 * lift;
         c.Rough = lerp(c.Rough, 0.75, left);
-        c.Tilt *= 1.0 - 0.7 * left;
+        // Mal collé, puis mouillé vingt fois : le papier plisse et se décolle par cloques.
+        c.Tilt = lerp(c.Tilt, c.Tilt * 0.35 + (MatSlide(f.P, grad, float2(0.29, 0.61), salt * 1.3).rg * 2.0 - 1.0) * 0.55, left);
         c.Porous = lerp(c.Porous, 0.8, left);
         c.Hollow *= 1.0 - left;
         relief.Detail *= 1.0 - 0.7 * left;

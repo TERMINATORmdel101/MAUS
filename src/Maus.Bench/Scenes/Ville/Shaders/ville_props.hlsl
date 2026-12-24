@@ -200,8 +200,9 @@ float3 VendingLitColor(KitPixel p, float3 ink)
 // de la machine (fraction de Trim.a). edge : distance à l'arête la plus proche (m).
 VilleMaterial VendingSheet(KitPixel p, float3 coat, float edge)
 {
-    float foot = smoothstep(0.36, 0.02, p.World.y - 0.14);
-    return MatMetal(p.World, p.Normal, p.Seed, METAL_PAINTED, frac(p.Trim.a), coat, edge, foot);
+    // Un distributeur qui marche est entretenu : la rouille reste au pied, aux angles et autour des trappes.
+    float foot = smoothstep(0.3, 0.02, p.World.y - 0.14) * 0.7;
+    return MatMetal(p.World, p.Normal, p.Seed, METAL_PAINTED, frac(p.Trim.a) * 0.4, coat, edge, foot);
 }
 
 // Bas de la porte, peint : laque de la caisse, réclame (vague et « コーヒー »), pastille des pièces acceptées, autocollants usés à demi
@@ -453,19 +454,65 @@ float3 PaintedFace(KitPixel p, out float roughness, out float edge)
     return lerp(color, float3(0.9, 0.8, 0.35), saturate(line1 + line3) * chalk);
 }
 
-// Feuillage : feuilles serrées (taches claires et sombres à deux échelles), nervure au milieu d'une lame, relief qui suit les taches.
+// Le dedans d'un buis : des feuilles en retrait, chacune sa teinte et son penchant, du noir entre elles. Mat : l'eau reste sur celles de dehors.
+VilleMaterial FoliageCore(KitPixel p)
+{
+    float3 q = p.World / 0.019;
+    float3 from = floor(q - 0.5);
+    float first = 9.0;
+    float second = 9.0;
+    float3 h = 0.5;
+    [unroll]
+    for (int i = 0; i < 8; i++)
+    {
+        float3 cell = from + float3(i & 1, (i >> 1) & 1, i >> 2);
+        float3 r = Hash33(cell);
+        float3 d = cell + 0.15 + 0.7 * r - q;
+        float l = dot(d, d);
+        second = min(max(first, l), second);
+        h = l < first ? r : h;
+        first = min(first, l);
+    }
+
+    float seen = saturate(1.7 - (MatWidth(p.World.x, 1.0) + MatWidth(p.World.y, 1.0) + MatWidth(p.World.z, 1.0)) / 0.012);
+    float blade = lerp(0.45, smoothstep(0.03, 0.3, second - first) * smoothstep(1.1, 0.25, first), seen);
+    VilleMaterial m;
+    m.Albedo = p.Color.rgb * lerp(1.0.xxx, float3(1.4, 1.1, 0.75), h.y * 0.6 * seen) * blade * lerp(0.75, lerp(0.45, 1.0, h.x), seen);
+    m.Roughness = 0.8;
+    m.Normal = normalize(p.Normal + (h - 0.5) * 1.5 * seen);
+    m.Wet = 0.0;
+    m.Metallic = 0.0;
+    m.Emissive = 0.0;
+    return m;
+}
+
+// Feuillage. La partie entière d'UV.y dit la feuille : 0 une lame de dracéna, 1 le cœur d'un buis, 2 et plus une feuille de buis, chacune sa
+// teinte ; quelques-unes ont roussi. UV.x : 0 à 1 d'un bord à l'autre, la nervure au milieu.
 VilleMaterial FoliageMaterial(KitPixel p)
 {
-    float n1 = ValueNoise(p.World * 38.0 + p.Seed);
-    float n2 = ValueNoise(p.World * 110.0 + p.Seed * 0.3);
-    float leaf = saturate(n1 * 0.6 + n2 * 0.4);
+    float id = floor(p.UV.y + 1e-3);
+    if (id == 1.0)
+    {
+        return FoliageCore(p);
+    }
+
+    float leaf = saturate(ValueNoise(p.World * 38.0 + p.Seed) * 0.6 + ValueNoise(p.World * 110.0 + p.Seed * 0.3) * 0.4);
+    float3 h = Hash33(float3(id, p.Seed, 5.0));
     float3 albedo = p.Color.rgb * lerp(0.6, 1.15, leaf);
-    float vein = smoothstep(0.08, 0.0, abs(p.UV.x - 0.5)) * step(p.UV.y, 0.95);
-    albedo = lerp(albedo, albedo * 1.3 + 0.01, vein * 0.35);
-    VilleMaterial m = KitFlat(p, albedo, lerp(0.62, 0.48, leaf), 0.0, 0.3);
+    if (id > 1.5)
+    {
+        albedo = p.Color.rgb * lerp(0.45, 1.25, h.x) * lerp(1.0.xxx, float3(1.5, 1.12, 0.7), h.y * 0.7);
+        albedo = h.z > 0.95 ? float3(0.1, 0.05, 0.018) : albedo;
+        // Le dessus reçoit la pluie et la poussière, le dedans reste sombre.
+        albedo *= lerp(0.8, 1.1, leaf);
+    }
+
+    float vein = smoothstep(0.09, 0.0, abs(p.UV.x - 0.5)) * step(frac(p.UV.y), 0.95);
+    albedo = lerp(albedo, albedo * 1.35 + 0.008, vein * 0.4);
+    VilleMaterial m = KitFlat(p, albedo, lerp(0.5, 0.34, h.x), 0.0, 0.3);
     float3 bump = float3(ValueNoise(p.World * 60.0 + 3.0), ValueNoise(p.World * 60.0 + 11.0), ValueNoise(p.World * 60.0 + 23.0)) - 0.5;
     m.Normal = normalize(m.Normal + bump * 0.3);
-    m.Wet = 0.15 * Weather.y;
+    m.Wet = 0.25 * Weather.y;
     return m;
 }
 

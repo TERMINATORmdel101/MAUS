@@ -78,6 +78,11 @@ float4 MatCrackGrad(float2 uv, float4 grad, float scale)
 float3 MatDropLayer(float2 p, float time, float cell, float layer)
 {
     const float stretch = 2.6;
+    // Une goutte de deux ou trois pixels serait un petit carré, et la vitre se mouchetterait : ses bords s'adoucissent d'un pixel, puis elle
+    // s'efface.
+    float pixel = max(MatWidth(p.x, 1.0), 1e-5) / cell;
+    float seen = saturate((0.17 - pixel) / 0.09);
+    float soft = pixel * 0.7;
     float2 q = float2(p.x / cell, p.y / (cell * stretch));
     float column = floor(q.x);
     float3 c = Hash33(float3(column, layer, 41.0));
@@ -85,17 +90,17 @@ float3 MatDropLayer(float2 p, float time, float cell, float layer)
     float2 id = floor(q);
     float2 f = frac(q) - 0.5;
     float3 r = Hash33(float3(id, layer));
-    float2 center = float2((r.x - 0.5) * 0.5 + sin(q.y * 4.0 + r.z * TAU) * 0.06, (r.y - 0.5) * 0.5);
+    float2 center = float2((r.x - 0.64) * 0.5 + sin(q.y * 4.0 + r.z * TAU) * 0.06, (r.y - 0.5) * 0.5);
     float2 d = (f - center) * float2(1.0, stretch * 0.62);
     // Une case sur quatre environ reste sèche : sa goutte est retirée par le masque, jamais par un rayon nul (smoothstep à bornes égales
     // divise par zéro et peut donner une pente immense, cause probable de points noirs sur les vitres vues en rasant).
     float present = step(0.28, r.x);
     float radius = lerp(0.09, 0.24, r.z);
-    float drop = smoothstep(radius, radius * 0.55, length(d)) * present;
-    float trail = smoothstep(0.06, 0.012, abs(f.x - center.x)) * smoothstep(center.y, center.y + 0.45, f.y) * present * 0.45;
+    float drop = smoothstep(radius + soft, max(radius * 0.55 - soft, 0.0), length(d)) * present;
+    float trail = smoothstep(0.06 + soft, 0.012, abs(f.x - center.x)) * smoothstep(center.y, center.y + 0.45, f.y) * smoothstep(0.5, 0.38, f.y) * present * 0.45;
     float2 slope = d / radius * drop;
     slope.x += (f.x - center.x) * trail * 4.0;
-    return float3(slope * 0.42, saturate(drop + trail));
+    return float3(slope * 0.42, saturate(drop + trail)) * seen;
 }
 
 // Filets d'eau sur une face verticale, le long d'une coordonnée a du monde (m) : un par colonne de 5,5 cm, une sur deux environ. Larges de
@@ -217,7 +222,8 @@ void MatRainOnWall(inout VilleMaterial m, MatFrame f, float4 grad, float3 world,
     float slick = 1.0 - porosity;
     MatDampen(m, Weather.y * damp, porosity, lerp(lerp(0.36, 0.24, soaked), 0.2, splash));
     MatDampen(m, Weather.y * open * slick * (0.55 + 0.45 * soaked), porosity, lerp(0.13, 0.22, porosity));
-    MatDampen(m, Weather.y * flow * 0.9, porosity, lerp(0.1, 0.19, wave));
+    // Une brique ou un enduit restent rugueux sous leur film d'eau : ils traînent les lumières au lieu de les refléter par éclats.
+    MatDampen(m, Weather.y * flow * 0.9, porosity, lerp(lerp(0.1, 0.19, wave), 0.29, smoothstep(0.45, 0.95, porosity)));
     m.Wet = max(m.Wet, Weather.y * (flow * 0.7 + splash * 0.3 + open * slick * 0.35));
 
     // De près, sur l'émail et la peinture, de vrais filets.

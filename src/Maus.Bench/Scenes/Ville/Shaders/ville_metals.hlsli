@@ -36,7 +36,9 @@ VilleMaterial MatMetal(float3 world, float3 n, float seed, int family, float age
     // La photo d'une tôle à moitié écaillée, par morceaux : ceux qui tiennent encore, ou ceux qui sont rongés.
     ScanTexel t = WallPieces(SCAN_METALPEELING, f.P, grad, seed, lerp(-16.0, 16.0, smoothstep(0.18, 0.85, worn)));
     float light = Luminance(t.Color);
-    float photo = smoothstep(0.42, 0.55, t.Order);          // rouille de la photo
+    // Rouille de la photo : toute, quand l'objet est vieux ; ses seuls cœurs de tache, quand il tient encore.
+    float cut = lerp(0.86, 0.42, smoothstep(0.08, 0.45, worn));
+    float photo = smoothstep(cut, cut + 0.13, t.Order);
     float eaten = saturate(photo * smoothstep(0.02, 0.3, worn) + ScanWorn(t.Order, saturate(rim * age * 1.2 + foot * age * 0.5), 0.1));
     float3 oxide = lerp(float3(0.11, 0.041, 0.017) * (0.6 + light * 2.2), t.Color, photo);
     oxide = lerp(oxide, float3(0.21, 0.082, 0.028), smoothstep(0.55, 0.85, fine) * 0.45);
@@ -80,7 +82,8 @@ VilleMaterial MatMetal(float3 world, float3 n, float seed, int family, float age
         float pierced = eaten * smoothstep(0.42, 0.75, worn + rim * 0.2);
         m.Albedo = lerp(lerp(zinc, float3(0.42, 0.42, 0.4), white * 0.7), oxide, pierced);
         m.Roughness = lerp(lerp(0.4, 0.55, spangle * 0.6 + 0.4 * large), 0.85, max(white * 0.7, pierced));
-        m.Metallic = (1.0 - white * 0.8) * (1.0 - pierced) * lerp(0.75, 0.35, age);
+        // Vieux, le zinc se couvre d'une patine mate et grise : il ne fait plus miroir, il prend la lumière.
+        m.Metallic = (1.0 - white * 0.8) * (1.0 - pierced) * lerp(0.72, 0.22, smoothstep(0.1, 0.8, age));
         porous = max(white * 0.5, pierced * 0.85);
     }
     else if (family == METAL_ALUMINIUM)

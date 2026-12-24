@@ -33,9 +33,9 @@ internal sealed class VilleAlleyBuilder
     private const float NorthMiddle = 0.04f;
 
     /// <summary>Genre d'une trace sur un mur : mêmes numéros que TRACE_ dans ville_alley.hlsl.</summary>
-    private const int Rust = 0;
-    private const int Damp = 1;
-    private const int Soot = 2;
+    internal const int Rust = 0;
+    internal const int Damp = 1;
+    internal const int Soot = 2;
 
     private static readonly VilleFacadeFrame South = VilleFacadeFrame.Facing(new Vector3(0f, 0f, ZMin), Vector3.UnitZ);
     private static readonly VilleFacadeFrame North = VilleFacadeFrame.Facing(new Vector3(0f, 0f, ZMax), -Vector3.UnitZ);
@@ -541,7 +541,7 @@ internal sealed class VilleAlleyBuilder
     {
         var bin = VilleAlley.Bin;
         var dumpster = _kit.Kind(_kit.Mesh(b => VilleAlleyMeshes.Dumpster(b, true)), _kit.Mesh(b => VilleAlleyMeshes.Dumpster(b, false)), -1, casts: true);
-        _kit.Add(dumpster, GroupAt(bin.X), VilleInstance.Place(bin, Vector3.UnitX, Vector3.UnitY, Vector3.UnitZ, new Vector4(0.026f, 0.028f, 0.03f, 0f), new Vector4(0.035f, 0.1f, 0.062f, 0.8f), new Vector4(53f, VilleMat.Trim, 0f, 0f)));
+        _kit.Add(dumpster, GroupAt(bin.X), VilleInstance.Place(bin, Vector3.UnitX, Vector3.UnitY, Vector3.UnitZ, new Vector4(0.026f, 0.028f, 0.03f, 0f), new Vector4(0.07f, 0.165f, 0.105f, 0.8f), new Vector4(53f, VilleMat.Trim, 0f, 0f)));
         Clutter.Add((bin - new Vector3(VilleAlleyMeshes.DumpsterHalf.X, 0f, VilleAlleyMeshes.DumpsterHalf.Z), bin + new Vector3(VilleAlleyMeshes.DumpsterHalf.X, 1.3f, VilleAlleyMeshes.DumpsterHalf.Z)));
 
         // Casiers à bouteilles : une pile contre le mur nord, une autre près du bar, l'un d'eux de travers.
@@ -558,7 +558,7 @@ internal sealed class VilleAlleyBuilder
             _kit.Add(crate, GroupAt(c.X), VilleInstance.Place(new Vector3(c.X, c.Y, c.Z), new Vector3(cos, 0f, -sin), Vector3.UnitY, new Vector3(sin, 0f, cos), new Vector4(c.Color, 0f), default, new Vector4(c.X + (c.Y * 9f), VilleMat.Plastic, 0f, 0f)));
             if (c.Y == 0f)
             {
-                Clutter.Add((new Vector3(c.X - 0.28f, 0f, c.Z - 0.26f), new Vector3(c.X + 0.28f, 0.9f, c.Z + 0.26f)));
+                Clutter.Add((new Vector3(c.X - 0.28f, 0f, MathF.Max(c.Z - 0.26f, ZMin)), new Vector3(c.X + 0.28f, 0.9f, MathF.Min(c.Z + 0.26f, ZMax))));
             }
         }
 
