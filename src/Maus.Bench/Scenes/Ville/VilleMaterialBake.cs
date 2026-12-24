@@ -25,6 +25,9 @@ internal static class VilleMaterialBake
     /// <summary>Distance couverte par les images de fissures : 0 à cette distance, 1 sur la fissure (mètres).</summary>
     private const float CrackRange = 0.06f;
 
+    /// <summary>Rapiéçages de la chaussée : une seule liste pour l'image de la rue et pour le sol abîmé (<see cref="VilleGroundShape"/>).</summary>
+    internal static VilleMaterialPatch[] Patches { get; } = MakePatches();
+
     /// <summary>Asphalte : RG = normale, B = hauteur, A = part de cailloux clairs.</summary>
     public static byte[] Asphalt(int size)
     {
@@ -123,12 +126,13 @@ internal static class VilleMaterialBake
 
     /// <summary>
     /// Toute la rue en une seule image, sans répétition le long de z. R = creux du sol, en rang de 0 à 1 parmi ceux de la chaussée :
-    /// « R &lt; 0,3 » couvre 30 % de la chaussée, d'où un niveau d'eau qu'on choisit sans tâtonner. G = bords des rapiéçages, en distance.
+    /// « R &lt; 0,3 » couvre 30 % de la chaussée, d'où un niveau d'eau qu'on choisit sans tâtonner ; sur le trottoir, état de la dalle
+    /// (<see cref="VilleSlabState"/>). G = bords des rapiéçages, en distance.
     /// B = rapiéçages (0 dehors, sinon leur âge). A = usure et saletés.
     /// </summary>
     public static byte[] Street(int width, int length)
     {
-        var patches = MakePatches();
+        var patches = Patches;
         var count = width * length;
         var raw = new float[count];
         var pixels = new byte[count * 4];
@@ -149,6 +153,61 @@ internal static class VilleMaterialBake
         });
 
         Equalize(raw, width, length, pixels);
+
+        // Trottoir : le creux n'y sert à personne ; à sa place, l'état de la dalle, le même sur toute sa surface.
+        Parallel.For(0, length, y =>
+        {
+            var worldZ = ((y + 0.5f) / length * StreetLength) + VilleLayout.StreetStart;
+            for (var x = 0; x < width; x++)
+            {
+                var worldX = ((x + 0.5f) / width * StreetWidth) - (StreetWidth / 2f);
+                if (MathF.Abs(worldX) > VilleLayout.RoadHalfWidth)
+                {
+                    pixels[((y * width) + x) * 4] = (byte)((int)VilleGroundShape.StateAt(worldX, worldZ) * VilleGroundShape.StateStep);
+                }
+            }
+        });
+        return pixels;
+    }
+
+    /// <summary>
+    /// Dégâts du sol (<see cref="VilleGroundShape"/>), une seule image de façade à façade, sur toute la rue que la caméra voit de près. R =
+    /// profondeur, en racine : fine là où le sol affleure. G = niveau de l'eau, 1 au ras du plan, 0 sans eau. B = distance à la fissure la plus
+    /// proche, en racine, 1 dans la fissure. A = saleté, 0,5 = rien. Un grain d'arrondi évite les marches d'un huitième de degré que le reflet
+    /// d'un sol mouillé montrerait.
+    /// </summary>
+    public static byte[] Damage(int width, int length)
+    {
+        // Mode léger : une case couvre quatre points, sinon le bord d'un trou de 3 cm par pixel se crénelle.
+        var side = width < 1024 ? 2 : 1;
+        var pixels = new byte[width * length * 4];
+        Parallel.For(0, length, y =>
+        {
+            for (var x = 0; x < width; x++)
+            {
+                var sum = Vector4.Zero;
+                for (var k = 0; k < side * side; k++)
+                {
+                    var worldX = VilleGroundShape.MapMinX + ((x + (((k % side) + 0.5f) / side)) / width * VilleGroundShape.MapWidth);
+                    var worldZ = VilleGroundShape.MapMinZ + ((y + (((k / side) + 0.5f) / side)) / length * VilleGroundShape.MapLength);
+                    var point = VilleGroundShape.At(worldX, worldZ);
+                    sum += new Vector4(
+                        MathF.Sqrt(point.Depth / VilleGroundShape.DepthRange),
+                        MathF.Max(1f - (point.Level / VilleGroundShape.LevelRange), 0f),
+                        1f - MathF.Sqrt(point.Edge / VilleGroundShape.EdgeRange),
+                        0.5f + (0.5f * point.Dirt));
+                }
+
+                sum /= side * side;
+                var o = ((y * width) + x) * 4;
+                var grain = sum.X > 0f ? (Random01((uint)o, 7u) - 0.5f) / 255f : 0f;
+                pixels[o] = ToByte(sum.X + grain);
+                pixels[o + 1] = ToByte(sum.Y);
+                pixels[o + 2] = ToByte(sum.Z);
+                pixels[o + 3] = ToByte(sum.W);
+            }
+        });
+
         return pixels;
     }
 
@@ -229,7 +288,7 @@ internal static class VilleMaterialBake
             var length = trench ? 10f + (random.NextSingle() * 22f) : 1.5f + (random.NextSingle() * 7f);
             var x = -4.3f + (random.NextSingle() * (8.6f - width));
             var z = VilleLayout.StreetStart + (random.NextSingle() * (StreetLength - length));
-            patches[i] = new VilleMaterialPatch(x, x + width, z, z + length, random.NextSingle());
+            patches[i] = new VilleMaterialPatch(x, x + width, z, z + length, random.NextSingle(), trench);
         }
 
         return patches;
@@ -464,5 +523,7 @@ internal static class VilleMaterialBake
         return Vector2.Dot((near + second) * 0.5f, between / MathF.Max(between.Length(), 1e-5f));
     }
 
-    private readonly record struct VilleMaterialPatch(float XMin, float XMax, float ZMin, float ZMax, float Age);
 }
+
+/// <summary>Un rapiéçage de la chaussée, en mètres. Age : 0 neuf et noir, 1 vieux et gris. Trench : une tranchée, longue et droite.</summary>
+internal readonly record struct VilleMaterialPatch(float XMin, float XMax, float ZMin, float ZMax, float Age, bool Trench);

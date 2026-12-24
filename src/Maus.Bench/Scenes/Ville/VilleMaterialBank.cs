@@ -27,7 +27,7 @@ internal sealed class VilleMaterialBank : IDisposable
         _textures =
         [
             Upload(device, VilleMaterialBake.Cracks(fine), fine, fine, "Ville : fissures"),
-            Upload(device, VilleMaterialBake.Asphalt(fine), fine, fine, "Ville : asphalte"),
+            Upload(device, VilleMaterialBake.Damage(light ? 512 : 2048, light ? 4096 : 16384), light ? 512 : 2048, light ? 4096 : 16384, "Ville : dégâts du sol"),
             Upload(device, VilleMaterialBake.Concrete(coarse), coarse, coarse, "Ville : béton"),
             scanColor,
             scanShape,

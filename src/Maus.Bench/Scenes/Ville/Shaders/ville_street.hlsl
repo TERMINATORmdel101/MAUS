@@ -2,6 +2,9 @@
 // en dalles de béton ; tranches en pierre. L'eau se lit par ville_water.hlsli (dans ville_materials.hlsli). Boîte 0 : la chaussée ; 1 : trottoirs.
 #include "ville_boxes.hlsli"
 #include "ville_materials.hlsli"
+#include "ville_ground_damage.hlsli"
+#include "ville_ground_road.hlsli"
+#include "ville_ground_walk.hlsli"
 
 // Mêmes valeurs que VilleLayout et VilleCpuGround (vérifié par VilleMateriauxTests) : rues transversales, demi-largeur de leur chaussée et
 // bande où il n'y a pas de grille, grilles d'évacuation.
@@ -154,11 +157,10 @@ GBufferOut OpaquePS(BoxPixel input)
     if (input.Seed > 0.5)
     {
         VilleMaterial walk = MatSidewalk(input.World, Time, warmth);
-        return MatPackGround(walk, input.World, saturate(walk.Wet * 2.0 - 1.0));
+        return MatPackGround(walk, input.World, GroundFlood);
     }
 
     VilleMaterial m = MatAsphaltPainted(input.World, Time, StreetPaint(input.World.xz), StreetChannel(input.World.xz), warmth);
-    float flood = PuddleAmount(WaterDepth(input.World.xz)) * (1.0 - warmth);
     StreetFixtures(m, input.World.xz);
-    return MatPackGround(m, input.World, flood);
+    return MatPackGround(m, input.World, GroundFlood);
 }
