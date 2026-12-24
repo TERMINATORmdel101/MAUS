@@ -222,6 +222,13 @@ float DebrisWord(float2 q, float count, float seed, float w)
     return inside * lerp(0.42, 1.0 - smoothstep(0.085 - w, 0.085 + w, d), saturate(1.4 - 4.0 * w));
 }
 
+// Une photo imprimée, réduite à ses masses (0-1) ; lue de biais, elle ne montre pas la grille du bruit.
+float DebrisPhoto(float2 p, float seed)
+{
+    float3 q = mul(DebrisSkew, float3(p, 0.0)) + seed * 0.37;
+    return smoothstep(0.25, 0.78, ValueNoise(q * 31.0) * 0.62 + ValueNoise(q.yzx * 83.0) * 0.38);
+}
+
 // Une page : colonnes, titres, images et lignes de faux mots. Rien ne s'y lit : des tirets de longueurs au hasard. Rend la part d'encre ;
 // au loin, sa moyenne.
 float DebrisInk(float2 p, float seed, float pixel)
@@ -238,7 +245,7 @@ float DebrisInk(float2 p, float seed, float pixel)
     if (r.x > 0.86)
     {
         // Une image : des masses grises.
-        ink = (0.3 + 0.6 * smoothstep(0.25, 0.75, ValueNoise(float3(p * 55.0, seed)))) * smoothstep(0.002, 0.004, fy) * (1.0 - smoothstep(block - 0.006, block - 0.004, fy));
+        ink = (0.3 + 0.6 * DebrisPhoto(p * 1.8, seed)) * smoothstep(0.002, 0.004, fy) * (1.0 - smoothstep(block - 0.006, block - 0.004, fy));
     }
     else
     {
@@ -267,8 +274,7 @@ float3 DebrisFlyer(float2 p, DebrisPoint s, float3 paper)
     c = lerp(c, paper * 0.9, title * 0.8);
 
     float2 inside = min(p - float2(0.012, head + 0.01), float2(0.198, head + 0.095) - p);
-    float mass = ValueNoise(float3(p * 34.0, s.Seed)) * 0.7 + ValueNoise(float3(p * 90.0, s.Seed + 4.0)) * 0.3;
-    float3 photo = lerp(tint * 0.12 + 0.01, lerp(tint, paper, 0.5) * 0.7, smoothstep(0.25, 0.8, mass));
+    float3 photo = lerp(tint * 0.12 + 0.01, lerp(tint, paper, 0.5) * 0.7, DebrisPhoto(p, s.Seed));
     c = lerp(c, photo, DebrisStep(0.0, min(inside.x, inside.y), s.Pixel, 1.0));
 
     float words = p.y > head + 0.1 && p.y < 0.27 ? DebrisInk(p, s.Seed, s.Pixel) : 0.0;

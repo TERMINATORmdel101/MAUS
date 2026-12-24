@@ -207,6 +207,30 @@ public class VilleDebrisTests
     }
 
     [Fact]
+    public void No_shape_lets_the_ground_show_through()
+    {
+        // La carte cache les faces arrière : une forme mal fermée ou une face à l'envers y fait un trou. Vue de huit côtés et de haut, la
+        // silhouette des seules faces avant doit remplir celle de toutes les faces ; ce qui roule est aussi vu d'en dessous.
+        var angles = Enumerable.Range(0, 8).Select(k => k * MathF.Tau / 8f).ToArray();
+        Vector3[] above = [.. angles.Select(a => new Vector3(MathF.Cos(a), 0.45f, MathF.Sin(a))), new Vector3(0.05f, 1f, 0.05f)];
+        Vector3[] around = [.. above, .. above.Select(d => d with { Y = -d.Y })];
+        foreach (var (name, rolls, make) in Shapes())
+        {
+            for (var detail = 0; detail < 3; detail++)
+            {
+                var vertices = new List<float>();
+                var indices = new List<uint>();
+                make(new VilleMeshBuilder(vertices, indices), detail);
+                foreach (var from in rolls ? around : above)
+                {
+                    var filled = Filled(vertices, indices, Vector3.Normalize(from));
+                    Assert.True(filled > (detail < 2 ? 0.93f : 0.85f), $"{name}, détail {detail}, vu de {from} : {filled:P0} de sa silhouette");
+                }
+            }
+        }
+    }
+
+    [Fact]
     public void The_debris_materials_have_the_same_numbers_in_csharp_and_in_the_shader()
     {
         var source = ShaderLibrary.Resolve("ville_debris.hlsl", 0);
@@ -282,6 +306,80 @@ public class VilleDebrisTests
     }
 
     private static Litter Of(bool light) => (light ? s_light : s_normal).Value;
+
+    /// <summary>Une forme de chaque sorte ; Rolls : elle tombe dans n'importe quel sens. Les mégots, de quatre millimètres, n'ont pas de bouts de loin.</summary>
+    private static IEnumerable<(string Name, bool Rolls, Action<VilleMeshBuilder, int> Make)> Shapes() =>
+    [
+        ("sac-poubelle", false, (b, d) => VilleDebrisMeshes.TrashBag(b, d, 11)),
+        ("sac-poubelle couché", true, (b, d) => VilleDebrisMeshes.TrashBag(b, d, 17, lying: true)),
+        ("carton aplati", false, (b, d) => VilleDebrisMeshes.FlatBox(b, d, 21)),
+        ("cartons adossés", false, (b, d) => VilleDebrisMeshes.LeaningBoxes(b, d, 31)),
+        ("carton éventré", false, (b, d) => VilleDebrisMeshes.OpenBox(b, d, 41)),
+        ("canette", true, (b, d) => VilleDebrisMeshes.Can(b, d, false)),
+        ("canette ouverte", true, (b, d) => VilleDebrisMeshes.Can(b, d, true)),
+        ("canette pliée", true, (b, d) => VilleDebrisMeshes.CrushedCan(b, d, 51, 0)),
+        ("canette tassée", true, (b, d) => VilleDebrisMeshes.CrushedCan(b, d, 61, 1)),
+        ("canette aplatie", true, (b, d) => VilleDebrisMeshes.CrushedCan(b, d, 65, 2)),
+        ("gobelet couvert", true, (b, d) => VilleDebrisMeshes.Cup(b, d, true)),
+        ("gobelet", true, (b, d) => VilleDebrisMeshes.Cup(b, d, false)),
+        ("gobelet écrasé", true, (b, d) => VilleDebrisMeshes.CrushedCup(b, d, 71)),
+        ("bouteille", true, (b, d) => VilleDebrisMeshes.PlasticBottle(b, d, 0)),
+        ("bouteille écrasée", true, (b, d) => VilleDebrisMeshes.PlasticBottle(b, d, 81)),
+        ("bouteille de verre", true, (b, d) => VilleDebrisMeshes.GlassBottle(b, d, false)),
+        ("bouteille cassée", true, (b, d) => VilleDebrisMeshes.GlassBottle(b, d, true)),
+        ("sac de caisse", false, (b, d) => VilleDebrisMeshes.CarrierBag(b, d, 91)),
+        ("barquette", false, (b, d) => VilleDebrisMeshes.Tray(b, d, 101)),
+        ("boule de papier", true, (b, d) => VilleDebrisMeshes.PaperBall(b, d, 111)),
+        ("paquet", false, (b, d) => VilleDebrisMeshes.Pack(b, d, 121)),
+        ("motte", true, (b, d) => VilleDebrisMeshes.Chunk(b, d, 131, 0.1f, VilleDebrisMat.Asphalt)),
+        ("planche", false, (b, d) => VilleDebrisMeshes.Plank(b, d, 151, new Vector3(0.62f, 0.019f, 0.095f), true)),
+        ("palette", false, (b, d) => VilleDebrisMeshes.Pallet(b, d, 161)),
+        ("parapluie", false, (b, d) => VilleDebrisMeshes.Umbrella(b, d, 171)),
+        ("feuille", false, (b, d) => VilleDebrisMeshes.PaperSheet(b, d, 201, new Vector2(0.21f, 0.297f), true)),
+        ("miettes de papier", false, (b, d) => VilleDebrisMeshes.Scraps(b, d, 261, 14, 0.15f)),
+        ("éclats de verre", false, (b, d) => VilleDebrisMeshes.Shards(b, d, 271, 20, 0.1f)),
+        ("feuilles mortes", false, (b, d) => VilleDebrisMeshes.Leaves(b, d, 231, 14, new Vector2(0.24f, 0.09f), 0.1f)),
+        ("gravier", false, (b, d) => VilleDebrisMeshes.Rubble(b, d, 281, 24, new Vector2(0.14f, 0.1f), 0.03f, VilleDebrisMat.Asphalt)),
+    ];
+
+    /// <summary>Part de la silhouette d'un maillage que ses faces avant couvrent, vu de loin dans cette direction.</summary>
+    private static float Filled(List<float> vertices, List<uint> indices, Vector3 from)
+    {
+        const int Side = 96;
+        var right = Vector3.Normalize(Vector3.Cross(MathF.Abs(from.Y) > 0.9f ? Vector3.UnitX : Vector3.UnitY, from));
+        var up = Vector3.Cross(from, right);
+        var points = Enumerable.Range(0, vertices.Count / 9).Select(i => new Vector3(vertices[i * 9], vertices[(i * 9) + 1], vertices[(i * 9) + 2])).Select(p => new Vector2(Vector3.Dot(p, right), Vector3.Dot(p, up))).ToArray();
+        if (points.Length == 0)
+        {
+            return 1f;
+        }
+
+        var min = points.Aggregate(Vector2.Min);
+        var scale = (Side - 1) / MathF.Max((points.Aggregate(Vector2.Max) - min).X, (points.Aggregate(Vector2.Max) - min).Y);
+        var any = new bool[Side * Side];
+        var front = new bool[Side * Side];
+        for (var t = 0; t < indices.Count; t += 3)
+        {
+            var (a, b, c) = ((points[(int)indices[t]] - min) * scale, (points[(int)indices[t + 1]] - min) * scale, (points[(int)indices[t + 2]] - min) * scale);
+            var area = Turn(b - a, c - a);
+            for (var y = (int)MathF.Ceiling(MathF.Min(a.Y, MathF.Min(b.Y, c.Y))); y <= MathF.Max(a.Y, MathF.Max(b.Y, c.Y)); y++)
+            {
+                for (var x = (int)MathF.Ceiling(MathF.Min(a.X, MathF.Min(b.X, c.X))); x <= MathF.Max(a.X, MathF.Max(b.X, c.X)); x++)
+                {
+                    var p = new Vector2(x, y);
+                    if (Turn(b - a, p - a) * area >= 0f && Turn(c - b, p - b) * area >= 0f && Turn(a - c, p - c) * area >= 0f)
+                    {
+                        any[(y * Side) + x] = true;
+                        front[(y * Side) + x] |= area < 0f; // Sens horaire vu de dehors (VilleMeshBuilder).
+                    }
+                }
+            }
+        }
+
+        return front.Count(seen => seen) / (float)Math.Max(1, any.Count(seen => seen));
+
+        static float Turn(Vector2 u, Vector2 v) => (u.X * v.Y) - (u.Y * v.X);
+    }
 
     private static string Name(VilleDebrisPiece piece) => $"{piece.Shape} en ({piece.Center.X:0.00} ; {piece.Center.Y:0.00})";
 

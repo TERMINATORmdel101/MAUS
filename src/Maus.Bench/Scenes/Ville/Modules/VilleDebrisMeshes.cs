@@ -783,9 +783,9 @@ internal static class VilleDebrisMeshes
             b.Tube(up * (height - 0.004f), up * (height + 0.006f), 0.0455f, 0.0455f, sides, VilleDebrisMat.Plastic);
             b.Tube(up * (height + 0.006f), up * (height + 0.013f), 0.0455f, 0.037f, sides, VilleDebrisMat.Plastic);
             b.Disc(up * (height + 0.013f), up, 0.037f, sides, VilleDebrisMat.Plastic);
+            b.Ring(up * (height - 0.004f), -up, 0.044f, 0.0015f, sides, VilleDebrisMat.Plastic);
             if (detail == 0)
             {
-                b.Ring(up * (height - 0.004f), -up, 0.044f, 0.0015f, sides, VilleDebrisMat.Plastic);
                 b.Disc(new Vector3(0.024f, height + 0.0135f, 0f), up, 0.0035f, 8, VilleMat.Void);
             }
 
@@ -795,6 +795,7 @@ internal static class VilleDebrisMeshes
         // Sans couvercle : bord roulé, intérieur visible.
         b.Tube(up * (height - 0.002f), up * (height + 0.002f), 0.044f, 0.044f, sides, VilleDebrisMat.Plastic);
         b.Ring(up * (height + 0.002f), up, 0.0425f, 0.0015f, sides, VilleDebrisMat.Plastic);
+        b.Ring(up * (height - 0.002f), -up, 0.0425f, 0.0015f, sides, VilleDebrisMat.Plastic);
         var inside = new DebrisSurface();
         inside.Grid(sides, 1, VilleDebrisMat.Paper, (s, t) =>
         {
@@ -868,6 +869,14 @@ internal static class VilleDebrisMeshes
             });
         }
 
+        // Le fond : couchée, elle le montre.
+        var heart = surface.Point(Crush(0f, y[0] + 0.004f, 0f));
+        var ring = Enumerable.Range(0, sides).Select(k => surface.Point(Crush(k * Tau / sides, y[0], r[0]))).ToArray();
+        for (var k = 0; k < sides; k++)
+        {
+            surface.Face(heart, ring[k], ring[(k + 1) % sides], VilleDebrisMat.Clear);
+        }
+
         surface.Facets(b);
         var neck = Crush(0f, 0.19f, 0f);
         b.Tube(neck, neck + (up * 0.015f), 0.0148f, 0.0145f, Math.Max(6, sides / 2), VilleDebrisMat.Plastic, caps: true);
@@ -904,6 +913,13 @@ internal static class VilleDebrisMeshes
             var a = s * Tau;
             var top = heights[(int)MathF.Round(s * sides) % sides];
             return (new Vector3(MathF.Cos(a) * 0.031f, t < 0.5f ? 0.05f : top, MathF.Sin(a) * 0.031f), new Vector2(s, t));
+        });
+
+        // La paroi vue de dedans, jusqu'au fond.
+        teeth.Grid(sides, 1, VilleDebrisMat.Glass, (s, t) =>
+        {
+            var a = -s * Tau;
+            return (new Vector3(MathF.Cos(a) * 0.0295f, t < 0.5f ? 0.007f : 0.05f, MathF.Sin(a) * 0.0295f), new Vector2(s, t));
         });
         teeth.Facets(b, back: true);
         b.Disc(up * 0.007f, up, 0.0295f, sides, VilleDebrisMat.Glass);
@@ -969,7 +985,7 @@ internal static class VilleDebrisMeshes
             {
                 var c = Line(s);
                 var ahead = Line(s + 0.02f) - Line(s - 0.02f);
-                var side = Vector2.Normalize(new Vector2(ahead.Y, -ahead.X));
+                var side = Vector2.Normalize(new Vector2(-ahead.Y, ahead.X));
                 var width = 0.009f + (0.012f * Noise(new Vector3(s * 5f, k, 3f), noise));
                 var q = c + (side * ((t - 0.5f) * 2f * width));
                 var y = 0.002f + (0.012f * Noise(new Vector3(s * 6f, t * 2f, 14f + k), noise)) + (t is > 0.4f and < 0.6f ? 0.005f : 0f);
