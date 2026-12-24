@@ -70,6 +70,20 @@ internal static class VilleGroundDamage
         (-2.6f, 105.1f, 0.5f, 0.85f, 0.072f, 0.015f),
         (-0.35f, 111.3f, 0.42f, 0.62f, 0.062f, 0.012f),
         (-2.7f, 116.9f, 0.52f, 0.9f, 0.074f, 0.016f),
+
+        // Sur le chemin des reflets des enseignes d'en face (VilleLayout.FacingSigns) : quand la caméra avance sur l'autre trottoir, leur image
+        // passe d'un trou au suivant. Les grands sont des affaissements : vu de si bas, il faut deux ou trois mètres d'eau pour y lire une
+        // enseigne entière.
+        (-1.7f, 66.4f, 0.56f, 0.9f, 0.072f, 0.014f),
+        (2.2f, 83.2f, 0.95f, 1.6f, 0.076f, 0.013f),
+        (0.7f, 88.6f, 0.45f, 0.8f, 0.064f, 0.014f),
+        (2.25f, 90.3f, 0.95f, 1.7f, 0.08f, 0.012f),
+        (1.95f, 94.8f, 0.74f, 1.15f, 0.074f, 0.014f),
+        (0.75f, 98f, 0.4f, 0.58f, 0.058f, 0.011f),
+        (1.4f, 100.5f, 0.75f, 1.2f, 0.072f, 0.013f),
+        (2.6f, 103f, 0.8f, 1.25f, 0.078f, 0.012f),
+        (1.75f, 108.5f, 0.95f, 1.65f, 0.08f, 0.014f),
+        (1.35f, 117.4f, 0.7f, 1.15f, 0.073f, 0.013f),
     ];
 
     public static IReadOnlyList<VilleHole> Holes { get; } = Make();

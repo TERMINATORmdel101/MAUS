@@ -97,7 +97,7 @@ internal sealed class VilleRain : IVilleModule, IVilleCompute, IVilleOverlay
         var overhangs = VilleRainAssets.CreateOverhangs(load.Layout, light);
         var edges = VilleRainAssets.CreateEdges(overhangs);
         _shelter = VilleRainAssets.CreateShelter(device, overhangs);
-        Vector4[] drips = [.. VilleRainAssets.CreateDripSources(load.Layout, light), .. VilleRainAssets.CreateEdgeDrips(edges, light)];
+        Vector4[] drips = [.. VilleRainAssets.CreateDripSources(load.Layout, light), .. VilleRainAssets.CreateEdgeDrips(edges, light), .. VilleRainAssets.CreateChosenDripSources(load.Layout, light)];
         _drips = drips.Length;
         var curtains = VilleRainAssets.CreateCurtains(edges);
         _curtains = curtains.Length / 3;

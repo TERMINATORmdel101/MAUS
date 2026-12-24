@@ -50,8 +50,8 @@ internal struct VilleSignGpu
 }
 
 /// <summary>
-/// Ce qu'une enseigne montre, tiré de son emplacement seul : genre, texte inventé, couleurs, usure, pannes. Mêmes valeurs à chaque
-/// lancement. Les couleurs restent dans la famille de <see cref="VilleSignSlot.Color"/>, que lit l'éclairage.
+/// Ce qu'une enseigne montre, tiré de son emplacement seul, ou choisi avec lui (<see cref="VilleSignChoice"/>) : genre, texte inventé,
+/// couleurs, usure, pannes. Mêmes valeurs à chaque lancement. Les couleurs restent dans la famille de <see cref="VilleSignSlot.Color"/>, que lit l'éclairage.
 /// </summary>
 internal sealed class VilleSignDesign
 {
@@ -282,6 +282,13 @@ internal sealed class VilleSignDesign
     private (string Text, string Sub, VilleSignTrade Trade) Words(Random random, bool vertical)
     {
         var z = Slot.Center.Z;
+        if (Slot.Choice is { } choice)
+        {
+            _street.Add(choice.Trade, z);
+            _street.Add(choice.Text, z);
+            return (choice.Text, choice.Sub, TradeNamed(choice.Trade));
+        }
+
         var best = (Text: string.Empty, Owner: string.Empty, Japanese: false, Trade: Trades[1]);
         var bestScore = float.MaxValue;
         for (var k = 0; k < 40 && (k < 9 || best.Text.Length == 0); k++)
@@ -395,7 +402,7 @@ internal sealed class VilleSignDesign
     {
         var warm = MathF.Min(Slot.Color.X, MathF.Min(Slot.Color.Y, Slot.Color.Z)) > 0.4f;
         var roll = random.NextSingle();
-        Kind = warm ? (roll < 0.8f ? VilleSignKind.Lightbox : VilleSignKind.Neon) : (roll < 0.66f ? VilleSignKind.Neon : VilleSignKind.Lightbox);
+        Kind = Slot.Choice?.Kind ?? (warm ? (roll < 0.8f ? VilleSignKind.Lightbox : VilleSignKind.Neon) : (roll < 0.66f ? VilleSignKind.Neon : VilleSignKind.Lightbox));
         Lit = random.NextSingle() >= 0.08f;
         Age = MathF.Pow(random.NextSingle(), 0.8f);
         Yellowing = Kind == VilleSignKind.Lightbox ? Age * (0.3f + (0.7f * random.NextSingle())) : 0f;
@@ -465,7 +472,39 @@ internal sealed class VilleSignDesign
             }
         }
 
+        if (Slot.Choice is { } choice)
+        {
+            Choose(choice);
+        }
+
         Layout(random);
+    }
+
+    // Une enseigne choisie à la main : allumée, son genre, sa teinte, son âge et ses pannes remplacent ceux du tirage.
+    private void Choose(VilleSignChoice choice)
+    {
+        (Lit, DeadLetters, BuzzLetter, DeadTube) = (true, 0, -1, choice.DeadTube);
+        Age = choice.Age;
+        Dirt = 0.15f + (0.5f * Age);
+        Border = choice.Framed ? 0.07f : 0f;
+        if (Kind == VilleSignKind.Neon)
+        {
+            (Ink, Accent) = (choice.Tint, choice.Tint);
+            InkPower = TubePower(Ink, 9f);
+            AccentPower = TubePower(Accent, 7f);
+            return;
+        }
+
+        Yellowing = Age * 0.6f;
+        Fade = MathF.Max(0f, Age - 0.45f) * 0.3f;
+        if (MathF.Min(Slot.Color.X, MathF.Min(Slot.Color.Y, Slot.Color.Z)) > 0.4f)
+        {
+            (Ink, Accent) = (choice.Tint, choice.Tint);
+        }
+        else
+        {
+            Ground = Vector3.Normalize(choice.Tint * choice.Tint) * 0.8f;
+        }
     }
 
     // Pictogramme d'après le commerce : une tasse pour le café, un bol pour les nouilles, une étoile pour la nuit ; rien sinon.
