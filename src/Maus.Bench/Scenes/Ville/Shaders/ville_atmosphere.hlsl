@@ -29,9 +29,10 @@ struct Plume
     float4 Push;     // xyz = vitesse de sortie (m/s), w = temps d'amortissement de ce jet (s)
     float4 Look;     // x = densité à la bouche (par m), y = vitesse de montée (m/s), z = hauteur de dissipation (m), w = tirage
     float4 Spread;   // x = élargissement par mètre de montée, y = part du vent à la bouche, z = âge le plus grand (s), w = force des bouffées
-    float4 Wind;     // xy = vent dans le plan du sol (x, z), m/s
+    float4 Wind;     // xy = vent dans le plan du sol (x, z), m/s, z = hauteur où la vapeur se condense (m), w = 1 si elle fuit par un joint
     float4 Low;      // boîte où le panache peut être : coin bas
     float4 High;     // coin haut
+    float4 Key;      // xyz = d'où vient l'essentiel de la lumière, w = part de cette lumière-là (0 : elle vient de partout)
 };
 
 StructuredBuffer<AirLamp> Lamps : register(t0);
@@ -87,7 +88,7 @@ float MistProfile(float y)
 }
 
 // Bruit de valeur en 3D, lu dans une tuile de 256 × 256 au lieu de huit tirages : r = une couche, g = la couche du dessus, déjà décalée
-// de (37, 17) (VilleAtmosphere.CreateNoiseTile). Une seule lecture filtrée par octave.
+// de (37, 17) (VilleAtmosphere.CreateNoiseTile). Une seule lecture filtrée par octave. b : bruit bleu, sans rapport (MarchJitter).
 float TileNoise(float3 q)
 {
     float3 cell = floor(q);
@@ -239,13 +240,13 @@ void ClipToRoom(float kind, float3 origin, float3 direction, inout float ta, ino
 
 // Lumière des lampes diffusée le long du segment [0, span] : échantillons répartis en angle autour de chaque lampe (méthode
 // « équiangulaire », Kulla et Fajardo 2012), qui suivent le pic de la lumière tout près de la source : halo sans bruit de ligne.
-// shaped : la brume avec ses amas, nappes et écharpes (lumière volumique, lampes de la ruelle) ; sinon son seul profil en hauteur.
-float3 LampScatter(uint first, float3 origin, float3 direction, float span, float sigma, float jitter, float3 camera, bool shaped)
+// La brume n'y a que son profil en hauteur (image dans le sol et mode léger).
+float3 LampScatter(float3 origin, float3 direction, float span, float sigma, float jitter, float3 camera)
 {
     uint count = (uint)Module0.w;
     float3 sum = 0.0.xxx;
     [loop]
-    for (uint i = first; i < count; i++)
+    for (uint i = 0; i < count; i++)
     {
         AirLamp lamp = Lamps[i];
         float3 c = lamp.PositionKind.xyz;
@@ -305,7 +306,7 @@ float3 LampScatter(uint first, float3 origin, float3 direction, float span, floa
                 shape = saturate(l.z * kind + 0.35);
             }
 
-            float density = sigma * (shaped ? MistDensity(p) / Module1.x : MistProfile(p.y));
+            float density = sigma * MistProfile(p.y);
             light += shape * Phase(dot(l, -direction)) * density * exp(-density * (t + d));
         }
 
@@ -365,7 +366,7 @@ float4 ResolvePS(FullscreenOut input) : SV_Target
 
     // Les lampes, avec l'extinction moyenne du trajet.
     float meanSigma = span > 0.01 ? -log(max(transmittance, 1e-4)) / span : Module1.x;
-    scatter += LampScatter(0u, origin, direction, span, Module1.x * clamp(meanSigma / max(Module1.x * MistProfile(origin.y), 1e-5), 0.4, 1.8), jitter, camera, false);
+    scatter += LampScatter(origin, direction, span, Module1.x * clamp(meanSigma / max(Module1.x * MistProfile(origin.y), 1e-5), 0.4, 1.8), jitter, camera);
 
     // Grain lointain : la brume se défait en grains d'environ deux pixels, attachés au monde (ou au ciel), qui cassent les motifs répétés
     // du fond sans scintiller : deux tailles voisines mêlées selon la distance, pour que le grain garde sa taille à l'écran.
@@ -524,57 +525,113 @@ static const float SteamLightScale = 1.0;
 static const float SteamPanelScale = 0.3;
 static const float SteamAmbient = 4.0;
 
-// Part du vent de la rue que la vapeur prend à 8 m au-dessus de sa bouche : le fond du canyon est abrité.
+// Part du vent de la rue que la vapeur prend à 8 m au-dessus de sa bouche : le fond du canyon est abrité. Lacet du panache (m par seconde
+// d'âge) et élargissement par seconde d'âge. Mêmes valeurs dans VilleAtmosphere.
 static const float PlumeWindTop = 0.4;
+static const float PlumeSway = 0.12;
+static const float PlumeAgeWidening = 0.08;
 
-// Plus petit intervalle entre deux lectures de la densité d'un panache le long d'un rayon (mètres), et nombre de lectures au plus.
-static const float SteamStep = 0.22;
+// Densité de toute la vapeur devant celle de VilleAtmosphere.PlumeSources, et creux de ses volutes selon la place de la lumière. Réglées
+// sur capture.
+static const float SteamDensity = 0.9;
+static const float SteamRelief = 0.9;
+
+// Distances à l'objectif (m) entre lesquelles la vapeur apparaît : contre lui, elle ne ferait qu'un voile gris égal sur toute l'image. La
+// caméra traverse un panache vers t = 37 : ce sont ses volutes, un peu plus loin, qui se voient.
+static const float2 SteamClear = float2(0.3, 1.7);
+
+// Lectures de la densité le long d'un rayon : leur écart (m) et leur nombre au plus ; sondages qui bornent d'abord le panache dans sa boîte.
+static const float SteamStep = 0.1;
 static const float SteamReads = 20.0;
+static const uint SteamProbes = 10;
 
-// Densité d'un panache en p. La vapeur monte à vitesse constante : la hauteur au-dessus de la bouche donne l'âge de la vapeur qui s'y
-// trouve, donc son instant de sortie. Le centre du panache à cette hauteur suit le jet de la bouche (amorti), le vent (faible au ras de
-// la bouche, plein vers 8 m) et un lacet qui dépend de l'instant de sortie : il monte avec la vapeur, et s'ouvre en vieillissant. La
-// matière est un bruit attaché à la vapeur (écart au centre rapporté au rayon, instant de sortie) : elle monte, s'étire et se défait
-// avec elle. Des bouffées font varier le débit. Tout ne dépend que du temps de la scène.
-float PlumeDensity(Plume plume, float3 p)
+// Milieu d'un panache à la hauteur h au-dessus de sa bouche, âge et rayon de la vapeur qui s'y trouve. Elle monte à vitesse constante : la
+// hauteur donne l'âge, donc l'instant de sortie. Le milieu suit le jet de la bouche (amorti), le vent (faible au ras de la bouche, plein
+// vers 8 m) et un lacet qui dépend de l'instant de sortie : il monte avec la vapeur, et s'ouvre en vieillissant.
+float3 PlumeCenter(Plume plume, float h, out float age, out float radius)
 {
-    float dy = p.y - plume.Source.y;
-    float h = max(dy, 0.0);
-    float age = h / plume.Look.y;
-    float life = plume.Spread.z;
-    if (age >= life)
-    {
-        return 0.0;
-    }
-
     float seed = plume.Look.w;
+    age = h / plume.Look.y;
     float born = Time - age;
     float tau = max(plume.Push.w, 1e-3);
     float3 jet = plume.Push.xyz * (tau * (1.0 - exp(-age / tau)));
     float2 drift = plume.Wind.xy * (lerp(plume.Spread.y, PlumeWindTop, saturate(h / 8.0)) * age);
-    float2 sway = float2(sin(born * 1.31 + seed * 5.1) + 0.6 * sin(born * 2.73 + seed * 2.3),
-                         sin(born * 1.07 + seed * 3.7) + 0.6 * sin(born * 3.11 + seed * 1.3)) * (0.1 * age);
-    float3 center = plume.Source.xyz + jet + float3(drift.x + sway.x, h, drift.y + sway.y);
-    float radius = plume.Source.w + plume.Spread.x * h + 0.08 * age;
-    float3 off = p - center;
+    float2 sway = float2(sin(born * 1.31 + seed * 5.1) + 0.6 * sin(born * 2.73 + seed * 2.3) + 0.3 * sin(born * 5.9 + seed * 4.7),
+                         sin(born * 1.07 + seed * 3.7) + 0.6 * sin(born * 3.11 + seed * 1.3) + 0.3 * sin(born * 5.3 + seed * 2.9)) * (PlumeSway * age);
+    radius = plume.Source.w + plume.Spread.x * h + PlumeAgeWidening * age;
+    return plume.Source.xyz + jet + float3(drift.x + sway.x, h, drift.y + sway.y);
+}
+
+// Deux valeurs indépendantes en une lecture de la tuile de bruit : de quoi tordre un panache.
+float2 TileBend(float2 q)
+{
+    float2 cell = floor(q);
+    float2 f = q - cell;
+    f = f * f * (3.0 - 2.0 * f);
+    return NoiseTile.SampleLevel(LinearWrap, (cell + f + 0.5) / 256.0, 0.0).rg - 0.5;
+}
+
+// Vapeur d'un panache en p : x = densité (par m), y = part de la lumière reçue, d'après les creux et les bosses (1 en moyenne).
+// Au ras d'une plaque, la vapeur ne fuit que par le joint, en filets, et l'eau y est encore un gaz : on ne la voit presque pas. Elle se
+// condense en montant, ses filets se rejoignent, puis elle s'use par ses trous et se déchire avant de disparaître : jamais un bloc posé au
+// sol, ni une colonne aux bords droits. La matière est un bruit attaché à la vapeur (place autour du milieu, instant de sortie) : elle
+// monte, tourne, s'étire et se défait avec elle. Des bouffées font varier le débit. close : 1 contre l'objectif, 0 à quelques mètres ; de
+// près, les volutes sont plus tranchées et les trous plus francs. Tout ne dépend que du temps de la scène.
+float2 PlumeSteam(Plume plume, float3 p, float close)
+{
+    float dy = p.y - plume.Source.y;
+    float h = max(dy, 0.0);
+    float age;
+    float radius;
+    float3 off = p - PlumeCenter(plume, h, age, radius);
     off.y = min(dy, 0.0);
+    float worn = age / plume.Spread.z;
     float r2 = dot(off, off) / (radius * radius);
-    if (r2 >= 2.25)
+    if (worn >= 1.0 || r2 >= 2.25)
     {
-        return 0.0;
+        return float2(0.0, 1.0);
     }
 
-    // Bord déchiré : l'écart au centre est lu à travers un bruit lent, la vapeur déborde ici et se creuse là (jamais un disque ni une
-    // colonne). Trois octaves, contraste fort : des volutes et des trous, pas un voile égal.
-    float3 q = float3(off.x / radius * 3.0 + seed * 31.0, born * 2.8 + seed * 7.0, off.z / radius * 3.0);
-    float edge = TileNoise(q * float3(0.35, 0.4, 0.35) + float3(2.9, 8.3, 4.4));
-    float n = TileNoise(q) * 0.5 + TileNoise(q * float3(2.3, 2.1, 2.3) + float3(5.3, 1.7, seed * 19.0)) * 0.3
-            + TileNoise(q * float3(5.1, 4.7, 5.1) + float3(1.9, 6.2, 3.7)) * 0.2;
-    float puff = lerp(1.0, 0.3 + 1.4 * TileNoise(float3(seed * 13.0, born * 0.8, 3.1)), plume.Spread.w);
-    float body = exp(-r2 * (0.8 + 2.2 * edge)) * smoothstep(0.4, 0.66, n) * (1.0 - smoothstep(1.6, 2.25, r2));
+    // Place dans le panache, en rayons : il tourne un peu sur lui-même en montant, et un bruit lent le plie.
+    float seed = plume.Look.w;
+    float born = Time - age;
+    float s;
+    float c;
+    sincos(0.7 * h / (0.45 + 0.5 * h) + 0.9 * sin(born * 0.83 + seed), s, c);
+    float2 at = float2(off.x * c - off.z * s, off.x * s + off.z * c) / radius;
+    at += TileBend(float2(born * 1.7 + seed * 17.0, dot(at, float2(0.83, 0.62)) + age * 0.4 + seed * 5.0)) * (0.65 * saturate(age * 1.5));
+
+    // Du joint au panache entier : un anneau étroit qui s'ouvre et se remplit.
+    float open = lerp(1.0, smoothstep(0.0, 0.9, h), plume.Wind.w);
+    float ring = (length(at) - 0.92 * (1.0 - open)) / lerp(0.2, 0.75, open);
+    float inside = exp(-0.5 * ring * ring);
+
+    // Trois octaves, qui ne montent pas à la même vitesse : la vapeur bouillonne. Les fines comptent plus de près.
+    float3 q = float3(at.x * 2.2 + seed * 31.0, born * 2.8 + seed * 7.0, at.y * 2.2);
+    float wide = TileNoise(q);
+    float n = wide * (0.53 - 0.11 * close) + TileNoise(q * float3(2.3, 2.1, 2.3) + float3(5.3, 1.7 + age * 0.5, seed * 19.0)) * (0.31 + 0.02 * close)
+            + TileNoise(q * float3(5.1, 4.7, 5.1) + float3(1.9, 6.2 - age * 0.9, 3.7)) * (0.16 + 0.09 * close);
+    float high = saturate(h / 3.0);
+    float bare = lerp(0.61, 0.32, inside) + 0.07 * (1.0 - open) + 0.1 * smoothstep(0.45, 1.0, worn) - 0.09 * high + 0.08 * close;
+    float body = smoothstep(bare, bare + 0.38 + 0.14 * high - 0.12 * close, n) * (1.0 - smoothstep(1.6, 2.25, r2));
+    if (body <= 0.0)
+    {
+        return float2(0.0, 1.0);
+    }
+
+    float puff = lerp(1.0, 0.2 + 1.6 * TileNoise(float3(seed * 13.0, born * 0.8, 3.1)), plume.Spread.w);
     float thin = plume.Source.w * plume.Source.w / (radius * radius);
-    float fade = exp(-h / plume.Look.z) * saturate((life - age) / (0.3 * life));
-    return plume.Look.x * thin * fade * body * puff;
+    float cold = h / plume.Wind.z;
+    float seen = 1.0 - exp(-cold * sqrt(cold));
+    float fade = exp(-h / plume.Look.z) * saturate((1.0 - worn) / 0.3);
+
+    // Relief : la même volute, lue un peu plus loin vers la lumière. Plus mince de ce côté : c'est un bord, il est clair ; plus épaisse :
+    // un creux, il est à l'ombre.
+    const float reach = 0.35;
+    float2 side = float2(plume.Key.x * c - plume.Key.z * s, plume.Key.x * s + plume.Key.z * c) * reach;
+    float toward = TileNoise(q + float3(side.x * 2.2, -plume.Key.y * reach * radius / plume.Look.y * 2.8, side.y * 2.2));
+    float relief = clamp(1.0 + SteamRelief * plume.Key.w * (wide - toward), 0.4, 1.8);
+    return float2(plume.Look.x * SteamDensity * thin * seen * fade * body * puff, relief);
 }
 
 // Diffusion par la vapeur : plus dense que la brume, elle renvoie la lumière plus également (diffusions multiples), avec un pic avant.
@@ -673,33 +730,88 @@ uint PlumeSpans(float3 origin, float3 direction, float span, out float3 spans[Pl
     return hits;
 }
 
-// La vapeur d'un panache sur [a, b] du rayon, ajoutée devant ce qui reste de la marche : densité lue en lectures serrées (décalées à
-// chaque image), lumière lue une fois au centre de la vapeur traversée.
+// Tronçon du rayon qui passe vraiment dans le panache : sa boîte, large du vent et du lacet, est presque vide. Quelques sondages de son
+// milieu et de son rayon suffisent, sans sa matière.
+bool PlumeReach(Plume plume, float3 origin, float3 direction, inout float a, inout float b)
+{
+    float gap = (b - a) / SteamProbes;
+    float first = 1e9;
+    float last = -1e9;
+    float least = 1e9;
+    float closest = a;
+    [loop]
+    for (uint i = 0; i <= SteamProbes; i++)
+    {
+        float t = a + gap * i;
+        float3 p = origin + direction * t;
+        float age;
+        float radius;
+        float3 off = p - PlumeCenter(plume, max(p.y - plume.Source.y, 0.0), age, radius);
+        float r2 = dot(off.xz, off.xz) / (radius * radius);
+        if (r2 < least)
+        {
+            least = r2;
+            closest = t;
+        }
+
+        if (r2 < 2.25)
+        {
+            first = min(first, t);
+            last = max(last, t);
+        }
+    }
+
+    // Un sondage peut manquer le bord : un écart de plus de chaque côté.
+    a = max(a, min(first, closest) - gap);
+    b = min(b, max(last, closest) + gap);
+    return least < 6.0;
+}
+
+// La vapeur d'un panache sur [a, b] du rayon, ajoutée devant ce qui reste de la marche. Lectures à écart fixe, décalées à chaque image ; la
+// dernière ne compte que pour le bout qu'elle couvre : leur nombre changeait d'une ligne à l'autre là où le sol coupe le rayon, et y
+// laissait des barres. Lumière lue une fois par tiers du tronçon, au centre de la vapeur qui s'y trouve : de l'intérieur, le côté du
+// lampadaire et celui des enseignes n'ont pas la même teinte.
 void SteamBlock(uint index, float3 origin, float3 direction, float a, float b, float jitter, float sigma, uint most, inout float3 scatter, inout float transmittance)
 {
     Plume plume = Plumes[index];
-    uint reads = (uint)clamp(ceil((b - a) / SteamStep), 2.0, SteamReads);
-    float dt = (b - a) / reads;
-    float depth = 0.0;
-    float3 weighted = 0.0.xxx;
-    [loop]
-    for (uint j = 0; j < reads; j++)
-    {
-        float3 p = origin + direction * (a + dt * (j + frac(jitter + j * 0.618034)));
-        float rho = PlumeDensity(plume, p);
-        depth += rho * dt;
-        weighted += p * rho;
-    }
-
-    if (depth < 1e-4)
+    if (!PlumeReach(plume, origin, direction, a, b))
     {
         return;
     }
 
-    float3 centre = weighted * (dt / depth);
-    float keep = exp(-depth);
-    scatter += transmittance * SteamLight(centre, direction, sigma, most) * (1.0 - keep);
-    transmittance *= keep;
+    float reads = clamp((b - a) / SteamStep, 4.0, SteamReads);
+    float dt = (b - a) / reads;
+    float j = 0.0;
+    float through = 1.0;
+    [loop]
+    for (uint third = 0; third < 3; third++)
+    {
+        float lit = 0.0;
+        float weight = 0.0;
+        float middle = 0.0;
+        float limit = third < 2 ? ceil(reads * (third + 1) / 3.0) : reads;
+        [loop]
+        while (j < limit)
+        {
+            float part = min(reads - j, 1.0);
+            float t = a + dt * (j + part * frac(jitter + j * 0.618034));
+            float2 steam = PlumeSteam(plume, origin + direction * t, 1.0 - smoothstep(2.0, 6.0, t));
+            float keep = exp(-steam.x * smoothstep(SteamClear.x, SteamClear.y, t) * dt * part);
+            float seen = through * (1.0 - keep);
+            weight += seen;
+            lit += seen * steam.y;
+            middle += seen * t;
+            through *= keep;
+            j += 1.0;
+        }
+
+        if (weight > 1e-3)
+        {
+            scatter += transmittance * lit * SteamLight(origin + direction * (middle / weight), direction, sigma, most);
+        }
+    }
+
+    transmittance *= through;
 }
 
 // Un tronçon de la marche, de a à b, en steps pas dont les bords suivent ((i / steps) ^ power) : serrés près de la caméra. Les panaches
@@ -754,6 +866,78 @@ int2 FullPixelAt(float2 uv)
     return min(int2(uv * Resolution), int2(Resolution) - 1);
 }
 
+// Décalage de la marche d'un pixel : bruit bleu, avancé du nombre d'or à chaque image. L'historique en fait une moyenne presque juste en
+// quelques images, et ce qui en reste est un grain fin. L'ancien (InterleavedNoise) laissait des hachures en biais dans l'air des lampes de
+// la ruelle et devant ses murs.
+float MarchJitter(int2 pixel)
+{
+    return frac(NoiseTile.Load(int3(pixel & 255, 0)).b * (255.0 / 256.0) + FrameIndex * 0.618034);
+}
+
+// Lumière des lampes de mur de la ruelle dans la brume, absentes de la marche : une à une, sur le segment [0, span] du rayon. La loi de
+// diffusion a un pic serré autour de la lampe, que trois points tirés au hasard manquaient une fois sur deux : elle est donc sommée sans
+// aucun tirage, sur douze points fixes répartis en angle autour de la lampe (comme LampScatter). Le tirage ne choisit que l'endroit où la
+// forme de la brume est lue, une fois par tiers de cette lumière et là où il y en a le plus.
+float3 AlleyLampScatter(float3 origin, float3 direction, float span, float jitter)
+{
+    uint count = (uint)Module0.w;
+    float3 sum = 0.0.xxx;
+    [loop]
+    for (uint i = (uint)Module2.x; i < count; i++)
+    {
+        AirLamp lamp = Lamps[i];
+        float3 c = lamp.PositionKind.xyz;
+        float kind = lamp.PositionKind.w;
+        float reach = lamp.ColorRange.w;
+        float far = distance(c, CameraPos);
+        float along = dot(c - origin, direction);
+        float h = max(distance(origin + direction * along, c), 0.02);
+        float ta = 0.0;
+        float tb = span;
+        ClipToRoom(kind, origin, direction, ta, tb);
+        if (far > 130.0 || h > reach || tb <= ta)
+        {
+            continue;
+        }
+
+        float angleA = atan2(ta - along, h);
+        float gap = (atan2(tb - along, h) - angleA) / 12.0;
+        float light = 0.0;
+        [loop]
+        for (uint third = 0; third < 3; third++)
+        {
+            float4 part = 0.0;
+            [unroll]
+            for (uint k = 0; k < 4; k++)
+            {
+                float t = along + h * tan(angleA + gap * (third * 4 + k + 0.5));
+                float3 toPoint = origin + direction * t - c;
+                float d = max(length(toPoint), 1e-3);
+                float3 l = toPoint / d;
+                float clear = Module1.x * LampShaped * MistProfile(origin.y + direction.y * t);
+                part[k] = saturate(l.z * kind + 0.35) * Phase(dot(l, -direction)) * clear * exp(-clear * (t + d)) + 1e-9;
+            }
+
+            // Le point du tiers où la lumière cumulée atteint la part tirée.
+            float3 upTo = float3(part.x, part.x + part.y, part.x + part.y + part.z);
+            float whole = upTo.z + part.w;
+            float want = whole * frac(jitter + third * 0.618034);
+            float3 passed = step(upTo, want);
+            float node = passed.x + passed.y + passed.z;
+            float before = dot(passed * part.xyz, 1.0);
+            float inNode = dot(part * float4(1.0 - passed.x, passed.x - passed.y, passed.y - passed.z, passed.z), 1.0);
+            float angle = angleA + gap * (third * 4 + node + saturate((want - before) / inNode));
+            float3 p = origin + direction * (along + h * tan(angle));
+            light += whole * MistDensity(p) / (Module1.x * MistProfile(p.y));
+        }
+
+        float nearRay = saturate((reach - h) / (reach * 0.35));
+        sum += lamp.ColorRange.rgb * (light * gap / h * saturate((130.0 - far) / 25.0) * nearRay);
+    }
+
+    return sum * Module1.z;
+}
+
 float4 MarchPS(FullscreenOut input) : SV_Target
 {
     float2 uv = MarchUV(int2(input.Position.xy));
@@ -764,7 +948,7 @@ float4 MarchPS(FullscreenOut input) : SV_Target
     float3 origin = CameraPos;
 
     // Décalage de la marche : change à chaque image, l'historique le fond.
-    float jitter = InterleavedNoise(input.Position.xy);
+    float jitter = MarchJitter(int2(input.Position.xy));
     float transmittance = 1.0;
     float3 scatter = 0.0.xxx;
     float3 spans[PlumeMost];
@@ -777,7 +961,7 @@ float4 MarchPS(FullscreenOut input) : SV_Target
     // Lampes de mur de la ruelle, que la marche ne lit pas dans le tampon : une à une, dans la brume avec sa forme lue à chaque échantillon. Pas de mise à
     // l'échelle par l'extinction moyenne du rayon : elle compterait deux fois la brume plus épaisse (la ruelle devenait laiteuse),
     // et la vapeur traversée en plus.
-    scatter += LampScatter((uint)Module2.x, origin, direction, span, Module1.x * LampShaped, jitter, CameraPos, true);
+    scatter += AlleyLampScatter(origin, direction, span, jitter);
     return float4(scatter, transmittance);
 }
 
