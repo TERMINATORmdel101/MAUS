@@ -132,7 +132,7 @@ VilleMaterial MatCurb(float3 world, float3 n, float time)
     m.Roughness = lerp(0.82, 0.66, stone.Height);
 
     // Une pierre foulée depuis des années est lisse ; au loin, le grain de la photo y coupait le reflet en barreaux d'échelle.
-    float bump = lerp(0.12, 0.5, saturate(1.6 - max(length(grad.xy), length(grad.zw)) / 0.05));
+    float bump = lerp(0.08, 0.42, saturate(1.5 - max(length(grad.xy), length(grad.zw)) / 0.022));
     m.Normal = MatReliefNormal(f, relief, f.N);
     m.Normal = normalize(m.Normal + (f.Along * stone.Tilt.x + f.Up * stone.Tilt.y) * bump);
     m.Wet = 0.0;

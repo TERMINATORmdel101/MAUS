@@ -187,9 +187,14 @@ VilleMaterial MatAsphaltPainted(float3 world, float time, float4 paint, float2 c
     m.Emissive = 0.0;
     m.Wet = 0.0;
 
+    // Des plaques où le film se referme par-dessus les grains, dans les traces de roues surtout : presque des miroirs, percés par les plus hauts
+    // cailloux. C'est ce damier qui fait briller une rue mouillée ; le même film partout, elle semblait vernie.
+    float sheet = small * 0.6 + medium * 0.25 + torn * 0.15 + 0.09 * tracks - 0.12 * sand - 0.1 * bare - (grain.Height - 0.4) * 0.3 * near;
+    sheet = smoothstep(0.64, 0.8, sheet) * soaked * whole * (1.0 - paint.a) * lerp(0.6, 1.0, near);
+
     // Normale : la pente du sol abîmé, puis le grain de la photo, que l'eau comble dans ses creux.
     float filled = soaked * (1.0 - smoothstep(0.3, 0.7, grain.Height)) * whole;
-    float2 tilt = grain.Tilt * lerp(1.0, 0.35, max(filled, sand * 0.6)) * lerp(1.0, 0.4, tar) * lerp(0.6, 1.0, saturate(1.6 - hit.Long / 0.06));
+    float2 tilt = grain.Tilt * lerp(0.9, 0.35, max(filled, sand * 0.6)) * lerp(1.0, 0.4, tar) * lerp(0.6, 1.0, saturate(1.6 - hit.Long / 0.06)) * lerp(1.0, 0.3, sheet);
     m.Normal = normalize(float3(tilt.x + hit.Slope.x, 1.0, tilt.y + hit.Slope.y));
 
     // Le trou est à l'ombre de ses bords ; peu de ciel y entre.
@@ -212,7 +217,7 @@ VilleMaterial MatAsphaltPainted(float3 world, float time, float4 paint, float2 c
     float film = 0.33 + (large - 0.5) * 0.18 + (medium - 0.5) * 0.14 + (small - 0.5) * 0.08 + (plan.a - 0.5) * 0.1 + (old ? 0.03 : -0.03);
     film += -0.1 * polished - 0.12 * oil.x - 0.06 * skid - (patched ? 0.07 * (1.0 - age) : 0.0) + 0.08 * sand + 0.06 * bare;
     film += (grain.Height - 0.5) * 0.24 * near;
-    film = lerp(clamp(film, 0.18, 0.52), 0.13, shore);
+    film = lerp(lerp(clamp(film, 0.18, 0.52), 0.15, sheet), 0.13, shore);
     film = lerp(film, 0.13, max(wash * 0.9, tar * 0.8));
     MatDampen(m, soaked * (0.86 + 0.14 * shore), lerp(0.75, 0.25, paint.a), lerp(film, min(film, 0.24), paint.a));
     m.Albedo *= lerp(1.0, 0.72, max(shore, wash) * (1.0 - flood));
@@ -223,7 +228,7 @@ VilleMaterial MatAsphaltPainted(float3 world, float time, float4 paint, float2 c
     // Force du reflet : la même eau, moins franche sur les cailloux et le sable qui la percent, coupée par les fissures et au fond des trous.
     float strength = lerp(0.46, 0.68, polished) + (medium - 0.5) * 0.24 + (small - 0.5) * 0.14 - (plan.a - 0.5) * 0.16 + 0.18 * oil.x + 0.32 * shore * shore;
     strength -= smoothstep(0.45, 0.85, grain.Height) * 0.3 * near + 0.24 * sand + 0.35 * bare * grain.Height;
-    strength = max(strength, max(wash * 0.85, tar * 0.62));
+    strength = max(strength, max(max(wash * 0.85, tar * 0.62), sheet * 0.84));
     m.Wet = wet * saturate(strength) * (1.0 - 0.75 * crack) * (1.0 - 0.6 * hole * cavity) * (1.0 - 0.7 * wall);
 
     // Au loin, les cailloux invisibles élargissent le reflet vers l'observateur : ce sont les longues traînées d'une rue mouillée. Peu :

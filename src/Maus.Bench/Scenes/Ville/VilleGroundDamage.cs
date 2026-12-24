@@ -57,6 +57,13 @@ internal static class VilleGroundDamage
         (2.9f, 111.0f, 0.55f, 0.8f, 0.076f),
         (0.7f, 114.2f, 0.52f, 1.3f, 0.026f),
         (3.3f, 118.6f, 0.46f, 0.7f, 0.07f),
+
+        // Devant les vitrines d'en face, là où leur reflet tombe : l'eau de ces trous le renvoie.
+        (-1.25f, 90.2f, 0.5f, 0.8f, 0.07f),
+        (-0.75f, 100.7f, 0.44f, 0.66f, 0.066f),
+        (-2.6f, 105.1f, 0.5f, 0.85f, 0.072f),
+        (-0.35f, 111.3f, 0.42f, 0.62f, 0.062f),
+        (-2.7f, 116.9f, 0.52f, 0.9f, 0.074f),
     ];
 
     public static IReadOnlyList<VilleHole> Holes { get; } = Make();

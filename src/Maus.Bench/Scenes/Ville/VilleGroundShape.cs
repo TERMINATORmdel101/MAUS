@@ -364,7 +364,8 @@ internal static class VilleGroundShape
         var margin = MathF.Max(1f - Smooth(4.68f, 5.05f, ax), Smooth(7.45f, 7.95f, ax));
         var sand = MathF.Max(MathF.Max(joint * 0.8f * Smooth(0.5f, 0.66f, broad), margin * Smooth(0.62f - (0.22f * margin), 0.8f - (0.22f * margin), broad)), slab.Sand);
         var quiet = MathF.Max(Smooth(6.7f, 7.8f, ax), 0.8f * (1f - Smooth(4.7f, 5.2f, ax)));
-        var moss = joint * Smooth(0.62f - (0.3f * quiet), 0.8f - (0.3f * quiet), VilleCpuNoise.Value(x / 1.3f, z / 1.9f, 363u)) * Smooth(0.25f, 0.55f, VilleCpuNoise.Value(x / 0.06f, z / 0.06f, 364u));
+        var seam = 1f - Smooth(0f, 0.042f, inset - (0.02f * Noise(x, z, 0.17f, 365u)));
+        var moss = seam * Smooth(0.62f - (0.3f * quiet), 0.8f - (0.3f * quiet), VilleCpuNoise.Value(x / 1.3f, z / 1.9f, 363u)) * (0.4f + (0.6f * Smooth(0.25f, 0.6f, VilleCpuNoise.Value(x / 0.14f, z / 0.14f, 364u))));
         return new VilleGroundPoint(Math.Clamp(depth, 0f, DepthRange), level, edge, sand >= moss ? sand : -moss);
     }
 
@@ -674,10 +675,12 @@ internal static class VilleGroundShape
             switch (_state)
             {
                 case VilleSlabState.Asphalt:
-                    return 0.0045f + (0.009f * Noise(x, z, 0.27f, _seed)) + (0.005f * Noise(x, z, 0.06f, _seed + 1u));
+                    return 0.0045f + (0.008f * Noise(x, z, 0.31f, _seed)) + (0.0012f * Noise(x, z, 0.06f, _seed + 1u));
                 case VilleSlabState.Missing or VilleSlabState.Sand:
+                    // Des morceaux de l'ancienne dalle tiennent encore aux voisines : le bord du vide n'est pas un carré tiré à la règle.
                     var bed = Hole!.Value.Depth + (0.013f * Noise(x, z, 0.33f, _seed)) + (0.007f * Noise(x, z, 0.075f, _seed + 1u));
-                    return bed * Smooth(0.002f, 0.012f, inset + (0.012f * Noise(x, z, 0.06f, _seed + 2u)));
+                    var shard = 0.07f * Smooth(0.08f, 0.42f, Noise(x, z, 0.26f, _seed + 3u));
+                    return bed * Smooth(0.002f, 0.012f, inset - shard + (0.014f * Noise(x, z, 0.06f, _seed + 2u)));
             }
 
             // Une dalle n'est jamais plane : un millimètre de creux suffit à découper la rive d'une flaque.
