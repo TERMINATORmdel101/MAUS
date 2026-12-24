@@ -1,0 +1,253 @@
+using System.Numerics;
+using System.Runtime.InteropServices;
+
+namespace Maus.Bench.Scenes.Ville;
+
+/// <summary>
+/// Un triangle de la ville, en coordonnées du monde, 48 octets : un sommet et deux côtés, puis d'où il vient. Même ordre que dans
+/// ville_rays.hlsli. Tourné dans le sens inverse des aiguilles vu de dehors : sa normale est AB × AC.
+/// </summary>
+[StructLayout(LayoutKind.Sequential)]
+internal struct VilleRayTriangle
+{
+    public Vector3 A;
+
+    /// <summary>Numéro de la pièce (<see cref="VilleRayGeometry.Pieces"/>).</summary>
+    public uint Piece;
+    public Vector3 AB;
+
+    /// <summary>Numéro de la face du maillage (<see cref="VilleRayGeometry.Faces"/>).</summary>
+    public uint Face;
+    public Vector3 AC;
+
+    /// <summary>Voir <see cref="VilleRayGeometry.FlagSign"/> et les suivants.</summary>
+    public uint Flags;
+
+    public const int Stride = 48;
+
+    /// <summary>
+    /// Le rayon touche-t-il la face visible du triangle avant <paramref name="most"/> ? Méthode de T. Möller et B. Trumbore (1997). Les dos
+    /// sont ignorés, comme au dessin : une boîte sans fond se voit à travers son dos depuis les mêmes places que pour la caméra.
+    /// </summary>
+    public readonly bool Touch(Vector3 origin, Vector3 direction, float most, out float distance, out float u, out float v)
+    {
+        var p = Vector3.Cross(direction, AC);
+        var det = Vector3.Dot(AB, p);
+        var s = origin - A;
+        u = Vector3.Dot(s, p);
+        var q = Vector3.Cross(s, AB);
+        v = Vector3.Dot(direction, q);
+        distance = Vector3.Dot(AC, q);
+        if (det <= 0f || u < 0f || v < 0f || u + v > det)
+        {
+            return false;
+        }
+
+        var inverse = 1f / det;
+        u *= inverse;
+        v *= inverse;
+        distance *= inverse;
+        return distance > 0f && distance < most;
+    }
+}
+
+/// <summary>
+/// Une face d'un maillage, partagée par toutes les pièces qui s'en servent, 48 octets : normales des trois sommets (octaèdre, deux fois
+/// 16 bits), matière, coordonnées. Même ordre que dans ville_rays.hlsli.
+/// </summary>
+[StructLayout(LayoutKind.Sequential)]
+internal struct VilleRayFace
+{
+    public uint NormalA;
+    public uint NormalB;
+    public uint NormalC;
+    public float Material;
+    public Vector2 UvA;
+    public Vector2 UvB;
+    public Vector2 UvC;
+    public Vector2 Spare;
+
+    public const int Stride = 48;
+}
+
+/// <summary>
+/// Toute la ville en triangles du monde, une fois au chargement : la rue est fixe. Chaque groupe de pièces prend un seul niveau de détail,
+/// d'après sa plus petite distance au trajet de la caméra, connu d'avance : le maillage fin là où la caméra passe, le simple au loin.
+/// </summary>
+internal sealed class VilleRayGeometry
+{
+    /// <summary>Le triangle est celui d'une enseigne : son numéro de matière se lit autrement (<see cref="VilleRaySurface.Sign"/>).</summary>
+    public const uint FlagSign = 1;
+
+    /// <summary>Vasque d'un lampadaire : son reflet est calculé source par source, un rayon la voit éteinte.</summary>
+    public const uint FlagLamp = 2;
+
+    /// <summary>Surface lisse (vitre) : un rayon qui la touche repart.</summary>
+    public const uint FlagGlass = 4;
+
+    private VilleRayGeometry(VilleRayTriangle[] triangles, VilleRayFace[] faces, VilleInstance[] pieces)
+    {
+        Triangles = triangles;
+        Faces = faces;
+        Pieces = pieces;
+    }
+
+    public VilleRayTriangle[] Triangles { get; }
+
+    public VilleRayFace[] Faces { get; }
+
+    public VilleInstance[] Pieces { get; }
+
+    /// <summary>Places de la caméra, d'un bout à l'autre de la scène : une par quart de seconde, environ 35 cm.</summary>
+    public static Vector3[] CameraPath() => [.. Enumerable.Range(0, 385).Select(i => VilleCamera.At(i * 0.25).Position)];
+
+    /// <summary>
+    /// Aplatit les lots. Un groupe à moins de <paramref name="near"/> mètres du trajet garde ses maillages de près, à moins de
+    /// <paramref name="mid"/> ceux de moyenne distance. <paramref name="lamps"/> : places des vasques (<see cref="FlagLamp"/>).
+    /// </summary>
+    public static VilleRayGeometry Create(IReadOnlyList<VilleKitShape> shapes, IReadOnlyList<Vector3> path, IReadOnlyList<Vector3> lamps, float near, float mid)
+    {
+        // Places de chaque pièce dans les tableaux, puis tout se remplit sur tous les fils.
+        var jobs = new List<Job>();
+        var faces = new List<VilleRayFace>();
+        var triangles = 0;
+        var pieces = 0;
+        foreach (var shape in shapes)
+        {
+            var levels = Array.ConvertAll(shape.Groups, g => Level(g, path, near, mid));
+            var meshFirst = new int[shape.Meshes.Length];
+            Array.Fill(meshFirst, -1);
+            foreach (var piece in shape.Pieces)
+            {
+                var kind = shape.Kinds[piece.Kind];
+                var mesh = levels[piece.Group] switch { 0 => kind.Near, 1 => kind.Mid, _ => kind.Far };
+                if (mesh < 0 || shape.Meshes[mesh].Count == 0)
+                {
+                    continue;
+                }
+
+                if (meshFirst[mesh] < 0)
+                {
+                    meshFirst[mesh] = faces.Count;
+                    AddFaces(shape, mesh, faces);
+                }
+
+                jobs.Add(new Job(shape, mesh, piece.Instance, meshFirst[mesh], triangles, pieces));
+                triangles += shape.Meshes[mesh].Count / 3;
+                pieces++;
+            }
+        }
+
+        var all = new VilleRayTriangle[triangles];
+        var instances = new VilleInstance[pieces];
+        Parallel.For(0, jobs.Count, i => Place(jobs[i], lamps, all, instances));
+
+        // Une face sans aire (boîte plate, bout de tube) ne se touche jamais.
+        var kept = Array.FindAll(all, t => Vector3.Cross(t.AB, t.AC).LengthSquared() > 1e-16f);
+        return new VilleRayGeometry(kept, [.. faces], instances);
+    }
+
+    /// <summary>Boîte de chaque triangle, pour l'arbre.</summary>
+    public VilleRayBox[] Boxes() => Array.ConvertAll(Triangles, t =>
+    {
+        var b = t.A + t.AB;
+        var c = t.A + t.AC;
+        return new VilleRayBox(Vector3.Min(t.A, Vector3.Min(b, c)), Vector3.Max(t.A, Vector3.Max(b, c)));
+    });
+
+    /// <summary>Normale en deux fois 16 bits, projection octaédrique : même pli que EncodeNormal (ville_common.hlsli).</summary>
+    internal static uint PackNormal(Vector3 n)
+    {
+        n /= MathF.Max(MathF.Abs(n.X) + MathF.Abs(n.Y) + MathF.Abs(n.Z), 1e-12f);
+        var (x, y) = n.Y >= 0f
+            ? (n.X, n.Z)
+            : ((1f - MathF.Abs(n.Z)) * (n.X >= 0f ? 1f : -1f), (1f - MathF.Abs(n.X)) * (n.Z >= 0f ? 1f : -1f));
+        return Unorm(x) | (Unorm(y) << 16);
+
+        static uint Unorm(float v) => (uint)MathF.Round(Math.Clamp((v * 0.5f) + 0.5f, 0f, 1f) * 65534f);
+    }
+
+    private static int Level((Vector3 Min, Vector3 Max) group, IReadOnlyList<Vector3> path, float near, float mid)
+    {
+        var best = float.MaxValue;
+        foreach (var eye in path)
+        {
+            best = MathF.Min(best, Vector3.DistanceSquared(eye, Vector3.Clamp(eye, group.Min, group.Max)));
+        }
+
+        var distance = MathF.Sqrt(best);
+        return distance < near ? 0 : distance < mid ? 1 : 2;
+    }
+
+    // Les maillages tournent dans le sens des aiguilles vus de dehors (Direct3D) : le deuxième et le troisième sommet s'échangent ici.
+    private static void AddFaces(VilleKitShape shape, int mesh, List<VilleRayFace> faces)
+    {
+        var (first, count) = shape.Meshes[mesh];
+        for (var i = first; i < first + count; i += 3)
+        {
+            var (a, b, c) = ((int)shape.Indices[i] * 9, (int)shape.Indices[i + 2] * 9, (int)shape.Indices[i + 1] * 9);
+            var v = shape.Vertices;
+            faces.Add(new VilleRayFace
+            {
+                NormalA = PackNormal(new Vector3(v[a + 3], v[a + 4], v[a + 5])),
+                NormalB = PackNormal(new Vector3(v[b + 3], v[b + 4], v[b + 5])),
+                NormalC = PackNormal(new Vector3(v[c + 3], v[c + 4], v[c + 5])),
+                Material = v[a + 8],
+                UvA = new Vector2(v[a + 6], v[a + 7]),
+                UvB = new Vector2(v[b + 6], v[b + 7]),
+                UvC = new Vector2(v[c + 6], v[c + 7]),
+            });
+        }
+    }
+
+    private static void Place(in Job job, IReadOnlyList<Vector3> lamps, VilleRayTriangle[] all, VilleInstance[] instances)
+    {
+        var (shape, instance) = (job.Shape, job.Instance);
+        instances[job.Piece] = instance;
+        var origin = new Vector3(instance.AxisX.W, instance.AxisY.W, instance.AxisZ.W);
+        var x = new Vector3(instance.AxisX.X, instance.AxisX.Y, instance.AxisX.Z);
+        var y = new Vector3(instance.AxisY.X, instance.AxisY.Y, instance.AxisY.Z);
+        var z = new Vector3(instance.AxisZ.X, instance.AxisZ.Y, instance.AxisZ.Z);
+        var (first, count) = shape.Meshes[job.Mesh];
+        for (var i = 0; i < count / 3; i++)
+        {
+            var a = World(shape.Indices[first + (i * 3)]);
+            var b = World(shape.Indices[first + (i * 3) + 2]);
+            var c = World(shape.Indices[first + (i * 3) + 1]);
+            all[job.Triangle + i] = new VilleRayTriangle
+            {
+                A = a,
+                AB = b - a,
+                AC = c - a,
+                Piece = (uint)job.Piece,
+                Face = (uint)(job.Face + i),
+                Flags = Flags((int)shape.Indices[first + (i * 3)], a),
+            };
+        }
+
+        Vector3 World(uint vertex)
+        {
+            var o = (int)vertex * 9;
+            return origin + (x * shape.Vertices[o]) + (y * shape.Vertices[o + 1]) + (z * shape.Vertices[o + 2]);
+        }
+
+        uint Flags(int vertex, Vector3 at)
+        {
+            if (shape.Surface == VilleRaySurface.Sign)
+            {
+                return FlagSign;
+            }
+
+            var own = shape.Vertices[(vertex * 9) + 8];
+            var material = own < 0f ? instance.Params.Y : own;
+            return material switch
+            {
+                VilleMat.Glass or VilleMat.ShopGlass => FlagGlass,
+                VilleMat.Emissive when lamps.Any(l => Vector3.DistanceSquared(l, at) < 1f) => FlagLamp,
+                _ => 0u,
+            };
+        }
+    }
+
+    private readonly record struct Job(VilleKitShape Shape, int Mesh, VilleInstance Instance, int Face, int Triangle, int Piece);
+}

@@ -17,7 +17,7 @@ namespace Maus.Bench.Scenes.Ville;
 /// les vitres du bord y lisent ce qui est juste hors champ, au lieu de s'arrêter net.
 /// Règles : « Le sol mouillé » dans PLAN.md. Pas de lancer de rayons : pas de reflet de reflet.
 /// </summary>
-internal sealed class VilleReflections : IVilleModule, IVilleCompute, IVilleResolve
+internal sealed class VilleReflections : IVilleModule, IVilleCompute, IVilleResolve, IVilleRayTracer
 {
     /// <summary>
     /// Écart type de chaque traînée, en pixels d'une demi-image : un rapport de 3 d'un niveau au suivant (lu par <c>MirrorAt</c>). En pleine
@@ -67,11 +67,16 @@ internal sealed class VilleReflections : IVilleModule, IVilleCompute, IVilleReso
     private readonly bool _withLamps = !VilleDevelopment.IsRemoved("lumieres");
     private int _fixedCount;
     private int _lampCount;
+    private VilleLoad? _load;
+    private VilleRayReflections? _rays;
 
     public string Name => "reflets";
 
+    public void SetRayScene(VilleRayScene scene) => _rays = new VilleRayReflections(_load!, scene);
+
     public void Load(VilleLoad load)
     {
+        _load = load;
         var device = load.Device;
         var size = load.Targets.MirrorSize;
         var frame = load.Targets.MirrorFrame;
@@ -221,6 +226,8 @@ internal sealed class VilleReflections : IVilleModule, IVilleCompute, IVilleReso
             cmd.Draw(6, _lampCount);
             cmd.SetBuffer(2, null);
         }
+
+        _rays?.Resolve(frame);
     }
 
     public void Dispose()
@@ -237,5 +244,6 @@ internal sealed class VilleReflections : IVilleModule, IVilleCompute, IVilleReso
         _glass?.Dispose();
         _lamps?.Dispose();
         _lampBuffer?.Dispose();
+        _rays?.Dispose();
     }
 }

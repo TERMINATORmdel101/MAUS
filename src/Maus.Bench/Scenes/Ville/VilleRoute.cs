@@ -46,6 +46,23 @@ internal sealed class VilleRoute
         _opaque = [.. modules.OfType<IVilleOpaque>()];
         _resolve = [.. modules.OfType<IVilleResolve>()];
         _overlay = [.. modules.OfType<IVilleOverlay>()];
+        BuildRays(frame, modules);
+    }
+
+    /// <summary>
+    /// La géométrie des rayons, une fois tous les modules chargés : les lots qu'ils ont envoyés à la carte, et ceux qu'un module fait
+    /// seulement pour les rayons (<see cref="IVilleTraced"/>). Sans rayons (mode léger, module retiré), la copie des lots est rendue.
+    /// </summary>
+    private static void BuildRays(VilleFrame frame, IReadOnlyList<IVilleModule> modules)
+    {
+        VilleKitBatch[] batches = [.. VilleKitBatch.TakeSent(frame.Context.Device).Concat(modules.OfType<IVilleTraced>().SelectMany(m => m.TracedBatches)).Distinct()];
+        if (frame.Light || modules.OfType<IVilleRayTracer>().FirstOrDefault() is not { } tracer)
+        {
+            Array.ForEach(batches, b => b.ReleaseShape());
+            return;
+        }
+
+        tracer.SetRayScene(VilleRayScene.Create(frame.Context.Device, frame.Layout, batches));
     }
 
     /// <summary>Vues d'ombre réellement dessinées depuis le chargement : le bilan le dit, car une capture peut n'en montrer aucune.</summary>
