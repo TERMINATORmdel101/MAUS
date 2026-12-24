@@ -1411,7 +1411,18 @@ internal sealed class VilleDebrisPlacer
             var y = 1f - (2f * (k + 0.5f) / 200f);
             var (sin, cos) = MathF.SinCos(k * 2.399963f);
             var d = new Vector3(cos * MathF.Sqrt(1f - (y * y)), y, sin * MathF.Sqrt(1f - (y * y)));
-            kept.Add(points.MaxBy(p => Vector3.Dot(p, d)));
+            var (best, far) = (points[0], Vector3.Dot(points[0], d));
+            foreach (var p in points)
+            {
+                // Une boucle simple : MaxBy prenait à lui seul un tiers du temps de pose.
+                var reach = Vector3.Dot(p, d);
+                if (reach > far)
+                {
+                    (best, far) = (p, reach);
+                }
+            }
+
+            kept.Add(best);
         }
 
         return [.. kept];
