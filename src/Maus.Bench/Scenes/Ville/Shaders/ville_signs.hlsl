@@ -345,50 +345,108 @@ float4 MirrorPS(KitPixel input) : SV_Target
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// Halo des tubes dans l'air mouillé (passe 8, additif) : un disque tourné vers la caméra, un peu avancé vers elle.
+// Lueur d'une enseigne dans l'air mouillé (additif, à la fin de la passe 7) : ce que l'air renvoie vers l'œil le long du rayon, jusqu'à la
+// surface vue. L'enseigne est une barre lumineuse, le long de son grand côté ; l'air est le même partout autour d'elle. La part de chaque
+// point de la barre se calcule sans marche : atan((fin - a) / h) + atan(a / h), sur h, où h est sa distance au rayon et a la place du plus
+// proche le long de lui. La surface arrête la lueur sans la couper : elle baisse en douceur quand un relief s'avance.
 // ---------------------------------------------------------------------------------------------------------------
 
 struct HaloInfo
 {
-    float4 CenterRadius;
-    float4 ColorSeed;
+    float4 CenterReach;     // xyz centre, w portée autour de la barre (m)
+    float4 ColorSeed;       // rvb force, a tirage du clignotement
+    float4 AxisSoft;        // xyz demi-barre, w épaisseur de la source (m) : la lueur n'a pas de pic
 };
 
 StructuredBuffer<HaloInfo> HaloTable : register(t0);
 
+// Parts de la barre, égales en lumière reçue par le rayon.
+#ifdef MAUS_LIGHT
+#define HALO_PARTS 3
+#else
+#define HALO_PARTS 6
+#endif
+
 struct HaloPixel
 {
     float4 Position : SV_Position;
-    float2 Corner : TEXCOORD0;
     nointerpolation float3 Color : COLOR0;
+    nointerpolation uint Sign : TEXCOORD0;
 };
 
 HaloPixel HaloVS(uint id : SV_VertexID, uint instance : SV_InstanceID)
 {
     static const float2 Corners[6] = { float2(-1, -1), float2(1, -1), float2(1, 1), float2(-1, -1), float2(1, 1), float2(-1, 1) };
     HaloInfo h = HaloTable[instance];
-    float radius = h.CenterRadius.w;
-    float3 toCenter = h.CenterRadius.xyz - CameraPos;
-    float distanceToCenter = length(toCenter);
-    float3 f = toCenter / max(distanceToCenter, 1e-3);
-    float3 right = normalize(cross(float3(0.0, 1.0, 0.0), f));
-    float3 up = cross(f, right);
-    float3 center = h.CenterRadius.xyz - f * min(0.7, radius * 0.4);
+    float whole = h.CenterReach.w + length(h.AxisSoft.xyz);
+    float3 toCenter = h.CenterReach.xyz - CameraPos;
+    float away = length(toCenter);
     float2 c = Corners[id];
 
+    // Le carré qui couvre la boule de la lueur ; toute l'image quand la caméra est dedans.
     HaloPixel o;
-    o.Position = mul(float4(center + (right * c.x + up * c.y) * radius, 1.0), ViewProj);
-    o.Corner = c;
+    o.Position = float4(c, 0.5, 1.0);
+    if (away > whole * 1.05)
+    {
+        float3 f = toCenter / away;
+        float3 right = normalize(cross(float3(0.0, 1.0, 0.0), f));
+        float3 up = cross(f, right);
+        float size = whole / sqrt(1.0 - whole * whole / (away * away));
+        o.Position = mul(float4(h.CenterReach.xyz + (right * c.x + up * c.y) * size, 1.0), ViewProj);
+    }
 
-    // De tout près, le disque couvrirait l'image : il s'efface quand la caméra entre dans le halo. La pluie l'épaissit.
-    float near = smoothstep(radius * 0.8, radius * 2.5, distanceToCenter);
+    // De tout près, elle s'efface : ce serait un voile sur toute l'image. La pluie l'épaissit.
+    float near = smoothstep(whole * 0.55, whole * 1.7, away);
     o.Color = h.ColorSeed.rgb * VilleSignFlicker((uint)h.ColorSeed.w, Time) * near * lerp(0.5, 1.0, Weather.x);
+    o.Sign = instance;
     return o;
+}
+
+float HaloAsinh(float x)
+{
+    return sign(x) * log(abs(x) + sqrt(x * x + 1.0));
 }
 
 float4 HaloPS(HaloPixel input) : SV_Target
 {
-    float r2 = dot(input.Corner, input.Corner);
-    float falloff = saturate((exp(-r2 * 4.5) - exp(-4.5)) / (1.0 - exp(-4.5)));
-    return float4(input.Color * falloff * falloff, 1.0);
+    HaloInfo h = HaloTable[input.Sign];
+    float halfLength = length(h.AxisSoft.xyz);
+    float3 axis = h.AxisSoft.xyz / halfLength;
+    float2 uv = input.Position.xy * InvResolution;
+    float3 direction = ViewRayDirection(uv);
+    float3 toCenter = h.CenterReach.xyz - CameraPos;
+    float along = dot(toCenter, direction);
+    float3 aside = toCenter - direction * along;
+
+    // Carré de la distance entre le rayon et le point x de la barre : bend * (x - middle)^2 + gap2.
+    float slope = dot(axis, direction);
+    float bend = max(1.0 - slope * slope, 1e-3);
+    float lean = dot(aside, axis);
+    float middle = -lean / bend;
+    float gap2 = max(dot(aside, aside) - lean * lean / bend, 0.0);
+    float past = clamp(middle, -halfLength, halfLength) - middle;
+    float window = saturate(1.0 - (gap2 + bend * past * past) / (h.CenterReach.w * h.CenterReach.w));
+    if (window <= 0.0)
+    {
+        discard;
+    }
+
+    float depth = SceneDepth.Load(int3(input.Position.xy, 0));
+    float end = depth >= 1.0 ? 1e4 : distance(WorldFromDepth(uv, depth), CameraPos);
+    float soft = sqrt(gap2 + h.AxisSoft.w * h.AxisSoft.w);
+    float root = sqrt(bend);
+    float first = HaloAsinh(root * (-halfLength - middle) / soft);
+    float last = HaloAsinh(root * (halfLength - middle) / soft);
+    float air = 0.0;
+    [unroll]
+    for (uint k = 0; k < HALO_PARTS; k++)
+    {
+        float v = lerp(first, last, (k + 0.5) / HALO_PARTS);
+        float at = along + (middle + soft / root * sinh(v)) * slope;
+        float near = soft * cosh(v);
+        air += atan((end - at) / near) + atan(at / near);
+    }
+
+    float glow = air * (last - first) / (root * 2.0 * halfLength * PI * HALO_PARTS);
+    return float4(input.Color * (glow * window * window), 1.0);
 }

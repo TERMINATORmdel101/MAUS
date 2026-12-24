@@ -90,6 +90,9 @@ internal sealed class VilleAtmosphere : IVilleModule, IVilleResolve, IVilleMirro
     internal const float PlumeWindTop = 0.4f;
 
     private IPipeline? _resolve;
+    private IPipeline? _halo;
+    private IBuffer? _halos;
+    private int _haloCount;
     private IPipeline? _march;
     private IPipeline? _settle;
     private IPipeline? _compose;
@@ -124,6 +127,17 @@ internal sealed class VilleAtmosphere : IVilleModule, IVilleResolve, IVilleMirro
 
         // Même format pour l'image et pour l'image dans le sol (VilleTargets.MirrorFormat) : un seul pipeline.
         _resolve = load.Device.CreatePipeline(load.Resolve("Ville : atmosphère", load.Shader("ville_atmosphere.hlsl", "ResolvePS", "ps_5_0"), BlendMode.Premultiplied));
+
+        // Lueur des enseignes : sans elles (MAUS_VILLE_SANS=enseignes), rien à faire luire.
+        var halos = VilleDevelopment.IsRemoved("enseignes") ? [] : VilleSigns.Halos(VilleSignDesign.For(load.Layout));
+        _haloCount = halos.Length;
+        if (_haloCount > 0)
+        {
+            _halos = load.Device.CreateBuffer(new BufferDesc(halos.Length * (long)VilleSignHalo.Size, BufferUsage.Structured, VilleSignHalo.Size, "Ville : lueur des enseignes"), MemoryMarshal.AsBytes(halos.AsSpan()));
+            _halo = load.Device.CreatePipeline(new GraphicsPipelineDesc(
+                "Ville : lueur des enseignes", load.Shader("ville_signs.hlsl", "HaloVS", "vs_5_0"), load.Shader("ville_signs.hlsl", "HaloPS", "ps_5_0"), [],
+                BlendMode.Additive, DepthMode.None, CullMode.None, [PixelFormat.Rgba16Float]));
+        }
 
         // Lumière volumique : pas en mode léger (cartes intégrées), ni avec MAUS_VILLE_SANS=volume (pour mesurer son coût).
         _volume = !load.Light && !VilleDevelopment.IsRemoved("volume");
@@ -165,6 +179,7 @@ internal sealed class VilleAtmosphere : IVilleModule, IVilleResolve, IVilleMirro
             cmd.SetTexture(8, frame.Post.Depth);
             frame.Context.DrawFullscreenInBands(2);
             cmd.SetBuffer(0, null);
+            DrawHalos(cmd);
             return;
         }
 
@@ -210,6 +225,22 @@ internal sealed class VilleAtmosphere : IVilleModule, IVilleResolve, IVilleMirro
         cmd.SetTexture(4, settled);
         frame.Context.DrawFullscreenInBands(2);
         cmd.SetTexture(4, null);
+        DrawHalos(cmd);
+    }
+
+    // Lueur des enseignes dans l'air mouillé : par-dessus la brume, qui l'éteindrait devant le ciel, et avant l'anticrénelage, qui lisse le
+    // bord de ce qui passe devant. La profondeur est encore en t8.
+    private void DrawHalos(ICommandList cmd)
+    {
+        if (_haloCount == 0)
+        {
+            return;
+        }
+
+        cmd.SetPipeline(_halo!);
+        cmd.SetBuffer(0, _halos);
+        cmd.Draw(6, _haloCount);
+        cmd.SetBuffer(0, null);
     }
 
     public void ResolveMirrored(VilleFrame frame)
@@ -227,6 +258,8 @@ internal sealed class VilleAtmosphere : IVilleModule, IVilleResolve, IVilleMirro
     public void Dispose()
     {
         _resolve?.Dispose();
+        _halo?.Dispose();
+        _halos?.Dispose();
         _march?.Dispose();
         _settle?.Dispose();
         _compose?.Dispose();
