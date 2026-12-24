@@ -711,10 +711,10 @@ internal static class VilleAlleyMeshes
     internal readonly record struct Opening(float U0, float U1, float Y0, float Y1, float Depth);
 
     /// <summary>
-    /// Pan de mur percé de ses baies, avec leurs tableaux ; matière de l'instance. Origine : coin bas gauche, au nu du mur. Les coordonnées ne
-    /// disent que la distance aux vraies arêtes : entre deux morceaux du même pan, rien ne s'écorne. <paramref name="side"/> : saillie des bouts.
+    /// Pan de mur percé de ses baies ; matière de l'instance. Origine : coin bas gauche, au nu du mur. Les coordonnées ne disent que la distance aux
+    /// vraies arêtes : entre deux morceaux du même pan, rien ne s'écorne. Les tableaux des baies sont à part (<see cref="WallReturns"/>).
     /// </summary>
-    public static void WallPanel(VilleMeshBuilder b, float width, float height, float side, IReadOnlyList<Opening> openings)
+    public static void WallPanel(VilleMeshBuilder b, float width, float height, IReadOnlyList<Opening> openings)
     {
         var levels = openings.SelectMany(o => new[] { o.Y0, o.Y1 }).Append(0f).Append(height).Where(y => y >= 0f && y <= height).Distinct().Order().ToArray();
         for (var k = 0; k + 1 < levels.Length; k++)
@@ -730,24 +730,6 @@ internal static class VilleAlleyMeshes
             }
 
             Front(from, width, y0, y1, loose, false);
-        }
-
-        foreach (var o in openings)
-        {
-            var d = -o.Depth;
-            b.Quad(new(o.U0, o.Y0, 0f), new(o.U0, o.Y0, d), new(o.U0, o.Y1, d), new(o.U0, o.Y1, 0f), Vector3.UnitX, VilleMat.Own, new(0f, 0.5f), new(o.Depth, 0.5f));
-            b.Quad(new(o.U1, o.Y0, 0f), new(o.U1, o.Y0, d), new(o.U1, o.Y1, d), new(o.U1, o.Y1, 0f), -Vector3.UnitX, VilleMat.Own, new(0f, 0.5f), new(o.Depth, 0.5f));
-            b.Quad(new(o.U0, o.Y1, 0f), new(o.U1, o.Y1, 0f), new(o.U1, o.Y1, d), new(o.U0, o.Y1, d), -Vector3.UnitY, VilleMat.Own, new(0.5f, 0.5f), new(0.5f, 0.5f));
-            if (o.Y0 > 0f)
-            {
-                b.Quad(new(o.U0, o.Y0, 0f), new(o.U1, o.Y0, 0f), new(o.U1, o.Y0, d), new(o.U0, o.Y0, d), Vector3.UnitY, VilleMat.Own, new(0.5f, 0.5f), new(0.5f, 0.5f));
-            }
-        }
-
-        if (side > 0f)
-        {
-            b.Quad(new(0f, 0f, -side), new(0f, 0f, 0f), new(0f, height, 0f), new(0f, height, -side), -Vector3.UnitX, VilleMat.Own, new(0.5f, 0.5f), new(0.5f, 0.5f));
-            b.Quad(new(width, 0f, -side), new(width, 0f, 0f), new(width, height, 0f), new(width, height, -side), Vector3.UnitX, VilleMat.Own, new(0.5f, 0.5f), new(0.5f, 0.5f));
         }
 
         void Front(float a, float c, float y0, float y1, bool leftEdge, bool rightEdge)
@@ -769,6 +751,28 @@ internal static class VilleAlleyMeshes
             };
             b.Quad(new(a, y0, 0f), new(c, y0, 0f), new(c, y1, 0f), new(a, y1, 0f), Vector3.UnitZ, VilleMat.Own, new(u0, 0.5f), new(u1, 0.5f));
         }
+    }
+
+    /// <summary>
+    /// Les tableaux des baies d'un pan, et ses deux bouts, en saillie de <paramref name="side"/>. Seuls à porter une ombre : un linteau, un décroché.
+    /// La face du mur, elle, est derrière tout ce qui l'éclaire : la dessiner dans les vues d'ombre ne donnerait que des hachures.
+    /// </summary>
+    public static void WallReturns(VilleMeshBuilder b, float width, float height, float side, IReadOnlyList<Opening> openings)
+    {
+        foreach (var o in openings)
+        {
+            var d = -o.Depth;
+            b.Quad(new(o.U0, o.Y0, 0f), new(o.U0, o.Y0, d), new(o.U0, o.Y1, d), new(o.U0, o.Y1, 0f), Vector3.UnitX, VilleMat.Own, new(0f, 0.5f), new(o.Depth, 0.5f));
+            b.Quad(new(o.U1, o.Y0, 0f), new(o.U1, o.Y0, d), new(o.U1, o.Y1, d), new(o.U1, o.Y1, 0f), -Vector3.UnitX, VilleMat.Own, new(0f, 0.5f), new(o.Depth, 0.5f));
+            b.Quad(new(o.U0, o.Y1, 0f), new(o.U1, o.Y1, 0f), new(o.U1, o.Y1, d), new(o.U0, o.Y1, d), -Vector3.UnitY, VilleMat.Own, new(0.5f, 0.5f), new(0.5f, 0.5f));
+            if (o.Y0 > 0f)
+            {
+                b.Quad(new(o.U0, o.Y0, 0f), new(o.U1, o.Y0, 0f), new(o.U1, o.Y0, d), new(o.U0, o.Y0, d), Vector3.UnitY, VilleMat.Own, new(0.5f, 0.5f), new(0.5f, 0.5f));
+            }
+        }
+
+        b.Quad(new(0f, 0f, -side), new(0f, 0f, 0f), new(0f, height, 0f), new(0f, height, -side), -Vector3.UnitX, VilleMat.Own, new(0.5f, 0.5f), new(0.5f, 0.5f));
+        b.Quad(new(width, 0f, -side), new(width, 0f, 0f), new(width, height, 0f), new(width, height, -side), Vector3.UnitX, VilleMat.Own, new(0.5f, 0.5f), new(0.5f, 0.5f));
     }
 
     /// <summary>Palette de bois dressée contre un mur. Origine : milieu du pied, contre le mur ; elle penche.</summary>

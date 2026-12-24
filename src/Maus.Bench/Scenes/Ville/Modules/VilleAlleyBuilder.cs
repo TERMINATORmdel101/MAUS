@@ -174,8 +174,11 @@ internal sealed class VilleAlleyBuilder
             }
         }
 
-        var mesh = _kit.Mesh(b => VilleAlleyMeshes.WallPanel(b, width, top, 0.1f, openings));
-        _kit.Add(_kit.Kind(mesh, mesh, -1, casts: true), _groups[group], VilleInstance.Place(frame.At(u0, 0f, front), frame.Along, Vector3.UnitY, frame.Out, wall, trim, own));
+        var face = _kit.Mesh(b => VilleAlleyMeshes.WallPanel(b, width, top, openings));
+        var returns = _kit.Mesh(b => VilleAlleyMeshes.WallReturns(b, width, top, 0.1f, openings));
+        var placed = VilleInstance.Place(frame.At(u0, 0f, front), frame.Along, Vector3.UnitY, frame.Out, wall, trim, own);
+        _kit.Add(_kit.Kind(face, face, -1), _groups[group], placed);
+        _kit.Add(_kit.Kind(returns, returns, -1, casts: true), _groups[group], placed);
     }
 
     // Bornes le long de la façade d'un tronçon donné en coordonnées du monde (x, ou z au fond), dans l'ordre de la façade.
@@ -214,14 +217,14 @@ internal sealed class VilleAlleyBuilder
     {
         // Fenêtre de cuisine : embuée, son vantail du haut ouvert ; la buée en sort (VilleAtmosphere).
         var kitchen = VilleAlley.KitchenWindow;
-        SmallWindow(South, kitchen.X, kitchen.Y, 0.84f, 0.6f, SouthMiddle - 0.1f, true, new Vector3(1f, 0.62f, 0.3f) * 2.9f, 2f, new(0.1f, 0.14f, 0.12f), 0.7f);
+        SmallWindow(South, kitchen.X, kitchen.Y, 0.84f, 0.6f, SouthMiddle - 0.1f, true, new Vector3(1f, 0.64f, 0.33f) * 1.5f, 2f, new(0.1f, 0.14f, 0.12f), 0.7f);
         Trace(South, Damp, kitchen.X - 0.36f, 1.65f, 0.06f, 1.1f, 0.8f);
         Trace(South, Rust, kitchen.X + 0.38f, 1.65f, 0.04f, 0.9f, 0.8f);
         Trace(South, Soot, kitchen.X, 3.0f, 0.42f, 0.75f, 0.8f);
 
         // Deux petites fenêtres à barreaux, l'une faiblement éclairée d'un néon de réserve, l'autre éteinte.
-        SmallWindow(South, 11.2f, 1.9f, 0.7f, 0.8f, -0.13f, false, new Vector3(0.55f, 0.75f, 0.5f) * 0.32f, 1f, new(0.17f, 0.16f, 0.14f), 0.85f);
-        SmallWindow(North, 18.4f, 1.9f, 0.7f, 0.8f, NorthMiddle - 0.13f, false, new Vector3(1f, 0.72f, 0.42f) * 0.5f, 1f, new(0.05f, 0.09f, 0.1f), 0.8f);
+        SmallWindow(South, 11.2f, 1.9f, 0.7f, 0.8f, -0.13f, false, new Vector3(0.55f, 0.75f, 0.5f) * 0.2f, 1f, new(0.17f, 0.16f, 0.14f), 0.85f);
+        SmallWindow(North, 18.4f, 1.9f, 0.7f, 0.8f, NorthMiddle - 0.13f, false, new Vector3(1f, 0.62f, 0.3f) * 0.32f, 1f, new(0.05f, 0.09f, 0.1f), 0.8f);
         var bars = _kit.Kind(_kit.Mesh(b => VilleAlleyMeshes.Bars(b, 0.7f, 0.8f, true)), _kit.Mesh(b => VilleAlleyMeshes.Bars(b, 0.7f, 0.8f, false)), -1, casts: true);
         foreach (var (frame, x, front) in new[] { (South, 11.2f, 0f), (North, 18.4f, NorthMiddle) })
         {
@@ -234,16 +237,16 @@ internal sealed class VilleAlleyBuilder
         }
 
         // Trois portes de service : celle du restaurant (nord), celle du café (sud, sous son enseigne), celle de la réserve (nord, sous la lampe).
-        Door(North, 16.9f, 1.0f, NorthMiddle, new(0.2f, 0.05f, 0.035f), 0.75f, 0.34f, new Vector3(1f, 0.7f, 0.4f) * 1.3f);
-        Door(South, 22.38f, 0.96f, SouthMiddle, new(0.06f, 0.13f, 0.14f), 0.55f, 0.34f, new Vector3(1f, 0.78f, 0.52f) * 1.6f);
-        Door(North, 25f, 1.16f, 0f, new(0.13f, 0.135f, 0.125f), 0.9f, 0.3f, new Vector3(1f, 0.62f, 0.3f) * 3.2f);
+        Door(North, 16.9f, 1.0f, NorthMiddle, new(0.2f, 0.05f, 0.035f), 0.75f, 0.34f, new Vector3(1f, 0.6f, 0.27f) * 0.55f);
+        Door(South, 22.38f, 0.96f, SouthMiddle, new(0.06f, 0.13f, 0.14f), 0.55f, 0.34f, new Vector3(1f, 0.74f, 0.45f) * 0.8f);
+        Door(North, 25f, 1.16f, 0f, new(0.13f, 0.135f, 0.125f), 0.9f, 0.3f, new Vector3(1f, 0.6f, 0.28f) * 1.2f);
 
         // Au fond, l'entrée du bar : deux marches, une porte à hublot, un auvent de tôle.
         const float w = 1.1f;
         var bar = _kit.Kind(_kit.Mesh(b => VilleAlleyMeshes.ServiceDoor(b, w, 2.2f, 0.17f, true, 0f, true)), _kit.Mesh(b => VilleAlleyMeshes.ServiceDoor(b, w, 2.2f, 0.17f, true, 0f, false)), -1, casts: true);
         _kit.Add(bar, _groups[2], End.Place(0f, 0.13f, 0f, Vector3.One, DarkIron, new Vector4(0.11f, 0.018f, 0.022f, 0.6f), new Vector4(5f, VilleMat.Trim, 0f, 0f)));
         var glass = _kit.Mesh(b => b.Disc(Vector3.Zero, Vector3.UnitZ, VilleAlleyMeshes.PortholeRadius, 24, VilleMat.Own));
-        _kit.Add(_kit.Kind(glass, glass, -1), _groups[2], End.Place(0f, 0.13f + VilleAlleyMeshes.PortholeHeight, -0.156f, Vector3.One, new Vector4(new Vector3(1f, 0.5f, 0.2f) * 2.4f, 0f), default, new Vector4(2f, VilleMat.Emissive, VilleAlleyGlass.Pane, 1f)));
+        _kit.Add(_kit.Kind(glass, glass, -1), _groups[2], End.Place(0f, 0.13f + VilleAlleyMeshes.PortholeHeight, -0.156f, Vector3.One, new Vector4(new Vector3(1f, 0.5f, 0.2f) * 1.1f, 0f), default, new Vector4(2f, VilleMat.Emissive, VilleAlleyGlass.Pane, 1f)));
         var cement = new Vector4(7f, VilleMat.Concrete, 0f, 0f);
         _kit.Add(_parts.Facade, _groups[2], End.Box(-0.78f, 0.78f, 0f, 0.13f, -0.25f, 0.42f, new Vector4(0.9f, 0.9f, 0.88f, 18f), new Vector4(0f, 0f, 0f, 0.5f), cement));
         Clutter.Add((new Vector3(XEnd - 0.42f, 0f, Center - 0.78f), new Vector3(XEnd, 0.13f, Center + 0.78f)));
@@ -387,7 +390,7 @@ internal sealed class VilleAlleyBuilder
     private void Machines()
     {
         // Climatiseurs : chacun sa tôle, blanche passée, crème, grise, et son âge.
-        (Vector3 Paint, float Age)[] shells = [(new(0.42f, 0.4f, 0.34f), 0.75f), (new(0.4f, 0.41f, 0.4f), 0.45f), (new(0.32f, 0.31f, 0.28f), 0.9f), (new(0.45f, 0.44f, 0.4f), 0.6f)];
+        (Vector3 Paint, float Age)[] shells = [(new(0.42f, 0.4f, 0.34f), 0.5f), (new(0.4f, 0.41f, 0.4f), 0.32f), (new(0.32f, 0.31f, 0.28f), 0.68f), (new(0.45f, 0.44f, 0.4f), 0.4f)];
         const float gap = 0.17f;
         var unit = _kit.Kind(_kit.Mesh(b => VilleAlleyMeshes.AirUnit(b, 0.84f, 0.66f, 0.35f, gap, true)), _kit.Mesh(b => VilleAlleyMeshes.AirUnit(b, 0.84f, 0.66f, 0.35f, gap, false)), -1, casts: true);
         for (var k = 0; k < VilleAlley.AirConditioners.Length; k++)

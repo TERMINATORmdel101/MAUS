@@ -585,11 +585,11 @@ VilleMaterial AlleyGround(float3 world, float3 n, out float flood)
     // Le film d'eau : lisse là où c'est usé et gras, rêche sur le ciment à vif. C'est lui qui tire les traînées des enseignes.
     float water = depth - s.Level;
     float shore = smoothstep(-0.0045, 0.0, water);
-    float film = lerp(0.2, 0.4, saturate(rough * 0.55 + medium * 0.6 - 0.1));
-    film = lerp(film, 0.17, max(oil, gutter * 0.6) * 0.8);
-    film = lerp(film, 0.13, shore * 0.8);
+    float film = lerp(0.15, 0.34, saturate(rough * 0.55 + medium * 0.6 - 0.15));
+    film = lerp(film, 0.14, max(oil, gutter * 0.6) * 0.8);
+    film = lerp(film, 0.12, shore * 0.8);
     MatDampen(m, Weather.y * lerp(0.86, 1.0, shore), lerp(0.9, 0.35, oil), film);
-    m.Wet = Weather.y * saturate(lerp(0.42, 0.6, saturate(1.0 - rough)) + (large - 0.5) * 0.25 + 0.3 * shore * shore + 0.15 * oil);
+    m.Wet = Weather.y * saturate(lerp(0.48, 0.68, saturate(1.0 - rough)) + (large - 0.5) * 0.25 + 0.3 * shore * shore + 0.15 * oil);
 
     // Grilles de fonte du caniveau.
     float2 grate = float2(p.x - (p.x < 18.0 ? 13.25 : 22.85), p.y - AlleyMiddle);
@@ -614,7 +614,7 @@ VilleMaterial AlleyGround(float3 world, float3 n, out float flood)
         if (running > 0.0)
         {
             float toGrate = p.x < 18.0 ? 13.25 - p.x : 22.85 - p.x;
-            ripple += MatFlowSlope(p.yx, Time, 0.32, toGrate > 0.0 ? 1.0 : -1.0).yx * running * 0.55 * saturate(1.5 - s.Pixel / 0.02);
+            ripple += MatFlowSlope(p.yx, Time, 0.32, toGrate > 0.0 ? 1.0 : -1.0).yx * running * 0.3 * saturate(1.5 - s.Pixel / 0.014);
         }
 
         surface3 = normalize(float3(-ripple.x, 1.0, -ripple.y));

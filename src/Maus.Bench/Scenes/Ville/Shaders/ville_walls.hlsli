@@ -967,10 +967,11 @@ VilleMaterial MatWall(int family, float3 world, float3 n, float seed, WallRecipe
         MatOpeningStreaks(m, world, n, s.Openings, seed, s.Top, w.Dirt);
     }
 
-    // À l'abri sous le bandeau des boutiques et sous la corniche : le mur y est resté sec et clair, bord irrégulier.
+    // À l'abri sous le bandeau des boutiques et sous la corniche : le mur y est resté sec et clair, bord irrégulier. Un flanc n'a ni l'un ni
+    // l'autre (WallReadSite lui laisse Edge à 50).
     float band = s.Ground - 0.16 - world.y;
     float eave = s.Top - world.y;
-    float shelter = s.Known * max(smoothstep(0.42, 0.08, band + (medium - 0.5) * 0.35) * step(0.0, band), smoothstep(0.7, 0.15, eave + (medium - 0.5) * 0.5));
+    float shelter = s.Known * step(s.Edge, 49.0) * max(smoothstep(0.42, 0.08, band + (medium - 0.5) * 0.35) * step(0.0, band), smoothstep(0.7, 0.15, eave + (medium - 0.5) * 0.5));
     MatRainOnFace(m, f, grad, world, s.Top, salt, c.Porous, w.Dirt, shelter, leak);
     return m;
 }
