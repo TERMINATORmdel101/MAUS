@@ -67,25 +67,28 @@ internal sealed class VilleRayReflections : IDisposable
     private readonly ITexture _sampleLights;
     private readonly ITexture _gathered;
     private readonly ITexture _gatheredFar;
-    private readonly List<IPipeline> _pipelines = [];
-    private readonly IPipeline _copy;
-    private readonly IPipeline _down;
-    private readonly IPipeline _trace;
-    private readonly IPipeline _sample;
-    private readonly IPipeline _gather;
-    private readonly IPipeline _compose;
-    private readonly List<IComputePipeline> _computes = [];
-    private readonly IComputePipeline _plan;
-    private readonly IComputePipeline _bounce;
-    private readonly IComputePipeline _start;
-    private readonly IComputePipeline _sort;
-    private readonly IComputePipeline _sortBounces;
-    private readonly IComputePipeline _ground;
-    private readonly IComputePipeline _buildings;
-    private readonly IComputePipeline _props;
-    private readonly IComputePipeline _signs;
-    private readonly IComputePipeline? _debris;
-    private readonly IPipeline? _view;
+
+    // Au premier lancement, le pilote de la carte traduit chaque shader, jusqu'à une demi-seconde pour ceux qui éclairent : tous à la fois,
+    // chacun sur son fil. Le constructeur les attend, aucun ne reste à traduire pendant une image.
+    private readonly List<Task<IPipeline>> _pipelines = [];
+    private readonly Task<IPipeline> _copy;
+    private readonly Task<IPipeline> _down;
+    private readonly Task<IPipeline> _trace;
+    private readonly Task<IPipeline> _sample;
+    private readonly Task<IPipeline> _gather;
+    private readonly Task<IPipeline> _compose;
+    private readonly List<Task<IComputePipeline>> _computes = [];
+    private readonly Task<IComputePipeline> _plan;
+    private readonly Task<IComputePipeline> _bounce;
+    private readonly Task<IComputePipeline> _start;
+    private readonly Task<IComputePipeline> _sort;
+    private readonly Task<IComputePipeline> _sortBounces;
+    private readonly Task<IComputePipeline> _ground;
+    private readonly Task<IComputePipeline> _buildings;
+    private readonly Task<IComputePipeline> _props;
+    private readonly Task<IComputePipeline> _signs;
+    private readonly Task<IComputePipeline>? _debris;
+    private readonly Task<IPipeline>? _view;
     private readonly ITexture? _viewTarget;
 
     public VilleRayReflections(VilleLoad load, VilleRayScene scene)
@@ -141,6 +144,8 @@ internal sealed class VilleRayReflections : IDisposable
             _view = Pass("vue d'essai", "ville_rays_view.hlsl", View switch { "camera" => "CameraPS", "boites" => "VisitedPS", _ => "KindPS" }, BlendMode.Opaque, [PixelFormat.Rgba16Float, PixelFormat.Rgba8Unorm]);
         }
 
+        Task.WhenAll(_pipelines.Concat<Task>(_computes)).GetAwaiter().GetResult();
+
         ITexture Target(PixelFormat format, string name, int mips = 1) =>
             device.CreateTexture(TextureDesc.Target(size.Width, size.Height, format, "Ville : rayons, " + name, mips));
 
@@ -150,18 +155,21 @@ internal sealed class VilleRayReflections : IDisposable
         IBuffer Storage(long count, int stride, string name) =>
             device.CreateBuffer(new BufferDesc(count * stride, BufferUsage.Structured | BufferUsage.Storage, stride, "Ville : rayons, " + name));
 
-        IPipeline Pass(string name, string file, string entry, BlendMode blend, PixelFormat[] formats)
+        // La carte fabrique depuis n'importe quel fil ; la bibliothèque des shaders se lit d'un seul, celui-ci.
+        Task<IPipeline> Pass(string name, string file, string entry, BlendMode blend, PixelFormat[] formats)
         {
-            var pipeline = device.CreatePipeline(new GraphicsPipelineDesc(
+            var desc = new GraphicsPipelineDesc(
                 "Ville : rayons, " + name, load.Shader("common.hlsli", "FullscreenVS", "vs_5_0"), load.Shader(file, entry, "ps_5_0"),
-                [], blend, DepthMode.None, CullMode.None, formats));
+                [], blend, DepthMode.None, CullMode.None, formats);
+            var pipeline = Task.Run(() => device.CreatePipeline(desc));
             _pipelines.Add(pipeline);
             return pipeline;
         }
 
-        IComputePipeline Compute(string file, string entry)
+        Task<IComputePipeline> Compute(string file, string entry)
         {
-            var pipeline = device.CreateComputePipeline(load.Shader(file, entry, "cs_5_0"));
+            var shader = load.Shader(file, entry, "cs_5_0");
+            var pipeline = Task.Run(() => device.CreateComputePipeline(shader));
             _computes.Add(pipeline);
             return pipeline;
         }
@@ -191,7 +199,7 @@ internal sealed class VilleRayReflections : IDisposable
 
         // La pose, dans l'image HDR et dans le mouvement.
         cmd.SetRenderTargets([post.HdrColor, post.Velocity], null);
-        cmd.SetPipeline(_compose);
+        cmd.SetPipeline(_compose.Result);
         frame.SetModuleConstants();
         cmd.SetTexture(0, frame.Targets.Albedo);
         cmd.SetTexture(1, frame.Targets.Normal);
@@ -215,7 +223,7 @@ internal sealed class VilleRayReflections : IDisposable
     {
         var cmd = frame.Commands;
         cmd.SetRenderTarget(_lit, null, 0);
-        cmd.SetPipeline(_copy);
+        cmd.SetPipeline(_copy.Result);
         cmd.SetTexture(3, frame.Post.HdrColor);
         cmd.Draw(3);
         for (var mip = 1; mip < _lit.Desc.MipLevels; mip++)
@@ -223,7 +231,7 @@ internal sealed class VilleRayReflections : IDisposable
             float width = _lit.Desc.MipWidth(mip - 1);
             float height = _lit.Desc.MipHeight(mip - 1);
             cmd.SetRenderTarget(_lit, null, mip);
-            cmd.SetPipeline(_down);
+            cmd.SetPipeline(_down.Result);
             cmd.SetTexture(3, _lit, mip - 1);
             frame.SetModuleConstants(new Vector4(width, height, 1f / width, 1f / height));
             cmd.Draw(3);
@@ -237,7 +245,7 @@ internal sealed class VilleRayReflections : IDisposable
     {
         var cmd = frame.Commands;
         cmd.SetRenderTargets([_hits, _lights, _paths], null);
-        cmd.SetPipeline(_trace);
+        cmd.SetPipeline(_trace.Result);
         frame.SetModuleConstants(constants);
         Scene.Bind(cmd);
         cmd.SetTexture(1, frame.Targets.Albedo);
@@ -274,7 +282,7 @@ internal sealed class VilleRayReflections : IDisposable
         cmd.SetStorageBuffer(0, _bounces);
         cmd.SetStorageBuffer(1, _counts);
         cmd.SetStorageBuffer(2, _shaded);
-        OverImage(_plan);
+        OverImage(_plan.Result);
 
         // Les lancer.
         cmd.SetStorageBuffer(0, _bounceRows);
@@ -285,18 +293,18 @@ internal sealed class VilleRayReflections : IDisposable
         cmd.SetTexture(8, frame.Post.Depth);
         if (!Removed.Contains("rebond"))
         {
-            OverList(_bounce);
+            OverList(_bounce.Result);
         }
 
         // Ranger les points touchés.
         cmd.SetStorageBuffer(0, _list);
         cmd.SetStorageBuffer(2, null);
-        OverImage(_start, single: true);
-        OverImage(_sort);
+        OverImage(_start.Result, single: true);
+        OverImage(_sort.Result);
         cmd.SetBuffer(3, _bounceRows);
         if (!Removed.Contains("rebond"))
         {
-            OverList(_sortBounces);
+            OverList(_sortBounces.Result);
         }
 
         Unbind(cmd, 1, 8);
@@ -305,13 +313,13 @@ internal sealed class VilleRayReflections : IDisposable
         cmd.SetStorageBuffer(0, _shaded);
         _bank.Bind(cmd);
         cmd.SetBuffer(8, _list);
-        Family("sol", _ground, null);
-        Family("immeubles", _buildings, null);
-        Family("mobilier", _props, _labels);
-        Family("enseignes", _signs, _glyphs);
+        Family("sol", _ground.Result, null);
+        Family("immeubles", _buildings.Result, null);
+        Family("mobilier", _props.Result, _labels);
+        Family("enseignes", _signs.Result, _glyphs);
         if (_debris is not null)
         {
-            Family("debris", _debris, null);
+            Family("debris", _debris.Result, null);
         }
 
         cmd.SetStorageBuffer(0, null);
@@ -355,7 +363,7 @@ internal sealed class VilleRayReflections : IDisposable
     {
         var cmd = frame.Commands;
         cmd.SetRenderTargets([_samples, _sampleLights], null);
-        cmd.SetPipeline(_sample);
+        cmd.SetPipeline(_sample.Result);
         frame.SetModuleConstants(new Vector4(_raySize.Width, 0f, 0f, 0f));
         cmd.SetBuffer(0, _shaded);
         cmd.SetTexture(1, _hits);
@@ -369,7 +377,7 @@ internal sealed class VilleRayReflections : IDisposable
     {
         var cmd = frame.Commands;
         cmd.SetRenderTargets([_gathered, _gatheredFar], null);
-        cmd.SetPipeline(_gather);
+        cmd.SetPipeline(_gather.Result);
         frame.SetModuleConstants(constants);
         cmd.SetTexture(0, frame.Targets.Albedo);
         cmd.SetTexture(1, frame.Targets.Normal);
@@ -393,7 +401,7 @@ internal sealed class VilleRayReflections : IDisposable
     {
         var cmd = frame.Commands;
         cmd.SetRenderTargets([frame.Post.HdrColor, _viewTarget!], null);
-        cmd.SetPipeline(_view!);
+        cmd.SetPipeline(_view!.Result);
         frame.SetModuleConstants();
         Scene.Bind(cmd);
         cmd.SetTexture(1, _hits);
@@ -452,8 +460,8 @@ internal sealed class VilleRayReflections : IDisposable
 
     public void Dispose()
     {
-        _pipelines.ForEach(p => p.Dispose());
-        _computes.ForEach(p => p.Dispose());
+        _pipelines.ForEach(p => p.Result.Dispose());
+        _computes.ForEach(p => p.Result.Dispose());
         IDisposable?[] targets = [_labels, _glyphs, _lit, _hits, _lights, _paths, _bounces, _bounceRows, _list, _counts, _shaded, _samples, _sampleLights, _gathered, _gatheredFar, _viewTarget];
         Array.ForEach(targets, t => t?.Dispose());
         _bank.Dispose();
