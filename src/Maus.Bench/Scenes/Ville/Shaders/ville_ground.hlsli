@@ -68,6 +68,36 @@ float3 MatWaterNormal(float2 p, float3 world, float time, float depth, float4 gr
 #endif
 }
 
+// Pente du grain lue dans la photo des gravats, étirée : les rides d'une eau qui court.
+float2 GroundFlowGrain(float2 p, float2 scale, float4 grad)
+{
+    return ScanShapeMap.SampleGrad(AnisoWrap, float3(p * scale, SCAN_RUBBLE), grad.xy * scale, grad.zw * scale).rg - 0.5;
+}
+
+// Eau qui court dans un caniveau : rides étirées dans le sens du courant, emportées à sa vitesse, en deux tailles ; deux lectures à
+// une demi-période d'écart, mêlées en triangle, pour que le motif ne s'étire jamais. downstream : sens du courant le long de z (+1
+// ou -1) ; speed : m/s. Rend la pente de l'eau (x, z).
+float2 MatFlowSlope(float2 p, float time, float speed, float downstream, float4 grad)
+{
+    const float period = 1.3;
+    float cycle = frac(time / period);
+    float2 flowA = float2(0.0, downstream * speed * period * cycle);
+    float2 flowB = float2(0.0, downstream * speed * period * frac(cycle + 0.5));
+    const float2 coarse = float2(0.5, 0.067);
+    const float2 fine = float2(1.3, 0.2);
+    float2 a = GroundFlowGrain(p - flowA, coarse, grad) + GroundFlowGrain(p - flowA * 1.35 + 0.41, fine, grad) * 0.6;
+    float2 b = GroundFlowGrain(p - flowB + 0.53, coarse, grad) + GroundFlowGrain(p - flowB * 1.35 + 0.17, fine, grad) * 0.6;
+
+    // Le courant couche les rides : plus de pente en travers que dans le sens du flot.
+    return lerp(a, b, abs(cycle - 0.5) * 2.0) * float2(1.6, 0.9);
+}
+
+// La même, là où personne n'a encore pris les dérivées de p.
+float2 MatFlowSlope(float2 p, float time, float speed, float downstream)
+{
+    return MatFlowSlope(p, time, speed, downstream, MatGrad(p));
+}
+
 // Ce qui reste d'eau près d'une bouche chaude (warmth, 1 contre elle, 0 loin d'elle). Le sol sèche dans l'ordre d'un vrai : l'eau libre part
 // d'abord (standing), puis le film, qui fait le reflet (wet), et en dernier l'humidité des pores, qui le rend sombre et lisse (soaked). Le
 // reflet s'éteint par proportions égales : baissé en ligne droite, celui des phares, bien plus clair que l'écran, restait blanc jusqu'au

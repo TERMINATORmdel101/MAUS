@@ -7,30 +7,6 @@
 // Part d'eau libre du dernier sol calculé : MatPackGround n'y laisse pas la variation de la normale flouter le reflet.
 static float GroundFlood = 0.0;
 
-// Pente du grain lue dans la photo des gravats, étirée : les rides d'une eau qui court.
-float2 GroundFlowGrain(float2 p, float2 scale, float4 grad)
-{
-    return ScanShapeMap.SampleGrad(AnisoWrap, float3(p * scale, SCAN_RUBBLE), grad.xy * scale, grad.zw * scale).rg - 0.5;
-}
-
-// Eau qui court dans un caniveau : rides étirées dans le sens du courant, emportées à sa vitesse, en deux tailles ; deux lectures à
-// une demi-période d'écart, mêlées en triangle, pour que le motif ne s'étire jamais. downstream : sens du courant le long de z (+1
-// ou -1) ; speed : m/s. Rend la pente de l'eau (x, z).
-float2 MatFlowSlope(float2 p, float time, float speed, float downstream, float4 grad)
-{
-    const float period = 1.3;
-    float cycle = frac(time / period);
-    float2 flowA = float2(0.0, downstream * speed * period * cycle);
-    float2 flowB = float2(0.0, downstream * speed * period * frac(cycle + 0.5));
-    const float2 coarse = float2(0.5, 0.067);
-    const float2 fine = float2(1.3, 0.2);
-    float2 a = GroundFlowGrain(p - flowA, coarse, grad) + GroundFlowGrain(p - flowA * 1.35 + 0.41, fine, grad) * 0.6;
-    float2 b = GroundFlowGrain(p - flowB + 0.53, coarse, grad) + GroundFlowGrain(p - flowB * 1.35 + 0.17, fine, grad) * 0.6;
-
-    // Le courant couche les rides : plus de pente en travers que dans le sens du flot.
-    return lerp(a, b, abs(cycle - 0.5) * 2.0) * float2(1.6, 0.9);
-}
-
 // Traces de freinage : deux bandes de gomme de la largeur d'un essieu, de loin en loin, qui dévient un peu et s'éteignent.
 float GroundSkid(float2 p, float torn, float near)
 {
