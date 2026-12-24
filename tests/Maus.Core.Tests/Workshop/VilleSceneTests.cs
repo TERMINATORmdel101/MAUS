@@ -412,7 +412,7 @@ public class VilleSceneTests
             .Where(type => typeof(IVilleModule).IsAssignableFrom(type) && !type.IsInterface)
             .Select(type => ((IVilleModule)Activator.CreateInstance(type)!).Name)
             .Order(StringComparer.Ordinal);
-        Assert.Equal<string[]>(["brume", "enseignes", "film", "flou", "immeubles", "lumieres", "mobilier", "pluie", "reflets", "rue", "ruelle"], [.. names]);
+        Assert.Equal<string[]>(["brume", "debris", "enseignes", "film", "flou", "immeubles", "lumieres", "mobilier", "pluie", "reflets", "rue", "ruelle"], [.. names]);
     }
 
     [Fact]

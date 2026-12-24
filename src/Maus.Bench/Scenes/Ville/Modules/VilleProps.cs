@@ -8,7 +8,7 @@ namespace Maus.Bench.Scenes.Ville;
 /// Mobilier de la rue : lampadaires, bordures de granit (dessinées aussi dans l'image du sol), câbles tendus d'une façade à l'autre,
 /// plaques d'égout, grilles d'avaloir, regards du trottoir, potelets, panneaux, feux de carrefour, distributeurs, poteaux électriques et
 /// leurs câbles ; et, à portée de main sur les trottoirs, vélos garés, casiers, plantes en pot, chevalets de menu, cônes, bacs de tri.
-/// Ni voiture, ni personnage, ni déchet : la vie de la rue vient des feux lointains (VilleTraffic). Tout est tiré du plan commun : même rue à chaque lancement. Les textes
+/// Ni voiture, ni personnage ; les déchets sont dans VilleDebris : la vie de la rue vient des feux lointains (VilleTraffic). Tout est tiré du plan commun : même rue à chaque lancement. Les textes
 /// (prix, menus, lanternes) sont de vrais signes, peints d'après une carte faite au chargement (<see cref="Labels"/>).
 /// </summary>
 internal sealed class VilleProps : IVilleModule, IVilleOpaque, IVilleMirrored, IVilleShadowCaster, IVilleTraced

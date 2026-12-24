@@ -191,12 +191,10 @@ internal sealed class VilleDebrisGround
             }
         }
 
-        // La ruelle porte son propre mobilier : benne, caisses, descentes d'eau.
-        AddBox(26.25f, 28.55f, VilleAlley.ZMin, 120.35f);
-        AddBox(10.1f, 10.92f, 122.66f, VilleAlley.ZMax);
-        foreach (var (x, z) in new[] { (11.3f, 119.19f), (13.8f, 123.36f), (24.5f, 119.19f), (29.2f, 123.36f) })
+        // La ruelle publie ce qu'elle pose au sol : benne, casiers, fûts, palettes, seuils, pieds des descentes d'eau.
+        foreach (var (min, max) in VilleAlley.Clutter)
         {
-            AddBox(x - 0.07f, x + 0.07f, z - 0.09f, z + 0.09f);
+            AddBox(min.X, max.X, min.Z, max.Z);
         }
     }
 
@@ -705,10 +703,11 @@ internal sealed class VilleDebrisPlacer
         const float south = VilleAlley.ZMin + 0.07f;
         const float north = VilleAlley.ZMax - 0.07f;
         var r = Draws(1200u);
-        Pile(new Vector2(25.95f, 119.35f), new Vector2(0.9f, 0f), 5, r);
-        Pile(new Vector2(29.0f, 119.4f), new Vector2(-0.9f, 0f), 3, r);
-        Drop(_flatBox, new Vector2(25.2f, 120.15f), r, Quaternion.Identity, 1f, keep: true);
-        Scatter(r, new Vector2(25.2f, 120.1f), 0.9f, 8, "canette", "bouteille", "papier", "boule", "miettes", "gobelet", "sac");
+        var bin = VilleAlley.Bin.X;
+        Pile(new Vector2(bin - 1.45f, 119.35f), new Vector2(0.9f, 0f), 5, r);
+        Pile(new Vector2(bin + 1.6f, 119.4f), new Vector2(-0.9f, 0f), 3, r);
+        Drop(_flatBox, new Vector2(bin - 2.2f, 120.15f), r, Quaternion.Identity, 1f, keep: true);
+        Scatter(r, new Vector2(bin - 2.2f, 120.1f), 0.9f, 8, "canette", "bouteille", "papier", "boule", "miettes", "gobelet", "sac");
 
         // La palette dressée contre le mur sud, en face de la lampe ; des planches tombées de l'autre côté.
         var fromNorth = Quaternion.CreateFromAxisAngle(Vector3.UnitY, MathF.PI);

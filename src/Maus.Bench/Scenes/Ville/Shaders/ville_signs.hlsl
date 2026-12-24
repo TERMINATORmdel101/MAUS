@@ -35,7 +35,36 @@ struct SignInfo
     float4 Band;        // xy bande (m), z retrait du cadre (0 : aucun), w allumée
 };
 
+#ifdef MAUS_RAYS
+// Vue par un rayon : la table est dans le tampon des rayons (VilleRayScene), qui tient le registre t0.
+SignInfo ReadSign(uint sign)
+{
+    uint at = RayData[1].x + sign * 13u;
+    SignInfo s;
+    s.Text = RayData[at];
+    s.Sub = RayData[at + 1u];
+    s.Face = asfloat(RayData[at + 2u]);
+    s.Main = asfloat(RayData[at + 3u]);
+    s.SubLine = asfloat(RayData[at + 4u]);
+    s.Style = asfloat(RayData[at + 5u]);
+    s.Ink = asfloat(RayData[at + 6u]);
+    s.Ground = asfloat(RayData[at + 7u]);
+    s.Accent = asfloat(RayData[at + 8u]);
+    s.Wear = asfloat(RayData[at + 9u]);
+    s.Stroke = asfloat(RayData[at + 10u]);
+    s.Paint = asfloat(RayData[at + 11u]);
+    s.Band = asfloat(RayData[at + 12u]);
+    return s;
+}
+#else
 StructuredBuffer<SignInfo> SignTable : register(t0);
+
+SignInfo ReadSign(uint sign)
+{
+    return SignTable[sign];
+}
+#endif
+
 Texture2D<float4> GlyphMap : register(t1);
 
 struct SignPart
@@ -263,7 +292,7 @@ VilleMaterial TubeMaterial(KitPixel p, SignInfo s, uint source, float flicker)
 VilleMaterial SignMaterial(KitPixel p, float2 dx, float2 dy, bool mirror)
 {
     SignPart part = DecodePart(p.Material);
-    SignInfo s = SignTable[part.Sign];
+    SignInfo s = ReadSign(part.Sign);
     float flicker = VilleSignFlicker((uint)s.Face.w, Time);
     float age = s.Wear.z;
     float paintCore = mirror ? 1.0 : smoothstep(28.0, Module0.y, distance(CameraPos, p.World));

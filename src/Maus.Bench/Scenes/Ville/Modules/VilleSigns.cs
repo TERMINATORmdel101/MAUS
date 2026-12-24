@@ -62,7 +62,7 @@ internal sealed class VilleSigns : IVilleModule, IVilleOpaque, IVilleMirrored, I
     /// <summary>Toute la géométrie des enseignes, sans la carte.</summary>
     internal static VilleKitBatch Build(VilleSignDesign[] designs, bool light)
     {
-        var kit = new VilleKitBatch(light ? 0f : NearDistance, light ? 90f : 160f);
+        var kit = new VilleKitBatch(light ? 0f : NearDistance, light ? 90f : 160f) { Surface = VilleRaySurface.Sign };
         foreach (var chunk in designs.Select((design, index) => (Design: design, Index: index)).GroupBy(d => (int)MathF.Floor(d.Design.Slot.Center.Z / Chunk)).OrderBy(g => g.Key))
         {
             var signs = chunk.ToArray();

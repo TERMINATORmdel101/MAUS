@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Maus.Bench.Gpu;
 using Maus.Bench.Render;
@@ -86,6 +87,32 @@ internal struct VilleInstance
     public static VilleInstance World(Vector4 color, Vector4 trim, Vector4 parameters) =>
         Place(Vector3.Zero, Vector3.UnitX, Vector3.UnitY, Vector3.UnitZ, color, trim, parameters);
 }
+
+/// <summary>Comment s'ombre un point d'un lot touché par un rayon : mêmes numéros que RAY_ dans ville_rays.hlsli.</summary>
+internal enum VilleRaySurface
+{
+    /// <summary>Une pièce du Kit : KitMaterial, ou la matière des immeubles, du mobilier et des débris, d'après le numéro de sa matière.</summary>
+    Kit = 0,
+
+    /// <summary>Une enseigne : le numéro de matière porte la partie, la source et l'enseigne (<see cref="VilleSigns"/>).</summary>
+    Sign = 1,
+}
+
+/// <summary>Une pièce placée d'une <see cref="VilleKitShape"/> : sa sorte, son groupe, son instance.</summary>
+internal readonly record struct VilleKitPiece(int Kind, int Group, VilleInstance Instance);
+
+/// <summary>
+/// Copie, en mémoire, de toute la géométrie d'un lot, pour l'arbre des rayons : sommets (neuf flottants), indices, maillages, sortes (de près,
+/// de moyenne distance, de loin), boîtes des groupes, pièces.
+/// </summary>
+internal sealed record VilleKitShape(
+    VilleRaySurface Surface,
+    float[] Vertices,
+    uint[] Indices,
+    (int First, int Count)[] Meshes,
+    (int Near, int Mid, int Far)[] Kinds,
+    (Vector3 Min, Vector3 Max)[] Groups,
+    VilleKitPiece[] Pieces);
 
 /// <summary>Quelle vue dessine : la caméra, l'image dans le sol, ou une vue d'ombre.</summary>
 internal enum VilleKitView
@@ -365,12 +392,18 @@ internal sealed class VilleKitBatch : IDisposable
     private readonly List<(Vector3 Min, Vector3 Max)> _groups = [];
     private readonly List<List<(int Group, VilleInstance Instance)>> _pending = [];
     private readonly Vector4[] _planes = new Vector4[6];
+
+    // Lots envoyés à une carte et pas encore repris par les rayons (TakeSent). Une liste par carte : deux scènes, ou deux tests, ne se
+    // mêlent pas, et rien ne survit à la carte.
+    private static readonly ConditionalWeakTable<IGpuDevice, List<VilleKitBatch>> Sent = new();
+
     private readonly float _nearDistance;
     private readonly float _midDistance;
 
     private IBuffer? _vertices;
     private IBuffer? _indices;
     private IBuffer? _instances;
+    private VilleKitShape? _shape;
     private int[] _lod = [];
     private Vector3[] _groupMin = [];
     private Vector3[] _groupMax = [];
@@ -388,6 +421,9 @@ internal sealed class VilleKitBatch : IDisposable
     }
 
     public int InstanceCount { get; private set; }
+
+    /// <summary>Comment s'ombre un point de ce lot touché par un rayon.</summary>
+    public VilleRaySurface Surface { get; init; } = VilleRaySurface.Kit;
 
     /// <summary>Triangles et dessins de la dernière vue caméra (notes de mesure).</summary>
     public long LastTriangles { get; private set; }
@@ -446,9 +482,41 @@ internal sealed class VilleKitBatch : IDisposable
         return _indexData.Skip(first).Take(count).Distinct().Select(i => new Vector3(_vertexData[(int)i * 9], _vertexData[((int)i * 9) + 1], _vertexData[((int)i * 9) + 2])).ToArray();
     }
 
+    /// <summary>
+    /// Rend une seule fois les lots envoyés à cette carte depuis le dernier appel, dans l'ordre des envois. La route l'appelle après le
+    /// chargement de tous les modules : la géométrie des rayons vient ainsi de ce qui est vraiment dessiné, sans qu'un module ait à se
+    /// déclarer, puis <see cref="ReleaseShape"/> rend la copie.
+    /// </summary>
+    internal static IReadOnlyList<VilleKitBatch> TakeSent(IGpuDevice device)
+    {
+        if (!Sent.TryGetValue(device, out var batches))
+        {
+            return [];
+        }
+
+        Sent.Remove(device);
+        return batches;
+    }
+
+    /// <summary>Toute la géométrie du lot, avant ou après son envoi à la carte (un lot fait seulement pour les rayons n'est jamais envoyé).</summary>
+    internal VilleKitShape Shape() => _shape ?? new VilleKitShape(
+        Surface,
+        [.. _vertexData],
+        [.. _indexData],
+        [.. _meshes],
+        [.. _kinds.Select(k => (k.Near, k.Mid, k.Far))],
+        [.. _groups],
+        [.. _pending.SelectMany((list, kind) => list.Select(p => new VilleKitPiece(kind, p.Group, p.Instance)))]);
+
+    /// <summary>L'arbre des rayons est fait : la copie en mémoire ne sert plus.</summary>
+    internal void ReleaseShape() => _shape = null;
+
     /// <summary>Envoie tout à la carte : à appeler une fois, après le dernier <see cref="Add"/>.</summary>
     public void Build(IGpuDevice device, string name)
     {
+        // Les listes sont rendues à la fin de l'envoi : la copie pour les rayons se prend ici.
+        _shape = Shape();
+        Sent.GetOrCreateValue(device).Add(this);
         _vertices = device.CreateBuffer(new BufferDesc(_vertexData.Count * 4L, BufferUsage.Vertex, VertexStride, name + " : sommets"), MemoryMarshal.AsBytes(CollectionsMarshal.AsSpan(_vertexData)));
         _indices = device.CreateBuffer(new BufferDesc(_indexData.Count * 4L, BufferUsage.Index, 4, name + " : indices"), MemoryMarshal.AsBytes(CollectionsMarshal.AsSpan(_indexData)));
 
@@ -639,25 +707,32 @@ internal sealed class VilleKitBatch : IDisposable
 /// <summary>Pipelines d'un module : même géométrie, même sommet, sorties différentes selon la passe.</summary>
 internal sealed class VilleKitPipelines : IDisposable
 {
+    private readonly IPipeline? _mirrored;
+
     public VilleKitPipelines(VilleLoad load, string name, string shaderFile)
     {
         var device = load.Device;
         var vs = load.Shader(shaderFile, "KitVS", "vs_5_0");
         Opaque = device.CreatePipeline(VilleLoad.Opaque(name, vs, load.Shader(shaderFile, "OpaquePS", "ps_5_0"), VilleKitBatch.Layout));
-        Mirrored = device.CreatePipeline(VilleLoad.Mirrored(name + " : dans le sol", vs, load.Shader(shaderFile, "MirrorPS", "ps_5_0"), VilleKitBatch.Layout));
+        if (load.Light)
+        {
+            _mirrored = device.CreatePipeline(VilleLoad.Mirrored(name + " : dans le sol", vs, load.Shader(shaderFile, "MirrorPS", "ps_5_0"), VilleKitBatch.Layout));
+        }
+
         Shadow = device.CreatePipeline(VilleLoad.Shadow(name + " : ombres", load.Shader(shaderFile, "KitShadowVS", "vs_5_0"), VilleKitBatch.Layout));
     }
 
     public IPipeline Opaque { get; }
 
-    public IPipeline Mirrored { get; }
+    /// <summary>Passe 3 : en mode léger seulement, ailleurs la route ne l'appelle pas.</summary>
+    public IPipeline Mirrored => _mirrored ?? throw new InvalidOperationException("Pas d'image dans le sol hors du mode léger.");
 
     public IPipeline Shadow { get; }
 
     public void Dispose()
     {
         Opaque.Dispose();
-        Mirrored.Dispose();
+        _mirrored?.Dispose();
         Shadow.Dispose();
     }
 }
@@ -667,11 +742,14 @@ internal static class VilleKitStats
 {
     private static readonly bool Enabled = !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("MAUS_VILLE_STATS"));
 
-    public static void Report(string module, VilleKitBatch batch)
+    public static void Report(string module, VilleKitBatch batch) =>
+        Report($"{module} : {batch.InstanceCount} instances, dernière vue : {batch.LastTriangles} triangles en {batch.LastDraws} dessins");
+
+    public static void Report(string text)
     {
         if (Enabled)
         {
-            Console.WriteLine($"{module} : {batch.InstanceCount} instances, dernière vue : {batch.LastTriangles} triangles en {batch.LastDraws} dessins");
+            Console.WriteLine(text);
         }
     }
 }

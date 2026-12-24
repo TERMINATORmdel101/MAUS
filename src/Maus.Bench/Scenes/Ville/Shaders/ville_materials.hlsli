@@ -28,12 +28,11 @@
 #include "ville_water.hlsli"
 
 // VilleMaterialBake.cs : RVBA 8 bits, niveaux de détail complets. Les A de MatConcreteMap servent de grand bruit à tous les matériaux.
+// t3 est la carte des dégâts du sol (ville_ground_damage.hlsli).
 Texture2D<float4> MatCrackMap : register(t2);       // R faïençage en distance, G longues fissures en distance, BA variations ; 12 m
-Texture2D<float4> MatAsphaltMap : register(t3);     // RG normale, B hauteur, A cailloux clairs ; 2 m
 Texture2D<float4> MatConcreteMap : register(t4);    // RG normale, B hauteur, A taches en nuages ; 3 m
-Texture2D<float4> MatStreetMap : register(t7);      // R creux en rang (0-1), G bords des rapiéçages en distance, B rapiéçages, A usure ; 16 × 580 m
+Texture2D<float4> MatStreetMap : register(t7);      // R nuages de la chaussée, ou état de la dalle ; G bord des rapiéçages en distance, B âge, A usure ; 16 × 580 m
 
-static const float MatAsphaltTile = 2.0;
 static const float MatConcreteTile = 3.0;
 static const float MatCrackTile = 12.0;
 static const float2 MatStreetSize = float2(16.0, 580.0);
@@ -154,11 +153,6 @@ float4 MatCrackAt(float2 uv, float scale)
     return MatReadMap(MatCrackMap, uv, scale * 2048.0);
 }
 
-float4 MatAsphaltAt(float2 uv, float scale)
-{
-    return MatReadMap(MatAsphaltMap, uv, scale * 2048.0);
-}
-
 float4 MatConcreteAt(float2 uv, float scale)
 {
     return MatReadMap(MatConcreteMap, uv, scale * 1024.0);
@@ -232,8 +226,6 @@ GBufferOut MatPackGround(VilleMaterial m, float3 world, float flood)
 #define RELIEF_KIND_BRICK 0
 #define RELIEF_KIND_WALL 1
 #define RELIEF_KIND_TILE 2
-#define RELIEF_KIND_ASPHALT 10
-#define RELIEF_KIND_SLAB 11
 #define RELIEF_KIND_CURB 12
 
 static const float MatReliefMaxSteps = 64.0;

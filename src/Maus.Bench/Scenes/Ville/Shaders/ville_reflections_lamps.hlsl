@@ -1,10 +1,14 @@
-// Benchmark MAUS, ville : reflet des petites sources vives dans le sol mouillé (module VilleReflections), calculé et non lu dans l'image
-// du sol : vasques des lampadaires et feux des voitures lointaines. Dans l'image du sol, ces sources tiennent dans un pixel
-// ou moins : elles y apparaissent ou non selon le décalage de l'anticrénelage, et leur traînée clignote d'une image à
-// l'autre ; le ciel de la passe 3 bis recouvre aussi les feux, qui n'ont pas de fond. Ici, une tache par source, à la place de son
+// Benchmark MAUS, ville : reflet des petites sources vives dans le sol mouillé (module VilleReflections), calculé et non lu dans une image
+// ni tiré au hasard : vasques des lampadaires et feux des voitures lointaines. Vues dans le sol, ces sources tiennent dans un pixel
+// ou moins : elles y apparaîtraient ou non selon le décalage de l'anticrénelage, et leur traînée clignoterait d'une image à
+// l'autre. Ici, une tache par source, à la place de son
 // image sous le sol, déformée par les rides comme le reste du reflet, étirée en traînée selon la rugosité, avec le même Fresnel que
-// GroundPS. Chaque source dessine un rectangle d'écran qui couvre sa traînée la plus longue.
+// le reste du sol. Chaque source dessine un rectangle d'écran qui couvre sa traînée la plus longue. Hors mode léger, un rayon vérifie que
+// le sol voit la source : un poteau, un auvent, un distributeur coupe la traînée.
 #include "ville_reflections_common.hlsli"
+#ifndef MAUS_LIGHT
+#include "ville_rays.hlsli"
+#endif
 
 // Une source : même ordre que VilleCarLamp en C# (struct CarLamp de ville_lumieres_feux.hlsl).
 struct ReflectedLamp
@@ -14,7 +18,11 @@ struct ReflectedLamp
     float4 Direction;       // sens où la source éclaire ; w = demi-profondeur de la vasque (0 pour un feu, rond)
 };
 
+#ifdef MAUS_LIGHT
 Texture2D<float4> GAlbedo : register(t0);
+#else
+Texture2D<float4> GAlbedo : register(t3);   // la rue des rayons est en t0
+#endif
 Texture2D<float4> GNormal : register(t1);
 StructuredBuffer<ReflectedLamp> Lamps : register(t2);
 
@@ -38,6 +46,7 @@ struct LampPixel
     nointerpolation float2 Center : TEXCOORD1;   // son image sous le sol, en coordonnées d'écran
     nointerpolation float3 Color : TEXCOORD2;    // luminance au centre de la tache nette
     nointerpolation float4 Sizes : TEXCOORD3;    // écarts types de la tache (le long, en travers), écart du halo (pixels), force du halo
+    nointerpolation float2 Half : TEXCOORD4;     // demi-largeur et demi-profondeur de la source (m)
 };
 
 static const float2 Corners[6] = { float2(-1, -1), float2(1, -1), float2(1, 1), float2(-1, -1), float2(1, 1), float2(-1, 1) };
@@ -79,6 +88,7 @@ LampPixel LampVS(uint vertex : SV_VertexID, uint instance : SV_InstanceID)
 
     float2 uv = clip.xy / clip.w * float2(0.5, -0.5) + 0.5;
     o.Lamp = center;
+    o.Half = float2(lamp.PositionSize.w, lamp.Direction.w);
     o.Center = uv;
     o.Color = lamp.Color.rgb * beam * exp(-distance / 350.0) * energy * bright;
     o.Sizes = float4(sigma, halo, 0.006 / max(energy, 1e-4));
@@ -103,11 +113,13 @@ float4 LampPS(LampPixel input) : SV_Target
         return 0.0;
     }
 
+#ifdef MAUS_LIGHT
     // Rien ne vérifie ici qu'un mur cache la source : un sol au-delà des façades (la ruelle) ne reflète pas une source de la rue.
     if (abs(ground.World.x) > StreetShape.w + 0.05 && abs(input.Lamp.x) < StreetShape.w)
     {
         return 0.0;
     }
+#endif
 
     // Le vrai rayon réfléchi par la normale vue, prolongé jusqu'à la distance de la source : sans ride, c'est le pixel lui-même.
     float reach = length(input.Lamp - ground.World);
@@ -125,5 +137,23 @@ float4 LampPS(LampPixel input) : SV_Target
     float glow = StreakSpot(local, input.Sizes.zz, sigma, sigma * sinE) * input.Sizes.w;
 
     float3 color = input.Color * (spot + glow) * GroundReflectance(ground) * exp(-ReflectedMist * reach);
+
+#ifndef MAUS_LIGHT
+    // Le trajet du sol à un point tiré sur la source, sans sa coque ; au bord d'un poteau, l'historique de l'image en fait une pénombre.
+    [branch]
+    if (max(color.r, max(color.g, color.b)) > 0.002)
+    {
+        float turn = InterleavedNoise(input.Position.xy);
+        float2 place = float2(turn, frac(turn * 11.0 + 0.5)) * 2.0 - 1.0;
+        float3 from = ground.World + float3(0.0, 0.01, 0.0) + ground.View * (0.01 + 0.0005 * reach);
+        float3 toLamp = input.Lamp + float3(place.x * input.Half.x, 0.0, place.y * input.Half.y) - from;
+        float away = length(toLamp);
+        if (RayBlocked(from, toLamp / away, away - 0.4))
+        {
+            return 0.0;
+        }
+    }
+#endif
+
     return float4(color, 0.0);
 }
