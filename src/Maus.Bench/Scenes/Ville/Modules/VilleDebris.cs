@@ -235,7 +235,7 @@ internal sealed class VilleDebrisGround
         return road || left || right;
     }
 
-    /// <summary>Rien au même endroit : ni meuble, ni porte, ni trou, ni caméra. radius : demi-largeur de la pièce ; tall : elle se remarque.</summary>
+    /// <summary>Rien au même endroit : ni meuble, ni porte, ni trou, ni caméra. radius : demi-largeur de la pièce ; rim : elle peut mordre sur le bord d'un trou.</summary>
     public bool IsFree(Vector2 center, float radius, float height, bool rim)
     {
         if (PathDistance(center) - radius < (height > 0.25f ? 0.9f : 0.5f))
@@ -262,7 +262,7 @@ internal sealed class VilleDebrisGround
             }
         }
 
-        return rim || !VilleGroundDamage.Holes.Any(hole => HoleDistance(hole, center) < 1.04f + (radius / MathF.Min(hole.Half.X, hole.Half.Y)));
+        return !VilleGroundDamage.Holes.Any(hole => HoleDistance(hole, center) < 1.04f + (rim ? 0f : radius / MathF.Min(hole.Half.X, hole.Half.Y)));
     }
 
     /// <summary>Place d'un point par rapport au bord d'un trou : 0 au centre, 1 au bord.</summary>
@@ -447,6 +447,7 @@ internal sealed class VilleDebrisPlacer
     private readonly Model[] _pack;
     private readonly Model[] _lump;
     private readonly Model[] _brick;
+    private readonly Model[] _slab;
     private readonly Model[] _plank;
     private readonly Model[] _pallet;
     private readonly Model[] _umbrella;
@@ -459,6 +460,7 @@ internal sealed class VilleDebrisPlacer
     private readonly Model[] _scraps;
     private readonly Model[] _shards;
     private readonly Model[] _grit;
+    private readonly Model[] _sand;
     private readonly Model[] _crumbs;
 
     public VilleDebrisPlacer(VilleLayout layout, bool light, VilleKitBatch flat, VilleKitBatch solid)
@@ -489,6 +491,7 @@ internal sealed class VilleDebrisPlacer
         _pack = Solid("paquet", 2, (b, d, k) => VilleDebrisMeshes.Pack(b, d, 121 + k));
         _lump = Solid("motte", 5, (b, d, k) => VilleDebrisMeshes.Chunk(b, d, 131 + k, 0.1f, VilleDebrisMat.Asphalt));
         _brick = Solid("brique cassée", 4, (b, d, k) => VilleDebrisMeshes.Chunk(b, d, 141 + k, 0.1f, VilleDebrisMat.Masonry));
+        _slab = Solid("éclat de béton", 3, (b, d, k) => VilleDebrisMeshes.Chunk(b, d, 145 + k, 0.1f, VilleDebrisMat.Masonry));
         _plank = Solid("planche", 3, (b, d, k) => VilleDebrisMeshes.Plank(b, d, 151 + k, new Vector3(0.62f + (0.24f * k), 0.019f, 0.095f), k != 1), casts: true);
         _pallet = Solid("palette", 1, (b, d, _) => VilleDebrisMeshes.Pallet(b, d, 161), casts: true);
         _umbrella = Solid("parapluie", 1, (b, d, _) => VilleDebrisMeshes.Umbrella(b, d, 171), casts: true);
@@ -502,6 +505,7 @@ internal sealed class VilleDebrisPlacer
         _scraps = Flat("miettes de papier", 4, (b, d, k) => VilleDebrisMeshes.Scraps(b, d, 261 + k, 4 + (5 * k), 0.09f + (0.05f * k)));
         _shards = Flat("éclats de verre", 3, (b, d, k) => VilleDebrisMeshes.Shards(b, d, 271 + k, 14 + (14 * k), 0.07f + (0.04f * k)), far: false);
         _grit = Flat("gravier", 4, (b, d, k) => VilleDebrisMeshes.Rubble(b, d, 281 + k, 24 + (10 * k), new Vector2(0.14f + (0.05f * k), 0.1f + (0.03f * k)), 0.03f, VilleDebrisMat.Asphalt));
+        _sand = Flat("gravillons", 3, (b, d, k) => VilleDebrisMeshes.Rubble(b, d, 285 + k, 28 + (10 * k), new Vector2(0.15f + (0.05f * k), 0.12f + (0.03f * k)), 0.026f, VilleDebrisMat.Masonry));
         _crumbs = Flat("miettes de mur", 5, (b, d, k) => VilleDebrisMeshes.Rubble(b, d, 291 + k, 26 + (7 * k), new Vector2(0.24f + (0.06f * k), 0.11f + (0.03f * k)), 0.034f, VilleDebrisMat.Masonry, wall: true));
     }
 
@@ -674,30 +678,33 @@ internal sealed class VilleDebrisPlacer
         }
     }
 
-    /// <summary>Autour des trous : les morceaux que les roues ont arrachés, du bord vers le caniveau.</summary>
+    /// <summary>Autour des trous : les morceaux que les roues et les pas ont arrachés, bitume sur la chaussée, béton ailleurs.</summary>
     private void Holes()
     {
         foreach (var hole in VilleGroundDamage.Holes)
         {
             var r = new Random((int)(hole.Seed & 0x7FFFFFFF));
-            var floor = hole.Kind == VilleHoleKind.Road ? _lump : _brick;
+            var road = hole.Kind == VilleHoleKind.Road;
             var size = MathF.Max(hole.Half.X, hole.Half.Y);
-            var lumps = 2 + (int)(size * 11f * (0.5f + r.NextSingle()));
+
+            // Un éclat grand comme la main ne laisse que des grains ; un grand trou, une poignée de morceaux et pas un tas.
+            var small = size < 0.15f;
+            var lumps = small ? 0 : 2 + (int)(MathF.Min(size, 0.62f) * 11f * (0.5f + r.NextSingle()));
             for (var k = 0; k < lumps; k++)
             {
                 var a = r.NextSingle() * MathF.Tau;
-                var reach = 1.04f + (0.75f * r.NextSingle() * r.NextSingle());
+                var reach = 1.1f + (0.7f * r.NextSingle() * r.NextSingle());
                 var (sin, cos) = MathF.SinCos(hole.Turn);
                 var p = new Vector2(MathF.Cos(a) * hole.Half.X, MathF.Sin(a) * hole.Half.Y) * reach;
                 var at = hole.Center + new Vector2((p.X * cos) - (p.Y * sin), (p.X * sin) + (p.Y * cos));
                 var scale = 0.18f + (0.62f * r.NextSingle() * r.NextSingle());
-                Drop(floor, at, r, Tumbled(r), scale, rim: true);
+                Drop(road ? _lump : _slab, at, r, Tumbled(r), scale, rim: true);
             }
 
-            if (r.NextSingle() < 0.8f)
+            if (r.NextSingle() < (small ? 0.3f : 0.8f))
             {
                 var a = r.NextSingle() * MathF.Tau;
-                Drop(_grit, hole.Center + (new Vector2(MathF.Cos(a), MathF.Sin(a)) * size * 1.15f), r, Quaternion.Identity, 0.8f + (0.4f * r.NextSingle()), rim: true);
+                Drop(road ? _grit : _sand, hole.Center + (new Vector2(MathF.Cos(a), MathF.Sin(a)) * size * 1.15f), r, Quaternion.Identity, 0.8f + (0.4f * r.NextSingle()), rim: true);
             }
         }
     }
@@ -1055,10 +1062,15 @@ internal sealed class VilleDebrisPlacer
             tint = Bricks[r.Next(Bricks.Length)];
             style = r.Next(2);
         }
-        else if (style == 0 && tint.X > 2.4f * MathF.Max(tint.Y, tint.Z))
+        else if (models == _slab || models == _sand)
         {
-            // Une vague pâle sur du rouge rappellerait une marque.
-            style = 3;
+            (tint, style) = (new Vector3(0.21f, 0.2f, 0.18f), 1);
+        }
+        else if (tint.X > 2.4f * MathF.Max(tint.Y, tint.Z))
+        {
+            // Une vague pâle sur du rouge, ou du rouge sur une bouteille sombre, rappellerait une marque.
+            style = style == 0 ? 3 : style;
+            tint = models == _bottle ? Prints[0] : tint;
         }
 
         if (models == _umbrella)
