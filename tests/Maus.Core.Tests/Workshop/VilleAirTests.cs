@@ -54,6 +54,40 @@ public partial class VilleAirTests
         }
         """;
 
+    // Une lampe de 5 m derrière l'œil à 60 m devant lui (de gauche à droite), à 10 m du rayon au plus (de haut en bas), et une surface à 45 m :
+    // écart avec la somme exacte de sa lumière, à trois points (rouge) et à six (vert).
+    private const string LampShader = """
+        float Fixed(float2 ends, float along, float h, uint count)
+        {
+            float sum = 0.0;
+            for (uint i = 0; i < count; i++)
+            {
+                LampPoint q = LampAt(ends, (i + 0.5) / count, along, h);
+                sum += Phase(q.Cosine) * q.Weight;
+            }
+
+            return sum / count;
+        }
+
+        float4 CheckPS(FullscreenOut input) : SV_Target
+        {
+            float along = lerp(-5.0, 60.0, input.UV.x);
+            float h = lerp(0.1, 10.0, input.UV.y);
+            float first = atan2(h, along);
+            float last = atan2(h, along - 45.0);
+            float exact = 0.0;
+            [loop]
+            for (uint i = 0; i < 1500; i++)
+            {
+                exact += Phase(cos(lerp(first, last, (i + 0.5) / 1500.0)));
+            }
+
+            exact *= (last - first) / (1500.0 * h);
+            float2 ends = LampEnds(0.0, 45.0, along, h);
+            return float4(abs(Fixed(ends, along, h, 3) / exact - 1.0), abs(Fixed(ends, along, h, 6) / exact - 1.0), 0.0, 1.0);
+        }
+        """;
+
     // Brillance gardée selon l'eau (de gauche à droite) : sol en haut de l'image, mur en bas.
     private const string WaterShader = """
         float4 CheckPS(FullscreenOut input) : SV_Target
@@ -162,6 +196,19 @@ public partial class VilleAirTests
                 Assert.True(tile[i + 2] == blue[((z % VilleBlueNoise.Size) * VilleBlueNoise.Size) + (x % VilleBlueNoise.Size)], $"bruit bleu en {x}, {z}");
             }
         }
+    }
+
+    [WarpFact]
+    public void The_lamps_in_the_mist_are_summed_right_without_any_draw()
+    {
+        // Deux points tirés au hasard laissaient des hachures en biais sur les murs de la ruelle : des points fixes, mais bien placés.
+        const int Width = 64;
+        const int Height = 32;
+        var pixels = Warp.Draw(ShaderLibrary.Resolve("ville_atmosphere.hlsl", 0) + LampShader, Width, Height);
+        var three = Enumerable.Range(0, Width * Height).Select(i => pixels[i * 4] / 255.0).ToArray();
+        var six = Enumerable.Range(0, Width * Height).Select(i => pixels[(i * 4) + 1] / 255.0).ToArray();
+        Assert.True(three.Average() < 0.03 && three.Max() < 0.25, $"trois points : {three.Average():P1} en moyenne, {three.Max():P0} au pire");
+        Assert.True(six.Average() < 0.01 && six.Max() < 0.1, $"six points : {six.Average():P1} en moyenne, {six.Max():P0} au pire");
     }
 
     [Fact]

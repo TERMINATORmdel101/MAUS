@@ -11,24 +11,26 @@ internal static class VilleBlueNoise
 
     private const int Count = Size * Size;
 
-    // Une valeur posée en repousse d'autres autour d'elle : cloche de 1,9 pixel, nulle à toute précision utile au-delà de 9.
+    // Une valeur posée en repousse d'autres autour d'elle : cloche de 1,9 pixel, presque nulle au-delà de 9. En nombres entiers : les sommes
+    // sont exactes, donc le carré est le même sur tous les processeurs.
     private const float Spread = 1.9f;
+    private const float One = 1 << 20;
     private const int Reach = 9;
 
     /// <summary>Le carré, ligne après ligne ; chaque valeur de 0 à 255 y est autant de fois.</summary>
     public static byte[] Create()
     {
-        var kernel = new float[(Reach * 2) + 1, (Reach * 2) + 1];
+        var kernel = new int[(Reach * 2) + 1, (Reach * 2) + 1];
         for (var y = -Reach; y <= Reach; y++)
         {
             for (var x = -Reach; x <= Reach; x++)
             {
-                kernel[y + Reach, x + Reach] = MathF.Exp(-((x * x) + (y * y)) / (2f * Spread * Spread));
+                kernel[y + Reach, x + Reach] = (int)MathF.Round(One * MathF.Exp(-((x * x) + (y * y)) / (2f * Spread * Spread)));
             }
         }
 
         // Un point sur dix, au hasard, puis chacun est déplacé du plus serré vers le plus vide jusqu'à ce que rien ne bouge.
-        var energy = new float[Count];
+        var energy = new int[Count];
         var set = new bool[Count];
         var random = new Random(20261224);
         var first = 0;
@@ -56,7 +58,7 @@ internal static class VilleBlueNoise
 
         // Rangs : ces premiers points retirés un à un, du plus serré au plus isolé, puis la suite posée, toujours dans le plus grand vide.
         var rank = new int[Count];
-        var (startSet, startEnergy) = ((bool[])set.Clone(), (float[])energy.Clone());
+        var (startSet, startEnergy) = ((bool[])set.Clone(), (int[])energy.Clone());
         for (var k = first - 1; k >= 0; k--)
         {
             var at = Extreme(startSet, startEnergy, true);
@@ -75,7 +77,7 @@ internal static class VilleBlueNoise
     }
 
     // Le point posé le plus entouré (among vrai), ou la place vide la plus éloignée des points posés.
-    private static int Extreme(bool[] set, float[] energy, bool among)
+    private static int Extreme(bool[] set, int[] energy, bool among)
     {
         var best = -1;
         for (var i = 0; i < Count; i++)
@@ -89,10 +91,10 @@ internal static class VilleBlueNoise
         return best;
     }
 
-    private static void Put(bool[] set, float[] energy, float[,] kernel, int at, bool on)
+    private static void Put(bool[] set, int[] energy, int[,] kernel, int at, bool on)
     {
         set[at] = on;
-        var sign = on ? 1f : -1f;
+        var sign = on ? 1 : -1;
         var (x0, y0) = (at % Size, at / Size);
         for (var y = -Reach; y <= Reach; y++)
         {
