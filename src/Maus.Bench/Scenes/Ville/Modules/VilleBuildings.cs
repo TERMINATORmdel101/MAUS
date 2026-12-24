@@ -122,6 +122,9 @@ internal sealed class VilleBuildings : IVilleModule, IVilleOpaque, IVilleMirrore
     /// <summary>Fond du renfoncement des portes et de la boîte basse : tout le rez-de-chaussée est en retrait de cette distance.</summary>
     private const float GroundRecess = 0.95f;
 
+    /// <summary>Recul du volume d'un immeuble derrière les murs de la ruelle : plus que ses baies les plus profondes.</summary>
+    private const float AlleyInset = 0.35f;
+
     private static readonly Vector3[] FrameTones =
     [
         new(0.035f, 0.038f, 0.036f), new(0.55f, 0.54f, 0.5f), new(0.06f, 0.1f, 0.075f), new(0.16f, 0.06f, 0.04f), new(0.4f, 0.41f, 0.42f),
@@ -230,7 +233,10 @@ internal sealed class VilleBuildings : IVilleModule, IVilleOpaque, IVilleMirrore
     /// <param name="FlankStart">Le flanc du début (u = 0) se voit : il reçoit des fenêtres.</param>
     /// <param name="FlankEnd">Le flanc de la fin (u = Width) se voit.</param>
     /// <param name="Neighbours">Les murs déjà bâtis de la même rangée, dans l'ordre de la rue ; celui-ci s'y ajoute.</param>
-    private sealed record Plot(VilleFacadeFrame Frame, float Width, float Depth, float Height, int Seed, ShopFront[] Shops, bool Main, List<VilleWallRecipe> Neighbours, bool FlankStart = false, bool FlankEnd = false);
+    /// <param name="AlleyStart">Le flanc du début borde la ruelle, dont le mur a ses baies : le volume de l'immeuble recule derrière elles.</param>
+    /// <param name="AlleyEnd">Le flanc de la fin borde la ruelle.</param>
+    private sealed record Plot(VilleFacadeFrame Frame, float Width, float Depth, float Height, int Seed, ShopFront[] Shops, bool Main, List<VilleWallRecipe> Neighbours,
+        bool FlankStart = false, bool FlankEnd = false, bool AlleyStart = false, bool AlleyEnd = false);
 
     /// <summary>Le fabricant : une passe sur le plan, tout tiré d'un hasard propre à chaque parcelle.</summary>
     private sealed class Builder(VilleKitBatch kit, VilleBuildingParts parts, VilleLayout layout, bool light)
@@ -273,7 +279,9 @@ internal sealed class VilleBuildings : IVilleModule, IVilleOpaque, IVilleMirrore
                     return alone && !alley;
                 }
 
-                Building(new Plot(frame, width, lot.Depth, lot.Height, lot.Seed, shops, true, row, Free(0f), Free(width)));
+                var alleyStart = lot.Side > 0f && MathF.Abs(lot.ZMin - VilleAlley.ZMax) < 0.2f;
+                var alleyEnd = lot.Side > 0f && MathF.Abs(lot.ZMax - VilleAlley.ZMin) < 0.2f;
+                Building(new Plot(frame, width, lot.Depth, lot.Height, lot.Seed, shops, true, row, Free(0f), Free(width), alleyStart, alleyEnd));
                 Walls.Add((lot.Side, lot.ZMin, lot.ZMax, row[^1]));
             }
         }
@@ -553,11 +561,13 @@ internal sealed class VilleBuildings : IVilleModule, IVilleOpaque, IVilleMirrore
             var own = grid;
 
             // Volume : en retrait derrière les baies ; le rez-de-chaussée encore plus, pour les vitrines et les portes.
-            kit.Add(parts.Mass, group, f.Box(0f, plot.Width, VilleLayout.ShopTop, facadeTop, -plot.Depth, faceBack + 0.01f, wall, wallTrim, own));
-            kit.Add(parts.Mass, group, f.Box(0f, plot.Width, 0f, VilleLayout.ShopTop, -plot.Depth, -GroundRecess, wall, wallTrim, own));
+            var from = plot.AlleyStart ? AlleyInset : 0f;
+            var to = plot.Width - (plot.AlleyEnd ? AlleyInset : 0f);
+            kit.Add(parts.Mass, group, f.Box(from, to, VilleLayout.ShopTop, facadeTop, -plot.Depth, faceBack + 0.01f, wall, wallTrim, own));
+            kit.Add(parts.Mass, group, f.Box(from, to, 0f, VilleLayout.ShopTop, -plot.Depth, -GroundRecess, wall, wallTrim, own));
             if (mansard)
             {
-                kit.Add(parts.Mass, group, f.Box(0f, plot.Width, facadeTop, plot.Height, -plot.Depth, -2.3f, wall, wallTrim, own));
+                kit.Add(parts.Mass, group, f.Box(from, to, facadeTop, plot.Height, -plot.Depth, -2.3f, wall, wallTrim, own));
             }
 
             // Au loin : la même façade, peinte sur une boîte.
@@ -739,10 +749,8 @@ internal sealed class VilleBuildings : IVilleModule, IVilleOpaque, IVilleMirrore
                 var pick = Hash01(plot.Seed, 2, 0, 21);
                 var bare = pick < 0.55f;
                 var paint = Paints[(int)(pick * 97f) % Paints.Length] * 1.4f;
-                var height = facadeTop - 0.9f;
                 var lean = (Hash01(plot.Seed, 3, 0, 21) - 0.5f) * 0.05f;
-                var up = (Vector3.UnitY * height) + (f.Along * lean);
-                kit.Add(parts.Pipe, group, VilleInstance.Place(f.At(pipeU - (lean * 0.5f), 0.15f, 0.09f), f.Along * 0.1f, up, f.Out * 0.1f, new Vector4(paint, facadeTop), wallTrim, new Vector4(seed, bare ? VilleMat.Zinc : VilleMat.Iron, 0f, 0f)));
+                parts.Downpipe(group, f, pipeU, VilleLayout.SidewalkHeight, facadeTop - 0.75f, lean, true, new Vector4(paint, facadeTop), wallTrim, new Vector4(seed, bare ? VilleMat.Zinc : VilleMat.Iron, 0f, 0f));
             }
         }
 

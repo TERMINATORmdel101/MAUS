@@ -29,6 +29,21 @@ static const float WallCollarStep = 2.1;
 // Posé à 1 par la passe de l'image dans le sol : sans relief ni petits détails, que l'eau efface de toute façon.
 static float WallLite = 0.0;
 
+// Lampe qui éclaire le mur de près, posée par le shader de la ruelle (xyz = place, w = force de son ombre). Sans elle, le lampadaire le plus
+// proche.
+static float4 WallLamp = float4(0.0, 0.0, 0.0, 0.0);
+
+float4 WallMainLight(float3 world)
+{
+    if (WallLamp.w <= 0.0)
+    {
+        return MatMainLight(world);
+    }
+
+    float3 toLamp = WallLamp.xyz - world;
+    return float4(toLamp / max(length(toLamp), 1e-3), WallLamp.w);
+}
+
 struct WallRecipe
 {
     int Skin;           // photo des briques, coffrage du béton, enduit, format des carreaux
@@ -326,7 +341,7 @@ MatRelief WallBrickRelief(MatFrame f, float3 world, float pixel, WallBricks c)
         r.Slope = float2(WallBrickDepth(p + float2(e, 0.0), pixel, c) - WallBrickDepth(p - float2(e, 0.0), pixel, c),
             WallBrickDepth(p + float2(0.0, e), pixel, c) - WallBrickDepth(p - float2(0.0, e), pixel, c)) / (2.0 * e) * r.Detail;
 
-        float4 light = MatMainLight(world);
+        float4 light = WallMainLight(world);
         float3 lt = float3(dot(light.xyz, f.Along), dot(light.xyz, f.Up), dot(light.xyz, f.N));
         [branch]
         if (lt.z > 0.03 && light.w > 0.0 && surface > 0.0008)

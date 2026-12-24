@@ -183,7 +183,7 @@ VilleMaterial MatShutter(float3 world, float3 n, float seed, float age, float3 p
         }
 
         p.y += rise * min(d, surface);
-        float4 lamp = MatMainLight(world);
+        float4 lamp = WallMainLight(world);
         float lz = dot(lamp.xyz, f.N);
         float toward = clamp(dot(lamp.xyz, f.Up) / max(lz, 0.03), -4.0, 4.0);
         float here = MatShutterProfile(p.y) * depth;
@@ -335,7 +335,7 @@ void MatCorrugate(inout VilleMaterial m, MatFrame f, float coordinate, float per
         c = lerp(prevC, c, saturate(prevGap / max(prevGap - gap, 1e-6)));
         c = lerp(coordinate, c, saturate(spanned - 0.3));
 
-        float4 light = MatMainLight(f.World);
+        float4 light = WallMainLight(f.World);
         float lz = dot(light.xyz, f.N);
         float depth = MatSlatDepth(c, period, amplitude);
         [branch]

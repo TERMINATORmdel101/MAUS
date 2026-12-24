@@ -166,6 +166,32 @@ VilleMaterial KitMetal(KitPixel p, int family, float age, float3 paint, float2 e
     return MatMetal(p.World, p.Normal, p.Seed, family, age, paint, min(edge.x, edge.y), foot);
 }
 
+// État d'une pièce, le même de près et de loin : x = sorte (0 noire, 1 allumée, 2 télévision), y = intensité, z = rideau (0 à 3), w = teinte.
+float4 RoomState(float seed, float level, float bay)
+{
+    float3 h = Hash33(float3(seed, level * 37.0 + 11.0, bay * 53.0 + 7.0));
+    float kind = h.x < 0.36 ? 1.0 : (h.x < 0.41 ? 2.0 : 0.0);
+    return float4(kind, lerp(0.3, 1.2, h.y), floor(h.z * 3.999), frac(h.z * 13.7));
+}
+
+// Lampes de la ville : ampoules à 2 700 K, blancs neutres, tubes fluorescents un peu verts vers 4 000 K, diodes froides vers 5 000 K.
+float3 RoomTone(float pick)
+{
+    return pick < 0.45 ? float3(1.0, 0.66, 0.38) : (pick < 0.65 ? float3(1.0, 0.8, 0.6) : (pick < 0.85 ? float3(0.8, 0.95, 0.74) : float3(0.78, 0.88, 1.0)));
+}
+
+// Lumière d'une pièce vue de loin : la moyenne de ce que montre RoomRadiance.
+float3 RoomAverage(float4 state)
+{
+    float curtain = state.z == 2.0 ? 0.8 : 1.0;
+    if (state.x == 1.0)
+    {
+        return RoomTone(state.w) * state.y * 0.36 * curtain;
+    }
+
+    return state.x == 2.0 ? float3(0.05, 0.07, 0.13) : float3(0.004, 0.0045, 0.006);
+}
+
 // Le pont entre la géométrie et les matériaux : un seul endroit pour lire le numéro d'une matière. Chaque famille n'y est appelée qu'une fois.
 VilleMaterial KitMaterial(KitPixel p)
 {
@@ -174,6 +200,13 @@ VilleMaterial KitMaterial(KitPixel p)
     float3 world = p.World;
     float2 edge = KitEdge(p);
     float old = p.Trim.a > 0.0 ? frac(p.Trim.a) : 0.4;
+#ifdef MAUS_RAYS
+    // Un rayon ne trace pas la pièce derrière une fenêtre : il en voit la lumière moyenne. Color porte alors ses mesures (VilleBuildings).
+    if (material == MAT_GLASS && p.Color.a > 5.0)
+    {
+        p.Color.rgb = RoomAverage(RoomState(p.Seed, p.Extra.x, p.Extra.y));
+    }
+#endif
 
     // Trim, sans rien dans Trim.a : une pièce peinte ou en plastique, unie. Avec : du métal ; sa partie entière est la famille.
     bool dressed = material == MAT_TRIM && p.Trim.a > 0.0;

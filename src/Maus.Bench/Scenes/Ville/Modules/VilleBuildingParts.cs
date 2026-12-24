@@ -59,8 +59,10 @@ internal sealed class VilleBuildingParts
 
         var pipe = kit.Mesh(b => b.Tube(Vector3.Zero, Vector3.UnitY, 0.5f, 0.5f, 8, VilleMat.Own, caps: true));
         var pipeMid = kit.Mesh(b => b.Tube(Vector3.Zero, Vector3.UnitY, 0.5f, 0.5f, 4, VilleMat.Own));
-        Pipe = kit.Kind(pipe, pipeMid, -1);
+        Pipe = kit.Kind(pipe, pipeMid, -1, casts: true);
         ThinPipe = kit.Kind(pipe, -1, -1);
+        Collar = kit.Kind(kit.Mesh(b => VilleAlleyMeshes.Collar(b, PipeRadius, PipeWall)), -1, -1);
+        PipeFoot = kit.Kind(kit.Mesh(b => VilleAlleyMeshes.PipeFoot(b, PipeRadius, PipeFootHeight, true)), kit.Mesh(b => VilleAlleyMeshes.PipeFoot(b, PipeRadius, PipeFootHeight, false)), -1, casts: true);
 
         AirUnit = kit.Kind(kit.Mesh(AirUnitNear), kit.Mesh(AirUnitMid), -1);
         Awning = kit.Kind(kit.Mesh(b => AwningMesh(b, true)), kit.Mesh(b => AwningMesh(b, false)), -1);
@@ -106,6 +108,11 @@ internal sealed class VilleBuildingParts
     public int Pipe { get; }
 
     public int ThinPipe { get; }
+
+    /// <summary>Collier d'une descente d'eau, et son dauphin de fonte : posés par <see cref="Downpipe"/>.</summary>
+    public int Collar { get; }
+
+    public int PipeFoot { get; }
 
     public int AirUnit { get; }
 
@@ -155,6 +162,43 @@ internal sealed class VilleBuildingParts
         kind = _kit.Kind(_light ? mid : _kit.Mesh(b => WindowMesh(b, style, w, h, r, true)), mid, -1);
         _windows[key] = kind;
         return kind;
+    }
+
+    /// <summary>Rayon d'une descente d'eau et distance de son axe au mur (m).</summary>
+    public const float PipeRadius = 0.05f;
+
+    public const float PipeWall = 0.09f;
+
+    /// <summary>Hauteur du premier collier et écart des suivants (m) : ceux de WallCollarFirst et WallCollarStep, d'où part leur rouille.</summary>
+    public const float CollarFirst = 0.9f;
+
+    public const float CollarStep = 2.1f;
+
+    private const float PipeFootHeight = 0.74f;
+
+    /// <summary>
+    /// Une descente d'eau : son dauphin de fonte si elle va jusqu'au sol (<paramref name="foot"/>), le tuyau, un collier tous les deux mètres.
+    /// Personne ne l'a posée d'aplomb : <paramref name="lean"/> est l'écart de son sommet (m).
+    /// </summary>
+    public void Downpipe(int group, VilleFacadeFrame frame, float u, float from, float top, float lean, bool foot, Vector4 color, Vector4 trim, Vector4 parameters)
+    {
+        float At(float y) => u + (lean * (((y - from) / (top - from)) - 0.5f));
+        var start = from;
+        if (foot)
+        {
+            _kit.Add(PipeFoot, group, frame.Place(At(from), from, PipeWall, Vector3.One, color, trim, parameters));
+            start = from + PipeFootHeight - 0.02f;
+        }
+
+        var up = (Vector3.UnitY * (top - start)) + (frame.Along * (At(top) - At(start)));
+        _kit.Add(Pipe, group, VilleInstance.Place(frame.At(At(start), start, PipeWall), frame.Along * (2f * PipeRadius), up, frame.Out * (2f * PipeRadius), color, trim, parameters));
+        for (var y = CollarFirst; y < top - 0.2f; y += CollarStep)
+        {
+            if (y > start + 0.1f)
+            {
+                _kit.Add(Collar, group, frame.Place(At(y), y, PipeWall, Vector3.One, color, trim, parameters));
+            }
+        }
     }
 
     /// <summary>Largeur réelle d'une baie telle que <see cref="Window"/> la dessine.</summary>
