@@ -3,6 +3,37 @@
 #ifndef MAUS_VILLE_WET_HLSLI
 #define MAUS_VILLE_WET_HLSLI
 
+// Le tirage d'un immeuble va jusqu'à un million : ajouté à une coordonnée, il ne lui laissait que quelques bits, et les taches du mur se
+// découpaient en marches. Ce sel, de 0 à 64, décale autant et garde la précision.
+float MatSalt(float seed)
+{
+    return Hash31(float3(seed, 17.0, 29.0)) * 64.0;
+}
+
+// Lectures permises dans une branche : les dérivées sont données. grad = MatGrad, en mètres par pixel ; scale : coordonnées de texture par
+// mètre, le long du mur et en hauteur.
+float4 MatConcreteGrad(float2 uv, float4 grad, float2 scale)
+{
+    float4 g = grad * scale.xyxy;
+    return MatConcreteMap.SampleGrad(AnisoWrap, uv, g.xy, g.zw);
+}
+
+// La texture du béton répétée tous les `size` mètres (le long du mur, en hauteur) : chaque retour glisse de 0,38 période en hauteur, si bien
+// que rien ne se remarque de loin en loin, même très étiré. C'est elle qui dessine coulures, voiles d'eau et taches.
+float4 MatSlide(float2 p, float4 grad, float2 size, float shift)
+{
+    const float slip = 0.381966;
+    float2 uv = p / size;
+    float4 g = grad / size.xyxy;
+    return MatConcreteMap.SampleGrad(AnisoWrap, float2(uv.x, uv.y + uv.x * slip) + shift, float2(g.x, g.y + g.x * slip), float2(g.z, g.w + g.z * slip));
+}
+
+float4 MatCrackGrad(float2 uv, float4 grad, float scale)
+{
+    float4 g = grad * scale;
+    return MatCrackMap.SampleGrad(AnisoWrap, uv, g.xy, g.zw);
+}
+
 // Gouttes sur une vitre, une tôle, une caisse : x, y = pente de l'eau ; z = masque. Elles glissent par colonnes et laissent une trace derrière elles.
 float3 MatDropLayer(float2 p, float time, float cell, float layer)
 {
@@ -27,30 +58,29 @@ float3 MatDropLayer(float2 p, float time, float cell, float layer)
     return float3(slope * 0.42, saturate(drop + trail));
 }
 
-// Filets d'eau sur une face verticale, le long d'une coordonnée a du monde (m) : colonnes de 7 cm qui serpentent, une sur deux
-// environ, coupées par endroits, chacune avec une perle qui glisse. Plus fins qu'un pixel, ils deviennent une humidité moyenne au lieu
-// de scintiller. Rend la part couverte (x) et la pente en travers du filet (y).
+// Filets d'eau sur une face verticale, le long d'une coordonnée a du monde (m) : un par colonne de 5,5 cm, une sur deux environ. Larges de
+// trois à huit millimètres, ils cherchent leur chemin, se coupent, et une perle y glisse. Plus fins qu'un pixel, ils deviennent une humidité
+// moyenne au lieu de scintiller. Rend la part couverte (x) et la pente de l'eau en travers (y) : ronde, nulle au milieu du filet.
 float2 MatRivuletColumns(float a, float y, float salt, float time)
 {
-    float meander = sin(y * 2.3 + a * 1.7) * 0.01 + sin(y * 7.1 + a * 3.3) * 0.003;
-    float place = (a + meander) / 0.07 + salt;
+    const float cell = 0.055;
+    float place = a / cell + salt;
     float id = floor(place);
     float f = frac(place) - 0.5;
     float3 r = Hash33(float3(id, salt, 17.0));
-    float half0 = lerp(0.07, 0.2, r.y);
-    float across = f - (r.z - 0.5) * (0.9 - 2.0 * half0);
-    float profile = smoothstep(half0, 0.0, abs(across));
+    float path = (r.z - 0.5) * 0.35 + sin(y * (9.0 + 7.0 * r.x) + r.y * 40.0) * 0.12 + sin(y * (31.0 + 17.0 * r.y) + r.x * 40.0) * 0.05 + sin(y * 83.0 + r.z * 40.0) * 0.018;
     float speed = 0.35 + r.y * 0.9;
-    float run = ValueNoise(float3(id * 3.7, (y + time * speed * 0.35) * 1.6, salt));
-    float active = step(0.45, r.x) * smoothstep(0.35, 0.55, run);
     float pulse = frac((y + time * speed) / (0.3 + r.x * 0.5) + r.z * 5.0);
     float bead = pulse * pulse;
     bead *= bead;
     bead *= bead;
-    float seen = saturate(1.5 - MatWidth(place, 1.0 / 0.07) * 2.5);
-    float cover = profile * active * (0.6 + 0.4 * bead);
-    float tilt = (across >= 0.0 ? 1.0 : -1.0) * profile * (1.0 - profile) * 4.0 * active;
-    return float2(lerp(0.12, cover, seen), tilt * seen);
+    float half0 = lerp(0.028, 0.07, r.y) * (1.0 + 0.7 * bead);
+    float across = (f - path) / half0;
+    float body = saturate(1.0 - across * across);
+    float run = ValueNoise(float3(id * 3.7, (y + time * speed * 0.35) * 2.6, salt));
+    float active = step(0.4, r.x) * smoothstep(0.4, 0.55, run);
+    float seen = saturate(1.6 - MatWidth(place, 1.0 / cell) / 0.07);
+    return float2(lerp(0.06, body * active * (0.7 + 0.3 * bead), seen), across * body * active * seen);
 }
 
 // Eau fraîche sur une face verticale (mobilier, poteau, caisse, panneau, tôle) : un film brillant partout, des filets qui coulent avec
@@ -81,7 +111,7 @@ void MatFreshWater(inout VilleMaterial m, float3 world, float porosity)
     // Le pied, sali par l'eau qui rebondit du trottoir chargée de poussière, et trempé.
     m.Albedo *= lerp(1.0, lerp(0.66, 0.52, porosity), foot);
     m.Roughness = lerp(m.Roughness, min(m.Roughness, 0.14), foot * 0.7);
-    m.Normal = normalize(m.Normal + tangent * riv.y * 0.25 + (tangent * beads.x + float3(0.0, beads.y, 0.0)) * beaded * 1.6);
+    m.Normal = normalize(m.Normal + tangent * riv.y * 0.9 + (tangent * beads.x + float3(0.0, beads.y, 0.0)) * beaded * 1.6);
     m.Roughness = lerp(m.Roughness, 0.05, beads.z * beaded);
     // Une perle renvoie surtout le ciel et la rue sombres : un point plus sombre, avec son éclat.
     m.Albedo *= lerp(1.0, 0.7, beads.z * beaded);
@@ -110,90 +140,60 @@ void MatRainOnTop(inout VilleMaterial m, float3 world, float porosity)
     }
 }
 
-// Bandes d'eau qui coulent le long d'un mur : trois tailles de colonnes qui serpentent, avec des renflements qui descendent.
-struct MatRunoff
+// Un mur sous la pluie : humide partout, trempé où ça éclabousse et où ça coule, sec et plus clair à l'abri. top : hauteur du mur ; dirt :
+// saleté (0-1) ; shelter : 1 juste sous une avancée, 0 sous la pluie ; sheet : nappe d'eau qui descend là (gouttière percée). Une surface
+// qui ne boit pas (émail, peinture) garde toute l'eau en film : c'est elle qui renvoie la rue. L'eau n'a pas d'épaisseur sur un mur : elle se
+// lit à ce qu'elle assombrit et fait briller, par langues aux bords mangés, jamais par des plis.
+void MatRainOnWall(inout VilleMaterial m, MatFrame f, float4 grad, float3 world, float top, float salt, float porosity, float dirt, float shelter, float sheet)
 {
-    float Film;     // eau qui coule (0-1)
-    float Stain;    // trace laissée par des années de coulures (0-1)
-    float Tilt;     // pente du filet, en travers
-};
+    float pixel = sqrt(max(length(grad.xy) * length(grad.zw), 1e-12));
+    float large = MatConcreteGrad(f.P / 19.0 + salt * 0.13, grad, 1.0 / 19.0).a;
+    float veil = MatSlide(f.P, grad, float2(2.3, 7.3), salt * 0.31).a;
+    // Les langues d'eau, plus fines, qui se séparent et se rejoignent ; puis l'eau qui y descend par à-coups.
+    float bend = (large - 0.5) * 0.35 + sin(f.P.y * 1.9 + salt) * 0.02;
+    float2 q = f.P + float2(bend, 0.0);
+    float tongue = MatSlide(q, grad, float2(0.83, 5.3), salt * 0.47).a * 0.65 + MatSlide(q, grad, float2(0.31, 3.7), salt * 0.71).a * 0.35;
+    float wave = MatSlide(q + float2(0.0, Time * 0.6), grad, float2(0.33, 1.9), salt * 0.59).a;
+    float open = 1.0 - shelter;
+    float flow = smoothstep(0.5, 0.66, tongue * 0.5 + veil * 0.5);
+    flow = saturate(flow * open + sheet);
 
-MatRunoff MatWallRunoff(float along, float up, float top, float seed, float time)
-{
-    MatRunoff o;
-    o.Film = 0.0;
-    o.Stain = 0.0;
-    o.Tilt = 0.0;
-    float meander = sin(up * 0.83 + along * 0.31) * 0.018 + sin(up * 3.1 + along * 1.7) * 0.004;
-#ifdef MAUS_LIGHT
-    const int layers = 2;
-#else
-    const int layers = 3;
-#endif
-    for (int layer = 0; layer < layers; layer++)
-    {
-        float width = layer == 0 ? 0.61 : (layer == 1 ? 0.27 : 0.113);
-        float place = (along + meander * (1.0 + layer)) / width + layer * 7.3 + seed * 0.37;
-        float id = floor(place);
-        float f = frac(place) - 0.5;
-        float3 r = Hash33(float3(id, seed, layer));
-        float half0 = lerp(0.09, 0.3, r.y);
-        float center = (r.z - 0.5) * (0.9 - 2.0 * half0);
-        float across = f - center;
-        float profile = smoothstep(half0, 0.0, abs(across));
-        profile *= profile;
-
-        // Chaque filet naît à sa propre hauteur.
-        float start = top * lerp(0.2, 1.0, frac(r.z * 7.3));
-        float below = smoothstep(start + 0.05, start - 0.6, up);
-        float active = step(lerp(0.62, 0.8, layer * 0.5), r.x) * below;
-
-        float speed = 0.7 + r.y * 0.9;
-        float spacing = 0.7 + r.x * 0.9;
-        float pulse = frac((up + time * speed) / spacing + r.y * 5.0);
-        float bead = pulse * pulse * pulse * pulse * pulse * pulse;
-
-        o.Film += profile * active * (0.55 + 0.3 * bead) * (layer == 0 ? 0.6 : 0.8);
-        // La trace ancienne part du haut du mur (corniche, couronnement) et s'éteint plus ou moins bas : jamais deux fois la même.
-        float fromTop = top - lerp(0.05, 0.9, frac(r.x * 5.3)) - up;
-        float reach = lerp(0.6, 4.5, frac(r.y * 3.7));
-        float trace = step(0.0, fromTop) * saturate(1.0 - fromTop / reach);
-        o.Stain += profile * trace * sqrt(trace) * step(0.45, r.x) * (layer == 0 ? 0.55 : 0.35);
-        o.Tilt += active * profile * (1.0 - profile) * 4.0 * (across >= 0.0 ? 1.0 : -1.0);
-    }
-
-    o.Film = saturate(o.Film);
-    o.Stain = saturate(o.Stain);
-    return o;
-}
-
-// Un mur sous la pluie : humide partout, plus bas où ça éclabousse, abîmé par les coulures anciennes, parcouru par les bandes d'eau.
-// top : hauteur du mur ; dirt : saleté (0-1). Reprend le grand bruit pour que rien ne soit uniforme.
-void MatRainOnWall(inout VilleMaterial m, MatFrame f, float3 world, float top, float seed, float porosity, float dirt)
-{
-    float time = Time;
-    float large = MatConcreteAt(f.P / 19.0 + seed * 0.13, 1.0 / 19.0).a;
     // Pied du mur : la pluie qui rebondit du trottoir le trempe jusqu'à 45 cm à 1,1 m selon l'endroit, bord irrégulier.
-    float splashTop = lerp(0.45, 1.1, MatConcreteAt(float2(f.P.x / 2.7, 0.3) + seed * 0.21, 1.0 / 2.7).a);
-    float splash = smoothstep(splashTop, splashTop * 0.15, world.y) * (0.7 + 0.3 * large);
-    float damp = saturate(0.45 + 0.4 * large * large + splash);
+    float splashTop = lerp(0.45, 1.1, MatSlide(float2(f.P.x, 0.0), grad * float4(1.0, 0.0, 1.0, 0.0), 2.7, salt * 0.21).a);
+    float splash = smoothstep(splashTop, splashTop * 0.15, world.y + (tongue - 0.5) * 0.3) * (0.7 + 0.3 * large);
 
-    MatRunoff run = MatWallRunoff(f.P.x, world.y, top, seed, time);
-
-    // La trace : plus sombre, et jamais plus sale qu'elle ne l'est vraiment.
-    float grime = saturate(run.Stain * (0.45 + 0.55 * large) * (0.35 + dirt));
-    m.Albedo *= lerp(1.0, 0.56, grime);
+    // La trace que l'eau a laissée en descendant du haut du mur : plus sombre, plus ou moins longue selon l'endroit, jamais plus sale que le mur.
+    float fromTop = top - 0.1 - f.P.y;
+    float reach = lerp(0.8, 6.0, smoothstep(0.35, 0.7, MatSlide(float2(f.P.x, 0.0), grad * float4(1.0, 0.0, 1.0, 0.0), 1.3, salt * 0.83).a));
+    float trace = saturate(1.0 - fromTop / reach) * step(0.0, fromTop) * smoothstep(0.38, 0.62, tongue);
+    float grime = saturate(trace * (0.45 + 0.55 * large) * (0.45 + dirt));
+    m.Albedo *= lerp(1.0, 0.5, grime);
     m.Albedo *= lerp(1.0, float3(0.6, 0.58, 0.55), splash * 0.85);
+    m.Albedo *= lerp(1.0, 1.18, shelter);
 
-    // Coulures fraîches : l'eau qui court assombrit encore ce qu'elle mouille et brille, lisse, dans la lumière des enseignes.
-    MatDampen(m, Weather.y * damp, porosity, lerp(0.34, 0.22, splash));
-    MatDampen(m, Weather.y * run.Film * 0.65, porosity, 0.14);
-    m.Normal = normalize(m.Normal + f.Along * run.Tilt * 0.35);
-    m.Wet = max(m.Wet, Weather.y * (run.Film * 0.65 + splash * 0.25));
+    // L'eau descend par larges voiles ; entre eux, le mur n'est qu'humide.
+    float soaked = smoothstep(0.42, 0.72, veil * 0.75 + large * 0.35);
+    float damp = saturate((0.32 + 0.5 * soaked) * open + splash);
+    float slick = 1.0 - porosity;
+    MatDampen(m, Weather.y * damp, porosity, lerp(lerp(0.36, 0.24, soaked), 0.2, splash));
+    MatDampen(m, Weather.y * open * slick * (0.55 + 0.45 * soaked), porosity, lerp(0.13, 0.22, porosity));
+    MatDampen(m, Weather.y * flow * 0.9, porosity, lerp(0.1, 0.19, wave));
+    m.Wet = max(m.Wet, Weather.y * (flow * 0.7 + splash * 0.3 + open * slick * 0.35));
+
+    // De près, sur l'émail et la peinture, de vrais filets.
+    [branch]
+    if (slick * open > 0.3 && pixel < 0.005)
+    {
+        float2 riv = MatRivuletColumns(f.P.x, f.P.y, salt, Time);
+        float keep = slick * open * smoothstep(0.35, 0.6, veil * 0.6 + tongue * 0.4) * Weather.y;
+        m.Normal = normalize(m.Normal + f.Along * riv.y * 0.6 * keep);
+        m.Roughness = lerp(m.Roughness, 0.07, riv.x * keep);
+        m.Albedo *= lerp(1.0, 0.75, riv.x * keep);
+    }
 }
 
 // La pluie selon l'orientation : ce qui regarde vers le haut retient l'eau, ce qui regarde vers le bas reste presque sec, un mur ruisselle.
-void MatRainOnFace(inout VilleMaterial m, MatFrame f, float3 world, float top, float seed, float porosity, float dirt)
+void MatRainOnFace(inout VilleMaterial m, MatFrame f, float4 grad, float3 world, float top, float salt, float porosity, float dirt, float shelter, float sheet)
 {
     if (f.N.y > 0.5)
     {
@@ -205,7 +205,7 @@ void MatRainOnFace(inout VilleMaterial m, MatFrame f, float3 world, float top, f
     }
     else
     {
-        MatRainOnWall(m, f, world, top, seed, porosity, dirt);
+        MatRainOnWall(m, f, grad, world, top, salt, porosity, dirt, shelter, sheet);
     }
 }
 
@@ -306,26 +306,9 @@ void MatOpeningStreaks(inout VilleMaterial m, float3 world, float3 n, MatOpening
     bool facesX = abs(n.x) >= abs(n.z);
     float a = facesX ? world.z : world.x;
     float pixel = max(MatWidth(a, 1.0), 1e-4);
-    float mottle = MatConcreteMap.SampleLevel(AnisoWrap, float2(a / 0.7, world.y / 2.3) + seed * 0.07, 3.0).a;
+    float mottle = MatConcreteMap.SampleLevel(AnisoWrap, float2(a / 0.7, world.y / 2.3) + MatSalt(seed), 3.0).a;
     float scale = lerp(0.5, 1.3, mottle) * (1.2 + 2.0 * dirt);
-    float raw = MatOpeningGrime(a, world.y, g, seed, top, pixel);
-    float grime = saturate(raw * scale);
-
-#ifndef MAUS_LIGHT
-    // Épaisseur : une coulure ancienne est un dépôt de suie et de calcaire, à peine en relief (1 mm au plus), qui accroche la lumière
-    // rasante sur son bord. Pente lue sur 3 mm ou un pixel.
-    [branch]
-    if (raw > 0.001 && pixel < 0.01)
-    {
-        float e = max(pixel, 0.003);
-        float ga = saturate(MatOpeningGrime(a + e, world.y, g, seed, top, pixel) * scale) - grime;
-        float gy = saturate(MatOpeningGrime(a, world.y + e, g, seed, top, pixel) * scale) - grime;
-        float3 along = facesX ? float3(0.0, 0.0, 1.0) : float3(1.0, 0.0, 0.0);
-        along = normalize(along - n * dot(along, n));
-        float fade = saturate(2.0 - pixel / 0.005);
-        m.Normal = normalize(m.Normal - (along * ga + float3(0.0, gy, 0.0)) / e * 0.001 * fade);
-    }
-#endif
+    float grime = saturate(MatOpeningGrime(a, world.y, g, seed, top, pixel) * scale);
 
     float3 grey = Luminance(m.Albedo) * float3(0.9, 0.91, 0.93);
     m.Albedo = lerp(m.Albedo, lerp(m.Albedo, grey, 0.5) * 0.45, grime);

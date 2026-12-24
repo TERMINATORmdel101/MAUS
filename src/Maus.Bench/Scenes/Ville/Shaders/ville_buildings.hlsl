@@ -436,13 +436,6 @@ VilleMaterial BuildingMaterial(KitPixel input)
 
     VilleMaterial m = KitMaterial(p);
 
-    // Coulures sous les appuis : murs de près (grille seule) et façades peintes de loin, les mêmes.
-    MatOpenings openings;
-    if (material <= MAT_TILE && abs(input.Normal.y) < 0.5 && MatReadOpenings(input.Trim.rgb, input.Extra, openings))
-    {
-        MatOpeningStreaks(m, input.World, input.Normal, openings, input.Seed, input.Color.a, input.Trim.a);
-    }
-
     PaintFacade(m, input);
     return m;
 }
@@ -455,6 +448,7 @@ GBufferOut OpaquePS(KitPixel input)
 
 float4 MirrorPS(KitPixel input) : SV_Target
 {
+    WallLite = 1.0;
     VilleMaterial m = BuildingMaterial(input);
     return float4(KitMirrorColor(m, input.World), 1.0);
 }

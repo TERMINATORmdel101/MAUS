@@ -1,6 +1,7 @@
 // Benchmark MAUS, ville : pièces de géométrie (VilleKit en C#). Sommet : place, normale, coordonnées, matière ; instance : trois axes, deux
 // couleurs, paramètres. KitMaterial relie un numéro de matière (VilleMat en C#, mêmes numéros) à la bibliothèque des matériaux : table dans PLAN.md.
-// Couleur.a = hauteur du mur (top), Trim.a = saleté (0-1), pour la brique et le béton. Paramètres : x = tirage, y = matière, z et w libres.
+// Murs : Couleur.rgb = teinte, Couleur.a = hauteur (top), Trim.a = recette de l'immeuble et saleté (VilleWallRecipe). Métaux : Trim.a = âge.
+// Paramètres : x = tirage, y = matière, z et w libres.
 #ifndef MAUS_VILLE_KIT_HLSLI
 #define MAUS_VILLE_KIT_HLSLI
 #include "ville_common.hlsli"
@@ -124,77 +125,186 @@ float KitStroke(float distance, float halfWidth, float blur)
     return saturate((halfWidth - distance) / max(blur, 1e-4) + 0.5);
 }
 
-// Le pont entre la géométrie et les matériaux : un seul endroit pour lire le numéro d'une matière.
+// Distance d'un point aux bords de sa face (m), le long de u puis de v. Une boîte étirée porte des coordonnées de 0 à 1 ; les autres pièces
+// les portent en mètres, et seul leur bord zéro est connu. 50 sur une surface courbe et sous un rayon : pas d'arête à user.
+float2 KitEdge(KitPixel p)
+{
+#ifdef MAUS_RAYS
+    return 50.0;
+#else
+    // Gradient des coordonnées le long de la surface, d'après ceux de l'écran (M. Mikkelsen, « Bump mapping unparametrized surfaces », 2010).
+    float3 wx = ddx(p.World);
+    float3 wy = ddy(p.World);
+    float3 n = p.Normal;
+    float3 r1 = cross(wy, n);
+    float3 r2 = cross(n, wx);
+    float2 ux = ddx(p.UV);
+    float2 uy = ddy(p.UV);
+    float area = max(abs(dot(wx, r1)), 1e-12);
+    float2 rate = max(float2(length(ux.x * r1 + uy.x * r2), length(ux.y * r1 + uy.y * r2)) / area, 1e-3);
+    float2 low = p.UV / rate;
+    float2 high = abs(rate - 1.0) < 0.004 ? 50.0 : (1.0 - p.UV) / rate;
+    bool flat = dot(fwidth(n), 1.0) < 1e-3;
+    return flat ? max(min(low, high), 0.0) : 50.0;
+#endif
+}
+
+// Un mur : sa recette et sa saleté viennent de Trim.a, la grille de sa façade de Trim.rgb et d'Extra (ville_walls.hlsli).
+VilleMaterial KitWall(KitPixel p, int material, float2 edge)
+{
+    WallRecipe w = WallReadRecipe(p.Trim.a, p.Seed);
+    bool known = p.Trim.a >= 1.0;
+    WallSite s = WallReadSite(p.World, p.Normal, p.Trim.rgb, p.Extra, p.Color.a, known ? edge.x : 50.0, w);
+    float3 tint = known || material >= MAT_PLASTER ? p.Color.rgb : 1.0;
+    return MatWall(material, p.World, p.Normal, p.Seed, w, s, tint);
+}
+
+// Un métal : family (METAL_), age et paint ; Trim.a dit l'âge dans sa fraction.
+VilleMaterial KitMetal(KitPixel p, int family, float age, float3 paint, float2 edge)
+{
+    float foot = smoothstep(0.62, 0.02, p.World.y - 0.14);
+    return MatMetal(p.World, p.Normal, p.Seed, family, age, paint, min(edge.x, edge.y), foot);
+}
+
+// Le pont entre la géométrie et les matériaux : un seul endroit pour lire le numéro d'une matière. Chaque famille n'y est appelée qu'une fois.
 VilleMaterial KitMaterial(KitPixel p)
 {
     int material = (int)(p.Material + 0.5);
     float3 n = p.Normal;
     float3 world = p.World;
-    float top = p.Color.a;
-    float dirt = p.Trim.a;
-    switch (material)
+    float2 edge = KitEdge(p);
+    float old = p.Trim.a > 0.0 ? frac(p.Trim.a) : 0.4;
+
+    // Trim, sans rien dans Trim.a : une pièce peinte ou en plastique, unie. Avec : du métal ; sa partie entière est la famille.
+    bool dressed = material == MAT_TRIM && p.Trim.a > 0.0;
+    int family = -1;
+    float age = old;
+    float3 paint = p.Color.rgb;
+    if (material == MAT_ZINC)
     {
-        case MAT_BRICK:
-            return MatBrick(world, n, p.Seed, top, dirt);
-        case MAT_CONCRETE:
-            return MatConcrete(world, n, p.Seed, top, dirt);
-        case MAT_PLASTER:
-            return MatPlaster(world, n, p.Seed, top, dirt, p.Color.rgb);
-        case MAT_STONE:
-            return MatCurb(world, n, Time);
-        case MAT_ZINC:
-            return MatRustedMetal(world, n, p.Seed, 0.15, 0.0.xxxx);
-        case MAT_IRON:
-            return MatRustedMetal(world, n, p.Seed, 0.6, float4(p.Color.rgb, 1.0));
-        case MAT_GALVANIZED:
-            return MatRustedMetal(world, n, p.Seed, 0.3, 0.0.xxxx);
-        case MAT_SHUTTER:
-        case MAT_LOUVRE:
-        {
-            VilleMaterial m = MatRustedMetal(world, n, p.Seed, material == MAT_SHUTTER ? -0.25 : 0.35, float4(p.Color.rgb, 0.9));
-            MatCorrugate(m, MatMakeFrame(world, n), world.y, 0.09, 0.5, true);
-            return m;
-        }
-        case MAT_GLASS:
-            return MatGlass(world, n, p.Seed, p.Color.rgb, Time);
-        case MAT_SHOPGLASS:
-            return MatGlass(world, n, p.Seed, p.Trim.rgb, Time);
-        case MAT_TILE:
-            return MatTile(world, n, p.Seed, top, dirt, p.Color.rgb);
-        case MAT_CURTAIN:
-            return KitFlat(p, p.Color.rgb, 0.8, 0.0, 0.6);
-        case MAT_PLASTIC:
-        case MAT_ROADSIGN:
-            return KitFlat(p, p.Color.rgb, 0.35, 0.0, 0.0);
-        case MAT_VOID:
-            return KitFlat(p, 0.005.xxx, 0.9, 0.0, 0.0);
-        case MAT_WOOD:
-        case MAT_DOOR:
-            return KitFlat(p, p.Color.rgb, 0.55, 0.0, 0.3);
-        case MAT_FELT:
-            return KitFlat(p, 0.03.xxx, 0.9, 0.0, 0.8);
-        case MAT_TRIM:
-            return KitFlat(p, p.Trim.rgb, 0.5, 0.0, 0.2);
-        case MAT_AWNING:
-            return KitFlat(p, p.Color.rgb, 0.7, 0.0, 0.7);
-        case MAT_PROXY:
-            return KitFlat(p, p.Color.rgb, 0.8, 0.0, 0.5);
-        case MAT_EMISSIVE:
-        case MAT_SIGNAL:
-        case MAT_VENDING:
-        case MAT_VENDINGSAMPLE:
-            return KitLit(p, p.Color.rgb);
-        case MAT_VENDINGCASE:
-        case MAT_VENDINGPANEL:
-            // Le dessin des distributeurs est dans ville_props.hlsl ; ici, la tôle laquée seule.
-            return KitFlat(p, p.Trim.rgb, 0.3, 0.0, 0.0);
-        case MAT_FOLIAGE:
-            return KitFlat(p, p.Color.rgb, 0.45, 0.0, 0.4);
-        case MAT_BLINK:
-            return KitLit(p, p.Color.rgb * VilleSignFlicker((uint)p.Seed, Time));
-        default:
-            return KitFlat(p, 0.2.xxx, 0.8, 0.0, 0.5);
+        family = p.Extra.x > 0.5 ? METAL_PAINTED : METAL_GALVANIZED;
+        age = 0.3 + 0.65 * old;
     }
+    else if (material == MAT_IRON)
+    {
+        family = METAL_PAINTED;
+        age = 0.35 + 0.6 * old;
+    }
+    else if (material == MAT_GALVANIZED)
+    {
+        family = METAL_GALVANIZED;
+        age = 0.2 + 0.6 * old;
+    }
+    else if (material == MAT_LOUVRE)
+    {
+        family = METAL_PAINTED;
+    }
+    else if (dressed)
+    {
+        family = min((int)p.Trim.a, METAL_ALUMINIUM);
+        paint = p.Trim.rgb;
+    }
+
+    VilleMaterial m;
+    [branch]
+    if (material <= MAT_TILE)
+    {
+        m = KitWall(p, material, edge);
+    }
+    else if (family >= 0)
+    {
+        m = KitMetal(p, family, age, paint, edge);
+        if (material == MAT_LOUVRE)
+        {
+            MatCorrugate(m, MatMakeFrame(world, n), world.y, 0.09, 0.5, true);
+        }
+    }
+    else if (material == MAT_SHUTTER)
+    {
+        m = MatShutter(world, n, p.Seed, old, p.Color.rgb, edge);
+    }
+    else if (material == MAT_AWNING)
+    {
+        m = MatCanvas(world, n, p.Seed, old, p.Color.rgb, p.UV.y);
+    }
+    else if (material == MAT_STONE)
+    {
+        m = MatCurb(world, n, Time);
+    }
+    else if (material == MAT_GLASS || material == MAT_SHOPGLASS)
+    {
+        m = MatGlass(world, n, p.Seed, material == MAT_GLASS ? p.Color.rgb : p.Trim.rgb, Time);
+    }
+    else
+    {
+        // Le reste n'a pas de matière à lui : une teinte, une rugosité, et la pluie.
+        float3 albedo = p.Color.rgb;
+        float roughness = 0.35;
+        float porosity = 0.0;
+        float3 light = 0.0;
+        switch (material)
+        {
+            case MAT_CURTAIN:
+                roughness = 0.8;
+                porosity = 0.6;
+                break;
+            case MAT_VOID:
+                albedo = 0.005;
+                roughness = 0.9;
+                break;
+            case MAT_WOOD:
+            case MAT_DOOR:
+                roughness = 0.55;
+                porosity = 0.3;
+                break;
+            case MAT_FELT:
+                albedo = 0.03;
+                roughness = 0.9;
+                porosity = 0.8;
+                break;
+            case MAT_TRIM:
+                albedo = p.Trim.rgb;
+                roughness = 0.5;
+                porosity = 0.2;
+                break;
+            case MAT_PROXY:
+                roughness = 0.8;
+                porosity = 0.5;
+                break;
+            case MAT_EMISSIVE:
+            case MAT_SIGNAL:
+            case MAT_VENDING:
+            case MAT_VENDINGSAMPLE:
+            case MAT_BLINK:
+                albedo = 0.02;
+                roughness = 0.4;
+                light = p.Color.rgb * (material == MAT_BLINK ? VilleSignFlicker((uint)p.Seed, Time) : 1.0);
+                break;
+            case MAT_VENDINGCASE:
+            case MAT_VENDINGPANEL:
+                // Le dessin des distributeurs est dans ville_props.hlsl ; ici, la tôle laquée seule.
+                albedo = p.Trim.rgb;
+                roughness = 0.3;
+                break;
+            case MAT_FOLIAGE:
+                roughness = 0.45;
+                porosity = 0.4;
+                break;
+            case MAT_PLASTIC:
+            case MAT_ROADSIGN:
+                break;
+            default:
+                albedo = 0.2;
+                roughness = 0.8;
+                porosity = 0.5;
+                break;
+        }
+
+        m = KitFlat(p, albedo, roughness, 0.0, porosity);
+        m.Emissive = light;
+    }
+
+    return m;
 }
 
 // Passe 3 : une pièce vue dans le sol, avec la lumière du module Lumières, jamais une ambiance à part.

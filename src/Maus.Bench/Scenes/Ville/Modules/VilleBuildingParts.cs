@@ -520,29 +520,75 @@ internal sealed class VilleBuildingParts
         b.Quad(new(-0.32f, 0.06f, 0.302f), new(0.15f, 0.06f, 0.302f), new(0.15f, 0.52f, 0.302f), new(-0.32f, 0.52f, 0.302f), Vector3.UnitZ, VilleMat.Void);
     }
 
-    // Store sur bras : largeur 1, descente 1, avancée 1 ; l'instance règle tout. Coordonnées x de 0 à 1 le long du store, y du mur au lambrequin.
+    // Store sur bras : largeur 1, descente 1, avancée 1 ; l'instance règle tout. Coordonnées x de 0 à 1 le long du store, y du mur au lambrequin
+    // (et 1,5 de plus dessous). De près, la toile pend entre ses trois bras et le lambrequin ondule : une toile n'est jamais une planche.
     private static void AwningMesh(VilleMeshBuilder b, bool near)
     {
-        var top = new Vector3(0f, 0f, 0f);
-        var low = new Vector3(0f, -1f, 1f);
-        var n = Vector3.Normalize(new Vector3(0f, 1f, 1f));
-        b.Quad(top with { X = -0.5f }, top with { X = 0.5f }, low with { X = 0.5f }, low with { X = -0.5f }, n, VilleMat.Awning, default, new(1f, 1f));
-        b.Quad(top with { X = 0.5f }, top with { X = -0.5f }, low with { X = -0.5f }, low with { X = 0.5f }, -n, VilleMat.Awning, new(0f, 1.5f), new(1f, 2.5f));
-
-        // Lambrequin qui pend à l'avant.
-        var hang = new Vector3(0f, -1.26f, 1f);
-        b.Quad(low with { X = -0.5f }, low with { X = 0.5f }, hang with { X = 0.5f }, hang with { X = -0.5f }, Vector3.UnitZ, VilleMat.Awning, new(0f, 1f), new(1f, 1.25f));
-        b.Quad(low with { X = 0.5f }, low with { X = -0.5f }, hang with { X = -0.5f }, hang with { X = 0.5f }, -Vector3.UnitZ, VilleMat.Awning, new(0f, 1f), new(1f, 1.25f));
-        if (near)
+        var across = near ? 18 : 1;
+        var down = near ? 5 : 1;
+        Vector3 Cloth(float u, float v)
         {
-            b.Box(new(-0.5f, -0.06f, -0.04f), new(0.5f, 0.09f, 0.1f), VilleMat.Galvanized, BoxOmit.Back);
-            foreach (var x in new[] { -0.46f, -0.02f, 0.46f })
+            var between = MathF.Abs(MathF.Sin(MathF.PI * (u - 0.04f) / 0.46f));
+            var sag = near ? (0.035f + (0.075f * between)) * MathF.Sin(MathF.PI * v) : 0f;
+            return new(u - 0.5f, -v - sag, v);
+        }
+
+        Vector3 Hem(float u, float t)
+        {
+            var wave = near ? t * ((0.016f * MathF.Sin(u * 41f)) + (0.01f * MathF.Sin((u * 97f) + 1f))) : 0f;
+            var end = near ? -1.25f - (0.02f * MathF.Sin((u * 23f) + 2f)) : -1.26f;
+            return new(u - 0.5f, -1f + ((end + 1f) * t), 1f + wave);
+        }
+
+        void Patch(Vector3 p, Vector3 q, Vector3 r, Vector3 s, Vector2 uv, Vector2 size, bool under)
+        {
+            var n = Vector3.Normalize(Vector3.Cross(q - p, s - p));
+            n = Vector3.Dot(n, new Vector3(0f, 0.3f, 1f)) < 0f ? -n : n;
+            b.Quad(p, q, r, s, n, VilleMat.Awning, uv, uv + size);
+            if (under)
             {
-                b.Bar(new(x, -0.05f, 0.02f), new(x, -0.96f, 0.97f), 0.012f, VilleMat.Iron);
+                b.Quad(p, q, r, s, -n, VilleMat.Awning, uv + new Vector2(0f, 1.5f), uv + size + new Vector2(0f, 1.5f));
+            }
+        }
+
+        for (var i = 0; i < across; i++)
+        {
+            var u0 = (float)i / across;
+            var u1 = (i + 1f) / across;
+            for (var j = 0; j < down; j++)
+            {
+                var v0 = (float)j / down;
+                var v1 = (j + 1f) / down;
+                Patch(Cloth(u0, v0), Cloth(u1, v0), Cloth(u1, v1), Cloth(u0, v1), new(u0, v0), new(u1 - u0, v1 - v0), true);
             }
 
-            b.Bar(new(-0.5f, -0.97f, 0.97f), new(0.5f, -0.97f, 0.97f), 0.012f, VilleMat.Iron);
+            Patch(Hem(u0, 0f), Hem(u1, 0f), Hem(u1, 1f), Hem(u0, 1f), new(u0, 1f), new(u1 - u0, 0.25f), true);
         }
+
+        if (near)
+        {
+            // Bras et tringle : fins en largeur (l'instance les étire jusqu'à onze mètres) et sous la toile, qui ne les laisse pas passer.
+            b.Box(new(-0.5f, -0.06f, -0.04f), new(0.5f, 0.09f, 0.1f), VilleMat.Galvanized, BoxOmit.Back);
+            foreach (var x in new[] { -0.46f, 0f, 0.46f })
+            {
+                Arm(b, x, new(-0.14f, 0f), new(-1.1f, 0.95f), 0.0016f, 0.02f);
+            }
+
+            b.Box(new(-0.5f, -1.12f, 0.93f), new(0.5f, -1.07f, 0.965f), VilleMat.Iron);
+        }
+    }
+
+    // Bras plat de from à to (y, z), large de 2 × hx et épais de 2 × t.
+    private static void Arm(VilleMeshBuilder b, float x, Vector2 from, Vector2 to, float hx, float t)
+    {
+        var d = Vector2.Normalize(to - from);
+        var m = new Vector2(d.Y, -d.X) * t;
+        Vector3 At(float side, Vector2 p) => new(x + (side * hx), p.X, p.Y);
+        var up = Vector3.Normalize(new Vector3(0f, m.X, m.Y));
+        b.Quad(At(-1f, from + m), At(1f, from + m), At(1f, to + m), At(-1f, to + m), up, VilleMat.Iron);
+        b.Quad(At(-1f, from - m), At(1f, from - m), At(1f, to - m), At(-1f, to - m), -up, VilleMat.Iron);
+        b.Quad(At(-1f, from - m), At(-1f, from + m), At(-1f, to + m), At(-1f, to - m), -Vector3.UnitX, VilleMat.Iron);
+        b.Quad(At(1f, from - m), At(1f, from + m), At(1f, to + m), At(1f, to - m), Vector3.UnitX, VilleMat.Iron);
     }
 
     // Corniche, un tronçon de 3 mètres : moulure en gradins et consoles.

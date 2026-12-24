@@ -476,7 +476,7 @@ VilleMaterial FoliageMaterial(KitPixel p)
 // la façade lumineuse faisait image imprimée.
 VilleMaterial VendingGlass(KitPixel p)
 {
-    VilleMaterial m = KitMaterial(p);
+    VilleMaterial m = KitLit(p, p.Color.rgb);
     MatFrame f = MatMakeFrame(p.World, p.Normal);
     float3 drops = MatDropLayer(f.P, Time, 0.03, 3.0);
     m.Roughness = lerp(0.04, 0.12, drops.z);
@@ -537,6 +537,7 @@ GBufferOut OpaquePS(KitPixel input)
 
 float4 MirrorPS(KitPixel input) : SV_Target
 {
+    WallLite = 1.0;
     VilleMaterial m = PropMaterial(input);
 
     // La vasque d'un lampadaire (seule pièce en matière Emissive du mobilier) ne rayonne pas dans l'image du sol : son reflet est fait
