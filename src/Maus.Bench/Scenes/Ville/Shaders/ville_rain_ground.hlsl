@@ -160,6 +160,14 @@ float3 RingLayer(float2 xz, float cell, float cycle, float life, float share, fl
     return sum;
 }
 
+// Lectures par pixel, réparties sur sa longueur au sol. Vu d'aussi bas, un pixel couvre deux centimètres d'eau et une ride n'en fait que cinq :
+// avec une seule lecture, deux pixels voisins montraient deux endroits éloignés du reflet, en damier.
+#ifdef MAUS_LIGHT
+#define RING_TAPS 2
+#else
+#define RING_TAPS 4
+#endif
+
 // L'eau d'une flaque sous la pluie : le reflet bouge avec la pente des ronds, et la crête tournée vers une lampe ou une enseigne en prend
 // l'éclat. water : part d'eau du pixel. Rend une couleur déjà multipliée par sa part (a).
 float4 WaterRings(int3 pixel, float2 uv, float3 world, float distance, float water)
@@ -169,22 +177,36 @@ float4 WaterRings(int3 pixel, float2 uv, float3 world, float distance, float wat
     float2 ahead = -view.xz * rsqrt(max(dot(view.xz, view.xz), 1e-4));
     float across = 1.0 / PixelsPerMeter(distance);
     float2 size = float2(across / sine, across);
-    float3 rings = RingLayer(world.xz, 0.60, 1.8, 1.15, 0.75, float2(0.040, 0.070), 0x5BD1u, ahead, size)
-        + RingLayer(world.xz + 0.17, 0.31, 1.1, 0.55, 0.6, float2(0.032, 0.05), 0xA24Fu, ahead, size) * float3(0.8, 0.8, 1.0);
-    rings *= Weather.x * Module0.z * (1.0 - smoothstep(RingFadeStart, RingFadeEnd, distance));
-
-    // Pente le long du regard et en travers. Vu d'aussi bas, le déplacement se lit en hauteur. Au bord d'une flaque, il ne va pas chercher la
-    // bordure ni un poteau : le point lu est dans l'eau, au besoin deux ou quatre fois plus près, ou le rond ne déplace rien.
-    float2 slope = float2(dot(rings.xy, ahead), rings.x * ahead.y - rings.y * ahead.x);
-    float2 shift = float2(slope.y * 0.010, slope.x * 0.045) / (1.0 + distance * 0.05);
-    [unroll]
-    for (uint k = 0u; k < 2u; k++)
+    float strength = Weather.x * Module0.z * (1.0 - smoothstep(RingFadeStart, RingFadeEnd, distance));
+    float3 rings = 0.0;
+    float3 color = 0.0;
+    [loop]
+    for (uint tap = 0u; tap < RING_TAPS; tap++)
     {
-        shift *= RingWater(int3((uv + shift) / InvResolution, 0)) > 0.5 ? 1.0 : 0.5;
-    }
+        float2 at = world.xz + ahead * (size.x * ((tap + 0.5) / RING_TAPS - 0.5));
+        float2 part = float2(size.x / RING_TAPS, size.y);
+        float3 here = strength * (RingLayer(at, 0.60, 1.8, 1.15, 0.75, float2(0.040, 0.070), 0x5BD1u, ahead, part)
+            + RingLayer(at + 0.17, 0.31, 1.1, 0.55, 0.6, float2(0.032, 0.05), 0xA24Fu, ahead, part) * float3(0.8, 0.8, 1.0));
+        rings += here / RING_TAPS;
 
-    shift *= RingWater(int3((uv + shift) / InvResolution, 0));
-    float3 color = SceneCopy.SampleLevel(LinearClamp, uv + shift, 0.0).rgb;
+        // Pente le long du regard et en travers. Vu d'aussi bas, le déplacement se lit en hauteur. Au bord d'une flaque, il ne va pas
+        // chercher la bordure ni un poteau : le point lu est dans l'eau, au besoin deux ou quatre fois plus près, ou le rond ne déplace rien.
+        float2 slope = float2(dot(here.xy, ahead), here.x * ahead.y - here.y * ahead.x);
+        float2 shift = float2(slope.y * 0.008, slope.x * 0.022) / (1.0 + distance * 0.05);
+        [branch]
+        if (dot(shift, shift) > 1e-8)
+        {
+            [unroll]
+            for (uint k = 0u; k < 2u; k++)
+            {
+                shift *= RingWater(int3((uv + shift) / InvResolution, 0)) > 0.5 ? 1.0 : 0.5;
+            }
+
+            shift *= RingWater(int3((uv + shift) / InvResolution, 0));
+        }
+
+        color += SceneCopy.SampleLevel(LinearClamp, uv + shift, 0.0).rgb / RING_TAPS;
+    }
 
     [branch]
     if (dot(rings.xy, rings.xy) > 4e-4 || rings.z > 0.01)

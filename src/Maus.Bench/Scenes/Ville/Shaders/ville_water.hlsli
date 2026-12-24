@@ -119,11 +119,12 @@ float2 RippleSlope(float2 xz, float distance)
 
 // Houle d'une flaque : le même champ, dont on ne garde que les ondes de plus de 30 cm. Vent et pluie font respirer le reflet, une enseigne y
 // ondule sans se défaire. Lu au niveau des cases de 16 cm, où la pente vaut 0,011 en moyenne ; le passage d'une case à l'autre est adouci,
-// sinon leur grille se voit dans une ligne droite. dx, dy : dérivées de xz à l'écran.
+// sinon leur grille se voit dans une ligne droite. Un tiers seulement : vu de si bas, la moitié coupait déjà les lettres en morceaux.
+// dx, dy : dérivées de xz à l'écran.
 float2 RippleSlopeAniso(float2 xz, float2 dx, float2 dy)
 {
     const float cells = 128.0;
-    const float share = 0.55;
+    const float share = 0.32;
     float fade = RippleWindowWeight(xz);
     if (fade <= 0.0)
     {

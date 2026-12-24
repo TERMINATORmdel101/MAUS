@@ -476,8 +476,8 @@ struct SplashPixel
 // Une couronne d'eau est translucide : elle renvoie la lumière des sources qui la touchent, et un peu de ce que l'eau renvoie déjà à cet
 // endroit (la traînée d'un néon ou d'une lampe dans le sol). Nette sous une lampe, teintée près d'une enseigne, presque rien sur le bitume
 // sombre : du sel blanc partout se lisait comme de petits caractères.
-static const float SplashLightScale = 0.11;
-static const float SplashReflected = 0.8;
+static const float SplashLightScale = 0.32;
+static const float SplashReflected = 1.2;
 
 float3 SplashLight(float3 world, float4 clip)
 {
@@ -530,7 +530,7 @@ SplashPixel CrownVS(uint vertex : SV_VertexID, uint instance : SV_InstanceID)
     uint seed = HashU(asuint(hit.x) ^ asuint(hit.z));
     // Tailles très inégales (beaucoup de petites, quelques grosses, au carré du tirage) et éclat propre à chaque couronne : deux
     // impacts voisins ne se ressemblent pas.
-    float size = drip ? lerp(0.030, 0.055, RainRandom(seed, 1u)) : lerp(0.009, 0.026, pow(RainRandom(seed, 1u), 2.0));
+    float size = drip ? lerp(0.030, 0.055, RainRandom(seed, 1u)) : lerp(0.010, 0.030, pow(RainRandom(seed, 1u), 1.7));
     float pixel = 1.0 / (size * PixelsPerMeter(distance));
 
     // Le dessin tient dans un rayon de la couronne, plus la marge où il s'adoucit.
@@ -566,10 +566,11 @@ float4 CrownPS(SplashPixel input) : SV_Target
     float x = q.x - lean * q.y;
     float wall = max(mouth * lerp(0.45, 0.8, saturate(q.y / height)), soft);
     float rise = saturate(q.y / soft + 0.5) * saturate((height + soft - q.y) / (height + soft));
-    float sum = exp(-x * x / (wall * wall)) * rise * 0.6;
+    float sum = exp(-x * x / (wall * wall)) * rise * 0.85;
 
-    // De près seulement, la lèvre de la couronne se devine : une ellipse très plate vue d'aussi bas, plus claire d'un côté que de l'autre.
-    float near = smoothstep(0.3, 0.12, pixel);
+    // De tout près seulement (les gros filets des stores), la lèvre de la couronne se devine : une ellipse très plate vue d'aussi bas, plus
+    // claire d'un côté que de l'autre. Plus loin, ses deux bords feraient deux tirets l'un sur l'autre : un signe, pas de l'eau.
+    float near = smoothstep(0.13, 0.05, pixel);
     if (near > 0.0)
     {
         float2 e = float2(x, (q.y - height) / input.Color.a);
