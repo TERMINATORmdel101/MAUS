@@ -117,10 +117,12 @@ internal sealed class D3D11Texture : ITexture
         var format = DxgiFormats.View(Desc.Format);
         var first = mip < 0 ? 0u : (uint)mip;
         var count = mip < 0 ? uint.MaxValue : 1u;
-        var dimension = Desc.Kind == TextureKind.TextureCube
-            ? Vortice.Direct3D.ShaderResourceViewDimension.TextureCube
-            : Vortice.Direct3D.ShaderResourceViewDimension.Texture2D;
-        return new ShaderResourceViewDescription(dimension, format, first, count);
+        return Desc.Kind switch
+        {
+            TextureKind.TextureCube => new ShaderResourceViewDescription(Vortice.Direct3D.ShaderResourceViewDimension.TextureCube, format, first, count),
+            TextureKind.Texture2DArray => new ShaderResourceViewDescription(Vortice.Direct3D.ShaderResourceViewDimension.Texture2DArray, format, first, count, 0, (uint)Desc.Slices),
+            _ => new ShaderResourceViewDescription(Vortice.Direct3D.ShaderResourceViewDimension.Texture2D, format, first, count),
+        };
     }
 
     private static ID3D11Texture2D Create(ID3D11Device device, TextureDesc desc)
@@ -145,7 +147,7 @@ internal sealed class D3D11Texture : ITexture
             DxgiFormats.Storage(desc.Format),
             (uint)desc.Width,
             (uint)desc.Height,
-            desc.Kind == TextureKind.TextureCube ? 6u : 1u,
+            (uint)desc.Slices,
             (uint)desc.MipLevels,
             bind,
             miscFlags: desc.Kind == TextureKind.TextureCube ? ResourceOptionFlags.TextureCube : ResourceOptionFlags.None));

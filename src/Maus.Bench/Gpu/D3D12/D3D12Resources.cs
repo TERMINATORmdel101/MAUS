@@ -21,8 +21,7 @@ internal sealed class D3D12Texture : ITexture
         _owner = owner;
         Desc = desc;
         Resource = existing ?? Create(owner.Device, desc);
-        Slices = desc.Kind == TextureKind.TextureCube ? 6 : 1;
-        States = new ResourceStates[desc.MipLevels * Slices];
+        States = new ResourceStates[desc.MipLevels * desc.Slices];
         Array.Fill(States, initialState);
     }
 
@@ -30,7 +29,7 @@ internal sealed class D3D12Texture : ITexture
 
     public ID3D12Resource Resource { get; }
 
-    public int Slices { get; }
+    public int Slices => Desc.Slices;
 
     /// <summary>État actuel de chaque sous-ressource (niveau + face × niveaux), tenu par la liste de commandes.</summary>
     public ResourceStates[] States { get; }
@@ -56,6 +55,11 @@ internal sealed class D3D12Texture : ITexture
         {
             description.ViewDimension = ShaderResourceViewDimension.TextureCube;
             description.TextureCube = new TextureCubeShaderResourceView { MostDetailedMip = first, MipLevels = count };
+        }
+        else if (Desc.Kind == TextureKind.Texture2DArray)
+        {
+            description.ViewDimension = ShaderResourceViewDimension.Texture2DArray;
+            description.Texture2DArray = new Texture2DArrayShaderResourceView { MostDetailedMip = first, MipLevels = count, FirstArraySlice = 0, ArraySize = (uint)Slices };
         }
         else
         {
@@ -145,8 +149,7 @@ internal sealed class D3D12Texture : ITexture
         }
 
         var format = DxgiFormats.Storage(desc.Format);
-        var faces = (ushort)(desc.Kind == TextureKind.TextureCube ? 6 : 1);
-        var description = ResourceDescription.Texture2D(format, (uint)desc.Width, (uint)desc.Height, faces, (ushort)desc.MipLevels, flags: flags);
+        var description = ResourceDescription.Texture2D(format, (uint)desc.Width, (uint)desc.Height, (ushort)desc.Slices, (ushort)desc.MipLevels, flags: flags);
         var resource = device.CreateCommittedResource(HeapType.Default, description, ResourceStates.Common);
         resource.Name = desc.Name;
         return resource;

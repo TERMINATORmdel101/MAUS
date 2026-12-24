@@ -7,7 +7,8 @@ namespace Maus.Bench.Scenes.Ville;
 /// <summary>
 /// Textures communes des matériaux (ville_materials.hlsli), aux registres t2 à t7. Fabriquées une seule fois par chargement de la
 /// scène, quel que soit le nombre de modules qui s'en servent : chaque module appelle <see cref="Acquire"/> dans son Load,
-/// <see cref="Bind"/> avant de dessiner, et <see cref="Dispose"/> à sa libération. Mémoire vidéo : environ 165 Mo, 40 Mo en mode léger.
+/// <see cref="Bind"/> avant de dessiner, et <see cref="Dispose"/> à sa libération. Mémoire vidéo : environ 850 Mo, dont 715 pour les photos
+/// (<see cref="VilleScans"/>) ; 80 Mo en mode léger.
 /// </summary>
 internal sealed class VilleMaterialBank : IDisposable
 {
@@ -22,13 +23,14 @@ internal sealed class VilleMaterialBank : IDisposable
         var coarse = light ? 512 : 1024;
         var streetWidth = light ? 512 : 1024;
         var streetLength = light ? 4096 : 16384;
+        var (scanColor, scanShape) = VilleScans.Load(device, light);
         _textures =
         [
             Upload(device, VilleMaterialBake.Cracks(fine), fine, fine, "Ville : fissures"),
             Upload(device, VilleMaterialBake.Asphalt(fine), fine, fine, "Ville : asphalte"),
             Upload(device, VilleMaterialBake.Concrete(coarse), coarse, coarse, "Ville : béton"),
-            Upload(device, VilleMaterialBake.Brick(fine), fine, fine, "Ville : briques"),
-            Upload(device, VilleMaterialBake.Rust(coarse), coarse, coarse, "Ville : rouille"),
+            scanColor,
+            scanShape,
             Upload(device, VilleMaterialBake.Street(streetWidth, streetLength), streetWidth, streetLength, "Ville : plan de la rue"),
         ];
     }

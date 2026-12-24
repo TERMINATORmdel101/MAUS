@@ -98,10 +98,10 @@ internal sealed class D3D11GpuDevice : IGpuDevice
 
     public ITexture CreateTexture(TextureDesc desc) => new D3D11Texture(_device, desc);
 
-    public unsafe void UploadTexture(ITexture texture, int mip, ReadOnlySpan<byte> data, int rowPitch)
+    public unsafe void UploadTexture(ITexture texture, int mip, ReadOnlySpan<byte> data, int rowPitch, int slice = 0)
     {
         var t = (D3D11Texture)texture;
-        var subresource = (uint)mip;
+        var subresource = (uint)(mip + (slice * t.Desc.MipLevels));
         var slicePitch = (uint)(rowPitch * t.Desc.MipHeight(mip));
         fixed (byte* pointer = data)
         {

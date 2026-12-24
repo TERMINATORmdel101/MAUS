@@ -93,8 +93,11 @@ public interface IGpuDevice : IDisposable
 
     ITexture CreateTexture(TextureDesc desc);
 
-    /// <summary>Remplit un niveau de détail d'une texture depuis la mémoire du processeur (chargement, hors mesure).</summary>
-    void UploadTexture(ITexture texture, int mip, ReadOnlySpan<byte> data, int rowPitch);
+    /// <summary>
+    /// Remplit un niveau de détail d'une texture depuis la mémoire du processeur (chargement, hors mesure). <paramref name="slice"/> : numéro
+    /// de l'image dans un tableau.
+    /// </summary>
+    void UploadTexture(ITexture texture, int mip, ReadOnlySpan<byte> data, int rowPitch, int slice = 0);
 
     IBuffer CreateBuffer(BufferDesc desc, ReadOnlySpan<byte> initialData = default);
 
