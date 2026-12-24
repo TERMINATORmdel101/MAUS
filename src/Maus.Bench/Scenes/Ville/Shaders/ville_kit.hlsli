@@ -150,12 +150,39 @@ float2 KitEdge(KitPixel p)
 #endif
 }
 
+// Les bords d'une face debout dans les coordonnées de son mur (MatMakeFrame) : x0, y0, x1, y1, en mètres ; très loin là où KitEdge ne les
+// connaît pas non plus.
+float4 KitSpan(KitPixel p)
+{
+#ifdef MAUS_RAYS
+    return float4(-1e5, -1e5, 1e5, 1e5);
+#else
+    float2 at = float2(abs(p.Normal.x) >= abs(p.Normal.z) ? p.World.z : p.World.x, p.World.y);
+    float4 d = float4(ddx(at), ddy(at));
+    float2 ux = ddx(p.UV);
+    float2 uy = ddy(p.UV);
+    float area = d.x * d.w - d.y * d.z;
+    area = abs(area) < 1e-14 ? 1e-14 : area;
+    float2 rate = float2(ux.x * d.w - uy.x * d.y, uy.y * d.x - ux.y * d.z) / area;
+    rate = abs(rate) < 1e-4 ? 1e-4 : rate;
+    float2 a = at - p.UV / rate;
+    float2 b = at + (abs(abs(rate) - 1.0) < 0.004 ? sign(rate) * 1e5 : (1.0 - p.UV) / rate);
+    return float4(min(a, b), max(a, b));
+#endif
+}
+
 // Un mur : sa recette et sa saleté viennent de Trim.a, la grille de sa façade de Trim.rgb et d'Extra (ville_walls.hlsli).
-VilleMaterial KitWall(KitPixel p, int material, float2 edge)
+VilleMaterial KitWall(KitPixel p, int material, float2 edge, float4 span)
 {
     WallRecipe w = WallReadRecipe(p.Trim.a, p.Seed);
+    WallSite s = WallReadSite(p.World, p.Normal, p.Trim.rgb, p.Extra, p.Color.a, w);
     bool known = p.Trim.a >= 1.0;
-    WallSite s = WallReadSite(p.World, p.Normal, p.Trim.rgb, p.Extra, p.Color.a, known ? edge.x : 50.0, w);
+    if (known)
+    {
+        s.Corner = edge.x;
+        s.Span = span;
+    }
+
     float3 tint = known || material >= MAT_PLASTER ? p.Color.rgb : 1.0;
     return MatWall(material, p.World, p.Normal, p.Seed, w, s, tint);
 }
@@ -208,6 +235,7 @@ VilleMaterial KitMaterial(KitPixel p)
     float3 n = p.Normal;
     float3 world = p.World;
     float2 edge = KitEdge(p);
+    float4 span = KitSpan(p);
     float old = p.Trim.a > 0.0 ? frac(p.Trim.a) : 0.4;
 #ifndef MAUS_RAYS
     MatRound = KitRadius(p.Extra, edge);
@@ -265,7 +293,7 @@ VilleMaterial KitMaterial(KitPixel p)
     [branch]
     if (material <= MAT_TILE)
     {
-        m = KitWall(p, material, edge);
+        m = KitWall(p, material, edge, span);
     }
     else if (family >= 0)
     {

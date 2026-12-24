@@ -32,6 +32,8 @@ VilleMaterial MatMetal(float3 world, float3 n, float seed, int family, float age
     float fine = WallLite > 0.5 ? 0.5 : MatSlide(f.P, grad, 0.43, salt * 1.7).a;
     float rim = smoothstep(0.028, 0.0, edge + (fine - 0.45) * 0.035);
     float worn = saturate(age * 0.75 + (large - 0.5) * 0.7 * saturate(age * 2.0) + foot * 0.42 * saturate(age + 0.35) + rim * 0.35 * age);
+    // Une peinture presque neuve est lisse : ni écailles, ni apprêt.
+    float flakes = smoothstep(0.03, 0.26, max(worn, age * 0.75));
 
     // La photo d'une tôle à moitié écaillée, par morceaux : ceux qui tiennent encore, ou ceux qui sont rongés.
     ScanTexel t = WallPieces(SCAN_METALPEELING, f.P, grad, seed, lerp(-16.0, 16.0, smoothstep(0.18, 0.85, worn)));
@@ -52,13 +54,13 @@ VilleMaterial MatMetal(float3 world, float3 n, float seed, int family, float age
     {
         // La peinture blanchit au soleil, se raye, et laisse voir l'apprêt au bord des éclats.
         float chalk = saturate(age * 0.55 + (large - 0.5) * 0.5);
-        float3 coat = lerp(paint, Luminance(paint) * 0.6 + paint * 0.55 + 0.018, chalk * 0.6) * lerp(1.0, grain, 0.7 * (1.0 - photo));
-        float lip = smoothstep(0.3, 0.42, t.Order) * (1.0 - photo) * saturate(age * 2.0);
+        float3 coat = lerp(paint, Luminance(paint) * 0.6 + paint * 0.55 + 0.018, chalk * 0.6) * lerp(1.0, grain, lerp(0.3, 0.7, flakes) * (1.0 - photo));
+        float lip = smoothstep(0.3, 0.42, t.Order) * (1.0 - photo) * saturate(age * 2.0) * flakes;
         coat = lerp(coat, float3(0.2, 0.17, 0.14), lip * 0.55);
         m.Albedo = lerp(coat, oxide, eaten);
         m.Roughness = lerp(lerp(0.3, 0.62, chalk), 0.85, eaten);
         m.Metallic = 0.0;
-        porous = lerp(0.1 + 0.3 * chalk, 0.85, eaten);
+        porous = lerp(0.04 + 0.2 * chalk, 0.85, eaten);
         // Arête usée jusqu'au métal par les mains et les sacs : un trait clair, court.
         float bright = smoothstep(0.004, 0.0008, edge + (fine - 0.5) * 0.008) * (1.0 - eaten) * saturate(age * 1.5) * smoothstep(2.1, 1.4, world.y);
         // Rayures couchées, à portée de main : un vélo, un cadenas, une caisse. Fraîches, elles brillent ; vieilles, elles rouillent.
@@ -116,7 +118,7 @@ VilleMaterial MatMetal(float3 world, float3 n, float seed, int family, float age
     // Crasse : au pied et par voiles.
     float grime = saturate(foot * 0.55 + smoothstep(0.55, 0.2, large) * 0.35);
     m.Albedo *= lerp(1.0, 0.55, grime);
-    float bump = family == METAL_PAINTED || family == METAL_BARE ? lerp(0.55, 1.25, eaten) : lerp(0.2, 1.1, eaten);
+    float bump = family == METAL_PAINTED ? lerp(0.55 * flakes, 1.25, eaten) : family == METAL_BARE ? lerp(0.55, 1.25, eaten) : lerp(0.2, 1.1, eaten);
     m.Normal = MatTiltNormal(f, clamp(t.Tilt * bump, -0.9, 0.9), 1.0);
     // Une tôle n'est jamais plane : une main de large, elle ondule, et les reflets avec elle.
     if (WallLite < 0.5)

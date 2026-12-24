@@ -71,6 +71,27 @@ internal readonly record struct VilleWallRecipe(float Material, int Skin, int Ot
 
     /// <summary>Vrai si les deux murs se liraient comme le même : même matière et même photo.</summary>
     public bool SameWall(VilleWallRecipe other) => Material == other.Material && Skin == other.Skin;
+
+    /// <summary>Vrai si l'œil ne sépare pas leurs teintes.</summary>
+    public bool SameTint(VilleWallRecipe other) => (Tint - other.Tint).Length() < 0.06f;
+
+    /// <summary>
+    /// Vrai si ce mur peut suivre une rangée : ni la photo ni la teinte des trois derniers, un âge loin de celui du voisin, et nulle part dans la
+    /// rangée un mur de même photo et de même teinte.
+    /// </summary>
+    public bool Follows(IReadOnlyList<VilleWallRecipe> row)
+    {
+        for (var i = 0; i < row.Count; i++)
+        {
+            var (skin, tint) = (SameWall(row[i]), SameTint(row[i]));
+            if ((skin && tint) || (i >= row.Count - 3 && (skin || tint)))
+            {
+                return false;
+            }
+        }
+
+        return row.Count == 0 || Math.Abs(row[^1].Wear - Wear) >= 2;
+    }
 }
 
 /// <summary>Repère d'une façade : origine au pied du mur, à son début ; Along le long du mur, Out vers la rue, Along × haut = Out.</summary>
@@ -209,6 +230,16 @@ internal sealed class VilleBuildings : IVilleModule, IVilleOpaque, IVilleMirrore
         return city.Walls;
     }
 
+    /// <summary>Les murs de chaque rangée, dans l'ordre où elle est bâtie : les deux côtés de la rue, puis les rues transversales.</summary>
+    internal static IReadOnlyList<IReadOnlyList<VilleWallRecipe>> WallRows(VilleLayout layout)
+    {
+        var kit = new VilleKitBatch(NearDistance, MidDistance);
+        var city = new Builder(kit, new VilleBuildingParts(kit, true), layout, true);
+        city.StreetLots();
+        city.CrossStreets();
+        return city.Rows;
+    }
+
     public void DrawOpaque(VilleFrame frame) => Draw(frame, _pipelines!.Opaque, frame.Constants, VilleKitView.Camera);
 
     public void DrawMirrored(VilleFrame frame) => Draw(frame, _pipelines!.Mirrored, frame.MirrorConstants, VilleKitView.Mirror);
@@ -273,6 +304,9 @@ internal sealed class VilleBuildings : IVilleModule, IVilleOpaque, IVilleMirrore
         /// <summary>Murs choisis, dans l'ordre de la rue : (côté, début, fin, recette). Pour les tests.</summary>
         public List<(float Side, float ZMin, float ZMax, VilleWallRecipe Wall)> Walls { get; } = [];
 
+        /// <summary>Les mêmes par rangée, rues transversales comprises, chacune dans l'ordre où elle est bâtie. Pour les tests.</summary>
+        public List<List<VilleWallRecipe>> Rows { get; } = [];
+
         /// <summary>
         /// Le volume de chaque immeuble, en retrait derrière ses baies. Sa sorte est la dernière créée, donc la dernière dessinée : la façade et les
         /// voisins le cachent déjà, la carte n'en calcule la matière que là où il se voit (flancs, toits).
@@ -296,6 +330,7 @@ internal sealed class VilleBuildings : IVilleModule, IVilleOpaque, IVilleMirrore
                 if (!rows.TryGetValue(lot.Side, out var row))
                 {
                     rows[lot.Side] = row = [];
+                    Rows.Add(row);
                 }
 
                 var outward = new Vector3(-lot.Side, 0f, 0f);
@@ -340,6 +375,7 @@ internal sealed class VilleBuildings : IVilleModule, IVilleOpaque, IVilleMirrore
                         var random = new Random((int)(Mix((uint)c, (uint)(face + 2f), (uint)(side + 2f), 20261103u) & 0x7FFFFFFF));
                         var x = start;
                         var row = new List<VilleWallRecipe>();
+                        Rows.Add(row);
                         while (x < 110f)
                         {
                             var width = 8f + (10f * random.NextSingle());
@@ -662,15 +698,14 @@ internal sealed class VilleBuildings : IVilleModule, IVilleOpaque, IVilleMirrore
         }
 
         /// <summary>
-        /// Le mur d'un immeuble : une matière que son gabarit admet, une photo que ses deux voisins et eux seuls n'ont pas, un âge loin du leur.
-        /// Tirage à part : le reste de l'immeuble ne bouge pas quand les murs changent.
+        /// Le mur d'un immeuble : une matière que son gabarit admet, et de quoi ne ressembler à aucun mur déjà bâti près de lui
+        /// (<see cref="VilleWallRecipe.Follows"/>). Tirage à part : le reste de l'immeuble ne bouge pas quand les murs changent.
         /// </summary>
         private static VilleWallRecipe ChooseWall(VilleBuildingStyle style, Plot plot)
         {
             var r = new Random(plot.Seed ^ 0x3D5A17);
-            var near = plot.Neighbours.AsEnumerable().Reverse().Take(3).ToArray();
             VilleWallRecipe wall = default;
-            for (var attempt = 0; attempt < 24; attempt++)
+            for (var attempt = 0; attempt < 64; attempt++)
             {
                 var material = style switch
                 {
@@ -697,18 +732,25 @@ internal sealed class VilleBuildings : IVilleModule, IVilleOpaque, IVilleMirrore
                 }
 
                 Vector3[] tints = material == VilleMat.Brick ? BrickTints : material == VilleMat.Concrete ? ConcreteTints : material == VilleMat.Plaster ? StuccoTints : TileTints;
-                wall = new VilleWallRecipe(material, skin, r.Next(8), coat, r.Next(8), wear, tints[r.Next(tints.Length)] * (0.92f + (0.16f * r.NextSingle())))
+                var other = r.Next(8);
+                if (material == VilleMat.Brick && other % 5 == skin)
+                {
+                    // Des briques rapportées viennent d'une autre photo, sinon la réparation ne se voit pas.
+                    other = (skin + 1 + (other % 4)) % 5;
+                }
+
+                wall = new VilleWallRecipe(material, skin, other, coat, r.Next(8), wear, tints[r.Next(tints.Length)] * (0.92f + (0.16f * r.NextSingle())))
                 {
                     Posters = r.NextSingle() < 0.35f,
                     Base = r.NextSingle() < 0.45f,
                 };
-                var alike = near.Any(n => n.SameWall(wall) || (n.Tint - wall.Tint).Length() < 0.06f);
-                if (!alike && (near.Length == 0 || Math.Abs(near[0].Wear - wear) >= 2))
+                if (wall.Follows(plot.Neighbours))
                 {
                     break;
                 }
             }
 
+            // Rien trouvé en soixante-quatre tirages : le dernier reste. VilleMursTests refuse que cela arrive.
             return wall;
         }
 
@@ -851,7 +893,11 @@ internal sealed class VilleBuildings : IVilleModule, IVilleOpaque, IVilleMirrore
             const float back = -0.9f;
             kit.Add(parts.Facade, group, f.Box(a, c - half, 0f, top, -GroundRecess, 0.03f, wall, wallTrim, own));
             kit.Add(parts.Facade, group, f.Box(c + half, b, 0f, top, -GroundRecess, 0.03f, wall, wallTrim, own));
-            kit.Add(parts.Facade, group, f.Box(c - half, c + half, 2.62f, top, -0.35f, 0.03f, wall, wallTrim, own));
+
+            // Le linteau va jusqu'au fond et fait plafond ; le fond passe derrière le dormant : sans eux, on voyait tout autour de la porte le
+            // volume nu de l'immeuble, éclairé de tout près par le plafonnier.
+            kit.Add(parts.Facade, group, f.Box(c - half, c + half, 2.62f, top, back - 0.08f, 0.03f, wall, wallTrim, own));
+            kit.Add(parts.Facade, group, f.Box(c - half, c + half, 0f, 2.62f, back - 0.08f, back - 0.03f, wall, wallTrim, own));
 
             // Joues du renfoncement, marche, porte au fond, plafonnier.
             kit.Add(parts.Detail, group, f.Box(c - half, c - half + 0.06f, 0f, top, back - 0.05f, -0.3f, wall, wallTrim, own));
@@ -873,7 +919,8 @@ internal sealed class VilleBuildings : IVilleModule, IVilleOpaque, IVilleMirrore
             var width = shop.U1 - shop.U0;
             var center = (shop.U0 + shop.U1) / 2f;
             var tone = FrameTones[r.Next(FrameTones.Length)];
-            var frameTrim = new Vector4(tone, dirt);
+            // Une vitrine s'entretient mieux qu'un mur : sa menuiserie est deux fois moins vieille que lui.
+            var frameTrim = new Vector4(tone, dirt * 0.55f);
             var trim = new Vector4(seed, VilleMat.Trim, 0f, 0f);
             var intensity = shop.Kind switch
             {
@@ -885,7 +932,7 @@ internal sealed class VilleBuildings : IVilleModule, IVilleOpaque, IVilleMirrore
 
             // Allège, verre avec la boutique derrière, montants, traverse, linteau.
             var riser = new Vector4(Paints[r.Next(Paints.Length)] * 1.3f, 0f);
-            kit.Add(parts.Facade, group, f.Box(shop.U0, shop.U1, 0f, ShopGlassBottom, glassD - 0.08f, glassD + 0.06f, riser, frameTrim, new Vector4(seed, VilleMat.Tile, 0f, 0f)));
+            kit.Add(parts.Facade, group, f.Box(shop.U0, shop.U1, 0f, ShopGlassBottom, glassD - 0.08f, glassD + 0.06f, riser, new Vector4(tone, dirt), new Vector4(seed, VilleMat.Tile, 0f, 0f)));
             kit.Add(parts.Panel, group, f.Place(center, ShopGlassBottom + (glassHeight / 2f), glassD, new Vector3(width, glassHeight, 1f), new Vector4(width, glassHeight, shop.Kind, 0f), new Vector4(shop.Light * intensity, 0f), new Vector4(shop.Seed, VilleMat.ShopGlass, 0f, 1f)));
             kit.Add(parts.Facade, group, f.Box(shop.U0, shop.U1, glassTop, top, -GroundRecess, glassD + 0.08f, wall, frameTrim, trim));
             kit.Add(parts.Facade, group, f.Box(shop.U0, shop.U0 + 0.07f, ShopGlassBottom, glassTop, glassD - 0.04f, glassD + 0.07f, wall, frameTrim, trim));

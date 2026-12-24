@@ -68,6 +68,8 @@ internal sealed class VilleAlley : IVilleModule, IVilleOpaque, IVilleMirrored, I
     // Mode léger : l'éclairage propre au module (passe 5 et image du sol), sans ombre portée ; sinon tout passe par le module Lumières.
     private bool _ownLights;
 
+    private static IReadOnlyList<(Vector3 Min, Vector3 Max)>? s_clutter;
+
     // Boîte où les lumières de la ruelle portent : hors de la vue, la passe 5 de la ruelle n'est pas dessinée ; dans la vue, le shader
     // laisse les pixels hors de la boîte sans lire le G-buffer. Rien ne change à l'image : ces pixels ne recevraient aucune lumière.
     private Vector3 _reachMin;
@@ -85,9 +87,10 @@ internal sealed class VilleAlley : IVilleModule, IVilleOpaque, IVilleMirrored, I
     public static IReadOnlyList<VilleAlleyLight> Lights { get; } = ReadLights();
 
     /// <summary>
-    /// Ce qui est posé au sol de la ruelle, en boîtes du monde : rien d'autre ne doit s'y poser. Mêmes valeurs que celles que le module dessine.
+    /// Ce qui est posé au sol de la ruelle, en boîtes du monde : rien d'autre ne doit s'y poser. Mêmes valeurs que celles que le module dessine,
+    /// et dans les deux modes ; la ruelle n'est construite pour elles que si elle n'est pas encore chargée.
     /// </summary>
-    public static IReadOnlyList<(Vector3 Min, Vector3 Max)> Clutter { get; } = Build(light: true).Builder.Clutter;
+    public static IReadOnlyList<(Vector3 Min, Vector3 Max)> Clutter => s_clutter ??= Build(light: true).Builder.Clutter;
 
     /// <summary>
     /// Vrai si, de cette vue, rien de la rue ne peut se voir : la caméra est entre les murs de la ruelle, et ni son entrée ni le haut de ses murs
@@ -130,8 +133,9 @@ internal sealed class VilleAlley : IVilleModule, IVilleOpaque, IVilleMirrored, I
     /// <summary>Toute la géométrie de la ruelle, sans la carte : la même à chaque appel (vérifié par un test).</summary>
     internal static (VilleKitBatch Kit, VilleKitBatch Ground, VilleAlleyBuilder Builder, Vector4[] Data) Build(bool light)
     {
-        // Jamais rien au-delà du niveau moyen : une ruelle ne se voit que de tout près, ou pas du tout.
-        var kit = new VilleKitBatch(light ? 14f : 30f, 1000f);
+        // Une ruelle ne se voit que de tout près, ou presque pas : passé 45 m, il n'en reste que l'entrée (VilleAlleyBuilder.Panel). Hors du
+        // mode léger, le niveau moyen dure toujours : c'est lui qui porte ses ombres.
+        var kit = new VilleKitBatch(light ? 14f : 30f, light ? 45f : 1000f);
         var builder = new VilleAlleyBuilder(kit, light);
         builder.Everything();
         var data = new List<Vector4>();
@@ -161,7 +165,8 @@ internal sealed class VilleAlley : IVilleModule, IVilleOpaque, IVilleMirrored, I
     public void Load(VilleLoad load)
     {
         var device = load.Device;
-        var (kit, ground, _, data) = Build(load.Light);
+        var (kit, ground, builder, data) = Build(load.Light);
+        s_clutter ??= builder.Clutter;
         _kit = kit;
         _ground = ground;
         _kit.Build(device, "Ville : ruelle");

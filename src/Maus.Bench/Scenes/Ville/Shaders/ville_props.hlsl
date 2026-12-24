@@ -19,11 +19,13 @@ static const float LabelHours = 9.0;    // 8-20
 static const float LabelRamen = 10.0;   // ラーメン
 
 // Dessins peints d'après Params.z (Extra.x) sur la matière RoadSign.
-static const float PaintSpeed = 1.0;
+static const float PaintSign = 1.0;     // panneau rond : Extra.y dit lequel (SignInk)
 static const float PaintHours = 2.0;
 static const float PaintMenu = 3.0;
 static const float PaintGuard = 4.0;    // gaine jaune et noire au pied d'un poteau
-static const float PaintDisc = 5.0;     // disque uni : l'instance ne sert qu'à dire où est son bord
+
+// Ce qu'un panneau garde toujours de son encre, sous la crasse et la pluie : illisible, il n'avertirait plus personne.
+static const float SignKept = 0.6;
 
 // Distributeur : bas des rangées d'échantillons (VillePropMeshes.VendingRows), largeur d'une case.
 static const float3 VendingRows = float3(0.87, 1.132, 1.394);
@@ -37,6 +39,12 @@ float RoundRect(float2 p, float2 lo, float2 hi, float radius)
     float dist = length(max(d, 0.0)) + min(max(d.x, d.y), 0.0) - radius;
     float blur = max(fwidth(dist), 1e-4);
     return saturate(0.5 - dist / blur);
+}
+
+// Distance d'un point au bord d'un rectangle, nulle dedans (m).
+float RectDistance(float2 p, float2 lo, float2 hi)
+{
+    return length(max(max(lo - p, p - hi), 0.0));
 }
 
 // Boisson d'une case : x = famille (0 café, 1 thé, 2 eau, 3 soda, 4 boisson sportive), y et z = tirages, w = chaude (rangée du bas).
@@ -196,18 +204,41 @@ float3 VendingLitColor(KitPixel p, float3 ink)
     return back + sheen * 0.04;
 }
 
-// La tôle d'un distributeur, ses dessins pour peinture : elle s'écaille, se raye et rouille par le pied comme le reste de la rue, d'après l'âge
-// de la machine (fraction de Trim.a). edge : distance à l'arête la plus proche (m).
-VilleMaterial VendingSheet(KitPixel p, float3 coat, float edge)
+// Une tôle peinte du mobilier : son dessin, et où elle s'use. PropMaterial les donne toutes au même appel de MatMetal, que le compilateur
+// recopierait sinon pour chacune.
+struct PropSheet
 {
-    // Un distributeur qui marche est entretenu : la rouille reste au pied, aux angles et autour des trappes.
-    float foot = smoothstep(0.3, 0.02, p.World.y - 0.14) * 0.7;
-    return MatMetal(p.World, p.Normal, p.Seed, METAL_PAINTED, frac(p.Trim.a) * 0.4, coat, edge, foot);
+    float3 Coat;
+    float Age;
+    float Edge;         // distance à l'arête la plus proche (m), 50 sans
+    float Foot;
+    float Kept;         // part de l'encre que rien n'efface
+    float Smooth;       // rugosité la plus forte sous un film imprimé
+    float Wet;
+};
+
+// Un distributeur qui marche est entretenu : sa peinture ne s'écaille qu'au pied, aux angles et autour des trappes, plus loin par endroits.
+// edge : distance à l'arête ou à la trappe la plus proche (m).
+PropSheet VendingSheet(KitPixel p, float3 coat, float edge)
+{
+    float old = frac(p.Trim.a);
+    float ragged = ValueNoise(p.World * 7.0 + p.Seed) * 0.6 + ValueNoise(p.World * 23.0 + p.Seed) * 0.4;
+    float foot = smoothstep(0.34, 0.03, p.World.y - 0.14);
+    float used = max(foot, smoothstep(0.075, 0.0, edge));
+    PropSheet s;
+    s.Coat = coat;
+    s.Age = lerp(0.05, 0.2 + 0.7 * old, smoothstep(0.55, 1.1, used * 0.8 + ragged * 0.7) * saturate(old * 1.6));
+    s.Edge = edge;
+    s.Foot = foot * 0.7;
+    s.Kept = 0.0;
+    s.Smooth = 1.0;
+    s.Wet = 0.5;
+    return s;
 }
 
 // Bas de la porte, peint : laque de la caisse, réclame (vague et « コーヒー »), pastille des pièces acceptées, autocollants usés à demi
 // arrachés, rayures, crasse du pied. uv = coordonnées de la machine.
-VilleMaterial VendingPanelMaterial(KitPixel p)
+PropSheet VendingPanelSheet(KitPixel p)
 {
     float2 uv = p.UV;
     float3 h = Hash33(float3(p.Seed, 7.0, 3.0));
@@ -255,10 +286,17 @@ VilleMaterial VendingPanelMaterial(KitPixel p)
         color = lerp(color, float3(0.97, 0.95, 0.9), KitLabelInk(hq, LabelHot, 3.0, 1.0, false, 0.08) * hot);
     }
 
-    float2 side = min(uv, float2(1.0 - uv.x, 50.0));
-    VilleMaterial m = VendingSheet(p, color, front ? min(side.x, side.y - 0.05) : 50.0);
-    m.Wet = max(m.Wet, 0.5 * Weather.y);
-    return m;
+    // Les bords de la porte, et ceux des deux trappes et du monnayeur (VillePropMeshes.Vending).
+    float edge = 50.0;
+    if (front)
+    {
+        edge = min(min(uv.x, 1.0 - uv.x), uv.y - 0.05);
+        edge = min(edge, RectDistance(uv, float2(0.09, 0.12), float2(0.71, 0.38)) + 0.02);
+        edge = min(edge, RectDistance(uv, float2(0.78, 0.16), float2(0.91, 0.27)) + 0.02);
+        edge = min(edge, RectDistance(uv, float2(0.77, 0.5), float2(0.92, 0.79)) + 0.03);
+    }
+
+    return VendingSheet(p, color, max(edge, 0.0));
 }
 
 // Habillage d'un flanc, comme une photo publicitaire sans marque : fond en dégradé avec la lumière du studio, une grande canette
@@ -320,27 +358,20 @@ float3 VendingPrint(float2 s, float seed, float3 inkA, float3 inkB, float blur)
     return color;
 }
 
-// Caisse : tôle laquée (Trim). Flancs : habillage imprimé, étiquette de consignes pâlie (lignes sans texte lisible), crasse au pied ;
-// l'usure de la tôle passe par-dessus l'habillage (flancs de 0,55 m : la porte est à part). u au-delà de 10 : laque nue (montants) ; au-delà de
-// 50 : trappe en plastique fumé.
-VilleMaterial VendingCaseMaterial(KitPixel p)
+// Trappe en plastique fumé (u au-delà de 50) ou inox brossé (au-delà de 60) : stries fines dans un sens, un peu de crasse dans les creux.
+VilleMaterial VendingFitting(KitPixel p)
 {
-    if (p.UV.x >= 59.5)
-    {
-        // Inox brossé : stries fines dans un sens, un peu de crasse dans les creux.
-        float brush = ValueNoise(float3(p.World.x * 3.0 + p.World.z * 3.0, p.World.y * 900.0, p.Seed));
-        VilleMaterial steel = KitFlat(p, lerp(0.42, 0.62, brush).xxx, lerp(0.22, 0.34, brush), 1.0, 0.0);
-        steel.Wet = max(steel.Wet, 0.4 * Weather.y);
-        return steel;
-    }
+    bool steel = p.UV.x >= 59.5;
+    float brush = ValueNoise(float3(p.World.x * 3.0 + p.World.z * 3.0, p.World.y * 900.0, p.Seed));
+    VilleMaterial m = KitFlat(p, steel ? lerp(0.42, 0.62, brush).xxx : float3(0.035, 0.035, 0.04), steel ? lerp(0.22, 0.34, brush) : 0.12, steel ? 1.0 : 0.0, 0.0);
+    m.Wet = max(m.Wet, 0.5 * Weather.y);
+    return m;
+}
 
-    if (p.UV.x >= 49.5)
-    {
-        VilleMaterial flap = KitFlat(p, float3(0.035, 0.035, 0.04), 0.12, 0.0, 0.0);
-        flap.Wet = max(flap.Wet, 0.5 * Weather.y);
-        return flap;
-    }
-
+// Caisse : tôle laquée (Trim). Flancs : habillage imprimé, étiquette de consignes pâlie (lignes sans texte lisible), crasse au pied ;
+// l'usure de la tôle passe par-dessus l'habillage (flancs de 0,55 m : la porte est à part). u au-delà de 10 : laque nue (montants).
+PropSheet VendingCaseSheet(KitPixel p)
+{
     float3 coat = p.Trim.rgb;
     float printed = 0.0;
     float edge = 50.0;
@@ -357,10 +388,11 @@ VilleMaterial VendingCaseMaterial(KitPixel p)
         float3 print = VendingPrint((q - float2(0.04, 0.62)) * float2(1.234, 1.0), p.Seed, inkA, inkB, blur * 1.234);
         print *= 0.9 + 0.1 * ValueNoise(float3(q * 70.0, p.Seed));
         print = lerp(print, Luminance(print).xxx * 1.05, 0.12 * saturate(q.y - 0.8));
-        // Le film imprimé se décolle par les bords, plus avec l'âge.
+        // Le film imprimé se décolle par les coins, puis par les bords, plus avec l'âge ; deux tailles d'accrocs qui ne se répètent pas.
         float2 border = min(q - float2(0.04, 0.62), float2(0.51, 1.74) - q);
-        float peel = MatConcreteMap.SampleLevel(AnisoWrap, q / 0.37 + p.Seed * 0.013, 2.0).a;
-        float kept = smoothstep(0.0, 0.006, min(border.x, border.y) + 0.05 - frac(p.Trim.a) * 0.22 * smoothstep(0.4, 0.75, peel));
+        float peel = ValueNoise(float3(q * 6.1, p.Seed + 1.0)) * 0.6 + ValueNoise(float3(q * 27.0, p.Seed + 2.0)) * 0.4;
+        float corner = min(border.x, border.y) + 0.35 * max(border.x, border.y);
+        float kept = smoothstep(0.0, 0.004, corner + 0.045 - frac(p.Trim.a) * 0.17 * smoothstep(0.35, 0.8, peel));
         printed = inside * kept;
         coat = lerp(lerp(coat, coat * 0.6 + 0.05, inside), print, printed);
         edge = min(min(q.x, 0.555 - q.x), min(q.y - 0.05, 1.83 - q.y));
@@ -375,10 +407,9 @@ VilleMaterial VendingCaseMaterial(KitPixel p)
         coat = lerp(coat, float3(0.6, 0.6, 0.56), recycle);
     }
 
-    VilleMaterial m = VendingSheet(p, coat, edge);
-    m.Roughness = lerp(m.Roughness, min(m.Roughness, 0.2), printed);
-    m.Wet = max(m.Wet, 0.45 * Weather.y);
-    return m;
+    PropSheet s = VendingSheet(p, coat, max(edge, 0.0));
+    s.Smooth = lerp(1.0, 0.2, printed);
+    return s;
 }
 
 // Papier d'une lanterne (instance en matière Signal, Extra.x = 1) : côtes de bambou tous les 3,5 cm, papier plus épais et plus sombre
@@ -397,48 +428,103 @@ float LanternPaper(KitPixel p)
     return ribs * glow * (1.0 - 0.9 * ink);
 }
 
-// Faces peintes de la matière RoadSign (Extra.x) : panneau de vitesse (rouge cerclé, chiffres bleus), panonceau d'horaires, gaine jaune et noire,
-// ardoise. edge : distance au bord de la tôle (m).
-float3 PaintedFace(KitPixel p, out float roughness, out float edge)
+// Un panneau rond de 60 cm, peint d'un seul tenant : un anneau et des barres posés devant le disque se battaient avec lui dès trente mètres.
+// at : place sur le disque (m), y vers le haut ; kind : 0 sens interdit, 1 arrêt interdit, 2 stationnement interdit, au-delà la vitesse.
+float3 SignInk(float2 at, float kind, float blur)
+{
+    const float3 red = float3(0.42, 0.03, 0.03);
+    const float3 white = float3(0.75, 0.75, 0.72);
+    if (kind < 0.5)
+    {
+        float2 bar = float2(0.21, 0.045) - abs(at);
+        return lerp(red, white, saturate(min(bar.x, bar.y) / blur + 0.5));
+    }
+
+    float3 field = float3(0.03, 0.1, 0.38);
+    float lines = KitStroke(abs(length(at) - 0.252), 0.048, blur);
+    if (kind > 2.5)
+    {
+        // Les chiffres font 25 cm de haut.
+        float2 q = (at + float2(0.189, 0.126)) / 0.252;
+        field = lerp(white, float3(0.03, 0.12, 0.45), KitInk(KitNumberDistance(q, LabelDigits, kind, 2.0, 0.5), q, 0.075));
+    }
+    else
+    {
+        lines = max(lines, KitStroke(abs(at.x + at.y) * 0.7071, 0.03, blur));
+        lines = kind < 1.5 ? max(lines, KitStroke(abs(at.x - at.y) * 0.7071, 0.03, blur)) : lines;
+    }
+
+    return lerp(field, red, lines);
+}
+
+// Un panneau ou son panonceau : un film imprimé sur de la tôle. Il pâlit et se salit, mais la rouille n'y entre que par le bord et par les
+// deux boulons, d'où elle coule un peu. bolts : hauteur des boulons de part et d'autre du milieu (m), 0 sans.
+PropSheet SignSheet(KitPixel p, float3 ink, float2 at, float edge, float bolts)
+{
+    float old = frac(p.Trim.a);
+    float ragged = ValueNoise(float3(at * 31.0, p.Seed)) * 0.6 + ValueNoise(float3(at * 90.0, p.Seed)) * 0.4;
+    float rusty = smoothstep(lerp(0.004, 0.034, smoothstep(0.35, 0.85, ragged) * old), 0.0, edge);
+    if (bolts > 0.0)
+    {
+        float2 d = float2(at.x, abs(at.y) - bolts);
+        float reach = length(d);
+        rusty = max(rusty, smoothstep(0.011 + 0.014 * old * ragged, 0.008, reach));
+        float2 run = float2(at.x + 0.006 * sin(at.y * 60.0 + p.Seed), (at.y > 0.0 ? bolts : -bolts) - at.y);
+        float drip = smoothstep(0.008, 0.002, abs(run.x)) * smoothstep(0.03 + 0.07 * old, 0.0, run.y) * step(0.0, run.y);
+        ink = lerp(ink, ink * float3(0.72, 0.62, 0.55) + float3(0.02, 0.008, 0.0), drip * old);
+        ink = lerp(ink, 0.3.xxx, smoothstep(0.009, 0.007, reach));
+    }
+
+    PropSheet s;
+    s.Coat = ink;
+    s.Age = lerp(0.06 + 0.08 * old, 0.35 + 0.6 * old, rusty);
+    s.Edge = edge;
+    s.Foot = 0.0;
+    s.Kept = SignKept * (1.0 - rusty);
+    s.Smooth = 1.0;
+    s.Wet = 0.5;
+    return s;
+}
+
+// Faces peintes de la matière RoadSign (Extra.x) : panneau rond, panonceau d'horaires, gaine jaune et noire.
+PropSheet PaintedSheet(KitPixel p)
 {
     float code = p.Extra.x;
     float2 uv = p.UV;
-    roughness = 0.35;
-    // Un disque de 60 cm (VilleProps.Signs).
-    edge = (0.5 - length(uv - 0.5)) * 0.6;
-    if (code == PaintDisc)
-    {
-        return p.Color.rgb;
-    }
-
     if (code == PaintGuard)
     {
-        // Bandes en biais de 9 cm, qui font un nombre entier de fois le tour.
-        edge = min(uv.y, 1.05 - uv.y);
+        // Bandes en biais de 9 cm, qui font un nombre entier de fois le tour ; plastique épais, usé au pied.
         float along = uv.x * 6.0 + uv.y / 0.18;
         float band = (abs(frac(along) - 0.5) - 0.25) / max(fwidth(along), 1e-4);
-        return lerp(float3(0.025, 0.025, 0.024), float3(0.5, 0.33, 0.02), saturate(0.5 + band));
-    }
-
-    if (code == PaintSpeed)
-    {
-        float2 q = (uv - float2(0.185, 0.29)) / 0.42;
-        float digits = KitInk(KitNumberDistance(q, LabelDigits, p.Extra.y, 2.0, 0.5), q, 0.075);
-        return lerp(float3(0.75, 0.75, 0.72), float3(0.03, 0.12, 0.45), digits);
+        PropSheet s;
+        s.Coat = lerp(float3(0.025, 0.025, 0.024), float3(0.5, 0.33, 0.02), saturate(0.5 + band));
+        s.Age = frac(p.Trim.a);
+        s.Edge = min(uv.y, 1.05 - uv.y);
+        s.Foot = smoothstep(0.7, 0.1, p.World.y - 0.14);
+        s.Kept = 0.0;
+        s.Smooth = 1.0;
+        s.Wet = 0.5;
+        return s;
     }
 
     if (code == PaintHours)
     {
         // Panonceau de 42 × 16 cm (VilleProps.Signs).
-        float2 rim = min(uv, 1.0 - uv) * float2(0.42, 0.16);
-        edge = min(rim.x, rim.y);
-        float2 q = (uv * float2(0.42, 0.16) - float2(0.06, 0.02)) / 0.12;
+        const float2 size = float2(0.42, 0.16);
+        float2 rim = min(uv, 1.0 - uv) * size;
+        float2 q = (uv * size - float2(0.06, 0.02)) / 0.12;
         float text = KitLabelInk(q, LabelHours, 4.0, 0.5, false, 0.06);
-        return lerp(float3(0.78, 0.78, 0.75), float3(0.05, 0.05, 0.06), text);
+        return SignSheet(p, lerp(float3(0.78, 0.78, 0.75), float3(0.05, 0.05, 0.06), text), (uv - 0.5) * size, min(rim.x, rim.y), 0.0);
     }
 
-    // Ardoise : craie blanche et jaune, mal effacée.
-    roughness = 0.75;
+    float2 at = (uv - 0.5) * 0.6;
+    return SignSheet(p, SignInk(at, p.Extra.y, max(fwidth(at.y), 1e-4)), at, 0.3 - length(at), 0.252);
+}
+
+// Ardoise d'un chevalet : craie blanche et jaune, mal effacée.
+float3 MenuBoard(KitPixel p)
+{
+    float2 uv = p.UV;
     float3 slate = float3(0.035, 0.04, 0.038) * (0.8 + 0.4 * ValueNoise(float3(uv * 9.0, p.Seed)));
     float smear = smoothstep(0.55, 0.9, ValueNoise(float3(uv.x * 4.0, uv.y * 14.0, p.Seed + 3.0)));
     slate += smear * 0.05;
@@ -551,6 +637,37 @@ VilleMaterial PropMaterial(KitPixel input)
 {
     KitPixel p = input;
     int material = (int)(input.Material + 0.5);
+    bool painted = material == MAT_ROADSIGN && input.Extra.x > 0.5;
+    bool sheet = true;
+    PropSheet s;
+    if (material == MAT_VENDINGPANEL)
+    {
+        s = VendingPanelSheet(input);
+    }
+    else if (material == MAT_VENDINGCASE && input.UV.x < 49.5)
+    {
+        s = VendingCaseSheet(input);
+    }
+    else if (painted && input.Extra.x != PaintMenu)
+    {
+        s = PaintedSheet(input);
+    }
+    else
+    {
+        s = (PropSheet)0;
+        sheet = false;
+    }
+
+    [branch]
+    if (sheet)
+    {
+        VilleMaterial m = MatMetal(input.World, input.Normal, input.Seed, METAL_PAINTED, s.Age, s.Coat, s.Edge, s.Foot);
+        m.Albedo = max(m.Albedo, s.Coat * s.Kept);
+        m.Roughness = min(m.Roughness, s.Smooth);
+        m.Wet = max(m.Wet, s.Wet * Weather.y);
+        return m;
+    }
+
     if (material == MAT_VENDING)
     {
         p.Color.rgb = input.Color.rgb * VendingLitColor(input, input.Trim.rgb);
@@ -563,11 +680,7 @@ VilleMaterial PropMaterial(KitPixel input)
     }
     else if (material == MAT_VENDINGCASE)
     {
-        return VendingCaseMaterial(input);
-    }
-    else if (material == MAT_VENDINGPANEL)
-    {
-        return VendingPanelMaterial(input);
+        return VendingFitting(input);
     }
     else if (material == MAT_FOLIAGE)
     {
@@ -577,26 +690,11 @@ VilleMaterial PropMaterial(KitPixel input)
     {
         p.Color.rgb = input.Color.rgb * LanternPaper(input);
     }
-    else if (material == MAT_ROADSIGN && input.Extra.x > 0.5)
+    else if (painted)
     {
-        float roughness;
-        float edge;
-        p.Color.rgb = PaintedFace(input, roughness, edge);
-        VilleMaterial painted;
-        [branch]
-        if (input.Extra.x == PaintMenu)
-        {
-            painted = KitFlat(p, p.Color.rgb, roughness, 0.0, 0.0);
-        }
-        else
-        {
-            // De la tôle peinte, comme le reste : elle passe, s'écaille par le bord et garde les chocs.
-            float foot = input.Extra.x == PaintGuard ? smoothstep(0.7, 0.1, input.World.y - 0.14) : 0.0;
-            painted = MatMetal(input.World, input.Normal, input.Seed, METAL_PAINTED, frac(input.Trim.a), p.Color.rgb, edge, foot);
-        }
-
-        painted.Wet = max(painted.Wet, 0.5 * Weather.y);
-        return painted;
+        VilleMaterial menu = KitFlat(p, MenuBoard(input), 0.75, 0.0, 0.0);
+        menu.Wet = max(menu.Wet, 0.5 * Weather.y);
+        return menu;
     }
 
     VilleMaterial m = KitMaterial(p);

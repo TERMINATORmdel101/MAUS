@@ -98,6 +98,7 @@ struct WallSite
     float Edge;         // distance au bout de la façade (m)
     float Pipe;         // place par rapport à la descente d'eau (m, signée)
     float Corner;       // distance à l'arête verticale la plus proche de la pièce (m)
+    float4 Span;        // bords de la pièce sur le mur (m) : x0, y0, x1, y1 ; très loin s'ils sont inconnus
     MatOpenings Openings;
 };
 
@@ -110,15 +111,15 @@ WallSite WallSiteUnknown(float top)
     s.Edge = 50.0;
     s.Pipe = 50.0;
     s.Corner = 50.0;
+    s.Span = float4(-1e5, -1e5, 1e5, 1e5);
     s.Openings = (MatOpenings)0;
     return s;
 }
 
-// trim, extra : ce que porte la pièce (voir MatReadOpenings). corner : distance à l'arête de la pièce, 50 sans.
-WallSite WallReadSite(float3 world, float3 n, float3 trim, float2 extra, float top, float corner, WallRecipe w)
+// trim, extra : ce que porte la pièce (voir MatReadOpenings).
+WallSite WallReadSite(float3 world, float3 n, float3 trim, float2 extra, float top, WallRecipe w)
 {
     WallSite s = WallSiteUnknown(top);
-    s.Corner = corner;
     MatOpenings g;
     bool grid = MatReadOpenings(trim, extra, g);
     s.Openings = g;
@@ -168,8 +169,10 @@ float WallWorn(float2 p, WallRecipe w, WallSite s, float large, float medium)
 // Les briques.
 // ---------------------------------------------------------------------------------------------------------------
 
-// Rangs de chaque photo de briques et place de ses joints, mesurés dessus ; couleur de son mortier.
+// Rangs de chaque photo de briques et place de ses joints, mesurés dessus ; hauteur d'un rang au mur, joint compris (m) ; couleur de son
+// mortier. À l'échelle de leur photo, trois de ces murs auraient des rangs de neuf centimètres : une vraie brique en fait à peine sept.
 static const float WallRows[5] = { 21.0, 20.0, 22.0, 30.0, 19.0 };
+static const float WallCourse[5] = { 0.071, 0.07, 0.0705, 0.067, 0.078 };
 static const float WallPhase[5] = { 0.023, 0.117, 0.93, 0.117, 0.055 };
 static const float3 WallMortar[5] =
 {
@@ -185,6 +188,7 @@ struct WallBricks
     float Tone;         // cuisson du morceau
     float Sunk;         // brique enfoncée ou rongée (m)
     float Hole;         // brique absente : profondeur du trou (m)
+    float Deep;         // profondeur du relief, à l'échelle du mur (m)
     float Fill;         // part du relief gardée : 1, moins si les joints sont refaits à ras
 };
 
@@ -194,29 +198,32 @@ void WallLay(inout WallBricks c, int scan, float course, float phase, float2 pic
     float own = ScanSize[scan] / WallRows[scan];
     c.Scan = scan;
     c.Zoom = own / course;
+    c.Deep = ScanDepth[scan] / c.Zoom;
     c.Shift = float2(pick.x * ScanSize[scan], (phase - WallPhase[scan] + floor(pick.y * WallRows[scan])) * own);
 }
 
-// Le morceau de photo qui couvre un point du mur. Des bandes de trois à sept rangs, coupées tous les 1,3 m environ en harpe (un rang sur deux
-// décalé d'une demi-brique) : aucune coupe ne passe à travers une brique sans un joint. Une seconde photo prend le relais par taches (un
-// mur ouvert puis rebouché) ; quelques briques isolées ont été changées, se sont enfoncées ou manquent.
-WallBricks WallBricksAt(float2 p, WallRecipe w, float seed, float salt, float worn)
+// Le morceau de photo qui couvre un point du mur. Des bandes de quatre à huit rangs, coupées tous les 1,3 m environ en harpe (chaque rang
+// avance ou recule de quelques demi-briques) : aucune coupe ne passe à travers une brique sans un joint, ni ne se lit comme une ligne. Une
+// seconde photo prend le relais par taches (un mur ouvert puis rebouché) ; quelques briques isolées ont été changées, se sont enfoncées ou
+// manquent. span : bords de la pièce, où rien de cela n'a la place de tenir.
+WallBricks WallBricksAt(float2 p, WallRecipe w, float4 span, float seed, float salt, float worn)
 {
     int first = WallAmong(w.Skin, 5u);
     int second = WallAmong(w.Other, 5u);
-    float course = ScanSize[first] / WallRows[first];
+    float course = WallCourse[first];
+    float length = course * 3.15;
     float phase = WallPhase[first];
     float r = p.y / course + phase;
     float row = floor(r);
     float odd = row - 2.0 * floor(row * 0.5);
 
-    float band = floor(row / 5.0);
-    float low = band * 5.0 + floor(WallPick(band, salt) * 3.0);
+    float band = floor(row / 6.0);
+    float low = band * 6.0 + floor(WallPick(band, salt) * 3.0);
     band -= row < low ? 1.0 : 0.0;
-    float y0 = band * 5.0 + floor(WallPick(band, salt) * 3.0);
-    float y1 = band * 5.0 + 5.0 + floor(WallPick(band + 1.0, salt) * 3.0);
+    float y0 = band * 6.0 + floor(WallPick(band, salt) * 3.0);
+    float y1 = band * 6.0 + 6.0 + floor(WallPick(band + 1.0, salt) * 3.0);
 
-    float tooth = odd * 0.108 + (WallPick(row, salt + 3.0) - 0.5) * 0.03;
+    float tooth = (odd * 0.5 + floor(WallPick(row, salt + 3.0) * 2.99)) * length + (WallPick(row, salt + 5.0) - 0.5) * 0.03;
     float slide = WallPick(band, salt + 7.0);
     float x = (p.x - tooth) / 1.3 + slide;
     float column = floor(x);
@@ -234,25 +241,26 @@ WallBricks WallBricksAt(float2 p, WallRecipe w, float seed, float salt, float wo
     c.Hole = 0.0;
     c.Fill = 1.0;
 
-    // Une brique à part : plus souvent là où le mur souffre.
-    const float length = 0.226;
+    // Une brique à part : plus souvent là où le mur souffre, jamais sur une pile étroite ni coupée par l'arête de la pièce.
     float b = (p.x - tooth) / length + WallPick(row, salt + 1.0);
     float brick = floor(b);
     float3 u = Hash33(float3(brick, row, seed + 11.0));
-    if (WallLite < 0.5 && u.x < 0.012 + 0.085 * worn)
+    float x2 = (brick - WallPick(row, salt + 1.0)) * length + tooth;
+    float4 box = float4(x2, (row - phase) * course, x2 + length, (row + 1.0 - phase) * course);
+    bool whole = span.z - span.x > 0.62 && all(box.xy > span.xy + 0.012) && all(box.zw < span.zw - 0.012);
+    if (WallLite < 0.5 && whole && u.x < 0.012 + 0.085 * worn)
     {
-        float x2 = (brick - WallPick(row, salt + 1.0)) * length + tooth;
-        c.Box = float4(x2, (row - phase) * course, x2 + length, (row + 1.0 - phase) * course);
+        c.Box = box;
         float3 q = Hash33(float3(brick, row, seed + 19.0));
         if (u.y < 0.56)
         {
             WallLay(c, u.z < 0.6 ? second : first, course, phase, q.xy);
-            c.Tone = lerp(0.5, 1.3, q.z);
+            c.Tone = lerp(0.66, 1.2, q.z);
         }
         else if (u.y < 0.8 || worn < 0.3)
         {
-            c.Sunk = lerp(0.004, 0.016, q.x);
-            c.Tone = lerp(0.6, 1.0, q.z);
+            c.Sunk = lerp(0.002, 0.007, q.x);
+            c.Tone = lerp(0.7, 1.0, q.z);
         }
         else
         {
@@ -263,18 +271,20 @@ WallBricks WallBricksAt(float2 p, WallRecipe w, float seed, float salt, float wo
     return c;
 }
 
-// Joint dessiné au bord d'un morceau, au creux du relief de la photo. seen : 0 quand il est plus fin qu'un pixel.
+// Joint dessiné au bord d'un morceau, au creux du relief de la photo : de la largeur des autres, et comme eux jamais tiré au cordeau. Les
+// deux morceaux qu'il sépare le voient serpenter ensemble.
 float WallSeam(float2 p, WallBricks c, float height)
 {
-    float2 e = min(p - c.Box.xy, c.Box.zw - p);
-    return 1.0 - smoothstep(0.0025, 0.007, min(e.x, e.y) + (height - 0.75) * 0.012);
+    float2 stray = sin(p.yx * float2(61.0, 47.0) + p * 9.0) * 0.002;
+    float4 e = abs(float4(p - c.Box.xy - stray, c.Box.zw + stray - p));
+    return 1.0 - smoothstep(0.002, 0.006, min(min(e.x, e.y), min(e.z, e.w)) + (height - 0.75) * 0.01);
 }
 
 float WallBrickDepth(float2 p, float pixel, WallBricks c)
 {
     float h = ScanHeight(c.Scan, p * c.Zoom + c.Shift, pixel * c.Zoom);
-    float depth = ScanDepth[c.Scan] * c.Fill;
-    return max((1.0 - h) * depth, WallSeam(p, c, h) * min(depth * 0.5, 0.012)) + c.Sunk;
+    float depth = c.Deep * c.Fill;
+    return max((1.0 - h) * depth, WallSeam(p, c, h) * min(depth * 0.45, 0.009)) + c.Sunk;
 }
 
 // Le regard descend dans le relief des briques jusqu'à le toucher (même principe que MatParallax, avec une seule lecture par pas), puis
@@ -294,7 +304,7 @@ MatRelief WallBrickRelief(MatFrame f, float3 world, float pixel, WallBricks c, f
     [branch]
     if (r.Detail > 0.0)
     {
-        float most = ScanDepth[c.Scan] * c.Fill + c.Sunk;
+        float most = c.Deep * c.Fill + c.Sunk;
         float3 v = normalize(world - CameraPos);
         float2 slope = float2(dot(v, f.Along), dot(v, f.Up)) / max(-dot(v, f.N), 0.09);
         float spanned = most * length(slope) / pixel;
@@ -406,7 +416,7 @@ float WallStairCrack(float2 p, float course, float phase, float seed, float salt
     float2 way = row.xx + float2(0.0, 1.0);
     float foot = (cell - salt + 0.25 + 0.5 * h.y) * 4.3;
     // Le chemin : une demi-brique par rang, avec des paliers où il monte tout droit.
-    float2 x = foot + lean * (way - 12.0 - 40.0 * h.z) * 0.085 + (float2(WallPick(way.x, h.x), WallPick(way.y, h.x)) - 0.5) * 0.2;
+    float2 x = foot + lean * (way - 12.0 - 40.0 * h.z) * course + (float2(WallPick(way.x, h.x), WallPick(way.y, h.x)) - 0.5) * 0.2;
     float upright = abs(p.x - x.x);
     float edge = r - row;
     float across = p.x > min(x.x, x.y) && p.x < max(x.x, x.y) ? (1.0 - edge) * course : 1.0;
@@ -481,7 +491,8 @@ WallFace WallCement(float2 p, float4 grad, float seed, float3 tone)
     WallFace c;
     c.Color = tone * clamp(t.Color / float3(0.257, 0.235, 0.195), 0.45, 1.6);
     c.Rough = t.Rough;
-    c.Tilt = t.Tilt;
+    // Le relief de cette photo est celui d'une dalle : sur un mur éclairé en rasant, tout entier, il ferait de l'écorce.
+    c.Tilt = t.Tilt * 0.5;
     c.Porous = 0.9;
     c.Hollow = 0.0;
     return c;
@@ -527,14 +538,14 @@ WallFace WallConcrete(float2 p, float4 grad, float pixel, WallRecipe w, float se
         // Planches : le fil du bois est resté dans le ciment.
         float grain = MatConcreteGrad(float2(p.x * 0.35, p.y * 5.0 + h.x * 3.0), grad, float2(0.35, 5.0)).a;
         c.Color *= lerp(1.0, lerp(0.8, 1.14, grain), seen);
-        c.Tilt.y += (h.y - 0.5) * 0.12 * seen + (grain - 0.5) * 0.35 * saturate(1.5 - pixel / 0.004);
+        c.Tilt.y += (h.y - 0.5) * 0.06 * seen + (grain - 0.5) * 0.16 * saturate(1.5 - pixel / 0.004);
     }
     else if (skin == 4)
     {
         // Gravillons lavés : la photo des gravats, trois fois plus petite, sur le ciment.
         ScanTexel stones = ScanRead(SCAN_RUBBLE, p * 3.4 + h.xy * 5.0, grad * 3.4);
         c.Color = lerp(tone * 0.9, stones.Color * tint * 1.05, 0.85) * lerp(0.8, 1.1, h.z);
-        c.Tilt = stones.Tilt * 1.2;
+        c.Tilt = stones.Tilt * 0.8;
         c.Rough = 0.8;
         c.Hollow = max(c.Hollow, smoothstep(0.35, 0.05, stones.Order) * seen);
         c.Color *= lerp(1.0, 0.5, groove);
@@ -649,7 +660,7 @@ WallFace WallTiling(float2 p, float4 grad, float pixel, WallRecipe w, WallSite s
         glaze *= WallLite > 0.5 ? 0.98 : lerp(1.0, lerp(0.84, 1.12, MatConcreteGrad(p * 1.9 + h.xy * 7.0, grad, 1.9).a), seen);
         o.Color = glaze;
         o.Rough = lerp(w.Skin == 6 || w.Skin == 3 ? 0.5 : 0.2, 0.42, h.y * 0.7 + 0.3 * medium);
-        o.Tilt = (h.xz - 0.5) * 0.045 * seen;
+        o.Tilt = (h.xz - 0.5) * 0.02 * seen;
         o.Porous = 0.12;
         o.Hollow = 0.0;
     }
@@ -680,9 +691,10 @@ WallFace WallTiling(float2 p, float4 grad, float pixel, WallRecipe w, WallSite s
         float bead = 1.0 - smoothstep(shape.w * 0.4, shape.w * 0.9 + pixel, edge);
         float3 print = float3(0.36, 0.335, 0.29) * lerp(0.75, 1.1, h.z);
         o.Color = print * clamp(Luminance(mortar.Color) / 0.236, 0.5, 1.5) * lerp(1.0, 1.35, bead * seen);
-        o.Rough = 0.95;
-        o.Tilt = mortar.Tilt * 1.6 - bevel * 0.35;
-        o.Porous = 1.0;
+        // Trempé, il garde un peu de brillance : tout à fait mat à côté de l'émail, il se lirait comme un trou noir.
+        o.Rough = 0.75;
+        o.Tilt = mortar.Tilt * 1.2 - bevel * 0.35;
+        o.Porous = 0.75;
         // Ombre des carreaux qui restent : le long du bord d'en haut et des côtés.
         float shade = smoothstep(0.016, 0.0, box.w - p.y) * 0.5 + smoothstep(0.01, 0.0, e.x) * 0.15;
         o.Hollow = shade;
@@ -930,7 +942,7 @@ VilleMaterial MatWall(int family, float3 world, float3 n, float seed, WallRecipe
     [branch]
     if (family == WALL_BRICK)
     {
-        WallBricks b = WallBricksAt(f.P, w, seed, salt, worn);
+        WallBricks b = WallBricksAt(f.P, w, s.Span, seed, salt, worn);
 
         // Joints refaits par zones : un mortier plus clair, presque à ras.
         float pointed = smoothstep(0.6, 0.63, bend.y) * step(0.3, WallPick(salt, 6.0));
@@ -943,10 +955,10 @@ VilleMaterial MatWall(int family, float3 world, float3 n, float seed, WallRecipe
         c.Rough = t.Rough;
         c.Tilt = t.Tilt;
         c.Porous = 0.9;
-        c.Hollow = max(smoothstep(0.32, 0.06, t.Order), seam);
+        c.Hollow = max(smoothstep(0.32, 0.06, t.Order), seam * 0.7);
         float3 fresh = WallPick(salt, 7.0) < 0.5 ? float3(0.34, 0.31, 0.26) : float3(0.2, 0.2, 0.195);
         c.Color = lerp(c.Color, fresh * lerp(0.8, 1.15, fine), pointed * c.Hollow * 0.85);
-        cavity = ScanDepth[b.Scan] * 0.7;
+        cavity = b.Deep * 0.7;
 
         // La photo des briques mêlées en a quelques-unes presque blanches, dont l'œil retrouve la forme d'un morceau à l'autre : deux fois sur
         // trois, la suie les a prises.
@@ -966,7 +978,7 @@ VilleMaterial MatWall(int family, float3 world, float3 n, float seed, WallRecipe
             WallHole hole = WallLookInto(f, world, b.Box + float4(0.006, 0.004, -0.006, -0.004), b.Hole);
             float2 rim = min(f.P - b.Box.xy, b.Box.zw - f.P) - 0.006 + (t.Height - 0.75) * 0.02;
             float open = smoothstep(-0.0015, 0.0015, min(rim.x, rim.y));
-            float3 inside = WallMortar[WallAmong(w.Skin, 5u)] * lerp(0.6, 1.15, MatConcreteGrad(hole.P * 2.7, grad, 2.7).a) * tint;
+            float3 inside = ScanMean(WallAmong(w.Skin, 5u)) * lerp(0.16, 0.35, MatConcreteGrad(hole.P * 2.7, grad, 2.7).a) * tint;
             c.Color = lerp(c.Color, inside, open);
             c.Hollow = lerp(c.Hollow, 0.6, open);
             c.Tilt = lerp(c.Tilt, 0.0, open);
@@ -978,7 +990,7 @@ VilleMaterial MatWall(int family, float3 world, float3 n, float seed, WallRecipe
         if (!lite)
         {
             int first = WallAmong(w.Skin, 5u);
-            c.Color *= lerp(1.0, 0.16, WallStairCrack(f.P, ScanSize[first] / WallRows[first], WallPhase[first], seed, salt, worn, pixel));
+            c.Color *= lerp(1.0, 0.16, WallStairCrack(f.P, WallCourse[first], WallPhase[first], seed, salt, worn, pixel));
         }
     }
     else if (family == WALL_CONCRETE)
@@ -1054,8 +1066,9 @@ VilleMaterial MatWall(int family, float3 world, float3 n, float seed, WallRecipe
         float keep = 1.0 - off;
         c.Color = lerp(c.Color, paint, keep);
         c.Rough = lerp(c.Rough, lerp(0.42, 0.65, medium), keep);
-        c.Porous = lerp(c.Porous, lerp(0.35, 0.75, saturate(share * 1.3)), keep);
-        c.Tilt *= lerp(1.0, 0.75, keep);
+        // Sur la brique et le béton, elle a bu : elle ne brille pas sous l'eau comme sur une tôle.
+        c.Porous = lerp(c.Porous, lerp(0.62, 0.8, saturate(share * 1.3)), keep);
+        c.Tilt *= lerp(1.0, 0.55, keep);
     }
 
     // Affiches arrachées, à hauteur de main.
@@ -1139,6 +1152,16 @@ VilleMaterial MatWall(int family, float3 world, float3 n, float seed, WallRecipe
     float eave = s.Top - world.y;
     float shelter = s.Known * step(s.Edge, 49.0) * max(smoothstep(0.42, 0.08, band + (medium - 0.5) * 0.35) * step(0.0, band), smoothstep(0.7, 0.15, eave + (medium - 0.5) * 0.5));
     MatRainOnFace(m, f, grad, world, s.Top, salt, c.Porous, w.Dirt, shelter, leak);
+    if (abs(n.y) < 0.6)
+    {
+        // Le grain d'un béton ou d'une brique perce le film d'eau : il traîne les lumières. Des carreaux de quelques pixels de côté, chacun un
+        // peu de travers, feraient d'un reflet un damier : de loin, il s'étale sur tous.
+        float across = min(WallTiles[w.Skin].x, WallTiles[w.Skin].y) / max(pixel, 1e-5);
+        m.Roughness = max(m.Roughness, family == WALL_TILE ? 0.25 * smoothstep(14.0, 5.0, across) : (family == WALL_CONCRETE ? 0.36 : 0.28));
+        // À partir de 0,55, la passe des reflets prendrait ce mur pour une vitre.
+        m.Wet = min(m.Wet, 0.5);
+    }
+
     return m;
 }
 

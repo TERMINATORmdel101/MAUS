@@ -149,11 +149,11 @@ internal sealed class VilleProps : IVilleModule, IVilleOpaque, IVilleMirrored, I
     /// </summary>
     internal static class Face
     {
-        public const float Speed = 1f;
+        /// <summary>Panneau rond, anneau, barres et chiffres compris. Params.w : 0 sens interdit, 1 arrêt interdit, 2 stationnement interdit, au-delà la vitesse.</summary>
+        public const float Sign = 1f;
         public const float Hours = 2f;
         public const float Menu = 3f;
         public const float Guard = 4f;
-        public const float Disc = 5f;
     }
 
     private sealed class Builder(VilleKitBatch kit, VilleLayout layout, bool light)
@@ -173,7 +173,6 @@ internal sealed class VilleProps : IVilleModule, IVilleOpaque, IVilleMirrored, I
         private int _cover;
         private int _bollard;
         private int _disc;
-        private int _ring;
         private int _signal;
         private int _signPost;
         private int _mast;
@@ -192,8 +191,7 @@ internal sealed class VilleProps : IVilleModule, IVilleOpaque, IVilleMirrored, I
             {
                 b.Disc(new Vector3(0f, 0f, 0.004f), Vector3.UnitZ, 0.5f, 24, VilleMat.Own);
                 b.Disc(Vector3.Zero, -Vector3.UnitZ, 0.5f, 24, VilleMat.Galvanized);
-            }), kit.Mesh(b => b.Disc(new Vector3(0f, 0f, 0.004f), Vector3.UnitZ, 0.5f, 10, VilleMat.Own)), -1);
-            _ring = kit.Kind(kit.Mesh(b => b.Ring(new Vector3(0f, 0f, 0.006f), Vector3.UnitZ, 0.42f, 0.08f, 24, VilleMat.Own)), -1, -1);
+            }), kit.Mesh(b => b.Disc(new Vector3(0f, 0f, 0.004f), Vector3.UnitZ, 0.5f, 14, VilleMat.Own)), -1);
             _signal = kit.Kind(kit.Mesh(SignalMesh), kit.Mesh(SignalMesh), -1, casts: true);
             _signPost = kit.Kind(kit.Mesh(b => SignPostMesh(b, true)), kit.Mesh(b => SignPostMesh(b, false)), -1, casts: true);
             _mast = kit.Kind(kit.Mesh(b => MastMesh(b, true)), kit.Mesh(b => MastMesh(b, false)), -1, casts: true);
@@ -427,34 +425,14 @@ internal sealed class VilleProps : IVilleModule, IVilleOpaque, IVilleMirrored, I
                     var type = roll < 0.3f ? 0 : roll < 0.55f ? 1 : roll < 0.8f ? 2 : 3;
                     type = type == previous ? (type + 1 + (int)(MathF.Abs(z) % 3f)) % 4 : type;
                     previous = type;
-                    var blue = new Vector4(0.03f, 0.1f, 0.38f, 0f);
-                    if (type == 0)
-                    {
-                        kit.Add(_disc, group, VilleInstance.Place(center, across * 0.6f, Vector3.UnitY * 0.6f, face * 0.6f, red, worn, road with { Z = Face.Disc }));
-                        kit.Add(_box, group, VilleInstance.Place(center + (face * 0.006f), across * 0.42f, Vector3.UnitY * 0.09f, face * 0.004f, new Vector4(0.7f, 0.7f, 0.68f, 0f), worn, road));
-                        continue;
-                    }
 
-                    if (type == 3)
-                    {
-                        var limit = MathF.Abs(z) % 2f < 1f ? 30f : 40f;
-                        kit.Add(_disc, group, VilleInstance.Place(center, across * 0.6f, Vector3.UnitY * 0.6f, face * 0.6f, new Vector4(0.75f, 0.75f, 0.72f, 0f), worn, road with { Z = Face.Speed, W = limit }));
-                        kit.Add(_ring, group, VilleInstance.Place(center, across * 0.6f, Vector3.UnitY * 0.6f, face * 0.6f, red, worn, road));
-                        continue;
-                    }
-
-                    kit.Add(_disc, group, VilleInstance.Place(center, across * 0.6f, Vector3.UnitY * 0.6f, face * 0.6f, blue, worn, road with { Z = Face.Disc }));
-                    kit.Add(_ring, group, VilleInstance.Place(center, across * 0.6f, Vector3.UnitY * 0.6f, face * 0.6f, red, worn, road));
-                    var d2 = Vector3.Normalize(across - Vector3.UnitY);
-                    kit.Add(_box, group, VilleInstance.Place(center + (face * 0.008f), d2 * 0.5f, Vector3.Cross(face, d2) * 0.06f, face * 0.004f, red, worn, road));
-                    if (type == 1)
-                    {
-                        var d1 = Vector3.Normalize(across + Vector3.UnitY);
-                        kit.Add(_box, group, VilleInstance.Place(center + (face * 0.008f), d1 * 0.5f, Vector3.Cross(face, d1) * 0.06f, face * 0.004f, red, worn, road));
-                    }
+                    // Le shader peint tout le panneau sur son disque (SignInk) : rien n'est posé devant.
+                    var kind = type < 3 ? type : MathF.Abs(z) % 2f < 1f ? 30f : 40f;
+                    var field = type == 0 ? red : type == 3 ? new Vector4(0.75f, 0.75f, 0.72f, 0f) : new Vector4(0.03f, 0.1f, 0.38f, 0f);
+                    kit.Add(_disc, group, VilleInstance.Place(center, across * 0.6f, Vector3.UnitY * 0.6f, face * 0.6f, field, worn, road with { Z = Face.Sign, W = kind }));
 
                     // Panonceau d'horaires sous un panneau d'arrêt ou de stationnement sur deux.
-                    if (MathF.Abs(z) % 2.2f < 1.1f)
+                    if (type is 1 or 2 && MathF.Abs(z) % 2.2f < 1.1f)
                     {
                         kit.Add(_box, group, VilleInstance.Place(center - new Vector3(0f, 0.43f, 0f), across * 0.42f, Vector3.UnitY * 0.16f, face * 0.012f, new Vector4(0.78f, 0.78f, 0.75f, 0f), worn, road with { Z = Face.Hours }));
                     }
@@ -960,25 +938,28 @@ internal sealed class VilleProps : IVilleModule, IVilleOpaque, IVilleMirrored, I
             b.Quad(new Vector3(1.1f, 6.195f, -0.14f), new Vector3(1.72f, 6.195f, -0.14f), new Vector3(1.72f, 6.195f, 0.14f), new Vector3(1.1f, 6.195f, 0.14f), -Vector3.UnitY, VilleMat.Emissive);
         }
 
-        // Plaque d'égout de 66 cm, posée dans son cadre, motif en relief de près.
+        // Plaque d'égout de 72 cm, à fleur de la chaussée : son bord dépasse à peine, son motif de deux millimètres de plus. Vue de loin et en
+        // rasant, ces deux millimètres en font plus de quarante le long du regard : la profondeur les sépare toujours.
         private static void ManholeMesh(VilleMeshBuilder b, bool near)
         {
+            const float top = 0.0025f;
+            const float raised = 0.0045f;
             var sides = near ? 28 : 12;
-            b.Tube(new Vector3(0f, 0.002f, 0f), new Vector3(0f, 0.01f, 0f), 0.36f, 0.36f, sides, VilleMat.Own);
-            b.Disc(new Vector3(0f, 0.01f, 0f), Vector3.UnitY, 0.36f, sides, VilleMat.Own);
+            b.Tube(Vector3.Zero, new Vector3(0f, top, 0f), 0.36f, 0.36f, sides, VilleMat.Own);
+            b.Disc(new Vector3(0f, top, 0f), Vector3.UnitY, 0.36f, sides, VilleMat.Own);
             if (!near)
             {
                 return;
             }
 
-            b.Ring(new Vector3(0f, 0.013f, 0f), Vector3.UnitY, 0.3f, 0.015f, sides, VilleMat.Own);
-            b.Ring(new Vector3(0f, 0.013f, 0f), Vector3.UnitY, 0.17f, 0.012f, 20, VilleMat.Own);
+            b.Ring(new Vector3(0f, raised, 0f), Vector3.UnitY, 0.3f, 0.015f, sides, VilleMat.Own);
+            b.Ring(new Vector3(0f, raised, 0f), Vector3.UnitY, 0.17f, 0.012f, 20, VilleMat.Own);
             for (var k = 0; k < 8; k++)
             {
                 var a = MathF.Tau * k / 8f;
                 var d = new Vector3(MathF.Cos(a), 0f, MathF.Sin(a));
                 var n = new Vector3(-d.Z, 0f, d.X) * 0.012f;
-                b.Box(Vector3.Min((d * 0.18f) - n, (d * 0.29f) + n) + new Vector3(0f, 0.01f, 0f), Vector3.Max((d * 0.18f) - n, (d * 0.29f) + n) + new Vector3(0f, 0.014f, 0f), VilleMat.Own, BoxOmit.Bottom);
+                b.Box(Vector3.Min((d * 0.18f) - n, (d * 0.29f) + n) + new Vector3(0f, top, 0f), Vector3.Max((d * 0.18f) - n, (d * 0.29f) + n) + new Vector3(0f, raised, 0f), VilleMat.Own, BoxOmit.Bottom);
             }
         }
 

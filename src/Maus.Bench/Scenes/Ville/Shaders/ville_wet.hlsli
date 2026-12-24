@@ -91,10 +91,10 @@ float3 MatDropLayer(float2 p, float time, float cell, float layer)
     }
 
     const float stretch = 2.6;
-    // Une goutte de six pixels n'est plus ronde : sa moitié haute attrape une lampe d'un coup, et la vitre se couvre de petits carrés blancs.
-    // Ses bords s'adoucissent d'un pixel, puis elle s'efface.
+    // Une goutte de quelques pixels attrape une lampe d'un coup et la perd l'image d'après : ses bords s'adoucissent d'un pixel, puis elle
+    // s'efface.
     float pixel = max(MatWidth(p.x, 1.0), 1e-5) / cell;
-    float seen = saturate((0.075 - pixel) / 0.04);
+    float seen = saturate((0.14 - pixel) / 0.08);
     float soft = pixel * 0.7;
     float2 q = float2(p.x / cell, p.y / (cell * stretch));
     float column = floor(q.x);
@@ -169,7 +169,7 @@ void MatFreshWater(inout VilleMaterial m, float3 world, float porosity)
     // et lave la poussière ; un filet, plus épais, plus encore.
     float3 deep = lerp(Luminance(m.Albedo).xxx, m.Albedo, 1.25) * 0.82;
     m.Albedo = lerp(m.Albedo, max(deep, 0.0), Weather.y * (1.0 - porosity));
-    MatDampen(m, Weather.y * 0.85, porosity, lerp(0.2, 0.34, porosity));
+    MatDampen(m, Weather.y * 0.85, porosity, lerp(0.17, 0.36, porosity));
     MatDampen(m, Weather.y * riv.x, porosity, 0.07);
     m.Albedo *= lerp(1.0, 0.72, riv.x * Weather.y * (1.0 - porosity));
     // Le pied, sali par l'eau qui rebondit du trottoir chargée de poussière, et trempé.

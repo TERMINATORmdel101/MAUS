@@ -493,7 +493,7 @@ float MatReliefDepth(int kind, float2 p, float pixel, float4 k)
 VilleMaterial MatGlass(float3 world, float3 n, float seed, float3 behind, float time)
 {
     MatFrame f = MatMakeFrame(world, n);
-    float2 p = f.P + seed * 0.31;
+    float2 p = f.P + MatSalt(seed);
     float3 drops = MatDropLayer(p, time, 0.045, 1.0);
 #ifndef MAUS_LIGHT
     float3 small = MatDropLayer(p + 0.37, time * 0.6, 0.021, 2.0);

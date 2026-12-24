@@ -42,7 +42,9 @@ float3 DinerWall(float along, float rise, float seed, float blur)
         float2 uv = q / reach;
         float3 a = 0.5 + 0.5 * cos(TAU * (k.y + float3(0.0, 0.33, 0.67)));
         float3 b = 0.5 + 0.5 * cos(TAU * (k.z + float3(0.1, 0.38, 0.62)));
-        float3 picture = lerp(a, b, smoothstep(-0.8, 0.9, uv.y + uv.x * (k.z - 0.5))) * 0.28;
+        // Trente ans de fumée et de néon : la couleur s'en est allée.
+        float3 picture = lerp(a, b, smoothstep(-0.8, 0.9, uv.y + uv.x * (k.z - 0.5)));
+        picture = lerp(Luminance(picture) * float3(1.08, 1.0, 0.8), picture, 0.3) * 0.26;
         picture = lerp(picture, float3(0.5, 0.45, 0.36), DinerEdge(0.5 * reach.x - length(q - reach * float2(k.z - 0.5, 0.2)), max(blur, 0.01)) * 0.6);
         picture = lerp(float3(0.5, 0.46, 0.38), picture, DinerEdge(d - 0.05, blur));
         c = lerp(c, lerp(float3(0.03, 0.02, 0.015), picture, DinerEdge(d - 0.02, blur)), DinerEdge(d, blur));
@@ -148,7 +150,8 @@ float3 DinerRadiance(float3 o, float3 dir, float2 trace, float halfWidth, float 
         }
     }
 
-    // Deux rangées de tables à pied central, leurs chaises, et ce qui traîne dessus : bouteille de sauce, pot de baguettes, bol.
+    // Deux rangées de tables à pied central, leurs chaises, et ce qui traîne dessus : bouteille de sauce, pot de baguettes, bol. Une table sur
+    // quatre est débarrassée ; sur les autres, chaque chose a sa place et sa couleur, ou manque.
     [unroll]
     for (int r = 1; r >= 0; r--)
     {
@@ -164,10 +167,19 @@ float3 DinerRadiance(float3 o, float3 dir, float2 trace, float halfWidth, float 
         float chair = max(DinerBox(float2(side, e.y), float2(0.61, 0.0), float2(0.645, 0.9), b), max(DinerBox(float2(side, e.y), float2(0.36, 0.43), float2(0.64, 0.465), b), DinerBox(float2(side, e.y), float2(0.365, 0.0), float2(0.39, 0.43), b)));
         c = lerp(c, float3(0.09, 0.045, 0.022) * lit * lerp(0.35, 1.0, saturate(e.y)), chair * seen);
         c = lerp(c, float3(0.02, 0.018, 0.016) * lit, DinerBox(e, float2(-0.03, 0.0), float2(0.03, 0.72), b) * seen);
-        float2 f = float2(e.x - lerp(-0.2, 0.2, g.x), e.y - 0.755);
-        c = lerp(c, float3(0.05, 0.022, 0.014) * lit * 2.0, max(DinerBox(f, float2(-0.022, 0.0), float2(0.022, 0.12), b), DinerBox(f, float2(-0.01, 0.1), float2(0.01, 0.17), b)) * seen);
-        c = lerp(c, float3(0.34, 0.05, 0.03) * lit * 1.8, DinerBox(f, float2(0.045, 0.0), float2(0.1, 0.13), b) * seen);
-        c = lerp(c, float3(0.55, 0.52, 0.45) * lit * 1.8, DinerBox(f, float2(-0.22 - 0.02 * saturate(f.y / 0.06), 0.0), float2(-0.1 + 0.02 * saturate(f.y / 0.06), 0.06), b) * step(0.4, g.y) * seen);
+        float3 set = Hash33(float3(floor(s), r + 5.0, seed + 3.0));
+        float3 dye = Hash33(float3(floor(s), r + 9.0, seed + 8.0));
+        float served = step(0.25, g.z) * seen;
+        float2 f = float2(e.x - lerp(-0.32, 0.32, g.x), e.y - 0.755);
+        float3 sauce = dye.x < 0.5 ? float3(0.05, 0.022, 0.014) : (dye.x < 0.8 ? float3(0.03, 0.075, 0.03) : float3(0.3, 0.2, 0.06));
+        c = lerp(c, sauce * lit * 2.0, max(DinerBox(f, float2(-0.022, 0.0), float2(0.022, 0.12), b), DinerBox(f, float2(-0.01, 0.1), float2(0.01, 0.17), b)) * step(0.3, set.x) * served);
+        f.x = e.x - lerp(-0.34, 0.34, set.y);
+        float3 lacquer = dye.y < 0.35 ? float3(0.2, 0.034, 0.024) : (dye.y < 0.7 ? float3(0.035, 0.028, 0.025) : float3(0.24, 0.16, 0.08));
+        c = lerp(c, lacquer * lit * 1.8, DinerBox(f, float2(-0.027, 0.0), float2(0.027, lerp(0.09, 0.13, dye.z)), b) * step(0.35, frac(set.x * 7.3)) * served);
+        f.x = e.x - lerp(-0.3, 0.3, set.z);
+        float lip = 0.02 * saturate(f.y / 0.06);
+        float3 china = lerp(float3(0.52, 0.49, 0.42), dye.z < 0.5 ? float3(0.1, 0.14, 0.24) : float3(0.2, 0.08, 0.05), step(0.55, dye.x) * 0.75);
+        c = lerp(c, china * lit * 1.8, DinerBox(f, float2(-0.06 - lip, 0.0), float2(0.06 + lip, 0.06), b) * step(0.4, g.y) * served);
         c = lerp(c, float3(0.24, 0.13, 0.065) * lit * lerp(0.7, 2.4, DinerEdge(e.y - 0.742, b)), DinerBox(e, float2(-0.42, 0.715), float2(0.42, 0.755), b) * seen);
     }
 
