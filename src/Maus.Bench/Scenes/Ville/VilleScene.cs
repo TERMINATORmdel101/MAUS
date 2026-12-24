@@ -49,7 +49,7 @@ internal sealed class VilleScene : BenchScene
         // de PLAN.md sont là : aucun n'a à toucher ce tableau, la route les trouve d'après les interfaces qu'ils portent.
         IVilleModule[] all =
         [
-            new VilleStreet(), new VilleBuildings(), new VilleProps(), new VilleSigns(),
+            new VilleStreet(), new VilleBuildings(), new VilleProps(), new VilleDebris(), new VilleSigns(),
             new VilleLighting(), new VilleAlley(), new VilleReflections(), new VilleAtmosphere(),
             new VilleLensBlur(), new VilleRain(), new VilleLensFilm(),
         ];
