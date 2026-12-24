@@ -1,6 +1,6 @@
 using System.Numerics;
-using Maus.Bench.Render;
 using Maus.Bench.Gpu;
+using Maus.Bench.Render;
 
 namespace Maus.Bench.Scenes.Ville;
 

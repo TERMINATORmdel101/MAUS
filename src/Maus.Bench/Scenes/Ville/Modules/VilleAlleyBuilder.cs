@@ -299,6 +299,10 @@ internal sealed class VilleAlleyBuilder
         _parts.Downpipe(GroupAt(14f), South, 15.16f, 0f, 16f, 0.03f, true, DarkIron, zinc, trim with { X = 11f, Z = VilleBuildingParts.PipeRadius });
         _parts.Downpipe(GroupAt(13f), North, U(North, 13.76f), 0f, 18f, -0.05f, true, DarkIron, painted, trim with { X = 13f, Z = VilleBuildingParts.PipeRadius });
         _parts.Downpipe(GroupAt(24f), South, 23.34f, 1.62f, 16f, 0.04f, false, DarkIron, painted with { W = 0.95f }, trim with { X = 17f, Z = VilleBuildingParts.PipeRadius });
+
+        // Le pied des deux qui touchent le sol, coude compris.
+        Clutter.Add((new Vector3(15.06f, 0f, ZMin), new Vector3(15.26f, 0.8f, ZMin + 0.3f)));
+        Clutter.Add((new Vector3(13.66f, 0f, ZMax - 0.3f), new Vector3(13.86f, 0.8f, ZMax)));
         World(23.3f, b =>
         {
             // Le bout cassé, tordu vers dehors, et le collier du bas resté seul.
