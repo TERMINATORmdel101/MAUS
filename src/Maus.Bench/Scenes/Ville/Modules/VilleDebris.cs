@@ -490,9 +490,9 @@ internal sealed class VilleDebrisPlacer
         _tray = Solid("barquette", 2, (b, d, k) => VilleDebrisMeshes.Tray(b, d, 101 + k));
         _ball = Solid("boule de papier", 3, (b, d, k) => VilleDebrisMeshes.PaperBall(b, d, 111 + k));
         _pack = Solid("paquet", 2, (b, d, k) => VilleDebrisMeshes.Pack(b, d, 121 + k));
-        _lump = Solid("motte", 5, (b, d, k) => VilleDebrisMeshes.Chunk(b, d, 131 + k, 0.1f, VilleDebrisMat.Asphalt));
+        _lump = Solid("motte", 5, (b, d, k) => VilleDebrisMeshes.Chunk(b, d, 131 + k, 0.1f, VilleDebrisMat.Asphalt, small: true));
         _brick = Solid("brique cassée", 4, (b, d, k) => VilleDebrisMeshes.Chunk(b, d, 141 + k, 0.1f, VilleDebrisMat.Masonry));
-        _slab = Solid("éclat de béton", 3, (b, d, k) => VilleDebrisMeshes.Chunk(b, d, 145 + k, 0.1f, VilleDebrisMat.Masonry));
+        _slab = Solid("éclat de béton", 3, (b, d, k) => VilleDebrisMeshes.Chunk(b, d, 145 + k, 0.1f, VilleDebrisMat.Masonry, small: true));
         _plank = Solid("planche", 3, (b, d, k) => VilleDebrisMeshes.Plank(b, d, 151 + k, new Vector3(0.62f + (0.24f * k), 0.019f, 0.095f), k != 1), casts: true);
         _pallet = Solid("palette", 1, (b, d, _) => VilleDebrisMeshes.Pallet(b, d, 161), casts: true);
         _umbrella = Solid("parapluie", 1, (b, d, _) => VilleDebrisMeshes.Umbrella(b, d, 171), casts: true);

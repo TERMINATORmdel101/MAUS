@@ -1176,12 +1176,15 @@ internal static class VilleDebrisMeshes
         }
     }
 
-    /// <summary>Un morceau cassé (bitume, brique, plâtre) : caillou à arêtes vives, le dessus resté plat, posé sur sa face la plus large.</summary>
-    public static void Chunk(VilleMeshBuilder b, int detail, int seed, float size, float mat)
+    /// <summary>
+    /// Un morceau cassé (bitume, brique, plâtre) : caillou à arêtes vives, le dessus resté plat, posé sur sa face la plus large.
+    /// <paramref name="small"/> : quelques centimètres une fois posé, quatre fois moins de triangles suffisent.
+    /// </summary>
+    public static void Chunk(VilleMeshBuilder b, int detail, int seed, float size, float mat, bool small = false)
     {
         var random = new Random(seed);
         var surface = new DebrisSurface();
-        Broken(surface, random, Vector3.Zero, size, Pick(detail, 2, 1, 0), mat);
+        Broken(surface, random, Vector3.Zero, size, small ? Pick(detail, 1, 0, 0) : Pick(detail, 2, 1, 0), mat);
         surface.Settle();
         surface.Facets(b);
     }
