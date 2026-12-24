@@ -1,0 +1,339 @@
+using System.Globalization;
+using System.Numerics;
+using System.Text;
+using System.Text.RegularExpressions;
+using Maus.Bench.Gpu;
+using Maus.Bench.Scenes.Ville;
+using Vortice.D3DCompiler;
+
+namespace Maus.Core.Tests.Workshop;
+
+/// <summary>Déchets et débris de la ville (module debris) : toujours les mêmes, posés sur le sol ou sur un autre, et jamais là où ils gêneraient.</summary>
+[Collection(WarpAlone.Name)]
+public class VilleDebrisTests
+{
+    private static readonly Lazy<Litter> s_normal = new(() => Litter.Create(light: false));
+    private static readonly Lazy<Litter> s_light = new(() => Litter.Create(light: true));
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void The_same_litter_lies_there_at_every_load(bool light)
+    {
+        var first = Of(light);
+        var second = Litter.Create(light);
+        Assert.Equal(first.Pieces, second.Pieces);
+        Assert.Equal(first.Flat.Pending().ToArray(), second.Flat.Pending().ToArray());
+        Assert.Equal(first.Solid.Pending().ToArray(), second.Solid.Pending().ToArray());
+    }
+
+    [Fact]
+    public void The_light_mode_keeps_a_third_of_the_pieces_with_simpler_shapes()
+    {
+        var normal = Of(false);
+        var light = Of(true);
+        Assert.InRange(normal.Pieces.Count, 400, 1200);
+        Assert.InRange(light.Pieces.Count, 80, normal.Pieces.Count / 3);
+        Assert.True(light.Vertices(0) * 4 < normal.Vertices(0), $"{light.Vertices(0)} sommets en mode léger, {normal.Vertices(0)} sinon");
+
+        // Ce qui fait la rue reste : les sacs-poubelle, les cartons, la palette.
+        foreach (var shape in new[] { "sac-poubelle", "carton aplati", "cartons adossés", "palette" })
+        {
+            Assert.Contains(light.Pieces, piece => piece.Shape == shape);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Every_piece_touches_what_carries_it(bool light)
+    {
+        // Ni flottant, ni enfoncé : le point le plus bas des vrais sommets est au sol, à quelques millimètres près ; les formes simples du
+        // lointain, au centimètre.
+        var litter = Of(light);
+        foreach (var piece in litter.Pieces)
+        {
+            Assert.Equal(VilleDebrisGround.FloorAt(new Vector2(piece.Center.X, piece.Center.Y)), piece.Floor);
+            for (var level = 0; level < 3; level++)
+            {
+                var points = litter.World(piece, level).ToArray();
+                if (points.Length == 0)
+                {
+                    continue;
+                }
+
+                var gap = points.Min(p => p.Y) - piece.Floor - piece.Support;
+                Assert.True(MathF.Abs(gap) < (level == 0 ? 0.004f : 0.014f), $"{Name(piece)}, détail {level} : {gap * 1000f:0.0} mm entre la pièce et son appui");
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void What_lies_on_a_pile_is_held_from_both_sides(bool light)
+    {
+        // Posé sur d'autres volumes : ils montent plus haut que son point le plus bas, et il ne dépasse pas tout d'un seul côté.
+        var litter = Of(light);
+        var piled = litter.Pieces.Where(piece => piece.Support > 0f).ToArray();
+        Assert.NotEmpty(piled);
+        foreach (var piece in piled)
+        {
+            var below = litter.Pieces.Where(other => other.Solid && other.Support == 0f && Overlap(other, piece) && other.Max.Y > piece.Min.Y).ToArray();
+            Assert.True(below.Length > 0, $"{Name(piece)} : rien dessous");
+            Assert.InRange(piece.Support, 0.05f, 0.45f);
+            var under = new Vector2(below.Average(other => other.Center.X), below.Average(other => other.Center.Y));
+            Assert.True(Vector2.Distance(under, piece.Center) < 0.3f, $"{Name(piece)} : à {Vector2.Distance(under, piece.Center):0.00} m de ses appuis");
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Nothing_lies_in_the_way_of_the_camera(bool light)
+    {
+        var path = Enumerable.Range(0, 961).Select(t => VilleCamera.At(t * 0.1).Position).Select(p => new Vector2(p.X, p.Z)).ToArray();
+        var litter = Of(light);
+        foreach (var piece in litter.Pieces)
+        {
+            var apart = path.Min(p => Vector2.Distance(p, Vector2.Clamp(p, new Vector2(piece.Min.X, piece.Min.Z), new Vector2(piece.Max.X, piece.Max.Z))));
+            Assert.True(apart > (piece.Max.Y - piece.Floor > 0.25f ? 0.75f : 0.35f), $"{Name(piece)} : à {apart:0.00} m du trajet");
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Nothing_leaves_the_street_nor_enters_a_wall(bool light)
+    {
+        // Entière sur la chaussée, sur un trottoir (bordure exclue : elle dépasse) ou dans la ruelle. Au pied d'un rideau baissé, en retrait de
+        // la façade, un carton adossé va jusqu'aux lames.
+        var litter = Of(light);
+        foreach (var piece in litter.Pieces)
+        {
+            var alley = piece.Min.X > VilleLayout.FacadeX;
+            var recess = !alley && litter.Shut.Any(s => s.Side == MathF.Sign(piece.Center.X) && piece.Min.Z > s.A - 0.05f && piece.Max.Z < s.B + 0.05f) ? 0.06f : 0f;
+            foreach (var p in litter.World(piece, 0))
+            {
+                var x = MathF.Abs(p.X);
+                var inside = alley
+                    ? p.X < VilleAlley.XEnd && p.Z > VilleAlley.ZMin && p.Z < VilleAlley.ZMax
+                    : piece.Floor > 0f ? x > VilleLayout.RoadHalfWidth + 0.175f && x < VilleLayout.FacadeX + recess : x < VilleLayout.RoadHalfWidth;
+                Assert.True(inside, $"{Name(piece)} : sommet en {p}");
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Doors_and_windows_stay_clear_and_furniture_keeps_its_place(bool light)
+    {
+        var litter = Of(light);
+        var ground = new VilleDebrisGround(litter.Layout, light);
+        Assert.NotEmpty(ground.Doors);
+        foreach (var piece in litter.Pieces)
+        {
+            Assert.DoesNotContain(ground.Blocks, block => block.Low && block.Distance(piece.Center) <= 0f);
+            var tall = piece.Max.Y - piece.Floor;
+            if (tall < 0.26f || piece.Min.X > VilleLayout.FacadeX || MathF.Abs(piece.Center.X) < 6.6f)
+            {
+                continue;
+            }
+
+            var side = MathF.Sign(piece.Center.X);
+            Assert.False(litter.Open.Any(s => s.Side == side && piece.Max.Z > s.A && piece.Min.Z < s.B), $"{Name(piece)} : {tall:0.00} m de haut devant une vitrine ouverte");
+            Assert.False(ground.Doors.Any(d => d.Side == side && MathF.Abs(d.Z - piece.Center.Y) < 0.6f), $"{Name(piece)} : devant une porte");
+        }
+    }
+
+    [Fact]
+    public void Two_neighbours_never_look_the_same()
+    {
+        // Même forme côte à côte : autre rotation, et autre teinte, autre motif ou autre tirage de saleté.
+        var pieces = Of(false).Pieces;
+        for (var i = 0; i < pieces.Count; i++)
+        {
+            for (var j = i + 1; j < pieces.Count; j++)
+            {
+                var (a, b) = (pieces[i], pieces[j]);
+                if (a.Kind == b.Kind && a.Solid == b.Solid && Vector2.Distance(a.Center, b.Center) < 3f)
+                {
+                    Assert.False(a.Instance.Params.X == b.Instance.Params.X && a.Instance.Color == b.Instance.Color, $"{Name(a)} : deux fois la même");
+                    Assert.True(Vector4.Distance(a.Instance.Trim, b.Instance.Trim) > 0.01f, $"{Name(a)} : deux fois dans le même sens");
+                }
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Nothing_goes_out_of_its_group(bool light)
+    {
+        // Hors de la boîte de son groupe, une pièce disparaîtrait au bord de l'image.
+        var litter = Of(light);
+        foreach (var kit in new[] { litter.Flat, litter.Solid })
+        {
+            foreach (var (kind, group, instance) in kit.Pending())
+            {
+                var (min, max) = kit.GroupBounds(group);
+                for (var level = 0; level < 3; level++)
+                {
+                    foreach (var p in kit.Positions(kind, level))
+                    {
+                        var world = Place(instance, p);
+                        Assert.True(Vector3.Max(world, min - new Vector3(0.05f)) == world && Vector3.Min(world, max + new Vector3(0.05f)) == world, $"hors du groupe : {world}, boîte {min} à {max}");
+                    }
+                }
+            }
+        }
+    }
+
+    [Fact]
+    public void Every_shape_is_real_up_close_and_simple_from_afar()
+    {
+        // Trois sommets par triangle au plus : jusqu'à deux mille triangles environ, vus de deux à cinq mètres. Toute la rue vue de loin pèse dix
+        // fois moins, et aucune forme ne garde de loin son maillage de près.
+        var litter = Of(false);
+        foreach (var piece in litter.Pieces.DistinctBy(piece => (piece.Solid, piece.Kind)))
+        {
+            var counts = Enumerable.Range(0, 3).Select(level => litter.Count(piece, level)).ToArray();
+            Assert.InRange(counts[0], 60, 7800);
+            Assert.True(counts[1] < counts[0] && counts[2] <= counts[1] && counts[2] * 2 < counts[0], $"{piece.Shape} : {string.Join(", ", counts)} sommets");
+        }
+
+        Assert.True(litter.Vertices(2) * 10 < litter.Vertices(0), $"{litter.Vertices(2)} sommets de loin, {litter.Vertices(0)} de près");
+    }
+
+    [Fact]
+    public void The_debris_materials_have_the_same_numbers_in_csharp_and_in_the_shader()
+    {
+        var source = ShaderLibrary.Resolve("ville_debris.hlsl", 0);
+        var numbers = Regex.Matches(source, @"#define DEBRIS_(\w+) (\d+)").ToDictionary(match => match.Groups[1].Value, match => float.Parse(match.Groups[2].Value, CultureInfo.InvariantCulture));
+        var constants = typeof(VilleDebrisMat).GetFields().ToDictionary(field => field.Name.ToUpperInvariant(), field => (float)field.GetRawConstantValue()!);
+        Assert.Equal(30f, numbers["FIRST"]);
+        Assert.Equal(constants.Values.Max(), numbers["LAST"]);
+        Assert.Equal(constants.OrderBy(pair => pair.Value), numbers.Where(pair => pair.Key is not ("FIRST" or "LAST")).OrderBy(pair => pair.Value));
+
+        // Les numéros du mobilier ne les croisent pas.
+        Assert.DoesNotContain(typeof(VilleMat).GetFields(), field => constants.ContainsValue((float)field.GetRawConstantValue()!));
+    }
+
+    /// <summary>La même matière sert au point touché par un rayon : elle compile sans dérivée d'écran, avec la largeur du rayon.</summary>
+    [Fact]
+    public void The_debris_material_compiles_for_a_ray_too()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        const string Ray = """
+
+            float4 CheckPS(FullscreenOut input) : SV_Target
+            {
+                KitPixel p = (KitPixel)0;
+                p.World = float3(input.UV * 8.0, 40.0);
+                p.Normal = float3(0.0, 1.0, 0.0);
+                p.Trim = float4(0.0, 0.0, 0.0, 1.0);
+                p.Material = 30.0 + floor(input.UV.x * 16.0);
+                MatRayFootprint = 0.004;
+                return float4(DebrisMaterial(p).Albedo, 1.0);
+            }
+            """;
+        var source = "#define MAUS_RAYS\n" + ShaderLibrary.Resolve("ville_debris.hlsl", 0);
+        Assert.NotEmpty(Compiler.Compile(source + Ray, "CheckPS", "test", "ps_5_0", ShaderFlags.OptimizationLevel3 | ShaderFlags.PackMatrixRowMajor).ToArray());
+    }
+
+    [WarpFact]
+    public void A_smooth_normal_survives_its_trip_through_the_coordinates()
+    {
+        // Rangée par le C# dans les coordonnées du sommet, relue par le shader ; la facette n'en est jamais à plus d'un angle droit.
+        const int Count = 256;
+        var random = new Random(7);
+        var normals = new StringBuilder();
+        var packed = new StringBuilder();
+        for (var i = 0; i < Count; i++)
+        {
+            var facet = Vector3.Normalize(new Vector3(random.NextSingle() - 0.5f, random.NextSingle() - 0.5f, random.NextSingle() - 0.5f));
+            var normal = Vector3.Normalize(facet + (new Vector3(random.NextSingle() - 0.5f, random.NextSingle() - 0.5f, random.NextSingle() - 0.5f) * 0.6f));
+            var uv = DebrisSurface.Pack(normal, facet);
+            Assert.True(uv.X > 1.5f, "une normale rangée se reconnaît à u > 1,5");
+            normals.Append(CultureInfo.InvariantCulture, $"float3({normal.X:R}, {normal.Y:R}, {normal.Z:R}),");
+            packed.Append(CultureInfo.InvariantCulture, $"float2({uv.X:R}, {uv.Y:R}),");
+        }
+
+        var shader = $$"""
+
+            static const float3 Normals[{{Count}}] = { {{normals.ToString().TrimEnd(',')}} };
+            static const float2 Packed[{{Count}}] = { {{packed.ToString().TrimEnd(',')}} };
+            float4 CheckPS(FullscreenOut input) : SV_Target
+            {
+                int i = (int)input.Position.x;
+                return float4(length(DebrisSmooth(Packed[i]) - Normals[i]) > 0.004 ? 1.0 : 0.0, 0.0, 0.0, 1.0);
+            }
+            """;
+        var pixels = Warp.Draw(ShaderLibrary.Resolve("ville_debris.hlsl", 0) + shader, Count, 1);
+        for (var i = 0; i < Count; i++)
+        {
+            Assert.True(pixels[i * 4] == 0 && pixels[(i * 4) + 3] == 255, $"normale {i}");
+        }
+    }
+
+    private static Litter Of(bool light) => (light ? s_light : s_normal).Value;
+
+    private static string Name(VilleDebrisPiece piece) => $"{piece.Shape} en ({piece.Center.X:0.00} ; {piece.Center.Y:0.00})";
+
+    private static bool Overlap(VilleDebrisPiece a, VilleDebrisPiece b) => a.Min.X < b.Max.X && a.Max.X > b.Min.X && a.Min.Z < b.Max.Z && a.Max.Z > b.Min.Z;
+
+    private static Vector3 Place(in VilleInstance i, Vector3 p) => new(
+        (p.X * i.AxisX.X) + (p.Y * i.AxisY.X) + (p.Z * i.AxisZ.X) + i.AxisX.W,
+        (p.X * i.AxisX.Y) + (p.Y * i.AxisY.Y) + (p.Z * i.AxisZ.Y) + i.AxisY.W,
+        (p.X * i.AxisX.Z) + (p.Y * i.AxisY.Z) + (p.Z * i.AxisZ.Z) + i.AxisZ.W);
+
+    /// <summary>Une rue garnie, faite une fois pour tous les essais.</summary>
+    private sealed class Litter
+    {
+        private readonly Dictionary<(bool Solid, int Kind, int Level), Vector3[]> _shapes = [];
+
+        public required VilleLayout Layout { get; init; }
+
+        public required VilleKitBatch Flat { get; init; }
+
+        public required VilleKitBatch Solid { get; init; }
+
+        public required IReadOnlyList<VilleDebrisPiece> Pieces { get; init; }
+
+        /// <summary>Vitrines ouvertes et rideaux baissés, lus dans le plan de la rue : côté, début et fin.</summary>
+        public required (float Side, float A, float B)[] Open { get; init; }
+
+        public required (float Side, float A, float B)[] Shut { get; init; }
+
+        public static Litter Create(bool light)
+        {
+            var layout = VilleLayout.Create(light);
+            var (flat, solid, pieces) = VilleDebris.Build(layout, light);
+            (float, float, float)[] Fronts(bool open) => [.. layout.Shops.Where(s => s.Open == open).Select(s => (layout.Lots[s.Lot].Side, s.Center.Z - (s.Size.X / 2f), s.Center.Z + (s.Size.X / 2f)))];
+            return new Litter { Layout = layout, Flat = flat, Solid = solid, Pieces = pieces, Open = Fronts(true), Shut = Fronts(false) };
+        }
+
+        public IEnumerable<Vector3> World(VilleDebrisPiece piece, int level) => Shape(piece, level).Select(p => Place(piece.Instance, p));
+
+        public int Count(VilleDebrisPiece piece, int level) => Shape(piece, level).Length;
+
+        /// <summary>Sommets de toutes les pièces, si toutes étaient vues à ce niveau de détail.</summary>
+        public long Vertices(int level) => Pieces.Sum(piece => (long)Count(piece, level));
+
+        private Vector3[] Shape(VilleDebrisPiece piece, int level)
+        {
+            if (!_shapes.TryGetValue((piece.Solid, piece.Kind, level), out var points))
+            {
+                points = [.. (piece.Solid ? Solid : Flat).Positions(piece.Kind, level)];
+                _shapes[(piece.Solid, piece.Kind, level)] = points;
+            }
+
+            return points;
+        }
+    }
+}
