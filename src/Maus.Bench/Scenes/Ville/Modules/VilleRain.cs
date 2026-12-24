@@ -8,11 +8,10 @@ namespace Maus.Bench.Scenes.Ville;
 /// <summary>
 /// Pluie : gouttes calculées par la carte d'après le temps seul, éclairées par les vraies sources selon l'angle de vue, nettes à la mise
 /// au point et floues près de l'objectif ; voiles en profondeur ; éclaboussures sur tout ce qui regarde le ciel ; gouttes et rideaux d'eau
-/// qui tombent des stores, des balcons, des enseignes et des corniches ; anneaux dans les flaques proches, pétillement du sol, filets sur
-/// les façades. Près de la caméra, les anneaux sont les ondulations du processeur, issues de tous ses impacts (lues par
-/// ville_water.hlsli), et une partie de ses impacts publiés (<see cref="VilleCpuFrame"/>) fait des couronnes. Hors de la fenêtre des
-/// ondulations, les anneaux sont procéduraux (RainRingSlope) et des impacts tirés par la carte font les couronnes. Sans processeur, ces
-/// derniers font aussi les anneaux des flaques, à moins de 16 m : l'image reste juste.
+/// qui tombent des stores, des balcons, des enseignes et des corniches ; ronds de pluie dans l'eau des trous et des flaques, pétillement du
+/// sol, filets sur les façades. L'eau est un miroir que les ondulations du processeur bercent (ville_water.hlsli) ; ses ronds sont posés ici,
+/// après l'anticrénelage, qui les effaçait (WaterRings). Les couronnes viennent des impacts tirés par la carte et, près de la caméra, de
+/// ceux que publie le processeur (<see cref="VilleCpuFrame"/>) ; sans lui, l'image reste juste.
 /// </summary>
 internal sealed class VilleRain : IVilleModule, IVilleCompute, IVilleOverlay
 {
@@ -29,7 +28,7 @@ internal sealed class VilleRain : IVilleModule, IVilleCompute, IVilleOverlay
     private const float HalfPose = VilleCamera.Shutter / 2f;
 
     // Pétillement du sol sous l'averse (ville_rain_ground.hlsl, ImpactFizz) : part du reflet que l'eau renvoie déjà à cet endroit.
-    private const float FizzStrength = 5f;
+    private const float FizzStrength = 1.2f;
 
     // Rideaux d'eau : 3 × 8 cases par rideau (ville_rain_curtain.hlsl), effacés au-delà de cette distance (m).
     private const int CurtainCells = 24;
@@ -202,27 +201,19 @@ internal sealed class VilleRain : IVilleModule, IVilleCompute, IVilleOverlay
         cmd.SetTexture(8, depth);
         cmd.SetTexture(0, _shelter);
         cmd.SetPipeline(_runoff!);
-        frame.SetModuleConstants(new Vector4(1f, FizzStrength, 0f, 0f));
+        frame.SetModuleConstants(new Vector4(1f, FizzStrength, Removed.Contains("anneaux") ? 0f : 1f, 0f));
         if (!Removed.Contains("ruissellement"))
         {
             cmd.Draw(3);
         }
 
-        // Anneaux dans les flaques : ce sont eux, plus que les couronnes, qui disent qu'il pleut sur l'eau. Ils cassent les reflets. Avec les
-        // impacts du processeur, ceux que tire la carte n'en font pas : ils tomberaient tous dans sa fenêtre, ou trop loin pour se voir.
+        // Anneaux des filets qui tombent des bords, là où chaque goutte touche l'eau.
         if (!Removed.Contains("anneaux"))
         {
             cmd.SetPipeline(_rings!);
             cmd.SetBuffer(0, _hitBuffer);
-            var first = cpuHits > 0 ? _hits : 0;
-            frame.SetModuleConstants(new Vector4(0.7f, 1.1f, _hits, first));
-            cmd.Draw(6, _hits + _drips - first);
-            if (cpuHits > 0)
-            {
-                cmd.SetBuffer(0, _impacts);
-                frame.SetModuleConstants(new Vector4(1f, 1.2f, 0f, 0f));
-                cmd.Draw(6, cpuHits);
-            }
+            frame.SetModuleConstants(new Vector4(_hits, 1.1f, 0f, 0f));
+            cmd.Draw(6, _drips);
         }
 
         // Voiles en demi-résolution, puis ajoutés à l'image.
@@ -276,6 +267,8 @@ internal sealed class VilleRain : IVilleModule, IVilleCompute, IVilleOverlay
         var spatter = !Removed.Contains("gouttelettes");
         var splash = new Vector4(0f, 0f, HalfPose, 0f);
         frame.SetModuleConstants(new Vector4(HitLife, 1f, _hits, _alleyLights), default, splash);
+        // Le canal mouillé dit où est l'eau : les couronnes de la pluie s'y effacent, des ronds les remplacent.
+        cmd.SetTexture(6, frame.Targets.Normal);
         if (crowns)
         {
             cmd.SetPipeline(_crowns!);
@@ -311,6 +304,7 @@ internal sealed class VilleRain : IVilleModule, IVilleCompute, IVilleOverlay
         cmd.SetBuffer(1, null);
         cmd.SetBuffer(5, null);
         cmd.SetTexture(4, null);
+        cmd.SetTexture(6, null);
         cmd.SetTexture(7, null);
     }
 
