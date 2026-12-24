@@ -22,6 +22,8 @@ static const float LabelRamen = 10.0;   // ラーメン
 static const float PaintSpeed = 1.0;
 static const float PaintHours = 2.0;
 static const float PaintMenu = 3.0;
+static const float PaintGuard = 4.0;    // gaine jaune et noire au pied d'un poteau
+static const float PaintDisc = 5.0;     // disque uni : l'instance ne sert qu'à dire où est son bord
 
 // Distributeur : bas des rangées d'échantillons (VillePropMeshes.VendingRows), largeur d'une case.
 static const float3 VendingRows = float3(0.87, 1.132, 1.394);
@@ -194,26 +196,13 @@ float3 VendingLitColor(KitPixel p, float3 ink)
     return back + sheen * 0.04;
 }
 
-// Usure d'une tôle laquée sous la pluie : voile de crasse en nuages, coulures sous les arêtes, quelques éclats, gouttes accrochées
-// (lentilles brillantes qui coulent lentement, comme sur une vitre).
-void VendingWeathering(inout VilleMaterial m, KitPixel p)
+// La tôle d'un distributeur, ses dessins pour peinture : elle s'écaille, se raye et rouille par le pied comme le reste de la rue, d'après l'âge
+// de la machine (fraction de Trim.a). edge : distance à l'arête la plus proche (m).
+VilleMaterial VendingSheet(KitPixel p, float3 coat, float edge)
 {
-    float3 w = p.World;
-    float cloud = ValueNoise(w * 3.1 + p.Seed);
-    m.Albedo *= lerp(0.78, 1.04, cloud);
-    float streak = smoothstep(0.55, 0.9, ValueNoise(float3(w.x * 38.0 + w.z * 38.0, w.y * 1.2, p.Seed + 4.0)));
-    m.Albedo = lerp(m.Albedo, m.Albedo * 0.7 + float3(0.012, 0.011, 0.01), streak * 0.5 * (1.0 - abs(p.Normal.y)));
-    // Éclats rares, au pied seulement, couleur d'apprêt plutôt que métal clair.
-    float chip = smoothstep(0.93, 0.96, ValueNoise(w * 55.0 + p.Seed * 0.7)) * smoothstep(0.35, 0.1, w.y - 0.14);
-    m.Albedo = lerp(m.Albedo, float3(0.1, 0.1, 0.095), chip * 0.7);
-    if (abs(p.Normal.y) < 0.5)
-    {
-        MatFrame f = MatMakeFrame(w, p.Normal);
-        float3 drops = MatDropLayer(f.P + p.Seed * 0.13, Time, 0.018, 3.0);
-        m.Normal = normalize(m.Normal + (f.Along * drops.x + f.Up * drops.y) * Weather.x * 0.8);
-        m.Roughness = lerp(m.Roughness, 0.03, drops.z);
-        m.Albedo *= lerp(1.0, 0.85, drops.z);
-    }
+    // Un distributeur qui marche est entretenu : la rouille reste au pied, aux angles et autour des trappes.
+    float foot = smoothstep(0.3, 0.02, p.World.y - 0.14) * 0.7;
+    return MatMetal(p.World, p.Normal, p.Seed, METAL_PAINTED, frac(p.Trim.a) * 0.4, coat, edge, foot);
 }
 
 // Bas de la porte, peint : laque de la caisse, réclame (vague et « コーヒー »), pastille des pièces acceptées, autocollants usés à demi
@@ -266,16 +255,9 @@ VilleMaterial VendingPanelMaterial(KitPixel p)
         color = lerp(color, float3(0.97, 0.95, 0.9), KitLabelInk(hq, LabelHot, 3.0, 1.0, false, 0.08) * hot);
     }
 
-    // Rayures fines, crasse du pied et éclaboussures.
-    float scratch = smoothstep(0.93, 0.98, ValueNoise(float3(uv.x * 400.0, uv.y * 8.0, p.Seed)));
-    color = lerp(color, color * 1.25 + 0.04, scratch * 0.5);
-    float foot = smoothstep(0.08, 0.36, uv.y + (ValueNoise(p.World * 11.0) - 0.5) * 0.12);
-    color *= lerp(0.45, 1.0, foot);
-    VilleMaterial m = KitFlat(p, color, lerp(0.22, 0.4, 1.0 - foot), 0.0, 0.0);
-    float runs = smoothstep(0.62, 0.95, ValueNoise(float3(p.World.x * 31.0 + p.World.z * 31.0, p.World.y * 1.5 + Time * 0.4, p.Seed)));
-    m.Roughness = lerp(m.Roughness, 0.06, runs);
-    m.Wet = max(m.Wet, 0.55 * Weather.y);
-    VendingWeathering(m, p);
+    float2 side = min(uv, float2(1.0 - uv.x, 50.0));
+    VilleMaterial m = VendingSheet(p, color, front ? min(side.x, side.y - 0.05) : 50.0);
+    m.Wet = max(m.Wet, 0.5 * Weather.y);
     return m;
 }
 
@@ -339,7 +321,8 @@ float3 VendingPrint(float2 s, float seed, float3 inkA, float3 inkB, float blur)
 }
 
 // Caisse : tôle laquée (Trim). Flancs : habillage imprimé, étiquette de consignes pâlie (lignes sans texte lisible), crasse au pied ;
-// l'eau (MatRainOnTop) vient en dernier, sur l'habillage comme sur la tôle (flancs de 0,55 m : la porte est à part). u au-delà de 10 : laque nue (montants) ; au-delà de 50 : trappe en plastique fumé.
+// l'usure de la tôle passe par-dessus l'habillage (flancs de 0,55 m : la porte est à part). u au-delà de 10 : laque nue (montants) ; au-delà de
+// 50 : trappe en plastique fumé.
 VilleMaterial VendingCaseMaterial(KitPixel p)
 {
     if (p.UV.x >= 59.5)
@@ -358,16 +341,10 @@ VilleMaterial VendingCaseMaterial(KitPixel p)
         return flap;
     }
 
-    // Tôle sèche : l'habillage imprimé ne doit pas effacer l'eau, posée à la fin.
-    VilleMaterial m;
-    m.Albedo = p.Trim.rgb;
-    m.Roughness = 0.28;
-    m.Normal = p.Normal;
-    m.Wet = 0.0;
-    m.Metallic = 0.0;
-    m.Emissive = 0.0;
+    float3 coat = p.Trim.rgb;
+    float printed = 0.0;
+    float edge = 50.0;
     float2 q = p.UV;
-    float height = p.World.y - 0.14;
     if (abs(p.Normal.y) < 0.5 && q.x < 5.0)
     {
         float3 h = Hash33(float3(p.Seed, 5.0, 9.0));
@@ -380,24 +357,27 @@ VilleMaterial VendingCaseMaterial(KitPixel p)
         float3 print = VendingPrint((q - float2(0.04, 0.62)) * float2(1.234, 1.0), p.Seed, inkA, inkB, blur * 1.234);
         print *= 0.9 + 0.1 * ValueNoise(float3(q * 70.0, p.Seed));
         print = lerp(print, Luminance(print).xxx * 1.05, 0.12 * saturate(q.y - 0.8));
-        float worn = smoothstep(0.75, 0.95, ValueNoise(float3(q * 18.0, p.Seed + 3.0))) * (1.0 - min(inside2.x, inside2.y));
-        m.Albedo = lerp(m.Albedo, print, inside * (1.0 - worn * 0.6));
-        m.Roughness = lerp(m.Roughness, 0.16, inside);
+        // Le film imprimé se décolle par les bords, plus avec l'âge.
+        float2 border = min(q - float2(0.04, 0.62), float2(0.51, 1.74) - q);
+        float peel = MatConcreteMap.SampleLevel(AnisoWrap, q / 0.37 + p.Seed * 0.013, 2.0).a;
+        float kept = smoothstep(0.0, 0.006, min(border.x, border.y) + 0.05 - frac(p.Trim.a) * 0.22 * smoothstep(0.4, 0.75, peel));
+        printed = inside * kept;
+        coat = lerp(lerp(coat, coat * 0.6 + 0.05, inside), print, printed);
+        edge = min(min(q.x, 0.555 - q.x), min(q.y - 0.05, 1.83 - q.y));
 
         // Étiquette de consignes, pâlie par le soleil : lignes grises floues, pictogramme rond du tri.
         float label = RoundRect(q, float2(0.1, 0.28), float2(0.42, 0.44), 0.006);
         float lines = step(0.5, frac((q.y - 0.29) / 0.03)) * step(0.3, q.y) * step(q.y, 0.42) * step(q.x, 0.36 - 0.1 * step(q.y, 0.33)) * step(0.12, q.x);
         float fade = ValueNoise(float3(q * 40.0, p.Seed + 9.0));
-        float3 paper = lerp(float3(0.8, 0.78, 0.7), float3(0.45, 0.45, 0.45), lines * 0.6 * fade);
-        m.Albedo = lerp(m.Albedo, paper, label * smoothstep(0.2, 0.35, fade + 0.15));
+        float3 paper = lerp(float3(0.62, 0.6, 0.52), float3(0.35, 0.35, 0.35), lines * 0.6 * fade);
+        coat = lerp(coat, paper, label * smoothstep(0.2, 0.35, fade + 0.15));
         float recycle = KitStroke(abs(length(q - float2(0.47, 0.36)) - 0.04), 0.008, blur);
-        m.Albedo = lerp(m.Albedo, float3(0.85, 0.85, 0.82), recycle);
+        coat = lerp(coat, float3(0.6, 0.6, 0.56), recycle);
     }
 
-    float foot = smoothstep(0.02, 0.32, height + (ValueNoise(p.World * 9.0) - 0.5) * 0.12);
-    m.Albedo *= lerp(0.45, 1.0, foot);
-    MatRainOnTop(m, p.World, 0.0);
-    VendingWeathering(m, p);
+    VilleMaterial m = VendingSheet(p, coat, edge);
+    m.Roughness = lerp(m.Roughness, min(m.Roughness, 0.2), printed);
+    m.Wet = max(m.Wet, 0.45 * Weather.y);
     return m;
 }
 
@@ -417,12 +397,29 @@ float LanternPaper(KitPixel p)
     return ribs * glow * (1.0 - 0.9 * ink);
 }
 
-// Faces peintes de la matière RoadSign (Extra.x) : panneau de vitesse (rouge cerclé, chiffres bleus), panonceau d'horaires, ardoise.
-float3 PaintedFace(KitPixel p, out float roughness)
+// Faces peintes de la matière RoadSign (Extra.x) : panneau de vitesse (rouge cerclé, chiffres bleus), panonceau d'horaires, gaine jaune et noire,
+// ardoise. edge : distance au bord de la tôle (m).
+float3 PaintedFace(KitPixel p, out float roughness, out float edge)
 {
     float code = p.Extra.x;
     float2 uv = p.UV;
     roughness = 0.35;
+    // Un disque de 60 cm (VilleProps.Signs).
+    edge = (0.5 - length(uv - 0.5)) * 0.6;
+    if (code == PaintDisc)
+    {
+        return p.Color.rgb;
+    }
+
+    if (code == PaintGuard)
+    {
+        // Bandes en biais de 9 cm, qui font un nombre entier de fois le tour.
+        edge = min(uv.y, 1.05 - uv.y);
+        float along = uv.x * 6.0 + uv.y / 0.18;
+        float band = (abs(frac(along) - 0.5) - 0.25) / max(fwidth(along), 1e-4);
+        return lerp(float3(0.025, 0.025, 0.024), float3(0.5, 0.33, 0.02), saturate(0.5 + band));
+    }
+
     if (code == PaintSpeed)
     {
         float2 q = (uv - float2(0.185, 0.29)) / 0.42;
@@ -433,6 +430,8 @@ float3 PaintedFace(KitPixel p, out float roughness)
     if (code == PaintHours)
     {
         // Panonceau de 42 × 16 cm (VilleProps.Signs).
+        float2 rim = min(uv, 1.0 - uv) * float2(0.42, 0.16);
+        edge = min(rim.x, rim.y);
         float2 q = (uv * float2(0.42, 0.16) - float2(0.06, 0.02)) / 0.12;
         float text = KitLabelInk(q, LabelHours, 4.0, 0.5, false, 0.06);
         return lerp(float3(0.78, 0.78, 0.75), float3(0.05, 0.05, 0.06), text);
@@ -455,19 +454,80 @@ float3 PaintedFace(KitPixel p, out float roughness)
     return lerp(color, float3(0.9, 0.8, 0.35), saturate(line1 + line3) * chalk);
 }
 
-// Feuillage : feuilles serrées (taches claires et sombres à deux échelles), nervure au milieu d'une lame, relief qui suit les taches.
+// Le dedans d'un buis : deux semis de feuilles couchées sur sa surface, la plus haute cache les autres, et du noir entre elles. Mat : l'eau
+// reste sur celles de dehors. Plus fines que quelques pixels, il n'en reste que la teinte moyenne.
+VilleMaterial FoliageCore(KitPixel p)
+{
+    float pixel = MatWidth(p.World.x, 1.0) + MatWidth(p.World.y, 1.0) + MatWidth(p.World.z, 1.0);
+    float seen = saturate(1.8 - pixel / 0.007);
+    float3 h = 0.5;
+    float top = 0.0;
+    float rib = 0.0;
+    [branch]
+    if (seen > 0.0)
+    {
+        [unroll]
+        for (int i = 0; i < 16; i++)
+        {
+            float layer = i >> 3;
+            float3 q = p.World / 0.024 + layer * 17.5;
+            float3 cell = floor(q - 0.5) + float3(i & 1, (i >> 1) & 1, (i >> 2) & 1);
+            float3 r = Hash33(cell);
+            float3 axis = Hash33(cell + 57.0) - 0.5;
+            axis = normalize(axis - p.Normal * dot(axis, p.Normal) + 1e-3);
+            float3 d = q - cell - 0.15 - 0.7 * r;
+            d -= p.Normal * dot(d, p.Normal) * 0.45;
+            float along = dot(d, axis);
+            float across = sqrt(max(dot(d, d) - along * along, 0.0));
+            float width = 0.38 * (1.0 - along * along / 0.4);
+            if (across < width && r.z > top)
+            {
+                top = r.z;
+                h = r;
+                rib = across / max(width, 1e-3);
+            }
+        }
+    }
+
+    float blade = top > 0.0 ? lerp(0.35, 1.0, top) * lerp(1.0, 0.55, rib * rib) : 0.04;
+    VilleMaterial m;
+    m.Albedo = p.Color.rgb * lerp(0.4, blade * lerp(0.7, 1.3, h.x), seen) * lerp(1.0.xxx, float3(1.4, 1.1, 0.75), h.y * 0.6 * seen);
+    m.Roughness = 0.75;
+    m.Normal = normalize(p.Normal + (h - 0.5) * 1.3 * seen);
+    m.Wet = 0.0;
+    m.Metallic = 0.0;
+    m.Emissive = 0.0;
+    return m;
+}
+
+// Feuillage. La partie entière d'UV.y dit la feuille : 0 une lame de dracéna, 1 le cœur d'un buis, 2 et plus une feuille de buis, chacune sa
+// teinte ; quelques-unes ont roussi. UV.x : 0 à 1 d'un bord à l'autre, la nervure au milieu.
 VilleMaterial FoliageMaterial(KitPixel p)
 {
-    float n1 = ValueNoise(p.World * 38.0 + p.Seed);
-    float n2 = ValueNoise(p.World * 110.0 + p.Seed * 0.3);
-    float leaf = saturate(n1 * 0.6 + n2 * 0.4);
+    float id = floor(p.UV.y + 1e-3);
+    if (id == 1.0)
+    {
+        return FoliageCore(p);
+    }
+
+    float leaf = saturate(ValueNoise(p.World * 38.0 + p.Seed) * 0.6 + ValueNoise(p.World * 110.0 + p.Seed * 0.3) * 0.4);
+    float3 h = Hash33(float3(id, p.Seed, 5.0));
     float3 albedo = p.Color.rgb * lerp(0.6, 1.15, leaf);
-    float vein = smoothstep(0.08, 0.0, abs(p.UV.x - 0.5)) * step(p.UV.y, 0.95);
-    albedo = lerp(albedo, albedo * 1.3 + 0.01, vein * 0.35);
-    VilleMaterial m = KitFlat(p, albedo, lerp(0.62, 0.48, leaf), 0.0, 0.3);
+    if (id > 1.5)
+    {
+        albedo = p.Color.rgb * lerp(0.45, 1.25, h.x) * lerp(1.0.xxx, float3(1.5, 1.12, 0.7), h.y * 0.7);
+        albedo = h.z > 0.95 ? float3(0.1, 0.05, 0.018) : albedo;
+        // Le dessus reçoit la pluie et la poussière, le dedans reste sombre.
+        albedo *= lerp(0.8, 1.1, leaf);
+    }
+
+    float vein = smoothstep(0.09, 0.0, abs(p.UV.x - 0.5)) * step(frac(p.UV.y), 0.95);
+    albedo = lerp(albedo, albedo * 1.35 + 0.008, vein * 0.4);
+    VilleMaterial m = KitFlat(p, albedo, lerp(0.6, 0.42, h.x), 0.0, 0.3);
+    // Une feuille n'est jamais plate : l'éclat d'une lampe n'en prend qu'un bout.
     float3 bump = float3(ValueNoise(p.World * 60.0 + 3.0), ValueNoise(p.World * 60.0 + 11.0), ValueNoise(p.World * 60.0 + 23.0)) - 0.5;
-    m.Normal = normalize(m.Normal + bump * 0.3);
-    m.Wet = 0.15 * Weather.y;
+    m.Normal = normalize(m.Normal + bump * 0.8);
+    m.Wet = 0.25 * Weather.y;
     return m;
 }
 
@@ -476,7 +536,7 @@ VilleMaterial FoliageMaterial(KitPixel p)
 // la façade lumineuse faisait image imprimée.
 VilleMaterial VendingGlass(KitPixel p)
 {
-    VilleMaterial m = KitMaterial(p);
+    VilleMaterial m = KitLit(p, p.Color.rgb);
     MatFrame f = MatMakeFrame(p.World, p.Normal);
     float3 drops = MatDropLayer(f.P, Time, 0.03, 3.0);
     m.Roughness = lerp(0.04, 0.12, drops.z);
@@ -520,13 +580,36 @@ VilleMaterial PropMaterial(KitPixel input)
     else if (material == MAT_ROADSIGN && input.Extra.x > 0.5)
     {
         float roughness;
-        p.Color.rgb = PaintedFace(input, roughness);
-        VilleMaterial painted = KitFlat(p, p.Color.rgb, roughness, 0.0, 0.0);
+        float edge;
+        p.Color.rgb = PaintedFace(input, roughness, edge);
+        VilleMaterial painted;
+        [branch]
+        if (input.Extra.x == PaintMenu)
+        {
+            painted = KitFlat(p, p.Color.rgb, roughness, 0.0, 0.0);
+        }
+        else
+        {
+            // De la tôle peinte, comme le reste : elle passe, s'écaille par le bord et garde les chocs.
+            float foot = input.Extra.x == PaintGuard ? smoothstep(0.7, 0.1, input.World.y - 0.14) : 0.0;
+            painted = MatMetal(input.World, input.Normal, input.Seed, METAL_PAINTED, frac(input.Trim.a), p.Color.rgb, edge, foot);
+        }
+
         painted.Wet = max(painted.Wet, 0.5 * Weather.y);
         return painted;
     }
 
-    return KitMaterial(p);
+    VilleMaterial m = KitMaterial(p);
+
+    // Extra.y entre 0 et 1 : la part d'autocollants que porte la pièce ; Extra.x, son rayon si elle est ronde (m).
+    [branch]
+    if (input.Extra.y > 0.0 && input.Extra.y < 1.0 && material != MAT_VOID && material != MAT_EMISSIVE && WallLite < 0.5)
+    {
+        float around = input.Extra.x > 0.0 ? input.UV.x * TAU * input.Extra.x : input.UV.x;
+        MatStickers(m, float2(around, input.World.y - 0.14), input.Seed, input.Extra.y);
+    }
+
+    return m;
 }
 
 GBufferOut OpaquePS(KitPixel input)
@@ -537,6 +620,7 @@ GBufferOut OpaquePS(KitPixel input)
 
 float4 MirrorPS(KitPixel input) : SV_Target
 {
+    WallLite = 1.0;
     VilleMaterial m = PropMaterial(input);
 
     // La vasque d'un lampadaire (seule pièce en matière Emissive du mobilier) ne rayonne pas dans l'image du sol : son reflet est fait

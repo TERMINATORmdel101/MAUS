@@ -11,7 +11,7 @@ namespace Maus.Bench.Scenes.Ville;
 /// Ni voiture, ni personnage, ni déchet : la vie de la rue vient des feux lointains (VilleTraffic). Tout est tiré du plan commun : même rue à chaque lancement. Les textes
 /// (prix, menus, lanternes) sont de vrais signes, peints d'après une carte faite au chargement (<see cref="Labels"/>).
 /// </summary>
-internal sealed class VilleProps : IVilleModule, IVilleOpaque, IVilleMirrored, IVilleShadowCaster
+internal sealed class VilleProps : IVilleModule, IVilleOpaque, IVilleMirrored, IVilleShadowCaster, IVilleTraced
 {
     private const float Chunk = 24f;
 
@@ -37,6 +37,8 @@ internal sealed class VilleProps : IVilleModule, IVilleOpaque, IVilleMirrored, I
     internal static IReadOnlyList<VilleGroundPiece> Ground { get; } = GroundPieces(new Random(Seed));
 
     public string Name => "mobilier";
+
+    public IEnumerable<VilleKitBatch> TracedBatches => _kit is null ? [] : [_kit];
 
     public void Load(VilleLoad load)
     {
@@ -127,6 +129,12 @@ internal sealed class VilleProps : IVilleModule, IVilleOpaque, IVilleMirrored, I
 
     private void Draw(VilleFrame frame, IPipeline pipeline, in FrameConstants camera, VilleKitView view)
     {
+        // Depuis la ruelle, ses murs cachent toute la rue.
+        if (VilleAlley.HidesStreet(camera.CameraPos, camera.ViewProjNoJitter))
+        {
+            return;
+        }
+
         var cmd = frame.Commands;
         cmd.SetPipeline(pipeline);
         frame.SetModuleConstants();
@@ -135,9 +143,26 @@ internal sealed class VilleProps : IVilleModule, IVilleOpaque, IVilleMirrored, I
         _kit!.Draw(frame, camera, view);
     }
 
+    /// <summary>
+    /// Dessins de la matière RoadSign, dans Params.z : mêmes numéros que Paint* de ville_props.hlsl. Sur les autres pièces, Params.w entre 0 et 1
+    /// est la part d'autocollants qu'elles portent, et Params.z leur rayon si elles sont rondes.
+    /// </summary>
+    internal static class Face
+    {
+        public const float Speed = 1f;
+        public const float Hours = 2f;
+        public const float Menu = 3f;
+        public const float Guard = 4f;
+        public const float Disc = 5f;
+    }
+
     private sealed class Builder(VilleKitBatch kit, VilleLayout layout, bool light)
     {
-        private static readonly Vector3 Paint = new(0.045f, 0.055f, 0.052f);
+        // Le vert-de-gris des lampadaires et des potelets, tous peints au même pot ; c'est l'âge qui les distingue.
+        private static readonly Vector3 Paint = new(0.075f, 0.1f, 0.09f);
+
+        // Fonte : du métal nu (famille 2, voir METAL_ dans ville_metals.hlsli), un peu mangé.
+        private static readonly Vector4 CastIron = new(0.05f, 0.047f, 0.043f, 2.35f);
         private readonly Dictionary<int, int> _chunks = [];
         private readonly Random _random = new(Seed);
         private readonly List<(float Side, float Z)> _posts = [];
@@ -147,10 +172,12 @@ internal sealed class VilleProps : IVilleModule, IVilleOpaque, IVilleMirrored, I
         private int _drain;
         private int _cover;
         private int _bollard;
-        private int _post;
         private int _disc;
         private int _ring;
         private int _signal;
+        private int _signPost;
+        private int _mast;
+        private int _guard;
 
         public void All()
         {
@@ -161,7 +188,6 @@ internal sealed class VilleProps : IVilleModule, IVilleOpaque, IVilleMirrored, I
             _drain = kit.Kind(kit.Mesh(b => DrainMesh(b, true)), kit.Mesh(b => DrainMesh(b, false)), -1);
             _cover = kit.Kind(kit.Mesh(CoverMesh), -1, -1);
             _bollard = kit.Kind(kit.Mesh(b => BollardMesh(b, 12)), kit.Mesh(b => BollardMesh(b, 6)), -1, casts: true);
-            _post = kit.Kind(kit.Mesh(b => b.Tube(Vector3.Zero, Vector3.UnitY, 0.5f, 0.5f, 8, VilleMat.Own, caps: true)), kit.Mesh(b => b.Tube(Vector3.Zero, Vector3.UnitY, 0.5f, 0.5f, 4, VilleMat.Own)), -1, casts: true);
             _disc = kit.Kind(kit.Mesh(b =>
             {
                 b.Disc(new Vector3(0f, 0f, 0.004f), Vector3.UnitZ, 0.5f, 24, VilleMat.Own);
@@ -169,6 +195,9 @@ internal sealed class VilleProps : IVilleModule, IVilleOpaque, IVilleMirrored, I
             }), kit.Mesh(b => b.Disc(new Vector3(0f, 0f, 0.004f), Vector3.UnitZ, 0.5f, 10, VilleMat.Own)), -1);
             _ring = kit.Kind(kit.Mesh(b => b.Ring(new Vector3(0f, 0f, 0.006f), Vector3.UnitZ, 0.42f, 0.08f, 24, VilleMat.Own)), -1, -1);
             _signal = kit.Kind(kit.Mesh(SignalMesh), kit.Mesh(SignalMesh), -1, casts: true);
+            _signPost = kit.Kind(kit.Mesh(b => SignPostMesh(b, true)), kit.Mesh(b => SignPostMesh(b, false)), -1, casts: true);
+            _mast = kit.Kind(kit.Mesh(b => MastMesh(b, true)), kit.Mesh(b => MastMesh(b, false)), -1, casts: true);
+            _guard = kit.Kind(kit.Mesh(b => b.Tube(new Vector3(0f, 0.3f, 0f), new Vector3(0f, 1.35f, 0f), 0.176f, 0.174f, light ? 8 : 16, VilleMat.RoadSign)), -1, -1);
 
             Curbs();
             Lamps();
@@ -258,7 +287,9 @@ internal sealed class VilleProps : IVilleModule, IVilleOpaque, IVilleMirrored, I
                 var side = MathF.Sign(lamp.Foot.X);
                 var (x, z) = TowardRoad(side);
                 var light = new Vector4(lamp.Color * 34f, 0f);
-                kit.Add(_lamp, Group(lamp.Foot.Z), VilleInstance.Place(lamp.Foot, x, Vector3.UnitY, z, light, new Vector4(Paint, 0.5f), new Vector4(lamp.Foot.Z, VilleMat.Trim, 0f, 0f)));
+                var place = lamp.Foot.Z + (side * 7f);
+                var paint = new Vector4(Paint * (0.85f + (0.35f * Hash(place, 41))), 0.3f + (0.6f * Hash(place, 42)));
+                kit.Add(_lamp, Group(lamp.Foot.Z), VilleInstance.Place(lamp.Foot, x, Vector3.UnitY, z, light, paint, new Vector4(MathF.Round(place * 9f) + 4000f, VilleMat.Trim, 0.08f, 0.3f + (0.45f * Hash(place, 43)))));
             }
         }
 
@@ -266,9 +297,8 @@ internal sealed class VilleProps : IVilleModule, IVilleOpaque, IVilleMirrored, I
         // de _random (rien ne le lit avant dans All), dans le même ordre qu'autrefois ; le reste du mobilier ne bouge pas.
         private void Ground()
         {
-            // Fonte noire, polie par les roues : une teinte sombre et lisse, pas de rouille orange.
-            var iron = new Vector4(0f, VilleMat.Plastic, 0f, 0f);
-            var dark = new Vector4(0.045f, 0.043f, 0.04f, 0f);
+            // Fonte noire, polie par les roues, qui rouille dans ses creux.
+            var iron = new Vector4(0f, VilleMat.Trim, 0f, 0f);
             foreach (var piece in GroundPieces(_random))
             {
                 var z = piece.At.Z;
@@ -276,15 +306,15 @@ internal sealed class VilleProps : IVilleModule, IVilleOpaque, IVilleMirrored, I
                 {
                     case VilleGroundKind.Manhole:
                         var axisX = new Vector3(MathF.Cos(piece.Turn), 0f, MathF.Sin(piece.Turn));
-                        kit.Add(_manhole, Group(z), VilleInstance.Place(piece.At, axisX, Vector3.UnitY, Vector3.Cross(axisX, Vector3.UnitY), dark, default, iron with { X = z }));
+                        kit.Add(_manhole, Group(z), VilleInstance.Place(piece.At, axisX, Vector3.UnitY, Vector3.Cross(axisX, Vector3.UnitY), default, CastIron, iron with { X = z }));
                         break;
                     case VilleGroundKind.Drain:
                         var (x, zAxis) = TowardRoad(piece.Side);
-                        kit.Add(_drain, Group(z), VilleInstance.Place(piece.At, x, Vector3.UnitY, zAxis, dark, default, iron with { X = z + 0.5f }));
+                        kit.Add(_drain, Group(z), VilleInstance.Place(piece.At, x, Vector3.UnitY, zAxis, default, CastIron, iron with { X = z + 0.5f }));
                         break;
                     default:
                         var (coverX, coverZ) = TowardRoad(piece.Side);
-                        kit.Add(_cover, Group(z), VilleInstance.Place(piece.At, coverX, Vector3.UnitY, coverZ, new Vector4(0.3f, 0.3f, 0.3f, 0f), default, new Vector4(z, VilleMat.Galvanized, 0f, 0f)));
+                        kit.Add(_cover, Group(z), VilleInstance.Place(piece.At, coverX, Vector3.UnitY, coverZ, default, CastIron with { W = 2.55f }, iron with { X = z }));
                         break;
                 }
             }
@@ -363,8 +393,6 @@ internal sealed class VilleProps : IVilleModule, IVilleOpaque, IVilleMirrored, I
         // rouge, chiffres bleus). Un panonceau d'horaires blanc sous certains.
         private void Signs()
         {
-            var galvanized = new Vector4(0f, VilleMat.Galvanized, 0f, 0f);
-            var road = new Vector4(0f, VilleMat.RoadSign, 0f, 0f);
             var red = new Vector4(0.42f, 0.03f, 0.03f, 0f);
             foreach (var side in new[] { -1f, 1f })
             {
@@ -379,12 +407,22 @@ internal sealed class VilleProps : IVilleModule, IVilleOpaque, IVilleMirrored, I
                     var group = Group(z);
                     var foot = new Vector3(side * (VilleLayout.RoadHalfWidth + 0.45f), VilleLayout.SidewalkHeight, z);
                     _posts.Add((side, z));
-                    kit.Add(_post, group, VilleInstance.Place(foot, Vector3.UnitX * 0.06f, Vector3.UnitY * 2.75f, Vector3.UnitZ * 0.06f, default, default, galvanized));
 
-                    // Face tournée vers la caméra qui arrive (z décroissant), légèrement vers la chaussée.
-                    var face = Vector3.Normalize(new Vector3(-side * 0.25f, 0f, -1f));
+                    // Un poteau planté de travers, ou que les livraisons ont poussé ; chacun son âge.
+                    var place = z + (side * 7f);
+                    var push = (Hash(place, 31) < 0.22f ? 0.13f : 0.05f) * (Hash(place, 32) - 0.5f);
+                    var up = Vector3.Normalize(new Vector3(push, 1f, 0.05f * (Hash(place, 33) - 0.5f)));
+                    var beside = Vector3.Normalize(Vector3.Cross(up, Vector3.UnitZ));
+                    var age = 0.2f + (0.7f * Hash(place, 34));
+                    var worn = new Vector4(0f, 0f, 0f, age);
+                    var draw = MathF.Round(place * 9f) + 2000f;
+                    var road = new Vector4(draw, VilleMat.RoadSign, 0f, 0f);
+                    kit.Add(_signPost, group, VilleInstance.Place(foot, beside, up, Vector3.Cross(beside, up), default, worn, new Vector4(draw, VilleMat.Galvanized, 0.03f, 0.55f)));
+
+                    // Face tournée vers la caméra qui arrive (z décroissant), vers la chaussée, plus ou moins selon ce qui l'a tournée.
+                    var face = Vector3.Normalize(new Vector3((-side * 0.25f) + (0.45f * (Hash(place, 35) - 0.5f)), 0f, -1f));
                     var across = Vector3.Cross(Vector3.UnitY, face);
-                    var center = foot + new Vector3(0f, 2.45f, 0f) + (face * 0.04f);
+                    var center = foot + (up * 2.45f) + (face * 0.04f);
                     var roll = _random.NextSingle();
                     var type = roll < 0.3f ? 0 : roll < 0.55f ? 1 : roll < 0.8f ? 2 : 3;
                     type = type == previous ? (type + 1 + (int)(MathF.Abs(z) % 3f)) % 4 : type;
@@ -392,33 +430,33 @@ internal sealed class VilleProps : IVilleModule, IVilleOpaque, IVilleMirrored, I
                     var blue = new Vector4(0.03f, 0.1f, 0.38f, 0f);
                     if (type == 0)
                     {
-                        kit.Add(_disc, group, VilleInstance.Place(center, across * 0.6f, Vector3.UnitY * 0.6f, face * 0.6f, red, default, road));
-                        kit.Add(_box, group, VilleInstance.Place(center + (face * 0.006f), across * 0.42f, Vector3.UnitY * 0.09f, face * 0.004f, new Vector4(0.7f, 0.7f, 0.68f, 0f), default, road));
+                        kit.Add(_disc, group, VilleInstance.Place(center, across * 0.6f, Vector3.UnitY * 0.6f, face * 0.6f, red, worn, road with { Z = Face.Disc }));
+                        kit.Add(_box, group, VilleInstance.Place(center + (face * 0.006f), across * 0.42f, Vector3.UnitY * 0.09f, face * 0.004f, new Vector4(0.7f, 0.7f, 0.68f, 0f), worn, road));
                         continue;
                     }
 
                     if (type == 3)
                     {
                         var limit = MathF.Abs(z) % 2f < 1f ? 30f : 40f;
-                        kit.Add(_disc, group, VilleInstance.Place(center, across * 0.6f, Vector3.UnitY * 0.6f, face * 0.6f, new Vector4(0.75f, 0.75f, 0.72f, 0f), default, road with { Z = 1f, W = limit }));
-                        kit.Add(_ring, group, VilleInstance.Place(center, across * 0.6f, Vector3.UnitY * 0.6f, face * 0.6f, red, default, road));
+                        kit.Add(_disc, group, VilleInstance.Place(center, across * 0.6f, Vector3.UnitY * 0.6f, face * 0.6f, new Vector4(0.75f, 0.75f, 0.72f, 0f), worn, road with { Z = Face.Speed, W = limit }));
+                        kit.Add(_ring, group, VilleInstance.Place(center, across * 0.6f, Vector3.UnitY * 0.6f, face * 0.6f, red, worn, road));
                         continue;
                     }
 
-                    kit.Add(_disc, group, VilleInstance.Place(center, across * 0.6f, Vector3.UnitY * 0.6f, face * 0.6f, blue, default, road));
-                    kit.Add(_ring, group, VilleInstance.Place(center, across * 0.6f, Vector3.UnitY * 0.6f, face * 0.6f, red, default, road));
+                    kit.Add(_disc, group, VilleInstance.Place(center, across * 0.6f, Vector3.UnitY * 0.6f, face * 0.6f, blue, worn, road with { Z = Face.Disc }));
+                    kit.Add(_ring, group, VilleInstance.Place(center, across * 0.6f, Vector3.UnitY * 0.6f, face * 0.6f, red, worn, road));
                     var d2 = Vector3.Normalize(across - Vector3.UnitY);
-                    kit.Add(_box, group, VilleInstance.Place(center + (face * 0.008f), d2 * 0.5f, Vector3.Cross(face, d2) * 0.06f, face * 0.004f, red, default, road));
+                    kit.Add(_box, group, VilleInstance.Place(center + (face * 0.008f), d2 * 0.5f, Vector3.Cross(face, d2) * 0.06f, face * 0.004f, red, worn, road));
                     if (type == 1)
                     {
                         var d1 = Vector3.Normalize(across + Vector3.UnitY);
-                        kit.Add(_box, group, VilleInstance.Place(center + (face * 0.008f), d1 * 0.5f, Vector3.Cross(face, d1) * 0.06f, face * 0.004f, red, default, road));
+                        kit.Add(_box, group, VilleInstance.Place(center + (face * 0.008f), d1 * 0.5f, Vector3.Cross(face, d1) * 0.06f, face * 0.004f, red, worn, road));
                     }
 
                     // Panonceau d'horaires sous un panneau d'arrêt ou de stationnement sur deux.
                     if (MathF.Abs(z) % 2.2f < 1.1f)
                     {
-                        kit.Add(_box, group, VilleInstance.Place(center - new Vector3(0f, 0.43f, 0f), across * 0.42f, Vector3.UnitY * 0.16f, face * 0.012f, new Vector4(0.78f, 0.78f, 0.75f, 0f), default, road with { Z = 2f }));
+                        kit.Add(_box, group, VilleInstance.Place(center - new Vector3(0f, 0.43f, 0f), across * 0.42f, Vector3.UnitY * 0.16f, face * 0.012f, new Vector4(0.78f, 0.78f, 0.75f, 0f), worn, road with { Z = Face.Hours }));
                     }
                 }
             }
@@ -434,7 +472,13 @@ internal sealed class VilleProps : IVilleModule, IVilleOpaque, IVilleMirrored, I
                         for (var k = 0; k < 4; k++)
                         {
                             var at = new Vector3(side * (VilleLayout.RoadHalfWidth + 0.35f), VilleLayout.SidewalkHeight, c + (face * ((VilleLayout.CrossStreetWidth / 2f) + 0.8f + (k * 1.3f))));
-                            kit.Add(_bollard, Group(at.Z), VilleInstance.Place(at, Vector3.UnitX, Vector3.UnitY, Vector3.UnitZ, new Vector4(Paint, 0f), default, iron with { X = at.Z }));
+
+                            // Un sur quatre a pris une voiture : il penche vers la façade.
+                            var place = at.Z + (side * 7f);
+                            var hit = Hash(place, 51) < 0.25f ? 0.06f + (0.12f * Hash(place, 52)) : 0.01f;
+                            var up = Vector3.Normalize(new Vector3(side * hit, 1f, 0.6f * hit * (Hash(place, 53) - 0.5f)));
+                            var beside = Vector3.Normalize(Vector3.Cross(up, Vector3.UnitZ));
+                            kit.Add(_bollard, Group(at.Z), VilleInstance.Place(at, beside, up, Vector3.Cross(beside, up), new Vector4(Paint, 0f), new Vector4(0f, 0f, 0f, 0.15f + (0.75f * Hash(place, 54))), iron with { X = MathF.Round(place * 9f), Z = 0.07f, W = 0.3f }));
                         }
                     }
                 }
@@ -444,7 +488,6 @@ internal sealed class VilleProps : IVilleModule, IVilleOpaque, IVilleMirrored, I
         // Feux du premier carrefour, aux quatre angles : rouge pour la rue, vert pour la transversale. Fixes, sans cycle.
         private void TrafficLights()
         {
-            var galvanized = new Vector4(0f, VilleMat.Galvanized, 0f, 0f);
             foreach (var fixture in layout.Fixtures.Where(f => f.Kind == 1))
             {
                 // Le plan donne le disque allumé : la tête et le mât s'en déduisent. Les têtes regardent la rue qui arrive au carrefour.
@@ -453,8 +496,10 @@ internal sealed class VilleProps : IVilleModule, IVilleOpaque, IVilleMirrored, I
                 var foot = head - new Vector3(0f, 2.3f, 0f) - (look * 0.12f);
                 var group = Group(foot.Z);
                 var across = Vector3.Cross(Vector3.UnitY, look);
-                kit.Add(_post, group, VilleInstance.Place(foot, Vector3.UnitX * 0.1f, Vector3.UnitY * 3.3f, Vector3.UnitZ * 0.1f, default, default, galvanized));
-                kit.Add(_signal, group, VilleInstance.Place(head, across, Vector3.UnitY, look, new Vector4(Paint, 0f), default, new Vector4(foot.Z, VilleMat.Trim, 0f, 0f)));
+                var place = foot.Z + foot.X;
+                var age = 0.35f + (0.5f * Hash(place, 61));
+                kit.Add(_mast, group, VilleInstance.Place(foot, across, Vector3.UnitY, look, default, new Vector4(0.16f, 0.17f, 0.165f, age), new Vector4(MathF.Round(place * 9f) + 500f, VilleMat.Galvanized, 0.05f, 0.6f)));
+                kit.Add(_signal, group, VilleInstance.Place(head, across, Vector3.UnitY, look, default, new Vector4(Paint * 0.6f, age), new Vector4(foot.Z, VilleMat.Trim, 0f, 0f)));
                 Vector4[] lamps = [new(fixture.Color, 0f), new(0.03f, 0.02f, 0.01f, 0f), new(0.01f, 0.03f, 0.02f, 0f)];
                 for (var k = 0; k < 3; k++)
                 {
@@ -471,7 +516,7 @@ internal sealed class VilleProps : IVilleModule, IVilleOpaque, IVilleMirrored, I
             var kind = kit.Kind(kit.Mesh(b => VillePropMeshes.Vending(b, true)), kit.Mesh(b => VillePropMeshes.Vending(b, false)), -1, casts: true);
             var wall = kit.Kind(kit.Mesh(VillePropMeshes.BlockWall), kit.Mesh(VillePropMeshes.BlockWall), -1, casts: true);
             var bin = kit.Kind(kit.Mesh(b => VillePropMeshes.RecycleBin(b, true)), kit.Mesh(b => VillePropMeshes.RecycleBin(b, false)), -1, casts: true);
-            Vector3[] bodies = [new(0.72f, 0.72f, 0.7f), new(0.5f, 0.035f, 0.03f), new(0.05f, 0.12f, 0.32f), new(0.7f, 0.7f, 0.68f)];
+            Vector4[] bodies = [new(0.62f, 0.62f, 0.59f, 0.42f), new(0.42f, 0.032f, 0.028f, 0.78f), new(0.05f, 0.12f, 0.32f, 0.6f), new(0.6f, 0.59f, 0.55f, 0.3f)];
             var k = 0;
             foreach (var fixture in layout.Fixtures.Where(f => f.Kind == 0))
             {
@@ -479,7 +524,7 @@ internal sealed class VilleProps : IVilleModule, IVilleOpaque, IVilleMirrored, I
                 var foot = new Vector3(fixture.Center.X, VilleLayout.SidewalkHeight, fixture.Center.Z) - (outward * 0.715f);
                 var along = Vector3.Cross(Vector3.UnitY, outward);
                 var group = Group(foot.Z);
-                kit.Add(kind, group, VilleInstance.Place(foot, along, Vector3.UnitY, outward, new Vector4(fixture.Color, 0f), new Vector4(bodies[k++ % bodies.Length], 0.4f), new Vector4(MathF.Round(foot.Z * 7f), VilleMat.Trim, 0f, 0f)));
+                kit.Add(kind, group, VilleInstance.Place(foot, along, Vector3.UnitY, outward, new Vector4(fixture.Color, 0f), bodies[k++ % bodies.Length], new Vector4(MathF.Round(foot.Z * 7f), VilleMat.Trim, 0f, 0f)));
                 var side = MathF.Sign(fixture.Center.X);
                 if (MathF.Abs(outward.Z) > 0.5f)
                 {
@@ -495,8 +540,11 @@ internal sealed class VilleProps : IVilleModule, IVilleOpaque, IVilleMirrored, I
                 // Bacs de tri : bleu à couvercle blanc, contre la façade, côté z croissant.
                 foreach (var offset in new[] { 0.73f, 1.12f })
                 {
-                    var at = new Vector3(side * (VilleLayout.FacadeX - 0.01f), VilleLayout.SidewalkHeight, fixture.Center.Z + offset);
-                    kit.Add(bin, group, VilleInstance.Place(at, along, Vector3.UnitY, outward, new Vector4(0.06f, 0.16f, 0.4f, 0f), new Vector4(0.75f, 0.76f, 0.74f, 0f), new Vector4(at.Z, VilleMat.Plastic, 0f, 0f)));
+                    // Poussés chaque nuit par celui qui les vide : jamais tout à fait contre le mur, jamais droits.
+                    var turn = 0.16f * (Hash(fixture.Center.Z + offset, 71) - 0.5f);
+                    var ax = Vector3.Normalize(along + (outward * turn));
+                    var at = new Vector3(side * (VilleLayout.FacadeX - 0.05f), VilleLayout.SidewalkHeight, fixture.Center.Z + offset);
+                    kit.Add(bin, group, VilleInstance.Place(at, ax, Vector3.UnitY, Vector3.Cross(ax, Vector3.UnitY), new Vector4(0.05f, 0.13f, 0.32f, 0f), new Vector4(0.58f, 0.58f, 0.54f, 0f), new Vector4(MathF.Round(at.Z * 9f), VilleMat.Plastic, 0f, 0.4f)));
                 }
             }
         }
@@ -585,7 +633,7 @@ internal sealed class VilleProps : IVilleModule, IVilleOpaque, IVilleMirrored, I
                         {
                             var yaw = (r[2] - 0.5f) * 0.5f;
                             var ax = new Vector3(MathF.Cos(yaw), 0f, MathF.Sin(yaw));
-                            kit.Add(board, Group(z), VilleInstance.Place(new Vector3(x, VilleLayout.SidewalkHeight, z), ax, Vector3.UnitY, Vector3.Cross(ax, Vector3.UnitY), new Vector4(0.2f, 0.11f, 0.05f, 0f), default, new Vector4(MathF.Round(z * 7f), VilleMat.Wood, 3f, 0f)));
+                            kit.Add(board, Group(z), VilleInstance.Place(new Vector3(x, VilleLayout.SidewalkHeight, z), ax, Vector3.UnitY, Vector3.Cross(ax, Vector3.UnitY), new Vector4(0.2f, 0.11f, 0.05f, 0f), new Vector4(0f, 0f, 0f, 0.25f + (0.6f * Hash(z, 6))), new Vector4(MathF.Round(z * 7f), VilleMat.Wood, Face.Menu, 0f)));
                             Take(side, z, 0.3f);
                         }
                     }
@@ -641,7 +689,7 @@ internal sealed class VilleProps : IVilleModule, IVilleOpaque, IVilleMirrored, I
                         var dir = nearPath ? new Vector3(0f, 0f, n % 2 == 0 ? 1f : -1f) : Vector3.Normalize(new Vector3(-side, 0f, 0.35f));
                         dir = Vector3.Normalize(dir + (along * yaw));
                         var frame = frames[(int)(MathF.Abs(z) * 5f) % frames.Length];
-                        kit.Add(bike, Group(z), VilleInstance.Place(new Vector3(x, VilleLayout.SidewalkHeight, z), dir, Vector3.UnitY, Vector3.Cross(dir, Vector3.UnitY), default, new Vector4(frame, 0f), Seed(z)));
+                        kit.Add(bike, Group(z), VilleInstance.Place(new Vector3(x, VilleLayout.SidewalkHeight, z), dir, Vector3.UnitY, Vector3.Cross(dir, Vector3.UnitY), default, new Vector4(frame, 0.12f + (0.8f * Hash(z, 4))), Seed(z)));
                         Take(side, z, nearPath ? 0.95f : 0.35f);
                     }
                 }
@@ -708,8 +756,12 @@ internal sealed class VilleProps : IVilleModule, IVilleOpaque, IVilleMirrored, I
             for (var i = 0; i < foot.Count; i++)
             {
                 var dirt = new Vector4(0f, 0f, 0f, 0.35f + (0.4f * random.NextSingle()));
-                var parameters = new Vector4(MathF.Round(foot[i].Z * 5f), VilleMat.Concrete, 0f, 0f);
+                var parameters = new Vector4(MathF.Round(foot[i].Z * 5f), VilleMat.Concrete, 0.16f, 0.62f);
                 kit.Add(i % 2 == 0 ? transformer : plain, Group(foot[i].Z), VilleInstance.Place(foot[i], x, Vector3.UnitY, along, concrete, dirt, parameters));
+                if (Hash(foot[i].Z, 81) < 0.6f)
+                {
+                    kit.Add(_guard, Group(foot[i].Z), VilleInstance.Place(foot[i], x, Vector3.UnitY, along, default, new Vector4(0f, 0f, 0f, 0.4f + (0.5f * Hash(foot[i].Z, 82))), new Vector4(parameters.X + 1f, VilleMat.RoadSign, Face.Guard, 0f)));
+                }
             }
 
             // Câbles : extrémités des traverses (énergie, fins) et deux faisceaux de télécommunication plus bas, plus gros et plus détendus.
@@ -806,6 +858,13 @@ internal sealed class VilleProps : IVilleModule, IVilleOpaque, IVilleMirrored, I
             b.Tube(new Vector3(0f, 7.1f, 0f), new Vector3(0f, 7.35f, 0f), 0.15f, 0.15f, sides, VilleMat.Galvanized);
             if (near)
             {
+                // Feuillards d'anciennes plaques, et une gaine qui descend du réseau jusqu'au trottoir.
+                foreach (var (y, high) in new[] { (1.72f, 0.02f), (2.06f, 0.02f), (3.4f, 0.035f), (5.2f, 0.035f) })
+                {
+                    b.Tube(new Vector3(0f, y, 0f), new Vector3(0f, y + high, 0f), 0.1725f - (0.0055f * y), 0.1725f - (0.0055f * y), sides, VilleMat.Galvanized);
+                }
+
+                b.Tube(new Vector3(0.06f, 0f, -0.185f), new Vector3(0.05f, 7.1f, -0.15f), 0.024f, 0.024f, 8, VilleMat.Galvanized);
                 foreach (var (across, y) in new[] { (0.7f, 9.7f), (0.35f, 9.7f), (-0.7f, 9.7f), (0.5f, 10.43f), (-0.5f, 10.43f) })
                 {
                     b.Tube(new Vector3(across, y, 0f), new Vector3(across, y + 0.12f, 0f), 0.035f, 0.03f, 8, VilleMat.Plastic, caps: true);
@@ -845,8 +904,40 @@ internal sealed class VilleProps : IVilleModule, IVilleOpaque, IVilleMirrored, I
             b.Tube(new Vector3(0f, 0.55f, 0f), new Vector3(0f, 5.85f, 0f), 0.085f, 0.058f, sides, VilleMat.Trim);
             if (near)
             {
-                b.Tube(new Vector3(0f, 0.5f, 0f), new Vector3(0f, 0.6f, 0f), 0.13f, 0.13f, sides, VilleMat.Galvanized);
-                b.Box(new Vector3(-0.06f, 1.1f, -0.045f), new Vector3(0.06f, 1.35f, 0.045f), VilleMat.Trim);
+                b.Tube(new Vector3(0f, 0.5f, 0f), new Vector3(0f, 0.6f, 0f), 0.128f, 0.1f, sides, VilleMat.Trim, caps: true);
+
+                // Platine et ses boulons, portes de visite avec leur serrure, colliers d'anciens panneaux avec leur vis.
+                b.Tube(Vector3.Zero, new Vector3(0f, 0.028f, 0f), 0.2f, 0.196f, 16, VilleMat.Trim, caps: true);
+                for (var k = 0; k < 4; k++)
+                {
+                    var a = (MathF.PI / 4f) + (MathF.PI / 2f * k);
+                    var at = new Vector3(MathF.Cos(a) * 0.173f, 0.028f, MathF.Sin(a) * 0.173f);
+                    b.Tube(at, at + new Vector3(0f, 0.032f, 0f), 0.013f, 0.013f, 6, VilleMat.Galvanized, caps: true);
+                }
+
+                static float Mast(float y) => 0.085f - (0.027f * (y - 0.55f) / 5.3f);
+                foreach (var s in new[] { -1f, 1f })
+                {
+                    b.Box(new Vector3(-0.052f, 0.13f, s > 0f ? 0.09f : -0.147f), new Vector3(0.052f, 0.45f, s > 0f ? 0.147f : -0.09f), VilleMat.Trim, s > 0f ? BoxOmit.Back : BoxOmit.Front);
+                    b.Tube(new Vector3(0.034f, 0.3f, s * 0.147f), new Vector3(0.034f, 0.3f, s * 0.152f), 0.009f, 0.009f, 8, VilleMat.Galvanized, caps: true);
+                    foreach (var y in new[] { 2.08f, 2.62f })
+                    {
+                        b.Box(new Vector3(-0.014f, y + 0.002f, s > 0f ? Mast(y) : -Mast(y) - 0.026f), new Vector3(0.014f, y + 0.03f, s > 0f ? Mast(y) + 0.026f : -Mast(y)), VilleMat.Galvanized);
+                    }
+                }
+
+                foreach (var y in new[] { 2.08f, 2.62f })
+                {
+                    b.Tube(new Vector3(0f, y, 0f), new Vector3(0f, y + 0.032f, 0f), Mast(y) + 0.004f, Mast(y) + 0.004f, sides, VilleMat.Galvanized);
+                }
+
+                // Un câble ajouté après coup, tenu par des attaches.
+                var dir = new Vector3(-0.5f, 0f, 0.866f);
+                b.Tube((dir * (Mast(0.6f) + 0.005f)) + new Vector3(0f, 0.58f, 0f), (dir * (Mast(3.9f) + 0.005f)) + new Vector3(0f, 3.9f, 0f), 0.0065f, 0.0065f, 5, VilleMat.Void);
+                foreach (var y in new[] { 0.95f, 1.55f, 2.3f, 3.1f, 3.8f })
+                {
+                    b.Tube(new Vector3(0f, y, 0f), new Vector3(0f, y + 0.007f, 0f), Mast(y) + 0.009f, Mast(y) + 0.009f, sides, VilleMat.Void);
+                }
             }
 
             var pieces = near ? 8 : 3;
@@ -914,6 +1005,59 @@ internal sealed class VilleProps : IVilleModule, IVilleOpaque, IVilleMirrored, I
             for (var k = -4; k <= 4; k++)
             {
                 b.Box(new Vector3(-0.27f, 0.006f, (k * 0.06f) - 0.008f), new Vector3(0.27f, 0.009f, (k * 0.06f) + 0.008f), VilleMat.Own, BoxOmit.Bottom | BoxOmit.Sides);
+            }
+        }
+
+        // Poteau de panneau, pied à l'origine : fourreau, tube coiffé, deux colliers et leurs vis derrière le panneau.
+        private static void SignPostMesh(VilleMeshBuilder b, bool near)
+        {
+            b.Tube(Vector3.Zero, new Vector3(0f, 2.75f, 0f), 0.03f, 0.03f, near ? 12 : 4, VilleMat.Own, caps: true);
+            if (!near)
+            {
+                return;
+            }
+
+            b.Tube(Vector3.Zero, new Vector3(0f, 0.22f, 0f), 0.038f, 0.038f, 12, VilleMat.Own);
+            b.Tube(new Vector3(0f, 0.22f, 0f), new Vector3(0f, 0.226f, 0f), 0.038f, 0.03f, 12, VilleMat.Own);
+            b.Tube(new Vector3(0f, 2.75f, 0f), new Vector3(0f, 2.775f, 0f), 0.033f, 0.02f, 12, VilleMat.Void, caps: true);
+            foreach (var y in new[] { 2.28f, 2.6f })
+            {
+                b.Tube(new Vector3(0f, y, 0f), new Vector3(0f, y + 0.03f, 0f), 0.034f, 0.034f, 12, VilleMat.Own);
+                b.Box(new Vector3(-0.055f, y + 0.004f, -0.01f), new Vector3(0.055f, y + 0.026f, 0.01f), VilleMat.Own);
+            }
+        }
+
+        // Mât d'un feu, pied à l'origine, Z vers ce que le feu regarde : platine, tube, coffret de commande et sa porte, gaine, colliers.
+        private static void MastMesh(VilleMeshBuilder b, bool near)
+        {
+            b.Tube(Vector3.Zero, new Vector3(0f, 3.3f, 0f), 0.05f, 0.05f, near ? 14 : 5, VilleMat.Own, caps: true);
+            b.Box(new Vector3(-0.12f, 1.15f, -0.21f), new Vector3(0.12f, 1.55f, -0.05f), VilleMat.Trim);
+            if (!near)
+            {
+                return;
+            }
+
+            b.Tube(Vector3.Zero, new Vector3(0f, 0.02f, 0f), 0.13f, 0.128f, 14, VilleMat.Own, caps: true);
+            b.Tube(new Vector3(0f, 0.02f, 0f), new Vector3(0f, 0.14f, 0f), 0.066f, 0.052f, 14, VilleMat.Own);
+            for (var k = 0; k < 4; k++)
+            {
+                var a = (MathF.PI / 4f) + (MathF.PI / 2f * k);
+                var at = new Vector3(MathF.Cos(a) * 0.1f, 0.02f, MathF.Sin(a) * 0.1f);
+                b.Tube(at, at + new Vector3(0f, 0.03f, 0f), 0.011f, 0.011f, 6, VilleMat.Own, caps: true);
+            }
+
+            // Coffret : un toit qui déborde, une porte, sa serrure, et la gaine qui en descend.
+            b.Box(new Vector3(-0.135f, 1.55f, -0.225f), new Vector3(0.135f, 1.565f, -0.045f), VilleMat.Trim);
+            foreach (var s in new[] { -1f, 1f })
+            {
+                b.Box(new Vector3(s > 0f ? 0.12f : -0.124f, 1.17f, -0.195f), new Vector3(s > 0f ? 0.124f : -0.12f, 1.53f, -0.065f), VilleMat.Trim);
+                b.Box(new Vector3(-0.07f, s > 0f ? 1.45f : 1.2f, -0.07f), new Vector3(0.07f, s > 0f ? 1.48f : 1.23f, 0.056f), VilleMat.Own);
+            }
+
+            b.Tube(new Vector3(0.06f, 0.02f, -0.13f), new Vector3(0.06f, 1.15f, -0.13f), 0.016f, 0.016f, 8, VilleMat.Own);
+            foreach (var y in new[] { 2.02f, 2.5f })
+            {
+                b.Tube(new Vector3(0f, y, 0f), new Vector3(0f, y + 0.035f, 0f), 0.054f, 0.054f, 14, VilleMat.Own);
             }
         }
 
