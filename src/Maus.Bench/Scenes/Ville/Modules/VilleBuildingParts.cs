@@ -47,7 +47,7 @@ internal sealed class VilleBuildingParts
         _kit = kit;
         _light = light;
         var box = kit.Mesh(b => b.Box(new Vector3(-0.5f), new Vector3(0.5f), VilleMat.Own));
-        Mass = kit.Kind(box, box, -1, casts: true);
+        UnitBox = box;
         Facade = kit.Kind(box, box, -1, casts: true);
         Detail = kit.Kind(box, -1, -1);
         Proxy = kit.Kind(-1, -1, box);
@@ -84,8 +84,8 @@ internal sealed class VilleBuildingParts
         Pot = kit.Kind(kit.Mesh(PotMesh), -1, -1);
     }
 
-    /// <summary>Volume plein de l'immeuble, en retrait derrière ses baies ; au loin, <see cref="Proxy"/> le remplace.</summary>
-    public int Mass { get; }
+    /// <summary>Maillage d'une boîte d'un mètre, de la matière de son instance : le volume des immeubles en fait sa propre sorte.</summary>
+    public int UnitBox { get; }
 
     /// <summary>Piles et allèges : le relief de la façade, jusqu'à moyenne distance.</summary>
     public int Facade { get; }

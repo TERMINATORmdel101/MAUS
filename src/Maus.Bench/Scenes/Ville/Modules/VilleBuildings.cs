@@ -191,6 +191,7 @@ internal sealed class VilleBuildings : IVilleModule, IVilleOpaque, IVilleMirrore
         city.StreetLots();
         city.CrossStreets();
         city.Skyline();
+        city.Volumes();
         buildings = city.Count;
         return kit;
     }
@@ -219,6 +220,12 @@ internal sealed class VilleBuildings : IVilleModule, IVilleOpaque, IVilleMirrore
 
     private void Draw(VilleFrame frame, IPipeline pipeline, in FrameConstants camera, VilleKitView view)
     {
+        // Depuis la ruelle, ses murs cachent toute la rue.
+        if (VilleAlley.HidesStreet(camera.CameraPos, camera.ViewProjNoJitter))
+        {
+            return;
+        }
+
         var cmd = frame.Commands;
         cmd.SetPipeline(pipeline);
         frame.SetModuleConstants();
@@ -243,10 +250,26 @@ internal sealed class VilleBuildings : IVilleModule, IVilleOpaque, IVilleMirrore
     {
         private readonly List<(Vector3 Min, Vector3 Max)> _signs = [.. layout.Signs.Select(s => (s.Center - s.HalfExtents(0.3f) - new Vector3(0.15f), s.Center + s.HalfExtents(0.3f) + new Vector3(0.15f)))];
 
+        // Volumes pleins des immeubles (Volumes les pose en dernier).
+        private readonly List<(int Group, VilleInstance Box)> _volumes = [];
+
         public int Count { get; private set; }
 
         /// <summary>Murs choisis, dans l'ordre de la rue : (côté, début, fin, recette). Pour les tests.</summary>
         public List<(float Side, float ZMin, float ZMax, VilleWallRecipe Wall)> Walls { get; } = [];
+
+        /// <summary>
+        /// Le volume de chaque immeuble, en retrait derrière ses baies. Sa sorte est la dernière créée, donc la dernière dessinée : la façade et les
+        /// voisins le cachent déjà, la carte n'en calcule la matière que là où il se voit (flancs, toits).
+        /// </summary>
+        public void Volumes()
+        {
+            var kind = kit.Kind(parts.UnitBox, parts.UnitBox, -1, casts: true);
+            foreach (var (group, box) in _volumes)
+            {
+                kit.Add(kind, group, box);
+            }
+        }
 
         /// <summary>Les parcelles du plan commun, des deux côtés de la rue.</summary>
         public void StreetLots()
@@ -563,11 +586,11 @@ internal sealed class VilleBuildings : IVilleModule, IVilleOpaque, IVilleMirrore
             // Volume : en retrait derrière les baies ; le rez-de-chaussée encore plus, pour les vitrines et les portes.
             var from = plot.AlleyStart ? AlleyInset : 0f;
             var to = plot.Width - (plot.AlleyEnd ? AlleyInset : 0f);
-            kit.Add(parts.Mass, group, f.Box(from, to, VilleLayout.ShopTop, facadeTop, -plot.Depth, faceBack + 0.01f, wall, wallTrim, own));
-            kit.Add(parts.Mass, group, f.Box(from, to, 0f, VilleLayout.ShopTop, -plot.Depth, -GroundRecess, wall, wallTrim, own));
+            _volumes.Add((group, f.Box(from, to, VilleLayout.ShopTop, facadeTop, -plot.Depth, faceBack + 0.01f, wall, wallTrim, own)));
+            _volumes.Add((group, f.Box(from, to, 0f, VilleLayout.ShopTop, -plot.Depth, -GroundRecess, wall, wallTrim, own)));
             if (mansard)
             {
-                kit.Add(parts.Mass, group, f.Box(from, to, facadeTop, plot.Height, -plot.Depth, -2.3f, wall, wallTrim, own));
+                _volumes.Add((group, f.Box(from, to, facadeTop, plot.Height, -plot.Depth, -2.3f, wall, wallTrim, own)));
             }
 
             // Au loin : la même façade, peinte sur une boîte.
@@ -1082,7 +1105,7 @@ internal sealed class VilleBuildings : IVilleModule, IVilleOpaque, IVilleMirrore
                 // Édicule d'ascenseur et groupes de climatisation sur la terrasse.
                 var u0 = 1f + ((plot.Width - 5f) * r.NextSingle());
                 var d0 = -3f - ((plot.Depth - 8f) * r.NextSingle());
-                kit.Add(parts.Mass, group, f.Box(u0, u0 + 3.2f, top, top + 2.6f, d0 - 3f, d0, wall, wallTrim, own));
+                _volumes.Add((group, f.Box(u0, u0 + 3.2f, top, top + 2.6f, d0 - 3f, d0, wall, wallTrim, own)));
                 for (var k = 0; k < 2 + r.Next(3); k++)
                 {
                     var unitOwn = new Vector4(seed + k, VilleMat.Plastic, 0f, 0f);

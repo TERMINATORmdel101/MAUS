@@ -127,6 +127,12 @@ internal sealed class VilleProps : IVilleModule, IVilleOpaque, IVilleMirrored, I
 
     private void Draw(VilleFrame frame, IPipeline pipeline, in FrameConstants camera, VilleKitView view)
     {
+        // Depuis la ruelle, ses murs cachent toute la rue.
+        if (VilleAlley.HidesStreet(camera.CameraPos, camera.ViewProjNoJitter))
+        {
+            return;
+        }
+
         var cmd = frame.Commands;
         cmd.SetPipeline(pipeline);
         frame.SetModuleConstants();

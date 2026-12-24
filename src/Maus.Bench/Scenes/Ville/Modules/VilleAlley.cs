@@ -28,6 +28,9 @@ internal sealed class VilleAlley : IVilleModule, IVilleOpaque, IVilleMirrored, I
 
     private const float Center = (ZMin + ZMax) / 2f;
 
+    // Hauteur que tous les murs de la ruelle atteignent (m) : le plus bas monte à 18 m (VilleAlleyBuilder).
+    private const float WallsTop = 17.9f;
+
     /// <summary>
     /// Climatiseurs sur équerres : milieu en x, hauteur du milieu, mur qui les porte (ZMin ou ZMax). La carrosserie (0,84 × 0,66 × 0,35 m)
     /// s'arrête à 0,52 m du mur ; la grille est sa face vers la ruelle. La vapeur de la brume en part (<see cref="VilleAtmosphere"/>).
@@ -85,6 +88,15 @@ internal sealed class VilleAlley : IVilleModule, IVilleOpaque, IVilleMirrored, I
     /// Ce qui est posé au sol de la ruelle, en boîtes du monde : rien d'autre ne doit s'y poser. Mêmes valeurs que celles que le module dessine.
     /// </summary>
     public static IReadOnlyList<(Vector3 Min, Vector3 Max)> Clutter { get; } = Build(light: true).Builder.Clutter;
+
+    /// <summary>
+    /// Vrai si, de cette vue, rien de la rue ne peut se voir : la caméra est entre les murs de la ruelle, et ni son entrée ni le haut de ses murs
+    /// ne sont dans le champ. Immeubles et mobilier ne se dessinent alors pas : leur matière serait calculée derrière les murs, pour rien.
+    /// </summary>
+    public static bool HidesStreet(Vector3 eye, Matrix4x4 viewProj) =>
+        eye.X > 8.3f && eye.X < XEnd && eye.Z > ZMin && eye.Z < ZMax && MathF.Abs(eye.Y) < 10f
+        && !MayBeSeen(viewProj, new Vector3(7.5f, -WallsTop, ZMin), new Vector3(8f, WallsTop, ZMax))
+        && !MayBeSeen(viewProj, new Vector3(8f, WallsTop, ZMin), new Vector3(XEnd, WallsTop, ZMax));
 
     /// <summary>Ouvre la ruelle dans les parcelles de droite : le reste du plan ne bouge pas, ni le tirage des autres parcelles.</summary>
     public static IEnumerable<VilleLot> CutLots(IEnumerable<VilleLot> lots)
@@ -207,7 +219,7 @@ internal sealed class VilleAlley : IVilleModule, IVilleOpaque, IVilleMirrored, I
     public void Resolve(VilleFrame frame)
     {
         // Hors du mode léger, la passe 5 du module Lumières éclaire déjà la ruelle : rien de plus ici, sinon deux fois.
-        if (!_ownLights || !MayBeSeen(frame.Constants.ViewProjNoJitter))
+        if (!_ownLights || !MayBeSeen(frame.Constants.ViewProjNoJitter, _reachMin, _reachMax))
         {
             return;
         }
@@ -307,12 +319,12 @@ internal sealed class VilleAlley : IVilleModule, IVilleOpaque, IVilleMirrored, I
             new Vector4(BinShadowCentre, BinShadowHalf.Z));
 
     /// <summary>Faux seulement si les huit coins de la boîte sont tous du même côté d'un même plan de la vue : test prudent.</summary>
-    private bool MayBeSeen(Matrix4x4 viewProj)
+    private static bool MayBeSeen(Matrix4x4 viewProj, Vector3 min, Vector3 max)
     {
         Span<Vector4> corners = stackalloc Vector4[8];
         for (var i = 0; i < 8; i++)
         {
-            var corner = new Vector3((i & 1) == 0 ? _reachMin.X : _reachMax.X, (i & 2) == 0 ? _reachMin.Y : _reachMax.Y, (i & 4) == 0 ? _reachMin.Z : _reachMax.Z);
+            var corner = new Vector3((i & 1) == 0 ? min.X : max.X, (i & 2) == 0 ? min.Y : max.Y, (i & 4) == 0 ? min.Z : max.Z);
             corners[i] = Vector4.Transform(new Vector4(corner, 1f), viewProj);
         }
 
