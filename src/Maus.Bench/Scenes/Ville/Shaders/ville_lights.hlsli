@@ -335,6 +335,8 @@ float3 CityAmbient(float3 albedo, float3 n)
 // Brillance des sources sur une surface mouillée : deux couches. Celle de l'eau, le reflet net, vient de la passe 6 (image du sol, où
 // vasques, tubes et feux sont dessinés) ; l'éclairage ne donne que celle du fond sous l'eau, large (rugosité 0,45 au moins) et réduite :
 // une même source ne brille pas deux fois, et les rides ne font pas scintiller des points très forts. Sec : la surface telle quelle.
+// Eau profonde (wet près de 1 : flaque, trou de la chaussée, dalle enfoncée) : presque rien ne revient du fond, sinon un voile clair le
+// couvre et l'eau n'est plus le miroir sombre qu'elle doit être.
 // L'image du sol ne vaut que pour le sol (normalY, composante verticale de la normale) : un mur, un poteau, une tôle mouillés gardent
 // toute leur brillance, un peu élargie (rugosité 0,24 au moins).
 void WetSpecular(float roughness, float wet, float normalY, out float baseRoughness, out float keep)
@@ -342,7 +344,7 @@ void WetSpecular(float roughness, float wet, float normalY, out float baseRoughn
     float w = saturate(wet * 2.0);
     float ground = smoothstep(0.6, 0.9, normalY);
     baseRoughness = lerp(roughness, max(roughness, lerp(0.24, 0.45, ground)), w);
-    keep = lerp(1.0, 0.55, w * ground);
+    keep = lerp(1.0, lerp(0.55, 0.12, smoothstep(0.9, 1.0, wet)), w * ground);
 }
 
 // Comme ShadeDirect, avec une part de la brillance seulement (specularKeep, de 0 à 1).

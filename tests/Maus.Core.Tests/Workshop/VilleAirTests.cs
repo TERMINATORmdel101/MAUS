@@ -1,0 +1,274 @@
+using System.Globalization;
+using System.Numerics;
+using System.Text.RegularExpressions;
+using Maus.Bench.Gpu;
+using Maus.Bench.Scenes.Ville;
+
+namespace Maus.Core.Tests.Workshop;
+
+/// <summary>L'air de la ville : vapeur qui fuit des plaques, bruit bleu de la marche, lueur des enseignes jusqu'au mur, eau profonde.</summary>
+[Collection(WarpAlone.Name)]
+public partial class VilleAirTests
+{
+    // Une barre de 4 m, sa portée et l'épaisseur de sa source : l'ordre de grandeur d'une grande enseigne en drapeau.
+    private const float HalfLength = 2f;
+    private const float Reach = 2.7f;
+    private const float Soft = 0.4f;
+
+    /// <summary>La plus grande valeur que les images de la lueur savent garder.</summary>
+    private const float Most = 2f;
+
+    // La lueur sur 16 bits : le rouge, puis ce qui reste dans le vert. L'œil est à 50 m de la barre.
+    private const string GlowShader = """
+        float4 Packed(float value)
+        {
+            float v = saturate(value / 2.0) * 255.0;
+            return float4(floor(v) / 255.0, frac(v), 0.0, 1.0);
+        }
+
+        HaloInfo Bar()
+        {
+            HaloInfo h;
+            h.CenterReach = float4(0.0, 0.0, 0.0, 2.7);
+            h.ColorSeed = 1.0.xxxx;
+            h.AxisSoft = float4(0.0, 2.0, 0.0, 0.4);
+            return h;
+        }
+
+        """;
+
+    // Vue de face, rayons parallèles, rien derrière : la moitié de l'image fait la demi-barre et sa portée.
+    private const string FaceShader = GlowShader + """
+        float4 CheckPS(FullscreenOut input) : SV_Target
+        {
+            float2 at = (input.UV * 2.0 - 1.0) * (2.0 + 2.7);
+            return Packed(HaloGlow(Bar(), float3(at, -50.0), float3(0.0, 0.0, 1.0), 1e4));
+        }
+        """;
+
+    // Une surface à 40 m de l'œil à gauche de l'image, à 60 m à droite ; le rayon passe de plus en plus loin de la barre vers le bas.
+    private const string WallShader = GlowShader + """
+        float4 CheckPS(FullscreenOut input) : SV_Target
+        {
+            return Packed(HaloGlow(Bar(), float3(input.UV.y * 2.7, 0.3, -50.0), float3(0.0, 0.0, 1.0), 40.0 + 20.0 * input.UV.x));
+        }
+        """;
+
+    // Brillance gardée selon l'eau (de gauche à droite) : sol en haut de l'image, mur en bas.
+    private const string WaterShader = """
+        float4 CheckPS(FullscreenOut input) : SV_Target
+        {
+            float roughness;
+            float keep;
+            WetSpecular(0.5, input.UV.x, input.UV.y < 0.5 ? 1.0 : 0.0, roughness, keep);
+            return float4(keep, roughness, 0.0, 1.0);
+        }
+        """;
+
+    [Fact]
+    public void The_steam_moves_with_the_same_numbers_in_csharp_and_in_the_shader()
+    {
+        var source = ShaderLibrary.Resolve("ville_atmosphere.hlsl", 0);
+        Assert.Equal(VilleAtmosphere.PlumeSway, Constant(source, "PlumeSway"));
+        Assert.Equal(VilleAtmosphere.PlumeAgeWidening, Constant(source, "PlumeAgeWidening"));
+        Assert.Equal(VilleAtmosphere.PlumeWindTop, Constant(source, "PlumeWindTop"));
+    }
+
+    [Fact]
+    public void The_steam_of_a_cover_is_barely_seen_at_the_ground_and_condenses_above()
+    {
+        // Jamais un bloc posé sur la route : presque rien à cinq centimètres, le plus de vapeur entre un demi-mètre et deux mètres et demi.
+        const float Time = 30f;
+        var sources = VilleAtmosphere.PlumeSources();
+        var plumes = new VilleAtmosphere.AirPlume[sources.Length];
+        VilleAtmosphere.Fill(sources, Time, plumes);
+        var covers = sources.Zip(plumes).Where(p => p.First.What == "plaque d'égout").ToArray();
+        Assert.NotEmpty(covers);
+        foreach (var (source, plume) in covers)
+        {
+            Assert.True(source.Leaks, "la vapeur d'une plaque fuit par son joint, pas par tout son disque");
+            var mass = Enumerable.Range(1, 80).Select(i => (Height: i * 0.05f, Steam: Steam(plume, Time, source.Mouth, i * 0.05f))).ToArray();
+            var most = mass.MaxBy(m => m.Steam);
+            Assert.True(mass[0].Steam < 0.05f * most.Steam, $"au ras de la plaque : {mass[0].Steam / most.Steam:P0} de la vapeur la plus dense");
+            Assert.InRange(most.Height, 0.5f, 2.5f);
+        }
+    }
+
+    [Fact]
+    public void Each_plume_knows_where_its_light_comes_from()
+    {
+        var sources = VilleAtmosphere.PlumeSources();
+        var layout = VilleLayout.Create(light: false);
+        var keys = VilleAtmosphere.PlumeKeys(sources, layout);
+        Assert.Equal(keys, VilleAtmosphere.PlumeKeys(sources, layout));
+        Assert.Equal(sources.Length, keys.Length);
+        Assert.All(keys, key =>
+        {
+            Assert.Equal(1f, new Vector3(key.X, key.Y, key.Z).Length(), 3);
+            Assert.InRange(key.W, 0.01f, 1f);
+        });
+
+        var plumes = new VilleAtmosphere.AirPlume[sources.Length];
+        VilleAtmosphere.Fill(sources, 12f, plumes, keys);
+        Assert.Equal(keys, plumes.Select(p => p.Key));
+    }
+
+    [Fact]
+    public void The_march_noise_is_fixed_and_even_at_every_scale()
+    {
+        const int Size = VilleBlueNoise.Size;
+        var noise = VilleBlueNoise.Create();
+        Assert.Equal(noise, VilleBlueNoise.Create());
+        Assert.Equal(Enumerable.Range(0, 256).SelectMany(v => Enumerable.Repeat((byte)v, Size * Size / 256)), noise.Order());
+
+        // Au hasard, deux voisins s'écartent de 85 en moyenne, et la moyenne d'un bloc de 8 × 8 s'éloigne de 9 de la moyenne de tous : ce sont
+        // les taches et les rayures que l'historique ne sait pas fondre. Ici : 3.
+        var beside = 0.0;
+        var blocks = 0.0;
+        for (var y = 0; y < Size; y++)
+        {
+            for (var x = 0; x < Size; x++)
+            {
+                beside += Math.Abs(At(x, y) - At(x + 1, y)) + Math.Abs(At(x, y) - At(x, y + 1));
+                var block = 0.0;
+                for (var k = 0; k < 64; k++)
+                {
+                    block += At(x + (k % 8), y + (k / 8)) / 64.0;
+                }
+
+                blocks += (block - 127.5) * (block - 127.5);
+            }
+        }
+
+        Assert.True(beside / (2 * Size * Size) > 95, $"écart moyen entre voisins : {beside / (2 * Size * Size):F1}");
+        Assert.True(Math.Sqrt(blocks / (Size * Size)) < 4, $"écart des blocs : {Math.Sqrt(blocks / (Size * Size)):F1}");
+
+        int At(int x, int y) => noise[((y % Size) * Size) + (x % Size)];
+    }
+
+    [Fact]
+    public void The_mist_tile_holds_two_shifted_layers_and_the_march_noise()
+    {
+        const int Size = 256;
+        var tile = VilleAtmosphere.NoiseTile();
+        var blue = VilleBlueNoise.Create();
+        for (var z = 0; z < Size; z++)
+        {
+            for (var x = 0; x < Size; x++)
+            {
+                var i = ((z * Size) + x) * 4;
+                var above = ((((z + 17) % Size) * Size) + ((x + 37) % Size)) * 4;
+                Assert.True(tile[i + 1] == tile[above], $"couche du dessus en {x}, {z}");
+                Assert.True(tile[i + 2] == blue[((z % VilleBlueNoise.Size) * VilleBlueNoise.Size) + (x % VilleBlueNoise.Size)], $"bruit bleu en {x}, {z}");
+            }
+        }
+    }
+
+    [Fact]
+    public void Every_lit_sign_glows_along_its_long_side()
+    {
+        Assert.Equal(VilleSignHalo.Size, System.Runtime.InteropServices.Marshal.SizeOf<VilleSignHalo>());
+        var designs = VilleSignDesign.For(VilleLayout.Create(light: false));
+        foreach (var (halo, design) in VilleSigns.Halos(designs).Zip(designs.Where(d => d.Lit)))
+        {
+            var half = design.Slot.HalfExtents(0f);
+            var bar = Vector3.Abs(new Vector3(halo.AxisSoft.X, halo.AxisSoft.Y, halo.AxisSoft.Z));
+
+            // La barre reste dans la face, sur un seul axe : le grand côté. Sa source n'est jamais un point, sa portée jamais nulle.
+            Assert.True(bar.X <= half.X + 0.05f && bar.Y <= half.Y + 0.05f && bar.Z <= half.Z + 0.05f, $"barre {bar} hors de la face {half}");
+            Assert.Equal(1, new[] { bar.X, bar.Y, bar.Z }.Count(v => v > 0f));
+            Assert.Equal(design.FaceSize.Y > design.FaceSize.X, bar.Y > 0f);
+            Assert.True(halo.AxisSoft.W > 0.05f && halo.CenterReach.W > 1.5f);
+            Assert.True(float.IsFinite(halo.ColorSeed.X + halo.ColorSeed.Y + halo.ColorSeed.Z) && halo.ColorSeed.X >= 0f && halo.ColorSeed.Y >= 0f && halo.ColorSeed.Z >= 0f);
+        }
+    }
+
+    [WarpFact]
+    public void The_glow_sent_to_the_image_is_the_one_the_strengths_were_set_for()
+    {
+        const int Size = 128;
+        var pixels = Warp.Draw(ShaderLibrary.Resolve("ville_signs.hlsl", 0) + FaceShader, Size, Size);
+        var side = 2f * (HalfLength + Reach) / Size;
+        var sum = 0f;
+        for (var i = 0; i < Size * Size; i++)
+        {
+            sum += Unpacked(pixels, i) * side * side;
+        }
+
+        var expected = VilleSigns.HaloSpread(HalfLength, Reach, Soft);
+        Assert.InRange(sum, expected * 0.96f, expected * 1.04f);
+
+        // Au bord de l'image, à la fin de la portée, il ne reste rien : pas de bord visible.
+        Assert.True(Unpacked(pixels, Size * Size / 2) < 0.002f);
+    }
+
+    [WarpFact]
+    public void A_wall_stops_the_glow_softly_and_never_cuts_it()
+    {
+        const int Width = 512;
+        const int Height = 16;
+        var pixels = Warp.Draw(ShaderLibrary.Resolve("ville_signs.hlsl", 0) + WallShader, Width, Height);
+        for (var y = 0; y < Height - 1; y++)
+        {
+            var row = Enumerable.Range(0, Width).Select(x => Unpacked(pixels, (y * Width) + x)).ToArray();
+            var most = row.Max();
+            Assert.True(most > 0f, $"ligne {y} : aucune lueur");
+            for (var x = 1; x < Width; x++)
+            {
+                // Plus la surface est loin, plus il y a d'air éclairé devant elle ; quatre centimètres de relief ne font jamais une marche.
+                Assert.True(row[x] >= row[x - 1] - 1e-4f, $"ligne {y}, colonne {x} : la lueur baisse quand le mur recule");
+                Assert.True(row[x] - row[x - 1] < 0.05f * most, $"ligne {y}, colonne {x} : la lueur est coupée");
+            }
+
+            // Cinq mètres devant l'enseigne, presque rien ; à sa hauteur, la moitié.
+            Assert.True(row[Width / 4] < 0.2f * most, $"ligne {y} : {row[Width / 4] / most:P0} de la lueur devant un obstacle");
+            Assert.InRange(row[Width / 2], 0.45f * most, 0.62f * most);
+        }
+    }
+
+    [WarpFact]
+    public void Deep_water_keeps_almost_no_shine_of_its_bottom()
+    {
+        const int Size = 64;
+        var pixels = Warp.Draw(ShaderLibrary.Resolve("ville_lights.hlsli", 0) + WaterShader, Size, Size);
+        float Keep(int x, int y) => pixels[((y * Size) + x) * 4] / 255f;
+
+        // Sol : tout quand il est sec, la moitié mouillé, presque rien sous une flaque. Un mur mouillé garde toute sa brillance.
+        Assert.True(Keep(0, 0) > 0.95f);
+        Assert.InRange(Keep(48, 0), 0.54f, 0.56f);
+        Assert.True(Keep(Size - 1, 0) < 0.14f);
+        for (var x = 0; x < Size; x++)
+        {
+            Assert.True(x == 0 || Keep(x, 0) <= Keep(x - 1, 0) + 0.005f, $"eau {x / (float)Size:F2}");
+            Assert.True(Keep(x, Size - 1) > 0.995f, $"mur, eau {x / (float)Size:F2}");
+        }
+    }
+
+    private static float Unpacked(byte[] pixels, int i) => (pixels[i * 4] + (pixels[(i * 4) + 1] / 255f)) / 255f * Most;
+
+    // Vapeur traversée par une tranche horizontale du panache, à la hauteur donnée au-dessus de sa bouche.
+    private static float Steam(in VilleAtmosphere.AirPlume plume, float time, Vector3 mouth, float height)
+    {
+        const float Side = 0.1f;
+        var sum = 0f;
+        for (var x = -40; x <= 40; x++)
+        {
+            for (var z = -40; z <= 40; z++)
+            {
+                sum += VilleAtmosphere.PlumeEnvelope(plume, time, mouth + new Vector3(x * Side, height, z * Side));
+            }
+        }
+
+        return sum * Side * Side;
+    }
+
+    private static float Constant(string source, string name)
+    {
+        var match = ConstantLine().Matches(source).FirstOrDefault(m => m.Groups[1].Value == name);
+        Assert.True(match is not null, $"constante {name} absente du shader");
+        return float.Parse(match.Groups[2].Value, CultureInfo.InvariantCulture);
+    }
+
+    [GeneratedRegex(@"static const float (\w+) = (-?[0-9.]+);")]
+    private static partial Regex ConstantLine();
+}

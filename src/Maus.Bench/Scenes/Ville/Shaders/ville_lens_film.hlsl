@@ -88,7 +88,7 @@ float3 Streak(float2 at)
     return streak * float3(0.72, 0.84, 1.0) * Flare.z / 8.0;
 }
 
-// Reflets des autres scènes (Terre, désert, trou noir, gouttes), dont les sources sont petites et loin des bords : les taches lisent
+// Reflets des autres scènes (Terre, désert, trou noir, gouttes), laissés tels quels à l'octet près : les taches lisent
 // l'image la plus réduite (t1, au 1/32), telle quelle.
 float4 FlarePS(FullscreenOut input) : SV_Target
 {

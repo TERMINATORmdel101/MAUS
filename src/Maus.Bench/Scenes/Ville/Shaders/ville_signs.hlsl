@@ -407,14 +407,12 @@ float HaloAsinh(float x)
     return sign(x) * log(abs(x) + sqrt(x * x + 1.0));
 }
 
-float4 HaloPS(HaloPixel input) : SV_Target
+// Lueur d'une barre de force 1 le long du rayon, de l'œil (origin) à la surface vue (end, en mètres).
+float HaloGlow(HaloInfo h, float3 origin, float3 direction, float end)
 {
-    HaloInfo h = HaloTable[input.Sign];
     float halfLength = length(h.AxisSoft.xyz);
     float3 axis = h.AxisSoft.xyz / halfLength;
-    float2 uv = input.Position.xy * InvResolution;
-    float3 direction = ViewRayDirection(uv);
-    float3 toCenter = h.CenterReach.xyz - CameraPos;
+    float3 toCenter = h.CenterReach.xyz - origin;
     float along = dot(toCenter, direction);
     float3 aside = toCenter - direction * along;
 
@@ -428,11 +426,9 @@ float4 HaloPS(HaloPixel input) : SV_Target
     float window = saturate(1.0 - (gap2 + bend * past * past) / (h.CenterReach.w * h.CenterReach.w));
     if (window <= 0.0)
     {
-        discard;
+        return 0.0;
     }
 
-    float depth = SceneDepth.Load(int3(input.Position.xy, 0));
-    float end = depth >= 1.0 ? 1e4 : distance(WorldFromDepth(uv, depth), CameraPos);
     float soft = sqrt(gap2 + h.AxisSoft.w * h.AxisSoft.w);
     float root = sqrt(bend);
     float first = HaloAsinh(root * (-halfLength - middle) / soft);
@@ -447,6 +443,13 @@ float4 HaloPS(HaloPixel input) : SV_Target
         air += atan((end - at) / near) + atan(at / near);
     }
 
-    float glow = air * (last - first) / (root * 2.0 * halfLength * PI * HALO_PARTS);
-    return float4(input.Color * (glow * window * window), 1.0);
+    return air * (last - first) / (root * 2.0 * halfLength * PI * HALO_PARTS) * window * window;
+}
+
+float4 HaloPS(HaloPixel input) : SV_Target
+{
+    float2 uv = input.Position.xy * InvResolution;
+    float depth = SceneDepth.Load(int3(input.Position.xy, 0));
+    float end = depth >= 1.0 ? 1e4 : distance(WorldFromDepth(uv, depth), CameraPos);
+    return float4(input.Color * HaloGlow(HaloTable[input.Sign], CameraPos, ViewRayDirection(uv), end), 1.0);
 }

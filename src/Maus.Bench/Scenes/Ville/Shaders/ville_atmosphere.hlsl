@@ -875,7 +875,7 @@ float MarchJitter(int2 pixel)
 }
 
 // Lumière des lampes de mur de la ruelle dans la brume, absentes de la marche : une à une, sur le segment [0, span] du rayon. La loi de
-// diffusion a un pic serré autour de la lampe, que trois points tirés au hasard manquaient une fois sur deux : elle est donc sommée sans
+// diffusion a un pic serré autour de la lampe, que trois points tirés au hasard manquaient souvent : elle est donc sommée sans
 // aucun tirage, sur douze points fixes répartis en angle autour de la lampe (comme LampScatter). Le tirage ne choisit que l'endroit où la
 // forme de la brume est lue, une fois par tiers de cette lumière et là où il y en a le plus.
 float3 AlleyLampScatter(float3 origin, float3 direction, float span, float jitter)
