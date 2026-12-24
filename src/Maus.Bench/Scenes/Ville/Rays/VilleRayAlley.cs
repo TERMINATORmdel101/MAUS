@@ -90,8 +90,10 @@ internal static class VilleRayAlley
 
         void Lit(Vector3 light, Action<VilleMeshBuilder> draw) => Piece(VilleMat.Emissive, light, 0.5f, draw);
 
+        // Une ampoule de 14 cm, la seule chose qu'un rayon perdu trouverait une fois sur cent : sa lumière est étalée sur une surface six fois
+        // plus grande. Quand la caméra la voit, c'est l'image qui est lue, à sa vraie taille.
         void Lamp(float x, float y, float wall, Vector3 light) =>
-            Lit(light * 18f, b => Around(b, new Vector3(x, y, wall + (Away(wall) * 0.13f)), new Vector3(0.07f, 0.07f, 0.04f)));
+            Lit(light * 2.9f, b => Around(b, new Vector3(x, y, wall + (Away(wall) * 0.13f)), new Vector3(0.175f, 0.175f, 0.06f)));
 
         static float Away(float wall) => wall < Centre ? 1f : -1f;
 

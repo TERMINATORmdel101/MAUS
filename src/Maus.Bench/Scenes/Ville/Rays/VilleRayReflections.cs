@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Numerics;
 using Maus.Bench.Gpu;
 using Maus.Bench.Render;
+using static Maus.Core.Localization.Texts;
 
 namespace Maus.Bench.Scenes.Ville;
 
@@ -446,7 +447,7 @@ internal sealed class VilleRayReflections : IDisposable
         }
 
         Console.WriteLine($"rayons, t = {frame.Constants.Time:F2} : même distance {Part(same)}, à quelques centimètres {Part(near)}, au travers {Part(farther)}, arrêtés avant {Part(closer)}, ciel {Part(sky)}");
-        string Part(int n) => $"{100.0 * n / total:F2} %";
+        string Part(int n) => T("{0} %", $"{100.0 * n / total:F2}");
     }
 
     public void Dispose()

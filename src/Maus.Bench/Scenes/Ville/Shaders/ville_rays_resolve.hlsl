@@ -87,14 +87,18 @@ GatherOut GatherPS(FullscreenOut input)
             weights += w;
             far += w * near;
             float shine = Luminance(light);
-            lone = shine > most.x ? (any(away != 0) ? light * w : 0.0) : lone;
+            lone = shine > most.x ? light * w : lone;
             most = shine > most.x ? float2(shine, most.x) : float2(most.x, max(most.y, shine));
         }
     }
 
     // Un rayon parmi cent touche un tube, loin de toute traînée : relu par tous ses voisins, il y ferait une pastille de lumière. Il ne
     // compte que pour deux fois le suivant ; dans une traînée, plusieurs rayons se valent et rien ne change.
-    sum -= lone * saturate(1.0 - 2.0 * most.y / max(most.x, 1e-6));
+    if (!calm)
+    {
+        sum -= lone * saturate(1.0 - 2.0 * most.y / max(most.x, 1e-6));
+    }
+
     o.Light = float4(sum, weights);
     o.Far = far;
     return o;
