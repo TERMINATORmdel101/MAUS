@@ -13,8 +13,7 @@ void TouchedCS(uint3 id : SV_DispatchThreadID)
     {
         float2 at = float2(row.y & 0x3FFFu, row.y >> 14) / GroundSteps * GroundSpan + GroundOrigin;
         float3 world = float3(at.x, 0.0, at.y);
-        bool sidewalk = RayOnSidewalk(at);
-        world.y = sidewalk ? StreetShape.y : 0.0;
+        world.y = RayOnSidewalk(at) ? StreetShape.y : 0.0;
         RayEye = world - UnpackUnit(row.z) * LineLength(row);
         LightTouched(row, StreetMaterial(world, float3(0.0, 1.0, 0.0)), world);
     }

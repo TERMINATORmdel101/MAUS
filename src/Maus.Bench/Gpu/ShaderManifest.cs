@@ -86,6 +86,7 @@ internal static class ShaderManifest
         .. Same("ville_rays_props.hlsl", "cs_5_0", "TouchedCS"),
         .. Same("ville_rays_signs.hlsl", "cs_5_0", "TouchedCS"),
         .. Same("ville_rays_debris.hlsl", "cs_5_0", "TouchedCS"),
+        .. Same("ville_rays_alley.hlsl", "cs_5_0", "TouchedCS"),
         .. Same("ville_rays_resolve.hlsl", "ps_5_0", "GatherPS", "ComposePS"),
         .. Both("ville_atmosphere.hlsl", "ps_5_0", "ResolvePS"),
         .. Same("ville_atmosphere.hlsl", "ps_5_0", "MarchPS", "SettlePS", "ComposePS"),

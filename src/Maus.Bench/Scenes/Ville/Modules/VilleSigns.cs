@@ -11,7 +11,7 @@ namespace Maus.Bench.Scenes.Ville;
 /// De près, les tubes sont en relief (verre, électrodes, raccords peints en noir) ; plus loin, le shader les peint d'après la même
 /// carte de distance (<see cref="VilleSignFont"/>). Le halo des tubes dans l'air mouillé se dessine après l'anticrénelage.
 /// </summary>
-internal sealed class VilleSigns : IVilleModule, IVilleOpaque, IVilleMirrored, IVilleShadowCaster, IVilleOverlay
+internal sealed class VilleSigns : IVilleModule, IVilleOpaque, IVilleMirrored, IVilleShadowCaster, IVilleOverlay, IVilleTraced
 {
     /// <summary>Jusqu'où les tubes restent en relief : le shader commence à les peindre à 28 m, et les peint seuls au-delà.</summary>
     public const float NearDistance = 40f;
@@ -39,6 +39,8 @@ internal sealed class VilleSigns : IVilleModule, IVilleOpaque, IVilleMirrored, I
     private int _haloCount;
 
     public string Name => "enseignes";
+
+    public IEnumerable<VilleKitBatch> TracedBatches => _kit is null ? [] : [_kit];
 
     public void Load(VilleLoad load)
     {

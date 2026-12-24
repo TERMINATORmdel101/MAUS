@@ -246,25 +246,30 @@ public sealed class VilleRayonsTests
         Assert.Equal(-1, tree.Cast(triangles, new Vector3(0.2f, 0.2f, 9f), -Vector3.UnitZ, 100f).Triangle);
     }
 
-    /// <summary>La ruelle a son propre maillage : les rayons en prennent les grandes formes, et s'arrêtent à ses murs.</summary>
+    /// <summary>
+    /// Les rayons s'arrêtent aux murs de la ruelle, et son shader lit ses néons et ses traces avec les bonnes places : ses murs y sont recopiés,
+    /// comme la table que son lot emporte.
+    /// </summary>
     [Fact]
     public void A_ray_that_enters_the_alley_stops_at_its_walls()
     {
         var (_, tree, ordered) = Loaded.Value;
         const float Middle = (VilleAlley.ZMin + VilleAlley.ZMax) / 2f;
-        var eye = new Vector3(2f, 6f, Middle);
-        Assert.InRange(tree.Cast(ordered, eye, Vector3.UnitX, Far).Distance, VilleAlley.XEnd - 2.2f, VilleAlley.XEnd - 1.8f);
-        var inside = new Vector3(15f, 6.5f, Middle);
-        Assert.Equal(Middle - VilleAlley.ZMin, tree.Cast(ordered, inside, -Vector3.UnitZ, Far).Distance, 2);
-        Assert.Equal(VilleAlley.ZMax - Middle, tree.Cast(ordered, inside, Vector3.UnitZ, Far).Distance, 2);
+        for (var y = 5f; y < 17f; y += 1.5f)
+        {
+            // Un tuyau devant le mur, une baie creusée dedans : à quelques décimètres près.
+            var end = tree.Cast(ordered, new Vector3(2f, y, Middle), Vector3.UnitX, Far);
+            Assert.InRange(2f + end.Distance, VilleAlley.XEnd - 0.6f, VilleAlley.XEnd + 0.4f);
+            Assert.Equal((uint)VilleRaySort.Alley, ordered[end.Triangle].Flags >> VilleRayGeometry.SortShift);
+            var inside = new Vector3(15f, y, Middle);
+            Assert.InRange(Middle - tree.Cast(ordered, inside, -Vector3.UnitZ, Far).Distance, VilleAlley.ZMin - 0.4f, VilleAlley.ZMin + 0.6f);
+            Assert.InRange(Middle + tree.Cast(ordered, inside, Vector3.UnitZ, Far).Distance, VilleAlley.ZMax - 0.6f, VilleAlley.ZMax + 0.4f);
+        }
 
-        // Dès qu'un module en montre les murs avec le Kit, ces formes s'effacent ; des débris au sol n'y changent rien.
-        Assert.False(VilleRayAlley.IsMissing([VilleRayAlley.Create().Shape()]));
-        Assert.True(VilleRayAlley.IsMissing([]));
-        var litter = new VilleKitBatch(1f, 2f);
-        var can = litter.Mesh(b => b.Box(new Vector3(20f, 0f, Middle), new Vector3(20.1f, 0.12f, Middle + 0.1f), VilleMat.Own));
-        litter.Add(litter.Kind(can, can, can), litter.Group(new Vector3(9f, 0f, Middle - 2f), new Vector3(30f, 1f, Middle + 2f)), VilleInstance.World(default, default, new Vector4(0.5f, VilleMat.Galvanized, 0f, 0f)));
-        Assert.True(VilleRayAlley.IsMissing([litter.Shape()]));
+        var walls = string.Create(CultureInfo.InvariantCulture, $"static const float4 AlleyWalls = float4(0.0, {VilleAlley.ZMin}, {VilleAlley.ZMax}, {VilleAlley.XEnd:F1});");
+        Assert.Contains(walls, ShaderLibrary.Resolve("ville_rays_alley.hlsl", 0), StringComparison.Ordinal);
+        var alley = VilleAlley.Build(light: false);
+        Assert.Equal(alley.Data, alley.Kit.Shape().Table);
     }
 
     /// <summary>Chaque matière du Kit va à la famille de shader qui sait la montrer ; les numéros des sortes sont les mêmes des deux côtés.</summary>
@@ -277,6 +282,7 @@ public sealed class VilleRayonsTests
         Assert.Equal((uint)VilleRaySort.Prop, numbers["PROP"]);
         Assert.Equal((uint)VilleRaySort.Sign, numbers["SIGN"]);
         Assert.Equal((uint)VilleRaySort.Debris, numbers["DEBRIS"]);
+        Assert.Equal((uint)VilleRaySort.Alley, numbers["ALLEY"]);
         Assert.Equal((uint)Enum.GetValues<VilleRaySort>().Length, numbers["COUNT"]);
         for (var material = VilleMat.Brick; material <= VilleMat.Foliage; material++)
         {
@@ -327,7 +333,7 @@ public sealed class VilleRayonsTests
 
     private static bool Inside(in VilleRayBox a, in VilleRayBox b) => Vector3.Max(a.Min, b.Min) == a.Min && Vector3.Min(a.Max, b.Max) == a.Max;
 
-    // La rue entière, comme VilleRayScene la prépare : immeubles, mobilier, enseignes, ruelle.
+    // La rue entière, comme VilleRayScene la prépare : ce que chaque module montre aux rayons (IVilleTraced).
     private sealed record Street(VilleRayGeometry Geometry, VilleRayTree Tree, VilleRayTriangle[] Ordered)
     {
         public static Street Load()
@@ -338,9 +344,9 @@ public sealed class VilleRayonsTests
                 VilleBuildings.Build(layout, false, out _, out _).Shape(),
                 VilleProps.Build(layout, false).Shape(),
                 VilleSigns.Build(VilleSignDesign.For(layout), false).Shape(),
+                VilleAlley.Build(light: false).Kit.Shape(),
+                VilleDebris.Build(layout, light: false).Solid.Shape(),
             ];
-            Assert.True(VilleRayAlley.IsMissing(shapes));
-            shapes = [.. shapes, VilleRayAlley.Create().Shape()];
             var geometry = VilleRayGeometry.Create(shapes, VilleRayGeometry.CameraPath(), [], VilleRayScene.NearDistance, VilleRayScene.MidDistance);
             var tree = VilleRayTree.Build(geometry.Boxes());
             return new Street(geometry, tree, Array.ConvertAll(tree.Order, i => geometry.Triangles[i]));

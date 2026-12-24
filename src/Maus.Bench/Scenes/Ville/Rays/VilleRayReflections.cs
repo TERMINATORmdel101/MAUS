@@ -27,8 +27,8 @@ internal sealed class VilleRayReflections : IDisposable
     private static readonly uint[] NoCounts = new uint[48];
 
     // Réglages d'essai. MAUS_VILLE_RAYONS : rayons par pixel (1, 2 ou 4), hors eau calme et vitres, qui n'en lancent qu'un.
-    // MAUS_VILLE_RAYONS_SANS retire des étapes pour en mesurer le temps, séparées par des virgules : sol, immeubles, mobilier, enseignes, debris
-    // (l'éclairage de ces points), rebond, reunion.
+    // MAUS_VILLE_RAYONS_SANS retire des étapes pour en mesurer le temps, séparées par des virgules : sol, immeubles, mobilier, enseignes, ruelle,
+    // debris (l'éclairage de ces points), rebond, reunion.
     // MAUS_VILLE_RAYONS_VUE : camera compare les rayons de la caméra à la profondeur dessinée ; boites montre le nombre de noeuds lus,
     // touche ce que touche le premier rayon (l'image du rapport remplace la scène, et les pourcentages s'écrivent dans la console).
     private static readonly int Rays = Environment.GetEnvironmentVariable("MAUS_VILLE_RAYONS")?.Trim() switch { "2" => 2, "4" => 4, _ => 1 };
@@ -88,6 +88,7 @@ internal sealed class VilleRayReflections : IDisposable
     private readonly Task<IComputePipeline> _props;
     private readonly Task<IComputePipeline> _signs;
     private readonly Task<IComputePipeline>? _debris;
+    private readonly Task<IComputePipeline>? _alley;
     private readonly Task<IPipeline>? _view;
     private readonly ITexture? _viewTarget;
 
@@ -136,6 +137,7 @@ internal sealed class VilleRayReflections : IDisposable
         _props = Compute("ville_rays_props.hlsl", "TouchedCS");
         _signs = Compute("ville_rays_signs.hlsl", "TouchedCS");
         _debris = scene.HasDebris ? Compute("ville_rays_debris.hlsl", "TouchedCS") : null;
+        _alley = scene.Alley is not null ? Compute("ville_rays_alley.hlsl", "TouchedCS") : null;
         _gather = Pass("réunion", "ville_rays_resolve.hlsl", "GatherPS", BlendMode.Additive, [PixelFormat.Rgba16Float, PixelFormat.R16Float]);
         _compose = Pass("pose", "ville_rays_resolve.hlsl", "ComposePS", BlendMode.Additive, [PixelFormat.Rgba16Float, PixelFormat.Rg16Float]);
         if (View is "camera" or "boites" or "touche")
@@ -313,24 +315,25 @@ internal sealed class VilleRayReflections : IDisposable
         cmd.SetStorageBuffer(0, _shaded);
         _bank.Bind(cmd);
         cmd.SetBuffer(8, _list);
-        Family("sol", _ground.Result, null);
-        Family("immeubles", _buildings.Result, null);
-        Family("mobilier", _props.Result, _labels);
-        Family("enseignes", _signs.Result, _glyphs);
-        if (_debris is not null)
-        {
-            Family("debris", _debris.Result, null);
-        }
+        Family("sol", _ground.Result);
+        Family("immeubles", _buildings.Result);
+        cmd.SetTexture(1, _labels);
+        Family("mobilier", _props.Result);
+        cmd.SetTexture(1, _glyphs);
+        Family("enseignes", _signs.Result);
+        cmd.SetBuffer(1, Scene.Alley);
+        Family("ruelle", _alley?.Result);
+        Family("debris", _debris?.Result);
 
         cmd.SetStorageBuffer(0, null);
         cmd.SetStorageBuffer(1, null);
         Unbind(cmd, 1, 8);
 
-        void Family(string name, IComputePipeline pipeline, ITexture? texts)
+        // Une famille de matières ; son shader lit ses propres données en t1. Sans shader, la rue n'en a pas.
+        void Family(string name, IComputePipeline? pipeline)
         {
-            if (!Removed.Contains(name))
+            if (pipeline is not null && !Removed.Contains(name))
             {
-                cmd.SetTexture(1, texts);
                 OverList(pipeline);
             }
         }

@@ -87,6 +87,7 @@ internal enum VilleRaySort : uint
     Prop,
     Sign,
     Debris,
+    Alley,
 }
 
 /// <summary>
@@ -341,7 +342,7 @@ internal sealed class VilleRayGeometry
                 VilleMat.Emissive when lamps.Any(l => Vector3.DistanceSquared(l, at) < 1f) => FlagLamp,
                 _ => 0u,
             };
-            return marks | ((uint)Sort(material) << SortShift);
+            return marks | ((uint)(shape.Surface == VilleRaySurface.Alley ? VilleRaySort.Alley : Sort(material)) << SortShift);
         }
     }
 

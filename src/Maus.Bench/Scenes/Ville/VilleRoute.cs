@@ -51,19 +51,19 @@ internal sealed class VilleRoute
     }
 
     /// <summary>
-    /// La géométrie des rayons, une fois tous les modules chargés : les lots qu'ils ont envoyés à la carte, et ceux qu'un module fait
-    /// seulement pour les rayons (<see cref="IVilleTraced"/>). Sans rayons (mode léger, module retiré), la copie des lots est rendue.
+    /// La géométrie des rayons, une fois tous les modules chargés : les lots que chacun montre aux reflets (<see cref="IVilleTraced"/>). La
+    /// copie des autres est rendue (sol de la ruelle, déchets à plat, plans noirs derrière les murs) ; toutes en mode léger.
     /// </summary>
     private static void BuildRays(VilleFrame frame, IReadOnlyList<IVilleModule> modules)
     {
-        VilleKitBatch[] batches = [.. VilleKitBatch.TakeSent(frame.Context.Device).Concat(modules.OfType<IVilleTraced>().SelectMany(m => m.TracedBatches)).Distinct()];
-        if (frame.Light || modules.OfType<IVilleRayTracer>().FirstOrDefault() is not { } tracer)
+        var tracer = frame.Light ? null : modules.OfType<IVilleRayTracer>().FirstOrDefault();
+        VilleKitBatch[] traced = tracer is null ? [] : [.. modules.OfType<IVilleTraced>().SelectMany(m => m.TracedBatches)];
+        foreach (var batch in VilleKitBatch.TakeSent(frame.Context.Device).Except(traced))
         {
-            Array.ForEach(batches, b => b.ReleaseShape());
-            return;
+            batch.ReleaseShape();
         }
 
-        tracer.SetRayScene(VilleRayScene.Create(frame.Context.Device, frame.Layout, batches));
+        tracer?.SetRayScene(VilleRayScene.Create(frame.Context.Device, frame.Layout, traced));
     }
 
     /// <summary>Vues d'ombre réellement dessinées depuis le chargement : le bilan le dit, car une capture peut n'en montrer aucune.</summary>

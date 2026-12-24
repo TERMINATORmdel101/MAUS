@@ -131,7 +131,7 @@ internal sealed class VilleAlley : IVilleModule, IVilleOpaque, IVilleMirrored, I
     internal static (VilleKitBatch Kit, VilleKitBatch Ground, VilleAlleyBuilder Builder, Vector4[] Data) Build(bool light)
     {
         // Jamais rien au-delà du niveau moyen : une ruelle ne se voit que de tout près, ou pas du tout.
-        var kit = new VilleKitBatch(light ? 14f : 30f, 1000f);
+        var kit = new VilleKitBatch(light ? 14f : 30f, 1000f) { Surface = VilleRaySurface.Alley };
         var builder = new VilleAlleyBuilder(kit, light);
         builder.Everything();
         var data = new List<Vector4>();
@@ -142,6 +142,7 @@ internal sealed class VilleAlley : IVilleModule, IVilleOpaque, IVilleMirrored, I
 
         PutTraces(data, builder.Traces);
         builder.Signs(data);
+        kit.Table = [.. data];
 
         var ground = new VilleKitBatch(1000f, 1000f);
         var mesh = ground.Mesh(b =>

@@ -13,7 +13,8 @@
 #define SORT_PROP 8u
 #define SORT_SIGN 9u
 #define SORT_DEBRIS 10u
-#define SORT_COUNT 11u
+#define SORT_ALLEY 11u
+#define SORT_COUNT 12u
 
 // Tampon des comptes : combien de points de chaque sorte (et de rayons repartis pour un second rebond), où commence chaque sorte dans la
 // liste (et la fin de la dernière), et la prochaine place libre pendant le rangement.

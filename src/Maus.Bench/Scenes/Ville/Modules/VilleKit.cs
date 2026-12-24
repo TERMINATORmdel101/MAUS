@@ -96,6 +96,9 @@ internal enum VilleRaySurface
 
     /// <summary>Une enseigne : le numéro de matière porte la partie, la source et l'enseigne (<see cref="VilleSigns"/>).</summary>
     Sign = 1,
+
+    /// <summary>Une pièce de la ruelle, dont les murs portent des traces et les néons des traits (<see cref="VilleAlley"/>).</summary>
+    Alley = 2,
 }
 
 /// <summary>Une pièce placée d'une <see cref="VilleKitShape"/> : sa sorte, son groupe, son instance.</summary>
@@ -112,7 +115,8 @@ internal sealed record VilleKitShape(
     (int First, int Count)[] Meshes,
     (int Near, int Mid, int Far)[] Kinds,
     (Vector3 Min, Vector3 Max)[] Groups,
-    VilleKitPiece[] Pieces);
+    VilleKitPiece[] Pieces,
+    Vector4[] Table);
 
 /// <summary>Quelle vue dessine : la caméra, l'image dans le sol, ou une vue d'ombre.</summary>
 internal enum VilleKitView
@@ -425,6 +429,9 @@ internal sealed class VilleKitBatch : IDisposable
     /// <summary>Comment s'ombre un point de ce lot touché par un rayon.</summary>
     public VilleRaySurface Surface { get; init; } = VilleRaySurface.Kit;
 
+    /// <summary>Ce que la matière de ce lot relit en plus de ses pièces, et qu'un rayon doit donc lire aussi.</summary>
+    public Vector4[] Table { get; set; } = [];
+
     /// <summary>Triangles et dessins de la dernière vue caméra (notes de mesure).</summary>
     public long LastTriangles { get; private set; }
 
@@ -484,8 +491,7 @@ internal sealed class VilleKitBatch : IDisposable
 
     /// <summary>
     /// Rend une seule fois les lots envoyés à cette carte depuis le dernier appel, dans l'ordre des envois. La route l'appelle après le
-    /// chargement de tous les modules : la géométrie des rayons vient ainsi de ce qui est vraiment dessiné, sans qu'un module ait à se
-    /// déclarer, puis <see cref="ReleaseShape"/> rend la copie.
+    /// chargement de tous les modules : <see cref="ReleaseShape"/> rend la copie de ceux qu'aucun ne montre aux rayons.
     /// </summary>
     internal static IReadOnlyList<VilleKitBatch> TakeSent(IGpuDevice device)
     {
@@ -506,7 +512,8 @@ internal sealed class VilleKitBatch : IDisposable
         [.. _meshes],
         [.. _kinds.Select(k => (k.Near, k.Mid, k.Far))],
         [.. _groups],
-        [.. _pending.SelectMany((list, kind) => list.Select(p => new VilleKitPiece(kind, p.Group, p.Instance)))]);
+        [.. _pending.SelectMany((list, kind) => list.Select(p => new VilleKitPiece(kind, p.Group, p.Instance)))],
+        Table);
 
     /// <summary>L'arbre des rayons est fait : la copie en mémoire ne sert plus.</summary>
     internal void ReleaseShape() => _shape = null;
