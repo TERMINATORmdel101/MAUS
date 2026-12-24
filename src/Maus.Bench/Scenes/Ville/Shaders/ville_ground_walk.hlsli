@@ -16,6 +16,11 @@
 #define WALK_SAND 8
 static const float WalkStateStep = 28.0;
 
+bool WalkVoid(int state)
+{
+    return state == WALK_FALLEN || state == WALK_MISSING || state == WALK_SAND;
+}
+
 int GroundSlabState(float2 id)
 {
     float2 center = (id + 0.5) * MatSlabSize;
@@ -72,13 +77,16 @@ VilleMaterial MatSidewalk(float3 world, float time, float warmth)
     bool filled = state == WALK_SAND;
     bool plug = state == WALK_ASPHALT;
     bool fresh = state == WALK_FRESH;
+    float wall = GroundWall(hit);
+    float4 trace = GroundTrace(grad, wall);
+    float2 photo = GroundPhoto(hit, wall);
     ScanTexel grain;
     int scan;
     [branch]
     if (hole > 0.5)
     {
         scan = SCAN_RUBBLE;
-        grain = ScanRead(SCAN_RUBBLE, p * GroundRubbleScale, grad * GroundRubbleScale);
+        grain = ScanRead(SCAN_RUBBLE, photo * GroundRubbleScale, trace * GroundRubbleScale);
     }
     else
     {
@@ -87,7 +95,7 @@ VilleMaterial MatSidewalk(float3 world, float time, float warmth)
         float quarter = floor(r2.y * 4.0) * PI * 0.5;
         float2 turn = float2(cos(quarter), sin(quarter));
         float scale = plug || filled ? 2.5 : 1.0;
-        grain = ScanReadTurned(scan, (ScanTurn(p + float2(0.0, hit.Depth), turn) + r2.zx * 23.0) * scale, grad * scale, turn);
+        grain = ScanReadTurned(scan, (ScanTurn(photo, turn) + r2.zx * 23.0) * scale, trace * scale, turn);
     }
 
     // Teinte : chaque dalle la sienne, et la même saleté qui passe par-dessus toutes.
@@ -119,17 +127,24 @@ VilleMaterial MatSidewalk(float3 world, float time, float warmth)
     albedo = lerp(albedo, lerp(float3(0.035, 0.034, 0.033), float3(0.3, 0.28, 0.27), gum.y), gum.x * 0.85);
 
     // Fond d'un vide : terre et gravats ; paroi : la tranche claire du béton.
-    float wall = saturate(length(hit.Slope) * 1.1 - 0.45) * saturate(hit.Depth / 0.01);
     albedo = lerp(albedo, tone * float3(0.105, 0.09, 0.068) * lerp(0.75, 1.15, torn), hole);
-    albedo = lerp(albedo, tone * 0.2, wall * (plug ? 0.0 : 0.8));
+    albedo = lerp(albedo, tone * 0.3, wall * (plug ? 0.0 : 0.8));
 
     // Joints, arêtes écornées, fissures. La dalle remplacée garde des arêtes vives.
     float blur = max(MatWidth(inset, 1.0), 0.001);
     float gap = lerp(0.0022, 0.0078, smoothstep(0.25, 0.75, torn)) * lerp(0.75, 1.2, r.x);
     float joint = (1.0 - smoothstep(gap - blur, gap + blur, inset)) * min(1.0, gap / blur) * (1.0 - hole);
 
-    // Au bord d'un vide, plus de joint : l'arête cassée du béton, claire, au-dessus de l'eau.
-    float arris = hit.Water > -0.5 ? smoothstep(-0.006, -0.012, hit.Water) : 0.0;
+    // Au bord d'un vide, plus de joint : l'arête cassée du béton, claire, au-dessus de l'eau. Une dalle affaissée ou fendue a aussi un niveau
+    // d'eau, mais elle garde ses joints : il faut regarder la dalle d'à côté.
+    float arris = 0.0;
+    [branch]
+    if (hit.Water > -0.5 && inset < 0.02)
+    {
+        float2 side = toEdge.x < toEdge.y ? float2(f.x < 0.5 ? -1.0 : 1.0, 0.0) : float2(0.0, f.y < 0.5 ? -1.0 : 1.0);
+        arris = WalkVoid(state) || WalkVoid(GroundSlabState(id + side)) ? smoothstep(-0.006, -0.012, hit.Water) : 0.0;
+    }
+
     joint *= state == WALK_MISSING || filled ? 0.0 : 1.0 - 0.85 * arris;
     albedo *= 1.0 + 0.7 * arris * whole * (1.0 - smoothstep(0.003, 0.016, inset));
     float chip = MatConcreteAt(p / 0.41 + r.xy, 1.0 / 0.41).b;
@@ -155,10 +170,11 @@ VilleMaterial MatSidewalk(float3 world, float time, float warmth)
     float calm = saturate(1.6 - hit.Long / 0.05);
     float2 tilt = grain.Tilt * lerp(0.75, 0.35, max(sand * 0.7, soaked * (1.0 - smoothstep(0.35, 0.7, grain.Height)) * whole)) * lerp(0.35, 1.0, calm) * (plug ? 0.4 : 1.0);
     tilt += (float2(torn, chip) - 0.5) * 0.7 * moss * near;
-    m.Normal = normalize(float3(tilt.x + hit.Slope.x, 1.0, tilt.y + hit.Slope.y));
+    float2 lean = GroundLean(hit, wall);
+    m.Normal = normalize(float3(tilt.x + lean.x, 1.0, tilt.y + lean.y));
     float cavity = saturate(hit.Depth / 0.05);
     // L'ombre est celle du seul lampadaire : les vitrines et les enseignes éclairent encore un peu la tranche des dalles.
-    m.Albedo *= lerp(1.0, hit.Shadow, 0.9 - 0.4 * wall) * (1.0 - 0.4 * cavity * hole) * (1.0 - 0.35 * chip * (1.0 - joint) * (1.0 - r.z));
+    m.Albedo *= lerp(1.0, hit.Shadow, 0.7 - 0.5 * wall) * (1.0 - 0.4 * cavity * hole * (1.0 - wall)) * (1.0 - 0.35 * chip * (1.0 - joint) * (1.0 - r.z));
 
     // Eau : celle du processeur au-dessus du plan, et celle que la dalle garde sous lui. Le béton découpe la rive.
     float depth = plane - (grain.Height - 0.45) * 0.0008 * near - (torn - 0.5) * 0.0005;
@@ -175,7 +191,7 @@ VilleMaterial MatSidewalk(float3 world, float time, float warmth)
     float strength = 0.44 + (large - 0.5) * 0.24 + (r2.z - 0.5) * 0.18 - (plan.a - 0.5) * 0.2 + 0.38 * shore + 0.14 * stain;
     strength -= 0.2 * sand + 0.3 * moss + (fresh ? 0.12 : 0.0);
     strength -= smoothstep(0.5, 0.9, grain.Height) * 0.2 * near;
-    m.Wet = wet * saturate(strength) * (1.0 - 0.7 * max(joint, crack)) * (1.0 - 0.6 * hole * cavity) * (1.0 - 0.7 * wall);
+    m.Wet = wet * saturate(strength) * (1.0 - 0.7 * max(joint, crack)) * (1.0 - 0.6 * hole * cavity) * (1.0 - 0.3 * wall);
 
     float3 water = float3(0.0, 1.0, 0.0);
     float waterRoughness = 0.06;
@@ -188,6 +204,7 @@ VilleMaterial MatSidewalk(float3 world, float time, float warmth)
     }
 
     MatFlood(m, flood, water);
+    GroundStill(m, world, held, pool);
     m.Roughness = lerp(m.Roughness, waterRoughness, flood);
     GroundFlood = flood;
     return m;

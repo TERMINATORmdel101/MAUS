@@ -2,8 +2,8 @@
 // relief jusqu'au sol ou à l'eau d'un trou, et porte ce que la chaussée et le trottoir partagent : photo sans répétition, sable, eau.
 //
 // La marche ne part que d'un pixel dont le point d'entrée est déjà creusé : rien ne dépasse du plan de la rue, un sol intact ne coûte
-// donc qu'une lecture. Rien en mode léger, rien dans un rayon (MAUS_RAYS) : la carte y est lue à plat, les trous gardent leur couleur, leur
-// ombre et leur eau.
+// donc qu'une lecture. Ni marche ni ombre en mode léger et dans un rayon (MAUS_RAYS) : la carte y est lue à plat, les trous gardent leur
+// couleur, leur paroi et leur eau.
 #ifndef MAUS_VILLE_GROUND_DAMAGE_HLSLI
 #define MAUS_VILLE_GROUND_DAMAGE_HLSLI
 
@@ -14,7 +14,11 @@ static const float4 GroundMapPlace = float4(-8.0, -2.0, 16.0, 152.0);
 static const float GroundDepthRange = 0.1;
 static const float GroundLevelRange = 0.05;
 static const float GroundEdgeRange = 0.36;
+#ifdef MAUS_LIGHT
+static const float GroundTexel = 0.034;     // la carte du mode léger est quatre fois plus grossière
+#else
 static const float GroundTexel = 0.0085;
+#endif
 
 // Un trou finit de se remplir pendant le trajet, au même rythme que l'eau du processeur (VilleCpuStreetWater.FillAt).
 static const float GroundFillDrop = 0.003;
@@ -98,7 +102,8 @@ GroundHit GroundLook(float2 p, float3 world, float4 grad, float4 map, float drow
         float2 slope = v.xz / max(-v.y, 0.03 * length(v));
         float level = MatLodFor(h.Pixel, GroundTexel);
 
-        // Un pas par centimètre, ou un tiers de pixel au loin ; la boucle s'arrête au premier contact, un creux léger ne coûte presque rien.
+        // Un pas par centimètre parcouru au sol, ou un tiers de pixel ; trente-six au plus, donc un peu plus longs au-delà de six mètres. La
+        // boucle s'arrête au premier contact : un creux léger ne coûte presque rien.
         float steps = clamp(ceil(GroundDepthRange * length(slope) / max(0.35 * max(lx, ly), 0.01)), 6.0, 36.0);
         float stepDepth = GroundDepthRange / steps;
         float2 q = p;
@@ -186,6 +191,44 @@ GroundHit GroundLook(float2 p, float3 world, float4 grad, float4 map, float drow
     h.Edge = GroundEdgeOf(map.b);
     h.Dirt = map.a * 2.0 - 1.0;
     return h;
+}
+
+// Part de paroi en un point : 1 sur la tranche d'un trou ou d'une dalle.
+float GroundWall(GroundHit hit)
+{
+    return saturate(length(hit.Slope) * 1.1 - 0.45) * saturate(hit.Depth / 0.01);
+}
+
+// Où lire une photo : sur une paroi, la place avance aussi avec la profondeur, dans le sens de la descente. Sans cela, ou dans l'autre sens, une
+// paroi vue de face lit toujours la même ligne de la photo, et son grain s'étire en code-barres.
+float2 GroundPhoto(GroundHit hit, float wall)
+{
+    return hit.P + hit.Slope * (wall * hit.Depth / max(length(hit.Slope), 0.05));
+}
+
+// Trace du pixel sur ce qu'il voit : allongée par le regard rasant sur le sol, ronde sur une paroi, vue de face.
+float4 GroundTrace(float4 grad, float wall)
+{
+    float2 sides = max(float2(length(grad.xy), length(grad.zw)), 1e-6);
+    return grad * lerp(float4(1.0, 1.0, 1.0, 1.0), min(sides.x, sides.y) / sides.xxyy, wall);
+}
+
+// Pente qui tourne la normale : celle d'un sol affaissé, d'une arête douce. Une tranche cassée est rugueuse et renvoie la lumière comme le sol :
+// sa pente vraie la tournait dos aux lampes, et chaque bord devenait un trait de feutre noir.
+float2 GroundLean(GroundHit hit, float wall)
+{
+    return hit.Slope * (1.0 - wall);
+}
+
+// L'eau d'un trou est sombre : le fond ne se devine que de près, au bord, où elle est mince. Éclairée comme le sol, elle avait la clarté de la
+// boue d'à côté et ne se voyait que sous un néon. Metallic n'est ici qu'un moyen : il ôte à la passe 5 la lumière diffuse et la brillance du
+// fond ; les passes de reflets, qui dessinent l'éclat de l'eau, ne le lisent pas sur le sol.
+void GroundStill(inout VilleMaterial m, float3 world, float held, float pool)
+{
+    float through = 0.6 * (1.0 - pow(1.0 - saturate(normalize(CameraPos - world).y), 5.0));
+    float dark = pool * (1.0 - through * exp(-max(held, 0.0) * 60.0));
+    m.Albedo *= lerp(1.0, 0.5, dark);
+    m.Metallic = 0.8 * dark;
 }
 
 // ---------------------------------------------------------------------------------------------------------------

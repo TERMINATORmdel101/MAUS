@@ -11,12 +11,17 @@ internal enum VilleHoleKind
 }
 
 /// <summary>Un trou du sol, en mètres : centre (x, z), demi-axes, angle autour de la verticale, profondeur au plus creux, tirage de son contour.</summary>
-internal readonly record struct VilleHole(Vector2 Center, Vector2 Half, float Turn, float Depth, uint Seed, VilleHoleKind Kind);
+internal readonly record struct VilleHole(Vector2 Center, Vector2 Half, float Turn, float Depth, uint Seed, VilleHoleKind Kind)
+{
+    /// <summary>Son eau, en mètres sous la rue, quand elle est choisie à la main ; 0 : <see cref="VilleGroundShape"/> la tire.</summary>
+    public float Level { get; init; }
+}
 
 /// <summary>
 /// Les trous du sol, une seule liste fixe : le shader du sol les creuse, l'eau du processeur s'y rassemble, les débris se posent autour.
 /// Mêmes valeurs à chaque lancement. Trois sortes sur la chaussée : le nid-de-poule (3 à 8 cm), la plaque de surface partie (large, 2 à 3 cm)
-/// et l'éclat, petit, qui les accompagne. Sur le trottoir : la dalle manquante et le coin tombé (<see cref="VilleGroundShape"/> les tire).
+/// et l'éclat, petit, qui les accompagne. Sur le trottoir : la dalle manquante et le coin tombé, tous choisis à la main dans
+/// <see cref="VilleGroundShape"/>.
 /// </summary>
 internal static class VilleGroundDamage
 {
@@ -30,40 +35,41 @@ internal static class VilleGroundDamage
     /// <summary>Un trou de la chaussée tous les tant de mètres, en moyenne, avant d'écarter ceux qui tombent sur une plaque d'égout.</summary>
     private const float Step = 2.45f;
 
-    // Les grands, posés à la main là où la caméra regarde de près (x, z, demi-largeur, demi-longueur, profondeur). Le tirage remplit le reste
-    // de la rue sans les toucher. Avant Holes : l'ordre des champs statiques est celui du fichier.
-    private static readonly (float X, float Z, float Wide, float Along, float Depth)[] Placed =
+    // Les grands, posés à la main là où la caméra regarde de près (x, z, demi-largeur, demi-longueur, profondeur, niveau de l'eau). Le tirage
+    // remplit le reste de la rue sans les toucher. L'eau d'un nid-de-poule laisse voir un à deux centimètres de paroi : plus haut il a l'air
+    // d'une flaque, plus bas il est vide. Avant Holes : l'ordre des champs statiques est celui du fichier.
+    internal static readonly (float X, float Z, float Wide, float Along, float Depth, float Level)[] Placed =
     [
-        (-0.5f, 17.4f, 0.42f, 0.66f, 0.062f),
-        (-0.9f, 23.2f, 0.55f, 0.85f, 0.078f),
-        (-2.8f, 26.6f, 0.46f, 1.25f, 0.028f),
-        (-1.9f, 31.5f, 0.46f, 0.74f, 0.068f),
-        (1.4f, 34.3f, 0.52f, 1.3f, 0.025f),
-        (-1.0f, 38.8f, 0.58f, 0.92f, 0.08f),
-        (1.5f, 41.6f, 0.4f, 0.55f, 0.06f),
-        (-0.5f, 46.6f, 0.46f, 0.66f, 0.066f),
-        (2.0f, 50.6f, 0.5f, 1.35f, 0.027f),
-        (1.7f, 57.3f, 0.52f, 0.84f, 0.074f),
-        (-0.9f, 60.6f, 0.55f, 1.45f, 0.029f),
-        (2.8f, 64.7f, 0.46f, 0.72f, 0.07f),
-        (3.2f, 72.2f, 0.54f, 0.82f, 0.077f),
-        (1.0f, 73.9f, 0.5f, 1.2f, 0.026f),
-        (3.1f, 79.4f, 0.44f, 0.7f, 0.068f),
-        (2.4f, 85.4f, 0.55f, 0.95f, 0.076f),
-        (3.2f, 92.0f, 0.46f, 0.66f, 0.066f),
-        (2.8f, 99.3f, 0.58f, 0.88f, 0.08f),
-        (0.4f, 102.4f, 0.55f, 1.5f, 0.028f),
-        (2.3f, 105.8f, 0.42f, 0.6f, 0.063f),
-        (2.9f, 111.0f, 0.55f, 0.8f, 0.076f),
-        (0.7f, 114.2f, 0.52f, 1.3f, 0.026f),
-        (3.3f, 118.6f, 0.46f, 0.7f, 0.07f),
+        (-0.5f, 17.4f, 0.42f, 0.66f, 0.062f, 0.018f),
+        (-0.9f, 23.2f, 0.55f, 0.85f, 0.078f, 0.021f),
+        (-2.8f, 26.6f, 0.46f, 1.25f, 0.028f, 0f),
+        (-1.9f, 31.5f, 0.46f, 0.74f, 0.068f, 0.015f),
+        (1.4f, 34.3f, 0.52f, 1.3f, 0.025f, 0f),
+        (-1.0f, 38.8f, 0.58f, 0.92f, 0.08f, 0.018f),
+        (1.5f, 41.6f, 0.4f, 0.55f, 0.06f, 0.012f),
+        (-0.5f, 46.6f, 0.46f, 0.66f, 0.066f, 0.015f),
+        (2.0f, 50.6f, 0.5f, 1.35f, 0.027f, 0f),
+        (1.7f, 57.3f, 0.52f, 0.84f, 0.074f, 0.021f),
+        (-0.9f, 60.6f, 0.55f, 1.45f, 0.029f, 0f),
+        (2.8f, 64.7f, 0.46f, 0.72f, 0.07f, 0.016f),
+        (3.2f, 72.2f, 0.54f, 0.82f, 0.077f, 0.013f),
+        (1.0f, 73.9f, 0.5f, 1.2f, 0.026f, 0f),
+        (3.1f, 79.4f, 0.44f, 0.7f, 0.068f, 0.014f),
+        (2.4f, 85.4f, 0.55f, 0.95f, 0.076f, 0.018f),
+        (3.2f, 92.0f, 0.46f, 0.66f, 0.066f, 0.013f),
+        (2.8f, 99.3f, 0.58f, 0.88f, 0.08f, 0.016f),
+        (0.4f, 102.4f, 0.55f, 1.5f, 0.028f, 0f),
+        (2.3f, 105.8f, 0.42f, 0.6f, 0.063f, 0.014f),
+        (2.9f, 111.0f, 0.55f, 0.8f, 0.076f, 0.019f),
+        (0.7f, 114.2f, 0.52f, 1.3f, 0.026f, 0f),
+        (3.3f, 118.6f, 0.46f, 0.7f, 0.07f, 0.016f),
 
         // Devant les vitrines d'en face, là où leur reflet tombe : l'eau de ces trous le renvoie.
-        (-1.25f, 90.2f, 0.5f, 0.8f, 0.07f),
-        (-0.75f, 100.7f, 0.44f, 0.66f, 0.066f),
-        (-2.6f, 105.1f, 0.5f, 0.85f, 0.072f),
-        (-0.35f, 111.3f, 0.42f, 0.62f, 0.062f),
-        (-2.7f, 116.9f, 0.52f, 0.9f, 0.074f),
+        (-1.25f, 90.2f, 0.5f, 0.8f, 0.07f, 0.013f),
+        (-0.75f, 100.7f, 0.44f, 0.66f, 0.066f, 0.012f),
+        (-2.6f, 105.1f, 0.5f, 0.85f, 0.072f, 0.015f),
+        (-0.35f, 111.3f, 0.42f, 0.62f, 0.062f, 0.012f),
+        (-2.7f, 116.9f, 0.52f, 0.9f, 0.074f, 0.016f),
     ];
 
     public static IReadOnlyList<VilleHole> Holes { get; } = Make();
@@ -78,7 +84,7 @@ internal static class VilleGroundDamage
         {
             var at = Placed[k];
             var seed = VilleCpuNoise.Hash((uint)k + 0x71A9u);
-            var hole = new VilleHole(new Vector2(at.X, at.Z), new Vector2(at.Wide, at.Along), (Draw(seed, 9u) - 0.5f) * 0.9f, at.Depth, seed, VilleHoleKind.Road);
+            var hole = new VilleHole(new Vector2(at.X, at.Z), new Vector2(at.Wide, at.Along), (Draw(seed, 9u) - 0.5f) * 0.9f, at.Depth, seed, VilleHoleKind.Road) { Level = at.Level };
             if (Add(holes, hole) && hole.Depth >= PlateDepth)
             {
                 Chips(holes, hole);

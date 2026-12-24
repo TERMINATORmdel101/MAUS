@@ -55,6 +55,9 @@ internal static class VilleGroundShape
     public const float LevelRange = 0.05f;
     public const float EdgeRange = 0.36f;
 
+    /// <summary>Niveau le plus bas : au-delà de la portée du canal, la carte dirait « pas d'eau » et le trou serait sec à l'image.</summary>
+    public const float LevelMax = 0.9f * LevelRange;
+
     /// <summary>Niveau d'un endroit qui ne retient pas d'eau.</summary>
     public const float Dry = 1f;
 
@@ -94,11 +97,19 @@ internal static class VilleGroundShape
         [(5, 102)] = VilleSlabState.Split, [(5, 104)] = VilleSlabState.Split, [(-5, 77)] = VilleSlabState.Missing, [(-6, 96)] = VilleSlabState.Missing,
     };
 
+    // De combien un niveau d'eau dépasse la place qu'il remplit (m) : deux cases de la carte.
+    private const float LevelMargin = 0.018f;
+
     private const float SlabSize = VilleCpuGround.SlabSize;
     private const float Half = SlabSize / 2f;
     private const int SlabColumns = 14;
     private const int SlabFirstColumn = -7;
     private const int Metres = (int)MapLength;
+
+    /// <summary>Taille de la carte, en cases de 8 mm, quatre fois plus grosses en mode léger : le shader la connaît par GroundTexel.</summary>
+    public static int MapColumns(bool light) => light ? 512 : 2048;
+
+    public static int MapRows(bool light) => light ? 4096 : 16384;
 
     /// <summary>Les trois tirages de Hash33 (common.hlsli) pour une case : le shader et le processeur voient les mêmes dalles.</summary>
     public static Vector3 Hash33(int x, int y, int z)
@@ -273,7 +284,8 @@ internal static class VilleGroundShape
         return Math.Clamp(MathF.Abs(off) - open, 0f, EdgeRange);
     }
 
-    // Rapiéçage ou tranchée : le remblai s'est tassé, de quelques millimètres à plus d'un centimètre au milieu d'une tranchée.
+    // Rapiéçage ou tranchée : le remblai s'est tassé, de quelques millimètres à plus d'un centimètre au milieu d'une tranchée, bien moins contre
+    // la vieille chaussée qui la borde. Ce bord est une marche par endroits, une pente ailleurs.
     private static float Settled(VilleMaterialPatch patch, float x, float z)
     {
         var u = (x - patch.XMin) / (patch.XMax - patch.XMin);
@@ -283,14 +295,19 @@ internal static class VilleGroundShape
             return 0f;
         }
 
-        var across = patch.XMax - patch.XMin < patch.ZMax - patch.ZMin ? u : v;
-        var middle = 1f - (((2f * across) - 1f) * ((2f * across) - 1f));
-        return patch.Trench
+        var insideX = MathF.Min(x - patch.XMin, patch.XMax - x);
+        var insideZ = MathF.Min(z - patch.ZMin, patch.ZMax - z);
+        var inside = MathF.Min(insideX, insideZ);
+        var (across, end) = patch.XMax - patch.XMin < patch.ZMax - patch.ZMin ? (u, insideZ) : (v, insideX);
+        var middle = (1f - (((2f * across) - 1f) * ((2f * across) - 1f))) * Smooth(0f, 0.8f, end);
+        var edge = Smooth(0f, 0.015f + (0.2f * Smooth(0.3f, 0.6f, VilleCpuNoise.Value(x / 0.45f, z / 0.45f, 322u))), inside);
+        return edge * (patch.Trench
             ? 0.003f + (middle * (0.002f + (0.007f * VilleCpuNoise.Value(x / 1.1f, z / 2.7f, 321u))))
-            : patch.Age > 0.45f ? 0.0025f + (0.004f * patch.Age * middle) : 0f;
+            : patch.Age > 0.45f ? 0.0025f + (0.004f * patch.Age * middle) : 0f);
     }
 
-    // Collet d'une plaque d'égout : le bitume recoupé en carré autour d'elle, un peu tassé, ouvert le long de sa coupe.
+    // Collet d'une plaque d'égout : le bitume recoupé en carré autour d'elle, ouvert le long de sa coupe. Il s'est tassé à une main de la fonte ;
+    // contre elle, il affleure, sinon la plaque a l'air posée sur la rue.
     private static void Collar(Vector3 cover, float x, float z, ref float depth, ref float edge)
     {
         var (sin, cos) = MathF.SinCos(cover.Z);
@@ -300,7 +317,7 @@ internal static class VilleGroundShape
         var ring = MathF.Sqrt((dx * dx) + (dz * dz)) - 0.36f;
         if (square < 0f && ring > 0f)
         {
-            depth = MathF.Max(depth, 0.0035f + (0.007f * (1f - Smooth(0.01f, 0.07f, ring))));
+            depth = MathF.Max(depth, 0.0095f * Smooth(0.015f, 0.13f, ring) * (1f - (0.6f * Smooth(0.13f, 0.28f, ring))));
         }
 
         edge = MathF.Min(edge, MathF.Abs(square) + 0.0008f + (0.006f * Smooth(0.45f, 0.7f, VilleCpuNoise.Value(x / 0.4f, z / 0.4f, 332u))));
@@ -322,9 +339,10 @@ internal static class VilleGroundShape
             return;
         }
 
+        // Chaque trou du faïençage a son niveau : le même partout, ils avaient l'air de fenêtres sur une seule nappe.
         if (level > 0.5f)
         {
-            level = 0.0075f;
+            level = 0.004f + (0.011f * VilleCpuNoise.Value(x / 0.45f, z / 0.45f, 347u));
         }
 
         if (VilleCpuNoise.Unit(id ^ 0x77u) < (rot - 0.45f) * 0.62f)
@@ -349,12 +367,12 @@ internal static class VilleGroundShape
         var u = new Vector2(x, z) - slab.Center;
         var inset = Half - MathF.Max(MathF.Abs(u.X), MathF.Abs(u.Y));
         var depth = slab.DepthAt(u, x, z, inset, out var edge);
-        var level = slab.Level;
+        var level = slab.LevelAt(u, x, z);
         if (level >= Dry && inset < 0.05f)
         {
             // Le niveau d'une dalle voisine déborde un peu sur celle-ci : la carte se lit en continu, il ne doit pas changer juste au bord de l'eau.
             var beside = MathF.Abs(u.X) > MathF.Abs(u.Y) ? Slabs.Get(column + MathF.Sign(u.X), row) : Slabs.Get(column, row + MathF.Sign(u.Y));
-            level = inset < 0.018f ? beside?.Level ?? Dry : Dry;
+            level = inset < LevelMargin && beside is not null ? beside.LevelAt(new Vector2(x, z) - beside.Center, x, z) : Dry;
             if (beside?.Hole is not null)
             {
                 depth = MathF.Max(depth, Broken(x, z, inset));
@@ -477,7 +495,10 @@ internal static class VilleGroundShape
                 // Deux marches : la couche de surface casse plus large que ce qui la porte.
                 _lip = 0.013f + (0.011f * Draw(21u));
                 _core = Outline(hole, 0.74f, 200u, 9, 0.3f);
-                Level = full < 0.1f ? hole.Depth * 0.84f : full < 0.32f ? hole.Depth * 0.45f : 0.0045f + (0.006f * Draw(22u));
+
+                // Un à deux centimètres de paroi sortent de l'eau : plein à ras, un trou profond a l'air d'une flaque posée sur la rue. Un sur
+                // cinq l'est quand même, et déborde.
+                Level = hole.Level > 0f ? hole.Level : full < 0.8f ? 0.012f + (0.012f * Draw(22u)) : 0.006f + (0.005f * Draw(22u));
                 Rot = 0.45f + (0.5f * Draw(24u));
             }
             else
@@ -487,7 +508,8 @@ internal static class VilleGroundShape
             }
 
             // Dans une tranchée tassée, le bord est déjà plus bas que la rue : l'eau aussi, sinon elle dessinerait un second contour autour.
-            Level += VilleMaterialBake.Patches.Max(patch => Settled(patch, hole.Center.X, hole.Center.Y));
+            // Jamais plus bas que ce que la carte sait écrire : au-delà, elle dirait « pas d'eau ».
+            Level = MathF.Min(Level + VilleMaterialBake.Patches.Max(patch => Settled(patch, hole.Center.X, hole.Center.Y)), LevelMax);
 
             // Le trop-plein sort par le bord le plus bas, du côté du caniveau.
             var side = hole.Center.X < 0f ? -1f : 1f;
@@ -635,6 +657,10 @@ internal static class VilleGroundShape
 
                     // Chaque morceau s'enfonce et penche à sa façon : son reflet se décale de celui du voisin.
                     _pieces = [.. Enumerable.Range(0, 4).Select(k => (0.015f * Draw(20u + (uint)k) * Draw(30u + (uint)k), (new Vector2(Draw(40u + (uint)k), Draw(50u + (uint)k)) - new Vector2(0.5f)) * 0.034f))];
+
+                    // L'eau reste dans les morceaux les plus bas, sous le bord des dalles voisines. Sans niveau à elle, le processeur la dessinait au
+                    // ras du trottoir, et la cassure disparaissait dessous.
+                    Level = 0.012f + (0.009f * Draw(60u));
                     break;
                 case VilleSlabState.Corner or VilleSlabState.Fallen:
                     var way = new Vector2(Draw(1u) < 0.5f ? -1f : 1f, Draw(2u) < 0.5f ? -1f : 1f);
@@ -644,6 +670,7 @@ internal static class VilleGroundShape
                     if (_state == VilleSlabState.Corner)
                     {
                         _pieces = [(0f, Vector2.Zero), (0.012f + (0.009f * Draw(6u)), normal * 0.03f)];
+                        Level = MathF.Min(_pieces[1].Drop + 0.012f + (0.004f * Draw(7u)), LevelMax);
                         break;
                     }
 
@@ -670,11 +697,15 @@ internal static class VilleGroundShape
 
         public Vector2 Center { get; }
 
-        public float Level { get; }
-
         public float Sand { get; }
 
         public VilleHole? Hole { get; }
+
+        // Niveau de l'eau que garde la dalle ; Dry si elle n'en garde pas.
+        private float Level { get; }
+
+        /// <summary>Niveau de l'eau en un point : partout sur une dalle qui a bougé, mais dans son seul coin tombé s'il lui en manque un.</summary>
+        public float LevelAt(Vector2 u, float x, float z) => _state != VilleSlabState.Fallen || Across(u, Bend(x, z)) > -LevelMargin ? Level : Dry;
 
         /// <summary>Profondeur en un point de la dalle (<paramref name="u"/> depuis son centre) et distance à sa cassure la plus proche.</summary>
         public float DepthAt(Vector2 u, float x, float z, float inset, out float edge)
@@ -698,8 +729,8 @@ internal static class VilleGroundShape
                 return depth;
             }
 
-            var bend = (0.05f * Noise(x, z, 0.16f, _seed)) + (0.016f * Noise(x, z, 0.045f, _seed + 1u)) + (0.007f * Noise(x, z, 0.018f, _seed + 2u));
-            var across = Vector2.Dot(u, _cracks[0].Normal) - _cracks[0].Offset + bend;
+            var bend = Bend(x, z);
+            var across = Across(u, bend);
             var piece = across > 0f ? 1 : 0;
             var near = MathF.Abs(across);
             if (_cracks.Length > 1 && _cracks[1 + piece] is { Offset: > -1f } second)
@@ -718,6 +749,12 @@ internal static class VilleGroundShape
 
             return MathF.Max(depth + MathF.Max(drop + Vector2.Dot(tilt, u), 0f), Broken(x, z, near));
         }
+
+        // Écart à la première cassure, positif du côté du morceau qui a bougé.
+        private float Across(Vector2 u, float bend) => Vector2.Dot(u, _cracks[0].Normal) - _cracks[0].Offset + bend;
+
+        private float Bend(float x, float z) =>
+            (0.05f * Noise(x, z, 0.16f, _seed)) + (0.016f * Noise(x, z, 0.045f, _seed + 1u)) + (0.007f * Noise(x, z, 0.018f, _seed + 2u));
 
         private static (Vector2 Normal, float Offset) Line(float angle, float offset) => (new Vector2(MathF.Cos(angle), MathF.Sin(angle)), offset);
 

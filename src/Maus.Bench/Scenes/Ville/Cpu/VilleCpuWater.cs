@@ -496,8 +496,9 @@ internal sealed class VilleCpuStreetWater
     }
 
     /// <summary>
-    /// Recopie la grille dans le résultat : A = hauteur d'eau libre au-dessus du plan dessiné, B = vitesse d'écoulement. L'eau d'un trou n'y est
-    /// pas comptée : une case fait 12,5 cm, elle déborderait du bord cassé. Le shader la dessine d'après la carte des dégâts, à son niveau.
+    /// Recopie la grille dans le résultat : A = hauteur d'eau libre, que le shader dessine au plan de la rue, B = vitesse d'écoulement. L'eau d'un
+    /// endroit creux n'y est pas comptée : une case fait 12,5 cm, elle déborderait du bord cassé et cacherait le relief. Le shader la dessine
+    /// d'après la carte des dégâts, à son niveau. Un creux sans niveau n'a qu'un centimètre, environ : son eau reste ici.
     /// </summary>
     public long Publish(VilleCpuPool pool, VilleCpuFrame output)
     {

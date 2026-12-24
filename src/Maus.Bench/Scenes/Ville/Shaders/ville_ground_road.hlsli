@@ -80,19 +80,22 @@ VilleMaterial MatAsphaltPainted(float3 world, float time, float4 paint, float2 c
     bool apron = channel.y > 0.5 && edge > 0.0;
     float hole = smoothstep(0.012, 0.019, hit.Depth) * (apron ? 0.0 : 1.0);
 
-    // Une seule photo par pixel : celle de la matière où il tombe. Sur une paroi, sa place suit la profondeur, sinon son grain s'étirerait.
+    // Une seule photo par pixel : celle de la matière où il tombe.
+    float wall = GroundWall(hit);
+    float4 trace = GroundTrace(grad, wall);
+    float2 photo = GroundPhoto(hit, wall);
     ScanTexel grain;
     int scan;
     [branch]
     if (hole > 0.5)
     {
         scan = SCAN_RUBBLE;
-        grain = ScanRead(SCAN_RUBBLE, p * GroundRubbleScale, grad * GroundRubbleScale);
+        grain = ScanRead(SCAN_RUBBLE, photo * GroundRubbleScale, trace * GroundRubbleScale);
     }
     else
     {
         scan = apron ? SCAN_CONCRETEDIRTY : old && !patched ? SCAN_ASPHALTCRACKED : SCAN_ASPHALTWORN;
-        grain = GroundScan(scan, p + float2(0.0, hit.Depth), grad, patched && !apron ? 1.6 : 1.0, 11.0 + block * 2.0 + lane);
+        grain = GroundScan(scan, photo, trace, patched && !apron ? 1.6 : 1.0, 11.0 + block * 2.0 + lane);
     }
 
     // Teinte à sec : du liant noir d'un rapiéçage neuf au gris d'une voie de vingt ans.
@@ -112,11 +115,10 @@ VilleMaterial MatAsphaltPainted(float3 world, float time, float4 paint, float2 c
     tone *= lerp(1.0, lerp(0.55, 1.6, grain.Height), bare * 0.8);
 
     // Fond d'un trou : la couche de surface partie laisse voir le bitume grossier d'en dessous ; plus bas, gravats et terre. La paroi montre
-    // l'épaisseur du bitume, noire et piquée de cailloux.
-    float wall = saturate(length(hit.Slope) * 1.1 - 0.45) * saturate(hit.Depth / 0.01);
+    // l'épaisseur du bitume, cassée net et piquée de cailloux gris.
     float3 bed = lerp(float3(0.062, 0.059, 0.054), float3(0.115, 0.1, 0.078), smoothstep(0.024, 0.042, hit.Depth)) * lerp(0.75, 1.15, small);
     float3 albedo = tone * lerp(base * tint, bed, hole);
-    albedo = lerp(albedo, tone * 0.05, wall * (apron ? 0.0 : 1.0));
+    albedo = lerp(albedo, tone * 0.13, wall * (apron ? 0.0 : 1.0));
 
     // Bandes polies par les pneus (ornières de VilleCpuGround, à 1,35 et 3,15 m de l'axe), gomme des freinages, huile entre les roues.
     float tracks = exp(-(ax - 1.35) * (ax - 1.35) / 0.1) + exp(-(ax - 3.15) * (ax - 3.15) / 0.1);
@@ -131,9 +133,11 @@ VilleMaterial MatAsphaltPainted(float3 world, float time, float4 paint, float2 c
     paint.a *= 1.0 - smoothstep(0.004, 0.0, hit.Edge);
     albedo = lerp(albedo, paint.rgb * lerp(0.62, 1.0, medium) * lerp(0.8, 1.05, grain.Height), paint.a);
 
-    // Joints de goudron : la couture du milieu, les joints en travers, le tour des rapiéçages. Du bitume pur, noir, lisse, coulé à la main.
+    // Joints de goudron : la couture du milieu, les joints en travers, le tour des rapiéçages. Du bitume pur et noir, coulé à la main : il
+    // s'amincit, fait des bourrelets, et ne luit que par endroits. Luisant d'un bout à l'autre, il avait l'air d'une baguette posée sur la rue.
     float jointZ = abs(frac(p.y / 47.0 + 0.37) - 0.5) * 47.0;
-    float bead = lerp(0.7, 1.4, torn);
+    float bead = lerp(0.35, 1.6, smoothstep(0.25, 0.75, torn));
+    float gloss = smoothstep(0.5, 0.66, small * 0.6 + torn * 0.4);
     float tar = MatLine(abs(seam), 0.014 * bead) * step(0.3, zone);
     tar = max(tar, MatLine(jointZ + sin(p.x * 1.7) * 0.01, 0.016 * bead) * step(ax, 4.4) * step(0.45, Hash31(float3(block, 7.0, 3.0))));
     tar = max(tar, MatLine((1.0 - plan.g) * MatCrackRange, 0.017 * bead) * step(0.001, plan.g));
@@ -168,14 +172,17 @@ VilleMaterial MatAsphaltPainted(float3 world, float time, float4 paint, float2 c
     float sheet = small * 0.6 + medium * 0.25 + torn * 0.15 + 0.09 * tracks - 0.12 * sand - 0.1 * bare - (grain.Height - 0.4) * 0.3 * near;
     sheet = smoothstep(0.64, 0.8, sheet) * soaked * whole * (1.0 - paint.a) * lerp(0.6, 1.0, near);
 
-    // Normale : la pente du sol abîmé, puis le grain de la photo, que l'eau comble dans ses creux.
+    // Normale : la pente du sol abîmé, puis le grain de la photo, que l'eau comble dans ses creux. Au bord d'un rapiéçage, le goudron coulé sur
+    // la marche l'arrondit : droite et nue, elle prenait le reflet d'une lampe sur toute sa longueur, comme une baguette dorée.
     float filled = soaked * (1.0 - smoothstep(0.3, 0.7, grain.Height)) * whole;
     float2 tilt = grain.Tilt * lerp(0.9, 0.35, max(filled, sand * 0.6)) * lerp(1.0, 0.4, tar) * lerp(0.6, 1.0, saturate(1.6 - hit.Long / 0.06)) * lerp(1.0, 0.3, sheet);
-    m.Normal = normalize(float3(tilt.x + hit.Slope.x, 1.0, tilt.y + hit.Slope.y));
+    float2 lean = GroundLean(hit, wall) * (plan.g > 0.001 ? smoothstep(0.0, 1.0, 1.0 - plan.g) : 1.0);
+    m.Normal = normalize(float3(tilt.x + lean.x, 1.0, tilt.y + lean.y));
 
-    // Le trou est à l'ombre de ses bords ; peu de ciel y entre.
+    // Le trou est à l'ombre de ses bords ; peu de ciel y entre. Cette ombre est celle du seul lampadaire : les enseignes et les vitrines y
+    // éclairent encore, sans quoi la marche au-dessus de l'eau est noire comme de l'encre.
     float cavity = saturate(hit.Depth / 0.07);
-    m.Albedo *= lerp(1.0, hit.Shadow, 0.9) * (1.0 - 0.45 * cavity * hole);
+    m.Albedo *= lerp(1.0, hit.Shadow, 0.65 - 0.4 * wall) * (1.0 - 0.45 * cavity * hole * (1.0 - wall));
 
     // Niveau d'eau, celui du processeur : la photo et deux bruits découpent la rive. Dans le caniveau, la grille de 12,5 cm moyenne l'eau
     // sur sa case ; elle se rassemble en fait contre la bordure, sur 10 à 28 cm selon l'endroit, et y court.
@@ -194,7 +201,7 @@ VilleMaterial MatAsphaltPainted(float3 world, float time, float4 paint, float2 c
     film += -0.1 * polished - 0.12 * oil.x - 0.06 * skid - (patched ? 0.07 * (1.0 - age) : 0.0) + 0.08 * sand + 0.06 * bare;
     film += (grain.Height - 0.5) * 0.24 * near;
     film = lerp(lerp(clamp(film, 0.18, 0.52), 0.15, sheet), 0.13, shore);
-    film = lerp(film, 0.13, max(wash * 0.9, tar * 0.8));
+    film = lerp(lerp(film, 0.13, wash * 0.9), lerp(0.28, 0.18, gloss), tar * 0.8);
     MatDampen(m, soaked * (0.86 + 0.14 * shore), lerp(0.75, 0.25, paint.a), lerp(film, min(film, 0.24), paint.a));
     m.Albedo *= lerp(1.0, 0.72, max(shore, wash) * (1.0 - flood));
 
@@ -204,8 +211,8 @@ VilleMaterial MatAsphaltPainted(float3 world, float time, float4 paint, float2 c
     // Force du reflet : la même eau, moins franche sur les cailloux et le sable qui la percent, coupée par les fissures et au fond des trous.
     float strength = lerp(0.46, 0.68, polished) + (medium - 0.5) * 0.24 + (small - 0.5) * 0.14 - (plan.a - 0.5) * 0.16 + 0.18 * oil.x + 0.32 * shore * shore;
     strength -= smoothstep(0.45, 0.85, grain.Height) * 0.3 * near + 0.24 * sand + 0.35 * bare * grain.Height;
-    strength = max(strength, max(max(wash * 0.85, tar * 0.62), sheet * 0.84));
-    m.Wet = wet * saturate(strength) * (1.0 - 0.75 * crack) * (1.0 - 0.6 * hole * cavity) * (1.0 - 0.7 * wall);
+    strength = max(strength * (1.0 - 0.4 * tar), max(max(wash * 0.85, tar * gloss * 0.52), sheet * 0.84));
+    m.Wet = wet * saturate(strength) * (1.0 - 0.75 * crack) * (1.0 - 0.6 * hole * cavity) * (1.0 - 0.3 * wall);
 
     // Au loin, les cailloux invisibles élargissent le reflet vers l'observateur : ce sont les longues traînées d'une rue mouillée. Peu :
     // MatStableRoughness élargit déjà, et au-delà de 0,6 le reflet s'éteint (StreakKeep), là où le Fresnel le rend le plus fort.
@@ -239,6 +246,7 @@ VilleMaterial MatAsphaltPainted(float3 world, float time, float4 paint, float2 c
     }
 
     MatFlood(m, flood, water);
+    GroundStill(m, world, held, pool);
     m.Roughness = lerp(m.Roughness, waterRoughness, flood);
     GroundFlood = flood;
     return m;
